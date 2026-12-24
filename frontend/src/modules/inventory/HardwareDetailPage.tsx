@@ -5,6 +5,9 @@ import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { InfoTip } from "../../components/InfoTip";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
+import { setLeaveGuard } from "../../router";
 import { Link } from "../../components/Link";
 import { INVENTORY_HARDWARE_PATH } from "../../navigation";
 import {
@@ -86,6 +89,7 @@ function EditForm({
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   const problems = tried ? deviceProblems(fields) : [];
+  const dirty = useDirty(fields);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -94,14 +98,33 @@ function EditForm({
       return;
     }
     setBusy(true);
-    updateHardware(device.id, deviceInput(fields)).then(onDone, (problem: unknown) => {
-      setError(errorText(problem, "Die Änderung konnte nicht gespeichert werden."));
-      setBusy(false);
-    });
+    setError(null);
+    updateHardware(device.id, deviceInput(fields)).then(
+      (next) => {
+        setLeaveGuard(null);
+        onDone(next);
+      },
+      (problem: unknown) => {
+        setError(errorText(problem, "Die Änderung konnte nicht gespeichert werden."));
+        setBusy(false);
+      },
+    );
   };
 
   return (
-    <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
+    <FormDialog
+      title={`${device.name} bearbeiten`}
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onClose={() => onDone(null)}
+      onSubmit={onSubmit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          Änderungen speichern
+        </button>
+      }
+    >
       <RequiredNote />
       <ErrorSummary problems={problems} />
       <DeviceFormFields
@@ -111,16 +134,7 @@ function EditForm({
         onChange={setFields}
         problems={problems}
       />
-      <ErrorBox text={error} />
-      <div className="form-actions">
-        <button type="submit" className="button button-primary" disabled={busy}>
-          Änderungen speichern
-        </button>
-        <button type="button" className="button button-secondary" onClick={() => onDone(null)}>
-          Abbrechen
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -273,6 +287,8 @@ function Overview({
   onChange: (next: Hardware) => void;
 }) {
   const [mode, setMode] = useState<Mode>("ansicht");
+  // Beim Bearbeiten im Fenster bleiben die Angaben dahinter stehen
+  const reading = mode === "ansicht" || mode === "bearbeiten";
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const retired = device.status === "ausgemustert";
@@ -362,7 +378,7 @@ function Overview({
       <section className="panel" aria-labelledby="geraet-daten">
         <div className="panel-head">
           <h2 id="geraet-daten">{titles[mode]}</h2>
-          {canEdit && mode === "ansicht" && master && (
+          {canEdit && reading && master && (
             <div className="project-actions">
               <button
                 type="button"
@@ -390,7 +406,7 @@ function Overview({
             </div>
           )}
         </div>
-        {mode === "ansicht" && (
+        {reading && (
           <dl className="facts">
             <div>
               <dt>Art</dt>

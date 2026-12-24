@@ -1,5 +1,5 @@
 import { EmptyList } from "../../components/EmptyList";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import {
   GroupHead,
@@ -15,6 +15,9 @@ import {
 } from "../../components/SortGroup";
 import { BULK_CLEAR, bulkValueOf, SelectionBar, useSelection } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
+import { CreateActions, CreatedNote } from "../../components/CreateActions";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { rowLink } from "../../components/rowLink";
 import {
@@ -30,7 +33,7 @@ import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH } from "../../navigation";
-import { navigate } from "../../router";
+import { navigate, setLeaveGuard } from "../../router";
 import {
   applyHardwareBulk,
   createHardware,
@@ -45,6 +48,7 @@ import {
   SOURCE_LABELS,
   today,
   WHEREABOUTS_LABELS,
+  type Hardware,
   type HardwareBulk,
   type HardwareBulkField,
   type HardwareList,
@@ -186,6 +190,7 @@ export function DeviceFormFields({
         label="Bezeichnung"
         id="geraet-name"
         required
+        wide
         error={problemFor(problems, "geraet-name")}
       >
         {(control) => (
@@ -361,72 +366,83 @@ export function deviceInput(value: DeviceFields) {
 }
 
 /** Neues Gerät von Hand. */
-function NewDeviceForm({ master, onCancel }: { master: MasterData; onCancel: () => void }) {
+function NewDeviceForm({
+  master,
+  notice,
+  onSaved,
+  onCancel,
+}: {
+  master: MasterData;
+  /** Rückmeldung zum eben angelegten Gerät */
+  notice: string | null;
+  /** next: Die Maske bleibt für das nächste Gerät offen. */
+  onSaved: (device: Hardware, next: boolean) => void;
+  onCancel: () => void;
+}) {
   const [fields, setFields] = useState<DeviceFields>(EMPTY_DEVICE);
   const [inventoryNo, setInventoryNo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   const problems = tried ? deviceProblems(fields) : [];
+  const dirty = useDirty([fields, inventoryNo]);
 
-  const save = () => {
+  const save = (next: boolean) => {
+    setTried(true);
+    if (deviceProblems(fields).length > 0) {
+      return;
+    }
     setBusy(true);
     setError(null);
-    return createHardware({ ...deviceInput(fields), inventory_no: inventoryNo.trim() || null })
-      .then((device) => navigate(hardwarePath(device.id)))
+    createHardware({ ...deviceInput(fields), inventory_no: inventoryNo.trim() || null })
+      .then((device) => {
+        setLeaveGuard(null);
+        onSaved(device, next);
+      })
       .catch((problem: unknown) => {
         setError(errorText(problem, "Das Gerät konnte nicht angelegt werden."));
         setBusy(false);
       });
   };
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    setTried(true);
-    if (deviceProblems(fields).length > 0) {
-      return;
-    }
-    save();
-  };
-
   return (
-    <section className="panel" aria-labelledby="geraet-neu-titel">
-      <div className="panel-head">
-        <h2 id="geraet-neu-titel">Gerät erfassen</h2>
-      </div>
-      <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
-        <RequiredNote />
-        <ErrorSummary problems={problems} />
-        <DeviceFormFields master={master} value={fields} onChange={setFields} problems={problems} />
-        <Field label="Inventurnummer" hint="freiwillig; vergleiche sie mit dem Aufkleber am Gerät">
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              value={inventoryNo}
-              maxLength={40}
-              autoComplete="off"
-              spellCheck={false}
-              disabled={busy}
-              onChange={(event) => setInventoryNo(event.target.value)}
-            />
-          )}
-        </Field>
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
+    <FormDialog
+      title="Gerät erfassen"
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onClose={onCancel}
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(false);
+      }}
+      actions={
+        <CreateActions
+          label="Gerät anlegen"
+          nextLabel="Anlegen und nächstes erfassen"
+          busy={busy}
+          onNext={() => save(true)}
+        />
+      }
+    >
+      <CreatedNote text={notice} />
+      <RequiredNote />
+      <ErrorSummary problems={problems} />
+      <DeviceFormFields master={master} value={fields} onChange={setFields} problems={problems} />
+      <Field label="Inventurnummer" hint="freiwillig; vergleiche sie mit dem Aufkleber am Gerät">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={inventoryNo}
+            maxLength={40}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setInventoryNo(event.target.value)}
+          />
         )}
-        <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
-            Gerät anlegen
-          </button>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-        </div>
-      </form>
-    </section>
+      </Field>
+    </FormDialog>
   );
 }
 
@@ -439,7 +455,8 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const [query, setQuery] = useState("");
   const [kindId, setKindId] = useState<number | null>(null);
   const [warranty, setWarranty] = useState<WarrantyFilter>("");
-  const [creating, setCreating] = useState(false);
+  // Maske für ein neues Gerät; je Runde eine leere, mit Rückmeldung zum vorigen
+  const [creating, setCreating] = useState<{ round: number; notice: string | null } | null>(null);
   const [round, setRound] = useState(0);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   // Mehrfachbearbeitung: offenes Feld („bearbeiten“ oder „ausmustern“) und Eingaben
@@ -575,12 +592,11 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             mit ihrem Verlauf erhalten.
           </p>
         </div>
-        {canEdit && !creating && master && (
+        {canEdit && master && (
           <button
             type="button"
             className="button button-primary"
-            aria-expanded={creating}
-            onClick={() => setCreating(true)}
+            onClick={() => setCreating({ round: 0, notice: null })}
           >
             Gerät erfassen
           </button>
@@ -594,7 +610,20 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
         </p>
       )}
       {canEdit && creating && master && master.kinds.length > 0 && (
-        <NewDeviceForm master={master} onCancel={() => setCreating(false)} />
+        <NewDeviceForm
+          key={creating.round}
+          master={master}
+          notice={creating.notice}
+          onSaved={(device, next) => {
+            if (!next) {
+              navigate(hardwarePath(device.id));
+              return;
+            }
+            setCreating({ round: creating.round + 1, notice: `${device.name} ist angelegt.` });
+            setRound((current) => current + 1);
+          }}
+          onCancel={() => setCreating(null)}
+        />
       )}
 
       {failed && (

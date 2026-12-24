@@ -18,7 +18,11 @@ import {
 import { PositionDetailPage, PositionsPage } from "./PositionsPage";
 import { WorkplaceDetailPage, WorkplacesPage } from "./WorkplacesPage";
 
-vi.mock("../../router", () => ({ navigate: vi.fn(), useSearchParam: () => "" }));
+vi.mock("../../router", () => ({
+  navigate: vi.fn(),
+  setLeaveGuard: vi.fn(),
+  useSearchParam: () => "",
+}));
 
 afterEach(() => {
   cleanup();
@@ -227,8 +231,8 @@ describe("Stellen: Seiten", () => {
     expect(screen.getByRole("button", { name: /ändern: Alex Beispiel/ })).toBeTruthy();
     expect(calls.some((call) => call.url === "/api/inventory/people?q=alex")).toBe(true);
 
-    const form = screen.getByRole("button", { name: "Stelle anlegen", hidden: false });
-    fireEvent.click(form);
+    const form = screen.getByRole("dialog", { name: "Stelle anlegen" });
+    fireEvent.click(within(form).getByRole("button", { name: "Stelle anlegen" }));
     await vi.waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
       name: "Sachbearbeitung Einkauf",
@@ -383,7 +387,7 @@ describe("Arbeitsplätze: anlegen", () => {
     });
     render(<WorkplacesPage roles={["Bestand.Editor"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "Arbeitsplatz anlegen" }));
-    const form = await screen.findByRole("region", { name: "Arbeitsplatz anlegen" });
+    const form = await screen.findByRole("dialog", { name: "Arbeitsplatz anlegen" });
     fireEvent.click(within(form).getByRole("button", { name: "Arbeitsplatz anlegen" }));
     expect((await within(form).findAllByRole("alert"))[0]).toHaveTextContent(
       "Raum: Wähle einen Raum.",
@@ -440,7 +444,7 @@ describe("Arbeitsplätze: anlegen", () => {
     });
     render(<WorkplacesPage roles={["Bestand.Editor"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "Arbeitsplatz anlegen" }));
-    const form = await screen.findByRole("region", { name: "Arbeitsplatz anlegen" });
+    const form = await screen.findByRole("dialog", { name: "Arbeitsplatz anlegen" });
     const room = within(form).getByRole("combobox", { name: "Raum" });
     fireEvent.focus(room);
     fireEvent.change(room, { target: { value: "0.12" } });

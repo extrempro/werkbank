@@ -2487,11 +2487,11 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Tippe unter „Hardware“ auf „Gerät erfassen“.",
+                  "Tippe unter „Hardware“ auf „Gerät erfassen“. Die Maske öffnet sich als Fenster.",
                   "Trag Bezeichnung und Art ein, auf Wunsch Hersteller und Modell, Seriennummer, Hostname und eine Notiz.",
                   "Hat das Gerät schon einen Aufkleber mit Inventurnummer, trag sie gleich mit ein.",
                   "Den Raum und bei „Zugeordnet zu“ eine Stelle oder einen Arbeitsplatz wählst du über die Suche: Tippe Nummer, Name, Person oder Raum und wähle aus der Liste. Beides ist freiwillig.",
-                  "Vergleiche die Inventurnummer mit dem Aufkleber und tippe auf „Gerät anlegen“. Später lässt sich die Nummer nur mit einer Rückfrage ändern.",
+                  "Vergleiche die Inventurnummer mit dem Aufkleber und tippe auf „Gerät anlegen“. Hast du mehrere, nimm „Anlegen und nächstes erfassen“; das Fenster bleibt dann offen. Später lässt sich die Nummer nur mit einer Rückfrage ändern.",
                 ],
               },
               {
@@ -2564,7 +2564,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Tippe unter „Stellen“ auf „Stelle anlegen“.",
+                  "Tippe unter „Stellen“ auf „Stelle anlegen“. Die Maske öffnet sich als Fenster.",
                   "Trag die Bezeichnung ein und wähle auf Wunsch die Abteilung.",
                   "Tippe unter „Wer besetzt die Stelle?“ mindestens zwei Buchstaben des Namens oder Anmeldenamens und wähle die Person aus der Liste. Ist die Stelle frei, lass das Feld leer.",
                   "Tippe auf „Stelle anlegen“. Die Nummer vergibt die Werkbank.",
@@ -2648,12 +2648,12 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Tippe unter „Arbeitsplätze“ auf „Arbeitsplatz anlegen“.",
+                  "Tippe unter „Arbeitsplätze“ auf „Arbeitsplatz anlegen“. Die Maske öffnet sich als Fenster.",
                   "Such den Raum und wähle ihn; er ist Pflicht. Hat die Etage einen Grundriss, erscheint er gleich darunter: Ein Klick in den Raum setzt den Platz des Arbeitsplatzes. Das ist freiwillig und geht auch später.",
                   "Wähle den Typ: Einzelarbeitsplatz, geteilter Arbeitsplatz oder Pool-Arbeitsplatz. Beim Pool-Arbeitsplatz wählst du den Zweck und auf Wunsch die verantwortliche Abteilung; Stellen gibt es dort nicht. Einen Namen braucht der Arbeitsplatz nicht; er heißt nach seiner Nummer.",
                   "Wähle auf Wunsch eine Vorlage für die Ausstattung.",
                   "Such unter „Stelle hinzufügen“ nach Nummer, Stelle, Person oder Abteilung und wähle den Treffer; bei einem geteilten Arbeitsplatz auch mehrere. Bei einem Pool-Arbeitsplatz entfällt dieser Schritt.",
-                  "Tippe auf „Arbeitsplatz anlegen“.",
+                  "Tippe auf „Arbeitsplatz anlegen“. Für mehrere hintereinander gibt es „Anlegen und nächsten eintragen“.",
                 ],
               },
               {

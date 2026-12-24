@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.327.0] – 2026-12-24
+
+### Geändert
+
+- **IT-Bestand › Hardware, Stellen, Arbeitsplätze:** Anlegen und Bearbeiten im Fenster (`FormDialog`) statt über der Liste bzw. in der Übersicht; die Angaben bleiben dahinter stehen. Geräte und Arbeitsplätze: „Anlegen und nächstes erfassen“ bzw. „… nächsten eintragen“ (`components/CreateActions.tsx`). Nach dem Bearbeiten von Stellen und Arbeitsplätzen erscheint eine Rückmeldung.
+
 ## [0.326.0] – 2026-12-24
 
 ### Geändert

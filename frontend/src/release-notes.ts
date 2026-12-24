@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.327.0",
+    date: "2026-12-24",
+    summary: "Geräte, Stellen und Arbeitsplätze legst du jetzt in einem Fenster an.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Geräte, Stellen und Arbeitsplätze legst du in einem Fenster über der Liste an und bearbeitest sie auch dort. Die Knöpfe bleiben immer sichtbar, und vor dem Verwerfen von Eingaben fragt die Werkbank nach.",
+          "Mehrere Geräte oder Arbeitsplätze hintereinander: „Anlegen und nächstes erfassen“ bzw. „Anlegen und nächsten eintragen“ lässt das Fenster offen.",
+        ],
+        images: [
+          {
+            file: "0.327.0-geraet-vorher.webp",
+            label: "Vorher",
+            alt: "Hardware mit der Maske „Gerät erfassen“ über der Liste",
+          },
+          {
+            file: "0.327.0-geraet-nachher.webp",
+            label: "Nachher",
+            alt: "Fenster „Gerät erfassen“ mit den Knöpfen „Gerät anlegen“ und „Anlegen und nächstes erfassen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.326.0",
     date: "2026-12-24",
     summary: "Partner und Konten legst du jetzt in einem Fenster an und bearbeitest sie dort.",

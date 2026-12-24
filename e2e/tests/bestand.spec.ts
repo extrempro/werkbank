@@ -28,12 +28,14 @@ test("IT-Bestand: Gerät erfassen, Inventurnummer setzen, ausmustern", async ({
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
-  // Erfassen mit Inventurnummer: erst nach der Rückfrage
+  // Erfassen mit Inventurnummer, ohne weitere Rückfrage
   await page.getByRole("button", { name: "Gerät erfassen" }).click();
-  await page
+  const create = page.getByRole("dialog", { name: "Gerät erfassen" });
+  await create
     .getByRole("textbox", { name: "Bezeichnung", exact: true })
     .fill(name);
-  await pickChoice(page.locator("#inhalt"), "Art", "Monitor");
+  await pickChoice(create, "Art", "Monitor");
+  await expectNoA11yViolations(page);
   await page
     .getByRole("textbox", { name: "Seriennummer", exact: true })
     .fill(`SN-${stamp}`);
@@ -547,12 +549,13 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
     page.getByRole("heading", { level: 1, name: "Stellen" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Stelle anlegen" }).click();
-  await page
+  const positionForm = page.getByRole("dialog", { name: "Stelle anlegen" });
+  await positionForm
     .getByRole("textbox", { name: "Bezeichnung", exact: true })
     .fill(`Stelle ${stamp}`);
-  await pickChoice(page.locator("#inhalt"), "Abteilung", `Abteilung ${stamp}`);
+  await pickChoice(positionForm, "Abteilung", `Abteilung ${stamp}`);
   await expectNoA11yViolations(page);
-  await page.getByRole("button", { name: "Stelle anlegen" }).click();
+  await positionForm.getByRole("button", { name: "Stelle anlegen" }).click();
   await expect(page).toHaveURL(/\/bestand\/stellen\/\d+$/);
   await expect(
     page.getByRole("heading", { level: 1, name: `Stelle ${stamp}` }),
@@ -610,7 +613,7 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
     page.getByRole("heading", { level: 1, name: "Arbeitsplätze" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Arbeitsplatz anlegen" }).click();
-  const form = page.getByRole("region", { name: "Arbeitsplatz anlegen" });
+  const form = page.getByRole("dialog", { name: "Arbeitsplatz anlegen" });
   // Ohne Raum geht es nicht
   await form.getByRole("button", { name: "Arbeitsplatz anlegen" }).click();
   await expect(form.getByRole("alert").first()).toContainText(
@@ -674,7 +677,7 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
   // Pool-Arbeitsplatz im selben Raum: Zweck Pflicht, keine Stellen
   await page.goto("/bestand/arbeitsplaetze");
   await page.getByRole("button", { name: "Arbeitsplatz anlegen" }).click();
-  const poolForm = page.getByRole("region", { name: "Arbeitsplatz anlegen" });
+  const poolForm = page.getByRole("dialog", { name: "Arbeitsplatz anlegen" });
   await poolForm.getByRole("combobox", { name: "Raum" }).fill(`R ${stamp}`);
   await poolForm
     .getByRole("option", { name: new RegExp(`Raum R ${stamp}`) })
