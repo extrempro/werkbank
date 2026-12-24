@@ -38,14 +38,14 @@ test("IT-Projekte: Zeitplan mit Phase, Vorgang, Meilenstein und Plan", async ({
 
   let sheet = await add("Phase", "Planung", "2026-03-01", "2026-03-31");
   await expectNoA11yViolations(page);
-  await sheet.getByRole("button", { name: "Eintragen" }).click();
+  await sheet.getByRole("button", { name: "Eintragen", exact: true }).click();
   await expect(page.getByText("„Planung“ ist eingetragen.")).toBeVisible();
 
   sheet = await add("Vorgang", "Ausschreibung", "2026-03-02", "2026-03-11");
   await sheet.getByLabel("Phase").selectOption({ label: "Planung" });
   await sheet.getByLabel(/^Fortschritt/).fill("50");
   await sheet.getByLabel("Auch unter „Aufgaben“ führen").check();
-  await sheet.getByRole("button", { name: "Eintragen" }).click();
+  await sheet.getByRole("button", { name: "Eintragen", exact: true }).click();
   await expect(
     page.getByText("„Ausschreibung“ ist eingetragen."),
   ).toBeVisible();
@@ -57,7 +57,7 @@ test("IT-Projekte: Zeitplan mit Phase, Vorgang, Meilenstein und Plan", async ({
   await expectNoA11yViolations(page);
   await sheet.getByRole("button", { name: /Verschieben auf/ }).click();
   await expect(sheet.getByLabel(/^Datum( \*)?$/)).toHaveValue("2026-03-12");
-  await sheet.getByRole("button", { name: "Eintragen" }).click();
+  await sheet.getByRole("button", { name: "Eintragen", exact: true }).click();
   await expect(page.getByText("„Zuschlag“ ist eingetragen.")).toBeVisible();
 
   await expect(page.getByText("Nächster Meilenstein")).toBeVisible();

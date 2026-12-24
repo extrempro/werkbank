@@ -1,11 +1,22 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { errorText } from "../../api";
-import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { useConfirm } from "../../components/ConfirmDialog";
+import { CreateActions, CreatedNote } from "../../components/CreateActions";
 import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback } from "../../components/Feedback";
-import { Field, Segmented } from "../../components/Field";
+import {
+  ErrorSummary,
+  Field,
+  problemFor,
+  RequiredNote,
+  Segmented,
+  type Problem,
+} from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { PersonName } from "../../components/PersonName";
+import { useDirty } from "../../components/useDirty";
+import { setLeaveGuard } from "../../router";
 import {
   addDays,
   createScheduleItem,
@@ -544,12 +555,13 @@ function draftOf(item: ScheduleItem | null, kind: ScheduleKind): Draft {
   };
 }
 
-/** Blatt zum Anlegen und Bearbeiten eines Eintrags. */
-function ItemSheet({
+/** Eintrag anlegen und bearbeiten (im Fenster); wer nur liest, sieht ihn im Blatt. */
+function ItemForm({
   projectId,
   schedule,
   item,
   kind,
+  notice,
   onSaved,
   onClose,
 }: {
@@ -557,12 +569,18 @@ function ItemSheet({
   schedule: Schedule;
   item: ScheduleItem | null;
   kind: ScheduleKind;
-  onSaved: (result: Schedule, text: string) => void;
+  /** Rückmeldung zum eben angelegten Eintrag */
+  notice: string | null;
+  /** next: Die Maske bleibt für den nächsten Eintrag dieser Art offen. */
+  onSaved: (result: Schedule, text: string, next: ScheduleKind | null) => void;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(item, kind));
-  const [problem, setProblem] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
+  const dirty = useDirty(draft);
   const [keep, setKeep] = useState(false);
   const canEdit = schedule.can_edit;
   const set = (patch: Partial<Draft>) => setDraft((value) => ({ ...value, ...patch }));
@@ -576,18 +594,31 @@ function ItemSheet({
   const length = draft.starts_on && ends ? daysBetween(draft.starts_on, ends) : 0;
   const suggestion = dependency ? addDays(dependency.ends_on, 1) : null;
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!draft.title.trim()) {
-      setProblem("Bitte gib einen Titel ein.");
-      return;
-    }
-    if (!draft.starts_on || !ends) {
-      setProblem("Bitte gib Beginn und Ende an.");
-      return;
-    }
-    if (ends < draft.starts_on) {
-      setProblem("Das Ende liegt vor dem Beginn.");
+  const all: Problem[] = [];
+  if (!draft.title.trim()) {
+    all.push({ id: "vorgang-titel", label: "Titel", text: "Trag einen Titel ein." });
+  }
+  if (!draft.starts_on) {
+    all.push({
+      id: "vorgang-beginn",
+      label: milestone ? "Datum" : "Beginn",
+      text: milestone ? "Trag das Datum ein." : "Trag den Beginn ein.",
+    });
+  }
+  if (!milestone && !draft.ends_on) {
+    all.push({ id: "vorgang-ende", label: "Ende", text: "Trag das Ende ein." });
+  } else if (ends && draft.starts_on && ends < draft.starts_on) {
+    all.push({
+      id: "vorgang-ende",
+      label: "Ende",
+      text: "Das Ende liegt vor dem Beginn.",
+    });
+  }
+  const problems = tried ? all : [];
+
+  const save = (next: boolean) => {
+    setTried(true);
+    if (all.length > 0) {
       return;
     }
     const update: ScheduleUpdate = {
@@ -603,40 +634,309 @@ function ItemSheet({
       with_task: draft.kind !== "phase" && draft.with_task,
     };
     setBusy(true);
-    setProblem(null);
+    setFailure(null);
     const request = item
       ? updateScheduleItem(projectId, item.id, update)
       : createScheduleItem(projectId, update);
     request
-      .then((result) =>
+      .then((result) => {
+        setLeaveGuard(null);
         onSaved(
           result,
           item ? `„${update.title}“ ist gespeichert.` : `„${update.title}“ ist eingetragen.`,
-        ),
-      )
-      .catch((error: unknown) =>
-        setProblem(errorText(error, "Der Eintrag konnte nicht gespeichert werden.")),
-      )
-      .finally(() => setBusy(false));
+          next ? draft.kind : null,
+        );
+      })
+      .catch((error: unknown) => {
+        setFailure(errorText(error, "Der Eintrag konnte nicht gespeichert werden."));
+        setBusy(false);
+      });
   };
 
-  const onDelete = () =>
-    item
-      ? deleteScheduleItem(projectId, item.id).then(
-          (result) => onSaved(result, `„${item.title}“ ist gelöscht.`),
+  const onDelete = (entry: ScheduleItem) =>
+    ask(
+      {
+        title: `${SCHEDULE_KIND_LABELS[entry.kind]} löschen?`,
+        text:
+          entry.kind === "phase"
+            ? `„${entry.title}“ wird gelöscht. Die Einträge der Phase bleiben, nur ohne Phase.`
+            : `„${entry.title}“ wird gelöscht.${entry.task_id ? " Die Aufgabe dazu bleibt." : ""}`,
+        action: "Löschen",
+        danger: true,
+      },
+      () =>
+        deleteScheduleItem(projectId, entry.id).then(
+          (result) => {
+            setLeaveGuard(null);
+            onSaved(result, `„${entry.title}“ ist gelöscht.`, null);
+          },
           (error: unknown) =>
-            setProblem(errorText(error, "Der Eintrag konnte nicht gelöscht werden.")),
-        )
-      : undefined;
+            setFailure(errorText(error, "Der Eintrag konnte nicht gelöscht werden.")),
+        ),
+    );
 
-  const heading = item
-    ? `${SCHEDULE_KIND_LABELS[item.kind]} ${canEdit ? "bearbeiten" : ""}`.trim()
-    : `${SCHEDULE_KIND_LABELS[draft.kind]} hinzufügen`;
+  const fields = (
+    <>
+      <Field
+        label="Titel"
+        id="vorgang-titel"
+        required
+        error={problemFor(problems, "vorgang-titel")}
+      >
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={draft.title}
+            maxLength={160}
+            onChange={(event) => set({ title: event.target.value })}
+          />
+        )}
+      </Field>
+      <div className="tool-row">
+        <Field
+          label={milestone ? "Datum" : "Beginn"}
+          id="vorgang-beginn"
+          required
+          className="narrow"
+          error={problemFor(problems, "vorgang-beginn")}
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="date"
+              value={draft.starts_on}
+              onChange={(event) => {
+                // Beim Verschieben des Beginns bleibt die Dauer gleich.
+                const start = event.target.value;
+                const patch: Partial<Draft> = { starts_on: start };
+                if (start && draft.starts_on && draft.ends_on && !milestone) {
+                  patch.ends_on = addDays(start, length);
+                }
+                set(patch);
+                setKeep(false);
+              }}
+            />
+          )}
+        </Field>
+        {!milestone && (
+          <Field
+            label="Ende"
+            id="vorgang-ende"
+            required
+            className="narrow"
+            error={problemFor(problems, "vorgang-ende")}
+          >
+            {(control) => (
+              <input
+                {...control}
+                type="date"
+                value={draft.ends_on}
+                min={draft.starts_on || undefined}
+                onChange={(event) => set({ ends_on: event.target.value })}
+              />
+            )}
+          </Field>
+        )}
+      </div>
+      {draft.kind !== "phase" && (
+        <>
+          {phases.length > 0 && (
+            <Field label="Phase">
+              {(control) => (
+                <select
+                  {...control}
+                  value={draft.phase_id}
+                  onChange={(event) => set({ phase_id: event.target.value })}
+                >
+                  <option value="">Keine Phase</option>
+                  {phases.map((phase) => (
+                    <option key={phase.id} value={phase.id}>
+                      {phase.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
+          {milestone ? (
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={Number(draft.progress) >= 100}
+                onChange={(event) => set({ progress: event.target.checked ? "100" : "0" })}
+              />
+              <span>Erreicht</span>
+            </label>
+          ) : (
+            <Field
+              label="Fortschritt in %"
+              className="narrow"
+              hint={
+                item?.task_id ? "Ist die Aufgabe erledigt, zählt der Vorgang als 100 %." : undefined
+              }
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={draft.progress}
+                  onChange={(event) => set({ progress: event.target.value })}
+                />
+              )}
+            </Field>
+          )}
+          <Field label="Zuständig">
+            {(control) => (
+              <select
+                {...control}
+                value={draft.owner_oid}
+                onChange={(event) => set({ owner_oid: event.target.value })}
+              >
+                <option value="">Niemand</option>
+                {schedule.members.map((member) => (
+                  <option key={member.oid} value={member.oid}>
+                    {member.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field
+            label="Beginnt nach"
+            info={<InfoTip term="projekte.abhaengigkeit" />}
+            hint="Nur zur Prüfung: Nichts verschiebt sich von selbst."
+          >
+            {(control) => (
+              <select
+                {...control}
+                value={draft.depends_on_id}
+                onChange={(event) => {
+                  set({ depends_on_id: event.target.value });
+                  setKeep(false);
+                }}
+              >
+                <option value="">Keinem anderen Eintrag</option>
+                {before.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.title} (bis {formatDay(entry.ends_on)})
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          {conflict && !keep && dependency && suggestion && (
+            <div className="hint-box hint-warn" role="status">
+              <p>
+                Beginnt vor dem Ende von „{dependency.title}“ ({formatDay(dependency.ends_on)}).
+              </p>
+              {canEdit && (
+                <div className="schedule-actions">
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() =>
+                      set({
+                        starts_on: suggestion,
+                        ends_on: milestone ? suggestion : addDays(suggestion, length),
+                      })
+                    }
+                  >
+                    Verschieben auf {formatDay(suggestion)}
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => setKeep(true)}
+                  >
+                    So lassen
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          <label className="check-label">
+            <input
+              type="checkbox"
+              checked={draft.with_task}
+              onChange={(event) => set({ with_task: event.target.checked })}
+            />
+            <span>Auch unter „Aufgaben“ führen</span>
+          </label>
+        </>
+      )}
+      {item?.base_starts_on && item.base_ends_on && (
+        <p className="small">
+          Ursprünglicher Plan: {formatDay(item.base_starts_on)} – {formatDay(item.base_ends_on)}
+          {item.delay_days !== null ? ` · ${delayText(item.delay_days)}` : ""}
+        </p>
+      )}
+    </>
+  );
+
+  if (!canEdit) {
+    return (
+      <DetailSheet label={item ? SCHEDULE_KIND_LABELS[item.kind] : "Eintrag"} onClose={onClose}>
+        <div className="detail-body settings-form">
+          <p className="module-label">Zeitplan</p>
+          <h2>{item?.title}</h2>
+          <fieldset className="schedule-fieldset" disabled>
+            {fields}
+          </fieldset>
+        </div>
+      </DetailSheet>
+    );
+  }
   return (
-    <DetailSheet label={heading} onClose={onClose}>
-      <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
-        <p className="module-label">Zeitplan</p>
-        <h2>{item ? item.title : heading}</h2>
+    <>
+      <FormDialog
+        title={
+          item
+            ? `${SCHEDULE_KIND_LABELS[item.kind]} bearbeiten`
+            : `${SCHEDULE_KIND_LABELS[draft.kind]} hinzufügen`
+        }
+        sub="Zeitplan"
+        narrow
+        dirty={dirty}
+        busy={busy}
+        error={failure}
+        onClose={onClose}
+        onSubmit={(event) => {
+          event.preventDefault();
+          save(false);
+        }}
+        actions={
+          item ? (
+            <>
+              <button type="submit" className="button button-primary" disabled={busy}>
+                Änderungen speichern
+              </button>
+              <button
+                type="button"
+                className="button button-secondary button-danger"
+                disabled={busy}
+                onClick={() => onDelete(item)}
+              >
+                Löschen
+              </button>
+            </>
+          ) : (
+            <CreateActions
+              label="Eintragen"
+              nextLabel="Eintragen und nächsten erfassen"
+              busy={busy}
+              onNext={() => save(true)}
+            />
+          )
+        }
+      >
+        <CreatedNote text={notice} />
+        <RequiredNote />
+        <ErrorSummary problems={problems} />
         {!item && (
           <Segmented
             label="Art"
@@ -651,225 +951,14 @@ function ItemSheet({
             }
           />
         )}
-        <fieldset className="schedule-fieldset" disabled={!canEdit}>
-          <Field label="Titel" required>
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={draft.title}
-                maxLength={160}
-                onChange={(event) => set({ title: event.target.value })}
-              />
-            )}
-          </Field>
-          <div className="tool-row">
-            <Field label={milestone ? "Datum" : "Beginn"} required className="narrow">
-              {(control) => (
-                <input
-                  {...control}
-                  type="date"
-                  value={draft.starts_on}
-                  onChange={(event) => {
-                    // Beim Verschieben des Beginns bleibt die Dauer gleich.
-                    const start = event.target.value;
-                    const patch: Partial<Draft> = { starts_on: start };
-                    if (start && draft.starts_on && draft.ends_on && !milestone) {
-                      patch.ends_on = addDays(start, length);
-                    }
-                    set(patch);
-                    setKeep(false);
-                  }}
-                />
-              )}
-            </Field>
-            {!milestone && (
-              <Field label="Ende" required className="narrow">
-                {(control) => (
-                  <input
-                    {...control}
-                    type="date"
-                    value={draft.ends_on}
-                    min={draft.starts_on || undefined}
-                    onChange={(event) => set({ ends_on: event.target.value })}
-                  />
-                )}
-              </Field>
-            )}
-          </div>
-          {draft.kind !== "phase" && (
-            <>
-              {phases.length > 0 && (
-                <Field label="Phase">
-                  {(control) => (
-                    <select
-                      {...control}
-                      value={draft.phase_id}
-                      onChange={(event) => set({ phase_id: event.target.value })}
-                    >
-                      <option value="">Keine Phase</option>
-                      {phases.map((phase) => (
-                        <option key={phase.id} value={phase.id}>
-                          {phase.title}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Field>
-              )}
-              {milestone ? (
-                <label className="check-label">
-                  <input
-                    type="checkbox"
-                    checked={Number(draft.progress) >= 100}
-                    onChange={(event) => set({ progress: event.target.checked ? "100" : "0" })}
-                  />
-                  <span>Erreicht</span>
-                </label>
-              ) : (
-                <Field
-                  label="Fortschritt in %"
-                  className="narrow"
-                  hint={
-                    item?.task_id
-                      ? "Ist die Aufgabe erledigt, zählt der Vorgang als 100 %."
-                      : undefined
-                  }
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={draft.progress}
-                      onChange={(event) => set({ progress: event.target.value })}
-                    />
-                  )}
-                </Field>
-              )}
-              <Field label="Zuständig">
-                {(control) => (
-                  <select
-                    {...control}
-                    value={draft.owner_oid}
-                    onChange={(event) => set({ owner_oid: event.target.value })}
-                  >
-                    <option value="">Niemand</option>
-                    {schedule.members.map((member) => (
-                      <option key={member.oid} value={member.oid}>
-                        {member.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-              <Field
-                label="Beginnt nach"
-                info={<InfoTip term="projekte.abhaengigkeit" />}
-                hint="Nur zur Prüfung: Nichts verschiebt sich von selbst."
-              >
-                {(control) => (
-                  <select
-                    {...control}
-                    value={draft.depends_on_id}
-                    onChange={(event) => {
-                      set({ depends_on_id: event.target.value });
-                      setKeep(false);
-                    }}
-                  >
-                    <option value="">Keinem anderen Eintrag</option>
-                    {before.map((entry) => (
-                      <option key={entry.id} value={entry.id}>
-                        {entry.title} (bis {formatDay(entry.ends_on)})
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-              {conflict && !keep && dependency && suggestion && (
-                <div className="hint-box hint-warn" role="status">
-                  <p>
-                    Beginnt vor dem Ende von „{dependency.title}“ ({formatDay(dependency.ends_on)}).
-                  </p>
-                  {canEdit && (
-                    <div className="schedule-actions">
-                      <button
-                        type="button"
-                        className="button button-secondary"
-                        onClick={() =>
-                          set({
-                            starts_on: suggestion,
-                            ends_on: milestone ? suggestion : addDays(suggestion, length),
-                          })
-                        }
-                      >
-                        Verschieben auf {formatDay(suggestion)}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-secondary"
-                        onClick={() => setKeep(true)}
-                      >
-                        So lassen
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-              <label className="check-label">
-                <input
-                  type="checkbox"
-                  checked={draft.with_task}
-                  onChange={(event) => set({ with_task: event.target.checked })}
-                />
-                <span>Auch unter „Aufgaben“ führen</span>
-              </label>
-            </>
-          )}
-          {item?.base_starts_on && item.base_ends_on && (
-            <p className="small">
-              Ursprünglicher Plan: {formatDay(item.base_starts_on)} – {formatDay(item.base_ends_on)}
-              {item.delay_days !== null ? ` · ${delayText(item.delay_days)}` : ""}
-            </p>
-          )}
-        </fieldset>
-        {problem && (
-          <p role="alert" className="hint-box hint-bad">
-            {problem}
-          </p>
-        )}
-        {canEdit && (
-          <div className="schedule-actions">
-            <button type="submit" className="button button-primary" disabled={busy}>
-              {item ? "Speichern" : "Eintragen"}
-            </button>
-            <button type="button" className="button button-secondary" onClick={onClose}>
-              Abbrechen
-            </button>
-            {item && (
-              <ConfirmButton
-                className="button button-danger"
-                confirm={{
-                  title: `${SCHEDULE_KIND_LABELS[item.kind]} löschen?`,
-                  text:
-                    item.kind === "phase"
-                      ? `„${item.title}“ wird gelöscht. Die Einträge der Phase bleiben, nur ohne Phase.`
-                      : `„${item.title}“ wird gelöscht.${item.task_id ? " Die Aufgabe dazu bleibt." : ""}`,
-                  action: "Löschen",
-                  danger: true,
-                }}
-                onConfirm={onDelete}
-              >
-                Löschen
-              </ConfirmButton>
-            )}
-          </div>
-        )}
-      </form>
-    </DetailSheet>
+        {fields}
+        <p className="form-effect">
+          <strong>Wirkt auf:</strong> den Zeitplan
+          {draft.kind !== "phase" && draft.with_task ? " und die Aufgabenliste." : "."}
+        </p>
+      </FormDialog>
+      {confirmDialog}
+    </>
   );
 }
 
@@ -999,9 +1088,13 @@ export function ScheduleTab({
   const [failed, setFailed] = useState<string | null>(null);
   const [zoom, setZoom] = useState<Zoom>("monat");
   const [show, setShow] = useState<Show>({ meetings: true, deps: true, base: true });
-  const [sheet, setSheet] = useState<{ item: ScheduleItem | null; kind: ScheduleKind } | null>(
-    null,
-  );
+  const [sheet, setSheet] = useState<{
+    item: ScheduleItem | null;
+    kind: ScheduleKind;
+    /** Beim Anlegen: zählt je Eintrag hoch und öffnet eine leere Maske */
+    round: number;
+    notice: string | null;
+  } | null>(null);
   const [printing, setPrinting] = useState<PrintOptions | null>(null);
   const [printOpen, setPrintOpen] = useState(false);
   const [printOptions, setPrintOptions] = useState<PrintOptions>({
@@ -1059,9 +1152,13 @@ export function ScheduleTab({
   }
 
   const canEdit = schedule.can_edit;
-  const open = (item: ScheduleItem) => setSheet({ item, kind: item.kind });
-  const onSaved = (result: Schedule, text: string) => {
+  const open = (item: ScheduleItem) => setSheet({ item, kind: item.kind, round: 0, notice: null });
+  const onSaved = (result: Schedule, text: string, next: ScheduleKind | null) => {
     setSchedule(result);
+    if (next && sheet) {
+      setSheet({ item: null, kind: next, round: sheet.round + 1, notice: text });
+      return;
+    }
     setSheet(null);
     setMessage({ kind: "status", text });
   };
@@ -1122,7 +1219,7 @@ export function ScheduleTab({
               <button
                 type="button"
                 className="button button-primary"
-                onClick={() => setSheet({ item: null, kind: "task" })}
+                onClick={() => setSheet({ item: null, kind: "task", round: 0, notice: null })}
               >
                 Eintrag hinzufügen
               </button>
@@ -1262,11 +1359,13 @@ export function ScheduleTab({
         </div>
       )}
       {sheet && (
-        <ItemSheet
+        <ItemForm
+          key={sheet.item?.id ?? `neu-${sheet.round}`}
           projectId={projectId}
           schedule={schedule}
           item={sheet.item}
           kind={sheet.kind}
+          notice={sheet.notice}
           onSaved={onSaved}
           onClose={() => setSheet(null)}
         />

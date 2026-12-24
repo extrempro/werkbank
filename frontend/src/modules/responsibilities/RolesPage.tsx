@@ -1,9 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import { Field } from "../../components/Field";
+import {
+  ErrorSummary,
+  Field,
+  problemFor,
+  RequiredNote,
+  type Problem,
+} from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
+import { setLeaveGuard } from "../../router";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { RESPONSIBILITIES_PATH } from "../../navigation";
@@ -55,6 +64,21 @@ function RoleForm({
   const [value, setValue] = useState<RoleInput>(role ? { ...role } : EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+  const dirty = useDirty(value);
+  const all: Problem[] = [];
+  if (!value.name.trim()) {
+    all.push({ id: "rolle-name", label: "Name", text: "Trag einen Namen ein." });
+  }
+  if (!value.for_software && !value.for_drive && !value.for_team) {
+    all.push({
+      id: "rolle-gilt",
+      label: "Gilt für",
+      text: "Wähl mindestens eins: Software, Laufwerke oder Teams.",
+    });
+  }
+  const problems = tried ? all : [];
+  const scopeProblem = problemFor(problems, "rolle-gilt");
   const set = <K extends keyof RoleInput>(key: K, next: RoleInput[K]) =>
     setValue((current) => {
       const changed = { ...current, [key]: next };
@@ -72,27 +96,27 @@ function RoleForm({
     });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!value.name.trim()) {
-      setError("Bitte gib einen Namen ein.");
-      return;
-    }
-    if (!value.for_software && !value.for_drive && !value.for_team) {
-      setError("Die Rolle muss für Software, Laufwerke oder Teams gelten.");
+    setTried(true);
+    if (all.length > 0) {
       return;
     }
     const body = { ...value, name: value.name.trim(), description: value.description.trim() };
     setBusy(true);
     setError(null);
     (role ? updateRole(role.id, body) : createRole(body))
-      .then((roles) => onSaved(roles, body.name))
-      .catch((problem: unknown) =>
-        setError(errorText(problem, "Die Rolle ließ sich nicht speichern.")),
-      )
-      .finally(() => setBusy(false));
+      .then((roles) => {
+        setLeaveGuard(null);
+        onSaved(roles, body.name);
+      })
+      .catch((problem: unknown) => {
+        setError(errorText(problem, "Die Rolle ließ sich nicht speichern."));
+        setBusy(false);
+      });
   };
-  const check = (key: keyof RoleInput, label: string, disabled = false) => (
+  const check = (key: keyof RoleInput, label: string, disabled = false, id?: string) => (
     <label className="check-label">
       <input
+        id={id}
         type="checkbox"
         className="check"
         checked={Boolean(value[key])}
@@ -103,97 +127,151 @@ function RoleForm({
     </label>
   );
   return (
-    <section className="panel" aria-labelledby="zk-rolle-formular">
-      <div className="panel-head">
-        <h2 id="zk-rolle-formular">{role ? `${role.name} bearbeiten` : "Rolle anlegen"}</h2>
-      </div>
-      <form className="detail-body settings-form" onSubmit={submit} noValidate>
-        <div className="tool-row">
-          <Field label="Name" required>
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={value.name}
-                maxLength={80}
-                onChange={(event) => set("name", event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Erklärung (freiwillig)" hint="Steht beim Eintragen unter der Rolle.">
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={value.description}
-                maxLength={200}
-                onChange={(event) => set("description", event.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-        <fieldset className="zk-checks">
-          <legend className="field-label">Gilt für</legend>
-          {check("for_software", "Software")}
-          {check("for_drive", "Laufwerke")}
-          {check("for_team", "Teams")}
-        </fieldset>
-        <fieldset className="zk-checks">
-          <legend className="field-label">
-            Pflicht bei <InfoTip term="zustaendigkeiten.pflichtrolle" />
-          </legend>
-          {check("required_software", "Software", !value.for_software)}
-          {check("required_drive", "Laufwerken", !value.for_drive)}
-          {check("required_team", "Teams", !value.for_team)}
-        </fieldset>
-        <fieldset className="zk-checks">
-          <legend className="field-label">Weiteres</legend>
-          {check("allow_external", "Auch Ansprechpartner von außen (aus dem IT-Budget)")}
-          {check("offered", "Wird beim Eintragen angeboten")}
-        </fieldset>
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
+    <FormDialog
+      title={role ? `Rolle „${role.name}“ bearbeiten` : "Rolle anlegen"}
+      narrow
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onClose={onCancel}
+      onSubmit={submit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          {role ? "Änderungen speichern" : "Rolle anlegen"}
+        </button>
+      }
+    >
+      <RequiredNote />
+      <ErrorSummary problems={problems} />
+      <Field label="Name" id="rolle-name" required error={problemFor(problems, "rolle-name")}>
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={value.name}
+            maxLength={80}
+            onChange={(event) => set("name", event.target.value)}
+          />
         )}
-        <div className="actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
-            {role ? "Änderungen speichern" : "Rolle anlegen"}
-          </button>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-        </div>
-      </form>
-    </section>
+      </Field>
+      <Field label="Erklärung (freiwillig)" hint="Steht beim Eintragen unter der Rolle.">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={value.description}
+            maxLength={200}
+            onChange={(event) => set("description", event.target.value)}
+          />
+        )}
+      </Field>
+      <fieldset className="zk-checks">
+        <legend className="field-label">Gilt für</legend>
+        {check("for_software", "Software", false, "rolle-gilt")}
+        {check("for_drive", "Laufwerke")}
+        {check("for_team", "Teams")}
+        {scopeProblem && <p className="field-error">{scopeProblem}</p>}
+      </fieldset>
+      <fieldset className="zk-checks">
+        <legend className="field-label">
+          Pflicht bei <InfoTip term="zustaendigkeiten.pflichtrolle" />
+        </legend>
+        {check("required_software", "Software", !value.for_software)}
+        {check("required_drive", "Laufwerken", !value.for_drive)}
+        {check("required_team", "Teams", !value.for_team)}
+      </fieldset>
+      <fieldset className="zk-checks">
+        <legend className="field-label">Weiteres</legend>
+        {check("allow_external", "Auch Ansprechpartner von außen (aus dem IT-Budget)")}
+        {check("offered", "Wird beim Eintragen angeboten")}
+      </fieldset>
+      {role && (
+        <p className="form-effect">
+          <strong>Wirkt auf:</strong>{" "}
+          {role.used === 0
+            ? "noch keinen Eintrag, die Rolle ist nicht vergeben."
+            : role.used === 1
+              ? "den einen Eintrag mit dieser Rolle."
+              : `alle ${role.used} Einträge mit dieser Rolle.`}
+        </p>
+      )}
+    </FormDialog>
   );
 }
 
-/** Eine Rolle mit einer anderen zusammenlegen: Ziel wählen, dann bestätigen. */
+/** Eine Rolle mit einer anderen zusammenlegen (im Fenster): Ziel wählen, dann bestätigen. */
 function MergeForm({
   role,
   roles,
   onDone,
-  onFailed,
   onCancel,
 }: {
   role: ResponsibilityRole;
   roles: ResponsibilityRole[];
   onDone: (roles: ResponsibilityRole[], note: string) => void;
-  onFailed: (note: string) => void;
   onCancel: () => void;
 }) {
   const [target, setTarget] = useState("");
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ask, confirmDialog] = useConfirm();
   const chosen = roles.find((entry) => String(entry.id) === target);
+  const problems: Problem[] =
+    tried && !chosen
+      ? [{ id: "rolle-ziel", label: "Neue Rolle", text: "Wähl die Rolle, die bleiben soll." }]
+      : [];
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setTried(true);
+    if (!chosen) {
+      return;
+    }
+    ask(
+      {
+        title: `„${role.name}“ zusammenlegen?`,
+        text: `Alle ${role.used} Einträge mit „${role.name}“ bekommen die Rolle „${chosen.name}“. Wer beide Rollen hatte, steht danach nur einmal da. „${role.name}“ fällt weg.`,
+        action: "Zusammenlegen",
+        danger: true,
+      },
+      () => {
+        setBusy(true);
+        setError(null);
+        return mergeRole(role.id, chosen.id).then(
+          (next) => {
+            setLeaveGuard(null);
+            onDone(next, `„${role.name}“ ist in „${chosen.name}“ aufgegangen.`);
+          },
+          (problem: unknown) => {
+            setError(errorText(problem, "Die Rollen ließen sich nicht zusammenlegen."));
+            setBusy(false);
+          },
+        );
+      },
+    );
+  };
   return (
-    <section className="panel" aria-labelledby="zk-zusammenlegen">
-      <div className="panel-head">
-        <h2 id="zk-zusammenlegen">„{role.name}“ zusammenlegen</h2>
-      </div>
-      <div className="detail-body settings-form">
+    <>
+      <FormDialog
+        title={`„${role.name}“ zusammenlegen`}
+        narrow
+        dirty={target !== ""}
+        busy={busy}
+        error={error}
+        onClose={onCancel}
+        onSubmit={submit}
+        actions={
+          <button type="submit" className="button button-primary" disabled={busy}>
+            Zusammenlegen
+          </button>
+        }
+      >
+        <ErrorSummary problems={problems} />
         <Field
           label="Mit welcher Rolle?"
+          id="rolle-ziel"
           hint={`Die ${role.used} Einträge bekommen diese Rolle, „${role.name}“ fällt danach weg.`}
+          error={problemFor(problems, "rolle-ziel")}
         >
           {(control) => (
             <select {...control} value={target} onChange={(event) => setTarget(event.target.value)}>
@@ -208,33 +286,9 @@ function MergeForm({
             </select>
           )}
         </Field>
-        <div className="actions">
-          <ConfirmButton
-            className="button button-primary"
-            disabled={!chosen}
-            confirm={{
-              title: `„${role.name}“ zusammenlegen?`,
-              text: `Alle ${role.used} Einträge mit „${role.name}“ bekommen die Rolle „${chosen?.name ?? ""}“. Wer beide Rollen hatte, steht danach nur einmal da. „${role.name}“ fällt weg.`,
-              action: "Zusammenlegen",
-              danger: true,
-            }}
-            onConfirm={() =>
-              chosen &&
-              mergeRole(role.id, chosen.id).then(
-                (next) => onDone(next, `„${role.name}“ ist in „${chosen.name}“ aufgegangen.`),
-                (problem: unknown) =>
-                  onFailed(errorText(problem, "Die Rollen ließen sich nicht zusammenlegen.")),
-              )
-            }
-          >
-            Zusammenlegen
-          </ConfirmButton>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-        </div>
-      </div>
-    </section>
+      </FormDialog>
+      {confirmDialog}
+    </>
   );
 }
 
@@ -300,7 +354,6 @@ export function RolesPage({ roles: userRoles }: { roles: readonly string[] }) {
           <button
             type="button"
             className="button button-primary"
-            aria-expanded={editing === "neu"}
             onClick={() => {
               setMerging(null);
               setEditing("neu");
@@ -310,24 +363,6 @@ export function RolesPage({ roles: userRoles }: { roles: readonly string[] }) {
           </button>
         )}
       </header>
-      {canEdit && editing && (
-        <RoleForm
-          key={editing === "neu" ? "neu" : editing.id}
-          role={editing === "neu" ? null : editing}
-          onSaved={(next, name) => done(next, `„${name}“ ist gespeichert.`)}
-          onCancel={() => setEditing(null)}
-        />
-      )}
-      {canEdit && merging && roles && (
-        <MergeForm
-          key={merging.id}
-          role={merging}
-          roles={roles}
-          onDone={done}
-          onFailed={fail}
-          onCancel={() => setMerging(null)}
-        />
-      )}
       {failed && (
         <p role="alert" className="panel panel-empty">
           Die Rollen konnten nicht geladen werden.
@@ -449,6 +484,23 @@ export function RolesPage({ roles: userRoles }: { roles: readonly string[] }) {
             </table>
           </div>
         </>
+      )}
+      {canEdit && editing && (
+        <RoleForm
+          key={editing === "neu" ? "neu" : editing.id}
+          role={editing === "neu" ? null : editing}
+          onSaved={(next, name) => done(next, `„${name}“ ist gespeichert.`)}
+          onCancel={() => setEditing(null)}
+        />
+      )}
+      {canEdit && merging && roles && (
+        <MergeForm
+          key={merging.id}
+          role={merging}
+          roles={roles}
+          onDone={done}
+          onCancel={() => setMerging(null)}
+        />
       )}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>

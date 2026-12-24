@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.329.0] – 2026-12-24
+
+### Geändert
+
+- **Software, Projekte, Zeitplan, Rollen der Zuständigkeiten:** Anlegen im Fenster (`FormDialog`) statt über der Liste; Einträge im Zeitplan und Rollen auch bearbeiten, Rollen auch zusammenlegen. Software und Projekte bearbeitest du weiter auf ihrer Seite. Zeitplan: „Eintragen und nächsten erfassen“; wer nur liest, sieht den Eintrag weiter als Blatt.
+- Zeitplan und Rollen: Pflichtfelder gekennzeichnet, Fehler am Feld.
+
 ## [0.328.0] – 2026-12-24
 
 ### Geändert

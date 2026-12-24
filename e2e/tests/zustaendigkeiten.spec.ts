@@ -115,7 +115,7 @@ test("Zuständigkeiten: Rollen anlegen und ungenutzte löschen", async ({
   await page.getByLabel(/^Name/).fill(role);
   await expectNoA11yViolations(page);
   await page
-    .getByRole("region", { name: "Rolle anlegen" })
+    .getByRole("dialog", { name: "Rolle anlegen" })
     .getByRole("button", { name: "Rolle anlegen" })
     .click();
   await expect(page.getByText(`„${role}“ ist gespeichert.`)).toBeVisible();
