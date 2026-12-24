@@ -627,11 +627,14 @@ function DeviationDetail({
     <ReviewDialog
       label={`Abweichung: ${item.title}`}
       badges={
-        <span className={item.level === "warnung" ? "pill pill-bad" : "pill pill-info"}>
-          {LEVEL_LABELS[item.level]}
-        </span>
+        <>
+          <span className={item.level === "warnung" ? "pill pill-bad" : "pill pill-info"}>
+            {LEVEL_LABELS[item.level]}
+          </span>
+          <span>{item.title}</span>
+        </>
       }
-      title={item.title}
+      title={item.subject}
       summary={item.detail}
       position={review.position}
       total={review.total}

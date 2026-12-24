@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -154,6 +155,13 @@ export function ReviewDialog({
       ]
     : [...choices];
   const chosen = options.find((option) => option.value === choice);
+  // Am Handy stehen die Felder der Wahl sonst unter dem sichtbaren Bereich
+  const body = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (choice !== null) {
+      body.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [choice]);
   const deciding = decide !== undefined || options.length > 0;
   const side = deciding || keep?.accepted;
 
@@ -252,6 +260,7 @@ export function ReviewDialog({
                   {chosen && (
                     <section
                       key={chosen.value}
+                      ref={body}
                       className="review-window-choice"
                       aria-label={chosen.label}
                     >

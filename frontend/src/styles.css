@@ -23941,8 +23941,36 @@ body.is-resizing * {
   gap: var(--abstand-3);
 }
 
+/* Name und Wert in einer Zeile, auch wenn die Paare in einem div stehen */
 .review-window-body .facts {
+  grid-template-columns: minmax(6.5rem, max-content) minmax(0, 1fr);
+  gap: var(--abstand-2) var(--abstand-4);
   padding: 0;
+}
+
+.review-window-body .facts > div {
+  display: contents;
+}
+
+.review-window-body .facts :is(dt, dd) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-window-choice .settings-form,
+.adopt-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-3);
+}
+
+.form-dialog .adopt-part,
+.form-dialog .adopt-part :is(h3, p) {
+  margin: 0;
+}
+
+.form-dialog .adopt-part h3 {
+  font-size: 1rem;
 }
 
 .review-window-side .choice-cards {

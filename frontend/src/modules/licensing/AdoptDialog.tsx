@@ -116,10 +116,10 @@ export function AdoptDialog({
     >
       {!preview && !error && <p role="status">Wird berechnet …</p>}
       {preview && lines.length > 0 && (
-        <section aria-labelledby="adopt-lines">
+        <section className="adopt-part" aria-labelledby="adopt-lines">
           <h3 id="adopt-lines">Das ändert sich im Plan</h3>
           <div className="table-wrap card-wrap">
-            <table className="table-cards adopt-table" aria-label="Änderungen am Plan">
+            <table className="table-cards fg-table" aria-label="Änderungen am Plan">
               <thead>
                 <tr>
                   <th scope="col">
@@ -175,7 +175,7 @@ export function AdoptDialog({
         </section>
       )}
       {preview && preview.licenses.length > 0 && (
-        <section aria-labelledby="adopt-licenses">
+        <section className="adopt-part" aria-labelledby="adopt-licenses">
           <h3 id="adopt-licenses">Lizenzen danach</h3>
           <ul className="review-list">
             {preview.licenses.map((item) => {
@@ -197,7 +197,7 @@ export function AdoptDialog({
         </section>
       )}
       {preview && preview.blocked.length > 0 && (
-        <section aria-labelledby="adopt-blocked">
+        <section className="adopt-part" aria-labelledby="adopt-blocked">
           <h3 id="adopt-blocked">Geht nicht zusammen ({preview.blocked.length})</h3>
           <p className="small">Diese Einträge bleiben offen, entscheide sie einzeln.</p>
           <ul className="review-list">
