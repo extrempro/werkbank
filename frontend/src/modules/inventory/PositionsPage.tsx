@@ -24,6 +24,8 @@ import {
   useSelection,
 } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
@@ -42,7 +44,7 @@ import {
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
-import { navigate } from "../../router";
+import { navigate, setLeaveGuard } from "../../router";
 import {
   deviceProblems,
   DevicesError,
@@ -80,21 +82,27 @@ import {
 import { MoreButton, useDebounced, usePagedList } from "./paged";
 import { PositionPoolPanel } from "./PoolPanel";
 
-/** Formular für eine Stelle; beim Anlegen und Bearbeiten gleich. */
+/** Maske für eine Stelle; beim Anlegen und Bearbeiten gleich. */
 function PositionForm({
   departments,
   positionId = null,
+  title,
+  sub,
   initial,
   submitLabel,
-  onSave,
+  save,
+  onSaved,
   onCancel,
 }: {
   departments: Department[];
   /** vorhandene Stelle; beim Wechsel der Person fragt die Maske nach deren Geräten */
   positionId?: number | null;
+  title: string;
+  sub?: string;
   initial: PositionInput;
   submitLabel: string;
-  onSave: (body: PositionInput) => Promise<unknown>;
+  save: (body: PositionInput) => Promise<Position>;
+  onSaved: (position: Position) => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(initial.name);
@@ -119,6 +127,16 @@ function PositionForm({
     ...deviceProblems(leaving.places, leaving.choices),
   ];
   const problems = tried ? all : [];
+  const dirty = useDirty([
+    name,
+    departmentId,
+    person?.oid,
+    personText,
+    staffGroup,
+    note,
+    outside,
+    leaving.choices,
+  ]);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -128,7 +146,7 @@ function PositionForm({
     }
     setBusy(true);
     setError(null);
-    onSave({
+    save({
       name: name.trim(),
       department_id: departmentId ? Number(departmentId) : null,
       staff_group: staffGroup.trim(),
@@ -137,15 +155,33 @@ function PositionForm({
       note: note.trim(),
       outside_list: outside,
       ...devicesPart(leaving.places, leaving.choices),
-    }).catch((problem: unknown) => {
-      setError(errorText(problem, "Die Stelle konnte nicht gespeichert werden."));
-      leaving.reload();
-      setBusy(false);
-    });
+    })
+      .then((saved) => {
+        setLeaveGuard(null);
+        onSaved(saved);
+      })
+      .catch((problem: unknown) => {
+        setError(errorText(problem, "Die Stelle konnte nicht gespeichert werden."));
+        leaving.reload();
+        setBusy(false);
+      });
   };
 
   return (
-    <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
+    <FormDialog
+      title={title}
+      sub={sub}
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onClose={onCancel}
+      onSubmit={onSubmit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy || !leaving.ready}>
+          {submitLabel}
+        </button>
+      }
+    >
       <RequiredNote />
       <ErrorSummary problems={problems} />
       <div className="form-grid">
@@ -253,20 +289,11 @@ function PositionForm({
         </fieldset>
       </div>
       <DevicesError error={leaving.error} reload={leaving.reload} />
-      {error && (
-        <p role="alert" className="hint-box hint-bad">
-          {error}
-        </p>
-      )}
-      <div className="form-actions">
-        <button type="submit" className="button button-primary" disabled={busy || !leaving.ready}>
-          {submitLabel}
-        </button>
-        <button type="button" className="button button-secondary" onClick={onCancel}>
-          Abbrechen
-        </button>
-      </div>
-    </form>
+      <p className="form-effect">
+        <strong>Wirkt auf:</strong> IT-Bestand und Lizenzplanung (Bezeichnung, Abteilung und Person
+        gelten in beiden). In Entra ändert sich nichts.
+      </p>
+    </FormDialog>
   );
 }
 
@@ -421,7 +448,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
             IT-Bestand mit der Lizenzverwaltung <InfoTip term="stellenplan.gemeinsam" />
           </p>
         </div>
-        {canEdit && !creating && departments && (
+        {canEdit && departments && (
           <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
             Stelle anlegen
           </button>
@@ -431,21 +458,16 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
       {confirmDialog}
 
       {canEdit && creating && departments && (
-        <section className="panel" aria-labelledby="stelle-neu">
-          <div className="panel-head">
-            <h2 id="stelle-neu">Stelle anlegen</h2>
-          </div>
-          <p className="small panel-note">
-            Die Nummer vergibt die Werkbank fortlaufend (Präfix unter Stammdaten › Nummernkreise).
-          </p>
-          <PositionForm
-            departments={departments}
-            initial={EMPTY_POSITION}
-            submitLabel="Stelle anlegen"
-            onCancel={() => setCreating(false)}
-            onSave={(body) => createPosition(body).then((row) => navigate(positionPath(row.id)))}
-          />
-        </section>
+        <PositionForm
+          title="Stelle anlegen"
+          sub="Die Nummer vergibt die Werkbank fortlaufend (Präfix unter Stammdaten › Nummernkreise)."
+          departments={departments}
+          initial={EMPTY_POSITION}
+          submitLabel="Stelle anlegen"
+          save={createPosition}
+          onSaved={(row) => navigate(positionPath(row.id))}
+          onCancel={() => setCreating(false)}
+        />
       )}
 
       <section className="panel" aria-labelledby="stellen-liste">
@@ -746,16 +768,18 @@ function Overview({
   canEdit: boolean;
   onChange: (next: Position) => void;
 }) {
-  const [mode, setMode] = useState<"ansicht" | "bearbeiten">("ansicht");
+  const [editing, setEditing] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
   const [departments, setDepartments] = useState<Department[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const edit = () => {
     setError(null);
+    setStatus(null);
     fetchMasterData().then(
       (result) => {
         setDepartments(result.departments);
-        setMode("bearbeiten");
+        setEditing(true);
       },
       (problem: unknown) =>
         setError(errorText(problem, "Die Abteilungen konnten nicht geladen werden.")),
@@ -766,7 +790,7 @@ function Overview({
     <section className="panel" aria-labelledby="stelle-daten">
       <div className="panel-head">
         <h2 id="stelle-daten">Übersicht</h2>
-        {canEdit && mode === "ansicht" && (
+        {canEdit && (
           <div className="project-actions">
             <button type="button" className="button button-secondary" onClick={edit}>
               Bearbeiten
@@ -800,8 +824,14 @@ function Overview({
           </div>
         )}
       </div>
-      {mode === "bearbeiten" && departments ? (
+      <Feedback
+        message={status ? { kind: "status", text: status } : null}
+        onClose={() => setStatus(null)}
+      />
+      {editing && departments && (
         <PositionForm
+          title={`${position.name} bearbeiten`}
+          sub={`Stelle ${position.number}`}
           departments={departments}
           positionId={position.id}
           initial={{
@@ -814,79 +844,78 @@ function Overview({
             outside_list: position.list_status === "ausserhalb",
           }}
           submitLabel="Änderungen speichern"
-          onCancel={() => setMode("ansicht")}
-          onSave={(body) =>
-            updatePosition(position.id, body).then((next) => {
-              onChange(next);
-              setMode("ansicht");
-            })
-          }
+          save={(body) => updatePosition(position.id, body)}
+          onSaved={(next) => {
+            onChange(next);
+            setEditing(false);
+            setStatus(`${next.name} ist gespeichert.`);
+          }}
+          onCancel={() => setEditing(false)}
         />
-      ) : (
-        <div className="detail-body">
-          {error && (
-            <p role="alert" className="hint-box hint-bad">
-              {error}
-            </p>
-          )}
-          <dl className="facts">
-            <div>
-              <dt>Besetzt durch</dt>
-              <dd>
-                {position.person ? (
-                  <>
-                    <PersonName oid={position.person.oid} name={position.person.name} />
-                    {position.person.upn && <span className="small"> · {position.person.upn}</span>}
-                  </>
-                ) : position.person_text ? (
-                  <>
-                    {position.person_text}
-                    <span className="small"> · ohne Konto in Entra</span>
-                  </>
-                ) : (
-                  "unbesetzt"
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Abteilung</dt>
-              <dd>{position.department || "–"}</dd>
-            </div>
-            {position.staff_group && (
-              <div>
-                <dt>Beschäftigungsgruppe</dt>
-                <dd>{position.staff_group}</dd>
-              </div>
-            )}
-            <div>
-              <dt>Arbeitet an</dt>
-              <dd>{position.sites || "–"}</dd>
-            </div>
-            <div>
-              <dt>Arbeitsplätze</dt>
-              <dd>
-                {position.workplaces}
-                {(position.pool_workplaces ?? 0) > 0 &&
-                  ` · dazu ${position.pool_workplaces} im Pool der Abteilung`}
-              </dd>
-            </div>
-            <div>
-              <dt>Hardware</dt>
-              <dd>{position.hardware} direkt an der Stelle</dd>
-            </div>
-            <div>
-              <dt>Angelegt am</dt>
-              <dd>{formatDate(position.created_at)}</dd>
-            </div>
-            {position.note && (
-              <div>
-                <dt>Notiz</dt>
-                <dd>{position.note}</dd>
-              </div>
-            )}
-          </dl>
-        </div>
       )}
+      <div className="detail-body">
+        {error && (
+          <p role="alert" className="hint-box hint-bad">
+            {error}
+          </p>
+        )}
+        <dl className="facts">
+          <div>
+            <dt>Besetzt durch</dt>
+            <dd>
+              {position.person ? (
+                <>
+                  <PersonName oid={position.person.oid} name={position.person.name} />
+                  {position.person.upn && <span className="small"> · {position.person.upn}</span>}
+                </>
+              ) : position.person_text ? (
+                <>
+                  {position.person_text}
+                  <span className="small"> · ohne Konto in Entra</span>
+                </>
+              ) : (
+                "unbesetzt"
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Abteilung</dt>
+            <dd>{position.department || "–"}</dd>
+          </div>
+          {position.staff_group && (
+            <div>
+              <dt>Beschäftigungsgruppe</dt>
+              <dd>{position.staff_group}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Arbeitet an</dt>
+            <dd>{position.sites || "–"}</dd>
+          </div>
+          <div>
+            <dt>Arbeitsplätze</dt>
+            <dd>
+              {position.workplaces}
+              {(position.pool_workplaces ?? 0) > 0 &&
+                ` · dazu ${position.pool_workplaces} im Pool der Abteilung`}
+            </dd>
+          </div>
+          <div>
+            <dt>Hardware</dt>
+            <dd>{position.hardware} direkt an der Stelle</dd>
+          </div>
+          <div>
+            <dt>Angelegt am</dt>
+            <dd>{formatDate(position.created_at)}</dd>
+          </div>
+          {position.note && (
+            <div>
+              <dt>Notiz</dt>
+              <dd>{position.note}</dd>
+            </div>
+          )}
+        </dl>
+      </div>
     </section>
   );
 }

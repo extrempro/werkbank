@@ -7,6 +7,7 @@ import {
   Segmented,
   type Problem,
 } from "../../components/Field";
+import { CreateActions, CreatedNote } from "../../components/CreateActions";
 import { FormDialog } from "../../components/FormDialog";
 import { useDirty } from "../../components/useDirty";
 import { errorText } from "../../api";
@@ -114,28 +115,21 @@ function AccountForm({ account, notice = null, onSaved, onCancel }: FormProps) {
         save(false);
       }}
       actions={
-        <>
+        account ? (
           <button type="submit" className="button button-primary" disabled={busy}>
-            {account ? "Änderungen speichern" : "Konto anlegen"}
+            Änderungen speichern
           </button>
-          {!account && (
-            <button
-              type="button"
-              className="button button-secondary"
-              disabled={busy}
-              onClick={() => save(true)}
-            >
-              Anlegen und nächstes eintragen
-            </button>
-          )}
-        </>
+        ) : (
+          <CreateActions
+            label="Konto anlegen"
+            nextLabel="Anlegen und nächstes eintragen"
+            busy={busy}
+            onNext={() => save(true)}
+          />
+        )
       }
     >
-      {notice && (
-        <p role="status" className="hint-box hint-ok">
-          {notice}
-        </p>
-      )}
+      <CreatedNote text={notice} />
       <RequiredNote />
       <ErrorSummary problems={shown} />
       <Field

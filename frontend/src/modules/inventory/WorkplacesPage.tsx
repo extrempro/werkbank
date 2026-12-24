@@ -1,6 +1,6 @@
 import { EmptyList } from "../../components/EmptyList";
 import { BackLink } from "../../components/BackLink";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { rowLink } from "../../components/rowLink";
 import {
   ErrorSummary,
@@ -22,6 +22,9 @@ import {
   useSelection,
 } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
+import { CreateActions, CreatedNote } from "../../components/CreateActions";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import {
   GroupHead,
@@ -39,7 +42,7 @@ import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_WORKPLACES_PATH } from "../../navigation";
-import { navigate } from "../../router";
+import { navigate, setLeaveGuard } from "../../router";
 import { DeviceList, EventPanel } from "./parts";
 import { LookupPicker } from "./LookupPicker";
 import { PlanView, planSpots } from "./PlanView";
@@ -230,18 +233,26 @@ function SpotPicker({
 
 function WorkplaceForm({
   choices,
+  title,
+  sub,
+  notice = null,
   initial,
-  submitLabel,
   creating = false,
-  onSave,
+  save,
+  onSaved,
   onCancel,
 }: {
   choices: Choices;
+  title: string;
+  sub?: string;
+  /** Rückmeldung zum eben angelegten Arbeitsplatz */
+  notice?: string | null;
   initial: WorkplaceInput;
-  submitLabel: string;
   /** Neu anlegen: Raum ist Pflicht, Platz im Grundriss wählbar */
   creating?: boolean;
-  onSave: (body: WorkplaceNew) => Promise<unknown>;
+  save: (body: WorkplaceNew) => Promise<Workplace>;
+  /** next: Die Maske bleibt für den nächsten Arbeitsplatz offen. */
+  onSaved: (workplace: Workplace, next: boolean) => void;
   onCancel: () => void;
 }) {
   const [room, setRoom] = useState<LookupItem | null>(() =>
@@ -288,15 +299,16 @@ function WorkplaceForm({
   }
   const problems = tried ? all : [];
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
+  const dirty = useDirty([room?.id, spot, type, purposeId, departmentId, kitId, positionIds, note]);
+
+  const submit = (next: boolean) => {
     setTried(true);
     if (all.length > 0) {
       return;
     }
     setBusy(true);
     setError(null);
-    onSave({
+    save({
       room_id: room ? room.id : null,
       shared,
       pool,
@@ -306,14 +318,45 @@ function WorkplaceForm({
       position_ids: positionIds,
       note: note.trim(),
       ...(creating && spot ? { spot_x: spot.x, spot_y: spot.y } : {}),
-    }).catch((problem: unknown) => {
-      setError(errorText(problem, "Der Arbeitsplatz konnte nicht gespeichert werden."));
-      setBusy(false);
-    });
+    })
+      .then((saved) => {
+        setLeaveGuard(null);
+        onSaved(saved, next);
+      })
+      .catch((problem: unknown) => {
+        setError(errorText(problem, "Der Arbeitsplatz konnte nicht gespeichert werden."));
+        setBusy(false);
+      });
   };
 
   return (
-    <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
+    <FormDialog
+      title={title}
+      sub={sub}
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onClose={onCancel}
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit(false);
+      }}
+      actions={
+        creating ? (
+          <CreateActions
+            label="Arbeitsplatz anlegen"
+            nextLabel="Anlegen und nächsten eintragen"
+            busy={busy}
+            onNext={() => submit(true)}
+          />
+        ) : (
+          <button type="submit" className="button button-primary" disabled={busy}>
+            Änderungen speichern
+          </button>
+        )
+      }
+    >
+      <CreatedNote text={notice} />
       {creating && <RequiredNote />}
       <ErrorSummary problems={problems} />
       <LookupPicker
@@ -469,20 +512,7 @@ function WorkplaceForm({
           />
         )}
       </Field>
-      {error && (
-        <p role="alert" className="hint-box hint-bad">
-          {error}
-        </p>
-      )}
-      <div className="form-actions">
-        <button type="submit" className="button button-primary" disabled={busy}>
-          {submitLabel}
-        </button>
-        <button type="button" className="button button-secondary" onClick={onCancel}>
-          Abbrechen
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -545,6 +575,11 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   const [query, setQuery] = useState("");
   const [choices, setChoices] = useState<Choices | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Je Runde eine leere Maske, mit Rückmeldung zum vorigen Arbeitsplatz
+  const [created, setCreated] = useState<{ round: number; notice: string | null }>({
+    round: 0,
+    notice: null,
+  });
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [round, setRound] = useState(0);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -635,6 +670,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
 
   const startCreate = () => {
     setNotice(null);
+    setCreated({ round: 0, notice: null });
     loadChoices().then(setChoices, (problem: unknown) =>
       setNotice(errorText(problem, "Die Auswahllisten konnten nicht geladen werden.")),
     );
@@ -660,7 +696,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
             mehreren, ein Pool-Arbeitsplatz absichtlich keiner.
           </p>
         </div>
-        {canEdit && !choices && (
+        {canEdit && (
           <button type="button" className="button button-primary" onClick={startCreate}>
             Arbeitsplatz anlegen
           </button>
@@ -675,22 +711,28 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
       />
       {confirmDialog}
       {canEdit && choices && (
-        <section className="panel" aria-labelledby="platz-neu">
-          <div className="panel-head">
-            <h2 id="platz-neu">Arbeitsplatz anlegen</h2>
-          </div>
-          <p className="small panel-note">
-            Die Nummer vergibt die Werkbank fortlaufend (Präfix unter Stammdaten › Nummernkreise).
-          </p>
-          <WorkplaceForm
-            choices={choices}
-            initial={EMPTY_WORKPLACE}
-            submitLabel="Arbeitsplatz anlegen"
-            creating
-            onCancel={() => setChoices(null)}
-            onSave={(body) => createWorkplace(body).then((row) => navigate(workplacePath(row.id)))}
-          />
-        </section>
+        <WorkplaceForm
+          key={created.round}
+          title="Arbeitsplatz anlegen"
+          sub="Die Nummer vergibt die Werkbank fortlaufend (Präfix unter Stammdaten › Nummernkreise)."
+          notice={created.notice}
+          choices={choices}
+          initial={EMPTY_WORKPLACE}
+          creating
+          save={createWorkplace}
+          onSaved={(row, next) => {
+            if (!next) {
+              navigate(workplacePath(row.id));
+              return;
+            }
+            setCreated({
+              round: created.round + 1,
+              notice: `${workplaceName(row)} ist angelegt.`,
+            });
+            setRound((current) => current + 1);
+          }}
+          onCancel={() => setChoices(null)}
+        />
       )}
       {failed && (
         <p role="alert" className="hint-box hint-bad">
@@ -983,10 +1025,12 @@ function Overview({
 }) {
   const [choices, setChoices] = useState<Choices | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
   const hasHardware = workplace.hardware_list.length > 0;
 
   const edit = () => {
     setError(null);
+    setStatus(null);
     loadChoices().then(setChoices, (problem: unknown) =>
       setError(errorText(problem, "Die Auswahllisten konnten nicht geladen werden.")),
     );
@@ -996,7 +1040,7 @@ function Overview({
     <section className="panel" aria-labelledby="platz-daten">
       <div className="panel-head">
         <h2 id="platz-daten">Übersicht</h2>
-        {canEdit && !choices && (
+        {canEdit && (
           <div className="project-actions">
             <button type="button" className="button button-secondary" onClick={edit}>
               Bearbeiten
@@ -1024,79 +1068,82 @@ function Overview({
           </div>
         )}
       </div>
-      {choices ? (
+      <Feedback
+        message={status ? { kind: "status", text: status } : null}
+        onClose={() => setStatus(null)}
+      />
+      {choices && (
         <WorkplaceForm
+          title={`Arbeitsplatz ${workplaceName(workplace)} bearbeiten`}
           choices={choices}
           initial={workplaceInput(workplace)}
-          submitLabel="Änderungen speichern"
+          save={(body) => updateWorkplace(workplace.id, body)}
+          onSaved={(next) => {
+            onChange(next);
+            setChoices(null);
+            setStatus(`Arbeitsplatz ${workplaceName(next)} ist gespeichert.`);
+          }}
           onCancel={() => setChoices(null)}
-          onSave={(body) =>
-            updateWorkplace(workplace.id, body).then((next) => {
-              onChange(next);
-              setChoices(null);
-            })
-          }
         />
-      ) : (
-        <div className="detail-body">
-          {error && (
-            <p role="alert" className="hint-box hint-bad">
-              {error}
-            </p>
-          )}
-          <dl className="facts">
-            <div>
-              <dt>Typ</dt>
-              <dd>{typeLabel(workplace)}</dd>
-            </div>
-            {workplace.pool && (
-              <>
-                <div>
-                  <dt>Zweck</dt>
-                  <dd>{workplace.purpose ?? "–"}</dd>
-                </div>
-                <div>
-                  <dt>Verantwortliche Abteilung</dt>
-                  <dd>{workplace.department ?? "keine"}</dd>
-                </div>
-              </>
-            )}
-            <div>
-              <dt>Ort</dt>
-              <dd>{workplace.place ?? "–"}</dd>
-            </div>
-            <div>
-              <dt>Ausstattung</dt>
-              <dd>
-                {workplace.kit ?? "keine Vorlage"} {equipmentPill(workplace)}
-              </dd>
-            </div>
-            {workplace.note && (
-              <div>
-                <dt>Notiz</dt>
-                <dd>{workplace.note}</dd>
-              </div>
-            )}
-          </dl>
-          <h3 className="sub-head">Stellen ({workplace.positions.length})</h3>
-          {workplace.pool ? (
-            <p className="empty">Pool-Arbeitsplatz, absichtlich ohne feste Stelle.</p>
-          ) : workplace.positions.length === 0 ? (
-            <p className="empty">Frei, keine Stelle zugeordnet.</p>
-          ) : (
-            <ul className="link-list">
-              {workplace.positions.map((entry) => (
-                <li key={entry.id}>
-                  <Link to={positionPath(entry.id)}>
-                    {entry.number} {entry.name}
-                  </Link>
-                  <span className="small">{entry.person_name || "unbesetzt"}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
       )}
+      <div className="detail-body">
+        {error && (
+          <p role="alert" className="hint-box hint-bad">
+            {error}
+          </p>
+        )}
+        <dl className="facts">
+          <div>
+            <dt>Typ</dt>
+            <dd>{typeLabel(workplace)}</dd>
+          </div>
+          {workplace.pool && (
+            <>
+              <div>
+                <dt>Zweck</dt>
+                <dd>{workplace.purpose ?? "–"}</dd>
+              </div>
+              <div>
+                <dt>Verantwortliche Abteilung</dt>
+                <dd>{workplace.department ?? "keine"}</dd>
+              </div>
+            </>
+          )}
+          <div>
+            <dt>Ort</dt>
+            <dd>{workplace.place ?? "–"}</dd>
+          </div>
+          <div>
+            <dt>Ausstattung</dt>
+            <dd>
+              {workplace.kit ?? "keine Vorlage"} {equipmentPill(workplace)}
+            </dd>
+          </div>
+          {workplace.note && (
+            <div>
+              <dt>Notiz</dt>
+              <dd>{workplace.note}</dd>
+            </div>
+          )}
+        </dl>
+        <h3 className="sub-head">Stellen ({workplace.positions.length})</h3>
+        {workplace.pool ? (
+          <p className="empty">Pool-Arbeitsplatz, absichtlich ohne feste Stelle.</p>
+        ) : workplace.positions.length === 0 ? (
+          <p className="empty">Frei, keine Stelle zugeordnet.</p>
+        ) : (
+          <ul className="link-list">
+            {workplace.positions.map((entry) => (
+              <li key={entry.id}>
+                <Link to={positionPath(entry.id)}>
+                  {entry.number} {entry.name}
+                </Link>
+                <span className="small">{entry.person_name || "unbesetzt"}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }

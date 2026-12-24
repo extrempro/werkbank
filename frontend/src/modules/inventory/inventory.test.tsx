@@ -226,6 +226,27 @@ describe("Hardware-Liste", () => {
       model_id: null,
     });
   });
+
+  it("bleibt für das nächste Gerät offen und lädt die Liste neu", async () => {
+    const calls = stubFetch({
+      "GET /api/inventory/hardware": { items: [], total: 0, kinds: [] },
+      "GET /api/inventory/master-data": master,
+      "POST /api/inventory/hardware": { ...detail, id: 11, name: "Monitor 27 Zoll" },
+    });
+    render(<HardwarePage roles={["Bestand.Editor"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Gerät erfassen" }));
+    const dialog = () => within(screen.getByRole("dialog", { name: "Gerät erfassen" }));
+    fireEvent.change(dialog().getByRole("textbox", { name: "Bezeichnung" }), {
+      target: { value: "Monitor 27 Zoll" },
+    });
+    fireEvent.click(dialog().getByRole("radio", { name: "Notebook" }));
+    const lists = () => calls.filter((call) => /\/hardware\?/.test(call.url)).length;
+    const before = lists();
+    fireEvent.click(dialog().getByRole("button", { name: "Anlegen und nächstes erfassen" }));
+    expect(await screen.findByText("Monitor 27 Zoll ist angelegt.")).toBeTruthy();
+    expect(dialog().getByRole("textbox", { name: "Bezeichnung" })).toHaveValue("");
+    await vi.waitFor(() => expect(lists()).toBeGreaterThan(before));
+  });
 });
 
 describe("Hardware mehrfach bearbeiten", () => {
