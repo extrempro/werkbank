@@ -17,7 +17,7 @@ function openAt(id: number, roles: string[]) {
 }
 
 /** Entscheidung im Bestätigungsdialog ausführen. */
-async function confirmDecision(action = "Abschließen") {
+async function confirmDecision(action: string) {
   const dialog = await screen.findByRole("alertdialog");
   fireEvent.click(within(dialog).getByRole("button", { name: action }));
 }
@@ -162,8 +162,7 @@ describe("Vorgänge: Seite", () => {
     );
     expect(screen.getByText("192.0.2.41")).toBeTruthy();
     expect(await screen.findByText(/12 Geräte, 1 neu, 0 fehlen/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Ich übernehme" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Übernehmen und abschließen/ })).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("ordnet ein neues Gerät einer Stelle zu", async () => {
@@ -177,15 +176,11 @@ describe("Vorgänge: Seite", () => {
       },
     });
     openAt(3, ["Bestand.Editor"]);
-    fireEvent.click(await screen.findByRole("button", { name: /^Einer Stelle zuordnen/ }));
+    // Jede Möglichkeit erklärt sich auf ihrer Karte; vorgewählt ist nichts
+    fireEvent.click(await screen.findByRole("radio", { name: /^Einer Stelle zuordnen/ }));
     expect(screen.getByText(/Das Gerät gehört dann zur Stelle/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Erklärung zu „Ins Lager“" }));
-    expect(screen.getByRole("button", { name: "Erklärung zu „Ins Lager“" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
     expect(screen.getByText(/Nicht zugeordnet/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Übernehmen und abschließen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zuordnen" }));
     expect(await screen.findByText("Bitte wähle eine Stelle.")).toBeTruthy();
     // Die Stelle wird gesucht: Der Server liefert die Treffer.
     fireEvent.change(await screen.findByRole("combobox", { name: /^Stelle/ }), {
@@ -194,11 +189,9 @@ describe("Vorgänge: Seite", () => {
     fireEvent.click(await screen.findByRole("option", { name: /ST-004 Einkauf/ }));
     expect(screen.getByRole("button", { name: "Stelle ändern: ST-004 Einkauf" })).toBeTruthy();
     expect(calls.some((call) => call.url.includes("/lookup?kind=position"))).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Übernehmen und abschließen" }));
-    // Bestätigen nennt das Ergebnis
-    expect(await screen.findByRole("alertdialog", { name: "Einer Stelle zuordnen?" })).toBeTruthy();
-    expect(calls.some((call) => call.url.endsWith("/decide"))).toBe(false);
-    await confirmDecision();
+    // Eine Zuordnung lässt sich ändern: keine Rückfrage
+    fireEvent.click(screen.getByRole("button", { name: "Zuordnen" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     await vi.waitFor(() => expect(calls.some((call) => call.url.endsWith("/decide"))).toBe(true));
     expect(calls.find((call) => call.url.endsWith("/decide"))?.body).toEqual({
       decision: "stelle",
@@ -257,6 +250,74 @@ describe("Vorgänge: Liste", () => {
   });
 });
 
+describe("Vorgänge: Gerät fehlt", () => {
+  const gone: Case = {
+    ...newCase,
+    id: 6,
+    number: "V-006",
+    kind: "weg",
+    kind_label: "Gerät fehlt",
+    title: "Nicht mehr in NinjaOne: NB-0163",
+    hint: null,
+    hardware: {
+      id: 7,
+      name: "Altes Notebook",
+      hostname: "NB-0163",
+      serial: "ALT",
+      status: "aktiv",
+      has_storage: true,
+    },
+  };
+
+  it("mustert das Gerät im Fenster aus, erst mit gelöschtem Datenträger", async () => {
+    const calls = stubFetch({
+      ...routes,
+      "GET /api/inventory/cases/6": gone,
+      "GET /api/inventory/master-data": { reasons: [{ id: 5, name: "Defekt" }] },
+      "POST /api/inventory/cases/6/decide": { ...gone, status: "fertig" },
+    });
+    openAt(6, ["Bestand.Editor"]);
+    fireEvent.click(await screen.findByRole("radio", { name: /^Gerät ausmustern/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Defekt" }));
+    fireEvent.click(screen.getByRole("button", { name: "entsorgt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ausmustern" }));
+    expect((await screen.findAllByRole("alert"))[0]).toHaveTextContent(/Datenträger/);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Der Datenträger ist gelöscht/));
+    fireEvent.click(screen.getByRole("button", { name: "Ausmustern" }));
+    expect(
+      await screen.findByRole("alertdialog", { name: "„Altes Notebook“ ausmustern?" }),
+    ).toBeTruthy();
+    expect(calls.some((call) => call.url.endsWith("/decide"))).toBe(false);
+    await confirmDecision("Ausmustern");
+    await vi.waitFor(() =>
+      expect(calls.find((call) => call.url.endsWith("/decide"))?.body).toMatchObject({
+        decision: "ausgemustert",
+        retire: { reason_id: 5, whereabouts: "entsorgt", wiped: true },
+      }),
+    );
+  });
+
+  it("schließt nur den Vorgang, wenn das Gerät schon ausgemustert ist", async () => {
+    const calls = stubFetch({
+      ...routes,
+      "GET /api/inventory/cases/6": {
+        ...gone,
+        hardware: { ...gone.hardware, status: "ausgemustert" },
+      },
+      "POST /api/inventory/cases/6/decide": { ...gone, status: "fertig" },
+    });
+    openAt(6, ["Bestand.Editor"]);
+    fireEvent.click(await screen.findByRole("radio", { name: /^Gerät ist ausgemustert/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Vorgang abschließen" }));
+    await vi.waitFor(() =>
+      expect(calls.find((call) => call.url.endsWith("/decide"))?.body).toEqual({
+        decision: "ausgemustert",
+      }),
+    );
+  });
+});
+
 describe("Vorgänge: neuer Monitor", () => {
   it("schlägt den Arbeitsplatz vor", async () => {
     const monitorCase: Case = {
@@ -290,11 +351,10 @@ describe("Vorgänge: neuer Monitor", () => {
     openAt(5, ["Bestand.Editor"]);
     expect(await screen.findByText(/ein Monitor, der noch nicht im Bestand steht/)).toBeTruthy();
     expect(screen.getByText("DisplayPort")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Am Arbeitsplatz anlegen/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Am Arbeitsplatz anlegen/ }));
     // Der Vorschlag ist schon gewählt; „Ändern“ öffnet die Suche.
     expect(await screen.findByText("Arbeitsplatz von NB-0142")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Übernehmen und abschließen" }));
-    await confirmDecision();
+    fireEvent.click(screen.getByRole("button", { name: "Anlegen" }));
     await vi.waitFor(() =>
       expect(calls.find((call) => call.url.endsWith("/decide"))?.body).toEqual({
         decision: "arbeitsplatz",

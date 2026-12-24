@@ -41,7 +41,6 @@ test("IT-Bestand: Gerät erfassen, Inventurnummer setzen, ausmustern", async ({
     .getByRole("textbox", { name: "Inventurnummer", exact: true })
     .fill(`INV-${stamp}`);
   await page.getByRole("button", { name: "Gerät anlegen" }).click();
-  await confirmDialog(page, "Gerät anlegen", true);
   await expect(page).toHaveURL(/\/bestand\/hardware\/\d+$/);
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await expect(page.getByText(`INV-${stamp}`)).toBeVisible();
@@ -991,25 +990,18 @@ test("IT-Bestand: Vorgang im Prüfblatt entscheiden und weiter zum nächsten", a
   await expect(page).toHaveURL(/auswahl=1/);
   await expect(sheet.getByText("1 von 2")).toBeVisible();
   // Nur die Möglichkeiten, die der Server anbietet
+  await expect(sheet.getByRole("radio", { name: /^Ins Lager/ })).toBeVisible();
   await expect(
-    sheet.getByRole("button", { name: "Ins Lager", exact: true }),
-  ).toBeVisible();
-  await expect(
-    sheet.getByRole("button", { name: "Einer Stelle zuordnen", exact: true }),
+    sheet.getByRole("radio", { name: /^Einer Stelle zuordnen/ }),
   ).toHaveCount(0);
   await expectNoA11yViolations(page);
   await sheet
-    .getByRole("button", {
-      name: "Nicht in den Bestand aufnehmen",
-      exact: true,
-    })
-    .click();
-  await sheet
-    .getByRole("button", { name: "Übernehmen und abschließen" })
-    .click();
+    .getByRole("radio", { name: /^Nicht in den Bestand aufnehmen/ })
+    .check();
+  await sheet.getByRole("button", { name: "Nicht aufnehmen" }).click();
   await page
     .getByRole("alertdialog")
-    .getByRole("button", { name: "Abschließen" })
+    .getByRole("button", { name: "Nicht aufnehmen" })
     .click();
   await expect(
     page.getByText("V-001 abgeschlossen: Nicht in den Bestand aufgenommen."),
@@ -1212,13 +1204,12 @@ test("IT-Bestand: Personenwechsel verlangt je Gerät eine Entscheidung", async (
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
   const edit = page.getByRole("dialog", { name: /Stellen? bearbeiten$/ });
   await edit.getByLabel("Feld").selectOption("person_clear");
-  const confirm = edit.getByRole("button", { name: "Vorschau und bestätigen" });
   await expect(edit.getByLabel(/^Dock/)).toBeVisible();
-  await expect(confirm).toBeDisabled();
-  await edit.getByLabel(/^Dock/).selectOption("zurueck");
-  await confirm.click();
-  await confirmDialog(page, "1 Stelle ändern");
+  // Ohne Entscheidung keine Vorschau und kein Speichern
   await expect(
-    page.getByText("1 Stelle geändert, 0 unverändert."),
-  ).toBeVisible();
+    edit.getByRole("button", { name: "ändern", exact: true }),
+  ).toBeDisabled();
+  await edit.getByLabel(/^Dock/).selectOption("zurueck");
+  await edit.getByRole("button", { name: "1 Stelle ändern" }).click();
+  await expect(page.getByText("1 Stelle geändert.")).toBeVisible();
 });

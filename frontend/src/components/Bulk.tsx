@@ -219,8 +219,21 @@ export interface BulkDone {
   queued?: boolean;
 }
 
+/** Rückmeldung nach dem Ausführen, z. B. „3 Stellen geändert, 1 übersprungen.“ */
+export function bulkDoneText(
+  done: BulkDone,
+  noun: (count: number) => string,
+  verb: string,
+): string {
+  if (done.queued) {
+    return `${noun(done.affected)} ${BULK_QUEUED}`;
+  }
+  const skipped = done.skipped > 0 ? `, ${done.skipped} übersprungen` : "";
+  return `${noun(done.affected)} ${verb}${skipped}.`;
+}
+
 /**
- * Ablauf einer Mehrfachaktion: Vorschau vom Server holen, Bestätigungsdialog mit
+ * Mehrfachaktion ohne Eingaben, z. B. Löschen (mit Feldern: `BulkDialog`): Vorschau vom Server holen, Bestätigungsdialog mit
  * Zusammenfassung zeigen (beim Löschen ab BULK_TYPE_LIMIT die Zahl eintippen), ausführen und
  * die Rückmeldung geben. `ask` kommt aus `useConfirm`.
  */
@@ -296,15 +309,7 @@ export function useBulkRun<B extends { ids: RowId[] }>({
               : apply(body).then(
                   (done) => {
                     onDone(done);
-                    if (done.queued) {
-                      onMessage({ kind: "status", text: `${noun(done.affected)} ${BULK_QUEUED}` });
-                      return;
-                    }
-                    const skipped = done.skipped > 0 ? `, ${done.skipped} übersprungen` : "";
-                    onMessage({
-                      kind: "status",
-                      text: `${noun(done.affected)} ${verb}${skipped}.`,
-                    });
+                    onMessage({ kind: "status", text: bulkDoneText(done, noun, verb) });
                   },
                   (problem: unknown) =>
                     onMessage({ kind: "alert", text: errorText(problem, failText) }),

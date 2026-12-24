@@ -1189,12 +1189,10 @@ def set_inventory_no(
     return hardware_out(db, row)
 
 
-@router.post("/hardware/{hardware_id}/retire")
-def retire_hardware(
-    request: Request, hardware_id: ObjectId, body: RetireIn, user: Editor, db: DbDep
-) -> HardwareOut:
-    """Mustert ein Gerät aus. Es bleibt mit Verlauf erhalten."""
-    row = _hardware(db, hardware_id)
+def retire(
+    db: Session, request: Request, user: CurrentUser, row: InventoryHardware, body: RetireIn
+) -> None:
+    """Prüft und mustert aus, mit Verlauf und Audit-Eintrag; gespeichert wird beim Aufrufer."""
     if row.status == STATUS_RETIRED:
         raise _conflict("Das Gerät ist schon ausgemustert.")
     if open_loan(db, row.id) is not None:
@@ -1249,6 +1247,15 @@ def retire_hardware(
             "datentraeger_geloescht": row.retire_wiped,
         },
     )
+
+
+@router.post("/hardware/{hardware_id}/retire")
+def retire_hardware(
+    request: Request, hardware_id: ObjectId, body: RetireIn, user: Editor, db: DbDep
+) -> HardwareOut:
+    """Mustert ein Gerät aus. Es bleibt mit Verlauf erhalten."""
+    row = _hardware(db, hardware_id)
+    retire(db, request, user, row, body)
     db.commit()
     db.refresh(row)
     return hardware_out(db, row)

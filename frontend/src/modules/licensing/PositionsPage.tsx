@@ -17,7 +17,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { LICENSING_MERGE_PATH } from "../../navigation";
-import { setLeaveGuard, useSearchParam } from "../../router";
+import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
   applyPositionBulk,
@@ -34,19 +34,12 @@ import {
   type PositionDetail,
   previewPositionBulk,
 } from "./api";
-import {
-  BULK_QUEUED,
-  BULK_TYPE_LIMIT,
-  BulkSummary,
-  SelectionBar,
-  useSelection,
-} from "../../components/Bulk";
+import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { PositionBulkDialog } from "./PositionBulkDialog";
 import { PositionForm } from "./PositionForm";
 import { PositionSheet } from "./PositionSheet";
 import { LicensingHead, LicensingReadOnlyNote, useCanEditLicensing } from "./shared";
-import { Icon } from "../../components/Icon";
 
 /** Ab so vielen Zeilen zeigt die Liste nicht alles auf einmal (design.md, „Lange Listen“). */
 const PAGE = 200;
@@ -130,8 +123,6 @@ export function PositionsPage() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [editing, setEditing] = useState<PositionDetail | null>(null);
   const [revision, setRevision] = useState(0);
-  const [bulkError, setBulkError] = useState<string | null>(null);
-  const [bulkBusy, setBulkBusy] = useState(false);
   const [ask, confirmDialog] = useConfirm();
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const selected = useSearchParam("auswahl");
@@ -270,66 +261,21 @@ export function PositionsPage() {
       }),
     );
   // Mehrfachaktion: erst die Vorschau vom Server, dann der Dialog mit Zusammenfassung
-  const runBulk = (body: PositionBulk, title: string, action: string, danger: boolean) => {
-    setBulkBusy(true);
-    setBulkError(null);
-    // Bei offenem Dialog stehen Fehler dort, sonst lägen sie dahinter
-    const fail = (text: string) =>
-      danger ? setMessage({ kind: "alert", text }) : setBulkError(text);
-    previewPositionBulk(body)
-      .then((preview) => {
-        const many = danger && preview.affected >= BULK_TYPE_LIMIT;
-        ask(
-          {
-            title,
-            action:
-              preview.affected === 0 ? "Schließen" : action.replace("{n}", noun(preview.affected)),
-            danger,
-            typeToConfirm: many ? String(preview.affected) : undefined,
-            text: (
-              <>
-                <BulkSummary preview={preview} showChange={!danger} />
-                <p>
-                  <button
-                    type="button"
-                    className="button button-ghost with-icon"
-                    onClick={() => void exportRows(body.ids)}
-                  >
-                    <Icon name="herunterladen" small />
-                    Ganze Liste als Excel
-                  </button>
-                </p>
-              </>
-            ),
-          },
-          () =>
-            preview.affected === 0
-              ? undefined
-              : applyPositionBulk(body).then(
-                  (done) => {
-                    setLeaveGuard(null);
-                    selection.clear();
-                    setBulkOpen(false);
-                    if (done.queued) {
-                      setMessage({ kind: "status", text: `${noun(done.affected)} ${BULK_QUEUED}` });
-                      return;
-                    }
-                    setMessage({
-                      kind: "status",
-                      text: danger
-                        ? `${noun(done.affected)} gelöscht.`
-                        : `${noun(done.affected)} geändert, ${done.unchanged} unverändert.`,
-                    });
-                    return reload();
-                  },
-                  (problem: unknown) =>
-                    fail(errorText(problem, "Die Stellen ließen sich nicht ändern.")),
-                ),
-        );
-      })
-      .catch((problem: unknown) => fail(errorText(problem, "Die Vorschau ist fehlgeschlagen.")))
-      .finally(() => setBulkBusy(false));
+  const bulkDone = () => {
+    selection.clear();
+    setBulkOpen(false);
+    void reload();
   };
+  const remove = useBulkRun<PositionBulk>({
+    preview: previewPositionBulk,
+    apply: applyPositionBulk,
+    noun,
+    ask,
+    onMessage: setMessage,
+    onDone: bulkDone,
+    onExport: (ids) => void exportRows(ids),
+    failText: "Die Stellen ließen sich nicht löschen.",
+  });
 
   return (
     <div className="page page-wide fg-page">
@@ -636,7 +582,6 @@ export function PositionsPage() {
                   type="button"
                   className="button button-secondary"
                   onClick={() => {
-                    setBulkError(null);
                     setBulkOpen(true);
                   }}
                 >
@@ -652,13 +597,16 @@ export function PositionsPage() {
                 <button
                   type="button"
                   className="button button-secondary button-danger"
-                  disabled={bulkBusy}
+                  disabled={remove.busy}
                   onClick={() =>
-                    runBulk(
+                    remove.run(
                       { ids: selection.ids, action: "loeschen" },
-                      `${noun(selection.count)} löschen?`,
-                      "{n} löschen",
-                      true,
+                      {
+                        title: `${noun(selection.count)} löschen?`,
+                        action: "{n} löschen",
+                        verb: "gelöscht",
+                        danger: true,
+                      },
                     )
                   }
                 >
@@ -731,12 +679,10 @@ export function PositionsPage() {
           ids={selection.ids}
           departments={departments}
           packages={packages}
-          busy={bulkBusy}
-          error={bulkError}
-          onPreview={(body) =>
-            runBulk(body, `${noun(selection.count)} ändern?`, "{n} ändern", false)
-          }
           onClose={() => setBulkOpen(false)}
+          onDone={bulkDone}
+          onMessage={setMessage}
+          onExport={(ids) => void exportRows(ids)}
         />
       )}
       {confirmDialog}

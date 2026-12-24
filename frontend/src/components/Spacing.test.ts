@@ -56,7 +56,6 @@ describe("Abstände", () => {
     // Jede neue Ausnahme fällt hier im Review auf: nur kleine, bewusst verbundene Gruppen
     const allowed = [
       "../modules/doku/DokuTable.tsx",
-      "../modules/inventory/CasesPage.tsx",
       "../modules/inventory/LocationsPage.tsx",
       "../modules/monitoring/zabbix/ZabbixPages.tsx",
       "./EmojiPicker.tsx",

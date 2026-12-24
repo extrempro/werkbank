@@ -349,7 +349,7 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
           <div className="panel settings-form detail-body">
             <RequiredNote />
             <ErrorSummary problems={shown} />
-            <FormStep number={1} title="Wer meldet sich">
+            <FormStep title="Wer meldet sich">
               {person ? (
                 <div className="ticket-reporter-card form-wide">
                   <PersonName
@@ -462,7 +462,7 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
                 </p>
               )}
             </FormStep>
-            <FormStep number={2} title="Worum es geht">
+            <FormStep title="Worum es geht">
               <Field
                 label="Betreff"
                 id="ticket-betreff"
@@ -532,7 +532,7 @@ export function NewTicketPage({ access }: { access: TicketAccess }) {
           </div>
         </div>
         <aside className="panel settings-form detail-body ticket-new-side" aria-label="Einordnen">
-          <FormStep number={3} title="Einordnen">
+          <FormStep title="Einordnen">
             <ListChoice
               label="Bereich"
               id="ticket-bereich"

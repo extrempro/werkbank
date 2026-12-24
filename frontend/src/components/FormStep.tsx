@@ -1,23 +1,25 @@
 import type { ReactNode } from "react";
 
-/** Abschnitt einer Maske mit Nummer und Überschrift. */
+/** Abschnitt einer Maske mit Überschrift; eine Nummer nur bei einer echten Reihenfolge. */
 export function FormStep({
   number,
   title,
   hint,
   children,
 }: {
-  number: number;
+  number?: number;
   title: string;
   hint?: string;
   children: ReactNode;
 }) {
   return (
-    <fieldset className="form-step">
+    <fieldset className={number === undefined ? "form-step form-step-plain" : "form-step"}>
       <legend>
-        <span className="form-step-number" aria-hidden="true">
-          {number}
-        </span>
+        {number !== undefined && (
+          <span className="form-step-number" aria-hidden="true">
+            {number}
+          </span>
+        )}
         {title}
         {hint && <span className="form-step-hint"> ({hint})</span>}
       </legend>

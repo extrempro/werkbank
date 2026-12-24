@@ -8,7 +8,7 @@ from typing import Any, cast
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from tests.inventory_rooms import room_for_tests
@@ -16,7 +16,7 @@ from tests.test_admin_settings import HEADERS, admin, settings_with_key
 from tests.test_m365_api import client_for
 from werkbank.config import Settings
 from werkbank.core.app_settings import NINJA_KEY, encrypt_secret, set_setting
-from werkbank.core.models import AppSetting, Job
+from werkbank.core.models import AppSetting, AuditLog, Job
 from werkbank.modules.inventory.models import (
     InventoryCase,
     InventoryHardware,
@@ -467,6 +467,46 @@ def test_cases_api_decisions(db: Session) -> None:
     ).json()
     assert lost["status"] == "fertig"
     assert reader.get(f"{BASE}/cases", params={"state": "fertig"}).json()["cases"]
+
+
+@pytest.mark.db
+def test_missing_device_is_retired_in_the_case(db: Session) -> None:
+    """„Gerät fehlt“: ausmustern und abschließen in einem Schritt, mit denselben Prüfungen."""
+    notebook = InventoryHardware(
+        kind_id=kind_id(db, "Notebook"), name="Altes Notebook", serial="SN-1", hostname=""
+    )
+    db.add(notebook)
+    db.commit()
+    both = [device(41, "NB-0142", "SN-1"), device(42, "NB-0163", "SN-2")]
+    apply_devices(db, both, NOW)
+    apply_devices(db, both[1:], NOW)
+    db.commit()
+    gone = db.scalars(select(InventoryCase).where(InventoryCase.kind == "weg")).one()
+    url = f"{BASE}/cases/{gone.id}"
+    editor = client_for(["Bestand.Editor"], "ninja-ausmustern")
+    assert editor.get(url).json()["hardware"]["has_storage"] is True
+    reason = editor.get(f"{BASE}/master-data").json()["reasons"][0]["id"]
+    retire = {"reason_id": reason, "whereabouts": "entsorgt", "retired_on": "2026-11-20"}
+
+    def decide(client: Any, wiped: bool) -> httpx.Response:
+        body = {"decision": "ausgemustert", "retire": {**retire, "wiped": wiped}}
+        return cast(httpx.Response, client.post(f"{url}/decide", json=body, headers=HEADERS))
+
+    assert decide(client_for(["Bestand.Reader"], "ninja-liest"), True).status_code == 403
+    # Datenträger nicht gelöscht: weder ausgemustert noch abgeschlossen
+    assert decide(editor, False).status_code == 422
+    db.expire_all()
+    assert notebook.status != "ausgemustert" and gone.status == "neu"
+
+    before = db.scalar(select(func.max(AuditLog.id))) or 0
+    done = decide(editor, True)
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "fertig" and done.json()["decision"] == "ausgemustert"
+    db.expire_all()
+    assert notebook.status == "ausgemustert" and notebook.retire_wiped is True
+    # Beides steht im Protokoll: das Ausmustern und die Entscheidung
+    logged = db.scalars(select(AuditLog.object_id).where(AuditLog.id > before)).all()
+    assert {str(notebook.id), str(gone.id)} <= set(logged)
 
 
 @pytest.mark.db

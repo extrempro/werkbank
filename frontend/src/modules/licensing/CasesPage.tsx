@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
-import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
@@ -170,17 +170,18 @@ export function CasesPage() {
         }),
     );
   const [freeing, setFreeing] = useState(false);
+  const bulkDone = () => {
+    setFreeing(false);
+    selection.clear();
+    setReload((value) => value + 1);
+  };
   const bulk = useBulkRun<CaseBulk>({
     preview: previewCaseBulk,
     apply: applyCaseBulk,
     noun,
     ask,
     onMessage: setMessage,
-    onDone: () => {
-      setFreeing(false);
-      selection.clear();
-      setReload((value) => value + 1);
-    },
+    onDone: bulkDone,
     onExport: (ids) => void exportRows(ids),
     failText: "Die Vorgänge ließen sich nicht erledigen.",
   });
@@ -483,41 +484,32 @@ export function CasesPage() {
         </SelectionBar>
       )}
       {status === "offen" && freeing && selection.count > 0 && (
-        <FormDialog
+        <BulkDialog<CaseBulk>
           title={`Person austragen: ${noun(selection.count)}`}
           sub="Die Personen werden von ihren Stellen genommen. Die Stellen bleiben mit ihren Paketen und sind danach frei."
+          narrow={false}
           dirty={Object.keys(leaving.choices).length > 0}
-          busy={bulk.busy}
-          onClose={() => setFreeing(false)}
-          onSubmit={(event) => {
-            event.preventDefault();
-            bulk.run(
-              {
-                ids: selection.ids,
-                action: "austragen",
-                devices: toDeviceChoices(leaving.places, leaving.choices),
-              },
-              {
-                title: `Person austragen: ${noun(selection.count)}?`,
-                action: "{n} erledigen",
-                verb: "erledigt",
-                danger: true,
-              },
-            );
-          }}
-          actions={
-            <button
-              type="submit"
-              className="button button-primary"
-              disabled={
-                bulk.busy ||
-                !leaving.ready ||
-                deviceProblems(leaving.places, leaving.choices).length > 0
-              }
-            >
-              Vorschau und bestätigen
-            </button>
+          ready={leaving.ready}
+          body={
+            deviceProblems(leaving.places, leaving.choices).length > 0
+              ? null
+              : {
+                  ids: selection.ids,
+                  action: "austragen",
+                  devices: toDeviceChoices(leaving.places, leaving.choices),
+                }
           }
+          preview={previewCaseBulk}
+          apply={applyCaseBulk}
+          noun={noun}
+          action="{n} erledigen"
+          verb="erledigt"
+          danger
+          onClose={() => setFreeing(false)}
+          onDone={bulkDone}
+          onMessage={setMessage}
+          onExport={(ids) => void exportRows(ids)}
+          failText="Die Vorgänge ließen sich nicht erledigen."
         >
           {!leaving.ready && !leaving.error && <p role="status">Geräte werden geladen …</p>}
           {leaving.ready && leaving.places.length === 0 && (
@@ -528,10 +520,9 @@ export function CasesPage() {
             choices={leaving.choices}
             onChange={leaving.setChoices}
             leaving={leaving.places.map((place) => place.id)}
-            disabled={bulk.busy}
           />
           <DevicesError error={leaving.error} reload={leaving.reload} />
-        </FormDialog>
+        </BulkDialog>
       )}
       {review.current && (
         <CaseDetail

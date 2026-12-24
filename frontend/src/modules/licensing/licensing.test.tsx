@@ -425,15 +425,16 @@ describe("Stellen", () => {
     const bar = screen.getByRole("region", { name: "Auswahl" });
     expect(bar).toHaveTextContent("1 Stelle ausgewählt");
     fireEvent.click(within(bar).getByRole("button", { name: "Bearbeiten" }));
-    expect(screen.getByRole("dialog", { name: "1 Stelle bearbeiten" })).toBeTruthy();
+    const dialog = screen.getByRole("dialog", { name: "1 Stelle bearbeiten" });
+    expect(dialog).toHaveTextContent("Sobald alles ausgefüllt ist, steht hier, was sich ändert.");
     fireEvent.change(screen.getByLabelText("Feld"), { target: { value: "package_add" } });
     fireEvent.change(screen.getByLabelText("Welches Paket"), { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Vorschau und bestätigen" }));
-    const dialog = await screen.findByRole("alertdialog");
+    const run = await within(dialog).findByRole("button", { name: "1 Stelle ändern" });
     expect(dialog).toHaveTextContent("1 werden geändert");
     expect(within(dialog).getByRole("row", { name: /Leitung/ })).toHaveTextContent("E3 limited");
-    fireEvent.click(within(dialog).getByRole("button", { name: "1 Stelle ändern" }));
-    await screen.findByText("1 Stelle geändert, 0 unverändert.");
+    fireEvent.click(run);
+    await screen.findByText("1 Stelle geändert.");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
       ids: [3],
       action: "setzen",
@@ -450,7 +451,6 @@ describe("Stellen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
     const form = within(screen.getByRole("dialog", { name: "1 Stelle bearbeiten" }));
     fireEvent.change(form.getByLabelText("Feld"), { target: { value: "package_clear" } });
-    fireEvent.click(form.getByRole("button", { name: "Vorschau und bestätigen" }));
     expect(await form.findByRole("alert")).toBeTruthy();
   });
 
@@ -692,8 +692,9 @@ describe("Abgleich", () => {
     // Nichts ist vorgewählt; einen Lesemodus gibt es hier nicht
     expect(within(sheet).getByText("Wähl zuerst, was gelten soll.")).toBeTruthy();
     expect(within(sheet).queryByRole("button", { name: /Lesemodus/ })).toBeNull();
-    // Entra-Seite: Gruppen zum Kopieren und Link ins Admin Center
-    fireEvent.click(within(sheet).getByRole("radio", { name: /Der Plan stimmt/ }));
+    // Entra ändert man selbst: eine Anleitung zum Aufklappen, keine Wahl
+    expect(within(sheet).queryByRole("radio", { name: /Der Plan stimmt/ })).toBeNull();
+    fireEvent.click(within(sheet).getByText("Der Plan stimmt? So änderst du Entra"));
     expect(within(sheet).getByText(/Aufnehmen in/)).toHaveTextContent("LIC-E3-Full");
     expect(
       within(sheet).getAllByRole("link", { name: "In Entra öffnen" })[0]?.getAttribute("href"),

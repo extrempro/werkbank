@@ -283,23 +283,21 @@ test("Mehrere Stellen bearbeiten, exportieren und löschen", async ({
   const bar = page.getByRole("region", { name: "Auswahl" });
   await expect(bar).toContainText("2 Stellen ausgewählt");
   await bar.getByRole("button", { name: "Bearbeiten" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "2 Stellen bearbeiten" }),
-  ).toBeVisible();
+  const edit = page.getByRole("dialog", { name: "2 Stellen bearbeiten" });
+  await expect(edit).toBeVisible();
   await expectNoA11yViolations(page);
   await page.getByLabel("Feld").selectOption("department_id");
   await page.getByLabel("Welche Abteilung").selectOption({ label: deptName });
-  await page.getByRole("button", { name: "Vorschau und bestätigen" }).click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText("2 werden geändert");
+  await expect(edit).toContainText("2 werden geändert");
   await expectNoA11yViolations(page);
-  await dialog.getByRole("button", { name: "2 Stellen ändern" }).click();
+  await edit.getByRole("button", { name: "2 Stellen ändern" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "2 Stellen geändert" }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await bar.getByRole("button", { name: "Löschen" }).click();
+  const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("2 werden gelöscht");
   await dialog.getByRole("button", { name: "2 Stellen löschen" }).click();
   await expect(
@@ -984,8 +982,7 @@ test("Zusammenführung prüfen: Vorgang im Fenster, zusammenführen und so lasse
   await expect(sheet).toContainText("ST-011");
   await expect(sheet).toContainText("ST-012");
   await expectNoA11yViolations(page);
-  await sheet.getByRole("radio", { name: /^Zusammenführen/ }).check();
-  await sheet.getByRole("radio", { name: /ST-011/ }).check();
+  await sheet.getByRole("radio", { name: /^ST-011 behalten/ }).check();
   await expectNoA11yViolations(page);
   await sheet.getByRole("button", { name: "Zusammenführen" }).click();
   await confirmDialog(page, "Zusammenführen", true);

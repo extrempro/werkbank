@@ -1673,6 +1673,8 @@ export interface HardwareRef {
   hostname: string;
   serial: string;
   status: HardwareStatus;
+  /** Beim Ausmustern muss bestätigt sein, dass der Datenträger gelöscht ist */
+  has_storage?: boolean;
 }
 
 export interface Case extends CaseSummary {
@@ -1716,13 +1718,11 @@ export interface DecisionOption {
   id: string;
   label: string;
   hint: string;
-  /** Überschrift der Gruppe, wenn die Möglichkeiten gruppiert stehen */
-  group?: string;
+  /** Beschriftung des Knopfs */
+  action: string;
+  /** Lässt sich nicht einfach zurücknehmen: vorher bestätigen */
+  confirm?: boolean;
 }
-
-const ASSIGN = "Zuordnen";
-const UNASSIGNED = "Ohne Zuordnung";
-const NOT_NEW = "Nicht neu anlegen";
 
 export const DECISION_OPTIONS: Record<CaseKind, DecisionOption[]> = {
   neu: [
@@ -1730,31 +1730,33 @@ export const DECISION_OPTIONS: Record<CaseKind, DecisionOption[]> = {
       id: "stelle",
       label: "Einer Stelle zuordnen",
       hint: "Das Gerät gehört dann zur Stelle.",
-      group: ASSIGN,
+      action: "Zuordnen",
     },
     {
       id: "arbeitsplatz",
       label: "Einem Arbeitsplatz zuordnen",
       hint: "Zum Beispiel ein fester PC am Platz.",
-      group: ASSIGN,
+      action: "Zuordnen",
     },
     {
       id: "lager",
       label: "Ins Lager",
       hint: "Nicht zugeordnet, auf Wunsch mit Raum.",
-      group: UNASSIGNED,
+      action: "Ins Lager legen",
     },
     {
       id: "gleich",
       label: "Ist dasselbe Gerät",
       hint: "Ein Gerät im Bestand übernimmt den Eintrag aus NinjaOne, z. B. nach einem Mainboardtausch.",
-      group: NOT_NEW,
+      action: "Verknüpfen",
+      confirm: true,
     },
     {
       id: "uebergehen",
       label: "Nicht in den Bestand aufnehmen",
       hint: "Zum Beispiel ein Testgerät. Der Abgleich meldet es nicht wieder.",
-      group: NOT_NEW,
+      action: "Nicht aufnehmen",
+      confirm: true,
     },
   ],
   monitor: [
@@ -1762,19 +1764,20 @@ export const DECISION_OPTIONS: Record<CaseKind, DecisionOption[]> = {
       id: "arbeitsplatz",
       label: "Am Arbeitsplatz anlegen",
       hint: "Der Monitor bleibt am Schreibtisch, auch wenn das Notebook woanders ist.",
-      group: ASSIGN,
+      action: "Anlegen",
     },
     {
       id: "stelle",
       label: "Der Stelle zuordnen",
       hint: "Wenn der Monitor mit dem Notebook mitgeht, zum Beispiel ein mobiler Monitor.",
-      group: ASSIGN,
+      action: "Zuordnen",
     },
     {
       id: "uebergehen",
       label: "Nicht übernehmen",
       hint: "Der Monitor wird nicht erfasst und beim nächsten Abgleich nicht wieder gemeldet.",
-      group: NOT_NEW,
+      action: "Nicht übernehmen",
+      confirm: true,
     },
   ],
   rueckgabe: [
@@ -1782,11 +1785,13 @@ export const DECISION_OPTIONS: Record<CaseKind, DecisionOption[]> = {
       id: "lager",
       label: "Geprüft, zurück ins Lager",
       hint: "Alles in Ordnung; auf Wunsch mit Raum. Danach kannst du es wieder verleihen.",
+      action: "Zurück ins Lager",
     },
     {
       id: "defekt",
       label: "Defekt oder unvollständig",
       hint: "Steht im Verlauf der Geräte. Reparieren oder ausmustern kannst du danach.",
+      action: "Als defekt eintragen",
     },
   ],
   // Seit 0.318 als Austritt (ExitsPage)
@@ -1796,30 +1801,45 @@ export const DECISION_OPTIONS: Record<CaseKind, DecisionOption[]> = {
       id: "verlaengert",
       label: "Rückgabe verlängern",
       hint: "Neues Datum; die Erinnerungen richten sich danach.",
+      action: "Verlängern",
     },
     {
       id: "geklaert",
       label: "Geklärt",
       hint: "Zum Beispiel mit der Person gesprochen. Die Rückgabe trägst du beim Verleih ein.",
+      action: "Als geklärt eintragen",
     },
   ],
   weg: [
     {
       id: "ausgemustert",
-      label: "Gerät ist ausgemustert",
-      hint: "Erst das Gerät ausmustern (mit Grund und Verbleib), dann hier abschließen.",
+      label: "Gerät ausmustern",
+      hint: "Es verlässt den Bestand und bleibt mit seinem Verlauf unter „Ausgemustert“.",
+      action: "Ausmustern",
+      confirm: true,
     },
     {
       id: "verloren",
       label: "Verloren oder gestohlen",
       hint: "Steht im Verlauf des Geräts; ausmustern kannst du es später.",
+      action: "Als verloren eintragen",
+      confirm: true,
     },
     {
       id: "pruefen",
-      label: "Prüfen, der Agent fehlt vielleicht nur",
-      hint: "Gerät bleibt im Bestand. Taucht es wieder auf, schließt sich der Vorgang.",
+      label: "Ich prüfe das noch",
+      hint: "Vielleicht fehlt nur der Agent. Das Gerät bleibt im Bestand und der Vorgang offen; taucht es wieder auf, schließt er sich.",
+      action: "Merken",
     },
   ],
+};
+
+/** Das Gerät ist schon ausgemustert: Es fehlt nur noch der Abschluss. */
+const RETIRED_OPTION: DecisionOption = {
+  id: "ausgemustert",
+  label: "Gerät ist ausgemustert",
+  hint: "Im Bestand steht es schon nicht mehr.",
+  action: "Vorgang abschließen",
 };
 
 export interface DecisionInput {
@@ -1830,6 +1850,8 @@ export interface DecisionInput {
   hardware_id?: number;
   /** bei „verlaengert“: neues Rückgabedatum (JJJJ-MM-TT) */
   due_on?: string;
+  /** bei „ausgemustert“, wenn das Gerät noch im Bestand ist */
+  retire?: RetireInput;
 }
 
 export interface SyncRun {
@@ -1945,14 +1967,6 @@ export function lookup(
 
 export function fetchCase(id: number): Promise<Case> {
   return getJson(`${BASE}/cases/${id}`);
-}
-
-export function takeCase(id: number): Promise<Case> {
-  return postJson(`${BASE}/cases/${id}/take`, undefined, { quiet: true });
-}
-
-export function setCaseStatus(id: number, state: "neu" | "arbeit"): Promise<Case> {
-  return postJson(`${BASE}/cases/${id}/status`, { status: state }, { quiet: true });
 }
 
 export function addCaseNote(id: number, text: string): Promise<Case> {
@@ -2196,27 +2210,17 @@ export function filterLoanable(list: LoanableDevice[], query: string): LoanableD
   );
 }
 
-/** Möglichkeiten nach Gruppe, in der Reihenfolge des ersten Auftretens; ohne Gruppen eine Gruppe. */
-export function groupOptions(
-  options: DecisionOption[],
-): { title: string; options: DecisionOption[] }[] {
-  const groups: { title: string; options: DecisionOption[] }[] = [];
-  for (const option of options) {
-    const title = option.group ?? "";
-    const group = groups.find((entry) => entry.title === title);
-    if (group) {
-      group.options.push(option);
-    } else {
-      groups.push({ title, options: [option] });
-    }
-  }
-  return groups;
-}
-
 /** Möglichkeiten eines Vorgangs: die der Server anbietet, mit Text und Erklärung von hier. */
-export function decisionOptions(entry: { kind: CaseKind; options?: string[] }): DecisionOption[] {
+export function decisionOptions(entry: {
+  kind: CaseKind;
+  options?: string[];
+  hardware?: HardwareRef | null;
+}): DecisionOption[] {
   const offered = entry.options;
-  const all = DECISION_OPTIONS[entry.kind];
+  const inStock = entry.hardware && entry.hardware.status !== "ausgemustert";
+  const all = DECISION_OPTIONS[entry.kind].map((option) =>
+    option.id === RETIRED_OPTION.id && !inStock ? RETIRED_OPTION : option,
+  );
   return offered ? all.filter((option) => offered.includes(option.id)) : all;
 }
 

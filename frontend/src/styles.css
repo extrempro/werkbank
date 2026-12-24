@@ -10629,12 +10629,6 @@ td > .budget-row-actions {
   margin: 0 0 var(--abstand-1);
 }
 
-.case-decision {
-  container-type: inline-size;
-  padding-top: var(--abstand-4);
-  border-top: 1px solid var(--farbe-trenner);
-}
-
 /* Evergreen: Liste und Ansicht mit Steckbrief, Rollout und Reitern (spec.md 8.3, 8.4) */
 .ev-new-button {
   margin: 0 0 var(--abstand-1) auto;
@@ -11445,96 +11439,6 @@ td > .budget-row-actions {
   .ev-profile .case-close {
     display: none;
   }
-}
-
-/* Entscheidung: kompakte Chips, die Erklärung steht hinter „i“ bzw. unter der Auswahl */
-.case-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--abstand-2);
-}
-
-.case-option-group {
-  display: grid;
-  grid-template-columns: 9.5rem minmax(0, 1fr);
-  align-items: center;
-  gap: var(--abstand-1) var(--abstand-3);
-}
-
-.case-option-group + .case-option-group {
-  margin-top: var(--abstand-2);
-  padding-top: var(--abstand-2);
-  border-top: 1px solid var(--farbe-trenner);
-}
-
-.case-option-group:not([role]) {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.case-option-group-title {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--farbe-text-leise);
-}
-
-@container (max-width: 30rem) {
-  .case-option-group {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.case-option-wrap {
-  display: inline-flex;
-}
-
-.case-option,
-.case-info {
-  min-height: 44px;
-  border: 1px solid var(--farbe-rand-stark);
-  background: var(--farbe-flaeche);
-  color: var(--farbe-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.case-option {
-  padding: 0 var(--abstand-3) 0 14px;
-  border-radius: 999px 0 0 999px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-align: left;
-}
-
-.case-info {
-  width: 36px;
-  margin-left: -1px;
-  border-radius: 0 999px 999px 0;
-  color: var(--farbe-text-leise);
-  font-family: Georgia, serif;
-  font-style: italic;
-  font-weight: 700;
-}
-
-.case-option:hover,
-.case-info:hover {
-  background: var(--farbe-hover);
-}
-
-.case-option[aria-pressed="true"] {
-  position: relative;
-  border-color: var(--farbe-primaer);
-  background: var(--farbe-auswahl);
-  color: var(--farbe-auswahl-text);
-  box-shadow: inset 0 0 0 1px var(--farbe-primaer);
-}
-
-.case-info[aria-expanded="true"] {
-  border-color: var(--farbe-primaer);
-  color: var(--farbe-auswahl-text);
-}
-
-.case-option-hint {
-  margin: var(--abstand-2) 0 0;
 }
 
 .tech-list {
@@ -12875,7 +12779,7 @@ td > .budget-row-actions {
   text-decoration: underline;
 }
 
-/* Masken in nummerierten Abschnitten (Ansicht rechts) */
+/* Masken in Abschnitten; mit Nummer nur bei einer echten Reihenfolge */
 .form-step {
   min-width: 0;
   margin: 0;
@@ -12918,6 +12822,10 @@ td > .budget-row-actions {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--abstand-4) var(--abstand-4);
   padding: var(--abstand-3) 0 0 38px;
+}
+
+.form-step-plain > .form-step-body {
+  padding-left: 0;
 }
 
 .form-wide {
@@ -23982,11 +23890,6 @@ body.is-resizing * {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.review-window-side .case-decision {
-  padding-top: 0;
-  border-top: 0;
-}
-
 /* Nur Träger der Knöpfe: sie stehen gleichrangig neben „Schließen“ */
 .review-window-slot {
   display: contents;
@@ -24512,6 +24415,31 @@ button.lz-expand {
 /* Feld über die ganze Breite der Bearbeiten-Leiste, z. B. Raumsuche oder Bestätigung */
 .bulk-edit-wide {
   flex-basis: 100%;
+}
+
+/* Vorschau im Fenster „Mehrere bearbeiten“ (components/BulkDialog.tsx) */
+.form-dialog-body > .bulk-preview {
+  display: grid;
+  gap: var(--abstand-2);
+  padding-top: var(--abstand-4);
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.bulk-preview h3,
+.bulk-preview p {
+  margin: 0;
+}
+
+.bulk-preview h3 {
+  font-size: 1rem;
+}
+
+.bulk-preview > p[role="status"]:empty {
+  display: none;
+}
+
+.bulk-preview [aria-busy="true"] {
+  opacity: 0.6;
 }
 
 .bulk-summary {

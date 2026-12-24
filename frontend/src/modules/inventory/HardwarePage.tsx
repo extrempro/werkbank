@@ -361,11 +361,10 @@ export function deviceInput(value: DeviceFields) {
   };
 }
 
-/** Neues Gerät von Hand; mit Inventurnummer erst nach einer Rückfrage. */
+/** Neues Gerät von Hand. */
 function NewDeviceForm({ master, onCancel }: { master: MasterData; onCancel: () => void }) {
   const [fields, setFields] = useState<DeviceFields>(EMPTY_DEVICE);
   const [inventoryNo, setInventoryNo] = useState("");
-  const [ask, dialog] = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
@@ -386,18 +385,6 @@ function NewDeviceForm({ master, onCancel }: { master: MasterData; onCancel: () 
     event.preventDefault();
     setTried(true);
     if (deviceProblems(fields).length > 0) {
-      return;
-    }
-    if (inventoryNo.trim()) {
-      setError(null);
-      ask(
-        {
-          title: `Inventurnummer ${inventoryNo.trim()} eintragen?`,
-          text: "Bitte vergleiche sie mit dem Aufkleber am Gerät. Später lässt sie sich nur mit Bestätigung ändern.",
-          action: "Gerät anlegen",
-        },
-        save,
-      );
       return;
     }
     save();
@@ -439,7 +426,6 @@ function NewDeviceForm({ master, onCancel }: { master: MasterData; onCancel: () 
             Abbrechen
           </button>
         </div>
-        {dialog}
       </form>
     </section>
   );
