@@ -1,18 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { errorText, formatDateTime } from "../../api";
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { SelectionBar, useSelection } from "../../components/Bulk";
 import { CopyButton } from "../../components/CopyButton";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
-import {
-  ReviewSheet,
-  useReviewSelection,
-  type ReviewSelection,
-} from "../../components/ReviewSheet";
+import { ReviewDialog, WindowActions, type ReviewChoice } from "../../components/ReviewDialog";
+import { useReviewSelection, type ReviewSelection } from "../../components/ReviewSheet";
 import { rowLink } from "../../components/rowLink";
 import {
   compareStable,
@@ -29,8 +26,11 @@ import {
   LICENSING_POSITIONS_PATH,
   LICENSING_QUOTAS_PATH,
 } from "../../navigation";
+import { AdoptDialog } from "./AdoptDialog";
 import {
   acceptDeviation,
+  ADOPT_LIMIT,
+  exportDeviations,
   fetchDeviations,
   fixDeviation,
   refreshPackages,
@@ -170,9 +170,25 @@ export function DeviationsPage() {
     neu: open.filter((item) => item.new).length,
   };
   const review = useReviewSelection(ordered, (item) => item.key);
+  // Auswahl nur, wo sich mehrere zusammen entscheiden lassen: nicht bei den gelassenen
+  const pickable = canEdit && status !== "gelassen";
+  const matchingKeys = ordered.map((item) => item.key);
+  const selection = useSelection<string>(
+    pickable ? visible.map((item) => item.key) : [],
+    pickable ? matchingKeys : [],
+  );
+  const [adopting, setAdopting] = useState(false);
+  const exportRows = (keys?: string[]) =>
+    exportDeviations(status === "gelassen", keys ?? (filtered ? matchingKeys : undefined)).catch(
+      (problem: unknown) =>
+        setMessage({
+          kind: "alert",
+          text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+        }),
+    );
   const changed = (text: string, keep: boolean) => {
     setMessage({ kind: "status", text });
-    // Nach einer Korrektur rechnet der Server neu: Liste laden, das Blatt springt weiter
+    // Nach einer Korrektur rechnet der Server neu: Liste laden, das Fenster springt weiter
     if (!keep) {
       review.advance();
     }
@@ -296,7 +312,26 @@ export function DeviationsPage() {
             {filtered ? `${shown.length} von ${entries.length}` : entries.length}{" "}
             {entries.length === 1 ? "Abweichung" : "Abweichungen"}
           </p>
-          {shown.length > 0 && <ColumnResetButton state={columns} />}
+          <span className="list-head-actions">
+            {shown.length > 0 && <ColumnResetButton state={columns} />}
+            {pickable && shown.length > 0 && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => selection.toggleVisible(!selection.allVisible)}
+              >
+                {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={shown.length === 0}
+              onClick={() => void exportRows()}
+            >
+              Excel-Export
+            </button>
+          </span>
         </div>
       )}
       {entries.length > 0 && shown.length === 0 && (
@@ -313,6 +348,17 @@ export function DeviationsPage() {
             <table ref={columnsRef} className="table-cards fg-table" aria-label="Abweichungen">
               <thead>
                 <tr>
+                  {pickable && (
+                    <th scope="col">
+                      <input
+                        type="checkbox"
+                        className="check"
+                        aria-label="Alle angezeigten wählen"
+                        checked={selection.allVisible}
+                        onChange={(event) => selection.toggleVisible(event.target.checked)}
+                      />
+                    </th>
+                  )}
                   <SortHeader state={sortGroup} sortKey="art">
                     Art
                   </SortHeader>
@@ -329,7 +375,7 @@ export function DeviationsPage() {
                 <tbody key={bucket.key || "alle"}>
                   {bucket.key && (
                     <GroupHead
-                      colSpan={4}
+                      colSpan={pickable ? 5 : 4}
                       title={bucket.title}
                       meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Abweichung" : "Abweichungen"}`}
                       open={groupsOpen.isOpen(bucket.key)}
@@ -338,6 +384,17 @@ export function DeviationsPage() {
                   )}
                   {(bucket.key && !groupsOpen.isOpen(bucket.key) ? [] : bucket.rows).map((item) => (
                     <tr key={item.key} {...rowLink({ onOpen: () => review.open(item.key) })}>
+                      {pickable && (
+                        <td data-label="Auswahl">
+                          <input
+                            type="checkbox"
+                            className="check"
+                            aria-label={`${item.subject}: ${item.title} wählen`}
+                            checked={selection.has(item.key)}
+                            onChange={(event) => selection.toggle(item.key, event.target.checked)}
+                          />
+                        </td>
+                      )}
                       <td data-label="Art">
                         <span
                           className={item.level === "warnung" ? "pill pill-bad" : "pill pill-info"}
@@ -384,6 +441,46 @@ export function DeviationsPage() {
           </button>
         </p>
       )}
+      <SelectionBar
+        selection={selection}
+        total={matchingKeys.length}
+        noun={["Abweichung", "Abweichungen"]}
+      >
+        <button
+          type="button"
+          className="button button-primary"
+          onClick={() =>
+            selection.count > ADOPT_LIMIT
+              ? setMessage({
+                  kind: "alert",
+                  text: `Höchstens ${ADOPT_LIMIT} Abweichungen auf einmal. Grenz die Auswahl ein, zum Beispiel nach Art.`,
+                })
+              : setAdopting(true)
+          }
+        >
+          Gruppen aus Entra übernehmen
+        </button>
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => void exportRows(selection.ids)}
+        >
+          Auswahl exportieren
+        </button>
+      </SelectionBar>
+      {adopting && (
+        <AdoptDialog
+          keys={selection.ids}
+          onClose={() => setAdopting(false)}
+          onExport={() => void exportRows(selection.ids)}
+          onDone={(text) => {
+            setAdopting(false);
+            selection.clear();
+            setMessage({ kind: "status", text });
+            void load();
+          }}
+        />
+      )}
       {review.current && (
         <DeviationDetail
           key={review.current.key}
@@ -418,7 +515,7 @@ function GroupList({ groups, empty }: { groups: EntraGroup[]; empty: string }) {
   );
 }
 
-/** Prüfblatt einer Abweichung: was nicht stimmt, geplant gegen Entra, und was du tun kannst. */
+/** Fenster einer Abweichung: was nicht stimmt, geplant gegen Entra, und was gelten soll. */
 function DeviationDetail({
   item,
   canEdit,
@@ -447,16 +544,97 @@ function DeviationDetail({
   const missing = item.planned.filter((group) => !entraIds.has(group.package_id));
   const extra = item.in_entra.filter((group) => !plannedIds.has(group.package_id));
   const showEntra = Boolean(item.person_oid) && (missing.length > 0 || extra.length > 0);
+  const choices: ReviewChoice[] = item.fixes.map((fix) => ({
+    value: fix.action,
+    label: fix.label,
+    hint:
+      fix.action === "aus_kontingent"
+        ? "Die Person soll nicht mehr im Kontingent stehen."
+        : "Entra stimmt, der Plan war veraltet.",
+    body: (
+      <>
+        <p className="form-effect">
+          {fix.action === "aus_kontingent"
+            ? `${item.subject} ist danach ${fix.after}. Der Platz wird frei, die Stelle bleibt.`
+            : `Danach plant die Stelle „${fix.after}“.`}{" "}
+          In Entra ändert sich nichts.
+        </p>
+        <WindowActions>
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy}
+            onClick={() => run(() => fixDeviation(item, fix), "Plan angepasst.", false)}
+          >
+            Plan anpassen
+          </button>
+        </WindowActions>
+      </>
+    ),
+  }));
+  if (showEntra) {
+    choices.push({
+      value: "entra",
+      label: "Der Plan stimmt, ich ändere Entra",
+      hint: "Beim nächsten Abgleich ist die Abweichung weg.",
+      body: (
+        <>
+          <p>
+            Die Werkbank schreibt nichts in Entra. Nimm die Person im Entra Admin Center in die
+            Gruppe auf bzw. aus ihr heraus.
+          </p>
+          <ul className="review-copy">
+            {item.person_upn && (
+              <li>
+                Anmeldename: <code>{item.person_upn}</code>{" "}
+                <CopyButton value={item.person_upn} label="Anmeldename kopieren" />
+              </li>
+            )}
+            {[
+              ...missing.map((group) => ({ group, add: true })),
+              ...extra.map((group) => ({ group, add: false })),
+            ].map(({ group, add }) => (
+              <li key={`${add}-${group.package_id}`}>
+                {add ? "Aufnehmen in" : "Herausnehmen aus"}{" "}
+                <strong>{group.group_name || group.package_name}</strong>{" "}
+                <CopyButton
+                  value={group.group_name || group.package_name}
+                  label="Gruppennamen kopieren"
+                />{" "}
+                <a
+                  href={`${ENTRA_GROUP_URL}${group.group_oid}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  In Entra öffnen
+                </a>
+              </li>
+            ))}
+          </ul>
+          {review.next && (
+            <WindowActions>
+              <button type="button" className="button button-primary" onClick={review.next}>
+                Weiter zur nächsten
+              </button>
+            </WindowActions>
+          )}
+        </>
+      ),
+    });
+  }
   const hasFacts = Boolean(item.person_oid || item.position || item.quota_name);
   return (
-    <ReviewSheet
+    <ReviewDialog
       label={`Abweichung: ${item.title}`}
       badges={
-        <span className={item.level === "warnung" ? "pill pill-bad" : "pill pill-info"}>
-          {LEVEL_LABELS[item.level]}
-        </span>
+        <>
+          <span className={item.level === "warnung" ? "pill pill-bad" : "pill pill-info"}>
+            {LEVEL_LABELS[item.level]}
+          </span>
+          <span>{item.title}</span>
+        </>
       }
-      title={item.title}
+      title={item.subject}
       summary={item.detail}
       position={review.position}
       total={review.total}
@@ -522,86 +700,8 @@ function DeviationDetail({
           </>
         ) : undefined
       }
-      actions={
-        canEdit ? (
-          <>
-            {item.fixes.length > 0 && (
-              <>
-                <h4>Plan an Entra anpassen</h4>
-                <div className="actions">
-                  {item.fixes.map((fix) => (
-                    <ConfirmButton
-                      key={fix.action}
-                      className="button button-primary"
-                      disabled={busy}
-                      confirm={{
-                        title: `${fix.label}?`,
-                        text:
-                          fix.action === "aus_kontingent"
-                            ? `${item.subject} ist danach ${fix.after}. Der Platz wird frei, die Stelle bleibt. In Entra ändert sich nichts.`
-                            : `Danach plant die Stelle „${fix.after}“. In Entra ändert sich nichts.`,
-                        action: "Anpassen",
-                      }}
-                      onConfirm={() => run(() => fixDeviation(item, fix), "Plan angepasst.", false)}
-                    >
-                      {fix.label}
-                    </ConfirmButton>
-                  ))}
-                </div>
-              </>
-            )}
-            {showEntra && (
-              <>
-                <h4>Entra an den Plan anpassen</h4>
-                <p className="small">
-                  Die Werkbank schreibt nichts in Entra. Nimm die Person im Entra Admin Center in
-                  die Gruppe auf bzw. aus ihr heraus; beim nächsten Abgleich ist die Abweichung weg.
-                </p>
-                <ul className="review-copy">
-                  {item.person_upn && (
-                    <li>
-                      Anmeldename: <code>{item.person_upn}</code>{" "}
-                      <CopyButton value={item.person_upn} label="Anmeldename kopieren" />
-                    </li>
-                  )}
-                  {[
-                    ...missing.map((group) => ({ group, add: true })),
-                    ...extra.map((group) => ({ group, add: false })),
-                  ].map(({ group, add }) => (
-                    <li key={`${add}-${group.package_id}`}>
-                      {add ? "Aufnehmen in" : "Herausnehmen aus"}{" "}
-                      <strong>{group.group_name || group.package_name}</strong>{" "}
-                      <CopyButton
-                        value={group.group_name || group.package_name}
-                        label="Gruppennamen kopieren"
-                      />{" "}
-                      <a
-                        href={`${ENTRA_GROUP_URL}${group.group_oid}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        In Entra öffnen
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {item.fixes.length === 0 && !showEntra && (
-              <p className="small">
-                Für diese Art gibt es keine Korrektur auf Knopfdruck.{" "}
-                <Link to={deviationHref(item)}>
-                  {item.position_id !== null
-                    ? "Stelle öffnen"
-                    : item.quota_id !== null
-                      ? "Kontingent öffnen"
-                      : "Pakete öffnen"}
-                </Link>
-              </p>
-            )}
-          </>
-        ) : undefined
-      }
+      choices={canEdit && !item.accepted ? choices : []}
+      busy={busy}
       keep={{
         accepted: item.accepted,
         reason: item.accepted_reason,
@@ -613,9 +713,22 @@ function DeviationDetail({
         effect:
           "Die Abweichung verschwindet aus den offenen und aus den Aufgaben. Ändert sich an ihr etwas, ist sie wieder offen.",
         onAccept: (reason) =>
-          run(() => acceptDeviation(item.key, reason), "Bewusst so gelassen.", false),
+          run(() => acceptDeviation(item, reason), "Bewusst so gelassen.", false),
         onReopen: () => run(() => reopenDeviation(item.key), "Wieder offen.", true),
       }}
-    />
+    >
+      {canEdit && !item.accepted && choices.length === 0 && (
+        <p>
+          Für diese Art gibt es keine Korrektur auf Knopfdruck.{" "}
+          <Link to={deviationHref(item)}>
+            {item.position_id !== null
+              ? "Stelle öffnen"
+              : item.quota_id !== null
+                ? "Kontingent öffnen"
+                : "Pakete öffnen"}
+          </Link>
+        </p>
+      )}
+    </ReviewDialog>
   );
 }

@@ -647,9 +647,9 @@ test("Abgleich: Abweichung im Blatt mit Plan, Entra und Korrektur", async ({
   await expect(sheet.getByRole("region", { name: "In Entra" })).toContainText(
     "E3 limited",
   );
-  await expect(
-    sheet.getByRole("button", { name: "Plan an Entra anpassen" }),
-  ).toBeVisible();
+  // Nichts ist vorgewählt, einen Lesemodus gibt es im Fenster nicht
+  await expect(sheet.getByText("Wähl zuerst, was gelten soll.")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /Lesemodus/ })).toHaveCount(0);
   await expect(sheet.getByText("1 von 2")).toBeVisible();
   // Die Auswahl steht in der Adresse, Zurück blättert zurück
   await expect(page).toHaveURL(/auswahl=anderes_paket%3A1/);
@@ -659,26 +659,128 @@ test("Abgleich: Abweichung im Blatt mit Plan, Entra und Korrektur", async ({
   await expect(page).toHaveURL(/auswahl=anderes_paket%3A2/);
   await page.goBack();
   await expect(sheet.getByText("1 von 2")).toBeVisible();
-  // Nach einer Korrektur springt das Blatt zum nächsten Eintrag
+  // Nach einer Korrektur springt das Fenster zum nächsten Eintrag
   await page.route("**/api/licensing/deviations/fix", (route) =>
     route.fulfill({ json: entry }),
   );
-  await sheet.getByRole("button", { name: "Plan an Entra anpassen" }).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Anpassen" })
-    .click();
+  await sheet.getByRole("radio", { name: /Plan an Entra anpassen/ }).check();
+  await expect(sheet).toContainText("Danach plant die Stelle „E3 limited“");
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Plan anpassen" }).click();
   await expect(page.getByText("Plan angepasst.")).toBeVisible();
   await expect(page).toHaveURL(/auswahl=anderes_paket%3A2/);
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(page).not.toHaveURL(/auswahl=/);
-  // Direkt aufgerufen öffnet die Adresse das Blatt
+  // Direkt aufgerufen öffnet die Adresse das Fenster
   await page.goto("/m365/lizenzverwaltung/abgleich?auswahl=anderes_paket%3A2");
   await expect(sheet.getByText("2 von 2")).toBeVisible();
 });
 
-test("Vorgänge: Prüfblatt mit Grund für „So lassen“ und weiter zum nächsten", async ({
+test("Abgleich: Gruppen aus Entra für mehrere übernehmen", async ({ page }) => {
+  await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
+  // Ohne Entra gibt es keine Abweichungen: Antworten des Servers vorgeben
+  const people = ["Ina Beispiel", "Max Muster", "Uwe Beispiel"];
+  await page.route("**/api/licensing/deviations", (route) =>
+    route.fulfill({
+      json: {
+        entries: people.map((subject, index) => ({
+          key: `ohne_plan:${index + 1}`,
+          kind: "ohne_plan",
+          level: "warnung",
+          title: "In einer Paketgruppe, aber nicht geplant",
+          subject,
+          detail: "In E3 limited",
+          position_id: index + 1,
+          package_id: 2,
+          quota_id: null,
+          person_oid: null,
+          person_upn: "",
+          first_seen: "2026-12-01T08:00:00Z",
+          new: false,
+          planned: [],
+          in_entra: [],
+          position: null,
+          quota_name: "",
+          fixes: [],
+          accepted: false,
+          accepted_at: null,
+          accepted_by: "",
+          accepted_reason: "",
+        })),
+        kinds: { ohne_plan: "In einer Paketgruppe, aber nicht geplant" },
+        fetched_at: "2026-12-01T08:00:00Z",
+      },
+    }),
+  );
+  const line = (id: number, name: string) => ({
+    position: {
+      id,
+      number: `ST-00${id}`,
+      title: "Sachbearbeitung",
+      department: "Verwaltung",
+    },
+    person_oid: `44444444-4444-4444-4444-44444444444${id}`,
+    person_name: name,
+    before: "keine Lizenz",
+    after: "E3 limited",
+    before_ids: [],
+    after_ids: [2],
+  });
+  await page.route("**/api/licensing/deviations/adopt/preview", (route) => {
+    const { skip } = route.request().postDataJSON() as { skip: number[] };
+    return route.fulfill({
+      json: {
+        lines: [line(1, "Ina Beispiel"), line(2, "Max Muster")],
+        blocked: [
+          { subject: "Uwe Beispiel", reason: "Das Konto ist deaktiviert" },
+        ],
+        licenses: [
+          {
+            name: "Microsoft 365 E3",
+            before: 9,
+            after: 11 - skip.length,
+            total: 10,
+          },
+        ],
+        gone: 0,
+      },
+    });
+  });
+  let sent: { items: { position_id: number }[] } | null = null;
+  await page.route("**/api/licensing/deviations/adopt", (route) => {
+    sent = route.request().postDataJSON() as typeof sent;
+    return route.fulfill({ json: { affected: 1, unchanged: 0, skipped: 0 } });
+  });
+  await page.goto("/m365/lizenzverwaltung/abgleich");
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await expect(page.getByText("3 Abweichungen ausgewählt")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page
+    .getByRole("button", { name: "Gruppen aus Entra übernehmen" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Gruppen aus Entra übernehmen",
+  });
+  await expect(
+    dialog.getByRole("button", { name: "2 Stellen anpassen" }),
+  ).toBeVisible();
+  await expect(dialog.getByText("1 zu wenig")).toBeVisible();
+  await expect(dialog.getByText(/Das Konto ist deaktiviert/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await dialog
+    .getByRole("checkbox", { name: "Max Muster übernehmen" })
+    .uncheck();
+  await expect(dialog.getByText("1 zu wenig")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "1 Stelle anpassen" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "1 Stelle angepasst." }),
+  ).toBeVisible();
+  expect(sent).toMatchObject({ items: [{ position_id: 1 }] });
+  await expect(dialog).toHaveCount(0);
+});
+
+test("Vorgänge: Fenster mit Grund für „So lassen“ und weiter zum nächsten", async ({
   page,
 }) => {
   await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
@@ -737,13 +839,14 @@ test("Vorgänge: Prüfblatt mit Grund für „So lassen“ und weiter zum nächs
     sheet.getByText(/steht nicht in der Personalliste/),
   ).toBeVisible();
   await expect(
-    sheet.getByRole("region", { name: "Was du tun kannst" }),
-  ).toContainText("Person austragen");
+    sheet.getByRole("radio", { name: /Person austragen/ }),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
   // „So lassen“ erst mit Grund
+  await sheet.getByRole("radio", { name: /Bewusst so lassen/ }).check();
   const keep = sheet.getByRole("button", { name: "So lassen" });
   await expect(keep).toBeDisabled();
-  await sheet.getByLabel("Grund").fill("Elternzeit");
+  await sheet.getByLabel(/^Grund/).fill("Elternzeit");
   await keep.click();
   await page
     .getByRole("alertdialog")
@@ -757,7 +860,7 @@ test("Vorgänge: Prüfblatt mit Grund für „So lassen“ und weiter zum nächs
   ).toBeVisible();
 });
 
-test("Zusammenführung prüfen: Vorgang im Blatt, zusammenführen und so lassen", async ({
+test("Zusammenführung prüfen: Vorgang im Fenster, zusammenführen und so lassen", async ({
   page,
 }) => {
   await loginAs(page, ["Bestand.Editor"], "Bea Bestand");
@@ -830,7 +933,9 @@ test("Zusammenführung prüfen: Vorgang im Blatt, zusammenführen und so lassen"
   await expect(sheet).toContainText("ST-011");
   await expect(sheet).toContainText("ST-012");
   await expectNoA11yViolations(page);
+  await sheet.getByRole("radio", { name: /^Zusammenführen/ }).check();
   await sheet.getByRole("radio", { name: /ST-011/ }).check();
+  await expectNoA11yViolations(page);
   await sheet.getByRole("button", { name: "Zusammenführen" }).click();
   await confirmDialog(page, "Zusammenführen", true);
   await expect(

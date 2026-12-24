@@ -57,7 +57,7 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Desktop: Liste links (oder Tabelle oben), Detail rechts.
 - Tablet und Handy: Das Detail steht unter der Liste bzw. auf einer eigenen Seite mit „Zurück“.
 - Solange nichts gewählt ist, zeigt der Detailbereich auf breiten Bildschirmen einen schraffierten Platzhalter mit Hinweis (`components/Placeholder`).
-- Arbeitslisten, in denen Einträge geprüft und entschieden werden (Abweichungen, Vorgänge, Befunde, Änderungen), öffnen das Prüfblatt, siehe „Prüfen und entscheiden“. Listen, die noch das schließbare Detail nutzen, wandern bei der nächsten Änderung dorthin.
+- Arbeitslisten, in denen Einträge geprüft und entschieden werden (Abweichungen, Vorgänge, Befunde, Änderungen), öffnen das Fenster zum Entscheiden oder das Prüfblatt, siehe „Prüfen und entscheiden“. Listen, die noch das schließbare Detail nutzen, wandern bei der nächsten Änderung dorthin.
 - Ausnahme schließbares Detail (FortiGate-Objekte, NetBird-Peers): Ohne Auswahl gibt es keinen Detailbereich, die Tabelle nutzt die ganze Breite. Das Detail hat oben rechts das Symbol „schliessen“ („Detail schließen“), Esc schließt es auch; danach steht der Fokus wieder auf dem Titel der Zeile. Umsetzung über `components/DetailPane.tsx` (`DetailPane`, `detailLayout`, `closeDetail`).
 - Ausnahme Blatt von rechts (FortiGate-Policies, Lizenzverwaltung › Stellen, Kontingente und Pakete, IT-Budget › Budgetposten und Rechnungen): Bei breiten Tabellen öffnet das Detail als modales Blatt von rechts (`useModal`: Fokus im Blatt, Esc und Klick daneben schließen, Fokus zurück), bei den Policies mit „‹ Vorherige“ und „Nächste ›“. Neue Blätter über `components/DetailSheet.tsx`.
   - **Mit Blättern** (`paging`, seit dem Umbau im IT-Budget): fester Kopf mit „Vorige“, „N von M“, „Nächste“ (auch ↑↓, nicht aus Eingabefeldern), rechts `tools` (z. B. „Link kopieren“) und „Detail schließen“; der Inhalt scrollt dazwischen; `foot` ist die feste Knopfleiste unten mit der Hauptaktion zuerst und „Löschen“ rechts außen. Geblättert wird in der Reihenfolge der gezeigten Liste, über Gruppen hinweg; steht der Eintrag nicht in der gefilterten Liste, fehlt „N von M“, und die Knöpfe sind gesperrt. Beim Wechsel geht der Fokus auf die Überschrift.
@@ -147,12 +147,19 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Ohne Zwischenablage (kein sicherer Kontext) fehlt das Symbol.
 - Gilt auch für Links zum Weitergeben (Budget: „Link kopieren“, „Link zu … kopieren“) und für Kennungen in Fehlermeldungen (Gerätezuordnung: „Request-ID kopieren“). Ausnahme: Codeblöcke in der Doku behalten „Kopieren“ mit Text in ihrer Kopfleiste.
 
-### Prüfen und entscheiden (Prüfblatt)
+### Prüfen und entscheiden (Fenster und Prüfblatt)
 
 Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweichungen, Vorgänge, Befunde, Änderungen zum Bewerten oder Bestätigen. Stammdaten-Listen (Liste und Ansicht daneben) und Seiten mit eigenem Detail (Tickets, Projekte) sind ausgenommen.
 
-- **Öffnen:** Ein Klick auf die Zeile öffnet den Eintrag als Blatt von rechts auf derselben Seite (`DetailSheet`, modal). Liste, Filter und Scrollstand bleiben. Die Auswahl steht in der Adresse (`?auswahl=<Schlüssel>`), so lässt sich ein Eintrag verlinken; Zurück im Browser, Esc, „Detail schließen“ und Klick daneben schließen, der Fokus kehrt zur Zeile zurück.
-- **Aufbau, immer in dieser Reihenfolge:**
+- **Fenster oder Blatt (seit 0.322.0):** Lesen = Blatt von rechts, eintragen oder entscheiden = Fenster, mehrere Schritte = eigene Seite. Im Fenster (`components/ReviewDialog.tsx`) öffnet alles unter „Zu klären“ der Lizenzverwaltung (Abgleich mit Entra, Konten ohne Stelle, Vorgänge, Zusammenführung prüfen) und die Vorgänge im IT-Bestand. Beim Blatt bleiben M365-Änderungen, FortiGate-Befunde, NetBird-Änderungen, DNS-Abgleich, IP-Adressen, Austritte, Budget-Import und Software-Nutzer.
+- **Aufbau des Fensters:**
+  - Kopf mit Art bzw. Stufe, Titel (die betroffene Person oder Stelle), „Vorige“, „N von M“, „Nächste“ und „Fenster schließen“. Kein Lesemodus.
+  - Links, was nicht stimmt: Satz, Gegenüberstellung, Betroffene, Verlauf. Rechts „Was soll gelten?“ mit den Möglichkeiten als Karten (`choices`, `ChoiceCards`), „Bewusst so lassen“ zuletzt (`keep`). Nichts ist vorgewählt; Felder und Folgen (`.form-effect`) erscheinen erst mit der Wahl. Bis 900 px steht beides untereinander.
+  - Knöpfe fest unten: `WindowActions` stellt die Knöpfe der gewählten Möglichkeit neben „Schließen“. Ohne Wahl steht dort „Wähl zuerst, was gelten soll.“ Eigene Masken statt Karten über `decide`.
+  - Lässt sich die Entscheidung einfach zurücknehmen (Plan ändern, einordnen, bewusst so lassen), speichert der Knopf direkt, das Ergebnis steht ja daneben. Sonst (zusammenführen, austragen, abschließen, umbenennen, `keep.final`) fragt der Bestätigungsdialog.
+  - Mit Eingaben fragen Schließen, Blättern und Verlassen der Seite nach. Das Fenster merkt sich dafür jede Eingabe in ein Feld; mit `dirty` vergleicht die Seite genau. Bleibt es nach dem Speichern offen, `useWindowSaved` aufrufen.
+- **Öffnen:** Ein Klick auf die Zeile öffnet den Eintrag auf derselben Seite (modal). Liste, Filter und Scrollstand bleiben. Die Auswahl steht in der Adresse (`?auswahl=<Schlüssel>`), so lässt sich ein Eintrag verlinken; Zurück im Browser, Esc, „Detail schließen“ und Klick daneben schließen, der Fokus kehrt zur Zeile zurück.
+- **Aufbau des Blatts, immer in dieser Reihenfolge:**
   1. Kopf: „Vorige“ und „Nächste“ mit den Symbolen pfeil-hoch und pfeil-runter, dazwischen „N von M“ (auch per Pfeiltaste, nicht in Eingabefeldern); darunter Art bzw. Stufe als Badge und der Titel.
   2. Was nicht stimmt, in einem Satz (mit Info-Symbol, wo der Begriff erklärt werden muss).
   3. Gegenüberstellung (Soll gegen Ist, vorher gegen nachher) in zwei Kästen nebeneinander, am Handy untereinander; bei vielen Feldern als Tabelle „Feld · Vorher · Nachher“ mit hervorgehobenen Änderungen.
@@ -161,11 +168,11 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
   6. „Bewusst so lassen“, wo Ausnahmen gewollt sein können: Pflichtfeld „Grund“, Bestätigung. Der Eintrag verschwindet aus den offenen, aus Aufgaben und Glocke, bis sich seine Einzelheiten ändern. Die Liste hat dafür den Filter „Bewusst so gelassen“; dort zeigt das Blatt Grund, wer und wann, und „Wieder öffnen“ statt der Aktionen.
   7. „Angaben“, wo sich am Eintrag etwas pflegen lässt (z. B. „Seit“ und Notiz einer Person, `details`).
   8. Verlauf: wer wann was entschieden hat.
-- **Nach einer Entscheidung:** Rückmeldung (`Feedback`), die Liste lädt neu, das Blatt springt zum nächsten offenen Eintrag (am Ende zum vorigen, ist keiner mehr da, schließt es).
+- **Nach einer Entscheidung:** Rückmeldung (`Feedback`), die Liste lädt neu, Fenster bzw. Blatt springt zum nächsten offenen Eintrag (am Ende zum vorigen, ist keiner mehr da, schließt es).
 - **Ungespeicherte Eingaben:** Hat das Blatt eigene Felder, bekommt `ReviewSheet` `dirty`; Schließen, Blättern und Verlassen der Seite fragen dann „Eingaben verwerfen?“.
 - **Server:** prüft Rolle und Eintrag. Gibt es den Eintrag nicht mehr: 404; ist er schon entschieden: 409 mit verständlicher Meldung.
-- **Mehrfach:** Dieselben Entscheidungen gibt es als Mehrfachaktion (siehe „Mehrfachbearbeitung und Export“).
-- Bausteine: `components/ReviewSheet.tsx` (`ReviewSheet` auf `DetailSheet`, `useReviewSelection` für Auswahl in der Adresse, Blättern und „weiter zum nächsten“), Klassen `review-*` in `styles.css`.
+- **Mehrfach:** Dieselben Entscheidungen gibt es als Mehrfachaktion (siehe „Mehrfachbearbeitung und Export“). Braucht sie Felder, öffnet der Knopf der Aktionsleiste ein Fenster (`FormDialog`) mit „Weiter zur Vorschau“. Lässt sich jede Zeile einzeln abwählen (Gruppen aus Entra übernehmen), ist das Fenster selbst die Vorschau.
+- Bausteine: `components/ReviewDialog.tsx`, `components/ReviewSheet.tsx` (`ReviewSheet` auf `DetailSheet`, `useReviewSelection` für Auswahl in der Adresse, Blättern und „weiter zum nächsten“), Klassen `review-*` in `styles.css`.
 
 ## 3. Buttons und Aktionen
 
@@ -370,9 +377,9 @@ Budgetposten und Rechnungen (seit 0.313.0) sowie Kontingente, Pakete, Stellen un
 7. **Selteneres** klappt „Weitere Angaben (n)“ auf (`aria-expanded`); steht darin ein Fehler, ist es offen.
 8. **PDF daneben:** `components/PdfPreview.tsx` zeigt eine gewählte oder gespeicherte PDF mit Blättern und Vergrößern, gezeichnet im Browser. Am Handy ist die Vorschau anfangs eingeklappt. Die Maske ist auch ohne Vorschau vollständig bedienbar.
 
-9. **Ansehen, Bearbeiten, Entscheiden** (Lizenzverwaltung, seit 0.320.0): Ein Klick in der Liste öffnet das Blatt zum Lesen (`DetailSheet` mit `paging`, Aktionen in `foot`), Anlegen und Bearbeiten den Dialog darüber, Entscheidungen stehen oben im Prüfblatt (`decide` in `ReviewSheet`). Blatt und Dialog brauchen verschiedene `key`s.
+9. **Ansehen, Bearbeiten, Entscheiden** (Lizenzverwaltung, seit 0.320.0): Ein Klick in der Liste öffnet das Blatt zum Lesen (`DetailSheet` mit `paging`, Aktionen in `foot`), Anlegen und Bearbeiten den Dialog darüber, entschieden wird im Fenster (`ReviewDialog`, seit 0.322.0). Blatt und Dialog brauchen verschiedene `key`s.
 10. **„Wirkt auf: …“** (`.form-effect`) sagt am Ende der Maske, was das Speichern ändert und was nicht.
-11. **Fehler vom Server** immer als `error` in den Dialog; `Feedback` liegt dahinter.
+11. **Fehler vom Server** als `error` in den Dialog. `Feedback` steht seit 0.322.0 über Fenstern und unter der Rückfrage.
 
 ### Schwebende Fenster (Suche und Auswahl)
 

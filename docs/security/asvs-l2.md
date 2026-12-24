@@ -751,6 +751,23 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 24.12.2026 (0.322.0: „Zu klären“ im Fenster, Gruppen für mehrere übernehmen)
+
+Geändert: neue Endpunkte `POST /api/licensing/deviations/adopt/preview`, `/adopt` und `/export`, mehrfaches Einordnen mit zuständiger Person und Prüfdatum, Entscheidungen im Fenster (`ReviewDialog`) statt im Blatt. Keine Migration, keine neuen Rechte. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz mit sieben Rollen und ohne Anmeldung, mit gleichzeitigen Anfragen und im Browser; Entra nachgebaut.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P226 | Wechselte im selben Moment die Person einer Stelle, bekam die neue Person das Paket, das für die alte übernommen wurde; auch zwei Basispakete auf einer Stelle waren möglich (V2.3, V15.4). Bei der einzelnen Korrektur schon vorher. | mittel | ✅ vor dem Merge behoben: gleiche Sperre wie beim Personenwechsel, danach neu gerechnet; Test. Derselbe Angriff danach in 72 Läufen ohne falschen Plan (vorher 28) |
+| P227 | Die Übernahme für mehrere ersetzte den ganzen Plan einer Stelle, auch wenn dort etwas anderes „Bewusst so gelassen“ war (V2.3). | mittel | ✅ vor dem Merge behoben: Solche Stellen bleiben außen vor, mit Grund in der Vorschau; Test |
+| P228 | „Bewusst so lassen“ galt auch für einen Stand, den die Person nicht gesehen hatte (V2.3); bestand schon vorher. | niedrig | ✅ Der angezeigte Stand wird mitgeschickt, sonst 409; Test |
+| P229 | Beim Einordnen nach Vorschlag konnte sich die Art zwischen Vorschau und Speichern ändern (V2.3); bestand schon vorher. | niedrig | ✅ Der angezeigte Vorschlag wird verglichen, sonst übersprungen; Test |
+| P230 | Gleichzeitige Korrekturen und Ausnahmen ergaben teils 500, dieselbe Korrektur stand mehrfach im Verlauf (V15.4, V16.5); bestand schon vorher. | niedrig | ✅ nacheinander, die zweite bekommt 404; derselbe Angriff danach ohne 500 |
+| P231 | Das Protokoll nannte bei Ausnahmen und Mehrfachaktionen weder Stelle noch Art oder Paket (V16.2). | niedrig | ✅ Nummern im Protokoll, keine Namen; Test. Beim mehrfachen Einordnen stehen die Konten nur in ihrem eigenen Verlauf |
+| P232 | Ein Wechsel der zuständigen Person war beim mehrfachen Einordnen weder in der Vorschau noch im Verlauf zu sehen (V2.3, V16.2). | niedrig | ✅ steht in beiden, ebenso das Prüfdatum; Test. Der Verlauf kürzt weiter auf 300 Zeichen |
+| P233 | Ein deaktiviertes Konto ließ sich über die Schnittstelle als zuständig eintragen (V2.2); bestand schon vorher. | Info | ✅ 422, wer schon eingetragen ist, darf bleiben; Test |
+
+**Ohne Fund geprüft:** Rechte an 14 Anfragen, Lesende dürfen nichts ändern und keine Vorschau rechnen; CSRF an 9 schreibenden Endpunkten; leere, übergroße und unsinnige Eingaben ohne 500; veränderte Angaben zwischen Vorschau und Übernahme werden übersprungen; Formeln in beiden Excel-Dateien bleiben Text; HTML in Namen, Stellen, Paketen und Gruppen im Fenster und in der Vorschau; 2.000 Stellen und 5.000 Konten jeweils unter 1,5 s. **Nicht geprüft:** Zusammenführung und alte Vorgänge der Lizenzverwaltung mit HTML in Namen im Browser, echtes Microsoft Graph, Screenreader.
+
 ## Nachprüfung vom 24.12.2026 (0.321.0: Gäste in Kontingenten, gleichzeitiges Einordnen)
 
 Geändert: Spalte `is_guest` (Migration 0168), neue Leseabfrage einzelner Konten in Entra mit der vorhandenen Berechtigung, Abweichung `jetzt_gast`, `seen` beim Einordnen und Aufheben, Rückfrage im Prüfblatt. Berührte sicherheitskritische Pfade: Migrationen und Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz mit sechs Rollen und ohne Anmeldung; Entra nachgebaut.

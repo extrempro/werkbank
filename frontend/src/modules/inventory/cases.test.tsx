@@ -10,7 +10,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-/** Seite mit geöffnetem Prüfblatt (Auswahl in der Adresse). */
+/** Seite mit geöffnetem Fenster (Auswahl in der Adresse). */
 function openAt(id: number, roles: string[]) {
   window.history.replaceState(null, "", `/bestand/vorgaenge?auswahl=${id}`);
   return render(<CasesPage caseId={null} roles={roles} />);
@@ -205,7 +205,7 @@ describe("Vorgänge: Seite", () => {
       position_id: 4,
     });
     expect(await screen.findByText("V-003 abgeschlossen: Einer Stelle zugeordnet.")).toBeTruthy();
-    // Kein weiterer Vorgang in der Liste: das Blatt schließt
+    // Kein weiterer Vorgang in der Liste: das Fenster schließt
     await vi.waitFor(() => expect(window.location.search).toBe(""));
   });
 });
@@ -222,7 +222,7 @@ describe("Vorgänge: Liste", () => {
     );
   });
 
-  it("leitet alte Adressen auf das Prüfblatt um", async () => {
+  it("leitet alte Adressen auf das Fenster um", async () => {
     stubFetch(routes);
     window.history.replaceState(null, "", "/bestand/vorgaenge/3");
     render(<CasesPage caseId={3} roles={["Bestand.Reader"]} />);
@@ -248,10 +248,10 @@ describe("Vorgänge: Liste", () => {
     expect(link).toHaveAttribute("aria-current", "true");
   });
 
-  it("schließt das Blatt über das Kreuz", async () => {
+  it("schließt das Fenster über das Kreuz", async () => {
     stubFetch(routes);
     openAt(3, ["Bestand.Reader"]);
-    fireEvent.click(await screen.findByRole("button", { name: "Detail schließen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Fenster schließen" }));
     expect(window.location.search).toBe("");
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });

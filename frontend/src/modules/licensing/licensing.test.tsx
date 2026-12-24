@@ -672,14 +672,14 @@ describe("Abgleich", () => {
     ]);
   });
 
-  it("öffnet ein Blatt mit Plan und Entra, blättert und passt den Plan an", async () => {
+  it("öffnet ein Fenster mit Plan und Entra, blättert und passt den Plan an", async () => {
     const calls = stubFetch({
       "GET /api/licensing/deviations": list,
       "POST /api/licensing/deviations/fix": { ...ina, fixes: [] },
     });
     render(<DeviationsPage />);
     const table = await screen.findByRole("table", { name: "Abweichungen" });
-    // Die ganze Zeile öffnet das Blatt, die Seite bleibt
+    // Die ganze Zeile öffnet das Fenster, die Seite bleibt
     fireEvent.click(within(table).getByText("Geplant „E3 full“, in E3 limited"));
     const sheet = await screen.findByRole("dialog", {
       name: "Abweichung: In einer anderen Paketgruppe als geplant",
@@ -689,7 +689,11 @@ describe("Abgleich", () => {
     expect(
       within(sheet).getByRole("link", { name: "ST-001 Sachbearbeitung" }).getAttribute("href"),
     ).toBe("/m365/lizenzverwaltung/stellen?auswahl=1");
+    // Nichts ist vorgewählt; einen Lesemodus gibt es hier nicht
+    expect(within(sheet).getByText("Wähl zuerst, was gelten soll.")).toBeTruthy();
+    expect(within(sheet).queryByRole("button", { name: /Lesemodus/ })).toBeNull();
     // Entra-Seite: Gruppen zum Kopieren und Link ins Admin Center
+    fireEvent.click(within(sheet).getByRole("radio", { name: /Der Plan stimmt/ }));
     expect(within(sheet).getByText(/Aufnehmen in/)).toHaveTextContent("LIC-E3-Full");
     expect(
       within(sheet).getAllByRole("link", { name: "In Entra öffnen" })[0]?.getAttribute("href"),
@@ -704,10 +708,9 @@ describe("Abgleich", () => {
     const back = await screen.findByRole("dialog", {
       name: "Abweichung: In einer anderen Paketgruppe als geplant",
     });
-    fireEvent.click(within(back).getByRole("button", { name: "Plan an Entra anpassen" }));
-    const confirm = await screen.findByRole("alertdialog");
-    expect(confirm).toHaveTextContent("„E3 limited“");
-    fireEvent.click(within(confirm).getByRole("button", { name: "Anpassen" }));
+    fireEvent.click(within(back).getByRole("radio", { name: /Plan an Entra anpassen/ }));
+    expect(back).toHaveTextContent("Danach plant die Stelle „E3 limited“");
+    fireEvent.click(within(back).getByRole("button", { name: "Plan anpassen" }));
     await screen.findByText("Plan angepasst.");
     expect(calls.find((call) => call.url.endsWith("/deviations/fix"))?.body).toEqual({
       key: "anderes_paket:1",
@@ -726,20 +729,96 @@ describe("Abgleich", () => {
     const table = await screen.findByRole("table", { name: "Abweichungen" });
     fireEvent.click(within(table).getByRole("button", { name: "Otto Muster" }));
     const sheet = await screen.findByRole("dialog");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /Bewusst so lassen/ }));
     const keep = within(sheet).getByRole("button", { name: "So lassen" });
     expect(keep).toBeDisabled();
-    fireEvent.change(within(sheet).getByLabelText(/Grund/), {
+    fireEvent.change(within(sheet).getByLabelText(/^Grund/), {
       target: { value: "Externer Dienstleister" },
     });
     fireEvent.click(keep);
-    fireEvent.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "So lassen" }),
-    );
     await screen.findByText("Bewusst so gelassen.");
     expect(calls.find((call) => call.url.endsWith("/deviations/accept"))?.body).toEqual({
       key: "ohne_stelle:x",
+      detail: "In E3 full",
       reason: "Externer Dienstleister",
     });
+  });
+
+  const line = {
+    position: { id: 1, number: "ST-001", title: "Sachbearbeitung", department: "Technik" },
+    person_oid: "o-ina",
+    person_name: "Ina Beispiel",
+    before: "E3 full",
+    after: "E3 limited",
+    before_ids: [1],
+    after_ids: [2],
+  };
+  const second = {
+    ...line,
+    position: { id: 5, number: "ST-005", title: "Lager", department: "" },
+    person_oid: "o-uwe",
+    person_name: "Uwe Beispiel",
+  };
+
+  it("übernimmt Gruppen aus Entra für mehrere, einzeln abwählbar", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/deviations": list,
+      "POST /api/licensing/deviations/adopt/preview": {
+        lines: [line, second],
+        blocked: [{ subject: "Otto Muster", reason: "Steht auf keiner Stelle" }],
+        licenses: [{ name: "Microsoft 365 E3", before: 9, after: 12, total: 10 }],
+        gone: 1,
+      },
+      "POST /api/licensing/deviations/adopt": { affected: 1, unchanged: 0, skipped: 0 },
+    });
+    render(<DeviationsPage />);
+    await screen.findByRole("table", { name: "Abweichungen" });
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gruppen aus Entra übernehmen" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Gruppen aus Entra übernehmen" }),
+    );
+    expect(await dialog.findByRole("button", { name: "2 Stellen anpassen" })).toBeEnabled();
+    expect(dialog.getByText("2 zu wenig")).toBeTruthy();
+    expect(dialog.getByRole("heading", { name: "Geht nicht zusammen (1)" })).toBeTruthy();
+    expect(dialog.getByText(/hat sich inzwischen erledigt/)).toBeTruthy();
+    // Alle abwählen sperrt den Knopf, einzeln wieder dazu
+    fireEvent.click(dialog.getByRole("checkbox", { name: "Alle Stellen übernehmen" }));
+    expect(dialog.getByRole("button", { name: "0 Stellen anpassen" })).toBeDisabled();
+    fireEvent.click(dialog.getByRole("checkbox", { name: "Ina Beispiel übernehmen" }));
+    fireEvent.click(dialog.getByRole("button", { name: "1 Stelle anpassen" }));
+    await screen.findByText("1 Stelle angepasst.");
+    const previews = calls.filter((call) => call.url.endsWith("/adopt/preview"));
+    expect(previews[0]?.body).toEqual({ keys: ["anderes_paket:1", "ohne_stelle:x"], skip: [] });
+    expect(previews[previews.length - 1]?.body).toMatchObject({ skip: [5] });
+    expect(calls.find((call) => call.url.endsWith("/deviations/adopt"))?.body).toEqual({
+      items: [{ position_id: 1, person_oid: "o-ina", before_ids: [1], after_ids: [2] }],
+    });
+    // Danach ist die Auswahl leer
+    expect(screen.queryByRole("region", { name: "Auswahl" })).toBeNull();
+  });
+
+  it("bleibt offen, wenn das Übernehmen fehlschlägt, und wählt gelassene nicht", async () => {
+    stubFetch({
+      "GET /api/licensing/deviations": list,
+      "POST /api/licensing/deviations/adopt/preview": {
+        lines: [line],
+        blocked: [],
+        licenses: [],
+        gone: 0,
+      },
+    });
+    render(<DeviationsPage />);
+    await screen.findByRole("table", { name: "Abweichungen" });
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Otto Muster/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Gruppen aus Entra übernehmen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.click(await dialog.findByRole("button", { name: "1 Stelle anpassen" }));
+    expect(await dialog.findByRole("alert")).toBeTruthy();
+    expect(dialog.getByRole("button", { name: "1 Stelle anpassen" })).toBeEnabled();
+    fireEvent.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Bewusst so gelassen/ }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("gleicht auf Knopfdruck neu ab", async () => {
@@ -851,11 +930,10 @@ describe("Vorgänge", () => {
     fireEvent.click(within(region).getAllByRole("row")[2] as HTMLElement);
     const sheetDialog = await screen.findByRole("dialog", { name: "Vorgang: Technik" });
     expect(within(sheetDialog).getByText(/mehrere Konten mit diesem Namen/)).toBeTruthy();
-    const link = within(sheetDialog).getByRole("button", { name: "Verknüpfen" });
-    expect(link).toBeDisabled();
+    expect(within(sheetDialog).queryByRole("button", { name: "Verknüpfen" })).toBeNull();
     fireEvent.click(within(sheetDialog).getByLabelText(/kim2@example.com · über die Mailadresse/));
     expect(within(sheetDialog).getByText(/merkt sich die Zuordnung/)).toBeTruthy();
-    fireEvent.click(link);
+    fireEvent.click(within(sheetDialog).getByRole("button", { name: "Verknüpfen" }));
     await screen.findByText("Person verknüpft.");
     expect(calls.find((call) => call.url.endsWith("/cases/1/person"))?.body).toMatchObject({
       oid: "o-kim2",

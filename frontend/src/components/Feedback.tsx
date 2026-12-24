@@ -35,8 +35,10 @@ export function liftAboveBars(): number {
   let top = height;
   for (const bar of document.querySelectorAll<HTMLElement>(BOTTOM_BARS)) {
     const box = bar.getBoundingClientRect();
-    // Nur Leisten, die gerade am unteren Rand stehen und sichtbar sind
-    if (box.height > 0 && box.bottom >= height - 24 && box.top < height) {
+    // Nur Leisten, die gerade am unteren Rand stehen und sichtbar sind; ein Fenster in der Mitte
+    // endet höher, die Meldung (mit Abstand rund 90 px hoch) läge sonst auf seinen Knöpfen
+    const reach = bar.dataset.leisteUnten === "fenster" ? 90 : 24;
+    if (box.height > 0 && box.bottom >= height - reach && box.top < height) {
       top = Math.min(top, box.top);
     }
   }

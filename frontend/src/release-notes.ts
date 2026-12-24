@@ -40,6 +40,57 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.322.0",
+    date: "2026-12-24",
+    summary:
+      "„Zu klären“ öffnet im Fenster, und Gruppen aus Entra übernimmst du für mehrere auf einmal.",
+    sections: [
+      {
+        area: "Lizenzverwaltung › Zu klären",
+        entries: [
+          "Abweichungen, Konten ohne Stelle und Vorgänge öffnen jetzt in einem Fenster in der Mitte statt im Blatt am rechten Rand. Links steht, was nicht passt, rechts wählst du, was gelten soll. Die Knöpfe bleiben immer unten sichtbar.",
+          "Bevor du speicherst, steht dabei, was danach gilt. Hast du etwas eingetragen, fragt das Fenster nach, bevor es schließt oder weiterblättert.",
+        ],
+        images: [
+          {
+            file: "0.322.0-zu-klaeren-vorher.webp",
+            label: "Vorher",
+            alt: "Abweichung einer erfundenen Person als schmales Blatt am rechten Rand mit dem Knopf „Lesemodus“",
+          },
+          {
+            file: "0.322.0-zu-klaeren-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Abweichung im Fenster: links Plan und Entra nebeneinander, rechts „Was soll gelten?“ mit den Möglichkeiten",
+          },
+        ],
+      },
+      {
+        area: "Lizenzverwaltung › Abgleich mit Entra",
+        entries: [
+          "Übernimm die Gruppen aus Entra für mehrere Personen auf einmal in den Plan: Abweichungen anhaken, „Gruppen aus Entra übernehmen“ wählen und in der Vorschau je Stelle prüfen. Dort siehst du auch, ob die gekauften Lizenzen reichen und was sich nicht übernehmen lässt.",
+          "Mit „Excel-Export“ lädst du alle oder nur die gewählten Abweichungen.",
+          "Hat jemand mehrere Stellen oder ein Kontingent, plant die Übernahme dasselbe Paket nicht mehr doppelt.",
+        ],
+        images: [
+          {
+            file: "0.322.0-mehrere-uebernehmen.webp",
+            alt: "Fenster „Gruppen aus Entra übernehmen“ mit Plan heute und danach für drei erfundene Personen",
+          },
+        ],
+      },
+      {
+        area: "Lizenzverwaltung › Konten ohne Stelle",
+        entries: [
+          "Ordnest du mehrere Konten ein, gibst du jetzt auch die zuständige Person und das Datum für die erneute Prüfung für alle zusammen an.",
+        ],
+      },
+      {
+        area: "IT-Bestand › Vorgänge",
+        entries: ["Auch hier entscheidest du jetzt im Fenster statt im Blatt am rechten Rand."],
+      },
+    ],
+  },
+  {
     version: "0.321.0",
     date: "2026-12-24",
     summary: "Gäste bleiben im Kontingent, und Eingaben gehen nicht mehr still verloren.",

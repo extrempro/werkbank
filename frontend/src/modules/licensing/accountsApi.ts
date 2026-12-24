@@ -85,8 +85,13 @@ export interface BulkClassifyBody {
   kind_id: number | null;
   reason: string;
   license_package_id: number | null;
+  /** Für alle gleich; null: je Konto bleibt, was dort steht */
+  responsible_oid: string | null;
+  recheck_on: string | null;
   /** `classified_at` je Konto; inzwischen geänderte überspringt der Server */
   seen: Record<number, string | null>;
+  /** Angezeigter Vorschlag je offenem Konto (Art); passt er nicht mehr, überspringt der Server */
+  suggested: Record<number, number | null>;
 }
 
 export interface KindBody {

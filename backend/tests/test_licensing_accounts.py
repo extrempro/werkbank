@@ -31,6 +31,7 @@ from werkbank.modules.licensing.accounts import (
     planned_accounts,
     refresh_accounts,
     suggest,
+    today_local,
     without_position,
 )
 from werkbank.modules.licensing.deviations import compute
@@ -339,6 +340,67 @@ def test_bulk_suggestions_and_export(db: Session, directory: Directory) -> None:
     export = api.post(f"{BASE}/export", json={}, headers=HEADERS)
     assert export.status_code == 200
     assert export.headers["content-type"].startswith("application/vnd.openxmlformats")
+
+
+@pytest.mark.db
+def test_bulk_responsible_and_recheck(db: Session, directory: Directory) -> None:
+    api = client(["Werkbank.Admin"], directory)
+    api.post(f"{BASE}/refresh", headers=HEADERS)
+    row = db.scalars(select(LicAccount).where(LicAccount.oid == INA)).one()
+    later = today_local() + timedelta(days=30)
+    base = {"ids": [row.id], "kind_id": kind_id(db, "Person ohne Stelle"), "reason": "Sammlung"}
+
+    def apply(extra: dict[str, object]) -> dict[str, int]:
+        db.expire_all()
+        seen = {row.id: row.classified_at.isoformat() if row.classified_at else None}
+        done = api.post(f"{BASE}/bulk/apply", json={**base, "seen": seen, **extra}, headers=HEADERS)
+        assert done.status_code == 200, done.text
+        db.expire_all()
+        result: dict[str, int] = done.json()
+        return result
+
+    both: dict[str, object] = {"responsible_oid": INA, "recheck_on": later.isoformat()}
+    assert apply(both)["affected"] == 1
+    assert (row.responsible_oid, row.recheck_on) == (INA, later) and row.responsible_name
+    # Ohne Angabe bleibt beides; gleiche Art und Lizenz ist dann „schon so“
+    assert apply({}) == {"affected": 0, "unchanged": 1, "skipped": 0, "queued": False}
+    assert (row.responsible_oid, row.recheck_on) == (INA, later)
+    # Nur eins davon neu setzen, das andere bleibt
+    newer = later + timedelta(days=1)
+    assert apply({"recheck_on": newer.isoformat()})["affected"] == 1
+    assert (row.responsible_oid, row.recheck_on) == (INA, newer)
+    # Wer zuständig ist, steht im Verlauf
+    texts = [event["text"] for event in api.get(f"{BASE}/{row.id}/events").json()]
+    assert f"zuständig {row.responsible_name}" in texts[0]
+    # Vergangenes Datum, unbekannte und deaktivierte Person: abgelehnt, schon in der Vorschau
+    invalid: list[dict[str, object]] = [
+        {"recheck_on": today_local().isoformat()},
+        {"responsible_oid": "99999999-9999-9999-9999-999999999999"},
+        {"responsible_oid": SVC},
+    ]
+    service = db.scalars(select(LicAccount).where(LicAccount.oid == SVC)).one()
+    service.enabled = False
+    db.commit()
+    for extra in invalid:
+        for step in ("preview", "apply"):
+            response = api.post(f"{BASE}/bulk/{step}", json={**base, **extra}, headers=HEADERS)
+            assert response.status_code == 422, (extra, step)
+
+
+@pytest.mark.db
+def test_bulk_only_shown_suggestion(db: Session, directory: Directory) -> None:
+    """Passt der angezeigte Vorschlag nicht mehr, wird das Konto übersprungen."""
+    api = client(["Werkbank.Admin"], directory)
+    api.post(f"{BASE}/refresh", headers=HEADERS)
+    row = db.scalars(select(LicAccount).where(LicAccount.oid == SVC)).one()
+    body: dict[str, object] = {"ids": [row.id], "reason": "Nach Vorschlag"}
+    stale = {**body, "suggested": {row.id: kind_id(db, "Sonstiges")}}
+    preview = api.post(f"{BASE}/bulk/preview", json=stale, headers=HEADERS).json()
+    assert preview["affected"] == 0
+    assert "Vorschlag inzwischen geändert" in [row["reason"] for row in preview["groups"]]
+    assert api.post(f"{BASE}/bulk/apply", json=stale, headers=HEADERS).json()["affected"] == 0
+    shown = {**body, "suggested": {row.id: kind_id(db, "Dienstkonto")}}
+    assert api.post(f"{BASE}/bulk/apply", json=shown, headers=HEADERS).json()["affected"] == 1
 
 
 @pytest.mark.db

@@ -112,7 +112,7 @@ test("Rechte und leerer Zustand ohne Abgleich", async ({ page }) => {
   await expectNoA11yViolations(page);
 });
 
-test("Liste, Prüfblatt und Einordnen", async ({ page }) => {
+test("Liste, Fenster und Einordnen, auch für mehrere", async ({ page }) => {
   await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
   let saved: unknown = null;
   await page.route("**/api/licensing/accounts", (route) =>
@@ -132,7 +132,7 @@ test("Liste, Prüfblatt und Einordnen", async ({ page }) => {
   await expect(table.getByText("Vorschlag: Dienstkonto")).toBeVisible();
   await expectNoA11yViolations(page);
 
-  // Die ganze Zeile öffnet das Prüfblatt
+  // Die ganze Zeile öffnet das Fenster
   await table.getByText("svc-scan@example.com").click();
   const sheet = page.getByRole("dialog", {
     name: "Konto ohne Stelle: Scanner Flur",
@@ -143,8 +143,9 @@ test("Liste, Prüfblatt und Einordnen", async ({ page }) => {
   await sheet.getByLabel(/^Grund/).fill("Scanner im Flur");
   await sheet.getByLabel(/^Gewollte Lizenz/).selectOption("7");
   await expectNoA11yViolations(page);
-  // Mit Eingaben fragt das Blatt vor dem Schließen und Blättern nach
-  for (const leave of ["Detail schließen", "Nächste"]) {
+  await expect(sheet.getByText(/zählt als geplant für/)).toBeVisible();
+  // Mit Eingaben fragt das Fenster vor dem Schließen und Blättern nach
+  for (const leave of ["Fenster schließen", "Nächste"]) {
     await sheet.getByRole("button", { name: leave }).click();
     const ask = page.getByRole("alertdialog", { name: "Eingaben verwerfen?" });
     await expect(ask).toBeVisible();
@@ -153,7 +154,6 @@ test("Liste, Prüfblatt und Einordnen", async ({ page }) => {
     await expect(sheet.getByLabel(/^Grund/)).toHaveValue("Scanner im Flur");
   }
   await sheet.getByRole("button", { name: "Einordnen" }).click();
-  await confirmDialog(page, "Einordnen", true);
   await expect(
     page.getByRole("status").filter({ hasText: "eingeordnet" }),
   ).toBeVisible();
@@ -189,6 +189,36 @@ test("Liste, Prüfblatt und Einordnen", async ({ page }) => {
   await expect(done.getByLabel(/^Grund/)).toHaveValue(
     "Für Updates der Clients",
   );
+  await page.keyboard.press("Escape");
+  await expect(done).toHaveCount(0);
+
+  // Mehrere: Fenster mit den Feldern, danach die Vorschau
+  await page.route("**/api/licensing/accounts/bulk/preview", (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        affected: 1,
+        groups: [{ kind: "aendern", count: 1, reason: "" }],
+        samples: [],
+      },
+    }),
+  );
+  await page.route("**/api/licensing/accounts/bulk/apply", (route) =>
+    route.fulfill({ json: { affected: 1, unchanged: 0, skipped: 0 } }),
+  );
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await page
+    .getByRole("region", { name: "Auswahl" })
+    .getByRole("button", { name: "Einordnen" })
+    .click();
+  const bulk = page.getByRole("dialog", { name: "1 Konto einordnen" });
+  await bulk.getByLabel(/^Grund/).fill("Nach Namensmuster");
+  await expectNoA11yViolations(page);
+  await bulk.getByRole("button", { name: "Weiter zur Vorschau" }).click();
+  await confirmDialog(page, "1 Konto einordnen", true);
+  await expect(
+    page.getByRole("status").filter({ hasText: "1 Konto eingeordnet." }),
+  ).toBeVisible();
 });
 
 test("Arten in den Einstellungen pflegen", async ({ page }) => {

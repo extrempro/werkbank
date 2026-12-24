@@ -305,12 +305,17 @@ def _kind(db: Session, kind_id: int) -> LicAccountKind:
     return kind
 
 
-def _responsible(db: Session, oid: str | None) -> tuple[str | None, str]:
+def _responsible(
+    db: Session, oid: str | None, current: str | None = None
+) -> tuple[str | None, str]:
+    """`current`: wer schon eingetragen ist, darf bleiben, auch wenn das Konto deaktiviert ist."""
     if not oid:
         return None, ""
     person = db.scalar(select(LicAccount).where(LicAccount.oid == oid.lower()))
     if person is None:
         raise HTTPException(status_code=422, detail="Diese Person gibt es in Entra nicht.")
+    if not person.enabled and person.oid != current:
+        raise HTTPException(status_code=422, detail="Das Konto der zuständigen Person ist inaktiv.")
     return person.oid, person.name
 
 
@@ -345,11 +350,15 @@ def _classify(
     row.classified_by_id = user.user_id
 
 
-def _summary(kind: LicAccountKind, pack: LicPackage | None, recheck_on: date | None) -> str:
+def _summary(
+    kind: LicAccountKind, pack: LicPackage | None, recheck_on: date | None, responsible: str
+) -> str:
     parts = [
         f"Eingeordnet als {kind.name}",
         f"gewollte Lizenz {pack.name}" if pack else "keine Lizenz",
     ]
+    if responsible:
+        parts.append(f"zuständig {responsible}")
     if recheck_on:
         parts.append(f"erneut prüfen am {recheck_on.strftime('%d.%m.%Y')}")
     return ", ".join(parts)
@@ -365,14 +374,14 @@ def classify_account(
         raise HTTPException(
             status_code=422, detail="„Erneut prüfen am“ muss in der Zukunft liegen."
         )
-    responsible = _responsible(db, body.responsible_oid)
+    responsible = _responsible(db, body.responsible_oid, row.responsible_oid)
     pack = _wanted_package(db, body.license_package_id)
     _classify(row, kind, body.reason, responsible, body.recheck_on, pack, user)
     _event(
         db,
         row,
         user,
-        f"{_summary(kind, pack, body.recheck_on)}. Grund: {body.reason}",
+        f"{_summary(kind, pack, body.recheck_on, responsible[1])}. Grund: {body.reason}",
     )
     _audit(db, request, user, "konto_eingeordnet", "konto", row.id, {"art": kind.name})
     db.commit()
@@ -457,8 +466,14 @@ class BulkClassify(BaseModel):
     kind_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     reason: str = Field(min_length=3, max_length=300)
     license_package_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    # Für alle gleich; leer: je Konto bleibt, was dort steht
+    responsible_oid: str | None = Field(default=None, pattern=r"^([0-9a-fA-F-]{36})?$")
+    recheck_on: date | None = None
     # Stand je Konto, auf dem die Auswahl beruht (`classified_at`); fehlt er: noch offen
     seen: dict[int, datetime | None] = Field(default_factory=dict, max_length=MAX_IDS)
+    # Angezeigter Vorschlag je Konto (Art); nur ohne feste Art. Passt er nicht mehr, weil jemand
+    # die Muster einer Art geändert hat, wird das Konto übersprungen
+    suggested: dict[int, int | None] = Field(default_factory=dict, max_length=MAX_IDS)
 
     @field_validator("reason")
     @classmethod
@@ -485,6 +500,13 @@ def _bulk_plan(
             status_code=422, detail="Nicht alle Konten gibt es noch ohne Stelle. Bitte neu laden."
         )
     fixed = _kind(db, body.kind_id) if body.kind_id is not None else None
+    if body.recheck_on is not None and body.recheck_on <= today_local():
+        raise HTTPException(
+            status_code=422, detail="„Erneut prüfen am“ muss in der Zukunft liegen."
+        )
+    # Schon in der Vorschau melden, wenn es die Person nicht gibt
+    person = _responsible(db, body.responsible_oid)
+    more = bool(body.responsible_oid or body.recheck_on)
     pack = _wanted_package(db, body.license_package_id)
     new_pack = pack.id if pack else None
     names = _package_names(db)
@@ -500,17 +522,29 @@ def _bulk_plan(
             before = f"{row.kind.name}, {_license_label(row, names)}"
         if row.classified_at != body.seen.get(row.id):
             plan.add_blocked(row.id, "inzwischen geändert")
+        elif (
+            fixed is None
+            and row.id in body.suggested
+            and body.suggested[row.id] != (kind.id if kind else None)
+        ):
+            plan.add_blocked(row.id, "Vorschlag inzwischen geändert")
         elif kind is None:
             plan.add_blocked(row.id, "kein Vorschlag")
-        elif row.kind_id == kind.id and (fixed is None or same_license):
+        elif row.kind_id == kind.id and (fixed is None or (same_license and not more)):
             plan.same.append(row.id)
         elif fixed is None and row.kind_id is not None:
             plan.add_blocked(row.id, "schon eingeordnet")
         else:
             chosen[row.id] = kind
-            plan.add_change(
-                row.id, title, before, f"{kind.name}, {pack.name if pack else 'keine Lizenz'}"
-            )
+            after = f"{kind.name}, {pack.name if pack else 'keine Lizenz'}"
+            if body.responsible_oid:
+                before += f", zuständig {row.responsible_name or 'niemand'}"
+                after += f", zuständig {person[1]}"
+            if body.recheck_on:
+                old = row.recheck_on.strftime("%d.%m.%Y") if row.recheck_on else "nie"
+                before += f", erneut prüfen {old}"
+                after += f", erneut prüfen {body.recheck_on.strftime('%d.%m.%Y')}"
+            plan.add_change(row.id, title, before, after)
     return plan, rows, chosen, pack
 
 
@@ -531,22 +565,29 @@ def bulk_apply(request: Request, body: BulkClassify, user: Editor, db: DbDep) ->
         .execution_options(populate_existing=True)
     ).all()
     plan, rows, chosen, pack = _bulk_plan(db, body)
+    chosen_person = _responsible(db, body.responsible_oid) if body.responsible_oid else None
     today = today_local()
     for row in rows:
         kind = chosen.get(row.id)
         if kind is None:
             continue
-        # Zuständige und ein künftiges „Erneut prüfen am“ bleiben, hier wählt man sie nicht
-        recheck = row.recheck_on if row.recheck_on and row.recheck_on > today else None
-        responsible = (row.responsible_oid, row.responsible_name)
+        # Nicht gewählt: Zuständige und ein künftiges „Erneut prüfen am“ bleiben
+        kept = row.recheck_on if row.recheck_on and row.recheck_on > today else None
+        recheck = body.recheck_on or kept
+        responsible = chosen_person or (row.responsible_oid, row.responsible_name)
         _classify(row, kind, body.reason, responsible, recheck, pack, user)
         _event(
             db,
             row,
             user,
-            f"{_summary(kind, pack, recheck)} (mehrfach). Grund: {body.reason}",
+            f"{_summary(kind, pack, recheck, responsible[1])} (mehrfach). Grund: {body.reason}",
         )
-    _audit(db, request, user, "konten_mehrfach_eingeordnet", "konto", 0, {"konten": len(chosen)})
+    details = {
+        "konten": len(chosen),
+        "arten": sorted({kind.id for kind in chosen.values()}),
+        "paket": pack.id if pack else None,
+    }
+    _audit(db, request, user, "konten_mehrfach_eingeordnet", "konto", 0, details)
     db.commit()
     return plan.result()
 

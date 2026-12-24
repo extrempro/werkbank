@@ -3,16 +3,14 @@ import { errorText, formatDateTime } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import { ChoiceCards, Field } from "../../components/Field";
+import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
+import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
-import {
-  ReviewSheet,
-  useReviewSelection,
-  type ReviewSelection,
-} from "../../components/ReviewSheet";
+import { ReviewDialog, WindowActions, type ReviewChoice } from "../../components/ReviewDialog";
+import { useReviewSelection, type ReviewSelection } from "../../components/ReviewSheet";
 import { rowLink } from "../../components/rowLink";
 import {
   GroupHead,
@@ -171,6 +169,7 @@ export function CasesPage() {
           text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
         }),
     );
+  const [freeing, setFreeing] = useState(false);
   const bulk = useBulkRun<CaseBulk>({
     preview: previewCaseBulk,
     apply: applyCaseBulk,
@@ -178,13 +177,13 @@ export function CasesPage() {
     ask,
     onMessage: setMessage,
     onDone: () => {
+      setFreeing(false);
       selection.clear();
       setReload((value) => value + 1);
     },
     onExport: (ids) => void exportRows(ids),
     failText: "Die Vorgänge ließen sich nicht erledigen.",
   });
-  const [freeing, setFreeing] = useState(false);
   const chosen = new Set(selection.ids);
   const leaving = useLeavingDevices(
     freeing && selection.count > 0
@@ -204,7 +203,7 @@ export function CasesPage() {
   const counts = data?.open_counts ?? {};
   const openTotal = Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0);
 
-  // Nach einer Entscheidung: Rückmeldung, das Blatt springt zum nächsten offenen Vorgang,
+  // Nach einer Entscheidung: Rückmeldung, das Fenster springt zum nächsten offenen Vorgang,
   // die Liste lädt neu
   const decided = (text: string) => {
     setMessage({ kind: "status", text });
@@ -469,9 +468,8 @@ export function CasesPage() {
           <button
             type="button"
             className="button button-secondary"
-            aria-expanded={freeing}
             disabled={bulk.busy}
-            onClick={() => setFreeing(!freeing)}
+            onClick={() => setFreeing(true)}
           >
             Person austragen
           </button>
@@ -485,7 +483,46 @@ export function CasesPage() {
         </SelectionBar>
       )}
       {status === "offen" && freeing && selection.count > 0 && (
-        <div className="actions bulk-edit" role="group" aria-label="Personen austragen">
+        <FormDialog
+          title={`Person austragen: ${noun(selection.count)}`}
+          sub="Die Personen werden von ihren Stellen genommen. Die Stellen bleiben mit ihren Paketen und sind danach frei."
+          dirty={Object.keys(leaving.choices).length > 0}
+          busy={bulk.busy}
+          onClose={() => setFreeing(false)}
+          onSubmit={(event) => {
+            event.preventDefault();
+            bulk.run(
+              {
+                ids: selection.ids,
+                action: "austragen",
+                devices: toDeviceChoices(leaving.places, leaving.choices),
+              },
+              {
+                title: `Person austragen: ${noun(selection.count)}?`,
+                action: "{n} erledigen",
+                verb: "erledigt",
+                danger: true,
+              },
+            );
+          }}
+          actions={
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={
+                bulk.busy ||
+                !leaving.ready ||
+                deviceProblems(leaving.places, leaving.choices).length > 0
+              }
+            >
+              Vorschau und bestätigen
+            </button>
+          }
+        >
+          {!leaving.ready && !leaving.error && <p role="status">Geräte werden geladen …</p>}
+          {leaving.ready && leaving.places.length === 0 && (
+            <p>An diesen Stellen hängen keine Geräte.</p>
+          )}
           <PersonDevices
             places={leaving.places}
             choices={leaving.choices}
@@ -494,33 +531,7 @@ export function CasesPage() {
             disabled={bulk.busy}
           />
           <DevicesError error={leaving.error} reload={leaving.reload} />
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={
-              bulk.busy ||
-              !leaving.ready ||
-              deviceProblems(leaving.places, leaving.choices).length > 0
-            }
-            onClick={() =>
-              bulk.run(
-                {
-                  ids: selection.ids,
-                  action: "austragen",
-                  devices: toDeviceChoices(leaving.places, leaving.choices),
-                },
-                {
-                  title: `Person austragen: ${noun(selection.count)}?`,
-                  action: "{n} erledigen",
-                  verb: "erledigt",
-                  danger: true,
-                },
-              )
-            }
-          >
-            Vorschau und bestätigen
-          </button>
-        </div>
+        </FormDialog>
       )}
       {review.current && (
         <CaseDetail
@@ -564,7 +575,7 @@ function caseSummary(item: LicenseCase) {
   }
 }
 
-/** Prüfblatt eines Vorgangs: was nicht stimmt und was du tun kannst. */
+/** Fenster eines Vorgangs: was nicht stimmt und was gelten soll. */
 function CaseDetail({
   item,
   review,
@@ -587,7 +598,7 @@ function CaseDetail({
   const positionHref = `${LICENSING_POSITIONS_PATH}?auswahl=${item.position_id}`;
   const open = item.status === "offen";
   return (
-    <ReviewSheet
+    <ReviewDialog
       label={`Vorgang: ${item.title}`}
       badges={
         <span className={open ? "pill pill-todo" : "pill pill-ok"}>
@@ -630,14 +641,22 @@ function CaseDetail({
           )}
         </>
       }
-      actions={
-        !open ? undefined : item.kind === "person" ? (
-          <PersonDecision item={item} busy={busy} run={run} />
-        ) : item.kind === "bezeichnung" ? (
-          <TitleDecision item={item} busy={busy} run={run} />
-        ) : (
-          <MissingDecision item={item} busy={busy} run={run} />
-        )
+      busy={busy}
+      choices={
+        !open
+          ? []
+          : item.kind === "person"
+            ? personChoices(item, busy, run)
+            : item.kind === "bezeichnung"
+              ? titleChoices(item, busy, run)
+              : [
+                  {
+                    value: "austragen",
+                    label: "Person austragen",
+                    hint: "Sie ist ausgeschieden, die Stelle wird frei.",
+                    body: <MissingDecision item={item} busy={busy} run={run} />,
+                  },
+                ]
       }
       keep={
         open && item.kind === "nicht_in_liste"
@@ -648,6 +667,7 @@ function CaseDetail({
               at: "",
               canEdit: true,
               busy,
+              final: true,
               hint: "Zum Beispiel: Elternzeit, steht bald wieder in der Liste.",
               effect:
                 "Die Person bleibt auf der Stelle. Auch beim nächsten Abgleich entsteht dafür kein neuer Vorgang.",
@@ -674,107 +694,142 @@ function CaseDetail({
 
 type Run = (call: () => Promise<LicenseCase>, text: string) => void;
 
-function PersonDecision({ item, busy, run }: { item: LicenseCase; busy: boolean; run: Run }) {
-  const [choice, setChoice] = useState<string | null>(
-    item.candidates.length === 1 ? (item.candidates[0]?.oid ?? null) : null,
-  );
-  const [other, setOther] = useState<Person | null>(null);
-  const picked =
-    choice === "andere"
-      ? other
-      : (item.candidates.find((candidate) => candidate.oid === choice) ?? null);
+/** Je gefundenes Konto eine Karte, dazu eine andere Person und „Ohne Konto lassen“. */
+function personChoices(item: LicenseCase, busy: boolean, run: Run): ReviewChoice[] {
+  return [
+    ...item.candidates.map((candidate) => ({
+      value: candidate.oid,
+      label: candidate.name,
+      hint: [candidate.upn, candidate.reason, candidate.enabled ? "" : "deaktiviert"]
+        .filter(Boolean)
+        .join(" · "),
+      body: <LinkPerson item={item} person={candidate} busy={busy} run={run} />,
+    })),
+    {
+      value: "andere",
+      label: "Andere Person suchen",
+      hint: "Ein anderes Konto aus Entra verknüpfen.",
+      body: <OtherPerson item={item} busy={busy} run={run} />,
+    },
+    {
+      value: "ohne-konto",
+      label: "Ohne Konto lassen",
+      hint: "Die Person hat kein Konto in Entra.",
+      body: (
+        <>
+          <p className="form-effect">
+            Der Name bleibt als Text auf der Stelle, auch beim nächsten Abgleich. Du kannst die
+            Person später an der Stelle mit Entra verknüpfen.
+          </p>
+          <WindowActions>
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={busy}
+              onClick={() => run(() => caseWithoutAccount(item.id), "Vorgang erledigt.")}
+            >
+              Ohne Konto lassen
+            </button>
+          </WindowActions>
+        </>
+      ),
+    },
+  ];
+}
+
+function LinkPerson({
+  item,
+  person,
+  busy,
+  run,
+}: {
+  item: LicenseCase;
+  person: { oid: string; name: string; upn: string } | null;
+  busy: boolean;
+  run: Run;
+}) {
   return (
     <>
-      <ChoiceCards<string>
-        legend="Konto in Entra"
-        value={choice}
-        options={[
-          ...item.candidates.map((candidate) => ({
-            value: candidate.oid,
-            label: candidate.name,
-            hint: [candidate.upn, candidate.reason, candidate.enabled ? "" : "deaktiviert"]
-              .filter(Boolean)
-              .join(" · "),
-          })),
-          { value: "andere", label: "Andere Person suchen" },
-        ]}
-        onChange={setChoice}
-      />
-      {choice === "andere" && (
-        <PersonPicker
-          id="lz-case-andere"
-          label="Person aus Entra"
-          hint="Name oder Anmeldename"
-          find={searchLicensePeople}
-          value={other}
-          onChange={setOther}
-        />
-      )}
       {item.list_name && (
-        <p className="small">
+        <p className="form-effect">
           Die Werkbank merkt sich die Zuordnung: Beim nächsten Abgleich ist „{item.list_name}“ dann
           eindeutig. Gemerkte Zuordnungen findest du unter „Abgleich Personalliste“.
         </p>
       )}
-      <div className="actions">
+      <WindowActions>
         <button
           type="button"
           className="button button-primary"
-          disabled={busy || !picked}
+          disabled={busy || !person}
           onClick={() =>
-            picked &&
+            person &&
             run(
               () =>
-                linkCasePerson(item.id, {
-                  oid: picked.oid,
-                  name: picked.name,
-                  upn: picked.upn,
-                }),
+                linkCasePerson(item.id, { oid: person.oid, name: person.name, upn: person.upn }),
               "Person verknüpft.",
             )
           }
         >
           Verknüpfen
         </button>
-        <ConfirmButton
-          className="button button-secondary"
-          disabled={busy}
-          confirm={{
-            title: "Ohne Konto lassen?",
-            text: "Der Name bleibt als Text auf der Stelle, auch beim nächsten Abgleich. Du kannst die Person später an der Stelle mit Entra verknüpfen.",
-            action: "Ohne Konto lassen",
-          }}
-          onConfirm={() => run(() => caseWithoutAccount(item.id), "Vorgang erledigt.")}
-        >
-          Ohne Konto lassen
-        </ConfirmButton>
-      </div>
+      </WindowActions>
     </>
   );
 }
 
-function TitleDecision({ item, busy, run }: { item: LicenseCase; busy: boolean; run: Run }) {
+function OtherPerson({ item, busy, run }: { item: LicenseCase; busy: boolean; run: Run }) {
+  const [other, setOther] = useState<Person | null>(null);
+  return (
+    <>
+      <PersonPicker
+        id="lz-case-andere"
+        label="Person aus Entra"
+        hint="Name oder Anmeldename"
+        find={searchLicensePeople}
+        value={other}
+        onChange={setOther}
+      />
+      <LinkPerson item={item} person={other} busy={busy} run={run} />
+    </>
+  );
+}
+
+function titleChoices(item: LicenseCase, busy: boolean, run: Run): ReviewChoice[] {
+  return [
+    {
+      value: "behalten",
+      label: "Bezeichnung der Kostenstelle behalten",
+      hint: `Die Stelle heißt weiter „${item.title}“.`,
+      body: (
+        <WindowActions>
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy}
+            onClick={() =>
+              run(() => setCaseTitle(item.id, item.title), "Bezeichnung der Kostenstelle behalten.")
+            }
+          >
+            Bezeichnung behalten
+          </button>
+        </WindowActions>
+      ),
+    },
+    {
+      value: "eigene",
+      label: "Eigene Bezeichnung eintragen",
+      hint: "Zum Beispiel, was die Person dort macht.",
+      body: <OwnTitle item={item} busy={busy} run={run} />,
+    },
+  ];
+}
+
+function OwnTitle({ item, busy, run }: { item: LicenseCase; busy: boolean; run: Run }) {
   const [title, setTitle] = useState(item.title);
   const clean = title.trim();
   return (
     <>
-      <div className="actions">
-        <ConfirmButton
-          className="button button-secondary"
-          disabled={busy}
-          confirm={{
-            title: "Bezeichnung der Kostenstelle behalten?",
-            text: `Die Stelle heißt weiter „${item.title}“.`,
-            action: "Behalten",
-          }}
-          onConfirm={() =>
-            run(() => setCaseTitle(item.id, item.title), "Bezeichnung der Kostenstelle behalten.")
-          }
-        >
-          Bezeichnung der Kostenstelle behalten
-        </ConfirmButton>
-      </div>
-      <Field label="Oder von Hand eintragen" required>
+      <Field label="Bezeichnung" required>
         {(control) => (
           <input
             {...control}
@@ -785,7 +840,7 @@ function TitleDecision({ item, busy, run }: { item: LicenseCase; busy: boolean; 
           />
         )}
       </Field>
-      <div className="actions">
+      <WindowActions>
         <button
           type="button"
           className="button button-primary"
@@ -794,7 +849,7 @@ function TitleDecision({ item, busy, run }: { item: LicenseCase; busy: boolean; 
         >
           Bezeichnung speichern
         </button>
-      </div>
+      </WindowActions>
     </>
   );
 }
@@ -811,7 +866,7 @@ function MissingDecision({ item, busy, run }: { item: LicenseCase; busy: boolean
         disabled={busy}
       />
       <DevicesError error={leaving.error} reload={leaving.reload} />
-      <div className="actions">
+      <WindowActions>
         <ConfirmButton
           className="button button-primary"
           disabled={busy || !leaving.ready || open > 0}
@@ -829,7 +884,7 @@ function MissingDecision({ item, busy, run }: { item: LicenseCase; busy: boolean
         >
           Person austragen
         </ConfirmButton>
-      </div>
+      </WindowActions>
     </>
   );
 }

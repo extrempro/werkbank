@@ -14493,7 +14493,7 @@ td > .budget-row-actions {
 .confirm-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: 80;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -15398,7 +15398,8 @@ input[type="file"] {
   position: fixed;
   left: 50%;
   bottom: max(16px, env(safe-area-inset-bottom));
-  z-index: 65;
+  /* über Fenstern (70), unter der Rückfrage (80) */
+  z-index: 75;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -23876,6 +23877,144 @@ body.is-resizing * {
 .review-hint {
   display: block;
   margin-top: var(--abstand-2);
+}
+
+/* Entscheiden im Fenster (components/ReviewDialog.tsx): links, was nicht stimmt, rechts die
+   Entscheidung; wird es eng, untereinander. Rahmen, Kopf und Knopfleiste kommen von .form-dialog. */
+.review-window {
+  width: 1080px;
+}
+
+.review-window-read {
+  width: 720px;
+}
+
+.review-window-tools,
+.review-window-paging {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.form-dialog-head .review-badges {
+  margin: 0 0 var(--abstand-1);
+}
+
+.review-window-paging .small {
+  white-space: nowrap;
+}
+
+.review-window .review-window-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--abstand-5);
+}
+
+.review-window-main,
+.review-window-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-4);
+  min-width: 0;
+}
+
+.review-window-side {
+  padding-left: var(--abstand-5);
+  border-left: 1px solid var(--farbe-trenner);
+}
+
+.review-window-body :is(h3, h4, p, .review-summary, .review-compare, .facts) {
+  margin: 0;
+}
+
+.review-window-body h3 {
+  font-size: 1rem;
+}
+
+.review-window-main > section,
+.review-window-side > section,
+.review-window-choice {
+  display: flex;
+  margin: 0;
+  flex-direction: column;
+  gap: var(--abstand-3);
+}
+
+/* Name und Wert in einer Zeile, auch wenn die Paare in einem div stehen */
+.review-window-body .facts {
+  grid-template-columns: minmax(6.5rem, max-content) minmax(0, 1fr);
+  gap: var(--abstand-2) var(--abstand-4);
+  padding: 0;
+}
+
+.review-window-body .facts > div {
+  display: contents;
+}
+
+.review-window-body .facts :is(dt, dd) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-window-choice .settings-form,
+.adopt-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-3);
+}
+
+.form-dialog .adopt-part,
+.form-dialog .adopt-part :is(h3, p) {
+  margin: 0;
+}
+
+.form-dialog .adopt-part h3 {
+  font-size: 1rem;
+}
+
+.review-window-side .choice-cards {
+  margin: 0;
+}
+
+.review-window-side .choice-cards-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.review-window-side .case-decision {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Nur Träger der Knöpfe: sie stehen gleichrangig neben „Schließen“ */
+.review-window-slot {
+  display: contents;
+}
+
+@media (max-width: 900px) {
+  .review-window .review-window-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Untereinander: erst lesen, dann wählen */
+  .review-window-side {
+    padding: var(--abstand-4) 0 0;
+    border-top: 1px solid var(--farbe-trenner);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .form-dialog-head:has(.review-window-tools) {
+    flex-direction: column-reverse;
+    gap: var(--abstand-2);
+  }
+
+  .form-dialog-head > .review-window-tools {
+    justify-content: space-between;
+    width: 100%;
+  }
 }
 
 /* Gegenüberstellung: nebeneinander, wird es eng (Handy), untereinander */
