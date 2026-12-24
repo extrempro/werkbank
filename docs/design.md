@@ -368,19 +368,19 @@ Gilt für jede Suche, jeden Filter und jede Eingabemaske auf PC, Tablet und Hand
 
 ### Masken im Dialog
 
-Budgetposten und Rechnungen (seit 0.313.0) sowie Kontingente, Pakete, Stellen und Kontoarten der Lizenzverwaltung (seit 0.320.0) werden in einem Dialog über der Liste angelegt und bearbeitet (`components/FormDialog.tsx`). Liste, Auswahl und das Blatt mit dem Detail bleiben dahinter stehen. Geeignet für Masken, die aus einer Liste heraus gebraucht werden und auf einen Blick passen; die übrigen Masken bleiben, wo sie sind.
+Budgetposten und Rechnungen (seit 0.313.0) sowie Kontingente, Pakete, Stellen und Kontoarten der Lizenzverwaltung (seit 0.320.0) und Verträge (seit 0.325.0) werden in einem Dialog über der Liste angelegt und bearbeitet (`components/FormDialog.tsx`). Liste, Auswahl und das Blatt mit dem Detail bleiben dahinter stehen. Geeignet für Masken, die aus einer Liste heraus gebraucht werden und auf einen Blick passen; die übrigen Masken bleiben, wo sie sind.
 
 1. **Größe:** PC und Tablet ein Fenster in der Mitte, 1000 px breit, mit `wide` 1240 px (z. B. Beleg neben den Feldern), mit `narrow` 600 px für kurze Masken, höchstens so hoch wie der Bildschirm. Handy über den ganzen Bildschirm.
 2. **Aufbau:** Kopf mit Überschrift, einer Zeile Zusatz und „Maske schließen“; Felder in Abschnitten mit Überschrift; Knopfleiste. Kopf und Knopfleiste stehen fest, nur die Felder scrollen. Pflichtangaben links, Freiwilliges rechts, wo der Platz reicht, sonst untereinander.
 3. **Knopfleiste:** Hauptaktion mit Verb, dann weitere Aktionen, „Abbrechen“ zuletzt (kommt vom Baustein). Ergebnisse in Worten (z. B. die Summe) stehen daneben (`summary`), ein Fehler beim Speichern darüber (`error`), beides also immer im sichtbaren Bereich.
-4. **Schließen:** Esc, „Maske schließen“, „Abbrechen“ und Klick daneben. Mit Eingaben fragt der Dialog „Eingaben verwerfen?“, beim Wechsel der Seite „Seite verlassen?“ (`dirty`). Esc schließt zuerst eine offene Trefferliste oder Erklärung. Während gespeichert wird, bleibt der Dialog offen.
+4. **Schließen:** Esc, „Maske schließen“, „Abbrechen“ und Klick daneben. Mit Eingaben fragt der Dialog „Eingaben verwerfen?“, beim Wechsel der Seite „Seite verlassen?“ (`dirty`, am einfachsten über `useDirty`). Esc schließt zuerst eine offene Trefferliste oder Erklärung. Während gespeichert wird, bleibt der Dialog offen.
 5. **Fokus:** startet auf der Überschrift, bleibt im Dialog und kehrt danach zum Knopf zurück.
 6. **Mehrere nacheinander:** „Anlegen und nächsten eintragen“ lässt den Dialog für den nächsten Eintrag offen; die Rückmeldung steht darin.
 7. **Selteneres** klappt „Weitere Angaben (n)“ auf (`aria-expanded`); steht darin ein Fehler, ist es offen.
 8. **PDF daneben:** `components/PdfPreview.tsx` zeigt eine gewählte oder gespeicherte PDF mit Blättern und Vergrößern, gezeichnet im Browser. Am Handy ist die Vorschau anfangs eingeklappt. Die Maske ist auch ohne Vorschau vollständig bedienbar.
 
 9. **Ansehen, Bearbeiten, Entscheiden** (Lizenzverwaltung, seit 0.320.0): Ein Klick in der Liste öffnet das Blatt zum Lesen (`DetailSheet` mit `paging`, Aktionen in `foot`), Anlegen und Bearbeiten den Dialog darüber, entschieden wird im Fenster (`ReviewDialog`, seit 0.322.0). Blatt und Dialog brauchen verschiedene `key`s.
-10. **„Wirkt auf: …“** (`.form-effect`) sagt am Ende der Maske, was das Speichern ändert und was nicht.
+10. **„Wirkt auf: …“** (`.form-effect`) sagt am Ende der Maske, was das Speichern an anderer Stelle ändert. Ändert sich nur der Eintrag selbst, entfällt die Zeile.
 11. **Fehler vom Server** als `error` in den Dialog. `Feedback` steht seit 0.322.0 über Fenstern und unter der Rückfrage.
 
 ### Schwebende Fenster (Suche und Auswahl)

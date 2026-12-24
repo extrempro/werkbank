@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.325.0",
+    date: "2026-12-24",
+    summary: "Verträge legst du jetzt in einem Fenster an und bearbeitest sie dort.",
+    sections: [
+      {
+        area: "IT-Budget › Verträge",
+        entries: [
+          "„Vertrag anlegen“ und „Bearbeiten“ öffnen ein Fenster über der Liste. Du siehst mehr Felder auf einmal, und die Knöpfe bleiben immer sichtbar.",
+          "Schließt du das Fenster mit ungespeicherten Eingaben, fragt die Werkbank vorher nach.",
+        ],
+        images: [
+          {
+            file: "0.325.0-vertrag-vorher.webp",
+            label: "Vorher",
+            alt: "Verträge mit der schmalen Maske „Vertrag anlegen“ rechts neben der Liste",
+          },
+          {
+            file: "0.325.0-vertrag-nachher.webp",
+            label: "Nachher",
+            alt: "Fenster „Vertrag anlegen“ über der Liste mit zwei Spalten: Vertrag und Kosten links, Laufzeit und Budgetposten rechts",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.324.0",
     date: "2026-12-24",
     summary: "Mehrere auf einmal bearbeiten: jetzt überall in einem Fenster mit Vorschau.",

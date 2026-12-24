@@ -1572,9 +1572,9 @@ describe("Verträge", () => {
     render(<ContractsPage roles={["Budget.Manager"]} />);
     await screen.findByRole("table");
     fireEvent.click(screen.getByRole("button", { name: "Vertrag anlegen" }));
-    const form = within(screen.getByRole("region", { name: "Vertrag anlegen" }));
+    const form = within(screen.getByRole("dialog", { name: "Vertrag anlegen" }));
     // Ohne Vertragspartner und ohne Suche: nur der Hinweis, keine lange Liste
-    expect(form.getByText(/Wähl oben den Vertragspartner/)).toBeVisible();
+    expect(form.getByText(/Wähl zuerst den Vertragspartner/)).toBeVisible();
     expect(form.queryByRole("checkbox")).toBeNull();
     await pick(form, /^Vertragspartner/, "Beispiel Software GmbH");
     expect(form.getByLabelText(/Office-Lizenzen/)).toBeVisible();
@@ -1606,7 +1606,7 @@ describe("Verträge", () => {
     render(<ContractsPage roles={["Budget.Manager"]} />);
     await screen.findByRole("table");
     fireEvent.click(screen.getByRole("button", { name: "Vertrag anlegen" }));
-    const form = within(screen.getByRole("region", { name: "Vertrag anlegen" }));
+    const form = within(screen.getByRole("dialog", { name: "Vertrag anlegen" }));
     await pick(form, /^Vertragspartner/, "Beispiel Software GmbH");
     // Erst ab zwei Posten gibt es eine Aufteilung
     fireEvent.click(form.getByLabelText(/Office-Lizenzen/));
@@ -1641,7 +1641,7 @@ describe("Verträge", () => {
     render(<ContractsPage roles={["Budget.Manager"]} />);
     await screen.findByRole("table");
     fireEvent.click(screen.getByRole("button", { name: "Vertrag anlegen" }));
-    const form = within(screen.getByRole("region", { name: "Vertrag anlegen" }));
+    const form = within(screen.getByRole("dialog", { name: "Vertrag anlegen" }));
     fireEvent.click(form.getByRole("button", { name: "Vertrag anlegen" }));
     const summary = () => form.getAllByRole("alert")[0] as HTMLElement;
     expect(summary()).toHaveTextContent("Bezeichnung: Trag eine Bezeichnung ein.");

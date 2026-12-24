@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.325.0] – 2026-12-24
+
+### Geändert
+
+- **IT-Budget › Verträge:** Anlegen und Bearbeiten im Fenster (`FormDialog`) statt neben der Liste. Der Vertrag und die Liste bleiben dahinter stehen; vor dem Verwerfen von Eingaben kommt eine Rückfrage.
+
 ## [0.324.0] – 2026-12-24
 
 ### Geändert
