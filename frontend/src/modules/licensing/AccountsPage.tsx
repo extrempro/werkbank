@@ -3,7 +3,7 @@
  * einem Kontingent stehen. Liste mit Prüfblatt; einordnen dürfen Lizenz-Verwalter und IT-Admins.
  */
 import { useEffect, useState, useRef } from "react";
-import { errorText, formatDateTime } from "../../api";
+import { ApiError, errorText, formatDateTime } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
@@ -33,6 +33,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { LICENSING_POSITIONS_PATH, LICENSING_SETTINGS_PATH } from "../../navigation";
+import { setLeaveGuard } from "../../router";
 import {
   ACCOUNT_STATUS_LABELS,
   applyAccountBulk,
@@ -49,6 +50,7 @@ import {
   type AccountKind,
   type AccountList,
   type AccountStatus,
+  type BulkClassifyBody,
 } from "./accountsApi";
 import { formatDate } from "./api";
 import { ClarifyHead } from "./shared";
@@ -205,13 +207,15 @@ export function AccountsPage({
   const [bulkKind, setBulkKind] = useState(SUGGESTION);
   const [bulkReason, setBulkReason] = useState("");
   const [bulkPackage, setBulkPackage] = useState("");
-  const bulk = useBulkRun<{
-    ids: number[];
-    kind_id: number | null;
-    reason: string;
-    license_package_id: number | null;
-  }>({
-    preview: previewAccountBulk,
+  const bulk = useBulkRun<BulkClassifyBody>({
+    preview: (body) =>
+      previewAccountBulk(body).then((result) => {
+        // Geht etwas nicht, ist die Liste vielleicht veraltet: im Hintergrund neu laden
+        if (result.groups.some((group) => group.kind === "nicht_moeglich")) {
+          setReload((value) => value + 1);
+        }
+        return result;
+      }),
     apply: applyAccountBulk,
     noun,
     ask,
@@ -594,6 +598,11 @@ export function AccountsPage({
                   kind_id: bulkKind === SUGGESTION ? null : Number(bulkKind),
                   reason: bulkReason.trim(),
                   license_package_id: bulkPackage ? Number(bulkPackage) : null,
+                  seen: Object.fromEntries(
+                    items
+                      .filter((item) => selection.ids.includes(item.id))
+                      .map((item) => [item.id, item.classified_at]),
+                  ),
                 },
                 {
                   title: `${noun(selection.count)} einordnen?`,
@@ -624,7 +633,13 @@ export function AccountsPage({
           canEdit={canEdit}
           review={review}
           onDone={decided}
-          onFail={(problem, text) => setMessage({ kind: "alert", text: errorText(problem, text) })}
+          onFail={(problem, text) => {
+            setMessage({ kind: "alert", text: errorText(problem, text) });
+            // Inzwischen geändert: den neuen Stand zeigen
+            if (problem instanceof ApiError && problem.status === 409) {
+              setReload((value) => value + 1);
+            }
+          }}
         />
       )}
     </div>
@@ -686,7 +701,8 @@ function AccountDetail({
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [events, setEvents] = useState<AccountEvent[] | null>(null);
-  const [kindId, setKindId] = useState(String(item.kind_id ?? item.suggestion?.kind_id ?? ""));
+  const initialKind = String(item.kind_id ?? item.suggestion?.kind_id ?? "");
+  const [kindId, setKindId] = useState(initialKind);
   const [reason, setReason] = useState(item.reason);
   const [responsible, setResponsible] = useState<PersonItem | null>(() => responsibleOf(item));
   const [recheck, setRecheck] = useState(item.recheck_on ?? "");
@@ -716,7 +732,7 @@ function AccountDetail({
     setEditing(true);
   };
   const cancelEdit = () => {
-    setKindId(String(item.kind_id ?? ""));
+    setKindId(initialKind);
     setReason(item.reason);
     setResponsible(responsibleOf(item));
     setRecheck(item.recheck_on ?? "");
@@ -730,6 +746,8 @@ function AccountDetail({
     setBusy(true);
     call()
       .then(() => {
+        // Gespeichert: Der Wechsel zum nächsten Konto fragt nicht mehr nach
+        setLeaveGuard(null);
         onDone(text, advance);
       })
       .catch((problem: unknown) => onFail(problem, "Das ließ sich nicht speichern."))
@@ -740,6 +758,13 @@ function AccountDetail({
   const issue = licenseIssueText(item);
   // Eingeordnete zeigen ihr Ergebnis, alles andere gleich die Entscheidung
   const deciding = canEdit && (editing || item.status !== "eingeordnet");
+  const dirty =
+    deciding &&
+    (kindId !== initialKind ||
+      reason !== item.reason ||
+      (responsible?.oid ?? null) !== item.responsible_oid ||
+      recheck !== (item.recheck_on ?? "") ||
+      wanted !== wantedOf(item));
   const reopen = (
     <ConfirmButton
       className="button button-secondary"
@@ -749,7 +774,13 @@ function AccountDetail({
         text: "Das Konto ist danach wieder offen und erscheint in den Aufgaben.",
         action: "Aufheben",
       }}
-      onConfirm={() => run(() => reopenAccount(item.id), "Die Einordnung ist aufgehoben.", false)}
+      onConfirm={() =>
+        run(
+          () => reopenAccount(item.id, item.classified_at),
+          "Die Einordnung ist aufgehoben.",
+          false,
+        )
+      }
     >
       Einordnung aufheben
     </ConfirmButton>
@@ -840,6 +871,7 @@ function AccountDetail({
                   responsible_oid: responsible?.oid ?? null,
                   recheck_on: recheck || null,
                   license_package_id: wanted ? Number(wanted) : null,
+                  seen: item.classified_at,
                 }),
               `${title} ist als ${chosen.name} eingeordnet.`,
               item.status !== "eingeordnet",
@@ -920,6 +952,7 @@ function AccountDetail({
       onPrev={review.prev}
       onNext={review.next}
       onClose={review.close}
+      dirty={dirty}
       decide={
         deciding
           ? {

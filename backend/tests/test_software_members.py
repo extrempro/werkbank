@@ -1,6 +1,6 @@
 """Software: Entra-Gruppen, Nutzerlisten, Abgleich, Kosten je Abteilung, Export."""
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from datetime import timedelta
 from typing import Any, cast
 
@@ -79,6 +79,10 @@ class FakeDirectory:
     def users(self) -> list[Member]:
         self._check()
         return self.accounts
+
+    def lookup(self, oids: Collection[str]) -> list[Member]:
+        self._check()
+        return []
 
     def sku_plans(self) -> dict[str, SkuPlans]:
         return {}

@@ -75,6 +75,8 @@ export interface ClassifyBody {
   recheck_on: string | null;
   /** Gewolltes Paket; null: keine Lizenz */
   license_package_id: number | null;
+  /** `classified_at` beim Öffnen: Hat inzwischen jemand anders eingeordnet, lehnt der Server ab */
+  seen: string | null;
 }
 
 export interface BulkClassifyBody {
@@ -83,6 +85,8 @@ export interface BulkClassifyBody {
   kind_id: number | null;
   reason: string;
   license_package_id: number | null;
+  /** `classified_at` je Konto; inzwischen geänderte überspringt der Server */
+  seen: Record<number, string | null>;
 }
 
 export interface KindBody {
@@ -97,8 +101,8 @@ export const fetchAccountEvents = (id: number): Promise<AccountEvent[]> =>
   getJson(`${BASE}/${id}/events`);
 export const classifyAccount = (id: number, body: ClassifyBody): Promise<Account> =>
   putJson(`${BASE}/${id}`, body);
-export const reopenAccount = (id: number): Promise<Account> =>
-  deleteJson(`${BASE}/${id}/classification`);
+export const reopenAccount = (id: number, seen: string | null): Promise<Account> =>
+  deleteJson(`${BASE}/${id}/classification${seen ? `?seen=${encodeURIComponent(seen)}` : ""}`);
 export const searchAccountPeople = (
   query: string,
 ): Promise<{ oid: string; name: string; upn: string }[]> =>

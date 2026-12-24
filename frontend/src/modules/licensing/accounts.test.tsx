@@ -129,6 +129,7 @@ describe("Konten ohne Stelle", () => {
     const calls = stubFetch({
       "GET /api/licensing/accounts": LIST,
       "GET /api/licensing/accounts/1/events": [],
+      "GET /api/licensing/accounts/3/events": [],
       "PUT /api/licensing/accounts/1": LIST.items[0],
     });
     window.history.replaceState(null, "", "/?auswahl=1");
@@ -152,7 +153,100 @@ describe("Konten ohne Stelle", () => {
       responsible_oid: null,
       recheck_on: null,
       license_package_id: 7,
+      seen: null,
     });
+    // Weiter zum nächsten Konto, ohne nach den gespeicherten Eingaben zu fragen
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Scanner/ })).toBeNull());
+    expect(screen.getByRole("dialog", { name: /^Konto ohne Stelle/ })).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("fragt vor dem Schließen und Blättern, wenn etwas eingetragen ist", async () => {
+    stubFetch({
+      "GET /api/licensing/accounts": LIST,
+      "GET /api/licensing/accounts/1/events": [],
+      "GET /api/licensing/accounts/3/events": [],
+    });
+    window.history.replaceState(null, "", "/?auswahl=1");
+    render(<AccountsPage />);
+    const name = { name: "Konto ohne Stelle: Scanner" };
+    const sheet = within(await screen.findByRole("dialog", name));
+    fireEvent.change(sheet.getByLabelText(/^Grund/), { target: { value: "Scanner im Flur" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Nächste" }));
+    let ask = within(await screen.findByRole("alertdialog", { name: "Eingaben verwerfen?" }));
+    fireEvent.click(ask.getByRole("button", { name: "Abbrechen" }));
+    expect((sheet.getByLabelText(/^Grund/) as HTMLInputElement).value).toBe("Scanner im Flur");
+    fireEvent.keyDown(document, { key: "Escape" });
+    ask = within(await screen.findByRole("alertdialog", { name: "Eingaben verwerfen?" }));
+    fireEvent.click(ask.getByRole("button", { name: "Verwerfen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", name)).toBeNull());
+  });
+
+  it("schließt ohne Rückfrage, solange nichts geändert ist", async () => {
+    stubFetch({
+      "GET /api/licensing/accounts": LIST,
+      "GET /api/licensing/accounts/1/events": [],
+    });
+    window.history.replaceState(null, "", "/?auswahl=1");
+    render(<AccountsPage />);
+    await screen.findByRole("dialog", { name: "Konto ohne Stelle: Scanner" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("zeigt den neuen Stand, wenn jemand anders schneller war", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/accounts": LIST,
+      "GET /api/licensing/accounts/2/events": [],
+    });
+    const plain = fetch;
+    const detail = "Die Einordnung wurde inzwischen geändert.";
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      init?.method === "PUT"
+        ? Promise.resolve(new Response(JSON.stringify({ detail }), { status: 409 }))
+        : plain(url, init),
+    );
+    window.history.replaceState(null, "", "/?auswahl=2");
+    render(<AccountsPage />);
+    const sheet = within(
+      await screen.findByRole("dialog", { name: "Konto ohne Stelle: Test Konto" }),
+    );
+    fireEvent.click(sheet.getByRole("button", { name: "Einordnung ändern" }));
+    fireEvent.change(sheet.getByLabelText(/^Grund/), { target: { value: "anders" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Einordnung speichern" }));
+    const confirm = within(await screen.findByRole("alertdialog"));
+    fireEvent.click(confirm.getByRole("button", { name: "Einordnen" }));
+    expect(await screen.findByText(detail)).toBeTruthy();
+    const loads = () => calls.filter((call) => call.url === "/api/licensing/accounts").length;
+    await waitFor(() => expect(loads()).toBe(2));
+  });
+
+  it("schickt bei mehreren Konten den gesehenen Stand mit", async () => {
+    const preview = {
+      total: 1,
+      affected: 0,
+      groups: [{ kind: "nicht_moeglich", count: 1, reason: "inzwischen geändert" }],
+      samples: [],
+    };
+    const calls = stubFetch({
+      "GET /api/licensing/accounts": {
+        ...LIST,
+        items: [{ ...LIST.items[1], classified_at: "2026-12-01T08:00:00.123456Z" }],
+      },
+      "POST /api/licensing/accounts/bulk/preview": preview,
+    });
+    render(<AccountsPage />);
+    const table = await screen.findByRole("table", { name: "Konten ohne Stelle" });
+    fireEvent.click(within(table).getAllByRole("checkbox")[1] as HTMLElement);
+    fireEvent.change(screen.getByLabelText("Grund"), { target: { value: "Sammlung" } });
+    fireEvent.click(screen.getByRole("button", { name: "Einordnen" }));
+    expect(await screen.findByText(/inzwischen geändert/)).toBeTruthy();
+    const post = calls.find((call) => call.method === "POST");
+    expect(post?.body).toMatchObject({ ids: [2], seen: { "2": "2026-12-01T08:00:00.123456Z" } });
+    // Die veraltete Liste lädt im Hintergrund neu
+    const loads = () => calls.filter((call) => call.url === "/api/licensing/accounts").length;
+    await waitFor(() => expect(loads()).toBe(2));
   });
 
   it("verlangt ein Paket, wenn bisher nur „Lizenz gewollt“ vermerkt ist", async () => {

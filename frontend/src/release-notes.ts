@@ -40,6 +40,26 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.321.0",
+    date: "2026-12-24",
+    summary: "Gäste bleiben im Kontingent, und Eingaben gehen nicht mehr still verloren.",
+    sections: [
+      {
+        area: "Lizenzverwaltung › Kontingente",
+        entries: [
+          "Wird ein Konto in Entra zum Gast, bleibt die Person im Kontingent und steht dort als „jetzt Gast“. Unter „Zu klären“ entscheidest du, ob sie den Platz behält. Bisher galt sie als gelöscht und fiel nach 30 Tagen heraus.",
+        ],
+      },
+      {
+        area: "Lizenzverwaltung › Konten ohne Stelle",
+        entries: [
+          "Hast du etwas eingetragen, fragt das Blatt nach, bevor du es schließt oder weiterblätterst.",
+          "Ordnen zwei Personen gleichzeitig ein, bleibt die erste Einordnung stehen. Die zweite Person sieht den neuen Stand und kann neu entscheiden.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.320.0",
     date: "2026-12-24",
     summary: "In der Lizenzverwaltung sind Ansehen und Bearbeiten jetzt getrennt.",

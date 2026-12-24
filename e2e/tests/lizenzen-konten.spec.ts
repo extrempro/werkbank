@@ -143,6 +143,15 @@ test("Liste, Prüfblatt und Einordnen", async ({ page }) => {
   await sheet.getByLabel(/^Grund/).fill("Scanner im Flur");
   await sheet.getByLabel(/^Gewollte Lizenz/).selectOption("7");
   await expectNoA11yViolations(page);
+  // Mit Eingaben fragt das Blatt vor dem Schließen und Blättern nach
+  for (const leave of ["Detail schließen", "Nächste"]) {
+    await sheet.getByRole("button", { name: leave }).click();
+    const ask = page.getByRole("alertdialog", { name: "Eingaben verwerfen?" });
+    await expect(ask).toBeVisible();
+    await expectNoA11yViolations(page);
+    await ask.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(sheet.getByLabel(/^Grund/)).toHaveValue("Scanner im Flur");
+  }
   await sheet.getByRole("button", { name: "Einordnen" }).click();
   await confirmDialog(page, "Einordnen", true);
   await expect(
@@ -152,7 +161,15 @@ test("Liste, Prüfblatt und Einordnen", async ({ page }) => {
     kind_id: 3,
     reason: "Scanner im Flur",
     license_package_id: 7,
+    seen: null,
   });
+
+  // Weiter zum nächsten Konto, ohne Rückfrage zu den gespeicherten Eingaben
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("dialog", { name: /^Konto ohne Stelle/ }),
+  ).toBeVisible();
 
   // Esc schließt, Filter nach Stand
   await page.keyboard.press("Escape");

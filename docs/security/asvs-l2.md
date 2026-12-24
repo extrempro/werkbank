@@ -741,6 +741,21 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 24.12.2026 (0.321.0: Gäste in Kontingenten, gleichzeitiges Einordnen)
+
+Geändert: Spalte `is_guest` (Migration 0168), neue Leseabfrage einzelner Konten in Entra mit der vorhandenen Berechtigung, Abweichung `jetzt_gast`, `seen` beim Einordnen und Aufheben, Rückfrage im Prüfblatt. Berührte sicherheitskritische Pfade: Migrationen und Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz mit sechs Rollen und ohne Anmeldung; Entra nachgebaut.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P219 | Nach dem Speichern fragte das Prüfblatt nach schon gespeicherten Eingaben und blieb stehen (V2.3). | mittel | ✅ vor dem Merge behoben; Unit- und E2E-Test |
+| P220 | Der Abgleich hielt Konten gesperrt, während er auf Entra wartete; Einordnen wartete mit (V15.4). | mittel | ✅ vor dem Merge behoben: erst fragen, dann ändern; Test |
+| P221 | Zu große Kennungen beim mehrfachen Einordnen ergaben 500 (V2.2, V16.5). | niedrig | ✅ vor dem Merge behoben (422); Test |
+| P222 | Deaktivierte Konten ohne Typ in Entra wären in Kontingenten nicht als Austritt aufgefallen (V2.3). | niedrig | ✅ vor dem Merge behoben; Test |
+| P223 | Eine unsinnige Objekt-ID in einem Kontingent ging in die Abfrage an Entra ein und hätte den Abgleich anhalten können (V2.2). | niedrig | ✅ nur noch gültige Kennungen; Test |
+| P224 | „Einordnung aufheben“ konnte eine neuere Einordnung verwerfen und bei Gleichzeitigkeit Reste stehen lassen (V2.3, V15.4); bestand schon vorher. | niedrig | ✅ Zeile gesperrt, `seen` geprüft; Test. Derselbe Angriff danach in 35 Läufen ohne Mischstand |
+
+**Ohne Fund geprüft:** Rechte an 27 Endpunkten, CSRF an allen schreibenden, rund 2.000 fehlerhafte Eingaben, Injection in Suche und Entra-Filter, Excel-Export, parallele Einordnungen ohne Deadlock, Frist und Rückkehr gelöschter Konten, Austritte bei Gästen. **Nicht geprüft:** echtes Microsoft Graph, Screenreader.
+
 ## Nachprüfung vom 24.12.2026 (0.320.0: neue Masken der Lizenzverwaltung)
 
 Geändert: Stellen, Pakete, Konten ohne Stelle und Kontoarten mit getrenntem Ansehen und Bearbeiten; neue Felder `use` je Paket und `deviation_keys` je Stelle, keine neuen Endpunkte. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz mit sechs Rollen und ohne Anmeldung.

@@ -35,6 +35,7 @@ KINDS: dict[str, tuple[str, str]] = {
     "ohne_plan": ("warnung", "In einer Paketgruppe, Stelle plant keine Lizenz"),
     # Nur, wer nicht unter „Konten ohne Stelle“ steht, z. B. Gäste
     "ohne_stelle": ("warnung", "In einer Paketgruppe, aber kein Konto des Tenants"),
+    "jetzt_gast": ("warnung", "Im Kontingent, Konto ist jetzt Gast"),
     "kontingent_voll": ("warnung", "Kontingent überbucht"),
     "deaktiviert": ("warnung", "Konto deaktiviert, aber in einer Paketgruppe"),
     "mehrere_pakete": ("warnung", "In mehreren Basispaketen"),
@@ -318,6 +319,22 @@ def _compute(db: Session) -> list[Deviation]:
         groups = {member.package_id for member in members_by_oid.get(oid, [])}
         for item in items:
             quota = quotas[item.quota_id]
+            if item.is_guest and item.missing_since is None:
+                # Ein Eintrag je Person und Kontingent; ob die Gruppe fehlt, steht mit dabei
+                outside = quota.package_id in synced and quota.package_id not in groups
+                found.append(
+                    _make(
+                        "jetzt_gast",
+                        f"k{quota.id}:{oid}",
+                        item.person_name or item.person_upn or oid,
+                        f"Kontingent {quota.name}, in Entra kein Mitglied mehr, sondern Gast"
+                        + (", nicht in der Gruppe des Pakets" if outside else ""),
+                        package_id=quota.package_id,
+                        person_oid=oid,
+                        quota_id=quota.id,
+                    )
+                )
+                continue
             if quota.package_id is None or quota.package_id not in synced:
                 continue
             # Gelöschtes Konto: niemand kann es noch in die Gruppe nehmen, es fällt von selbst weg

@@ -1,6 +1,6 @@
 """Lizenzverwaltung: Rolle, Pakete, Stellen des gemeinsamen Stellenplans und Übersicht."""
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from typing import Any, cast
 
 import pytest
@@ -92,6 +92,10 @@ class FakeDirectory:
         return self.member_lists.get(oid, [])
 
     def users(self) -> list[Member]:
+        self._check()
+        return []
+
+    def lookup(self, oids: Collection[str]) -> list[Member]:
         self._check()
         return []
 

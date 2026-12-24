@@ -477,6 +477,8 @@ export interface QuotaMember {
   enabled: boolean | null;
   /** In Entra gelöscht: an diesem Tag fällt der Eintrag von selbst weg */
   removed_on?: string | null;
+  /** In Entra jetzt Gast statt Mitglied; bleibt, bis jemand entscheidet */
+  guest?: boolean;
   hints: string[];
 }
 

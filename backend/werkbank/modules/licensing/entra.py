@@ -7,7 +7,7 @@ ihre Lizenzen) und `GroupMember.Read.All` (Mitglieder) der Collector-App.
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any, NoReturn, Protocol
 
@@ -27,7 +27,9 @@ HTTP_TIMEOUT_SECONDS = 30
 MAX_GROUP_HITS = 15
 # Seiten zu je 999 Personen; darüber ein Fehler, weil fehlende Konten sonst als gelöscht gälten
 PEOPLE_PAGES = 100
-_OID = re.compile(r"^[0-9a-fA-F-]{36}$")
+# Höchstens so viele Werte erlaubt Graph in „in (…)“
+IDS_PER_REQUEST = 15
+_OID = re.compile(r"^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
 
 # Bekannte Dienste (Service Plans) mit lesbarem Namen; die übrigen zeigt die Werkbank mit ihrem
 # technischen Namen. Reihenfolge = Reihenfolge der Anzeige.
@@ -175,6 +177,8 @@ class Member:
     enabled: bool
     # Mailadresse (für den Abgleich mit der Personalliste, leer, wenn nicht gelesen)
     mail: str = ""
+    # Gast statt Mitglied des Tenants (nur gelesen bei `lookup`)
+    guest: bool = False
 
 
 @dataclass(frozen=True)
@@ -194,6 +198,8 @@ class LicenseDirectory(Protocol):
     def sku_plans(self) -> dict[str, SkuPlans]: ...
 
     def users(self) -> list[Member]: ...
+
+    def lookup(self, oids: Collection[str]) -> list[Member]: ...
 
 
 def service_label(plan_name: str) -> str:
@@ -330,6 +336,21 @@ class GraphLicenseDirectory(UtcmClient):
             },
         )
 
+    def lookup(self, oids: Collection[str]) -> list[Member]:
+        """Die genannten Konten, auch Gäste. Wer fehlt, ist in Entra gelöscht."""
+        wanted = sorted({oid.lower() for oid in oids if _OID.match(oid)})
+        found: list[Member] = []
+        for start in range(0, len(wanted), IDS_PER_REQUEST):
+            ids = ",".join(f"'{oid}'" for oid in wanted[start : start + IDS_PER_REQUEST])
+            found += self._people(
+                f"{GRAPH_URL}/users",
+                {
+                    "$select": "id,displayName,userPrincipalName,accountEnabled,userType",
+                    "$filter": f"id in ({ids})",
+                },
+            )
+        return found
+
     def _people(self, url: str, params: dict[str, str]) -> list[Member]:
         items = self._pages(url, params, complete_within=PEOPLE_PAGES)
         members: list[Member] = []
@@ -346,6 +367,7 @@ class GraphLicenseDirectory(UtcmClient):
                     surname=_text(item.get("surname"), 120),
                     enabled=item.get("accountEnabled") is not False,
                     mail=_text(item.get("mail"), 200),
+                    guest=item.get("userType") == "Guest",
                 )
             )
         return members
@@ -393,6 +415,9 @@ class _GuardedDirectory:
     def users(self) -> list[Member]:
         return self._run(lambda client: client.users())
 
+    def lookup(self, oids: Collection[str]) -> list[Member]:
+        return self._run(lambda client: client.lookup(oids))
+
 
 _TOKENS: dict[int, Callable[[], str]] = {}
 
@@ -431,6 +456,9 @@ class _Unavailable:
         self._fail()
 
     def users(self) -> list[Member]:
+        self._fail()
+
+    def lookup(self, oids: Collection[str]) -> list[Member]:
         self._fail()
 
 

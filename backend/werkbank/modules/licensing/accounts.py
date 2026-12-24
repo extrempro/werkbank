@@ -55,6 +55,16 @@ def refresh_accounts(db: Session, directory: LicenseDirectory) -> int:
     if not members:
         # Eine leere Antwort ist eher ein Fehler als ein leerer Tenant: nichts wegwerfen
         return 0
+    accounts = {member.oid.lower(): member for member in members}
+    # Gäste fehlen unter den Mitgliedern, sind aber nicht gelöscht: einzeln nachfragen. Vor der
+    # ersten Änderung, damit während der Anfrage keine Zeile gesperrt ist
+    gone_people = {
+        oid.lower() for oid in db.scalars(select(LicQuotaMember.person_oid).distinct())
+    } - accounts.keys()
+    if gone_people:
+        found = {member.oid.lower(): member for member in directory.lookup(gone_people)}
+        accounts |= found
+        gone_people -= found.keys()
     now = now_utc()
     first_run = db.scalar(select(LicAccount.id).limit(1)) is None
     known = {row.oid: row for row in db.scalars(select(LicAccount))}
@@ -78,7 +88,7 @@ def refresh_accounts(db: Session, directory: LicenseDirectory) -> int:
     gone = [oid for oid in known if oid not in seen]
     if gone:
         db.execute(delete(LicAccount).where(LicAccount.oid.in_(gone)))
-    refresh_quota_members(db, {member.oid.lower(): member for member in members}, now)
+    refresh_quota_members(db, accounts, gone_people, now)
     db.flush()
     return len(seen)
 
@@ -100,10 +110,12 @@ def _recheck_disabled(db: Session, row: LicAccount, now: datetime) -> None:
     )
 
 
-def refresh_quota_members(db: Session, accounts: dict[str, Member], now: datetime) -> int:
+def refresh_quota_members(
+    db: Session, accounts: dict[str, Member], deleted: set[str], now: datetime
+) -> int:
     """Name und Anmeldename in den Kontingenten nachziehen; gelöschte Konten nach 30 Tagen raus.
 
-    Dieselbe Regel wie in den Nutzerlisten der Software. Liefert die Zahl der entfernten Einträge.
+    Gäste bleiben stehen (`is_guest`). Liefert die Zahl der entfernten Einträge.
     """
     removed: dict[int, int] = {}
     # Nur Einträge, die gerade niemand ändert oder entfernt; die übrigen folgen beim nächsten Mal
@@ -113,6 +125,9 @@ def refresh_quota_members(db: Session, accounts: dict[str, Member], now: datetim
     for entry in entries:
         account = accounts.get(entry.person_oid.lower())
         if account is None:
+            if entry.person_oid.lower() not in deleted:
+                # Während des Lesens zugeordnet: beim nächsten Mal
+                continue
             if entry.missing_since is None:
                 entry.missing_since = now
             if now - entry.missing_since >= DELETED_KEEP:
@@ -120,6 +135,7 @@ def refresh_quota_members(db: Session, accounts: dict[str, Member], now: datetim
                 removed[entry.quota_id] = removed.get(entry.quota_id, 0) + 1
             continue
         entry.missing_since = None
+        entry.is_guest = account.guest
         if account.name:
             entry.person_name = account.name[:200]
         if account.upn:
