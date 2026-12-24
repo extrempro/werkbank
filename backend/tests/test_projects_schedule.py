@@ -34,7 +34,8 @@ def item(kind: str, title: str, starts: str, ends: str, **extra: Any) -> dict[st
 
 
 def find(schedule: dict[str, Any], title: str) -> dict[str, Any]:
-    return next(i for i in schedule["items"] if i["title"] == title)
+    items: list[dict[str, Any]] = schedule["items"]
+    return next(i for i in items if i["title"] == title)
 
 
 # --- ohne Datenbank -------------------------------------------------------------------

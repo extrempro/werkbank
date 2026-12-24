@@ -666,6 +666,16 @@ Geändert: `modules/inventory/position_reviews.py` (Kostenstellen-Vorgänge ohne
 
 **Ohne Fund geprüft:** Vorgänge mit noch einer Stelle, andere Arten, gelassene und erledigte bleiben in Migration und beim Löschen unberührt, Kontingente bleiben offen; alle Löschwege rufen `forget_positions` auf; Rechte (fremde Rolle 403); „Abteilung wählen“ ohne Stelle 422, entschieden 409, Mehrfachaktion meldet „keine Stelle mehr“; zu große Kennungen 422; gleichzeitiges Entscheiden und Löschen mit fester Sperr-Reihenfolge; Migration bei Skalar, `null`, Objekt, verschachtelten, negativen und riesigen Werten ohne Fehler.
 
+## Nachprüfung vom 24.12.2026 (Dependabot: uvicorn 0.58, mypy 2.5)
+
+Geändert: `backend/pyproject.toml` und `uv.lock` (`uvicorn` 0.57.0 → 0.58.0; nur Entwicklung: `mypy` 2.4.1 → 2.5.0, `librt` 0.16.0 → 0.17.0), dazu Typangaben in drei Testhelfern, weil `mypy` strenger prüft. Fasst die Dependabot-PRs #472 und #503 zusammen. Unabhängiger Prüfer (Lieferkette, nur lesend gegen PyPI, Quellvergleich).
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P225 | `uvicorn` 0.58 wählt `zttp` und `zuvloop` von selbst, sobald sie installiert sind. Käme eines davon als Abhängigkeit hinzu, wechselten HTTP-Parser oder Ereignisschleife ohne eigene Änderung. | Info | akzeptiert: Beide stehen nicht in `uv.lock`, das Image installiert nur daraus; es bleibt bei `httptools` und `uvloop` (nachgestellt). Bei neuen Abhängigkeiten im Lock darauf achten |
+
+**Ohne Fund geprüft:** Alle 93 geänderten Dateien in `uv.lock` stimmen mit PyPI überein (Adresse, Prüfsumme, Größe) und sind mindestens 7 Tage alt; keine zurückgezogene Version, keine gemeldete Schwachstelle; keine neuen Pakete, Lizenzen, Projektadressen und Einstiegspunkte unverändert. `uvicorn` vollständig verglichen: Umgang mit Proxy-Headern, WebSockets, Grenzen und Zeitlimits unverändert. `mypy` und `librt` nach auffälligen Mustern durchsucht, kompilierte Teile nur per Prüfsumme geprüft. Die Teständerungen schwächen keine Prüfung ab.
+
 ## Nachprüfung vom 23.12.2026 (Dependabot: cryptography 51, FastAPI, Frontend, Playwright, CodeQL)
 
 Geändert: `backend/pyproject.toml` und `uv.lock` (`cryptography` 50.0.2 → 51.0.1, `fastapi` 0.168.1, `msal` 1.40.0, `psycopg` 3.3.10, `uvicorn` 0.57.0, `ruff` 0.17.7), `frontend/package.json` und Lockfile (`highlight.js` 11.13.0, `zxing-wasm` 3.1.9, `vite` 8.4.4, `eslint`, `jsdom`, `prettier`, `typescript-eslint`, Typen), `e2e/package.json` und Lockfile (Playwright 1.66.0), `.github/workflows/codeql.yml` (codeql-action v4.39.7, per Commit gepinnt). Fasst die Dependabot-PRs #468 bis #473 und #476 zusammen; npm-Lockfiles von Dependabot übernommen. Unabhängiger Prüfer (Lieferkette, nur lesend gegen npm, PyPI und das Repository der Action, Quellvergleich der Laufzeitpakete).
