@@ -68,6 +68,19 @@ describe("Feedback", () => {
     bar.remove();
   });
 
+  it("rückt auch über eine Leiste, die erst nach der Meldung erscheint", async () => {
+    render(<Host initial={{ kind: "status", text: "Gespeichert." }} />);
+    const region = screen.getByRole("status").closest<HTMLElement>(".feedback-region");
+    expect(region?.style.bottom).toBe("");
+    const bar = document.createElement("div");
+    bar.setAttribute("data-leiste-unten", "");
+    const height = window.innerHeight;
+    vi.spyOn(bar, "getBoundingClientRect").mockReturnValue(new DOMRect(0, height - 60, 800, 60));
+    document.body.appendChild(bar);
+    await vi.waitFor(() => expect(region?.style.bottom).toBe("68px"));
+    bar.remove();
+  });
+
   it("pausiert, solange die Maus darauf steht", () => {
     vi.useFakeTimers();
     render(<Host initial={{ kind: "status", text: "Gespeichert." }} />);

@@ -203,6 +203,7 @@ function overview(overrides: Partial<Overview> = {}): Overview {
         expected_cents: 5_000_050,
         previous_cents: null,
         actual_cents: 0,
+        pending_cents: 0,
         forecast_cents: 5_000_050,
         status: "offen",
         closed_by_hand: false,
@@ -214,6 +215,7 @@ function overview(overrides: Partial<Overview> = {}): Overview {
         expected_cents: 1_190_000,
         previous_cents: 1_000_000,
         actual_cents: 0,
+        pending_cents: 0,
         forecast_cents: 1_190_000,
         status: "rechnung",
         closed_by_hand: false,
@@ -400,6 +402,7 @@ describe("Budgetposten", () => {
       previous_cents: null,
       contracts: 0,
       actual_cents: 0,
+      pending_cents: 119_000,
       closed_by_invoice: false,
     };
     const calls = stubFetch({
@@ -448,9 +451,13 @@ describe("Budgetposten", () => {
     render(<ItemsPage roles={["Budget.Editor"]} />);
     const table = within(await screen.findByRole("table"));
     fireEvent.click(table.getByRole("button", { name: "Office-Lizenzen" }));
-    const pane = within(screen.getByRole("region", { name: "Office-Lizenzen" }));
-    expect(pane.getByText("BP-2025-003", { selector: "dd span" })).toBeVisible();
-    expect(pane.getByRole("list", { name: /^Status für Wirtschaftsjahr/ })).toBeVisible();
+    const pane = within(screen.getByRole("dialog", { name: "Office-Lizenzen" }));
+    expect(pane.getByText("BP-2025-003")).toBeVisible();
+    expect(pane.getByRole("heading", { level: 2, name: "Office-Lizenzen" })).toHaveFocus();
+    // Geplant 11.900 €, davon 1.190 € „zu prüfen“: auch die zählen gegen „noch frei“
+    const money = pane.getByRole("region", { name: /^Beträge für/ });
+    expect(plain(money.textContent)).toContain("10.710,00 € noch frei");
+    expect(plain(money.textContent)).toContain("Zu prüfen1.190,00 €");
     // Rechnungen auf dem Posten
     expect(await pane.findByText(/RE-7/)).toBeVisible();
     fireEvent.click(pane.getByRole("button", { name: "Abschließen" }));
@@ -463,13 +470,13 @@ describe("Budgetposten", () => {
     });
     // Von Hand abgeschlossen: wieder öffnen, nicht noch einmal abschließen
     fireEvent.click(table.getByRole("button", { name: "Server" }));
-    const serverPane = within(screen.getByRole("region", { name: "Server" }));
+    const serverPane = within(screen.getByRole("dialog", { name: "Server" }));
     expect(serverPane.queryByRole("button", { name: "Abschließen" })).toBeNull();
     fireEvent.click(serverPane.getByRole("button", { name: "Wieder öffnen" }));
     await confirmDialog("Wieder öffnen");
     expect(await screen.findByText("Server ist wieder offen.")).toBeVisible();
-    fireEvent.click(serverPane.getByRole("button", { name: "Ansicht schließen" }));
-    expect(screen.queryByRole("region", { name: "Server" })).toBeNull();
+    fireEvent.click(serverPane.getByRole("button", { name: "Detail schließen" }));
+    expect(screen.queryByRole("dialog", { name: "Server" })).toBeNull();
   });
 
   it("bearbeitet mehrere Posten mit Vorschau und überspringt, was nicht geht", async () => {
@@ -611,12 +618,18 @@ describe("Budgetposten", () => {
       "GET /api/budget/overview": overview(),
       "GET /api/budget/accounts": [hardware, software],
       "GET /api/budget/invoices/suggestion": suggestion,
-      "GET /api/budget/invoices": { year: 2026, year_name: "2026/27", years: [], entries: [] },
+      "GET /api/budget/invoices": {
+        year: 2026,
+        year_name: "2026/27",
+        years: [],
+        entries: [],
+        items: [],
+      },
       "GET /api/budget/partners": [partner],
       "GET /api/budget/items": [office, server],
     });
     render(<ItemsPage roles={["Budget.Editor"]} selectedId={11} />);
-    const pane = within(await screen.findByRole("region", { name: "Office-Lizenzen" }));
+    const pane = within(await screen.findByRole("dialog", { name: "Office-Lizenzen" }));
     // Der Dialog öffnet sich über der Liste, vorbelegt mit dem Posten; die Seite bleibt.
     const before = window.location.pathname;
     fireEvent.click(pane.getByRole("button", { name: "Rechnung erfassen" }));
@@ -628,8 +641,8 @@ describe("Budgetposten", () => {
     expect(form.getByLabelText(/^Betrag netto/)).toHaveValue("2000,00");
     expect(window.location.pathname).toBe(before);
     fireEvent.click(form.getByRole("button", { name: "Abbrechen" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("region", { name: "Office-Lizenzen" })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Rechnung erfassen" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Office-Lizenzen" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
     const bar = within(screen.getByRole("region", { name: "Auswahl" }));
     // Sammelrechnung nur für einen Partner; die Posten hier haben verschiedene.
@@ -670,11 +683,18 @@ describe("Budgetposten", () => {
     stubFetch({
       "GET /api/budget/overview": overview(),
       "GET /api/budget/accounts": [hardware, software],
-      "GET /api/budget/invoices": { year: 2026, year_name: "2026/27", years: [], entries: [] },
+      "GET /api/budget/invoices": {
+        year: 2026,
+        year_name: "2026/27",
+        years: [],
+        entries: [],
+        items: [],
+      },
     });
     render(<ItemsPage roles={["Budget.Reader"]} selectedId={11} />);
-    const pane = within(await screen.findByRole("region", { name: "Office-Lizenzen" }));
-    expect(pane.queryByRole("link", { name: "Rechnung erfassen" })).toBeNull();
+    const pane = within(await screen.findByRole("dialog", { name: "Office-Lizenzen" }));
+    expect(pane.queryByRole("button", { name: "Rechnung erfassen" })).toBeNull();
+    expect(pane.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
   });
 
   it("legt einen Posten im Dialog an und ändert einen", async () => {
@@ -848,10 +868,14 @@ describe("Links und PDF", () => {
       "GET /api/budget/overview": overview({
         items: [
           {
-            item: { ...office, invoices: [ref] },
+            item: {
+              ...office,
+              invoices: [ref, { ...ref, id: 3, number: "RE-3", year: 2025 }],
+            },
             previous_cents: null,
             contracts: 1,
             actual_cents: 119_000,
+            pending_cents: 0,
             closed_by_invoice: false,
             expected_cents: 1_190_000,
             forecast_cents: 1_190_000,
@@ -869,38 +893,37 @@ describe("Links und PDF", () => {
       },
     });
     render(<ItemsPage roles={["Budget.Reader"]} selectedId={11} />);
-    const pane = within(await screen.findByRole("region", { name: "Office-Lizenzen" }));
+    const pane = within(await screen.findByRole("dialog", { name: "Office-Lizenzen" }));
     // Status hängt an der Rechnung, das PDF-Symbol öffnet den Beleg direkt.
     const row = screen.getByRole("row", { name: /Office-Lizenzen/ });
     expect(within(row).getByRole("link", { name: "PDF von Rechnung RE-7 öffnen" })).toHaveAttribute(
       "href",
       "/api/budget/invoices/7/document",
     );
-    const linked = within(pane.getByRole("region", { name: "Verknüpft" }));
-    expect(linked.getByRole("link", { name: "Wartung Zeiterfassung" })).toHaveAttribute(
+    expect(pane.getByRole("link", { name: "Wartung Zeiterfassung" })).toHaveAttribute(
       "href",
       "/budget/vertraege/1",
     );
-    expect(linked.getByRole("link", { name: "RE-7" })).toHaveAttribute(
+    const bills = within(pane.getByRole("region", { name: "Rechnungen" }));
+    expect(await bills.findByRole("link", { name: "RE-7" })).toHaveAttribute(
       "href",
       "/budget/rechnungen/7?jahr=2026",
     );
-    expect(linked.getByRole("link", { name: "PDF von Rechnung RE-7 öffnen" })).toBeVisible();
+    expect(bills.getByRole("link", { name: "PDF von Rechnung RE-7 öffnen" })).toBeVisible();
+    // Rechnungen anderer Jahre stehen zugeklappt darunter
+    expect(bills.getByText("Andere Geschäftsjahre (1)")).toBeVisible();
+    expect(bills.getByRole("link", { name: "RE-3", hidden: true })).toHaveAttribute(
+      "href",
+      "/budget/rechnungen/3?jahr=2025",
+    );
 
     const copy = pane.getByRole("button", { name: "Link kopieren" });
     fireEvent.click(copy);
     await vi.waitFor(() => expect(copy).toHaveTextContent("Kopiert"));
-    expect(pane.getByText(/braucht eine Rolle im IT-Budget/)).toBeVisible();
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/budget/posten/11?jahr=2026`);
-    fireEvent.click(linked.getByRole("button", { name: "Link zu RE-7 kopieren" }));
-    await vi.waitFor(() =>
-      expect(writeText).toHaveBeenLastCalledWith(
-        `${window.location.origin}/budget/rechnungen/7?jahr=2026`,
-      ),
-    );
 
     // Schließen führt zurück zur Liste; die Adresse folgt.
-    fireEvent.click(pane.getByRole("button", { name: "Ansicht schließen" }));
+    fireEvent.click(pane.getByRole("button", { name: "Detail schließen" }));
     expect(window.location.pathname).toBe("/budget/posten");
     vi.unstubAllGlobals();
     window.history.replaceState(null, "", "/");
@@ -1776,6 +1799,10 @@ describe("Rechnungen", () => {
         booked_by_name: "Bodo Budget",
       }),
     ],
+    items: [
+      { item_id: 11, expected_cents: 1_190_000, actual_cents: 119_000, pending_cents: 119_000 },
+      { item_id: 12, expected_cents: null, actual_cents: 21_400, pending_cents: 0 },
+    ],
   };
   const routes = {
     "GET /api/budget/invoices": list,
@@ -1841,30 +1868,36 @@ describe("Rechnungen", () => {
 
     // Ansicht rechts: Positionen mit Posten, Steuersatz und Vertrag
     fireEvent.click(table.getByRole("button", { name: "RE-1" }));
-    const one = within(screen.getByRole("region", { name: "Rechnung RE-1" }));
+    const one = within(screen.getByRole("dialog", { name: "Rechnung RE-1" }));
     expect(one.getByText("Ida IT")).toBeVisible();
-    expect(one.getAllByRole("link", { name: "Wartung Zeiterfassung" })[0]).toBeVisible();
+    expect(one.getByRole("link", { name: "Wartung Zeiterfassung" })).toBeVisible();
     expect(one.getByText(/jährlich/)).toBeVisible();
     // Eigener Link der Rechnung und Sprünge zu Posten und Vertrag
     expect(window.location.pathname).toBe("/budget/rechnungen/1");
-    expect(one.getByText(/\/budget\/rechnungen\/1\?jahr=2026$/)).toBeVisible();
-    const linked = within(one.getByRole("region", { name: "Verknüpft" }));
-    expect(linked.getByRole("link", { name: "BP-2025-003 Office-Lizenzen" })).toHaveAttribute(
+    expect(one.getByRole("link", { name: "Office-Lizenzen" })).toHaveAttribute(
       "href",
       "/budget/posten/11?jahr=2026",
     );
-    expect(linked.getByRole("link", { name: "Wartung Zeiterfassung" })).toHaveAttribute(
+    expect(one.getByRole("link", { name: "Wartung Zeiterfassung" })).toHaveAttribute(
       "href",
       "/budget/vertraege/1",
     );
-    // Ohne Zwischenablage (kein sicherer Kontext) fehlt das Kopier-Symbol
-    expect(
-      linked.queryByRole("button", { name: "Link zu Wartung Zeiterfassung kopieren" }),
-    ).toBeNull();
-    expect(one.queryByRole("button", { name: "Prüfen und buchen" })).toBeNull();
+    // Wirkung auf den Posten: Plan minus gebuchte und zu prüfende Rechnungen
+    expect(plain(one.getByText(/noch frei:/).textContent)).toContain("9.520,00 € von 11.900,00 €");
+    expect(one.getByText("kein Beleg")).toBeVisible();
+    // Blättern mit Knopf und Pfeiltaste
+    expect(one.getByText("2 von 2")).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Rechnung RE-1" }), { key: "ArrowUp" });
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Rechnung RE-2" })).getByRole("button", {
+        name: "Nächste",
+      }),
+    );
+    expect(screen.getByRole("dialog", { name: "Rechnung RE-1" })).toBeVisible();
+    expect(one.queryByRole("button", { name: /^Buchen/ })).toBeNull();
     expect(one.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
     fireEvent.click(table.getByRole("button", { name: "RE-2" }));
-    const split = within(screen.getByRole("region", { name: "Rechnung RE-2" }));
+    const split = within(screen.getByRole("dialog", { name: "Rechnung RE-2" }));
     expect(split.getAllByText(/€$/, { selector: ".betrag" })).toHaveLength(2);
     expect(plain(split.getByText(/7 % Steuer/).textContent)).toContain("Schulung");
     expect(split.getByText("Bodo Budget")).toBeVisible();
@@ -1899,6 +1932,40 @@ describe("Rechnungen", () => {
     });
   });
 
+  it("bucht und springt zur nächsten zu prüfenden Rechnung", async () => {
+    const calls = stubFetch({
+      ...routes,
+      "GET /api/budget/invoices": {
+        ...list,
+        entries: [
+          invoice({ id: 3, number: "RE-3", invoice_date: "2026-10-14" }),
+          invoice({ id: 2, number: "RE-2", invoice_date: "2026-10-13", status: "gebucht" }),
+          invoice(),
+        ],
+        items: [
+          { item_id: 11, expected_cents: 300_000, actual_cents: 119_000, pending_cents: 238_000 },
+        ],
+      },
+      "POST /api/budget/invoices/3/book": invoice({ id: 3, number: "RE-3", status: "gebucht" }),
+    });
+    render(<InvoicesPage roles={["Budget.Manager"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "RE-3" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Rechnung RE-3" }));
+    expect(plain(sheet.getByText(/über dem Plan/).textContent)).toBe(
+      "Posten liegt damit 570,00 € über dem Plan",
+    );
+    fireEvent.click(sheet.getByRole("button", { name: "Buchen und weiter" }));
+    const question = await screen.findByRole("alertdialog", { name: "Rechnung buchen?" });
+    expect(plain(question.textContent)).toContain(
+      "Office-Lizenzen liegt damit 570,00 € über dem Plan.",
+    );
+    await confirmDialog("Buchen");
+    // RE-2 ist schon gebucht und wird übersprungen
+    expect(await screen.findByRole("dialog", { name: "Rechnung RE-1" })).toBeVisible();
+    expect(screen.getByText(/RE-3 ist geprüft und gebucht.*Weiter mit RE-1/)).toBeVisible();
+    expect(calls.some((call) => call.url === "/api/budget/invoices/3/book")).toBe(true);
+  });
+
   it("zeigt der IT kein Buchen in der Auswahl und Lesenden keine Auswahl", async () => {
     stubFetch(routes);
     const { unmount } = render(<InvoicesPage roles={["Budget.Editor"]} />);
@@ -1921,17 +1988,21 @@ describe("Rechnungen", () => {
     });
     const { unmount } = render(<InvoicesPage roles={["Budget.Editor"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "RE-1" }));
-    expect(screen.getByText("Prüfen und buchen darf nur der Budgetverwalter.")).toBeVisible();
+    expect(screen.getByText("Buchen darf nur der Budgetverwalter.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Bearbeiten" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "RE-2" }));
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
+    expect(screen.getByText("Gebuchte Rechnungen ändert nur der Budgetverwalter.")).toBeVisible();
     unmount();
 
     render(<InvoicesPage roles={["Budget.Manager"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "RE-1" }));
-    fireEvent.click(screen.getByRole("button", { name: "Prüfen und buchen" }));
+    // Keine weitere „zu prüfen“: nur „Buchen“, nicht „Buchen und weiter“
+    fireEvent.click(screen.getByRole("button", { name: "Buchen" }));
     expect(calls.some((call) => call.url === "/api/budget/invoices/1/book")).toBe(false);
-    expect(await screen.findByRole("alertdialog", { name: "Rechnung buchen?" })).toBeVisible();
+    const question = await screen.findByRole("alertdialog", { name: "Rechnung buchen?" });
+    expect(question).toHaveTextContent("Es fehlt noch ein Beleg.");
+    expect(question).toHaveTextContent("Danach ändern und löschen sie nur noch Budgetverwalter.");
     await confirmDialog("Buchen");
     expect(await screen.findByText(/RE-1 ist geprüft und gebucht/)).toBeVisible();
     expect(calls.some((call) => call.url === "/api/budget/invoices/1/book")).toBe(true);
@@ -2554,6 +2625,7 @@ describe("Belege", () => {
       year_name: "2026/27",
       years: [{ year: 2026, name: "2026/27" }],
       entries,
+      items: [],
     },
     "GET /api/budget/partners": [partner],
     "GET /api/budget/items": [office],

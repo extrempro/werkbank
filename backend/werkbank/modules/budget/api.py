@@ -341,6 +341,8 @@ class ItemRow(BaseModel):
     expected_cents: int | None
     previous_cents: int | None
     actual_cents: int
+    # Rechnungen „zu prüfen“ auf dem Posten; „noch frei“ ist Plan minus Ist minus dieser Betrag
+    pending_cents: int = 0
     forecast_cents: int
     # offen, rechnung (Rechnung liegt vor) oder abgeschlossen
     status: str | None
@@ -893,6 +895,8 @@ def _year_lines(db: DbDep, years: list[int], start_month: int) -> dict[tuple[int
             entry.actual_cents += line.gross_cents
             if line.closes_item:
                 entry.closed = entry.closed_by_invoice = True
+        else:
+            entry.pending_cents += line.gross_cents
     for closure in db.scalars(
         select(BudgetItemClosure).where(BudgetItemClosure.year.between(min(years), max(years)))
     ).all():
@@ -987,6 +991,7 @@ def _overview(db: DbDep, year: int) -> OverviewOut:
                 expected_cents=expected,
                 previous_cents=book.plan(item, year - 1),
                 actual_cents=spent,
+                pending_cents=year_lines.pending_cents if year_lines else 0,
                 forecast_cents=forecast(expected, spent, closed),
                 status=status_text,
                 closed_by_hand=bool(year_lines and year_lines.closed_by_hand),
@@ -2252,11 +2257,23 @@ class InvoiceOut(BaseModel):
     doc_size: int | None
 
 
+class InvoiceItemOut(BaseModel):
+    """Beträge eines Budgetpostens im Geschäftsjahr der Liste, für „noch frei“ an der Rechnung."""
+
+    item_id: int
+    # None: ohne Plan (ungeplant oder der Posten läuft in dem Jahr nicht)
+    expected_cents: int | None
+    actual_cents: int
+    pending_cents: int
+
+
 class InvoiceListOut(BaseModel):
     year: int
     year_name: str
     years: list[YearOut]
     entries: list[InvoiceOut]
+    # Die Budgetposten der Rechnungen, jeder einmal
+    items: list[InvoiceItemOut] = Field(default_factory=list)
 
 
 LINES_MAX = 50
@@ -2590,6 +2607,30 @@ def invoice_suggestion(
     )
 
 
+def _invoice_items(
+    db: DbDep, rows: list[BudgetInvoice], year: int, start_month: int
+) -> list[InvoiceItemOut]:
+    """Plan, Ist und „zu prüfen“ im Geschäftsjahr je Budgetposten der Rechnungen."""
+    ids = {line.item_id for row in rows for line in row.lines}
+    if not ids:
+        return []
+    book = load_plan_book(db, [year], start_month)
+    lines = _year_lines(db, [year], start_month)
+    items = db.scalars(select(BudgetItem).where(BudgetItem.id.in_(ids)).order_by(BudgetItem.id))
+    out = []
+    for item in items.all():
+        entry = lines.get((item.id, year), YearLines())
+        out.append(
+            InvoiceItemOut(
+                item_id=item.id,
+                expected_cents=book.plan(item, year),
+                actual_cents=entry.actual_cents,
+                pending_cents=entry.pending_cents,
+            )
+        )
+    return out
+
+
 @router.get("/invoices")
 def list_invoices(user: Reader, db: DbDep, year: YearQuery = None) -> InvoiceListOut:
     """Rechnungen eines Geschäftsjahrs (nach Rechnungsdatum), die neueste zuerst."""
@@ -2615,6 +2656,7 @@ def list_invoices(user: Reader, db: DbDep, year: YearQuery = None) -> InvoiceLis
             if YEAR_MIN <= entry <= YEAR_MAX
         ],
         entries=_invoice_rows(db, rows),
+        items=_invoice_items(db, rows, year, settings.start_month),
     )
 
 

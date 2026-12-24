@@ -3657,7 +3657,10 @@ export const AREAS: readonly Area[] = [
                   ],
                   ["Spielraum", "Rahmen minus Erwartet"],
                   ["Ausschöpfung", "Ist geteilt durch Plan, in Prozent"],
-                  ["Verfügbar", "am Budgetposten: Plan minus Ist"],
+                  [
+                    "Noch frei",
+                    "am Budgetposten: Plan minus alle Rechnungen des Jahres, gebuchte und solche „zu prüfen“; reichen sie über den Plan, steht dort „über dem Plan“",
+                  ],
                 ],
               },
               {
@@ -3752,7 +3755,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Je Geschäftsjahr hat ein Posten einen Status: „offen“, „Rechnung liegt vor“ oder „abgeschlossen“. Abgeschlossen ist er, sobald du ihn mit „Abschließen“ abhakst (gilt für das oben gewählte Geschäftsjahr) oder eine gebuchte Rechnungsposition mit „schließt den Posten ab“ auf ihm liegt. „Wieder öffnen“ nimmt das Abhaken zurück; schließt eine Rechnung den Posten ab, entfernst du dafür den Haken an der Rechnungsposition. Die Tabelle zeigt je Posten Nummer, Konto, Partner, Geplant, Ist, Status und Vorjahr. Unter dem Namen steht die Planart des Postens. Neben der Suche wählst du unter „Gruppieren“ nach Konto, Planart, Partner, Status, IT-Projekt, Monat des Anlegens oder ohne Gruppen und unter „Sortieren“ nach Nummer, Name, Angelegt, Konto, Partner, Geplant oder Ist. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, ein zweiter dreht die Richtung. Ein Klick auf einen Gruppenkopf klappt die Gruppe zu oder auf. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt; „Filter aufheben“ stellt die Vorgabe wieder her. Der Status hängt nur daran, ob eine Rechnung angelegt ist, nicht an einem PDF. Gibt es zu einer Rechnung ein PDF, steht in der Zeile ein rotes Symbol, das es direkt öffnet. Mit den Kästchen oder „Angezeigte wählen“ markierst du mehrere Posten; in der Leiste darunter erfasst du je Posten eine eigene Rechnung („Rechnungen erfassen“) oder eine gemeinsame Rechnung („Sammelrechnung“, nur bei demselben Partner), änderst für alle Konto, Partner, IT-Projekt, Planart, Tags oder aktiv/stillgelegt, schließt sie für das gezeigte Geschäftsjahr ab, exportierst sie als Excel oder löschst sie. Vorher zeigt ein Fenster, was passiert und was nicht geht, etwa Posten mit Rechnung beim Löschen; die übrigen werden trotzdem bearbeitet. „Excel-Export“ über der Liste lädt alle Treffer. Ein Klick auf einen Posten öffnet ihn rechts daneben mit Status, Beträgen, Angaben, den Rechnungen auf dem Posten und „Verknüpft“; dort findest du auch „Abschließen“, „Bearbeiten“ und „Löschen“. Ältere Posten ohne Partner tragen den Hinweis „Partner fehlt“; beim nächsten Bearbeiten wählst du ihn. Suche (auch nach Nummer und Partner), Status und unter „Weitere Filter“ Planart, Tag und IT-Projekt helfen beim Finden.",
+                text: "Je Geschäftsjahr hat ein Posten einen Status: „offen“, „Rechnung liegt vor“ oder „abgeschlossen“. Abgeschlossen ist er, sobald du ihn mit „Abschließen“ abhakst (gilt für das oben gewählte Geschäftsjahr) oder eine gebuchte Rechnungsposition mit „schließt den Posten ab“ auf ihm liegt. „Wieder öffnen“ nimmt das Abhaken zurück; schließt eine Rechnung den Posten ab, entfernst du dafür den Haken an der Rechnungsposition. Die Tabelle zeigt je Posten Nummer, Konto, Partner, Geplant, Ist, Status und Vorjahr. Unter dem Namen steht die Planart des Postens. Neben der Suche wählst du unter „Gruppieren“ nach Konto, Planart, Partner, Status, IT-Projekt, Monat des Anlegens oder ohne Gruppen und unter „Sortieren“ nach Nummer, Name, Angelegt, Konto, Partner, Geplant oder Ist. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, ein zweiter dreht die Richtung. Ein Klick auf einen Gruppenkopf klappt die Gruppe zu oder auf. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt; „Filter aufheben“ stellt die Vorgabe wieder her. Der Status hängt nur daran, ob eine Rechnung angelegt ist, nicht an einem PDF. Gibt es zu einer Rechnung ein PDF, steht in der Zeile ein rotes Symbol, das es direkt öffnet. Mit den Kästchen oder „Angezeigte wählen“ markierst du mehrere Posten; in der Leiste darunter erfasst du je Posten eine eigene Rechnung („Rechnungen erfassen“) oder eine gemeinsame Rechnung („Sammelrechnung“, nur bei demselben Partner), änderst für alle Konto, Partner, IT-Projekt, Planart, Tags oder aktiv/stillgelegt, schließt sie für das gezeigte Geschäftsjahr ab, exportierst sie als Excel oder löschst sie. Vorher zeigt ein Fenster, was passiert und was nicht geht, etwa Posten mit Rechnung beim Löschen; die übrigen werden trotzdem bearbeitet. „Excel-Export“ über der Liste lädt alle Treffer. Ein Klick auf einen Posten öffnet ihn als Blatt von rechts. Oben steht groß, was noch frei ist, darunter ein Balken mit Gebucht und Zu prüfen, dann die Rechnungen und die Angaben. Mit „Vorige“ und „Nächste“ oder den Pfeiltasten blätterst du durch die Liste. Unten stehen immer sichtbar „Rechnung erfassen“, „Abschließen“, „Bearbeiten“ und „Löschen“; ist schon eine Rechnung da, findest du „Rechnung erfassen“ bei den Rechnungen. Ältere Posten ohne Partner tragen den Hinweis „Partner fehlt“; beim nächsten Bearbeiten wählst du ihn. Suche (auch nach Nummer und Partner), Status und unter „Weitere Filter“ Planart, Tag und IT-Projekt helfen beim Finden.",
               },
               {
                 kind: "steps",
@@ -3803,7 +3806,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Schneller geht es vom Budgetposten aus: Öffne den Posten und tippe bei „Rechnungen auf diesem Posten“ auf „Rechnung erfassen“. Das Fenster öffnet sich über der Liste und ist schon ausgefüllt: der Partner des Postens als Rechnungssteller, der Posten als Position, als Betrag der noch offene Rest im Geschäftsjahr (erwartet minus schon erfasste Rechnungen, auch die noch zu prüfenden) und der Name des Postens als Bezeichnung. Rechnungsnummer und Datum trägst du selbst ein, die Beträge gleichst du mit dem Beleg ab. Liegt das Rechnungsdatum in einem anderen Geschäftsjahr, weist die Maske darauf hin.",
+                text: "Schneller geht es vom Budgetposten aus: Öffne den Posten und tippe auf „Rechnung erfassen“. Das Fenster öffnet sich über der Liste und ist schon ausgefüllt: der Partner des Postens als Rechnungssteller, der Posten als Position, als Betrag der noch offene Rest im Geschäftsjahr (erwartet minus schon erfasste Rechnungen, auch die noch zu prüfenden) und der Name des Postens als Bezeichnung. Rechnungsnummer und Datum trägst du selbst ein, die Beträge gleichst du mit dem Beleg ab. Liegt das Rechnungsdatum in einem anderen Geschäftsjahr, weist die Maske darauf hin.",
               },
               {
                 kind: "text",
@@ -3823,7 +3826,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Offene Rechnungen stehen auf deiner Startseite und in der Glocke, auf der Seite „Rechnungen“ unter dem Filter „Zu prüfen“. Ein Klick auf eine Rechnung öffnet sie rechts daneben; prüfe Positionen und Beleg und wähle „Prüfen und buchen“. Rechnungen, die du selbst erfasst, sind sofort gebucht. Gebuchte Rechnungen ändern und löschen nur Personen mit IT-Budget „Verwalten“.",
+                text: "Offene Rechnungen stehen auf deiner Startseite und in der Glocke, auf der Seite „Rechnungen“ unter dem Filter „Zu prüfen“. Ein Klick auf eine Rechnung öffnet sie als Blatt von rechts: am PC links der Beleg, rechts Betrag und Budgetposten, am Handy der Beleg darunter. Bei jedem Budgetposten steht, was danach noch frei ist oder wie weit er über dem Plan liegt. Stimmt alles, wähle „Buchen und weiter“: Nach der Rückfrage ist die Rechnung gebucht, und die nächste zu prüfende steht schon da. Bei der letzten heißt der Knopf „Buchen“. Rechnungen, die du selbst erfasst, sind sofort gebucht. Gebuchte Rechnungen ändern und löschen nur Personen mit IT-Budget „Verwalten“.",
               },
               {
                 kind: "text",
@@ -3841,15 +3844,15 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Jeder Budgetposten, jede Rechnung und jeder Vertrag hat eine eigene Adresse. Oben in der Ansicht steht sie mit dem Kopier-Symbol dahinter; den Link kannst du jemandem schicken. Auch die Einträge unter „Verknüpft“ haben dieses Symbol. Wer ihn öffnet, landet direkt in dieser Ansicht und im passenden Geschäftsjahr, braucht aber eine Rolle im IT-Budget.",
+                text: "Jeder Budgetposten, jede Rechnung und jeder Vertrag hat eine eigene Adresse. „Link kopieren“ oben in der Ansicht kopiert sie; den Link kannst du jemandem schicken. Wer ihn öffnet, landet direkt in dieser Ansicht und im passenden Geschäftsjahr, braucht aber eine Rolle im IT-Budget.",
               },
               {
                 kind: "list",
                 items: [
-                  "Budgetposten: „Verknüpft“ führt zum Vertrag und zu den Rechnungen auf dem Posten.",
-                  "Rechnung: „Verknüpft“ führt zu den Budgetposten der Positionen und zu deren Verträgen.",
+                  "Budgetposten: „Rechnungen“ führt zu den Rechnungen auf dem Posten, „Angaben“ zum Vertrag und zum IT-Projekt.",
+                  "Rechnung: Der Name des Budgetpostens führt zum Posten, „Angaben“ zum Vertrag.",
                   "Vertrag: „Verknüpft“ führt zu den zugeordneten Budgetposten und deren Rechnungen.",
-                  "Das Link-Symbol neben einem Eintrag kopiert dessen Link, das rote Symbol öffnet das PDF der Rechnung.",
+                  "Am Vertrag kopiert das Link-Symbol neben einem Eintrag dessen Link. Das rote Symbol öffnet überall das PDF der Rechnung.",
                 ],
               },
             ],
