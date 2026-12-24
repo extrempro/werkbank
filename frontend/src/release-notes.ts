@@ -80,6 +80,19 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.322.1",
+    date: "2026-12-24",
+    summary: "Nach dem Schließen eines Fensters bleibt die Seite stehen.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Hast du in eine Zeile geklickt und das Fenster oder Blatt wieder geschlossen, sprang die Seite manchmal nach unten, zum Beispiel unter „Zu klären“. Jetzt bleibt sie genau dort, wo du warst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.322.0",
     date: "2026-12-24",
     summary:
