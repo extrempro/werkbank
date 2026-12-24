@@ -65,6 +65,8 @@ def refresh_accounts(db: Session, directory: LicenseDirectory) -> int:
         found = {member.oid.lower(): member for member in directory.lookup(gone_people)}
         accounts |= found
         gone_people -= found.keys()
+    # Zwei Läufe (Knopf und stündlicher Abgleich) nacheinander, sonst legen beide dasselbe Konto an
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("lizenzen-konten"))))
     now = now_utc()
     first_run = db.scalar(select(LicAccount.id).limit(1)) is None
     known = {row.oid: row for row in db.scalars(select(LicAccount))}

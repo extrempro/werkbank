@@ -2,8 +2,9 @@
 
 Läuft stündlich im Worker und auf Knopfdruck („Jetzt abgleichen“). Nur lesend: Die Werkbank
 schreibt nichts in Entra. Konten der Nutzerlisten, die in Entra fehlen (gelöscht), stehen 30 Tage
-als „gelöscht“ in der Liste und fallen danach weg (entschieden); deaktivierte bleiben und zeigen
-sich als Abweichung. Kontingente, die der Gruppe folgen, übernehmen Zu- und Abgänge (follow.py).
+als „gelöscht“ in der Liste und fallen danach weg (entschieden); deaktivierte und Gäste bleiben und
+zeigen sich als Abweichung. Kontingente, die der Gruppe folgen, übernehmen Zu- und Abgänge
+(follow.py).
 """
 
 from datetime import datetime, timedelta
@@ -104,7 +105,10 @@ def refresh_users(
                 removed += 1
             continue
         user.missing_since = None
-        user.entra_state = "aktiv" if account.enabled else "deaktiviert"
+        if not account.enabled:
+            user.entra_state = "deaktiviert"
+        else:
+            user.entra_state = "gast" if account.guest else "aktiv"
         if account.name:
             user.name = account.name[:256]
         if account.upn:
@@ -131,6 +135,10 @@ def refresh(
     if users:
         try:
             accounts = {member.oid.lower(): member for member in directory.users()}
+            # Gäste fehlen unter den Mitgliedern, sind aber nicht gelöscht: einzeln nachfragen
+            missing = {user.oid for user in users} - accounts.keys()
+            if accounts and missing:
+                accounts |= {member.oid.lower(): member for member in directory.lookup(missing)}
         except DirectoryError:
             # Ohne Liste der Konten bleibt der Stand vom letzten Mal
             return

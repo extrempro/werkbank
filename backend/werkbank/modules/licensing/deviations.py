@@ -9,7 +9,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.exits import open_oids
@@ -393,17 +394,26 @@ def _compute(db: Session) -> list[Deviation]:
 
 def record_seen(db: Session, now: datetime) -> dict[str, LicDeviationSeen]:
     """Schreibt fort, seit wann jede Abweichung besteht; erledigte fallen weg."""
+    # Zwei Läufe (Knopf und stündlicher Abgleich) nacheinander
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("lizenzen-abweichungen"))))
     current = {item.key for item in compute(db, include_accepted=True)}
-    rows = {row.key: row for row in db.scalars(select(LicDeviationSeen))}
-    first_run = not rows
-    for key in current:
-        row = rows.get(key)
-        if row is None:
-            row = LicDeviationSeen(key=key, first_seen=now, last_seen=now, baseline=first_run)
-            db.add(row)
-            rows[key] = row
-        else:
-            row.last_seen = now
+    first_run = db.scalar(select(LicDeviationSeen.key).limit(1)) is None
+    if current:
+        # „Bewusst so lassen“ kann denselben Eintrag gerade anlegen
+        db.execute(
+            pg_insert(LicDeviationSeen)
+            .values(
+                [
+                    {"key": key, "first_seen": now, "last_seen": now, "baseline": first_run}
+                    for key in sorted(current)
+                ]
+            )
+            .on_conflict_do_update(index_elements=[LicDeviationSeen.key], set_={"last_seen": now})
+        )
+    rows = {
+        row.key: row
+        for row in db.scalars(select(LicDeviationSeen).execution_options(populate_existing=True))
+    }
     gone = [key for key in rows if key not in current and key != BASELINE_KEY]
     if gone:
         db.execute(delete(LicDeviationSeen).where(LicDeviationSeen.key.in_(gone)))

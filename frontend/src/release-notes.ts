@@ -40,6 +40,25 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.322.1",
+    date: "2026-12-24",
+    summary: "Gäste bleiben auch in den Nutzerlisten der Software.",
+    sections: [
+      {
+        area: "IT-Bestand › Software",
+        entries: [
+          "Wird ein Konto in Entra zum Gast, bleibt die Person in der Nutzerliste und steht unter „Zu klären“. Bisher galt sie als gelöscht und fiel nach 30 Tagen heraus.",
+        ],
+      },
+      {
+        area: "Lizenzverwaltung › Kontingente",
+        entries: [
+          "Ordnen zwei Personen im selben Moment dieselbe Person zu, erscheint kein Fehler der Werkbank mehr, sondern der Hinweis, dass sie schon im Kontingent ist.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.322.0",
     date: "2026-12-24",
     summary:

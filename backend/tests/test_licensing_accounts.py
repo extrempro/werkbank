@@ -34,7 +34,7 @@ from werkbank.modules.licensing.accounts import (
     today_local,
     without_position,
 )
-from werkbank.modules.licensing.deviations import compute
+from werkbank.modules.licensing.deviations import compute, record_seen
 from werkbank.modules.licensing.entra import (
     PEOPLE_PAGES,
     GraphLicenseDirectory,
@@ -777,6 +777,57 @@ def test_refresh_asks_entra_before_it_changes_rows(db: Session, directory: Direc
     missing = {row.person_oid: row.missing_since for row in db.scalars(select(LicQuotaMember))}
     assert asked == [{GUEST}]
     assert missing[GUEST] is not None and missing[late] is None
+
+
+@pytest.mark.db
+def test_same_person_added_at_the_same_time(db: Session, directory: Directory) -> None:
+    """Gleichzeitige Klicks: einer gewinnt, die anderen bekommen eine verständliche Antwort."""
+    department = _department(db)
+    quotas = [LicQuota(department_id=department, name=name, amount=9) for name in "AB"]
+    db.add_all(quotas)
+    db.commit()
+    first, second = (row.id for row in quotas)
+    api = client(["Lizenzen.Verwaltung"], directory)
+
+    def add(quota_id: int) -> int:
+        url = f"/api/licensing/quotas/{quota_id}/members"
+        return int(api.post(url, json={"oid": INA, "name": "Ina"}, headers=HEADERS).status_code)
+
+    with ThreadPoolExecutor(6) as pool:
+        assert sorted(pool.map(add, [first] * 6)) == [201, *[409] * 5]
+    entry = db.scalars(select(LicQuotaMember.id)).one()
+
+    def move(_: int) -> dict[str, Any]:
+        url = f"/api/licensing/quotas/{first}/members/bulk/apply"
+        body = {"ids": [entry], "action": "verschieben", "target_quota_id": second}
+        done = api.post(url, json=body, headers=HEADERS)
+        assert done.status_code == 200, done.text
+        result: dict[str, Any] = done.json()
+        return result
+
+    with ThreadPoolExecutor(6) as pool:
+        moved = [pool.submit(move, index) for index in range(4)]
+        added = pool.submit(add, second)
+        assert added.result() in (201, 409)
+        assert sum(item.result()["affected"] for item in moved) <= 1
+    rows = db.execute(select(LicQuotaMember.quota_id, LicQuotaMember.person_oid)).all()
+    assert len(rows) == len(set(rows)) and (second, INA) in rows
+
+
+@pytest.mark.db
+def test_two_refreshes_at_the_same_time(db: Session, directory: Directory) -> None:
+    """Knopf und stündlicher Abgleich zugleich: kein Fehler, jedes Konto einmal."""
+
+    def run(_: int) -> int:
+        with get_sessionmaker()() as own:
+            count = refresh_accounts(own, directory)
+            record_seen(own, now_utc())
+            own.commit()
+            return count
+
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(run, range(8))) == [4] * 8
+    assert len(list(db.scalars(select(LicAccount.id)))) == 4
 
 
 def test_accounts_are_asked_in_small_groups(monkeypatch: pytest.MonkeyPatch) -> None:

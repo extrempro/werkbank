@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.322.1] – 2026-12-24
+
+### Behoben
+
+- **Software, Nutzerlisten:** Wird ein Konto in Entra zum Gast, bleibt die Person in der Liste und steht unter „Zu klären“ (Abweichung `gast`), statt als gelöscht zu gelten und nach 30 Tagen zu entfallen. Folgt das Kontingent der Gruppe, zeigt die Liste nur „Konto ist Gast“.
+- **M365-Kontingente:** Ordnen zwei Personen gleichzeitig dieselbe Person zu oder verschieben sie, gibt es keinen Serverfehler mehr.
+- **Abgleich der Lizenzverwaltung:** Laufen Knopf und stündlicher Abgleich zugleich, warten sie aufeinander.
+
+### Sicherheit
+
+- Nachprüfung mit unabhängigem Prüfer in docs/security/asvs-l2.md.
+
 ## [0.322.0] – 2026-12-24
 
 ### Hinzugefügt

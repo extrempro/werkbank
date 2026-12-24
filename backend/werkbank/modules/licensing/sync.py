@@ -71,6 +71,8 @@ def refresh_package(
         return
     row.members = len(members)
     db.flush()
+    # Liest gleichzeitig jemand anders dieselbe Gruppe, erst dessen Mitglieder abwarten
+    db.execute(select(LicPackage.id).where(LicPackage.id == row.id).with_for_update(key_share=True))
     db.execute(delete(LicGroupMember).where(LicGroupMember.package_id == row.id))
     seen: set[str] = set()
     for member in members:
