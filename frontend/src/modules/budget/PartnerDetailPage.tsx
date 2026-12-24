@@ -138,7 +138,7 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
           </p>
           {partner.note && <p className="budget-muted">{partner.note}</p>}
 
-          {canEdit && !editing && (
+          {canEdit && (
             <div className="actions">
               <button
                 type="button"

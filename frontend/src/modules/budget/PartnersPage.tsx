@@ -1,4 +1,13 @@
-import { Field } from "../../components/Field";
+import {
+  ErrorSummary,
+  Field,
+  problemFor,
+  RequiredNote,
+  type Problem,
+} from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
+import { setLeaveGuard } from "../../router";
 import { useEffect, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
 import { errorText } from "../../api";
@@ -30,7 +39,7 @@ import {
   updatePartner,
   type Partner,
 } from "./api";
-import { BudgetHead, ReadOnlyNote, useRevealOnMount } from "./shared";
+import { BudgetHead, ReadOnlyNote } from "./shared";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 
 interface FormProps {
@@ -41,7 +50,6 @@ interface FormProps {
 }
 
 export function PartnerForm({ partner, onSaved, onCancel }: FormProps) {
-  const reveal = useRevealOnMount<HTMLElement>();
   const [name, setName] = useState(partner?.name ?? "");
   const [contractPartner, setContractPartner] = useState(partner?.is_contract_partner ?? true);
   const [invoicer, setInvoicer] = useState(partner?.is_invoicer ?? true);
@@ -50,15 +58,27 @@ export function PartnerForm({ partner, onSaved, onCancel }: FormProps) {
   const [active, setActive] = useState(partner?.active ?? true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+  const dirty = useDirty([name, contractPartner, invoicer, customerNumber, note, active]);
+
+  // Geprüft wird beim Absenden, danach bei jeder Änderung.
+  const problems: Problem[] = [];
+  if (!name.trim()) {
+    problems.push({ id: "partner-name", label: "Name der Firma", text: "Trag einen Namen ein." });
+  }
+  if (!contractPartner && !invoicer) {
+    problems.push({
+      id: "partner-rolle",
+      label: "Rolle",
+      text: "Kreuz Vertragspartner, Rechnungssteller oder beides an.",
+    });
+  }
+  const shown = tried ? problems : [];
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!name.trim()) {
-      setError("Bitte trag einen Namen ein.");
-      return;
-    }
-    if (!contractPartner && !invoicer) {
-      setError("Bitte kreuz Vertragspartner, Rechnungssteller oder beides an.");
+    setTried(true);
+    if (problems.length > 0) {
       return;
     }
     const update = {
@@ -72,49 +92,60 @@ export function PartnerForm({ partner, onSaved, onCancel }: FormProps) {
     setBusy(true);
     setError(null);
     (partner ? updatePartner(partner.id, update) : createPartner(update))
-      .then(onSaved)
+      .then((saved) => {
+        setLeaveGuard(null);
+        onSaved(saved);
+      })
       .catch((problem: unknown) => {
         setError(errorText(problem, "Der Partner konnte nicht gespeichert werden."));
         setBusy(false);
       });
   };
 
+  const roleProblem = problemFor(shown, "partner-rolle");
   return (
-    <section className="panel" aria-labelledby="partner-formular-titel" ref={reveal} tabIndex={-1}>
-      <div className="panel-head">
-        <h2 id="partner-formular-titel">
-          {partner ? `${partner.name} bearbeiten` : "Partner anlegen"}
-        </h2>
-      </div>
-      <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
-        <div className="tool-row">
-          <Field label="Name der Firma">
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={name}
-                maxLength={160}
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Unsere Kundennummer (freiwillig)" className="narrow">
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={customerNumber}
-                maxLength={60}
-                onChange={(event) => setCustomerNumber(event.target.value)}
-              />
-            )}
-          </Field>
-        </div>
+    <FormDialog
+      title={partner ? `${partner.name} bearbeiten` : "Partner anlegen"}
+      narrow
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onClose={onCancel}
+      onSubmit={onSubmit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          {partner ? "Änderungen speichern" : "Partner anlegen"}
+        </button>
+      }
+    >
+      <RequiredNote />
+      <ErrorSummary problems={shown} />
+      <Field
+        label="Name der Firma"
+        id="partner-name"
+        required
+        error={problemFor(shown, "partner-name")}
+      >
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={name}
+            maxLength={160}
+            onChange={(event) => setName(event.target.value)}
+          />
+        )}
+      </Field>
+      <div className="form-field" role="group" aria-labelledby="partner-rolle-titel">
+        <span className="form-label" id="partner-rolle-titel">
+          Rolle
+        </span>
         <label className="check-label">
           <input
+            id="partner-rolle"
             type="checkbox"
             className="check"
+            aria-describedby={roleProblem ? "partner-rolle-fehler" : undefined}
             checked={contractPartner}
             onChange={(event) => setContractPartner(event.target.checked)}
           />
@@ -129,43 +160,46 @@ export function PartnerForm({ partner, onSaved, onCancel }: FormProps) {
           />
           Rechnungssteller
         </label>
-        <Field label="Notiz (freiwillig)">
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              value={note}
-              maxLength={500}
-              onChange={(event) => setNote(event.target.value)}
-            />
-          )}
-        </Field>
-        {partner && (
-          <label className="check-label">
-            <input
-              type="checkbox"
-              className="check"
-              checked={active}
-              onChange={(event) => setActive(event.target.checked)}
-            />
-            Partner ist aktiv
-          </label>
-        )}
-        <div className="actions">
-          <button type="submit" className="button button-primary" disabled={busy}>
-            {partner ? "Änderungen speichern" : "Partner speichern"}
-          </button>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-        </div>
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
+        {roleProblem && (
+          <p className="field-error" id="partner-rolle-fehler">
+            {roleProblem}
           </p>
         )}
-      </form>
-    </section>
+      </div>
+      <Field label="Unsere Kundennummer">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={customerNumber}
+            maxLength={60}
+            onChange={(event) => setCustomerNumber(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Notiz">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={note}
+            maxLength={500}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        )}
+      </Field>
+      {partner && (
+        <label className="check-label">
+          <input
+            type="checkbox"
+            className="check"
+            checked={active}
+            onChange={(event) => setActive(event.target.checked)}
+          />
+          Partner ist aktiv
+        </label>
+      )}
+    </FormDialog>
   );
 }
 
@@ -213,13 +247,7 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
   const canEdit = BUDGET_EDITOR_ROLES.some((role) => roles.includes(role));
   const [partners, setPartners] = useState<Partner[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [editing, setEditing] = useState<Partner | null>(null);
-  const [formRound, setFormRound] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
-  const closeForm = () => {
-    setEditing(null);
-    setFormOpen(false);
-  };
   const [status, setStatus] = useState<string | null>(null);
   const [alert, setAlert] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -326,25 +354,14 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
     };
   }, [round]);
 
-  const onSaved = (changed: Partner) => {
-    const others = (partners ?? []).filter((entry) => entry.id !== changed.id);
-    const before = (partners ?? []).find((entry) => entry.id === changed.id);
-    // Die Antwort beim Speichern hat keine Ansprechpartner: die bisherigen behalten
-    const saved: Partner = before
-      ? {
-          ...changed,
-          primary_contact: before.primary_contact,
-          contact_count: before.contact_count,
-          contact_terms: before.contact_terms,
-        }
-      : changed;
+  const onSaved = (saved: Partner) => {
     setPartners(
-      [...others, saved].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())),
+      [...(partners ?? []), saved].sort((a, b) =>
+        a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
+      ),
     );
     setStatus(`${saved.name} ist gespeichert.`);
-    setEditing(null);
     setFormOpen(false);
-    setFormRound(formRound + 1);
   };
 
   return (
@@ -362,27 +379,13 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
       <ReadOnlyNote roles={roles} />
       {canEdit && partners && (
         <div className="budget-toolbar">
-          <button
-            type="button"
-            className="button button-primary"
-            aria-expanded={formOpen || editing !== null}
-            onClick={() => {
-              setEditing(null);
-              setFormRound(formRound + 1);
-              setFormOpen(true);
-            }}
-          >
+          <button type="button" className="button button-primary" onClick={() => setFormOpen(true)}>
             Partner anlegen
           </button>
         </div>
       )}
-      {canEdit && partners && (formOpen || editing) && (
-        <PartnerForm
-          key={editing ? `partner-${editing.id}` : `neu-${formRound}`}
-          partner={editing}
-          onSaved={onSaved}
-          onCancel={closeForm}
-        />
+      {canEdit && partners && formOpen && (
+        <PartnerForm partner={null} onSaved={onSaved} onCancel={() => setFormOpen(false)} />
       )}
 
       {failed && (

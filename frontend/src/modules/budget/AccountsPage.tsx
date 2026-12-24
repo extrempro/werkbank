@@ -1,5 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Field, Segmented } from "../../components/Field";
+import { useEffect, useState } from "react";
+import {
+  ErrorSummary,
+  Field,
+  problemFor,
+  RequiredNote,
+  Segmented,
+  type Problem,
+} from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
 import { errorText } from "../../api";
 import { DetailSheet } from "../../components/DetailSheet";
 import { FilterBar } from "../../components/FilterBar";
@@ -17,7 +26,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { BUDGET_ITEMS_PATH } from "../../navigation";
-import { useSearchParam } from "../../router";
+import { setLeaveGuard, useSearchParam } from "../../router";
 import {
   BUDGET_EDITOR_ROLES,
   createAccount,
@@ -34,18 +43,20 @@ import {
   type Overview,
   type OverviewRow,
 } from "./api";
-import { BudgetHead, ReadOnlyNote, useRevealOnMount } from "./shared";
+import { BudgetHead, ReadOnlyNote } from "./shared";
 import { Feedback } from "../../components/Feedback";
 
 interface FormProps {
   /** null: neues Konto anlegen. */
   account: Account | null;
-  onSaved: (account: Account) => void;
+  /** Rückmeldung zum eben angelegten Konto, wenn die Maske für das nächste offen bleibt. */
+  notice?: string | null;
+  /** next: Die Maske bleibt für das nächste Konto offen. */
+  onSaved: (account: Account, next: boolean) => void;
   onCancel: () => void;
 }
 
-function AccountForm({ account, onSaved, onCancel }: FormProps) {
-  const reveal = useRevealOnMount<HTMLElement>();
+function AccountForm({ account, notice = null, onSaved, onCancel }: FormProps) {
   const [number, setNumber] = useState(account?.number ?? "");
   const [name, setName] = useState(account?.name ?? "");
   const [kind, setKind] = useState<AccountKind>(account?.kind ?? "laufend");
@@ -54,101 +65,138 @@ function AccountForm({ account, onSaved, onCancel }: FormProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!number.trim() || !name.trim()) {
-      setError("Bitte trag Kontonummer und Bezeichnung ein.");
+  const [tried, setTried] = useState(false);
+  const dirty = useDirty([number, name, kind, note, active]);
+
+  // Geprüft wird beim Absenden, danach bei jeder Änderung.
+  const problems: Problem[] = [];
+  if (!number.trim()) {
+    problems.push({
+      id: "konto-nummer",
+      label: "Kontonummer",
+      text: "Trag eine Kontonummer ein.",
+    });
+  }
+  if (!name.trim()) {
+    problems.push({ id: "konto-name", label: "Bezeichnung", text: "Trag eine Bezeichnung ein." });
+  }
+  const shown = tried ? problems : [];
+
+  const save = (next: boolean) => {
+    setTried(true);
+    if (problems.length > 0) {
       return;
     }
     const update = { number: number.trim(), name: name.trim(), kind, note: note.trim(), active };
     setBusy(true);
     setError(null);
     (account ? updateAccount(account.id, update) : createAccount(update))
-      .then(onSaved)
+      .then((saved) => {
+        setLeaveGuard(null);
+        onSaved(saved, next);
+      })
       .catch((problem: unknown) => {
         setError(errorText(problem, "Das Konto konnte nicht gespeichert werden."));
         setBusy(false);
       });
   };
 
-  const title = account ? `Konto ${account.number} bearbeiten` : "Konto anlegen";
   return (
-    <section className="panel" aria-labelledby="konto-formular-titel" ref={reveal} tabIndex={-1}>
-      <div className="panel-head">
-        <h2 id="konto-formular-titel">{title}</h2>
-      </div>
-      <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
-        <div className="form-grid">
-          <Field label="Kontonummer">
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={number}
-                maxLength={20}
-                onChange={(event) => setNumber(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Bezeichnung">
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={name}
-                maxLength={120}
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-          </Field>
-          <Segmented
-            label="Art"
-            wide
-            value={kind}
-            options={(["laufend", "investition"] as const).map((entry) => ({
-              value: entry,
-              label: KIND_LABELS[entry],
-            }))}
-            onChange={setKind}
-          />
-          <Field label="Notiz" hint="freiwillig" wide>
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={note}
-                maxLength={500}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-        {account && (
-          <label className="check-label">
-            <input
-              type="checkbox"
-              className="check"
-              checked={active}
-              onChange={(event) => setActive(event.target.checked)}
-            />
-            Konto ist aktiv
-          </label>
-        )}
-        <div className="form-actions">
+    <FormDialog
+      title={account ? `Konto ${account.number} bearbeiten` : "Konto anlegen"}
+      narrow
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onClose={onCancel}
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(false);
+      }}
+      actions={
+        <>
           <button type="submit" className="button button-primary" disabled={busy}>
             {account ? "Änderungen speichern" : "Konto anlegen"}
           </button>
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-        </div>
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
+          {!account && (
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={busy}
+              onClick={() => save(true)}
+            >
+              Anlegen und nächstes eintragen
+            </button>
+          )}
+        </>
+      }
+    >
+      {notice && (
+        <p role="status" className="hint-box hint-ok">
+          {notice}
+        </p>
+      )}
+      <RequiredNote />
+      <ErrorSummary problems={shown} />
+      <Field
+        label="Kontonummer"
+        id="konto-nummer"
+        required
+        error={problemFor(shown, "konto-nummer")}
+      >
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={number}
+            maxLength={20}
+            onChange={(event) => setNumber(event.target.value)}
+          />
         )}
-      </form>
-    </section>
+      </Field>
+      <Field label="Bezeichnung" id="konto-name" required error={problemFor(shown, "konto-name")}>
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={name}
+            maxLength={120}
+            onChange={(event) => setName(event.target.value)}
+          />
+        )}
+      </Field>
+      <Segmented
+        label="Art"
+        value={kind}
+        options={(["laufend", "investition"] as const).map((entry) => ({
+          value: entry,
+          label: KIND_LABELS[entry],
+        }))}
+        onChange={setKind}
+      />
+      <Field label="Notiz">
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={note}
+            maxLength={500}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        )}
+      </Field>
+      {account && (
+        <label className="check-label">
+          <input
+            type="checkbox"
+            className="check"
+            checked={active}
+            onChange={(event) => setActive(event.target.checked)}
+          />
+          Konto ist aktiv
+        </label>
+      )}
+    </FormDialog>
   );
 }
 
@@ -208,8 +256,8 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [year, setYear] = useState<number | null>(rememberedYear);
   const [failed, setFailed] = useState(false);
-  const [formRound, setFormRound] = useState(0);
-  const [formOpen, setFormOpen] = useState(false);
+  // Maske für ein neues Konto; je Runde eine leere, mit Rückmeldung zum vorigen
+  const [creating, setCreating] = useState<{ round: number; notice: string | null } | null>(null);
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -302,13 +350,13 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
     window.history.replaceState(window.history.state, "", url);
   };
 
-  const onSaved = (saved: Account) => {
+  const onSaved = (saved: Account, next: boolean) => {
     const others = (accounts ?? []).filter((entry) => entry.id !== saved.id);
     setAccounts([...others, saved]);
-    setStatus(`Konto ${saved.number} ist gespeichert.`);
+    const text = `Konto ${saved.number} ist gespeichert.`;
     setEditing(false);
-    setFormOpen(false);
-    setFormRound(formRound + 1);
+    setStatus(next ? null : text);
+    setCreating(next ? { round: (creating?.round ?? 0) + 1, notice: text } : null);
   };
 
   return (
@@ -344,22 +392,22 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
           <button
             type="button"
             className="button button-primary"
-            aria-expanded={formOpen}
             onClick={() => {
-              setFormRound(formRound + 1);
-              setFormOpen(true);
+              setStatus(null);
+              setCreating({ round: 0, notice: null });
             }}
           >
             Konto anlegen
           </button>
         </div>
       )}
-      {canEdit && accounts && formOpen && (
+      {canEdit && accounts && creating && (
         <AccountForm
-          key={`neu-${formRound}`}
+          key={`neu-${creating.round}`}
           account={null}
+          notice={creating.notice}
           onSaved={onSaved}
-          onCancel={() => setFormOpen(false)}
+          onCancel={() => setCreating(null)}
         />
       )}
 
@@ -568,7 +616,7 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
                 Budgetposten dieses Kontos
               </Link>
             </p>
-            {canEdit && !editing && (
+            {canEdit && (
               <div className="actions">
                 <button
                   type="button"
@@ -583,15 +631,15 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
               </div>
             )}
           </div>
-          {canEdit && editing && (
-            <AccountForm
-              key={`konto-${chosen.account.id}`}
-              account={chosen.account}
-              onSaved={onSaved}
-              onCancel={() => setEditing(false)}
-            />
-          )}
         </DetailSheet>
+      )}
+      {canEdit && chosen && editing && (
+        <AccountForm
+          key={`konto-${chosen.account.id}`}
+          account={chosen.account}
+          onSaved={onSaved}
+          onCancel={() => setEditing(false)}
+        />
       )}
       <Feedback
         message={status ? { kind: "status", text: status } : null}
