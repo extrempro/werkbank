@@ -25,7 +25,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { NETZ_CHECK_PATH, NETZ_DNS_PATH } from "../../navigation";
-import { navigate, useSearchParam } from "../../router";
+import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
   applyRecordBulk,
@@ -44,7 +44,7 @@ import {
   type RecordStatus,
   type ZoneDetail,
 } from "./api";
-import { RecordForm } from "./RecordForm";
+import { RecordFacts, RecordForm } from "./RecordForm";
 import { ZoneFileImport } from "./ZoneFileImport";
 import { ZoneForm } from "./ZoneForm";
 
@@ -120,6 +120,13 @@ export function ZonePage({ id }: { id: number }) {
   const [bulkOn, setBulkOn] = useState("");
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
+  // Der Eintrag im Blatt wird gerade im Fenster bearbeitet
+  const [editing, setEditing] = useState(false);
+  // Neuer Eintrag: je Runde eine leere Maske, mit Rückmeldung zum vorigen
+  const [created, setCreated] = useState<{ round: number; notice: string | null }>({
+    round: 0,
+    notice: null,
+  });
   const sortGroup = useSortGroup<Sort, Group>({
     storageKey: "werkbank-netz-eintraege-ansicht",
     sorts: SORTS,
@@ -238,9 +245,18 @@ export function ZonePage({ id }: { id: number }) {
       : bulkAction !== "" && bulkOn !== ""
         ? { ids: selection.ids, action: bulkAction, on: bulkOn === "ja" }
         : null;
-  const open = (value: number | "neu" | "zone" | "datei") =>
+  const open = (value: number | "neu" | "zone" | "datei") => {
+    setEditing(false);
     replaceParams({ auswahl: String(value) });
-  const close = () => replaceParams({ auswahl: "" });
+  };
+  const close = () => {
+    setEditing(false);
+    replaceParams({ auswahl: "" });
+  };
+  const closeCreate = () => {
+    setCreated({ round: 0, notice: null });
+    close();
+  };
   const selectedRecord = records.find((record) => String(record.id) === selected) ?? null;
   const counts = {
     abweichung: records.filter(isProblem).length,
@@ -286,7 +302,10 @@ export function ZonePage({ id }: { id: number }) {
       },
       () =>
         deleteZone(zone.id)
-          .then(() => navigate(NETZ_DNS_PATH))
+          .then(() => {
+            setLeaveGuard(null);
+            navigate(NETZ_DNS_PATH);
+          })
           .catch((problem: unknown) =>
             setMessage({
               kind: "alert",
@@ -670,67 +689,91 @@ export function ZonePage({ id }: { id: number }) {
           )}
         </BulkDialog>
       )}
-      {(selectedRecord || (canEdit && selected === "neu")) && (
-        <DetailSheet
-          label={selectedRecord ? `Eintrag ${selectedRecord.fqdn}` : "Eintrag anlegen"}
-          onClose={close}
-        >
+      {selectedRecord && (
+        <DetailSheet label={`Eintrag ${selectedRecord.fqdn}`} onClose={close}>
           <div className="detail-body">
             <p className="module-label">{zone.name}</p>
             <h2 className="mono dns-wrap">
-              {selectedRecord ? `${selectedRecord.name} ${selectedRecord.type}` : "Eintrag anlegen"}
+              {selectedRecord.name} {selectedRecord.type}
             </h2>
-            <RecordForm
-              key={selected}
-              zone={zone}
-              record={selectedRecord}
-              types={data.types}
-              checkedTypes={data.checked_types}
-              canEdit={canEdit}
-              onCancel={close}
-              onDelete={removeRecord}
-              onSaved={(saved, note) => {
-                setMessage({ kind: "status", text: note });
-                replaceParams({ auswahl: String(saved.id) });
-                reload();
-              }}
-            />
-            {selectedRecord && (
-              <DokuBacklinks
-                key={`doku-${selectedRecord.id}`}
-                kind="dnseintrag"
-                id={selectedRecord.id}
-              />
+            <RecordFacts zone={zone} record={selectedRecord} />
+            {canEdit && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => {
+                    setMessage(null);
+                    setEditing(true);
+                  }}
+                >
+                  Bearbeiten
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary button-danger"
+                  onClick={() => removeRecord(selectedRecord)}
+                >
+                  Löschen
+                </button>
+              </div>
             )}
+            <DokuBacklinks
+              key={`doku-${selectedRecord.id}`}
+              kind="dnseintrag"
+              id={selectedRecord.id}
+            />
           </div>
         </DetailSheet>
       )}
+      {canEdit && selectedRecord && editing && (
+        <RecordForm
+          key={`eintrag-${selectedRecord.id}`}
+          zone={zone}
+          record={selectedRecord}
+          types={data.types}
+          checkedTypes={data.checked_types}
+          onCancel={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            setMessage({ kind: "status", text: "Der Eintrag ist gespeichert." });
+            reload();
+          }}
+        />
+      )}
+      {canEdit && selected === "neu" && (
+        <RecordForm
+          key={`neu-${created.round}`}
+          zone={zone}
+          record={null}
+          notice={created.notice}
+          types={data.types}
+          checkedTypes={data.checked_types}
+          onCancel={closeCreate}
+          onSaved={(saved, next) => {
+            const text = `Der Eintrag ${saved.fqdn} (${saved.type}) ist angelegt.`;
+            if (next) {
+              setCreated({ round: created.round + 1, notice: text });
+            } else {
+              closeCreate();
+              setMessage({ kind: "status", text });
+            }
+            reload();
+          }}
+        />
+      )}
       {canEdit && selected === "zone" && (
-        <DetailSheet label="Zone bearbeiten" onClose={close}>
-          <div className="detail-body">
-            <p className="module-label">{zone.name}</p>
-            <h2>Zone bearbeiten</h2>
-            <ZoneForm
-              zone={zone}
-              canPickContract={data.can_pick_contract}
-              onCancel={close}
-              onSaved={(_saved, note) => {
-                close();
-                setMessage({ kind: "status", text: note });
-                reload();
-              }}
-            />
-            <div className="actions">
-              <button
-                type="button"
-                className="button button-secondary button-danger"
-                onClick={removeZone}
-              >
-                Zone löschen
-              </button>
-            </div>
-          </div>
-        </DetailSheet>
+        <ZoneForm
+          zone={zone}
+          canPickContract={data.can_pick_contract}
+          onCancel={close}
+          onDelete={removeZone}
+          onSaved={(_saved, note) => {
+            close();
+            setMessage({ kind: "status", text: note });
+            reload();
+          }}
+        />
       )}
       {canEdit && selected === "datei" && (
         <DetailSheet label="Zonendatei einlesen" onClose={close}>

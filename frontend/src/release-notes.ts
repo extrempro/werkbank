@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.328.0",
+    date: "2026-12-24",
+    summary: "Zonen, DNS-Einträge und öffentliche Adressen bearbeitest du jetzt in einem Fenster.",
+    sections: [
+      {
+        area: "Netz",
+        entries: [
+          "Zonen, DNS-Einträge, IP-Blöcke und öffentliche Adressen legst du in einem Fenster an und bearbeitest sie auch dort. Das Blatt von rechts zeigt die Angaben zum Lesen, mit „Bearbeiten“ öffnest du das Fenster.",
+          "Mehrere DNS-Einträge oder Adressen hintereinander: „Anlegen und nächsten eintragen“ bzw. „Eintragen und nächste erfassen“ lässt das Fenster offen.",
+        ],
+        images: [
+          {
+            file: "0.328.0-eintrag-vorher.webp",
+            label: "Vorher",
+            alt: "Blatt von rechts mit den Feldern eines DNS-Eintrags",
+          },
+          {
+            file: "0.328.0-eintrag-nachher.webp",
+            label: "Nachher",
+            alt: "Fenster zum Bearbeiten eines DNS-Eintrags vor dem Blatt mit den Angaben",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.327.0",
     date: "2026-12-24",
     summary: "Geräte, Stellen und Arbeitsplätze legst du jetzt in einem Fenster an.",

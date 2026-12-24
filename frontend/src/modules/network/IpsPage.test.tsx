@@ -192,11 +192,11 @@ describe("IpsPage", () => {
     );
     fireEvent.click(within(sheet).getByRole("button", { name: "Detail schließen" }));
     fireEvent.click(screen.getByRole("button", { name: /203\.0\.113\.11\s?frei/ }));
-    const add = screen.getByRole("dialog", { name: "Adresse 203.0.113.11" });
-    expect(within(add).getByLabelText(/Adresse/)).toHaveValue("203.0.113.11");
+    const add = screen.getByRole("dialog", { name: "Adresse 203.0.113.11 eintragen" });
+    expect(within(add).getByLabelText(/^Adresse/)).toHaveValue("203.0.113.11");
     fireEvent.change(within(add).getByLabelText(/Zweck/), { target: { value: "vpn" } });
     fireEvent.click(within(add).getByRole("button", { name: "Adresse eintragen" }));
-    await screen.findByText("Die Adresse ist eingetragen.");
+    await screen.findByText("Die Adresse 203.0.113.11 ist eingetragen.");
     const post = calls.find((call) => call.method === "POST");
     expect(post?.body).toMatchObject({ address: "203.0.113.11", purpose: "vpn" });
   });

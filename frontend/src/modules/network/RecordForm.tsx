@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { errorText } from "../../api";
 import {
   ErrorSummary,
@@ -7,6 +7,10 @@ import {
   problemFor,
   type Problem,
 } from "../../components/Field";
+import { CreateActions, CreatedNote } from "../../components/CreateActions";
+import { FormDialog } from "../../components/FormDialog";
+import { useDirty } from "../../components/useDirty";
+import { setLeaveGuard } from "../../router";
 import { InfoTip } from "../../components/InfoTip";
 import { NETZ_CHECK_PATH } from "../../navigation";
 import { Link } from "../../components/Link";
@@ -34,25 +38,25 @@ const VALUE_HINTS: Record<string, string> = {
   PTR: "Name, z. B. host.example.com.",
 };
 
-/** Einen Eintrag anlegen oder ändern (im Blatt von rechts). */
+/** Einen Eintrag anlegen oder ändern (im Fenster). */
 export function RecordForm({
   zone,
   record,
   types,
   checkedTypes,
-  canEdit,
+  notice = null,
   onSaved,
   onCancel,
-  onDelete,
 }: {
   zone: Zone;
   record: DnsRecord | null;
   types: string[];
   checkedTypes: string[];
-  canEdit: boolean;
-  onSaved: (record: DnsRecord, text: string) => void;
+  /** Rückmeldung zum eben angelegten Eintrag */
+  notice?: string | null;
+  /** next: Die Maske bleibt für den nächsten Eintrag offen. */
+  onSaved: (record: DnsRecord, next: boolean) => void;
   onCancel: () => void;
-  onDelete: (record: DnsRecord) => void;
 }) {
   const [name, setName] = useState(record?.name ?? "");
   const [type, setType] = useState(record?.type ?? "A");
@@ -66,8 +70,9 @@ export function RecordForm({
   const [busy, setBusy] = useState(false);
   const checkable = checkedTypes.includes(type) && zone.check !== "keine";
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const dirty = useDirty([name, type, value, ttl, active, checked, note]);
+
+  const save = (next: boolean) => {
     const found: Problem[] = [];
     if (name.trim() === "") {
       found.push({
@@ -103,219 +108,226 @@ export function RecordForm({
     setBusy(true);
     setFailure(null);
     (record ? updateRecord(record.id, input) : createRecord(zone.id, input))
-      .then((saved) =>
-        onSaved(saved, record ? "Der Eintrag ist gespeichert." : "Der Eintrag ist angelegt."),
-      )
-      .catch((problem: unknown) =>
-        setFailure(errorText(problem, "Der Eintrag ließ sich nicht speichern.")),
-      )
-      .finally(() => setBusy(false));
+      .then((saved) => {
+        setLeaveGuard(null);
+        onSaved(saved, next);
+      })
+      .catch((problem: unknown) => {
+        setFailure(errorText(problem, "Der Eintrag ließ sich nicht speichern."));
+        setBusy(false);
+      });
   };
 
   return (
-    <>
-      {record && (
-        <dl className="facts">
-          <div>
-            <dt>Ganzer Name</dt>
-            <dd className="mono dns-wrap">{record.fqdn}</dd>
-          </div>
-          <div>
-            <dt>
-              Stand im Abgleich <InfoTip term="netz.stand" />
-            </dt>
-            <dd>
-              <span className={RECORD_STATUS_PILL[record.status]}>
-                {RECORD_STATUS_LABELS[record.status]}
-              </span>
-              {record.accepted && (
-                <span className="small budget-muted"> · bewusst so gelassen</span>
-              )}
-              {(record.status === "abweichend" ||
-                record.status === "fehlt" ||
-                record.status === "fehler") && (
-                <>
-                  {" "}
-                  <Link to={`${NETZ_CHECK_PATH}?auswahl=${encodeURIComponent(record.key)}`}>
-                    Im Abgleich ansehen
-                  </Link>
-                </>
-              )}
-            </dd>
-          </div>
-          {record.updated_by && (
-            <div>
-              <dt>Zuletzt geändert</dt>
-              <dd>
-                <PersonName name={record.updated_by} oid={record.updated_by_oid} />
-              </dd>
-            </div>
-          )}
-        </dl>
-      )}
-      {canEdit ? (
-        <form className="form-grid" onSubmit={submit} noValidate>
-          <RequiredNote />
-          <ErrorSummary problems={problems} />
-          {failure && (
-            <p role="alert" className="hint-box hint-bad field-wide">
-              {failure}
-            </p>
-          )}
-          <Field
-            label="Name"
-            id="eintrag-name"
-            required
-            hint={`„@“ für ${zone.name}, sonst ohne Zone, z. B. www`}
-            error={problemFor(problems, "eintrag-name")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                className={`${control.className} mono`}
-                type="text"
-                value={name}
-                maxLength={253}
-                autoComplete="off"
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Typ" required>
-            {(control) => (
-              <select {...control} value={type} onChange={(event) => setType(event.target.value)}>
-                {types.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Field
-            label="Wert"
-            id="eintrag-wert"
-            required
-            wide
-            hint={VALUE_HINTS[type]}
-            error={problemFor(problems, "eintrag-wert")}
-          >
-            {(control) => (
-              <textarea
-                {...control}
-                className={`${control.className} mono`}
-                rows={type === "TXT" ? 4 : 2}
-                value={value}
-                maxLength={4000}
-                onChange={(event) => setValue(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field
-            label="TTL (freiwillig)"
-            id="eintrag-ttl"
-            className="narrow"
-            hint={
-              zone.default_ttl === null
-                ? "In Sekunden."
-                : `In Sekunden; leer heißt ${zone.default_ttl} wie die Zone.`
-            }
-            error={problemFor(problems, "eintrag-ttl")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                value={ttl}
-                onChange={(event) => setTtl(event.target.value)}
-              />
-            )}
-          </Field>
-          <fieldset className="field field-wide">
-            <legend className="field-label">Einstellungen</legend>
-            <label className="check-label">
-              <input
-                type="checkbox"
-                className="check"
-                checked={active}
-                onChange={(event) => setActive(event.target.checked)}
-              />
-              Aktiv (soll im DNS stehen)
-            </label>
-            <label className="check-label">
-              <input
-                type="checkbox"
-                className="check"
-                checked={checked}
-                onChange={(event) => setChecked(event.target.checked)}
-              />
-              Im Abgleich prüfen
-            </label>
-            {!checkable && (
-              <p className="field-hint">
-                {zone.check === "keine"
-                  ? "Diese Zone wird nicht geprüft."
-                  : `Der Abgleich prüft ${type} nicht.`}
-              </p>
-            )}
-          </fieldset>
-          <Field label="Notiz (freiwillig)" wide>
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                value={note}
-                maxLength={300}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            )}
-          </Field>
-          <div className="actions field-wide">
-            {record && (
-              <button
-                type="button"
-                className="button button-secondary button-danger"
-                onClick={() => onDelete(record)}
-              >
-                Löschen
-              </button>
-            )}
-            <button type="button" className="button button-secondary" onClick={onCancel}>
-              Abbrechen
-            </button>
-            <button type="submit" className="button button-primary" disabled={busy}>
-              {record ? "Speichern" : "Eintrag anlegen"}
-            </button>
-          </div>
-        </form>
-      ) : (
-        record && (
-          <dl className="facts">
-            <div>
-              <dt>Typ</dt>
-              <dd>{record.type}</dd>
-            </div>
-            <div>
-              <dt>Wert</dt>
-              <dd className="mono dns-wrap">{record.value}</dd>
-            </div>
-            <div>
-              <dt>TTL</dt>
-              <dd>
-                {record.ttl ?? (zone.default_ttl === null ? "–" : `${zone.default_ttl} (Zone)`)}
-              </dd>
-            </div>
-            {record.note && (
-              <div>
-                <dt>Notiz</dt>
-                <dd>{record.note}</dd>
-              </div>
-            )}
-          </dl>
+    <FormDialog
+      title={record ? `Eintrag ${record.name} ${record.type} bearbeiten` : "Eintrag anlegen"}
+      sub={zone.name}
+      narrow
+      dirty={dirty}
+      busy={busy}
+      error={failure}
+      onClose={onCancel}
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(false);
+      }}
+      actions={
+        record ? (
+          <button type="submit" className="button button-primary" disabled={busy}>
+            Änderungen speichern
+          </button>
+        ) : (
+          <CreateActions
+            label="Eintrag anlegen"
+            nextLabel="Anlegen und nächsten eintragen"
+            busy={busy}
+            onNext={() => save(true)}
+          />
         )
+      }
+    >
+      <CreatedNote text={notice} />
+      <RequiredNote />
+      <ErrorSummary problems={problems} />
+      <Field
+        label="Name"
+        id="eintrag-name"
+        required
+        hint={`„@“ für ${zone.name}, sonst ohne Zone, z. B. www`}
+        error={problemFor(problems, "eintrag-name")}
+      >
+        {(control) => (
+          <input
+            {...control}
+            className={`${control.className} mono`}
+            type="text"
+            value={name}
+            maxLength={253}
+            autoComplete="off"
+            onChange={(event) => setName(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Typ" required>
+        {(control) => (
+          <select {...control} value={type} onChange={(event) => setType(event.target.value)}>
+            {types.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field
+        label="Wert"
+        id="eintrag-wert"
+        required
+        wide
+        hint={VALUE_HINTS[type]}
+        error={problemFor(problems, "eintrag-wert")}
+      >
+        {(control) => (
+          <textarea
+            {...control}
+            className={`${control.className} mono`}
+            rows={type === "TXT" ? 4 : 2}
+            value={value}
+            maxLength={4000}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field
+        label="TTL (freiwillig)"
+        id="eintrag-ttl"
+        className="narrow"
+        hint={
+          zone.default_ttl === null
+            ? "In Sekunden."
+            : `In Sekunden; leer heißt ${zone.default_ttl} wie die Zone.`
+        }
+        error={problemFor(problems, "eintrag-ttl")}
+      >
+        {(control) => (
+          <input
+            {...control}
+            type="number"
+            inputMode="numeric"
+            min={0}
+            value={ttl}
+            onChange={(event) => setTtl(event.target.value)}
+          />
+        )}
+      </Field>
+      <fieldset className="field field-wide">
+        <legend className="field-label">Einstellungen</legend>
+        <label className="check-label">
+          <input
+            type="checkbox"
+            className="check"
+            checked={active}
+            onChange={(event) => setActive(event.target.checked)}
+          />
+          Aktiv (soll im DNS stehen)
+        </label>
+        <label className="check-label">
+          <input
+            type="checkbox"
+            className="check"
+            checked={checked}
+            onChange={(event) => setChecked(event.target.checked)}
+          />
+          Im Abgleich prüfen
+        </label>
+        {!checkable && (
+          <p className="field-hint">
+            {zone.check === "keine"
+              ? "Diese Zone wird nicht geprüft."
+              : `Der Abgleich prüft ${type} nicht.`}
+          </p>
+        )}
+      </fieldset>
+      <Field label="Notiz (freiwillig)" wide>
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={note}
+            maxLength={300}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        )}
+      </Field>
+      <p className="form-effect">
+        <strong>Wirkt auf:</strong> den Abgleich dieser Zone. Im DNS selbst ändert sich nichts.
+      </p>
+    </FormDialog>
+  );
+}
+
+/** Ein Eintrag zum Lesen (im Blatt von rechts). */
+export function RecordFacts({ zone, record }: { zone: Zone; record: DnsRecord }) {
+  return (
+    <dl className="facts">
+      <div>
+        <dt>Ganzer Name</dt>
+        <dd className="mono dns-wrap">{record.fqdn}</dd>
+      </div>
+      <div>
+        <dt>
+          Stand im Abgleich <InfoTip term="netz.stand" />
+        </dt>
+        <dd>
+          <span className={RECORD_STATUS_PILL[record.status]}>
+            {RECORD_STATUS_LABELS[record.status]}
+          </span>
+          {record.accepted && <span className="small budget-muted"> · bewusst so gelassen</span>}
+          {(record.status === "abweichend" ||
+            record.status === "fehlt" ||
+            record.status === "fehler") && (
+            <>
+              {" "}
+              <Link to={`${NETZ_CHECK_PATH}?auswahl=${encodeURIComponent(record.key)}`}>
+                Im Abgleich ansehen
+              </Link>
+            </>
+          )}
+        </dd>
+      </div>
+      <div>
+        <dt>Typ</dt>
+        <dd>{record.type}</dd>
+      </div>
+      <div>
+        <dt>Wert</dt>
+        <dd className="mono dns-wrap">{record.value}</dd>
+      </div>
+      <div>
+        <dt>TTL</dt>
+        <dd>{record.ttl ?? (zone.default_ttl === null ? "–" : `${zone.default_ttl} (Zone)`)}</dd>
+      </div>
+      <div>
+        <dt>Einstellungen</dt>
+        <dd>
+          {record.active ? "aktiv, soll im DNS stehen" : "nicht aktiv"} ·{" "}
+          {record.checked ? "wird im Abgleich geprüft" : "ohne Prüfung im Abgleich"}
+        </dd>
+      </div>
+      {record.note && (
+        <div>
+          <dt>Notiz</dt>
+          <dd>{record.note}</dd>
+        </div>
       )}
-    </>
+      {record.updated_by && (
+        <div>
+          <dt>Zuletzt geändert</dt>
+          <dd>
+            <PersonName name={record.updated_by} oid={record.updated_by_oid} />
+          </dd>
+        </div>
+      )}
+    </dl>
   );
 }

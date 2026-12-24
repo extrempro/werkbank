@@ -108,7 +108,7 @@ describe("ZonesPage", () => {
     expect(screen.queryByText("intern.example")).toBeNull();
   });
 
-  it("öffnet „Zone anlegen“ als Blatt und prüft den Namen", async () => {
+  it("öffnet „Zone anlegen“ im Fenster und prüft den Namen", async () => {
     const calls = stub({ "GET /api/netz/zones": { zones: [], can_edit: true } });
     render(<ZonesPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Zone anlegen" }));
@@ -161,6 +161,50 @@ describe("ZonePage", () => {
     const sheet = screen.getByRole("dialog", { name: "Eintrag www.example.com" });
     expect(within(sheet).getByText("abweichend")).toBeVisible();
     expect(within(sheet).getByRole("link", { name: "Im Abgleich ansehen" })).toBeVisible();
+    // Im Blatt steht der Eintrag nur zum Lesen
+    expect(within(sheet).queryByLabelText(/^Wert/)).toBeNull();
+  });
+
+  it("bearbeitet einen Eintrag im Fenster, das Blatt bleibt dahinter offen", async () => {
+    const calls = stub({ "GET /api/netz/zones/1": detail, "PUT /api/netz/records/2": {} });
+    window.history.replaceState(null, "", "/bestand/netz/dns/1?auswahl=2");
+    render(<ZonePage id={1} />);
+    const sheet = await screen.findByRole("dialog", { name: "Eintrag www.example.com" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Bearbeiten" }));
+    const dialog = screen.getByRole("dialog", { name: /^Eintrag www .* bearbeiten$/ });
+    expect(within(dialog).getByText(/den Abgleich dieser Zone/)).toBeVisible();
+    fireEvent.change(within(dialog).getByLabelText(/^Wert/), { target: { value: "192.0.2.77" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Änderungen speichern" }));
+    expect(await screen.findByText("Der Eintrag ist gespeichert.")).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: /bearbeiten$/ })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Eintrag www.example.com" })).toBeVisible();
+    expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+      value: "192.0.2.77",
+    });
+  });
+
+  it("legt mehrere Einträge nacheinander an", async () => {
+    const calls = stub({
+      "GET /api/netz/zones/1": detail,
+      "POST /api/netz/zones/1/records": {
+        ...detail.records[0],
+        fqdn: "neu.example.com",
+        type: "A",
+      },
+    });
+    render(<ZonePage id={1} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Eintrag anlegen" }));
+    const dialog = screen.getByRole("dialog", { name: "Eintrag anlegen" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen und nächsten eintragen" }));
+    expect(within(dialog).getAllByText(/Trag den Wert ein/).length).toBeGreaterThan(0);
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "neu" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Wert/), { target: { value: "192.0.2.5" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen und nächsten eintragen" }));
+    expect(await screen.findByText("Der Eintrag neu.example.com (A) ist angelegt.")).toBeVisible();
+    const again = screen.getByRole("dialog", { name: "Eintrag anlegen" });
+    expect(within(again).getByLabelText(/^Name/)).toHaveValue("");
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
   });
 
   it("löscht mehrere Einträge erst nach der Vorschau", async () => {
