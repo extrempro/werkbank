@@ -33,6 +33,8 @@ class YearLines:
 
     # Summe der gebuchten Positionen (brutto)
     actual_cents: int = 0
+    # Summe der noch nicht gebuchten Positionen („zu prüfen“, brutto)
+    pending_cents: int = 0
     # Ob es überhaupt eine Position gibt, gebucht oder nicht
     invoiced: bool = False
     # Ob der Posten abgeschlossen ist (durch eine Position oder von Hand)

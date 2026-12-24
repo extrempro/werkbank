@@ -167,7 +167,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     ),
   ).toBeVisible();
   // Nach dem Speichern steht der Posten in der Ansicht, mit fester Nummer.
-  const itemPane = page.getByRole("region", { name: `Posten ${number}` });
+  const itemPane = page.getByRole("dialog", { name: `Posten ${number}` });
   await expect(itemPane.getByText(/^BP-\d{4}-\d{3,}$/).first()).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
@@ -316,7 +316,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await expect(
     page.getByText(`Rechnung RE-${number} ist gespeichert und gebucht.`),
   ).toBeVisible();
-  const invoicePane = page.getByRole("region", {
+  const invoicePane = page.getByRole("dialog", {
     name: `Rechnung RE-${number}`,
   });
   await expect(invoicePane).toContainText("119,00");
@@ -348,36 +348,29 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
 
-  // Eigener Link und „Verknüpft“: von der Rechnung zum Budgetposten springen.
+  // Eigener Link; von der Rechnung zum Budgetposten springen.
   await expect(page).toHaveURL(/\/budget\/rechnungen\/\d+\?jahr=\d{4}$/);
   await expect(
     invoicePane.getByRole("button", { name: "Link kopieren" }),
   ).toBeVisible();
-  await expect(
-    invoicePane
-      .getByRole("link", { name: `PDF von Rechnung RE-${number} öffnen` })
-      .first(),
-  ).toBeVisible();
   await invoicePane
-    .getByRole("region", { name: "Verknüpft" })
-    .getByRole("link", { name: new RegExp(`Posten ${number}$`) })
+    .getByRole("link", { name: `Posten ${number}`, exact: true })
     .first()
     .click();
   await expect(page).toHaveURL(/\/budget\/posten\/\d+\?jahr=\d{4}$/);
-  const linkedItem = page.getByRole("region", { name: `Posten ${number}` });
-  const itemLinks = linkedItem.getByRole("region", { name: "Verknüpft" });
+  const linkedItem = page.getByRole("dialog", { name: `Posten ${number}` });
   await expect(
-    itemLinks.getByRole("link", { name: `RE-${number}`, exact: true }),
+    linkedItem.getByRole("link", { name: `RE-${number}`, exact: true }).first(),
   ).toBeVisible();
   await expect(
-    itemLinks.getByRole("link", {
-      name: `PDF von Rechnung RE-${number} öffnen`,
-    }),
+    linkedItem
+      .getByRole("link", { name: `PDF von Rechnung RE-${number} öffnen` })
+      .first(),
   ).toBeVisible();
   // Der Link funktioniert auch direkt geöffnet.
   await page.reload();
   await expect(
-    page.getByRole("region", { name: `Posten ${number}` }),
+    page.getByRole("dialog", { name: `Posten ${number}` }),
   ).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
@@ -771,7 +764,7 @@ test("Rechnung aus einem Posten und aus der Auswahl erfassen", async ({
 
   // Am Posten: die Maske ist mit Partner, Posten und offenem Rest vorbelegt.
   await page.goto(`/budget/posten/${items[0].id}`);
-  const pane = page.getByRole("region", { name: `Wartung ${suffix}` });
+  const pane = page.getByRole("dialog", { name: `Wartung ${suffix}` });
   await pane.getByRole("button", { name: "Rechnung erfassen" }).click();
   const form = page.getByRole("dialog", { name: "Rechnung erfassen" });
   await expect(
@@ -835,6 +828,78 @@ test("Rechnung aus einem Posten und aus der Auswahl erfassen", async ({
   // Der erste Posten ist schon ganz erfasst: sein Betrag bleibt leer, mit Hinweis.
   await expect(form.getByText(/schon alles erfasst/)).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("Rechnungen im Blatt prüfen und nacheinander buchen", async ({ page }) => {
+  await loginAs(page, ["Budget.Editor"], "Ina Beispiel");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const create = async (path: string, data: object) => {
+    const response = await page.request.post(`/api/budget/${path}`, {
+      data,
+      headers,
+    });
+    expect(response.status()).toBe(201);
+    return response.json();
+  };
+  const account = await create("accounts", {
+    number: `B${suffix}`,
+    name: `Buchen ${suffix}`,
+    kind: "laufend",
+  });
+  const partner = await create("partners", { name: `Buchpartner ${suffix}` });
+  const item = await create("items", {
+    account_id: account.id,
+    partner_id: partner.id,
+    name: `Lizenzen ${suffix}`,
+    amount_cents: 200_000,
+  });
+  for (const number of ["A", "B"]) {
+    await create("invoices", {
+      invoicer_id: partner.id,
+      number: `${number}-${suffix}`,
+      invoice_date: new Date().toISOString().slice(0, 10),
+      lines: [{ item_id: item.id, net_cents: 100_000, tax_rate_bp: 1900 }],
+    });
+  }
+
+  await loginAs(page, ["Budget.Manager"], "Bodo Beispiel");
+  await page.goto("/budget/rechnungen");
+  await page.getByLabel("Suchen").fill(suffix);
+  await page.getByRole("button", { name: `B-${suffix}`, exact: true }).click();
+  const second = page.getByRole("dialog", { name: `Rechnung B-${suffix}` });
+  // Beide zu prüfenden Rechnungen zählen schon gegen den Plan.
+  await expect(second.getByText(/380,00.*über dem Plan/)).toBeVisible();
+  await expect(second.getByText("1 von 2")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await second.getByRole("button", { name: "Nächste" }).click();
+  await expect(
+    page.getByRole("dialog", { name: `Rechnung A-${suffix}` }),
+  ).toBeVisible();
+  // Beim Blättern geht der Fokus auf die Überschrift; von dort blättern die Pfeiltasten.
+  await expect(
+    page.getByRole("heading", { level: 2, name: `Rechnung A-${suffix}` }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await second.getByRole("button", { name: "Buchen und weiter" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("über dem Plan");
+  await confirmDialog(page, "Buchen");
+  const first = page.getByRole("dialog", { name: `Rechnung A-${suffix}` });
+  await expect(first).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: `Weiter mit A-${suffix}` }),
+  ).toBeInViewport();
+  await first.getByRole("button", { name: "Buchen", exact: true }).click();
+  await confirmDialog(page, "Buchen");
+  await expect(first.getByText("gebucht", { exact: true })).toBeVisible();
+
+  await first.getByRole("link", { name: `Lizenzen ${suffix}` }).click();
+  const sheet = page.getByRole("dialog", { name: `Lizenzen ${suffix}` });
+  await expect(sheet.getByText("über dem Plan")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(page).toHaveURL(/\/budget\/posten(\?|$)/);
 });
 
 test("Liegengebliebene Belege: je Posten eine Rechnung erfassen", async ({
