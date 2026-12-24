@@ -4,14 +4,14 @@
  */
 import { useEffect, useState, useRef } from "react";
 import { ApiError, errorText, formatDateTime } from "../../api";
-import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { SelectionBar, useSelection } from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
 import { ComboField, type ComboItem } from "../../components/ComboField";
-import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { ConfirmButton } from "../../components/ConfirmDialog";
 import { CopyButton } from "../../components/CopyButton";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
-import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { NameList } from "../../components/NameList";
@@ -130,7 +130,6 @@ export function AccountsPage({
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [reload, setReload] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
-  const [ask, confirmDialog] = useConfirm();
   const sortGroup = useSortGroup<AccountSort, AccountGroup>({
     storageKey: "werkbank-konten-ohne-stelle-ansicht",
     sorts: SORTS,
@@ -203,6 +202,24 @@ export function AccountsPage({
         }),
     );
   const [bulkOpen, setBulkOpen] = useState(false);
+  // Stand der gewählten Konten beim Öffnen: Ändert sie inzwischen jemand anderes, lässt der Server
+  // sie aus, auch wenn die Liste dahinter neu geladen hat
+  const [bulkSeen, setBulkSeen] = useState<Pick<BulkClassifyBody, "seen" | "suggested">>({
+    seen: {},
+    suggested: {},
+  });
+  const openBulk = () => {
+    const picked = items.filter((item) => selection.ids.includes(item.id));
+    setBulkSeen({
+      seen: Object.fromEntries(picked.map((item) => [item.id, item.classified_at])),
+      suggested: Object.fromEntries(
+        picked
+          .filter((item) => item.kind_id === null)
+          .map((item) => [item.id, item.suggestion?.kind_id ?? null]),
+      ),
+    });
+    setBulkOpen(true);
+  };
   const [bulkKind, setBulkKind] = useState(SUGGESTION);
   const [bulkReason, setBulkReason] = useState("");
   const [bulkPackage, setBulkPackage] = useState("");
@@ -216,27 +233,14 @@ export function AccountsPage({
     setBulkReason("");
     setBulkPackage("");
   };
-  const bulk = useBulkRun<BulkClassifyBody>({
-    preview: (body) =>
-      previewAccountBulk(body).then((result) => {
-        // Geht etwas nicht, ist die Liste vielleicht veraltet: im Hintergrund neu laden
-        if (result.groups.some((group) => group.kind === "nicht_moeglich")) {
-          setReload((value) => value + 1);
-        }
-        return result;
-      }),
-    apply: applyAccountBulk,
-    noun,
-    ask,
-    onMessage: setMessage,
-    onDone: () => {
-      selection.clear();
-      closeBulk();
-      setReload((value) => value + 1);
-    },
-    onExport: (ids) => void exportRows(ids),
-    failText: "Die Konten ließen sich nicht einordnen.",
-  });
+  const bulkBody: Omit<BulkClassifyBody, "reason"> = {
+    ids: selection.ids,
+    kind_id: bulkKind === SUGGESTION ? null : Number(bulkKind),
+    license_package_id: bulkPackage ? Number(bulkPackage) : null,
+    responsible_oid: bulkPerson?.oid ?? null,
+    recheck_on: bulkRecheck || null,
+    ...bulkSeen,
+  };
   // Blättern in der Reihenfolge, in der die Liste die Konten zeigt (auch gruppiert)
   const inListOrder = groupedBy(ordered, groupKey).flatMap((bucket) => bucket.rows);
   const review = useReviewSelection(inListOrder, (item) => String(item.id));
@@ -384,7 +388,6 @@ export function AccountsPage({
         }
       />
       <Feedback message={message} onClose={() => setMessage(null)} />
-      {confirmDialog}
       {failed && <p className="hint-box hint-bad">Die Konten ließen sich nicht laden.</p>}
       {!data && !failed && <p role="status">Wird geladen …</p>}
       {data && items.length === 0 && (
@@ -565,7 +568,7 @@ export function AccountsPage({
       )}
       {canEdit && (
         <SelectionBar selection={selection} total={matchingIds.length} noun={["Konto", "Konten"]}>
-          <button type="button" className="button button-primary" onClick={() => setBulkOpen(true)}>
+          <button type="button" className="button button-primary" onClick={openBulk}>
             Einordnen
           </button>
           <button
@@ -578,8 +581,7 @@ export function AccountsPage({
         </SelectionBar>
       )}
       {bulkOpen && selection.count > 0 && (
-        <FormDialog
-          narrow
+        <BulkDialog<BulkClassifyBody>
           title={`${noun(selection.count)} einordnen`}
           sub="Alles hier gilt für jedes gewählte Konto."
           dirty={
@@ -587,45 +589,31 @@ export function AccountsPage({
             [bulkReason, bulkPackage, bulkRecheck].some((value) => value !== "") ||
             bulkPerson !== null
           }
-          busy={bulk.busy}
-          onClose={closeBulk}
-          onSubmit={(event) => {
-            event.preventDefault();
-            bulk.run(
-              {
-                ids: selection.ids,
-                kind_id: bulkKind === SUGGESTION ? null : Number(bulkKind),
-                reason: bulkReason.trim(),
-                license_package_id: bulkPackage ? Number(bulkPackage) : null,
-                responsible_oid: bulkPerson?.oid ?? null,
-                recheck_on: bulkRecheck || null,
-                seen: Object.fromEntries(
-                  items
-                    .filter((item) => selection.ids.includes(item.id))
-                    .map((item) => [item.id, item.classified_at]),
-                ),
-                suggested: Object.fromEntries(
-                  items
-                    .filter((item) => selection.ids.includes(item.id) && item.kind_id === null)
-                    .map((item) => [item.id, item.suggestion?.kind_id ?? null]),
-                ),
-              },
-              {
-                title: `${noun(selection.count)} einordnen?`,
-                action: "{n} einordnen",
-                verb: "eingeordnet",
-              },
-            );
-          }}
-          actions={
-            <button
-              type="submit"
-              className="button button-primary"
-              disabled={bulk.busy || bulkReason.trim().length < 3}
-            >
-              Weiter zur Vorschau
-            </button>
+          body={bulkReason.trim().length < 3 ? null : { ...bulkBody, reason: bulkReason.trim() }}
+          // Der Grund ändert die Vorschau nicht, sie steht deshalb sofort da
+          previewBody={{ ...bulkBody, reason: "Vorschau" }}
+          preview={(body) =>
+            previewAccountBulk(body).then((result) => {
+              // Geht etwas nicht, ist die Liste vielleicht veraltet: im Hintergrund neu laden
+              if (result.groups.some((group) => group.kind === "nicht_moeglich")) {
+                setReload((value) => value + 1);
+              }
+              return result;
+            })
           }
+          apply={applyAccountBulk}
+          noun={noun}
+          action="{n} einordnen"
+          verb="eingeordnet"
+          onClose={closeBulk}
+          onDone={() => {
+            selection.clear();
+            closeBulk();
+            setReload((value) => value + 1);
+          }}
+          onMessage={setMessage}
+          onExport={(ids) => void exportRows(ids)}
+          failText="Die Konten ließen sich nicht einordnen."
         >
           <Field
             label="Art"
@@ -700,7 +688,7 @@ export function AccountsPage({
             Wirkt auf „Konten ohne Stelle“, die Aufgaben und mit gewollter Lizenz auf die geplanten
             Zahlen. In Entra ändert sich nichts.
           </p>
-        </FormDialog>
+        </BulkDialog>
       )}
       {review.current && (
         <AccountDetail

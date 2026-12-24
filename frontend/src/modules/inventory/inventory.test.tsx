@@ -195,7 +195,7 @@ describe("Hardware-Liste", () => {
     );
   });
 
-  it("fragt vor dem Anlegen mit Inventurnummer nach", async () => {
+  it("legt ein Gerät mit Inventurnummer ohne weitere Rückfrage an", async () => {
     const calls = stubFetch({
       "GET /api/inventory/hardware": { items: [], total: 0, kinds: [] },
       "GET /api/inventory/master-data": master,
@@ -216,13 +216,8 @@ describe("Hardware-Liste", () => {
       target: { value: " INV-24-0500 " },
     });
     fireEvent.click(screen.getByRole("button", { name: "Gerät anlegen" }));
-    expect(
-      await screen.findByRole("alertdialog", { name: "Inventurnummer INV-24-0500 eintragen?" }),
-    ).toBeTruthy();
-    expect(calls.some((call) => call.method === "POST")).toBe(false);
-
-    await confirmDialog("Gerät anlegen");
     await vi.waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     const post = calls.find((call) => call.method === "POST");
     expect(post?.body).toMatchObject({
       kind_id: 1,

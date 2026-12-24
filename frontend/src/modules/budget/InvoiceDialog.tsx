@@ -532,7 +532,7 @@ export function InvoiceDialog({
           )}
           <RequiredNote />
           <ErrorSummary problems={shown} />
-          <FormStep number={1} title="Angaben vom Beleg">
+          <FormStep title="Angaben vom Beleg">
             <div className="field-wide">
               <ListPicker
                 label="Rechnungssteller"
@@ -606,7 +606,7 @@ export function InvoiceDialog({
               )}
             </Field>
           </FormStep>
-          <FormStep number={2} title="Auf Budgetposten verteilen">
+          <FormStep title="Auf Budgetposten verteilen">
             {lines.map((line, index) => {
               const gross = lineGross(line);
               const extras = moreCount(line);

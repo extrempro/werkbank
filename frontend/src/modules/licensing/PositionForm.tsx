@@ -196,7 +196,7 @@ export function PositionForm({
       <ErrorSummary problems={problems} />
       <div className="lz-form-parts">
         <section aria-labelledby="lz-teil-stelle">
-          <h3 id="lz-teil-stelle">1 Stelle</h3>
+          <h3 id="lz-teil-stelle">Stelle</h3>
           {input("title", "Stelle", "lz-stelle", 120, { required: true })}
           <Field
             label="Abteilung"
@@ -231,7 +231,7 @@ export function PositionForm({
           {input("staff_group", "Beschäftigungsgruppe", "lz-beschaeftigung", 120)}
         </section>
         <section aria-labelledby="lz-teil-person">
-          <h3 id="lz-teil-person">2 Person</h3>
+          <h3 id="lz-teil-person">Person</h3>
           <PersonPicker
             id="lz-person"
             label="Person auf der Stelle"
@@ -269,7 +269,7 @@ export function PositionForm({
           <DevicesError error={leaving.error} reload={leaving.reload} />
         </section>
         <section aria-labelledby="lz-teil-lizenzen">
-          <h3 id="lz-teil-lizenzen">3 Lizenzen</h3>
+          <h3 id="lz-teil-lizenzen">Lizenzen</h3>
           <Field
             label="Basispaket"
             info={<InfoTip term="lizenzen.paket" />}

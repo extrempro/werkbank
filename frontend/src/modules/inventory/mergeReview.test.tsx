@@ -110,8 +110,11 @@ describe("Zusammenführung prüfen", () => {
     expect(
       within(sheet).getByRole("link", { name: "ST-012 Sachbearbeitung" }).getAttribute("href"),
     ).toBe("/m365/lizenzverwaltung/stellen?auswahl=112");
-    fireEvent.click(within(sheet).getByRole("radio", { name: /^Zusammenführen/ }));
-    fireEvent.click(within(sheet).getByRole("radio", { name: /ST-011/ }));
+    // Bei zwei Stellen ist mit einer Karte alles gesagt
+    const keep = within(sheet).getByRole("radio", { name: /^ST-011 behalten/ });
+    expect(keep.closest("label")).toHaveTextContent("ST-012 geht darin auf und wird gelöscht.");
+    fireEvent.click(keep);
+    expect(within(sheet).queryByLabelText("Welche Stelle geht darin auf?")).toBeNull();
     fireEvent.click(within(sheet).getByRole("button", { name: "Zusammenführen" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("ST-012 in ST-011 zusammenführen?");
@@ -167,12 +170,13 @@ describe("Zusammenführung prüfen", () => {
     const bar = screen.getByRole("region", { name: "Auswahl" });
     fireEvent.click(within(bar).getByRole("button", { name: "Bewusst so lassen" }));
     const form = within(screen.getByRole("dialog", { name: "Bewusst so lassen: 2 Vorgänge" }));
-    const keep = form.getByRole("button", { name: "Weiter zur Vorschau" });
+    // Die Vorschau steht sofort da, der Knopf braucht noch den Grund
+    const keep = await form.findByRole("button", { name: "2 Vorgänge so lassen" });
     expect(keep).toBeDisabled();
     fireEvent.change(form.getByLabelText(/Grund/), { target: { value: "Später klären" } });
+    expect(keep).toBeEnabled();
     fireEvent.click(keep);
-    const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "2 Vorgänge so lassen" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     await waitFor(() =>
       expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
         ids: [1, 2],
@@ -202,15 +206,12 @@ describe("Zusammenführung prüfen", () => {
     const bar = screen.getByRole("region", { name: "Auswahl" });
     fireEvent.click(within(bar).getByRole("button", { name: "Abteilung zuordnen" }));
     const form = within(screen.getByRole("dialog", { name: "Abteilung zuordnen: 2 Vorgänge" }));
-    const assign = form.getByRole("button", { name: "Weiter zur Vorschau" });
-    expect(assign).toBeDisabled();
+    expect(form.getByRole("button", { name: "zuordnen" })).toBeDisabled();
     fireEvent.change(form.getByLabelText(/Abteilung/), {
       target: { value: "4" },
     });
-    fireEvent.click(assign);
-    const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("betrifft keine Kostenstelle");
-    fireEvent.click(within(dialog).getByRole("button", { name: /zuordnen/ }));
+    expect(await form.findByText(/betrifft keine Kostenstelle/)).toBeTruthy();
+    fireEvent.click(form.getByRole("button", { name: "1 Vorgang zuordnen" }));
     await waitFor(() =>
       expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toEqual({
         ids: [1, 2],

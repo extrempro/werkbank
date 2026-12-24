@@ -1686,7 +1686,14 @@ describe("Verträge", () => {
     expect(summary()).toHaveTextContent("Steuersatz ist nicht lesbar");
     fireEvent.change(yearly.getByLabelText("Steuersatz (%)"), { target: { value: "7" } });
     fireEvent.change(form.getByLabelText(/^Beginn/), { target: { value: "2026-01-01" } });
+    // Verlängerung und Kündigungsfrist erst mit einem Laufzeitende
+    expect(form.queryByLabelText(/^Verlängert sich um/)).toBeNull();
+    expect(form.queryByLabelText(/^Kündigungsfrist/)).toBeNull();
+    const end = form.getByLabelText(/^Ende der Laufzeit/);
+    fireEvent.change(end, { target: { value: "2026-12-31" } });
     fireEvent.change(form.getByLabelText(/^Verlängert sich um/), { target: { value: "12" } });
+    // Fällt das Ende wieder weg, bleibt die Eingabe sichtbar und die Prüfung meldet sie
+    fireEvent.change(end, { target: { value: "" } });
     fireEvent.click(form.getByRole("button", { name: "Vertrag anlegen" }));
     expect(summary()).toHaveTextContent("nur bei einem Ende der Laufzeit");
 

@@ -508,7 +508,7 @@ function AssessmentForm({
           {aiError}
         </p>
       )}
-      <FormStep number={1} title="Bewertung">
+      <FormStep title="Bewertung">
         {textField(
           "summary",
           "Kurzfassung",
@@ -534,7 +534,7 @@ function AssessmentForm({
           ai?.training ?? null,
         )}
       </FormStep>
-      <FormStep number={2} title="Mitbestimmungsrelevant?">
+      <FormStep title="Mitbestimmungsrelevant?">
         <div className="form-wide form-field">
           <span className="ev-help-row">
             <span id={`${id}-cd-help`} className="form-hint">
@@ -592,7 +592,7 @@ function AssessmentForm({
         )}
         {textField("reason", "Begründung", reason, setReason)}
       </FormStep>
-      <FormStep number={3} title="Verknüpfte Einstellung" hint="optional">
+      <FormStep title="Verknüpfte Einstellung" hint="optional">
         <div className="form-wide form-field ev-field">
           <LookupPicker
             label="Einstellung aus der M365-Konfiguration"
@@ -612,7 +612,7 @@ function AssessmentForm({
           )}
         </div>
       </FormStep>
-      <FormStep number={4} title="Steckbrief und Rollout">
+      <FormStep title="Steckbrief und Rollout">
         <div className="form-wide form-field ev-field">
           <label htmlFor={`${id}-affected`} className="form-label">
             Betroffen

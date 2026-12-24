@@ -190,6 +190,10 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
   // Geprüft wird beim Absenden, danach bei jeder Änderung.
   const renewalMonths = wholeNumber(renewal);
   const noticeMonths = wholeNumber(notice);
+  // Beides gilt nur zu einem Laufzeitende; was schon eingetragen ist, bleibt immer sichtbar
+  const hasTerm = Boolean(
+    endsOn || renewal || notice || contract?.renewal_months || contract?.notice_months,
+  );
   const problems: Problem[] = [];
   if (!title.trim()) {
     problems.push({
@@ -311,7 +315,7 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
       <form className="detail-body settings-form budget-form" onSubmit={onSubmit} noValidate>
         <RequiredNote />
         <ErrorSummary problems={shown} />
-        <FormStep number={1} title="Vertrag und Partner">
+        <FormStep title="Vertrag und Partner">
           <Field
             label="Bezeichnung"
             id="vertrag-titel"
@@ -369,7 +373,7 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
             onChange={setDpa}
           />
         </FormStep>
-        <FormStep number={2} title="Kosten">
+        <FormStep title="Kosten">
           <div className="form-wide form-field">
             <span className="form-label" id="vertrag-turnus">
               Turnus
@@ -406,7 +410,7 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
               : "Fürs Budget zählt das Brutto."}
           </p>
         </FormStep>
-        <FormStep number={3} title="Laufzeit und Kündigung">
+        <FormStep title="Laufzeit und Kündigung">
           <Field
             label="Beginn"
             id="vertrag-beginn"
@@ -425,7 +429,11 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
           <Field
             label="Ende der Laufzeit"
             id="vertrag-ende"
-            hint="Leer lassen, wenn der Vertrag unbefristet ist."
+            hint={
+              hasTerm
+                ? "Leer lassen, wenn der Vertrag unbefristet ist."
+                : "Leer lassen, wenn der Vertrag unbefristet ist. Mit einem Ende kommen Verlängerung und Kündigungsfrist dazu."
+            }
             error={problemFor(shown, "vertrag-ende")}
           >
             {(control) => (
@@ -437,37 +445,41 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
               />
             )}
           </Field>
-          <Field
-            label="Verlängert sich um (Monate)"
-            id="vertrag-verlaengerung"
-            error={problemFor(shown, "vertrag-verlaengerung")}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                inputMode="numeric"
-                value={renewal}
-                onChange={(event) => setRenewal(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Kündigungsfrist">
-            {(control) => (
-              <select
-                {...control}
-                value={notice}
-                onChange={(event) => setNotice(event.target.value)}
+          {hasTerm && (
+            <>
+              <Field
+                label="Verlängert sich um (Monate)"
+                id="vertrag-verlaengerung"
+                error={problemFor(shown, "vertrag-verlaengerung")}
               >
-                <option value="">keine</option>
-                {noticeChoices.map((months) => (
-                  <option key={months} value={months}>
-                    {months === 1 ? "1 Monat" : `${months} Monate`} zum Laufzeitende
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    inputMode="numeric"
+                    value={renewal}
+                    onChange={(event) => setRenewal(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="Kündigungsfrist">
+                {(control) => (
+                  <select
+                    {...control}
+                    value={notice}
+                    onChange={(event) => setNotice(event.target.value)}
+                  >
+                    <option value="">keine</option>
+                    {noticeChoices.map((months) => (
+                      <option key={months} value={months}>
+                        {months === 1 ? "1 Monat" : `${months} Monate`} zum Laufzeitende
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            </>
+          )}
           {contract && (
             <Field label="Gekündigt zum" hint="Danach zählt das Soll nichts mehr.">
               {(control) => (
@@ -492,11 +504,7 @@ function ContractForm({ contract, partners, items, yearLabel, onSaved, onCancel 
             )}
           </Field>
         </FormStep>
-        <FormStep
-          number={4}
-          title={`Budgetposten (${itemIds.length} zugeordnet)`}
-          hint="freiwillig"
-        >
+        <FormStep title={`Budgetposten (${itemIds.length} zugeordnet)`} hint="freiwillig">
           <p className="small budget-muted form-wide">
             Der Vertrag wird den Posten nur zugeordnet. Ins Budget gehen seine Kosten über die
             Rechnungen auf diese Posten. Ein Posten hat höchstens einen Vertrag.

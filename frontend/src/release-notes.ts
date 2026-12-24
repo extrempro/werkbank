@@ -40,6 +40,67 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.323.0",
+    date: "2026-12-24",
+    summary: "Weniger Schritte in den Fenstern: weniger Rückfragen, Vorschau gleich dabei.",
+    sections: [
+      {
+        area: "Mehrere auf einmal bearbeiten",
+        entries: [
+          "Konten einordnen, Stellen bearbeiten, Personen austragen und bei „Zusammenführung prüfen“ Abteilungen zuordnen oder mehreres so lassen: Felder, Vorschau und Knopf stehen jetzt in einem Fenster. Die Vorschau rechnet mit, während du auswählst. Ein zweites Fenster zum Bestätigen gibt es nicht mehr.",
+        ],
+        images: [
+          {
+            file: "0.323.0-mehrere-vorher.webp",
+            label: "Vorher",
+            alt: "Fenster „2 Stellen bearbeiten“ nur mit Feld und Wert und dem Knopf „Vorschau und bestätigen“",
+          },
+          {
+            file: "0.323.0-mehrere-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Fenster mit der Vorschau unter den Feldern und dem Knopf „2 Stellen ändern“",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand › Vorgänge",
+        entries: [
+          "Jede Möglichkeit steht auf einer Karte, die sagt, was sie bewirkt. Nachgefragt wird nur noch, was sich nicht einfach zurücknehmen lässt.",
+          "Fehlt ein Gerät in NinjaOne, musterst du es direkt im Vorgang aus. Der Umweg über die Seite des Geräts entfällt.",
+          "Ist eine Person nicht mehr aktiv, bringt dich ein Knopf zu den Austritten.",
+          "„Ich übernehme“ steht nicht mehr im Fenster. Übernehmen kannst du Vorgänge weiter in der Liste über die Auswahl.",
+        ],
+        images: [
+          {
+            file: "0.323.0-vorgang-vorher.webp",
+            label: "Vorher",
+            alt: "Vorgang zu einem erfundenen neuen Gerät: Knöpfe mit kleinen „i“ und dem Knopf „Übernehmen und abschließen“",
+          },
+          {
+            file: "0.323.0-vorgang-nachher.webp",
+            label: "Nachher",
+            alt: "Derselbe Vorgang: jede Möglichkeit als Karte mit Erklärung, unten der Knopf „Ins Lager legen“",
+          },
+        ],
+      },
+      {
+        area: "Lizenzverwaltung › Zu klären",
+        entries: [
+          "Doppelte Stellen: Du wählst direkt, welche Stelle bleibt, zum Beispiel „ST-011 behalten“.",
+          "Abgleich mit Entra: Stimmt der Plan, klappst du links die Anleitung für Entra auf. Zu wählen ist dann nichts.",
+        ],
+      },
+      {
+        area: "Eingabemasken",
+        entries: [
+          "Vor den Abschnitten stehen keine Nummern mehr, wo die Reihenfolge egal ist, zum Beispiel bei Budgetposten, Rechnungen, Verträgen und Tickets.",
+          "Am Vertrag erscheinen Verlängerung und Kündigungsfrist erst, wenn ein Ende der Laufzeit eingetragen ist.",
+          "Ein neues Gerät mit Inventurnummer legst du ohne zusätzliche Rückfrage an.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.322.1",
     date: "2026-12-24",
     summary: "Nach dem Schließen eines Fensters bleibt die Seite stehen.",

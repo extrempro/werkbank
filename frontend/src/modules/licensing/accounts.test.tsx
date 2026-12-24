@@ -238,8 +238,9 @@ describe("Konten ohne Stelle", () => {
     fireEvent.click(screen.getByRole("button", { name: "Einordnen" }));
     const form = within(screen.getByRole("dialog", { name: "1 Konto einordnen" }));
     fireEvent.change(form.getByLabelText(/^Grund/), { target: { value: "Sammlung" } });
-    fireEvent.click(form.getByRole("button", { name: "Weiter zur Vorschau" }));
-    expect(await screen.findByText(/inzwischen geändert/)).toBeTruthy();
+    expect(await form.findByText(/inzwischen geändert/)).toBeTruthy();
+    expect(form.getByText("Dabei ändert sich nichts.")).toBeTruthy();
+    expect(form.getByRole("button", { name: "einordnen" })).toBeDisabled();
     const post = calls.find((call) => call.method === "POST");
     expect(post?.body).toMatchObject({ ids: [2], seen: { "2": "2026-12-01T08:00:00.123456Z" } });
     // Die veraltete Liste lädt im Hintergrund neu
@@ -311,16 +312,13 @@ describe("Konten ohne Stelle", () => {
     fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
     fireEvent.click(screen.getByRole("button", { name: "Einordnen" }));
     const form = within(screen.getByRole("dialog", { name: "3 Konten einordnen" }));
-    expect(form.getByRole("button", { name: "Weiter zur Vorschau" })).toHaveProperty(
-      "disabled",
-      true,
-    );
+    expect(await form.findByRole("button", { name: "2 Konten einordnen" })).toBeDisabled();
     fireEvent.change(form.getByLabelText(/^Grund/), { target: { value: "Nach Muster" } });
     fireEvent.change(form.getByLabelText(/^Erneut prüfen am/), { target: { value: "2027-06-01" } });
-    fireEvent.click(form.getByRole("button", { name: "Weiter zur Vorschau" }));
-    const confirm = within(await screen.findByRole("alertdialog"));
-    expect(confirm.getByText(/kein Vorschlag/)).toBeTruthy();
-    fireEvent.click(confirm.getByRole("button", { name: "2 Konten einordnen" }));
+    expect(form.getByText(/kein Vorschlag/)).toBeTruthy();
+    // Nach einer Änderung erst wieder, wenn die neue Vorschau da ist
+    expect(form.getByRole("button", { name: "einordnen" })).toBeDisabled();
+    fireEvent.click(await form.findByRole("button", { name: "2 Konten einordnen" }));
     await screen.findByText("2 Konten eingeordnet, 1 übersprungen.");
     expect(calls.find((call) => call.url.endsWith("/bulk/apply"))?.body).toMatchObject({
       ids: [1, 3, 2],

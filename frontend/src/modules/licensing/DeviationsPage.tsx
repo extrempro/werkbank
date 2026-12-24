@@ -549,79 +549,21 @@ function DeviationDetail({
     label: fix.label,
     hint:
       fix.action === "aus_kontingent"
-        ? "Die Person soll nicht mehr im Kontingent stehen."
-        : "Entra stimmt, der Plan war veraltet.",
+        ? `${item.subject} ist danach ${fix.after}. Der Platz wird frei, die Stelle bleibt.`
+        : `Entra stimmt. Danach plant die Stelle „${fix.after}“.`,
     body: (
-      <>
-        <p className="form-effect">
-          {fix.action === "aus_kontingent"
-            ? `${item.subject} ist danach ${fix.after}. Der Platz wird frei, die Stelle bleibt.`
-            : `Danach plant die Stelle „${fix.after}“.`}{" "}
-          In Entra ändert sich nichts.
-        </p>
-        <WindowActions>
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={busy}
-            onClick={() => run(() => fixDeviation(item, fix), "Plan angepasst.", false)}
-          >
-            Plan anpassen
-          </button>
-        </WindowActions>
-      </>
+      <WindowActions>
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={busy}
+          onClick={() => run(() => fixDeviation(item, fix), "Plan angepasst.", false)}
+        >
+          Plan anpassen
+        </button>
+      </WindowActions>
     ),
   }));
-  if (showEntra) {
-    choices.push({
-      value: "entra",
-      label: "Der Plan stimmt, ich ändere Entra",
-      hint: "Beim nächsten Abgleich ist die Abweichung weg.",
-      body: (
-        <>
-          <p>
-            Die Werkbank schreibt nichts in Entra. Nimm die Person im Entra Admin Center in die
-            Gruppe auf bzw. aus ihr heraus.
-          </p>
-          <ul className="review-copy">
-            {item.person_upn && (
-              <li>
-                Anmeldename: <code>{item.person_upn}</code>{" "}
-                <CopyButton value={item.person_upn} label="Anmeldename kopieren" />
-              </li>
-            )}
-            {[
-              ...missing.map((group) => ({ group, add: true })),
-              ...extra.map((group) => ({ group, add: false })),
-            ].map(({ group, add }) => (
-              <li key={`${add}-${group.package_id}`}>
-                {add ? "Aufnehmen in" : "Herausnehmen aus"}{" "}
-                <strong>{group.group_name || group.package_name}</strong>{" "}
-                <CopyButton
-                  value={group.group_name || group.package_name}
-                  label="Gruppennamen kopieren"
-                />{" "}
-                <a
-                  href={`${ENTRA_GROUP_URL}${group.group_oid}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  In Entra öffnen
-                </a>
-              </li>
-            ))}
-          </ul>
-          {review.next && (
-            <WindowActions>
-              <button type="button" className="button button-primary" onClick={review.next}>
-                Weiter zur nächsten
-              </button>
-            </WindowActions>
-          )}
-        </>
-      ),
-    });
-  }
   const hasFacts = Boolean(item.person_oid || item.position || item.quota_name);
   return (
     <ReviewDialog
@@ -717,7 +659,46 @@ function DeviationDetail({
         onReopen: () => run(() => reopenDeviation(item.key), "Wieder offen.", true),
       }}
     >
-      {canEdit && !item.accepted && choices.length === 0 && (
+      {canEdit && !item.accepted && showEntra && (
+        <details className="budget-more">
+          <summary>Der Plan stimmt? So änderst du Entra</summary>
+          <div className="budget-more-body">
+            <p>
+              Die Werkbank schreibt nichts in Entra. Ändere die Gruppen im Entra Admin Center, beim
+              nächsten Abgleich ist die Abweichung weg.
+            </p>
+            <ul className="review-copy">
+              {item.person_upn && (
+                <li>
+                  Anmeldename: <code>{item.person_upn}</code>{" "}
+                  <CopyButton value={item.person_upn} label="Anmeldename kopieren" />
+                </li>
+              )}
+              {[
+                ...missing.map((group) => ({ group, add: true })),
+                ...extra.map((group) => ({ group, add: false })),
+              ].map(({ group, add }) => (
+                <li key={`${add}-${group.package_id}`}>
+                  {add ? "Aufnehmen in" : "Herausnehmen aus"}{" "}
+                  <strong>{group.group_name || group.package_name}</strong>{" "}
+                  <CopyButton
+                    value={group.group_name || group.package_name}
+                    label="Gruppennamen kopieren"
+                  />{" "}
+                  <a
+                    href={`${ENTRA_GROUP_URL}${group.group_oid}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    In Entra öffnen
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
+      )}
+      {canEdit && !item.accepted && choices.length === 0 && !showEntra && (
         <p>
           Für diese Art gibt es keine Korrektur auf Knopfdruck.{" "}
           <Link to={deviationHref(item)}>

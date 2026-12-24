@@ -212,10 +212,12 @@ test("Liste, Fenster und Einordnen, auch für mehrere", async ({ page }) => {
     .getByRole("button", { name: "Einordnen" })
     .click();
   const bulk = page.getByRole("dialog", { name: "1 Konto einordnen" });
+  // Vorschau im selben Fenster; der Knopf braucht noch den Grund
+  const run = bulk.getByRole("button", { name: "1 Konto einordnen" });
+  await expect(run).toBeDisabled();
   await bulk.getByLabel(/^Grund/).fill("Nach Namensmuster");
   await expectNoA11yViolations(page);
-  await bulk.getByRole("button", { name: "Weiter zur Vorschau" }).click();
-  await confirmDialog(page, "1 Konto einordnen", true);
+  await run.click();
   await expect(
     page.getByRole("status").filter({ hasText: "1 Konto eingeordnet." }),
   ).toBeVisible();

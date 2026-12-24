@@ -1,4 +1,4 @@
-import { Field } from "../../components/Field";
+import { ErrorSummary, Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
@@ -11,6 +11,14 @@ import { useReviewSelection, type ReviewSelection } from "../../components/Revie
 import { EXITS_PATH } from "../../navigation";
 import { MoreButton, useDebounced, usePagedList } from "./paged";
 import { EventList } from "./parts";
+import {
+  emptyRetire,
+  retireConfirm,
+  RetireFields,
+  retireInput,
+  retireProblems,
+  type RetireDraft,
+} from "./RetireFields";
 import {
   addCaseNote,
   applyCaseBulk,
@@ -25,25 +33,26 @@ import {
   decisionOptions,
   fetchCase,
   fetchCases,
+  fetchMasterData,
   fetchSyncStatus,
   formatDate,
   formatDay,
-  groupOptions,
   hardwarePath,
   INVENTORY_EDITOR_ROLE,
   loanPath,
   positionPath,
   ninjaFactRows,
   runSyncNow,
-  setCaseStatus,
-  takeCase,
   today,
   type Case,
   type CaseFilter,
   type CaseKind,
   type CaseSummary,
   type DecisionInput,
+  type DecisionOption,
   type LookupItem,
+  type LookupKind,
+  type MasterData,
   type SyncStatus,
 } from "./api";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -142,189 +151,171 @@ function SyncBar({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-/** Entscheidung für einen offenen Vorgang; Zusatzfelder je nach Auswahl. */
-function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => void }) {
-  const options = decisionOptions(entry);
-  const [choice, setChoice] = useState("");
-  // Erklärung zu einer Möglichkeit: per „i“ oder für die gewählte
-  const [info, setInfo] = useState<string | null>(null);
-  const hintId = useId();
+/** Was eine Entscheidung zusätzlich braucht: Suche nach Stelle, Arbeitsplatz, Raum oder Gerät. */
+const TARGETS: Record<
+  string,
+  {
+    kind: LookupKind;
+    label: string;
+    placeholder: string;
+    missing: string;
+    key: keyof DecisionInput;
+  }
+> = {
+  stelle: {
+    kind: "position",
+    label: "Stelle",
+    placeholder: "Nummer, Stelle, Person oder Abteilung …",
+    missing: "Bitte wähle eine Stelle.",
+    key: "position_id",
+  },
+  arbeitsplatz: {
+    kind: "workplace",
+    label: "Arbeitsplatz",
+    placeholder: "Nummer, Raum oder Person …",
+    missing: "Bitte wähle einen Arbeitsplatz.",
+    key: "workplace_id",
+  },
+  lager: {
+    kind: "room",
+    label: "Raum (freiwillig)",
+    placeholder: "Raum, Etage oder Standort …",
+    missing: "",
+    key: "room_id",
+  },
+  gleich: {
+    kind: "hardware",
+    label: "Vorhandenes Gerät",
+    placeholder: "Name, Hostname, Seriennummer oder Inventurnummer …",
+    missing: "Bitte wähle das vorhandene Gerät.",
+    key: "hardware_id",
+  },
+};
+
+/** Vorbelegung: das vermutlich gleiche Gerät bzw. der Arbeitsplatz des Rechners am Monitor. */
+function suggestedTarget(entry: Case, decision: string): LookupItem | null {
+  if (decision === "gleich" && entry.hint) {
+    const hint = entry.hint;
+    return {
+      id: hint.id,
+      label: hint.name,
+      detail: [hint.hostname, hint.serial ? `SN ${hint.serial}` : ""].filter(Boolean).join(" · "),
+    };
+  }
+  const workplace = entry.facts.suggest_workplace_id;
+  if (decision === "arbeitsplatz" && entry.kind === "monitor" && workplace) {
+    return {
+      id: workplace,
+      label: `Arbeitsplatz von ${entry.facts.host ?? "dem Rechner"}`,
+      detail: "Vorschlag: dort steht der Rechner, an dem der Monitor hängt",
+    };
+  }
+  return null;
+}
+
+/** Felder und Knopf einer Möglichkeit. Nur was sich nicht einfach zurücknehmen lässt, fragt nach. */
+function Decision({
+  entry,
+  option,
+  onDone,
+}: {
+  entry: Case;
+  option: DecisionOption;
+  onDone: (next: Case) => void;
+}) {
   const formId = useId();
-  // Gewählte Stelle, Arbeitsplatz, Raum oder Gerät (Auswahl mit Suche)
-  const [target, setTarget] = useState<LookupItem | null>(null);
+  const field = TARGETS[option.id];
+  const [target, setTarget] = useState<LookupItem | null>(() => suggestedTarget(entry, option.id));
   const [dueOn, setDueOn] = useState("");
+  const device =
+    option.id === "ausgemustert" && entry.hardware?.status !== "ausgemustert"
+      ? entry.hardware
+      : null;
+  const [retire, setRetire] = useState<RetireDraft>(emptyRetire);
+  const [reasons, setReasons] = useState<MasterData["reasons"] | null>(null);
+  const [tried, setTried] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ask, confirmDialog] = useConfirm();
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!choice) {
-      setError("Bitte wähle eine Entscheidung.");
+  const needsReasons = device !== null;
+  useEffect(() => {
+    if (!needsReasons) {
       return;
     }
-    const body: DecisionInput = { decision: choice };
-    if (choice === "stelle" || choice === "arbeitsplatz" || choice === "gleich") {
-      if (!target) {
-        setError(
-          choice === "stelle"
-            ? "Bitte wähle eine Stelle."
-            : choice === "arbeitsplatz"
-              ? "Bitte wähle einen Arbeitsplatz."
-              : "Bitte wähle das vorhandene Gerät.",
-        );
-        return;
-      }
-      if (choice === "stelle") {
-        body.position_id = target.id;
-      } else if (choice === "arbeitsplatz") {
-        body.workplace_id = target.id;
-      } else {
-        body.hardware_id = target.id;
-      }
+    let active = true;
+    fetchMasterData().then(
+      (master) => active && setReasons(master.reasons),
+      (problem: unknown) =>
+        active && setError(errorText(problem, "Die Gründe konnten nicht geladen werden.")),
+    );
+    return () => {
+      active = false;
+    };
+  }, [needsReasons]);
+  const hasStorage = device?.has_storage ?? false;
+  const problems = tried && device ? retireProblems(retire, hasStorage) : [];
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const body: DecisionInput = { decision: option.id };
+    if (field && target) {
+      Object.assign(body, { [field.key]: target.id });
+    } else if (field?.missing) {
+      setError(field.missing);
+      return;
     }
-    if (choice === "lager" && target) {
-      body.room_id = target.id;
-    }
-    if (choice === "verlaengert") {
+    if (option.id === "verlaengert") {
       if (!dueOn || dueOn < today()) {
         setError("Bitte wähle ein neues Rückgabedatum ab heute.");
         return;
       }
       body.due_on = dueOn;
     }
-    const option = options.find((item) => item.id === choice);
-    setError(null);
-    ask(
-      {
-        title: `${option?.label ?? "Entscheidung"}?`,
-        text: `${option?.hint ?? ""} ${choice === "pruefen" ? "Der Vorgang bleibt offen." : "Danach ist der Vorgang abgeschlossen."}`.trim(),
-        action: choice === "pruefen" ? "Übernehmen" : "Abschließen",
-      },
-      () => {
-        setBusy(true);
-        return decideCase(entry.id, body).then(onDone, (problem: unknown) => {
-          setError(errorText(problem, "Die Entscheidung konnte nicht gespeichert werden."));
-          setBusy(false);
-        });
-      },
-    );
-  };
-
-  const hinted = options.find((option) => option.id === (info ?? choice));
-  const suggested = entry.facts.suggest_workplace_id;
-  const pick = (id: string) => {
-    setChoice(id);
-    setInfo(null);
-    setError(null);
-    if (id === "gleich" && entry.hint) {
-      const hint = entry.hint;
-      setTarget({
-        id: hint.id,
-        label: hint.name,
-        detail: [hint.hostname, hint.serial ? `SN ${hint.serial}` : ""].filter(Boolean).join(" · "),
-      });
-    } else if (id === "arbeitsplatz" && entry.kind === "monitor" && suggested) {
-      setTarget({
-        id: suggested,
-        label: `Arbeitsplatz von ${entry.facts.host ?? "dem Rechner"}`,
-        detail: "Vorschlag: dort steht der Rechner, an dem der Monitor hängt",
-      });
-    } else {
-      setTarget(null);
+    if (device) {
+      setTried(true);
+      const input = retireInput(retire, hasStorage);
+      if (!input) {
+        return;
+      }
+      body.retire = input;
     }
+    setError(null);
+    const save = () => {
+      setBusy(true);
+      return decideCase(entry.id, body).then(onDone, (problem: unknown) => {
+        setError(errorText(problem, "Die Entscheidung konnte nicht gespeichert werden."));
+        setBusy(false);
+      });
+    };
+    if (!option.confirm) {
+      void save();
+      return;
+    }
+    const question = device
+      ? retireConfirm(device.name)
+      : {
+          title: `${option.label}?`,
+          text: `${option.hint} Danach ist der Vorgang abgeschlossen.`,
+        };
+    ask({ ...question, action: option.action }, save);
   };
 
   return (
-    <form
-      id={formId}
-      className="settings-form form-stack case-decision"
-      onSubmit={onSubmit}
-      noValidate
-    >
-      <fieldset className="seg-field">
-        <legend>
-          {entry.kind === "neu"
-            ? "Was soll mit dem Gerät passieren?"
-            : entry.kind === "monitor"
-              ? "Wo gehört der Monitor hin?"
-              : entry.kind === "rueckgabe"
-                ? "Wie sind die Geräte zurückgekommen?"
-                : entry.kind === "ueberfaellig"
-                  ? "Wie geht es mit dem Verleih weiter?"
-                  : "Was ist mit dem Gerät?"}
-        </legend>
-        {groupOptions(options).map((group) => (
-          <div
-            key={group.title || "alle"}
-            className="case-option-group"
-            role={group.title ? "group" : undefined}
-            aria-label={group.title || undefined}
-          >
-            {group.title && (
-              <span className="case-option-group-title" aria-hidden="true">
-                {group.title}
-              </span>
-            )}
-            <div className="case-options">
-              {group.options.map((option) => (
-                <span key={option.id} className="case-option-wrap" data-abstand="verbunden">
-                  <button
-                    type="button"
-                    className="case-option"
-                    aria-pressed={choice === option.id}
-                    onClick={() => pick(option.id)}
-                  >
-                    {option.label}
-                  </button>
-                  <button
-                    type="button"
-                    className="case-info"
-                    aria-label={`Erklärung zu „${option.label}“`}
-                    aria-expanded={info === option.id}
-                    aria-controls={hintId}
-                    onClick={() => setInfo(info === option.id ? null : option.id)}
-                  >
-                    i
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
-        ))}
-        {hinted && (
-          <p id={hintId} className="small case-option-hint">
-            <strong>{hinted.label}:</strong> {hinted.hint}
-          </p>
-        )}
-      </fieldset>
-      {choice === "stelle" && (
+    <form id={formId} className="settings-form form-stack" onSubmit={onSubmit} noValidate>
+      {field && (
         <LookupPicker
-          kind="position"
-          label="Stelle"
-          placeholder="Nummer, Stelle, Person oder Abteilung …"
+          kind={field.kind}
+          computers={option.id === "gleich"}
+          label={field.label}
+          placeholder={field.placeholder}
           value={target}
-          onChange={setTarget}
+          onChange={(next) => {
+            setTarget(next);
+            setError(null);
+          }}
         />
       )}
-      {choice === "arbeitsplatz" && (
-        <LookupPicker
-          kind="workplace"
-          label="Arbeitsplatz"
-          placeholder="Nummer, Raum oder Person …"
-          value={target}
-          onChange={setTarget}
-        />
-      )}
-      {choice === "lager" && (
-        <LookupPicker
-          kind="room"
-          label="Raum (freiwillig)"
-          placeholder="Raum, Etage oder Standort …"
-          value={target}
-          onChange={setTarget}
-        />
-      )}
-      {choice === "verlaengert" && (
+      {option.id === "verlaengert" && (
         <Field label="Neues Rückgabedatum">
           {(control) => (
             <input
@@ -337,22 +328,18 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
           )}
         </Field>
       )}
-      {choice === "gleich" && (
-        <LookupPicker
-          kind="hardware"
-          computers
-          label="Vorhandenes Gerät"
-          placeholder="Name, Hostname, Seriennummer oder Inventurnummer …"
-          value={target}
-          onChange={setTarget}
-        />
-      )}
-      {choice === "ausgemustert" && entry.hardware && entry.hardware.status !== "ausgemustert" && (
-        <p className="hint-box hint-warn">
-          Das Gerät ist noch im Bestand.{" "}
-          <Link to={hardwarePath(entry.hardware.id)}>Gerät öffnen und ausmustern</Link>, danach hier
-          abschließen.
-        </p>
+      {device && (
+        <>
+          <ErrorSummary problems={problems} />
+          <RetireFields
+            draft={retire}
+            onChange={setRetire}
+            reasons={reasons ?? []}
+            hasStorage={hasStorage}
+            problems={problems}
+            disabled={busy}
+          />
+        </>
       )}
       {error && (
         <p role="alert" className="hint-box hint-bad">
@@ -360,8 +347,13 @@ function DecisionForm({ entry, onDone }: { entry: Case; onDone: (next: Case) => 
         </p>
       )}
       <WindowActions>
-        <button type="submit" form={formId} className="button button-primary" disabled={busy}>
-          {choice === "pruefen" ? "Übernehmen" : "Übernehmen und abschließen"}
+        <button
+          type="submit"
+          form={formId}
+          className="button button-primary"
+          disabled={busy || (needsReasons && reasons === null)}
+        >
+          {option.action}
         </button>
       </WindowActions>
       {confirmDialog}
@@ -444,8 +436,6 @@ function CaseSheet({
 }) {
   const [entry, setEntry] = useState<Case | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-
   useEffect(() => {
     let active = true;
     fetchCase(caseId).then(
@@ -461,7 +451,6 @@ function CaseSheet({
   const shown = entry && entry.id === caseId ? entry : null;
   const update = (next: Case) => {
     setEntry(next);
-    setNotice(null);
     onChanged();
   };
   const nav = {
@@ -478,7 +467,6 @@ function CaseSheet({
         label="Vorgang"
         title="Vorgang"
         {...nav}
-        question="Entscheidung"
         decide={canEdit && !failed ? <p role="status">Wird geladen …</p> : undefined}
       >
         {failed ? (
@@ -614,50 +602,28 @@ function CaseSheet({
           )}
         </>
       }
-      question="Entscheidung"
+      question={shown.kind === "person_inaktiv" ? "Wie geht es weiter?" : undefined}
       decide={
-        canEdit && open ? (
+        canEdit && open && shown.kind === "person_inaktiv" ? (
           <>
-            <Feedback
-              message={notice ? { kind: "alert", text: notice } : null}
-              onClose={() => setNotice(null)}
-            />
-            <div className="actions">
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() =>
-                  takeCase(shown.id).then(update, (problem: unknown) =>
-                    setNotice(errorText(problem, "Das hat nicht geklappt.")),
-                  )
-                }
-              >
-                Ich übernehme
-              </button>
-              {shown.status === "arbeit" && (
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() =>
-                    setCaseStatus(shown.id, "neu").then(update, (problem: unknown) =>
-                      setNotice(errorText(problem, "Das hat nicht geklappt.")),
-                    )
-                  }
-                >
-                  Zurück auf „Neu“
-                </button>
-              )}
-            </div>
-            {shown.kind === "person_inaktiv" ? (
-              <p>
-                Hier ist nichts mehr zu entscheiden, es geht unter{" "}
-                <Link to={EXITS_PATH}>Austritte</Link> weiter.
-              </p>
-            ) : (
-              <DecisionForm key={shown.id} entry={shown} onDone={onDecided} />
-            )}
+            <p>Die Rückgabe der Geräte und die Stelle klärst du beim Austritt der Person.</p>
+            <WindowActions>
+              <Link to={EXITS_PATH} className="button button-primary">
+                Zu den Austritten
+              </Link>
+            </WindowActions>
           </>
         ) : undefined
+      }
+      choices={
+        canEdit && open
+          ? decisionOptions(shown).map((option) => ({
+              value: option.id,
+              label: option.label,
+              hint: option.hint,
+              body: <Decision entry={shown} option={option} onDone={onDecided} />,
+            }))
+          : []
       }
       history={
         <>

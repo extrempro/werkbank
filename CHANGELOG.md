@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.323.0] – 2026-12-24
+
+### Hinzugefügt
+
+- **IT-Bestand › Vorgänge:** „Gerät fehlt“ mustert das Gerät direkt im Fenster aus (`retire` in `POST /api/inventory/cases/{id}/decide`, dieselben Prüfungen wie am Gerät).
+
+### Geändert
+
+- **Mehrere bearbeiten:** Konten einordnen, Stellen bearbeiten, Person austragen, Vorgänge der Zusammenführung bewusst so lassen und Abteilung zuordnen zeigen Felder und Vorschau in einem Fenster mit einem Knopf (`components/BulkDialog.tsx`), ohne zweites Fenster zum Bestätigen.
+- **IT-Bestand › Vorgänge:** Möglichkeiten als Karten, ohne „Ich übernehme“ und „Zurück auf Neu“ im Fenster; Rückfrage nur bei Entscheidungen, die sich nicht einfach zurücknehmen lassen. „Person nicht mehr aktiv“ führt zu den Austritten.
+- **Zusammenführung prüfen:** Die Karten nennen direkt, welche Stelle bleibt.
+- **Abgleich mit Entra:** „Der Plan stimmt, ich ändere Entra“ ist eine Anleitung zum Aufklappen statt einer Wahl.
+- **Masken:** keine Nummern vor den Abschnitten bei Budgetposten, Rechnung, Vertrag, Stelle, Neuerung und Ticket. Am Vertrag erscheinen Verlängerung und Kündigungsfrist mit dem Laufzeitende. Ein neues Gerät mit Inventurnummer fragt nicht mehr nach.
+
 ## [0.322.1] – 2026-12-24
 
 ### Behoben

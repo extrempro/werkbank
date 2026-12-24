@@ -27,12 +27,14 @@ from werkbank.modules.inventory.api import (
     EventOut,
     ObjectId,
     Reader,
+    RetireIn,
     _audit,
     _holder,
     _room,
     add_event,
     holder_label,
     place_label,
+    retire,
     single_line,
 )
 from werkbank.modules.inventory.loans import CASE_OVERDUE, CASE_RETURN, set_due
@@ -156,6 +158,8 @@ class HardwareRef(BaseModel):
     hostname: str
     serial: str
     status: str
+    # Beim Ausmustern muss bestätigt sein, dass der Datenträger gelöscht ist
+    has_storage: bool
 
 
 class CaseOut(CaseSummary):
@@ -206,6 +210,8 @@ class DecisionIn(BaseModel):
     hardware_id: int | None = Field(default=None, ge=1)
     # bei „verlaengert“: neues Rückgabedatum
     due_on: date | None = None
+    # bei „ausgemustert“: Angaben, wenn das Gerät noch im Bestand ist
+    retire: RetireIn | None = None
 
 
 class SyncRunOut(BaseModel):
@@ -259,8 +265,14 @@ def _ref(db: Session, hardware_id: int | None) -> HardwareRef | None:
     row = db.get(InventoryHardware, hardware_id)
     if row is None:
         return None
+    kind = db.get(InventoryKind, row.kind_id)
     return HardwareRef(
-        id=row.id, name=row.name, hostname=row.hostname, serial=row.serial, status=row.status
+        id=row.id,
+        name=row.name,
+        hostname=row.hostname,
+        serial=row.serial,
+        status=row.status,
+        has_storage=bool(kind and kind.has_storage),
     )
 
 
@@ -767,9 +779,12 @@ def decide_case(
         linked = db.get(InventoryHardware, row.hardware_id) if row.hardware_id else None
         if body.decision == "ausgemustert":
             if linked is not None and linked.status != STATUS_RETIRED:
-                raise _conflict(
-                    "Bitte mustere das Gerät zuerst aus (mit Grund, Verbleib und Datenträger)."
-                )
+                if body.retire is None:
+                    raise _conflict(
+                        "Das Gerät ist noch im Bestand. Bitte gib Grund, Verbleib und Datum an."
+                    )
+                retire(db, request, user, linked, body.retire)
+                details["geraet"] = linked.id
             _close(db, user, row, "ausgemustert", "Entschieden: Gerät ist ausgemustert")
         elif body.decision == "verloren":
             if linked is not None:

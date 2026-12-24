@@ -27,26 +27,24 @@ import {
   retireHardware,
   setInventoryNo,
   SOURCE_LABELS,
-  today,
   updateHardware,
   WHEREABOUTS_LABELS,
   workplacePath,
   type Hardware,
   type HardwareTab,
   type MasterData,
-  type Whereabouts,
   locationItem,
 } from "./api";
 import { deviceInput, DeviceFormFields, deviceProblems, type DeviceFields } from "./HardwarePage";
+import { ErrorSummary, Field, RequiredNote } from "../../components/Field";
 import {
-  ErrorSummary,
-  Field,
-  problemFor,
-  RequiredNote,
-  Segmented,
-  type Problem,
-} from "../../components/Field";
-import { ListChoice } from "../../components/ListChoice";
+  emptyRetire,
+  retireConfirm,
+  RetireFields,
+  retireInput,
+  retireProblems,
+  type RetireDraft,
+} from "./RetireFields";
 import { LocationPanel, PlaceLine } from "./PlaceInfo";
 import { WarrantyPanel } from "./Warranty";
 import { Feedback } from "../../components/Feedback";
@@ -213,65 +211,27 @@ function RetireForm({
   master: MasterData;
   onDone: (next: Hardware | null) => void;
 }) {
-  const [reasonId, setReasonId] = useState("");
-  const [whereabouts, setWhereabouts] = useState<Whereabouts | "">("");
-  const [day, setDay] = useState(today());
-  const [wiped, setWiped] = useState(false);
-  const [note, setNote] = useState("");
+  const [draft, setDraft] = useState<RetireDraft>(emptyRetire);
   const [ask, dialog] = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
-  const all: Problem[] = [];
-  if (!reasonId) {
-    all.push({ id: "ausmustern-grund", label: "Grund", text: "Wähle einen Grund." });
-  }
-  if (!whereabouts) {
-    all.push({ id: "ausmustern-verbleib", label: "Verbleib", text: "Wähle den Verbleib." });
-  }
-  if (!day) {
-    all.push({ id: "ausmustern-datum", label: "Datum", text: "Trag ein Datum ein." });
-  }
-  if (device.has_storage && !wiped) {
-    all.push({
-      id: "ausmustern-geloescht",
-      label: "Datenträger",
-      text: "Bestätige, dass der Datenträger gelöscht oder vernichtet ist.",
-    });
-  }
-  const problems = tried ? all : [];
+  const problems = tried ? retireProblems(draft, device.has_storage) : [];
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setTried(true);
-    if (all.length > 0) {
+    const body = retireInput(draft, device.has_storage);
+    if (!body) {
       return;
     }
     setError(null);
-    ask(
-      {
-        title: `„${device.name}“ ausmustern?`,
-        text: "Das Gerät verschwindet aus der Liste „Im Bestand“ und bleibt mit seinem Verlauf unter „Ausgemustert“ erhalten.",
-        action: "Ausmustern",
-      },
-      save,
-    );
-  };
-
-  const save = () => {
-    if (!whereabouts) {
-      return;
-    }
-    setBusy(true);
-    return retireHardware(device.id, {
-      reason_id: Number(reasonId),
-      whereabouts,
-      retired_on: day,
-      wiped: device.has_storage ? wiped : false,
-      note: note.trim(),
-    }).then(onDone, (problem: unknown) => {
-      setError(errorText(problem, "Das Gerät konnte nicht ausgemustert werden."));
-      setBusy(false);
+    ask({ ...retireConfirm(device.name), action: "Ausmustern" }, () => {
+      setBusy(true);
+      return retireHardware(device.id, body).then(onDone, (problem: unknown) => {
+        setError(errorText(problem, "Das Gerät konnte nicht ausgemustert werden."));
+        setBusy(false);
+      });
     });
   };
 
@@ -279,74 +239,14 @@ function RetireForm({
     <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
       <RequiredNote />
       <ErrorSummary problems={problems} />
-      <div className="form-grid">
-        <ListChoice
-          label="Grund"
-          id="ausmustern-grund"
-          required
-          unit="Gründe"
-          placeholder="Grund …"
-          options={master.reasons.map((reason) => ({ id: reason.id, label: reason.name }))}
-          value={reasonId}
-          onChange={setReasonId}
-          error={problemFor(problems, "ausmustern-grund")}
-        />
-        <Segmented
-          label="Verbleib"
-          id="ausmustern-verbleib"
-          required
-          wide
-          value={whereabouts}
-          options={(Object.keys(WHEREABOUTS_LABELS) as Whereabouts[]).map((key) => ({
-            value: key,
-            label: WHEREABOUTS_LABELS[key],
-          }))}
-          onChange={setWhereabouts}
-          error={problemFor(problems, "ausmustern-verbleib")}
-        />
-        <Field
-          label="Datum"
-          id="ausmustern-datum"
-          required
-          error={problemFor(problems, "ausmustern-datum")}
-        >
-          {(control) => (
-            <input
-              {...control}
-              type="date"
-              value={day}
-              max={today()}
-              disabled={busy}
-              onChange={(event) => setDay(event.target.value)}
-            />
-          )}
-        </Field>
-      </div>
-      {device.has_storage && (
-        <label className="check-label">
-          <input
-            id="ausmustern-geloescht"
-            type="checkbox"
-            checked={wiped}
-            disabled={busy}
-            aria-invalid={problemFor(problems, "ausmustern-geloescht") ? true : undefined}
-            onChange={(event) => setWiped(event.target.checked)}
-          />
-          Der Datenträger ist gelöscht oder vernichtet.
-        </label>
-      )}
-      <Field label="Notiz" hint="freiwillig, z. B. Nummer des Entsorgungsnachweises">
-        {(control) => (
-          <input
-            {...control}
-            type="text"
-            value={note}
-            maxLength={300}
-            disabled={busy}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        )}
-      </Field>
+      <RetireFields
+        draft={draft}
+        onChange={setDraft}
+        reasons={master.reasons}
+        hasStorage={device.has_storage}
+        problems={problems}
+        disabled={busy}
+      />
       <ErrorBox text={error} />
       <div className="form-actions">
         <button type="submit" className="button button-primary" disabled={busy}>

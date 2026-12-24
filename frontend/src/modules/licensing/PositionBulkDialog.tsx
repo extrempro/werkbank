@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from "react";
-import { FormDialog } from "../../components/FormDialog";
+import { useState } from "react";
+import type { BulkDone } from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
+import type { FeedbackMessage } from "../../components/Feedback";
 import {
   deviceProblems,
   DevicesError,
@@ -8,7 +10,9 @@ import {
   useLeavingDevices,
 } from "../inventory/PersonDevices";
 import {
+  applyPositionBulk,
   PACKAGE_KIND_LABELS,
+  previewPositionBulk,
   type Department,
   type Package,
   type PositionBulk,
@@ -18,62 +22,57 @@ import {
 /** Felder, die einen Wert brauchen; die übrigen leeren mit leerem Wert. */
 const NEEDS_VALUE: readonly string[] = ["package_add", "package_remove", "outside_list"];
 
-/** Ein Feld für mehrere Stellen setzen, im Dialog; danach kommt die Vorschau vom Server. */
+/** Ein Feld für mehrere Stellen setzen, in einem Fenster mit der Vorschau vom Server. */
 export function PositionBulkDialog({
   ids,
   departments,
   packages,
-  busy,
-  error,
-  onPreview,
   onClose,
+  onDone,
+  onMessage,
+  onExport,
 }: {
   ids: number[];
   departments: readonly Department[];
   packages: readonly Package[];
-  busy: boolean;
-  /** Fehler vom Server, steht im Dialog */
-  error: string | null;
-  onPreview: (body: PositionBulk) => void;
   onClose: () => void;
+  onDone: (done: BulkDone) => void;
+  onMessage: (message: FeedbackMessage) => void;
+  onExport: (ids: number[]) => void;
 }) {
   const [field, setField] = useState<PositionBulkField | "">("");
   const [value, setValue] = useState("");
   const leaving = useLeavingDevices(field === "person_clear" ? { area: "lizenz", ids } : null);
-  const noun = `${ids.length} ${ids.length === 1 ? "Stelle" : "Stellen"}`;
-  const ready =
-    field !== "" &&
-    !busy &&
-    leaving.ready &&
-    deviceProblems(leaving.places, leaving.choices).length === 0 &&
-    !(NEEDS_VALUE.includes(field) && value === "");
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (ready) {
-      onPreview({
-        ids,
-        action: "setzen",
-        field,
-        value,
-        ...devicesPart(leaving.places, leaving.choices),
-      });
-    }
-  };
+  const noun = (count: number) => (count === 1 ? "1 Stelle" : `${count} Stellen`);
+  const body: PositionBulk | null =
+    field === "" ||
+    deviceProblems(leaving.places, leaving.choices).length > 0 ||
+    (NEEDS_VALUE.includes(field) && value === "")
+      ? null
+      : {
+          ids,
+          action: "setzen",
+          field,
+          value,
+          ...devicesPart(leaving.places, leaving.choices),
+        };
   return (
-    <FormDialog
-      narrow
-      title={`${noun} bearbeiten`}
-      sub="Ein Feld auf einmal. Vor dem Speichern siehst du, was sich ändert."
+    <BulkDialog<PositionBulk>
+      title={`${noun(ids.length)} bearbeiten`}
+      sub="Ein Feld auf einmal."
       dirty={field !== ""}
-      busy={busy}
-      error={error}
-      onSubmit={submit}
+      body={body}
+      ready={leaving.ready}
+      preview={previewPositionBulk}
+      apply={applyPositionBulk}
+      noun={noun}
+      action="{n} ändern"
+      verb="geändert"
       onClose={onClose}
-      actions={
-        <button type="submit" className="button button-primary" disabled={!ready}>
-          Vorschau und bestätigen
-        </button>
-      }
+      onDone={onDone}
+      onMessage={onMessage}
+      onExport={onExport}
+      failText="Die Stellen ließen sich nicht ändern."
     >
       <label className="filter-field">
         Feld
@@ -149,13 +148,12 @@ export function PositionBulkDialog({
           choices={leaving.choices}
           onChange={leaving.setChoices}
           leaving={leaving.places.map((place) => place.id)}
-          disabled={busy}
         />
       )}
       <DevicesError error={leaving.error} reload={leaving.reload} />
       <p className="form-effect">
         <strong>Wirkt auf:</strong> Lizenzplanung und IT-Bestand. In Entra ändert sich nichts.
       </p>
-    </FormDialog>
+    </BulkDialog>
   );
 }

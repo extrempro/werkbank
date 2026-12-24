@@ -309,7 +309,7 @@ export function ItemDialog({
       <ErrorSummary problems={shown} />
       <div className="budget-item-columns">
         <div>
-          <FormStep number={1} title="Was und bei wem">
+          <FormStep title="Was und bei wem">
             <Field
               label="Bezeichnung"
               id="posten-name"
@@ -357,7 +357,7 @@ export function ItemDialog({
               />
             </div>
           </FormStep>
-          <FormStep number={2} title="Kosten und Laufzeit">
+          <FormStep title="Kosten und Laufzeit">
             <AmountFields
               legend="Erwartete Kosten"
               id="posten-betrag"
@@ -427,7 +427,7 @@ export function ItemDialog({
             )}
           </FormStep>
         </div>
-        <FormStep number={3} title="Zuordnen" hint="freiwillig">
+        <FormStep title="Zuordnen" hint="freiwillig">
           <Segmented<PlanType>
             label="Planart"
             info={<InfoTip term="budget.planart" />}

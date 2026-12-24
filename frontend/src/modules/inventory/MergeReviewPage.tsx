@@ -5,12 +5,12 @@
  */
 import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
-import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
-import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { SelectionBar, useSelection } from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
+import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import { ChoiceCards, Field } from "../../components/Field";
+import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
-import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
@@ -94,7 +94,6 @@ export function MergeReviewPage({
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [reload, setReload] = useState(0);
   const [searching, setSearching] = useState(false);
-  const [ask, confirmDialog] = useConfirm();
   const sortGroup = useSortGroup<ReviewSort, ReviewGroup>({
     storageKey: "werkbank-stellenplan-pruefen-ansicht",
     sorts: SORTS,
@@ -164,20 +163,20 @@ export function MergeReviewPage({
     setBulkReason("");
     setBulkDept("");
   };
-  const bulk = useBulkRun<ReviewBulk>({
+  const bulk = {
     preview: previewReviewBulk,
     apply: applyReviewBulk,
     noun,
-    ask,
+    onClose: closeBulk,
     onMessage: setMessage,
     onDone: () => {
       selection.clear();
       closeBulk();
       setReload((value) => value + 1);
     },
-    onExport: (ids) => void exportRows(ids),
+    onExport: (ids: number[]) => void exportRows(ids),
     failText: "Die Vorgänge ließen sich nicht ändern.",
-  });
+  };
   const review = useReviewSelection(ordered, (item) => String(item.id));
   const counts = data?.open_counts ?? {};
   const openTotal = Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0);
@@ -297,7 +296,6 @@ export function MergeReviewPage({
         }
       />
       <Feedback message={message} onClose={() => setMessage(null)} />
-      {confirmDialog}
       {failed && <p className="hint-box hint-bad">Die Vorgänge ließen sich nicht laden.</p>}
       {!data && !failed && <p role="status">Wird geladen …</p>}
       {data && items.length === 0 && (
@@ -477,32 +475,19 @@ export function MergeReviewPage({
         </SelectionBar>
       )}
       {bulkForm === "lassen" && selection.count > 0 && (
-        <FormDialog
-          narrow
+        <BulkDialog<ReviewBulk>
+          {...bulk}
           title={`Bewusst so lassen: ${noun(selection.count)}`}
           dirty={bulkReason !== ""}
-          busy={bulk.busy}
-          onClose={closeBulk}
-          onSubmit={(event) => {
-            event.preventDefault();
-            bulk.run(
-              { ids: selection.ids, action: "lassen", reason: bulkReason.trim() },
-              {
-                title: `Bewusst so lassen: ${noun(selection.count)}?`,
-                action: "{n} so lassen",
-                verb: "so gelassen",
-              },
-            );
-          }}
-          actions={
-            <button
-              type="submit"
-              className="button button-primary"
-              disabled={bulk.busy || bulkReason.trim().length < 3}
-            >
-              Weiter zur Vorschau
-            </button>
+          body={
+            bulkReason.trim().length < 3
+              ? null
+              : { ids: selection.ids, action: "lassen", reason: bulkReason.trim() }
           }
+          // Der Grund ändert die Vorschau nicht, sie steht deshalb sofort da
+          previewBody={{ ids: selection.ids, action: "lassen", reason: "Vorschau" }}
+          action="{n} so lassen"
+          verb="so gelassen"
         >
           <Field label="Grund" required hint="Gilt für alle gewählten Vorgänge.">
             {(control) => (
@@ -519,43 +504,25 @@ export function MergeReviewPage({
             Die Vorgänge verschwinden aus den offenen und aus den Aufgaben. Du findest sie unter
             „entschieden“ und kannst sie dort wieder öffnen.
           </p>
-        </FormDialog>
+        </BulkDialog>
       )}
       {bulkForm === "abteilung" && selection.count > 0 && (
-        <FormDialog
-          narrow
+        <BulkDialog<ReviewBulk>
+          {...bulk}
           title={`Abteilung zuordnen: ${noun(selection.count)}`}
           dirty={bulkDept !== ""}
-          busy={bulk.busy}
-          onClose={closeBulk}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!bulkChosen) {
-              return;
-            }
-            bulk.run(
-              {
-                ids: selection.ids,
-                action: "abteilung",
-                department_id: bulkChosen.id,
-                remember: true,
-              },
-              {
-                title: `Abteilung „${bulkChosen.name}“ für ${noun(selection.count)}?`,
-                action: "{n} zuordnen",
-                verb: "zugeordnet",
-              },
-            );
-          }}
-          actions={
-            <button
-              type="submit"
-              className="button button-primary"
-              disabled={bulk.busy || !bulkChosen}
-            >
-              Weiter zur Vorschau
-            </button>
+          body={
+            bulkChosen
+              ? {
+                  ids: selection.ids,
+                  action: "abteilung",
+                  department_id: bulkChosen.id,
+                  remember: true,
+                }
+              : null
           }
+          action="{n} zuordnen"
+          verb="zugeordnet"
         >
           <Field label="Abteilung" required hint="Nur für Vorgänge „Kostenstelle ohne Abteilung“.">
             {(control) => (
@@ -577,7 +544,7 @@ export function MergeReviewPage({
             Stellen ohne Abteilung bekommen diese Abteilung. Die Werkbank merkt sich die
             Kostenstellen für den nächsten Abgleich mit der Personalliste.
           </p>
-        </FormDialog>
+        </BulkDialog>
       )}
       {review.current && (
         <ReviewDetail
@@ -666,13 +633,19 @@ function ReviewDetail({
   const [first, second] = item.positions;
   const choices: ReviewChoice[] = [];
   if (item.status === "offen") {
-    if (offered.has("zusammenfuehren") && first && second) {
-      choices.push({
-        value: "zusammenfuehren",
-        label: "Zusammenführen",
-        hint: "Es ist dieselbe Stelle, eine davon geht in der anderen auf.",
-        body: <MergeAction item={item} busy={busy} run={run} />,
-      });
+    if (offered.has("zusammenfuehren") && second) {
+      for (const kept of item.positions) {
+        const others = item.positions.filter((ref) => ref.id !== kept.id);
+        choices.push({
+          value: `behalten-${kept.id}`,
+          label: `${kept.number} behalten`,
+          hint:
+            others.length === 1
+              ? `${others[0]?.number ?? ""} geht darin auf und wird gelöscht.`
+              : "Eine der anderen Stellen geht darin auf und wird gelöscht.",
+          body: <MergeAction item={item} kept={kept} others={others} busy={busy} run={run} />,
+        });
+      }
     }
     if (offered.has("abteilung")) {
       choices.push({
@@ -778,29 +751,27 @@ function ReviewDetail({
   );
 }
 
-function MergeAction({ item, busy, run }: { item: PositionReview; busy: boolean; run: Run }) {
-  const [keep, setKeep] = useState<number | null>(null);
-  const others = item.positions.filter((ref) => ref.id !== keep);
-  const [merge, setMerge] = useState<number | null>(null);
-  const kept = item.positions.find((ref) => ref.id === keep);
-  const gone = item.positions.find((ref) => ref.id === merge);
+/** Eine Stelle in der gewählten aufgehen lassen; bei mehr als zweien ist noch zu wählen, welche. */
+function MergeAction({
+  item,
+  kept,
+  others,
+  busy,
+  run,
+}: {
+  item: PositionReview;
+  kept: ReviewPosition;
+  others: ReviewPosition[];
+  busy: boolean;
+  run: Run;
+}) {
+  const [merge, setMerge] = useState<number | null>(
+    others.length === 1 ? (others[0]?.id ?? null) : null,
+  );
+  const gone = others.find((ref) => ref.id === merge);
   return (
     <div className="settings-form">
-      <ChoiceCards
-        legend="Welche Stelle bleibt?"
-        value={keep === null ? null : String(keep)}
-        options={item.positions.map((ref) => ({
-          value: String(ref.id),
-          label: `${ref.number} ${ref.name}`,
-          hint: `${ref.workplaces} Arbeitsplätze, ${ref.hardware} Geräte, Pakete: ${ref.packages.join(", ") || "keine"}`,
-        }))}
-        onChange={(value) => {
-          setKeep(Number(value));
-          const rest = item.positions.filter((ref) => ref.id !== Number(value));
-          setMerge(rest.length === 1 ? (rest[0]?.id ?? null) : null);
-        }}
-      />
-      {keep !== null && others.length > 1 && (
+      {others.length > 1 && (
         <Field label="Welche Stelle geht darin auf?">
           {(control) => (
             <select
@@ -821,15 +792,14 @@ function MergeAction({ item, busy, run }: { item: PositionReview; busy: boolean;
       <WindowActions>
         <ConfirmButton
           className="button button-primary"
-          disabled={busy || !kept || !gone}
+          disabled={busy || !gone}
           confirm={{
-            title: `${gone?.number ?? ""} in ${kept?.number ?? ""} zusammenführen?`,
-            text: `Geräte, Arbeitsplätze, Ausgaben, Lizenzpakete und Verlauf von ${gone?.number ?? ""} wandern zu ${kept?.number ?? ""}; ${gone?.number ?? ""} wird danach gelöscht. Plant ${gone?.number ?? ""} ein anderes Basispaket, entfällt es.`,
+            title: `${gone?.number ?? ""} in ${kept.number} zusammenführen?`,
+            text: `Geräte, Arbeitsplätze, Ausgaben, Lizenzpakete und Verlauf von ${gone?.number ?? ""} wandern zu ${kept.number}; ${gone?.number ?? ""} wird danach gelöscht. Plant ${gone?.number ?? ""} ein anderes Basispaket, entfällt es.`,
             action: "Zusammenführen",
             danger: true,
           }}
           onConfirm={() =>
-            kept &&
             gone &&
             run(
               () => mergeReview(item.id, kept.id, gone.id),
