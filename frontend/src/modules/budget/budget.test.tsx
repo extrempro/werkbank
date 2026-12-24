@@ -962,6 +962,26 @@ describe("Konten", () => {
     expect(screen.queryByRole("button", { name: "Konto anlegen" })).toBeNull();
   });
 
+  it("bleibt für das nächste Konto offen und fragt vor dem Verwerfen", async () => {
+    stubFetch({
+      "GET /api/budget/accounts": [hardware],
+      "POST /api/budget/accounts": { ...software, id: 3, number: "6820", name: "Telefonie" },
+    });
+    render(<AccountsPage roles={["Budget.Editor"]} />);
+    await screen.findByRole("region", { name: "Konten" });
+    fireEvent.click(screen.getByRole("button", { name: "Konto anlegen" }));
+    fireEvent.change(screen.getByLabelText(/^Kontonummer/), { target: { value: "6820" } });
+    fireEvent.change(screen.getByLabelText(/^Bezeichnung/), { target: { value: "Telefonie" } });
+    fireEvent.click(screen.getByRole("button", { name: "Anlegen und nächstes eintragen" }));
+    expect(await screen.findByText("Konto 6820 ist gespeichert.")).toBeVisible();
+    const dialog = within(screen.getByRole("dialog", { name: "Konto anlegen" }));
+    expect(dialog.getByLabelText(/^Kontonummer/)).toHaveValue("");
+    fireEvent.change(dialog.getByLabelText(/^Kontonummer/), { target: { value: "7000" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await confirmDialog("Verwerfen");
+    expect(screen.queryByRole("dialog", { name: "Konto anlegen" })).toBeNull();
+  });
+
   it("legt ein Konto an und ändert eines", async () => {
     const created: Account = { ...software, id: 3, number: "6820", name: "Telefonie" };
     const calls = stubFetch({
@@ -974,11 +994,12 @@ describe("Konten", () => {
     await screen.findByRole("region", { name: "Konten" });
 
     fireEvent.click(screen.getByRole("button", { name: "Konto anlegen" }));
-    const accountForm = within(screen.getByRole("region", { name: "Konto anlegen" }));
+    const accountForm = within(screen.getByRole("dialog", { name: "Konto anlegen" }));
     fireEvent.click(accountForm.getByRole("button", { name: "Konto anlegen" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Kontonummer und Bezeichnung");
-    fireEvent.change(screen.getByLabelText("Kontonummer"), { target: { value: " 6820 " } });
-    fireEvent.change(screen.getByLabelText("Bezeichnung"), { target: { value: "Telefonie" } });
+    expect(accountForm.getByRole("link", { name: /^Kontonummer/ })).toBeVisible();
+    expect(accountForm.getByRole("link", { name: /^Bezeichnung/ })).toBeVisible();
+    fireEvent.change(screen.getByLabelText(/^Kontonummer/), { target: { value: " 6820 " } });
+    fireEvent.change(screen.getByLabelText(/^Bezeichnung/), { target: { value: "Telefonie" } });
     fireEvent.click(accountForm.getByRole("button", { name: "Konto anlegen" }));
     expect(await screen.findByText("Konto 6820 ist gespeichert.")).toBeVisible();
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
@@ -988,8 +1009,8 @@ describe("Konten", () => {
       note: "",
       active: true,
     });
-    // Nach dem Speichern schließt das Formular.
-    expect(screen.queryByLabelText("Kontonummer")).toBeNull();
+    // Nach dem Speichern schließt das Fenster.
+    expect(screen.queryByLabelText(/^Kontonummer/)).toBeNull();
 
     // Ein Klick auf die Zeile öffnet das Konto als Blatt; dort wird bearbeitet.
     fireEvent.click(screen.getByRole("button", { name: "0420 Hardware" }));
@@ -1351,15 +1372,16 @@ describe("Partner", () => {
       "Vertragspartner und Rechnungssteller",
     );
     fireEvent.click(screen.getByRole("button", { name: "Partner anlegen" }));
-    fireEvent.change(screen.getByLabelText("Name der Firma"), {
+    const form = within(screen.getByRole("dialog", { name: "Partner anlegen" }));
+    fireEvent.change(form.getByLabelText(/^Name der Firma/), {
       target: { value: "Beispiel Distribution AG" },
     });
-    fireEvent.click(screen.getByLabelText("Vertragspartner"));
-    fireEvent.click(screen.getByLabelText("Rechnungssteller"));
-    fireEvent.click(screen.getByRole("button", { name: "Partner speichern" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("oder beides an");
-    fireEvent.click(screen.getByLabelText("Rechnungssteller"));
-    fireEvent.click(screen.getByRole("button", { name: "Partner speichern" }));
+    fireEvent.click(form.getByLabelText("Vertragspartner"));
+    fireEvent.click(form.getByLabelText("Rechnungssteller"));
+    fireEvent.click(form.getByRole("button", { name: "Partner anlegen" }));
+    expect(form.getAllByText(/oder beides an/).length).toBeGreaterThan(0);
+    fireEvent.click(form.getByLabelText("Rechnungssteller"));
+    fireEvent.click(form.getByRole("button", { name: "Partner anlegen" }));
     expect(await screen.findByText("Beispiel Distribution AG ist gespeichert.")).toBeVisible();
     expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
       name: "Beispiel Distribution AG",

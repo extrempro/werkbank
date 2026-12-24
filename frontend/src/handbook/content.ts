@@ -3907,7 +3907,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Partner sind Firmen, keine Personen. Ein Klick auf eine Zeile öffnet die Firma mit Verträgen, Budgetposten und Rechnungen aus allen Jahren. Dort änderst du sie unter „Bearbeiten“ und legst nicht mehr gebrauchte Partner still. „Löschen“ geht nur, solange die Firma keine Verträge, Budgetposten, Rechnungen oder Projekte hat.",
+                text: "Partner sind Firmen, keine Personen. Ein Klick auf eine Zeile öffnet die Firma mit Verträgen, Budgetposten und Rechnungen aus allen Jahren. „Partner anlegen“ öffnet ein Fenster; in der Firma änderst du sie ebenso unter „Bearbeiten“ und legst nicht mehr gebrauchte Partner still. „Löschen“ geht nur, solange die Firma keine Verträge, Budgetposten, Rechnungen oder Projekte hat.",
               },
               {
                 kind: "text",
@@ -3934,7 +3934,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Konten haben eine eindeutige Nummer, eine Bezeichnung und eine Art: laufende Kosten oder Investition. Konten werden nicht gelöscht, sondern stillgelegt. Die Liste zeigt je Konto für das oben gewählte Geschäftsjahr Geplant, Ist, Hochrechnung und Ausschöpfung. Du suchst nach Nummer, Bezeichnung oder Notiz, filterst nach Stand, sortierst und gruppierst nach Art. Ein Klick auf ein Konto öffnet es rechts mit seinen Beträgen und dem Weg zu seinen Budgetposten; dort findest du auch „Bearbeiten“.",
+                text: "Konten haben eine eindeutige Nummer, eine Bezeichnung und eine Art: laufende Kosten oder Investition. Konten werden nicht gelöscht, sondern stillgelegt. Die Liste zeigt je Konto für das oben gewählte Geschäftsjahr Geplant, Ist, Hochrechnung und Ausschöpfung. Du suchst nach Nummer, Bezeichnung oder Notiz, filterst nach Stand, sortierst und gruppierst nach Art. Ein Klick auf ein Konto öffnet es rechts mit seinen Beträgen und dem Weg zu seinen Budgetposten; dort findest du auch „Bearbeiten“. „Konto anlegen“ öffnet ein Fenster; mit „Anlegen und nächstes eintragen“ trägst du mehrere nacheinander ein.",
               },
             ],
             links: [{ to: "/budget/konten", label: "Zu den Konten" }],

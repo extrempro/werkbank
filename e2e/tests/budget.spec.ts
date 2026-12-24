@@ -49,8 +49,9 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await page.getByRole("button", { name: "Konto anlegen" }).click();
   await page.getByLabel(/^Kontonummer( \*)?$/).fill(number);
   await page.getByLabel(/^Bezeichnung( \*)?$/).fill("Testkonto Wartung");
+  await expectNoA11yViolations(page);
   await page
-    .getByRole("region", { name: "Konto anlegen" })
+    .getByRole("dialog", { name: "Konto anlegen" })
     .getByRole("button", { name: "Konto anlegen" })
     .click();
   await expect(
@@ -100,7 +101,10 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
   await page
     .getByLabel(/^Name der Firma( \*)?$/)
     .fill(`Beispiel Partner ${number}`);
-  await page.getByRole("button", { name: "Partner speichern" }).click();
+  await page
+    .getByRole("dialog", { name: "Partner anlegen" })
+    .getByRole("button", { name: "Partner anlegen" })
+    .click();
   await expect(
     page.getByText(`Beispiel Partner ${number} ist gespeichert.`),
   ).toBeVisible();

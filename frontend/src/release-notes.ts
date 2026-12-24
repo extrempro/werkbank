@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.326.0",
+    date: "2026-12-24",
+    summary: "Partner und Konten legst du jetzt in einem Fenster an und bearbeitest sie dort.",
+    sections: [
+      {
+        area: "IT-Budget › Partner und Konten",
+        entries: [
+          "„Partner anlegen“, „Konto anlegen“ und „Bearbeiten“ öffnen ein Fenster. Die Liste rutscht nicht mehr nach unten, und fehlt etwas, steht es direkt am Feld.",
+          "Mit „Anlegen und nächstes eintragen“ trägst du mehrere Konten nacheinander ein.",
+        ],
+        images: [
+          {
+            file: "0.326.0-konto-vorher.webp",
+            label: "Vorher",
+            alt: "Konten mit der Maske „Konto anlegen“ über der Liste",
+          },
+          {
+            file: "0.326.0-konto-nachher.webp",
+            label: "Nachher",
+            alt: "Schmales Fenster „Konto anlegen“ über der Liste mit den Knöpfen „Konto anlegen“ und „Anlegen und nächstes eintragen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.325.0",
     date: "2026-12-24",
     summary: "Verträge legst du jetzt in einem Fenster an und bearbeitest sie dort.",

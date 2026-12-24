@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { BUDGET_EDITOR_ROLES, fetchBudgetSettings, type BudgetSettings } from "./api";
@@ -59,25 +59,6 @@ export function ReadOnlyNote({ roles }: { roles: readonly string[] }) {
       nichts ändern. Die Rolle kommt aus der Entra-Gruppe.
     </p>
   );
-}
-
-/**
- * Bringt ein eben geöffnetes Formular in den Blick und setzt den Fokus darauf, damit es auch
- * unter einer langen Tabelle oder mit Tastatur und Screenreader nicht übersehen wird.
- */
-export function useRevealOnMount<T extends HTMLElement>(): RefObject<T | null> {
-  const ref = useRef<T>(null);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) {
-      return;
-    }
-    element.focus();
-    if (typeof element.scrollIntoView === "function") {
-      element.scrollIntoView({ block: "nearest" });
-    }
-  }, []);
-  return ref;
 }
 
 interface DeleteProps {

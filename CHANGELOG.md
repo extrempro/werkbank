@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.326.0] – 2026-12-24
+
+### Geändert
+
+- **IT-Budget › Partner und Konten:** Anlegen und Bearbeiten im Fenster (`FormDialog`) statt über der Liste bzw. unten im Blatt; Pflichtfelder gekennzeichnet, Fehler am Feld. Konten: „Anlegen und nächstes eintragen“.
+- `useRevealOnMount` entfällt, weil keine Maske mehr in der Seite aufklappt; neu ist `components/useDirty.ts`.
+
 ## [0.325.0] – 2026-12-24
 
 ### Geändert
