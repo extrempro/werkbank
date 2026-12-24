@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.315.1] – 2026-12-23
+
+### Behoben
+
+- **IT-Bestand › Rückgabe:** Fehlte ein Gerät bei der Rückgabe, legte der stündliche Abgleich mit Entra immer neue Rückgaben an, solange das Konto deaktiviert war. Was seit Beginn der Inaktivität als „fehlt“ abgeschlossen ist, kommt nicht noch einmal; ein weiteres Gerät ergibt weiter eine Rückgabe.
+- **IT-Bestand › Stellen:** Eine Stelle mit Ausgabe zu löschen, endete in einem Serverfehler. Die Seite nennt jetzt den Grund, bei der Mehrfachbearbeitung steht „hat Ausgaben“.
+
 ## [0.315.0] – 2026-12-23
 
 ### Hinzugefügt

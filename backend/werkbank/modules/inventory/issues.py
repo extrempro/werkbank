@@ -1660,11 +1660,33 @@ def open_return(db: Session, oid: str) -> InventoryReturn | None:
     ).first()
 
 
+def _missing_since(db: Session, oid: str, since: datetime) -> set[int]:
+    """Geräte, die bei einer seit ``since`` abgeschlossenen Rückgabe der Person fehlten."""
+    return set(
+        db.scalars(
+            select(InventoryReturnItem.hardware_id)
+            .join(InventoryReturn, InventoryReturn.id == InventoryReturnItem.return_id)
+            .where(
+                InventoryReturn.person_oid == oid,
+                InventoryReturn.state == RETURN_DONE,
+                InventoryReturn.closed_at >= since,
+                InventoryReturnItem.state == ITEM_MISSING,
+            )
+        )
+    )
+
+
 def create_return(
-    db: Session, oid: str, name: str, reason: str, user: CurrentUser | None
+    db: Session,
+    oid: str,
+    name: str,
+    reason: str,
+    user: CurrentUser | None,
+    *,
+    skip: set[int] | None = None,
 ) -> InventoryReturn | None:
-    """Neue Rückgabe mit allen Geräten der Person; None, wenn sie keine hat."""
-    devices = _person_devices(db, oid)
+    """Neue Rückgabe mit allen Geräten der Person (ohne ``skip``); None, wenn keine bleibt."""
+    devices = [entry for entry in _person_devices(db, oid) if entry[0] not in (skip or set())]
     if not devices:
         return None
     row = InventoryReturn(
@@ -1686,11 +1708,16 @@ def create_return(
     return row
 
 
-def ensure_exit_return(db: Session, oid: str, name: str) -> bool:
-    """Aus dem Abgleich mit Entra: Rückgabe anlegen, wenn noch keine offen ist."""
+def ensure_exit_return(db: Session, oid: str, name: str, since: datetime | None = None) -> bool:
+    """Aus dem Abgleich mit Entra: Rückgabe anlegen, wenn noch keine offen ist.
+
+    ``since``: Beginn der Inaktivität. Was seitdem bei einer Rückgabe fehlte, ist entschieden
+    und kommt nicht noch einmal; sonst entstünde mit jedem Abgleich eine neue Rückgabe.
+    """
     if open_return(db, oid) is not None:
         return False
-    return create_return(db, oid, name, REASON_EXIT, None) is not None
+    skip = _missing_since(db, oid, since) if since is not None else None
+    return create_return(db, oid, name, REASON_EXIT, None, skip=skip) is not None
 
 
 ReturnState = Literal["offen", "abgeschlossen", "alle"]

@@ -741,6 +741,14 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 23.12.2026 (0.315.1: Rückgabe bei fehlendem Gerät)
+
+Geändert: `issues.py` legt aus dem Abgleich mit Entra keine weitere Rückgabe für Geräte an, die seit Beginn der Inaktivität schon mit „fehlt“ abgeschlossen sind; Stellen mit Ausgabe nennen beim Löschen den Grund. Keine neuen Endpunkte, Rechte oder Daten. Eigene Angriffstests gegen die Testinstanz und unabhängiger Prüfer (Code und Tests zu dieser Änderung). Keine Funde.
+
+**Ohne Fund geprüft:** Mehrere Abgleiche hintereinander ergeben eine Rückgabe; ein weiteres Gerät kommt trotzdem in eine Rückgabe; nach Reaktivierung und erneuter Deaktivierung zählt das fehlende Gerät wieder; ein bei einer Person fehlendes Gerät wird bei der nächsten Person an der Stelle nicht übersprungen (Test); Löschen einer Stelle mit Ausgabe einzeln und mehrfach 409 bzw. „nicht möglich“, die Ausgabe bleibt als Nachweis; Lesende dürfen nicht löschen (403).
+
+**Nicht geprüft:** echte Verbindung zu Entra, mehrere Hintergrundaufträge gleichzeitig.
+
 ## Nachprüfung vom 19.12.2026 (0.301.0: Zuständigkeiten an Stellen)
 
 Geändert: Zuständigkeiten hängen in der Regel an einer Stelle (`responsibilities.inventory_position_id`, Migration 0155 mit Umzug), Auswahl `choices/positions`, „Stelle zuordnen“, Mehrfachaktionen mit Stelle oder Person, Software-Ansprechpartner mit Stelle, Löschsperren für Stellen (IT-Bestand einzeln und mehrfach, Lizenzverwaltung, Personalliste) und Mitwandern beim Zusammenführen. Geprüft gegen die laufende Instanz mit allen Rollenkombinationen, dazu unabhängiger Prüfer.
