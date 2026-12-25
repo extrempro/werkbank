@@ -2,6 +2,7 @@
 
 import base64
 import json
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -233,10 +234,13 @@ def test_crtsh_keeps_needed_fields() -> None:
 
 
 @pytest.fixture
-def clean(migrated_db: None, db_session: Session) -> Session:
+def clean(migrated_db: None, db_session: Session) -> Iterator[Session]:
     db_session.execute(delete(AppSetting))
     db_session.commit()
-    return db_session
+    yield db_session
+    db_session.rollback()
+    db_session.execute(delete(AppSetting))
+    db_session.commit()
 
 
 def tools_client(net: FakeNet, roles: list[str], oid: str) -> TestClient:
