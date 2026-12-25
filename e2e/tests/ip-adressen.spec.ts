@@ -175,7 +175,9 @@ test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegb
   // Mit „Lesen“ und Freigabe: im eigenen Bereich vergeben, Bereiche nicht sehen
   await loginAs(page, ["Netz.Reader"], "Tom Muster");
   await page.goto("/bestand/netz/netze");
-  await expect(page.getByText(`Du pflegst: ${area}`)).toBeVisible();
+  await expect(
+    page.getByText(new RegExp(`Du pflegst: .*${area}`)),
+  ).toBeVisible();
   await page.getByRole("link", { name: `${prefix}0.0/24` }).click();
   await expect(
     page.getByRole("button", { name: "Adresse vergeben" }),

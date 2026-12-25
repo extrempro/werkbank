@@ -369,7 +369,7 @@ describe("Ein Netz", () => {
     fireEvent.change(within(dialog).getByRole("textbox", { name: /^Name/ }), {
       target: { value: "Drucker 01" },
     });
-    fireEvent.click(within(dialog).getByRole("radio", { name: /intern\.example\.com/ }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "intern.example.com" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Adresse vergeben" }));
     await screen.findByText("10.0.0.2 ist vergeben.");
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
