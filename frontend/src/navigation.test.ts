@@ -62,16 +62,26 @@ describe("areasFor", () => {
     expect(areasFor(["Werkbank.Admin"]).some((area) => area.id === "monitoring")).toBe(false);
   });
 
-  it("führt DNS-Zonen, DNS-Abgleich und öffentliche IPs unter IT-Bestand › Netz", () => {
+  it("führt DNS-Zonen, DNS-Abgleich, IP-Adressen und öffentliche IPs unter IT-Bestand › Netz", () => {
     const area = areasFor(["Netz.Reader"]).find((entry) => entry.id === "bestand");
     expect(area?.home).toBe("/bestand/netz/dns");
     const netz = area?.groups.find((group) => group.title === "Netz");
     expect(allNavItems(netz ? [netz] : []).map((item) => item.path)).toEqual([
       "/bestand/netz/dns",
       "/bestand/netz/abgleich",
+      "/bestand/netz/netze",
       "/bestand/netz/ips",
     ]);
     expect(areasFor(["Monitoring.Reader"]).find((entry) => entry.id === "bestand")).toBeUndefined();
+  });
+
+  it("zeigt die Bereiche des Netzes nur mit „Verwalten“", () => {
+    const paths = (role: string) =>
+      allNavItems(areasFor([role]).find((entry) => entry.id === "bestand")?.groups ?? []).map(
+        (item) => item.path,
+      );
+    expect(paths("Netz.Editor")).not.toContain("/bestand/netz/bereiche");
+    expect(paths("Netz.Admin")).toContain("/bestand/netz/bereiche");
   });
 
   const all = ["Werkbank.Admin", "Config.Reader", "Evergreen.Editor"];

@@ -1,0 +1,964 @@
+import { useEffect, useState } from "react";
+import { ApiError, errorText, formatDateTime } from "../../api";
+import { BackLink } from "../../components/BackLink";
+import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
+import { useConfirm } from "../../components/ConfirmDialog";
+import { DetailSheet } from "../../components/DetailSheet";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { FilterBar, PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
+import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
+import { FixedChoice } from "../../components/ListChoice";
+import { PersonName } from "../../components/PersonName";
+import { rowLink } from "../../components/rowLink";
+import { ShowMore, useShowMore } from "../../components/ShowMore";
+import {
+  compareStable,
+  GroupHead,
+  SortGroupFields,
+  SortHeader,
+  useClosedGroups,
+  useSortGroup,
+  type GroupOption,
+  type SortOption,
+} from "../../components/SortGroup";
+import { NETZ_SUBNETS_PATH } from "../../navigation";
+import { navigate, setLeaveGuard, useSearchParam } from "../../router";
+import { replaceParams } from "../monitoring/fortigate/params";
+import { addressKey, edgeLabel, fetchIpHistory, ipv4Range } from "./ipsApi";
+import { adressen, HostForm, ListImport, SubnetForm } from "./SubnetForms";
+import {
+  applyHostBulk,
+  applyHostList,
+  deleteHost,
+  deleteSubnet,
+  exportSubnets,
+  fetchSubnet,
+  fetchSubnetHistory,
+  fetchSubnets,
+  HOST_KINDS,
+  previewHostBulk,
+  previewHostList,
+  type Host,
+  type HostBulk,
+  type HostKind,
+  type NetHistory,
+  type SeenAddress,
+  type SubnetDetail,
+  type SubnetsData,
+} from "./subnetsApi";
+
+type Filter = "alle" | "hinweis";
+type Sort = "adresse" | "name" | "eingetragen";
+type Group = "keine" | "art";
+
+const SORTS: SortOption<Sort>[] = [
+  { key: "adresse", label: "Adresse", up: "aufsteigend", down: "absteigend" },
+  { key: "name", label: "Name", up: "A bis Z", down: "Z bis A" },
+  { key: "eingetragen", label: "Eingetragen", up: "älteste zuerst", down: "neueste zuerst" },
+];
+const GROUPS: GroupOption<Group>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "art", label: "nach Art" },
+];
+const STEP = 200;
+const ACTIONS: Record<string, string> = {
+  angelegt: "angelegt",
+  eingetragen: "vergeben",
+  geaendert: "geändert",
+  freigegeben: "freigegeben",
+};
+const text = (value: string) => value.toLocaleLowerCase("de");
+
+type TileState = "vergeben" | "gateway" | "reserviert" | "frei" | "dhcp" | "rand" | "hinweis";
+
+const LEGEND: { state: TileState; label: string }[] = [
+  { state: "frei", label: "frei" },
+  { state: "vergeben", label: "vergeben" },
+  { state: "gateway", label: "Gateway" },
+  { state: "reserviert", label: "reserviert" },
+  { state: "dhcp", label: "DHCP" },
+  { state: "hinweis", label: "Hinweis" },
+];
+
+/** Alle Adressen eines kleinen IPv4-Netzes als Raster; der Zustand steht auch im Namen. */
+function Tiles({ detail, onOpen }: { detail: SubnetDetail; onOpen: (address: string) => void }) {
+  const { subnet } = detail;
+  const all = ipv4Range(subnet.cidr);
+  const hosts = new Map(detail.hosts.map((host) => [host.address, host]));
+  const seen = new Set(detail.seen.map((entry) => entry.address));
+  const from = subnet.dhcp_from ? addressKey(subnet.dhcp_from) : null;
+  const to = subnet.dhcp_to ? addressKey(subnet.dhcp_to) : null;
+  return (
+    <>
+      <ul className="net-legend" aria-hidden="true">
+        {LEGEND.map((entry) => (
+          <li key={entry.state}>
+            <span className="net-tile" data-state={entry.state} />
+            {entry.label}
+          </li>
+        ))}
+      </ul>
+      <ul className="net-tiles" aria-label={`Adressen von ${subnet.cidr}`}>
+        {all.map((address) => {
+          const host = hosts.get(address);
+          const edge = edgeLabel(subnet.cidr, address, all);
+          const key = addressKey(address);
+          const dhcp = from !== null && to !== null && key >= from && key <= to;
+          const hint = seen.has(address) || (host?.hints.length ?? 0) > 0;
+          const state: TileState = hint
+            ? "hinweis"
+            : host
+              ? host.kind
+              : edge
+                ? "rand"
+                : dhcp
+                  ? "dhcp"
+                  : "frei";
+          const label = host
+            ? `${host.name}, ${detail.kinds[host.kind]}${hint ? ", mit Hinweis" : ""}`
+            : edge
+              ? `${edge}-Adresse`
+              : seen.has(address)
+                ? "nicht eingetragen, aber genutzt"
+                : dhcp
+                  ? "DHCP-Bereich"
+                  : "frei";
+          const short = `.${address.split(".")[3] ?? ""}`;
+          const opens = host || seen.has(address) || (!edge && subnet.can_edit);
+          return (
+            <li key={address}>
+              {opens ? (
+                <button
+                  type="button"
+                  className="net-tile"
+                  data-state={state}
+                  aria-label={`${address} ${label}`}
+                  title={`${address} ${label}`}
+                  onClick={() => onOpen(address)}
+                >
+                  {short}
+                </button>
+              ) : (
+                <span className="net-tile" data-state={state} title={`${address} ${label}`}>
+                  {short}
+                  <span className="visually-hidden"> {label}</span>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+/** Verlauf des Netzes oder einer Adresse. */
+function History({ load, id }: { load: () => Promise<NetHistory[]>; id: string }) {
+  const [rows, setRows] = useState<NetHistory[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [start] = useState(() => load);
+  useEffect(() => {
+    let active = true;
+    start().then(
+      (found) => active && setRows(found),
+      () => active && setFailed(true),
+    );
+    return () => {
+      active = false;
+    };
+  }, [start]);
+  return (
+    <section className="ip-history" aria-labelledby={id}>
+      <h3 id={id}>Verlauf</h3>
+      {failed && <p className="small">Der Verlauf konnte nicht geladen werden.</p>}
+      {!failed && rows === null && <p className="small">Wird geladen …</p>}
+      {rows !== null && rows.length === 0 && <p className="small">Noch kein Eintrag.</p>}
+      {rows !== null && rows.length > 0 && (
+        <ol className="ip-history-list">
+          {rows.map((row, index) => (
+            <li key={`${row.at}-${index}`}>
+              <div>
+                <strong>{ACTIONS[row.action] ?? row.action}</strong>{" "}
+                <span className="small budget-muted">{formatDateTime(row.at)}</span>
+              </div>
+              {row.by && <PersonName name={row.by} oid={row.by_oid} />}
+              {row.action === "geaendert" &&
+                row.changes.map((change) => (
+                  <div key={change.feld} className="small">
+                    {change.feld}: {change.vorher || "leer"}, jetzt {change.nachher || "leer"}
+                  </div>
+                ))}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function Hints({ hints }: { hints: string[] }) {
+  return hints.length === 0 ? null : (
+    <div className="hint-box hint-warn field-wide">
+      {hints.map((hint) => (
+        <p key={hint}>{hint}</p>
+      ))}
+    </div>
+  );
+}
+
+/** IT-Bestand › Netz › IP-Adressen › ein Netz mit seinen Adressen. */
+export function SubnetPage({ id }: { id: number }) {
+  const [detail, setDetail] = useState<SubnetDetail | null>(null);
+  const [lists, setLists] = useState<SubnetsData | null>(null);
+  const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
+  const [round, setRound] = useState(0);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("alle");
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  // Die Adresse im Blatt wird gerade im Fenster bearbeitet
+  const [editing, setEditing] = useState(false);
+  const [created, setCreated] = useState<{ round: number; notice: string | null }>({
+    round: 0,
+    notice: null,
+  });
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkKind, setBulkKind] = useState<HostKind>("reserviert");
+  const [ask, confirmDialog] = useConfirm();
+  const phone = useMediaQuery(PHONE_QUERY);
+  const selected = useSearchParam("auswahl");
+  const sortGroup = useSortGroup<Sort, Group>({
+    storageKey: "werkbank-netz-adressen-ansicht",
+    sorts: SORTS,
+    groups: GROUPS,
+    sort: { key: "adresse", up: true },
+    group: "keine",
+  });
+  const groupsOpen = useClosedGroups(sortGroup.group);
+
+  useEffect(() => {
+    let active = true;
+    fetchSubnet(id).then(
+      (result) => {
+        if (active) {
+          setDetail(result);
+          setFailed(null);
+        }
+      },
+      (problem: unknown) =>
+        active &&
+        setFailed(problem instanceof ApiError && problem.status === 404 ? "fehlt" : "fehler"),
+    );
+    return () => {
+      active = false;
+    };
+  }, [id, round]);
+
+  // Bereiche und Standorte braucht nur das Fenster „Netz bearbeiten“
+  const editNet = selected === "netz" && (detail?.subnet.can_edit ?? false);
+  useEffect(() => {
+    if (!editNet) {
+      return;
+    }
+    let active = true;
+    fetchSubnets().then(
+      (result) => active && setLists(result),
+      (problem: unknown) =>
+        active &&
+        setMessage({
+          kind: "alert",
+          text: errorText(problem, "Bereiche und Standorte konnten nicht geladen werden."),
+        }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [editNet]);
+
+  const reload = () => setRound((current) => current + 1);
+  const open = (value: string) => {
+    setEditing(false);
+    replaceParams({ auswahl: value });
+  };
+  const close = () => {
+    setEditing(false);
+    setCreated({ round: 0, notice: null });
+    replaceParams({ auswahl: "" });
+  };
+
+  const all = detail?.hosts ?? [];
+  const canEdit = detail?.subnet.can_edit ?? false;
+  const needle = text(search.trim());
+  const groupOf = (host: Host) =>
+    sortGroup.group === "art" ? (detail?.kinds[host.kind] ?? "") : "";
+  const byAddress = (left: Host, right: Host) =>
+    addressKey(left.address).localeCompare(addressKey(right.address));
+  const compare: Record<Sort, (left: Host, right: Host) => number> = {
+    adresse: byAddress,
+    name: (left, right) => left.name.localeCompare(right.name, "de"),
+    eingetragen: (left, right) => left.created_at.localeCompare(right.created_at),
+  };
+  const shown = all
+    .filter(
+      (host) =>
+        (filter === "alle" || host.hints.length > 0) &&
+        (needle === "" ||
+          [
+            host.address,
+            host.name,
+            host.note,
+            host.hardware?.label ?? "",
+            ...host.dns.names,
+            ...host.dns.via_cname,
+          ].some((value) => text(value).includes(needle))),
+    )
+    .sort(compareStable(compare[sortGroup.sort.key], sortGroup.sort.up, byAddress));
+  if (sortGroup.group !== "keine") {
+    shown.sort((left, right) => groupOf(left).localeCompare(groupOf(right), "de"));
+  }
+  const more = useShowMore(STEP, `${needle}|${filter}|${sortGroup.sort.key}|${sortGroup.group}`);
+  const visible = shown.slice(0, more.limit);
+  const totals = new Map<string, number>();
+  for (const host of shown) {
+    totals.set(groupOf(host), (totals.get(groupOf(host)) ?? 0) + 1);
+  }
+  const buckets: { key: string; rows: Host[] }[] = [];
+  for (const host of visible) {
+    const key = groupOf(host);
+    const last = buckets.at(-1);
+    if (last && last.key === key) {
+      last.rows.push(host);
+    } else {
+      buckets.push({ key, rows: [host] });
+    }
+  }
+  const selection = useSelection(
+    visible.map((host) => host.id),
+    shown.map((host) => host.id),
+  );
+  const filtered = needle !== "" || filter !== "alle";
+  const closeBulk = () => setBulkOpen(false);
+  const exportNet = () =>
+    void exportSubnets([id]).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
+  const bulkActions = {
+    preview: previewHostBulk,
+    apply: applyHostBulk,
+    noun: adressen,
+    onMessage: setMessage,
+    onDone: () => {
+      selection.clear();
+      closeBulk();
+      reload();
+    },
+    onExport: exportNet,
+    failText: "Die Adressen ließen sich nicht ändern.",
+  };
+  const bulk = useBulkRun<HostBulk>({ ...bulkActions, ask });
+
+  if (failed || !detail) {
+    return (
+      <div className="page">
+        <BackLink to={NETZ_SUBNETS_PATH}>IP-Adressen</BackLink>
+        {failed ? (
+          <p role="alert" className="panel panel-empty">
+            {failed === "fehlt"
+              ? "Dieses Netz gibt es nicht mehr."
+              : "Das Netz konnte nicht geladen werden."}
+          </p>
+        ) : (
+          <p role="status">Wird geladen …</p>
+        )}
+      </div>
+    );
+  }
+
+  const { subnet } = detail;
+  const selectedHost = all.find((host) => host.address === selected) ?? null;
+  const plain = /^[0-9a-f:.]+$/i.test(selected) ? selected : null;
+  // Freie Adresse: aus einer Kachel, der Suche oder als nächste freie
+  const freeAddress = plain && !selectedHost ? plain : null;
+  const seen: SeenAddress | null =
+    detail.seen.find((entry) => entry.address === freeAddress) ?? null;
+  const columns = canEdit ? 5 : 4;
+  const wideFree = subnet.version === 4;
+
+  const removeNet = () =>
+    ask(
+      {
+        title: "Netz löschen?",
+        text:
+          subnet.used > 0
+            ? `${subnet.cidr} und ${adressen(subnet.used)} werden samt Verlauf aus der Werkbank entfernt.`
+            : `${subnet.cidr} wird aus der Werkbank entfernt.`,
+        action: "Löschen",
+        danger: true,
+        typeToConfirm: subnet.used >= 50 ? subnet.cidr : undefined,
+      },
+      () =>
+        deleteSubnet(subnet.id).then(
+          () => {
+            setLeaveGuard(null);
+            navigate(NETZ_SUBNETS_PATH);
+          },
+          (problem: unknown) =>
+            setMessage({
+              kind: "alert",
+              text: errorText(problem, "Das Netz ließ sich nicht löschen."),
+            }),
+        ),
+    );
+
+  const release = (host: Host) => {
+    const names = host.dns.names.slice(0, 3).join(", ");
+    ask(
+      {
+        title: "Adresse freigeben?",
+        text: `${host.address} (${host.name}) gilt danach als frei.${
+          names ? ` Im DNS zeigt ${names} weiter hierher; den Eintrag löschst du in der Zone.` : ""
+        }`,
+        action: "Freigeben",
+        danger: true,
+      },
+      () =>
+        deleteHost(host.id).then(
+          () => {
+            close();
+            setMessage({ kind: "status", text: `${host.address} ist freigegeben.` });
+            reload();
+          },
+          (problem: unknown) =>
+            setMessage({
+              kind: "alert",
+              text: errorText(problem, "Die Adresse ließ sich nicht freigeben."),
+            }),
+        ),
+    );
+  };
+
+  return (
+    <div className="page page-wide">
+      <BackLink to={NETZ_SUBNETS_PATH}>IP-Adressen</BackLink>
+      <header className="page-head project-head">
+        <div>
+          <p className="module-label">IT-Bestand · Netz</p>
+          <h1 className="mono dns-wrap">{subnet.cidr}</h1>
+          <p className="page-sub dns-wrap">
+            {subnet.name}
+            {subnet.vlan !== null && ` · VLAN ${subnet.vlan}`}
+          </p>
+        </div>
+        {canEdit && (
+          <div className="actions">
+            <button type="button" className="button button-secondary" onClick={() => open("netz")}>
+              Netz bearbeiten
+            </button>
+            <button type="button" className="button button-secondary" onClick={() => open("liste")}>
+              Liste einfügen
+            </button>
+            <button type="button" className="button button-primary" onClick={() => open("neu")}>
+              Adresse vergeben
+            </button>
+          </div>
+        )}
+      </header>
+      <dl className="facts facts-dense">
+        <div>
+          <dt>Vergeben</dt>
+          <dd>
+            {adressen(subnet.used)}
+            {wideFree && `, ${subnet.free.toLocaleString("de")} frei`}
+          </dd>
+        </div>
+        <div>
+          <dt>Nächste freie Adresse</dt>
+          <dd className="mono">{detail.next_free ?? "keine"}</dd>
+        </div>
+        <div>
+          <dt>
+            DHCP-Bereich <InfoTip term="netz.dhcp" />
+          </dt>
+          <dd className="mono">
+            {subnet.dhcp_from ? `${subnet.dhcp_from} bis ${subnet.dhcp_to}` : "–"}
+          </dd>
+        </div>
+        <div>
+          <dt>Standort</dt>
+          <dd>{subnet.site?.name ?? "–"}</dd>
+        </div>
+        <div>
+          <dt>
+            Bereich <InfoTip term="netz.bereich" />
+          </dt>
+          <dd>{subnet.area?.name ?? "–"}</dd>
+        </div>
+        <div>
+          <dt>Zuständig</dt>
+          <dd>
+            {!subnet.responsible ? (
+              "–"
+            ) : (
+              <>
+                {subnet.responsible.name ? (
+                  <PersonName name={subnet.responsible.name} oid={subnet.responsible.oid} />
+                ) : (
+                  "unbesetzt"
+                )}
+                <div className="small">
+                  {subnet.responsible.link ? (
+                    <Link to={subnet.responsible.link}>{subnet.responsible.position}</Link>
+                  ) : (
+                    subnet.responsible.position
+                  )}
+                </div>
+              </>
+            )}
+          </dd>
+        </div>
+        {subnet.updated_by && (
+          <div>
+            <dt>Zuletzt geändert</dt>
+            <dd>
+              <PersonName name={subnet.updated_by} oid={subnet.updated_by_oid} />
+            </dd>
+          </div>
+        )}
+        {subnet.note && (
+          <div>
+            <dt>Notiz</dt>
+            <dd className="net-note">{subnet.note}</dd>
+          </div>
+        )}
+      </dl>
+      {detail.seen.length > 0 && (
+        <section className="hint-box hint-warn" aria-labelledby="net-hinweise">
+          <h2 id="net-hinweise" className="net-hint-title">
+            Nicht eingetragen, aber genutzt <InfoTip term="netz.hinweis" />
+          </h2>
+          <ul className="net-seen">
+            {detail.seen.map((entry) => (
+              <li key={entry.address}>
+                <button
+                  type="button"
+                  className="button button-ghost button-dense mono"
+                  onClick={() => open(entry.address)}
+                >
+                  {entry.address}
+                </button>
+                <span className="small dns-wrap">
+                  {entry.names.length > 0 ? entry.names.slice(0, 3).join(", ") : "im Monitoring"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {detail.tiles && (
+        <details className="panel net-map" open={!phone}>
+          <summary>Alle Adressen auf einen Blick</summary>
+          <Tiles detail={detail} onOpen={open} />
+        </details>
+      )}
+      <h2>Vergebene Adressen</h2>
+      {all.length === 0 && (
+        <p className="panel panel-empty">
+          Es ist noch keine Adresse eingetragen.
+          {canEdit && " Vergib die erste oder füg eine Liste aus Excel ein."}
+        </p>
+      )}
+      {all.length > 0 && (
+        <>
+          <FilterBar<Filter>
+            search={{
+              label: "Suchen",
+              value: search,
+              placeholder: "Adresse, Name, DNS-Name oder Notiz …",
+              onChange: setSearch,
+            }}
+            status={{
+              label: "Anzeigen",
+              value: filter,
+              onChange: setFilter,
+              options: [
+                { value: "alle", label: "Alle", count: all.length },
+                {
+                  value: "hinweis",
+                  label: "Mit Hinweis",
+                  count: all.filter((host) => host.hints.length > 0).length,
+                },
+              ],
+            }}
+            onReset={
+              filtered || sortGroup.changed
+                ? () => {
+                    setSearch("");
+                    setFilter("alle");
+                    sortGroup.reset();
+                  }
+                : undefined
+            }
+            extra={<SortGroupFields state={sortGroup} />}
+          />
+          <div className="list-head">
+            <p role="status" className="small budget-muted">
+              {filtered ? `${shown.length} von ${all.length}` : all.length} Adressen
+            </p>
+            <span className="list-head-actions">
+              {canEdit && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => selection.toggleVisible(!selection.allVisible)}
+                >
+                  {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+                </button>
+              )}
+              <button type="button" className="button button-secondary" onClick={exportNet}>
+                Excel-Export
+              </button>
+            </span>
+          </div>
+        </>
+      )}
+      {all.length > 0 && shown.length === 0 && (
+        <p className="panel panel-empty">Keine Adresse passt zu Suche und Filter.</p>
+      )}
+      {visible.length > 0 && (
+        <div
+          className="table-wrap card-wrap table-sticky table-adapt"
+          tabIndex={0}
+          role="region"
+          aria-label="Vergebene Adressen"
+        >
+          <table className="table-cards">
+            <caption className="visually-hidden">Vergebene Adressen</caption>
+            <thead>
+              <tr>
+                {canEdit && (
+                  <th scope="col" className="col-pick">
+                    <input
+                      type="checkbox"
+                      className="check"
+                      aria-label="Alle angezeigten Adressen auswählen"
+                      checked={selection.allVisible}
+                      onChange={(event) => selection.toggleVisible(event.target.checked)}
+                    />
+                  </th>
+                )}
+                <SortHeader state={sortGroup} sortKey="adresse">
+                  Adresse
+                </SortHeader>
+                <SortHeader state={sortGroup} sortKey="name">
+                  Name
+                </SortHeader>
+                <th scope="col">DNS</th>
+                <th scope="col">Hinweise</th>
+              </tr>
+            </thead>
+            {buckets.map((bucket) => {
+              const groupOpen = groupsOpen.isOpen(bucket.key);
+              return (
+                <tbody key={bucket.key || "alle"}>
+                  {sortGroup.group !== "keine" && (
+                    <GroupHead
+                      colSpan={columns}
+                      title={bucket.key}
+                      meta={adressen(totals.get(bucket.key) ?? bucket.rows.length)}
+                      open={groupOpen}
+                      onToggle={() => groupsOpen.toggle(bucket.key)}
+                    />
+                  )}
+                  {groupOpen &&
+                    bucket.rows.map((host) => (
+                      <tr
+                        key={host.id}
+                        {...rowLink({
+                          onOpen: () => open(host.address),
+                          selected: selectedHost?.id === host.id,
+                        })}
+                      >
+                        {canEdit && (
+                          <td className="col-pick">
+                            <input
+                              type="checkbox"
+                              className="check"
+                              aria-label={`${host.address} auswählen`}
+                              checked={selection.has(host.id)}
+                              onChange={(event) => selection.toggle(host.id, event.target.checked)}
+                            />
+                          </td>
+                        )}
+                        <th scope="row">
+                          <button
+                            type="button"
+                            className="button-link link-title mono dns-wrap"
+                            onClick={() => open(host.address)}
+                          >
+                            {host.address}
+                          </button>
+                          {host.kind !== "vergeben" && (
+                            <div className="cell-sub">{detail.kinds[host.kind]}</div>
+                          )}
+                        </th>
+                        <td data-label="Name" className="dns-wrap">
+                          {host.name}
+                          {host.hardware && host.hardware.label !== host.name && (
+                            <div className="cell-sub">{host.hardware.label}</div>
+                          )}
+                        </td>
+                        <td data-label="DNS" className="mono dns-wrap">
+                          {host.dns.names.length > 0 ? (
+                            host.dns.names.slice(0, 3).join(", ") +
+                            (host.dns.names.length > 3
+                              ? ` + ${host.dns.names.length - 3} weitere`
+                              : "")
+                          ) : (
+                            <span className="budget-muted">–</span>
+                          )}
+                        </td>
+                        <td data-label="Hinweise">
+                          {host.hints.length > 0 ? (
+                            <span className="pill pill-todo">{host.hints.length}</span>
+                          ) : (
+                            <span className="pill pill-ok">keine</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
+      )}
+      <ShowMore shown={visible.length} total={shown.length} onMore={more.more} onAll={more.all} />
+      {canEdit && (
+        <SelectionBar selection={selection} total={shown.length} noun={["Adresse", "Adressen"]}>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => setBulkOpen(true)}
+          >
+            Bearbeiten
+          </button>
+          <button
+            type="button"
+            className="button button-secondary button-danger"
+            disabled={bulk.busy}
+            onClick={() =>
+              bulk.run(
+                { ids: selection.ids, action: "freigeben" },
+                {
+                  title: `${adressen(selection.count)} freigeben?`,
+                  action: "{n} freigeben",
+                  verb: "freigegeben",
+                  danger: true,
+                },
+              )
+            }
+          >
+            Freigeben
+          </button>
+        </SelectionBar>
+      )}
+      <History key={`netz-${round}`} id="net-verlauf" load={() => fetchSubnetHistory(id)} />
+      {canEdit && bulkOpen && selection.count > 0 && (
+        <BulkDialog<HostBulk>
+          {...bulkActions}
+          title={`${adressen(selection.count)} bearbeiten`}
+          dirty={false}
+          body={{ ids: selection.ids, action: "art", kind: bulkKind }}
+          action="{n} ändern"
+          verb="geändert"
+          onClose={closeBulk}
+        >
+          <FixedChoice<HostKind>
+            label="Neue Art"
+            wide
+            value={bulkKind}
+            options={HOST_KINDS.map((key) => ({ value: key, label: detail.kinds[key] }))}
+            onChange={setBulkKind}
+          />
+        </BulkDialog>
+      )}
+      {editNet && lists && (
+        <SubnetForm
+          subnet={subnet}
+          options={{
+            ownAreas: lists.own_areas,
+            withoutArea: lists.without_area,
+            sites: lists.sites,
+          }}
+          onCancel={close}
+          onDelete={removeNet}
+          onSaved={() => {
+            close();
+            setMessage({ kind: "status", text: "Das Netz ist gespeichert." });
+            reload();
+          }}
+        />
+      )}
+      {canEdit && selected === "liste" && (
+        <ListImport
+          title="Adressen aus einer Liste eintragen"
+          sub={`${subnet.cidr} ${subnet.name}`}
+          columns="Adresse, Name, Notiz"
+          example={"10.0.0.10; drucker-01; Etage 1\n10.0.0.11; drucker-02"}
+          noun={adressen}
+          check={(value) => previewHostList(id, value)}
+          apply={(value) => applyHostList(id, value)}
+          onCancel={close}
+          onDone={(count) => {
+            close();
+            setMessage({
+              kind: "status",
+              text: count === 1 ? "1 Adresse ist vergeben." : `${count} Adressen sind vergeben.`,
+            });
+            reload();
+          }}
+        />
+      )}
+      {(selectedHost || (freeAddress && !canEdit)) && (
+        <DetailSheet label={`Adresse ${selected}`} onClose={close}>
+          <div className="detail-body">
+            <p className="module-label">{`${subnet.cidr} ${subnet.name}`}</p>
+            <h2 className="mono dns-wrap">{selected}</h2>
+            <Hints hints={selectedHost?.hints ?? seen?.hints ?? []} />
+            {!selectedHost && !seen && <p>Diese Adresse ist nicht eingetragen.</p>}
+            {selectedHost && (
+              <dl className="facts">
+                <div>
+                  <dt>Name</dt>
+                  <dd className="dns-wrap">{selectedHost.name}</dd>
+                </div>
+                <div>
+                  <dt>Art</dt>
+                  <dd>
+                    {detail.kinds[selectedHost.kind]}
+                    {selectedHost.in_dhcp && ", liegt im DHCP-Bereich"}
+                  </dd>
+                </div>
+                {(selectedHost.hardware || selectedHost.hardware_hidden) && (
+                  <div>
+                    <dt>Gerät</dt>
+                    <dd>
+                      {selectedHost.hardware ? (
+                        <Link to={selectedHost.hardware.link}>{selectedHost.hardware.label}</Link>
+                      ) : (
+                        "verknüpft, sichtbar mit Leserecht im IT-Bestand"
+                      )}
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Namen im DNS</dt>
+                  <dd className="mono dns-wrap">
+                    {[...selectedHost.dns.names, ...selectedHost.dns.via_cname].join(", ") ||
+                      "keine"}
+                  </dd>
+                </div>
+                {selectedHost.dns.ptr.length > 0 && (
+                  <div>
+                    <dt>
+                      Reverse (PTR) <InfoTip term="netz.ptr" />
+                    </dt>
+                    <dd className="mono dns-wrap">{selectedHost.dns.ptr.join(", ")}</dd>
+                  </div>
+                )}
+                {selectedHost.note && (
+                  <div>
+                    <dt>Notiz</dt>
+                    <dd className="net-note">{selectedHost.note}</dd>
+                  </div>
+                )}
+                {selectedHost.updated_by && (
+                  <div>
+                    <dt>Zuletzt geändert</dt>
+                    <dd>
+                      <PersonName
+                        name={selectedHost.updated_by}
+                        oid={selectedHost.updated_by_oid}
+                      />{" "}
+                      <span className="small budget-muted">
+                        {formatDateTime(selectedHost.updated_at)}
+                      </span>
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            )}
+            {selectedHost && canEdit && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => {
+                    setMessage(null);
+                    setEditing(true);
+                  }}
+                >
+                  Bearbeiten
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary button-danger"
+                  onClick={() => release(selectedHost)}
+                >
+                  Adresse freigeben
+                </button>
+              </div>
+            )}
+            <History
+              key={`${selected}-${round}`}
+              id="adresse-verlauf"
+              load={() => fetchIpHistory(selected)}
+            />
+          </div>
+        </DetailSheet>
+      )}
+      {canEdit && selectedHost && editing && (
+        <HostForm
+          key={`bearbeiten-${selectedHost.id}`}
+          detail={detail}
+          host={selectedHost}
+          address=""
+          onCancel={() => setEditing(false)}
+          onSaved={(address) => {
+            open(address);
+            setMessage({ kind: "status", text: "Die Adresse ist gespeichert." });
+            reload();
+          }}
+        />
+      )}
+      {canEdit && (freeAddress !== null || selected === "neu") && (
+        <HostForm
+          key={`neu-${created.round}-${created.round > 0 ? detail.next_free : selected}`}
+          detail={detail}
+          host={null}
+          address={freeAddress ?? detail.next_free ?? ""}
+          notice={created.notice}
+          context={seen && <Hints hints={seen.hints} />}
+          onCancel={close}
+          onSaved={(address, next) => {
+            const done = `${address} ist vergeben.`;
+            if (next) {
+              setCreated({ round: created.round + 1, notice: done });
+              replaceParams({ auswahl: "neu" });
+            } else {
+              close();
+              setMessage({ kind: "status", text: done });
+            }
+            reload();
+          }}
+        />
+      )}
+      {confirmDialog}
+      <Feedback message={message} onClose={() => setMessage(null)} />
+    </div>
+  );
+}

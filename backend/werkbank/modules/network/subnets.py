@@ -495,7 +495,8 @@ class SearchHit(BaseModel):
     # Netz oder Block, in dem die Adresse liegt
     net_id: int
     net: str
-    # leer: Treffer ist das Netz selbst (die gesuchte Adresse liegt darin)
+    # Eintrag der Adresse; None, wenn sie nicht eingetragen ist
+    item_id: int | None
     address: str
     text: str
 
@@ -544,6 +545,7 @@ def search_addresses(
                 kind="intern",
                 net_id=host.subnet_id,
                 net=nets.get(host.subnet_id, ""),
+                item_id=host.id,
                 address=host.address,
                 text=host.name,
             )
@@ -563,6 +565,7 @@ def search_addresses(
                 kind="oeffentlich",
                 net_id=item.block_id,
                 net=blocks.get(item.block_id, ""),
+                item_id=item.id,
                 address=item.address,
                 text=item.service or item.target,
             )
@@ -580,6 +583,7 @@ def search_addresses(
                     kind="intern",
                     net_id=span.subnet_id,
                     net=nets.get(span.subnet_id, ""),
+                    item_id=None,
                     address=address,
                     text=by_dns.get(address, "nicht eingetragen"),
                 )
