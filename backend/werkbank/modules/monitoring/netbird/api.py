@@ -30,7 +30,7 @@ from werkbank.modules.monitoring.netbird.areas import (
     scope_for,
 )
 from werkbank.modules.monitoring.netbird.collector import NETBIRD_JOB, latest_state
-from werkbank.modules.monitoring.netbird.models import NbChange
+from werkbank.modules.monitoring.netbird.models import NbChange, NbEvent
 from werkbank.worker.jobs import enqueue
 
 router = APIRouter(prefix="/api/monitoring/netbird")
@@ -482,6 +482,9 @@ def load_sample(
     data["crowdsec_key_encrypted"] = encrypt_secret(settings, "beispiel-bouncer")
     data["watch"] = {**WATCH, **(data.get("watch") or {})}
     set_setting(db, NETBIRD_KEY, data, user.user_id)
+    # Beispielereignisse früherer Aufrufe weg: Bei mehreren kurz nacheinander verdrängten sie sich
+    # sonst gegenseitig aus den „Letzten Ereignissen“
+    db.execute(delete(NbEvent))
     db.commit()
     collect(db, settings, transport=sample_transport, checker=sample_checker(), lapi=sample_lapi)
     # Gruppen & Policies: zweiter Stand mit Änderungen, alte Beispieländerungen vorher weg

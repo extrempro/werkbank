@@ -199,6 +199,26 @@ def test_collect_state_history_and_failures(db: Session, tmp_path: Path) -> None
 
 
 @pytest.mark.db
+def test_sample_data_loaded_repeatedly_keeps_recent_events(db: Session, tmp_path: Path) -> None:
+    """Die E2E-Tests laden die Beispieldaten kurz nacheinander; die Übersicht zeigt fünf."""
+    settings = settings_with_key(tmp_path)
+    loader = admin(settings)
+    for number in range(6):
+        response = loader.post(f"{BASE}/test/sample", headers=HEADERS)
+        assert response.status_code == 204, response.text
+        # Beispielereignisse tragen die Sekunde in der Nummer: wie nach einer Sekunde Abstand
+        for event in db.scalars(select(NbEvent).where(NbEvent.id.like("100%-%"))):
+            event.id = f"{event.id}-{number}"
+        db.commit()
+    client = client_for(make_app(settings))
+    login_as(client, ["NetBird.Reader"], oid="nb-beispiel")
+    events = client.get(f"{BASE}/overview").json()["events"]
+    assert len(events) == 5
+    changed = [e["initiator"] for e in events if e["label"] == "Richtlinie geändert"]
+    assert changed[0] == "Ina Beispiel"
+
+
+@pytest.mark.db
 def test_api_rights_overview_peers(db: Session, tmp_path: Path) -> None:
     settings = settings_with_key(tmp_path)
     configure(db, settings)
