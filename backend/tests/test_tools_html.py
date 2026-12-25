@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+from collections.abc import Iterator
 
 import pytest
 from sqlalchemy import delete
@@ -29,12 +30,20 @@ def test_policy_allows_only_own_script_and_inline_css() -> None:
         assert tag in SCRIPT
 
 
-@pytest.mark.db
-def test_preview_page_needs_tools_role_and_follows_internet_setting(
-    migrated_db: None, db_session: Session
-) -> None:
+@pytest.fixture
+def default_settings(db_session: Session) -> Iterator[None]:
     db_session.execute(delete(AppSetting))
     db_session.commit()
+    yield
+    db_session.rollback()
+    db_session.execute(delete(AppSetting))
+    db_session.commit()
+
+
+@pytest.mark.db
+def test_preview_page_needs_tools_role_and_follows_internet_setting(
+    default_settings: None,
+) -> None:
     other = client_for(make_app(make_settings()))
     login_as(other, ["Budget.Reader"], oid="html-ohne")
     assert other.get(URL).status_code == 403

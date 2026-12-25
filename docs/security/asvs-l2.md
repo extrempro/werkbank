@@ -757,7 +757,7 @@ Geändert: `.github/workflows/ci.yml` (E2E- und Backend-Tests aufgeteilt, Lighth
 
 | # | Fund | Schwere | Stand |
 |---|---|---|---|
-| P249 | `test_catchup.py` ließ Budgetdaten in der Datenbank liegen; bisher räumte eine spätere Testdatei sie zufällig weg. Nach der Aufteilung scheiterten andere Tests daran. | mittel (Prüfung) | ✅ vor dem Merge behoben: Der Test räumt selbst auf. Gegenprobe in umgekehrter Reihenfolge: drei weitere Dateien räumen jetzt auf, ein Test in `test_permissions.py` nimmt gezielt die eigene Person |
+| P249 | `test_catchup.py` ließ Budgetdaten in der Datenbank liegen; bisher räumte eine spätere Testdatei sie zufällig weg. Nach der Aufteilung scheiterten andere Tests daran. | mittel (Prüfung) | ✅ vor dem Merge behoben: Der Test räumt selbst auf. Gegenprobe in umgekehrter Reihenfolge: vier weitere Dateien räumen jetzt auf, ein Test in `test_permissions.py` nimmt gezielt die eigene Person |
 | P250 | Die Aufteilung hing an der Dateigröße: Jede geänderte Testdatei konnte andere in einen anderen Teil verschieben. | niedrig | ✅ vor dem Merge behoben: Der Teil ergibt sich nur aus dem Dateinamen; Test |
 | P251 | „Sicherheitskritische Pfade“ wurde bei einem Lauf von Hand übersprungen; ein übersprungener Pflicht-Check gilt als bestanden. Bestand schon vorher. | mittel | ✅ vor dem Merge behoben: läuft immer, von Hand gegen `main` |
 | P252 | Eine doppelte Zahl in der Liste der Teile ließe einen Teil der Tests unbemerkt aus. | niedrig | ✅ vor dem Merge behoben: Test prüft beide Listen |
