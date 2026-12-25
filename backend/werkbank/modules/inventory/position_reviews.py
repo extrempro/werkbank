@@ -509,11 +509,9 @@ def merge_positions(
 
     move_position(db, other.id, keep.id)
     # Netze, für die die Stelle zuständig ist
-    from werkbank.modules.network.models import NetSubnet
+    from werkbank.modules.network.subnets import move_position as move_networks
 
-    db.execute(
-        update(NetSubnet).where(NetSubnet.position_id == other.id).values(position_id=keep.id)
-    )
+    move_networks(db, user, other.id, keep.id)
     add_staff_event(db, user, f"Mit Stelle {other.number} zusammengeführt", position_id=keep.id)
     db.flush()
     db.delete(other)

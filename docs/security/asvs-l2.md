@@ -751,6 +751,23 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 25.12.2026 (0.330.0: interne Netze mit Bereichen)
+
+Neu: interne Netze und Adressen, Bereiche mit Freigaben, Stufe „Verwalten“ (`Netz.Admin`), Listen einfügen, Übernahme aus dem gespeicherten FortiGate-Stand. Berührte sicherheitskritische Pfade: `core/permissions.py`, `core/roles.py`, `modules/inventory/locations.py`, Migration 0169, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen gegen eine Testinstanz mit erfundenen Daten; jede Route mit zehn Rollen.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P255 | Namen von Personen ohne Konto (Freitext im Stellenplan) waren am Netz und in der Auswahl der Stelle ohne Recht im IT-Bestand zu sehen (V8.2). | mittel | ✅ vor dem Merge behoben: „Person ohne Konto“, nicht durchsuchbar; Test. Stelle und Personen mit Konto bleiben sichtbar (entschieden, spec 8d) |
+| P256 | Wer nur einen Bereich pflegt, konnte mit öffentlichen oder sehr großen Netzen andere Bereiche und öffentliche Blöcke sperren (V8.2). | niedrig | ✅ vor dem Merge behoben: nur private Adressbereiche, höchstens /16 bzw. /48; Test |
+| P257 | Löschen eines Netzes nahm auch den Verlauf mit, der vor dem Netz unter einem anderen Block entstanden war (V16.4). | niedrig | ✅ vor dem Merge behoben: nur seit Anlage des Netzes; Test |
+| P258 | Das Audit-Log nannte bei Mehrfachaktionen nur Kennungen und höchstens 200 (V16.2). | niedrig | ✅ vor dem Merge behoben: alle Netze bzw. Adressen mit Namen; Test |
+| P259 | Standort löschen und gleichzeitig zuordnen ergab 500, Daten blieben richtig (V15.4). Dasselbe möglich beim Zusammenführen von Stellen. | niedrig | ✅ vor dem Merge behoben: beide Seiten sperren |
+| P260 | Löschen vieler Netze hielt die Sperre bei sehr langem Verlauf mehrere Sekunden (V15.2). | niedrig | ✅ vor dem Merge behoben: eine Suche je Eintrag statt je Netz |
+| P261 | Notizen standen im Klartext im Audit-Log (V16.2). | Info | ✅ vor dem Merge behoben: nur die Länge; Test |
+| P262 | Rückweg der Migration ließ Recht, Profilstufe und Verlauf zurück; Zusammenführen von Stellen fehlte im Verlauf der Netze. | Info | ✅ vor dem Merge behoben; Tests |
+
+**Ohne Fund geprüft:** fremde Bereiche über Adresse, Anfragekörper, Listen, Mehrfach- und Hintergrundaktionen; entzogene Freigabe sofort wirksam; frische Anmeldung für Bereiche; DNS-Einträge nur mit `Netz.Editor`; keine Gerätenamen aus Hardware und Monitoring ohne Recht; je 20 gleichzeitige Anfragen für dasselbe Netz und dieselbe Adresse; Eingaben (NUL, Richtungszeichen, Scope-ID, IPv4-mapped, sehr große Netze); Last mit 3000 Netzen; Formeln in Excel; CSRF. **Bewusst so:** Ohne Bereich pflegt „Pflegen“ alle Netze, auch wieder nach dem Löschen des letzten Bereichs (die Oberfläche warnt); mit einem Profil entfallen seine Freigaben. **Nicht geprüft:** echte FortiGate und echtes Zabbix, XSS nur am Code.
+
 ## Nachprüfung vom 25.12.2026 (CI: Tests in parallelen Jobs, keine doppelten Läufe)
 
 Geändert: `.github/workflows/ci.yml` (E2E- und Backend-Tests aufgeteilt, Lighthouse eigener Job, Sammel-Jobs mit den Namen der Pflicht-Checks, kein Lauf mehr bei Push auf einen Branch), neu `.github/scripts/test_parts.py` und `.github/actions/e2e-vorbereiten`. Keine Änderung am Code der Anwendung, keine neue Version. Geprüft durch einen unabhängigen Prüfer gegen den Diff.

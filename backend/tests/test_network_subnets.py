@@ -27,7 +27,7 @@ from werkbank.core.models import (
     UserSession,
 )
 from werkbank.core.permissions import levels_from_roles, roles_from_levels
-from werkbank.core.sessions import now_utc
+from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.models import (
     InventoryCity,
     InventoryHardware,
@@ -54,6 +54,7 @@ from werkbank.modules.network.subnets import (
     Dhcp,
     NetIndex,
     host_rows,
+    move_position,
     next_free,
     split_lines,
     subnet_rows,
@@ -136,6 +137,7 @@ def test_list_parsing() -> None:
         "10.0.2.0/24\t\t\n"
         "10.0.3.0/24\tDrucker\t5000\n"
         "10.0.4.1/24\tSchief\t\n",
+        NetAccess(admin=True, editor=True),
     )
     assert [row.line for row in rows] == [2, 4, 5, 6, 7, 8]
     good = rows[0]
@@ -574,6 +576,7 @@ def test_dns_and_monitoring(db: Session, client: TestClient) -> None:
     assert send(client, "get", "/netze")["subnets"][0]["hints"] == 2
     # Suche über Name, DNS-Name und Adresse, auch nicht eingetragen; Platzhalter sind Text
     found = send(client, "get", "/netze/suche?q=drucker")
+    assert all(isinstance(hit["item_id"], int) for hit in found)
     assert [(hit["address"], hit["net_id"]) for hit in found] == [("10.0.0.10", subnet)]
     assert send(client, "get", "/netze/suche?q=10.0.0.77")[0]["text"] == "nicht eingetragen"
     assert [hit["address"] for hit in send(client, "get", "/netze/suche?q=alt.intern")] == [
@@ -785,3 +788,115 @@ def test_bulk(db: Session, client: TestClient, tmp_path: Path) -> None:
     assert gone["affected"] == 3
     db.expire_all()
     assert db.scalars(select(NetIpHistory.id)).all() == []
+
+
+@pytest.mark.db
+def test_area_people_stay_in_private_ranges(db: Session, client: TestClient) -> None:
+    """Ein freigegebener Bereich erlaubt keine Netze, die andere oder öffentliche Blöcke sperren."""
+    a, _ = two_areas(client, db)
+    login_as(client, READER, oid="ipam-a")
+    wide = [
+        "198.51.100.0/24",
+        "8.8.8.0/24",
+        "240.0.0.0/8",
+        "10.0.0.0/8",
+        "2001:db8::/32",
+        "fd00::/16",
+    ]
+    for cidr in wide:
+        body = {"cidr": cidr, "name": "x", "area_id": a}
+        assert "Pflegen" in send(client, "post", "/netze", body, 422)["detail"]
+    listed = {"text": "198.51.100.0/24;x", "area_id": a}
+    assert send(client, "post", "/netze/liste/preview", listed)["problems"] == 1
+    send(client, "post", "/netze/liste/apply", listed, 409)
+    own = net(client, "10.1.0.0/16", area_id=a)
+    net(client, "fd00:0:1::/48", area_id=a)
+    send(client, "put", f"/netze/{own}", {"cidr": "8.0.0.0/8", "name": "x", "area_id": a}, 422)
+    login_as(client, ADMIN, oid="ipam-admin")
+    net(client, "198.51.100.0/24")
+
+
+@pytest.mark.db
+def test_history_of_others_survives(db: Session, client: TestClient) -> None:
+    """Ein Netz löschen nimmt nur den Verlauf seit seiner Anlage mit."""
+    login_as(client, ADMIN, oid="ipam-admin")
+    block = send(client, "post", "/ip-blocks", {"cidr": "203.0.113.0/24"})["id"]
+    body = {"address": "203.0.113.200", "purpose": "vpn", "block_id": block}
+    address = send(client, "post", "/ips", body)["id"]
+    send(client, "delete", f"/ips/{address}")
+    send(client, "put", f"/ip-blocks/{block}", {"cidr": "203.0.113.0/25"})
+    before = send(client, "get", "/ip-verlauf?adresse=203.0.113.200")
+    assert len(before) == 2
+    subnet = net(client, "203.0.113.128/25")
+    for host in ("203.0.113.200", "203.0.113.201"):
+        send(client, "post", f"/netze/{subnet}/adressen", {"address": host, "name": "x"})
+    send(client, "delete", f"/netze/{subnet}")
+    assert send(client, "get", "/ip-verlauf?adresse=203.0.113.200") == before
+    assert send(client, "get", "/ip-verlauf?adresse=203.0.113.201") == []
+
+
+@pytest.mark.db
+def test_audit_names_what_is_gone(db: Session, client: TestClient) -> None:
+    login_as(client, ADMIN, oid="ipam-admin")
+    text = "\n".join(f"10.9.{number}.0/24;Netz {number}" for number in range(201))
+    assert send(client, "post", "/netze/liste/apply", {"text": text})["count"] == 201
+    ids = list(db.scalars(select(NetSubnet.id).order_by(NetSubnet.id)))
+    host = {"address": "10.9.0.5", "name": "x", "note": "Freitext bleibt draußen"}
+    send(client, "post", f"/netze/{ids[0]}/adressen", host)
+    send(client, "post", "/netze/bulk/apply", {"ids": ids, "action": "loeschen"})
+    db.expire_all()
+
+    def entries(action: str) -> list[dict[str, Any]]:
+        rows = db.scalars(select(AuditLog).where(AuditLog.action == action).order_by(AuditLog.id))
+        return [row.details or {} for row in rows][-2:]
+
+    for action in ("netz.liste_eingefuegt", "netz.mehrfach_loeschen"):
+        first, second = entries(action)
+        assert (len(first["liste"]), len(second["liste"])) == (200, 1)
+        assert first["teil"] == "1 von 2" and first["anzahl"] == 201
+        assert first["liste"][0].startswith(f"{ids[0]}: 10.9.0.0/24 Netz 0")
+    assert entries("netz.mehrfach_loeschen")[0]["liste"][0].endswith("Adressen: 1")
+    created = entries("netz_adresse.angelegt")[-1]
+    assert created["notiz_zeichen"] == 23 and "Freitext" not in str(created)
+
+
+@pytest.mark.db
+def test_people_without_account_stay_private(db: Session, client: TestClient) -> None:
+    """Freitextnamen aus dem Stellenplan sieht nur, wer im IT-Bestand liest."""
+    position = InventoryPosition(number="IPAM-9", name="Technik", person_text="Ole Extern")
+    db.add(position)
+    db.commit()
+    login_as(client, EDITOR, oid="ipam-pflege")
+    subnet = net(client, "10.0.0.0/24", position_id=position.id)
+    shown = send(client, "get", f"/netze/{subnet}")["subnet"]["responsible"]
+    assert shown["name"] == "Person ohne Konto"
+    assert send(client, "get", "/netze/auswahl/stellen?q=Extern") == []
+    found = send(client, "get", "/netze/auswahl/stellen?q=IPAM-9")
+    assert found[0]["detail"] == "Person ohne Konto"
+    login_as(client, [*EDITOR, "Bestand.Reader"], oid="ipam-beides")
+    assert send(client, "get", "/netze/auswahl/stellen?q=Extern")[0]["detail"] == "Ole Extern"
+
+
+@pytest.mark.db
+def test_merging_positions_moves_networks(db: Session, client: TestClient) -> None:
+    old = InventoryPosition(number="IPAM-1", name="Alt")
+    new = InventoryPosition(number="IPAM-2", name="Neu")
+    db.add_all([old, new])
+    db.commit()
+    login_as(client, ADMIN, oid="ipam-admin")
+    subnet = net(client, "10.0.0.0/24", position_id=old.id)
+    row = db.scalars(select(User).where(User.entra_oid == "test:ipam-admin")).one()
+    user = CurrentUser(
+        user_id=row.id,
+        session_id=uuid.uuid4(),
+        display_name="Ina Beispiel",
+        email=None,
+        roles=(),
+        authenticated_at=now_utc(),
+        expires_at=now_utc(),
+    )
+    move_position(db, user, old.id, new.id)
+    db.commit()
+    history = send(client, "get", f"/netze/{subnet}/verlauf")
+    change = {"feld": "Zuständig", "vorher": "IPAM-1 Alt", "nachher": "IPAM-2 Neu"}
+    assert history[0]["changes"] == [change]

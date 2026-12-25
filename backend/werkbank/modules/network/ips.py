@@ -10,13 +10,14 @@ Lesen: Netz.Reader oder Netz.Editor. Ändern: Netz.Editor.
 
 import ipaddress
 import uuid
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, func, select
+from sqlalchemy import ARRAY, Integer, any_, cast, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -943,7 +944,7 @@ def delete_block(request: Request, block_id: ItemId, user: Editor, db: DbDep) ->
         details={**_block_audit(block), "adressen": count},
     )
     # Der Verlauf der Adressen des Blocks geht mit
-    drop_history(db, [ipaddress.ip_network(block.cidr)])
+    drop_history(db, [(ipaddress.ip_network(block.cidr), block.created_at)])
     db.delete(block)
     db.commit()
     return {"adressen": count}
@@ -992,15 +993,28 @@ def _address_audit(item: NetIpAddress) -> dict[str, object]:
 HISTORY_TEXT_MAX = 200
 
 
-def drop_history(db: Session, networks: list[Network]) -> None:
-    """Verlauf aller Adressen dieser Netze löschen (Block oder Netz ist gelöscht)."""
+def drop_history(db: Session, networks: list[tuple[Network, datetime]]) -> None:
+    """Verlauf aller Adressen dieser Netze löschen (Block oder Netz ist gelöscht). Zu jedem Netz
+    gehört, seit wann es eingetragen ist: Was davor war, stammt von einem anderen Netz oder Block
+    und bleibt. Die Netze überschneiden sich nie, darum genügt eine Suche je Adresse."""
+    spans = sorted(
+        (net.version, int(net.network_address), int(net.broadcast_address), since)
+        for net, since in networks
+    )
+    starts = [span[:2] for span in spans]
     gone = []
-    for row_id, value in db.execute(select(NetIpHistory.id, NetIpHistory.address)).all():
-        address = ipaddress.ip_address(value)
-        if any(address.version == net.version and address in net for net in networks):
+    for row_id, value, at in db.execute(
+        select(NetIpHistory.id, NetIpHistory.address, NetIpHistory.at)
+    ).all():
+        key = _sort_key(value)
+        position = bisect_right(starts, key) - 1
+        if position < 0:
+            continue
+        version, _, last, since = spans[position]
+        if version == key[0] and key[1] <= last and at >= since:
             gone.append(row_id)
     if gone:
-        db.execute(delete(NetIpHistory).where(NetIpHistory.id.in_(gone)))
+        db.execute(delete(NetIpHistory).where(NetIpHistory.id == any_(cast(gone, ARRAY(Integer)))))
 
 
 def _software_name(db: Session, software_id: int | None) -> str:

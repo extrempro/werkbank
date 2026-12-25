@@ -30,6 +30,35 @@ export interface WhatsNewRelease {
   slides: readonly WhatsNewSlide[];
 }
 
+const INTERNE_NETZE: WhatsNewRelease = {
+  version: "0.330.0",
+  date: "2026-12-25",
+  slides: [
+    {
+      area: "IT-Bestand",
+      title: "Alle IP-Adressen an einem Ort",
+      text: "Interne Netze, ihre Adressen und die öffentlichen Blöcke stehen in einer Liste. Die Suche findet jede Adresse, auch nach ihrem Namen im DNS.",
+      art: "bestand",
+      link: { to: "/bestand/netz/netze", label: "Zu den IP-Adressen" },
+      roles: ["Netz."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Schnell eingetragen",
+      text: "Netze und Adressen legst du einzeln an oder fügst sie als Liste aus Excel ein. Die nächste freie Adresse schlägt die Werkbank vor.",
+      art: "abgleich",
+      roles: ["Netz."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Jede Abteilung pflegt ihre Netze",
+      text: "Lesen dürfen alle mit dem Recht „Netz“ alles. Wer was ändern darf, legen Bereiche fest; anlegen kann sie, wer die Stufe „Verwalten“ hat.",
+      art: "hinweis",
+      roles: ["Netz."],
+    },
+  ],
+};
+
 const AUSTRITTE: WhatsNewRelease = {
   version: "0.318.0",
   date: "2026-12-23",
@@ -264,6 +293,7 @@ const SOFTWARE: WhatsNewRelease = {
 
 /** Alle großen Releases mit Folien, neueste zuerst. */
 export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
+  INTERNE_NETZE,
   AUSTRITTE,
   NETZ,
   ZUSTAENDIGKEITEN,
@@ -274,7 +304,7 @@ export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
 ];
 
 /** Das neueste große Release: seine Folien erscheinen nach der Anmeldung. */
-export const WHATS_NEW: WhatsNewRelease = AUSTRITTE;
+export const WHATS_NEW: WhatsNewRelease = INTERNE_NETZE;
 
 /** Folien eines Releases, falls es ein großes Release ist. */
 export function highlightsFor(version: string): WhatsNewRelease | null {

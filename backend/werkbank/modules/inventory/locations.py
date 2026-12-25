@@ -638,7 +638,8 @@ def update_site(
 
 @router.delete("/sites/{site_id}")
 def delete_site(request: Request, site_id: ObjectId, user: Editor, db: DbDep) -> LocationsOut:
-    row = db.get(InventorySite, site_id)
+    # Gesperrt, damit nicht gleichzeitig ein Netz dem Standort zugeordnet wird
+    row = db.get(InventorySite, site_id, with_for_update=True)
     if row is None:
         raise _not_found()
     if db.scalar(

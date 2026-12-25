@@ -37,6 +37,7 @@ from werkbank.modules.inventory.models import (
 )
 from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.network.areas import NetAccess, access_of
+from werkbank.modules.network.internal_dns import ALLOWED
 from werkbank.modules.network.ips import (
     ID_MAX,
     MODULE,
@@ -313,8 +314,12 @@ def _position_text(row: InventoryPosition) -> str:
     return f"{row.number} {row.name}"
 
 
-def _person_text(row: InventoryPosition) -> str:
-    return row.person_name if row.person_oid else row.person_text
+def _person_text(row: InventoryPosition, inventory: bool) -> str:
+    """Person auf der Stelle. Den Namen von Personen ohne Konto (Freitext aus dem Stellenplan)
+    sieht nur, wer im IT-Bestand liest; Namen mit Konto stehen auch im Profil."""
+    if row.person_oid:
+        return row.person_name
+    return row.person_text if inventory or not row.person_text else "Person ohne Konto"
 
 
 @dataclass
@@ -333,7 +338,7 @@ class Labels:
         return ResponsibleOut(
             position_id=row.id,
             position=_position_text(row),
-            name=_person_text(row),
+            name=_person_text(row, self.inventory),
             oid=row.person_oid,
             link=f"/bestand/stellen/{row.id}" if self.inventory else None,
         )
@@ -618,18 +623,19 @@ def position_choices(
     if len(text) < 2:
         return []
     pattern = _like(text)
+    inventory = user.has_any_role(*INVENTORY_ROLES)
+    columns = [InventoryPosition.number, InventoryPosition.name, InventoryPosition.person_name]
+    if inventory:
+        columns.append(InventoryPosition.person_text)
     return [
-        Choice(id=row.id, label=_position_text(row), detail=_person_text(row) or "unbesetzt")
+        Choice(
+            id=row.id,
+            label=_position_text(row),
+            detail=_person_text(row, inventory) or "unbesetzt",
+        )
         for row in db.scalars(
             select(InventoryPosition)
-            .where(
-                or_(
-                    InventoryPosition.number.ilike(pattern, escape="\\"),
-                    InventoryPosition.name.ilike(pattern, escape="\\"),
-                    InventoryPosition.person_name.ilike(pattern, escape="\\"),
-                    InventoryPosition.person_text.ilike(pattern, escape="\\"),
-                )
-            )
+            .where(or_(*(column.ilike(pattern, escape="\\") for column in columns)))
             .order_by(InventoryPosition.number)
             .limit(20)
         )
@@ -723,10 +729,35 @@ def _check_area(access: NetAccess, area_id: int | None) -> None:
         raise _forbidden()
 
 
+def _range_problem(access: NetAccess, network: Network) -> str | None:
+    """Wer nur einen Bereich pflegt, bleibt bei privaten Adressen und üblichen Größen. Sonst
+    sperrte ein Netz andere Bereiche oder die Pflege der öffentlichen Blöcke."""
+    if access.admin or access.editor:
+        return None
+    if not any(
+        net.version == network.version
+        and network.prefixlen >= net.prefixlen
+        and network.network_address in net
+        for net in ALLOWED
+    ):
+        return "Netze außerhalb der privaten Adressbereiche legt nur an, wer „Pflegen“ hat."
+    if network.prefixlen < (16 if network.version == 4 else 48):
+        return "So große Netze legt nur an, wer „Pflegen“ hat."
+    return None
+
+
+def _check_range(access: NetAccess, network: Network) -> None:
+    if problem := _range_problem(access, network):
+        raise HTTPException(status_code=422, detail=problem)
+
+
 def _check_placement(db: Session, body: Placement) -> None:
-    if body.site_id is not None and db.get(InventorySite, body.site_id) is None:
+    # Standort und Stelle festhalten, damit sie nicht gleichzeitig gelöscht werden
+    if (
+        body.site_id is not None
+        and db.get(InventorySite, body.site_id, with_for_update=KEEP) is None
+    ):
         raise HTTPException(status_code=422, detail="Diesen Standort gibt es nicht.")
-    # Die Stelle festhalten, damit sie nicht gleichzeitig gelöscht wird
     if (
         body.position_id is not None
         and db.get(InventoryPosition, body.position_id, with_for_update=KEEP) is None
@@ -829,6 +860,31 @@ def _audit(
     )
 
 
+def _audit_many(
+    db: Session,
+    user: CurrentUser,
+    ip: str | None,
+    action: str,
+    object_type: str,
+    details: dict[str, Any],
+    lines: list[str],
+) -> None:
+    """Vorgang über viele Einträge: alle Kennungen und Namen, je 200 in einem Audit-Eintrag.
+    Nach dem Löschen steht sonst nirgends mehr, was es war."""
+    parts = [lines[start : start + 200] for start in range(0, len(lines), 200)] or [[]]
+    for number, part in enumerate(parts, start=1):
+        extra = {"teil": f"{number} von {len(parts)}"} if len(parts) > 1 else {}
+        values = {**details, "anzahl": len(lines), **extra, "liste": part}
+        _audit(db, user, ip, action, object_type, "mehrere", values)
+
+
+def _audit_values(values: dict[str, str]) -> dict[str, Any]:
+    """Werte fürs Audit-Log: Notizen sind Freitext und stehen dort nur mit ihrer Länge."""
+    out: dict[str, Any] = {key: value for key, value in values.items() if key != "Notiz"}
+    out["notiz_zeichen"] = len(values.get("Notiz", ""))
+    return out
+
+
 def _touch(row: NetSubnet | NetHost, user: CurrentUser) -> None:
     row.updated_by = user.display_name[:200]
     row.updated_by_id = user.user_id
@@ -866,13 +922,23 @@ def _new_subnet(
 @router.post("/netze")
 def create_subnet(request: Request, body: SubnetIn, user: Reader, db: DbDep) -> dict[str, int]:
     lock_nets(db)
-    _check_area(access_of(db, user), body.area_id)
+    access = access_of(db, user)
+    _check_area(access, body.area_id)
     network = parse_block(body.cidr, "Das Netz")
+    _check_range(access, network)
     dhcp = _check_dhcp(network, body.dhcp_from, body.dhcp_to)
     _no_overlap(net_index(db), network)
     _check_placement(db, body)
     row = _new_subnet(db, user, network, body.name, body.vlan, body, body.note, dhcp)
-    _audit(db, user, _ip(request), "netz.angelegt", "netz", str(row.id), dict(_values(db, row)))
+    _audit(
+        db,
+        user,
+        _ip(request),
+        "netz.angelegt",
+        "netz",
+        str(row.id),
+        _audit_values(_values(db, row)),
+    )
     db.commit()
     return {"id": row.id}
 
@@ -905,6 +971,7 @@ def update_subnet(
     network = parse_block(body.cidr, "Das Netz")
     dhcp = _check_dhcp(network, body.dhcp_from, body.dhcp_to)
     if str(network) != row.cidr:
+        _check_range(access, network)
         _no_overlap(net_index(db, skip=row.id), network)
         lost = [
             text
@@ -933,10 +1000,22 @@ def update_subnet(
     _flush(db, "Dieses Netz gibt es schon.")
     after = _values(db, row)
     _log_subnet(db, user, row, before, after)
-    details = {"vorher": before, "nachher": after}
+    details = {"vorher": _audit_values(before), "nachher": _audit_values(after)}
     _audit(db, user, _ip(request), "netz.geaendert", "netz", str(row.id), details)
     db.commit()
     return {"id": row.id}
+
+
+def move_position(db: Session, user: CurrentUser, old_id: int, new_id: int) -> None:
+    """Zwei Stellen werden eine: Netze der alten gehören danach zur neuen, mit Verlauf."""
+    lock_nets(db)
+    for row in db.scalars(
+        select(NetSubnet).where(NetSubnet.position_id == old_id).with_for_update()
+    ).all():
+        before = _values(db, row)
+        row.position_id = new_id
+        _touch(row, user)
+        _log_subnet(db, user, row, before, _values(db, row))
 
 
 @router.delete("/netze/{subnet_id}")
@@ -945,9 +1024,9 @@ def delete_subnet(request: Request, subnet_id: ItemId, user: Reader, db: DbDep) 
     count = (
         db.scalar(select(func.count()).select_from(NetHost).where(NetHost.subnet_id == row.id)) or 0
     )
-    details = {**_values(db, row), "adressen": count}
+    details = {**_audit_values(_values(db, row)), "adressen": count}
     _audit(db, user, _ip(request), "netz.geloescht", "netz", str(row.id), details)
-    drop_history(db, [ipaddress.ip_network(row.cidr)])
+    drop_history(db, [(ipaddress.ip_network(row.cidr), row.created_at)])
     db.delete(row)
     db.commit()
     return {"adressen": count}
@@ -1229,7 +1308,7 @@ def create_host(
         "netz_adresse.angelegt",
         "netz_adresse",
         str(host.id),
-        {"netz": subnet.cidr, **values},
+        {"netz": subnet.cidr, **_audit_values(values)},
     )
     db.commit()
     return {"id": host.id}
@@ -1278,7 +1357,11 @@ def update_host(
         "netz_adresse.geaendert",
         "netz_adresse",
         str(host.id),
-        {"netz": subnet.cidr, "vorher": before, "nachher": after},
+        {
+            "netz": subnet.cidr,
+            "vorher": _audit_values(before),
+            "nachher": _audit_values(after),
+        },
     )
     db.commit()
     return {"id": host.id}
@@ -1296,7 +1379,7 @@ def delete_host(request: Request, host_id: ItemId, user: Reader, db: DbDep) -> d
         "netz_adresse.freigegeben",
         "netz_adresse",
         str(host.id),
-        {"netz": subnet.cidr, **values},
+        {"netz": subnet.cidr, **_audit_values(values)},
     )
     db.delete(host)
     db.commit()
@@ -1354,7 +1437,7 @@ def _vlan(value: str) -> int | None:
     return int(text)
 
 
-def subnet_rows(index: NetIndex, text: str) -> list[ListRow]:
+def subnet_rows(index: NetIndex, text: str, access: NetAccess) -> list[ListRow]:
     """Spalten: Netz, Name, VLAN, Notiz. Prüft gegen vorhandene Netze und die Zeilen davor."""
     rows = []
     for number, cells in split_lines(text, HEADINGS):
@@ -1372,6 +1455,7 @@ def subnet_rows(index: NetIndex, text: str) -> list[ListRow]:
                 problem = f"Überschneidet sich mit {span.label}."
             else:
                 index.add(network, f"{value} (Zeile {number})")
+                problem = _range_problem(access, network) or problem
         except HTTPException as exc:
             problem = str(exc.detail)
         if problem is None and not name:
@@ -1406,8 +1490,9 @@ def _all_good(rows: list[ListRow]) -> None:
 
 @router.post("/netze/liste/preview")
 def subnet_list_preview(body: SubnetListIn, user: Reader, db: DbDep) -> ListPreview:
-    _check_area(access_of(db, user), body.area_id)
-    return _preview(subnet_rows(net_index(db), body.text))
+    access = access_of(db, user)
+    _check_area(access, body.area_id)
+    return _preview(subnet_rows(net_index(db), body.text, access))
 
 
 @router.post("/netze/liste/apply")
@@ -1415,16 +1500,17 @@ def subnet_list_apply(
     request: Request, body: SubnetListIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     lock_nets(db)
-    _check_area(access_of(db, user), body.area_id)
-    rows = subnet_rows(net_index(db), body.text)
+    access = access_of(db, user)
+    _check_area(access, body.area_id)
+    rows = subnet_rows(net_index(db), body.text, access)
     _all_good(rows)
     _check_placement(db, body)
+    lines = []
     for row in rows:
-        _new_subnet(
-            db, user, ipaddress.ip_network(row.value), row.name, row.vlan, body, note=row.note
-        )
-    details = {"netze": len(rows), "liste": [row.value for row in rows[:200]]}
-    _audit(db, user, _ip(request), "netz.liste_eingefuegt", "netz", "mehrere", details)
+        network = ipaddress.ip_network(row.value)
+        new = _new_subnet(db, user, network, row.name, row.vlan, body, note=row.note)
+        lines.append(f"{new.id}: {new.cidr} {new.name}")
+    _audit_many(db, user, _ip(request), "netz.liste_eingefuegt", "netz", {}, lines)
     db.commit()
     return {"count": len(rows)}
 
@@ -1484,14 +1570,14 @@ def host_list_apply(
         db.add(host)
         _add_history(db, user, host.address, "eingetragen", None, _host_values(db, host))
     _flush(db, "Eine der Adressen ist inzwischen eingetragen.")
-    _audit(
+    _audit_many(
         db,
         user,
         _ip(request),
         "netz_adresse.liste_eingefuegt",
         "netz",
-        str(subnet.id),
-        {"netz": subnet.cidr, "adressen": len(rows), "liste": [row.value for row in rows[:200]]},
+        {"netz": subnet.cidr},
+        [f"{row.value} {row.name}" for row in rows],
     )
     db.commit()
     return {"count": len(rows)}
@@ -1575,6 +1661,7 @@ def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) 
     known = _suggestions(db)
     index = net_index(db)
     _check_placement(db, body)
+    lines = []
     for pick in body.items:
         found = known.get(pick.cidr)
         if found is None:
@@ -1586,6 +1673,7 @@ def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) 
         index.add(network, found.cidr)
         name = plain_text(pick.name, 120) or found.name
         row = _new_subnet(db, user, network, name, pick.vlan, body)
+        lines.append(f"{row.id}: {row.cidr} {row.name}")
         if found.gateway:
             host = NetHost(
                 subnet_id=row.id, address=found.gateway, name="Firewall", kind="gateway", note=""
@@ -1594,8 +1682,7 @@ def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) 
             db.add(host)
             _add_history(db, user, host.address, "eingetragen", None, _host_values(db, host))
     _flush(db, "Eine Gateway-Adresse ist schon eingetragen.")
-    details = {"netze": len(body.items), "liste": [pick.cidr for pick in body.items[:200]]}
-    _audit(db, user, _ip(request), "netz.aus_firewall", "netz", "mehrere", details)
+    _audit_many(db, user, _ip(request), "netz.aus_firewall", "netz", {}, lines)
     db.commit()
     return {"count": len(body.items)}
 
@@ -1700,6 +1787,17 @@ def _bulk_target(db: Session, access: NetAccess, body: SubnetBulk) -> str:
     return "ohne"
 
 
+def _host_counts(db: Session, subnets: set[int]) -> dict[int, int]:
+    return {
+        key: int(count)
+        for key, count in db.execute(
+            select(NetHost.subnet_id, func.count())
+            .where(NetHost.subnet_id.in_(subnets))
+            .group_by(NetHost.subnet_id)
+        ).all()
+    }
+
+
 def _subnet_plan(db: Session, access: NetAccess, body: SubnetBulk) -> tuple[Plan, list[NetSubnet]]:
     target = _bulk_target(db, access, body)
     found = list(
@@ -1710,14 +1808,7 @@ def _subnet_plan(db: Session, access: NetAccess, body: SubnetBulk) -> tuple[Plan
     for missing in dict.fromkeys(body.ids):
         if missing not in known:
             plan.add_blocked(missing, "gibt es nicht mehr")
-    counts = {
-        key: int(count)
-        for key, count in db.execute(
-            select(NetHost.subnet_id, func.count())
-            .where(NetHost.subnet_id.in_(known))
-            .group_by(NetHost.subnet_id)
-        ).all()
-    }
+    counts = _host_counts(db, known)
     sites = _site_names(db)
     for row in found:
         title = f"{row.cidr} {row.name}"
@@ -1766,12 +1857,15 @@ def _apply_subnets(
     # Rechte je Netz jetzt prüfen, auch wenn die Aktion erst später im Hintergrund läuft
     plan, found = _subnet_plan(db, _maintainer(db, user), body)
     chosen = set(plan.change)
-    gone: list[Network] = []
+    plan_hosts = _host_counts(db, chosen) if body.action == "loeschen" else {}
+    gone: list[tuple[Network, datetime]] = []
+    lines: list[str] = []
     for row in found:
         if row.id not in chosen:
             continue
         if body.action == "loeschen":
-            gone.append(ipaddress.ip_network(row.cidr))
+            gone.append((ipaddress.ip_network(row.cidr), row.created_at))
+            lines.append(f"{row.id}: {row.cidr} {row.name}, Adressen: {plan_hosts.get(row.id, 0)}")
             db.delete(row)
             continue
         before = _values(db, row)
@@ -1782,18 +1876,13 @@ def _apply_subnets(
         else:
             row.position_id = body.value
         _touch(row, user)
-        db.flush()
         _log_subnet(db, user, row, before, _values(db, row))
+        lines.append(f"{row.id}: {row.cidr} {row.name}")
     if gone:
         drop_history(db, gone)
     result = plan.result()
-    details = {
-        "wert": body.value,
-        "netze": result.affected,
-        "gleich": result.unchanged,
-        "ids": sorted(chosen)[:200],
-    }
-    _audit(db, user, ip, f"netz.mehrfach_{body.action}", "netz", "mehrere", details)
+    details = {"wert": body.value, "gleich": result.unchanged}
+    _audit_many(db, user, ip, f"netz.mehrfach_{body.action}", "netz", details, lines)
     db.commit()
     return result
 
@@ -1855,9 +1944,11 @@ def _apply_hosts(
     lock_nets(db)
     plan, found = _host_plan(db, _maintainer(db, user), body)
     chosen = set(plan.change)
+    lines = []
     for host in found:
         if host.id not in chosen:
             continue
+        lines.append(f"{host.address} {host.name}")
         before = _host_values(db, host)
         if body.action == "freigeben":
             _add_history(db, user, host.address, "freigegeben", before, None)
@@ -1869,10 +1960,9 @@ def _apply_hosts(
     result = plan.result()
     details = {
         "art": body.kind if body.action == "art" else None,
-        "adressen": result.affected,
         "gleich": result.unchanged,
-        "ids": sorted(chosen)[:200],
     }
-    _audit(db, user, ip, f"netz_adresse.mehrfach_{body.action}", "netz_adresse", "mehrere", details)
+    action = f"netz_adresse.mehrfach_{body.action}"
+    _audit_many(db, user, ip, action, "netz_adresse", details, lines)
     db.commit()
     return result

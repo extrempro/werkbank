@@ -127,6 +127,17 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Verlauf der internen Adressen gehört zu den Netzen; der Verlauf öffentlicher IPs bleibt
+    op.execute(
+        "DELETE FROM net_ip_history h USING net_subnets n "
+        "WHERE CAST(h.address AS inet) <<= CAST(n.cidr AS inet) AND h.at >= n.created_at"
+    )
+    # Die Stufe „Verwalten“ kennt der alte Stand nicht: zurück auf „Pflegen“
+    op.execute("UPDATE users SET permissions = permissions - 'Netz.Admin'")
+    op.execute(
+        "UPDATE permission_profiles SET levels = jsonb_set(levels, '{netz}', '2') "
+        "WHERE levels ->> 'netz' = '3'"
+    )
     for table in (
         "net_subnet_history",
         "net_hosts",
