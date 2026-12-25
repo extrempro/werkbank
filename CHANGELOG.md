@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **CI schneller:** E2E-Tests in sechs und Backend-Tests in drei parallelen Jobs (`.github/scripts/test_parts.py`), jeder mit eigener App bzw. Datenbank; Lighthouse als eigener Job. Die Pflicht-Checks „Backend (Lint, Typen, Tests)“ und „E2E, Barrierefreiheit, Lighthouse“ fassen die Teile zusammen und sind nur grün, wenn jeder Teil grün ist.
+- CI läuft nur noch für Pull Requests, täglich und von Hand, nicht mehr zusätzlich bei jedem Push auf einen Branch.
+- „Sicherheitskritische Pfade“ läuft auch bei einem Lauf von Hand; ein vergessenes `test.only` lässt die E2E-Tests in der CI scheitern.
+
 ## [0.329.0] – 2026-12-24
 
 ### Geändert

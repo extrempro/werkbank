@@ -82,7 +82,7 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml -
 cd e2e && npm ci && npx playwright install chromium && npx playwright test
 ```
 
-Die CI in `.github/workflows/ci.yml` ist die maßgebliche Beschreibung der Schritte. Der Workflow „Lockfile und Formatierung“ korrigiert auf Feature-Branches Formatierung und Lockfiles selbst.
+Die CI in `.github/workflows/ci.yml` ist die maßgebliche Beschreibung der Schritte. Sie läuft für jeden Pull Request; einen Branch ohne Pull Request prüfst du über Actions → CI → „Run workflow“. Der Workflow „Lockfile und Formatierung“ korrigiert auf Feature-Branches Formatierung und Lockfiles selbst.
 
 ## Regeln für Claude
 

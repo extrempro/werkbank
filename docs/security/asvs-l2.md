@@ -751,6 +751,21 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 25.12.2026 (CI: Tests in parallelen Jobs, keine doppelten Läufe)
+
+Geändert: `.github/workflows/ci.yml` (E2E- und Backend-Tests aufgeteilt, Lighthouse eigener Job, Sammel-Jobs mit den Namen der Pflicht-Checks, kein Lauf mehr bei Push auf einen Branch), neu `.github/scripts/test_parts.py` und `.github/actions/e2e-vorbereiten`. Keine Änderung am Code der Anwendung, keine neue Version. Geprüft durch einen unabhängigen Prüfer gegen den Diff.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P249 | `test_catchup.py` ließ Budgetdaten in der Datenbank liegen; bisher räumte eine spätere Testdatei sie zufällig weg. Nach der Aufteilung scheiterten andere Tests daran. | mittel (Prüfung) | ✅ vor dem Merge behoben: Der Test räumt selbst auf |
+| P250 | Die Aufteilung hing an der Dateigröße: Jede geänderte Testdatei konnte andere in einen anderen Teil verschieben. | niedrig | ✅ vor dem Merge behoben: Der Teil ergibt sich nur aus dem Dateinamen; Test |
+| P251 | „Sicherheitskritische Pfade“ wurde bei einem Lauf von Hand übersprungen; ein übersprungener Pflicht-Check gilt als bestanden. Bestand schon vorher. | mittel | ✅ vor dem Merge behoben: läuft immer, von Hand gegen `main` |
+| P252 | Eine doppelte Zahl in der Liste der Teile ließe einen Teil der Tests unbemerkt aus. | niedrig | ✅ vor dem Merge behoben: Test prüft beide Listen |
+| P253 | Ein vergessenes `test.only` hätte in der CI fast alle E2E-Tests unbemerkt ausgelassen. Bestand schon vorher. | niedrig | ✅ vor dem Merge behoben: `forbidOnly` in der CI |
+| P254 | Wird das Ziel eines PRs nachträglich auf `main` geändert, startet die CI nicht von selbst. | Info | akzeptiert: Der PR bleibt gesperrt, bis ein neuer Commit kommt |
+
+**Ohne Fund geprüft:** Ein roter, übersprungener oder abgebrochener Teil macht den Sammel-Job rot; fällt schon die Erkennung der Projektteile aus, ebenso (vorher übersprungen). Backend: dieselben 1277 Tests mit und ohne Aufteilung, jede Datei genau einmal. E2E: dieselben 693 Tests, keiner doppelt. Alle früheren Schritte noch vorhanden; Rechte unverändert (`contents: read`), keine Secrets, Actions per Commit gepinnt, in Befehlen nur Zahlen und Job-Ergebnisse. Der Lighthouse-Bericht zeigt nur die Anmeldeseite der Testumgebung.
+
 ## Nachprüfung vom 24.12.2026 (0.322.3: wieder aufgetauchte Geräte, Richtungszeichen)
 
 Geändert: neue Schicht `core/hidden_chars.py` vor allen JSON-Anfragen, Bereinigung von Texten aus anderen Systemen, `found_again` in `inventory/issues.py` aus dem Abgleich mit NinjaOne und aus „Ist dasselbe Gerät“. Keine Migration, keine neuen Endpunkte und Rechte. Berührte sicherheitskritische Pfade: `main.py`, `core/auth.py` (nur der Anzeigename), `inventory/issues.py`, `tickets/access.py`, Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Testinstanz; Entra und NinjaOne nachgebaut.

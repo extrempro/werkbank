@@ -1368,8 +1368,8 @@ Handy (ab 360 px), Tablet, Desktop. Aktuelle Versionen von Edge, Chrome, Firefox
 
 | Prüfung | Wann | Werkzeug |
 |---|---|---|
-| Lint und Format | jeder Push/PR | ruff, mypy, eslint, prettier |
-| Unit-Tests | jeder Push/PR | pytest, vitest |
+| Lint und Format | jeder PR, täglich | ruff, mypy, eslint, prettier |
+| Unit-Tests | jeder PR, täglich | pytest, vitest |
 | E2E-Tests (`e2e/`) | jeder PR | Playwright, Profile: Desktop, Tablet, iPhone. Test-Login statt Entra |
 | Barrierefreiheit | jeder PR | axe-core in Playwright, keine Verstöße „serious/critical“ |
 | Lighthouse | jeder PR | Lighthouse CI: Accessibility ≥ 95, Best Practices ≥ 95, Performance ≥ 85, PWA-Kriterien erfüllt |

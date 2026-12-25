@@ -18,6 +18,8 @@ export default defineConfig({
   testDir: "./tests",
   fullyParallel: false,
   workers: 1,
+  // Ein vergessenes test.only ließe in der CI fast alle Tests aus, ohne dass es auffällt.
+  forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter,
   use: {

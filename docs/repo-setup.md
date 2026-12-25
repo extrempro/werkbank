@@ -54,7 +54,7 @@ Settings → **Rules** → Rulesets → **New branch ruleset**:
 **Status-Checks:** GitHub bietet sie erst zur Auswahl an, nachdem sie einmal gelaufen sind. Eintragen:
 
 - `Dokumentation vorhanden`
-- `Backend (Lint, Typen, Tests)`
+- `Backend (Lint, Typen, Tests)` (fasst Lint und alle Teile der Tests zusammen; die einzelnen Teile nicht eintragen)
 - `Docker-Deployment (Build, Start, Smoke-Test)`
 - `Semgrep (statische Analyse, XSS)`
 - `Betterleaks (Secrets)`
@@ -62,9 +62,9 @@ Settings → **Rules** → Rulesets → **New branch ruleset**:
 - `Trivy (Docker-Image)`
 - `CodeQL (python)`
 - `Frontend (Lint, Typen, Tests, Build)`
-- `E2E, Barrierefreiheit, Lighthouse`
+- `E2E, Barrierefreiheit, Lighthouse` (fasst alle E2E-Teile und Lighthouse zusammen; die einzelnen Teile nicht eintragen)
 - `CodeQL (javascript-typescript)`
-- `Sicherheitskritische Pfade` (läuft nur bei Pull Requests)
+- `Sicherheitskritische Pfade`
 
 Die letzten drei gibt es seit Phase 1. Ob sie im Ruleset schon als Pflicht eingetragen sind, bitte in den Einstellungen nachsehen.
 
