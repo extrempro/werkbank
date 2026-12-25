@@ -1,0 +1,411 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { errorText } from "../../api";
+import { ComboField, type ComboItem } from "../../components/ComboField";
+import { useConfirm } from "../../components/ConfirmDialog";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import {
+  ErrorSummary,
+  Field,
+  problemFor,
+  RequiredNote,
+  type Problem,
+} from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
+import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
+import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
+import { PersonName } from "../../components/PersonName";
+import { rowLink } from "../../components/rowLink";
+import { useDirty } from "../../components/useDirty";
+import { NETZ_SUBNETS_PATH } from "../../navigation";
+import { setLeaveGuard, useSearchParam } from "../../router";
+import { replaceParams } from "../monitoring/fortigate/params";
+import { netze } from "./SubnetForms";
+import {
+  createNetArea,
+  deleteNetArea,
+  fetchNetAreas,
+  updateNetArea,
+  type NetArea,
+  type NetAreaGrant,
+  type NetAreasData,
+} from "./subnetsApi";
+
+interface Target extends ComboItem {
+  id: string;
+}
+
+const keyOf = (grant: NetAreaGrant) =>
+  grant.kind === "person" ? `u:${grant.user_id}` : `p:${grant.profile_id}`;
+
+function GrantName({ grant, link }: { grant: NetAreaGrant; link: boolean }) {
+  return (
+    <>
+      {grant.kind === "person" ? (
+        <PersonName name={grant.name} oid={grant.oid} link={link} />
+      ) : (
+        `Profil ${grant.name}`
+      )}
+      {!grant.effective && <div className="small">ohne Recht „Netz“, wirkt nicht</div>}
+    </>
+  );
+}
+
+function AreaForm({
+  area,
+  data,
+  onSaved,
+  onCancel,
+  onDelete,
+}: {
+  area: NetArea | null;
+  data: NetAreasData;
+  onSaved: (data: NetAreasData, text: string) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [name, setName] = useState(area?.name ?? "");
+  const [note, setNote] = useState(area?.note ?? "");
+  const [grants, setGrants] = useState<NetAreaGrant[]>(area?.grants ?? []);
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const dirty = useDirty([name, note, grants.map(keyOf)]);
+  const first = !area && data.areas.length === 0;
+
+  const search = useCallback(
+    (query: string) => {
+      const needle = query.trim().toLocaleLowerCase("de");
+      const all: Target[] = [
+        ...data.profiles.map((entry) => ({
+          id: `p:${entry.id}`,
+          label: entry.name,
+          detail: "Profil",
+        })),
+        ...data.people.map((entry) => ({
+          id: `u:${entry.id}`,
+          label: entry.name,
+          detail: "Person",
+        })),
+      ];
+      const hits = all.filter((item) => item.label.toLocaleLowerCase("de").includes(needle));
+      return Promise.resolve({ items: hits.slice(0, 20), total: hits.length });
+    },
+    [data],
+  );
+  const add = (item: Target | null) => {
+    if (!item) {
+      return;
+    }
+    const id = item.id.slice(2);
+    const person = item.id.startsWith("u:")
+      ? data.people.find((entry) => entry.id === id)
+      : undefined;
+    setGrants((current) => [
+      ...current,
+      {
+        kind: person ? "person" : "profil",
+        user_id: person ? id : null,
+        oid: person?.oid ?? null,
+        profile_id: person ? null : Number(id),
+        name: item.label,
+        effective: true,
+      },
+    ]);
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const found: Problem[] =
+      name.trim() === ""
+        ? [{ id: "bereich-name", label: "Name", text: "Gib dem Bereich einen Namen." }]
+        : [];
+    setProblems(found);
+    if (found.length > 0) {
+      return;
+    }
+    const input = {
+      name: name.trim(),
+      note: note.trim(),
+      grants: grants.map((grant) => ({ user_id: grant.user_id, profile_id: grant.profile_id })),
+    };
+    setBusy(true);
+    setFailure(null);
+    (area ? updateNetArea(area.id, input) : createNetArea(input)).then(
+      (result) => {
+        setLeaveGuard(null);
+        onSaved(result, `Der Bereich „${input.name}“ ist ${area ? "gespeichert" : "angelegt"}.`);
+      },
+      (problem: unknown) => {
+        setFailure(errorText(problem, "Der Bereich ließ sich nicht speichern."));
+        setBusy(false);
+      },
+    );
+  };
+
+  return (
+    <FormDialog
+      title={area ? `Bereich „${area.name}“ bearbeiten` : "Bereich anlegen"}
+      narrow
+      dirty={dirty}
+      busy={busy}
+      error={failure}
+      onClose={onCancel}
+      onSubmit={submit}
+      actions={
+        <>
+          <button type="submit" className="button button-primary" disabled={busy}>
+            {area ? "Änderungen speichern" : "Bereich anlegen"}
+          </button>
+          {onDelete && (
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              disabled={busy}
+              onClick={onDelete}
+            >
+              Bereich löschen
+            </button>
+          )}
+        </>
+      }
+    >
+      {first && (
+        <p className="hint-box hint-warn field-wide">
+          Das ist der erste Bereich. Danach ändert jemand mit „Pflegen“ interne Netze nur noch in
+          Bereichen, die für ihn oder sie freigegeben sind. Netze ohne Bereich pflegt dann nur, wer
+          „Verwalten“ hat.
+        </p>
+      )}
+      <RequiredNote />
+      <ErrorSummary problems={problems} />
+      <Field
+        label="Name"
+        id="bereich-name"
+        required
+        wide
+        hint="Meist eine Abteilung, z. B. „Haustechnik“."
+        error={problemFor(problems, "bereich-name")}
+      >
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={name}
+            maxLength={80}
+            onChange={(event) => setName(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label="Notiz (freiwillig)" wide>
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            value={note}
+            maxLength={300}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        )}
+      </Field>
+      <section className="field-wide" aria-labelledby="bereich-wer">
+        <h3 id="bereich-wer">Wer den Bereich pflegt</h3>
+        {grants.length > 0 && (
+          <ul className="net-grants">
+            {grants.map((grant) => (
+              <li key={keyOf(grant)}>
+                <div>
+                  <GrantName grant={grant} link={false} />
+                </div>
+                <IconButton
+                  icon="schliessen"
+                  variant="ghost"
+                  small
+                  label={`${grant.name} entfernen`}
+                  onClick={() =>
+                    setGrants((current) => current.filter((item) => keyOf(item) !== keyOf(grant)))
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        <ComboField<Target>
+          label="Person oder Profil hinzufügen"
+          value={null}
+          onChange={add}
+          search={search}
+          exclude={grants.map(keyOf)}
+          placeholder="Name …"
+          hint="Braucht dazu das Recht „Netz“, „Lesen“ genügt. Bei einem Profil pflegen alle, die es haben."
+          nothingFound={() => "Kein Profil und keine Person gefunden."}
+        />
+      </section>
+    </FormDialog>
+  );
+}
+
+/** IT-Bestand › Netz › Bereiche: wer welche internen Netze pflegt (nur „Verwalten“). */
+export function NetAreasPage() {
+  const [data, setData] = useState<NetAreasData | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [ask, confirmDialog] = useConfirm();
+  const selected = useSearchParam("auswahl");
+
+  useEffect(() => {
+    let active = true;
+    fetchNetAreas().then(
+      (result) => active && setData(result),
+      (problem: unknown) =>
+        active && setFailed(errorText(problem, "Die Bereiche konnten nicht geladen werden.")),
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const open = (value: string) => replaceParams({ auswahl: value });
+  const close = () => replaceParams({ auswahl: "" });
+  const area = data?.areas.find((entry) => String(entry.id) === selected) ?? null;
+  const done = (result: NetAreasData, text: string) => {
+    setData(result);
+    close();
+    setMessage({ kind: "status", text });
+  };
+  const remove = (entry: NetArea) =>
+    ask(
+      {
+        title: `Bereich „${entry.name}“ löschen?`,
+        text:
+          data?.areas.length === 1
+            ? "Es ist der letzte Bereich. Danach pflegt wieder jede Person mit „Pflegen“ alle internen Netze."
+            : "Wer nur darüber Netze pflegen durfte, kann es danach nicht mehr.",
+        action: "Löschen",
+        danger: true,
+      },
+      () =>
+        deleteNetArea(entry.id).then(
+          (result) => {
+            setLeaveGuard(null);
+            done(result, `Der Bereich „${entry.name}“ ist gelöscht.`);
+          },
+          (problem: unknown) =>
+            setMessage({
+              kind: "alert",
+              text: errorText(problem, "Der Bereich ließ sich nicht löschen."),
+            }),
+        ),
+    );
+
+  return (
+    <div className="page page-wide">
+      <header className="page-head project-head">
+        <div>
+          <p className="module-label">IT-Bestand · Netz</p>
+          <h1>Bereiche</h1>
+          <p className="page-sub">
+            Wer welche internen Netze pflegt. Lesen dürfen alle mit dem Recht „Netz“ jedes Netz.{" "}
+            <InfoTip term="netz.bereich" />
+          </p>
+        </div>
+        {data && (
+          <button
+            type="button"
+            className="button button-primary with-icon"
+            onClick={() => open("neu")}
+          >
+            <Icon name="plus" small />
+            Bereich anlegen
+          </button>
+        )}
+      </header>
+      {failed && (
+        <p role="alert" className="panel panel-empty">
+          {failed}
+        </p>
+      )}
+      {!data && !failed && <p role="status">Wird geladen …</p>}
+      {data && data.areas.length === 0 && (
+        <p className="panel panel-empty">
+          Noch kein Bereich. Solange das so ist, pflegt jede Person mit „Pflegen“ alle internen
+          Netze.
+        </p>
+      )}
+      {data && data.areas.length > 0 && data.unassigned > 0 && (
+        <p className="hint-box hint-warn">
+          {data.unassigned === 1
+            ? "1 Netz gehört zu keinem Bereich."
+            : `${data.unassigned} Netze gehören zu keinem Bereich.`}{" "}
+          Pflegen kannst du sie nur mit „Verwalten“. Zuordnen geht für mehrere auf einmal unter{" "}
+          <Link to={NETZ_SUBNETS_PATH}>IP-Adressen</Link>.
+        </p>
+      )}
+      {data && data.areas.length > 0 && (
+        <>
+          <p role="status" className="small budget-muted">
+            {data.areas.length === 1 ? "1 Bereich" : `${data.areas.length} Bereiche`}
+          </p>
+          <div className="table-wrap card-wrap table-sticky">
+            <table className="table-cards">
+              <caption className="visually-hidden">Bereiche</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Bereich</th>
+                  <th scope="col">Netze</th>
+                  <th scope="col">Pflegen dürfen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.areas.map((entry) => (
+                  <tr key={entry.id} {...rowLink({ onOpen: () => open(String(entry.id)) })}>
+                    <th scope="row">
+                      <button
+                        type="button"
+                        className="button-link link-title row-title dns-wrap"
+                        onClick={() => open(String(entry.id))}
+                      >
+                        {entry.name}
+                      </button>
+                      {entry.note && <div className="cell-sub">{entry.note}</div>}
+                    </th>
+                    <td data-label="Netze">{netze(entry.subnets)}</td>
+                    <td data-label="Pflegen dürfen">
+                      {entry.grants.length === 0 ? (
+                        <span className="budget-muted">nur „Verwalten“</span>
+                      ) : (
+                        <ul className="net-grants-cell">
+                          {entry.grants.slice(0, 3).map((grant) => (
+                            <li key={keyOf(grant)}>
+                              <GrantName grant={grant} link={false} />
+                            </li>
+                          ))}
+                          {entry.grants.length > 3 && (
+                            <li className="small">+ {entry.grants.length - 3} weitere</li>
+                          )}
+                        </ul>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {data && (selected === "neu" || area) && (
+        <AreaForm
+          key={selected}
+          area={area}
+          data={data}
+          onCancel={close}
+          onSaved={done}
+          onDelete={area ? () => remove(area) : undefined}
+        />
+      )}
+      {confirmDialog}
+      <Feedback message={message} onClose={() => setMessage(null)} />
+    </div>
+  );
+}

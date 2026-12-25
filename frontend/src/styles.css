@@ -27347,6 +27347,212 @@ button.ip-tile:hover {
   margin-top: var(--abstand-5);
 }
 
+/* IP-Adressen: alle Adressen eines Netzes als kleine Kacheln (letzte Stelle). Der Zustand steht
+   im Namen der Kachel und unterscheidet sich auch ohne Farbe am Rand */
+.net-map {
+  padding: var(--abstand-4);
+}
+
+.net-map > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.net-tiles,
+.net-legend,
+.net-seen,
+.net-hit-list,
+.net-list-check,
+.net-fw-list,
+.net-grants,
+.net-grants-cell {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.net-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-2) var(--abstand-4);
+  margin: var(--abstand-3) 0;
+  font-size: 0.875rem;
+}
+
+.net-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.net-legend .net-tile {
+  width: 24px;
+  min-height: 24px;
+}
+
+.net-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: var(--abstand-1);
+}
+
+.net-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 6px;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-mittel);
+  font: inherit;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+button.net-tile {
+  cursor: pointer;
+}
+
+button.net-tile:hover {
+  border-color: var(--farbe-rand-kontrast);
+}
+
+.net-tile[data-state="frei"] {
+  background: var(--farbe-flaeche);
+  border-style: dashed;
+  border-color: var(--farbe-rand-stark);
+}
+
+.net-tile[data-state="vergeben"],
+.net-tile[data-state="gateway"] {
+  background: var(--farbe-ok-flaeche);
+  color: var(--farbe-ok-text);
+  border-color: currentcolor;
+  font-weight: 700;
+}
+
+.net-tile[data-state="gateway"] {
+  border-width: 3px;
+}
+
+.net-tile[data-state="reserviert"] {
+  border: 3px double var(--farbe-rand-kontrast);
+}
+
+.net-tile[data-state="dhcp"] {
+  border-style: dotted;
+  border-width: 2px;
+  border-color: var(--farbe-rand-kontrast);
+}
+
+.net-tile[data-state="hinweis"] {
+  background: var(--farbe-todo-flaeche);
+  color: var(--farbe-todo-text);
+  border: 2px dashed var(--farbe-warn-rand-stark);
+  font-weight: 700;
+}
+
+@media (pointer: coarse) {
+  .net-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+    gap: var(--abstand-2);
+  }
+
+  .net-tiles .net-tile {
+    min-height: 44px;
+  }
+}
+
+.net-hint-title {
+  margin: 0 0 var(--abstand-2);
+  font-size: 1rem;
+}
+
+.net-seen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+.net-seen li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-width: 0;
+}
+
+.net-note {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Treffer der Adresssuche und Vorschau einer eingefügten Liste */
+.net-hits h2 {
+  margin-top: 0;
+  font-size: 1rem;
+}
+
+.net-hit-list,
+.net-list-check,
+.net-fw-list,
+.net-grants {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-2);
+}
+
+.net-hit-list li,
+.net-list-check li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--abstand-1) var(--abstand-3);
+}
+
+.net-list-check li[data-state="fehler"] {
+  padding-left: var(--abstand-2);
+  border-left: 3px solid var(--farbe-warn-rand-stark);
+}
+
+.net-list-problem {
+  flex-basis: 100%;
+}
+
+.net-fw-list li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-3);
+  padding-bottom: var(--abstand-2);
+  border-bottom: 1px solid var(--farbe-rand);
+}
+
+.net-fw-source {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.net-grants {
+  margin-bottom: var(--abstand-3);
+}
+
+.net-grants li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-3);
+}
+
+.net-grants-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-1);
+}
+
 /* Öffentliche IPs: Verlauf einer Adresse im Blatt */
 .ip-history {
   margin-top: var(--abstand-4);

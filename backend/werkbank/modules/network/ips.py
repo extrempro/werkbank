@@ -10,13 +10,14 @@ Lesen: Netz.Reader oder Netz.Editor. Ändern: Netz.Editor.
 
 import ipaddress
 import uuid
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, select
+from sqlalchemy import ARRAY, Integer, any_, cast, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -39,6 +40,7 @@ from werkbank.modules.network.models import (
     NetIpExternal,
     NetIpHistory,
     NetRecord,
+    NetSubnet,
     NetZone,
 )
 from werkbank.modules.network.service import fqdn_of, plain_text
@@ -84,8 +86,8 @@ def _note(value: str, limit: int) -> str:
 # --- Adressen und Netze prüfen ----------------------------------------------------------------
 
 
-def parse_block(value: str) -> Network:
-    """Netz eines Blocks; Fehler als 422."""
+def parse_block(value: str, noun: str = "Der Block") -> Network:
+    """Netz eines Blocks oder internen Netzes; Fehler als 422."""
     text = value.strip()
     if "/" not in text or "%" in text or len(text) > 50:
         raise HTTPException(status_code=422, detail="Bitte ein Netz mit Präfix eintragen.")
@@ -102,7 +104,7 @@ def parse_block(value: str) -> Network:
     if isinstance(network, ipaddress.IPv6Network) and network.network_address.ipv4_mapped:
         raise HTTPException(status_code=422, detail="Dieses Netz ist hier nicht erlaubt.")
     if network.prefixlen < (8 if network.version == 4 else 16):
-        raise HTTPException(status_code=422, detail="Der Block ist zu groß.")
+        raise HTTPException(status_code=422, detail=f"{noun} ist zu groß.")
     return network
 
 
@@ -167,7 +169,8 @@ class DnsView:
         return any(name == zone or name.endswith("." + zone) for zone in self.reverse_zones)
 
 
-def dns_view(db: Session) -> DnsView:
+def dns_view(db: Session, *, all_zones: bool = False) -> DnsView:
+    """Namen je Adresse aus den öffentlichen Zonen, mit `all_zones` auch aus den internen."""
     view = DnsView()
     zones = {zone.id: zone for zone in db.scalars(select(NetZone))}
     view.reverse_zones = sorted(
@@ -186,7 +189,7 @@ def dns_view(db: Session) -> DnsView:
         name = fqdn_of(record.name, zone.name)
         value = record.value.strip().lower().removesuffix(".")
         if record.type in ("A", "AAAA"):
-            if zone.kind != KIND_PUBLIC:
+            if zone.kind != KIND_PUBLIC and not all_zones:
                 continue
             try:
                 address = str(ipaddress.ip_address(value))
@@ -194,7 +197,7 @@ def dns_view(db: Session) -> DnsView:
                 continue
             view.names.setdefault(address, []).append(name)
             view.pointers.append((name, address, zone.name))
-        elif record.type == "CNAME" and zone.kind == KIND_PUBLIC:
+        elif record.type == "CNAME" and (zone.kind == KIND_PUBLIC or all_zones):
             target = value if "." in value else f"{value}.{zone.name}"
             cnames.append((name, target))
         elif record.type == "PTR":
@@ -803,6 +806,13 @@ def _no_overlap(db: Session, network: Network, block_id: int | None) -> None:
             raise HTTPException(
                 status_code=409, detail=f"Der Block überschneidet sich mit {block.cidr}."
             )
+    for cidr in db.scalars(select(NetSubnet.cidr).order_by(NetSubnet.id)):
+        other = ipaddress.ip_network(cidr)
+        if other.version == network.version and other.overlaps(network):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Der Block überschneidet sich mit dem internen Netz {cidr}.",
+            )
 
 
 def _block_audit(block: NetIpBlock) -> dict[str, object]:
@@ -823,8 +833,17 @@ def _flush(db: Session, text: str) -> None:
         raise HTTPException(status_code=409, detail=text) from None
 
 
+# Blöcke und interne Netze ändern nacheinander, damit sich nie zwei überschneiden
+NETS_LOCK = 715_301
+
+
+def lock_nets(db: Session) -> None:
+    db.execute(select(func.pg_advisory_xact_lock(NETS_LOCK)))
+
+
 def _lock_blocks(db: Session) -> None:
     """Blöcke anlegen und ändern nacheinander, damit sich keine zwei überschneiden."""
+    lock_nets(db)
     db.execute(select(NetIpBlock.id).order_by(NetIpBlock.id).with_for_update())
 
 
@@ -925,15 +944,7 @@ def delete_block(request: Request, block_id: ItemId, user: Editor, db: DbDep) ->
         details={**_block_audit(block), "adressen": count},
     )
     # Der Verlauf der Adressen des Blocks geht mit
-    network = ipaddress.ip_network(block.cidr)
-    gone = [
-        row.id
-        for row in db.scalars(select(NetIpHistory))
-        if ipaddress.ip_address(row.address).version == network.version
-        and ipaddress.ip_address(row.address) in network
-    ]
-    if gone:
-        db.execute(delete(NetIpHistory).where(NetIpHistory.id.in_(gone)))
+    drop_history(db, [(ipaddress.ip_network(block.cidr), block.created_at)])
     db.delete(block)
     db.commit()
     return {"adressen": count}
@@ -980,6 +991,30 @@ def _address_audit(item: NetIpAddress) -> dict[str, object]:
 # --- Verlauf je Adresse -----------------------------------------------------------------------
 
 HISTORY_TEXT_MAX = 200
+
+
+def drop_history(db: Session, networks: list[tuple[Network, datetime]]) -> None:
+    """Verlauf aller Adressen dieser Netze löschen (Block oder Netz ist gelöscht). Zu jedem Netz
+    gehört, seit wann es eingetragen ist: Was davor war, stammt von einem anderen Netz oder Block
+    und bleibt. Die Netze überschneiden sich nie, darum genügt eine Suche je Adresse."""
+    spans = sorted(
+        (net.version, int(net.network_address), int(net.broadcast_address), since)
+        for net, since in networks
+    )
+    starts = [span[:2] for span in spans]
+    gone = []
+    for row_id, value, at in db.execute(
+        select(NetIpHistory.id, NetIpHistory.address, NetIpHistory.at)
+    ).all():
+        key = _sort_key(value)
+        position = bisect_right(starts, key) - 1
+        if position < 0:
+            continue
+        version, _, last, since = spans[position]
+        if version == key[0] and key[1] <= last and at >= since:
+            gone.append(row_id)
+    if gone:
+        db.execute(delete(NetIpHistory).where(NetIpHistory.id == any_(cast(gone, ARRAY(Integer)))))
 
 
 def _software_name(db: Session, software_id: int | None) -> str:

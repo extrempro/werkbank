@@ -1,4 +1,5 @@
-"""Tabellen des Bereichs Netz im IT-Bestand: DNS-Zonen und ihre Einträge (Soll).
+"""Tabellen des Bereichs Netz im IT-Bestand: DNS-Zonen mit Einträgen (Soll), öffentliche
+IP-Adressen und interne Netze mit ihren Adressen und Bereichen.
 
 Die Werkbank führt, wie die Zonen aussehen sollen. Der Abgleich (monitoring/dns_check.py) fragt
 das DNS und vergleicht; er schreibt nie beim DNS-Anbieter. Namen von Einträgen stehen wie in
@@ -11,11 +12,13 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -26,6 +29,9 @@ from werkbank.db import Base
 
 # Verweis auf Verträge im IT-Budget und Software; die Tabellen müssen mit registriert sein.
 from werkbank.modules.budget import models as _budget_models  # noqa: F401
+
+# Standorte, Stellen und Hardware aus dem IT-Bestand (interne Netze)
+from werkbank.modules.inventory import models as _inventory_models  # noqa: F401
 from werkbank.modules.software import models as _software_models  # noqa: F401
 
 # Art der Zone
@@ -179,8 +185,9 @@ class NetIpExternal(Base):
 
 
 class NetIpHistory(Base):
-    """Verlauf einer öffentlichen Adresse: eintragen, ändern, freigeben. Nach der Adresse
-    (nicht der Kennung), damit der Verlauf ein Freigeben und neues Eintragen überdauert."""
+    """Verlauf einer öffentlichen oder internen Adresse: eintragen, ändern, freigeben. Nach der
+    Adresse (nicht der Kennung), damit der Verlauf ein Freigeben und neues Eintragen überdauert.
+    Nur einzelne Adressen; der Verlauf eines Netzes steht in `net_subnet_history`."""
 
     __tablename__ = "net_ip_history"
 
@@ -190,6 +197,135 @@ class NetIpHistory(Base):
     # „eingetragen“, „geaendert“, „freigegeben“
     action: Mapped[str] = mapped_column(String(20))
     # [{"feld": "Zweck", "vorher": "…", "nachher": "…"}]
+    changes: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)
+    by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+# --- Interne Netze ----------------------------------------------------------------------------
+
+# Art einer eingetragenen Adresse; nicht eingetragene Adressen eines Netzes sind frei
+HOST_KINDS: tuple[str, ...] = ("vergeben", "gateway", "reserviert")
+VLAN_MAX = 4094
+
+
+class NetArea(Base):
+    """Bereich (z. B. eine Abteilung), der seine internen Netze selbst pflegt. Regelt nur das
+    Pflegen: Lesen darf alles, wer das Recht „Netz“ hat."""
+
+    __tablename__ = "net_areas"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class NetAreaGrant(Base):
+    """Wer einen Bereich pflegt: eine Person oder ein Berechtigungsprofil. Wirkt nur zusammen
+    mit dem Recht „Netz“ (mindestens Lesen)."""
+
+    __tablename__ = "net_area_grants"
+    __table_args__ = (
+        CheckConstraint(
+            "(user_id IS NULL) <> (profile_id IS NULL)", name="ck_net_area_grants_target"
+        ),
+        UniqueConstraint("area_id", "user_id", name="uq_net_area_grants_user"),
+        UniqueConstraint("area_id", "profile_id", name="uq_net_area_grants_profile"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    area_id: Mapped[int] = mapped_column(ForeignKey("net_areas.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("permission_profiles.id", ondelete="CASCADE"), index=True
+    )
+
+
+class NetSubnet(Base):
+    """Ein internes Netz, z. B. 10.0.0.0/24. Netze überschneiden sich nie, auch nicht mit den
+    öffentlichen Blöcken; eine Adresse gehört so immer zu genau einem Netz."""
+
+    __tablename__ = "net_subnets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Netz in einheitlicher Schreibweise (ipaddress), eindeutig
+    cidr: Mapped[str] = mapped_column(String(50), unique=True)
+    version: Mapped[int] = mapped_column(Integer)
+    # z. B. „Clients Etage 1“
+    name: Mapped[str] = mapped_column(String(120))
+    vlan: Mapped[int | None] = mapped_column(Integer)
+    # Dynamisch vergebener Bereich (DHCP), von und bis; beide oder keins
+    dhcp_from: Mapped[str] = mapped_column(String(45), default="", server_default="")
+    dhcp_to: Mapped[str] = mapped_column(String(45), default="", server_default="")
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    area_id: Mapped[int | None] = mapped_column(
+        ForeignKey("net_areas.id", ondelete="RESTRICT"), index=True
+    )
+    site_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_sites.id", ondelete="RESTRICT"), index=True
+    )
+    # Zuständige Stelle; die Person ergibt sich daraus
+    position_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_positions.id", ondelete="RESTRICT"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    updated_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class NetHost(Base):
+    """Eine vergebene oder reservierte Adresse eines internen Netzes."""
+
+    __tablename__ = "net_hosts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    subnet_id: Mapped[int] = mapped_column(
+        ForeignKey("net_subnets.id", ondelete="CASCADE"), index=True
+    )
+    # einheitliche Schreibweise, eindeutig
+    address: Mapped[str] = mapped_column(String(45), unique=True)
+    # Wer oder was die Adresse nutzt, z. B. „drucker-01“
+    name: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(20), default="vergeben", server_default="vergeben")
+    # Gerät aus dem IT-Bestand
+    hardware_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_hardware.id", ondelete="SET NULL"), index=True
+    )
+    note: Mapped[str] = mapped_column(String(1000), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    updated_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class NetSubnetHistory(Base):
+    """Verlauf eines internen Netzes: anlegen und ändern (geht mit dem Netz)."""
+
+    __tablename__ = "net_subnet_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    subnet_id: Mapped[int] = mapped_column(
+        ForeignKey("net_subnets.id", ondelete="CASCADE"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # „angelegt“, „geaendert“
+    action: Mapped[str] = mapped_column(String(20))
+    # [{"feld": "VLAN", "vorher": "…", "nachher": "…"}]
     changes: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)
     by: Mapped[str] = mapped_column(String(200), default="", server_default="")
     by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

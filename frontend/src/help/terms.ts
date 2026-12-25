@@ -488,6 +488,21 @@ export const HELP = {
     text: "Namen eurer öffentlichen Zonen, die auf Adressen zeigen, die nicht euch gehören. Bestätige sie einmal, dann sind sie erledigt, bis sich Name oder Adresse ändern.",
     topic: ["it-bestand", "oeffentliche-ips"],
   },
+  "netz.bereich": {
+    term: "Bereich im Netz",
+    text: "Ein Bereich legt fest, wer seine Netze und Adressen pflegen darf. Lesen dürfen sie alle mit dem Recht „Netz“.",
+    topic: ["it-bestand", "netz-bereiche"],
+  },
+  "netz.dhcp": {
+    term: "DHCP-Bereich",
+    text: "Adressen, die der DHCP-Server von selbst verteilt. Die Werkbank schlägt sie nicht als frei vor.",
+    topic: ["it-bestand", "ip-adressen"],
+  },
+  "netz.hinweis": {
+    term: "Nicht eingetragen, aber genutzt",
+    text: "Ein Name im DNS oder ein Gerät im Monitoring nutzt die Adresse, sie ist aber nicht vergeben. Trag sie ein oder räum den alten Eintrag dort auf.",
+    topic: ["it-bestand", "ip-adressen"],
+  },
   "netz.ttl": {
     term: "TTL",
     text: "Wie lange andere eine Antwort zwischenspeichern dürfen, in Sekunden. Einträge ohne eigene TTL nutzen die der Zone.",
@@ -1315,6 +1330,8 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/netz/dns": [["it-bestand", "dns-zonen"]],
   "/bestand/netz/abgleich": [["it-bestand", "dns-abgleich"]],
   "/bestand/netz/ips": [["it-bestand", "oeffentliche-ips"]],
+  "/bestand/netz/netze": [["it-bestand", "ip-adressen"]],
+  "/bestand/netz/bereiche": [["it-bestand", "netz-bereiche"]],
   "/verwaltung/zabbix": [
     ["it-monitoring", "zabbix-einrichten"],
     ["it-monitoring", "zabbix-uebersicht"],

@@ -1,0 +1,205 @@
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import {
+  BASE_URL,
+  expectControlsApart,
+  expectNoA11yViolations,
+  loginAs,
+  openPage,
+} from "./helpers";
+
+const headers = { Origin: new URL(BASE_URL).origin };
+
+/** Stufe „Verwalten“ der Rechteverwaltung */
+const MANAGE = ["Netz.Reader", "Netz.Editor", "Netz.Admin"];
+
+/** Je Profil eigene Netze, damit parallele Läufe sich nicht überschneiden. */
+function second(testInfo: TestInfo): number {
+  return (
+    { desktop: 101, tablet: 102, handy: 103 }[testInfo.project.name] ?? 104
+  );
+}
+
+interface Listed {
+  subnets: { id: number; cidr: string }[];
+}
+
+/** Reste eines früheren Laufs entfernen (Netze dieses Profils, danach der Bereich). */
+async function cleanUp(page: Page, prefix: string, area: string) {
+  const nets = (await (
+    await page.request.get("/api/netz/netze")
+  ).json()) as Listed;
+  for (const net of nets.subnets.filter((entry) =>
+    entry.cidr.startsWith(prefix),
+  )) {
+    await page.request.delete(`/api/netz/netze/${net.id}`, { headers });
+  }
+  const areas = (await (
+    await page.request.get("/api/netz/bereiche")
+  ).json()) as {
+    areas: { id: number; name: string }[];
+  };
+  for (const old of areas.areas.filter((entry) => entry.name === area)) {
+    await page.request.delete(`/api/netz/bereiche/${old.id}`, { headers });
+  }
+}
+
+test("IP-Adressen: Netz anlegen, Adresse vergeben, finden und freigeben", async ({
+  page,
+}, testInfo) => {
+  const prefix = `10.${second(testInfo)}.`;
+  const cidr = `${prefix}0.0/28`;
+  await loginAs(page, MANAGE, "Nele Netz");
+  await cleanUp(page, prefix, "");
+
+  await page.goto("/");
+  await openPage(page, "IT-Bestand", "IP-Adressen");
+  await expect(page).toHaveURL(/\/bestand\/netz\/netze$/);
+  await page.getByRole("button", { name: "Netz anlegen" }).click();
+  const form = page.getByRole("dialog", { name: "Netz anlegen" });
+  await form.getByLabel(/^Netz/).fill(cidr);
+  await form.getByLabel(/^Name/).fill("Clients Etage 1");
+  await form.getByLabel(/^VLAN/).fill("20");
+  await form.getByLabel(/^DHCP-Bereich von/).fill(`${prefix}0.10`);
+  await form.getByLabel(/^bis/).fill(`${prefix}0.14`);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await form.getByRole("button", { name: "Netz anlegen" }).click();
+
+  // Das neue Netz ist offen; die erste freie Adresse ist vorgeschlagen
+  await expect(
+    page.getByRole("heading", { level: 1, name: cidr }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Adresse vergeben" }).click();
+  const assign = page.getByRole("dialog", { name: "Adresse vergeben" });
+  await expect(assign.getByLabel(/^Adresse/)).toHaveValue(`${prefix}0.1`);
+  await assign.getByLabel(/^Name/).fill("router-01");
+  await assign.getByRole("button", { name: "Gateway" }).click();
+  await expectNoA11yViolations(page);
+  await assign
+    .getByRole("button", { name: "Vergeben und nächste eintragen" })
+    .click();
+  await expect(assign.getByText(`${prefix}0.1 ist vergeben.`)).toBeVisible();
+  await expect(assign.getByLabel(/^Adresse/)).toHaveValue(`${prefix}0.2`);
+  await assign.getByLabel(/^Name/).fill("drucker-01");
+  await assign.getByRole("button", { name: "Adresse vergeben" }).click();
+  await expect(page.getByText(`${prefix}0.2 ist vergeben.`)).toBeVisible();
+
+  // Kacheln: am Handy zugeklappt
+  const tiles = page.getByRole("list", { name: `Adressen von ${cidr}` });
+  if (!(await tiles.isVisible())) {
+    await page.getByText("Alle Adressen auf einen Blick").click();
+  }
+  await expect(tiles.getByRole("listitem")).toHaveCount(16);
+  await expect(
+    tiles.getByRole("button", { name: `${prefix}0.10 DHCP-Bereich` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Über die Suche direkt zur Adresse, dann freigeben
+  await page.goto("/bestand/netz/netze");
+  await page.getByLabel("Suchen").fill(`${prefix}0.2`);
+  const hits = page.getByRole("region", { name: "Adressen zur Suche" });
+  await expectNoA11yViolations(page);
+  await hits.getByRole("link", { name: `${prefix}0.2`, exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: `Adresse ${prefix}0.2` });
+  await expect(sheet.getByRole("region", { name: "Verlauf" })).toContainText(
+    "Nele Netz",
+  );
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Adresse freigeben" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Freigeben" })
+    .click();
+  await expect(page.getByText(`${prefix}0.2 ist freigegeben.`)).toBeVisible();
+  await cleanUp(page, prefix, "");
+});
+
+test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegbar", async ({
+  page,
+}, testInfo) => {
+  const prefix = `10.${second(testInfo) + 10}.`;
+  const area = `Haustechnik ${testInfo.project.name}`;
+  // Einmal anmelden, damit die Person beim Freigeben wählbar ist
+  await loginAs(page, ["Netz.Reader"], "Tom Muster");
+  await page.goto("/bestand/netz/netze");
+  await expect(
+    page.getByRole("heading", { name: "IP-Adressen" }),
+  ).toBeVisible();
+
+  await loginAs(page, MANAGE, "Nele Netz");
+  await cleanUp(page, prefix, area);
+  await page.goto("/bestand/netz/bereiche");
+  await page.getByRole("button", { name: "Bereich anlegen" }).click();
+  const areaForm = page.getByRole("dialog", { name: "Bereich anlegen" });
+  await areaForm.getByLabel(/^Name/).fill(area);
+  const pick = areaForm.getByRole("combobox");
+  await pick.fill("Tom Muster");
+  await areaForm
+    .getByRole("option", { name: /Tom Muster/ })
+    .first()
+    .click();
+  await expectNoA11yViolations(page);
+  await areaForm.getByRole("button", { name: "Bereich anlegen" }).click();
+  await expect(
+    page.getByText(`Der Bereich „${area}“ ist angelegt.`),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.goto("/bestand/netz/netze?auswahl=liste");
+  const list = page.getByRole("dialog", {
+    name: "Netze aus einer Liste anlegen",
+  });
+  await list.getByRole("radio", { name: area }).check();
+  await list
+    .getByRole("textbox", { name: /^Liste/ })
+    .fill(`${prefix}0.0/24;Drucker;30\n${prefix}1.0/24;Haustechnik;5000`);
+  await expect(
+    list.getByText(/1 von 2 Zeilen stimmen noch nicht/),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await list
+    .getByRole("textbox", { name: /^Liste/ })
+    .fill(`${prefix}0.0/24;Drucker;30\n${prefix}1.0/24;Haustechnik;50`);
+  await list.getByRole("button", { name: "2 Netze übernehmen" }).click();
+  await expect(page.getByText("2 Netze sind angelegt.")).toBeVisible();
+  await page.getByLabel("Suchen").fill(`${prefix}`);
+  await page
+    .getByRole("checkbox", { name: `${prefix}1.0/24 auswählen` })
+    .check();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Mit „Lesen“ und Freigabe: im eigenen Bereich vergeben, Bereiche nicht sehen
+  await loginAs(page, ["Netz.Reader"], "Tom Muster");
+  await page.goto("/bestand/netz/netze");
+  await expect(
+    page.getByText(new RegExp(`Du pflegst: .*${area}`)),
+  ).toBeVisible();
+  await page.getByRole("link", { name: `${prefix}0.0/24` }).click();
+  await expect(
+    page.getByRole("button", { name: "Adresse vergeben" }),
+  ).toBeVisible();
+  expect((await page.request.get("/api/netz/bereiche")).status()).toBe(403);
+
+  // Ohne Freigabe nur lesen
+  await loginAs(page, ["Netz.Reader"], "Lea Liest");
+  await page.goto("/bestand/netz/netze");
+  await expect(page.getByText(/Du siehst alle Netze/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Netz anlegen" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("link", { name: `${prefix}0.0/24` }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: `${prefix}0.0/24` }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Adresse vergeben" }),
+  ).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  await loginAs(page, MANAGE, "Nele Netz");
+  await cleanUp(page, prefix, area);
+});

@@ -1,0 +1,323 @@
+"""Bereiche der internen Netze: wer welche Netze pflegt (spec.md, „Interne Netze“).
+
+Lesen darf jede Person mit dem Recht „Netz“ alles; Bereiche regeln nur das Pflegen:
+
+- `Netz.Admin` (Stufe „Verwalten“) pflegt alle Netze, auch die ohne Bereich, und die Bereiche.
+- Eine Freigabe (Person oder Berechtigungsprofil) lässt ab `Netz.Reader` die Netze und Adressen
+  dieses Bereichs pflegen. DNS und öffentliche IPs gehören nicht dazu.
+- Solange es keinen einzigen Bereich gibt, pflegt `Netz.Editor` alle Netze.
+
+Bereiche anlegen, ändern und löschen verlangt `Netz.Admin` mit frischer Anmeldung.
+"""
+
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.orm import Session
+
+from werkbank.core.admin_settings import client_ip
+from werkbank.core.audit import write_audit
+from werkbank.core.deps import DbDep, require_recent_login, require_roles
+from werkbank.core.models import PermissionProfile, User, UserPermissionProfile
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.network.ips import ID_MAX, MODULE, ItemId, lock_nets
+from werkbank.modules.network.models import NetArea, NetAreaGrant, NetSubnet
+from werkbank.modules.network.service import plain_text
+
+router = APIRouter(prefix="/api/netz")
+GRANTS_MAX = 200
+
+AreaAdmin = Annotated[CurrentUser, Depends(require_roles(Role.NETZ_ADMIN))]
+AreaWriter = Annotated[CurrentUser, Depends(require_recent_login(Role.NETZ_ADMIN))]
+
+
+@dataclass(frozen=True)
+class NetAccess:
+    """Was eine Person an den internen Netzen ändern darf."""
+
+    admin: bool
+    editor: bool
+    # Bereich → Name (alle)
+    areas: dict[int, str] = field(default_factory=dict)
+    # freigegebene Bereiche
+    own: frozenset[int] = frozenset()
+
+    @property
+    def legacy(self) -> bool:
+        """Noch keine Bereiche: `Netz.Editor` pflegt alle Netze."""
+        return not self.areas
+
+    def may_edit(self, area_id: int | None) -> bool:
+        if self.admin:
+            return True
+        if self.legacy:
+            return self.editor
+        return area_id is not None and area_id in self.own
+
+    @property
+    def any(self) -> bool:
+        """Darf die Person überhaupt ein Netz pflegen (oder anlegen)?"""
+        return self.admin or (self.editor if self.legacy else bool(self.own))
+
+    def choices(self) -> dict[int, str]:
+        """Bereiche, in die die Person ein Netz legen darf."""
+        return {key: name for key, name in self.areas.items() if self.may_edit(key)}
+
+
+def access_of(db: Session, user: CurrentUser) -> NetAccess:
+    areas = {
+        area_id: name
+        for area_id, name in db.execute(
+            select(NetArea.id, NetArea.name).order_by(func.lower(NetArea.name))
+        ).all()
+    }
+    profiles = select(UserPermissionProfile.profile_id).where(
+        UserPermissionProfile.user_id == user.user_id
+    )
+    own = db.scalars(
+        select(NetAreaGrant.area_id).where(
+            or_(NetAreaGrant.user_id == user.user_id, NetAreaGrant.profile_id.in_(profiles))
+        )
+    )
+    return NetAccess(
+        admin=user.has_any_role(Role.NETZ_ADMIN),
+        editor=user.has_any_role(Role.NETZ_EDITOR),
+        areas=areas,
+        own=frozenset(own),
+    )
+
+
+# --- Pflege der Bereiche ----------------------------------------------------------------------
+
+
+class GrantOut(BaseModel):
+    kind: Literal["person", "profil"]
+    user_id: uuid.UUID | None
+    oid: str | None
+    profile_id: int | None
+    name: str
+    # Ohne das Recht „Netz“ wirkt die Freigabe nicht (nur bei Personen geprüft)
+    effective: bool
+
+
+class AreaOut(BaseModel):
+    id: int
+    name: str
+    note: str
+    subnets: int
+    grants: list[GrantOut]
+    updated_at: datetime
+
+
+class PersonOut(BaseModel):
+    id: uuid.UUID
+    oid: str
+    name: str
+
+
+class ProfileOut(BaseModel):
+    id: int
+    name: str
+
+
+class AreasOut(BaseModel):
+    areas: list[AreaOut]
+    # Netze ohne Bereich: pflegt nur, wer verwalten darf
+    unassigned: int
+    people: list[PersonOut]
+    profiles: list[ProfileOut]
+
+
+NETZ_ROLES = {Role.NETZ_READER.value, Role.NETZ_EDITOR.value, Role.NETZ_ADMIN.value}
+
+
+def _overview(db: Session) -> AreasOut:
+    counts = {
+        area_id: int(count)
+        for area_id, count in db.execute(
+            select(NetSubnet.area_id, func.count()).group_by(NetSubnet.area_id)
+        ).all()
+    }
+    users = {row.id: row for row in db.scalars(select(User).order_by(User.display_name))}
+    profiles = {
+        row.id: row.name
+        for row in db.scalars(
+            select(PermissionProfile).order_by(func.lower(PermissionProfile.name))
+        )
+    }
+    grants: dict[int, list[GrantOut]] = {}
+    for grant in db.scalars(select(NetAreaGrant)):
+        person = users.get(grant.user_id) if grant.user_id else None
+        grants.setdefault(grant.area_id, []).append(
+            GrantOut(
+                kind="person" if grant.user_id else "profil",
+                user_id=grant.user_id,
+                oid=person.entra_oid.lower() if person else None,
+                profile_id=grant.profile_id,
+                name=(person.display_name if person else profiles.get(grant.profile_id or 0))
+                or "-",
+                effective=person is None or bool(NETZ_ROLES & set(person.permissions or [])),
+            )
+        )
+    for items in grants.values():
+        items.sort(key=lambda item: (item.kind != "profil", item.name.lower()))
+    return AreasOut(
+        areas=[
+            AreaOut(
+                id=area.id,
+                name=area.name,
+                note=area.note,
+                subnets=counts.get(area.id, 0),
+                grants=grants.get(area.id, []),
+                updated_at=area.updated_at,
+            )
+            for area in db.scalars(select(NetArea).order_by(func.lower(NetArea.name)))
+        ],
+        unassigned=counts.get(None, 0),
+        people=[
+            PersonOut(id=row.id, oid=row.entra_oid.lower(), name=row.display_name)
+            for row in users.values()
+        ],
+        profiles=[ProfileOut(id=pid, name=name) for pid, name in profiles.items()],
+    )
+
+
+@router.get("/bereiche")
+def list_areas(user: AreaAdmin, db: DbDep) -> AreasOut:
+    return _overview(db)
+
+
+class GrantIn(BaseModel):
+    user_id: uuid.UUID | None = None
+    profile_id: int | None = Field(default=None, ge=1, le=ID_MAX)
+
+
+class AreaIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    note: str = Field(default="", max_length=300)
+    grants: list[GrantIn] = Field(default_factory=list, max_length=GRANTS_MAX)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        text = plain_text(value, 80)
+        if not text:
+            raise ValueError("Der Bereich braucht einen Namen.")
+        return text
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value: str) -> str:
+        return plain_text(value, 300)
+
+
+def _invalid(text: str) -> HTTPException:
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, text)
+
+
+def _apply(db: Session, area: NetArea, body: AreaIn) -> None:
+    other = db.scalars(
+        select(NetArea.id).where(
+            func.lower(NetArea.name) == body.name.lower(), NetArea.id != area.id
+        )
+    ).first()
+    if other is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Einen Bereich mit diesem Namen gibt es.")
+    people: set[uuid.UUID] = set()
+    profiles: set[int] = set()
+    for grant in body.grants:
+        if (grant.user_id is None) == (grant.profile_id is None):
+            raise _invalid("Eine Freigabe gilt für eine Person oder ein Profil.")
+        if grant.user_id is not None:
+            if grant.user_id in people or db.get(User, grant.user_id) is None:
+                raise _invalid("Unbekannte oder doppelte Person in den Freigaben.")
+            people.add(grant.user_id)
+        if grant.profile_id is not None:
+            if grant.profile_id in profiles or db.get(PermissionProfile, grant.profile_id) is None:
+                raise _invalid("Unbekanntes oder doppeltes Profil in den Freigaben.")
+            profiles.add(grant.profile_id)
+    area.name = body.name
+    area.note = body.note
+    area.updated_at = now_utc()
+    db.add(area)
+    db.flush()
+    db.execute(delete(NetAreaGrant).where(NetAreaGrant.area_id == area.id))
+    db.add_all(
+        [
+            NetAreaGrant(area_id=area.id, user_id=grant.user_id, profile_id=grant.profile_id)
+            for grant in body.grants
+        ]
+    )
+    db.flush()
+
+
+def _audit(db: Session, request: Request, user: CurrentUser, action: str, area: NetArea) -> None:
+    grants = list(db.scalars(select(NetAreaGrant).where(NetAreaGrant.area_id == area.id)))
+    write_audit(
+        db,
+        module=MODULE,
+        action=f"netz_bereich.{action}",
+        user_id=user.user_id,
+        object_type="netz_bereich",
+        object_id=str(area.id),
+        ip=client_ip(request),
+        details={
+            "name": area.name,
+            "personen": sorted(str(g.user_id) for g in grants if g.user_id),
+            "profile": sorted(g.profile_id for g in grants if g.profile_id),
+        },
+    )
+
+
+@router.post("/bereiche", status_code=status.HTTP_201_CREATED)
+def create_area(body: AreaIn, request: Request, user: AreaWriter, db: DbDep) -> AreasOut:
+    lock_nets(db)
+    area = NetArea(id=None)
+    _apply(db, area, body)
+    _audit(db, request, user, "angelegt", area)
+    db.commit()
+    return _overview(db)
+
+
+def _area(db: Session, area_id: int) -> NetArea:
+    area = db.get(NetArea, area_id)
+    if area is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Diesen Bereich gibt es nicht.")
+    return area
+
+
+@router.put("/bereiche/{area_id}")
+def update_area(
+    area_id: ItemId, body: AreaIn, request: Request, user: AreaWriter, db: DbDep
+) -> AreasOut:
+    lock_nets(db)
+    area = _area(db, area_id)
+    _apply(db, area, body)
+    _audit(db, request, user, "geaendert", area)
+    db.commit()
+    return _overview(db)
+
+
+@router.delete("/bereiche/{area_id}")
+def delete_area(area_id: ItemId, request: Request, user: AreaWriter, db: DbDep) -> AreasOut:
+    """Nur leere Bereiche: sonst verlören ihre Netze unbemerkt, wer sie pflegt."""
+    lock_nets(db)
+    area = _area(db, area_id)
+    count = db.scalar(
+        select(func.count()).select_from(NetSubnet).where(NetSubnet.area_id == area.id)
+    )
+    if count:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Zum Bereich gehören noch Netze ({count}). Ordne sie zuerst einem anderen Bereich zu.",
+        )
+    _audit(db, request, user, "geloescht", area)
+    db.delete(area)
+    db.commit()
+    return _overview(db)

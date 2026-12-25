@@ -1,0 +1,1968 @@
+"""IT-Bestand, Netz: interne Netze und ihre Adressen (IPAM).
+
+Lesen: jedes Recht „Netz“. Pflegen: je Netz nach seinem Bereich (areas.py), bei jeder Anfrage
+und jedem Eintrag neu geprüft. Netze überschneiden sich nie, auch nicht mit den öffentlichen
+Blöcken. Namen aus dem DNS kommen aus allen Zonen der Werkbank, Hinweise zusätzlich aus dem
+Monitoring (ohne den Namen des Geräts, den sieht nur, wer es im Monitoring sieht).
+"""
+
+import ipaddress
+import re
+import uuid
+from bisect import bisect_right, insort
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from werkbank.config import Settings
+from werkbank.core.audit import write_audit
+from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk_jobs import register_bulk, run_bulk
+from werkbank.core.deps import DbDep, SettingsDep, require_roles
+from werkbank.core.people import oid_of, user_oids
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser
+from werkbank.core.xlsx import Cell, Sheet, download
+from werkbank.modules.inventory.models import (
+    InventoryCity,
+    InventoryHardware,
+    InventoryPosition,
+    InventorySite,
+)
+from werkbank.modules.inventory.personnel_list import KEEP
+from werkbank.modules.network.areas import NetAccess, access_of
+from werkbank.modules.network.internal_dns import ALLOWED
+from werkbank.modules.network.ips import (
+    ID_MAX,
+    MODULE,
+    TILES_MAX,
+    Address,
+    DnsOut,
+    DnsView,
+    HistoryChange,
+    HistoryOut,
+    ItemId,
+    Network,
+    _add_history,
+    _dns_out,
+    _documentation,
+    _flush,
+    _ip,
+    _note,
+    _sort_key,
+    dns_view,
+    drop_history,
+    hints_for,
+    lock_nets,
+    parse_address,
+    parse_block,
+    reserved_text,
+    usable,
+)
+from werkbank.modules.network.models import (
+    KIND_INTERNAL,
+    VLAN_MAX,
+    NetHost,
+    NetIpAddress,
+    NetIpBlock,
+    NetSubnet,
+    NetSubnetHistory,
+    NetZone,
+)
+from werkbank.modules.network.service import plain_text
+
+router = APIRouter(prefix="/api/netz")
+READ_ROLES = (Role.NETZ_READER, Role.NETZ_EDITOR, Role.NETZ_ADMIN)
+INVENTORY_ROLES = (Role.INVENTORY_READER, Role.INVENTORY_EDITOR)
+
+Reader = Annotated[CurrentUser, Depends(require_roles(*READ_ROLES))]
+
+KIND_TEXT = {"vergeben": "vergeben", "gateway": "Gateway", "reserviert": "reserviert"}
+HostKind = Literal["vergeben", "gateway", "reserviert"]
+DbId = Annotated[int, Field(ge=1, le=ID_MAX)]
+# Höchstzahl nicht eingetragener, aber genutzter Adressen in der Antwort
+SEEN_MAX = 200
+SEARCH_MAX = 50
+LIST_ROWS_MAX = 1000
+LIST_TEXT_MAX = 200_000
+
+
+# --- Netze finden -----------------------------------------------------------------------------
+
+
+@dataclass(order=True, frozen=True)
+class Span:
+    start: int
+    end: int
+    label: str = field(compare=False, default="")
+    # Kennung des internen Netzes; None bei öffentlichen Blöcken
+    subnet_id: int | None = field(compare=False, default=None)
+
+
+class NetIndex:
+    """Überschneidungsfreie Netze, sortiert: findet das Netz zu einer Adresse und ob ein neues
+    Netz auf ein vorhandenes trifft, ohne alle zu vergleichen."""
+
+    def __init__(self) -> None:
+        self._spans: dict[int, list[Span]] = {4: [], 6: []}
+
+    def add(self, network: Network, label: str, subnet_id: int | None = None) -> None:
+        span = Span(int(network.network_address), int(network.broadcast_address), label, subnet_id)
+        insort(self._spans[network.version], span)
+
+    def hit(self, network: Network) -> Span | None:
+        spans = self._spans[network.version]
+        start, end = int(network.network_address), int(network.broadcast_address)
+        index = bisect_right(spans, Span(start, 1 << 128))
+        if index > 0 and spans[index - 1].end >= start:
+            return spans[index - 1]
+        if index < len(spans) and spans[index].start <= end:
+            return spans[index]
+        return None
+
+    def of(self, address: Address) -> Span | None:
+        return self.hit(ipaddress.ip_network(address))
+
+
+def net_index(db: Session, *, skip: int | None = None, public: bool = True) -> NetIndex:
+    index = NetIndex()
+    for subnet_id, cidr, name in db.execute(
+        select(NetSubnet.id, NetSubnet.cidr, NetSubnet.name)
+    ).all():
+        if subnet_id != skip:
+            index.add(ipaddress.ip_network(cidr), f"{cidr} ({name})", subnet_id)
+    if public:
+        for cidr in db.scalars(select(NetIpBlock.cidr)):
+            index.add(ipaddress.ip_network(cidr), f"{cidr} (öffentlicher Block)")
+    return index
+
+
+def zabbix_addresses(db: Session) -> set[str]:
+    """Adressen der überwachten Geräte aus Zabbix (nur die Adressen, keine Namen)."""
+    from werkbank.modules.monitoring.zabbix.models import ZbxHost
+
+    out: set[str] = set()
+    for interfaces in db.scalars(select(ZbxHost.interfaces)):
+        for item in interfaces or []:
+            if not isinstance(item, dict):
+                continue
+            try:
+                out.add(str(ipaddress.ip_address(str(item.get("address") or "").strip())))
+            except ValueError:
+                continue
+    return out
+
+
+@dataclass
+class Dhcp:
+    start: int = 0
+    end: int = -1
+
+    @classmethod
+    def of(cls, subnet: NetSubnet) -> Dhcp:
+        if not subnet.dhcp_from or not subnet.dhcp_to:
+            return cls()
+        return cls(
+            int(ipaddress.ip_address(subnet.dhcp_from)), int(ipaddress.ip_address(subnet.dhcp_to))
+        )
+
+    @property
+    def size(self) -> int:
+        return self.end - self.start + 1
+
+    def __contains__(self, address: Address) -> bool:
+        return self.start <= int(address) <= self.end
+
+
+@dataclass
+class Outside:
+    """Was andere Quellen über Adressen wissen."""
+
+    dns: DnsView
+    monitored: set[str]
+
+    def addresses(self) -> list[str]:
+        return sorted(set(self.dns.names) | self.monitored, key=_sort_key)
+
+    def seen_hints(self, address: str) -> list[str]:
+        """Hinweise zu einer Adresse, die nicht eingetragen ist."""
+        out = []
+        names = self.dns.names.get(address, [])
+        if names:
+            out.append(f"Nicht eingetragen, aber {', '.join(names[:3])} zeigt hierher.")
+        if address in self.monitored:
+            out.append("Nicht eingetragen, aber ein überwachtes Gerät hat diese Adresse.")
+        return out
+
+
+def outside_view(db: Session) -> Outside:
+    return Outside(dns=dns_view(db, all_zones=True), monitored=zabbix_addresses(db))
+
+
+def _addressable(network: Network, address: Address) -> bool:
+    return reserved_text(network, address) is None
+
+
+def next_free(network: Network, dhcp: Dhcp, taken: set[int]) -> str | None:
+    """Erste freie Adresse außerhalb des DHCP-Bereichs, die auch sonst niemand nutzt."""
+    first, last = int(network.network_address), int(network.broadcast_address)
+    if network.version == 4 and network.prefixlen < 31:
+        first, last = first + 1, last - 1
+    elif network.version == 6 and network.prefixlen < 127:
+        first += 1  # die erste Adresse gehört den Routern (Subnet-Router-Anycast)
+    current = first
+    while current <= last:
+        if dhcp.start <= current <= dhcp.end:
+            current = dhcp.end + 1
+        elif current in taken:
+            current += 1
+        else:
+            return str(
+                ipaddress.IPv4Address(current)
+                if network.version == 4
+                else ipaddress.IPv6Address(current)
+            )
+    return None
+
+
+# --- Lesen ------------------------------------------------------------------------------------
+
+
+class Ref(BaseModel):
+    id: int
+    name: str
+
+
+class ResponsibleOut(BaseModel):
+    position_id: int
+    # Nummer und Bezeichnung der Stelle
+    position: str
+    # Person auf der Stelle; leer, wenn unbesetzt
+    name: str
+    oid: str | None
+    # Seite der Stelle nur mit Recht im IT-Bestand
+    link: str | None
+
+
+class SubnetOut(BaseModel):
+    id: int
+    cidr: str
+    version: int
+    name: str
+    vlan: int | None
+    dhcp_from: str
+    dhcp_to: str
+    note: str
+    area: Ref | None
+    site: Ref | None
+    responsible: ResponsibleOut | None
+    usable: int
+    used: int
+    # frei zum Vergeben (ohne DHCP-Bereich)
+    free: int
+    hints: int
+    can_edit: bool
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str
+    updated_by_oid: str | None
+
+
+class PublicOut(BaseModel):
+    """Öffentlicher Block in der gemeinsamen Liste; gepflegt wird er unter „Öffentliche IPs“."""
+
+    id: int
+    cidr: str
+    label: str
+    provider: str
+    usable: int
+    used: int
+
+
+class SubnetsOut(BaseModel):
+    subnets: list[SubnetOut]
+    public: list[PublicOut]
+    areas: list[Ref]
+    # Bereiche, in die die Person Netze legen darf
+    own_areas: list[Ref]
+    sites: list[Ref]
+    # Darf die Person ein Netz ohne Bereich anlegen?
+    without_area: bool
+    can_create: bool
+    can_manage: bool
+    can_firewall: bool
+
+
+def _site_names(db: Session) -> dict[int, str]:
+    return {
+        site_id: f"{name}, {city}"
+        for site_id, name, city in db.execute(
+            select(InventorySite.id, InventorySite.name, InventoryCity.name)
+            .join(InventoryCity, InventoryCity.id == InventorySite.city_id)
+            .order_by(func.lower(InventorySite.name), InventorySite.id)
+        ).all()
+    }
+
+
+def _position_text(row: InventoryPosition) -> str:
+    return f"{row.number} {row.name}"
+
+
+def _person_text(row: InventoryPosition, inventory: bool) -> str:
+    """Person auf der Stelle. Den Namen von Personen ohne Konto (Freitext aus dem Stellenplan)
+    sieht nur, wer im IT-Bestand liest; Namen mit Konto stehen auch im Profil."""
+    if row.person_oid:
+        return row.person_name
+    return row.person_text if inventory or not row.person_text else "Person ohne Konto"
+
+
+@dataclass
+class Labels:
+    """Namen, die zu einem Netz gehören, und was die lesende Person darf."""
+
+    access: NetAccess
+    inventory: bool
+    sites: dict[int, str]
+    positions: dict[int, InventoryPosition]
+
+    def responsible(self, position_id: int | None) -> ResponsibleOut | None:
+        row = self.positions.get(position_id or 0)
+        if row is None:
+            return None
+        return ResponsibleOut(
+            position_id=row.id,
+            position=_position_text(row),
+            name=_person_text(row, self.inventory),
+            oid=row.person_oid,
+            link=f"/bestand/stellen/{row.id}" if self.inventory else None,
+        )
+
+    def ref(self, names: dict[int, str], key: int | None) -> Ref | None:
+        return Ref(id=key, name=names[key]) if key is not None and key in names else None
+
+
+def _labels(db: Session, user: CurrentUser) -> Labels:
+    used = select(NetSubnet.position_id).where(NetSubnet.position_id.is_not(None))
+    return Labels(
+        access=access_of(db, user),
+        inventory=user.has_any_role(*INVENTORY_ROLES),
+        sites=_site_names(db),
+        positions={
+            row.id: row
+            for row in db.scalars(select(InventoryPosition).where(InventoryPosition.id.in_(used)))
+        },
+    )
+
+
+@dataclass
+class NetState:
+    """Stand eines Netzes: seine Adressen und was dort sonst auffällt."""
+
+    network: Network
+    dhcp: Dhcp
+    hosts: list[NetHost]
+    # nicht eingetragen (und nicht im DHCP-Bereich), aber im DNS oder Monitoring
+    seen: list[str]
+
+
+def _states(
+    db: Session, subnets: Iterable[NetSubnet], outside: Outside, *, only: int | None = None
+) -> dict[int, NetState]:
+    states = {
+        row.id: NetState(ipaddress.ip_network(row.cidr), Dhcp.of(row), [], []) for row in subnets
+    }
+    query = select(NetHost)
+    if only is not None:
+        query = query.where(NetHost.subnet_id == only)
+    known: set[str] = set()
+    for host in db.scalars(query):
+        known.add(host.address)
+        if host.subnet_id in states:
+            states[host.subnet_id].hosts.append(host)
+    index = NetIndex()
+    for key, state in states.items():
+        index.add(state.network, "", key)
+    for text in outside.addresses():
+        if text in known:
+            continue
+        address = ipaddress.ip_address(text)
+        span = index.of(address)
+        if span is None or span.subnet_id is None:
+            continue
+        state = states[span.subnet_id]
+        if address not in state.dhcp:
+            state.seen.append(text)
+    for state in states.values():
+        state.hosts.sort(key=lambda host: _sort_key(host.address))
+    return states
+
+
+def _subnet_out(
+    row: NetSubnet,
+    state: NetState,
+    outside: Outside,
+    labels: Labels,
+    oids: dict[uuid.UUID, str],
+) -> SubnetOut:
+    fixed = sum(ipaddress.ip_address(host.address) not in state.dhcp for host in state.hosts)
+    total = usable(state.network)
+    return SubnetOut(
+        id=row.id,
+        cidr=row.cidr,
+        version=row.version,
+        name=row.name,
+        vlan=row.vlan,
+        dhcp_from=row.dhcp_from,
+        dhcp_to=row.dhcp_to,
+        note=row.note,
+        area=labels.ref(labels.access.areas, row.area_id),
+        site=labels.ref(labels.sites, row.site_id),
+        responsible=labels.responsible(row.position_id),
+        usable=total,
+        used=len(state.hosts),
+        free=max(total - fixed - state.dhcp.size, 0),
+        hints=len(state.seen)
+        + sum(
+            len(hints_for(ipaddress.ip_address(host.address), True, outside.dns))
+            for host in state.hosts
+        ),
+        can_edit=labels.access.may_edit(row.area_id),
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        updated_by=row.updated_by,
+        updated_by_oid=oid_of(oids, row.updated_by_id),
+    )
+
+
+def _all_subnets(db: Session) -> list[NetSubnet]:
+    def key(row: NetSubnet) -> tuple[int, int]:
+        network = ipaddress.ip_network(row.cidr)
+        return network.version, int(network.network_address)
+
+    return sorted(db.scalars(select(NetSubnet)), key=key)
+
+
+def _public(db: Session) -> list[PublicOut]:
+    counts = {
+        block_id: int(count)
+        for block_id, count in db.execute(
+            select(NetIpAddress.block_id, func.count()).group_by(NetIpAddress.block_id)
+        ).all()
+    }
+    return [
+        PublicOut(
+            id=block.id,
+            cidr=block.cidr,
+            label=block.label,
+            provider=block.provider,
+            usable=usable(ipaddress.ip_network(block.cidr)),
+            used=counts.get(block.id, 0),
+        )
+        for block in sorted(
+            db.scalars(select(NetIpBlock)), key=lambda b: _sort_key(b.cidr.split("/")[0])
+        )
+    ]
+
+
+def _refs(names: dict[int, str]) -> list[Ref]:
+    return [Ref(id=key, name=name) for key, name in names.items()]
+
+
+@router.get("/netze")
+def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
+    rows = _all_subnets(db)
+    outside = outside_view(db)
+    states = _states(db, rows, outside)
+    labels = _labels(db, user)
+    oids = user_oids(db, [row.updated_by_id for row in rows])
+    access = labels.access
+    return SubnetsOut(
+        subnets=[_subnet_out(row, states[row.id], outside, labels, oids) for row in rows],
+        public=_public(db),
+        areas=_refs(access.areas),
+        own_areas=_refs(access.choices()),
+        sites=_refs(labels.sites),
+        without_area=access.may_edit(None),
+        can_create=access.any,
+        can_manage=access.admin,
+        can_firewall=access.any and user.has_any_role(Role.FORTIGATE_READER),
+    )
+
+
+class SearchHit(BaseModel):
+    kind: Literal["intern", "oeffentlich"]
+    # Netz oder Block, in dem die Adresse liegt
+    net_id: int
+    net: str
+    # Eintrag der Adresse; None, wenn sie nicht eingetragen ist
+    item_id: int | None
+    address: str
+    text: str
+
+
+def _like(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+@router.get("/netze/suche")
+def search_addresses(
+    user: Reader, db: DbDep, q: Annotated[str, Query(min_length=1, max_length=120)]
+) -> list[SearchHit]:
+    """Adressen nach Adresse, Name, Notiz oder DNS-Name, intern und öffentlich. Bei einer
+    ganzen Adresse zusätzlich das Netz, in dem sie liegt."""
+    text = plain_text(q, 120)
+    if len(text) < 2:
+        return []
+    nets = {key: cidr for key, cidr in db.execute(select(NetSubnet.id, NetSubnet.cidr)).all()}
+    blocks = {key: cidr for key, cidr in db.execute(select(NetIpBlock.id, NetIpBlock.cidr)).all()}
+    try:
+        wanted = str(ipaddress.ip_address(text))
+    except ValueError:
+        wanted = ""
+    view = dns_view(db, all_zones=True)
+    by_dns = {
+        address: name
+        for address, names in view.names.items()
+        for name in names
+        if text.lower() in name
+    }
+    pattern = _like(wanted or text)
+    hits: list[SearchHit] = []
+    for host in db.scalars(
+        select(NetHost).where(
+            or_(
+                NetHost.address.ilike(pattern, escape="\\"),
+                NetHost.name.ilike(pattern, escape="\\"),
+                NetHost.note.ilike(pattern, escape="\\"),
+                NetHost.address.in_(list(by_dns)[:1000]),
+            )
+        )
+    ):
+        hits.append(
+            SearchHit(
+                kind="intern",
+                net_id=host.subnet_id,
+                net=nets.get(host.subnet_id, ""),
+                item_id=host.id,
+                address=host.address,
+                text=host.name,
+            )
+        )
+    for item in db.scalars(
+        select(NetIpAddress).where(
+            or_(
+                NetIpAddress.address.ilike(pattern, escape="\\"),
+                NetIpAddress.service.ilike(pattern, escape="\\"),
+                NetIpAddress.target.ilike(pattern, escape="\\"),
+                NetIpAddress.address.in_(list(by_dns)[:1000]),
+            )
+        )
+    ):
+        hits.append(
+            SearchHit(
+                kind="oeffentlich",
+                net_id=item.block_id,
+                net=blocks.get(item.block_id, ""),
+                item_id=item.id,
+                address=item.address,
+                text=item.service or item.target,
+            )
+        )
+    known = {hit.address for hit in hits}
+    index = net_index(db, public=False)
+    for address in [wanted, *by_dns]:
+        if not address or address in known:
+            continue
+        known.add(address)
+        span = index.of(ipaddress.ip_address(address))
+        if span is not None and span.subnet_id is not None:
+            hits.append(
+                SearchHit(
+                    kind="intern",
+                    net_id=span.subnet_id,
+                    net=nets.get(span.subnet_id, ""),
+                    item_id=None,
+                    address=address,
+                    text=by_dns.get(address, "nicht eingetragen"),
+                )
+            )
+    hits.sort(key=lambda hit: (hit.address != wanted, _sort_key(hit.address)))
+    return hits[:SEARCH_MAX]
+
+
+# --- Auswahllisten ----------------------------------------------------------------------------
+
+
+def _maintainer(db: Session, user: CurrentUser) -> NetAccess:
+    access = access_of(db, user)
+    if not access.any:
+        raise HTTPException(status_code=403, detail="Keine Berechtigung.")
+    return access
+
+
+class Choice(BaseModel):
+    id: int
+    label: str
+    detail: str
+
+
+@router.get("/netze/auswahl/stellen")
+def position_choices(
+    user: Reader, db: DbDep, q: Annotated[str, Query(max_length=120)] = ""
+) -> list[Choice]:
+    """Stellen für „Zuständig“: erst ab zwei Zeichen, höchstens 20, nur wer Netze pflegt."""
+    _maintainer(db, user)
+    text = plain_text(q, 120)
+    if len(text) < 2:
+        return []
+    pattern = _like(text)
+    inventory = user.has_any_role(*INVENTORY_ROLES)
+    columns = [InventoryPosition.number, InventoryPosition.name, InventoryPosition.person_name]
+    if inventory:
+        columns.append(InventoryPosition.person_text)
+    return [
+        Choice(
+            id=row.id,
+            label=_position_text(row),
+            detail=_person_text(row, inventory) or "unbesetzt",
+        )
+        for row in db.scalars(
+            select(InventoryPosition)
+            .where(or_(*(column.ilike(pattern, escape="\\") for column in columns)))
+            .order_by(InventoryPosition.number)
+            .limit(20)
+        )
+    ]
+
+
+def _hardware_label(row: InventoryHardware) -> str:
+    return row.hostname or row.name
+
+
+@router.get("/netze/auswahl/hardware")
+def hardware_choices(
+    user: Reader, db: DbDep, q: Annotated[str, Query(max_length=120)] = ""
+) -> list[Choice]:
+    """Geräte aus dem IT-Bestand, nur mit Leserecht dort."""
+    _maintainer(db, user)
+    if not user.has_any_role(*INVENTORY_ROLES):
+        raise HTTPException(status_code=403, detail="Keine Berechtigung.")
+    pattern = _like(plain_text(q, 120))
+    return [
+        Choice(
+            id=row.id,
+            label=_hardware_label(row),
+            detail=" · ".join(
+                part
+                for part in (row.name if row.hostname else "", row.inventory_no or "", row.serial)
+                if part
+            ),
+        )
+        for row in db.scalars(
+            select(InventoryHardware)
+            .where(
+                InventoryHardware.status == "aktiv",
+                or_(
+                    InventoryHardware.hostname.ilike(pattern, escape="\\"),
+                    InventoryHardware.name.ilike(pattern, escape="\\"),
+                    InventoryHardware.inventory_no.ilike(pattern, escape="\\"),
+                    InventoryHardware.serial.ilike(pattern, escape="\\"),
+                ),
+            )
+            .order_by(InventoryHardware.hostname, InventoryHardware.name, InventoryHardware.id)
+            .limit(20)
+        )
+    ]
+
+
+# --- Netze anlegen und ändern -----------------------------------------------------------------
+
+
+class Placement(BaseModel):
+    """Wozu ein Netz gehört; gilt beim Einfügen einer Liste für alle Zeilen."""
+
+    area_id: DbId | None = None
+    site_id: DbId | None = None
+    position_id: DbId | None = None
+
+
+class SubnetIn(Placement):
+    cidr: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=120)
+    vlan: int | None = Field(default=None, ge=1, le=VLAN_MAX)
+    dhcp_from: str = Field(default="", max_length=60)
+    dhcp_to: str = Field(default="", max_length=60)
+    note: str = Field(default="", max_length=2000)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        text = plain_text(value, 120)
+        if not text:
+            raise ValueError("Bitte einen Namen eintragen.")
+        return text
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value: str) -> str:
+        return _note(value, 2000)
+
+
+def _forbidden() -> HTTPException:
+    return HTTPException(status_code=403, detail="Dieses Netz gehört nicht zu deinen Bereichen.")
+
+
+def _check_area(access: NetAccess, area_id: int | None) -> None:
+    """Darf die Person ein Netz in diesen Bereich legen?"""
+    if area_id is not None and area_id not in access.areas:
+        raise HTTPException(status_code=422, detail="Diesen Bereich gibt es nicht.")
+    if not access.may_edit(area_id):
+        if area_id is None and access.any:
+            raise HTTPException(status_code=422, detail="Bitte einen deiner Bereiche wählen.")
+        raise _forbidden()
+
+
+def _range_problem(access: NetAccess, network: Network) -> str | None:
+    """Wer nur einen Bereich pflegt, bleibt bei privaten Adressen und üblichen Größen. Sonst
+    sperrte ein Netz andere Bereiche oder die Pflege der öffentlichen Blöcke."""
+    if access.admin or access.editor:
+        return None
+    if not any(
+        net.version == network.version
+        and network.prefixlen >= net.prefixlen
+        and network.network_address in net
+        for net in ALLOWED
+    ):
+        return "Netze außerhalb der privaten Adressbereiche legt nur an, wer „Pflegen“ hat."
+    if network.prefixlen < (16 if network.version == 4 else 48):
+        return "So große Netze legt nur an, wer „Pflegen“ hat."
+    return None
+
+
+def _check_range(access: NetAccess, network: Network) -> None:
+    if problem := _range_problem(access, network):
+        raise HTTPException(status_code=422, detail=problem)
+
+
+def _check_placement(db: Session, body: Placement) -> None:
+    # Standort und Stelle festhalten, damit sie nicht gleichzeitig gelöscht werden
+    if (
+        body.site_id is not None
+        and db.get(InventorySite, body.site_id, with_for_update=KEEP) is None
+    ):
+        raise HTTPException(status_code=422, detail="Diesen Standort gibt es nicht.")
+    if (
+        body.position_id is not None
+        and db.get(InventoryPosition, body.position_id, with_for_update=KEEP) is None
+    ):
+        raise HTTPException(status_code=422, detail="Diese Stelle gibt es nicht.")
+
+
+def _check_dhcp(network: Network, start: str, end: str) -> tuple[str, str]:
+    if not start.strip() and not end.strip():
+        return "", ""
+    if not start.strip() or not end.strip():
+        raise HTTPException(
+            status_code=422, detail="Beim DHCP-Bereich fehlt die erste oder die letzte Adresse."
+        )
+    first, last = parse_address(start), parse_address(end)
+    for address in (first, last):
+        if address.version != network.version or address not in network:
+            raise HTTPException(status_code=422, detail="Der DHCP-Bereich liegt nicht im Netz.")
+        if not _addressable(network, address):
+            raise HTTPException(
+                status_code=422,
+                detail="Netz- und Broadcast-Adresse gehören nicht in den DHCP-Bereich.",
+            )
+    if int(first) > int(last):
+        raise HTTPException(
+            status_code=422, detail="Die letzte Adresse des DHCP-Bereichs liegt vor der ersten."
+        )
+    return str(first), str(last)
+
+
+def _no_overlap(index: NetIndex, network: Network) -> None:
+    span = index.hit(network)
+    if span is not None:
+        raise HTTPException(
+            status_code=409, detail=f"Das Netz überschneidet sich mit {span.label}."
+        )
+
+
+def _values(db: Session, row: NetSubnet) -> dict[str, str]:
+    from werkbank.modules.network.models import NetArea
+
+    area = db.get(NetArea, row.area_id) if row.area_id else None
+    site = db.get(InventorySite, row.site_id) if row.site_id else None
+    position = db.get(InventoryPosition, row.position_id) if row.position_id else None
+    return {
+        "Netz": row.cidr,
+        "Name": row.name,
+        "VLAN": str(row.vlan) if row.vlan else "",
+        "DHCP-Bereich": f"{row.dhcp_from} bis {row.dhcp_to}" if row.dhcp_from else "",
+        "Bereich": area.name if area else "",
+        "Standort": site.name if site else "",
+        "Zuständig": _position_text(position) if position else "",
+        "Notiz": row.note[:200],
+    }
+
+
+def _log_subnet(
+    db: Session,
+    user: CurrentUser,
+    row: NetSubnet,
+    before: dict[str, str] | None,
+    after: dict[str, str],
+) -> None:
+    changes = [
+        {"feld": key, "vorher": (before or {}).get(key, ""), "nachher": value}
+        for key, value in after.items()
+        if (before or {}).get(key, "") != value
+    ]
+    if before is not None and not changes:
+        return
+    db.add(
+        NetSubnetHistory(
+            subnet_id=row.id,
+            action="angelegt" if before is None else "geaendert",
+            changes=changes,
+            by=user.display_name[:200],
+            by_id=user.user_id,
+        )
+    )
+
+
+def _audit(
+    db: Session,
+    user: CurrentUser,
+    ip: str | None,
+    action: str,
+    object_type: str,
+    object_id: str,
+    details: dict[str, Any],
+) -> None:
+    write_audit(
+        db,
+        module=MODULE,
+        action=action,
+        user_id=user.user_id,
+        object_type=object_type,
+        object_id=object_id,
+        ip=ip,
+        details=details,
+    )
+
+
+def _audit_many(
+    db: Session,
+    user: CurrentUser,
+    ip: str | None,
+    action: str,
+    object_type: str,
+    details: dict[str, Any],
+    lines: list[str],
+) -> None:
+    """Vorgang über viele Einträge: alle Kennungen und Namen, je 200 in einem Audit-Eintrag.
+    Nach dem Löschen steht sonst nirgends mehr, was es war."""
+    parts = [lines[start : start + 200] for start in range(0, len(lines), 200)] or [[]]
+    for number, part in enumerate(parts, start=1):
+        extra = {"teil": f"{number} von {len(parts)}"} if len(parts) > 1 else {}
+        values = {**details, "anzahl": len(lines), **extra, "liste": part}
+        _audit(db, user, ip, action, object_type, "mehrere", values)
+
+
+def _audit_values(values: dict[str, str]) -> dict[str, Any]:
+    """Werte fürs Audit-Log: Notizen sind Freitext und stehen dort nur mit ihrer Länge."""
+    out: dict[str, Any] = {key: value for key, value in values.items() if key != "Notiz"}
+    out["notiz_zeichen"] = len(values.get("Notiz", ""))
+    return out
+
+
+def _touch(row: NetSubnet | NetHost, user: CurrentUser) -> None:
+    row.updated_by = user.display_name[:200]
+    row.updated_by_id = user.user_id
+
+
+def _new_subnet(
+    db: Session,
+    user: CurrentUser,
+    network: Network,
+    name: str,
+    vlan: int | None,
+    place: Placement,
+    note: str = "",
+    dhcp: tuple[str, str] = ("", ""),
+) -> NetSubnet:
+    row = NetSubnet(
+        cidr=str(network),
+        version=network.version,
+        name=name,
+        vlan=vlan,
+        dhcp_from=dhcp[0],
+        dhcp_to=dhcp[1],
+        note=note,
+        area_id=place.area_id,
+        site_id=place.site_id,
+        position_id=place.position_id,
+    )
+    _touch(row, user)
+    db.add(row)
+    _flush(db, "Dieses Netz gibt es schon.")
+    _log_subnet(db, user, row, None, _values(db, row))
+    return row
+
+
+@router.post("/netze")
+def create_subnet(request: Request, body: SubnetIn, user: Reader, db: DbDep) -> dict[str, int]:
+    lock_nets(db)
+    access = access_of(db, user)
+    _check_area(access, body.area_id)
+    network = parse_block(body.cidr, "Das Netz")
+    _check_range(access, network)
+    dhcp = _check_dhcp(network, body.dhcp_from, body.dhcp_to)
+    _no_overlap(net_index(db), network)
+    _check_placement(db, body)
+    row = _new_subnet(db, user, network, body.name, body.vlan, body, body.note, dhcp)
+    _audit(
+        db,
+        user,
+        _ip(request),
+        "netz.angelegt",
+        "netz",
+        str(row.id),
+        _audit_values(_values(db, row)),
+    )
+    db.commit()
+    return {"id": row.id}
+
+
+def _subnet(db: Session, subnet_id: int, *, lock: bool = False) -> NetSubnet:
+    query = select(NetSubnet).where(NetSubnet.id == subnet_id)
+    row = db.scalars(query.with_for_update() if lock else query).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Dieses Netz gibt es nicht.")
+    return row
+
+
+def _own_subnet(db: Session, user: CurrentUser, subnet_id: int) -> tuple[NetSubnet, NetAccess]:
+    """Netz zum Ändern: gesperrt und nur, wenn die Person seinen Bereich pflegt."""
+    lock_nets(db)
+    row = _subnet(db, subnet_id, lock=True)
+    access = access_of(db, user)
+    if not access.may_edit(row.area_id):
+        raise _forbidden()
+    return row, access
+
+
+@router.put("/netze/{subnet_id}")
+def update_subnet(
+    request: Request, subnet_id: ItemId, body: SubnetIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    row, access = _own_subnet(db, user, subnet_id)
+    if body.area_id != row.area_id:
+        _check_area(access, body.area_id)
+    network = parse_block(body.cidr, "Das Netz")
+    dhcp = _check_dhcp(network, body.dhcp_from, body.dhcp_to)
+    if str(network) != row.cidr:
+        _check_range(access, network)
+        _no_overlap(net_index(db, skip=row.id), network)
+        lost = [
+            text
+            for text in db.scalars(select(NetHost.address).where(NetHost.subnet_id == row.id))
+            if (address := ipaddress.ip_address(text)).version != network.version
+            or address not in network
+            or not _addressable(network, address)
+        ]
+        if lost:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{len(lost)} eingetragene Adressen passten nicht mehr, z. B. {lost[0]}.",
+            )
+    _check_placement(db, body)
+    before = _values(db, row)
+    row.cidr = str(network)
+    row.version = network.version
+    row.name = body.name
+    row.vlan = body.vlan
+    row.dhcp_from, row.dhcp_to = dhcp
+    row.note = body.note
+    row.area_id = body.area_id
+    row.site_id = body.site_id
+    row.position_id = body.position_id
+    _touch(row, user)
+    _flush(db, "Dieses Netz gibt es schon.")
+    after = _values(db, row)
+    _log_subnet(db, user, row, before, after)
+    details = {"vorher": _audit_values(before), "nachher": _audit_values(after)}
+    _audit(db, user, _ip(request), "netz.geaendert", "netz", str(row.id), details)
+    db.commit()
+    return {"id": row.id}
+
+
+def move_position(db: Session, user: CurrentUser, old_id: int, new_id: int) -> None:
+    """Zwei Stellen werden eine: Netze der alten gehören danach zur neuen, mit Verlauf."""
+    lock_nets(db)
+    for row in db.scalars(
+        select(NetSubnet).where(NetSubnet.position_id == old_id).with_for_update()
+    ).all():
+        before = _values(db, row)
+        row.position_id = new_id
+        _touch(row, user)
+        _log_subnet(db, user, row, before, _values(db, row))
+
+
+@router.delete("/netze/{subnet_id}")
+def delete_subnet(request: Request, subnet_id: ItemId, user: Reader, db: DbDep) -> dict[str, int]:
+    row, _ = _own_subnet(db, user, subnet_id)
+    count = (
+        db.scalar(select(func.count()).select_from(NetHost).where(NetHost.subnet_id == row.id)) or 0
+    )
+    details = {**_audit_values(_values(db, row)), "adressen": count}
+    _audit(db, user, _ip(request), "netz.geloescht", "netz", str(row.id), details)
+    drop_history(db, [(ipaddress.ip_network(row.cidr), row.created_at)])
+    db.delete(row)
+    db.commit()
+    return {"adressen": count}
+
+
+@router.get("/netze/{subnet_id}/verlauf")
+def subnet_history(subnet_id: ItemId, user: Reader, db: DbDep) -> list[HistoryOut]:
+    row = _subnet(db, subnet_id)
+    rows = list(
+        db.scalars(
+            select(NetSubnetHistory)
+            .where(NetSubnetHistory.subnet_id == row.id)
+            .order_by(NetSubnetHistory.at.desc(), NetSubnetHistory.id.desc())
+            .limit(200)
+        )
+    )
+    oids = user_oids(db, [item.by_id for item in rows])
+    return [
+        HistoryOut(
+            at=item.at,
+            action=item.action,
+            changes=[HistoryChange(**change) for change in item.changes or []],
+            by=item.by,
+            by_oid=oid_of(oids, item.by_id),
+        )
+        for item in rows
+    ]
+
+
+# --- Adressen eines Netzes --------------------------------------------------------------------
+
+
+class HardwareRef(BaseModel):
+    id: int
+    label: str
+    link: str
+
+
+class HostOut(BaseModel):
+    id: int
+    address: str
+    name: str
+    kind: str
+    note: str
+    hardware: HardwareRef | None
+    # Ein Gerät ist verknüpft, aber ohne Recht im IT-Bestand nicht zu sehen
+    hardware_hidden: bool
+    in_dhcp: bool
+    dns: DnsOut
+    hints: list[str]
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str
+    updated_by_oid: str | None
+
+
+class SeenOut(BaseModel):
+    """Nicht eingetragene Adresse, die im DNS oder im Monitoring vorkommt."""
+
+    address: str
+    names: list[str]
+    hints: list[str]
+
+
+class SubnetDetailOut(BaseModel):
+    subnet: SubnetOut
+    hosts: list[HostOut]
+    seen: list[SeenOut]
+    next_free: str | None
+    # Kacheln zeigen (IPv4 bis 256 Adressen)
+    tiles: bool
+    kinds: dict[str, str]
+    # Interne Zonen, in denen die Person beim Vergeben gleich einen Eintrag anlegen darf
+    dns_zones: list[Ref]
+    can_pick_hardware: bool
+
+
+class SuggestionOut(BaseModel):
+    cidr: str
+    # Adresse der Firewall im Netz (wird als Gateway eingetragen)
+    gateway: str
+    name: str
+    vlan: int | None
+    device: str
+    interface: str
+    # leer: kann übernommen werden
+    problem: str | None
+
+
+@router.get("/netze/firewall")
+def firewall_suggestions(user: Reader, db: DbDep) -> list[SuggestionOut]:
+    """Netze der Interfaces aus dem FortiGate-Abruf, mit dem Grund, wenn eins nicht geht."""
+    _maintainer(db, user)
+    _need_firewall(user)
+    return list(_suggestions(db).values())
+
+
+@router.get("/netze/{subnet_id}")
+def get_subnet(subnet_id: ItemId, user: Reader, db: DbDep) -> SubnetDetailOut:
+    row = _subnet(db, subnet_id)
+    outside = outside_view(db)
+    state = _states(db, [row], outside, only=row.id)[row.id]
+    labels = _labels(db, user)
+    oids = user_oids(db, [row.updated_by_id, *(host.updated_by_id for host in state.hosts)])
+    subnet = _subnet_out(row, state, outside, labels, oids)
+    devices: dict[int, str] = {}
+    if labels.inventory:
+        wanted = {host.hardware_id for host in state.hosts if host.hardware_id}
+        devices = {
+            item.id: _hardware_label(item)
+            for item in db.scalars(
+                select(InventoryHardware).where(InventoryHardware.id.in_(wanted))
+            )
+        }
+    editor = subnet.can_edit and user.has_any_role(Role.NETZ_EDITOR)
+    taken = {int(ipaddress.ip_address(host.address)) for host in state.hosts}
+    taken |= {int(ipaddress.ip_address(text)) for text in state.seen}
+    return SubnetDetailOut(
+        subnet=subnet,
+        hosts=[
+            HostOut(
+                id=host.id,
+                address=host.address,
+                name=host.name,
+                kind=host.kind,
+                note=host.note,
+                hardware=HardwareRef(
+                    id=host.hardware_id,
+                    label=devices[host.hardware_id],
+                    link=f"/bestand/hardware/{host.hardware_id}",
+                )
+                if host.hardware_id in devices and host.hardware_id is not None
+                else None,
+                hardware_hidden=host.hardware_id is not None and not labels.inventory,
+                in_dhcp=ipaddress.ip_address(host.address) in state.dhcp,
+                dns=_dns_out(host.address, outside.dns),
+                hints=hints_for(ipaddress.ip_address(host.address), True, outside.dns),
+                created_at=host.created_at,
+                updated_at=host.updated_at,
+                updated_by=host.updated_by,
+                updated_by_oid=oid_of(oids, host.updated_by_id),
+            )
+            for host in state.hosts
+        ],
+        seen=[
+            SeenOut(
+                address=text,
+                names=outside.dns.names.get(text, []),
+                hints=outside.seen_hints(text),
+            )
+            for text in state.seen[:SEEN_MAX]
+        ],
+        next_free=next_free(state.network, state.dhcp, taken),
+        tiles=state.network.version == 4 and state.network.num_addresses <= TILES_MAX,
+        kinds=KIND_TEXT,
+        dns_zones=[
+            Ref(id=zone.id, name=zone.name)
+            for zone in db.scalars(
+                select(NetZone).where(NetZone.kind == KIND_INTERNAL).order_by(NetZone.name)
+            )
+            if not zone.name.endswith((".in-addr.arpa", ".ip6.arpa"))
+        ]
+        if editor
+        else [],
+        can_pick_hardware=subnet.can_edit and labels.inventory,
+    )
+
+
+class DnsIn(BaseModel):
+    zone_id: DbId
+    name: str = Field(min_length=1, max_length=253)
+
+
+class HostIn(BaseModel):
+    address: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=120)
+    kind: HostKind = "vergeben"
+    hardware_id: DbId | None = None
+    note: str = Field(default="", max_length=1000)
+    # Nur beim Vergeben: dazu einen A- bzw. AAAA-Eintrag in einer internen Zone anlegen
+    dns: DnsIn | None = None
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        text = plain_text(value, 120)
+        if not text:
+            raise ValueError("Bitte einen Namen eintragen.")
+        return text
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value: str) -> str:
+        return _note(value, 1000)
+
+
+def _host_values(db: Session, host: NetHost) -> dict[str, str]:
+    device = db.get(InventoryHardware, host.hardware_id) if host.hardware_id else None
+    return {
+        "Adresse": host.address,
+        "Name": host.name,
+        "Art": KIND_TEXT.get(host.kind, host.kind),
+        # Den Namen des Geräts sieht nur, wer im IT-Bestand liest; der Verlauf nennt ihn nicht
+        "Gerät": f"Gerät Nr. {device.id}" if device else "",
+        "Notiz": host.note[:200],
+    }
+
+
+def _host_problem(network: Network, address: Address) -> str | None:
+    if address.version != network.version or address not in network:
+        return "Die Adresse liegt nicht in diesem Netz."
+    reserved = reserved_text(network, address)
+    return f"Das ist die {reserved}-Adresse des Netzes." if reserved else None
+
+
+def _host_address(db: Session, subnet: NetSubnet, value: str, host_id: int | None) -> str:
+    address = parse_address(value)
+    problem = _host_problem(ipaddress.ip_network(subnet.cidr), address)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+    taken = db.scalars(select(NetHost.id).where(NetHost.address == str(address))).first()
+    if taken is not None and taken != host_id:
+        raise HTTPException(status_code=409, detail="Diese Adresse ist schon eingetragen.")
+    return str(address)
+
+
+def _check_hardware(
+    db: Session, user: CurrentUser, wanted: int | None, current: int | None
+) -> int | None:
+    """Ohne Recht im IT-Bestand bleibt das Gerät, wie es ist."""
+    if not user.has_any_role(*INVENTORY_ROLES):
+        if wanted not in (None, current):
+            raise HTTPException(
+                status_code=403, detail="Ein Gerät wählen kann nur, wer im IT-Bestand lesen darf."
+            )
+        return current
+    if wanted is not None and wanted != current and db.get(InventoryHardware, wanted) is None:
+        raise HTTPException(status_code=422, detail="Dieses Gerät gibt es nicht.")
+    return wanted
+
+
+def _add_dns(db: Session, user: CurrentUser, address: str, body: DnsIn, ip: str | None) -> None:
+    """Eintrag in einer internen Zone; das Recht dazu ist das der DNS-Zonen."""
+    from werkbank.modules.network.api import RecordIn, add_record
+
+    if not user.has_any_role(Role.NETZ_EDITOR):
+        raise HTTPException(status_code=403, detail="DNS-Einträge pflegst du nicht.")
+    zone = db.scalars(select(NetZone).where(NetZone.id == body.zone_id).with_for_update()).first()
+    if zone is None or zone.kind != KIND_INTERNAL:
+        raise HTTPException(status_code=422, detail="Bitte eine interne Zone wählen.")
+    kind = "A" if ipaddress.ip_address(address).version == 4 else "AAAA"
+    add_record(db, user, zone, RecordIn(name=body.name, type=kind, value=address), ip)
+
+
+@router.post("/netze/{subnet_id}/adressen")
+def create_host(
+    request: Request, subnet_id: ItemId, body: HostIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    subnet, _ = _own_subnet(db, user, subnet_id)
+    host = NetHost(
+        subnet_id=subnet.id,
+        address=_host_address(db, subnet, body.address, None),
+        name=body.name,
+        kind=body.kind,
+        hardware_id=_check_hardware(db, user, body.hardware_id, None),
+        note=body.note,
+    )
+    _touch(host, user)
+    db.add(host)
+    _flush(db, "Diese Adresse ist schon eingetragen.")
+    if body.dns is not None:
+        _add_dns(db, user, host.address, body.dns, _ip(request))
+    values = _host_values(db, host)
+    _add_history(db, user, host.address, "eingetragen", None, values)
+    _audit(
+        db,
+        user,
+        _ip(request),
+        "netz_adresse.angelegt",
+        "netz_adresse",
+        str(host.id),
+        {"netz": subnet.cidr, **_audit_values(values)},
+    )
+    db.commit()
+    return {"id": host.id}
+
+
+def _own_host(db: Session, user: CurrentUser, host_id: int) -> tuple[NetHost, NetSubnet]:
+    lock_nets(db)
+    host = db.scalars(select(NetHost).where(NetHost.id == host_id).with_for_update()).first()
+    if host is None:
+        raise HTTPException(status_code=404, detail="Diese Adresse ist nicht mehr eingetragen.")
+    subnet = _subnet(db, host.subnet_id)
+    if not access_of(db, user).may_edit(subnet.area_id):
+        raise _forbidden()
+    return host, subnet
+
+
+@router.put("/netze/adressen/{host_id}")
+def update_host(
+    request: Request, host_id: ItemId, body: HostIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    host, subnet = _own_host(db, user, host_id)
+    if body.dns is not None:
+        raise HTTPException(
+            status_code=422, detail="Einen DNS-Eintrag gibt es nur beim Vergeben einer Adresse."
+        )
+    address = _host_address(db, subnet, body.address, host.id)
+    before = _host_values(db, host)
+    old = host.address
+    host.address = address
+    host.name = body.name
+    host.kind = body.kind
+    host.hardware_id = _check_hardware(db, user, body.hardware_id, host.hardware_id)
+    host.note = body.note
+    _touch(host, user)
+    _flush(db, "Diese Adresse ist schon eingetragen.")
+    after = _host_values(db, host)
+    if old != host.address:
+        _add_history(db, user, old, "freigegeben", before, None)
+        _add_history(db, user, host.address, "eingetragen", None, after)
+    else:
+        _add_history(db, user, host.address, "geaendert", before, after)
+    _audit(
+        db,
+        user,
+        _ip(request),
+        "netz_adresse.geaendert",
+        "netz_adresse",
+        str(host.id),
+        {
+            "netz": subnet.cidr,
+            "vorher": _audit_values(before),
+            "nachher": _audit_values(after),
+        },
+    )
+    db.commit()
+    return {"id": host.id}
+
+
+@router.delete("/netze/adressen/{host_id}")
+def delete_host(request: Request, host_id: ItemId, user: Reader, db: DbDep) -> dict[str, bool]:
+    host, subnet = _own_host(db, user, host_id)
+    values = _host_values(db, host)
+    _add_history(db, user, host.address, "freigegeben", values, None)
+    _audit(
+        db,
+        user,
+        _ip(request),
+        "netz_adresse.freigegeben",
+        "netz_adresse",
+        str(host.id),
+        {"netz": subnet.cidr, **_audit_values(values)},
+    )
+    db.delete(host)
+    db.commit()
+    return {"deleted": True}
+
+
+# --- Liste einfügen ---------------------------------------------------------------------------
+
+
+class ListRow(BaseModel):
+    line: int
+    # Netz bzw. Adresse, wie sie gespeichert würde (oder wie eingegeben, wenn sie nicht stimmt)
+    value: str
+    name: str
+    vlan: int | None = None
+    note: str
+    problem: str | None
+
+
+class ListPreview(BaseModel):
+    rows: list[ListRow]
+    problems: int
+
+
+HEADINGS = {"netz", "subnetz", "subnet", "cidr", "prefix", "präfix", "network"}
+HOST_HEADINGS = {"adresse", "ip", "ip-adresse", "address"}
+
+
+def split_lines(text: str, headings: set[str]) -> list[tuple[int, list[str]]]:
+    """Zeilen einer eingefügten Liste: Tabulator (aus Excel), sonst Semikolon, sonst Komma.
+    Leere Zeilen und eine Kopfzeile fallen weg."""
+    out: list[tuple[int, list[str]]] = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        separator = next((char for char in ("\t", ";", ",") if char in line), "\t")
+        cells = [plain_text(cell.strip().strip('"'), 300) for cell in line.split(separator)]
+        if not out and cells[0].lower() in headings:
+            continue
+        out.append((number, cells))
+    if not out:
+        raise HTTPException(status_code=422, detail="Die Liste ist leer.")
+    if len(out) > LIST_ROWS_MAX:
+        raise HTTPException(status_code=422, detail=f"Höchstens {LIST_ROWS_MAX} Zeilen auf einmal.")
+    return out
+
+
+def _vlan(value: str) -> int | None:
+    """VLAN-Nummer aus „20“ oder „VLAN 20“; ValueError, wenn es keine ist."""
+    text = re.sub(r"^vlan\s*", "", value.strip(), flags=re.IGNORECASE)
+    if not text:
+        return None
+    if not re.fullmatch(r"[0-9]{1,4}", text) or not 1 <= int(text) <= VLAN_MAX:
+        raise ValueError(value)
+    return int(text)
+
+
+def subnet_rows(index: NetIndex, text: str, access: NetAccess) -> list[ListRow]:
+    """Spalten: Netz, Name, VLAN, Notiz. Prüft gegen vorhandene Netze und die Zeilen davor."""
+    rows = []
+    for number, cells in split_lines(text, HEADINGS):
+        cells = [*cells, "", "", ""][: max(4, len(cells))]
+        value, name, problem, vlan = cells[0], cells[1][:120], None, None
+        try:
+            vlan = _vlan(cells[2])
+        except ValueError:
+            problem = "Das VLAN ist keine Zahl von 1 bis 4094."
+        try:
+            network = parse_block(value, "Das Netz")
+            value = str(network)
+            span = index.hit(network)
+            if span is not None:
+                problem = f"Überschneidet sich mit {span.label}."
+            else:
+                index.add(network, f"{value} (Zeile {number})")
+                problem = _range_problem(access, network) or problem
+        except HTTPException as exc:
+            problem = str(exc.detail)
+        if problem is None and not name:
+            problem = "Der Name fehlt."
+        rows.append(
+            ListRow(
+                line=number,
+                value=value[:60],
+                name=name,
+                vlan=vlan,
+                note=cells[3][:300],
+                problem=problem,
+            )
+        )
+    return rows
+
+
+class SubnetListIn(Placement):
+    text: str = Field(min_length=1, max_length=LIST_TEXT_MAX)
+
+
+def _preview(rows: list[ListRow]) -> ListPreview:
+    return ListPreview(rows=rows, problems=sum(row.problem is not None for row in rows))
+
+
+def _all_good(rows: list[ListRow]) -> None:
+    """Alles oder nichts: eine Zeile mit Fehler hält die ganze Liste auf."""
+    bad = next((row for row in rows if row.problem), None)
+    if bad is not None:
+        raise HTTPException(status_code=409, detail=f"Zeile {bad.line}: {bad.problem}")
+
+
+@router.post("/netze/liste/preview")
+def subnet_list_preview(body: SubnetListIn, user: Reader, db: DbDep) -> ListPreview:
+    access = access_of(db, user)
+    _check_area(access, body.area_id)
+    return _preview(subnet_rows(net_index(db), body.text, access))
+
+
+@router.post("/netze/liste/apply")
+def subnet_list_apply(
+    request: Request, body: SubnetListIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    lock_nets(db)
+    access = access_of(db, user)
+    _check_area(access, body.area_id)
+    rows = subnet_rows(net_index(db), body.text, access)
+    _all_good(rows)
+    _check_placement(db, body)
+    lines = []
+    for row in rows:
+        network = ipaddress.ip_network(row.value)
+        new = _new_subnet(db, user, network, row.name, row.vlan, body, note=row.note)
+        lines.append(f"{new.id}: {new.cidr} {new.name}")
+    _audit_many(db, user, _ip(request), "netz.liste_eingefuegt", "netz", {}, lines)
+    db.commit()
+    return {"count": len(rows)}
+
+
+def host_rows(network: Network, known: set[str], text: str) -> list[ListRow]:
+    """Spalten: Adresse, Name, Notiz."""
+    rows = []
+    seen: set[str] = set()
+    for number, cells in split_lines(text, HOST_HEADINGS):
+        cells = [*cells, "", ""][: max(3, len(cells))]
+        value, name, problem = cells[0], cells[1][:120], None
+        try:
+            address = parse_address(value)
+            value = str(address)
+            problem = _host_problem(network, address)
+            if problem is None and value in known:
+                problem = "Diese Adresse ist schon eingetragen."
+            if problem is None and value in seen:
+                problem = "Diese Adresse steht schon weiter oben in der Liste."
+            seen.add(value)
+        except HTTPException as exc:
+            problem = str(exc.detail)
+        if problem is None and not name:
+            problem = "Der Name fehlt."
+        rows.append(
+            ListRow(line=number, value=value[:60], name=name, note=cells[2][:300], problem=problem)
+        )
+    return rows
+
+
+class HostListIn(BaseModel):
+    text: str = Field(min_length=1, max_length=LIST_TEXT_MAX)
+
+
+def _host_list(db: Session, subnet: NetSubnet, body: HostListIn) -> list[ListRow]:
+    known = set(db.scalars(select(NetHost.address).where(NetHost.subnet_id == subnet.id)))
+    return host_rows(ipaddress.ip_network(subnet.cidr), known, body.text)
+
+
+@router.post("/netze/{subnet_id}/adressen/liste/preview")
+def host_list_preview(subnet_id: ItemId, body: HostListIn, user: Reader, db: DbDep) -> ListPreview:
+    subnet, _ = _own_subnet(db, user, subnet_id)
+    return _preview(_host_list(db, subnet, body))
+
+
+@router.post("/netze/{subnet_id}/adressen/liste/apply")
+def host_list_apply(
+    request: Request, subnet_id: ItemId, body: HostListIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    subnet, _ = _own_subnet(db, user, subnet_id)
+    rows = _host_list(db, subnet, body)
+    _all_good(rows)
+    for row in rows:
+        host = NetHost(subnet_id=subnet.id, address=row.value, name=row.name, note=row.note)
+        host.kind = "vergeben"
+        _touch(host, user)
+        db.add(host)
+        _add_history(db, user, host.address, "eingetragen", None, _host_values(db, host))
+    _flush(db, "Eine der Adressen ist inzwischen eingetragen.")
+    _audit_many(
+        db,
+        user,
+        _ip(request),
+        "netz_adresse.liste_eingefuegt",
+        "netz",
+        {"netz": subnet.cidr},
+        [f"{row.value} {row.name}" for row in rows],
+    )
+    db.commit()
+    return {"count": len(rows)}
+
+
+# --- Aus der Firewall -------------------------------------------------------------------------
+
+
+def _need_firewall(user: CurrentUser) -> None:
+    if not user.has_any_role(Role.FORTIGATE_READER):
+        raise HTTPException(
+            status_code=403, detail="Netze der Firewall sieht nur, wer FortiGate lesen darf."
+        )
+
+
+def _suggestions(db: Session) -> dict[str, SuggestionOut]:
+    from werkbank.modules.monitoring.fortigate.collector import latest_snapshot
+    from werkbank.modules.monitoring.fortigate.models import FgDevice
+
+    index = net_index(db)
+    existing = set(db.scalars(select(NetSubnet.cidr)))
+    out: dict[str, SuggestionOut] = {}
+    for device in db.scalars(
+        select(FgDevice).where(FgDevice.enabled.is_(True)).order_by(FgDevice.position, FgDevice.id)
+    ):
+        snapshot = latest_snapshot(db, device.id)
+        data = snapshot.data if snapshot is not None else None
+        for item in (data.get("interfaces") or []) if isinstance(data, dict) else []:
+            if not isinstance(item, dict):
+                continue
+            try:
+                address = ipaddress.ip_interface(str(item.get("ip") or ""))
+            except ValueError:
+                continue
+            network = address.network
+            if network.num_addresses <= 2 or address.ip.is_global or _documentation(address.ip):
+                continue  # einzelne Adressen, Tunnel und öffentliche Netze gehören nicht hierher
+            cidr = str(network)
+            try:
+                parse_block(cidr, "Das Netz")
+            except HTTPException:
+                continue
+            if cidr in out:
+                continue
+            name = plain_text(item.get("name"), 120)
+            match = re.fullmatch(r"vlan[-_. ]?([0-9]{1,4})", name, flags=re.IGNORECASE)
+            vlan = int(match.group(1)) if match and 1 <= int(match.group(1)) <= VLAN_MAX else None
+            span = index.hit(network)
+            problem = None
+            if cidr in existing:
+                problem = "Ist schon eingetragen."
+            elif span is not None:
+                problem = f"Überschneidet sich mit {span.label}."
+            out[cidr] = SuggestionOut(
+                cidr=cidr,
+                gateway=str(address.ip) if _addressable(network, address.ip) else "",
+                name=plain_text(item.get("alias"), 120) or name or cidr,
+                vlan=vlan,
+                device=device.name,
+                interface=name,
+                problem=problem,
+            )
+    return dict(sorted(out.items(), key=lambda pair: _sort_key(pair[0].split("/")[0])))
+
+
+class FirewallPick(BaseModel):
+    cidr: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=120)
+    vlan: int | None = Field(default=None, ge=1, le=VLAN_MAX)
+
+
+class FirewallIn(Placement):
+    items: list[FirewallPick] = Field(min_length=1, max_length=LIST_ROWS_MAX)
+
+
+@router.post("/netze/firewall/apply")
+def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) -> dict[str, int]:
+    lock_nets(db)
+    _need_firewall(user)
+    _check_area(access_of(db, user), body.area_id)
+    known = _suggestions(db)
+    index = net_index(db)
+    _check_placement(db, body)
+    lines = []
+    for pick in body.items:
+        found = known.get(pick.cidr)
+        if found is None:
+            raise HTTPException(
+                status_code=409, detail=f"{pick.cidr[:60]} steht nicht mehr in der Firewall."
+            )
+        network = ipaddress.ip_network(found.cidr)
+        _no_overlap(index, network)
+        index.add(network, found.cidr)
+        name = plain_text(pick.name, 120) or found.name
+        row = _new_subnet(db, user, network, name, pick.vlan, body)
+        lines.append(f"{row.id}: {row.cidr} {row.name}")
+        if found.gateway:
+            host = NetHost(
+                subnet_id=row.id, address=found.gateway, name="Firewall", kind="gateway", note=""
+            )
+            _touch(host, user)
+            db.add(host)
+            _add_history(db, user, host.address, "eingetragen", None, _host_values(db, host))
+    _flush(db, "Eine Gateway-Adresse ist schon eingetragen.")
+    _audit_many(db, user, _ip(request), "netz.aus_firewall", "netz", {}, lines)
+    db.commit()
+    return {"count": len(body.items)}
+
+
+# --- Excel ------------------------------------------------------------------------------------
+
+
+class ExportIn(BaseModel):
+    # None: alle Netze
+    ids: list[ItemId] | None = Field(default=None, max_length=MAX_IDS)
+
+
+@router.post("/netze/export")
+def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
+    wanted = None if body.ids is None else set(body.ids)
+    rows = [row for row in _all_subnets(db) if wanted is None or row.id in wanted]
+    outside = outside_view(db)
+    states = _states(db, rows, outside)
+    labels = _labels(db, user)
+    nets: list[list[Cell]] = [
+        [
+            "Netz",
+            "Name",
+            "VLAN",
+            "Standort",
+            "Bereich",
+            "Zuständig",
+            "Stelle",
+            "DHCP von",
+            "DHCP bis",
+            "Vergeben",
+            "Frei",
+            "Notiz",
+        ]
+    ]
+    addresses: list[list[Cell]] = [["Adresse", "Netz", "Name", "Art", "DNS", "Hinweise", "Notiz"]]
+    for row in rows:
+        out = _subnet_out(row, states[row.id], outside, labels, {})
+        nets.append(
+            [
+                out.cidr,
+                out.name,
+                out.vlan,
+                out.site.name if out.site else None,
+                out.area.name if out.area else None,
+                (out.responsible.name or None) if out.responsible else None,
+                out.responsible.position if out.responsible else None,
+                out.dhcp_from or None,
+                out.dhcp_to or None,
+                out.used,
+                # sehr große Netze (IPv6) sprengen die Zahl in Excel
+                out.free if out.version == 4 else None,
+                out.note or None,
+            ]
+        )
+        for host in states[row.id].hosts:
+            hints = hints_for(ipaddress.ip_address(host.address), True, outside.dns)
+            addresses.append(
+                [
+                    host.address,
+                    row.cidr,
+                    host.name,
+                    KIND_TEXT.get(host.kind, host.kind),
+                    ", ".join(outside.dns.names.get(host.address, [])) or None,
+                    " ".join(hints) or None,
+                    host.note or None,
+                ]
+            )
+    details = {"netze": len(rows), "adressen": len(addresses) - 1}
+    _audit(db, user, _ip(request), "netze.exportiert", "netz", "mehrere", details)
+    db.commit()
+    return download(
+        [Sheet(name="Netze", rows=nets), Sheet(name="Adressen", rows=addresses)], "netze.xlsx"
+    )
+
+
+# --- Mehrfachbearbeitung: Netze ---------------------------------------------------------------
+
+
+class SubnetBulk(BaseModel):
+    ids: list[ItemId] = Field(min_length=1, max_length=MAX_IDS)
+    action: Literal["bereich", "standort", "zustaendig", "loeschen"]
+    # Neuer Bereich, Standort oder neue Stelle; None: keiner
+    value: DbId | None = None
+
+
+FOREIGN = "gehört nicht zu deinen Bereichen"
+
+
+def _bulk_target(db: Session, access: NetAccess, body: SubnetBulk) -> str:
+    """Neuer Wert als Text; prüft, ob es ihn gibt und die Person ihn setzen darf."""
+    if body.action == "bereich":
+        _check_area(access, body.value)
+        return access.areas[body.value] if body.value is not None else "ohne Bereich"
+    if body.action == "standort" and body.value is not None:
+        _check_placement(db, Placement(site_id=body.value))
+        return _site_names(db)[body.value]
+    if body.action == "zustaendig" and body.value is not None:
+        _check_placement(db, Placement(position_id=body.value))
+        row = db.get(InventoryPosition, body.value)
+        return _position_text(row) if row else ""
+    return "ohne"
+
+
+def _host_counts(db: Session, subnets: set[int]) -> dict[int, int]:
+    return {
+        key: int(count)
+        for key, count in db.execute(
+            select(NetHost.subnet_id, func.count())
+            .where(NetHost.subnet_id.in_(subnets))
+            .group_by(NetHost.subnet_id)
+        ).all()
+    }
+
+
+def _subnet_plan(db: Session, access: NetAccess, body: SubnetBulk) -> tuple[Plan, list[NetSubnet]]:
+    target = _bulk_target(db, access, body)
+    found = list(
+        db.scalars(select(NetSubnet).where(NetSubnet.id.in_(set(body.ids))).order_by(NetSubnet.id))
+    )
+    plan = Plan(delete=body.action == "loeschen")
+    known = {row.id for row in found}
+    for missing in dict.fromkeys(body.ids):
+        if missing not in known:
+            plan.add_blocked(missing, "gibt es nicht mehr")
+    counts = _host_counts(db, known)
+    sites = _site_names(db)
+    for row in found:
+        title = f"{row.cidr} {row.name}"
+        if not access.may_edit(row.area_id):
+            plan.add_blocked(row.id, FOREIGN)
+        elif body.action == "loeschen":
+            number = counts.get(row.id, 0)
+            text = "1 Adresse" if number == 1 else f"{number} Adressen"
+            plan.add_change(row.id, title, text, "gelöscht")
+        else:
+            current, before = {
+                "bereich": (row.area_id, access.areas.get(row.area_id or 0, "ohne Bereich")),
+                "standort": (row.site_id, sites.get(row.site_id or 0, "ohne")),
+                "zustaendig": (row.position_id, _values(db, row)["Zuständig"] or "ohne"),
+            }[body.action]
+            if current == body.value:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(row.id, title, before, target)
+    return plan, found
+
+
+@router.post("/netze/bulk/preview")
+def subnet_bulk_preview(body: SubnetBulk, user: Reader, db: DbDep) -> BulkPreview:
+    plan, _ = _subnet_plan(db, _maintainer(db, user), body)
+    preview = plan.preview(len(set(body.ids)))
+    if body.action == "loeschen" and plan.change:
+        preview.warning = "Mit den Netzen verschwinden auch ihre Adressen und deren Verlauf."
+    return preview
+
+
+@router.post("/netze/bulk/apply")
+def subnet_bulk_apply(
+    request: Request, body: SubnetBulk, user: Reader, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    lock_nets(db)
+    plan, _ = _subnet_plan(db, _maintainer(db, user), body)
+    return run_bulk(db, settings, "netz.subnetz", user, body, _ip(request), plan)
+
+
+@register_bulk("netz.subnetz", SubnetBulk, ("Netz", "Netze"), "/bestand/netz/netze", READ_ROLES)
+def _apply_subnets(
+    db: Session, settings: Settings, user: CurrentUser, body: SubnetBulk, ip: str | None
+) -> BulkResult:
+    lock_nets(db)
+    # Rechte je Netz jetzt prüfen, auch wenn die Aktion erst später im Hintergrund läuft
+    plan, found = _subnet_plan(db, _maintainer(db, user), body)
+    chosen = set(plan.change)
+    plan_hosts = _host_counts(db, chosen) if body.action == "loeschen" else {}
+    gone: list[tuple[Network, datetime]] = []
+    lines: list[str] = []
+    for row in found:
+        if row.id not in chosen:
+            continue
+        if body.action == "loeschen":
+            gone.append((ipaddress.ip_network(row.cidr), row.created_at))
+            lines.append(f"{row.id}: {row.cidr} {row.name}, Adressen: {plan_hosts.get(row.id, 0)}")
+            db.delete(row)
+            continue
+        before = _values(db, row)
+        if body.action == "bereich":
+            row.area_id = body.value
+        elif body.action == "standort":
+            row.site_id = body.value
+        else:
+            row.position_id = body.value
+        _touch(row, user)
+        _log_subnet(db, user, row, before, _values(db, row))
+        lines.append(f"{row.id}: {row.cidr} {row.name}")
+    if gone:
+        drop_history(db, gone)
+    result = plan.result()
+    details = {"wert": body.value, "gleich": result.unchanged}
+    _audit_many(db, user, ip, f"netz.mehrfach_{body.action}", "netz", details, lines)
+    db.commit()
+    return result
+
+
+# --- Mehrfachbearbeitung: Adressen ------------------------------------------------------------
+
+
+class HostBulk(BaseModel):
+    ids: list[ItemId] = Field(min_length=1, max_length=MAX_IDS)
+    action: Literal["art", "freigeben"]
+    kind: HostKind = "vergeben"
+
+
+def _host_plan(db: Session, access: NetAccess, body: HostBulk) -> tuple[Plan, list[NetHost]]:
+    found = db.execute(
+        select(NetHost, NetSubnet.area_id)
+        .join(NetSubnet, NetSubnet.id == NetHost.subnet_id)
+        .where(NetHost.id.in_(set(body.ids)))
+        .order_by(NetHost.id)
+    ).all()
+    plan = Plan(delete=body.action == "freigeben")
+    known = {host.id for host, _ in found}
+    for missing in dict.fromkeys(body.ids):
+        if missing not in known:
+            plan.add_blocked(missing, "ist nicht mehr eingetragen")
+    for host, area_id in found:
+        title = f"{host.address} {host.name}"
+        now = KIND_TEXT.get(host.kind, host.kind)
+        if not access.may_edit(area_id):
+            plan.add_blocked(host.id, FOREIGN)
+        elif body.action == "freigeben":
+            plan.add_change(host.id, title, now, "frei")
+        elif host.kind == body.kind:
+            plan.same.append(host.id)
+        else:
+            plan.add_change(host.id, title, now, KIND_TEXT[body.kind])
+    return plan, [host for host, _ in found]
+
+
+@router.post("/netze/adressen/bulk/preview")
+def host_bulk_preview(body: HostBulk, user: Reader, db: DbDep) -> BulkPreview:
+    plan, _ = _host_plan(db, _maintainer(db, user), body)
+    return plan.preview(len(set(body.ids)))
+
+
+@router.post("/netze/adressen/bulk/apply")
+def host_bulk_apply(
+    request: Request, body: HostBulk, user: Reader, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    lock_nets(db)
+    plan, _ = _host_plan(db, _maintainer(db, user), body)
+    return run_bulk(db, settings, "netz.adresse", user, body, _ip(request), plan)
+
+
+@register_bulk("netz.adresse", HostBulk, ("Adresse", "Adressen"), "/bestand/netz/netze", READ_ROLES)
+def _apply_hosts(
+    db: Session, settings: Settings, user: CurrentUser, body: HostBulk, ip: str | None
+) -> BulkResult:
+    lock_nets(db)
+    plan, found = _host_plan(db, _maintainer(db, user), body)
+    chosen = set(plan.change)
+    lines = []
+    for host in found:
+        if host.id not in chosen:
+            continue
+        lines.append(f"{host.address} {host.name}")
+        before = _host_values(db, host)
+        if body.action == "freigeben":
+            _add_history(db, user, host.address, "freigegeben", before, None)
+            db.delete(host)
+            continue
+        host.kind = body.kind
+        _touch(host, user)
+        _add_history(db, user, host.address, "geaendert", before, _host_values(db, host))
+    result = plan.result()
+    details = {
+        "art": body.kind if body.action == "art" else None,
+        "gleich": result.unchanged,
+    }
+    action = f"netz_adresse.mehrfach_{body.action}"
+    _audit_many(db, user, ip, action, "netz_adresse", details, lines)
+    db.commit()
+    return result

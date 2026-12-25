@@ -65,7 +65,9 @@ import {
   HEALTH_PATH,
   MONITORING_DNS_PATH,
   NETZ_CHECK_PATH,
+  NETZ_AREAS_PATH,
   NETZ_IPS_PATH,
+  NETZ_SUBNETS_PATH,
   NETZ_DNS_PATH,
   MONITORING_ZABBIX_HOSTS_PATH,
   MONITORING_ZABBIX_MAINTENANCE_PATH,
@@ -145,6 +147,10 @@ import {
   FortigatePoliciesPage,
 } from "../modules/monitoring/fortigate/FortigatePages";
 import { parseZonePath } from "../modules/network/api";
+import { NetAreasPage } from "../modules/network/NetAreasPage";
+import { SubnetPage } from "../modules/network/SubnetPage";
+import { SubnetsPage } from "../modules/network/SubnetsPage";
+import { parseSubnetPath } from "../modules/network/subnetsApi";
 import { CheckPage as NetzCheckPage } from "../modules/network/CheckPage";
 import { ZonePage } from "../modules/network/ZonePage";
 import { ZonesPage } from "../modules/network/ZonesPage";
@@ -515,6 +521,7 @@ export function Layout({ me }: LayoutProps) {
     }
   }, [path]);
   const zoneId = parseZonePath(path);
+  const subnetId = parseSubnetPath(path);
   const evergreenAllowed =
     evergreenRoute !== null && items.some((item) => item.path === EVERGREEN_M365_PATH);
 
@@ -794,6 +801,12 @@ export function Layout({ me }: LayoutProps) {
     page = <ZonesPage />;
   } else if (zoneId !== null && items.some((item) => item.path === NETZ_DNS_PATH)) {
     page = <ZonePage key={zoneId} id={zoneId} />;
+  } else if (path === NETZ_SUBNETS_PATH && current) {
+    page = <SubnetsPage />;
+  } else if (subnetId !== null && items.some((item) => item.path === NETZ_SUBNETS_PATH)) {
+    page = <SubnetPage key={subnetId} id={subnetId} />;
+  } else if (path === NETZ_AREAS_PATH && current) {
+    page = <NetAreasPage />;
   } else if (path === NETZ_IPS_PATH && current) {
     page = <IpsPage />;
   } else if (path === NETZ_CHECK_PATH && current) {

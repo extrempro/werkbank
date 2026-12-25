@@ -26,6 +26,7 @@ const SOFTWARE_READER = "Software.Reader";
 const SOFTWARE_MANAGER = "Software.Manager";
 const NETZ_READER = "Netz.Reader";
 const NETZ_EDITOR = "Netz.Editor";
+const NETZ_ADMIN = "Netz.Admin";
 const DEVICES = "Geraete.Zuordnung";
 // Tickets: Kennzeichen aus den Rollen je Bereich (siehe navigation.ts)
 const TICKETS_MEMBER = "tickets:bereich";
@@ -2318,6 +2319,7 @@ export const AREAS: readonly Area[] = [
       SOFTWARE_MANAGER,
       NETZ_READER,
       NETZ_EDITOR,
+      NETZ_ADMIN,
     ],
     parts: [
       {
@@ -3092,12 +3094,12 @@ export const AREAS: readonly Area[] = [
       },
       {
         title: "Netz",
-        roles: [NETZ_READER, NETZ_EDITOR, ADMIN],
+        roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN, ADMIN],
         topics: [
           {
             id: "dns-zonen",
             title: "DNS-Zonen",
-            roles: [NETZ_READER, NETZ_EDITOR],
+            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN],
             blocks: [
               {
                 kind: "text",
@@ -3142,7 +3144,7 @@ export const AREAS: readonly Area[] = [
           {
             id: "dns-abgleich",
             title: "DNS-Abgleich",
-            roles: [NETZ_READER, NETZ_EDITOR],
+            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN],
             blocks: [
               {
                 kind: "text",
@@ -3183,9 +3185,108 @@ export const AREAS: readonly Area[] = [
             links: [{ to: "/bestand/netz/abgleich", label: "Zum DNS-Abgleich" }],
           },
           {
+            id: "ip-adressen",
+            title: "IP-Adressen",
+            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN],
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter Netz › IP-Adressen stehen alle internen Netze mit VLAN, Standort, zuständiger Stelle und ihren vergebenen Adressen, dazu die öffentlichen Blöcke. Ein Klick auf ein Netz öffnet es; ein öffentlicher Block führt zu „Öffentliche IPs“.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  ["vergeben", "ein Gerät oder Dienst nutzt die Adresse"],
+                  ["Gateway", "die Adresse, über die es aus dem Netz hinausgeht"],
+                  ["reserviert", "die Adresse ist freigehalten, aber noch nicht in Gebrauch"],
+                  [
+                    "DHCP-Bereich",
+                    "diese Adressen verteilt der DHCP-Server; sie werden nicht als nächste freie vorgeschlagen",
+                  ],
+                  [
+                    "Hinweis",
+                    "eine Adresse steht im DNS oder im Monitoring, ist aber nicht eingetragen",
+                  ],
+                ],
+              },
+              {
+                kind: "steps",
+                items: [
+                  "„Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/24) und Name genügen. VLAN, DHCP-Bereich, Standort und zuständige Stelle kannst du dazutragen.",
+                  "Mehrere Netze auf einmal: „Liste einfügen“ nimmt Zeilen aus Excel mit Netz, Name, VLAN und Notiz. Du siehst sofort, welche Zeilen nicht passen; übernommen wird erst, wenn alle stimmen.",
+                  "„Aus der Firewall“ bietet die Netze aus dem letzten FortiGate-Abruf an. Hak an, was du haben willst, und prüf Name und VLAN: Beides ist nur aus dem Interface abgeleitet. Den Knopf siehst du, wenn du auch „FortiGate lesen“ hast.",
+                  "Im Netz: „Adresse vergeben“ schlägt die nächste freie Adresse vor. Mit „Vergeben und nächste eintragen“ bleibt das Fenster offen. „Liste einfügen“ gibt es auch hier, mit Adresse, Name und Notiz.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Das Suchfeld findet Netze und einzelne Adressen, auch nach ihrem Namen oder dem Namen im DNS. Treffer stehen über der Liste und führen direkt zur Adresse.",
+                  "Kleine IPv4-Netze (bis 256 Adressen) zeigen jede Adresse als kleine Kachel. Ein Klick auf eine freie Kachel vergibt sie, auf eine vergebene öffnet sie.",
+                  "Zu jeder Adresse zeigt die Werkbank die Namen aus den DNS-Zonen. Wer DNS pflegen darf, kann beim Vergeben gleich einen Eintrag in einer internen Zone anlegen. Auf dem DNS-Server ändert sich dadurch nichts.",
+                  "Ein Gerät aus der Hardware verknüpfst du, wenn du im IT-Bestand lesen darfst. Ohne dieses Recht steht nur da, dass ein Gerät verknüpft ist.",
+                  "Zuständig ist immer eine Stelle. Angezeigt wird, wer sie gerade besetzt; wechselt die Person, musst du nichts ändern.",
+                  "Netze dürfen sich nicht überschneiden, auch nicht mit einem öffentlichen Block.",
+                  "Über die Kästchen änderst du Bereich, Standort oder zuständige Stelle für mehrere Netze oder die Art mehrerer Adressen. „Excel-Export“ enthält ein Blatt mit den Netzen und eins mit den Adressen.",
+                  "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Einträge im DNS bleiben stehen. Der Verlauf der Adresse bleibt erhalten, bis das Netz gelöscht wird.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Lesen dürfen alle, die für Netz „Lesen“ haben. Wer pflegen darf, regeln die Bereiche. Gibt es noch keinen Bereich, pflegt jede Person mit „Pflegen“ alle Netze.",
+              },
+            ],
+            links: [{ to: "/bestand/netz/netze", label: "Zu den IP-Adressen" }],
+          },
+          {
+            id: "netz-bereiche",
+            title: "Bereiche: wer welche Netze pflegt",
+            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN],
+            blocks: [
+              {
+                kind: "text",
+                text: "Damit mehrere Abteilungen dieselbe Liste nutzen können, gehört ein internes Netz zu einem Bereich. Alle mit dem Recht „Netz“ lesen alles; ändern darf ein Netz nur, wem sein Bereich freigegeben ist.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Lesen",
+                    "sieht alle Netze und Adressen; pflegt, was in freigegebenen Bereichen liegt",
+                  ],
+                  [
+                    "Pflegen",
+                    "pflegt DNS-Zonen und öffentliche IPs; interne Netze nur in freigegebenen Bereichen, sobald es Bereiche gibt",
+                  ],
+                  [
+                    "Verwalten",
+                    "pflegt alle Netze, auch die ohne Bereich, und legt die Bereiche fest",
+                  ],
+                ],
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne IT-Bestand › Netz › Bereiche und wähl „Bereich anlegen“. Das geht nur mit „Verwalten“; vorher bestätigst du deine Anmeldung.",
+                  "Gib dem Bereich einen Namen, meist den der Abteilung, und füg Personen oder Profile hinzu.",
+                  "Ordne unter IP-Adressen die vorhandenen Netze zu: Netze ankreuzen, „Bearbeiten“, „Bereich“.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Mit dem ersten Bereich ändert sich das Recht „Pflegen“: Es gilt dann nicht mehr für alle internen Netze. Netze ohne Bereich pflegt nur noch, wer „Verwalten“ hat.",
+              },
+              {
+                kind: "text",
+                text: "Steht bei einer Freigabe „ohne Recht Netz, wirkt nicht“, fehlt der Person das Recht „Netz“ in der Rechteverwaltung; „Lesen“ genügt. Einen Bereich löschst du erst, wenn kein Netz mehr dazugehört.",
+              },
+            ],
+            links: [{ to: "/bestand/netz/netze", label: "Zu den IP-Adressen" }],
+          },
+          {
             id: "oeffentliche-ips",
             title: "Öffentliche IPs",
-            roles: [NETZ_READER, NETZ_EDITOR],
+            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN],
             blocks: [
               {
                 kind: "text",

@@ -40,6 +40,37 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.330.0",
+    date: "2026-12-25",
+    summary: "Interne Netze und ihre IP-Adressen stehen jetzt in der Werkbank.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter Netz: „IP-Adressen“. Du siehst alle internen Netze mit VLAN, Standort, zuständiger Stelle und vergebenen Adressen, dazu die öffentlichen Blöcke.",
+          "Die Suche findet einzelne Adressen in allen Netzen, auch nach ihrem Namen im DNS.",
+          "„Adresse vergeben“ schlägt die nächste freie Adresse vor. Wer DNS pflegt, legt den Eintrag in einer internen Zone gleich mit an.",
+          "Netze und Adressen fügst du auch als Liste aus Excel ein. Netze der FortiGate übernimmst du mit „Aus der Firewall“.",
+          "Steht eine Adresse im DNS oder im Monitoring, ist aber nicht eingetragen, weist die Werkbank darauf hin.",
+          "Mit „Bereiche“ pflegt jede Abteilung ihre eigenen Netze, lesen dürfen alle mit dem Recht „Netz“. Bereiche legt an, wer die neue Stufe „Verwalten“ hat.",
+          "„Öffentliche IPs“ lässt sich jetzt anheften und erscheint unter „Zuletzt besucht“.",
+        ],
+        images: [
+          {
+            file: "0.330.0-ip-adressen.webp",
+            label: "Alle Netze",
+            alt: "Liste der internen Netze mit VLAN, zuständiger Stelle, Zahl der vergebenen Adressen und Hinweisen",
+          },
+          {
+            file: "0.330.0-ein-netz.webp",
+            label: "Ein Netz",
+            alt: "Ansicht eines Netzes mit Angaben, einem Hinweis und allen Adressen als kleine Kacheln",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.329.0",
     date: "2026-12-24",
     summary: "Auch Software, Projekte, Zeitplan und Rollen legst du jetzt in einem Fenster an.",

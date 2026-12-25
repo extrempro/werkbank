@@ -519,6 +519,16 @@ def create_record(
     request: Request, zone_id: ZoneId, body: RecordIn, user: Editor, db: DbDep
 ) -> RecordOut:
     zone = _zone(db, zone_id, lock=True)
+    record = add_record(db, user, zone, body, _ip(request))
+    db.commit()
+    return _record_out(record, zone, status_by_key(db), user_oids(db, [record.updated_by_id]))
+
+
+def add_record(
+    db: Session, user: CurrentUser, zone: NetZone, body: RecordIn, ip: str | None
+) -> NetRecord:
+    """Eintrag prüfen, anlegen und ins Audit-Log schreiben, ohne Commit (auch beim Vergeben
+    einer Adresse in einem internen Netz)."""
     _check_record(body, zone)
     _duplicate(db, zone.id, body, None)
     record = NetRecord(zone_id=zone.id)
@@ -532,11 +542,10 @@ def create_record(
         user_id=user.user_id,
         object_type="eintrag",
         object_id=str(record.id),
-        ip=_ip(request),
+        ip=ip,
         details={"zone": zone.name, **_audit_record(record)},
     )
-    db.commit()
-    return _record_out(record, zone, status_by_key(db), user_oids(db, [record.updated_by_id]))
+    return record
 
 
 def _fill(record: NetRecord, body: RecordIn, user: CurrentUser) -> None:
@@ -1005,9 +1014,12 @@ def contract_choices(user: Editor, db: DbDep) -> list[ContractChoice]:
     ]
 
 
-# --- Öffentliche IP-Adressen (eigene Datei, hier eingebunden) -------------------------------
+# --- Öffentliche IP-Adressen und interne Netze (eigene Dateien, hier eingebunden) ------------
 
+from werkbank.modules.network.areas import router as _areas_router  # noqa: E402
 from werkbank.modules.network.ips import router as _ips_router  # noqa: E402
+from werkbank.modules.network.subnets import router as _subnets_router  # noqa: E402
 
 # Routen direkt übernehmen (kein verschachtelter Router), Prefix steht schon dran
-router.routes.extend(_ips_router.routes)
+for _part in (_ips_router, _areas_router, _subnets_router):
+    router.routes.extend(_part.routes)

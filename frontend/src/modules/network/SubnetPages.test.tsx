@@ -1,0 +1,456 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NetAreasPage } from "./NetAreasPage";
+import { dnsName, vlanOf } from "./SubnetForms";
+import { SubnetPage } from "./SubnetPage";
+import { SubnetsPage } from "./SubnetsPage";
+import {
+  hitPath,
+  parseSubnetPath,
+  type Host,
+  type NetAreasData,
+  type Subnet,
+  type SubnetDetail,
+  type SubnetsData,
+} from "./subnetsApi";
+
+const areaA = { id: 1, name: "Haustechnik" };
+const site = { id: 7, name: "Standort A" };
+
+const clients: Subnet = {
+  id: 11,
+  cidr: "10.0.0.0/29",
+  version: 4,
+  name: "Clients",
+  vlan: 20,
+  dhcp_from: "10.0.0.5",
+  dhcp_to: "10.0.0.6",
+  note: "",
+  area: areaA,
+  site,
+  responsible: {
+    position_id: 3,
+    position: "4711 Technik",
+    name: "Tom Muster",
+    oid: "test:tom",
+    link: null,
+  },
+  usable: 6,
+  used: 1,
+  free: 3,
+  hints: 1,
+  can_edit: true,
+  created_at: "2026-12-01T08:00:00Z",
+  updated_at: "2026-12-01T08:00:00Z",
+  updated_by: "Ina Beispiel",
+  updated_by_oid: null,
+};
+const printers: Subnet = {
+  ...clients,
+  id: 12,
+  cidr: "10.0.1.0/24",
+  name: "Drucker",
+  vlan: 30,
+  area: null,
+  site: null,
+  responsible: null,
+  usable: 254,
+  hints: 0,
+  can_edit: false,
+};
+
+const list: SubnetsData = {
+  subnets: [printers, clients],
+  public: [
+    {
+      id: 5,
+      cidr: "203.0.113.8/29",
+      label: "Leitung A",
+      provider: "Provider C",
+      usable: 6,
+      used: 2,
+    },
+  ],
+  areas: [areaA],
+  own_areas: [areaA],
+  sites: [site],
+  without_area: false,
+  can_create: true,
+  can_manage: false,
+  can_firewall: true,
+};
+
+const router: Host = {
+  id: 21,
+  address: "10.0.0.1",
+  name: "router-01",
+  kind: "gateway",
+  note: "",
+  hardware: null,
+  hardware_hidden: true,
+  in_dhcp: false,
+  dns: { names: ["router-01.intern.example.com"], via_cname: [], ptr: [], reverse_zone: false },
+  hints: [],
+  created_at: "2026-12-01T08:00:00Z",
+  updated_at: "2026-12-01T08:00:00Z",
+  updated_by: "Ina Beispiel",
+  updated_by_oid: null,
+};
+
+const detail: SubnetDetail = {
+  subnet: clients,
+  hosts: [router],
+  seen: [
+    {
+      address: "10.0.0.4",
+      names: ["alt.intern.example.com"],
+      hints: ["Nicht eingetragen, aber alt.intern.example.com zeigt hierher."],
+    },
+  ],
+  next_free: "10.0.0.2",
+  tiles: true,
+  kinds: { vergeben: "vergeben", gateway: "Gateway", reserviert: "reserviert" },
+  dns_zones: [{ id: 9, name: "intern.example.com" }],
+  can_pick_hardware: false,
+};
+
+interface Call {
+  method: string;
+  path: string;
+  body: unknown;
+}
+
+/** Antworten nach „METHODE Pfad“; alles andere liefert eine leere Liste. */
+function serve(answers: Record<string, unknown>): Call[] {
+  const calls: Call[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push({
+        method,
+        path: input,
+        body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null,
+      });
+      return Promise.resolve(
+        new Response(JSON.stringify(answers[`${method} ${input}`] ?? []), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }),
+  );
+  return calls;
+}
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("Hilfsfunktionen", () => {
+  it("liest das Netz aus der Adresse der Seite", () => {
+    expect(parseSubnetPath("/bestand/netz/netze/12")).toBe(12);
+    expect(parseSubnetPath("/bestand/netz/netze")).toBeNull();
+    expect(parseSubnetPath("/bestand/netz/netze/12/x")).toBeNull();
+  });
+
+  it("führt Treffer zum Netz oder zur öffentlichen Adresse", () => {
+    const hit = { net: "", net_id: 11, text: "" };
+    expect(hitPath({ ...hit, kind: "intern", item_id: null, address: "fd00::1" })).toBe(
+      "/bestand/netz/netze/11?auswahl=fd00%3A%3A1",
+    );
+    expect(hitPath({ ...hit, kind: "oeffentlich", item_id: 4, address: "203.0.113.10" })).toBe(
+      "/bestand/netz/ips?auswahl=ip-4",
+    );
+  });
+
+  it("prüft das VLAN und schlägt einen DNS-Namen vor", () => {
+    expect(vlanOf(" ")).toBeNull();
+    expect(vlanOf("20")).toBe(20);
+    for (const wrong of ["0", "4095", "1e2", "-1", "zwanzig"]) {
+      expect(vlanOf(wrong)).toBeUndefined();
+    }
+    expect(dnsName(" Drucker 01 (Büro) ")).toBe("drucker-01-buero");
+  });
+});
+
+describe("IP-Adressen", () => {
+  it("zeigt interne Netze und öffentliche Blöcke der Reihe nach", async () => {
+    serve({ "GET /api/netz/netze": list });
+    render(<SubnetsPage />);
+    await screen.findByRole("link", { name: "10.0.0.0/29" });
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("link")[0]?.textContent)).toEqual([
+      "10.0.0.0/29",
+      "10.0.1.0/24",
+      "203.0.113.8/29",
+    ]);
+    expect(rows[0]?.textContent).toContain("Tom Muster");
+    expect(rows[0]?.textContent).toContain("1 von 6");
+    // wählbar ist nur, was man pflegen darf
+    expect(screen.getByRole("checkbox", { name: "10.0.0.0/29 auswählen" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "10.0.1.0/24 auswählen" })).toBeNull();
+    fireEvent.click(rows[0] as HTMLElement);
+    expect(window.location.pathname).toBe("/bestand/netz/netze/11");
+  });
+
+  it("sucht Adressen auf dem Server und zeigt ihr Netz", async () => {
+    serve({
+      "GET /api/netz/netze": list,
+      "GET /api/netz/netze/suche?q=router": [
+        {
+          kind: "intern",
+          net_id: 11,
+          net: "10.0.0.0/29",
+          item_id: 21,
+          address: "10.0.0.1",
+          text: "router-01",
+        },
+      ],
+    });
+    render(<SubnetsPage />);
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "router" } });
+    const hits = await screen.findByRole("region", { name: "Adressen zur Suche" });
+    expect(within(hits).getByRole("link").getAttribute("href")).toBe(
+      "/bestand/netz/netze/11?auswahl=10.0.0.1",
+    );
+    expect(screen.getByRole("link", { name: "10.0.0.0/29" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "10.0.1.0/24" })).toBeNull();
+  });
+
+  it("bietet ohne Recht nichts zum Ändern an", async () => {
+    serve({
+      "GET /api/netz/netze": {
+        ...list,
+        subnets: [printers],
+        own_areas: [],
+        can_create: false,
+        can_firewall: false,
+      },
+    });
+    render(<SubnetsPage />);
+    await screen.findByRole("link", { name: "10.0.1.0/24" });
+    expect(screen.queryByRole("button", { name: "Netz anlegen" })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText(/Du siehst alle Netze/)).toBeTruthy();
+  });
+
+  it("verlangt beim Anlegen Netz, Name und Bereich", async () => {
+    window.history.replaceState(null, "", "/?auswahl=neu");
+    const calls = serve({
+      "GET /api/netz/netze": { ...list, own_areas: [areaA, { id: 2, name: "Labor" }] },
+    });
+    render(<SubnetsPage />);
+    const dialog = await screen.findByRole("dialog", { name: "Netz anlegen" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Netz anlegen" }));
+    const summary = (await within(dialog).findByText("3 Angaben fehlen noch.")).parentElement;
+    expect(summary?.textContent).toContain("10.0.0.0/24");
+    expect(summary?.textContent).toContain("Gib dem Netz einen Namen");
+    expect(summary?.textContent).toContain("Wähl einen deiner Bereiche");
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+  });
+
+  it("übernimmt eine Liste erst, wenn alle Zeilen passen", async () => {
+    window.history.replaceState(null, "", "/?auswahl=liste");
+    const row = { line: 1, value: "10.0.2.0/24", name: "Labor", vlan: 40, note: "" };
+    const calls = serve({
+      "GET /api/netz/netze": list,
+      "POST /api/netz/netze/liste/preview": {
+        rows: [row, { ...row, line: 2, value: "10.0.0.0/24", problem: "Überschneidet sich." }].map(
+          (entry) => ({ problem: null, ...entry }),
+        ),
+        problems: 1,
+      },
+    });
+    render(<SubnetsPage />);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /^Liste/ }), {
+      target: { value: "10.0.2.0/24;Labor;40\n10.0.0.0/24;Labor" },
+    });
+    expect(await within(dialog).findByText("Überschneidet sich.")).toBeTruthy();
+    expect(
+      within(dialog).getByRole<HTMLButtonElement>("button", { name: "Übernehmen" }).disabled,
+    ).toBe(true);
+    expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({ area_id: 1 });
+  });
+
+  it("übernimmt gewählte Netze der Firewall mit geändertem Namen", async () => {
+    window.history.replaceState(null, "", "/?auswahl=firewall");
+    const net = {
+      cidr: "10.0.9.0/24",
+      gateway: "10.0.9.1",
+      name: "vlan90",
+      vlan: 90,
+      device: "fw-a",
+      interface: "vlan90",
+      problem: null,
+    };
+    const calls = serve({
+      "GET /api/netz/netze": list,
+      "GET /api/netz/netze/firewall": [
+        net,
+        { ...net, cidr: "10.0.0.0/29", problem: "Schon eingetragen." },
+      ],
+      "POST /api/netz/netze/firewall/apply": { count: 1 },
+    });
+    render(<SubnetsPage />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: /10\.0\.9\.0/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Name/ }), {
+      target: { value: "Gäste" },
+    });
+    expect(screen.getByText("1 Netz geht nicht")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "1 Netz übernehmen" }));
+    await screen.findByText("1 Netz ist übernommen.");
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+      items: [{ cidr: "10.0.9.0/24", name: "Gäste", vlan: 90 }],
+      area_id: 1,
+      site_id: null,
+      position_id: null,
+    });
+  });
+});
+
+describe("Ein Netz", () => {
+  it("zeigt je Adresse eine Kachel mit Zustand im Namen", async () => {
+    serve({ "GET /api/netz/netze/11": detail });
+    render(<SubnetPage id={11} />);
+    const tiles = await screen.findByRole("list", { name: "Adressen von 10.0.0.0/29" });
+    expect(within(tiles).getAllByRole("listitem")).toHaveLength(8);
+    for (const name of [
+      "10.0.0.1 router-01, Gateway",
+      "10.0.0.2 frei",
+      "10.0.0.4 nicht eingetragen, aber genutzt",
+      "10.0.0.5 DHCP-Bereich",
+    ]) {
+      expect(within(tiles).getByRole("button", { name })).toBeTruthy();
+    }
+    // Netz- und Broadcast-Adresse lassen sich nicht vergeben
+    expect(within(tiles).getAllByRole("button")).toHaveLength(6);
+  });
+
+  it("öffnet eine Adresse als Blatt, ohne ein verborgenes Gerät zu nennen", async () => {
+    window.history.replaceState(null, "", "/?auswahl=10.0.0.1");
+    serve({ "GET /api/netz/netze/11": detail });
+    render(<SubnetPage id={11} />);
+    const sheet = await screen.findByRole("dialog", { name: "Adresse 10.0.0.1" });
+    expect(sheet.textContent).toContain("sichtbar mit Leserecht im IT-Bestand");
+    expect(sheet.textContent).toContain("router-01.intern.example.com");
+    fireEvent.click(within(sheet).getByRole("button", { name: "Adresse freigeben" }));
+    expect(
+      await screen.findByText(/Im DNS zeigt router-01\.intern\.example\.com weiter hierher/),
+    ).toBeTruthy();
+  });
+
+  it("vergibt die nächste freie Adresse samt DNS-Eintrag", async () => {
+    window.history.replaceState(null, "", "/?auswahl=neu");
+    const calls = serve({
+      "GET /api/netz/netze/11": detail,
+      "POST /api/netz/netze/11/adressen": { id: 30 },
+    });
+    render(<SubnetPage id={11} />);
+    const dialog = await screen.findByRole("dialog", { name: "Adresse vergeben" });
+    expect(within(dialog).getByRole<HTMLInputElement>("textbox", { name: /^Adresse/ }).value).toBe(
+      "10.0.0.2",
+    );
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /^Name/ }), {
+      target: { value: "Drucker 01" },
+    });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "intern.example.com" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Adresse vergeben" }));
+    await screen.findByText("10.0.0.2 ist vergeben.");
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+      address: "10.0.0.2",
+      name: "Drucker 01",
+      kind: "vergeben",
+      hardware_id: null,
+      note: "",
+      dns: { zone_id: 9, name: "drucker-01" },
+    });
+  });
+
+  it("zeigt Lesenden eine freie Adresse nur als Blatt", async () => {
+    window.history.replaceState(null, "", "/?auswahl=10.0.0.4");
+    serve({
+      "GET /api/netz/netze/11": { ...detail, subnet: { ...clients, can_edit: false } },
+    });
+    render(<SubnetPage id={11} />);
+    const sheet = await screen.findByRole("dialog", { name: "Adresse 10.0.0.4" });
+    expect(sheet.textContent).toContain("alt.intern.example.com zeigt hierher");
+    expect(screen.queryByRole("button", { name: "Adresse vergeben" })).toBeNull();
+  });
+});
+
+describe("Bereiche", () => {
+  const areas: NetAreasData = {
+    areas: [
+      {
+        id: 1,
+        name: "Haustechnik",
+        note: "",
+        subnets: 1,
+        grants: [
+          {
+            kind: "person",
+            user_id: "u1",
+            oid: "test:tom",
+            profile_id: null,
+            name: "Tom Muster",
+            effective: false,
+          },
+        ],
+        updated_at: "2026-12-01T08:00:00Z",
+      },
+    ],
+    unassigned: 2,
+    people: [{ id: "u1", oid: "test:tom", name: "Tom Muster" }],
+    profiles: [{ id: 3, name: "Technik" }],
+  };
+
+  it("warnt vor Netzen ohne Bereich und Freigaben ohne Recht", async () => {
+    serve({ "GET /api/netz/bereiche": areas });
+    render(<NetAreasPage />);
+    await screen.findByRole("button", { name: "Haustechnik" });
+    expect(screen.getByText(/2 Netze gehören zu keinem Bereich/)).toBeTruthy();
+    expect(screen.getByText("ohne Recht „Netz“, wirkt nicht")).toBeTruthy();
+  });
+
+  it("sagt beim ersten Bereich, was sich an „Pflegen“ ändert, und speichert Freigaben", async () => {
+    const calls = serve({
+      "GET /api/netz/bereiche": { ...areas, areas: [], unassigned: 3 },
+      "POST /api/netz/bereiche": areas,
+    });
+    render(<NetAreasPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bereich anlegen" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Das ist der erste Bereich");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /^Name/ }), {
+      target: { value: "Haustechnik" },
+    });
+    const box = within(dialog).getByRole("combobox");
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: "Tech" } });
+    fireEvent.click(await within(dialog).findByRole("option", { name: /Technik/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Bereich anlegen" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+        name: "Haustechnik",
+        note: "",
+        grants: [{ user_id: null, profile_id: 3 }],
+      }),
+    );
+  });
+});

@@ -4,6 +4,9 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 25.12.2026 | Interne Netze: Pflegen über Bereiche mit Freigaben an Personen oder Profile, unabhängig von „Zuständig“; Lesen bleibt ungeteilt | Abteilungen sollen alles sehen und nur Eigenes ändern. Hinge das Recht an der Zuständigkeit, vergäbe jede Änderung der Stelle Rechte |
+| 25.12.2026 | Interne Netze: keine getrennten Adressräume (VRF); Netze überschneiden sich nie, auch nicht mit öffentlichen Blöcken; eine Sperre für alle Änderungen an Netzen | einfacher als ein vollständiges IPAM; jede Adresse gehört eindeutig zu einem Netz, darauf bauen Suche, Hinweise und Verlauf |
+| 25.12.2026 | Interne Netze: eine zuständige Stelle direkt am Netz statt des Moduls „Zuständigkeiten“ | eine Angabe genügt; Rollen und Pflichtrollen wären hier Aufwand ohne Nutzen. Ein späterer Umzug bleibt möglich |
 | 25.12.2026 | E2E- und Backend-Tests in parallelen Jobs statt mehrerer Worker in einem Job; CI nur noch je Pull Request, nicht zusätzlich je Push | Die Dauer wuchs mit jedem Test. Eigene App und Datenbank je Teil verhindern, dass sich Tests gegenseitig stören; weitere Teile sind eine Zahl mehr in der Liste. Die Aufteilung der Backend-Tests macht ein kleines Skript, kein neues Paket |
 | 22.12.2026 | Öffentliche IPs: „Zuständig“ über eine verknüpfte Software und deren Zuständigkeiten; Verlauf in eigener Tabelle nach Adresse statt aus dem Audit-Log | Personen bleiben an einer Stelle gepflegt; das Audit-Log ist nur 90 Tage da und nur für Admins, der Verlauf soll für alle mit Netz-Recht lesbar sein und das Freigeben überdauern |
 | 22.12.2026 | Doku: Verweise auf Zone, DNS-Eintrag und Adresse über ihre Kennung; Live-Baustein „DNS-Zone“ mit Filter nach Typ und Name, höchstens 15 Einträge | wie die anderen Verweise (Rechte beim Lesen, nichts im Seiteninhalt außer Kennung); der Baustein bleibt auf einer Seite lesbar |

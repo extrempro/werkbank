@@ -125,20 +125,28 @@ AREAS: tuple[Area, ...] = (
     Area(
         "netz",
         "Netz",
-        "Lesen: DNS-Zonen, Einträge und den DNS-Abgleich ansehen. Pflegen: zusätzlich Zonen und "
-        "Einträge ändern und Abweichungen entscheiden.",
+        "Lesen: DNS, öffentliche IPs und interne Netze ansehen, dazu die internen Netze "
+        "freigegebener Bereiche pflegen. Pflegen: zusätzlich DNS und öffentliche IPs. Verwalten: "
+        "alle internen Netze und ihre Bereiche.",
         _levels(
             (
                 "Lesen",
                 [Role.NETZ_READER],
-                "Du siehst DNS-Zonen mit ihren Einträgen und das Ergebnis des DNS-Abgleichs, "
-                "änderst aber nichts.",
+                "Du siehst DNS-Zonen, den DNS-Abgleich, öffentliche IPs und alle internen Netze. "
+                "Interne Netze änderst du nur in Bereichen, die für dich freigegeben sind.",
             ),
             (
                 "Pflegen",
                 [Role.NETZ_READER, Role.NETZ_EDITOR],
-                "Zusätzlich legst du Zonen und Einträge an, änderst und löschst sie, liest "
-                "Zonendateien ein und entscheidest Abweichungen des Abgleichs.",
+                "Zusätzlich pflegst du Zonen, Einträge und öffentliche IPs, liest Zonendateien "
+                "ein und entscheidest Abweichungen des Abgleichs. Interne Netze pflegst du ganz, "
+                "solange es keine Bereiche gibt, danach nur in deinen.",
+            ),
+            (
+                "Verwalten",
+                [Role.NETZ_READER, Role.NETZ_EDITOR, Role.NETZ_ADMIN],
+                "Zusätzlich pflegst du alle internen Netze, legst ihre Bereiche an und gibst sie "
+                "Personen oder Profilen frei.",
             ),
         ),
     ),

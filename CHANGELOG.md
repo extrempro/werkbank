@@ -4,7 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.330.0] – 2026-12-25
+
+### Hinzugefügt
+
+- **IT-Bestand › Netz › IP-Adressen:** interne Netze mit VLAN, DHCP-Bereich, Standort, zuständiger Stelle und Adressen, in einer Liste mit den öffentlichen Blöcken (Migration 0169, `modules/network/subnets.py`). Suche über alle Adressen und DNS-Namen, Kacheln für IPv4-Netze bis 256 Adressen, nächste freie Adresse, Verlauf, Mehrfachbearbeitung und Excel-Export. Beim Vergeben auf Wunsch ein Eintrag in einer internen DNS-Zone.
+- Netze und Adressen als Liste aus Excel einfügen, mit Prüfung je Zeile; Netze aus dem jüngsten FortiGate-Abruf übernehmen (mit `FortiGate.Reader`).
+- **IT-Bestand › Netz › Bereiche** und Stufe „Verwalten“ (`Netz.Admin`): Bereiche legen fest, wer welche internen Netze pflegt; freigegeben an Personen oder Profile. Lesen dürfen alle mit dem Recht „Netz“.
+- Hinweis auf Adressen, die im DNS oder in Zabbix vorkommen, aber nicht eingetragen sind.
+
 ### Geändert
+
+- Eine Stelle, die für ein Netz zuständig ist, lässt sich nicht löschen; beim Zusammenführen wandern ihre Netze mit. Ein Standort mit Netzen lässt sich nicht löschen.
+- Verlauf einer Adresse: Beim Löschen eines Blocks oder Netzes geht nur der Verlauf seit dessen Anlage mit.
 
 - **CI schneller:** E2E-Tests in sechs und Backend-Tests in drei parallelen Jobs (`.github/scripts/test_parts.py`), jeder mit eigener App bzw. Datenbank; Lighthouse als eigener Job. Die Pflicht-Checks „Backend (Lint, Typen, Tests)“ und „E2E, Barrierefreiheit, Lighthouse“ fassen die Teile zusammen und sind nur grün, wenn jeder Teil grün ist.
 - CI läuft nur noch für Pull Requests, täglich und von Hand, nicht mehr zusätzlich bei jedem Push auf einen Branch.
@@ -12,6 +24,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Behoben
 
+- „Öffentliche IPs“ ließ sich nicht anheften und fehlte unter „Zuletzt besucht“.
 - Wackliger E2E-Test zu NetBird: Beispielereignisse früherer Tests verdrängten das gesuchte aus den „Letzten Ereignissen“. Der Endpunkt für Beispieldaten (nur Testumgebung) räumt sie jetzt vorher weg.
 
 ## [0.329.0] – 2026-12-24
