@@ -2,6 +2,7 @@
 """Tickets: Verknüpfung mit dem IT-Bestand (Melder → Stelle), Tickets zur Stelle, Melder aus
 Entra."""
 
+from collections.abc import Iterator
 from datetime import date, timedelta
 
 import pytest
@@ -23,12 +24,25 @@ from werkbank.modules.inventory.people import PeopleError, Person, get_people_fi
 READER = ["Tickets.Nutzer", "Bestand.Reader"]
 
 
-def _inventory(db: Session) -> tuple[int, int]:
-    """Stelle mit Arbeitsplatz, einem Gerät an der Stelle, einem am Arbeitsplatz, einem Verleih."""
-    db.execute(delete(InventoryPosition).where(InventoryPosition.number.like("TK-%")))
-    db.execute(delete(InventoryWorkplace).where(InventoryWorkplace.number.like("TKA-%")))
+def _clear(db: Session) -> None:
     db.execute(delete(InventoryLoan).where(InventoryLoan.number.like("TKV-%")))
     db.execute(delete(InventoryHardware).where(InventoryHardware.name.like("TK-Gerät%")))
+    db.execute(delete(InventoryPosition).where(InventoryPosition.number.like("TK-%")))
+    db.execute(delete(InventoryWorkplace).where(InventoryWorkplace.number.like("TKA-%")))
+
+
+@pytest.fixture(autouse=True)
+def leave_nothing(db: Session) -> Iterator[None]:
+    """Andere Tests leeren die Stellen; Geräte, die noch daran hängen, hielten sie auf."""
+    yield
+    db.rollback()
+    _clear(db)
+    db.commit()
+
+
+def _inventory(db: Session) -> tuple[int, int]:
+    """Stelle mit Arbeitsplatz, einem Gerät an der Stelle, einem am Arbeitsplatz, einem Verleih."""
+    _clear(db)
     kind = db.scalar(select(InventoryKind).where(InventoryKind.name == "Ticket-Testart"))
     if kind is None:
         kind = InventoryKind(name="Ticket-Testart")

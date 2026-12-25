@@ -85,6 +85,16 @@ async function openPageMore(page: Page) {
   }
 }
 
+/**
+ * Nach der Wahl eines Bausteins setzt der Editor die Schreibmarke erst mit dem nächsten Bild
+ * (requestAnimationFrame). Bis dahin Getipptes ginge verloren; so schnell tippt nur der Test.
+ */
+async function writing(page: Page) {
+  await expect(
+    page.getByRole("textbox", { name: "Inhalt der Seite" }),
+  ).toBeFocused();
+}
+
 test("Doku: Seite anlegen, schreiben, Versionen, Rechte, Sperren und Papierkorb", async ({
   page,
   browser,
@@ -611,6 +621,7 @@ test("Doku: Baustein-Menü erscheint an der Schreibmarke, die Seite springt nich
 
   await search.fill("Überschrift 2");
   await page.keyboard.press("Enter");
+  await writing(page);
   await page.keyboard.type(`Neu ${stamp}`);
   const heading = content.getByRole("heading", {
     level: 2,
@@ -703,6 +714,7 @@ test("Doku: Codeblock mit Sprache und Hervorhebung", async ({
   await page.keyboard.press("/");
   await page.getByRole("combobox", { name: "Baustein suchen" }).fill("Code");
   await page.keyboard.press("Enter");
+  await writing(page);
   await page.keyboard.type('Get-Service -Name "W3SVC" # Dienst');
 
   const block = content.locator(".doku-code");

@@ -1,5 +1,6 @@
 """Tenant: Abruf von Lizenzen und Benutzerzahlen, Verlauf, API und Rollen."""
 
+from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 
@@ -338,11 +339,16 @@ class CredentialGraph:
 
 
 @pytest.fixture
-def credentials_db(migrated_db: None, db_session: Session) -> Session:
-    db_session.execute(delete(TenantCredential))
-    db_session.execute(delete(AppSetting).where(AppSetting.key == WARN_DAYS_KEY))
-    db_session.commit()
-    return db_session
+def credentials_db(migrated_db: None, db_session: Session) -> Iterator[Session]:
+    def clean() -> None:
+        db_session.execute(delete(TenantCredential))
+        db_session.execute(delete(AppSetting).where(AppSetting.key == WARN_DAYS_KEY))
+        db_session.commit()
+
+    clean()
+    yield db_session
+    db_session.rollback()
+    clean()
 
 
 def test_levels_follow_the_days_left() -> None:

@@ -1,6 +1,7 @@
 """„Was ist passiert?“: Relevanz, Rechte, Zeitraum, letzter Besuch und Aufgaben."""
 
 import uuid
+from collections.abc import Iterator
 from datetime import timedelta
 
 import pytest
@@ -28,21 +29,26 @@ HEADERS = {"Origin": ORIGIN}
 
 
 @pytest.fixture
-def db(db_session: Session) -> Session:
-    db_session.execute(delete(Notification))
-    db_session.execute(delete(NbChange))
-    for model in (
-        BudgetStatistic,
-        BudgetTag,
-        BudgetInvoice,
-        BudgetContract,
-        BudgetItem,
-        BudgetPartner,
-        BudgetAccount,
-    ):
-        db_session.execute(delete(model))
-    db_session.commit()
-    return db_session
+def db(db_session: Session) -> Iterator[Session]:
+    def clean() -> None:
+        db_session.execute(delete(Notification))
+        db_session.execute(delete(NbChange))
+        for model in (
+            BudgetStatistic,
+            BudgetTag,
+            BudgetInvoice,
+            BudgetContract,
+            BudgetItem,
+            BudgetPartner,
+            BudgetAccount,
+        ):
+            db_session.execute(delete(model))
+        db_session.commit()
+
+    clean()
+    yield db_session
+    db_session.rollback()
+    clean()
 
 
 def user_row(db: Session, oid: str) -> User:

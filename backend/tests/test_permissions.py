@@ -211,7 +211,10 @@ def test_admin_sets_levels_and_they_apply_at_once(migrated_db: None, db_session:
     assert [area["key"] for area in overview["areas"]][:2] == ["tickets", "doku"]
     tickets = overview["areas"][0]["levels"]
     assert tickets[0]["text"] and "Bereichsverwaltung" in tickets[2]["text"]
-    target = next(p for p in overview["people"] if p["levels"] == {"tools": 1})
+    # Genau diese Person: Andere Tests legen auch Konten nur mit den IT-Tools an
+    own = db_session.scalars(select(User.id).where(User.entra_oid == "test:rechte-person")).one()
+    target = next(p for p in overview["people"] if p["id"] == str(own))
+    assert target["levels"] == {"tools": 1}
     response = admin.put(
         f"/api/admin/permissions/{target['id']}",
         json={"levels": {"budget": 2, "tools": 0}},
