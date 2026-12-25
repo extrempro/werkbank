@@ -10,6 +10,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - CI läuft nur noch für Pull Requests, täglich und von Hand, nicht mehr zusätzlich bei jedem Push auf einen Branch.
 - „Sicherheitskritische Pfade“ läuft auch bei einem Lauf von Hand; ein vergessenes `test.only` lässt die E2E-Tests in der CI scheitern.
 
+### Behoben
+
+- Wackliger E2E-Test zu NetBird: Beispielereignisse früherer Tests verdrängten das gesuchte aus den „Letzten Ereignissen“. Der Endpunkt für Beispieldaten (nur Testumgebung) räumt sie jetzt vorher weg.
+
 ## [0.329.0] – 2026-12-24
 
 ### Geändert
