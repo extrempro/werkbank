@@ -645,6 +645,11 @@ def delete_site(request: Request, site_id: ObjectId, user: Editor, db: DbDep) ->
         select(func.count()).select_from(InventorySection).where(InventorySection.site_id == row.id)
     ):
         raise _conflict("An diesem Standort gibt es noch Gebäudeabschnitte.")
+    # Spät importiert: das Netz hängt selbst am Standort
+    from werkbank.modules.network.models import NetSubnet
+
+    if db.scalar(select(func.count()).select_from(NetSubnet).where(NetSubnet.site_id == row.id)):
+        raise _conflict("Diesem Standort sind noch Netze zugeordnet (im Netz unter IP-Adressen).")
     name = row.name
     db.delete(row)
     _audit(db, request, user, "standort_geloescht", "standort", site_id, {"name": name})

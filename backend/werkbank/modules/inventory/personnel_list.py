@@ -51,6 +51,7 @@ class Usage:
     issues: int = 0
     packages: int = 0
     responsibilities: int = 0
+    networks: int = 0
 
     @property
     def blocker(self) -> str:
@@ -69,6 +70,8 @@ class Usage:
             parts.append("Lizenzpakete")
         if self.responsibilities:
             parts.append("Zuständigkeiten")
+        if self.networks:
+            parts.append("Netze")
         return ", ".join(parts)
 
     @property
@@ -81,13 +84,16 @@ class Usage:
             places.append("Pakete nimmst du in der Lizenzverwaltung heraus.")
         if self.responsibilities:
             places.append("In den Zuständigkeiten trägst du eine andere Stelle ein.")
+        if self.networks:
+            places.append("Bei den Netzen unter „IP-Adressen“ trägst du eine andere Stelle ein.")
         if self.issues:
             places.append("Ausgaben bleiben als Nachweis, die Stelle bleibt deshalb bestehen.")
         return " ".join([f"An dieser Stelle hängt noch: {self.blocker}.", *places])
 
 
 def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
-    """Was an den Stellen hängt: Hardware, Arbeitsplätze, Ausgaben, Pakete, Zuständigkeiten.
+    """Was an den Stellen hängt: Hardware, Arbeitsplätze, Ausgaben, Pakete,
+    Zuständigkeiten, Netze.
 
     Sperrt die Stellen samt Lizenz-Teil bis zum Ende der Transaktion und zählt erst danach. Wer
     gleichzeitig etwas an die Stelle hängt (`KEEP`), ist entweder schon mitgezählt oder wartet und
@@ -123,8 +129,16 @@ def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
     for position_id, count in packs:
         result[position_id].packages = int(count)
     # Spät importiert: die Zuständigkeiten hängen selbst an den Stellen
+    from werkbank.modules.network.models import NetSubnet
     from werkbank.modules.responsibilities.service import position_usage
 
     for position_id, count in position_usage(db, ids).items():
         result[position_id].responsibilities = count
+    for position_id, count in db.execute(
+        select(NetSubnet.position_id, func.count())
+        .where(NetSubnet.position_id.in_(ids))
+        .group_by(NetSubnet.position_id)
+    ).all():
+        if position_id is not None:
+            result[position_id].networks = int(count)
     return result
