@@ -59,8 +59,10 @@ from werkbank.modules.monitoring.fortigate.faz import (
 from werkbank.modules.monitoring.fortigate.faz import http_transport as analyzer_http
 from werkbank.modules.monitoring.fortigate.findings import RULES, UNUSED_DAYS
 from werkbank.modules.monitoring.fortigate.models import FgDevice
+from werkbank.modules.monitoring.fortigate.rules_admin import router as rulebook_router
 
 router = APIRouter(prefix="/api/admin/settings/fortigate")
+router.include_router(rulebook_router)
 MODULE = "verwaltung"
 PEM_MAX = 20_000
 NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"

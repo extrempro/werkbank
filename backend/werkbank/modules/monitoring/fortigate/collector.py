@@ -250,9 +250,11 @@ def collect(
     if runs:
         # Erst nach allen Geräten: Befunde über Geräte hinweg (Objekte gleichen Namens)
         from werkbank.modules.monitoring.fortigate.config import load_options
+        from werkbank.modules.monitoring.fortigate.rulestate import track_rules
         from werkbank.modules.monitoring.fortigate.views import track_findings
 
         track_findings(db, load_options(db), now_utc())
+        track_rules(db, now_utc())
     db.commit()
     if removed["runs"] or removed["snapshots"]:
         logger.info(

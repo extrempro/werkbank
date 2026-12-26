@@ -24,6 +24,7 @@ from werkbank.modules.monitoring.fortigate.collector import FORTIGATE_JOB
 from werkbank.modules.monitoring.fortigate.config import device_config, load_options, load_settings
 from werkbank.modules.monitoring.fortigate.findings import RULES_BY_CODE, SEVERITY_LABELS
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgException
+from werkbank.modules.monitoring.fortigate.rules_api import router as rules_router
 from werkbank.worker.jobs import enqueue
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,7 @@ LOOKUP_FAILED = (
 )
 
 router = APIRouter(prefix="/api/monitoring/fortigate")
+router.include_router(rules_router)
 MODULE = "monitoring"
 
 ReaderUser = Annotated[CurrentUser, Depends(require_roles(Role.FORTIGATE_READER))]
