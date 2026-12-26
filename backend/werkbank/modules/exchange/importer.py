@@ -137,7 +137,9 @@ def source_of(file: CsvFile, number: int) -> Source:
     table = table_for(file.header)
     if table is None:
         source.error = (
-            "Die Spalten passen zu keiner Liste. Nimm eine leere Vorlage oder einen Export."
+            "Diese Liste aus NetBox übernimmt die Werkbank nicht. Welche gehen, steht im Handbuch."
+            if file.name.casefold().startswith("netbox_")
+            else "Die Spalten passen zu keiner Liste. Nimm eine leere Vorlage oder einen Export."
         )
         return source
     source.table = table

@@ -40,6 +40,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.336.0",
+    date: "2026-12-26",
+    summary: "Übernimm Netze, DNS-Zonen, Racks und Kabel mit CSV-Dateien aus NetBox.",
+    sections: [
+      {
+        area: "IT-Bestand › Import und Export",
+        entries: [
+          "„Importieren“ liest jetzt auch die CSV-Dateien, die du in NetBox herunterlädst: Prefixe, IP-Adressen, DNS, Racks, Geräte, Anschlüsse und Kabel. Umbauen musst du nichts.",
+          "Unter „Orte aus NetBox“ wählst du, welcher Raum zu welchem Ort gehört. Bei gleichem Namen ist er schon gewählt.",
+          "Was sich nicht übernehmen lässt, steht mit Grund in der Vorschau. Wie es Schritt für Schritt geht, steht im Handbuch.",
+        ],
+        images: [
+          {
+            file: "0.336.0-netbox-orte.webp",
+            alt: "Vorschau mit Dateien aus NetBox: je Datei die erkannte Liste, darunter „Orte aus NetBox“ mit der Wahl des Raums",
+            caption: "Je Ort aus NetBox wählst du den Raum dazu.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.335.0",
     date: "2026-12-26",
     summary: "Lies Netze, DNS-Zonen, Racks und Kabel als CSV-Datei ein und lade sie herunter.",

@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 26.12.2026 | NetBox-Dateien werden in die eigenen Listen übersetzt, bevor der Import rechnet (`modules/exchange/netbox.py`) | Rechte, Prüfungen und Vorschau gelten ohne zweiten Weg. Erkannt wird an den Spalten, nicht am Dateinamen; nur Front- und Rückanschlüsse ab NetBox 4.5 haben dieselben Spalten, dort zählt der Name |
+| 26.12.2026 | Orte aus NetBox ordnet die Person den Technikräumen zu, vorgeschlagen wird nur bei gleichem Namen | Räume zeichnet der IT-Bestand; ein geratener Raum wäre schwer zu bemerken |
 | 26.12.2026 | Import und Export: CSV je Liste statt einer Excel-Datei | mit jedem Werkzeug lesbar und erzeugbar; dafür kann Excel Werte beim Öffnen umwandeln, darum die Hinweise in der Vorschau |
 | 26.12.2026 | Import: Die Vorschau schreibt wirklich, über die Funktionen der Seiten, und nimmt alles zurück (`modules/exchange/importer.py`) | Rechte, Prüfungen und Verläufe gibt es nur einmal, und die Vorschau zeigt genau das spätere Ergebnis. Dafür hält sie so lange dieselben Sperren wie das Übernehmen, höchstens 45 Sekunden |
 | 26.12.2026 | Import löscht nie und steckt nichts um | eine unvollständige Datei soll keinen Schaden anrichten |

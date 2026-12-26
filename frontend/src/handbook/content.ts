@@ -3545,6 +3545,39 @@ export const AREAS: readonly Area[] = [
             ],
             links: [{ to: "/bestand/import-export", label: "Zu Import und Export" }],
           },
+          {
+            id: "import-netbox",
+            title: "Listen aus NetBox übernehmen",
+            roles: [NETZ_EDITOR, NETZ_ADMIN, RACKS_EDITOR, RACKS_ADMIN],
+            blocks: [
+              {
+                kind: "text",
+                text: "„Import und Export“ liest auch die CSV-Dateien, die du in NetBox herunterlädst. Du musst nichts umbauen: Die Werkbank erkennt die Listen und zeigt dir vor dem Übernehmen, was daraus wird.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Unter „Standorte“ die Räume mit Racks einzeichnen und als Serverraum oder Etagenverteiler kennzeichnen. Die Werkbank legt keine Räume an.",
+                  "In NetBox jede Liste öffnen, die du brauchst, und „Exportieren › Alle Daten“ wählen: Prefixe, IP-Adressen, Racks, Gerätetypen, Geräte, Schnittstellen, Front- und Rückanschlüsse, Strom- und Konsolenanschlüsse, Steckdosen, Kabel, Zonen und Einträge.",
+                  "Die Dateinamen so lassen. Ab NetBox 4.5 unterscheiden sich Front- und Rückanschlüsse nur daran.",
+                  "Alle Dateien zusammen unter „Importieren“ hineinziehen. Kabel brauchen die Anschlüsse, Racks die Orte.",
+                  "Unter „Orte aus NetBox“ je Ort den Raum wählen. Heißt er in beiden gleich, ist er schon gewählt.",
+                  "Vorschau ansehen, die Art neuer Modelle prüfen und übernehmen.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Netze, in denen andere Netze liegen, bleiben weg. In der Werkbank überschneiden sich Netze nicht.",
+                  "Fängt ein Gerät bei Anschluss 0 an oder fehlen Nummern, zählt die Werkbank neu ab 1. Der Name aus NetBox steht dann als Beschriftung am Anschluss.",
+                  "Kabel, die zwei Patchfelder hinten verbinden, werden zu Strecken. Kabel mit mehreren Geräten an einem Ende gehen nicht, das steht in der Vorschau.",
+                  "Lange DNS-Einträge, zum Beispiel DKIM, kürzt NetBox in der Datei. Lies für solche Zonen die Zonendatei ein oder nutz die Übernahme aus NetBox unter Verwaltung › Verbindungen.",
+                  "Bei sehr vielen Geräten geh in Teilen vor: erst Netze und DNS, dann Racks und Geräte, dann Anschlüsse und Kabel. Die Dateien der Racks, Geräte und Anschlüsse nimmst du bei den Kabeln noch einmal mit.",
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/import-export?reiter=import", label: "Zum Importieren" }],
+          },
         ],
       },
       {

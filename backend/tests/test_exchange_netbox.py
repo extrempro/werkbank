@@ -297,6 +297,9 @@ def test_notes_and_missing_columns(nb: NetBox) -> None:
     notes = " ".join(note for file in result["files"] for note in file["notes"])
     assert "2 übergeordnete Netze ausgelassen" in notes and "Bei 1 Netz fehlt der Standort" in notes
     assert "All Data" in next(f["error"] for f in result["files"] if f["origin"] == "Kabel")
+    file = {**nb.files("Name,Slug\nx,y\n")[0], "name": "netbox_sites.csv"}
+    other = nb.post("/import/preview", {"files": [file]})["files"][0]
+    assert "Diese Liste aus NetBox" in other["error"]
     # Ein Kabel steckt hinten an einem Patchfeld: kein Kabel, sondern eine Strecke
     cable = "ID,Label,Termination A,Termination B,Device A,Device B\n91,,1,1,pf-1,sw-1\n"
     assert "Strecke" in nb.preview(cable, REAR)["rows"][0]["reason"]
