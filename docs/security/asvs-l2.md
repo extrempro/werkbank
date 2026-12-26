@@ -753,7 +753,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 ## Nachprüfung vom 26.12.2026 (0.341.0: Racks und Geräte aus NetBox wiedererkennen)
 
-Neu: Racks und Rack-Geräte merken sich ihre Nummer aus NetBox, Vorhandenes wird in der Vorschau nicht mehr zum Überschreiben vorausgewählt, und `GET /api/austausch` nennt, ob das Recht oder die Verbindung zu NetBox fehlt. Berührte sicherheitskritische Pfade: nur Versionsangaben. Geprüft durch zwei unabhängige Prüfer mit echten Anfragen je Rolle und Bereich.
+Neu: Racks und Rack-Geräte merken sich ihre Nummer aus NetBox, Vorhandenes wird in der Vorschau nicht mehr zum Überschreiben vorausgewählt, und `GET /api/austausch` nennt, ob das Recht oder die Verbindung zu NetBox fehlt. Berührte sicherheitskritische Pfade: Migration 0177 und Versionsangaben. Geprüft durch zwei unabhängige Prüfer mit echten Anfragen je Rolle und Bereich.
 
 | # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
 |---|---|---|---|
