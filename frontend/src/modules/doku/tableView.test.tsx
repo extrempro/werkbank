@@ -85,6 +85,43 @@ describe("Doku-Tabellen: Bearbeiten", () => {
     expect(inDocument(editor)).toEqual(ROWS.map((row) => row[0]));
   });
 
+  it("sortiert ein Datum aus dem Kalender nach dem Tag", async () => {
+    const content = tableJson([["Geprüft am"], ["03.11.2026"], ["21.01.2026"], ["02.12.2025"]]);
+    const rows = content.content[0]?.content ?? [];
+    const days = ["2026-11-03", "2026-01-21", "2025-12-02"];
+    const table = {
+      type: "table",
+      content: rows.map((row, at) =>
+        at === 0
+          ? row
+          : {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableCell",
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [{ type: "date", attrs: { day: days[at - 1] } }],
+                    },
+                  ],
+                },
+              ],
+            },
+      ),
+    };
+    const editor = show({ type: "doc", content: [table, { type: "paragraph" }] }, true);
+    fireEvent.click(await screen.findByRole("button", { name: /Spalte „Geprüft am“: sortieren/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Aufsteigend sortieren" }));
+    const sorted: unknown[] = [];
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === "date") {
+        sorted.push(node.attrs.day);
+      }
+    });
+    expect(sorted).toEqual(["2025-12-02", "2026-01-21", "2026-11-03"]);
+  });
+
   it("schließt das Menü mit Esc und gibt den Fokus zurück; Pfeiltasten wechseln den Eintrag", async () => {
     show(tableJson(ROWS), true);
     const button = await screen.findByRole("button", { name: /Spalte „Gerät“: sortieren/ });

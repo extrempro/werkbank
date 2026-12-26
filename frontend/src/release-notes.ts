@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.346.0",
+    version: "0.347.0",
     date: "2026-12-26",
     summary:
       "Tabellen in der Dokumentation sehen besser aus, lassen sich sortieren und haben ziehbare Spalten.",
@@ -56,19 +56,41 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.346.0-tabelle-vorher.webp",
+            file: "0.347.0-tabelle-vorher.webp",
             alt: "Tabelle beim Bearbeiten mit grauer Kopfzeile, ohne untere Linie, darüber eine zweizeilige Leiste mit einzelnen Knöpfen",
             label: "Vorher",
           },
           {
-            file: "0.346.0-tabelle-nachher.webp",
+            file: "0.347.0-tabelle-nachher.webp",
             alt: "Tabelle beim Bearbeiten mit blauer Kopfzeile und runden Ecken, im Spaltenkopf ist das Menü mit Sortieren und Breite offen",
             label: "Nachher",
           },
           {
-            file: "0.346.0-tabelle-lesen.webp",
+            file: "0.347.0-tabelle-lesen.webp",
             alt: "Tabelle beim Lesen, nach dem Datum aufsteigend sortiert, darunter der Hinweis „Nur für dich“ und „Reihenfolge der Seite“",
             label: "Beim Lesen sortiert",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.345.0",
+    date: "2026-12-26",
+    summary: "In der Dokumentation wählst du ein Datum jetzt im Kalender aus.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Beim Bearbeiten fügst du mit dem Kalendersymbol in der Leiste ein Datum in den Text ein. In einer leeren Zeile geht es auch mit „/“ und „Datum“.",
+          "„Heute“, „Morgen“ und „In einer Woche“ wählst du mit einem Klick.",
+          "Klickst du später beim Bearbeiten auf das Datum, kannst du es ändern oder entfernen.",
+          "Die Suche findet Seiten auch nach einem solchen Datum, zum Beispiel „24.12.2026“.",
+        ],
+        images: [
+          {
+            file: "0.345.0-datum.webp",
+            alt: "Seite der Dokumentation beim Bearbeiten: im Satz steht ein Datum mit Kalendersymbol, darüber die Leiste mit dem neuen Kalendersymbol",
           },
         ],
       },

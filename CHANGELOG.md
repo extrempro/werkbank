@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.346.0] – 2026-12-26
+## [0.347.0] – 2026-12-26
 
 ### Hinzugefügt
 
@@ -19,6 +19,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - Die untere Linie von Tabellen war abgeschnitten.
+
+## [0.345.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **Dokumentation:** Datum im Text (Inline-Baustein `date` mit `day` als JJJJ-MM-TT, `doku/DateChip.tsx`). Einfügen über das Kalendersymbol in der Leiste oder „/“ und „Datum“, Auswahl im Kalender des Browsers mit „Heute“, „Morgen“ und „In einer Woche“; ein Klick auf das Datum ändert oder entfernt es. Der Server nimmt nur Tage an, die es gibt (1900 bis 2999), und findet sie in der Suche als TT.MM.JJJJ.
 
 ## [0.343.1] – 2026-12-26
 
