@@ -39,6 +39,7 @@ from werkbank.modules.network.ips import HistoryOut, _note
 from werkbank.modules.network.models import NetHost, NetSubnet
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import Choice, Ref, ResponsibleOut, _like, find_positions
+from werkbank.modules.racks import poe as power
 from werkbank.modules.racks.cables import (
     check_no_run,
     check_patch_only,
@@ -96,9 +97,12 @@ from werkbank.modules.racks.places import (
 )
 from werkbank.modules.racks.ports import (
     GROUPS_MAX,
+    NOT_AT_PATCH,
+    PATCH,
     PortGroupIn,
     PortGroupOut,
     Side,
+    drop_supply,
     groups_of,
     port_details,
     port_name,
@@ -137,6 +141,9 @@ class DeviceOut(BaseModel):
     # Steht auch im IT-Bestand
     linked: bool
     hints: list[str]
+    # Zahl der Anschlüsse, die PoE liefern bzw. brauchen
+    poe_gives: int
+    poe_needs: int
     can_edit: bool
     created_at: datetime
     updated_at: datetime
@@ -202,12 +209,26 @@ def _hardware_view(db: Session, ids: set[int]) -> HardwareView:
     return HardwareView(rows=rows, busy={*db.scalars(loans), *db.scalars(issues)})
 
 
+def _poe_counts(db: Session, ids: list[int]) -> dict[tuple[int, str], int]:
+    """Je Gerät und Rolle die Zahl der Anschlüsse mit PoE"""
+    return {
+        (device_id, role): count
+        for device_id, role, count in db.execute(
+            select(RackPortGroup.device_id, RackPort.poe, func.count())
+            .join(RackPort, RackPort.group_id == RackPortGroup.id)
+            .where(RackPort.poe != "", RackPortGroup.device_id.in_(ids))
+            .group_by(RackPortGroup.device_id, RackPort.poe)
+        ).all()
+    }
+
+
 def _devices_out(
     db: Session, rows: list[RackDevice], labels: Labels, oids: dict[uuid.UUID, str]
 ) -> list[DeviceOut]:
     racks = {row.id: row for row in db.scalars(select(Rack))}
     rooms = room_refs(db)
     view = _hardware_view(db, {row.hardware_id for row in rows if row.hardware_id})
+    counts = _poe_counts(db, [row.id for row in rows])
     out = []
     for row in rows:
         rack = racks.get(row.rack_id or 0)
@@ -237,6 +258,8 @@ def _devices_out(
                 maintenance_until=row.maintenance_until,
                 linked=row.hardware_id is not None,
                 hints=view.hints(row, rack.room_id if rack else None),
+                poe_gives=counts.get((row.id, power.GIVES), 0),
+                poe_needs=counts.get((row.id, power.NEEDS), 0),
                 can_edit=labels.access.may_edit(row.area_id),
                 created_at=row.created_at,
                 updated_at=row.updated_at,
@@ -800,9 +823,11 @@ def update_device(
     if body.area_id != row.area_id:
         check_area(db, access, body.area_id)
     check_position(db, body.position_id)
+    before = device_values(db, row)
     if body.kind != row.kind:
         check_patch_only(db, row.id)
-    before = device_values(db, row)
+        if body.kind == PATCH:
+            drop_supply(db, row.id)
     linked = row.hardware_id
     with db.no_autoflush:
         _link(db, row, body.hardware_id, body.serial)
@@ -936,6 +961,9 @@ def update_ports(
 
 class LabelIn(BaseModel):
     label: str = Field(default="", max_length=80)
+    # None: PoE bleibt, wie es ist
+    poe: power.Role | None = None
+    poe_standard: power.Standard = ""
 
     @field_validator("label")
     @classmethod
@@ -947,7 +975,7 @@ class LabelIn(BaseModel):
 def label_port(
     request: Request, port_id: DbId, body: LabelIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
-    """Beschriftung eines Anschlusses, z. B. „Uplink“."""
+    """Beschriftung eines Anschlusses, z. B. „Uplink“, und PoE."""
     found = db.scalar(
         select(RackPortGroup.device_id)
         .join(RackPort, RackPort.group_id == RackPortGroup.id)
@@ -960,11 +988,26 @@ def label_port(
     if port is None:
         raise HTTPException(status_code=404, detail="Diesen Anschluss gibt es nicht mehr.")
     group = db.get_one(RackPortGroup, port.group_id, populate_existing=True)
-    key = f"Anschluss {port_name(group.prefix, port.number)}"
-    before, after = {key: port.label}, {key: body.label}
+    name = port_name(group.prefix, port.number)
+    role, standard = port.poe, port.poe_standard
+    if body.poe is not None:
+        role, standard = body.poe, body.poe_standard if body.poe else ""
+    if role and not power.can_have(group.kind):
+        raise invalid("PoE gibt es nur an Netzwerkanschlüssen.")
+    if role == power.GIVES and row.kind == PATCH:
+        raise invalid(NOT_AT_PATCH)
+
+    def values() -> dict[str, str]:
+        return {
+            f"Anschluss {name}": port.label,
+            f"PoE an {name}": power.poe_text(port.poe, port.poe_standard),
+        }
+
+    before = values()
+    port.label, port.poe, port.poe_standard = body.label, role, standard
+    after = values()
     if before == after:
         return {"id": port.id}
-    port.label = body.label
     touch(row, user)
     log(db, user, row, before, after)
     details = {"geraet": row.name, "vorher": before, "nachher": after}
@@ -1015,6 +1058,8 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "HE",
             "Seite",
             "Höhe in HE",
+            "Anschlüsse mit PoE (liefert)",
+            "Anschlüsse mit PoE (braucht)",
             "Bereich",
             "Zuständig",
             "Stelle",
@@ -1044,6 +1089,8 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 he_number(place.unit) if place else None,
                 place.side if place else None,
                 he_number(item.units),
+                item.poe_gives or None,
+                item.poe_needs or None,
                 item.area.name if item.area else None,
                 (item.responsible.name or None) if item.responsible else None,
                 item.responsible.position if item.responsible else None,

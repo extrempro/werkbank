@@ -44,6 +44,7 @@ from werkbank.modules.racks.models import (
     RackPortGroup,
     RackRun,
 )
+from werkbank.modules.racks.poe import mismatch, poe_text
 from werkbank.modules.racks.ports import PortGroupOut, RunRef, kind_text, port_name
 
 router = APIRouter(prefix="/api/racks")
@@ -63,6 +64,8 @@ class PortRef:
     id: int
     number: int
     label: str
+    poe: str
+    poe_standard: str
     cable_id: int | None
     run_id: int | None
     run_no: int | None
@@ -98,6 +101,8 @@ def port_refs(db: Session, *where: ColumnElement[bool]) -> list[PortRef]:
             RackPort.id,
             RackPort.number,
             RackPort.label,
+            RackPort.poe,
+            RackPort.poe_standard,
             RackPort.cable_id,
             RackPort.run_id,
             RackPort.run_no,
@@ -182,6 +187,8 @@ class StopOut(BaseModel):
     device: str
     kind_text: str
     patch: bool
+    poe: str
+    poe_standard: str
     place: str
     room: RoomRef | None
     # Verbindung von der Station davor; bei der ersten leer
@@ -213,6 +220,8 @@ class WayOut(BaseModel):
     can_connect: bool
     # Der Weg ist länger als gezeigt
     cut: bool
+    # An den Enden passen Bedarf und Angebot an PoE nicht zusammen; leer: alles in Ordnung
+    poe_hint: str
 
 
 @dataclass
@@ -267,10 +276,21 @@ def _stop(ref: PortRef, via: ViaOut | None, rooms: dict[int, RoomRef]) -> StopOu
         device=ref.device,
         kind_text=KINDS.get(ref.device_kind, ref.device_kind),
         patch=ref.device_kind == PATCH,
+        poe=ref.poe,
+        poe_standard=ref.poe_standard,
         place=ref.place,
         room=rooms.get(ref.room_id or 0),
         via=via,
     )
+
+
+def _poe_hint(first: PortRef, last: PortRef) -> str:
+    """Passt PoE an den Enden eines Wegs? Nur ein Hinweis: Ein Injektor dazwischen ist erlaubt."""
+
+    def end(ref: PortRef) -> tuple[str, str, str, bool]:
+        return ref.title, ref.poe, ref.poe_standard, ref.device_kind == PATCH and not ref.poe
+
+    return mismatch(end(first), end(last))
 
 
 @router.get("/anschluesse/{port_id}")
@@ -314,6 +334,9 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
         else [],
         can_connect=access.any,
         cut=(right.cut or left.cut) and not left.ring,
+        poe_hint=""
+        if len(chain) == 1 or right.ring or right.cut or left.cut
+        else _poe_hint(chain[0], chain[-1]),
     )
 
 
@@ -330,6 +353,8 @@ class FreePort(BaseModel):
     label: str
     # Raum am anderen Ende der Strecke, die hinten aufgelegt ist
     leads_to: str
+    # z. B. „liefert PoE+ (at)“
+    poe: str
 
 
 class FreeDevice(BaseModel):
@@ -415,7 +440,13 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
             ),
         )
         device.ports.append(
-            FreePort(id=ref.id, name=ref.name, label=ref.label, leads_to=leads.get(ref.id, ""))
+            FreePort(
+                id=ref.id,
+                name=ref.name,
+                label=ref.label,
+                leads_to=leads.get(ref.id, ""),
+                poe=poe_text(ref.poe, ref.poe_standard),
+            )
         )
     room = rooms.get(start.room_id)
     return FreeOut(
@@ -423,6 +454,23 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
         room=room.name if room else "",
         devices=list(devices.values()),
     )
+
+
+class PoeCheckOut(BaseModel):
+    hint: str
+
+
+@router.get("/anschluesse/{port_id}/poe")
+def check_poe(port_id: DbId, other: DbId, user: Reader, db: DbDep) -> PoeCheckOut:
+    """Passt PoE, wenn man die beiden Anschlüsse verbindet? Geprüft an den Enden des Wegs, der so
+    entsteht, auch hinter Patchfeldern."""
+    ends = []
+    for start in (_port(db, port_id), _port(db, other)):
+        walk = _walk(db, start, front=False)
+        if walk.cut or walk.ring:
+            return PoeCheckOut(hint="")
+        ends.append(walk.stops[-1][0] if walk.stops else start)
+    return PoeCheckOut(hint=_poe_hint(*ends))
 
 
 def _clean_label(value: str) -> str:

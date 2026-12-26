@@ -33,7 +33,7 @@ from werkbank.modules.racks.common import (
     request_ip,
 )
 from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel
-from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, summary
+from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, model_summary
 
 router = APIRouter(prefix="/api/racks")
 Admin = Annotated[CurrentUser, Depends(require_roles(Role.RACKS_ADMIN))]
@@ -127,9 +127,7 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
                 units=row.units,
                 half_depth=row.half_depth,
                 ports=[PortGroupIn(**item) for item in row.ports],
-                ports_text=summary(
-                    [(item["kind"], item["prefix"], item["count"]) for item in row.ports]
-                ),
+                ports_text=model_summary(row.ports),
                 inventory_model=Ref(
                     id=row.inventory_model_id, name=names.get(row.inventory_model_id, "")
                 )
@@ -177,7 +175,7 @@ MODEL_TAKEN = "Ein Modell mit diesem Namen gibt es schon."
 
 def fill_model(db: Session, row: RackModel, body: ModelIn) -> None:
     """Werte prüfen und setzen; Name und Modell im Bestand bleiben eindeutig."""
-    check_groups(body.ports)
+    check_groups(body.ports, body.kind)
     other = db.scalars(
         select(RackModel.id).where(
             func.lower(RackModel.name) == body.name.lower(), RackModel.id != (row.id or 0)
@@ -211,7 +209,7 @@ def fill_model(db: Session, row: RackModel, body: ModelIn) -> None:
 
 
 def _model_audit(row: RackModel) -> dict[str, object]:
-    ports = summary([(item["kind"], item["prefix"], item["count"]) for item in row.ports])
+    ports = model_summary(row.ports)
     return {"name": row.name, "art": row.kind, "hoehe": row.units, "anschluesse": ports}
 
 

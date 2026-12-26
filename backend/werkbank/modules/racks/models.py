@@ -71,7 +71,7 @@ class RackModel(Base):
     half_depth: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=sql_text("false")
     )
-    # [{"kind", "prefix", "count", "side", "rows"}]
+    # [{"kind", "prefix", "count", "side", "rows", "poe"}]
     ports: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=sql_text("'[]'::jsonb")
     )
@@ -255,6 +255,11 @@ class RackPort(Base):
     __table_args__ = (
         UniqueConstraint("group_id", "number", name="uq_rack_ports_group_number"),
         CheckConstraint("(run_id IS NULL) = (run_no IS NULL)", name="run_complete"),
+        CheckConstraint("poe IN ('', 'liefert', 'braucht')", name="poe_role"),
+        CheckConstraint(
+            "poe_standard IN ('', 'af', 'at', 'bt') AND (poe <> '' OR poe_standard = '')",
+            name="poe_standard",
+        ),
         Index("ix_rack_ports_run", "run_id", "run_no"),
     )
 
@@ -265,6 +270,9 @@ class RackPort(Base):
     number: Mapped[int] = mapped_column(Integer)
     # Beschriftung, z. B. „Uplink“
     label: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    # Strom über das Kabel: „liefert“, „braucht“ oder leer; Standard freiwillig (poe.py)
+    poe: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    poe_standard: Mapped[str] = mapped_column(String(4), default="", server_default="")
     # Vorn gestecktes Kabel; höchstens eins je Anschluss
     cable_id: Mapped[int | None] = mapped_column(
         ForeignKey("rack_cables.id", ondelete="SET NULL"), index=True
