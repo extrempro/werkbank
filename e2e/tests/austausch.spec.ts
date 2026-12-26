@@ -1,0 +1,140 @@
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  BASE_URL,
+  confirmDialog,
+  expectControlsApart,
+  expectNoA11yViolations,
+  loginAs,
+  openPage,
+} from "./helpers";
+
+const headers = { Origin: new URL(BASE_URL).origin };
+const NETZ = ["Netz.Reader", "Netz.Editor", "Netz.Admin"];
+
+interface Zone {
+  id: number;
+  name: string;
+}
+
+/** Zonen eines früheren Laufs entfernen (je Profil eigene Namen) */
+async function cleanUp(page: Page, tag: string) {
+  const answer = (await (await page.request.get("/api/netz/zones")).json()) as {
+    zones: Zone[];
+  };
+  for (const zone of answer.zones.filter((entry) => entry.name.includes(tag))) {
+    await page.request.delete(`/api/netz/zones/${zone.id}`, { headers });
+  }
+}
+
+const csv = (name: string, ...lines: string[]) => ({
+  name,
+  mimeType: "text/csv",
+  buffer: Buffer.from(lines.join("\r\n")),
+});
+
+test("Listen als CSV exportieren, einlesen, Vorschau, übernehmen", async ({
+  page,
+}, info) => {
+  const tag = `e2e-austausch-${info.project.name}`;
+  const zone = `${tag}.example.com`;
+  await loginAs(page, NETZ, "Nora Netz");
+  await cleanUp(page, tag);
+  await page.goto("/");
+  await openPage(page, "IT-Bestand", "Import und Export");
+  await expect(
+    page.getByRole("heading", { name: /^Import und Export/, level: 1 }),
+  ).toBeVisible();
+  await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+
+  await test.step("Vorschau zeigt Neues und Fehler", async () => {
+    await page.getByRole("tab", { name: "Importieren" }).click();
+    await expect(page).toHaveURL(/reiter=import/);
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles([
+        csv("zonen.csv", "Zone;Notiz;Farbe", `${zone};Alt;rot`, "kein name;;"),
+        csv(
+          "eintraege.csv",
+          "Zone;Name;Typ;Wert",
+          `${zone};www;A;192.0.2.10`,
+          `${zone};mail;A;keine Adresse`,
+        ),
+      ]);
+    await expect(page.getByRole("heading", { name: "Vorschau" })).toBeVisible();
+    await expect(
+      page.getByText("Diese Spalten liest die Werkbank nicht: Farbe."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "2 Zeilen übernehmen" }),
+    ).toBeVisible();
+    await expectControlsApart(page);
+    await expectNoA11yViolations(page);
+  });
+
+  await test.step("Ohne die Zone kommt auch ihr Eintrag nicht mit", async () => {
+    const pick = page.getByRole("checkbox", {
+      name: `${zone} übernehmen`,
+      exact: true,
+    });
+    await pick.uncheck();
+    await expect(
+      page.getByText(`Kommt nur mit, wenn du „${zone}“ wählst.`),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "0 Zeilen übernehmen" }),
+    ).toBeDisabled();
+    await pick.check();
+  });
+
+  await test.step("Übernehmen", async () => {
+    await page.getByRole("button", { name: "2 Zeilen übernehmen" }).click();
+    await confirmDialog(page, "Übernehmen");
+    await expect(page.getByText(/^Übernommen: 2 neu\./)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ergebnis" })).toBeVisible();
+    await expectNoA11yViolations(page);
+  });
+
+  await test.step("Export enthält beides und lässt sich wieder einlesen", async () => {
+    await page.goto("/bestand/import-export");
+    await page.getByRole("button", { name: "Alle abwählen" }).click();
+    await page.getByRole("checkbox", { name: "DNS-Zonen" }).check();
+    const download = page.waitForEvent("download");
+    await page
+      .getByRole("button", { name: "Exportieren", exact: true })
+      .click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/\.csv$/);
+    const text = await readFile(await file.path(), "utf8");
+    expect(text).toContain(`;${zone};`);
+
+    // Nur die eigene Zeile: Andere Profile arbeiten gleichzeitig
+    const [head, ...lines] = text.split("\r\n");
+    const own = lines.find((entry) => entry.includes(`;${zone};`)) ?? "";
+    await page.getByRole("tab", { name: "Importieren" }).click();
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles([
+        csv("dns-zonen.csv", head ?? "", own.replace(";Alt", ";Neu")),
+      ]);
+    await expect(page.locator("del")).toHaveText("Alt");
+    await expect(page.locator("ins")).toHaveText("Neu");
+    await expect(
+      page.getByRole("button", { name: "1 Zeile übernehmen" }),
+    ).toBeVisible();
+  });
+  await cleanUp(page, tag);
+});
+
+test("Mit Leserecht nur exportieren", async ({ page }) => {
+  await loginAs(page, ["Racks.Reader"], "Lia Lesen");
+  await page.goto("/bestand/import-export?reiter=import");
+  await expect(
+    page.getByText(/Importieren kann, wer hier etwas pflegt/),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Exportieren" }).click();
+  await expect(
+    page.getByRole("button", { name: "Exportieren", exact: true }),
+  ).toBeVisible();
+});

@@ -70,6 +70,7 @@ import {
   NETZ_SUBNETS_PATH,
   RACK_DEVICES_PATH,
   RACK_MODELS_PATH,
+  EXCHANGE_PATH,
   RACK_RUNS_PATH,
   RACKS_PATH,
   NETZ_DNS_PATH,
@@ -158,6 +159,7 @@ import { parseSubnetPath } from "../modules/network/subnetsApi";
 import { parseDevicePath, parseRoomPath, parseRunPath } from "../modules/racks/api";
 import { DevicePage } from "../modules/racks/DevicePage";
 import { DevicesPage } from "../modules/racks/DevicesPage";
+import { ExchangePage } from "../modules/exchange/ExchangePage";
 import { ModelsPage } from "../modules/racks/ModelsPage";
 import { RacksPage } from "../modules/racks/RacksPage";
 import { RunPage } from "../modules/racks/RunPage";
@@ -834,6 +836,8 @@ export function Layout({ me }: LayoutProps) {
     page = <RunPage key={rackRunId} id={rackRunId} />;
   } else if (path === RACK_MODELS_PATH && current) {
     page = <ModelsPage />;
+  } else if (path === EXCHANGE_PATH && current) {
+    page = <ExchangePage />;
   } else if (path === NETZ_AREAS_PATH && current) {
     page = <NetAreasPage />;
   } else if (path === NETZ_IPS_PATH && current) {
