@@ -528,6 +528,11 @@ export const HELP = {
     text: "Zusätzliche Angaben zu euren Geräten, etwa eine Support-Nummer. Lesen können sie alle mit dem Recht „Racks & Kabel“, darum keine Zugangsdaten.",
     topic: ["it-bestand", "rack-modelle"],
   },
+  "austausch.kennung": {
+    term: "Kennung",
+    text: "Die feste Nummer eines Eintrags wie „R-12“. Lass sie in der Datei stehen, dann erkennt die Werkbank ihn beim Import wieder, auch wenn du ihn umbenennst.",
+    topic: ["it-bestand", "import-export"],
+  },
   "netz.dhcp": {
     term: "DHCP-Bereich",
     text: "Adressen, die der DHCP-Server von selbst verteilt. Die Werkbank schlägt sie nicht als frei vor.",
@@ -1374,6 +1379,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   ],
   "/bestand/racks/strecken": [["it-bestand", "rack-kabel"]],
   "/bestand/racks/modelle": [["it-bestand", "rack-modelle"]],
+  "/bestand/import-export": [["it-bestand", "import-export"]],
   "/verwaltung/zabbix": [
     ["it-monitoring", "zabbix-einrichten"],
     ["it-monitoring", "zabbix-uebersicht"],

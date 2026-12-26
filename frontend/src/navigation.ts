@@ -105,6 +105,7 @@ export const RACK_ROOMS_PATH = "/bestand/racks/raum";
 export const RACK_DEVICES_PATH = "/bestand/racks/geraete";
 export const RACK_RUNS_PATH = "/bestand/racks/strecken";
 export const RACK_MODELS_PATH = "/bestand/racks/modelle";
+export const EXCHANGE_PATH = "/bestand/import-export";
 export const MONITORING_ZABBIX_PATH = "/monitoring/zabbix";
 export const MONITORING_ZABBIX_HOSTS_PATH = "/monitoring/zabbix/hosts";
 export const MONITORING_ZABBIX_MAINTENANCE_PATH = "/monitoring/zabbix/wartungen";
@@ -548,6 +549,18 @@ export function areasFor(
         },
       ]
     : [];
+  // Import und Export: Listen aus Netz und Racks, je nach Recht
+  const exchangeGroup =
+    netz || racks
+      ? [
+          {
+            title: "Daten",
+            items: [
+              { path: EXCHANGE_PATH, label: "Import und Export", icon: "konverter" as const },
+            ],
+          },
+        ]
+      : [];
   if (inventory || software || netz || racks) {
     // Software hat eigene Rechte: Wer nur sie hat, sieht im IT-Bestand nur die Software.
     const softwareItem = software
@@ -595,6 +608,7 @@ export function areasFor(
             },
             ...netzGroup,
             ...rackGroup,
+            ...exchangeGroup,
             {
               title: "Ausgabe & Verleih",
               items: [
@@ -631,6 +645,7 @@ export function areasFor(
               : []),
             ...netzGroup,
             ...rackGroup,
+            ...exchangeGroup,
           ],
     });
   }

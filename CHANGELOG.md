@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.335.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Import und Export:** zwölf Listen aus Netz und Racks (DNS-Zonen, DNS-Einträge, interne Netze, IP-Adressen, öffentliche Blöcke und Adressen, Modelle, Racks, Geräte, Anschlüsse, Kabel, Strecken) als CSV herunterladen und wieder einlesen, mehrere als ZIP (`modules/exchange`, `/api/austausch`). Eingrenzen nach Bereich und Standort, leere Vorlagen, Erklärung aller Spalten.
+- Import mit Vorschau je Zeile (neu, geändert mit vorher und nachher, Fehler mit Grund), Auswahl und Fehlerzeilen als CSV. Geschrieben wird über dieselben Funktionen wie auf den Seiten, also mit denselben Rechten, Prüfungen, Verläufen und Audit-Einträgen. Gelöscht wird nie.
+- Hinweis, wenn Excel Werte umgewandelt haben könnte (Datum, führende Nullen, gekürzte Zahlen); solche Zeilen sind nicht vorausgewählt.
+
 ## [0.334.0] – 2026-12-26
 
 ### Hinzugefügt

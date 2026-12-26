@@ -751,6 +751,17 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.335.0: Import und Export als CSV)
+
+Neu: Export und Import von zwölf Listen aus Netz und Racks als CSV oder ZIP mit Vorschau. Berührte sicherheitskritische Pfade: `main.py` (neuer Router), Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und Bereich gegen eine Testinstanz mit erfundenen Daten.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P290 | Eine sehr große Vorschau hielt die Sperren von Netz oder Racks bis zu 90 Sekunden; andere bekamen so lange „Gerade wird dort viel geändert“. Das ging mit der Freigabe für nur einen Bereich und stand nicht im Audit-Log (V2.4, V16.2). Auch DNS-Dateien sperrten die Netze. | mittel | ✅ vor dem Merge eingegrenzt: höchstens 45 Sekunden, DNS sperrt die Netze nicht mehr, Warten auf Zeilen begrenzt, jede Vorschau mit Person und Dauer im Audit-Log (`austausch.geprueft`); `test_dns_does_not_wait_for_nets`. Rest bewusst: Ohne Sperre würde die Vorschau nicht zeigen, was das Übernehmen ergibt; betroffen ist nur das Speichern, und es geht nur mit Pflegerecht |
+| P291 | Die Vorschau verbraucht Nummern für neue Einträge, auch wenn nichts bleibt. | Info | so belassen: Lücken in Nummern sind ohne Folge |
+
+Ohne Fund geprüft: Rechte je Rolle und Bereich (fremde Einträge ändern, Bereich wechseln, Umweg über Kennungen oder erfundene Fingerabdrücke), Vorschau ändert keine Daten, Übernehmen schreibt genau das Gezeigte, Formeln in Export und Fehlerdatei, Kopfzeilen der Downloads, Darstellung von Datei- und Zellinhalten, ZIP-Bomben und kaputte Archive, Kodierungen, Steuer- und Richtungszeichen, Größengrenzen, mehrere Importe zugleich.
+
 ## Nachprüfung vom 26.12.2026 (0.334.0: PoE an Rack-Anschlüssen)
 
 Neu: Angaben zu PoE je Anschluss und im Modell, Hinweis am Weg und beim Verbinden, zwei Spalten im Export. Berührte sicherheitskritische Pfade: Migration 0173, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen und im Browser gegen eine Testinstanz mit erfundenen Daten.
@@ -1057,7 +1068,7 @@ Geändert: Zuständigkeiten hängen in der Regel an einer Stelle (`responsibilit
 
 - **Sitzungen:** Leerlauf 30 Minuten, höchstens 8 Stunden; frische Anmeldung (höchstens 15 Minuten alt) für Schreibzugriffe in der Verwaltung, für Berechtigungen und für das Vergeben von Rechten in Ticket-Bereichen, Doku-Arbeitsbereichen und IT-Projekten (Mitglieder, Rechte, „nur für Mitglieder“).
 - **Fehlversuche und Last:** Kein eigenes Passwort, Fehlversuche begrenzt Entra. Die Werkbank begrenzt je IP und Minute: Anmeldung und Bestätigungs-Link 60, API 600, Exporte 10, Internet-Abfragen der IT-Tools 300. Jeder Anfragekörper ist auf 8 MB begrenzt (`REQUEST_BODY_MAX_MB`); Datei-Endpunkte haben die Grenzen unter „Dateien“.
-- **Dateien:** Ticket-Anhänge je Bereich einstellbar (Standard 15 MB, höchstens 50 MB), Typen per Positivliste, nie HTML/SVG; Belege PDF bis 15 MB; Projektdokumente PDF bis 20 MB; Grundrisse PNG/JPEG/WebP bis 10 MB; Branding PNG/WebP bis 256 KB; Excel-Import bis 10 MB.
+- **Dateien:** Ticket-Anhänge je Bereich einstellbar (Standard 15 MB, höchstens 50 MB), Typen per Positivliste, nie HTML/SVG; Belege PDF bis 15 MB; Projektdokumente PDF bis 20 MB; Grundrisse PNG/JPEG/WebP bis 10 MB; Branding PNG/WebP bis 256 KB; Excel-Import bis 10 MB; CSV-Import bis 5 MB je Datei, 10 MB und 20 000 Zeilen zusammen, ZIP nur ohne Verschachtelung.
 - **Rollen:** Verwaltung nur über die Admin-Gruppe in Entra. Die übrigen Rechte sind Stufen je Bereich in der Werkbank. Tickets folgen den Rollen in den Bereichen, Doku den Rechten im Arbeitsbereich.
 - **Schützenswerte Daten:** Tickets und Anhänge (Personen, Inhalte von Mails), IT-Budget mit Verträgen und Belegen, Doku-Inhalte, Tenant-Einstellungen, gespeicherte Zugangsschlüssel (NetBox, Zabbix, FortiGate, FortiAnalyzer, KI, SMTP, Admin-Token der Gerätezuordnung, verschlüsselt).
 - **Protokollierung:** Anmeldungen, Ablehnungen, Abmeldungen, Rechteänderungen, Verwaltung, Exporte und Fehler der Hintergrundaufträge kommen ins Audit-Log. Aufbewahrung nach Einstellung (Standard 90 Tage), Einträge unter 30 Tagen sind nie löschbar. Keine Tokens, Passwörter oder Sitzungskennungen im Log.

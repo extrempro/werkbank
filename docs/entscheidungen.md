@@ -4,6 +4,9 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 26.12.2026 | Import und Export: CSV je Liste statt einer Excel-Datei | mit jedem Werkzeug lesbar und erzeugbar; dafür kann Excel Werte beim Öffnen umwandeln, darum die Hinweise in der Vorschau |
+| 26.12.2026 | Import: Die Vorschau schreibt wirklich, über die Funktionen der Seiten, und nimmt alles zurück (`modules/exchange/importer.py`) | Rechte, Prüfungen und Verläufe gibt es nur einmal, und die Vorschau zeigt genau das spätere Ergebnis. Dafür hält sie so lange dieselben Sperren wie das Übernehmen, höchstens 45 Sekunden |
+| 26.12.2026 | Import löscht nie und steckt nichts um | eine unvollständige Datei soll keinen Schaden anrichten |
 | 26.12.2026 | Racks: PoE steht am einzelnen Anschluss, nicht am Gerät; keine Wattzahlen, nur der Standard | „Switch mit PoE“ ergibt sich daraus und kann nicht widersprechen; ein Budget bräuchte echte Verbrauchswerte |
 | 26.12.2026 | Racks: Passt PoE nicht, gibt es einen Hinweis statt einer Sperre | ein Injektor dazwischen ist erlaubt und steht nicht in der Werkbank |
 | 26.12.2026 | Racks: Höheneinheiten in halben Schritten als Zahl mit einer Nachkommastelle, nicht als Zahl der Hälften | in Datenbank, Schnittstelle und Excel steht derselbe Wert wie auf dem Bildschirm; 0,5 ist als Gleitkommazahl genau |

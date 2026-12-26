@@ -959,6 +959,37 @@ def update_ports(
     return _changed(db, request, user, row, before, ports=True)
 
 
+def import_ports(
+    db: Session,
+    request: Request,
+    user: CurrentUser,
+    device_id: int,
+    groups: list[PortGroupIn] | None,
+    labels: dict[str, LabelIn],
+) -> None:
+    """Für den Import: neue Gruppen und Beschriftungen eines Geräts in einem Schritt, mit einem
+    Eintrag im Verlauf. `labels` nach dem Namen des Anschlusses; `groups` None: bleiben."""
+    row, _ = own_device(db, user, device_id)
+    before = {**device_values(db, row), **port_details(db, row.id)}
+    if groups is not None:
+        set_groups(db, row.id, groups)
+    ports = {
+        port_name(group.prefix, port.number): (port, group)
+        for port, group in db.execute(
+            select(RackPort, RackPortGroup)
+            .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+            .where(RackPortGroup.device_id == row.id)
+            .execution_options(populate_existing=True)
+        ).all()
+    }
+    for name, body in labels.items():
+        if name not in ports:
+            raise conflict(f"Den Anschluss „{name}“ gibt es nicht mehr.")
+        _set_label(row, *ports[name], body)
+    db.flush()
+    _changed(db, request, user, row, before, ports=True)
+
+
 class LabelIn(BaseModel):
     label: str = Field(default="", max_length=80)
     # None: PoE bleibt, wie es ist
@@ -969,6 +1000,17 @@ class LabelIn(BaseModel):
     @classmethod
     def clean_label(cls, value: str) -> str:
         return plain_text(value, 80)
+
+
+def _set_label(row: RackDevice, port: RackPort, group: RackPortGroup, body: LabelIn) -> None:
+    role, standard = port.poe, port.poe_standard
+    if body.poe is not None:
+        role, standard = body.poe, body.poe_standard if body.poe else ""
+    if role and not power.can_have(group.kind):
+        raise invalid("PoE gibt es nur an Netzwerkanschlüssen.")
+    if role == power.GIVES and row.kind == PATCH:
+        raise invalid(NOT_AT_PATCH)
+    port.label, port.poe, port.poe_standard = body.label, role, standard
 
 
 @router.put("/anschluesse/{port_id}")
@@ -989,13 +1031,6 @@ def label_port(
         raise HTTPException(status_code=404, detail="Diesen Anschluss gibt es nicht mehr.")
     group = db.get_one(RackPortGroup, port.group_id, populate_existing=True)
     name = port_name(group.prefix, port.number)
-    role, standard = port.poe, port.poe_standard
-    if body.poe is not None:
-        role, standard = body.poe, body.poe_standard if body.poe else ""
-    if role and not power.can_have(group.kind):
-        raise invalid("PoE gibt es nur an Netzwerkanschlüssen.")
-    if role == power.GIVES and row.kind == PATCH:
-        raise invalid(NOT_AT_PATCH)
 
     def values() -> dict[str, str]:
         return {
@@ -1004,7 +1039,7 @@ def label_port(
         }
 
     before = values()
-    port.label, port.poe, port.poe_standard = body.label, role, standard
+    _set_label(row, port, group, body)
     after = values()
     if before == after:
         return {"id": port.id}

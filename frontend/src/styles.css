@@ -28179,3 +28179,86 @@ button.port-tile:hover {
 .lz-decide p {
   margin: 0;
 }
+
+/* Import und Export: Vorschau untereinander, Spalten der Dateien zum Aufklappen */
+.exchange-import,
+.exchange-columns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-4);
+  min-width: 0;
+}
+
+.exchange-columns {
+  margin-top: var(--abstand-6);
+}
+
+.exchange-import section > * + *,
+.exchange-columns p {
+  margin-block: 0;
+}
+
+.exchange-import > section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-4);
+  min-width: 0;
+}
+
+.exchange-import h2,
+.exchange-columns h2 {
+  margin: 0;
+}
+
+.exchange-import .ticket-upload-list {
+  margin-top: var(--abstand-3);
+}
+
+.exchange-column-list {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: var(--abstand-2) 0 0;
+}
+
+.exchange-column-list > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr);
+  gap: var(--abstand-1) var(--abstand-4);
+}
+
+.exchange-column-list dt {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.exchange-column-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .exchange-column-list > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.exchange-files li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+.exchange-files p {
+  margin: 0;
+}
+
+.exchange-changes li + li {
+  margin-top: 0;
+}
+
+.exchange-changes ins {
+  text-decoration: none;
+  font-weight: 600;
+}

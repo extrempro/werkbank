@@ -3509,6 +3509,45 @@ export const AREAS: readonly Area[] = [
         ],
       },
       {
+        title: "Import und Export",
+        roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN, ...RACKS, ADMIN],
+        topics: [
+          {
+            id: "import-export",
+            title: "Listen als CSV herunterladen und einlesen",
+            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN, ...RACKS],
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter „Import und Export“ lädst du die Listen aus Netz und Racks als CSV-Dateien herunter und liest sie wieder ein. Exportieren darfst du alles, was du sehen darfst, einlesen nur, was du auch auf den Seiten ändern darfst.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Listen wählen und „Exportieren“, oder mit „Leere Vorlagen“ neu anfangen. Mehrere Listen kommen als ZIP.",
+                  "Datei bearbeiten. Unter „Spalten der Dateien“ steht, was in jede Spalte gehört. Spalten, die du nicht brauchst, darfst du löschen.",
+                  "Unter „Importieren“ die Dateien hineinziehen, auch mehrere oder das ganze ZIP. Die Reihenfolge ist egal.",
+                  "Vorschau ansehen: Bei jeder Zeile steht, ob sie neu ist, etwas ändert oder nicht geht. Zeilen, die du nicht willst, wählst du ab.",
+                  "„Übernehmen“. Zeilen mit Fehlern lädst du als CSV herunter, berichtigst sie und liest sie noch einmal ein.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Lass die Spalte „Kennung“ stehen. Daran erkennt die Werkbank vorhandene Einträge, auch wenn du sie umbenennst. Ohne Kennung zählt der Name.",
+                  "Eine leere Zelle leert den Wert, eine fehlende Spalte lässt ihn, wie er ist. Bei Pflichtangaben und Auswahlfeldern bleibt der alte Wert.",
+                  "Gelöscht wird nie. Kabel und Strecken werden angelegt und umbenannt, aber nicht umgesteckt. Räume müssen unter „Standorte“ schon da sein.",
+                  "Nicht in den Dateien stehen: zuständige Stelle, Vertrag, Verknüpfung mit der Hardware, Verwaltungsadresse, eigene Felder und Software. Sie bleiben beim Einlesen unverändert.",
+                  "Excel macht beim Doppelklick auf eine CSV-Datei aus „1-24“ gern ein Datum. Öffne sie lieber über „Daten › Aus Text/CSV“ und stell die Spalten auf Text. Sieht ein Wert danach aus, warnt dich die Vorschau, und die Zeile ist erst einmal nicht gewählt.",
+                  "Große Dateien brauchen einen Moment. So lange können andere dort nichts speichern; dauert es länger als 45 Sekunden, bricht die Werkbank ab und du teilst die Dateien auf.",
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/import-export", label: "Zu Import und Export" }],
+          },
+        ],
+      },
+      {
         title: "Zuständigkeiten",
         roles: [INVENTORY_READER, INVENTORY_EDITOR, SOFTWARE_READER, SOFTWARE_MANAGER],
         topics: [

@@ -92,6 +92,7 @@ describe("areasFor", () => {
       "/bestand/racks/geraete",
       "/bestand/racks/strecken",
       "/bestand/racks/modelle",
+      "/bestand/import-export",
     ]);
     const others = areasFor(["Bestand.Editor", "Netz.Admin"]).find((e) => e.id === "bestand");
     expect(others?.groups.some((group) => group.title === "Racks")).toBe(false);
