@@ -22,6 +22,7 @@ import {
   roomPath,
   type Catalog,
   type DeviceDetail,
+  type Photo,
   type Port,
   type PortGroup,
   type RacksData,
@@ -31,6 +32,7 @@ import { DeviceAddresses } from "./DeviceAddresses";
 import { DeviceForm, InfoForm, LabelForm, MoveForm, pluggedPorts, PortsForm } from "./DeviceForms";
 import { placeText } from "./DevicesPage";
 import { Responsible } from "../network/Responsible";
+import { SIDE_NAMES } from "./ModelPhotos";
 import { Hints, roomLabel, roomPlace } from "./parts";
 import { WayPanel } from "./WayPanel";
 import { heText } from "./layout";
@@ -50,22 +52,37 @@ function columnsOf(group: PortGroup): Port[][] {
  *  steht zusätzlich als Text darunter. */
 function PortPanel({
   side,
+  photo,
+  device,
   groups,
   selected,
   onPort,
 }: {
   side: Side;
+  /** Freiwilliges Foto des Modells; anklicken lassen sich nur die gezeichneten Anschlüsse */
+  photo: Photo | null;
+  /** Name des Geräts, für den Bildtext */
+  device: string;
   groups: PortGroup[];
   /** Anschluss, dessen Weg gerade zu sehen ist */
   selected: number | null;
   onPort: (port: Port) => void;
 }) {
-  if (groups.length === 0) {
+  if (groups.length === 0 && !photo) {
     return null;
   }
   return (
     <section aria-labelledby={`ports-${side}`}>
-      <h3 id={`ports-${side}`}>{side === "vorn" ? "Vorderseite" : "Rückseite"}</h3>
+      <h3 id={`ports-${side}`}>{SIDE_NAMES[side]}</h3>
+      {photo && (
+        <img
+          className="device-photo"
+          src={photo.url}
+          width={photo.width}
+          height={photo.height}
+          alt={`Foto des Modells von ${device}, ${SIDE_NAMES[side]}`}
+        />
+      )}
       {groups.map((group) => {
         const title = `${group.kind_text}${group.prefix ? ` (${group.prefix})` : ""}`;
         const power = poeSummary(group.ports);
@@ -321,6 +338,8 @@ export function DevicePage({ id }: { id: number }) {
           <PortPanel
             key={side}
             side={side}
+            photo={detail.photos[side]}
+            device={device.name}
             groups={detail.ports.filter((group) => group.side === side)}
             selected={shownPort}
             onPort={(entry) => replaceParams({ anschluss: String(entry.id) })}

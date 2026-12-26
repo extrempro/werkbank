@@ -1,4 +1,4 @@
-import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
 import { RACK_DEVICES_PATH, RACK_ROOMS_PATH, RACK_RUNS_PATH } from "../../navigation";
@@ -17,6 +17,13 @@ export const PORT_KINDS: Record<string, string> = {
   lwl: "LWL",
   strom: "Strom",
 };
+export interface Photo {
+  url: string;
+  width: number;
+  height: number;
+}
+/** Freiwillige Fotos des Modells */
+export type Photos = Record<Side, Photo | null>;
 export const UNITS_MAX = 60;
 export const PORTS_MAX = 96;
 export const GROUPS_MAX = 12;
@@ -81,6 +88,7 @@ export interface Mounted {
   side: Side;
   half_depth: boolean;
   can_edit: boolean;
+  photos: Photos;
 }
 
 export interface RackView {
@@ -327,6 +335,7 @@ export interface DeviceDetail {
   has_addresses: boolean;
   fields: FieldValue[];
   ports: PortGroup[];
+  photos: Photos;
   /** Beim Einbauen zieht der Raum im IT-Bestand mit */
   syncs_room: boolean;
 }
@@ -352,6 +361,7 @@ export interface RackModel {
   ports: PortGroupInput[];
   ports_text: string;
   inventory_model: Ref | null;
+  photos: Photos;
 }
 
 export interface RackField {
@@ -573,6 +583,23 @@ export const createModel = (input: ModelInput): Saved => postJson(`${BASE}/model
 export const updateModel = (id: number, input: ModelInput): Saved =>
   putJson(`${BASE}/modelle/${id}`, input);
 export const deleteModel = (id: number): Deleted => deleteJson(`${BASE}/modelle/${id}`);
+const photoUrl = (model: number, side: Side) => `${BASE}/modelle/${model}/foto/${side}`;
+export const deletePhoto = (model: number, side: Side): Deleted =>
+  deleteJson(photoUrl(model, side));
+/** Der Inhalt der Anfrage ist das Bild selbst. */
+export async function savePhoto(model: number, side: Side, data: Blob): Promise<void> {
+  const response = await fetch(photoUrl(model, side), {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: { Accept: "application/json", "Content-Type": data.type },
+    body: data,
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const detail = typeof body?.detail === "string" ? body.detail : null;
+    throw new ApiError(response.status, false, detail);
+  }
+}
 
 export interface FieldInput {
   name: string;

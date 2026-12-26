@@ -2,9 +2,20 @@ import { createPortal } from "react-dom";
 import type { PointerEvent } from "react";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
-import { devicePath, type Mounted, type RackView, type Side } from "./api";
+import { devicePath, type Mounted, type Photo, type RackView, type Side } from "./api";
 import { slotsOf, startIn, unitText } from "./layout";
 import { dropUnits, type Drag } from "./rackDrag";
+
+/** 19 Zoll breit, 1,75 Zoll je Höheneinheit */
+const RATIO = 19 / 1.75;
+/**
+ * Zeigt das Foto etwa genau die Front, füllt es den Platz (die Zeichnung ist nicht ganz
+ * maßstäblich). Andere Formate werden nur eingepasst statt verzerrt.
+ */
+export function fillsPlace(photo: Photo, units: number) {
+  const off = photo.width / photo.height / (RATIO / units);
+  return off > 0.7 && off < 1.4;
+}
 
 /**
  * Ein Rack von vorn oder hinten, Höheneinheiten von unten gezählt. Als Liste von oben nach unten;
@@ -16,6 +27,7 @@ export function RackDrawing({
   view,
   side,
   highlighted,
+  photos = false,
   onFree,
   drag = null,
   onGrab,
@@ -24,6 +36,8 @@ export function RackDrawing({
   side: Side;
   /** Gerät, das hervorgehoben wird (aus „Im Rack zeigen“) */
   highlighted: number | null;
+  /** Fotos der Modelle zeigen, wo es welche gibt */
+  photos?: boolean;
   /** Freien Platz gewählt; ohne Angabe nur zum Ansehen */
   onFree?: (unit: number) => void;
   /** Gerät, das gerade gezogen wird, auch aus einem anderen Rack */
@@ -76,6 +90,7 @@ export function RackDrawing({
             const { device } = slot;
             if (device) {
               const back = device.side !== side;
+              const photo = photos ? device.photos[back ? "hinten" : "vorn"] : null;
               const own = device.can_edit && onGrab !== undefined;
               return (
                 <li
@@ -84,6 +99,7 @@ export function RackDrawing({
                   data-geraet={device.id}
                   data-passiv={device.kind === "patchfeld" || device.kind === "leiste" || undefined}
                   data-rueckseite={back || undefined}
+                  data-foto={photo ? true : undefined}
                   data-gezogen={drag?.device.id === device.id || undefined}
                   onPointerDown={own ? (event) => onGrab(event, device) : undefined}
                   onDragStart={own ? (event) => event.preventDefault() : undefined}
@@ -93,13 +109,23 @@ export function RackDrawing({
                     className="rack-device"
                     aria-current={highlighted === device.id ? "true" : undefined}
                   >
+                    {photo && (
+                      <img
+                        className="rack-photo"
+                        data-passt={fillsPlace(photo, device.units) || undefined}
+                        src={photo.url}
+                        alt=""
+                        draggable={false}
+                      />
+                    )}
                     {own && (
                       <span className="rack-grip" onContextMenu={(event) => event.preventDefault()}>
                         <Icon name="griff" small />
                       </span>
                     )}
                     <span className="rack-device-name">{device.name}</span>
-                    <span className="rack-device-kind">
+                    {/* Auf dem Foto wäre die Art nur im Weg */}
+                    <span className={photo ? "visually-hidden" : "rack-device-kind"}>
                       {back ? "Rückseite" : device.kind_text}
                       <span className="visually-hidden">, {units}</span>
                     </span>

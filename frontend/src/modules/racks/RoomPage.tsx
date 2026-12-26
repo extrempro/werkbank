@@ -91,6 +91,16 @@ function RoomPlan({ floorId, roomId }: { floorId: number; roomId: number }) {
   );
 }
 
+type Look = "fotos" | "schema";
+const LOOK_KEY = "werkbank-rack-darstellung";
+const storedLook = (): Look => {
+  try {
+    return window.localStorage.getItem(LOOK_KEY) === "schema" ? "schema" : "fotos";
+  } catch {
+    return "fotos";
+  }
+};
+
 /** IT-Bestand › Racks › ein Raum: seine Racks von vorn oder hinten. */
 export function RoomPage({ id }: { id: number }) {
   const [data, setData] = useState<RoomData | null>(null);
@@ -98,6 +108,7 @@ export function RoomPage({ id }: { id: number }) {
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
   const [round, setRound] = useState(0);
   const [picked, setPicked] = useState<Side | null>(null);
+  const [look, setLook] = useState<Look>(storedLook);
   const [preset, setPreset] = useState<Preset | null>(null);
   const [message, setMessage] = usePageMessage();
   const [created, setCreated] = useState<{ round: number; notice: string | null }>({
@@ -188,6 +199,9 @@ export function RoomPage({ id }: { id: number }) {
   const { room } = data;
   const wanted = data.racks.flatMap((entry) => entry.devices).find((entry) => entry.id === device);
   const side: Side = picked ?? (wanted && !visibleFrom(wanted, "vorn") ? "hinten" : "vorn");
+  const hasPhotos = data.racks.some((entry) =>
+    entry.devices.some((row) => row.photos.vorn ?? row.photos.hinten),
+  );
   const reload = () => setRound((current) => current + 1);
   const open = (value: string) => replaceParams({ auswahl: value });
   const close = () => {
@@ -265,6 +279,24 @@ export function RoomPage({ id }: { id: number }) {
               ]}
               onChange={setPicked}
             />
+            {hasPhotos && (
+              <Segmented<Look>
+                label="Geräte"
+                value={look}
+                options={[
+                  { value: "fotos", label: "mit Fotos" },
+                  { value: "schema", label: "nur Schema" },
+                ]}
+                onChange={(value) => {
+                  setLook(value);
+                  try {
+                    window.localStorage.setItem(LOOK_KEY, value);
+                  } catch {
+                    // Ohne Speicher gilt die Wahl bis zum Verlassen der Seite
+                  }
+                }}
+              />
+            )}
             {data.racks.some((entry) => entry.devices.some((row) => row.can_edit)) && (
               <p className="small">
                 Zum Umsetzen ein Gerät ziehen, auch in ein anderes Rack hier im Raum.
@@ -309,6 +341,7 @@ export function RoomPage({ id }: { id: number }) {
                     view={entry}
                     side={side}
                     highlighted={device}
+                    photos={look === "fotos"}
                     drag={drag}
                     onGrab={(event, moved) => start(event, moved, rack.id)}
                     onFree={

@@ -103,6 +103,7 @@ from werkbank.modules.racks.models import (
     RackPort,
     RackPortGroup,
 )
+from werkbank.modules.racks.photo_view import PhotosOut, photos_of_devices
 from werkbank.modules.racks.places import (
     check_place,
     free_hardware,
@@ -342,6 +343,8 @@ class DeviceDetailOut(BaseModel):
     has_addresses: bool
     fields: list[FieldValue]
     ports: list[PortGroupOut]
+    # Vom Modell
+    photos: PhotosOut
     # Beim Einbauen zieht der Raum im IT-Bestand mit (nur, wer dort bearbeiten darf)
     syncs_room: bool
 
@@ -416,6 +419,7 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
             for item in fields_for(db, row.kind)
         ],
         ports=ports,
+        photos=photos_of_devices(db, [row]).get(row.id, PhotosOut()),
         syncs_room=row.hardware_id is not None and user.has_any_role(Role.INVENTORY_EDITOR),
     )
 

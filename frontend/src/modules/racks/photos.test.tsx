@@ -1,0 +1,199 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Catalog, Mounted, Photos, RackModel, RoomData } from "./api";
+import { ModelsPage } from "./ModelsPage";
+import { fillsPlace } from "./RackDrawing";
+import { RoomPage } from "./RoomPage";
+
+const resize = vi.hoisted(() => vi.fn());
+vi.mock("../../components/resizeImage", () => ({ resizeImage: resize }));
+
+const front = { url: "/api/racks/modelle/3/foto/vorn?v=1", width: 800, height: 80 };
+const back = { ...front, url: "/api/racks/modelle/3/foto/hinten?v=2" };
+const none: Photos = { vorn: null, hinten: null };
+const model: RackModel = {
+  id: 3,
+  name: "Switch 24",
+  kind: "switch",
+  kind_text: "Switch",
+  units: 1,
+  half_depth: false,
+  ports: [],
+  ports_text: "",
+  inventory_model: null,
+  photos: { vorn: front, hinten: null },
+};
+const catalog: Catalog = {
+  models: [model],
+  fields: [],
+  kinds: [{ key: "switch", name: "Switch" }],
+  inventory_models: [],
+  can_create: true,
+  can_manage: true,
+};
+
+type Answer = (method: string, path: string) => { status?: number; body: unknown };
+/** Antwortet auf alles und merkt sich „Methode Adresse“ */
+function serve(answer: Answer): string[] {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push(`${method} ${path}`);
+      const { status = 200, body } = answer(method, path);
+      return Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }),
+  );
+  return calls;
+}
+const changes = (calls: string[]) => calls.filter((call) => !call.startsWith("GET"));
+const choose = (label: RegExp, file: File) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
+const picture = new File(["x"], "switch.png", { type: "image/png" });
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+  );
+  resize.mockResolvedValue({
+    data: new Blob(["klein"], { type: "image/webp" }),
+    preview: "data:image/webp;base64,eA==",
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+const save = () =>
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Modell anlegen" }),
+  );
+
+describe("Fotos am Modell", () => {
+  it("lädt ein neues hoch und entfernt das alte erst beim Speichern", async () => {
+    window.history.replaceState(null, "", "/?auswahl=modell-3");
+    const calls = serve((method) => ({ body: method === "GET" ? catalog : { id: 3 } }));
+    render(<ModelsPage />);
+    expect(await screen.findByText("mit Foto von vorn")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Foto der Vorderseite entfernen" }));
+    expect(screen.getByText("Wird beim Speichern entfernt.")).toBeInTheDocument();
+    choose(/^Rückseite/, picture);
+    expect(await screen.findByAltText("Rückseite, Vorschau")).toBeInTheDocument();
+    expect(changes(calls)).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Änderungen speichern" }));
+    expect(await screen.findByText("„Switch 24“ ist gespeichert.")).toBeInTheDocument();
+    expect(changes(calls)).toEqual([
+      "PUT /api/racks/modelle/3",
+      "DELETE /api/racks/modelle/3/foto/vorn",
+      "PUT /api/racks/modelle/3/foto/hinten",
+    ]);
+  });
+
+  it("nimmt nur Bilder und sagt es an der Fläche", async () => {
+    window.history.replaceState(null, "", "/?auswahl=modell-3");
+    serve(() => ({ body: catalog }));
+    render(<ModelsPage />);
+    await screen.findByText("Fotos (freiwillig)");
+    choose(/^Rückseite/, new File(["<svg/>"], "bild.svg", { type: "image/svg+xml" }));
+    expect(await screen.findByText("Das geht nur mit PNG, JPEG oder WebP.")).toBeInTheDocument();
+    resize.mockRejectedValueOnce(new Error("kaputt"));
+    choose(/^Rückseite/, picture);
+    expect(await screen.findByText("Das Bild lässt sich nicht lesen.")).toBeInTheDocument();
+    expect(screen.queryByAltText("Rückseite, Vorschau")).toBeNull();
+  });
+
+  it("legt ein neues Modell nach einem Fehler beim Foto nicht doppelt an", async () => {
+    window.history.replaceState(null, "", "/?auswahl=modell-neu");
+    let broken = true;
+    const calls = serve((method, path) => {
+      if (path.includes("/foto/") && broken) {
+        return { status: 413, body: { detail: "Das Foto ist größer als 1 MB." } };
+      }
+      return { body: method === "GET" ? catalog : { id: 9 } };
+    });
+    render(<ModelsPage />);
+    fireEvent.change(await screen.findByLabelText(/^Name des Modells/), {
+      target: { value: "Switch 48" },
+    });
+    choose(/^Vorderseite/, picture);
+    await screen.findByAltText("Vorderseite, Vorschau");
+    save();
+    expect(
+      await screen.findByText(/Das Modell ist gespeichert, ein Foto aber nicht/),
+    ).toBeInTheDocument();
+    broken = false;
+    save();
+    await waitFor(() =>
+      expect(changes(calls)).toEqual([
+        "POST /api/racks/modelle",
+        "PUT /api/racks/modelle/9/foto/vorn",
+        "PUT /api/racks/modelle/9",
+        "PUT /api/racks/modelle/9/foto/vorn",
+      ]),
+    );
+  });
+});
+
+describe("Fotos im Rack", () => {
+  const device: Mounted = {
+    id: 1,
+    name: "sw-01",
+    kind: "switch",
+    kind_text: "Switch",
+    unit: 1,
+    units: 1,
+    side: "vorn",
+    half_depth: false,
+    can_edit: false,
+    photos: { vorn: front, hinten: back },
+  };
+  const rack = { id: 5, name: "A1", units: 4, used: 1, note: "", can_edit: false };
+  const room = (photos: Photos) =>
+    ({
+      room: { id: 5, name: "0.01", description: "", kind: "serverraum" },
+      racks: [{ rack, devices: [{ ...device, photos }] }],
+      has_plan: false,
+      can_create: false,
+      runs: [],
+    }) as unknown as RoomData;
+  const shown = () =>
+    document.querySelector<HTMLImageElement>(".rack-photo")?.getAttribute("src") ?? null;
+
+  it("zeigt je Seite das passende Foto und merkt sich „nur Schema“", async () => {
+    serve(() => ({ body: room(device.photos) }));
+    const view = render(<RoomPage id={5} />);
+    expect(await screen.findByRole("link", { name: /sw-01/ })).toBeInTheDocument();
+    expect(shown()).toBe(front.url);
+    fireEvent.click(screen.getByRole("button", { name: "von hinten" }));
+    expect(shown()).toBe(back.url);
+    fireEvent.click(screen.getByRole("button", { name: "nur Schema" }));
+    expect(shown()).toBeNull();
+    view.unmount();
+    render(<RoomPage id={5} />);
+    await screen.findByRole("link", { name: /sw-01/ });
+    expect(shown()).toBeNull();
+  });
+
+  it("verzerrt nur, was ohnehin fast passt", () => {
+    expect(fillsPlace(front, 1)).toBe(true);
+    expect(fillsPlace(front, 2)).toBe(false);
+    expect(fillsPlace({ ...front, height: 800 }, 1)).toBe(false);
+  });
+
+  it("bietet ohne Fotos keine Auswahl an", async () => {
+    serve(() => ({ body: room(none) }));
+    render(<RoomPage id={5} />);
+    await screen.findByRole("link", { name: /sw-01/ });
+    expect(screen.queryByRole("button", { name: "nur Schema" })).toBeNull();
+  });
+});

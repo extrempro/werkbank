@@ -68,7 +68,9 @@ const rack: Rack = {
   devices: 2,
   note: "",
 };
+const noPhotos = { vorn: null, hinten: null };
 const server: Mounted = {
+  photos: noPhotos,
   id: 21,
   name: "server-01",
   kind: "server",
@@ -80,6 +82,7 @@ const server: Mounted = {
   can_edit: true,
 };
 const panel: Mounted = {
+  photos: noPhotos,
   id: 22,
   name: "PF-1",
   kind: "patchfeld",
@@ -134,6 +137,7 @@ const devicesData: DevicesData = {
   devices: [device, { ...device, id: 23, name: "alt-01", place: null, hints: [], can_edit: false }],
 };
 const detail: DeviceDetail = {
+  photos: noPhotos,
   device,
   active: true,
   serial: "",
@@ -235,6 +239,7 @@ const catalog: Catalog = {
       ],
       ports_text: "24-mal Kupfer",
       inventory_model: null,
+      photos: noPhotos,
     },
   ],
   fields: [{ id: 8, name: "Support-Nummer", type: "text", kinds: ["server"], used: 2 }],
