@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.347.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **Dokumentation › Tabellen sortieren:** Beim Bearbeiten ordnet das Menü im Spaltenkopf die Zeilen für alle um, beim Lesen sortiert der Spaltenkopf nur die eigene Ansicht (`modules/doku/tableData.ts`, `tableView.ts`).
+- **Dokumentation › Spaltenbreite:** Am Rand der Spalte ziehen, mit Pfeiltasten ändern oder per Doppelklick an den Inhalt anpassen (`TableLayer.tsx`). Gespeichert in `colwidth`, das der Server schon prüft.
+
+### Geändert
+
+- Tabellen im Text haben eine deutliche Kopfzeile, runde Ecken und mehr Luft. Spalten werden nie schmaler als ihr längstes Wort.
+- Die Leiste „Tabelle“ fasst Einfügen und Löschen in den Menüs „Zeile“ und „Spalte“ zusammen.
+
+### Behoben
+
+- Die untere Linie von Tabellen war abgeschnitten.
+
 ## [0.346.0] – 2026-12-26
 
 ### Hinzugefügt

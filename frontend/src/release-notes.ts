@@ -40,6 +40,41 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.347.0",
+    date: "2026-12-26",
+    summary:
+      "Tabellen in der Dokumentation sehen besser aus, lassen sich sortieren und haben ziehbare Spalten.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Tabellen im Text haben eine deutliche Kopfzeile und runde Ecken. Die untere Linie wird nicht mehr abgeschnitten.",
+          "Beim Bearbeiten ziehst du die Breite einer Spalte an ihrem rechten Rand. Ein Doppelklick passt sie an den Inhalt an. Wörter werden dabei nicht mehr auseinandergerissen.",
+          "Sortieren beim Bearbeiten: Das Symbol im Spaltenkopf ordnet die Zeilen für alle um, mit Strg+Z nimmst du es zurück.",
+          "Sortieren beim Lesen: Ein Klick auf den Spaltenkopf sortiert nur deine Ansicht.",
+          "In der Leiste „Tabelle“ stehen Einfügen und Löschen jetzt in den Menüs „Zeile“ und „Spalte“.",
+        ],
+        images: [
+          {
+            file: "0.347.0-tabelle-vorher.webp",
+            alt: "Tabelle beim Bearbeiten mit grauer Kopfzeile, ohne untere Linie, darüber eine zweizeilige Leiste mit einzelnen Knöpfen",
+            label: "Vorher",
+          },
+          {
+            file: "0.347.0-tabelle-nachher.webp",
+            alt: "Tabelle beim Bearbeiten mit blauer Kopfzeile und runden Ecken, im Spaltenkopf ist das Menü mit Sortieren und Breite offen",
+            label: "Nachher",
+          },
+          {
+            file: "0.347.0-tabelle-lesen.webp",
+            alt: "Tabelle beim Lesen, nach dem Datum aufsteigend sortiert, darunter der Hinweis „Nur für dich“ und „Reihenfolge der Seite“",
+            label: "Beim Lesen sortiert",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.346.0",
     date: "2026-12-26",
     summary:
