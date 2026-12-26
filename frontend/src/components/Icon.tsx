@@ -149,6 +149,7 @@ const PATHS = {
   "pfeil-unten": ["M6 9l6 6 6-6"],
   "pfeil-rechts": ["M9 6l6 6-6 6"],
   zurueck: ["M15 6l-6 6 6 6"],
+  griff: ["M9 6h.01", "M15 6h.01", "M9 12h.01", "M15 12h.01", "M9 18h.01", "M15 18h.01"],
   menue: ["M4 7h16", "M4 12h16", "M4 17h16"],
   schliessen: ["M6 6l12 12", "M18 6L6 18"],
   abmelden: ["M14 4h5v16h-5", "M10 8l-4 4 4 4", "M6 12h10"],

@@ -16,9 +16,13 @@ import { createPortal } from "react-dom";
 export interface FeedbackMessage {
   kind: "status" | "alert";
   text: string;
+  /** Ein Knopf in der Meldung, z. B. „Rückgängig“; geht dasselbe auch anders, nie der einzige Weg */
+  action?: { label: string; onClick: () => void };
 }
 
 export const FEEDBACK_SECONDS = 6;
+/** Mit Knopf bleibt mehr Zeit, ihn zu erreichen. */
+export const FEEDBACK_ACTION_SECONDS = 12;
 
 /**
  * Leisten, die unten am Bildschirm haften (Antwortleiste der Tickets, Knöpfe einer Maske,
@@ -73,14 +77,15 @@ export function Feedback({
 
   const kind = message?.kind;
   const text = message?.text;
+  const seconds = message?.action ? FEEDBACK_ACTION_SECONDS : FEEDBACK_SECONDS;
   // Am Inhalt festgemacht, nicht am Objekt: Seiten bauen die Meldung oft bei jedem Rendern neu
   useEffect(() => {
     if (kind !== "status" || paused) {
       return;
     }
-    const timer = window.setTimeout(() => close.current(), FEEDBACK_SECONDS * 1000);
+    const timer = window.setTimeout(() => close.current(), seconds * 1000);
     return () => window.clearTimeout(timer);
-  }, [kind, text, paused]);
+  }, [kind, text, paused, seconds]);
 
   // Über unten haftenden Leisten stehen; neu messen, solange die Meldung zu sehen ist
   const shown = Boolean(message);
@@ -130,6 +135,15 @@ export function Feedback({
         {bad ? "!" : "✓"}
       </span>
       <span className="feedback-text">{message.text}</span>
+      {message.action && (
+        <button
+          type="button"
+          className="button button-secondary feedback-action"
+          onClick={message.action.onClick}
+        >
+          {message.action.label}
+        </button>
+      )}
       <IconButton
         icon="schliessen"
         variant="plain"

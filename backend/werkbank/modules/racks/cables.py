@@ -25,6 +25,7 @@ from werkbank.modules.racks.common import (
     RoomRef,
     audit,
     conflict,
+    he_text,
     invalid,
     lock_racks,
     log,
@@ -72,7 +73,7 @@ class PortRef:
     device_kind: str
     area_id: int | None
     rack: str | None
-    unit: int | None
+    unit: float | None
     room_id: int | None
 
     @property
@@ -86,7 +87,9 @@ class PortRef:
 
     @property
     def place(self) -> str:
-        return f"Rack {self.rack}, HE {self.unit}" if self.rack is not None else "nicht eingebaut"
+        if self.rack is None or self.unit is None:
+            return "nicht eingebaut"
+        return f"Rack {self.rack}, HE {he_text(self.unit)}"
 
 
 def port_refs(db: Session, *where: ColumnElement[bool]) -> list[PortRef]:

@@ -16,6 +16,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -45,6 +46,8 @@ PASSIVE = frozenset({"leiste", "patchfeld"})
 PORT_KINDS: dict[str, str] = {"kupfer": "Kupfer (RJ45)", "lwl": "LWL", "strom": "Strom"}
 SIDES: dict[str, str] = {"vorn": "vorn", "hinten": "hinten"}
 UNITS_MAX = 60
+# Höheneinheiten in halben Schritten
+Half = Numeric(3, 1, asdecimal=False)
 PORTS_MAX = 96
 FIELD_TYPES: tuple[str, ...] = ("text", "datum")
 
@@ -54,11 +57,16 @@ class RackModel(Base):
     das Modell später ändert, ändert vorhandene Geräte nicht."""
 
     __tablename__ = "rack_models"
+    __table_args__ = (
+        CheckConstraint(f"units BETWEEN 0.5 AND {UNITS_MAX}", name="units_range"),
+        CheckConstraint("units * 2 = trunc(units * 2)", name="units_half"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(80), unique=True)
     kind: Mapped[str] = mapped_column(String(20))
-    units: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # In halben Höheneinheiten, z. B. 1,5
+    units: Mapped[float] = mapped_column(Half, default=1, server_default="1")
     # Halbe Tiefe: die andere Seite des Racks bleibt frei
     half_depth: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=sql_text("false")
@@ -116,7 +124,9 @@ class RackDevice(Base):
     __tablename__ = "rack_devices"
     __table_args__ = (
         CheckConstraint("(rack_id IS NULL) = (unit IS NULL)", name="place_complete"),
-        CheckConstraint(f"units BETWEEN 1 AND {UNITS_MAX}", name="units_range"),
+        CheckConstraint(f"units BETWEEN 0.5 AND {UNITS_MAX}", name="units_range"),
+        CheckConstraint("units * 2 = trunc(units * 2)", name="units_half"),
+        CheckConstraint("unit * 2 = trunc(unit * 2)", name="unit_half"),
         CheckConstraint("side IN ('vorn', 'hinten')", name="side_known"),
         Index("uq_rack_devices_name", sql_text("lower(name)"), unique=True),
     )
@@ -126,15 +136,16 @@ class RackDevice(Base):
     kind: Mapped[str] = mapped_column(String(20), index=True)
     # Bezeichnung des Modells; bei verknüpften Geräten steht zusätzlich das aus dem Bestand
     model: Mapped[str] = mapped_column(String(120), default="", server_default="")
-    units: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # In halben Höheneinheiten, z. B. 1,5
+    units: Mapped[float] = mapped_column(Half, default=1, server_default="1")
     half_depth: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=sql_text("false")
     )
     rack_id: Mapped[int | None] = mapped_column(
         ForeignKey("racks.id", ondelete="RESTRICT"), index=True
     )
-    # Unterste Höheneinheit
-    unit: Mapped[int | None] = mapped_column(Integer)
+    # Unterste Höheneinheit; 12,5 heißt: ab der oberen Hälfte von HE 12
+    unit: Mapped[float | None] = mapped_column(Half)
     # Seite des Racks, an der das Gerät sitzt
     side: Mapped[str] = mapped_column(String(6), default="vorn", server_default="vorn")
     area_id: Mapped[int | None] = mapped_column(

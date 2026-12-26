@@ -444,3 +444,118 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   await loginAs(page, ALL, "Rita Rack");
   await cleanUp(page, tag);
 });
+
+test("Halbe Höheneinheiten eintragen und Geräte im Rack ziehen", async ({
+  page,
+}, testInfo) => {
+  const tag = tagOf(testInfo);
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+  const floor = await ownRoom(page, tag);
+  const detail = (await (
+    await page.request.get(`/api/inventory/floors/${floor}`)
+  ).json()) as { rooms: (Named & Record<string, unknown>)[] };
+  const room = detail.rooms[0];
+  const marked = await page.request.put(`/api/inventory/rooms/${room.id}`, {
+    headers,
+    data: {
+      name: room.name,
+      x: 10,
+      y: 10,
+      w: 30,
+      h: 30,
+      kind: "serverraum",
+    },
+  });
+  expect(marked.ok()).toBe(true);
+  const racks: number[] = [];
+  for (const name of [`Z1 ${tag}`, `Z2 ${tag}`]) {
+    const response = await page.request.post("/api/racks/rack", {
+      headers,
+      data: { room_id: room.id, name, units: 12 },
+    });
+    racks.push(((await response.json()) as { id: number }).id);
+  }
+  const { models } = (await (
+    await page.request.get("/api/racks/modelle")
+  ).json()) as { models: (Named & { units: number; kind: string })[] };
+  const model = models.find((entry) => entry.units === 1)!;
+  const names = [`oben ${tag}`, `unten ${tag}`];
+  for (const [index, name] of names.entries()) {
+    await post(page, "/api/racks/geraete", {
+      name,
+      model_id: model.id,
+      place: { rack_id: racks[0], unit: index === 0 ? 12 : 3 },
+    });
+  }
+
+  await page.goto(`/bestand/racks/raum/${room.id}`);
+  const view = (rack: number) => page.locator(`[data-rack-rahmen="${rack}"]`);
+  const below = view(racks[0]).getByRole("link", { name: names[1] });
+  await expect(below).toBeVisible();
+
+  // Umsetzen im Fenster: auch auf eine halbe Höheneinheit
+  await below.click();
+  await page.getByRole("button", { name: "Umsetzen" }).click();
+  const form = page.getByRole("dialog", { name: `${names[1]} umsetzen` });
+  const unit = form.getByLabel(/Unterste Höheneinheit/);
+  await expect(form.getByText("Frei für diese Größe: 1 bis 11.")).toBeVisible();
+  await unit.fill("4,3");
+  await form.getByRole("button", { name: "Umsetzen" }).click();
+  await expect(unit).toHaveAttribute("aria-invalid", "true");
+  await unit.fill("4,5");
+  await form.getByRole("button", { name: "Umsetzen" }).click();
+  await expect(form).toBeHidden();
+  await page.getByRole("link", { name: "Im Rack zeigen" }).click();
+  await expect(below).toContainText("HE 4,5 bis 5 (1 HE)");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Ziehen: am PC in das Rack daneben, sonst mit dem Finger am Griff im selben Rack
+  const touch = testInfo.project.name !== "desktop";
+  const target = view(touch ? racks[0] : racks[1]);
+  const goal = target.locator('[data-he="7"]');
+  await goal.evaluate((mark) => mark.scrollIntoView({ block: "center" }));
+  const grip = await below.locator(".rack-grip").boundingBox();
+  const mark = await goal.boundingBox();
+  const from = { x: grip!.x + grip!.width / 2, y: grip!.y + grip!.height / 2 };
+  const to = { x: from.x + mark!.x - grip!.x + 60, y: mark!.y + 12 };
+  if (touch) {
+    const client = await page.context().newCDPSession(page);
+    const send = (
+      type: "touchStart" | "touchMove" | "touchEnd",
+      at?: typeof to,
+    ) =>
+      client.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: at ? [at] : [],
+      });
+    await send("touchStart", from);
+    for (const part of [0.3, 0.6, 1]) {
+      await send("touchMove", {
+        x: from.x + (to.x - from.x) * part,
+        y: from.y + (to.y - from.y) * part,
+      });
+    }
+    await expect(page.locator(".rack-ghost")).toContainText("HE 7");
+    await send("touchEnd");
+  } else {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 5 });
+    await expect(page.locator(".rack-ghost")).toContainText("HE 7");
+    await page.mouse.up();
+  }
+  await expect(target.getByRole("link", { name: names[1] })).toContainText(
+    "HE 7",
+  );
+  // Loslassen öffnet das Gerät nicht
+  await expect(page).toHaveURL(new RegExp(`/raum/${room.id}`));
+  const undo = page.getByRole("button", { name: "Rückgängig" });
+  await expect(undo).toBeVisible();
+  await expectNoA11yViolations(page);
+  await undo.click();
+  await expect(below).toContainText("HE 4,5 bis 5 (1 HE)");
+  await expect(below).toBeFocused();
+  await cleanUp(page, tag);
+});

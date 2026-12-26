@@ -29,9 +29,10 @@ import {
   type Side,
 } from "./api";
 import { DeviceCreateForm, type Preset } from "./DeviceCreateForm";
-import { visibleFrom } from "./layout";
+import { heText, visibleFrom } from "./layout";
 import { racks, Responsible, roomLabel, roomPlace } from "./parts";
-import { RackDrawing } from "./RackDrawing";
+import { DragLabel, RackDrawing } from "./RackDrawing";
+import { useDeviceMove } from "./deviceMove";
 import { RackForm } from "./RackForm";
 
 /** Grundriss der Etage nur mit den Technikräumen; ein Raum darin führt zu seinen Racks. */
@@ -107,6 +108,9 @@ export function RoomPage({ id }: { id: number }) {
   const device = Number(useSearchParam("geraet")) || null;
   const focusRack = Number(useSearchParam("rack")) || null;
   const view = useRef<HTMLDivElement>(null);
+  const { drag, start } = useDeviceMove(data?.racks ?? [], view, setMessage, () =>
+    setRound((current) => current + 1),
+  );
 
   useEffect(() => {
     let active = true;
@@ -260,6 +264,11 @@ export function RoomPage({ id }: { id: number }) {
               ]}
               onChange={setPicked}
             />
+            {data.racks.some((entry) => entry.devices.some((row) => row.can_edit)) && (
+              <p className="small">
+                Zum Umsetzen ein Gerät ziehen, auch in ein anderes Rack hier im Raum.
+              </p>
+            )}
           </div>
           <div ref={view} className="rack-row">
             {data.racks.map((entry) => {
@@ -286,7 +295,7 @@ export function RoomPage({ id }: { id: number }) {
                     )}
                   </div>
                   <p className="small">
-                    {rack.used} von {rack.units} HE belegt
+                    {heText(rack.used)} von {rack.units} HE belegt
                     {rack.area && ` · Bereich ${rack.area.name}`}
                   </p>
                   {rack.responsible && (
@@ -299,6 +308,8 @@ export function RoomPage({ id }: { id: number }) {
                     view={entry}
                     side={side}
                     highlighted={device}
+                    drag={drag}
+                    onGrab={(event, moved) => start(event, moved, rack.id)}
                     onFree={
                       data.can_create
                         ? (unit) => {
@@ -414,6 +425,7 @@ export function RoomPage({ id }: { id: number }) {
           }}
         />
       )}
+      {drag && <DragLabel drag={drag} racks={data.racks} />}
       {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>

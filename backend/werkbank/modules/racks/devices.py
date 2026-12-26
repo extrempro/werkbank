@@ -52,6 +52,7 @@ from werkbank.modules.racks.common import (
     NETZ_ROLES,
     ROOM_KINDS,
     DbId,
+    HalfUnits,
     Labels,
     Reader,
     RoomRef,
@@ -62,6 +63,8 @@ from werkbank.modules.racks.common import (
     check_position,
     conflict,
     forbidden,
+    he_number,
+    he_text,
     history,
     invalid,
     labels_for,
@@ -78,7 +81,6 @@ from werkbank.modules.racks.common import (
 from werkbank.modules.racks.models import (
     KINDS,
     PASSIVE,
-    UNITS_MAX,
     Rack,
     RackDevice,
     RackField,
@@ -115,7 +117,7 @@ NAME_TAKEN = "Ein Gerät mit diesem Namen gibt es schon."
 class PlaceOut(BaseModel):
     rack_id: int
     rack: str
-    unit: int
+    unit: float
     side: str
     room: RoomRef
 
@@ -126,7 +128,7 @@ class DeviceOut(BaseModel):
     kind: str
     kind_text: str
     model: str
-    units: int
+    units: float
     half_depth: bool
     place: PlaceOut | None
     area: Ref | None
@@ -555,7 +557,7 @@ def device_values(db: Session, row: RackDevice) -> dict[str, str]:
         "Name": row.name,
         "Art": KINDS.get(row.kind, row.kind),
         "Modell": row.model,
-        "Größe": f"{row.units} HE, {'halbe' if row.half_depth else 'ganze'} Tiefe",
+        "Größe": f"{he_text(row.units)} HE, {'halbe' if row.half_depth else 'ganze'} Tiefe",
         "Platz": place_text(db, row),
         "Anschlüsse": text_of(db, row.id),
         "Bereich": area_name(db, row.area_id),
@@ -638,7 +640,7 @@ def own_device(db: Session, user: CurrentUser, device_id: int) -> tuple[RackDevi
 class PlaceIn(BaseModel):
     rack_id: DbId
     # Unterste Höheneinheit
-    unit: int = Field(ge=1, le=UNITS_MAX)
+    unit: Annotated[HalfUnits, Field(ge=1)]
     side: Side = "vorn"
 
 
@@ -781,7 +783,7 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
 class DeviceIn(DeviceBase):
     kind: Kind
     model: str = Field(default="", max_length=120)
-    units: int = Field(ge=1, le=UNITS_MAX)
+    units: HalfUnits
     half_depth: bool = False
 
     @field_validator("model")
@@ -823,6 +825,9 @@ def update_device(
 class MoveIn(BaseModel):
     # None: ausbauen
     place: PlaceIn | None
+    # Platz, von dem aus umgesetzt wird (Ziehen, „Rückgängig“): Hat inzwischen jemand anderes das
+    # Gerät umgesetzt, bleibt dessen Stand
+    before: PlaceIn | None = None
 
 
 @router.put("/geraete/{device_id}/platz")
@@ -830,6 +835,12 @@ def move_device(
     request: Request, device_id: DbId, body: MoveIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
+    if (old := body.before) and (old.rack_id, old.unit, old.side) != (
+        row.rack_id,
+        row.unit,
+        row.side,
+    ):
+        raise conflict(f"{row.name} hat inzwischen jemand umgesetzt. Schau dir den Platz neu an.")
     before = device_values(db, row)
     if body.place is None:
         check_no_run(db, row.id)
@@ -1030,9 +1041,9 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 place.room.name if place else None,
                 ROOM_KINDS.get(place.room.kind) if place else None,
                 place.rack if place else None,
-                place.unit if place else None,
+                he_number(place.unit) if place else None,
                 place.side if place else None,
-                item.units,
+                he_number(item.units),
                 item.area.name if item.area else None,
                 (item.responsible.name or None) if item.responsible else None,
                 item.responsible.position if item.responsible else None,

@@ -11,7 +11,6 @@ import {
   moveDevice,
   searchAddresses,
   searchHardware,
-  UNITS_MAX,
   updateDevice,
   updateInfo,
   updatePorts,
@@ -20,10 +19,11 @@ import {
   type HardwareItem,
   type RacksData,
 } from "./api";
-import { KindField, SizeFields } from "./ModelFields";
+import { HEIGHT_ERROR, KindField, SizeFields } from "./ModelFields";
 import { MountFields, mountInput, mountProblems, useFreeUnits, type Mount } from "./MountFields";
 import {
   countOf,
+  heOf,
   NoteField,
   OwnerFields,
   ownerInput,
@@ -32,6 +32,7 @@ import {
   TextField,
 } from "./parts";
 import { portInput, portProblems, PortRows, portRows } from "./PortRows";
+import { heText } from "./layout";
 
 /** Prüfen, speichern, Fehler zeigen: gleich für alle Fenster zu einem Gerät */
 export function useSave(onSaved: () => void) {
@@ -134,7 +135,7 @@ export function DeviceForm({
   const [name, setName] = useState(device.name);
   const [kind, setKind] = useState(device.kind);
   const [model, setModel] = useState(device.model);
-  const [units, setUnits] = useState(String(device.units));
+  const [units, setUnits] = useState(heText(device.units));
   const [half, setHalf] = useState(device.half_depth);
   const [hardware, setHardware] = useState<HardwareItem | null>(
     detail.hardware
@@ -155,13 +156,13 @@ export function DeviceForm({
     JSON.stringify(owner),
   ]);
   const submit = () => {
-    const height = countOf(units, UNITS_MAX);
+    const height = heOf(units, 0.5);
     const found: Problem[] = [];
     if (name.trim() === "") {
       found.push({ id: "geraet-name", label: "Name", text: "Gib dem Gerät einen Namen." });
     }
     if (height === undefined) {
-      found.push({ id: "modell-hoehe", label: "Höhe", text: "Trag die Höhe als Zahl ein." });
+      found.push({ id: "modell-hoehe", label: "Höhe", text: HEIGHT_ERROR });
     }
     found.push(...ownerProblems(owner, racks));
     state.save(found, () =>
@@ -248,7 +249,7 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
   const { place } = device;
   const [mount, setMount] = useState<Mount>({
     rack: place ? String(place.rack_id) : "",
-    unit: place ? String(place.unit) : null,
+    unit: place ? heText(place.unit) : null,
     side: place?.side ?? "vorn",
   });
   const cables = pluggedPorts(detail);
@@ -282,7 +283,7 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
       }
     >
       <p className="small field-wide">
-        Das Gerät ist {device.units} HE hoch, {device.half_depth ? "halbe" : "ganze"} Tiefe.
+        Das Gerät ist {heText(device.units)} HE hoch, {device.half_depth ? "halbe" : "ganze"} Tiefe.
         {device.linked &&
           (detail.syncs_room
             ? " Im IT-Bestand zieht es in denselben Raum um."

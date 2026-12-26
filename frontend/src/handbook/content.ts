@@ -3372,7 +3372,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "terms",
                 items: [
-                  ["Höheneinheit (HE)", "so wird die Höhe im Rack gezählt; HE 1 ist ganz unten"],
+                  [
+                    "Höheneinheit (HE)",
+                    "so wird die Höhe im Rack gezählt; HE 1 ist ganz unten. Halbe gehen auch: 12,5 heißt ab der oberen Hälfte von HE 12",
+                  ],
                   [
                     "ganze Tiefe",
                     "das Gerät belegt Vorder- und Rückseite, von der anderen Seite steht „Rückseite“ dabei",
@@ -3389,6 +3392,7 @@ export const AREAS: readonly Area[] = [
                   "Racks stehen nur in Räumen, die unter Standorte als Serverraum oder Etagenverteiler gekennzeichnet sind. Das macht, wer den IT-Bestand bearbeiten darf.",
                   "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen.",
                   "Tipp im Rack auf einen freien Platz, um dort ein Gerät anzulegen.",
+                  "Zum Umsetzen ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Mit dem Finger ziehst du am Griff links. Freie Plätze leuchten auf, „Rückgängig“ in der Meldung setzt es zurück.",
                 ],
               },
               {
@@ -3427,6 +3431,7 @@ export const AREAS: readonly Area[] = [
                   "Tipp auf einen Anschluss, um seinen Weg zu sehen, ihn zu verbinden oder zu beschriften, z. B. mit „Uplink“. „Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
                   "Unter „Geräteinfos“ trägst du Firmware, Wartung und eine Notiz ein, dazu die eigenen Felder. Eine Verwaltungsadresse wählst du, wenn du „Netz“ lesen darfst.",
                   "Dein Gerät darf auch in ein Rack, das jemand anderes pflegt.",
+                  "„Umsetzen“ am Gerät geht ohne Ziehen, auch in einen anderen Raum und auf halbe Höheneinheiten, z. B. 12,5. Im Rack rastet ein Gerät beim Ziehen immer auf ganzen ein.",
                 ],
               },
               {

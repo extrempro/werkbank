@@ -12,6 +12,7 @@ import { BulkBar } from "./BulkBar";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { Responsible, roomPlace } from "./parts";
 import { RackForm } from "./RackForm";
+import { heText } from "./layout";
 
 type Sort = "name" | "belegung" | "eingetragen";
 type Group = "raum" | "standort" | "bereich" | "zustaendig" | "keine";
@@ -204,7 +205,7 @@ export function RacksPage() {
               sort: "belegung",
               cell: (rack) => (
                 <>
-                  {rack.used} von {rack.units} HE
+                  {heText(rack.used)} von {rack.units} HE
                   <div className="cell-sub">
                     {rack.devices === 1 ? "1 Gerät" : `${rack.devices} Geräte`}
                   </div>

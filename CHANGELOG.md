@@ -4,8 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.333.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks:** Geräte in der Rackansicht ziehen, auch in ein anderes Rack im selben Raum (`modules/racks/rackDrag.ts`). Freie Plätze leuchten auf, „Rückgängig“ steht in der Meldung; `Feedback` kann dafür einen Knopf zeigen.
+- Halbe Höheneinheiten: Geräte dürfen z. B. bei HE 12,5 beginnen und 0,5 oder 1,5 HE hoch sein (Migration 0172). Vorgeschlagen werden weiter ganze.
+
 ### Geändert
 
+- `PUT /api/racks/geraete/{id}/platz` nimmt mit `before` den bisherigen Platz entgegen und lehnt ab (409), wenn das Gerät dort nicht mehr sitzt.
 - **Lizenzverwaltung › Abgleich mit Entra:** Code in eine Funktion je Regel aufgeteilt (`modules/licensing/deviations.py`), ohne geändertes Verhalten; neue Tests für jede Regel mit Schlüssel und Einzelheiten.
 - **IT-Bestand › Statistik:** Code in eine Funktion je Auswertung aufgeteilt (`modules/inventory/statistics.py`), ohne geändertes Verhalten; neue Tests zu Standorten, Arbeitsplätzen, Stellen, Ausmusterung, Verleih, Erneuerung und dem Abgleich mit NinjaOne und Zabbix.
 - **Dokumentation:** neuer Wegweiser durch den Code (`docs/module.md`: Module, wichtigste Dateien, Abhängigkeiten); Repository-Struktur in der Spec und Voraussetzungen in `CONTRIBUTING.md` (Python 3.14, Node.js 26) auf dem heutigen Stand.
