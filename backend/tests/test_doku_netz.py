@@ -89,6 +89,12 @@ def test_netz_refs_live_block_and_backlinks(db: Session, space: int, netz: dict[
         f"{BASE}/live-bausteine/daten", json={"kind": "dns", "zone": netz["zone"], "q": "mail"}
     ).json()
     assert [r["number"] for r in named["rows"]] == ["mail-gw"]
+    # Fester Wert für das Aussehen, Gesamtzahl und Link zur Zone
+    assert (named["rows"][0]["state"], named["rows"][0]["status"]) == (
+        "offen",
+        "noch nicht geprüft",
+    )
+    assert named["total"] == 1 and named["href"] == f"/bestand/netz/dns/{netz['zone']}"
     empty = ina.post(f"{BASE}/live-bausteine/daten", json={"kind": "dns"}).json()
     assert empty["rows"] is None and empty["note"]
     bad = ina.post(

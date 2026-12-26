@@ -15,7 +15,7 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -56,6 +56,7 @@ from werkbank.modules.doku.refs import (
     resolve,
     search,
 )
+from werkbank.modules.inventory.people import PersonLookup, get_person_lookup
 
 router = APIRouter(prefix="/api/doku")
 
@@ -431,12 +432,20 @@ class LiveOut(BaseModel):
     rows: list[dict[str, Any]] | None
     project: dict[str, Any] | None
     note: str
+    total: int
+    href: str
 
 
 @router.post("/live-bausteine/daten")
-def live_block(body: LiveIn, access: AccessDep, db: DbDep, settings: SettingsDep) -> LiveOut:
+def live_block(
+    body: LiveIn,
+    access: AccessDep,
+    db: DbDep,
+    settings: SettingsDep,
+    lookup: Annotated[PersonLookup, Depends(get_person_lookup)],
+) -> LiveOut:
     """Daten eines Live-Bausteins mit den Rechten der lesenden Person."""
-    out = live_data(_rights(access, db, settings), body.model_dump())
+    out = live_data(_rights(access, db, settings), body.model_dump(), lookup)
     return LiveOut(**out.as_dict())
 
 
