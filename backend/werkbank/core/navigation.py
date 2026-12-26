@@ -33,6 +33,7 @@ INVENTORY = (Role.INVENTORY_READER, Role.INVENTORY_EDITOR)
 SOFTWARE = (Role.SOFTWARE_READER, Role.SOFTWARE_MANAGER)
 LICENSES = (Role.LICENSE_READER, Role.LICENSE_MANAGER)
 NETZ = (Role.NETZ_READER, Role.NETZ_EDITOR)
+RACKS = (Role.RACKS_READER, Role.RACKS_EDITOR, Role.RACKS_ADMIN)
 EVERYONE: tuple[str, ...] = ()
 
 # Seite → Rollen (eine davon genügt; leer = alle Angemeldeten). Wie areasFor im Frontend.
@@ -86,6 +87,9 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/bestand/netz/netze": NETZ,
     "/bestand/netz/bereiche": (Role.NETZ_ADMIN,),
     "/bestand/netz/abgleich": NETZ,
+    "/bestand/racks": RACKS,
+    "/bestand/racks/geraete": RACKS,
+    "/bestand/racks/modelle": RACKS,
     "/bestand/stellen": INVENTORY,
     "/bestand/stellen/zusammenfuehrung": (Role.INVENTORY_EDITOR,),
     "/bestand/arbeitsplaetze": INVENTORY,

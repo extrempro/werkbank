@@ -8,6 +8,7 @@ function room(id: number, name: string, extra: Partial<Room> = {}): Room {
     id,
     name,
     description: "",
+    kind: "",
     x: 0,
     y: 0,
     w: 5,

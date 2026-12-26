@@ -3,7 +3,8 @@ import { errorText } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
-import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Feedback } from "../../components/Feedback";
+import { usePageMessage } from "../../components/nextMessage";
 import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
@@ -162,7 +163,7 @@ export function SubnetsPage() {
     query: "",
     hits: [],
   });
-  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [message, setMessage] = usePageMessage();
   const [created, setCreated] = useState<{ round: number; notice: string | null }>({
     round: 0,
     notice: null,

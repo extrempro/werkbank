@@ -1,0 +1,706 @@
+"""Racks & Kabel: Racks, Geräte, Anschlüsse, Modelle, Bereiche und Rechte."""
+
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from tests.test_admin_settings import HEADERS, settings_with_key
+from tests.test_auth import client_for, login_as, make_app
+from tests.xlsx_util import sheet_rows
+from werkbank.core.models import AuditLog, User
+from werkbank.core.permissions import levels_from_roles, roles_from_levels
+from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.db import get_sessionmaker
+from werkbank.modules.inventory.models import (
+    InventoryCity,
+    InventoryEvent,
+    InventoryFloor,
+    InventoryFloorPlan,
+    InventoryHardware,
+    InventoryKind,
+    InventoryPosition,
+    InventoryRoom,
+    InventorySection,
+    InventorySite,
+)
+from werkbank.modules.inventory.personnel_list import usage
+from werkbank.modules.network.models import NetArea, NetHost, NetSubnet
+from werkbank.modules.racks.bulk_api import move_position
+from werkbank.modules.racks.common import lock_racks
+from werkbank.modules.racks.models import (
+    Rack,
+    RackDevice,
+    RackField,
+    RackHistory,
+    RackModel,
+    RackPort,
+)
+from werkbank.modules.racks.places import in_the_way, top_units, used_units
+
+READER = ["Racks.Reader"]
+EDITOR = ["Racks.Reader", "Racks.Editor"]
+ADMIN = ["Racks.Reader", "Racks.Editor", "Racks.Admin"]
+STOCK = ["Bestand.Reader", "Bestand.Editor"]
+PREFIX = "RACKTEST"
+
+
+# --- ohne Datenbank -------------------------------------------------------------------------
+
+
+def test_levels() -> None:
+    assert levels_from_roles(EDITOR) == {"racks": 2}
+    assert roles_from_levels({"racks": 3}) == sorted(ADMIN)
+
+
+def test_places() -> None:
+    def device(unit: int, units: int, side: str, half: bool) -> RackDevice:
+        return RackDevice(name=f"{unit}", unit=unit, units=units, side=side, half_depth=half)
+
+    full = device(10, 2, "vorn", False)
+    front = device(5, 1, "vorn", True)
+    rows = [full, front]
+    assert used_units(rows) == 3 and top_units(rows) == 11 and top_units([]) == 0
+    # Ganze Tiefe belegt beide Seiten, auch angeschnitten
+    assert in_the_way(rows, 11, 1, "hinten", True) is full
+    assert in_the_way(rows, 9, 2, "hinten", False) is full
+    assert in_the_way(rows, 12, 1, "vorn", False) is None
+    # Halbe Tiefe: die andere Seite bleibt frei, aber nur für ein Gerät halber Tiefe
+    assert in_the_way(rows, 5, 1, "hinten", True) is None
+    assert in_the_way(rows, 5, 1, "vorn", True) is front
+    assert in_the_way(rows, 5, 1, "hinten", False) is front
+
+
+# --- mit Datenbank --------------------------------------------------------------------------
+
+
+def _clean(db: Session) -> None:
+    db.rollback()
+    for table in (RackHistory, RackDevice, Rack, RackField, NetHost, NetSubnet, NetArea):
+        db.execute(delete(table))
+    db.execute(delete(RackModel).where(RackModel.name.like(f"{PREFIX}%")))
+    db.execute(delete(InventoryHardware).where(InventoryHardware.name.like(f"{PREFIX}%")))
+    db.execute(delete(InventoryHardware).where(InventoryHardware.hostname.like(f"{PREFIX}%")))
+    db.execute(delete(InventoryPosition).where(InventoryPosition.number.like(f"{PREFIX}%")))
+    for city in db.scalars(select(InventoryCity).where(InventoryCity.name == PREFIX)).all():
+        sites = select(InventorySite.id).where(InventorySite.city_id == city.id)
+        sections = select(InventorySection.id).where(InventorySection.site_id.in_(sites))
+        floors = select(InventoryFloor.id).where(InventoryFloor.section_id.in_(sections))
+        db.execute(delete(InventoryRoom).where(InventoryRoom.floor_id.in_(floors)))
+        db.execute(delete(InventoryFloor).where(InventoryFloor.section_id.in_(sections)))
+        db.execute(delete(InventorySection).where(InventorySection.site_id.in_(sites)))
+        db.execute(delete(InventorySite).where(InventorySite.city_id == city.id))
+        db.delete(city)
+    db.execute(delete(InventoryKind).where(InventoryKind.name == PREFIX))
+    db.commit()
+
+
+class World:
+    """Etage mit Serverraum, Verteiler und Büro, dazu ein Client mit Kurzformen."""
+
+    def __init__(self, db: Session, client: TestClient) -> None:
+        self.db, self.client = db, client
+        city = InventoryCity(name=PREFIX)
+        db.add(city)
+        db.flush()
+        site = InventorySite(city_id=city.id, name="Standort A")
+        db.add(site)
+        db.flush()
+        section = InventorySection(site_id=site.id, name="Gebäude A")
+        db.add(section)
+        db.flush()
+        floor = InventoryFloor(section_id=section.id, name="UG")
+        db.add(floor)
+        db.flush()
+        self.floor = floor.id
+        self.rooms = {}
+        for name, kind in (("Server", "serverraum"), ("Verteiler", "verteiler"), ("Büro", "")):
+            room = InventoryRoom(floor_id=floor.id, name=name, kind=kind, x=1, y=1, w=9, h=9)
+            db.add(room)
+            db.flush()
+            self.rooms[name] = room.id
+        db.commit()
+
+    def send(self, method: str, path: str, body: Any = None, code: int = 200) -> Any:
+        url = path if path.startswith("/api") else f"/api/racks{path}"
+        response = self.client.request(method, url, json=body, headers=HEADERS)
+        assert response.status_code == code, (method, path, response.status_code, response.text)
+        if response.headers["content-type"].startswith("application/json"):
+            return response.json()
+        return response.content
+
+    def login(self, roles: list[str], oid: str = "rack-pflege") -> None:
+        login_as(self.client, roles, oid=oid)
+
+    def model(self, kind: str) -> int:
+        """Eins der mitgelieferten Modelle dieser Art."""
+        query = select(RackModel.id).where(RackModel.kind == kind).order_by(RackModel.id)
+        return int(self.db.scalars(query).all()[0])
+
+    def rack(self, name: str = "A1", room: str = "Server", **more: Any) -> int:
+        body = {"room_id": self.rooms[room], "name": name, "units": 42, **more}
+        return int(self.send("post", "/rack", body)["id"])
+
+    def device(self, name: str, kind: str = "server", code: int = 200, **more: Any) -> Any:
+        body = {"name": name, "model_id": self.model(kind), **more}
+        return self.send("post", "/geraete", body, code).get("id")
+
+    def hardware(self, name: str, **more: Any) -> InventoryHardware:
+        kind = self.db.scalars(select(InventoryKind).where(InventoryKind.name == PREFIX)).first()
+        if kind is None:
+            kind = InventoryKind(name=PREFIX)
+            self.db.add(kind)
+            self.db.flush()
+        row = InventoryHardware(kind_id=kind.id, name=f"{PREFIX} {name}", hostname=name, **more)
+        self.db.add(row)
+        self.db.commit()
+        return row
+
+    def position(self, number: str) -> int:
+        row = InventoryPosition(number=f"{PREFIX}-{number}", name="Netzwerk", person_text="Ina B.")
+        self.db.add(row)
+        self.db.commit()
+        return row.id
+
+    def user(self, oid: str) -> str:
+        found = self.db.scalars(select(User.id).where(User.entra_oid == f"test:{oid}")).one()
+        return str(found)
+
+    def areas(self) -> tuple[int, int]:
+        """Bereiche A (für „rack-a“, nur Leser) und B (für niemanden); danach ist A dran."""
+        self.login(READER, "rack-a")
+        self.login(["Netz.Reader", "Netz.Editor", "Netz.Admin"], "rack-netz")
+        grants = [{"user_id": self.user("rack-a")}]
+        body: dict[str, Any] = {"name": "A", "grants": grants}
+        self.send("post", "/api/netz/bereiche", body, 201)
+        areas = self.send("post", "/api/netz/bereiche", {"name": "B"}, 201)["areas"]
+        ids = {area["name"]: area["id"] for area in areas}
+        return ids["A"], ids["B"]
+
+
+@pytest.fixture
+def world(migrated_db: None, db_session: Session, tmp_path: Path) -> Iterator[World]:
+    _clean(db_session)
+    yield World(db_session, client_for(make_app(settings_with_key(tmp_path))))
+    _clean(db_session)
+
+
+@pytest.mark.db
+def test_who_may_what(world: World) -> None:
+    world.login(ADMIN)
+    rack = world.rack()
+    device = world.device("SRV-1", place={"rack_id": rack, "unit": 1})
+    group = world.send("get", f"/geraete/{device}")["ports"][0]
+    port, model = group["ports"][0]["id"], world.model("server")
+    rack_body = {"room_id": world.rooms["Server"], "name": "X", "units": 10}
+    model_body = {"name": f"{PREFIX} Neu", "kind": "server"}
+    device_body = {"name": "SRV-1", "kind": "server", "units": 1}
+    field = world.send("post", "/felder", {"name": "Support-Nummer", "kinds": ["server"]})["id"]
+    writes: list[tuple[str, str, Any]] = [
+        ("post", "/rack", rack_body),
+        ("put", f"/rack/{rack}", rack_body),
+        ("delete", f"/rack/{rack}", None),
+        ("post", "/geraete", {"name": "SRV-2", "model_id": model}),
+        ("put", f"/geraete/{device}", device_body),
+        ("put", f"/geraete/{device}/platz", {"place": None}),
+        ("put", f"/geraete/{device}/infos", {"note": "x"}),
+        ("put", f"/geraete/{device}/anschluesse", {"groups": []}),
+        ("put", f"/anschluesse/{port}", {"label": "x"}),
+        ("delete", f"/geraete/{device}", None),
+        ("post", "/modelle", model_body),
+        ("get", "/auswahl/stellen?q=ab", None),
+        ("get", "/auswahl/hardware?q=ab", None),
+        ("get", "/auswahl/adressen?q=ab", None),
+        ("post", "/bulk/preview", {"ids": [rack], "action": "loeschen"}),
+        ("post", "/bulk/apply", {"ids": [rack], "action": "loeschen"}),
+        ("post", "/geraete/bulk/preview", {"ids": [device], "action": "loeschen"}),
+        ("post", "/geraete/bulk/apply", {"ids": [device], "action": "loeschen"}),
+    ]
+    manage: list[tuple[str, str, Any]] = [
+        ("put", f"/modelle/{model}", model_body),
+        ("delete", f"/modelle/{model}", None),
+        ("post", "/felder", {"name": "Neu", "kinds": ["server"]}),
+        ("put", f"/felder/{field}", {"name": "Neu", "kinds": ["server"]}),
+        ("delete", f"/felder/{field}", None),
+    ]
+    reads: list[tuple[str, str, Any]] = [
+        ("get", "", None),
+        ("get", f"/raum/{world.rooms['Server']}", None),
+        ("get", f"/rack/{rack}/verlauf", None),
+        ("get", "/geraete", None),
+        ("get", f"/geraete/{device}", None),
+        ("get", f"/geraete/{device}/verlauf", None),
+        ("get", "/hardware/1", None),
+        ("get", "/modelle", None),
+        ("post", "/export", {"ids": None}),
+        ("post", "/geraete/export", {"ids": None}),
+    ]
+    # „Pflegen“ ändert weder Modelle noch eigene Felder
+    world.login(EDITOR, "rack-editor")
+    for method, path, body in manage:
+        world.send(method, path, body, 403)
+    world.login(READER, "rack-leser")
+    for method, path, body in writes + manage:
+        world.send(method, path, body, 403)
+    for method, path, body in reads:
+        world.send(method, path, body)
+    data = world.send("get", "")
+    assert not data["can_create"] and not data["can_manage"] and not data["racks"][0]["can_edit"]
+    # Andere Rechte helfen nicht, auch nicht „Netz“ mit Verwalten
+    world.login([*STOCK, "Netz.Reader", "Netz.Editor", "Netz.Admin"], "rack-fremd")
+    floor = f"/etage/{world.floor}"
+    plans: list[tuple[str, str, Any]] = [("get", floor, None), ("get", f"{floor}/plan", None)]
+    for method, path, body in writes + manage + reads + plans:
+        world.send(method, path, body, 403)
+    world.db.expire_all()
+    assert world.db.scalars(select(Rack.name)).all() == ["A1"]
+    assert world.db.scalars(select(RackDevice.name)).all() == ["SRV-1"]
+
+
+@pytest.mark.db
+def test_racks_only_in_technical_rooms(world: World) -> None:
+    world.login([*EDITOR, *STOCK])
+    body = {"room_id": world.rooms["Büro"], "name": "A1", "units": 42}
+    world.send("post", "/rack", body, 422)
+    rack = world.rack()
+    # Gleicher Name: im selben Raum nicht, in einem anderen schon
+    world.send("post", "/rack", {**body, "room_id": world.rooms["Server"], "name": "a1"}, 409)
+    world.rack("A1", "Verteiler")
+    server = f"/api/inventory/rooms/{world.rooms['Server']}"
+    room = {"name": "Server", "x": 1, "y": 1, "w": 9, "h": 9}
+    world.send("put", server, {**room, "kind": ""}, 409)
+    world.send("put", server, {**room, "kind": "lager"}, 422)
+    # Ohne Angabe bleibt die Art, etwa beim Verschieben im Grundriss
+    floor = world.send("put", server, room)
+    assert {r["name"]: r["kind"] for r in floor["rooms"]}["Server"] == "serverraum"
+    world.send("delete", server, None, 409)
+    # Das Büro taucht für Racks nicht auf
+    names = [room["name"] for room in world.send("get", "")["rooms"]]
+    assert names == ["Server", "Verteiler"]
+    world.send("get", f"/raum/{world.rooms['Büro']}", None, 404)
+    world.send("delete", f"/rack/{rack}")
+    world.send("put", server, {**room, "kind": ""})
+    world.send("delete", server)
+
+
+@pytest.mark.db
+def test_mounting(world: World) -> None:
+    world.login(EDITOR)
+    rack = world.rack(units=10)
+    first = world.device("SRV-1", place={"rack_id": rack, "unit": 3})
+    for unit, code in ((3, 409), (11, 409), (0, 422), (4, 200)):
+        world.device(f"SRV-X{unit}", place={"rack_id": rack, "unit": unit}, code=code)
+    # Fehlgeschlagenes hinterlässt nichts
+    assert world.db.scalar(select(func.count()).select_from(RackDevice)) == 2
+    # Zwei Patchfelder teilen sich eine Höheneinheit, vorn und hinten
+    front = {"rack_id": rack, "unit": 9, "side": "vorn"}
+    panel = world.device("PF-1", "patchfeld", place=front)
+    world.device("PF-2", "patchfeld", code=409, place=front)
+    world.device("PF-2", "patchfeld", place={**front, "side": "hinten"})
+    # Name ist im ganzen Bestand der Racks eindeutig, ohne Groß- und Kleinschreibung
+    world.device("srv-1", code=409)
+    # Größer geht nur, wenn der Platz reicht (HE 4 ist belegt)
+    base = {"name": "SRV-1", "kind": "server"}
+    world.send("put", f"/geraete/{first}", {**base, "units": 2}, 409)
+    world.send("put", f"/geraete/{first}/platz", {"place": {"rack_id": rack, "unit": 1}})
+    world.send("put", f"/geraete/{first}", {**base, "units": 3})
+    # Tiefer geht nicht, solange auf der anderen Seite etwas sitzt
+    full = {"name": "PF-1", "kind": "patchfeld", "units": 1, "half_depth": False}
+    world.send("put", f"/geraete/{panel}", full, 409)
+    view = world.send("get", f"/raum/{world.rooms['Server']}")["racks"][0]
+    assert view["rack"]["used"] == 5 and view["rack"]["devices"] == 4
+    assert [d["unit"] for d in view["devices"]] == [9, 9, 4, 1]
+    # Kleiner als der oberste Einbau wird das Rack nicht, und löschen geht nur leer
+    body = {"room_id": world.rooms["Server"], "name": "A1", "units": 8}
+    world.send("put", f"/rack/{rack}", body, 409)
+    world.send("put", f"/rack/{rack}", {**body, "units": 9})
+    world.send("delete", f"/rack/{rack}", None, 409)
+    world.send("put", f"/geraete/{first}/platz", {"place": None})
+    assert world.send("get", f"/geraete/{first}")["device"]["place"] is None
+    actions = [item["action"] for item in world.send("get", f"/geraete/{first}/verlauf")]
+    assert actions == ["geaendert", "geaendert", "geaendert", "angelegt"]
+
+
+@pytest.mark.db
+def test_areas(world: World) -> None:
+    world.login(EDITOR)
+    loose = world.device("OHNE")
+    a, b = world.areas()
+    # „Pflegen“ allein reicht mit Bereichen nicht mehr
+    world.login(EDITOR)
+    world.device("SRV-0", code=403)
+    world.send("delete", f"/geraete/{loose}", None, 403)
+    world.login(ADMIN, "rack-admin")
+    rack = world.rack(area_id=b)
+    foreign = world.device("FREMD", area_id=b, place={"rack_id": rack, "unit": 1})
+    # A ist nur Leser, pflegt aber ihren Bereich
+    world.login(READER, "rack-a")
+    data = world.send("get", "")
+    assert data["can_create"] and not data["without_area"]
+    assert [area["name"] for area in data["own_areas"]] == ["A"]
+    world.device("SRV-1", code=422)  # ohne Bereich
+    world.device("SRV-1", code=403, area_id=b)
+    # Eigenes Gerät darf in ein fremdes Rack
+    own = world.device("SRV-1", area_id=a, place={"rack_id": rack, "unit": 5})
+    body = {"name": "SRV-1", "kind": "server", "units": 1}
+    world.send("put", f"/geraete/{own}", {**body, "area_id": b}, 403)
+    world.send("put", f"/geraete/{own}", {**body, "area_id": None}, 422)
+    port = world.send("get", f"/geraete/{foreign}")["ports"][0]["ports"][0]["id"]
+    for method, path, payload in (
+        ("put", f"/geraete/{foreign}/platz", {"place": None}),
+        ("put", f"/geraete/{foreign}/infos", {}),
+        ("put", f"/geraete/{foreign}/anschluesse", {"groups": []}),
+        ("put", f"/anschluesse/{port}", {"label": "x"}),
+        ("delete", f"/geraete/{foreign}", None),
+        ("delete", f"/rack/{rack}", None),
+    ):
+        world.send(method, path, payload, 403)
+    change = {"ids": [own, foreign, 999_999], "action": "ausbauen"}
+    preview = world.send("post", "/geraete/bulk/preview", change)
+    assert preview["affected"] == 1 and len(preview["groups"]) == 3
+    result = world.send("post", "/geraete/bulk/apply", change)
+    assert result["affected"] == 1 and result["skipped"] == 2
+    # Der Bereich lässt sich erst löschen, wenn nichts mehr dazugehört
+    world.login(["Netz.Admin"], "rack-netz")
+    world.send("delete", f"/api/netz/bereiche/{b}", None, 409)
+    counts = {x["name"]: x["racks"] for x in world.send("get", "/api/netz/bereiche")["areas"]}
+    assert counts == {"A": 1, "B": 2}
+
+
+@pytest.mark.db
+def test_linked_hardware(world: World) -> None:
+    stock = world.hardware("srv-01", serial="SN-1", inventory_no=f"{PREFIX}-1", note="geheim")
+    taken = world.hardware("nb-01", serial="SN-2", position_id=world.position("1"))
+    world.login(EDITOR)
+    rack = world.rack()
+    # Zur Wahl steht nur, was niemandem gehört
+    assert [x["label"] for x in world.send("get", "/auswahl/hardware?q=-01")] == ["srv-01"]
+    world.device("NB", code=409, hardware_id=taken.id)
+    world.device("NB", code=409, hardware_id=2_000_000_000)
+    place = {"rack_id": rack, "unit": 1}
+    device = world.device("SRV-1", hardware_id=stock.id, serial="falsch", place=place)
+    world.device("SRV-2", code=409, hardware_id=stock.id)
+    assert world.send("get", "/auswahl/hardware?q=srv-01") == []
+    # Der Raum gilt auch im Bestand, mit Eintrag im Verlauf
+    world.db.expire_all()
+    assert stock.room_id == world.rooms["Server"]
+    texts = world.db.scalars(
+        select(InventoryEvent.text).where(InventoryEvent.hardware_id == stock.id)
+    ).all()
+    assert len(texts) == 1 and "Rack A1" in texts[0]
+    seen = world.send("get", f"/geraete/{device}")
+    assert seen["hardware"]["serial"] == "SN-1" and seen["serial"] == ""
+    assert seen["hardware"]["link"] is None and seen["hardware"]["note"] == ""
+    assert seen["hardware"]["inventory_no"] == "" and seen["device"]["hints"] == []
+    world.login([*EDITOR, "Bestand.Reader"], "rack-bestand")
+    more = world.send("get", f"/geraete/{device}")["hardware"]
+    assert more["note"] == "geheim" and more["link"] == f"/bestand/hardware/{stock.id}"
+    assert world.send("get", f"/hardware/{stock.id}")["device_id"] == device
+    # Rack zieht um: der Raum im Bestand zieht mit
+    body = {"room_id": world.rooms["Verteiler"], "name": "A1", "units": 42}
+    world.send("put", f"/rack/{rack}", body)
+    world.db.expire_all()
+    assert stock.room_id == world.rooms["Verteiler"]
+    # Inzwischen vergeben: Hinweis ohne Namen, und der Bestand bleibt unberührt
+    stock.position_id = world.position("2")
+    world.db.commit()
+    body = {**body, "room_id": world.rooms["Server"]}
+    world.send("put", f"/rack/{rack}", body)
+    world.db.expire_all()
+    assert stock.room_id == world.rooms["Verteiler"]
+    hints = world.send("get", "/geraete")["devices"][0]["hints"]
+    assert hints == ["Im IT-Bestand inzwischen vergeben."]
+    # Ab jetzt könnte der Name dort sagen, wer es hat: ohne Bestand-Recht nur noch die Nummer
+    stock.hostname = "nb-beispiel"
+    world.db.commit()
+    world.login(EDITOR)
+    seen = world.send("get", f"/geraete/{device}")["hardware"]
+    assert (seen["label"], seen["serial"]) == (f"Gerät Nr. {stock.id}", "")
+    assert "SN-1" not in str(sheet_rows(world.send("post", "/geraete/export", {})))
+    world.login([*EDITOR, "Bestand.Reader"], "rack-bestand")
+    assert world.send("get", f"/geraete/{device}")["hardware"]["serial"] == "SN-1"
+    assert "SN-1" in str(sheet_rows(world.send("post", "/geraete/export", {})))
+
+
+@pytest.mark.db
+def test_new_in_inventory_too(world: World) -> None:
+    world.hardware("alt", serial="SN-9")
+    kind = world.db.scalars(select(InventoryKind.id).where(InventoryKind.name == PREFIX)).one()
+    more: dict[str, Any] = {"inventory": {"kind_id": kind}, "serial": "SN-10"}
+    world.login(EDITOR)
+    world.device(f"{PREFIX}-S1", code=403, **more)
+    assert world.send("get", "/auswahl/bestand-arten") == []
+    world.login([*EDITOR, *STOCK], "rack-bestand")
+    rack = world.rack()
+    # Doppelte Seriennummer: nichts entsteht
+    world.device(f"{PREFIX}-S1", code=409, inventory={"kind_id": kind}, serial="SN-9")
+    place = {"rack_id": rack, "unit": 1}
+    device = world.device(f"{PREFIX}-S1", place=place, **more)
+    # Kein Platz: auch im Bestand bleibt nichts zurück
+    world.device(f"{PREFIX}-S2", code=409, place=place, inventory={"kind_id": kind})
+    rows = world.db.scalars(
+        select(InventoryHardware).where(InventoryHardware.hostname.like(f"{PREFIX}%"))
+    ).all()
+    assert [(row.hostname, row.serial, row.room_id) for row in rows] == [
+        (f"{PREFIX}-S1", "SN-10", world.rooms["Server"])
+    ]
+    assert world.send("get", f"/geraete/{device}")["hardware"]["id"] == rows[0].id
+
+
+@pytest.mark.db
+def test_ports(world: World) -> None:
+    world.login(EDITOR)
+    device = world.device("SW-1", "switch")
+    path = f"/geraete/{device}/anschluesse"
+    groups = world.send("get", f"/geraete/{device}")["ports"]
+    assert [(g["kind"], g["prefix"], g["side"], len(g["ports"])) for g in groups] == [
+        ("kupfer", "", "vorn", 48),
+        ("lwl", "SFP", "vorn", 4),
+        ("strom", "Netzteil", "hinten", 2),
+    ]
+    sfp = groups[1]
+    assert sfp["ports"][0]["name"] == "SFP 1"
+    port = sfp["ports"][0]["id"]
+    world.send("put", f"/anschluesse/{port}", {"label": " Uplink\n"})
+    # Umbenennen, vergrößern, eigene Art; Kennung und Beschriftung bleiben
+    wanted = [
+        {"id": sfp["id"], "kind": "LWL", "prefix": "Port", "count": 6, "side": "hinten"},
+        {"kind": "Konsole", "prefix": "Konsole", "count": 1},
+    ]
+    world.send("put", path, {"groups": wanted})
+    after = world.send("get", f"/geraete/{device}")["ports"]
+    assert [g["kind"] for g in after] == ["lwl", "Konsole"]
+    first = after[0]["ports"][0]
+    assert (first["id"], first["name"], first["label"]) == (port, "Port 1", "Uplink")
+    assert len(after[0]["ports"]) == 6
+    for bad, code in (
+        ([{"kind": "lwl", "count": 1}, {"kind": "strom", "count": 1}], 422),
+        ([{"kind": "lwl", "count": 97}], 422),
+        ([{"kind": "\n", "count": 1}], 422),
+        ([{"id": 999_999, "kind": "lwl", "count": 1}], 422),
+        ([wanted[0], {**wanted[0], "prefix": "B"}], 422),
+    ):
+        world.send("put", path, {"groups": bad}, code)
+    # Anschlüsse eines anderen Geräts lassen sich nicht herüberholen
+    other = world.device("SW-2", "switch")
+    world.send("put", f"/geraete/{other}/anschluesse", {"groups": [wanted[0]]}, 422)
+    changes = world.send("get", f"/geraete/{device}/verlauf")[1]["changes"]
+    assert changes == [{"feld": "Anschluss SFP 1", "vorher": "", "nachher": "Uplink"}]
+    # Fallen beschriftete Anschlüsse weg, steht das im Verlauf
+    world.send("put", path, {"groups": [{"kind": "lwl", "prefix": "Port", "count": 6}]})
+    changes = world.send("get", f"/geraete/{device}/verlauf")[0]["changes"]
+    assert {"feld": "Anschluss Port 1", "vorher": "Uplink", "nachher": ""} in changes
+    world.send("put", f"/anschluesse/{port}", {"label": "x"}, 404)
+
+
+@pytest.mark.db
+def test_infos_and_fields(world: World) -> None:
+    subnet = NetSubnet(cidr="10.0.0.0/24", version=4, name="Verwaltung")
+    world.db.add(subnet)
+    world.db.flush()
+    host = NetHost(subnet_id=subnet.id, address="10.0.0.5", name="srv-1")
+    world.db.add(host)
+    world.db.commit()
+    world.login(ADMIN)
+    text = world.send("post", "/felder", {"name": "Support-Nummer", "kinds": ["server"]})["id"]
+    day = {"name": "Batterietausch", "type": "datum", "kinds": ["server", "usv"]}
+    dated = world.send("post", "/felder", day)["id"]
+    for name in ("Admin-Passwort", "PIN", "SNMP Community", "API-Key"):
+        world.send("post", "/felder", {"name": name, "kinds": ["server"]}, 422)
+    world.send("post", "/felder", {**day, "name": "BATTERIETAUSCH"}, 409)
+    device = world.device("SRV-1")
+    path = f"/geraete/{device}/infos"
+    info = {
+        "firmware": "1.2",
+        "maintenance_until": "2027-02-15",
+        "note": "vertraulich",
+        "fields": {str(text): "S-1", str(dated): "2026-01-31"},
+    }
+    # Adressen sieht und setzt nur, wer „Netz“ lesen darf
+    world.send("get", "/auswahl/adressen?q=10.0", None, 403)
+    world.send("put", path, {**info, "host_id": host.id}, 403)
+    world.login([*ADMIN, "Netz.Reader"], "rack-netzleser")
+    assert world.send("get", "/auswahl/adressen?q=10.0")[0]["id"] == host.id
+    world.send("put", path, {**info, "host_id": host.id})
+    assert world.send("get", f"/geraete/{device}")["address"]["address"] == "10.0.0.5"
+    assert "10.0.0.5" in str(world.send("get", f"/geraete/{device}/verlauf"))
+    world.login(ADMIN)
+    seen = world.send("get", f"/geraete/{device}")
+    assert seen["address"] is None and not seen["can_see_addresses"]
+    assert "10.0.0.5" not in str(world.send("get", f"/geraete/{device}/verlauf"))
+    assert seen["firmware_on"] == now_utc().date().isoformat()
+    assert {f["name"]: f["value"] for f in seen["fields"]} == {
+        "Support-Nummer": "S-1",
+        "Batterietausch": "2026-01-31",
+    }
+    # Speichern ohne „Netz“ lässt die Adresse stehen
+    world.send("put", path, {**info, "firmware": ""})
+    world.db.expire_all()
+    row = world.db.get_one(RackDevice, device)
+    assert row.host_id == host.id and row.firmware_on is None
+    world.send("put", path, {"fields": {str(dated): "gestern"}}, 422)
+    world.send("put", path, {"fields": {"999999": "x"}}, 409)
+    # Typ bleibt, solange Werte da sind; mit dem Feld gehen seine Werte
+    world.send("put", f"/felder/{dated}", {**day, "type": "text"}, 409)
+    world.send("delete", f"/felder/{dated}")
+    world.db.expire_all()
+    assert row.fields == {str(text): "S-1"}
+    panel = world.device("PF-1", "patchfeld")
+    world.send("put", f"/geraete/{panel}/infos", {"firmware": "1"}, 422)
+    world.send("put", f"/geraete/{panel}/infos", {"note": "ok"})
+    # Notizen stehen im Audit-Log nur mit ihrer Länge
+    query = select(AuditLog).where(AuditLog.object_id == str(device), AuditLog.module == "racks")
+    assert "vertraulich" not in str([entry.details for entry in world.db.scalars(query)])
+
+
+@pytest.mark.db
+def test_models(world: World) -> None:
+    world.login(EDITOR)
+    ports = [{"kind": "kupfer", "count": 8}, {"kind": "strom", "prefix": "N", "count": 1}]
+    body: dict[str, Any] = {"name": f"{PREFIX} Klein", "kind": "switch", "ports": ports}
+    world.send("post", "/modelle", {**body, "ports": [ports[0], ports[0]]}, 422)
+    world.send("post", "/modelle", body)
+    world.send("post", "/modelle", {**body, "name": body["name"].lower()}, 409)
+    # Neues Modell gleich beim Gerät
+    new = {**body, "name": f"{PREFIX} Neu", "units": 2, "half_depth": True}
+    device = world.send("post", "/geraete", {"name": "SW-1", "new_model": new})["id"]
+    seen = world.send("get", f"/geraete/{device}")
+    assert seen["device"]["units"] == 2 and seen["device"]["model"] == f"{PREFIX} Neu"
+    assert [len(group["ports"]) for group in seen["ports"]] == [8, 1]
+    world.send("post", "/geraete", {"name": "SW-2"}, 422)
+    # Modell ändern oder löschen ändert vorhandene Geräte nicht
+    world.login(ADMIN, "rack-admin")
+    models = {m["name"]: m["id"] for m in world.send("get", "/modelle")["models"]}
+    path = f"/modelle/{models[f'{PREFIX} Neu']}"
+    world.send("put", path, {**new, "units": 4, "ports": []})
+    world.send("delete", path)
+    assert world.send("get", f"/geraete/{device}")["device"]["units"] == 2
+
+
+@pytest.mark.db
+def test_floor_plan_without_people(world: World) -> None:
+    world.login(READER)
+    world.send("get", f"/etage/{world.floor}", None, 404)
+    plan = InventoryFloorPlan(floor_id=world.floor, content_type="image/png", data=b"bild")
+    plan.etag, plan.width, plan.height = "e", 10, 10
+    world.db.add(plan)
+    other = InventoryFloor(
+        section_id=world.db.get_one(InventoryFloor, world.floor).section_id, name="1. OG"
+    )
+    world.db.add(other)
+    world.db.commit()
+    seen = world.send("get", f"/etage/{world.floor}")
+    # Nur Technikräume, das Büro nicht
+    assert [room["name"] for room in seen["rooms"]] == ["Server", "Verteiler"]
+    assert "Büro" not in str(seen) and "people" not in str(seen)
+    assert world.send("get", f"/etage/{world.floor}/plan") == b"bild"
+    # Etagen ohne Technikraum gehen diesen Bereich nichts an
+    world.send("get", f"/etage/{other.id}", None, 404)
+    world.send("get", f"/etage/{other.id}/plan", None, 404)
+
+
+@pytest.mark.db
+def test_bulk_export_and_positions(world: World) -> None:
+    old, new = world.position("ALT"), world.position("NEU")
+    world.login(ADMIN)
+    empty = world.rack("LEER", position_id=old)
+    full = world.rack("VOLL")
+    device = world.device("SRV-1", position_id=old, place={"rack_id": full, "unit": 1})
+    panel = world.device("PF-1", "patchfeld")
+    # Namen ohne Konto sieht nur, wer im Bestand liest
+    assert "Ina B." not in str(world.send("get", "/geraete"))
+    until = {"ids": [device, panel], "action": "wartung", "until": "2027-01-01"}
+    preview = world.send("post", "/geraete/bulk/preview", until)
+    assert preview["affected"] == 1 and preview["samples"][0]["after"] == "01.01.2027"
+    assert world.send("post", "/geraete/bulk/apply", until)["skipped"] == 1
+    rows = sheet_rows(world.send("post", "/geraete/export", {"ids": None}))
+    assert rows[0][0] == "Gerät" and {row[0] for row in rows[1:]} == {"SRV-1", "PF-1"}
+    assert len(sheet_rows(world.send("post", "/export", {"ids": [full]}))) == 2
+    used = usage(world.db, {old})[old]
+    assert used.racks == 2 and "Racks" in used.blocker
+    world.db.rollback()
+    person = world.db.scalars(select(User).where(User.entra_oid == "test:rack-pflege")).one()
+    actor = CurrentUser(
+        user_id=person.id,
+        display_name="Ina Beispiel",
+        email="ina@example.com",
+        roles=tuple(ADMIN),
+        session_id=uuid.uuid4(),
+        expires_at=now_utc(),
+        authenticated_at=now_utc(),
+    )
+    move_position(world.db, actor, old, new)
+    world.db.commit()
+    assert usage(world.db, {old})[old].blocker == ""
+    assert usage(world.db, {new})[new].racks == 2
+    world.db.rollback()
+    gone = {"ids": [empty, full], "action": "loeschen"}
+    assert world.send("post", "/bulk/preview", gone)["affected"] == 1
+    assert world.send("post", "/bulk/apply", gone)["skipped"] == 1
+    assert world.db.scalars(select(Rack.name)).all() == ["VOLL"]
+    world.send("post", "/geraete/bulk/apply", {"ids": [device, panel], "action": "loeschen"})
+    assert world.db.scalar(select(func.count()).select_from(RackPort)) == 0
+
+
+@pytest.mark.db
+def test_rights_come_before_the_lock(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Wer nichts darf, wartet nicht; wer darf, wartet nur begrenzt."""
+    world.login(EDITOR)
+    rack = world.rack()
+    device = world.device("SRV-1")
+    monkeypatch.setattr(lock_racks, "__defaults__", (1,))
+    body = {"room_id": world.rooms["Server"], "name": "A2", "units": 42}
+    with get_sessionmaker()() as other:
+        lock_racks(other)
+        world.login(READER, "rack-liest")
+        world.send("post", "/rack", body, 403)
+        world.send("put", f"/rack/{rack}", body, 403)
+        world.send("put", f"/geraete/{device}/platz", {"place": None}, 403)
+        world.send("post", "/modelle", {"name": "X", "kind": "usv"}, 403)
+        bulk = {"ids": [device], "action": "loeschen"}
+        world.send("post", "/geraete/bulk/apply", bulk, 403)
+        world.login(EDITOR)
+        world.send("post", "/rack", body, 503)
+        other.rollback()
+    world.send("post", "/rack", body)
+
+
+@pytest.mark.db
+def test_long_note_and_odd_letters(world: World) -> None:
+    world.login(ADMIN)
+    device = world.device("SRV-1")
+    for end in ("alt", "neu"):
+        world.send("put", f"/geraete/{device}/infos", {"note": "x" * 1200 + end})
+    entries = world.send("get", f"/geraete/{device}/verlauf")
+    assert len(entries) == 3 and "1203 Zeichen" in entries[0]["changes"][0]["nachher"]
+    # Diese Buchstaben schreibt die Datenbank anders klein als Python
+    for name in ("\u0130", "\u039f\u0394\u039f\u03a3"):
+        world.send("post", "/felder", {"name": name, "kinds": ["usv"]})
+        world.send("post", "/felder", {"name": name, "kinds": ["usv"]}, 409)
+    # Breite Buchstaben und unsichtbare Zeichen ändern nichts am Sinn
+    for name in ("\uff30asswort", "Kennwo\u00adrt", "PSK", "PW1", "WLAN-Key", "Login"):
+        world.send("post", "/felder", {"name": name, "kinds": ["usv"]}, 422)
+
+
+@pytest.mark.db
+def test_address_number_is_not_guessable(world: World) -> None:
+    subnet = NetSubnet(cidr="10.0.0.0/24", version=4, name="Verwaltung")
+    world.db.add(subnet)
+    world.db.flush()
+    host = NetHost(subnet_id=subnet.id, address="10.0.0.5", name="verwaltung")
+    world.db.add(host)
+    world.db.commit()
+    world.login([*EDITOR, "Netz.Reader"])
+    device = world.device("SRV-1")
+    world.send("put", f"/geraete/{device}/infos", {"host_id": host.id})
+    world.login(EDITOR)
+    for guess in (host.id, host.id + 1):
+        world.send("put", f"/geraete/{device}/infos", {"host_id": guess}, 403)
+    world.send("put", f"/geraete/{device}/infos", {"firmware": "1"})
+    world.db.expire_all()
+    assert world.db.get_one(RackDevice, device).host_id == host.id

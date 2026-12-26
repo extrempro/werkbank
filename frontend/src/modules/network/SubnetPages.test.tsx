@@ -237,6 +237,7 @@ describe("IP-Adressen", () => {
       "GET /api/netz/netze": {
         ...list,
         subnets: [printers],
+        racks: 0,
         own_areas: [],
         can_create: false,
         can_firewall: false,
@@ -402,6 +403,7 @@ describe("Bereiche", () => {
         name: "Haustechnik",
         note: "",
         subnets: 1,
+        racks: 0,
         grants: [
           {
             kind: "person",
@@ -416,6 +418,7 @@ describe("Bereiche", () => {
       },
     ],
     unassigned: 2,
+    unassigned_racks: 1,
     people: [{ id: "u1", oid: "test:tom", name: "Tom Muster" }],
     profiles: [{ id: 3, name: "Technik" }],
   };
@@ -424,8 +427,8 @@ describe("Bereiche", () => {
     serve({ "GET /api/netz/bereiche": areas });
     render(<NetAreasPage />);
     await screen.findByRole("button", { name: "Haustechnik" });
-    expect(screen.getByText(/2 Netze gehören zu keinem Bereich/)).toBeTruthy();
-    expect(screen.getByText("ohne Recht „Netz“, wirkt nicht")).toBeTruthy();
+    expect(screen.getByText(/Zu keinem Bereich gehören: 2 Netze, 1 Rack oder Gerät/)).toBeTruthy();
+    expect(screen.getByText("ohne Recht „Netz“ oder „Racks & Kabel“, wirkt nicht")).toBeTruthy();
   });
 
   it("sagt beim ersten Bereich, was sich an „Pflegen“ ändert, und speichert Freigaben", async () => {

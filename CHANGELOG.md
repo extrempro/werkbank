@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.331.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks:** Racks in Serverräumen und Etagenverteilern mit Vorder- und Rückansicht, Geräte mit Anschlüssen, Beschriftungen und Geräteinfos, Modelle als Vorlagen, eigene Felder (Migration 0170, `modules/racks`). Suche, Mehrfachbearbeitung, Verlauf und Excel-Export.
+- Recht „Racks & Kabel“ mit den Stufen Lesen, Pflegen und Verwalten (`Racks.Reader`, `Racks.Editor`, `Racks.Admin`). Es gelten dieselben Bereiche wie bei den internen Netzen.
+- Geräte lassen sich mit freier Hardware aus dem IT-Bestand verknüpfen oder dort gleich mit anlegen; beim Einbauen gilt der Raum auch dort.
+- **Standorte:** Räume lassen sich als Serverraum oder Etagenverteiler kennzeichnen, mit Filter „Technikräume“.
+
+### Geändert
+
+- „Bereiche“ zeigt auch die Zahl der Racks und Geräte und warnt, wenn welche keinen Bereich haben.
+- Änderungen an Netzen und Racks warten höchstens 5 Sekunden aufeinander (`core/locks.py`).
+- Nach dem Löschen eines Netzes erscheint eine Rückmeldung auf der Liste.
+
 ## [0.330.0] – 2026-12-25
 
 ### Hinzugefügt

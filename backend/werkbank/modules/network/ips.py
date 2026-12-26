@@ -17,7 +17,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import ARRAY, Integer, any_, cast, delete, func, select
+from sqlalchemy import ARRAY, Integer, any_, cast, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,6 +27,7 @@ from werkbank.core.audit import write_audit
 from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
 from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
+from werkbank.core.locks import WAIT_SECONDS, advisory_lock
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
@@ -837,8 +838,9 @@ def _flush(db: Session, text: str) -> None:
 NETS_LOCK = 715_301
 
 
-def lock_nets(db: Session) -> None:
-    db.execute(select(func.pg_advisory_xact_lock(NETS_LOCK)))
+def lock_nets(db: Session, wait_seconds: int = WAIT_SECONDS) -> None:
+    """Erst nach der Prüfung der Rechte aufrufen: Wer nichts darf, soll niemanden aufhalten."""
+    advisory_lock(db, NETS_LOCK, wait_seconds)
 
 
 def _lock_blocks(db: Session) -> None:

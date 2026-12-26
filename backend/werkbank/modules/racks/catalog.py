@@ -1,0 +1,363 @@
+"""Modelle mit Anschlüssen (Vorlagen) und eigene Felder der Geräte.
+
+Modelle legt an, wer Geräte pflegt; ändern und löschen kann sie nur, wer verwaltet, weil alle
+Bereiche dieselben nutzen. Eigene Felder pflegt nur, wer verwaltet.
+"""
+
+import re
+import unicodedata
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser
+from werkbank.modules.inventory.models import InventoryMaker, InventoryModel
+from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.subnets import Ref
+from werkbank.modules.racks.common import (
+    DbId,
+    Reader,
+    audit,
+    conflict,
+    invalid,
+    lock_racks,
+    maintainer,
+    rack_access,
+    request_ip,
+)
+from werkbank.modules.racks.models import KINDS, UNITS_MAX, RackDevice, RackField, RackModel
+from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, summary
+
+router = APIRouter(prefix="/api/racks")
+Admin = Annotated[CurrentUser, Depends(require_roles(Role.RACKS_ADMIN))]
+Kind = Literal[
+    "server",
+    "switch",
+    "router",
+    "firewall",
+    "speicher",
+    "usv",
+    "leiste",
+    "patchfeld",
+    "sonstiges",
+]
+FIELDS_MAX = 40
+# Zugangsdaten gehören in den Passwort-Tresor; das Feld gäbe es sonst für alle, die lesen
+SECRET = re.compile(
+    r"passw|kennwort|passphrase|\bpin\b|\bpuk\b|secret|geheim|token|community|api.?key|"
+    r"schlüssel|zugang|\bpwd?\d*\b|\bpsk\b|\bkey\b|\blogin\b|\bcode\b",
+    re.IGNORECASE,
+)
+
+
+class KindOut(BaseModel):
+    key: str
+    name: str
+
+
+class ModelOut(BaseModel):
+    id: int
+    name: str
+    kind: str
+    kind_text: str
+    units: int
+    half_depth: bool
+    ports: list[PortGroupIn]
+    ports_text: str
+    # Modell im IT-Bestand („Hersteller Modell“)
+    inventory_model: Ref | None
+
+
+class FieldOut(BaseModel):
+    id: int
+    name: str
+    type: str
+    kinds: list[str]
+    # Geräte, bei denen etwas eingetragen ist
+    used: int
+
+
+class CatalogOut(BaseModel):
+    models: list[ModelOut]
+    fields: list[FieldOut]
+    kinds: list[KindOut]
+    inventory_models: list[Ref]
+    can_create: bool
+    can_manage: bool
+
+
+def _inventory_models(db: Session) -> dict[int, str]:
+    return {
+        model_id: f"{maker} {name}"
+        for model_id, name, maker in db.execute(
+            select(InventoryModel.id, InventoryModel.name, InventoryMaker.name)
+            .join(InventoryMaker, InventoryMaker.id == InventoryModel.maker_id)
+            .order_by(func.lower(InventoryMaker.name), func.lower(InventoryModel.name))
+        ).all()
+    }
+
+
+def fields_for(db: Session, kind: str | None = None) -> list[RackField]:
+    rows = db.scalars(select(RackField).order_by(func.lower(RackField.name)))
+    return [row for row in rows if kind is None or kind in row.kinds]
+
+
+@router.get("/modelle")
+def catalog(user: Reader, db: DbDep) -> CatalogOut:
+    names = _inventory_models(db)
+    access = rack_access(db, user)
+    used: dict[str, int] = {}
+    for values in db.scalars(select(RackDevice.fields)):
+        for key, value in (values or {}).items():
+            used[key] = used.get(key, 0) + bool(value)
+    return CatalogOut(
+        models=[
+            ModelOut(
+                id=row.id,
+                name=row.name,
+                kind=row.kind,
+                kind_text=KINDS.get(row.kind, row.kind),
+                units=row.units,
+                half_depth=row.half_depth,
+                ports=[PortGroupIn(**item) for item in row.ports],
+                ports_text=summary(
+                    [(item["kind"], item["prefix"], item["count"]) for item in row.ports]
+                ),
+                inventory_model=Ref(
+                    id=row.inventory_model_id, name=names.get(row.inventory_model_id, "")
+                )
+                if row.inventory_model_id is not None
+                else None,
+            )
+            for row in db.scalars(select(RackModel).order_by(func.lower(RackModel.name)))
+        ],
+        fields=[
+            FieldOut(
+                id=row.id,
+                name=row.name,
+                type=row.type,
+                kinds=row.kinds,
+                used=used.get(str(row.id), 0),
+            )
+            for row in fields_for(db)
+        ],
+        kinds=[KindOut(key=key, name=name) for key, name in KINDS.items()],
+        inventory_models=[Ref(id=key, name=name) for key, name in names.items()],
+        can_create=access.any,
+        can_manage=access.admin,
+    )
+
+
+class ModelIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    kind: Kind
+    units: int = Field(default=1, ge=1, le=UNITS_MAX)
+    half_depth: bool = False
+    ports: list[PortGroupIn] = Field(default_factory=list, max_length=GROUPS_MAX)
+    inventory_model_id: DbId | None = None
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        text = plain_text(value, 80)
+        if not text:
+            raise ValueError("Bitte einen Namen eintragen.")
+        return text
+
+
+MODEL_TAKEN = "Ein Modell mit diesem Namen gibt es schon."
+
+
+def fill_model(db: Session, row: RackModel, body: ModelIn) -> None:
+    """Werte prüfen und setzen; Name und Modell im Bestand bleiben eindeutig."""
+    check_groups(body.ports)
+    other = db.scalars(
+        select(RackModel.id).where(
+            func.lower(RackModel.name) == body.name.lower(), RackModel.id != (row.id or 0)
+        )
+    ).first()
+    if other is not None:
+        raise conflict(MODEL_TAKEN)
+    if body.inventory_model_id is not None:
+        if db.get(InventoryModel, body.inventory_model_id) is None:
+            raise invalid("Dieses Modell gibt es im IT-Bestand nicht.")
+        taken = db.scalars(
+            select(RackModel.name).where(
+                RackModel.inventory_model_id == body.inventory_model_id,
+                RackModel.id != (row.id or 0),
+            )
+        ).first()
+        if taken is not None:
+            raise conflict(f"Dieses Modell aus dem IT-Bestand gehört schon zu „{taken}“.")
+    row.name = body.name
+    row.kind = body.kind
+    row.units = body.units
+    row.half_depth = body.half_depth
+    row.ports = [item.model_dump(exclude={"id"}) for item in body.ports]
+    row.inventory_model_id = body.inventory_model_id
+    db.add(row)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise conflict(MODEL_TAKEN) from None
+
+
+def _model_audit(row: RackModel) -> dict[str, object]:
+    ports = summary([(item["kind"], item["prefix"], item["count"]) for item in row.ports])
+    return {"name": row.name, "art": row.kind, "hoehe": row.units, "anschluesse": ports}
+
+
+@router.post("/modelle")
+def create_model(request: Request, body: ModelIn, user: Reader, db: DbDep) -> dict[str, int]:
+    maintainer(db, user)
+    lock_racks(db)
+    row = RackModel()
+    fill_model(db, row, body)
+    details = _model_audit(row)
+    audit(db, user, request_ip(request), "rack_modell.angelegt", "rack_modell", row.id, details)
+    db.commit()
+    return {"id": row.id}
+
+
+def _model(db: Session, model_id: int) -> RackModel:
+    lock_racks(db)
+    row = db.get(RackModel, model_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Dieses Modell gibt es nicht.")
+    return row
+
+
+@router.put("/modelle/{model_id}")
+def update_model(
+    request: Request, model_id: DbId, body: ModelIn, user: Admin, db: DbDep
+) -> dict[str, int]:
+    row = _model(db, model_id)
+    before = _model_audit(row)
+    fill_model(db, row, body)
+    details = {"vorher": before, "nachher": _model_audit(row)}
+    audit(db, user, request_ip(request), "rack_modell.geaendert", "rack_modell", row.id, details)
+    db.commit()
+    return {"id": row.id}
+
+
+@router.delete("/modelle/{model_id}")
+def delete_model(request: Request, model_id: DbId, user: Admin, db: DbDep) -> dict[str, bool]:
+    row = _model(db, model_id)
+    details = _model_audit(row)
+    audit(db, user, request_ip(request), "rack_modell.geloescht", "rack_modell", row.id, details)
+    db.delete(row)
+    db.commit()
+    return {"deleted": True}
+
+
+# --- Eigene Felder ----------------------------------------------------------------------------
+
+
+class FieldIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    type: Literal["text", "datum"] = "text"
+    kinds: list[Kind] = Field(min_length=1, max_length=len(KINDS))
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        text = plain_text(value, 60)
+        if not text:
+            raise ValueError("Bitte einen Namen eintragen.")
+        return text
+
+
+FIELD_TAKEN = "Ein Feld mit diesem Namen gibt es schon."
+
+
+def _looks_secret(name: str) -> bool:
+    """Hilfe gegen Versehen, kein Schutz. Unsichtbare Zeichen sind hier schon Leerzeichen."""
+    text = unicodedata.normalize("NFKC", name)
+    return bool(SECRET.search(text) or SECRET.search(text.replace(" ", "")))
+
+
+def _fill_field(db: Session, row: RackField, body: FieldIn) -> None:
+    if _looks_secret(body.name):
+        raise invalid("Zugangsdaten gehören in den Passwort-Tresor, nicht ans Gerät.")
+    other = db.scalars(
+        select(RackField.id).where(
+            func.lower(RackField.name) == body.name.lower(), RackField.id != (row.id or 0)
+        )
+    ).first()
+    if other is not None:
+        raise conflict(FIELD_TAKEN)
+    row.name = body.name
+    row.type = body.type
+    row.kinds = [key for key in KINDS if key in body.kinds]
+    db.add(row)
+    try:
+        db.flush()
+    except IntegrityError:
+        # Seltene Buchstaben schreibt die Datenbank anders klein als Python
+        db.rollback()
+        raise conflict(FIELD_TAKEN) from None
+
+
+def _field_audit(row: RackField) -> dict[str, object]:
+    return {"name": row.name, "typ": row.type, "arten": row.kinds}
+
+
+@router.post("/felder")
+def create_field(request: Request, body: FieldIn, user: Admin, db: DbDep) -> dict[str, int]:
+    lock_racks(db)
+    if (db.scalar(select(func.count()).select_from(RackField)) or 0) >= FIELDS_MAX:
+        raise conflict(f"Es gibt schon {FIELDS_MAX} eigene Felder.")
+    row = RackField()
+    _fill_field(db, row, body)
+    details = _field_audit(row)
+    audit(db, user, request_ip(request), "rack_feld.angelegt", "rack_feld", row.id, details)
+    db.commit()
+    return {"id": row.id}
+
+
+def _field(db: Session, field_id: int) -> RackField:
+    lock_racks(db)
+    row = db.get(RackField, field_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Dieses Feld gibt es nicht.")
+    return row
+
+
+def _devices_with(db: Session, field_id: int) -> list[RackDevice]:
+    return list(db.scalars(select(RackDevice).where(RackDevice.fields.has_key(str(field_id)))))
+
+
+@router.put("/felder/{field_id}")
+def update_field(
+    request: Request, field_id: DbId, body: FieldIn, user: Admin, db: DbDep
+) -> dict[str, int]:
+    row = _field(db, field_id)
+    if body.type != row.type and _devices_with(db, row.id):
+        raise conflict("Im Feld ist schon etwas eingetragen; Text oder Datum bleibt deshalb so.")
+    before = _field_audit(row)
+    _fill_field(db, row, body)
+    details = {"vorher": before, "nachher": _field_audit(row)}
+    audit(db, user, request_ip(request), "rack_feld.geaendert", "rack_feld", row.id, details)
+    db.commit()
+    return {"id": row.id}
+
+
+@router.delete("/felder/{field_id}")
+def delete_field(request: Request, field_id: DbId, user: Admin, db: DbDep) -> dict[str, bool]:
+    """Mit dem Feld verschwinden seine Werte an den Geräten."""
+    row = _field(db, field_id)
+    devices = _devices_with(db, row.id)
+    for device in devices:
+        device.fields = {key: value for key, value in device.fields.items() if key != str(row.id)}
+    details = {**_field_audit(row), "geraete": len(devices)}
+    audit(db, user, request_ip(request), "rack_feld.geloescht", "rack_feld", row.id, details)
+    db.delete(row)
+    db.commit()
+    return {"deleted": True}

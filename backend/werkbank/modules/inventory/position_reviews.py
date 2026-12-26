@@ -512,6 +512,9 @@ def merge_positions(
     from werkbank.modules.network.subnets import move_position as move_networks
 
     move_networks(db, user, other.id, keep.id)
+    from werkbank.modules.racks.bulk_api import move_position as move_racks
+
+    move_racks(db, user, other.id, keep.id)
     add_staff_event(db, user, f"Mit Stelle {other.number} zusammengeführt", position_id=keep.id)
     db.flush()
     db.delete(other)
@@ -523,7 +526,13 @@ def merge(
     request: Request, review_id: ReviewId, body: MergeIn, user: Editor, db: DbDep
 ) -> ReviewOut:
     """Zwei Stellen des Vorgangs zu einer machen: ``keep_id`` bleibt, ``merge_id`` geht auf."""
+    from werkbank.modules.network.ips import lock_nets
+    from werkbank.modules.racks.common import lock_racks
+
     lock_changes(db)
+    # Vor den Zeilen von Stellen und Geräten, wie beim Ändern von Netzen und Racks
+    lock_nets(db)
+    lock_racks(db)
     row, out = _open(db, review_id, "zusammenfuehren")
     ids = {ref.id for ref in out.positions}
     if body.keep_id == body.merge_id or not {body.keep_id, body.merge_id} <= ids:

@@ -40,6 +40,37 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.331.0",
+    date: "2026-12-26",
+    summary: "Racks und die Geräte darin stehen jetzt in der Werkbank.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: „Racks“. Du siehst Serverräume und Etagenverteiler mit ihren Racks, von vorn und von hinten. Ein Tipp auf einen freien Platz trägt dort ein Gerät ein.",
+          "Unter „Rack-Geräte“ stehen Server, Switches, Speicher, Patchfelder und Steckdosenleisten mit ihren Anschlüssen, Firmware und Wartung. Anschlüsse lassen sich beschriften.",
+          "„Modelle“ sind Vorlagen mit Größe und Anschlüssen. Einige sind schon da, eigene legst du beim Eintragen mit an.",
+          "Steht ein Gerät schon im IT-Bestand, verknüpfst du es. Beim Einbauen gilt der Raum auch dort.",
+          "In Standorte kennzeichnest du Räume als Serverraum oder Etagenverteiler. Nur dort stehen Racks.",
+          "Dafür gibt es das neue Recht „Racks & Kabel“. Lesen darf damit jeder alles, pflegen nur in den eigenen Bereichen.",
+          "Nach dem Löschen eines Netzes erscheint jetzt eine Rückmeldung.",
+        ],
+        images: [
+          {
+            file: "0.331.0-racks.webp",
+            label: "Ein Raum",
+            alt: "Serverraum mit zwei Racks von vorn, darin Geräte und freie Plätze nach Höheneinheiten, ein Switch ist hervorgehoben",
+          },
+          {
+            file: "0.331.0-geraet.webp",
+            label: "Ein Gerät",
+            alt: "Ansicht eines Switches mit nummerierten Anschlüssen, Beschriftungen und Geräteinfos",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.330.0",
     date: "2026-12-25",
     summary: "Interne Netze und ihre IP-Adressen stehen jetzt in der Werkbank.",

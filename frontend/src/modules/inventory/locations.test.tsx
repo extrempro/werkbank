@@ -107,6 +107,7 @@ const floor: Floor = {
       id: 9,
       name: "Büro 0.12",
       description: "Büro",
+      kind: "",
       x: 10,
       y: 10,
       w: 20,
@@ -120,6 +121,7 @@ const floor: Floor = {
       id: 10,
       name: "Lager",
       description: "",
+      kind: "",
       x: 50,
       y: 40,
       w: 10,
@@ -264,10 +266,19 @@ describe("Standorte: Seite", () => {
     render(<LocationsPage floorId={4} roomId={10} roles={["Bestand.Editor"]} />);
     expect(await screen.findByRole("heading", { name: "Raum Lager" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Von links"), { target: { value: "95,5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Etagenverteiler" }));
     fireEvent.click(screen.getByRole("button", { name: "Raum speichern" }));
     await vi.waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
     const put = calls.find((call) => call.method === "PUT");
-    expect(put?.body).toEqual({ name: "Lager", description: "", x: 90, y: 40, w: 10, h: 10 });
+    expect(put?.body).toEqual({
+      name: "Lager",
+      description: "",
+      kind: "verteiler",
+      x: 90,
+      y: 40,
+      w: 10,
+      h: 10,
+    });
   });
 });
 

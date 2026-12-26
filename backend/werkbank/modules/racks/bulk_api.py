@@ -1,0 +1,265 @@
+"""Mehrere Racks oder Geräte auf einmal ändern (design.md „Mehrfachbearbeitung und Export“)."""
+
+from collections.abc import Callable
+from datetime import date
+from typing import Any, Literal
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from werkbank.config import Settings
+from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk_jobs import register_bulk, run_bulk
+from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.sessions import CurrentUser
+from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.racks.common import (
+    FOREIGN,
+    RACK_ROLES,
+    DbId,
+    Reader,
+    area_name,
+    audit,
+    check_area,
+    check_position,
+    lock_racks,
+    log,
+    maintainer,
+    position_name,
+    request_ip,
+    touch,
+)
+from werkbank.modules.racks.devices import device_values, place_text
+from werkbank.modules.racks.models import PASSIVE, Rack, RackDevice
+from werkbank.modules.racks.racks import rack_values
+
+router = APIRouter(prefix="/api/racks")
+Item = Rack | RackDevice
+# Läuft auch im Hintergrund und darf dort länger auf seine Reihe warten
+BULK_WAIT_SECONDS = 30
+
+
+class RackBulk(BaseModel):
+    ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
+    action: Literal["bereich", "zustaendig", "loeschen"]
+    # Neuer Bereich oder neue Stelle; None: keiner
+    value: DbId | None = None
+
+
+class DeviceBulk(BaseModel):
+    ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
+    action: Literal["bereich", "zustaendig", "wartung", "ausbauen", "loeschen"]
+    value: DbId | None = None
+    # Bei „wartung“; None: leeren
+    until: date | None = None
+
+
+def _day(value: date | None) -> str:
+    return value.strftime("%d.%m.%Y") if value else "ohne"
+
+
+def _target(db: Session, access: NetAccess, body: RackBulk | DeviceBulk) -> str:
+    """Neuer Wert als Text; prüft, ob es ihn gibt und die Person ihn setzen darf."""
+    if body.action == "bereich":
+        check_area(db, access, body.value)
+        return area_name(db, body.value) or "ohne Bereich"
+    if body.action == "zustaendig":
+        check_position(db, body.value)
+        return position_name(db, body.value) or "ohne"
+    if isinstance(body, DeviceBulk) and body.action == "wartung":
+        return _day(body.until)
+    return "nicht eingebaut" if body.action == "ausbauen" else "gelöscht"
+
+
+def _missing(plan: Plan, ids: list[int], known: set[int]) -> None:
+    for item_id in dict.fromkeys(ids):
+        if item_id not in known:
+            plan.add_blocked(item_id, "gibt es nicht mehr")
+
+
+def _assign(plan: Plan, db: Session, row: Item, body: RackBulk | DeviceBulk, target: str) -> None:
+    """Bereich und Zuständig sind bei Racks und Geräten gleich."""
+    area = body.action == "bereich"
+    current = row.area_id if area else row.position_id
+    if current == body.value:
+        plan.same.append(row.id)
+        return
+    before = (area_name(db, current) or "ohne Bereich") if area else position_name(db, current)
+    plan.add_change(row.id, row.name, before or "ohne", target)
+
+
+def _rack_plan(db: Session, access: NetAccess, body: RackBulk) -> tuple[Plan, list[Rack]]:
+    target = _target(db, access, body)
+    rows = list(db.scalars(select(Rack).where(Rack.id.in_(set(body.ids))).order_by(Rack.id)))
+    plan = Plan(delete=body.action == "loeschen")
+    _missing(plan, body.ids, {row.id for row in rows})
+    counts = {
+        rack_id: int(count)
+        for rack_id, count in db.execute(
+            select(RackDevice.rack_id, func.count()).group_by(RackDevice.rack_id)
+        ).all()
+        if rack_id is not None
+    }
+    for row in rows:
+        if not access.may_edit(row.area_id):
+            plan.add_blocked(row.id, FOREIGN)
+        elif body.action != "loeschen":
+            _assign(plan, db, row, body, target)
+        elif counts.get(row.id):
+            plan.add_blocked(row.id, "darin sitzen noch Geräte")
+        else:
+            plan.add_change(row.id, row.name, f"{row.units} HE, leer", target)
+    return plan, rows
+
+
+def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan, list[RackDevice]]:
+    target = _target(db, access, body)
+    rows = list(
+        db.scalars(
+            select(RackDevice).where(RackDevice.id.in_(set(body.ids))).order_by(RackDevice.id)
+        )
+    )
+    plan = Plan(delete=body.action == "loeschen")
+    _missing(plan, body.ids, {row.id for row in rows})
+    for row in rows:
+        if not access.may_edit(row.area_id):
+            plan.add_blocked(row.id, FOREIGN)
+        elif body.action in ("bereich", "zustaendig"):
+            _assign(plan, db, row, body, target)
+        elif body.action == "wartung":
+            if row.kind in PASSIVE:
+                plan.add_blocked(row.id, "hat keine Wartung")
+            elif row.maintenance_until == body.until:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(row.id, row.name, _day(row.maintenance_until), target)
+        elif body.action == "ausbauen" and row.rack_id is None:
+            plan.same.append(row.id)
+        else:
+            plan.add_change(row.id, row.name, place_text(db, row), target)
+    return plan, rows
+
+
+def _run[T: (Rack, RackDevice)](
+    db: Session,
+    user: CurrentUser,
+    ip: str | None,
+    plan: Plan,
+    rows: list[T],
+    body: RackBulk | DeviceBulk,
+    values: Callable[[Session, T], dict[str, str]],
+    object_type: str,
+) -> BulkResult:
+    """Führt aus, was im Plan steht, mit Verlauf je Eintrag und einem Audit-Vorgang."""
+    chosen = set(plan.change)
+    lines = []
+    for row in rows:
+        if row.id not in chosen:
+            continue
+        lines.append(f"{row.id}: {row.name}")
+        if body.action == "loeschen":
+            db.delete(row)
+            continue
+        before = values(db, row)
+        if body.action == "bereich":
+            row.area_id = body.value
+        elif body.action == "zustaendig":
+            row.position_id = body.value
+        elif isinstance(row, RackDevice) and isinstance(body, DeviceBulk):
+            if body.action == "wartung":
+                row.maintenance_until = body.until
+            else:
+                row.rack_id = None
+                row.unit = None
+        touch(row, user)
+        log(db, user, row, before, values(db, row))
+    result = plan.result()
+    parts = [lines[start : start + 200] for start in range(0, len(lines), 200)] or [[]]
+    for number, part in enumerate(parts, start=1):
+        details: dict[str, Any] = {
+            "wert": body.value,
+            "anzahl": len(lines),
+            "gleich": result.unchanged,
+            "teil": f"{number} von {len(parts)}",
+            "liste": part,
+        }
+        action = f"{object_type}.mehrfach_{body.action}"
+        audit(db, user, ip, action, object_type, "mehrere", details)
+    db.commit()
+    return result
+
+
+@router.post("/bulk/preview")
+def rack_bulk_preview(body: RackBulk, user: Reader, db: DbDep) -> BulkPreview:
+    plan, _ = _rack_plan(db, maintainer(db, user), body)
+    return plan.preview(len(set(body.ids)))
+
+
+@router.post("/bulk/apply")
+def rack_bulk_apply(
+    request: Request, body: RackBulk, user: Reader, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    maintainer(db, user)
+    lock_racks(db)
+    plan, _ = _rack_plan(db, maintainer(db, user), body)
+    return run_bulk(db, settings, "racks.rack", user, body, request_ip(request), plan)
+
+
+@register_bulk("racks.rack", RackBulk, ("Rack", "Racks"), "/bestand/racks", RACK_ROLES)
+def _apply_racks(
+    db: Session, settings: Settings, user: CurrentUser, body: RackBulk, ip: str | None
+) -> BulkResult:
+    lock_racks(db, BULK_WAIT_SECONDS)
+    # Rechte je Eintrag jetzt prüfen, auch wenn die Aktion erst später im Hintergrund läuft
+    plan, rows = _rack_plan(db, maintainer(db, user), body)
+    return _run(db, user, ip, plan, rows, body, rack_values, "rack")
+
+
+@router.post("/geraete/bulk/preview")
+def device_bulk_preview(body: DeviceBulk, user: Reader, db: DbDep) -> BulkPreview:
+    plan, _ = _device_plan(db, maintainer(db, user), body)
+    preview = plan.preview(len(set(body.ids)))
+    if body.action == "loeschen" and plan.change:
+        preview.warning = (
+            "Mit den Geräten verschwinden hier ihre Anschlüsse und ihr Verlauf. Im IT-Bestand "
+            "bleiben sie."
+        )
+    return preview
+
+
+@router.post("/geraete/bulk/apply")
+def device_bulk_apply(
+    request: Request, body: DeviceBulk, user: Reader, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    maintainer(db, user)
+    lock_racks(db)
+    plan, _ = _device_plan(db, maintainer(db, user), body)
+    return run_bulk(db, settings, "racks.geraet", user, body, request_ip(request), plan)
+
+
+@register_bulk(
+    "racks.geraet", DeviceBulk, ("Gerät", "Geräte"), "/bestand/racks/geraete", RACK_ROLES
+)
+def _apply_devices(
+    db: Session, settings: Settings, user: CurrentUser, body: DeviceBulk, ip: str | None
+) -> BulkResult:
+    lock_racks(db, BULK_WAIT_SECONDS)
+    plan, rows = _device_plan(db, maintainer(db, user), body)
+    return _run(db, user, ip, plan, rows, body, device_values, "rack_geraet")
+
+
+def move_position(db: Session, user: CurrentUser, old_id: int, new_id: int) -> None:
+    """Zwei Stellen werden eine: Racks und Geräte der alten gehören zur neuen, mit Verlauf."""
+    lock_racks(db)
+    for rack in db.scalars(select(Rack).where(Rack.position_id == old_id)).all():
+        before = rack_values(db, rack)
+        rack.position_id = new_id
+        touch(rack, user)
+        log(db, user, rack, before, rack_values(db, rack))
+    for device in db.scalars(select(RackDevice).where(RackDevice.position_id == old_id)).all():
+        before = device_values(db, device)
+        device.position_id = new_id
+        touch(device, user)
+        log(db, user, device, before, device_values(db, device))

@@ -151,6 +151,32 @@ AREAS: tuple[Area, ...] = (
         ),
     ),
     Area(
+        "racks",
+        "Racks & Kabel",
+        "Lesen: Racks, Geräte und Anschlüsse ansehen, dazu die Einträge freigegebener Bereiche "
+        "pflegen. Pflegen: alle Einträge, solange es keine Bereiche gibt. Verwalten: immer alle.",
+        _levels(
+            (
+                "Lesen",
+                [Role.RACKS_READER],
+                "Du siehst Racks mit ihren Räumen, Geräte und Anschlüsse. Ändern kannst du nur, "
+                "was zu Bereichen gehört, die für dich freigegeben sind (gemeinsam mit „Netz“).",
+            ),
+            (
+                "Pflegen",
+                [Role.RACKS_READER, Role.RACKS_EDITOR],
+                "Zusätzlich legst du Racks und Geräte an und baust um, solange es keine Bereiche "
+                "gibt, danach nur in deinen.",
+            ),
+            (
+                "Verwalten",
+                [Role.RACKS_READER, Role.RACKS_EDITOR, Role.RACKS_ADMIN],
+                "Zusätzlich pflegst du alle Racks und Geräte, änderst Modelle und legst eigene "
+                "Felder für Geräte an.",
+            ),
+        ),
+    ),
+    Area(
         "geraete",
         "Gerätezuordnung",
         "Neue Windows-Geräte per QR-Code scannen, zur Freigabe senden und freigeben.",
@@ -353,7 +379,7 @@ AREA_BY_KEY: dict[str, Area] = {area.key: area for area in AREAS}
 # stehen. Jeder Bereich gehört zu genau einem Abschnitt.
 SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Betrieb", ("tickets", "doku", "projekte", "tools")),
-    ("Bestand", ("bestand", "software", "netz", "geraete")),
+    ("Bestand", ("bestand", "software", "netz", "racks", "geraete")),
     ("Netz und Monitoring", ("monitoring", "fortigate", "netbird")),
     ("Microsoft 365", ("m365", "lizenzen", "evergreen")),
     ("Finanzen", ("budget",)),

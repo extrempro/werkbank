@@ -48,6 +48,10 @@ class Role(StrEnum):
     NETZ_READER = "Netz.Reader"
     NETZ_EDITOR = "Netz.Editor"
     NETZ_ADMIN = "Netz.Admin"
+    # Racks, Geräte darin und ihre Anschlüsse: lesen, pflegen bzw. alle Bereiche verwalten
+    RACKS_READER = "Racks.Reader"
+    RACKS_EDITOR = "Racks.Editor"
+    RACKS_ADMIN = "Racks.Admin"
     DEVICES_ASSOCIATION = "Geraete.Zuordnung"
     TICKETS_USER = "Tickets.Nutzer"
     TICKETS_MANAGER = "Tickets.Verwaltung"

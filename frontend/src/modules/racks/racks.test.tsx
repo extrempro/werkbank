@@ -1,0 +1,484 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  parseDevicePath,
+  parseRoomPath,
+  roomPath,
+  type Catalog,
+  type Device,
+  type DeviceDetail,
+  type DevicesData,
+  type Mounted,
+  type Rack,
+  type RacksData,
+  type RoomData,
+  type TechRoom,
+} from "./api";
+import { DevicePage } from "./DevicePage";
+import { DevicesPage } from "./DevicesPage";
+import { freeUnits, rangesText, slotsOf } from "./layout";
+import { ModelsPage } from "./ModelsPage";
+import { portInput, portProblems, portRows } from "./PortRows";
+import { RacksPage } from "./RacksPage";
+import { RoomPage } from "./RoomPage";
+
+const area = { id: 1, name: "Haustechnik" };
+const room: TechRoom = {
+  id: 5,
+  name: "0.01",
+  description: "Technik",
+  kind: "serverraum",
+  floor_id: 3,
+  floor: "UG",
+  section: "Gebäude A",
+  site_id: 7,
+  site: "Standort A, Beispielstadt",
+};
+const closet: TechRoom = { ...room, id: 6, name: "1.02", kind: "verteiler", floor: "1. OG" };
+const entry = {
+  area,
+  responsible: {
+    position_id: 3,
+    position: "4711 Technik",
+    name: "Tom Muster",
+    oid: "test:tom",
+    link: null,
+  },
+  can_edit: true,
+  created_at: "2026-12-01T08:00:00Z",
+  updated_at: "2026-12-01T08:00:00Z",
+  updated_by: "Ina Beispiel",
+  updated_by_oid: null,
+};
+const rack: Rack = {
+  ...entry,
+  id: 11,
+  name: "A1",
+  room,
+  units: 10,
+  used: 3,
+  devices: 2,
+  note: "",
+};
+const server: Mounted = {
+  id: 21,
+  name: "server-01",
+  kind: "server",
+  kind_text: "Server",
+  unit: 2,
+  units: 2,
+  side: "vorn",
+  half_depth: false,
+};
+const panel: Mounted = {
+  id: 22,
+  name: "PF-1",
+  kind: "patchfeld",
+  kind_text: "Patchfeld",
+  unit: 10,
+  units: 1,
+  side: "hinten",
+  half_depth: true,
+};
+const rights = {
+  areas: [area],
+  own_areas: [area],
+  without_area: false,
+  can_create: true,
+  can_manage: false,
+};
+const racksData: RacksData = {
+  ...rights,
+  racks: [rack, { ...rack, id: 12, name: "B2", can_edit: false, area: null, responsible: null }],
+  rooms: [room, closet],
+};
+const roomData: RoomData = {
+  room,
+  racks: [{ rack, devices: [panel, server] }],
+  has_plan: false,
+  can_create: true,
+};
+const device: Device = {
+  ...entry,
+  id: 21,
+  name: "server-01",
+  kind: "server",
+  kind_text: "Server",
+  model: "Server 2 HE",
+  units: 2,
+  half_depth: false,
+  place: { rack_id: 11, rack: "A1", unit: 2, side: "vorn", room },
+  maintenance_until: "2027-02-01",
+  linked: true,
+  hints: ["Im IT-Bestand inzwischen vergeben."],
+};
+const devicesData: DevicesData = {
+  ...rights,
+  devices: [device, { ...device, id: 23, name: "alt-01", place: null, hints: [], can_edit: false }],
+};
+const detail: DeviceDetail = {
+  device,
+  active: true,
+  serial: "",
+  hardware: {
+    id: 40,
+    label: "server-01",
+    maker_model: "Hersteller X200",
+    serial: "SN-1",
+    warranty_until: "2028-01-31",
+    os: "",
+    link: null,
+    inventory_no: "",
+    purchased_on: null,
+    note: "",
+  },
+  note: "",
+  firmware: "1.2",
+  firmware_on: "2026-12-01",
+  address: null,
+  addresses: [],
+  can_see_addresses: false,
+  fields: [{ id: 8, name: "Support-Nummer", type: "text", value: "S-1" }],
+  ports: [
+    {
+      id: 31,
+      kind: "kupfer",
+      kind_text: "Kupfer",
+      prefix: "",
+      side: "hinten",
+      rows: 2,
+      ports: [
+        { id: 51, number: 1, name: "1", label: "Uplink" },
+        { id: 52, number: 2, name: "2", label: "" },
+      ],
+    },
+  ],
+};
+const catalog: Catalog = {
+  models: [
+    {
+      id: 61,
+      name: "Switch 24",
+      kind: "switch",
+      kind_text: "Switch",
+      units: 1,
+      half_depth: false,
+      ports: [{ id: null, kind: "kupfer", prefix: "", count: 24, side: "vorn", rows: 2 }],
+      ports_text: "24-mal Kupfer",
+      inventory_model: null,
+    },
+  ],
+  fields: [{ id: 8, name: "Support-Nummer", type: "text", kinds: ["server"], used: 2 }],
+  kinds: [
+    { key: "server", name: "Server" },
+    { key: "switch", name: "Switch" },
+  ],
+  inventory_models: [],
+  can_create: true,
+  can_manage: true,
+};
+
+interface Call {
+  method: string;
+  path: string;
+  body: unknown;
+}
+
+/** Antworten nach „METHODE Pfad“; alles andere liefert eine leere Liste. */
+function serve(answers: Record<string, unknown>): Call[] {
+  const calls: Call[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push({
+        method,
+        path: input,
+        body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null,
+      });
+      return Promise.resolve(
+        new Response(JSON.stringify(answers[`${method} ${input}`] ?? []), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }),
+  );
+  return calls;
+}
+const sent = (calls: Call[], method: string) => calls.find((call) => call.method === method);
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("Plätze im Rack", () => {
+  const text = (side: "vorn" | "hinten") =>
+    slotsOf(10, [panel, server], side).map(
+      (slot) => `${slot.from}-${slot.to} ${slot.device?.name ?? slot.behind ?? "frei"}`,
+    );
+
+  it("fasst freie Höheneinheiten zusammen und zeigt ganze Tiefe von beiden Seiten", () => {
+    expect(text("vorn")).toEqual(["10-10 PF-1", "4-9 frei", "2-3 server-01", "1-1 frei"]);
+    expect(text("hinten")).toEqual(["10-10 PF-1", "4-9 frei", "2-3 server-01", "1-1 frei"]);
+    expect(slotsOf(10, [panel, server], "vorn")[0]?.device).toBeNull();
+    expect(slotsOf(10, [panel, server], "hinten")[0]?.device).toBe(panel);
+  });
+
+  it("findet freie Plätze nach Größe, Tiefe und Seite", () => {
+    const devices = [panel, server];
+    const free = (units: number, half: boolean, side: "vorn" | "hinten", own?: number) =>
+      rangesText(freeUnits(10, devices, { units, half_depth: half }, side, own));
+    expect(free(1, false, "vorn")).toBe("1, 4 bis 9");
+    // Halbe Tiefe passt vor das Patchfeld, aber nicht auf seine Seite
+    expect(free(1, true, "vorn")).toBe("1, 4 bis 10");
+    expect(free(1, true, "hinten")).toBe("1, 4 bis 9");
+    expect(free(3, false, "vorn")).toBe("4 bis 7");
+    // Beim Umsetzen stört sich das Gerät nicht selbst
+    expect(free(3, false, "vorn", 21)).toBe("1 bis 7");
+    expect(free(11, false, "vorn")).toBe("");
+  });
+
+  it("liest Raum und Gerät aus der Adresse der Seite", () => {
+    expect(parseRoomPath("/bestand/racks/raum/5")).toBe(5);
+    expect(parseRoomPath("/bestand/racks/raum/5/x")).toBeNull();
+    expect(parseDevicePath("/bestand/racks/geraete/21")).toBe(21);
+    expect(parseDevicePath("/bestand/racks/geraete")).toBeNull();
+    expect(roomPath(5, { device: 21 })).toBe("/bestand/racks/raum/5?geraet=21");
+  });
+});
+
+describe("Anschlüsse in der Maske", () => {
+  it("prüft Anzahl, eigene Art und doppelte Bezeichnungen", () => {
+    const rows = portRows([
+      { id: 1, kind: "Konsole", prefix: "", count: 1, side: "vorn", rows: 1 },
+      { id: 2, kind: "kupfer", prefix: "", count: 4, side: "vorn", rows: 1 },
+    ]);
+    expect(rows[0]).toMatchObject({ kind: "eigene", custom: "Konsole" });
+    expect(portInput(rows)[0]?.kind).toBe("Konsole");
+    expect(portProblems(rows).map((problem) => problem.id)).toEqual(["port-name-1"]);
+    const wrong = [{ ...rows[0]!, custom: " ", count: "97" }];
+    expect(portProblems(wrong)).toHaveLength(2);
+  });
+});
+
+describe("Racks", () => {
+  it("ordnet nach Raum, zeigt die Belegung und Räume ohne Rack", async () => {
+    serve({ "GET /api/racks": racksData });
+    render(<RacksPage />);
+    expect(await screen.findByRole("link", { name: "A1" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/raum/5?rack=11",
+    );
+    expect(screen.getAllByText("3 von 10 HE")).toHaveLength(2);
+    expect(screen.getByText("Du pflegst: Haustechnik.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1.02" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/raum/6",
+    );
+    // Wählen lässt sich nur, was ich pflege
+    expect(screen.getByLabelText("A1 auswählen")).toBeInTheDocument();
+    expect(screen.queryByLabelText("B2 auswählen")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "b2" } });
+    expect(screen.queryByRole("link", { name: "A1" })).toBeNull();
+    expect(screen.getByText("1 von 2 Racks")).toBeInTheDocument();
+  });
+
+  it("erklärt, was ohne Technikraum fehlt", async () => {
+    serve({ "GET /api/racks": { ...racksData, racks: [], rooms: [] } });
+    render(<RacksPage />);
+    expect(await screen.findByText(/kein Raum so gekennzeichnet/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rack anlegen" })).toBeNull();
+  });
+
+  it("legt ein Rack im eigenen Bereich an", async () => {
+    window.history.replaceState(null, "", "/bestand/racks?auswahl=neu");
+    const calls = serve({ "GET /api/racks": racksData, "POST /api/racks/rack": { id: 13 } });
+    render(<RacksPage />);
+    const dialog = await screen.findByRole("dialog");
+    const save = within(dialog).getByRole("button", { name: "Rack anlegen" });
+    fireEvent.click(save);
+    expect(within(dialog).getAllByText(/Gib dem Rack einen Namen/)[0]).toBeInTheDocument();
+    expect(sent(calls, "POST")).toBeUndefined();
+    fireEvent.click(within(dialog).getByRole("radio", { name: /0\.01/ }));
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: " C3 " } });
+    fireEvent.click(save);
+    await waitFor(() => expect(sent(calls, "POST")).toBeDefined());
+    expect(sent(calls, "POST")?.body).toEqual({
+      room_id: 5,
+      name: "C3",
+      units: 42,
+      note: "",
+      area_id: 1,
+      position_id: null,
+    });
+  });
+});
+
+describe("Raum mit Racks", () => {
+  it("zeigt Vorder- und Rückseite", async () => {
+    serve({ "GET /api/racks/raum/5": roomData });
+    render(<RoomPage id={5} />);
+    expect(await screen.findByRole("link", { name: /server-01/ })).toHaveAttribute(
+      "href",
+      "/bestand/racks/geraete/21",
+    );
+    expect(screen.queryByRole("link", { name: /PF-1/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /HE 10 frei, hinten PF-1/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "von hinten" }));
+    expect(screen.getByRole("link", { name: /PF-1/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /server-01/ })).toHaveTextContent("Rückseite");
+  });
+
+  it("hebt das Gerät hervor und wählt die Seite, auf der es sitzt", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/raum/5?geraet=22");
+    serve({ "GET /api/racks/raum/5": roomData });
+    render(<RoomPage id={5} />);
+    const link = await screen.findByRole("link", { name: /PF-1/ });
+    expect(link).toHaveAttribute("aria-current", "true");
+    await waitFor(() => expect(link).toHaveFocus());
+  });
+
+  it("bietet ohne Rechte keine freien Plätze zum Anklicken an", async () => {
+    serve({
+      "GET /api/racks/raum/5": {
+        ...roomData,
+        can_create: false,
+        racks: [{ rack: { ...rack, can_edit: false }, devices: [server] }],
+      },
+    });
+    render(<RoomPage id={5} />);
+    await screen.findByRole("link", { name: /server-01/ });
+    expect(screen.queryByRole("button", { name: /frei/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /bearbeiten|anlegen/i })).toBeNull();
+  });
+
+  it("legt auf einem freien Platz ein Gerät an", async () => {
+    const calls = serve({
+      "GET /api/racks/raum/5": roomData,
+      "GET /api/racks": racksData,
+      "GET /api/racks/modelle": catalog,
+      "POST /api/racks/geraete": { id: 24 },
+    });
+    render(<RoomPage id={5} />);
+    fireEvent.click(await screen.findByRole("button", { name: /HE 4 bis 9 frei/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Switch 24/ }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "switch-01" } });
+    expect(await within(dialog).findByText("Frei für diese Größe: 1, 4 bis 9.")).toBeVisible();
+    expect(within(dialog).getByLabelText(/Unterste Höheneinheit/)).toHaveValue("4");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Gerät anlegen" }));
+    await waitFor(() => expect(sent(calls, "POST")).toBeDefined());
+    expect(sent(calls, "POST")?.body).toMatchObject({
+      name: "switch-01",
+      model_id: 61,
+      new_model: null,
+      hardware_id: null,
+      inventory: null,
+      place: { rack_id: 11, unit: 4, side: "vorn" },
+      area_id: 1,
+    });
+  });
+});
+
+describe("Rack-Geräte", () => {
+  it("öffnet das Gerät selbst und bietet „Im Rack zeigen“ daneben an", async () => {
+    serve({ "GET /api/racks/geraete": devicesData });
+    render(<DevicesPage />);
+    expect(await screen.findByRole("link", { name: "server-01" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/geraete/21",
+    );
+    expect(screen.getByRole("link", { name: "Im Rack zeigen" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/raum/5?geraet=21",
+    );
+    expect(screen.getByText("Im IT-Bestand inzwischen vergeben.")).toBeInTheDocument();
+    expect(screen.getByText("nicht eingebaut")).toBeInTheDocument();
+  });
+
+  it("zeigt Anschlüsse und Infos und beschriftet einen Anschluss", async () => {
+    const calls = serve({
+      "GET /api/racks/geraete/21": detail,
+      "PUT /api/racks/anschluesse/52": { id: 52 },
+    });
+    render(<DevicePage id={21} />);
+    expect(await screen.findByRole("heading", { name: "Rückseite" })).toBeInTheDocument();
+    expect(screen.getByText("SN-1")).toBeInTheDocument();
+    expect(screen.getByText("31.01.2028")).toBeInTheDocument();
+    expect(screen.queryByText("Verwaltungsadresse")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Kupfer 2, beschriften" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Beschriftung/), { target: { value: "NAS" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(sent(calls, "PUT")?.body).toEqual({ label: "NAS" }));
+    expect(await screen.findByText("Die Beschriftung ist gespeichert.")).toBeInTheDocument();
+  });
+
+  it("warnt, wenn beschriftete Anschlüsse wegfallen", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/21?auswahl=anschluesse");
+    serve({ "GET /api/racks/geraete/21": detail });
+    render(<DevicePage id={21} />);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByText(/fällt damit weg/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Anschlüsse 1 entfernen" }));
+    expect(within(dialog).getByText(/Ein beschrifteter Anschluss fällt/)).toBeInTheDocument();
+  });
+
+  it("lässt ohne Rechte nur lesen", async () => {
+    serve({
+      "GET /api/racks/geraete/21": { ...detail, device: { ...device, can_edit: false } },
+    });
+    render(<DevicePage id={21} />);
+    await screen.findByRole("heading", { name: "server-01" });
+    for (const name of [/bearbeiten/i, /umsetzen/i, /ändern/i, /beschriften/i]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.getByRole("link", { name: "Im Rack zeigen" })).toBeInTheDocument();
+  });
+});
+
+describe("Modelle", () => {
+  it("ändert Modelle nur mit „Verwalten“", async () => {
+    serve({ "GET /api/racks/modelle": { ...catalog, can_manage: false } });
+    render(<ModelsPage />);
+    expect(await screen.findByText("Switch 24")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Switch 24" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Feld anlegen" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Modell anlegen" })).toBeInTheDocument();
+  });
+
+  it("legt ein eigenes Feld für gewählte Arten an", async () => {
+    const calls = serve({
+      "GET /api/racks/modelle": catalog,
+      "POST /api/racks/felder": { id: 9 },
+    });
+    render(<ModelsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Feld anlegen" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "Vertrag" } });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Switch" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Feld anlegen" }));
+    await waitFor(() =>
+      expect(sent(calls, "POST")?.body).toEqual({
+        name: "Vertrag",
+        type: "text",
+        kinds: ["server"],
+      }),
+    );
+  });
+});

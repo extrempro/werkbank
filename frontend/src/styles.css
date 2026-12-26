@@ -2192,6 +2192,7 @@ th {
   border-top-right-radius: var(--radius);
 }
 
+tbody tr:last-child > th[scope="row"],
 tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -27551,6 +27552,334 @@ button.net-tile:hover {
   display: flex;
   flex-direction: column;
   gap: var(--abstand-1);
+}
+
+/* Racks: je Höheneinheit eine Zeile, oben die höchste. Geräte und freie Plätze unterscheiden sich
+   auch ohne Farbe (Rand, Schrift, Text) */
+.rack-tools,
+.rack-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2) var(--abstand-3);
+}
+
+.rack-tools {
+  margin-bottom: var(--abstand-4);
+}
+
+.rack-head h2 {
+  margin: 0;
+}
+
+.rack-section {
+  margin: var(--abstand-4) 0;
+  padding: var(--abstand-4);
+}
+
+.rack-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+  gap: var(--abstand-4);
+  margin-bottom: var(--abstand-4);
+}
+
+.rack-card {
+  min-width: 0;
+  margin: 0;
+  padding: var(--abstand-4);
+  scroll-margin-top: 96px;
+}
+
+.rack-card h2 {
+  scroll-margin-top: 96px;
+}
+
+.rack-owner {
+  margin-bottom: var(--abstand-2);
+}
+
+.rack-frame {
+  --rack-zeile: 24px;
+
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--abstand-2);
+  margin-top: var(--abstand-3);
+  padding: var(--abstand-2);
+  border-radius: 8px;
+  background: var(--farbe-kopf);
+  color: var(--farbe-kopf-leise);
+}
+
+.rack-units,
+.rack-slots {
+  display: grid;
+  grid-auto-rows: var(--rack-zeile);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rack-units {
+  font-size: 0.75rem;
+  line-height: var(--rack-zeile);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rack-slots li {
+  display: flex;
+  min-width: 0;
+  padding: 1px 0;
+}
+
+.rack-device,
+.rack-free {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0 var(--abstand-2);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.rack-device {
+  background: #dfe5ee;
+  color: #171a1f;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.rack-device-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rack-device-kind {
+  flex: none;
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+
+.rack-slots li[data-passiv] .rack-device {
+  background: #b9c4d6;
+}
+
+.rack-slots li[data-rueckseite] .rack-device {
+  border-style: dashed;
+  border-color: #171a1f;
+}
+
+.rack-device:hover .rack-device-name {
+  text-decoration: underline;
+}
+
+.rack-device[aria-current="true"] {
+  border: 3px solid var(--farbe-akzent);
+  background: #fff;
+}
+
+.rack-free {
+  border: 1px dashed var(--farbe-kopf-knopf-rand);
+  background: none;
+  color: var(--farbe-kopf-leise);
+}
+
+button.rack-free {
+  cursor: pointer;
+}
+
+button.rack-free:hover {
+  background: var(--farbe-kopf-flaeche);
+  color: #fff;
+}
+
+.rack-frame :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .rack-frame {
+    --rack-zeile: 32px;
+  }
+}
+
+.rack-room-list,
+.rack-fields,
+.port-tiles,
+.port-labels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rack-empty-rooms {
+  margin-top: var(--abstand-4);
+  padding: var(--abstand-4);
+}
+
+.rack-empty-rooms h2 {
+  margin-top: 0;
+  font-size: 1rem;
+}
+
+.rack-room-list,
+.rack-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-3);
+}
+
+.rack-room-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--abstand-1) var(--abstand-3);
+}
+
+.rack-fields li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-3);
+  padding-bottom: var(--abstand-2);
+  border-bottom: 1px solid var(--farbe-rand);
+}
+
+/* Anschlüsse eines Geräts als Kacheln; die Art unterscheidet auch der Rand */
+.port-group {
+  margin-bottom: var(--abstand-4);
+}
+
+.port-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1);
+}
+
+.port-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-1);
+}
+
+.port-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 6px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.port-tile[data-art="lwl"] {
+  border: 3px double var(--farbe-rand-kontrast);
+}
+
+.port-tile[data-art="strom"] {
+  border-style: dashed;
+  border-radius: 16px;
+}
+
+.port-tile[data-beschriftet] {
+  background: var(--farbe-ok-flaeche);
+  color: var(--farbe-ok-text);
+  font-weight: 700;
+}
+
+button.port-tile {
+  cursor: pointer;
+}
+
+button.port-tile:hover {
+  border-color: var(--farbe-text);
+}
+
+@media (pointer: coarse) {
+  .port-tiles,
+  .port-column {
+    gap: var(--abstand-2);
+  }
+
+  .port-tile {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.port-labels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: var(--abstand-1) var(--abstand-4);
+  margin-top: var(--abstand-2);
+  font-size: 0.875rem;
+}
+
+.port-labels div {
+  display: flex;
+  gap: var(--abstand-2);
+  min-width: 0;
+}
+
+.port-labels dt {
+  flex: none;
+  font-weight: 700;
+}
+
+.port-labels dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.port-rows h3 {
+  margin-top: 0;
+}
+
+.port-rows-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--abstand-3);
+}
+
+.port-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr));
+  align-items: end;
+  gap: var(--abstand-3);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+/* Leiser Knopf unter Text: Beschriftung bündig mit dem Text darüber */
+.rack-jump {
+  margin-left: calc(-1 * var(--abstand-2));
 }
 
 /* Öffentliche IPs: Verlauf einer Adresse im Blatt */

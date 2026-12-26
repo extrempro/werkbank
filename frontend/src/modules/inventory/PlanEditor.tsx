@@ -1287,6 +1287,7 @@ export function PlanEditor({
                                 before: {
                                   ...bodyOf(room.name, shape, rotation, height),
                                   description: room.description,
+                                  kind: room.kind,
                                 },
                                 after: null,
                               });

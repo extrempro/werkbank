@@ -109,10 +109,12 @@ export function PositionField({
   value,
   onChange,
   label = "Zuständig (freiwillig)",
+  search = searchPositions,
 }: {
   value: ChoiceItem | null;
   onChange: (value: ChoiceItem | null) => void;
   label?: string;
+  search?: typeof searchPositions;
 }) {
   return (
     <div className="field-wide">
@@ -120,7 +122,7 @@ export function PositionField({
         label={label}
         value={value}
         onChange={onChange}
-        search={searchPositions}
+        search={search}
         minLength={2}
         placeholder="Stelle oder Person …"
         hint="Zuständig ist die Stelle. Wechselt die Person, bleibt der Eintrag richtig."

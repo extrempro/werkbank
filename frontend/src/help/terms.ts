@@ -493,6 +493,26 @@ export const HELP = {
     text: "Ein Bereich legt fest, wer seine Netze und Adressen pflegen darf. Lesen dürfen sie alle mit dem Recht „Netz“.",
     topic: ["it-bestand", "netz-bereiche"],
   },
+  "racks.he": {
+    term: "Höheneinheit (HE)",
+    text: "So wird die Höhe im Rack gezählt, 1 HE sind rund 4,5 cm. Unten im Rack ist HE 1.",
+    topic: ["it-bestand", "racks"],
+  },
+  "racks.bereich": {
+    term: "Bereich bei Racks",
+    text: "Ein Bereich legt fest, wer seine Racks und Geräte pflegen darf. Es sind dieselben Bereiche wie bei den Netzen; lesen dürfen alle mit dem Recht „Racks & Kabel“.",
+    topic: ["it-bestand", "netz-bereiche"],
+  },
+  "racks.raumart": {
+    term: "Art des Raums",
+    text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen. Solange dort eins steht, bleibt der Raum so gekennzeichnet.",
+    topic: ["it-bestand", "racks"],
+  },
+  "racks.eigene-felder": {
+    term: "Eigene Felder",
+    text: "Zusätzliche Angaben zu euren Geräten, etwa eine Support-Nummer. Lesen können sie alle mit dem Recht „Racks & Kabel“, darum keine Zugangsdaten.",
+    topic: ["it-bestand", "rack-modelle"],
+  },
   "netz.dhcp": {
     term: "DHCP-Bereich",
     text: "Adressen, die der DHCP-Server von selbst verteilt. Die Werkbank schlägt sie nicht als frei vor.",
@@ -1332,6 +1352,9 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/netz/ips": [["it-bestand", "oeffentliche-ips"]],
   "/bestand/netz/netze": [["it-bestand", "ip-adressen"]],
   "/bestand/netz/bereiche": [["it-bestand", "netz-bereiche"]],
+  "/bestand/racks": [["it-bestand", "racks"]],
+  "/bestand/racks/geraete": [["it-bestand", "rack-geraete"]],
+  "/bestand/racks/modelle": [["it-bestand", "rack-modelle"]],
   "/verwaltung/zabbix": [
     ["it-monitoring", "zabbix-einrichten"],
     ["it-monitoring", "zabbix-uebersicht"],

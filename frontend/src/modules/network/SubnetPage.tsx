@@ -24,8 +24,10 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { NETZ_SUBNETS_PATH } from "../../navigation";
+import { leaveMessage } from "../../components/nextMessage";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
+import { HistoryList } from "./HistoryList";
 import { addressKey, edgeLabel, fetchIpHistory, ipv4Range } from "./ipsApi";
 import { adressen, HostForm, ListImport, SubnetForm } from "./SubnetForms";
 import {
@@ -43,7 +45,6 @@ import {
   type Host,
   type HostBulk,
   type HostKind,
-  type NetHistory,
   type SeenAddress,
   type SubnetDetail,
   type SubnetsData,
@@ -63,12 +64,6 @@ const GROUPS: GroupOption<Group>[] = [
   { key: "art", label: "nach Art" },
 ];
 const STEP = 200;
-const ACTIONS: Record<string, string> = {
-  angelegt: "angelegt",
-  eingetragen: "vergeben",
-  geaendert: "geändert",
-  freigegeben: "freigegeben",
-};
 const text = (value: string) => value.toLocaleLowerCase("de");
 
 type TileState = "vergeben" | "gateway" | "reserviert" | "frei" | "dhcp" | "rand" | "hinweis";
@@ -151,50 +146,6 @@ function Tiles({ detail, onOpen }: { detail: SubnetDetail; onOpen: (address: str
         })}
       </ul>
     </>
-  );
-}
-
-/** Verlauf des Netzes oder einer Adresse. */
-function History({ load, id }: { load: () => Promise<NetHistory[]>; id: string }) {
-  const [rows, setRows] = useState<NetHistory[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [start] = useState(() => load);
-  useEffect(() => {
-    let active = true;
-    start().then(
-      (found) => active && setRows(found),
-      () => active && setFailed(true),
-    );
-    return () => {
-      active = false;
-    };
-  }, [start]);
-  return (
-    <section className="ip-history" aria-labelledby={id}>
-      <h3 id={id}>Verlauf</h3>
-      {failed && <p className="small">Der Verlauf konnte nicht geladen werden.</p>}
-      {!failed && rows === null && <p className="small">Wird geladen …</p>}
-      {rows !== null && rows.length === 0 && <p className="small">Noch kein Eintrag.</p>}
-      {rows !== null && rows.length > 0 && (
-        <ol className="ip-history-list">
-          {rows.map((row, index) => (
-            <li key={`${row.at}-${index}`}>
-              <div>
-                <strong>{ACTIONS[row.action] ?? row.action}</strong>{" "}
-                <span className="small budget-muted">{formatDateTime(row.at)}</span>
-              </div>
-              {row.by && <PersonName name={row.by} oid={row.by_oid} />}
-              {row.action === "geaendert" &&
-                row.changes.map((change) => (
-                  <div key={change.feld} className="small">
-                    {change.feld}: {change.vorher || "leer"}, jetzt {change.nachher || "leer"}
-                  </div>
-                ))}
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
   );
 }
 
@@ -404,6 +355,7 @@ export function SubnetPage({ id }: { id: number }) {
         deleteSubnet(subnet.id).then(
           () => {
             setLeaveGuard(null);
+            leaveMessage(`${subnet.cidr} ist gelöscht.`);
             navigate(NETZ_SUBNETS_PATH);
           },
           (problem: unknown) =>
@@ -766,7 +718,7 @@ export function SubnetPage({ id }: { id: number }) {
           </button>
         </SelectionBar>
       )}
-      <History key={`netz-${round}`} id="net-verlauf" load={() => fetchSubnetHistory(id)} />
+      <HistoryList key={`netz-${round}`} id="net-verlauf" load={() => fetchSubnetHistory(id)} />
       {canEdit && bulkOpen && selection.count > 0 && (
         <BulkDialog<HostBulk>
           {...bulkActions}
@@ -913,7 +865,7 @@ export function SubnetPage({ id }: { id: number }) {
                 </button>
               </div>
             )}
-            <History
+            <HistoryList
               key={`${selected}-${round}`}
               id="adresse-verlauf"
               load={() => fetchIpHistory(selected)}

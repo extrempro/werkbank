@@ -310,7 +310,7 @@ export interface NetAreaGrant {
   oid: string | null;
   profile_id: number | null;
   name: string;
-  /** false: Der Person fehlt das Recht „Netz“, die Freigabe wirkt nicht */
+  /** false: Der Person fehlen „Netz“ und „Racks & Kabel“, die Freigabe wirkt nicht */
   effective: boolean;
 }
 
@@ -319,6 +319,8 @@ export interface NetArea {
   name: string;
   note: string;
   subnets: number;
+  /** Racks und Geräte darin */
+  racks: number;
   grants: NetAreaGrant[];
   updated_at: string;
 }
@@ -327,6 +329,8 @@ export interface NetAreasData {
   areas: NetArea[];
   /** Netze ohne Bereich */
   unassigned: number;
+  /** Racks und Geräte ohne Bereich */
+  unassigned_racks: number;
   people: { id: string; oid: string; name: string }[];
   profiles: Ref[];
 }

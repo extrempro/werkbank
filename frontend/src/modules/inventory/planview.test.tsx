@@ -19,6 +19,7 @@ function room(id: number, name: string, extra: Partial<Room> = {}): Room {
     id,
     name,
     description: "",
+    kind: "",
     x: 10,
     y: 10,
     w: 20,

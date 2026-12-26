@@ -9,7 +9,8 @@ import { FormDialog } from "../../components/FormDialog";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import { Link } from "../../components/Link";
-import { INVENTORY_HARDWARE_PATH } from "../../navigation";
+import { INVENTORY_HARDWARE_PATH, RACK_ROLES } from "../../navigation";
+import { devicePath, fetchRackOfHardware } from "../racks/api";
 import {
   fetchHardware,
   fetchMasterData,
@@ -723,6 +724,28 @@ function TechTab({
   );
 }
 
+/** Steht das Gerät in einem Rack, führt ein Link dorthin. */
+function RackLink({ hardwareId }: { hardwareId: number }) {
+  const [found, setFound] = useState<Awaited<ReturnType<typeof fetchRackOfHardware>>>(null);
+  useEffect(() => {
+    let active = true;
+    fetchRackOfHardware(hardwareId).then(
+      (result) => active && setFound(result),
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [hardwareId]);
+  return (
+    found && (
+      <p className="small">
+        Unter „Racks“: <Link to={devicePath(found.device_id)}>{found.name}</Link>, {found.place}
+      </p>
+    )
+  );
+}
+
 /** IT-Bestand › Hardware › Gerät: Übersicht mit Aktionen und Verlauf. */
 export function HardwareDetailPage({
   hardwareId,
@@ -791,6 +814,9 @@ export function HardwareDetailPage({
                   (device.position_id ?? 0)
                 }
               />
+              {RACK_ROLES.some((role) => roles.includes(role)) && (
+                <RackLink hardwareId={device.id} />
+              )}
             </div>
           </header>
           <nav className="project-tabs" aria-label="Bereiche des Geräts">

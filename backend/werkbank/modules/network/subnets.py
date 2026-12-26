@@ -600,6 +600,10 @@ def search_addresses(
 # --- Auswahllisten ----------------------------------------------------------------------------
 
 
+# Läuft auch im Hintergrund und darf dort länger auf seine Reihe warten
+BULK_WAIT_SECONDS = 30
+
+
 def _maintainer(db: Session, user: CurrentUser) -> NetAccess:
     access = access_of(db, user)
     if not access.any:
@@ -617,8 +621,13 @@ class Choice(BaseModel):
 def position_choices(
     user: Reader, db: DbDep, q: Annotated[str, Query(max_length=120)] = ""
 ) -> list[Choice]:
-    """Stellen für „Zuständig“: erst ab zwei Zeichen, höchstens 20, nur wer Netze pflegt."""
+    """Stellen für „Zuständig“, nur wer Netze pflegt."""
     _maintainer(db, user)
+    return find_positions(db, user, q)
+
+
+def find_positions(db: Session, user: CurrentUser, q: str) -> list[Choice]:
+    """Stellen nach Nummer, Name oder Person: erst ab zwei Zeichen, höchstens 20."""
     text = plain_text(q, 120)
     if len(text) < 2:
         return []
@@ -921,6 +930,7 @@ def _new_subnet(
 
 @router.post("/netze")
 def create_subnet(request: Request, body: SubnetIn, user: Reader, db: DbDep) -> dict[str, int]:
+    _maintainer(db, user)
     lock_nets(db)
     access = access_of(db, user)
     _check_area(access, body.area_id)
@@ -944,8 +954,7 @@ def create_subnet(request: Request, body: SubnetIn, user: Reader, db: DbDep) -> 
 
 
 def _subnet(db: Session, subnet_id: int, *, lock: bool = False) -> NetSubnet:
-    query = select(NetSubnet).where(NetSubnet.id == subnet_id)
-    row = db.scalars(query.with_for_update() if lock else query).first()
+    row = db.get(NetSubnet, subnet_id, with_for_update=lock or None, populate_existing=lock)
     if row is None:
         raise HTTPException(status_code=404, detail="Dieses Netz gibt es nicht.")
     return row
@@ -953,7 +962,10 @@ def _subnet(db: Session, subnet_id: int, *, lock: bool = False) -> NetSubnet:
 
 def _own_subnet(db: Session, user: CurrentUser, subnet_id: int) -> tuple[NetSubnet, NetAccess]:
     """Netz zum Ändern: gesperrt und nur, wenn die Person seinen Bereich pflegt."""
+    if not access_of(db, user).may_edit(_subnet(db, subnet_id).area_id):
+        raise _forbidden()
     lock_nets(db)
+    # Nach dem Warten erneut: Bereich und Freigabe können sich geändert haben
     row = _subnet(db, subnet_id, lock=True)
     access = access_of(db, user)
     if not access.may_edit(row.area_id):
@@ -1315,8 +1327,9 @@ def create_host(
 
 
 def _own_host(db: Session, user: CurrentUser, host_id: int) -> tuple[NetHost, NetSubnet]:
+    _maintainer(db, user)
     lock_nets(db)
-    host = db.scalars(select(NetHost).where(NetHost.id == host_id).with_for_update()).first()
+    host = db.get(NetHost, host_id, with_for_update=True, populate_existing=True)
     if host is None:
         raise HTTPException(status_code=404, detail="Diese Adresse ist nicht mehr eingetragen.")
     subnet = _subnet(db, host.subnet_id)
@@ -1499,6 +1512,7 @@ def subnet_list_preview(body: SubnetListIn, user: Reader, db: DbDep) -> ListPrev
 def subnet_list_apply(
     request: Request, body: SubnetListIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
+    _maintainer(db, user)
     lock_nets(db)
     access = access_of(db, user)
     _check_area(access, body.area_id)
@@ -1655,8 +1669,9 @@ class FirewallIn(Placement):
 
 @router.post("/netze/firewall/apply")
 def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) -> dict[str, int]:
-    lock_nets(db)
     _need_firewall(user)
+    _maintainer(db, user)
+    lock_nets(db)
     _check_area(access_of(db, user), body.area_id)
     known = _suggestions(db)
     index = net_index(db)
@@ -1844,6 +1859,7 @@ def subnet_bulk_preview(body: SubnetBulk, user: Reader, db: DbDep) -> BulkPrevie
 def subnet_bulk_apply(
     request: Request, body: SubnetBulk, user: Reader, db: DbDep, settings: SettingsDep
 ) -> BulkResult:
+    _maintainer(db, user)
     lock_nets(db)
     plan, _ = _subnet_plan(db, _maintainer(db, user), body)
     return run_bulk(db, settings, "netz.subnetz", user, body, _ip(request), plan)
@@ -1853,7 +1869,7 @@ def subnet_bulk_apply(
 def _apply_subnets(
     db: Session, settings: Settings, user: CurrentUser, body: SubnetBulk, ip: str | None
 ) -> BulkResult:
-    lock_nets(db)
+    lock_nets(db, BULK_WAIT_SECONDS)
     # Rechte je Netz jetzt prüfen, auch wenn die Aktion erst später im Hintergrund läuft
     plan, found = _subnet_plan(db, _maintainer(db, user), body)
     chosen = set(plan.change)
@@ -1932,6 +1948,7 @@ def host_bulk_preview(body: HostBulk, user: Reader, db: DbDep) -> BulkPreview:
 def host_bulk_apply(
     request: Request, body: HostBulk, user: Reader, db: DbDep, settings: SettingsDep
 ) -> BulkResult:
+    _maintainer(db, user)
     lock_nets(db)
     plan, _ = _host_plan(db, _maintainer(db, user), body)
     return run_bulk(db, settings, "netz.adresse", user, body, _ip(request), plan)
@@ -1941,7 +1958,7 @@ def host_bulk_apply(
 def _apply_hosts(
     db: Session, settings: Settings, user: CurrentUser, body: HostBulk, ip: str | None
 ) -> BulkResult:
-    lock_nets(db)
+    lock_nets(db, BULK_WAIT_SECONDS)
     plan, found = _host_plan(db, _maintainer(db, user), body)
     chosen = set(plan.change)
     lines = []
