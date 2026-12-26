@@ -751,6 +751,22 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.343.1: Anschlüsse der Modelle aus NetBox)
+
+Neu: „Aus NetBox holen“ liest sechs weitere Listen (Vorlagen der Gerätetypen, nur lesend) und ergänzt Modelle ohne Anschlüsse. Berührte sicherheitskritische Pfade: nur Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen und nachgestellten Antworten von NetBox. Rechte ließen sich nicht umgehen, Vorhandenes nicht überschreiben.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P341 | Hatte eine Liste in NetBox mehr als 20 000 Einträge, brach schon die Prüfung der Leserechte ab, auch für ein einzelnes Gerät (V2.4). | mittel | ✅ vor dem Merge behoben; `test_huge_lists_do_not_block_single_devices` |
+| P342 | Mit einem unsichtbaren Zeichen im Gerätenamen kamen die Anschlüsse des Modells zu den eigenen dazu (V2.2). | mittel | ✅ vor dem Merge behoben: derselbe Vergleich wie beim Speichern; `test_ports_of_the_device_or_of_its_model` |
+| P343 | Waren die Zeilen der Anschlüsse nicht gewählt, blieb ein neues Gerät ohne Hinweis leer. | mittel | ✅ vor dem Merge behoben: dann gelten die des Modells; derselbe Test |
+| P344 | Fiel eine Abfrage der freiwilligen Vorlagen aus, brach das ganze Holen ab; widersprüchliche Vorlagen ergaben einen Serverfehler (V16.5). | niedrig | ✅ vor dem Merge behoben: Hinweis, der Rest kommt; `test_failing_templates_do_not_stop_the_rest` |
+| P345 | PoE an jedem zweiten von 96 Anschlüssen war als Text zu lang; eine riesige Zelle in einer CSV rechnete mehrere Sekunden (V2.4). | niedrig | ✅ vor dem Merge behoben: passende Grenzen; `test_poe_at_every_second_port` |
+| P346 | Wer nur einen Teil der Anschlusslisten als CSV einliest, bekommt am neuen Gerät nur diese. | niedrig | akzeptiert: Das Handbuch sagt, alle Listen zusammen einzulesen; später nachlesen ergänzt sie |
+| P347 | Im Audit-Eintrag „angelegt“ stehen die Anschlüsse des Modells, auch wenn das Gerät eigene bekommt. | Hinweis | akzeptiert: Der Verlauf nennt danach die eigenen |
+
+Ohne Fund geprüft: Holen und Ergänzen je Rolle und Bereich, auch mit selbst gebauten Dateien; vorhandene Anschlüsse, Maße und Kabel bleiben; Vorauswahl; Trennzeichen und HTML in Namen, fehlende Felder, gleiche Gerätetypen; Filter und Felder für NetBox 3.7 bis 4.5 am Quelltext. Die Korrekturen sind mit eigenen Tests geprüft, nicht noch einmal vom Prüfer.
+
 ## Nachprüfung vom 26.12.2026 (0.342.0: Switch-Stacks)
 
 Neu: Switches lassen sich zu Stacks verbinden, auf den Seiten, per CSV und beim Holen aus NetBox. Berührte sicherheitskritische Pfade: Migration 0178 und Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und Bereich. Rechte ließen sich nicht umgehen; alle Funde betreffen Regeln und Daten.

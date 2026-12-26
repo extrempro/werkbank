@@ -75,6 +75,22 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.343.1",
+    date: "2026-12-26",
+    summary: "Modelle, die du aus NetBox holst, haben jetzt auch ihre Anschlüsse.",
+    sections: [
+      {
+        area: "IT-Bestand › Import und Export",
+        entries: [
+          "Behoben: „Aus NetBox holen“ legte Modelle ohne Anschlüsse an. Jetzt kommen sie aus den Vorlagen in NetBox mit.",
+          "Modelle, die du schon ohne Anschlüsse geholt hast, ergänzt die Werkbank, wenn du ihre Geräte noch einmal holst. Dafür brauchst du bei „Racks & Kabel“ die Stufe „Verwalten“. Eigene Anschlüsse an Modellen bleiben, wie sie sind.",
+          "Hat ein neu geholtes Gerät in NetBox eigene Anschlüsse, bekommt es genau diese, auch wenn sein Modell andere vorsieht.",
+          "Behoben: Bei sehr großen Beständen in NetBox ließ sich auch ein einzelnes Gerät nicht holen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.343.0",
     date: "2026-12-26",
     summary:
