@@ -15,6 +15,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **FortiGate › Übersicht:** Liest die Werkbank nach einem Update zusätzliche Angaben, zählt der neue Stand nicht mehr als Änderung.
 
+## [0.350.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Budget › Partner › Ansprechpartner:** Feld „Erreichbar“ für Zeiten (freier Text, höchstens 80 Zeichen, Spalte `budget_contacts.hours`, Migration 0179). Es steht an der Karte, beim Vertrag und im Live-Baustein „Ansprechpartner“ der Dokumentation. Fehlt das Feld in einer Anfrage (offene Fenster mit älterer Version), bleibt die Angabe.
+
+### Geändert
+
+- Live-Bausteine: Zahlenfelder der Anfrage haben überall dieselbe Obergrenze.
+
 ## [0.349.0] – 2026-12-26
 
 ### Hinzugefügt
