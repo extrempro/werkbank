@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
-import { PersonName } from "../../components/PersonName";
-import { rowLink } from "../../components/rowLink";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { Field, Segmented } from "../../components/Field";
 import { mergeAttributes, Node, type Editor } from "@tiptap/react";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
-import { errorText, formatDateTime } from "../../api";
+import { errorText } from "../../api";
 import { Link } from "../../components/Link";
 import {
-  fetchLiveData,
   fetchLiveOptions,
   LIVE_DNS_TYPES,
   LIVE_KIND_LABELS,
@@ -17,13 +14,14 @@ import {
   resolveRefs,
   searchRefs,
   type LiveAttrs,
-  type LiveData,
   type LiveKind,
   type LiveOptions,
   type RefData,
   type RefKind,
 } from "./api";
 import { BlockDialog } from "./BlockDialog";
+import { BlockTools } from "./BlockFrame";
+import { cleanAttrs, LiveBlockContent } from "./LiveContent";
 
 /* Verweise auf Objekte der Werkbank und Live-Bausteine (D3). Im Dokument stehen nur Art und
    Kennung bzw. die Einstellungen; Titel und Stand holt die Seite mit den Rechten der Person,
@@ -287,7 +285,6 @@ export function RefPicker({ editor, onClose }: { editor: Editor; onClose: () => 
 
 // --- Live-Bausteine ------------------------------------------------------------------------
 
-const LIVE_REFRESH_MS = 60_000;
 const LIVE_ORDER: readonly LiveKind[] = [
   "tickets",
   "geraete",
@@ -309,29 +306,6 @@ function missingChoice(attrs: LiveAttrs): string | null {
     return "Wähle eine Zone.";
   }
   return null;
-}
-
-function cleanAttrs(attrs: LiveAttrs): LiveAttrs {
-  const result: LiveAttrs = { kind: attrs.kind };
-  for (const key of [
-    "area",
-    "status",
-    "q",
-    "floor",
-    "room",
-    "hwkind",
-    "project",
-    "months",
-    "subject",
-    "zone",
-    "rtype",
-  ] as const) {
-    const value = attrs[key];
-    if (value !== null && value !== undefined && value !== "") {
-      (result as unknown as Record<string, unknown>)[key] = value;
-    }
-  }
-  return result;
 }
 
 /** Einstellungen eines Live-Bausteins (neu oder ändern). */
@@ -584,188 +558,23 @@ export function LiveBlockForm({
   );
 }
 
-function LiveTable({ data }: { data: LiveData }) {
-  const rows = data.rows ?? [];
-  if ((data.kind === "zustaendigkeiten" || data.kind === "dns") && data.rows === null) {
-    return <p className="small doku-live-empty">{data.note}</p>;
-  }
-  const note =
-    data.kind === "dns" && data.note ? (
-      <p className="small">{data.note}</p>
-    ) : data.kind === "zustaendigkeiten" && data.note ? (
-      <p className="small">
-        <span className="pill pill-todo">{data.note}</span>
-      </p>
-    ) : null;
-  if (rows.length === 0) {
-    return (
-      <>
-        {note}
-        <p className="small doku-live-empty">
-          {data.kind === "zustaendigkeiten" ? "Noch niemand zuständig." : "Gerade nichts dabei."}
-        </p>
-      </>
-    );
-  }
-  const heads: Record<LiveKind, [string, string, string, string]> = {
-    tickets: ["Nr.", "Betreff", "Status", "Zuständig"],
-    geraete: ["Inventar", "Gerät", "Art", "Raum"],
-    projekt: ["", "", "", ""],
-    vertraege: ["Kündigung bis", "Vertrag", "Frist", "Partner"],
-    zustaendigkeiten: ["Rolle", "Stelle oder Partner", "Kontakt", "Person"],
-    dns: ["Name", "Wert", "Stand", "Typ"],
-  };
-  const [a, b, c, d] = heads[data.kind];
-  return (
-    <>
-      {note}
-      <div
-        className="table-wrap"
-        tabIndex={0}
-        role="region"
-        aria-label={LIVE_KIND_LABELS[data.kind].label}
-      >
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{a}</th>
-              <th scope="col">{b}</th>
-              <th scope="col">{c}</th>
-              <th scope="col">{d}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={`${row.href}-${row.number}`} {...rowLink({ href: row.href })}>
-                <td>
-                  <Link to={row.href}>{row.number}</Link>
-                </td>
-                <td>{row.title}</td>
-                <td>{row.status}</td>
-                <td>
-                  {row.who_oid || row.who_external ? (
-                    <PersonName
-                      oid={row.who_oid ?? null}
-                      name={row.who || "Unbekannt"}
-                      external={row.who_external ?? false}
-                      link={false}
-                    />
-                  ) : (
-                    row.who || "–"
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
-  );
-}
-
-function LiveProject({ data }: { data: LiveData }) {
-  const project = data.project;
-  if (!project) {
-    return <p className="small doku-live-empty">{data.note}</p>;
-  }
-  const share = project.total ? Math.round((project.done / project.total) * 100) : 0;
-  return (
-    <div className="doku-live-project">
-      <p>
-        <Link to={project.href}>{data.title}</Link> · {project.status}
-      </p>
-      <progress max={100} value={share} aria-label={`${share} Prozent der Aufgaben erledigt`} />
-      <p className="small">
-        {project.done} von {project.total} Aufgaben erledigt
-        {project.meeting
-          ? ` · nächster Jour Fixe ${formatDateTime(project.meeting).split(",")[0]}`
-          : ""}
-      </p>
-      {project.tasks.length > 0 && (
-        <ul>
-          {project.tasks.map((task) => (
-            <li key={task.text}>
-              {task.text}
-              {task.due ? ` (bis ${formatDateTime(task.due).split(",")[0]})` : ""}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-/** Inhalt eines Live-Bausteins; lädt jede Minute neu. */
-export function LiveBlockContent({ attrs }: { attrs: LiveAttrs }) {
-  const [data, setData] = useState<LiveData | null>(null);
-  const [failed, setFailed] = useState(false);
-  const key = JSON.stringify(cleanAttrs(attrs));
-  useEffect(() => {
-    let active = true;
-    const load = () =>
-      fetchLiveData(JSON.parse(key) as LiveAttrs).then(
-        (result) => {
-          if (active) {
-            setData(result);
-            setFailed(false);
-          }
-        },
-        () => active && setFailed(true),
-      );
-    void load();
-    const every = window.setInterval(() => void load(), LIVE_REFRESH_MS);
-    return () => {
-      active = false;
-      window.clearInterval(every);
-    };
-  }, [key]);
-  const label = LIVE_KIND_LABELS[attrs.kind]?.label ?? "Live-Baustein";
-  return (
-    <section className="doku-live" aria-label={`Live-Baustein: ${label}`}>
-      <div className="doku-live-head">
-        <strong>{label}</strong>
-        {data?.allowed && data.title && <span className="small">{data.title}</span>}
-        <span className="doku-live-badge small">Live</span>
-      </div>
-      {!data && !failed && (
-        <p className="small doku-live-empty" role="status">
-          Wird geladen …
-        </p>
-      )}
-      {failed && (
-        <p className="small doku-live-empty">Der Baustein lässt sich gerade nicht laden.</p>
-      )}
-      {data && !data.allowed && (
-        <p className="small doku-live-empty">
-          Du hast keine Rechte für diesen Bereich. Andere sehen hier die Daten.
-        </p>
-      )}
-      {data?.allowed &&
-        (data.kind === "projekt" ? <LiveProject data={data} /> : <LiveTable data={data} />)}
-    </section>
-  );
-}
-
 function LiveView({ node, editor, updateAttributes, deleteNode }: ReactNodeViewProps) {
   const [editing, setEditing] = useState(false);
   const attrs = node.attrs as LiveAttrs;
   return (
     <NodeViewWrapper className="doku-live-wrap" data-drag-handle="">
-      <LiveBlockContent attrs={attrs} />
-      {editor.isEditable && !editing && (
-        <div className="doku-live-tools" contentEditable={false}>
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => setEditing(true)}
-          >
-            Einstellungen
-          </button>
-          <button type="button" className="button button-secondary" onClick={() => deleteNode()}>
-            Baustein entfernen
-          </button>
-        </div>
-      )}
+      <LiveBlockContent
+        attrs={attrs}
+        tools={
+          editor.isEditable && (
+            <BlockTools
+              name={LIVE_KIND_LABELS[attrs.kind]?.label ?? "Live-Baustein"}
+              onSettings={() => setEditing(true)}
+              onRemove={() => deleteNode()}
+            />
+          )
+        }
+      />
       {editing && (
         <BlockDialog label="Live-Baustein einstellen" tall onClose={() => setEditing(false)}>
           <LiveBlockForm

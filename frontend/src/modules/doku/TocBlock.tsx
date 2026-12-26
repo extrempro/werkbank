@@ -7,7 +7,9 @@ import {
 } from "@tiptap/react";
 import { useState, type FormEvent } from "react";
 import { Field } from "../../components/Field";
+import { Icon } from "../../components/Icon";
 import { BlockDialog } from "./BlockDialog";
+import { BlockFrame, BlockTools } from "./BlockFrame";
 import { useHeadings } from "./DokuToc";
 import { goToHeading } from "./toc";
 
@@ -79,46 +81,48 @@ function TocView({ node, editor, updateAttributes, deleteNode }: ReactNodeViewPr
   const List = attrs.numbered ? "ol" : "ul";
   return (
     <NodeViewWrapper className="doku-tocblock" data-drag-handle="">
-      <nav aria-label="Inhaltsverzeichnis" contentEditable={false}>
-        <p className="doku-tocblock-title">Inhalt</p>
-        {headings.length === 0 ? (
-          <p className="small">Noch keine Überschriften.</p>
-        ) : (
-          <List className={attrs.numbered ? "doku-tocblock-list numbered" : "doku-tocblock-list"}>
-            {headings.map((heading) => (
-              <li
-                key={`${heading.pos}-${heading.text}`}
-                className={`doku-toc-level-${heading.level}`}
-              >
-                <a
-                  href={`#${heading.number}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    goToHeading(editor, heading);
-                  }}
+      <BlockFrame
+        icon="posten"
+        title="Inhalt"
+        tools={
+          editor.isEditable && (
+            <BlockTools
+              name="Inhaltsverzeichnis"
+              onSettings={() => setEditing(true)}
+              onRemove={() => deleteNode()}
+            />
+          )
+        }
+      >
+        <nav aria-label="Inhaltsverzeichnis">
+          {headings.length === 0 ? (
+            <p className="doku-frame-empty">
+              <Icon name="info" />
+              <span>Noch keine Überschriften.</span>
+            </p>
+          ) : (
+            <List className="doku-tocblock-list">
+              {headings.map((heading) => (
+                <li
+                  key={`${heading.pos}-${heading.text}`}
+                  className={`doku-toc-level-${heading.level}`}
                 >
-                  {attrs.numbered && <span className="doku-tocblock-nr">{heading.number} </span>}
-                  {heading.text}
-                </a>
-              </li>
-            ))}
-          </List>
-        )}
-      </nav>
-      {editor.isEditable && !editing && (
-        <div className="doku-live-tools" contentEditable={false}>
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => setEditing(true)}
-          >
-            Einstellungen
-          </button>
-          <button type="button" className="button button-secondary" onClick={() => deleteNode()}>
-            Baustein entfernen
-          </button>
-        </div>
-      )}
+                  <a
+                    href={`#${heading.number}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      goToHeading(editor, heading);
+                    }}
+                  >
+                    {attrs.numbered && <span className="doku-tocblock-nr">{heading.number} </span>}
+                    {heading.text}
+                  </a>
+                </li>
+              ))}
+            </List>
+          )}
+        </nav>
+      </BlockFrame>
       {editing && (
         <BlockDialog label="Inhaltsverzeichnis einstellen" onClose={() => setEditing(false)}>
           <TocForm

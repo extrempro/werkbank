@@ -7,6 +7,7 @@ import { Field, RequiredNote } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { fetchDokuMe } from "./api";
 import { BlockDialog } from "./BlockDialog";
+import { BlockFrame, BlockTools } from "./BlockFrame";
 
 /* Baustein „Bitwarden-Einträge“: Verweise auf Einträge oder Sammlungen im Passwort-Tresor.
    Im Dokument stehen nur Link, Name und ein kurzer Hinweis, nie Passwörter. Die Werkbank fragt
@@ -235,23 +236,31 @@ export function VaultList({
   items,
   vault,
   tools,
+  blockTools,
+  foot,
 }: {
   items: VaultItem[];
   vault: string | null;
   /** Knöpfe je Eintrag beim Bearbeiten */
   tools?: (item: VaultItem, index: number) => React.ReactNode;
+  /** Knöpfe des Bausteins im Kopf und im Fuß beim Bearbeiten */
+  blockTools?: React.ReactNode;
+  foot?: React.ReactNode;
 }) {
   return (
-    <section className="doku-vault" aria-label="Zugänge in Bitwarden">
-      <div className="doku-vault-head">
-        <Icon name="schluessel" />
-        <strong>Zugänge in Bitwarden</strong>
-        <span className="small doku-vault-count">
-          {items.length === 1 ? "1 Eintrag" : `${items.length} Einträge`}
-        </span>
-      </div>
+    <BlockFrame
+      icon="schluessel"
+      title="Zugänge in Bitwarden"
+      detail={items.length === 1 ? "1 Eintrag" : `${items.length} Einträge`}
+      label="Zugänge in Bitwarden"
+      tools={blockTools}
+      foot={foot}
+    >
       {items.length === 0 ? (
-        <p className="small doku-vault-empty">Noch keine Einträge.</p>
+        <p className="doku-frame-empty">
+          <Icon name="info" />
+          <span>Noch keine Einträge.</span>
+        </p>
       ) : (
         <ul className="doku-vault-list">
           {items.map((item, index) => {
@@ -287,7 +296,7 @@ export function VaultList({
           })}
         </ul>
       )}
-    </section>
+    </BlockFrame>
   );
 }
 
@@ -310,6 +319,22 @@ function VaultView({ node, editor, updateAttributes, deleteNode }: ReactNodeView
       <VaultList
         items={items}
         vault={vault}
+        blockTools={
+          editable && <BlockTools name="Bitwarden-Einträge" onRemove={() => deleteNode()} />
+        }
+        foot={
+          editable && (
+            <button
+              type="button"
+              className="button button-ghost with-icon"
+              disabled={!vault || items.length >= VAULT_ITEMS_MAX}
+              onClick={() => setEditing("neu")}
+            >
+              <Icon name="plus" />
+              Eintrag hinzufügen
+            </button>
+          )
+        }
         tools={
           editable
             ? (item, index) => (
@@ -347,21 +372,6 @@ function VaultView({ node, editor, updateAttributes, deleteNode }: ReactNodeView
             : undefined
         }
       />
-      {editable && (
-        <div className="doku-live-tools" contentEditable={false}>
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={!vault || items.length >= VAULT_ITEMS_MAX}
-            onClick={() => setEditing("neu")}
-          >
-            Eintrag hinzufügen
-          </button>
-          <button type="button" className="button button-secondary" onClick={() => deleteNode()}>
-            Baustein entfernen
-          </button>
-        </div>
-      )}
       {editing !== null && vault && (
         <BlockDialog label="Bitwarden-Eintrag" onClose={() => setEditing(null)}>
           <VaultItemForm

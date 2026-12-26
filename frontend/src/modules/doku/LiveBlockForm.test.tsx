@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveBlockForm } from "./DokuNodes";
 
@@ -46,7 +46,7 @@ describe("Live-Baustein einfügen", () => {
     expect(bodies.at(-1)).toMatchObject({ kind: "tickets", q: "Toner" });
   });
 
-  it("Zuständigkeiten: Auswahl Pflicht, Vorschau mit Rolle, Person und Hinweis", async () => {
+  it("Ansprechpartner: Auswahl Pflicht, Vorschau mit Rolle, Person und Hinweis", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
@@ -82,6 +82,7 @@ describe("Live-Baustein einfügen", () => {
                 who: "Kai Weber",
                 who_oid: null,
                 who_external: true,
+                email: "support@example.com",
                 href: "/bestand/zustaendigkeiten?auswahl=5",
               },
             ],
@@ -115,7 +116,12 @@ describe("Live-Baustein einfügen", () => {
     );
     expect(await screen.findByText("Tom Muster")).toBeTruthy();
     expect(screen.getByText("fehlt: Vertretung")).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Rolle" })).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Intern" })).getByText("verantwortlich"),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Extern" })).getByText("Hersteller-Support"),
+    ).toBeTruthy();
     expect(screen.getByText("support@example.com")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Übernehmen" }));
     expect(onSubmit).toHaveBeenCalledWith({ kind: "zustaendigkeiten", subject: 5 });

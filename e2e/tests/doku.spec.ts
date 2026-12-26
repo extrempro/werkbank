@@ -1105,7 +1105,7 @@ test("Doku: „Auf dieser Seite“ und Baustein „Inhaltsverzeichnis“", async
   ]);
   await page
     .locator(".doku-tocblock")
-    .getByRole("button", { name: "Einstellungen" })
+    .getByRole("button", { name: "Inhaltsverzeichnis einstellen" })
     .click();
   const dialog = page.getByRole("dialog", {
     name: "Inhaltsverzeichnis einstellen",
@@ -1303,7 +1303,7 @@ test("Doku: Links im Text mit feiner Linie und Zeichen, in Listen ohne Linie", a
   }
 });
 
-test("Doku: Live-Baustein „Zuständigkeiten“, Verweis auf ein Laufwerk und Rückverweis im Eintrag", async ({
+test("Doku: Live-Baustein „Ansprechpartner“, Verweis auf ein Laufwerk und Rückverweis im Eintrag", async ({
   page,
   browser,
 }, testInfo) => {
@@ -1370,13 +1370,13 @@ test("Doku: Live-Baustein „Zuständigkeiten“, Verweis auf ein Laufwerk und R
   await blocks.fill("Live");
   await blocks.press("Enter");
   const form = page.getByRole("form", { name: "Live-Baustein einfügen" });
-  await form.getByRole("radio", { name: "Zuständigkeiten" }).check();
+  await form.getByRole("radio", { name: "Ansprechpartner" }).check();
   await pickChoice(form, "Eintrag", `Laufwerk: ${driveName}`);
   await expect(form.getByText("Tom Muster")).toBeVisible();
   await expectNoA11yViolations(page);
   await form.getByRole("button", { name: "Einfügen" }).click();
   const live = page.getByRole("region", {
-    name: "Live-Baustein: Zuständigkeiten",
+    name: "Live-Baustein: Ansprechpartner",
   });
   await expect(live).toContainText("verantwortlich");
   await expect(live).toContainText("Tom Muster");
