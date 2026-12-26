@@ -757,12 +757,12 @@ Geändert: `.github/workflows/release.yml` (Reihenfolge Image, Herkunftsnachweis
 
 | # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
 |---|---|---|---|
-| P330 | Im ersten Entwurf bewegte sich `latest` vor Herkunftsnachweis und Release und konnte bei Wiederholungen zurückgehen. | mittel | ✅ vor dem Merge behoben: eigener letzter Schritt mit Vergleich der Tags |
-| P331 | Ein Fehler der Schnittstelle bei der Frage nach dem Release galt als „fehlt“ und hätte ein veröffentlichtes Image überschrieben. | mittel | ✅ vor dem Merge behoben: nur „nicht gefunden“ zählt, sonst Abbruch; ebenso bei der Frage nach dem Image |
-| P332 | Ein liegen gebliebener Entwurf galt als vorhandenes Release. | niedrig | ✅ vor dem Merge behoben: Abbruch mit Hinweis |
-| P333 | Von Hand ließ sich der Workflow auf jedem Branch starten (Schreibrechte nötig). | niedrig | ✅ behoben: nur `main` und Tags |
+| P360 | Im ersten Entwurf bewegte sich `latest` vor Herkunftsnachweis und Release und konnte bei Wiederholungen zurückgehen. | mittel | ✅ vor dem Merge behoben: eigener letzter Schritt mit Vergleich der Tags |
+| P361 | Ein Fehler der Schnittstelle bei der Frage nach dem Release galt als „fehlt“ und hätte ein veröffentlichtes Image überschrieben. | mittel | ✅ vor dem Merge behoben: nur „nicht gefunden“ zählt, sonst Abbruch; ebenso bei der Frage nach dem Image |
+| P362 | Ein liegen gebliebener Entwurf galt als vorhandenes Release. | niedrig | ✅ vor dem Merge behoben: Abbruch mit Hinweis |
+| P363 | Von Hand ließ sich der Workflow auf jedem Branch starten (Schreibrechte nötig). | niedrig | ✅ behoben: nur `main` und Tags |
 
-**Ohne Fund geprüft:** keine Ausdrücke in Shell-Blöcken, Version per Muster geprüft, Anmeldung an der Registry über stdin, Trivy vor jedem Hochladen, Rechte unverändert. Die Korrekturen zu P330 bis P333 wurden danach mit denselben nachgestellten Befehlen geprüft, nicht noch einmal vom Prüfer. **Nicht geprüft:** ein echter Lauf; der neue Ablauf läuft erst nach dem Merge.
+**Ohne Fund geprüft:** keine Ausdrücke in Shell-Blöcken, Version per Muster geprüft, Anmeldung an der Registry über stdin, Trivy vor jedem Hochladen, Rechte unverändert. Die Korrekturen zu P360 bis P363 wurden danach mit denselben nachgestellten Befehlen geprüft, nicht noch einmal vom Prüfer. **Nicht geprüft:** ein echter Lauf; der neue Ablauf läuft erst nach dem Merge.
 
 ## Nachprüfung vom 26.12.2026 (0.341.0: Racks und Geräte aus NetBox wiedererkennen)
 
