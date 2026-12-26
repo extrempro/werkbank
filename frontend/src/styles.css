@@ -19374,6 +19374,15 @@ a.doku-ref:focus-visible {
   overflow-wrap: normal;
 }
 
+/* Ohne die Spaltenlinien, die Tabellen im Text beim Bearbeiten haben */
+.doku-content .doku-frame .live-table tr:first-child > th:not(:last-child) {
+  border-right: 0;
+}
+
+.live-table .live-title {
+  vertical-align: middle;
+}
+
 .doku-frame .live-table tbody tr:last-child td {
   border-bottom: 0;
 }
