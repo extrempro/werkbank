@@ -751,6 +751,17 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (Regel „Lesbarkeit“, Wegweiser durch den Code)
+
+Geändert: `CLAUDE.md` (neue Regel „Lesbarkeit“ für Funktionen über 80 Zeilen, Verweis auf `docs/module.md`; keine bestehende Regel geändert), dazu nur Dokumentation. Keine Änderung am Code der Anwendung, keine neue Version. Unabhängiger Prüfer gegen den Diff.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P279 | Die Regel hätte dazu verleiten können, sicherheitskritischen Code oder Rechteprüfungen nebenbei umzubauen. | niedrig | ✅ vor dem Merge behoben: dort im Zweifel begründen statt aufteilen; Aufteilen ändert nie das Verhalten |
+| P280 | Der Wegweiser nannte als Ort der Rechteprüfung nur `access.py`. | Info | ✅ vor dem Merge behoben: die anders benannten Dateien stehen dabei |
+
+**Ohne Fund geprüft:** keine Regel in `CLAUDE.md` abgeschwächt oder entfernt; keine zusätzlichen Rechte für KI-Sitzungen; keine internen Angaben; Modultabelle, Pfade und Versionen stimmen mit dem Code überein.
+
 ## Nachprüfung vom 26.12.2026 (0.332.0: Kabel und Strecken)
 
 Neu: Kabel zwischen Anschlüssen, Strecken zwischen Patchfeldern, Weg eines Anschlusses; der Raum im IT-Bestand ändert sich beim Einbauen nur noch mit `Bestand.Editor`. Berührte sicherheitskritische Pfade: `main.py` (zwei Router), Migration 0171, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen gegen eine Testinstanz mit erfundenen Daten.

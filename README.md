@@ -22,6 +22,7 @@ Open-Source-Plattform für IT-Abteilungen mit gemeinsamer Anmeldung (Microsoft E
 | Dokument | Inhalt |
 |---|---|
 | [`docs/spec.md`](docs/spec.md) | Funktionen, Datenmodell, Screens, Rahmenbedingungen |
+| [`docs/module.md`](docs/module.md) | Wegweiser durch den Code: Module, wichtigste Dateien, Abhängigkeiten |
 | [`docs/design.md`](docs/design.md) | Designrichtlinie und einheitliche Bedienung |
 | [`docs/datenschutz.md`](docs/datenschutz.md) | Datenschutz (DSGVO) |
 | [`docs/a11y-wcag22.md`](docs/a11y-wcag22.md) | Barrierefreiheit nach WCAG 2.2 AA |
