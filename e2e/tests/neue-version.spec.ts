@@ -1,5 +1,11 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { expectNoA11yViolations, loginAs } from "./helpers";
 import { NEXT_VERSION, ReleaseServer } from "./neue-version";
 
@@ -40,6 +46,13 @@ const reloadButton = (page: Page) =>
   card(page).getByRole("button", { name: "Neu laden" });
 const updated = (page: Page) =>
   page.getByRole("status", { name: "Aktualisiert" });
+/** Beim Einblenden ist die Karte noch durchscheinend, die Farben gelten erst danach. */
+const shown = (cardLocator: Locator) =>
+  cardLocator.evaluate(async (node) => {
+    await Promise.all(
+      node.getAnimations().map((animation) => animation.finished),
+    );
+  });
 const isNew = (page: Page) =>
   page.evaluate(
     () => document.querySelector('script[src*="/assets/neu."]') !== null,
@@ -57,12 +70,14 @@ test("„Neu laden“ wechselt die Version, „Was ist neu?“ kommt erst danach
   await expect(tab.getByRole("button", { name: "Was ist neu?" })).toHaveCount(
     0,
   );
+  await shown(card(tab));
   await expectNoA11yViolations(tab);
 
   await reloadButton(tab).click();
   await expect(updated(tab)).toContainText(NEXT_VERSION);
   expect(await isNew(tab)).toBe(true);
   await expect(card(tab)).toHaveCount(0);
+  await shown(updated(tab));
   await expectNoA11yViolations(tab);
 
   await updated(tab).getByRole("button", { name: "Was ist neu?" }).click();
@@ -134,6 +149,7 @@ test.describe("mehrere Fenster und alte Seiten", () => {
     });
     await expect(problem).toBeVisible();
     await expect(card(tab)).toBeVisible();
+    await shown(card(tab));
     await expectNoA11yViolations(tab);
 
     await problem.getByRole("button", { name: "Neu laden" }).click();
