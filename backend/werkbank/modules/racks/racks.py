@@ -68,6 +68,7 @@ from werkbank.modules.racks.names import RACK_RANGES, next_rack_number, rack_pre
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_devices
 from werkbank.modules.racks.places import place_text, sync_hardware_room, top_units, used_units
 from werkbank.modules.racks.runs import RunOut, list_of
+from werkbank.modules.racks.stack_view import StackRef, stack_refs
 
 router = APIRouter(prefix="/api/racks")
 
@@ -181,6 +182,7 @@ class MountedOut(BaseModel):
     half_depth: bool
     can_edit: bool
     photos: PhotosOut
+    stack: StackRef | None
 
 
 class RackView(BaseModel):
@@ -207,7 +209,9 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
     rows = list(db.scalars(select(Rack).where(Rack.room_id == room_id)))
     devices = _devices(db, [row.id for row in rows])
     labels = labels_for(db, user)
-    photos = photos_of_devices(db, [device for mounted in devices.values() for device in mounted])
+    mounted = [device for entries in devices.values() for device in entries]
+    photos = photos_of_devices(db, mounted)
+    stacks = stack_refs(db, mounted)
     return RoomViewOut(
         room=room,
         racks=[
@@ -225,6 +229,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
                         half_depth=device.half_depth,
                         can_edit=labels.access.may_edit(device.area_id),
                         photos=photos.get(device.id, PhotosOut()),
+                        stack=stacks.get(device.id),
                     )
                     for device in devices.get(rack.id, [])
                 ],

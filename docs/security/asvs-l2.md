@@ -751,6 +751,22 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.342.0: Switch-Stacks)
+
+Neu: Switches lassen sich zu Stacks verbinden, auf den Seiten, per CSV und beim Holen aus NetBox. Berührte sicherheitskritische Pfade: Migration 0178 und Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und Bereich. Rechte ließen sich nicht umgehen; alle Funde betreffen Regeln und Daten.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P334 | Hatte jemand anderes inzwischen Name, Nummern oder Master geändert, überschrieb die offene Maske das still; nur geänderte Mitglieder fielen auf (V2.3). | mittel | ✅ vor dem Merge behoben: verglichen wird der ganze Stack, sonst 409; `test_rules` |
+| P335 | Hieß ein Stack aus NetBox wie einer in der Werkbank, konnten Geräte an den falschen geraten (V2.2). | mittel | ✅ vor dem Merge behoben: erkannt wird er nur an seinen Geräten; `test_only_what_is_clear` |
+| P336 | Standen Geräte eines Stacks aus NetBox hier in mehreren Stacks, gewann beim Holen einzelner Geräte ein beliebiger. | niedrig | ✅ vor dem Merge behoben: ohne Stack, mit Hinweis; `test_fetch_whole_stack` |
+| P337 | Eigene Switches ließen sich aus einem gemischten Stack nicht herausnehmen, wenn nur ein fremder blieb oder der eigene der Master war. | niedrig | ✅ vor dem Merge behoben; `test_way_out_of_a_mixed_stack`, `stacks.test.tsx` |
+| P338 | Per CSV lassen sich die Nummern zweier Mitglieder nicht tauschen. | niedrig | akzeptiert: Die Zeilen sind Fehler, nichts geht verloren; die Meldung verweist auf die Seite |
+| P339 | Beim Löschen mehrerer Geräte fehlte der Stack im Audit-Eintrag, ein Stack ohne Mitglieder verschwand ohne Eintrag (V16.2). | Hinweis | ✅ vor dem Merge behoben: beides steht im Audit-Log, der Stack auch in der Vorschau; `test_bulk_delete_names_the_stack` |
+| P340 | „ß“ und „ss“ galten im Import aus NetBox als gleich, auf den Seiten nicht. | Hinweis | ✅ vor dem Merge behoben: überall derselbe Vergleich |
+
+Ohne Fund geprüft: Rechte je Rolle und Bereich für Seiten, Auswahllisten, Import, Löschen und Holen, ohne Anmeldung 401, fremder Origin 403; Adressen nur mit „Netz“; Länge, Steuerzeichen und Grenzen der Eingaben, Formeln in CSV; 40 gleichzeitige Anlagen ergeben keinen doppelten Stack, keine gegenseitige Blockade unter Last; Migration vor und zurück.
+
 ## Nachprüfung vom 26.12.2026 (Release-Workflow: Hochladen des Images)
 
 Geändert: `.github/workflows/release.yml` (Reihenfolge Image, Herkunftsnachweis, Release, `latest`; Wiederholung beim Hochladen), neu `.github/scripts/push-image.sh`. Keine Änderung an Rechten, Token oder an der Anwendung. Geprüft durch einen unabhängigen Prüfer, der die Schritte mit nachgestellten Befehlen (docker, gh, git) ausgeführt hat.

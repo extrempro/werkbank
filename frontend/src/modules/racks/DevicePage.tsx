@@ -30,6 +30,7 @@ import {
 } from "./api";
 import { DeviceAddresses } from "./DeviceAddresses";
 import { DeviceForm, InfoForm, LabelForm, MoveForm, pluggedPorts, PortsForm } from "./DeviceForms";
+import { DeviceStack } from "./DeviceStack";
 import { placeText } from "./DevicesPage";
 import { Responsible } from "../network/Responsible";
 import { SIDE_NAMES } from "./ModelPhotos";
@@ -278,7 +279,12 @@ export function DevicePage({ id }: { id: number }) {
           <p className="module-label">IT-Bestand · {device.kind_text}</p>
           <h1 className="dns-wrap">{device.name}</h1>
           <p className="page-sub">
-            {[device.model, place ? placeText(place) : "nicht eingebaut"]
+            {[
+              device.model,
+              place ? placeText(place) : "nicht eingebaut",
+              device.stack &&
+                `${device.stack.name}, Mitglied ${device.stack.number}${device.stack.master ? " (Master)" : ""}`,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -313,6 +319,14 @@ export function DevicePage({ id }: { id: number }) {
         </div>
       </header>
       <Hints hints={device.hints} />
+      <DeviceStack
+        detail={detail}
+        selected={selected}
+        onOpen={open}
+        onClose={close}
+        onSaved={(text) => saved(text)()}
+        onMessage={setMessage}
+      />
       <section className="panel rack-section" aria-labelledby="geraet-ports">
         <div className="rack-head">
           <h2 id="geraet-ports">Anschlüsse</h2>

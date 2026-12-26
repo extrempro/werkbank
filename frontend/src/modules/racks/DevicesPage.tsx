@@ -35,7 +35,7 @@ const poeCount = ({ poe_gives: gives, poe_needs: needs }: Device) =>
     .join(", ");
 
 type Sort = "name" | "ort" | "wartung" | "eingetragen";
-type Group = "keine" | "art" | "raum" | "rack" | "bereich" | "zustaendig";
+type Group = "keine" | "art" | "stack" | "raum" | "rack" | "bereich" | "zustaendig";
 
 const placeKey = (device: Device) =>
   device.place
@@ -76,6 +76,7 @@ const SORTS: SortDef<Device, Sort>[] = [
 const GROUPS: GroupDef<Device, Group>[] = [
   { key: "keine", label: "nicht gruppieren" },
   { key: "art", label: "nach Art", of: (device) => device.kind_text },
+  { key: "stack", label: "nach Stack", of: (device) => device.stack?.name ?? "Ohne Stack" },
   {
     key: "raum",
     label: "nach Raum",
@@ -190,12 +191,13 @@ export function DevicesPage() {
           rows={data.devices}
           noun={["Gerät", "Geräte"]}
           storageKey="werkbank-rack-geraete-ansicht"
-          placeholder="Name, Modell, Raum, Rack …"
+          placeholder="Name, Modell, Raum, Rack, Stack …"
           searchIn={(device) => [
             device.name,
             device.kind_text,
             device.model,
             hasPoe(device) ? "PoE" : null,
+            device.stack && `stack ${device.stack.name}`,
             device.place && `rack ${device.place.rack}`,
             device.place?.room.name,
             device.place && roomPlace(device.place.room),
@@ -208,6 +210,7 @@ export function DevicesPage() {
               ? [{ value: "meine", label: "Pflege ich", test: (row: Device) => row.can_edit }]
               : []),
             { value: "lose", label: "Nicht eingebaut", test: (device) => device.place === null },
+            { value: "stack", label: "Im Stack", test: (device) => device.stack !== null },
             { value: "liefert", label: "Liefert PoE", test: (device) => device.poe_gives > 0 },
             { value: "braucht", label: "Braucht PoE", test: (device) => device.poe_needs > 0 },
             { value: "hinweis", label: "Mit Hinweis", test: (device) => device.hints.length > 0 },
@@ -219,6 +222,12 @@ export function DevicesPage() {
           sub={(device) => (
             <>
               <div className="cell-sub dns-wrap">{kindAndModel(device)}</div>
+              {device.stack && (
+                <div className="cell-sub dns-wrap">
+                  {device.stack.name}, Mitglied {device.stack.number} von {device.stack.count}
+                  {device.stack.master && " (Master)"}
+                </div>
+              )}
               {hasPoe(device) && (
                 <div className="cell-sub port-power">
                   <Icon name="blitz" small filled={device.poe_gives > 0} />

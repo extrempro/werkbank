@@ -53,7 +53,7 @@ LISTS: dict[str, tuple[str, str, str]] = {
         "dcim/devices/",
         "Geräte",
         "id,name,display,device_type,role,site,location,rack,position,face,serial,primary_ip,"
-        "description,comments",
+        "virtual_chassis,vc_position,description,comments",
     ),
     "types": (
         "dcim/device-types/",
@@ -191,6 +191,8 @@ class Hit:
     id: int
     label: str
     detail: str
+    # Stack in NetBox (Virtual Chassis): Nummer, Name und Zahl der Geräte
+    stack: tuple[int, str, int] | None = None
 
 
 def search(get: Getter, config: NetboxConfig, choice: Choice, text: str) -> tuple[list[Hit], int]:
@@ -207,7 +209,7 @@ def search(get: Getter, config: NetboxConfig, choice: Choice, text: str) -> tupl
     hits = [
         Hit(
             id=row["id"],
-            label=(_text(row.get("name")) or _text(row.get("display")))[:200],
+            label=(_device_name(row) or _text(row.get("display")))[:200],
             detail=" \u00b7 ".join(
                 part
                 for part in (
@@ -217,6 +219,7 @@ def search(get: Getter, config: NetboxConfig, choice: Choice, text: str) -> tupl
                 )
                 if part
             )[:300],
+            stack=_stack_hit(row.get("virtual_chassis")),
         )
         for row in page["results"][:20]
         if isinstance(row, dict) and _is_id(row.get("id"))
@@ -240,6 +243,25 @@ def _text(value: object) -> str:
 
 def _name(value: object) -> str:
     return _text(value.get("name")) if isinstance(value, dict) else ""
+
+
+def _device_name(value: object) -> str:
+    """Name eines Geräts. Mitglieder eines Stacks ohne eigenen Namen zeigt NetBox als
+    „Stack:2 (17)“; sie heißen hier „Stack:2“."""
+    if not isinstance(value, dict):
+        return ""
+    if name := _text(value.get("name")):
+        return name
+    found = re.fullmatch(r"(.+:[0-9]+) \(([0-9]+)\)", _text(value.get("display")))
+    return found[1] if found and found[2] == str(value.get("id")) else ""
+
+
+def _stack_hit(value: object) -> tuple[int, str, int] | None:
+    number = _id(value)
+    if number is None or not isinstance(value, dict):
+        return None
+    count = value.get("member_count")
+    return number, _name(value)[:200], count if isinstance(count, int) else 0
 
 
 def _id(value: object) -> int | None:
@@ -288,7 +310,7 @@ def _ends(value: object) -> list[End]:
             out.append(End(None, "", ""))
             continue
         device = target.get("device")
-        name = _name(device)
+        name = _device_name(device)
         if not name and isinstance(device, dict):
             name = _text(device.get("display"))
         out.append(End(_id(device), name, _name(target)))
@@ -306,6 +328,7 @@ class Selection:
         known: Known,
         *,
         only_new: bool = False,
+        whole_stacks: bool = False,
     ) -> None:
         self.client = client
         self.choice = choice
@@ -317,6 +340,9 @@ class Selection:
         self.devices = (
             client.all("devices") if everything else client.by("devices", device_filter, ids)
         )
+        # Stack in NetBox → Stacks der Werkbank, in denen schon Geräte daraus stehen
+        self.stacks: dict[int, set[str]] = {}
+        self._members(whole_stacks)
         if everything:
             self.racks = client.all("racks")
         elif rack_filter:
@@ -329,6 +355,33 @@ class Selection:
             self._drop_known()
         self.cables, self.neighbours = self._cables()
         self.ports = self._ports()
+
+    def _members(self, whole: bool) -> None:
+        """Sucht zu jedem Stack der Auswahl die übrigen Geräte; auf Wunsch kommen sie mit"""
+        wanted = _ids(self.devices, "virtual_chassis")
+        if not wanted:
+            return
+        rows = self.devices
+        if self.choice != "alles":
+            rows = self.client.by("devices", "virtual_chassis_id", wanted)
+        for row in rows:
+            stack = _id(row.get("virtual_chassis"))
+            if stack is not None and (name := self.known.stack_by_number.get(row["id"])):
+                self.stacks.setdefault(stack, set()).add(name)
+        own = {row["id"] for row in self.devices}
+        others = [row for row in rows if row["id"] not in own]
+        if not others:
+            return
+        if whole and self.choice == "geraete":
+            self.devices = [*self.devices, *others]
+            return
+        missing = [row for row in others if row["id"] not in self.known.devices]
+        if missing:
+            stacks = _names(_name(row.get("virtual_chassis")) for row in missing)
+            self.notes.append(
+                f"Nicht dabei sind Geräte aus diesen Stacks: {stacks}. Hol sie über „Geräte“ dazu: "
+                f"{_names(_device_name(row) or _text(row.get('display')) for row in missing)}."
+            )
 
     def _drop_known(self) -> None:
         """Lässt weg, was seine Nummer schon hat. Was die Werkbank nur am Namen erkennt, bleibt
@@ -357,7 +410,7 @@ class Selection:
         owners: dict[str, set[int]] = {}
         for number, name in [
             *names.items(),
-            *((row["id"], _text(row.get("name"))) for row in rows),
+            *((row["id"], _device_name(row)) for row in rows),
         ]:
             if name:
                 owners.setdefault(name.casefold(), set()).add(number)
@@ -370,7 +423,7 @@ class Selection:
             if self.choice == "alles"
             else self.client.by("cables", "device_id", (row["id"] for row in self.devices))
         )
-        own = {row["id"]: _text(row.get("name")) for row in self.devices}
+        own = {row["id"]: _device_name(row) for row in self.devices}
         cables = [
             (row, _ends(row.get("a_terminations")), _ends(row.get("b_terminations")))
             for row in rows
@@ -418,7 +471,7 @@ class Selection:
         return kept, {number: name for number, name in others.items() if number in used}
 
     def _ports(self) -> dict[str, list[Item]]:
-        own = {row["id"] for row in self.devices if row.get("name")}
+        own = {row["id"] for row in self.devices if _device_name(row)}
         if self.neighbours:
             self.notes.append(
                 "Kabel führen auch zu Geräten, die es in der Werkbank schon gibt. Ihre Anschlüsse "
@@ -494,6 +547,7 @@ def _devices(found: Selection, addresses: bool) -> Table:
         [
             *("ID", "Name", "Site", "Location", "Rack", "Role", "Manufacturer", "Type"),
             *("Position", "Face", "Serial number", "IP Address", "Description", "Comments"),
+            *("Virtual Chassis", "VC Position", "VC ID", "VC Master", "VC Werkbank"),
         ]
     ]
     for row in found.devices:
@@ -504,7 +558,7 @@ def _devices(found: Selection, addresses: bool) -> Table:
         out.append(
             [
                 _text(row["id"]),
-                _text(row.get("name")),
+                _device_name(row),
                 _name(row.get("site")),
                 places.get(rack, location) if rack is not None else location,
                 _name(row.get("rack")),
@@ -519,9 +573,25 @@ def _devices(found: Selection, addresses: bool) -> Table:
                 _address(row.get("primary_ip")) if addresses else "",
                 _text(row.get("description")),
                 _text(row.get("comments")),
+                *_stack_cells(found, row),
             ]
         )
     return out
+
+
+def _stack_cells(found: Selection, row: Item) -> list[str]:
+    stack = row.get("virtual_chassis")
+    number = _id(stack)
+    if number is None or not isinstance(stack, dict):
+        return ["", "", "", "", ""]
+    return [
+        _name(stack),
+        _text(row.get("vc_position")),
+        str(number),
+        "true" if _id(stack.get("master")) == row["id"] else "",
+        # Mehrere: Diesen Namen gibt es dann nicht, das Gerät kommt ohne Stack
+        " / ".join(sorted(found.stacks.get(number, ()))),
+    ]
 
 
 def _mappings(row: Item, rear: dict[int, str]) -> str:
@@ -568,7 +638,7 @@ def _port_table(kind: str, rows: list[Item], rear: dict[int, str]) -> Table:
                 _text(row["id"]),
                 _text(row.get("name")),
                 _text(row.get("label")),
-                _name(row.get("device")),
+                _device_name(row.get("device")),
                 _text(_id(row.get("device"))),
                 _choice(row.get("type")),
                 _text(row.get("description")),
@@ -606,7 +676,7 @@ def _address_table(found: Selection) -> Table:
     """Adressen an Schnittstellen der gewählten Geräte. Virtuelle Schnittstellen gibt es in der
     Werkbank nicht als Anschluss, darum bleibt ihr Name leer."""
     real = {row["id"] for row in found.ports["interfaces"]}
-    own = {row["id"] for row in found.devices if row.get("name")}
+    own = {row["id"] for row in found.devices if _device_name(row)}
     if found.choice == "alles":
         rows = found.client.all("addresses")
     else:
@@ -632,7 +702,7 @@ def _address_table(found: Selection) -> Table:
                 _text(row.get("dns_name")),
                 _text(row.get("description")),
                 _text(row.get("comments")),
-                _name(port.get("device")),
+                _device_name(port.get("device")),
                 _text(port.get("name")) if port.get("id") in real else "",
             ]
         )
@@ -648,6 +718,7 @@ def fetch(
     *,
     addresses: bool = True,
     only_new: bool = False,
+    whole_stacks: bool = False,
 ) -> Fetched:
     """Holt die Auswahl mit Modellen, Anschlüssen, Kabeln und auf Wunsch den IP-Adressen"""
     denied_lists = missing_rights(get, config)
@@ -659,7 +730,9 @@ def fetch(
             )
         # Wer es behebt, soll alles auf einmal sehen
         raise NetboxError(denied(denied_lists if addresses else missing))
-    found = Selection(Client(get, config), choice, ids, known, only_new=only_new)
+    found = Selection(
+        Client(get, config), choice, ids, known, only_new=only_new, whole_stacks=whole_stacks
+    )
     rear = {row["id"]: _text(row.get("name")) for row in found.ports["rear"]}
     tables = {
         "Racks": _racks(found),

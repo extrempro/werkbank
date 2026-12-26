@@ -4,8 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.342.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks › Gerät:** Switch-Stacks mit Name, Nummer je Mitglied (0 bis 255) und Master (`modules/racks/stacks.py`, `stack_view.py`, `/api/racks/stack`, Migration 0178). Anlegen, ändern und auflösen am Gerät; zu sehen im Rack, in der Liste (Filter, Gruppieren, Suche), im Verlauf und im Excel-Export.
+- **Import und Export:** Spalten Stack, Stack-Nummer und Stack-Master bei den Geräten. „Aus NetBox holen“ und die Dateien aus NetBox bringen Stacks („Virtual Chassis“) mit (`modules/exchange/stacks.py`), auf Wunsch den ganzen Stack (`whole_stacks`).
+
 ### Behoben
 
+- Mitglieder eines Stacks ohne eigenen Namen in NetBox kamen beim Holen nicht mit. Jetzt heißen sie nach Stack und Nummer.
 - **Release-Workflow:** Bricht das Hochladen des Images ab, wird es bis zu viermal versucht (`.github/scripts/push-image.sh`). Tag und Release entstehen erst, wenn das Image in der Registry liegt; `latest` folgt danach und geht nie auf eine ältere Version zurück. Bisher konnte ein Release ohne Image erscheinen. Lässt sich nicht prüfen, ob Release oder Image schon da sind, bricht der Lauf ab, statt neu zu bauen; von Hand läuft er nur noch auf `main` und Tags.
 
 ## [0.341.0] – 2026-12-26

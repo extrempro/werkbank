@@ -124,6 +124,15 @@ from werkbank.modules.racks.ports import (
     set_groups,
     text_of,
 )
+from werkbank.modules.racks.stack_view import (
+    STACKABLE,
+    StackOut,
+    StackRef,
+    drop_empty_stacks,
+    stack_of,
+    stack_refs,
+    stack_text,
+)
 
 router = APIRouter(prefix="/api/racks")
 ROOM_DIFFERS = "Raum weicht vom Rack ab: Im IT-Bestand steht ein anderer oder keiner."
@@ -159,6 +168,8 @@ class DeviceOut(BaseModel):
     # Zahl der Anschlüsse, die PoE liefern bzw. brauchen
     poe_gives: int
     poe_needs: int
+    # Switch-Stack, zu dem es gehört
+    stack: StackRef | None
     can_edit: bool
     created_at: datetime
     updated_at: datetime
@@ -246,6 +257,7 @@ def _devices_out(
     rooms = room_refs(db)
     view = _hardware_view(db, {row.hardware_id for row in rows if row.hardware_id})
     counts = _poe_counts(db, [row.id for row in rows])
+    stacks = stack_refs(db, rows)
     out = []
     for row in rows:
         rack = racks.get(row.rack_id or 0)
@@ -277,6 +289,7 @@ def _devices_out(
                 hints=view.hints(row, rack.room_id if rack else None),
                 poe_gives=counts.get((row.id, power.GIVES), 0),
                 poe_needs=counts.get((row.id, power.NEEDS), 0),
+                stack=stacks.get(row.id),
                 can_edit=labels.access.may_edit(row.area_id),
                 created_at=row.created_at,
                 updated_at=row.updated_at,
@@ -345,6 +358,10 @@ class DeviceDetailOut(BaseModel):
     ports: list[PortGroupOut]
     # Vom Modell
     photos: PhotosOut
+    # Alle Mitglieder seines Stacks
+    stack: StackOut | None
+    # Nur Switches bilden einen Stack
+    stackable: bool
     # Beim Einbauen zieht der Raum im IT-Bestand mit (nur, wer dort bearbeiten darf)
     syncs_room: bool
 
@@ -420,6 +437,8 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
         ],
         ports=ports,
         photos=photos_of_devices(db, [row]).get(row.id, PhotosOut()),
+        stack=stack_of(db, row.stack_id, labels.access, addresses=netz),
+        stackable=row.kind == STACKABLE,
         syncs_room=row.hardware_id is not None and user.has_any_role(Role.INVENTORY_EDITOR),
     )
 
@@ -548,6 +567,7 @@ def device_values(db: Session, row: RackDevice) -> dict[str, str]:
         "Modell": row.model,
         "Größe": f"{he_text(row.units)} HE, {'halbe' if row.half_depth else 'ganze'} Tiefe",
         "Platz": place_text(db, row),
+        "Stack": stack_text(db, row),
         "Anschlüsse": text_of(db, row.id),
         "Bereich": area_name(db, row.area_id),
         "Zuständig": responsible_text(db, row),
@@ -790,6 +810,8 @@ def update_device(
     check_department(db, body.department_id)
     before = device_values(db, row)
     if body.kind != row.kind:
+        if row.stack_id is not None:
+            raise conflict("Das Gerät gehört zu einem Stack. Nimm es dort zuerst heraus.")
         check_patch_only(db, row.id)
         if body.kind == PATCH:
             if has_addresses(db, row):
@@ -1021,6 +1043,7 @@ def delete_device(request: Request, device_id: DbId, user: Reader, db: DbDep) ->
     audit(db, user, request_ip(request), "rack_geraet.geloescht", "rack_geraet", row.id, values)
     with links_logged(db, user, [row.id]):
         db.delete(row)
+    drop_empty_stacks(db, user, request_ip(request))
     db.commit()
     return {"deleted": True}
 
@@ -1055,6 +1078,9 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "Höhe in HE",
             "Anschlüsse mit PoE (liefert)",
             "Anschlüsse mit PoE (braucht)",
+            "Stack",
+            "Nummer im Stack",
+            "Master des Stacks",
             "Bereich",
             "Zuständig",
             "Seriennummer",
@@ -1085,6 +1111,9 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 he_number(item.units),
                 item.poe_gives or None,
                 item.poe_needs or None,
+                item.stack.name if item.stack else None,
+                item.stack.number if item.stack else None,
+                "ja" if item.stack and item.stack.master else None,
                 item.area.name if item.area else None,
                 responsible_cell(item.responsible),
                 (hardware.serial if hardware else row.serial) or None,

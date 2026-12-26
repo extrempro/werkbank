@@ -45,6 +45,7 @@ from werkbank.modules.racks.models import (
     RackModel,
     RackPort,
     RackRun,
+    RackStack,
 )
 from werkbank.modules.racks.places import in_the_way, top_units, used_units
 
@@ -109,6 +110,7 @@ def _clean(db: Session) -> None:
         RackRun,
         RackCable,
         RackDevice,
+        RackStack,
         Rack,
         RackField,
         NetHost,

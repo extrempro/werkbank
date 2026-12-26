@@ -40,7 +40,14 @@ from werkbank.modules.exchange.numbers import (
     renamed_note,
     use_own_names,
 )
-from werkbank.modules.exchange.racks import DEVICES, MODELS, _rooms, room_path
+from werkbank.modules.exchange.racks import (
+    DEVICES,
+    MODELS,
+    STACK_COLUMNS,
+    _rooms,
+    room_path,
+)
+from werkbank.modules.exchange.stacks import find_stacks, name_members
 from werkbank.modules.exchange.tables import Context, Table
 from werkbank.modules.network.subnets import _site_names
 from werkbank.modules.racks.common import RACK_ROLES
@@ -101,6 +108,13 @@ HEADERS: dict[str, tuple[str, ...]] = {
     "type": ("type", "typ"),
     "value": ("value", "wert"),
     "view": ("view", "ansicht"),
+    "vc": ("virtual chassis", "virtuelles gehäuse"),
+    "vc_position": ("vc position", "vc-position"),
+    # Nur bei „Aus NetBox holen“
+    "vc_id": ("vc id",),
+    "vc_master": ("vc master",),
+    # Name des Stacks in der Werkbank, wenn dort schon ein Gerät daraus in einem steht
+    "vc_here": ("vc werkbank",),
     "vlan": ("vlan",),
     "vrf": ("vrf",),
 }
@@ -276,6 +290,7 @@ class Translator:
         self.reads_racks = ctx.user.has_any_role(*RACK_ROLES)
         self.rooms = _rooms(ctx) if self.reads_racks else {}
         self.known = load_known(ctx.db) if self.reads_racks else Known()
+        name_members(sources)
         self.renamed = self._own_names()
         self.places: dict[str, Place] = {}
         self.ports = _ports(sources)
@@ -722,6 +737,12 @@ class Translator:
             found[self._model_of(row)][self.kinds.get(row["name"].casefold(), "Sonstiges")] += 1
         return {model: count.most_common(1)[0][0] for model, count in found.items()}
 
+    def _kind_here(self, row: Row, kinds: dict[str, str]) -> str:
+        """Art, die das Gerät in der Werkbank hat oder bekommt"""
+        model = self._model_of(row)
+        here = self.known.kinds.get(row["name"].casefold())
+        return here or self._known(model) or kinds.get(model, "Sonstiges")
+
     def _model_of(self, row: Row) -> str:
         maker = row.get("manufacturer") or self.models.get(row["type"], "")
         return _model_name(maker, row["type"])
@@ -735,6 +756,10 @@ class Translator:
             for _, row in self.rows("device_types")
         }
         kinds = self._model_kinds()
+        stacks = find_stacks(source, self.known, lambda row: self._kind_here(row, kinds))
+        if stacks.cells:
+            out.header += STACK_COLUMNS
+        out.notes += stacks.notes
         loose = 0
         for line, row in source.rows:
             model = self._model_of(row)
@@ -758,7 +783,8 @@ class Translator:
             loose += bool(row["rack"] and not unit)
             text = self._cut(out, row, 4000)
             serial = row.get("serial", "")
-            out.rows.append((line, [row["name"], model, *place, serial, text]))
+            stack = stacks.cells.get(line, [])
+            out.rows.append((line, [row["name"], model, *place, serial, text, *stack]))
             if doubt := self._device_doubt(row["name"], serial):
                 out.doubts[line] = doubt
         if self.renamed.devices:
@@ -1246,6 +1272,8 @@ def _device_kinds(sources: list[Source]) -> dict[str, str]:
         for _, row in source.rows if source.kind == "devices" else ():
             name = row["name"].casefold()
             guessed = _guess_kind(row["role"], row["type"], row["name"])
+            if guessed == "Sonstiges" and row.get("vc"):
+                guessed = "Switch"
             out[name] = "Patchfeld" if name in fronts - active else guessed
     return out
 

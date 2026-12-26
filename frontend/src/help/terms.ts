@@ -528,6 +528,11 @@ export const HELP = {
     text: "Strom über das Netzwerkkabel. Am Switch wählst du „liefert“, an Geräten wie Access Points „braucht“; passt es beim Verbinden nicht zusammen, sagt dir die Werkbank Bescheid.",
     topic: ["it-bestand", "rack-geraete"],
   },
+  "racks.stack": {
+    term: "Stack",
+    text: "Mehrere Switches, die zusammen wie einer arbeiten und über eine Adresse erreichbar sind. Der Master steuert die anderen; die Nummer ist die, die am Switch eingestellt ist.",
+    topic: ["it-bestand", "rack-geraete"],
+  },
   "racks.adressen": {
     term: "Adressen eines Geräts",
     text: "Die Namen kommen aus den DNS-Zonen und ändern sich mit ihnen, du trägst sie hier nicht ein. Die Verwaltungsadresse ist die, über die du das Gerät einrichtest.",

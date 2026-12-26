@@ -214,7 +214,13 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
       json: {
         items: [
           { id: 1, label: "sw-1", detail: "Standort A · R1", taken: true },
-          { id: 2, label: "sw-2", detail: "Standort A · R1", taken: false },
+          {
+            id: 2,
+            label: "sw-2",
+            detail: "Standort A · R1",
+            taken: false,
+            stack: { id: 7, name: "Stack A", count: 2 },
+          },
         ],
         total: 2,
       },
@@ -262,6 +268,10 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
   await expect(
     dialog.getByRole("list", { name: "Gewählte Geräte" }).getByRole("listitem"),
   ).toHaveCount(2);
+  // Von „Stack A“ fehlt noch ein Gerät: Es kommt mit, wenn man nichts ändert
+  await expect(
+    dialog.getByRole("checkbox", { name: /Ganzen Stack holen, 1 weiteres/ }),
+  ).toBeChecked();
   await expectControlsApart(page);
   await expectNoA11yViolations(page);
   const sent = page.waitForRequest("**/api/austausch/netbox/holen");
@@ -270,6 +280,7 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
     art: "geraete",
     ids: [1, 2],
     only_new: false,
+    whole_stacks: true,
   });
   await expect(page.getByRole("heading", { name: "Vorschau" })).toBeVisible();
   await expect(dialog).toBeHidden();

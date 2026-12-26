@@ -214,7 +214,11 @@ class FakeNetbox:
             return {"veraltet"}
         if "u_height" in row:
             devices = [row]
-        return {str(device[name.removesuffix("_id")]["id"]) for device in devices}
+        return {
+            str(found["id"])
+            for device in devices
+            if (found := device.get(name.removesuffix("_id")))
+        }
 
     def __call__(self, _: NetboxConfig, path: str, params: list[tuple[str, str]]) -> Any:
         self.calls.append((path, params))
@@ -521,7 +525,13 @@ def test_who_may_fetch(live: Live) -> None:
     found = live.send("get", "/api/austausch/netbox/suche?art=racks&q=r2")
     assert found == {
         "items": [
-            {"id": 2, "label": "R2", "detail": "Standort A \u00b7 Verteiler", "taken": False}
+            {
+                "id": 2,
+                "label": "R2",
+                "detail": "Standort A \u00b7 Verteiler",
+                "taken": False,
+                "stack": None,
+            }
         ],
         "total": 1,
     }

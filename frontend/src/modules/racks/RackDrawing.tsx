@@ -47,6 +47,8 @@ export function RackDrawing({
   const { rack, devices } = view;
   // Lässt sich ein Bild nicht zeigen, bleibt es bei der gezeichneten Fläche
   const [broken, setBroken] = useState<readonly string[]>([]);
+  // Mit einem Mitglied fallen auch die übrigen seines Stacks auf
+  const stack = devices.find((device) => device.id === highlighted)?.stack?.id ?? null;
   const slots = slotsOf(rack.units, devices, side);
   const split = new Set(slots.filter((slot) => slot.units === 0.5).map((s) => Math.floor(s.from)));
   const rows = {
@@ -103,6 +105,7 @@ export function RackDrawing({
                   data-passiv={device.kind === "patchfeld" || device.kind === "leiste" || undefined}
                   data-rueckseite={back || undefined}
                   data-foto={photo ? true : undefined}
+                  data-stack={(stack !== null && device.stack?.id === stack) || undefined}
                   data-gezogen={drag?.device.id === device.id || undefined}
                   onPointerDown={own ? (event) => onGrab(event, device) : undefined}
                   onDragStart={own ? (event) => event.preventDefault() : undefined}
@@ -128,6 +131,11 @@ export function RackDrawing({
                       </span>
                     )}
                     <span className="rack-device-name">{device.name}</span>
+                    {device.stack && (
+                      <span className="rack-stack">
+                        {device.stack.name} · {device.stack.number}
+                      </span>
+                    )}
                     {/* Auf dem Foto wäre die Art nur im Weg */}
                     <span className={photo ? "visually-hidden" : "rack-device-kind"}>
                       {back ? "Rückseite" : device.kind_text}

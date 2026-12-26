@@ -136,6 +136,11 @@ export const applyImport = (
 /** Was aus NetBox kommen soll */
 export type NetboxChoice = "geraete" | "racks" | "standorte" | "alles";
 
+export interface NetboxItem extends ComboItem {
+  /** Stack („Virtual Chassis“), zu dem ein Gerät gehört, und wie viele Geräte er hat */
+  stack: { id: number; name: string; count: number } | null;
+}
+
 export interface NetboxFetched {
   files: (UploadFile & { size: number; rows: number })[];
   /** Was wegblieb und warum */
@@ -145,23 +150,28 @@ export interface NetboxFetched {
 export const searchNetbox = async (
   choice: NetboxChoice,
   query: string,
-): Promise<ComboResult<ComboItem>> => {
-  const found = await getJson<ComboResult<ComboItem & { taken: boolean }>>(
+): Promise<ComboResult<NetboxItem>> => {
+  const found = await getJson<ComboResult<NetboxItem & { taken: boolean }>>(
     `/api/austausch/netbox/suche?${new URLSearchParams({ art: choice, q: query }).toString()}`,
   );
   return {
     total: found.total,
-    items: found.items.map(({ id, label, detail, taken }) => ({
+    items: found.items.map(({ id, label, detail, taken, stack }) => ({
       id,
       label,
       detail: [taken ? "schon übernommen" : "", detail].filter(Boolean).join(" · "),
+      stack,
     })),
   };
 };
 
-export const fetchFromNetbox = (choice: NetboxChoice, ids: number[], onlyNew: boolean) =>
+export const fetchFromNetbox = (
+  choice: NetboxChoice,
+  ids: number[],
+  { onlyNew = false, wholeStacks = false } = {},
+) =>
   postJson<NetboxFetched>(
     "/api/austausch/netbox/holen",
-    { art: choice, ids, only_new: onlyNew },
+    { art: choice, ids, only_new: onlyNew, whole_stacks: wholeStacks },
     { quiet: true },
   );
