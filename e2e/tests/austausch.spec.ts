@@ -173,7 +173,7 @@ test("Dateien aus NetBox: Listen erkennen, Orte zuordnen", async ({
     page.getByText(/Aus NetBox \(Racks\): Racks, 1 Zeile/),
   ).toBeVisible();
   await expect(
-    page.getByText(/1 übergeordnete Netz ausgelassen/),
+    page.getByText(/1 übergeordnetes Netz ausgelassen/),
   ).toBeVisible();
   await expect(page.getByText(/übernimmt die Werkbank nicht/)).toBeVisible();
   await expect(page.getByText(/1 Ort hat noch keinen Raum/)).toBeVisible();

@@ -386,7 +386,7 @@ class Translator:
             nets.rows.append((line, [row["prefix"], name[:120], number, site, text]))
         if skipped:
             nets.notes.append(
-                f"{skipped} übergeordnete {'Netz' if skipped == 1 else 'Netze'} ausgelassen: "
+                f"{skipped} {'übergeordnetes Netz' if skipped == 1 else 'übergeordnete Netze'} ausgelassen: "
                 "In der Werkbank überschneiden sich Netze nicht."
             )
         if sites:
