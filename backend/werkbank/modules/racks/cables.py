@@ -44,7 +44,7 @@ from werkbank.modules.racks.models import (
     RackPortGroup,
     RackRun,
 )
-from werkbank.modules.racks.poe import mismatch, poe_text
+from werkbank.modules.racks.poe import GIVES, NEEDS, mismatch, poe_text, strongest
 from werkbank.modules.racks.ports import PortGroupOut, RunRef, kind_text, port_name
 
 router = APIRouter(prefix="/api/racks")
@@ -284,13 +284,24 @@ def _stop(ref: PortRef, via: ViaOut | None, rooms: dict[int, RoomRef]) -> StopOu
     )
 
 
-def _poe_hint(first: PortRef, last: PortRef) -> str:
-    """Passt PoE an den Enden eines Wegs? Nur ein Hinweis: Ein Injektor dazwischen ist erlaubt."""
+def _poe_hint(chain: list[PortRef]) -> str:
+    """Passt PoE auf dem Weg? Nur ein Hinweis: Ein Injektor dazwischen ist erlaubt. Es zählen die
+    Enden; sagt dort niemand „braucht“, gilt die Angabe an einem Patchfeld unterwegs."""
 
     def end(ref: PortRef) -> tuple[str, str, str, bool]:
         return ref.title, ref.poe, ref.poe_standard, ref.device_kind == PATCH and not ref.poe
 
-    return mismatch(end(first), end(last))
+    ends = [end(chain[0]), end(chain[-1])]
+    needs = [ref for ref in chain[1:-1] if ref.poe == NEEDS]
+    if not needs or any(role == NEEDS for _, role, _, _ in ends):
+        return mismatch(ends[0], ends[1])
+    # Wer liefern soll: das Ende, das liefert, sonst eins, von dem man weiß, dass es nichts liefert
+    known = sorted((one for one in ends if not one[3]), key=lambda one: one[1] != GIVES)
+    if not known:
+        return ""
+    standard = strongest([ref.poe_standard for ref in needs])
+    need = next(ref for ref in needs if ref.poe_standard == standard)
+    return mismatch(end(need), known[0])
 
 
 @router.get("/anschluesse/{port_id}")
@@ -334,9 +345,7 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
         else [],
         can_connect=access.any,
         cut=(right.cut or left.cut) and not left.ring,
-        poe_hint=""
-        if len(chain) == 1 or right.ring or right.cut or left.cut
-        else _poe_hint(chain[0], chain[-1]),
+        poe_hint="" if len(chain) == 1 or right.ring or right.cut or left.cut else _poe_hint(chain),
     )
 
 
@@ -464,13 +473,13 @@ class PoeCheckOut(BaseModel):
 def check_poe(port_id: DbId, other: DbId, user: Reader, db: DbDep) -> PoeCheckOut:
     """Passt PoE, wenn man die beiden Anschlüsse verbindet? Geprüft an den Enden des Wegs, der so
     entsteht, auch hinter Patchfeldern."""
-    ends = []
+    halves: list[list[PortRef]] = []
     for start in (_port(db, port_id), _port(db, other)):
         walk = _walk(db, start, front=False)
-        if walk.cut or walk.ring:
+        if walk.cut or walk.ring or port_id == other:
             return PoeCheckOut(hint="")
-        ends.append(walk.stops[-1][0] if walk.stops else start)
-    return PoeCheckOut(hint=_poe_hint(*ends))
+        halves.append([start, *(ref for ref, _ in walk.stops)])
+    return PoeCheckOut(hint=_poe_hint([*reversed(halves[0]), *halves[1]]))
 
 
 def _clean_label(value: str) -> str:

@@ -751,6 +751,21 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.334.0: PoE an Rack-Anschlüssen)
+
+Neu: Angaben zu PoE je Anschluss und im Modell, Hinweis am Weg und beim Verbinden, zwei Spalten im Export. Berührte sicherheitskritische Pfade: Migration 0173, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen und im Browser gegen eine Testinstanz mit erfundenen Daten.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P284 | Eine erlaubte, sehr kleinteilige Nummernliste wurde beim Speichern länger als die Grenze: Anlegen endete mit Serverfehler (nichts gespeichert), am Gerät ließ sich die Maske danach nicht mehr speichern (V16.5). | mittel | ✅ vor dem Merge behoben: Grenze über der längsten gespeicherten Form; `test_devices_and_ports` |
+| P285 | „Gerät dahinter braucht PoE“ zählte nur, wenn das Patchfeld das Ende des Wegs war; sonst fehlte der Hinweis. | niedrig | ✅ vor dem Merge behoben: Angaben an Patchfeldern unterwegs zählen; `test_hint_on_the_way` |
+| P286 | Bei sehr vielen Anschlussgruppen stand eine Änderung an PoE im gekürzten Verlauf nicht lesbar (V16.2); das Audit-Log war vollständig. | niedrig | ✅ vor dem Merge behoben: eigene Zeile „PoE an …“ je Gruppe |
+| P287 | Ein Modell, das zusammen mit einem Gerät angelegt wird, stand im Audit-Log ohne Größe und Anschlüsse. | Info | ✅ vor dem Merge behoben |
+| P288 | Nummern in anderen Schriftsystemen wurden angenommen; der Hinweis verglich einen Anschluss auch mit sich selbst. | Info | ✅ vor dem Merge behoben |
+| P289 | Eigene Anschlussarten mit ähnlicher Schreibweise wie „LWL“ dürfen PoE tragen; ein Standard ohne „liefert“ oder „braucht“ wird still verworfen. | Info | so belassen, betrifft nur die eigenen Angaben |
+
+**Ohne Fund geprüft:** alle Rollen und fremde Bereiche; CSRF; rund 60 Eingaben zu Nummern, Typen und Grenzen; Regeln über Umwege (Art des Geräts, der Gruppe, Modell); 25 Runden gleichzeitiger Änderungen; der Hinweis verrät nichts, was Lesende nicht schon sehen; HTML in Namen; Formeln im Excel-Export; Migration vor und zurück. **Nicht geprüft:** Ringe und sehr lange Wege nur im Code, große Datenmengen bei der Migration. Zurück auf 0172 verwirft die Angaben zu PoE.
+
 ## Nachprüfung vom 26.12.2026 (0.333.0: halbe Höheneinheiten und Ziehen im Rack)
 
 Neu: Höhe und Platz in halben Schritten, Geräte in der Rackansicht ziehen mit „Rückgängig“. Berührte sicherheitskritische Pfade: Migration 0172, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen und im Browser gegen eine Testinstanz mit erfundenen Daten.

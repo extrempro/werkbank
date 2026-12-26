@@ -208,7 +208,7 @@ def fill_model(db: Session, row: RackModel, body: ModelIn) -> None:
         raise conflict(MODEL_TAKEN) from None
 
 
-def _model_audit(row: RackModel) -> dict[str, object]:
+def model_audit(row: RackModel) -> dict[str, object]:
     ports = model_summary(row.ports)
     return {"name": row.name, "art": row.kind, "hoehe": row.units, "anschluesse": ports}
 
@@ -219,7 +219,7 @@ def create_model(request: Request, body: ModelIn, user: Reader, db: DbDep) -> di
     lock_racks(db)
     row = RackModel()
     fill_model(db, row, body)
-    details = _model_audit(row)
+    details = model_audit(row)
     audit(db, user, request_ip(request), "rack_modell.angelegt", "rack_modell", row.id, details)
     db.commit()
     return {"id": row.id}
@@ -238,9 +238,9 @@ def update_model(
     request: Request, model_id: DbId, body: ModelIn, user: Admin, db: DbDep
 ) -> dict[str, int]:
     row = _model(db, model_id)
-    before = _model_audit(row)
+    before = model_audit(row)
     fill_model(db, row, body)
-    details = {"vorher": before, "nachher": _model_audit(row)}
+    details = {"vorher": before, "nachher": model_audit(row)}
     audit(db, user, request_ip(request), "rack_modell.geaendert", "rack_modell", row.id, details)
     db.commit()
     return {"id": row.id}
@@ -249,7 +249,7 @@ def update_model(
 @router.delete("/modelle/{model_id}")
 def delete_model(request: Request, model_id: DbId, user: Admin, db: DbDep) -> dict[str, bool]:
     row = _model(db, model_id)
-    details = _model_audit(row)
+    details = model_audit(row)
     audit(db, user, request_ip(request), "rack_modell.geloescht", "rack_modell", row.id, details)
     db.delete(row)
     db.commit()

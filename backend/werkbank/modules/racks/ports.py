@@ -212,6 +212,10 @@ def port_details(db: Session, device_id: int) -> dict[str, str]:
         )
     }
     for group in groups:
+        # Eigene Zeile: Bei vielen Gruppen ist „Anschlüsse“ im Verlauf gekürzt
+        ports = [(port.number, port.poe, port.poe_standard) for port in group.ports]
+        if text := power.summary(ports):
+            values[f"PoE an {group.prefix or group.kind_text}"] = text
         values.update({f"Anschluss {port.name}": port.label for port in group.ports if port.label})
     return values
 

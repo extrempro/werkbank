@@ -17,7 +17,9 @@ Standard = Literal["", "af", "at", "bt"]
 NAMES = {"": "PoE", "af": "PoE (af)", "at": "PoE+ (at)", "bt": "PoE++ (bt)"}
 # Je weiter hinten, desto mehr Leistung
 ORDER = ("af", "at", "bt")
-PART = re.compile(r"(\d{1,2})(?:\s*(?:-|bis)\s*(\d{1,2}))?")
+PART = re.compile(r"([0-9]{1,2})(?:\s*(?:-|bis)\s*([0-9]{1,2}))?")
+# Reicht auch, wenn abwechselnd Paare gewählt sind: „1-2, 4-5, …“ bis 96 wird 216 Zeichen lang
+PORTS_TEXT = 300
 
 
 def can_have(kind: str) -> bool:
@@ -62,7 +64,7 @@ class PoeIn(BaseModel):
     role: Role
     standard: Standard = ""
     # Nummern, z. B. „1-24, 40“; leer: alle der Gruppe
-    ports: str = Field(default="", max_length=200)
+    ports: str = Field(default="", max_length=PORTS_TEXT)
 
     @model_validator(mode="after")
     def none_is_empty(self) -> PoeIn:
@@ -82,6 +84,10 @@ def summary(ports: Collection[tuple[int, str, str]]) -> str:
         text if len(numbers) == len(ports) else f"{text} an {ports_text(numbers)}"
         for text, numbers in by_text.items()
     )
+
+
+def strongest(standards: Collection[str]) -> str:
+    return max(standards, key=lambda standard: ORDER.index(standard) if standard else -1)
 
 
 def mismatch(first: tuple[str, str, str, bool], second: tuple[str, str, str, bool]) -> str:

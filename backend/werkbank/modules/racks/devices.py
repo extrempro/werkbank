@@ -48,7 +48,7 @@ from werkbank.modules.racks.cables import (
     cut_ports,
     mark_connections,
 )
-from werkbank.modules.racks.catalog import Kind, ModelIn, fields_for, fill_model
+from werkbank.modules.racks.catalog import Kind, ModelIn, fields_for, fill_model, model_audit
 from werkbank.modules.racks.common import (
     NETZ_ROLES,
     ROOM_KINDS,
@@ -749,8 +749,8 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
     if body.new_model is not None:
         model = RackModel()
         fill_model(db, model, body.new_model)
-        details: dict[str, object] = {"name": model.name, "art": model.kind}
         ip = request_ip(request)
+        details = model_audit(model)
         audit(db, user, ip, "rack_modell.angelegt", "rack_modell", model.id, details)
     else:
         found = db.get(RackModel, body.model_id)

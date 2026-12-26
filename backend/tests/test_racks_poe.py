@@ -14,7 +14,7 @@ def test_port_numbers() -> None:
     assert parse_ports("", 3) == {1, 2, 3}
     assert parse_ports("1-3, 5,7 bis 8", 8) == {1, 2, 3, 5, 7, 8}
     assert ports_text([5, 1, 2, 3, 8, 7]) == "1-3, 5, 7-8"
-    for wrong in ("0", "9", "3-1", "x", "1,,2", "1-", "1-2-3", "²"):
+    for wrong in ("0", "9", "3-1", "x", "1,,2", "1-", "1-2-3", "²", "\u0661"):
         with pytest.raises(ValueError, match="Nummern von 1 bis 8"):
             parse_ports(wrong, 8)
     ports = [(1, "liefert", "at"), (2, "liefert", "at"), (3, "braucht", ""), (4, "", "")]
@@ -87,6 +87,15 @@ def test_devices_and_ports(world: World) -> None:
         ("", "")
     ] * 2
     assert (detail["device"]["poe_gives"], detail["device"]["poe_needs"]) == (2, 0)
+
+    # Längste Liste: Jede gespeicherte Angabe lässt sich wieder lesen und unverändert speichern
+    pairs = ",".join(f"{n}-{n + 1}" for n in range(1, 96, 3))
+    big = {"kind": "kupfer", "count": 96, "poe": {"role": "liefert", "ports": pairs}}
+    wide = world.device("SW-2", model_id=_model(world, "Switch 96", "switch", big))
+    item = {**big, "poe": {"role": "braucht", "ports": pairs.replace(",", ", ")}}
+    item["id"] = world.send("get", f"/geraete/{wide}")["ports"][0]["id"]
+    world.send("put", f"/geraete/{wide}/anschluesse", {"groups": [item]})
+    assert "PoE an Kupfer" in str(world.send("get", f"/geraete/{wide}/verlauf"))
 
     # Einzelner Anschluss: abweichend; ohne Angabe bleibt PoE stehen
     world.send("put", f"/anschluesse/{ports[2]['id']}", {"label": "", "poe": "braucht"})
@@ -163,6 +172,18 @@ def test_hint_on_the_way(world: World, db_session: Session) -> None:
     assert check(sw[0], here[0]) == ""
     world.send("put", f"/anschluesse/{sw[0]}", {"poe": ""})
     assert "PF-2" in check(sw[0], here[0])
+    # Steht der Bedarf am nahen Patchfeld oder steckt hinten ein Gerät ohne Angabe, zählt er auch
+    for poe, wrong in ((("", ""), True), (("liefert", "af"), True), (("liefert", "bt"), False)):
+        world.send("put", f"/anschluesse/{sw[0]}", {"poe": poe[0], "poe_standard": poe[1]})
+        for near, end in (("braucht", ""), ("", "braucht")):
+            world.send("put", f"/anschluesse/{here[0]}", {"poe": near, "poe_standard": "at"})
+            world.send("put", f"/anschluesse/{there[0]}", {"poe": end, "poe_standard": "at"})
+            assert bool(check(sw[0], here[0])) == wrong
+    other = device("SW-9", switch, far, 1)
+    world.send("post", "/kabel", {"port_id": other[1], "other_id": there[0]})
+    world.send("put", f"/anschluesse/{sw[0]}", {"poe": "liefert", "poe_standard": "af"})
+    assert "liefert nur PoE (af)" in check(sw[0], here[0])
+    assert world.send("get", f"/anschluesse/{sw[0]}/poe?other={sw[0]}")["hint"] == ""
     [target] = [
         port
         for entry in world.send("get", f"/anschluesse/{here[1]}/freie")["devices"]

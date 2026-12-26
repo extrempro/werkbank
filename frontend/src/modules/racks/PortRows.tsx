@@ -247,7 +247,7 @@ export function PortRows({
               <TextField
                 label="Nur Nummern"
                 id={`port-poe-${row.key}`}
-                max={200}
+                max={300}
                 value={row.poePorts}
                 onChange={(poePorts) => change(row.key, { poePorts })}
                 problems={problems}
