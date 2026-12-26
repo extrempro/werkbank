@@ -159,6 +159,12 @@ def _clean_all(db: Session) -> None:
     db.commit()
 
 
+def _audit(ex: Exchange, action: str) -> list[AuditLog]:
+    """Einträge der Reihe nach: Ohne Sortierung ist sie in der Datenbank nicht fest"""
+    query = select(AuditLog).where(AuditLog.action == action).order_by(AuditLog.id)
+    return list(ex.db.scalars(query))
+
+
 class Exchange(World):
     def post(self, path: str, body: Any, code: int = 200) -> Any:
         return self.send("post", f"/api/austausch{path}", body, code)
@@ -318,7 +324,7 @@ def test_everything_at_once(ex: Exchange) -> None:
     ex.db.rollback()
     names = set(ex.db.scalars(select(NetSubnetHistory.by)))
     assert all(name.endswith("(Import)") for name in names) and names
-    log = ex.db.scalars(select(AuditLog).where(AuditLog.action == "austausch.importiert")).all()
+    log = _audit(ex, "austausch.importiert")
     assert log[-1].details is not None
     assert log[-1].details["listen"]["geraete"] == {"neu": 4, "geaendert": 0, "fehler": 0}
 
@@ -580,7 +586,7 @@ def test_dns_does_not_wait_for_nets(ex: Exchange, monkeypatch: pytest.MonkeyPatc
     assert "Gerade wird dort viel geändert" in busy["detail"]
     ex.db.rollback()
     # Jede Vorschau steht mit Dauer im Audit-Log, auch die abgebrochene
-    log = ex.db.scalars(select(AuditLog).where(AuditLog.action == "austausch.geprueft")).all()
+    log = _audit(ex, "austausch.geprueft")
     details = [entry.details or {} for entry in log]
     assert details[-1]["listen"] == {} and details[-1]["sekunden"] >= 1
     assert details[-2]["listen"] == {"zonen": {"neu": 0, "geaendert": 1, "fehler": 0}}
