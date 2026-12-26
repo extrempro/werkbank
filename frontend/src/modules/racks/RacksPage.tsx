@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
+import { leaveMessage } from "../../components/nextMessage";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_LOCATIONS_PATH, RACK_DEVICES_PATH } from "../../navigation";
-import { useSearchParam } from "../../router";
+import { navigate, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { exportRacks, fetchRacks, ROOM_KINDS, roomPath, type Rack, type RacksData } from "./api";
 import { BulkBar } from "./BulkBar";
@@ -265,8 +266,10 @@ export function RacksPage() {
             if (next) {
               setCreated({ round: created.round + 1, notice: done, room: saved.room });
             } else {
-              close();
-              setMessage({ kind: "status", text: done });
+              // Gleich ins neue Rack, um Geräte einzusetzen
+              leaveMessage(done);
+              navigate(roomPath(saved.room, { rack: saved.id }));
+              return;
             }
             reload();
           }}

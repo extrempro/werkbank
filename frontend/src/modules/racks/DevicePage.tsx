@@ -7,6 +7,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
 import { RACK_DEVICES_PATH } from "../../navigation";
+import { leaveMessage } from "../../components/nextMessage";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { formatDay } from "../inventory/api";
 import { replaceParams } from "../monitoring/fortigate/params";
@@ -220,6 +221,7 @@ export function DevicePage({ id }: { id: number }) {
         deleteDevice(device.id).then(
           () => {
             setLeaveGuard(null);
+            leaveMessage(`${device.name} ist gelöscht.`);
             navigate(RACK_DEVICES_PATH);
           },
           (problem: unknown) =>

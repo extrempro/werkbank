@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { useConfirm } from "../../components/ConfirmDialog";
-import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Feedback } from "../../components/Feedback";
+import { usePageMessage } from "../../components/nextMessage";
 import { Segmented } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { RACKS_PATH } from "../../navigation";
@@ -13,7 +14,6 @@ import { replaceParams } from "../monitoring/fortigate/params";
 import { HistoryList } from "../network/HistoryList";
 import {
   deleteRack,
-  devicePath,
   fetchFloor,
   fetchRackHistory,
   fetchRacks,
@@ -95,7 +95,7 @@ export function RoomPage({ id }: { id: number }) {
   const [round, setRound] = useState(0);
   const [picked, setPicked] = useState<Side | null>(null);
   const [preset, setPreset] = useState<Preset | null>(null);
-  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [message, setMessage] = usePageMessage();
   const [created, setCreated] = useState<{ round: number; notice: string | null }>({
     round: 0,
     notice: null,
@@ -143,10 +143,11 @@ export function RoomPage({ id }: { id: number }) {
     return () => {
       active = false;
     };
-  }, [rackForm]);
+  }, [rackForm, setMessage]);
 
   // Aus „Im Rack zeigen“ und der Liste: hinscrollen, sobald die Racks da sind
   const loaded = data !== null;
+  const shown = data?.racks.some((entry) => entry.devices.some((row) => row.id === device));
   useEffect(() => {
     if (!loaded) {
       return;
@@ -158,7 +159,7 @@ export function RoomPage({ id }: { id: number }) {
         : null;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView?.({ block: device ? "center" : "start", inline: "center" });
-  }, [loaded, device, focusRack]);
+  }, [loaded, shown, device, focusRack]);
 
   if (failed || !data) {
     return (
@@ -384,8 +385,11 @@ export function RoomPage({ id }: { id: number }) {
               setCreated({ round: created.round + 1, notice: `${name} ist angelegt.` });
               return;
             }
+            // Im Raum bleiben und das neue Gerät an seinem Platz zeigen
             close();
-            navigate(devicePath(saved));
+            setPicked(null);
+            replaceParams({ geraet: String(saved), rack: "" });
+            setMessage({ kind: "status", text: `${name} ist angelegt.` });
           }}
         />
       )}

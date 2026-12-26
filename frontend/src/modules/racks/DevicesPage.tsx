@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
-import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Feedback } from "../../components/Feedback";
+import { usePageMessage } from "../../components/nextMessage";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { RACKS_PATH } from "../../navigation";
@@ -86,11 +87,15 @@ export function placeText(place: NonNullable<Device["place"]>): string {
 }
 
 /** IT-Bestand › Racks › Rack-Geräte: Liste, eine Zeile öffnet das Gerät selbst. */
+/** Art und Modell; steckt die Art schon im Namen des Modells, nur dieses. */
+const kindAndModel = ({ kind_text: kind, model }: Device) =>
+  model.startsWith(kind) ? model : [kind, model].filter(Boolean).join(" · ");
+
 export function DevicesPage() {
   const [data, setData] = useState<DevicesData | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
-  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [message, setMessage] = usePageMessage();
   const [created, setCreated] = useState<{ round: number; notice: string | null }>({
     round: 0,
     notice: null,
@@ -198,9 +203,7 @@ export function DevicesPage() {
           title={{ label: "Gerät", sort: "name" }}
           sub={(device) => (
             <>
-              <div className="cell-sub dns-wrap">
-                {[device.kind_text, device.model].filter(Boolean).join(" · ")}
-              </div>
+              <div className="cell-sub dns-wrap">{kindAndModel(device)}</div>
               {device.hints.map((hint) => (
                 <div key={hint}>
                   <span className="pill pill-todo">{hint}</span>
@@ -222,7 +225,7 @@ export function DevicesPage() {
                     </div>
                     <Link
                       to={roomPath(place.room.id, { device: id })}
-                      className="button button-ghost button-dense"
+                      className="button button-ghost button-dense rack-jump"
                     >
                       Im Rack zeigen
                     </Link>

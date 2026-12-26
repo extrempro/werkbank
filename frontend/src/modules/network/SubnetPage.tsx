@@ -24,6 +24,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { NETZ_SUBNETS_PATH } from "../../navigation";
+import { leaveMessage } from "../../components/nextMessage";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { HistoryList } from "./HistoryList";
@@ -354,6 +355,7 @@ export function SubnetPage({ id }: { id: number }) {
         deleteSubnet(subnet.id).then(
           () => {
             setLeaveGuard(null);
+            leaveMessage(`${subnet.cidr} ist gelöscht.`);
             navigate(NETZ_SUBNETS_PATH);
           },
           (problem: unknown) =>

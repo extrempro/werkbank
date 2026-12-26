@@ -2192,6 +2192,7 @@ th {
   border-top-right-radius: var(--radius);
 }
 
+tbody tr:last-child > th[scope="row"],
 tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -27874,6 +27875,11 @@ button.port-tile:hover {
   padding: var(--abstand-3);
   border: 1px solid var(--farbe-rand);
   border-radius: 8px;
+}
+
+/* Leiser Knopf unter Text: Beschriftung bündig mit dem Text darüber */
+.rack-jump {
+  margin-left: calc(-1 * var(--abstand-2));
 }
 
 /* Öffentliche IPs: Verlauf einer Adresse im Blatt */
