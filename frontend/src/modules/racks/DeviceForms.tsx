@@ -7,7 +7,7 @@ import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import type { ChoiceItem } from "../network/subnetsApi";
 import {
-  labelPort,
+  updatePort,
   moveDevice,
   searchAddresses,
   searchHardware,
@@ -18,6 +18,9 @@ import {
   type DeviceDetail,
   type HardwareItem,
   type RacksData,
+  type Poe,
+  type Port,
+  type PortGroup,
 } from "./api";
 import { HEIGHT_ERROR, KindField, SizeFields } from "./ModelFields";
 import { MountFields, mountInput, mountProblems, useFreeUnits, type Mount } from "./MountFields";
@@ -33,6 +36,8 @@ import {
 } from "./parts";
 import { portInput, portProblems, PortRows, portRows } from "./PortRows";
 import { heText } from "./layout";
+import { PoeFields } from "./PoeFields";
+import { canHavePoe, groupPoe } from "./poe";
 
 /** Prüfen, speichern, Fehler zeigen: gleich für alle Fenster zu einem Gerät */
 export function useSave(onSaved: () => void) {
@@ -402,7 +407,13 @@ export function InfoForm({ detail, onSaved, onCancel }: EditProps) {
 export function PortsForm({ detail, onSaved, onCancel }: EditProps) {
   const { device } = detail;
   const [rows, setRows] = useState(() =>
-    portRows(detail.ports.map((group) => ({ ...group, count: group.ports.length }))),
+    portRows(
+      detail.ports.map((group) => ({
+        ...group,
+        count: group.ports.length,
+        poe: groupPoe(group.ports),
+      })),
+    ),
   );
   const state = useSave(onSaved);
   const dirty = useDirty([JSON.stringify(rows)]);
@@ -418,10 +429,14 @@ export function PortsForm({ detail, onSaved, onCancel }: EditProps) {
       title={`Anschlüsse von ${device.name}`}
       dirty={dirty}
       state={state}
-      onSubmit={() => state.save(portProblems(rows), () => updatePorts(device.id, portInput(rows)))}
+      onSubmit={() =>
+        state.save(portProblems(rows, device.kind), () =>
+          updatePorts(device.id, portInput(rows, device.kind)),
+        )
+      }
       onCancel={onCancel}
     >
-      <PortRows rows={rows} problems={state.problems} onChange={setRows} />
+      <PortRows rows={rows} deviceKind={device.kind} problems={state.problems} onChange={setRows} />
       {lost > 0 && (
         <p className="hint-box hint-warn field-wide" role="status">
           {lost === 1
@@ -438,29 +453,37 @@ export function PortsForm({ detail, onSaved, onCancel }: EditProps) {
   );
 }
 
-/** Beschriftung eines Anschlusses. */
+/** Beschriftung und PoE eines Anschlusses. */
 export function LabelForm({
   port,
-  kind,
+  group,
+  deviceKind,
   onSaved,
   onCancel,
 }: {
-  port: { id: number; name: string; label: string };
-  kind: string;
+  port: Port;
+  group: PortGroup;
+  deviceKind: string;
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const [label, setLabel] = useState(port.label);
+  const [poe, setPoe] = useState<Poe>(port.poe);
+  const [standard, setStandard] = useState(port.poe_standard);
   const state = useSave(onSaved);
-  const dirty = useDirty([label]);
+  const dirty = useDirty([label, poe, standard]);
   return (
     <EditDialog
-      title={`${kind} ${port.name}`}
+      title={`${group.kind_text} ${port.name}`}
       narrow
       dirty={dirty}
       state={state}
       action="Speichern"
-      onSubmit={() => state.save([], () => labelPort(port.id, label.trim()))}
+      onSubmit={() =>
+        state.save([], () =>
+          updatePort(port.id, { label: label.trim(), poe, poe_standard: standard }),
+        )
+      }
       onCancel={onCancel}
     >
       <TextField
@@ -471,6 +494,22 @@ export function LabelForm({
         value={label}
         onChange={setLabel}
       />
+      {canHavePoe(group.kind) && (
+        <div className="form-grid">
+          <PoeFields
+            role={poe}
+            standard={standard}
+            deviceKind={deviceKind}
+            info
+            onChange={(values) => {
+              if (values.role !== undefined && values.role !== "gemischt") {
+                setPoe(values.role);
+              }
+              setStandard(values.standard ?? standard);
+            }}
+          />
+        </div>
+      )}
     </EditDialog>
   );
 }

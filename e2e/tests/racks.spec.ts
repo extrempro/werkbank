@@ -196,14 +196,14 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   await expect(
     page.getByText("An diesem Anschluss steckt kein Kabel."),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Anschluss beschriften" }).click();
+  await page.getByRole("button", { name: "Anschluss bearbeiten" }).click();
   const label = page.getByRole("dialog");
   await label.getByLabel(/Beschriftung/).fill("Uplink");
+  await label.getByLabel("PoE", { exact: true }).selectOption("braucht");
+  await label.getByLabel(/Standard/).selectOption("at");
   await expectNoA11yViolations(page);
   await label.getByRole("button", { name: "Speichern" }).click();
-  await expect(
-    page.getByText("Die Beschriftung ist gespeichert."),
-  ).toBeVisible();
+  await expect(page.getByText("Der Anschluss ist gespeichert.")).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await page.getByRole("link", { name: "Im Rack zeigen" }).click();
@@ -369,6 +369,34 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
+  // PoE für die ersten Anschlüsse des zweiten Switches, falsche Nummern lehnt die Maske ab
+  await page.goto(`/bestand/racks/geraete/${devices.switch1}`);
+  await page.getByRole("button", { name: "Anschlüsse ändern" }).click();
+  const ports = page.getByRole("dialog");
+  await ports
+    .getByLabel("PoE", { exact: true })
+    .first()
+    .selectOption("braucht");
+  await ports.getByLabel("Nur Nummern").fill("1-99");
+  await ports.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(
+    ports.getByText(/Trag für PoE Nummern von 1 bis/),
+  ).not.toHaveCount(0);
+  await ports.getByLabel("Nur Nummern").fill("1-4");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await ports.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(
+    page.getByText("braucht PoE an 1-4", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: /^Kupfer .*1, braucht PoE, frei/ })
+      .first(),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
   // Vom Switch ins Patchfeld, dann am offenen Ende im anderen Raum weiter
   await page.goto(`/bestand/racks/geraete/${devices.switch0}`);
   await page
@@ -392,7 +420,12 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   const way = page.getByRole("region", { name: /^Weg ab/ });
   await expect(way.getByRole("heading", { level: 3 })).toHaveCount(2);
   await way.getByRole("button", { name: "Hier weiter verbinden" }).click();
+  // Der erste Switch liefert kein PoE: nur ein Hinweis, verbinden geht trotzdem
+  const next = page.getByRole("dialog", { name: /verbinden$/ });
+  await next.getByRole("radio", { name: new RegExp(`switch1-${tag}`) }).check();
+  await expect(next.getByText(/liefert aber keins/)).toBeVisible();
   await connect(`switch1-${tag}`);
+  await expect(way.getByText(/liefert aber keins/)).toBeVisible();
   await expect(way.getByRole("listitem").getByRole("link")).toContainText([
     `switch0-${tag}`,
     `feld0-${tag}`,

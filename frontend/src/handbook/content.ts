@@ -3428,7 +3428,9 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Verknüpfte Geräte zeigen Modell, Seriennummer, Garantie und Betriebssystem aus dem IT-Bestand. Beim Einbauen wird dort auch der Raum gesetzt, wenn du den IT-Bestand bearbeiten darfst. Zur Wahl stehen nur Geräte, die niemandem zugeordnet sind.",
                   "Ist ein Gerät im IT-Bestand inzwischen vergeben, ausgemustert oder in einem anderen Raum, steht hier ein Hinweis, etwa „Raum weicht vom Rack ab“. Er steht auch am Gerät im IT-Bestand; dort passt den Raum an, wer ihn bearbeiten darf.",
-                  "Tipp auf einen Anschluss, um seinen Weg zu sehen, ihn zu verbinden oder zu beschriften, z. B. mit „Uplink“. „Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
+                  "Tipp auf einen Anschluss, um seinen Weg zu sehen, ihn zu verbinden oder zu bearbeiten, z. B. mit der Beschriftung „Uplink“. „Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
+                  "PoE ist Strom über das Netzwerkkabel. Unter „Anschlüsse ändern“ wählst du je Gruppe „liefert“ oder „braucht“, bei „Nur Nummern“ auch für einzelne, z. B. „1-24, 40“. Einen einzelnen Anschluss änderst du über „Anschluss bearbeiten“. Ein gefüllter Blitz heißt „liefert“, ein leerer „braucht“.",
+                  "Der Standard ist freiwillig: PoE (af) gibt bis 15 Watt, PoE+ (at) bis 30 und PoE++ (bt) bis 90. In der Liste findest du die Geräte mit „Liefert PoE“ und „Braucht PoE“.",
                   "Unter „Geräteinfos“ trägst du Firmware, Wartung und eine Notiz ein, dazu die eigenen Felder. Eine Verwaltungsadresse wählst du, wenn du „Netz“ lesen darfst.",
                   "Dein Gerät darf auch in ein Rack, das jemand anderes pflegt.",
                   "„Umsetzen“ am Gerät geht ohne Ziehen, auch in einen anderen Raum und auf halbe Höheneinheiten, z. B. 12,5. Im Rack rastet ein Gerät beim Ziehen immer auf ganzen ein.",
@@ -3471,6 +3473,8 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
+                  "Braucht ein Ende PoE und das andere liefert keins oder zu wenig, steht ein Hinweis am Weg und schon beim Verbinden. Verbinden kannst du trotzdem, etwa mit einem Injektor.",
+                  "Hängt hinter einer Dose z. B. eine Kamera oder ein Access Point, stell am Anschluss des Patchfelds „Gerät dahinter braucht PoE“ ein.",
                   "Verbinden und trennen darfst du, wenn du mindestens eins der beiden Geräte pflegst. Den Weg sehen alle mit dem Recht „Racks & Kabel“.",
                   "Baust du ein Gerät aus, löschst es oder setzt es in einen anderen Raum, werden seine Kabel getrennt. Das steht im Verlauf beider Geräte.",
                   "Ein Patchfeld mit einer Strecke lässt sich erst ausbauen oder löschen, wenn die Strecke gelöscht ist.",
@@ -3494,6 +3498,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Anlegen darf Modelle, wer Geräte pflegt. Ändern und löschen kann sie, wer „Racks & Kabel: Verwalten“ hat.",
                   "Jede Gruppe von Anschlüssen hat Art, Anzahl, Bezeichnung und Seite. Mit der Bezeichnung „SFP“ heißen sie „SFP 1“, „SFP 2“ und so weiter.",
+                  "Für PoE legst du je Gruppe fest, welche Anschlüsse Strom liefern oder brauchen. Neue Geräte bekommen das mit; an vorhandenen stellst du es einmal unter „Anschlüsse ändern“ ein.",
                   "Verknüpfst du die Vorlage mit einem Modell im IT-Bestand, wird sie beim Eintragen eines solchen Geräts vorgeschlagen.",
                   "Eigene Felder legt an, wer „Verwalten“ hat, als Text oder Datum und je Geräteart, z. B. eine Support-Nummer.",
                 ],

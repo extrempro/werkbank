@@ -14,12 +14,16 @@ import {
   type RoomData,
   type TechRoom,
   type Way,
+  type Poe,
+  type PoeStandard,
+  type Port,
 } from "./api";
 import { DevicePage } from "./DevicePage";
 import { DevicesPage } from "./DevicesPage";
 import { freeUnits, nearest, rangesText, slotsOf, startIn, suggested, unitText } from "./layout";
 import { ModelsPage } from "./ModelsPage";
 import { heOf } from "./parts";
+import { groupPoe, numbersText, numbersValid, poeSummary } from "./poe";
 import { portInput, portProblems, portRows } from "./PortRows";
 import { RacksPage } from "./RacksPage";
 import { RoomPage } from "./RoomPage";
@@ -116,6 +120,8 @@ const device: Device = {
   maintenance_until: "2027-02-01",
   linked: true,
   hints: ["Im IT-Bestand inzwischen vergeben."],
+  poe_gives: 1,
+  poe_needs: 0,
 };
 const devicesData: DevicesData = {
   ...rights,
@@ -153,8 +159,26 @@ const detail: DeviceDetail = {
       side: "hinten",
       rows: 2,
       ports: [
-        { id: 51, number: 1, name: "1", label: "Uplink", connected: "SW-1, SFP 1", run: null },
-        { id: 52, number: 2, name: "2", label: "", connected: "", run: null },
+        {
+          id: 51,
+          number: 1,
+          name: "1",
+          label: "Uplink",
+          poe: "liefert",
+          poe_standard: "at",
+          connected: "SW-1, SFP 1",
+          run: null,
+        },
+        {
+          id: 52,
+          number: 2,
+          name: "2",
+          label: "",
+          poe: "",
+          poe_standard: "",
+          connected: "",
+          run: null,
+        },
       ],
     },
   ],
@@ -179,6 +203,8 @@ const way: Way = {
       device: "server-01",
       kind_text: "Server",
       patch: false,
+      poe: "",
+      poe_standard: "",
       place: "Rack A1, HE 2",
       room,
       via: null,
@@ -187,6 +213,7 @@ const way: Way = {
   open_ends: [],
   can_connect: true,
   cut: false,
+  poe_hint: "",
 };
 const catalog: Catalog = {
   models: [
@@ -197,7 +224,9 @@ const catalog: Catalog = {
       kind_text: "Switch",
       units: 1,
       half_depth: false,
-      ports: [{ id: null, kind: "kupfer", prefix: "", count: 24, side: "vorn", rows: 2 }],
+      ports: [
+        { id: null, kind: "kupfer", prefix: "", count: 24, side: "vorn", rows: 2, poe: null },
+      ],
       ports_text: "24-mal Kupfer",
       inventory_model: null,
     },
@@ -311,6 +340,43 @@ describe("Plätze im Rack", () => {
     expect(heOf("0,5", 0.5)).toBe(0.5);
   });
 
+  it("rechnet Nummern für PoE um und erkennt gemischte Gruppen", () => {
+    const port = (number: number, poe: Poe = "", poe_standard: PoeStandard = ""): Port => ({
+      id: number,
+      number,
+      name: String(number),
+      label: "",
+      poe,
+      poe_standard,
+      connected: "",
+      run: null,
+    });
+    expect(numbersText([1, 2, 3, 5, 7, 8])).toBe("1-3, 5, 7-8");
+    expect(
+      ["", "1-24, 40", "1 bis 3", "0", "49", "5-2", "x", "1,,2"].map((text) =>
+        numbersValid(text, 48),
+      ),
+    ).toEqual([true, true, true, false, false, false, false, false]);
+    const some = [port(1, "liefert", "at"), port(2, "liefert", "at"), port(3)];
+    expect(groupPoe(some)).toEqual({ role: "liefert", standard: "at", ports: "1-2" });
+    expect(poeSummary(some)).toBe("liefert PoE+ (at) an 1-2");
+    expect(groupPoe([port(1), port(2)])).toEqual({ role: "", standard: "", ports: "" });
+    const mixed = [port(1, "liefert", "at"), port(2, "braucht")];
+    expect(groupPoe(mixed).role).toBe("gemischt");
+    const group = { id: 1, kind: "kupfer", prefix: "", count: 2, side: "vorn" as const, rows: 1 };
+    const inputOf = (poe: ReturnType<typeof groupPoe>, deviceKind: string, kind = "kupfer") =>
+      portInput(portRows([{ ...group, kind, poe }]), deviceKind)[0]?.poe;
+    const none = { role: "", standard: "", ports: "" };
+    // Gemischt bleibt am Server, wie es ist; ein Patchfeld liefert nichts, LWL hat kein PoE
+    expect(inputOf(groupPoe(mixed), "switch")).toBeNull();
+    expect(inputOf(groupPoe(some), "switch")).toEqual(groupPoe(some));
+    expect(inputOf(groupPoe(some), "patchfeld")).toEqual(none);
+    expect(inputOf(groupPoe(some), "switch", "lwl")).toEqual(none);
+    const wrong = portRows([{ ...group, poe: { role: "liefert", standard: "", ports: "1-3" } }]);
+    expect(portProblems(wrong, "switch")[0]?.text).toContain("Nummern von 1 bis 2");
+    expect(portProblems(wrong, "patchfeld")).toEqual([]);
+  });
+
   it("rastet beim Ziehen auf dem nächsten freien Platz ein, aber nicht weit daneben", () => {
     expect(nearest([1, 2, 6], 2.5)).toBe(2);
     expect(nearest([1, 2, 6], 5)).toBe(6);
@@ -330,14 +396,14 @@ describe("Plätze im Rack", () => {
 describe("Anschlüsse in der Maske", () => {
   it("prüft Anzahl, eigene Art und doppelte Bezeichnungen", () => {
     const rows = portRows([
-      { id: 1, kind: "Konsole", prefix: "", count: 1, side: "vorn", rows: 1 },
-      { id: 2, kind: "kupfer", prefix: "", count: 4, side: "vorn", rows: 1 },
+      { id: 1, kind: "Konsole", prefix: "", count: 1, side: "vorn", rows: 1, poe: null },
+      { id: 2, kind: "kupfer", prefix: "", count: 4, side: "vorn", rows: 1, poe: null },
     ]);
     expect(rows[0]).toMatchObject({ kind: "eigene", custom: "Konsole" });
-    expect(portInput(rows)[0]?.kind).toBe("Konsole");
-    expect(portProblems(rows).map((problem) => problem.id)).toEqual(["port-name-1"]);
+    expect(portInput(rows, "server")[0]?.kind).toBe("Konsole");
+    expect(portProblems(rows, "server").map((problem) => problem.id)).toEqual(["port-name-1"]);
     const wrong = [{ ...rows[0]!, custom: " ", count: "97" }];
-    expect(portProblems(wrong)).toHaveLength(2);
+    expect(portProblems(wrong, "server")).toHaveLength(2);
   });
 });
 
@@ -573,6 +639,7 @@ describe("Rack-Geräte", () => {
     );
     expect(screen.getByText("Im IT-Bestand inzwischen vergeben.")).toBeInTheDocument();
     expect(screen.getByText("nicht eingebaut")).toBeInTheDocument();
+    expect(screen.getAllByText("liefert PoE an 1 Anschluss").length).toBeGreaterThan(0);
   });
 
   it("zeigt Anschlüsse und Infos und beschriftet einen Anschluss", async () => {
@@ -588,12 +655,21 @@ describe("Rack-Geräte", () => {
     expect(screen.queryByText("Verwaltungsadresse")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Kupfer 2, frei, Weg zeigen" }));
     expect(await screen.findByText("An diesem Anschluss steckt kein Kabel.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Anschluss beschriften" }));
+    fireEvent.click(screen.getByRole("button", { name: "Anschluss bearbeiten" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText(/Beschriftung/), { target: { value: "NAS" } });
+    expect(within(dialog).queryByLabelText(/Standard/)).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText("PoE"), { target: { value: "liefert" } });
+    fireEvent.change(within(dialog).getByLabelText(/Standard/), { target: { value: "bt" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
-    await waitFor(() => expect(sent(calls, "PUT")?.body).toEqual({ label: "NAS" }));
-    expect(await screen.findByText("Die Beschriftung ist gespeichert.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(sent(calls, "PUT")?.body).toEqual({
+        label: "NAS",
+        poe: "liefert",
+        poe_standard: "bt",
+      }),
+    );
+    expect(await screen.findByText("Der Anschluss ist gespeichert.")).toBeInTheDocument();
   });
 
   it("warnt, wenn beschriftete Anschlüsse wegfallen", async () => {

@@ -4,6 +4,7 @@ import { problemFor, type Problem } from "../../components/Field";
 import { ListChoice } from "../../components/ListChoice";
 import { useDirty } from "../../components/useDirty";
 import {
+  checkPoe,
   connectPorts,
   createRun,
   fetchDevice,
@@ -21,6 +22,7 @@ import {
 import { EditDialog, useSave } from "./DeviceForms";
 import { firstFree, freeRuns, lineOf, type PanelPort } from "./layout";
 import { countOf, portTitle, TextField } from "./parts";
+import { POE_WAY_OUT } from "./poe";
 
 const CABLE_HINT = "Was auf dem Kabel steht, z. B. „L-001“.";
 
@@ -53,6 +55,23 @@ export function ConnectForm({
       active = false;
     };
   }, [portId]);
+
+  // Passt PoE? Der Server prüft bis ans Ende des Wegs, auch hinter Patchfeldern
+  const [power, setPower] = useState({ other: "", hint: "" });
+  useEffect(() => {
+    if (!other) {
+      return;
+    }
+    let active = true;
+    checkPoe(portId, Number(other)).then(
+      ({ hint }) => active && setPower({ other, hint }),
+      // Nur ein Hinweis; ohne ihn lässt sich trotzdem verbinden
+      () => active && setPower({ other, hint: "" }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [portId, other]);
 
   const chosen = free?.devices.find((entry) => String(entry.id) === device);
   const pick = (id: string) => {
@@ -124,13 +143,18 @@ export function ConnectForm({
               options={chosen.ports.map((entry) => ({
                 id: entry.id,
                 label: portTitle("", entry.name),
-                detail: [entry.label, entry.leads_to && `führt nach ${entry.leads_to}`]
+                detail: [entry.label, entry.poe, entry.leads_to && `führt nach ${entry.leads_to}`]
                   .filter(Boolean)
                   .join(", "),
               }))}
               value={other}
               onChange={setOther}
             />
+          )}
+          {power.hint && power.other === other && (
+            <p className="hint-box hint-warn field-wide" role="status">
+              {power.hint} {POE_WAY_OUT}
+            </p>
           )}
           <TextField
             label="Bezeichnung des Kabels (freiwillig)"

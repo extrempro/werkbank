@@ -33,7 +33,7 @@ from werkbank.modules.racks.common import (
     request_ip,
 )
 from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel
-from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, summary
+from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, model_summary
 
 router = APIRouter(prefix="/api/racks")
 Admin = Annotated[CurrentUser, Depends(require_roles(Role.RACKS_ADMIN))]
@@ -127,9 +127,7 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
                 units=row.units,
                 half_depth=row.half_depth,
                 ports=[PortGroupIn(**item) for item in row.ports],
-                ports_text=summary(
-                    [(item["kind"], item["prefix"], item["count"]) for item in row.ports]
-                ),
+                ports_text=model_summary(row.ports),
                 inventory_model=Ref(
                     id=row.inventory_model_id, name=names.get(row.inventory_model_id, "")
                 )
@@ -177,7 +175,7 @@ MODEL_TAKEN = "Ein Modell mit diesem Namen gibt es schon."
 
 def fill_model(db: Session, row: RackModel, body: ModelIn) -> None:
     """Werte prüfen und setzen; Name und Modell im Bestand bleiben eindeutig."""
-    check_groups(body.ports)
+    check_groups(body.ports, body.kind)
     other = db.scalars(
         select(RackModel.id).where(
             func.lower(RackModel.name) == body.name.lower(), RackModel.id != (row.id or 0)
@@ -210,8 +208,8 @@ def fill_model(db: Session, row: RackModel, body: ModelIn) -> None:
         raise conflict(MODEL_TAKEN) from None
 
 
-def _model_audit(row: RackModel) -> dict[str, object]:
-    ports = summary([(item["kind"], item["prefix"], item["count"]) for item in row.ports])
+def model_audit(row: RackModel) -> dict[str, object]:
+    ports = model_summary(row.ports)
     return {"name": row.name, "art": row.kind, "hoehe": row.units, "anschluesse": ports}
 
 
@@ -221,7 +219,7 @@ def create_model(request: Request, body: ModelIn, user: Reader, db: DbDep) -> di
     lock_racks(db)
     row = RackModel()
     fill_model(db, row, body)
-    details = _model_audit(row)
+    details = model_audit(row)
     audit(db, user, request_ip(request), "rack_modell.angelegt", "rack_modell", row.id, details)
     db.commit()
     return {"id": row.id}
@@ -240,9 +238,9 @@ def update_model(
     request: Request, model_id: DbId, body: ModelIn, user: Admin, db: DbDep
 ) -> dict[str, int]:
     row = _model(db, model_id)
-    before = _model_audit(row)
+    before = model_audit(row)
     fill_model(db, row, body)
-    details = {"vorher": before, "nachher": _model_audit(row)}
+    details = {"vorher": before, "nachher": model_audit(row)}
     audit(db, user, request_ip(request), "rack_modell.geaendert", "rack_modell", row.id, details)
     db.commit()
     return {"id": row.id}
@@ -251,7 +249,7 @@ def update_model(
 @router.delete("/modelle/{model_id}")
 def delete_model(request: Request, model_id: DbId, user: Admin, db: DbDep) -> dict[str, bool]:
     row = _model(db, model_id)
-    details = _model_audit(row)
+    details = model_audit(row)
     audit(db, user, request_ip(request), "rack_modell.geloescht", "rack_modell", row.id, details)
     db.delete(row)
     db.commit()

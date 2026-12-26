@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { Feedback } from "../../components/Feedback";
 import { usePageMessage } from "../../components/nextMessage";
+import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { RACKS_PATH } from "../../navigation";
@@ -21,6 +22,16 @@ import { DeviceCreateForm } from "./DeviceCreateForm";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { Responsible, roomPlace } from "./parts";
 import { heText } from "./layout";
+
+const hasPoe = (device: Device) => device.poe_gives + device.poe_needs > 0;
+/** „liefert PoE an 24 Anschlüssen“ */
+const poeCount = ({ poe_gives: gives, poe_needs: needs }: Device) =>
+  [
+    gives > 0 && `liefert PoE an ${gives === 1 ? "1 Anschluss" : `${gives} Anschlüssen`}`,
+    needs > 0 && `braucht PoE an ${needs === 1 ? "1 Anschluss" : `${needs} Anschlüssen`}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
 type Sort = "name" | "ort" | "wartung" | "eingetragen";
 type Group = "keine" | "art" | "raum" | "rack" | "bereich" | "zustaendig";
@@ -183,6 +194,7 @@ export function DevicesPage() {
             device.name,
             device.kind_text,
             device.model,
+            hasPoe(device) ? "PoE" : null,
             device.place && `rack ${device.place.rack}`,
             device.place?.room.name,
             device.place && roomPlace(device.place.room),
@@ -196,6 +208,8 @@ export function DevicesPage() {
               ? [{ value: "meine", label: "Pflege ich", test: (row: Device) => row.can_edit }]
               : []),
             { value: "lose", label: "Nicht eingebaut", test: (device) => device.place === null },
+            { value: "liefert", label: "Liefert PoE", test: (device) => device.poe_gives > 0 },
+            { value: "braucht", label: "Braucht PoE", test: (device) => device.poe_needs > 0 },
             { value: "hinweis", label: "Mit Hinweis", test: (device) => device.hints.length > 0 },
           ]}
           sorts={SORTS}
@@ -205,6 +219,12 @@ export function DevicesPage() {
           sub={(device) => (
             <>
               <div className="cell-sub dns-wrap">{kindAndModel(device)}</div>
+              {hasPoe(device) && (
+                <div className="cell-sub port-power">
+                  <Icon name="blitz" small filled={device.poe_gives > 0} />
+                  {poeCount(device)}
+                </div>
+              )}
               {device.hints.map((hint) => (
                 <div key={hint}>
                   <span className="pill pill-todo">{hint}</span>

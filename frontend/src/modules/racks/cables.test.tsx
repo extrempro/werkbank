@@ -14,6 +14,7 @@ import {
 } from "./api";
 import { firstFree, freeRuns, lineOf } from "./layout";
 import { portTitle } from "./parts";
+import { POE_WAY_OUT } from "./poe";
 import { RunPage } from "./RunPage";
 import { nextName, RunsPage } from "./RunsPage";
 import { byRoom, WayPanel } from "./WayPanel";
@@ -38,6 +39,8 @@ const stop = (id: number, device: string, more: Partial<WayStop> = {}): WayStop 
   device,
   kind_text: "Switch",
   patch: device.startsWith("PF"),
+  poe: "",
+  poe_standard: "",
   place: "Rack A1, HE 5",
   room,
   via: null,
@@ -67,6 +70,7 @@ const way: Way = {
   open_ends: [3],
   can_connect: true,
   cut: false,
+  poe_hint: "",
 };
 const free: FreePorts = {
   kind_text: "LWL",
@@ -78,8 +82,8 @@ const free: FreePorts = {
       kind_text: "Switch",
       place: "Rack B1, HE 3",
       ports: [
-        { id: 71, name: "SFP 1", label: "", leads_to: "" },
-        { id: 72, name: "SFP 2", label: "Uplink", leads_to: "" },
+        { id: 71, name: "SFP 1", label: "", leads_to: "", poe: "" },
+        { id: 72, name: "SFP 2", label: "Uplink", leads_to: "", poe: "" },
       ],
     },
     {
@@ -87,7 +91,7 @@ const free: FreePorts = {
       name: "PF-3",
       kind_text: "Patchfeld",
       place: "Rack B1, HE 9",
-      ports: [{ id: 73, name: "1", label: "", leads_to: "0.01 (S2)" }],
+      ports: [{ id: 73, name: "1", label: "", leads_to: "0.01 (S2)", poe: "" }],
     },
   ],
 };
@@ -118,6 +122,8 @@ const group = (ids: number[], used: number[] = [], kind = "LWL"): PortGroup => (
     number: index + 1,
     name: String(index + 1),
     label: "",
+    poe: "",
+    poe_standard: "",
     connected: "",
     run: used.includes(id) ? { id: 1, name: "S9", no: 1 } : null,
   })),
@@ -245,6 +251,30 @@ describe("Weg eines Anschlusses", () => {
       expect(sent(calls, "POST")?.body).toEqual({ port_id: 3, other_id: 72, label: "L-002" }),
     );
     await waitFor(() => expect(changed).toHaveBeenCalledWith("Das Kabel ist eingetragen."));
+  });
+
+  it("sagt am Weg und beim Verbinden, wenn PoE nicht passt, sperrt aber nichts", async () => {
+    const hint = "„AP-1“ braucht PoE+ (at), „SW-1“ liefert nur PoE (af).";
+    serve({
+      "GET /api/racks/anschluesse/1": {
+        ...way,
+        poe_hint: hint,
+        stops: [stop(1, "SW-1", { poe: "liefert", poe_standard: "af" }), ...stops.slice(1)],
+      },
+      "GET /api/racks/anschluesse/3/freie": free,
+      "GET /api/racks/anschluesse/3/poe?other=71": { hint: "Hinweis für SFP 1" },
+      "GET /api/racks/anschluesse/3/poe?other=72": { hint: "" },
+    });
+    show();
+    expect(await screen.findByText(`${hint} ${POE_WAY_OUT}`)).toBeInTheDocument();
+    expect(screen.getByText(/liefert PoE \(af\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hier weiter verbinden" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByRole("radio", { name: /SW-2/ }));
+    expect(await within(dialog).findByRole("status")).toHaveTextContent("Hinweis für SFP 1");
+    expect(within(dialog).getByRole("button", { name: "Verbinden" })).toBeEnabled();
+    fireEvent.click(within(dialog).getByRole("radio", { name: /SFP 2/ }));
+    await waitFor(() => expect(within(dialog).queryByRole("status")).toBeNull());
   });
 
   it("trennt erst nach Rückfrage", async () => {

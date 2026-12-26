@@ -1,20 +1,29 @@
 """Anschlüsse eines Geräts oder Modells: Gruppen gleicher Anschlüsse mit Nummern."""
 
 from collections.abc import Callable
-from typing import Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_DB_ID
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.racks import poe as power
 from werkbank.modules.racks.common import conflict, invalid
-from werkbank.modules.racks.models import PORT_KINDS, PORTS_MAX, RackPort, RackPortGroup
+from werkbank.modules.racks.models import (
+    PORT_KINDS,
+    PORTS_MAX,
+    RackDevice,
+    RackPort,
+    RackPortGroup,
+)
 
 GROUPS_MAX = 12
 RUN_BEHIND = "Hinter einem Anschluss, der wegfiele, liegt eine Strecke. Lösch sie zuerst."
 Side = Literal["vorn", "hinten"]
+PATCH = "patchfeld"
+NOT_AT_PATCH = "Ein Patchfeld liefert kein PoE. Trag es am Switch oder Injektor ein."
 
 
 class PortGroupIn(BaseModel):
@@ -26,6 +35,8 @@ class PortGroupIn(BaseModel):
     count: int = Field(ge=1, le=PORTS_MAX)
     side: Side = "vorn"
     rows: int = Field(default=1, ge=1, le=2)
+    # None: bei Vorlagen und neuen Gruppen kein PoE, bei vorhandenen bleibt es, wie es ist
+    poe: power.PoeIn | None = None
 
     @field_validator("kind")
     @classmethod
@@ -40,9 +51,27 @@ class PortGroupIn(BaseModel):
     def clean_prefix(cls, value: str) -> str:
         return plain_text(value, 20)
 
+    @model_validator(mode="after")
+    def check_poe(self) -> Self:
+        if self.poe is not None and self.poe.role:
+            if not power.can_have(self.kind):
+                raise ValueError("PoE gibt es nur an Netzwerkanschlüssen.")
+            numbers = power.parse_ports(self.poe.ports, self.count)
+            self.poe.ports = "" if len(numbers) == self.count else power.ports_text(numbers)
+        return self
 
-def check_groups(groups: list[PortGroupIn]) -> None:
+    def poe_at(self, number: int) -> tuple[str, str]:
+        """Rolle und Standard eines Anschlusses nach dieser Angabe"""
+        spec = self.poe
+        if spec is None or number not in power.parse_ports(spec.ports, self.count):
+            return "", ""
+        return spec.role, spec.standard
+
+
+def check_groups(groups: list[PortGroupIn], device_kind: str) -> None:
     """Zwei Gruppen mit derselben Bezeichnung ergäben gleich benannte Anschlüsse."""
+    if device_kind == PATCH and any(g.poe and g.poe.role == power.GIVES for g in groups):
+        raise invalid(NOT_AT_PATCH)
     seen: set[str] = set()
     for group in groups:
         key = group.prefix.lower()
@@ -56,12 +85,23 @@ def kind_text(kind: str) -> str:
     return PORT_KINDS.get(kind, kind)
 
 
-def summary(groups: list[tuple[str, str, int]]) -> str:
-    """„48-mal Kupfer (RJ45), 4-mal LWL (SFP)“ aus (Art, Bezeichnung, Anzahl)."""
+def summary(groups: list[tuple[str, str, int, str]]) -> str:
+    """„48-mal Kupfer (RJ45), 4-mal LWL (SFP)“ aus (Art, Bezeichnung, Anzahl, PoE in Worten)."""
     return ", ".join(
-        f"{count}-mal {kind_text(kind)}{f' ({prefix})' if prefix else ''}"
-        for kind, prefix, count in groups
+        f"{count}-mal {kind_text(kind)}"
+        f"{f' ({prefix})' if prefix else ''}{f' [{text}]' if text else ''}"
+        for kind, prefix, count, text in groups
     )
+
+
+def model_summary(items: list[dict[str, Any]]) -> str:
+    """Anschlüsse einer Vorlage in Worten"""
+    out = []
+    for item in items:
+        group = PortGroupIn(**item)
+        text = power.summary([(n, *group.poe_at(n)) for n in range(1, group.count + 1)])
+        out.append((group.kind, group.prefix, group.count, text))
+    return summary(out)
 
 
 class RunRef(BaseModel):
@@ -77,6 +117,8 @@ class PortOut(BaseModel):
     number: int
     name: str
     label: str
+    poe: str = ""
+    poe_standard: str = ""
     # Anderes Ende des Kabels, z. B. „SW-1, Anschluss 5“; beides füllt nur die Ansicht des Geräts
     connected: str = ""
     run: RunRef | None = None
@@ -125,6 +167,8 @@ def groups_of(db: Session, device_id: int) -> list[PortGroupOut]:
                     number=port.number,
                     name=port_name(group.prefix, port.number),
                     label=port.label,
+                    poe=port.poe,
+                    poe_standard=port.poe_standard,
                 )
                 for port in ports.get(group.id, [])
             ],
@@ -134,18 +178,27 @@ def groups_of(db: Session, device_id: int) -> list[PortGroupOut]:
 
 
 def text_of(db: Session, device_id: int) -> str:
-    counts = (
-        select(func.count())
-        .where(RackPort.group_id == RackPortGroup.id)
-        .correlate(RackPortGroup)
-        .scalar_subquery()
+    return summary(
+        [
+            (
+                group.kind,
+                group.prefix,
+                len(group.ports),
+                power.summary([(port.number, port.poe, port.poe_standard) for port in group.ports]),
+            )
+            for group in groups_of(db, device_id)
+        ]
     )
-    rows = db.execute(
-        select(RackPortGroup.kind, RackPortGroup.prefix, counts)
-        .where(RackPortGroup.device_id == device_id)
-        .order_by(RackPortGroup.sort, RackPortGroup.id)
-    ).all()
-    return summary([(kind, prefix, int(count or 0)) for kind, prefix, count in rows])
+
+
+def drop_supply(db: Session, device_id: int) -> None:
+    """Wird ein Gerät zum Patchfeld, liefert es kein PoE mehr."""
+    groups = select(RackPortGroup.id).where(RackPortGroup.device_id == device_id)
+    db.execute(
+        update(RackPort)
+        .where(RackPort.group_id.in_(groups), RackPort.poe == power.GIVES)
+        .values(poe="", poe_standard="")
+    )
 
 
 def port_details(db: Session, device_id: int) -> dict[str, str]:
@@ -159,6 +212,10 @@ def port_details(db: Session, device_id: int) -> dict[str, str]:
         )
     }
     for group in groups:
+        # Eigene Zeile: Bei vielen Gruppen ist „Anschlüsse“ im Verlauf gekürzt
+        ports = [(port.number, port.poe, port.poe_standard) for port in group.ports]
+        if text := power.summary(ports):
+            values[f"PoE an {group.prefix or group.kind_text}"] = text
         values.update({f"Anschluss {port.name}": port.label for port in group.ports if port.label})
     return values
 
@@ -179,7 +236,7 @@ def set_groups(
     """Bringt die Anschlüsse auf den gewünschten Stand. Bleibt eine Gruppe, behalten ihre
     Anschlüsse Kennung und Beschriftung; mehr oder weniger werden es am Ende. `dropped` bekommt
     die Anschlüsse, die gleich wegfallen, um ihre Kabel zu trennen."""
-    check_groups(wanted)
+    check_groups(wanted, db.get_one(RackDevice, device_id).kind)
     existing = {
         group.id: group
         for group in db.scalars(select(RackPortGroup).where(RackPortGroup.device_id == device_id))
@@ -219,11 +276,14 @@ def set_groups(
         for number, port in ports.items():
             if number > item.count:
                 db.delete(port)
-        db.add_all(
-            RackPort(group_id=group.id, number=number)
-            for number in range(1, item.count + 1)
-            if number not in ports
-        )
+            elif item.poe is not None:
+                port.poe, port.poe_standard = item.poe_at(number)
+            elif not power.can_have(group.kind):
+                port.poe, port.poe_standard = "", ""
+        for number in range(1, item.count + 1):
+            if number not in ports:
+                role, standard = item.poe_at(number)
+                db.add(RackPort(group_id=group.id, number=number, poe=role, poe_standard=standard))
     for group_id, group in existing.items():
         if group_id not in kept:
             db.delete(group)

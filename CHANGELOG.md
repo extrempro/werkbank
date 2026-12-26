@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.334.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Rack-Geräte und Modelle:** PoE an Anschlüssen („liefert“ oder „braucht“, freiwillig mit Standard af, at oder bt), je Gruppe mit Nummern oder einzeln (Migration 0173, `modules/racks/poe.py`). Blitz an den Anschlüssen, Filter und Zahlen in der Liste, zwei Spalten im Excel-Export.
+- Hinweis am Weg und beim Verbinden, wenn ein Ende PoE braucht und das andere keins oder zu wenig liefert (`GET /api/racks/anschluesse/{id}/poe`). Gesperrt wird nichts.
+
+### Geändert
+
+- „Anschluss beschriften“ heißt „Anschluss bearbeiten“ und enthält auch PoE.
+
 ## [0.333.0] – 2026-12-26
 
 ### Hinzugefügt
