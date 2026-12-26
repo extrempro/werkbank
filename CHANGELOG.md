@@ -6,9 +6,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [0.341.0] – 2026-12-26
 
+### Hinzugefügt
+
+- **IT-Bestand › Import und Export:** Racks und Rack-Geräte merken sich ihre Nummer aus NetBox (`netbox_id`, Migration 0177, `modules/exchange/numbers.py`). Beim erneuten Holen oder Einlesen zählt sie vor dem Namen; Name und Raum der Werkbank bleiben. Vorhandene bekommen sie beim nächsten Übernehmen über den Namen (`links` in der Vorschau).
+- „Aus NetBox holen“ zeigt in der Auswahl „schon übernommen“ (`taken`) und holt auf Wunsch nur, was noch fehlt (`only_new`).
+
 ### Geändert
 
+- Änderungen aus NetBox an Vorhandenem sind in der Vorschau nicht mehr vorausgewählt (`held`). Neue Anschlüsse und Kabel an vorhandenen Geräten hängen nicht mehr an deren Zeile.
 - **IT-Bestand › Import und Export:** Fehlt „Aus NetBox holen“, weil das Recht oder die Verbindung zu NetBox fehlt, steht dort jetzt der Grund (`netbox_missing` in `GET /api/austausch`).
+
+### Behoben
+
+- Namen aus NetBox, die sich nur durch unsichtbare Zeichen oder die Art des Bindestrichs unterscheiden, ergaben ein zweites Rack oder Gerät. Bei ähnlichen Namen und gleichnamigen Racks in einem anderen Raum steht jetzt ein Hinweis, und die Zeile ist nicht vorausgewählt.
 
 ## [0.340.0] – 2026-12-26
 
