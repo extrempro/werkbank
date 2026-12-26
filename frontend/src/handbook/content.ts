@@ -1731,6 +1731,48 @@ export const AREAS: readonly Area[] = [
             links: [{ to: "/monitoring/fortigate/befunde", label: "Zu den Befunden" }],
           },
           {
+            id: "fortigate-regelwerk",
+            title: "Regelwerk und offene Punkte",
+            roles: [FORTIGATE],
+            blocks: [
+              {
+                kind: "text",
+                text: "„Regelwerk“ prüft nach jedem Abruf, ob die Policies euren eigenen Vorgaben entsprechen: Gruppe und Reihenfolge, Name, Beschreibung, Zonen, Protokoll, Sicherheitsprofile, Befristung und Review. „Befunde“ zeigt dagegen Sicherheitslücken, die überall gelten. Die Werkbank ändert nichts an den Firewalls.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Jetzt zu erledigen",
+                    "Die Policy ist neu oder geändert und hält eine Vorgabe nicht ein, oder ihr Review ist fällig.",
+                  ],
+                  [
+                    "Altbestand",
+                    "Die Policy ist seit dem Start der Prüfung unverändert. Du räumst sie nach und nach auf; die Glocke meldet sie nicht.",
+                  ],
+                  ["Bewusst so gelassen", "Die Abweichung ist gewollt, mit Grund und Frist."],
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Die Übersicht zeigt je Gerät, wie viele Policies passen, und je Vorgabe, wie viele nicht. Jede Zahl führt in die Liste.",
+                  "„Offene Punkte“ hat eine Zeile je Policy, auch wenn mehrere Vorgaben verletzt sind. Die Liste filterst du nach Gerät, Vorgabe und Zuständigkeit, sortierst und gruppierst sie, und du kannst sie als Excel-Datei laden.",
+                  "Ein Klick auf eine Zeile öffnet ein Fenster mit Ist und Soll. Wo es geht, stehen dort Befehle zum Kopieren. Prüfe sie, bevor du sie am Gerät einfügst; was die Werkbank nicht sicher weiß, steht als „<ergänzen>“ darin.",
+                  "Mit dem Recht „FortiGate: Bearbeiten“ legst du unter „Am Gerät beheben“ fest, wer sich bis wann kümmert. Die Person sieht den Eintrag in ihren Aufgaben.",
+                  "Unter „Bewusst so lassen“ nennst du einen Grund und wählst 6 Monate, 12 Monate oder unbegrenzt. Ändert sich die Policy oder läuft die Frist ab, ist sie wieder offen. Mit „Wieder öffnen“ hebst du das selbst auf.",
+                  "Mehrere Policies änderst du auf einmal: Zeilen ankreuzen und „Bearbeiten“ wählen.",
+                  "Ist die Policy am Gerät in Ordnung gebracht, verschwindet der Eintrag nach dem nächsten Abruf von selbst.",
+                  "Ausgeschaltete Policies werden nicht geprüft, erst wieder nach dem Einschalten.",
+                ],
+              },
+            ],
+            links: [
+              { to: "/monitoring/fortigate/regelwerk", label: "Zum Regelwerk" },
+              { to: "/monitoring/fortigate/regelwerk/punkte", label: "Zu den offenen Punkten" },
+            ],
+          },
+          {
             id: "fortigate-pfad",
             title: "Pfad-Analyse und Internet-Ausgang",
             roles: [FORTIGATE],
@@ -1827,6 +1869,39 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/verwaltung/fortigate", label: "Zur Verwaltung › FortiGate" }],
+          },
+          {
+            id: "fortigate-regelwerk-pflegen",
+            title: "FortiGate-Regelwerk pflegen",
+            roles: [ADMIN],
+            blocks: [
+              {
+                kind: "steps",
+                items: [
+                  "Öffne Verwaltung › FortiGate-Regelwerk. Hast du die Vorgaben als Datei, lies sie oben ein; sie füllt alle Felder der Seite. Sonst trägst du unten eine Vorlage mit ihren Gruppen ein.",
+                  "Ordne jedem Gerät eine Vorlage zu. Geräte ohne Vorlage werden nicht geprüft.",
+                  "Trag Kürzel, Zusätze, den Beginn der Objektnamen und die Pflichtfelder im Kommentar ein. Leere Felder prüft die Werkbank nicht.",
+                  "Wähle „Vorgaben speichern“. Die Werkbank nennt vorher, wie viele Policies danach offene Punkte haben.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Die Gruppen heißen genau wie die Sequence Groups in FortiOS und stehen in derselben Reihenfolge wie am Gerät.",
+                  "Je Gruppe legst du fest: Regelart, verlangte Profile, ob „all“, Loopback und NAT erlaubt sind und ob dort die Abschlussregel steht. Fehlt ein verlangtes Profil, reicht ein Grund im dafür genannten Feld des Kommentars.",
+                  "Unter „Verbotene Wege“ steht je Zeile Zone > Zone, zum Beispiel GAST > SERVER.",
+                  "Jede Vorgabe lässt sich abschalten. Abgeschaltete zählen nirgends mehr.",
+                  "Ein neu zugeordnetes Gerät startet komplett als Altbestand. Mit „Altbestand getrennt führen“ aus zählt jede Abweichung sofort als „Jetzt zu erledigen“.",
+                  "„Gespeicherte Vorgaben als Datei sichern“ lädt den gespeicherten Stand. Die Datei enthält Namen eurer Gruppen und Zonen, bewahre sie entsprechend auf.",
+                ],
+              },
+            ],
+            links: [
+              {
+                to: "/verwaltung/fortigate-regelwerk",
+                label: "Zur Verwaltung › FortiGate-Regelwerk",
+              },
+            ],
           },
         ],
       },

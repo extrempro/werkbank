@@ -118,10 +118,13 @@ export const MONITORING_FORTIGATE_POLICIES_PATH = "/monitoring/fortigate/policie
 export const MONITORING_FORTIGATE_OBJECTS_PATH = "/monitoring/fortigate/objekte";
 export const MONITORING_FORTIGATE_UNUSED_PATH = "/monitoring/fortigate/unbenutzt";
 export const MONITORING_FORTIGATE_FINDINGS_PATH = "/monitoring/fortigate/befunde";
+export const MONITORING_FORTIGATE_RULES_PATH = "/monitoring/fortigate/regelwerk";
+export const MONITORING_FORTIGATE_RULE_ENTRIES_PATH = "/monitoring/fortigate/regelwerk/punkte";
 export const MONITORING_FORTIGATE_PATH_PATH = "/monitoring/fortigate/pfad";
 export const MONITORING_FORTIGATE_INTERNET_PATH = "/monitoring/fortigate/internet";
 export const MONITORING_FORTIGATE_CHANGES_PATH = "/monitoring/fortigate/aenderungen";
 export const ADMIN_FORTIGATE_PATH = "/verwaltung/fortigate";
+export const ADMIN_FORTIGATE_RULES_PATH = "/verwaltung/fortigate-regelwerk";
 export const MONITORING_NETBIRD_PATH = "/monitoring/netbird";
 export const MONITORING_NETBIRD_PEERS_PATH = "/monitoring/netbird/peers";
 export const MONITORING_NETBIRD_NETWORKS_PATH = "/monitoring/netbird/netze";
@@ -435,6 +438,19 @@ export function areasFor(
       items: [
         { path: MONITORING_FORTIGATE_PATH, label: "Übersicht", icon: "uebersicht" },
         { path: MONITORING_FORTIGATE_FINDINGS_PATH, label: "Befunde", icon: "warnung" },
+        {
+          path: MONITORING_FORTIGATE_RULES_PATH,
+          label: "Regelwerk",
+          icon: "haken",
+          tab: "Übersicht",
+          pages: [
+            {
+              path: MONITORING_FORTIGATE_RULE_ENTRIES_PATH,
+              label: "Offene Punkte",
+              icon: "aufgaben",
+            },
+          ],
+        },
         { path: MONITORING_FORTIGATE_POLICIES_PATH, label: "Policies", icon: "schloss" },
         { path: MONITORING_FORTIGATE_OBJECTS_PATH, label: "Adressen & Dienste", icon: "netzwerk" },
         { path: MONITORING_FORTIGATE_UNUSED_PATH, label: "Unbenutzte Objekte", icon: "loeschen" },
@@ -779,6 +795,7 @@ export function areasFor(
             { path: ADMIN_CONNECTIONS_PATH, label: "Verbindungen", icon: "netzwerk" },
             { path: ADMIN_ZABBIX_PATH, label: "Zabbix", icon: "monitoring" },
             { path: ADMIN_FORTIGATE_PATH, label: "FortiGate", icon: "schloss" },
+            { path: ADMIN_FORTIGATE_RULES_PATH, label: "FortiGate-Regelwerk", icon: "haken" },
             { path: ADMIN_NETBIRD_PATH, label: "NetBird", icon: "netzwerk" },
             { path: ADMIN_BACKUP_PATH, label: "Datensicherung", icon: "snapshots" },
             { path: ADMIN_FEEDBACK_PATH, label: "Rückmeldungen", icon: "rueckmeldung" },
