@@ -66,6 +66,7 @@ DEVICES: dict[str, dict[str, Any]] = {
             {
                 "policyid": 12,
                 "name": "LAN ins Internet",
+                "global-label": "10_INTERNET",
                 "srcintf": _n("lan"),
                 "dstintf": _n("wan1"),
                 "srcaddr": _n("Netz-Buero"),
@@ -153,6 +154,9 @@ DEVICES: dict[str, dict[str, Any]] = {
             }
         ],
         "system/ha": [{"mode": "a-p", "group-name": "cluster-edge"}],
+        "firewall.schedule/onetime": [
+            {"name": "bis-Jahresende", "start": "00:00 2026/12/01", "end": "23:59 2026/12/31"},
+        ],
         "firewall/local-in-policy": [
             {
                 "policyid": 1,
@@ -221,6 +225,7 @@ DEVICES: dict[str, dict[str, Any]] = {
             {
                 "policyid": 31,
                 "name": "Buero zu Servern",
+                "global-label": "10_SERVER(31)",
                 "srcintf": _n("lan"),
                 "dstintf": _n("server"),
                 "srcaddr": _n("Netz-Buero"),

@@ -99,6 +99,23 @@ def test_missing_required_list_fails() -> None:
         fetch(FortiGateClient(config, broken))
 
 
+def test_policy_groups() -> None:
+    from werkbank.modules.monitoring.fortigate.groups import policy_groups
+
+    labels = [(1, ""), (2, "A"), (3, ""), (4, "B(4)"), (5, ""), (6, "A"), (7, "C(4)")]
+    policies = [{"id": number, "label": label} for number, label in labels]
+    # Vor dem ersten Label keine Gruppe; nur die eigene Policy-ID fällt weg; „A“ kommt zweimal vor
+    assert policy_groups(policies) == ["", "A", "A", "B", "B", "A", "C(4)"]
+    # Ältere Stände kennen das Feld noch nicht
+    assert policy_groups([{"id": 1}]) == [""]
+    edge = fetched("fw-edge")
+    rows = list(analysis.policy_rows("fw-edge", edge.config, edge.runtime))
+    assert [row["group"] for row in rows] == ["", "10_INTERNET", "10_INTERNET", "10_INTERNET"]
+    assert edge.config["schedules"] == [
+        {"name": "bis-Jahresende", "start": "00:00 2026/12/01", "end": "23:59 2026/12/31"}
+    ]
+
+
 def test_ip_and_port_matching() -> None:
     edge = analysis.Resolver(fetched("fw-edge").config)
     ip = ipaddress.IPv4Address("10.20.30.15")
@@ -243,6 +260,36 @@ def test_collect_stores_only_changes(db: Session, tmp_path: Path) -> None:
         sample.DEVICES["fw-core"]["firewall/policy"] = original
     assert [run.changed for run in changed] == [False, True, False]
     assert db.scalar(select(func.count()).select_from(FgSnapshot)) == 4
+
+
+@pytest.mark.db
+def test_new_fields_after_update_are_no_change(db: Session, tmp_path: Path) -> None:
+    """Nach einem Update liest die Werkbank neue Felder: neuer Stand, aber keine Änderung am
+    Gerät, und Ausnahmen gelten weiter."""
+    from werkbank.modules.monitoring.fortigate.models import FgException
+
+    settings = settings_with_key(tmp_path)
+    add_devices(db, settings, ("fw-edge",))
+    collector.collect(db, settings, transport=sample.sample_transport)
+    client = client_for(make_app(settings))
+    login_as(client, ["FortiGate.Reader", "FortiGate.Editor"], oid="fg-update")
+    rows = client.get(f"{BASE}/findings").json()["rows"]
+    key = next(row["key"] for row in rows if row["code"] == "wan_any_internal")
+    body = {"key": key, "reason": "bewusst offen", "months": 0}
+    assert client.post(f"{BASE}/exceptions", json=body, headers=HEADERS).status_code == 201
+    # Stand wie vor dem Update: ohne Label und Zeitpläne
+    snapshot = db.scalars(select(FgSnapshot)).one()
+    old = copy.deepcopy(snapshot.data)
+    old.pop("schedules")
+    for policy in old["policies"]:
+        policy.pop("label")
+    snapshot.data, snapshot.digest = old, digest(old)
+    db.commit()
+    (run,) = collector.collect(db, settings, force=True, transport=sample.sample_transport)
+    assert run.ok and run.changed is False
+    assert db.scalar(select(func.count()).select_from(FgSnapshot)) == 2
+    assert db.scalar(select(func.count()).select_from(FgException)) == 1
+    assert client.get(f"{BASE}/changes").json()["entries"] == []
 
 
 @pytest.mark.db
@@ -1074,6 +1121,15 @@ def test_diff_configs() -> None:
     # Neue Bereiche einer neueren Werkbank sind keine Änderung am Gerät
     legacy = {k: v for k, v in old.items() if k != "vpn_tunnels"}
     assert diff_configs(legacy, old) == []
+    # Dasselbe gilt für neu gelesene Felder; eine geänderte Gruppe ist dagegen eine Änderung
+    without = copy.deepcopy(old)
+    for policy in without["policies"]:
+        del policy["label"]
+    assert diff_configs(without, old) == []
+    regrouped = copy.deepcopy(old)
+    regrouped["policies"][1]["label"] = "20_NEU"
+    (change,) = diff_configs(old, regrouped)
+    assert change.fields == [{"field": "Gruppe", "before": "10_INTERNET", "after": "20_NEU"}]
     events = [
         {"cfgpath": "firewall.policy", "cfgobj": "7", "user": "admin-a", "ui": "GUI"},
         {"cfgpath": "firewall.address", "cfgobj": "neu-host", "user": "admin-b", "ui": "CLI"},

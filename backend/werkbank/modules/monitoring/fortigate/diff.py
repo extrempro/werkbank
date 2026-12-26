@@ -21,6 +21,7 @@ SECTIONS: dict[str, tuple[str, str, str]] = {
     "ippools": ("IP-Pool", "name", "firewall.ippool"),
     "interfaces": ("Interface", "name", "system.interface"),
     "zones": ("Zone", "name", "system.zone"),
+    "schedules": ("Einmaliger Zeitplan", "name", "firewall.schedule.onetime"),
     "static_routes": ("Route", "seq", "router.static"),
     "policy_routes": ("Policy-Route", "seq", "router.policy"),
     "local_in": ("Local-in-Policy", "id", "firewall.local-in-policy"),
@@ -41,7 +42,16 @@ KIND_GROUPS: dict[str, tuple[str, ...]] = {
     "gruppe": ("address_groups", "service_groups", "vip_groups"),
     "dienst": ("services",),
     "route": ("static_routes", "policy_routes", "sdwan_rules"),
-    "sonstiges": ("ippools", "interfaces", "zones", "vpn_selectors", "vpn_tunnels", "fabric", "ha"),
+    "sonstiges": (
+        "ippools",
+        "interfaces",
+        "zones",
+        "schedules",
+        "vpn_selectors",
+        "vpn_tunnels",
+        "fabric",
+        "ha",
+    ),
 }
 
 FIELD_LABELS = {
@@ -60,11 +70,17 @@ FIELD_LABELS = {
     "profiles": "Profile",
     "users": "Benutzer",
     "comments": "Kommentar",
+    "label": "Gruppe",
+    "start": "Beginn",
+    "end": "Ende",
     "comment": "Kommentar",
     "members": "Mitglieder",
     "value": "Wert",
     "position": "Position",
 }
+# Felder, die eine neuere Werkbank zusätzlich liest. Fehlen sie im älteren Stand, hat sich am
+# Gerät nichts geändert.
+LATER_FIELDS = frozenset({"label"})
 VALUE_MAX = 300
 # Anzeige für „kein Wert“ (Gedankenstrich)
 EMPTY = "\u2013"
@@ -111,6 +127,8 @@ def _title(section: str, entry: Mapping[str, Any], key: str) -> str:
 def _fields(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[dict[str, str]]:
     out = []
     for name in sorted(set(old) | set(new)):
+        if name in LATER_FIELDS and name not in old:
+            continue
         if old.get(name) != new.get(name):
             out.append(
                 {

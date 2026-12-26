@@ -156,6 +156,16 @@ def fingerprint(value: object) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+# Ordnen die Policy nur ein; ändern nicht, was sie erlaubt
+ORDER_FIELDS = frozenset({"label"})
+
+
+def policy_digest(policy: Mapping[str, Any]) -> str:
+    """Fingerabdruck einer Policy. Ohne Einordnung, damit eine Ausnahme gilt, bis sich die Policy
+    selbst ändert (auch über ein Update der Werkbank hinweg, das neue Felder liest)."""
+    return fingerprint({k: v for k, v in policy.items() if k not in ORDER_FIELDS})
+
+
 def policy_label(policy: Mapping[str, Any]) -> str:
     name = str(policy.get("name") or "")
     return f"Policy {policy.get('id')}" + (f" „{name}“" if name else "")
@@ -401,7 +411,7 @@ def policy_findings(
             continue
         pid = int(policy.get("id") or 0)
         label = policy_label(policy)
-        digest = fingerprint(policy)
+        digest = policy_digest(policy)
         srcintf = list(policy.get("srcintf") or [])
         dstintf = list(policy.get("dstintf") or [])
         src_open = not policy.get("srcaddr_negate") and any(

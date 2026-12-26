@@ -10,6 +10,8 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
+from werkbank.modules.monitoring.fortigate.groups import policy_groups
+
 IPv4Net = ipaddress.IPv4Network
 ANY_NET = ipaddress.IPv4Network("0.0.0.0/0")
 OPEN_ADDRESSES = frozenset({"all", "any", "all_ipv6", "all6"})
@@ -271,7 +273,9 @@ def policy_rows(
     """Policies eines Geräts in seiner Reihenfolge, mit Markierungen und Treffern."""
     resolver = Resolver(config)
     hits = runtime.get("hits") or {}
-    for position, policy in enumerate(config.get("policies") or [], start=1):
+    policies = config.get("policies") or []
+    groups = policy_groups(policies)
+    for position, policy in enumerate(policies, start=1):
         counter = hits.get(str(policy.get("id"))) or {}
         srcaddr = policy.get("srcaddr") or []
         dstaddr = policy.get("dstaddr") or []
@@ -280,6 +284,7 @@ def policy_rows(
             "device": device,
             "id": policy.get("id"),
             "position": position,
+            "group": groups[position - 1],
             "name": policy.get("name") or "",
             "status": bool(policy.get("status", True)),
             "srcintf": policy.get("srcintf") or [],
