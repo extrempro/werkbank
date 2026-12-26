@@ -40,6 +40,42 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.346.0",
+    date: "2026-12-26",
+    summary:
+      "Rechnungen führst du jetzt nach der internen Nummer der Buchhaltung, und die Werkbank prüft sie.",
+    sections: [
+      {
+        area: "IT-Budget › Rechnungen",
+        entries: [
+          "Die interne Rechnungsnummer steht vor der externen und ist Pflicht. Die externe Nummer vom Beleg ist freiwillig.",
+          "Schon beim Tippen siehst du, ob die interne Nummer richtig aufgebaut und noch frei ist. Bei einem Tippfehler übernimmst du die passende Schreibweise mit einem Klick.",
+          "Dieselbe externe Nummer geht beim selben Rechnungssteller nur einmal. Fehlt sie, warnt dich die Maske bei gleichem Rechnungssteller, Datum und Betrag.",
+          "Liste, Meldungen und Excel-Dateien nennen zuerst die interne Nummer. Auch beim Erfassen mehrerer Rechnungen trägst du sie ein.",
+          "Ältere Rechnungen ohne interne Nummer findest du mit dem Filter „Ohne interne Nummer“. Sie zählen weiter mit; beim nächsten Bearbeiten oder vor dem Buchen trägst du die Nummer nach.",
+        ],
+        images: [
+          {
+            file: "0.346.0-nummer-vorher.webp",
+            alt: "Maske „Rechnung erfassen“: erst die Rechnungsnummer als Pflichtfeld, daneben freiwillig die interne Nummer",
+            label: "Vorher",
+          },
+          {
+            file: "0.346.0-nummer-nachher.webp",
+            alt: "Maske „Rechnung erfassen“: erst die interne Rechnungsnummer mit einem Vorschlag zum Übernehmen, daneben die externe",
+            label: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "IT-Budget › Einstellungen",
+        entries: [
+          "Der Budgetverwalter legt fest, wie die interne Nummer aufgebaut ist: Vorsatz, Trennzeichen, Jahr und Zahl der Stellen. Ohne Schema prüft die Werkbank nur, dass keine Nummer doppelt vorkommt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.345.0",
     date: "2026-12-26",
     summary: "In der Dokumentation wählst du ein Datum jetzt im Kalender aus.",

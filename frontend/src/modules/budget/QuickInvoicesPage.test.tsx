@@ -123,8 +123,15 @@ describe("Schnellerfassung", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Für alle übernehmen" }));
     expect(second.getByLabelText(/^Rechnungsdatum/)).toHaveValue("2026-09-01");
-    fireEvent.change(first.getByLabelText(/^Rechnungsnummer/), { target: { value: "D-1" } });
-    fireEvent.change(second.getByLabelText(/^Rechnungsnummer/), { target: { value: "H-1" } });
+    fireEvent.change(first.getByLabelText(/^Interne Rechnungsnummer/), {
+      target: { value: "D-1" },
+    });
+    fireEvent.change(second.getByLabelText(/^Interne Rechnungsnummer/), {
+      target: { value: "H-1" },
+    });
+    fireEvent.change(second.getByLabelText(/^Externe Rechnungsnummer/), {
+      target: { value: " X-9 " },
+    });
     fireEvent.change(second.getByLabelText(/^Betrag brutto/), { target: { value: "50" } });
     fireEvent.click(screen.getByRole("button", { name: "2 Rechnungen erfassen" }));
 
@@ -143,8 +150,20 @@ describe("Schnellerfassung", () => {
     const sent = calls.find((call) => call.url === "/api/budget/invoices/batch");
     expect(sent?.body).toEqual({
       rows: [
-        { item_id: 11, number: "D-1", invoice_date: "2026-09-01", gross_cents: 119_000 },
-        { item_id: 12, number: "H-1", invoice_date: "2026-09-01", gross_cents: 5_000 },
+        {
+          item_id: 11,
+          internal_number: "D-1",
+          number: "",
+          invoice_date: "2026-09-01",
+          gross_cents: 119_000,
+        },
+        {
+          item_id: 12,
+          internal_number: "H-1",
+          number: "X-9",
+          invoice_date: "2026-09-01",
+          gross_cents: 5_000,
+        },
       ],
     });
   });
