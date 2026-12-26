@@ -15,6 +15,7 @@ from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.device_links import addresses_text, links_logged
 from werkbank.modules.network.responsible import (
     assign_department,
     check_department,
@@ -176,13 +177,21 @@ def _run[T: (Rack, RackDevice)](
         reason = "Geräte ausgebaut" if body.action == "ausbauen" else "Geräte gelöscht"
         cut_devices(db, user, ip, devices, reason)
     lines = []
+    if body.action == "loeschen":
+        with links_logged(db, user, devices):
+            for row in rows:
+                if row.id not in chosen:
+                    continue
+                linked = addresses_text(db, row) if isinstance(row, RackDevice) else ""
+                lines.append(
+                    f"{row.id}: {row.name}" + (f" (gelöst: {linked[:300]})" if linked else "")
+                )
+                db.delete(row)
+        rows = []
     for row in rows:
         if row.id not in chosen:
             continue
         lines.append(f"{row.id}: {row.name}")
-        if body.action == "loeschen":
-            db.delete(row)
-            continue
         before = values(db, row)
         if body.action == "bereich":
             row.area_id = body.value

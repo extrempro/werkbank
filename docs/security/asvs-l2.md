@@ -764,6 +764,23 @@ Geändert: `.github/workflows/release.yml` (Reihenfolge Image, Herkunftsnachweis
 
 **Ohne Fund geprüft:** keine Ausdrücke in Shell-Blöcken, Version per Muster geprüft, Anmeldung an der Registry über stdin, Trivy vor jedem Hochladen, Rechte unverändert. Die Korrekturen zu P330 bis P333 wurden danach mit denselben nachgestellten Befehlen geprüft, nicht noch einmal vom Prüfer. **Nicht geprüft:** ein echter Lauf; der neue Ablauf läuft erst nach dem Merge.
 
+## Nachprüfung vom 26.12.2026 (0.339.0: IP-Adressen am Rack-Gerät)
+
+Neu: Interne und öffentliche Adressen gehören auf Wunsch zu einem Rack-Gerät und Anschluss, interne bekommen einen freien Zweck; Import, Export und die Übernahme aus NetBox kennen beides. Berührte sicherheitskritische Pfade: `main.py` (neuer Router), Migration 0175, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen in zehn Rollenkombinationen und mit Bereichen gegen eine Testinstanz mit erfundenen Daten und nachgebildeter NetBox.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P310 | „Aus NetBox holen“ gab in der Geräteliste die primären Adressen auch an Personen ohne das Recht „Netz“ (V8.2). | mittel | ✅ vor dem Merge behoben: Spalte bleibt dann leer; `test_addresses_are_optional` |
+| P311 | Beim Löschen eines Geräts oder Anschlusses fehlte das Lösen im Verlauf der Adresse, beim Mehrfachlöschen auch im Audit-Log (V16.2). | mittel | ✅ vor dem Merge behoben; `test_history_when_the_device_goes` |
+| P312 | Löschen eines öffentlichen Blocks während eines Imports konnte mit einem Serverfehler enden; Daten blieben heil (V16.5). | niedrig | ✅ vor dem Merge behoben: gleiche Reihenfolge der Sperren, eine Verklemmung ergibt 503 |
+| P313 | Bekam ein Eintrag eine andere öffentliche Adresse, stand das nicht im Verlauf des Geräts (V16.2). | niedrig | ✅ vor dem Merge behoben; `test_public_address_changes` |
+| P314 | Ein Gerät mit Adressen ließ sich zum Patchfeld machen, das keine haben darf (V2.2). | niedrig | ✅ vor dem Merge behoben; `test_no_patch_panel_with_addresses` |
+| P315 | Der Verlauf einer Adresse nannte Nummer und Anschluss des Rack-Geräts auch ohne „Racks & Kabel“ (V8.2). | niedrig | ✅ vor dem Merge behoben; `test_history_hides_the_device` |
+| P316 | Wer nur einen Bereich pflegt, konnte Netze und Adressen aus NetBox-Dateien nicht einlesen; keine Lücke, die Prüfung war zu streng (V8.1). | niedrig | ✅ behoben; `test_addresses_within_the_own_area` |
+| P317 | Wer eine Adresse mit altem Stand speicherte, löste eine zwischenzeitliche Zuordnung (V2.3). | Info | ✅ vor dem Merge behoben: 409 mit Hinweis; `test_nobody_loses_a_link` |
+
+Ohne Fund geprüft: Zuordnen, Lösen, Auswahl, Suche und Exporte je Rolle und Bereich, auch über Import und Mehrfachaktion; Erraten von Nummern, CSRF, HTML, Formeln, Steuer- und Richtungszeichen, extreme Werte, gleichzeitiges Zuordnen und Löschen, veraltete Vorschau, Netze mit 5000 Adressen. Nicht geprüft: eine echte NetBox.
+
 ## Nachprüfung vom 26.12.2026 (0.338.0: Aus NetBox holen)
 
 Neu: Racks, Geräte, Anschlüsse und Kabel kommen über die vorhandene Verbindung zu NetBox in dieselbe Vorschau wie Dateien. Berührte sicherheitskritische Pfade: `main.py` (neuer Router), Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und Bereich gegen eine Testinstanz mit nachgebildeter NetBox und gegen den Quelltext von NetBox 3.7, 4.2 und 4.5.

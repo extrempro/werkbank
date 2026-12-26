@@ -89,6 +89,9 @@ const router: Host = {
   address: "10.0.0.1",
   name: "router-01",
   kind: "gateway",
+  purpose: "",
+  device: null,
+  device_hidden: false,
   note: "",
   hardware: null,
   hardware_hidden: true,
@@ -116,6 +119,7 @@ const detail: SubnetDetail = {
   kinds: { vergeben: "vergeben", gateway: "Gateway", reserviert: "reserviert" },
   dns_zones: [{ id: 9, name: "intern.example.com" }],
   can_pick_hardware: false,
+  can_pick_device: false,
 };
 
 interface Call {
@@ -381,10 +385,99 @@ describe("Ein Netz", () => {
       address: "10.0.0.2",
       name: "Drucker 01",
       kind: "vergeben",
+      purpose: "",
       hardware_id: null,
+      rack_device_id: null,
+      rack_port_id: null,
+      rack_device_before: null,
       note: "",
       dns: { zone_id: 9, name: "drucker-01" },
     });
+  });
+
+  it("hält Zweck, Rack-Gerät und Anschluss fest", async () => {
+    window.history.replaceState(null, "", "/?auswahl=neu");
+    const calls = serve({
+      "GET /api/netz/netze/11": { ...detail, can_pick_device: true },
+      "GET /api/netz/netze/auswahl/zwecke": ["Backup", "Verwaltung"],
+      "GET /api/racks/auswahl/geraete?q=server": [{ id: 21, label: "server-01", detail: "Server" }],
+      "GET /api/racks/geraete/21": {
+        ports: [
+          {
+            id: 1,
+            kind: "strom",
+            kind_text: "Strom",
+            prefix: "",
+            ports: [{ id: 8, name: "1", label: "" }],
+          },
+          {
+            id: 2,
+            kind: "kupfer",
+            kind_text: "Kupfer",
+            prefix: "",
+            ports: [{ id: 9, name: "1", label: "Uplink" }],
+          },
+        ],
+      },
+      "POST /api/netz/netze/11/adressen": { id: 30 },
+    });
+    render(<SubnetPage id={11} />);
+    const dialog = await screen.findByRole("dialog", { name: "Adresse vergeben" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /^Name/ }), {
+      target: { value: "server-01" },
+    });
+    const purpose = within(dialog).getByRole("combobox", { name: /^Zweck/ });
+    fireEvent.focus(purpose);
+    fireEvent.change(purpose, { target: { value: "back" } });
+    fireEvent.click(await within(dialog).findByRole("option", { name: /Backup/ }));
+    const device = within(dialog).getByRole("combobox", { name: /^Rack-Gerät/ });
+    fireEvent.focus(device);
+    fireEvent.change(device, { target: { value: "server" } });
+    fireEvent.click(await within(dialog).findByRole("option", { name: /server-01/ }));
+    const port = await within(dialog).findByRole("combobox", { name: /^Anschluss/ });
+    // Strom hat keine IP-Adresse
+    expect(
+      within(port)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["kein bestimmter", "1: Uplink"]);
+    fireEvent.change(port, { target: { value: "9" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Adresse vergeben" }));
+    await screen.findByText("10.0.0.2 ist vergeben.");
+    expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
+      purpose: "Backup",
+      rack_device_id: 21,
+      rack_port_id: 9,
+    });
+  });
+
+  it("nennt das Rack-Gerät am Blatt und verschweigt es ohne Recht", async () => {
+    window.history.replaceState(null, "", "/?auswahl=10.0.0.1");
+    const at = { id: 21, name: "server-01", port_id: 9, port: "1", management: true };
+    serve({
+      "GET /api/netz/netze/11": {
+        ...detail,
+        subnet: { ...clients, can_edit: false },
+        hosts: [{ ...router, purpose: "Fernwartung", device: at }],
+      },
+    });
+    const view = render(<SubnetPage id={11} />);
+    const sheet = await screen.findByRole("dialog", { name: /10\.0\.0\.1/ });
+    expect(within(sheet).getByRole("link", { name: "server-01" })).toBeInTheDocument();
+    expect(sheet.textContent).toContain("Anschluss 1, Verwaltungsadresse");
+    expect(sheet.textContent).toContain("Fernwartung");
+    view.unmount();
+    serve({
+      "GET /api/netz/netze/11": {
+        ...detail,
+        subnet: { ...clients, can_edit: false },
+        hosts: [{ ...router, device_hidden: true }],
+      },
+    });
+    render(<SubnetPage id={11} />);
+    expect((await screen.findByRole("dialog", { name: /10\.0\.0\.1/ })).textContent).toContain(
+      "sichtbar mit Leserecht",
+    );
   });
 
   it("zeigt Lesenden eine freie Adresse nur als Blatt", async () => {

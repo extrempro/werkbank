@@ -19,7 +19,17 @@ from dataclasses import dataclass, field
 from werkbank.core.hidden_chars import strip_direction
 from werkbank.modules.exchange.cabling import PORTS
 from werkbank.modules.exchange.csvfile import CsvError, CsvFile
-from werkbank.modules.exchange.netz import NETZ_TABLES, SUBNETS
+from werkbank.modules.exchange.netz import (
+    BLOCKS,
+    DEVICE,
+    HOSTS,
+    MANAGEMENT,
+    PORT,
+    PUBLIC,
+    RECORDS,
+    SUBNETS,
+    ZONES,
+)
 from werkbank.modules.exchange.racks import DEVICES, MODELS, _rooms, room_path
 from werkbank.modules.exchange.tables import Context, Table
 from werkbank.modules.network.subnets import _site_names
@@ -48,6 +58,9 @@ HEADERS: dict[str, tuple[str, ...]] = {
     "full_depth": ("full depth", "volle tiefe"),
     "height": ("height", "u height", "height (u)", "höhe", "höhe in he", "höhe (he)"),
     "id": ("id",),
+    "interface": ("interface", "schnittstelle"),
+    "ipv4": ("ipv4 address", "ipv4-adresse"),
+    "ipv6": ("ipv6 address", "ipv6-adresse"),
     "label": ("label", "bezeichnung", "beschriftung"),
     "location": ("location", "lokation"),
     "manufacturer": ("manufacturer", "hersteller"),
@@ -247,8 +260,9 @@ class Translator:
         self.ctx = ctx
         self.sources = sources
         self.chosen = rooms
-        # Räume sieht nur, wer Racks lesen darf
-        self.rooms = _rooms(ctx) if ctx.user.has_any_role(*RACK_ROLES) else {}
+        # Räume und Geräte sieht nur, wer Racks lesen darf
+        self.reads_racks = ctx.user.has_any_role(*RACK_ROLES)
+        self.rooms = _rooms(ctx) if self.reads_racks else {}
         self.places: dict[str, Place] = {}
         self.ports = _ports(sources)
         self.cables = _cable_column(sources)
@@ -264,6 +278,17 @@ class Translator:
         self.moved = self._renumbered()
         self.models = _model_names(sources)
         self.kinds = _device_kinds(sources)
+        self.device_names = {row["name"].casefold() for _, row in self.rows("devices")}
+        self.interfaces = {
+            (row["device"].casefold(), row["name"]) for _, row in self.rows("interfaces")
+        }
+        # Gerät → seine primäre Adresse
+        self.primary = {
+            row["name"].casefold(): (
+                row.get("address") or row.get("ipv4") or row.get("ipv6") or ""
+            ).split("/")[0]
+            for _, row in self.rows("devices")
+        }
         self._find_places()
         self.sites = self._find_sites()
         self.rack_places = self._find_racks()
@@ -417,29 +442,60 @@ class Translator:
         return _filled(nets, blocks)
 
     def _addresses(self, source: Source) -> list[CsvFile]:
-        inside = _file(source, ["Adresse", "Name", "Art", "Notiz"])
-        outside = _file(source, ["Adresse", "Zweck", "Dienst", "Notiz"])
+        link = [DEVICE, PORT]
+        inside = _file(source, ["Adresse", "Name", "Art", "Zweck", *link, MANAGEMENT, "Notiz"])
+        outside = _file(source, ["Adresse", "Zweck", "Dienst", *link, "Notiz"])
+        unsure = 0
         for line, row in source.rows:
             address = row["address"].split("/")[0]
             description = row.get("description", "")
             name = row["dns_name"] or row.get("parent", "") or description
             text = _note("" if name == description else description, row.get("comments", ""))
+            device, port, sure = self._owner(source, row)
+            unsure += not sure
             reserved = row["status"].casefold() in ("reserved", "reserviert")
             if _is_public(address):
                 # Was die Werkbank schon genauer weiß, bleibt
                 known = self.exists(PUBLIC, address)
                 purpose = "reserviert" if reserved else "" if known else "sonstiges"
-                outside.rows.append((line, [address, purpose, name[:120], text]))
+                outside.rows.append((line, [address, purpose, name[:120], device, port, text]))
             else:
                 known = self.exists(HOSTS, address)
                 kind = "reserviert" if reserved else "" if known else "vergeben"
                 name = name or ("" if known else "aus NetBox")
-                inside.rows.append((line, [address, name[:120], kind, text]))
+                role = "" if known else row.get("role", "")
+                main = "ja" if address == self.primary.get(device.casefold()) else ""
+                cells = [address, name[:120], kind, role, device, port, main, text]
+                inside.rows.append((line, cells))
         if outside.rows:
             outside.notes.append(
                 "Den Zweck kennt NetBox nicht, er steht erst einmal auf „sonstiges“."
             )
+        if unsure:
+            (inside if inside.rows else outside).notes.append(
+                f"{unsure} {'Adresse kommt' if unsure == 1 else 'Adressen kommen'} ohne Gerät: Ob "
+                "es ein Rack-Gerät ist, zeigen erst die Schnittstellen. Lies sie zusammen mit den "
+                f"Adressen ein. {ALL_DATA}"
+            )
         return _filled(inside, outside)
+
+    def _owner(self, source: Source, row: Row) -> tuple[str, str, bool]:
+        """Gerät und Anschluss einer Adresse; das Letzte: Es bleibt nichts offen. Unter „Parent“
+        kann auch eine virtuelle Maschine stehen, erst die Schnittstelle macht es eindeutig."""
+        device, name = row.get("parent", ""), row.get("interface", "")
+        key = device.casefold()
+        if not device or key in self.twice or not self._has_device(device):
+            return "", "", True
+        # Ohne Namen kommt sie von „Aus NetBox holen“ und liegt an einer virtuellen Schnittstelle
+        if "interface" not in source.columns or (name and (key, name) not in self.interfaces):
+            return "", "", False
+        port = self.ports.get(("interfaces", key, name))
+        return device, port.name if port and not self._unsure(device) else "", True
+
+    def _has_device(self, name: str) -> bool:
+        if not self.reads_racks:
+            return False
+        return name.casefold() in self.device_names or self.exists(DEVICES, name.lower())
 
     def _zones(self, source: Source) -> list[CsvFile]:
         out = _file(source, ["Zone", "Standard-TTL", "Notiz"])
@@ -981,8 +1037,13 @@ def _joined(
 
 
 PORT_LISTS = ("interfaces", "front", "power", "outlets", "console", "consoleserver")
-NETZ_KINDS = {"prefixes", "addresses", "zones", "records"}
-HOSTS, PUBLIC = NETZ_TABLES[3], NETZ_TABLES[5]
+# Listen, zu denen die Netz-Dateien werden; es genügt, eine davon zu pflegen
+NETZ_KINDS: dict[str, tuple[Table, ...]] = {
+    "prefixes": (SUBNETS, BLOCKS),
+    "addresses": (HOSTS, PUBLIC),
+    "zones": (ZONES,),
+    "records": (RECORDS,),
+}
 RACK_TWICE = (
     "Das Rack „{}“ gibt es in NetBox mehrmals, und alle gehören zum selben Raum. Gib dort jedem "
     "einen eigenen Namen."
@@ -1106,7 +1167,7 @@ def _parents(
 
 
 def _allowed(ctx: Context, kind: str) -> bool:
-    return (NETZ_TABLES[0] if kind in NETZ_KINDS else DEVICES).may_import(ctx)
+    return any(table.may_import(ctx) for table in NETZ_KINDS.get(kind, (DEVICES,)))
 
 
 def translate(ctx: Context, files: list[CsvFile], rooms: dict[str, int]) -> Result:

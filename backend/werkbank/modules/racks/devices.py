@@ -2,8 +2,8 @@
 
 Ein verknüpftes Gerät zeigt Modell, Seriennummer, Garantie und Betriebssystem aus dem IT-Bestand.
 Inventurnummer, Kaufdatum und Notiz von dort sieht nur, wer im IT-Bestand liest; dass das Gerät
-einer Person zugeordnet ist, steht hier nur als Hinweis ohne Namen. Die Verwaltungsadresse sieht
-nur, wer „Netz“ lesen darf.
+einer Person zugeordnet ist, steht hier nur als Hinweis ohne Namen. IP-Adressen sieht nur, wer
+„Netz“ lesen darf; zugeordnet werden sie in addresses.py.
 """
 
 import uuid
@@ -35,8 +35,14 @@ from werkbank.modules.inventory.models import (
     InventoryWarranty,
 )
 from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.device_links import (
+    HISTORY_FIELD,
+    NO_ADDRESS,
+    addresses_text,
+    has_addresses,
+    links_logged,
+)
 from werkbank.modules.network.ips import HistoryOut, _note
-from werkbank.modules.network.models import NetHost, NetSubnet
 from werkbank.modules.network.responsible import (
     DepartmentIn,
     Ref,
@@ -49,6 +55,7 @@ from werkbank.modules.network.responsible import (
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import Choice, _like
 from werkbank.modules.racks import poe as power
+from werkbank.modules.racks.address_view import AddressOut, addresses_out
 from werkbank.modules.racks.cables import (
     check_no_run,
     check_patch_only,
@@ -312,13 +319,6 @@ class HardwareOut(BaseModel):
     note: str
 
 
-class AddressOut(BaseModel):
-    id: int
-    address: str
-    name: str
-    net_id: int
-
-
 class FieldValue(BaseModel):
     id: int
     name: str
@@ -328,17 +328,18 @@ class FieldValue(BaseModel):
 
 class DeviceDetailOut(BaseModel):
     device: DeviceOut
-    # Leer bei passiven Geräten: weder Firmware noch Wartung oder Adresse
+    # Falsch bei passiven Geräten: weder Firmware noch Wartung
     active: bool
     serial: str
     hardware: HardwareOut | None
     note: str
     firmware: str
     firmware_on: date | None
-    # Verwaltungsadresse und weitere Adressen des Geräts (nur mit „Netz“)
-    address: AddressOut | None
+    # Alle Adressen des Geräts samt DNS-Namen (nur mit „Netz“)
     addresses: list[AddressOut]
     can_see_addresses: bool
+    # Patchfelder haben keine
+    has_addresses: bool
     fields: list[FieldValue]
     ports: list[PortGroupOut]
     # Beim Einbauen zieht der Raum im IT-Bestand mit (nur, wer dort bearbeiten darf)
@@ -390,27 +391,11 @@ def _hardware_out(db: Session, hardware_id: int | None, inventory: bool) -> Hard
     )
 
 
-def _address_out(row: NetHost) -> AddressOut:
-    return AddressOut(id=row.id, address=row.address, name=row.name, net_id=row.subnet_id)
-
-
 @router.get("/geraete/{device_id}")
 def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
     row = _device(db, device_id)
     labels = labels_for(db, user)
     netz = user.has_any_role(*NETZ_ROLES)
-    host = db.get(NetHost, row.host_id) if netz and row.host_id is not None else None
-    others = (
-        [
-            item
-            for item in db.scalars(
-                select(NetHost).where(NetHost.hardware_id == row.hardware_id).order_by(NetHost.id)
-            )
-            if host is None or item.id != host.id
-        ]
-        if netz and row.hardware_id is not None
-        else []
-    )
     ports = groups_of(db, row.id)
     mark_connections(db, ports)
     return DeviceDetailOut(
@@ -421,9 +406,9 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
         note=row.note,
         firmware=row.firmware,
         firmware_on=row.firmware_on,
-        address=_address_out(host) if host else None,
-        addresses=[_address_out(item) for item in others],
+        addresses=addresses_out(db, row) if netz else [],
         can_see_addresses=netz,
+        has_addresses=row.kind not in NO_ADDRESS,
         fields=[
             FieldValue(
                 id=item.id, name=item.name, type=item.type, value=row.fields.get(str(item.id), "")
@@ -441,7 +426,7 @@ def device_history(device_id: DbId, user: Reader, db: DbDep) -> list[HistoryOut]
     if not user.has_any_role(*NETZ_ROLES):
         # Adressen sieht nur, wer „Netz“ lesen darf
         for item in items:
-            item.changes = [change for change in item.changes if change.feld != ADDRESS]
+            item.changes = [change for change in item.changes if change.feld not in ADDRESS_FIELDS]
         items = [item for item in items if item.changes or item.action == "angelegt"]
     return items
 
@@ -531,33 +516,6 @@ def hardware_choices(user: Reader, db: DbDep, q: Search = "") -> list[HardwareCh
     ]
 
 
-@router.get("/auswahl/adressen")
-def address_choices(user: Reader, db: DbDep, q: Search = "") -> list[Choice]:
-    """Eingetragene Adressen aus „IP-Adressen“, nur mit dem Recht „Netz“."""
-    maintainer(db, user)
-    if not user.has_any_role(*NETZ_ROLES):
-        raise HTTPException(status_code=403, detail="Keine Berechtigung.")
-    text = plain_text(q, 120)
-    if len(text) < 2:
-        return []
-    pattern = _like(text)
-    return [
-        Choice(id=row.id, label=row.address, detail=f"{row.name} · {cidr}")
-        for row, cidr in db.execute(
-            select(NetHost, NetSubnet.cidr)
-            .join(NetSubnet, NetSubnet.id == NetHost.subnet_id)
-            .where(
-                or_(
-                    NetHost.address.ilike(pattern, escape="\\"),
-                    NetHost.name.ilike(pattern, escape="\\"),
-                )
-            )
-            .order_by(NetHost.name, NetHost.id)
-            .limit(20)
-        ).all()
-    ]
-
-
 @router.get("/auswahl/bestand-arten")
 def inventory_kinds(user: Reader, db: DbDep) -> list[Ref]:
     """Hardware-Arten, um ein neues Gerät gleich im IT-Bestand anzulegen."""
@@ -571,7 +529,8 @@ def inventory_kinds(user: Reader, db: DbDep) -> list[Ref]:
 
 # --- Werte für Verlauf und Audit --------------------------------------------------------------
 
-ADDRESS = "Verwaltungsadresse"
+# Bis 0.338 stand nur die Verwaltungsadresse im Verlauf
+ADDRESS_FIELDS = (HISTORY_FIELD, "Verwaltungsadresse")
 
 
 def _date_text(value: date | None) -> str:
@@ -579,7 +538,6 @@ def _date_text(value: date | None) -> str:
 
 
 def device_values(db: Session, row: RackDevice) -> dict[str, str]:
-    host = db.get(NetHost, row.host_id) if row.host_id is not None else None
     values = {
         "Name": row.name,
         "Art": KINDS.get(row.kind, row.kind),
@@ -592,7 +550,7 @@ def device_values(db: Session, row: RackDevice) -> dict[str, str]:
         # Namen von dort sieht nur, wer im IT-Bestand liest
         "IT-Bestand": f"Gerät Nr. {row.hardware_id}" if row.hardware_id else "",
         "Seriennummer": row.serial,
-        ADDRESS: host.address if host else "",
+        HISTORY_FIELD: addresses_text(db, row),
         "Firmware": row.firmware,
         "Wartung bis": _date_text(row.maintenance_until),
         "Notiz": row.note,
@@ -603,7 +561,7 @@ def device_values(db: Session, row: RackDevice) -> dict[str, str]:
     return values
 
 
-def _changed(
+def save_device(
     db: Session,
     request: Request,
     user: CurrentUser,
@@ -830,6 +788,8 @@ def update_device(
     if body.kind != row.kind:
         check_patch_only(db, row.id)
         if body.kind == PATCH:
+            if has_addresses(db, row):
+                raise conflict("Ein Patchfeld hat keine IP-Adressen. Löse sie zuerst vom Gerät.")
             drop_supply(db, row.id)
     linked = row.hardware_id
     with db.no_autoflush:
@@ -847,7 +807,7 @@ def update_device(
             check_place(db, rack, row.unit, row, row.side)
             if row.hardware_id != linked:
                 sync_hardware_room(db, user, request_ip(request), row, rack)
-    return _changed(db, request, user, row, before)
+    return save_device(db, request, user, row, before)
 
 
 class MoveIn(BaseModel):
@@ -877,15 +837,13 @@ def move_device(
         _put(db, user, request_ip(request), row, body.place)
     _flush(db)
     cut_other_rooms(db, user, request_ip(request), row.id, f"{row.name} umgesetzt")
-    return _changed(db, request, user, row, before, "umgebaut" if body.place else "ausgebaut")
+    return save_device(db, request, user, row, before, "umgebaut" if body.place else "ausgebaut")
 
 
 class InfoIn(BaseModel):
     firmware: str = Field(default="", max_length=80)
     maintenance_until: date | None = None
     note: str = Field(default="", max_length=4000)
-    # None: keine; ohne Recht „Netz“ bleibt die eingetragene
-    host_id: DbId | None = None
     # Kennung des Felds → Wert
     fields: dict[DbId, Annotated[str, Field(max_length=200)]] = Field(
         default_factory=dict, max_length=100
@@ -919,19 +877,11 @@ def update_info(
     row, _ = own_device(db, user, device_id)
     before = device_values(db, row)
     active = row.kind not in PASSIVE
-    if not active and (body.firmware or body.maintenance_until or body.host_id):
-        raise invalid("Dieses Gerät hat weder Firmware noch Wartung oder Adresse.")
+    if not active and (body.firmware or body.maintenance_until):
+        raise invalid("Dieses Gerät hat weder Firmware noch Wartung.")
     known = {item.id: item for item in fields_for(db, row.kind)}
     if unknown := set(body.fields) - set(known):
         raise conflict(f"Ein eigenes Feld gibt es nicht mehr (Nr. {min(unknown)}). Neu laden.")
-    if user.has_any_role(*NETZ_ROLES):
-        if body.host_id is not None and db.get(NetHost, body.host_id) is None:
-            raise conflict("Diese Adresse ist nicht mehr eingetragen.")
-        row.host_id = body.host_id
-    elif body.host_id is not None:
-        raise HTTPException(
-            status_code=403, detail="Eine Adresse wählen kann nur, wer „Netz“ lesen darf."
-        )
     if body.firmware != row.firmware:
         row.firmware = body.firmware
         row.firmware_on = now_utc().date() if body.firmware else None
@@ -941,7 +891,7 @@ def update_info(
     for key, value in body.fields.items():
         values[str(key)] = _field_value(known[key], value)
     row.fields = {key: value for key, value in values.items() if value}
-    return _changed(db, request, user, row, before)
+    return save_device(db, request, user, row, before)
 
 
 class PortsIn(BaseModel):
@@ -958,8 +908,9 @@ def update_ports(
     def cut(port_ids: list[int]) -> None:
         cut_ports(db, user, request_ip(request), port_ids, f"Anschlüsse von {row.name} geändert")
 
-    set_groups(db, row.id, body.groups, cut)
-    return _changed(db, request, user, row, before, ports=True)
+    with links_logged(db, user, [row.id]):
+        set_groups(db, row.id, body.groups, cut)
+    return save_device(db, request, user, row, before, ports=True)
 
 
 def import_ports(
@@ -975,7 +926,8 @@ def import_ports(
     row, _ = own_device(db, user, device_id)
     before = {**device_values(db, row), **port_details(db, row.id)}
     if groups is not None:
-        set_groups(db, row.id, groups)
+        with links_logged(db, user, [row.id]):
+            set_groups(db, row.id, groups)
     ports = {
         port_name(group.prefix, port.number): (port, group)
         for port, group in db.execute(
@@ -990,7 +942,7 @@ def import_ports(
             raise conflict(f"Den Anschluss „{name}“ gibt es nicht mehr.")
         _set_label(row, *ports[name], body)
     db.flush()
-    _changed(db, request, user, row, before, ports=True)
+    save_device(db, request, user, row, before, ports=True)
 
 
 class LabelIn(BaseModel):
@@ -1063,7 +1015,8 @@ def delete_device(request: Request, device_id: DbId, user: Reader, db: DbDep) ->
     cut_devices(db, user, request_ip(request), [row.id], f"{row.name} gelöscht")
     values = audit_values(device_values(db, row))
     audit(db, user, request_ip(request), "rack_geraet.geloescht", "rack_geraet", row.id, values)
-    db.delete(row)
+    with links_logged(db, user, [row.id]):
+        db.delete(row)
     db.commit()
     return {"deleted": True}
 

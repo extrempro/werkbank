@@ -264,10 +264,10 @@ def test_takes_over_everything(nb: NetBox) -> None:
     assert ";10.0.2.0/24;Clients;;;;;" in nets[1]
     assert "VRF: Labor" in nets[1]
     assert ";8.8.8.0/29;Anschluss A;;" in nb.lines("oeffentliche-bloecke")[1]
-    assert ";8.8.8.2;sonstiges;www.example.com;;" in nb.lines("oeffentliche-ips")[1]
+    assert ";8.8.8.2;sonstiges;www.example.com;;;;" in nb.lines("oeffentliche-ips")[1]
     hosts = nb.lines("ip-adressen")[1:]
-    assert ";10.0.1.10;10.0.1.0/24;srv-1.example.com;vergeben;Erster" in hosts[0]
-    assert ";10.0.1.11;10.0.1.0/24;aus NetBox;reserviert;" in hosts[1]
+    assert ";10.0.1.10;10.0.1.0/24;srv-1.example.com;;;;;vergeben;Erster" in hosts[0]
+    assert ";10.0.1.11;10.0.1.0/24;aus NetBox;;;;;reserviert;" in hosts[1]
     records = nb.lines("dns-eintraege")[1:]
     assert len(records) == 2 and any(";TXT;" in line and ";300;nein;" in line for line in records)
 
@@ -443,3 +443,29 @@ def test_digest_names_the_entry(nb: NetBox) -> None:
 
 def test_not_from_netbox() -> None:
     assert source_of(CsvFile(name="racks.csv", header=["Kennung", "Rack", "Raum"])) is None
+
+
+@pytest.mark.db
+def test_addresses_find_their_device(nb: NetBox) -> None:
+    nb.login(ALL)
+    nets = "Netz;Name\n10.0.1.0/24;Server\n"
+    addresses = (
+        "ID,IP Address,Status,Role,DNS Name,Description,Parent,Interface\n"
+        "1,10.0.1.10/24,Active,,,,sw-1,Vlan10\n"
+        "2,10.0.1.11/24,Active,,,,sw-1,GigabitEthernet1/0/5\n"
+        "3,10.0.1.12/24,Active,,vm.example.com,,sw-2,ens18\n"
+        "4,10.0.1.13/24,Active,,,,unbekannt,eth0\n"
+    )
+    devices = DEVICES.replace(",R1,", ",,").replace(",R2,", ",,")
+    head, first, rest = devices.split("\n", 2)
+    devices = f"{head},IP Address\n{first},10.0.1.10/24\n{rest}"
+    preview = nb.preview(nets, TYPES, INTERFACES, devices, addresses)
+    # „ens18“ hat sw-2 nicht: Das ist wohl eine virtuelle Maschine mit demselben Namen
+    notes = str([file["notes"] for file in preview["files"]])
+    assert "1 Adresse kommt ohne Gerät" in notes
+    nb.apply(nets, TYPES, INTERFACES, devices, addresses)
+    hosts = [line.split(";", 1)[1] for line in nb.lines("ip-adressen")[1:]]
+    assert hosts[0].startswith("10.0.1.10;10.0.1.0/24;sw-1;;sw-1;;ja;")
+    assert hosts[1].startswith("10.0.1.11;10.0.1.0/24;sw-1;;sw-1;SFP B 1;nein;")
+    assert hosts[2].startswith("10.0.1.12;10.0.1.0/24;vm.example.com;;;;;")
+    assert hosts[3].startswith("10.0.1.13;10.0.1.0/24;unbekannt;;;;;")

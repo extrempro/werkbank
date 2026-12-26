@@ -28,7 +28,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.modules.exchange.cabling import RACK_TABLES
 from werkbank.modules.exchange.csvfile import ROWS_MAX, CsvError, CsvFile
 from werkbank.modules.exchange.netbox import Place, translate
-from werkbank.modules.exchange.netz import NETZ_TABLES
+from werkbank.modules.exchange.netz import HOSTS, NETZ_TABLES, PUBLIC
 from werkbank.modules.exchange.tables import (
     ID_COLUMN,
     Column,
@@ -44,6 +44,9 @@ from werkbank.modules.racks.common import lock_racks
 
 # Reihenfolge beim Import: Eine Liste nutzt nur, was vor ihr steht
 TABLES: tuple[Table, ...] = (*NETZ_TABLES, *RACK_TABLES)
+# Adressen nennen Geräte und Anschlüsse; die müssen vorher da sein
+LINKED: tuple[Table, ...] = (HOSTS, PUBLIC)
+IMPORT_ORDER = (*(table for table in TABLES if table not in LINKED), *LINKED)
 BY_KEY = {table.key: table for table in TABLES}
 Status = Literal["neu", "geaendert", "unveraendert", "fehler"]
 
@@ -431,7 +434,7 @@ def run_import(
         if used:
             _lock(db, {source.table.key for source in used if source.table is not None})
             run = Run(conn, ctx, expected)
-            for table in TABLES:
+            for table in IMPORT_ORDER:
                 rows = [row for source in used if source.table is table for row in source.rows]
                 if rows:
                     run.table(table, rows)
@@ -451,7 +454,7 @@ def _lock(db: Session, tables: set[str]) -> None:
     # DNS kennt keine gemeinsame Sperre, auch nicht auf den Seiten
     if tables & {table.key for table in NETZ_TABLES} - DNS_TABLES:
         lock_nets(db)
-    if tables & {table.key for table in RACK_TABLES}:
+    if tables & {table.key for table in (*RACK_TABLES, *LINKED)}:
         lock_racks(db)
     # Auf Zeilen, die gerade jemand anders ändert, wartet der Import auch nur kurz
     db.execute(select(func.set_config("lock_timeout", f"{WAIT_SECONDS}s", True)))

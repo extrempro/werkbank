@@ -39,6 +39,8 @@ const web: IpAddress = {
   ],
   responsible_link: "/bestand/zustaendigkeiten?auswahl=9",
   hints: [],
+  device: null,
+  device_hidden: false,
   created_at: "2026-12-01T08:00:00Z",
   updated_at: "2026-12-01T08:00:00Z",
   updated_by: "Ina Beispiel",
@@ -111,6 +113,7 @@ const data: IpsData = {
   },
   can_edit: true,
   can_pick_contract: false,
+  can_pick_device: false,
 };
 
 function stub(responses: Record<string, unknown>) {

@@ -8,6 +8,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Release-Workflow:** Bricht das Hochladen des Images ab, wird es bis zu viermal versucht (`.github/scripts/push-image.sh`). Tag und Release entstehen erst, wenn das Image in der Registry liegt; `latest` folgt danach und geht nie auf eine ältere Version zurück. Bisher konnte ein Release ohne Image erscheinen. Lässt sich nicht prüfen, ob Release oder Image schon da sind, bricht der Lauf ab, statt neu zu bauen; von Hand läuft er nur noch auf `main` und Tags.
 
+## [0.339.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks › Gerät:** Abschnitt „IP-Adressen“ mit beliebig vielen internen und öffentlichen Adressen, Zweck, Anschluss und den Namen aus den DNS-Zonen; zuordnen, ändern und lösen am Gerät (`modules/racks/addresses.py`, `PUT|DELETE /api/racks/geraete/{id}/adressen/…`) oder an der Adresse (`modules/network/device_links.py`, Migration 0175).
+- **IT-Bestand › Netz › IP-Adressen:** freiwilliger Zweck je Adresse mit Vorschlägen, auch für mehrere auf einmal; Suche, Gruppieren und Excel-Export kennen Zweck und Rack-Gerät.
+- **Import und Export:** Spalten Zweck, Gerät, Anschluss und Verwaltungsadresse bei IP-Adressen, Gerät und Anschluss bei öffentlichen. „Aus NetBox holen“ und die Dateien aus NetBox bringen die Adressen der Geräte mit.
+
+### Geändert
+
+- Die Verwaltungsadresse steht nicht mehr unter „Geräteinfos“, sondern als Kennzeichen an einer Adresse des Geräts. Vorhandene bleiben erhalten.
+
+### Behoben
+
+- Die Prüfung des Worker-Containers lädt nicht mehr die ganze Anwendung und läuft auf langsamen Servern nicht mehr in ihre Zeitgrenze.
+- Wer nur einen Bereich pflegt, kann Netze und Adressen dafür auch aus NetBox-Dateien einlesen.
+
 ## [0.338.0] – 2026-12-26
 
 ### Hinzugefügt

@@ -1,6 +1,6 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
-import type { ComboResult } from "../../components/ComboField";
+import type { ComboItem, ComboResult } from "../../components/ComboField";
 import { RACK_DEVICES_PATH, RACK_ROOMS_PATH, RACK_RUNS_PATH } from "../../navigation";
 import type { ChoiceItem, NetHistory, Ref, SubnetResponsible } from "../network/subnetsApi";
 
@@ -272,11 +272,26 @@ export interface Panel {
   can_edit: boolean;
 }
 
+export type AddressKind = "intern" | "oeffentlich";
+
 export interface DeviceAddress {
+  kind: AddressKind;
   id: number;
   address: string;
+  /** Name der Adresse, bei öffentlichen der Dienst */
   name: string;
+  /** Netz bzw. Block */
   net_id: number;
+  purpose: string;
+  port_id: number | null;
+  port: string;
+  management: boolean;
+  /** false: nur über den IT-Bestand verknüpft */
+  linked: boolean;
+  /** aus den DNS-Zonen */
+  names: string[];
+  /** was im Reverse-Eintrag anders heißt */
+  reverse: string[];
 }
 
 export interface FieldValue {
@@ -288,7 +303,7 @@ export interface FieldValue {
 
 export interface DeviceDetail {
   device: Device;
-  /** false: passiv, also ohne Firmware, Wartung und Adresse */
+  /** false: passiv, also ohne Firmware und Wartung */
   active: boolean;
   serial: string;
   hardware: {
@@ -306,9 +321,10 @@ export interface DeviceDetail {
   note: string;
   firmware: string;
   firmware_on: string | null;
-  address: DeviceAddress | null;
   addresses: DeviceAddress[];
   can_see_addresses: boolean;
+  /** false: Patchfeld, bekommt keine */
+  has_addresses: boolean;
   fields: FieldValue[];
   ports: PortGroup[];
   /** Beim Einbauen zieht der Raum im IT-Bestand mit */
@@ -409,7 +425,6 @@ export interface InfoInput {
   firmware: string;
   maintenance_until: string | null;
   note: string;
-  host_id: number | null;
   fields: Record<string, string>;
 }
 
@@ -484,6 +499,17 @@ export const updatePort = (
   id: number,
   input: { label: string; poe: Poe | null; poe_standard: PoeStandard },
 ): Saved => putJson(`${BASE}/anschluesse/${id}`, input);
+const addressUrl = (id: number, kind: AddressKind, address: number) =>
+  `${DEVICES}/${id}/adressen/${kind}/${address}`;
+/** Adresse zuordnen oder ändern; `purpose` null: bleibt */
+export const linkAddress = (
+  id: number,
+  kind: AddressKind,
+  address: number,
+  input: { port_id: number | null; purpose: string | null; management: boolean },
+): Saved => putJson(addressUrl(id, kind, address), input);
+export const unlinkAddress = (id: number, kind: AddressKind, address: number): Saved =>
+  deleteJson(addressUrl(id, kind, address));
 export const deleteDevice = (id: number): Deleted => deleteJson(`${DEVICES}/${id}`);
 export const exportDevices = (ids: number[] | null) =>
   downloadFile(`${DEVICES}/export`, { ids }, "geraete.xlsx");
@@ -566,7 +592,7 @@ export interface HardwareItem extends ChoiceItem {
   model_id?: number | null;
 }
 
-function choices<T extends ChoiceItem>(kind: "stellen" | "hardware" | "adressen") {
+function choices<T extends ChoiceItem>(kind: "hardware" | "geraete") {
   return async (query: string): Promise<ComboResult<T>> => {
     const items = await getJson<T[]>(`${BASE}/auswahl/${kind}?q=${encodeURIComponent(query)}`);
     return { items, total: items.length };
@@ -574,5 +600,29 @@ function choices<T extends ChoiceItem>(kind: "stellen" | "hardware" | "adressen"
 }
 
 export const searchHardware = choices<HardwareItem>("hardware");
-export const searchAddresses = choices("adressen");
+/** Geräte, denen sich eine Adresse zuordnen lässt */
+export const searchDevices = choices<ChoiceItem>("geraete");
+
+export interface AddressItem extends ComboItem {
+  id: string;
+  address_id: number;
+  kind: AddressKind;
+  purpose: string;
+  /** Gerät, zu dem sie schon gehört */
+  taken: string;
+}
+
+export async function searchAddresses(query: string): Promise<ComboResult<AddressItem>> {
+  const found = await getJson<(Omit<AddressItem, "id" | "address_id"> & { id: number })[]>(
+    `${BASE}/auswahl/adressen?q=${encodeURIComponent(query)}`,
+  );
+  // Interne und öffentliche Adressen zählen jede für sich
+  const items = found.map((item) => ({
+    ...item,
+    id: `${item.kind}-${item.id}`,
+    address_id: item.id,
+  }));
+  return { items, total: items.length };
+}
+
 export const fetchInventoryKinds = () => getJson<Ref[]>(`${BASE}/auswahl/bestand-arten`);

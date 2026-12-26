@@ -590,3 +590,65 @@ def test_dns_does_not_wait_for_nets(ex: Exchange, monkeypatch: pytest.MonkeyPatc
     details = [entry.details or {} for entry in log]
     assert details[-1]["listen"] == {} and details[-1]["sekunden"] >= 1
     assert details[-2]["listen"] == {"zonen": {"neu": 0, "geaendert": 1, "fehler": 0}}
+
+
+LINKED = (
+    "Adresse;Name;Zweck;Gerät;Anschluss;Verwaltungsadresse\n"
+    "10.0.0.10;SRV-1;iLO;sw-1;5;ja\n"
+    "10.0.0.11;SRV-1b;;SW-1;;\n"
+)
+
+
+@pytest.mark.db
+def test_addresses_with_device(ex: Exchange) -> None:
+    """Adressen nennen Geräte aus demselben Import und lassen sich wieder einlesen"""
+    ex.login(ALL)
+    public = "Adresse;Zweck;Gerät\n192.0.2.10;nat;SW-2\n"
+    ex.apply(LINKED, public, SUBNETS, BLOCKS, MODELS, RACK_ROWS, DEVICES, PORTS)
+    lines = [line.split(";", 1)[1] for line in ex.lines("ip-adressen")[1:]]
+    assert lines == [
+        "10.0.0.10;10.0.0.0/24;SRV-1;iLO;SW-1;5;ja;vergeben;",
+        "10.0.0.11;10.0.0.0/24;SRV-1b;;SW-1;;nein;vergeben;",
+    ]
+    assert ";SW-2;" in ex.lines("oeffentliche-ips")[1]
+    assert ex.preview(ex.export("ip-adressen", "oeffentliche-ips"))["rows"] == []
+    # Verwaltungsadresse wechseln und Gerät wechseln: Der Anschluss gilt dort nicht mehr
+    head = "Adresse;Name;Gerät;Verwaltungsadresse\n"
+    ex.apply(head + "10.0.0.11;SRV-1b;SW-1;ja\n")
+    assert [line.split(";")[7] for line in ex.lines("ip-adressen")[1:]] == ["nein", "ja"]
+    ex.apply("Adresse;Name;Gerät\n10.0.0.10;SRV-1;SW-2\n")
+    assert ";iLO;SW-2;;nein;" in ex.lines("ip-adressen")[1]
+    bad = ex.preview(
+        head + "10.0.0.10;SRV-1;SW-2;ja\n10.0.0.11;SRV-1b;SW-2;ja\n",
+        "Adresse;Name;Gerät;Anschluss\n10.0.0.10;SRV-1;PF-1;\n",
+        "Adresse;Name;Gerät;Anschluss\n10.0.0.12;Neu;SW-1;99\n10.0.0.13;Neu;;1\n"
+        "10.0.0.14;Neu;SW-9;\n",
+    )["rows"]
+    reasons = " | ".join(row["reason"] for row in bad)
+    for part in (
+        "schon eine Verwaltungsadresse",
+        "steht schon in Zeile",
+        "„99“ ist kein Anschluss",
+        "fehlt das Gerät",
+        "„SW-9“ gibt es nicht",
+    ):
+        assert part in reasons, (part, reasons)
+    # Leere Zelle löst die Adresse vom Gerät
+    ex.apply("Adresse;Name;Gerät\n10.0.0.11;SRV-1b;\n")
+    ex.db.expire_all()
+    ex.db.rollback()
+    assert ex.db.scalar(select(RackDevice.host_id).where(RackDevice.name == "SW-1")) is None
+
+
+@pytest.mark.db
+def test_addresses_without_racks(ex: Exchange) -> None:
+    """Ohne „Racks & Kabel“ steht kein Gerät in der Datei, und das Einlesen löst nichts"""
+    ex.login(ALL)
+    ex.apply(LINKED, SUBNETS, MODELS, RACK_ROWS, DEVICES, PORTS)
+    ex.login(NETZ, "nur-netz")
+    assert ";SRV-1;iLO;;;;vergeben;" in ex.lines("ip-adressen")[1]
+    row = ex.preview("Adresse;Name;Gerät\n10.0.0.10;SRV-1;SW-1\n")["rows"][0]
+    assert "Racks & Kabel" in row["reason"]
+    ex.apply(ex.export("ip-adressen").replace(b";iLO;", b";Fernwartung;"))
+    ex.login(ALL)
+    assert ";SRV-1;Fernwartung;SW-1;5;ja;" in ex.lines("ip-adressen")[1]

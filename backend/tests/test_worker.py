@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import threading
 from datetime import timedelta
 from typing import Any
@@ -6,6 +8,7 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from tests.conftest import BACKEND_DIR
 from werkbank.config import Settings
 from werkbank.core.models import AuditLog, AuthFlow, Job, JobStatus, User, UserSession
 from werkbank.core.sessions import now_utc
@@ -195,3 +198,17 @@ def test_worker_loop_runs_jobs_and_writes_heartbeat(
     assert reload(db, job).status == JobStatus.DONE
     assert runner.heartbeat_is_fresh() is True
     assert main(["--check"]) == 0
+
+
+def test_health_check_does_not_load_the_application() -> None:
+    """Sonst dauert sie auf langsamen Servern länger als ihre Zeitgrenze (5 Sekunden)."""
+    code = (
+        "import sys\n"
+        "from werkbank.worker.__main__ import main\n"
+        "main(['--check'])\n"
+        "print([name for name in sys.modules if name.startswith('werkbank.modules')])\n"
+    )
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code], cwd=BACKEND_DIR, capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "[]"
