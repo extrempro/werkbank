@@ -1,4 +1,10 @@
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import type { AddressInfo } from "node:net";
 import { BASE_URL } from "./helpers";
 
@@ -31,30 +37,10 @@ export class ReleaseServer {
 
   async start(): Promise<void> {
     this.server = createServer((request, response) => {
-      this.forward(request).then(
-        async (answer) => {
-          answer.headers.forEach((value, name) => {
-            // fetch hat den Inhalt schon entpackt
-            if (
-              !/^(content-(encoding|length)|transfer-encoding|connection|set-cookie)$/.test(
-                name,
-              )
-            ) {
-              response.setHeader(name, value);
-            }
-          });
-          const cookies = answer.headers.getSetCookie();
-          if (cookies.length > 0) {
-            response.setHeader("set-cookie", cookies);
-          }
-          response.statusCode = answer.status;
-          response.end(await this.content(answer));
-        },
-        () => {
-          response.statusCode = 502;
-          response.end();
-        },
-      );
+      this.answer(request, response).catch(() => {
+        response.statusCode = 502;
+        response.end();
+      });
     });
     const { hostname } = new URL(BASE_URL);
     await new Promise<void>((resolve) =>
@@ -72,51 +58,73 @@ export class ReleaseServer {
     await new Promise((resolve) => this.server?.close(resolve));
   }
 
-  private async forward(request: IncomingMessage): Promise<Response> {
+  private async answer(
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> {
     let path = request.url ?? "/";
     if (this.released && path.startsWith("/assets/")) {
       if (path.startsWith(`/assets/${PREFIX}`)) {
         path = path.replace(PREFIX, "");
       } else if (new RegExp(HASHED.source).test(path)) {
-        return new Response("weg", { status: 404 });
+        response.statusCode = 404;
+        response.end("weg");
+        return;
       }
     }
-    const headers = new Headers();
-    for (const [name, value] of Object.entries(request.headers)) {
-      if (
-        typeof value === "string" &&
-        !/^(host|connection|content-length|accept-encoding|if-none-match|if-modified-since)$/.test(
-          name,
-        )
-      ) {
-        headers.set(name, value);
-      }
+    const answer = await this.forward(request, path);
+    let data = await body(answer);
+    if (
+      this.released &&
+      /javascript|html/.test(answer.headers["content-type"] ?? "")
+    ) {
+      data = this.renew(data, path);
     }
-    if (headers.has("origin")) {
-      headers.set("origin", new URL(BASE_URL).origin);
+    const headers = { ...answer.headers };
+    delete headers["transfer-encoding"];
+    response.writeHead(answer.statusCode ?? 502, {
+      ...headers,
+      "content-length": data.length,
+    });
+    response.end(data);
+  }
+
+  /** Weiterreichen, immer an die Testumgebung: Die Anfrage bestimmt nur den Pfad. */
+  private async forward(
+    request: IncomingMessage,
+    path: string,
+  ): Promise<IncomingMessage> {
+    const target = new URL(BASE_URL);
+    const headers = { ...request.headers, host: target.host };
+    // Unverpackt und immer vollständig, damit sich der Inhalt ersetzen lässt
+    delete headers["accept-encoding"];
+    delete headers["if-none-match"];
+    delete headers["if-modified-since"];
+    if (headers.origin) {
+      headers.origin = target.origin;
     }
-    const method = request.method ?? "GET";
     const data = await body(request);
-    return fetch(new URL(path, BASE_URL), {
-      method,
-      headers,
-      body: data.length > 0 ? new Uint8Array(data) : undefined,
-      redirect: "manual",
+    return new Promise((resolve, reject) => {
+      httpRequest(
+        {
+          hostname: target.hostname,
+          port: target.port,
+          path,
+          method: request.method,
+          headers,
+        },
+        resolve,
+      )
+        .on("error", reject)
+        .end(data);
     });
   }
 
-  private async content(answer: Response): Promise<Buffer> {
-    const data = Buffer.from(await answer.arrayBuffer());
-    const type = answer.headers.get("content-type") ?? "";
-    if (!this.released || !/javascript|html/.test(type)) {
-      return data;
-    }
+  private renew(data: Buffer, path: string): Buffer {
     const text = data
       .toString("utf-8")
       .replace(HASHED, `${PREFIX}$1`)
       .replaceAll(this.version, NEXT_VERSION);
-    return Buffer.from(
-      new URL(answer.url).pathname === "/sw.js" ? `${text}\n// neu` : text,
-    );
+    return Buffer.from(path === "/sw.js" ? `${text}\n// neu` : text);
   }
 }
