@@ -282,10 +282,22 @@ def _unique_name(db: Session, name: str, zone_id: int | None) -> None:
 
 @router.post("/zones")
 def create_zone(request: Request, body: ZoneIn, user: Editor, db: DbDep) -> ZoneOut:
-    name = zone_name(body.name)
+    zone = add_zone(db, user, body, _ip(request))
+    db.commit()
+    return _zone_out(db, user, zone, [], {})
+
+
+def _valid_name(db: Session, value: str, zone_id: int | None) -> str:
+    name = zone_name(value)
     if name is None:
         raise HTTPException(status_code=422, detail="Der Name der Zone ist nicht gültig.")
-    _unique_name(db, name, None)
+    _unique_name(db, name, zone_id)
+    return name
+
+
+def add_zone(db: Session, user: CurrentUser, body: ZoneIn, ip: str | None) -> NetZone:
+    """Zone prüfen, anlegen und ins Audit-Log schreiben, ohne Commit (auch beim Import)."""
+    name = _valid_name(db, body.name, None)
     _check_kind(body)
     contract_id = _check_contract(db, user, body, None)
     zone = NetZone()
@@ -299,11 +311,10 @@ def create_zone(request: Request, body: ZoneIn, user: Editor, db: DbDep) -> Zone
         user_id=user.user_id,
         object_type="zone",
         object_id=str(zone.id),
-        ip=_ip(request),
+        ip=ip,
         details=_zone_audit(zone),
     )
-    db.commit()
-    return _zone_out(db, user, zone, [], {})
+    return zone
 
 
 def _flush_unique(db: Session) -> None:
@@ -327,11 +338,18 @@ def _zone(db: Session, zone_id: int, *, lock: bool = False) -> NetZone:
 def update_zone(
     request: Request, zone_id: ZoneId, body: ZoneIn, user: Editor, db: DbDep
 ) -> ZoneOut:
+    zone = change_zone(db, user, zone_id, body, _ip(request))
+    db.commit()
+    records = list(db.scalars(select(NetRecord).where(NetRecord.zone_id == zone.id)))
+    return _zone_out(db, user, zone, records, status_by_key(db))
+
+
+def change_zone(
+    db: Session, user: CurrentUser, zone_id: int, body: ZoneIn, ip: str | None
+) -> NetZone:
+    """Zone ändern, ohne Commit (auch beim Import)."""
     zone = _zone(db, zone_id, lock=True)
-    name = zone_name(body.name)
-    if name is None:
-        raise HTTPException(status_code=422, detail="Der Name der Zone ist nicht gültig.")
-    _unique_name(db, name, zone.id)
+    name = _valid_name(db, body.name, zone.id)
     _check_kind(body)
     contract_id = _check_contract(db, user, body, zone.contract_id)
     before = _zone_audit(zone)
@@ -344,12 +362,10 @@ def update_zone(
         user_id=user.user_id,
         object_type="zone",
         object_id=str(zone.id),
-        ip=_ip(request),
+        ip=ip,
         details={"vorher": before, "nachher": _zone_audit(zone)},
     )
-    db.commit()
-    records = list(db.scalars(select(NetRecord).where(NetRecord.zone_id == zone.id)))
-    return _zone_out(db, user, zone, records, status_by_key(db))
+    return zone
 
 
 @router.delete("/zones/{zone_id}")
@@ -493,13 +509,13 @@ def _check_record(body: RecordIn, zone: NetZone) -> None:
 def _duplicate(db: Session, zone_id: int, body: RecordIn, record_id: int | None) -> None:
     identity = " ".join(body.value.split())
     for other in db.scalars(
-        select(NetRecord).where(NetRecord.zone_id == zone_id, NetRecord.type == body.type)
+        select(NetRecord).where(
+            NetRecord.zone_id == zone_id,
+            NetRecord.type == body.type,
+            func.lower(NetRecord.name) == body.name,
+        )
     ):
-        if (
-            other.id != record_id
-            and other.name.lower() == body.name
-            and " ".join(other.value.split()) == identity
-        ):
+        if other.id != record_id and " ".join(other.value.split()) == identity:
             raise HTTPException(status_code=409, detail="Diesen Eintrag gibt es in der Zone schon.")
 
 
@@ -575,6 +591,15 @@ def _record(db: Session, record_id: int, *, lock: bool = False) -> tuple[NetReco
 def update_record(
     request: Request, record_id: ZoneId, body: RecordIn, user: Editor, db: DbDep
 ) -> RecordOut:
+    record, zone = change_record(db, user, record_id, body, _ip(request))
+    db.commit()
+    return _record_out(record, zone, status_by_key(db), user_oids(db, [record.updated_by_id]))
+
+
+def change_record(
+    db: Session, user: CurrentUser, record_id: int, body: RecordIn, ip: str | None
+) -> tuple[NetRecord, NetZone]:
+    """Eintrag ändern, ohne Commit (auch beim Import)."""
     record, zone = _record(db, record_id, lock=True)
     _check_record(body, zone)
     _duplicate(db, zone.id, body, record.id)
@@ -587,11 +612,10 @@ def update_record(
         user_id=user.user_id,
         object_type="eintrag",
         object_id=str(record.id),
-        ip=_ip(request),
+        ip=ip,
         details={"zone": zone.name, "vorher": before, "nachher": _audit_record(record)},
     )
-    db.commit()
-    return _record_out(record, zone, status_by_key(db), user_oids(db, [record.updated_by_id]))
+    return record, zone
 
 
 @router.delete("/records/{record_id}")
