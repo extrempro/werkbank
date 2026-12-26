@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **Lizenzverwaltung › Abgleich mit Entra:** Code in eine Funktion je Regel aufgeteilt (`modules/licensing/deviations.py`), ohne geändertes Verhalten; neue Tests für jede Regel mit Schlüssel und Einzelheiten.
+
 ## [0.332.0] – 2026-12-26
 
 ### Hinzugefügt

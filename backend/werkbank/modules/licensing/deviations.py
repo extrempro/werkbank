@@ -5,7 +5,8 @@ Schlüssel; `lic_deviations_seen` hält fest, seit wann sie besteht, damit die G
 meldet (was beim ersten Abgleich schon da ist, gilt als Ausgangsstand).
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from itertools import batched
@@ -138,256 +139,331 @@ def compute(db: Session, include_accepted: bool = False) -> list[Deviation]:
     return [item for item in found if not is_accepted(item, rows)] if rows else found
 
 
-def _compute(db: Session) -> list[Deviation]:
+@dataclass
+class State:
+    """Plan und Stand in Entra, einmal je Aufruf geladen; darauf rechnen alle Regeln."""
+
+    packs: dict[int, LicPackage]
+    # Pakete, deren Mitglieder schon einmal gelesen wurden; nur für sie lässt sich etwas sagen
+    synced: set[int]
+    # Person → ihre Mitgliedschaften in den gelesenen Gruppen
+    members: dict[str, list[LicGroupMember]]
+    positions: list[LicPosition]
+    positions_of: dict[str, list[LicPosition]]
+    quotas: dict[int, LicQuota]
+    quota_members_of: dict[str, list[LicQuotaMember]]
+    # Konten des Tenants (alle anderen Mitglieder der Gruppen sind z. B. Gäste)
+    known: set[str]
+    # Was für eine Person insgesamt geplant ist (alle Stellen und Kontingente)
+    planned_of: dict[str, set[int]]
+
+    def pack_name(self, package_id: int) -> str:
+        pack = self.packs.get(package_id)
+        return pack.name if pack else "?"
+
+    def names(self, package_ids: Iterable[int]) -> str:
+        return ", ".join(sorted(self.pack_name(pid) for pid in package_ids))
+
+    def groups_of(self, oid: str) -> set[int]:
+        """Pakete, in deren Gruppe die Person ist."""
+        return {member.package_id for member in self.members.get(oid, [])}
+
+    def planned(self, oid: str) -> set[int]:
+        return self.planned_of.get(oid, set())
+
+    def first_position(self, oid: str) -> int | None:
+        rows = self.positions_of.get(oid)
+        return rows[0].id if rows else None
+
+    def is_placed(self, oid: str) -> bool:
+        return oid in self.positions_of or oid in self.quota_members_of
+
+    def members_to_check(self) -> Iterator[tuple[str, str, list[LicGroupMember]]]:
+        """Kennung, Name und Mitgliedschaften. Ohne Konten des Tenants ohne Stelle: Die klärt
+        man samt ihrer Lizenz nur unter „Konten ohne Stelle“ (accounts.py)."""
+        for oid, members in self.members.items():
+            if self.is_placed(oid) or oid not in self.known:
+                yield oid, members[0].name or members[0].upn or oid, members
+
+
+def _load(db: Session) -> State:
     packs = {row.id: row for row in db.scalars(select(LicPackage))}
     synced = {
         pid for pid, row in packs.items() if row.fetched_at is not None and row.members is not None
     }
-    members_by_oid: dict[str, list[LicGroupMember]] = defaultdict(list)
+    members: dict[str, list[LicGroupMember]] = defaultdict(list)
     for member in db.scalars(select(LicGroupMember)):
         if member.package_id in synced:
-            members_by_oid[member.oid].append(member)
-    positions = list(db.scalars(select(LicPosition).order_by(LicPosition.id)))
-    by_person: dict[str, list[LicPosition]] = defaultdict(list)
-    for row in positions:
-        if row.person_oid:
-            by_person[row.person_oid].append(row)
-
-    # Konten ohne Stelle klärt man samt ihrer Lizenz nur dort (accounts.py)
-    known = account_oids(db)
-    quotas = {row.id: row for row in db.scalars(select(LicQuota))}
-    quota_members: dict[str, list[LicQuotaMember]] = defaultdict(list)
-    members_of_quota: dict[int, int] = defaultdict(int)
-    for entry in db.scalars(select(LicQuotaMember).order_by(LicQuotaMember.id)):
-        if entry.quota_id in quotas:
-            quota_members[entry.person_oid].append(entry)
-            members_of_quota[entry.quota_id] += 1
-
-    found: list[Deviation] = []
-
-    def pack_name(package_id: int) -> str:
-        pack = packs.get(package_id)
-        return pack.name if pack else "?"
-
-    # Was für eine Person insgesamt geplant ist (alle Stellen und Kontingente)
+            members[member.oid].append(member)
     planned_of: dict[str, set[int]] = defaultdict(set)
+    positions = list(db.scalars(select(LicPosition).order_by(LicPosition.id)))
+    positions_of: dict[str, list[LicPosition]] = defaultdict(list)
     for row in positions:
         if row.person_oid:
+            positions_of[row.person_oid].append(row)
             planned_of[row.person_oid].update(row.package_ids)
-    for oid, entries in quota_members.items():
-        for entry in entries:
-            quota = quotas[entry.quota_id]
-            if quota.package_id is not None:
-                planned_of[oid].add(quota.package_id)
+    quotas = {row.id: row for row in db.scalars(select(LicQuota))}
+    quota_members_of: dict[str, list[LicQuotaMember]] = defaultdict(list)
+    for entry in db.scalars(select(LicQuotaMember).order_by(LicQuotaMember.id)):
+        quota = quotas.get(entry.quota_id)
+        if quota is None:
+            continue
+        quota_members_of[entry.person_oid].append(entry)
+        if quota.package_id is not None:
+            planned_of[entry.person_oid].add(quota.package_id)
+    return State(
+        packs=packs,
+        synced=synced,
+        members=members,
+        positions=positions,
+        positions_of=positions_of,
+        quotas=quotas,
+        quota_members_of=quota_members_of,
+        known=account_oids(db),
+        planned_of=planned_of,
+    )
 
-    def names(ids: set[int] | list[int]) -> str:
-        return ", ".join(sorted(pack_name(pid) for pid in ids))
 
-    for row in positions:
-        label = f"{row.number} {row.title}"
-        planned = row.package_ids
+# --- Regeln: Stellen ----------------------------------------------------------------------------
+
+
+def _without_plan(state: State) -> Iterator[Deviation]:
+    """In einer Paketgruppe, obwohl für die Person nirgends eine Lizenz geplant ist."""
+    for row in state.positions:
+        if not row.person_oid or state.planned(row.person_oid):
+            continue
+        groups = state.groups_of(row.person_oid)
+        if groups:
+            yield _make(
+                "ohne_plan",
+                f"{row.id}:{row.person_oid}",
+                row.person_name or row.person_upn or row.person_oid,
+                f"Stelle {row.number} {row.title} plant keine Lizenz, "
+                f"Person ist in {state.names(groups)}",
+                position_id=row.id,
+                person_oid=row.person_oid,
+            )
+
+
+def _position_not_in_group(state: State) -> Iterator[Deviation]:
+    """An der Stelle geplant, aber nicht in der Gruppe des Pakets. Ist die Person dafür in einer
+    Gruppe, die nirgends geplant ist, gilt das als anderes Paket (eine Abweichung, nicht zwei)."""
+    for row in state.positions:
         if not row.person_oid:
             continue
-        person = row.person_name or row.person_upn or row.person_oid
-        groups = {member.package_id for member in members_by_oid.get(row.person_oid, [])}
-        if not planned:
-            if groups and not planned_of[row.person_oid]:
-                found.append(
-                    _make(
-                        "ohne_plan",
-                        f"{row.id}:{row.person_oid}",
-                        person,
-                        f"Stelle {label} plant keine Lizenz, Person ist in {names(groups)}",
-                        position_id=row.id,
-                        person_oid=row.person_oid,
-                    )
-                )
-            continue
-        # In Gruppen, die für die Person nirgends geplant sind
-        unplanned = groups - planned_of[row.person_oid]
-        for package_id in planned:
-            if package_id not in synced or package_id in groups:
+        groups = state.groups_of(row.person_oid)
+        unplanned = groups - state.planned(row.person_oid)
+        for package_id in row.package_ids:
+            if package_id not in state.synced or package_id in groups:
                 continue
-            if unplanned:
-                found.append(
-                    _make(
-                        "anderes_paket",
-                        f"{row.id}:{row.person_oid}:{package_id}",
-                        person,
-                        f"Geplant „{pack_name(package_id)}“, in {names(groups)}",
-                        position_id=row.id,
-                        package_id=package_id,
-                        person_oid=row.person_oid,
-                    )
-                )
-            else:
-                found.append(
-                    _make(
-                        "nicht_in_gruppe",
-                        f"{row.id}:{row.person_oid}:{package_id}",
-                        person,
-                        f"Stelle {label} plant „{pack_name(package_id)}“",
-                        position_id=row.id,
-                        package_id=package_id,
-                        person_oid=row.person_oid,
-                    )
-                )
+            pack = state.pack_name(package_id)
+            yield _make(
+                "anderes_paket" if unplanned else "nicht_in_gruppe",
+                f"{row.id}:{row.person_oid}:{package_id}",
+                row.person_name or row.person_upn or row.person_oid,
+                f"Geplant „{pack}“, in {state.names(groups)}"
+                if unplanned
+                else f"Stelle {row.number} {row.title} plant „{pack}“",
+                position_id=row.id,
+                package_id=package_id,
+                person_oid=row.person_oid,
+            )
 
-    for oid, members in members_by_oid.items():
-        first = members[0]
-        person = first.name or first.upn or oid
-        placed = oid in by_person or oid in quota_members
-        if not placed and oid in known:
-            continue
-        if not placed:
-            found.append(
-                _make(
-                    "ohne_stelle",
-                    oid,
-                    person,
-                    "In " + ", ".join(sorted(pack_name(m.package_id) for m in members)),
-                    package_id=first.package_id,
-                    person_oid=oid,
-                )
+
+# --- Regeln: Mitglieder der Gruppen -------------------------------------------------------------
+
+
+def _without_position(state: State) -> Iterator[Deviation]:
+    """In einer Paketgruppe, ohne Stelle, ohne Kontingent und kein Konto des Tenants."""
+    for oid, person, members in state.members_to_check():
+        if not state.is_placed(oid):
+            yield _make(
+                "ohne_stelle",
+                oid,
+                person,
+                f"In {state.names(m.package_id for m in members)}",
+                package_id=members[0].package_id,
+                person_oid=oid,
             )
-        if not first.enabled:
-            found.append(
-                _make(
-                    "deaktiviert",
-                    oid,
-                    person,
-                    "In " + ", ".join(sorted(pack_name(m.package_id) for m in members)),
-                    package_id=first.package_id,
-                    person_oid=oid,
-                    position_id=by_person[oid][0].id if oid in by_person else None,
-                )
+
+
+def _disabled(state: State) -> Iterator[Deviation]:
+    """Konto deaktiviert, belegt aber weiter eine Lizenz."""
+    for oid, person, members in state.members_to_check():
+        if not members[0].enabled:
+            yield _make(
+                "deaktiviert",
+                oid,
+                person,
+                f"In {state.names(m.package_id for m in members)}",
+                package_id=members[0].package_id,
+                person_oid=oid,
+                position_id=state.first_position(oid),
             )
+
+
+def _several_basis_packages(state: State) -> Iterator[Deviation]:
+    """In mehreren Basispaketen; Zusatzpakete darf es beliebig viele geben."""
+    for oid, person, members in state.members_to_check():
         basis = [
             m.package_id
             for m in members
-            if m.package_id in packs and packs[m.package_id].kind == "basis"
+            if m.package_id in state.packs and state.packs[m.package_id].kind == "basis"
         ]
         if len(basis) > 1:
-            found.append(
-                _make(
-                    "mehrere_pakete",
-                    oid,
-                    person,
-                    names(basis),
-                    person_oid=oid,
-                    position_id=by_person[oid][0].id if oid in by_person else None,
-                )
+            yield _make(
+                "mehrere_pakete",
+                oid,
+                person,
+                state.names(basis),
+                person_oid=oid,
+                position_id=state.first_position(oid),
             )
-        # In einer Gruppe, die die Person nirgends plant, obwohl sonst etwas geplant ist
-        extra = {m.package_id for m in members} - planned_of[oid]
-        has_missing = any(
-            pid in synced and pid not in {m.package_id for m in members} for pid in planned_of[oid]
+
+
+def _unplanned(state: State) -> Iterator[Deviation]:
+    """In einer Gruppe, die die Person nirgends plant, obwohl sonst etwas geplant ist. Fehlt
+    zugleich ein geplantes Paket, steht es schon unter „anderes Paket“."""
+    for oid, person, _ in state.members_to_check():
+        groups, planned = state.groups_of(oid), state.planned(oid)
+        extra = groups - planned
+        missing = (planned & state.synced) - groups
+        if extra and planned and not missing:
+            yield _make(
+                "ungeplant",
+                f"{oid}:{','.join(str(pid) for pid in sorted(extra))}",
+                person,
+                f"In {state.names(extra)}, geplant {state.names(planned)}",
+                package_id=min(extra),
+                person_oid=oid,
+                position_id=state.first_position(oid),
+            )
+
+
+# --- Regeln: Kontingente und Summen -------------------------------------------------------------
+
+
+def _several_places(state: State) -> Iterator[Deviation]:
+    """Person auf mehreren Stellen oder Kontingenten."""
+    for oid in set(state.positions_of) | set(state.quota_members_of):
+        rows = state.positions_of.get(oid, [])
+        entries = state.quota_members_of.get(oid, [])
+        if len(rows) + len(entries) < 2:
+            continue
+        places = [row.title for row in rows] + [
+            f"Kontingent {state.quotas[entry.quota_id].name}" for entry in entries
+        ]
+        yield _make(
+            "doppelte_stelle",
+            oid,
+            (rows[0].person_name if rows else entries[0].person_name) or oid,
+            ", ".join(places),
+            position_id=rows[0].id if rows else None,
+            quota_id=entries[0].quota_id if entries else None,
+            person_oid=oid,
         )
-        if extra and planned_of[oid] and not has_missing:
-            found.append(
-                _make(
-                    "ungeplant",
-                    f"{oid}:{','.join(str(pid) for pid in sorted(extra))}",
-                    person,
-                    f"In {names(extra)}, geplant {names(planned_of[oid])}",
-                    package_id=min(extra),
-                    person_oid=oid,
-                    position_id=by_person[oid][0].id if oid in by_person else None,
-                )
+
+
+def _now_guest(state: State) -> Iterator[Deviation]:
+    """Im Kontingent, das Konto ist in Entra kein Mitglied mehr, sondern Gast."""
+    for oid, entries in state.quota_members_of.items():
+        for entry in entries:
+            if not entry.is_guest or entry.missing_since is not None:
+                continue
+            quota = state.quotas[entry.quota_id]
+            # Ein Eintrag je Person und Kontingent; ob die Gruppe fehlt, steht mit dabei
+            outside = quota.package_id in state.synced - state.groups_of(oid)
+            yield _make(
+                "jetzt_gast",
+                f"k{quota.id}:{oid}",
+                entry.person_name or entry.person_upn or oid,
+                f"Kontingent {quota.name}, in Entra kein Mitglied mehr, sondern Gast"
+                + (", nicht in der Gruppe des Pakets" if outside else ""),
+                package_id=quota.package_id,
+                person_oid=oid,
+                quota_id=quota.id,
             )
 
-    for oid in set(by_person) | set(quota_members):
-        rows = by_person.get(oid, [])
-        in_quotas = quota_members.get(oid, [])
-        if len(rows) + len(in_quotas) > 1:
-            name = rows[0].person_name if rows else in_quotas[0].person_name
-            places = [row.title for row in rows] + [
-                f"Kontingent {quotas[item.quota_id].name}" for item in in_quotas
-            ]
-            found.append(
-                _make(
-                    "doppelte_stelle",
-                    oid,
-                    name or oid,
-                    ", ".join(places),
-                    position_id=rows[0].id if rows else None,
-                    quota_id=in_quotas[0].quota_id if in_quotas else None,
-                    person_oid=oid,
-                )
+
+def _quota_not_in_group(state: State) -> Iterator[Deviation]:
+    """Im Kontingent, aber nicht in der Gruppe seines Pakets."""
+    for oid, entries in state.quota_members_of.items():
+        groups = state.groups_of(oid)
+        for entry in entries:
+            # Gelöschtes Konto: niemand kann es noch in die Gruppe nehmen, es fällt von selbst
+            # weg. Gäste meldet schon `_now_guest`.
+            if entry.missing_since is not None or entry.is_guest:
+                continue
+            quota = state.quotas[entry.quota_id]
+            if (
+                quota.package_id is None
+                or quota.package_id not in state.synced
+                or quota.package_id in groups
+            ):
+                continue
+            detail = f"Kontingent {quota.name} plant „{state.pack_name(quota.package_id)}“"
+            yield _make(
+                "anderes_paket" if groups - state.planned(oid) else "nicht_in_gruppe",
+                f"k{quota.id}:{oid}:{quota.package_id}",
+                entry.person_name or entry.person_upn or oid,
+                f"{detail}, in {state.names(groups)}" if groups else detail,
+                package_id=quota.package_id,
+                person_oid=oid,
+                quota_id=quota.id,
             )
 
-    # Kontingente: Personen in der Gruppe ihres Pakets? Mehr Personen als vorgesehen?
-    for oid, items in quota_members.items():
-        groups = {member.package_id for member in members_by_oid.get(oid, [])}
-        for item in items:
-            quota = quotas[item.quota_id]
-            if item.is_guest and item.missing_since is None:
-                # Ein Eintrag je Person und Kontingent; ob die Gruppe fehlt, steht mit dabei
-                outside = quota.package_id in synced and quota.package_id not in groups
-                found.append(
-                    _make(
-                        "jetzt_gast",
-                        f"k{quota.id}:{oid}",
-                        item.person_name or item.person_upn or oid,
-                        f"Kontingent {quota.name}, in Entra kein Mitglied mehr, sondern Gast"
-                        + (", nicht in der Gruppe des Pakets" if outside else ""),
-                        package_id=quota.package_id,
-                        person_oid=oid,
-                        quota_id=quota.id,
-                    )
-                )
-                continue
-            if quota.package_id is None or quota.package_id not in synced:
-                continue
-            # Gelöschtes Konto: niemand kann es noch in die Gruppe nehmen, es fällt von selbst weg
-            if item.missing_since is not None:
-                continue
-            if quota.package_id in groups:
-                continue
-            person = item.person_name or item.person_upn or oid
-            kind = "anderes_paket" if groups - planned_of[oid] else "nicht_in_gruppe"
-            detail = (
-                f"Kontingent {quota.name} plant „{pack_name(quota.package_id)}“, in "
-                + ", ".join(sorted(pack_name(pid) for pid in groups))
-                if groups
-                else f"Kontingent {quota.name} plant „{pack_name(quota.package_id)}“"
-            )
-            found.append(
-                _make(
-                    kind,
-                    f"k{quota.id}:{oid}:{quota.package_id}",
-                    person,
-                    detail,
-                    package_id=quota.package_id,
-                    person_oid=oid,
-                    quota_id=quota.id,
-                )
-            )
-    for quota in quotas.values():
-        assigned = members_of_quota.get(quota.id, 0)
-        if assigned > quota.amount:
-            found.append(
-                _make(
-                    "kontingent_voll",
-                    str(quota.id),
-                    quota.name,
-                    f"{assigned} Personen, vorgesehen {quota.amount}",
-                    quota_id=quota.id,
-                    package_id=quota.package_id,
-                )
+
+def _overbooked_quotas(state: State) -> Iterator[Deviation]:
+    """Mehr Personen im Kontingent als vorgesehen."""
+    assigned = Counter(
+        entry.quota_id for entries in state.quota_members_of.values() for entry in entries
+    )
+    for quota in state.quotas.values():
+        if assigned[quota.id] > quota.amount:
+            yield _make(
+                "kontingent_voll",
+                str(quota.id),
+                quota.name,
+                f"{assigned[quota.id]} Personen, vorgesehen {quota.amount}",
+                quota_id=quota.id,
+                package_id=quota.package_id,
             )
 
-    by_sku = planned_by_sku(positions, list(quotas.values()), packs, planned_accounts(db))
-    for lic in db.scalars(select(TenantLicense).where(TenantLicense.sku_id.in_(list(by_sku)))):
-        if by_sku[lic.sku_id] > lic.total:
-            found.append(
-                _make(
-                    "ueberplant",
-                    lic.sku_id,
-                    license_name(lic.part_number),
-                    f"{by_sku[lic.sku_id]} geplant, {lic.total} gekauft",
-                )
+
+def _more_planned_than_bought(db: Session, state: State) -> Iterator[Deviation]:
+    """Mehr Lizenzen einer Art geplant als gekauft."""
+    planned = planned_by_sku(
+        state.positions, list(state.quotas.values()), state.packs, planned_accounts(db)
+    )
+    for lic in db.scalars(select(TenantLicense).where(TenantLicense.sku_id.in_(list(planned)))):
+        if planned[lic.sku_id] > lic.total:
+            yield _make(
+                "ueberplant",
+                lic.sku_id,
+                license_name(lic.part_number),
+                f"{planned[lic.sku_id]} geplant, {lic.total} gekauft",
             )
+
+
+RULES: tuple[Callable[[State], Iterator[Deviation]], ...] = (
+    _without_plan,
+    _position_not_in_group,
+    _without_position,
+    _disabled,
+    _several_basis_packages,
+    _unplanned,
+    _several_places,
+    _now_guest,
+    _quota_not_in_group,
+    _overbooked_quotas,
+)
+
+
+def _compute(db: Session) -> list[Deviation]:
+    """Alle Regeln nacheinander; sortiert nach Art (Reihenfolge in `KINDS`) und Name."""
+    state = _load(db)
+    found = [item for rule in RULES for item in rule(state)]
+    found.extend(_more_planned_than_bought(db, state))
     order = list(KINDS)
     found.sort(key=lambda item: (order.index(item.kind), item.subject.lower(), item.key))
     return found
