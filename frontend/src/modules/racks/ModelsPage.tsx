@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { errorText } from "../../api";
+import { ApiError, errorText } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { CheckChips, ErrorSummary, RequiredNote, type Problem } from "../../components/Field";
@@ -22,9 +22,11 @@ import {
   type Catalog,
   type RackField,
   type RackModel,
+  type Side,
 } from "./api";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { ModelFields, modelDraft, modelInput, modelProblems } from "./ModelFields";
+import { ModelPhotos, sendPhotos, SIDES, type PhotoDraft } from "./ModelPhotos";
 import { geraete, TextField } from "./parts";
 import { heText } from "./layout";
 
@@ -47,6 +49,10 @@ const SORTS: SortDef<RackModel, Sort>[] = [
     compare: (left, right) => left.units - right.units,
   },
 ];
+const photoText = (model: RackModel) => {
+  const sides = SIDES.filter((side) => model.photos[side]);
+  return sides.length > 0 ? `mit Foto von ${sides.join(" und ")}` : "";
+};
 const GROUPS: GroupDef<RackModel, Group>[] = [
   { key: "art", label: "nach Art", of: (model) => model.kind_text },
   { key: "keine", label: "nicht gruppieren" },
@@ -63,6 +69,7 @@ function CatalogDialog({
   title,
   narrow = false,
   dirty,
+  waiting = false,
   isNew,
   noun,
   check,
@@ -76,6 +83,8 @@ function CatalogDialog({
   title: string;
   narrow?: boolean;
   dirty: boolean;
+  /** Noch nicht bereit zum Speichern, z. B. wird ein Bild verkleinert */
+  waiting?: boolean;
   isNew: boolean;
   /** „Modell“ oder „Feld“ */
   noun: string;
@@ -117,7 +126,7 @@ function CatalogDialog({
       }}
       actions={
         <>
-          <button type="submit" className="button button-primary" disabled={busy}>
+          <button type="submit" className="button button-primary" disabled={busy || waiting}>
             {isNew ? `${noun} anlegen` : "Änderungen speichern"}
           </button>
           {onDelete && (
@@ -143,21 +152,53 @@ function CatalogDialog({
 function ModelForm({
   model,
   catalog,
+  onPartly,
   ...rest
-}: FormProps & { model: RackModel | null; catalog: Catalog }) {
+}: FormProps & {
+  model: RackModel | null;
+  catalog: Catalog;
+  /** Das Modell steht, ein Foto fehlt noch: Liste neu laden, Fenster bleibt offen */
+  onPartly: () => void;
+}) {
   const [draft, setDraft] = useState(() => modelDraft(model));
-  const dirty = useDirty([JSON.stringify(draft)]);
+  const [photos, setPhotos] = useState<PhotoDraft>({});
+  const [resizing, setResizing] = useState<Partial<Record<Side, boolean>>>({});
+  // Nach einem Fehler beim Foto gibt es das neue Modell schon; ab dann wird es bearbeitet
+  const [created, setCreated] = useState<number | null>(null);
+  const id = model?.id ?? created;
+  const stored = model ?? catalog.models.find((entry) => entry.id === created) ?? null;
+  const hasPhotos = SIDES.some((side) => stored?.photos[side]);
+  const dirty = useDirty([JSON.stringify(draft), ...SIDES.map((side) => photos[side])]);
+  const setPhoto = (side: Side, value: PhotoDraft[Side]) =>
+    setPhotos((current) => ({ ...current, [side]: value }));
+  const send = async () => {
+    const input = modelInput(draft);
+    const saved = await (id === null ? createModel(input) : updateModel(id, input));
+    if (id === null) {
+      setCreated(saved.id);
+    }
+    try {
+      await sendPhotos(saved.id, photos, (side) => setPhoto(side, undefined));
+    } catch (problem) {
+      onPartly();
+      const text = errorText(problem, "Versuch es noch einmal.");
+      throw new ApiError(
+        problem instanceof ApiError ? problem.status : 0,
+        false,
+        `Das Modell ist gespeichert, ein Foto aber nicht: ${text}`,
+      );
+    }
+  };
   return (
     <CatalogDialog
       {...rest}
-      title={model ? `${model.name} bearbeiten` : "Modell anlegen"}
-      isNew={model === null}
+      title={stored ? `${stored.name} bearbeiten` : "Modell anlegen"}
+      isNew={id === null}
+      waiting={Boolean(resizing.vorn || resizing.hinten)}
       noun="Modell"
       dirty={dirty}
       check={() => modelProblems(draft)}
-      send={() =>
-        model ? updateModel(model.id, modelInput(draft)) : createModel(modelInput(draft))
-      }
+      send={send}
       done={`„${draft.name.trim()}“ ist ${model ? "gespeichert" : "angelegt"}.`}
     >
       {(problems) => (
@@ -165,9 +206,19 @@ function ModelForm({
           {model && (
             <p className="small field-wide">
               Gilt für neue Geräte. Vorhandene behalten Größe und Anschlüsse.
+              {hasPhotos &&
+                " Änderst du den Namen, zeigen Geräte mit dem bisherigen Namen keine Fotos mehr."}
             </p>
           )}
           <ModelFields draft={draft} catalog={catalog} problems={problems} onChange={setDraft} />
+          {catalog.can_manage && (
+            <ModelPhotos
+              saved={stored?.photos ?? null}
+              draft={photos}
+              onChange={setPhoto}
+              onBusy={(side, busy) => setResizing((current) => ({ ...current, [side]: busy }))}
+            />
+          )}
         </>
       )}
     </CatalogDialog>
@@ -267,10 +318,11 @@ export function ModelsPage() {
 
   const open = (value: string) => replaceParams({ auswahl: value });
   const close = () => replaceParams({ auswahl: "" });
+  const reload = () => setRound((current) => current + 1);
   const saved = (text: string) => {
     close();
     setMessage({ kind: "status", text });
-    setRound((current) => current + 1);
+    reload();
   };
   const remove = (name: string, text: string, send: () => Promise<unknown>) =>
     ask({ title: `„${name}“ löschen?`, text, action: "Löschen", danger: true }, () =>
@@ -336,11 +388,14 @@ export function ModelsPage() {
           groups={GROUPS}
           start={{ sort: { key: "name", up: true }, group: "art" }}
           title={{ label: "Modell", sort: "name" }}
-          sub={(entry) =>
-            entry.inventory_model && (
-              <div className="cell-sub">im IT-Bestand: {entry.inventory_model.name}</div>
-            )
-          }
+          sub={(entry) => (
+            <>
+              {entry.inventory_model && (
+                <div className="cell-sub">im IT-Bestand: {entry.inventory_model.name}</div>
+              )}
+              {photoText(entry) && <div className="cell-sub">{photoText(entry)}</div>}
+            </>
+          )}
           target={(entry) => (manage ? { open: () => open(`modell-${entry.id}`) } : {})}
           columns={[
             { label: "Art", cell: (entry) => entry.kind_text },
@@ -404,18 +459,21 @@ export function ModelsPage() {
         </section>
       )}
       {data?.can_create && selected === "modell-neu" && (
-        <ModelForm {...formProps} model={null} catalog={data} />
+        <ModelForm {...formProps} onPartly={reload} model={null} catalog={data} />
       )}
       {data && manage && model && (
         <ModelForm
           key={model.id}
           {...formProps}
+          onPartly={reload}
           model={model}
           catalog={data}
           onDelete={() =>
             remove(
               model.name,
-              "Vorhandene Geräte bleiben, wie sie sind. Neue lassen sich damit nicht mehr anlegen.",
+              photoText(model)
+                ? "Die Fotos werden gelöscht, vorhandene Geräte zeigen dann keine mehr. Sonst bleiben sie, wie sie sind. Neue lassen sich mit dem Modell nicht mehr anlegen."
+                : "Vorhandene Geräte bleiben, wie sie sind. Neue lassen sich damit nicht mehr anlegen.",
               () => deleteModel(model.id),
             )
           }

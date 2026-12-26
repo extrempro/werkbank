@@ -27719,6 +27719,80 @@ button.net-tile:hover {
   background: #fff;
 }
 
+/* Foto füllt den Platz des Geräts; Name und Seite stehen auf festem Grund und bleiben lesbar */
+.rack-slots li[data-foto] .rack-device {
+  position: relative;
+  overflow: hidden;
+}
+
+.rack-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.rack-photo[data-passt] {
+  object-fit: fill;
+}
+
+.rack-slots li[data-foto] .rack-device > :not(.rack-photo, .visually-hidden) {
+  position: relative;
+  padding: 1px var(--abstand-1);
+  border-radius: 3px;
+  background: #fff;
+}
+
+.rack-slots li[data-foto] .rack-device > .rack-grip {
+  align-self: center;
+  padding: 1px 0;
+}
+
+.rack-slots li[data-foto] .rack-device > .rack-device-name {
+  flex: 0 1 auto;
+  margin-right: auto;
+}
+
+.device-photo {
+  display: block;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  max-height: 320px;
+  margin: var(--abstand-2) 0;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.model-photos {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.model-photos legend {
+  padding: 0;
+}
+
+.model-photo-status {
+  margin: var(--abstand-1) 0 0;
+}
+
+.model-photo-status:empty {
+  margin: 0;
+}
+
+.model-photo-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+  gap: var(--abstand-4);
+  margin-top: var(--abstand-3);
+}
+
 /* Ziehen: freie Plätze leuchten auf, das Ziel ist eine feste Fläche mit Text */
 .rack-grip {
   display: flex;

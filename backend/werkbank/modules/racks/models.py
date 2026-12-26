@@ -16,6 +16,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -83,6 +84,24 @@ class RackModel(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class RackModelPhoto(Base):
+    """Freiwilliges Foto eines Modells von vorn oder hinten (PNG, JPEG oder WebP; nie SVG)."""
+
+    __tablename__ = "rack_model_photos"
+    __table_args__ = (CheckConstraint("side IN ('vorn', 'hinten')", name="side_known"),)
+
+    model_id: Mapped[int] = mapped_column(
+        ForeignKey("rack_models.id", ondelete="CASCADE"), primary_key=True
+    )
+    side: Mapped[str] = mapped_column(String(6), primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(32))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    etag: Mapped[str] = mapped_column(String(32))
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Rack(Base):

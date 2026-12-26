@@ -33,6 +33,7 @@ from werkbank.modules.racks.common import (
     request_ip,
 )
 from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel
+from werkbank.modules.racks.photo_view import PhotosOut, photos_of_models
 from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, model_summary
 
 router = APIRouter(prefix="/api/racks")
@@ -73,6 +74,7 @@ class ModelOut(BaseModel):
     ports_text: str
     # Modell im IT-Bestand („Hersteller Modell“)
     inventory_model: Ref | None
+    photos: PhotosOut
 
 
 class FieldOut(BaseModel):
@@ -117,6 +119,7 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
     for values in db.scalars(select(RackDevice.fields)):
         for key, value in (values or {}).items():
             used[key] = used.get(key, 0) + bool(value)
+    photos = photos_of_models(db)
     return CatalogOut(
         models=[
             ModelOut(
@@ -133,6 +136,7 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
                 )
                 if row.inventory_model_id is not None
                 else None,
+                photos=photos.get(row.id, PhotosOut()),
             )
             for row in db.scalars(select(RackModel).order_by(func.lower(RackModel.name)))
         ],
