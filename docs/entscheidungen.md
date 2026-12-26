@@ -4,6 +4,10 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 26.12.2026 | Racks: Ein Gerät im Rack ist ein eigener Eintrag, freiwillig mit Hardware aus dem IT-Bestand verknüpft | Patchfelder und Steckdosenleisten gehören nicht in den Bestand; wer Racks pflegt, braucht kein Recht dort. Angaben wie Seriennummer stehen nur an einer Stelle |
+| 26.12.2026 | Racks: Geräte bekommen eine Kopie der Vorlage, keine Verbindung zu ihr | Eine Änderung am Modell soll keine Anschlüsse an vorhandenen Geräten entfernen |
+| 26.12.2026 | Racks: Räume und Grundrisse aus „Standorte“, Bereiche aus „Netz“; ein eigenes Recht „Racks & Kabel“ | nichts doppelt pflegen; Abteilungen ohne Zugriff auf Hardware und Personen können ihre Technik eintragen |
+| 26.12.2026 | Sperren für Racks und Netze mit begrenzter Wartezeit (`core/locks.py`), Rechte davor und danach | Eine wartende Anfrage hält eine Verbindung zur Datenbank; lange Vorgänge sollen andere nicht aufhalten |
 | 25.12.2026 | Interne Netze: Pflegen über Bereiche mit Freigaben an Personen oder Profile, unabhängig von „Zuständig“; Lesen bleibt ungeteilt | Abteilungen sollen alles sehen und nur Eigenes ändern. Hinge das Recht an der Zuständigkeit, vergäbe jede Änderung der Stelle Rechte |
 | 25.12.2026 | Interne Netze: keine getrennten Adressräume (VRF); Netze überschneiden sich nie, auch nicht mit öffentlichen Blöcken; eine Sperre für alle Änderungen an Netzen | einfacher als ein vollständiges IPAM; jede Adresse gehört eindeutig zu einem Netz, darauf bauen Suche, Hinweise und Verlauf |
 | 25.12.2026 | Interne Netze: eine zuständige Stelle direkt am Netz statt des Moduls „Zuständigkeiten“ | eine Angabe genügt; Rollen und Pflichtrollen wären hier Aufwand ohne Nutzen. Ein späterer Umzug bleibt möglich |

@@ -66,10 +66,11 @@ describe("Was ist neu", () => {
     expect(slidesFor(austritte, ["Netz.Reader"])).toHaveLength(0);
     expect(slidesFor(austritte, ["Software.Reader"])).toHaveLength(2);
     expect(slidesFor(austritte, ["Bestand.Editor", "Werkbank.Admin"])).toHaveLength(3);
-    // Das neueste große Release: interne Netze, nur für die Netz-Rollen
-    expect(WHATS_NEW.version).toBe("0.330.0");
-    expect(slidesFor(WHATS_NEW, ["Bestand.Editor"])).toHaveLength(0);
-    expect(slidesFor(WHATS_NEW, ["Netz.Reader"])).toHaveLength(3);
+    // Das neueste große Release: Racks, dazu ein Hinweis für alle, die Standorte pflegen
+    expect(WHATS_NEW.version).toBe("0.331.0");
+    expect(slidesFor(WHATS_NEW, ["Bestand.Editor"])).toHaveLength(1);
+    expect(slidesFor(WHATS_NEW, ["Netz.Reader"])).toHaveLength(0);
+    expect(slidesFor(WHATS_NEW, ["Racks.Reader"])).toHaveLength(2);
   });
 
   it("blättert durch die Folien und schließt mit „Fertig“", () => {

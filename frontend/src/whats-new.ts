@@ -30,6 +30,37 @@ export interface WhatsNewRelease {
   slides: readonly WhatsNewSlide[];
 }
 
+const RACKS: WhatsNewRelease = {
+  version: "0.331.0",
+  date: "2026-12-26",
+  slides: [
+    {
+      area: "IT-Bestand",
+      title: "Racks von vorn und hinten",
+      text: "Serverräume und Etagenverteiler zeigen ihre Racks mit allen Geräten. Tipp auf einen freien Platz, um dort etwas einzutragen.",
+      art: "bestand",
+      link: { to: "/bestand/racks", label: "Zu den Racks" },
+      roles: ["Racks."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Jedes Gerät mit seinen Anschlüssen",
+      text: "Server, Switches und Patchfelder haben nummerierte Anschlüsse, die du beschriften kannst. Firmware, Wartung und eigene Felder stehen daneben.",
+      art: "inhalt",
+      link: { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
+      roles: ["Racks."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Räume für Racks kennzeichnen",
+      text: "Wähl in Standorte einen Raum und stell ihn auf Serverraum oder Etagenverteiler. Danach lassen sich dort Racks anlegen.",
+      art: "hinweis",
+      link: { to: "/bestand/standorte", label: "Zu den Standorten" },
+      roles: ["Bestand.Editor"],
+    },
+  ],
+};
+
 const INTERNE_NETZE: WhatsNewRelease = {
   version: "0.330.0",
   date: "2026-12-25",
@@ -293,6 +324,7 @@ const SOFTWARE: WhatsNewRelease = {
 
 /** Alle großen Releases mit Folien, neueste zuerst. */
 export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
+  RACKS,
   INTERNE_NETZE,
   AUSTRITTE,
   NETZ,
@@ -304,7 +336,7 @@ export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
 ];
 
 /** Das neueste große Release: seine Folien erscheinen nach der Anmeldung. */
-export const WHATS_NEW: WhatsNewRelease = INTERNE_NETZE;
+export const WHATS_NEW: WhatsNewRelease = RACKS;
 
 /** Folien eines Releases, falls es ein großes Release ist. */
 export function highlightsFor(version: string): WhatsNewRelease | null {

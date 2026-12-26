@@ -751,6 +751,24 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.331.0: Racks und Geräte)
+
+Neu: Racks in Technikräumen, Geräte mit Anschlüssen, Modelle, eigene Felder, Recht „Racks & Kabel“ (`Racks.Reader`, `Racks.Editor`, `Racks.Admin`), Verknüpfung mit dem IT-Bestand. Berührte sicherheitskritische Pfade: `core/permissions.py`, `core/roles.py`, `main.py`, `modules/inventory/locations.py`, Migration 0170, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen gegen eine Testinstanz mit erfundenen Daten.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P263 | Schreibende Anfragen warteten auf eine gemeinsame Sperre, bevor die Rechte geprüft waren, und hielten dabei eine Verbindung zur Datenbank. Mit Leserecht und großen Mehrfachaktionen ließ sich die Anwendung für andere bis zu 44 Sekunden blockieren (V15.2). | mittel | ✅ vor dem Merge behoben: Rechte zuerst und nach dem Warten erneut, Wartezeit begrenzt (503), weniger Abfragen je Gerät. Angriff wiederholt: höchstens 0,25 Sekunden; `test_rights_come_before_the_lock` |
+| P264 | Stellen zusammenführen und gleichzeitig Hardware verknüpfen führte zu Verklemmungen (500), Daten blieben richtig (V15.4). | mittel | ✅ vor dem Merge behoben: gleiche Reihenfolge der Sperren, vergebene Geräte werden nicht mehr gesperrt. Angriff wiederholt: 25 Zusammenführungen, 449 Anfragen, kein Fehler |
+| P265 | Anschluss beschriften, während er wegfällt, ergab 500. | niedrig | ✅ vor dem Merge behoben: 404 |
+| P266 | Eigenes Feld mit seltenen Buchstaben doppelt anlegen ergab 500. | niedrig | ✅ vor dem Merge behoben: 409; `test_long_note_and_odd_letters` |
+| P267 | Verlorene Beschriftungen und Änderungen weit hinten in einer Notiz fehlten im Verlauf und im Audit-Log (V16.2). | niedrig | ✅ vor dem Merge behoben; `test_ports`, `test_long_note_and_odd_letters` |
+| P268 | War ein verknüpftes Gerät im IT-Bestand inzwischen vergeben, sah man ohne Recht dort weiter Name und Seriennummer (V8.2). | niedrig | ✅ vor dem Merge behoben: nur noch die Nummer und ein Hinweis, auch im Export; `test_linked_hardware` |
+| P269 | Einbauen setzt den Raum eines freien Geräts im IT-Bestand, auch ohne Recht dort. | Info | so gewollt: nur freie Geräte, mit Verlauf im IT-Bestand; in `docs/spec.md` festgehalten |
+| P270 | Die Sperre für Zugangsdaten in Feldnamen ließ sich mit anderen Schreibweisen umgehen. | Info | ✅ verbessert; bleibt eine Hilfe gegen Versehen, Felder legt nur „Verwalten“ an |
+| P271 | Ohne Recht „Netz“ ließ sich die interne Nummer der Verwaltungsadresse erraten. | Info | ✅ vor dem Merge behoben; `test_address_number_is_not_guessable` |
+
+**Ohne Fund geprüft:** alle Endpunkte ohne Anmeldung und mit fremden Rollen; fremde Racks, Geräte und Anschlüsse ändern, umsetzen, löschen oder in den eigenen Bereich holen, auch über Mehrfachaktionen; Preisgabe von Adressen, Inventarnummer, Notiz und Namen ohne Konto; rund 2300 fehlerhafte Eingaben; gleichzeitiges Belegen, Verknüpfen und Löschen; CSRF; Injection; Formeln im Excel-Export. **Nicht geprüft:** Mehrfachaktion im Hintergrund mit inzwischen entzogenen Rechten und Freigaben über Profile (nur im Code gelesen), Oberfläche auf XSS (Code und Header).
+
 ## Nachprüfung vom 25.12.2026 (0.330.0: interne Netze mit Bereichen)
 
 Neu: interne Netze und Adressen, Bereiche mit Freigaben, Stufe „Verwalten“ (`Netz.Admin`), Listen einfügen, Übernahme aus dem gespeicherten FortiGate-Stand. Berührte sicherheitskritische Pfade: `core/permissions.py`, `core/roles.py`, `modules/inventory/locations.py`, Migration 0169, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen gegen eine Testinstanz mit erfundenen Daten; jede Route mit zehn Rollen.

@@ -146,7 +146,13 @@ describe("Neuigkeiten", () => {
     render(
       <NewsPage
         highlights
-        roles={["Software.Reader", "Bestand.Reader", "Budget.Reader", "Netz.Reader"]}
+        roles={[
+          "Software.Reader",
+          "Bestand.Reader",
+          "Budget.Reader",
+          "Netz.Reader",
+          "Racks.Reader",
+        ]}
       />,
     );
     await showAll();
