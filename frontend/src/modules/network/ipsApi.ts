@@ -1,6 +1,8 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
+import { NETZ_IPS_PATH } from "../../navigation";
 import type { ZoneContract } from "./api";
+import type { DeviceRef } from "./subnetsApi";
 
 const BASE = "/api/netz";
 
@@ -62,6 +64,9 @@ export interface IpAddress {
   service: string;
   target: string;
   note: string;
+  device: DeviceRef | null;
+  /** Gehört zu einem Rack-Gerät, das ohne Recht „Racks & Kabel“ nicht zu sehen ist */
+  device_hidden: boolean;
   dns: IpDns;
   firewall: IpFirewall;
   software: IpSoftware | null;
@@ -125,6 +130,7 @@ export interface IpsData {
   purposes: Record<Purpose, string>;
   can_edit: boolean;
   can_pick_contract: boolean;
+  can_pick_device: boolean;
 }
 
 export interface BlockInput {
@@ -141,6 +147,10 @@ export interface AddressInput {
   service: string;
   target: string;
   software_id: number | null;
+  rack_device_id: number | null;
+  rack_port_id: number | null;
+  /** Gerät beim Öffnen der Maske; hat es sich geändert, lehnt der Server ab */
+  rack_device_before: number | null;
   note: string;
 }
 
@@ -159,6 +169,9 @@ export function fetchIpHistory(address: string): Promise<IpHistory[]> {
 export function fetchSoftwareChoices(): Promise<{ id: number; name: string }[]> {
   return getJson(`${BASE}/choices/software`);
 }
+
+/** Seite der öffentlichen IPs mit dieser Adresse */
+export const ipPath = (id: number) => `${NETZ_IPS_PATH}?auswahl=ip-${id}`;
 
 export function fetchIps(): Promise<IpsData> {
   return getJson(`${BASE}/ips`);

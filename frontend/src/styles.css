@@ -27264,6 +27264,14 @@ path.wn-warn-stroke {
   min-width: 0;
 }
 
+/* Kurzer Text neben Spalten mit langen Namen: Wörter bleiben ganz, solange die Tabelle
+   Spalten zeigt */
+@container (min-width: 761px) {
+  td.col-words {
+    min-width: 8.5rem;
+  }
+}
+
 /* Knöpfe in einer Tabellenzelle (design.md „Abstände“): als Behälter in der Zelle, nie die
    Zelle selbst flex machen */
 .row-actions {
@@ -27567,6 +27575,10 @@ button.net-tile:hover {
   align-items: center;
   justify-content: space-between;
   gap: var(--abstand-2) var(--abstand-3);
+}
+
+.rack-head + .table-wrap {
+  margin-top: var(--abstand-2);
 }
 
 .rack-tools {

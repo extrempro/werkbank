@@ -5,11 +5,9 @@ import { ErrorSummary, Field, RequiredNote, type Problem } from "../../component
 import { FormDialog } from "../../components/FormDialog";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
-import type { ChoiceItem } from "../network/subnetsApi";
 import {
   updatePort,
   moveDevice,
-  searchAddresses,
   searchHardware,
   updateDevice,
   updateInfo,
@@ -311,22 +309,17 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
   );
 }
 
-/** Firmware, Wartung, Verwaltungsadresse, eigene Felder und Notiz. */
+/** Firmware, Wartung, eigene Felder und Notiz. */
 export function InfoForm({ detail, onSaved, onCancel }: EditProps) {
   const { device, active } = detail;
   const [firmware, setFirmware] = useState(detail.firmware);
   const [until, setUntil] = useState(device.maintenance_until ?? "");
-  const [address, setAddress] = useState<ChoiceItem | null>(
-    detail.address
-      ? { id: detail.address.id, label: detail.address.address, detail: detail.address.name }
-      : null,
-  );
   const [fields, setFields] = useState<Record<string, string>>(() =>
     Object.fromEntries(detail.fields.map((field) => [field.id, field.value])),
   );
   const [note, setNote] = useState(detail.note);
   const state = useSave(onSaved);
-  const dirty = useDirty([firmware, until, address?.id ?? "", JSON.stringify(fields), note]);
+  const dirty = useDirty([firmware, until, JSON.stringify(fields), note]);
   return (
     <EditDialog
       title={`Geräteinfos von ${device.name}`}
@@ -337,7 +330,6 @@ export function InfoForm({ detail, onSaved, onCancel }: EditProps) {
           updateInfo(device.id, {
             firmware: firmware.trim(),
             maintenance_until: until || null,
-            host_id: address?.id ?? null,
             fields,
             note,
           }),
@@ -382,20 +374,6 @@ export function InfoForm({ detail, onSaved, onCancel }: EditProps) {
               )}
             </Field>
           ))}
-        </div>
-      )}
-      {active && detail.can_see_addresses && (
-        <div className="field-wide">
-          <ComboField<ChoiceItem>
-            label="Verwaltungsadresse (freiwillig)"
-            value={address}
-            onChange={setAddress}
-            search={searchAddresses}
-            minLength={2}
-            placeholder="Adresse oder Name …"
-            hint="Zur Wahl stehen die Adressen, die unter „IP-Adressen“ vergeben sind."
-            nothingFound={() => "Keine vergebene Adresse gefunden."}
-          />
         </div>
       )}
       <NoteField value={note} max={4000} onChange={setNote} />

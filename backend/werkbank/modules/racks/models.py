@@ -40,7 +40,7 @@ KINDS: dict[str, str] = {
     "patchfeld": "Patchfeld",
     "sonstiges": "Sonstiges",
 }
-# Ohne eigene Technik: weder Firmware noch Wartung oder Adresse
+# Ohne eigene Technik: weder Firmware noch Wartung
 PASSIVE = frozenset({"leiste", "patchfeld"})
 # Art eines Anschlusses; jede andere Bezeichnung ist eine eigene Art
 PORT_KINDS: dict[str, str] = {"kupfer": "Kupfer (RJ45)", "lwl": "LWL", "strom": "Strom"}
@@ -169,7 +169,7 @@ class RackDevice(Base):
     )
     # Nur ohne Verknüpfung; sonst gilt die Seriennummer aus dem IT-Bestand
     serial: Mapped[str] = mapped_column(String(80), default="", server_default="")
-    # Verwaltungsadresse aus „IP-Adressen“
+    # Verwaltungsadresse; die übrigen Adressen verweisen auf das Gerät (network/device_links.py)
     host_id: Mapped[int | None] = mapped_column(
         ForeignKey("net_hosts.id", ondelete="SET NULL"), index=True
     )

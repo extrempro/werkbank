@@ -27,6 +27,7 @@ import {
 import { MONITORING_FORTIGATE_OBJECTS_PATH, NETZ_DNS_PATH } from "../../navigation";
 import { setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
+import { DeviceFact } from "./DeviceLinkField";
 import { AddressForm, BlockForm } from "./IpForms";
 import {
   acceptExternal,
@@ -1132,6 +1133,7 @@ export function IpsPage() {
                   details={data.firewall_details}
                   at={data.firewall_at}
                 />
+                <DeviceFact device={selectedItem.device} hidden={selectedItem.device_hidden} />
                 <ResponsibleFacts item={selectedItem} />
                 {selectedItem.note && (
                   <div>
@@ -1194,6 +1196,7 @@ export function IpsPage() {
           item={selectedItem}
           address=""
           purposes={purposes}
+          canPickDevice={data.can_pick_device}
           onCancel={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
@@ -1208,6 +1211,7 @@ export function IpsPage() {
           item={null}
           address={freeAddress ?? ""}
           purposes={purposes}
+          canPickDevice={data.can_pick_device}
           notice={created.notice}
           context={freeFacts}
           history={

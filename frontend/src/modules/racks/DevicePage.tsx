@@ -13,7 +13,6 @@ import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { formatDay } from "../inventory/api";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { HistoryList } from "../network/HistoryList";
-import { subnetPath } from "../network/subnetsApi";
 import {
   deleteDevice,
   fetchCatalog,
@@ -28,6 +27,7 @@ import {
   type RacksData,
   type Side,
 } from "./api";
+import { DeviceAddresses } from "./DeviceAddresses";
 import { DeviceForm, InfoForm, LabelForm, MoveForm, pluggedPorts, PortsForm } from "./DeviceForms";
 import { placeText } from "./DevicesPage";
 import { Responsible } from "../network/Responsible";
@@ -340,6 +340,16 @@ export function DevicePage({ id }: { id: number }) {
           }}
         />
       )}
+      {detail.can_see_addresses && (detail.has_addresses || detail.addresses.length > 0) && (
+        <DeviceAddresses
+          detail={detail}
+          selected={selected}
+          onOpen={open}
+          onClose={close}
+          onSaved={(text) => saved(text)()}
+          onMessage={setMessage}
+        />
+      )}
       <section aria-labelledby="geraet-infos">
         <div className="rack-head">
           <h2 id="geraet-infos">Geräteinfos</h2>
@@ -384,30 +394,7 @@ export function DevicePage({ id }: { id: number }) {
                   : "–"}
               </Fact>
               <Fact label="Wartung bis">{day(device.maintenance_until) ?? "–"}</Fact>
-              {detail.can_see_addresses && (
-                <Fact label="Verwaltungsadresse">
-                  {detail.address ? (
-                    <Link to={subnetPath(detail.address.net_id, detail.address.address)}>
-                      {detail.address.address}
-                    </Link>
-                  ) : (
-                    "–"
-                  )}
-                </Fact>
-              )}
             </>
-          )}
-          {detail.addresses.length > 0 && (
-            <Fact label="Weitere Adressen">
-              <ul className="plain-list">
-                {detail.addresses.map((entry) => (
-                  <li key={entry.id}>
-                    <Link to={subnetPath(entry.net_id, entry.address)}>{entry.address}</Link>{" "}
-                    {entry.name}
-                  </li>
-                ))}
-              </ul>
-            </Fact>
           )}
           {detail.fields.map((field) => (
             <Fact key={field.id} label={field.name}>

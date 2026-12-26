@@ -40,6 +40,48 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.339.0",
+    date: "2026-12-26",
+    summary:
+      "Am Rack-Gerät siehst du jetzt alle IP-Adressen mit Zweck, Anschluss und den Namen im DNS.",
+    sections: [
+      {
+        area: "IT-Bestand › Racks",
+        entries: [
+          "Ein Gerät kann beliebig viele IP-Adressen haben, auch öffentliche. „Adresse zuordnen“ nimmt eine, die schon eingetragen ist, auf Wunsch mit dem Anschluss.",
+          "Die Namen aus den DNS-Zonen stehen von selbst dabei.",
+          "Die Verwaltungsadresse steht nicht mehr unter „Geräteinfos“, sondern ist als solche an der Adresse gekennzeichnet. Eingetragene sind noch da.",
+        ],
+        images: [
+          {
+            file: "0.339.0-adressen-vorher.webp",
+            alt: "Seite eines Servers, unter Geräteinfos steht nur eine Verwaltungsadresse",
+            label: "Vorher",
+          },
+          {
+            file: "0.339.0-adressen-nachher.webp",
+            alt: "Seite eines Servers mit dem Abschnitt „IP-Adressen“: zwei Adressen mit Zweck, Anschluss und Namen im DNS",
+            label: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand › Netz",
+        entries: [
+          "Jede interne Adresse kann einen Zweck bekommen, z. B. „Verwaltung“ oder „Backup“. Das ist freiwillig. In einem Netz kannst du danach suchen und gruppieren und ihn für mehrere Adressen auf einmal setzen.",
+          "Das Rack-Gerät kannst du auch gleich beim Vergeben einer Adresse wählen.",
+        ],
+      },
+      {
+        area: "IT-Bestand › Import und Export",
+        entries: [
+          "Die Dateien enthalten bei IP-Adressen jetzt auch Zweck, Gerät, Anschluss und Verwaltungsadresse.",
+          "„Aus NetBox holen“ bringt die IP-Adressen der Geräte mit. Das Netz dazu muss vorher in der Werkbank stehen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.338.0",
     date: "2026-12-26",
     summary: "Racks und Geräte holst du jetzt direkt aus NetBox, mit Anschlüssen und Kabeln.",

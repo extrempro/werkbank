@@ -1,5 +1,6 @@
 """„Aus NetBox holen“: Auswahl, Kabel, fehlende Rechte, Vorschau und Übernehmen."""
 
+from base64 import b64decode
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -7,7 +8,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import settings_with_key
@@ -16,7 +17,7 @@ from tests.test_exchange import ALL, NETZ, RACKS, Exchange, _audit, _clean_all
 from tests.test_network import netbox_settings
 from tests.test_racks import PREFIX
 from werkbank.core.app_settings import NETBOX_KEY, NETZ_DNS_KEY
-from werkbank.core.models import AppSetting
+from werkbank.core.models import AppSetting, User
 from werkbank.modules.exchange import netbox_api, netbox_fetch
 from werkbank.modules.exchange.csvfile import read_csv
 from werkbank.modules.exchange.netbox import kind_of, source_of
@@ -28,6 +29,7 @@ from werkbank.modules.monitoring.netbox import (
     NetboxError,
     http_get,
 )
+from werkbank.modules.network.models import NetArea, NetAreaGrant, NetSubnet
 from werkbank.modules.racks.models import RackCable, RackDevice, RackRun
 
 CONFIG = NetboxConfig(url="https://netbox.example.com", token="t")  # noqa: S106
@@ -107,6 +109,18 @@ class FakeNetbox:
                 self.port("front", number * 100 + at, number, str(at), JACK, rear=at)
         self.cable(80, "K-1", ("interfaces", 100), ("front", 301))
         self.cable(81, "K-2", ("interfaces", 200), ("front", 401))
+        self.address(1, "10.0.0.11/24", 109, primary=True)
+        self.address(2, "10.0.0.12/24", 100, role="VIP")
+        # Virtuelle Maschine und frei: gehören zu keinem Gerät
+        self.data["addresses"] += [
+            {"id": 3, "address": "10.0.0.13/24", "status": {"value": "active", "label": "Active"}},
+            {
+                "id": 4,
+                "address": "10.0.0.14/24",
+                "assigned_object_type": "virtualization.vminterface",
+                "assigned_object": {**ref(100, "eth0"), "virtual_machine": ref(1, "sw-1")},
+            },
+        ]
         for at in (1, 2, 3):
             self.cable(90 + at, "", ("rear", 3000 + at), ("rear", 4000 + at))
 
@@ -135,6 +149,27 @@ class FakeNetbox:
             else:
                 row |= {"rear_port": ref(target, f"R{rear}"), "rear_port_position": 1}
         self.data[kind].append(row)
+
+    def address(
+        self, number: int, address: str, port: int, *, primary: bool = False, role: str = ""
+    ) -> None:
+        row = next(row for row in self.data["interfaces"] if row["id"] == port)
+        self.data["addresses"].append(
+            {
+                "id": number,
+                "address": address,
+                "status": {"value": "active", "label": "Active"},
+                "role": {"value": role.lower(), "label": role} if role else None,
+                "dns_name": f"a{number}.example.com",
+                "description": "",
+                "comments": "",
+                "assigned_object_type": "dcim.interface",
+                "assigned_object": {key: row[key] for key in ("id", "name", "device")},
+            }
+        )
+        if primary:
+            owner = next(d for d in self.data["devices"] if d["id"] == row["device"]["id"])
+            owner["primary_ip"] = {"id": number, "address": address}
 
     def cable(self, number: int, label: str, *ends: tuple[str, int]) -> None:
         sides = []
@@ -167,6 +202,8 @@ class FakeNetbox:
             ]
         elif "device" in row:
             owners = [row["device"]]
+        elif "address" in row:
+            owners = [(row.get("assigned_object") or {}).get("device") or {"id": 0}]
         if name == "device_id":
             return {str(owner["id"]) for owner in owners}
         ids = {owner["id"] for owner in owners}
@@ -226,6 +263,7 @@ def test_devices_bring_only_their_own() -> None:
         "Frontanschlüsse",
         "Rückanschlüsse",
         "Kabel",
+        "IP-Adressen",
     ]
     assert found.counts["Geräte"] == 2 and found.counts["Racks"] == 1
     assert found.counts["Schnittstellen"] == 3 and found.counts["Kabel"] == 1
@@ -396,6 +434,9 @@ def live(migrated_db: None, db_session: Session, tmp_path: Path) -> Iterator[Liv
     client = client_for(make_app(settings))
     out = Live(db_session, client)
     out.netbox = FakeNetbox(mappings=True)
+    # Netz für die Adressen aus der NetBox; es kommt nicht von dort mit
+    db_session.add(NetSubnet(cidr="10.0.0.0/24", version=4, name="Server"))
+    db_session.commit()
     client.app.dependency_overrides[get_netbox_getter] = lambda: out.netbox  # type: ignore[attr-defined]
     yield out
     _clean_all(db_session)
@@ -555,3 +596,57 @@ def test_connection_without_the_dns_plugin(live: Live, monkeypatch: pytest.Monke
     live.login(["Werkbank.Admin"])
     tested = live.send("post", "/api/admin/settings/netbox/test")
     assert tested["dns_plugin"] is None and tested["missing"] == ["Kabel"]
+
+
+@pytest.mark.db
+def test_addresses_come_along(live: Live) -> None:
+    live.login(ALL)
+    result = live.take(live.fetch("alles"))
+    hosts = {line.split(";")[1]: line for line in live.lines("ip-adressen")[1:]}
+    # Virtuelle Schnittstelle: Gerät ja, Anschluss nein; was zu keinem Gerät gehört, bleibt weg
+    assert set(hosts) == {"10.0.0.11", "10.0.0.12"}, result
+    assert ";a1.example.com;;sw-1;;ja;" in hosts["10.0.0.11"]
+    assert ";a2.example.com;VIP;sw-1;eth 1;nein;" in hosts["10.0.0.12"]
+    assert live.take(live.fetch("alles"))["rows"] == []
+    # Eigener Zweck bleibt, wenn die Adresse noch einmal kommt
+    live.apply("Adresse;Name;Zweck\n10.0.0.12;a2.example.com;Dienst\n")
+    assert live.take(live.fetch("geraete", 1))["rows"] == []
+
+
+@pytest.mark.db
+def test_addresses_are_optional(live: Live) -> None:
+    """Ohne Leserecht des Tokens oder ohne „Netz“ kommt alles andere trotzdem"""
+    live.login(ALL)
+    live.netbox.denied = {"addresses"}
+    fetched = live.fetch("alles")
+    assert any("Die IP-Adressen fehlen." in note for note in fetched["notes"])
+    assert not any("ip-adressen" in file["name"] for file in fetched["files"])
+    live.netbox.denied = {"addresses", "racks"}
+    assert "IP-Adressen" in live.fetch("alles", code=502)["detail"]
+    live.netbox.denied = set()
+    live.login(RACKS)
+    fetched = live.fetch("alles")
+    assert not any("ip-adressen" in file["name"] for file in fetched["files"])
+    assert not any("IP-Adressen" in note for note in fetched["notes"])
+    # Auch an den Geräten steht dann keine Adresse
+    assert not any(b"10.0.0." in b64decode(file["data"]) for file in fetched["files"])
+
+
+@pytest.mark.db
+def test_addresses_within_the_own_area(live: Live) -> None:
+    """Wer nur einen Bereich pflegt, übernimmt auch dessen Adressen"""
+    live.login(["Netz.Reader", "Racks.Reader"], "bereich-a")
+    person = live.db.scalars(select(User.id).order_by(User.last_login_at.desc())).first()
+    area = NetArea(name="Bereich A")
+    live.db.add(area)
+    live.db.flush()
+    live.db.add(NetAreaGrant(area_id=area.id, user_id=person))
+    live.db.execute(update(NetSubnet).values(area_id=area.id))
+    live.db.commit()
+    files = [
+        {"name": file["name"], "data": file["data"]}
+        for file in live.fetch("geraete", 1)["files"]
+        if "ip-adressen" in file["name"]
+    ]
+    preview = live.post("/import/preview", {"files": files, "rooms": {}})
+    assert {row["status"] for row in preview["rows"]} == {"neu"}, preview

@@ -23,7 +23,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.modules.exchange.netbox_fetch import Choice, Fetched, fetch, search
 from werkbank.modules.monitoring.admin import GetterDep, netbox_config
 from werkbank.modules.monitoring.netbox import NetboxConfig, NetboxError
-from werkbank.modules.racks.common import RACK_ROLES, DbId, rack_access
+from werkbank.modules.racks.common import NETZ_ROLES, RACK_ROLES, DbId, rack_access
 from werkbank.modules.racks.models import RackDevice
 
 router = APIRouter(prefix="/api/austausch/netbox")
@@ -151,7 +151,10 @@ def load(
     result: Fetched | None = None
     details: dict[str, object] = {"art": body.art, "gewaehlt": len(body.ids)}
     try:
-        result = fetch(get, config, body.art, sorted(set(body.ids)), known)
+        # Wer in der Werkbank keine Adressen lesen darf, bekommt auch hier keine
+        netz = user.has_any_role(*NETZ_ROLES)
+        ids = sorted(set(body.ids))
+        result = fetch(get, config, body.art, ids, known, addresses=netz)
         details["listen"] = result.counts
     except NetboxError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
