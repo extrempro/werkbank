@@ -1,0 +1,243 @@
+"""Tabellen des Bereichs „Racks & Kabel“: Racks, Geräte darin, ihre Anschlüsse und Modelle.
+
+Ein Gerät im Rack ist ein eigener Eintrag. Es kann mit einem Gerät aus dem IT-Bestand verknüpft
+sein (Server, Switch); Patchfelder und Steckdosenleisten brauchen dort keinen.
+"""
+
+import uuid
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy import text as sql_text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from werkbank.db import Base
+
+# Art eines Geräts: Schlüssel → Bezeichnung
+KINDS: dict[str, str] = {
+    "server": "Server",
+    "switch": "Switch",
+    "router": "Router",
+    "firewall": "Firewall",
+    "speicher": "NAS oder Speicher",
+    "usv": "USV",
+    "leiste": "Steckdosenleiste",
+    "patchfeld": "Patchfeld",
+    "sonstiges": "Sonstiges",
+}
+# Ohne eigene Technik: weder Firmware noch Wartung oder Adresse
+PASSIVE = frozenset({"leiste", "patchfeld"})
+# Art eines Anschlusses; jede andere Bezeichnung ist eine eigene Art
+PORT_KINDS: dict[str, str] = {"kupfer": "Kupfer (RJ45)", "lwl": "LWL", "strom": "Strom"}
+SIDES: dict[str, str] = {"vorn": "vorn", "hinten": "hinten"}
+UNITS_MAX = 60
+PORTS_MAX = 96
+FIELD_TYPES: tuple[str, ...] = ("text", "datum")
+
+
+class RackModel(Base):
+    """Vorlage je Modell: Höhe, Tiefe und Anschlüsse. Neue Geräte bekommen sie als Kopie; wer
+    das Modell später ändert, ändert vorhandene Geräte nicht."""
+
+    __tablename__ = "rack_models"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    units: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # Halbe Tiefe: die andere Seite des Racks bleibt frei
+    half_depth: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
+    # [{"kind", "prefix", "count", "side", "rows"}]
+    ports: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=sql_text("'[]'::jsonb")
+    )
+    # Passendes Modell aus dem IT-Bestand; Geräte von dort bekommen diese Vorlage vorgeschlagen
+    inventory_model_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_models.id", ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Rack(Base):
+    """Ein Rack in einem Raum der Standorte. Höheneinheiten zählen von unten."""
+
+    __tablename__ = "racks"
+    __table_args__ = (
+        CheckConstraint(f"units BETWEEN 1 AND {UNITS_MAX}", name="units_range"),
+        Index("uq_racks_room_name", "room_id", sql_text("lower(name)"), unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    room_id: Mapped[int] = mapped_column(
+        ForeignKey("inventory_rooms.id", ondelete="RESTRICT"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(40))
+    units: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(1000), default="", server_default="")
+    area_id: Mapped[int | None] = mapped_column(
+        ForeignKey("net_areas.id", ondelete="RESTRICT"), index=True
+    )
+    # Zuständige Stelle; die Person ergibt sich daraus
+    position_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_positions.id", ondelete="RESTRICT"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    updated_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class RackDevice(Base):
+    """Ein Gerät, eingebaut in einem Rack oder (noch) ohne Platz."""
+
+    __tablename__ = "rack_devices"
+    __table_args__ = (
+        CheckConstraint("(rack_id IS NULL) = (unit IS NULL)", name="place_complete"),
+        CheckConstraint(f"units BETWEEN 1 AND {UNITS_MAX}", name="units_range"),
+        CheckConstraint("side IN ('vorn', 'hinten')", name="side_known"),
+        Index("uq_rack_devices_name", sql_text("lower(name)"), unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    # Bezeichnung des Modells; bei verknüpften Geräten steht zusätzlich das aus dem Bestand
+    model: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    units: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    half_depth: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
+    rack_id: Mapped[int | None] = mapped_column(
+        ForeignKey("racks.id", ondelete="RESTRICT"), index=True
+    )
+    # Unterste Höheneinheit
+    unit: Mapped[int | None] = mapped_column(Integer)
+    # Seite des Racks, an der das Gerät sitzt
+    side: Mapped[str] = mapped_column(String(6), default="vorn", server_default="vorn")
+    area_id: Mapped[int | None] = mapped_column(
+        ForeignKey("net_areas.id", ondelete="RESTRICT"), index=True
+    )
+    position_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_positions.id", ondelete="RESTRICT"), index=True
+    )
+    # Dasselbe Gerät im IT-Bestand (höchstens ein Eintrag hier je Gerät dort)
+    hardware_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_hardware.id", ondelete="SET NULL"), unique=True
+    )
+    # Nur ohne Verknüpfung; sonst gilt die Seriennummer aus dem IT-Bestand
+    serial: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    # Verwaltungsadresse aus „IP-Adressen“
+    host_id: Mapped[int | None] = mapped_column(
+        ForeignKey("net_hosts.id", ondelete="SET NULL"), index=True
+    )
+    firmware: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    # Tag, an dem die Firmware zuletzt eingetragen wurde
+    firmware_on: Mapped[date | None] = mapped_column(Date)
+    maintenance_until: Mapped[date | None] = mapped_column(Date)
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Eigene Felder: Kennung des Felds (als Text) → Wert
+    fields: Mapped[dict[str, str]] = mapped_column(
+        JSONB, default=dict, server_default=sql_text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    updated_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class RackPortGroup(Base):
+    """Gleichartige Anschlüsse eines Geräts, z. B. 48 Kupferports vorn in zwei Reihen."""
+
+    __tablename__ = "rack_port_groups"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[int] = mapped_column(
+        ForeignKey("rack_devices.id", ondelete="CASCADE"), index=True
+    )
+    sort: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # kupfer, lwl, strom oder eine eigene Art als Text
+    kind: Mapped[str] = mapped_column(String(30))
+    # Vor der Nummer, z. B. „SFP“; leer: nur die Nummer. Je Gerät eindeutig (devices.py)
+    prefix: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    side: Mapped[str] = mapped_column(String(6), default="vorn", server_default="vorn")
+    rows: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+
+class RackPort(Base):
+    """Ein Anschluss. Der Name ergibt sich aus der Gruppe und der Nummer („SFP 1“)."""
+
+    __tablename__ = "rack_ports"
+    __table_args__ = (UniqueConstraint("group_id", "number", name="uq_rack_ports_group_number"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    group_id: Mapped[int] = mapped_column(
+        ForeignKey("rack_port_groups.id", ondelete="CASCADE"), index=True
+    )
+    number: Mapped[int] = mapped_column(Integer)
+    # Beschriftung, z. B. „Uplink“
+    label: Mapped[str] = mapped_column(String(80), default="", server_default="")
+
+
+class RackField(Base):
+    """Eigenes Feld für Geräte bestimmter Arten, z. B. „Support-Nummer“. Nie Zugangsdaten."""
+
+    __tablename__ = "rack_fields"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), unique=True)
+    # text oder datum
+    type: Mapped[str] = mapped_column(String(10), default="text", server_default="text")
+    kinds: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=sql_text("'[]'::jsonb")
+    )
+
+
+class RackHistory(Base):
+    """Verlauf eines Racks oder Geräts (geht mit dem Eintrag). Genau eins ist gesetzt."""
+
+    __tablename__ = "rack_history"
+    __table_args__ = (
+        CheckConstraint("(rack_id IS NULL) <> (device_id IS NULL)", name="one_target"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    rack_id: Mapped[int | None] = mapped_column(
+        ForeignKey("racks.id", ondelete="CASCADE"), index=True
+    )
+    device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_devices.id", ondelete="CASCADE"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # „angelegt“, „geaendert“
+    action: Mapped[str] = mapped_column(String(20))
+    # [{"feld": "Platz", "vorher": "…", "nachher": "…"}]
+    changes: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)
+    by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

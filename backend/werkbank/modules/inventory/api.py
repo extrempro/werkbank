@@ -1026,8 +1026,11 @@ def list_hardware(
     )
 
 
-@router.post("/hardware", status_code=status.HTTP_201_CREATED)
-def create_hardware(request: Request, body: HardwareCreate, user: Editor, db: DbDep) -> HardwareOut:
+def new_hardware(
+    db: Session, request: Request, user: CurrentUser, body: HardwareCreate
+) -> InventoryHardware:
+    """Prüft und legt an, mit Verlauf und Audit-Eintrag; gespeichert wird beim Aufrufer (auch
+    beim Anlegen eines Geräts im Rack)."""
     kind = _kind(db, body.kind_id)
     model = _model(db, body.model_id)
     room = _room(db, body.room_id)
@@ -1059,6 +1062,12 @@ def create_hardware(request: Request, body: HardwareCreate, user: Editor, db: Db
     if body.inventory_no:
         add_event(db, row.id, user, f"Inventurnummer gesetzt: {body.inventory_no}")
     _audit(db, request, user, "geraet_angelegt", "geraet", row.id, _details(row))
+    return row
+
+
+@router.post("/hardware", status_code=status.HTTP_201_CREATED)
+def create_hardware(request: Request, body: HardwareCreate, user: Editor, db: DbDep) -> HardwareOut:
+    row = new_hardware(db, request, user, body)
     db.commit()
     db.refresh(row)
     return hardware_out(db, row)

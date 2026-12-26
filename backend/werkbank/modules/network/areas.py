@@ -1,4 +1,4 @@
-"""Bereiche der internen Netze: wer welche Netze pflegt (spec.md, „Interne Netze“).
+"""Bereiche der internen Netze und der Racks: wer was pflegt (spec.md, „Interne Netze“).
 
 Lesen darf jede Person mit dem Recht „Netz“ alles; Bereiche regeln nur das Pflegen:
 
@@ -6,6 +6,9 @@ Lesen darf jede Person mit dem Recht „Netz“ alles; Bereiche regeln nur das P
 - Eine Freigabe (Person oder Berechtigungsprofil) lässt ab `Netz.Reader` die Netze und Adressen
   dieses Bereichs pflegen. DNS und öffentliche IPs gehören nicht dazu.
 - Solange es keinen einzigen Bereich gibt, pflegt `Netz.Editor` alle Netze.
+
+Dieselben Bereiche und Freigaben gelten für Racks und Geräte darin, dort mit den Stufen des Rechts
+„Racks & Kabel“ (racks/common.py).
 
 Bereiche anlegen, ändern und löschen verlangt `Netz.Admin` mit frischer Anmeldung.
 """
@@ -70,7 +73,15 @@ class NetAccess:
         return {key: name for key, name in self.areas.items() if self.may_edit(key)}
 
 
-def access_of(db: Session, user: CurrentUser) -> NetAccess:
+def access_of(
+    db: Session,
+    user: CurrentUser,
+    *,
+    admin: Role = Role.NETZ_ADMIN,
+    editor: Role = Role.NETZ_EDITOR,
+) -> NetAccess:
+    """Bereiche und Freigaben gelten für Netze und für Racks; die Stufen kommen je aus dem
+    eigenen Recht (Vorgabe: „Netz“)."""
     areas = {
         area_id: name
         for area_id, name in db.execute(
@@ -86,8 +97,8 @@ def access_of(db: Session, user: CurrentUser) -> NetAccess:
         )
     )
     return NetAccess(
-        admin=user.has_any_role(Role.NETZ_ADMIN),
-        editor=user.has_any_role(Role.NETZ_EDITOR),
+        admin=user.has_any_role(admin),
+        editor=user.has_any_role(editor),
         areas=areas,
         own=frozenset(own),
     )
@@ -102,7 +113,7 @@ class GrantOut(BaseModel):
     oid: str | None
     profile_id: int | None
     name: str
-    # Ohne das Recht „Netz“ wirkt die Freigabe nicht (nur bei Personen geprüft)
+    # Ohne „Netz“ oder „Racks & Kabel“ wirkt die Freigabe nicht (nur bei Personen geprüft)
     effective: bool
 
 
@@ -111,6 +122,8 @@ class AreaOut(BaseModel):
     name: str
     note: str
     subnets: int
+    # Racks und Geräte darin
+    racks: int
     grants: list[GrantOut]
     updated_at: datetime
 
@@ -130,14 +143,33 @@ class AreasOut(BaseModel):
     areas: list[AreaOut]
     # Netze ohne Bereich: pflegt nur, wer verwalten darf
     unassigned: int
+    # Racks und Geräte ohne Bereich
+    unassigned_racks: int
     people: list[PersonOut]
     profiles: list[ProfileOut]
 
 
-NETZ_ROLES = {Role.NETZ_READER.value, Role.NETZ_EDITOR.value, Role.NETZ_ADMIN.value}
+# Rechte, mit denen eine Freigabe wirkt
+AREA_ROLES = {
+    role.value
+    for role in (
+        Role.NETZ_READER,
+        Role.NETZ_EDITOR,
+        Role.NETZ_ADMIN,
+        Role.RACKS_READER,
+        Role.RACKS_EDITOR,
+        Role.RACKS_ADMIN,
+    )
+}
 
 
 def _overview(db: Session) -> AreasOut:
+    from werkbank.modules.racks.models import Rack, RackDevice
+
+    racks: dict[int | None, int] = {}
+    for column in (Rack.area_id, RackDevice.area_id):
+        for area_id, count in db.execute(select(column, func.count()).group_by(column)).all():
+            racks[area_id] = racks.get(area_id, 0) + int(count)
     counts = {
         area_id: int(count)
         for area_id, count in db.execute(
@@ -162,7 +194,7 @@ def _overview(db: Session) -> AreasOut:
                 profile_id=grant.profile_id,
                 name=(person.display_name if person else profiles.get(grant.profile_id or 0))
                 or "-",
-                effective=person is None or bool(NETZ_ROLES & set(person.permissions or [])),
+                effective=person is None or bool(AREA_ROLES & set(person.permissions or [])),
             )
         )
     for items in grants.values():
@@ -174,12 +206,14 @@ def _overview(db: Session) -> AreasOut:
                 name=area.name,
                 note=area.note,
                 subnets=counts.get(area.id, 0),
+                racks=racks.get(area.id, 0),
                 grants=grants.get(area.id, []),
                 updated_at=area.updated_at,
             )
             for area in db.scalars(select(NetArea).order_by(func.lower(NetArea.name)))
         ],
         unassigned=counts.get(None, 0),
+        unassigned_racks=racks.get(None, 0),
         people=[
             PersonOut(id=row.id, oid=row.entra_oid.lower(), name=row.display_name)
             for row in users.values()
@@ -304,18 +338,34 @@ def update_area(
     return _overview(db)
 
 
+def _used(db: Session, area_id: int) -> str:
+    """Was noch zum Bereich gehört, z. B. „Netze (3) und Racks (1)“."""
+    # Spät importiert: die Racks hängen selbst an den Bereichen
+    from werkbank.modules.racks.models import Rack, RackDevice
+
+    parts = []
+    for name, column in (
+        ("Netze", NetSubnet.area_id),
+        ("Racks", Rack.area_id),
+        ("Geräte in Racks", RackDevice.area_id),
+    ):
+        if count := db.scalar(select(func.count()).where(column == area_id)):
+            parts.append(f"{name} ({count})")
+    return " und ".join(parts)
+
+
 @router.delete("/bereiche/{area_id}")
 def delete_area(area_id: ItemId, request: Request, user: AreaWriter, db: DbDep) -> AreasOut:
     """Nur leere Bereiche: sonst verlören ihre Netze unbemerkt, wer sie pflegt."""
     lock_nets(db)
     area = _area(db, area_id)
-    count = db.scalar(
-        select(func.count()).select_from(NetSubnet).where(NetSubnet.area_id == area.id)
-    )
-    if count:
+    # Wer gleichzeitig ein Rack oder Gerät in den Bereich legt, ist schon gezählt oder wartet
+    db.refresh(area, with_for_update=True)
+    used = _used(db, area.id)
+    if used:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"Zum Bereich gehören noch Netze ({count}). Ordne sie zuerst einem anderen Bereich zu.",
+            f"Zum Bereich gehören noch {used}. Ordne sie zuerst einem anderen Bereich zu.",
         )
     _audit(db, request, user, "geloescht", area)
     db.delete(area)

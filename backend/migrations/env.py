@@ -22,6 +22,7 @@ from werkbank.modules.monitoring.netbird import models as netbird_models  # noqa
 from werkbank.modules.monitoring.zabbix import models as zabbix_models  # noqa: F401
 from werkbank.modules.network import models as network_models  # noqa: F401
 from werkbank.modules.projects import models as projects_models  # noqa: F401
+from werkbank.modules.racks import models as racks_models  # noqa: F401
 from werkbank.modules.responsibilities import models as responsibilities_models  # noqa: F401
 from werkbank.modules.software import models as software_models  # noqa: F401
 from werkbank.modules.tenant import models as tenant_models  # noqa: F401

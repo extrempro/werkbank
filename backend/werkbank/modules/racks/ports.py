@@ -1,0 +1,168 @@
+"""Anschlüsse eines Geräts oder Modells: Gruppen gleicher Anschlüsse mit Nummern."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from werkbank.core.bulk import MAX_DB_ID
+from werkbank.modules.network.service import plain_text
+from werkbank.modules.racks.common import invalid
+from werkbank.modules.racks.models import PORT_KINDS, PORTS_MAX, RackPort, RackPortGroup
+
+GROUPS_MAX = 12
+Side = Literal["vorn", "hinten"]
+
+
+class PortGroupIn(BaseModel):
+    # Vorhandene Gruppe des Geräts; None: neue
+    id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    # kupfer, lwl, strom oder eine eigene Art
+    kind: str = Field(min_length=1, max_length=30)
+    prefix: str = Field(default="", max_length=20)
+    count: int = Field(ge=1, le=PORTS_MAX)
+    side: Side = "vorn"
+    rows: int = Field(default=1, ge=1, le=2)
+
+    @field_validator("kind")
+    @classmethod
+    def clean_kind(cls, value: str) -> str:
+        text = plain_text(value, 30)
+        if not text:
+            raise ValueError("Bitte die Art der Anschlüsse eintragen.")
+        return text.lower() if text.lower() in PORT_KINDS else text
+
+    @field_validator("prefix")
+    @classmethod
+    def clean_prefix(cls, value: str) -> str:
+        return plain_text(value, 20)
+
+
+def check_groups(groups: list[PortGroupIn]) -> None:
+    """Zwei Gruppen mit derselben Bezeichnung ergäben gleich benannte Anschlüsse."""
+    seen: set[str] = set()
+    for group in groups:
+        key = group.prefix.lower()
+        if key in seen:
+            name = f"„{group.prefix}“" if group.prefix else "ohne Bezeichnung"
+            raise invalid(f"Die Bezeichnung {name} gibt es bei den Anschlüssen doppelt.")
+        seen.add(key)
+
+
+def kind_text(kind: str) -> str:
+    return PORT_KINDS.get(kind, kind)
+
+
+def summary(groups: list[tuple[str, str, int]]) -> str:
+    """„48-mal Kupfer (RJ45), 4-mal LWL (SFP)“ aus (Art, Bezeichnung, Anzahl)."""
+    return ", ".join(
+        f"{count}-mal {kind_text(kind)}{f' ({prefix})' if prefix else ''}"
+        for kind, prefix, count in groups
+    )
+
+
+class PortOut(BaseModel):
+    id: int
+    number: int
+    name: str
+    label: str
+
+
+class PortGroupOut(BaseModel):
+    id: int
+    kind: str
+    kind_text: str
+    prefix: str
+    side: str
+    rows: int
+    ports: list[PortOut]
+
+
+def port_name(prefix: str, number: int) -> str:
+    return f"{prefix} {number}" if prefix else str(number)
+
+
+def groups_of(db: Session, device_id: int) -> list[PortGroupOut]:
+    groups = list(
+        db.scalars(
+            select(RackPortGroup)
+            .where(RackPortGroup.device_id == device_id)
+            .order_by(RackPortGroup.sort, RackPortGroup.id)
+        )
+    )
+    ports: dict[int, list[RackPort]] = {}
+    for port in db.scalars(
+        select(RackPort)
+        .where(RackPort.group_id.in_([group.id for group in groups]))
+        .order_by(RackPort.number)
+    ):
+        ports.setdefault(port.group_id, []).append(port)
+    return [
+        PortGroupOut(
+            id=group.id,
+            kind=group.kind,
+            kind_text=kind_text(group.kind),
+            prefix=group.prefix,
+            side=group.side,
+            rows=group.rows,
+            ports=[
+                PortOut(
+                    id=port.id,
+                    number=port.number,
+                    name=port_name(group.prefix, port.number),
+                    label=port.label,
+                )
+                for port in ports.get(group.id, [])
+            ],
+        )
+        for group in groups
+    ]
+
+
+def text_of(db: Session, device_id: int) -> str:
+    return summary(
+        [(group.kind, group.prefix, len(group.ports)) for group in groups_of(db, device_id)]
+    )
+
+
+def set_groups(db: Session, device_id: int, wanted: list[PortGroupIn]) -> None:
+    """Bringt die Anschlüsse auf den gewünschten Stand. Bleibt eine Gruppe, behalten ihre
+    Anschlüsse Kennung und Beschriftung; mehr oder weniger werden es am Ende."""
+    check_groups(wanted)
+    existing = {
+        group.id: group
+        for group in db.scalars(select(RackPortGroup).where(RackPortGroup.device_id == device_id))
+    }
+    kept: set[int] = set()
+    for sort, item in enumerate(wanted):
+        if item.id is None:
+            group = RackPortGroup(device_id=device_id, kind=item.kind)
+            db.add(group)
+        elif item.id in existing and item.id not in kept:
+            group = existing[item.id]
+            kept.add(item.id)
+        else:
+            raise invalid("Diese Anschlüsse gehören nicht zum Gerät. Bitte neu laden.")
+        group.sort = sort
+        group.kind = item.kind
+        group.prefix = item.prefix
+        group.side = item.side
+        group.rows = item.rows
+        db.flush()
+        ports = {
+            port.number: port
+            for port in db.scalars(select(RackPort).where(RackPort.group_id == group.id))
+        }
+        for number, port in ports.items():
+            if number > item.count:
+                db.delete(port)
+        db.add_all(
+            RackPort(group_id=group.id, number=number)
+            for number in range(1, item.count + 1)
+            if number not in ports
+        )
+    for group_id, group in existing.items():
+        if group_id not in kept:
+            db.delete(group)
+    db.flush()

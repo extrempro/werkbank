@@ -617,8 +617,13 @@ class Choice(BaseModel):
 def position_choices(
     user: Reader, db: DbDep, q: Annotated[str, Query(max_length=120)] = ""
 ) -> list[Choice]:
-    """Stellen für „Zuständig“: erst ab zwei Zeichen, höchstens 20, nur wer Netze pflegt."""
+    """Stellen für „Zuständig“, nur wer Netze pflegt."""
     _maintainer(db, user)
+    return find_positions(db, user, q)
+
+
+def find_positions(db: Session, user: CurrentUser, q: str) -> list[Choice]:
+    """Stellen nach Nummer, Name oder Person: erst ab zwei Zeichen, höchstens 20."""
     text = plain_text(q, 120)
     if len(text) < 2:
         return []

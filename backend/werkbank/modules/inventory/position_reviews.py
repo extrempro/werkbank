@@ -512,6 +512,9 @@ def merge_positions(
     from werkbank.modules.network.subnets import move_position as move_networks
 
     move_networks(db, user, other.id, keep.id)
+    from werkbank.modules.racks.bulk_api import move_position as move_racks
+
+    move_racks(db, user, other.id, keep.id)
     add_staff_event(db, user, f"Mit Stelle {other.number} zusammengeführt", position_id=keep.id)
     db.flush()
     db.delete(other)

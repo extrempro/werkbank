@@ -100,6 +100,8 @@ class RoomIn(NameIn):
     y: float = Field(ge=0, le=100)
     w: float = Field(ge=ROOM_MIN, le=100)
     h: float = Field(ge=ROOM_MIN, le=100)
+    # Technikraum: Serverraum oder Etagenverteiler, dort stehen Racks. None: Art bleibt
+    kind: Literal["", "serverraum", "verteiler"] | None = None
     # None: Form bleibt (Ecken wandern mit dem Rechteck); leer: Rechteck; sonst Ecken der Reihe
     # nach, x bis h ergeben sich dann daraus
     corners: list[Corner] | None = Field(default=None, max_length=MAX_CORNERS)
@@ -178,6 +180,8 @@ class RoomOut(BaseModel):
     id: int
     name: str
     description: str
+    # serverraum, verteiler oder leer
+    kind: str
     x: float
     y: float
     w: float
@@ -351,6 +355,7 @@ def floor_out(db: Session, floor: InventoryFloor) -> FloorOut:
                 id=room.id,
                 name=room.name,
                 description=room.description,
+                kind=room.kind,
                 x=room.x,
                 y=room.y,
                 w=room.w,
@@ -886,13 +891,6 @@ def delete_plan(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) -
 # --- Räume --------------------------------------------------------------------------------
 
 
-def _room(db: Session, room_id: int) -> InventoryRoom:
-    row = db.get(InventoryRoom, room_id)
-    if row is None:
-        raise _not_found()
-    return row
-
-
 ROOM_TAKEN = "Diesen Raum gibt es auf dieser Etage schon."
 
 
@@ -916,6 +914,13 @@ def _room_name_guard(db: Session, detail: str) -> Iterator[None]:
         raise _conflict(detail) from exc
 
 
+def _racks_in(db: Session, room_id: int) -> int:
+    # Spät importiert: die Racks hängen selbst am Raum
+    from werkbank.modules.racks.models import Rack
+
+    return db.scalar(select(func.count()).select_from(Rack).where(Rack.room_id == room_id)) or 0
+
+
 def _rect(body: RoomIn) -> dict[str, float]:
     return {key: round(getattr(body, key), 2) for key in ("x", "y", "w", "h")}
 
@@ -930,6 +935,7 @@ def create_room(
         floor_id=floor.id,
         name=body.name,
         description=body.description or "",
+        kind=body.kind or "",
         corners=[list(corner) for corner in body.corners] if body.corners else None,
         **_rect(body),
     )
@@ -943,7 +949,13 @@ def create_room(
         "raum_angelegt",
         "raum",
         row.id,
-        {"name": row.name, "etage": floor.id, **_rect(body), "ecken": row.corners},
+        {
+            "name": row.name,
+            "etage": floor.id,
+            "art": row.kind,
+            **_rect(body),
+            "ecken": row.corners,
+        },
     )
     db.commit()
     return floor_out(db, floor)
@@ -1022,6 +1034,7 @@ def update_room(
     before = {
         "name": row.name,
         "beschreibung": row.description,
+        "art": row.kind,
         "x": row.x,
         "y": row.y,
         "w": row.w,
@@ -1032,6 +1045,10 @@ def update_room(
     row.name = body.name
     if body.description is not None:
         row.description = body.description
+    if body.kind is not None and body.kind != row.kind:
+        if not body.kind and _racks_in(db, row.id):
+            raise _conflict("In diesem Raum stehen noch Racks. Räum sie zuerst um.")
+        row.kind = body.kind
     for key, value in _rect(body).items():
         setattr(row, key, value)
     new: Rect = (row.x, row.y, row.w, row.h)
@@ -1065,6 +1082,7 @@ def update_room(
             "nachher": {
                 "name": row.name,
                 "beschreibung": row.description,
+                "art": row.kind,
                 **_rect(body),
                 "ecken": row.corners,
             },
@@ -1076,7 +1094,10 @@ def update_room(
 
 @router.delete("/rooms/{room_id}")
 def delete_room(request: Request, room_id: ObjectId, user: Editor, db: DbDep) -> FloorOut:
-    row = _room(db, room_id)
+    # Gesperrt, damit nicht gleichzeitig ein Rack in den Raum kommt
+    row = db.get(InventoryRoom, room_id, with_for_update=True)
+    if row is None:
+        raise _not_found()
     if db.scalar(
         select(func.count())
         .select_from(InventoryHardware)
@@ -1089,6 +1110,8 @@ def delete_room(request: Request, room_id: ObjectId, user: Editor, db: DbDep) ->
         .where(InventoryWorkplace.room_id == row.id)
     ):
         raise _conflict("In diesem Raum gibt es noch Arbeitsplätze.")
+    if _racks_in(db, row.id):
+        raise _conflict("In diesem Raum stehen noch Racks.")
     floor_id = row.floor_id
     details = {
         "name": row.name,

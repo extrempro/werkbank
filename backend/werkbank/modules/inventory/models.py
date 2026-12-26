@@ -177,6 +177,9 @@ class InventoryRoom(Base):
     name: Mapped[str] = mapped_column(String(80))
     # freiwillig: Nutzung oder Beschreibung, z. B. „Besprechung“ oder „Technik“
     description: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Technikraum: „serverraum“ oder „verteiler“ (Etagenverteiler); leer: sonstiger Raum.
+    # Nur in Technikräumen stehen Racks (modules/racks)
+    kind: Mapped[str] = mapped_column(String(12), default="", server_default="")
     x: Mapped[float] = mapped_column(Float)
     y: Mapped[float] = mapped_column(Float)
     w: Mapped[float] = mapped_column(Float)

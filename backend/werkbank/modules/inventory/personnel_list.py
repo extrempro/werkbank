@@ -52,6 +52,7 @@ class Usage:
     packages: int = 0
     responsibilities: int = 0
     networks: int = 0
+    racks: int = 0
 
     @property
     def blocker(self) -> str:
@@ -72,6 +73,8 @@ class Usage:
             parts.append("Zuständigkeiten")
         if self.networks:
             parts.append("Netze")
+        if self.racks:
+            parts.append("Racks oder Geräte in Racks")
         return ", ".join(parts)
 
     @property
@@ -86,6 +89,8 @@ class Usage:
             places.append("In den Zuständigkeiten trägst du eine andere Stelle ein.")
         if self.networks:
             places.append("Bei den Netzen unter „IP-Adressen“ trägst du eine andere Stelle ein.")
+        if self.racks:
+            places.append("Unter „Racks & Kabel“ trägst du eine andere Stelle ein.")
         if self.issues:
             places.append("Ausgaben bleiben als Nachweis, die Stelle bleibt deshalb bestehen.")
         return " ".join([f"An dieser Stelle hängt noch: {self.blocker}.", *places])
@@ -93,7 +98,7 @@ class Usage:
 
 def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
     """Was an den Stellen hängt: Hardware, Arbeitsplätze, Ausgaben, Pakete,
-    Zuständigkeiten, Netze.
+    Zuständigkeiten, Netze, Racks und Geräte darin.
 
     Sperrt die Stellen samt Lizenz-Teil bis zum Ende der Transaktion und zählt erst danach. Wer
     gleichzeitig etwas an die Stelle hängt (`KEEP`), ist entweder schon mitgezählt oder wartet und
@@ -130,6 +135,7 @@ def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
         result[position_id].packages = int(count)
     # Spät importiert: die Zuständigkeiten hängen selbst an den Stellen
     from werkbank.modules.network.models import NetSubnet
+    from werkbank.modules.racks.models import Rack, RackDevice
     from werkbank.modules.responsibilities.service import position_usage
 
     for position_id, count in position_usage(db, ids).items():
@@ -141,4 +147,10 @@ def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
     ).all():
         if position_id is not None:
             result[position_id].networks = int(count)
+    for column in (Rack.position_id, RackDevice.position_id):
+        for position_id, count in db.execute(
+            select(column, func.count()).where(column.in_(ids)).group_by(column)
+        ).all():
+            if position_id is not None:
+                result[position_id].racks += int(count)
     return result

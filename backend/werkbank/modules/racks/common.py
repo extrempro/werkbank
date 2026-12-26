@@ -1,0 +1,314 @@
+"""Gemeinsames des Bereichs „Racks & Kabel“: Rechte, Namen, Verlauf und Protokoll.
+
+Lesen: jedes Recht „Racks & Kabel“. Pflegen: je Rack und Gerät nach seinem Bereich, wie bei den
+internen Netzen (network/areas.py), bei jeder Anfrage und jedem Eintrag neu geprüft. Bereiche und
+Freigaben sind dieselben; ob sie hier wirken, entscheidet das Recht „Racks & Kabel“.
+"""
+
+from dataclasses import dataclass
+from typing import Annotated, Any
+
+from fastapi import Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from werkbank.core.admin_settings import client_ip
+from werkbank.core.audit import write_audit
+from werkbank.core.bulk import MAX_DB_ID
+from werkbank.core.deps import require_roles
+from werkbank.core.people import oid_of, user_oids
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser
+from werkbank.modules.inventory.models import (
+    InventoryCity,
+    InventoryFloor,
+    InventoryPosition,
+    InventoryRoom,
+    InventorySection,
+    InventorySite,
+)
+from werkbank.modules.inventory.personnel_list import KEEP
+from werkbank.modules.network.areas import NetAccess, access_of
+from werkbank.modules.network.ips import HistoryChange, HistoryOut
+from werkbank.modules.network.models import NetArea
+from werkbank.modules.network.subnets import (
+    INVENTORY_ROLES,
+    READ_ROLES,
+    Ref,
+    ResponsibleOut,
+    _person_text,
+    _position_text,
+)
+from werkbank.modules.racks.models import Rack, RackDevice, RackHistory
+
+MODULE = "racks"
+RACK_ROLES = (Role.RACKS_READER, Role.RACKS_EDITOR, Role.RACKS_ADMIN)
+NETZ_ROLES = READ_ROLES
+
+Reader = Annotated[CurrentUser, Depends(require_roles(*RACK_ROLES))]
+DbId = Annotated[int, Field(ge=1, le=MAX_DB_ID)]
+FOREIGN = "gehört nicht zu deinen Bereichen"
+ROOM_KINDS: dict[str, str] = {"serverraum": "Serverraum", "verteiler": "Etagenverteiler"}
+
+# Einbauen und Umbauen nacheinander, damit nie zwei Geräte auf demselben Platz sitzen
+RACKS_LOCK = 715_302
+
+
+def lock_racks(db: Session) -> None:
+    db.execute(select(func.pg_advisory_xact_lock(RACKS_LOCK)))
+
+
+def rack_access(db: Session, user: CurrentUser) -> NetAccess:
+    return access_of(db, user, admin=Role.RACKS_ADMIN, editor=Role.RACKS_EDITOR)
+
+
+def maintainer(db: Session, user: CurrentUser) -> NetAccess:
+    access = rack_access(db, user)
+    if not access.any:
+        raise HTTPException(status_code=403, detail="Keine Berechtigung.")
+    return access
+
+
+def invalid(text: str) -> HTTPException:
+    return HTTPException(status_code=422, detail=text)
+
+
+def conflict(text: str) -> HTTPException:
+    return HTTPException(status_code=409, detail=text)
+
+
+def forbidden(noun: str) -> HTTPException:
+    return HTTPException(status_code=403, detail=f"{noun} {FOREIGN}.")
+
+
+def check_area(db: Session, access: NetAccess, area_id: int | None) -> None:
+    """Darf die Person einen Eintrag in diesen Bereich legen? Hält den Bereich fest."""
+    if area_id is not None and db.get(NetArea, area_id, with_for_update=KEEP) is None:
+        raise invalid("Diesen Bereich gibt es nicht.")
+    if not access.may_edit(area_id):
+        if area_id is None and access.any:
+            raise invalid("Bitte einen deiner Bereiche wählen.")
+        raise forbidden("Der Eintrag")
+
+
+def check_position(db: Session, position_id: int | None) -> None:
+    # Festhalten, damit die Stelle nicht gleichzeitig gelöscht wird
+    if (
+        position_id is not None
+        and db.get(InventoryPosition, position_id, with_for_update=KEEP) is None
+    ):
+        raise invalid("Diese Stelle gibt es nicht.")
+
+
+# --- Räume ------------------------------------------------------------------------------------
+
+
+class RoomRef(BaseModel):
+    """Technikraum mit seinem Ort; ohne Personen und Arbeitsplätze."""
+
+    id: int
+    name: str
+    description: str
+    # serverraum oder verteiler
+    kind: str
+    floor_id: int
+    floor: str
+    section: str
+    site_id: int
+    # Standort mit Stadt, z. B. „Standort A, Beispielstadt“
+    site: str
+
+
+def room_refs(db: Session) -> dict[int, RoomRef]:
+    """Alle Technikräume, sortiert nach Ort. Racks stehen nur dort (locations.py hält das ein)."""
+    rows = db.execute(
+        select(
+            InventoryRoom,
+            InventoryFloor.name,
+            InventorySection.name,
+            InventorySite.id,
+            InventorySite.name,
+            InventoryCity.name,
+        )
+        .join(InventoryFloor, InventoryFloor.id == InventoryRoom.floor_id)
+        .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
+        .join(InventorySite, InventorySite.id == InventorySection.site_id)
+        .join(InventoryCity, InventoryCity.id == InventorySite.city_id)
+        .where(InventoryRoom.kind != "")
+        .order_by(
+            func.lower(InventorySite.name),
+            InventorySite.id,
+            func.lower(InventorySection.name),
+            InventoryFloor.position,
+            func.lower(InventoryRoom.name),
+            InventoryRoom.id,
+        )
+    ).all()
+    return {
+        room.id: RoomRef(
+            id=room.id,
+            name=room.name,
+            description=room.description,
+            kind=room.kind,
+            floor_id=room.floor_id,
+            floor=floor,
+            section=section,
+            site_id=site_id,
+            site=f"{site}, {city}",
+        )
+        for room, floor, section, site_id, site, city in rows
+    }
+
+
+# --- Namen ------------------------------------------------------------------------------------
+
+
+@dataclass
+class Labels:
+    """Namen zu Bereich und Stelle, und was die lesende Person darf."""
+
+    access: NetAccess
+    inventory: bool
+    positions: dict[int, InventoryPosition]
+
+    def area(self, area_id: int | None) -> Ref | None:
+        name = self.access.areas.get(area_id or 0)
+        return Ref(id=area_id, name=name) if area_id is not None and name else None
+
+    def responsible(self, position_id: int | None) -> ResponsibleOut | None:
+        row = self.positions.get(position_id or 0)
+        if row is None:
+            return None
+        return ResponsibleOut(
+            position_id=row.id,
+            position=_position_text(row),
+            name=_person_text(row, self.inventory),
+            oid=row.person_oid,
+            link=f"/bestand/stellen/{row.id}" if self.inventory else None,
+        )
+
+
+def labels_for(db: Session, user: CurrentUser) -> Labels:
+    used = select(Rack.position_id).union(select(RackDevice.position_id))
+    return Labels(
+        access=rack_access(db, user),
+        inventory=user.has_any_role(*INVENTORY_ROLES),
+        positions={
+            row.id: row
+            for row in db.scalars(select(InventoryPosition).where(InventoryPosition.id.in_(used)))
+        },
+    )
+
+
+def area_name(db: Session, area_id: int | None) -> str:
+    row = db.get(NetArea, area_id) if area_id else None
+    return row.name if row else ""
+
+
+def position_name(db: Session, position_id: int | None) -> str:
+    row = db.get(InventoryPosition, position_id) if position_id else None
+    return _position_text(row) if row else ""
+
+
+# --- Verlauf und Protokoll --------------------------------------------------------------------
+
+
+def changes_of(before: dict[str, str] | None, after: dict[str, str]) -> list[dict[str, str]]:
+    old = before or {}
+    keys = [*after, *(key for key in old if key not in after)]
+    return [
+        {"feld": key, "vorher": old.get(key, ""), "nachher": after.get(key, "")}
+        for key in keys
+        if old.get(key, "") != after.get(key, "")
+    ]
+
+
+def log(
+    db: Session,
+    user: CurrentUser,
+    row: Rack | RackDevice,
+    before: dict[str, str] | None,
+    after: dict[str, str],
+) -> None:
+    """Verlauf; ohne Änderung kein Eintrag."""
+    changes = changes_of(before, after)
+    if before is not None and not changes:
+        return
+    db.add(
+        RackHistory(
+            rack_id=row.id if isinstance(row, Rack) else None,
+            device_id=row.id if isinstance(row, RackDevice) else None,
+            action="angelegt" if before is None else "geaendert",
+            changes=changes,
+            by=user.display_name[:200],
+            by_id=user.user_id,
+        )
+    )
+
+
+def history(db: Session, row: Rack | RackDevice) -> list[HistoryOut]:
+    column = RackHistory.rack_id if isinstance(row, Rack) else RackHistory.device_id
+    rows = list(
+        db.scalars(
+            select(RackHistory)
+            .where(column == row.id)
+            .order_by(RackHistory.at.desc(), RackHistory.id.desc())
+            .limit(200)
+        )
+    )
+    oids = user_oids(db, [item.by_id for item in rows])
+    return [
+        HistoryOut(
+            at=item.at,
+            action=item.action,
+            changes=[HistoryChange(**change) for change in item.changes or []],
+            by=item.by,
+            by_oid=oid_of(oids, item.by_id),
+        )
+        for item in rows
+    ]
+
+
+def touch(row: Rack | RackDevice, user: CurrentUser) -> None:
+    row.updated_by = user.display_name[:200]
+    row.updated_by_id = user.user_id
+
+
+# Freitext steht im Audit-Log nur mit seiner Länge
+FREE_TEXT = "Notiz"
+
+
+def audit_values(values: dict[str, str]) -> dict[str, Any]:
+    out: dict[str, Any] = {key: value for key, value in values.items() if key != FREE_TEXT}
+    out["notiz_zeichen"] = len(values.get(FREE_TEXT, ""))
+    return out
+
+
+def audit(
+    db: Session,
+    user: CurrentUser,
+    ip: str | None,
+    action: str,
+    object_type: str,
+    object_id: int | str,
+    details: dict[str, Any],
+) -> None:
+    write_audit(
+        db,
+        module=MODULE,
+        action=action,
+        user_id=user.user_id,
+        object_type=object_type,
+        object_id=str(object_id),
+        ip=ip,
+        details=details,
+    )
+
+
+def request_ip(request: Request) -> str | None:
+    return client_ip(request)
+
+
+def refs(names: dict[int, str]) -> list[Ref]:
+    return [Ref(id=key, name=name) for key, name in names.items()]

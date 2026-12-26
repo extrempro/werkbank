@@ -1,0 +1,530 @@
+"""Racks: Übersicht, Raumansicht, Grundriss ohne Personen, anlegen und ändern."""
+
+from datetime import datetime
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from werkbank.core.bulk import MAX_IDS
+from werkbank.core.deps import DbDep
+from werkbank.core.people import oid_of, user_oids
+from werkbank.core.sessions import CurrentUser
+from werkbank.core.xlsx import Cell, Sheet, download
+from werkbank.modules.inventory.api import place_label
+from werkbank.modules.inventory.models import (
+    InventoryFloor,
+    InventoryFloorPlan,
+    InventoryRoom,
+    InventorySection,
+    InventorySite,
+)
+from werkbank.modules.inventory.places import room_place
+from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.ips import HistoryOut, _note
+from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.subnets import Ref, ResponsibleOut
+from werkbank.modules.racks.common import (
+    ROOM_KINDS,
+    DbId,
+    Labels,
+    Reader,
+    RoomRef,
+    area_name,
+    audit,
+    audit_values,
+    check_area,
+    check_position,
+    conflict,
+    forbidden,
+    history,
+    invalid,
+    labels_for,
+    lock_racks,
+    log,
+    position_name,
+    rack_access,
+    refs,
+    request_ip,
+    room_refs,
+    touch,
+)
+from werkbank.modules.racks.models import KINDS, UNITS_MAX, Rack, RackDevice
+from werkbank.modules.racks.places import sync_hardware_room, top_units, used_units
+
+router = APIRouter(prefix="/api/racks")
+
+
+class RackOut(BaseModel):
+    id: int
+    name: str
+    room: RoomRef
+    units: int
+    # Höheneinheiten, in denen vorn oder hinten etwas sitzt
+    used: int
+    devices: int
+    note: str
+    area: Ref | None
+    responsible: ResponsibleOut | None
+    can_edit: bool
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str
+    updated_by_oid: str | None
+
+
+class RacksOut(BaseModel):
+    racks: list[RackOut]
+    # Technikräume, in die ein Rack kann (auch ohne Rack)
+    rooms: list[RoomRef]
+    areas: list[Ref]
+    own_areas: list[Ref]
+    without_area: bool
+    can_create: bool
+    can_manage: bool
+
+
+def _devices(db: Session, rack_ids: list[int] | None = None) -> dict[int, list[RackDevice]]:
+    query = select(RackDevice).where(RackDevice.rack_id.is_not(None))
+    if rack_ids is not None:
+        query = query.where(RackDevice.rack_id.in_(rack_ids))
+    out: dict[int, list[RackDevice]] = {}
+    for row in db.scalars(query.order_by(RackDevice.unit.desc(), RackDevice.id)):
+        out.setdefault(row.rack_id or 0, []).append(row)
+    return out
+
+
+def _racks_out(
+    db: Session,
+    racks: list[Rack],
+    rooms: dict[int, RoomRef],
+    labels: Labels,
+    devices: dict[int, list[RackDevice]],
+) -> list[RackOut]:
+    oids = user_oids(db, [row.updated_by_id for row in racks])
+    order = {room_id: index for index, room_id in enumerate(rooms)}
+    return [
+        RackOut(
+            id=row.id,
+            name=row.name,
+            room=rooms[row.room_id],
+            units=row.units,
+            used=used_units(devices.get(row.id, [])),
+            devices=len(devices.get(row.id, [])),
+            note=row.note,
+            area=labels.area(row.area_id),
+            responsible=labels.responsible(row.position_id),
+            can_edit=labels.access.may_edit(row.area_id),
+            created_at=row.created_at,
+            updated_at=row.updated_at,
+            updated_by=row.updated_by,
+            updated_by_oid=oid_of(oids, row.updated_by_id),
+        )
+        for row in sorted(racks, key=lambda r: (order[r.room_id], r.name.lower(), r.id))
+    ]
+
+
+@router.get("")
+def list_racks(user: Reader, db: DbDep) -> RacksOut:
+    rooms = room_refs(db)
+    labels = labels_for(db, user)
+    access = labels.access
+    return RacksOut(
+        racks=_racks_out(db, list(db.scalars(select(Rack))), rooms, labels, _devices(db)),
+        rooms=list(rooms.values()),
+        areas=refs(access.areas),
+        own_areas=refs(access.choices()),
+        without_area=access.may_edit(None),
+        can_create=access.any,
+        can_manage=access.admin,
+    )
+
+
+# --- Raum mit seinen Racks --------------------------------------------------------------------
+
+
+class MountedOut(BaseModel):
+    """Gerät an seinem Platz, so viel wie die Rackansicht braucht."""
+
+    id: int
+    name: str
+    kind: str
+    kind_text: str
+    unit: int
+    units: int
+    side: str
+    half_depth: bool
+
+
+class RackView(BaseModel):
+    rack: RackOut
+    devices: list[MountedOut]
+
+
+class RoomViewOut(BaseModel):
+    room: RoomRef
+    racks: list[RackView]
+    # Hat die Etage einen Grundriss?
+    has_plan: bool
+    can_create: bool
+
+
+@router.get("/raum/{room_id}")
+def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
+    rooms = room_refs(db)
+    room = rooms.get(room_id)
+    if room is None:
+        raise HTTPException(status_code=404, detail="Diesen Technikraum gibt es nicht.")
+    rows = list(db.scalars(select(Rack).where(Rack.room_id == room_id)))
+    devices = _devices(db, [row.id for row in rows])
+    labels = labels_for(db, user)
+    return RoomViewOut(
+        room=room,
+        racks=[
+            RackView(
+                rack=rack,
+                devices=[
+                    MountedOut(
+                        id=device.id,
+                        name=device.name,
+                        kind=device.kind,
+                        kind_text=KINDS.get(device.kind, device.kind),
+                        unit=device.unit or 1,
+                        units=device.units,
+                        side=device.side,
+                        half_depth=device.half_depth,
+                    )
+                    for device in devices.get(rack.id, [])
+                ],
+            )
+            for rack in _racks_out(db, rows, rooms, labels, devices)
+        ],
+        has_plan=db.scalar(
+            select(func.count())
+            .select_from(InventoryFloorPlan)
+            .where(InventoryFloorPlan.floor_id == room.floor_id)
+        )
+        == 1,
+        can_create=labels.access.any,
+    )
+
+
+# --- Grundriss --------------------------------------------------------------------------------
+
+
+class PlanRoomOut(BaseModel):
+    id: int
+    name: str
+    kind: str
+    kind_text: str
+    x: float
+    y: float
+    w: float
+    h: float
+    corners: list[tuple[float, float]] | None
+    racks: int
+
+
+class PlanOut(BaseModel):
+    url: str
+    width: int
+    height: int
+    rotation: int
+
+
+class FloorOut(BaseModel):
+    """Etage für „Racks & Kabel“: Grundriss und Technikräume. Andere Räume, Arbeitsplätze und
+    Personen stehen nicht dabei; die sieht nur, wer im IT-Bestand liest."""
+
+    id: int
+    name: str
+    section: str
+    site: str
+    plan: PlanOut
+    rooms: list[PlanRoomOut]
+
+
+def _technical_rooms(db: Session, floor_id: int) -> list[InventoryRoom]:
+    """Technikräume der Etage; ohne einen davon geht die Etage diesen Bereich nichts an."""
+    rooms = list(
+        db.scalars(
+            select(InventoryRoom)
+            .where(InventoryRoom.floor_id == floor_id, InventoryRoom.kind != "")
+            .order_by(func.lower(InventoryRoom.name), InventoryRoom.id)
+        )
+    )
+    if not rooms:
+        raise HTTPException(status_code=404, detail="Auf dieser Etage gibt es keinen Technikraum.")
+    return rooms
+
+
+@router.get("/etage/{floor_id}")
+def read_floor(floor_id: DbId, user: Reader, db: DbDep) -> FloorOut:
+    rooms = _technical_rooms(db, floor_id)
+    floor, section, site = db.execute(
+        select(InventoryFloor.name, InventorySection.name, InventorySite.name)
+        .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
+        .join(InventorySite, InventorySite.id == InventorySection.site_id)
+        .where(InventoryFloor.id == floor_id)
+    ).one()
+    plan = db.execute(
+        select(
+            InventoryFloorPlan.etag,
+            InventoryFloorPlan.width,
+            InventoryFloorPlan.height,
+            InventoryFloorPlan.rotation,
+        ).where(InventoryFloorPlan.floor_id == floor_id)
+    ).first()
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Diese Etage hat keinen Grundriss.")
+    counts = {
+        room_id: int(count)
+        for room_id, count in db.execute(
+            select(Rack.room_id, func.count()).group_by(Rack.room_id)
+        ).all()
+    }
+    return FloorOut(
+        id=floor_id,
+        name=floor,
+        section=section,
+        site=site,
+        plan=PlanOut(
+            url=f"/api/racks/etage/{floor_id}/plan?v={plan[0]}",
+            width=plan[1],
+            height=plan[2],
+            rotation=plan[3],
+        ),
+        rooms=[
+            PlanRoomOut(
+                id=room.id,
+                name=room.name,
+                kind=room.kind,
+                kind_text=ROOM_KINDS.get(room.kind, room.kind),
+                x=room.x,
+                y=room.y,
+                w=room.w,
+                h=room.h,
+                corners=[(x, y) for x, y in room.corners] if room.corners else None,
+                racks=counts.get(room.id, 0),
+            )
+            for room in rooms
+        ],
+    )
+
+
+@router.get("/etage/{floor_id}/plan")
+def read_floor_plan(floor_id: DbId, user: Reader, db: DbDep) -> Response:
+    _technical_rooms(db, floor_id)
+    plan = db.get(InventoryFloorPlan, floor_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Diese Etage hat keinen Grundriss.")
+    return Response(
+        content=plan.data,
+        media_type=plan.content_type,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+# --- Anlegen und ändern -----------------------------------------------------------------------
+
+
+class RackIn(BaseModel):
+    room_id: DbId
+    name: str = Field(min_length=1, max_length=40)
+    units: int = Field(ge=1, le=UNITS_MAX)
+    note: str = Field(default="", max_length=1000)
+    area_id: DbId | None = None
+    position_id: DbId | None = None
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        text = plain_text(value, 40)
+        if not text:
+            raise ValueError("Bitte einen Namen eintragen.")
+        return text
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value: str) -> str:
+        return _note(value, 1000)
+
+
+NAME_TAKEN = "In diesem Raum gibt es schon ein Rack mit diesem Namen."
+
+
+def _check_room(db: Session, room_id: int) -> InventoryRoom:
+    # Festhalten: der Raum bleibt Technikraum, solange das Rack entsteht (Gegenstück: locations.py)
+    room = db.get(InventoryRoom, room_id, with_for_update={"read": True})
+    if room is None:
+        raise invalid("Diesen Raum gibt es nicht.")
+    if not room.kind:
+        raise invalid("Racks stehen nur in einem Serverraum oder Etagenverteiler.")
+    return room
+
+
+def rack_values(db: Session, row: Rack) -> dict[str, str]:
+    return {
+        "Name": row.name,
+        "Raum": place_label(room_place(db, row.room_id)),
+        "Höheneinheiten": str(row.units),
+        "Bereich": area_name(db, row.area_id),
+        "Zuständig": position_name(db, row.position_id),
+        "Notiz": row.note[:200],
+    }
+
+
+def _fill(row: Rack, body: RackIn, user: CurrentUser) -> None:
+    row.room_id = body.room_id
+    row.name = body.name
+    row.units = body.units
+    row.note = body.note
+    row.area_id = body.area_id
+    row.position_id = body.position_id
+    touch(row, user)
+
+
+def _flush(db: Session) -> None:
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise conflict(NAME_TAKEN) from None
+
+
+@router.post("/rack")
+def create_rack(request: Request, body: RackIn, user: Reader, db: DbDep) -> dict[str, int]:
+    lock_racks(db)
+    check_area(db, rack_access(db, user), body.area_id)
+    _check_room(db, body.room_id)
+    check_position(db, body.position_id)
+    row = Rack()
+    _fill(row, body, user)
+    db.add(row)
+    _flush(db)
+    values = rack_values(db, row)
+    log(db, user, row, None, values)
+    audit(db, user, request_ip(request), "rack.angelegt", "rack", row.id, audit_values(values))
+    db.commit()
+    return {"id": row.id}
+
+
+def own_rack(db: Session, user: CurrentUser, rack_id: int) -> tuple[Rack, NetAccess]:
+    lock_racks(db)
+    row = db.get(Rack, rack_id, with_for_update=True, populate_existing=True)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Dieses Rack gibt es nicht.")
+    access = rack_access(db, user)
+    if not access.may_edit(row.area_id):
+        raise forbidden("Dieses Rack")
+    return row, access
+
+
+@router.put("/rack/{rack_id}")
+def update_rack(
+    request: Request, rack_id: DbId, body: RackIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    row, access = own_rack(db, user, rack_id)
+    if body.area_id != row.area_id:
+        check_area(db, access, body.area_id)
+    moved = body.room_id != row.room_id
+    if moved:
+        _check_room(db, body.room_id)
+    check_position(db, body.position_id)
+    devices = _devices(db, [row.id]).get(row.id, [])
+    if body.units < top_units(devices):
+        raise conflict(f"In Höheneinheit {top_units(devices)} sitzt noch ein Gerät.")
+    before = rack_values(db, row)
+    _fill(row, body, user)
+    _flush(db)
+    if moved:
+        for device in devices:
+            sync_hardware_room(db, user, device, row)
+    after = rack_values(db, row)
+    log(db, user, row, before, after)
+    details = {"vorher": audit_values(before), "nachher": audit_values(after)}
+    audit(db, user, request_ip(request), "rack.geaendert", "rack", row.id, details)
+    db.commit()
+    return {"id": row.id}
+
+
+@router.delete("/rack/{rack_id}")
+def delete_rack(request: Request, rack_id: DbId, user: Reader, db: DbDep) -> dict[str, bool]:
+    """Nur leere Racks: Geräte können zu anderen Bereichen gehören."""
+    row, _ = own_rack(db, user, rack_id)
+    count = len(_devices(db, [row.id]).get(row.id, []))
+    if count:
+        raise conflict(
+            "Im Rack sitzt noch ein Gerät. Bau es zuerst aus."
+            if count == 1
+            else f"Im Rack sitzen noch {count} Geräte. Bau sie zuerst aus."
+        )
+    values = audit_values(rack_values(db, row))
+    audit(db, user, request_ip(request), "rack.geloescht", "rack", row.id, values)
+    db.delete(row)
+    db.commit()
+    return {"deleted": True}
+
+
+@router.get("/rack/{rack_id}/verlauf")
+def rack_history(rack_id: DbId, user: Reader, db: DbDep) -> list[HistoryOut]:
+    row = db.get(Rack, rack_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Dieses Rack gibt es nicht.")
+    return history(db, row)
+
+
+# --- Excel ------------------------------------------------------------------------------------
+
+
+class ExportIn(BaseModel):
+    # None: alle
+    ids: list[DbId] | None = Field(default=None, max_length=MAX_IDS)
+
+
+@router.post("/export")
+def export_racks(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
+    query = select(Rack)
+    if body.ids is not None:
+        query = query.where(Rack.id.in_(set(body.ids)))
+    labels = labels_for(db, user)
+    racks = _racks_out(db, list(db.scalars(query)), room_refs(db), labels, _devices(db))
+    rows: list[list[Cell]] = [
+        [
+            "Rack",
+            "Raum",
+            "Art des Raums",
+            "Etage",
+            "Standort",
+            "Höheneinheiten",
+            "Belegt",
+            "Geräte",
+            "Bereich",
+            "Zuständig",
+            "Stelle",
+            "Notiz",
+        ]
+    ]
+    for rack in racks:
+        rows.append(
+            [
+                rack.name,
+                rack.room.name,
+                ROOM_KINDS.get(rack.room.kind),
+                rack.room.floor,
+                rack.room.site,
+                rack.units,
+                rack.used,
+                rack.devices,
+                rack.area.name if rack.area else None,
+                (rack.responsible.name or None) if rack.responsible else None,
+                rack.responsible.position if rack.responsible else None,
+                rack.note or None,
+            ]
+        )
+    ip = request_ip(request)
+    audit(db, user, ip, "racks.exportiert", "rack", "mehrere", {"racks": len(racks)})
+    db.commit()
+    return download([Sheet(name="Racks", rows=rows)], "racks.xlsx")

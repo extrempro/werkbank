@@ -1,0 +1,988 @@
+"""Geräte: Liste, Gerät mit Anschlüssen und Infos, anlegen, ein- und umbauen.
+
+Ein verknüpftes Gerät zeigt Modell, Seriennummer, Garantie und Betriebssystem aus dem IT-Bestand.
+Inventurnummer, Kaufdatum und Notiz von dort sieht nur, wer im IT-Bestand liest; dass das Gerät
+einer Person zugeordnet ist, steht hier nur als Hinweis ohne Namen. Die Verwaltungsadresse sieht
+nur, wer „Netz“ lesen darf.
+"""
+
+import uuid
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Annotated, Self
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from werkbank.core.bulk import MAX_IDS
+from werkbank.core.deps import DbDep
+from werkbank.core.people import oid_of, user_oids
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.xlsx import Cell, Sheet, download
+from werkbank.modules.inventory.api import STATUS_ACTIVE, HardwareCreate, new_hardware
+from werkbank.modules.inventory.models import (
+    InventoryHardware,
+    InventoryIssue,
+    InventoryIssueItem,
+    InventoryKind,
+    InventoryLoanItem,
+    InventoryMaker,
+    InventoryModel,
+    InventoryRoom,
+    InventoryWarranty,
+)
+from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.ips import HistoryOut, _note
+from werkbank.modules.network.models import NetHost, NetSubnet
+from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.subnets import Choice, Ref, ResponsibleOut, _like, find_positions
+from werkbank.modules.racks.catalog import Kind, ModelIn, fields_for, fill_model
+from werkbank.modules.racks.common import (
+    NETZ_ROLES,
+    ROOM_KINDS,
+    DbId,
+    Labels,
+    Reader,
+    RoomRef,
+    area_name,
+    audit,
+    audit_values,
+    check_area,
+    check_position,
+    conflict,
+    forbidden,
+    history,
+    invalid,
+    labels_for,
+    lock_racks,
+    log,
+    maintainer,
+    position_name,
+    rack_access,
+    refs,
+    request_ip,
+    room_refs,
+    touch,
+)
+from werkbank.modules.racks.models import (
+    KINDS,
+    PASSIVE,
+    SIDES,
+    UNITS_MAX,
+    Rack,
+    RackDevice,
+    RackField,
+    RackModel,
+    RackPort,
+    RackPortGroup,
+)
+from werkbank.modules.racks.places import check_place, sync_hardware_room, unassigned
+from werkbank.modules.racks.ports import (
+    GROUPS_MAX,
+    PortGroupIn,
+    PortGroupOut,
+    Side,
+    groups_of,
+    port_name,
+    set_groups,
+    text_of,
+)
+
+router = APIRouter(prefix="/api/racks")
+NAME_TAKEN = "Ein Gerät mit diesem Namen gibt es schon."
+
+
+# --- Lesen ------------------------------------------------------------------------------------
+
+
+class PlaceOut(BaseModel):
+    rack_id: int
+    rack: str
+    unit: int
+    side: str
+    room: RoomRef
+
+
+class DeviceOut(BaseModel):
+    id: int
+    name: str
+    kind: str
+    kind_text: str
+    model: str
+    units: int
+    half_depth: bool
+    place: PlaceOut | None
+    area: Ref | None
+    responsible: ResponsibleOut | None
+    maintenance_until: date | None
+    # Steht auch im IT-Bestand
+    linked: bool
+    hints: list[str]
+    can_edit: bool
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str
+    updated_by_oid: str | None
+
+
+class DevicesOut(BaseModel):
+    devices: list[DeviceOut]
+    areas: list[Ref]
+    own_areas: list[Ref]
+    without_area: bool
+    can_create: bool
+    can_manage: bool
+
+
+@dataclass
+class HardwareView:
+    """Was der IT-Bestand zu den verknüpften Geräten weiß."""
+
+    rows: dict[int, InventoryHardware] = field(default_factory=dict)
+    # verliehen oder für eine Ausgabe reserviert
+    busy: set[int] = field(default_factory=set)
+
+    def hints(self, device: RackDevice, room_id: int | None) -> list[str]:
+        row = self.rows.get(device.hardware_id or 0)
+        if row is None:
+            return []
+        if row.status != STATUS_ACTIVE:
+            return ["Im IT-Bestand ausgemustert."]
+        if row.position_id is not None or row.workplace_id is not None or row.id in self.busy:
+            return ["Im IT-Bestand inzwischen vergeben."]
+        if room_id is not None and row.room_id != room_id:
+            return ["Im IT-Bestand steht ein anderer Raum."]
+        return []
+
+
+def _hardware_view(db: Session, ids: set[int]) -> HardwareView:
+    if not ids:
+        return HardwareView()
+    rows = {
+        row.id: row
+        for row in db.scalars(select(InventoryHardware).where(InventoryHardware.id.in_(ids)))
+    }
+    loans = select(InventoryLoanItem.hardware_id).where(
+        InventoryLoanItem.hardware_id.in_(ids), InventoryLoanItem.returned_on.is_(None)
+    )
+    issues = (
+        select(InventoryIssueItem.hardware_id)
+        .join(InventoryIssue, InventoryIssue.id == InventoryIssueItem.issue_id)
+        .where(InventoryIssueItem.hardware_id.in_(ids), InventoryIssueItem.active)
+    )
+    return HardwareView(rows=rows, busy={*db.scalars(loans), *db.scalars(issues)})
+
+
+def _devices_out(
+    db: Session, rows: list[RackDevice], labels: Labels, oids: dict[uuid.UUID, str]
+) -> list[DeviceOut]:
+    racks = {row.id: row for row in db.scalars(select(Rack))}
+    rooms = room_refs(db)
+    view = _hardware_view(db, {row.hardware_id for row in rows if row.hardware_id})
+    out = []
+    for row in rows:
+        rack = racks.get(row.rack_id or 0)
+        place = (
+            PlaceOut(
+                rack_id=rack.id,
+                rack=rack.name,
+                unit=row.unit or 1,
+                side=row.side,
+                room=rooms[rack.room_id],
+            )
+            if rack
+            else None
+        )
+        out.append(
+            DeviceOut(
+                id=row.id,
+                name=row.name,
+                kind=row.kind,
+                kind_text=KINDS.get(row.kind, row.kind),
+                model=row.model,
+                units=row.units,
+                half_depth=row.half_depth,
+                place=place,
+                area=labels.area(row.area_id),
+                responsible=labels.responsible(row.position_id),
+                maintenance_until=row.maintenance_until,
+                linked=row.hardware_id is not None,
+                hints=view.hints(row, rack.room_id if rack else None),
+                can_edit=labels.access.may_edit(row.area_id),
+                created_at=row.created_at,
+                updated_at=row.updated_at,
+                updated_by=row.updated_by,
+                updated_by_oid=oid_of(oids, row.updated_by_id),
+            )
+        )
+    return out
+
+
+@router.get("/geraete")
+def list_devices(user: Reader, db: DbDep) -> DevicesOut:
+    rows = list(db.scalars(select(RackDevice).order_by(func.lower(RackDevice.name))))
+    labels = labels_for(db, user)
+    access = labels.access
+    oids = user_oids(db, [row.updated_by_id for row in rows])
+    return DevicesOut(
+        devices=_devices_out(db, rows, labels, oids),
+        areas=refs(access.areas),
+        own_areas=refs(access.choices()),
+        without_area=access.may_edit(None),
+        can_create=access.any,
+        can_manage=access.admin,
+    )
+
+
+class HardwareOut(BaseModel):
+    """Aus dem IT-Bestand, geändert wird es dort."""
+
+    id: int
+    label: str
+    maker_model: str
+    serial: str
+    warranty_until: date | None
+    os: str
+    # Nur mit Recht im IT-Bestand; sonst leer und ohne Link
+    link: str | None
+    inventory_no: str
+    purchased_on: date | None
+    note: str
+
+
+class AddressOut(BaseModel):
+    id: int
+    address: str
+    name: str
+    net_id: int
+
+
+class FieldValue(BaseModel):
+    id: int
+    name: str
+    type: str
+    value: str
+
+
+class DeviceDetailOut(BaseModel):
+    device: DeviceOut
+    # Leer bei passiven Geräten: weder Firmware noch Wartung oder Adresse
+    active: bool
+    serial: str
+    hardware: HardwareOut | None
+    note: str
+    firmware: str
+    firmware_on: date | None
+    # Verwaltungsadresse und weitere Adressen des Geräts (nur mit „Netz“)
+    address: AddressOut | None
+    addresses: list[AddressOut]
+    can_see_addresses: bool
+    fields: list[FieldValue]
+    ports: list[PortGroupOut]
+
+
+def _maker_model(db: Session, model_id: int | None) -> str:
+    row = db.execute(
+        select(InventoryMaker.name, InventoryModel.name)
+        .join(InventoryModel, InventoryModel.maker_id == InventoryMaker.id)
+        .where(InventoryModel.id == model_id)
+    ).first()
+    return f"{row[0]} {row[1]}" if row else ""
+
+
+def _hardware_label(row: InventoryHardware) -> str:
+    return row.hostname or row.name
+
+
+def _hardware_out(db: Session, hardware_id: int | None, inventory: bool) -> HardwareOut | None:
+    row = db.get(InventoryHardware, hardware_id) if hardware_id is not None else None
+    if row is None:
+        return None
+    warranty = db.get(InventoryWarranty, row.id)
+    return HardwareOut(
+        id=row.id,
+        label=_hardware_label(row),
+        maker_model=_maker_model(db, row.model_id),
+        serial=row.serial,
+        warranty_until=warranty.ends_on if warranty else None,
+        os=plain_text((row.ninja_facts or {}).get("os"), 120),
+        link=f"/bestand/hardware/{row.id}" if inventory else None,
+        inventory_no=(row.inventory_no or "") if inventory else "",
+        purchased_on=row.purchased_on if inventory else None,
+        note=row.note if inventory else "",
+    )
+
+
+def _address_out(row: NetHost) -> AddressOut:
+    return AddressOut(id=row.id, address=row.address, name=row.name, net_id=row.subnet_id)
+
+
+@router.get("/geraete/{device_id}")
+def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
+    row = _device(db, device_id)
+    labels = labels_for(db, user)
+    netz = user.has_any_role(*NETZ_ROLES)
+    host = db.get(NetHost, row.host_id) if netz and row.host_id is not None else None
+    others = (
+        [
+            item
+            for item in db.scalars(
+                select(NetHost).where(NetHost.hardware_id == row.hardware_id).order_by(NetHost.id)
+            )
+            if host is None or item.id != host.id
+        ]
+        if netz and row.hardware_id is not None
+        else []
+    )
+    return DeviceDetailOut(
+        device=_devices_out(db, [row], labels, user_oids(db, [row.updated_by_id]))[0],
+        active=row.kind not in PASSIVE,
+        serial=row.serial,
+        hardware=_hardware_out(db, row.hardware_id, labels.inventory),
+        note=row.note,
+        firmware=row.firmware,
+        firmware_on=row.firmware_on,
+        address=_address_out(host) if host else None,
+        addresses=[_address_out(item) for item in others],
+        can_see_addresses=netz,
+        fields=[
+            FieldValue(
+                id=item.id, name=item.name, type=item.type, value=row.fields.get(str(item.id), "")
+            )
+            for item in fields_for(db, row.kind)
+        ],
+        ports=groups_of(db, row.id),
+    )
+
+
+@router.get("/geraete/{device_id}/verlauf")
+def device_history(device_id: DbId, user: Reader, db: DbDep) -> list[HistoryOut]:
+    items = history(db, _device(db, device_id))
+    if not user.has_any_role(*NETZ_ROLES):
+        # Adressen sieht nur, wer „Netz“ lesen darf
+        for item in items:
+            item.changes = [change for change in item.changes if change.feld != ADDRESS]
+        items = [item for item in items if item.changes or item.action == "angelegt"]
+    return items
+
+
+class LinkedOut(BaseModel):
+    device_id: int
+    name: str
+    place: str
+
+
+@router.get("/hardware/{hardware_id}")
+def of_hardware(hardware_id: DbId, user: Reader, db: DbDep) -> LinkedOut | None:
+    """Eintrag zu einem Gerät aus dem IT-Bestand, für den Link auf dessen Seite."""
+    row = db.scalars(select(RackDevice).where(RackDevice.hardware_id == hardware_id)).first()
+    if row is None:
+        return None
+    return LinkedOut(device_id=row.id, name=row.name, place=place_text(db, row))
+
+
+# --- Auswahllisten ----------------------------------------------------------------------------
+
+
+Search = Annotated[str, Query(max_length=120)]
+
+
+@router.get("/auswahl/stellen")
+def position_choices(user: Reader, db: DbDep, q: Search = "") -> list[Choice]:
+    maintainer(db, user)
+    return find_positions(db, user, q)
+
+
+class HardwareChoice(Choice):
+    # Vorgeschlagene Vorlage, wenn das Modell im IT-Bestand zu einer gehört
+    model_id: int | None
+
+
+@router.get("/auswahl/hardware")
+def hardware_choices(user: Reader, db: DbDep, q: Search = "") -> list[HardwareChoice]:
+    """Freie Geräte aus dem IT-Bestand: aktiv, niemandem zugeordnet, nicht verliehen und noch in
+    keinem Eintrag hier. Erst ab zwei Zeichen, höchstens 20."""
+    maintainer(db, user)
+    text = plain_text(q, 120)
+    if len(text) < 2:
+        return []
+    pattern = _like(text)
+    lent = select(InventoryLoanItem.hardware_id).where(InventoryLoanItem.returned_on.is_(None))
+    reserved = select(InventoryIssueItem.hardware_id).where(InventoryIssueItem.active)
+    used = select(RackDevice.hardware_id).where(RackDevice.hardware_id.is_not(None))
+    models = {
+        row.inventory_model_id: row.id
+        for row in db.scalars(select(RackModel).where(RackModel.inventory_model_id.is_not(None)))
+    }
+    rows = db.execute(
+        select(InventoryHardware, InventoryModel.name, InventoryMaker.name)
+        .outerjoin(InventoryModel, InventoryModel.id == InventoryHardware.model_id)
+        .outerjoin(InventoryMaker, InventoryMaker.id == InventoryModel.maker_id)
+        .where(
+            InventoryHardware.status == STATUS_ACTIVE,
+            InventoryHardware.position_id.is_(None),
+            InventoryHardware.workplace_id.is_(None),
+            InventoryHardware.id.not_in(lent),
+            InventoryHardware.id.not_in(reserved),
+            InventoryHardware.id.not_in(used),
+            or_(
+                InventoryHardware.hostname.ilike(pattern, escape="\\"),
+                InventoryHardware.name.ilike(pattern, escape="\\"),
+                InventoryHardware.serial.ilike(pattern, escape="\\"),
+                InventoryModel.name.ilike(pattern, escape="\\"),
+            ),
+        )
+        .order_by(InventoryHardware.hostname, InventoryHardware.name, InventoryHardware.id)
+        .limit(20)
+    ).all()
+    return [
+        HardwareChoice(
+            id=row.id,
+            label=_hardware_label(row),
+            detail=" · ".join(
+                part
+                for part in (
+                    row.name if row.hostname else "",
+                    f"{maker} {model}" if model else "",
+                    row.serial,
+                )
+                if part
+            ),
+            model_id=models.get(row.model_id) if row.model_id is not None else None,
+        )
+        for row, model, maker in rows
+    ]
+
+
+@router.get("/auswahl/adressen")
+def address_choices(user: Reader, db: DbDep, q: Search = "") -> list[Choice]:
+    """Eingetragene Adressen aus „IP-Adressen“, nur mit dem Recht „Netz“."""
+    maintainer(db, user)
+    if not user.has_any_role(*NETZ_ROLES):
+        raise HTTPException(status_code=403, detail="Keine Berechtigung.")
+    text = plain_text(q, 120)
+    if len(text) < 2:
+        return []
+    pattern = _like(text)
+    return [
+        Choice(id=row.id, label=row.address, detail=f"{row.name} · {cidr}")
+        for row, cidr in db.execute(
+            select(NetHost, NetSubnet.cidr)
+            .join(NetSubnet, NetSubnet.id == NetHost.subnet_id)
+            .where(
+                or_(
+                    NetHost.address.ilike(pattern, escape="\\"),
+                    NetHost.name.ilike(pattern, escape="\\"),
+                )
+            )
+            .order_by(NetHost.name, NetHost.id)
+            .limit(20)
+        ).all()
+    ]
+
+
+@router.get("/auswahl/bestand-arten")
+def inventory_kinds(user: Reader, db: DbDep) -> list[Ref]:
+    """Hardware-Arten, um ein neues Gerät gleich im IT-Bestand anzulegen."""
+    if not user.has_any_role(Role.INVENTORY_EDITOR):
+        return []
+    return [
+        Ref(id=row.id, name=row.name)
+        for row in db.scalars(select(InventoryKind).order_by(func.lower(InventoryKind.name)))
+    ]
+
+
+# --- Werte für Verlauf und Audit --------------------------------------------------------------
+
+ADDRESS = "Verwaltungsadresse"
+
+
+def place_text(db: Session, row: RackDevice) -> str:
+    rack = db.get(Rack, row.rack_id) if row.rack_id is not None else None
+    if rack is None:
+        return "nicht eingebaut"
+    room = db.get(InventoryRoom, rack.room_id)
+    where = f"{room.name}, " if room else ""
+    return f"{where}Rack {rack.name}, HE {row.unit} {SIDES[row.side]}"
+
+
+def _date_text(value: date | None) -> str:
+    return value.strftime("%d.%m.%Y") if value else ""
+
+
+def device_values(db: Session, row: RackDevice) -> dict[str, str]:
+    host = db.get(NetHost, row.host_id) if row.host_id is not None else None
+    values = {
+        "Name": row.name,
+        "Art": KINDS.get(row.kind, row.kind),
+        "Modell": row.model,
+        "Größe": f"{row.units} HE, {'halbe' if row.half_depth else 'ganze'} Tiefe",
+        "Platz": place_text(db, row),
+        "Anschlüsse": text_of(db, row.id),
+        "Bereich": area_name(db, row.area_id),
+        "Zuständig": position_name(db, row.position_id),
+        # Namen von dort sieht nur, wer im IT-Bestand liest
+        "IT-Bestand": f"Gerät Nr. {row.hardware_id}" if row.hardware_id else "",
+        "Seriennummer": row.serial,
+        ADDRESS: host.address if host else "",
+        "Firmware": row.firmware,
+        "Wartung bis": _date_text(row.maintenance_until),
+        "Notiz": row.note[:200],
+    }
+    for item in fields_for(db):
+        if value := row.fields.get(str(item.id), ""):
+            values[item.name if item.name not in values else f"{item.name} (Feld)"] = value
+    return values
+
+
+def _changed(
+    db: Session,
+    request: Request,
+    user: CurrentUser,
+    row: RackDevice,
+    before: dict[str, str],
+    action: str = "geaendert",
+) -> dict[str, int]:
+    """Speichern mit Verlauf und Audit-Eintrag."""
+    touch(row, user)
+    _flush(db)
+    after = device_values(db, row)
+    log(db, user, row, before, after)
+    details = {"vorher": audit_values(before), "nachher": audit_values(after)}
+    ip = request_ip(request)
+    audit(db, user, ip, f"rack_geraet.{action}", "rack_geraet", row.id, details)
+    db.commit()
+    return {"id": row.id}
+
+
+def _flush(db: Session) -> None:
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        if "hardware_id" in str(exc.orig):
+            raise conflict("Dieses Gerät aus dem IT-Bestand ist hier schon eingetragen.") from None
+        raise conflict(NAME_TAKEN) from None
+
+
+def _device(db: Session, device_id: int) -> RackDevice:
+    row = db.get(RackDevice, device_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht.")
+    return row
+
+
+def own_device(db: Session, user: CurrentUser, device_id: int) -> tuple[RackDevice, NetAccess]:
+    """Gerät zum Ändern: gesperrt und nur, wenn die Person seinen Bereich pflegt."""
+    lock_racks(db)
+    row = db.get(RackDevice, device_id, with_for_update=True, populate_existing=True)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht.")
+    access = rack_access(db, user)
+    if not access.may_edit(row.area_id):
+        raise forbidden("Dieses Gerät")
+    return row, access
+
+
+# --- Anlegen und ändern -----------------------------------------------------------------------
+
+
+class PlaceIn(BaseModel):
+    rack_id: DbId
+    # Unterste Höheneinheit
+    unit: int = Field(ge=1, le=UNITS_MAX)
+    side: Side = "vorn"
+
+
+class DeviceBase(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    area_id: DbId | None = None
+    position_id: DbId | None = None
+    hardware_id: DbId | None = None
+    serial: str = Field(default="", max_length=80)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        text = plain_text(value, 80)
+        if not text:
+            raise ValueError("Bitte einen Namen eintragen.")
+        return text
+
+    @field_validator("serial")
+    @classmethod
+    def clean_serial(cls, value: str) -> str:
+        return plain_text(value, 80)
+
+
+class InventoryNew(BaseModel):
+    """Gleich im IT-Bestand mit anlegen (Hardware-Art von dort)."""
+
+    kind_id: DbId
+
+
+class DeviceCreate(DeviceBase):
+    # Vorlage: Art, Höhe, Tiefe und Anschlüsse kommen von ihr. Genau eins von beiden
+    model_id: DbId | None = None
+    new_model: ModelIn | None = None
+    inventory: InventoryNew | None = None
+    place: PlaceIn | None = None
+
+    @model_validator(mode="after")
+    def one_source(self) -> Self:
+        if (self.model_id is None) == (self.new_model is None):
+            raise ValueError("Bitte ein Modell wählen oder ein neues anlegen.")
+        if self.inventory is not None and self.hardware_id is not None:
+            raise ValueError("Das Gerät ist entweder neu oder schon im IT-Bestand.")
+        return self
+
+
+def _link(db: Session, row: RackDevice, hardware_id: int | None, serial: str) -> None:
+    """Verknüpfung zum IT-Bestand; ohne gilt die eigene Seriennummer."""
+    if hardware_id is not None and hardware_id != row.hardware_id:
+        hardware = db.get(
+            InventoryHardware, hardware_id, with_for_update=True, populate_existing=True
+        )
+        # Dieselbe Antwort für „gibt es nicht“ und „ist vergeben“: kein Ausfragen des Bestands
+        if hardware is None or not unassigned(db, hardware):
+            raise conflict("Dieses Gerät ist im IT-Bestand nicht frei.")
+        if db.scalars(select(RackDevice.id).where(RackDevice.hardware_id == hardware_id)).first():
+            raise conflict("Dieses Gerät aus dem IT-Bestand ist hier schon eingetragen.")
+    row.hardware_id = hardware_id
+    row.serial = "" if hardware_id is not None else serial
+
+
+def _put(db: Session, user: CurrentUser, row: RackDevice, place: PlaceIn | None) -> None:
+    """An seinen Platz setzen (oder ausbauen). In fremde Racks darf jedes eigene Gerät."""
+    if place is None:
+        row.rack_id = None
+        row.unit = None
+        return
+    rack = db.get(Rack, place.rack_id)
+    if rack is None:
+        raise conflict("Dieses Rack gibt es nicht mehr.")
+    check_place(db, rack, place.unit, row, place.side)
+    row.rack_id = rack.id
+    row.unit = place.unit
+    row.side = place.side
+    sync_hardware_room(db, user, row, rack)
+
+
+@router.post("/geraete")
+def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep) -> dict[str, int]:
+    lock_racks(db)
+    check_area(db, rack_access(db, user), body.area_id)
+    check_position(db, body.position_id)
+    if body.new_model is not None:
+        model = RackModel()
+        fill_model(db, model, body.new_model)
+        details: dict[str, object] = {"name": model.name, "art": model.kind}
+        ip = request_ip(request)
+        audit(db, user, ip, "rack_modell.angelegt", "rack_modell", model.id, details)
+    else:
+        found = db.get(RackModel, body.model_id)
+        if found is None:
+            raise conflict("Dieses Modell gibt es nicht mehr.")
+        model = found
+    row = RackDevice(
+        name=body.name,
+        kind=model.kind,
+        model=model.name,
+        units=model.units,
+        half_depth=model.half_depth,
+        side="vorn",
+        fields={},
+        area_id=body.area_id,
+        position_id=body.position_id,
+    )
+    if body.inventory is not None:
+        if not user.has_any_role(Role.INVENTORY_EDITOR):
+            raise HTTPException(
+                status_code=403, detail="Im IT-Bestand anlegen kann nur, wer ihn bearbeiten darf."
+            )
+        hardware = new_hardware(
+            db,
+            request,
+            user,
+            HardwareCreate(
+                kind_id=body.inventory.kind_id,
+                model_id=model.inventory_model_id,
+                name=model.name,
+                hostname=body.name,
+                serial=body.serial,
+            ),
+        )
+        row.hardware_id = hardware.id
+        row.serial = ""
+    else:
+        _link(db, row, body.hardware_id, body.serial)
+    touch(row, user)
+    with db.no_autoflush:
+        _put(db, user, row, body.place)
+    db.add(row)
+    _flush(db)
+    set_groups(db, row.id, [PortGroupIn(**item) for item in model.ports])
+    values = device_values(db, row)
+    log(db, user, row, None, values)
+    values_out = audit_values(values)
+    audit(db, user, request_ip(request), "rack_geraet.angelegt", "rack_geraet", row.id, values_out)
+    db.commit()
+    return {"id": row.id}
+
+
+class DeviceIn(DeviceBase):
+    kind: Kind
+    model: str = Field(default="", max_length=120)
+    units: int = Field(ge=1, le=UNITS_MAX)
+    half_depth: bool = False
+
+    @field_validator("model")
+    @classmethod
+    def clean_model(cls, value: str) -> str:
+        return plain_text(value, 120)
+
+
+@router.put("/geraete/{device_id}")
+def update_device(
+    request: Request, device_id: DbId, body: DeviceIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    row, access = own_device(db, user, device_id)
+    if body.area_id != row.area_id:
+        check_area(db, access, body.area_id)
+    check_position(db, body.position_id)
+    before = device_values(db, row)
+    linked = row.hardware_id
+    with db.no_autoflush:
+        _link(db, row, body.hardware_id, body.serial)
+        row.name = body.name
+        row.kind = body.kind
+        row.model = body.model
+        row.units = body.units
+        row.half_depth = body.half_depth
+        row.area_id = body.area_id
+        row.position_id = body.position_id
+        if row.rack_id is not None and row.unit is not None:
+            # Größer als vorher? Dann muss der Platz noch reichen
+            rack = db.get_one(Rack, row.rack_id)
+            check_place(db, rack, row.unit, row, row.side)
+            if row.hardware_id != linked:
+                sync_hardware_room(db, user, row, rack)
+    return _changed(db, request, user, row, before)
+
+
+class MoveIn(BaseModel):
+    # None: ausbauen
+    place: PlaceIn | None
+
+
+@router.put("/geraete/{device_id}/platz")
+def move_device(
+    request: Request, device_id: DbId, body: MoveIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    row, _ = own_device(db, user, device_id)
+    before = device_values(db, row)
+    with db.no_autoflush:
+        _put(db, user, row, body.place)
+    return _changed(db, request, user, row, before, "umgebaut" if body.place else "ausgebaut")
+
+
+class InfoIn(BaseModel):
+    firmware: str = Field(default="", max_length=80)
+    maintenance_until: date | None = None
+    note: str = Field(default="", max_length=4000)
+    # None: keine; ohne Recht „Netz“ bleibt die eingetragene
+    host_id: DbId | None = None
+    # Kennung des Felds → Wert
+    fields: dict[DbId, Annotated[str, Field(max_length=200)]] = Field(
+        default_factory=dict, max_length=100
+    )
+
+    @field_validator("firmware")
+    @classmethod
+    def clean_firmware(cls, value: str) -> str:
+        return plain_text(value, 80)
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value: str) -> str:
+        return _note(value, 4000)
+
+
+def _field_value(item: RackField, value: str) -> str:
+    text = plain_text(value, 200)
+    if text and item.type == "datum":
+        try:
+            return date.fromisoformat(text).isoformat()
+        except ValueError:
+            raise invalid(f"„{item.name}“ ist kein Datum.") from None
+    return text
+
+
+@router.put("/geraete/{device_id}/infos")
+def update_info(
+    request: Request, device_id: DbId, body: InfoIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    row, _ = own_device(db, user, device_id)
+    before = device_values(db, row)
+    active = row.kind not in PASSIVE
+    if not active and (body.firmware or body.maintenance_until or body.host_id):
+        raise invalid("Dieses Gerät hat weder Firmware noch Wartung oder Adresse.")
+    known = {item.id: item for item in fields_for(db, row.kind)}
+    if unknown := set(body.fields) - set(known):
+        raise conflict(f"Ein eigenes Feld gibt es nicht mehr (Nr. {min(unknown)}). Neu laden.")
+    if user.has_any_role(*NETZ_ROLES):
+        if body.host_id is not None and db.get(NetHost, body.host_id) is None:
+            raise conflict("Diese Adresse ist nicht mehr eingetragen.")
+        row.host_id = body.host_id
+    elif body.host_id not in (None, row.host_id):
+        raise HTTPException(
+            status_code=403, detail="Eine Adresse wählen kann nur, wer „Netz“ lesen darf."
+        )
+    if body.firmware != row.firmware:
+        row.firmware = body.firmware
+        row.firmware_on = now_utc().date() if body.firmware else None
+    row.maintenance_until = body.maintenance_until
+    row.note = body.note
+    values = dict(row.fields)
+    for key, value in body.fields.items():
+        values[str(key)] = _field_value(known[key], value)
+    row.fields = {key: value for key, value in values.items() if value}
+    return _changed(db, request, user, row, before)
+
+
+class PortsIn(BaseModel):
+    groups: list[PortGroupIn] = Field(max_length=GROUPS_MAX)
+
+
+@router.put("/geraete/{device_id}/anschluesse")
+def update_ports(
+    request: Request, device_id: DbId, body: PortsIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    row, _ = own_device(db, user, device_id)
+    before = device_values(db, row)
+    set_groups(db, row.id, body.groups)
+    return _changed(db, request, user, row, before)
+
+
+class LabelIn(BaseModel):
+    label: str = Field(default="", max_length=80)
+
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, value: str) -> str:
+        return plain_text(value, 80)
+
+
+@router.put("/anschluesse/{port_id}")
+def label_port(
+    request: Request, port_id: DbId, body: LabelIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    """Beschriftung eines Anschlusses, z. B. „Uplink“."""
+    found = db.execute(
+        select(RackPort, RackPortGroup)
+        .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+        .where(RackPort.id == port_id)
+    ).first()
+    if found is None:
+        raise HTTPException(status_code=404, detail="Diesen Anschluss gibt es nicht mehr.")
+    port, group = found
+    row, _ = own_device(db, user, group.device_id)
+    db.refresh(port)
+    key = f"Anschluss {port_name(group.prefix, port.number)}"
+    before, after = {key: port.label}, {key: body.label}
+    if before == after:
+        return {"id": port.id}
+    port.label = body.label
+    touch(row, user)
+    log(db, user, row, before, after)
+    details = {"geraet": row.name, "vorher": before, "nachher": after}
+    ip = request_ip(request)
+    audit(db, user, ip, "rack_geraet.beschriftet", "rack_geraet", row.id, details)
+    db.commit()
+    return {"id": port.id}
+
+
+@router.delete("/geraete/{device_id}")
+def delete_device(request: Request, device_id: DbId, user: Reader, db: DbDep) -> dict[str, bool]:
+    """Der Eintrag im IT-Bestand bleibt; hier geht das Gerät mit Anschlüssen und Verlauf."""
+    row, _ = own_device(db, user, device_id)
+    values = audit_values(device_values(db, row))
+    audit(db, user, request_ip(request), "rack_geraet.geloescht", "rack_geraet", row.id, values)
+    db.delete(row)
+    db.commit()
+    return {"deleted": True}
+
+
+# --- Excel ------------------------------------------------------------------------------------
+
+
+class ExportIn(BaseModel):
+    # None: alle
+    ids: list[DbId] | None = Field(default=None, max_length=MAX_IDS)
+
+
+@router.post("/geraete/export")
+def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
+    query = select(RackDevice).order_by(func.lower(RackDevice.name))
+    if body.ids is not None:
+        query = query.where(RackDevice.id.in_(set(body.ids)))
+    found = list(db.scalars(query))
+    by_id = {row.id: row for row in found}
+    view = _hardware_view(db, {row.hardware_id for row in found if row.hardware_id})
+    rows: list[list[Cell]] = [
+        [
+            "Gerät",
+            "Art",
+            "Modell",
+            "Standort",
+            "Raum",
+            "Art des Raums",
+            "Rack",
+            "HE",
+            "Seite",
+            "Höhe in HE",
+            "Bereich",
+            "Zuständig",
+            "Stelle",
+            "Seriennummer",
+            "Firmware",
+            "Wartung bis",
+            "Hinweise",
+            "Notiz",
+        ]
+    ]
+    for item in _devices_out(db, found, labels_for(db, user), {}):
+        row = by_id[item.id]
+        hardware = view.rows.get(row.hardware_id or 0)
+        place = item.place
+        rows.append(
+            [
+                item.name,
+                item.kind_text,
+                item.model or None,
+                place.room.site if place else None,
+                place.room.name if place else None,
+                ROOM_KINDS.get(place.room.kind) if place else None,
+                place.rack if place else None,
+                place.unit if place else None,
+                place.side if place else None,
+                item.units,
+                item.area.name if item.area else None,
+                (item.responsible.name or None) if item.responsible else None,
+                item.responsible.position if item.responsible else None,
+                (hardware.serial if hardware else row.serial) or None,
+                row.firmware or None,
+                row.maintenance_until,
+                " ".join(item.hints) or None,
+                row.note or None,
+            ]
+        )
+    ip = request_ip(request)
+    details = {"geraete": len(found)}
+    audit(db, user, ip, "rack_geraete.exportiert", "rack_geraet", "mehrere", details)
+    db.commit()
+    return download([Sheet(name="Geräte", rows=rows)], "geraete.xlsx")
