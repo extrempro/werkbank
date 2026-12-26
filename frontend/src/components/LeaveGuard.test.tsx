@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { navigate } from "../router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { navigate, withLeaveGuard } from "../router";
 import { useLeaveGuard } from "./LeaveGuard";
 
 function Page({ dirty }: { dirty: boolean }) {
@@ -42,6 +42,18 @@ describe("useLeaveGuard", () => {
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
+    unmount();
+  });
+
+  it("fragt nach „Verlassen“ nicht noch einmal über den Browser", () => {
+    const { unmount } = render(<Page dirty />);
+    const proceed = vi.fn();
+    act(() => withLeaveGuard(proceed));
+    fireEvent.click(screen.getByRole("button", { name: "Verlassen" }));
+    expect(proceed).toHaveBeenCalledTimes(1);
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
     unmount();
   });
 });
