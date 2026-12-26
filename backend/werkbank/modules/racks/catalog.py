@@ -22,6 +22,7 @@ from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import Ref
 from werkbank.modules.racks.common import (
     DbId,
+    HalfUnits,
     Reader,
     audit,
     conflict,
@@ -31,7 +32,7 @@ from werkbank.modules.racks.common import (
     rack_access,
     request_ip,
 )
-from werkbank.modules.racks.models import KINDS, UNITS_MAX, RackDevice, RackField, RackModel
+from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel
 from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, summary
 
 router = APIRouter(prefix="/api/racks")
@@ -66,7 +67,7 @@ class ModelOut(BaseModel):
     name: str
     kind: str
     kind_text: str
-    units: int
+    units: float
     half_depth: bool
     ports: list[PortGroupIn]
     ports_text: str
@@ -157,7 +158,7 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
 class ModelIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     kind: Kind
-    units: int = Field(default=1, ge=1, le=UNITS_MAX)
+    units: HalfUnits = 1
     half_depth: bool = False
     ports: list[PortGroupIn] = Field(default_factory=list, max_length=GROUPS_MAX)
     inventory_model_id: DbId | None = None

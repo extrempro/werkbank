@@ -2,9 +2,10 @@ import { UNITS_MAX, type Mounted, type PortGroup, type Side } from "./api";
 
 /** Ein Abschnitt der Rackansicht, von oben nach unten: Gerät oder zusammenhängend frei. */
 export interface Slot {
-  /** unterste und oberste Höheneinheit */
+  /** unterste Höheneinheit; 12,5 heißt: ab der oberen Hälfte von HE 12 */
   from: number;
-  to: number;
+  /** Höhe in Höheneinheiten, in halben Schritten */
+  units: number;
   device: Mounted | null;
   /** Auf der anderen Seite sitzt ein Gerät halber Tiefe; hier passt noch eins davon */
   behind: string | null;
@@ -20,10 +21,10 @@ export const visibleFrom = (device: Mounted, side: Side) =>
 /** Abschnitte eines Racks von einer Seite; freie Höheneinheiten nebeneinander gehören zusammen. */
 export function slotsOf(units: number, devices: readonly Mounted[], side: Side): Slot[] {
   const slots: Slot[] = [];
-  for (let unit = units; unit >= 1; unit -= 1) {
+  for (let unit = units + 0.5; unit >= 1; unit -= 0.5) {
     const device = devices.find((entry) => visibleFrom(entry, side) && covers(entry, unit));
     if (device) {
-      slots.push({ from: device.unit, to: unit, device, behind: null });
+      slots.push({ from: device.unit, units: device.units, device, behind: null });
       unit = device.unit;
       continue;
     }
@@ -31,8 +32,9 @@ export function slotsOf(units: number, devices: readonly Mounted[], side: Side):
     const last = slots.at(-1);
     if (last && !last.device && last.behind === behind) {
       last.from = unit;
+      last.units += 0.5;
     } else {
-      slots.push({ from: unit, to: unit, device: null, behind });
+      slots.push({ from: unit, units: 0.5, device: null, behind });
     }
   }
   return slots;
@@ -59,9 +61,9 @@ export function freeUnits(
         covers(device, unit) && (device.side === side || !device.half_depth || !size.half_depth),
     );
   const out: number[] = [];
-  for (let start = 1; start + size.units - 1 <= Math.min(units, UNITS_MAX); start += 1) {
+  for (let start = 1; start + size.units - 1 <= Math.min(units, UNITS_MAX); start += 0.5) {
     let fits = true;
-    for (let unit = start; unit < start + size.units; unit += 1) {
+    for (let unit = start; unit < start + size.units; unit += 0.5) {
       fits = fits && !blocked(unit);
     }
     if (fits) {
@@ -70,6 +72,33 @@ export function freeUnits(
   }
   return out;
 }
+
+/** Vorgeschlagen werden ganze Höheneinheiten; halbe nur, wo sonst nichts passt. */
+export function suggested(free: readonly number[]): number[] {
+  const whole = free.filter((unit) => Number.isInteger(unit));
+  return whole.length > 0 ? whole : [...free];
+}
+
+/** Unterste Höheneinheit für ein neues Gerät in einem freien Abschnitt */
+export function startIn({ from, units }: Pick<Slot, "from" | "units">): number {
+  const whole = Math.ceil(from);
+  return from + units - whole >= 1 ? whole : from;
+}
+
+/** Freier Platz am nächsten zum gewünschten, höchstens eine Höheneinheit daneben */
+export function nearest(free: readonly number[], wanted: number): number | null {
+  let best: number | null = null;
+  for (const unit of free) {
+    const distance = Math.abs(unit - wanted);
+    if (distance <= 1 && (best === null || distance < Math.abs(best - wanted))) {
+      best = unit;
+    }
+  }
+  return best;
+}
+
+/** „12“ oder „12,5“ */
+export const heText = (value: number) => String(value).replace(".", ",");
 
 /** Zahlen als Bereiche: „1 bis 4, 7“ */
 export function rangesText(values: readonly number[]): string {
@@ -82,12 +111,17 @@ export function rangesText(values: readonly number[]): string {
       ranges.push([value, value]);
     }
   }
-  return ranges.map(([from, to]) => (from === to ? String(from) : `${from} bis ${to}`)).join(", ");
+  return ranges
+    .map(([from, to]) => (from === to ? heText(from) : `${heText(from)} bis ${heText(to)}`))
+    .join(", ");
 }
 
-/** „HE 5“ oder „HE 5 bis 7“ */
-export const unitText = (from: number, to: number) =>
-  from === to ? `HE ${from}` : `HE ${from} bis ${to}`;
+/** „HE 5“, „HE 5 bis 7“ oder mit halben „HE 4,5 bis 5 (1,5 HE)“ */
+export function unitText(from: number, units: number): string {
+  const last = Math.ceil(from + units) - 1;
+  const text = last > from ? `HE ${heText(from)} bis ${last}` : `HE ${heText(from)}`;
+  return Number.isInteger(from) && Number.isInteger(units) ? text : `${text} (${heText(units)} HE)`;
+}
 
 /** Anschluss eines Patchfelds, der Reihe nach über alle Gruppen */
 export interface PanelPort {

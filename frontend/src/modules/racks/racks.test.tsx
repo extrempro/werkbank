@@ -17,8 +17,9 @@ import {
 } from "./api";
 import { DevicePage } from "./DevicePage";
 import { DevicesPage } from "./DevicesPage";
-import { freeUnits, rangesText, slotsOf } from "./layout";
+import { freeUnits, nearest, rangesText, slotsOf, startIn, suggested, unitText } from "./layout";
 import { ModelsPage } from "./ModelsPage";
+import { heOf } from "./parts";
 import { portInput, portProblems, portRows } from "./PortRows";
 import { RacksPage } from "./RacksPage";
 import { RoomPage } from "./RoomPage";
@@ -70,6 +71,7 @@ const server: Mounted = {
   units: 2,
   side: "vorn",
   half_depth: false,
+  can_edit: true,
 };
 const panel: Mounted = {
   id: 22,
@@ -80,6 +82,7 @@ const panel: Mounted = {
   units: 1,
   side: "hinten",
   half_depth: true,
+  can_edit: false,
 };
 const rights = {
   areas: [area],
@@ -260,7 +263,8 @@ afterEach(() => {
 describe("Plätze im Rack", () => {
   const text = (side: "vorn" | "hinten") =>
     slotsOf(10, [panel, server], side).map(
-      (slot) => `${slot.from}-${slot.to} ${slot.device?.name ?? slot.behind ?? "frei"}`,
+      (slot) =>
+        `${slot.from}-${slot.from + slot.units - 1} ${slot.device?.name ?? slot.behind ?? "frei"}`,
     );
 
   it("fasst freie Höheneinheiten zusammen und zeigt ganze Tiefe von beiden Seiten", () => {
@@ -273,7 +277,7 @@ describe("Plätze im Rack", () => {
   it("findet freie Plätze nach Größe, Tiefe und Seite", () => {
     const devices = [panel, server];
     const free = (units: number, half: boolean, side: "vorn" | "hinten", own?: number) =>
-      rangesText(freeUnits(10, devices, { units, half_depth: half }, side, own));
+      rangesText(suggested(freeUnits(10, devices, { units, half_depth: half }, side, own)));
     expect(free(1, false, "vorn")).toBe("1, 4 bis 9");
     // Halbe Tiefe passt vor das Patchfeld, aber nicht auf seine Seite
     expect(free(1, true, "vorn")).toBe("1, 4 bis 10");
@@ -282,6 +286,36 @@ describe("Plätze im Rack", () => {
     // Beim Umsetzen stört sich das Gerät nicht selbst
     expect(free(3, false, "vorn", 21)).toBe("1 bis 7");
     expect(free(11, false, "vorn")).toBe("");
+  });
+
+  it("rechnet mit halben Höheneinheiten", () => {
+    const strip: Mounted = { ...server, id: 24, name: "PDU-1", unit: 4.5, units: 1.5 };
+    const slots = slotsOf(6, [strip], "vorn");
+    expect(slots.map((slot) => unitText(slot.from, slot.units))).toEqual([
+      "HE 6",
+      "HE 4,5 bis 5 (1,5 HE)",
+      "HE 1 bis 4 (3,5 HE)",
+    ]);
+    const free = freeUnits(6, [strip], { units: 1, half_depth: false }, "vorn");
+    expect(free).toEqual([1, 1.5, 2, 2.5, 3, 3.5, 6]);
+    // Vorgeschlagen werden ganze; halbe nur, wo sonst nichts passt
+    expect(rangesText(suggested(free))).toBe("1 bis 3, 6");
+    expect(rangesText(suggested([3.5]))).toBe("3,5");
+    expect(unitText(12.5, 0.5)).toBe("HE 12,5 (0,5 HE)");
+    expect(startIn({ from: 4.5, units: 6.5 })).toBe(5);
+    expect(startIn({ from: 4.5, units: 1 })).toBe(4.5);
+    expect(startIn({ from: 4.5, units: 0.5 })).toBe(4.5);
+    expect(
+      ["12", "12,5", "12.5", "0,5", "12,3", "", "x", "61"].map((text) => heOf(text, 1)),
+    ).toEqual([12, 12.5, 12.5, undefined, undefined, undefined, undefined, undefined]);
+    expect(heOf("0,5", 0.5)).toBe(0.5);
+  });
+
+  it("rastet beim Ziehen auf dem nächsten freien Platz ein, aber nicht weit daneben", () => {
+    expect(nearest([1, 2, 6], 2.5)).toBe(2);
+    expect(nearest([1, 2, 6], 5)).toBe(6);
+    expect(nearest([1, 2, 6], 4)).toBeNull();
+    expect(nearest([], 4)).toBeNull();
   });
 
   it("liest Raum und Gerät aus der Adresse der Seite", () => {
@@ -396,6 +430,105 @@ describe("Raum mit Racks", () => {
     await screen.findByRole("link", { name: /server-01/ });
     expect(screen.queryByRole("button", { name: /frei/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /bearbeiten|anlegen/i })).toBeNull();
+  });
+
+  describe("Ziehen", () => {
+    const other: Rack = { ...rack, id: 12, name: "B2", used: 0, devices: 0 };
+    const both: RoomData = {
+      ...roomData,
+      racks: [...roomData.racks, { rack: other, devices: [] }],
+    };
+    const line = 24;
+    /** A1 steht links (0 bis 100), B2 rechts (200 bis 300); HE 10 beginnt oben bei 0 */
+    const layOut = () => {
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: Element,
+      ) {
+        const left = this.closest('[data-rack-rahmen="12"]') ? 200 : 0;
+        const he = Number((this as HTMLElement).dataset.he ?? 0);
+        const own = this.closest<HTMLElement>("[data-geraet]") ? 9 : he;
+        return own
+          ? new DOMRect(left, (10 - (he || 3)) * line, 100, he ? line : 2 * line)
+          : new DOMRect(left, 0, 100, 10 * line);
+      });
+    };
+    const point = (type: string, x: number, y: number, target: Element | Window = window) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+      });
+      Object.assign(event, { pointerId: 1, isPrimary: true, pointerType: "mouse" });
+      fireEvent(target, event);
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it("setzt in ein anderes Rack um und macht es rückgängig", async () => {
+      layOut();
+      const calls = serve({
+        "GET /api/racks/raum/5": both,
+        "PUT /api/racks/geraete/21/platz": { id: 21 },
+      });
+      render(<RoomPage id={5} />);
+      const link = await screen.findByRole("link", { name: /server-01/ });
+      point("pointerdown", 50, 7 * line + 5, link);
+      point("pointermove", 52, 7 * line + 6);
+      expect(document.querySelector(".rack-ghost")).toBeNull();
+      // Oberkante auf HE 6: das Gerät mit 2 HE sitzt dann ab HE 5
+      point("pointermove", 250, 4 * line + 5);
+      expect(document.querySelector(".rack-ghost")).toHaveTextContent("Rack B2, HE 5 bis 6");
+      expect(document.querySelectorAll(".rack-fit")).toHaveLength(2);
+      point("pointerup", 250, 4 * line + 5);
+      const button = await screen.findByRole("button", { name: "Rückgängig" });
+      const puts = () => calls.filter((call) => call.method === "PUT").map((call) => call.body);
+      const here = { rack_id: 11, unit: 2, side: "vorn" };
+      const there = { rack_id: 12, unit: 5, side: "vorn" };
+      expect(puts()).toEqual([{ place: there, before: here }]);
+      expect(screen.getByText("server-01 sitzt jetzt in Rack B2, HE 5 bis 6.")).toBeVisible();
+      fireEvent.click(button);
+      await screen.findByText("server-01 sitzt wieder in Rack A1, HE 2 bis 3.");
+      expect(puts()[1]).toEqual({ place: here, before: there });
+      expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+      await waitFor(() => expect(screen.getByRole("link", { name: /server-01/ })).toHaveFocus());
+    });
+
+    it("bricht mit Esc ab, speichert nichts am alten Platz und neben den Racks", async () => {
+      layOut();
+      const calls = serve({ "GET /api/racks/raum/5": both });
+      render(<RoomPage id={5} />);
+      const link = await screen.findByRole("link", { name: /server-01/ });
+      const from = 7 * line + 5;
+      point("pointerdown", 50, from, link);
+      point("pointermove", 250, 4 * line);
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(document.querySelector(".rack-ghost")).toBeNull();
+      point("pointerup", 250, 4 * line);
+      point("pointerdown", 50, from, link);
+      point("pointermove", 60, from);
+      point("pointerup", 60, from);
+      point("pointerdown", 50, from, link);
+      point("pointermove", 150, from);
+      expect(document.querySelector(".rack-ghost")).toHaveTextContent("Hier ist kein Platz");
+      point("pointerup", 150, from);
+      expect(sent(calls, "PUT")).toBeUndefined();
+    });
+
+    it("lässt fremde Geräte, wo sie sind", async () => {
+      serve({
+        "GET /api/racks/raum/5": {
+          ...both,
+          racks: [{ rack, devices: [{ ...server, can_edit: false }] }],
+        },
+      });
+      render(<RoomPage id={5} />);
+      const link = await screen.findByRole("link", { name: /server-01/ });
+      expect(document.querySelector(".rack-grip")).toBeNull();
+      expect(screen.queryByText(/Zum Umsetzen ein Gerät ziehen/)).toBeNull();
+      point("pointerdown", 50, 50, link);
+      point("pointermove", 50, 150);
+      expect(document.querySelector(".rack-ghost")).toBeNull();
+    });
   });
 
   it("legt auf einem freien Platz ein Gerät an", async () => {

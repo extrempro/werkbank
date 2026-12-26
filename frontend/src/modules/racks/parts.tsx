@@ -5,7 +5,7 @@ import { Field, problemFor, type Problem } from "../../components/Field";
 import { PersonName } from "../../components/PersonName";
 import { PositionField } from "../network/SubnetForms";
 import type { ChoiceItem, Ref, SubnetResponsible } from "../network/subnetsApi";
-import { ROOM_KINDS, searchPositions, type Rights, type TechRoom } from "./api";
+import { ROOM_KINDS, searchPositions, UNITS_MAX, type Rights, type TechRoom } from "./api";
 
 export const racks = (count: number) => (count === 1 ? "1 Rack" : `${count} Racks`);
 export const geraete = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
@@ -142,6 +142,7 @@ export function TextField({
   required = false,
   wide = false,
   numeric = false,
+  decimal = false,
   problems = [],
 }: {
   label: string;
@@ -154,6 +155,8 @@ export function TextField({
   required?: boolean;
   wide?: boolean;
   numeric?: boolean;
+  /** Zahl mit Komma, für halbe Höheneinheiten */
+  decimal?: boolean;
   problems?: Problem[];
 }) {
   return (
@@ -170,7 +173,7 @@ export function TextField({
         <input
           {...control}
           type="text"
-          inputMode={numeric ? "numeric" : undefined}
+          inputMode={decimal ? "decimal" : numeric ? "numeric" : undefined}
           value={value}
           maxLength={max}
           autoComplete="off"
@@ -214,4 +217,11 @@ export function countOf(text: string, max: number): number | undefined {
   const clean = text.trim();
   const value = Number(clean);
   return /^\d{1,3}$/.test(clean) && value >= 1 && value <= max ? value : undefined;
+}
+
+/** Höheneinheiten in halben Schritten, „12“ oder „12,5“; undefined, wenn der Text keine ist. */
+export function heOf(text: string, min: number): number | undefined {
+  const clean = text.trim().replace(",", ".");
+  const value = Number(clean);
+  return /^\d{1,2}(\.[05])?$/.test(clean) && value >= min && value <= UNITS_MAX ? value : undefined;
 }

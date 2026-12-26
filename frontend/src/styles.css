@@ -15357,6 +15357,10 @@ input[type="file"] {
   overflow-wrap: anywhere;
 }
 
+.feedback-action {
+  flex: 0 0 auto;
+}
+
 .feedback-close {
   flex: 0 0 auto;
   width: 44px;
@@ -27617,7 +27621,7 @@ button.net-tile:hover {
 .rack-units,
 .rack-slots {
   display: grid;
-  grid-auto-rows: var(--rack-zeile);
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -27625,12 +27629,24 @@ button.net-tile:hover {
 
 .rack-units {
   font-size: 0.75rem;
-  line-height: var(--rack-zeile);
+  line-height: 1;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
+/* Zeilen je halbe Höheneinheit setzt RackDrawing */
+.rack-units span {
+  grid-row: span 2;
+  align-self: center;
+}
+
+.rack-inner {
+  position: relative;
+  min-width: 0;
+}
+
 .rack-slots li {
+  grid-column: 1;
   display: flex;
   min-width: 0;
   padding: 1px 0;
@@ -27691,6 +27707,81 @@ button.net-tile:hover {
   background: #fff;
 }
 
+/* Ziehen: freie Plätze leuchten auf, das Ziel ist eine feste Fläche mit Text */
+.rack-grip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  margin-left: calc(-1 * var(--abstand-1));
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.rack-grip + .rack-device-name {
+  flex: 1 1 auto;
+}
+
+.rack-slots li[data-gezogen] {
+  opacity: 0.45;
+}
+
+.rack-places {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rack-fit,
+.rack-target {
+  grid-column: 1;
+  min-width: 0;
+  margin: 1px 0;
+  border-radius: 4px;
+}
+
+.rack-fit {
+  border: 2px solid #8fd3a6;
+  background: rgb(143 211 166 / 18%);
+}
+
+.rack-target {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--abstand-2);
+  border: 2px solid #171a1f;
+  background: #8fd3a6;
+  color: #171a1f;
+  font-weight: 700;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.rack-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  display: grid;
+  max-width: 16rem;
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 1px solid #171a1f;
+  border-radius: 8px;
+  background: #fff;
+  color: #171a1f;
+  font-size: 0.85rem;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 30%);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+body.rack-zieht,
+body.rack-zieht * {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .rack-free {
   border: 1px dashed var(--farbe-kopf-knopf-rand);
   background: none;
@@ -27714,6 +27805,12 @@ button.rack-free:hover {
 @media (pointer: coarse) {
   .rack-frame {
     --rack-zeile: 32px;
+  }
+
+  .rack-grip {
+    justify-content: center;
+    min-width: 32px;
+    margin-left: calc(-1 * var(--abstand-2));
   }
 }
 

@@ -18,7 +18,7 @@ from werkbank.modules.inventory.api import (
 )
 from werkbank.modules.inventory.models import InventoryHardware, InventoryRoom
 from werkbank.modules.inventory.places import room_place
-from werkbank.modules.racks.common import conflict
+from werkbank.modules.racks.common import conflict, he_text
 from werkbank.modules.racks.models import SIDES, Rack, RackDevice
 
 
@@ -28,30 +28,37 @@ def place_text(db: Session, row: RackDevice) -> str:
         return "nicht eingebaut"
     room = db.get(InventoryRoom, rack.room_id)
     where = f"{room.name}, " if room else ""
-    return f"{where}Rack {rack.name}, HE {row.unit} {SIDES[row.side]}"
+    return f"{where}Rack {rack.name}, HE {he_text(row.unit or 0)} {SIDES[row.side]}"
 
 
-def _span(device: RackDevice) -> range:
+def _span(device: RackDevice) -> tuple[float, float]:
+    """Von (einschließlich) bis (ausschließlich): HE 12 reicht von 12 bis 13."""
     start = device.unit or 0
-    return range(start, start + device.units)
+    return start, start + device.units
 
 
-def used_units(devices: Iterable[RackDevice]) -> int:
-    return len({unit for device in devices for unit in _span(device)})
+def used_units(devices: Iterable[RackDevice]) -> float:
+    """Belegte Höheneinheiten; Geräte vorn und hinten auf gleicher Höhe zählen einmal."""
+    halves: set[int] = set()
+    for device in devices:
+        start, end = _span(device)
+        halves.update(range(int(start * 2), int(end * 2)))
+    return len(halves) / 2
 
 
-def top_units(devices: Iterable[RackDevice]) -> int:
-    """Höchste belegte Höheneinheit (0: leer)."""
-    return max((_span(device).stop - 1 for device in devices), default=0)
+def top_units(devices: Iterable[RackDevice]) -> float:
+    """So hoch ist das Rack belegt (0: leer)."""
+    return max((_span(device)[1] - 1 for device in devices), default=0)
 
 
 def in_the_way(
-    devices: Iterable[RackDevice], unit: int, units: int, side: str, half: bool
+    devices: Iterable[RackDevice], unit: float, units: float, side: str, half: bool
 ) -> RackDevice | None:
     """Gerät, das den Platz ganz oder zum Teil belegt. Zwei Geräte halber Tiefe teilen sich eine
     Höheneinheit, wenn eins vorn und eins hinten sitzt."""
     for device in devices:
-        if unit > _span(device).stop - 1 or _span(device).start > unit + units - 1:
+        start, end = _span(device)
+        if unit >= end or start >= unit + units:
             continue
         if half and device.half_depth and device.side != side:
             continue
@@ -59,7 +66,7 @@ def in_the_way(
     return None
 
 
-def check_place(db: Session, rack: Rack, unit: int, device: RackDevice, side: str) -> None:
+def check_place(db: Session, rack: Rack, unit: float, device: RackDevice, side: str) -> None:
     """Passt das Gerät an diesen Platz? `lock_racks` hält der Aufrufer."""
     if unit < 1 or unit + device.units - 1 > rack.units:
         raise conflict(
@@ -70,7 +77,7 @@ def check_place(db: Session, rack: Rack, unit: int, device: RackDevice, side: st
     )
     other = in_the_way(others, unit, device.units, side, device.half_depth)
     if other is not None:
-        raise conflict(f"Kein Platz: Dort sitzt {other.name} (ab HE {other.unit}).")
+        raise conflict(f"Kein Platz: Dort sitzt {other.name} (ab HE {he_text(other.unit or 0)}).")
 
 
 def unassigned(db: Session, row: InventoryHardware) -> bool:

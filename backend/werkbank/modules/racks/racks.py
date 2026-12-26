@@ -1,6 +1,7 @@
 """Racks: Übersicht, Raumansicht, Grundriss ohne Personen, anlegen und ändern."""
 
 from datetime import datetime
+from math import ceil
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -41,6 +42,7 @@ from werkbank.modules.racks.common import (
     check_position,
     conflict,
     forbidden,
+    he_number,
     history,
     invalid,
     labels_for,
@@ -67,7 +69,7 @@ class RackOut(BaseModel):
     room: RoomRef
     units: int
     # Höheneinheiten, in denen vorn oder hinten etwas sitzt
-    used: int
+    used: float
     devices: int
     note: str
     area: Ref | None
@@ -161,10 +163,11 @@ class MountedOut(BaseModel):
     name: str
     kind: str
     kind_text: str
-    unit: int
-    units: int
+    unit: float
+    units: float
     side: str
     half_depth: bool
+    can_edit: bool
 
 
 class RackView(BaseModel):
@@ -206,6 +209,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
                         units=device.units,
                         side=device.side,
                         half_depth=device.half_depth,
+                        can_edit=labels.access.may_edit(device.area_id),
                     )
                     for device in devices.get(rack.id, [])
                 ],
@@ -456,7 +460,7 @@ def update_rack(
     check_position(db, body.position_id)
     devices = _devices(db, [row.id]).get(row.id, [])
     if body.units < top_units(devices):
-        raise conflict(f"In Höheneinheit {top_units(devices)} sitzt noch ein Gerät.")
+        raise conflict(f"In Höheneinheit {ceil(top_units(devices))} sitzt noch ein Gerät.")
     if moved and (count := cables_leaving(db, [device.id for device in devices])):
         raise conflict(
             f"Von Geräten in diesem Rack {'führt' if count == 1 else 'führen'} noch {count} Kabel "
@@ -548,7 +552,7 @@ def export_racks(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
                 rack.room.floor,
                 rack.room.site,
                 rack.units,
-                rack.used,
+                he_number(rack.used),
                 rack.devices,
                 rack.area.name if rack.area else None,
                 (rack.responsible.name or None) if rack.responsible else None,

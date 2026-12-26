@@ -20,7 +20,6 @@ import {
   fetchInventoryKinds,
   fetchRacks,
   searchHardware,
-  UNITS_MAX,
   type Catalog,
   type HardwareItem,
   type RacksData,
@@ -28,7 +27,8 @@ import {
 } from "./api";
 import { ModelFields, modelDraft, modelInput, modelProblems } from "./ModelFields";
 import { MountFields, mountInput, mountProblems, useFreeUnits, type Mount } from "./MountFields";
-import { countOf, OwnerFields, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
+import { heOf, OwnerFields, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
+import { heText } from "./layout";
 
 /** Vorgewählter Platz aus der Rackansicht */
 export interface Preset {
@@ -103,7 +103,7 @@ function LoadedForm({
   const [serial, setSerial] = useState("");
   const [mount, setMount] = useState<Mount>({
     rack: preset ? String(preset.rack) : "",
-    unit: preset?.unit ? String(preset.unit) : null,
+    unit: preset?.unit ? heText(preset.unit) : null,
     side: preset?.side ?? "vorn",
   });
   const [owner, setOwner] = useState(() => ownerOf(null, data));
@@ -123,7 +123,7 @@ function LoadedForm({
     JSON.stringify(owner),
   ]);
   const chosen = catalog.models.find((entry) => String(entry.id) === model);
-  const height = countOf(draft.units, UNITS_MAX);
+  const height = heOf(draft.units, 0.5);
   const size = fresh
     ? height === undefined
       ? null
@@ -288,7 +288,7 @@ function LoadedForm({
           options={catalog.models.map((entry) => ({
             id: entry.id,
             label: entry.name,
-            detail: [`${entry.kind_text}, ${entry.units} HE`, entry.ports_text]
+            detail: [`${entry.kind_text}, ${heText(entry.units)} HE`, entry.ports_text]
               .filter(Boolean)
               .join(" · "),
           }))}

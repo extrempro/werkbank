@@ -20,13 +20,14 @@ import { BulkBar } from "./BulkBar";
 import { DeviceCreateForm } from "./DeviceCreateForm";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { Responsible, roomPlace } from "./parts";
+import { heText } from "./layout";
 
 type Sort = "name" | "ort" | "wartung" | "eingetragen";
 type Group = "keine" | "art" | "raum" | "rack" | "bereich" | "zustaendig";
 
 const placeKey = (device: Device) =>
   device.place
-    ? `${roomPlace(device.place.room)} ${device.place.room.name} ${device.place.rack} ${String(99 - device.place.unit).padStart(2, "0")}`
+    ? `${roomPlace(device.place.room)} ${device.place.room.name} ${device.place.rack} ${String((99 - device.place.unit) * 2).padStart(3, "0")}`
     : "￿";
 const SORTS: SortDef<Device, Sort>[] = [
   {
@@ -83,7 +84,7 @@ const GROUPS: GroupDef<Device, Group>[] = [
 
 /** „Rack A1, HE 5 hinten“ */
 export function placeText(place: NonNullable<Device["place"]>): string {
-  return `Rack ${place.rack}, HE ${place.unit}${place.side === "hinten" ? " hinten" : ""}`;
+  return `Rack ${place.rack}, HE ${heText(place.unit)}${place.side === "hinten" ? " hinten" : ""}`;
 }
 
 /** IT-Bestand › Racks › Rack-Geräte: Liste, eine Zeile öffnet das Gerät selbst. */

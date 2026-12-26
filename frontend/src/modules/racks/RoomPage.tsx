@@ -19,9 +19,11 @@ import {
   fetchRackHistory,
   fetchRacks,
   fetchRoom,
+  moveDevice,
   ROOM_KINDS,
   roomPath,
   runPath,
+  type Mounted,
   type Rack,
   type RackFloor,
   type RacksData,
@@ -29,9 +31,10 @@ import {
   type Side,
 } from "./api";
 import { DeviceCreateForm, type Preset } from "./DeviceCreateForm";
-import { visibleFrom } from "./layout";
+import { heText, unitText, visibleFrom } from "./layout";
 import { racks, Responsible, roomLabel, roomPlace } from "./parts";
-import { RackDrawing } from "./RackDrawing";
+import { DragLabel, RackDrawing } from "./RackDrawing";
+import { useRackDrag, type Target } from "./rackDrag";
 import { RackForm } from "./RackForm";
 
 /** Grundriss der Etage nur mit den Technikräumen; ein Raum darin führt zu seinen Racks. */
@@ -107,6 +110,43 @@ export function RoomPage({ id }: { id: number }) {
   const device = Number(useSearchParam("geraet")) || null;
   const focusRack = Number(useSearchParam("rack")) || null;
   const view = useRef<HTMLDivElement>(null);
+  const moving = useRef(false);
+  const refocus = useRef<number | null>(null);
+
+  /** Gezogenes Gerät umsetzen, danach „Rückgängig“ anbieten. Die Seite, vorn oder hinten, bleibt. */
+  function move(moved: Mounted, from: Target, to: Target, undo = false) {
+    if (moving.current) {
+      return;
+    }
+    moving.current = true;
+    const rack = data?.racks.find((entry) => entry.rack.id === to.rack)?.rack.name ?? "";
+    const place = ({ rack: rack_id, unit }: Target) => ({ rack_id, unit, side: moved.side });
+    moveDevice(moved.id, place(to), place(from))
+      .then(
+        () => {
+          const where = `Rack ${rack}, ${unitText(to.unit, moved.units)}`;
+          setMessage({
+            kind: "status",
+            text: `${moved.name} sitzt ${undo ? "wieder" : "jetzt"} in ${where}.`,
+            action: undo
+              ? undefined
+              : { label: "Rückgängig", onClick: () => move(moved, to, from, true) },
+          });
+          // „Rückgängig“ verschwindet mit der Meldung: Der Fokus geht danach zum Gerät
+          refocus.current = undo ? moved.id : null;
+        },
+        (problem: unknown) =>
+          setMessage({
+            kind: "alert",
+            text: errorText(problem, `${moved.name} ließ sich nicht umsetzen.`),
+          }),
+      )
+      .finally(() => {
+        moving.current = false;
+        setRound((current) => current + 1);
+      });
+  }
+  const { drag, start } = useRackDrag(data?.racks ?? [], move);
 
   useEffect(() => {
     let active = true;
@@ -125,6 +165,15 @@ export function RoomPage({ id }: { id: number }) {
       active = false;
     };
   }, [id, round]);
+
+  useEffect(() => {
+    if (refocus.current !== null) {
+      view.current
+        ?.querySelector<HTMLElement>(`[data-geraet="${refocus.current}"] a`)
+        ?.focus({ preventScroll: true });
+      refocus.current = null;
+    }
+  }, [data]);
 
   // Räume und Bereiche brauchen nur die Fenster für das Rack
   const rackForm = selected === "neu" || selected.startsWith("rack-");
@@ -260,6 +309,11 @@ export function RoomPage({ id }: { id: number }) {
               ]}
               onChange={setPicked}
             />
+            {data.racks.some((entry) => entry.devices.some((row) => row.can_edit)) && (
+              <p className="small">
+                Zum Umsetzen ein Gerät ziehen, auch in ein anderes Rack hier im Raum.
+              </p>
+            )}
           </div>
           <div ref={view} className="rack-row">
             {data.racks.map((entry) => {
@@ -286,7 +340,7 @@ export function RoomPage({ id }: { id: number }) {
                     )}
                   </div>
                   <p className="small">
-                    {rack.used} von {rack.units} HE belegt
+                    {heText(rack.used)} von {rack.units} HE belegt
                     {rack.area && ` · Bereich ${rack.area.name}`}
                   </p>
                   {rack.responsible && (
@@ -299,6 +353,8 @@ export function RoomPage({ id }: { id: number }) {
                     view={entry}
                     side={side}
                     highlighted={device}
+                    drag={drag}
+                    onGrab={(event, moved) => start(event, moved, rack.id)}
                     onFree={
                       data.can_create
                         ? (unit) => {
@@ -414,6 +470,7 @@ export function RoomPage({ id }: { id: number }) {
           }}
         />
       )}
+      {drag && <DragLabel drag={drag} racks={data.racks} />}
       {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>

@@ -495,7 +495,7 @@ export const HELP = {
   },
   "racks.he": {
     term: "Höheneinheit (HE)",
-    text: "So wird die Höhe im Rack gezählt, 1 HE sind rund 4,5 cm. Unten im Rack ist HE 1.",
+    text: "So wird die Höhe im Rack gezählt, 1 HE sind rund 4,5 cm, unten ist HE 1. Halbe gehen auch: 12,5 heißt ab der oberen Hälfte von HE 12.",
     topic: ["it-bestand", "racks"],
   },
   "racks.bereich": {

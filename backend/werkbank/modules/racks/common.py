@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -41,7 +41,7 @@ from werkbank.modules.network.subnets import (
     _person_text,
     _position_text,
 )
-from werkbank.modules.racks.models import Rack, RackDevice, RackHistory
+from werkbank.modules.racks.models import UNITS_MAX, Rack, RackDevice, RackHistory
 
 MODULE = "racks"
 RACK_ROLES = (Role.RACKS_READER, Role.RACKS_EDITOR, Role.RACKS_ADMIN)
@@ -51,6 +51,30 @@ Reader = Annotated[CurrentUser, Depends(require_roles(*RACK_ROLES))]
 DbId = Annotated[int, Field(ge=1, le=MAX_DB_ID)]
 FOREIGN = "gehört nicht zu deinen Bereichen"
 HISTORY_TEXT = 1000
+
+
+def _half_step(value: float) -> float:
+    if value * 2 != int(value * 2):
+        raise ValueError("Höheneinheiten gehen nur in halben Schritten.")
+    return value
+
+
+# Höheneinheiten in halben Schritten; `1.5` lässt sich als Gleitkommazahl genau darstellen
+HalfUnits = Annotated[
+    float, Field(ge=0.5, le=UNITS_MAX, allow_inf_nan=False), AfterValidator(_half_step)
+]
+
+
+def he_number(value: float) -> int | float:
+    """Ganze Höheneinheiten ohne Nachkommastelle, z. B. für Excel"""
+    return int(value) if value == int(value) else value
+
+
+def he_text(value: float) -> str:
+    """„12“ oder „12,5“"""
+    return str(he_number(value)).replace(".", ",")
+
+
 ROOM_KINDS: dict[str, str] = {"serverraum": "Serverraum", "verteiler": "Etagenverteiler"}
 
 # Einbauen und Umbauen nacheinander, damit nie zwei Geräte auf demselben Platz sitzen

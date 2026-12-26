@@ -73,11 +73,12 @@ export interface Mounted {
   name: string;
   kind: string;
   kind_text: string;
-  /** unterste Höheneinheit */
+  /** unterste Höheneinheit, in halben Schritten */
   unit: number;
   units: number;
   side: Side;
   half_depth: boolean;
+  can_edit: boolean;
 }
 
 export interface RackView {
@@ -451,8 +452,9 @@ export const fetchDeviceHistory = (id: number) => getJson<NetHistory[]>(`${DEVIC
 export const createDevice = (input: DeviceCreate): Saved => postJson(DEVICES, input);
 export const updateDevice = (id: number, input: DeviceInput): Saved =>
   putJson(`${DEVICES}/${id}`, input);
-export const moveDevice = (id: number, place: PlaceInput | null): Saved =>
-  putJson(`${DEVICES}/${id}/platz`, { place });
+/** Mit `before` lehnt der Server ab, wenn das Gerät dort inzwischen nicht mehr sitzt. */
+export const moveDevice = (id: number, place: PlaceInput | null, before?: PlaceInput): Saved =>
+  putJson(`${DEVICES}/${id}/platz`, { place, before });
 export const updateInfo = (id: number, input: InfoInput): Saved =>
   putJson(`${DEVICES}/${id}/infos`, input);
 export const updatePorts = (id: number, groups: PortGroupInput[]): Saved =>

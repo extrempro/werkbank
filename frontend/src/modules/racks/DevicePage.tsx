@@ -31,6 +31,7 @@ import { DeviceForm, InfoForm, LabelForm, MoveForm, pluggedPorts, PortsForm } fr
 import { placeText } from "./DevicesPage";
 import { Hints, Responsible, roomLabel, roomPlace } from "./parts";
 import { WayPanel } from "./WayPanel";
+import { heText } from "./layout";
 
 /** Paare übereinander: 1 oben, 2 darunter, wie bei Switches mit zwei Reihen */
 function columnsOf(group: PortGroup): Port[][] {
@@ -341,7 +342,7 @@ export function DevicePage({ id }: { id: number }) {
             {place ? `${roomLabel(place.room)}, ${roomPlace(place.room)}` : "–"}
           </Fact>
           <Fact label="Größe" info={<InfoTip term="racks.he" />}>
-            {device.units} HE, {device.half_depth ? "halbe" : "ganze"} Tiefe
+            {heText(device.units)} HE, {device.half_depth ? "halbe" : "ganze"} Tiefe
           </Fact>
           <Fact label="Zuständig">
             <Responsible value={device.responsible} links />

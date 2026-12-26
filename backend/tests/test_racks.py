@@ -32,7 +32,7 @@ from werkbank.modules.inventory.models import (
 from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.network.models import NetArea, NetHost, NetSubnet
 from werkbank.modules.racks.bulk_api import move_position
-from werkbank.modules.racks.common import lock_racks
+from werkbank.modules.racks.common import he_text, lock_racks
 from werkbank.modules.racks.devices import ROOM_DIFFERS
 from werkbank.modules.racks.models import (
     Rack,
@@ -62,7 +62,7 @@ def test_levels() -> None:
 
 
 def test_places() -> None:
-    def device(unit: int, units: int, side: str, half: bool) -> RackDevice:
+    def device(unit: float, units: float, side: str, half: bool) -> RackDevice:
         return RackDevice(name=f"{unit}", unit=unit, units=units, side=side, half_depth=half)
 
     full = device(10, 2, "vorn", False)
@@ -77,6 +77,22 @@ def test_places() -> None:
     assert in_the_way(rows, 5, 1, "hinten", True) is None
     assert in_the_way(rows, 5, 1, "vorn", True) is front
     assert in_the_way(rows, 5, 1, "hinten", False) is front
+
+
+def test_half_units() -> None:
+    def device(unit: float, units: float) -> RackDevice:
+        return RackDevice(name=f"{unit}", unit=unit, units=units, side="vorn", half_depth=False)
+
+    low, high = device(4, 1.5), device(5.5, 0.5)
+    rows = [low, high]
+    # Beide teilen sich HE 5: unten der Rest des einen, oben das andere
+    assert used_units(rows) == 2 and top_units(rows) == 5
+    assert in_the_way([low], 5.5, 0.5, "vorn", False) is None
+    assert in_the_way(rows, 5, 1, "vorn", False) is low
+    assert in_the_way(rows, 5.5, 1, "vorn", False) is high
+    assert in_the_way(rows, 6, 1, "vorn", False) is None
+    assert top_units([device(5, 1.5)]) == 5.5
+    assert [he_text(value) for value in (12, 12.0, 12.5)] == ["12", "12", "12,5"]
 
 
 # --- mit Datenbank --------------------------------------------------------------------------
@@ -300,6 +316,49 @@ def test_racks_only_in_technical_rooms(world: World) -> None:
     world.send("delete", f"/rack/{rack}")
     world.send("put", server, {**room, "kind": ""})
     world.send("delete", server)
+
+
+@pytest.mark.db
+def test_half_heights(world: World) -> None:
+    world.login(ADMIN)
+    rack = world.rack(units=10)
+    body = {"name": f"{PREFIX} Leiste", "kind": "leiste", "units": 1.5}
+    model = world.send("post", "/modelle", body)["id"]
+    for wrong in (0, 0.25, 1.3, 60.5, "1,5"):
+        world.send("post", "/modelle", {**body, "name": f"{PREFIX} X", "units": wrong}, 422)
+    place = {"rack_id": rack, "unit": 2.5}
+    device = world.device("PDU-1", model_id=model, place=place)
+    # HE 2 ist unten halb frei, HE 4 beginnt frei
+    half = world.device("BL-1", kind="leiste", place={"rack_id": rack, "unit": 4})
+    text = world.send("post", "/geraete", {"name": "X", "model_id": model, "place": place}, 409)
+    assert "HE 2,5" in text["detail"]
+    for unit in (0.5, 2.3, None):
+        world.send("put", f"/geraete/{half}/platz", {"place": {**place, "unit": unit}}, 422)
+    size = {"name": "BL-1", "kind": "leiste", "units": 0.5}
+    world.send("put", f"/geraete/{half}", size)
+    world.send("put", f"/geraete/{half}/platz", {"place": {**place, "unit": 2}})
+    world.send("put", f"/geraete/{half}/platz", {"place": {**place, "unit": 10.5}})
+    # „Rückgängig“ überschreibt nicht, was inzwischen jemand anderes geändert hat
+    stale = {"place": {**place, "unit": 8}, "before": {**place, "unit": 2}}
+    world.send("put", f"/geraete/{half}/platz", stale, 409)
+    again = {"place": {**place, "unit": 10.5}, "before": {**place, "unit": 10.5}}
+    world.send("put", f"/geraete/{half}/platz", again)
+    room = world.send("get", f"/raum/{world.rooms['Server']}")
+    [view] = room["racks"]
+    assert view["rack"]["used"] == 2
+    assert [(d["name"], d["unit"], d["units"]) for d in view["devices"]] == [
+        ("BL-1", 10.5, 0.5),
+        ("PDU-1", 2.5, 1.5),
+    ]
+    assert all(d["can_edit"] for d in view["devices"])
+    # Ein halb belegtes HE 10 zählt beim Verkleinern
+    shorter = {"room_id": world.rooms["Server"], "name": "A1", "units": 9}
+    assert "Höheneinheit 10 " in world.send("put", f"/rack/{rack}", shorter, 409)["detail"]
+    history = str(world.send("get", f"/geraete/{device}/verlauf"))
+    assert "HE 2,5" in history and "1,5 HE" in history
+    world.login(READER, "rack-leser")
+    [view] = world.send("get", f"/raum/{world.rooms['Server']}")["racks"]
+    assert not any(d["can_edit"] for d in view["devices"])
 
 
 @pytest.mark.db

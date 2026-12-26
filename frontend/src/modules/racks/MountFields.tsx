@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { problemFor, type Problem } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
-import { fetchRoom, UNITS_MAX, type PlaceInput, type Rack, type RackView, type Side } from "./api";
-import { freeUnits, rangesText, type Size } from "./layout";
-import { countOf, TextField } from "./parts";
+import { fetchRoom, type PlaceInput, type Rack, type RackView, type Side } from "./api";
+import { freeUnits, heText, rangesText, suggested, type Size } from "./layout";
+import { heOf, TextField } from "./parts";
 
 export interface Mount {
   rack: string;
@@ -47,13 +47,13 @@ export function useFreeUnits(
 
 /** Eingetragene oder vorgeschlagene Höheneinheit */
 export const unitOf = (mount: Mount, free: number[] | null) =>
-  mount.unit ?? String(free?.[0] ?? "");
+  mount.unit ?? (free?.length ? heText(suggested(free)[0]!) : "");
 
 export function mountProblems(mount: Mount, free: number[] | null, required = false): Problem[] {
   if (!mount.rack) {
     return required ? [{ id: "platz-rack", label: "Rack", text: "Wähl ein Rack." }] : [];
   }
-  const unit = countOf(unitOf(mount, free), UNITS_MAX);
+  const unit = heOf(unitOf(mount, free), 1);
   if (unit === undefined) {
     return [
       {
@@ -62,7 +62,7 @@ export function mountProblems(mount: Mount, free: number[] | null, required = fa
         text:
           free?.length === 0
             ? "In diesem Rack ist kein passender Platz mehr frei."
-            : "Trag die unterste Höheneinheit als Zahl ein.",
+            : "Trag die unterste Höheneinheit ein, zum Beispiel 12 oder 12,5.",
       },
     ];
   }
@@ -73,7 +73,7 @@ export function mountProblems(mount: Mount, free: number[] | null, required = fa
 
 export function mountInput(mount: Mount, free: number[] | null): PlaceInput | null {
   return mount.rack
-    ? { rack_id: Number(mount.rack), unit: Number(unitOf(mount, free)), side: mount.side }
+    ? { rack_id: Number(mount.rack), unit: heOf(unitOf(mount, free), 1) ?? 0, side: mount.side }
     : null;
 }
 
@@ -118,15 +118,15 @@ export function MountFields({
             label="Unterste Höheneinheit"
             id="platz-he"
             required
-            numeric
-            max={2}
+            decimal
+            max={4}
             info={<InfoTip term="racks.he" />}
             hint={
               free === null
                 ? "Gezählt wird von unten."
                 : free.length === 0
                   ? "Für diese Größe ist kein Platz frei."
-                  : `Frei für diese Größe: ${rangesText(free)}.`
+                  : `Frei für diese Größe: ${rangesText(suggested(free))}.`
             }
             value={unitOf(mount, free)}
             onChange={(unit) => onChange({ ...mount, unit })}

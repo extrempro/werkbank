@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.333.0",
+    date: "2026-12-26",
+    summary: "Zieh Geräte im Rack einfach an ihren neuen Platz.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "In der Rackansicht ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Freie Plätze leuchten dabei auf.",
+          "Verzogen? In der Meldung steht „Rückgängig“. Die Kabel bleiben beim Ziehen stecken.",
+          "Mit dem Finger ziehst du am Griff links am Gerät. „Umsetzen“ am Gerät gibt es weiterhin, auch für andere Räume.",
+          "Geräte dürfen jetzt auf halben Höheneinheiten sitzen, zum Beispiel ab 12,5, und 0,5 oder 1,5 HE hoch sein.",
+        ],
+        images: [
+          {
+            file: "0.333.0-ziehen-vorher.webp",
+            label: "Vorher",
+            alt: "Zwei Racks nebeneinander mit Geräten und freien Plätzen",
+          },
+          {
+            file: "0.333.0-ziehen-nachher.webp",
+            label: "Nachher",
+            alt: "Ein Server wird vom linken in das rechte Rack gezogen: freie Plätze sind grün umrandet, am Ziel steht „HE 17“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.332.0",
     date: "2026-12-26",
     summary: "Klick einen Anschluss an und du siehst, wohin er führt.",

@@ -34,6 +34,7 @@ from werkbank.modules.racks.common import (
     RoomRef,
     audit,
     conflict,
+    he_text,
     invalid,
     lock_racks,
     log,
@@ -129,7 +130,9 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
         return RunEnd(
             device_id=device.id,
             device=device.name,
-            place=f"Rack {rack.name}, HE {device.unit}" if rack else "nicht eingebaut",
+            place=f"Rack {rack.name}, HE {he_text(device.unit or 0)}"
+            if rack
+            else "nicht eingebaut",
             room=rooms.get(rack.room_id) if rack else None,
         )
 
@@ -209,7 +212,7 @@ def list_panels(user: Reader, db: DbDep) -> list[PanelOut]:
         PanelOut(
             id=device.id,
             name=device.name,
-            place=f"Rack {rack.name}, HE {device.unit}",
+            place=f"Rack {rack.name}, HE {he_text(device.unit or 0)}",
             room=rooms[rack.room_id].name,
             site=rooms[rack.room_id].site,
             free=int(free),

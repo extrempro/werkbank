@@ -751,6 +751,18 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.333.0: halbe Höheneinheiten und Ziehen im Rack)
+
+Neu: Höhe und Platz in halben Schritten, Geräte in der Rackansicht ziehen mit „Rückgängig“. Berührte sicherheitskritische Pfade: Migration 0172, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen und im Browser gegen eine Testinstanz mit erfundenen Daten.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P279 | „Rückgängig“ überschrieb ohne Hinweis, wenn inzwischen jemand anderes das Gerät umgesetzt hatte (V2.3). Rechte und freie Plätze blieben geprüft, der Verlauf vollständig. | niedrig | ✅ vor dem Merge behoben: Der bisherige Platz geht mit, bei Abweichung 409; `test_half_heights` |
+| P280 | Zahlenfelder nehmen auch `true` oder „1.5“ als Text an; der umgewandelte Wert durchläuft alle Grenzen. | Info | so belassen, keine Folge |
+| P281 | Umsetzen auf denselben Platz schreibt einen Audit-Eintrag ohne Unterschied. | Info | so belassen; die Oberfläche sendet das nicht |
+
+**Ohne Fund geprüft:** alle Rollen und fremde Bereiche; CSRF; 1500 zufällige Umbauten gegen ein eigenes Vergleichsmodell ohne Überschneidung; Grenzwerte wie NaN, Unendlich und Viertelschritte; 40 Runden gleichzeitiges Belegen; Verlauf und Audit; Formeln im Excel-Export; Namen als HTML in Rackansicht, gezogenem Etikett und Meldung; Migration vor und zurück. **Nicht geprüft:** Mehrfachaktion im Hintergrund ab 500 Einträgen, verknüpfte Geräte unter Last, Ziehen mit dem Finger durch den Prüfer (eigener Test vorhanden). Zurück auf 0171 rundet halbe Werte; vorher eine Sicherung anlegen.
+
 ## Nachprüfung vom 26.12.2026 (0.332.0: Kabel und Strecken)
 
 Neu: Kabel zwischen Anschlüssen, Strecken zwischen Patchfeldern, Weg eines Anschlusses; der Raum im IT-Bestand ändert sich beim Einbauen nur noch mit `Bestand.Editor`. Berührte sicherheitskritische Pfade: `main.py` (zwei Router), Migration 0171, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen gegen eine Testinstanz mit erfundenen Daten.

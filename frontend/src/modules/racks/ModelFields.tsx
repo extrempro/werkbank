@@ -3,7 +3,8 @@ import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { Field } from "../../components/Field";
 import { UNITS_MAX, type Catalog, type ModelInput, type RackModel } from "./api";
-import { countOf, TextField } from "./parts";
+import { heText } from "./layout";
+import { heOf, TextField } from "./parts";
 import { portInput, portProblems, PortRows, portRows, type PortRow } from "./PortRows";
 
 export interface ModelDraft {
@@ -15,10 +16,12 @@ export interface ModelDraft {
   inventory: string;
 }
 
+export const HEIGHT_ERROR = `Trag die Höhe von 0,5 bis ${UNITS_MAX} ein, in halben Schritten.`;
+
 export const modelDraft = (model: RackModel | null): ModelDraft => ({
   name: model?.name ?? "",
   kind: model?.kind ?? "server",
-  units: String(model?.units ?? 1),
+  units: heText(model?.units ?? 1),
   half: model?.half_depth ?? false,
   ports: portRows(model?.ports ?? []),
   inventory: String(model?.inventory_model?.id ?? ""),
@@ -29,11 +32,11 @@ export function modelProblems(draft: ModelDraft): Problem[] {
   if (draft.name.trim() === "") {
     found.push({ id: "modell-name", label: "Modell", text: "Gib dem Modell einen Namen." });
   }
-  if (countOf(draft.units, UNITS_MAX) === undefined) {
+  if (heOf(draft.units, 0.5) === undefined) {
     found.push({
       id: "modell-hoehe",
       label: "Höhe",
-      text: `Trag die Höhe von 1 bis ${UNITS_MAX} Höheneinheiten ein.`,
+      text: HEIGHT_ERROR,
     });
   }
   return [...found, ...portProblems(draft.ports)];
@@ -42,7 +45,7 @@ export function modelProblems(draft: ModelDraft): Problem[] {
 export const modelInput = (draft: ModelDraft): ModelInput => ({
   name: draft.name.trim(),
   kind: draft.kind,
-  units: countOf(draft.units, UNITS_MAX) ?? 0,
+  units: heOf(draft.units, 0.5) ?? 0,
   half_depth: draft.half,
   ports: portInput(draft.ports).map((group) => ({ ...group, id: null })),
   inventory_model_id: draft.inventory ? Number(draft.inventory) : null,
@@ -68,8 +71,8 @@ export function SizeFields({
         label="Höhe in Höheneinheiten"
         id="modell-hoehe"
         required
-        numeric
-        max={2}
+        decimal
+        max={4}
         info={<InfoTip term="racks.he" />}
         value={units}
         onChange={onUnits}

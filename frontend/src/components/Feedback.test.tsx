@@ -1,7 +1,13 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Feedback, FEEDBACK_SECONDS, liftAboveBars, type FeedbackMessage } from "./Feedback";
+import {
+  Feedback,
+  FEEDBACK_ACTION_SECONDS,
+  FEEDBACK_SECONDS,
+  liftAboveBars,
+  type FeedbackMessage,
+} from "./Feedback";
 
 afterEach(() => {
   cleanup();
@@ -96,6 +102,18 @@ describe("Feedback", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Konnte nicht gespeichert werden.");
     fireEvent.click(screen.getByRole("button", { name: "Meldung schließen" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("bietet einen Knopf an und lässt dafür mehr Zeit", () => {
+    vi.useFakeTimers();
+    const undo = vi.fn();
+    const action = { label: "Rückgängig", onClick: undo };
+    render(<Host initial={{ kind: "status", text: "Umgesetzt.", action }} />);
+    act(() => vi.advanceTimersByTime(FEEDBACK_SECONDS * 1000));
+    fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    expect(undo).toHaveBeenCalledOnce();
+    act(() => vi.advanceTimersByTime(FEEDBACK_ACTION_SECONDS * 1000));
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("zeigt nichts ohne Meldung", () => {

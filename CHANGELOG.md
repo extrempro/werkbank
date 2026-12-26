@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.333.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks:** Geräte in der Rackansicht ziehen, auch in ein anderes Rack im selben Raum (`modules/racks/rackDrag.ts`). Freie Plätze leuchten auf, „Rückgängig“ steht in der Meldung; `Feedback` kann dafür einen Knopf zeigen.
+- Halbe Höheneinheiten: Geräte dürfen z. B. bei HE 12,5 beginnen und 0,5 oder 1,5 HE hoch sein (Migration 0172). Vorgeschlagen werden weiter ganze.
+
+### Geändert
+
+- `PUT /api/racks/geraete/{id}/platz` nimmt mit `before` den bisherigen Platz entgegen und lehnt ab (409), wenn das Gerät dort nicht mehr sitzt.
+
 ## [0.332.0] – 2026-12-26
 
 ### Hinzugefügt

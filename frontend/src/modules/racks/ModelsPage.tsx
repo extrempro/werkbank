@@ -26,6 +26,7 @@ import {
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { ModelFields, modelDraft, modelInput, modelProblems } from "./ModelFields";
 import { geraete, TextField } from "./parts";
+import { heText } from "./layout";
 
 type Sort = "name" | "hoehe";
 type Group = "art" | "keine";
@@ -346,7 +347,8 @@ export function ModelsPage() {
             {
               label: "Größe",
               sort: "hoehe",
-              cell: (entry) => `${entry.units} HE, ${entry.half_depth ? "halbe" : "ganze"} Tiefe`,
+              cell: (entry) =>
+                `${heText(entry.units)} HE, ${entry.half_depth ? "halbe" : "ganze"} Tiefe`,
             },
             {
               label: "Anschlüsse",
