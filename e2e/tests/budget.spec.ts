@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   BASE_URL,
   chooseFilter,
@@ -10,6 +10,10 @@ import {
   chooseView,
   expectSelectionBarBelowList,
 } from "./helpers";
+import { test } from "./shared";
+
+// Das Schema der internen Rechnungsnummer gilt für alle Rechnungen dieser Datei.
+test.use({ shared: "budget-rechnungen" });
 
 const ORIGIN = new URL(BASE_URL).origin;
 
@@ -273,7 +277,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     `Beispiel Partner ${number}`,
   );
   await invoiceForm
-    .getByRole("textbox", { name: /^Rechnungsnummer/ })
+    .getByRole("textbox", { name: /^Interne Rechnungsnummer/ })
     .fill(`RE-${number}`);
   await invoiceForm
     .getByLabel(/^Rechnungsdatum/)
@@ -803,7 +807,7 @@ test("Rechnung aus einem Posten und aus der Auswahl erfassen", async ({
   await expect(question).toBeVisible();
   await expectNoA11yViolations(page);
   await question.getByRole("button", { name: "Abbrechen" }).click();
-  await form.getByLabel(/^Rechnungsnummer/).fill(`RE-${suffix}`);
+  await form.getByLabel(/^Interne Rechnungsnummer/).fill(`RE-${suffix}`);
   await form
     .getByLabel(/^Rechnungsdatum/)
     .fill(new Date().toISOString().slice(0, 10));
@@ -862,7 +866,7 @@ test("Rechnungen im Blatt prüfen und nacheinander buchen", async ({ page }) => 
   for (const number of ["A", "B"]) {
     await create("invoices", {
       invoicer_id: partner.id,
-      number: `${number}-${suffix}`,
+      internal_number: `${number}-${suffix}`,
       invoice_date: new Date().toISOString().slice(0, 10),
       lines: [{ item_id: item.id, net_cents: 100_000, tax_rate_bp: 1900 }],
     });
@@ -971,8 +975,8 @@ test("Liegengebliebene Belege: je Posten eine Rechnung erfassen", async ({
     .getByLabel("Rechnungsdatum für alle")
     .fill(new Date().toISOString().slice(0, 10));
   await page.getByRole("button", { name: "Für alle übernehmen" }).click();
-  await first.getByLabel(/^Rechnungsnummer/).fill(`D-${suffix}`);
-  await second.getByLabel(/^Rechnungsnummer/).fill(`H-${suffix}`);
+  await first.getByLabel(/^Interne Rechnungsnummer/).fill(`D-${suffix}`);
+  await second.getByLabel(/^Interne Rechnungsnummer/).fill(`H-${suffix}`);
   await page.getByRole("button", { name: "2 Rechnungen erfassen" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("werden erfasst");
@@ -987,7 +991,7 @@ test("Liegengebliebene Belege: je Posten eine Rechnung erfassen", async ({
 
   // Dieselbe Nummer noch einmal: die Zeile bleibt mit Grund stehen.
   await page.goto(`/budget/rechnungen/erfassen?posten=${items[0].id}`);
-  await first.getByLabel(/^Rechnungsnummer/).fill(`D-${suffix}`);
+  await first.getByLabel(/^Interne Rechnungsnummer/).fill(`D-${suffix}`);
   await first
     .getByLabel(/^Rechnungsdatum/)
     .fill(new Date().toISOString().slice(0, 10));
@@ -995,7 +999,7 @@ test("Liegengebliebene Belege: je Posten eine Rechnung erfassen", async ({
   await expect(first.getByLabel(/^Betrag brutto/)).toHaveValue("");
   await first.getByLabel(/^Betrag brutto/).fill("10");
   await page.getByRole("button", { name: "Rechnung erfassen" }).click();
-  await expect(first.getByText(/gibt es schon/)).toBeVisible();
+  await expect(first.getByText(/ist schon vergeben/)).toBeVisible();
 });
 
 test("Mehrere Rechnungen buchen, exportieren und löschen", async ({
@@ -1042,7 +1046,7 @@ test("Mehrere Rechnungen buchen, exportieren und löschen", async ({
     const created = await itPage.request.post("/api/budget/invoices", {
       data: {
         invoicer_id: partner.id,
-        number,
+        internal_number: number,
         invoice_date: `${settings.current_year}-02-10`,
         lines: [{ item_id: item.id, net_cents: 10_000, tax_rate_bp: 1900 }],
       },
@@ -1317,4 +1321,58 @@ test("Spaltenbreiten ändern und in der Trefferzeile zurücksetzen", async ({
   await expectNoA11yViolations(page);
   await reset.click();
   await expect(reset).toHaveCount(0);
+});
+
+test("Interne Rechnungsnummer: Schema festlegen und beim Erfassen prüfen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Budget.Manager"], "Bea Budget");
+  const headers = { Origin: ORIGIN };
+  const suffix = `${Date.now()}`.slice(-6);
+  const partner = await (
+    await page.request.post("/api/budget/partners", {
+      data: { name: `Nummernpartner ${suffix}` },
+      headers,
+    })
+  ).json();
+  try {
+    await page.goto("/budget/einstellungen");
+    await page.getByLabel("Aufbau der Nummer prüfen").check();
+    await page.getByLabel("Vorsatz").fill(`N${suffix}`);
+    await page.getByLabel("Trennzeichen").selectOption("/");
+    await expect(page.getByText(/^So sieht eine Nummer aus/)).toContainText(
+      `N${suffix}/`,
+    );
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Schema speichern" }).click();
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "Das Schema ist gespeichert" }),
+    ).toBeInViewport();
+
+    await page.goto("/budget/rechnungen");
+    await page.getByRole("button", { name: "Rechnung erfassen" }).click();
+    const form = page.getByRole("dialog", { name: "Rechnung erfassen" });
+    await pickFromList(form, /^Rechnungssteller/, partner.name);
+    const internal = form.getByRole("textbox", {
+      name: /^Interne Rechnungsnummer/,
+    });
+    await internal.fill(`n${suffix} 27 129`);
+    await expect(form.getByText(/^Passt nicht zum Schema/)).toBeVisible();
+    await expectNoA11yViolations(page);
+    await form
+      .getByRole("button", { name: `N${suffix}/27/00129 übernehmen` })
+      .click();
+    await expect(internal).toHaveValue(`N${suffix}/27/00129`);
+    await expect(
+      form.getByText("Passt zum Schema und ist noch frei."),
+    ).toBeVisible();
+  } finally {
+    // Das Schema gilt für alle; andere Tests erfassen Rechnungen ohne eins.
+    await page.request.put("/api/budget/settings/invoice-number", {
+      data: { format: null },
+      headers,
+    });
+  }
 });

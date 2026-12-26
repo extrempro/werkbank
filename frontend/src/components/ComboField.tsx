@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { errorText } from "../api";
 import { useFloating } from "./floating";
+import { useSettled } from "./useSettled";
 
 export interface ComboItem {
   id: number | string;
@@ -13,16 +14,6 @@ export interface ComboResult<T extends ComboItem = ComboItem> {
   items: T[];
   /** Zahl aller Treffer (kann größer sein als `items`) */
   total: number;
-}
-
-/** Wartet kurz nach der letzten Eingabe, bevor gesucht wird. */
-function useSettled<T>(value: T, delay = 200): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(value), delay);
-    return () => window.clearTimeout(timer);
-  }, [value, delay]);
-  return settled;
 }
 
 export interface ComboFieldProps<T extends ComboItem> {

@@ -9,6 +9,7 @@ import {
   deleteItem,
   formatBudgetDay,
   formatEuro,
+  invoiceLabel,
   formatRate,
   freeCents,
   PLAN_TYPE_LABELS,
@@ -252,7 +253,7 @@ export function ItemSheet({
                   Abgeschlossen durch{" "}
                   {closing ? (
                     <Link to={invoicePath(closing.invoice.id, year)}>
-                      Rechnung {closing.invoice.number}
+                      Rechnung {invoiceLabel(closing.invoice)}
                     </Link>
                   ) : (
                     "eine Rechnung"
@@ -286,7 +287,7 @@ export function ItemSheet({
               {lines.map(({ invoice, line }) => (
                 <li key={line.id}>
                   <span>
-                    <Link to={invoicePath(invoice.id, year)}>{invoice.number}</Link>
+                    <Link to={invoicePath(invoice.id, year)}>{invoiceLabel(invoice)}</Link>
                     <span className="small budget-muted tenant-part">
                       {formatBudgetDay(invoice.invoice_date)} ·{" "}
                       {invoice.status === "gebucht" ? "gebucht" : "zu prüfen"}
@@ -294,7 +295,7 @@ export function ItemSheet({
                   </span>
                   <span className="betrag">{formatEuro(line.gross_cents)}</span>
                   {invoice.doc_name !== null ? (
-                    <PdfLink invoiceId={invoice.id} number={invoice.number} small />
+                    <PdfLink invoiceId={invoice.id} number={invoiceLabel(invoice)} small />
                   ) : (
                     <span className="small budget-muted">ohne Beleg</span>
                   )}

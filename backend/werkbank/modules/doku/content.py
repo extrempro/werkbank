@@ -7,6 +7,7 @@ oder ausgeliefert.
 
 import json
 import re
+from datetime import date
 from typing import Any
 
 from werkbank.core.hidden_chars import strip_direction
@@ -108,6 +109,20 @@ def _valid_vault_items(value: object) -> bool:
     return True
 
 
+# Datum im Text: nur der Tag, wie ihn der Kalender im Browser liefert
+DAY = re.compile(r"(?:19|2[0-9])[0-9]{2}-[0-9]{2}-[0-9]{2}")
+
+
+def _valid_day(value: object) -> bool:
+    if not isinstance(value, str) or DAY.fullmatch(value) is None:
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
 def _opt_id(value: object) -> bool:
     return value is None or (
         isinstance(value, int) and not isinstance(value, bool) and 0 < value < 2**31
@@ -142,6 +157,7 @@ _NODES: dict[str, dict[str, Any]] = {
         # Nur ASCII-Ziffern ohne führende Null (isdigit nähme auch hochgestellte und breite)
         "id": lambda v: isinstance(v, str) and REF_ID.fullmatch(v) is not None,
     },
+    "date": {"day": _valid_day},
     "liveBlock": {
         "kind": lambda v: v in LIVE_KINDS,
         "area": _opt_id,
@@ -300,6 +316,11 @@ class _Walker:
             raise ContentError("Verweis oder Live-Baustein ohne Art.")
         if kind == "werkbankRef" and "id" not in attrs:
             raise ContentError("Verweis ohne Kennung.")
+        if kind == "date":
+            if "day" not in attrs:
+                raise ContentError("Datum ohne Tag.")
+            # In der Suche so zu finden, wie es auf der Seite steht
+            self.text.append(date.fromisoformat(attrs["day"]).strftime("%d.%m.%Y"))
         if kind == "bitwarden":
             # Namen und Hinweise sind über die Suche zu finden
             for item in vault_items(attrs.get("items", "[]")):

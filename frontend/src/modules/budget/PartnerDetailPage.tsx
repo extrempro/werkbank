@@ -17,6 +17,7 @@ import {
   deletePartner,
   formatBudgetDay,
   formatEuro,
+  invoiceLabel,
   mergePartner,
   partnerRoles,
   STATUS_LABELS,
@@ -266,7 +267,7 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
                 {detail.invoices.map((entry) => (
                   <li key={entry.id}>
                     <span>
-                      {formatBudgetDay(entry.invoice_date)} · {entry.number}
+                      {formatBudgetDay(entry.invoice_date)} · {invoiceLabel(entry)}
                       <span className="budget-muted budget-line">
                         {entry.lines
                           .map(

@@ -282,7 +282,7 @@ def _budget_entries(db: Session, user: CurrentUser, since: datetime) -> list[Cat
                 at=invoices[0][0].created_at,
                 items=[
                     CatchupItem(
-                        title=f"Rechnung {invoice.number} von {partner}"
+                        title=f"Rechnung {invoice.label} von {partner}"
                         + (" · gebucht" if invoice.status == "gebucht" else ""),
                         link=f"/budget/rechnungen/{invoice.id}",
                         at=invoice.created_at,

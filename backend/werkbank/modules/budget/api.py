@@ -2,6 +2,7 @@
 
 import unicodedata
 from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import date, datetime
 from typing import Annotated, Literal
 
@@ -43,6 +44,18 @@ from werkbank.modules.budget.documents import (
     looks_like_pdf,
     remove_document,
     store_document,
+)
+from werkbank.modules.budget.invoice_numbers import (
+    DIGITS_MAX,
+    DIGITS_MIN,
+    FORMAT_KEY,
+    PREFIX_MAX,
+    NumberFormat,
+    check_internal,
+    external_problem,
+    load_number_format,
+    lock_numbers,
+    similar_invoice,
 )
 from werkbank.modules.budget.models import (
     BudgetAccount,
@@ -158,6 +171,43 @@ def _single_line(value: str) -> str:
     return value
 
 
+class NumberFormatIn(BaseModel):
+    """Schema der internen Rechnungsnummer: Vorsatz, Jahr, laufende Nummer."""
+
+    prefix: str = Field(default="", max_length=PREFIX_MAX)
+    separator: Literal["-", ".", "/", ""]
+    year_digits: Literal[0, 2, 4]
+    digits: int = Field(ge=DIGITS_MIN, le=DIGITS_MAX)
+
+    @field_validator("prefix")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        return _single_line(value)
+
+    def schema_of(self) -> NumberFormat:
+        return NumberFormat(self.prefix, self.separator, self.year_digits, self.digits)
+
+
+class NumberFormatUpdate(BaseModel):
+    # None: kein Schema, die Nummer ist nur Pflicht und eindeutig
+    format: NumberFormatIn | None
+
+
+class NumberFormatOut(BaseModel):
+    prefix: str
+    separator: str
+    year_digits: int
+    digits: int
+    example: str
+
+
+class NumberFormatPreview(BaseModel):
+    example: str
+    # Vorhandene interne Nummern und wie viele davon zum Schema passen
+    total: int
+    matching: int
+
+
 class SettingsOut(BaseModel):
     start_month: int
     year_label: str
@@ -165,6 +215,8 @@ class SettingsOut(BaseModel):
     # Das laufende Geschäftsjahr (Kalenderjahr des Beginns) und sein Name
     current_year: int
     current_year_name: str
+    # Schema der internen Rechnungsnummer; None: keins eingestellt
+    invoice_number: NumberFormatOut | None = None
 
 
 class SettingsIn(BaseModel):
@@ -218,6 +270,7 @@ class InvoiceRef(BaseModel):
     """Eine Rechnung zu einem Budgetposten, für Links und das PDF-Symbol."""
 
     id: int
+    # Interne Nummer, bei älteren Rechnungen ohne sie die externe
     number: str
     invoice_date: date
     # Geschäftsjahr der Rechnung (für den Link in die Liste dieses Jahres)
@@ -490,14 +543,20 @@ def _plan_status_out(
     )
 
 
-def settings_out(settings: BudgetSettings) -> SettingsOut:
-    current = fiscal_year_of(now_utc().date(), settings.start_month)
+def settings_out(settings: BudgetSettings, number_format: NumberFormat | None) -> SettingsOut:
+    today = now_utc().date()
+    current = fiscal_year_of(today, settings.start_month)
     return SettingsOut(
         start_month=settings.start_month,
         year_label=settings.year_label,
         cost_center=settings.cost_center,
         current_year=current,
         current_year_name=fiscal_year_name(current, settings.start_month),
+        invoice_number=(
+            NumberFormatOut(**asdict(number_format), example=number_format.example(today))
+            if number_format
+            else None
+        ),
     )
 
 
@@ -522,7 +581,7 @@ def _totals(rows: Sequence[tuple[str, int | None]]) -> Totals:
 
 @router.get("/settings")
 def read_settings(user: Reader, db: DbDep) -> SettingsOut:
-    return settings_out(load_settings(db))
+    return settings_out(load_settings(db), load_number_format(db))
 
 
 @router.put("/settings")
@@ -553,7 +612,43 @@ def update_settings(request: Request, body: SettingsIn, user: Manager, db: DbDep
         },
     )
     db.commit()
-    return settings_out(load_settings(db))
+    return settings_out(load_settings(db), load_number_format(db))
+
+
+@router.post("/settings/invoice-number/preview")
+def preview_number_format(body: NumberFormatIn, user: Manager, db: DbDep) -> NumberFormatPreview:
+    """Beispiel und wie viele vorhandene interne Nummern passen; speichert nichts."""
+    number_format = body.schema_of()
+    numbers = db.scalars(
+        select(BudgetInvoice.internal_number).where(BudgetInvoice.internal_number != "")
+    ).all()
+    return NumberFormatPreview(
+        example=number_format.example(now_utc().date()),
+        total=len(numbers),
+        matching=sum(1 for number in numbers if number_format.normalize(number) is not None),
+    )
+
+
+@router.put("/settings/invoice-number")
+def update_number_format(
+    request: Request, body: NumberFormatUpdate, user: Manager, db: DbDep
+) -> SettingsOut:
+    """Schema der internen Rechnungsnummer; vorhandene Rechnungen bleiben, wie sie sind."""
+    before = load_number_format(db)
+    value = asdict(body.format.schema_of()) if body.format else None
+    set_setting(db, FORMAT_KEY, value, user.user_id)
+    write_audit(
+        db,
+        module=MODULE,
+        action="budget.einstellungen_geaendert",
+        user_id=user.user_id,
+        object_type="einstellung",
+        object_id=FORMAT_KEY,
+        ip=client_ip(request),
+        details={"vorher": asdict(before) if before else None, "nachher": value},
+    )
+    db.commit()
+    return settings_out(load_settings(db), load_number_format(db))
 
 
 # --- Rahmen je Geschäftsjahr ---
@@ -848,7 +943,7 @@ def item_invoices(db: DbDep) -> dict[int, list[InvoiceRef]]:
         select(
             BudgetInvoiceLine.item_id,
             BudgetInvoice.id,
-            BudgetInvoice.number,
+            func.coalesce(func.nullif(BudgetInvoice.internal_number, ""), BudgetInvoice.number),
             BudgetInvoice.invoice_date,
             BudgetInvoice.status,
             BudgetInvoice.doc_key,
@@ -938,7 +1033,7 @@ def _sum(values: list[int | None]) -> int | None:
 
 def _overview(db: DbDep, year: int) -> OverviewOut:
     settings = load_settings(db)
-    out = settings_out(settings)
+    out = settings_out(settings, load_number_format(db))
     first_day, last_day = fiscal_year_range(year, settings.start_month)
     lines = _year_lines(db, [year], settings.start_month)
     today = now_utc().date()
@@ -2300,8 +2395,10 @@ class InvoiceLineIn(BaseModel):
 
 class InvoiceIn(BaseModel):
     invoicer_id: int = Field(ge=1)
-    number: str = Field(min_length=1, max_length=80)
+    # Pflicht, geprüft in check_internal (mit verständlicher Meldung)
     internal_number: str = Field(default="", max_length=60)
+    # Externe Nummer vom Beleg, freiwillig
+    number: str = Field(default="", max_length=80)
     invoice_date: date
     # Eine Rechnung hat mindestens eine Position; jede gehört zu genau einem Budgetposten.
     lines: list[InvoiceLineIn] = Field(min_length=1, max_length=LINES_MAX)
@@ -2312,13 +2409,6 @@ class InvoiceIn(BaseModel):
     @classmethod
     def plain(cls, value: str) -> str:
         return _single_line(value)
-
-    @field_validator("number")
-    @classmethod
-    def not_empty(cls, value: str) -> str:
-        if not value:
-            raise ValueError("Darf nicht leer sein")
-        return value
 
     @field_validator("invoice_date")
     @classmethod
@@ -2422,6 +2512,18 @@ def _invoice_gross(db: DbDep, body: InvoiceIn) -> list[int]:
     return gross
 
 
+def _check_numbers(db: DbDep, body: InvoiceIn, own: BudgetInvoice | None = None) -> None:
+    """Interne und externe Nummer prüfen und die interne in die Schreibweise des Schemas bringen."""
+    lock_numbers(db)
+    internal = check_internal(
+        db, load_number_format(db), body.internal_number, now_utc().date(), own
+    )
+    problem = internal.problem or external_problem(db, body.invoicer_id, body.number, own)
+    if problem:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=problem)
+    body.internal_number = internal.value
+
+
 def _apply_invoice(db: DbDep, row: BudgetInvoice, body: InvoiceIn, gross: list[int]) -> None:
     with_contract = set(_item_contracts(db))
     row.invoicer_id = body.invoicer_id
@@ -2452,6 +2554,7 @@ def _apply_invoice(db: DbDep, row: BudgetInvoice, body: InvoiceIn, gross: list[i
 
 def _invoice_details(row: BudgetInvoice) -> dict[str, object]:
     return {
+        "internal_number": row.internal_number,
         "number": row.number,
         "invoicer_id": row.invoicer_id,
         "invoice_date": row.invoice_date.isoformat(),
@@ -2664,6 +2767,7 @@ def list_invoices(user: Reader, db: DbDep, year: YearQuery = None) -> InvoiceLis
 def create_invoice(request: Request, body: InvoiceIn, user: Editor, db: DbDep) -> InvoiceOut:
     """Erfasst eine Rechnung. Der Budgetverwalter bucht dabei sofort, alle anderen legen vor."""
     gross = _invoice_gross(db, body)
+    _check_numbers(db, body)
     row = BudgetInvoice(status=STATUS_OPEN, created_by=user.user_id)
     _apply_invoice(db, row, body, gross)
     if user.has_any_role(Role.BUDGET_MANAGER):
@@ -2692,6 +2796,7 @@ def update_invoice(
 ) -> InvoiceOut:
     row = _own_invoice(db, invoice_id, user)
     gross = _invoice_gross(db, body)
+    _check_numbers(db, body, row)
     before = _invoice_details(row)
     _apply_invoice(db, row, body, gross)
     write_audit(
@@ -2708,22 +2813,70 @@ def update_invoice(
     return _invoice_rows(db, [row])[0]
 
 
+class NumberCheckIn(BaseModel):
+    """Angaben der Maske für die Prüfung beim Tippen; was noch fehlt, bleibt leer."""
+
+    # Beim Bearbeiten: die Rechnung selbst, damit sie sich nicht selbst im Weg steht
+    invoice_id: int | None = Field(default=None, ge=1)
+    internal_number: str = Field(default="", max_length=60)
+    number: str = Field(default="", max_length=80)
+    invoicer_id: int | None = Field(default=None, ge=1)
+    invoice_date: date | None = None
+    gross_cents: int | None = Field(default=None, ge=0, le=2 * AMOUNT_MAX * LINES_MAX)
+
+    @field_validator("number", "internal_number")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        return _single_line(value)
+
+
+class NumberCheckOut(BaseModel):
+    internal_problem: str | None
+    # Passende Schreibweise der internen Nummer zum Übernehmen
+    internal_suggestion: str | None
+    external_problem: str | None
+    # Ohne externe Nummer: Hinweis auf eine vielleicht doppelte Rechnung
+    similar: str | None
+
+
+@router.post("/invoices/check")
+def check_invoice_numbers(body: NumberCheckIn, user: Editor, db: DbDep) -> NumberCheckOut:
+    """Prüft die Nummern, während die Person tippt; gespeichert wird nichts."""
+    own = _own_invoice(db, body.invoice_id, user) if body.invoice_id is not None else None
+    internal = check_internal(
+        db, load_number_format(db), body.internal_number, now_utc().date(), own
+    )
+    external: str | None = None
+    similar: str | None = None
+    if body.invoicer_id is not None:
+        external = external_problem(db, body.invoicer_id, body.number, own)
+        if not body.number and body.invoice_date is not None and body.gross_cents:
+            similar = similar_invoice(
+                db, body.invoicer_id, body.invoice_date, body.gross_cents, body.invoice_id
+            )
+    return NumberCheckOut(
+        internal_problem=internal.problem,
+        internal_suggestion=internal.suggestion,
+        external_problem=external,
+        similar=similar,
+    )
+
+
 class BatchRowIn(BaseModel):
     """Eine Zeile der Schnellerfassung: ein Budgetposten, eine eigene Rechnung."""
 
     item_id: int = Field(ge=1)
-    number: str = Field(min_length=1, max_length=80)
+    internal_number: str = Field(default="", max_length=60)
+    # Externe Nummer vom Beleg, freiwillig
+    number: str = Field(default="", max_length=80)
     invoice_date: date
     # Betrag laut Beleg, brutto; der Steuersatz kommt aus dem Budgetposten.
     gross_cents: int = Field(ge=0, le=2 * AMOUNT_MAX)
 
-    @field_validator("number")
+    @field_validator("number", "internal_number")
     @classmethod
     def plain(cls, value: str) -> str:
-        value = _single_line(value)
-        if not value:
-            raise ValueError("Darf nicht leer sein")
-        return value
+        return _single_line(value)
 
     @field_validator("invoice_date")
     @classmethod
@@ -2770,19 +2923,13 @@ def _batch_check(
         row.id: row
         for row in db.scalars(select(BudgetPartner).where(BudgetPartner.id.in_(partner_ids)))
     }
-    numbers = {row.number.lower() for row in body.rows}
-    taken = {
-        (invoicer_id, number.lower())
-        for invoicer_id, number in db.execute(
-            select(BudgetInvoice.invoicer_id, BudgetInvoice.number).where(
-                BudgetInvoice.invoicer_id.in_(partner_ids),
-                func.lower(BudgetInvoice.number).in_(numbers),
-            )
-        ).all()
-    }
+    number_format = load_number_format(db)
+    today = now_utc().date()
     years = sorted({fiscal_year_of(row.invoice_date, settings.start_month) for row in body.rows})
     closed = _year_lines(db, years, settings.start_month)
+    # Schon in dieser Liste: externe Nummern je Rechnungssteller und interne Nummern
     seen: set[tuple[int, str]] = set()
+    seen_internal: set[str] = set()
     out: list[BatchRowOut] = []
     for index, row in enumerate(body.rows):
         item = items.get(row.item_id)
@@ -2798,10 +2945,23 @@ def _batch_check(
             problem = "Der Budgetposten hat keinen Partner. Trag ihn am Posten ein."
         elif not (partner.active and partner.is_invoicer):
             problem = f"{partner.name} ist nicht als Rechnungssteller freigegeben."
-        elif key in taken:
-            problem = f"Die Rechnung {row.number} von {partner.name} gibt es schon."
-        elif key in seen:
-            problem = f"Die Rechnung {row.number} von {partner.name} steht doppelt in der Liste."
+        else:
+            internal = check_internal(db, number_format, row.internal_number, today)
+            # So wird sie gespeichert, in der Schreibweise des Schemas.
+            row.internal_number = internal.value
+            problem = internal.problem or external_problem(db, partner.id, row.number)
+            if problem is None and internal.value.lower() in seen_internal:
+                problem = f"Die interne Nummer {internal.value} steht doppelt in der Liste."
+            elif problem is None and row.number and key in seen:
+                problem = (
+                    f"Die Rechnung {row.number} von {partner.name} steht doppelt in der Liste."
+                )
+            if internal.suggestion:
+                problem = f"{internal.problem}. Meintest du {internal.suggestion}?"
+            if problem is None and not row.number:
+                similar = similar_invoice(db, partner.id, row.invoice_date, row.gross_cents)
+                if similar:
+                    notes.append(f"{number}: {similar}")
         if item is not None:
             entry = closed.get((item.id, year))
             if entry is not None and entry.closed:
@@ -2810,6 +2970,7 @@ def _batch_check(
                 notes.append(f"{number} ist stillgelegt.")
         if problem is None:
             seen.add(key)
+            seen_internal.add(row.internal_number.lower())
         out.append(
             BatchRowOut(
                 index=index,
@@ -2844,6 +3005,7 @@ def create_invoice_batch(request: Request, body: BatchIn, user: Editor, db: DbDe
     Rechnungssteller ist der Partner des Postens, der Steuersatz der des Postens. Zeilen, die
     nicht gehen, werden übersprungen und mit Grund zurückgegeben; die übrigen werden erfasst.
     """
+    lock_numbers(db)
     rows, items, _ = _batch_check(db, body)
     with_contract = set(_item_contracts(db))
     # „Projekt“ und „jährlich“ wie bei der letzten Position des Postens; sonst aus dem Posten
@@ -2867,7 +3029,7 @@ def create_invoice_batch(request: Request, body: BatchIn, user: Editor, db: DbDe
             created_by=user.user_id,
             invoicer_id=item.partner_id,
             number=row.number,
-            internal_number="",
+            internal_number=row.internal_number,
             invoice_date=row.invoice_date,
             net_cents=net,
             gross_cents=row.gross_cents,
@@ -2925,6 +3087,12 @@ def book_invoice(request: Request, invoice_id: InvoiceId, user: Manager, db: DbD
     if row.status == STATUS_BOOKED:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Die Rechnung ist schon gebucht."
+        )
+    if not row.internal_number:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Die interne Rechnungsnummer fehlt. Trag sie erst ein, dann lässt sich die "
+            "Rechnung buchen.",
         )
     row.status = STATUS_BOOKED
     row.booked_by = user.user_id
@@ -3460,8 +3628,8 @@ def export(user: Reader, db: DbDep, start: WindowStart = None) -> Response:
                             settings.start_month,
                         ),
                         invoice.invoicer_name,
-                        invoice.number,
                         invoice.internal_number,
+                        invoice.number,
                         STATUS_LABELS.get(invoice.status, invoice.status),
                         line.account_number,
                         line.item_name,
@@ -3479,8 +3647,8 @@ def export(user: Reader, db: DbDep, start: WindowStart = None) -> Response:
         "Rechnungsdatum",
         settings.year_label,
         "Rechnungssteller",
-        "Rechnungsnummer",
-        "Interne Nummer",
+        "Interne Rechnungsnummer",
+        "Externe Rechnungsnummer",
         "Status",
         "Konto",
         "Budgetposten",

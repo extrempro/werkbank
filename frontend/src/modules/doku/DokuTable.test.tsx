@@ -48,16 +48,25 @@ describe("Doku: Tabellen", () => {
     });
     const tools = screen.getByRole("toolbar", { name: "Tabelle" });
     expect(within(tools).getByText(/Kopfzeile, Spalte 1/)).toBeInTheDocument();
-    fireEvent.click(within(tools).getByRole("button", { name: "darunter" }));
+    const choose = (menu: string, action: string) => {
+      fireEvent.click(within(tools).getByRole("button", { name: menu }));
+      fireEvent.click(
+        within(screen.getByRole("menu", { name: menu })).getByRole("menuitem", { name: action }),
+      );
+      expect(screen.queryByRole("menu")).toBeNull();
+    };
+    choose("Zeile", "Zeile darunter einfügen");
     expect(tableSpot(editor.state)?.rows).toBe(4);
-    fireEvent.click(within(tools).getByRole("button", { name: "rechts" }));
+    choose("Spalte", "Spalte rechts einfügen");
     expect(tableSpot(editor.state)?.cols).toBe(4);
-    fireEvent.click(within(tools).getByRole("button", { name: "Spalte löschen" }));
+    choose("Spalte", "Spalte löschen");
     expect(tableSpot(editor.state)?.cols).toBe(3);
     const header = within(tools).getByRole("button", { name: "Kopfzeile" });
     expect(header).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(header);
     expect(tableSpot(editor.state)?.header).toBe(false);
+    choose("Zeile", "Zeile löschen");
+    expect(tableSpot(editor.state)?.rows).toBe(3);
   });
 
   it("löscht die Tabelle erst nach Bestätigung", async () => {
