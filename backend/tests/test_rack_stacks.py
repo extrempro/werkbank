@@ -47,7 +47,10 @@ class Stacks(World):
 
     def change(self, stack: int, name: str, *members: dict[str, Any], code: int = 200) -> Any:
         self.db.rollback()
-        known = list(self.db.scalars(select(RackDevice.id).where(RackDevice.stack_id == stack)))
+        rows = self.db.scalars(select(RackDevice).where(RackDevice.stack_id == stack))
+        old = [self.member(row.id, row.stack_no or 0, row.stack_master) for row in rows]
+        now = self.db.scalar(select(RackStack.name).where(RackStack.id == stack))
+        known = {"name": now or "", "members": old}
         body = {"name": name, "members": list(members), "known": known}
         return self.send("put", f"/stack/{stack}", body, code)
 
@@ -160,9 +163,18 @@ def test_rules(world: Stacks) -> None:
     body = {
         "name": "Stack A",
         "members": [world.member(a, 1, True), world.member(c, 2)],
-        "known": [a],
+        "known": {"name": "Stack A", "members": [world.member(a, 1, True)]},
     }
     assert "inzwischen" in world.send("put", f"/stack/{stack}", body, 409)["detail"]
+    # Dieselben Mitglieder, aber Name, Nummer oder Master hat jemand geändert
+    old = [world.member(a, 1, True), world.member(b, 2)]
+    for known in (
+        {"name": "Anders", "members": old},
+        {"name": "Stack A", "members": [world.member(a, 1, True), world.member(b, 3)]},
+        {"name": "Stack A", "members": [world.member(a, 1), world.member(b, 2, True)]},
+    ):
+        body = {"name": "Neu", "members": old, "known": known}
+        assert "inzwischen" in world.send("put", f"/stack/{stack}", body, 409)["detail"]
     # Im Stack bleibt ein Switch ein Switch
     change = {"name": "sw-1", "kind": "server", "units": 1}
     assert "gehört zu einem Stack" in world.send("put", f"/geraete/{a}", change, 409)["detail"]
@@ -186,6 +198,51 @@ def test_members_may_be_deleted(world: Stacks) -> None:
     assert world.count() == 1
     world.send("delete", f"/geraete/{c}")
     assert world.count() == 0
+    assert _last_audit(world, "rack_stack.aufgeloest")["name"] == "Stack A"
+
+
+def _last_audit(world: Stacks, action: str) -> Any:
+    query = select(AuditLog.details).where(AuditLog.action == action)
+    return world.db.scalars(query.order_by(AuditLog.id.desc()).limit(1)).one()
+
+
+@pytest.mark.db
+def test_bulk_delete_names_the_stack(world: Stacks) -> None:
+    world.login(EDITOR)
+    a, b = world.switches("sw-1", "sw-2")
+    world.stack("Stack A", a, b)
+    body = {"ids": [a, b], "action": "loeschen"}
+    preview = world.send("post", "/geraete/bulk/preview", body)
+    assert "Stack A, Mitglied 1, Master" in str(preview)
+    world.send("post", "/geraete/bulk/apply", body)
+    assert world.count() == 0
+    assert "sw-1 (Stack A, Mitglied 1, Master)" in str(
+        _last_audit(world, "rack_geraet.mehrfach_loeschen")
+    )
+    assert _last_audit(world, "rack_stack.aufgeloest")["name"] == "Stack A"
+
+
+@pytest.mark.db
+def test_way_out_of_a_mixed_stack(world: Stacks) -> None:
+    """Eigene Switches gehen immer heraus, auch wenn nur fremde bleiben"""
+    area_a, area_b = world.areas()
+    world.login(ADMIN, "rack-admin")
+    a1, a2 = (world.device(f"a-{n}", "switch", area_id=area_a) for n in (1, 2))
+    b1, b2 = (world.device(f"b-{n}", "switch", area_id=area_b) for n in (1, 2))
+    stack = world.stack("Gemischt", a1, a2, b1)["id"]
+    world.login(READER, "rack-a")
+    # Solange der eigene Master bleibt, braucht der Stack einen
+    all_three = (world.member(a1, 1), world.member(a2, 2), world.member(b1, 3))
+    world.change(stack, "Gemischt", *all_three, code=422)
+    # Der Master geht, fremde darf A nicht dazu machen
+    world.change(stack, "Gemischt", world.member(a2, 2), world.member(b1, 3, True), code=403)
+    world.change(stack, "Gemischt", world.member(a2, 2), world.member(b1, 3))
+    world.change(stack, "Gemischt", world.member(b1, 3))
+    assert world.shown(b1) == [("b-1", 3, False)] and world.shown(a1) == []
+    world.login(ADMIN, "rack-admin")
+    world.change(stack, "Gemischt", world.member(b1, 3), world.member(b2, 4, True))
+    # Wer alle pflegt, löst auf, statt einen übrig zu lassen
+    world.change(stack, "Gemischt", world.member(b2, 4, True), code=422)
 
 
 @pytest.mark.db
@@ -368,7 +425,7 @@ def test_fetch_whole_stack() -> None:
     assert whole.counts["Geräte"] == 2 and whole.counts["Racks"] == 2
     assert not any("Nicht dabei" in note for note in whole.notes)
     devices = text(whole.files["netbox_geraete.csv"])
-    assert ";Stack A;1;7;true" in devices and ";Stack A:2;" in devices
+    assert ";Stack A;1;7;true;" in devices and ";Stack A:2;" in devices
     assert ";Stack A;2;7;" in devices
     # Der Name steht auch an seinen Anschlüssen
     assert ";Stack A:2;2;" in text(whole.files["netbox_schnittstellen.csv"])
@@ -381,7 +438,19 @@ def test_fetch_whole_stack() -> None:
     # In der Werkbank heißt der Stack anders
     known = Known(stack_by_number={2: "Kern"})
     renamed = fetch(netbox, CONFIG, "geraete", [1], known)
-    assert ";Kern;1;7;true" in text(renamed.files["netbox_geraete.csv"])
+    assert ";Stack A;1;7;true;Kern" in text(renamed.files["netbox_geraete.csv"])
+    # Seine Geräte stehen hier in zwei Stacks: Das Gerät kommt ohne
+    _chassis(netbox, (1, 1), (2, 2), (3, 3))
+    names = {2: "Alt", 3: "Neu"}
+    split = Known(
+        stacks={name.lower(): KnownStack(name, {1}) for name in names.values()},
+        stack_by_number=names,
+    )
+    files = fetch(netbox, CONFIG, "geraete", [1], split).files
+    source = source_of(read_csv("netbox_geraete.csv", files["netbox_geraete.csv"]))
+    assert source is not None
+    found = find_stacks(source, split, lambda row: "Switch")
+    assert found.cells == {} and "nicht eindeutig: Stack A." in found.notes[0]
 
 
 def _rows(*rows: str) -> Any:
@@ -407,7 +476,8 @@ def test_only_what_is_clear() -> None:
     name_members([source])
     assert source.rows[1][1]["name"] == "Stack A:2"
     known = Known(
-        stacks={"stack d": KnownStack("Stack D", {1}, True), "kern": KnownStack("Kern", {1}, True)},
+        # „Stack D“ heißt nur zufällig wie einer von hier
+        stacks={"stack d": KnownStack("Stack D", {5}, True), "kern": KnownStack("Kern", {1}, True)},
         stack_of={"sw-1": "Kern"},
     )
     found = find_stacks(source, known, lambda row: row["role"])
@@ -415,13 +485,19 @@ def test_only_what_is_clear() -> None:
     assert found.cells == {3: ["Kern", "2", ""], 9: ["Stack E", "4", ""]}
     notes = " ".join(found.notes)
     assert "Ohne Stack kommen: srv. In" in notes
-    assert "Ohne Stack kommen: sw-3, sw-4, sw-6, sw-7. Ihre" in notes
+    assert "nicht eindeutig: Stack B, Stack D." in notes
+    # Mit Nummer des Stacks aus NetBox ist er eindeutig, nur die Nummern passen nicht
+    for _, row in source.rows:
+        row["vc_id"] = row["vc"][-1]
+    del known.stacks["stack d"]
+    notes = " ".join(find_stacks(source, known, lambda row: row["role"]).notes)
+    assert "Ohne Stack kommen: sw-3, sw-4, sw-7. Ihre" in notes
     assert "der Master ist, steht nicht in der Datei" in notes
     # Zwei Stacks mit demselben Namen: Welcher gemeint ist, bliebe geraten
-    known = Known(stack_of={"sw-1": "Kern", "sw-3": "Kern"})
+    known.stack_of["sw-3"] = "Kern"
     found = find_stacks(source, known, lambda row: "Switch")
     assert 3 not in found.cells and 5 not in found.cells
-    assert any("nicht eindeutig: Stack A, Stack B." in note for note in found.notes)
+    assert any("nicht eindeutig: Stack A, Stack B" in note for note in found.notes)
 
 
 @pytest.mark.db

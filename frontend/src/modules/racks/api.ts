@@ -588,8 +588,8 @@ export const applyDeviceBulk = (body: DeviceBulk) =>
 
 export const fetchStack = (id: number) => getJson<Stack>(`${BASE}/stack/${id}`);
 export const createStack = (input: StackInput): Saved => postJson(`${BASE}/stack`, input);
-/** `known`: Mitglieder beim Öffnen; hat sie jemand geändert, lehnt der Server ab */
-export const updateStack = (id: number, input: StackInput & { known: number[] }): Saved =>
+/** `known`: der Stack beim Öffnen; hat ihn jemand geändert, lehnt der Server ab */
+export const updateStack = (id: number, input: StackInput & { known: StackInput }): Saved =>
   putJson(`${BASE}/stack/${id}`, input);
 export const dissolveStack = (id: number): Deleted => deleteJson(`${BASE}/stack/${id}`);
 

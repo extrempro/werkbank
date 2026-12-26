@@ -113,6 +113,8 @@ HEADERS: dict[str, tuple[str, ...]] = {
     # Nur bei „Aus NetBox holen“
     "vc_id": ("vc id",),
     "vc_master": ("vc master",),
+    # Name des Stacks in der Werkbank, wenn dort schon ein Gerät daraus in einem steht
+    "vc_here": ("vc werkbank",),
     "vlan": ("vlan",),
     "vrf": ("vrf",),
 }

@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.342.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks › Gerät:** Switch-Stacks mit Name, Nummer je Mitglied (0 bis 255) und Master (`modules/racks/stacks.py`, `stack_view.py`, `/api/racks/stack`, Migration 0178). Anlegen, ändern und auflösen am Gerät; zu sehen im Rack, in der Liste (Filter, Gruppieren, Suche), im Verlauf und im Excel-Export.
+- **Import und Export:** Spalten Stack, Stack-Nummer und Stack-Master bei den Geräten. „Aus NetBox holen“ und die Dateien aus NetBox bringen Stacks („Virtual Chassis“) mit (`modules/exchange/stacks.py`), auf Wunsch den ganzen Stack (`whole_stacks`).
+
+### Behoben
+
+- Mitglieder eines Stacks ohne eigenen Namen in NetBox kamen beim Holen nicht mit. Jetzt heißen sie nach Stack und Nummer.
+
 ## [0.341.0] – 2026-12-26
 
 ### Hinzugefügt

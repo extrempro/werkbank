@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 26.12.2026 | Switch-Stacks: Zugehörigkeit, Nummer und Master stehen am Gerät (`rack_devices`), der Stack selbst hat nur einen Namen (`modules/racks/stacks.py`) | Ein Gerät kann so nie in zwei Stacks stehen, und die Datenbank hält Nummer und Master je Stack eindeutig. Rechte gelten wie sonst je Gerät |
+| 26.12.2026 | Ein Stack aus NetBox wird an seinen Geräten wiedererkannt, nicht am Namen | Zwei Standorte können gleich benannte Stacks haben; Geräte an den falschen zu hängen, fiele kaum auf |
 | 26.12.2026 | Fotos hängen am Rack-Modell, nicht am Gerät, und ein Gerät findet sie über den Modellnamen (`modules/racks/photo_view.py`) | Produktbilder pflegt man einmal statt je Gerät. Geräte haben bewusst keine Verbindung zur Vorlage; nach dem Umbenennen eines Modells zeigen ältere Geräte das Foto daher nicht mehr |
 | 26.12.2026 | Fotos verkleinert der Browser, nicht der Server | kein neues Paket für Bilder im Backend; Aufnahmeort und Gerätedaten verlassen den Rechner gar nicht erst. Der Server prüft Format und Maße trotzdem selbst |
 | 26.12.2026 | Rack-Gerät und Anschluss stehen an der Adresse, die Verwaltungsadresse am Gerät (`net_hosts`, `net_ip_addresses`, `rack_devices.host_id`) | So gehört eine Adresse sicher zu höchstens einem Gerät und ein Gerät hat höchstens eine Verwaltungsadresse, ohne dritte Tabelle |

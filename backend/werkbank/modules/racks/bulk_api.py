@@ -42,7 +42,7 @@ from werkbank.modules.racks.devices import device_values
 from werkbank.modules.racks.models import PASSIVE, Rack, RackDevice
 from werkbank.modules.racks.places import place_text
 from werkbank.modules.racks.racks import rack_values
-from werkbank.modules.racks.stack_view import drop_empty_stacks
+from werkbank.modules.racks.stack_view import drop_empty_stacks, stack_text
 
 router = APIRouter(prefix="/api/racks")
 Item = Rack | RackDevice
@@ -157,6 +157,8 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
         else:
             count = cables.get(row.id, 0)
             place = f"{place_text(db, row)}, {count} Kabel" if count else place_text(db, row)
+            if body.action == "loeschen" and (stack := stack_text(db, row)):
+                place = f"{place}, {stack}"
             plan.add_change(row.id, row.name, place, target)
     return plan, rows
 
@@ -184,11 +186,14 @@ def _run[T: (Rack, RackDevice)](
                 if row.id not in chosen:
                     continue
                 linked = addresses_text(db, row) if isinstance(row, RackDevice) else ""
+                stack = stack_text(db, row) if isinstance(row, RackDevice) else ""
                 lines.append(
-                    f"{row.id}: {row.name}" + (f" (gelöst: {linked[:300]})" if linked else "")
+                    f"{row.id}: {row.name}"
+                    + (f" ({stack})" if stack else "")
+                    + (f" (gelöst: {linked[:300]})" if linked else "")
                 )
                 db.delete(row)
-        drop_empty_stacks(db)
+        drop_empty_stacks(db, user, ip)
         rows = []
     for row in rows:
         if row.id not in chosen:

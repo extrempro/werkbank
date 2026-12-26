@@ -44,16 +44,31 @@ class Stacks:
     notes: list[str] = field(default_factory=list)
 
 
+def _position(row: Row) -> int | None:
+    text = row.get("vc_position", "")
+    number = int(text) if text.isascii() and text.isdigit() and len(text) < 6 else -1
+    return number if 0 <= number <= STACK_NO_MAX else None
+
+
 def _own_name(rows: list[tuple[int, Row]], known: Known) -> str:
-    """Name des Stacks hier: Steht schon ein Gerät daraus in einem, gilt dessen Name"""
+    """Name des Stacks hier: Steht schon ein Gerät daraus in einem, gilt dessen Name. Leer, wenn
+    nicht feststeht, welcher gemeint ist: Ein gleicher Name allein genügt nicht."""
     here = {
         stack
         for _, row in rows
         if (stack := known.stack_of.get(row["name"].casefold())) is not None
     }
-    if len(here) > 1:
-        return ""
-    return next(iter(here)) if here else rows[0][1]["vc"]
+    here |= {name for _, row in rows if (name := row.get("vc_here", ""))}
+    if here:
+        name = next(iter(here))
+        return name if len(here) == 1 and name.lower() in known.stacks else ""
+    name = rows[0][1]["vc"]
+    return "" if name.lower() in known.stacks else name
+
+
+def _repeats(numbers: list[int | None]) -> bool:
+    found = [number for number in numbers if number is not None]
+    return len(set(found)) < len(found)
 
 
 def find_stacks(source: Source, known: Known, kind_of: Callable[[Row], str]) -> Stacks:
@@ -62,28 +77,27 @@ def find_stacks(source: Source, known: Known, kind_of: Callable[[Row], str]) -> 
     groups: dict[str, list[tuple[int, Row]]] = defaultdict(list)
     for line, row in source.rows:
         if row.get("vc"):
-            groups[row.get("vc_id") or row["vc"].casefold()].append((line, row))
+            groups[row.get("vc_id") or row["vc"].lower()].append((line, row))
     names = {key: _own_name(rows, known) for key, rows in groups.items()}
-    same = [name.casefold() for name in names.values()]
+    same = [name.lower() for name in names.values()]
     unclear, other, taken = set(), set(), set()
     for key, rows in groups.items():
         name = names[key]
         free = [(line, row) for line, row in rows if row["name"].casefold() not in known.stack_of]
-        if not name or len(name) > 80 or same.count(name.casefold()) > 1:
+        if not name or len(name) > 80 or same.count(name.lower()) > 1:
             unclear |= {rows[0][1]["vc"]} if free else set()
             continue
-        here = known.stacks.get(name.casefold())
-        used = [row.get("vc_position", "") for _, row in rows]
+        here = known.stacks.get(name.lower())
+        used = [_position(row) for _, row in rows]
+        if not rows[0][1].get("vc_id") and _repeats(used):
+            # Ohne Nummer des Stacks: wohl zwei Stacks mit demselben Namen
+            unclear |= {rows[0][1]["vc"]} if free else set()
+            continue
         for line, row in free:
-            text = row.get("vc_position", "")
-            number = int(text) if text.isascii() and text.isdigit() and len(text) < 6 else -1
+            number = _position(row)
             if kind_of(row) != KINDS[STACKABLE]:
                 other.add(row["name"])
-            elif (
-                not 0 <= number <= STACK_NO_MAX
-                or used.count(text) > 1
-                or (here and number in here.numbers)
-            ):
+            elif number is None or used.count(number) > 1 or (here and number in here.numbers):
                 taken.add(row["name"])
             else:
                 master = bool(row.get("vc_master")) and not (here and here.master)

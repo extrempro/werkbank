@@ -3,12 +3,14 @@
 from collections.abc import Iterable
 
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.models import InventoryRoom
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.models import NetHost
+from werkbank.modules.racks.common import audit
 from werkbank.modules.racks.models import Rack, RackDevice, RackStack
 
 # Nur diese Art bildet einen Stack
@@ -122,8 +124,12 @@ def stack_text(db: Session, row: RackDevice) -> str:
     return member_text(stack.name, row.stack_no, row.stack_master) if stack else ""
 
 
-def drop_empty_stacks(db: Session) -> None:
+def drop_empty_stacks(db: Session, user: CurrentUser, ip: str | None) -> None:
     """Nach dem letzten Mitglied geht auch der Stack. `lock_racks` hält der Aufrufer."""
     db.flush()
     used = select(RackDevice.stack_id).where(RackDevice.stack_id.is_not(None))
-    db.execute(delete(RackStack).where(RackStack.id.not_in(used)))
+    for stack in db.scalars(select(RackStack).where(RackStack.id.not_in(used))).all():
+        details = {"name": stack.name, "grund": "kein Mitglied mehr"}
+        audit(db, user, ip, "rack_stack.aufgeloest", "rack_stack", stack.id, details)
+        db.delete(stack)
+    db.flush()

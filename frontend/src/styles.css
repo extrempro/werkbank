@@ -27780,6 +27780,10 @@ button.net-tile:hover {
   font-variant-numeric: tabular-nums;
 }
 
+.exchange-netbox-pick .hint-box {
+  margin-top: var(--abstand-3);
+}
+
 .stack-form {
   display: grid;
   gap: var(--abstand-3);

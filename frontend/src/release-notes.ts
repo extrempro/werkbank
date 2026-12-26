@@ -40,6 +40,42 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.342.0",
+    date: "2026-12-26",
+    summary:
+      "Switches, die zusammen einen Stack bilden, gehören jetzt auch in der Werkbank zusammen.",
+    sections: [
+      {
+        area: "IT-Bestand › Racks & Kabel",
+        entries: [
+          "Am Switch gibt es den Abschnitt „Stack“: mit allen Mitgliedern, ihrer Nummer, ihrem Platz und dem Master. Dort legst du einen Stack an, nimmst Switches dazu oder heraus und löst ihn auf.",
+          "Die Mitglieder dürfen verteilt stehen, auch in verschiedenen Racks und Räumen. Jeder Switch bleibt ein eigenes Gerät mit eigenen Anschlüssen und Kabeln.",
+          "Im Rack steht der Stack mit der Nummer am Switch. Wählst du einen Switch aus, sind die übrigen im selben Raum mit markiert.",
+          "In der Liste der Geräte findest du alle mit „Im Stack“, kannst nach dem Stack gruppieren und nach seinem Namen suchen.",
+        ],
+        images: [
+          {
+            file: "0.342.0-stack.webp",
+            alt: "Abschnitt „Stack A“ an einem Switch mit drei Mitgliedern, ihren Nummern, Plätzen und dem Master",
+          },
+          {
+            file: "0.342.0-rack.webp",
+            alt: "Rackansicht mit zwei Switches, daran steht „Stack A · 1“ und „Stack A · 2“",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand › Import und Export",
+        entries: [
+          "„Aus NetBox holen“ bringt Stacks mit. Wählst du nur einen Teil eines Stacks, kannst du die übrigen Geräte gleich mitholen.",
+          "Switches, die du schon geholt hast, bekommen ihren Stack, wenn du sie noch einmal holst und ihre Zeile in der Vorschau wählst.",
+          "Mitglieder ohne eigenen Namen in NetBox kommen jetzt mit, zum Beispiel als „Stack A:2“.",
+          "Die CSV-Datei der Geräte hat die Spalten Stack, Stack-Nummer und Stack-Master.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.341.0",
     date: "2026-12-26",
     summary:

@@ -235,19 +235,32 @@ class StackIn(BaseModel):
         return {row.device_id: Member(row.number, row.master) for row in self.members}
 
 
+class StackKnown(BaseModel):
+    """Der Stack beim Öffnen der Maske"""
+
+    name: str = Field(max_length=80)
+    members: list[MemberIn] = Field(max_length=STACK_NO_MAX + 1)
+
+
 class StackUpdate(StackIn):
-    # Mitglieder beim Öffnen der Maske: Kam inzwischen eins dazu, ginge es sonst still verloren
-    known: list[DbId] = Field(max_length=STACK_NO_MAX + 1)
+    # Hat ihn inzwischen jemand geändert, ginge das sonst still verloren
+    known: StackKnown
 
 
-def _check_size(body: StackIn, before: dict[int, Member]) -> None:
-    """Aus NetBox kann ein Stack erst einmal nur ein Mitglied und keinen Master haben"""
-    if len(body.members) < 2 and len(before) != 1:
-        raise invalid("Ein Stack braucht mindestens zwei Switches.")
+def _check_size(body: StackIn, before: dict[int, Member], foreign: set[int]) -> None:
+    """Aus NetBox kann ein Stack erst einmal nur ein Mitglied und keinen Master haben. Dasselbe
+    gilt, wo jemand eigene Switches herausnimmt und nur fremde (`foreign`) bleiben, an denen
+    diese Person nichts ändern darf: Aus einem gemischten Stack kommt man immer heraus."""
     if not body.members:
         raise invalid("Ohne Mitglieder gibt es keinen Stack. Löse ihn auf.")
-    had_master = not before or any(member.master for member in before.values())
-    if had_master and not any(member.master for member in body.members):
+    after = body.wanted
+    left_to_others = after.keys() <= foreign
+    if len(after) < 2 and len(before) != 1 and not left_to_others:
+        raise invalid("Ein Stack braucht mindestens zwei Switches.")
+    master = next((key for key, member in before.items() if member.master), None)
+    gone = master is not None and master not in after and bool(after.keys() & foreign)
+    needs_master = (not before or master is not None) and not gone
+    if needs_master and not any(member.master for member in body.members):
         raise invalid("Wähl, welcher Switch der Master ist.")
 
 
@@ -260,7 +273,7 @@ def _check_name(db: Session, name: str, stack_id: int | None) -> None:
 @router.post("/stack")
 def create_stack(request: Request, body: StackIn, user: Reader, db: DbDep) -> dict[str, int]:
     maintainer(db, user)
-    _check_size(body, {})
+    _check_size(body, {}, set())
     lock_racks(db)
     _check_name(db, body.name, None)
     stack = _new_stack(db, body.name)
@@ -284,9 +297,15 @@ def update_stack(
 ) -> dict[str, int]:
     stack = _locked(db, user, stack_id)
     before = _members(db, stack.id)
-    if set(body.known) != before.keys():
+    known = {row.device_id: Member(row.number, row.master) for row in body.known.members}
+    if known != before or body.known.name != stack.name:
         raise conflict(CHANGED)
-    _check_size(body, before)
+    access = rack_access(db, user)
+    areas = db.execute(
+        select(RackDevice.id, RackDevice.area_id).where(RackDevice.stack_id == stack.id)
+    ).all()
+    foreign = {device_id for device_id, area_id in areas if not access.may_edit(area_id)}
+    _check_size(body, before, foreign)
     _check_name(db, body.name, stack.id)
     _change(db, user, request_ip(request), stack, body.name, body.wanted, "geaendert")
     db.commit()
@@ -298,7 +317,7 @@ def dissolve_stack(request: Request, stack_id: DbId, user: Reader, db: DbDep) ->
     """Löst den Stack auf; die Geräte bleiben mit Platz, Kabeln und Adressen."""
     stack = _locked(db, user, stack_id)
     _change(db, user, request_ip(request), stack, stack.name, {}, "aufgeloest")
-    drop_empty_stacks(db)
+    db.delete(stack)
     db.commit()
     return {"deleted": True}
 
@@ -330,10 +349,11 @@ def import_member(
             if other.number == member.number or (other.master and member.master):
                 taken = db.get_one(RackDevice, key).name
                 raise conflict(
-                    f"Im Stack „{stack.name}“ hat schon {taken} die Nummer {member.number}."
+                    f"Im Stack „{stack.name}“ hat schon {taken} die Nummer {member.number}. "
+                    "Nummern tauschst du am Gerät unter „Stack bearbeiten“."
                     if other.number == member.number
                     else f"Im Stack „{stack.name}“ ist schon {taken} der Master."
                 )
         _change(db, user, ip, stack, stack.name, {**others, row.id: member}, action)
-    drop_empty_stacks(db)
+    drop_empty_stacks(db, user, ip)
     db.commit()

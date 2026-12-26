@@ -107,7 +107,7 @@ def _load_stacks(db: Session, out: Known) -> None:
         stack = names.get(stack_id or 0)
         if stack is None:
             continue
-        found = out.stacks.setdefault(stack.casefold(), KnownStack(stack))
+        found = out.stacks.setdefault(stack.lower(), KnownStack(stack))
         found.numbers.add(stack_no or 0)
         found.master |= master
         out.stack_of[name.casefold()] = stack

@@ -144,7 +144,7 @@ describe("Stack am Gerät", () => {
     const rows = list.getAllByRole("listitem").map((row) => row.textContent);
     expect(rows[0]).toContain("Nummer 1sw-1 MasterRack A1, HE 3910.0.0.5");
     expect(rows[1]).toContain("dieses Gerät");
-    expect(rows[2]).toContain("Rack B1, HE 37, Raum 1.02");
+    expect(rows[2]).toContain("Rack B1, HE 37, Raum\u00a01.02");
     expect(rows[0]).not.toContain("Raum");
     expect(list.getByRole("link", { name: "sw-1" }).getAttribute("href")).toBe(
       "/bestand/racks/geraete/1",
@@ -179,7 +179,14 @@ describe("Stack am Gerät", () => {
               { device_id: 1, number: 2, master: false },
               { device_id: 2, number: 1, master: true },
             ],
-            known: [1, 2, 3],
+            known: {
+              name: "Stack A",
+              members: [
+                { device_id: 1, number: 1, master: true },
+                { device_id: 2, number: 2, master: false },
+                { device_id: 3, number: 3, master: false },
+              ],
+            },
           },
         },
       ]),
@@ -210,6 +217,24 @@ describe("Stack am Gerät", () => {
     const take = dialog.getByRole<HTMLButtonElement>("button", { name: /^sw-1 aus/ });
     expect(take.disabled).toBe(true);
     expect(dialog.queryByRole("button", { name: "Stack auflösen" })).toBeNull();
+  });
+
+  it("lässt den eigenen Master heraus, auch wenn nur ein fremder Switch bleibt", async () => {
+    window.history.replaceState(null, "", "/?auswahl=stack");
+    const mixed: Stack = {
+      ...stack,
+      members: [member(1, 1, { can_edit: false }), member(2, 2, { master: true })],
+    };
+    const calls = serve({ "GET /api/racks/geraete/2": detailOf(mixed) });
+    render(<DevicePage id={2} />);
+    const dialog = within(await screen.findByRole("dialog", { name: "Stack A bearbeiten" }));
+    fireEvent.click(dialog.getByRole("button", { name: "sw-2 aus dem Stack nehmen" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Änderungen speichern" }));
+    await waitFor(() =>
+      expect(calls[0]?.body).toMatchObject({
+        members: [{ device_id: 1, number: 1, master: false }],
+      }),
+    );
   });
 
   it("legt einen neuen Stack an", async () => {
@@ -258,7 +283,7 @@ describe("Stack am Gerät", () => {
       expect(calls[0]).toMatchObject({
         method: "PUT",
         path: "/api/racks/stack/9",
-        body: { known: [1, 3] },
+        body: { known: { members: [{ device_id: 1 }, { device_id: 3 }] } },
       }),
     );
   });

@@ -1043,7 +1043,7 @@ def delete_device(request: Request, device_id: DbId, user: Reader, db: DbDep) ->
     audit(db, user, request_ip(request), "rack_geraet.geloescht", "rack_geraet", row.id, values)
     with links_logged(db, user, [row.id]):
         db.delete(row)
-    drop_empty_stacks(db)
+    drop_empty_stacks(db, user, request_ip(request))
     db.commit()
     return {"deleted": True}
 

@@ -340,8 +340,8 @@ class Selection:
         self.devices = (
             client.all("devices") if everything else client.by("devices", device_filter, ids)
         )
-        # Stack in NetBox → Name in der Werkbank, wenn dort schon ein Gerät daraus in einem steht
-        self.stacks: dict[int, str] = {}
+        # Stack in NetBox → Stacks der Werkbank, in denen schon Geräte daraus stehen
+        self.stacks: dict[int, set[str]] = {}
         self._members(whole_stacks)
         if everything:
             self.racks = client.all("racks")
@@ -367,7 +367,7 @@ class Selection:
         for row in rows:
             stack = _id(row.get("virtual_chassis"))
             if stack is not None and (name := self.known.stack_by_number.get(row["id"])):
-                self.stacks[stack] = name
+                self.stacks.setdefault(stack, set()).add(name)
         own = {row["id"] for row in self.devices}
         others = [row for row in rows if row["id"] not in own]
         if not others:
@@ -547,7 +547,7 @@ def _devices(found: Selection, addresses: bool) -> Table:
         [
             *("ID", "Name", "Site", "Location", "Rack", "Role", "Manufacturer", "Type"),
             *("Position", "Face", "Serial number", "IP Address", "Description", "Comments"),
-            *("Virtual Chassis", "VC Position", "VC ID", "VC Master"),
+            *("Virtual Chassis", "VC Position", "VC ID", "VC Master", "VC Werkbank"),
         ]
     ]
     for row in found.devices:
@@ -583,12 +583,14 @@ def _stack_cells(found: Selection, row: Item) -> list[str]:
     stack = row.get("virtual_chassis")
     number = _id(stack)
     if number is None or not isinstance(stack, dict):
-        return ["", "", "", ""]
+        return ["", "", "", "", ""]
     return [
-        found.stacks.get(number) or _name(stack),
+        _name(stack),
         _text(row.get("vc_position")),
         str(number),
         "true" if _id(stack.get("master")) == row["id"] else "",
+        # Mehrere: Diesen Namen gibt es dann nicht, das Gerät kommt ohne Stack
+        " / ".join(sorted(found.stacks.get(number, ()))),
     ]
 
 

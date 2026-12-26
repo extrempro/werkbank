@@ -37,7 +37,7 @@ function memberPlace(member: StackMember, room: number | null): string {
     return "nicht eingebaut";
   }
   const where = `Rack ${member.rack}, HE ${heText(member.unit)}${member.side === "hinten" ? " hinten" : ""}`;
-  return member.room_id === room ? where : `${where}, Raum ${member.room}`;
+  return member.room_id === room ? where : `${where}, Raum\u00a0${member.room}`;
 }
 
 /** Der Stack eines Switches mit allen Mitgliedern; ohne Stack nur für Leute, die ihn zuordnen. */
@@ -152,8 +152,11 @@ function problemsOf(
   if (name.trim() === "") {
     found.push({ id: "stack-name", label: "Name", text: "Gib dem Stack einen Namen." });
   }
-  // Aus NetBox kann ein Stack erst einmal nur ein Mitglied und keinen Master haben
-  if (members.length < (stack?.members.length === 1 ? 1 : 2)) {
+  // Aus NetBox kann ein Stack erst einmal nur ein Mitglied und keinen Master haben. Ebenso, wo
+  // jemand eigene Switches herausnimmt und fremde bleiben (Regeln wie am Server)
+  const foreign = members.filter((member) => !member.own).length;
+  const leftToOthers = foreign > 0 && foreign === members.length;
+  if (members.length < (stack?.members.length === 1 || leftToOthers ? 1 : 2)) {
     found.push({
       id: "stack-switch",
       label: "Mitglieder",
@@ -176,7 +179,9 @@ function problemsOf(
       used.set(number, member.name);
     }
   }
-  const needsMaster = stack === null || masterOf(stack) !== null;
+  const before = masterOf(stack);
+  const gone = foreign > 0 && before !== null && !members.some((member) => member.id === before);
+  const needsMaster = (stack === null || before !== null) && !gone;
   if (needsMaster && members.length > 0 && !members.some((member) => member.id === master)) {
     found.push({
       id: `stack-master-${members[0]?.id ?? 0}`,
@@ -193,7 +198,10 @@ const TARGETS: readonly { value: Target; label: string; hint: string }[] = [
   { value: "vorhanden", label: "Vorhandener Stack", hint: "Der Switch kommt dort dazu." },
 ];
 
-/** Stack anlegen, einem beitreten, ihn ändern oder auflösen (im Fenster). */
+/**
+ * Stack anlegen, einem beitreten, ihn ändern oder auflösen (im Fenster). Bleibt trotz der Länge
+ * zusammen: Alle Teile lesen und setzen denselben Stand der Maske, Prüfregeln stehen in problemsOf.
+ */
 function StackForm({
   detail,
   onSaved,
@@ -290,7 +298,14 @@ function StackForm({
       stack
         ? updateStack(stack.id, {
             ...input,
-            known: stack.members.map((member) => member.device_id),
+            known: {
+              name: stack.name,
+              members: stack.members.map(({ device_id, number, master: isMaster }) => ({
+                device_id,
+                number,
+                master: isMaster,
+              })),
+            },
           })
         : createStack(input),
     );
