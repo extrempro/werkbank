@@ -25,10 +25,17 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.locks import WAIT_SECONDS, advisory_lock
 from werkbank.core.sessions import CurrentUser
-from werkbank.modules.exchange.cabling import RACK_TABLES
+from werkbank.modules.exchange.cabling import PORTS, RACK_TABLES
 from werkbank.modules.exchange.csvfile import ROWS_MAX, CsvError, CsvFile
 from werkbank.modules.exchange.netbox import Place, translate
-from werkbank.modules.exchange.netz import HOSTS, NETZ_TABLES, PUBLIC
+from werkbank.modules.exchange.netz import DEVICE, HOSTS, NETZ_TABLES, PUBLIC
+from werkbank.modules.exchange.numbers import (
+    FIELD,
+    MODELS,
+    OTHER_NUMBER,
+    numbers_of,
+    remember,
+)
 from werkbank.modules.exchange.tables import (
     ID_COLUMN,
     Column,
@@ -38,9 +45,10 @@ from werkbank.modules.exchange.tables import (
     Table,
     Values,
     merged,
+    units_value,
 )
 from werkbank.modules.network.ips import lock_nets
-from werkbank.modules.racks.common import lock_racks
+from werkbank.modules.racks.common import lock_racks, rack_access
 
 # Reihenfolge beim Import: Eine Liste nutzt nur, was vor ihr steht
 TABLES: tuple[Table, ...] = (*NETZ_TABLES, *RACK_TABLES)
@@ -86,6 +94,13 @@ class Row:
     reason: str = ""
     hints: list[str] = field(default_factory=list)
     needs: list[str] = field(default_factory=list)
+    # Aus NetBox: ja oder nein, und bei Racks und Geräten ihre Nummer dort
+    netbox: bool = False
+    number: int | None = None
+    # Hinweis, falls aus der Zeile ein neuer Eintrag wird
+    doubt: str = ""
+    # Ändert Vorhandenes nach dem Stand in NetBox: nur auf ausdrücklichen Wunsch
+    held: bool = False
 
     def fail(self, reason: str) -> None:
         self.status, self.reason, self.changes = "fehler", reason, []
@@ -172,6 +187,9 @@ def source_of(file: CsvFile, number: int) -> Source:
                 if not column.info and (padded[index] or not file.origin)
             },
             ident=padded[ident_at] if ident_at is not None else "",
+            netbox=bool(file.origin),
+            number=file.numbers.get(line),
+            doubt=file.doubts.get(line, ""),
         )
         if len(cells) > len(file.header) and any(cells[len(file.header) :]):
             row.fail("Die Zeile hat mehr Werte als die Datei Spalten.")
@@ -240,11 +258,21 @@ class Run:
         self.ctx = ctx
         self.expected = expected
         self.until = monotonic() + SECONDS_MAX
+        # Vorhandene, die ihre Nummer aus NetBox bekommen haben
+        self.links = 0
+        # Racks bzw. Geräte: Kennung → Nummer aus NetBox und Bereich
+        self.numbers: dict[int, tuple[int | None, int | None]] = {}
+        # Platz, den eine Änderung aus NetBox erst schafft: (Raum, Rack) → von, bis, Zeile
+        self.freed: dict[tuple[str, str], list[tuple[float, float, str]]] = {}
 
     def table(self, table: Table, rows: list[Row]) -> None:
         self.ctx.cache.clear()
         entries = table.load(self.ctx, None)
         self.ctx.remember(table, entries)
+        self.numbers = {}
+        if table.key in MODELS and any(row.number for row in rows):
+            self.numbers = numbers_of(self.ctx.db, table.key)
+            self._link(table, rows)
         items = self._plan(table, rows, entries)
         bundles: dict[Hashable, list[tuple[Row, Item]]] = {}
         for row, item in items:
@@ -260,6 +288,65 @@ class Run:
                 # Schlug bis zuletzt fehl; der Grund steht schon an der Zeile
                 row.changes = []
 
+    def _link(self, table: Table, rows: list[Row]) -> None:
+        """Merkt sich die Nummer aus NetBox bei allem, was bisher nur am Namen zu erkennen ist,
+        auch wenn die Zeile nicht gewählt ist: Sonst entstünde nach dem Umbenennen ein Doppel."""
+        access = rack_access(self.ctx.db, self.ctx.user)
+        used = {number for number, _ in self.numbers.values()}
+        for row in rows:
+            if row.number is None or row.number in used or row.status == "fehler":
+                continue
+            entry_id = self.ctx.keys[table.key].get(table.key_of(row.values))
+            number, area_id = self.numbers.get(entry_id or 0, (0, None))
+            if entry_id is not None and number is None and access.may_edit(area_id):
+                remember(self.ctx.db, table.key, entry_id, row.number)
+                self.numbers[entry_id] = (row.number, area_id)
+                used.add(row.number)
+                self.links += 1
+
+    def _other_number(self, row: Row, item: Item) -> bool:
+        """Gleicher Name, aber in NetBox ein anderes Gerät oder Rack"""
+        old = self.numbers.get(item.id or 0, (None, None))[0]
+        return row.number is not None and old is not None and old != row.number
+
+    def _renumber(self, table: Table, row: Row, item: Item, entry_id: int) -> None:
+        if row.number is None or table.key not in MODELS:
+            return
+        if item.id is not None:
+            if not self._other_number(row, item):
+                return
+            if not rack_access(self.ctx.db, self.ctx.user).may_edit(self.numbers[item.id][1]):
+                raise RowError("Diesen Eintrag pflegt ein anderer Bereich.")
+        remember(self.ctx.db, table.key, entry_id, row.number)
+
+    def _space(self, table: Table, row: Row, item: Item, after: Values) -> None:
+        """Passt ein Gerät nur, weil ein anderes umzieht oder das Rack höher wird, geht es nicht
+        ohne diese Zeile: Sie ist vielleicht nicht gewählt."""
+        before = item.before
+        if table.key == "racks":
+            if before and units_value(after["Höhe (HE)"]) > units_value(before["Höhe (HE)"]):
+                span = (units_value(before["Höhe (HE)"]) + 1, float("inf"), row.key)
+                self.freed.setdefault((after["Raum"], after["Rack"]), []).append(span)
+            return
+
+        def place(values: Values) -> tuple[tuple[str, str], float, float]:
+            low = units_value(values["Unterste HE"])
+            return (values["Raum"], values["Rack"]), low, low + units_value(values["Höhe (HE)"])
+
+        if after["Unterste HE"]:
+            rack, low, high = place(after)
+            needs = {key for a, b, key in self.freed.get(rack, []) if a < high and low < b} - {
+                row.key
+            }
+            row.needs = sorted({*row.needs, *needs})
+        if (
+            before
+            and before["Unterste HE"]
+            and (not after["Unterste HE"] or place(before) != place(after))
+        ):
+            rack, low, high = place(before)
+            self.freed.setdefault(rack, []).append((low, high, row.key))
+
     def _check_time(self) -> None:
         if monotonic() > self.until:
             raise HTTPException(
@@ -273,6 +360,7 @@ class Run:
         """Zeilen prüfen und zuordnen; übrig bleibt, was neu ist oder sich ändert"""
         out: list[tuple[Row, Item]] = []
         seen: dict[Hashable, int] = {}
+        numbers: dict[int, int] = {}
         for row in rows:
             self._check_time()
             if row.status == "fehler" or (
@@ -287,12 +375,17 @@ class Run:
                 if target in seen:
                     raise RowError(f"Derselbe Eintrag steht schon in Zeile {seen[target]}.")
                 seen[target] = row.line
+                if row.number is not None and numbers.setdefault(row.number, row.line) != row.line:
+                    raise RowError(
+                        f"Die Nummer {row.number} aus NetBox steht schon in Zeile "
+                        f"{numbers[row.number]}."
+                    )
             except Failure as exc:
                 row.fail(_reason(exc))
                 continue
             finally:
                 row.needs = sorted(self.ctx.needs)
-            if item.id is None or item.values:
+            if item.id is None or item.values or self._other_number(row, item):
                 out.append((row, item))
         return out
 
@@ -344,8 +437,15 @@ class Run:
         ctx.db.commit()
         point = self.conn.begin_nested()
         try:
-            ids = table.save(ctx, [item for _, item in bundle])
+            first = bundle[0][1]
+            if first.id is not None and not first.values and len(bundle) == 1:
+                # Es ändert sich nur die Nummer aus NetBox
+                ids = [first.id]
+            else:
+                ids = table.save(ctx, [item for _, item in bundle])
             ctx.db.flush()
+            for (row, item), entry_id in zip(bundle, ids, strict=True):
+                self._renumber(table, row, item, entry_id)
             after = table.load(ctx, ids)
             for (row, item), entry_id in zip(bundle, ids, strict=True):
                 self._result(table, row, item, entry_id, after[entry_id])
@@ -356,12 +456,24 @@ class Run:
             point.rollback()
             # Einträge, die es nach dem Zurücknehmen nicht mehr gibt, vergessen
             ctx.db.expunge_all()
-            for row, _ in bundle:
+            for row, item in bundle:
                 row.fail(_reason(exc))
+                if row.doubt and item.id is None:
+                    # Meist stört genau der Eintrag, der dasselbe ist
+                    row.reason += f" {row.doubt}"
             return isinstance(exc, HTTPException) and exc.status_code == 409 and exc.detail != STALE
-        for (row, _), entry_id in zip(bundle, ids, strict=True):
+        for (row, item), entry_id in zip(bundle, ids, strict=True):
             keys = ctx.keys[table.key]
-            keys[table.key_of(after[entry_id])] = entry_id
+            key = table.key_of(after[entry_id])
+            # Ein vorhandenes Rack oder Gerät ist auch ohne seine Änderungen aus NetBox da: Neue
+            # Anschlüsse und Kabel daran sollen nicht an ihnen hängen
+            same = item.before is not None and table.key_of(item.before) == key
+            loose = row.netbox and table.key in MODELS and not self._other_number(row, item)
+            keys[key] = entry_id
+            if table.key in MODELS:
+                self._space(table, row, item, after[entry_id])
+            if same and loose:
+                continue
             ctx.written[(table.key, entry_id)] = row.key
         return False
 
@@ -377,6 +489,9 @@ class Run:
             for column in table.columns
             if not column.info and before.get(column.name, "") != after[column.name]
         ]
+        if self._other_number(row, item):
+            old = self.numbers[entry_id][0]
+            row.changes.append(Change(FIELD, str(old), str(row.number)))
         if item.id is not None and not row.changes:
             row.status = "unveraendert"
         row.hints = [
@@ -384,12 +499,36 @@ class Run:
             for change in row.changes
             if (text := excel_hint(change.field, change.before, change.after))
         ]
+        if row.doubt and item.id is None:
+            row.hints.append(row.doubt)
+        if self._other_number(row, item):
+            row.hints.append(OTHER_NUMBER)
         if self.expected is not None and self.expected[row.key] != row.digest:
             raise HTTPException(status_code=409, detail=STALE)
 
 
+def _hold(rows: list[Row]) -> None:
+    """Was in der Werkbank schon steht, soll NetBox nicht nebenbei überschreiben. Ausgenommen ist,
+    was zu einem neuen Gerät gehört: seine Anschlüsse und Adressen, die noch kein Gerät haben."""
+    new = {row.key for row in rows if row.status == "neu" and row.table.key == "geraete"}
+    for row in rows:
+        moved = any(change.field == DEVICE and change.before for change in row.changes)
+        free = row.table is PORTS or (row.table in LINKED and not moved)
+        row.held = (
+            row.netbox and row.status == "geaendert" and not (free and new.intersection(row.needs))
+        )
+
+
 def table_names(table: Table) -> list[str]:
     return [column.name for column in table.columns]
+
+
+@dataclass
+class Outcome:
+    sources: list[Source]
+    places: list[Place]
+    # Vorhandene Racks und Geräte, die ihre Nummer aus NetBox bekommen
+    links: int = 0
 
 
 def run_import(
@@ -400,8 +539,8 @@ def run_import(
     area_id: int | None,
     rooms: dict[str, int],
     expected: dict[str, str] | None,
-    record: Callable[[Session, list[Source]], None],
-) -> tuple[list[Source], list[Place]]:
+    record: Callable[[Session, Outcome], None],
+) -> Outcome:
     """Rechnet alles durch. Ohne `expected` ist es die Vorschau und nichts bleibt; sonst werden
     genau diese Zeilen übernommen, und `record` schreibt den Eintrag ins Audit-Log. `rooms` ordnet
     Orten aus NetBox einen Technikraum zu."""
@@ -430,6 +569,7 @@ def run_import(
         for source in sources:
             if source.table is not None and not source.table.may_import(ctx):
                 source.error = f"Für „{source.table.title}“ fehlt dir das Recht zum Pflegen."
+        outcome = Outcome(sources, found.places)
         used = [source for source in sources if source.table is not None and not source.error]
         if used:
             _lock(db, {source.table.key for source in used if source.table is not None})
@@ -438,14 +578,18 @@ def run_import(
                 rows = [row for source in used if source.table is table for row in source.rows]
                 if rows:
                     run.table(table, rows)
+            outcome.links = run.links
+            _hold([row for source in used for row in source.rows])
         if expected is None:
             db.rollback()
             outer.rollback()
         else:
-            record(db, sources)
+            if not expected and not outcome.links:
+                raise CsvError("Es ist nichts zum Übernehmen gewählt.")
+            record(db, outcome)
             db.commit()
             outer.commit()
-    return sources, found.places
+    return outcome
 
 
 def _lock(db: Session, tables: set[str]) -> None:

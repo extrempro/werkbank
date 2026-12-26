@@ -30,6 +30,7 @@ export function NetboxDialog({
 }) {
   const [choice, setChoice] = useState<NetboxChoice>("geraete");
   const [chosen, setChosen] = useState<ComboItem[]>([]);
+  const [onlyNew, setOnlyNew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
@@ -43,13 +44,22 @@ export function NetboxDialog({
     }
     setBusy(true);
     setFailure(null);
-    fetchFromNetbox(choice, words ? chosen.map((item) => Number(item.id)) : [])
+    // Einzelne Geräte sind ausdrücklich gewählt, da fällt nichts weg
+    const skip = onlyNew && choice !== "geraete";
+    fetchFromNetbox(choice, words ? chosen.map((item) => Number(item.id)) : [], skip)
       .then((fetched) => {
         if (fetched.files.length > 0) {
           onFetched(fetched);
           return;
         }
-        setFailure(["Hier gibt es in NetBox keine Racks und Geräte.", ...fetched.notes].join(" "));
+        setFailure(
+          [
+            skip
+              ? "Hier gibt es in NetBox nichts Neues."
+              : "Hier gibt es in NetBox keine Racks und Geräte.",
+            ...fetched.notes,
+          ].join(" "),
+        );
         setBusy(false);
       })
       .catch((problem: unknown) => {
@@ -132,6 +142,18 @@ export function NetboxDialog({
             </ul>
           )}
         </div>
+      )}
+      {choice !== "geraete" && (
+        <label className="check-label field-wide">
+          <input
+            type="checkbox"
+            className="check"
+            checked={onlyNew}
+            disabled={busy}
+            onChange={(event) => setOnlyNew(event.target.checked)}
+          />
+          Nur, was noch nicht übernommen ist
+        </label>
       )}
     </FormDialog>
   );

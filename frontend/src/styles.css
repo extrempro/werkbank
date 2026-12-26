@@ -28311,6 +28311,10 @@ button.port-tile:hover {
   margin: 0;
 }
 
+.exchange-netbox-missing {
+  margin: var(--abstand-3) 0 0;
+}
+
 .exchange-places {
   display: flex;
   flex-direction: column;

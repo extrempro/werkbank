@@ -764,6 +764,23 @@ Geändert: `.github/workflows/release.yml` (Reihenfolge Image, Herkunftsnachweis
 
 **Ohne Fund geprüft:** keine Ausdrücke in Shell-Blöcken, Version per Muster geprüft, Anmeldung an der Registry über stdin, Trivy vor jedem Hochladen, Rechte unverändert. Die Korrekturen zu P330 bis P333 wurden danach mit denselben nachgestellten Befehlen geprüft, nicht noch einmal vom Prüfer. **Nicht geprüft:** ein echter Lauf; der neue Ablauf läuft erst nach dem Merge.
 
+## Nachprüfung vom 26.12.2026 (0.341.0: Racks und Geräte aus NetBox wiedererkennen)
+
+Neu: Racks und Rack-Geräte merken sich ihre Nummer aus NetBox, Vorhandenes wird in der Vorschau nicht mehr zum Überschreiben vorausgewählt, und `GET /api/austausch` nennt, ob das Recht oder die Verbindung zu NetBox fehlt. Berührte sicherheitskritische Pfade: Migration 0177 und Versionsangaben. Geprüft durch zwei unabhängige Prüfer mit echten Anfragen je Rolle und Bereich.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P326 | Am Hinweis konnten Personen ohne das Recht ablesen, ob eine Verbindung zu NetBox besteht; Adresse und Token nie (V8.2). | niedrig | ✅ vor dem Merge behoben: ohne Recht immer derselbe Hinweis; `test_errors_and_audit` |
+| P327 | Der Text nannte Recht oder Freigabe, obwohl oft beides nötig ist, und bei unlesbarem Token „keine Verbindung eingerichtet“. | niedrig | ✅ vor dem Merge behoben |
+| P328 | Vor den Nummern umbenannte Racks entstanden noch einmal, ihre Geräte und Adressen waren zum Umziehen vorausgewählt (V2.2). | mittel | ✅ vor dem Merge behoben: Hinweis über Inhalt und Seriennummer; `test_renamed_before_the_numbers` |
+| P329 | Brauchte eine Änderung an Vorhandenem ein neues Rack oder Modell, war sie vorausgewählt und überschrieb eigene Angaben. | mittel | ✅ vor dem Merge behoben; `test_new_rack_does_not_carry_changes`, `test_model_keeps_its_size` |
+| P330 | Nach der Raumwahl blieb eine Zeile gewählt, die erst dadurch etwas überschrieb. | mittel | ✅ vor dem Merge behoben; `exchange.test.tsx` |
+| P331 | Die Suche nach ähnlichen Racks lief je Zeile über alle Racks und hielt den Server bei großen Dateien lange auf (V2.4). | niedrig | ✅ vor dem Merge behoben: ein Verzeichnis je Import |
+| P332 | Ein neues Gerät auf dem Platz eines umziehenden scheiterte erst beim Übernehmen; Adressen virtueller Maschinen konnten an ein gleichnamiges Gerät geraten; Netze verloren den Standort, wenn die Racks schon bekannt waren. | niedrig | ✅ vor dem Merge behoben; `test_place_freed_by_a_held_change`, `test_virtual_machine_with_the_name_of_a_device`, `test_site_of_nets_from_known_racks` |
+| P333 | Wer Racks pflegt, kann einem eigenen Gerät per Datei eine beliebige noch freie Nummer geben. Späteres Holen hielte das Gerät dann für ein anderes. | Hinweis | akzeptiert: nur Pflegende, im Audit-Log, jede Änderung bleibt eine bewusste Auswahl, der abweichende Name steht in der Vorschau |
+
+Ohne Fund geprüft: Rechte je Rolle und Bereich für Übersicht, Suche, Holen, Vorschau und Übernehmen, ohne Anmeldung 401; fremde Einträge bekommen keine Nummer; vertauschte Namen und Nummern, doppelte Dateien, Teilauswahl; Migration vor und zurück.
+
 ## Nachprüfung vom 26.12.2026 (0.340.0: Fotos je Rack-Modell)
 
 Neu: Wer „Racks & Kabel“ verwaltet, lädt je Modell freiwillig ein Foto von vorn und eins von hinten hoch. Berührte sicherheitskritische Pfade: `main.py` (neuer Router), Migration 0176, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und im Browser gegen eine Testinstanz mit erfundenen Daten.

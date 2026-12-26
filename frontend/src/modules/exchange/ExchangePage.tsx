@@ -6,7 +6,7 @@ import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { fetchExchange, type Exchange } from "./api";
 import { ExportPanel } from "./ExportPanel";
-import { ImportPanel } from "./ImportPanel";
+import { ImportPanel, NetboxMissing } from "./ImportPanel";
 
 type Tab = "export" | "import";
 
@@ -77,9 +77,13 @@ export function ExchangePage() {
             data.tables.some((table) => table.can_import) ? (
               <ImportPanel data={data} onMessage={setMessage} />
             ) : (
-              <p className="panel panel-empty">
-                Importieren kann, wer hier etwas pflegt. Du darfst die Listen lesen und exportieren.
-              </p>
+              <div className="panel panel-empty">
+                <p>
+                  Importieren kann, wer hier etwas pflegt. Du darfst die Listen lesen und
+                  exportieren.
+                </p>
+                <NetboxMissing reason={data.netbox_missing} />
+              </div>
             ),
           )}
         </>

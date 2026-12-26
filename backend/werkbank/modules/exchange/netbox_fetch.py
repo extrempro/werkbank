@@ -23,6 +23,7 @@ from werkbank.modules.exchange.csvfile import (
     write_csv,
 )
 from werkbank.modules.exchange.netbox import _port_kind
+from werkbank.modules.exchange.numbers import Known
 from werkbank.modules.monitoring.netbox import (
     Getter,
     NetboxConfig,
@@ -294,14 +295,18 @@ def _ends(value: object) -> list[End]:
     return out
 
 
-# Namen (klein geschrieben) → die davon, die es in der Werkbank schon gibt
-Known = Callable[[set[str]], set[str]]
-
-
 class Selection:
     """Geräte der Auswahl mit allem, was dazugehört"""
 
-    def __init__(self, client: Client, choice: Choice, ids: list[int], known: Known) -> None:
+    def __init__(
+        self,
+        client: Client,
+        choice: Choice,
+        ids: list[int],
+        known: Known,
+        *,
+        only_new: bool = False,
+    ) -> None:
         self.client = client
         self.choice = choice
         self.ids = ids
@@ -318,14 +323,34 @@ class Selection:
             self.racks = client.by("racks", rack_filter, ids)
         else:
             self.racks = client.by("racks", "id", _ids(self.devices, "rack"))
+        # Alle, auch was gleich wegfällt: Ob ein Name eindeutig ist, zeigen nur alle zusammen
+        self.every = self.devices
+        if only_new:
+            self._drop_known()
         self.cables, self.neighbours = self._cables()
         self.ports = self._ports()
+
+    def _drop_known(self) -> None:
+        """Lässt weg, was seine Nummer schon hat. Was die Werkbank nur am Namen erkennt, bleibt
+        dabei: Beim Übernehmen merkt sie sich dann die Nummer."""
+        kept = [row for row in self.devices if row["id"] not in self.known.devices]
+        used = set(_ids(kept, "rack"))
+        # Ein übernommenes Rack bleibt, wenn ein neues Gerät darin steckt
+        racks = [
+            row for row in self.racks if row["id"] in used or row["id"] not in self.known.racks
+        ]
+        if left := len(self.devices) - len(kept):
+            self.notes.append(
+                f"{left} {'Gerät ist' if left == 1 else 'Geräte sind'} schon übernommen und "
+                f"{'bleibt' if left == 1 else 'bleiben'} weg."
+            )
+        self.devices, self.racks = kept, racks
 
     def _twice(self, names: dict[int, str]) -> set[str]:
         """Namen, die in NetBox mehrere Geräte tragen, auch außerhalb der Auswahl. In der Werkbank
         ist ein Name eindeutig; welches Gerät gemeint ist, bliebe geraten."""
         rows = (
-            self.devices
+            self.every
             if self.choice == "alles"
             else self.client.by("devices", "name", sorted(set(names.values()) - {""}))
         )
@@ -345,19 +370,23 @@ class Selection:
             if self.choice == "alles"
             else self.client.by("cables", "device_id", (row["id"] for row in self.devices))
         )
+        own = {row["id"]: _text(row.get("name")) for row in self.devices}
         cables = [
             (row, _ends(row.get("a_terminations")), _ends(row.get("b_terminations")))
             for row in rows
         ]
-        own = {row["id"]: _text(row.get("name")) for row in self.devices}
+        if len(self.every) > len(self.devices):
+            # Zwischen übernommenen Geräten: gehört nicht zu dem, was neu ist
+            cables = [
+                (row, a, b) for row, a, b in cables if any(end.device_id in own for end in (*a, *b))
+            ]
         others = {
             end.device_id: end.device
             for _, a, b in cables
             for end in (*a, *b)
             if end.device_id is not None and end.device_id not in own
         }
-        here = self.known({name.casefold() for name in others.values()})
-        others = {number: name for number, name in others.items() if name.casefold() in here}
+        others = {n: name for n, name in others.items() if self.known.has_device(n, name)}
         twice = self._twice({**own, **others})
         doubled = {number for number, name in own.items() if name.casefold() in twice}
         if doubled:
@@ -533,13 +562,14 @@ def _port_table(kind: str, rows: list[Item], rear: dict[int, str]) -> Table:
     }
     head, cells = extra["console" if kind == "consoleserver" else kind]
     return [
-        ["ID", "Name", "Label", "Device", "Type", "Description", "Cable", *head],
+        ["ID", "Name", "Label", "Device", "Device ID", "Type", "Description", "Cable", *head],
         *(
             [
                 _text(row["id"]),
                 _text(row.get("name")),
                 _text(row.get("label")),
                 _name(row.get("device")),
+                _text(_id(row.get("device"))),
                 _choice(row.get("type")),
                 _text(row.get("description")),
                 _cable(row),
@@ -617,6 +647,7 @@ def fetch(
     known: Known,
     *,
     addresses: bool = True,
+    only_new: bool = False,
 ) -> Fetched:
     """Holt die Auswahl mit Modellen, Anschlüssen, Kabeln und auf Wunsch den IP-Adressen"""
     denied_lists = missing_rights(get, config)
@@ -628,7 +659,7 @@ def fetch(
             )
         # Wer es behebt, soll alles auf einmal sehen
         raise NetboxError(denied(denied_lists if addresses else missing))
-    found = Selection(Client(get, config), choice, ids, known)
+    found = Selection(Client(get, config), choice, ids, known, only_new=only_new)
     rear = {row["id"]: _text(row.get("name")) for row in found.ports["rear"]}
     tables = {
         "Racks": _racks(found),

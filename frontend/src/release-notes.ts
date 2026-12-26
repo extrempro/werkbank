@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.341.0",
+    date: "2026-12-26",
+    summary:
+      "„Aus NetBox holen“ erkennt Racks und Geräte auch nach dem Umbenennen wieder und legt sie nicht doppelt an.",
+    sections: [
+      {
+        area: "IT-Bestand › Import und Export",
+        entries: [
+          "Die Werkbank merkt sich je Rack und Gerät die Nummer aus NetBox. Holst du etwas noch einmal, entsteht nach dem Umbenennen kein Doppel mehr. Für bereits Geholtes merkt sie sich die Nummer beim nächsten Holen, benenne es deshalb erst danach um.",
+          "In der Auswahl steht „schon übernommen“. Bei Racks, Standorten und „Alles“ kannst du nur das holen, was noch fehlt.",
+          "Weicht die Werkbank von NetBox ab, zum Beispiel nach einem Umbau, ist die Änderung in der Vorschau nicht mehr vorausgewählt. So überschreibst du nichts aus Versehen.",
+          "Behoben: Sahen zwei Namen nur gleich aus, etwa wegen eines unsichtbaren Zeichens, entstand ein zweites Rack oder Gerät. Jetzt gilt es als dasselbe. Sieht es nur wahrscheinlich nach demselben aus, warnt die Vorschau.",
+          "Unter „Importieren“ siehst du statt des fehlenden Knopfs, woran es liegt: am Recht „Racks & Kabel“ oder an der Verbindung zu NetBox, und wer das ändern kann.",
+        ],
+        images: [
+          {
+            file: "0.341.0-schon-uebernommen.webp",
+            alt: "Fenster „Aus NetBox holen“, in der Liste der Geräte steht bei einem „schon übernommen“",
+          },
+          {
+            file: "0.341.0-netbox-hinweis-vorher.webp",
+            alt: "Reiter „Importieren“ mit der Fläche für Dateien, zu NetBox steht nichts da",
+            label: "Vorher",
+          },
+          {
+            file: "0.341.0-netbox-hinweis-nachher.webp",
+            alt: "Unter der Fläche für Dateien steht, dass die Verbindung zu NetBox nicht eingerichtet ist",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.340.0",
     date: "2026-12-26",
     summary:

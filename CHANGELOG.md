@@ -8,6 +8,22 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Release-Workflow:** Bricht das Hochladen des Images ab, wird es bis zu viermal versucht (`.github/scripts/push-image.sh`). Tag und Release entstehen erst, wenn das Image in der Registry liegt; `latest` folgt danach und geht nie auf eine ältere Version zurück. Bisher konnte ein Release ohne Image erscheinen. Lässt sich nicht prüfen, ob Release oder Image schon da sind, bricht der Lauf ab, statt neu zu bauen; von Hand läuft er nur noch auf `main` und Tags.
 
+## [0.341.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Import und Export:** Racks und Rack-Geräte merken sich ihre Nummer aus NetBox (`netbox_id`, Migration 0177, `modules/exchange/numbers.py`). Beim erneuten Holen oder Einlesen zählt sie vor dem Namen; Name und Raum der Werkbank bleiben. Vorhandene bekommen sie beim nächsten Übernehmen über den Namen (`links` in der Vorschau).
+- „Aus NetBox holen“ zeigt in der Auswahl „schon übernommen“ (`taken`) und holt auf Wunsch nur, was noch fehlt (`only_new`).
+
+### Geändert
+
+- Änderungen aus NetBox an Vorhandenem sind in der Vorschau nicht mehr vorausgewählt (`held`). Neue Anschlüsse und Kabel an vorhandenen Geräten hängen nicht mehr an deren Zeile.
+- **IT-Bestand › Import und Export:** Fehlt „Aus NetBox holen“, weil das Recht oder die Verbindung zu NetBox fehlt, steht dort jetzt der Grund (`netbox_missing` in `GET /api/austausch`).
+
+### Behoben
+
+- Namen aus NetBox, die sich nur durch unsichtbare Zeichen oder die Art des Bindestrichs unterscheiden, ergaben ein zweites Rack oder Gerät. Gibt es ein neues Rack oder Gerät wohl schon (ähnlicher Name, gleiche Seriennummer, Geräte daraus stehen hier in einem anderen Rack), steht jetzt ein Hinweis, und die Zeile ist nicht vorausgewählt.
+
 ## [0.340.0] – 2026-12-26
 
 ### Hinzugefügt
