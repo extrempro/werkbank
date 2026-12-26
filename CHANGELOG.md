@@ -4,13 +4,31 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.342.1] – 2026-12-26
+## [0.343.1] – 2026-12-26
 
 ### Behoben
 
 - **IT-Bestand › Import und Export:** „Aus NetBox holen“ legte Modelle ohne Anschlüsse an. Sie kommen jetzt aus den Vorlagen der Gerätetypen in NetBox (`modules/exchange/templates.py`). Vorhandene Modelle ohne Anschlüsse werden beim nächsten Holen ergänzt (nur mit `Racks.Admin`), andere bleiben.
 - Ein Gerät aus NetBox, das seine Anschlüsse selbst mitbringt, bekommt die seines Modells nicht zusätzlich.
 - „Aus NetBox holen“ brach ab, sobald eine Liste in NetBox mehr als 20 000 Einträge hatte, auch beim Holen einzelner Geräte.
+
+## [0.343.0] – 2026-12-26
+
+### Geändert
+
+- **Hinweis auf eine neue Version:** Offene Fenster fragen alle 5 statt 30 Minuten nach, dazu beim Seitenwechsel, wenn das Fenster nach vorn kommt und wenn das Netz zurückkommt, höchstens einmal in der Minute (`sw-register.ts`).
+- „Was ist neu?“ steht nicht mehr auf der Karte „Neue Version verfügbar“, sondern auf einer Karte nach dem Neuladen („Werkbank ist aktuell“, mit Version).
+
+### Behoben
+
+- **„Neu laden“ in mehreren Fenstern:** Hatte ein Fenster schon gewechselt, tat der Knopf in den anderen nichts mehr. Jetzt lädt er immer neu; von selbst lädt kein Fenster neu.
+- Nach F5 erschien die Karte wieder, obwohl schon die neue Version lief. Die Seite vergleicht ihr Hauptskript jetzt mit dem des Servers.
+- Fehlt nach dem Ausrollen eine alte, nachgeladene Datei (IT-Tools, Dokumentation), wurde die ganze Werkbank weiß. Jetzt erscheint ein Hinweis mit „Neu laden“ (`components/LoadErrorBoundary.tsx`).
+- Nach „Seite verlassen?“ fragte beim Neuladen zusätzlich der Browser.
+
+### Tests
+
+- E2E mit echtem Versionswechsel (`e2e/tests/neue-version.spec.ts`): Ein kleiner Server vor der Werkbank rollt eine „neue Version“ mit anderen Dateinamen aus.
 
 ## [0.342.0] – 2026-12-26
 

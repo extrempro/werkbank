@@ -751,7 +751,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
-## Nachprüfung vom 26.12.2026 (0.342.1: Anschlüsse der Modelle aus NetBox)
+## Nachprüfung vom 26.12.2026 (0.343.1: Anschlüsse der Modelle aus NetBox)
 
 Neu: „Aus NetBox holen“ liest sechs weitere Listen (Vorlagen der Gerätetypen, nur lesend) und ergänzt Modelle ohne Anschlüsse. Berührte sicherheitskritische Pfade: nur Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen und nachgestellten Antworten von NetBox. Rechte ließen sich nicht umgehen, Vorhandenes nicht überschreiben.
 
