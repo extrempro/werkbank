@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **IT-Bestand › Statistik:** Code in eine Funktion je Auswertung aufgeteilt (`modules/inventory/statistics.py`), ohne geändertes Verhalten; neue Tests zu Standorten, Arbeitsplätzen, Stellen, Ausmusterung, Verleih, Erneuerung und dem Abgleich mit NinjaOne und Zabbix.
+
 ## [0.332.0] – 2026-12-26
 
 ### Hinzugefügt
