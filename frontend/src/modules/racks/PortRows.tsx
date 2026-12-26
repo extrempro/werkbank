@@ -2,7 +2,16 @@ import { useRef } from "react";
 import { Field, type Problem } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
-import { GROUPS_MAX, PORT_KINDS, PORTS_MAX, type PortGroupInput, type Side } from "./api";
+import {
+  GROUPS_MAX,
+  PORT_KINDS,
+  PORTS_MAX,
+  type PoeStandard,
+  type PortGroupInput,
+  type Side,
+} from "./api";
+import { PoeFields } from "./PoeFields";
+import { canHavePoe, numbersValid, PATCH, type PoeChoice } from "./poe";
 import { countOf, TextField } from "./parts";
 
 const OWN = "eigene";
@@ -18,9 +27,17 @@ export interface PortRow {
   count: string;
   side: Side;
   rows: number;
+  poe: PoeChoice;
+  poeStandard: PoeStandard;
+  /** „1-24, 40“; leer: alle */
+  poePorts: string;
 }
 
-export const portRows = (groups: readonly PortGroupInput[]): PortRow[] =>
+type Group = Omit<PortGroupInput, "poe"> & {
+  poe: { role: PoeChoice; standard: PoeStandard; ports: string } | null;
+};
+
+export const portRows = (groups: readonly Group[]): PortRow[] =>
   groups.map((group, index) => ({
     key: index,
     id: group.id,
@@ -30,9 +47,26 @@ export const portRows = (groups: readonly PortGroupInput[]): PortRow[] =>
     count: String(group.count),
     side: group.side,
     rows: group.rows,
+    poe: group.poe?.role ?? "",
+    poeStandard: group.poe?.standard ?? "",
+    poePorts: group.poe?.ports ?? "",
   }));
 
-export const portInput = (rows: readonly PortRow[]): PortGroupInput[] =>
+/** Nach einem Wechsel zum Patchfeld gibt es „liefert“ nicht mehr. */
+const roleOf = (row: PortRow, deviceKind: string): PoeChoice =>
+  !canHavePoe(row.kind) || (deviceKind === PATCH && row.poe === "liefert") ? "" : row.poe;
+
+function poeInput(row: PortRow, deviceKind: string): PortGroupInput["poe"] {
+  const role = roleOf(row, deviceKind);
+  if (role === "gemischt") {
+    return null;
+  }
+  return role
+    ? { role, standard: row.poeStandard, ports: row.poePorts.trim() }
+    : { role: "", standard: "", ports: "" };
+}
+
+export const portInput = (rows: readonly PortRow[], deviceKind: string): PortGroupInput[] =>
   rows.map((row) => ({
     id: row.id,
     kind: row.kind === OWN ? row.custom.trim() : row.kind,
@@ -40,9 +74,10 @@ export const portInput = (rows: readonly PortRow[]): PortGroupInput[] =>
     count: countOf(row.count, PORTS_MAX) ?? 0,
     side: row.side,
     rows: row.rows,
+    poe: poeInput(row, deviceKind),
   }));
 
-export function portProblems(rows: readonly PortRow[]): Problem[] {
+export function portProblems(rows: readonly PortRow[], deviceKind: string): Problem[] {
   const seen = new Set<string>();
   return rows.flatMap((row, index) => {
     const found: Problem[] = [];
@@ -55,6 +90,14 @@ export function portProblems(rows: readonly PortRow[]): Problem[] {
         id: `port-zahl-${row.key}`,
         label,
         text: `Trag eine Anzahl von 1 bis ${PORTS_MAX} ein.`,
+      });
+    }
+    const count = countOf(row.count, PORTS_MAX);
+    if (count !== undefined && roleOf(row, deviceKind) && !numbersValid(row.poePorts, count)) {
+      found.push({
+        id: `port-poe-${row.key}`,
+        label,
+        text: `Trag für PoE Nummern von 1 bis ${count} ein, zum Beispiel 1-24, 40.`,
       });
     }
     const name = row.prefix.trim().toLocaleLowerCase("de");
@@ -75,10 +118,13 @@ export function portProblems(rows: readonly PortRow[]): Problem[] {
 /** Anschlüsse eines Modells oder Geräts: je Gruppe Art, Bezeichnung, Anzahl, Seite, Reihen. */
 export function PortRows({
   rows,
+  deviceKind,
   problems,
   onChange,
 }: {
   rows: PortRow[];
+  /** Art des Geräts oder Modells: Ein Patchfeld liefert kein PoE */
+  deviceKind: string;
   problems: Problem[];
   onChange: (rows: PortRow[]) => void;
 }) {
@@ -98,6 +144,9 @@ export function PortRows({
         count: "1",
         side: rows.length === 0 ? "vorn" : "hinten",
         rows: 1,
+        poe: "",
+        poeStandard: "",
+        poePorts: "",
       },
     ]);
   };
@@ -183,6 +232,27 @@ export function PortRows({
                 </select>
               )}
             </Field>
+            {canHavePoe(row.kind) && (
+              <PoeFields
+                role={roleOf(row, deviceKind)}
+                standard={row.poeStandard}
+                deviceKind={deviceKind}
+                info={index === 0}
+                onChange={({ role = row.poe, standard = row.poeStandard }) =>
+                  change(row.key, { poe: role, poeStandard: standard })
+                }
+              />
+            )}
+            {["liefert", "braucht"].includes(roleOf(row, deviceKind)) && (
+              <TextField
+                label="Nur Nummern (leer: alle)"
+                id={`port-poe-${row.key}`}
+                max={200}
+                value={row.poePorts}
+                onChange={(poePorts) => change(row.key, { poePorts })}
+                problems={problems}
+              />
+            )}
             <IconButton
               icon="loeschen"
               variant="ghost"

@@ -518,6 +518,11 @@ export const HELP = {
     text: "Fest verlegte Leitung zwischen zwei Patchfeldern, meist in verschiedenen Räumen. Du trägst sie einmal ein, danach steckst du nur noch vorn am Patchfeld.",
     topic: ["it-bestand", "rack-kabel"],
   },
+  "racks.poe": {
+    term: "PoE",
+    text: "Strom über das Netzwerkkabel. Am Switch wählst du „liefert“, an Geräten wie Access Points „braucht“; passt es beim Verbinden nicht zusammen, sagt dir die Werkbank Bescheid.",
+    topic: ["it-bestand", "rack-geraete"],
+  },
   "racks.eigene-felder": {
     term: "Eigene Felder",
     text: "Zusätzliche Angaben zu euren Geräten, etwa eine Support-Nummer. Lesen können sie alle mit dem Recht „Racks & Kabel“, darum keine Zugangsdaten.",

@@ -196,13 +196,13 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   await expect(
     page.getByText("An diesem Anschluss steckt kein Kabel."),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Anschluss beschriften" }).click();
+  await page.getByRole("button", { name: "Anschluss bearbeiten" }).click();
   const label = page.getByRole("dialog");
   await label.getByLabel(/Beschriftung/).fill("Uplink");
   await expectNoA11yViolations(page);
   await label.getByRole("button", { name: "Speichern" }).click();
   await expect(
-    page.getByText("Die Beschriftung ist gespeichert."),
+    page.getByText("Der Anschluss ist gespeichert."),
   ).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);

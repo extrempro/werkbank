@@ -126,6 +126,9 @@ export interface Device extends Entry {
   maintenance_until: string | null;
   linked: boolean;
   hints: string[];
+  /** Zahl der Anschlüsse, die PoE liefern bzw. brauchen */
+  poe_gives: number;
+  poe_needs: number;
 }
 
 export interface DevicesData extends Rights {
@@ -142,11 +145,17 @@ export interface PortGroup {
   ports: Port[];
 }
 
+export type Poe = "" | "liefert" | "braucht";
+export type PoeStandard = "" | "af" | "at" | "bt";
+
 export interface Port {
   id: number;
   number: number;
   name: string;
   label: string;
+  /** Strom über das Kabel */
+  poe: Poe;
+  poe_standard: PoeStandard;
   /** anderes Ende des Kabels, z. B. „SW-1, SFP 1“; leer: nichts gesteckt */
   connected: string;
   /** Strecke, die hinten aufgelegt ist */
@@ -170,6 +179,8 @@ export interface WayStop {
   device: string;
   kind_text: string;
   patch: boolean;
+  poe: Poe;
+  poe_standard: PoeStandard;
   place: string;
   room: TechRoom | null;
   via: WayVia | null;
@@ -189,6 +200,8 @@ export interface Way {
   open_ends: number[];
   can_connect: boolean;
   cut: boolean;
+  /** PoE passt an den Enden nicht zusammen; leer: alles in Ordnung */
+  poe_hint: string;
 }
 
 export interface FreePorts {
@@ -199,7 +212,7 @@ export interface FreePorts {
     name: string;
     kind_text: string;
     place: string;
-    ports: { id: number; name: string; label: string; leads_to: string }[];
+    ports: { id: number; name: string; label: string; leads_to: string; poe: string }[];
   }[];
 }
 
@@ -307,6 +320,8 @@ export interface PortGroupInput {
   count: number;
   side: Side;
   rows: number;
+  /** null: keins, bei vorhandenen Gruppen bleibt es, wie es ist. `ports` leer: alle */
+  poe: { role: Poe; standard: PoeStandard; ports: string } | null;
 }
 
 export interface RackModel {
@@ -459,8 +474,10 @@ export const updateInfo = (id: number, input: InfoInput): Saved =>
   putJson(`${DEVICES}/${id}/infos`, input);
 export const updatePorts = (id: number, groups: PortGroupInput[]): Saved =>
   putJson(`${DEVICES}/${id}/anschluesse`, { groups });
-export const labelPort = (id: number, label: string): Saved =>
-  putJson(`${BASE}/anschluesse/${id}`, { label });
+export const updatePort = (
+  id: number,
+  input: { label: string; poe: Poe | null; poe_standard: PoeStandard },
+): Saved => putJson(`${BASE}/anschluesse/${id}`, input);
 export const deleteDevice = (id: number): Deleted => deleteJson(`${DEVICES}/${id}`);
 export const exportDevices = (ids: number[] | null) =>
   downloadFile(`${DEVICES}/export`, { ids }, "geraete.xlsx");
@@ -488,6 +505,9 @@ export const applyDeviceBulk = (body: DeviceBulk) =>
 export const fetchWay = (port: number) => getJson<Way>(`${BASE}/anschluesse/${port}`);
 export const fetchFreePorts = (port: number) =>
   getJson<FreePorts>(`${BASE}/anschluesse/${port}/freie`);
+/** Hinweis, wenn PoE beim Verbinden nicht passt; leer: alles in Ordnung */
+export const checkPoe = (port: number, other: number) =>
+  getJson<{ hint: string }>(`${BASE}/anschluesse/${port}/poe?other=${other}`);
 export const connectPorts = (port: number, other: number, label: string): Saved =>
   postJson(`${BASE}/kabel`, { port_id: port, other_id: other, label });
 export const renameCable = (id: number, label: string): Saved =>

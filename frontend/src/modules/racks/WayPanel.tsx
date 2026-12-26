@@ -7,6 +7,7 @@ import { Link } from "../../components/Link";
 import { devicePath, disconnectCable, fetchWay, runPath, type Way, type WayStop } from "./api";
 import { CableForm, ConnectForm } from "./CableForms";
 import { portTitle, roomLabel } from "./parts";
+import { poeText, POE_WAY_OUT } from "./poe";
 
 /** Stationen, die im selben Raum liegen, gehören in einen Kasten */
 export function byRoom(stops: readonly WayStop[]): WayStop[][] {
@@ -174,7 +175,7 @@ export function WayPanel({
           )}
           {way.can_label && (
             <button type="button" className="button button-secondary" onClick={onLabel}>
-              Anschluss beschriften
+              Anschluss bearbeiten
             </button>
           )}
           <button type="button" className="button button-ghost" onClick={onClose}>
@@ -208,6 +209,7 @@ export function WayPanel({
                             <span>
                               {portTitle("", stop.port)}
                               {stop.label && ` · ${stop.label}`}
+                              {stop.poe && ` · ${poeText(stop)}`}
                             </span>
                             <span className="small">
                               {stop.kind_text}, {stop.place}
@@ -227,6 +229,11 @@ export function WayPanel({
           {mounted
             ? "An diesem Anschluss steckt kein Kabel."
             : "Das Gerät ist nicht eingebaut. Bau es zuerst in ein Rack ein, dann lässt es sich verbinden."}
+        </p>
+      )}
+      {way.poe_hint && (
+        <p className="hint-box hint-warn">
+          {way.poe_hint} {POE_WAY_OUT}
         </p>
       )}
       {way.cut && <p className="small">Der Weg ist noch länger, gezeigt ist nur ein Teil.</p>}

@@ -3,6 +3,7 @@ import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
@@ -32,6 +33,7 @@ import { placeText } from "./DevicesPage";
 import { Hints, Responsible, roomLabel, roomPlace } from "./parts";
 import { WayPanel } from "./WayPanel";
 import { heText } from "./layout";
+import { poeSummary, poeText } from "./poe";
 
 /** Paare übereinander: 1 oben, 2 darunter, wie bei Switches mit zwei Reihen */
 function columnsOf(group: PortGroup): Port[][] {
@@ -65,12 +67,19 @@ function PortPanel({
       <h3 id={`ports-${side}`}>{side === "vorn" ? "Vorderseite" : "Rückseite"}</h3>
       {groups.map((group) => {
         const title = `${group.kind_text}${group.prefix ? ` (${group.prefix})` : ""}`;
+        const power = poeSummary(group.ports);
         const named = group.ports.filter((port) => port.label || port.connected);
         return (
           <div key={group.id} className="port-group">
             <p className="small">
               {title}, {group.ports.length}-mal
             </p>
+            {power && (
+              <p className="small port-power">
+                <Icon name="blitz" small filled={!power.startsWith("braucht")} />
+                {power}
+              </p>
+            )}
             <ul className="port-tiles" aria-label={title}>
               {columnsOf(group).map((column) => (
                 <li key={column[0]?.id} className="port-column">
@@ -78,6 +87,7 @@ function PortPanel({
                     const name = [
                       `${group.kind_text} ${port.name}`,
                       port.label,
+                      poeText(port),
                       port.connected ? `verbunden mit ${port.connected}` : "frei",
                       port.run && `hinten Strecke ${port.run.name}`,
                     ]
@@ -97,6 +107,7 @@ function PortPanel({
                         onClick={() => onPort(port)}
                       >
                         {port.number}
+                        {port.poe && <Icon name="blitz" small filled={port.poe === "liefert"} />}
                       </button>
                     );
                   })}
@@ -237,8 +248,8 @@ export function DevicePage({ id }: { id: number }) {
         ),
     );
   const port = detail.ports
-    .flatMap((group) => group.ports.map((entry) => ({ ...entry, kind: group.kind_text })))
-    .find((entry) => `port-${entry.id}` === selected);
+    .flatMap((group) => group.ports.map((entry) => ({ port: entry, group })))
+    .find((entry) => `port-${entry.port.id}` === selected);
   const formProps = { detail, onCancel: close };
 
   return (
@@ -439,11 +450,11 @@ export function DevicePage({ id }: { id: number }) {
       )}
       {canEdit && port && (
         <LabelForm
-          key={port.id}
-          port={port}
-          kind={port.kind}
+          key={port.port.id}
+          {...port}
+          deviceKind={device.kind}
           onCancel={close}
-          onSaved={saved("Die Beschriftung ist gespeichert.")}
+          onSaved={saved("Der Anschluss ist gespeichert.")}
         />
       )}
       {confirmDialog}

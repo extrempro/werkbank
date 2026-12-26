@@ -39,7 +39,7 @@ export function modelProblems(draft: ModelDraft): Problem[] {
       text: HEIGHT_ERROR,
     });
   }
-  return [...found, ...portProblems(draft.ports)];
+  return [...found, ...portProblems(draft.ports, draft.kind)];
 }
 
 export const modelInput = (draft: ModelDraft): ModelInput => ({
@@ -47,7 +47,7 @@ export const modelInput = (draft: ModelDraft): ModelInput => ({
   kind: draft.kind,
   units: heOf(draft.units, 0.5) ?? 0,
   half_depth: draft.half,
-  ports: portInput(draft.ports).map((group) => ({ ...group, id: null })),
+  ports: portInput(draft.ports, draft.kind).map((group) => ({ ...group, id: null })),
   inventory_model_id: draft.inventory ? Number(draft.inventory) : null,
 });
 
@@ -155,7 +155,12 @@ export function ModelFields({
           onHalf={(half) => set({ half })}
         />
       </div>
-      <PortRows rows={draft.ports} problems={problems} onChange={(ports) => set({ ports })} />
+      <PortRows
+        deviceKind={draft.kind}
+        rows={draft.ports}
+        problems={problems}
+        onChange={(ports) => set({ ports })}
+      />
       {catalog.inventory_models.length > 0 && (
         <ListChoice
           label="Modell im IT-Bestand (freiwillig)"

@@ -27890,6 +27890,23 @@ button.rack-free:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* PoE: gefüllter Blitz liefert, nur Umriss braucht; der Text steht über den Kacheln */
+.port-tile .icon {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+
+.port-power {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.port-power .icon {
+  flex: none;
+}
+
 .port-tile[data-art="lwl"] {
   border: 3px double var(--farbe-rand-kontrast);
 }
