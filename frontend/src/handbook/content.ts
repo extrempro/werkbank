@@ -3372,7 +3372,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "terms",
                 items: [
-                  ["Höheneinheit (HE)", "so wird die Höhe im Rack gezählt; HE 1 ist ganz unten. Halbe gehen auch: 12,5 heißt ab der oberen Hälfte von HE 12"],
+                  [
+                    "Höheneinheit (HE)",
+                    "so wird die Höhe im Rack gezählt; HE 1 ist ganz unten. Halbe gehen auch: 12,5 heißt ab der oberen Hälfte von HE 12",
+                  ],
                   [
                     "ganze Tiefe",
                     "das Gerät belegt Vorder- und Rückseite, von der anderen Seite steht „Rückseite“ dabei",

@@ -1,0 +1,55 @@
+# Module im Überblick
+
+Wegweiser durch den Code: was jedes Modul tut, welche Dateien man zuerst liest und auf welche anderen Module es zugreift. Fachliche Regeln stehen in [`spec.md`](spec.md), Gründe für technische Entscheidungen in [`entscheidungen.md`](entscheidungen.md).
+
+## So ist der Code aufgeteilt
+
+- **Backend** (`backend/werkbank`): `main.py` setzt die Anwendung zusammen und bindet die Schnittstellen aller Module ein. `core/` enthält, was alle nutzen: Anmeldung, Rechte, Audit-Log, Suche, Aufgaben, Benachrichtigungen, Excel. Je Fachbereich gibt es einen Ordner in `modules/`.
+- **Worker** (`backend/werkbank/worker`): gleicher Code in einem eigenen Container. Er führt regelmäßige Abrufe und lange Aufträge aus; `worker/tasks.py` listet alle Auftragsarten.
+- **Frontend** (`frontend/src`): `modules/` ist wie im Backend nach Fachbereich aufgeteilt (`m365` gehört zu `m365_config`; `people` und `feedback` haben ihre Seiten in `pages/`), `components/` enthält die gemeinsamen Bausteine, `pages/` die Seiten ohne eigenes Modul, `tools/` die IT-Tools.
+- **Tests:** meist `backend/tests/test_<modul>*.py`, im Frontend neben der Datei (`*.test.tsx`), E2E in `e2e/tests`.
+
+## Wiederkehrende Dateinamen im Backend
+
+| Datei | Inhalt |
+|---|---|
+| `models.py` | Tabellen; ein guter Einstieg, um ein Modul zu verstehen |
+| `api.py`, `*_api.py` | Schnittstellen für die Oberfläche, mit Prüfung der Rechte |
+| `service.py` | Gemeinsame Abläufe ohne HTTP, für API, Worker oder andere Module |
+| `access.py` | Wer was sehen und ändern darf. Anders benannt: `network/areas.py`, `racks/common.py`, `responsibilities/service.py`, `m365_config/permissions.py`, `areas*.py` in `monitoring` |
+| `bulk_api.py` | Mehrfachbearbeitung mit Vorschau |
+| `sync.py`, `jobs.py` | Abgleich mit anderen Systemen und Aufträge für den Worker |
+| `search.py`, `tasks.py`, `notifications.py` | Was das Modul zur Suche, zu „Meine Aufgaben“ und zur Glocke beiträgt |
+
+Nicht jedes Modul hat alle Dateien. In größeren Modulen heißen Schnittstellen auch nach ihrem Thema, z. B. `inventory/staff.py` oder `network/ips.py`.
+
+## Module
+
+„Greift zu auf“ nennt die Module, aus denen das Modul Code einbindet (Stand 0.332.0).
+
+| Modul | Aufgabe | Zuerst lesen | Greift zu auf |
+|---|---|---|---|
+| `budget` | IT-Budget: Konten, Budgetposten, Verträge, Rechnungen, Jahresplanung und Statistik. | `plan.py`, `contracts.py`, `planning.py`, `api.py` | `projects`, `software` |
+| `devices` | Gerätezuordnung: neue Windows-Geräte erfassen und bei Microsoft importieren. | `service.py`, `graph.py`, `api.py` | `inventory`, `m365_config` |
+| `doku` | Dokumentation: Seiten in Arbeitsbereichen, gleichzeitiges Bearbeiten, Verweise auf andere Bereiche. | `access.py`, `service.py`, `content.py`, `collab.py`, `refs.py` | `budget`, `inventory`, `monitoring`, `network`, `projects`, `responsibilities`, `software`, `tickets` |
+| `evergreen` | Neuerungen der eingesetzten Software einlesen, bewerten und abschließen. | `message_center.py`, `rules.py`, `service.py` | `inventory`, `m365_config` |
+| `feedback` | Rückmeldungen (Fehler und Ideen) aus der Werkbank. | `api.py` | – |
+| `inventory` | IT-Bestand: Hardware, Stellen, Arbeitsplätze, Standorte, Verleih, Ausgabe und Vorgänge; Abgleich mit NinjaOne. | `models.py`, `api.py`, `staff.py`, `locations.py`, `sync.py`, `cases.py` | `budget`, `licensing`, `m365_config`, `monitoring`, `network`, `racks`, `responsibilities`, `software`, `tickets` |
+| `licensing` | Lizenzverwaltung: Lizenzen je Stelle planen und mit den Gruppen in Entra vergleichen (nur lesend). | `models.py`, `deviations.py`, `accounts.py`, `sync.py` | `budget`, `inventory`, `m365_config`, `software`, `tenant` |
+| `m365_config` | Einstellungen des Microsoft-365-Tenants abrufen, Änderungen erkennen, mit Soll-Werten vergleichen. | `collector.py`, `normalize.py`, `versioning.py` | – |
+| `monitoring` | IT-Monitoring. Eigene Ordner für `fortigate`, `netbird` und `zabbix`; direkt im Modul liegt der DNS-Abgleich. | `dns_check.py`, `compare.py` | `budget`, `inventory`, `network`, `tools` |
+| `network` | Netz im IT-Bestand: DNS-Zonen, öffentliche IP-Adressen, interne Netze und die Bereiche, die regeln, wer was pflegt. | `models.py`, `api.py`, `ips.py`, `subnets.py`, `areas.py` | `budget`, `inventory`, `monitoring`, `racks`, `responsibilities`, `software`, `tools` |
+| `people` | Profilseite einer Person. | `api.py` | `inventory` |
+| `projects` | IT-Projekte: Projekte mit Budget, Team, Zeitplan, Jour Fixe und Aufgaben. | `access.py`, `api.py`, `schedule_api.py` | `budget`, `inventory` |
+| `racks` | Racks, Geräte darin, Anschlüsse, Kabel und Strecken. | `models.py`, `common.py`, `racks.py`, `devices.py`, `cables.py`, `runs.py` | `inventory`, `network` |
+| `responsibilities` | Zuständigkeiten: wer für Software, Laufwerke und Teams in welcher Rolle zuständig ist. | `models.py`, `service.py`, `api.py` | `budget`, `inventory`, `m365_config`, `projects`, `software`, `tickets` |
+| `software` | Software im IT-Bestand: Pakete, Kontingente, Nutzerlisten und Abgleich mit Entra. | `models.py`, `api.py`, `counting.py`, `reconcile.py` | `budget`, `doku`, `inventory`, `licensing`, `projects`, `responsibilities`, `tenant`, `tickets` |
+| `tenant` | Lizenzen, Benutzerzahlen, Nutzung und Dienststatus des Tenants. | `inventory.py`, `usage.py`, `health.py` | `m365_config` |
+| `tickets` | Ticketsystem mit Postfach je Bereich, Fristen und Mails an Melder. | `access.py`, `service.py`, `inbound.py`, `outbound.py`, `sla.py` | `inventory`, `m365_config`, `responsibilities`, `software` |
+| `tools` | IT-Tools: Abfragen ins Internet und gespeicherte Listen; gerechnet wird sonst im Browser. | `net.py`, `api.py` | `inventory` |
+
+Einige Module greifen gegenseitig aufeinander zu, zum Beispiel `inventory` und `licensing` (gemeinsamer Stellenplan) oder `network` und `monitoring` (DNS-Abgleich). Solche Zugriffe stehen teils erst innerhalb einer Funktion, damit sich die Module beim Laden nicht gegenseitig blockieren.
+
+## Neues Modul
+
+Ordner in `backend/werkbank/modules` und `frontend/src/modules` anlegen, die Schnittstelle in `main.py` einbinden, die Tabellen in `backend/migrations/env.py` eintragen und die Tabelle oben ergänzen. `main.py` und `migrations/` sind sicherheitskritische Pfade (`.github/sicherheitskritisch.txt`).

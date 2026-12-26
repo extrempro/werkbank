@@ -757,11 +757,22 @@ Neu: Höhe und Platz in halben Schritten, Geräte in der Rackansicht ziehen mit 
 
 | # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
 |---|---|---|---|
-| P279 | „Rückgängig“ überschrieb ohne Hinweis, wenn inzwischen jemand anderes das Gerät umgesetzt hatte (V2.3). Rechte und freie Plätze blieben geprüft, der Verlauf vollständig. | niedrig | ✅ vor dem Merge behoben: Der bisherige Platz geht mit, bei Abweichung 409; `test_half_heights` |
-| P280 | Zahlenfelder nehmen auch `true` oder „1.5“ als Text an; der umgewandelte Wert durchläuft alle Grenzen. | Info | so belassen, keine Folge |
-| P281 | Umsetzen auf denselben Platz schreibt einen Audit-Eintrag ohne Unterschied. | Info | so belassen; die Oberfläche sendet das nicht |
+| P281 | „Rückgängig“ überschrieb ohne Hinweis, wenn inzwischen jemand anderes das Gerät umgesetzt hatte (V2.3). Rechte und freie Plätze blieben geprüft, der Verlauf vollständig. | niedrig | ✅ vor dem Merge behoben: Der bisherige Platz geht mit, bei Abweichung 409; `test_half_heights` |
+| P282 | Zahlenfelder nehmen auch `true` oder „1.5“ als Text an; der umgewandelte Wert durchläuft alle Grenzen. | Info | so belassen, keine Folge |
+| P283 | Umsetzen auf denselben Platz schreibt einen Audit-Eintrag ohne Unterschied. | Info | so belassen; die Oberfläche sendet das nicht |
 
 **Ohne Fund geprüft:** alle Rollen und fremde Bereiche; CSRF; 1500 zufällige Umbauten gegen ein eigenes Vergleichsmodell ohne Überschneidung; Grenzwerte wie NaN, Unendlich und Viertelschritte; 40 Runden gleichzeitiges Belegen; Verlauf und Audit; Formeln im Excel-Export; Namen als HTML in Rackansicht, gezogenem Etikett und Meldung; Migration vor und zurück. **Nicht geprüft:** Mehrfachaktion im Hintergrund ab 500 Einträgen, verknüpfte Geräte unter Last, Ziehen mit dem Finger durch den Prüfer (eigener Test vorhanden). Zurück auf 0171 rundet halbe Werte; vorher eine Sicherung anlegen.
+
+## Nachprüfung vom 26.12.2026 (Regel „Lesbarkeit“, Wegweiser durch den Code)
+
+Geändert: `CLAUDE.md` (neue Regel „Lesbarkeit“ für Funktionen über 80 Zeilen, Verweis auf `docs/module.md`; keine bestehende Regel geändert), dazu nur Dokumentation. Keine Änderung am Code der Anwendung, keine neue Version. Unabhängiger Prüfer gegen den Diff.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P279 | Die Regel hätte dazu verleiten können, sicherheitskritischen Code oder Rechteprüfungen nebenbei umzubauen. | niedrig | ✅ vor dem Merge behoben: dort im Zweifel begründen statt aufteilen; Aufteilen ändert nie das Verhalten |
+| P280 | Der Wegweiser nannte als Ort der Rechteprüfung nur `access.py`. | Info | ✅ vor dem Merge behoben: die anders benannten Dateien stehen dabei |
+
+**Ohne Fund geprüft:** keine Regel in `CLAUDE.md` abgeschwächt oder entfernt; keine zusätzlichen Rechte für KI-Sitzungen; keine internen Angaben; Modultabelle, Pfade und Versionen stimmen mit dem Code überein.
 
 ## Nachprüfung vom 26.12.2026 (0.332.0: Kabel und Strecken)
 

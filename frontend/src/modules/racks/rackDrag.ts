@@ -69,6 +69,9 @@ function targetAt(
  * Geräte in der Rackansicht ziehen: mit der Maus überall am Gerät, mit Finger und Stift am Griff
  * (sonst ließe sich die Seite nicht mehr rollen). Esc bricht ab. Ohne Ziehen geht dasselbe über
  * „Umsetzen“ am Gerät (WCAG 2.5.7).
+ *
+ * Bleibt trotz der Länge zusammen: Die Lauscher teilen sich den Zustand eines Zugs und melden sich
+ * alle an einer Stelle an und ab.
  */
 export function useRackDrag(
   racks: readonly RackView[],
