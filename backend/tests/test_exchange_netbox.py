@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import pytest
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import settings_with_key
 from tests.test_auth import client_for, make_app
-from tests.test_exchange import ALL, Exchange, _clean_all
+from tests.test_exchange import ALL, Exchange, _audit, _clean_all
 from tests.test_racks import PREFIX
 from werkbank.modules.exchange.csvfile import CsvFile, read_csv
 from werkbank.modules.exchange.netbox import (
@@ -221,7 +222,8 @@ class NetBox(Exchange):
         out = Exchange.files(*files)
         names = {text: name for name, text in FILES.items()}
         for entry, text in zip(out, files, strict=True):
-            entry["name"] = f"{names.get(str(text), 'datei')}.csv"
+            guess = "netbox_front ports" if "Mappings" in str(text) else "netbox_rear ports"
+            entry["name"] = f"{names.get(str(text), guess)}.csv"
         return out
 
 
@@ -301,8 +303,8 @@ def test_notes_and_missing_columns(nb: NetBox) -> None:
     other = nb.post("/import/preview", {"files": [file]})["files"][0]
     assert "Diese Liste aus NetBox" in other["error"]
     # Ein Kabel steckt hinten an einem Patchfeld: kein Kabel, sondern eine Strecke
-    cable = "ID,Label,Termination A,Termination B,Device A,Device B\n91,,1,1,pf-1,sw-1\n"
-    assert "Strecke" in nb.preview(cable, REAR)["rows"][0]["reason"]
+    cable = "ID,Label,Termination A,Termination B,Device A,Device B\n91,,1,eth0,pf-1,sw-2\n"
+    assert "Strecke" in nb.preview(cable, REAR, INTERFACES)["rows"][0]["reason"]
     # Modelle behalten ihre Art, auch wenn NetBox auf eine andere schließen lässt
     nb.apply(TYPES, DEVICES)
     nb.apply(f"Modell;Art\n{PREFIX} S-24;Router\n")
@@ -317,6 +319,123 @@ def test_rooms_only_with_the_right(nb: NetBox) -> None:
     assert result["places"] == [] and result["rooms"] == []
     assert "fehlt dir das Recht" in result["files"][0]["error"]
     nb.preview(RACKS, rooms={"x": -1}, code=422)
+
+
+@pytest.mark.db
+def test_ports_never_guessed(nb: NetBox) -> None:
+    """Kabel stecken am richtigen Anschluss oder gar nicht"""
+    nb.login(ALL)
+    head = "ID,Name,Device,Label,Enabled,Type,Cable\n"
+    copper = "1000BASE-T (1GE)"
+    ports = head + "".join(
+        f"{number}{(device[-1] == 'b' and 5) or 1},eth{number},{device},,True,{copper},"
+        f"{'#9' if (device, number) in (('dev-a', 1), ('dev-b', 2)) else ''}\n"
+        for device in ("dev-a", "dev-b")
+        for number in range(4)
+    )
+    devices = "ID,Name,Site,Rack,Role,Manufacturer,Type\n" + "".join(
+        f"{number},{name},Standort A,,Server,{PREFIX},H 1\n"
+        for number, name in enumerate(("dev-a", "dev-b"))
+    )
+    cables = "ID,Label,Termination A,Termination B,Device A,Device B\n9,,eth1,eth2,dev-a,dev-b\n"
+    nb.apply(devices, ports)
+    # Allein sagt die Liste der Kabel nicht, dass „eth1“ hier „eth 2“ heißt
+    assert "steht in keiner Datei" in nb.preview(cables)["rows"][0]["reason"]
+    row = nb.preview(ports, cables)["rows"][0]
+    # Die Geräte stecken in keinem Rack; gemeint sind die richtigen Anschlüsse
+    assert "eingebaut" in row["reason"] or "Rack" in row["reason"], row["reason"]
+    assert row["cells"][:4] == ["dev-a", "eth 2", "dev-b", "eth 3"]
+    assert nb.preview(ports)["rows"] == []
+    # Nur ein Teil der Anschlüsse: Die Nummern passten nicht mehr
+    part = nb.preview("\n".join([ports.split("\n")[0], *ports.split("\n")[3:5], ""]), cables)
+    assert {row["status"] for row in part["rows"]} == {"fehler"}
+    assert "anders nummeriert" in part["rows"][0]["reason"]
+
+    # Schnittstelle und Konsole heißen gleich: Die Spalte „Kabel“ entscheidet
+    both = "ID,Name,Device,Label,Enabled,Type\n1,1,x,,True,1000BASE-T (1GE)\n"
+    both += "2,1,y,,True,1000BASE-T (1GE)\n"
+    console = "ID,Name,Device,Type,Speed,Cable\n1,1,x,RJ-45,,{0}\n2,1,y,RJ-45,,{0}\n"
+    cable = "ID,Label,Termination A,Termination B,Device A,Device B\n7,,1,1,x,y\n"
+    unsure = nb.preview(both, console.format(""), cable)["rows"]
+    assert "geht aus den Dateien nicht" in unsure[-1]["reason"]
+    sure = nb.preview(both, console.format("#7"), cable)["rows"][-1]
+    assert sure["cells"][1] == "Konsole 1"
+
+    # Zwei Geräte mit demselben Namen
+    twice = devices + f"7,dev-a,Standort B,,Server,{PREFIX},H 1\n"
+    reasons = [row["reason"] for row in nb.preview(twice, ports, cables)["rows"]]
+    assert sum("mehrmals" in reason for reason in reasons) == 2 + 4 + 1
+
+
+@pytest.mark.db
+def test_empty_changes_nothing(nb: NetBox) -> None:
+    """Fehlende Spalten und leere Zellen leeren nichts; Genaueres bleibt"""
+    nb.login(ALL)
+    nb.apply(*FILES.values(), rooms={"Standort A / Etage 1": nb.rooms["Verteiler"]})
+    nb.apply("Adresse;Zweck\n8.8.8.2;mail\n", "Adresse;Art\n10.0.1.10;gateway\n")
+    nb.apply("Zone;Notiz;Standard-TTL\nexample.com;Eigene;60\n", "Netz;Name\n10.0.1.0/24;Eigen\n")
+    bare = (
+        f"Name,Site,Rack,Role,Manufacturer,Type\nsw-1,Standort A,R1,Switch,{PREFIX},S-24\n",
+        "Prefix,Status\n10.0.1.0/24,Active\n",
+        "IP Address,Status,DNS Name\n8.8.8.2/29,Active,\n10.0.1.10/24,Active,\n",
+        "Name,View,SOA MName,Status\nexample.com,_default_,ns1,Active\n",
+    )
+    result = nb.preview(*bare)
+    assert result["rows"] == [] and not any(file["error"] for file in result["files"])
+    # Ohne die Liste der Racks ist offen, welches „R1“ gemeint ist
+    placed = (
+        f"Name,Site,Rack,Role,Manufacturer,Type,Position\nneu,Standort A,R1,X,{PREFIX},S-24,3\n"
+    )
+    assert "Lies auch die Racks" in nb.preview(placed)["rows"][0]["reason"]
+
+
+@pytest.mark.db
+def test_audit_counts_all_files(nb: NetBox) -> None:
+    nb.login(ALL)
+    nb.apply(TYPES, INTERFACES, FRONT, REAR, DEVICES.replace(",R1,", ",,").replace(",R2,", ",,"))
+    counts = _audit(nb, "austausch.importiert")[-1].details or {}
+    assert counts["listen"]["anschluesse"] == {"neu": 16, "geaendert": 0, "fehler": 0}
+
+
+@pytest.mark.db
+def test_hostile_files(nb: NetBox) -> None:
+    nb.login(ALL)
+    digits = "9" * 4500
+    head = "Name,Device,Type,Enabled\n"
+    spaces = "".join(f"a{' ' * 4900}b{n},x,1000BASE-T,True\n" for n in range(300))
+    started = monotonic()
+    nb.preview(head + spaces, head + f"{'1' * 4900},x,1000BASE-T,True\n")
+    front = "Name,Device,Type,Positions,Mappings\n"
+    cable = "Termination A,Termination B,Device A,Device B\n"
+    nb.preview(front + f'1,a,8P8C,1,"1:{digits}"\n', cable + "1,1,a,b\n")
+    nb.preview("Name,Device,Type,Rear Port,Position\n1,a,LC,1," + digits + "\n")
+    nb.preview(f"Name,Site,Location,Height\n&#{digits};,Standort A,,{digits}U\n")
+    # Viele Kabel am selben Rückanschluss: eines zählt
+    joined = '"' + ",".join(f"r:{n}" for n in range(1, 600)) + '"'
+    fronts = front + "".join(f"1,{name},LC,999,{joined}\n" for name in "ab")
+    rears = "Name,Device,Type,Positions\nr,a,LC,999\nr,b,LC,999\n"
+    many = nb.preview(fronts, rears, cable + "r,r,a,b\n" * 500)
+    assert sum("schon ein anderes Kabel" in row["reason"] for row in many["rows"]) == 499
+    # Richtungszeichen kommen auch als HTML-Zeichen nicht herein
+    racks = nb.preview("Name,Site,Location,Height\nR&#8238;9,Ort&#8238;,&#7;L,42U\n")
+    assert racks["places"][0]["key"] == "Ort / L" and racks["rows"][0]["title"] == "R9"
+    places = "".join(f"R,S{n},,42U\n" for n in range(1001))
+    nb.preview("Name,Site,Location,Height\n" + places, code=422)
+    assert monotonic() - started < 20
+
+
+@pytest.mark.db
+def test_digest_names_the_entry(nb: NetBox) -> None:
+    """Mit anderem Raum übernommen, träfe die Zeile ein anderes Rack"""
+    nb.login(ALL)
+    nb.rack("R1")
+    nb.rack("R1", "Verteiler")
+    rows, bodies = [], []
+    for room in ("Server", "Verteiler"):
+        bodies.append({"Standort A / Server": nb.rooms[room]})
+        found = nb.preview(RACKS, rooms=bodies[-1])["rows"]
+        rows.append(next(row for row in found if row["title"].startswith("R1")))
+    assert rows[0]["changes"] == rows[1]["changes"] and rows[0]["digest"] != rows[1]["digest"]
 
 
 def test_not_from_netbox() -> None:

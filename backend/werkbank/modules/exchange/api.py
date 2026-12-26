@@ -34,7 +34,7 @@ from werkbank.modules.exchange.csvfile import (
     write_zip,
 )
 from werkbank.modules.exchange.importer import TABLES, Source, run_import
-from werkbank.modules.exchange.netbox import Place
+from werkbank.modules.exchange.netbox import PLACES_MAX, Place
 from werkbank.modules.exchange.racks import room_path
 from werkbank.modules.exchange.tables import ID_COLUMN, Context, Scope, Table
 from werkbank.modules.network.areas import access_of
@@ -215,7 +215,7 @@ class ImportIn(BaseModel):
     area_id: DbId | None = None
     # Orte aus NetBox mit ihrem Technikraum; 0: bewusst keiner
     rooms: dict[Annotated[str, Field(max_length=300)], Annotated[int, Field(ge=0, le=ID_MAX)]] = (
-        Field(default_factory=dict, max_length=1000)
+        Field(default_factory=dict, max_length=PLACES_MAX)
     )
 
 
@@ -294,7 +294,9 @@ def _import_out(sources: list[Source], places: list[Place], db: Session) -> Impo
                 origin=source.origin,
                 notes=source.notes,
                 rows=len(source.rows),
-                unchanged=sum(row.status == "unveraendert" for row in source.rows),
+                unchanged=0
+                if source.error
+                else sum(row.status == "unveraendert" for row in source.rows),
                 error=source.error,
             )
             for source in sources
@@ -372,14 +374,16 @@ def _parse[T: ImportIn](model: type[T], data: bytes) -> T:
 
 
 def _counts(sources: list[Source]) -> dict[str, dict[str, int]]:
-    return {
-        source.table.key: {
-            status: sum(row.status == status for row in source.rows)
-            for status in ("neu", "geaendert", "fehler")
-        }
-        for source in sources
-        if source.table is not None and not source.error
-    }
+    """Zahlen je Liste, auch wenn mehrere Dateien dazu gehören"""
+    out: dict[str, dict[str, int]] = {}
+    for source in sources:
+        if source.table is None or source.error:
+            continue
+        counts = out.setdefault(source.table.key, {"neu": 0, "geaendert": 0, "fehler": 0})
+        for row in source.rows:
+            if row.status in counts:
+                counts[row.status] += 1
+    return out
 
 
 def _run(request: Request, user: CurrentUser, db: Session, body: ImportIn) -> ImportOut:

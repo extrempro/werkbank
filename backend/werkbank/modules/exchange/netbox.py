@@ -8,6 +8,7 @@ Schnittstellen, Racks die Räume, die die Person in der Vorschau den Orten aus N
 Geprüft gegen den Quelltext von NetBox 3.7 bis 4.x (`*/tables/*.py`) und des Plugins NetBox DNS.
 """
 
+import contextlib
 import html
 import ipaddress
 import re
@@ -15,9 +16,12 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
-from werkbank.modules.exchange.csvfile import CsvFile
-from werkbank.modules.exchange.racks import MODELS, _rooms, room_path
-from werkbank.modules.exchange.tables import Context
+from werkbank.core.hidden_chars import strip_direction
+from werkbank.modules.exchange.cabling import PORTS
+from werkbank.modules.exchange.csvfile import CsvError, CsvFile
+from werkbank.modules.exchange.netz import NETZ_TABLES, SUBNETS
+from werkbank.modules.exchange.racks import DEVICES, MODELS, _rooms, room_path
+from werkbank.modules.exchange.tables import Context, Table
 from werkbank.modules.network.subnets import _site_names
 from werkbank.modules.racks.common import RACK_ROLES
 from werkbank.modules.racks.models import KINDS, RackModel
@@ -111,11 +115,17 @@ TITLES = {
     "console": "Konsolenanschlüsse",
 }
 ALL_DATA = "Wähle in NetBox beim Export „Alle Daten“ („All Data“)."
+# Spalten mit Zeilenumbrüchen; überall sonst zählt nur eine Zeile
+LONG = {"description", "comments"}
+CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 EMPTY = {"\u2014", "-", "None"}
 YES = {"true", "yes", "ja", "\u2714"}
 # So viele Gruppen von Anschlüssen darf ein Gerät haben (racks/ports.py)
 GROUPS_MAX = 12
 PREFIX_MAX = 20
+# Grenzen, damit kleine Dateien nicht beliebig viel Arbeit machen
+PLACES_MAX = 1000
+MAPPINGS_MAX = 50_000
 # NetBox kürzt Werte von DNS-Einträgen in der Tabelle auf 48 Zeichen
 CUT = "\u2026"
 
@@ -156,6 +166,10 @@ class Port:
     def name(self) -> str:
         return f"{self.prefix} {self.number}".strip()
 
+    def is_called(self, name: str) -> bool:
+        """Heißt der Anschluss in NetBox genauso?"""
+        return self.name.replace(" ", "").casefold() == name.replace(" ", "").casefold()
+
 
 # --- Erkennen ---------------------------------------------------------------------------------
 
@@ -194,11 +208,20 @@ def source_of(file: CsvFile) -> Source | None:
     for line, cells in file.rows:
         row = {}
         for column, at in columns.items():
-            # Verweise stehen in manchen Spalten als HTML-Text, z. B. „&amp;“
-            text = html.unescape(cells[at]).strip() if at < len(cells) else ""
+            text = _text(cells[at], column) if at < len(cells) else ""
             row[column] = "" if text in EMPTY else text
         rows.append((line, row))
     return Source(name=file.name, kind=kind, columns=set(columns), rows=rows)
+
+
+def _text(cell: str, column: str) -> str:
+    """Verweise stehen in manchen Spalten als HTML-Text, z. B. „&amp;“. Dabei kommen Zeichen
+    herein, die beim Lesen der Datei schon entfernt waren."""
+    # Eine Zahl mit Tausenden Ziffern als Zeichen bleibt so stehen
+    with contextlib.suppress(ValueError):
+        cell = html.unescape(cell)
+    text = CONTROL.sub("", strip_direction(cell))
+    return text.strip() if column in LONG else " ".join(text.split())
 
 
 def _yes(text: str) -> bool:
@@ -222,15 +245,28 @@ class Translator:
         self.chosen = rooms
         # Räume sieht nur, wer Racks lesen darf
         self.rooms = _rooms(ctx) if ctx.user.has_any_role(*RACK_ROLES) else {}
-        self.sites = set(_site_names(ctx.db).values())
         self.places: dict[str, Place] = {}
         self.ports = _ports(sources)
+        self.cables = _cable_column(sources)
+        self.twice = _twice(sources)
+        self.labels = {
+            (row["device"].casefold(), row["name"]): _label(row)
+            for source in sources
+            if source.kind in PORT_LISTS
+            for _, row in source.rows
+        }
+        self.moved = self._renumbered()
         self.models = _model_names(sources)
         self.kinds = _device_kinds(sources)
         self._find_places()
+        self.sites = self._find_sites()
+        self.rack_places = self._find_racks()
 
     def rows(self, kind: str) -> Iterable[tuple[int, Row]]:
         return (row for source in self.sources if source.kind == kind for row in source.rows)
+
+    def exists(self, table: Table, key: str) -> bool:
+        return self.ctx.find(table, key) is not None
 
     def translate(self, source: Source) -> list[CsvFile]:
         work: dict[str, Callable[[Source], list[CsvFile]]] = {
@@ -258,6 +294,8 @@ class Translator:
         for _, row in self.rows("racks"):
             key = _place_key(row)
             if key not in self.places:
+                if len(self.places) >= PLACES_MAX:
+                    raise CsvError(f"Mehr als {PLACES_MAX} Orte. Teil die Liste der Racks auf.")
                 room_id = self.chosen.get(key)
                 if room_id is None and key not in self.chosen:
                     room_id = self._guess(row)
@@ -282,20 +320,41 @@ class Translator:
         place = self.places.get(_place_key(row))
         return room_path(self.rooms[place.room_id]) if place and place.room_id else ""
 
+    def _find_sites(self) -> dict[str, set[str]]:
+        """Name in NetBox → Standorte der Werkbank: gleicher Name, sonst die Orte der Räume"""
+        same: dict[str, set[str]] = defaultdict(set)
+        for site in _site_names(self.ctx.db).values():
+            same[site.casefold()].add(site)
+            same[site.rsplit(", ", 1)[0].casefold()].add(site)
+        mapped: dict[str, set[str]] = defaultdict(set)
+        for place in self.places.values():
+            if place.room_id:
+                name = place.key.split(" / ")[0].casefold()
+                mapped[name].add(self.rooms[place.room_id].site)
+        return {**mapped, **same}
+
     def _site(self, name: str) -> str:
-        """Standort wie in der Werkbank: gleicher Name, sonst der Ort der zugeordneten Räume"""
-        same = {
-            site
-            for site in self.sites
-            if name.casefold() in (site.casefold(), site.rsplit(", ", 1)[0].casefold())
-        }
-        mapped = {
-            self.rooms[place.room_id].site
-            for place in self.places.values()
-            if place.room_id and place.key.split(" / ")[0] == name
-        }
-        found = same or mapped
-        return next(iter(found)) if name and len(found) == 1 else ""
+        found = self.sites.get(name.casefold(), set()) if name else set()
+        return next(iter(found)) if len(found) == 1 else ""
+
+    def _find_racks(self) -> dict[tuple[str, str], dict[str, str]]:
+        """(Standort, Rack) → Ort in NetBox → Raum"""
+        out: dict[tuple[str, str], dict[str, str]] = defaultdict(dict)
+        for _, row in self.rows("racks"):
+            out[row["site"], row["name"]][_place_key(row)] = self._room(row)
+        return out
+
+    def _rack_of(self, row: Row) -> tuple[str, str]:
+        """Raum des Racks, in dem ein Gerät steckt, oder der Grund, warum er offen ist"""
+        found = self.rack_places.get((row["site"], row["rack"]), {})
+        if _place_key(row) in found:
+            found = {_place_key(row): found[_place_key(row)]}
+        if not found:
+            return "", f"Lies auch die Racks aus NetBox ein: „{row['rack']}“ steht in keiner Datei."
+        if len(found) > 1:
+            return "", f"Das Rack „{row['rack']}“ gibt es in NetBox an mehreren Orten."
+        key, room = next(iter(found.items()))
+        return (room, "") if room else ("", f"Wähl oben den Raum für „{key}“.")
 
     # --- Netze und Adressen ---
 
@@ -314,7 +373,8 @@ class Translator:
             description = row.get("description", "")
             vrf = row.get("vrf", "")
             vrf = "" if vrf.casefold() in ("", "global", "weltweit") else f"VRF: {vrf}"
-            name = description or vlan_name or row["prefix"]
+            known = net is not None and self.exists(SUBNETS, str(net))
+            name = description or vlan_name or ("" if known else row["prefix"])
             text = _note(description if len(name) > 120 else "", vrf, row.get("comments", ""))
             if net is not None and net.is_global:
                 blocks.rows.append((line, [row["prefix"], name[:120], text]))
@@ -346,11 +406,15 @@ class Translator:
             text = _note("" if name == description else description, row.get("comments", ""))
             reserved = row["status"].casefold() in ("reserved", "reserviert")
             if _is_public(address):
-                purpose = "reserviert" if reserved else "sonstiges"
+                # Was die Werkbank schon genauer weiß, bleibt
+                known = self.exists(PUBLIC, address)
+                purpose = "reserviert" if reserved else "" if known else "sonstiges"
                 outside.rows.append((line, [address, purpose, name[:120], text]))
             else:
-                kind = "reserviert" if reserved else "vergeben"
-                inside.rows.append((line, [address, (name or "aus NetBox")[:120], kind, text]))
+                known = self.exists(HOSTS, address)
+                kind = "reserviert" if reserved else "" if known else "vergeben"
+                name = name or ("" if known else "aus NetBox")
+                inside.rows.append((line, [address, name[:120], kind, text]))
         if outside.rows:
             outside.notes.append(
                 "Den Zweck kennt NetBox nicht, er steht erst einmal auf „sonstiges“."
@@ -379,7 +443,8 @@ class Translator:
                 )
             # Andere Ansichten stehen als „[Ansicht] Zone“ in der Spalte
             zone = re.sub(r"^\[[^\]]*\] ", "", row["zone"]).rstrip(".")
-            active = "nein" if row.get("active", "True").casefold() in ("false", "nein") else "ja"
+            active = row.get("active", "").casefold()
+            active = "nein" if active in ("false", "nein") else "ja" if active else ""
             text = " ".join(row.get("description", "").split())[:300]
             cells = [zone, row["name"], row["type"], value, row.get("ttl", ""), active, text]
             out.rows.append((line, cells))
@@ -396,7 +461,7 @@ class Translator:
             if not room:
                 out.problems[line] = f"Wähl oben den Raum für „{_place_key(row)}“."
             text = _note(row.get("description", ""), row.get("comments", ""))
-            height = re.sub(r"\s*(?:U|HE)$", "", row["height"])
+            height = re.sub(r"(?:U|HE)$", "", row["height"]).strip()
             out.rows.append((line, [row["name"], room, height, text]))
         return [out]
 
@@ -414,7 +479,8 @@ class Translator:
             depth = ""
             if "full_depth" in source.columns:
                 depth = "nein" if _yes(row["full_depth"]) else "ja"
-            out.rows.append((line, [model, kind, _height(row.get("height", "")), depth]))
+            height = _height(row["height"]) if "height" in source.columns else ""
+            out.rows.append((line, [model, kind, height, depth]))
         out.notes.append("Die Art ist aus den Namen geschätzt. Prüf sie in der Vorschau.")
         return [out]
 
@@ -447,37 +513,70 @@ class Translator:
                 models.rows.append((line, [model, kinds.get(model, "Sonstiges"), height]))
             if not row["name"]:
                 out.problems[line] = "Das Gerät hat in NetBox keinen Namen."
-            place = [row["rack"], self._room(row), _number(row.get("position", "")), ""]
-            place[3] = (
-                "hinten" if row.get("face", "").casefold() in ("rear", "rückseite") else "vorn"
-            )
-            if not row["rack"] or not place[2]:
-                loose += bool(row["rack"])
-                place = ["", "", "", ""]
-            elif not place[1]:
-                place[1] = self._room_of_rack(row)
+            elif row["name"].casefold() in self.twice:
+                out.problems[line] = TWICE.format(row["name"])
+            place = ["", "", "", ""]
+            unit = _number(row.get("position", ""))
+            if row["rack"] and unit:
+                room, problem = self._rack_of(row)
+                rear = row.get("face", "").casefold() in ("rear", "rückseite")
+                place = [row["rack"], room, unit, "hinten" if rear else "vorn"]
+                if problem:
+                    out.problems.setdefault(line, problem)
+            loose += bool(row["rack"] and not unit)
             text = _note(row.get("description", ""), row.get("comments", ""))
             serial = row.get("serial", "")
             out.rows.append((line, [row["name"], model, *place, serial, text]))
         if "position" not in source.columns:
             out.notes.append(
-                f"Die Spalte „Position“ fehlt, darum bleibt alles ohne Platz. {ALL_DATA}"
+                "Die Spalte „Position“ fehlt, neue Geräte kommen ohne Platz in die Liste. "
+                f"{ALL_DATA}"
             )
         elif loose:
             out.notes.append(
                 f"{loose} {'Gerät steht' if loose == 1 else 'Geräte stehen'} in NetBox im Rack, "
-                "aber ohne Höheneinheit. Sie kommen ohne Platz in die Liste."
+                "aber ohne Höheneinheit. Neue kommen ohne Platz in die Liste."
             )
         return _filled(models, out)
 
-    def _room_of_rack(self, row: Row) -> str:
-        """Steht am Gerät keine Lokation: der Raum des Racks mit diesem Namen am Standort"""
-        rooms = {
-            self._room(rack)
-            for _, rack in self.rows("racks")
-            if rack["name"] == row["rack"] and rack["site"] == row["site"]
+    # --- Anschlüsse ---
+
+    def _renumbered(self) -> set[str]:
+        """Geräte, bei denen die Nummern aus diesen Dateien nicht zu denen in der Werkbank passen,
+        z. B. weil nur ein Teil der Anschlüsse dabei ist. Dort zu raten, steckte Kabel um."""
+        labels = {
+            (values["Gerät"].casefold(), values["Anschluss"].casefold()): values["Beschriftung"]
+            for values in (PORTS.load(self.ctx, None) if self.ports else {}).values()
         }
-        return next(iter(rooms)) if len(rooms) == 1 else ""
+        renamed: dict[str, set[str]] = defaultdict(set)
+        for (_, device, name), port in self.ports.items():
+            if not port.is_called(name):
+                renamed[device].add(name)
+        out = set()
+        for (_, device, name), port in self.ports.items():
+            label = labels.get((device, port.name.casefold()))
+            if label is None:
+                continue
+            head = label.split(": ")[0]
+            if port.is_called(name):
+                # Dort steht der Name eines anderen Anschlusses aus NetBox
+                wrong = head in renamed[device] and self.labels.get((device, name)) != label
+            else:
+                wrong = head != name[:80]
+            if wrong:
+                out.add(device)
+        return out
+
+    def _unsure(self, device: str) -> str:
+        """Grund, warum die Anschlüsse eines Geräts nicht sicher zuzuordnen sind"""
+        if device.casefold() in self.twice:
+            return TWICE.format(device)
+        if device.casefold() in self.moved:
+            return (
+                f"Die Anschlüsse von „{device}“ sind in der Werkbank anders nummeriert oder "
+                "beschriftet. Lies alle Anschlüsse des Geräts zusammen ein oder trag sie dort ein."
+            )
+        return ""
 
     def _device_ports(self, source: Source) -> list[CsvFile]:
         names = ["Gerät", "Anschluss", "Art", "Seite", "Beschriftung", "PoE", "PoE-Standard"]
@@ -489,9 +588,10 @@ class Translator:
                 skipped += 1
                 continue
             port = self.ports[source.kind, row["device"].casefold(), row["name"]]
-            same = port.name.replace(" ", "").casefold() == row["name"].replace(" ", "").casefold()
-            label = row.get("label") or row.get("description", "")
-            if not same:
+            if problem := self._unsure(row["device"]):
+                out.problems[line] = problem
+            label = _label(row)
+            if not port.is_called(row["name"]):
                 label = f"{row['name']}: {label}" if label else row["name"]
             poe = {"pd": "braucht", "pse": "liefert"}.get(row.get("poe_mode", "").casefold(), "")
             found = re.search(r"802\.3(af|at|bt)", row.get("poe_type", ""))
@@ -506,7 +606,6 @@ class Translator:
                 standard,
             ]
             out.rows.append((line, cells))
-        # Nummern haben keine Lücken: Die Zeilen eines Geräts müssen der Reihe nach kommen
         if skipped:
             out.notes.append(
                 f"{skipped} virtuelle {'Schnittstelle' if skipped == 1 else 'Schnittstellen'} "
@@ -537,23 +636,24 @@ class Translator:
                 )
                 cables.rows.append((line, cells))
                 continue
-            rear = [panels.is_rear(device, port, {name, number}) for device, port in ends]
-            if all(rear):
-                found = panels.pairs(line, name, ends)
-                pairs += found
-                if found:
+            found = [self._end(device, port, {name, number} - {""}) for device, port in ends]
+            kinds = [kind for kind, _ in found]
+            problem = next((text for _, text in found if text), "")
+            if not problem and kinds == ["rear", "rear"]:
+                joined, problem = panels.pairs(line, name, ends)
+                pairs += joined
+                if not problem:
                     continue
-                cables.problems[line] = (
-                    "Die Rückanschlüsse passen zu keinem Frontanschluss. Lies auch die Front- und "
-                    "Rückanschlüsse aus NetBox ein."
-                )
-            elif any(rear):
-                cables.problems[line] = (
+            elif not problem and "rear" in kinds:
+                problem = (
                     "Das Kabel steckt hinten an einem Patchfeld. In der Werkbank verbindet hinten "
                     "eine Strecke zwei Patchfelder; trag sie unter „Strecken“ ein."
                 )
-            for at, (device, port) in enumerate(ends):
-                cells[at * 2 + 1] = self.port_name(device, port)
+            if problem:
+                cables.problems[line] = problem
+            for at, ((device, port), kind) in enumerate(zip(ends, kinds, strict=True)):
+                known = self.ports.get((kind, device.casefold(), port))
+                cells[at * 2 + 1] = known.name if known else port
             cables.rows.append((line, cells))
         runs = _file(
             source,
@@ -574,11 +674,32 @@ class Translator:
             )
         return _filled(cables, runs)
 
-    def port_name(self, device: str, name: str) -> str:
-        for kind in ("interfaces", "front", "power", "outlets", "console"):
-            if port := self.ports.get((kind, device.casefold(), name)):
-                return port.name
-        return name
+    def _end(self, device: str, name: str, cable: set[str]) -> tuple[str, str]:
+        """Liste, in der der Anschluss steht, oder der Grund, warum er nicht sicher ist: Eine
+        Schnittstelle, eine Konsole und beide Seiten eines Patchfelds dürfen gleich heißen."""
+        if problem := self._unsure(device):
+            return "", problem
+        found = {
+            kind: self.cables[kind, device.casefold(), name]
+            for kind in (*PORT_LISTS, "rear")
+            if (kind, device.casefold(), name) in self.cables
+        }
+        if not found:
+            return "", (
+                f"„{name}“ an „{device}“ steht in keiner Datei. Lies die Anschlüsse aus NetBox "
+                "zusammen mit den Kabeln ein."
+            )
+        here = [kind for kind, value in found.items() if value in cable]
+        if len(here) == 1:
+            return here[0], ""
+        only = next(iter(found))
+        sure = only != "front" or any(True for _ in self.rows("rear"))
+        if not here and len(found) == 1 and found[only] is None and sure:
+            return only, ""
+        return "", (
+            f"Welcher Anschluss „{name}“ an „{device}“ gemeint ist, geht aus den Dateien nicht "
+            f"hervor. {ALL_DATA}"
+        )
 
 
 @dataclass(frozen=True)
@@ -597,47 +718,52 @@ class Panels:
     """Patchfelder: welcher Rückanschluss zu welchen Frontanschlüssen gehört"""
 
     def __init__(self, translator: Translator) -> None:
-        self.front: dict[tuple[str, str], str] = {}
-        self.rear: dict[tuple[str, str], str] = {}
         # (Gerät, Rückanschluss) → Position → Frontanschluss
         self.behind: dict[tuple[str, str], dict[int, Port]] = defaultdict(dict)
-        for _, row in translator.rows("rear"):
-            self.rear[row["device"].casefold(), row["name"]] = row.get("cable", "")
+        self.used: set[tuple[str, str]] = set()
+        count = 0
         for _, row in translator.rows("front"):
             device = row["device"].casefold()
-            self.front[device, row["name"]] = row.get("cable", "")
             port = translator.ports["front", device, row["name"]]
             for rear, position in _mapped(row):
                 self.behind[device, rear][position] = port
+                count += 1
+                if count > MAPPINGS_MAX:
+                    raise CsvError(
+                        "Die Patchfelder haben zu viele Anschlüsse. Teil die Dateien auf."
+                    )
 
-    def is_rear(self, device: str, port: str, names: set[str]) -> bool:
-        """Vorn und hinten dürfen gleich heißen; dann sagt die Spalte „Kabel“, welcher es ist"""
-        key = device.casefold(), port
-        if key not in self.rear:
-            return False
-        if key not in self.front:
-            return True
-        used = names - {""}
-        return self.rear[key] in used and self.front[key] not in used
-
-    def pairs(self, line: int, label: str, ends: list[tuple[str, str]]) -> list[Pair]:
+    def pairs(self, line: int, label: str, ends: list[tuple[str, str]]) -> tuple[list[Pair], str]:
+        """Verbundene Anschlüsse vorn, oder der Grund, warum es keine gibt"""
         (a_device, a), (b_device, b) = sorted(ends)
+        keys = {(a_device.casefold(), a), (b_device.casefold(), b)}
+        if self.used & keys or len(keys) < 2:
+            return [], "An einem der Rückanschlüsse steckt schon ein anderes Kabel."
+        self.used |= keys
         left = self.behind.get((a_device.casefold(), a), {})
         right = self.behind.get((b_device.casefold(), b), {})
-        return [
+        found = [
             Pair(line, label, a_device, left[at], b_device, right[at])
             for at in sorted(left.keys() & right.keys())
         ]
+        if found:
+            return found, ""
+        return [], (
+            "Die Rückanschlüsse passen zu keinem Frontanschluss. Lies auch die Front- und "
+            "Rückanschlüsse aus NetBox ein."
+        )
 
 
 def _mapped(row: Row) -> list[tuple[str, int]]:
     """Rückanschluss und Position eines Frontanschlusses, je nach Stand von NetBox"""
     if row.get("mappings"):
-        found = [part.strip().rpartition(":") for part in row["mappings"].split(",")]
-        return [(name, int(at)) for name, _, at in found if name and at.isdecimal()]
+        parts = [part.strip().rpartition(":") for part in row["mappings"].split(",")]
+        return [
+            (name, int(at)) for name, _, at in parts if name and re.fullmatch(r"[0-9]{1,4}", at)
+        ]
     if row.get("rear_port"):
         at = _number(row.get("rear_position", "")) or "1"
-        return [(row["rear_port"], int(at) if at.isdecimal() else 1)]
+        return [(row["rear_port"], int(at))] if re.fullmatch(r"[0-9]{1,4}", at) else []
     return [(row["name"], 1)]
 
 
@@ -662,6 +788,7 @@ def _runs(pairs: list[Pair]) -> list[tuple[int, list[str]]]:
             blocks.append([pair])
     names: Counter[str] = Counter()
     used: set[int] = set()
+    highest = 0
     for block in blocks:
         first = block[0]
         labels = {pair.label for pair in block}
@@ -671,10 +798,9 @@ def _runs(pairs: list[Pair]) -> list[tuple[int, list[str]]]:
         if names[name.casefold()] > 1:
             name = f"{name[:36]} {names[name.casefold()]}"
         # Jede Zeile der Vorschau braucht eine eigene Zeile der Datei
-        line = next(
-            (pair.line for pair in block if pair.line not in used), max(used, default=0) + 1
-        )
+        line = next((pair.line for pair in block if pair.line not in used), highest + 1)
         used.add(line)
+        highest = max(highest, line)
         ends = [first.a_device, first.a.name, first.b_device, first.b.name]
         out.append((line, [name[:40], *ends, str(len(block))]))
     return sorted(out)
@@ -691,7 +817,7 @@ def _port_kind(kind: str, text: str) -> str:
     if kind == "console":
         return "Konsole"
     if kind == "front":
-        copper = r"\d+p\d+c|gg45|tera|punch|bnc|connector|mrj|usb|other|andere"
+        copper = r"\dp\dc|gg45|tera|punch|bnc|connector|mrj|usb|other|andere"
         return "Kupfer" if not lower or re.search(copper, lower) else "LWL"
     if re.match(
         r"virtual|virtuell|bridge|brücke|link aggregation|channel|kanal|ieee 802|other \(w", lower
@@ -707,8 +833,40 @@ def _side(kind: str) -> str:
 
 
 def _split(name: str) -> tuple[str, int | None]:
-    found = re.fullmatch(r"(.*?)\s*(\d{1,3})", name)
-    return (found[1].strip(), int(found[2])) if found else (name.strip(), None)
+    found = re.search(r"[0-9]{1,3}$", name)
+    return (name[: found.start()].strip(), int(found[0])) if found else (name.strip(), None)
+
+
+def _label(row: Row) -> str:
+    return row.get("label") or " ".join(row.get("description", "").split())
+
+
+def _cable_column(sources: list[Source]) -> dict[tuple[str, str, str], str | None]:
+    """Kabel je Anschluss laut NetBox; None: Die Spalte fehlt in der Datei"""
+    return {
+        (source.kind, row["device"].casefold(), row["name"]): row.get("cable")
+        for source in sources
+        if source.kind in PORT_LISTS or source.kind == "rear"
+        for _, row in source.rows
+        if source.kind == "rear" or _port_kind(source.kind, row["type"])
+    }
+
+
+def _twice(sources: list[Source]) -> set[str]:
+    """Geräte, deren Name in NetBox mehrmals vorkommt. In der Werkbank ist er eindeutig."""
+    devices: dict[str, set[str]] = defaultdict(set)
+    ports: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    for source in sources:
+        for line, row in source.rows:
+            # Dieselbe Liste zweimal hochgeladen ist kein zweites Gerät
+            number = row.get("id") or f"{source.name} {line}"
+            if source.kind == "devices" and row["name"]:
+                devices[row["name"].casefold()].add(number)
+            elif source.kind in PORT_LISTS:
+                ports[source.kind, row["device"].casefold(), row["name"]].add(number)
+    return {name for name, found in devices.items() if len(found) > 1} | {
+        device for (_, device, _), found in ports.items() if len(found) > 1
+    }
 
 
 def _short(prefix: str) -> str:
@@ -768,7 +926,12 @@ def _joined(
     return out
 
 
-PORT_LISTS = {"interfaces", "front", "power", "outlets", "console"}
+PORT_LISTS = ("interfaces", "front", "power", "outlets", "console")
+NETZ_KINDS = {"prefixes", "addresses", "zones", "records"}
+HOSTS, PUBLIC = NETZ_TABLES[3], NETZ_TABLES[5]
+TWICE = (
+    "Das Gerät „{}“ gibt es in NetBox mehrmals. In der Werkbank braucht jedes einen eigenen Namen."
+)
 
 # --- Geräte -----------------------------------------------------------------------------------
 
@@ -884,16 +1047,27 @@ def _parents(
     return out
 
 
+def _allowed(ctx: Context, kind: str) -> bool:
+    return (NETZ_TABLES[0] if kind in NETZ_KINDS else DEVICES).may_import(ctx)
+
+
 def translate(ctx: Context, files: list[CsvFile], rooms: dict[str, int]) -> Result:
-    """Dateien aus NetBox durch eigene ersetzt; die übrigen bleiben, wie sie sind"""
-    found = [source_of(file) for file in files]
-    sources = [source for source in found if source is not None]
-    if not sources:
+    """Dateien aus NetBox durch eigene ersetzt; die übrigen bleiben, wie sie sind. Was die Person
+    nicht pflegen darf, wird gar nicht erst übersetzt."""
+    if all(kind_of(file.name, file.header) is None for file in files):
         return Result(files=files)
+    found = [source_of(file) for file in files]
+    allowed = {kind for kind in TITLES if _allowed(ctx, kind)}
+    sources = [source for source in found if source and source.kind in allowed]
     translator = Translator(ctx, sources, rooms)
     out: list[CsvFile] = []
     for file, source in zip(files, found, strict=True):
-        out += [file] if source is None else translator.translate(source)
-    if not ctx.user.has_any_role(*RACK_ROLES):
-        return Result(files=out)
+        if source is None:
+            out.append(file)
+        elif source.kind in allowed:
+            out += translator.translate(source)
+        else:
+            denied = _file(source, [])
+            denied.error = f"Für „{TITLES[source.kind]}“ fehlt dir das Recht zum Pflegen."
+            out.append(denied)
     return Result(files=out, places=sorted(translator.places.values(), key=lambda place: place.key))

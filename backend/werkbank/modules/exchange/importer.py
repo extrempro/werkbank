@@ -74,6 +74,9 @@ class Row:
     cells: list[str]
     values: Values
     ident: str
+    # Woran der Eintrag zu erkennen ist, z. B. Raum und Rack. Nicht die Kennung: Entsteht er erst
+    # beim Import, hat er in der Vorschau eine andere als beim Übernehmen
+    target: str = ""
     status: Status = "unveraendert"
     title: str = ""
     changes: list[Change] = field(default_factory=list)
@@ -87,7 +90,7 @@ class Row:
     @property
     def digest(self) -> str:
         changes = [[change.field, change.before, change.after] for change in self.changes]
-        text = json.dumps([self.table.key, self.line, self.status, changes])
+        text = json.dumps([self.table.key, self.line, self.status, self.target, changes])
         return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
@@ -159,8 +162,11 @@ def source_of(file: CsvFile, number: int) -> Source:
             table=table,
             line=line,
             cells=cells,
+            # Was in NetBox leer ist, leert in der Werkbank nichts
             values={
-                column.name: padded[index] for index, column in known.items() if not column.info
+                column.name: padded[index]
+                for index, column in known.items()
+                if not column.info and (padded[index] or not file.origin)
             },
             ident=padded[ident_at] if ident_at is not None else "",
         )
@@ -309,11 +315,16 @@ class Run:
             same = before is not None and before[column.name] == text
             values[column.name] = text if same else table.clean(ctx, column.name, text)
         if before is None:
-            for column in table.columns:
-                if column.required and not values.get(column.name):
-                    raise RowError(f"„{column.name}“ fehlt.")
-            entry_id = ctx.find(table, table.key_of(values))
+            missing = [
+                name for name in table_names(table) if name in table.required - values.keys()
+            ]
+            try:
+                entry_id = ctx.find(table, table.key_of(values))
+            except KeyError:
+                entry_id = None
             before = entries.get(entry_id) if entry_id is not None else None
+            if before is None and missing:
+                raise RowError(f"„{missing[0]}“ fehlt.")
         item = Item(id=entry_id if before is not None else None, values=values, before=before)
         table.prepare(ctx, item)
         if item.before is not None:
@@ -357,6 +368,7 @@ class Run:
         row.reason = ""
         row.ident = "" if item.id is None else table.ident(entry_id)
         row.title = table.title_of(after)
+        row.target = str(table.key_of(after))
         row.changes = [
             Change(column.name, before.get(column.name, ""), after[column.name])
             for column in table.columns
@@ -403,6 +415,13 @@ def run_import(
     ):
         ctx = Context(db=db, request=request, user=writer, area_id=area_id)
         found = translate(ctx, files, rooms)
+        if sum(len(file.rows) for file in found.files) > ROWS_MAX:
+            raise CsvError(f"Daraus werden mehr als {ROWS_MAX} Zeilen. Teil die Dateien auf.")
+        # Gelesen ohne die Sperren weiter unten: Für das Rechnen zählt nur, was danach gilt
+        db.expunge_all()
+        ctx.keys.clear()
+        ctx.former.clear()
+        ctx.needs.clear()
         ctx.cache.clear()
         sources = [source_of(file, number) for number, file in enumerate(found.files)]
         for source in sources:
