@@ -7,6 +7,7 @@ import { confirmDialog } from "../../test/confirm";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -61,10 +62,16 @@ describe("Doku: Tabellen", () => {
     expect(tableSpot(editor.state)?.cols).toBe(4);
     choose("Spalte", "Spalte löschen");
     expect(tableSpot(editor.state)?.cols).toBe(3);
-    const header = within(tools).getByRole("button", { name: "Kopfzeile" });
-    expect(header).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(header);
+    const header = () => {
+      fireEvent.click(within(tools).getByRole("button", { name: "Tabelle" }));
+      return screen.getByRole("menuitemcheckbox", { name: "Erste Zeile ist Kopfzeile" });
+    };
+    expect(header()).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("menuitemcheckbox"));
     expect(tableSpot(editor.state)?.header).toBe(false);
+    expect(header()).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(within(tools).getByRole("button", { name: "Tabelle" }));
+    expect(screen.queryByRole("menu")).toBeNull();
     choose("Zeile", "Zeile löschen");
     expect(tableSpot(editor.state)?.rows).toBe(3);
   });
@@ -75,10 +82,35 @@ describe("Doku: Tabellen", () => {
       editor.chain().focus().insertTable({ rows: 2, cols: 2, withHeaderRow: true }).run();
     });
     const tools = screen.getByRole("toolbar", { name: "Tabelle" });
-    fireEvent.click(within(tools).getByRole("button", { name: "Tabelle löschen" }));
+    fireEvent.click(within(tools).getByRole("button", { name: "Tabelle" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tabelle löschen …" }));
     expect(tableSpot(editor.state)).not.toBeNull();
     await confirmDialog("Löschen");
     expect(tableSpot(editor.state)).toBeNull();
     expect(screen.queryByRole("toolbar", { name: "Tabelle" })).toBeNull();
+  });
+  it("bietet an der Zeile mit der Schreibmarke Einfügen und Löschen an, nicht an der Kopfzeile", () => {
+    // jsdom kennt kein Layout; ohne Bezugselement zeichnet die Tabelle keine Ränder
+    vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockReturnValue(document.body);
+    const editor = setup();
+    act(() => {
+      editor.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run();
+    });
+    const rowButton = () => screen.queryByRole("button", { name: /einfügen und löschen$/ });
+    expect(rowButton()).toBeNull();
+    act(() => {
+      editor.commands.goToNextCell();
+      editor.commands.goToNextCell();
+    });
+    const { row } = tableSpot(editor.state) ?? {};
+    expect(row).toBe(1);
+    const button = rowButton();
+    if (!button) {
+      throw new Error("Knopf an der Zeile fehlt");
+    }
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Zeile darüber einfügen" }));
+    expect(tableSpot(editor.state)).toMatchObject({ rows: 4, row: 2 });
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });

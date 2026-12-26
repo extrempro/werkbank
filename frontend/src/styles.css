@@ -4766,6 +4766,11 @@ p.badges {
   .scroll-top {
     bottom: calc(76px + env(safe-area-inset-bottom));
   }
+
+  /* … und über der Tabellen-Leiste der Doku, sonst verdeckt er „Mehr …“ */
+  body:has(.doku-table-bar) .scroll-top {
+    bottom: calc(142px + env(safe-area-inset-bottom));
+  }
 }
 
 .scroll-top:hover {
@@ -17457,6 +17462,46 @@ img.ProseMirror-separator {
   background: var(--farbe-flaeche);
 }
 
+/* Auf langen Seiten bleibt die Leiste unter der Kopfleiste stehen, dazu die Kopfzeile der Tabelle,
+   in der man schreibt. Nicht am Handy (Tabellen-Leiste unten) und nicht bei sehr niedrigen Fenstern. */
+@media (min-width: 761px) and (min-height: 500px) {
+  /* `clip` statt `hidden`: Sonst haftet die Leiste am Kasten statt am Fenster */
+  .doku-article:has(.doku-editing) {
+    overflow: clip;
+  }
+
+  .doku-toolbar-wrap {
+    position: sticky;
+    top: var(--kopf-hoehe);
+    z-index: 5;
+    /* Der Kasten rundet oben selbst ab; beim Stehen schiene sonst der Text an den Ecken durch */
+    border-radius: 0;
+  }
+
+  .doku-editing .doku-table-fits .tableWrapper {
+    overflow: clip;
+  }
+
+  .doku-editing .doku-table-fits tr:first-child > th {
+    position: sticky;
+    top: calc(var(--kopf-hoehe) + var(--doku-leiste, 0px));
+    z-index: 2;
+  }
+
+  .doku-editing .doku-table-fits .doku-table-layer {
+    z-index: 3;
+  }
+
+  .doku-editing .doku-table-fits .doku-head-row {
+    position: sticky;
+    top: calc(var(--kopf-hoehe) + var(--doku-leiste, 0px));
+  }
+}
+
+.doku-toolbar:not(.doku-tabletools) {
+  container: doku-toolbar / inline-size;
+}
+
 .doku-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -17470,11 +17515,13 @@ img.ProseMirror-separator {
 }
 
 .doku-tabletools {
-  gap: var(--abstand-2) var(--abstand-4);
+  flex-wrap: nowrap;
+  gap: var(--abstand-2);
   background: var(--farbe-grund);
 }
 
 .doku-tabletools .button {
+  flex: none;
   min-height: 36px;
   padding: 0 10px;
   font-size: 0.8125rem;
@@ -17482,13 +17529,11 @@ img.ProseMirror-separator {
 
 .doku-table-where {
   flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   text-align: right;
-}
-
-.doku-tabletools .button[aria-pressed="true"] {
-  border-color: var(--farbe-primaer);
-  background: var(--farbe-primaer);
-  color: var(--farbe-auf-primaer);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .doku-danger {
@@ -17540,6 +17585,36 @@ img.ProseMirror-separator {
 .doku-edge-col {
   width: 32px;
   font-size: 1.125rem;
+}
+
+/* Menü der Zeile, mittig auf der linken Linie der Tabelle */
+.doku-row-button.icon-button {
+  position: absolute;
+  z-index: 2;
+  width: 24px;
+  min-width: 24px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  transform: translate(-60%, -50%);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 6px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text-mittel);
+}
+
+.doku-row-button.icon-button:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--farbe-primaer);
+  color: var(--farbe-primaer);
+}
+
+/* Mit dem Finger größer treffbar als zu sehen */
+@media (pointer: coarse) {
+  .doku-row-button.icon-button::after {
+    content: "";
+    position: absolute;
+    inset: -6px -8px;
+  }
 }
 
 /* Tabelle einfügen: Größe im Raster */
@@ -17695,6 +17770,18 @@ img.ProseMirror-separator {
   height: 24px;
   margin: 0 var(--abstand-1);
   background: var(--farbe-rand);
+}
+
+/* Schmale Spalte: alle Werkzeuge in einer Zeile, damit die Leiste wenig Höhe braucht */
+@container doku-toolbar (max-width: 700px) {
+  .doku-tool-sep {
+    display: none;
+  }
+
+  .doku-tool {
+    min-width: 30px;
+    padding: 0 2px;
+  }
 }
 
 @media (pointer: coarse) {
@@ -18177,6 +18264,10 @@ img.ProseMirror-separator {
   user-select: none;
 }
 
+.doku-head-row {
+  height: 0;
+}
+
 .doku-col-handle {
   position: absolute;
   top: 0;
@@ -18326,6 +18417,10 @@ img.ProseMirror-separator {
 
 .doku-tablemenu > button.doku-danger:not(:disabled) {
   color: var(--farbe-bad-text);
+}
+
+.doku-tablemenu > .doku-tablemenu-off .icon {
+  visibility: hidden;
 }
 
 .doku-tablemenu > .doku-tablemenu-divided {
@@ -27184,6 +27279,13 @@ button.schedule-list-open {
 
 .doku-content :is(h1, h2, h3) {
   scroll-margin-top: 16px;
+}
+
+/* Sprungziele und Fokus landen nicht unter der stehenden Werkzeugleiste (WCAG 2.4.11) */
+@media (min-width: 761px) and (min-height: 500px) {
+  .doku-editing .doku-content :is(h1, h2, h3, a, button, [tabindex]) {
+    scroll-margin-top: calc(var(--doku-leiste, 0px) + 16px);
+  }
 }
 
 @media print {

@@ -161,12 +161,19 @@ function TableOverlay({ editor, view }: { editor: Editor; view: DokuTableView })
   return (
     <>
       {createPortal(
-        rights.map((right, col) => (
-          <span key={col} className="doku-table-col">
-            {buttons && <HeadButton editor={editor} view={view} col={col} right={right} />}
-            {view.editable && <ColumnHandle view={view} col={col} right={right} />}
-          </span>
-        )),
+        <>
+          {view.editable &&
+            rights.map((right, col) => (
+              <ColumnHandle key={col} view={view} col={col} right={right} />
+            ))}
+          {/* Eigene Zeile, die mit der Kopfzeile stehen bleibt */}
+          <div className="doku-head-row">
+            {buttons &&
+              rights.map((right, col) => (
+                <HeadButton key={col} editor={editor} view={view} col={col} right={right} />
+              ))}
+          </div>
+        </>,
         view.layer,
       )}
       {createPortal(

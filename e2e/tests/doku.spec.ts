@@ -809,6 +809,148 @@ test("Doku: Tabelle sortieren, Spaltenbreite ziehen und lesen", async ({
   await expect(names).toHaveText(["Gerät", "Drucker", "Switch 9", "Switch 10"]);
 });
 
+test("Doku: Leiste und Kopfzeile bleiben auf langen Seiten bei der Tabelle", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const editor = await apiAs(browser, ["Doku.Nutzer"], s.editor);
+  const created = await editor.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, title: `Lange Tabelle ${stamp}` },
+    headers: HEADERS,
+  });
+  const id = ((await created.json()) as { id: string }).id;
+  const row = (type: string, texts: string[]) => ({
+    type: "tableRow",
+    content: texts.map((text) => ({
+      type,
+      content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+    })),
+  });
+  const text = Array.from({ length: 20 }, (_, index) => ({
+    type: "paragraph",
+    content: [{ type: "text", text: `Absatz ${index + 1}` }],
+  }));
+  const devices = Array.from({ length: 40 }, (_, index) =>
+    row("tableCell", [`Switch ${index + 1}`, `${index + 8}`]),
+  );
+  const saved = await editor.put(`/api/doku/pages/${id}`, {
+    data: {
+      title: `Lange Tabelle ${stamp}`,
+      revision: 1,
+      content: {
+        type: "doc",
+        content: [
+          ...text,
+          {
+            type: "heading",
+            attrs: { level: 1 },
+            content: [{ type: "text", text: "Geräteliste" }],
+          },
+          {
+            type: "table",
+            content: [row("tableHeader", ["Gerät", "Ports"]), ...devices],
+          },
+          { type: "paragraph" },
+        ],
+      },
+    },
+    headers: HEADERS,
+  });
+  expect(saved.status()).toBe(200);
+
+  await loginAs(page, ["Doku.Nutzer"], s.editor);
+  await page.goto(`/doku/seite/${id}`);
+  const content = page.locator(".doku-content");
+  await expect(
+    page.getByText("Live · wird automatisch gespeichert"),
+  ).toBeVisible();
+  await content.getByText("Switch 30", { exact: true }).click();
+  await writing(page);
+  const tools = page.getByRole("toolbar", { name: "Tabelle" });
+  await expect(tools).toBeInViewport({ ratio: 1 });
+
+  if (isPhone(page)) {
+    // „Nach oben“ liegt über der Leiste und verdeckt keinen ihrer Knöpfe
+    const up = await page
+      .getByRole("button", { name: "Nach oben" })
+      .boundingBox();
+    const bar = await tools.boundingBox();
+    if (!up || !bar) throw new Error("Leiste oder Knopf nicht sichtbar");
+    expect(up.y + up.height).toBeLessThanOrEqual(bar.y);
+    await tools.getByRole("button", { name: "Mehr …" }).click();
+    await expect(
+      page.getByRole("dialog", { name: /Tabelle bearbeiten/ }),
+    ).toBeVisible();
+    return;
+  }
+
+  // Formatieren, Tabelle und Kopfzeile stehen untereinander, nichts überdeckt sich
+  const head = content.getByRole("columnheader", { name: "Gerät" });
+  await expect(head).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: /Baustein/ })).toBeInViewport();
+  const bar = await tools.boundingBox();
+  const title = await head.boundingBox();
+  if (!bar || !title) throw new Error("Leiste oder Kopfzeile nicht sichtbar");
+  expect(title.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+
+  // Beim Hochlaufen verschwindet die Zelle mit der Schreibmarke nicht unter der Kopfzeile
+  for (let step = 0; step < 24; step += 1) await page.keyboard.press("ArrowUp");
+  const active = content.locator(".doku-cell-active");
+  await expect(active).toHaveText("Switch 6");
+  await expect
+    .poll(async () => {
+      const cell = await active.boundingBox();
+      const top = await head.boundingBox();
+      return cell && top ? cell.y - (top.y + top.height) : -1;
+    })
+    .toBeGreaterThanOrEqual(-1);
+  await expectNoA11yViolations(page);
+
+  // Menü direkt an der Zeile
+  await content.getByText("Switch 6", { exact: true }).click();
+  await page
+    .getByRole("button", { name: /^Zeile .*einfügen und löschen$/ })
+    .click();
+  await expectNoA11yViolations(page);
+  await page.getByRole("menuitem", { name: "Zeile löschen" }).click();
+  await expect(content.getByText("Switch 6", { exact: true })).toHaveCount(0);
+
+  // Der Sprung zu einer Überschrift landet unter der Leiste, nicht dahinter
+  const jump = page
+    .getByRole("navigation", { name: "Inhalt der Seite" })
+    .getByRole("link", { name: "Geräteliste" });
+  if (await jump.isVisible()) {
+    await jump.click();
+    await expect(jump).toHaveAttribute("aria-current", "location");
+    const formats = page.locator(".doku-toolbar-wrap");
+    await expect
+      .poll(async () => {
+        const target = await content
+          .getByRole("heading", { name: "Geräteliste" })
+          .boundingBox();
+        const over = await formats.boundingBox();
+        return target && over ? target.y - (over.y + over.height) : -1;
+      })
+      .toBeGreaterThanOrEqual(0);
+    await content.getByText("Switch 5", { exact: true }).click();
+  }
+
+  // Kopfzeile und Löschen stehen im Menü „Tabelle“
+  await tools.getByRole("button", { name: "Tabelle", exact: true }).click();
+  const header = page.getByRole("menuitemcheckbox", {
+    name: "Erste Zeile ist Kopfzeile",
+  });
+  await expect(header).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("menuitem", { name: "Tabelle löschen …" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Löschen" })
+    .click();
+  await expect(content.locator("table")).toHaveCount(0);
+});
+
 test("Doku: Codeblock mit Sprache und Hervorhebung", async ({
   page,
   browser,
