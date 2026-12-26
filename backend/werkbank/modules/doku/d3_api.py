@@ -412,13 +412,13 @@ def search_refs(
 
 class LiveIn(BaseModel):
     kind: Literal[LIVE_KINDS]  # type: ignore[valid-type]
-    area: int | None = Field(default=None, gt=0)
+    area: int | None = Field(default=None, gt=0, le=2_000_000_000)
     status: Literal["offen", "alle"] | None = None
     q: str | None = Field(default=None, max_length=60)
-    floor: int | None = Field(default=None, gt=0)
-    room: int | None = Field(default=None, gt=0)
-    hwkind: int | None = Field(default=None, gt=0)
-    project: int | None = Field(default=None, gt=0)
+    floor: int | None = Field(default=None, gt=0, le=2_000_000_000)
+    room: int | None = Field(default=None, gt=0, le=2_000_000_000)
+    hwkind: int | None = Field(default=None, gt=0, le=2_000_000_000)
+    project: int | None = Field(default=None, gt=0, le=2_000_000_000)
     months: Literal[3, 6, 12] | None = None
     subject: int | None = Field(default=None, gt=0, le=2_000_000_000, strict=True)
     zone: int | None = Field(default=None, gt=0, le=2_000_000_000, strict=True)

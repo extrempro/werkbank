@@ -42,6 +42,7 @@ const EMPTY: ContactUpdate = {
   email: "",
   phone: "",
   mobile: "",
+  hours: "",
   url: "",
   note: "",
   is_primary: false,
@@ -69,6 +70,7 @@ function update(contact: Contact): ContactUpdate {
     email: contact.email,
     phone: contact.phone,
     mobile: contact.mobile,
+    hours: contact.hours,
     url: contact.url,
     note: contact.note,
     is_primary: contact.is_primary,
@@ -172,7 +174,7 @@ export function PartnerContacts({
           ))}
         </div>
       )}
-      {(contact.email || contact.phone || contact.mobile || contact.url) && (
+      {(contact.email || contact.phone || contact.mobile || contact.hours || contact.url) && (
         <dl className="contact-ways">
           {contact.email && (
             <>
@@ -196,6 +198,12 @@ export function PartnerContacts({
               <dd>
                 <a href={telHref(contact.mobile)}>{contact.mobile}</a>
               </dd>
+            </>
+          )}
+          {contact.hours && (
+            <>
+              <dt>Erreichbar</dt>
+              <dd>{contact.hours}</dd>
             </>
           )}
           {contact.url && (
@@ -422,6 +430,7 @@ function ContactDialog({
       email: form.email.trim(),
       phone: form.phone.trim(),
       mobile: form.mobile.trim(),
+      hours: form.hours.trim(),
       url: form.url.trim(),
       note: form.note.trim(),
     };
@@ -437,7 +446,7 @@ function ContactDialog({
   };
 
   const text = (
-    key: "name" | "function" | "email" | "phone" | "mobile" | "url" | "note",
+    key: "name" | "function" | "email" | "phone" | "mobile" | "hours" | "url" | "note",
     label: string,
     id: string,
     extra: { required?: boolean; type?: string; max: number; hint?: string; wide?: boolean },
@@ -496,6 +505,11 @@ function ContactDialog({
           {text("email", "E-Mail", "ap-email", { type: "email", max: 254, wide: true })}
           {text("phone", "Telefon", "ap-telefon", { type: "tel", max: 40 })}
           {text("mobile", "Mobil", "ap-mobil", { type: "tel", max: 40 })}
+          {text("hours", "Erreichbar", "ap-erreichbar", {
+            max: 80,
+            hint: "z. B. „Mo bis Fr 8 bis 17 Uhr“ oder „rund um die Uhr“",
+            wide: true,
+          })}
           {text("url", "Web oder Portal", "ap-web", {
             type: "url",
             max: 300,
@@ -513,7 +527,7 @@ function ContactDialog({
           )}
           {text("note", "Notiz", "ap-notiz", {
             max: 500,
-            hint: "z. B. erreichbar vormittags",
+            hint: "z. B. „spricht nur Englisch“",
             wide: true,
           })}
           <label className="check-label field-wide">
@@ -601,6 +615,7 @@ export function ContractContact({
             {shown.email && shown.phone && " · "}
             {shown.phone && <a href={telHref(shown.phone)}>{shown.phone}</a>}
           </span>
+          {shown.hours && <span>Erreichbar: {shown.hours}</span>}
           <span className="small">
             {own ? "Für diesen Vertrag eingetragen." : "Hauptkontakt des Partners."}
           </span>

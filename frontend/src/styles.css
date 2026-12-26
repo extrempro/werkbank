@@ -20098,6 +20098,14 @@ button.doku-date:hover {
   font-size: 0.875rem;
 }
 
+.live-hours {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+}
+
 .live-reach a {
   display: inline-flex;
   align-items: center;
