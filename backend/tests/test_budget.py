@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from tests.test_m365_api import ORIGIN, client_for
@@ -26,6 +26,7 @@ from werkbank.modules.budget.contracts import (
     term_end,
 )
 from werkbank.modules.budget.documents import clean_name, document_path, looks_like_pdf
+from werkbank.modules.budget.invoice_numbers import FORMAT_KEY
 from werkbank.modules.budget.models import (
     BudgetAccount,
     BudgetContract,
@@ -64,7 +65,7 @@ def db(db_session: Session) -> Iterator[Session]:
             BudgetAccount,
         ):
             db_session.execute(delete(model))
-        db_session.execute(delete(AppSetting).where(AppSetting.key == SETTINGS_KEY))
+        db_session.execute(delete(AppSetting).where(AppSetting.key.in_((SETTINGS_KEY, FORMAT_KEY))))
         db_session.commit()
 
     clean()
@@ -192,7 +193,10 @@ LINE_KEYS = (
 
 
 def with_lines(path: str, body: dict[str, Any]) -> dict[str, Any]:
-    """Rechnung in Kurzform (ein Posten, ein Betrag) als Rechnung mit einer Position."""
+    """Rechnung in Kurzform (ein Posten, ein Betrag) als Rechnung mit einer Position.
+    Ohne Angabe ist die interne Nummer (Pflicht) dieselbe wie die externe."""
+    if path.startswith("/invoices") and "invoicer_id" in body and "internal_number" not in body:
+        body = {**body, "internal_number": body.get("number", "")}
     if not path.startswith("/invoices") or "lines" in body or "invoicer_id" not in body:
         return body
     head = {key: value for key, value in body.items() if key not in LINE_KEYS}
@@ -732,7 +736,7 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
     body = {
         "invoicer_id": partner["id"],
         "number": "RE-1",
-        "internal_number": "re.26.0001",
+        "internal_number": "re/26/0001",
         "invoice_date": f"{year}-02-10",
         "item_id": item["id"],
         "net_cents": 100_000,
@@ -783,7 +787,7 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
     for bad in (
         {**body, "invoicer_id": 999_999},
         {**body, "item_id": 999_999},
-        {**body, "number": " "},
+        {**body, "internal_number": " "},
         {**body, "gross_cents": 119_101},
         {**body, "invoice_date": "1999-01-01"},
         {**body, "tax_rate_bp": -1},
@@ -826,6 +830,7 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
         {
             **body,
             "number": "RE-2",
+            "internal_number": "re/26/0002",
             "net_cents": 10_000,
             "closes_item": False,
         },
@@ -838,7 +843,8 @@ def test_invoices_are_checked_and_booked(db: Session) -> None:
     )
 
     # Liste: neueste zuerst, nach Geschäftsjahr getrennt.
-    post(editor, "/invoices", {**body, "number": "RE-3", "invoice_date": f"{year}-03-01"})
+    third = {"number": "RE-3", "internal_number": "re/26/0003", "invoice_date": f"{year}-03-01"}
+    post(editor, "/invoices", {**body, **third})
     listing = reader.get(f"{BASE}/invoices", params={"year": year}).json()
     assert [entry["number"] for entry in listing["entries"]] == ["RE-3", "RE-2", "RE-1"]
     # Zwei gebuchte und eine zu prüfende Rechnung auf demselben Posten
@@ -2208,14 +2214,52 @@ def test_quick_entry_creates_one_invoice_per_item(db: Session) -> None:
     assert taken.status_code == 201, taken.text
 
     rows = [
-        {"item_id": first["id"], "number": "R-1", "invoice_date": day, "gross_cents": 107_000},
-        {"item_id": second["id"], "number": "H-9", "invoice_date": day, "gross_cents": 53_500},
-        {"item_id": blocked["id"], "number": "V-1", "invoice_date": day, "gross_cents": 1_000},
-        {"item_id": first["id"], "number": "r-alt", "invoice_date": day, "gross_cents": 1_000},
-        {"item_id": first["id"], "number": "R-1", "invoice_date": day, "gross_cents": 1_000},
-        {"item_id": 999_999, "number": "X-1", "invoice_date": day, "gross_cents": 1_000},
+        {
+            "item_id": first["id"],
+            "internal_number": "I-1",
+            "number": "R-1",
+            "invoice_date": day,
+            "gross_cents": 107_000,
+        },
+        {
+            "item_id": second["id"],
+            "internal_number": "I-2",
+            "number": "H-9",
+            "invoice_date": day,
+            "gross_cents": 53_500,
+        },
+        {
+            "item_id": blocked["id"],
+            "internal_number": "I-3",
+            "number": "V-1",
+            "invoice_date": day,
+            "gross_cents": 1_000,
+        },
+        {
+            "item_id": first["id"],
+            "internal_number": "I-4",
+            "number": "r-alt",
+            "invoice_date": day,
+            "gross_cents": 1_000,
+        },
+        {
+            "item_id": first["id"],
+            "internal_number": "I-5",
+            "number": "R-1",
+            "invoice_date": day,
+            "gross_cents": 1_000,
+        },
+        {
+            "item_id": 999_999,
+            "internal_number": "I-6",
+            "number": "X-1",
+            "invoice_date": day,
+            "gross_cents": 1_000,
+        },
     ]
     count_before = len(db.scalars(select(BudgetInvoice)).all())
+    # Das Audit-Log bleibt zwischen den Tests stehen: nur neue Einträge zählen.
+    audit_before = db.scalar(select(func.max(AuditLog.id))) or 0
 
     # Vorschau: legt nichts an und nennt je Zeile den Grund.
     preview = editor.post(f"{BASE}/invoices/batch/preview", json={"rows": rows}, headers=HEADERS)
@@ -2225,7 +2269,9 @@ def test_quick_entry_creates_one_invoice_per_item(db: Session) -> None:
     problems = [row["problem"] for row in body["rows"]]
     assert problems[:2] == [None, None]
     assert problems[2] == "Beispiel Vertrag GmbH ist nicht als Rechnungssteller freigegeben."
-    assert problems[3] == "Die Rechnung r-alt von Beispiel Lizenz GmbH gibt es schon."
+    assert problems[3] == (
+        "Die Rechnung r-alt von Beispiel Lizenz GmbH gibt es schon (intern R-ALT)."
+    )
     assert problems[4] == "Die Rechnung R-1 von Beispiel Lizenz GmbH steht doppelt in der Liste."
     assert problems[5] == "Den Budgetposten gibt es nicht."
     db.expire_all()
@@ -2253,20 +2299,23 @@ def test_quick_entry_creates_one_invoice_per_item(db: Session) -> None:
     assert hosting is not None and hosting.invoicer_id == other["id"]
     actions = [
         entry.action
-        for entry in db.scalars(select(AuditLog).where(AuditLog.module == "budget")).all()
+        for entry in db.scalars(
+            select(AuditLog).where(AuditLog.module == "budget", AuditLog.id > audit_before)
+        ).all()
     ]
     assert actions.count("budget.rechnungen_schnellerfasst") == 1
 
     # Ein zweiter Lauf erkennt die eben erfassten Nummern.
     again = editor.post(f"{BASE}/invoices/batch/preview", json={"rows": rows[:1]}, headers=HEADERS)
     assert again.json()["rows"][0]["problem"] == (
-        "Die Rechnung R-1 von Beispiel Lizenz GmbH gibt es schon."
+        "Die interne Nummer I-1 ist schon vergeben: "
+        f"Beispiel Lizenz GmbH, 03.02.{year}, 1.070,00 €."
     )
 
     # Der Budgetverwalter bucht sofort.
     booked = manager.post(
         f"{BASE}/invoices/batch",
-        json={"rows": [{**rows[1], "number": "H-10"}]},
+        json={"rows": [{**rows[1], "internal_number": "I-10", "number": "H-10"}]},
         headers=HEADERS,
     )
     assert booked.json()["status"] == "gebucht"
@@ -2282,7 +2331,7 @@ def test_quick_entry_creates_one_invoice_per_item(db: Session) -> None:
     )
     assert editor.post(url, json={"rows": []}, headers=HEADERS).status_code == 422
     assert editor.post(url, json={"rows": rows[:1] * 51}, headers=HEADERS).status_code == 422
-    for bad in ({"number": "  "}, {"gross_cents": -1}, {"invoice_date": "1800-01-01"}):
+    for bad in ({"number": "a\nb"}, {"gross_cents": -1}, {"invoice_date": "1800-01-01"}):
         assert (
             editor.post(url, json={"rows": [{**rows[0], **bad}]}, headers=HEADERS).status_code
             == 422

@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.347.0",
+    version: "0.348.0",
     date: "2026-12-26",
     summary:
       "Die Live-Bausteine in der Dokumentation sind übersichtlicher und zeigen Ansprechpartner mit Mail und Telefon.",
@@ -57,14 +57,107 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.347.0-bausteine-vorher.webp",
+            file: "0.348.0-bausteine-vorher.webp",
             alt: "Drei Live-Bausteine als gleiche Tabellen mit vier Spalten: Ticketliste, Vertragsfristen und Zuständigkeiten",
             label: "Vorher",
           },
           {
-            file: "0.347.0-bausteine-nachher.webp",
+            file: "0.348.0-bausteine-nachher.webp",
             alt: "Dieselben Bausteine im neuen Rahmen: Ticketliste mit farbigem Status, Vertragsfristen mit Kalenderblättern, Ansprechpartner als Karten für intern und extern",
             label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.347.0",
+    date: "2026-12-26",
+    summary:
+      "Tabellen in der Dokumentation sehen besser aus, lassen sich sortieren und haben ziehbare Spalten.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Tabellen im Text haben eine deutliche Kopfzeile und runde Ecken. Die untere Linie wird nicht mehr abgeschnitten.",
+          "Beim Bearbeiten ziehst du die Breite einer Spalte an ihrem rechten Rand. Ein Doppelklick passt sie an den Inhalt an. Wörter werden dabei nicht mehr auseinandergerissen.",
+          "Sortieren beim Bearbeiten: Das Symbol im Spaltenkopf ordnet die Zeilen für alle um, mit Strg+Z nimmst du es zurück.",
+          "Sortieren beim Lesen: Ein Klick auf den Spaltenkopf sortiert nur deine Ansicht.",
+          "In der Leiste „Tabelle“ stehen Einfügen und Löschen jetzt in den Menüs „Zeile“ und „Spalte“.",
+        ],
+        images: [
+          {
+            file: "0.347.0-tabelle-vorher.webp",
+            alt: "Tabelle beim Bearbeiten mit grauer Kopfzeile, ohne untere Linie, darüber eine zweizeilige Leiste mit einzelnen Knöpfen",
+            label: "Vorher",
+          },
+          {
+            file: "0.347.0-tabelle-nachher.webp",
+            alt: "Tabelle beim Bearbeiten mit blauer Kopfzeile und runden Ecken, im Spaltenkopf ist das Menü mit Sortieren und Breite offen",
+            label: "Nachher",
+          },
+          {
+            file: "0.347.0-tabelle-lesen.webp",
+            alt: "Tabelle beim Lesen, nach dem Datum aufsteigend sortiert, darunter der Hinweis „Nur für dich“ und „Reihenfolge der Seite“",
+            label: "Beim Lesen sortiert",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.346.0",
+    date: "2026-12-26",
+    summary:
+      "Rechnungen führst du jetzt nach der internen Nummer der Buchhaltung, und die Werkbank prüft sie.",
+    sections: [
+      {
+        area: "IT-Budget › Rechnungen",
+        entries: [
+          "Die interne Rechnungsnummer steht vor der externen und ist Pflicht. Die externe Nummer vom Beleg ist freiwillig.",
+          "Schon beim Tippen siehst du, ob die interne Nummer richtig aufgebaut und noch frei ist. Bei einem Tippfehler übernimmst du die passende Schreibweise mit einem Klick.",
+          "Dieselbe externe Nummer geht beim selben Rechnungssteller nur einmal. Fehlt sie, warnt dich die Maske bei gleichem Rechnungssteller, Datum und Betrag.",
+          "Liste, Meldungen und Excel-Dateien nennen zuerst die interne Nummer. Auch beim Erfassen mehrerer Rechnungen trägst du sie ein.",
+          "Ältere Rechnungen ohne interne Nummer findest du mit dem Filter „Ohne interne Nummer“. Sie zählen weiter mit; beim nächsten Bearbeiten oder vor dem Buchen trägst du die Nummer nach.",
+        ],
+        images: [
+          {
+            file: "0.346.0-nummer-vorher.webp",
+            alt: "Maske „Rechnung erfassen“: erst die Rechnungsnummer als Pflichtfeld, daneben freiwillig die interne Nummer",
+            label: "Vorher",
+          },
+          {
+            file: "0.346.0-nummer-nachher.webp",
+            alt: "Maske „Rechnung erfassen“: erst die interne Rechnungsnummer mit einem Vorschlag zum Übernehmen, daneben die externe",
+            label: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "IT-Budget › Einstellungen",
+        entries: [
+          "Der Budgetverwalter legt fest, wie die interne Nummer aufgebaut ist: Vorsatz, Trennzeichen, Jahr und Zahl der Stellen. Ohne Schema prüft die Werkbank nur, dass keine Nummer doppelt vorkommt.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.345.0",
+    date: "2026-12-26",
+    summary: "In der Dokumentation wählst du ein Datum jetzt im Kalender aus.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Beim Bearbeiten fügst du mit dem Kalendersymbol in der Leiste ein Datum in den Text ein. In einer leeren Zeile geht es auch mit „/“ und „Datum“.",
+          "„Heute“, „Morgen“ und „In einer Woche“ wählst du mit einem Klick.",
+          "Klickst du später beim Bearbeiten auf das Datum, kannst du es ändern oder entfernen.",
+          "Die Suche findet Seiten auch nach einem solchen Datum, zum Beispiel „24.12.2026“.",
+        ],
+        images: [
+          {
+            file: "0.345.0-datum.webp",
+            alt: "Seite der Dokumentation beim Bearbeiten: im Satz steht ein Datum mit Kalendersymbol, darüber die Leiste mit dem neuen Kalendersymbol",
           },
         ],
       },

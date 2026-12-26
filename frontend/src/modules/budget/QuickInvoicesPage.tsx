@@ -44,6 +44,8 @@ interface Row {
   taxRateBp: number;
   /** Offener Rest im Geschäftsjahr, brutto */
   restGross: number;
+  internal: string;
+  /** Externe Nummer, freiwillig */
   number: string;
   date: string;
   amount: string;
@@ -62,6 +64,7 @@ interface Loaded {
   yearName: string;
   yearLabel: string;
   startMonth: number;
+  numberExample: string | null;
   notes: string[];
 }
 
@@ -73,11 +76,11 @@ function invoices(count: number): string {
 function rowProblems(rows: Row[]): Problem[] {
   return rows.flatMap((row) => {
     const problems: Problem[] = [];
-    if (!row.number.trim()) {
+    if (!row.internal.trim()) {
       problems.push({
-        id: `schnell-nummer-${row.itemId}`,
-        label: `${row.itemNumber}: Rechnungsnummer`,
-        text: "Trag die Rechnungsnummer vom Beleg ein.",
+        id: `schnell-intern-${row.itemId}`,
+        label: `${row.itemNumber}: Interne Rechnungsnummer`,
+        text: "Trag die interne Rechnungsnummer ein.",
       });
     }
     if (!row.date) {
@@ -101,6 +104,7 @@ function rowProblems(rows: Row[]): Problem[] {
 function payload(rows: Row[]): QuickInvoiceRow[] {
   return rows.map((row) => ({
     item_id: row.itemId,
+    internal_number: row.internal.trim(),
     number: row.number.trim(),
     invoice_date: row.date,
     gross_cents: parseEuro(row.amount) ?? 0,
@@ -155,8 +159,8 @@ function PreviewText({ preview, rows }: { preview: QuickInvoiceOutcome; rows: Ro
 
 /**
  * Schnellerfassung liegengebliebener Belege: je gewähltem Budgetposten eine eigene Rechnung.
- * Rechnungssteller und Steuersatz kommen aus dem Posten; einzutragen sind nur Rechnungsnummer,
- * Datum und Betrag. Zeilen, die nicht gehen, bleiben mit Grund stehen.
+ * Rechnungssteller und Steuersatz kommen aus dem Posten; einzutragen sind nur die
+ * Rechnungsnummern, Datum und Betrag. Zeilen, die nicht gehen, bleiben mit Grund stehen.
  */
 export function QuickInvoicesPage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.some((role) => BUDGET_EDITOR_ROLES.includes(role));
@@ -188,6 +192,7 @@ export function QuickInvoicesPage({ roles }: { roles: readonly string[] }) {
           yearName: suggestion.year_name,
           yearLabel: settings.year_label,
           startMonth: settings.start_month,
+          numberExample: settings.invoice_number?.example ?? null,
           notes: suggestion.notes.filter((note) => !note.includes("verschiedene Partner")),
         });
         setRows(
@@ -199,6 +204,7 @@ export function QuickInvoicesPage({ roles }: { roles: readonly string[] }) {
             partner: line.partner_name,
             taxRateBp: line.tax_rate_bp,
             restGross: line.gross_cents,
+            internal: "",
             number: "",
             date: "",
             amount: line.gross_cents > 0 ? euroInput(line.gross_cents) : "",
@@ -280,7 +286,11 @@ export function QuickInvoicesPage({ roles }: { roles: readonly string[] }) {
         return;
       }
       if (entry.invoice_id !== null) {
-        done.push({ invoiceId: entry.invoice_id, number: row.number, itemNumber: row.itemNumber });
+        done.push({
+          invoiceId: entry.invoice_id,
+          number: row.internal.trim(),
+          itemNumber: row.itemNumber,
+        });
       } else {
         left.push({ ...row, problem: entry.problem });
       }
@@ -448,11 +458,27 @@ export function QuickInvoicesPage({ roles }: { roles: readonly string[] }) {
                     )}
                     <div className="quick-row-fields">
                       <Field
-                        label="Rechnungsnummer"
-                        id={`schnell-nummer-${row.itemId}`}
+                        label="Interne Rechnungsnummer"
+                        id={`schnell-intern-${row.itemId}`}
                         required
-                        error={problemFor(problems, `schnell-nummer-${row.itemId}`)}
+                        hint={
+                          loaded.numberExample ? `z. B. ${loaded.numberExample}` : "der Buchhaltung"
+                        }
+                        error={problemFor(problems, `schnell-intern-${row.itemId}`)}
                       >
+                        {(control) => (
+                          <input
+                            {...control}
+                            type="text"
+                            maxLength={60}
+                            value={row.internal}
+                            onChange={(event) =>
+                              change(row.itemId, { internal: event.target.value })
+                            }
+                          />
+                        )}
+                      </Field>
+                      <Field label="Externe Rechnungsnummer" hint="freiwillig, vom Beleg">
                         {(control) => (
                           <input
                             {...control}

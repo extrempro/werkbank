@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.347.0] – 2026-12-26
+## [0.348.0] – 2026-12-26
 
 ### Geändert
 
@@ -17,6 +17,45 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Live-Bausteine zeigten höchstens 15 Zeilen, ohne zu sagen, dass es mehr gibt (außer bei DNS-Zonen).
 - Der Ticketstatus hieß in der Dokumentation „In Bearbeitung“, in Tickets „In Arbeit“. Jetzt überall „In Arbeit“.
 - Brach die Verbindung ab, stand über den Daten nur „lässt sich gerade nicht laden“. Jetzt bleibt der letzte Stand mit Uhrzeit und Hinweis stehen.
+
+## [0.347.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **Dokumentation › Tabellen sortieren:** Beim Bearbeiten ordnet das Menü im Spaltenkopf die Zeilen für alle um, beim Lesen sortiert der Spaltenkopf nur die eigene Ansicht (`modules/doku/tableData.ts`, `tableView.ts`).
+- **Dokumentation › Spaltenbreite:** Am Rand der Spalte ziehen, mit Pfeiltasten ändern oder per Doppelklick an den Inhalt anpassen (`TableLayer.tsx`). Gespeichert in `colwidth`, das der Server schon prüft.
+
+### Geändert
+
+- Tabellen im Text haben eine deutliche Kopfzeile, runde Ecken und mehr Luft. Spalten werden nie schmaler als ihr längstes Wort.
+- Die Leiste „Tabelle“ fasst Einfügen und Löschen in den Menüs „Zeile“ und „Spalte“ zusammen.
+
+### Behoben
+
+- Die untere Linie von Tabellen war abgeschnitten.
+
+## [0.346.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Budget › Einstellungen:** Schema der internen Rechnungsnummer (Vorsatz, Trennzeichen, Jahr, Stellen) mit Beispiel und Zahl der passenden vorhandenen Nummern (`modules/budget/invoice_numbers.py`, `PUT /api/budget/settings/invoice-number`).
+- **IT-Budget › Rechnungen:** Prüfung der Nummern beim Tippen mit Vorschlag der passenden Schreibweise (`POST /api/budget/invoices/check`), Filter „Ohne interne Nummer“ und Hinweis auf eine vielleicht doppelte Rechnung, wenn die externe Nummer fehlt.
+
+### Geändert
+
+- Die interne Rechnungsnummer steht vor der externen, ist Pflicht und eindeutig; die externe ist freiwillig. Rechnungen heißen in Listen, Meldungen, Links und Excel-Dateien nach der internen Nummer. Ältere Rechnungen ohne sie bleiben gültig, lassen sich aber erst mit ihr bearbeiten oder buchen.
+- Die Schnellerfassung nimmt interne und externe Nummer je Zeile.
+- Excel-Export: Die Spalten heißen „Interne Rechnungsnummer“ und „Externe Rechnungsnummer“, das Blatt „Positionen“ hat beide.
+
+### Behoben
+
+- Dieselbe Rechnung eines Rechnungsstellers ließ sich in der normalen Maske doppelt erfassen; bisher prüfte das nur die Schnellerfassung.
+
+## [0.345.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **Dokumentation:** Datum im Text (Inline-Baustein `date` mit `day` als JJJJ-MM-TT, `doku/DateChip.tsx`). Einfügen über das Kalendersymbol in der Leiste oder „/“ und „Datum“, Auswahl im Kalender des Browsers mit „Heute“, „Morgen“ und „In einer Woche“; ein Klick auf das Datum ändert oder entfernt es. Der Server nimmt nur Tage an, die es gibt (1900 bis 2999), und findet sie in der Suche als TT.MM.JJJJ.
 
 ## [0.343.1] – 2026-12-26
 

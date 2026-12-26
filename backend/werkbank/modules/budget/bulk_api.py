@@ -428,7 +428,7 @@ def _invoices(db: Session, ids: list[int]) -> list[BudgetInvoice]:
 
 
 def _invoice_title(row: BudgetInvoice) -> str:
-    return row.number
+    return row.label
 
 
 def _invoice_plan(user: CurrentUser, body: InvoiceBulk, rows: list[BudgetInvoice]) -> Plan:
@@ -440,12 +440,14 @@ def _invoice_plan(user: CurrentUser, body: InvoiceBulk, rows: list[BudgetInvoice
         if body.action == "buchen":
             if row.status == STATUS_BOOKED:
                 plan.same.append(row.id)
+            elif not row.internal_number:
+                plan.add_blocked(row.id, "die interne Rechnungsnummer fehlt")
             else:
                 plan.add_change(row.id, _invoice_title(row), "zu prüfen", "gebucht")
         elif row.status == STATUS_BOOKED and not manager:
             plan.add_blocked(row.id, "gebucht, löschen darf nur der Budgetverwalter")
         else:
-            plan.add_change(row.id, _invoice_title(row), row.number, "gelöscht")
+            plan.add_change(row.id, _invoice_title(row), row.label, "gelöscht")
     return plan
 
 
@@ -528,8 +530,8 @@ def export_invoices(body: InvoiceExportIn, user: Reader, db: DbDep) -> Response:
     entries = _invoice_rows(db, list(db.scalars(query)))
     invoices: list[list[Cell]] = [
         [
-            "Rechnungsnummer",
-            "Interne Nummer",
+            "Interne Rechnungsnummer",
+            "Externe Rechnungsnummer",
             "Rechnungssteller",
             "Rechnungsdatum",
             "Netto",
@@ -546,7 +548,8 @@ def export_invoices(body: InvoiceExportIn, user: Reader, db: DbDep) -> Response:
     ]
     lines: list[list[Cell]] = [
         [
-            "Rechnungsnummer",
+            "Interne Rechnungsnummer",
+            "Externe Rechnungsnummer",
             "Rechnungssteller",
             "Rechnungsdatum",
             "Budgetposten",
@@ -563,8 +566,8 @@ def export_invoices(body: InvoiceExportIn, user: Reader, db: DbDep) -> Response:
     for entry in entries:
         invoices.append(
             [
-                entry.number,
                 entry.internal_number or None,
+                entry.number or None,
                 entry.invoicer_name,
                 entry.invoice_date,
                 Money(entry.net_cents),
@@ -586,7 +589,8 @@ def export_invoices(body: InvoiceExportIn, user: Reader, db: DbDep) -> Response:
         for line in entry.lines:
             lines.append(
                 [
-                    entry.number,
+                    entry.internal_number or None,
+                    entry.number or None,
                     entry.invoicer_name,
                     entry.invoice_date,
                     line.item_number,

@@ -47,7 +47,7 @@ def budget_notifications(db: Session, settings: Settings, now: datetime) -> Iter
             yield Event(
                 kind="budget.rechnung_pruefen",
                 key=str(invoice.id),
-                title=f"Rechnung {invoice.number} von {invoicer} prüfen",
+                title=f"Rechnung {invoice.label} von {invoicer} prüfen",
                 link=INVOICES_LINK,
             )
         elif (
@@ -58,7 +58,7 @@ def budget_notifications(db: Session, settings: Settings, now: datetime) -> Iter
             yield Event(
                 kind="budget.rechnung_gebucht",
                 key=str(invoice.id),
-                title=f"Rechnung {invoice.number} von {invoicer} wurde gebucht",
+                title=f"Rechnung {invoice.label} von {invoicer} wurde gebucht",
                 link=INVOICES_LINK,
                 user_ids=frozenset({invoice.created_by}),
             )

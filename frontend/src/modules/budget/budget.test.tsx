@@ -431,7 +431,9 @@ describe("Budgetposten", () => {
         year: 2026,
         year_name: "2026/27",
         years: [],
-        entries: [invoice({ number: "RE-7", lines: [invoiceLine({ gross_cents: 119_000 })] })],
+        entries: [
+          invoice({ internal_number: "RE-7", lines: [invoiceLine({ gross_cents: 119_000 })] }),
+        ],
       },
       "POST /api/budget/items/11/close": {
         item_id: 11,
@@ -888,7 +890,9 @@ describe("Links und PDF", () => {
         year: 2026,
         year_name: "2026/27",
         years: [],
-        entries: [invoice({ id: 7, number: "RE-7", doc_name: "re-7.pdf", lines: [invoiceLine()] })],
+        entries: [
+          invoice({ id: 7, internal_number: "RE-7", doc_name: "re-7.pdf", lines: [invoiceLine()] }),
+        ],
       },
     });
     render(<ItemsPage roles={["Budget.Reader"]} selectedId={11} />);
@@ -1774,8 +1778,8 @@ function invoice(overrides: Partial<Invoice> = {}): Invoice {
     id: 1,
     invoicer_id: 1,
     invoicer_name: "Beispiel Software GmbH",
-    number: "RE-1",
-    internal_number: "re.26.0001",
+    number: "EXT-1",
+    internal_number: "RE-1",
     invoice_date: "2026-10-12",
     net_cents: 100_000,
     gross_cents: 119_000,
@@ -1791,6 +1795,10 @@ function invoice(overrides: Partial<Invoice> = {}): Invoice {
   };
 }
 
+/** Das Erfassen selbst, nicht die Prüfung der Nummern beim Tippen */
+const isCreate = (call: { method: string; url: string }) =>
+  call.method === "POST" && call.url === "/api/budget/invoices";
+
 describe("Rechnungen", () => {
   const list = {
     year: 2026,
@@ -1800,7 +1808,7 @@ describe("Rechnungen", () => {
       invoice(),
       invoice({
         id: 2,
-        number: "RE-2",
+        internal_number: "RE-2",
         net_cents: 120_000,
         gross_cents: 140_400,
         lines: [
@@ -1964,15 +1972,24 @@ describe("Rechnungen", () => {
       "GET /api/budget/invoices": {
         ...list,
         entries: [
-          invoice({ id: 3, number: "RE-3", invoice_date: "2026-10-14" }),
-          invoice({ id: 2, number: "RE-2", invoice_date: "2026-10-13", status: "gebucht" }),
+          invoice({ id: 3, internal_number: "RE-3", invoice_date: "2026-10-14" }),
+          invoice({
+            id: 2,
+            internal_number: "RE-2",
+            invoice_date: "2026-10-13",
+            status: "gebucht",
+          }),
           invoice(),
         ],
         items: [
           { item_id: 11, expected_cents: 300_000, actual_cents: 119_000, pending_cents: 238_000 },
         ],
       },
-      "POST /api/budget/invoices/3/book": invoice({ id: 3, number: "RE-3", status: "gebucht" }),
+      "POST /api/budget/invoices/3/book": invoice({
+        id: 3,
+        internal_number: "RE-3",
+        status: "gebucht",
+      }),
     });
     render(<InvoicesPage roles={["Budget.Manager"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "RE-3" }));
@@ -2043,7 +2060,7 @@ describe("Rechnungen", () => {
   it("prüft die Eingaben und erfasst eine Rechnung", async () => {
     const calls = stubFetch({
       ...routes,
-      "POST /api/budget/invoices": invoice({ id: 3, number: "RE-3" }),
+      "POST /api/budget/invoices": invoice({ id: 3, internal_number: "RE-3" }),
     });
     render(<InvoicesPage roles={["Budget.Editor"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "Rechnung erfassen" }));
@@ -2067,7 +2084,9 @@ describe("Rechnungen", () => {
     await pick(form, /^Budgetposten/, "Office-Lizenzen");
     expect(form.getByText("Vertrag des Postens: Wartung Zeiterfassung")).toBeVisible();
     expect(form.getByLabelText(/Schließt den Budgetposten/)).not.toBeChecked();
-    fireEvent.change(form.getByLabelText(/^Rechnungsnummer/), { target: { value: " RE-3 " } });
+    fireEvent.change(form.getByLabelText(/^Interne Rechnungsnummer/), {
+      target: { value: " RE-3 " },
+    });
     fireEvent.change(form.getByLabelText(/^Rechnungsdatum/), { target: { value: "2026-11-02" } });
     expect(form.getByText("Zählt für Wirtschaftsjahr 2026/27.")).toBeVisible();
     fireEvent.change(form.getByLabelText(/^Betrag netto/), { target: { value: "1.000,00" } });
@@ -2120,10 +2139,10 @@ describe("Rechnungen", () => {
     expect(
       await screen.findByText(/RE-3 ist gespeichert und wartet auf die Prüfung/),
     ).toBeVisible();
-    expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+    expect(calls.find(isCreate)?.body).toEqual({
       invoicer_id: 2,
-      number: "RE-3",
-      internal_number: "",
+      number: "",
+      internal_number: "RE-3",
       invoice_date: "2026-11-02",
       lines: [
         {
@@ -2155,7 +2174,7 @@ describe("Rechnungen", () => {
     const calls = stubFetch({
       "GET /api/budget/invoices/suggestion": suggestion,
       ...routes,
-      "POST /api/budget/invoices": invoice({ id: 3, number: "RE-3" }),
+      "POST /api/budget/invoices": invoice({ id: 3, internal_number: "RE-3" }),
     });
     const saving = globalThis.fetch;
     vi.stubGlobal("fetch", (input: string, init?: RequestInit) =>
@@ -2179,7 +2198,9 @@ describe("Rechnungen", () => {
     choose(new File(["%PDF-1.4"], "beleg.pdf", { type: "application/pdf" }));
     expect(form.queryByText("Der Beleg muss eine PDF-Datei sein.")).toBeNull();
     expect(form.getByText("beleg.pdf")).toBeVisible();
-    fireEvent.change(form.getByLabelText(/^Rechnungsnummer/), { target: { value: "RE-3" } });
+    fireEvent.change(form.getByLabelText(/^Interne Rechnungsnummer/), {
+      target: { value: "RE-3" },
+    });
     fireEvent.change(form.getByLabelText(/^Rechnungsdatum/), { target: { value: "2026-11-02" } });
     fireEvent.click(form.getByRole("button", { name: "Rechnung erfassen" }));
     // Die Rechnung ist gespeichert: Der Dialog schließt, die Seite nennt den Fehler am Beleg.
@@ -2198,7 +2219,7 @@ describe("Rechnungen", () => {
     const calls = stubFetch({
       "GET /api/budget/invoices/suggestion": suggestion,
       ...routes,
-      "POST /api/budget/invoices": invoice({ id: 3, number: "RE-3" }),
+      "POST /api/budget/invoices": invoice({ id: 3, internal_number: "RE-3" }),
     });
     window.history.replaceState(null, "", "/budget/rechnungen?neu=1&posten=11&jahr=2026");
     render(<InvoicesPage roles={["Budget.Editor"]} />);
@@ -2215,14 +2236,16 @@ describe("Rechnungen", () => {
     expect(form.getByText(/Der vorgeschlagene Betrag ist der Rest für 2026\/27/)).toBeVisible();
     fireEvent.change(form.getByLabelText(/^Rechnungsdatum/), { target: { value: "2026-11-02" } });
     expect(form.queryByText(/Der vorgeschlagene Betrag ist der Rest/)).toBeNull();
-    fireEvent.change(form.getByLabelText(/^Rechnungsnummer/), { target: { value: "RE-3" } });
+    fireEvent.change(form.getByLabelText(/^Interne Rechnungsnummer/), {
+      target: { value: "RE-3" },
+    });
     fireEvent.click(form.getByRole("button", { name: "Rechnung erfassen" }));
     expect(
       await screen.findByText(/RE-3 ist gespeichert und wartet auf die Prüfung/),
     ).toBeVisible();
-    expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
+    expect(calls.find(isCreate)?.body).toMatchObject({
       invoicer_id: 1,
-      number: "RE-3",
+      internal_number: "RE-3",
       invoice_date: "2026-11-02",
       lines: [
         {
@@ -2275,7 +2298,7 @@ describe("Rechnungen", () => {
   it("öffnet eine Rechnung mit ihren Positionen und entfernt eine", async () => {
     const calls = stubFetch({
       ...routes,
-      "PUT /api/budget/invoices/2": invoice({ id: 2, number: "RE-2", status: "gebucht" }),
+      "PUT /api/budget/invoices/2": invoice({ id: 2, internal_number: "RE-2", status: "gebucht" }),
     });
     render(<InvoicesPage roles={["Budget.Manager"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "RE-2" }));
@@ -2290,7 +2313,7 @@ describe("Rechnungen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Änderungen speichern" }));
     await vi.waitFor(() =>
       expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
-        number: "RE-2",
+        internal_number: "RE-2",
         lines: [{ item_id: 11, net_cents: 100_000, tax_rate_bp: 1900, gross_cents: null }],
         total_gross_cents: null,
       }),

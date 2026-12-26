@@ -3754,7 +3754,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Bausteine fügst du mit „+ Baustein“ in der Leiste ein oder tippst in einer leeren Zeile „/“: Text, Überschriften, Listen, Aufgaben zum Abhaken, Hinweis- und Warnkästen, Tabellen, Code, Zitate, Trennlinien, Verweise und Live-Bausteine. Die Leiste formatiert markierten Text: fett, kursiv, unterstrichen, durchgestrichen, Code und Links. Links gehen nur mit https://, mailto: oder auf Seiten der Werkbank. Im Text haben Links eine feine Linie, die beim Darüberfahren kräftiger wird; Links nach außen tragen einen kleinen Pfeil, Mail-Adressen einen Umschlag. In den Listen der Übersicht stehen Titel halbfett in Linkfarbe, die Linie erscheint erst beim Darüberfahren.",
+                text: "Bausteine fügst du mit „+ Baustein“ in der Leiste ein oder tippst in einer leeren Zeile „/“: Text, Überschriften, Listen, Aufgaben zum Abhaken, Hinweis- und Warnkästen, Tabellen, Code, Zitate, Trennlinien, Datum, Verweise und Live-Bausteine. Die Leiste formatiert markierten Text: fett, kursiv, unterstrichen, durchgestrichen, Code und Links. Links gehen nur mit https://, mailto: oder auf Seiten der Werkbank. Im Text haben Links eine feine Linie, die beim Darüberfahren kräftiger wird; Links nach außen tragen einen kleinen Pfeil, Mail-Adressen einen Umschlag. In den Listen der Übersicht stehen Titel halbfett in Linkfarbe, die Linie erscheint erst beim Darüberfahren.",
+              },
+              {
+                kind: "text",
+                text: "Ein Datum fügst du mit dem Kalendersymbol in der Leiste ein, auch mitten im Satz. Wähl den Tag im Kalender oder nimm „Heute“, „Morgen“ oder „In einer Woche“. Klickst du beim Bearbeiten auf ein Datum im Text, kannst du es ändern oder entfernen. Die Suche findet es so, wie es dasteht, zum Beispiel „24.12.2026“.",
               },
               {
                 kind: "text",
@@ -3770,7 +3774,19 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Tabellen: Beim Einfügen wählst du die Größe im Raster (bis 6 × 6) und ob die erste Zeile eine Kopfzeile ist. Steht die Schreibmarke in einer Tabelle, erscheint darüber die Leiste „Tabelle“: Zeile darüber oder darunter, Spalte links oder rechts, Zeile oder Spalte löschen, Kopfzeile an oder aus und „Tabelle löschen“ (mit Rückfrage, Strg+Z holt sie zurück). Die Zelle mit der Schreibmarke ist umrandet, ihre Zeile und Spalte leicht hinterlegt; die Leiste zeigt, wo du bist. „Zeile hinzufügen“ unter der Tabelle und das Plus rechts daneben hängen am Ende an. Mit Tab springst du zur nächsten Zelle, in der letzten Zelle entsteht eine neue Zeile. Am Handy stehen „Zeile +“, „Spalte +“, „Kopfzeile“ und „Mehr …“ unten am Bildschirm; „Mehr …“ öffnet alle übrigen Aktionen. Breite Tabellen schiebst du seitlich.",
+                text: "Tabellen: Beim Einfügen wählst du die Größe im Raster (bis 6 × 6) und ob die erste Zeile eine Kopfzeile ist. Steht die Schreibmarke in einer Tabelle, erscheint darüber die Leiste „Tabelle“: „Zeile“ und „Spalte“ öffnen je ein Menü zum Einfügen und Löschen, dazu Kopfzeile an oder aus und „Tabelle löschen“ (mit Rückfrage, Strg+Z holt sie zurück). Die Zelle mit der Schreibmarke ist umrandet, ihre Zeile und Spalte leicht hinterlegt; die Leiste zeigt, wo du bist. „Zeile hinzufügen“ unter der Tabelle und das Plus rechts daneben hängen am Ende an. Mit Tab springst du zur nächsten Zelle, in der letzten Zelle entsteht eine neue Zeile. Am Handy stehen „Zeile +“, „Spalte +“, „Kopfzeile“ und „Mehr …“ unten am Bildschirm; „Mehr …“ öffnet alle übrigen Aktionen. Breite Tabellen schiebst du seitlich.",
+              },
+              {
+                kind: "text",
+                text: "Spaltenbreite: Zieh beim Bearbeiten am rechten Rand einer Spalte oder nimm dort die Pfeiltasten. Schmaler als das längste Wort wird eine Spalte nicht, damit nichts mitten im Wort umbricht. Ein Doppelklick auf den Rand oder „Breite an Inhalt anpassen“ im Menü der Spalte stellt die passende Breite ein, „Alle Spalten gleich breit“ setzt alles zurück. Die Breiten gelten für alle, die die Seite öffnen.",
+              },
+              {
+                kind: "text",
+                text: "Tabelle sortieren: Beim Bearbeiten öffnet das Symbol im Spaltenkopf (oder „Spalte“ in der Leiste, am Handy „Mehr …“) „Aufsteigend sortieren“ und „Absteigend sortieren“. Das ordnet die Zeilen für alle um; Strg+Z nimmt es zurück. Beim Lesen sortiert ein Klick auf den Spaltenkopf nur deine Ansicht: erst aufsteigend, dann absteigend, dann wieder wie auf der Seite. Zahlen, Beträge und Daten werden nach ihrem Wert sortiert, leere Zellen stehen am Ende. Beim Lesen braucht die Tabelle dafür eine Kopfzeile. Mit verbundenen Zellen geht Sortieren nicht.",
+              },
+              {
+                kind: "hint",
+                text: "Sortierst du beim Bearbeiten eine Tabelle mit Kommentaren, kann die Markierung im Text wegfallen. Der Kommentar selbst bleibt rechts in der Liste.",
               },
               {
                 kind: "hint",
@@ -4180,7 +4196,8 @@ export const AREAS: readonly Area[] = [
                   "Wähle auf der Seite „Rechnungen“ „Rechnung erfassen“. Es öffnet sich ein Fenster über der Liste.",
                   "Hast du den Beleg als PDF (höchstens 15 MB), wähle ihn gleich aus. Er steht dann als Vorschau neben den Feldern, du kannst blättern und vergrößern. Am Handy klappst du die „Vorschau“ auf. Den Beleg kannst du auch später an der Rechnung anhängen.",
                   "Wähle zuerst den Rechnungssteller. Seine Budgetposten stehen danach oben in der Auswahl.",
-                  "Trage Rechnungsnummer, interne Nummer und Rechnungsdatum ein. Das Datum bestimmt das Geschäftsjahr.",
+                  "Trage die interne Rechnungsnummer von der Buchhaltung ein; sie ist Pflicht. Schon beim Tippen siehst du, ob sie richtig aufgebaut und noch frei ist. Bei einem Tippfehler bietet dir die Werkbank die passende Schreibweise zum Übernehmen an.",
+                  "Trage die externe Rechnungsnummer vom Beleg ein, wenn es eine gibt, und das Rechnungsdatum. Das Datum bestimmt das Geschäftsjahr. Dieselbe externe Nummer geht beim selben Rechnungssteller nur einmal. Ohne externe Nummer warnt dich die Maske, wenn es schon eine Rechnung mit demselben Rechnungssteller, Datum und Betrag gibt.",
                   "Lege für jeden Budgetposten eine Position an: Wähle den Budgetposten aus der Liste, dann „Netto“ oder „Brutto“, und trag Betrag und Steuersatz ein. Den anderen Wert rechnet die Werkbank. Weicht das Brutto auf der Rechnung um ein paar Cent ab, trag bei „Netto“ unter „Weitere Angaben“ zusätzlich das Brutto laut Rechnung ein. Dort stehen auch Bezeichnung, „Gehört zu einem Projekt“ und „Kommt jährlich wieder“.",
                   "Prüfe das Kennzeichen „schließt den Posten ab“; bei Posten mit Vertrag ist es anfangs aus.",
                   "Optional: Trag den Rechnungsbetrag laut Beleg ein; er muss zur Summe passen. Die Summe siehst du unten neben den Knöpfen.",
@@ -4193,7 +4210,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Schneller geht es vom Budgetposten aus: Öffne den Posten und tippe auf „Rechnung erfassen“. Das Fenster öffnet sich über der Liste und ist schon ausgefüllt: der Partner des Postens als Rechnungssteller, der Posten als Position, als Betrag der noch offene Rest im Geschäftsjahr (erwartet minus schon erfasste Rechnungen, auch die noch zu prüfenden) und der Name des Postens als Bezeichnung. Rechnungsnummer und Datum trägst du selbst ein, die Beträge gleichst du mit dem Beleg ab. Liegt das Rechnungsdatum in einem anderen Geschäftsjahr, weist die Maske darauf hin.",
+                text: "Schneller geht es vom Budgetposten aus: Öffne den Posten und tippe auf „Rechnung erfassen“. Das Fenster öffnet sich über der Liste und ist schon ausgefüllt: der Partner des Postens als Rechnungssteller, der Posten als Position, als Betrag der noch offene Rest im Geschäftsjahr (erwartet minus schon erfasste Rechnungen, auch die noch zu prüfenden) und der Name des Postens als Bezeichnung. Die Rechnungsnummern und das Datum trägst du selbst ein, die Beträge gleichst du mit dem Beleg ab. Liegt das Rechnungsdatum in einem anderen Geschäftsjahr, weist die Maske darauf hin.",
               },
               {
                 kind: "text",
@@ -4201,7 +4218,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Hast du mehrere Belege liegen, die jeweils zu einem Budgetposten gehören, wählst du diese Posten aus und tippst auf „Rechnungen erfassen“. Für jeden Posten entsteht eine eigene Rechnung. Rechnungssteller ist der Partner des Postens, der Steuersatz kommt aus dem Posten, und der offene Betrag ist schon eingetragen. Du trägst je Beleg die Rechnungsnummer, das Datum und, wenn er abweicht, den Betrag ein. „Für alle übernehmen“ setzt dasselbe Datum in jede Zeile. Vor dem Speichern zeigt ein Fenster, wie viele Rechnungen erfasst werden und welche nicht, zum Beispiel weil es die Rechnungsnummer beim Partner schon gibt. Diese Zeilen bleiben mit dem Grund stehen, die übrigen werden erfasst. Den Beleg als PDF hängst du danach an der Rechnung an. Auf einmal gehen höchstens 50 Belege.",
+                text: "Hast du mehrere Belege liegen, die jeweils zu einem Budgetposten gehören, wählst du diese Posten aus und tippst auf „Rechnungen erfassen“. Für jeden Posten entsteht eine eigene Rechnung. Rechnungssteller ist der Partner des Postens, der Steuersatz kommt aus dem Posten, und der offene Betrag ist schon eingetragen. Du trägst je Beleg die interne Rechnungsnummer, wenn vorhanden die externe, das Datum und, wenn er abweicht, den Betrag ein. „Für alle übernehmen“ setzt dasselbe Datum in jede Zeile. Vor dem Speichern zeigt ein Fenster, wie viele Rechnungen erfasst werden und welche nicht, zum Beispiel weil es eine der Nummern schon gibt. Diese Zeilen bleiben mit dem Grund stehen, die übrigen werden erfasst. Den Beleg als PDF hängst du danach an der Rechnung an. Auf einmal gehen höchstens 50 Belege.",
               },
             ],
             links: [{ to: "/budget/rechnungen", label: "Zu den Rechnungen" }],
@@ -4213,11 +4230,11 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Offene Rechnungen stehen auf deiner Startseite und in der Glocke, auf der Seite „Rechnungen“ unter dem Filter „Zu prüfen“. Ein Klick auf eine Rechnung öffnet sie als Blatt von rechts: am PC links der Beleg, rechts Betrag und Budgetposten, am Handy der Beleg darunter. Bei jedem Budgetposten steht, was danach noch frei ist oder wie weit er über dem Plan liegt. Stimmt alles, wähle „Buchen und weiter“: Nach der Rückfrage ist die Rechnung gebucht, und die nächste zu prüfende steht schon da. Bei der letzten heißt der Knopf „Buchen“. Rechnungen, die du selbst erfasst, sind sofort gebucht. Gebuchte Rechnungen ändern und löschen nur Personen mit IT-Budget „Verwalten“.",
+                text: "Offene Rechnungen stehen auf deiner Startseite und in der Glocke, auf der Seite „Rechnungen“ unter dem Filter „Zu prüfen“. Ein Klick auf eine Rechnung öffnet sie als Blatt von rechts: am PC links der Beleg, rechts Betrag und Budgetposten, am Handy der Beleg darunter. Bei jedem Budgetposten steht, was danach noch frei ist oder wie weit er über dem Plan liegt. Stimmt alles, wähle „Buchen und weiter“: Nach der Rückfrage ist die Rechnung gebucht, und die nächste zu prüfende steht schon da. Bei der letzten heißt der Knopf „Buchen“. Rechnungen, die du selbst erfasst, sind sofort gebucht. Fehlt einer älteren Rechnung die interne Nummer, trägst du sie erst unter „Bearbeiten“ ein, vorher lässt sie sich nicht buchen. Der Filter „Ohne interne Nummer“ zeigt diese Rechnungen. Gebuchte Rechnungen ändern und löschen nur Personen mit IT-Budget „Verwalten“.",
               },
               {
                 kind: "text",
-                text: "Neben der Suche wählst du unter „Sortieren“ nach Rechnungsdatum, Eingetragen (wann die Rechnung in der Werkbank erfasst wurde), Betrag, Rechnungssteller oder Rechnungsnummer und unter „Gruppieren“ nach Eingang (diese Woche, letzte Woche, früher), Monat des Rechnungsdatums, Rechnungssteller, Konto, Status oder ohne Gruppen. Die Spalte „Eingetragen“ zeigt Zeitpunkt und wer erfasst hat. Gruppenköpfe zeigen Zahl, Summe und wie viele noch zu prüfen sind; ein Klick klappt sie zu oder auf. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt.",
+                text: "Neben der Suche wählst du unter „Sortieren“ nach Rechnungsdatum, Eingetragen (wann die Rechnung in der Werkbank erfasst wurde), Betrag, Rechnungssteller oder interner Nummer und unter „Gruppieren“ nach Eingang (diese Woche, letzte Woche, früher), Monat des Rechnungsdatums, Rechnungssteller, Konto, Status oder ohne Gruppen. Die Spalte „Eingetragen“ zeigt Zeitpunkt und wer erfasst hat. Gruppenköpfe zeigen Zahl, Summe und wie viele noch zu prüfen sind; ein Klick klappt sie zu oder auf. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt.",
               },
               {
                 kind: "text",
@@ -4362,7 +4379,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Einstellungen“ legst du den Beginn des Geschäftsjahrs, seine Bezeichnung in der Oberfläche und die Kostenstelle fest, trägst den Rahmen je Geschäftsjahr ein und pflegst die Liste der Tags. Den Rahmen, also den festen Betrag für ein Jahr, trägst du unter „Rahmen je Geschäftsjahr“ einmal mit „Eintragen“ ein. Er gilt weiter, bis du für ein späteres Jahr einen anderen einträgst; dort steht dann „wie …“ mit dem Jahr, aus dem er kommt. Ändern kannst du ihn jederzeit, das kommt selten vor: Danach steht dabei, wann und von wem er geändert wurde und welcher Betrag vorher galt. Ein umbenannter Tag ändert sich an allen Posten und Statistiken; ein gelöschter verschwindet dort.",
+                text: "Unter „Einstellungen“ legst du den Beginn des Geschäftsjahrs, seine Bezeichnung in der Oberfläche und die Kostenstelle fest, trägst den Rahmen je Geschäftsjahr ein und pflegst die Liste der Tags. Unter „Interne Rechnungsnummer“ legst du fest, wie die Nummern der Buchhaltung aufgebaut sind: Vorsatz, Trennzeichen, Jahr und Zahl der Stellen. Das Beispiel zeigt gleich, wie eine Nummer aussieht und wie viele vorhandene passen. Ältere Nummern bleiben gültig. Ohne Schema prüft die Werkbank nur, dass eine Nummer da ist und nicht doppelt vorkommt. Den Rahmen, also den festen Betrag für ein Jahr, trägst du unter „Rahmen je Geschäftsjahr“ einmal mit „Eintragen“ ein. Er gilt weiter, bis du für ein späteres Jahr einen anderen einträgst; dort steht dann „wie …“ mit dem Jahr, aus dem er kommt. Ändern kannst du ihn jederzeit, das kommt selten vor: Danach steht dabei, wann und von wem er geändert wurde und welcher Betrag vorher galt. Ein umbenannter Tag ändert sich an allen Posten und Statistiken; ein gelöschter verschwindet dort.",
               },
             ],
             links: [{ to: "/budget/einstellungen", label: "Zu den Einstellungen" }],

@@ -44,6 +44,25 @@ export interface BudgetSettings {
   cost_center: string;
   current_year: number;
   current_year_name: string;
+  /** Schema der internen Rechnungsnummer; null oder fehlt: keins eingestellt. */
+  invoice_number?: (NumberFormat & { example: string }) | null;
+}
+
+/** Schema der internen Rechnungsnummer: Vorsatz, Jahr, laufende Nummer. */
+export interface NumberFormat {
+  prefix: string;
+  separator: string;
+  /** Stellen des Jahrs: 0 (ohne), 2 oder 4 */
+  year_digits: number;
+  /** Stellen der laufenden Nummer */
+  digits: number;
+}
+
+export interface NumberFormatPreview {
+  example: string;
+  /** Vorhandene interne Nummern und wie viele davon passen */
+  total: number;
+  matching: number;
 }
 
 export interface BudgetSettingsUpdate {
@@ -305,6 +324,18 @@ export function fetchBudgetSettings(): Promise<BudgetSettings> {
 
 export function saveBudgetSettings(update: BudgetSettingsUpdate): Promise<BudgetSettings> {
   return putJson<BudgetSettings>("/api/budget/settings", update);
+}
+
+/** Beispiel und Zahl der passenden Nummern; der Server speichert dabei nichts. */
+export function previewNumberFormat(format: NumberFormat): Promise<NumberFormatPreview> {
+  return postJson<NumberFormatPreview>("/api/budget/settings/invoice-number/preview", format, {
+    quiet: true,
+  });
+}
+
+/** Schema der internen Rechnungsnummer speichern; null: ohne Schema. */
+export function saveNumberFormat(format: NumberFormat | null): Promise<BudgetSettings> {
+  return putJson<BudgetSettings>("/api/budget/settings/invoice-number", { format });
 }
 
 export function fetchAccounts(): Promise<Account[]> {
@@ -761,7 +792,9 @@ export interface InvoiceLine extends Omit<InvoiceLineUpdate, "gross_cents"> {
 
 export interface InvoiceUpdate {
   invoicer_id: number;
+  /** Externe Nummer vom Beleg, freiwillig */
   number: string;
+  /** Interne Nummer der Buchhaltung, Pflicht */
   internal_number: string;
   invoice_date: string;
   lines: InvoiceLineUpdate[];
@@ -791,6 +824,32 @@ export interface Invoice {
   /** PDF-Beleg: Dateiname und Größe in Bytes; null: kein Beleg. */
   doc_name: string | null;
   doc_size: number | null;
+}
+
+/** So heißt die Rechnung überall: interne Nummer, bei älteren ohne sie die externe. */
+export function invoiceLabel(entry: Pick<Invoice, "number" | "internal_number">): string {
+  return entry.internal_number || entry.number;
+}
+
+export interface InvoiceNumberCheck {
+  internal_problem: string | null;
+  /** Passende Schreibweise der internen Nummer zum Übernehmen */
+  internal_suggestion: string | null;
+  external_problem: string | null;
+  /** Ohne externe Nummer: Hinweis auf eine vielleicht doppelte Rechnung */
+  similar: string | null;
+}
+
+/** Prüft die Nummern beim Tippen; der Server speichert dabei nichts. */
+export function checkInvoiceNumbers(body: {
+  invoice_id: number | null;
+  internal_number: string;
+  number: string;
+  invoicer_id: number | null;
+  invoice_date: string | null;
+  gross_cents: number | null;
+}): Promise<InvoiceNumberCheck> {
+  return postJson<InvoiceNumberCheck>("/api/budget/invoices/check", body, { quiet: true });
 }
 
 export const INVOICE_LINES_MAX = 50;
@@ -895,6 +954,7 @@ export function fetchInvoiceSuggestion(
 /** Eine Zeile der Schnellerfassung: ein Budgetposten, eine eigene Rechnung (Betrag brutto). */
 export interface QuickInvoiceRow {
   item_id: number;
+  internal_number: string;
   number: string;
   invoice_date: string;
   gross_cents: number;
