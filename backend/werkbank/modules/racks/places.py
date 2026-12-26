@@ -5,7 +5,10 @@ from collections.abc import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.core.audit import write_audit
+from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
+from werkbank.modules.inventory.api import MODULE as INVENTORY
 from werkbank.modules.inventory.api import (
     STATUS_ACTIVE,
     active_issue,
@@ -13,10 +16,19 @@ from werkbank.modules.inventory.api import (
     open_loan,
     place_label,
 )
-from werkbank.modules.inventory.models import InventoryHardware
+from werkbank.modules.inventory.models import InventoryHardware, InventoryRoom
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.racks.common import conflict
-from werkbank.modules.racks.models import Rack, RackDevice
+from werkbank.modules.racks.models import SIDES, Rack, RackDevice
+
+
+def place_text(db: Session, row: RackDevice) -> str:
+    rack = db.get(Rack, row.rack_id) if row.rack_id is not None else None
+    if rack is None:
+        return "nicht eingebaut"
+    room = db.get(InventoryRoom, rack.room_id)
+    where = f"{room.name}, " if room else ""
+    return f"{where}Rack {rack.name}, HE {row.unit} {SIDES[row.side]}"
 
 
 def _span(device: RackDevice) -> range:
@@ -82,10 +94,13 @@ def free_hardware(db: Session, hardware_id: int) -> InventoryHardware | None:
     return row if row is not None and unassigned(db, row) else None
 
 
-def sync_hardware_room(db: Session, user: CurrentUser, device: RackDevice, rack: Rack) -> None:
-    """Steht das Gerät auch im IT-Bestand, gilt dort derselbe Raum (mit Verlauf). Ist es dort
-    inzwischen jemandem zugeordnet oder ausgemustert, bleibt der Eintrag dort, wie er ist."""
-    if device.hardware_id is None:
+def sync_hardware_room(
+    db: Session, user: CurrentUser, ip: str | None, device: RackDevice, rack: Rack
+) -> None:
+    """Steht das Gerät auch im IT-Bestand, gilt dort derselbe Raum (mit Verlauf), wenn die Person
+    den Bestand bearbeiten darf. Sonst, und wenn es dort inzwischen jemandem zugeordnet oder
+    ausgemustert ist, bleibt der Eintrag dort, wie er ist; am Gerät steht dann ein Hinweis."""
+    if device.hardware_id is None or not user.has_any_role(Role.INVENTORY_EDITOR):
         return
     row = db.get(InventoryHardware, device.hardware_id)
     if row is None or row.room_id == rack.room_id:
@@ -97,3 +112,14 @@ def sync_hardware_room(db: Session, user: CurrentUser, device: RackDevice, rack:
     row.room_id = rack.room_id
     after = place_label(room_place(db, rack.room_id))
     add_event(db, row.id, user, f"In Rack {rack.name} eingebaut. Standort: {before} → {after}")
+    details = {"name": row.name, "vorher": {"standort": before}, "nachher": {"standort": after}}
+    write_audit(
+        db,
+        module=INVENTORY,
+        action="bestand.geraet_geaendert",
+        user_id=user.user_id,
+        object_type="geraet",
+        object_id=str(row.id),
+        ip=ip,
+        details={**details, "grund": f"In Rack {rack.name} eingebaut"},
+    )

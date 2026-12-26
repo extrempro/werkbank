@@ -27802,10 +27802,19 @@ button.rack-free:hover {
   border-radius: 16px;
 }
 
-.port-tile[data-beschriftet] {
+.port-tile[data-belegt] {
   background: var(--farbe-ok-flaeche);
   color: var(--farbe-ok-text);
   font-weight: 700;
+}
+
+.port-tile[data-beschriftet] {
+  text-decoration: underline;
+}
+
+.port-tile[aria-pressed="true"] {
+  outline: 3px solid var(--farbe-akzent);
+  outline-offset: 1px;
 }
 
 button.port-tile {
@@ -27875,6 +27884,128 @@ button.port-tile:hover {
   padding: var(--abstand-3);
   border: 1px solid var(--farbe-rand);
   border-radius: 8px;
+}
+
+/* Weg eines Anschlusses: je Raum ein Kasten, darin die Stationen, dazwischen Kabel und Strecken.
+   Am PC von links nach rechts, auf schmalen Flächen von oben nach unten */
+.way {
+  container-type: inline-size;
+  scroll-margin-block: 96px;
+}
+
+.run-lines thead th:first-child {
+  width: 4rem;
+}
+
+.way-rooms,
+.way-stops {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.way-room {
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+.way-room h3 {
+  margin: 0 0 var(--abstand-2);
+  font-size: 0.875rem;
+}
+
+.way-stop {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: 320px;
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.way-stop:hover strong {
+  text-decoration: underline;
+}
+
+.way-stop[aria-current="true"] {
+  border: 3px solid var(--farbe-akzent);
+}
+
+/* Strich mit Text: Kabel dünn, Strecke dick; Strom gestrichelt, LWL doppelt */
+.way-via {
+  --strich: 3px;
+
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: 40px;
+  margin-left: var(--abstand-5);
+  padding-left: var(--abstand-3);
+  border-left: var(--strich) solid var(--farbe-rand-kontrast);
+  font-size: 0.8125rem;
+}
+
+.way-via[data-verbindung="strecke"] {
+  --strich: 7px;
+
+  min-height: 56px;
+}
+
+.way-via[data-art="lwl"] {
+  border-left-style: double;
+}
+
+.way-via[data-art="strom"] {
+  border-left-style: dashed;
+}
+
+.way-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2) var(--abstand-3);
+  margin-top: var(--abstand-3);
+}
+
+@container (min-width: 800px) {
+  .way-stops {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: var(--abstand-3);
+  }
+
+  .way-stops > li {
+    display: flex;
+    align-items: center;
+  }
+
+  .way-stops .way-via {
+    min-width: 96px;
+    max-width: 160px;
+    min-height: 0;
+    margin: 0;
+    padding: var(--abstand-1) var(--abstand-2) 0;
+    border-left: 0;
+    border-top: var(--strich) solid var(--farbe-rand-kontrast);
+  }
+
+  .way-stops .way-via[data-art="lwl"] {
+    border-top-style: double;
+  }
+
+  .way-stops .way-via[data-art="strom"] {
+    border-top-style: dashed;
+  }
 }
 
 /* Leiser Knopf unter Text: Beschriftung bündig mit dem Text darüber */

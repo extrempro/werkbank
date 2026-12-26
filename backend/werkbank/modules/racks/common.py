@@ -85,6 +85,12 @@ def forbidden(noun: str) -> HTTPException:
     return HTTPException(status_code=403, detail=f"{noun} {FOREIGN}.")
 
 
+def none_own(noun: str) -> HTTPException:
+    """Zwei Enden, und keins davon pflegt die Person."""
+    detail = f"Keins der beiden {noun} gehört zu deinen Bereichen."
+    return HTTPException(status_code=403, detail=detail)
+
+
 def check_area(db: Session, access: NetAccess, area_id: int | None) -> None:
     """Darf die Person einen Eintrag in diesen Bereich legen? Hält den Bereich fest."""
     if area_id is not None and db.get(NetArea, area_id, with_for_update=KEEP) is None:
@@ -240,6 +246,7 @@ def log(
     row: Rack | RackDevice,
     before: dict[str, str] | None,
     after: dict[str, str],
+    action: str = "geaendert",
 ) -> None:
     """Verlauf; ohne Änderung kein Eintrag."""
     changes = changes_of(before, after)
@@ -249,7 +256,7 @@ def log(
         RackHistory(
             rack_id=row.id if isinstance(row, Rack) else None,
             device_id=row.id if isinstance(row, RackDevice) else None,
-            action="angelegt" if before is None else "geaendert",
+            action="angelegt" if before is None else action,
             changes=changes,
             by=user.display_name[:200],
             by_id=user.user_id,
@@ -257,21 +264,31 @@ def log(
     )
 
 
+# Kabel und Strecken im Verlauf eines Geräts: Einträge, die auch entstehen, wenn jemand nur das
+# andere Ende pflegt
+CABLES = "kabel"
+HISTORY_ROWS = 200
+
+
 def history(db: Session, row: Rack | RackDevice) -> list[HistoryOut]:
+    """Die neuesten Einträge. Kabel zählen für sich, damit sie die übrigen nicht verdrängen."""
     column = RackHistory.rack_id if isinstance(row, Rack) else RackHistory.device_id
-    rows = list(
-        db.scalars(
+    rows = [
+        item
+        for kind in (RackHistory.action != CABLES, RackHistory.action == CABLES)
+        for item in db.scalars(
             select(RackHistory)
-            .where(column == row.id)
+            .where(column == row.id, kind)
             .order_by(RackHistory.at.desc(), RackHistory.id.desc())
-            .limit(200)
+            .limit(HISTORY_ROWS)
         )
-    )
+    ]
+    rows.sort(key=lambda item: (item.at, item.id), reverse=True)
     oids = user_oids(db, [item.by_id for item in rows])
     return [
         HistoryOut(
             at=item.at,
-            action=item.action,
+            action="geaendert" if item.action == CABLES else item.action,
             changes=[HistoryChange(**change) for change in item.changes or []],
             by=item.by,
             by_oid=oid_of(oids, item.by_id),

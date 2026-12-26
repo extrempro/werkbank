@@ -1,5 +1,6 @@
 """Anschlüsse eines Geräts oder Modells: Gruppen gleicher Anschlüsse mit Nummern."""
 
+from collections.abc import Callable
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -8,10 +9,11 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_DB_ID
 from werkbank.modules.network.service import plain_text
-from werkbank.modules.racks.common import invalid
+from werkbank.modules.racks.common import conflict, invalid
 from werkbank.modules.racks.models import PORT_KINDS, PORTS_MAX, RackPort, RackPortGroup
 
 GROUPS_MAX = 12
+RUN_BEHIND = "Hinter einem Anschluss, der wegfiele, liegt eine Strecke. Lösch sie zuerst."
 Side = Literal["vorn", "hinten"]
 
 
@@ -62,11 +64,22 @@ def summary(groups: list[tuple[str, str, int]]) -> str:
     )
 
 
+class RunRef(BaseModel):
+    """Strecke, die hinten am Anschluss aufgelegt ist, mit der Nummer darin."""
+
+    id: int
+    name: str
+    no: int
+
+
 class PortOut(BaseModel):
     id: int
     number: int
     name: str
     label: str
+    # Anderes Ende des Kabels, z. B. „SW-1, Anschluss 5“; beides füllt nur die Ansicht des Geräts
+    connected: str = ""
+    run: RunRef | None = None
 
 
 class PortGroupOut(BaseModel):
@@ -150,14 +163,41 @@ def port_details(db: Session, device_id: int) -> dict[str, str]:
     return values
 
 
-def set_groups(db: Session, device_id: int, wanted: list[PortGroupIn]) -> None:
+def _check_change(group: RackPortGroup, item: PortGroupIn, ports: list[RackPort]) -> None:
+    """Was angeschlossen ist, behält seine Art: Kabel verbinden nur Gleiches."""
+    used = any(port.cable_id or port.run_id for port in ports)
+    if used and group.kind.lower() != item.kind.lower():
+        raise conflict("Die Art lässt sich nicht ändern, solange dort Kabel oder Strecken hängen.")
+
+
+def set_groups(
+    db: Session,
+    device_id: int,
+    wanted: list[PortGroupIn],
+    dropped: Callable[[list[int]], None] | None = None,
+) -> None:
     """Bringt die Anschlüsse auf den gewünschten Stand. Bleibt eine Gruppe, behalten ihre
-    Anschlüsse Kennung und Beschriftung; mehr oder weniger werden es am Ende."""
+    Anschlüsse Kennung und Beschriftung; mehr oder weniger werden es am Ende. `dropped` bekommt
+    die Anschlüsse, die gleich wegfallen, um ihre Kabel zu trennen."""
     check_groups(wanted)
     existing = {
         group.id: group
         for group in db.scalars(select(RackPortGroup).where(RackPortGroup.device_id == device_id))
     }
+    ports_of: dict[int, list[RackPort]] = {}
+    for port in db.scalars(select(RackPort).where(RackPort.group_id.in_(existing))):
+        ports_of.setdefault(port.group_id, []).append(port)
+    if dropped is not None:
+        wanted_count = {item.id: item.count for item in wanted if item.id is not None}
+        gone = [
+            port
+            for group_id, ports in ports_of.items()
+            for port in ports
+            if port.number > wanted_count.get(group_id, 0)
+        ]
+        if any(port.run_id is not None for port in gone):
+            raise conflict(RUN_BEHIND)
+        dropped([port.id for port in gone])
     kept: set[int] = set()
     for sort, item in enumerate(wanted):
         if item.id is None:
@@ -166,6 +206,7 @@ def set_groups(db: Session, device_id: int, wanted: list[PortGroupIn]) -> None:
         elif item.id in existing and item.id not in kept:
             group = existing[item.id]
             kept.add(item.id)
+            _check_change(group, item, ports_of.get(group.id, []))
         else:
             raise invalid("Diese Anschlüsse gehören nicht zum Gerät. Bitte neu laden.")
         group.sort = sort
@@ -174,10 +215,7 @@ def set_groups(db: Session, device_id: int, wanted: list[PortGroupIn]) -> None:
         group.side = item.side
         group.rows = item.rows
         db.flush()
-        ports = {
-            port.number: port
-            for port in db.scalars(select(RackPort).where(RackPort.group_id == group.id))
-        }
+        ports = {port.number: port for port in ports_of.get(group.id, [])}
         for number, port in ports.items():
             if number > item.count:
                 db.delete(port)

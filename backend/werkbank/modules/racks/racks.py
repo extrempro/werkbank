@@ -1,6 +1,7 @@
 """Racks: Übersicht, Raumansicht, Grundriss ohne Personen, anlegen und ändern."""
 
 from datetime import datetime
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
@@ -26,6 +27,7 @@ from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.ips import HistoryOut, _note
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import Ref, ResponsibleOut
+from werkbank.modules.racks.cables import cables_leaving
 from werkbank.modules.racks.common import (
     ROOM_KINDS,
     DbId,
@@ -53,7 +55,8 @@ from werkbank.modules.racks.common import (
     touch,
 )
 from werkbank.modules.racks.models import KINDS, UNITS_MAX, Rack, RackDevice
-from werkbank.modules.racks.places import sync_hardware_room, top_units, used_units
+from werkbank.modules.racks.places import place_text, sync_hardware_room, top_units, used_units
+from werkbank.modules.racks.runs import RunOut, list_of
 
 router = APIRouter(prefix="/api/racks")
 
@@ -175,6 +178,8 @@ class RoomViewOut(BaseModel):
     # Hat die Etage einen Grundriss?
     has_plan: bool
     can_create: bool
+    # Strecken, die hier enden
+    runs: list[RunOut]
 
 
 @router.get("/raum/{room_id}")
@@ -214,6 +219,11 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
         )
         == 1,
         can_create=labels.access.any,
+        runs=[
+            run
+            for run in list_of(db, user)
+            if room_id in {end.room.id for end in (run.a, run.b) if end.room}
+        ],
     )
 
 
@@ -447,15 +457,26 @@ def update_rack(
     devices = _devices(db, [row.id]).get(row.id, [])
     if body.units < top_units(devices):
         raise conflict(f"In Höheneinheit {top_units(devices)} sitzt noch ein Gerät.")
+    if moved and (count := cables_leaving(db, [device.id for device in devices])):
+        raise conflict(
+            f"Von Geräten in diesem Rack {'führt' if count == 1 else 'führen'} noch {count} Kabel "
+            "zu anderen Racks im Raum. Trenn sie zuerst."
+        )
     before = rack_values(db, row)
+    places = {device.id: place_text(db, device) for device in devices}
     _fill(row, body, user)
     _flush(db)
     if moved:
+        # Geräte ziehen mit um, auch fremde: Das steht in ihrem Verlauf
         for device in devices:
-            sync_hardware_room(db, user, device, row)
+            sync_hardware_room(db, user, request_ip(request), device, row)
+            old, new = {"Platz": places[device.id]}, {"Platz": place_text(db, device)}
+            log(db, user, device, old, new)
     after = rack_values(db, row)
     log(db, user, row, before, after)
-    details = {"vorher": audit_values(before), "nachher": audit_values(after)}
+    details: dict[str, Any] = {"vorher": audit_values(before), "nachher": audit_values(after)}
+    if moved:
+        details["geraete"] = [f"{device.id}: {device.name}" for device in devices]
     audit(db, user, request_ip(request), "rack.geaendert", "rack", row.id, details)
     db.commit()
     return {"id": row.id}

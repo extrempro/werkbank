@@ -30,6 +30,29 @@ export interface WhatsNewRelease {
   slides: readonly WhatsNewSlide[];
 }
 
+const KABEL: WhatsNewRelease = {
+  version: "0.332.0",
+  date: "2026-12-26",
+  slides: [
+    {
+      area: "IT-Bestand",
+      title: "Sieh, wohin ein Anschluss führt",
+      text: "Klick an einem Rack-Gerät einen Anschluss an. Du siehst den ganzen Weg mit allen Geräten, Kabeln und Räumen und verbindest dort auch.",
+      art: "abgleich",
+      link: { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
+      roles: ["Racks."],
+    },
+    {
+      area: "IT-Bestand",
+      title: "Strecken zwischen den Räumen",
+      text: "Fest verlegte Leitungen zwischen zwei Patchfeldern trägst du einmal ein. Danach steckst du nur noch vorn, und der Weg führt in den anderen Raum.",
+      art: "inhalt",
+      link: { to: "/bestand/racks/strecken", label: "Zu den Strecken" },
+      roles: ["Racks."],
+    },
+  ],
+};
+
 const RACKS: WhatsNewRelease = {
   version: "0.331.0",
   date: "2026-12-26",
@@ -324,6 +347,7 @@ const SOFTWARE: WhatsNewRelease = {
 
 /** Alle großen Releases mit Folien, neueste zuerst. */
 export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
+  KABEL,
   RACKS,
   INTERNE_NETZE,
   AUSTRITTE,
@@ -336,7 +360,7 @@ export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
 ];
 
 /** Das neueste große Release: seine Folien erscheinen nach der Anmeldung. */
-export const WHATS_NEW: WhatsNewRelease = RACKS;
+export const WHATS_NEW: WhatsNewRelease = KABEL;
 
 /** Folien eines Releases, falls es ein großes Release ist. */
 export function highlightsFor(version: string): WhatsNewRelease | null {

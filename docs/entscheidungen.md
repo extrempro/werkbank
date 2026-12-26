@@ -4,6 +4,10 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 26.12.2026 | Kabel: Ein Kabel ist nur die gemeinsame Nummer an zwei Anschlüssen; Strecken sind eigene Einträge zwischen Patchfeldern. Der Weg wird beim Lesen ermittelt, nicht gespeichert | Ein Anschluss kann so nie zwei Kabel tragen, und der Weg stimmt nach jeder Änderung |
+| 26.12.2026 | Kabel: im selben Raum, in andere Räume nur über eine Strecke | So ist es gebaut; die Auswahl beim Verbinden bleibt kurz |
+| 26.12.2026 | Kabel: Ein gepflegtes Ende genügt zum Verbinden und Trennen | Abteilungen stecken ihre Geräte an fremde Switches; der Verlauf steht an beiden |
+| 26.12.2026 | Racks: Der Raum im IT-Bestand ändert sich nur mit dem Recht, den Bestand zu bearbeiten; sonst ein Hinweis | Rechte im Bestand sollen nicht über Racks umgangen werden |
 | 26.12.2026 | Racks: Ein Gerät im Rack ist ein eigener Eintrag, freiwillig mit Hardware aus dem IT-Bestand verknüpft | Patchfelder und Steckdosenleisten gehören nicht in den Bestand; wer Racks pflegt, braucht kein Recht dort. Angaben wie Seriennummer stehen nur an einer Stelle |
 | 26.12.2026 | Racks: Geräte bekommen eine Kopie der Vorlage, keine Verbindung zu ihr | Eine Änderung am Modell soll keine Anschlüsse an vorhandenen Geräten entfernen |
 | 26.12.2026 | Racks: Räume und Grundrisse aus „Standorte“, Bereiche aus „Netz“; ein eigenes Recht „Racks & Kabel“ | nichts doppelt pflegen; Abteilungen ohne Zugriff auf Hardware und Personen können ihre Technik eintragen |

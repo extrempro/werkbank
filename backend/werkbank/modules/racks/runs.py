@@ -1,0 +1,560 @@
+"""Strecken: fest verlegte Leitungen zwischen zwei Patchfeldern, einmal eingetragen.
+
+Eine Strecke belegt an beiden Patchfeldern gleich viele Anschlüsse nacheinander; der erste gehört
+zum ersten, der zweite zum zweiten. Danach steckt man nur noch vorn. Pflegen darf eine Strecke,
+wer mindestens eins der beiden Patchfelder pflegt.
+"""
+
+from collections.abc import Collection
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from werkbank.config import Settings
+from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk_jobs import register_bulk, run_bulk
+from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.people import oid_of, user_oids
+from werkbank.core.sessions import CurrentUser
+from werkbank.core.xlsx import Cell, Sheet, download
+from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.service import plain_text
+from werkbank.modules.racks.cables import PATCH, PortRef, cable_ends, port_refs
+from werkbank.modules.racks.common import (
+    CABLES,
+    FOREIGN,
+    RACK_ROLES,
+    DbId,
+    Reader,
+    RoomRef,
+    audit,
+    conflict,
+    invalid,
+    lock_racks,
+    log,
+    maintainer,
+    none_own,
+    rack_access,
+    request_ip,
+    room_refs,
+)
+from werkbank.modules.racks.models import (
+    PORTS_MAX,
+    Rack,
+    RackDevice,
+    RackPort,
+    RackPortGroup,
+    RackRun,
+)
+from werkbank.modules.racks.ports import kind_text
+
+router = APIRouter(prefix="/api/racks/strecken")
+NAME_TAKEN = "Eine Strecke mit diesem Namen gibt es schon."
+# Wie in bulk_api.py: im Hintergrund länger auf die Reihe warten
+BULK_WAIT_SECONDS = 30
+END_COLUMNS = ("Standort", "Raum", "Patchfeld", "Platz")
+
+
+# --- Lesen ------------------------------------------------------------------------------------
+
+
+class RunEnd(BaseModel):
+    device_id: int
+    device: str
+    place: str
+    room: RoomRef | None
+
+
+class RunOut(BaseModel):
+    id: int
+    name: str
+    kind: str
+    kind_text: str
+    count: int
+    # Nummern, an denen auf mindestens einer Seite ein Kabel steckt
+    used: int
+    a: RunEnd
+    b: RunEnd
+    can_edit: bool
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str
+    updated_by_oid: str | None
+
+
+class RunsOut(BaseModel):
+    runs: list[RunOut]
+    can_create: bool
+
+
+def _mine(access: NetAccess, devices: Collection[RackDevice]) -> bool:
+    return any(access.may_edit(device.area_id) for device in devices)
+
+
+def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) -> list[RunOut]:
+    query = select(RackRun).order_by(func.lower(RackRun.name))
+    if ids is not None:
+        query = query.where(RackRun.id.in_(ids))
+    runs = list(db.scalars(query))
+    if not runs:
+        return []
+    access = rack_access(db, user)
+    rooms = room_refs(db)
+    device_ids = {device_id for run in runs for device_id in (run.a_device_id, run.b_device_id)}
+    found = {
+        device.id: (device, rack)
+        for device, rack in db.execute(
+            select(RackDevice, Rack)
+            .outerjoin(Rack, Rack.id == RackDevice.rack_id)
+            .where(RackDevice.id.in_(device_ids))
+        ).all()
+    }
+    used = {
+        run_id: int(count)
+        for run_id, count in db.execute(
+            select(RackPort.run_id, func.count(RackPort.run_no.distinct()))
+            .where(RackPort.run_id.in_([run.id for run in runs]), RackPort.cable_id.is_not(None))
+            .group_by(RackPort.run_id)
+        ).all()
+    }
+    oids = user_oids(db, [run.updated_by_id for run in runs])
+
+    def end(device_id: int) -> RunEnd:
+        device, rack = found[device_id]
+        return RunEnd(
+            device_id=device.id,
+            device=device.name,
+            place=f"Rack {rack.name}, HE {device.unit}" if rack else "nicht eingebaut",
+            room=rooms.get(rack.room_id) if rack else None,
+        )
+
+    return [
+        RunOut(
+            id=run.id,
+            name=run.name,
+            kind=run.kind,
+            kind_text=kind_text(run.kind),
+            count=run.count,
+            used=used.get(run.id, 0),
+            a=end(run.a_device_id),
+            b=end(run.b_device_id),
+            can_edit=_mine(access, [found[run.a_device_id][0], found[run.b_device_id][0]]),
+            created_at=run.created_at,
+            updated_at=run.updated_at,
+            updated_by=run.updated_by,
+            updated_by_oid=oid_of(oids, run.updated_by_id),
+        )
+        for run in runs
+        # Zwischen den Abfragen entstandene Geräte zeigt der nächste Abruf
+        if run.a_device_id in found and run.b_device_id in found
+    ]
+
+
+@router.get("")
+def list_runs(user: Reader, db: DbDep) -> RunsOut:
+    return RunsOut(runs=list_of(db, user), can_create=rack_access(db, user).any)
+
+
+class RunPort(BaseModel):
+    port_id: int
+    name: str
+    label: str
+    # Was vorn steckt, z. B. „SW-1, SFP 1“; leer: frei
+    connected: str
+
+
+class RunLine(BaseModel):
+    no: int
+    a: RunPort | None
+    b: RunPort | None
+
+
+class RunDetailOut(BaseModel):
+    run: RunOut
+    lines: list[RunLine]
+
+
+# Vor „/{run_id}“, sonst hielte FastAPI das Wort für eine Kennung
+class PanelOut(BaseModel):
+    id: int
+    name: str
+    place: str
+    room: str
+    site: str
+    # Anschlüsse, hinter denen noch keine Strecke liegt
+    free: int
+    can_edit: bool
+
+
+@router.get("/patchfelder")
+def list_panels(user: Reader, db: DbDep) -> list[PanelOut]:
+    """Eingebaute Patchfelder mit freien Anschlüssen für eine neue Strecke."""
+    access = maintainer(db, user)
+    rooms = room_refs(db)
+    rows = db.execute(
+        select(RackDevice, Rack, func.count(RackPort.id))
+        .join(Rack, Rack.id == RackDevice.rack_id)
+        .join(RackPortGroup, RackPortGroup.device_id == RackDevice.id)
+        .join(RackPort, RackPort.group_id == RackPortGroup.id)
+        .where(RackDevice.kind == PATCH, RackPort.run_id.is_(None))
+        .group_by(RackDevice.id, Rack.id)
+        .order_by(func.lower(RackDevice.name))
+    ).all()
+    return [
+        PanelOut(
+            id=device.id,
+            name=device.name,
+            place=f"Rack {rack.name}, HE {device.unit}",
+            room=rooms[rack.room_id].name,
+            site=rooms[rack.room_id].site,
+            free=int(free),
+            can_edit=access.may_edit(device.area_id),
+        )
+        for device, rack, free in rows
+        if rack.room_id in rooms
+    ]
+
+
+@router.get("/{run_id}")
+def read_run(run_id: DbId, user: Reader, db: DbDep) -> RunDetailOut:
+    found = list_of(db, user, [run_id])
+    if not found:
+        raise HTTPException(status_code=404, detail="Diese Strecke gibt es nicht mehr.")
+    run = found[0]
+    refs = port_refs(db, RackPort.run_id == run_id)
+    ends = cable_ends(db, {ref.cable_id for ref in refs if ref.cable_id is not None})
+    sides: dict[tuple[int, int], RunPort] = {}
+    for ref in refs:
+        other = next((end for end in ends.get(ref.cable_id or 0, []) if end.id != ref.id), None)
+        sides[ref.device_id, ref.run_no or 0] = RunPort(
+            port_id=ref.id,
+            name=ref.name,
+            label=ref.label,
+            connected=other.title if other else "",
+        )
+    return RunDetailOut(
+        run=run,
+        lines=[
+            RunLine(
+                no=no,
+                a=sides.get((run.a.device_id, no)),
+                b=sides.get((run.b.device_id, no)),
+            )
+            for no in range(1, run.count + 1)
+        ],
+    )
+
+
+# --- Anlegen, umbenennen, löschen -------------------------------------------------------------
+
+
+class RunName(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        text = plain_text(value, 40)
+        if not text:
+            raise ValueError("Bitte einen Namen eintragen.")
+        return text
+
+
+class RunIn(RunName):
+    # Erster Anschluss auf jeder Seite; weiter geht es der Reihe nach
+    a_port_id: DbId
+    b_port_id: DbId
+    count: int = Field(ge=1, le=PORTS_MAX)
+
+
+def _device_of(db: Session, port_id: int) -> RackDevice:
+    device = db.scalars(
+        select(RackDevice)
+        .join(RackPortGroup, RackPortGroup.device_id == RackDevice.id)
+        .join(RackPort, RackPort.group_id == RackPortGroup.id)
+        .where(RackPort.id == port_id)
+        .execution_options(populate_existing=True)
+    ).first()
+    if device is None:
+        raise HTTPException(status_code=404, detail="Diesen Anschluss gibt es nicht mehr.")
+    return device
+
+
+def _slice(db: Session, device: RackDevice, port_id: int, count: int) -> list[PortRef]:
+    """`count` Anschlüsse ab dem ersten, alle gleicher Art und hinten noch frei."""
+    if device.kind != PATCH:
+        raise conflict(f"{device.name} ist kein Patchfeld. Strecken enden nur an Patchfeldern.")
+    if device.rack_id is None:
+        raise conflict(f"{device.name} ist nicht eingebaut. Bau es zuerst in ein Rack ein.")
+    refs = port_refs(db, RackDevice.id == device.id)
+    start = next(index for index, ref in enumerate(refs) if ref.id == port_id)
+    chosen = refs[start : start + count]
+    free = 0
+    for ref in chosen:
+        if ref.run_id is not None or ref.kind.lower() != chosen[0].kind.lower():
+            break
+        free += 1
+    if free < count:
+        raise conflict(
+            f"Bei {device.name} {'ist' if free == 1 else 'sind'} ab Anschluss {chosen[0].name} "
+            f"nur {free} passende Anschlüsse nacheinander frei."
+        )
+    return chosen
+
+
+def _flush(db: Session) -> None:
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise conflict(NAME_TAKEN) from None
+
+
+def _text(run: RackRun, far: RackDevice) -> str:
+    return f"{run.count}-mal {kind_text(run.kind)} nach {far.name}"
+
+
+def _log_run(
+    db: Session,
+    user: CurrentUser,
+    run: RackRun,
+    devices: tuple[RackDevice, RackDevice],
+    old: str | None,
+    new: str | None,
+) -> None:
+    """Verlauf an beiden Patchfeldern; `old` und `new` sind der Name der Strecke, None: keine."""
+    for device, far in (devices, devices[::-1]):
+        before = {} if old is None else {"Strecke": f"{old}, {_text(run, far)}"}
+        after = {} if new is None else {"Strecke": f"{new}, {_text(run, far)}"}
+        log(db, user, device, before, after, CABLES)
+
+
+def _audit(
+    db: Session,
+    request: Request,
+    user: CurrentUser,
+    action: str,
+    run: RackRun,
+    devices: tuple[RackDevice, RackDevice],
+    **more: str,
+) -> None:
+    details = {
+        "name": run.name,
+        "art": run.kind,
+        "anzahl": run.count,
+        "enden": [device.name for device in devices],
+        **more,
+    }
+    ip = request_ip(request)
+    audit(db, user, ip, f"rack_strecke.{action}", "rack_strecke", run.id, details)
+
+
+@router.post("")
+def create_run(request: Request, body: RunIn, user: Reader, db: DbDep) -> dict[str, int]:
+    def checked() -> tuple[RackDevice, RackDevice]:
+        access = maintainer(db, user)
+        devices = (_device_of(db, body.a_port_id), _device_of(db, body.b_port_id))
+        if not _mine(access, devices):
+            raise none_own("Patchfelder")
+        return devices
+
+    # Vor und nach dem Warten: Bereich und Anschlüsse können sich inzwischen geändert haben
+    checked()
+    lock_racks(db)
+    a_device, b_device = checked()
+    if a_device.id == b_device.id:
+        raise invalid("Eine Strecke braucht zwei verschiedene Patchfelder.")
+    a_ports = _slice(db, a_device, body.a_port_id, body.count)
+    b_ports = _slice(db, b_device, body.b_port_id, body.count)
+    if a_ports[0].kind.lower() != b_ports[0].kind.lower():
+        raise conflict(
+            f"Die Arten passen nicht zusammen: {kind_text(a_ports[0].kind)} und "
+            f"{kind_text(b_ports[0].kind)}."
+        )
+    run = RackRun(
+        name=body.name,
+        kind=a_ports[0].kind,
+        count=body.count,
+        a_device_id=a_device.id,
+        b_device_id=b_device.id,
+        updated_by=user.display_name[:200],
+        updated_by_id=user.user_id,
+    )
+    db.add(run)
+    _flush(db)
+    for ports in (a_ports, b_ports):
+        for no, ref in enumerate(ports, start=1):
+            db.execute(
+                update(RackPort).where(RackPort.id == ref.id).values(run_id=run.id, run_no=no)
+            )
+    devices = (a_device, b_device)
+    _log_run(db, user, run, devices, None, run.name)
+    _audit(db, request, user, "angelegt", run, devices)
+    db.commit()
+    return {"id": run.id}
+
+
+def _devices(db: Session, run: RackRun) -> tuple[RackDevice, RackDevice]:
+    return (
+        db.get_one(RackDevice, run.a_device_id, populate_existing=True),
+        db.get_one(RackDevice, run.b_device_id, populate_existing=True),
+    )
+
+
+def _own_run(
+    db: Session, user: CurrentUser, run_id: int
+) -> tuple[RackRun, tuple[RackDevice, RackDevice]]:
+    def checked(row: RackRun | None) -> tuple[RackRun, tuple[RackDevice, RackDevice]]:
+        if row is None:
+            raise HTTPException(status_code=404, detail="Diese Strecke gibt es nicht mehr.")
+        devices = _devices(db, row)
+        if not _mine(rack_access(db, user), devices):
+            raise none_own("Patchfelder")
+        return row, devices
+
+    checked(db.get(RackRun, run_id))
+    lock_racks(db)
+    return checked(db.get(RackRun, run_id, with_for_update=True, populate_existing=True))
+
+
+@router.put("/{run_id}")
+def rename_run(
+    request: Request, run_id: DbId, body: RunName, user: Reader, db: DbDep
+) -> dict[str, int]:
+    run, devices = _own_run(db, user, run_id)
+    before = run.name
+    if before != body.name:
+        run.name = body.name
+        run.updated_by = user.display_name[:200]
+        run.updated_by_id = user.user_id
+        _flush(db)
+        _log_run(db, user, run, devices, before, run.name)
+        _audit(db, request, user, "geaendert", run, devices, vorher=before)
+        db.commit()
+    return {"id": run.id}
+
+
+def _remove(db: Session, user: CurrentUser, run: RackRun) -> None:
+    """Nimmt die Strecke hinten von den Patchfeldern; Kabel vorn bleiben stecken."""
+    _log_run(db, user, run, _devices(db, run), run.name, None)
+    db.execute(update(RackPort).where(RackPort.run_id == run.id).values(run_id=None, run_no=None))
+    db.delete(run)
+
+
+@router.delete("/{run_id}")
+def delete_run(request: Request, run_id: DbId, user: Reader, db: DbDep) -> dict[str, bool]:
+    run, devices = _own_run(db, user, run_id)
+    _audit(db, request, user, "geloescht", run, devices)
+    _remove(db, user, run)
+    db.commit()
+    return {"deleted": True}
+
+
+# --- Mehrere löschen --------------------------------------------------------------------------
+
+
+class RunBulk(BaseModel):
+    ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
+    action: Literal["loeschen"]
+
+
+def _plan(db: Session, user: CurrentUser, body: RunBulk) -> tuple[Plan, list[RunOut]]:
+    maintainer(db, user)
+    runs = list_of(db, user, set(body.ids))
+    plan = Plan(delete=True)
+    known = {run.id for run in runs}
+    for item_id in dict.fromkeys(body.ids):
+        if item_id not in known:
+            plan.add_blocked(item_id, "gibt es nicht mehr")
+    for run in runs:
+        if run.can_edit:
+            ends = f"{run.a.device} und {run.b.device}, {run.used} von {run.count} belegt"
+            plan.add_change(run.id, run.name, ends, "gelöscht")
+        else:
+            plan.add_blocked(run.id, FOREIGN)
+    return plan, runs
+
+
+@router.post("/bulk/preview")
+def run_bulk_preview(body: RunBulk, user: Reader, db: DbDep) -> BulkPreview:
+    plan, _ = _plan(db, user, body)
+    preview = plan.preview(len(set(body.ids)))
+    if plan.change:
+        preview.warning = "Wege über diese Strecken enden danach am Patchfeld."
+    return preview
+
+
+@router.post("/bulk/apply")
+def run_bulk_apply(
+    request: Request, body: RunBulk, user: Reader, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    maintainer(db, user)
+    lock_racks(db)
+    plan, _ = _plan(db, user, body)
+    return run_bulk(db, settings, "racks.strecke", user, body, request_ip(request), plan)
+
+
+@register_bulk(
+    "racks.strecke", RunBulk, ("Strecke", "Strecken"), "/bestand/racks/strecken", RACK_ROLES
+)
+def _apply_runs(
+    db: Session, settings: Settings, user: CurrentUser, body: RunBulk, ip: str | None
+) -> BulkResult:
+    lock_racks(db, BULK_WAIT_SECONDS)
+    # Rechte je Eintrag jetzt prüfen, auch wenn die Aktion erst später im Hintergrund läuft
+    plan, runs = _plan(db, user, body)
+    chosen = set(plan.change)
+    lines = []
+    for run in runs:
+        if run.id in chosen:
+            lines.append(f"{run.id}: {run.name} ({run.a.device} und {run.b.device})")
+            _remove(db, user, db.get_one(RackRun, run.id, populate_existing=True))
+    for start in range(0, max(len(lines), 1), 200):
+        details = {"anzahl": len(lines), "liste": lines[start : start + 200]}
+        action = "rack_strecke.mehrfach_loeschen"
+        audit(db, user, ip, action, "rack_strecke", "mehrere", details)
+    db.commit()
+    return plan.result()
+
+
+# --- Excel ------------------------------------------------------------------------------------
+
+
+class ExportIn(BaseModel):
+    # None: alle
+    ids: list[DbId] | None = Field(default=None, max_length=MAX_IDS)
+
+
+@router.post("/export")
+def export_runs(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
+    runs = list_of(db, user, set(body.ids) if body.ids is not None else None)
+    rows: list[list[Cell]] = [
+        [
+            "Strecke",
+            "Art",
+            "Anzahl",
+            "Belegt",
+            *(f"{side}: {part}" for side in ("Von", "Nach") for part in END_COLUMNS),
+        ]
+    ]
+    for run in runs:
+        row: list[Cell] = [run.name, run.kind_text, run.count, run.used]
+        for end in (run.a, run.b):
+            row += [
+                end.room.site if end.room else None,
+                end.room.name if end.room else None,
+                end.device,
+                end.place,
+            ]
+        rows.append(row)
+    ip = request_ip(request)
+    audit(
+        db, user, ip, "rack_strecken.exportiert", "rack_strecke", "mehrere", {"anzahl": len(runs)}
+    )
+    db.commit()
+    return download([Sheet(name="Strecken", rows=rows)], "strecken.xlsx")

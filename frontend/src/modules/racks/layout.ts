@@ -1,4 +1,4 @@
-import { UNITS_MAX, type Mounted, type Side } from "./api";
+import { UNITS_MAX, type Mounted, type PortGroup, type Side } from "./api";
 
 /** Ein Abschnitt der Rackansicht, von oben nach unten: Gerät oder zusammenhängend frei. */
 export interface Slot {
@@ -88,3 +88,32 @@ export function rangesText(values: readonly number[]): string {
 /** „HE 5“ oder „HE 5 bis 7“ */
 export const unitText = (from: number, to: number) =>
   from === to ? `HE ${from}` : `HE ${from} bis ${to}`;
+
+/** Anschluss eines Patchfelds, der Reihe nach über alle Gruppen */
+export interface PanelPort {
+  id: number;
+  name: string;
+  kind: string;
+  /** hinten liegt schon eine Strecke auf */
+  used: boolean;
+}
+
+export const lineOf = (groups: readonly PortGroup[]): PanelPort[] =>
+  groups.flatMap((group) =>
+    group.ports.map((port) => ({
+      id: port.id,
+      name: port.name,
+      kind: group.kind_text,
+      used: port.run !== null,
+    })),
+  );
+
+export const firstFree = (ports: readonly PanelPort[]) => ports.find((port) => !port.used);
+
+/** Freie Anschlüsse gleicher Art nacheinander ab `start`: So lang darf eine Strecke werden. */
+export function freeRuns(ports: readonly PanelPort[], start: number): PanelPort[] {
+  const from = ports.findIndex((port) => port.id === start);
+  const rest = from < 0 ? [] : ports.slice(from);
+  const end = rest.findIndex((port) => port.used || port.kind !== rest[0]?.kind);
+  return end < 0 ? rest : rest.slice(0, end);
+}

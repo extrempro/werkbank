@@ -70,6 +70,7 @@ import {
   NETZ_SUBNETS_PATH,
   RACK_DEVICES_PATH,
   RACK_MODELS_PATH,
+  RACK_RUNS_PATH,
   RACKS_PATH,
   NETZ_DNS_PATH,
   MONITORING_ZABBIX_HOSTS_PATH,
@@ -154,11 +155,13 @@ import { NetAreasPage } from "../modules/network/NetAreasPage";
 import { SubnetPage } from "../modules/network/SubnetPage";
 import { SubnetsPage } from "../modules/network/SubnetsPage";
 import { parseSubnetPath } from "../modules/network/subnetsApi";
-import { parseDevicePath, parseRoomPath } from "../modules/racks/api";
+import { parseDevicePath, parseRoomPath, parseRunPath } from "../modules/racks/api";
 import { DevicePage } from "../modules/racks/DevicePage";
 import { DevicesPage } from "../modules/racks/DevicesPage";
 import { ModelsPage } from "../modules/racks/ModelsPage";
 import { RacksPage } from "../modules/racks/RacksPage";
+import { RunPage } from "../modules/racks/RunPage";
+import { RunsPage } from "../modules/racks/RunsPage";
 import { RoomPage } from "../modules/racks/RoomPage";
 import { CheckPage as NetzCheckPage } from "../modules/network/CheckPage";
 import { ZonePage } from "../modules/network/ZonePage";
@@ -533,6 +536,7 @@ export function Layout({ me }: LayoutProps) {
   const subnetId = parseSubnetPath(path);
   const rackRoomId = parseRoomPath(path);
   const rackDeviceId = parseDevicePath(path);
+  const rackRunId = parseRunPath(path);
   const evergreenAllowed =
     evergreenRoute !== null && items.some((item) => item.path === EVERGREEN_M365_PATH);
 
@@ -824,6 +828,10 @@ export function Layout({ me }: LayoutProps) {
     page = <DevicesPage />;
   } else if (rackDeviceId !== null && items.some((item) => item.path === RACK_DEVICES_PATH)) {
     page = <DevicePage key={rackDeviceId} id={rackDeviceId} />;
+  } else if (path === RACK_RUNS_PATH && current) {
+    page = <RunsPage />;
+  } else if (rackRunId !== null && items.some((item) => item.path === RACK_RUNS_PATH)) {
+    page = <RunPage key={rackRunId} id={rackRunId} />;
   } else if (path === RACK_MODELS_PATH && current) {
     page = <ModelsPage />;
   } else if (path === NETZ_AREAS_PATH && current) {

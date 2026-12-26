@@ -190,11 +190,62 @@ class RackPortGroup(Base):
     rows: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
+class RackCable(Base):
+    """Ein gestecktes Kabel. Seine beiden Enden sind die Anschlüsse mit dieser `cable_id`."""
+
+    __tablename__ = "rack_cables"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Was auf dem Kabel steht, z. B. „L-001“
+    label: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class RackRun(Base):
+    """Eine Strecke: fest verlegt zwischen zwei Patchfeldern, meist in verschiedenen Räumen.
+    Welche Anschlüsse zusammengehören, sagen `run_id` und `run_no` an den Anschlüssen."""
+
+    __tablename__ = "rack_runs"
+    __table_args__ = (
+        CheckConstraint("a_device_id <> b_device_id", name="two_devices"),
+        Index("uq_rack_runs_name", sql_text("lower(name)"), unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(40))
+    # Art der Anschlüsse an beiden Enden
+    kind: Mapped[str] = mapped_column(String(30))
+    # Anzahl der Faserpaare oder Verlegekabel
+    count: Mapped[int] = mapped_column(Integer)
+    a_device_id: Mapped[int] = mapped_column(
+        ForeignKey("rack_devices.id", ondelete="RESTRICT"), index=True
+    )
+    b_device_id: Mapped[int] = mapped_column(
+        ForeignKey("rack_devices.id", ondelete="RESTRICT"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    updated_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
 class RackPort(Base):
     """Ein Anschluss. Der Name ergibt sich aus der Gruppe und der Nummer („SFP 1“)."""
 
     __tablename__ = "rack_ports"
-    __table_args__ = (UniqueConstraint("group_id", "number", name="uq_rack_ports_group_number"),)
+    __table_args__ = (
+        UniqueConstraint("group_id", "number", name="uq_rack_ports_group_number"),
+        CheckConstraint("(run_id IS NULL) = (run_no IS NULL)", name="run_complete"),
+        Index("ix_rack_ports_run", "run_id", "run_no"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     group_id: Mapped[int] = mapped_column(
@@ -203,6 +254,13 @@ class RackPort(Base):
     number: Mapped[int] = mapped_column(Integer)
     # Beschriftung, z. B. „Uplink“
     label: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    # Vorn gestecktes Kabel; höchstens eins je Anschluss
+    cable_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_cables.id", ondelete="SET NULL"), index=True
+    )
+    # Hinten fest aufgelegt (nur Patchfelder): Strecke und Nummer darin, ab 1
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("rack_runs.id", ondelete="RESTRICT"))
+    run_no: Mapped[int | None] = mapped_column(Integer)
 
 
 class RackField(Base):
@@ -235,7 +293,7 @@ class RackHistory(Base):
         ForeignKey("rack_devices.id", ondelete="CASCADE"), index=True
     )
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    # „angelegt“, „geaendert“
+    # „angelegt“, „geaendert“, „kabel“ (Kabel und Strecken)
     action: Mapped[str] = mapped_column(String(20))
     # [{"feld": "Platz", "vorher": "…", "nachher": "…"}]
     changes: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)

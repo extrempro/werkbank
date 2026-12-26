@@ -103,6 +103,7 @@ export const NETZ_AREAS_PATH = "/bestand/netz/bereiche";
 export const RACKS_PATH = "/bestand/racks";
 export const RACK_ROOMS_PATH = "/bestand/racks/raum";
 export const RACK_DEVICES_PATH = "/bestand/racks/geraete";
+export const RACK_RUNS_PATH = "/bestand/racks/strecken";
 export const RACK_MODELS_PATH = "/bestand/racks/modelle";
 export const MONITORING_ZABBIX_PATH = "/monitoring/zabbix";
 export const MONITORING_ZABBIX_HOSTS_PATH = "/monitoring/zabbix/hosts";
@@ -541,6 +542,7 @@ export function areasFor(
           items: [
             { path: RACKS_PATH, label: "Racks", icon: "rack" as const },
             { path: RACK_DEVICES_PATH, label: "Rack-Geräte", icon: "geraet" as const },
+            { path: RACK_RUNS_PATH, label: "Strecken", icon: "link" as const },
             { path: RACK_MODELS_PATH, label: "Modelle", icon: "ordner" as const },
           ],
         },

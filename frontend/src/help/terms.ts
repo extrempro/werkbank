@@ -508,6 +508,16 @@ export const HELP = {
     text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen. Solange dort eins steht, bleibt der Raum so gekennzeichnet.",
     topic: ["it-bestand", "racks"],
   },
+  "racks.weg": {
+    term: "Weg",
+    text: "Alle Stationen vom einen Ende bis zum anderen, auch durch Patchfelder und Strecken in andere Räume. An einem Switch oder Server endet der Weg.",
+    topic: ["it-bestand", "rack-kabel"],
+  },
+  "racks.strecke": {
+    term: "Strecke",
+    text: "Fest verlegte Leitung zwischen zwei Patchfeldern, meist in verschiedenen Räumen. Du trägst sie einmal ein, danach steckst du nur noch vorn am Patchfeld.",
+    topic: ["it-bestand", "rack-kabel"],
+  },
   "racks.eigene-felder": {
     term: "Eigene Felder",
     text: "Zusätzliche Angaben zu euren Geräten, etwa eine Support-Nummer. Lesen können sie alle mit dem Recht „Racks & Kabel“, darum keine Zugangsdaten.",
@@ -1353,7 +1363,11 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/netz/netze": [["it-bestand", "ip-adressen"]],
   "/bestand/netz/bereiche": [["it-bestand", "netz-bereiche"]],
   "/bestand/racks": [["it-bestand", "racks"]],
-  "/bestand/racks/geraete": [["it-bestand", "rack-geraete"]],
+  "/bestand/racks/geraete": [
+    ["it-bestand", "rack-geraete"],
+    ["it-bestand", "rack-kabel"],
+  ],
+  "/bestand/racks/strecken": [["it-bestand", "rack-kabel"]],
   "/bestand/racks/modelle": [["it-bestand", "rack-modelle"]],
   "/verwaltung/zabbix": [
     ["it-monitoring", "zabbix-einrichten"],

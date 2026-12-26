@@ -32,7 +32,6 @@ from werkbank.modules.inventory.models import (
     InventoryLoanItem,
     InventoryMaker,
     InventoryModel,
-    InventoryRoom,
     InventoryWarranty,
 )
 from werkbank.modules.network.areas import NetAccess
@@ -40,6 +39,14 @@ from werkbank.modules.network.ips import HistoryOut, _note
 from werkbank.modules.network.models import NetHost, NetSubnet
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import Choice, Ref, ResponsibleOut, _like, find_positions
+from werkbank.modules.racks.cables import (
+    check_no_run,
+    check_patch_only,
+    cut_devices,
+    cut_other_rooms,
+    cut_ports,
+    mark_connections,
+)
 from werkbank.modules.racks.catalog import Kind, ModelIn, fields_for, fill_model
 from werkbank.modules.racks.common import (
     NETZ_ROLES,
@@ -71,7 +78,6 @@ from werkbank.modules.racks.common import (
 from werkbank.modules.racks.models import (
     KINDS,
     PASSIVE,
-    SIDES,
     UNITS_MAX,
     Rack,
     RackDevice,
@@ -80,7 +86,12 @@ from werkbank.modules.racks.models import (
     RackPort,
     RackPortGroup,
 )
-from werkbank.modules.racks.places import check_place, free_hardware, sync_hardware_room
+from werkbank.modules.racks.places import (
+    check_place,
+    free_hardware,
+    place_text,
+    sync_hardware_room,
+)
 from werkbank.modules.racks.ports import (
     GROUPS_MAX,
     PortGroupIn,
@@ -94,6 +105,7 @@ from werkbank.modules.racks.ports import (
 )
 
 router = APIRouter(prefix="/api/racks")
+ROOM_DIFFERS = "Raum weicht vom Rack ab: Im IT-Bestand steht ein anderer oder keiner."
 NAME_TAKEN = "Ein Gerät mit diesem Namen gibt es schon."
 
 
@@ -166,7 +178,7 @@ class HardwareView:
         if self.taken(row):
             return ["Im IT-Bestand inzwischen vergeben."]
         if room_id is not None and row.room_id != room_id:
-            return ["Im IT-Bestand steht ein anderer Raum."]
+            return [ROOM_DIFFERS]
         return []
 
 
@@ -294,6 +306,8 @@ class DeviceDetailOut(BaseModel):
     can_see_addresses: bool
     fields: list[FieldValue]
     ports: list[PortGroupOut]
+    # Beim Einbauen zieht der Raum im IT-Bestand mit (nur, wer dort bearbeiten darf)
+    syncs_room: bool
 
 
 def _maker_model(db: Session, model_id: int | None) -> str:
@@ -362,6 +376,8 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
         if netz and row.hardware_id is not None
         else []
     )
+    ports = groups_of(db, row.id)
+    mark_connections(db, ports)
     return DeviceDetailOut(
         device=_devices_out(db, [row], labels, user_oids(db, [row.updated_by_id]))[0],
         active=row.kind not in PASSIVE,
@@ -379,7 +395,8 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
             )
             for item in fields_for(db, row.kind)
         ],
-        ports=groups_of(db, row.id),
+        ports=ports,
+        syncs_room=row.hardware_id is not None and user.has_any_role(Role.INVENTORY_EDITOR),
     )
 
 
@@ -398,6 +415,7 @@ class LinkedOut(BaseModel):
     device_id: int
     name: str
     place: str
+    hints: list[str]
 
 
 @router.get("/hardware/{hardware_id}")
@@ -406,7 +424,9 @@ def of_hardware(hardware_id: DbId, user: Reader, db: DbDep) -> LinkedOut | None:
     row = db.scalars(select(RackDevice).where(RackDevice.hardware_id == hardware_id)).first()
     if row is None:
         return None
-    return LinkedOut(device_id=row.id, name=row.name, place=place_text(db, row))
+    rack = db.get(Rack, row.rack_id) if row.rack_id is not None else None
+    hints = _hardware_view(db, {hardware_id}).hints(row, rack.room_id if rack else None)
+    return LinkedOut(device_id=row.id, name=row.name, place=place_text(db, row), hints=hints)
 
 
 # --- Auswahllisten ----------------------------------------------------------------------------
@@ -523,15 +543,6 @@ def inventory_kinds(user: Reader, db: DbDep) -> list[Ref]:
 # --- Werte für Verlauf und Audit --------------------------------------------------------------
 
 ADDRESS = "Verwaltungsadresse"
-
-
-def place_text(db: Session, row: RackDevice) -> str:
-    rack = db.get(Rack, row.rack_id) if row.rack_id is not None else None
-    if rack is None:
-        return "nicht eingebaut"
-    room = db.get(InventoryRoom, rack.room_id)
-    where = f"{room.name}, " if room else ""
-    return f"{where}Rack {rack.name}, HE {row.unit} {SIDES[row.side]}"
 
 
 def _date_text(value: date | None) -> str:
@@ -686,7 +697,9 @@ def _link(db: Session, row: RackDevice, hardware_id: int | None, serial: str) ->
     row.serial = "" if hardware_id is not None else serial
 
 
-def _put(db: Session, user: CurrentUser, row: RackDevice, place: PlaceIn | None) -> None:
+def _put(
+    db: Session, user: CurrentUser, ip: str | None, row: RackDevice, place: PlaceIn | None
+) -> None:
     """An seinen Platz setzen (oder ausbauen). In fremde Racks darf jedes eigene Gerät."""
     if place is None:
         row.rack_id = None
@@ -699,7 +712,7 @@ def _put(db: Session, user: CurrentUser, row: RackDevice, place: PlaceIn | None)
     row.rack_id = rack.id
     row.unit = place.unit
     row.side = place.side
-    sync_hardware_room(db, user, row, rack)
+    sync_hardware_room(db, user, ip, row, rack)
 
 
 @router.post("/geraete")
@@ -753,7 +766,7 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
         _link(db, row, body.hardware_id, body.serial)
     touch(row, user)
     with db.no_autoflush:
-        _put(db, user, row, body.place)
+        _put(db, user, request_ip(request), row, body.place)
     db.add(row)
     _flush(db)
     set_groups(db, row.id, [PortGroupIn(**item) for item in model.ports])
@@ -785,6 +798,8 @@ def update_device(
     if body.area_id != row.area_id:
         check_area(db, access, body.area_id)
     check_position(db, body.position_id)
+    if body.kind != row.kind:
+        check_patch_only(db, row.id)
     before = device_values(db, row)
     linked = row.hardware_id
     with db.no_autoflush:
@@ -801,7 +816,7 @@ def update_device(
             rack = db.get_one(Rack, row.rack_id)
             check_place(db, rack, row.unit, row, row.side)
             if row.hardware_id != linked:
-                sync_hardware_room(db, user, row, rack)
+                sync_hardware_room(db, user, request_ip(request), row, rack)
     return _changed(db, request, user, row, before)
 
 
@@ -816,8 +831,13 @@ def move_device(
 ) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
     before = device_values(db, row)
+    if body.place is None:
+        check_no_run(db, row.id)
+        cut_devices(db, user, request_ip(request), [row.id], f"{row.name} ausgebaut")
     with db.no_autoflush:
-        _put(db, user, row, body.place)
+        _put(db, user, request_ip(request), row, body.place)
+    _flush(db)
+    cut_other_rooms(db, user, request_ip(request), row.id, f"{row.name} umgesetzt")
     return _changed(db, request, user, row, before, "umgebaut" if body.place else "ausgebaut")
 
 
@@ -895,7 +915,11 @@ def update_ports(
 ) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
     before = {**device_values(db, row), **port_details(db, row.id)}
-    set_groups(db, row.id, body.groups)
+
+    def cut(port_ids: list[int]) -> None:
+        cut_ports(db, user, request_ip(request), port_ids, f"Anschlüsse von {row.name} geändert")
+
+    set_groups(db, row.id, body.groups, cut)
     return _changed(db, request, user, row, before, ports=True)
 
 
@@ -943,6 +967,8 @@ def label_port(
 def delete_device(request: Request, device_id: DbId, user: Reader, db: DbDep) -> dict[str, bool]:
     """Der Eintrag im IT-Bestand bleibt; hier geht das Gerät mit Anschlüssen und Verlauf."""
     row, _ = own_device(db, user, device_id)
+    check_no_run(db, row.id)
+    cut_devices(db, user, request_ip(request), [row.id], f"{row.name} gelöscht")
     values = audit_values(device_values(db, row))
     audit(db, user, request_ip(request), "rack_geraet.geloescht", "rack_geraet", row.id, values)
     db.delete(row)

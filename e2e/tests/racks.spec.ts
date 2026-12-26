@@ -30,8 +30,14 @@ async function post(page: Page, path: string, data: unknown) {
   expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
 }
 
-/** Reste eines früheren Laufs entfernen: erst Geräte, dann Racks (je Profil eigene Namen). */
+/** Reste eines früheren Laufs entfernen: Strecken, Geräte, Racks (je Profil eigene Namen). */
 async function cleanUp(page: Page, tag: string) {
+  const runs = (await (
+    await page.request.get("/api/racks/strecken")
+  ).json()) as { runs: Named[] };
+  for (const run of runs.runs.filter((entry) => entry.name.includes(tag))) {
+    await page.request.delete(`/api/racks/strecken/${run.id}`, { headers });
+  }
   const devices = (await (
     await page.request.get("/api/racks/geraete")
   ).json()) as { devices: Named[] };
@@ -48,8 +54,12 @@ async function cleanUp(page: Page, tag: string) {
   }
 }
 
-/** Eine Etage mit einem Raum, je Profil eine eigene Stadt; liefert die Etage. */
-async function ownRoom(page: Page, tag: string): Promise<number> {
+/** Eine Etage mit Räumen, je Profil eine eigene Stadt; liefert die Etage. */
+async function ownRoom(
+  page: Page,
+  tag: string,
+  names = [`Technik ${tag}`],
+): Promise<number> {
   const city = `Rackstadt ${tag}`;
   const find = async () => {
     const tree = (await (
@@ -82,14 +92,16 @@ async function ownRoom(page: Page, tag: string): Promise<number> {
   for (const room of detail.rooms) {
     await page.request.delete(`/api/inventory/rooms/${room.id}`, { headers });
   }
-  await post(page, `/api/inventory/floors/${floor}/rooms`, {
-    name: `Technik ${tag}`,
-    description: "",
-    x: 10,
-    y: 10,
-    w: 30,
-    h: 30,
-  });
+  for (const [index, name] of names.entries()) {
+    await post(page, `/api/inventory/floors/${floor}/rooms`, {
+      name,
+      description: "",
+      x: 10 + 40 * index,
+      y: 10,
+      w: 30,
+      h: 30,
+    });
+  }
   return floor;
 }
 
@@ -172,15 +184,19 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
-  // Gerät: Anschluss beschriften, zurück ins Rack springen
+  // Gerät: Anschluss wählen, beschriften, zurück ins Rack springen
   await server.click();
   await expect(
     page.getByRole("heading", { level: 1, name: `server-${tag}` }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: /^Kupfer.* 1, beschriften$/ })
+    .getByRole("button", { name: /^Kupfer .*1, frei, Weg zeigen$/ })
     .first()
     .click();
+  await expect(
+    page.getByText("An diesem Anschluss steckt kein Kabel."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Anschluss beschriften" }).click();
   const label = page.getByRole("dialog");
   await label.getByLabel(/Beschriftung/).fill("Uplink");
   await expectNoA11yViolations(page);
@@ -257,4 +273,174 @@ test("Rack-Geräte und Modelle: suchen, ausbauen, löschen, nur lesen", async ({
   await confirmDialog(page, "Löschen");
   await expect(page).toHaveURL(/\/bestand\/racks\/geraete/);
   await expect(page.getByText(/ist gelöscht/)).toBeVisible();
+});
+
+test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
+  page,
+}, testInfo) => {
+  const tag = `k-${tagOf(testInfo)}`;
+  const rooms = [`Server ${tag}`, `Etage ${tag}`];
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+  const floor = await ownRoom(page, tag, rooms);
+  const { rooms: drawn } = (await (
+    await page.request.get(`/api/inventory/floors/${floor}`)
+  ).json()) as {
+    rooms: (Named & Record<"x" | "y" | "w" | "h", number>)[];
+  };
+  const { models } = (await (
+    await page.request.get("/api/racks/modelle")
+  ).json()) as { models: Named[] };
+  const model = (start: string) =>
+    models.find((entry) => entry.name.startsWith(start))!.id;
+
+  // Je Raum ein Rack mit Switch und Patchfeld
+  const devices: Record<string, number> = {};
+  for (const [index, name] of rooms.entries()) {
+    const { id, x, y, w, h } = drawn.find((entry) => entry.name === name)!;
+    const changed = await page.request.put(`/api/inventory/rooms/${id}`, {
+      headers,
+      data: { name, x, y, w, h, kind: "serverraum" },
+    });
+    expect(changed.ok()).toBe(true);
+    await post(page, "/api/racks/rack", {
+      room_id: id,
+      name: `R${index} ${tag}`,
+      units: 12,
+    });
+    const { racks } = (await (await page.request.get("/api/racks")).json()) as {
+      racks: Named[];
+    };
+    const rack = racks.find((entry) => entry.name === `R${index} ${tag}`)!.id;
+    for (const [unit, [kind, start]] of (
+      [
+        ["switch", "Switch"],
+        ["feld", "Patchfeld, 24 Kupfer"],
+      ] as const
+    ).entries()) {
+      const device = `${kind}${index}-${tag}`;
+      await post(page, "/api/racks/geraete", {
+        name: device,
+        model_id: model(start),
+        place: { rack_id: rack, unit: 11 + unit },
+      });
+      const list = (await (
+        await page.request.get("/api/racks/geraete")
+      ).json()) as { devices: Named[] };
+      devices[`${kind}${index}`] = list.devices.find(
+        (entry) => entry.name === device,
+      )!.id;
+    }
+  }
+
+  // Strecke zwischen den beiden Patchfeldern anlegen
+  await loginAs(page, MANAGE, "Rita Rack");
+  await page.goto("/");
+  await openPage(page, "IT-Bestand", "Strecken");
+  await expect(page).toHaveURL(/\/bestand\/racks\/strecken$/);
+  await page.getByRole("button", { name: "Strecke anlegen" }).click();
+  const form = page.getByRole("dialog", { name: "Strecke anlegen" });
+  await form.getByLabel(/^Name/).fill(`S ${tag}`);
+  const choose = async (label: string, name: string) => {
+    const card = form
+      .getByRole("group", { name: new RegExp(`^${label}`) })
+      .getByRole("radio", { name: new RegExp(name) });
+    const search = form.getByRole("combobox", {
+      name: new RegExp(`^${label}(?!:)`),
+    });
+    await expect(card.or(search).first()).toBeVisible();
+    if (await card.count()) {
+      await card.check();
+    } else {
+      await search.fill(name);
+      await form.getByRole("option", { name: new RegExp(name) }).click();
+    }
+  };
+  await choose("Von Patchfeld", `feld0-${tag}`);
+  await choose("Nach Patchfeld", `feld1-${tag}`);
+  await expect(form.getByLabel(/^Anzahl/)).toHaveValue("24");
+  await expect(form.getByText(/führt der Reihe nach zu/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await form.getByRole("button", { name: "Strecke anlegen" }).click();
+  await expect(page.getByText("Die Strecke ist angelegt.")).toBeVisible();
+  await page.getByLabel("Suchen").fill(tag);
+  await expect(page.getByText("0 von 24")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Vom Switch ins Patchfeld, dann am offenen Ende im anderen Raum weiter
+  await page.goto(`/bestand/racks/geraete/${devices.switch0}`);
+  await page
+    .getByRole("button", { name: /^Kupfer .*1, frei, Weg zeigen$/ })
+    .first()
+    .click();
+  const connect = async (target: string) => {
+    const dialog = page.getByRole("dialog", { name: /verbinden$/ });
+    await dialog.getByRole("radio", { name: new RegExp(target) }).check();
+    await expect(
+      dialog.getByText("Anschluss 1", { exact: true }),
+    ).toBeVisible();
+    await expectNoA11yViolations(page);
+    await expectControlsApart(page);
+    await dialog.getByRole("button", { name: "Verbinden" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("Das Kabel ist eingetragen.")).toBeVisible();
+  };
+  await page.getByRole("button", { name: "Verbinden", exact: true }).click();
+  await connect(`feld0-${tag}`);
+  const way = page.getByRole("region", { name: /^Weg ab/ });
+  await expect(way.getByRole("heading", { level: 3 })).toHaveCount(2);
+  await way.getByRole("button", { name: "Hier weiter verbinden" }).click();
+  await connect(`switch1-${tag}`);
+  await expect(way.getByRole("listitem").getByRole("link")).toContainText([
+    `switch0-${tag}`,
+    `feld0-${tag}`,
+    `S ${tag}`,
+    `feld1-${tag}`,
+    `switch1-${tag}`,
+  ]);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Die Adresse trägt den Anschluss: Nach dem Neuladen steht der Weg wieder im Blick
+  await page.reload();
+  await expect(way.getByText(new RegExp(`bis switch1-${tag}`))).toBeVisible();
+  await expect(way).toBeInViewport();
+
+  // Belegung der Strecke
+  await way.getByRole("link", { name: `S ${tag}` }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: `S ${tag}` }),
+  ).toBeVisible();
+  await expect(page.getByText(/1 von 24 belegt/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Nur lesen: Weg ja, ändern nein
+  await loginAs(page, ["Racks.Reader"], "Lea Liest");
+  await page.goto(`/bestand/racks/geraete/${devices.switch1}`);
+  await page
+    .getByRole("button", { name: /verbunden mit .*, Weg zeigen$/ })
+    .click();
+  await expect(way.getByRole("heading", { level: 3 })).toHaveCount(2);
+  await expect(way.getByRole("button", { name: "Kabel trennen" })).toHaveCount(
+    0,
+  );
+
+  // Trennen: der Rest des Weges bleibt
+  await loginAs(page, MANAGE, "Rita Rack");
+  await page.goto(`/bestand/racks/geraete/${devices.switch0}`);
+  await page
+    .getByRole("button", { name: /verbunden mit .*, Weg zeigen$/ })
+    .click();
+  await way.getByRole("button", { name: "Kabel trennen" }).click();
+  await confirmDialog(page, "Kabel trennen");
+  await expect(page.getByText("Das Kabel ist getrennt.")).toBeVisible();
+  await expect(
+    way.getByText("An diesem Anschluss steckt kein Kabel."),
+  ).toBeVisible();
+
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
 });

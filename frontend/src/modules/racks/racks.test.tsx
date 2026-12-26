@@ -13,6 +13,7 @@ import {
   type RacksData,
   type RoomData,
   type TechRoom,
+  type Way,
 } from "./api";
 import { DevicePage } from "./DevicePage";
 import { DevicesPage } from "./DevicesPage";
@@ -97,6 +98,7 @@ const roomData: RoomData = {
   racks: [{ rack, devices: [panel, server] }],
   has_plan: false,
   can_create: true,
+  runs: [],
 };
 const device: Device = {
   ...entry,
@@ -148,11 +150,40 @@ const detail: DeviceDetail = {
       side: "hinten",
       rows: 2,
       ports: [
-        { id: 51, number: 1, name: "1", label: "Uplink" },
-        { id: 52, number: 2, name: "2", label: "" },
+        { id: 51, number: 1, name: "1", label: "Uplink", connected: "SW-1, SFP 1", run: null },
+        { id: 52, number: 2, name: "2", label: "", connected: "", run: null },
       ],
     },
   ],
+  syncs_room: true,
+};
+const way: Way = {
+  port_id: 52,
+  port: "2",
+  label: "",
+  kind: "kupfer",
+  kind_text: "Kupfer",
+  device_id: 21,
+  device: "server-01",
+  can_label: true,
+  cable: null,
+  stops: [
+    {
+      port_id: 52,
+      port: "2",
+      label: "",
+      device_id: 21,
+      device: "server-01",
+      kind_text: "Server",
+      patch: false,
+      place: "Rack A1, HE 2",
+      room,
+      via: null,
+    },
+  ],
+  open_ends: [],
+  can_connect: true,
+  cut: false,
 };
 const catalog: Catalog = {
   models: [
@@ -414,6 +445,7 @@ describe("Rack-Geräte", () => {
   it("zeigt Anschlüsse und Infos und beschriftet einen Anschluss", async () => {
     const calls = serve({
       "GET /api/racks/geraete/21": detail,
+      "GET /api/racks/anschluesse/52": way,
       "PUT /api/racks/anschluesse/52": { id: 52 },
     });
     render(<DevicePage id={21} />);
@@ -421,7 +453,9 @@ describe("Rack-Geräte", () => {
     expect(screen.getByText("SN-1")).toBeInTheDocument();
     expect(screen.getByText("31.01.2028")).toBeInTheDocument();
     expect(screen.queryByText("Verwaltungsadresse")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Kupfer 2, beschriften" }));
+    fireEvent.click(screen.getByRole("button", { name: "Kupfer 2, frei, Weg zeigen" }));
+    expect(await screen.findByText("An diesem Anschluss steckt kein Kabel.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Anschluss beschriften" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText(/Beschriftung/), { target: { value: "NAS" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
@@ -437,6 +471,7 @@ describe("Rack-Geräte", () => {
     expect(within(dialog).queryByText(/fällt damit weg/)).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Anschlüsse 1 entfernen" }));
     expect(within(dialog).getByText(/Ein beschrifteter Anschluss fällt/)).toBeInTheDocument();
+    expect(within(dialog).getByText("1 Kabel wird damit getrennt.")).toBeInTheDocument();
   });
 
   it("lässt ohne Rechte nur lesen", async () => {
