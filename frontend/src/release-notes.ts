@@ -40,6 +40,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.345.0",
+    date: "2026-12-26",
+    summary: "In der Dokumentation wählst du ein Datum jetzt im Kalender aus.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Beim Bearbeiten fügst du mit dem Kalendersymbol in der Leiste ein Datum in den Text ein. In einer leeren Zeile geht es auch mit „/“ und „Datum“.",
+          "„Heute“, „Morgen“ und „In einer Woche“ wählst du mit einem Klick.",
+          "Klickst du später beim Bearbeiten auf das Datum, kannst du es ändern oder entfernen.",
+          "Die Suche findet Seiten auch nach einem solchen Datum, zum Beispiel „24.12.2026“.",
+        ],
+        images: [
+          {
+            file: "0.345.0-datum.webp",
+            alt: "Seite der Dokumentation beim Bearbeiten: im Satz steht ein Datum mit Kalendersymbol, darüber die Leiste mit dem neuen Kalendersymbol",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.343.1",
     date: "2026-12-26",
     summary: "Modelle, die du aus NetBox holst, haben jetzt auch ihre Anschlüsse.",
