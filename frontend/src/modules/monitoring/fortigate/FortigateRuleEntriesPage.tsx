@@ -552,7 +552,7 @@ function EntryRow({
 }) {
   const place = [
     entry.device,
-    entry.policy_id === null ? "" : `Policy ${entry.policy_id}`,
+    entry.policy_id === null ? "betrifft das ganze Gerät" : `Policy ${entry.policy_id}`,
     entry.group,
   ].filter(Boolean);
   return (

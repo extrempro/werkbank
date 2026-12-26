@@ -30,7 +30,7 @@ export function dayText(value: string): string {
 const WHY: Record<RuleEntry["why"], string> = {
   review: "Das Review ist fällig.",
   geaendert: "Die Policy ist neu oder wurde geändert.",
-  altbestand: "Die Policy ist seit dem Start unverändert (Altbestand).",
+  altbestand: "Die Policy ist seit dem Start der Prüfung unverändert.",
 };
 
 export function StatusPill({ entry }: { entry: RuleEntry }) {

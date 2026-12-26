@@ -192,7 +192,7 @@ function Rules({ data }: { data: RuleOverview }) {
         aria-labelledby="fg-regelwerk-vorgaben"
         tabIndex={0}
       >
-        <table className="table-cards">
+        <table className="table-cards fg-table fg-rule-matrix">
           <thead>
             <tr>
               <th scope="col">Vorgabe</th>
@@ -221,8 +221,10 @@ function Rules({ data }: { data: RuleOverview }) {
                             geraet: device.name,
                             vorgabe: rule.code,
                           })}
-                          aria-label={`${rule.title}, ${device.name}: ${found} offen`}
                         >
+                          <span className="visually-hidden">
+                            {rule.title}, {device.name}:
+                          </span>{" "}
                           {found} offen
                         </Link>
                       ) : (

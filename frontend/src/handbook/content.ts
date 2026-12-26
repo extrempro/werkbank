@@ -1891,7 +1891,7 @@ export const AREAS: readonly Area[] = [
                   "Je Gruppe legst du fest: Regelart, verlangte Profile, ob „all“, Loopback und NAT erlaubt sind und ob dort die Abschlussregel steht. Fehlt ein verlangtes Profil, reicht ein Grund im dafür genannten Feld des Kommentars.",
                   "Unter „Verbotene Wege“ steht je Zeile Zone > Zone, zum Beispiel GAST > SERVER.",
                   "Jede Vorgabe lässt sich abschalten. Abgeschaltete zählen nirgends mehr.",
-                  "Ein neu zugeordnetes Gerät startet komplett als Altbestand. Mit „Altbestand getrennt führen“ aus zählt jede Abweichung sofort als „Jetzt zu erledigen“.",
+                  "Ein erstmals zugeordnetes Gerät startet komplett als Altbestand. Nimmst du die Vorlage weg und ordnest sie später wieder zu, sind Zuständigkeiten und Ausnahmen noch da. Mit „Altbestand getrennt führen“ aus zählt jede Abweichung sofort als „Jetzt zu erledigen“.",
                   "„Gespeicherte Vorgaben als Datei sichern“ lädt den gespeicherten Stand. Die Datei enthält Namen eurer Gruppen und Zonen, bewahre sie entsprechend auf.",
                 ],
               },

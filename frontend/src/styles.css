@@ -23901,6 +23901,14 @@ textarea.field-control {
   gap: var(--abstand-5);
 }
 
+.fg-rulebook > .panel {
+  margin: 0;
+}
+
+.fg-rule-matrix td {
+  white-space: nowrap;
+}
+
 .fg-rule-devices {
   display: grid;
   gap: var(--abstand-4);

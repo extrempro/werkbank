@@ -206,7 +206,7 @@ function RulebookForm({
         </div>
         <div className="fg-rule-box">
           <p className="small">
-            Jedes Gerät wird gegen eine Vorlage geprüft. Ein neu zugeordnetes Gerät startet mit
+            Jedes Gerät wird gegen eine Vorlage geprüft. Ein erstmals zugeordnetes Gerät startet mit
             allen Policies als Altbestand.
           </p>
           {data.devices.length === 0 && <p>Es ist noch kein Gerät eingerichtet.</p>}
@@ -696,7 +696,7 @@ function TemplatesSection({
             aria-label={`Gruppen der Vorlage „${template.name}“`}
             tabIndex={0}
           >
-            <table className="table-cards">
+            <table className="table-cards fg-table">
               <thead>
                 <tr>
                   <th scope="col">Gruppe</th>
