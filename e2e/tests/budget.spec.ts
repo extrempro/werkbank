@@ -404,6 +404,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     .fill(`Ina Beispiel ${number}`);
   await contactDialog.getByLabel(/E-Mail/).fill("ina.beispiel@example.com");
   await contactDialog.getByLabel("Telefon").fill("+49 123 456 780");
+  await contactDialog.getByLabel("Erreichbar").fill("Mo bis Fr 8 bis 17 Uhr");
   await contactDialog.getByText("Vertrieb", { exact: true }).click();
   await expectNoA11yViolations(page);
   await contactDialog
@@ -413,6 +414,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     name: `Ina Beispiel ${number}`,
   });
   await expect(contactCard).toContainText("Hauptkontakt");
+  await expect(contactCard).toContainText("Mo bis Fr 8 bis 17 Uhr");
   await expect(
     contactCard.getByRole("link", { name: "ina.beispiel@example.com" }),
   ).toHaveAttribute("href", "mailto:ina.beispiel@example.com");

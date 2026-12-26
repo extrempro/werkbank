@@ -339,6 +339,13 @@ function LiveContact({ row }: { row: LiveRow }) {
           {row.email && <MailLink address={row.email} />}
         </span>
       )}
+      {row.hours && (
+        <span className="live-hours">
+          <Icon name="uhr" small />
+          <span className="visually-hidden">Erreichbar: </span>
+          {row.hours}
+        </span>
+      )}
     </li>
   );
 }

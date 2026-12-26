@@ -463,6 +463,8 @@ export interface ContactUpdate {
   email: string;
   phone: string;
   mobile: string;
+  /** Wann erreichbar, freier Text */
+  hours: string;
   url: string;
   note: string;
   is_primary: boolean;

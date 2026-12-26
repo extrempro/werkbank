@@ -224,6 +224,8 @@ class BudgetContact(Base):
     email: Mapped[str] = mapped_column(String(254), default="", server_default="")
     phone: Mapped[str] = mapped_column(String(40), default="", server_default="")
     mobile: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Wann erreichbar, freier Text, z. B. „Mo bis Fr 8 bis 17 Uhr“
+    hours: Mapped[str] = mapped_column(String(80), default="", server_default="")
     # Webseite oder Portal (nur https)
     url: Mapped[str] = mapped_column(String(300), default="", server_default="")
     note: Mapped[str] = mapped_column(String(500), default="", server_default="")

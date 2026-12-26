@@ -38,7 +38,7 @@ EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s.]{2,}")
 PHONE = re.compile(r"[0-9+()/ .-]{3,40}")
 URL = re.compile(r"https://[^\s<>\"']{3,290}")
 # Felder, deren Änderung im Audit genannt wird (ohne Werte)
-AUDIT_FIELDS = ("name", "function", "topics", "email", "phone", "mobile", "url", "note")
+AUDIT_FIELDS = ("name", "function", "topics", "email", "phone", "mobile", "hours", "url", "note")
 
 
 class ContactOut(BaseModel):
@@ -50,6 +50,8 @@ class ContactOut(BaseModel):
     email: str
     phone: str
     mobile: str
+    # Wann erreichbar
+    hours: str
     url: str
     note: str
     is_primary: bool
@@ -65,6 +67,8 @@ class ContactIn(BaseModel):
     email: str = Field(default="", max_length=254)
     phone: str = Field(default="", max_length=40)
     mobile: str = Field(default="", max_length=40)
+    # None: Angabe bleibt (offene Fenster mit älterer Version kennen das Feld nicht)
+    hours: str | None = Field(default=None, max_length=80)
     url: str = Field(default="", max_length=300)
     note: str = Field(default="", max_length=500)
     is_primary: bool = False
@@ -75,6 +79,11 @@ class ContactIn(BaseModel):
     @classmethod
     def plain(cls, value: str) -> str:
         return _single_line(value)
+
+    @field_validator("hours")
+    @classmethod
+    def plain_hours(cls, value: str | None) -> str | None:
+        return None if value is None else _single_line(value)
 
     @field_validator("name")
     @classmethod
@@ -138,6 +147,7 @@ def contact_out(row: BudgetContact, contract_ids: list[int]) -> ContactOut:
         email=row.email,
         phone=row.phone,
         mobile=row.mobile,
+        hours=row.hours,
         url=row.url,
         note=row.note,
         is_primary=row.is_primary,
@@ -207,6 +217,8 @@ def _apply(db: Session, row: BudgetContact, body: ContactIn) -> None:
     row.email = body.email
     row.phone = body.phone
     row.mobile = body.mobile
+    if body.hours is not None:
+        row.hours = body.hours
     row.url = body.url
     row.note = body.note
     row.is_primary = body.is_primary

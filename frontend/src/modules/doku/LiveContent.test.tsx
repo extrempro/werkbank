@@ -230,6 +230,7 @@ describe("Darstellung je Baustein", () => {
           function: "Störungen melden",
           topics: ["Support"],
           primary: true,
+          hours: "Mo bis Fr 8 bis 17 Uhr",
           email: "support@example.com",
           phone: "030 000000",
           href,
@@ -251,6 +252,10 @@ describe("Darstellung je Baustein", () => {
     const outside = screen.getByRole("list", { name: "Extern" });
     expect(within(outside).getByText("Störungen melden · Muster GmbH")).toBeInTheDocument();
     expect(within(outside).getByText("Hauptkontakt")).toBeInTheDocument();
+    expect(within(outside).getByText("Mo bis Fr 8 bis 17 Uhr")).toHaveTextContent(
+      "Erreichbar: Mo bis Fr 8 bis 17 Uhr",
+    );
+    expect(within(inside).queryByText(/Erreichbar/)).toBeNull();
     expect(within(outside).getByRole("link", { name: "support@example.com" })).toHaveAttribute(
       "href",
       "mailto:support@example.com",
