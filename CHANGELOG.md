@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Geändert
 
+- **IT-Bestand › Statistik:** Code in eine Funktion je Auswertung aufgeteilt (`modules/inventory/statistics.py`), ohne geändertes Verhalten; neue Tests zu Standorten, Arbeitsplätzen, Stellen, Ausmusterung, Verleih, Erneuerung und dem Abgleich mit NinjaOne und Zabbix.
 - **Dokumentation:** neuer Wegweiser durch den Code (`docs/module.md`: Module, wichtigste Dateien, Abhängigkeiten); Repository-Struktur in der Spec und Voraussetzungen in `CONTRIBUTING.md` (Python 3.14, Node.js 26) auf dem heutigen Stand.
 - Arbeitsregeln: Funktionen über 80 Zeilen aufteilen oder begründen.
 
