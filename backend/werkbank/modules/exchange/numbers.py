@@ -14,7 +14,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_DB_ID
-from werkbank.modules.racks.models import Rack, RackDevice
+from werkbank.modules.racks.models import KINDS, Rack, RackDevice, RackStack
 
 if TYPE_CHECKING:
     from werkbank.modules.exchange.netbox import Source
@@ -26,6 +26,15 @@ OTHER_NUMBER = (
     "Diesen Namen trägt in der Werkbank ein Eintrag mit einer anderen Nummer aus NetBox. Wähl die "
     "Zeile nur, wenn beide dasselbe sind."
 )
+
+
+@dataclass
+class KnownStack:
+    """Ein Stack der Werkbank: vergebene Nummern, und ob er schon einen Master hat"""
+
+    name: str
+    numbers: set[int] = field(default_factory=set)
+    master: bool = False
 
 
 @dataclass
@@ -45,6 +54,13 @@ class Known:
     serials: dict[str, str] = field(default_factory=dict)
     # Name (klein geschrieben) → Rack ohne Nummer, in dem das Gerät steht
     inside: dict[str, tuple[str, int]] = field(default_factory=dict)
+    # Name (klein geschrieben) → Art des Geräts, wie sie in der Werkbank heißt
+    kinds: dict[str, str] = field(default_factory=dict)
+    # Stacks nach Namen (klein geschrieben); dazu der Stack eines Geräts nach seinem Namen und
+    # nach seiner Nummer aus NetBox
+    stacks: dict[str, KnownStack] = field(default_factory=dict)
+    stack_of: dict[str, str] = field(default_factory=dict)
+    stack_by_number: dict[int, str] = field(default_factory=dict)
 
     def has_device(self, number: int, name: str) -> bool:
         return number in self.devices or name.casefold() in self.unnumbered
@@ -71,7 +87,32 @@ def load_known(db: Session) -> Known:
             out.loose_racks.append((rack.name, rack.room_id))
         else:
             out.racks[rack.netbox_id] = (rack.name, rack.room_id)
+    _load_stacks(db, out)
     return out
+
+
+def _load_stacks(db: Session, out: Known) -> None:
+    names = {row.id: row.name for row in db.scalars(select(RackStack))}
+    for number, name, kind, stack_id, stack_no, master in db.execute(
+        select(
+            RackDevice.netbox_id,
+            RackDevice.name,
+            RackDevice.kind,
+            RackDevice.stack_id,
+            RackDevice.stack_no,
+            RackDevice.stack_master,
+        )
+    ):
+        out.kinds[name.casefold()] = KINDS.get(kind, kind)
+        stack = names.get(stack_id or 0)
+        if stack is None:
+            continue
+        found = out.stacks.setdefault(stack.casefold(), KnownStack(stack))
+        found.numbers.add(stack_no or 0)
+        found.master |= master
+        out.stack_of[name.casefold()] = stack
+        if number is not None:
+            out.stack_by_number[number] = stack
 
 
 def number_of(text: str) -> int | None:

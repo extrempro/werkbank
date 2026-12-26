@@ -315,7 +315,8 @@ def test_everything_at_once(ex: Exchange) -> None:
     assert zones[2].endswith(";intern.example;intern;keine;;;")
     device = next(line for line in ex.lines("geraete") if ";SW-1;" in line)
     assert (
-        ";A1;Standort A, RACKTEST > Gebäude A > UG > Server;40;vorn;;;31.12.2030;;Hallo" in device
+        ";A1;Standort A, RACKTEST > Gebäude A > UG > Server;40;vorn;;;31.12.2030;;;;;Hallo"
+        in device
     )
     ports = ex.lines("anschluesse")
     assert any(line.endswith(";SW-1;5;Kupfer;vorn;Uplink;liefert;") for line in ports)
@@ -347,7 +348,7 @@ def test_change_by_ident(ex: Exchange) -> None:
     # Leere Zelle leert, fehlende Spalte lässt stehen; ausbauen über das leere Rack
     ex.apply("Gerät;Wartung bis\nSW-1;\n")
     row = next(line for line in ex.lines("geraete") if ";SW-1;" in line)
-    assert row.endswith(";40;vorn;;;;;Hallo")
+    assert row.endswith(";40;vorn;;;;;;;;Hallo")
 
 
 @pytest.mark.db

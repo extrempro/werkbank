@@ -31,7 +31,7 @@ from werkbank.modules.exchange.tables import (
     yes_no,
 )
 from werkbank.modules.network.areas import NetAccess
-from werkbank.modules.racks import catalog, devices, racks
+from werkbank.modules.racks import catalog, devices, racks, stacks
 from werkbank.modules.racks.common import (
     RACK_ROLES,
     RoomRef,
@@ -43,10 +43,12 @@ from werkbank.modules.racks.models import (
     KINDS,
     PORT_KINDS,
     SIDES,
+    STACK_NO_MAX,
     UNITS_MAX,
     Rack,
     RackDevice,
     RackModel,
+    RackStack,
 )
 from werkbank.modules.racks.poe import PoeIn
 from werkbank.modules.racks.ports import PortGroupIn, Side
@@ -362,6 +364,14 @@ RACKS = Racks()
 
 PLACE = ("Rack", "Raum", "Unterste HE", "Seite")
 SIZE = ("Art", "Höhe (HE)", "Halbe Tiefe")
+STACK = "Stack"
+STACK_NUMBER = "Stack-Nummer"
+STACK_MASTER = "Stack-Master"
+STACK_COLUMNS = (STACK, STACK_NUMBER, STACK_MASTER)
+
+
+def _stacks(ctx: Context) -> dict[int, str]:
+    return {row.id: row.name for row in ctx.db.scalars(select(RackStack))}
 
 
 class Devices(RackTable):
@@ -384,6 +394,9 @@ class Devices(RackTable):
         Column("Seriennummer", "Bei Geräten aus dem IT-Bestand leer: Sie steht dort"),
         Column("Firmware"),
         Column("Wartung bis", "Datum"),
+        Column(STACK, "Nur Switches: Name des Stacks, ein neuer entsteht dabei; leer: keiner"),
+        Column(STACK_NUMBER, f"Nummer im Stack, 0 bis {STACK_NO_MAX}", keep_empty=True),
+        Column(STACK_MASTER, "ja oder nein, höchstens einer je Stack", keep_empty=True),
         AREA,
         NOTE,
     )
@@ -392,6 +405,7 @@ class Devices(RackTable):
         rooms = _rooms(ctx)
         areas = access_for(ctx).areas
         found = {row.id: row for row in ctx.db.scalars(select(Rack))}
+        stack_names = _stacks(ctx)
         out: dict[int, Values] = {}
         query = select(RackDevice).order_by(RackDevice.name, RackDevice.id)
         for row in ctx.db.scalars(_where(query, RackDevice.id, ids)):
@@ -410,6 +424,9 @@ class Devices(RackTable):
                 "Seriennummer": row.serial,
                 "Firmware": row.firmware,
                 "Wartung bis": devices._date_text(row.maintenance_until),
+                STACK: stack_names.get(row.stack_id or 0, ""),
+                STACK_NUMBER: str(row.stack_no) if row.stack_no is not None else "",
+                STACK_MASTER: ("ja" if row.stack_master else "nein") if row.stack_id else "",
                 "Bereich": areas.get(row.area_id or 0, ""),
                 "Notiz": row.note,
             }
@@ -445,6 +462,15 @@ class Devices(RackTable):
             return room_path(find_room(ctx, text))
         if column == "Seite":
             return choice(text, SIDES, column)
+        if column == STACK:
+            # Schreibweise wie in der Werkbank, sonst sähe es nach einer Änderung aus
+            name = line(text, 80, column)
+            here = (own for own in _stacks(ctx).values() if own.lower() == name.lower())
+            return next(here, name)
+        if column == STACK_NUMBER:
+            return number(text, 0, STACK_NO_MAX, column)
+        if column == STACK_MASTER:
+            return yes_no(text, column)
         if column == "Wartung bis":
             return day(text, column) if text else ""
         if column == "Bereich":
@@ -474,8 +500,23 @@ class Devices(RackTable):
         item.values["Rack"], item.values["Raum"] = entry["Rack"], entry["Raum"]
         return rack_id
 
+    @staticmethod
+    def _prepare_stack(item: Item) -> None:
+        values = merged(item)
+        if not values.get(STACK):
+            if item.values.get(STACK_NUMBER) and not (item.before or {}).get(STACK):
+                raise RowError("Zur Nummer im Stack fehlt der Stack.")
+            item.values[STACK] = item.values[STACK_NUMBER] = item.values[STACK_MASTER] = ""
+            return
+        if not values.get(STACK_NUMBER):
+            raise RowError("Beim Stack fehlt die Nummer des Geräts.")
+        if values[STACK] != (item.before or {}).get(STACK):
+            # In einem anderen Stack ist es nicht von selbst wieder der Master
+            item.values.setdefault(STACK_MASTER, "nein")
+
     def prepare(self, ctx: Context, item: Item) -> None:
         default_area(ctx, access_for(ctx), item)
+        self._prepare_stack(item)
         if self._rack(ctx, item) is None:
             if item.values.get("Raum") and "Rack" in item.values:
                 raise RowError("Zum Raum fehlt das Rack.")
@@ -543,6 +584,14 @@ class Devices(RackTable):
         if units_value(values["Höhe (HE)"]) > units_value(old):
             # Zugleich höher und umgesetzt: Am alten Platz ist dafür vielleicht nichts frei
             steps.reverse()
+        if item.values.keys() & set(STACK_COLUMNS) and (values[STACK] or item.before):
+            member = stacks.Member(int(values[STACK_NUMBER] or 0), values[STACK_MASTER] == "ja")
+
+            def stack() -> None:
+                stacks.import_member(db, request, user, device_id, values[STACK], member)
+
+            # Heraus, bevor es eine andere Art bekommt; hinein erst danach
+            steps.insert(len(steps) if values[STACK] else 0, stack)
         for step in steps:
             step()
         if item.values.keys() & {"Firmware", "Wartung bis", "Notiz"} and any(

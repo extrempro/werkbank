@@ -42,6 +42,7 @@ from werkbank.modules.racks.devices import device_values
 from werkbank.modules.racks.models import PASSIVE, Rack, RackDevice
 from werkbank.modules.racks.places import place_text
 from werkbank.modules.racks.racks import rack_values
+from werkbank.modules.racks.stack_view import drop_empty_stacks
 
 router = APIRouter(prefix="/api/racks")
 Item = Rack | RackDevice
@@ -187,6 +188,7 @@ def _run[T: (Rack, RackDevice)](
                     f"{row.id}: {row.name}" + (f" (gelöst: {linked[:300]})" if linked else "")
                 )
                 db.delete(row)
+        drop_empty_stacks(db)
         rows = []
     for row in rows:
         if row.id not in chosen:

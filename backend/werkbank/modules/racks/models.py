@@ -50,6 +50,8 @@ UNITS_MAX = 60
 # Höheneinheiten in halben Schritten
 Half = Numeric(3, 1, asdecimal=False)
 PORTS_MAX = 96
+# Größte Nummer eines Mitglieds im Stack; manche Hersteller zählen ab 0
+STACK_NO_MAX = 255
 FIELD_TYPES: tuple[str, ...] = ("text", "datum")
 
 
@@ -154,6 +156,19 @@ class RackDevice(Base):
         CheckConstraint("unit * 2 = trunc(unit * 2)", name="unit_half"),
         CheckConstraint("side IN ('vorn', 'hinten')", name="side_known"),
         Index("uq_rack_devices_name", sql_text("lower(name)"), unique=True),
+        UniqueConstraint("stack_id", "stack_no", name="uq_rack_devices_stack_no"),
+        Index(
+            "uq_rack_devices_stack_master",
+            "stack_id",
+            unique=True,
+            postgresql_where=sql_text("stack_master"),
+        ),
+        CheckConstraint(
+            "(stack_id IS NULL) = (stack_no IS NULL)"
+            " AND (stack_id IS NOT NULL OR NOT stack_master)",
+            name="stack_complete",
+        ),
+        CheckConstraint(f"stack_no BETWEEN 0 AND {STACK_NO_MAX}", name="stack_no_range"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -190,6 +205,12 @@ class RackDevice(Base):
     )
     # Nummer aus NetBox, falls von dort geholt (exchange/numbers.py)
     netbox_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    # Switch-Stack (stacks.py): Nummer des Mitglieds, höchstens ein Master je Stack
+    stack_id: Mapped[int | None] = mapped_column(ForeignKey("rack_stacks.id", ondelete="RESTRICT"))
+    stack_no: Mapped[int | None] = mapped_column(Integer)
+    stack_master: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
     # Nur ohne Verknüpfung; sonst gilt die Seriennummer aus dem IT-Bestand
     serial: Mapped[str] = mapped_column(String(80), default="", server_default="")
     # Verwaltungsadresse; die übrigen Adressen verweisen auf das Gerät (network/device_links.py)
@@ -213,6 +234,18 @@ class RackDevice(Base):
     updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
+
+
+class RackStack(Base):
+    """Switches, die zusammen wie einer arbeiten. Jeder bleibt ein eigenes Gerät mit eigenem Platz;
+    ein Stack ohne Mitglieder verschwindet."""
+
+    __tablename__ = "rack_stacks"
+    __table_args__ = (Index("uq_rack_stacks_name", sql_text("lower(name)"), unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class RackPortGroup(Base):

@@ -58,12 +58,22 @@ def _config(db: Session, settings: Settings) -> NetboxConfig:
     return loaded[0]
 
 
+class StackHit(BaseModel):
+    """Stack (Virtual Chassis), zu dem ein Treffer gehört"""
+
+    id: int
+    name: str
+    # Zahl seiner Geräte; 0: unbekannt
+    count: int
+
+
 class HitOut(BaseModel):
     id: int
     label: str
     detail: str
     # Gibt es in der Werkbank schon; bei Geräten ohne Nummer aus NetBox zählt der Name
     taken: bool
+    stack: StackHit | None = None
 
 
 class HitsOut(BaseModel):
@@ -105,6 +115,9 @@ def find(
                 detail=hit.detail,
                 taken=(art == "geraete" and known.has_device(hit.id, hit.label))
                 or (art == "racks" and hit.id in known.racks),
+                stack=StackHit(id=hit.stack[0], name=hit.stack[1], count=hit.stack[2])
+                if hit.stack
+                else None,
             )
             for hit in hits
         ],
@@ -117,6 +130,8 @@ class FetchIn(BaseModel):
     ids: list[DbId] = Field(default_factory=list, max_length=IDS_MAX)
     # Ohne Geräte und Racks, die ihre Nummer aus NetBox schon haben
     only_new: bool = False
+    # Bei Geräten: die übrigen Geräte ihrer Stacks auch
+    whole_stacks: bool = False
 
     @model_validator(mode="after")
     def _chosen(self) -> Self:
@@ -161,11 +176,22 @@ def load(
     details: dict[str, object] = {"art": body.art, "gewaehlt": len(body.ids)}
     if body.only_new:
         details["nur_neue"] = True
+    if body.whole_stacks:
+        details["ganze_stacks"] = True
     try:
         # Wer in der Werkbank keine Adressen lesen darf, bekommt auch hier keine
         netz = user.has_any_role(*NETZ_ROLES)
         ids = sorted(set(body.ids))
-        result = fetch(get, config, body.art, ids, known, addresses=netz, only_new=body.only_new)
+        result = fetch(
+            get,
+            config,
+            body.art,
+            ids,
+            known,
+            addresses=netz,
+            only_new=body.only_new,
+            whole_stacks=body.whole_stacks,
+        )
         details["listen"] = result.counts
     except NetboxError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
