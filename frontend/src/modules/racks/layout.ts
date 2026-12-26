@@ -1,26 +1,33 @@
 import { UNITS_MAX, type Mounted, type PortGroup, type Side } from "./api";
 
+/** Was die Zeichnung von einem eingebauten Gerät wissen muss */
+export type Placed = Pick<Mounted, "name" | "unit" | "units" | "side" | "half_depth">;
+
 /** Ein Abschnitt der Rackansicht, von oben nach unten: Gerät oder zusammenhängend frei. */
-export interface Slot {
+export interface Slot<D extends Placed = Mounted> {
   /** unterste Höheneinheit; 12,5 heißt: ab der oberen Hälfte von HE 12 */
   from: number;
   /** Höhe in Höheneinheiten, in halben Schritten */
   units: number;
-  device: Mounted | null;
+  device: D | null;
   /** Auf der anderen Seite sitzt ein Gerät halber Tiefe; hier passt noch eins davon */
   behind: string | null;
 }
 
-const covers = (device: Mounted, unit: number) =>
+const covers = (device: Placed, unit: number) =>
   unit >= device.unit && unit < device.unit + device.units;
 
 /** Ist das Gerät von dieser Seite zu sehen? Ganze Tiefe reicht bis zur anderen Seite. */
-export const visibleFrom = (device: Mounted, side: Side) =>
+export const visibleFrom = (device: Placed, side: Side) =>
   device.side === side || !device.half_depth;
 
 /** Abschnitte eines Racks von einer Seite; freie Höheneinheiten nebeneinander gehören zusammen. */
-export function slotsOf(units: number, devices: readonly Mounted[], side: Side): Slot[] {
-  const slots: Slot[] = [];
+export function slotsOf<D extends Placed>(
+  units: number,
+  devices: readonly D[],
+  side: Side,
+): Slot<D>[] {
+  const slots: Slot<D>[] = [];
   for (let unit = units + 0.5; unit >= 1; unit -= 0.5) {
     const device = devices.find((entry) => visibleFrom(entry, side) && covers(entry, unit));
     if (device) {

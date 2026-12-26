@@ -3,17 +3,20 @@ import {
   test,
   type APIRequestContext,
   type Browser,
+  type Locator,
   type WebSocketRoute,
   type Page,
 } from "@playwright/test";
 import {
   BASE_URL,
+  expectControlsApart,
   expectNoA11yViolations,
   isPhone,
   loginAs,
   personId,
   pickChoice,
 } from "./helpers";
+import { cleanUp, ownRoom } from "./raeume";
 
 // Dokumentation (Phase D1): Arbeitsbereich, Seite anlegen und schreiben (automatisch gespeichert),
 // Bausteine, Versionen, eigene Rechte, Sperren, Papierkorb und Verwaltung.
@@ -1509,4 +1512,166 @@ test("Doku: Verweis auf einen DNS-Eintrag, Live-Baustein „DNS-Zone“ und Rüc
   ).toBeVisible();
   await expectNoA11yViolations(page);
   await editor.delete(`/api/netz/zones/${zoneId}`, { headers: HEADERS });
+});
+
+test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“ und „Netz“", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  // Eigene Namen: racks.spec.ts räumt alles mit dem vollen Namen des Profils weg
+  const tag = `Doku-${testInfo.project.name.slice(0, 3)}`;
+  const s = await setup(browser, stamp);
+  const roles = [
+    "Doku.Nutzer",
+    ...["Racks", "Netz"].flatMap((area) =>
+      ["Reader", "Editor", "Admin"].map((level) => `${area}.${level}`),
+    ),
+  ];
+  await loginAs(page, [...roles, "Bestand.Reader", "Bestand.Editor"], s.editor);
+  await cleanUp(page, tag);
+  const floor = await ownRoom(page, tag);
+  const detail = (await (
+    await page.request.get(`/api/inventory/floors/${floor}`)
+  ).json()) as { rooms: { id: number; name: string }[] };
+  const room = detail.rooms[0];
+  await page.request.put(`/api/inventory/rooms/${room.id}`, {
+    data: { name: room.name, x: 10, y: 10, w: 30, h: 30, kind: "serverraum" },
+    headers: HEADERS,
+  });
+  const create = async (path: string, data: unknown) => {
+    const response = await page.request.post(path, { data, headers: HEADERS });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return ((await response.json()) as { id: number }).id;
+  };
+  const rack = await create("/api/racks/rack", {
+    room_id: room.id,
+    name: `Rack ${tag}`,
+    units: 24,
+  });
+  const models = (
+    (await (await page.request.get("/api/racks/modelle")).json()) as {
+      models: { id: number; kind: string }[];
+    }
+  ).models;
+  const device = await create("/api/racks/geraete", {
+    name: `Switch ${tag}`,
+    model_id: models.find((model) => model.kind === "switch")!.id,
+    place: { rack_id: rack, unit: 20 },
+  });
+  // Je Profil ein eigenes Netz; Reste eines früheren Laufs vorher weg
+  const third = { des: 1, tab: 2 }[testInfo.project.name.slice(0, 3)] ?? 3;
+  const cidr = `10.99.${third}.0/28`;
+  const nets = (await (await page.request.get("/api/netz/netze")).json()) as {
+    subnets: { id: number; cidr: string }[];
+  };
+  for (const old of nets.subnets.filter((entry) => entry.cidr === cidr)) {
+    await page.request.delete(`/api/netz/netze/${old.id}`, {
+      headers: HEADERS,
+    });
+  }
+  const subnet = await create("/api/netz/netze", {
+    cidr,
+    name: `Netz ${tag}`,
+    vlan: 20,
+  });
+  for (const [last, name, purpose] of [
+    [1, "gateway", ""],
+    [2, "backup", "Backup"],
+  ] as const) {
+    await create(`/api/netz/netze/${subnet}/adressen`, {
+      address: `10.99.${third}.${last}`,
+      name,
+      purpose,
+      kind: name === "gateway" ? "gateway" : "vergeben",
+    });
+  }
+  const pageId = (
+    (await (
+      await page.request.post("/api/doku/pages", {
+        data: { space_id: s.spaceId, title: `Technikraum ${stamp}` },
+        headers: HEADERS,
+      })
+    ).json()) as { id: string }
+  ).id;
+
+  await page.goto(`/doku/seite/${pageId}`);
+  await expect(
+    page.getByText("Live · wird automatisch gespeichert"),
+  ).toBeVisible({ timeout: 10_000 });
+  const content = page.getByRole("textbox", { name: "Inhalt der Seite" });
+  const insert = async (
+    kind: string,
+    fill: (form: Locator) => Promise<void>,
+  ) => {
+    await content.locator("> p").last().click();
+    await content.press("/");
+    const blocks = page.getByRole("combobox", { name: "Baustein suchen" });
+    await blocks.fill("Live");
+    await blocks.press("Enter");
+    const form = page.getByRole("form", { name: "Live-Baustein einfügen" });
+    await form.getByRole("radio", { name: kind, exact: true }).check();
+    await fill(form);
+    await expect(
+      form.getByRole("region", { name: `Live-Baustein: ${kind}` }),
+    ).toContainText("Live · Stand");
+    await expectNoA11yViolations(page);
+    await form.getByRole("button", { name: "Einfügen" }).click();
+    return page.getByRole("region", { name: `Live-Baustein: ${kind}` });
+  };
+
+  const card = await insert("Gerätekarte", (form) =>
+    pickChoice(form, "Gerät", `Switch ${tag}`),
+  );
+  await expect(card).toContainText(`Rack ${tag}, HE 20`);
+  await expect(
+    card.getByRole("link", { name: "Gerät öffnen" }),
+  ).toHaveAttribute("href", `/bestand/racks/geraete/${device}`);
+
+  const drawing = await insert("Rackansicht", async (form) => {
+    await pickChoice(form, "Rack", `Rack ${tag}`);
+    await form
+      .getByRole("group", { name: "Zuerst zu sehen" })
+      .getByRole("button", { name: "Hinten" })
+      .click();
+  });
+  await expect(drawing).toContainText("24 HE, davon 23 frei");
+  await expect(
+    drawing.getByRole("list", { name: `Rack ${tag} von hinten` }),
+  ).toBeVisible();
+  await drawing.getByRole("button", { name: "Vorn" }).click();
+  await expect(
+    drawing.getByRole("list", { name: `Rack ${tag} von vorn` }),
+  ).toContainText("HE 1 bis 19 frei");
+
+  const net = await insert("Netz", async (form) => {
+    await pickChoice(form, "Netz", `Netz ${tag}`);
+    await form.getByLabel("Zweck").selectOption("Backup");
+  });
+  await expect(net).toContainText("12 frei");
+  await expect(net.getByRole("link", { name: "backup" })).toBeVisible();
+  await expect(net.getByRole("link", { name: "gateway" })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Ohne Rechte in „Racks & Kabel“ und „Netz“ bleibt nur der Hinweis
+  await expect
+    .poll(
+      async () =>
+        (
+          await (await page.request.get(`/api/doku/pages/${pageId}`)).text()
+        ).split('"liveBlock"').length - 1,
+      { timeout: 15_000 },
+    )
+    .toBe(3);
+  await loginAs(page, ["Doku.Nutzer"], s.editor);
+  await page.goto(`/doku/seite/${pageId}`);
+  await expect(
+    page.getByText("Du hast keine Rechte für diesen Bereich."),
+  ).toHaveCount(3);
+  await expect(page.getByText("backup", { exact: true })).toHaveCount(0);
+
+  await loginAs(page, roles, s.editor);
+  await page.request.delete(`/api/netz/netze/${subnet}`, { headers: HEADERS });
+  await cleanUp(page, tag);
 });

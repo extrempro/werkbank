@@ -3874,7 +3874,23 @@ export const AREAS: readonly Area[] = [
                     "DNS-Zone",
                     "Einträge einer Zone mit dem Stand aus dem DNS-Abgleich, optional nur ein Typ (z. B. TXT) oder Namen mit einem Stichwort; sehen kann das nur, wer für Netz „Lesen“ hat",
                   ],
+                  [
+                    "Gerätekarte",
+                    "Ein Gerät aus den Racks mit Standort, Platz, Stack, Modell, Firmware, Wartung und zuständiger Abteilung; die Verwaltungsadresse steht nur dabei, wenn du für Netz „Lesen“ hast",
+                  ],
+                  [
+                    "Rackansicht",
+                    "Ein Rack von vorn oder hinten, umschaltbar im Baustein. Freie Bereiche von mehr als zwei Höheneinheiten sind zu einer Zeile zusammengeschoben",
+                  ],
+                  [
+                    "Netz",
+                    "Freie und vergebene Adressen eines internen Netzes, optional nur ein Zweck (z. B. Verwaltung)",
+                  ],
                 ],
+              },
+              {
+                kind: "text",
+                text: "Gerätekarte und Rackansicht sehen nur Personen mit „Lesen“ für Racks & Kabel, den Baustein „Netz“ nur mit „Lesen“ für Netz.",
               },
               {
                 kind: "text",

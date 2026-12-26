@@ -7,6 +7,8 @@ const answer = vi.fn<(attrs: LiveAttrs) => Partial<LiveData> | null>();
 
 beforeEach(() => {
   answer.mockReset();
+  // Ohne Zwischenablage zeigt CopyButton keinen Knopf
+  vi.stubGlobal("navigator", { ...window.navigator, clipboard: { writeText: vi.fn() } });
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_url: string, init?: RequestInit) => {
@@ -254,5 +256,176 @@ describe("Darstellung je Baustein", () => {
       "mailto:support@example.com",
     );
     expect(screen.getByText("Stelle unbesetzt: S-15 Vertretung")).toBeInTheDocument();
+  });
+
+  const device = {
+    place: {
+      room: "Technikraum",
+      path: "Haus 1 › Gebäude A › EG",
+      rack: "Rack 1",
+      unit: 23,
+      units: 1,
+      side: "vorn" as const,
+      href: "/bestand/racks/raum/5?geraet=7",
+    },
+    address: "10.0.20.9",
+    stack: { name: "Stack 1", number: 1, master: true, others: ["Switch 10"] },
+    model: "Beispielmodell 48",
+    firmware: "1.2.3",
+    firmware_on: "2026-12-02",
+    maintenance_until: "2028-12-31",
+    responsible: "IT",
+  };
+
+  it("Gerätekarte: Angaben mit Link zum Platz; Leeres entfällt", async () => {
+    answer.mockReturnValue({ total: 1, title: "Switch 9 · Switch", href: "/x", device });
+    const { unmount } = render(<LiveBlockContent attrs={{ kind: "geraet", device: 7 }} />);
+    expect(await screen.findByRole("link", { name: "Rack 1, HE 23" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/raum/5?geraet=7",
+    );
+    expect(screen.getByText("Nummer 1, Master, mit Switch 10")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Verwaltungsadresse kopieren" })).toBeInTheDocument();
+    expect(screen.getByText("31.12.2028")).toBeInTheDocument();
+    // Keine Liste, also auch keine Zahl der Treffer
+    expect(screen.queryByText("0 von 1")).toBeNull();
+    unmount();
+
+    answer.mockReturnValue({
+      device: { ...device, place: null, address: "", stack: null, firmware: "", model: "" },
+    });
+    render(<LiveBlockContent attrs={{ kind: "geraet", device: 8 }} />);
+    expect(await screen.findByText("nicht eingebaut")).toBeInTheDocument();
+    for (const name of ["Platz", "Verwaltungsadresse", "Stack", "Firmware", "Modell"]) {
+      expect(screen.queryByText(name)).toBeNull();
+    }
+  });
+
+  it("Rackansicht: große Lücken in einer Zeile, Seite umschalten", async () => {
+    const mounted = (id: number, name: string, unit: number, units: number, more = {}) => ({
+      id,
+      name,
+      kind: "server",
+      kind_text: "Server",
+      unit,
+      units,
+      side: "vorn" as const,
+      half_depth: false,
+      stack: "",
+      ...more,
+    });
+    answer.mockReturnValue({
+      rack: {
+        name: "Rack 1",
+        units: 12,
+        free: 6.5,
+        devices: [
+          mounted(1, "Switch 9", 12, 1, {
+            kind: "switch",
+            kind_text: "Switch",
+            stack: "Stack · 1",
+          }),
+          mounted(2, "Speicher", 9.5, 1.5),
+          mounted(3, "Leiste", 3, 1, { kind: "leiste", side: "hinten", half_depth: true }),
+          mounted(4, "Server 1", 1, 2),
+        ],
+      },
+    });
+    render(<LiveBlockContent attrs={{ kind: "rack", rack: 4 }} />);
+    const front = await screen.findByRole("list", { name: "Rack 1 von vorn, von oben nach unten" });
+    expect(screen.getByText("12 HE, davon 6,5 frei")).toBeInTheDocument();
+    expect(
+      within(front)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Switch 9Stack · 1Switch, HE 12",
+      "HE 11 frei",
+      "SpeicherServer, HE 9,5 bis 10 (1,5 HE)",
+      "HE 4 bis 9 (5,5 HE) frei",
+      "HE 3 frei, hinten Leiste",
+      "Server 1Server, HE 1 bis 2",
+    ]);
+    // Jede Höheneinheit einmal am Rand, die Lücke als eine Zeile
+    const numbers = front.parentElement!.querySelectorAll(".live-rack-units");
+    expect([...numbers].map((entry) => entry.textContent)).toEqual([
+      "12",
+      "11",
+      "109",
+      "⋮",
+      "3",
+      "21",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Hinten" }));
+    const back = screen.getByRole("list", { name: "Rack 1 von hinten, von oben nach unten" });
+    expect(within(back).getByRole("link", { name: /^Leiste/ })).toHaveAttribute(
+      "href",
+      "/bestand/racks/geraete/3",
+    );
+    expect(within(back).getAllByText("Rückseite")).toHaveLength(3);
+  });
+
+  it("Rackansicht: beginnt mit der eingestellten Seite, leeres Rack mit Satz", async () => {
+    const rack = { name: "Rack 1", units: 12, free: 12, devices: [] };
+    answer.mockReturnValue({ rack });
+    const { unmount } = render(<LiveBlockContent attrs={{ kind: "rack", rack: 4 }} />);
+    expect(
+      await screen.findByText("In diesem Rack ist noch nichts eingebaut."),
+    ).toBeInTheDocument();
+    unmount();
+    const server = { id: 1, name: "S", kind: "server", kind_text: "Server", unit: 1, units: 1 };
+    answer.mockReturnValue({
+      rack: { ...rack, devices: [{ ...server, side: "vorn", half_depth: true, stack: "" }] },
+    });
+    render(<LiveBlockContent attrs={{ kind: "rack", rack: 4, side: "hinten" }} />);
+    expect(await screen.findByRole("button", { name: "Hinten" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByRole("link", { name: /^S/ })).toBeNull();
+  });
+
+  it("Netz: Zahlen, DHCP und Adressen; bei sehr großen Netzen nur die vergebenen", async () => {
+    const subnet = {
+      cidr: "10.0.20.0/24",
+      usable: 254,
+      used: 1,
+      free: 153,
+      dhcp: 100,
+      dhcp_from: "10.0.20.100",
+      dhcp_to: "10.0.20.199",
+    };
+    const rows = [
+      {
+        number: "10.0.20.1",
+        title: "firewall-1",
+        status: "Gateway",
+        state: "gateway",
+        who: "",
+        href: "/bestand/netz/netze/4?auswahl=10.0.20.1",
+      },
+    ];
+    answer.mockReturnValue({ rows, subnet });
+    const { unmount } = render(<LiveBlockContent attrs={{ kind: "netz", subnet: 4 }} />);
+    expect(await screen.findByRole("link", { name: "firewall-1" })).toHaveAttribute(
+      "href",
+      "/bestand/netz/netze/4?auswahl=10.0.20.1",
+    );
+    expect(screen.getByText("von 254 Adressen")).toBeInTheDocument();
+    expect(screen.getByText("100 für DHCP (10.0.20.100 bis 10.0.20.199)")).toBeInTheDocument();
+    expect(screen.getByText("Gateway")).toHaveClass("pill-info");
+    expect(screen.getByRole("button", { name: "10.0.20.1 kopieren" })).toBeInTheDocument();
+    unmount();
+
+    answer.mockReturnValue({
+      rows: [],
+      subnet: { ...subnet, cidr: "fd00::/64", usable: 2 ** 64, free: 2 ** 64, dhcp: 0, used: 0 },
+    });
+    render(<LiveBlockContent attrs={{ kind: "netz", subnet: 5 }} />);
+    expect(await screen.findByText("0 vergeben")).toBeInTheDocument();
+    expect(screen.queryByText(/frei/)).toBeNull();
+    expect(
+      screen.getByText("In diesem Netz ist noch keine passende Adresse vergeben."),
+    ).toBeInTheDocument();
   });
 });

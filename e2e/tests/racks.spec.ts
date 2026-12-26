@@ -1,6 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import {
-  BASE_URL,
   chooseStatus,
   chooseView,
   confirmDialog,
@@ -9,103 +8,12 @@ import {
   loginAs,
   openPage,
 } from "./helpers";
-
-const headers = { Origin: new URL(BASE_URL).origin };
+import { cleanUp, headers, ownRoom, post, type Named } from "./raeume";
 
 /** Stufe „Verwalten“: pflegt auch dann alles, wenn es schon Bereiche gibt */
 const MANAGE = ["Racks.Reader", "Racks.Editor", "Racks.Admin"];
 /** Dazu der Bestand, um Räume zu kennzeichnen */
 const ALL = [...MANAGE, "Bestand.Reader", "Bestand.Editor"];
-
-interface Named {
-  id: number;
-  name: string;
-}
-interface City extends Named {
-  sites: (Named & {
-    sections: (Named & { floors: Named[] })[];
-  })[];
-}
-
-async function post(page: Page, path: string, data: unknown) {
-  const response = await page.request.post(path, { headers, data });
-  expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
-}
-
-/** Reste eines früheren Laufs entfernen: Strecken, Geräte, Racks (je Profil eigene Namen). */
-async function cleanUp(page: Page, tag: string) {
-  const runs = (await (
-    await page.request.get("/api/racks/strecken")
-  ).json()) as { runs: Named[] };
-  for (const run of runs.runs.filter((entry) => entry.name.includes(tag))) {
-    await page.request.delete(`/api/racks/strecken/${run.id}`, { headers });
-  }
-  const devices = (await (
-    await page.request.get("/api/racks/geraete")
-  ).json()) as { devices: Named[] };
-  for (const device of devices.devices.filter((entry) =>
-    entry.name.includes(tag),
-  )) {
-    await page.request.delete(`/api/racks/geraete/${device.id}`, { headers });
-  }
-  const racks = (await (await page.request.get("/api/racks")).json()) as {
-    racks: Named[];
-  };
-  for (const rack of racks.racks.filter((entry) => entry.name.includes(tag))) {
-    await page.request.delete(`/api/racks/rack/${rack.id}`, { headers });
-  }
-}
-
-/** Eine Etage mit Räumen, je Profil eine eigene Stadt; liefert die Etage. */
-async function ownRoom(
-  page: Page,
-  tag: string,
-  names = [`Technik ${tag}`],
-): Promise<number> {
-  const city = `Rackstadt ${tag}`;
-  const find = async () => {
-    const tree = (await (
-      await page.request.get("/api/inventory/locations")
-    ).json()) as { cities: City[] };
-    return tree.cities.find((entry) => entry.name === city);
-  };
-  if (!(await find()))
-    await post(page, "/api/inventory/cities", { name: city });
-  if (!(await find())!.sites.length)
-    await post(page, "/api/inventory/sites", {
-      name: "Gebäude A",
-      city_id: (await find())!.id,
-    });
-  if (!(await find())!.sites[0].sections.length)
-    await post(page, "/api/inventory/sections", {
-      name: "Haupthaus",
-      site_id: (await find())!.sites[0].id,
-    });
-  if (!(await find())!.sites[0].sections[0].floors.length)
-    await post(page, "/api/inventory/floors", {
-      name: "Erdgeschoss",
-      section_id: (await find())!.sites[0].sections[0].id,
-      position: 0,
-    });
-  const floor = (await find())!.sites[0].sections[0].floors[0].id;
-  const detail = (await (
-    await page.request.get(`/api/inventory/floors/${floor}`)
-  ).json()) as { rooms: Named[] };
-  for (const room of detail.rooms) {
-    await page.request.delete(`/api/inventory/rooms/${room.id}`, { headers });
-  }
-  for (const [index, name] of names.entries()) {
-    await post(page, `/api/inventory/floors/${floor}/rooms`, {
-      name,
-      description: "",
-      x: 10 + 40 * index,
-      y: 10,
-      w: 30,
-      h: 30,
-    });
-  }
-  return floor;
-}
 
 const tagOf = (testInfo: TestInfo) => testInfo.project.name;
 

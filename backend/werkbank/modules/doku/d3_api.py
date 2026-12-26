@@ -423,6 +423,11 @@ class LiveIn(BaseModel):
     subject: int | None = Field(default=None, gt=0, le=2_000_000_000, strict=True)
     zone: int | None = Field(default=None, gt=0, le=2_000_000_000, strict=True)
     rtype: Literal[LIVE_DNS_TYPES] | None = None  # type: ignore[valid-type]
+    device: int | None = Field(default=None, gt=0, le=2_000_000_000, strict=True)
+    rack: int | None = Field(default=None, gt=0, le=2_000_000_000, strict=True)
+    side: Literal["vorn", "hinten"] | None = None
+    subnet: int | None = Field(default=None, gt=0, le=2_000_000_000, strict=True)
+    purpose: str | None = Field(default=None, max_length=60)
 
 
 class LiveOut(BaseModel):
@@ -431,6 +436,9 @@ class LiveOut(BaseModel):
     title: str
     rows: list[dict[str, Any]] | None
     project: dict[str, Any] | None
+    device: dict[str, Any] | None
+    rack: dict[str, Any] | None
+    subnet: dict[str, Any] | None
     note: str
     total: int
     href: str
@@ -452,7 +460,7 @@ def live_block(
 @router.get("/live-bausteine/optionen")
 def live_block_options(access: AccessDep, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
     """Auswahl für die Einstellungen (Bereiche, Etagen und Räume, Arten, Projekte,
-    Zuständigkeiten)."""
+    Zuständigkeiten, Zonen, Racks, Geräte darin, Netze)."""
     return live_options(_rights(access, db, settings))
 
 

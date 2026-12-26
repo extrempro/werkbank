@@ -140,6 +140,11 @@ class Rights:
             return self.budget
         if kind in NETZ_KINDS:
             return self.netz
+        if kind in ("geraet", "rack", "netz"):
+            # Wie auf den Seiten von „Racks & Kabel“ bzw. der internen Netze
+            from werkbank.modules.doku.live_racks import may_see
+
+            return may_see(self.user, kind)
         if kind in ("laufwerk", "team", "zustaendigkeiten"):
             # Zuständigkeiten sieht nur die IT (wie im IT-Bestand)
             return self.inventory or self.software
@@ -874,6 +879,10 @@ class LiveOut:
     title: str = ""
     rows: list[dict[str, Any]] | None = None
     project: dict[str, Any] | None = None
+    # Gerätekarte, Rackansicht und Zahlen eines Netzes (live_racks.py)
+    device: dict[str, Any] | None = None
+    rack: dict[str, Any] | None = None
+    subnet: dict[str, Any] | None = None
     note: str = ""
     # Alle Treffer; `rows` zeigt höchstens LIVE_ROWS davon
     total: int = 0
@@ -884,7 +893,7 @@ class LiveOut:
         return self.__dict__.copy()
 
 
-def _int_or_none(value: object) -> int | None:
+def int_or_none(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
@@ -911,6 +920,15 @@ def live_data(rights: Rights, attrs: dict[str, Any], lookup: PersonLookup) -> Li
         return _live_responsibilities(rights, attrs, lookup)
     if kind == "dns":
         return _live_dns(rights, attrs)
+    if kind in ("geraet", "rack", "netz"):
+        from werkbank.modules.doku import live_racks
+
+        show = {
+            "geraet": live_racks.live_device,
+            "rack": live_racks.live_rack,
+            "netz": live_racks.live_subnet,
+        }
+        return show[kind](rights, attrs)
     return _live_contracts(rights, attrs)
 
 
@@ -918,7 +936,7 @@ def _live_tickets(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
     from werkbank.modules.tickets.models import OPEN_STATUSES, Ticket, TicketArea
 
     areas = rights.ticket_areas
-    area = _int_or_none(attrs.get("area"))
+    area = int_or_none(attrs.get("area"))
     if area is not None:
         areas = areas & {area}
     stmt = select(Ticket).where(Ticket.area_id.in_(areas))
@@ -968,9 +986,9 @@ def _live_devices(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
     )
 
     db = rights.db
-    room = _int_or_none(attrs.get("room"))
-    floor = _int_or_none(attrs.get("floor"))
-    hw_kind = _int_or_none(attrs.get("hwkind"))
+    room = int_or_none(attrs.get("room"))
+    floor = int_or_none(attrs.get("floor"))
+    hw_kind = int_or_none(attrs.get("hwkind"))
     rooms: set[int] | None = None
     if room is not None:
         rooms = {room}
@@ -1021,7 +1039,7 @@ def _live_devices(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
 def _live_project(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
     from werkbank.modules.projects.models import Project, ProjectTask
 
-    project_id = _int_or_none(attrs.get("project"))
+    project_id = int_or_none(attrs.get("project"))
     project = (
         rights.db.get(Project, project_id)
         if project_id and project_id in rights.project_ids
@@ -1109,7 +1127,7 @@ def _live_responsibilities(rights: Rights, attrs: dict[str, Any], lookup: Person
     IT-Budget. Notiz und Mobilnummer eines Kontakts kommen hier nie vor."""
     from werkbank.modules.responsibilities.api import _subjects
 
-    subject_id = _int_or_none(attrs.get("subject"))
+    subject_id = int_or_none(attrs.get("subject"))
     found = _subjects(rights.db, rights.user, {subject_id}) if subject_id else []
     if not found:
         return LiveOut(
@@ -1219,7 +1237,7 @@ def _live_dns(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
     from werkbank.modules.network.models import NetRecord, NetZone
     from werkbank.modules.network.service import status_by_key
 
-    zone_id = _int_or_none(attrs.get("zone"))
+    zone_id = int_or_none(attrs.get("zone"))
     zone = rights.db.get(NetZone, zone_id) if zone_id else None
     if zone is None:
         return LiveOut("dns", True, note="Keine Zone gewählt oder die Zone gibt es nicht.")
@@ -1355,7 +1373,9 @@ def live_options(rights: Rights) -> dict[str, Any]:
             ),
             key=lambda entry: str(entry["name"]).casefold(),
         )
-    return result
+    from werkbank.modules.doku.live_racks import live_choices
+
+    return {**result, **live_choices(rights)}
 
 
 # --- Rückverweise --------------------------------------------------------------------------

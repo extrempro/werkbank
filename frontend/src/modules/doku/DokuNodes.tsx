@@ -292,6 +292,9 @@ const LIVE_ORDER: readonly LiveKind[] = [
   "vertraege",
   "zustaendigkeiten",
   "dns",
+  "geraet",
+  "rack",
+  "netz",
 ];
 
 /** Bausteine, die erst mit einer Auswahl etwas zeigen */
@@ -304,6 +307,15 @@ function missingChoice(attrs: LiveAttrs): string | null {
   }
   if (attrs.kind === "dns" && !attrs.zone) {
     return "Wähle eine Zone.";
+  }
+  if (attrs.kind === "geraet" && !attrs.device) {
+    return "Wähle ein Gerät.";
+  }
+  if (attrs.kind === "rack" && !attrs.rack) {
+    return "Wähle ein Rack.";
+  }
+  if (attrs.kind === "netz" && !attrs.subnet) {
+    return "Wähle ein Netz.";
   }
   return null;
 }
@@ -330,6 +342,10 @@ export function LiveBlockForm({
   const set = (patch: Partial<LiveAttrs>) => setAttrs({ ...attrs, ...patch });
   const number = (value: string) => (value ? Number(value) : null);
   const floor = options?.floors.find((entry) => entry.id === attrs.floor);
+  // Zwecke des gewählten Netzes; ein gewählter bleibt wählbar, auch wenn ihn keine Adresse mehr hat
+  const known = options?.subnets?.find((entry) => entry.id === attrs.subnet)?.purposes ?? [];
+  const purposes =
+    attrs.purpose && !known.includes(attrs.purpose) ? [attrs.purpose, ...known] : known;
   // Vorschau in Echtzeit: kurz nach der letzten Änderung neu laden (nicht bei jedem Tastendruck)
   const [preview, setPreview] = useState<LiveAttrs | null>(null);
   useEffect(() => {
@@ -512,6 +528,73 @@ export function LiveBlockForm({
           </div>
         </>
       )}
+      {attrs.kind === "geraet" && (
+        <ListChoice
+          compact
+          label="Gerät"
+          required
+          unit="Geräte"
+          placeholder="Name des Geräts …"
+          options={(options?.devices ?? []).map((entry) => ({ id: entry.id, label: entry.name }))}
+          value={attrs.device ? String(attrs.device) : ""}
+          onChange={(value) => set({ device: number(value) })}
+        />
+      )}
+      {attrs.kind === "rack" && (
+        <>
+          <ListChoice
+            compact
+            label="Rack"
+            required
+            unit="Racks"
+            placeholder="Name des Racks …"
+            options={(options?.racks ?? []).map((entry) => ({ id: entry.id, label: entry.name }))}
+            value={attrs.rack ? String(attrs.rack) : ""}
+            onChange={(value) => set({ rack: number(value) })}
+          />
+          <Segmented
+            label="Zuerst zu sehen"
+            value={attrs.side ?? "vorn"}
+            options={[
+              { value: "vorn", label: "Vorn" },
+              { value: "hinten", label: "Hinten" },
+            ]}
+            onChange={(side) => set({ side })}
+          />
+        </>
+      )}
+      {attrs.kind === "netz" && (
+        <>
+          <ListChoice
+            compact
+            label="Netz"
+            required
+            unit="Netze"
+            placeholder="Name oder Adresse des Netzes …"
+            options={(options?.subnets ?? []).map((entry) => ({ id: entry.id, label: entry.name }))}
+            value={attrs.subnet ? String(attrs.subnet) : ""}
+            onChange={(value) => set({ subnet: number(value), purpose: null })}
+          />
+          {(purposes.length > 0 || attrs.purpose) && (
+            <Field label="Zweck">
+              {(control) => (
+                <select
+                  {...control}
+                  value={attrs.purpose ?? ""}
+                  onChange={(e) => set({ purpose: e.target.value || null })}
+                >
+                  <option value="">alle Adressen</option>
+                  {purposes.map((purpose) => (
+                    <option key={purpose} value={purpose}>
+                      {purpose}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
+        </>
+      )}
       {attrs.kind === "vertraege" && (
         <Segmented
           label="Zeitraum"
@@ -534,10 +617,9 @@ export function LiveBlockForm({
         ) : (
           <p className="small doku-live-empty">
             {attrs.kind === "zustaendigkeiten"
-              ? "Wähle einen Eintrag, dann erscheint die Vorschau."
-              : attrs.kind === "dns"
-                ? "Wähle eine Zone, dann erscheint die Vorschau."
-                : "Wähle ein Projekt, dann erscheint die Vorschau."}
+              ? "Wähle einen Eintrag"
+              : missingChoice(attrs)?.slice(0, -1)}
+            , dann erscheint die Vorschau.
           </p>
         )}
       </div>
@@ -592,6 +674,11 @@ function LiveView({ node, editor, updateAttributes, deleteNode }: ReactNodeViewP
                 subject: null,
                 zone: null,
                 rtype: null,
+                device: null,
+                rack: null,
+                side: null,
+                subnet: null,
+                purpose: null,
                 ...next,
               });
               setEditing(false);
@@ -625,6 +712,11 @@ export const LiveBlock = Node.create({
       subject: plain,
       zone: plain,
       rtype: plain,
+      device: plain,
+      rack: plain,
+      side: plain,
+      subnet: plain,
+      purpose: plain,
     };
   },
   parseHTML() {
