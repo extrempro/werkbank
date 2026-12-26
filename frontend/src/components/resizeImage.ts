@@ -2,6 +2,8 @@
 
 export interface SmallImage {
   data: Blob;
+  width: number;
+  height: number;
   /** als data:-Adresse zum Ansehen, blob:-Adressen lässt die Anwendung nicht zu */
   preview: string;
 }
@@ -41,5 +43,10 @@ export async function resizeImage(file: File, max: number): Promise<SmallImage> 
   if (!data) {
     throw new Error("Nicht umwandelbar");
   }
-  return { data, preview: await asDataUrl(data) };
+  return {
+    data,
+    width: canvas.width,
+    height: canvas.height,
+    preview: await asDataUrl(data),
+  };
 }

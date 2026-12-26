@@ -1,10 +1,12 @@
 """Freiwillige Fotos je Modell: Rechte, Prüfung am Inhalt, Zuordnung zu Geräten und Verlauf."""
 
+import asyncio
 import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -19,6 +21,7 @@ from tests.test_racks import ADMIN, EDITOR, PREFIX, READER, World, _clean
 from werkbank.core.models import AuditLog
 from werkbank.modules.inventory.models import InventoryMaker, InventoryModel
 from werkbank.modules.racks import photos
+from werkbank.modules.racks.common import lock_racks
 from werkbank.modules.racks.models import RackDevice, RackModel, RackModelPhoto
 
 pytestmark = pytest.mark.db
@@ -150,6 +153,28 @@ def test_which_device_shows_which_photo(world: Pictures) -> None:
     world.send("delete", f"/modelle/{model}")
     assert world.of_device(named) == NONE
     assert world.db.scalar(select(func.count()).select_from(RackModelPhoto)) == 0
+
+
+def test_waiting_for_the_lock_blocks_nobody(world: Pictures) -> None:
+    """Der Server läuft in einer Schleife: Wer dort auf die Sperre wartet, hält alle auf."""
+    world.login(ADMIN)
+    model = world.new_model()
+    app, base = world.client.app, str(world.client.base_url)
+    headers = {**HEADERS, "Cookie": "; ".join(f"{k}={v}" for k, v in world.client.cookies.items())}
+    path = f"/api/racks/modelle/{model}/foto/vorn"
+
+    async def run() -> tuple[int, bool, int]:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url=base, headers=headers) as client:
+            upload = asyncio.create_task(client.put(path, content=png(800, 80)))
+            await asyncio.sleep(0.5)
+            other = await client.get("/health")
+            waiting = not upload.done()
+            await asyncio.to_thread(world.db.rollback)
+            return other.status_code, waiting, (await upload).status_code
+
+    lock_racks(world.db)
+    assert asyncio.run(run()) == (200, True, 200)
 
 
 def test_migration_up_and_down(migrated_db: None) -> None:

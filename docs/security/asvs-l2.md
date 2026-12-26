@@ -751,6 +751,23 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.340.0: Fotos je Rack-Modell)
+
+Neu: Wer „Racks & Kabel“ verwaltet, lädt je Modell freiwillig ein Foto von vorn und eins von hinten hoch. Berührte sicherheitskritische Pfade: `main.py` (neuer Router), Migration 0176, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und im Browser gegen eine Testinstanz mit erfundenen Daten.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P318 | Das Hochladen wartete in der Ereignisschleife auf die Sperre der Racks; solange antwortete der Server niemandem, bei mehreren zugleich bis zu 30 Sekunden (V2.4, V15.2). | hoch | ✅ vor dem Merge behoben: Prüfen und Speichern laufen im Threadpool; `test_waiting_for_the_lock_blocks_nobody` |
+| P319 | Wer speicherte, während der Browser das Bild noch verkleinerte, verlor es ohne Hinweis (V2.3). | mittel | ✅ vor dem Merge behoben: Speichern wartet, mit Anzeige; Test in `photos.test.tsx` |
+| P320 | Bei zwei schnell nacheinander gewählten Dateien konnte die erste gewinnen (V2.3). | mittel | ✅ vor dem Merge behoben: nur die letzte Wahl gilt; Test |
+| P321 | Ein inzwischen von jemand anderem entferntes Foto ließ sich nicht „entfernen“, das Fenster hing fest (V2.3). | niedrig | ✅ vor dem Merge behoben; Test |
+| P322 | Nach einem Fehler bei nur einem Foto war nicht zu sehen, was schon gespeichert ist; zu schmale Bilder fielen erst danach auf (V2.2). | niedrig | ✅ vor dem Merge behoben: Fenster wechselt auf „bearbeiten“, Maße prüft auch der Browser; Test |
+| P323 | Beim Löschen und Umbenennen eines Modells fehlte der Hinweis, dass Geräte ihre Fotos verlieren. | niedrig | ✅ vor dem Merge behoben |
+| P324 | „Foto entfernen“ verlor den Tastaturfokus. | niedrig | ✅ vor dem Merge behoben; Test |
+| P325 | Beschädigte Bilder mit gültigem Kopf werden angenommen, und Zusatzangaben entfernt nur der Browser, nicht der Server. | Info | Bewusst so: nur wer verwaltet, und nur an der Oberfläche vorbei; ausgeliefert wird mit `nosniff` und Sandbox. Lässt sich ein Foto nicht zeigen, bleibt im Rack die Zeichnung |
+
+Ohne Fund geprüft: Rechte je Rolle und ohne Anmeldung, CSRF, SVG, HTML und angehängter Code, extreme Maße, Größengrenze auch ohne Längenangabe, langsame Uploads, gleichzeitiges Ersetzen und Löschen, Service Worker ohne Bilder, Listen mit 300 Fotos (Bilddaten werden dort nicht geladen). Nicht geprüft: Safari, Firefox, echte Handys, Screenreader.
+
 ## Nachprüfung vom 26.12.2026 (0.339.0: IP-Adressen am Rack-Gerät)
 
 Neu: Interne und öffentliche Adressen gehören auf Wunsch zu einem Rack-Gerät und Anschluss, interne bekommen einen freien Zweck; Import, Export und die Übernahme aus NetBox kennen beides. Berührte sicherheitskritische Pfade: `main.py` (neuer Router), Migration 0175, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen in zehn Rollenkombinationen und mit Bereichen gegen eine Testinstanz mit erfundenen Daten und nachgebildeter NetBox.

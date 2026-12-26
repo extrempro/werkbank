@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import type { PointerEvent } from "react";
+import { useState, type PointerEvent } from "react";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { devicePath, type Mounted, type Photo, type RackView, type Side } from "./api";
@@ -45,6 +45,8 @@ export function RackDrawing({
   onGrab?: (event: PointerEvent<HTMLElement>, device: Mounted) => void;
 }) {
   const { rack, devices } = view;
+  // Lässt sich ein Bild nicht zeigen, bleibt es bei der gezeichneten Fläche
+  const [broken, setBroken] = useState<readonly string[]>([]);
   const slots = slotsOf(rack.units, devices, side);
   const split = new Set(slots.filter((slot) => slot.units === 0.5).map((s) => Math.floor(s.from)));
   const rows = {
@@ -90,7 +92,8 @@ export function RackDrawing({
             const { device } = slot;
             if (device) {
               const back = device.side !== side;
-              const photo = photos ? device.photos[back ? "hinten" : "vorn"] : null;
+              const image = photos ? device.photos[back ? "hinten" : "vorn"] : null;
+              const photo = image && !broken.includes(image.url) ? image : null;
               const own = device.can_edit && onGrab !== undefined;
               return (
                 <li
@@ -116,6 +119,7 @@ export function RackDrawing({
                         src={photo.url}
                         alt=""
                         draggable={false}
+                        onError={() => setBroken((current) => [...current, photo.url])}
                       />
                     )}
                     {own && (

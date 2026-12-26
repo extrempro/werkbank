@@ -27777,6 +27777,14 @@ button.net-tile:hover {
   padding: 0;
 }
 
+.model-photo-status {
+  margin: var(--abstand-1) 0 0;
+}
+
+.model-photo-status:empty {
+  margin: 0;
+}
+
 .model-photo-pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));

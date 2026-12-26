@@ -8,11 +8,13 @@ import hashlib
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy.orm import Session
 
 from werkbank.core.bodylimit import allow_body
 from werkbank.core.branding import ImageError, _png_size, _webp_size
 from werkbank.core.deps import DbDep
-from werkbank.core.sessions import now_utc
+from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.plans import jpeg_size
 from werkbank.modules.racks.catalog import Admin, _model
 from werkbank.modules.racks.common import DbId, Reader, audit, request_ip
@@ -77,6 +79,13 @@ async def save_photo(
 ) -> dict[str, int]:
     """Der Inhalt der Anfrage ist das Bild selbst. Ein vorhandenes wird ersetzt."""
     data = await _body(request)
+    # Das Warten auf die Sperre darf den Server nicht für alle anderen anhalten
+    return await run_in_threadpool(_store, db, user, request_ip(request), model_id, side, data)
+
+
+def _store(
+    db: Session, user: CurrentUser, ip: str | None, model_id: int, side: Side, data: bytes
+) -> dict[str, int]:
     try:
         content_type, width, height = inspect_photo(data)
     except ImageError as error:
@@ -98,7 +107,6 @@ async def save_photo(
         "hoehe": height,
         "bytes": len(data),
     }
-    ip = request_ip(request)
     audit(db, user, ip, "rack_modell.foto_gesetzt", "rack_modell", model.id, details)
     db.commit()
     return {"id": model.id}

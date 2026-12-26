@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Catalog, Mounted, Photos, RackModel, RoomData } from "./api";
 import { ModelsPage } from "./ModelsPage";
@@ -55,6 +55,7 @@ function serve(answer: Answer): string[] {
 const changes = (calls: string[]) => calls.filter((call) => !call.startsWith("GET"));
 const choose = (label: RegExp, file: File) =>
   fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
+const SMALL = { data: new Blob(["klein"], { type: "image/webp" }), width: 800, height: 80 };
 const picture = new File(["x"], "switch.png", { type: "image/png" });
 
 beforeEach(() => {
@@ -63,7 +64,7 @@ beforeEach(() => {
     vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
   );
   resize.mockResolvedValue({
-    data: new Blob(["klein"], { type: "image/webp" }),
+    ...SMALL,
     preview: "data:image/webp;base64,eA==",
   });
 });
@@ -112,6 +113,48 @@ describe("Fotos am Modell", () => {
     expect(screen.queryByAltText("Rückseite, Vorschau")).toBeNull();
   });
 
+  it("wartet auf das Verkleinern, und die letzte Wahl gilt", async () => {
+    window.history.replaceState(null, "", "/?auswahl=modell-3");
+    serve(() => ({ body: catalog }));
+    render(<ModelsPage />);
+    await screen.findByText("Fotos (freiwillig)");
+    const finish: ((image: unknown) => void)[] = [];
+    resize.mockImplementation(() => new Promise((resolve) => finish.push(resolve)));
+    const submit = () => screen.getByRole("button", { name: "Änderungen speichern" });
+    choose(/^Rückseite/, picture);
+    expect(screen.getByText("Bild wird verkleinert …")).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+    choose(/^Rückseite/, new File(["y"], "zweites.png", { type: "image/png" }));
+    finish[1]?.({ ...SMALL, preview: "data:,zwei" });
+    expect(await screen.findByAltText("Rückseite, Vorschau")).toHaveAttribute("src", "data:,zwei");
+    await act(async () => {
+      finish[0]?.({ ...SMALL, preview: "data:,eins" });
+      await Promise.resolve();
+    });
+    expect(screen.getByAltText("Rückseite, Vorschau")).toHaveAttribute("src", "data:,zwei");
+    expect(submit()).toBeEnabled();
+
+    resize.mockResolvedValue({ ...SMALL, height: 16, preview: "data:,schmal" });
+    choose(/^Rückseite/, picture);
+    expect(await screen.findByText("Das Bild ist zu klein oder zu schmal.")).toBeInTheDocument();
+  });
+
+  it("nimmt ein schon entferntes Foto als erledigt und behält den Fokus", async () => {
+    window.history.replaceState(null, "", "/?auswahl=modell-3");
+    serve((method) =>
+      method === "DELETE"
+        ? { status: 404, body: { detail: "Dieses Foto gibt es nicht mehr." } }
+        : { body: method === "GET" ? catalog : { id: 3 } },
+    );
+    render(<ModelsPage />);
+    const button = await screen.findByRole("button", { name: "Foto der Vorderseite entfernen" });
+    button.focus();
+    fireEvent.click(button);
+    expect(screen.getByRole("button", { name: "Foto der Vorderseite behalten" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Änderungen speichern" }));
+    expect(await screen.findByText("„Switch 24“ ist gespeichert.")).toBeInTheDocument();
+  });
+
   it("legt ein neues Modell nach einem Fehler beim Foto nicht doppelt an", async () => {
     window.history.replaceState(null, "", "/?auswahl=modell-neu");
     let broken = true;
@@ -132,7 +175,8 @@ describe("Fotos am Modell", () => {
       await screen.findByText(/Das Modell ist gespeichert, ein Foto aber nicht/),
     ).toBeInTheDocument();
     broken = false;
-    save();
+    // Das Modell gibt es jetzt, also wird es bearbeitet
+    fireEvent.click(screen.getByRole("button", { name: "Änderungen speichern" }));
     await waitFor(() =>
       expect(changes(calls)).toEqual([
         "POST /api/racks/modelle",
@@ -174,6 +218,7 @@ describe("Fotos im Rack", () => {
     const view = render(<RoomPage id={5} />);
     expect(await screen.findByRole("link", { name: /sw-01/ })).toBeInTheDocument();
     expect(shown()).toBe(front.url);
+    expect(document.querySelector(".rack-device-kind")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "von hinten" }));
     expect(shown()).toBe(back.url);
     fireEvent.click(screen.getByRole("button", { name: "nur Schema" }));
@@ -182,6 +227,15 @@ describe("Fotos im Rack", () => {
     render(<RoomPage id={5} />);
     await screen.findByRole("link", { name: /sw-01/ });
     expect(shown()).toBeNull();
+  });
+
+  it("zeigt die Zeichnung, wenn sich ein Foto nicht laden lässt", async () => {
+    serve(() => ({ body: room(device.photos) }));
+    render(<RoomPage id={5} />);
+    await screen.findByRole("link", { name: /sw-01/ });
+    fireEvent.error(document.querySelector(".rack-photo")!);
+    expect(shown()).toBeNull();
+    expect(document.querySelector(".rack-device-kind")).toHaveTextContent("Switch");
   });
 
   it("verzerrt nur, was ohnehin fast passt", () => {

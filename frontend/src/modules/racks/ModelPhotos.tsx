@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { ApiError } from "../../api";
 import { FileDrop } from "../../components/FileDrop";
 import { resizeImage } from "../../components/resizeImage";
 import { deletePhoto, savePhoto, type Photo, type Photos, type Side } from "./api";
@@ -11,6 +12,7 @@ const FILE_MAX = 20 * 1024 * 1024;
 const PIXELS_MAX = 1600;
 /** Grenze des Servers für das verkleinerte Bild */
 const UPLOAD_MAX = 1024 * 1024;
+const PIXELS_MIN = 20;
 
 interface NewPhoto {
   name: string;
@@ -27,7 +29,16 @@ export async function sendPhotos(model: number, draft: PhotoDraft, done: (side: 
     if (!change) {
       continue;
     }
-    await (change === "weg" ? deletePhoto(model, side) : savePhoto(model, side, change.data));
+    if (change === "weg") {
+      await deletePhoto(model, side).catch((problem: unknown) => {
+        // Schon von jemand anderem entfernt: genau das war gewollt
+        if (!(problem instanceof ApiError && problem.status === 404)) {
+          throw problem;
+        }
+      });
+    } else {
+      await savePhoto(model, side, change.data);
+    }
     done(side);
   }
 }
@@ -37,34 +48,56 @@ function PhotoField({
   saved,
   value,
   onChange,
+  onBusy,
 }: {
   side: Side;
   saved: Photo | null;
   value: NewPhoto | "weg" | undefined;
   onChange: (value: NewPhoto | "weg" | undefined) => void;
+  /** Solange ein Bild verkleinert wird, darf das Fenster nicht speichern */
+  onBusy: (busy: boolean) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  // Zählt jede Wahl: Nur das Ergebnis der letzten gilt, auch wenn eine frühere länger braucht
+  const turn = useRef(0);
   const name = SIDE_NAMES[side];
   const chosen = value === "weg" ? undefined : value;
+  const settle = (problem: string | null) => {
+    turn.current += 1;
+    setError(problem);
+    setWorking(false);
+    onBusy(false);
+  };
+  const set = (next: NewPhoto | "weg" | undefined) => {
+    settle(null);
+    onChange(next);
+  };
   const take = async (file: File) => {
     if (!TYPES.includes(file.type)) {
-      setError("Das geht nur mit PNG, JPEG oder WebP.");
+      settle("Das geht nur mit PNG, JPEG oder WebP.");
       return;
     }
     if (file.size > FILE_MAX) {
-      setError("Die Datei ist größer als 20 MB.");
+      settle("Die Datei ist größer als 20 MB.");
       return;
     }
-    try {
-      const small = await resizeImage(file, PIXELS_MAX);
-      if (small.data.size > UPLOAD_MAX) {
-        setError("Das Bild ist auch verkleinert noch größer als 1 MB.");
-        return;
-      }
-      setError(null);
-      onChange({ name: file.name, ...small });
-    } catch {
-      setError("Das Bild lässt sich nicht lesen.");
+    settle(null);
+    const mine = turn.current;
+    setWorking(true);
+    onBusy(true);
+    const small = await resizeImage(file, PIXELS_MAX).catch(() => null);
+    if (turn.current !== mine) {
+      return;
+    }
+    if (!small) {
+      settle("Das Bild lässt sich nicht lesen.");
+    } else if (small.data.size > UPLOAD_MAX) {
+      settle("Das Bild ist auch verkleinert noch größer als 1 MB.");
+    } else if (Math.min(small.width, small.height) < PIXELS_MIN) {
+      settle("Das Bild ist zu klein oder zu schmal.");
+    } else {
+      set({ name: file.name, data: small.data, preview: small.preview });
     }
   };
   const shown = chosen?.preview ?? (value === "weg" ? undefined : saved?.url);
@@ -77,25 +110,24 @@ function PhotoField({
         detail="verkleinert"
         error={error}
         onFile={(file) => void take(file)}
-        onClear={() => onChange(undefined)}
+        onClear={() => set(undefined)}
       />
+      <p role="status" className="small model-photo-status">
+        {working && "Bild wird verkleinert …"}
+        {value === "weg" && "Wird beim Speichern entfernt."}
+      </p>
       {shown && <img className="device-photo" src={shown} alt={`${name}, Vorschau`} />}
-      {saved && !value && (
+      {/* Ein Knopf für beide Richtungen, damit der Fokus auf ihm bleibt */}
+      {saved && !chosen && (
         <div className="actions">
           <button
             type="button"
-            className="button button-secondary button-danger"
-            onClick={() => onChange("weg")}
+            className={
+              value === "weg" ? "button button-ghost" : "button button-secondary button-danger"
+            }
+            onClick={() => set(value === "weg" ? undefined : "weg")}
           >
-            Foto der {name} entfernen
-          </button>
-        </div>
-      )}
-      {value === "weg" && (
-        <div className="actions">
-          <span role="status">Wird beim Speichern entfernt.</span>
-          <button type="button" className="button button-ghost" onClick={() => onChange(undefined)}>
-            Foto der {name} behalten
+            Foto der {name} {value === "weg" ? "behalten" : "entfernen"}
           </button>
         </div>
       )}
@@ -108,9 +140,11 @@ export function ModelPhotos({
   saved,
   draft,
   onChange,
+  onBusy,
 }: {
   saved: Photos | null;
   draft: PhotoDraft;
+  onBusy: (side: Side, busy: boolean) => void;
   onChange: (side: Side, value: NewPhoto | "weg" | undefined) => void;
 }) {
   return (
@@ -129,6 +163,7 @@ export function ModelPhotos({
             saved={saved?.[side] ?? null}
             value={draft[side]}
             onChange={(value) => onChange(side, value)}
+            onBusy={(busy) => onBusy(side, busy)}
           />
         ))}
       </div>
