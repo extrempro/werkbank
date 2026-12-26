@@ -1,0 +1,446 @@
+import { useEffect, useState } from "react";
+import { errorText } from "../../api";
+import { useConfirm } from "../../components/ConfirmDialog";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { CheckChips, ErrorSummary, RequiredNote, type Problem } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
+import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
+import { FixedChoice } from "../../components/ListChoice";
+import { useDirty } from "../../components/useDirty";
+import { RACK_DEVICES_PATH } from "../../navigation";
+import { setLeaveGuard, useSearchParam } from "../../router";
+import { replaceParams } from "../monitoring/fortigate/params";
+import {
+  createField,
+  createModel,
+  deleteField,
+  deleteModel,
+  fetchCatalog,
+  updateField,
+  updateModel,
+  type Catalog,
+  type RackField,
+  type RackModel,
+} from "./api";
+import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
+import { ModelFields, modelDraft, modelInput, modelProblems } from "./ModelFields";
+import { geraete, TextField } from "./parts";
+
+type Sort = "name" | "hoehe";
+type Group = "art" | "keine";
+
+const SORTS: SortDef<RackModel, Sort>[] = [
+  {
+    key: "name",
+    label: "Name",
+    up: "A bis Z",
+    down: "Z bis A",
+    compare: (left, right) => left.name.localeCompare(right.name, "de", { numeric: true }),
+  },
+  {
+    key: "hoehe",
+    label: "Höhe",
+    up: "kleinste zuerst",
+    down: "größte zuerst",
+    compare: (left, right) => left.units - right.units,
+  },
+];
+const GROUPS: GroupDef<RackModel, Group>[] = [
+  { key: "art", label: "nach Art", of: (model) => model.kind_text },
+  { key: "keine", label: "nicht gruppieren" },
+];
+
+interface FormProps {
+  onSaved: (text: string) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}
+
+/** Fenster für Modell und eigenes Feld: gleiche Knöpfe, gleiches Speichern */
+function CatalogDialog({
+  title,
+  narrow = false,
+  dirty,
+  isNew,
+  noun,
+  check,
+  send,
+  done,
+  onSaved,
+  onCancel,
+  onDelete,
+  children,
+}: FormProps & {
+  title: string;
+  narrow?: boolean;
+  dirty: boolean;
+  isNew: boolean;
+  /** „Modell“ oder „Feld“ */
+  noun: string;
+  check: () => Problem[];
+  send: () => Promise<unknown>;
+  done: string;
+  children: (problems: Problem[]) => React.ReactNode;
+}) {
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <FormDialog
+      title={title}
+      narrow={narrow}
+      dirty={dirty}
+      busy={busy}
+      error={failure}
+      onClose={onCancel}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const found = check();
+        setProblems(found);
+        if (found.length > 0) {
+          return;
+        }
+        setBusy(true);
+        setFailure(null);
+        send().then(
+          () => {
+            setLeaveGuard(null);
+            onSaved(done);
+          },
+          (problem: unknown) => {
+            setFailure(errorText(problem, "Das ließ sich nicht speichern."));
+            setBusy(false);
+          },
+        );
+      }}
+      actions={
+        <>
+          <button type="submit" className="button button-primary" disabled={busy}>
+            {isNew ? `${noun} anlegen` : "Änderungen speichern"}
+          </button>
+          {onDelete && (
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              disabled={busy}
+              onClick={onDelete}
+            >
+              {noun} löschen
+            </button>
+          )}
+        </>
+      }
+    >
+      <RequiredNote />
+      <ErrorSummary problems={problems} />
+      {children(problems)}
+    </FormDialog>
+  );
+}
+
+function ModelForm({
+  model,
+  catalog,
+  ...rest
+}: FormProps & { model: RackModel | null; catalog: Catalog }) {
+  const [draft, setDraft] = useState(() => modelDraft(model));
+  const dirty = useDirty([JSON.stringify(draft)]);
+  return (
+    <CatalogDialog
+      {...rest}
+      title={model ? `${model.name} bearbeiten` : "Modell anlegen"}
+      isNew={model === null}
+      noun="Modell"
+      dirty={dirty}
+      check={() => modelProblems(draft)}
+      send={() =>
+        model ? updateModel(model.id, modelInput(draft)) : createModel(modelInput(draft))
+      }
+      done={`„${draft.name.trim()}“ ist ${model ? "gespeichert" : "angelegt"}.`}
+    >
+      {(problems) => (
+        <>
+          {model && (
+            <p className="small field-wide">
+              Gilt für neue Geräte. Vorhandene behalten Größe und Anschlüsse.
+            </p>
+          )}
+          <ModelFields draft={draft} catalog={catalog} problems={problems} onChange={setDraft} />
+        </>
+      )}
+    </CatalogDialog>
+  );
+}
+
+function FieldForm({
+  field,
+  catalog,
+  ...rest
+}: FormProps & { field: RackField | null; catalog: Catalog }) {
+  const [name, setName] = useState(field?.name ?? "");
+  const [type, setType] = useState<RackField["type"]>(field?.type ?? "text");
+  const [kinds, setKinds] = useState<string[]>(
+    field?.kinds ??
+      catalog.kinds
+        .filter((kind) => kind.key !== "patchfeld" && kind.key !== "leiste")
+        .map((kind) => kind.key),
+  );
+  const dirty = useDirty([name, type, kinds]);
+  const input = { name: name.trim(), type, kinds };
+  return (
+    <CatalogDialog
+      {...rest}
+      title={field ? `Feld „${field.name}“ bearbeiten` : "Eigenes Feld anlegen"}
+      narrow
+      isNew={field === null}
+      noun="Feld"
+      dirty={dirty}
+      check={() => [
+        ...(name.trim() === ""
+          ? [{ id: "feld-name", label: "Name", text: "Gib dem Feld einen Namen." }]
+          : []),
+        ...(kinds.length === 0
+          ? [{ id: "feld-arten", label: "Geräte", text: "Wähl mindestens eine Art." }]
+          : []),
+      ]}
+      send={() => (field ? updateField(field.id, input) : createField(input))}
+      done={`Das Feld „${input.name}“ ist ${field ? "gespeichert" : "angelegt"}.`}
+    >
+      {(problems) => (
+        <>
+          <TextField
+            label="Name"
+            id="feld-name"
+            required
+            wide
+            hint="z. B. „Support-Nummer“. Zugangsdaten gehören in den Passwort-Tresor."
+            max={60}
+            value={name}
+            onChange={setName}
+            problems={problems}
+          />
+          <FixedChoice<RackField["type"]>
+            label="Inhalt"
+            wide
+            hint={field && field.used > 0 ? "Fest, solange etwas eingetragen ist." : undefined}
+            disabled={field !== null && field.used > 0}
+            value={type}
+            options={[
+              { value: "text", label: "Text" },
+              { value: "datum", label: "Datum" },
+            ]}
+            onChange={setType}
+          />
+          <CheckChips<string>
+            legend="Bei welchen Geräten?"
+            value={kinds}
+            options={catalog.kinds.map((kind) => ({ value: kind.key, label: kind.name }))}
+            onChange={setKinds}
+          />
+        </>
+      )}
+    </CatalogDialog>
+  );
+}
+
+/** IT-Bestand › Racks › Modelle: Vorlagen mit Anschlüssen und eigene Felder. */
+export function ModelsPage() {
+  const [data, setData] = useState<Catalog | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [ask, confirmDialog] = useConfirm();
+  const selected = useSearchParam("auswahl");
+
+  useEffect(() => {
+    let active = true;
+    fetchCatalog().then(
+      (result) => active && setData(result),
+      () => active && setFailed(true),
+    );
+    return () => {
+      active = false;
+    };
+  }, [round]);
+
+  const open = (value: string) => replaceParams({ auswahl: value });
+  const close = () => replaceParams({ auswahl: "" });
+  const saved = (text: string) => {
+    close();
+    setMessage({ kind: "status", text });
+    setRound((current) => current + 1);
+  };
+  const remove = (name: string, text: string, send: () => Promise<unknown>) =>
+    ask({ title: `„${name}“ löschen?`, text, action: "Löschen", danger: true }, () =>
+      send().then(
+        () => {
+          setLeaveGuard(null);
+          saved(`„${name}“ ist gelöscht.`);
+        },
+        (problem: unknown) =>
+          setMessage({ kind: "alert", text: errorText(problem, "Löschen hat nicht geklappt.") }),
+      ),
+    );
+  const model = data?.models.find((entry) => `modell-${entry.id}` === selected);
+  const field = data?.fields.find((entry) => `feld-${entry.id}` === selected);
+  const manage = data?.can_manage ?? false;
+  const kindName = new Map(data?.kinds.map((kind) => [kind.key, kind.name]));
+  const formProps = { onSaved: saved, onCancel: close };
+
+  return (
+    <div className="page page-wide">
+      <header className="page-head project-head">
+        <div>
+          <p className="module-label">IT-Bestand · Racks</p>
+          <h1>Modelle</h1>
+          <p className="page-sub">
+            Vorlagen mit Größe und Anschlüssen für neue <Link to={RACK_DEVICES_PATH}>Geräte</Link>.
+            {data && !manage && " Ändern und löschen kann sie, wer „Verwalten“ hat."}
+          </p>
+        </div>
+        {data?.can_create && (
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => open("modell-neu")}
+          >
+            Modell anlegen
+          </button>
+        )}
+      </header>
+      {failed && (
+        <p role="alert" className="panel panel-empty">
+          Die Modelle konnten nicht geladen werden.
+        </p>
+      )}
+      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {data && data.models.length === 0 && (
+        <p className="panel panel-empty">Es gibt noch kein Modell.</p>
+      )}
+      {data && data.models.length > 0 && (
+        <GroupedList<RackModel, Sort, Group>
+          rows={data.models}
+          noun={["Modell", "Modelle"]}
+          storageKey="werkbank-rack-modelle-ansicht"
+          placeholder="Modell, Art oder Anschluss …"
+          searchIn={(entry) => [
+            entry.name,
+            entry.kind_text,
+            entry.ports_text,
+            entry.inventory_model?.name,
+          ]}
+          filters={[{ value: "alle", label: "Alle", test: () => true }]}
+          sorts={SORTS}
+          groups={GROUPS}
+          start={{ sort: { key: "name", up: true }, group: "art" }}
+          title={{ label: "Modell", sort: "name" }}
+          sub={(entry) =>
+            entry.inventory_model && (
+              <div className="cell-sub">im IT-Bestand: {entry.inventory_model.name}</div>
+            )
+          }
+          target={(entry) => (manage ? { open: () => open(`modell-${entry.id}`) } : {})}
+          columns={[
+            { label: "Art", cell: (entry) => entry.kind_text },
+            {
+              label: "Größe",
+              sort: "hoehe",
+              cell: (entry) => `${entry.units} HE, ${entry.half_depth ? "halbe" : "ganze"} Tiefe`,
+            },
+            {
+              label: "Anschlüsse",
+              cell: (entry) => entry.ports_text || <span className="budget-muted">keine</span>,
+            },
+          ]}
+        />
+      )}
+      {data && (manage || data.fields.length > 0) && (
+        <section className="panel rack-section" aria-labelledby="eigene-felder">
+          <div className="rack-head">
+            <h2 id="eigene-felder">
+              Eigene Felder <InfoTip term="racks.eigene-felder" />
+            </h2>
+            {manage && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => open("feld-neu")}
+              >
+                Feld anlegen
+              </button>
+            )}
+          </div>
+          {data.fields.length === 0 ? (
+            <p>Noch keins. Damit bekommen Geräte zusätzliche Angaben, z. B. eine Support-Nummer.</p>
+          ) : (
+            <ul className="rack-fields">
+              {data.fields.map((entry) => (
+                <li key={entry.id}>
+                  <div>
+                    <strong>{entry.name}</strong>
+                    <div className="small">
+                      {entry.type === "datum" ? "Datum" : "Text"},{" "}
+                      {entry.kinds.map((key) => kindName.get(key) ?? key).join(", ")}
+                      {entry.used > 0 && ` · bei ${geraete(entry.used)} eingetragen`}
+                    </div>
+                  </div>
+                  {manage && (
+                    <button
+                      type="button"
+                      className="button button-secondary button-dense"
+                      aria-label={`Feld ${entry.name} bearbeiten`}
+                      onClick={() => open(`feld-${entry.id}`)}
+                    >
+                      Bearbeiten
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {data?.can_create && selected === "modell-neu" && (
+        <ModelForm {...formProps} model={null} catalog={data} />
+      )}
+      {data && manage && model && (
+        <ModelForm
+          key={model.id}
+          {...formProps}
+          model={model}
+          catalog={data}
+          onDelete={() =>
+            remove(
+              model.name,
+              "Vorhandene Geräte bleiben, wie sie sind. Neue lassen sich damit nicht mehr anlegen.",
+              () => deleteModel(model.id),
+            )
+          }
+        />
+      )}
+      {data && manage && selected === "feld-neu" && (
+        <FieldForm {...formProps} field={null} catalog={data} />
+      )}
+      {data && manage && field && (
+        <FieldForm
+          key={field.id}
+          {...formProps}
+          field={field}
+          catalog={data}
+          onDelete={() =>
+            remove(
+              field.name,
+              field.used > 0
+                ? `Was bei ${geraete(field.used)} eingetragen ist, geht verloren.`
+                : "Es ist nirgends etwas eingetragen.",
+              () => deleteField(field.id),
+            )
+          }
+        />
+      )}
+      {confirmDialog}
+      <Feedback message={message} onClose={() => setMessage(null)} />
+    </div>
+  );
+}

@@ -36,6 +36,9 @@ interface Target extends ComboItem {
   id: string;
 }
 
+const rackEntries = (count: number) =>
+  count === 1 ? "1 Rack oder Gerät" : `${count} Racks und Geräte`;
+
 const keyOf = (grant: NetAreaGrant) =>
   grant.kind === "person" ? `u:${grant.user_id}` : `p:${grant.profile_id}`;
 
@@ -47,7 +50,9 @@ function GrantName({ grant, link }: { grant: NetAreaGrant; link: boolean }) {
       ) : (
         `Profil ${grant.name}`
       )}
-      {!grant.effective && <div className="small">ohne Recht „Netz“, wirkt nicht</div>}
+      {!grant.effective && (
+        <div className="small">ohne Recht „Netz“ oder „Racks &amp; Kabel“, wirkt nicht</div>
+      )}
     </>
   );
 }
@@ -173,9 +178,9 @@ function AreaForm({
     >
       {first && (
         <p className="hint-box hint-warn field-wide">
-          Das ist der erste Bereich. Danach ändert jemand mit „Pflegen“ interne Netze nur noch in
-          Bereichen, die für ihn oder sie freigegeben sind. Netze ohne Bereich pflegt dann nur, wer
-          „Verwalten“ hat.
+          Das ist der erste Bereich. Danach ändert jemand mit „Pflegen“ interne Netze, Racks und
+          Geräte nur noch in Bereichen, die für ihn oder sie freigegeben sind. Einträge ohne Bereich
+          pflegt dann nur, wer „Verwalten“ hat.
         </p>
       )}
       <RequiredNote />
@@ -238,7 +243,7 @@ function AreaForm({
           search={search}
           exclude={grants.map(keyOf)}
           placeholder="Name …"
-          hint="Braucht dazu das Recht „Netz“, „Lesen“ genügt. Bei einem Profil pflegen alle, die es haben."
+          hint="Braucht dazu das Recht „Netz“ oder „Racks & Kabel“, „Lesen“ genügt. Bei einem Profil pflegen alle, die es haben."
           nothingFound={() => "Kein Profil und keine Person gefunden."}
         />
       </section>
@@ -280,8 +285,8 @@ export function NetAreasPage() {
         title: `Bereich „${entry.name}“ löschen?`,
         text:
           data?.areas.length === 1
-            ? "Es ist der letzte Bereich. Danach pflegt wieder jede Person mit „Pflegen“ alle internen Netze."
-            : "Wer nur darüber Netze pflegen durfte, kann es danach nicht mehr.",
+            ? "Es ist der letzte Bereich. Danach pflegt wieder jede Person mit „Pflegen“ alle internen Netze, Racks und Geräte."
+            : "Wer nur darüber etwas pflegen durfte, kann es danach nicht mehr.",
         action: "Löschen",
         danger: true,
       },
@@ -306,7 +311,8 @@ export function NetAreasPage() {
           <p className="module-label">IT-Bestand · Netz</p>
           <h1>Bereiche</h1>
           <p className="page-sub">
-            Wer welche internen Netze pflegt. Lesen dürfen alle mit dem Recht „Netz“ jedes Netz.{" "}
+            Wer welche internen Netze, Racks und Geräte pflegt. Lesen dürfen alle mit dem Recht
+            „Netz“ jedes Netz und mit „Racks &amp; Kabel“ jedes Rack.{" "}
             <InfoTip term="netz.bereich" />
           </p>
         </div>
@@ -330,16 +336,20 @@ export function NetAreasPage() {
       {data && data.areas.length === 0 && (
         <p className="panel panel-empty">
           Noch kein Bereich. Solange das so ist, pflegt jede Person mit „Pflegen“ alle internen
-          Netze.
+          Netze, Racks und Geräte.
         </p>
       )}
-      {data && data.areas.length > 0 && data.unassigned > 0 && (
+      {data && data.areas.length > 0 && data.unassigned + data.unassigned_racks > 0 && (
         <p className="hint-box hint-warn">
-          {data.unassigned === 1
-            ? "1 Netz gehört zu keinem Bereich."
-            : `${data.unassigned} Netze gehören zu keinem Bereich.`}{" "}
-          Pflegen kannst du sie nur mit „Verwalten“. Zuordnen geht für mehrere auf einmal unter{" "}
-          <Link to={NETZ_SUBNETS_PATH}>IP-Adressen</Link>.
+          Zu keinem Bereich gehören:{" "}
+          {[
+            data.unassigned > 0 && netze(data.unassigned),
+            data.unassigned_racks > 0 && rackEntries(data.unassigned_racks),
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          . Pflegen kann sie nur, wer „Verwalten“ hat. Zuordnen geht für mehrere auf einmal in den
+          Listen, bei Netzen unter <Link to={NETZ_SUBNETS_PATH}>IP-Adressen</Link>.
         </p>
       )}
       {data && data.areas.length > 0 && (
@@ -353,7 +363,7 @@ export function NetAreasPage() {
               <thead>
                 <tr>
                   <th scope="col">Bereich</th>
-                  <th scope="col">Netze</th>
+                  <th scope="col">Darin</th>
                   <th scope="col">Pflegen dürfen</th>
                 </tr>
               </thead>
@@ -370,7 +380,10 @@ export function NetAreasPage() {
                       </button>
                       {entry.note && <div className="cell-sub">{entry.note}</div>}
                     </th>
-                    <td data-label="Netze">{netze(entry.subnets)}</td>
+                    <td data-label="Darin">
+                      {netze(entry.subnets)}
+                      <div className="cell-sub">{rackEntries(entry.racks)}</div>
+                    </td>
                     <td data-label="Pflegen dürfen">
                       {entry.grants.length === 0 ? (
                         <span className="budget-muted">nur „Verwalten“</span>

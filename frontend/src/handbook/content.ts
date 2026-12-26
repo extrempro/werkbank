@@ -27,6 +27,10 @@ const SOFTWARE_MANAGER = "Software.Manager";
 const NETZ_READER = "Netz.Reader";
 const NETZ_EDITOR = "Netz.Editor";
 const NETZ_ADMIN = "Netz.Admin";
+const RACKS_READER = "Racks.Reader";
+const RACKS_EDITOR = "Racks.Editor";
+const RACKS_ADMIN = "Racks.Admin";
+const RACKS = [RACKS_READER, RACKS_EDITOR, RACKS_ADMIN];
 const DEVICES = "Geraete.Zuordnung";
 // Tickets: Kennzeichen aus den Rollen je Bereich (siehe navigation.ts)
 const TICKETS_MEMBER = "tickets:bereich";
@@ -2320,6 +2324,7 @@ export const AREAS: readonly Area[] = [
       NETZ_READER,
       NETZ_EDITOR,
       NETZ_ADMIN,
+      ...RACKS,
     ],
     parts: [
       {
@@ -2716,6 +2721,7 @@ export const AREAS: readonly Area[] = [
                   "Prüf die vorgeschlagene Nummer, trag auf Wunsch die Nutzung ein und tippe auf „Raum anlegen“.",
                   "Zum Ändern wählst du unter „Auswählen“ erst den Raum. Dann ziehst du ihn oder seine Punkte. Genauer geht es mit den Feinschritten oder Pfeiltasten, auch für eine einzelne Ecke. „Ecken einzeln ändern“ macht aus einem Rechteck einen Raum mit freien Ecken; tippst oder ziehst du einen kleinen Punkt in der Mitte einer Seite, entsteht eine neue Ecke.",
                   "Tippe auf „Fertig“.",
+                  "Ist es ein Serverraum oder Etagenverteiler? Dann wähl den Raum neben dem Grundriss, stell „Art des Raums“ ein und speichere. Erst danach lassen sich dort Racks anlegen. Solange ein Rack darin steht, bleibt der Raum so gekennzeichnet.",
                 ],
               },
               {
@@ -3240,45 +3246,42 @@ export const AREAS: readonly Area[] = [
           },
           {
             id: "netz-bereiche",
-            title: "Bereiche: wer welche Netze pflegt",
-            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN],
+            title: "Bereiche: wer was pflegt",
+            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN, ...RACKS],
             blocks: [
               {
                 kind: "text",
-                text: "Damit mehrere Abteilungen dieselbe Liste nutzen können, gehört ein internes Netz zu einem Bereich. Alle mit dem Recht „Netz“ lesen alles; ändern darf ein Netz nur, wem sein Bereich freigegeben ist.",
+                text: "Damit mehrere Abteilungen dieselbe Liste nutzen können, gehören interne Netze, Racks und Geräte zu einem Bereich. Lesen dürfen alle mit dem Recht „Netz“ jedes Netz und alle mit „Racks & Kabel“ jedes Rack und Gerät; ändern darf einen Eintrag nur, wem sein Bereich freigegeben ist.",
               },
               {
                 kind: "terms",
                 items: [
-                  [
-                    "Lesen",
-                    "sieht alle Netze und Adressen; pflegt, was in freigegebenen Bereichen liegt",
-                  ],
+                  ["Lesen", "sieht alles; pflegt, was in freigegebenen Bereichen liegt"],
                   [
                     "Pflegen",
-                    "pflegt DNS-Zonen und öffentliche IPs; interne Netze nur in freigegebenen Bereichen, sobald es Bereiche gibt",
+                    "pflegt DNS-Zonen und öffentliche IPs; interne Netze, Racks und Geräte nur in freigegebenen Bereichen, sobald es Bereiche gibt",
                   ],
                   [
                     "Verwalten",
-                    "pflegt alle Netze, auch die ohne Bereich, und legt die Bereiche fest",
+                    "pflegt alles, auch Einträge ohne Bereich; mit „Netz: Verwalten“ legst du die Bereiche fest",
                   ],
                 ],
               },
               {
                 kind: "steps",
                 items: [
-                  "Öffne IT-Bestand › Netz › Bereiche und wähl „Bereich anlegen“. Das geht nur mit „Verwalten“; vorher bestätigst du deine Anmeldung.",
+                  "Öffne IT-Bestand › Netz › Bereiche und wähl „Bereich anlegen“. Das geht nur mit „Netz: Verwalten“; vorher bestätigst du deine Anmeldung.",
                   "Gib dem Bereich einen Namen, meist den der Abteilung, und füg Personen oder Profile hinzu.",
-                  "Ordne unter IP-Adressen die vorhandenen Netze zu: Netze ankreuzen, „Bearbeiten“, „Bereich“.",
+                  "Ordne unter IP-Adressen, Racks und Rack-Geräte zu, was schon da ist: ankreuzen, „Bearbeiten“, „Bereich“.",
                 ],
               },
               {
                 kind: "hint",
-                text: "Mit dem ersten Bereich ändert sich das Recht „Pflegen“: Es gilt dann nicht mehr für alle internen Netze. Netze ohne Bereich pflegt nur noch, wer „Verwalten“ hat.",
+                text: "Mit dem ersten Bereich ändert sich das Recht „Pflegen“: Es gilt dann nicht mehr für alle internen Netze, Racks und Geräte. Einträge ohne Bereich pflegt nur noch, wer „Verwalten“ hat.",
               },
               {
                 kind: "text",
-                text: "Steht bei einer Freigabe „ohne Recht Netz, wirkt nicht“, fehlt der Person das Recht „Netz“ in der Rechteverwaltung; „Lesen“ genügt. Einen Bereich löschst du erst, wenn kein Netz mehr dazugehört.",
+                text: "Steht bei einer Freigabe „wirkt nicht“, fehlt der Person das Recht „Netz“ oder „Racks & Kabel“ in der Rechteverwaltung; „Lesen“ genügt. Einen Bereich löschst du erst, wenn nichts mehr dazugehört.",
               },
             ],
             links: [{ to: "/bestand/netz/netze", label: "Zu den IP-Adressen" }],
@@ -3350,6 +3353,109 @@ export const AREAS: readonly Area[] = [
                 ],
               },
             ],
+          },
+        ],
+      },
+      {
+        title: "Racks",
+        roles: [...RACKS, ADMIN],
+        topics: [
+          {
+            id: "racks",
+            title: "Racks",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter Racks stehen alle Racks nach Raum geordnet, mit Belegung und zuständiger Stelle. Ein Klick öffnet den Raum: Dort siehst du seine Racks von vorn oder von hinten und kannst zu jedem Gerät springen.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  ["Höheneinheit (HE)", "so wird die Höhe im Rack gezählt; HE 1 ist ganz unten"],
+                  [
+                    "ganze Tiefe",
+                    "das Gerät belegt Vorder- und Rückseite, von der anderen Seite steht „Rückseite“ dabei",
+                  ],
+                  [
+                    "halbe Tiefe",
+                    "auf der anderen Seite passt noch ein Gerät halber Tiefe, z. B. zwei Patchfelder hintereinander",
+                  ],
+                ],
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Racks stehen nur in Räumen, die unter Standorte als Serverraum oder Etagenverteiler gekennzeichnet sind. Das macht, wer den IT-Bestand bearbeiten darf.",
+                  "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen.",
+                  "Tipp im Rack auf einen freien Platz, um dort ein Gerät anzulegen.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Hat die Etage einen Grundriss, zeigt „Raum im Grundriss“ die Technikräume darauf. Andere Räume, Arbeitsplätze und Personen stehen dort nicht.",
+                  "Ein Rack löschst du erst, wenn es leer ist. Niedriger machen lässt es sich nur, wenn oben nichts mehr sitzt.",
+                  "Über die Kästchen änderst du Bereich oder zuständige Stelle für mehrere Racks. „Excel-Export“ gibt es für alle oder die Auswahl.",
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/racks", label: "Zu den Racks" }],
+          },
+          {
+            id: "rack-geraete",
+            title: "Rack-Geräte",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "Server, Switches, Speicher, Patchfelder, Steckdosenleisten: alles, was in einem Rack sitzt oder sitzen soll. Ein Klick in der Liste öffnet das Gerät selbst; „Im Rack zeigen“ springt zu seinem Platz.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "„Gerät anlegen“ und wählen, ob es schon im IT-Bestand steht, dort auch angelegt werden soll oder nur hier geführt wird. Für Patchfelder und Steckdosenleisten genügt „nur hier“.",
+                  "Ein Modell wählen oder ein neues anlegen. Von ihm kommen Größe und Anschlüsse.",
+                  "Rack wählen: Die Werkbank nennt die freien Plätze für diese Größe und schlägt den untersten vor. Ohne Rack bleibt das Gerät „nicht eingebaut“.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Verknüpfte Geräte zeigen Modell, Seriennummer, Garantie und Betriebssystem aus dem IT-Bestand. Beim Einbauen wird dort auch der Raum gesetzt. Zur Wahl stehen nur Geräte, die niemandem zugeordnet sind.",
+                  "Ist ein Gerät im IT-Bestand inzwischen vergeben, ausgemustert oder in einem anderen Raum, steht hier ein Hinweis.",
+                  "Tipp auf einen Anschluss, um ihn zu beschriften, z. B. „Uplink“. „Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
+                  "Unter „Geräteinfos“ trägst du Firmware, Wartung und eine Notiz ein, dazu die eigenen Felder. Eine Verwaltungsadresse wählst du, wenn du „Netz“ lesen darfst.",
+                  "Dein Gerät darf auch in ein Rack, das jemand anderes pflegt.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Trag keine Kennwörter oder andere Zugangsdaten ein. Alle mit dem Recht „Racks & Kabel“ können die Angaben lesen.",
+              },
+            ],
+            links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
+          },
+          {
+            id: "rack-modelle",
+            title: "Modelle und eigene Felder",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "Ein Modell ist die Vorlage für neue Geräte: Art, Höhe, Tiefe und Anschlüsse. Einige allgemeine sind schon da. Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Anlegen darf Modelle, wer Geräte pflegt. Ändern und löschen kann sie, wer „Racks & Kabel: Verwalten“ hat.",
+                  "Jede Gruppe von Anschlüssen hat Art, Anzahl, Bezeichnung und Seite. Mit der Bezeichnung „SFP“ heißen sie „SFP 1“, „SFP 2“ und so weiter.",
+                  "Verknüpfst du die Vorlage mit einem Modell im IT-Bestand, wird sie beim Eintragen eines solchen Geräts vorgeschlagen.",
+                  "Eigene Felder legt an, wer „Verwalten“ hat, als Text oder Datum und je Geräteart, z. B. eine Support-Nummer.",
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/racks/modelle", label: "Zu den Modellen" }],
           },
         ],
       },

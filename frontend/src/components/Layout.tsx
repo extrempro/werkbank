@@ -68,6 +68,9 @@ import {
   NETZ_AREAS_PATH,
   NETZ_IPS_PATH,
   NETZ_SUBNETS_PATH,
+  RACK_DEVICES_PATH,
+  RACK_MODELS_PATH,
+  RACKS_PATH,
   NETZ_DNS_PATH,
   MONITORING_ZABBIX_HOSTS_PATH,
   MONITORING_ZABBIX_MAINTENANCE_PATH,
@@ -151,6 +154,12 @@ import { NetAreasPage } from "../modules/network/NetAreasPage";
 import { SubnetPage } from "../modules/network/SubnetPage";
 import { SubnetsPage } from "../modules/network/SubnetsPage";
 import { parseSubnetPath } from "../modules/network/subnetsApi";
+import { parseDevicePath, parseRoomPath } from "../modules/racks/api";
+import { DevicePage } from "../modules/racks/DevicePage";
+import { DevicesPage } from "../modules/racks/DevicesPage";
+import { ModelsPage } from "../modules/racks/ModelsPage";
+import { RacksPage } from "../modules/racks/RacksPage";
+import { RoomPage } from "../modules/racks/RoomPage";
 import { CheckPage as NetzCheckPage } from "../modules/network/CheckPage";
 import { ZonePage } from "../modules/network/ZonePage";
 import { ZonesPage } from "../modules/network/ZonesPage";
@@ -522,6 +531,8 @@ export function Layout({ me }: LayoutProps) {
   }, [path]);
   const zoneId = parseZonePath(path);
   const subnetId = parseSubnetPath(path);
+  const rackRoomId = parseRoomPath(path);
+  const rackDeviceId = parseDevicePath(path);
   const evergreenAllowed =
     evergreenRoute !== null && items.some((item) => item.path === EVERGREEN_M365_PATH);
 
@@ -805,6 +816,16 @@ export function Layout({ me }: LayoutProps) {
     page = <SubnetsPage />;
   } else if (subnetId !== null && items.some((item) => item.path === NETZ_SUBNETS_PATH)) {
     page = <SubnetPage key={subnetId} id={subnetId} />;
+  } else if (path === RACKS_PATH && current) {
+    page = <RacksPage />;
+  } else if (rackRoomId !== null && items.some((item) => item.path === RACKS_PATH)) {
+    page = <RoomPage key={rackRoomId} id={rackRoomId} />;
+  } else if (path === RACK_DEVICES_PATH && current) {
+    page = <DevicesPage />;
+  } else if (rackDeviceId !== null && items.some((item) => item.path === RACK_DEVICES_PATH)) {
+    page = <DevicePage key={rackDeviceId} id={rackDeviceId} />;
+  } else if (path === RACK_MODELS_PATH && current) {
+    page = <ModelsPage />;
   } else if (path === NETZ_AREAS_PATH && current) {
     page = <NetAreasPage />;
   } else if (path === NETZ_IPS_PATH && current) {

@@ -1,17 +1,18 @@
 import { Icon } from "../../components/Icon";
 import { useId, useState } from "react";
-import type { Room } from "./api";
+import { roomKindText, type Room } from "./api";
 
 /** Ab so vielen Räumen gruppiert die Liste nach dem Anfang der Raumnummer. */
 export const GROUP_FROM = 13;
 
-export type RoomFilter = "alle" | "frei" | "geraete" | "ohne";
+export type RoomFilter = "alle" | "frei" | "geraete" | "ohne" | "technik";
 
 const FILTERS: { id: RoomFilter; label: string; test: (room: Room) => boolean }[] = [
   { id: "alle", label: "Alle Räume", test: () => true },
   { id: "frei", label: "Freie Plätze", test: (room) => room.workplaces_free > 0 },
   { id: "geraete", label: "Mit Geräten", test: (room) => room.hardware > 0 },
   { id: "ohne", label: "Ohne Geräte", test: (room) => room.hardware === 0 },
+  { id: "technik", label: "Technikräume", test: (room) => Boolean(room.kind) },
 ];
 
 /** Erste Nummer im Raumnamen, z. B. „205“ aus „R. 205 - Büro“ oder „2.14“ aus „2.14“. */
@@ -48,7 +49,7 @@ function matches(room: Room, text: string): boolean {
     return true;
   }
   const needle = text.toLocaleLowerCase("de");
-  return [room.name, room.description, ...room.people].some((value) =>
+  return [room.name, room.description, roomKindText(room.kind), ...room.people].some((value) =>
     value.toLocaleLowerCase("de").includes(needle),
   );
 }
@@ -123,7 +124,9 @@ export function RoomList({
   const rows = (list: Room[]) => (
     <ul className="room-rows">
       {list.map((room) => {
-        const line = [room.description, roomPlaces(room)].filter(Boolean).join(" · ");
+        const line = [roomKindText(room.kind), room.description, roomPlaces(room)]
+          .filter(Boolean)
+          .join(" · ");
         return (
           <li key={room.id}>
             <button type="button" className="room-row" onClick={() => onOpen(room)}>

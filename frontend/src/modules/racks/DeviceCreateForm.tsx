@@ -1,0 +1,332 @@
+import { useEffect, useState } from "react";
+import { errorText } from "../../api";
+import { ComboField } from "../../components/ComboField";
+import { CreateActions, CreatedNote } from "../../components/CreateActions";
+import {
+  ErrorSummary,
+  Field,
+  problemFor,
+  RequiredNote,
+  type Problem,
+} from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
+import { FixedChoice, ListChoice } from "../../components/ListChoice";
+import { useDirty } from "../../components/useDirty";
+import { setLeaveGuard } from "../../router";
+import type { Ref } from "../network/subnetsApi";
+import {
+  createDevice,
+  fetchCatalog,
+  fetchInventoryKinds,
+  fetchRacks,
+  searchHardware,
+  UNITS_MAX,
+  type Catalog,
+  type HardwareItem,
+  type RacksData,
+  type Side,
+} from "./api";
+import { ModelFields, modelDraft, modelInput, modelProblems } from "./ModelFields";
+import { MountFields, mountInput, mountProblems, useFreeUnits, type Mount } from "./MountFields";
+import { countOf, OwnerFields, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
+
+/** Vorgewählter Platz aus der Rackansicht */
+export interface Preset {
+  rack: number;
+  unit?: number;
+  side: Side;
+}
+
+interface Lists {
+  racks: RacksData;
+  catalog: Catalog;
+  kinds: Ref[];
+}
+
+type Source = "ohne" | "vorhanden" | "neu";
+
+interface FormProps {
+  preset?: Preset | null;
+  notice?: string | null;
+  /** next: Die Maske bleibt für das nächste Gerät offen. */
+  onSaved: (id: number, name: string, next: boolean) => void;
+  onCancel: () => void;
+}
+
+/** Gerät anlegen (im Fenster); lädt vorher Racks, Modelle und Hardware-Arten. */
+export function DeviceCreateForm(props: FormProps) {
+  const [lists, setLists] = useState<Lists | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetchRacks(), fetchCatalog(), fetchInventoryKinds()]).then(
+      ([racks, catalog, kinds]) => active && setLists({ racks, catalog, kinds }),
+      (problem: unknown) =>
+        active && setFailed(errorText(problem, "Racks und Modelle konnten nicht geladen werden.")),
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (!lists) {
+    return (
+      <FormDialog
+        title="Gerät anlegen"
+        dirty={false}
+        error={failed}
+        onClose={props.onCancel}
+        onSubmit={(event) => event.preventDefault()}
+        actions={null}
+      >
+        {!failed && <p role="status">Wird geladen …</p>}
+      </FormDialog>
+    );
+  }
+  return <LoadedForm {...props} lists={lists} />;
+}
+
+function LoadedForm({
+  lists,
+  preset = null,
+  notice = null,
+  onSaved,
+  onCancel,
+}: FormProps & { lists: Lists }) {
+  const { racks: data, catalog, kinds } = lists;
+  const [fresh, setFresh] = useState(catalog.models.length === 0);
+  const [model, setModel] = useState("");
+  const [draft, setDraft] = useState(() => modelDraft(null));
+  const [name, setName] = useState("");
+  const [source, setSource] = useState<Source>("ohne");
+  const [hardware, setHardware] = useState<HardwareItem | null>(null);
+  const [kind, setKind] = useState("");
+  const [serial, setSerial] = useState("");
+  const [mount, setMount] = useState<Mount>({
+    rack: preset ? String(preset.rack) : "",
+    unit: preset?.unit ? String(preset.unit) : null,
+    side: preset?.side ?? "vorn",
+  });
+  const [owner, setOwner] = useState(() => ownerOf(null, data));
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const dirty = useDirty([
+    fresh,
+    model,
+    JSON.stringify(draft),
+    name,
+    source,
+    hardware?.id ?? "",
+    kind,
+    serial,
+    JSON.stringify(mount),
+    JSON.stringify(owner),
+  ]);
+  const chosen = catalog.models.find((entry) => String(entry.id) === model);
+  const height = countOf(draft.units, UNITS_MAX);
+  const size = fresh
+    ? height === undefined
+      ? null
+      : { units: height, half_depth: draft.half }
+    : (chosen ?? null);
+  const free = useFreeUnits(mount, data.racks, size);
+
+  const pickHardware = (item: HardwareItem | null) => {
+    setHardware(item);
+    if (item && name.trim() === "") {
+      setName(item.label.slice(0, 80));
+    }
+    if (item?.model_id && !fresh && !model) {
+      setModel(String(item.model_id));
+    }
+  };
+
+  const save = (next: boolean) => {
+    const found: Problem[] = [];
+    if (fresh) {
+      found.push(...modelProblems(draft));
+    } else if (!model) {
+      found.push({ id: "geraet-modell", label: "Modell", text: "Wähl ein Modell." });
+    }
+    if (source === "vorhanden" && !hardware) {
+      found.push({ id: "geraet-bestand", label: "Gerät im IT-Bestand", text: "Wähl das Gerät." });
+    }
+    if (source === "neu" && !kind) {
+      found.push({ id: "geraet-art", label: "Hardware-Art", text: "Wähl die Hardware-Art." });
+    }
+    if (name.trim() === "") {
+      found.push({ id: "geraet-name", label: "Name", text: "Gib dem Gerät einen Namen." });
+    }
+    found.push(...mountProblems(mount, free), ...ownerProblems(owner, data));
+    setProblems(found);
+    if (found.length > 0) {
+      return;
+    }
+    const clean = name.trim();
+    setBusy(true);
+    setFailure(null);
+    createDevice({
+      name: clean,
+      model_id: fresh ? null : Number(model),
+      new_model: fresh ? modelInput(draft) : null,
+      hardware_id: source === "vorhanden" ? (hardware?.id ?? null) : null,
+      inventory: source === "neu" ? { kind_id: Number(kind) } : null,
+      serial: source === "vorhanden" ? "" : serial.trim(),
+      place: mountInput(mount, free),
+      ...ownerInput(owner),
+    }).then(
+      ({ id }) => {
+        setLeaveGuard(null);
+        onSaved(id, clean, next);
+      },
+      (problem: unknown) => {
+        setFailure(errorText(problem, "Das Gerät ließ sich nicht anlegen."));
+        setBusy(false);
+      },
+    );
+  };
+
+  return (
+    <FormDialog
+      title="Gerät anlegen"
+      dirty={dirty}
+      busy={busy}
+      error={failure}
+      onClose={onCancel}
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(false);
+      }}
+      actions={
+        <CreateActions
+          label="Gerät anlegen"
+          nextLabel="Anlegen und nächstes eintragen"
+          busy={busy}
+          onNext={() => save(true)}
+        />
+      }
+    >
+      <CreatedNote text={notice} />
+      <RequiredNote />
+      <ErrorSummary problems={problems} />
+      <FixedChoice<Source>
+        label="IT-Bestand"
+        wide
+        hint={
+          source === "ohne"
+            ? "Reicht für Patchfelder, Steckdosenleisten und alles, was dort nicht geführt wird."
+            : source === "vorhanden"
+              ? "Modell, Seriennummer und Garantie kommen von dort. Der Raum wird dort mitgeführt."
+              : "Das Gerät entsteht hier und in der Hardware-Liste."
+        }
+        value={source}
+        options={[
+          { value: "ohne", label: "nur hier" },
+          { value: "vorhanden", label: "schon im IT-Bestand" },
+          ...(kinds.length > 0 ? [{ value: "neu", label: "dort auch anlegen" } as const] : []),
+        ]}
+        onChange={setSource}
+      />
+      {source === "vorhanden" && (
+        <div className="field-wide">
+          <ComboField<HardwareItem>
+            label="Gerät im IT-Bestand"
+            id="geraet-bestand"
+            required
+            error={problemFor(problems, "geraet-bestand")}
+            value={hardware}
+            onChange={pickHardware}
+            search={searchHardware}
+            minLength={2}
+            placeholder="Hostname, Modell oder Seriennummer …"
+            hint="Zur Wahl stehen aktive Geräte, die niemandem zugeordnet sind."
+            nothingFound={() => "Kein freies Gerät gefunden."}
+          />
+        </div>
+      )}
+      {source === "neu" && (
+        <Field
+          label="Hardware-Art"
+          id="geraet-art"
+          required
+          wide
+          error={problemFor(problems, "geraet-art")}
+        >
+          {(control) => (
+            <select {...control} value={kind} onChange={(event) => setKind(event.target.value)}>
+              <option value="">bitte wählen</option>
+              {kinds.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+      <FixedChoice<"wahl" | "neu">
+        label="Modell"
+        wide
+        hint="Von ihm kommen Größe und Anschlüsse. Am Gerät lässt sich beides später anpassen."
+        value={fresh ? "neu" : "wahl"}
+        options={[
+          { value: "wahl", label: "vorhandenes Modell" },
+          { value: "neu", label: "neues Modell" },
+        ]}
+        onChange={(value) => setFresh(value === "neu")}
+      />
+      {fresh ? (
+        <ModelFields draft={draft} catalog={catalog} problems={problems} onChange={setDraft} />
+      ) : (
+        <ListChoice
+          id="geraet-modell"
+          label="Welches Modell?"
+          required
+          error={problemFor(problems, "geraet-modell")}
+          unit="Modelle"
+          placeholder="Modell oder Art …"
+          options={catalog.models.map((entry) => ({
+            id: entry.id,
+            label: entry.name,
+            detail: [`${entry.kind_text}, ${entry.units} HE`, entry.ports_text]
+              .filter(Boolean)
+              .join(" · "),
+          }))}
+          value={model}
+          onChange={setModel}
+        />
+      )}
+      <div className="form-grid">
+        <TextField
+          label="Name"
+          id="geraet-name"
+          required
+          hint="Meist der Hostname, z. B. „switch-01“."
+          max={80}
+          value={name}
+          onChange={setName}
+          problems={problems}
+        />
+        {source !== "vorhanden" && (
+          <TextField
+            label="Seriennummer (freiwillig)"
+            max={80}
+            value={serial}
+            onChange={setSerial}
+          />
+        )}
+      </div>
+      {data.racks.length > 0 && (
+        <MountFields
+          optional
+          mount={mount}
+          racks={data.racks}
+          free={free}
+          problems={problems}
+          onChange={setMount}
+        />
+      )}
+      <OwnerFields owner={owner} rights={data} problems={problems} onChange={setOwner} />
+    </FormDialog>
+  );
+}

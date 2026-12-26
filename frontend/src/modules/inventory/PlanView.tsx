@@ -96,6 +96,7 @@ export function PlanView({
   numbers = true,
   placing = false,
   label,
+  roomText = (room) => roomPlaces(room) || "Keine Arbeitsplätze",
   onSelect,
   onPlace,
 }: {
@@ -110,6 +111,8 @@ export function PlanView({
   /** Platzieren: ein Klick in den Grundriss meldet die Stelle über ``onPlace`` */
   placing?: boolean;
   label: string;
+  /** Zeile im Info-Fenster eines Raums */
+  roomText?: (room: Room) => string;
   onSelect?: (room: Room) => void;
   onPlace?: (point: { x: number; y: number }) => void;
 }) {
@@ -419,7 +422,7 @@ export function PlanView({
             role="tooltip"
           >
             <strong>{[tipRoom.name, tipRoom.description].filter(Boolean).join(" · ")}</strong>
-            <span>{roomPlaces(tipRoom) || "Keine Arbeitsplätze"}</span>
+            <span>{roomText(tipRoom)}</span>
           </span>
         </span>
       )}

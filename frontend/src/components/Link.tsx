@@ -5,7 +5,7 @@ interface LinkProps {
   to: string;
   children: ReactNode;
   className?: string;
-  "aria-current"?: "page";
+  "aria-current"?: "page" | "true";
   /** Tooltip, z. B. der ganze Name, wenn er gekürzt angezeigt wird */
   title?: string;
 }

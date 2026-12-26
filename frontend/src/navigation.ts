@@ -51,6 +51,7 @@ const PROJECT_ROLES = ["Projekte.Reader", "Projekte.Editor", "Projekte.Admin"];
 const INVENTORY_ROLES = ["Bestand.Reader", "Bestand.Editor"];
 const SOFTWARE_ROLES = ["Software.Reader", "Software.Manager"];
 export const NETZ_ROLES = ["Netz.Reader", "Netz.Editor", "Netz.Admin"];
+export const RACK_ROLES = ["Racks.Reader", "Racks.Editor", "Racks.Admin"];
 const TENANT_READER = "Tenant.Reader";
 const LICENSE_MANAGER = "Lizenzen.Verwaltung";
 const LICENSE_READER = "Lizenzen.Leser";
@@ -99,6 +100,10 @@ export const NETZ_CHECK_PATH = "/bestand/netz/abgleich";
 export const NETZ_IPS_PATH = "/bestand/netz/ips";
 export const NETZ_SUBNETS_PATH = "/bestand/netz/netze";
 export const NETZ_AREAS_PATH = "/bestand/netz/bereiche";
+export const RACKS_PATH = "/bestand/racks";
+export const RACK_ROOMS_PATH = "/bestand/racks/raum";
+export const RACK_DEVICES_PATH = "/bestand/racks/geraete";
+export const RACK_MODELS_PATH = "/bestand/racks/modelle";
 export const MONITORING_ZABBIX_PATH = "/monitoring/zabbix";
 export const MONITORING_ZABBIX_HOSTS_PATH = "/monitoring/zabbix/hosts";
 export const MONITORING_ZABBIX_MAINTENANCE_PATH = "/monitoring/zabbix/wartungen";
@@ -527,7 +532,21 @@ export function areasFor(
         },
       ]
     : [];
-  if (inventory || software || netz) {
+  // Racks & Kabel ebenso, mit eigenen Rechten
+  const racks = hasAny(roles, RACK_ROLES);
+  const rackGroup = racks
+    ? [
+        {
+          title: "Racks",
+          items: [
+            { path: RACKS_PATH, label: "Racks", icon: "rack" as const },
+            { path: RACK_DEVICES_PATH, label: "Rack-Geräte", icon: "geraet" as const },
+            { path: RACK_MODELS_PATH, label: "Modelle", icon: "ordner" as const },
+          ],
+        },
+      ]
+    : [];
+  if (inventory || software || netz || racks) {
     // Software hat eigene Rechte: Wer nur sie hat, sieht im IT-Bestand nur die Software.
     const softwareItem = software
       ? [{ path: SOFTWARE_PATH, label: "Software", icon: "software" as const }]
@@ -544,7 +563,13 @@ export function areasFor(
       short: "Bestand",
       icon: "bestand",
       section: "betrieb",
-      home: inventory ? INVENTORY_HARDWARE_PATH : software ? SOFTWARE_PATH : NETZ_DNS_PATH,
+      home: inventory
+        ? INVENTORY_HARDWARE_PATH
+        : software
+          ? SOFTWARE_PATH
+          : netz
+            ? NETZ_DNS_PATH
+            : RACKS_PATH,
       groups: inventory
         ? [
             {
@@ -567,6 +592,7 @@ export function areasFor(
               ],
             },
             ...netzGroup,
+            ...rackGroup,
             {
               title: "Ausgabe & Verleih",
               items: [
@@ -602,6 +628,7 @@ export function areasFor(
               ? [{ title: "Bestand", items: [...softwareItem, responsibilityItem, exitsItem] }]
               : []),
             ...netzGroup,
+            ...rackGroup,
           ],
     });
   }

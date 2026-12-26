@@ -1,0 +1,289 @@
+import { useEffect, useState } from "react";
+import { errorText } from "../../api";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
+import { RACKS_PATH } from "../../navigation";
+import { navigate, useSearchParam } from "../../router";
+import { formatDay } from "../inventory/api";
+import { replaceParams } from "../monitoring/fortigate/params";
+import {
+  devicePath,
+  exportDevices,
+  fetchDevices,
+  roomPath,
+  type Device,
+  type DevicesData,
+} from "./api";
+import { BulkBar } from "./BulkBar";
+import { DeviceCreateForm } from "./DeviceCreateForm";
+import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
+import { Responsible, roomPlace } from "./parts";
+
+type Sort = "name" | "ort" | "wartung" | "eingetragen";
+type Group = "keine" | "art" | "raum" | "rack" | "bereich" | "zustaendig";
+
+const placeKey = (device: Device) =>
+  device.place
+    ? `${roomPlace(device.place.room)} ${device.place.room.name} ${device.place.rack} ${String(99 - device.place.unit).padStart(2, "0")}`
+    : "￿";
+const SORTS: SortDef<Device, Sort>[] = [
+  {
+    key: "name",
+    label: "Name",
+    up: "A bis Z",
+    down: "Z bis A",
+    compare: (left, right) => left.name.localeCompare(right.name, "de", { numeric: true }),
+  },
+  {
+    key: "ort",
+    label: "Platz",
+    up: "nach Raum und Rack",
+    down: "umgekehrt",
+    compare: (left, right) =>
+      placeKey(left).localeCompare(placeKey(right), "de", { numeric: true }),
+  },
+  {
+    key: "wartung",
+    label: "Wartung bis",
+    up: "älteste zuerst",
+    down: "neueste zuerst",
+    compare: (left, right) =>
+      (left.maintenance_until ?? "9999").localeCompare(right.maintenance_until ?? "9999"),
+  },
+  {
+    key: "eingetragen",
+    label: "Eingetragen",
+    up: "älteste zuerst",
+    down: "neueste zuerst",
+    compare: (left, right) => left.created_at.localeCompare(right.created_at),
+  },
+];
+const GROUPS: GroupDef<Device, Group>[] = [
+  { key: "keine", label: "nicht gruppieren" },
+  { key: "art", label: "nach Art", of: (device) => device.kind_text },
+  {
+    key: "raum",
+    label: "nach Raum",
+    of: ({ place }) => (place ? `${place.room.name}, ${roomPlace(place.room)}` : "Nicht eingebaut"),
+  },
+  {
+    key: "rack",
+    label: "nach Rack",
+    of: ({ place }) => (place ? `Rack ${place.rack}, ${place.room.name}` : "Nicht eingebaut"),
+  },
+  { key: "bereich", label: "nach Bereich", of: (device) => device.area?.name ?? "Ohne Bereich" },
+  {
+    key: "zustaendig",
+    label: "nach Zuständigen",
+    of: (device) => device.responsible?.name || device.responsible?.position || "Niemand zuständig",
+  },
+];
+
+/** „Rack A1, HE 5 hinten“ */
+export function placeText(place: NonNullable<Device["place"]>): string {
+  return `Rack ${place.rack}, HE ${place.unit}${place.side === "hinten" ? " hinten" : ""}`;
+}
+
+/** IT-Bestand › Racks › Rack-Geräte: Liste, eine Zeile öffnet das Gerät selbst. */
+export function DevicesPage() {
+  const [data, setData] = useState<DevicesData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [created, setCreated] = useState<{ round: number; notice: string | null }>({
+    round: 0,
+    notice: null,
+  });
+  const selected = useSearchParam("auswahl");
+
+  useEffect(() => {
+    let active = true;
+    fetchDevices().then(
+      (result) => {
+        if (active) {
+          setData(result);
+          setFailed(false);
+        }
+      },
+      () => active && setFailed(true),
+    );
+    return () => {
+      active = false;
+    };
+  }, [round]);
+
+  const reload = () => setRound((current) => current + 1);
+  const close = () => {
+    setCreated({ round: 0, notice: null });
+    replaceParams({ auswahl: "" });
+  };
+  const exportRows = (ids: number[] | null) =>
+    void exportDevices(ids).catch((problem: unknown) =>
+      setMessage({
+        kind: "alert",
+        text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+      }),
+    );
+  const own = data !== null && data.own_areas.length > 0 && !data.can_manage;
+
+  return (
+    <div className="page page-wide">
+      <header className="page-head project-head">
+        <div>
+          <p className="module-label">IT-Bestand · Racks</p>
+          <h1>Rack-Geräte</h1>
+          <p className="page-sub">
+            Server, Switches, Speicher, Patchfelder und alles andere in den{" "}
+            <Link to={RACKS_PATH}>Racks</Link>.
+          </p>
+        </div>
+        {data?.can_create && (
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => replaceParams({ auswahl: "neu" })}
+          >
+            Gerät anlegen
+          </button>
+        )}
+      </header>
+      {failed && (
+        <p role="alert" className="panel panel-empty">
+          Die Geräte konnten nicht geladen werden.
+        </p>
+      )}
+      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {data && data.areas.length > 0 && !data.can_manage && (
+        <p className="small">
+          {data.own_areas.length > 0
+            ? `Du pflegst: ${data.own_areas.map((area) => area.name).join(", ")}.`
+            : "Du siehst alle Geräte. Pflegen kannst du sie, wenn dir ein Bereich freigegeben ist."}{" "}
+          <InfoTip term="racks.bereich" />
+        </p>
+      )}
+      {data && data.devices.length === 0 && (
+        <p className="panel panel-empty">
+          Es ist noch kein Gerät eingetragen.{data.can_create && " Leg das erste an."}
+        </p>
+      )}
+      {data && data.devices.length > 0 && (
+        <GroupedList<Device, Sort, Group>
+          rows={data.devices}
+          noun={["Gerät", "Geräte"]}
+          storageKey="werkbank-rack-geraete-ansicht"
+          placeholder="Name, Modell, Raum, Rack …"
+          searchIn={(device) => [
+            device.name,
+            device.kind_text,
+            device.model,
+            device.place && `rack ${device.place.rack}`,
+            device.place?.room.name,
+            device.place && roomPlace(device.place.room),
+            device.area?.name,
+            device.responsible?.name,
+            device.responsible?.position,
+          ]}
+          filters={[
+            { value: "alle", label: "Alle", test: () => true },
+            ...(own
+              ? [{ value: "meine", label: "Pflege ich", test: (row: Device) => row.can_edit }]
+              : []),
+            { value: "lose", label: "Nicht eingebaut", test: (device) => device.place === null },
+            { value: "hinweis", label: "Mit Hinweis", test: (device) => device.hints.length > 0 },
+          ]}
+          sorts={SORTS}
+          groups={GROUPS}
+          start={{ sort: { key: "name", up: true }, group: "keine" }}
+          title={{ label: "Gerät", sort: "name" }}
+          sub={(device) => (
+            <>
+              <div className="cell-sub dns-wrap">
+                {[device.kind_text, device.model].filter(Boolean).join(" · ")}
+              </div>
+              {device.hints.map((hint) => (
+                <div key={hint}>
+                  <span className="pill pill-todo">{hint}</span>
+                </div>
+              ))}
+            </>
+          )}
+          target={(device) => ({ to: devicePath(device.id) })}
+          columns={[
+            {
+              label: "Platz",
+              sort: "ort",
+              cell: ({ id, place }) =>
+                place ? (
+                  <>
+                    {placeText(place)}
+                    <div className="cell-sub">
+                      {place.room.name}, {place.room.site}
+                    </div>
+                    <Link
+                      to={roomPath(place.room.id, { device: id })}
+                      className="button button-ghost button-dense"
+                    >
+                      Im Rack zeigen
+                    </Link>
+                  </>
+                ) : (
+                  <span className="budget-muted">nicht eingebaut</span>
+                ),
+            },
+            {
+              label: "Wartung bis",
+              sort: "wartung",
+              wide: true,
+              cell: (device) =>
+                device.maintenance_until ? (
+                  formatDay(device.maintenance_until)
+                ) : (
+                  <span className="budget-muted">–</span>
+                ),
+            },
+            { label: "Zuständig", cell: (device) => <Responsible value={device.responsible} /> },
+            ...(data.areas.length > 0
+              ? [
+                  {
+                    label: "Bereich",
+                    cell: (device: Device) =>
+                      device.area?.name ?? <span className="budget-muted">–</span>,
+                  },
+                ]
+              : []),
+          ]}
+          canPick={(device) => device.can_edit}
+          onExport={exportRows}
+          selectionBar={(selection, total) => (
+            <BulkBar
+              kind="geraet"
+              selection={selection}
+              total={total}
+              rights={data}
+              onExport={exportRows}
+              onMessage={setMessage}
+              onDone={reload}
+            />
+          )}
+        />
+      )}
+      {data?.can_create && selected === "neu" && (
+        <DeviceCreateForm
+          key={created.round}
+          notice={created.notice}
+          onCancel={close}
+          onSaved={(id, name, next) => {
+            if (next) {
+              setCreated({ round: created.round + 1, notice: `${name} ist angelegt.` });
+              reload();
+            } else {
+              navigate(devicePath(id));
+            }
+          }}
+        />
+      )}
+      <Feedback message={message} onClose={() => setMessage(null)} />
+    </div>
+  );
+}

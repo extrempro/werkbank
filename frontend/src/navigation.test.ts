@@ -84,6 +84,18 @@ describe("areasFor", () => {
     expect(paths("Netz.Admin")).toContain("/bestand/netz/bereiche");
   });
 
+  it("führt mit „Racks & Kabel“ allein in die Racks", () => {
+    const area = areasFor(["Racks.Reader"]).find((entry) => entry.id === "bestand");
+    expect(area?.home).toBe("/bestand/racks");
+    expect(allNavItems(area?.groups ?? []).map((item) => item.path)).toEqual([
+      "/bestand/racks",
+      "/bestand/racks/geraete",
+      "/bestand/racks/modelle",
+    ]);
+    const others = areasFor(["Bestand.Editor", "Netz.Admin"]).find((e) => e.id === "bestand");
+    expect(others?.groups.some((group) => group.title === "Racks")).toBe(false);
+  });
+
   const all = ["Werkbank.Admin", "Config.Reader", "Evergreen.Editor"];
 
   it("führt die Neuerungen unter Microsoft 365, ohne eigenen Bereich Evergreen", () => {

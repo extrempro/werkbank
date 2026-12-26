@@ -8,7 +8,9 @@ import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
+import { RACK_ROLES } from "../../navigation";
 import { navigate } from "../../router";
+import { roomPath } from "../racks/api";
 import { RoomList } from "./RoomList";
 import { PlanEditor } from "./PlanEditor";
 import { planSpots, PlanView } from "./PlanView";
@@ -48,7 +50,10 @@ import {
   type Locations,
   type PlanRotation,
   type Room,
-  type RoomRect,
+  ROOM_KIND_OPTIONS,
+  roomKindText,
+  type RoomBody,
+  type RoomKind,
 } from "./api";
 import { Feedback } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
@@ -764,6 +769,7 @@ function RoomPanel({
   rotation,
   workplaces,
   canEdit,
+  showRacks,
   onBack,
   onSave,
   onDelete,
@@ -773,12 +779,15 @@ function RoomPanel({
   rotation: PlanRotation;
   workplaces: FloorSpot[];
   canEdit: boolean;
+  /** Recht „Racks & Kabel“: Link zu den Racks im Raum */
+  showRacks: boolean;
   onBack: () => void;
-  onSave: (name: string, description: string, rect: RoomRect) => Promise<unknown>;
+  onSave: (body: RoomBody) => Promise<unknown>;
   onDelete: () => Promise<unknown>;
 }) {
   const [name, setName] = useState(room.name);
   const [description, setDescription] = useState(room.description);
+  const [kind, setKind] = useState<RoomKind>(room.kind);
   const [rect, setRect] = useState(() => {
     const shown = rectToView(room, rotation);
     return { x: String(shown.x), y: String(shown.y), w: String(shown.w), h: String(shown.h) };
@@ -803,8 +812,9 @@ function RoomPanel({
     }
     setError(null);
     const stored = clampRect(rectToPlan(clampRect(numbers), rotation));
-    onSave(name.trim(), description.trim(), stored).catch((problem: unknown) =>
-      setError(errorText(problem, "Der Raum konnte nicht gespeichert werden.")),
+    onSave({ name: name.trim(), description: description.trim(), kind, ...stored }).catch(
+      (problem: unknown) =>
+        setError(errorText(problem, "Der Raum konnte nicht gespeichert werden.")),
     );
   };
 
@@ -819,7 +829,16 @@ function RoomPanel({
         Alle Räume
       </button>
       <h3 id="raum-titel">Raum {room.name}</h3>
-      {room.description && <p className="room-description">{room.description}</p>}
+      {(room.kind || room.description) && (
+        <p className="room-description">
+          {[roomKindText(room.kind), room.description].filter(Boolean).join(" · ")}
+        </p>
+      )}
+      {room.kind && showRacks && (
+        <p>
+          <Link to={roomPath(room.id)}>Racks in diesem Raum</Link>
+        </p>
+      )}
       <p className="small">
         {room.hardware === 0 ? "keine Hardware" : plural(room.hardware, "Gerät", "Geräte")}
         {" · "}
@@ -877,6 +896,14 @@ function RoomPanel({
               />
             )}
           </Field>
+          <Segmented<RoomKind>
+            label="Art des Raums"
+            info={<InfoTip term="racks.raumart" />}
+            wide
+            value={kind}
+            options={ROOM_KIND_OPTIONS}
+            onChange={setKind}
+          />
           <details className="room-rect-details">
             <summary>Lage mit Zahlen ändern</summary>
             <fieldset className="room-rect">
@@ -1514,7 +1541,7 @@ export function LocationsPage({
                         </div>
                         {room ? (
                           <RoomPanel
-                            key={`${room.id}-${room.x}-${room.y}-${room.w}-${room.h}-${room.name}-${room.corners?.join() ?? ""}`}
+                            key={`${room.id}-${room.x}-${room.y}-${room.w}-${room.h}-${room.name}-${room.kind}-${room.corners?.join() ?? ""}`}
                             room={room}
                             rotation={shownFloor.plan?.rotation ?? 0}
                             workplaces={shownFloor.workplaces.filter(
@@ -1522,9 +1549,8 @@ export function LocationsPage({
                             )}
                             canEdit={canEdit}
                             onBack={() => navigate(locationPath(shownFloor.id))}
-                            onSave={(name, description, rect) =>
-                              updateRoom(room.id, { name, description, ...rect }).then(applyFloor)
-                            }
+                            showRacks={RACK_ROLES.some((role) => roles.includes(role))}
+                            onSave={(body) => updateRoom(room.id, body).then(applyFloor)}
                             onDelete={() =>
                               deleteRoom(room.id).then((next) => {
                                 applyFloor(next);

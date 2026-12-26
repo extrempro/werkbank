@@ -460,11 +460,25 @@ export interface Locations {
   cities: CityNode[];
 }
 
+/** leer: kein Technikraum */
+export type RoomKind = "" | "serverraum" | "verteiler";
+export const ROOM_KIND_OPTIONS: readonly { value: RoomKind; label: string }[] = [
+  { value: "", label: "Raum" },
+  { value: "serverraum", label: "Serverraum" },
+  { value: "verteiler", label: "Etagenverteiler" },
+];
+
+/** „Serverraum“ oder „Etagenverteiler“; leer bei anderen Räumen */
+export const roomKindText = (kind: RoomKind) =>
+  kind ? (ROOM_KIND_OPTIONS.find((option) => option.value === kind)?.label ?? "") : "";
+
 export interface Room {
   id: number;
   name: string;
   /** freiwillig: Nutzung oder Beschreibung */
   description: string;
+  /** Technikraum; nur dort stehen Racks */
+  kind: RoomKind;
   x: number;
   y: number;
   w: number;
@@ -487,8 +501,9 @@ export type RoomCorner = readonly [number, number];
  */
 export interface RoomBody extends RoomRect {
   name: string;
-  /** ohne Angabe bleibt die Beschreibung, wie sie ist */
+  /** ohne Angabe bleiben Beschreibung und Art, wie sie sind */
   description?: string;
+  kind?: RoomKind;
   corners?: readonly RoomCorner[];
 }
 
