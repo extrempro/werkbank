@@ -25,6 +25,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Behoben
 
+- Die Prüfung des Worker-Containers lädt nicht mehr die ganze Anwendung und läuft auf langsamen Servern nicht mehr in ihre Zeitgrenze.
 - Wer nur einen Bereich pflegt, kann Netze und Adressen dafür auch aus NetBox-Dateien einlesen.
 
 ## [0.338.0] – 2026-12-26
