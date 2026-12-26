@@ -20,6 +20,8 @@ const LOCK_PORTS = {
   netbird: 27813,
   // Zabbix-Bereiche: Sobald es einen gibt, sehen Personen ohne Freigabe nichts mehr
   zabbix: 27814,
+  // Schema der internen Rechnungsnummer
+  "budget-rechnungen": 27815,
 } as const;
 
 type Shared = keyof typeof LOCK_PORTS;

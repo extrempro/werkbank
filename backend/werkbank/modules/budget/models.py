@@ -302,7 +302,8 @@ class BudgetInvoice(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     invoicer_id: Mapped[int] = mapped_column(ForeignKey("budget_partners.id"), index=True)
-    # Rechnungsnummer des Rechnungsstellers und die eigene interne Nummer
+    # Externe Nummer vom Beleg (freiwillig) und interne Nummer der Buchhaltung (Pflicht seit
+    # 0.343, geprüft in invoice_numbers.py; ältere Rechnungen haben teils keine)
     number: Mapped[str] = mapped_column(String(80))
     internal_number: Mapped[str] = mapped_column(String(60), default="", server_default="")
     # Rechnungsdatum; es entscheidet über das Geschäftsjahr
@@ -328,6 +329,11 @@ class BudgetInvoice(Base):
         passive_deletes=True,
         lazy="selectin",
     )
+
+    @property
+    def label(self) -> str:
+        """So heißt die Rechnung in Meldungen und Listen: intern, sonst extern."""
+        return self.internal_number or self.number
 
 
 class BudgetInvoiceLine(Base):

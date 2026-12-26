@@ -23,6 +23,7 @@ import {
   type BudgetSettings,
   type TagCount,
 } from "./api";
+import { InvoiceNumberSettings } from "./InvoiceNumberSettings";
 import { BudgetHead, DeleteButton } from "./shared";
 import { Feedback } from "../../components/Feedback";
 import { PersonName } from "../../components/PersonName";
@@ -534,7 +535,7 @@ function TagsSection() {
   );
 }
 
-/** IT-Budget › Einstellungen: Geschäftsjahr, Kostenstelle, Rahmen und die Liste der Tags. */
+/** IT-Budget › Einstellungen: Geschäftsjahr, Kostenstelle, Rechnungsnummern, Rahmen, Tags. */
 export function BudgetSettingsPage() {
   const [settings, setSettings] = useState<BudgetSettings | null>(null);
   const [failed, setFailed] = useState(false);
@@ -561,7 +562,7 @@ export function BudgetSettingsPage() {
     <div className="page budget-page">
       <BudgetHead
         title="Einstellungen"
-        sub="Grundlagen des Budgets, der Rahmen je Jahr und die Liste der Tags. Ändern darf sie der Budgetverwalter."
+        sub="Grundlagen des Budgets, das Schema der Rechnungsnummern, der Rahmen je Jahr und die Liste der Tags. Ändern darf sie der Budgetverwalter."
       />
       {failed && (
         <p role="alert" className="panel panel-empty">
@@ -570,6 +571,7 @@ export function BudgetSettingsPage() {
       )}
       {!failed && !settings && <p role="status">Wird geladen …</p>}
       {settings && <SettingsForm initial={settings} />}
+      {settings && <InvoiceNumberSettings initial={settings.invoice_number ?? null} />}
       {settings && <FramesSection settings={settings} />}
       {settings && <TagsSection />}
     </div>

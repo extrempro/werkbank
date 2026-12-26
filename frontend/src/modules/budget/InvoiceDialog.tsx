@@ -13,9 +13,11 @@ import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { PdfPreview } from "../../components/PdfPreview";
 import { setLeaveGuard } from "../../router";
+import { useSettled } from "../../components/useSettled";
 import { ListPicker } from "../inventory/LookupPicker";
 import { AmountFields, amountValue, readAmount, type AmountValue } from "./AmountFields";
 import {
+  checkInvoiceNumbers,
   createInvoice,
   DOCUMENT_MAX_MB,
   documentUrl,
@@ -25,12 +27,14 @@ import {
   formatEuro,
   grossCents,
   INVOICE_LINES_MAX,
+  invoiceLabel,
   parseEuro,
   updateInvoice,
   uploadDocument,
   type Invoice,
   type InvoiceLine,
   type InvoiceLineUpdate,
+  type InvoiceNumberCheck,
   type InvoiceSuggestion,
   type InvoiceUpdate,
   type Item,
@@ -50,6 +54,8 @@ interface FormProps {
   startMonth: number;
   listYear: number;
   yearLabel: string;
+  /** Beispiel zum Schema der internen Nummer; null: kein Schema eingestellt */
+  numberExample: string | null;
   /** `documentError`: Die Rechnung ist gespeichert, der Beleg aber nicht (mit Grund). */
   onSaved: (invoice: Invoice, documentError: string | null) => void;
   onCancel: () => void;
@@ -153,6 +159,37 @@ function moreCount(line: LineDraft): number {
   ].filter(Boolean).length;
 }
 
+const NO_CHECK: InvoiceNumberCheck = {
+  internal_problem: null,
+  internal_suggestion: null,
+  external_problem: null,
+  similar: null,
+};
+
+/** Ergebnis der Nummernprüfung zum jetzigen Stand der Maske; null, solange sie noch läuft. */
+function useNumberCheck(
+  body: Parameters<typeof checkInvoiceNumbers>[0],
+): InvoiceNumberCheck | null {
+  const key = JSON.stringify(body);
+  const settled = useSettled(key, 400);
+  const [result, setResult] = useState<{ key: string; check: InvoiceNumberCheck } | null>(null);
+  useEffect(() => {
+    const asked = JSON.parse(settled) as typeof body;
+    if (!asked.internal_number && !asked.invoicer_id) {
+      return;
+    }
+    let active = true;
+    checkInvoiceNumbers(asked)
+      .then((check) => active && setResult({ key: settled, check }))
+      // Ohne Antwort bleibt die Maske nutzbar; der Server prüft beim Speichern noch einmal.
+      .catch(() => active && setResult({ key: settled, check: NO_CHECK }));
+    return () => {
+      active = false;
+    };
+  }, [settled]);
+  return result?.key === key ? result.check : null;
+}
+
 /** Rückmeldung nach dem Speichern, auf der Seite hinter dem Dialog. */
 export function invoiceSavedMessage(
   saved: Invoice,
@@ -161,15 +198,15 @@ export function invoiceSavedMessage(
   if (documentError !== null) {
     return {
       kind: "alert",
-      text: `Rechnung ${saved.number} ist gespeichert, der Beleg aber nicht: ${documentError} Häng ihn an der Rechnung noch einmal an.`,
+      text: `Rechnung ${invoiceLabel(saved)} ist gespeichert, der Beleg aber nicht: ${documentError} Häng ihn an der Rechnung noch einmal an.`,
     };
   }
   return {
     kind: "status",
     text:
       saved.status === "gebucht"
-        ? `Rechnung ${saved.number} ist gespeichert und gebucht.`
-        : `Rechnung ${saved.number} ist gespeichert und wartet auf die Prüfung.`,
+        ? `Rechnung ${invoiceLabel(saved)} ist gespeichert und gebucht.`
+        : `Rechnung ${invoiceLabel(saved)} ist gespeichert und wartet auf die Prüfung.`,
   };
 }
 
@@ -183,6 +220,7 @@ export function InvoiceDialog({
   startMonth,
   listYear,
   yearLabel,
+  numberExample,
   onSaved,
   onCancel,
 }: FormProps) {
@@ -305,6 +343,18 @@ export function InvoiceDialog({
   const totalCents = totalText === "" ? null : parseEuro(totalText);
   const rest = totalCents !== null && grossSum !== null ? totalCents - grossSum : null;
 
+  const checked = useNumberCheck({
+    invoice_id: invoice?.id ?? null,
+    internal_number: internal.trim(),
+    number: number.trim(),
+    invoicer_id: invoicerId ? Number(invoicerId) : null,
+    invoice_date: date || null,
+    gross_cents: grossSum !== null && grossSum >= 0 ? grossSum : null,
+  });
+  // Die Nummern meldet der Server schon beim Tippen, nicht erst beim Absenden.
+  const internalLive = internal.trim() ? (checked?.internal_problem ?? null) : null;
+  const externalLive = checked?.external_problem ?? null;
+
   // Geprüft wird beim Absenden, danach bei jeder Änderung.
   const problems: Problem[] = [];
   if (!invoicerId) {
@@ -314,11 +364,18 @@ export function InvoiceDialog({
       text: "Wähle den Rechnungssteller.",
     });
   }
-  if (!number.trim()) {
+  if (!internal.trim() || internalLive) {
     problems.push({
-      id: "rechnung-nummer",
-      label: "Rechnungsnummer",
-      text: "Trag die Rechnungsnummer ein.",
+      id: "rechnung-intern",
+      label: "Interne Rechnungsnummer",
+      text: internalLive ?? "Trag die interne Rechnungsnummer ein.",
+    });
+  }
+  if (externalLive) {
+    problems.push({
+      id: "rechnung-extern",
+      label: "Externe Rechnungsnummer",
+      text: externalLive,
     });
   }
   if (!date) {
@@ -449,7 +506,7 @@ export function InvoiceDialog({
   return (
     <FormDialog
       wide
-      title={invoice ? `Rechnung ${invoice.number} bearbeiten` : "Rechnung erfassen"}
+      title={invoice ? `Rechnung ${invoiceLabel(invoice)} bearbeiten` : "Rechnung erfassen"}
       dirty={content !== untouched || file !== null}
       busy={busy}
       error={error}
@@ -512,8 +569,8 @@ export function InvoiceDialog({
                 Vorbelegt sind {fromItems.invoicer_id ? "der Rechnungssteller, " : ""}
                 {fromItems.lines.length === 1 ? "der Posten" : "je Posten eine Position"} und der
                 noch offene Betrag <InfoTip term="budget.offener-rest" /> für {yearLabel}{" "}
-                {fromItems.year_name}. Gleich die Beträge mit dem Beleg ab. Rechnungsnummer und
-                Datum trägst du selbst ein.
+                {fromItems.year_name}. Gleich die Beträge mit dem Beleg ab. Die Rechnungsnummern und
+                das Datum trägst du selbst ein.
               </p>
               {fromItems.notes.length > 0 && (
                 <ul className="small">
@@ -546,11 +603,50 @@ export function InvoiceDialog({
                 error={problemFor(shown, "rechnung-steller")}
               />
             </div>
+            <div className="field-with-action">
+              <Field
+                label="Interne Rechnungsnummer"
+                id="rechnung-intern"
+                required
+                info={<InfoTip term="budget.interne-nummer" />}
+                hint={
+                  checked && internal.trim() && internal.trim() !== invoice?.internal_number
+                    ? numberExample
+                      ? "Passt zum Schema und ist noch frei."
+                      : "Ist noch frei."
+                    : `Von der Buchhaltung${numberExample ? `, z. B. ${numberExample}` : ""}.`
+                }
+                error={problemFor(shown, "rechnung-intern") ?? internalLive}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    value={internal}
+                    maxLength={60}
+                    autoComplete="off"
+                    onChange={(event) => setInternal(event.target.value)}
+                  />
+                )}
+              </Field>
+              {checked?.internal_suggestion && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => {
+                    setInternal(checked.internal_suggestion ?? internal);
+                    document.getElementById("rechnung-intern")?.focus();
+                  }}
+                >
+                  {checked.internal_suggestion} übernehmen
+                </button>
+              )}
+            </div>
             <Field
-              label="Rechnungsnummer"
-              id="rechnung-nummer"
-              required
-              error={problemFor(shown, "rechnung-nummer")}
+              label="Externe Rechnungsnummer"
+              id="rechnung-extern"
+              hint="Freiwillig. Steht auf dem Beleg."
+              error={problemFor(shown, "rechnung-extern") ?? externalLive}
             >
               {(control) => (
                 <input
@@ -558,21 +654,16 @@ export function InvoiceDialog({
                   type="text"
                   value={number}
                   maxLength={80}
+                  autoComplete="off"
                   onChange={(event) => setNumber(event.target.value)}
                 />
               )}
             </Field>
-            <Field label="Interne Nummer" hint="freiwillig">
-              {(control) => (
-                <input
-                  {...control}
-                  type="text"
-                  value={internal}
-                  maxLength={60}
-                  onChange={(event) => setInternal(event.target.value)}
-                />
-              )}
-            </Field>
+            {checked?.similar && (
+              <p className="hint-box hint-warn field-wide" role="status">
+                {checked.similar}
+              </p>
+            )}
             <Field
               label="Rechnungsdatum"
               id="rechnung-datum"

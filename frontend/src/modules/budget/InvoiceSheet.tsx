@@ -17,6 +17,7 @@ import {
   formatEuro,
   formatRate,
   freeCents,
+  invoiceLabel,
   STATUS_LABELS,
   type Invoice,
   type InvoiceLine,
@@ -108,8 +109,11 @@ export function InvoiceSheet({
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), [entry.id]);
+  const label = invoiceLabel(entry);
   const booked = entry.status === "gebucht";
-  const mayBook = canBook && !booked;
+  // Ohne interne Nummer lehnt der Server das Buchen ab.
+  const missing = entry.internal_number === "";
+  const mayBook = canBook && !booked && !missing;
   const contracts = [
     ...new Map(
       entry.lines.flatMap((line) =>
@@ -119,7 +123,10 @@ export function InvoiceSheet({
       ),
     ),
   ];
-  const facts: [string, ReactNode][] = [["Interne Nummer", entry.internal_number || "–"]];
+  const facts: [string, ReactNode][] = [
+    ["Interne Nummer", missing ? <strong className="budget-bad">fehlt</strong> : label],
+    ["Externe Nummer", entry.number || "–"],
+  ];
   for (const [id, title] of contracts) {
     facts.push([
       "Vertrag",
@@ -130,7 +137,7 @@ export function InvoiceSheet({
   }
   return (
     <DetailSheet
-      label={`Rechnung ${entry.number}`}
+      label={`Rechnung ${label}`}
       onClose={onClose}
       wide
       paging={paging}
@@ -149,7 +156,7 @@ export function InvoiceSheet({
                 confirm={{
                   title: "Rechnung buchen?",
                   text: [
-                    `Rechnung ${entry.number} über ${formatEuro(entry.gross_cents)} wird gebucht und zählt ab dann zum Ist ihrer Budgetposten.`,
+                    `Rechnung ${label} über ${formatEuro(entry.gross_cents)} wird gebucht und zählt ab dann zum Ist ihrer Budgetposten.`,
                     ...overPlan(entry, amounts),
                     entry.doc_name === null ? "Es fehlt noch ein Beleg." : "",
                     "Danach ändern und löschen sie nur noch Budgetverwalter.",
@@ -177,7 +184,7 @@ export function InvoiceSheet({
                     className="button button-secondary button-danger"
                     confirm={{
                       title: "Rechnung löschen?",
-                      text: `Rechnung ${entry.number} wird mit allen Positionen${entry.doc_name ? " und dem Beleg" : ""} gelöscht.`,
+                      text: `Rechnung ${label} wird mit allen Positionen${entry.doc_name ? " und dem Beleg" : ""} gelöscht.`,
                       action: "Löschen",
                       danger: true,
                     }}
@@ -187,6 +194,11 @@ export function InvoiceSheet({
                   </ConfirmButton>
                 </span>
               </>
+            )}
+            {canBook && !booked && missing && (
+              <p className="small budget-muted">
+                Zum Buchen fehlt die interne Rechnungsnummer. Trag sie unter „Bearbeiten“ ein.
+              </p>
             )}
             {!canBook && (
               <p className="small budget-muted">
@@ -206,7 +218,7 @@ export function InvoiceSheet({
               {entry.invoicer_name} · {formatBudgetDay(entry.invoice_date)}
             </p>
             <h2 ref={heading} tabIndex={-1}>
-              Rechnung {entry.number}
+              Rechnung {label}
             </h2>
             <p className="budget-badges">
               <span className={`pill ${booked ? "pill-ok" : "pill-todo"} budget-pill`}>
@@ -306,7 +318,7 @@ export function InvoiceSheet({
                 </span>
                 {mayChange && (
                   <DeleteButton
-                    what={`Beleg von Rechnung ${entry.number}`}
+                    what={`Beleg von Rechnung ${label}`}
                     run={() => deleteDocument(entry.id)}
                     onDeleted={onDocumentDeleted}
                   />
@@ -320,7 +332,7 @@ export function InvoiceSheet({
             </>
           ) : mayChange ? (
             <FileDrop
-              label={`Beleg zu Rechnung ${entry.number} (PDF, bis ${DOCUMENT_MAX_MB} MB)`}
+              label={`Beleg zu Rechnung ${label} (PDF, bis ${DOCUMENT_MAX_MB} MB)`}
               accept="application/pdf,.pdf"
               onFile={onUpload}
             />

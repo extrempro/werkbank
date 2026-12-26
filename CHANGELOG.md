@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.344.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Budget › Einstellungen:** Schema der internen Rechnungsnummer (Vorsatz, Trennzeichen, Jahr, Stellen) mit Beispiel und Zahl der passenden vorhandenen Nummern (`modules/budget/invoice_numbers.py`, `PUT /api/budget/settings/invoice-number`).
+- **IT-Budget › Rechnungen:** Prüfung der Nummern beim Tippen mit Vorschlag der passenden Schreibweise (`POST /api/budget/invoices/check`), Filter „Ohne interne Nummer“ und Hinweis auf eine vielleicht doppelte Rechnung, wenn die externe Nummer fehlt.
+
+### Geändert
+
+- Die interne Rechnungsnummer steht vor der externen, ist Pflicht und eindeutig; die externe ist freiwillig. Rechnungen heißen in Listen, Meldungen, Links und Excel-Dateien nach der internen Nummer. Ältere Rechnungen ohne sie bleiben gültig, lassen sich aber erst mit ihr bearbeiten oder buchen.
+- Die Schnellerfassung nimmt interne und externe Nummer je Zeile.
+- Excel-Export: Die Spalten heißen „Interne Rechnungsnummer“ und „Externe Rechnungsnummer“, das Blatt „Positionen“ hat beide.
+
+### Behoben
+
+- Dieselbe Rechnung eines Rechnungsstellers ließ sich in der normalen Maske doppelt erfassen; bisher prüfte das nur die Schnellerfassung.
+
 ## [0.342.0] – 2026-12-26
 
 ### Hinzugefügt

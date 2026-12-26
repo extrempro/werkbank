@@ -37,6 +37,7 @@ import {
   fetchPartners,
   formatBudgetDay,
   formatEuro,
+  invoiceLabel,
   rememberedYear,
   rememberYear,
   STATUS_LABELS,
@@ -66,9 +67,10 @@ interface Loaded {
   items: Item[];
   startMonth: number;
   yearLabel: string;
+  numberExample: string | null;
 }
 
-const INVOICE_FILTERS = ["alle", "zu_pruefen", "gebucht"] as const;
+const INVOICE_FILTERS = ["alle", "zu_pruefen", "gebucht", "ohne_nummer"] as const;
 type InvoiceFilter = (typeof INVOICE_FILTERS)[number];
 
 /** IT-Budget › Rechnungen: erfassen, prüfen und buchen. Erst Gebuchtes zählt zum Ist.
@@ -89,7 +91,7 @@ const INVOICE_SORTS: readonly SortOption<InvoiceSort>[] = [
   { key: "eingetragen", label: "Eingetragen", up: "älteste zuerst", down: "neueste zuerst" },
   { key: "betrag", label: "Betrag", up: "niedrigster zuerst", down: "höchster zuerst" },
   { key: "steller", label: "Rechnungssteller", up: "A–Z", down: "Z–A" },
-  { key: "nummer", label: "Rechnungsnummer", up: "aufsteigend", down: "absteigend" },
+  { key: "nummer", label: "Interne Nummer", up: "aufsteigend", down: "absteigend" },
 ];
 
 const INVOICE_GROUPS: readonly GroupOption<InvoiceGroup>[] = [
@@ -110,7 +112,8 @@ function compareInvoices(key: InvoiceSort): (left: Invoice, right: Invoice) => n
     case "steller":
       return (left, right) => left.invoicer_name.localeCompare(right.invoicer_name, "de");
     case "nummer":
-      return (left, right) => left.number.localeCompare(right.number, "de", { numeric: true });
+      return (left, right) =>
+        invoiceLabel(left).localeCompare(invoiceLabel(right), "de", { numeric: true });
     default:
       return (left, right) => left.invoice_date.localeCompare(right.invoice_date);
   }
@@ -237,6 +240,7 @@ export function InvoicesPage({
             items,
             startMonth: settings.start_month,
             yearLabel: settings.year_label,
+            numberExample: settings.invoice_number?.example ?? null,
           });
           setFailed(false);
         }
@@ -308,14 +312,14 @@ export function InvoicesPage({
     bookInvoice(entry.id)
       .then(() =>
         done(
-          `Rechnung ${entry.number} ist geprüft und gebucht. Sie zählt jetzt zum Ist.${next ? ` Weiter mit ${next.number}.` : ""}`,
+          `Rechnung ${invoiceLabel(entry)} ist geprüft und gebucht. Sie zählt jetzt zum Ist.${next ? ` Weiter mit ${invoiceLabel(next)}.` : ""}`,
           { kind: "rechnung", id: (next ?? entry).id },
         ),
       )
       .catch((error: unknown) => fail(error, "Die Rechnung konnte nicht gebucht werden."));
   const onDelete = (entry: Invoice) =>
     deleteInvoice(entry.id)
-      .then(() => done(`Rechnung ${entry.number} ist gelöscht.`))
+      .then(() => done(`Rechnung ${invoiceLabel(entry)} ist gelöscht.`))
       .catch((error: unknown) => fail(error, "Die Rechnung konnte nicht gelöscht werden."));
 
   const onUpload = (entry: Invoice, file: File | undefined) => {
@@ -329,7 +333,10 @@ export function InvoicesPage({
     setMessage(null);
     uploadDocument(entry.id, file)
       .then(() =>
-        done(`Der Beleg zu ${entry.number} ist gespeichert.`, { kind: "rechnung", id: entry.id }),
+        done(`Der Beleg zu ${invoiceLabel(entry)} ist gespeichert.`, {
+          kind: "rechnung",
+          id: entry.id,
+        }),
       )
       .catch((error: unknown) => fail(error, "Der Beleg konnte nicht gespeichert werden."));
   };
@@ -344,12 +351,17 @@ export function InvoicesPage({
   const groupsOpen = useClosedGroups(sortGroup.group);
   const entries = data?.list.entries ?? [];
   const open = entries.filter((entry) => entry.status !== "gebucht").length;
+  // Ältere Rechnungen, denen die interne Nummer noch fehlt
+  const unnumbered = entries.filter((entry) => entry.internal_number === "").length;
   // Gebuchtes ändert nur der Budgetverwalter.
   const mayChange = (entry: Invoice) => canEdit && (entry.status !== "gebucht" || canBook);
   const needle = search.trim().toLowerCase();
   const shown = entries.filter(
     (entry) =>
-      (statusFilter === "alle" || entry.status === statusFilter) &&
+      (statusFilter === "alle" ||
+        (statusFilter === "ohne_nummer"
+          ? entry.internal_number === ""
+          : entry.status === statusFilter)) &&
       (invoicerFilter === "" || String(entry.invoicer_id) === invoicerFilter) &&
       (accountFilter === "" || entry.lines.some((line) => line.account_number === accountFilter)) &&
       (needle === "" ||
@@ -539,13 +551,13 @@ export function InvoicesPage({
           search={{
             label: "Suchen",
             value: search,
-            placeholder: "Rechnungsnummer, Rechnungssteller oder Posten",
+            placeholder: "Interne oder externe Nummer, Rechnungssteller oder Posten",
             onChange: setSearch,
             hits: shown.map((entry) => ({
               key: entry.id,
               title: entry.invoicer_name,
               extra: STATUS_LABELS[entry.status],
-              meta: entry.number,
+              meta: invoiceLabel(entry),
               href: invoicePath(entry.id, data?.list.year),
             })),
             total: shown.length,
@@ -558,6 +570,15 @@ export function InvoicesPage({
               { value: "alle", label: "Alle", count: entries.length },
               { value: "zu_pruefen", label: "Zu prüfen", count: open },
               { value: "gebucht", label: "Gebucht", count: entries.length - open },
+              ...(unnumbered > 0 || statusFilter === "ohne_nummer"
+                ? [
+                    {
+                      value: "ohne_nummer" as const,
+                      label: "Ohne interne Nummer",
+                      count: unnumbered,
+                    },
+                  ]
+                : []),
             ],
           }}
           moreActive={(invoicerFilter !== "" ? 1 : 0) + (accountFilter !== "" ? 1 : 0)}
@@ -726,7 +747,7 @@ export function InvoicesPage({
                                   <input
                                     type="checkbox"
                                     className="check"
-                                    aria-label={`Rechnung ${entry.number} auswählen`}
+                                    aria-label={`Rechnung ${invoiceLabel(entry)} auswählen`}
                                     checked={selection.has(entry.id)}
                                     onChange={(event) =>
                                       selection.toggle(entry.id, event.target.checked)
@@ -744,11 +765,17 @@ export function InvoicesPage({
                                   aria-current={isSelected ? "true" : undefined}
                                   onClick={openIt}
                                 >
-                                  {entry.number}
+                                  {invoiceLabel(entry)}
                                 </button>
-                                {entry.internal_number && (
+                                {entry.internal_number === "" ? (
+                                  <strong className="small budget-bad tenant-part">
+                                    interne Nummer fehlt
+                                  </strong>
+                                ) : (
                                   <span className="small budget-muted tenant-part">
-                                    intern {entry.internal_number}
+                                    {entry.number
+                                      ? `extern ${entry.number}`
+                                      : "ohne externe Nummer"}
                                   </span>
                                 )}
                               </td>
@@ -792,7 +819,11 @@ export function InvoicesPage({
                                   {STATUS_LABELS[entry.status]}
                                 </span>
                                 {entry.doc_name !== null && (
-                                  <PdfLink invoiceId={entry.id} number={entry.number} small />
+                                  <PdfLink
+                                    invoiceId={entry.id}
+                                    number={invoiceLabel(entry)}
+                                    small
+                                  />
                                 )}
                                 <span className="case-meta small betrag">
                                   {formatEuro(entry.gross_cents)}
@@ -881,7 +912,7 @@ export function InvoicesPage({
           onDelete={() => onDelete(selected)}
           onUpload={(file) => onUpload(selected, file)}
           onDocumentDeleted={() =>
-            done(`Der Beleg von ${selected.number} ist entfernt.`, {
+            done(`Der Beleg von ${invoiceLabel(selected)} ist entfernt.`, {
               kind: "rechnung",
               id: selected.id,
             })
@@ -899,6 +930,7 @@ export function InvoicesPage({
           startMonth={data.startMonth}
           listYear={data.list.year}
           yearLabel={data.yearLabel}
+          numberExample={data.numberExample}
           onSaved={onSaved}
           onCancel={closeMask}
         />
