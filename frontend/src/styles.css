@@ -19462,57 +19462,619 @@ button.doku-date:hover {
   margin: var(--abstand-3) 0;
 }
 
-.doku-live {
+/* Bausteine in der Doku (design.md „Bausteine in der Doku“): gemeinsamer Rahmen */
+.doku-frame {
+  container-type: inline-size;
   overflow: hidden;
-  border: 1px solid var(--farbe-rand-kontrast);
+  border: 1px solid var(--farbe-rand-stark);
   border-radius: 10px;
   background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  line-height: 1.45;
 }
 
-.doku-live-head {
+.doku-frame-head {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  padding: var(--abstand-2) var(--abstand-2) var(--abstand-2) var(--abstand-3);
+  border-bottom: 2px solid var(--farbe-primaer);
+  background: color-mix(in srgb, var(--farbe-primaer) 13%, var(--farbe-flaeche));
+}
+
+.doku-frame-symbol {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--farbe-primaer);
+  color: var(--farbe-auf-primaer);
+}
+
+.doku-frame-title {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.doku-frame-title span {
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.doku-frame-tools {
+  display: flex;
+  gap: var(--abstand-1);
+  color: var(--farbe-text-mittel);
+}
+
+.doku-frame-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  min-height: 44px;
+  padding: 0 var(--abstand-2) 0 var(--abstand-3);
+  border-top: 1px solid var(--farbe-rand);
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+}
+
+.doku-frame .doku-frame-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  margin: 0;
+  padding: var(--abstand-4);
+  color: var(--farbe-text-mittel);
+}
+
+.doku-frame-empty .icon {
+  flex: none;
+  color: var(--farbe-text-leise);
+}
+
+.doku-frame .doku-frame-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding: var(--abstand-2) var(--abstand-3);
+  background: var(--farbe-warn-flaeche);
+  color: var(--farbe-warn-text);
+  font-size: 0.875rem;
+}
+
+.doku-frame-warn .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.doku-frame :is(a, button):focus-visible {
+  outline-offset: -2px;
+}
+
+/* Fuß: Stand, aktualisieren, mehr zeigen, Link in den Bereich */
+.live-stand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.live-stand::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--farbe-ok-text);
+  content: "";
+}
+
+.live-stand.is-old {
+  color: var(--farbe-warn-text);
+}
+
+.live-stand.is-old::before {
+  background: var(--farbe-warn-text);
+}
+
+.live-foot-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  margin-left: auto;
+}
+
+.doku-frame .live-open {
+  min-height: 36px;
+  padding: 0 var(--abstand-2);
+  color: var(--farbe-link);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.doku-frame .live-open:hover {
+  text-decoration: underline;
+}
+
+.live-open .icon {
+  width: 16px;
+  height: 16px;
+}
+
+@media (pointer: coarse) {
+  .live-foot-links .button,
+  .doku-frame .live-open {
+    min-height: 44px;
+  }
+}
+
+/* Platzhalter beim ersten Laden */
+.live-loading {
+  display: grid;
+  gap: var(--abstand-3);
+  padding: var(--abstand-4) var(--abstand-3);
+}
+
+.live-loading i {
+  width: 70%;
+  height: 14px;
+  border-radius: 6px;
+  background: var(--farbe-neutral-flaeche);
+  animation: live-pulse 1.2s ease-in-out infinite alternate;
+}
+
+.live-loading i:nth-of-type(2) {
+  width: 88%;
+}
+
+.live-loading i:nth-of-type(3) {
+  width: 54%;
+}
+
+@keyframes live-pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-loading i {
+    animation: none;
+  }
+}
+
+/* Tabellen im Baustein */
+.doku-frame .live-table {
+  table-layout: auto;
+  font-size: 0.9375rem;
+}
+
+.doku-frame .live-table :is(th, td) {
+  padding: 10px var(--abstand-3);
+  border: 0;
+  border-bottom: 1px solid var(--farbe-trenner);
+  background: none;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+.doku-frame .live-table th {
+  padding-block: var(--abstand-2);
+  border-bottom-color: var(--farbe-rand);
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: normal;
+}
+
+/* Ohne die Spaltenlinien, die Tabellen im Text beim Bearbeiten haben */
+.doku-content .doku-frame .live-table tr:first-child > th:nth-child(n) {
+  padding-right: var(--abstand-3);
+  border-right: 0;
+}
+
+.live-table .live-title {
+  vertical-align: middle;
+}
+
+.doku-frame .live-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.doku-frame .live-table .row-link:hover td,
+.live-item:hover {
+  background: var(--farbe-hover);
+}
+
+.doku-frame .live-title {
+  display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
+  color: var(--farbe-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.doku-frame .row-link:hover .live-title,
+.doku-frame .live-title:focus-visible {
+  text-decoration: underline;
+}
+
+.doku-frame .live-table .live-number {
+  color: var(--farbe-text-leise);
+  font-family: var(--schrift-mono);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.live-mono {
+  font-family: var(--schrift-mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.live-quiet {
+  color: var(--farbe-text-leise);
+}
+
+.live-sub {
+  display: block;
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+}
+
+.live-place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.live-place .icon,
+.live-meeting .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--farbe-text-leise);
+}
+
+.live-value {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.live-type {
+  display: inline-block;
+  min-width: 52px;
+  padding: 2px 6px;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 6px;
+  font-family: var(--schrift-mono);
+  font-size: 0.75rem;
+  overflow-wrap: normal;
+  text-align: center;
+}
+
+/* Vertragsfristen: Kalenderblatt je Zeile */
+.doku-frame .live-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.live-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-3);
+  padding: 10px var(--abstand-3);
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.live-item:last-child {
+  border-bottom: 0;
+}
+
+.live-item > .pill {
+  margin-left: auto;
+}
+
+.live-item-text {
+  flex: 1 1 9rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.live-sheet {
+  display: grid;
+  flex: none;
+  width: 56px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.live-sheet b {
+  padding: 3px 0;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-sheet span {
+  padding: 2px 0;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-mittel);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Projektstand */
+.live-project {
+  display: grid;
+  gap: var(--abstand-4);
+  padding: var(--abstand-4) var(--abstand-3);
+}
+
+.live-project-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--abstand-1) var(--abstand-3);
+}
+
+.live-project-top b {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.live-meeting {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--abstand-2);
+  margin-left: auto;
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+}
+
+.live-progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 99px;
+  background: var(--farbe-neutral-flaeche);
+  appearance: none;
+}
+
+.live-progress::-webkit-progress-bar {
+  background: var(--farbe-neutral-flaeche);
+}
+
+.live-progress::-webkit-progress-value {
+  border-radius: 99px;
+  background: var(--farbe-primaer);
+}
+
+.live-progress::-moz-progress-bar {
+  border-radius: 99px;
+  background: var(--farbe-primaer);
+}
+
+.live-project .live-project-label {
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.live-project :is(p, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.live-project li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--abstand-1) var(--abstand-3);
-  padding: var(--abstand-2) var(--abstand-3);
-  background: var(--farbe-auswahl);
+  padding: var(--abstand-2) 0;
+  border-top: 1px solid var(--farbe-trenner);
 }
 
-.doku-live-badge {
-  margin-left: auto;
+.live-project li:first-child {
+  border-top: 0;
+}
+
+.live-project li::before {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--farbe-rand-kontrast);
+  border-radius: 50%;
+  content: "";
+}
+
+.live-project li > span:first-of-type {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.live-project time {
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+/* Ansprechpartner: Karten, Bild links neben allen Zeilen */
+.doku-frame .live-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  margin: 0;
+  padding: var(--abstand-2) var(--abstand-3);
+  border-bottom: 1px solid var(--farbe-trenner);
+  background: var(--farbe-grund);
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
-.doku-live .table-wrap {
+.live-group span {
+  color: var(--farbe-text-mittel);
+  font-weight: 400;
+}
+
+.doku-frame .live-contacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 1px;
+  overflow: hidden;
   margin: 0;
-  border: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--farbe-trenner);
+  list-style: none;
 }
 
-.doku-live-empty,
-.doku-live-project {
-  margin: 0;
-  padding: 10px var(--abstand-3);
+.live-contact {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--abstand-0);
+  min-width: 0;
+  padding: var(--abstand-3) var(--abstand-3) var(--abstand-3) 64px;
+  box-shadow: 0 0 0 1px var(--farbe-trenner);
+  overflow-wrap: anywhere;
 }
 
-.doku-live-project p {
-  margin: 0 0 6px;
+.live-contact .avatar {
+  position: absolute;
+  top: var(--abstand-3);
+  left: var(--abstand-3);
+  width: 40px;
+  height: 40px;
+  font-size: 0.875rem;
 }
 
-.doku-live-project progress {
-  width: 100%;
-  height: 10px;
+.live-contact .avatar .icon {
+  width: 20px;
+  height: 20px;
 }
 
-.doku-live-project ul {
-  margin: 6px 0 0;
-  padding-left: 20px;
+.live-contact .live-vacant {
+  border: 2px dashed var(--farbe-rand-kontrast);
+  background: none;
+  color: var(--farbe-text-leise);
 }
 
-.doku-live-tools {
+.live-role {
+  font-size: 0.8125rem;
+}
+
+.live-person .person-name-text {
+  font-weight: 600;
+}
+
+.live-topics {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--abstand-2);
-  margin-top: var(--abstand-2);
+  gap: var(--abstand-1);
+  padding-top: var(--abstand-0);
+}
+
+.live-reach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-3);
+  max-width: 100%;
+  font-size: 0.875rem;
+}
+
+.live-reach a {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 28px;
+}
+
+.doku-frame .live-reach a[href]::after {
+  content: none;
+}
+
+@media (pointer: coarse) {
+  .live-reach a {
+    min-height: 44px;
+  }
+}
+
+/* Schmal, gemessen am Baustein: eine Karte je Zeile */
+@container (max-width: 540px) {
+  .doku-frame .live-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .doku-frame .live-table,
+  .doku-frame .live-table tbody {
+    display: block;
+  }
+
+  .doku-frame .live-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--abstand-1) var(--abstand-3);
+    padding: 10px var(--abstand-3);
+    border-bottom: 1px solid var(--farbe-trenner);
+  }
+
+  .doku-frame .live-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .doku-frame .live-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .doku-frame .live-table .live-full {
+    flex: 1 0 100%;
+  }
+
+  .doku-frame-foot {
+    padding-block: var(--abstand-1);
+  }
+
+  .live-meeting {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+
+@media print {
+  .doku-frame {
+    break-inside: avoid;
+  }
+
+  .doku-frame :is(button, .live-open) {
+    display: none;
+  }
 }
 
 .doku-picker {
@@ -20228,7 +20790,7 @@ button.doku-thread-quote {
   font-weight: 400;
 }
 
-.doku-live-preview .doku-live {
+.doku-live-preview .doku-live-empty {
   margin: 0;
 }
 
@@ -22170,31 +22732,7 @@ textarea.field-control {
   margin: var(--abstand-3) 0;
 }
 
-.doku-vault {
-  overflow: hidden;
-  border: 1px solid var(--farbe-rand-kontrast);
-  border-radius: 10px;
-  background: var(--farbe-flaeche);
-}
-
-.doku-vault-head {
-  display: flex;
-  align-items: center;
-  gap: var(--abstand-2);
-  padding: var(--abstand-2) var(--abstand-3);
-  background: var(--farbe-auswahl);
-}
-
-.doku-vault-head .icon {
-  width: 18px;
-  height: 18px;
-}
-
-.doku-vault-count {
-  margin-left: auto;
-}
-
-.doku-vault-list {
+.doku-frame .doku-vault-list {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -22206,7 +22744,11 @@ textarea.field-control {
   align-items: center;
   gap: var(--abstand-2) var(--abstand-3);
   padding: 10px var(--abstand-3);
-  border-top: 1px solid var(--farbe-rand);
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.doku-vault-item:first-child {
+  border-top: 0;
 }
 
 .doku-vault-text {
@@ -22234,6 +22776,11 @@ textarea.field-control {
   gap: var(--abstand-2);
 }
 
+/* Das Symbol „extern“ steht schon im Knopf */
+.doku-frame .doku-vault-open[href]::after {
+  content: none;
+}
+
 .doku-vault-open .icon {
   width: 14px;
   height: 14px;
@@ -22243,11 +22790,6 @@ textarea.field-control {
   display: flex;
   flex-wrap: wrap;
   gap: var(--abstand-2);
-}
-
-.doku-vault-empty {
-  margin: 0;
-  padding: 10px var(--abstand-3);
 }
 
 /* IT-Monitoring › FortiGate (modules/monitoring/fortigate) ---------------------------------- */
@@ -26430,43 +26972,43 @@ button.schedule-list-open {
   margin: var(--abstand-3) 0;
 }
 
-.doku-tocblock nav {
-  padding: var(--abstand-3) var(--abstand-4);
-  border: 1px solid var(--farbe-rand);
-  border-radius: 10px;
-  background: var(--farbe-grund);
-}
-
-.doku-tocblock-title {
-  margin: 0 0 6px;
-  font-weight: 600;
-}
-
-.doku-tocblock-list {
+.doku-frame .doku-tocblock-list {
   margin: 0;
-  padding-left: 20px;
-}
-
-.doku-tocblock-list a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-}
-
-.doku-tocblock-list.numbered {
-  padding-left: 0;
+  padding: var(--abstand-2) var(--abstand-3) var(--abstand-3);
   list-style: none;
 }
 
+.doku-frame .doku-tocblock-list a {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: 32px;
+  padding: 0 var(--abstand-2);
+  border-radius: 6px;
+  color: var(--farbe-text);
+  text-decoration: none;
+}
+
+.doku-frame .doku-tocblock-list a:hover {
+  background: var(--farbe-hover);
+}
+
+@media (pointer: coarse) {
+  .doku-frame .doku-tocblock-list a {
+    min-height: 44px;
+  }
+}
+
 .doku-tocblock-list .doku-toc-level-2 {
-  margin-left: var(--abstand-4);
+  margin-left: var(--abstand-5);
 }
 
 .doku-tocblock-list .doku-toc-level-3 {
-  margin-left: var(--abstand-6);
+  margin-left: 48px;
 }
 
 .doku-tocblock-nr {
+  min-width: 28px;
   color: var(--farbe-text-leise);
   font-variant-numeric: tabular-nums;
 }
@@ -26476,8 +27018,7 @@ button.schedule-list-open {
 }
 
 @media print {
-  .doku-aside,
-  .doku-tocblock .doku-live-tools {
+  .doku-aside {
     display: none;
   }
 }

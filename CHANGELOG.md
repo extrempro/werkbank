@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.348.0] – 2026-12-26
+
+### Geändert
+
+- **Dokumentation › Bausteine:** Live-Bausteine, Inhaltsverzeichnis und Bitwarden-Einträge haben einen gemeinsamen Rahmen (`modules/doku/BlockFrame.tsx`), „einstellen“ und „entfernen“ sitzen als Symbole im Kopf, Entfernen fragt nach. Jede Art zeigt ihre Daten passend zum Inhalt (`modules/doku/LiveContent.tsx`), schmal als Karten.
+- **Live-Baustein „Zuständigkeiten“ heißt „Ansprechpartner“:** intern mit Mail und Telefon aus Entra (`doku/live_people.py`, kurz im Arbeitsspeicher), extern mit Funktion, Themen und Hauptkontakt aus dem IT-Budget. Rechte unverändert; Notiz, Mobilnummer und Portal liefert der Server nicht. Die gespeicherte Art bleibt `zustaendigkeiten`.
+- `POST /api/doku/live-bausteine/daten` liefert zusätzlich `total`, `href` und feste Werte für das Aussehen (`state`, `days`, `date`, `overdue`).
+
+### Behoben
+
+- Live-Bausteine zeigten höchstens 15 Zeilen, ohne zu sagen, dass es mehr gibt (außer bei DNS-Zonen).
+- Der Ticketstatus hieß in der Dokumentation „In Bearbeitung“, in Tickets „In Arbeit“. Jetzt überall „In Arbeit“.
+- Brach die Verbindung ab, stand über den Daten nur „lässt sich gerade nicht laden“. Jetzt bleibt der letzte Stand mit Uhrzeit und Hinweis stehen.
+
 ## [0.347.0] – 2026-12-26
 
 ### Hinzugefügt

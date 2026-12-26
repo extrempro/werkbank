@@ -1274,7 +1274,7 @@ test("Doku: „Auf dieser Seite“ und Baustein „Inhaltsverzeichnis“", async
   ]);
   await page
     .locator(".doku-tocblock")
-    .getByRole("button", { name: "Einstellungen" })
+    .getByRole("button", { name: "Inhaltsverzeichnis einstellen" })
     .click();
   const dialog = page.getByRole("dialog", {
     name: "Inhaltsverzeichnis einstellen",
@@ -1472,7 +1472,7 @@ test("Doku: Links im Text mit feiner Linie und Zeichen, in Listen ohne Linie", a
   }
 });
 
-test("Doku: Live-Baustein „Zuständigkeiten“, Verweis auf ein Laufwerk und Rückverweis im Eintrag", async ({
+test("Doku: Live-Baustein „Ansprechpartner“, Verweis auf ein Laufwerk und Rückverweis im Eintrag", async ({
   page,
   browser,
 }, testInfo) => {
@@ -1539,16 +1539,28 @@ test("Doku: Live-Baustein „Zuständigkeiten“, Verweis auf ein Laufwerk und R
   await blocks.fill("Live");
   await blocks.press("Enter");
   const form = page.getByRole("form", { name: "Live-Baustein einfügen" });
-  await form.getByRole("radio", { name: "Zuständigkeiten" }).check();
+  await form.getByRole("radio", { name: "Ansprechpartner" }).check();
   await pickChoice(form, "Eintrag", `Laufwerk: ${driveName}`);
   await expect(form.getByText("Tom Muster")).toBeVisible();
   await expectNoA11yViolations(page);
   await form.getByRole("button", { name: "Einfügen" }).click();
   const live = page.getByRole("region", {
-    name: "Live-Baustein: Zuständigkeiten",
+    name: "Live-Baustein: Ansprechpartner",
   });
-  await expect(live).toContainText("verantwortlich");
-  await expect(live).toContainText("Tom Muster");
+  const inside = live.getByRole("list", { name: "Intern" });
+  await expect(inside).toContainText("verantwortlich");
+  await expect(inside).toContainText("Tom Muster");
+  await expect(live.getByText(/^Live · Stand \d\d:\d\d$/)).toBeVisible();
+  await live
+    .getByRole("button", { name: "Ansprechpartner jetzt aktualisieren" })
+    .click();
+  // Entfernen fragt nach; hier abbrechen
+  await live.getByRole("button", { name: "Ansprechpartner entfernen" }).click();
+  const confirm = page.getByRole("alertdialog", {
+    name: "„Ansprechpartner“ entfernen?",
+  });
+  await confirm.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(live).toBeVisible();
   await expectNoA11yViolations(page);
 
   // Rückverweis im Eintrag der Zuständigkeiten (Speichern abwarten)

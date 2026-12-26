@@ -99,7 +99,7 @@ describe("Inhaltsverzeichnis", () => {
       />,
     );
     const block = screen.getByRole("navigation", { name: "Inhaltsverzeichnis" });
-    fireEvent.click(screen.getByRole("button", { name: "Einstellungen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Inhaltsverzeichnis einstellen" }));
     const dialog = await screen.findByRole("dialog", { name: "Inhaltsverzeichnis einstellen" });
     fireEvent.change(within(dialog).getByLabelText("Überschriften bis Ebene"), {
       target: { value: "1" },

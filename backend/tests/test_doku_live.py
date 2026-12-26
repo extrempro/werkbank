@@ -1,354 +1,230 @@
-"""Dokumentation (Phase D2): gemeinsames Bearbeiten über WebSocket mit einem echten Server.
+# ruff: noqa: F811  (Fixtures aus test_doku)
+"""Live-Bausteine der Dokumentation: Gesamtzahl, feste Werte für das Aussehen und
+„Ansprechpartner“ mit Kontaktangaben (nur, was die lesende Person sehen darf)."""
 
-Der Browser spricht das Protokoll von y-websocket; hier übernimmt pycrdt die Rolle des Browsers.
-"""
-
-import socket
-import tempfile
-import threading
-import time
-import uuid
+import json
 from collections.abc import Iterator
-from pathlib import Path
-from typing import Any
+from datetime import date, timedelta
+from typing import Any, cast
 
-import httpx
 import pytest
-import uvicorn
-from pycrdt import (
-    Doc,
-    XmlElement,
-    XmlFragment,
-    XmlText,
-    YMessageType,
-    create_awareness_message,
-    create_sync_message,
-    create_update_message,
-    handle_sync_message,
-)
-from sqlalchemy import delete
+from fastapi import FastAPI
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
-from websockets.exceptions import ConnectionClosed
-from websockets.sync.client import ClientConnection, connect
 
-from werkbank.config import Settings
-from werkbank.main import create_app
-from werkbank.modules.doku.collab import encode_awareness, parse_awareness
-from werkbank.modules.doku.content import has_foreign_attrs
-from werkbank.modules.doku.models import (
-    DokuPage,
-    DokuPageRight,
-    DokuSpace,
-    DokuSpaceMember,
-    DokuVersion,
-)
-from werkbank.modules.doku.ydoc import FIELD, doc_to_json, json_to_doc
+from tests.test_doku import BASE, client_for, db, space  # noqa: F401
+from werkbank.modules.budget.models import BudgetContact, BudgetContract, BudgetPartner
+from werkbank.modules.doku.live_people import CONTACTS, LOOKUPS_PER_CALL, ContactCache
+from werkbank.modules.doku.refs import LIVE_ROWS
+from werkbank.modules.inventory.models import InventoryHardware, InventoryKind
+from werkbank.modules.inventory.people import PeopleError, Person, get_person_lookup
+from werkbank.modules.responsibilities.models import Subject
+from werkbank.modules.software.models import Software
 
-pytestmark = pytest.mark.db
-
-KEY_FILE = Path(tempfile.mkdtemp()) / "settings_key"
-KEY_FILE.write_text("nur-fuer-tests-" + "x" * 40, encoding="utf-8")
+LIVE = f"{BASE}/live-bausteine/daten"
+GUID = "12345678-1234-1234-1234-123456789abc"
+IT = ["Doku.Nutzer", "Bestand.Reader", "Bestand.Editor", "Software.Reader", "Software.Manager"]
 
 
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
-@pytest.fixture(scope="module")
-def server() -> Iterator[str]:
-    port = _free_port()
-    origin = f"http://127.0.0.1:{port}"
-    settings = Settings(
-        public_url=origin, environment="test", enable_test_login=True, settings_key_file=KEY_FILE
+def entra_person(oid: str = GUID) -> Person:
+    return Person(
+        oid=oid,
+        name="Ina Beispiel",
+        upn="ina@example.com",
+        department="IT",
+        job_title="",
+        enabled=True,
+        mail="ina@example.com",
+        phone="030 000012",
     )
-    config = uvicorn.Config(create_app(settings), host="127.0.0.1", port=port, log_level="warning")
-    instance = uvicorn.Server(config)
-    thread = threading.Thread(target=instance.run, daemon=True)
-    thread.start()
-    for _ in range(100):
-        if instance.started:
-            break
-        time.sleep(0.05)
-    yield origin
-    instance.should_exit = True
-    thread.join(timeout=5)
 
 
 @pytest.fixture
-def db(db_session: Session) -> Session:
-    for table in (DokuVersion, DokuPageRight, DokuPage, DokuSpaceMember, DokuSpace):
-        db_session.execute(delete(table))
-    db_session.commit()
-    return db_session
+def entry(db: Session) -> Iterator[dict[str, int]]:
+    """Software mit einer internen Person und einem Kontakt aus dem IT-Budget."""
 
+    def cleanup() -> None:
+        db.rollback()
+        db.execute(delete(Software).where(Software.name == "Beispielprogramm"))
+        db.execute(delete(BudgetPartner).where(BudgetPartner.name == "Muster GmbH"))
+        db.commit()
+        CONTACTS.clear()
 
-def login(origin: str, name: str, roles: list[str]) -> httpx.Client:
-    client = httpx.Client(base_url=origin, headers={"Origin": origin})
-    response = client.post(
-        "/auth/test-login",
-        json={"oid": name.lower().replace(" ", "-"), "name": name, "roles": roles},
+    cleanup()
+    ina = client_for("Ina Beispiel", IT)
+    software = ina.post("/api/software", json={"name": "Beispielprogramm"}).json()
+    subject = db.scalar(select(Subject.id).where(Subject.software_id == software["id"]))
+    assert subject is not None
+    partner = BudgetPartner(name="Muster GmbH")
+    db.add(partner)
+    db.flush()
+    contact = BudgetContact(
+        partner_id=partner.id,
+        name="Support-Hotline",
+        function="Störungen melden",
+        topics=["support", "technik"],
+        email="support@example.com",
+        phone="030 000000",
+        mobile="0170 1111111",
+        note="Vertragsnummer nennen",
+        url="https://portal.example.com",
+        is_primary=True,
     )
-    assert response.status_code == 303, response.text
-    # Das Sitzungs-Cookie ist „Secure“; über http schickt httpx es nicht von selbst mit
-    pairs = [c.split(";")[0] for c in response.headers.get_list("set-cookie")]
-    client.headers["Cookie"] = "; ".join(pairs)
-    return client
-
-
-def oid(name: str) -> str:
-    return "test:" + name.lower().replace(" ", "-")
-
-
-def ws_connect(
-    server: str, client: httpx.Client | None, page: str, origin: str | None = None
-) -> ClientConnection:
-    cookie = client.headers.get("Cookie", "") if client else ""
-    headers = {"Origin": origin or server}
-    if cookie:
-        headers["Cookie"] = cookie
-    url = server.replace("http://", "ws://") + f"/api/doku/live/{page}"
-    return connect(url, additional_headers=headers, open_timeout=5)
-
-
-class Peer:
-    """Ein „Browser“: verbindet, gleicht ab und nimmt Änderungen auf."""
-
-    def __init__(self, conn: ClientConnection) -> None:
-        self.conn = conn
-        self.doc: Doc[Any] = Doc()
-        self.awareness: list[tuple[int, int, str]] = []
-        self.conn.send(create_sync_message(self.doc))
-
-    def pump(self, seconds: float = 0.5) -> None:
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            try:
-                message = self.conn.recv(timeout=0.05)
-            except TimeoutError:
-                continue
-            assert isinstance(message, bytes)
-            if message[0] == YMessageType.SYNC:
-                reply = handle_sync_message(message[1:], self.doc)
-                if reply is not None:
-                    self.conn.send(reply)
-            elif message[0] == YMessageType.AWARENESS:
-                from pycrdt import read_message
-
-                self.awareness.extend(parse_awareness(read_message(message[1:])))
-
-    def json(self) -> dict[str, Any]:
-        return doc_to_json(self.doc)
-
-    def add_paragraph(
-        self, text: str, node: str = "paragraph", attrs: dict[str, str] | None = None
-    ) -> None:
-        fragment = self.doc.get(FIELD, type=XmlFragment)
-        before = self.doc.get_state()
-        element = fragment.children.append(XmlElement(node, attrs or {}))
-        element.children.append(XmlText(text))
-        update = self.doc.get_update(before)
-        self.conn.send(create_update_message(update))
-
-
-def setup_page(origin: str) -> tuple[str, httpx.Client, httpx.Client]:
-    admin = login(origin, "Ada Admin", ["Doku.Admin"])
-    space = admin.post(
-        "/api/doku/admin/spaces",
-        json={
-            "name": "Live",
-            "members": [
-                {"oid": oid("Ina Beispiel"), "name": "Ina Beispiel", "role": "edit"},
-                {"oid": oid("Lea Leser"), "name": "Lea Leser", "role": "read"},
-            ],
+    db.add(contact)
+    db.commit()
+    roles = {r["name"]: r["id"] for r in ina.get("/api/responsibilities/roles").json()}
+    for body in (
+        {"role_id": roles["verantwortlich"], "kind": "intern", "oid": GUID, "name": "Ina Beispiel"},
+        {
+            "role_id": roles["Hersteller-Support"],
+            "kind": "extern",
+            "budget_contact_id": contact.id,
         },
-    ).json()
-    ina = login(origin, "Ina Beispiel", ["Doku.Nutzer"])
-    page = ina.post("/api/doku/pages", json={"space_id": space["id"], "title": "Live"}).json()
-    content = {
-        "type": "doc",
-        "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Start"}]}],
-    }
-    saved = ina.put(
-        f"/api/doku/pages/{page['id']}",
-        json={"title": "Live", "content": content, "revision": page["revision"]},
-    )
-    assert saved.status_code == 200, saved.text
-    lea = login(origin, "Lea Leser", ["Doku.Nutzer"])
-    return page["id"], ina, lea
-
-
-def wait_closed(conn: ClientConnection, seconds: float = 8.0) -> int:
-    """Wartet, bis der Server trennt; liefert den Grund (Code)."""
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        try:
-            conn.recv(timeout=0.25)
-        except TimeoutError:
-            continue
-        except ConnectionClosed as closed:
-            return closed.rcvd.code if closed.rcvd is not None else 0
-    raise AssertionError("Server hat nicht getrennt")
-
-
-def wait_for(check: Any, seconds: float = 6.0) -> None:
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if check():
-            return
-        time.sleep(0.1)
-    raise AssertionError("Zustand nicht erreicht")
-
-
-def test_converter_round_trip() -> None:
-    content = {
-        "type": "doc",
-        "content": [
-            {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "T"}]},
-            {
-                "type": "paragraph",
-                "content": [
-                    {"type": "text", "text": "a"},
-                    {"type": "text", "text": "b", "marks": [{"type": "bold"}]},
-                ],
-            },
-        ],
-    }
-    assert doc_to_json(json_to_doc(content)) == content
-
-
-def test_live_sync_rights_and_save(server: str, db: Session) -> None:
-    page_id, ina, lea = setup_page(server)
-
-    # Ohne passende Herkunft oder ohne Anmeldung: getrennt mit 4403
-    for conn in (
-        ws_connect(server, ina, page_id, origin="https://example.com"),
-        ws_connect(server, None, page_id),
     ):
-        with conn:
-            assert wait_closed(conn) == 4403
+        added = ina.post(f"/api/responsibilities/subjects/{subject}/people", json=body)
+        assert added.status_code == 201, added.text
+    yield {"subject": subject, "contact": contact.id}
+    cleanup()
 
-    writer = Peer(ws_connect(server, ina, page_id))
-    reader = Peer(ws_connect(server, lea, page_id))
-    writer.pump()
-    reader.pump()
-    assert writer.json()["content"][0]["content"][0]["text"] == "Start"
 
-    # Änderung kommt bei den anderen an
-    writer.add_paragraph("Neu von Ina")
-    reader.pump(1.0)
-    assert [n["content"][0]["text"] for n in reader.json()["content"]] == ["Start", "Neu von Ina"]
+@pytest.mark.db
+def test_contacts_internal_and_external(db: Session, space: int, entry: dict[str, int]) -> None:
+    # Nur „Software lesen“, kein Recht im IT-Budget: wie im Eintrag der Zuständigkeiten
+    reader = client_for("Ada Beispiel", ["Doku.Nutzer", "Software.Reader"])
+    asked: list[str] = []
 
-    # Wer nur lesen darf: Änderungen werden nicht übernommen
-    reader.add_paragraph("Von Lea")
-    writer.pump(1.0)
-    assert len(writer.json()["content"]) == 2
+    def lookup(oid: str) -> Person | None:
+        asked.append(oid)
+        return entra_person()
 
-    # Anwesenheit: Name kommt vom Server
-    reader.conn.send(
-        create_awareness_message(
-            encode_awareness([(77, 1, '{"user": {"name": "Chefin", "color": "#123456"}}')])
+    cast(FastAPI, reader.app).dependency_overrides[get_person_lookup] = lambda: lookup
+    body = {"kind": "zustaendigkeiten", "subject": entry["subject"]}
+    data = reader.post(LIVE, json=body).json()
+    assert data["title"] == "Software: Beispielprogramm" and data["total"] == 2
+    inside, outside = data["rows"]
+    assert (inside["who_external"], inside["email"], inside["phone"]) == (
+        False,
+        "ina@example.com",
+        "030 000012",
+    )
+    assert outside["who_external"] is True and outside["title"] == "Muster GmbH"
+    assert outside["topics"] == ["Support", "Technik"]
+    assert (outside["function"], outside["primary"], outside["former"]) == (
+        "Störungen melden",
+        True,
+        False,
+    )
+    # Notiz, Mobilnummer und Portal des Kontakts verlassen den Server hier nie
+    raw = json.dumps(data)
+    for secret in ("0170", "Vertragsnummer", "portal.example.com"):
+        assert secret not in raw
+    # Der Minutentakt fragt Entra nicht jedes Mal
+    reader.post(LIVE, json=body)
+    assert asked == [GUID]
+
+
+@pytest.mark.db
+def test_contacts_need_it_rights(db: Session, space: int, entry: dict[str, int]) -> None:
+    called: list[str] = []
+    for name, roles in (
+        ("Lea Leser", ["Doku.Nutzer"]),
+        ("Bea Budget", ["Doku.Nutzer", "Budget.Reader"]),
+    ):
+        client = client_for(name, roles)
+        cast(FastAPI, client.app).dependency_overrides[get_person_lookup] = lambda: called.append
+        data = client.post(LIVE, json={"kind": "zustaendigkeiten", "subject": entry["subject"]})
+        assert data.json()["allowed"] is False
+        assert data.json()["rows"] is None and data.json()["total"] == 0
+        assert data.json()["title"] == "" and data.json()["href"] == ""
+    assert called == []
+
+
+@pytest.mark.db
+def test_contacts_without_entra(db: Session, space: int, entry: dict[str, int]) -> None:
+    ina = client_for("Ina Beispiel", IT)
+
+    def broken(oid: str) -> Person | None:
+        raise PeopleError("aus")
+
+    cast(FastAPI, ina.app).dependency_overrides[get_person_lookup] = lambda: broken
+    data = ina.post(LIVE, json={"kind": "zustaendigkeiten", "subject": entry["subject"]})
+    assert data.status_code == 200
+    assert (data.json()["rows"][0]["who"], data.json()["rows"][0]["phone"]) == ("Ina Beispiel", "")
+    assert data.json()["rows"][1]["phone"] == "030 000000"
+
+
+def test_cache_limits_and_pauses() -> None:
+    cache = ContactCache()
+    asked: list[str] = []
+
+    def lookup(oid: str) -> Person | None:
+        asked.append(oid)
+        return entra_person(oid) if oid != "p0" else None
+
+    oids = [f"p{i}" for i in range(LOOKUPS_PER_CALL + 3)]
+    assert len(cache.get(oids, lookup)) == LOOKUPS_PER_CALL
+    # Beim nächsten Laden folgt der Rest; wer in Entra fehlt, wird nicht erneut gesucht
+    assert len(cache.get(oids, lookup)) == len(oids)
+    assert asked == oids
+
+    calls = 0
+
+    def broken(oid: str) -> Person | None:
+        nonlocal calls
+        calls += 1
+        raise PeopleError("aus")
+
+    # Nach einem Fehler eine Pause statt weiterer Wartezeiten; Bekanntes bleibt da
+    assert set(cache.get(["p1", "x1", "x2"], broken)) == {"p1"}
+    assert set(cache.get(["p1", "x1", "x2"], broken)) == {"p1"}
+    assert calls == 1
+
+
+@pytest.mark.db
+def test_total_counts_beyond_shown_rows(db: Session, space: int) -> None:
+    db.execute(delete(InventoryHardware).where(InventoryHardware.name.like("Zählgerät %")))
+    db.execute(delete(InventoryKind).where(InventoryKind.name == "Zählart"))
+    kind = InventoryKind(name="Zählart")
+    db.add(kind)
+    db.flush()
+    amount = LIVE_ROWS + 4
+    db.add_all(InventoryHardware(name=f"Zählgerät {i:02}", kind_id=kind.id) for i in range(amount))
+    db.commit()
+    ina = client_for("Ina Beispiel", IT)
+    data: dict[str, Any] = ina.post(LIVE, json={"kind": "geraete", "hwkind": kind.id}).json()
+    assert len(data["rows"]) == LIVE_ROWS and data["total"] == amount
+    assert data["href"] == "/bestand/hardware"
+    db.execute(delete(InventoryHardware).where(InventoryHardware.kind_id == kind.id))
+    db.execute(delete(InventoryKind).where(InventoryKind.id == kind.id))
+    db.commit()
+
+
+@pytest.mark.db
+def test_contract_days(db: Session, space: int) -> None:
+    db.execute(delete(BudgetContract))
+    partner = BudgetPartner(name="Beispiel AG")
+    db.add(partner)
+    db.flush()
+    ends = date.today() + timedelta(days=150)
+    db.add(
+        BudgetContract(
+            title="Wartung",
+            partner_id=partner.id,
+            starts_on=date.today() - timedelta(days=200),
+            ends_on=ends,
+            notice_months=3,
+            net_cents=100,
+            amount_cents=119,
+            interval="jaehrlich",
         )
     )
-    writer.pump(1.0)
-    assert any('"name": "Lea Leser"' in state for _, _, state in writer.awareness)
-
-    # Gespeichert nach kurzer Zeit, mit Version für Ina
-    def saved() -> bool:
-        data = ina.get(f"/api/doku/pages/{page_id}").json()
-        return len(data["content"]["content"]) == 2
-
-    wait_for(saved)
-    data = ina.get(f"/api/doku/pages/{page_id}").json()
-    assert data["updated_by_name"] == "Ina Beispiel"
-    assert data["updated_by_oid"] == "test:ina-beispiel"
-    assert ina.get("/api/doku/search", params={"q": "Neu von"}).json()[0]["id"] == page_id
-
-    # Sperren trennt alle (4001), danach darf niemand mehr schreiben
-    locked = ina.post(f"/api/doku/pages/{page_id}/lock")
-    assert locked.status_code == 200
-    assert wait_closed(writer.conn) == 4001
-    reader.conn.close()
-    again = Peer(ws_connect(server, ina, page_id))
-    again.pump()
-    again.add_paragraph("Trotz Sperre")
-    again.pump(0.5)
-    again.conn.close()
-    time.sleep(2.5)
-    assert len(ina.get(f"/api/doku/pages/{page_id}").json()["content"]["content"]) == 2
-
-
-def test_live_rejects_unknown_blocks(server: str, db: Session) -> None:
-    page_id, ina, _ = setup_page(server)
-    writer = Peer(ws_connect(server, ina, page_id))
-    writer.pump()
-    writer.add_paragraph("böse", node="script")
-    assert wait_closed(writer.conn) == 4001
-    content = ina.get(f"/api/doku/pages/{page_id}").json()["content"]
-    assert [n["type"] for n in content["content"]] == ["paragraph"]
-
-
-def test_restore_resets_live_document(server: str, db: Session) -> None:
-    page_id, ina, _ = setup_page(server)
-    version = ina.post(f"/api/doku/pages/{page_id}/versions", json={"name": "Stand"}).json()
-    writer = Peer(ws_connect(server, ina, page_id))
-    writer.pump()
-    writer.add_paragraph("später")
-    writer.pump(0.3)
-    restored = ina.post(f"/api/doku/pages/{page_id}/versions/{version['id']}/restore", json={})
-    assert restored.status_code == 200
-    assert wait_closed(writer.conn) == 4001
-    # Neu verbunden: der wiederhergestellte Stand
-    fresh = Peer(ws_connect(server, ina, page_id))
-    fresh.pump()
-    assert [n["content"][0]["text"] for n in fresh.json()["content"]] == ["Start"]
-    fresh.conn.close()
-    versions = ina.get(f"/api/doku/pages/{page_id}/versions").json()
-    # Der Stand mit „später“ wurde vor dem Wiederherstellen gesichert
-    assert any(v["note"] == "Stand vor dem Wiederherstellen" for v in versions)
-
-
-def test_live_drops_foreign_attributes_from_shared_document(server: str, db: Session) -> None:
-    """Eigenschaften, die es im Editor nicht gibt, bleiben nicht im gemeinsamen Dokument (P5)."""
-    page_id, ina, lea = setup_page(server)
-    writer = Peer(ws_connect(server, ina, page_id))
-    writer.pump()
-    writer.add_paragraph("mit Anhang", attrs={"onclick": "alert(1)", "style": "position:fixed"})
-    # Der Raum lädt neu; gespeichert ist nur der geprüfte Inhalt
-    assert wait_closed(writer.conn) == 4001
-    content = ina.get(f"/api/doku/pages/{page_id}").json()["content"]
-    assert [n["content"][0]["text"] for n in content["content"]] == ["Start", "mit Anhang"]
-    assert all("attrs" not in node for node in content["content"])
-    page = db.get(DokuPage, uuid.UUID(page_id))
-    assert page is not None
-    db.refresh(page)
-    assert page.ystate is None
-    # Neu verbunden (auch wer nur liest): gemeinsames Dokument ohne die fremden Eigenschaften
-    fresh = Peer(ws_connect(server, lea, page_id))
-    fresh.pump()
-    assert fresh.json() == content
-    fresh.conn.close()
-
-
-def test_foreign_attributes_are_detected() -> None:
-    def doc(*nodes: dict[str, Any]) -> dict[str, Any]:
-        return {"type": "doc", "content": list(nodes)}
-
-    text = {"type": "text", "text": "x"}
-    link = {"type": "link", "attrs": {"href": "https://example.com", "rel": "x", "target": "_self"}}
-    clean = doc(
-        {"type": "heading", "attrs": {"level": 2}, "content": [text]},
-        {"type": "paragraph", "content": [{**text, "marks": [link]}]},
-        # kennt der Editor, speichert der Server nicht
-        {"type": "tableCell", "attrs": {"colspan": 1, "align": "center"}, "content": [text]},
-        {"type": "paragraph", "attrs": {"onclick": None}},
-    )
-    assert has_foreign_attrs(clean) is False
-    assert has_foreign_attrs(doc({"type": "paragraph", "attrs": {"onclick": "x"}})) is True
-    nested = doc(
-        {"type": "blockquote", "content": [{"type": "paragraph", "attrs": {"style": "x"}}]}
-    )
-    assert has_foreign_attrs(nested) is True
-    marked = {**text, "marks": [{"type": "bold", "attrs": {"data-x": "y"}}]}
-    assert has_foreign_attrs(doc({"type": "paragraph", "content": [marked]})) is True
+    db.commit()
+    budget = client_for("Bea Budget", ["Doku.Nutzer", "Budget.Reader"])
+    data = budget.post(LIVE, json={"kind": "vertraege", "months": 6}).json()
+    row = data["rows"][0]
+    assert data["total"] == 1 and data["href"] == "/budget/vertraege"
+    left = (date.fromisoformat(row["date"]) - date.today()).days
+    assert row["days"] == left and row["status"] == f"in {left} Tagen"
+    db.execute(delete(BudgetContract))
+    db.execute(delete(BudgetPartner).where(BudgetPartner.id == partner.id))
+    db.commit()

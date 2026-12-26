@@ -20,6 +20,8 @@ from werkbank.config import Settings
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.doku.content import LIVE_KINDS, REF_ID, REF_KINDS
+from werkbank.modules.doku.live_people import ContactInfo, contact_infos
+from werkbank.modules.inventory.people import PersonLookup
 
 # Kennung eines Verweises immer als Ziffernfolge (Ticket über seine Nummer)
 LIVE_MONTHS = (3, 6, 12)
@@ -48,7 +50,7 @@ KIND_LABELS = {
 
 TICKET_STATUS = {
     "new": "Neu",
-    "in_progress": "In Bearbeitung",
+    "in_progress": "In Arbeit",
     "waiting": "Wartet",
     "reminder": "Erinnerung",
     "solved": "Gelöst",
@@ -503,13 +505,23 @@ DNS_STATUS = {
 }
 
 
-def _record_state(record: Any, zone: Any, status: dict[str, tuple[str, bool]]) -> str:
-    """Stand eines Eintrags aus dem letzten Abgleich als Text."""
+def _record_key(record: Any, zone: Any, status: dict[str, tuple[str, bool]]) -> str:
+    """Stand eines Eintrags als fester Wert (DNS_STATUS); „akzeptiert“: bewusst so gelassen."""
     from werkbank.modules.monitoring.compare import CHECKED_TYPES
     from werkbank.modules.network.models import CHECK_NONE
     from werkbank.modules.network.service import key_of
 
     if zone.check == CHECK_NONE or not record.checked or record.type not in CHECKED_TYPES:
+        return "ohne_pruefung"
+    state, accepted = status.get(key_of(record, zone.name), ("offen", False))
+    return "akzeptiert" if accepted else state
+
+
+def _record_state(record: Any, zone: Any, status: dict[str, tuple[str, bool]]) -> str:
+    """Stand eines Eintrags aus dem letzten Abgleich als Text."""
+    from werkbank.modules.network.service import key_of
+
+    if _record_key(record, zone, status) == "ohne_pruefung":
         return DNS_STATUS["ohne_pruefung"]
     state, accepted = status.get(key_of(record, zone.name), ("offen", False))
     text = DNS_STATUS.get(state, state)
@@ -863,6 +875,10 @@ class LiveOut:
     rows: list[dict[str, Any]] | None = None
     project: dict[str, Any] | None = None
     note: str = ""
+    # Alle Treffer; `rows` zeigt höchstens LIVE_ROWS davon
+    total: int = 0
+    # Seite des Bereichs, der Zone, des Projekts oder des Eintrags
+    href: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return self.__dict__.copy()
@@ -872,8 +888,14 @@ def _int_or_none(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
-def live_data(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
-    """Daten eines Live-Bausteins mit den Rechten der lesenden Person."""
+def _total(db: Session, stmt: Any) -> int:
+    """Zahl aller Treffer einer Abfrage ohne Sortierung und Grenze."""
+    return db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+
+
+def live_data(rights: Rights, attrs: dict[str, Any], lookup: PersonLookup) -> LiveOut:
+    """Daten eines Live-Bausteins mit den Rechten der lesenden Person. `lookup` holt Mail und
+    Telefon interner Ansprechpartner aus Entra."""
     kind = str(attrs.get("kind") or "")
     if kind not in LIVE_KINDS:
         return LiveOut(kind, False, note="Unbekannter Baustein.")
@@ -886,7 +908,7 @@ def live_data(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
     if kind == "projekt":
         return _live_project(rights, attrs)
     if kind == "zustaendigkeiten":
-        return _live_responsibilities(rights, attrs)
+        return _live_responsibilities(rights, attrs, lookup)
     if kind == "dns":
         return _live_dns(rights, attrs)
     return _live_contracts(rights, attrs)
@@ -920,6 +942,7 @@ def _live_tickets(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
                 "number": f"T-{t.number}",
                 "title": t.subject,
                 "status": TICKET_STATUS.get(t.status, t.status),
+                "state": t.status,
                 "who": t.assignee_name,
                 # Zuständige Person: Avatar und Profil (design.md „Personen anzeigen“)
                 "who_oid": t.assignee_oid,
@@ -927,6 +950,8 @@ def _live_tickets(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
             }
             for t in rows
         ],
+        total=_total(rights.db, stmt.with_only_columns(Ticket.id)),
+        href=f"/tickets?ansicht={'all' if attrs.get('status') == 'alle' else 'open'}",
     )
 
 
@@ -988,6 +1013,8 @@ def _live_devices(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
             }
             for h, kind_name, w in rows
         ],
+        total=_total(db, stmt.with_only_columns(InventoryHardware.id)),
+        href="/bestand/hardware",
     )
 
 
@@ -1009,22 +1036,33 @@ def _live_project(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
         .order_by(ProjectTask.due_on.is_(None), ProjectTask.due_on, ProjectTask.id)
         .limit(5)
     ).all()
+    today = now_utc().date()
     return LiveOut(
         "projekt",
         True,
         project.name,
+        href=f"/projekte/{project.id}",
         project={
             "status": PROJECT_STATUS.get(project.status, project.status),
+            "state": project.status,
             "done": done,
             "total": total,
             "meeting": meeting.isoformat() if meeting else None,
             "href": f"/projekte/{project.id}",
             "tasks": [
-                {"text": t.text, "due": t.due_on.isoformat() if t.due_on else None}
+                {
+                    "text": t.text,
+                    "due": t.due_on.isoformat() if t.due_on else None,
+                    "overdue": t.due_on is not None and t.due_on < today,
+                }
                 for t in open_tasks
             ],
         },
     )
+
+
+def _days_text(days: int) -> str:
+    return {0: "heute", 1: "morgen"}.get(days, f"in {days} Tagen")
 
 
 def _live_contracts(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
@@ -1052,17 +1090,23 @@ def _live_contracts(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
             {
                 "number": f"{deadline:%d.%m.%Y}",
                 "title": contract.title,
-                "status": f"in {(deadline - today).days} Tagen",
+                "status": _days_text((deadline - today).days),
+                "date": deadline.isoformat(),
+                "days": (deadline - today).days,
                 "who": partner,
                 "href": f"/budget/vertraege/{contract.id}",
             }
             for deadline, contract, partner in rows[:LIVE_ROWS]
         ],
+        total=len(rows),
+        href="/budget/vertraege",
     )
 
 
-def _live_responsibilities(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
-    """Wer für eine Software, ein Laufwerk oder ein Team zuständig ist (mit Besitzern)."""
+def _live_responsibilities(rights: Rights, attrs: dict[str, Any], lookup: PersonLookup) -> LiveOut:
+    """Ansprechpartner einer Software, eines Laufwerks oder eines Teams: intern Besitzer und
+    Zuständige mit Mail und Telefon aus Entra, extern die am Eintrag stehenden Kontakte aus dem
+    IT-Budget. Notiz und Mobilnummer eines Kontakts kommen hier nie vor."""
     from werkbank.modules.responsibilities.api import _subjects
 
     subject_id = _int_or_none(attrs.get("subject"))
@@ -1073,33 +1117,30 @@ def _live_responsibilities(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
         )
     out = found[0][1]
     href = _subject_path(out.id)
-    rows: list[dict[str, Any]] = [
-        {
-            "number": "Besitzer · Entra",
-            "title": "",
-            "status": "" if owner.enabled else "Konto deaktiviert",
-            "who": owner.name,
-            "who_oid": owner.oid,
-            "href": href,
-        }
-        for owner in out.owners
-    ]
-    for person in out.people:
-        external = person.kind == "extern"
+    oids = [owner.oid for owner in out.owners if owner.enabled]
+    oids += [person.oid for person in out.people if person.kind != "extern" and person.oid]
+    infos = contact_infos(rights.db, oids, lookup)
+    rows: list[dict[str, Any]] = []
+    for owner in out.owners:
+        info = infos.get(owner.oid.lower(), ContactInfo())
         rows.append(
             {
-                "number": person.role,
-                "title": person.partner_name
-                if external
-                else (f"Stelle {person.position_label}" if person.kind == "stelle" else ""),
-                "status": " · ".join(v for v in (person.email, person.phone) if v)
-                if external
-                else "",
-                "who": person.name or ("unbesetzt" if person.vacant else ""),
-                "who_oid": person.oid,
-                "who_external": external,
+                "number": "Besitzer · Entra",
+                "title": "",
+                "status": "" if owner.enabled else "Konto deaktiviert",
+                "who": owner.name,
+                "who_oid": owner.oid,
+                "email": info.email,
+                "phone": info.phone,
                 "href": href,
             }
+        )
+    externals = _external_details(rights.db, {p.budget_contact_id for p in out.people})
+    for person in out.people:
+        rows.append(
+            _external_row(person, externals.get(person.budget_contact_id or 0, {}), href)
+            if person.kind == "extern"
+            else _internal_row(person, infos.get((person.oid or "").lower(), ContactInfo()), href)
         )
     kind_label = {"software": "Software", "laufwerk": "Laufwerk", "team": "Team"}[out.kind]
     return LiveOut(
@@ -1108,7 +1149,68 @@ def _live_responsibilities(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
         f"{kind_label}: {out.title}",
         rows,
         note=" · ".join(out.hints),
+        total=len(rows),
+        href=href,
     )
+
+
+def _internal_row(person: Any, info: ContactInfo, href: str) -> dict[str, Any]:
+    return {
+        "number": person.role,
+        "title": f"Stelle {person.position_label}" if person.kind == "stelle" else "",
+        "status": "",
+        "who": person.name or ("unbesetzt" if person.vacant else ""),
+        "who_oid": person.oid,
+        "who_external": False,
+        "vacant": person.vacant,
+        "email": info.email,
+        "phone": info.phone,
+        "href": href,
+    }
+
+
+def _external_row(person: Any, details: dict[str, Any], href: str) -> dict[str, Any]:
+    return {
+        "number": person.role,
+        "title": person.partner_name,
+        # Für noch offene Fenster mit älterer Version
+        "status": " · ".join(v for v in (person.email, person.phone) if v),
+        "who": person.name,
+        "who_oid": None,
+        "who_external": True,
+        "function": person.function,
+        "email": person.email,
+        "phone": person.phone,
+        "topics": details.get("topics", []),
+        "primary": details.get("primary", False),
+        "former": details.get("former", False),
+        "href": href,
+    }
+
+
+def _external_details(db: Session, contact_ids: set[int | None]) -> dict[int, dict[str, Any]]:
+    """Themen, Hauptkontakt und „früher“ je Kontakt; bewusst ohne Notiz, Mobilnummer und Link."""
+    from werkbank.modules.budget.contacts import CONTACT_TOPICS
+    from werkbank.modules.budget.models import BudgetContact
+
+    ids = {i for i in contact_ids if i}
+    if not ids:
+        return {}
+    return {
+        contact_id: {
+            "topics": [CONTACT_TOPICS[t] for t in topics or [] if t in CONTACT_TOPICS],
+            "primary": primary,
+            "former": not active,
+        }
+        for contact_id, topics, primary, active in db.execute(
+            select(
+                BudgetContact.id,
+                BudgetContact.topics,
+                BudgetContact.is_primary,
+                BudgetContact.active,
+            ).where(BudgetContact.id.in_(ids))
+        )
+    }
 
 
 def _live_dns(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
@@ -1149,12 +1251,15 @@ def _live_dns(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
                 "status": _record_state(record, zone, status)
                 if record.active
                 else DNS_STATUS["inaktiv"],
+                "state": _record_key(record, zone, status) if record.active else "inaktiv",
                 "who": record.type,
                 "href": f"{href}?auswahl={record.id}",
             }
             for record in records[:LIVE_ROWS]
         ],
         note=f"{len(records) - LIVE_ROWS} weitere in der Zone" if len(records) > LIVE_ROWS else "",
+        total=len(records),
+        href=href,
     )
 
 

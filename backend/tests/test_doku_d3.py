@@ -278,7 +278,10 @@ def test_refs_follow_rights_of_reader(db: Session, space: int, objects: dict[str
     block = ina.post(
         f"{BASE}/live-bausteine/daten", json={"kind": "projekt", "project": int(project)}
     )
-    assert block.json()["project"]["tasks"] == [{"text": "Standorte festlegen", "due": None}]
+    assert block.json()["project"]["tasks"] == [
+        {"text": "Standorte festlegen", "due": None, "overdue": False}
+    ]
+    assert block.json()["project"]["state"] == "aktiv"
     assert lea.post(
         f"{BASE}/live-bausteine/daten", json={"kind": "projekt", "project": int(project)}
     ).json() == {
@@ -288,6 +291,8 @@ def test_refs_follow_rights_of_reader(db: Session, space: int, objects: dict[str
         "rows": None,
         "project": None,
         "note": "",
+        "total": 0,
+        "href": "",
     }
     deadlines = ina.post(f"{BASE}/live-bausteine/daten", json={"kind": "vertraege", "months": 3})
     assert [r["title"] for r in deadlines.json()["rows"]] == ["Druckerwartung"]

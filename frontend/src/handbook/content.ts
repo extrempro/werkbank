@@ -3709,7 +3709,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "In der Dokumentation verweist du mit „Verweis“ auf ein Laufwerk oder Team; mit dem Live-Baustein „Zuständigkeiten“ steht auf einer Seite immer aktuell, wer für eine Software, ein Laufwerk oder ein Team zuständig ist. Im Eintrag siehst du unter „In der Dokumentation“, welche Seiten darauf verweisen.",
+                text: "In der Dokumentation verweist du mit „Verweis“ auf ein Laufwerk oder Team; mit dem Live-Baustein „Ansprechpartner“ steht auf einer Seite immer aktuell, wer für eine Software, ein Laufwerk oder ein Team zuständig ist und wie du die Personen erreichst. Im Eintrag siehst du unter „In der Dokumentation“, welche Seiten darauf verweisen.",
               },
             ],
             links: [{ to: "/bestand/zustaendigkeiten", label: "Zu den Zuständigkeiten" }],
@@ -3864,7 +3864,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, einen Raum, ein IT-Projekt, einen Vertrag, eine Software, ein Laufwerk, ein Team, eine DNS-Zone, einen DNS-Eintrag oder eine öffentliche IP-Adresse ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Bearbeitung“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
+                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, einen Raum, ein IT-Projekt, einen Vertrag, eine Software, ein Laufwerk, ein Team, eine DNS-Zone, einen DNS-Eintrag oder eine öffentliche IP-Adresse ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Arbeit“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
               },
               {
                 kind: "terms",
@@ -3883,8 +3883,8 @@ export const AREAS: readonly Area[] = [
                   ],
                   ["Vertragsfristen", "Kündigungstermine der nächsten 3, 6 oder 12 Monate"],
                   [
-                    "Zuständigkeiten",
-                    "Wer für eine Software, ein Laufwerk oder ein Team zuständig ist, mit Rolle und bei Teams den Besitzern aus Entra; sehen kann das nur die IT",
+                    "Ansprechpartner",
+                    "Wer für eine Software, ein Laufwerk oder ein Team zuständig ist: intern mit Rolle, Mail und Telefon (bei Teams auch die Besitzer aus Entra), extern die Kontakte des Partners, die am Eintrag stehen; sehen kann das nur die IT",
                   ],
                   [
                     "DNS-Zone",
@@ -3894,7 +3894,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Beim Einfügen zeigt eine Vorschau unter den Feldern gleich, was der Baustein anzeigen wird; sie passt sich an, während du Bereich, Status oder Stichwort änderst. Live-Bausteine aktualisieren sich jede Minute. Mit „Einstellungen“ änderst du, was sie zeigen.",
+                text: "Beim Einfügen zeigt eine Vorschau unter den Feldern gleich, was der Baustein anzeigen wird; sie passt sich an, während du Bereich, Status oder Stichwort änderst. Beim Bearbeiten sitzen im Kopf jedes Bausteins zwei Symbole: Mit dem ersten stellst du ein, was er zeigt, mit dem zweiten entfernst du ihn.",
+              },
+              {
+                kind: "text",
+                text: "Live-Bausteine aktualisieren sich jede Minute. Unten steht, von wann der Stand ist; mit dem Symbol daneben holst du ihn sofort neu. Lange Listen zeigen zuerst nur einige Zeilen, „weitere zeigen“ klappt den Rest auf. Gibt es noch mehr Treffer, steht dort zum Beispiel „15 von 42“; alle findest du über den Link rechts unten. Ist die Verbindung weg, bleibt der letzte Stand mit einem Hinweis stehen.",
               },
               {
                 kind: "hint",
@@ -3902,7 +3906,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte, Verträge, Software, Laufwerke und Teams in den Zuständigkeiten sowie DNS-Zonen, DNS-Einträge und öffentliche IP-Adressen unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über die Live-Bausteine „Zuständigkeiten“ und „DNS-Zone“. Dort stehen nur Seiten, die du lesen darfst.",
+                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte, Verträge, Software, Laufwerke und Teams in den Zuständigkeiten sowie DNS-Zonen, DNS-Einträge und öffentliche IP-Adressen unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über die Live-Bausteine „Ansprechpartner“ und „DNS-Zone“. Dort stehen nur Seiten, die du lesen darfst.",
               },
             ],
           },

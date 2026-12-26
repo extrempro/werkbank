@@ -513,8 +513,8 @@ export const LIVE_KIND_LABELS: Record<LiveKind, { label: string; hint: string }>
   projekt: { label: "Projektstand", hint: "Fortschritt und offene Aufgaben" },
   vertraege: { label: "Vertragsfristen", hint: "Kündigungstermine der nächsten Monate" },
   zustaendigkeiten: {
-    label: "Zuständigkeiten",
-    hint: "Wer für eine Software, ein Laufwerk oder ein Team zuständig ist",
+    label: "Ansprechpartner",
+    hint: "Intern und extern, für eine Software, ein Laufwerk oder ein Team",
   },
   dns: { label: "DNS-Zone", hint: "Einträge einer Zone mit Stand aus dem DNS-Abgleich" },
 };
@@ -529,7 +529,7 @@ export interface LiveAttrs {
   hwkind?: number | null;
   project?: number | null;
   months?: 3 | 6 | 12 | null;
-  /** Zuständigkeiten: Eintrag (Software, Laufwerk oder Team) */
+  /** Ansprechpartner: Eintrag der Zuständigkeiten (Software, Laufwerk oder Team) */
   subject?: number | null;
   /** DNS-Zone: Zone und Typ (Name über `q`) */
   zone?: number | null;
@@ -543,9 +543,35 @@ export interface LiveRow {
   who: string;
   /** Bei Tickets: Objekt-ID der zuständigen Person (Avatar, Profil) */
   who_oid?: string | null;
-  /** Zuständigkeiten: Ansprechpartner von außen */
+  /** Fester Wert zum Status (Tickets, DNS), bestimmt das Aussehen */
+  state?: string;
+  /** Vertragsfristen: Kündigung bis und Tage bis dahin */
+  date?: string;
+  days?: number;
+  /** Ansprechpartner von außen (Kontakt aus dem IT-Budget) */
   who_external?: boolean;
+  /** Ansprechpartner: Stelle ohne Person */
+  vacant?: boolean;
+  email?: string;
+  phone?: string;
+  function?: string;
+  topics?: string[];
+  /** Hauptkontakt des Partners */
+  primary?: boolean;
+  /** Im IT-Budget als früherer Ansprechpartner geführt */
+  former?: boolean;
   href: string;
+}
+
+export interface LiveProjectData {
+  status: string;
+  /** Fester Wert zum Status */
+  state?: string;
+  done: number;
+  total: number;
+  meeting: string | null;
+  href: string;
+  tasks: { text: string; due: string | null; overdue?: boolean }[];
 }
 
 export interface LiveData {
@@ -553,15 +579,12 @@ export interface LiveData {
   allowed: boolean;
   title: string;
   rows: LiveRow[] | null;
-  project: {
-    status: string;
-    done: number;
-    total: number;
-    meeting: string | null;
-    href: string;
-    tasks: { text: string; due: string | null }[];
-  } | null;
+  project: LiveProjectData | null;
   note: string;
+  /** Alle Treffer; `rows` enthält nur die ersten */
+  total?: number;
+  /** Seite des Bereichs, der Zone, des Projekts oder des Eintrags */
+  href?: string;
 }
 
 export interface LiveOptions {
