@@ -14,6 +14,7 @@ import { PurposeField } from "../network/PurposeField";
 import { ipPath } from "../network/ipsApi";
 import { subnetPath } from "../network/subnetsApi";
 import {
+  devicePath,
   linkAddress,
   searchAddresses,
   unlinkAddress,
@@ -66,6 +67,8 @@ export function DeviceAddresses({
             }),
         ),
     );
+  // Einen Stack erreicht man über eine Adresse; eingetragen ist sie am Master
+  const master = detail.stack?.members.find((member) => member.master);
   const editing = addresses.find((entry) => keyOf(entry) === selected) ?? null;
   return (
     <section aria-labelledby="geraet-adressen">
@@ -160,6 +163,13 @@ export function DeviceAddresses({
             </tbody>
           </table>
         </div>
+      )}
+      {master && master.device_id !== device.id && (
+        <p className="small">
+          Die gemeinsame Adresse des Stacks gehört an den Master{" "}
+          <Link to={devicePath(master.device_id)}>{master.name}</Link>
+          {master.address && `: ${master.address}`}.
+        </p>
       )}
       {addresses.length > 0 && (
         <p className="small">

@@ -1,10 +1,16 @@
 import { useState, type FormEvent } from "react";
 import { errorText } from "../../api";
-import { ComboField, type ComboItem } from "../../components/ComboField";
+import { ComboField } from "../../components/ComboField";
 import { ChoiceCards } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { IconButton } from "../../components/IconButton";
-import { fetchFromNetbox, searchNetbox, type NetboxChoice, type NetboxFetched } from "./api";
+import {
+  fetchFromNetbox,
+  searchNetbox,
+  type NetboxChoice,
+  type NetboxFetched,
+  type NetboxItem,
+} from "./api";
 
 const CHOICES: readonly { value: NetboxChoice; label: string; hint: string }[] = [
   { value: "geraete", label: "Einzelne Geräte", hint: "Mit dem Rack, in dem sie stecken." },
@@ -20,6 +26,22 @@ const WORDS = {
 /** Wie der Server */
 const MAX = 50;
 
+/** Stacks, von denen nur ein Teil gewählt ist, und wie viele Geräte dazu fehlen */
+function openStacks(chosen: readonly NetboxItem[]): { names: string[]; missing: number } {
+  const found = new Map<number, { name: string; missing: number }>();
+  for (const { stack } of chosen) {
+    if (stack) {
+      const missing = found.get(stack.id)?.missing ?? stack.count;
+      found.set(stack.id, { name: stack.name, missing: missing - 1 });
+    }
+  }
+  const open = [...found.values()].filter((stack) => stack.missing > 0);
+  return {
+    names: open.map((stack) => stack.name),
+    missing: open.reduce((sum, stack) => sum + stack.missing, 0),
+  };
+}
+
 /** „Aus NetBox holen“: auswählen, was kommen soll. Danach folgt dieselbe Vorschau wie bei Dateien. */
 export function NetboxDialog({
   onFetched,
@@ -29,11 +51,13 @@ export function NetboxDialog({
   onClose: () => void;
 }) {
   const [choice, setChoice] = useState<NetboxChoice>("geraete");
-  const [chosen, setChosen] = useState<ComboItem[]>([]);
+  const [chosen, setChosen] = useState<NetboxItem[]>([]);
   const [onlyNew, setOnlyNew] = useState(false);
+  const [wholeStacks, setWholeStacks] = useState(true);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
+  const stacks = openStacks(chosen);
   const words = choice === "alles" ? null : WORDS[choice];
 
   const submit = (event: FormEvent) => {
@@ -46,7 +70,10 @@ export function NetboxDialog({
     setFailure(null);
     // Einzelne Geräte sind ausdrücklich gewählt, da fällt nichts weg
     const skip = onlyNew && choice !== "geraete";
-    fetchFromNetbox(choice, words ? chosen.map((item) => Number(item.id)) : [], skip)
+    fetchFromNetbox(choice, words ? chosen.map((item) => Number(item.id)) : [], {
+      onlyNew: skip,
+      wholeStacks: wholeStacks && stacks.missing > 0,
+    })
       .then((fetched) => {
         if (fetched.files.length > 0) {
           onFetched(fetched);
@@ -103,7 +130,7 @@ export function NetboxDialog({
       {words && (
         <div className="field-wide exchange-netbox-pick">
           {chosen.length < MAX && (
-            <ComboField
+            <ComboField<NetboxItem>
               key={choice}
               label={words.label}
               value={null}
@@ -140,6 +167,26 @@ export function NetboxDialog({
                 </li>
               ))}
             </ul>
+          )}
+          {stacks.missing > 0 && (
+            <div className="hint-box">
+              <p>
+                {stacks.names.length === 1
+                  ? `Vom Stack „${stacks.names[0]}“ ist nur ein Teil gewählt.`
+                  : `Von diesen Stacks ist nur ein Teil gewählt: ${stacks.names.join(", ")}.`}
+              </p>
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  className="check"
+                  checked={wholeStacks}
+                  disabled={busy}
+                  onChange={(event) => setWholeStacks(event.target.checked)}
+                />
+                {stacks.names.length === 1 ? "Ganzen Stack holen" : "Ganze Stacks holen"},{" "}
+                {stacks.missing === 1 ? "1 weiteres Gerät" : `${stacks.missing} weitere Geräte`}
+              </label>
+            </div>
           )}
         </div>
       )}

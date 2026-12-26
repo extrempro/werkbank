@@ -70,6 +70,7 @@ const rack: Rack = {
 };
 const noPhotos = { vorn: null, hinten: null };
 const server: Mounted = {
+  stack: null,
   photos: noPhotos,
   id: 21,
   name: "server-01",
@@ -82,6 +83,7 @@ const server: Mounted = {
   can_edit: true,
 };
 const panel: Mounted = {
+  stack: null,
   photos: noPhotos,
   id: 22,
   name: "PF-1",
@@ -131,6 +133,7 @@ const device: Device = {
   hints: ["Im IT-Bestand inzwischen vergeben."],
   poe_gives: 1,
   poe_needs: 0,
+  stack: null,
 };
 const devicesData: DevicesData = {
   ...rights,
@@ -193,6 +196,8 @@ const detail: DeviceDetail = {
     },
   ],
   syncs_room: true,
+  stack: null,
+  stackable: false,
 };
 const way: Way = {
   port_id: 52,

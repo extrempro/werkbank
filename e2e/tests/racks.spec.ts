@@ -1,6 +1,8 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import {
   BASE_URL,
+  chooseStatus,
+  chooseView,
   confirmDialog,
   expectControlsApart,
   expectNoA11yViolations,
@@ -832,5 +834,114 @@ test("Halbe Höheneinheiten eintragen und Geräte im Rack ziehen", async ({
   await undo.click();
   await expect(below).toContainText("HE 4,5 bis 5 (1 HE)");
   await expect(below).toBeFocused();
+  await cleanUp(page, tag);
+});
+
+test("Switch-Stack: anlegen über zwei Räume, im Rack und in der Liste sehen, auflösen", async ({
+  page,
+}, testInfo) => {
+  const tag = `st-${tagOf(testInfo)}`;
+  const rooms = [`Server ${tag}`, `Etage ${tag}`];
+  const stack = `Stack ${tag}`;
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+  const floor = await ownRoom(page, tag, rooms);
+  const { rooms: drawn } = (await (
+    await page.request.get(`/api/inventory/floors/${floor}`)
+  ).json()) as {
+    rooms: (Named & Record<"x" | "y" | "w" | "h", number>)[];
+  };
+  const { models } = (await (
+    await page.request.get("/api/racks/modelle")
+  ).json()) as { models: Named[] };
+  const model = models.find((entry) => entry.name.startsWith("Switch"))!.id;
+  for (const [index, name] of rooms.entries()) {
+    const { id, x, y, w, h } = drawn.find((entry) => entry.name === name)!;
+    const changed = await page.request.put(`/api/inventory/rooms/${id}`, {
+      headers,
+      data: { name, x, y, w, h, kind: "serverraum" },
+    });
+    expect(changed.ok()).toBe(true);
+    await post(page, "/api/racks/rack", {
+      room_id: id,
+      name: `R${index} ${tag}`,
+      units: 8,
+    });
+  }
+  const { racks } = (await (await page.request.get("/api/racks")).json()) as {
+    racks: Named[];
+  };
+  // Zwei im ersten Rack mit Lücke dazwischen, einer im anderen Raum
+  for (const [number, rack, unit] of [
+    [1, 0, 7],
+    [2, 0, 3],
+    [3, 1, 5],
+  ]) {
+    await post(page, "/api/racks/geraete", {
+      name: `sw-${number}-${tag}`,
+      model_id: model,
+      place: {
+        rack_id: racks.find((entry) => entry.name === `R${rack} ${tag}`)!.id,
+        unit,
+      },
+    });
+  }
+
+  await page.goto("/bestand/racks/geraete");
+  await page.getByRole("searchbox").fill(`sw-1-${tag}`);
+  await page.getByRole("link", { name: `sw-1-${tag}` }).click();
+  await expect(page.getByText("gehört zu keinem Stack")).toBeVisible();
+  await page.getByRole("button", { name: "Stack zuordnen" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name des Stacks").fill(stack);
+  for (const number of [2, 3]) {
+    await dialog
+      .getByRole("combobox", { name: "Switch dazunehmen" })
+      .fill(`sw-${number}-${tag}`);
+    await page.getByRole("option", { name: `sw-${number}-${tag}` }).click();
+  }
+  await dialog.getByRole("radio", { name: `Master: sw-2-${tag}` }).check();
+  await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Stack anlegen" }).click();
+  await expect(page.getByText(`${stack} ist angelegt.`)).toBeVisible();
+
+  const members = page.getByRole("list", { name: `Mitglieder von ${stack}` });
+  await expect(members.getByRole("listitem")).toHaveCount(3);
+  await expect(members.getByRole("listitem").nth(1)).toContainText("Master");
+  await expect(members.getByRole("listitem").nth(2)).toContainText(
+    `Raum ${rooms[1]}`,
+  );
+  await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+
+  // Im Rack trägt jeder seine Nummer
+  await page.getByRole("link", { name: "Im Rack zeigen" }).click();
+  await expect(page.getByText(`${stack} · 1`)).toBeVisible();
+  await expect(page.getByText(`${stack} · 2`)).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // In der Liste suchen und nach Stack gruppieren
+  await page.goto("/bestand/racks/geraete");
+  await chooseStatus(page, "Anzeigen", "Im Stack");
+  await page.getByRole("searchbox").fill(stack);
+  await expect(
+    page.getByText(`${stack}, Mitglied 2 von 3 (Master)`),
+  ).toBeVisible();
+  await chooseView(page, "Gruppieren", "stack");
+  await expect(
+    page.getByRole("button", { name: new RegExp(stack) }).first(),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("link", { name: `sw-3-${tag}` }).click();
+  await page.getByRole("button", { name: "Stack bearbeiten" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Stack auflösen" })
+    .click();
+  await confirmDialog(page, "Auflösen");
+  await expect(page.getByText(`${stack} ist aufgelöst.`)).toBeVisible();
+  await expect(page.getByText("gehört zu keinem Stack")).toBeVisible();
   await cleanUp(page, tag);
 });

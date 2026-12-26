@@ -129,7 +129,18 @@ describe("ExchangePage", () => {
           requests.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
         }
         const reply = url.includes("/netbox/suche")
-          ? { items: [{ id: 4, label: "sw-1", detail: "Standort A · R1", taken: true }], total: 1 }
+          ? {
+              items: [
+                {
+                  id: 4,
+                  label: "sw-1",
+                  detail: "Standort A · R1",
+                  taken: true,
+                  stack: { id: 7, name: "Stack A", count: 3 },
+                },
+              ],
+              total: 1,
+            }
           : url.endsWith("/holen")
             ? fetched
             : url.endsWith("/preview")
@@ -268,6 +279,9 @@ describe("ExchangePage", () => {
     expect(requests).toHaveLength(0);
     fireEvent.focus(dialog.getByRole("combobox", { name: /Gerät hinzufügen/ }));
     fireEvent.click(await screen.findByRole("option", { name: /sw-1.*schon übernommen/ }));
+    // Er gehört zu einem Stack, die übrigen Geräte kommen auf Wunsch mit
+    expect(dialog.getByText("Vom Stack „Stack A“ ist nur ein Teil gewählt.")).toBeTruthy();
+    const whole = dialog.getByRole("checkbox", { name: "Ganzen Stack holen, 2 weitere Geräte" });
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
     // Nichts gefunden: Das Fenster bleibt offen und sagt, warum
     expect(await dialog.findByText(/keine Racks und Geräte\. 1 Kabel fehlt\./)).toBeTruthy();
@@ -278,12 +292,13 @@ describe("ExchangePage", () => {
       ],
       notes: ["1 Kabel fehlt."],
     };
+    fireEvent.click(whole);
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
     await screen.findByRole("heading", { name: "Vorschau" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(requests.map((request) => request.body)).toEqual([
-      { art: "geraete", ids: [4], only_new: false },
-      { art: "geraete", ids: [4], only_new: false },
+      { art: "geraete", ids: [4], only_new: false, whole_stacks: true },
+      { art: "geraete", ids: [4], only_new: false, whole_stacks: false },
       {
         files: [
           { name: "netbox_geraete.csv", data: "QQ==" },
@@ -304,7 +319,12 @@ describe("ExchangePage", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /noch nicht übernommen/ }));
     fireEvent.click(screen.getByRole("button", { name: "Holen" }));
     await screen.findByRole("heading", { name: "Vorschau" });
-    expect(requests.at(-2)?.body).toEqual({ art: "alles", ids: [], only_new: true });
+    expect(requests.at(-2)?.body).toEqual({
+      art: "alles",
+      ids: [],
+      only_new: true,
+      whole_stacks: false,
+    });
   });
 
   it("wählt Änderungen an Vorhandenem nicht vor und merkt sich die Nummern", async () => {

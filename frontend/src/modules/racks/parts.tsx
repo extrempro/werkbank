@@ -114,6 +114,8 @@ export function TextField({
   wide = false,
   numeric = false,
   decimal = false,
+  readOnly = false,
+  about,
   problems = [],
 }: {
   label: string;
@@ -128,6 +130,9 @@ export function TextField({
   numeric?: boolean;
   /** Zahl mit Komma, für halbe Höheneinheiten */
   decimal?: boolean;
+  readOnly?: boolean;
+  /** Wozu das Feld gehört, wenn es mehrere gleiche gibt; nur für Screenreader */
+  about?: string;
   problems?: Problem[];
 }) {
   return (
@@ -143,7 +148,9 @@ export function TextField({
       {(control) => (
         <input
           {...control}
+          aria-label={about ? `${label} von ${about}` : undefined}
           type="text"
+          readOnly={readOnly}
           inputMode={decimal ? "decimal" : numeric ? "numeric" : undefined}
           value={value}
           maxLength={max}

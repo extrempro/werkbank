@@ -77,6 +77,43 @@ export interface RacksData extends Rights {
   rooms: TechRoom[];
 }
 
+/** Switch-Stack an einem Gerät, mit seiner Nummer darin */
+export interface StackRef {
+  id: number;
+  name: string;
+  number: number;
+  master: boolean;
+  /** Zahl der Mitglieder */
+  count: number;
+}
+
+export interface StackMember {
+  device_id: number;
+  name: string;
+  number: number;
+  master: boolean;
+  rack: string;
+  unit: number | null;
+  side: Side;
+  room_id: number | null;
+  room: string;
+  /** Verwaltungsadresse, nur mit „Netz“ */
+  address: string;
+  can_edit: boolean;
+}
+
+export interface Stack {
+  id: number;
+  name: string;
+  /** nach ihrer Nummer */
+  members: StackMember[];
+}
+
+export interface StackInput {
+  name: string;
+  members: { device_id: number; number: number; master: boolean }[];
+}
+
 export interface Mounted {
   id: number;
   name: string;
@@ -89,6 +126,7 @@ export interface Mounted {
   half_depth: boolean;
   can_edit: boolean;
   photos: Photos;
+  stack: StackRef | null;
 }
 
 export interface RackView {
@@ -139,6 +177,7 @@ export interface Device extends Entry {
   /** Zahl der Anschlüsse, die PoE liefern bzw. brauchen */
   poe_gives: number;
   poe_needs: number;
+  stack: StackRef | null;
 }
 
 export interface DevicesData extends Rights {
@@ -336,6 +375,9 @@ export interface DeviceDetail {
   fields: FieldValue[];
   ports: PortGroup[];
   photos: Photos;
+  stack: Stack | null;
+  /** Nur Switches bilden einen Stack */
+  stackable: boolean;
   /** Beim Einbauen zieht der Raum im IT-Bestand mit */
   syncs_room: boolean;
 }
@@ -542,6 +584,15 @@ export const previewDeviceBulk = (body: DeviceBulk) =>
 export const applyDeviceBulk = (body: DeviceBulk) =>
   postJson<BulkDone>(`${DEVICES}/bulk/apply`, body);
 
+// --- Stacks ---------------------------------------------------------------------------------
+
+export const fetchStack = (id: number) => getJson<Stack>(`${BASE}/stack/${id}`);
+export const createStack = (input: StackInput): Saved => postJson(`${BASE}/stack`, input);
+/** `known`: Mitglieder beim Öffnen; hat sie jemand geändert, lehnt der Server ab */
+export const updateStack = (id: number, input: StackInput & { known: number[] }): Saved =>
+  putJson(`${BASE}/stack/${id}`, input);
+export const dissolveStack = (id: number): Deleted => deleteJson(`${BASE}/stack/${id}`);
+
 // --- Kabel und Strecken ---------------------------------------------------------------------
 
 export const fetchWay = (port: number) => getJson<Way>(`${BASE}/anschluesse/${port}`);
@@ -619,7 +670,7 @@ export interface HardwareItem extends ChoiceItem {
   model_id?: number | null;
 }
 
-function choices<T extends ChoiceItem>(kind: "hardware" | "geraete") {
+function choices<T extends ChoiceItem>(kind: "hardware" | "geraete" | "stacks" | "stack-switches") {
   return async (query: string): Promise<ComboResult<T>> => {
     const items = await getJson<T[]>(`${BASE}/auswahl/${kind}?q=${encodeURIComponent(query)}`);
     return { items, total: items.length };
@@ -627,6 +678,9 @@ function choices<T extends ChoiceItem>(kind: "hardware" | "geraete") {
 }
 
 export const searchHardware = choices<HardwareItem>("hardware");
+export const searchStacks = choices<ChoiceItem>("stacks");
+/** Eigene Switches ohne Stack */
+export const searchSwitches = choices<ChoiceItem>("stack-switches");
 /** Geräte, denen sich eine Adresse zuordnen lässt */
 export const searchDevices = choices<ChoiceItem>("geraete");
 
