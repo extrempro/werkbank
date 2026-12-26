@@ -3570,6 +3570,9 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Netze, in denen andere Netze liegen, bleiben weg. In der Werkbank überschneiden sich Netze nicht.",
                   "Fängt ein Gerät bei Anschluss 0 an oder fehlen Nummern, zählt die Werkbank neu ab 1. Der Name aus NetBox steht dann als Beschriftung am Anschluss.",
+                  "Leere Angaben aus NetBox leeren in der Werkbank nichts. Du kannst also später noch einmal einlesen.",
+                  "Lies bei einem Gerät immer alle Anschlüsse zusammen ein. Passt etwas nicht eindeutig, steht es als Fehler in der Vorschau, geraten wird nicht.",
+                  "Gibt es einen Gerätenamen in NetBox mehrmals, gib dort vorher jedem Gerät einen eigenen Namen.",
                   "Kabel, die zwei Patchfelder hinten verbinden, werden zu Strecken. Kabel mit mehreren Geräten an einem Ende gehen nicht, das steht in der Vorschau.",
                   "Lange DNS-Einträge, zum Beispiel DKIM, kürzt NetBox in der Datei. Lies für solche Zonen die Zonendatei ein oder nutz die Übernahme aus NetBox unter Verwaltung › Verbindungen.",
                   "Bei sehr vielen Geräten geh in Teilen vor: erst Netze und DNS, dann Racks und Geräte, dann Anschlüsse und Kabel. Die Dateien der Racks, Geräte und Anschlüsse nimmst du bei den Kabeln noch einmal mit.",

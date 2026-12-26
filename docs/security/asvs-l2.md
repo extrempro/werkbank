@@ -751,6 +751,23 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.336.0: CSV-Dateien aus NetBox)
+
+Neu: Der Import nimmt CSV-Dateien aus NetBox an, übersetzt sie in die eigenen Listen und lässt Orte den Technikräumen zuordnen. Berührte sicherheitskritische Pfade: nur Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und Bereich und im Browser gegen eine Testinstanz mit erfundenen Daten.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P292 | Lange Leerraumfolgen in Namen und viele Kabel am selben Rückanschluss machten aus kleinen Dateien sehr viel Rechenarbeit; die Leserolle reichte (V1.3, V15.2). | hoch | ✅ vor dem Merge behoben: lineares Zerlegen, ein Kabel je Rückanschluss, Grenzen für Zuordnungen, Orte und Zeilen nach dem Übersetzen; übersetzt wird nur, was die Person pflegen darf; `test_hostile_files` |
+| P293 | Kabel und Beschriftungen konnten ohne Hinweis am falschen Anschluss landen: Kabel ohne Anschlusslisten, nur ein Teil der Anschlüsse, gleiche Namen in zwei Listen, gleiche Gerätenamen (V2.2, V2.3). | mittel | ✅ vor dem Merge behoben: nur eindeutige Zuordnung, sonst Fehler mit Grund; `test_ports_never_guessed` |
+| P294 | Fehlende Spalten leerten vorhandene Werte, z. B. Platz, Seriennummer und Notiz (in der Vorschau sichtbar, aber vorausgewählt; V2.2). | mittel | ✅ vor dem Merge behoben: Leeres aus NetBox lässt Werte stehen; `test_empty_changes_nothing` |
+| P295 | Zahlen mit Tausenden Ziffern führten zu Serverfehlern (V2.2, V16.5). | mittel | ✅ vor dem Merge behoben; `test_hostile_files` |
+| P296 | Geräte und Racks bzw. Netze und Orte wurden in quadratischer Laufzeit abgeglichen (V15.2). | mittel | ✅ vor dem Merge behoben: Nachschlagen statt Durchsuchen |
+| P297 | Gehörten mehrere Dateien zu einer Liste, zählte das Audit-Log nur die letzte (V16.2). | mittel | ✅ behoben; `test_audit_counts_all_files` |
+| P298 | Der Fingerabdruck einer Zeile nannte nicht, welcher Eintrag gemeint ist; mit anderer Raumwahl traf er ein anderes Rack (nur mit eigenen Anfragen, innerhalb der eigenen Rechte; V2.3). | niedrig | ✅ behoben; `test_digest_names_the_entry` |
+| P299 | Richtungszeichen kamen als HTML-Zeichen durch die Bereinigung; ohne Recht auf Racks ließ sich ausprobieren, ob es ein Modell gibt; mehr als 1000 Orte ohne verständliche Meldung (V1.1, V8.2, V2.2). | niedrig | ✅ vor dem Merge behoben; `test_hostile_files`, `test_rooms_only_with_the_right` |
+
+Ohne Fund geprüft: Räume und Orte je Rolle, fremde und erfundene Raumnummern, Schreiben in fremde Bereiche, HTML in Namen und Orten, Formeln in der Fehlerdatei, Validierung der Raumwahl.
+
 ## Nachprüfung vom 26.12.2026 (0.335.0: Import und Export als CSV)
 
 Neu: Export und Import von zwölf Listen aus Netz und Racks als CSV oder ZIP mit Vorschau. Berührte sicherheitskritische Pfade: `main.py` (neuer Router), Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und Bereich gegen eine Testinstanz mit erfundenen Daten.

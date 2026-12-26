@@ -336,8 +336,10 @@ export function ImportPanel({
             <ImportPlaces
               places={result.places.map((place) => ({
                 ...place,
-                room_id: (Object.hasOwn(preview.rooms, place.key) ? preview.rooms[place.key] : place.room_id) ||
-                  null,
+                room_id:
+                  (Object.hasOwn(preview.rooms, place.key)
+                    ? preview.rooms[place.key]
+                    : place.room_id) || null,
               }))}
               rooms={result.rooms}
               onChange={(key, room) => check(files, area, { ...preview.rooms, [key]: room })}
