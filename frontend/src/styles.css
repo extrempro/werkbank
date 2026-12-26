@@ -19160,6 +19160,49 @@ a.doku-ref:focus-visible {
   background: var(--farbe-text-leise);
 }
 
+/* Datum im Text: beim Bearbeiten ein Knopf, beim Lesen nur Text mit Symbol */
+.doku-date-wrap {
+  display: inline;
+}
+
+.doku-date {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  min-height: 28px;
+  margin: 1px 0;
+  padding: 0 var(--abstand-2);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 999px;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+.doku-date svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+button.doku-date {
+  cursor: pointer;
+}
+
+button.doku-date:hover {
+  background: var(--farbe-auswahl);
+}
+
+.ProseMirror-selectednode .doku-date {
+  outline: 2px solid var(--farbe-primaer);
+  outline-offset: 1px;
+}
+
 .doku-live-wrap {
   margin: var(--abstand-3) 0;
 }

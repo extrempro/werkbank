@@ -41,7 +41,10 @@ export function anchorFromSelection(editor: Editor): { anchor: Anchor; quote: st
   if (empty || !sync) {
     return null;
   }
-  const quote = editor.state.doc.textBetween(from, to, " ", " ").trim();
+  // Ein Datum im Text gehört ins Zitat, andere Bausteine ohne Text zählen als Leerzeichen
+  const quote = editor.state.doc
+    .textBetween(from, to, " ", (leaf) => leaf.type.spec.leafText?.(leaf) ?? " ")
+    .trim();
   if (!quote) {
     return null;
   }
