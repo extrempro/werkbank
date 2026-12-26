@@ -191,6 +191,74 @@ test("Dateien aus NetBox: Listen erkennen, Orte zuordnen", async ({
   await expect(page.getByText("Wird gerechnet …")).toBeHidden();
 });
 
+test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
+  page,
+}, info) => {
+  const tag = info.project.name;
+  await loginAs(
+    page,
+    [...NETZ, "Racks.Reader", "Racks.Editor", "Racks.Admin"],
+    "Nele Netzbox",
+  );
+  // Eine NetBox gibt es in der Testumgebung nicht: Der Browser bekommt ihre Antworten von hier
+  await page.route("**/api/austausch", async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as Record<string, unknown>;
+    await route.fulfill({ response: answer, json: { ...body, netbox: true } });
+  });
+  await page.route("**/api/austausch/netbox/suche?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { id: 1, label: "sw-1", detail: "Standort A · R1" },
+          { id: 2, label: "sw-2", detail: "Standort A · R1" },
+        ],
+        total: 2,
+      },
+    }),
+  );
+  const racks = `ID;Name;Site;Location;Height\r\n1;R1-${tag};Standort A;Server-${tag};42`;
+  await page.route("**/api/austausch/netbox/holen", (route) =>
+    route.fulfill({
+      json: {
+        files: [
+          {
+            name: "netbox_racks.csv",
+            data: Buffer.from(racks).toString("base64"),
+            size: racks.length,
+            rows: 1,
+          },
+        ],
+        notes: ["1 Kabel fehlt, weil ein Gerät am Ende nicht dabei ist: pf-2."],
+      },
+    }),
+  );
+  await page.goto("/bestand/import-export?reiter=import");
+  await page.getByRole("button", { name: "Aus NetBox holen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Aus NetBox holen" });
+  for (const name of ["sw-1", "sw-2"]) {
+    await dialog.getByRole("combobox", { name: /Gerät hinzufügen/ }).click();
+    await page.getByRole("option", { name: new RegExp(name) }).click();
+  }
+  await expect(
+    dialog.getByRole("list", { name: "Gewählte Geräte" }).getByRole("listitem"),
+  ).toHaveCount(2);
+  await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+  const sent = page.waitForRequest("**/api/austausch/netbox/holen");
+  await dialog.getByRole("button", { name: "Holen", exact: true }).click();
+  expect((await sent).postDataJSON()).toEqual({ art: "geraete", ids: [1, 2] });
+  await expect(page.getByRole("heading", { name: "Vorschau" })).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Aus NetBox geholt")).toBeVisible();
+  await expect(page.getByText(/1 Kabel fehlt/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Orte aus NetBox" }),
+  ).toBeVisible();
+  await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+});
+
 test("Mit Leserecht nur exportieren", async ({ page }) => {
   await loginAs(page, ["Racks.Reader"], "Lia Lesen");
   await page.goto("/bestand/import-export?reiter=import");

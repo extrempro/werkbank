@@ -24,6 +24,10 @@ class NetboxError(Exception):
     """NetBox ließ sich nicht lesen; die Meldung ist für Menschen gedacht."""
 
 
+class NetboxDeniedError(NetboxError):
+    """Der Token gilt nicht oder darf diese Liste nicht lesen; NetBox antwortet gleich."""
+
+
 def valid_netbox_url(value: str) -> bool:
     """https-Adresse ohne Benutzerangaben, ohne Abfrage und Fragment."""
     if not value or len(value) > URL_MAX or any(ord(char) < 33 for char in value):
@@ -91,10 +95,14 @@ def http_get(config: NetboxConfig, path: str, params: list[tuple[str, str]]) -> 
     except httpx.HTTPError as error:
         raise NetboxError("NetBox ist nicht erreichbar. Bitte prüf die Adresse.") from error
     if response.status_code in (401, 403):
-        raise NetboxError("NetBox lehnt den Token ab (ungültig, abgelaufen oder ohne Leserecht).")
+        raise NetboxDeniedError(
+            "NetBox lehnt den Token ab (ungültig, abgelaufen oder ohne Leserecht)."
+        )
     if response.status_code == 404:
         raise NetboxError(
             "NetBox kennt die Schnittstelle nicht. Ist das Plugin netbox-dns installiert?"
+            if path.startswith(API)
+            else "NetBox kennt die Schnittstelle nicht. Stimmt die Adresse?"
         )
     if response.status_code != 200:
         raise NetboxError(f"NetBox antwortet mit HTTP {response.status_code}.")

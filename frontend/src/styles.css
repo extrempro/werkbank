@@ -28210,8 +28210,19 @@ button.port-tile:hover {
   margin: 0;
 }
 
-.exchange-import .ticket-upload-list {
+.exchange-import .ticket-upload-list,
+.exchange-netbox-pick .ticket-upload-list {
   margin-top: var(--abstand-3);
+}
+
+.exchange-netbox {
+  align-items: center;
+  margin-top: var(--abstand-3);
+}
+
+.exchange-netbox p {
+  flex: 1 1 16rem;
+  margin: 0;
 }
 
 .exchange-places {

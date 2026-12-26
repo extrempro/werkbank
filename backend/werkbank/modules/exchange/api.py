@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
 from werkbank.core.bodylimit import allow_body, too_large
-from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.locks import LOCK_NOT_AVAILABLE
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.exchange.csvfile import (
@@ -37,6 +37,7 @@ from werkbank.modules.exchange.importer import TABLES, Source, run_import
 from werkbank.modules.exchange.netbox import PLACES_MAX, Place
 from werkbank.modules.exchange.racks import room_path
 from werkbank.modules.exchange.tables import ID_COLUMN, Context, Scope, Table
+from werkbank.modules.monitoring.admin import netbox_config
 from werkbank.modules.network.areas import access_of
 from werkbank.modules.network.ips import ID_MAX
 from werkbank.modules.network.responsible import Ref
@@ -81,6 +82,8 @@ class ExchangeOut(BaseModel):
     sites: list[Ref]
     # Bereiche, in die neue Einträge kommen dürfen
     own_areas: list[Ref]
+    # Verbindung zu NetBox eingerichtet und die Person darf Racks oder Geräte pflegen
+    netbox: bool
 
 
 def _refs(names: dict[int, str]) -> list[Ref]:
@@ -92,7 +95,7 @@ def _readable(user: CurrentUser) -> list[Table]:
 
 
 @router.get("")
-def overview(request: Request, user: Reader, db: DbDep) -> ExchangeOut:
+def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -> ExchangeOut:
     ctx = Context(db=db, request=request, user=user)
     netz, racks = access_of(db, user), rack_access(db, user)
     may = {
@@ -122,6 +125,9 @@ def overview(request: Request, user: Reader, db: DbDep) -> ExchangeOut:
         areas=_refs(netz.areas),
         sites=_refs(_site_names(db)),
         own_areas=_refs({key: name for key, name in netz.areas.items() if key in may}),
+        netbox=user.has_any_role(*RACK_ROLES)
+        and racks.any
+        and netbox_config(db, settings) is not None,
     )
 
 

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Exchange, ImportFile, ImportResult, ImportRow } from "./api";
+import type { Exchange, ImportFile, ImportResult, ImportRow, NetboxFetched } from "./api";
 import { ExchangePage } from "./ExchangePage";
 import { chosenRows, countText, errorCsv, missingNeed } from "./rows";
 
@@ -53,6 +53,7 @@ const data: Exchange = {
   areas: [{ id: 1, name: "Haustechnik" }],
   sites: [{ id: 7, name: "Standort A" }],
   own_areas: [{ id: 1, name: "Haustechnik" }],
+  netbox: false,
 };
 const preview: ImportResult = {
   files: [file],
@@ -109,6 +110,7 @@ describe("ExchangePage", () => {
   const requests: { url: string; body: Record<string, unknown> }[] = [];
   let answer: Exchange = data;
   let found: ImportResult = preview;
+  let fetched: NetboxFetched = { files: [], notes: [] };
 
   beforeEach(() => {
     requests.length = 0;
@@ -123,11 +125,15 @@ describe("ExchangePage", () => {
         if (init?.body) {
           requests.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
         }
-        const reply = url.endsWith("/preview")
-          ? found
-          : url.endsWith("/apply")
-            ? { ...preview, rows: preview.rows.slice(2, 3) }
-            : answer;
+        const reply = url.includes("/netbox/suche")
+          ? { items: [{ id: 4, label: "sw-1", detail: "Standort A · R1" }], total: 1 }
+          : url.endsWith("/holen")
+            ? fetched
+            : url.endsWith("/preview")
+              ? found
+              : url.endsWith("/apply")
+                ? { ...preview, rows: preview.rows.slice(2, 3) }
+                : answer;
         return Promise.resolve(new Response(JSON.stringify(reply), { status: 200 }));
       }),
     );
@@ -230,6 +236,62 @@ describe("ExchangePage", () => {
       rows: { a: "d-a" },
       rooms: { "Standort A / Server": 0 },
     });
+  });
+
+  it("holt gewählte Geräte aus NetBox und zeigt dieselbe Vorschau", async () => {
+    answer = { ...data, netbox: true };
+    fetched = { files: [], notes: ["1 Kabel fehlt."] };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    render(<ExchangePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Aus NetBox holen" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    expect(dialog.getByText("Wähl mindestens einen Eintrag aus NetBox.")).toBeTruthy();
+    expect(requests).toHaveLength(0);
+    fireEvent.focus(dialog.getByRole("combobox", { name: /Gerät hinzufügen/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /sw-1/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    // Nichts gefunden: Das Fenster bleibt offen und sagt, warum
+    expect(await dialog.findByText(/keine Racks und Geräte\. 1 Kabel fehlt\./)).toBeTruthy();
+    fetched = {
+      files: [
+        { name: "netbox_geraete.csv", data: "QQ==", size: 1, rows: 3 },
+        { name: "netbox_kabel.csv", data: "Qg==", size: 1, rows: 2 },
+      ],
+      notes: ["1 Kabel fehlt."],
+    };
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    await screen.findByRole("heading", { name: "Vorschau" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(requests.map((request) => request.body)).toEqual([
+      { art: "geraete", ids: [4] },
+      { art: "geraete", ids: [4] },
+      {
+        files: [
+          { name: "netbox_geraete.csv", data: "QQ==" },
+          { name: "netbox_kabel.csv", data: "Qg==" },
+        ],
+        area_id: 1,
+        rooms: {},
+      },
+    ]);
+    expect(screen.getByText("5 Einträge in 2 Listen")).toBeTruthy();
+    expect(screen.getByText("1 Kabel fehlt.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Geholtes aus NetBox entfernen" }));
+    expect(screen.queryByText("Aus NetBox geholt")).toBeNull();
+    // „Alles“ braucht keine Auswahl
+    fireEvent.click(screen.getByRole("button", { name: "Aus NetBox holen" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^Alles/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Holen" }));
+    await screen.findByRole("heading", { name: "Vorschau" });
+    expect(requests.at(-2)?.body).toEqual({ art: "alles", ids: [] });
+  });
+
+  it("bietet NetBox nur mit eingerichteter Verbindung an", async () => {
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    render(<ExchangePage />);
+    await screen.findByRole("tab", { name: "Importieren" });
+    expect(screen.queryByRole("button", { name: "Aus NetBox holen" })).toBeNull();
   });
 
   it("erklärt, warum das Importieren mit Leserecht nicht geht", async () => {

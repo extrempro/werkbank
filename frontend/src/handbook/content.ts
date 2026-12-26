@@ -3350,7 +3350,8 @@ export const AREAS: readonly Area[] = [
                   "Für interne Zonen trag bis zu zwei interne DNS-Server als IP-Adresse ein, z. B. die Domänencontroller. Die Werkbank muss sie auf Port 53 (UDP und TCP) erreichen; gib dafür nur diesen Port frei. Leg die Zone als „intern“ mit Prüfung „interne DNS-Server“ an und wähle „DNS-Server prüfen“.",
                   "Lege die Zonen unter IT-Bestand › Netz › DNS-Zonen an und lies je Zone die Zonendatei deines Anbieters ein.",
                   "Hast du die Einträge bisher in NetBox gepflegt: Unter Verwaltung › Verbindungen › NetBox (Übernahme) siehst du, welche Zonen und Einträge übernommen würden. „Übernehmen“ legt fehlende Zonen an; vorhandene Zonen bleiben unverändert.",
-                  "Prüfe danach die Zonen und den DNS-Abgleich. Passt alles, entfernst du die Verbindung zu NetBox mit „Verbindung entfernen“; der Token wird dabei gelöscht.",
+                  "Racks, Geräte, Anschlüsse und Kabel holst du über dieselbe Verbindung unter „Import und Export“. „Verbindung prüfen“ sagt dir, ob dem Token dafür Leserechte fehlen.",
+                  "Prüfe danach die Zonen, den DNS-Abgleich und die Racks. Passt alles, entfernst du die Verbindung zu NetBox mit „Verbindung entfernen“; der Token wird dabei gelöscht.",
                 ],
               },
             ],
@@ -3553,6 +3554,20 @@ export const AREAS: readonly Area[] = [
             title: "Listen aus NetBox übernehmen",
             roles: [NETZ_EDITOR, NETZ_ADMIN, RACKS_EDITOR, RACKS_ADMIN],
             blocks: [
+              {
+                kind: "text",
+                text: "Racks, Geräte, Anschlüsse und Kabel holst du am einfachsten direkt: Unter „Importieren“ wählst du „Aus NetBox holen“ und dann einzelne Geräte, Racks, Standorte oder alles. Modelle, Anschlüsse und Kabel kommen von selbst mit. NetBox wird dabei nur gelesen.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Den Knopf siehst du, wenn ein Admin unter Verwaltung › Verbindungen die Verbindung zu NetBox eingerichtet hat und du Racks oder Geräte pflegst.",
+                  "Danach kommt die Vorschau. Unter „Orte aus NetBox“ wählst du je Ort den Raum, übernommen wird erst mit dem Knopf unten.",
+                  "Führt ein Kabel zu einem Gerät, das noch nicht in der Werkbank steht, bleibt es weg und du siehst, welches Gerät fehlt. Holst du dieses Gerät später, kommt das Kabel mit.",
+                  "Dauert es zu lange oder ist es zu viel auf einmal, hol die Standorte oder Racks nacheinander.",
+                  "Netze, IP-Adressen und DNS kommen so nicht mit. Dafür nimmst du die Dateien.",
+                ],
+              },
               {
                 kind: "text",
                 text: "„Import und Export“ liest auch die CSV-Dateien, die du in NetBox herunterlädst. Du musst nichts umbauen: Die Werkbank erkennt die Listen und zeigt dir vor dem Übernehmen, was daraus wird.",

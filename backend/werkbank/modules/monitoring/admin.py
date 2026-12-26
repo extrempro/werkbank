@@ -1,5 +1,6 @@
-"""Verwaltung: Anbindung an NetBox, nur noch für die einmalige Übernahme der DNS-Zonen in den
-IT-Bestand (nur Admins, frische Anmeldung). Danach wird die Anbindung entfernt."""
+"""Verwaltung: Anbindung an NetBox für die Übernahme in den IT-Bestand (nur Admins, frische
+Anmeldung): DNS-Zonen hier, Racks und Geräte unter „Import und Export“ (exchange/netbox_api.py).
+Danach wird die Anbindung entfernt."""
 
 from typing import Annotated, Any
 
@@ -197,13 +198,17 @@ class NetboxTestOut(BaseModel):
     dns_plugin: str | None
     views: list[ViewOut]
     zones: int
+    # Listen für „Aus NetBox holen“, die der Token nicht lesen darf
+    missing: list[str]
 
 
 @router.post("/test")
 def test_netbox(
     request: Request, user: AdminUser, db: DbDep, settings: SettingsDep, get: GetterDep
 ) -> NetboxTestOut:
-    """Prüft die gespeicherte Anbindung: Version, Plugin, Views und Zahl der Zonen."""
+    """Prüft die gespeicherte Anbindung: Version, Plugin, Views, Zonen und fehlende Leserechte."""
+    from werkbank.modules.exchange.netbox_fetch import missing_rights
+
     loaded = netbox_config(db, settings)
     failure: str | None = None
     result: NetboxTestOut | None = None
@@ -222,7 +227,11 @@ def test_netbox(
             ]
             zones = load_zones(get, config, view_id)
             result = NetboxTestOut(
-                version=version, dns_plugin=plugin, views=views, zones=len(zones)
+                version=version,
+                dns_plugin=plugin,
+                views=views,
+                zones=len(zones),
+                missing=missing_rights(get, config),
             )
         except NetboxError as error:
             failure = str(error)

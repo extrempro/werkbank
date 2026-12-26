@@ -58,6 +58,8 @@ export interface NetboxTest {
   dns_plugin: string | null;
   views: { id: number; name: string }[];
   zones: number;
+  /** Listen für „Aus NetBox holen“, die der Token nicht lesen darf */
+  missing: string[];
 }
 
 export interface NetboxImportZone {

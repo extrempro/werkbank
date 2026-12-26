@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.338.0",
+    date: "2026-12-26",
+    summary: "Racks und Geräte holst du jetzt direkt aus NetBox, mit Anschlüssen und Kabeln.",
+    sections: [
+      {
+        area: "IT-Bestand › Import und Export",
+        entries: [
+          "Unter „Importieren“ gibt es „Aus NetBox holen“. Du wählst einzelne Geräte, Racks, Standorte oder alles, Modelle, Anschlüsse und Kabel kommen von selbst mit.",
+          "Danach siehst du dieselbe Vorschau wie bei Dateien. Übernommen wird erst, was du bestätigst, und in NetBox ändert sich nichts.",
+          "Fehlt das Gerät am anderen Ende eines Kabels noch in der Werkbank, nennt dir die Vorschau dessen Namen. Holst du es später, kommt das Kabel mit.",
+        ],
+        images: [
+          {
+            file: "0.338.0-netbox-holen.webp",
+            alt: "Fenster „Aus NetBox holen“ mit der Wahl zwischen Geräten, Racks, Standorten und allem und zwei gewählten Geräten",
+          },
+        ],
+      },
+      {
+        area: "Verwaltung › Verbindungen",
+        entries: [
+          "„Verbindung prüfen“ bei NetBox sagt dir, welche Listen der Token noch nicht lesen darf.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.337.0",
     date: "2026-12-26",
     summary:

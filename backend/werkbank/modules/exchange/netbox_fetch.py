@@ -1,0 +1,598 @@
+"""Racks, Geräte, Anschlüsse und Kabel direkt aus der Schnittstelle von NetBox lesen.
+
+Heraus kommen dieselben CSV-Listen, die NetBox exportiert (netbox.py übersetzt sie). Vorschau,
+Rechte und Übernehmen bleiben damit ein einziger Weg. Gegenüber dem Export ist hier sicher, welches
+Kabel an welchem Anschluss steckt, und was zu einer Auswahl gehört, kommt von selbst mit.
+
+Geprüft gegen den Quelltext von NetBox 3.7 bis 4.5 (`dcim/api/serializers*`, `dcim/filtersets.py`).
+Gelesen wird nur; NetBox zeigt jedem Token nur, was sein Benutzer sehen darf.
+"""
+
+import re
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from time import monotonic
+from typing import Any, Literal
+
+from werkbank.modules.exchange.csvfile import (
+    CELL_MAX,
+    FILE_MAX_BYTES,
+    ROWS_MAX,
+    TOTAL_MAX_BYTES,
+    write_csv,
+)
+from werkbank.modules.exchange.netbox import _port_kind
+from werkbank.modules.monitoring.netbox import (
+    Getter,
+    NetboxConfig,
+    NetboxDeniedError,
+    NetboxError,
+    list_all,
+)
+
+Item = dict[str, Any]
+Params = list[tuple[str, str]]
+Choice = Literal["geraete", "racks", "standorte", "alles"]
+
+# So lange darf das Holen dauern, danach wartet niemand mehr vor dem Bildschirm
+SECONDS_MAX = 45
+# Mehrere Kennungen je Anfrage, die Adresse bleibt kurz
+CHUNK = 40
+SMALLER = "Wähl einen Standort, ein Rack oder einzelne Geräte."
+# So viele Namen nennt ein Hinweis
+NAMES_MAX = 10
+
+# Liste → Pfad, Name für Menschen, Felder. `fields` kennt NetBox ab 4.0, ältere übergehen es
+LISTS: dict[str, tuple[str, str, str]] = {
+    "sites": ("dcim/sites/", "Standorte", "id,name"),
+    "racks": ("dcim/racks/", "Racks", "id,name,site,location,u_height,description,comments"),
+    "devices": (
+        "dcim/devices/",
+        "Geräte",
+        "id,name,display,device_type,role,site,location,rack,position,face,serial,"
+        "description,comments",
+    ),
+    "types": (
+        "dcim/device-types/",
+        "Gerätetypen",
+        "id,model,manufacturer,u_height,is_full_depth",
+    ),
+    "interfaces": (
+        "dcim/interfaces/",
+        "Schnittstellen",
+        "id,name,label,device,type,enabled,poe_mode,poe_type,description,cable",
+    ),
+    "front": (
+        "dcim/front-ports/",
+        "Frontanschlüsse",
+        "id,name,label,device,type,positions,rear_port,rear_port_position,rear_ports,"
+        "description,cable",
+    ),
+    "rear": ("dcim/rear-ports/", "Rückanschlüsse", "id,name,device,type,positions,cable"),
+    "power": (
+        "dcim/power-ports/",
+        "Stromanschlüsse",
+        "id,name,label,device,type,maximum_draw,description,cable",
+    ),
+    "outlets": (
+        "dcim/power-outlets/",
+        "Steckdosen",
+        "id,name,label,device,type,power_port,description,cable",
+    ),
+    "console": (
+        "dcim/console-ports/",
+        "Konsolenanschlüsse",
+        "id,name,label,device,type,speed,description,cable",
+    ),
+    "consoleserver": (
+        "dcim/console-server-ports/",
+        "Konsolenserver-Anschlüsse",
+        "id,name,label,device,type,speed,description,cable",
+    ),
+    "cables": ("dcim/cables/", "Kabel", "id,label,a_terminations,b_terminations"),
+}
+PORTS = ("interfaces", "front", "rear", "power", "outlets", "console", "consoleserver")
+# Auswahl → Filter für Geräte, Racks und Kabel
+FILTERS: dict[Choice, tuple[str, str, str]] = {
+    "geraete": ("id", "", "device_id"),
+    "racks": ("rack_id", "id", "rack_id"),
+    "standorte": ("site_id", "site_id", "site_id"),
+}
+
+
+@dataclass
+class Fetched:
+    """Dateien wie aus dem Export von NetBox, dazu, was wegblieb und warum"""
+
+    files: dict[str, bytes] = field(default_factory=dict)
+    counts: dict[str, int] = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+
+
+class Client:
+    """Liest Listen aus NetBox, mit einer Frist für alles zusammen"""
+
+    def __init__(self, get: Getter, config: NetboxConfig) -> None:
+        self.get = get
+        self.config = config
+        self.until = monotonic() + SECONDS_MAX
+
+    def _page(self, config: NetboxConfig, path: str, params: Params) -> Any:
+        if monotonic() > self.until:
+            raise NetboxError(f"NetBox braucht zu lange für so viele Einträge. {SMALLER}")
+        page = self.get(config, path, params)
+        count = page.get("count") if isinstance(page, dict) else None
+        if isinstance(count, int) and count > ROWS_MAX:
+            raise NetboxError(f"Das sind mehr als {ROWS_MAX} Einträge in einer Liste. {SMALLER}")
+        return page
+
+    def all(self, kind: str, params: Params | None = None) -> list[Item]:
+        path, title, fields = LISTS[kind]
+        # Die Konfiguration je Gerät zu berechnen, macht ältere NetBox sehr langsam
+        slow = [("exclude", "config_context")] if kind == "devices" else []
+        try:
+            rows = list_all(
+                self._page, self.config, path, [*(params or []), ("fields", fields), *slow]
+            )
+        except NetboxDeniedError as error:
+            raise NetboxError(denied([title])) from error
+        # Ändert sich in NetBox etwas beim Blättern, kommt ein Eintrag womöglich zweimal
+        return list({row["id"]: row for row in rows if _is_id(row.get("id"))}.values())
+
+    def by(self, kind: str, name: str, values: Iterable[int | str]) -> list[Item]:
+        """Nur Einträge, bei denen der Filter `name` einen der Werte hat"""
+        wanted = [str(value) for value in values]
+        found: dict[int, Item] = {}
+        for start in range(0, len(wanted), CHUNK):
+            chunk = [(name, value) for value in wanted[start : start + CHUNK]]
+            found.update((row["id"], row) for row in self.all(kind, chunk))
+        return list(found.values())
+
+
+def denied(titles: list[str]) -> str:
+    return (
+        f"Der Token darf in NetBox nicht lesen: {', '.join(titles)}. Gib seinem Benutzer dort das "
+        "Recht „Ansehen“ (view) für diese Listen."
+    )
+
+
+def missing_rights(get: Getter, config: NetboxConfig) -> list[str]:
+    """Listen, die der Token nicht lesen darf; alle auf einmal statt eine nach der anderen"""
+    client = Client(get, config)
+    out = []
+    for path, title, _ in LISTS.values():
+        try:
+            client._page(config, path, [("limit", "1"), ("fields", "id")])
+        except NetboxDeniedError:
+            out.append(title)
+    return out
+
+
+# --- Suchen -----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Hit:
+    id: int
+    label: str
+    detail: str
+
+
+def search(get: Getter, config: NetboxConfig, choice: Choice, text: str) -> tuple[list[Hit], int]:
+    """Die ersten Treffer zum Auswählen und die Zahl aller"""
+    kind = {"geraete": "devices", "racks": "racks", "standorte": "sites"}[choice]
+    path, title, fields = LISTS[kind]
+    params = [("q", text), ("limit", "20"), ("fields", fields), ("exclude", "config_context")]
+    try:
+        page = get(config, path, params if text else params[1:])
+    except NetboxDeniedError as error:
+        raise NetboxError(denied([title])) from error
+    if not isinstance(page, dict) or not isinstance(page.get("results"), list):
+        raise NetboxError("Die Antwort von NetBox hat ein unerwartetes Format.")
+    hits = [
+        Hit(
+            id=row["id"],
+            label=(_text(row.get("name")) or _text(row.get("display")))[:200],
+            detail=" \u00b7 ".join(
+                part
+                for part in (
+                    _name(row.get("site")),
+                    _name(row.get("location")),
+                    _name(row.get("rack")),
+                )
+                if part
+            )[:300],
+        )
+        for row in page["results"][:20]
+        if isinstance(row, dict) and _is_id(row.get("id"))
+    ]
+    count = page.get("count")
+    return hits, count if isinstance(count, int) else len(hits)
+
+
+# --- Werte aus NetBox lesen -------------------------------------------------------------------
+
+
+def _is_id(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _text(value: object) -> str:
+    if value is None or isinstance(value, (dict, list)):
+        return ""
+    return str(value)[:CELL_MAX]
+
+
+def _name(value: object) -> str:
+    return _text(value.get("name")) if isinstance(value, dict) else ""
+
+
+def _id(value: object) -> int | None:
+    found = value.get("id") if isinstance(value, dict) else None
+    return found if isinstance(found, int) and not isinstance(found, bool) else None
+
+
+def _ids(rows: list[Item], column: str) -> list[int]:
+    """Kennungen der Einträge, auf die eine Spalte verweist"""
+    return sorted({number for row in rows if (number := _id(row.get(column))) is not None})
+
+
+def _choice(value: object, part: str = "label") -> str:
+    """Auswahlfelder kommen als {"value": …, "label": …}"""
+    return _text(value.get(part)) if isinstance(value, dict) else _text(value)
+
+
+def _cable(row: Item) -> str:
+    number = _id(row.get("cable"))
+    return f"#{number}" if number is not None else ""
+
+
+def _names(names: Iterable[str]) -> str:
+    found = sorted(set(names), key=str.casefold)
+    more = len(found) - NAMES_MAX
+    return ", ".join(found[:NAMES_MAX]) + (f" und {more} weitere" if more > 0 else "")
+
+
+# --- Was zur Auswahl gehört -------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class End:
+    """Ein Ende eines Kabels; ohne Gerät endet es z. B. an einer Leitung des Anbieters"""
+
+    device_id: int | None
+    device: str
+    port: str
+
+
+def _ends(value: object) -> list[End]:
+    out = []
+    for entry in value if isinstance(value, list) else []:
+        target = entry.get("object") if isinstance(entry, dict) else None
+        if not isinstance(target, dict):
+            out.append(End(None, "", ""))
+            continue
+        device = target.get("device")
+        name = _name(device)
+        if not name and isinstance(device, dict):
+            name = _text(device.get("display"))
+        out.append(End(_id(device), name, _name(target)))
+    return out
+
+
+# Namen (klein geschrieben) → die davon, die es in der Werkbank schon gibt
+Known = Callable[[set[str]], set[str]]
+
+
+class Selection:
+    """Geräte der Auswahl mit allem, was dazugehört"""
+
+    def __init__(self, client: Client, choice: Choice, ids: list[int], known: Known) -> None:
+        self.client = client
+        self.choice = choice
+        self.ids = ids
+        self.known = known
+        self.notes: list[str] = []
+        everything = choice == "alles"
+        device_filter, rack_filter, _ = FILTERS.get(choice, ("", "", ""))
+        self.devices = (
+            client.all("devices") if everything else client.by("devices", device_filter, ids)
+        )
+        if everything:
+            self.racks = client.all("racks")
+        elif rack_filter:
+            self.racks = client.by("racks", rack_filter, ids)
+        else:
+            self.racks = client.by("racks", "id", _ids(self.devices, "rack"))
+        self.cables, self.neighbours = self._cables()
+        self.ports = self._ports()
+
+    def _twice(self, names: dict[int, str]) -> set[str]:
+        """Namen, die in NetBox mehrere Geräte tragen, auch außerhalb der Auswahl. In der Werkbank
+        ist ein Name eindeutig; welches Gerät gemeint ist, bliebe geraten."""
+        rows = (
+            self.devices
+            if self.choice == "alles"
+            else self.client.by("devices", "name", sorted(set(names.values())))
+        )
+        owners: dict[str, set[int]] = {}
+        for number, name in [
+            *names.items(),
+            *((row["id"], _text(row.get("name"))) for row in rows),
+        ]:
+            if name:
+                owners.setdefault(name.casefold(), set()).add(number)
+        return {name for name, found in owners.items() if len(found) > 1}
+
+    def _cables(self) -> tuple[list[tuple[Item, list[End], list[End]]], dict[int, str]]:
+        """Kabel der Auswahl und die Geräte am anderen Ende, die es in der Werkbank schon gibt"""
+        cable_filter = FILTERS.get(self.choice, ("", "", ""))[2]
+        rows = (
+            self.client.by("cables", cable_filter, self.ids)
+            if cable_filter
+            else self.client.all("cables")
+        )
+        cables = [
+            (row, _ends(row.get("a_terminations")), _ends(row.get("b_terminations")))
+            for row in rows
+        ]
+        own = {row["id"]: _text(row.get("name")) for row in self.devices}
+        others = {
+            end.device_id: end.device
+            for _, a, b in cables
+            for end in (*a, *b)
+            if end.device_id is not None and end.device_id not in own
+        }
+        here = self.known({name.casefold() for name in others.values()})
+        others = {number: name for number, name in others.items() if name.casefold() in here}
+        twice = self._twice({**own, **others})
+        doubled = {number for number, name in own.items() if name.casefold() in twice}
+        if doubled:
+            self.notes.append(
+                "Diese Namen gibt es in NetBox mehrmals, die Geräte bleiben weg: "
+                f"{_names(own[number] for number in doubled)}. Gib dort jedem Gerät einen eigenen "
+                "Namen."
+            )
+            self.devices = [row for row in self.devices if row["id"] not in doubled]
+        others = {n: name for n, name in others.items() if name.casefold() not in twice}
+        fits = {number for number, name in own.items() if name and number not in doubled} | set(
+            others
+        )
+        kept, outside, used = [], set(), set()
+        for row, a, b in cables:
+            ends = [end for end in (*a, *b) if end.device_id is not None]
+            missing = [end for end in ends if end.device_id not in fits]
+            if missing:
+                outside |= {end.device or "Gerät ohne Namen" for end in missing}
+                continue
+            kept.append((row, a, b))
+            used |= {end.device_id for end in ends}
+        if left := len(cables) - len(kept):
+            self.notes.append(
+                f"{left} Kabel {'fehlt' if left == 1 else 'fehlen'}, weil ein Gerät am Ende nicht "
+                f"dabei ist: {_names(outside)}. Holst du es später, kommen sie mit."
+            )
+        return kept, {number: name for number, name in others.items() if number in used}
+
+    def _ports(self) -> dict[str, list[Item]]:
+        own = {row["id"] for row in self.devices if row.get("name")}
+        if self.neighbours:
+            self.notes.append(
+                "Kabel führen auch zu Geräten, die es in der Werkbank schon gibt. Ihre Anschlüsse "
+                f"sind dabei: {_names(self.neighbours.values())}."
+            )
+        wanted = own | set(self.neighbours)
+        out = {}
+        for kind in PORTS:
+            if self.choice == "alles":
+                rows = self.client.all(kind)
+            elif self.choice == "standorte":
+                rows = [
+                    *self.client.by(kind, "site_id", self.ids),
+                    *self.client.by(kind, "device_id", self.neighbours),
+                ]
+            else:
+                rows = self.client.by(kind, "device_id", sorted(wanted))
+            out[kind] = [row for row in rows if _id(row.get("device")) in wanted]
+        real = [
+            row for row in out["interfaces"] if _port_kind("interfaces", _choice(row.get("type")))
+        ]
+        if skipped := len(out["interfaces"]) - len(real):
+            self.notes.append(
+                f"{skipped} virtuelle {'Schnittstelle' if skipped == 1 else 'Schnittstellen'} "
+                "(auch WLAN und Bündel) ausgelassen: Dort steckt kein Kabel."
+            )
+        out["interfaces"] = real
+        return out
+
+
+# --- Listen wie aus dem Export ----------------------------------------------------------------
+
+Table = list[list[str]]
+
+
+def _racks(found: Selection) -> Table:
+    return [
+        ["ID", "Name", "Site", "Location", "Height", "Description", "Comments"],
+        *(
+            [
+                _text(row["id"]),
+                _text(row.get("name")),
+                _name(row.get("site")),
+                _name(row.get("location")),
+                _text(row.get("u_height")),
+                _text(row.get("description")),
+                _text(row.get("comments")),
+            ]
+            for row in found.racks
+        ),
+    ]
+
+
+def _types(found: Selection) -> Table:
+    wanted = _ids(found.devices, "device_type")
+    everything = found.choice == "alles"
+    rows = found.client.all("types") if everything else found.client.by("types", "id", wanted)
+    return [
+        ["ID", "Device Type", "Manufacturer", "U Height", "Full Depth"],
+        *(
+            [
+                _text(row["id"]),
+                _text(row.get("model")),
+                _name(row.get("manufacturer")),
+                _text(row.get("u_height")),
+                _text(row.get("is_full_depth")),
+            ]
+            for row in rows
+            if row["id"] in wanted
+        ),
+    ]
+
+
+def _devices(found: Selection) -> Table:
+    # Der Ort eines eingebauten Geräts ist der seines Racks, auch wenn am Gerät nichts steht
+    places = {row["id"]: _name(row.get("location")) for row in found.racks}
+    out = [
+        [
+            *("ID", "Name", "Site", "Location", "Rack", "Role", "Manufacturer", "Type"),
+            *("Position", "Face", "Serial number", "Description", "Comments"),
+        ]
+    ]
+    for row in found.devices:
+        kind = row.get("device_type")
+        kind = kind if isinstance(kind, dict) else {}
+        rack = _id(row.get("rack"))
+        location = _name(row.get("location"))
+        out.append(
+            [
+                _text(row["id"]),
+                _text(row.get("name")),
+                _name(row.get("site")),
+                places.get(rack, location) if rack is not None else location,
+                _name(row.get("rack")),
+                # Bis NetBox 3.5 hieß das Feld anders
+                _name(row.get("role") or row.get("device_role")),
+                _name(kind.get("manufacturer")),
+                _text(kind.get("model")),
+                _text(row.get("position")),
+                _choice(row.get("face"), "value"),
+                _text(row.get("serial")),
+                _text(row.get("description")),
+                _text(row.get("comments")),
+            ]
+        )
+    return out
+
+
+def _mappings(row: Item, rear: dict[int, str]) -> str:
+    """Rückanschlüsse eines Frontanschlusses, ab NetBox 4.5 als Liste, vorher genau einer"""
+    entries = row.get("rear_ports")
+    if isinstance(entries, list):
+        found = [
+            (rear.get(entry["rear_port"], ""), entry.get("rear_port_position"))
+            for entry in entries
+            if isinstance(entry, dict) and _is_id(entry.get("rear_port"))
+        ]
+    else:
+        found = [(_name(row.get("rear_port")), row.get("rear_port_position") or 1)]
+    # Ein Komma im Namen trennte beim Übersetzen zwei Rückanschlüsse
+    parts = [f"{name}:{at}" for name, at in found if name and "," not in name]
+    # Ohne Zuordnung steht hier ausdrücklich nichts; leer hieße „gleicher Name“
+    return ", ".join(parts) or ":"
+
+
+def _port_table(kind: str, rows: list[Item], rear: dict[int, str]) -> Table:
+    extra: dict[str, tuple[list[str], Callable[[Item], list[str]]]] = {
+        "interfaces": (
+            ["Enabled", "PoE mode", "PoE type"],
+            lambda row: [
+                _text(row.get("enabled")),
+                _choice(row.get("poe_mode"), "value"),
+                _choice(row.get("poe_type")),
+            ],
+        ),
+        "front": (
+            ["Positions", "Mappings"],
+            lambda row: [_text(row.get("positions")), _mappings(row, rear)],
+        ),
+        "rear": (["Positions"], lambda row: [_text(row.get("positions"))]),
+        "power": (["Maximum draw (W)"], lambda row: [_text(row.get("maximum_draw"))]),
+        "outlets": (["Power Port"], lambda row: [_name(row.get("power_port"))]),
+        "console": (["Speed"], lambda row: [_choice(row.get("speed"))]),
+    }
+    head, cells = extra["console" if kind == "consoleserver" else kind]
+    return [
+        ["ID", "Name", "Label", "Device", "Type", "Description", "Cable", *head],
+        *(
+            [
+                _text(row["id"]),
+                _text(row.get("name")),
+                _text(row.get("label")),
+                _name(row.get("device")),
+                _choice(row.get("type")),
+                _text(row.get("description")),
+                _cable(row),
+                *cells(row),
+            ]
+            for row in rows
+        ),
+    ]
+
+
+def _cable_table(found: Selection) -> Table:
+    out = [["ID", "Label", "Device A", "Termination A", "Device B", "Termination B"]]
+    for row, a, b in found.cables:
+        cells = [_text(row["id"]), _text(row.get("label"))]
+        for ends in (a, b):
+            cells += [
+                ", ".join(dict.fromkeys(end.device for end in ends)),
+                ", ".join(end.port for end in ends),
+            ]
+        # Mehrere Anschlüsse desselben Geräts an einem Ende (z. B. Breakout) kennt die Werkbank
+        # nicht. Ohne Komma beim Gerät suchte die Übersetzung nach einem Anschluss „1, 2“
+        for at, ends in ((2, a), (4, b)):
+            if len(ends) > 1 and "," not in cells[at]:
+                cells[at] = f"{cells[at]}, {cells[at]}"
+        out.append(cells)
+    return out
+
+
+def fetch(
+    get: Getter, config: NetboxConfig, choice: Choice, ids: list[int], known: Known
+) -> Fetched:
+    """Holt die Auswahl mit Modellen, Anschlüssen und Kabeln"""
+    if missing := missing_rights(get, config):
+        if len(missing) == len(LISTS):
+            raise NetboxError(
+                "NetBox lehnt den Token ab (ungültig, abgelaufen oder ohne Leserecht)."
+            )
+        raise NetboxError(denied(missing))
+    found = Selection(Client(get, config), choice, ids, known)
+    rear = {row["id"]: _text(row.get("name")) for row in found.ports["rear"]}
+    tables = {
+        "Racks": _racks(found),
+        "Gerätetypen": _types(found),
+        "Geräte": _devices(found),
+        **{LISTS[kind][1]: _port_table(kind, found.ports[kind], rear) for kind in PORTS},
+        "Kabel": _cable_table(found),
+    }
+    out = Fetched(notes=found.notes)
+    for title, rows in tables.items():
+        if len(rows) > 1:
+            out.files[f"netbox_{_file_name(title)}.csv"] = write_csv(rows)
+            out.counts[title] = len(rows) - 1
+    total = sum(out.counts.values())
+    size = max((len(data) for data in out.files.values()), default=0)
+    if (
+        total > ROWS_MAX
+        or size > FILE_MAX_BYTES
+        or sum(map(len, out.files.values())) > TOTAL_MAX_BYTES
+    ):
+        raise NetboxError(f"Das sind {total} Einträge, zu viele auf einmal. {SMALLER}")
+    return out
+
+
+def _file_name(title: str) -> str:
+    for letter, plain in (("ä", "ae"), ("ü", "ue"), ("ö", "oe")):
+        title = title.replace(letter, plain)
+    return re.sub(r"[^a-z]+", "-", title.lower())
