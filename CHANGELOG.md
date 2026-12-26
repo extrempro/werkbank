@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.351.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **FortiGate › Abruf:** liest je Policy das Label der Sequence Group (`global-label`) und die einmaligen Zeitpläne (`firewall.schedule/onetime`, freiwillig). `GET /api/monitoring/fortigate/policies` liefert je Policy `group` (`fortigate/groups.py`).
+- **FortiGate › Änderungen:** zeigt auch geänderte Gruppen und einmalige Zeitpläne.
+
+### Behoben
+
+- **FortiGate › Übersicht:** Liest die Werkbank nach einem Update zusätzliche Angaben, zählt der neue Stand nicht mehr als Änderung.
+
 ## [0.349.0] – 2026-12-26
 
 ### Hinzugefügt

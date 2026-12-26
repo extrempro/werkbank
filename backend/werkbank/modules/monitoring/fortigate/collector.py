@@ -29,6 +29,7 @@ from werkbank.modules.monitoring.fortigate.config import (
     load_settings,
     months_ago,
 )
+from werkbank.modules.monitoring.fortigate.diff import diff_configs
 from werkbank.modules.monitoring.fortigate.faz import (
     AnalyzerConfig,
     AnalyzerError,
@@ -171,7 +172,11 @@ def collect_device(
             )
         track_unused(db, device.id, fetched.config, now)
         run.snapshot_id = snapshot.id
-        run.changed = changed
+        # Ein neuer Stand, in dem nur neu gelesene Angaben stehen (nach einem Update der
+        # Werkbank), ist keine Änderung am Gerät
+        run.changed = changed and (
+            previous is None or bool(diff_configs(previous.data, fetched.config))
+        )
     except FortiGateError as error:
         db.rollback()
         run = FgRun(device_id=device.id, started_at=now, ok=False, error=str(error)[:ERROR_MAX])

@@ -40,6 +40,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.351.0",
+    date: "2026-12-26",
+    summary: "FortiGate: „Änderungen“ zeigt auch Gruppen und befristete Zeitpläne.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Unter FortiGate › Änderungen siehst du jetzt auch, wenn eine Policy in eine andere Gruppe kommt oder sich ein einmaliger Zeitplan ändert.",
+          "Die Zahl der Änderungen in der Übersicht zählt nur noch, was sich an der Firewall wirklich geändert hat.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.349.0",
     date: "2026-12-26",
     summary: "Drei neue Live-Bausteine für die Dokumentation: Gerätekarte, Rackansicht und Netz.",
