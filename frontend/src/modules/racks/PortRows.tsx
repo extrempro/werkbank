@@ -245,7 +245,7 @@ export function PortRows({
             )}
             {["liefert", "braucht"].includes(roleOf(row, deviceKind)) && (
               <TextField
-                label="Nur Nummern (leer: alle)"
+                label="Nur Nummern"
                 id={`port-poe-${row.key}`}
                 max={200}
                 value={row.poePorts}
@@ -271,7 +271,8 @@ export function PortRows({
       </div>
       <p className="field-hint">
         Mit der Bezeichnung heißen die Anschlüsse z. B. „SFP 1“, ohne nur „1“. Zwei Reihen zählen
-        wie bei Switches abwechselnd oben und unten.
+        wie bei Switches abwechselnd oben und unten. „Nur Nummern“ sagt, welche Anschlüsse PoE
+        haben, z. B. „1-24, 40“; leer sind es alle.
       </p>
     </section>
   );

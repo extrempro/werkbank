@@ -7,9 +7,9 @@ export const PATCH = "patchfeld";
 
 export const STANDARDS: Record<PoeStandard, string> = {
   "": "ohne Angabe",
-  af: "PoE, bis 15 W (802.3af)",
-  at: "PoE+, bis 30 W (802.3at)",
-  bt: "PoE++, bis 90 W (802.3bt)",
+  af: "PoE (af), 15 W",
+  at: "PoE+ (at), 30 W",
+  bt: "PoE++ (bt), bis 90 W",
 };
 const SHORT: Record<PoeStandard, string> = {
   "": "PoE",

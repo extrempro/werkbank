@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 26.12.2026 | Racks: PoE steht am einzelnen Anschluss, nicht am Gerät; keine Wattzahlen, nur der Standard | „Switch mit PoE“ ergibt sich daraus und kann nicht widersprechen; ein Budget bräuchte echte Verbrauchswerte |
+| 26.12.2026 | Racks: Passt PoE nicht, gibt es einen Hinweis statt einer Sperre | ein Injektor dazwischen ist erlaubt und steht nicht in der Werkbank |
 | 26.12.2026 | Racks: Höheneinheiten in halben Schritten als Zahl mit einer Nachkommastelle, nicht als Zahl der Hälften | in Datenbank, Schnittstelle und Excel steht derselbe Wert wie auf dem Bildschirm; 0,5 ist als Gleitkommazahl genau |
 | 26.12.2026 | Racks: Ziehen mit Pointer Events selbst umgesetzt, kein Paket; mit Finger und Stift nur am Griff | wenig Code, und die Seite lässt sich weiter mit dem Finger rollen |
 | 26.12.2026 | Kabel: Ein Kabel ist nur die gemeinsame Nummer an zwei Anschlüssen; Strecken sind eigene Einträge zwischen Patchfeldern. Der Weg wird beim Lesen ermittelt, nicht gespeichert | Ein Anschluss kann so nie zwei Kabel tragen, und der Weg stimmt nach jeder Änderung |

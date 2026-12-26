@@ -208,7 +208,8 @@ export function DevicesPage() {
               ? [{ value: "meine", label: "Pflege ich", test: (row: Device) => row.can_edit }]
               : []),
             { value: "lose", label: "Nicht eingebaut", test: (device) => device.place === null },
-            { value: "poe", label: "Mit PoE", test: hasPoe },
+            { value: "liefert", label: "Liefert PoE", test: (device) => device.poe_gives > 0 },
+            { value: "braucht", label: "Braucht PoE", test: (device) => device.poe_needs > 0 },
             { value: "hinweis", label: "Mit Hinweis", test: (device) => device.hints.length > 0 },
           ]}
           sorts={SORTS}

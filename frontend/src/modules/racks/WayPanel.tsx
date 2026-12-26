@@ -232,7 +232,7 @@ export function WayPanel({
         </p>
       )}
       {way.poe_hint && (
-        <p className="hint-box hint-warn">
+        <p className="hint-box hint-warn way-hint">
           {way.poe_hint} {POE_WAY_OUT}
         </p>
       )}

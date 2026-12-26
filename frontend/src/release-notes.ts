@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.334.0",
+    date: "2026-12-26",
+    summary: "Sieh an jedem Anschluss, ob er PoE liefert oder braucht.",
+    sections: [
+      {
+        area: "IT-Bestand › Rack-Geräte",
+        entries: [
+          "Anschlüsse können PoE liefern oder brauchen, also Strom über das Netzwerkkabel. Ein Blitz zeigt es dir am Gerät. Auf Wunsch gibst du auch an, wie viel: PoE, PoE+ oder PoE++.",
+          "Du legst es im Modell, am Gerät für viele Anschlüsse auf einmal oder an einem einzelnen fest. An vorhandenen Geräten stellst du es einmal unter „Anschlüsse ändern“ ein.",
+          "Passt PoE auf einem Weg nicht zusammen, sagt dir die Werkbank das schon beim Verbinden, auch durch Patchfelder hindurch. Verbinden kannst du trotzdem.",
+          "In der Liste findest du alle Geräte, die PoE liefern oder brauchen.",
+        ],
+        images: [
+          {
+            file: "0.334.0-poe-vorher.webp",
+            alt: "Anschlüsse eines Switches ohne Angabe zu PoE",
+            label: "Vorher",
+          },
+          {
+            file: "0.334.0-poe-nachher.webp",
+            alt: "Derselbe Switch: Die Anschlüsse 1 bis 16 tragen einen Blitz, darüber steht „liefert PoE+ (at) an 1-16“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.333.0",
     date: "2026-12-26",
     summary: "Zieh Geräte im Rack einfach an ihren neuen Platz.",

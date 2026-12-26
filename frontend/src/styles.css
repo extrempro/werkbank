@@ -28081,6 +28081,10 @@ button.port-tile:hover {
   border-left-style: dashed;
 }
 
+.way-hint {
+  margin-top: var(--abstand-3);
+}
+
 .way-open {
   display: flex;
   flex-wrap: wrap;
