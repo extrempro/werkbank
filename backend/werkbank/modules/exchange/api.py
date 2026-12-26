@@ -84,7 +84,8 @@ class ExchangeOut(BaseModel):
     own_areas: list[Ref]
     # Verbindung zu NetBox eingerichtet und die Person darf Racks oder Geräte pflegen
     netbox: bool
-    # Warum „Aus NetBox holen“ fehlt; leer, wenn es geht oder ein Hinweis nicht weiterhilft
+    # Warum „Aus NetBox holen“ fehlt; leer, wenn es geht. Ohne Recht steht nie etwas über die
+    # Verbindung da
     netbox_missing: Literal["", "recht", "verbindung"]
 
 
@@ -106,9 +107,9 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
     }
     may_fetch = user.has_any_role(*RACK_ROLES) and racks.any
     connected = netbox_config(db, settings) is not None
-    missing: Literal["", "recht", "verbindung"] = ""
-    if may_fetch != connected:
-        missing = "verbindung" if may_fetch else "recht"
+    missing: Literal["", "recht", "verbindung"] = "" if connected else "verbindung"
+    if not may_fetch:
+        missing = "recht"
     return ExchangeOut(
         tables=[
             TableOut(

@@ -276,7 +276,7 @@ test("Ohne Verbindung zu NetBox steht der Grund statt des Knopfs", async ({
   });
   await page.goto("/bestand/import-export?reiter=import");
   await expect(
-    page.getByText(/keine Verbindung zu NetBox eingerichtet/),
+    page.getByText(/Verbindung zu NetBox ist nicht eingerichtet/),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Aus NetBox holen" }),

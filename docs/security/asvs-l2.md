@@ -751,6 +751,17 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.341.0: Grund, wenn „Aus NetBox holen“ fehlt)
+
+Neu: `GET /api/austausch` nennt, ob das Recht oder die Verbindung zu NetBox fehlt. Berührte sicherheitskritische Pfade: nur Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und Bereich.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P326 | Am Hinweis konnten Personen ohne das Recht ablesen, ob eine Verbindung zu NetBox besteht; Adresse und Token nie (V8.2). | niedrig | ✅ vor dem Merge behoben: ohne Recht immer derselbe Hinweis; `test_errors_and_audit` |
+| P327 | Der Text nannte Recht oder Freigabe, obwohl oft beides nötig ist, und bei unlesbarem Token „keine Verbindung eingerichtet“. | niedrig | ✅ vor dem Merge behoben |
+
+Ohne Fund geprüft: Der Hinweis passt je Rolle und Bereich zu dem, was Suchen und Holen erlauben; ohne Anmeldung 401.
+
 ## Nachprüfung vom 26.12.2026 (0.340.0: Fotos je Rack-Modell)
 
 Neu: Wer „Racks & Kabel“ verwaltet, lädt je Modell freiwillig ein Foto von vorn und eins von hinten hoch. Berührte sicherheitskritische Pfade: `main.py` (neuer Router), Migration 0176, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und im Browser gegen eine Testinstanz mit erfundenen Daten.

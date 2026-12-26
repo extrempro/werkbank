@@ -57,7 +57,7 @@ export const RELEASES: readonly Release[] = [
           },
           {
             file: "0.341.0-netbox-hinweis-nachher.webp",
-            alt: "Unter der Fläche für Dateien steht, dass keine Verbindung zu NetBox eingerichtet ist",
+            alt: "Unter der Fläche für Dateien steht, dass die Verbindung zu NetBox nicht eingerichtet ist",
             label: "Nachher",
           },
         ],

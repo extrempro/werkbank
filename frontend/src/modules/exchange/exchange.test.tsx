@@ -242,8 +242,8 @@ describe("ExchangePage", () => {
   it("sagt, warum es „Aus NetBox holen“ nicht gibt", async () => {
     window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
     for (const [reason, text] of [
-      ["recht", /Dafür musst du Racks und Geräte pflegen dürfen/],
-      ["verbindung", /keine Verbindung zu NetBox eingerichtet/],
+      ["recht", /Dafür brauchst du das Recht „Racks & Kabel“/],
+      ["verbindung", /Verbindung zu NetBox ist nicht eingerichtet/],
     ] as const) {
       answer = { ...data, netbox_missing: reason };
       const view = render(<ExchangePage />);

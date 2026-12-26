@@ -523,7 +523,7 @@ def test_errors_and_audit(live: Live) -> None:
     assert page["netbox"] is False and page["netbox_missing"] == "verbindung"
     # Wer ohnehin nicht darf, erfährt nichts über die Verbindung
     live.login(NETZ)
-    assert live.send("get", "/api/austausch")["netbox_missing"] == ""
+    assert live.send("get", "/api/austausch")["netbox_missing"] == "recht"
     live.login(ALL)
     assert "keine Verbindung" in live.fetch("alles", code=409)["detail"]
 

@@ -242,8 +242,8 @@ export function NetboxMissing({ reason }: { reason: Exchange["netbox_missing"] }
     <p className="small exchange-netbox-missing">
       <strong>Aus NetBox holen</strong> geht hier noch nicht:{" "}
       {reason === "recht"
-        ? "Dafür musst du Racks und Geräte pflegen dürfen. Das Recht „Racks & Kabel“ oder die Freigabe für einen Bereich vergibt ein Admin."
-        : "Es ist keine Verbindung zu NetBox eingerichtet. Adresse und Token trägt ein Admin unter Verwaltung › Verbindungen › NetBox ein."}
+        ? "Dafür brauchst du das Recht „Racks & Kabel“ und, wenn es Bereiche gibt, die Freigabe für mindestens einen. Beides vergibt ein Admin."
+        : "Die Verbindung zu NetBox ist nicht eingerichtet oder nicht vollständig. Adresse und Token prüft ein Admin unter Verwaltung › Verbindungen › NetBox."}
     </p>
   );
 }
