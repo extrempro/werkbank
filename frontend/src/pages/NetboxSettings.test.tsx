@@ -116,11 +116,13 @@ describe("NetboxSettings", () => {
         dns_plugin: "1.4.0",
         views: [{ id: 7, name: "extern" }],
         zones: 12,
+        missing: ["Racks", "Kabel"],
       },
     });
     render(<NetboxSettings />);
     fireEvent.click(await screen.findByRole("button", { name: "Verbindung prüfen" }));
     expect(await screen.findByText(/NetBox 4.4.1/)).toBeVisible();
+    expect(screen.getByText(/diese Listen nicht lesen: Racks, Kabel\./)).toBeVisible();
     expect(screen.getByRole("radio", { name: "extern" })).toBeInTheDocument();
   });
 

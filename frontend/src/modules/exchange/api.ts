@@ -1,4 +1,5 @@
 import { downloadFile, getJson, postJson } from "../../api";
+import type { ComboItem, ComboResult } from "../../components/ComboField";
 
 /* Import und Export (Server: modules/exchange). Die Dateien liegen nur im Browser: Beim
    Übernehmen gehen sie noch einmal mit, der Server speichert sie nicht. */
@@ -33,6 +34,8 @@ export interface Exchange {
   sites: Ref[];
   /** Bereiche, in die neue Einträge kommen dürfen */
   own_areas: Ref[];
+  /** Verbindung zu NetBox eingerichtet, und du darfst Racks oder Geräte pflegen */
+  netbox: boolean;
 }
 
 export interface ExportRequest {
@@ -123,3 +126,20 @@ export const applyImport = (
   rooms: RoomChoice,
   rows: Record<string, string>,
 ) => postJson<ImportResult>("/api/austausch/import/apply", { files, area_id, rooms, rows });
+
+/** Was aus NetBox kommen soll */
+export type NetboxChoice = "geraete" | "racks" | "standorte" | "alles";
+
+export interface NetboxFetched {
+  files: (UploadFile & { size: number; rows: number })[];
+  /** Was wegblieb und warum */
+  notes: string[];
+}
+
+export const searchNetbox = (choice: NetboxChoice, query: string) =>
+  getJson<ComboResult<ComboItem>>(
+    `/api/austausch/netbox/suche?${new URLSearchParams({ art: choice, q: query }).toString()}`,
+  );
+
+export const fetchFromNetbox = (choice: NetboxChoice, ids: number[]) =>
+  postJson<NetboxFetched>("/api/austausch/netbox/holen", { art: choice, ids }, { quiet: true });

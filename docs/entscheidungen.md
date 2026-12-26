@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 26.12.2026 | „Aus NetBox holen“ gibt dem Browser dieselben CSV-Listen, die NetBox exportiert, statt direkt zu schreiben (`modules/exchange/netbox_fetch.py`) | Übersetzen, Vorschau, Rechte und Übernehmen bleiben ein Weg, und zwischen Vorschau und Übernehmen liest niemand ein zweites Mal aus NetBox. Dafür gehen die Daten einmal durch den Browser; geprüft wird dort wie bei jeder hochgeladenen Datei |
 | 26.12.2026 | NetBox-Dateien werden in die eigenen Listen übersetzt, bevor der Import rechnet (`modules/exchange/netbox.py`) | Rechte, Prüfungen und Vorschau gelten ohne zweiten Weg. Erkannt wird an den Spalten, nicht am Dateinamen; nur Front- und Rückanschlüsse ab NetBox 4.5 haben dieselben Spalten, dort zählt der Name |
 | 26.12.2026 | Orte aus NetBox ordnet die Person den Technikräumen zu, vorgeschlagen wird nur bei gleichem Namen | Räume zeichnet der IT-Bestand; ein geratener Raum wäre schwer zu bemerken |
 | 26.12.2026 | Import und Export: CSV je Liste statt einer Excel-Datei | mit jedem Werkzeug lesbar und erzeugbar; dafür kann Excel Werte beim Öffnen umwandeln, darum die Hinweise in der Vorschau |

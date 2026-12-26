@@ -5,9 +5,11 @@ NetBox steht meist im internen Netz; anders als die IT-Tools darf dieser Zugriff
 Adressen erreichen, aber nur über https und nur die eine eingetragene Adresse.
 """
 
+import json
 import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
+from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -17,11 +19,17 @@ API = "plugins/netbox-dns"
 PAGE_LIMIT = 1000
 TIMEOUT_SECONDS = 30.0
 MAX_PAGES = 200
+# Eine Seite mit 1000 Einträgen ist wenige MB groß
+PAGE_MAX_BYTES = 50 * 1024 * 1024
 URL_MAX = 300
 
 
 class NetboxError(Exception):
     """NetBox ließ sich nicht lesen; die Meldung ist für Menschen gedacht."""
+
+
+class NetboxDeniedError(NetboxError):
+    """Der Token gilt nicht oder darf diese Liste nicht lesen; NetBox antwortet gleich."""
 
 
 def valid_netbox_url(value: str) -> bool:
@@ -50,6 +58,8 @@ class NetboxConfig:
     token: str
     # PEM eines eigenen CA-Zertifikats (interne PKI); None: Zertifikate wie üblich prüfen
     ca_pem: str | None = None
+    # Sekunden, bis eine Anfrage aufgibt
+    timeout: float = TIMEOUT_SECONDS
 
 
 # Pfad (ohne /api/), Parameter → JSON
@@ -67,17 +77,37 @@ def _verify(config: NetboxConfig) -> ssl.SSLContext | bool:
     return context
 
 
+def _read(response: httpx.Response, until: float) -> bytes:
+    """Antwort lesen, mit Grenzen: Das Zeitlimit von httpx gilt nur je Lesevorgang"""
+    chunks: list[bytes] = []
+    size = 0
+    for chunk in response.iter_bytes():
+        size += len(chunk)
+        if size > PAGE_MAX_BYTES:
+            raise NetboxError("Die Antwort von NetBox ist zu groß.")
+        if monotonic() > until:
+            raise NetboxError("NetBox antwortet nicht rechtzeitig.")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def http_get(config: NetboxConfig, path: str, params: list[tuple[str, str]]) -> Any:
     url = f"{config.url.rstrip('/')}/api/{path.lstrip('/')}"
     try:
-        response = httpx.get(
+        with httpx.stream(
+            "GET",
             url,
             params=tuple(params),
             headers={"Authorization": auth_header(config.token), "Accept": "application/json"},
-            timeout=TIMEOUT_SECONDS,
+            timeout=config.timeout,
             follow_redirects=False,
             verify=_verify(config),
-        )
+        ) as response:
+            body = (
+                _read(response, monotonic() + config.timeout)
+                if response.status_code == 200
+                else b""
+            )
     except httpx.TimeoutException as error:
         raise NetboxError("NetBox antwortet nicht rechtzeitig.") from error
     except httpx.ConnectError as error:
@@ -91,16 +121,20 @@ def http_get(config: NetboxConfig, path: str, params: list[tuple[str, str]]) -> 
     except httpx.HTTPError as error:
         raise NetboxError("NetBox ist nicht erreichbar. Bitte prüf die Adresse.") from error
     if response.status_code in (401, 403):
-        raise NetboxError("NetBox lehnt den Token ab (ungültig, abgelaufen oder ohne Leserecht).")
+        raise NetboxDeniedError(
+            "NetBox lehnt den Token ab (ungültig, abgelaufen oder ohne Leserecht)."
+        )
     if response.status_code == 404:
         raise NetboxError(
             "NetBox kennt die Schnittstelle nicht. Ist das Plugin netbox-dns installiert?"
+            if path.startswith(API)
+            else "NetBox kennt die Schnittstelle nicht. Stimmt die Adresse?"
         )
     if response.status_code != 200:
         raise NetboxError(f"NetBox antwortet mit HTTP {response.status_code}.")
     try:
-        return response.json()
-    except ValueError as error:
+        return json.loads(body)
+    except (ValueError, RecursionError) as error:
         raise NetboxError("Die Antwort von NetBox ist kein JSON. Stimmt die Adresse?") from error
 
 

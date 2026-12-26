@@ -55,6 +55,7 @@ from werkbank.modules.evergreen.bulk_api import router as evergreen_bulk_router
 from werkbank.modules.evergreen.search import evergreen_search
 from werkbank.modules.evergreen.tasks import evergreen_tasks
 from werkbank.modules.exchange.api import router as exchange_router
+from werkbank.modules.exchange.netbox_api import router as exchange_netbox_router
 from werkbank.modules.feedback.api import router as feedback_router
 from werkbank.modules.feedback.tasks import feedback_tasks
 from werkbank.modules.inventory.api import router as inventory_router
@@ -326,6 +327,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(racks_cables_router)
     app.include_router(racks_runs_router)
     app.include_router(exchange_router)
+    app.include_router(exchange_netbox_router)
     app.include_router(monitoring_admin_router)
     app.include_router(zabbix_areas_router)
     app.include_router(zabbix_router)

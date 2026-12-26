@@ -21,7 +21,7 @@ import {
   type NetboxUpdate,
   type NetzDnsSettings as DnsSettings,
 } from "../modules/network/adminApi";
-import { NETZ_DNS_PATH } from "../navigation";
+import { EXCHANGE_PATH, NETZ_DNS_PATH } from "../navigation";
 
 type Message = { kind: "status" | "alert"; text: string };
 
@@ -330,8 +330,12 @@ function NetboxForm({
       (result) => {
         setTested(result);
         setMessage({
-          kind: "status",
-          text: `Verbindung in Ordnung: NetBox ${result.version}, Plugin netbox-dns ${result.dns_plugin ?? "?"}, ${result.zones} ${result.zones === 1 ? "Zone" : "Zonen"}.`,
+          kind: result.missing.length > 0 ? "alert" : "status",
+          text:
+            `Verbindung in Ordnung: NetBox ${result.version}, ${result.dns_plugin ? `Plugin netbox-dns ${result.dns_plugin}, ${result.zones} ${result.zones === 1 ? "Zone" : "Zonen"}` : "ohne das Plugin netbox-dns, DNS-Zonen lassen sich nicht übernehmen"}.` +
+            (result.missing.length > 0
+              ? ` Für „Aus NetBox holen“ darf der Token diese Listen nicht lesen: ${result.missing.join(", ")}.`
+              : ""),
         });
       },
       "NetBox ist nicht erreichbar",
@@ -397,8 +401,10 @@ function NetboxForm({
       <form className="detail-body settings-form" onSubmit={onSave}>
         <p className="small">
           Die DNS-Zonen pflegst du jetzt in der Werkbank. Hast du sie bisher in NetBox (Plugin
-          netbox-dns) gepflegt, übernimmst du sie hier einmalig und entfernst danach die Verbindung.
-          Der Token braucht nur Leserecht.
+          netbox-dns) gepflegt, übernimmst du sie hier einmalig. Racks, Geräte, Anschlüsse und Kabel
+          holst du über dieselbe Verbindung unter IT-Bestand ›{" "}
+          <Link to={`${EXCHANGE_PATH}?reiter=import`}>Import und Export</Link>. Der Token braucht
+          nur Leserecht. Ist alles übernommen, entfernst du die Verbindung.
           {stored.imported_at &&
             ` Zuletzt übernommen am ${new Date(stored.imported_at).toLocaleString("de-DE")}.`}
         </p>

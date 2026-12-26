@@ -171,6 +171,9 @@ def test_kinds_guessed() -> None:
     assert _port_kind("interfaces", "SFP+ (10GE)") == "LWL"
     assert _port_kind("interfaces", "10GBASE-SR (10GE)") == "LWL"
     assert _port_kind("interfaces", "Link Aggregation Group (LAG)") == ""
+    assert _port_kind("interfaces", "25GBASE-CR (DAC)") == "Kupfer"
+    assert _port_kind("interfaces", "5GBASE-T (5GE)") == "Kupfer"
+    assert _port_kind("interfaces", "LTE") == _port_kind("interfaces", "5G") == ""
     assert _port_kind("front", "8P8C") == "Kupfer"
     assert _port_kind("front", "LC/UPC") == "LWL"
 

@@ -751,6 +751,21 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.338.0: Aus NetBox holen)
+
+Neu: Racks, Geräte, Anschlüsse und Kabel kommen über die vorhandene Verbindung zu NetBox in dieselbe Vorschau wie Dateien. Berührte sicherheitskritische Pfade: `main.py` (neuer Router), Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und Bereich gegen eine Testinstanz mit nachgebildeter NetBox und gegen den Quelltext von NetBox 3.7, 4.2 und 4.5.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P304 | Fiel in NetBox nach einer ersten Übernahme ein Anschluss weg, konnte ein neues Kabel am Nachbaranschluss landen (V2.2). | mittel | ✅ behoben: Das Gerät gilt als anders nummeriert, die Zeilen sind Fehler; `test_port_gone_in_netbox_moves_no_cable` |
+| P305 | Zwei Racks mit gleichem Namen im selben Raum: Geräte des zweiten kamen in das erste (V2.2). | mittel | ✅ behoben: Racks und Geräte sind Fehler mit Grund; `test_racks_with_the_same_name` |
+| P306 | Nach Umzügen in NetBox konnten bei Auswahl nach Rack oder Standort Kabel ohne Hinweis fehlen (V2.2). | mittel | ✅ vor dem Merge behoben: Kabel und Anschlüsse werden über die Geräte gesucht |
+| P307 | Bei langsamer NetBox konnte eine Person mit vielen Suchen zugleich andere Seiten aufhalten (V2.4, V15.2). | mittel | ✅ vor dem Merge behoben: höchstens vier Suchen zugleich, je 8 Sekunden; `test_slow_netbox_blocks_nobody` |
+| P308 | Eine defekte oder übernommene NetBox konnte mit tröpfelnden, sehr großen oder tief verschachtelten Antworten Zeit und Speicher binden oder Serverfehler ohne Eintrag im Audit-Log auslösen (V15.2, V16.5). | niedrig | ✅ vor dem Merge behoben: Frist für die ganze Antwort, höchstens 50 MB je Seite, Abbruch steht im Audit-Log; `test_answers_of_the_server`, `test_names_arrive_as_they_are` |
+| P309 | Gleichnamige Konsolen- und Konsolenserver-Anschlüsse fielen zusammen, Mobilfunk kam als LWL-Anschluss, lange Kommentare hielten Racks auf, „Verbindung prüfen“ verlangte das DNS-Plugin, ein Gerät ohne Namen fragte nach allen (V2.2, V15.2). | niedrig | ✅ behoben; `test_console_and_console_server`, `test_connection_without_the_dns_plugin` |
+
+Ohne Fund geprüft: Rechte je Rolle und Bereich (auch nach Entzug), CSRF, Token und Adresse in Antworten, Protokollen und Audit-Log, Einfluss von Eingaben auf Pfad und Filter, Weiterleitungen, Formeln, HTML, Trenn- und Richtungszeichen in Namen, endlose Seiten und doppelte Kennungen, gleichzeitiges Holen. Nicht geprüft: eine echte NetBox.
+
 ## Nachprüfung vom 26.12.2026 (0.337.0: zuständige Abteilung und Racknamen)
 
 Neu: Zuständig für Netze, Racks und Geräte ist eine Abteilung statt einer Stelle; neue Racks bekommen einen Namen vorgeschlagen, das Präfix steht in den Nummernkreisen. Berührte sicherheitskritische Pfade: Migration 0174, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und Bereich gegen eine Testinstanz mit erfundenen Daten.

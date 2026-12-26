@@ -3,6 +3,7 @@ import { errorText } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import type { FeedbackMessage } from "../../components/Feedback";
 import { FileDrop } from "../../components/FileDrop";
+import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { ListChoice } from "../../components/ListChoice";
 import {
@@ -12,11 +13,13 @@ import {
   type ImportFile,
   type ImportResult,
   type ImportRow,
+  type NetboxFetched,
   type RoomChoice,
   type UploadFile,
 } from "./api";
 import { ImportPlaces } from "./ImportPlaces";
 import { ImportRows } from "./ImportRows";
+import { NetboxDialog } from "./NetboxDialog";
 import { chosenRows, countText, errorCsv } from "./rows";
 
 /** Wie der Server: alle Dateien zusammen */
@@ -24,6 +27,8 @@ const MAX_BYTES = 10 * 1024 * 1024;
 
 interface Chosen extends UploadFile {
   size: number;
+  /** Aus NetBox geholt statt hochgeladen: Zahl der Einträge */
+  rows?: number;
 }
 
 function read(file: File): Promise<Chosen> {
@@ -114,6 +119,8 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
   const [done, setDone] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Hinweise zu dem, was aus NetBox geholt ist
+  const [notes, setNotes] = useState<string[]>([]);
   // Nur die Antwort auf die letzte Auswahl zählt
   const round = useRef(0);
 
@@ -175,6 +182,17 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
     );
   };
 
+  /** Neu Geholtes ersetzt das vorher Geholte; hochgeladene Dateien bleiben */
+  const addFetched = (fetched: NetboxFetched) => {
+    const next = [...files.filter((file) => file.rows === undefined), ...fetched.files];
+    if (next.reduce((sum, file) => sum + file.size, 0) > MAX_BYTES) {
+      setError("Die Dateien sind zusammen größer als 10 MB.");
+      return;
+    }
+    setNotes(fetched.notes);
+    check(next, area);
+  };
+
   const toggle = (keys: string[], on: boolean) =>
     setOff((current) => {
       const next = new Set(current);
@@ -208,9 +226,68 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
     setBusy,
     check,
     add,
+    notes,
+    addFetched,
     toggle,
     finish,
   };
+}
+
+/** Was gewählt ist: je hochgeladener Datei eine Karte, für alles aus NetBox zusammen eine */
+function ChosenFiles({
+  files,
+  notes,
+  busy,
+  onChange,
+}: {
+  files: Chosen[];
+  notes: string[];
+  busy: boolean;
+  onChange: (files: Chosen[]) => void;
+}) {
+  const fetched = files.filter((file) => file.rows !== undefined);
+  return (
+    <ul className="plain ticket-upload-list" aria-label="Gewählte Dateien">
+      {fetched.length > 0 && (
+        <li className="file-drop-card">
+          <span className="file-drop-name">
+            <strong>Aus NetBox geholt</strong>
+            <span className="small">
+              {fetched.reduce((sum, file) => sum + (file.rows ?? 0), 0)} Einträge in{" "}
+              {fetched.length} {fetched.length === 1 ? "Liste" : "Listen"}
+            </span>
+            {notes.map((note) => (
+              <span key={note} className="small">
+                {note}
+              </span>
+            ))}
+          </span>
+          <IconButton
+            icon="schliessen"
+            label="Geholtes aus NetBox entfernen"
+            disabled={busy}
+            onClick={() => onChange(files.filter((file) => file.rows === undefined))}
+          />
+        </li>
+      )}
+      {files
+        .filter((file) => file.rows === undefined)
+        .map((file) => (
+          <li key={file.name} className="file-drop-card">
+            <span className="file-drop-name">
+              <strong>{file.name}</strong>
+              <span className="small">{Math.max(1, Math.round(file.size / 1024))} KB</span>
+            </span>
+            <IconButton
+              icon="schliessen"
+              label={`${file.name} entfernen`}
+              disabled={busy}
+              onClick={() => onChange(files.filter((entry) => entry !== file))}
+            />
+          </li>
+        ))}
+    </ul>
+  );
 }
 
 /** Reiter „Importieren“: Dateien wählen, Vorschau ansehen, gewählte Zeilen übernehmen. */
@@ -224,6 +301,7 @@ export function ImportPanel({
   const preview = usePreview(data.own_areas);
   const { files, area, result, off, done, error, busy, check, toggle } = preview;
   const [ask, confirmDialog] = useConfirm();
+  const [picking, setPicking] = useState(false);
   const titles = new Map(data.tables.map((table) => [table.key, table.title]));
   const chosen = useMemo(() => chosenRows(result?.rows ?? [], off), [result, off]);
   const picked = (result?.rows ?? []).filter((row) => chosen.has(row.key));
@@ -278,28 +356,29 @@ export function ImportPanel({
             error={error}
             onFiles={preview.add}
           />
+          {data.netbox && (
+            <div className="actions exchange-netbox">
+              <button
+                type="button"
+                className="button button-secondary with-icon"
+                disabled={busy}
+                onClick={() => setPicking(true)}
+              >
+                <Icon name="import" />
+                Aus NetBox holen
+              </button>
+              <p className="small">
+                Racks und Geräte ohne Datei übernehmen, mit Modell, Anschlüssen und Kabeln.
+              </p>
+            </div>
+          )}
           {files.length > 0 && (
-            <ul className="plain ticket-upload-list" aria-label="Gewählte Dateien">
-              {files.map((file) => (
-                <li key={file.name} className="file-drop-card">
-                  <span className="file-drop-name">
-                    <strong>{file.name}</strong>
-                    <span className="small">{Math.max(1, Math.round(file.size / 1024))} KB</span>
-                  </span>
-                  <IconButton
-                    icon="schliessen"
-                    label={`${file.name} entfernen`}
-                    disabled={busy}
-                    onClick={() =>
-                      check(
-                        files.filter((entry) => entry !== file),
-                        area,
-                      )
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
+            <ChosenFiles
+              files={files}
+              notes={preview.notes}
+              busy={busy}
+              onChange={(next) => check(next, area)}
+            />
           )}
         </div>
         {data.own_areas.length > 0 && files.length > 0 && (
@@ -381,6 +460,15 @@ export function ImportPanel({
             Abbrechen
           </button>
         </div>
+      )}
+      {picking && (
+        <NetboxDialog
+          onClose={() => setPicking(false)}
+          onFetched={(fetched) => {
+            setPicking(false);
+            preview.addFetched(fetched);
+          }}
+        />
       )}
       {confirmDialog}
     </div>
