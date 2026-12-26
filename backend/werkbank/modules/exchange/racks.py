@@ -51,7 +51,7 @@ from werkbank.modules.racks.models import (
     RackStack,
 )
 from werkbank.modules.racks.poe import PoeIn
-from werkbank.modules.racks.ports import PortGroupIn, Side
+from werkbank.modules.racks.ports import PortGroupIn, Side, groups_of, set_groups
 
 NOTE = Column("Notiz")
 AREA = Column("Bereich", "Name des Bereichs, der den Eintrag pflegt")
@@ -153,7 +153,7 @@ def _option(text: str, values: dict[str, Any]) -> None:
 
 def parse_groups(text: str) -> list[PortGroupIn]:
     out = []
-    for part in (line(part, 200, "Eine Gruppe der Anschlüsse") for part in text.split(";")):
+    for part in (line(part, 400, "Eine Gruppe der Anschlüsse") for part in text.split(";")):
         if not part:
             continue
         found = GROUP.fullmatch(part)
@@ -567,6 +567,10 @@ class Devices(RackTable):
                 place=place if same_size else None,
             )
             device_id = devices.create_device(request, body, user, db)["id"]
+            if values["Gerät"].lower() in ctx.own_ports:
+                # Die Anschlüsse folgen als eigene Zeilen und heißen vielleicht anders als am Modell
+                set_groups(db, device_id, [])
+                ctx.emptied[device_id] = model_id
             changed = {"Art"} if not same_size else set()
             moved = not same_size and place is not None
         else:
@@ -629,3 +633,15 @@ class Devices(RackTable):
 
 
 DEVICES = Devices()
+
+
+def restore_ports(ctx: Context) -> None:
+    """Neue Geräte, deren eigene Anschlüsse nicht gewählt waren oder nicht gingen, bekommen doch
+    die ihres Modells: Ohne alle blieben sie sonst still leer."""
+    for device_id, model_id in ctx.emptied.items():
+        model = ctx.db.get(RackModel, model_id)
+        if model is None or ctx.db.get(RackDevice, device_id) is None:
+            continue
+        if not groups_of(ctx.db, device_id):
+            set_groups(ctx.db, device_id, [PortGroupIn(**raw) for raw in model.ports])
+    ctx.db.commit()

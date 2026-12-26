@@ -36,6 +36,7 @@ from werkbank.modules.exchange.numbers import (
     numbers_of,
     remember,
 )
+from werkbank.modules.exchange.racks import restore_ports
 from werkbank.modules.exchange.tables import (
     ID_COLUMN,
     Column,
@@ -513,6 +514,11 @@ def _hold(rows: list[Row]) -> None:
     new = {row.key for row in rows if row.status == "neu" and row.table.key == "geraete"}
     for row in rows:
         moved = any(change.field == DEVICE and change.before for change in row.changes)
+        if row.table.key == "modelle" and all(
+            change.field == "Anschlüsse" and not change.before for change in row.changes
+        ):
+            # Ergänzt nur, was dem Modell fehlt
+            continue
         free = row.table is PORTS or (row.table in LINKED and not moved)
         row.held = (
             row.netbox and row.status == "geaendert" and not (free and new.intersection(row.needs))
@@ -578,6 +584,8 @@ def run_import(
                 rows = [row for source in used if source.table is table for row in source.rows]
                 if rows:
                     run.table(table, rows)
+                if table is PORTS:
+                    restore_ports(ctx)
             outcome.links = run.links
             _hold([row for source in used for row in source.rows])
         if expected is None:
