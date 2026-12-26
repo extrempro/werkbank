@@ -30,6 +30,16 @@ from werkbank.modules.exchange.netz import (
     SUBNETS,
     ZONES,
 )
+from werkbank.modules.exchange.numbers import (
+    Known,
+    Renamed,
+    alike,
+    load_known,
+    look,
+    number_of,
+    renamed_note,
+    use_own_names,
+)
 from werkbank.modules.exchange.racks import DEVICES, MODELS, _rooms, room_path
 from werkbank.modules.exchange.tables import Context, Table
 from werkbank.modules.network.subnets import _site_names
@@ -49,6 +59,8 @@ HEADERS: dict[str, tuple[str, ...]] = {
     "device": ("device", "gerät"),
     "device_a": ("device a", "gerät a"),
     "device_b": ("device b", "gerät b"),
+    # Nur bei „Aus NetBox holen“
+    "device_id": ("device id",),
     "device_type": ("device type", "gerätetyp"),
     "dns_name": ("dns name", "dns-name"),
     "enabled": ("enabled", "aktiviert"),
@@ -263,10 +275,12 @@ class Translator:
         # Räume und Geräte sieht nur, wer Racks lesen darf
         self.reads_racks = ctx.user.has_any_role(*RACK_ROLES)
         self.rooms = _rooms(ctx) if self.reads_racks else {}
+        self.known = load_known(ctx.db) if self.reads_racks else Known()
+        self.renamed = self._own_names()
         self.places: dict[str, Place] = {}
         self.ports = _ports(sources)
         self.cables = _cable_column(sources)
-        self.twice = _twice(sources)
+        self.twice = _twice(sources) | self.renamed.clashes
         self.labels = {
             (row["device"].casefold(), row["name"]): _label(row)
             for source in sources
@@ -275,6 +289,7 @@ class Translator:
         }
         # Geräte, deren Anschlüsse in der Werkbank ganz anders heißen
         self.strangers: set[str] = set()
+        self.alike_devices = {alike(name): name for name in self.known.loose_devices}
         self.moved = self._renumbered()
         self.models = _model_names(sources)
         self.kinds = _device_kinds(sources)
@@ -289,13 +304,34 @@ class Translator:
             ).split("/")[0]
             for _, row in self.rows("devices")
         }
+        self.paths = {room_path(room): room for room in self.rooms.values()}
+        # Ort in NetBox → Räume der Racks von dort, die schon hier stehen
+        self.own_rooms: dict[str, set[str]] = defaultdict(set)
+        for _, row in self.rows("racks"):
+            if "own_room" in row:
+                self.own_rooms[_place_key(row)].add(row["own_room"])
+        self.alike_racks: dict[str, list[tuple[str, int]]] = defaultdict(list)
+        for name, room_id in self.known.loose_racks:
+            self.alike_racks[alike(name)].append((name, room_id))
         self._find_places()
+        self._same_look()
+        self.contents = self._find_contents()
         self.sites = self._find_sites()
         self.rack_places = self._find_racks()
         self.rack_twice = self._same_racks()
 
     def rows(self, kind: str) -> Iterable[tuple[int, Row]]:
         return (row for source in self.sources if source.kind == kind for row in source.rows)
+
+    def _own_names(self) -> Renamed:
+        if not self.reads_racks:
+            return Renamed()
+        rooms = {number: room_path(room) for number, room in self.rooms.items()}
+        return use_own_names(self.sources, self.known, rooms)
+
+    def _twice_text(self, device: str) -> str:
+        clash = device.casefold() in self.renamed.clashes
+        return (NAME_TAKEN if clash else TWICE).format(device)
 
     def exists(self, table: Table, key: str) -> bool:
         return self.ctx.find(table, key) is not None
@@ -324,6 +360,9 @@ class Translator:
 
     def _find_places(self) -> None:
         for _, row in self.rows("racks"):
+            if "own_room" in row:
+                # Schon in der Werkbank: Dort steht der Raum
+                continue
             key = _place_key(row)
             if key not in self.places:
                 if len(self.places) >= PLACES_MAX:
@@ -335,8 +374,73 @@ class Translator:
                 self.places[key] = Place(key=key, racks=0, room_id=room)
             self.places[key].racks += 1
 
+    def _same_look(self) -> None:
+        """Racks ohne Nummer, deren Name im selben Raum nur anders geschrieben ist"""
+        here: dict[tuple[int, str], list[str]] = defaultdict(list)
+        for name, room_id in self.known.loose_racks:
+            here[room_id, look(name)].append(name)
+        for _, row in self.rows("racks"):
+            place = self.places.get(_place_key(row))
+            if "own_room" not in row and place and place.room_id:
+                found = here.get((place.room_id, look(row["name"])), [])
+                if len(found) == 1:
+                    row["own_name"] = found[0]
+
+    def _rack_doubt(self, row: Row) -> str:
+        """Steht ein Rack mit so einem Namen schon irgendwo, ist es vielleicht dasselbe. Was seine
+        Nummer aus NetBox hat, ist sicher ein anderes."""
+        found = [
+            (name, self.rooms[room_id])
+            for name, room_id in self.alike_racks.get(alike(row["name"]), [])
+            if room_id in self.rooms
+        ]
+        if not found:
+            return self._contents_doubt(row)
+        name, room = found[0]
+        return (
+            f"In der Werkbank steht schon ein Rack „{name}“ in „{room_path(room)}“. Ist es "
+            "dasselbe, wähl bei „Orte aus NetBox“ diesen Raum und gib ihm denselben Namen wie in "
+            "NetBox. Sonst entsteht ein zweites."
+        )
+
+    def _find_contents(self) -> dict[tuple[str, str], set[tuple[str, int]]]:
+        """(Standort, Rack) in NetBox → Racks ohne Nummer, in denen Geräte daraus hier stehen"""
+        out: dict[tuple[str, str], set[tuple[str, int]]] = defaultdict(set)
+        for _, row in self.rows("devices"):
+            if row["rack"] and (rack := self.known.inside.get(row["name"].casefold())):
+                out[row["site"], row["rack"]].add(rack)
+        return out
+
+    def _contents_doubt(self, row: Row) -> str:
+        """Vor dem Merken der Nummern umbenannt: Dann verraten nur noch die Geräte das Rack"""
+        found = sorted(self.contents.get((row["site"], row["name"]), set()))
+        if "own_room" in row or not found:
+            return ""
+        name, room_id = found[0]
+        where = f" in „{room_path(self.rooms[room_id])}“" if room_id in self.rooms else ""
+        return (
+            f"Geräte daraus stehen hier schon im Rack „{name}“{where}. Ist es dasselbe, gib ihm "
+            f"dort kurz den Namen „{row['name']}“ und lies noch einmal ein. Danach kannst du es "
+            "wieder umbenennen. Sonst entsteht ein zweites."
+        )
+
+    def _device_doubt(self, name: str, serial: str) -> str:
+        found = self.alike_devices.get(alike(name)) if name else None
+        found = found or self.known.serials.get(serial.casefold())
+        return (
+            f"In der Werkbank gibt es schon ein Gerät „{found}“ mit ähnlichem Namen oder gleicher "
+            f"Seriennummer. Ist es dasselbe, gib ihm dort kurz den Namen „{name}“ und lies noch "
+            "einmal ein. Danach kannst du es wieder umbenennen. Sonst entsteht ein zweites."
+            if found
+            else ""
+        )
+
     def _guess(self, row: Row) -> int | None:
-        """Raum, der wie die Lokation heißt, wenn es nur einen gibt; sonst wählt die Person"""
+        """Raum der schon übernommenen Racks von dort, sonst einer, der wie die Lokation heißt.
+        Gibt es nicht genau einen, wählt die Person"""
+        own = self.own_rooms.get(_place_key(row), set())
+        if len(own) == 1:
+            return self.paths[next(iter(own))].id
         name = row.get("location", "").casefold()
         found = [
             room
@@ -349,6 +453,8 @@ class Translator:
         return fits[0].id if len(fits) == 1 else None
 
     def _room(self, row: Row) -> str:
+        if "own_room" in row:
+            return row["own_room"]
         place = self.places.get(_place_key(row))
         return room_path(self.rooms[place.room_id]) if place and place.room_id else ""
 
@@ -363,17 +469,21 @@ class Translator:
             if place.room_id:
                 name = place.key.split(" / ")[0].casefold()
                 mapped[name].add(self.rooms[place.room_id].site)
+        for _, row in self.rows("racks"):
+            if "own_room" in row:
+                mapped[row["site"].casefold()].add(self.paths[row["own_room"]].site)
         return {**mapped, **same}
 
     def _site(self, name: str) -> str:
         found = self.sites.get(name.casefold(), set()) if name else set()
         return next(iter(found)) if len(found) == 1 else ""
 
-    def _find_racks(self) -> dict[tuple[str, str], dict[str, str]]:
-        """(Standort, Rack) → Ort in NetBox → Raum"""
-        out: dict[tuple[str, str], dict[str, str]] = defaultdict(dict)
+    def _find_racks(self) -> dict[tuple[str, str], dict[str, set[tuple[str, str]]]]:
+        """(Standort, Rack) → Ort in NetBox → Name und Raum in der Werkbank"""
+        out: dict[tuple[str, str], dict[str, set[tuple[str, str]]]] = defaultdict(dict)
         for _, row in self.rows("racks"):
-            out[row["site"], row["name"]][_place_key(row)] = self._room(row)
+            places = out[row["site"], row["name"]]
+            places.setdefault(_place_key(row), set()).add((_rack_name(row), self._room(row)))
         return out
 
     def _same_racks(self) -> set[tuple[str, str]]:
@@ -384,22 +494,29 @@ class Translator:
             for line, row in source.rows if source.kind == "racks" else ():
                 if room := self._room(row):
                     number = row.get("id") or f"{source.name} {line}"
-                    found[room, row["name"].casefold()].add(number)
+                    found[room, _rack_name(row).casefold()].add(number)
         return {key for key, racks in found.items() if len(racks) > 1}
 
-    def _rack_of(self, row: Row) -> tuple[str, str]:
-        """Raum des Racks, in dem ein Gerät steckt, oder der Grund, warum er offen ist"""
+    def _rack_of(self, row: Row) -> tuple[str, str, str]:
+        """Name und Raum des Racks, in dem ein Gerät steckt, oder der Grund, warum er offen ist"""
         found = self.rack_places.get((row["site"], row["rack"]), {})
         if _place_key(row) in found:
             found = {_place_key(row): found[_place_key(row)]}
         if not found:
-            return "", f"Lies auch die Racks aus NetBox ein: „{row['rack']}“ steht in keiner Datei."
-        if len(found) > 1:
-            return "", f"Das Rack „{row['rack']}“ gibt es in NetBox an mehreren Orten."
-        key, room = next(iter(found.items()))
-        if (room, row["rack"].casefold()) in self.rack_twice:
-            return "", RACK_TWICE.format(row["rack"])
-        return (room, "") if room else ("", f"Wähl oben den Raum für „{key}“.")
+            problem = f"Lies auch die Racks aus NetBox ein: „{row['rack']}“ steht in keiner Datei."
+            return row["rack"], "", problem
+        key, racks = next(iter(found.items()))
+        if len(found) > 1 or len(racks) > 1:
+            problem = f"Das Rack „{row['rack']}“ gibt es in NetBox an mehreren Orten."
+            return row["rack"], "", problem
+        name, room = next(iter(racks))
+        if (room, name.casefold()) in self.rack_twice:
+            return name, "", self._rack_twice_text(name)
+        return name, room, "" if room else f"Wähl oben den Raum für „{key}“."
+
+    def _rack_twice_text(self, name: str) -> str:
+        own = {new.casefold() for _, new in self.renamed.racks}
+        return (RACK_TAKEN if name.casefold() in own else RACK_TWICE).format(name)
 
     # --- Netze und Adressen ---
 
@@ -484,6 +601,8 @@ class Translator:
         kann auch eine virtuelle Maschine stehen, erst die Schnittstelle macht es eindeutig."""
         device, name = row.get("parent", ""), row.get("interface", "")
         key = device.casefold()
+        if row.get("other"):
+            return "", "", False
         if not device or key in self.twice or not self._has_device(device):
             return "", "", True
         # Ohne Namen kommt sie von „Aus NetBox holen“ und liegt an einer virtuellen Schnittstelle
@@ -533,14 +652,19 @@ class Translator:
     def _racks(self, source: Source) -> list[CsvFile]:
         out = _file(source, ["Rack", "Raum", "Höhe (HE)", "Notiz"])
         for line, row in source.rows:
-            room = self._room(row)
+            room, name = self._room(row), _rack_name(row)
             if not room:
                 out.problems[line] = f"Wähl oben den Raum für „{_place_key(row)}“."
-            elif (room, row["name"].casefold()) in self.rack_twice:
-                out.problems[line] = RACK_TWICE.format(row["name"])
+            elif (room, name.casefold()) in self.rack_twice:
+                out.problems[line] = self._rack_twice_text(name)
+            _number_line(out, line, row)
             text = self._cut(out, row, 1000)
             height = re.sub(r"(?:U|HE)$", "", row["height"]).strip()
-            out.rows.append((line, [row["name"], room, height, text]))
+            out.rows.append((line, [name, room, height, text]))
+            if doubt := self._rack_doubt(row):
+                out.doubts[line] = doubt
+        if self.renamed.racks:
+            out.notes.append(renamed_note("Racks", self.renamed.racks))
         return [out]
 
     @staticmethod
@@ -561,6 +685,11 @@ class Translator:
     def _types(self, source: Source) -> list[CsvFile]:
         out = _file(source, ["Modell", "Art", "Höhe (HE)", "Halbe Tiefe"])
         kinds = self._model_kinds()
+        wanted = {
+            self._model_of(row).lower()
+            for _, row in self.rows("devices")
+            if not self.exists(DEVICES, row["name"].lower())
+        }
         for line, row in source.rows:
             model = _model_name(row.get("manufacturer", ""), row["device_type"])
             kind = self._known(model) or kinds.get(model) or _guess_kind(model)
@@ -568,9 +697,23 @@ class Translator:
             if "full_depth" in source.columns:
                 depth = "nein" if _yes(row["full_depth"]) else "ja"
             height = _height(row["height"]) if "height" in source.columns else ""
+            if model.lower() in wanted and self._known(model):
+                height, depth = self._keep_size(out, model, height, depth)
             out.rows.append((line, [model, kind, height, depth]))
         out.notes.append("Die Art ist aus den Namen geschätzt. Prüf sie in der Vorschau.")
         return [out]
+
+    def _keep_size(self, out: CsvFile, model: str, height: str, depth: str) -> tuple[str, str]:
+        """Ein neues Gerät braucht das Modell, soll es aber nicht nebenbei ändern"""
+        found = MODELS.load(self.ctx, [self.ctx.find(MODELS, model.lower()) or 0])
+        for values in found.values():
+            other = height and height.replace(".", ",") != values["Höhe (HE)"]
+            if other or (depth and depth != values["Halbe Tiefe"]):
+                out.notes.append(
+                    f"Das Modell „{model}“ hat hier andere Maße als in NetBox. Die von hier "
+                    "bleiben und gelten auch für die neuen Geräte."
+                )
+        return "", ""
 
     def _model_kinds(self) -> dict[str, str]:
         """Häufigste Art unter den Geräten eines Modells"""
@@ -602,19 +745,24 @@ class Translator:
             if not row["name"]:
                 out.problems[line] = "Das Gerät hat in NetBox keinen Namen."
             elif row["name"].casefold() in self.twice:
-                out.problems[line] = TWICE.format(row["name"])
+                out.problems[line] = self._twice_text(row["name"])
+            _number_line(out, line, row)
             place = ["", "", "", ""]
             unit = _number(row.get("position", ""))
             if row["rack"] and unit:
-                room, problem = self._rack_of(row)
+                rack, room, problem = self._rack_of(row)
                 rear = row.get("face", "").casefold() in ("rear", "rückseite")
-                place = [row["rack"], room, unit, "hinten" if rear else "vorn"]
+                place = [rack, room, unit, "hinten" if rear else "vorn"]
                 if problem:
                     out.problems.setdefault(line, problem)
             loose += bool(row["rack"] and not unit)
             text = self._cut(out, row, 4000)
             serial = row.get("serial", "")
             out.rows.append((line, [row["name"], model, *place, serial, text]))
+            if doubt := self._device_doubt(row["name"], serial):
+                out.doubts[line] = doubt
+        if self.renamed.devices:
+            out.notes.append(renamed_note("Geräte", self.renamed.devices))
         if "position" not in source.columns:
             out.notes.append(
                 "Die Spalte „Position“ fehlt, neue Geräte kommen ohne Platz in die Liste. "
@@ -669,7 +817,7 @@ class Translator:
     def _unsure(self, device: str) -> str:
         """Grund, warum die Anschlüsse eines Geräts nicht sicher zuzuordnen sind"""
         if device.casefold() in self.twice:
-            return TWICE.format(device)
+            return self._twice_text(device)
         if device.casefold() in self.moved:
             return (
                 f"Die Anschlüsse von „{device}“ sind in der Werkbank anders nummeriert oder "
@@ -1048,6 +1196,14 @@ RACK_TWICE = (
     "Das Rack „{}“ gibt es in NetBox mehrmals, und alle gehören zum selben Raum. Gib dort jedem "
     "einen eigenen Namen."
 )
+RACK_TAKEN = (
+    "„{}“ heißt in diesem Raum schon ein anderes Rack aus NetBox. Gib einem von beiden einen "
+    "anderen Namen."
+)
+NAME_TAKEN = (
+    "„{}“ heißt in der Werkbank schon ein anderes Gerät aus NetBox. Gib einem von beiden einen "
+    "anderen Namen."
+)
 TWICE = (
     "Das Gerät „{}“ gibt es in NetBox mehrmals. In der Werkbank braucht jedes einen eigenen Namen."
 )
@@ -1119,6 +1275,15 @@ def _file(source: Source, header: list[str]) -> CsvFile:
 def _filled(*files: CsvFile) -> list[CsvFile]:
     """Ohne die leeren, aber mindestens eine: Jede Datei taucht in der Vorschau auf"""
     return [file for file in files if file.rows] or [files[0]]
+
+
+def _rack_name(row: Row) -> str:
+    return row.get("own_name") or row["name"]
+
+
+def _number_line(out: CsvFile, line: int, row: Row) -> None:
+    if number := number_of(row.get("id", "")):
+        out.numbers[line] = number
 
 
 def _place_key(row: Row) -> str:

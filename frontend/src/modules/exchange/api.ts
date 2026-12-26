@@ -36,6 +36,8 @@ export interface Exchange {
   own_areas: Ref[];
   /** Verbindung zu NetBox eingerichtet, und du darfst Racks oder Geräte pflegen */
   netbox: boolean;
+  /** Warum „Aus NetBox holen“ fehlt; leer: geht */
+  netbox_missing: "" | "recht" | "verbindung";
 }
 
 export interface ExportRequest {
@@ -63,6 +65,8 @@ export interface ImportRow {
   hints: string[];
   /** Zeilen, ohne die diese nicht geht */
   needs: string[];
+  /** ändert Vorhandenes nach dem Stand in NetBox: nicht vorausgewählt */
+  held: boolean;
   /** Fingerabdruck: Kommt beim Übernehmen etwas anderes heraus, bleibt die Zeile weg */
   digest: string;
   /** nur bei Fehlern: die Zeile, wie sie in der Datei steht */
@@ -97,6 +101,8 @@ export interface ImportResult {
   /** nur bei Racks aus NetBox */
   places: ImportPlace[];
   rooms: Ref[];
+  /** Vorhandene Racks und Geräte, die beim Übernehmen ihre Nummer aus NetBox bekommen */
+  links: number;
 }
 
 export interface UploadFile {
@@ -136,10 +142,26 @@ export interface NetboxFetched {
   notes: string[];
 }
 
-export const searchNetbox = (choice: NetboxChoice, query: string) =>
-  getJson<ComboResult<ComboItem>>(
+export const searchNetbox = async (
+  choice: NetboxChoice,
+  query: string,
+): Promise<ComboResult<ComboItem>> => {
+  const found = await getJson<ComboResult<ComboItem & { taken: boolean }>>(
     `/api/austausch/netbox/suche?${new URLSearchParams({ art: choice, q: query }).toString()}`,
   );
+  return {
+    total: found.total,
+    items: found.items.map(({ id, label, detail, taken }) => ({
+      id,
+      label,
+      detail: [taken ? "schon übernommen" : "", detail].filter(Boolean).join(" · "),
+    })),
+  };
+};
 
-export const fetchFromNetbox = (choice: NetboxChoice, ids: number[]) =>
-  postJson<NetboxFetched>("/api/austausch/netbox/holen", { art: choice, ids }, { quiet: true });
+export const fetchFromNetbox = (choice: NetboxChoice, ids: number[], onlyNew: boolean) =>
+  postJson<NetboxFetched>(
+    "/api/austausch/netbox/holen",
+    { art: choice, ids, only_new: onlyNew },
+    { quiet: true },
+  );

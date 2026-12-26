@@ -66,6 +66,10 @@ class CsvFile:
     origin: str = ""
     notes: list[str] = field(default_factory=list)
     problems: dict[int, str] = field(default_factory=dict)
+    # Zeile → Nummer des Racks oder Geräts in NetBox
+    numbers: dict[int, int] = field(default_factory=dict)
+    # Zeile → Hinweis, falls daraus ein neuer Eintrag würde
+    doubts: dict[int, str] = field(default_factory=dict)
     error: str = ""
 
 

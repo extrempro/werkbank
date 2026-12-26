@@ -204,14 +204,17 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
   await page.route("**/api/austausch", async (route) => {
     const answer = await route.fetch();
     const body = (await answer.json()) as Record<string, unknown>;
-    await route.fulfill({ response: answer, json: { ...body, netbox: true } });
+    await route.fulfill({
+      response: answer,
+      json: { ...body, netbox: true, netbox_missing: "" },
+    });
   });
   await page.route("**/api/austausch/netbox/suche?*", (route) =>
     route.fulfill({
       json: {
         items: [
-          { id: 1, label: "sw-1", detail: "Standort A · R1" },
-          { id: 2, label: "sw-2", detail: "Standort A · R1" },
+          { id: 1, label: "sw-1", detail: "Standort A · R1", taken: true },
+          { id: 2, label: "sw-2", detail: "Standort A · R1", taken: false },
         ],
         total: 2,
       },
@@ -236,6 +239,22 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
   await page.goto("/bestand/import-export?reiter=import");
   await page.getByRole("button", { name: "Aus NetBox holen" }).click();
   const dialog = page.getByRole("dialog", { name: "Aus NetBox holen" });
+  await dialog.getByRole("combobox", { name: /Gerät hinzufügen/ }).click();
+  await expect(page.getByRole("option", { name: /sw-1/ })).toContainText(
+    "schon übernommen",
+  );
+  await expect(page.getByRole("option", { name: /sw-2/ })).not.toContainText(
+    "schon übernommen",
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  // Bei Racks, Standorten und allem lässt sich Übernommenes weglassen
+  const fresh = dialog.getByRole("checkbox", { name: /noch nicht übernommen/ });
+  await expect(fresh).toHaveCount(0);
+  await dialog.getByRole("radio", { name: /Alles/ }).check({ force: true });
+  await expect(fresh).toBeVisible();
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("radio", { name: /Einzelne/ }).check({ force: true });
   for (const name of ["sw-1", "sw-2"]) {
     await dialog.getByRole("combobox", { name: /Gerät hinzufügen/ }).click();
     await page.getByRole("option", { name: new RegExp(name) }).click();
@@ -247,7 +266,11 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
   await expectNoA11yViolations(page);
   const sent = page.waitForRequest("**/api/austausch/netbox/holen");
   await dialog.getByRole("button", { name: "Holen", exact: true }).click();
-  expect((await sent).postDataJSON()).toEqual({ art: "geraete", ids: [1, 2] });
+  expect((await sent).postDataJSON()).toEqual({
+    art: "geraete",
+    ids: [1, 2],
+    only_new: false,
+  });
   await expect(page.getByRole("heading", { name: "Vorschau" })).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Aus NetBox geholt")).toBeVisible();
@@ -256,6 +279,28 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
     page.getByRole("heading", { name: "Orte aus NetBox" }),
   ).toBeVisible();
   await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+});
+
+test("Ohne Verbindung zu NetBox steht der Grund statt des Knopfs", async ({
+  page,
+}) => {
+  await loginAs(page, ["Racks.Reader", "Racks.Editor", "Racks.Admin"], "Nele");
+  await page.route("**/api/austausch", async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as Record<string, unknown>;
+    await route.fulfill({
+      response: answer,
+      json: { ...body, netbox: false, netbox_missing: "verbindung" },
+    });
+  });
+  await page.goto("/bestand/import-export?reiter=import");
+  await expect(
+    page.getByText(/Verbindung zu NetBox ist nicht eingerichtet/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Aus NetBox holen" }),
+  ).toHaveCount(0);
   await expectNoA11yViolations(page);
 });
 

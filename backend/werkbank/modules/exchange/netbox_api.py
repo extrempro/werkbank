@@ -12,7 +12,6 @@ from typing import Annotated, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -21,10 +20,10 @@ from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.exchange.netbox_fetch import Choice, Fetched, fetch, search
+from werkbank.modules.exchange.numbers import load_known
 from werkbank.modules.monitoring.admin import GetterDep, netbox_config
 from werkbank.modules.monitoring.netbox import NetboxConfig, NetboxError
 from werkbank.modules.racks.common import NETZ_ROLES, RACK_ROLES, DbId, rack_access
-from werkbank.modules.racks.models import RackDevice
 
 router = APIRouter(prefix="/api/austausch/netbox")
 IDS_MAX = 50
@@ -63,6 +62,8 @@ class HitOut(BaseModel):
     id: int
     label: str
     detail: str
+    # Gibt es in der Werkbank schon; bei Geräten ohne Nummer aus NetBox zählt der Name
+    taken: bool
 
 
 class HitsOut(BaseModel):
@@ -83,6 +84,7 @@ def find(
     if art == "alles":
         raise HTTPException(status_code=422, detail="Bei „Alles“ gibt es nichts zu suchen.")
     config = _config(db, settings)
+    known = load_known(db)
     # Solange NetBox antwortet, braucht die Anfrage keine Verbindung zur Datenbank
     db.rollback()
     if not SEARCHES.acquire(blocking=False):
@@ -96,13 +98,25 @@ def find(
     finally:
         SEARCHES.release()
     return HitsOut(
-        items=[HitOut(id=hit.id, label=hit.label, detail=hit.detail) for hit in hits], total=total
+        items=[
+            HitOut(
+                id=hit.id,
+                label=hit.label,
+                detail=hit.detail,
+                taken=(art == "geraete" and known.has_device(hit.id, hit.label))
+                or (art == "racks" and hit.id in known.racks),
+            )
+            for hit in hits
+        ],
+        total=total,
     )
 
 
 class FetchIn(BaseModel):
     art: Choice
     ids: list[DbId] = Field(default_factory=list, max_length=IDS_MAX)
+    # Ohne Geräte und Racks, die ihre Nummer aus NetBox schon haben
+    only_new: bool = False
 
     @model_validator(mode="after")
     def _chosen(self) -> Self:
@@ -135,12 +149,7 @@ def load(
 ) -> FetchOut:
     """Liest die Auswahl mit Modellen, Anschlüssen und Kabeln; ändert nichts."""
     config = _config(db, settings)
-
-    def known(names: set[str]) -> set[str]:
-        found = {name.casefold() for name in db.scalars(select(RackDevice.name))}
-        db.rollback()
-        return names & found
-
+    known = load_known(db)
     db.rollback()
     if not RUNNING.acquire(blocking=False):
         raise HTTPException(
@@ -150,11 +159,13 @@ def load(
     started = monotonic()
     result: Fetched | None = None
     details: dict[str, object] = {"art": body.art, "gewaehlt": len(body.ids)}
+    if body.only_new:
+        details["nur_neue"] = True
     try:
         # Wer in der Werkbank keine Adressen lesen darf, bekommt auch hier keine
         netz = user.has_any_role(*NETZ_ROLES)
         ids = sorted(set(body.ids))
-        result = fetch(get, config, body.art, ids, known, addresses=netz)
+        result = fetch(get, config, body.art, ids, known, addresses=netz, only_new=body.only_new)
         details["listen"] = result.counts
     except NetboxError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None

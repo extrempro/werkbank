@@ -105,7 +105,9 @@ function FileSummary({
   );
 }
 
-const ready = (row: ImportRow) => row.status !== "fehler";
+/** Erst nach dem Ansehen wählen: was Excel verändert haben könnte, was doppelt würde und wo
+    NetBox etwas zurücksetzt, das hier geändert ist */
+const doubtful = (row: ImportRow) => row.status !== "fehler" && (row.held || row.hints.length > 0);
 
 const areaOf = (value: string) => (value ? Number(value) : null);
 
@@ -127,7 +129,7 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
   /** Mit `nextRooms` bleibt die Vorschau stehen, bis die neue da ist, samt dem, was abgewählt ist */
   const check = (next: Chosen[], nextArea: string, nextRooms?: RoomChoice) => {
     const seen = new Set(
-      nextRooms && result ? result.rows.filter(ready).map((row) => row.key) : [],
+      nextRooms && result ? result.rows.filter(doubtful).map((row) => row.key) : [],
     );
     const placed = nextRooms ?? rooms;
     round.current += 1;
@@ -152,11 +154,9 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
       .then((answer) => {
         if (mine === round.current) {
           setResult(answer);
-          // Was Excel verändert haben könnte, erst nach dem Ansehen
-          const doubtful = answer.rows.filter((row) => row.hints.length > 0 && !seen.has(row.key));
+          const fresh = answer.rows.filter((row) => doubtful(row) && !seen.has(row.key));
           setOff(
-            (current) =>
-              new Set([...(nextRooms ? current : []), ...doubtful.map((row) => row.key)]),
+            (current) => new Set([...(nextRooms ? current : []), ...fresh.map((row) => row.key)]),
           );
         }
       })
@@ -233,6 +233,21 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
   };
 }
 
+/** Statt eines fehlenden Knopfs: woran es liegt und wer es ändert */
+export function NetboxMissing({ reason }: { reason: Exchange["netbox_missing"] }) {
+  if (reason === "") {
+    return null;
+  }
+  return (
+    <p className="small exchange-netbox-missing">
+      <strong>Aus NetBox holen</strong> geht hier noch nicht:{" "}
+      {reason === "recht"
+        ? "Dafür brauchst du das Recht „Racks & Kabel“ und, wenn es Bereiche gibt, die Freigabe für mindestens einen. Beides vergibt ein Admin."
+        : "Die Verbindung zu NetBox ist nicht eingerichtet oder nicht vollständig. Adresse und Token prüft ein Admin unter Verwaltung › Verbindungen › NetBox."}
+    </p>
+  );
+}
+
 /** Was gewählt ist: je hochgeladener Datei eine Karte, für alles aus NetBox zusammen eine */
 function ChosenFiles({
   files,
@@ -306,11 +321,28 @@ export function ImportPanel({
   const chosen = useMemo(() => chosenRows(result?.rows ?? [], off), [result, off]);
   const picked = (result?.rows ?? []).filter((row) => chosen.has(row.key));
 
+  const held = (result?.rows ?? []).filter((row) => row.held && off.has(row.key)).length;
+  const links = result?.links ?? 0;
+  const linkText = `${links} ${links === 1 ? "vorhandener Eintrag merkt" : "vorhandene Einträge merken"} sich die Nummer aus NetBox.`;
+
   const apply = () =>
     ask(
       {
-        title: picked.length === 1 ? "1 Zeile übernehmen?" : `${picked.length} Zeilen übernehmen?`,
-        text: `${countText(picked)}. Gelöscht wird nichts; was nicht in den Dateien steht, bleibt.`,
+        title:
+          picked.length === 0
+            ? "Nummern aus NetBox merken?"
+            : picked.length === 1
+              ? "1 Zeile übernehmen?"
+              : `${picked.length} Zeilen übernehmen?`,
+        text: [
+          picked.length > 0 && `${countText(picked)}.`,
+          links > 0 && linkText,
+          picked.length > 0
+            ? "Gelöscht wird nichts; was nicht in den Dateien steht, bleibt."
+            : "Sonst ändert sich nichts.",
+        ]
+          .filter(Boolean)
+          .join(" "),
         action: "Übernehmen",
       },
       () => {
@@ -328,7 +360,11 @@ export function ImportPanel({
             onMessage({
               kind: failed > 0 ? "alert" : "status",
               text:
-                (text ? `Übernommen: ${text}.` : "Nichts übernommen.") +
+                (text
+                  ? `Übernommen: ${text}.`
+                  : answer.links > 0
+                    ? "Nummern aus NetBox gemerkt."
+                    : "Nichts übernommen.") +
                 (failed > 0 ? ` ${failed} ${failed === 1 ? "Zeile" : "Zeilen"} nicht.` : ""),
             });
           })
@@ -372,6 +408,7 @@ export function ImportPanel({
               </p>
             </div>
           )}
+          <NetboxMissing reason={data.netbox_missing} />
           {files.length > 0 && (
             <ChosenFiles
               files={files}
@@ -424,6 +461,19 @@ export function ImportPanel({
               onChange={(key, room) => check(files, area, { ...preview.rooms, [key]: room })}
             />
           )}
+          {result && links > 0 && (
+            <p className="hint-box small">
+              {linkText} So erkennt die Werkbank Racks und Geräte auch nach dem Umbenennen wieder.
+              Das geschieht mit dem Übernehmen, auch bei nicht gewählten Zeilen.
+            </p>
+          )}
+          {held > 0 && (
+            <p className="hint-box small">
+              {held === 1 ? "1 Änderung ist" : `${held} Änderungen sind`} nicht vorausgewählt: Hier
+              steht in der Werkbank etwas anderes als in NetBox. Wähl nur, was du von dort
+              überschreiben willst.
+            </p>
+          )}
           {shown.rows.length === 0 && shown.files.every((file) => !file.error) && (
             <p className="panel panel-empty">
               Es ändert sich nichts: Alles steht schon so in der Werkbank.
@@ -441,15 +491,19 @@ export function ImportPanel({
           )}
         </section>
       )}
-      {result && result.rows.some((row) => row.status !== "fehler") && (
+      {result && (links > 0 || result.rows.some((row) => row.status !== "fehler")) && (
         <div className="form-actions">
           <button
             type="button"
             className="button button-primary"
-            disabled={busy || picked.length === 0}
+            disabled={busy || (picked.length === 0 && links === 0)}
             onClick={apply}
           >
-            {picked.length === 1 ? "1 Zeile übernehmen" : `${picked.length} Zeilen übernehmen`}
+            {picked.length === 0 && links > 0
+              ? "Nummern merken"
+              : picked.length === 1
+                ? "1 Zeile übernehmen"
+                : `${picked.length} Zeilen übernehmen`}
           </button>
           <button
             type="button"

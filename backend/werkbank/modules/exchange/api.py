@@ -8,7 +8,7 @@ beim Übernehmen noch einmal mit.
 import base64
 import binascii
 from time import monotonic
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -33,8 +33,8 @@ from werkbank.modules.exchange.csvfile import (
     write_csv,
     write_zip,
 )
-from werkbank.modules.exchange.importer import TABLES, Source, run_import
-from werkbank.modules.exchange.netbox import PLACES_MAX, Place
+from werkbank.modules.exchange.importer import TABLES, Outcome, Source, run_import
+from werkbank.modules.exchange.netbox import PLACES_MAX
 from werkbank.modules.exchange.racks import room_path
 from werkbank.modules.exchange.tables import ID_COLUMN, Context, Scope, Table
 from werkbank.modules.monitoring.admin import netbox_config
@@ -84,6 +84,9 @@ class ExchangeOut(BaseModel):
     own_areas: list[Ref]
     # Verbindung zu NetBox eingerichtet und die Person darf Racks oder Geräte pflegen
     netbox: bool
+    # Warum „Aus NetBox holen“ fehlt; leer, wenn es geht. Ohne Recht steht nie etwas über die
+    # Verbindung da
+    netbox_missing: Literal["", "recht", "verbindung"]
 
 
 def _refs(names: dict[int, str]) -> list[Ref]:
@@ -102,6 +105,11 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
         **(netz.choices() if user.has_any_role(*READ_ROLES) else {}),
         **(racks.choices() if user.has_any_role(*RACK_ROLES) else {}),
     }
+    may_fetch = user.has_any_role(*RACK_ROLES) and racks.any
+    connected = netbox_config(db, settings) is not None
+    missing: Literal["", "recht", "verbindung"] = "" if connected else "verbindung"
+    if not may_fetch:
+        missing = "recht"
     return ExchangeOut(
         tables=[
             TableOut(
@@ -125,9 +133,8 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
         areas=_refs(netz.areas),
         sites=_refs(_site_names(db)),
         own_areas=_refs({key: name for key, name in netz.areas.items() if key in may}),
-        netbox=user.has_any_role(*RACK_ROLES)
-        and racks.any
-        and netbox_config(db, settings) is not None,
+        netbox=may_fetch and connected,
+        netbox_missing=missing,
     )
 
 
@@ -228,9 +235,7 @@ class ImportIn(BaseModel):
 
 class ApplyIn(ImportIn):
     # Gewählte Zeilen mit dem Fingerabdruck aus der Vorschau
-    rows: dict[Annotated[str, Field(max_length=20)], Annotated[str, Field(max_length=24)]] = Field(
-        min_length=1
-    )
+    rows: dict[Annotated[str, Field(max_length=20)], Annotated[str, Field(max_length=24)]]
 
 
 class ChangeOut(BaseModel):
@@ -254,6 +259,8 @@ class RowOut(BaseModel):
     hints: list[str]
     # Zeilen, ohne die diese nicht geht
     needs: list[str]
+    # Ändert Vorhandenes nach dem Stand in NetBox: nicht vorausgewählt
+    held: bool
     digest: str
     # Nur bei Fehlern: die Zeile, wie sie in der Datei steht
     cells: list[str]
@@ -288,9 +295,12 @@ class ImportOut(BaseModel):
     places: list[PlaceOut]
     # Technikräume zur Auswahl, nur wenn es Orte zuzuordnen gibt
     rooms: list[Ref]
+    # Vorhandene Racks und Geräte, die beim Übernehmen ihre Nummer aus NetBox bekommen
+    links: int
 
 
-def _import_out(sources: list[Source], places: list[Place], db: Session) -> ImportOut:
+def _import_out(outcome: Outcome, db: Session) -> ImportOut:
+    sources, places = outcome.sources, outcome.places
     return ImportOut(
         files=[
             FileOut(
@@ -324,6 +334,7 @@ def _import_out(sources: list[Source], places: list[Place], db: Session) -> Impo
                 reason=row.reason,
                 hints=row.hints,
                 needs=row.needs,
+                held=row.held,
                 digest=row.digest,
                 cells=row.cells if row.status == "fehler" else [],
             )
@@ -336,6 +347,7 @@ def _import_out(sources: list[Source], places: list[Place], db: Session) -> Impo
         rooms=[Ref(id=room.id, name=room_path(room)) for room in room_refs(db).values()]
         if places
         else [],
+        links=outcome.links,
     )
 
 
@@ -394,8 +406,11 @@ def _counts(sources: list[Source]) -> dict[str, dict[str, int]]:
 
 
 def _run(request: Request, user: CurrentUser, db: Session, body: ImportIn) -> ImportOut:
-    def record(own: Session, sources: list[Source]) -> None:
-        _audit(own, request, user, "austausch.importiert", {"listen": _counts(sources)})
+    def record(own: Session, done: Outcome) -> None:
+        found: dict[str, object] = {"listen": _counts(done.sources)}
+        if done.links:
+            found["nummern"] = done.links
+        _audit(own, request, user, "austausch.importiert", found)
 
     engine = db.get_bind()
     if not isinstance(engine, Engine):
@@ -403,11 +418,10 @@ def _run(request: Request, user: CurrentUser, db: Session, body: ImportIn) -> Im
     # Die Sitzung der Anfrage hält sonst eine Verbindung und womöglich Sperren fest
     db.rollback()
     expected = body.rows if isinstance(body, ApplyIn) else None
-    sources: list[Source] = []
-    places: list[Place] = []
+    outcome = Outcome([], [])
     started = monotonic()
     try:
-        sources, places = run_import(
+        outcome = run_import(
             engine, request, user, _files(body), body.area_id, body.rooms, expected, record
         )
     except CsvError as exc:
@@ -419,12 +433,12 @@ def _run(request: Request, user: CurrentUser, db: Session, body: ImportIn) -> Im
         raise HTTPException(status_code=503, detail=BUSY) from None
     finally:
         seconds = round(monotonic() - started, 1)
-        if expected is None and (sources or seconds >= LOGGED_SECONDS):
+        if expected is None and (outcome.sources or seconds >= LOGGED_SECONDS):
             # Auch eine Vorschau hält andere auf; das Audit-Log sagt, wer wie lange
-            details: dict[str, object] = {"listen": _counts(sources), "sekunden": seconds}
+            details: dict[str, object] = {"listen": _counts(outcome.sources), "sekunden": seconds}
             _audit(db, request, user, "austausch.geprueft", details)
             db.commit()
-    return _import_out(sources, places, db)
+    return _import_out(outcome, db)
 
 
 @router.post("/import/preview")

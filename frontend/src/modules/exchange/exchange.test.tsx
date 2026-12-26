@@ -16,6 +16,7 @@ const row = (key: string, extra: Partial<ImportRow> = {}): ImportRow => ({
   reason: "",
   hints: [],
   needs: [],
+  held: false,
   digest: `d-${key}`,
   cells: [],
   ...extra,
@@ -54,6 +55,7 @@ const data: Exchange = {
   sites: [{ id: 7, name: "Standort A" }],
   own_areas: [{ id: 1, name: "Haustechnik" }],
   netbox: false,
+  netbox_missing: "",
 };
 const preview: ImportResult = {
   files: [file],
@@ -70,6 +72,7 @@ const preview: ImportResult = {
   ],
   places: [],
   rooms: [],
+  links: 0,
 };
 
 describe("chosenRows", () => {
@@ -126,7 +129,7 @@ describe("ExchangePage", () => {
           requests.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
         }
         const reply = url.includes("/netbox/suche")
-          ? { items: [{ id: 4, label: "sw-1", detail: "Standort A · R1" }], total: 1 }
+          ? { items: [{ id: 4, label: "sw-1", detail: "Standort A · R1", taken: true }], total: 1 }
           : url.endsWith("/holen")
             ? fetched
             : url.endsWith("/preview")
@@ -199,6 +202,7 @@ describe("ExchangePage", () => {
         { key: "Standort A / Keller", racks: 2, room_id: null },
         { key: "Standort A / Server", racks: 1, room_id: 5 },
       ],
+      links: 0,
       rooms: [
         { id: 4, name: "Gebäude A > Keller" },
         { id: 5, name: "Gebäude A > Server" },
@@ -238,6 +242,20 @@ describe("ExchangePage", () => {
     });
   });
 
+  it("sagt, warum es „Aus NetBox holen“ nicht gibt", async () => {
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    for (const [reason, text] of [
+      ["recht", /Dafür brauchst du das Recht „Racks & Kabel“/],
+      ["verbindung", /Verbindung zu NetBox ist nicht eingerichtet/],
+    ] as const) {
+      answer = { ...data, netbox_missing: reason };
+      const view = render(<ExchangePage />);
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Aus NetBox holen" })).toBeNull();
+      view.unmount();
+    }
+  });
+
   it("holt gewählte Geräte aus NetBox und zeigt dieselbe Vorschau", async () => {
     answer = { ...data, netbox: true };
     fetched = { files: [], notes: ["1 Kabel fehlt."] };
@@ -249,7 +267,7 @@ describe("ExchangePage", () => {
     expect(dialog.getByText("Wähl mindestens einen Eintrag aus NetBox.")).toBeTruthy();
     expect(requests).toHaveLength(0);
     fireEvent.focus(dialog.getByRole("combobox", { name: /Gerät hinzufügen/ }));
-    fireEvent.click(await screen.findByRole("option", { name: /sw-1/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /sw-1.*schon übernommen/ }));
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
     // Nichts gefunden: Das Fenster bleibt offen und sagt, warum
     expect(await dialog.findByText(/keine Racks und Geräte\. 1 Kabel fehlt\./)).toBeTruthy();
@@ -264,8 +282,8 @@ describe("ExchangePage", () => {
     await screen.findByRole("heading", { name: "Vorschau" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(requests.map((request) => request.body)).toEqual([
-      { art: "geraete", ids: [4] },
-      { art: "geraete", ids: [4] },
+      { art: "geraete", ids: [4], only_new: false },
+      { art: "geraete", ids: [4], only_new: false },
       {
         files: [
           { name: "netbox_geraete.csv", data: "QQ==" },
@@ -281,10 +299,78 @@ describe("ExchangePage", () => {
     expect(screen.queryByText("Aus NetBox geholt")).toBeNull();
     // „Alles“ braucht keine Auswahl
     fireEvent.click(screen.getByRole("button", { name: "Aus NetBox holen" }));
+    expect(screen.queryByRole("checkbox", { name: /noch nicht übernommen/ })).toBeNull();
+    fireEvent.click(await screen.findByRole("radio", { name: /^Alles/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /noch nicht übernommen/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Holen" }));
+    await screen.findByRole("heading", { name: "Vorschau" });
+    expect(requests.at(-2)?.body).toEqual({ art: "alles", ids: [], only_new: true });
+  });
+
+  it("wählt Änderungen an Vorhandenem nicht vor und merkt sich die Nummern", async () => {
+    answer = { ...data, netbox: true };
+    fetched = {
+      files: [{ name: "netbox_geraete.csv", data: "QQ==", size: 1, rows: 1 }],
+      notes: [],
+    };
+    found = {
+      ...preview,
+      links: 2,
+      rows: [row("a", { status: "geaendert", held: true, title: "sw-1" })],
+    };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    render(<ExchangePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^Alles/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Holen" }));
+    expect(await screen.findByText(/1 Änderung ist nicht vorausgewählt/)).toBeTruthy();
+    expect(screen.getByText(/2 vorhandene Einträge merken sich die Nummer/)).toBeTruthy();
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "sw-1 übernehmen" });
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    expect(screen.queryByText(/nicht vorausgewählt/)).toBeNull();
+    fireEvent.click(box);
+    // Ohne gewählte Zeile bleiben die Nummern
+    fireEvent.click(screen.getByRole("button", { name: "Nummern merken" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Übernehmen" }));
+    await screen.findByRole("heading", { name: "Ergebnis" });
+    expect(requests.at(-1)?.body).toMatchObject({ rows: {} });
+  });
+
+  it("wählt nach der Raumwahl nicht vor, was erst jetzt etwas überschriebe", async () => {
+    answer = { ...data, netbox: true };
+    fetched = {
+      files: [{ name: "netbox_geraete.csv", data: "QQ==", size: 1, rows: 1 }],
+      notes: [],
+    };
+    const change = row("b", { status: "geaendert", title: "sw-1" });
+    found = {
+      ...preview,
+      rows: [change, row("x", { title: "sw-2" })],
+      places: [{ key: "Standort A / Server", racks: 1, room_id: 5 }],
+      rooms: [
+        { id: 4, name: "Verteiler" },
+        { id: 5, name: "Server" },
+      ],
+    };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    render(<ExchangePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
     fireEvent.click(await screen.findByRole("radio", { name: /^Alles/ }));
     fireEvent.click(screen.getByRole("button", { name: "Holen" }));
     await screen.findByRole("heading", { name: "Vorschau" });
-    expect(requests.at(-2)?.body).toEqual({ art: "alles", ids: [] });
+    const box = () => screen.getByRole<HTMLInputElement>("checkbox", { name: "sw-1 übernehmen" });
+    expect(box().checked).toBe(true);
+    found = { ...found, rows: [{ ...change, held: true }, row("x", { title: "sw-2" })] };
+    fireEvent.click(await screen.findByRole("radio", { name: "Verteiler" }));
+    await waitFor(() => expect(box().checked).toBe(false));
+    // Einmal bewusst gewählt, bleibt es bei der nächsten Raumwahl dabei
+    fireEvent.click(box());
+    const before = requests.length;
+    fireEvent.click(await screen.findByRole("radio", { name: "Server" }));
+    await waitFor(() => expect(requests.length).toBe(before + 1));
+    await waitFor(() => expect(screen.queryByText("Wird gerechnet …")).toBeNull());
+    expect(box().checked).toBe(true);
   });
 
   it("bietet NetBox nur mit eingerichteter Verbindung an", async () => {

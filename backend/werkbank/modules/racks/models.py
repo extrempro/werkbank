@@ -131,6 +131,8 @@ class Rack(Base):
     position_id: Mapped[int | None] = mapped_column(
         ForeignKey("inventory_positions.id", ondelete="SET NULL"), index=True
     )
+    # Nummer aus NetBox, falls von dort geholt (exchange/numbers.py)
+    netbox_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -186,6 +188,8 @@ class RackDevice(Base):
     hardware_id: Mapped[int | None] = mapped_column(
         ForeignKey("inventory_hardware.id", ondelete="SET NULL"), unique=True
     )
+    # Nummer aus NetBox, falls von dort geholt (exchange/numbers.py)
+    netbox_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     # Nur ohne Verknüpfung; sonst gilt die Seriennummer aus dem IT-Bestand
     serial: Mapped[str] = mapped_column(String(80), default="", server_default="")
     # Verwaltungsadresse; die übrigen Adressen verweisen auf das Gerät (network/device_links.py)

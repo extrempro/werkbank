@@ -1,6 +1,6 @@
 """„Aus NetBox holen“: Auswahl, Kabel, fehlende Rechte, Vorschau und Übernehmen."""
 
-from base64 import b64decode
+from base64 import b64decode, b64encode
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -22,6 +22,7 @@ from werkbank.modules.exchange import netbox_api, netbox_fetch
 from werkbank.modules.exchange.csvfile import read_csv
 from werkbank.modules.exchange.netbox import kind_of, source_of
 from werkbank.modules.exchange.netbox_fetch import LISTS, fetch, missing_rights, search
+from werkbank.modules.exchange.numbers import Known, alike, look
 from werkbank.modules.monitoring.admin import get_netbox_getter
 from werkbank.modules.monitoring.netbox import (
     NetboxConfig,
@@ -30,7 +31,7 @@ from werkbank.modules.monitoring.netbox import (
     http_get,
 )
 from werkbank.modules.network.models import NetArea, NetAreaGrant, NetSubnet
-from werkbank.modules.racks.models import RackCable, RackDevice, RackRun
+from werkbank.modules.racks.models import Rack, RackCable, RackDevice, RackModel, RackRun
 
 CONFIG = NetboxConfig(url="https://netbox.example.com", token="t")  # noqa: S106
 COPPER = {"value": "1000base-t", "label": "1000BASE-T (1GE)"}
@@ -240,8 +241,7 @@ class FakeNetbox:
         }
 
 
-def nobody(_: set[str]) -> set[str]:
-    return set()
+nobody = Known()
 
 
 def text(data: bytes) -> str:
@@ -279,7 +279,7 @@ def test_devices_bring_only_their_own() -> None:
 
 
 def test_neighbours_in_the_werkbank_come_along() -> None:
-    found = fetch(FakeNetbox(), CONFIG, "geraete", [1], lambda names: names & {"pf-1"})
+    found = fetch(FakeNetbox(), CONFIG, "geraete", [1], Known(unnumbered={"pf-1"}))
     assert found.counts["Geräte"] == 1 and found.counts["Kabel"] == 1
     assert found.counts["Frontanschlüsse"] == 3
     assert any("Ihre Anschlüsse sind dabei: pf-1." in note for note in found.notes)
@@ -397,6 +397,35 @@ def test_names_arrive_as_they_are() -> None:
     assert ("name", "") not in [param for _, params in netbox.calls for param in params]
 
 
+def test_names_that_look_the_same() -> None:
+    for name in (
+        "R-1",
+        "r-1 ",
+        "R\u20111",
+        "R\u20131",
+        "R\u200b-1",
+        "R-\u00ad1",
+        "\ufeffR-1",
+        "\uff32-1",
+    ):
+        assert look(name) == "r-1", ascii(name)
+    assert look("R 1") == look("R\u00a01") != look("R-1")
+    assert alike("R-01") == alike("R 01") == alike("RO1") != alike("R-1")
+
+
+def test_only_new() -> None:
+    netbox = FakeNetbox()
+    known = Known(devices={1: "anders", 3: "pf-1"}, racks={1: ("R1", 7), 2: ("R2", 7)})
+    found = fetch(netbox, CONFIG, "alles", [], known, only_new=True)
+    assert found.counts["Geräte"] == 2 and found.counts["Racks"] == 1
+    # Kabel zum übernommenen Patchfeld ja, zwischen zwei übernommenen nein
+    assert "K-1" not in text(found.files["netbox_kabel.csv"]) and found.counts["Kabel"] == 4
+    assert any("2 Geräte sind schon übernommen" in note for note in found.notes)
+    known = Known(devices={1: "a", 2: "b", 3: "c", 4: "d"}, racks={1: ("R1", 7), 2: ("R2", 7)})
+    for choice, ids in (("alles", []), ("standorte", [1])):
+        assert not fetch(netbox, CONFIG, choice, ids, known, only_new=True).files  # type: ignore[arg-type]
+
+
 # --- mit Datenbank --------------------------------------------------------------------------
 
 
@@ -480,15 +509,20 @@ def test_one_after_the_other(live: Live) -> None:
 @pytest.mark.db
 def test_who_may_fetch(live: Live) -> None:
     live.login([*NETZ, "Racks.Reader"])
-    assert live.send("get", "/api/austausch")["netbox"] is False
+    page = live.send("get", "/api/austausch")
+    assert page["netbox"] is False and page["netbox_missing"] == "recht"
     live.fetch("alles", code=403)
     live.send("get", "/api/austausch/netbox/suche?art=racks", code=403)
     live.login(NETZ)
     live.fetch("alles", code=403)
     live.login(RACKS)
+    page = live.send("get", "/api/austausch")
+    assert page["netbox"] is True and page["netbox_missing"] == ""
     found = live.send("get", "/api/austausch/netbox/suche?art=racks&q=r2")
     assert found == {
-        "items": [{"id": 2, "label": "R2", "detail": "Standort A \u00b7 Verteiler"}],
+        "items": [
+            {"id": 2, "label": "R2", "detail": "Standort A \u00b7 Verteiler", "taken": False}
+        ],
         "total": 1,
     }
     live.send("get", "/api/austausch/netbox/suche?art=alles", code=422)
@@ -516,7 +550,12 @@ def test_errors_and_audit(live: Live) -> None:
     finally:
         netbox_api.RUNNING.release()
     _forget(live.db)
-    assert live.send("get", "/api/austausch")["netbox"] is False
+    page = live.send("get", "/api/austausch")
+    assert page["netbox"] is False and page["netbox_missing"] == "verbindung"
+    # Wer ohnehin nicht darf, erfährt nichts über die Verbindung
+    live.login(NETZ)
+    assert live.send("get", "/api/austausch")["netbox_missing"] == "recht"
+    live.login(ALL)
     assert "keine Verbindung" in live.fetch("alles", code=409)["detail"]
 
 
@@ -650,3 +689,340 @@ def test_addresses_within_the_own_area(live: Live) -> None:
     ]
     preview = live.post("/import/preview", {"files": files, "rooms": {}})
     assert {row["status"] for row in preview["rows"]} == {"neu"}, preview
+
+
+# --- Nummer aus NetBox und gleiche Namen ------------------------------------------------------
+
+
+def _preview(live: Live, art: str, *ids: int, **more: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    fetched = live.fetch(art, *ids)
+    files = [{"name": file["name"], "data": file["data"]} for file in fetched["files"]]
+    body = {"files": files, "rooms": {}, **more}
+    return body, live.post("/import/preview", body)
+
+
+def _apply(live: Live, body: dict[str, Any], preview: dict[str, Any]) -> Any:
+    """Übernimmt, was die Oberfläche vorauswählt"""
+    rows = {
+        row["key"]: row["digest"]
+        for row in preview["rows"]
+        if row["status"] != "fehler" and not row["held"] and not row["hints"]
+    }
+    return live.post("/import/apply", {**body, "rows": rows})
+
+
+def _device(live: Live, name: str) -> RackDevice:
+    live.db.expire_all()
+    return live.db.scalars(select(RackDevice).where(RackDevice.name == name)).one()
+
+
+@pytest.mark.db
+def test_renamed_here_and_there(live: Live) -> None:
+    """Nach dem Umbenennen auf beiden Seiten kein Doppel, der Name der Werkbank bleibt"""
+    live.login(ALL)
+    live.take(live.fetch("racks", 1))
+    device, rack = _device(live, "sw-1"), live.db.scalars(select(Rack)).one()
+    assert device.netbox_id == 1 and rack.netbox_id == 1
+    device.name, rack.name = "Switch A", "Rack A"
+    live.db.commit()
+    for row in live.netbox.data["devices"]:
+        if row["id"] == 3:
+            row["name"] = "pf-neu"
+    for kind in ("front", "rear", "interfaces"):
+        for row in live.netbox.data[kind]:
+            if row["device"]["id"] == 3:
+                row["device"]["name"] = "pf-neu"
+    body, preview = _preview(live, "racks", 1)
+    assert preview["rows"] == [] and preview["places"] == [] and preview["links"] == 0
+    notes = " ".join(note for file in preview["files"] for note in file["notes"])
+    assert "„sw-1“ ist hier „Switch A“" in notes and "„R1“ ist hier „Rack A“" in notes
+    assert live.post("/import/apply", {**body, "rows": {}}, 422)["detail"].startswith("Es ist")
+    # Das Kabel eines neuen Geräts findet die umbenannten
+    body, preview = _preview(live, "geraete", 2, 4)
+    assert not [row for row in preview["rows"] if row["status"] == "fehler"]
+    _apply(live, body, preview)
+    assert live.count(RackDevice) == 4 and live.count(Rack) == 2
+    assert live.count(RackCable) == 2 and live.count(RackRun) == 1
+
+
+@pytest.mark.db
+def test_changes_here_are_held(live: Live) -> None:
+    """Was hier geändert ist, setzt NetBox nur auf Wunsch zurück; Neues am Gerät kommt trotzdem"""
+    live.login(ALL)
+    cables, live.netbox.data["cables"] = live.netbox.data["cables"], []
+    live.take(live.fetch("standorte", 1))
+    device = _device(live, "sw-1")
+    device.unit = 10
+    live.db.commit()
+    live.netbox.data["cables"] = cables
+    body, preview = _preview(live, "standorte", 1)
+    held = [row for row in preview["rows"] if row["held"]]
+    assert [(row["title"], row["status"]) for row in held] == [("sw-1", "geaendert")]
+    assert held[0]["changes"] == [{"field": "Unterste HE", "before": "10", "after": "40"}]
+    _apply(live, body, preview)
+    assert _device(live, "sw-1").unit == 10 and live.count(RackCable) == 2
+    # Auf Wunsch doch
+    body, preview = _preview(live, "standorte", 1)
+    rows = {row["key"]: row["digest"] for row in preview["rows"]}
+    live.post("/import/apply", {**body, "rows": rows})
+    assert _device(live, "sw-1").unit == 40
+
+
+@pytest.mark.db
+def test_numbers_for_earlier_imports(live: Live) -> None:
+    """Vor dieser Version Geholtes erkennt der Import einmal am Namen und merkt sich die Nummer"""
+    live.login(ALL)
+    live.take(live.fetch("standorte", 1))
+    live.db.execute(update(RackDevice).values(netbox_id=None))
+    live.db.execute(update(Rack).values(netbox_id=None))
+    live.db.commit()
+    before = _device(live, "sw-1").updated_at
+    found = live.send("get", "/api/austausch/netbox/suche?art=geraete&q=sw-1")
+    assert found["items"][0]["taken"] is True
+    body, preview = _preview(live, "standorte", 1)
+    assert preview["rows"] == [] and preview["links"] == 6
+    assert _device(live, "sw-1").netbox_id is None
+    live.post("/import/apply", {**body, "rows": {}})
+    device = _device(live, "sw-1")
+    assert device.netbox_id == 1 and device.updated_at == before
+    assert (_audit(live, "austausch.importiert")[-1].details or {})["nummern"] == 6
+    found = live.send("get", "/api/austausch/netbox/suche?art=racks")
+    assert [hit["taken"] for hit in found["items"]] == [True, True]
+    answer = live.post("/netbox/holen", {"art": "alles", "ids": [], "only_new": True})
+    assert answer["files"] == [] and "4 Geräte sind schon übernommen" in answer["notes"][0]
+
+
+@pytest.mark.db
+def test_numbers_only_in_the_own_area(live: Live) -> None:
+    """Fremde Einträge bekommen keine Nummer"""
+    live.login(ALL)
+    live.take(live.fetch("racks", 1))
+    areas = [NetArea(name="Bereich A"), NetArea(name="Bereich B")]
+    live.db.add_all(areas)
+    live.db.flush()
+    live.db.execute(update(RackDevice).values(netbox_id=None, area_id=areas[0].id))
+    live.db.execute(update(Rack).values(netbox_id=None, area_id=areas[0].id))
+    live.db.commit()
+    live.login(["Racks.Reader"], "bereich-b")
+    person = live.db.scalars(select(User.id).order_by(User.last_login_at.desc())).first()
+    live.db.add(NetAreaGrant(area_id=areas[1].id, user_id=person))
+    live.db.commit()
+    body, preview = _preview(live, "racks", 1)
+    assert preview["links"] == 0
+    live.post("/import/apply", {**body, "rows": {}}, 422)
+    # Auch eine andere Nummer lässt sich fremden Geräten nicht geben
+    live.db.execute(update(RackDevice).where(RackDevice.name == "sw-1").values(netbox_id=77))
+    live.db.commit()
+    _, preview = _preview(live, "racks", 1)
+    row = next(
+        row for row in preview["rows"] if row["title"] == "sw-1" and row["table"] == "geraete"
+    )
+    assert row["status"] == "fehler" and "anderer Bereich" in row["reason"]
+
+
+@pytest.mark.db
+def test_same_name_other_number(live: Live) -> None:
+    """In NetBox gelöscht und neu angelegt oder ein anderes Gerät: Das entscheidet die Person"""
+    live.login(ALL)
+    live.take(live.fetch("racks", 1))
+    _device(live, "sw-1").netbox_id = 77
+    live.db.commit()
+    body, preview = _preview(live, "racks", 1)
+    row = next(row for row in preview["rows"] if row["table"] == "geraete")
+    assert row["held"] and "anderen Nummer" in row["hints"][0]
+    assert row["changes"] == [{"field": "NetBox-Nummer", "before": "77", "after": "1"}]
+    live.post("/import/apply", {**body, "rows": {row["key"]: row["digest"]}})
+    assert _device(live, "sw-1").netbox_id == 1
+
+
+@pytest.mark.db
+def test_name_taken_by_another_device(live: Live) -> None:
+    """Hier heißt eins so wie in NetBox ein anderes: Beide bleiben weg, geraten wird nicht"""
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    _device(live, "sw-1").name = "pf-1"
+    live.db.commit()
+    failed = _failed(live, "geraete", 1, 3)
+    assert "schon ein anderes Gerät aus NetBox" in failed["pf-1"]
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("name", ["R\u200b1", "R\u00ad1", "\u2060R1", "\uff321"])
+def test_name_only_looks_the_same(live: Live, name: str) -> None:
+    """Von Hand angelegt und in NetBox mit einem unsichtbaren Zeichen: kein zweites Rack"""
+    live.login(ALL)
+    kind = {"kind": "Switch", "units": 1.0}
+    live.db.add(Rack(room_id=live.rooms["Server"], name="R1", units=42))
+    live.db.add(RackDevice(name="sw-1", **kind))
+    live.db.commit()
+    live.netbox.data["racks"][0]["name"] = name
+    odd = "sw\u200b-1"
+    for row in live.netbox.data["devices"]:
+        if row["rack"]["id"] == 1:
+            row["rack"]["name"] = name
+    live.netbox.data["devices"][0]["name"] = odd
+    for row in live.netbox.data["interfaces"]:
+        if row["device"]["id"] == 1:
+            row["device"]["name"] = odd
+    live.take(live.fetch("geraete", 1))
+    assert live.count(Rack) == 1 and live.count(RackDevice) == 1
+    assert live.db.scalars(select(Rack)).one().netbox_id == 1
+
+
+@pytest.mark.db
+def test_similar_or_elsewhere_asks_first(live: Live) -> None:
+    """Gleicher Name in einem anderen Raum oder nur ähnlich: Hinweis statt stillem Doppel"""
+    live.login(ALL)
+    for room, name in (("Verteiler", "R1"), ("Verteiler", "R-2")):
+        live.db.add(Rack(room_id=live.rooms[room], name=name, units=42))
+    live.db.add(RackDevice(name="SW 1", kind="Switch", units=1.0))
+    live.db.commit()
+    _, preview = _preview(live, "geraete", 1, 2)
+    hints = {row["title"]: row["hints"] for row in preview["rows"] if row["hints"]}
+    assert any("steht schon ein Rack „R1“" in text for text in hints["R1 (Server)"])
+    assert any("steht schon ein Rack „R-2“" in text for text in hints["R2 (Verteiler)"])
+    assert "schon ein Gerät „SW 1“" in hints["sw-1"][0] and "sw-2" not in hints
+
+
+@pytest.mark.db
+def test_new_rack_goes_where_the_others_are(live: Live) -> None:
+    """Wo schon Racks aus NetBox stehen, ist der Raum für weitere gewählt"""
+    live.login(ALL)
+    live.netbox.data["racks"][0]["location"] = ref(9, "Anders")
+    live.netbox.data["racks"][1]["location"] = ref(9, "Anders")
+    place = {"Standort A / Anders": live.rooms["Verteiler"]}
+    live.take(live.fetch("racks", 1), rooms=place)
+    _, preview = _preview(live, "racks", 2)
+    assert preview["places"][0]["room_id"] is None
+    _, preview = _preview(live, "racks", 1, 2)
+    assert preview["places"] == [
+        {"key": "Standort A / Anders", "racks": 1, "room_id": place["Standort A / Anders"]}
+    ]
+
+
+@pytest.mark.db
+def test_renamed_before_the_numbers(live: Live) -> None:
+    """Vor dieser Version geholt und umbenannt: Geräte und Seriennummer verraten das Doppel"""
+    live.login(ALL)
+    live.take(live.fetch("standorte", 1))
+    live.db.execute(update(RackDevice).values(netbox_id=None))
+    live.db.execute(update(Rack).values(netbox_id=None))
+    live.db.execute(update(Rack).where(Rack.name == "R2").values(name="Schrank 2"))
+    _device(live, "sw-1").name = "Kern"
+    live.db.commit()
+    body, preview = _preview(live, "alles")
+    hints = {row["title"]: row["hints"] for row in preview["rows"] if row["hints"]}
+    assert "stehen hier schon im Rack „Schrank 2“" in hints["R2 (Verteiler)"][0]
+    # Sein Platz ist belegt, der Grund nennt trotzdem das Gerät, das es wohl ist
+    reasons = {row["title"]: row["reason"] for row in reversed(preview["rows"]) if row["reason"]}
+    assert "Kein Platz" in reasons["sw-1"] and "Gerät „Kern“" in reasons["sw-1"]
+    # Umgesetzte Geräte und Adressen, die ein anderes Gerät haben, sind nicht vorausgewählt
+    changed = [row for row in preview["rows"] if row["status"] == "geaendert"]
+    assert {row["title"] for row in changed} >= {"sw-2", "pf-2"}
+    assert all(row["held"] for row in changed)
+    _apply(live, body, preview)
+    assert live.count(Rack) == 2 and live.count(RackDevice) == 4
+
+
+@pytest.mark.db
+def test_new_rack_does_not_carry_changes(live: Live) -> None:
+    """Auch wenn das neue Rack gebraucht wird: Umsetzen und Seriennummer bleiben eine Frage"""
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    device = _device(live, "sw-1")
+    device.unit, device.serial = 5, "HIER"
+    live.db.commit()
+    row = live.netbox.data["devices"][0]
+    row["rack"], row["position"] = ref(2, "R2"), 10.0
+    body, preview = _preview(live, "geraete", 1, 2)
+    assert [row["title"] for row in preview["rows"] if row["held"]] == ["sw-1"]
+    _apply(live, body, preview)
+    assert _device(live, "sw-1").serial == "HIER" and _device(live, "sw-2").unit == 22
+
+
+@pytest.mark.db
+def test_place_freed_by_a_held_change(live: Live) -> None:
+    """Ein neues Gerät auf dem Platz eines umgezogenen kommt nur mit dessen Umzug"""
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    live.netbox.data["devices"][0]["position"] = 10.0
+    second = live.netbox.data["devices"][1]
+    second["rack"], second["position"] = ref(1, "R1"), 40.0
+    _, preview = _preview(live, "geraete", 1, 2)
+    rows = {row["title"]: row for row in preview["rows"] if row["table"] == "geraete"}
+    assert rows["sw-1"]["held"] and rows["sw-2"]["status"] == "neu"
+    assert rows["sw-1"]["key"] in rows["sw-2"]["needs"]
+
+
+@pytest.mark.db
+def test_model_keeps_its_size(live: Live) -> None:
+    """Ein neues Gerät setzt das berichtigte Modell nicht zurück und bekommt dessen Maße"""
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    live.db.execute(
+        update(RackModel).where(RackModel.name.ilike("%S-24")).values(units=2, half_depth=True)
+    )
+    live.db.commit()
+    body, preview = _preview(live, "geraete", 2)
+    assert not [row for row in preview["rows"] if row["table"] == "modelle"]
+    assert any("andere Maße" in note for file in preview["files"] for note in file["notes"])
+    _apply(live, body, preview)
+    assert _device(live, "sw-2").units == 2
+    # Ohne neues Gerät steht die Abweichung da, aber nicht vorausgewählt
+    _, preview = _preview(live, "geraete", 1)
+    assert [row["held"] for row in preview["rows"] if row["table"] == "modelle"] == [True]
+
+
+@pytest.mark.db
+def test_virtual_machine_with_the_name_of_a_device(live: Live) -> None:
+    """Adressen einer virtuellen Maschine bleiben bei ihr, gleich wie Geräte hier heißen"""
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    _device(live, "sw-1").name = "Switch A"
+    live.db.commit()
+    fetched = {file["name"]: file["data"] for file in live.fetch("geraete", 1)["files"]}
+    addresses = (
+        "IP Address;Status;Role;DNS Name;Description;Comments;Parent;Interface\r\n"
+        "10.0.0.30/24;Active;;;;;sw-1;ens3\r\n"
+        "10.0.0.31/24;Active;;;;;Switch A;eth0\r\n"
+        "10.0.0.32/24;Active;;;;;sw-1;eth0\r\n"
+    )
+    fetched["netbox_ip-adressen.csv"] = b64encode(addresses.encode()).decode()
+    files = [{"name": name, "data": data} for name, data in fetched.items()]
+    preview = live.post("/import/preview", {"files": files, "rooms": {}})
+    found = {
+        row["title"].split(" ")[0]: {entry["field"]: entry["after"] for entry in row["changes"]}
+        for row in preview["rows"]
+        if row["table"] == "ip-adressen"
+    }
+    assert found["10.0.0.30"]["Name"] == "sw-1" and not found["10.0.0.30"].get("Gerät")
+    assert not found["10.0.0.31"].get("Gerät")
+    assert found["10.0.0.32"]["Gerät"] == "Switch A"
+
+
+@pytest.mark.db
+def test_site_of_nets_from_known_racks(live: Live) -> None:
+    """Heißt der Standort in NetBox anders, verraten ihn auch schon übernommene Racks"""
+    live.login(ALL)
+    for row in (*live.netbox.data["racks"], *live.netbox.data["devices"]):
+        row["site"] = ref(1, "Anderswo")
+    live.take(live.fetch("racks", 1), rooms={"Anderswo / Server": live.rooms["Server"]})
+    racks = next(f for f in live.fetch("racks", 1)["files"] if f["name"] == "netbox_racks.csv")
+    nets = b64encode(b"Prefix;Status;Site\r\n10.9.0.0/24;Active;Anderswo\r\n").decode()
+    files = [
+        {"name": racks["name"], "data": racks["data"]},
+        {"name": "netbox_prefixes.csv", "data": nets},
+    ]
+    preview = live.post("/import/preview", {"files": files, "rooms": {}})
+    [row] = preview["rows"]
+    changes = {entry["field"]: entry["after"] for entry in row["changes"]}
+    assert changes["Standort"].startswith("Standort A")
+
+
+@pytest.mark.db
+def test_same_number_twice(live: Live) -> None:
+    live.login(ALL)
+    data = b"ID;Name;Site;Location;Height\r\n7;X1;Standort A;Server;42\r\n7;X2;Standort A;Server;42"
+    files = [{"name": "netbox_racks.csv", "data": b64encode(data).decode()}]
+    preview = live.post("/import/preview", {"files": files, "rooms": {}})
+    assert "Nummer 7 aus NetBox steht schon in Zeile 2" in preview["rows"][1]["reason"]
