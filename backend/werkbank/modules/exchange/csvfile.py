@@ -61,6 +61,12 @@ class CsvFile:
     name: str
     header: list[str]
     rows: list[tuple[int, list[str]]] = field(default_factory=list)
+    # Aus NetBox übersetzt (netbox.py): Name der Liste dort, Hinweise, Zeilen mit Grund, warum
+    # sie nicht gehen, und was an der ganzen Datei fehlt
+    origin: str = ""
+    notes: list[str] = field(default_factory=list)
+    problems: dict[int, str] = field(default_factory=dict)
+    error: str = ""
 
 
 def _decode(data: bytes) -> str:

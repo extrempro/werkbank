@@ -11,8 +11,11 @@ import {
   type Exchange,
   type ImportFile,
   type ImportResult,
+  type ImportRow,
+  type RoomChoice,
   type UploadFile,
 } from "./api";
+import { ImportPlaces } from "./ImportPlaces";
 import { ImportRows } from "./ImportRows";
 import { chosenRows, countText, errorCsv } from "./rows";
 
@@ -66,10 +69,16 @@ function FileSummary({
           <p className="field-error">{file.error}</p>
         ) : (
           <p className="small">
+            {file.origin && `Aus NetBox (${file.origin}): `}
             {title}, {file.rows} {file.rows === 1 ? "Zeile" : "Zeilen"}
             {file.unchanged > 0 && `, davon ${file.unchanged} unverändert`}
           </p>
         )}
+        {file.notes.map((note) => (
+          <p key={note} className="small">
+            {note}
+          </p>
+        ))}
         {file.ignored.length > 0 && (
           <p className="small dns-wrap">
             Diese Spalten liest die Werkbank nicht: {file.ignored.join(", ")}.
@@ -91,12 +100,15 @@ function FileSummary({
   );
 }
 
+const ready = (row: ImportRow) => row.status !== "fehler";
+
 const areaOf = (value: string) => (value ? Number(value) : null);
 
 /** Gewählte Dateien mit Vorschau: Jede Änderung an Dateien oder Bereich rechnet neu. */
 function usePreview(ownAreas: Exchange["own_areas"]) {
   const [files, setFiles] = useState<Chosen[]>([]);
   const [area, setArea] = useState(ownAreas.length === 1 ? String(ownAreas[0]?.id) : "");
+  const [rooms, setRooms] = useState<RoomChoice>({});
   const [result, setResult] = useState<ImportResult | null>(null);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [done, setDone] = useState<ImportResult | null>(null);
@@ -105,12 +117,20 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
   // Nur die Antwort auf die letzte Auswahl zählt
   const round = useRef(0);
 
-  const check = (next: Chosen[], nextArea: string) => {
+  /** Mit `nextRooms` bleibt die Vorschau stehen, bis die neue da ist, samt dem, was abgewählt ist */
+  const check = (next: Chosen[], nextArea: string, nextRooms?: RoomChoice) => {
+    const seen = new Set(
+      nextRooms && result ? result.rows.filter(ready).map((row) => row.key) : [],
+    );
+    const placed = nextRooms ?? rooms;
     round.current += 1;
     const mine = round.current;
     setFiles(next);
+    setRooms(placed);
     setDone(null);
-    setResult(null);
+    if (!nextRooms) {
+      setResult(null);
+    }
     setError(null);
     if (next.length === 0) {
       setBusy(false);
@@ -120,16 +140,22 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
     previewImport(
       next.map(({ name, data: content }) => ({ name, data: content })),
       areaOf(nextArea),
+      placed,
     )
       .then((answer) => {
         if (mine === round.current) {
           setResult(answer);
           // Was Excel verändert haben könnte, erst nach dem Ansehen
-          setOff(new Set(answer.rows.filter((row) => row.hints.length > 0).map((row) => row.key)));
+          const doubtful = answer.rows.filter((row) => row.hints.length > 0 && !seen.has(row.key));
+          setOff(
+            (current) =>
+              new Set([...(nextRooms ? current : []), ...doubtful.map((row) => row.key)]),
+          );
         }
       })
       .catch((problem: unknown) => {
         if (mine === round.current) {
+          setResult(null);
           setError(errorText(problem, "Die Dateien ließen sich nicht lesen."));
         }
       })
@@ -173,6 +199,7 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
     files,
     area,
     setArea,
+    rooms,
     result,
     off,
     done,
@@ -213,6 +240,7 @@ export function ImportPanel({
         return applyImport(
           files.map(({ name, data: content }) => ({ name, data: content })),
           areaOf(area),
+          preview.rooms,
           Object.fromEntries(picked.map((row) => [row.key, row.digest])),
         )
           .then((answer) => {
@@ -243,7 +271,7 @@ export function ImportPanel({
         <div className="field-wide">
           <FileDrop
             label="Dateien (.csv oder .zip, zusammen bis 10 MB)"
-            hint="Auch mehrere auf einmal: Die Werkbank erkennt an den Spalten, welche Liste es ist. Erst kommt eine Vorschau, geändert wird noch nichts."
+            hint="Eigene Listen und CSV-Dateien aus NetBox, auch mehrere auf einmal: Die Werkbank erkennt an den Spalten, welche Liste es ist. Erst kommt eine Vorschau, geändert wird noch nichts."
             accept=".csv,.txt,.zip,text/csv,application/zip"
             multiple
             disabled={busy}
@@ -304,6 +332,19 @@ export function ImportPanel({
               />
             ))}
           </ul>
+          {result && result.places.length > 0 && (
+            <ImportPlaces
+              places={result.places.map((place) => ({
+                ...place,
+                room_id:
+                  (Object.hasOwn(preview.rooms, place.key)
+                    ? preview.rooms[place.key]
+                    : place.room_id) || null,
+              }))}
+              rooms={result.rooms}
+              onChange={(key, room) => check(files, area, { ...preview.rooms, [key]: room })}
+            />
+          )}
           {shown.rows.length === 0 && shown.files.every((file) => !file.error) && (
             <p className="panel panel-empty">
               Es ändert sich nichts: Alles steht schon so in der Werkbank.

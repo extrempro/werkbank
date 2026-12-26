@@ -34,10 +34,13 @@ from werkbank.modules.exchange.csvfile import (
     write_zip,
 )
 from werkbank.modules.exchange.importer import TABLES, Source, run_import
+from werkbank.modules.exchange.netbox import PLACES_MAX, Place
+from werkbank.modules.exchange.racks import room_path
 from werkbank.modules.exchange.tables import ID_COLUMN, Context, Scope, Table
 from werkbank.modules.network.areas import access_of
+from werkbank.modules.network.ips import ID_MAX
 from werkbank.modules.network.subnets import READ_ROLES, Ref, _site_names
-from werkbank.modules.racks.common import RACK_ROLES, DbId, rack_access
+from werkbank.modules.racks.common import RACK_ROLES, DbId, rack_access, room_refs
 
 MODULE = "austausch"
 router = APIRouter(prefix="/api/austausch")
@@ -210,6 +213,10 @@ class ImportIn(BaseModel):
     files: list[FileIn] = Field(min_length=1, max_length=FILES_MAX)
     # Bereich für neue Einträge ohne Angabe
     area_id: DbId | None = None
+    # Orte aus NetBox mit ihrem Technikraum; 0: bewusst keiner
+    rooms: dict[Annotated[str, Field(max_length=300)], Annotated[int, Field(ge=0, le=ID_MAX)]] = (
+        Field(default_factory=dict, max_length=PLACES_MAX)
+    )
 
 
 class ApplyIn(ImportIn):
@@ -251,18 +258,32 @@ class FileOut(BaseModel):
     header: list[str]
     # Spalten, die der Import nicht kennt
     ignored: list[str]
+    # Aus NetBox: Name der Liste dort, sonst leer
+    origin: str
+    notes: list[str]
     rows: int
     unchanged: int
     error: str
+
+
+class PlaceOut(BaseModel):
+    """Ort in NetBox und der Technikraum dazu"""
+
+    key: str
+    racks: int
+    room_id: int | None
 
 
 class ImportOut(BaseModel):
     files: list[FileOut]
     # Alles außer unverändert
     rows: list[RowOut]
+    places: list[PlaceOut]
+    # Technikräume zur Auswahl, nur wenn es Orte zuzuordnen gibt
+    rooms: list[Ref]
 
 
-def _import_out(sources: list[Source]) -> ImportOut:
+def _import_out(sources: list[Source], places: list[Place], db: Session) -> ImportOut:
     return ImportOut(
         files=[
             FileOut(
@@ -270,8 +291,12 @@ def _import_out(sources: list[Source]) -> ImportOut:
                 table=source.table.key if source.table else None,
                 header=source.header,
                 ignored=source.ignored,
+                origin=source.origin,
+                notes=source.notes,
                 rows=len(source.rows),
-                unchanged=sum(row.status == "unveraendert" for row in source.rows),
+                unchanged=0
+                if source.error
+                else sum(row.status == "unveraendert" for row in source.rows),
                 error=source.error,
             )
             for source in sources
@@ -300,6 +325,10 @@ def _import_out(sources: list[Source]) -> ImportOut:
             for row in source.rows
             if row.status != "unveraendert"
         ],
+        places=[PlaceOut(key=row.key, racks=row.racks, room_id=row.room_id) for row in places],
+        rooms=[Ref(id=room.id, name=room_path(room)) for room in room_refs(db).values()]
+        if places
+        else [],
     )
 
 
@@ -345,14 +374,16 @@ def _parse[T: ImportIn](model: type[T], data: bytes) -> T:
 
 
 def _counts(sources: list[Source]) -> dict[str, dict[str, int]]:
-    return {
-        source.table.key: {
-            status: sum(row.status == status for row in source.rows)
-            for status in ("neu", "geaendert", "fehler")
-        }
-        for source in sources
-        if source.table is not None and not source.error
-    }
+    """Zahlen je Liste, auch wenn mehrere Dateien dazu gehören"""
+    out: dict[str, dict[str, int]] = {}
+    for source in sources:
+        if source.table is None or source.error:
+            continue
+        counts = out.setdefault(source.table.key, {"neu": 0, "geaendert": 0, "fehler": 0})
+        for row in source.rows:
+            if row.status in counts:
+                counts[row.status] += 1
+    return out
 
 
 def _run(request: Request, user: CurrentUser, db: Session, body: ImportIn) -> ImportOut:
@@ -366,9 +397,12 @@ def _run(request: Request, user: CurrentUser, db: Session, body: ImportIn) -> Im
     db.rollback()
     expected = body.rows if isinstance(body, ApplyIn) else None
     sources: list[Source] = []
+    places: list[Place] = []
     started = monotonic()
     try:
-        sources = run_import(engine, request, user, _files(body), body.area_id, expected, record)
+        sources, places = run_import(
+            engine, request, user, _files(body), body.area_id, body.rooms, expected, record
+        )
     except CsvError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except OperationalError as exc:
@@ -383,7 +417,7 @@ def _run(request: Request, user: CurrentUser, db: Session, body: ImportIn) -> Im
             details: dict[str, object] = {"listen": _counts(sources), "sekunden": seconds}
             _audit(db, request, user, "austausch.geprueft", details)
             db.commit()
-    return _import_out(sources)
+    return _import_out(sources, places, db)
 
 
 @router.post("/import/preview")

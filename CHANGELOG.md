@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.336.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Import und Export:** liest auch CSV-Dateien aus NetBox (`modules/exchange/netbox.py`): Prefixe, IP-Adressen, Racks, Gerätetypen, Geräte, Schnittstellen, Front-, Rück-, Strom-, Steckdosen- und Konsolenanschlüsse, Kabel sowie Zonen und Einträge des DNS-Plugins, mit englischen oder deutschen Überschriften. Danach gelten Vorschau, Rechte und Prüfungen wie bei eigenen Dateien.
+- „Orte aus NetBox“ in der Vorschau: je Standort und Lokation den Technikraum wählen; gleiche Namen sind vorgeschlagen.
+- Kabel zwischen Rückanschlüssen werden zu Strecken zwischen Patchfeldern. Was NetBox beim Export kürzt oder was die Werkbank nicht kennt, steht als Fehlerzeile oder Hinweis dabei. Kabel und Anschlüsse werden nur eindeutig zugeordnet; leere Angaben aus NetBox leeren keine vorhandenen Werte.
+
+### Behoben
+
+- Import: Ohne Kennung darf eine Pflichtangabe leer sein, wenn es den Eintrag schon gibt; der alte Wert bleibt.
+- Audit-Log des Imports zählt alle Dateien einer Liste.
+
 ## [0.335.0] – 2026-12-26
 
 ### Hinzugefügt

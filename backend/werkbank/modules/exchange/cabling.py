@@ -49,12 +49,13 @@ POE = {"liefert": "liefert", "braucht": "braucht"}
 
 def split_port(name: str) -> tuple[str, int]:
     """„SFP 1“ → („SFP“, 1); „5“ → („“, 5)"""
-    found = re.fullmatch(r"(.*?)\s*([0-9]{1,3})", name)
-    if found is None or not 1 <= int(found[2]) <= PORTS_MAX:
+    found = re.search(r"[0-9]{1,3}$", name)
+    if found is None or not 1 <= int(found[0]) <= PORTS_MAX:
         raise RowError(f"„{name[:40]}“ ist kein Anschluss. So geht es: 5 oder SFP 1.")
-    prefix = found[1].strip()
+    prefix = name[: found.start()].strip()
+    number_text = found[0]
     return "" if prefix.casefold() == "anschluss" else line(prefix, 20, "Die Bezeichnung"), int(
-        found[2]
+        number_text
     )
 
 

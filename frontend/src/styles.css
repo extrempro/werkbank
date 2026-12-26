@@ -28214,6 +28214,16 @@ button.port-tile:hover {
   margin-top: var(--abstand-3);
 }
 
+.exchange-places {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-3);
+}
+
+.exchange-places h3 {
+  margin: 0;
+}
+
 .exchange-column-list {
   display: grid;
   gap: var(--abstand-2);

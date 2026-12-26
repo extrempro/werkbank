@@ -127,6 +127,70 @@ test("Listen als CSV exportieren, einlesen, Vorschau, übernehmen", async ({
   await cleanUp(page, tag);
 });
 
+test("Dateien aus NetBox: Listen erkennen, Orte zuordnen", async ({
+  page,
+}, info) => {
+  await loginAs(
+    page,
+    [...NETZ, "Racks.Reader", "Racks.Editor", "Racks.Admin"],
+    "Nele Netzbox",
+  );
+  // Räume anlegen darf nur der IT-Bestand; hier genügt eine Antwort des Servers mit zwei Räumen
+  await page.route("**/api/austausch/import/preview", async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as {
+      places: { key: string; room_id: number | null }[];
+      rooms: { id: number; name: string }[];
+    };
+    body.rooms = [
+      { id: 900001, name: "Gebäude A > Server" },
+      { id: 900002, name: "Gebäude A > Verteiler" },
+    ];
+    await route.fulfill({ response: answer, json: body });
+  });
+  await page.goto("/bestand/import-export?reiter=import");
+  const tag = info.project.name;
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles([
+      csv(
+        "netbox_racks.csv",
+        "Name,Site,Location,Status,Height",
+        `R1-${tag},Standort A,Server-${tag},Active,42U`,
+      ),
+      csv(
+        "netbox_prefixes.csv",
+        "Prefix,Status,VLAN,Description",
+        "10.250.0.0/16,Container,,Alles",
+        "10.250.1.0/24,Active,Server (10),Server",
+      ),
+      csv("netbox_sites.csv", "Name,Slug", "Standort A,a"),
+    ]);
+  await expect(
+    page.getByRole("heading", { name: "Orte aus NetBox" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Aus NetBox \(Racks\): Racks, 1 Zeile/),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/1 übergeordnetes Netz ausgelassen/),
+  ).toBeVisible();
+  await expect(page.getByText(/übernimmt die Werkbank nicht/)).toBeVisible();
+  await expect(page.getByText(/1 Ort hat noch keinen Raum/)).toBeVisible();
+  await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+  const sent = page.waitForRequest("**/api/austausch/import/preview");
+  await page
+    .getByRole("group", { name: `Standort A / Server-${tag}` })
+    .getByRole("radio", { name: "Gebäude A > Server" })
+    .check();
+  expect(((await sent).postDataJSON() as { rooms: unknown }).rooms).toEqual({
+    [`Standort A / Server-${tag}`]: 900001,
+  });
+  await expect(page.getByText(/noch keinen Raum/)).toBeHidden();
+  await expect(page.getByText("Wird gerechnet …")).toBeHidden();
+});
+
 test("Mit Leserecht nur exportieren", async ({ page }) => {
   await loginAs(page, ["Racks.Reader"], "Lia Lesen");
   await page.goto("/bestand/import-export?reiter=import");

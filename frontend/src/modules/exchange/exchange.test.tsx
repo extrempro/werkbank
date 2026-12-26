@@ -28,6 +28,8 @@ const file: ImportFile = {
   rows: 5,
   unchanged: 1,
   error: "",
+  origin: "",
+  notes: [],
 };
 const data: Exchange = {
   tables: [
@@ -65,6 +67,8 @@ const preview: ImportResult = {
     row("d", { hints: ["Sieht aus wie ein Datum."] }),
     row("e", { status: "fehler", reason: "Den Raum gibt es nicht.", cells: ["", "=1+1"] }),
   ],
+  places: [],
+  rooms: [],
 };
 
 describe("chosenRows", () => {
@@ -104,10 +108,12 @@ it("zählt neu und geändert", () => {
 describe("ExchangePage", () => {
   const requests: { url: string; body: Record<string, unknown> }[] = [];
   let answer: Exchange = data;
+  let found: ImportResult = preview;
 
   beforeEach(() => {
     requests.length = 0;
     answer = data;
+    found = preview;
     window.history.replaceState({}, "", "/bestand/import-export");
     URL.createObjectURL = vi.fn(() => "blob:x");
     URL.revokeObjectURL = vi.fn();
@@ -118,9 +124,9 @@ describe("ExchangePage", () => {
           requests.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
         }
         const reply = url.endsWith("/preview")
-          ? preview
+          ? found
           : url.endsWith("/apply")
-            ? { files: [file], rows: preview.rows.slice(2, 3) }
+            ? { ...preview, rows: preview.rows.slice(2, 3) }
             : answer;
         return Promise.resolve(new Response(JSON.stringify(reply), { status: 200 }));
       }),
@@ -159,6 +165,7 @@ describe("ExchangePage", () => {
     expect(requests[0]?.body).toEqual({
       files: [{ name: "racks.csv", data: btoa("Name\nA") }],
       area_id: 1,
+      rooms: {},
     });
     expect(screen.getByText(/liest die Werkbank nicht: Farbe/)).toBeTruthy();
     const line = (name: string) => screen.getByRole("row", { name: new RegExp(name) });
@@ -176,6 +183,53 @@ describe("ExchangePage", () => {
     expect(requests.at(-1)?.body).toMatchObject({ rows: { c: "d-c" }, area_id: 1 });
     expect(screen.getByText("Übernommen: 1 geändert.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /übernehmen$/ })).toBeNull();
+  });
+
+  it("ordnet Orte aus NetBox den Räumen zu und rechnet damit neu", async () => {
+    found = {
+      files: [{ ...file, origin: "Racks", notes: ["1 Rack ausgelassen."], ignored: [] }],
+      rows: preview.rows.slice(0, 1),
+      places: [
+        { key: "Standort A / Keller", racks: 2, room_id: null },
+        { key: "Standort A / Server", racks: 1, room_id: 5 },
+      ],
+      rooms: [
+        { id: 4, name: "Gebäude A > Keller" },
+        { id: 5, name: "Gebäude A > Server" },
+      ],
+    };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    const { container } = render(<ExchangePage />);
+    await screen.findByRole("tab", { name: "Importieren" });
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File(["Name\nA"], "netbox_racks.csv")] } });
+    await screen.findByRole("heading", { name: "Orte aus NetBox" });
+    expect(screen.getByText(/Aus NetBox \(Racks\): Racks, 5 Zeilen/)).toBeTruthy();
+    expect(screen.getByText("1 Rack ausgelassen.")).toBeTruthy();
+    expect(screen.getByText(/1 Ort hat noch keinen Raum/)).toBeTruthy();
+    const place = (name: string) => within(screen.getByRole("group", { name: new RegExp(name) }));
+    const room = (name: string, option: string) =>
+      place(name).getByRole<HTMLInputElement>("radio", { name: option });
+    expect(room("Server", "Gebäude A > Server").checked).toBe(true);
+    fireEvent.click(room("Keller", "Gebäude A > Keller"));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]?.body).toMatchObject({ rooms: { "Standort A / Keller": 4 } });
+    // Die Vorschau bleibt stehen, die Wahl steht sofort da
+    expect(room("Keller", "Gebäude A > Keller").checked).toBe(true);
+    fireEvent.click(room("Server", "Keiner"));
+    await waitFor(() => expect(requests).toHaveLength(3));
+    expect(requests[2]?.body).toMatchObject({
+      rooms: { "Standort A / Keller": 4, "Standort A / Server": 0 },
+    });
+    const apply = screen.getByRole<HTMLButtonElement>("button", { name: "1 Zeile übernehmen" });
+    await waitFor(() => expect(apply.disabled).toBe(false));
+    fireEvent.click(apply);
+    fireEvent.click(await screen.findByRole("button", { name: "Übernehmen" }));
+    await waitFor(() => expect(requests).toHaveLength(4));
+    expect(requests[3]?.body).toMatchObject({
+      rows: { a: "d-a" },
+      rooms: { "Standort A / Server": 0 },
+    });
   });
 
   it("erklärt, warum das Importieren mit Leserecht nicht geht", async () => {

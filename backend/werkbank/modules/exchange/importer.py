@@ -27,6 +27,7 @@ from werkbank.core.locks import WAIT_SECONDS, advisory_lock
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.exchange.cabling import RACK_TABLES
 from werkbank.modules.exchange.csvfile import ROWS_MAX, CsvError, CsvFile
+from werkbank.modules.exchange.netbox import Place, translate
 from werkbank.modules.exchange.netz import NETZ_TABLES
 from werkbank.modules.exchange.tables import (
     ID_COLUMN,
@@ -73,6 +74,9 @@ class Row:
     cells: list[str]
     values: Values
     ident: str
+    # Woran der Eintrag zu erkennen ist, z. B. Raum und Rack. Nicht die Kennung: Entsteht er erst
+    # beim Import, hat er in der Vorschau eine andere als beim Übernehmen
+    target: str = ""
     status: Status = "unveraendert"
     title: str = ""
     changes: list[Change] = field(default_factory=list)
@@ -86,7 +90,7 @@ class Row:
     @property
     def digest(self) -> str:
         changes = [[change.field, change.before, change.after] for change in self.changes]
-        text = json.dumps([self.table.key, self.line, self.status, changes])
+        text = json.dumps([self.table.key, self.line, self.status, self.target, changes])
         return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
@@ -98,6 +102,9 @@ class Source:
     table: Table | None = None
     header: list[str] = field(default_factory=list)
     ignored: list[str] = field(default_factory=list)
+    # Bei Dateien aus NetBox: Name der Liste dort und Hinweise zum Übersetzen
+    origin: str = ""
+    notes: list[str] = field(default_factory=list)
     rows: list[Row] = field(default_factory=list)
     error: str = ""
 
@@ -117,7 +124,15 @@ def table_for(header: list[str]) -> Table | None:
 
 
 def source_of(file: CsvFile, number: int) -> Source:
-    source = Source(name=file.name, header=file.header)
+    source = Source(
+        name=file.name,
+        header=file.header,
+        origin=file.origin,
+        notes=file.notes,
+        error=file.error,
+    )
+    if source.error:
+        return source
     folded = [name.casefold() for name in file.header]
     if twice := next((name for name in folded if name and folded.count(name) > 1), None):
         source.error = f"Die Spalte „{twice[:40]}“ gibt es doppelt."
@@ -125,7 +140,9 @@ def source_of(file: CsvFile, number: int) -> Source:
     table = table_for(file.header)
     if table is None:
         source.error = (
-            "Die Spalten passen zu keiner Liste. Nimm eine leere Vorlage oder einen Export."
+            "Diese Liste aus NetBox übernimmt die Werkbank nicht. Welche gehen, steht im Handbuch."
+            if file.name.casefold().startswith("netbox_")
+            else "Die Spalten passen zu keiner Liste. Nimm eine leere Vorlage oder einen Export."
         )
         return source
     source.table = table
@@ -145,13 +162,19 @@ def source_of(file: CsvFile, number: int) -> Source:
             table=table,
             line=line,
             cells=cells,
+            # Was in NetBox leer ist, leert in der Werkbank nichts
             values={
-                column.name: padded[index] for index, column in known.items() if not column.info
+                column.name: padded[index]
+                for index, column in known.items()
+                if not column.info and (padded[index] or not file.origin)
             },
             ident=padded[ident_at] if ident_at is not None else "",
         )
         if len(cells) > len(file.header) and any(cells[len(file.header) :]):
             row.fail("Die Zeile hat mehr Werte als die Datei Spalten.")
+        if problem := file.problems.get(line):
+            row.title = next((text for text in cells if text), "")[:120]
+            row.fail(problem)
         source.rows.append(row)
     return source
 
@@ -292,11 +315,16 @@ class Run:
             same = before is not None and before[column.name] == text
             values[column.name] = text if same else table.clean(ctx, column.name, text)
         if before is None:
-            for column in table.columns:
-                if column.required and not values.get(column.name):
-                    raise RowError(f"„{column.name}“ fehlt.")
-            entry_id = ctx.find(table, table.key_of(values))
+            missing = [
+                name for name in table_names(table) if name in table.required - values.keys()
+            ]
+            try:
+                entry_id = ctx.find(table, table.key_of(values))
+            except KeyError:
+                entry_id = None
             before = entries.get(entry_id) if entry_id is not None else None
+            if before is None and missing:
+                raise RowError(f"„{missing[0]}“ fehlt.")
         item = Item(id=entry_id if before is not None else None, values=values, before=before)
         table.prepare(ctx, item)
         if item.before is not None:
@@ -340,6 +368,7 @@ class Run:
         row.reason = ""
         row.ident = "" if item.id is None else table.ident(entry_id)
         row.title = table.title_of(after)
+        row.target = str(table.key_of(after))
         row.changes = [
             Change(column.name, before.get(column.name, ""), after[column.name])
             for column in table.columns
@@ -366,13 +395,14 @@ def run_import(
     user: CurrentUser,
     files: list[CsvFile],
     area_id: int | None,
+    rooms: dict[str, int],
     expected: dict[str, str] | None,
     record: Callable[[Session, list[Source]], None],
-) -> list[Source]:
+) -> tuple[list[Source], list[Place]]:
     """Rechnet alles durch. Ohne `expected` ist es die Vorschau und nichts bleibt; sonst werden
-    genau diese Zeilen übernommen, und `record` schreibt den Eintrag ins Audit-Log."""
-    sources = [source_of(file, number) for number, file in enumerate(files)]
-    if sum(len(source.rows) for source in sources) > ROWS_MAX:
+    genau diese Zeilen übernommen, und `record` schreibt den Eintrag ins Audit-Log. `rooms` ordnet
+    Orten aus NetBox einen Technikraum zu."""
+    if sum(len(file.rows) for file in files) > ROWS_MAX:
         raise CsvError(f"Zusammen sind es mehr als {ROWS_MAX} Zeilen. Teil die Dateien auf.")
     # Im Verlauf steht damit bei jedem Eintrag, dass er aus einem Import kommt
     writer = replace(user, display_name=f"{user.display_name[:180]} (Import)")
@@ -384,6 +414,16 @@ def run_import(
         Session(bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False) as db,
     ):
         ctx = Context(db=db, request=request, user=writer, area_id=area_id)
+        found = translate(ctx, files, rooms)
+        if sum(len(file.rows) for file in found.files) > ROWS_MAX:
+            raise CsvError(f"Daraus werden mehr als {ROWS_MAX} Zeilen. Teil die Dateien auf.")
+        # Gelesen ohne die Sperren weiter unten: Für das Rechnen zählt nur, was danach gilt
+        db.expunge_all()
+        ctx.keys.clear()
+        ctx.former.clear()
+        ctx.needs.clear()
+        ctx.cache.clear()
+        sources = [source_of(file, number) for number, file in enumerate(found.files)]
         for source in sources:
             if source.table is not None and not source.table.may_import(ctx):
                 source.error = f"Für „{source.table.title}“ fehlt dir das Recht zum Pflegen."
@@ -402,7 +442,7 @@ def run_import(
             record(db, sources)
             db.commit()
             outer.commit()
-    return sources
+    return sources, found.places
 
 
 def _lock(db: Session, tables: set[str]) -> None:

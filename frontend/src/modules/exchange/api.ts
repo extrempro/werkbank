@@ -75,11 +75,25 @@ export interface ImportFile {
   rows: number;
   unchanged: number;
   error: string;
+  /** Aus NetBox: Name der Liste dort, sonst leer */
+  origin: string;
+  /** Was beim Übersetzen aus NetBox wegblieb oder geschätzt ist */
+  notes: string[];
+}
+
+/** Ort in NetBox und der Technikraum der Werkbank dazu */
+export interface ImportPlace {
+  key: string;
+  racks: number;
+  room_id: number | null;
 }
 
 export interface ImportResult {
   files: ImportFile[];
   rows: ImportRow[];
+  /** nur bei Racks aus NetBox */
+  places: ImportPlace[];
+  rooms: Ref[];
 }
 
 export interface UploadFile {
@@ -93,11 +107,19 @@ export const fetchExchange = () => getJson<Exchange>("/api/austausch");
 export const exportTables = (body: ExportRequest, filename: string) =>
   downloadFile("/api/austausch/export", body, filename);
 
-export const previewImport = (files: UploadFile[], area_id: number | null) =>
-  postJson<ImportResult>("/api/austausch/import/preview", { files, area_id }, { quiet: true });
+/** Gewählter Technikraum je Ort aus NetBox; 0: bewusst keiner */
+export type RoomChoice = Record<string, number>;
+
+export const previewImport = (files: UploadFile[], area_id: number | null, rooms: RoomChoice) =>
+  postJson<ImportResult>(
+    "/api/austausch/import/preview",
+    { files, area_id, rooms },
+    { quiet: true },
+  );
 
 export const applyImport = (
   files: UploadFile[],
   area_id: number | null,
+  rooms: RoomChoice,
   rows: Record<string, string>,
-) => postJson<ImportResult>("/api/austausch/import/apply", { files, area_id, rows });
+) => postJson<ImportResult>("/api/austausch/import/apply", { files, area_id, rooms, rows });
