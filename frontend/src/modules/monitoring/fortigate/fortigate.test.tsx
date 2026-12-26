@@ -89,6 +89,7 @@ const policy: FgPolicy = {
   device: "fw-edge",
   id: 7,
   position: 3,
+  group: "",
   name: "Fernwartung Altsystem",
   status: true,
   srcintf: ["wan1"],
