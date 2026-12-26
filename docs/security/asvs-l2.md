@@ -751,6 +751,19 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.337.0: zuständige Abteilung und Racknamen)
+
+Neu: Zuständig für Netze, Racks und Geräte ist eine Abteilung statt einer Stelle; neue Racks bekommen einen Namen vorgeschlagen, das Präfix steht in den Nummernkreisen. Berührte sicherheitskritische Pfade: Migration 0174, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und Bereich gegen eine Testinstanz mit erfundenen Daten.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P300 | Eine vor dem Update geöffnete Seite hätte beim Speichern die zuständige Abteilung ohne Meldung herausgenommen (V2.2). | niedrig | ✅ vor dem Merge behoben: solche Anfragen lehnt der Server mit Hinweis ab, die Mehrfachaktion hat einen neuen Namen; `test_department_is_responsible` |
+| P301 | Gleichzeitiges Ändern von Abteilungen, Stellen und Nummernkreisen und Namen mit „ß“ konnten mit Serverfehler enden; Daten blieben heil (V2.3, V16.5). | niedrig | ✅ behoben: Zeilen werden festgehalten, Namen vergleicht die Datenbank; `test_department_is_responsible` |
+| P302 | Endet ein Präfix für Racks mit einer Ziffer, war die nächste Nummer nicht eindeutig (V2.2). | Info | ✅ vor dem Merge behoben: solche Präfixe werden abgelehnt; `test_suggested_rack_names` |
+| P303 | Wer den IT-Bestand liest, sieht in den Nummernkreisen die nächste Racknummer, auch ohne das Recht „Racks & Kabel“. | Info | so belassen: nur eine Zahl, keine Racks |
+
+Ohne Fund geprüft: Die Abteilung gibt keine Rechte; Pflege fremder Bereiche einzeln und mehrfach, Namen von Personen ohne Konto an älteren Einträgen, CSRF, HTML in Namen von Abteilungen, Platzhalter im Präfix, Formeln im Excel-Export, Löschen von Abteilungen und Stellen während einer Zuweisung, Übernahme der Daten in der Migration.
+
 ## Nachprüfung vom 26.12.2026 (0.336.0: CSV-Dateien aus NetBox)
 
 Neu: Der Import nimmt CSV-Dateien aus NetBox an, übersetzt sie in die eigenen Listen und lässt Orte den Technikräumen zuordnen. Berührte sicherheitskritische Pfade: nur Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen je Rolle und Bereich und im Browser gegen eine Testinstanz mit erfundenen Daten.

@@ -14,6 +14,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
+import { DepartmentField } from "./Responsible";
 import {
   applyFirewallNets,
   createHost,
@@ -21,7 +22,6 @@ import {
   fetchFirewallNets,
   HOST_KINDS,
   searchHardware,
-  searchPositions,
   updateHost,
   updateSubnet,
   type ChoiceItem,
@@ -32,6 +32,7 @@ import {
   type Placement,
   type Ref,
   type Subnet,
+  type SubnetResponsible,
   type SubnetDetail,
 } from "./subnetsApi";
 
@@ -62,12 +63,15 @@ export interface PlaceOptions {
   /** Netz ohne Bereich erlaubt */
   withoutArea: boolean;
   sites: Ref[];
+  departments: Ref[];
 }
 
 export interface PlaceState {
   area: string;
   site: string;
-  position: ChoiceItem | null;
+  department: string;
+  /** Bisher Zuständige (ältere Einträge: eine Stelle) */
+  former: SubnetResponsible | null;
 }
 
 export function placeOf(subnet: Subnet | null, options: PlaceOptions): PlaceState {
@@ -79,13 +83,8 @@ export function placeOf(subnet: Subnet | null, options: PlaceOptions): PlaceStat
         ? String(only.id)
         : "",
     site: subnet?.site ? String(subnet.site.id) : "",
-    position: subnet?.responsible
-      ? {
-          id: subnet.responsible.position_id,
-          label: subnet.responsible.position,
-          detail: subnet.responsible.name || "unbesetzt",
-        }
-      : null,
+    department: String(subnet?.responsible?.department?.id ?? ""),
+    former: subnet?.responsible ?? null,
   };
 }
 
@@ -93,7 +92,7 @@ export function placementOf(place: PlaceState): Placement {
   return {
     area_id: place.area ? Number(place.area) : null,
     site_id: place.site ? Number(place.site) : null,
-    position_id: place.position?.id ?? null,
+    department_id: place.department ? Number(place.department) : null,
   };
 }
 
@@ -102,34 +101,6 @@ export function placeProblems(place: PlaceState, options: PlaceOptions): Problem
   return !place.area && !options.withoutArea
     ? [{ id: "netz-bereich", label: "Bereich", text: "Wähl einen deiner Bereiche." }]
     : [];
-}
-
-/** Zuständige Stelle wählen; gesucht wird erst ab zwei Zeichen. */
-export function PositionField({
-  value,
-  onChange,
-  label = "Zuständig (freiwillig)",
-  search = searchPositions,
-}: {
-  value: ChoiceItem | null;
-  onChange: (value: ChoiceItem | null) => void;
-  label?: string;
-  search?: typeof searchPositions;
-}) {
-  return (
-    <div className="field-wide">
-      <ComboField<ChoiceItem>
-        label={label}
-        value={value}
-        onChange={onChange}
-        search={search}
-        minLength={2}
-        placeholder="Stelle oder Person …"
-        hint="Zuständig ist die Stelle. Wechselt die Person, bleibt der Eintrag richtig."
-        nothingFound={() => "Keine Stelle gefunden."}
-      />
-    </div>
-  );
 }
 
 /** Bereich, Standort und Zuständige; bei einer Liste gelten sie für alle Zeilen. */
@@ -173,9 +144,11 @@ export function PlaceFields({
           onChange={(site) => onChange({ ...place, site })}
         />
       )}
-      <PositionField
-        value={place.position}
-        onChange={(position) => onChange({ ...place, position })}
+      <DepartmentField
+        value={place.department}
+        departments={options.departments}
+        former={place.former}
+        onChange={(department) => onChange({ ...place, department })}
       />
     </>
   );

@@ -1,11 +1,9 @@
 import type { ReactNode } from "react";
-import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
 import { Field, problemFor, type Problem } from "../../components/Field";
-import { PersonName } from "../../components/PersonName";
-import { PositionField } from "../network/SubnetForms";
-import type { ChoiceItem, Ref, SubnetResponsible } from "../network/subnetsApi";
-import { ROOM_KINDS, searchPositions, UNITS_MAX, type Rights, type TechRoom } from "./api";
+import { DepartmentField } from "../network/Responsible";
+import type { Ref, SubnetResponsible } from "../network/subnetsApi";
+import { ROOM_KINDS, UNITS_MAX, type Rights, type TechRoom } from "./api";
 
 export const racks = (count: number) => (count === 1 ? "1 Rack" : `${count} Racks`);
 export const geraete = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
@@ -15,31 +13,6 @@ export const roomPlace = (room: TechRoom) => `${room.site} › ${room.section} �
 export const portTitle = (device: string, port: string) =>
   [device, /^\d+$/.test(port) ? `Anschluss ${port}` : port].filter(Boolean).join(", ");
 export const roomLabel = (room: TechRoom) => `${ROOM_KINDS[room.kind]} ${room.name}`;
-
-/** Zuständige Stelle mit Person, in Listen ohne eigenen Link. */
-export function Responsible({
-  value,
-  links = false,
-}: {
-  value: SubnetResponsible | null;
-  links?: boolean;
-}) {
-  if (!value) {
-    return <span className="budget-muted">–</span>;
-  }
-  return (
-    <>
-      {value.name ? (
-        <PersonName name={value.name} oid={value.oid} link={links} />
-      ) : (
-        <span className="budget-muted">unbesetzt</span>
-      )}
-      <div className="cell-sub">
-        {links && value.link ? <Link to={value.link}>{value.position}</Link> : value.position}
-      </div>
-    </>
-  );
-}
 
 export function Hints({ hints }: { hints: readonly string[] }) {
   return hints.length === 0 ? null : (
@@ -55,7 +28,9 @@ export function Hints({ hints }: { hints: readonly string[] }) {
 
 export interface Owner {
   area: string;
-  position: ChoiceItem | null;
+  department: string;
+  /** Bisher Zuständige (ältere Einträge: eine Stelle) */
+  former: SubnetResponsible | null;
 }
 
 export function ownerOf(
@@ -69,19 +44,14 @@ export function ownerOf(
       : only && rights.own_areas.length === 1
         ? String(only.id)
         : "",
-    position: entry?.responsible
-      ? {
-          id: entry.responsible.position_id,
-          label: entry.responsible.position,
-          detail: entry.responsible.name || "unbesetzt",
-        }
-      : null,
+    department: String(entry?.responsible?.department?.id ?? ""),
+    former: entry?.responsible ?? null,
   };
 }
 
 export const ownerInput = (owner: Owner) => ({
   area_id: owner.area ? Number(owner.area) : null,
-  position_id: owner.position?.id ?? null,
+  department_id: owner.department ? Number(owner.department) : null,
 });
 
 export function ownerProblems(owner: Owner, rights: Rights): Problem[] {
@@ -90,7 +60,7 @@ export function ownerProblems(owner: Owner, rights: Rights): Problem[] {
     : [];
 }
 
-/** Bereich und zuständige Stelle von Rack oder Gerät. */
+/** Bereich und zuständige Abteilung von Rack oder Gerät. */
 export function OwnerFields({
   owner,
   rights,
@@ -119,10 +89,11 @@ export function OwnerFields({
           onChange={(area) => onChange({ ...owner, area })}
         />
       )}
-      <PositionField
-        value={owner.position}
-        search={searchPositions}
-        onChange={(position) => onChange({ ...owner, position })}
+      <DepartmentField
+        value={owner.department}
+        departments={rights.departments}
+        former={owner.former}
+        onChange={(department) => onChange({ ...owner, department })}
       />
     </>
   );

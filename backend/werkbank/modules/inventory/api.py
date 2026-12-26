@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from werkbank.core.audit import write_audit
 from werkbank.core.bulk import MAX_DB_ID
@@ -1294,6 +1294,15 @@ def reactivate_hardware(
 # --- Stammdaten ------------------------------------------------------------------------------
 
 
+def _responsible_columns() -> list[InstrumentedAttribute[int | None]]:
+    """Wo eine Abteilung für Netze, Racks und Geräte zuständig ist"""
+    # Spät importiert: Netz und Racks hängen selbst am IT-Bestand
+    from werkbank.modules.network.models import NetSubnet
+    from werkbank.modules.racks.models import Rack, RackDevice
+
+    return [NetSubnet.department_id, Rack.department_id, RackDevice.department_id]
+
+
 def master_data(db: Session) -> MasterDataOut:
     kind_use = dict(
         db.execute(
@@ -1328,6 +1337,12 @@ def master_data(db: Session) -> MasterDataOut:
         .group_by(InventoryWorkplace.department_id)
     ).all():
         department_use[department_id] = department_use.get(department_id, 0) + count
+    # Zuständig für Netze, Racks und Geräte
+    for column in _responsible_columns():
+        for department_id, count in db.execute(
+            select(column, func.count()).where(column.is_not(None)).group_by(column)
+        ).all():
+            department_use[department_id] = department_use.get(department_id, 0) + count
     purpose_use = dict(
         db.execute(
             select(InventoryWorkplace.purpose_id, func.count())
@@ -1439,7 +1454,7 @@ NamedTable = (
 
 
 def _name_free(db: Session, model: NamedTable, name: str, own_id: int | None) -> None:
-    query = select(model).where(func.lower(model.name) == name.casefold())
+    query = select(model).where(func.lower(model.name) == func.lower(name))
     if own_id is not None:
         query = query.where(model.id != own_id)
     if db.scalars(query.limit(1)).first() is not None:
@@ -1618,7 +1633,7 @@ def create_model(
 
 def _model_name_free(db: Session, maker_id: int, name: str, own_id: int | None) -> None:
     query = select(InventoryModel).where(
-        InventoryModel.maker_id == maker_id, func.lower(InventoryModel.name) == name.casefold()
+        InventoryModel.maker_id == maker_id, func.lower(InventoryModel.name) == func.lower(name)
     )
     if own_id is not None:
         query = query.where(InventoryModel.id != own_id)
@@ -1736,7 +1751,7 @@ def create_department(request: Request, body: NameIn, user: Editor, db: DbDep) -
 def update_department(
     request: Request, department_id: ObjectId, body: NameIn, user: Editor, db: DbDep
 ) -> MasterDataOut:
-    row = db.get(InventoryDepartment, department_id)
+    row = db.get(InventoryDepartment, department_id, with_for_update=True)
     if row is None:
         raise _not_found()
     _name_free(db, InventoryDepartment, body.name, row.id)
@@ -1779,6 +1794,11 @@ def delete_department(
         select(func.count()).select_from(LicQuota).where(LicQuota.department_id == row.id)
     ):
         raise _conflict("Diese Abteilung hat noch Kontingente in der Lizenzverwaltung.")
+    if any(
+        db.scalar(select(func.count()).select_from(column.class_).where(column == row.id))
+        for column in _responsible_columns()
+    ):
+        raise _conflict("Diese Abteilung ist noch bei Netzen, Racks oder Geräten zuständig.")
     name = row.name
     db.delete(row)
     _audit(db, request, user, "abteilung_geloescht", "abteilung", department_id, {"name": name})

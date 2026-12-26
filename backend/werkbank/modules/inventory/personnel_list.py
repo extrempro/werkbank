@@ -88,9 +88,9 @@ class Usage:
         if self.responsibilities:
             places.append("In den Zuständigkeiten trägst du eine andere Stelle ein.")
         if self.networks:
-            places.append("Bei den Netzen unter „IP-Adressen“ trägst du eine andere Stelle ein.")
+            places.append("Bei den Netzen unter „IP-Adressen“ wählst du die zuständige Abteilung.")
         if self.racks:
-            places.append("Unter „Racks & Kabel“ trägst du eine andere Stelle ein.")
+            places.append("Unter „Racks & Kabel“ wählst du die zuständige Abteilung.")
         if self.issues:
             places.append("Ausgaben bleiben als Nachweis, die Stelle bleibt deshalb bestehen.")
         return " ".join([f"An dieser Stelle hängt noch: {self.blocker}.", *places])
@@ -140,16 +140,19 @@ def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
 
     for position_id, count in position_usage(db, ids).items():
         result[position_id].responsibilities = count
+    # Netze, Racks und Geräte nur, solange dort statt einer Abteilung noch die Stelle steht
     for position_id, count in db.execute(
         select(NetSubnet.position_id, func.count())
-        .where(NetSubnet.position_id.in_(ids))
+        .where(NetSubnet.position_id.in_(ids), NetSubnet.department_id.is_(None))
         .group_by(NetSubnet.position_id)
     ).all():
         if position_id is not None:
             result[position_id].networks = int(count)
-    for column in (Rack.position_id, RackDevice.position_id):
+    for table in (Rack, RackDevice):
         for position_id, count in db.execute(
-            select(column, func.count()).where(column.in_(ids)).group_by(column)
+            select(table.position_id, func.count())
+            .where(table.position_id.in_(ids), table.department_id.is_(None))
+            .group_by(table.position_id)
         ).all():
             if position_id is not None:
                 result[position_id].racks += int(count)

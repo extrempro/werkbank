@@ -20,7 +20,8 @@ import {
 import { BulkBar } from "./BulkBar";
 import { DeviceCreateForm } from "./DeviceCreateForm";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
-import { Responsible, roomPlace } from "./parts";
+import { Responsible, responsibleGroup, responsibleWords } from "../network/Responsible";
+import { roomPlace } from "./parts";
 import { heText } from "./layout";
 
 const hasPoe = (device: Device) => device.poe_gives + device.poe_needs > 0;
@@ -88,8 +89,8 @@ const GROUPS: GroupDef<Device, Group>[] = [
   { key: "bereich", label: "nach Bereich", of: (device) => device.area?.name ?? "Ohne Bereich" },
   {
     key: "zustaendig",
-    label: "nach Zuständigen",
-    of: (device) => device.responsible?.name || device.responsible?.position || "Niemand zuständig",
+    label: "nach Abteilung",
+    of: (device) => responsibleGroup(device.responsible),
   },
 ];
 
@@ -199,8 +200,7 @@ export function DevicesPage() {
             device.place?.room.name,
             device.place && roomPlace(device.place.room),
             device.area?.name,
-            device.responsible?.name,
-            device.responsible?.position,
+            ...responsibleWords(device.responsible),
           ]}
           filters={[
             { value: "alle", label: "Alle", test: () => true },

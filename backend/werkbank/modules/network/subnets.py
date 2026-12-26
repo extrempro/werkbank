@@ -75,6 +75,18 @@ from werkbank.modules.network.models import (
     NetSubnetHistory,
     NetZone,
 )
+from werkbank.modules.network.responsible import (
+    DepartmentIn,
+    Ref,
+    ResponsibleOut,
+    assign_department,
+    check_department,
+    clear_responsible,
+    department_names,
+    responsible_cell,
+    responsible_out,
+    responsible_text,
+)
 from werkbank.modules.network.service import plain_text
 
 router = APIRouter(prefix="/api/netz")
@@ -234,22 +246,6 @@ def next_free(network: Network, dhcp: Dhcp, taken: set[int]) -> str | None:
 # --- Lesen ------------------------------------------------------------------------------------
 
 
-class Ref(BaseModel):
-    id: int
-    name: str
-
-
-class ResponsibleOut(BaseModel):
-    position_id: int
-    # Nummer und Bezeichnung der Stelle
-    position: str
-    # Person auf der Stelle; leer, wenn unbesetzt
-    name: str
-    oid: str | None
-    # Seite der Stelle nur mit Recht im IT-Bestand
-    link: str | None
-
-
 class SubnetOut(BaseModel):
     id: int
     cidr: str
@@ -292,6 +288,8 @@ class SubnetsOut(BaseModel):
     # Bereiche, in die die Person Netze legen darf
     own_areas: list[Ref]
     sites: list[Ref]
+    # Zur Auswahl für „Zuständig“
+    departments: list[Ref]
     # Darf die Person ein Netz ohne Bereich anlegen?
     without_area: bool
     can_create: bool
@@ -310,18 +308,6 @@ def _site_names(db: Session) -> dict[int, str]:
     }
 
 
-def _position_text(row: InventoryPosition) -> str:
-    return f"{row.number} {row.name}"
-
-
-def _person_text(row: InventoryPosition, inventory: bool) -> str:
-    """Person auf der Stelle. Den Namen von Personen ohne Konto (Freitext aus dem Stellenplan)
-    sieht nur, wer im IT-Bestand liest; Namen mit Konto stehen auch im Profil."""
-    if row.person_oid:
-        return row.person_name
-    return row.person_text if inventory or not row.person_text else "Person ohne Konto"
-
-
 @dataclass
 class Labels:
     """Namen, die zu einem Netz gehören, und was die lesende Person darf."""
@@ -329,30 +315,26 @@ class Labels:
     access: NetAccess
     inventory: bool
     sites: dict[int, str]
+    departments: dict[int, str]
+    # Nur für ältere Einträge ohne Abteilung
     positions: dict[int, InventoryPosition]
 
-    def responsible(self, position_id: int | None) -> ResponsibleOut | None:
-        row = self.positions.get(position_id or 0)
-        if row is None:
-            return None
-        return ResponsibleOut(
-            position_id=row.id,
-            position=_position_text(row),
-            name=_person_text(row, self.inventory),
-            oid=row.person_oid,
-            link=f"/bestand/stellen/{row.id}" if self.inventory else None,
-        )
+    def responsible(self, row: NetSubnet) -> ResponsibleOut | None:
+        return responsible_out(row, self.departments, self.positions, self.inventory)
 
     def ref(self, names: dict[int, str], key: int | None) -> Ref | None:
         return Ref(id=key, name=names[key]) if key is not None and key in names else None
 
 
 def _labels(db: Session, user: CurrentUser) -> Labels:
-    used = select(NetSubnet.position_id).where(NetSubnet.position_id.is_not(None))
+    used = select(NetSubnet.position_id).where(
+        NetSubnet.position_id.is_not(None), NetSubnet.department_id.is_(None)
+    )
     return Labels(
         access=access_of(db, user),
         inventory=user.has_any_role(*INVENTORY_ROLES),
         sites=_site_names(db),
+        departments=department_names(db),
         positions={
             row.id: row
             for row in db.scalars(select(InventoryPosition).where(InventoryPosition.id.in_(used)))
@@ -423,7 +405,7 @@ def _subnet_out(
         note=row.note,
         area=labels.ref(labels.access.areas, row.area_id),
         site=labels.ref(labels.sites, row.site_id),
-        responsible=labels.responsible(row.position_id),
+        responsible=labels.responsible(row),
         usable=total,
         used=len(state.hosts),
         free=max(total - fixed - state.dhcp.size, 0),
@@ -488,6 +470,7 @@ def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
         areas=_refs(access.areas),
         own_areas=_refs(access.choices()),
         sites=_refs(labels.sites),
+        departments=_refs(labels.departments),
         without_area=access.may_edit(None),
         can_create=access.any,
         can_manage=access.admin,
@@ -617,40 +600,6 @@ class Choice(BaseModel):
     detail: str
 
 
-@router.get("/netze/auswahl/stellen")
-def position_choices(
-    user: Reader, db: DbDep, q: Annotated[str, Query(max_length=120)] = ""
-) -> list[Choice]:
-    """Stellen für „Zuständig“, nur wer Netze pflegt."""
-    _maintainer(db, user)
-    return find_positions(db, user, q)
-
-
-def find_positions(db: Session, user: CurrentUser, q: str) -> list[Choice]:
-    """Stellen nach Nummer, Name oder Person: erst ab zwei Zeichen, höchstens 20."""
-    text = plain_text(q, 120)
-    if len(text) < 2:
-        return []
-    pattern = _like(text)
-    inventory = user.has_any_role(*INVENTORY_ROLES)
-    columns = [InventoryPosition.number, InventoryPosition.name, InventoryPosition.person_name]
-    if inventory:
-        columns.append(InventoryPosition.person_text)
-    return [
-        Choice(
-            id=row.id,
-            label=_position_text(row),
-            detail=_person_text(row, inventory) or "unbesetzt",
-        )
-        for row in db.scalars(
-            select(InventoryPosition)
-            .where(or_(*(column.ilike(pattern, escape="\\") for column in columns)))
-            .order_by(InventoryPosition.number)
-            .limit(20)
-        )
-    ]
-
-
 def _hardware_label(row: InventoryHardware) -> str:
     return row.hostname or row.name
 
@@ -694,12 +643,11 @@ def hardware_choices(
 # --- Netze anlegen und ändern -----------------------------------------------------------------
 
 
-class Placement(BaseModel):
+class Placement(DepartmentIn):
     """Wozu ein Netz gehört; gilt beim Einfügen einer Liste für alle Zeilen."""
 
     area_id: DbId | None = None
     site_id: DbId | None = None
-    position_id: DbId | None = None
 
 
 class SubnetIn(Placement):
@@ -761,17 +709,13 @@ def _check_range(access: NetAccess, network: Network) -> None:
 
 
 def _check_placement(db: Session, body: Placement) -> None:
-    # Standort und Stelle festhalten, damit sie nicht gleichzeitig gelöscht werden
+    # Standort und Abteilung festhalten, damit sie nicht gleichzeitig gelöscht werden
     if (
         body.site_id is not None
         and db.get(InventorySite, body.site_id, with_for_update=KEEP) is None
     ):
         raise HTTPException(status_code=422, detail="Diesen Standort gibt es nicht.")
-    if (
-        body.position_id is not None
-        and db.get(InventoryPosition, body.position_id, with_for_update=KEEP) is None
-    ):
-        raise HTTPException(status_code=422, detail="Diese Stelle gibt es nicht.")
+    check_department(db, body.department_id)
 
 
 def _check_dhcp(network: Network, start: str, end: str) -> tuple[str, str]:
@@ -810,7 +754,6 @@ def _values(db: Session, row: NetSubnet) -> dict[str, str]:
 
     area = db.get(NetArea, row.area_id) if row.area_id else None
     site = db.get(InventorySite, row.site_id) if row.site_id else None
-    position = db.get(InventoryPosition, row.position_id) if row.position_id else None
     return {
         "Netz": row.cidr,
         "Name": row.name,
@@ -818,7 +761,7 @@ def _values(db: Session, row: NetSubnet) -> dict[str, str]:
         "DHCP-Bereich": f"{row.dhcp_from} bis {row.dhcp_to}" if row.dhcp_from else "",
         "Bereich": area.name if area else "",
         "Standort": site.name if site else "",
-        "Zuständig": _position_text(position) if position else "",
+        "Zuständig": responsible_text(db, row),
         "Notiz": row.note[:200],
     }
 
@@ -919,7 +862,7 @@ def _new_subnet(
         note=note,
         area_id=place.area_id,
         site_id=place.site_id,
-        position_id=place.position_id,
+        department_id=place.department_id,
     )
     _touch(row, user)
     db.add(row)
@@ -1007,7 +950,7 @@ def update_subnet(
     row.note = body.note
     row.area_id = body.area_id
     row.site_id = body.site_id
-    row.position_id = body.position_id
+    assign_department(row, body.department_id)
     _touch(row, user)
     _flush(db, "Dieses Netz gibt es schon.")
     after = _values(db, row)
@@ -1019,14 +962,16 @@ def update_subnet(
 
 
 def move_position(db: Session, user: CurrentUser, old_id: int, new_id: int) -> None:
-    """Zwei Stellen werden eine: Netze der alten gehören danach zur neuen, mit Verlauf."""
+    """Zwei Stellen werden eine: Netze, an denen noch die alte steht, gehören danach zur neuen,
+    mit Verlauf. Ist eine Abteilung gewählt, ändert sich an der Zuständigkeit nichts."""
     lock_nets(db)
     for row in db.scalars(
         select(NetSubnet).where(NetSubnet.position_id == old_id).with_for_update()
     ).all():
         before = _values(db, row)
         row.position_id = new_id
-        _touch(row, user)
+        if row.department_id is None:
+            _touch(row, user)
         _log_subnet(db, user, row, before, _values(db, row))
 
 
@@ -1725,7 +1670,6 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "Standort",
             "Bereich",
             "Zuständig",
-            "Stelle",
             "DHCP von",
             "DHCP bis",
             "Vergeben",
@@ -1743,8 +1687,7 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 out.vlan,
                 out.site.name if out.site else None,
                 out.area.name if out.area else None,
-                (out.responsible.name or None) if out.responsible else None,
-                out.responsible.position if out.responsible else None,
+                responsible_cell(out.responsible),
                 out.dhcp_from or None,
                 out.dhcp_to or None,
                 out.used,
@@ -1779,8 +1722,8 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
 
 class SubnetBulk(BaseModel):
     ids: list[ItemId] = Field(min_length=1, max_length=MAX_IDS)
-    action: Literal["bereich", "standort", "zustaendig", "loeschen"]
-    # Neuer Bereich, Standort oder neue Stelle; None: keiner
+    action: Literal["bereich", "standort", "abteilung", "loeschen"]
+    # Neuer Bereich, Standort oder neue Abteilung; None: keiner
     value: DbId | None = None
 
 
@@ -1795,10 +1738,9 @@ def _bulk_target(db: Session, access: NetAccess, body: SubnetBulk) -> str:
     if body.action == "standort" and body.value is not None:
         _check_placement(db, Placement(site_id=body.value))
         return _site_names(db)[body.value]
-    if body.action == "zustaendig" and body.value is not None:
-        _check_placement(db, Placement(position_id=body.value))
-        row = db.get(InventoryPosition, body.value)
-        return _position_text(row) if row else ""
+    if body.action == "abteilung" and body.value is not None:
+        check_department(db, body.value)
+        return department_names(db)[body.value]
     return "ohne"
 
 
@@ -1837,9 +1779,11 @@ def _subnet_plan(db: Session, access: NetAccess, body: SubnetBulk) -> tuple[Plan
             current, before = {
                 "bereich": (row.area_id, access.areas.get(row.area_id or 0, "ohne Bereich")),
                 "standort": (row.site_id, sites.get(row.site_id or 0, "ohne")),
-                "zustaendig": (row.position_id, _values(db, row)["Zuständig"] or "ohne"),
+                "abteilung": (row.department_id, responsible_text(db, row) or "ohne"),
             }[body.action]
-            if current == body.value:
+            # Eine ältere Stelle ist noch eingetragen: „ohne“ ändert dann etwas
+            old = body.action == "abteilung" and body.value is None and row.position_id is not None
+            if current == body.value and not old:
                 plan.same.append(row.id)
             else:
                 plan.add_change(row.id, title, before, target)
@@ -1889,8 +1833,10 @@ def _apply_subnets(
             row.area_id = body.value
         elif body.action == "standort":
             row.site_id = body.value
+        elif body.value is None:
+            clear_responsible(row)
         else:
-            row.position_id = body.value
+            assign_department(row, body.value)
         _touch(row, user)
         _log_subnet(db, user, row, before, _values(db, row))
         lines.append(f"{row.id}: {row.cidr} {row.name}")

@@ -12,8 +12,9 @@ export interface Ref {
 }
 
 export interface SubnetResponsible {
-  position_id: number;
-  /** Nummer und Bezeichnung der Stelle */
+  /** Zuständige Abteilung; null nur bei älteren Einträgen, an denen noch eine Stelle steht */
+  department: Ref | null;
+  /** Ältere Einträge: Nummer und Bezeichnung der Stelle */
   position: string;
   /** Person auf der Stelle; leer, wenn unbesetzt */
   name: string;
@@ -61,6 +62,8 @@ export interface SubnetsData {
   /** Bereiche, in die ich Netze legen darf */
   own_areas: Ref[];
   sites: Ref[];
+  /** Zur Auswahl für „Zuständig“ */
+  departments: Ref[];
   without_area: boolean;
   can_create: boolean;
   can_manage: boolean;
@@ -119,7 +122,7 @@ export interface SubnetDetail {
 export interface Placement {
   area_id: number | null;
   site_id: number | null;
-  position_id: number | null;
+  department_id: number | null;
 }
 
 export interface SubnetInput extends Placement {
@@ -263,7 +266,7 @@ export function exportSubnets(ids: number[] | null): Promise<void> {
 
 export interface SubnetBulk {
   ids: number[];
-  action: "bereich" | "standort" | "zustaendig" | "loeschen";
+  action: "bereich" | "standort" | "abteilung" | "loeschen";
   value: number | null;
 }
 
@@ -299,7 +302,6 @@ function choices(kind: "stellen" | "hardware") {
   };
 }
 
-export const searchPositions = choices("stellen");
 export const searchHardware = choices("hardware");
 
 // --- Bereiche -------------------------------------------------------------------------------

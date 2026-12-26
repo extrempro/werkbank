@@ -53,6 +53,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.person_change import lock_changes, named, undecided
+from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.inventory.staff import add_staff_event
 from werkbank.modules.licensing.importer import normalize
 from werkbank.modules.licensing.models import (
@@ -411,7 +412,7 @@ def _close(
 
 
 def _department(db: Session, department_id: int) -> InventoryDepartment:
-    dept = db.get(InventoryDepartment, department_id)
+    dept = db.get(InventoryDepartment, department_id, with_for_update=KEEP)
     if dept is None:
         raise HTTPException(status_code=422, detail="Diese Abteilung gibt es nicht.")
     return dept
@@ -537,8 +538,8 @@ def merge(
     ids = {ref.id for ref in out.positions}
     if body.keep_id == body.merge_id or not {body.keep_id, body.merge_id} <= ids:
         raise HTTPException(status_code=422, detail="Wähle zwei Stellen aus diesem Vorgang.")
-    keep = db.get(InventoryPosition, body.keep_id)
-    other = db.get(InventoryPosition, body.merge_id)
+    keep = db.get(InventoryPosition, body.keep_id, with_for_update=True)
+    other = db.get(InventoryPosition, body.merge_id, with_for_update=True)
     if keep is None or other is None:  # pragma: no cover - oben geprüft
         raise HTTPException(status_code=404, detail="Die Stelle gibt es nicht mehr.")
     different = keep.person_oid and other.person_oid and keep.person_oid != other.person_oid

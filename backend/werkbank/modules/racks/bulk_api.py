@@ -15,6 +15,13 @@ from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.responsible import (
+    assign_department,
+    check_department,
+    clear_responsible,
+    department_names,
+    responsible_text,
+)
 from werkbank.modules.racks.cables import cable_counts, cut_devices, run_names
 from werkbank.modules.racks.common import (
     FOREIGN,
@@ -24,11 +31,9 @@ from werkbank.modules.racks.common import (
     area_name,
     audit,
     check_area,
-    check_position,
     lock_racks,
     log,
     maintainer,
-    position_name,
     request_ip,
     touch,
 )
@@ -45,14 +50,14 @@ BULK_WAIT_SECONDS = 30
 
 class RackBulk(BaseModel):
     ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
-    action: Literal["bereich", "zustaendig", "loeschen"]
+    action: Literal["bereich", "abteilung", "loeschen"]
     # Neuer Bereich oder neue Stelle; None: keiner
     value: DbId | None = None
 
 
 class DeviceBulk(BaseModel):
     ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
-    action: Literal["bereich", "zustaendig", "wartung", "ausbauen", "loeschen"]
+    action: Literal["bereich", "abteilung", "wartung", "ausbauen", "loeschen"]
     value: DbId | None = None
     # Bei „wartung“; None: leeren
     until: date | None = None
@@ -67,9 +72,9 @@ def _target(db: Session, access: NetAccess, body: RackBulk | DeviceBulk) -> str:
     if body.action == "bereich":
         check_area(db, access, body.value)
         return area_name(db, body.value) or "ohne Bereich"
-    if body.action == "zustaendig":
-        check_position(db, body.value)
-        return position_name(db, body.value) or "ohne"
+    if body.action == "abteilung":
+        check_department(db, body.value)
+        return department_names(db)[body.value] if body.value is not None else "ohne"
     if isinstance(body, DeviceBulk) and body.action == "wartung":
         return _day(body.until)
     return "nicht eingebaut" if body.action == "ausbauen" else "gelöscht"
@@ -84,11 +89,13 @@ def _missing(plan: Plan, ids: list[int], known: set[int]) -> None:
 def _assign(plan: Plan, db: Session, row: Item, body: RackBulk | DeviceBulk, target: str) -> None:
     """Bereich und Zuständig sind bei Racks und Geräten gleich."""
     area = body.action == "bereich"
-    current = row.area_id if area else row.position_id
-    if current == body.value:
+    current = row.area_id if area else row.department_id
+    # Eine ältere Stelle ist noch eingetragen: „ohne“ ändert dann etwas
+    old = not area and body.value is None and row.position_id is not None
+    if current == body.value and not old:
         plan.same.append(row.id)
         return
-    before = (area_name(db, current) or "ohne Bereich") if area else position_name(db, current)
+    before = (area_name(db, current) or "ohne Bereich") if area else responsible_text(db, row)
     plan.add_change(row.id, row.name, before or "ohne", target)
 
 
@@ -134,7 +141,7 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
             plan.add_blocked(row.id, FOREIGN)
         elif row.id in runs:
             plan.add_blocked(row.id, "eine Strecke ist noch aufgelegt")
-        elif body.action in ("bereich", "zustaendig"):
+        elif body.action in ("bereich", "abteilung"):
             _assign(plan, db, row, body, target)
         elif body.action == "wartung":
             if row.kind in PASSIVE:
@@ -179,8 +186,11 @@ def _run[T: (Rack, RackDevice)](
         before = values(db, row)
         if body.action == "bereich":
             row.area_id = body.value
-        elif body.action == "zustaendig":
-            row.position_id = body.value
+        elif body.action == "abteilung":
+            if body.value is None:
+                clear_responsible(row)
+            else:
+                assign_department(row, body.value)
         elif isinstance(row, RackDevice) and isinstance(body, DeviceBulk):
             if body.action == "wartung":
                 row.maintenance_until = body.until
@@ -267,15 +277,18 @@ def _apply_devices(
 
 
 def move_position(db: Session, user: CurrentUser, old_id: int, new_id: int) -> None:
-    """Zwei Stellen werden eine: Racks und Geräte der alten gehören zur neuen, mit Verlauf."""
+    """Zwei Stellen werden eine: Racks und Geräte, an denen noch die alte steht, gehören danach
+    zur neuen, mit Verlauf. Ist eine Abteilung gewählt, ändert sich daran nichts."""
     lock_racks(db)
     for rack in db.scalars(select(Rack).where(Rack.position_id == old_id)).all():
         before = rack_values(db, rack)
         rack.position_id = new_id
-        touch(rack, user)
+        if rack.department_id is None:
+            touch(rack, user)
         log(db, user, rack, before, rack_values(db, rack))
     for device in db.scalars(select(RackDevice).where(RackDevice.position_id == old_id)).all():
         before = device_values(db, device)
         device.position_id = new_id
-        touch(device, user)
+        if device.department_id is None:
+            touch(device, user)
         log(db, user, device, before, device_values(db, device))

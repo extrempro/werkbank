@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_DB_ID, BulkId
@@ -77,7 +78,7 @@ from werkbank.modules.inventory.person_change import (
     devices_of,
     lock_changes,
 )
-from werkbank.modules.inventory.personnel_list import last_list_at, list_status, usage
+from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
 from werkbank.modules.inventory.places import room_place
 
 router = APIRouter(prefix="/api/inventory")
@@ -89,6 +90,11 @@ RANGE_LABELS = {
     "verleih": "Verleih",
     "ausgabe": "Ausgabe",
     "rueckgabe": "Rückgabe",
+}
+# Vorschlag für neue Racks; die Zahl ergibt sich aus den vorhandenen Racks (racks/names.py)
+RACK_RANGE_LABELS = {
+    "rack_server": "Racks in Serverräumen",
+    "rack_verteiler": "Racks in Etagenverteilern",
 }
 _PREFIX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,9}$")
 _OID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -445,7 +451,8 @@ def next_number(
 def _department(db: Session, department_id: int | None) -> InventoryDepartment | None:
     if department_id is None:
         return None
-    row = db.get(InventoryDepartment, department_id)
+    # Festhalten, damit die Abteilung nicht gleichzeitig gelöscht wird
+    row = db.get(InventoryDepartment, department_id, with_for_update=KEEP)
     if row is None:
         raise _invalid("Unbekannte Abteilung")
     return row
@@ -924,6 +931,13 @@ def number_ranges(db: Session) -> list[NumberRangeOut]:
                 key=key, label=label, prefix=prefix, next_number=format_number(prefix, value)
             )
         )
+    # Spät importiert: Racks hängen selbst am IT-Bestand
+    from werkbank.modules.racks.names import next_rack_number, rack_prefix
+
+    for key, label in RACK_RANGE_LABELS.items():
+        prefix = rack_prefix(db, key)
+        number = format_number(prefix, next_rack_number(db, prefix))
+        result.append(NumberRangeOut(key=key, label=label, prefix=prefix, next_number=number))
     return result
 
 
@@ -935,20 +949,35 @@ def read_number_ranges(user: Reader, db: DbDep) -> list[NumberRangeOut]:
 @router.put("/number-ranges/{key}")
 def update_number_range(
     request: Request,
-    key: Literal["stelle", "arbeitsplatz", "vorgang", "verleih", "ausgabe", "rueckgabe"],
+    key: Literal[
+        "stelle",
+        "arbeitsplatz",
+        "vorgang",
+        "verleih",
+        "ausgabe",
+        "rueckgabe",
+        "rack_server",
+        "rack_verteiler",
+    ],
     body: NumberRangeIn,
     user: Editor,
     db: DbDep,
 ) -> list[NumberRangeOut]:
     """Neues Präfix; gilt nur für neue Einträge. Die Zahl läuft weiter."""
-    row = db.get(InventoryNumberRange, key)
-    if row is None:
-        row = InventoryNumberRange(key=key, prefix=body.prefix, next_value=1)
-        db.add(row)
-        before = ""
-    else:
-        before = row.prefix
-        row.prefix = body.prefix
+    from werkbank.modules.racks.names import DEFAULT_PREFIX
+
+    is_rack = key in RACK_RANGE_LABELS
+    if is_rack and body.prefix[-1].isdigit():
+        # Sonst wäre nicht klar, wo das Präfix endet und die Nummer beginnt
+        raise _invalid("Das Präfix für Racks darf nicht mit einer Ziffer enden.")
+    db.execute(
+        insert(InventoryNumberRange)
+        .values(key=key, prefix=DEFAULT_PREFIX if is_rack else "", next_value=1)
+        .on_conflict_do_nothing()
+    )
+    row = db.get_one(InventoryNumberRange, key, with_for_update=True)
+    before = row.prefix
+    row.prefix = body.prefix
     _audit(
         db,
         request,

@@ -29,10 +29,10 @@ const clients: Subnet = {
   area: areaA,
   site,
   responsible: {
-    position_id: 3,
-    position: "4711 Technik",
-    name: "Tom Muster",
-    oid: "test:tom",
+    department: { id: 3, name: "Abteilung A" },
+    position: "",
+    name: "",
+    oid: null,
     link: null,
   },
   usable: 6,
@@ -73,6 +73,10 @@ const list: SubnetsData = {
   ],
   areas: [areaA],
   own_areas: [areaA],
+  departments: [
+    { id: 3, name: "Abteilung A" },
+    { id: 4, name: "Abteilung B" },
+  ],
   sites: [site],
   without_area: false,
   can_create: true,
@@ -199,7 +203,7 @@ describe("IP-Adressen", () => {
       "10.0.1.0/24",
       "203.0.113.8/29",
     ]);
-    expect(rows[0]?.textContent).toContain("Tom Muster");
+    expect(rows[0]?.textContent).toContain("Abteilung A");
     expect(rows[0]?.textContent).toContain("1 von 6");
     // wählbar ist nur, was man pflegen darf
     expect(screen.getByRole("checkbox", { name: "10.0.0.0/29 auswählen" })).toBeTruthy();
@@ -320,7 +324,7 @@ describe("IP-Adressen", () => {
       items: [{ cidr: "10.0.9.0/24", name: "Gäste", vlan: 90 }],
       area_id: 1,
       site_id: null,
-      position_id: null,
+      department_id: null,
     });
   });
 });

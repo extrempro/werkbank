@@ -30,6 +30,7 @@ from werkbank.core.permissions import levels_from_roles, roles_from_levels
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.models import (
     InventoryCity,
+    InventoryDepartment,
     InventoryHardware,
     InventoryKind,
     InventoryPosition,
@@ -206,6 +207,7 @@ def _clean(db: Session) -> None:
         db.delete(site)
     db.flush()
     db.execute(delete(InventoryCity).where(InventoryCity.name == "IPAM-Stadt"))
+    db.execute(delete(InventoryDepartment).where(InventoryDepartment.name.like("IPAM-%")))
     db.commit()
 
 
@@ -271,7 +273,6 @@ def test_reader_changes_nothing(db: Session, client: TestClient) -> None:
         ("post", f"/netze/{subnet}/adressen/liste/apply", {"text": "10.0.0.7;z"}),
         ("get", "/netze/firewall", None),
         ("post", "/netze/firewall/apply", {"items": [body]}),
-        ("get", "/netze/auswahl/stellen?q=ab", None),
         ("get", "/netze/auswahl/hardware?q=ab", None),
         ("post", "/netze/bulk/preview", {"ids": [subnet], "action": "loeschen"}),
         ("post", "/netze/bulk/apply", {"ids": [subnet], "action": "loeschen"}),
@@ -342,7 +343,7 @@ def test_subnet_rules(db: Session, client: TestClient) -> None:
         {"dhcp_from": "10.0.2.1", "dhcp_to": "10.0.2.5"},
         {"dhcp_from": "2001:db8::1", "dhcp_to": "2001:db8::2"},
         {"site_id": 2_000_000_000},
-        {"position_id": 2_000_000_000},
+        {"department_id": 2_000_000_000},
         {"area_id": 2_000_000_000},
         {"area_id": 99_999_999_999},
     ):
@@ -604,32 +605,27 @@ def test_inventory_links(db: Session, client: TestClient) -> None:
     db.add(city)
     db.flush()
     site = InventorySite(city_id=city.id, name="IPAM-Standort")
-    first = InventoryPosition(
-        number="IPAM-1", name="Netzwerk", person_oid="oid-ina", person_name="Ina Beispiel"
-    )
-    second = InventoryPosition(number="IPAM-2", name="Drucker")
+    first = InventoryDepartment(name="IPAM-Abteilung")
     kind = db.scalars(select(InventoryKind)).first() or InventoryKind(name="IPAM-Art")
-    db.add_all([site, first, second, kind])
+    db.add_all([site, first, kind])
     db.flush()
     device = InventoryHardware(kind_id=kind.id, name="IPAM-Gerät", hostname="pc-geheim")
     db.add(device)
     db.commit()
 
     login_as(client, EDITOR, oid="ipam-pflege")
-    subnet = net(client, "10.0.0.0/24", site_id=site.id, position_id=first.id)
+    subnet = net(client, "10.0.0.0/24", site_id=site.id, department_id=first.id)
     row = send(client, "get", "/netze")["subnets"][0]
     assert row["site"]["name"] == "IPAM-Standort, IPAM-Stadt"
     assert row["responsible"] == {
-        "position_id": first.id,
-        "position": "IPAM-1 Netzwerk",
-        "name": "Ina Beispiel",
-        "oid": "oid-ina",
+        "department": {"id": first.id, "name": "IPAM-Abteilung"},
+        "position": "",
+        "name": "",
+        "oid": None,
         "link": None,
     }
-    # Stellen erst ab zwei Zeichen
-    assert send(client, "get", "/netze/auswahl/stellen?q=I") == []
-    assert len(send(client, "get", "/netze/auswahl/stellen?q=ipam-")) == 2
-    assert send(client, "get", "/netze/auswahl/stellen?q=%25%25") == []
+    choices = send(client, "get", "/netze")["departments"]
+    assert {"id": first.id, "name": "IPAM-Abteilung"} in choices
     # Gerät: wählen und sehen nur mit Recht im IT-Bestand
     add = f"/netze/{subnet}/adressen"
     host = {"address": "10.0.0.10", "name": "pc", "hardware_id": device.id}
@@ -650,10 +646,7 @@ def test_inventory_links(db: Session, client: TestClient) -> None:
     db.expire_all()
     assert db.scalars(select(NetHost.hardware_id)).one() == device.id
 
-    # Stelle und Standort lassen sich nicht unter dem Netz weg löschen
-    used = usage(db, {first.id, second.id})
-    assert used[first.id].blocker == "Netze" and "IP-Adressen" in used[first.id].refusal
-    assert used[second.id].blocker == ""
+    # Der Standort lässt sich nicht unter dem Netz weg löschen
     db.rollback()
     login_as(client, ["Bestand.Reader", "Bestand.Editor"], oid="ipam-bestandspflege")
     gone = client.delete(f"/api/inventory/sites/{site.id}", headers=HEADERS)
@@ -862,19 +855,66 @@ def test_audit_names_what_is_gone(db: Session, client: TestClient) -> None:
 
 @pytest.mark.db
 def test_people_without_account_stay_private(db: Session, client: TestClient) -> None:
-    """Freitextnamen aus dem Stellenplan sieht nur, wer im IT-Bestand liest."""
+    """Ältere Einträge mit Stelle: Freitextnamen sieht nur, wer im IT-Bestand liest."""
     position = InventoryPosition(number="IPAM-9", name="Technik", person_text="Ole Extern")
     db.add(position)
     db.commit()
     login_as(client, EDITOR, oid="ipam-pflege")
-    subnet = net(client, "10.0.0.0/24", position_id=position.id)
+    subnet = net(client, "10.0.0.0/24")
+    set_position(db, subnet, position.id)
     shown = send(client, "get", f"/netze/{subnet}")["subnet"]["responsible"]
     assert shown["name"] == "Person ohne Konto"
-    assert send(client, "get", "/netze/auswahl/stellen?q=Extern") == []
-    found = send(client, "get", "/netze/auswahl/stellen?q=IPAM-9")
-    assert found[0]["detail"] == "Person ohne Konto"
+    assert shown["position"] == "IPAM-9 Technik" and shown["department"] is None
     login_as(client, [*EDITOR, "Bestand.Reader"], oid="ipam-beides")
-    assert send(client, "get", "/netze/auswahl/stellen?q=Extern")[0]["detail"] == "Ole Extern"
+    shown = send(client, "get", f"/netze/{subnet}")["subnet"]["responsible"]
+    assert shown["name"] == "Ole Extern" and shown["link"] == f"/bestand/stellen/{position.id}"
+
+
+def set_position(db: Session, subnet_id: int, position_id: int) -> None:
+    """Älterer Eintrag: Vor 0.337 war eine Stelle zuständig."""
+    db.get_one(NetSubnet, subnet_id).position_id = position_id
+    db.commit()
+
+
+@pytest.mark.db
+def test_department_replaces_older_position(db: Session, client: TestClient) -> None:
+    position = InventoryPosition(number="IPAM-1", name="Alt")
+    one, two = InventoryDepartment(name="IPAM-A"), InventoryDepartment(name="IPAM-B")
+    db.add_all([position, one, two])
+    db.commit()
+    login_as(client, EDITOR, oid="ipam-pflege")
+    subnet, other = net(client, "10.0.0.0/24"), net(client, "10.0.1.0/24")
+    for item in (subnet, other):
+        set_position(db, item, position.id)
+    assert usage(db, {position.id})[position.id].networks == 2
+    # Speichern ohne Abteilung lässt die Stelle stehen
+    body = {"cidr": "10.0.0.0/24", "name": "Neu"}
+    send(client, "put", f"/netze/{subnet}", body)
+    shown = send(client, "get", f"/netze/{subnet}")["subnet"]["responsible"]
+    assert shown["position"] == "IPAM-1 Alt"
+    # Eine Abteilung löst sie ab, mit Verlauf
+    send(client, "put", f"/netze/{subnet}", {**body, "department_id": one.id})
+    history = send(client, "get", f"/netze/{subnet}/verlauf")
+    change = {"feld": "Zuständig", "vorher": "IPAM-1 Alt", "nachher": "IPAM-A"}
+    assert history[0]["changes"] == [change]
+    # Mehrfach: „ohne“ nimmt auch die ältere Stelle heraus
+    bulk = {"ids": [subnet, other], "action": "abteilung", "value": two.id}
+    preview = send(client, "post", "/netze/bulk/preview", bulk)
+    assert [row["before"] for row in preview["samples"]] == ["IPAM-A", "IPAM-1 Alt"]
+    empty = {"ids": [other], "action": "abteilung", "value": None}
+    assert send(client, "post", "/netze/bulk/apply", empty)["affected"] == 1
+    assert send(client, "get", f"/netze/{other}")["subnet"]["responsible"] is None
+    assert send(client, "post", "/netze/bulk/apply", empty)["unchanged"] == 1
+    db.rollback()
+    assert usage(db, {position.id})[position.id].blocker == ""
+    send(client, "post", "/netze/bulk/preview", {**bulk, "value": 2_000_000_000}, 422)
+    # Eine zuständige Abteilung bleibt
+    login_as(client, ["Bestand.Reader", "Bestand.Editor"], oid="ipam-bestand")
+    url = f"/api/inventory/departments/{one.id}"
+    refused = client.delete(url, headers=HEADERS)
+    assert refused.status_code == 409 and "zuständig" in refused.json()["detail"]
+    data = client.get("/api/inventory/master-data").json()
+    assert next(row for row in data["departments"] if row["id"] == one.id)["used"] == 1
 
 
 @pytest.mark.db
@@ -884,7 +924,8 @@ def test_merging_positions_moves_networks(db: Session, client: TestClient) -> No
     db.add_all([old, new])
     db.commit()
     login_as(client, ADMIN, oid="ipam-admin")
-    subnet = net(client, "10.0.0.0/24", position_id=old.id)
+    subnet = net(client, "10.0.0.0/24")
+    set_position(db, subnet, old.id)
     row = db.scalars(select(User).where(User.entra_oid == "test:ipam-admin")).one()
     user = CurrentUser(
         user_id=row.id,

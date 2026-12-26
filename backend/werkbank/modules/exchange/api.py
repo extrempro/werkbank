@@ -39,7 +39,8 @@ from werkbank.modules.exchange.racks import room_path
 from werkbank.modules.exchange.tables import ID_COLUMN, Context, Scope, Table
 from werkbank.modules.network.areas import access_of
 from werkbank.modules.network.ips import ID_MAX
-from werkbank.modules.network.subnets import READ_ROLES, Ref, _site_names
+from werkbank.modules.network.responsible import Ref
+from werkbank.modules.network.subnets import READ_ROLES, _site_names
 from werkbank.modules.racks.common import RACK_ROLES, DbId, rack_access, room_refs
 
 MODULE = "austausch"

@@ -1,0 +1,138 @@
+"""Zuständig für Netze, Racks und Geräte ist eine Abteilung aus den Stammdaten des IT-Bestands.
+
+Eine reine Angabe: Ändern darf, wer den Bereich des Eintrags pflegt (network/areas.py). Bis 0.336
+stand hier eine Stelle. Einträge, deren Stelle keine Abteilung hatte, zeigen sie weiter, bis
+jemand eine Abteilung wählt.
+"""
+
+from typing import Annotated, Any, Protocol
+
+from fastapi import HTTPException
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from werkbank.core.bulk import MAX_DB_ID
+from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
+from werkbank.modules.inventory.personnel_list import KEEP
+
+
+class Ref(BaseModel):
+    id: int
+    name: str
+
+
+class ResponsibleOut(BaseModel):
+    # Zuständige Abteilung; None nur bei älteren Einträgen, an denen noch eine Stelle steht
+    department: Ref | None
+    # Ältere Einträge: Nummer und Bezeichnung der Stelle und die Person darauf (leer: unbesetzt)
+    position: str = ""
+    name: str = ""
+    oid: str | None = None
+    # Seite der Stelle nur mit Recht im IT-Bestand
+    link: str | None = None
+
+
+def _position_text(row: InventoryPosition) -> str:
+    return f"{row.number} {row.name}"
+
+
+def _person_text(row: InventoryPosition, inventory: bool) -> str:
+    """Person auf der Stelle. Den Namen von Personen ohne Konto (Freitext aus dem Stellenplan)
+    sieht nur, wer im IT-Bestand liest; Namen mit Konto stehen auch im Profil."""
+    if row.person_oid:
+        return row.person_name
+    return row.person_text if inventory or not row.person_text else "Person ohne Konto"
+
+
+class DepartmentIn(BaseModel):
+    """Zuständige Abteilung in den Eingaben für Netz, Rack und Gerät."""
+
+    department_id: Annotated[int, Field(ge=1, le=MAX_DB_ID)] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def no_position(cls, data: Any) -> Any:
+        """Eine vor dem Update geöffnete Seite schickt noch die Stelle. Angenommen, nähme das
+        Speichern die Abteilung unbemerkt heraus."""
+        if isinstance(data, dict) and "position_id" in data:
+            raise ValueError("Die Werkbank wurde aktualisiert. Bitte lade die Seite neu.")
+        return data
+
+
+class Assigned(Protocol):
+    """Was Netz, Rack und Gerät für „Zuständig“ gemeinsam haben."""
+
+    department_id: Any
+    position_id: Any
+
+
+def department_names(db: Session) -> dict[int, str]:
+    """Abteilungen aus den Stammdaten des IT-Bestands, nach Name."""
+    return {
+        key: name
+        for key, name in db.execute(
+            select(InventoryDepartment.id, InventoryDepartment.name).order_by(
+                func.lower(InventoryDepartment.name), InventoryDepartment.id
+            )
+        ).all()
+    }
+
+
+def check_department(db: Session, department_id: int | None) -> None:
+    # Festhalten, damit die Abteilung nicht gleichzeitig gelöscht wird
+    if (
+        department_id is not None
+        and db.get(InventoryDepartment, department_id, with_for_update=KEEP) is None
+    ):
+        raise HTTPException(status_code=422, detail="Diese Abteilung gibt es nicht.")
+
+
+def assign_department(row: Assigned, department_id: int | None) -> None:
+    """Neue zuständige Abteilung; erst eine Änderung löst eine ältere Stelle ab."""
+    if row.department_id != department_id:
+        row.department_id = department_id
+        row.position_id = None
+
+
+def clear_responsible(row: Assigned) -> None:
+    """„Zuständige austragen“ nimmt auch eine ältere Stelle heraus."""
+    row.department_id = None
+    row.position_id = None
+
+
+def responsible_text(db: Session, row: Assigned) -> str:
+    """Zuständige für Verlauf und Vorschau"""
+    if row.department_id is not None:
+        department = db.get(InventoryDepartment, row.department_id)
+        return department.name if department else ""
+    position = db.get(InventoryPosition, row.position_id) if row.position_id else None
+    return _position_text(position) if position else ""
+
+
+def responsible_out(
+    row: Assigned,
+    departments: dict[int, str],
+    positions: dict[int, InventoryPosition],
+    inventory: bool,
+) -> ResponsibleOut | None:
+    if row.department_id is not None:
+        name = departments.get(row.department_id)
+        return ResponsibleOut(department=Ref(id=row.department_id, name=name)) if name else None
+    position = positions.get(row.position_id or 0)
+    if position is None:
+        return None
+    return ResponsibleOut(
+        department=None,
+        position=_position_text(position),
+        name=_person_text(position, inventory),
+        oid=position.person_oid,
+        link=f"/bestand/stellen/{position.id}" if inventory else None,
+    )
+
+
+def responsible_cell(value: ResponsibleOut | None) -> str | None:
+    """Zuständige als Text für Excel"""
+    if value is None:
+        return None
+    return value.department.name if value.department else f"Stelle {value.position}"

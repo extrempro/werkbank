@@ -498,6 +498,11 @@ export const HELP = {
     text: "So wird die Höhe im Rack gezählt, 1 HE sind rund 4,5 cm, unten ist HE 1. Halbe gehen auch: 12,5 heißt ab der oberen Hälfte von HE 12.",
     topic: ["it-bestand", "racks"],
   },
+  "racks.name": {
+    term: "Name des Racks",
+    text: "Die Werkbank schlägt das Präfix für die Art des Raums und die nächste Nummer über alle Standorte vor. Das Präfix änderst du in den Stammdaten des IT-Bestands unter „Nummernkreise“.",
+    topic: ["it-bestand", "racks"],
+  },
   "racks.bereich": {
     term: "Bereich bei Racks",
     text: "Ein Bereich legt fest, wer seine Racks und Geräte pflegen darf. Es sind dieselben Bereiche wie bei den Netzen; lesen dürfen alle mit dem Recht „Racks & Kabel“.",

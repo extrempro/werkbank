@@ -10,7 +10,8 @@ import { replaceParams } from "../monitoring/fortigate/params";
 import { exportRacks, fetchRacks, ROOM_KINDS, roomPath, type Rack, type RacksData } from "./api";
 import { BulkBar } from "./BulkBar";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
-import { Responsible, roomPlace } from "./parts";
+import { Responsible, responsibleGroup, responsibleWords } from "../network/Responsible";
+import { roomPlace } from "./parts";
 import { RackForm } from "./RackForm";
 import { heText } from "./layout";
 
@@ -47,8 +48,8 @@ const GROUPS: GroupDef<Rack, Group>[] = [
   { key: "bereich", label: "nach Bereich", of: (rack) => rack.area?.name ?? "Ohne Bereich" },
   {
     key: "zustaendig",
-    label: "nach Zuständigen",
-    of: (rack) => rack.responsible?.name || rack.responsible?.position || "Niemand zuständig",
+    label: "nach Abteilung",
+    of: (rack) => responsibleGroup(rack.responsible),
   },
   { key: "keine", label: "nicht gruppieren" },
 ];
@@ -157,8 +158,7 @@ export function RacksPage() {
             rack.room.description,
             roomPlace(rack.room),
             rack.area?.name,
-            rack.responsible?.name,
-            rack.responsible?.position,
+            ...responsibleWords(rack.responsible),
             rack.note,
           ]}
           filters={[

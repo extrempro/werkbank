@@ -1,3 +1,4 @@
+import { Responsible } from "./Responsible";
 import { useEffect, useState } from "react";
 import { ApiError, errorText, formatDateTime } from "../../api";
 import { BackLink } from "../../components/BackLink";
@@ -452,24 +453,7 @@ export function SubnetPage({ id }: { id: number }) {
         <div>
           <dt>Zuständig</dt>
           <dd>
-            {!subnet.responsible ? (
-              "–"
-            ) : (
-              <>
-                {subnet.responsible.name ? (
-                  <PersonName name={subnet.responsible.name} oid={subnet.responsible.oid} />
-                ) : (
-                  "unbesetzt"
-                )}
-                <div className="small">
-                  {subnet.responsible.link ? (
-                    <Link to={subnet.responsible.link}>{subnet.responsible.position}</Link>
-                  ) : (
-                    subnet.responsible.position
-                  )}
-                </div>
-              </>
-            )}
+            <Responsible value={subnet.responsible} links />
           </dd>
         </div>
         {subnet.updated_by && (
@@ -743,6 +727,7 @@ export function SubnetPage({ id }: { id: number }) {
           subnet={subnet}
           options={{
             ownAreas: lists.own_areas,
+            departments: lists.departments,
             withoutArea: lists.without_area,
             sites: lists.sites,
           }}

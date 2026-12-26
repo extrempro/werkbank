@@ -30,7 +30,8 @@ import {
 } from "./api";
 import { DeviceForm, InfoForm, LabelForm, MoveForm, pluggedPorts, PortsForm } from "./DeviceForms";
 import { placeText } from "./DevicesPage";
-import { Hints, Responsible, roomLabel, roomPlace } from "./parts";
+import { Responsible } from "../network/Responsible";
+import { Hints, roomLabel, roomPlace } from "./parts";
 import { WayPanel } from "./WayPanel";
 import { heText } from "./layout";
 import { poeSummary, poeText } from "./poe";
