@@ -60,7 +60,7 @@ docs: Datenschutzkonzept ergänzt
 
 ## Lokale Entwicklung
 
-Voraussetzungen: Python 3.12, Node.js 22, Docker.
+Voraussetzungen: Python 3.14, Node.js 26, Docker. Wo was im Code liegt, steht in [`docs/module.md`](docs/module.md).
 
 ```bash
 # Backend: Lint, Typen, Tests (die Tests mit Datenbank brauchen PostgreSQL, siehe .github/workflows/ci.yml)
