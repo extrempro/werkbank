@@ -40,6 +40,41 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.332.0",
+    date: "2026-12-26",
+    summary: "Klick einen Anschluss an und du siehst, wohin er führt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Klickst du an einem Rack-Gerät einen Anschluss an, siehst du den ganzen Weg: jedes Gerät, jedes Kabel und jeden Raum dazwischen.",
+          "Verbinden geht am Anschluss: „Verbinden“, Gerät wählen, fertig. Zur Wahl steht nur, was passt und frei ist.",
+          "Neu: „Strecken“. Fest verlegte Leitungen zwischen zwei Patchfeldern trägst du einmal ein, danach führt der Weg auch in andere Räume.",
+          "Endet ein Weg an einem Patchfeld, an dem noch nichts steckt, verbindest du dort gleich weiter.",
+          "Baust du ein Gerät aus oder in einen anderen Raum um, trennt die Werkbank seine Kabel. Das steht im Verlauf beider Geräte.",
+          "Der Raum im IT-Bestand ändert sich beim Einbauen nur noch, wenn du den Bestand bearbeiten darfst. Sonst zeigt ein Hinweis: „Raum weicht vom Rack ab“.",
+        ],
+        images: [
+          {
+            file: "0.332.0-anschluesse-vorher.webp",
+            label: "Vorher",
+            alt: "Anschlüsse eines Switches, drei davon nur mit einer Beschriftung",
+          },
+          {
+            file: "0.332.0-anschluesse-nachher.webp",
+            label: "Nachher",
+            alt: "Derselbe Switch mit gewähltem Anschluss, darunter der Weg: vom Switch über ein Patchfeld, eine Strecke in den Etagenverteiler und dort zum nächsten Switch",
+          },
+          {
+            file: "0.332.0-strecke.webp",
+            label: "Eine Strecke",
+            alt: "Strecke zwischen zwei Patchfeldern mit einer Tabelle, die je Nummer zeigt, was auf beiden Seiten steckt",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.331.0",
     date: "2026-12-26",
     summary: "Racks und die Geräte darin stehen jetzt in der Werkbank.",

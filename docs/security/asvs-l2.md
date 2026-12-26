@@ -751,6 +751,22 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.332.0: Kabel und Strecken)
+
+Neu: Kabel zwischen Anschlüssen, Strecken zwischen Patchfeldern, Weg eines Anschlusses; der Raum im IT-Bestand ändert sich beim Einbauen nur noch mit `Bestand.Editor`. Berührte sicherheitskritische Pfade: `main.py` (zwei Router), Migration 0171, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen gegen eine Testinstanz mit erfundenen Daten.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P272 | Zog ein Rack um, zogen auch fremde Geräte darin mit, ohne Eintrag in ihrem Verlauf; der Audit-Eintrag nannte sie nicht (V16.2). | niedrig | ✅ vor dem Merge behoben: Eintrag je Gerät, Liste im Audit-Log; `test_linked_hardware`. Dass Geräte mit dem Rack umziehen, ist gewollt |
+| P273 | Wer nur das andere Ende eines Kabels pflegt, konnte mit vielen Umbenennungen ältere Einträge eines fremden Geräts aus der Ansicht des Verlaufs verdrängen; gespeichert blieben sie (V16.4). | niedrig | ✅ vor dem Merge behoben: Kabel zählen für sich, gemeinsam getrennte Kabel stehen in einem Eintrag; `test_cables_do_not_hide_history` |
+| P274 | Änderte das Einbauen den Raum im IT-Bestand, fehlte der Audit-Eintrag, den dieselbe Änderung von Hand schreibt (V16.2). | niedrig | ✅ vor dem Merge behoben; `test_linked_hardware` |
+| P275 | Bei Ringen über 40 Stationen standen Stationen doppelt im Weg. | Info | ✅ vor dem Merge behoben; `test_ring_and_long_ways` |
+| P276 | Ein Patchfeld mit einem Kabel zu sich selbst ließ sich in eine andere Art ändern, bei der das nicht erlaubt ist. | Info | ✅ vor dem Merge behoben: 409; `test_only_panels_connect_to_themselves` |
+| P277 | Eigene Anschlussarten mit seltenen Buchstaben ließen sich nicht verbinden. | Info | ✅ vor dem Merge behoben; `test_own_kinds_with_rare_letters` |
+| P278 | Die Meldung bei zwei fremden Enden war doppelt verneint. | Info | ✅ vor dem Merge behoben |
+
+**Ohne Fund geprüft:** alle Endpunkte ohne Anmeldung und mit fremden Rollen; fremde Kabel, Strecken und Geräte ändern, auch über Mehrfachaktionen; CSRF mit sechs Varianten der Herkunft; fehlerhafte Eingaben; Namen als HTML im Browser auf fünf Seiten; Formeln im Excel-Export; 25 Runden gleichzeitiges Verbinden, Umbauen und Löschen, danach je Runde die Daten geprüft (kein Kabel mit einem Ende, keine ungleiche Strecke, keine Verklemmung); 1152 Kabel auf einmal getrennt in 1,7 Sekunden. **Nicht geprüft:** Mehrfachaktion im Hintergrund ab 500 Einträgen, Entzug einer Freigabe während des Wartens, Rückweg der Migration durch den Prüfer (eigener Test vorhanden).
+
 ## Nachprüfung vom 26.12.2026 (0.331.0: Racks und Geräte)
 
 Neu: Racks in Technikräumen, Geräte mit Anschlüssen, Modelle, eigene Felder, Recht „Racks & Kabel“ (`Racks.Reader`, `Racks.Editor`, `Racks.Admin`), Verknüpfung mit dem IT-Bestand. Berührte sicherheitskritische Pfade: `core/permissions.py`, `core/roles.py`, `main.py`, `modules/inventory/locations.py`, Migration 0170, Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen gegen eine Testinstanz mit erfundenen Daten.

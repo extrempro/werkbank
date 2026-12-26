@@ -11,6 +11,9 @@ export const racks = (count: number) => (count === 1 ? "1 Rack" : `${count} Rack
 export const geraete = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
 /** „Raum 0.01“ steht oft schon im Namen; der Ort dazu in einer Zeile */
 export const roomPlace = (room: TechRoom) => `${room.site} › ${room.section} › ${room.floor}`;
+/** „SW-1, SFP 1“, „SW-1, Anschluss 5“ oder ohne Gerät nur der Anschluss */
+export const portTitle = (device: string, port: string) =>
+  [device, /^\d+$/.test(port) ? `Anschluss ${port}` : port].filter(Boolean).join(", ");
 export const roomLabel = (room: TechRoom) => `${ROOM_KINDS[room.kind]} ${room.name}`;
 
 /** Zuständige Stelle mit Person, in Listen ohne eigenen Link. */

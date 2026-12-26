@@ -3422,9 +3422,9 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Verknüpfte Geräte zeigen Modell, Seriennummer, Garantie und Betriebssystem aus dem IT-Bestand. Beim Einbauen wird dort auch der Raum gesetzt. Zur Wahl stehen nur Geräte, die niemandem zugeordnet sind.",
-                  "Ist ein Gerät im IT-Bestand inzwischen vergeben, ausgemustert oder in einem anderen Raum, steht hier ein Hinweis.",
-                  "Tipp auf einen Anschluss, um ihn zu beschriften, z. B. „Uplink“. „Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
+                  "Verknüpfte Geräte zeigen Modell, Seriennummer, Garantie und Betriebssystem aus dem IT-Bestand. Beim Einbauen wird dort auch der Raum gesetzt, wenn du den IT-Bestand bearbeiten darfst. Zur Wahl stehen nur Geräte, die niemandem zugeordnet sind.",
+                  "Ist ein Gerät im IT-Bestand inzwischen vergeben, ausgemustert oder in einem anderen Raum, steht hier ein Hinweis, etwa „Raum weicht vom Rack ab“. Er steht auch am Gerät im IT-Bestand; dort passt den Raum an, wer ihn bearbeiten darf.",
+                  "Tipp auf einen Anschluss, um seinen Weg zu sehen, ihn zu verbinden oder zu beschriften, z. B. mit „Uplink“. „Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
                   "Unter „Geräteinfos“ trägst du Firmware, Wartung und eine Notiz ein, dazu die eigenen Felder. Eine Verwaltungsadresse wählst du, wenn du „Netz“ lesen darfst.",
                   "Dein Gerät darf auch in ein Rack, das jemand anderes pflegt.",
                 ],
@@ -3435,6 +3435,45 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
+          },
+          {
+            id: "rack-kabel",
+            title: "Kabel und Strecken",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "Tipp auf einen Anschluss eines Geräts: Darunter steht sein Weg, Station für Station, auch durch Patchfelder und in andere Räume. Jede Station ist anklickbar. Gefüllte Anschlüsse sind belegt.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  ["Kabel", "steckt zwischen zwei Anschlüssen derselben Art im selben Raum"],
+                  [
+                    "Strecke",
+                    "ist fest verlegt und verbindet zwei Patchfelder, meist in verschiedenen Räumen",
+                  ],
+                ],
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Strecke einmal eintragen: unter „Strecken“ auf „Strecke anlegen“, beide Patchfelder wählen, dazu den ersten Anschluss auf jeder Seite und die Anzahl.",
+                  "Kabel stecken: Anschluss antippen, „Verbinden“, Gerät und Anschluss am anderen Ende wählen. Der nächste freie ist schon vorgeschlagen.",
+                  "Endet der Weg an einem Patchfeld, steht dort „Hier weiter verbinden“. So steckst du auch die andere Seite, ohne sie zu suchen.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Verbinden und trennen darfst du, wenn du mindestens eins der beiden Geräte pflegst. Den Weg sehen alle mit dem Recht „Racks & Kabel“.",
+                  "Baust du ein Gerät aus, löschst es oder setzt es in einen anderen Raum, werden seine Kabel getrennt. Das steht im Verlauf beider Geräte.",
+                  "Ein Patchfeld mit einer Strecke lässt sich erst ausbauen oder löschen, wenn die Strecke gelöscht ist.",
+                  "Netzwerkdosen und Arbeitsplatzgeräte stehen nicht in der Liste. Beschrifte dafür den Anschluss am Patchfeld, z. B. mit „Dose 1.02-2“; das steht dann auch im Weg.",
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/racks/strecken", label: "Zu den Strecken" }],
           },
           {
             id: "rack-modelle",

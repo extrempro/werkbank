@@ -90,6 +90,7 @@ describe("areasFor", () => {
     expect(allNavItems(area?.groups ?? []).map((item) => item.path)).toEqual([
       "/bestand/racks",
       "/bestand/racks/geraete",
+      "/bestand/racks/strecken",
       "/bestand/racks/modelle",
     ]);
     const others = areasFor(["Bestand.Editor", "Netz.Admin"]).find((e) => e.id === "bestand");

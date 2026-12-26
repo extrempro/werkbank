@@ -121,9 +121,11 @@ from werkbank.modules.projects.schedule_api import router as projects_schedule_r
 from werkbank.modules.projects.search import projects_search
 from werkbank.modules.projects.team_api import router as projects_team_router
 from werkbank.modules.racks.bulk_api import router as racks_bulk_router
+from werkbank.modules.racks.cables import router as racks_cables_router
 from werkbank.modules.racks.catalog import router as racks_catalog_router
 from werkbank.modules.racks.devices import router as racks_devices_router
 from werkbank.modules.racks.racks import router as racks_router
+from werkbank.modules.racks.runs import router as racks_runs_router
 from werkbank.modules.responsibilities.api import router as responsibilities_router
 from werkbank.modules.responsibilities.tickets_api import (
     router as responsibilities_tickets_router,
@@ -320,6 +322,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(racks_catalog_router)
     app.include_router(racks_devices_router)
     app.include_router(racks_bulk_router)
+    app.include_router(racks_cables_router)
+    app.include_router(racks_runs_router)
     app.include_router(monitoring_admin_router)
     app.include_router(zabbix_areas_router)
     app.include_router(zabbix_router)

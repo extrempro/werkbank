@@ -741,6 +741,11 @@ function RackLink({ hardwareId }: { hardwareId: number }) {
     found && (
       <p className="small">
         Unter „Racks“: <Link to={devicePath(found.device_id)}>{found.name}</Link>, {found.place}
+        {found.hints.map((hint) => (
+          <span key={hint} className="pill pill-todo">
+            {hint}
+          </span>
+        ))}
       </p>
     )
   );

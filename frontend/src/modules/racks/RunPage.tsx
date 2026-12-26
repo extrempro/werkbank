@@ -1,0 +1,210 @@
+import { useEffect, useState } from "react";
+import { ApiError, errorText } from "../../api";
+import { BackLink } from "../../components/BackLink";
+import { useConfirm } from "../../components/ConfirmDialog";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Link } from "../../components/Link";
+import { leaveMessage } from "../../components/nextMessage";
+import { PersonName } from "../../components/PersonName";
+import { RACK_RUNS_PATH } from "../../navigation";
+import { navigate } from "../../router";
+import {
+  deleteRun,
+  devicePath,
+  fetchRun,
+  roomPath,
+  type RunDetail,
+  type RunEnd,
+  type RunPort,
+} from "./api";
+import { RunNameForm } from "./CableForms";
+import { portTitle, roomLabel, roomPlace } from "./parts";
+
+function EndFact({ label, end }: { label: string; end: RunEnd }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        <Link to={devicePath(end.device_id)}>{end.device}</Link>, {end.place}
+        {end.room && (
+          <div className="cell-sub">
+            <Link to={roomPath(end.room.id, { device: end.device_id })}>{roomLabel(end.room)}</Link>
+            , {roomPlace(end.room)}
+          </div>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+/** Anschluss am Patchfeld und was vorn steckt; der Link zeigt den ganzen Weg. */
+function PortCell({ port, device }: { port: RunPort | null; device: RunEnd }) {
+  if (!port) {
+    return <span className="budget-muted">–</span>;
+  }
+  return (
+    <>
+      <Link to={devicePath(device.device_id, port.port_id)}>{portTitle("", port.name)}</Link>
+      <div className="cell-sub dns-wrap">
+        {port.connected || "frei"}
+        {port.label && ` · ${port.label}`}
+      </div>
+    </>
+  );
+}
+
+/** IT-Bestand › Racks › Strecken › eine Strecke: beide Enden und jede Nummer. */
+export function RunPage({ id }: { id: number }) {
+  const [detail, setDetail] = useState<RunDetail | null>(null);
+  const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
+  const [round, setRound] = useState(0);
+  const [renaming, setRenaming] = useState(false);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [ask, confirmDialog] = useConfirm();
+
+  useEffect(() => {
+    let active = true;
+    fetchRun(id).then(
+      (result) => {
+        if (active) {
+          setDetail(result);
+          setFailed(null);
+        }
+      },
+      (problem: unknown) =>
+        active &&
+        setFailed(problem instanceof ApiError && problem.status === 404 ? "fehlt" : "fehler"),
+    );
+    return () => {
+      active = false;
+    };
+  }, [id, round]);
+
+  if (failed || !detail) {
+    return (
+      <div className="page">
+        <BackLink to={RACK_RUNS_PATH}>Strecken</BackLink>
+        {failed ? (
+          <p role="alert" className="panel panel-empty">
+            {failed === "fehlt"
+              ? "Diese Strecke gibt es nicht mehr."
+              : "Die Strecke konnte nicht geladen werden."}
+          </p>
+        ) : (
+          <p role="status">Wird geladen …</p>
+        )}
+      </div>
+    );
+  }
+
+  const { run, lines } = detail;
+  const remove = () =>
+    ask(
+      {
+        title: `Strecke ${run.name} löschen?`,
+        text: "Wege über diese Strecke enden danach am Patchfeld. Kabel vorn an den Patchfeldern bleiben stecken.",
+        action: "Löschen",
+        danger: true,
+      },
+      () =>
+        deleteRun(run.id).then(
+          () => {
+            leaveMessage(`Strecke ${run.name} ist gelöscht.`);
+            navigate(RACK_RUNS_PATH);
+          },
+          (problem: unknown) =>
+            setMessage({
+              kind: "alert",
+              text: errorText(problem, "Die Strecke ließ sich nicht löschen."),
+            }),
+        ),
+    );
+  return (
+    <div className="page page-wide">
+      <BackLink to={RACK_RUNS_PATH}>Strecken</BackLink>
+      <header className="page-head project-head">
+        <div>
+          <p className="module-label">IT-Bestand · Strecke</p>
+          <h1 className="dns-wrap">{run.name}</h1>
+          <p className="page-sub">
+            {run.kind_text}, {run.used} von {run.count} belegt
+          </p>
+        </div>
+        {run.can_edit && (
+          <div className="actions">
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setRenaming(true)}
+            >
+              Umbenennen
+            </button>
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              onClick={remove}
+            >
+              Löschen
+            </button>
+          </div>
+        )}
+      </header>
+      <dl className="facts facts-dense">
+        <EndFact label="Von" end={run.a} />
+        <EndFact label="Nach" end={run.b} />
+        {run.updated_by && (
+          <div>
+            <dt>Zuletzt geändert</dt>
+            <dd>
+              <PersonName name={run.updated_by} oid={run.updated_by_oid} />
+            </dd>
+          </div>
+        )}
+      </dl>
+      <h2>Belegung</h2>
+      <div
+        className="table-wrap card-wrap table-sticky table-adapt"
+        tabIndex={0}
+        role="region"
+        aria-label="Belegung"
+      >
+        <table className="table-cards run-lines">
+          <caption className="visually-hidden">Belegung der Strecke {run.name}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Nr.</th>
+              <th scope="col">{run.a.device}</th>
+              <th scope="col">{run.b.device}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((line) => (
+              <tr key={line.no}>
+                <th scope="row">{line.no}</th>
+                <td data-label={run.a.device}>
+                  <PortCell port={line.a} device={run.a} />
+                </td>
+                <td data-label={run.b.device}>
+                  <PortCell port={line.b} device={run.b} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {renaming && (
+        <RunNameForm
+          run={run}
+          onCancel={() => setRenaming(false)}
+          onSaved={() => {
+            setRenaming(false);
+            setMessage({ kind: "status", text: "Die Strecke ist umbenannt." });
+            setRound((current) => current + 1);
+          }}
+        />
+      )}
+      {confirmDialog}
+      <Feedback message={message} onClose={() => setMessage(null)} />
+    </div>
+  );
+}

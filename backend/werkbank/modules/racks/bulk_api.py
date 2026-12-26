@@ -15,6 +15,7 @@ from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.racks.cables import cable_counts, cut_devices, run_names
 from werkbank.modules.racks.common import (
     FOREIGN,
     RACK_ROLES,
@@ -31,8 +32,9 @@ from werkbank.modules.racks.common import (
     request_ip,
     touch,
 )
-from werkbank.modules.racks.devices import device_values, place_text
+from werkbank.modules.racks.devices import device_values
 from werkbank.modules.racks.models import PASSIVE, Rack, RackDevice
+from werkbank.modules.racks.places import place_text
 from werkbank.modules.racks.racks import rack_values
 
 router = APIRouter(prefix="/api/racks")
@@ -123,9 +125,15 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
     )
     plan = Plan(delete=body.action == "loeschen")
     _missing(plan, body.ids, {row.id for row in rows})
+    removes = body.action in ("ausbauen", "loeschen")
+    ids = {row.id for row in rows}
+    runs = run_names(db, ids) if removes else {}
+    cables = cable_counts(db, ids) if removes else {}
     for row in rows:
         if not access.may_edit(row.area_id):
             plan.add_blocked(row.id, FOREIGN)
+        elif row.id in runs:
+            plan.add_blocked(row.id, "eine Strecke ist noch aufgelegt")
         elif body.action in ("bereich", "zustaendig"):
             _assign(plan, db, row, body, target)
         elif body.action == "wartung":
@@ -138,7 +146,9 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
         elif body.action == "ausbauen" and row.rack_id is None:
             plan.same.append(row.id)
         else:
-            plan.add_change(row.id, row.name, place_text(db, row), target)
+            count = cables.get(row.id, 0)
+            place = f"{place_text(db, row)}, {count} Kabel" if count else place_text(db, row)
+            plan.add_change(row.id, row.name, place, target)
     return plan, rows
 
 
@@ -154,6 +164,10 @@ def _run[T: (Rack, RackDevice)](
 ) -> BulkResult:
     """Führt aus, was im Plan steht, mit Verlauf je Eintrag und einem Audit-Vorgang."""
     chosen = set(plan.change)
+    devices = [row.id for row in rows if isinstance(row, RackDevice) and row.id in chosen]
+    if body.action in ("ausbauen", "loeschen") and devices:
+        reason = "Geräte ausgebaut" if body.action == "ausbauen" else "Geräte gelöscht"
+        cut_devices(db, user, ip, devices, reason)
     lines = []
     for row in rows:
         if row.id not in chosen:
@@ -223,9 +237,11 @@ def device_bulk_preview(body: DeviceBulk, user: Reader, db: DbDep) -> BulkPrevie
     preview = plan.preview(len(set(body.ids)))
     if body.action == "loeschen" and plan.change:
         preview.warning = (
-            "Mit den Geräten verschwinden hier ihre Anschlüsse und ihr Verlauf. Im IT-Bestand "
-            "bleiben sie."
+            "Mit den Geräten verschwinden hier ihre Anschlüsse, Kabel und ihr Verlauf. Im "
+            "IT-Bestand bleiben sie."
         )
+    elif body.action == "ausbauen" and cable_counts(db, plan.change):
+        preview.warning = "Kabel an diesen Geräten werden dabei getrennt."
     return preview
 
 

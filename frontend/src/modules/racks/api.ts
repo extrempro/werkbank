@@ -1,7 +1,7 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboResult } from "../../components/ComboField";
-import { RACK_DEVICES_PATH, RACK_ROOMS_PATH } from "../../navigation";
+import { RACK_DEVICES_PATH, RACK_ROOMS_PATH, RACK_RUNS_PATH } from "../../navigation";
 import type { ChoiceItem, NetHistory, Ref, SubnetResponsible } from "../network/subnetsApi";
 
 const BASE = "/api/racks";
@@ -91,6 +91,8 @@ export interface RoomData {
   racks: RackView[];
   has_plan: boolean;
   can_create: boolean;
+  /** Strecken, die in diesem Raum enden */
+  runs: Run[];
 }
 
 export interface RackFloor {
@@ -136,7 +138,122 @@ export interface PortGroup {
   prefix: string;
   side: Side;
   rows: number;
-  ports: { id: number; number: number; name: string; label: string }[];
+  ports: Port[];
+}
+
+export interface Port {
+  id: number;
+  number: number;
+  name: string;
+  label: string;
+  /** anderes Ende des Kabels, z. B. „SW-1, SFP 1“; leer: nichts gesteckt */
+  connected: string;
+  /** Strecke, die hinten aufgelegt ist */
+  run: { id: number; name: string; no: number } | null;
+}
+
+/** Verbindung zur Station davor: gestecktes Kabel oder Nummer einer Strecke */
+export interface WayVia {
+  type: "kabel" | "strecke";
+  id: number;
+  name: string;
+  no: number | null;
+  kind: string;
+}
+
+export interface WayStop {
+  port_id: number;
+  port: string;
+  label: string;
+  device_id: number;
+  device: string;
+  kind_text: string;
+  patch: boolean;
+  place: string;
+  room: TechRoom | null;
+  via: WayVia | null;
+}
+
+export interface Way {
+  port_id: number;
+  port: string;
+  label: string;
+  kind: string;
+  kind_text: string;
+  device_id: number;
+  device: string;
+  can_label: boolean;
+  cable: { id: number; label: string; other: string; can_edit: boolean } | null;
+  stops: WayStop[];
+  open_ends: number[];
+  can_connect: boolean;
+  cut: boolean;
+}
+
+export interface FreePorts {
+  kind_text: string;
+  room: string;
+  devices: {
+    id: number;
+    name: string;
+    kind_text: string;
+    place: string;
+    ports: { id: number; name: string; label: string; leads_to: string }[];
+  }[];
+}
+
+export interface RunEnd {
+  device_id: number;
+  device: string;
+  place: string;
+  room: TechRoom | null;
+}
+
+/** Strecke: fest verlegt zwischen zwei Patchfeldern */
+export interface Run {
+  id: number;
+  name: string;
+  kind: string;
+  kind_text: string;
+  count: number;
+  /** Nummern, an denen auf mindestens einer Seite ein Kabel steckt */
+  used: number;
+  a: RunEnd;
+  b: RunEnd;
+  can_edit: boolean;
+  created_at: string;
+  updated_at: string;
+  updated_by: string;
+  updated_by_oid: string | null;
+}
+
+export interface RunPort {
+  port_id: number;
+  name: string;
+  label: string;
+  connected: string;
+}
+
+export interface RunDetail {
+  run: Run;
+  lines: { no: number; a: RunPort | null; b: RunPort | null }[];
+}
+
+export interface RunInput {
+  name: string;
+  a_port_id: number;
+  b_port_id: number;
+  count: number;
+}
+
+export interface Panel {
+  id: number;
+  name: string;
+  place: string;
+  room: string;
+  site: string;
+  free: number;
+  can_edit: boolean;
 }
 
 export interface DeviceAddress {
@@ -178,6 +295,8 @@ export interface DeviceDetail {
   can_see_addresses: boolean;
   fields: FieldValue[];
   ports: PortGroup[];
+  /** Beim Einbauen zieht der Raum im IT-Bestand mit */
+  syncs_room: boolean;
 }
 
 export interface PortGroupInput {
@@ -283,9 +402,12 @@ export function roomPath(id: number, focus: { device?: number; rack?: number } =
   return `${RACK_ROOMS_PATH}/${id}${query}`;
 }
 
-export function devicePath(id: number): string {
-  return `${RACK_DEVICES_PATH}/${id}`;
+/** Gerät; mit Anschluss zeigt die Seite gleich dessen Weg. */
+export function devicePath(id: number, port?: number): string {
+  return `${RACK_DEVICES_PATH}/${id}${port ? `?anschluss=${port}` : ""}`;
 }
+
+export const runPath = (id: number) => `${RACK_RUNS_PATH}/${id}`;
 
 function idAfter(base: string, path: string): number | null {
   const rest = path.startsWith(`${base}/`) ? path.slice(base.length + 1) : "";
@@ -294,6 +416,7 @@ function idAfter(base: string, path: string): number | null {
 
 export const parseRoomPath = (path: string) => idAfter(RACK_ROOMS_PATH, path);
 export const parseDevicePath = (path: string) => idAfter(RACK_DEVICES_PATH, path);
+export const parseRunPath = (path: string) => idAfter(RACK_RUNS_PATH, path);
 
 // --- Racks ----------------------------------------------------------------------------------
 
@@ -342,7 +465,9 @@ export const exportDevices = (ids: number[] | null) =>
 
 /** Eintrag unter „Racks“ zu einem Gerät aus dem IT-Bestand */
 export const fetchRackOfHardware = (id: number) =>
-  getJson<{ device_id: number; name: string; place: string } | null>(`${BASE}/hardware/${id}`);
+  getJson<{ device_id: number; name: string; place: string; hints: string[] } | null>(
+    `${BASE}/hardware/${id}`,
+  );
 
 export interface DeviceBulk {
   ids: number[];
@@ -355,6 +480,37 @@ export const previewDeviceBulk = (body: DeviceBulk) =>
   postJson<BulkPreview>(`${DEVICES}/bulk/preview`, body);
 export const applyDeviceBulk = (body: DeviceBulk) =>
   postJson<BulkDone>(`${DEVICES}/bulk/apply`, body);
+
+// --- Kabel und Strecken ---------------------------------------------------------------------
+
+export const fetchWay = (port: number) => getJson<Way>(`${BASE}/anschluesse/${port}`);
+export const fetchFreePorts = (port: number) =>
+  getJson<FreePorts>(`${BASE}/anschluesse/${port}/freie`);
+export const connectPorts = (port: number, other: number, label: string): Saved =>
+  postJson(`${BASE}/kabel`, { port_id: port, other_id: other, label });
+export const renameCable = (id: number, label: string): Saved =>
+  putJson(`${BASE}/kabel/${id}`, { label });
+export const disconnectCable = (id: number): Deleted => deleteJson(`${BASE}/kabel/${id}`);
+
+const RUNS = `${BASE}/strecken`;
+
+export const fetchRuns = () => getJson<{ runs: Run[]; can_create: boolean }>(RUNS);
+export const fetchRun = (id: number) => getJson<RunDetail>(`${RUNS}/${id}`);
+export const fetchPanels = () => getJson<Panel[]>(`${RUNS}/patchfelder`);
+export const createRun = (input: RunInput): Saved => postJson(RUNS, input);
+export const renameRun = (id: number, name: string): Saved => putJson(`${RUNS}/${id}`, { name });
+export const deleteRun = (id: number): Deleted => deleteJson(`${RUNS}/${id}`);
+export const exportRuns = (ids: number[] | null) =>
+  downloadFile(`${RUNS}/export`, { ids }, "strecken.xlsx");
+
+export interface RunBulk {
+  ids: number[];
+  action: "loeschen";
+}
+
+export const previewRunBulk = (body: RunBulk) =>
+  postJson<BulkPreview>(`${RUNS}/bulk/preview`, body);
+export const applyRunBulk = (body: RunBulk) => postJson<BulkDone>(`${RUNS}/bulk/apply`, body);
 
 // --- Modelle und eigene Felder --------------------------------------------------------------
 

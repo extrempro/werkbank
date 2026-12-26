@@ -34,7 +34,7 @@ import {
 import { portInput, portProblems, PortRows, portRows } from "./PortRows";
 
 /** Prüfen, speichern, Fehler zeigen: gleich für alle Fenster zu einem Gerät */
-function useSave(onSaved: () => void) {
+export function useSave(onSaved: () => void) {
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,7 +59,7 @@ function useSave(onSaved: () => void) {
   return { problems, failure, busy, save };
 }
 
-function EditDialog({
+export function EditDialog({
   title,
   narrow = false,
   dirty,
@@ -78,7 +78,8 @@ function EditDialog({
   onCancel: () => void;
   /** weiterer Knopf neben dem Speichern */
   extra?: ReactNode;
-  action?: string;
+  /** null: nichts zu speichern, nur „Abbrechen“ */
+  action?: string | null;
   children: ReactNode;
 }) {
   return (
@@ -95,9 +96,11 @@ function EditDialog({
       }}
       actions={
         <>
-          <button type="submit" className="button button-primary" disabled={state.busy}>
-            {action}
-          </button>
+          {action !== null && (
+            <button type="submit" className="button button-primary" disabled={state.busy}>
+              {action}
+            </button>
+          )}
           {extra}
         </>
       }
@@ -107,6 +110,10 @@ function EditDialog({
     </FormDialog>
   );
 }
+
+/** Anschlüsse, an denen ein Kabel steckt */
+export const pluggedPorts = (detail: DeviceDetail) =>
+  detail.ports.flatMap((group) => group.ports).filter((port) => port.connected).length;
 
 interface EditProps {
   detail: DeviceDetail;
@@ -244,6 +251,7 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
     unit: place ? String(place.unit) : null,
     side: place?.side ?? "vorn",
   });
+  const cables = pluggedPorts(detail);
   const state = useSave(onSaved);
   const dirty = useDirty([JSON.stringify(mount)]);
   const free = useFreeUnits(mount, racks.racks, device, device.id);
@@ -275,8 +283,17 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
     >
       <p className="small field-wide">
         Das Gerät ist {device.units} HE hoch, {device.half_depth ? "halbe" : "ganze"} Tiefe.
-        {device.linked && " Im IT-Bestand zieht es in denselben Raum um."}
+        {device.linked &&
+          (detail.syncs_room
+            ? " Im IT-Bestand zieht es in denselben Raum um."
+            : " Den Raum im IT-Bestand ändert, wer dort bearbeiten darf.")}
       </p>
+      {cables > 0 && (
+        <p className="hint-box hint-warn field-wide">
+          Hier {cables === 1 ? "steckt 1 Kabel" : `stecken ${cables} Kabel`}. Beim Ausbauen und beim
+          Umzug in einen anderen Raum {cables === 1 ? "wird es" : "werden sie"} getrennt.
+        </p>
+      )}
       <MountFields
         mount={mount}
         racks={racks.racks}
@@ -388,11 +405,13 @@ export function PortsForm({ detail, onSaved, onCancel }: EditProps) {
   );
   const state = useSave(onSaved);
   const dirty = useDirty([JSON.stringify(rows)]);
-  const lost = detail.ports.reduce((sum, group) => {
+  const gone = detail.ports.flatMap((group) => {
     const row = rows.find((entry) => entry.id === group.id);
     const keep = row ? (countOf(row.count, 99) ?? group.ports.length) : 0;
-    return sum + group.ports.filter((port) => port.number > keep && port.label !== "").length;
-  }, 0);
+    return group.ports.filter((port) => port.number > keep);
+  });
+  const lost = gone.filter((port) => port.label !== "").length;
+  const cables = gone.filter((port) => port.connected).length;
   return (
     <EditDialog
       title={`Anschlüsse von ${device.name}`}
@@ -407,6 +426,11 @@ export function PortsForm({ detail, onSaved, onCancel }: EditProps) {
           {lost === 1
             ? "Ein beschrifteter Anschluss fällt damit weg."
             : `${lost} beschriftete Anschlüsse fallen damit weg.`}
+        </p>
+      )}
+      {cables > 0 && (
+        <p className="hint-box hint-warn field-wide" role="status">
+          {cables === 1 ? "1 Kabel wird" : `${cables} Kabel werden`} damit getrennt.
         </p>
       )}
     </EditDialog>

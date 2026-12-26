@@ -22,15 +22,15 @@ import {
   roomPath,
   type Catalog,
   type DeviceDetail,
+  type Port,
   type PortGroup,
   type RacksData,
   type Side,
 } from "./api";
-import { DeviceForm, InfoForm, LabelForm, MoveForm, PortsForm } from "./DeviceForms";
+import { DeviceForm, InfoForm, LabelForm, MoveForm, pluggedPorts, PortsForm } from "./DeviceForms";
 import { placeText } from "./DevicesPage";
 import { Hints, Responsible, roomLabel, roomPlace } from "./parts";
-
-type Port = PortGroup["ports"][number];
+import { WayPanel } from "./WayPanel";
 
 /** Paare übereinander: 1 oben, 2 darunter, wie bei Switches mit zwei Reihen */
 function columnsOf(group: PortGroup): Port[][] {
@@ -42,16 +42,19 @@ function columnsOf(group: PortGroup): Port[][] {
   return out;
 }
 
-/** Anschlüsse einer Seite als Kacheln; beschriftete stehen zusätzlich als Text darunter. */
+/** Anschlüsse einer Seite als Kacheln; ein Klick zeigt den Weg. Was steckt oder beschriftet ist,
+ *  steht zusätzlich als Text darunter. */
 function PortPanel({
   side,
   groups,
+  selected,
   onPort,
 }: {
   side: Side;
   groups: PortGroup[];
-  /** ohne Angabe nur zum Ansehen */
-  onPort?: (port: Port) => void;
+  /** Anschluss, dessen Weg gerade zu sehen ist */
+  selected: number | null;
+  onPort: (port: Port) => void;
 }) {
   if (groups.length === 0) {
     return null;
@@ -61,7 +64,7 @@ function PortPanel({
       <h3 id={`ports-${side}`}>{side === "vorn" ? "Vorderseite" : "Rückseite"}</h3>
       {groups.map((group) => {
         const title = `${group.kind_text}${group.prefix ? ` (${group.prefix})` : ""}`;
-        const labelled = group.ports.filter((port) => port.label);
+        const named = group.ports.filter((port) => port.label || port.connected);
         return (
           <div key={group.id} className="port-group">
             <p className="small">
@@ -71,42 +74,40 @@ function PortPanel({
               {columnsOf(group).map((column) => (
                 <li key={column[0]?.id} className="port-column">
                   {column.map((port) => {
-                    const name = `${group.kind_text} ${port.name}${port.label ? `, ${port.label}` : ""}`;
-                    return onPort ? (
+                    const name = [
+                      `${group.kind_text} ${port.name}`,
+                      port.label,
+                      port.connected ? `verbunden mit ${port.connected}` : "frei",
+                      port.run && `hinten Strecke ${port.run.name}`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ");
+                    return (
                       <button
                         key={port.id}
                         type="button"
                         className="port-tile"
                         data-art={group.kind}
+                        data-belegt={port.connected ? true : undefined}
                         data-beschriftet={port.label ? true : undefined}
-                        aria-label={`${name}, beschriften`}
+                        aria-label={`${name}, Weg zeigen`}
+                        aria-pressed={port.id === selected}
                         title={name}
                         onClick={() => onPort(port)}
                       >
                         {port.number}
                       </button>
-                    ) : (
-                      <span
-                        key={port.id}
-                        className="port-tile"
-                        data-art={group.kind}
-                        data-beschriftet={port.label ? true : undefined}
-                        title={name}
-                      >
-                        {port.number}
-                        {port.label && <span className="visually-hidden">, {port.label}</span>}
-                      </span>
                     );
                   })}
                 </li>
               ))}
             </ul>
-            {labelled.length > 0 && (
+            {named.length > 0 && (
               <dl className="port-labels">
-                {labelled.map((port) => (
+                {named.map((port) => (
                   <div key={port.id}>
                     <dt>{port.name}</dt>
-                    <dd>{port.label}</dd>
+                    <dd>{[port.connected, port.label].filter(Boolean).join(" · ")}</dd>
                   </div>
                 ))}
               </dl>
@@ -140,6 +141,7 @@ export function DevicePage({ id }: { id: number }) {
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
+  const shownPort = Number(useSearchParam("anschluss")) || null;
 
   useEffect(() => {
     let active = true;
@@ -207,13 +209,15 @@ export function DevicePage({ id }: { id: number }) {
     setMessage({ kind: "status", text });
     setRound((current) => current + 1);
   };
+  const cables = pluggedPorts(detail);
+  const parts = cables > 0 ? "Anschlüssen, Kabeln" : "Anschlüssen";
   const remove = () =>
     ask(
       {
         title: `${device.name} löschen?`,
         text: device.linked
-          ? "Das Gerät verschwindet samt Anschlüssen und Verlauf aus den Racks. Im IT-Bestand bleibt es."
-          : "Das Gerät wird samt Anschlüssen und Verlauf aus der Werkbank entfernt.",
+          ? `Das Gerät verschwindet samt ${parts} und Verlauf aus den Racks. Im IT-Bestand bleibt es.`
+          : `Das Gerät wird samt ${parts} und Verlauf aus der Werkbank entfernt.`,
         action: "Löschen",
         danger: true,
       },
@@ -292,16 +296,37 @@ export function DevicePage({ id }: { id: number }) {
             </button>
           )}
         </div>
-        {detail.ports.length === 0 && <p>Keine Anschlüsse eingetragen.</p>}
+        {detail.ports.length === 0 ? (
+          <p>Keine Anschlüsse eingetragen.</p>
+        ) : (
+          <p className="small">
+            Klick einen Anschluss an, dann siehst du, wohin er führt. Gefüllt: Hier steckt ein
+            Kabel.
+          </p>
+        )}
         {(["vorn", "hinten"] as const).map((side) => (
           <PortPanel
             key={side}
             side={side}
             groups={detail.ports.filter((group) => group.side === side)}
-            onPort={canEdit ? (entry) => open(`port-${entry.id}`) : undefined}
+            selected={shownPort}
+            onPort={(entry) => replaceParams({ anschluss: String(entry.id) })}
           />
         ))}
       </section>
+      {shownPort !== null && (
+        <WayPanel
+          key={shownPort}
+          portId={shownPort}
+          round={round}
+          onClose={() => replaceParams({ anschluss: "" })}
+          onLabel={() => open(`port-${shownPort}`)}
+          onChanged={(text) => {
+            setMessage({ kind: "status", text });
+            setRound((current) => current + 1);
+          }}
+        />
+      )}
       <section aria-labelledby="geraet-infos">
         <div className="rack-head">
           <h2 id="geraet-infos">Geräteinfos</h2>

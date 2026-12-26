@@ -33,13 +33,16 @@ from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.network.models import NetArea, NetHost, NetSubnet
 from werkbank.modules.racks.bulk_api import move_position
 from werkbank.modules.racks.common import lock_racks
+from werkbank.modules.racks.devices import ROOM_DIFFERS
 from werkbank.modules.racks.models import (
     Rack,
+    RackCable,
     RackDevice,
     RackField,
     RackHistory,
     RackModel,
     RackPort,
+    RackRun,
 )
 from werkbank.modules.racks.places import in_the_way, top_units, used_units
 
@@ -81,7 +84,18 @@ def test_places() -> None:
 
 def _clean(db: Session) -> None:
     db.rollback()
-    for table in (RackHistory, RackDevice, Rack, RackField, NetHost, NetSubnet, NetArea):
+    for table in (
+        RackHistory,
+        RackPort,
+        RackRun,
+        RackCable,
+        RackDevice,
+        Rack,
+        RackField,
+        NetHost,
+        NetSubnet,
+        NetArea,
+    ):
         db.execute(delete(table))
     db.execute(delete(RackModel).where(RackModel.name.like(f"{PREFIX}%")))
     db.execute(delete(InventoryHardware).where(InventoryHardware.name.like(f"{PREFIX}%")))
@@ -376,6 +390,8 @@ def test_areas(world: World) -> None:
 def test_linked_hardware(world: World) -> None:
     stock = world.hardware("srv-01", serial="SN-1", inventory_no=f"{PREFIX}-1", note="geheim")
     taken = world.hardware("nb-01", serial="SN-2", position_id=world.position("1"))
+    # Der Raum im Bestand ändert sich nur, wenn die Person dort bearbeiten darf
+    both = [*EDITOR, *STOCK]
     world.login(EDITOR)
     rack = world.rack()
     # Zur Wahl steht nur, was niemandem gehört
@@ -384,6 +400,19 @@ def test_linked_hardware(world: World) -> None:
     world.device("NB", code=409, hardware_id=2_000_000_000)
     place = {"rack_id": rack, "unit": 1}
     device = world.device("SRV-1", hardware_id=stock.id, serial="falsch", place=place)
+    world.db.expire_all()
+    assert stock.room_id is None
+    assert world.send("get", "/geraete")["devices"][0]["hints"] == [ROOM_DIFFERS]
+    assert world.send("get", f"/hardware/{stock.id}")["hints"] == [ROOM_DIFFERS]
+    world.send("put", f"/geraete/{device}/platz", {"place": None})
+    world.login([*EDITOR, "Bestand.Reader"], "rack-liest")
+    world.send("put", f"/geraete/{device}/platz", {"place": place})
+    world.db.expire_all()
+    assert stock.room_id is None
+    world.login(both, "rack-beides")
+    world.send("put", f"/geraete/{device}/platz", {"place": place})
+    assert world.send("get", "/geraete")["devices"][0]["hints"] == []
+    world.login(EDITOR)
     world.device("SRV-2", code=409, hardware_id=stock.id)
     assert world.send("get", "/auswahl/hardware?q=srv-01") == []
     # Der Raum gilt auch im Bestand, mit Eintrag im Verlauf
@@ -402,10 +431,21 @@ def test_linked_hardware(world: World) -> None:
     assert more["note"] == "geheim" and more["link"] == f"/bestand/hardware/{stock.id}"
     assert world.send("get", f"/hardware/{stock.id}")["device_id"] == device
     # Rack zieht um: der Raum im Bestand zieht mit
+    world.login(both, "rack-beides")
     body = {"room_id": world.rooms["Verteiler"], "name": "A1", "units": 42}
     world.send("put", f"/rack/{rack}", body)
     world.db.expire_all()
     assert stock.room_id == world.rooms["Verteiler"]
+    # … mit Eintrag im Audit-Log des Bestands und im Verlauf des Geräts
+    rows = world.db.scalars(
+        select(AuditLog).where(
+            AuditLog.action == "bestand.geraet_geaendert", AuditLog.object_id == str(stock.id)
+        )
+    ).all()
+    assert len(rows) == 2 and "A1" in str(rows[-1].details)
+    moved = world.send("get", f"/geraete/{device}/verlauf")[0]["changes"]
+    assert [change["feld"] for change in moved] == ["Platz"]
+    assert moved[0]["nachher"].startswith("Verteiler")
     # Inzwischen vergeben: Hinweis ohne Namen, und der Bestand bleibt unberührt
     stock.position_id = world.position("2")
     world.db.commit()

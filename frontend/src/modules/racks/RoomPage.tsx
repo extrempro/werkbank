@@ -6,6 +6,7 @@ import { Feedback } from "../../components/Feedback";
 import { usePageMessage } from "../../components/nextMessage";
 import { Segmented } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
 import { RACKS_PATH } from "../../navigation";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import type { Floor } from "../inventory/api";
@@ -20,6 +21,7 @@ import {
   fetchRoom,
   ROOM_KINDS,
   roomPath,
+  runPath,
   type Rack,
   type RackFloor,
   type RacksData,
@@ -28,7 +30,7 @@ import {
 } from "./api";
 import { DeviceCreateForm, type Preset } from "./DeviceCreateForm";
 import { visibleFrom } from "./layout";
-import { racks, Responsible, roomPlace } from "./parts";
+import { racks, Responsible, roomLabel, roomPlace } from "./parts";
 import { RackDrawing } from "./RackDrawing";
 import { RackForm } from "./RackForm";
 
@@ -311,6 +313,25 @@ export function RoomPage({ id }: { id: number }) {
             })}
           </div>
         </>
+      )}
+      {data.runs.length > 0 && (
+        <section className="panel rack-section" aria-labelledby="raum-strecken">
+          <h2 id="raum-strecken">Strecken ab hier</h2>
+          <ul className="rack-room-list">
+            {data.runs.map((run) => {
+              const far = run.a.room?.id === id ? run.b : run.a;
+              return (
+                <li key={run.id}>
+                  <Link to={runPath(run.id)}>{run.name}</Link>
+                  <span className="small">
+                    nach {far.room ? roomLabel(far.room) : "unbekannt"} ({far.device}),{" "}
+                    {run.kind_text}, {run.used} von {run.count} belegt
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
       {data.has_plan && (
         <details className="panel net-map">

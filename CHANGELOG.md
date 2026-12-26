@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.332.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Rack-Geräte:** Kabel zwischen zwei Anschlüssen derselben Art im selben Raum eintragen, bezeichnen und trennen (Migration 0171, `modules/racks/cables.py`). Ein Klick auf einen Anschluss zeigt den ganzen Weg, Raum für Raum, durch Patchfelder und Strecken hindurch; an einem offenen Ende geht es direkt weiter.
+- **IT-Bestand › Strecken:** fest verlegte Leitungen zwischen zwei Patchfeldern (`modules/racks/runs.py`) mit Belegung je Nummer, Suche, Mehrfachbearbeitung und Excel-Export.
+- Hinweis „Raum weicht vom Rack ab“ an Geräten und an der verknüpften Hardware.
+
+### Geändert
+
+- Einbauen und Umsetzen ändert den Raum im IT-Bestand nur noch mit dem Recht, den Bestand zu bearbeiten, und steht dann auch im Audit-Log des Bestands.
+- Ausbauen, Löschen und Umsetzen in einen anderen Raum trennt die Kabel eines Geräts, mit Verlauf an beiden Enden. Ein Patchfeld mit Strecke lässt sich nicht ausbauen oder löschen; ein Rack zieht nicht um, solange Kabel zu anderen Racks führen.
+- Zieht ein Rack um, steht das auch im Verlauf seiner Geräte.
+
 ## [0.331.0] – 2026-12-26
 
 ### Hinzugefügt
