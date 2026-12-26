@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.352.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **FortiGate › Policies:** Ansicht „Nach Gruppe“ (Sequence Grouping) als Vorgabe, daneben „Nach Interface-Paar“ und „Ohne Gruppen“ (`?gruppe=`, je Person gemerkt). Köpfe mit Zahl, Positionen, Befunden und Treffern, zuklappbar und beim Scrollen angeheftet; gleichnamige Abschnitte bleiben getrennt. `GET /api/monitoring/fortigate/policies` liefert je Gerät `sections` und `contents`.
+- **FortiGate › Policies:** Spalte „Schutz“ (Sicherheitsprofile, Protokoll), Kommentar unter dem Namen, Schalter „IPs und Ports zeigen“, Abschluss „Alles Übrige: Gesperrt“. Die Suche findet auch Gruppen, der Excel-Export enthält Gruppe und Kommentar.
+
+### Geändert
+
+- **FortiGate › Policies:** Interface über Quelle und Ziel, Aktion als Kennzeichen „Erlaubt“/„Gesperrt“, Detail neu gegliedert. Der Policy-Teil liegt in eigenen Dateien (`FortigatePoliciesPage.tsx`, `PolicyParts.tsx`, `PolicyDrawer.tsx`, `policies.ts`).
+
+### Behoben
+
+- **FortiGate › Policies:** Treffer und „Zuletzt“ standen auf breiten Bildschirmen doppelt in der Zeile.
+
 ## [0.351.0] – 2026-12-26
 
 ### Hinzugefügt
