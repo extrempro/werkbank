@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
 
+/** Meldet jeden Seitenwechsel innerhalb der Werkbank. */
+export const NAVIGATE_EVENT = "werkbank:navigate";
+
 /** Kleiner Router ohne Abhängigkeit: Pfad aus der Adresszeile, Wechsel über die History-API. */
 export function usePath(): string {
   const [path, setPath] = useState(() => window.location.pathname);
   useEffect(() => {
     const update = () => setPath(window.location.pathname);
     window.addEventListener("popstate", update);
-    window.addEventListener("werkbank:navigate", update);
+    window.addEventListener(NAVIGATE_EVENT, update);
     // Wechsel zwischen dem ersten Anzeigen und dem Anmelden der Listener
     update();
     return () => {
       window.removeEventListener("popstate", update);
-      window.removeEventListener("werkbank:navigate", update);
+      window.removeEventListener(NAVIGATE_EVENT, update);
     };
   }, []);
   return path;
@@ -34,7 +37,7 @@ export function setLeaveGuard(guard: LeaveGuard | null): void {
 function go(path: string): void {
   window.history.pushState(null, "", path);
   currentUrl = path;
-  window.dispatchEvent(new Event("werkbank:navigate"));
+  window.dispatchEvent(new Event(NAVIGATE_EVENT));
 }
 
 /** Etwas tun, das die Seite verlässt (z. B. neu laden): mit Wächter erst fragen. */
@@ -89,12 +92,12 @@ export function useSearchParam(name: string): string {
   useEffect(() => {
     const update = () => setValue(new URLSearchParams(window.location.search).get(name) ?? "");
     window.addEventListener("popstate", update);
-    window.addEventListener("werkbank:navigate", update);
+    window.addEventListener(NAVIGATE_EVENT, update);
     // Wechsel zwischen dem ersten Anzeigen und dem Anmelden der Listener
     update();
     return () => {
       window.removeEventListener("popstate", update);
-      window.removeEventListener("werkbank:navigate", update);
+      window.removeEventListener(NAVIGATE_EVENT, update);
     };
   }, [name]);
   return value;

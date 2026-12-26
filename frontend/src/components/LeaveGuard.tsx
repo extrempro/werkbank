@@ -14,14 +14,19 @@ export function useLeaveGuard(
   const [ask, dialog] = useConfirm();
   useEffect(() => {
     if (!dirty) return;
+    let confirmed = false;
     setLeaveGuard((proceed) =>
       ask({ title: "Seite verlassen?", text, action: "Verlassen" }, () => {
         setLeaveGuard(null);
+        // Schon zugestimmt: Lädt der Schritt die Seite neu, fragt nicht auch noch der Browser.
+        confirmed = true;
         proceed();
       }),
     );
     const onUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
+      if (!confirmed) {
+        event.preventDefault();
+      }
     };
     window.addEventListener("beforeunload", onUnload);
     return () => {

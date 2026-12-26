@@ -76,6 +76,36 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.343.0",
+    date: "2026-12-26",
+    summary:
+      "Das Neuladen auf eine neue Version klappt jetzt zuverlässig, und der Hinweis kommt früher.",
+    sections: [
+      {
+        area: "Werkbank",
+        entries: [
+          "Hast du die Werkbank in mehreren Fenstern offen, wirkt „Neu laden“ jetzt in jedem. Bisher tat der Knopf nach dem ersten Fenster nichts mehr.",
+          "Der Hinweis auf eine neue Version kommt früher: Ein offenes Fenster fragt alle 5 Minuten nach, beim Wechsel der Seite und wenn du zum Fenster zurückkommst, höchstens einmal in der Minute.",
+          "„Was ist neu?“ erscheint erst nach dem Neuladen, zusammen mit der neuen Versionsnummer.",
+          "Läuft nach F5 schon die neue Version, kommt der Hinweis nicht noch einmal.",
+          "Öffnest du in einem alten Fenster eine Seite, die es so nicht mehr gibt, wird die Werkbank nicht mehr weiß. Stattdessen steht dort ein Hinweis mit „Neu laden“.",
+        ],
+        images: [
+          {
+            file: "0.343.0-neue-version-vorher.webp",
+            alt: "Karte „Neue Version verfügbar“ mit den Knöpfen „Was ist neu?“ und „Neu laden“",
+            label: "Vorher",
+          },
+          {
+            file: "0.343.0-neue-version-nachher.webp",
+            alt: "Links die Karte „Neue Version verfügbar“ nur mit „Neu laden“, rechts die Karte nach dem Neuladen: „Werkbank ist aktuell“ mit „Was ist neu?“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.342.0",
     date: "2026-12-26",
     summary:

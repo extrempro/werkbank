@@ -4,7 +4,13 @@ import { CURRENT_VERSION } from "../release-notes";
 import { highlightsFor, slidesFor, WHATS_NEW, type WhatsNewRelease } from "../whats-new";
 import { UpdateBanner } from "./UpdateBanner";
 import { WhatsNewAfterLogin, WhatsNewDialog } from "./WhatsNew";
-import { UPDATE_EVENT } from "../sw-register";
+import { NEWS_PATH } from "../navigation";
+import { UPDATE_EVENT, applyUpdate } from "../sw-register";
+
+vi.mock("../sw-register", async (original) => ({
+  ...(await original<typeof import("../sw-register")>()),
+  applyUpdate: vi.fn(() => Promise.resolve()),
+}));
 
 afterEach(() => {
   cleanup();
@@ -109,16 +115,20 @@ describe("Was ist neu", () => {
 });
 
 describe("Hinweis auf eine neue Version", () => {
+  const announce = () => act(() => void window.dispatchEvent(new Event(UPDATE_EVENT)));
+  afterEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+  });
+
   it("schwebt als Karte, „Später“ blendet sie aus", () => {
     render(<UpdateBanner releaseNotes />);
-    const worker = { postMessage: vi.fn() } as unknown as ServiceWorker;
-    act(() => {
-      window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: worker }));
-    });
+    announce();
     const card = screen.getByRole("status", { name: "Neue Version" });
-    expect(within(card).getByRole("button", { name: "Was ist neu?" })).toBeTruthy();
+    // Was neu ist, kennt erst die neue Version
+    expect(within(card).queryByRole("button", { name: "Was ist neu?" })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Neu laden" }));
-    expect(worker.postMessage).toHaveBeenCalledWith("SKIP_WAITING");
+    expect(applyUpdate).toHaveBeenCalledTimes(1);
     fireEvent.click(within(card).getByRole("button", { name: "Später" }));
     expect(screen.queryByRole("status", { name: "Neue Version" })).toBeNull();
     expect(Number(window.localStorage.getItem("werkbank-update-spaeter"))).toBeGreaterThan(
@@ -126,15 +136,23 @@ describe("Hinweis auf eine neue Version", () => {
     );
   });
 
-  it("bietet „Was ist neu?“ ohne Release Notes nicht an", () => {
-    render(<UpdateBanner />);
-    act(() => {
-      window.dispatchEvent(
-        new CustomEvent(UPDATE_EVENT, {
-          detail: { postMessage: vi.fn() } as unknown as ServiceWorker,
-        }),
-      );
-    });
-    expect(screen.queryByRole("button", { name: "Was ist neu?" })).toBeNull();
+  it("bietet „Was ist neu?“ nach dem Wechsel an, einmal", () => {
+    window.sessionStorage.setItem("werkbank-update-von", "0.0.1");
+    render(<UpdateBanner releaseNotes />);
+    const card = screen.getByRole("status", { name: "Aktualisiert" });
+    fireEvent.click(within(card).getByRole("button", { name: "Was ist neu?" }));
+    expect(window.location.pathname).toBe(NEWS_PATH);
+    expect(screen.queryByRole("status", { name: "Aktualisiert" })).toBeNull();
+    expect(window.sessionStorage.getItem("werkbank-update-von")).toBeNull();
+  });
+
+  it("bietet „Was ist neu?“ ohne Release Notes oder ohne Wechsel nicht an", () => {
+    window.sessionStorage.setItem("werkbank-update-von", "0.0.1");
+    const { unmount } = render(<UpdateBanner />);
+    expect(screen.queryByRole("status")).toBeNull();
+    unmount();
+    window.sessionStorage.setItem("werkbank-update-von", CURRENT_VERSION);
+    render(<UpdateBanner releaseNotes />);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

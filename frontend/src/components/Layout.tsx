@@ -292,7 +292,7 @@ import { SideMenu } from "./nav/SideMenu";
 import { TitlePin } from "./nav/TitlePin";
 import { useStickyPanes } from "./stickyPanes";
 import { WhatsNewAfterLogin } from "./WhatsNew";
-import { openNewsAfterUpdate } from "./UpdateBanner";
+import { LoadErrorBoundary } from "./LoadErrorBoundary";
 
 const SETTINGS_PATH = "/m365/einstellungen";
 const RECOMMENDATIONS_PATH = "/m365/empfehlungen";
@@ -376,12 +376,6 @@ export function Layout({ me }: LayoutProps) {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   const onNewsSeen = useCallback(() => setNewsUnseen(false), []);
-  // „Was ist neu?“ in der Karte zur neuen Version: nach dem Neuladen die Neuigkeiten öffnen
-  useEffect(() => {
-    if (openNewsAfterUpdate() && releaseNotes) {
-      navigate(NEWS_PATH);
-    }
-  }, [releaseNotes]);
   const taskCount = (tasks ?? []).reduce((sum, task) => sum + task.count, 0);
   // Tickets: Rechte je Bereich kommen vom Server, nicht aus den App-Rollen
   const ticketAccess = useTicketAccess();
@@ -1115,7 +1109,9 @@ export function Layout({ me }: LayoutProps) {
             )}
           </div>
           <main id="inhalt" className="app-main" tabIndex={-1}>
-            <PageTabsContext.Provider value={{ path, tabs }}>{page}</PageTabsContext.Provider>
+            <PageTabsContext.Provider value={{ path, tabs }}>
+              <LoadErrorBoundary resetKey={path}>{page}</LoadErrorBoundary>
+            </PageTabsContext.Provider>
             {(pin || helpLink) && (
               <TitlePin containerId="inhalt" path={path} pin={pin} help={helpLink} />
             )}
