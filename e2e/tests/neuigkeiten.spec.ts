@@ -127,7 +127,12 @@ test("„Was ist neu“ nach der Anmeldung, einmal je großem Release", async ({
     data: {
       oid: personId(name),
       name,
-      roles: ["Software.Reader", "Doku.Nutzer", "Bestand.Editor"],
+      roles: [
+        "Software.Reader",
+        "Doku.Nutzer",
+        "Bestand.Editor",
+        "Racks.Reader",
+      ],
       whats_new: true,
     },
     headers: { Origin: new URL(BASE_URL).origin },
