@@ -40,6 +40,31 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.341.0",
+    date: "2026-12-26",
+    summary: "Unter „Import und Export“ steht jetzt, warum „Aus NetBox holen“ fehlt.",
+    sections: [
+      {
+        area: "IT-Bestand › Import und Export",
+        entries: [
+          "Unter „Importieren“ siehst du statt des fehlenden Knopfs, woran es liegt: am Recht „Racks & Kabel“ oder an der Verbindung zu NetBox, und wer das ändern kann.",
+        ],
+        images: [
+          {
+            file: "0.341.0-netbox-hinweis-vorher.webp",
+            alt: "Reiter „Importieren“ mit der Fläche für Dateien, zu NetBox steht nichts da",
+            label: "Vorher",
+          },
+          {
+            file: "0.341.0-netbox-hinweis-nachher.webp",
+            alt: "Unter der Fläche für Dateien steht, dass keine Verbindung zu NetBox eingerichtet ist",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.340.0",
     date: "2026-12-26",
     summary:

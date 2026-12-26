@@ -204,7 +204,10 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
   await page.route("**/api/austausch", async (route) => {
     const answer = await route.fetch();
     const body = (await answer.json()) as Record<string, unknown>;
-    await route.fulfill({ response: answer, json: { ...body, netbox: true } });
+    await route.fulfill({
+      response: answer,
+      json: { ...body, netbox: true, netbox_missing: "" },
+    });
   });
   await page.route("**/api/austausch/netbox/suche?*", (route) =>
     route.fulfill({
@@ -256,6 +259,28 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
     page.getByRole("heading", { name: "Orte aus NetBox" }),
   ).toBeVisible();
   await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+});
+
+test("Ohne Verbindung zu NetBox steht der Grund statt des Knopfs", async ({
+  page,
+}) => {
+  await loginAs(page, ["Racks.Reader", "Racks.Editor", "Racks.Admin"], "Nele");
+  await page.route("**/api/austausch", async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as Record<string, unknown>;
+    await route.fulfill({
+      response: answer,
+      json: { ...body, netbox: false, netbox_missing: "verbindung" },
+    });
+  });
+  await page.goto("/bestand/import-export?reiter=import");
+  await expect(
+    page.getByText(/keine Verbindung zu NetBox eingerichtet/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Aus NetBox holen" }),
+  ).toHaveCount(0);
   await expectNoA11yViolations(page);
 });
 

@@ -54,6 +54,7 @@ const data: Exchange = {
   sites: [{ id: 7, name: "Standort A" }],
   own_areas: [{ id: 1, name: "Haustechnik" }],
   netbox: false,
+  netbox_missing: "",
 };
 const preview: ImportResult = {
   files: [file],
@@ -236,6 +237,20 @@ describe("ExchangePage", () => {
       rows: { a: "d-a" },
       rooms: { "Standort A / Server": 0 },
     });
+  });
+
+  it("sagt, warum es „Aus NetBox holen“ nicht gibt", async () => {
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    for (const [reason, text] of [
+      ["recht", /Dafür musst du Racks und Geräte pflegen dürfen/],
+      ["verbindung", /keine Verbindung zu NetBox eingerichtet/],
+    ] as const) {
+      answer = { ...data, netbox_missing: reason };
+      const view = render(<ExchangePage />);
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Aus NetBox holen" })).toBeNull();
+      view.unmount();
+    }
   });
 
   it("holt gewählte Geräte aus NetBox und zeigt dieselbe Vorschau", async () => {

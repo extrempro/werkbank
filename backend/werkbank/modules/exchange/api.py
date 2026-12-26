@@ -8,7 +8,7 @@ beim Übernehmen noch einmal mit.
 import base64
 import binascii
 from time import monotonic
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -84,6 +84,8 @@ class ExchangeOut(BaseModel):
     own_areas: list[Ref]
     # Verbindung zu NetBox eingerichtet und die Person darf Racks oder Geräte pflegen
     netbox: bool
+    # Warum „Aus NetBox holen“ fehlt; leer, wenn es geht oder ein Hinweis nicht weiterhilft
+    netbox_missing: Literal["", "recht", "verbindung"]
 
 
 def _refs(names: dict[int, str]) -> list[Ref]:
@@ -102,6 +104,11 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
         **(netz.choices() if user.has_any_role(*READ_ROLES) else {}),
         **(racks.choices() if user.has_any_role(*RACK_ROLES) else {}),
     }
+    may_fetch = user.has_any_role(*RACK_ROLES) and racks.any
+    connected = netbox_config(db, settings) is not None
+    missing: Literal["", "recht", "verbindung"] = ""
+    if may_fetch != connected:
+        missing = "verbindung" if may_fetch else "recht"
     return ExchangeOut(
         tables=[
             TableOut(
@@ -125,9 +132,8 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
         areas=_refs(netz.areas),
         sites=_refs(_site_names(db)),
         own_areas=_refs({key: name for key, name in netz.areas.items() if key in may}),
-        netbox=user.has_any_role(*RACK_ROLES)
-        and racks.any
-        and netbox_config(db, settings) is not None,
+        netbox=may_fetch and connected,
+        netbox_missing=missing,
     )
 
 

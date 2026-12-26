@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.341.0] – 2026-12-26
+
+### Geändert
+
+- **IT-Bestand › Import und Export:** Fehlt „Aus NetBox holen“, weil das Recht oder die Verbindung zu NetBox fehlt, steht dort jetzt der Grund (`netbox_missing` in `GET /api/austausch`).
+
 ## [0.340.0] – 2026-12-26
 
 ### Hinzugefügt

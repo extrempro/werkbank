@@ -3568,7 +3568,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Den Knopf siehst du, wenn ein Admin unter Verwaltung › Verbindungen die Verbindung zu NetBox eingerichtet hat und du Racks oder Geräte pflegst.",
+                  "Den Knopf siehst du, wenn ein Admin unter Verwaltung › Verbindungen die Verbindung zu NetBox eingerichtet hat und du Racks oder Geräte pflegst. Fehlt eins davon, steht dort stattdessen, woran es liegt.",
                   "Danach kommt die Vorschau. Unter „Orte aus NetBox“ wählst du je Ort den Raum, übernommen wird erst mit dem Knopf unten.",
                   "Führt ein Kabel zu einem Gerät, das noch nicht in der Werkbank steht, bleibt es weg und du siehst, welches Gerät fehlt. Holst du dieses Gerät später, kommt das Kabel mit.",
                   "Dauert es zu lange oder ist es zu viel auf einmal, hol die Standorte oder Racks nacheinander.",

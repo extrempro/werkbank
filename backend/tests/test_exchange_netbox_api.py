@@ -480,12 +480,15 @@ def test_one_after_the_other(live: Live) -> None:
 @pytest.mark.db
 def test_who_may_fetch(live: Live) -> None:
     live.login([*NETZ, "Racks.Reader"])
-    assert live.send("get", "/api/austausch")["netbox"] is False
+    page = live.send("get", "/api/austausch")
+    assert page["netbox"] is False and page["netbox_missing"] == "recht"
     live.fetch("alles", code=403)
     live.send("get", "/api/austausch/netbox/suche?art=racks", code=403)
     live.login(NETZ)
     live.fetch("alles", code=403)
     live.login(RACKS)
+    page = live.send("get", "/api/austausch")
+    assert page["netbox"] is True and page["netbox_missing"] == ""
     found = live.send("get", "/api/austausch/netbox/suche?art=racks&q=r2")
     assert found == {
         "items": [{"id": 2, "label": "R2", "detail": "Standort A \u00b7 Verteiler"}],
@@ -516,7 +519,12 @@ def test_errors_and_audit(live: Live) -> None:
     finally:
         netbox_api.RUNNING.release()
     _forget(live.db)
-    assert live.send("get", "/api/austausch")["netbox"] is False
+    page = live.send("get", "/api/austausch")
+    assert page["netbox"] is False and page["netbox_missing"] == "verbindung"
+    # Wer ohnehin nicht darf, erfährt nichts über die Verbindung
+    live.login(NETZ)
+    assert live.send("get", "/api/austausch")["netbox_missing"] == ""
+    live.login(ALL)
     assert "keine Verbindung" in live.fetch("alles", code=409)["detail"]
 
 

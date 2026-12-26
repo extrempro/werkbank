@@ -36,6 +36,8 @@ export interface Exchange {
   own_areas: Ref[];
   /** Verbindung zu NetBox eingerichtet, und du darfst Racks oder Geräte pflegen */
   netbox: boolean;
+  /** Warum „Aus NetBox holen“ fehlt; leer: geht, oder ein Hinweis hilft nicht weiter */
+  netbox_missing: "" | "recht" | "verbindung";
 }
 
 export interface ExportRequest {

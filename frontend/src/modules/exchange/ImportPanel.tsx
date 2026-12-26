@@ -233,6 +233,21 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
   };
 }
 
+/** Statt eines fehlenden Knopfs: woran es liegt und wer es ändert */
+export function NetboxMissing({ reason }: { reason: Exchange["netbox_missing"] }) {
+  if (reason === "") {
+    return null;
+  }
+  return (
+    <p className="small exchange-netbox-missing">
+      <strong>Aus NetBox holen</strong> geht hier noch nicht:{" "}
+      {reason === "recht"
+        ? "Dafür musst du Racks und Geräte pflegen dürfen. Das Recht „Racks & Kabel“ oder die Freigabe für einen Bereich vergibt ein Admin."
+        : "Es ist keine Verbindung zu NetBox eingerichtet. Adresse und Token trägt ein Admin unter Verwaltung › Verbindungen › NetBox ein."}
+    </p>
+  );
+}
+
 /** Was gewählt ist: je hochgeladener Datei eine Karte, für alles aus NetBox zusammen eine */
 function ChosenFiles({
   files,
@@ -372,6 +387,7 @@ export function ImportPanel({
               </p>
             </div>
           )}
+          <NetboxMissing reason={data.netbox_missing} />
           {files.length > 0 && (
             <ChosenFiles
               files={files}
