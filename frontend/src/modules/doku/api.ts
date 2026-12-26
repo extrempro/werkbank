@@ -577,6 +577,8 @@ export interface LiveRow {
   email?: string;
   phone?: string;
   function?: string;
+  /** Wann erreichbar (Kontakt aus dem IT-Budget) */
+  hours?: string;
   topics?: string[];
   /** Hauptkontakt des Partners */
   primary?: boolean;
