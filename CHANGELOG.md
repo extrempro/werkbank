@@ -14,6 +14,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - Mitglieder eines Stacks ohne eigenen Namen in NetBox kamen beim Holen nicht mit. Jetzt heißen sie nach Stack und Nummer.
+- **Release-Workflow:** Bricht das Hochladen des Images ab, wird es bis zu viermal versucht (`.github/scripts/push-image.sh`). Tag und Release entstehen erst, wenn das Image in der Registry liegt; `latest` folgt danach und geht nie auf eine ältere Version zurück. Bisher konnte ein Release ohne Image erscheinen. Lässt sich nicht prüfen, ob Release oder Image schon da sind, bricht der Lauf ab, statt neu zu bauen; von Hand läuft er nur noch auf `main` und Tags.
 
 ## [0.341.0] – 2026-12-26
 

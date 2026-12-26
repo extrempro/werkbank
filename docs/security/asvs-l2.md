@@ -767,6 +767,19 @@ Neu: Switches lassen sich zu Stacks verbinden, auf den Seiten, per CSV und beim 
 
 Ohne Fund geprüft: Rechte je Rolle und Bereich für Seiten, Auswahllisten, Import, Löschen und Holen, ohne Anmeldung 401, fremder Origin 403; Adressen nur mit „Netz“; Länge, Steuerzeichen und Grenzen der Eingaben, Formeln in CSV; 40 gleichzeitige Anlagen ergeben keinen doppelten Stack, keine gegenseitige Blockade unter Last; Migration vor und zurück.
 
+## Nachprüfung vom 26.12.2026 (Release-Workflow: Hochladen des Images)
+
+Geändert: `.github/workflows/release.yml` (Reihenfolge Image, Herkunftsnachweis, Release, `latest`; Wiederholung beim Hochladen), neu `.github/scripts/push-image.sh`. Keine Änderung an Rechten, Token oder an der Anwendung. Geprüft durch einen unabhängigen Prüfer, der die Schritte mit nachgestellten Befehlen (docker, gh, git) ausgeführt hat.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P360 | Im ersten Entwurf bewegte sich `latest` vor Herkunftsnachweis und Release und konnte bei Wiederholungen zurückgehen. | mittel | ✅ vor dem Merge behoben: eigener letzter Schritt mit Vergleich der Tags |
+| P361 | Ein Fehler der Schnittstelle bei der Frage nach dem Release galt als „fehlt“ und hätte ein veröffentlichtes Image überschrieben. | mittel | ✅ vor dem Merge behoben: nur „nicht gefunden“ zählt, sonst Abbruch; ebenso bei der Frage nach dem Image |
+| P362 | Ein liegen gebliebener Entwurf galt als vorhandenes Release. | niedrig | ✅ vor dem Merge behoben: Abbruch mit Hinweis |
+| P363 | Von Hand ließ sich der Workflow auf jedem Branch starten (Schreibrechte nötig). | niedrig | ✅ behoben: nur `main` und Tags |
+
+**Ohne Fund geprüft:** keine Ausdrücke in Shell-Blöcken, Version per Muster geprüft, Anmeldung an der Registry über stdin, Trivy vor jedem Hochladen, Rechte unverändert. Die Korrekturen zu P360 bis P363 wurden danach mit denselben nachgestellten Befehlen geprüft, nicht noch einmal vom Prüfer. **Nicht geprüft:** ein echter Lauf; der neue Ablauf läuft erst nach dem Merge.
+
 ## Nachprüfung vom 26.12.2026 (0.341.0: Racks und Geräte aus NetBox wiedererkennen)
 
 Neu: Racks und Rack-Geräte merken sich ihre Nummer aus NetBox, Vorhandenes wird in der Vorschau nicht mehr zum Überschreiben vorausgewählt, und `GET /api/austausch` nennt, ob das Recht oder die Verbindung zu NetBox fehlt. Berührte sicherheitskritische Pfade: Migration 0177 und Versionsangaben. Geprüft durch zwei unabhängige Prüfer mit echten Anfragen je Rolle und Bereich.

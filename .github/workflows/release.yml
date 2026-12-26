@@ -10,8 +10,8 @@
 # Die Release Notes kommen aus dem passenden Abschnitt in CHANGELOG.md.
 #
 # Zu jedem Release gehört ein Image in der GitHub-Registry: ghcr.io/<repo>:X.Y.Z, bei einem
-# Lauf auf main zusätzlich :latest. Fehlt das Image zu einem vorhandenen Release (z. B. nach
-# einem abgebrochenen Lauf), holt ein erneuter Lauf es nach.
+# Lauf auf main zusätzlich :latest. Tag und Release entstehen erst, wenn das Image in der Registry
+# liegt; scheitert ein Lauf vorher, gibt es kein Release, und ein erneuter Lauf holt alles nach.
 name: Release
 
 on:
@@ -34,6 +34,8 @@ concurrency:
 
 jobs:
   release:
+    # Von Hand gestartet nur auf main: Veröffentlicht wird nur, was gemergt ist.
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -78,11 +80,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "Release $TAG gibt es schon, nichts zu tun."
+          # Nur „nicht gefunden“ heißt, dass es fehlt. Bei anderen Fehlern abbrechen, sonst würde
+          # ein schon veröffentlichtes Image überschrieben.
+          if DRAFT="$(gh release view "$TAG" --json isDraft --jq .isDraft 2> view-error.txt)"; then
+            if [ "$DRAFT" = "true" ]; then
+              echo "::error::Zu $TAG liegt ein Entwurf aus einem abgebrochenen Lauf. Entwurf löschen, dann den Lauf erneut starten."
+              exit 1
+            fi
+            echo "Release $TAG gibt es schon."
             echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
+          elif grep -qi 'release not found' view-error.txt; then
             echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            cat view-error.txt
+            echo "::error::Es ließ sich nicht prüfen, ob es $TAG schon gibt."
+            exit 1
           fi
 
       - name: Release Notes aus CHANGELOG.md lesen
@@ -106,30 +118,29 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Tag und GitHub Release erstellen
-        if: steps.exists.outputs.skip == 'false' && steps.notes.outputs.found == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          gh release create "$TAG" \
-            --target "$GITHUB_SHA" \
-            --title "Werkbank $TAG" \
-            --notes-file release-notes.md
-
       - name: Image bauen und in die GitHub-Registry legen
         id: image
         if: steps.exists.outputs.skip == 'true' || steps.notes.outputs.found == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_EXISTS: ${{ steps.exists.outputs.skip }}
         run: |
           set -euo pipefail
+          # Vor einem möglichen Wechsel auf den Commit des Tags sichern
+          cp .github/scripts/push-image.sh "$RUNNER_TEMP/push-image.sh"
           IMAGE="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if docker manifest inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
-            echo "Image $IMAGE:$VERSION gibt es schon, nichts zu tun."
-            exit 0
+          # Ohne Release ist ein vorhandenes Image der Rest eines abgebrochenen Laufs: neu bauen.
+          if [ "$RELEASE_EXISTS" = "true" ]; then
+            if docker manifest inspect "$IMAGE:$VERSION" > /dev/null 2> inspect-error.txt; then
+              echo "Image $IMAGE:$VERSION gibt es schon, nichts zu bauen."
+              exit 0
+            elif ! grep -qiE 'manifest unknown|no such manifest|not found' inspect-error.txt; then
+              cat inspect-error.txt
+              echo "::error::Es ließ sich nicht prüfen, ob es $IMAGE:$VERSION schon gibt."
+              exit 1
+            fi
           fi
           # Fehlt das Image zu einem vorhandenen Release (z. B. nach einem Abbruch), aus dem
           # Commit des Tags bauen, nicht aus dem aktuellen Stand von main.
@@ -155,16 +166,13 @@ jobs:
             --ignorefile /work/.trivyignore --exit-code 1
           docker run --rm -v "$PWD:/work" "$TRIVY_IMAGE" image --input /work/image.tar \
             --format cyclonedx --output "/work/werkbank-$VERSION-sbom.cdx.json"
-          docker push "$IMAGE:$VERSION"
-          gh release upload "v$VERSION" "werkbank-$VERSION-sbom.cdx.json" --clobber
+          "$RUNNER_TEMP/push-image.sh" "$IMAGE:$VERSION"
+          if [ "$RELEASE_EXISTS" = "true" ]; then
+            gh release upload "v$VERSION" "werkbank-$VERSION-sbom.cdx.json" --clobber
+          fi
           DIGEST="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION")"
           echo "name=$IMAGE" >> "$GITHUB_OUTPUT"
           echo "digest=${DIGEST#*@}" >> "$GITHUB_OUTPUT"
-          # latest nur von main aus bewegen, nicht bei einem nachträglich gesetzten Tag.
-          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
-            docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
-            docker push "$IMAGE:latest"
-          fi
 
       - name: Herkunftsnachweis für das Image
         if: steps.image.outputs.digest != ''
@@ -173,3 +181,43 @@ jobs:
           subject-name: ${{ steps.image.outputs.name }}
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
+
+      # Erst nach dem Image, damit ein sichtbares Release immer ein fertiges Image hat.
+      - name: Tag und GitHub Release erstellen
+        if: steps.exists.outputs.skip == 'false' && steps.notes.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$TAG" "werkbank-$VERSION-sbom.cdx.json" \
+            --target "$GITHUB_SHA" \
+            --title "Werkbank $TAG" \
+            --notes-file release-notes.md
+
+      # Nur von main aus, nicht bei einem nachträglich gesetzten Tag. Läuft auch, wenn Release und
+      # Image schon da sind, damit ein erneuter Lauf ein stehen gebliebenes latest nachzieht.
+      - name: latest auf die neue Version setzen
+        if: github.ref == 'refs/heads/main' && (steps.exists.outputs.skip == 'true' || steps.notes.outputs.found == 'true')
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          # Nie zurück: Ein wiederholter Lauf kann eine ältere Version nachholen.
+          TAGS="$(git ls-remote --tags --refs origin 'v*')"
+          NEWEST="$(printf '%s\n' "$TAGS" \
+            | sed -nE 's#.*refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -V | tail -n 1)"
+          if [ "$NEWEST" != "$VERSION" ]; then
+            echo "::notice::latest bleibt unverändert, neueste Version ist $NEWEST."
+            exit 0
+          fi
+          digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
+          WANTED="$(digest "$IMAGE:$VERSION")"
+          if [ "$(digest "$IMAGE:latest" || true)" = "$WANTED" ]; then
+            echo "latest zeigt schon auf $VERSION."
+            exit 0
+          fi
+          docker pull "$IMAGE:$VERSION"
+          docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
+          "$RUNNER_TEMP/push-image.sh" "$IMAGE:latest"
