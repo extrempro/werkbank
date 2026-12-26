@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.339.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks › Gerät:** Abschnitt „IP-Adressen“ mit beliebig vielen internen und öffentlichen Adressen, Zweck, Anschluss und den Namen aus den DNS-Zonen; zuordnen, ändern und lösen am Gerät (`modules/racks/addresses.py`, `PUT|DELETE /api/racks/geraete/{id}/adressen/…`) oder an der Adresse (`modules/network/device_links.py`, Migration 0175).
+- **IT-Bestand › Netz › IP-Adressen:** freiwilliger Zweck je Adresse mit Vorschlägen, auch für mehrere auf einmal; Suche, Gruppieren und Excel-Export kennen Zweck und Rack-Gerät.
+- **Import und Export:** Spalten Zweck, Gerät, Anschluss und Verwaltungsadresse bei IP-Adressen, Gerät und Anschluss bei öffentlichen. „Aus NetBox holen“ und die Dateien aus NetBox bringen die Adressen der Geräte mit.
+
+### Geändert
+
+- Die Verwaltungsadresse steht nicht mehr unter „Geräteinfos“, sondern als Kennzeichen an einer Adresse des Geräts. Vorhandene bleiben erhalten.
+
 ## [0.338.0] – 2026-12-26
 
 ### Hinzugefügt

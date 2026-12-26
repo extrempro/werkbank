@@ -246,6 +246,8 @@ def test_who_may_what(world: World) -> None:
         ("put", f"/geraete/{device}/infos", {"note": "x"}),
         ("put", f"/geraete/{device}/anschluesse", {"groups": []}),
         ("put", f"/anschluesse/{port}", {"label": "x"}),
+        ("put", f"/geraete/{device}/adressen/intern/1", {}),
+        ("delete", f"/geraete/{device}/adressen/intern/1", None),
         ("delete", f"/geraete/{device}", None),
         ("post", "/modelle", model_body),
         ("get", "/raum/1/rackname", None),
@@ -626,16 +628,19 @@ def test_infos_and_fields(world: World) -> None:
         "fields": {str(text): "S-1", str(dated): "2026-01-31"},
     }
     # Adressen sieht und setzt nur, wer „Netz“ lesen darf
+    link = f"/geraete/{device}/adressen/intern/{host.id}"
     world.send("get", "/auswahl/adressen?q=10.0", None, 403)
-    world.send("put", path, {**info, "host_id": host.id}, 403)
+    world.send("put", link, {"management": True}, 403)
     world.login([*ADMIN, "Netz.Reader"], "rack-netzleser")
     assert world.send("get", "/auswahl/adressen?q=10.0")[0]["id"] == host.id
-    world.send("put", path, {**info, "host_id": host.id})
-    assert world.send("get", f"/geraete/{device}")["address"]["address"] == "10.0.0.5"
+    world.send("put", path, info)
+    world.send("put", link, {"management": True})
+    shown = world.send("get", f"/geraete/{device}")["addresses"]
+    assert [(entry["address"], entry["management"]) for entry in shown] == [("10.0.0.5", True)]
     assert "10.0.0.5" in str(world.send("get", f"/geraete/{device}/verlauf"))
     world.login(ADMIN)
     seen = world.send("get", f"/geraete/{device}")
-    assert seen["address"] is None and not seen["can_see_addresses"]
+    assert seen["addresses"] == [] and not seen["can_see_addresses"]
     assert "10.0.0.5" not in str(world.send("get", f"/geraete/{device}/verlauf"))
     assert seen["firmware_on"] == now_utc().date().isoformat()
     assert {f["name"]: f["value"] for f in seen["fields"]} == {
@@ -805,10 +810,13 @@ def test_address_number_is_not_guessable(world: World) -> None:
     world.db.commit()
     world.login([*EDITOR, "Netz.Reader"])
     device = world.device("SRV-1")
-    world.send("put", f"/geraete/{device}/infos", {"host_id": host.id})
+    path = f"/geraete/{device}/adressen/intern"
+    world.send("put", f"{path}/{host.id}", {"management": True})
     world.login(EDITOR)
     for guess in (host.id, host.id + 1):
-        world.send("put", f"/geraete/{device}/infos", {"host_id": guess}, 403)
+        for kind in ("intern", "oeffentlich"):
+            world.send("put", f"/geraete/{device}/adressen/{kind}/{guess}", {}, 403)
+        world.send("delete", f"{path}/{guess}", None, 403)
     world.send("put", f"/geraete/{device}/infos", {"firmware": "1"})
     world.db.expire_all()
     assert world.db.get_one(RackDevice, device).host_id == host.id

@@ -14,6 +14,8 @@ import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
+import { DeviceLinkField, linkInput, linkOf } from "./DeviceLinkField";
+import { PurposeField } from "./PurposeField";
 import { DepartmentField } from "./Responsible";
 import {
   applyFirewallNets,
@@ -433,6 +435,8 @@ export function HostForm({
   const [hardware, setHardware] = useState<ChoiceItem | null>(
     host?.hardware ? { id: host.hardware.id, label: host.hardware.label, detail: "" } : null,
   );
+  const [purpose, setPurpose] = useState(host?.purpose ?? "");
+  const [link, setLink] = useState(() => linkOf(host?.device ?? null));
   const [note, setNote] = useState(host?.note ?? "");
   const [zone, setZone] = useState("");
   // null: folgt dem Namen, bis jemand das Feld selbst ändert
@@ -440,7 +444,18 @@ export function HostForm({
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const dirty = useDirty([address, name, kind, hardware?.id ?? "", note, zone, record ?? ""]);
+  const dirty = useDirty([
+    address,
+    name,
+    kind,
+    hardware?.id ?? "",
+    purpose,
+    link.device?.id ?? "",
+    link.port,
+    note,
+    zone,
+    record ?? "",
+  ]);
   const recordName = record ?? dnsName(name);
   const zoneName = detail.dns_zones.find((entry) => String(entry.id) === zone)?.name;
 
@@ -474,6 +489,8 @@ export function HostForm({
       kind,
       // Ohne Recht im IT-Bestand lässt der Server das Gerät, wie es ist
       hardware_id: detail.can_pick_hardware ? (hardware?.id ?? null) : null,
+      ...linkInput(link),
+      purpose: purpose.trim(),
       note,
       dns: !host && zone ? { zone_id: Number(zone), name: recordName.trim() } : null,
     };
@@ -572,22 +589,30 @@ export function HostForm({
         options={HOST_KINDS.map((key) => ({ value: key, label: detail.kinds[key] }))}
         onChange={setKind}
       />
+      <PurposeField value={purpose} onChange={setPurpose} />
+      <DeviceLinkField
+        value={link}
+        canPick={detail.can_pick_device}
+        hidden={host?.device_hidden ?? false}
+        onChange={setLink}
+      />
       {detail.can_pick_hardware ? (
         <div className="field-wide">
           <ComboField<ChoiceItem>
-            label="Gerät (freiwillig)"
+            label="Gerät im IT-Bestand (freiwillig)"
             value={hardware}
             onChange={setHardware}
             search={searchHardware}
             placeholder="Name, Inventar- oder Seriennummer …"
-            hint="Aus der Hardware im IT-Bestand."
+            hint="Für Geräte ohne Platz im Rack, z. B. Drucker."
             nothingFound={() => "Kein Gerät gefunden."}
           />
         </div>
       ) : (
         host?.hardware_hidden && (
           <p className="small field-wide">
-            Mit einem Gerät verknüpft. Ändern kann das nur, wer im IT-Bestand lesen darf.
+            Mit einem Gerät im IT-Bestand verknüpft. Ändern kann das nur, wer im IT-Bestand lesen
+            darf.
           </p>
         )
       )}

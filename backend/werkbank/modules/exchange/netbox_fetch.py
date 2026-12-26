@@ -51,7 +51,7 @@ LISTS: dict[str, tuple[str, str, str]] = {
     "devices": (
         "dcim/devices/",
         "Geräte",
-        "id,name,display,device_type,role,site,location,rack,position,face,serial,"
+        "id,name,display,device_type,role,site,location,rack,position,face,serial,primary_ip,"
         "description,comments",
     ),
     "types": (
@@ -92,7 +92,14 @@ LISTS: dict[str, tuple[str, str, str]] = {
         "id,name,label,device,type,speed,description,cable",
     ),
     "cables": ("dcim/cables/", "Kabel", "id,label,a_terminations,b_terminations"),
+    "addresses": (
+        "ipam/ip-addresses/",
+        "IP-Adressen",
+        "id,address,status,role,dns_name,description,comments,assigned_object_type,assigned_object",
+    ),
 }
+# Fehlt dem Token nur hier das Recht, kommt der Rest trotzdem
+OPTIONAL = {"addresses"}
 PORTS = ("interfaces", "front", "rear", "power", "outlets", "console", "consoleserver")
 # Auswahl → Filter für Geräte und Racks. Anschlüsse und Kabel nur über die Geräte: Rack und
 # Standort merkt sich NetBox am Kabel und erneuert sie nicht, wenn ein Gerät umzieht
@@ -457,7 +464,7 @@ def _devices(found: Selection) -> Table:
     out = [
         [
             *("ID", "Name", "Site", "Location", "Rack", "Role", "Manufacturer", "Type"),
-            *("Position", "Face", "Serial number", "Description", "Comments"),
+            *("Position", "Face", "Serial number", "IP Address", "Description", "Comments"),
         ]
     ]
     for row in found.devices:
@@ -479,6 +486,7 @@ def _devices(found: Selection) -> Table:
                 _text(row.get("position")),
                 _choice(row.get("face"), "value"),
                 _text(row.get("serial")),
+                _address(row.get("primary_ip")),
                 _text(row.get("description")),
                 _text(row.get("comments")),
             ]
@@ -559,16 +567,66 @@ def _cable_table(found: Selection) -> Table:
     return out
 
 
+def _address(value: object) -> str:
+    return _text(value.get("address")) if isinstance(value, dict) else ""
+
+
+def _address_table(found: Selection) -> Table:
+    """Adressen an Schnittstellen der gewählten Geräte. Virtuelle Schnittstellen gibt es in der
+    Werkbank nicht als Anschluss, darum bleibt ihr Name leer."""
+    real = {row["id"] for row in found.ports["interfaces"]}
+    own = {row["id"] for row in found.devices if row.get("name")}
+    if found.choice == "alles":
+        rows = found.client.all("addresses")
+    else:
+        rows = found.client.by("addresses", "device_id", sorted(own))
+    out = [
+        [
+            *("ID", "IP Address", "Status", "Role", "DNS Name", "Description", "Comments"),
+            *("Parent", "Interface"),
+        ]
+    ]
+    for row in rows:
+        port = row.get("assigned_object")
+        if row.get("assigned_object_type") != "dcim.interface" or not isinstance(port, dict):
+            continue
+        if _id(port.get("device")) not in own:
+            continue
+        out.append(
+            [
+                _text(row["id"]),
+                _text(row.get("address")),
+                _choice(row.get("status")),
+                _choice(row.get("role")),
+                _text(row.get("dns_name")),
+                _text(row.get("description")),
+                _text(row.get("comments")),
+                _name(port.get("device")),
+                _text(port.get("name")) if port.get("id") in real else "",
+            ]
+        )
+    return out
+
+
 def fetch(
-    get: Getter, config: NetboxConfig, choice: Choice, ids: list[int], known: Known
+    get: Getter,
+    config: NetboxConfig,
+    choice: Choice,
+    ids: list[int],
+    known: Known,
+    *,
+    addresses: bool = True,
 ) -> Fetched:
-    """Holt die Auswahl mit Modellen, Anschlüssen und Kabeln"""
-    if missing := missing_rights(get, config):
-        if len(missing) == len(LISTS):
+    """Holt die Auswahl mit Modellen, Anschlüssen, Kabeln und auf Wunsch den IP-Adressen"""
+    denied_lists = missing_rights(get, config)
+    optional = {LISTS[kind][1] for kind in OPTIONAL}
+    if missing := [title for title in denied_lists if title not in optional]:
+        if len(denied_lists) == len(LISTS):
             raise NetboxError(
                 "NetBox lehnt den Token ab (ungültig, abgelaufen oder ohne Leserecht)."
             )
-        raise NetboxError(denied(missing))
+        # Wer es behebt, soll alles auf einmal sehen
+        raise NetboxError(denied(denied_lists if addresses else missing))
     found = Selection(Client(get, config), choice, ids, known)
     rear = {row["id"]: _text(row.get("name")) for row in found.ports["rear"]}
     tables = {
@@ -578,6 +636,10 @@ def fetch(
         **{LISTS[kind][1]: _port_table(kind, found.ports[kind], rear) for kind in PORTS},
         "Kabel": _cable_table(found),
     }
+    if addresses and not denied_lists:
+        tables[LISTS["addresses"][1]] = _address_table(found)
+    elif addresses:
+        found.notes.append(f"Die IP-Adressen fehlen. {denied(denied_lists)}")
     out = Fetched(notes=found.notes)
     for title, rows in tables.items():
         if len(rows) > 1:

@@ -1,8 +1,8 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
-import { NETZ_IPS_PATH, NETZ_SUBNETS_PATH } from "../../navigation";
-import type { IpDns } from "./ipsApi";
+import { NETZ_SUBNETS_PATH } from "../../navigation";
+import { ipPath, type IpDns } from "./ipsApi";
 
 const BASE = "/api/netz";
 
@@ -82,12 +82,26 @@ export interface AddressHit {
 export type HostKind = "vergeben" | "gateway" | "reserviert";
 export const HOST_KINDS: HostKind[] = ["vergeben", "gateway", "reserviert"];
 
+/** Rack-Gerät, dem eine Adresse gehört */
+export interface DeviceRef {
+  id: number;
+  name: string;
+  port_id: number | null;
+  port: string;
+  management: boolean;
+}
+
 export interface Host {
   id: number;
   address: string;
   name: string;
   kind: HostKind;
+  /** frei gewählt, leer: keiner */
+  purpose: string;
   note: string;
+  device: DeviceRef | null;
+  /** Gehört zu einem Rack-Gerät, das ohne Recht „Racks & Kabel“ nicht zu sehen ist */
+  device_hidden: boolean;
   hardware: { id: number; label: string; link: string } | null;
   /** Ein Gerät ist verknüpft, aber ohne Recht im IT-Bestand nicht zu sehen */
   hardware_hidden: boolean;
@@ -117,6 +131,7 @@ export interface SubnetDetail {
   /** interne Zonen für einen Eintrag beim Vergeben; leer ohne Recht */
   dns_zones: Ref[];
   can_pick_hardware: boolean;
+  can_pick_device: boolean;
 }
 
 export interface Placement {
@@ -139,6 +154,9 @@ export interface HostInput {
   name: string;
   kind: HostKind;
   hardware_id: number | null;
+  rack_device_id: number | null;
+  rack_port_id: number | null;
+  purpose: string;
   note: string;
   dns: { zone_id: number; name: string } | null;
 }
@@ -188,9 +206,7 @@ export function parseSubnetPath(path: string): number | null {
 
 /** Wohin ein Treffer der Adresssuche führt. */
 export function hitPath(hit: AddressHit): string {
-  return hit.kind === "intern"
-    ? subnetPath(hit.net_id, hit.address)
-    : `${NETZ_IPS_PATH}?auswahl=ip-${hit.item_id}`;
+  return hit.kind === "intern" ? subnetPath(hit.net_id, hit.address) : ipPath(hit.item_id ?? 0);
 }
 
 export function fetchSubnets(): Promise<SubnetsData> {
@@ -279,7 +295,9 @@ export function applySubnetBulk(body: SubnetBulk): Promise<BulkDone> {
 }
 
 export type HostBulk =
-  { ids: number[]; action: "art"; kind: HostKind } | { ids: number[]; action: "freigeben" };
+  | { ids: number[]; action: "art"; kind: HostKind }
+  | { ids: number[]; action: "zweck"; purpose: string }
+  | { ids: number[]; action: "freigeben" };
 
 export function previewHostBulk(body: HostBulk): Promise<BulkPreview> {
   return postJson(`${BASE}/netze/adressen/bulk/preview`, body);
@@ -301,6 +319,9 @@ function choices(kind: "stellen" | "hardware") {
     return { items, total: items.length };
   };
 }
+
+/** Schon verwendete Zwecke, häufige zuerst */
+export const fetchPurposes = () => getJson<string[]>(`${BASE}/netze/auswahl/zwecke`);
 
 export const searchHardware = choices("hardware");
 

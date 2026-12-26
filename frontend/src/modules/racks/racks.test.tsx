@@ -6,6 +6,7 @@ import {
   roomPath,
   type Catalog,
   type Device,
+  type DeviceAddress,
   type DeviceDetail,
   type DevicesData,
   type Mounted,
@@ -151,8 +152,8 @@ const detail: DeviceDetail = {
   note: "",
   firmware: "1.2",
   firmware_on: "2026-12-01",
-  address: null,
   addresses: [],
+  has_addresses: true,
   can_see_addresses: false,
   fields: [{ id: 8, name: "Support-Nummer", type: "text", value: "S-1" }],
   ports: [
@@ -731,6 +732,105 @@ describe("Rack-Geräte", () => {
       }),
     );
     expect(await screen.findByText("Der Anschluss ist gespeichert.")).toBeInTheDocument();
+  });
+
+  const mgmt: DeviceAddress = {
+    kind: "intern",
+    id: 5,
+    address: "10.0.0.5",
+    name: "server-01-mgmt",
+    net_id: 11,
+    purpose: "Verwaltung",
+    port_id: 51,
+    port: "1",
+    names: ["server-01.example.com"],
+    reverse: ["alt.example.com"],
+    management: true,
+    linked: true,
+  };
+  const withAddresses: DeviceDetail = { ...detail, can_see_addresses: true, addresses: [mgmt] };
+
+  it("zeigt die IP-Adressen mit Zweck, Anschluss und Namen und löst eine", async () => {
+    const calls = serve({
+      "GET /api/racks/geraete/21": withAddresses,
+      "DELETE /api/racks/geraete/21/adressen/intern/5": null,
+    });
+    render(<DevicePage id={21} />);
+    const table = await screen.findByRole("table", { name: "IP-Adressen von server-01" });
+    const row = within(table).getAllByRole("row")[1]!;
+    for (const text of ["Verwaltungsadresse", "Verwaltung", "server-01.example.com"]) {
+      expect(within(row).getByText(text)).toBeInTheDocument();
+    }
+    expect(within(row).getByText("alt.example.com (Reverse)")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "10.0.0.5 lösen" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "10.0.0.5 lösen?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lösen" }));
+    expect(await screen.findByText("10.0.0.5 ist gelöst.")).toBeInTheDocument();
+    expect(sent(calls, "DELETE")).toBeDefined();
+  });
+
+  it("ordnet eine Adresse zu, aber keine, die einem anderen Gerät gehört", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/21?auswahl=adresse-neu");
+    const choice = { kind: "intern", detail: "Server", purpose: "Backup" };
+    const calls = serve({
+      "GET /api/racks/geraete/21": withAddresses,
+      "GET /api/racks/auswahl/adressen?q=10.0": [
+        { ...choice, id: 6, label: "10.0.0.6", taken: "nas-01" },
+        { ...choice, id: 7, label: "10.0.0.7", taken: "" },
+      ],
+      "PUT /api/racks/geraete/21/adressen/intern/7": { id: 21 },
+    });
+    render(<DevicePage id={21} />);
+    const dialog = await screen.findByRole("dialog", { name: "Adresse zu server-01" });
+    const pick = async (address: RegExp) => {
+      const field = within(dialog).getByRole("combobox", { name: /^Adresse/ });
+      fireEvent.focus(field);
+      fireEvent.change(field, { target: { value: "10.0" } });
+      fireEvent.click(await within(dialog).findByRole("option", { name: address }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Zuordnen" }));
+    };
+    await pick(/10\.0\.0\.6/);
+    expect((await within(dialog).findAllByText(/gehört schon zu nas-01/)).length).toBeGreaterThan(
+      0,
+    );
+    expect(sent(calls, "PUT")).toBeUndefined();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Adresse ändern: 10.0.0.6" }));
+    await pick(/10\.0\.0\.7/);
+    expect(await screen.findByText("10.0.0.7 ist zugeordnet.")).toBeInTheDocument();
+    expect(sent(calls, "PUT")?.body).toEqual({
+      port_id: null,
+      purpose: "Backup",
+      management: false,
+    });
+  });
+
+  it("ändert Anschluss und Verwaltungsadresse, zeigt Lesenden aber keine Knöpfe", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/21?auswahl=adresse-intern-5");
+    const calls = serve({
+      "GET /api/racks/geraete/21": withAddresses,
+      "PUT /api/racks/geraete/21/adressen/intern/5": { id: 21 },
+    });
+    const view = render(<DevicePage id={21} />);
+    const dialog = await screen.findByRole("dialog", { name: "Adresse 10.0.0.5" });
+    fireEvent.change(within(dialog).getByRole("combobox", { name: /^Anschluss/ }), {
+      target: { value: "52" },
+    });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Verwaltungsadresse/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Änderungen speichern" }));
+    expect(await screen.findByText("10.0.0.5 ist gespeichert.")).toBeInTheDocument();
+    expect(sent(calls, "PUT")?.body).toEqual({
+      port_id: 52,
+      purpose: "Verwaltung",
+      management: false,
+    });
+    view.unmount();
+    serve({
+      "GET /api/racks/geraete/21": { ...withAddresses, device: { ...device, can_edit: false } },
+    });
+    render(<DevicePage id={21} />);
+    await screen.findByRole("table", { name: "IP-Adressen von server-01" });
+    expect(screen.queryByRole("button", { name: /Adresse zuordnen|10\.0\.0\.5/ })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("warnt, wenn beschriftete Anschlüsse wegfallen", async () => {

@@ -33,8 +33,19 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContract
+from werkbank.modules.network.device_links import (
+    DeviceRef,
+    LinkIn,
+    device_refs,
+    link_text,
+    lock_devices,
+    logged,
+    may_read_racks,
+    set_link,
+)
 from werkbank.modules.network.models import (
     KIND_PUBLIC,
+    PURPOSE_TEXT,
     PURPOSES,
     NetIpAddress,
     NetIpBlock,
@@ -51,22 +62,14 @@ MODULE = "netz"
 READ_ROLES = (Role.NETZ_READER, Role.NETZ_EDITOR)
 BUDGET_ROLES = (Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER)
 ID_MAX = 2_147_483_647
+# Läuft auch im Hintergrund und darf dort länger auf seine Reihe warten
+BULK_WAIT_SECONDS = 30
 # Kacheln im Browser nur bis zu dieser Größe; größere Blöcke als Liste
 TILES_MAX = 256
 
 Reader = Annotated[CurrentUser, Depends(require_roles(*READ_ROLES))]
 Editor = Annotated[CurrentUser, Depends(require_roles(Role.NETZ_EDITOR))]
 ItemId = Annotated[int, Field(ge=1, le=ID_MAX)]
-
-PURPOSE_TEXT = {
-    "nat": "NAT auf internen Dienst",
-    "dienst": "Dienst direkt",
-    "gateway": "Gateway",
-    "vpn": "VPN",
-    "mail": "Mail",
-    "reserviert": "reserviert",
-    "sonstiges": "sonstiges",
-}
 
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 Address = ipaddress.IPv4Address | ipaddress.IPv6Address
@@ -428,6 +431,9 @@ class AddressOut(BaseModel):
     service: str
     target: str
     note: str
+    # Rack-Gerät; None ohne Recht „Racks & Kabel“, dann sagt `device_hidden`, dass es eins gibt
+    device: DeviceRef | None
+    device_hidden: bool
     dns: DnsOut
     firewall: FirewallOut
     software: SoftwareRef | None
@@ -494,6 +500,8 @@ class IpsOut(BaseModel):
     purposes: dict[str, str]
     can_edit: bool
     can_pick_contract: bool
+    # Rack-Gerät wählen: nur mit Recht „Racks & Kabel“
+    can_pick_device: bool
 
 
 def _contract(db: Session, user: CurrentUser, contract_id: int | None) -> ContractOut | None:
@@ -609,6 +617,7 @@ def _address_out(
     firewall: FirewallView,
     details: bool,
     software: SoftwareView | None = None,
+    device: DeviceRef | None = None,
 ) -> AddressOut:
     soft = software or SoftwareView()
     name = soft.names.get(item.software_id) if item.software_id else None
@@ -622,6 +631,8 @@ def _address_out(
         service=item.service,
         target=item.target,
         note=item.note,
+        device=device,
+        device_hidden=item.rack_device_id is not None and device is None,
         dns=_dns_out(item.address, view),
         firewall=_firewall_out(item.address, firewall, details),
         software=SoftwareRef(
@@ -657,8 +668,18 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
         + [ok.accepted_by_id for ok in db.scalars(select(NetIpExternal))],
     )
     soft = software_view(db, user, {item.software_id for item in items if item.software_id})
+    devices = device_refs(db, user, items)
     addresses = [
-        _address_out(item, names.get(item.block_id, ""), view, oids, firewall, details, soft)
+        _address_out(
+            item,
+            names.get(item.block_id, ""),
+            view,
+            oids,
+            firewall,
+            details,
+            soft,
+            devices.get(item.id),
+        )
         for item in items
     ]
     registered = {item.address for item in items}
@@ -745,6 +766,7 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
         purposes=PURPOSE_TEXT,
         can_edit=user.has_any_role(Role.NETZ_EDITOR),
         can_pick_contract=user.has_any_role(Role.NETZ_EDITOR) and user.has_any_role(*BUDGET_ROLES),
+        can_pick_device=user.has_any_role(Role.NETZ_EDITOR) and may_read_racks(user),
     )
 
 
@@ -947,7 +969,14 @@ def delete_block(request: Request, block_id: ItemId, user: Editor, db: DbDep) ->
     )
     # Der Verlauf der Adressen des Blocks geht mit
     drop_history(db, [(ipaddress.ip_network(block.cidr), block.created_at)])
-    db.delete(block)
+    lock_devices(db)
+    linked = db.scalars(
+        select(NetIpAddress).where(
+            NetIpAddress.block_id == block.id, NetIpAddress.rack_device_id.is_not(None)
+        )
+    ).all()
+    with logged(db, user, linked):
+        db.delete(block)
     db.commit()
     return {"adressen": count}
 
@@ -955,7 +984,7 @@ def delete_block(request: Request, block_id: ItemId, user: Editor, db: DbDep) ->
 # --- Adressen ---------------------------------------------------------------------------------
 
 
-class AddressIn(BaseModel):
+class AddressIn(LinkIn):
     address: str = Field(min_length=1, max_length=60)
     purpose: Literal["nat", "dienst", "gateway", "vpn", "mail", "reserviert", "sonstiges"]
     service: str = Field(default="", max_length=120)
@@ -986,6 +1015,7 @@ def _address_audit(item: NetIpAddress) -> dict[str, object]:
         "dienst": item.service,
         "ziel": item.target,
         "software": item.software_id,
+        "rack_geraet": item.rack_device_id,
         "notiz_zeichen": len(item.note),
     }
 
@@ -1035,6 +1065,7 @@ def _history_values(db: Session, item: NetIpAddress) -> dict[str, str]:
         "Dienst": item.service,
         "Ziel intern": item.target,
         "Software": _software_name(db, item.software_id),
+        "Rack-Gerät": link_text(db, item),
         "Notiz": item.note[:HISTORY_TEXT_MAX],
     }
 
@@ -1101,14 +1132,17 @@ def _fill(item: NetIpAddress, body: AddressIn, user: CurrentUser) -> None:
 @router.post("/ips")
 def create_address(request: Request, body: AddressIn, user: Editor, db: DbDep) -> dict[str, int]:
     _lock_blocks(db)
+    lock_devices(db)
     address, block = _place(db, body.address)
     if db.scalars(select(NetIpAddress.id).where(NetIpAddress.address == address)).first():
         raise HTTPException(status_code=409, detail="Diese Adresse ist schon eingetragen.")
     _check_software(db, body.software_id)
     item = NetIpAddress(address=address, block_id=block.id)
     _fill(item, body, user)
-    db.add(item)
-    _flush(db, "Diese Adresse ist schon eingetragen.")
+    with logged(db, user, [], body.rack_device_id):
+        set_link(db, user, item, body)
+        db.add(item)
+        _flush(db, "Diese Adresse ist schon eingetragen.")
     _add_history(db, user, item.address, "eingetragen", None, _history_values(db, item))
     write_audit(
         db,
@@ -1138,6 +1172,7 @@ def update_address(
     request: Request, item_id: ItemId, body: AddressIn, user: Editor, db: DbDep
 ) -> dict[str, int]:
     _lock_blocks(db)
+    lock_devices(db)
     item = _item(db, item_id)
     address, block = _place(db, body.address)
     if (
@@ -1152,7 +1187,9 @@ def update_address(
     item.address = address
     item.block_id = block.id
     _fill(item, body, user)
-    _flush(db, "Diese Adresse ist schon eingetragen.")
+    with logged(db, user, [item], body.rack_device_id):
+        set_link(db, user, item, body)
+        _flush(db, "Diese Adresse ist schon eingetragen.")
     new_values = _history_values(db, item)
     if old_address != item.address:
         # Neue Adresse: Verlauf der alten endet, die neue beginnt mit „eingetragen“
@@ -1176,6 +1213,8 @@ def update_address(
 
 @router.delete("/ips/{item_id}")
 def delete_address(request: Request, item_id: ItemId, user: Editor, db: DbDep) -> dict[str, bool]:
+    lock_nets(db)
+    lock_devices(db)
     item = _item(db, item_id)
     write_audit(
         db,
@@ -1188,7 +1227,8 @@ def delete_address(request: Request, item_id: ItemId, user: Editor, db: DbDep) -
         details=_address_audit(item),
     )
     _add_history(db, user, item.address, "freigegeben", _history_values(db, item), None)
-    db.delete(item)
+    with logged(db, user, [item]):
+        db.delete(item)
     db.commit()
     return {"deleted": True}
 
@@ -1371,6 +1411,8 @@ def bulk_apply(
 def _apply(
     db: Session, settings: Settings, user: CurrentUser, body: AddressBulk, ip: str | None
 ) -> BulkResult:
+    lock_nets(db, BULK_WAIT_SECONDS)
+    lock_devices(db, BULK_WAIT_SECONDS)
     db.execute(
         select(NetIpAddress.id)
         .where(NetIpAddress.id.in_(set(body.ids)))
@@ -1380,18 +1422,20 @@ def _apply(
     found = _bulk_items(db, body.ids)
     plan = _bulk_plan(body, found)
     chosen = set(plan.change)
-    for item in found:
-        if item.id not in chosen:
-            continue
-        if body.action == "loeschen":
-            _add_history(db, user, item.address, "freigegeben", _history_values(db, item), None)
-            db.delete(item)
-            continue
-        old_values = _history_values(db, item)
-        item.purpose = body.purpose
-        item.updated_by = user.display_name[:200]
-        item.updated_by_id = user.user_id
-        _add_history(db, user, item.address, "geaendert", old_values, _history_values(db, item))
+    gone = [item for item in found if item.id in chosen] if body.action == "loeschen" else []
+    with logged(db, user, gone):
+        for item in found:
+            if item.id not in chosen:
+                continue
+            if body.action == "loeschen":
+                _add_history(db, user, item.address, "freigegeben", _history_values(db, item), None)
+                db.delete(item)
+                continue
+            old_values = _history_values(db, item)
+            item.purpose = body.purpose
+            item.updated_by = user.display_name[:200]
+            item.updated_by_id = user.user_id
+            _add_history(db, user, item.address, "geaendert", old_values, _history_values(db, item))
     result = plan.result()
     write_audit(
         db,

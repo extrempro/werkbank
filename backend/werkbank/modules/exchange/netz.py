@@ -7,6 +7,8 @@ from typing import Any, cast
 from sqlalchemy import select
 
 from werkbank.core.roles import Role
+from werkbank.modules.exchange.cabling import find_port, split_port
+from werkbank.modules.exchange.racks import DEVICES
 from werkbank.modules.exchange.tables import (
     Column,
     Context,
@@ -30,8 +32,10 @@ from werkbank.modules.exchange.tables import (
 from werkbank.modules.network import api as dns
 from werkbank.modules.network import ips, subnets
 from werkbank.modules.network.areas import NetAccess, access_of
-from werkbank.modules.network.ips import PURPOSE_TEXT, parse_address, parse_block
+from werkbank.modules.network.device_links import PURPOSE_MAX, device_refs, may_read_racks
+from werkbank.modules.network.ips import parse_address, parse_block
 from werkbank.modules.network.models import (
+    PURPOSE_TEXT,
     VLAN_MAX,
     NetHost,
     NetIpAddress,
@@ -42,6 +46,9 @@ from werkbank.modules.network.models import (
 )
 from werkbank.modules.network.service import relative_record_name, zone_kind_for, zone_name
 from werkbank.modules.network.zonefile import TTL_MAX
+from werkbank.modules.racks import addresses as device_addresses
+from werkbank.modules.racks.models import RackDevice
+from werkbank.modules.racks.ports import port_name
 
 NOTE = Column("Notiz")
 AREA = Column("Bereich", "Name des Bereichs, der den Eintrag pflegt")
@@ -60,6 +67,53 @@ def _text(value: int | None) -> str:
 
 def _int(text: str) -> int | None:
     return int(text) if text else None
+
+
+# --- Rack-Gerät einer Adresse -----------------------------------------------------------------
+
+DEVICE = "Gerät"
+PORT = "Anschluss"
+MANAGEMENT = "Verwaltungsadresse"
+DEVICE_COLUMNS = (
+    Column(DEVICE, "Name des Rack-Geräts, zu dem die Adresse gehört"),
+    Column(PORT, "Anschluss am Gerät, z. B. 5 oder SFP 1"),
+)
+
+
+def _clean_link(ctx: Context, column: str, text: str) -> str:
+    if text and not may_read_racks(ctx.user):
+        raise RowError(f"Für die Spalte „{column}“ fehlt dir das Recht „Racks & Kabel“.")
+    if column == PORT:
+        return port_name(*split_port(line(text, 40, column))) if text else ""
+    if not text:
+        return ""
+    device_id = ctx.find(DEVICES, line(text, 80, column).lower())
+    if device_id is None:
+        raise RowError(f"Das Gerät „{text[:80]}“ gibt es nicht.")
+    return ctx.db.get_one(RackDevice, device_id).name
+
+
+def _prepare_link(ctx: Context, item: Item) -> None:
+    """Wechselt das Gerät, gilt der alte Anschluss nicht mehr"""
+    values, before = item.values, item.before or {}
+    if DEVICE in values and values[DEVICE] != before.get(DEVICE, ""):
+        values.setdefault(PORT, "")
+        if MANAGEMENT in before:
+            values.setdefault(MANAGEMENT, "nein" if may_read_racks(ctx.user) else "")
+    now = {**before, **values}
+    if not now.get(DEVICE):
+        if values.get(PORT) or values.get(MANAGEMENT) == "ja":
+            raise RowError("Zum Anschluss oder zur Verwaltungsadresse fehlt das Gerät.")
+    elif values.get(PORT):
+        find_port(ctx, now[DEVICE], values[PORT])
+
+
+def _link_ids(ctx: Context, values: Values) -> dict[str, int | None]:
+    """Gerät und Anschluss für das Speichern; ohne Recht bleibt die Zuordnung von selbst"""
+    if not values.get(DEVICE):
+        return {}
+    port = find_port(ctx, values[DEVICE], values[PORT]).id if values.get(PORT) else None
+    return {"rack_device_id": ctx.find(DEVICES, values[DEVICE].lower()), "rack_port_id": port}
 
 
 class Zones(Table):
@@ -366,6 +420,13 @@ class Hosts(AreaTable):
         Column("Adresse", "z. B. 10.0.0.10; das Netz dazu muss es geben", required=True),
         Column("Netz", "nur zum Nachlesen", info=True),
         Column("Name", "", required=True),
+        Column("Zweck", "frei wählbar, z. B. Verwaltung oder Backup"),
+        *DEVICE_COLUMNS,
+        Column(
+            MANAGEMENT,
+            "ja: Über diese Adresse wird das Gerät verwaltet, höchstens eine je Gerät",
+            keep_empty=True,
+        ),
         Column("Art", "vergeben, Gateway oder reserviert", keep_empty=True),
         NOTE,
     )
@@ -376,11 +437,16 @@ class Hosts(AreaTable):
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
         query = select(NetHost, NetSubnet.cidr).join(NetSubnet, NetSubnet.id == NetHost.subnet_id)
         rows = ctx.db.execute(_where(query, NetHost.id, ids)).all()
+        devices = device_refs(ctx.db, ctx.user, [row for row, _ in rows])
         return {
             row.id: {
                 "Adresse": row.address,
                 "Netz": cidr,
                 "Name": row.name,
+                "Zweck": row.purpose,
+                DEVICE: device.name if (device := devices.get(row.id)) else "",
+                PORT: device.port if device else "",
+                MANAGEMENT: ("ja" if device.management else "nein") if device else "",
                 "Art": self.kinds.get(row.kind, row.kind),
                 "Notiz": row.note,
             }
@@ -404,6 +470,12 @@ class Hosts(AreaTable):
             return str(parse_address(text))
         if column == "Art":
             return choice(text, self.kinds, column)
+        if column in (DEVICE, PORT):
+            return _clean_link(ctx, column, text)
+        if column == MANAGEMENT:
+            return _clean_management(ctx, text)
+        if column == "Zweck":
+            return line(text, PURPOSE_MAX, column)
         return note(text, 1000) if column == "Notiz" else line(text, 120, column)
 
     def _subnet(self, ctx: Context, address: str) -> int:
@@ -421,6 +493,14 @@ class Hosts(AreaTable):
     def prepare(self, ctx: Context, item: Item) -> None:
         if item.id is None:
             self._subnet(ctx, item.values["Adresse"])
+        _prepare_link(ctx, item)
+        # Ohne Gerät ist die Angabe leer, nicht „nein“
+        if not merged(item).get(DEVICE):
+            item.values.pop(MANAGEMENT, None)
+            if item.before and item.before[MANAGEMENT]:
+                item.values[MANAGEMENT] = ""
+        elif item.id is None:
+            item.values.setdefault(MANAGEMENT, "nein")
 
     def save_one(self, ctx: Context, item: Item) -> int:
         values = merged(item)
@@ -433,17 +513,46 @@ class Hosts(AreaTable):
                 "kind": key_for(values.get("Art") or "vergeben", self.kinds),
                 # Ohne Recht im IT-Bestand bleibt die Verknüpfung von selbst
                 "hardware_id": current.hardware_id if current and inventory else None,
+                "purpose": values.get("Zweck", ""),
                 "note": values.get("Notiz", ""),
+                **_link_ids(ctx, values),
             }
         )
-        if item.id is None:
+        host_id = item.id
+        if host_id is None:
             net = self._subnet(ctx, values["Adresse"])
-            return subnets.create_host(ctx.request, net, body, ctx.user, ctx.db)["id"]
-        subnets.update_host(ctx.request, item.id, body, ctx.user, ctx.db)
-        return item.id
+            host_id = subnets.create_host(ctx.request, net, body, ctx.user, ctx.db)["id"]
+        elif item.values.keys() - {MANAGEMENT}:
+            subnets.update_host(ctx.request, host_id, body, ctx.user, ctx.db)
+        if body.rack_device_id is not None:
+            self._manage(ctx, host_id, body, values.get(MANAGEMENT) == "ja")
+        return host_id
+
+    def _manage(self, ctx: Context, host_id: int, body: subnets.HostIn, wanted: bool) -> None:
+        """Verwaltungsadresse eines Geräts: Das ändert nur, wer das Gerät pflegt"""
+        device_id = body.rack_device_id or 0
+        if wanted:
+            chosen = ctx.cache.setdefault("verwaltung", {})
+            if chosen.setdefault(device_id, host_id) != host_id:
+                raise RowError("Das Gerät hat in dieser Datei schon eine Verwaltungsadresse.")
+        ctx.db.expire_all()
+        if (ctx.db.get_one(RackDevice, device_id).host_id == host_id) == wanted:
+            return
+        link = device_addresses.AddressLink(port_id=body.rack_port_id, management=wanted)
+        device_addresses.link_address(
+            ctx.request, device_id, "intern", host_id, link, ctx.user, ctx.db
+        )
+
+
+def _clean_management(ctx: Context, text: str) -> str:
+    wanted = yes_no(text, MANAGEMENT)
+    if wanted == "ja" and not may_read_racks(ctx.user):
+        raise RowError(f"Für die Spalte „{MANAGEMENT}“ fehlt dir das Recht „Racks & Kabel“.")
+    return wanted
 
 
 SUBNETS = Subnets()
+HOSTS = Hosts()
 
 
 class Blocks(Table):
@@ -514,17 +623,21 @@ class Addresses(Table):
         Column("Zweck", ", ".join(PURPOSE_TEXT.values()), required=True),
         Column("Dienst"),
         Column("Ziel intern"),
+        *DEVICE_COLUMNS,
         NOTE,
     )
 
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
         rows = ctx.db.scalars(_where(select(NetIpAddress), NetIpAddress.id, ids)).all()
+        devices = device_refs(ctx.db, ctx.user, rows)
         return {
             row.id: {
                 "Adresse": row.address,
                 "Zweck": PURPOSE_TEXT.get(row.purpose, row.purpose),
                 "Dienst": row.service,
                 "Ziel intern": row.target,
+                DEVICE: device.name if (device := devices.get(row.id)) else "",
+                PORT: device.port if device else "",
                 "Notiz": row.note,
             }
             for row in sorted(rows, key=lambda row: ips._sort_key(row.address))
@@ -543,9 +656,12 @@ class Addresses(Table):
             return choice(text, PURPOSE_TEXT, column)
         if column == "Notiz":
             return note(text, 1000)
+        if column in (DEVICE, PORT):
+            return _clean_link(ctx, column, text)
         return line(text, 120 if column == "Dienst" else 200, column)
 
     def prepare(self, ctx: Context, item: Item) -> None:
+        _prepare_link(ctx, item)
         if "Adresse" not in item.values:
             return
         _, block = ips._place(ctx.db, item.values["Adresse"])
@@ -563,6 +679,7 @@ class Addresses(Table):
                 "target": values.get("Ziel intern", ""),
                 "software_id": current.software_id if current else None,
                 "note": values.get("Notiz", ""),
+                **_link_ids(ctx, values),
             }
         )
         if item.id is None:
@@ -571,4 +688,5 @@ class Addresses(Table):
         return item.id
 
 
-NETZ_TABLES: tuple[Table, ...] = (ZONES, Records(), SUBNETS, Hosts(), BLOCKS, Addresses())
+PUBLIC = Addresses()
+NETZ_TABLES: tuple[Table, ...] = (ZONES, Records(), SUBNETS, HOSTS, BLOCKS, PUBLIC)

@@ -582,8 +582,7 @@ def _resolve_record(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
 
 
 def _resolve_ip(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
-    from werkbank.modules.network.ips import PURPOSE_TEXT
-    from werkbank.modules.network.models import NetIpAddress, NetIpBlock
+    from werkbank.modules.network.models import PURPOSE_TEXT, NetIpAddress, NetIpBlock
 
     rows = rights.db.execute(
         select(NetIpAddress, NetIpBlock.cidr)

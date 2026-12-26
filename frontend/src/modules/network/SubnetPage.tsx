@@ -28,7 +28,9 @@ import { NETZ_SUBNETS_PATH } from "../../navigation";
 import { leaveMessage } from "../../components/nextMessage";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
+import { DeviceFact } from "./DeviceLinkField";
 import { HistoryList } from "./HistoryList";
+import { PurposeField } from "./PurposeField";
 import { addressKey, edgeLabel, fetchIpHistory, ipv4Range } from "./ipsApi";
 import { adressen, HostForm, ListImport, SubnetForm } from "./SubnetForms";
 import {
@@ -53,7 +55,7 @@ import {
 
 type Filter = "alle" | "hinweis";
 type Sort = "adresse" | "name" | "eingetragen";
-type Group = "keine" | "art";
+type Group = "keine" | "art" | "zweck" | "geraet";
 
 const SORTS: SortOption<Sort>[] = [
   { key: "adresse", label: "Adresse", up: "aufsteigend", down: "absteigend" },
@@ -63,6 +65,8 @@ const SORTS: SortOption<Sort>[] = [
 const GROUPS: GroupOption<Group>[] = [
   { key: "keine", label: "nicht gruppieren" },
   { key: "art", label: "nach Art" },
+  { key: "zweck", label: "nach Zweck" },
+  { key: "geraet", label: "nach Rack-Gerät" },
 ];
 const STEP = 200;
 const text = (value: string) => value.toLocaleLowerCase("de");
@@ -176,6 +180,8 @@ export function SubnetPage({ id }: { id: number }) {
     notice: null,
   });
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkField, setBulkField] = useState<"zweck" | "art">("zweck");
+  const [bulkPurpose, setBulkPurpose] = useState("");
   const [bulkKind, setBulkKind] = useState<HostKind>("reserviert");
   const [ask, confirmDialog] = useConfirm();
   const phone = useMediaQuery(PHONE_QUERY);
@@ -242,8 +248,13 @@ export function SubnetPage({ id }: { id: number }) {
   const all = detail?.hosts ?? [];
   const canEdit = detail?.subnet.can_edit ?? false;
   const needle = text(search.trim());
-  const groupOf = (host: Host) =>
-    sortGroup.group === "art" ? (detail?.kinds[host.kind] ?? "") : "";
+  const groupNames: Record<Group, (host: Host) => string> = {
+    keine: () => "",
+    art: (host) => detail?.kinds[host.kind] ?? "",
+    zweck: (host) => host.purpose || "ohne Zweck",
+    geraet: (host) => host.device?.name ?? "ohne Rack-Gerät",
+  };
+  const groupOf = groupNames[sortGroup.group];
   const byAddress = (left: Host, right: Host) =>
     addressKey(left.address).localeCompare(addressKey(right.address));
   const compare: Record<Sort, (left: Host, right: Host) => number> = {
@@ -259,6 +270,8 @@ export function SubnetPage({ id }: { id: number }) {
           [
             host.address,
             host.name,
+            host.purpose,
+            host.device?.name ?? "",
             host.note,
             host.hardware?.label ?? "",
             ...host.dns.names,
@@ -290,7 +303,10 @@ export function SubnetPage({ id }: { id: number }) {
     shown.map((host) => host.id),
   );
   const filtered = needle !== "" || filter !== "alle";
-  const closeBulk = () => setBulkOpen(false);
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkPurpose("");
+  };
   const exportNet = () =>
     void exportSubnets([id]).catch((problem: unknown) =>
       setMessage({
@@ -513,7 +529,7 @@ export function SubnetPage({ id }: { id: number }) {
             search={{
               label: "Suchen",
               value: search,
-              placeholder: "Adresse, Name, DNS-Name oder Notiz …",
+              placeholder: "Adresse, Name, Zweck, Gerät, DNS-Name …",
               onChange: setSearch,
             }}
             status={{
@@ -641,8 +657,15 @@ export function SubnetPage({ id }: { id: number }) {
                             <div className="cell-sub">{detail.kinds[host.kind]}</div>
                           )}
                         </th>
-                        <td data-label="Name" className="dns-wrap">
+                        <td data-label="Name" className="dns-wrap col-words">
                           {host.name}
+                          {host.purpose && <div className="cell-sub">{host.purpose}</div>}
+                          {host.device && host.device.name !== host.name && (
+                            <div className="cell-sub">
+                              {host.device.name}
+                              {host.device.port && `, Anschluss ${host.device.port}`}
+                            </div>
+                          )}
                           {host.hardware && host.hardware.label !== host.name && (
                             <div className="cell-sub">{host.hardware.label}</div>
                           )}
@@ -707,19 +730,41 @@ export function SubnetPage({ id }: { id: number }) {
         <BulkDialog<HostBulk>
           {...bulkActions}
           title={`${adressen(selection.count)} bearbeiten`}
-          dirty={false}
-          body={{ ids: selection.ids, action: "art", kind: bulkKind }}
+          dirty={bulkPurpose !== ""}
+          body={
+            bulkField === "art"
+              ? { ids: selection.ids, action: "art", kind: bulkKind }
+              : { ids: selection.ids, action: "zweck", purpose: bulkPurpose.trim() }
+          }
           action="{n} ändern"
           verb="geändert"
           onClose={closeBulk}
         >
-          <FixedChoice<HostKind>
-            label="Neue Art"
+          <FixedChoice<"zweck" | "art">
+            label="Feld"
             wide
-            value={bulkKind}
-            options={HOST_KINDS.map((key) => ({ value: key, label: detail.kinds[key] }))}
-            onChange={setBulkKind}
+            value={bulkField}
+            options={[
+              { value: "zweck", label: "Zweck" },
+              { value: "art", label: "Art" },
+            ]}
+            onChange={setBulkField}
           />
+          {bulkField === "art" ? (
+            <FixedChoice<HostKind>
+              label="Neue Art"
+              wide
+              value={bulkKind}
+              options={HOST_KINDS.map((key) => ({ value: key, label: detail.kinds[key] }))}
+              onChange={setBulkKind}
+            />
+          ) : (
+            <PurposeField
+              label="Neuer Zweck (leer: entfernen)"
+              value={bulkPurpose}
+              onChange={setBulkPurpose}
+            />
+          )}
         </BulkDialog>
       )}
       {editNet && lists && (
@@ -780,9 +825,16 @@ export function SubnetPage({ id }: { id: number }) {
                     {selectedHost.in_dhcp && ", liegt im DHCP-Bereich"}
                   </dd>
                 </div>
+                {selectedHost.purpose && (
+                  <div>
+                    <dt>Zweck</dt>
+                    <dd>{selectedHost.purpose}</dd>
+                  </div>
+                )}
+                <DeviceFact device={selectedHost.device} hidden={selectedHost.device_hidden} />
                 {(selectedHost.hardware || selectedHost.hardware_hidden) && (
                   <div>
-                    <dt>Gerät</dt>
+                    <dt>Gerät im IT-Bestand</dt>
                     <dd>
                       {selectedHost.hardware ? (
                         <Link to={selectedHost.hardware.link}>{selectedHost.hardware.label}</Link>

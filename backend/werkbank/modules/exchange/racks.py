@@ -33,7 +33,6 @@ from werkbank.modules.exchange.tables import (
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.racks import catalog, devices, racks
 from werkbank.modules.racks.common import (
-    NETZ_ROLES,
     RACK_ROLES,
     RoomRef,
     he_text,
@@ -572,14 +571,10 @@ class Devices(RackTable):
         return devices.update_device(ctx.request, device_id, body, ctx.user, ctx.db)
 
     def _info(self, ctx: Context, device_id: int, values: Values) -> None:
-        current = ctx.db.get_one(RackDevice, device_id)
-        # Ohne Recht „Netz“ bleibt die Adresse von selbst (devices.py, update_info)
-        host_id = current.host_id if ctx.user.has_any_role(*NETZ_ROLES) else None
         body = devices.InfoIn(
             firmware=values.get("Firmware", ""),
             maintenance_until=day_value(values.get("Wartung bis", "")),
             note=values.get("Notiz", ""),
-            host_id=host_id,
         )
         devices.update_info(ctx.request, device_id, body, ctx.user, ctx.db)
 

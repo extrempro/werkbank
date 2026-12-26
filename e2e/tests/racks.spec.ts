@@ -296,6 +296,103 @@ test("Rack-Geräte und Modelle: suchen, ausbauen, löschen, nur lesen", async ({
   await expect(page.getByText(/ist gelöscht/)).toBeVisible();
 });
 
+test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
+  page,
+}, testInfo) => {
+  const tag = `ip-${tagOf(testInfo)}`;
+  const third = { desktop: 61, tablet: 62 }[tagOf(testInfo)] ?? 63;
+  const net = `10.97.${third}`;
+  await loginAs(
+    page,
+    [...ALL, "Netz.Reader", "Netz.Editor", "Netz.Admin"],
+    "Rita Rack",
+  );
+  await cleanUp(page, tag);
+  const nets = (await (await page.request.get("/api/netz/netze")).json()) as {
+    subnets: { id: number; cidr: string }[];
+  };
+  for (const old of nets.subnets.filter((entry) =>
+    entry.cidr.startsWith(net),
+  )) {
+    await page.request.delete(`/api/netz/netze/${old.id}`, { headers });
+  }
+  await post(page, "/api/netz/netze", { cidr: `${net}.0/28`, name: tag });
+  const created = (await (
+    await page.request.get("/api/netz/netze")
+  ).json()) as { subnets: { id: number; cidr: string }[] };
+  const subnet = created.subnets.find((entry) => entry.cidr.startsWith(net))!;
+  await post(page, `/api/netz/netze/${subnet.id}/adressen`, {
+    address: `${net}.5`,
+    name: `mgmt-${tag}`,
+  });
+  const models = (await (
+    await page.request.get("/api/racks/modelle")
+  ).json()) as { models: Named[] };
+  await post(page, "/api/racks/geraete", {
+    name: `switch-${tag}`,
+    model_id: models.models.find((entry) => entry.name.startsWith("Switch"))!
+      .id,
+  });
+
+  // Beim Vergeben gleich mit Zweck, Gerät und Anschluss
+  await page.goto(`/bestand/netz/netze/${subnet.id}?auswahl=neu`);
+  let dialog = page.getByRole("dialog", { name: "Adresse vergeben" });
+  await dialog.getByRole("textbox", { name: /^Name/ }).fill(`backup-${tag}`);
+  await dialog.getByRole("combobox", { name: /^Zweck/ }).fill(`Backup ${tag}`);
+  await dialog.getByRole("combobox", { name: /^Rack-Gerät/ }).fill(tag);
+  await page.getByRole("option", { name: new RegExp(`switch-${tag}`) }).click();
+  await dialog
+    .getByRole("combobox", { name: /^Anschluss/ })
+    .selectOption({ index: 1 });
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog
+    .getByRole("button", { name: "Adresse vergeben", exact: true })
+    .click();
+  await expect(page.getByText(`${net}.1 ist vergeben.`)).toBeVisible();
+
+  // Am Gerät eine zweite zuordnen, als Verwaltungsadresse
+  await page.goto("/bestand/racks/geraete");
+  await page.getByLabel("Suchen").fill(tag);
+  await page.getByRole("link", { name: `switch-${tag}` }).click();
+  const table = page.getByRole("table", { name: /^IP-Adressen von/ });
+  await expect(table.getByText(`Backup ${tag}`)).toBeVisible();
+  await page.getByRole("button", { name: "Adresse zuordnen" }).click();
+  dialog = page.getByRole("dialog", { name: `Adresse zu switch-${tag}` });
+  await dialog.getByRole("combobox", { name: /^Adresse/ }).fill(`${net}.5`);
+  await page.getByRole("option", { name: new RegExp(`mgmt-${tag}`) }).click();
+  await dialog.getByRole("checkbox", { name: /Verwaltungsadresse/ }).check();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("button", { name: "Zuordnen", exact: true }).click();
+  await expect(page.getByText(`${net}.5 ist zugeordnet.`)).toBeVisible();
+  await expect(
+    table.getByText("Verwaltungsadresse", { exact: true }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  await page.getByRole("button", { name: `${net}.1 lösen` }).click();
+  await confirmDialog(page, "Lösen");
+  await expect(page.getByText(`${net}.1 ist gelöst.`)).toBeVisible();
+  await expect(table.getByText(`Backup ${tag}`)).toHaveCount(0);
+
+  // Ohne „Netz“ steht am Gerät nichts davon
+  await loginAs(page, MANAGE, "Rolf Regal");
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { level: 1, name: `switch-${tag}` }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "IP-Adressen" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText(`${net}.5`)).toHaveCount(0);
+
+  await loginAs(page, [...ALL, "Netz.Reader", "Netz.Admin"], "Rita Rack");
+  await page.request.delete(`/api/netz/netze/${subnet.id}`, { headers });
+  await cleanUp(page, tag);
+});
+
 test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   page,
 }, testInfo) => {

@@ -108,6 +108,15 @@ class NetRecord(Base):
 
 # Wofür eine Adresse genutzt wird; nicht eingetragene Adressen eines Blocks sind frei
 PURPOSES: tuple[str, ...] = ("nat", "dienst", "gateway", "vpn", "mail", "reserviert", "sonstiges")
+PURPOSE_TEXT = {
+    "nat": "NAT auf internen Dienst",
+    "dienst": "Dienst direkt",
+    "gateway": "Gateway",
+    "vpn": "VPN",
+    "mail": "Mail",
+    "reserviert": "reserviert",
+    "sonstiges": "sonstiges",
+}
 
 
 class NetIpBlock(Base):
@@ -155,6 +164,13 @@ class NetIpAddress(Base):
     # Software aus dem IT-Bestand; zuständig sind die aus deren Zuständigkeiten
     software_id: Mapped[int | None] = mapped_column(
         ForeignKey("software.id", ondelete="SET NULL"), index=True
+    )
+    # Rack-Gerät, dem die Adresse gehört, und auf Wunsch der Anschluss (device_links.py)
+    rack_device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_devices.id", ondelete="SET NULL"), index=True
+    )
+    rack_port_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_ports.id", ondelete="SET NULL"), index=True
     )
     note: Mapped[str] = mapped_column(String(1000), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -306,6 +322,15 @@ class NetHost(Base):
     hardware_id: Mapped[int | None] = mapped_column(
         ForeignKey("inventory_hardware.id", ondelete="SET NULL"), index=True
     )
+    # Rack-Gerät, dem die Adresse gehört, und auf Wunsch der Anschluss (device_links.py)
+    rack_device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_devices.id", ondelete="SET NULL"), index=True
+    )
+    rack_port_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_ports.id", ondelete="SET NULL"), index=True
+    )
+    # Wofür, frei gewählt, z. B. „Verwaltung“ oder „Backup“
+    purpose: Mapped[str] = mapped_column(String(60), default="", server_default="")
     note: Mapped[str] = mapped_column(String(1000), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
