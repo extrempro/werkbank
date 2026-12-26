@@ -234,6 +234,11 @@ def test_invalid_input(setup: dict[str, int], space: int) -> None:
         {"kind": "rack", "side": "oben"},
         {"kind": "netz", "subnet": 2**40},
         {"kind": "netz", "purpose": "x" * 61},
+        {"kind": "geraete", "floor": 2**31},
+        {"kind": "geraete", "room": 2**31},
+        {"kind": "geraete", "hwkind": 2**31},
+        {"kind": "tickets", "area": 2**31},
+        {"kind": "projekt", "project": 2**31},
     ):
         ask(client, 422, **attrs)
     # Ohne Auswahl nur der Hinweis

@@ -3896,7 +3896,7 @@ export const AREAS: readonly Area[] = [
                   ["Vertragsfristen", "Kündigungstermine der nächsten 3, 6 oder 12 Monate"],
                   [
                     "Ansprechpartner",
-                    "Wer für eine Software, ein Laufwerk oder ein Team zuständig ist: intern mit Rolle, Mail und Telefon (bei Teams auch die Besitzer aus Entra), extern die Kontakte des Partners, die am Eintrag stehen; sehen kann das nur die IT",
+                    "Wer für eine Software, ein Laufwerk oder ein Team zuständig ist: intern mit Rolle, Mail und Telefon (bei Teams auch die Besitzer aus Entra), extern die Kontakte des Partners, die am Eintrag stehen, auch mit den Zeiten, zu denen sie erreichbar sind; sehen kann das nur die IT",
                   ],
                   [
                     "DNS-Zone",
@@ -4335,7 +4335,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter „Ansprechpartner“ trägst du ein, wen du bei der Firma wofür erreichst: eine Person oder ein Team (zum Beispiel den Support) mit Funktion, Zuständigkeit, E-Mail, Telefon, Mobil, Web und Notiz. E-Mail und Telefon kannst du direkt anklicken. Einer ist der Hauptkontakt; er steht in der Partnerliste und bei allen Verträgen, denen du keinen eigenen Ansprechpartner zuordnest. Ist jemand ausgeschieden, markierst du ihn als „früher“; er bleibt eingeklappt stehen. „Löschen“ entfernt die Angaben endgültig. Die Suche oben findet Ansprechpartner nach Name, E-Mail und Funktion. Steht ein Kündigungstermin an, nennt die Erinnerung in der Glocke den Ansprechpartner des Vertrags (sonst den Hauptkontakt) mit E-Mail oder Telefon, und beim Vertrag steht ein Hinweis, an wen du dich wendest.",
+                text: "Unter „Ansprechpartner“ trägst du ein, wen du bei der Firma wofür erreichst: eine Person oder ein Team (zum Beispiel den Support) mit Funktion, Zuständigkeit, E-Mail, Telefon, Mobil, Zeiten unter „Erreichbar“ (zum Beispiel „Mo bis Fr 8 bis 17 Uhr“), Web und Notiz. E-Mail und Telefon kannst du direkt anklicken. Einer ist der Hauptkontakt; er steht in der Partnerliste und bei allen Verträgen, denen du keinen eigenen Ansprechpartner zuordnest. Ist jemand ausgeschieden, markierst du ihn als „früher“; er bleibt eingeklappt stehen. „Löschen“ entfernt die Angaben endgültig. Die Suche oben findet Ansprechpartner nach Name, E-Mail und Funktion. Steht ein Kündigungstermin an, nennt die Erinnerung in der Glocke den Ansprechpartner des Vertrags (sonst den Hauptkontakt) mit E-Mail oder Telefon, und beim Vertrag steht ein Hinweis, an wen du dich wendest.",
               },
               {
                 kind: "hint",

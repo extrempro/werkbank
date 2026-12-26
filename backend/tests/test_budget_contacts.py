@@ -54,6 +54,8 @@ def test_contacts_rights_validation_and_primary(db: Session) -> None:
         contact(url="http://example.com"),
         contact(topics=["kaffee"]),
         contact(note="zwei\nZeilen"),
+        contact(hours="ab 8\nUhr"),
+        contact(hours="x" * 81),
         contact(is_primary=True, active=False),
     ):
         assert editor.post(url, json=bad, headers=HEADERS).status_code == 422, bad
@@ -212,3 +214,35 @@ def test_notice_reminder_names_the_contact(db: Session) -> None:
         headers=HEADERS,
     )
     assert reminder().endswith("· Ansprechpartner Max Muster (+49 123 456 780)")
+
+
+@pytest.mark.db
+def test_hours(db: Session) -> None:
+    """„Erreichbar“: freier Text; ein Fenster mit älterer Version löscht die Angabe nicht."""
+    editor = client_for(["Budget.Editor"], "ap-zeiten")
+    partner = post(editor, "/partners", {"name": "Beispiel Zeiten GmbH"}).json()
+    url = f"{BASE}/partners/{partner['id']}/contacts"
+    row = editor.post(url, json=contact(hours="  rund um die Uhr "), headers=HEADERS).json()
+    assert row["hours"] == "rund um die Uhr"
+    assert editor.post(url, json=contact(name="Ohne"), headers=HEADERS).json()["hours"] == ""
+
+    def save(**extra: object) -> str:
+        path = f"{BASE}/contacts/{row['id']}"
+        saved = editor.put(path, json=contact(**extra), headers=HEADERS)
+        assert saved.status_code == 200, saved.text
+        return str(saved.json()["hours"])
+
+    assert save() == "rund um die Uhr"
+    assert save(hours="<b>Mo bis Fr</b>") == "<b>Mo bis Fr</b>"
+    # Im Audit nur, dass sich das Feld geändert hat
+    audit = db.scalars(
+        select(AuditLog)
+        .where(
+            AuditLog.action == "budget.ansprechpartner_geaendert",
+            AuditLog.object_id == str(row["id"]),
+        )
+        .order_by(AuditLog.id)
+    ).all()
+    assert [entry.details["felder"] for entry in audit if entry.details] == [[], ["hours"]]
+    assert "Mo bis Fr" not in str([entry.details for entry in audit])
+    assert save(hours="") == ""

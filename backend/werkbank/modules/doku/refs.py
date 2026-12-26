@@ -1202,12 +1202,14 @@ def _external_row(person: Any, details: dict[str, Any], href: str) -> dict[str, 
         "topics": details.get("topics", []),
         "primary": details.get("primary", False),
         "former": details.get("former", False),
+        "hours": details.get("hours", ""),
         "href": href,
     }
 
 
 def _external_details(db: Session, contact_ids: set[int | None]) -> dict[int, dict[str, Any]]:
-    """Themen, Hauptkontakt und „früher“ je Kontakt; bewusst ohne Notiz, Mobilnummer und Link."""
+    """Themen, Hauptkontakt, „früher“ und Zeiten je Kontakt; bewusst ohne Notiz, Mobilnummer
+    und Link."""
     from werkbank.modules.budget.contacts import CONTACT_TOPICS
     from werkbank.modules.budget.models import BudgetContact
 
@@ -1219,13 +1221,15 @@ def _external_details(db: Session, contact_ids: set[int | None]) -> dict[int, di
             "topics": [CONTACT_TOPICS[t] for t in topics or [] if t in CONTACT_TOPICS],
             "primary": primary,
             "former": not active,
+            "hours": hours,
         }
-        for contact_id, topics, primary, active in db.execute(
+        for contact_id, topics, primary, active, hours in db.execute(
             select(
                 BudgetContact.id,
                 BudgetContact.topics,
                 BudgetContact.is_primary,
                 BudgetContact.active,
+                BudgetContact.hours,
             ).where(BudgetContact.id.in_(ids))
         )
     }

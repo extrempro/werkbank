@@ -751,6 +751,16 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 26.12.2026 (0.350.0: Ansprechpartner mit Zeiten unter „Erreichbar“)
+
+Geändert: Spalte `budget_contacts.hours` (Migration 0179, freier Text bis 80 Zeichen), Ausgabe im IT-Budget und im Live-Baustein „Ansprechpartner“ der Dokumentation. Mitgeprüft: die Live-Bausteine Gerätekarte, Rackansicht und Netz aus 0.349.0 (`doku/live_racks.py`). Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen die laufende Testinstanz.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P364 | Zahlenfelder der Live-Bausteine waren nicht einheitlich begrenzt. | niedrig | ✅ behoben: gleiche Grenze für alle Felder (422); Test `test_invalid_input` |
+
+**Ohne Fund geprüft:** Ansprechpartner lesen und ändern nur mit dem Recht im IT-Budget (andere Rollen 403, ohne Anmeldung 401, fremde oder fehlende Origin 403); im Live-Baustein nur mit Rechten auf IT-Bestand oder Software, ohne Notiz, Mobilnummer und Portal-Link; Steuerzeichen, Zeilenumbrüche und zu lange Texte 422; fehlt das Feld in der Anfrage, bleibt die Angabe; Audit nennt nur den Feldnamen; Migration vor, zurück und wieder vor mit vorhandenen Zeilen; Ausgabe nur als Text. Gerätekarte und Rackansicht nur mit `Racks.*`, Netz nur mit `Netz.*`, Verwaltungsadresse nur mit zusätzlichem Netz-Recht, Modell aus dem IT-Bestand nur mit dem Recht dort, Auswahllisten ohne Recht leer. **Nicht geprüft:** Kontaktdaten aus einem echten Entra, gleichzeitige Änderungen am selben Kontakt.
+
 ## Nachprüfung vom 26.12.2026 (0.343.1: Anschlüsse der Modelle aus NetBox)
 
 Neu: „Aus NetBox holen“ liest sechs weitere Listen (Vorlagen der Gerätetypen, nur lesend) und ergänzt Modelle ohne Anschlüsse. Berührte sicherheitskritische Pfade: nur Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit echten Anfragen und nachgestellten Antworten von NetBox. Rechte ließen sich nicht umgehen, Vorhandenes nicht überschreiben.
