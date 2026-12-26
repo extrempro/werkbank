@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.344.0",
+    version: "0.346.0",
     date: "2026-12-26",
     summary:
       "Rechnungen führst du jetzt nach der internen Nummer der Buchhaltung, und die Werkbank prüft sie.",
@@ -56,12 +56,12 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.344.0-nummer-vorher.webp",
+            file: "0.346.0-nummer-vorher.webp",
             alt: "Maske „Rechnung erfassen“: erst die Rechnungsnummer als Pflichtfeld, daneben freiwillig die interne Nummer",
             label: "Vorher",
           },
           {
-            file: "0.344.0-nummer-nachher.webp",
+            file: "0.346.0-nummer-nachher.webp",
             alt: "Maske „Rechnung erfassen“: erst die interne Rechnungsnummer mit einem Vorschlag zum Übernehmen, daneben die externe",
             label: "Nachher",
           },
@@ -71,6 +71,44 @@ export const RELEASES: readonly Release[] = [
         area: "IT-Budget › Einstellungen",
         entries: [
           "Der Budgetverwalter legt fest, wie die interne Nummer aufgebaut ist: Vorsatz, Trennzeichen, Jahr und Zahl der Stellen. Ohne Schema prüft die Werkbank nur, dass keine Nummer doppelt vorkommt.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.345.0",
+    date: "2026-12-26",
+    summary: "In der Dokumentation wählst du ein Datum jetzt im Kalender aus.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Beim Bearbeiten fügst du mit dem Kalendersymbol in der Leiste ein Datum in den Text ein. In einer leeren Zeile geht es auch mit „/“ und „Datum“.",
+          "„Heute“, „Morgen“ und „In einer Woche“ wählst du mit einem Klick.",
+          "Klickst du später beim Bearbeiten auf das Datum, kannst du es ändern oder entfernen.",
+          "Die Suche findet Seiten auch nach einem solchen Datum, zum Beispiel „24.12.2026“.",
+        ],
+        images: [
+          {
+            file: "0.345.0-datum.webp",
+            alt: "Seite der Dokumentation beim Bearbeiten: im Satz steht ein Datum mit Kalendersymbol, darüber die Leiste mit dem neuen Kalendersymbol",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.343.1",
+    date: "2026-12-26",
+    summary: "Modelle, die du aus NetBox holst, haben jetzt auch ihre Anschlüsse.",
+    sections: [
+      {
+        area: "IT-Bestand › Import und Export",
+        entries: [
+          "Behoben: „Aus NetBox holen“ legte Modelle ohne Anschlüsse an. Jetzt kommen sie aus den Vorlagen in NetBox mit.",
+          "Modelle, die du schon ohne Anschlüsse geholt hast, ergänzt die Werkbank, wenn du ihre Geräte noch einmal holst. Dafür brauchst du bei „Racks & Kabel“ die Stufe „Verwalten“. Eigene Anschlüsse an Modellen bleiben, wie sie sind.",
+          "Hat ein neu geholtes Gerät in NetBox eigene Anschlüsse, bekommt es genau diese, auch wenn sein Modell andere vorsieht.",
+          "Behoben: Bei sehr großen Beständen in NetBox ließ sich auch ein einzelnes Gerät nicht holen.",
         ],
       },
     ],

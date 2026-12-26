@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.344.0] – 2026-12-26
+## [0.346.0] – 2026-12-26
 
 ### Hinzugefügt
 
@@ -20,6 +20,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - Dieselbe Rechnung eines Rechnungsstellers ließ sich in der normalen Maske doppelt erfassen; bisher prüfte das nur die Schnellerfassung.
+
+## [0.345.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **Dokumentation:** Datum im Text (Inline-Baustein `date` mit `day` als JJJJ-MM-TT, `doku/DateChip.tsx`). Einfügen über das Kalendersymbol in der Leiste oder „/“ und „Datum“, Auswahl im Kalender des Browsers mit „Heute“, „Morgen“ und „In einer Woche“; ein Klick auf das Datum ändert oder entfernt es. Der Server nimmt nur Tage an, die es gibt (1900 bis 2999), und findet sie in der Suche als TT.MM.JJJJ.
+
+## [0.343.1] – 2026-12-26
+
+### Behoben
+
+- **IT-Bestand › Import und Export:** „Aus NetBox holen“ legte Modelle ohne Anschlüsse an. Sie kommen jetzt aus den Vorlagen der Gerätetypen in NetBox (`modules/exchange/templates.py`). Vorhandene Modelle ohne Anschlüsse werden beim nächsten Holen ergänzt (nur mit `Racks.Admin`), andere bleiben.
+- Ein Gerät aus NetBox, das seine Anschlüsse selbst mitbringt, bekommt die seines Modells nicht zusätzlich.
+- „Aus NetBox holen“ brach ab, sobald eine Liste in NetBox mehr als 20 000 Einträge hatte, auch beim Holen einzelner Geräte.
 
 ## [0.343.0] – 2026-12-26
 

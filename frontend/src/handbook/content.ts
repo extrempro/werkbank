@@ -3574,6 +3574,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Den Knopf siehst du, wenn ein Admin unter Verwaltung › Verbindungen die Verbindung zu NetBox eingerichtet hat und du Racks oder Geräte pflegst. Fehlt eins davon, steht dort stattdessen, woran es liegt.",
                   "Danach kommt die Vorschau. Unter „Orte aus NetBox“ wählst du je Ort den Raum, übernommen wird erst mit dem Knopf unten.",
+                  "Modelle bekommen ihre Anschlüsse aus den Vorlagen in NetBox. Fehlen sie an einem Modell von früher, hol seine Geräte noch einmal, ohne „Nur, was noch nicht übernommen ist“. Ergänzen kann sie, wer „Racks & Kabel“ verwaltet. Bleiben sie weg, steht der Grund in der Vorschau, meist ein fehlendes Leserecht in NetBox.",
                   "Führt ein Kabel zu einem Gerät, das noch nicht in der Werkbank steht, bleibt es weg und du siehst, welches Gerät fehlt. Holst du dieses Gerät später, kommt das Kabel mit.",
                   "Dauert es zu lange oder ist es zu viel auf einmal, hol die Standorte oder Racks nacheinander.",
                   "Du kannst dasselbe mehrmals holen. Die Werkbank merkt sich je Rack und Gerät die Nummer aus NetBox und erkennt es wieder, auch wenn du es hier oder dort umbenennst. Name und Raum aus der Werkbank bleiben. Gelöscht wird nichts: Was es in NetBox nicht mehr gibt, bleibt in der Werkbank, bis du es dort entfernst.",
@@ -3753,7 +3754,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Bausteine fügst du mit „+ Baustein“ in der Leiste ein oder tippst in einer leeren Zeile „/“: Text, Überschriften, Listen, Aufgaben zum Abhaken, Hinweis- und Warnkästen, Tabellen, Code, Zitate, Trennlinien, Verweise und Live-Bausteine. Die Leiste formatiert markierten Text: fett, kursiv, unterstrichen, durchgestrichen, Code und Links. Links gehen nur mit https://, mailto: oder auf Seiten der Werkbank. Im Text haben Links eine feine Linie, die beim Darüberfahren kräftiger wird; Links nach außen tragen einen kleinen Pfeil, Mail-Adressen einen Umschlag. In den Listen der Übersicht stehen Titel halbfett in Linkfarbe, die Linie erscheint erst beim Darüberfahren.",
+                text: "Bausteine fügst du mit „+ Baustein“ in der Leiste ein oder tippst in einer leeren Zeile „/“: Text, Überschriften, Listen, Aufgaben zum Abhaken, Hinweis- und Warnkästen, Tabellen, Code, Zitate, Trennlinien, Datum, Verweise und Live-Bausteine. Die Leiste formatiert markierten Text: fett, kursiv, unterstrichen, durchgestrichen, Code und Links. Links gehen nur mit https://, mailto: oder auf Seiten der Werkbank. Im Text haben Links eine feine Linie, die beim Darüberfahren kräftiger wird; Links nach außen tragen einen kleinen Pfeil, Mail-Adressen einen Umschlag. In den Listen der Übersicht stehen Titel halbfett in Linkfarbe, die Linie erscheint erst beim Darüberfahren.",
+              },
+              {
+                kind: "text",
+                text: "Ein Datum fügst du mit dem Kalendersymbol in der Leiste ein, auch mitten im Satz. Wähl den Tag im Kalender oder nimm „Heute“, „Morgen“ oder „In einer Woche“. Klickst du beim Bearbeiten auf ein Datum im Text, kannst du es ändern oder entfernen. Die Suche findet es so, wie es dasteht, zum Beispiel „24.12.2026“.",
               },
               {
                 kind: "text",

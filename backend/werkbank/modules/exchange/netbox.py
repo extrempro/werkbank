@@ -16,7 +16,11 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
+from fastapi import HTTPException
+from pydantic import ValidationError
+
 from werkbank.core.hidden_chars import strip_direction
+from werkbank.core.roles import Role
 from werkbank.modules.exchange.cabling import PORTS
 from werkbank.modules.exchange.csvfile import CsvError, CsvFile
 from werkbank.modules.exchange.netz import (
@@ -45,13 +49,16 @@ from werkbank.modules.exchange.racks import (
     MODELS,
     STACK_COLUMNS,
     _rooms,
+    parse_groups,
     room_path,
 )
 from werkbank.modules.exchange.stacks import find_stacks, name_members
-from werkbank.modules.exchange.tables import Context, Table
+from werkbank.modules.exchange.tables import Context, RowError, Table, key_for
+from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import _site_names
 from werkbank.modules.racks.common import RACK_ROLES
 from werkbank.modules.racks.models import KINDS, RackModel
+from werkbank.modules.racks.ports import check_groups
 
 Row = dict[str, str]
 # Spalte → Überschriften in NetBox, klein geschrieben; die erste ist Englisch
@@ -87,6 +94,8 @@ HEADERS: dict[str, tuple[str, ...]] = {
     "maximum_draw": ("maximum draw (w)", "maximaler stromverbrauch (w)"),
     "name": ("name",),
     "parent": ("parent", "übergeordnet"),
+    # Nur bei „Aus NetBox holen“: Anschlüsse des Gerätetyps wie in der Spalte der Modelle
+    "port_groups": ("anschlüsse werkbank",),
     "poe_mode": ("poe mode", "poe-modus"),
     "poe_type": ("poe type", "poe-typ"),
     "position": ("position",),
@@ -164,6 +173,7 @@ YES = {"true", "yes", "ja", "\u2714"}
 # So viele Gruppen von Anschlüssen darf ein Gerät haben (racks/ports.py)
 GROUPS_MAX = 12
 PREFIX_MAX = 20
+PORTS_TEXT_MAX = 4000
 # Grenzen, damit kleine Dateien nicht beliebig viel Arbeit machen
 PLACES_MAX = 1000
 MAPPINGS_MAX = 50_000
@@ -302,6 +312,8 @@ class Translator:
             if source.kind in PORT_LISTS
             for _, row in source.rows
         }
+        # Modelle, in die ihre Anschlüsse aus NetBox nicht passen
+        self.unfit: list[str] = []
         # Geräte, deren Anschlüsse in der Werkbank ganz anders heißen
         self.strangers: set[str] = set()
         self.alike_devices = {alike(name): name for name in self.known.loose_devices}
@@ -698,7 +710,8 @@ class Translator:
         return KINDS.get(found.kind, "") if found else ""
 
     def _types(self, source: Source) -> list[CsvFile]:
-        out = _file(source, ["Modell", "Art", "Höhe (HE)", "Halbe Tiefe"])
+        out = _file(source, ["Modell", "Art", "Höhe (HE)", "Halbe Tiefe", "Anschlüsse"])
+        bare: list[str] = []
         kinds = self._model_kinds()
         wanted = {
             self._model_of(row).lower()
@@ -714,9 +727,47 @@ class Translator:
             height = _height(row["height"]) if "height" in source.columns else ""
             if model.lower() in wanted and self._known(model):
                 height, depth = self._keep_size(out, model, height, depth)
-            out.rows.append((line, [model, kind, height, depth]))
+            ports, empty = self._model_ports(model, kind, row.get("port_groups", ""))
+            if empty:
+                bare.append(model)
+            if empty or (ports and self._known(model)):
+                # Ergänzt wird nur, was fehlt; die Maße von hier bleiben dabei
+                height, depth = self._keep_size(out, model, height, depth)
+            out.rows.append((line, [model, kind, height, depth, ports]))
+        if self.unfit:
+            out.notes.append(
+                "Die Anschlüsse aus NetBox passen nicht in diese Modelle: "
+                f"{', '.join(self.unfit[:10])}. Trag sie dort ein."
+            )
+            self.unfit = []
+        if bare:
+            out.notes.append(
+                f"Diese Modelle haben hier noch keine Anschlüsse: {', '.join(sorted(bare)[:10])}. "
+                "Aus NetBox ergänzt sie, wer „Racks & Kabel“ verwaltet."
+            )
         out.notes.append("Die Art ist aus den Namen geschätzt. Prüf sie in der Vorschau.")
         return [out]
+
+    def _model_ports(self, model: str, kind: str, text: str) -> tuple[str, bool]:
+        """Anschlüsse aus der Vorlage in NetBox, bei vorhandenen Modellen nur, wenn sie keine
+        haben. Der zweite Wert: Sie fehlen, aber diese Person darf sie nicht ergänzen."""
+        if not text:
+            return "", False
+        try:
+            # Vor dem Lesen: Eine riesige Zelle soll nicht lange rechnen
+            if len(text) > PORTS_TEXT_MAX or text.count(";") >= GROUPS_MAX:
+                raise RowError("zu lang")
+            check_groups(parse_groups(text), key_for(kind, KINDS))
+        except HTTPException, RowError, ValidationError:
+            self.unfit.append(model)
+            return "", False
+        found = self.ctx.db.get(RackModel, self.ctx.find(MODELS, model.lower()) or 0)
+        if found is None:
+            return text, False
+        if found.ports:
+            return "", False
+        may = self.ctx.user.has_any_role(Role.RACKS_ADMIN)
+        return (text, False) if may else ("", True)
 
     def _keep_size(self, out: CsvFile, model: str, height: str, depth: str) -> tuple[str, str]:
         """Ein neues Gerät braucht das Modell, soll es aber nicht nebenbei ändern"""
@@ -726,7 +777,7 @@ class Translator:
             if other or (depth and depth != values["Halbe Tiefe"]):
                 out.notes.append(
                     f"Das Modell „{model}“ hat hier andere Maße als in NetBox. Die von hier "
-                    "bleiben und gelten auch für die neuen Geräte."
+                    "bleiben und gelten auch für neue Geräte."
                 )
         return "", ""
 
@@ -873,17 +924,13 @@ class Translator:
             label = _label(row)
             if not port.is_called(row["name"]):
                 label = f"{row['name']}: {label}" if label else row["name"]
-            poe = {"pd": "braucht", "pse": "liefert"}.get(row.get("poe_mode", "").casefold(), "")
-            found = re.search(r"802\.3(af|at|bt)", row.get("poe_type", ""))
-            standard = found[1] if found and poe and kind == "Kupfer" else ""
             cells = [
                 row["device"],
                 port.name,
                 kind,
                 _side(source.kind),
                 label[:80],
-                poe if kind == "Kupfer" else "",
-                standard,
+                *_poe(row, kind),
             ]
             out.rows.append((line, cells))
         if skipped:
@@ -1114,6 +1161,15 @@ def _port_kind(kind: str, text: str) -> str:
 
 def _side(kind: str) -> str:
     return "hinten" if kind in ("power", "outlets") else "vorn"
+
+
+def _poe(row: Row, kind: str) -> tuple[str, str]:
+    """PoE und Standard eines Anschlusses, in Worten der Werkbank"""
+    role = {"pd": "braucht", "pse": "liefert"}.get(row.get("poe_mode", "").casefold(), "")
+    if not role or kind != "Kupfer":
+        return "", ""
+    found = re.search(r"802\.3(af|at|bt)", row.get("poe_type", ""))
+    return role, found[1] if found else ""
 
 
 def _split(name: str) -> tuple[str, int | None]:
@@ -1363,6 +1419,12 @@ def _allowed(ctx: Context, kind: str) -> bool:
     return any(table.may_import(ctx) for table in NETZ_KINDS.get(kind, (DEVICES,)))
 
 
+def _with_ports(source: Source) -> Iterable[str]:
+    if source.kind not in PORT_LISTS:
+        return ()
+    return (row["device"] for _, row in source.rows if _port_kind(source.kind, row["type"]))
+
+
 def translate(ctx: Context, files: list[CsvFile], rooms: dict[str, int]) -> Result:
     """Dateien aus NetBox durch eigene ersetzt; die übrigen bleiben, wie sie sind. Was die Person
     nicht pflegen darf, wird gar nicht erst übersetzt."""
@@ -1372,6 +1434,9 @@ def translate(ctx: Context, files: list[CsvFile], rooms: dict[str, int]) -> Resu
     allowed = {kind for kind in TITLES if _allowed(ctx, kind)}
     sources = [source for source in found if source and source.kind in allowed]
     translator = Translator(ctx, sources, rooms)
+    ctx.own_ports = {
+        plain_text(device, 80).lower() for source in sources for device in _with_ports(source)
+    }
     out: list[CsvFile] = []
     for file, source in zip(files, found, strict=True):
         if source is None:

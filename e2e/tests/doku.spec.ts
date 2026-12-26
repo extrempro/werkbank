@@ -731,6 +731,63 @@ test("Doku: Codeblock mit Sprache und Hervorhebung", async ({
   await expectNoA11yViolations(page);
 });
 
+test("Doku: Datum im Text einfügen, ändern und lesen", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const editor = await apiAs(browser, ["Doku.Nutzer"], s.editor);
+  const created = await editor.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, title: `Datum ${stamp}` },
+    headers: HEADERS,
+  });
+  const id = ((await created.json()) as { id: string }).id;
+
+  await loginAs(page, ["Doku.Nutzer"], s.editor);
+  await page.goto(`/doku/seite/${id}`);
+  const content = page.locator(".doku-content");
+  await content.click();
+  await writing(page);
+  await page.keyboard.type("Wartung am ");
+  await page.getByRole("button", { name: "Datum einfügen" }).click();
+  let dialog = page.getByRole("dialog", { name: "Datum einfügen" });
+  await dialog.getByLabel("Tag", { exact: true }).fill("2028-02-29");
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Einfügen" }).click();
+  await expect(dialog).toHaveCount(0);
+  // Die Schreibmarke steht hinter dem Datum
+  await writing(page);
+  await page.keyboard.type("ab 18 Uhr");
+  await expect(content).toContainText(/Wartung am\s*29\.02\.2028\s*ab 18 Uhr/);
+
+  await content
+    .getByRole("button", { name: "Datum ändern: 29.02.2028" })
+    .click();
+  dialog = page.getByRole("dialog", { name: "Datum ändern" });
+  await dialog.getByLabel("Tag", { exact: true }).fill("2028-03-01");
+  await dialog.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(
+    content.getByRole("button", { name: "Datum ändern: 01.03.2028" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Gespeichert: nur der Tag, und die Suche findet ihn wie geschrieben
+  await expect
+    .poll(async () => {
+      const found = await editor.get("/api/doku/search?q=01.03.2028");
+      return ((await found.json()) as { id: string }[]).some(
+        (hit) => hit.id === id,
+      );
+    })
+    .toBe(true);
+  await page.reload();
+  await expect(content.locator("time")).toHaveAttribute(
+    "datetime",
+    "2028-03-01",
+  );
+});
+
 test("Doku: Diagramm mit Mermaid zeichnen, lesen und drucken", async ({
   page,
   browser,

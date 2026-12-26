@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 26.12.2026 | Anschlüsse eines Modells kommen aus den Vorlagen in NetBox, nicht von einem seiner Geräte | Geräte weichen ab: Das zweite Gerät eines Stacks zählt „Gi2/0/1“, andere haben Module. Dafür braucht der Token mehr Leserechte |
 | 26.12.2026 | Switch-Stacks: Zugehörigkeit, Nummer und Master stehen am Gerät (`rack_devices`), der Stack selbst hat nur einen Namen (`modules/racks/stacks.py`) | Ein Gerät kann so nie in zwei Stacks stehen, und die Datenbank hält Nummer und Master je Stack eindeutig. Rechte gelten wie sonst je Gerät |
 | 26.12.2026 | Ein Stack aus NetBox wird an seinen Geräten wiedererkannt, nicht am Namen | Zwei Standorte können gleich benannte Stacks haben; Geräte an den falschen zu hängen, fiele kaum auf |
 | 26.12.2026 | Fotos hängen am Rack-Modell, nicht am Gerät, und ein Gerät findet sie über den Modellnamen (`modules/racks/photo_view.py`) | Produktbilder pflegt man einmal statt je Gerät. Geräte haben bewusst keine Verbindung zur Vorlage; nach dem Umbenennen eines Modells zeigen ältere Geräte das Foto daher nicht mehr |
