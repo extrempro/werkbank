@@ -34,6 +34,7 @@ from werkbank.modules.doku.models import (
     DokuVersion,
 )
 from werkbank.modules.doku.service import cleanup, flush_versions
+from werkbank.modules.doku.ydoc import doc_to_json, json_to_doc
 from werkbank.modules.inventory.people import Person, get_people_finder
 
 ORIGIN = "https://testserver"
@@ -557,6 +558,29 @@ def test_vault_items_only_links_and_names() -> None:
             )
     with pytest.raises(ContentError):
         clean_content({"type": "doc", "content": [{"type": "bitwarden", "attrs": {"items": "{"}}]})
+
+
+def test_date_in_text() -> None:
+    def doc(attrs: dict[str, Any]) -> dict[str, Any]:
+        paragraph = {
+            "type": "paragraph",
+            "content": [{"type": "text", "text": "bis "}, {"type": "date", "attrs": attrs}],
+        }
+        return {"type": "doc", "content": [paragraph]}
+
+    raw = doc({"day": "2028-02-29"})
+    content, text = clean_content(raw)
+    assert content == raw
+    assert text == "bis 29.02.2028"
+    # Auch über das gemeinsame Dokument der Live-Bearbeitung unverändert
+    assert doc_to_json(json_to_doc(content)) == raw
+    for day in ("2027-02-29", "29.02.2028", "20280229", "2028-W09-2", "0002-01-01", "", None, 5):
+        with pytest.raises(ContentError):
+            clean_content(doc({"day": day}))
+    with pytest.raises(ContentError):
+        clean_content(doc({}))
+    assert not has_foreign_attrs(raw)
+    assert has_foreign_attrs(doc({"day": "2028-02-29", "onclick": "x"}))
 
 
 def test_toc_block() -> None:

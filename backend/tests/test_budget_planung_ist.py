@@ -64,6 +64,7 @@ def test_overview_and_summary_show_plan_and_actual_by_plan_type(
             "/invoices",
             {
                 "invoicer_id": partner["id"],
+                "internal_number": number,
                 "number": number,
                 "invoice_date": "2026-10-01",
                 "lines": [{"item_id": item_id, "net_cents": net, "description": "Test"}],

@@ -13,7 +13,8 @@ import {
 import { EditorContent, mergeAttributes, Node, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { DokuCodeBlock } from "./CodeBlock";
-import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
+import { DateChip, DateForm, insertDay } from "./DateChip";
+import { TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import Collaboration from "@tiptap/extension-collaboration";
@@ -27,6 +28,8 @@ import { BitwardenBlock, serializeItems, useVaultUrl, VaultItemForm } from "./Bi
 import { TocBlock } from "./TocBlock";
 import { LiveBlock, LiveBlockForm, RefPicker, WerkbankRef } from "./DokuNodes";
 import { ActiveCell, TableEdges, TablePicker, TableTools, useTableSpot } from "./DokuTable";
+import { TableOverlays } from "./TableLayer";
+import { DokuTable } from "./tableView";
 
 /** Hinweis-Kasten („Hinweis“, „Warnung“, „Erledigt“) mit Absätzen darin. */
 export const Callout = Node.create({
@@ -111,7 +114,7 @@ export function extensions(placeholder: string, live?: LiveDoc, comments?: Comme
       },
     }),
     DokuCodeBlock,
-    Table.configure({ resizable: false }),
+    DokuTable,
     TableRow,
     TableHeader,
     TableCell,
@@ -126,6 +129,7 @@ export function extensions(placeholder: string, live?: LiveDoc, comments?: Comme
     }),
     Callout,
     WerkbankRef,
+    DateChip,
     LiveBlock,
     BitwardenBlock,
     TocBlock,
@@ -145,7 +149,7 @@ export function extensions(placeholder: string, live?: LiveDoc, comments?: Comme
   ];
 }
 
-type Picker = "verweis" | "live" | "tabelle" | "bitwarden";
+type Picker = "verweis" | "datum" | "live" | "tabelle" | "bitwarden";
 
 interface BlockChoice {
   id: string;
@@ -263,6 +267,13 @@ const BLOCKS: readonly BlockChoice[] = [
     hint: "Ticket, Gerät, Stelle, Projekt, Vertrag",
     run: () => undefined,
     open: "verweis",
+  },
+  {
+    id: "datum",
+    label: "Datum",
+    hint: "Tag im Kalender wählen",
+    run: () => undefined,
+    open: "datum",
   },
   {
     id: "live",
@@ -576,10 +587,12 @@ function Toolbar({
   editor,
   onBlocks,
   onRef,
+  onDate,
 }: {
   editor: Editor;
   onBlocks: () => void;
   onRef: () => void;
+  onDate: () => void;
 }) {
   const [linkOpen, setLinkOpen] = useState(false);
   // Neu zeichnen, wenn sich Auswahl oder Inhalt ändern (für „gedrückt“)
@@ -644,6 +657,12 @@ function Toolbar({
           onClick={() => setLinkOpen(!linkOpen)}
         />
         <ToolButton label="Verweis auf Ticket, Gerät, Projekt …" text="#" onClick={onRef} />
+        <ToolButton
+          label="Datum einfügen"
+          icon="kalender"
+          disabled={editor.isActive("codeBlock")}
+          onClick={onDate}
+        />
         <span className="doku-tool-sep" aria-hidden="true" />
         <ToolButton
           label="Überschrift 2"
@@ -766,6 +785,7 @@ export function DokuEditor({
           editor={editor}
           onBlocks={() => setBlocks(true)}
           onRef={() => setPicker("verweis")}
+          onDate={() => setPicker("datum")}
         />
       )}
       {editable && blocks && (
@@ -776,6 +796,18 @@ export function DokuEditor({
       {editable && picker === "verweis" && (
         <BlockDialog label="Verweis einfügen" tall onClose={closePicker}>
           <RefPicker editor={editor} onClose={() => setPicker(null)} />
+        </BlockDialog>
+      )}
+      {editable && picker === "datum" && (
+        <BlockDialog label="Datum einfügen" onClose={closePicker}>
+          <DateForm
+            initial={null}
+            onSubmit={(day) => {
+              insertDay(editor, day);
+              setPicker(null);
+            }}
+            onCancel={closePicker}
+          />
         </BlockDialog>
       )}
       {editable && picker === "tabelle" && (
@@ -807,6 +839,7 @@ export function DokuEditor({
         </BlockDialog>
       )}
       <EditorContent editor={editor} />
+      <TableOverlays editor={editor} />
     </div>
   );
 }

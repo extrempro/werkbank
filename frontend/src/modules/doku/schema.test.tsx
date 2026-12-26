@@ -21,6 +21,7 @@ it("Schema des Editors: Eigenschaften wie auf dem Server bekannt", () => {
     bitwarden: ["items"],
     callout: ["kind"],
     codeBlock: ["language"],
+    date: ["day"],
     heading: ["level"],
     liveBlock: [
       "area",

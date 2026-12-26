@@ -1,6 +1,14 @@
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { Extension, type Editor } from "@tiptap/react";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
@@ -8,6 +16,10 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { TableMap } from "@tiptap/pm/tables";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
+import { hasHeader } from "./tableData";
+import { columnActions, rowActions, sortAndWidthActions, viewAt } from "./tableActions";
+import { TableMenu, type TableAction } from "./TableMenu";
+import { tableViews } from "./tableView";
 
 /** Größe im Raster beim Einfügen */
 const PICK_MAX = 6;
@@ -49,7 +61,6 @@ export function tableSpot(state: EditorState): TableSpot | null {
   const start = $from.start(tableDepth);
   const map = TableMap.get(table);
   const rect = map.findCell($from.before(cellDepth) - start);
-  const first = table.firstChild?.firstChild;
   return {
     table,
     pos: $from.before(tableDepth),
@@ -59,7 +70,7 @@ export function tableSpot(state: EditorState): TableSpot | null {
     col: rect.left,
     rows: map.height,
     cols: map.width,
-    header: first?.type.spec.tableRole === "header_cell",
+    header: hasHeader(table),
   };
 }
 
@@ -239,6 +250,28 @@ function barOffset(): number {
   return Math.max(0, window.innerHeight - bar.getBoundingClientRect().top);
 }
 
+/** Knopf in der Leiste, der die Aktionen der Zeile oder Spalte öffnet. */
+function MenuButton({ label, actions }: { label: string; actions: () => TableAction[] }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const close = useCallback(() => setAnchor(null), []);
+  return (
+    <>
+      <button
+        type="button"
+        className="button button-secondary with-icon"
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+      >
+        <Icon name="pfeil-unten" small />
+        {label}
+      </button>
+      {anchor && <TableMenu label={label} anchor={anchor} actions={actions()} onClose={close} />}
+    </>
+  );
+}
+
 /** Werkzeuge für die Tabelle mit der Schreibmarke: am Computer eine Leiste, am Handy unten. */
 export function TableTools({ editor, spot }: { editor: Editor; spot: TableSpot }) {
   const phone = useMediaQuery(PHONE_QUERY);
@@ -274,6 +307,7 @@ export function TableTools({ editor, spot }: { editor: Editor; spot: TableSpot }
     setSheet(false);
     editor.chain().focus().deleteTable().run();
   };
+  const view = viewAt(editor, spot.pos);
   const keep = (event: { preventDefault: () => void }) => event.preventDefault();
 
   if (phone) {
@@ -345,6 +379,17 @@ export function TableTools({ editor, spot }: { editor: Editor; spot: TableSpot }
               <button type="button" onClick={colRight}>
                 Spalte rechts einfügen
               </button>
+              {view &&
+                sortAndWidthActions(editor, view, spot.col).map((action) => (
+                  <button
+                    key={action.label}
+                    type="button"
+                    disabled={action.disabled}
+                    onClick={run(action.run)}
+                  >
+                    {action.label}
+                  </button>
+                ))}
               <button
                 type="button"
                 className="doku-danger"
@@ -384,68 +429,14 @@ export function TableTools({ editor, spot }: { editor: Editor; spot: TableSpot }
 
   return (
     <div className="doku-toolbar doku-tabletools" role="toolbar" aria-label="Tabelle">
-      <div role="group" aria-label="Zeile" className="doku-table-group">
-        <span className="small">Zeile</span>
-        <button
-          type="button"
-          className="button button-secondary with-icon"
-          onMouseDown={keep}
-          onClick={rowAbove}
-        >
-          <Icon name="pfeil-hoch" small />
-          darüber
-        </button>
-        <button
-          type="button"
-          className="button button-secondary with-icon"
-          onMouseDown={keep}
-          onClick={rowBelow}
-        >
-          <Icon name="pfeil-runter" small />
-          darunter
-        </button>
-        <button
-          type="button"
-          className="button button-secondary doku-danger"
-          disabled={spot.rows <= 1}
-          onMouseDown={keep}
-          onClick={rowDelete}
-          aria-label="Zeile löschen"
-        >
-          Löschen
-        </button>
-      </div>
-      <div role="group" aria-label="Spalte" className="doku-table-group">
-        <span className="small">Spalte</span>
-        <button
-          type="button"
-          className="button button-secondary with-icon"
-          onMouseDown={keep}
-          onClick={colLeft}
-        >
-          <Icon name="zurueck" small />
-          links
-        </button>
-        <button
-          type="button"
-          className="button button-secondary with-icon"
-          onMouseDown={keep}
-          onClick={colRight}
-        >
-          <Icon name="weiter" small />
-          rechts
-        </button>
-        <button
-          type="button"
-          className="button button-secondary doku-danger"
-          disabled={spot.cols <= 1}
-          onMouseDown={keep}
-          onClick={colDelete}
-          aria-label="Spalte löschen"
-        >
-          Löschen
-        </button>
-      </div>
+      <MenuButton label="Zeile" actions={() => rowActions(editor, spot.rows)} />
+      <MenuButton
+        label="Spalte"
+        actions={() => {
+          const view = viewAt(editor, spot.pos);
+          return view ? columnActions(editor, view, spot.col) : [];
+        }}
+      />
       <button
         type="button"
         className="button button-secondary"
@@ -485,7 +476,7 @@ export function TableEdges({ editor, spot }: { editor: Editor; spot: TableSpot }
         setBox(null);
         return;
       }
-      const rect = dom.getBoundingClientRect();
+      const rect = (dom.querySelector(".tableWrapper") ?? dom).getBoundingClientRect();
       const hostRect = host.getBoundingClientRect();
       const top = rect.top - hostRect.top;
       const left = rect.left - hostRect.left;
@@ -496,10 +487,11 @@ export function TableEdges({ editor, spot }: { editor: Editor; spot: TableSpot }
     };
     place();
     window.addEventListener("resize", place);
-    editor.on("transaction", place);
+    // Breite und Höhe stehen erst fest, wenn die Tabelle ihre Spalten verteilt hat
+    const stop = tableViews(editor).subscribe(place);
     return () => {
       window.removeEventListener("resize", place);
-      editor.off("transaction", place);
+      stop();
     };
   }, [anchor, editor, pos]);
   return (

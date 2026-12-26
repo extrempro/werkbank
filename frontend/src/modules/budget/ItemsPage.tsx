@@ -1074,6 +1074,7 @@ export function ItemsPage({
           partners={partners}
           items={dialog.items}
           startMonth={overview.settings.start_month}
+          numberExample={overview.settings.invoice_number?.example ?? null}
           listYear={overview.year}
           yearLabel={label}
           onSaved={onInvoiceSaved}
