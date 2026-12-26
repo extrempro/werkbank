@@ -64,6 +64,8 @@ export interface FgPolicy {
   device: string;
   id: number;
   position: number;
+  /** Sequence Group; leer vor der ersten Gruppe. Kann auf einem Gerät mehrfach vorkommen. */
+  group: string;
   name: string;
   status: boolean;
   srcintf: string[];

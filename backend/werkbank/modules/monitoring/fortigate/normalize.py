@@ -105,6 +105,8 @@ def policy(item: dict[str, Any]) -> dict[str, Any]:
         "profiles": _profiles(item),
         "users": _names(item.get("users")) + _names(item.get("groups")),
         "comments": _text(item.get("comments"), COMMENT_MAX),
+        # Sequence Group; steht nur an der ersten Policy einer Gruppe (siehe groups.py)
+        "label": _text(item.get("global-label")),
     }
 
 
@@ -170,6 +172,15 @@ def vip(item: dict[str, Any]) -> dict[str, Any]:
         "extport": _text(item.get("extport")),
         "mappedport": _text(item.get("mappedport")),
         "comment": _text(item.get("comment"), COMMENT_MAX),
+    }
+
+
+def onetime_schedule(item: dict[str, Any]) -> dict[str, Any]:
+    """Einmaliger Zeitplan; das Ende hat die Form „23:59 2026/12/31“ (Gerätezeit)."""
+    return {
+        "name": _text(item.get("name")),
+        "start": _text(item.get("start")),
+        "end": _text(item.get("end")),
     }
 
 
@@ -331,6 +342,7 @@ OPTIONAL: dict[str, tuple[str, Any]] = {
     "ippools": ("firewall/ippool", ippool),
     "interfaces": ("system/interface", interface),
     "zones": ("system/zone", zone),
+    "schedules": ("firewall.schedule/onetime", onetime_schedule),
     "local_in": ("firewall/local-in-policy", local_in),
     "dos": ("firewall/DoS-policy", dos_policy),
     "static_routes": ("router/static", static_route),
@@ -344,6 +356,7 @@ LABELS = {
     "ippools": "IP-Pools",
     "interfaces": "Interfaces",
     "zones": "Zonen",
+    "schedules": "Einmalige Zeitpläne",
     "local_in": "Local-in-Policies",
     "dos": "DoS-Policies",
     "static_routes": "Statische Routen",
