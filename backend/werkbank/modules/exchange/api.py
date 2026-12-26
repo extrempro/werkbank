@@ -7,18 +7,21 @@ beim Übernehmen noch einmal mit.
 
 import base64
 import binascii
+from time import monotonic
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import Engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
 from werkbank.core.bodylimit import allow_body, too_large
 from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.locks import LOCK_NOT_AVAILABLE
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.exchange.csvfile import (
     FILES_MAX,
@@ -41,6 +44,11 @@ router = APIRouter(prefix="/api/austausch")
 Reader = Annotated[CurrentUser, Depends(require_roles(*READ_ROLES, *RACK_ROLES))]
 # Dateien als Base64 (ein Drittel mehr), dazu je Zeile ein Fingerabdruck
 BODY_MAX_BYTES = TOTAL_MAX_BYTES * 4 // 3 + 2 * 1024 * 1024
+# Warten auf eine Sperre abgelaufen, gegenseitig blockiert
+BUSY_STATES = {LOCK_NOT_AVAILABLE, "40P01"}
+BUSY = "Gerade wird dort viel geändert. Bitte gleich noch einmal versuchen."
+# Abgebrochene Vorschauen erst ab dieser Dauer ins Audit-Log
+LOGGED_SECONDS = 1
 # Dateiname im Export
 FILE_NAMES = {table.key: f"{table.key}.csv" for table in TABLES}
 
@@ -336,17 +344,20 @@ def _parse[T: ImportIn](model: type[T], data: bytes) -> T:
         raise HTTPException(status_code=422, detail="Die Anfrage ist unvollständig.") from None
 
 
+def _counts(sources: list[Source]) -> dict[str, dict[str, int]]:
+    return {
+        source.table.key: {
+            status: sum(row.status == status for row in source.rows)
+            for status in ("neu", "geaendert", "fehler")
+        }
+        for source in sources
+        if source.table is not None and not source.error
+    }
+
+
 def _run(request: Request, user: CurrentUser, db: Session, body: ImportIn) -> ImportOut:
     def record(own: Session, sources: list[Source]) -> None:
-        counts = {
-            source.table.key: {
-                status: sum(row.status == status for row in source.rows)
-                for status in ("neu", "geaendert", "fehler")
-            }
-            for source in sources
-            if source.table is not None and not source.error
-        }
-        _audit(own, request, user, "austausch.importiert", {"listen": counts})
+        _audit(own, request, user, "austausch.importiert", {"listen": _counts(sources)})
 
     engine = db.get_bind()
     if not isinstance(engine, Engine):
@@ -354,10 +365,24 @@ def _run(request: Request, user: CurrentUser, db: Session, body: ImportIn) -> Im
     # Die Sitzung der Anfrage hält sonst eine Verbindung und womöglich Sperren fest
     db.rollback()
     expected = body.rows if isinstance(body, ApplyIn) else None
+    sources: list[Source] = []
+    started = monotonic()
     try:
         sources = run_import(engine, request, user, _files(body), body.area_id, expected, record)
     except CsvError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    except OperationalError as exc:
+        # Zu lange auf eine andere Änderung gewartet oder gegenseitig blockiert
+        if getattr(exc.orig, "sqlstate", None) not in BUSY_STATES:
+            raise
+        raise HTTPException(status_code=503, detail=BUSY) from None
+    finally:
+        seconds = round(monotonic() - started, 1)
+        if expected is None and (sources or seconds >= LOGGED_SECONDS):
+            # Auch eine Vorschau hält andere auf; das Audit-Log sagt, wer wie lange
+            details: dict[str, object] = {"listen": _counts(sources), "sekunden": seconds}
+            _audit(db, request, user, "austausch.geprueft", details)
+            db.commit()
     return _import_out(sources)
 
 

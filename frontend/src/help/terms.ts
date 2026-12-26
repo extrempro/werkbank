@@ -530,7 +530,7 @@ export const HELP = {
   },
   "austausch.kennung": {
     term: "Kennung",
-    text: "Jeder exportierte Eintrag hat eine, z. B. „R-12“. Lass sie in der Datei stehen: Daran erkennt die Werkbank ihn beim Import wieder, auch wenn du ihn umbenennst.",
+    text: "Die feste Nummer eines Eintrags wie „R-12“. Lass sie in der Datei stehen, dann erkennt die Werkbank ihn beim Import wieder, auch wenn du ihn umbenennst.",
     topic: ["it-bestand", "import-export"],
   },
   "netz.dhcp": {

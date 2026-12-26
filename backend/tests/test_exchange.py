@@ -21,6 +21,7 @@ from werkbank.modules.exchange.csvfile import CsvError, read_csv, unpack, write_
 from werkbank.modules.exchange.importer import excel_hint, table_for
 from werkbank.modules.exchange.racks import groups_text, parse_groups
 from werkbank.modules.exchange.tables import RowError, day, units
+from werkbank.modules.network.ips import lock_nets
 from werkbank.modules.network.models import (
     NetHost,
     NetIpAddress,
@@ -563,3 +564,23 @@ def test_lock_is_released(ex: Exchange) -> None:
         ex.preview(*EVERYTHING)
     ex.rack("X1")
     assert ex.count(RackModel) > 0 and ex.count(RackPort) == 0
+
+
+@pytest.mark.db
+def test_dns_does_not_wait_for_nets(ex: Exchange, monkeypatch: pytest.MonkeyPatch) -> None:
+    """DNS braucht die Sperre der Netze nicht; auf eine gesperrte Zeile wartet er nur kurz"""
+    ex.login(ALL)
+    ex.apply(ZONES)
+    monkeypatch.setattr(importer, "WAIT_SECONDS", 1)
+    ex.db.rollback()
+    lock_nets(ex.db)
+    assert ex.preview("Zone;Notiz\nexample.com;frei\n")["rows"][0]["status"] == "geaendert"
+    ex.db.execute(select(NetZone.id).with_for_update())
+    busy = ex.preview("Zone;Notiz\nexample.com;belegt\n", code=503)
+    assert "Gerade wird dort viel geändert" in busy["detail"]
+    ex.db.rollback()
+    # Jede Vorschau steht mit Dauer im Audit-Log, auch die abgebrochene
+    log = ex.db.scalars(select(AuditLog).where(AuditLog.action == "austausch.geprueft")).all()
+    details = [entry.details or {} for entry in log]
+    assert details[-1]["listen"] == {} and details[-1]["sekunden"] >= 1
+    assert details[-2]["listen"] == {"zonen": {"neu": 0, "geaendert": 1, "fehler": 0}}

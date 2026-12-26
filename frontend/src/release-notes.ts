@@ -40,6 +40,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.335.0",
+    date: "2026-12-26",
+    summary: "Lies Netze, DNS-Zonen, Racks und Kabel als CSV-Datei ein und lade sie herunter.",
+    sections: [
+      {
+        area: "IT-Bestand › Import und Export",
+        entries: [
+          "Neu ist die Seite „Import und Export“: DNS-Zonen, Netze, Adressen, Modelle, Racks, Geräte, Anschlüsse, Kabel und Strecken als CSV-Dateien, alles zusammen oder nur einzelne Listen.",
+          "Beim Einlesen siehst du erst eine Vorschau: was neu ist, was sich ändert und was nicht geht, mit Grund. Du übernimmst nur die Zeilen, die du willst.",
+          "Gelöscht wird beim Einlesen nichts. Was nicht in der Datei steht, bleibt, wie es ist.",
+          "Hat Excel Werte umgewandelt, zum Beispiel „1-24“ in ein Datum, weist dich die Vorschau darauf hin.",
+          "Zum Anfangen gibt es leere Vorlagen und zu jeder Spalte eine kurze Erklärung.",
+        ],
+        images: [
+          {
+            file: "0.335.0-import-vorschau.webp",
+            alt: "Vorschau beim Einlesen: eine neue DNS-Zone, eine geänderte Notiz an einem Gerät und ein Kabel mit Fehler samt Grund",
+            caption: "Die Vorschau zeigt je Zeile, was passiert.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.334.0",
     date: "2026-12-26",
     summary: "Sieh an jedem Anschluss, ob er PoE liefert oder braucht.",

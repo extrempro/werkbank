@@ -1,9 +1,10 @@
 """Import: erst rechnen, dann übernehmen, beides mit demselben Weg.
 
 Die Vorschau schreibt die Zeilen wirklich, über dieselben Funktionen wie die Seiten, und nimmt am
-Ende alles zurück. Sie zeigt darum genau, was das Übernehmen ergibt, samt der Gründe des Servers.
-Beim Übernehmen nennt die Oberfläche je Zeile den Fingerabdruck aus der Vorschau; kommt etwas
-anderes heraus, weil inzwischen jemand etwas geändert hat, bleibt die Zeile weg.
+Ende alles zurück (nur die Zähler der Datenbank für neue Nummern laufen weiter). Sie zeigt darum
+genau, was das Übernehmen ergibt, samt der Gründe des Servers. Beim Übernehmen nennt die
+Oberfläche je Zeile den Fingerabdruck aus der Vorschau; kommt etwas anderes heraus, weil
+inzwischen jemand etwas geändert hat, bleibt die Zeile weg.
 
 Gelöscht wird nie: Was nicht in der Datei steht, bleibt.
 """
@@ -18,11 +19,11 @@ from typing import Literal
 
 from fastapi import HTTPException, Request
 from pydantic import ValidationError
-from sqlalchemy import Connection, Engine
+from sqlalchemy import Connection, Engine, func, select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
-from werkbank.core.locks import advisory_lock
+from werkbank.core.locks import WAIT_SECONDS, advisory_lock
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.exchange.cabling import RACK_TABLES
 from werkbank.modules.exchange.csvfile import ROWS_MAX, CsvError, CsvFile
@@ -47,10 +48,11 @@ Status = Literal["neu", "geaendert", "unveraendert", "fehler"]
 
 # Ein Import nach dem anderen
 IMPORT_LOCK = 715_303
-# Die Sperren halten andere auf, darum endet ein Import, der länger braucht
-SECONDS_MAX = 90
+# Die Sperren halten andere auf, auch in der Vorschau; darum endet, was länger braucht
+SECONDS_MAX = 45
 # Runden für Zeilen, die erst gehen, wenn eine andere Platz gemacht hat
 ROUNDS = 3
+DNS_TABLES = {"zonen", "dns-eintraege"}
 STALE = "Hier hat sich seit der Vorschau etwas geändert. Lies die Datei noch einmal ein."
 
 
@@ -406,8 +408,11 @@ def run_import(
 def _lock(db: Session, tables: set[str]) -> None:
     """Dieselben Sperren wie die Seiten, einmal für den ganzen Import; Rechte sind geprüft"""
     advisory_lock(db, IMPORT_LOCK)
-    if tables & {table.key for table in NETZ_TABLES}:
+    # DNS kennt keine gemeinsame Sperre, auch nicht auf den Seiten
+    if tables & {table.key for table in NETZ_TABLES} - DNS_TABLES:
         lock_nets(db)
     if tables & {table.key for table in RACK_TABLES}:
         lock_racks(db)
+    # Auf Zeilen, die gerade jemand anders ändert, wartet der Import auch nur kurz
+    db.execute(select(func.set_config("lock_timeout", f"{WAIT_SECONDS}s", True)))
     db.commit()

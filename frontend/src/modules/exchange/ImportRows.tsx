@@ -43,7 +43,7 @@ function Changes({ row }: { row: ImportRow }) {
           className="button button-ghost button-dense"
           onClick={() => setOpen(true)}
         >
-          + {more} weitere
+          {more} weitere zeigen
         </button>
       )}
     </>

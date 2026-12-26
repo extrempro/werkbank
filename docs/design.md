@@ -127,7 +127,7 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Nach der Wahl wird daraus eine **Karte** mit Name, Größe und Ergebnis (z. B. „2 Blätter gelesen“), dazu „Andere Datei“ und, wo eine Datei wieder entfernt werden kann, „Entfernen“ (Symbol „schliessen“).
 - Das native Dateifeld bleibt für Screenreader und Tests erhalten, ist aber nicht sichtbar; bedient wird über den Knopf (Tastatur) oder per Ablegen.
 - Mehrere Dateien (`multiple`, z. B. Zertifikate oder Bilder im Konverter): Die Fläche bleibt stehen („Dateien hierher ziehen“, „Dateien auswählen“), die gewählten Dateien zeigt die Seite als Liste. Fehler zu Typ oder Größe stehen direkt an der Fläche (`error`, `role="alert"`).
-- Eingesetzt (seit 0.198): Lizenz-Import, Budget-Import, Rechnungsbeleg, Grundriss, Anhänge im Jour Fixe, Bildschirmfoto in der Rückmeldung, Bilder im Branding und die IT-Tools (Hash, E-Mail-Header, Zertifikate, QR-Logo, Bild-Konverter). Ausnahme: „Foto auswählen“ im Geräte-Scanner bleibt ein Knopf, weil er am Handy die Kamera öffnet.
+- Eingesetzt (seit 0.198): Lizenz-Import, Budget-Import, Import und Export (seit 0.335), Rechnungsbeleg, Grundriss, Anhänge im Jour Fixe, Bildschirmfoto in der Rückmeldung, Bilder im Branding und die IT-Tools (Hash, E-Mail-Header, Zertifikate, QR-Logo, Bild-Konverter). Ausnahme: „Foto auswählen“ im Geräte-Scanner bleibt ein Knopf, weil er am Handy die Kamera öffnet.
 
 ### Mehrfachbearbeitung und Export
 
