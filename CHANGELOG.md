@@ -9,7 +9,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Hinzugefügt
 
 - **IT-Bestand › Import und Export:** „Aus NetBox holen“ liest Geräte, Racks, Standorte oder alles über die vorhandene Verbindung zu NetBox, samt Modellen, Anschlüssen und Kabeln (`modules/exchange/netbox_fetch.py`, `netbox_api.py`, `GET /api/austausch/netbox/suche`, `POST /api/austausch/netbox/holen`). Danach folgt dieselbe Vorschau wie bei Dateien; NetBox wird nur gelesen.
-- **Verwaltung › Verbindungen › NetBox:** „Verbindung prüfen“ nennt die Listen, die der Token dafür nicht lesen darf.
+- **Verwaltung › Verbindungen › NetBox:** „Verbindung prüfen“ nennt die Listen, die der Token dafür nicht lesen darf, und geht auch ohne das Plugin NetBox DNS.
+
+### Behoben
+
+- Übernahme aus NetBox: Racks mit gleichem Namen im selben Raum und nachträglich anders gezählte Anschlüsse sind Fehler in der Vorschau, statt am falschen Platz zu landen. Konsolenserver-Anschlüsse sind eine eigene Liste, Mobilfunk-Schnittstellen bleiben weg, lange Notizen werden gekürzt.
 
 ## [0.337.0] – 2026-12-26
 

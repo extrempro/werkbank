@@ -5,7 +5,8 @@ der Browser in dieselbe Vorschau gibt wie hochgeladene.
 """
 
 import base64
-from threading import Lock
+from dataclasses import replace
+from threading import BoundedSemaphore, Lock
 from time import monotonic
 from typing import Annotated, Self
 
@@ -19,7 +20,7 @@ from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.sessions import CurrentUser
-from werkbank.modules.exchange.netbox_fetch import Choice, fetch, search
+from werkbank.modules.exchange.netbox_fetch import Choice, Fetched, fetch, search
 from werkbank.modules.monitoring.admin import GetterDep, netbox_config
 from werkbank.modules.monitoring.netbox import NetboxConfig, NetboxError
 from werkbank.modules.racks.common import RACK_ROLES, DbId, rack_access
@@ -29,6 +30,9 @@ router = APIRouter(prefix="/api/austausch/netbox")
 IDS_MAX = 50
 # Je Prozess nur einmal zugleich: Jedes Holen belegt bis zu einer Minute lang einen Platz
 RUNNING = Lock()
+# Suchen, die gleichzeitig auf NetBox warten; sonst belegt eine langsame NetBox alle Plätze
+SEARCHES = BoundedSemaphore(4)
+SEARCH_SECONDS = 8.0
 
 
 def _keeper(
@@ -81,10 +85,16 @@ def find(
     config = _config(db, settings)
     # Solange NetBox antwortet, braucht die Anfrage keine Verbindung zur Datenbank
     db.rollback()
+    if not SEARCHES.acquire(blocking=False):
+        raise HTTPException(
+            status_code=503, detail="NetBox antwortet gerade langsam. Bitte gleich noch einmal."
+        )
     try:
-        hits, total = search(get, config, art, q.strip())
+        hits, total = search(get, replace(config, timeout=SEARCH_SECONDS), art, q.strip())
     except NetboxError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
+    finally:
+        SEARCHES.release()
     return HitsOut(
         items=[HitOut(id=hit.id, label=hit.label, detail=hit.detail) for hit in hits], total=total
     )
@@ -138,29 +148,28 @@ def load(
             detail="Gerade holt schon jemand etwas aus NetBox. Bitte gleich noch einmal.",
         )
     started = monotonic()
-    failure: str | None = None
+    result: Fetched | None = None
     details: dict[str, object] = {"art": body.art, "gewaehlt": len(body.ids)}
     try:
         result = fetch(get, config, body.art, sorted(set(body.ids)), known)
         details["listen"] = result.counts
     except NetboxError as error:
-        failure = str(error)
+        raise HTTPException(status_code=502, detail=str(error)) from None
     finally:
+        # Auch ein Abbruch steht im Audit-Log, gleich aus welchem Grund
         RUNNING.release()
-    write_audit(
-        db,
-        module="austausch",
-        action="austausch.netbox_geholt",
-        user_id=user.user_id,
-        object_type="austausch",
-        object_id="netbox",
-        result="ok" if failure is None else "fehler",
-        ip=client_ip(request),
-        details={**details, "sekunden": round(monotonic() - started, 1)},
-    )
-    db.commit()
-    if failure is not None:
-        raise HTTPException(status_code=502, detail=failure)
+        write_audit(
+            db,
+            module="austausch",
+            action="austausch.netbox_geholt",
+            user_id=user.user_id,
+            object_type="austausch",
+            object_id="netbox",
+            result="ok" if result is not None else "fehler",
+            ip=client_ip(request),
+            details={**details, "sekunden": round(monotonic() - started, 1)},
+        )
+        db.commit()
     counts = list(result.counts.values())
     return FetchOut(
         files=[

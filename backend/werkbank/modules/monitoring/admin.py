@@ -218,14 +218,13 @@ def test_netbox(
         config, view_id = loaded
         try:
             version, plugin = netbox_status(get, config)
-            if plugin is None:
-                raise NetboxError("In NetBox ist das Plugin netbox-dns nicht installiert.")
             views = [
                 ViewOut(id=int(view["id"]), name=str(view.get("name", "")))
-                for view in load_views(get, config)
+                # Ohne das Plugin geht die Übernahme der Zonen nicht, „Aus NetBox holen“ schon
+                for view in (load_views(get, config) if plugin else [])
                 if isinstance(view.get("id"), int)
             ]
-            zones = load_zones(get, config, view_id)
+            zones = load_zones(get, config, view_id) if plugin else []
             result = NetboxTestOut(
                 version=version,
                 dns_plugin=plugin,

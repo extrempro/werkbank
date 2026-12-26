@@ -332,7 +332,7 @@ function NetboxForm({
         setMessage({
           kind: result.missing.length > 0 ? "alert" : "status",
           text:
-            `Verbindung in Ordnung: NetBox ${result.version}, Plugin netbox-dns ${result.dns_plugin ?? "?"}, ${result.zones} ${result.zones === 1 ? "Zone" : "Zonen"}.` +
+            `Verbindung in Ordnung: NetBox ${result.version}, ${result.dns_plugin ? `Plugin netbox-dns ${result.dns_plugin}, ${result.zones} ${result.zones === 1 ? "Zone" : "Zonen"}` : "ohne das Plugin netbox-dns, DNS-Zonen lassen sich nicht übernehmen"}.` +
             (result.missing.length > 0
               ? ` Für „Aus NetBox holen“ darf der Token diese Listen nicht lesen: ${result.missing.join(", ")}.`
               : ""),

@@ -1,9 +1,11 @@
 """„Aus NetBox holen“: Auswahl, Kabel, fehlende Rechte, Vorschau und Übernehmen."""
 
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,6 +18,8 @@ from tests.test_racks import PREFIX
 from werkbank.core.app_settings import NETBOX_KEY, NETZ_DNS_KEY
 from werkbank.core.models import AppSetting
 from werkbank.modules.exchange import netbox_api, netbox_fetch
+from werkbank.modules.exchange.csvfile import read_csv
+from werkbank.modules.exchange.netbox import kind_of, source_of
 from werkbank.modules.exchange.netbox_fetch import LISTS, fetch, missing_rights, search
 from werkbank.modules.monitoring.admin import get_netbox_getter
 from werkbank.modules.monitoring.netbox import (
@@ -167,6 +171,9 @@ class FakeNetbox:
             return {str(owner["id"]) for owner in owners}
         ids = {owner["id"] for owner in owners}
         devices = owners if "rack" in row else [d for d in self.data["devices"] if d["id"] in ids]
+        if "a_terminations" in row:
+            # NetBox merkt sich Rack und Standort am Kabel und erneuert sie bei Umzügen nicht
+            return {"veraltet"}
         if "u_height" in row:
             devices = [row]
         return {str(device[name.removesuffix("_id")]["id"]) for device in devices}
@@ -308,16 +315,48 @@ def test_search() -> None:
     ]
 
 
-def test_denied_is_told_apart(monkeypatch: pytest.MonkeyPatch) -> None:
-    class Answer:
-        status_code = 403
+def serve(monkeypatch: pytest.MonkeyPatch, status: int, body: bytes) -> None:
+    transport = httpx.MockTransport(lambda _: httpx.Response(status, content=body))
+    client = httpx.Client(transport=transport)
+    monkeypatch.setattr(
+        "werkbank.modules.monitoring.netbox.httpx.stream",
+        lambda method, url, **more: client.stream(method, url, params=more["params"]),
+    )
 
-    monkeypatch.setattr("werkbank.modules.monitoring.netbox.httpx.get", lambda *a, **k: Answer())
+
+def test_answers_of_the_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve(monkeypatch, 200, b'{"results": []}')
+    assert http_get(CONFIG, "dcim/racks/", []) == {"results": []}
+    monkeypatch.setattr("werkbank.modules.monitoring.netbox.PAGE_MAX_BYTES", 5)
+    with pytest.raises(NetboxError, match="zu groß"):
+        http_get(CONFIG, "dcim/racks/", [])
+    monkeypatch.undo()
+    serve(monkeypatch, 200, b"{}")
+    with pytest.raises(NetboxError, match="nicht rechtzeitig"):
+        http_get(replace(CONFIG, timeout=-1), "dcim/racks/", [])
+    for body in (b"kein JSON", b"[" * 200_000, b"\xff"):
+        serve(monkeypatch, 200, body)
+        with pytest.raises(NetboxError, match="kein JSON"):
+            http_get(CONFIG, "dcim/racks/", [])
+    serve(monkeypatch, 403, b"")
     with pytest.raises(NetboxDeniedError):
         http_get(CONFIG, "dcim/racks/", [])
-    Answer.status_code = 404
+    serve(monkeypatch, 404, b"")
     with pytest.raises(NetboxError, match="Stimmt die Adresse"):
         http_get(CONFIG, "dcim/racks/", [])
+
+
+def test_names_arrive_as_they_are() -> None:
+    netbox = FakeNetbox()
+    netbox.data["devices"][0]["name"] = "a&amp;b\x00\ud800<c>"
+    found = fetch(netbox, CONFIG, "geraete", [1], nobody)
+    source = source_of(read_csv("x", found.files["netbox_geraete.csv"]))
+    assert source is not None and source.rows[0][1]["name"] == "a&amp;b<c>"
+    # Ein Gerät ohne Namen fragt nicht nach allen
+    netbox.data["devices"][0]["name"] = None
+    netbox.calls.clear()
+    fetch(netbox, CONFIG, "geraete", [1], nobody)
+    assert ("name", "") not in [param for _, params in netbox.calls for param in params]
 
 
 # --- mit Datenbank --------------------------------------------------------------------------
@@ -438,3 +477,81 @@ def test_errors_and_audit(live: Live) -> None:
     _forget(live.db)
     assert live.send("get", "/api/austausch")["netbox"] is False
     assert "keine Verbindung" in live.fetch("alles", code=409)["detail"]
+
+
+def _failed(live: Live, art: str, *ids: int, rooms: dict[str, int] | None = None) -> dict[str, str]:
+    files = [{"name": f["name"], "data": f["data"]} for f in live.fetch(art, *ids)["files"]]
+    result = live.post("/import/preview", {"files": files, "rooms": rooms or {}})
+    # Anschlüsse heißen dort wie ihr Gerät; das steht zuerst
+    failed = [row for row in result["rows"] if row["status"] == "fehler"]
+    return {row["title"]: row["reason"] for row in reversed(failed)}
+
+
+@pytest.mark.db
+def test_port_gone_in_netbox_moves_no_cable(live: Live) -> None:
+    """Fällt in NetBox ein Anschluss weg, zählt der Rest neu. Kabel dürfen nicht mitrutschen"""
+    live.login(ALL)
+    live.netbox.data["cables"] = []
+    live.take(live.fetch("standorte", 1))
+    interfaces = live.netbox.data["interfaces"]
+    live.netbox.data["interfaces"] = [row for row in interfaces if row["id"] != 100]
+    live.netbox.cable(99, "Neu", ("interfaces", 101), ("front", 302))
+    reasons = " ".join(_failed(live, "standorte", 1).values())
+    assert "„sw-1“ sind in der Werkbank anders nummeriert" in reasons
+    assert "„sw-2“" not in reasons
+
+
+@pytest.mark.db
+def test_racks_with_the_same_name(live: Live) -> None:
+    live.login(ALL)
+    live.netbox.data["racks"][1]["name"] = "R1"
+    for row in live.netbox.data["devices"]:
+        row["rack"]["name"] = "R1"
+    server = live.rooms["Server"]
+    same = {"Standort A / Server": server, "Standort A / Verteiler": server}
+    failed = _failed(live, "alles", rooms=same)
+    assert all("Rack „R1“ gibt es in NetBox mehrmals" in failed[name] for name in ("R1", "sw-1"))
+    # In verschiedenen Räumen sind es zwei Racks
+    live.take(live.fetch("alles"))
+    places = {row.name: row.rack_id for row in live.db.scalars(select(RackDevice))}
+    assert places["sw-1"] == places["pf-1"] != places["sw-2"] == places["pf-2"]
+
+
+@pytest.mark.db
+def test_console_and_console_server(live: Live) -> None:
+    """Zwei Tabellen in NetBox: gleicher Name und gleiche Kennung sind dort möglich"""
+    assert kind_of("netbox_konsolenserver-anschluesse.csv", ["Name", "Device", "Type", "Speed"])
+    live.login(ALL)
+    jack = {"value": "rj-45", "label": "RJ-45"}
+    for kind in ("console", "consoleserver"):
+        live.netbox.port(kind, 7, 1, "Console", jack)
+    live.netbox.data["racks"][0]["comments"] = "x" * 3000
+    live.take(live.fetch("racks", 1))
+    lines = [line for line in live.lines("anschluesse") if ";Konsole;" in line]
+    assert len(lines) == 2
+    # Die lange Notiz hält das Rack nicht auf
+    assert any("xxx\u2026" in line for line in live.lines("racks"))
+
+
+@pytest.mark.db
+def test_slow_netbox_blocks_nobody(live: Live) -> None:
+    live.login(ALL)
+    for _ in range(4):
+        assert netbox_api.SEARCHES.acquire(blocking=False)
+    try:
+        live.send("get", "/api/austausch/netbox/suche?art=racks", code=503)
+    finally:
+        for _ in range(4):
+            netbox_api.SEARCHES.release()
+    live.send("get", "/api/austausch/netbox/suche?art=racks")
+
+
+@pytest.mark.db
+def test_connection_without_the_dns_plugin(live: Live, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "werkbank.modules.monitoring.admin.netbox_status", lambda get, config: ("4.2.9", None)
+    )
+    live.netbox.denied = {"cables"}
+    live.login(["Werkbank.Admin"])
+    tested = live.send("post", "/api/admin/settings/netbox/test")
+    assert tested["dns_plugin"] is None and tested["missing"] == ["Kabel"]

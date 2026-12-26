@@ -3565,6 +3565,8 @@ export const AREAS: readonly Area[] = [
                   "Danach kommt die Vorschau. Unter „Orte aus NetBox“ wählst du je Ort den Raum, übernommen wird erst mit dem Knopf unten.",
                   "Führt ein Kabel zu einem Gerät, das noch nicht in der Werkbank steht, bleibt es weg und du siehst, welches Gerät fehlt. Holst du dieses Gerät später, kommt das Kabel mit.",
                   "Dauert es zu lange oder ist es zu viel auf einmal, hol die Standorte oder Racks nacheinander.",
+                  "Du kannst dasselbe mehrmals holen. Gelöscht wird dabei nichts: Was es in NetBox nicht mehr gibt, bleibt in der Werkbank, bis du es dort entfernst.",
+                  "Hast du ein Gerät schon von Hand angelegt und heißen seine Anschlüsse anders als in NetBox, kämen die aus NetBox dazu. Das steht als Hinweis in der Vorschau.",
                   "Netze, IP-Adressen und DNS kommen so nicht mit. Dafür nimmst du die Dateien.",
                 ],
               },

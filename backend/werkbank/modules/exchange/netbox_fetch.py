@@ -8,9 +8,10 @@ Geprüft gegen den Quelltext von NetBox 3.7 bis 4.5 (`dcim/api/serializers*`, `d
 Gelesen wird nur; NetBox zeigt jedem Token nur, was sein Benutzer sehen darf.
 """
 
+import html
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from time import monotonic
 from typing import Any, Literal
 
@@ -36,8 +37,9 @@ Choice = Literal["geraete", "racks", "standorte", "alles"]
 
 # So lange darf das Holen dauern, danach wartet niemand mehr vor dem Bildschirm
 SECONDS_MAX = 45
-# Mehrere Kennungen je Anfrage, die Adresse bleibt kurz
-CHUNK = 40
+# Mehrere Werte je Anfrage, die Adresse bleibt kurz: Kennungen bzw. Namen
+CHUNK = 100
+NAMES_CHUNK = 40
 SMALLER = "Wähl einen Standort, ein Rack oder einzelne Geräte."
 # So viele Namen nennt ein Hinweis
 NAMES_MAX = 10
@@ -92,12 +94,15 @@ LISTS: dict[str, tuple[str, str, str]] = {
     "cables": ("dcim/cables/", "Kabel", "id,label,a_terminations,b_terminations"),
 }
 PORTS = ("interfaces", "front", "rear", "power", "outlets", "console", "consoleserver")
-# Auswahl → Filter für Geräte, Racks und Kabel
-FILTERS: dict[Choice, tuple[str, str, str]] = {
-    "geraete": ("id", "", "device_id"),
-    "racks": ("rack_id", "id", "rack_id"),
-    "standorte": ("site_id", "site_id", "site_id"),
+# Auswahl → Filter für Geräte und Racks. Anschlüsse und Kabel nur über die Geräte: Rack und
+# Standort merkt sich NetBox am Kabel und erneuert sie nicht, wenn ein Gerät umzieht
+FILTERS: dict[Choice, tuple[str, str]] = {
+    "geraete": ("id", ""),
+    "racks": ("rack_id", "id"),
+    "standorte": ("site_id", "site_id"),
 }
+# Zeichen, die in keiner Liste stehen dürfen: Steuerzeichen und halbe Zeichen (Surrogate)
+BROKEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]")
 
 
 @dataclass
@@ -118,9 +123,10 @@ class Client:
         self.until = monotonic() + SECONDS_MAX
 
     def _page(self, config: NetboxConfig, path: str, params: Params) -> Any:
-        if monotonic() > self.until:
+        left = self.until - monotonic()
+        if left <= 0:
             raise NetboxError(f"NetBox braucht zu lange für so viele Einträge. {SMALLER}")
-        page = self.get(config, path, params)
+        page = self.get(replace(config, timeout=min(config.timeout, max(left, 1))), path, params)
         count = page.get("count") if isinstance(page, dict) else None
         if isinstance(count, int) and count > ROWS_MAX:
             raise NetboxError(f"Das sind mehr als {ROWS_MAX} Einträge in einer Liste. {SMALLER}")
@@ -143,8 +149,9 @@ class Client:
         """Nur Einträge, bei denen der Filter `name` einen der Werte hat"""
         wanted = [str(value) for value in values]
         found: dict[int, Item] = {}
-        for start in range(0, len(wanted), CHUNK):
-            chunk = [(name, value) for value in wanted[start : start + CHUNK]]
+        size = NAMES_CHUNK if name == "name" else CHUNK
+        for start in range(0, len(wanted), size):
+            chunk = [(name, value) for value in wanted[start : start + size]]
             found.update((row["id"], row) for row in self.all(kind, chunk))
         return list(found.values())
 
@@ -220,7 +227,7 @@ def _is_id(value: object) -> bool:
 def _text(value: object) -> str:
     if value is None or isinstance(value, (dict, list)):
         return ""
-    return str(value)[:CELL_MAX]
+    return BROKEN.sub("", str(value)[:CELL_MAX])
 
 
 def _name(value: object) -> str:
@@ -294,7 +301,7 @@ class Selection:
         self.known = known
         self.notes: list[str] = []
         everything = choice == "alles"
-        device_filter, rack_filter, _ = FILTERS.get(choice, ("", "", ""))
+        device_filter, rack_filter = FILTERS.get(choice, ("", ""))
         self.devices = (
             client.all("devices") if everything else client.by("devices", device_filter, ids)
         )
@@ -313,7 +320,7 @@ class Selection:
         rows = (
             self.devices
             if self.choice == "alles"
-            else self.client.by("devices", "name", sorted(set(names.values())))
+            else self.client.by("devices", "name", sorted(set(names.values()) - {""}))
         )
         owners: dict[str, set[int]] = {}
         for number, name in [
@@ -326,11 +333,10 @@ class Selection:
 
     def _cables(self) -> tuple[list[tuple[Item, list[End], list[End]]], dict[int, str]]:
         """Kabel der Auswahl und die Geräte am anderen Ende, die es in der Werkbank schon gibt"""
-        cable_filter = FILTERS.get(self.choice, ("", "", ""))[2]
         rows = (
-            self.client.by("cables", cable_filter, self.ids)
-            if cable_filter
-            else self.client.all("cables")
+            self.client.all("cables")
+            if self.choice == "alles"
+            else self.client.by("cables", "device_id", (row["id"] for row in self.devices))
         )
         cables = [
             (row, _ends(row.get("a_terminations")), _ends(row.get("b_terminations")))
@@ -370,7 +376,8 @@ class Selection:
         if left := len(cables) - len(kept):
             self.notes.append(
                 f"{left} Kabel {'fehlt' if left == 1 else 'fehlen'}, weil ein Gerät am Ende nicht "
-                f"dabei ist: {_names(outside)}. Holst du es später, kommen sie mit."
+                f"dabei ist: {_names(outside)}. Holst du es später, kommen sie mit. Ohne Namen in "
+                "NetBox geht das nicht."
             )
         return kept, {number: name for number, name in others.items() if number in used}
 
@@ -386,11 +393,6 @@ class Selection:
         for kind in PORTS:
             if self.choice == "alles":
                 rows = self.client.all(kind)
-            elif self.choice == "standorte":
-                rows = [
-                    *self.client.by(kind, "site_id", self.ids),
-                    *self.client.by(kind, "device_id", self.neighbours),
-                ]
             else:
                 rows = self.client.by(kind, "device_id", sorted(wanted))
             out[kind] = [row for row in rows if _id(row.get("device")) in wanted]
@@ -579,7 +581,7 @@ def fetch(
     out = Fetched(notes=found.notes)
     for title, rows in tables.items():
         if len(rows) > 1:
-            out.files[f"netbox_{_file_name(title)}.csv"] = write_csv(rows)
+            out.files[f"netbox_{_file_name(title)}.csv"] = write_csv(map(_escaped, rows))
             out.counts[title] = len(rows) - 1
     total = sum(out.counts.values())
     size = max((len(data) for data in out.files.values()), default=0)
@@ -590,6 +592,16 @@ def fetch(
     ):
         raise NetboxError(f"Das sind {total} Einträge, zu viele auf einmal. {SMALLER}")
     return out
+
+
+def _escaped(cells: list[str]) -> list[str]:
+    """Exporte von NetBox tragen Verweise als HTML-Text, die Übersetzung wandelt ihn zurück. Ein
+    echtes „&amp;“ im Namen bliebe ohne das hier nicht, wie es ist."""
+    out = [html.escape(cell, quote=False) for cell in cells]
+    return [
+        text if len(text) <= CELL_MAX else html.escape(cell[: CELL_MAX // 5], quote=False)
+        for cell, text in zip(cells, out, strict=True)
+    ]
 
 
 def _file_name(title: str) -> str:
