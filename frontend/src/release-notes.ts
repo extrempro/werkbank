@@ -40,6 +40,29 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.350.0",
+    date: "2026-12-26",
+    summary: "Bei Ansprechpartnern steht jetzt, wann du sie erreichst.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Bei Partnern trägst du am Ansprechpartner unter „Erreichbar“ ein, wann du ihn erreichst, zum Beispiel „Mo bis Fr 8 bis 17 Uhr“ oder „rund um die Uhr“. Die Zeiten stehen auch beim Vertrag.",
+        ],
+      },
+      {
+        area: "Dokumentation",
+        entries: ["Der Live-Baustein „Ansprechpartner“ zeigt diese Zeiten bei externen Kontakten."],
+        images: [
+          {
+            file: "0.350.0-erreichbar.webp",
+            alt: "Live-Baustein „Ansprechpartner“: externe Kontakte mit Telefon, Mail und einer Uhr mit den Zeiten",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.349.0",
     date: "2026-12-26",
     summary: "Drei neue Live-Bausteine für die Dokumentation: Gerätekarte, Rackansicht und Netz.",

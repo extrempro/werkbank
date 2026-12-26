@@ -66,6 +66,7 @@ def entry(db: Session) -> Iterator[dict[str, int]]:
         email="support@example.com",
         phone="030 000000",
         mobile="0170 1111111",
+        hours="Mo bis Fr 8 bis 17 Uhr",
         note="Vertragsnummer nennen",
         url="https://portal.example.com",
         is_primary=True,
@@ -109,6 +110,7 @@ def test_contacts_internal_and_external(db: Session, space: int, entry: dict[str
     )
     assert outside["who_external"] is True and outside["title"] == "Muster GmbH"
     assert outside["topics"] == ["Support", "Technik"]
+    assert outside["hours"] == "Mo bis Fr 8 bis 17 Uhr"
     assert (outside["function"], outside["primary"], outside["former"]) == (
         "Störungen melden",
         True,
