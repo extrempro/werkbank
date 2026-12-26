@@ -6,7 +6,7 @@ Name und Raum aus der Werkbank gelten dabei weiter, NetBox ändert sie nicht.
 
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -41,6 +41,10 @@ class Known:
     # Ohne Nummer: Racks mit Name und Raum, Geräte mit Namen
     loose_racks: list[tuple[str, int]] = field(default_factory=list)
     loose_devices: list[str] = field(default_factory=list)
+    # Seriennummer → Name, nur Geräte ohne Nummer
+    serials: dict[str, str] = field(default_factory=dict)
+    # Name (klein geschrieben) → Rack ohne Nummer, in dem das Gerät steht
+    inside: dict[str, tuple[str, int]] = field(default_factory=dict)
 
     def has_device(self, number: int, name: str) -> bool:
         return number in self.devices or name.casefold() in self.unnumbered
@@ -48,17 +52,25 @@ class Known:
 
 def load_known(db: Session) -> Known:
     out = Known()
-    for number, name in db.execute(select(RackDevice.netbox_id, RackDevice.name)):
+    racks = {row.id: row for row in db.scalars(select(Rack))}
+    for number, name, serial, rack_id in db.execute(
+        select(RackDevice.netbox_id, RackDevice.name, RackDevice.serial, RackDevice.rack_id)
+    ):
+        rack = racks.get(rack_id or 0)
+        if rack is not None and rack.netbox_id is None:
+            out.inside[name.casefold()] = (rack.name, rack.room_id)
+        if number is None and serial:
+            out.serials[serial.casefold()] = name
         if number is None:
             out.unnumbered.add(name.casefold())
             out.loose_devices.append(name)
         else:
             out.devices[number] = name
-    for number, name, room_id in db.execute(select(Rack.netbox_id, Rack.name, Rack.room_id)):
-        if number is None:
-            out.loose_racks.append((name, room_id))
+    for rack in racks.values():
+        if rack.netbox_id is None:
+            out.loose_racks.append((rack.name, rack.room_id))
         else:
-            out.racks[number] = (name, room_id)
+            out.racks[rack.netbox_id] = (rack.name, rack.room_id)
     return out
 
 
@@ -103,7 +115,7 @@ class Renamed:
 
 
 # Spalten, in denen der Name eines Geräts steht
-DEVICE_COLUMNS = ("device", "device_a", "device_b", "parent")
+DEVICE_COLUMNS = ("device", "device_a", "device_b")
 
 
 def use_own_names(sources: list[Source], known: Known, rooms: dict[int, str]) -> Renamed:
@@ -112,6 +124,8 @@ def use_own_names(sources: list[Source], known: Known, rooms: dict[int, str]) ->
     out = Renamed()
     numbers: dict[str, set[int]] = defaultdict(set)
     names: set[str] = set()
+    # Schnittstellen der Geräte, mit dem Namen aus NetBox
+    real: set[tuple[str, str]] = set()
     for source in sources:
         for _, row in source.rows:
             if source.kind == "racks":
@@ -119,6 +133,8 @@ def use_own_names(sources: list[Source], known: Known, rooms: dict[int, str]) ->
                 continue
             is_device = source.kind == "devices"
             name = row.get("name" if is_device else "device", "")
+            if source.kind == "interfaces":
+                real.add((name.casefold(), row["name"]))
             if name:
                 names.add(name.casefold())
                 if number := number_of(row.get("id" if is_device else "device_id", "")):
@@ -139,11 +155,12 @@ def use_own_names(sources: list[Source], known: Known, rooms: dict[int, str]) ->
                 if new := own.get(name.casefold()):
                     written[name] = new
                     row[column] = new
+    _own_parents(sources, own, real)
     out.devices = sorted(
         (old, new) for old, new in written.items() if old.casefold() != new.casefold()
     )
-    used = [own.get(name, name).casefold() for name in names]
-    out.clashes = {name for name in used if used.count(name) > 1}
+    used = Counter(own.get(name, name).casefold() for name in names)
+    out.clashes = {name for name, count in used.items() if count > 1}
     return out
 
 
@@ -158,6 +175,21 @@ def _same_look(names: set[str], known: Known) -> dict[str, str]:
         for name in names
         if name not in known.unnumbered and len(found := here.get(look(name), [])) == 1
     }
+
+
+def _own_parents(sources: list[Source], own: dict[str, str], real: set[tuple[str, str]]) -> None:
+    """Unter „Parent“ einer Adresse kann auch eine virtuelle Maschine stehen. Sie behält ihren
+    Namen, und heißt sie wie ein Gerät hier, gehört die Adresse trotzdem nicht zu ihm (`other`)."""
+    taken = {name.casefold() for name in own.values()}
+    for source in sources:
+        for _, row in source.rows if source.kind == "addresses" else ():
+            name = row.get("parent", "").casefold()
+            port = row.get("interface", "")
+            # Ohne Namen kommt sie von „Aus NetBox holen“ und liegt sicher an einem Gerät
+            if name in own and "interface" in row and (not port or (name, port) in real):
+                row["parent"] = own[name]
+            elif name in taken and name not in own:
+                row["other"] = "ja"
 
 
 def _own_rack(row: dict[str, str], known: Known, rooms: dict[int, str], out: Renamed) -> None:

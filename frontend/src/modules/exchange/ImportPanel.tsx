@@ -105,7 +105,9 @@ function FileSummary({
   );
 }
 
-const ready = (row: ImportRow) => row.status !== "fehler";
+/** Erst nach dem Ansehen wählen: was Excel verändert haben könnte, was doppelt würde und wo
+    NetBox etwas zurücksetzt, das hier geändert ist */
+const doubtful = (row: ImportRow) => row.status !== "fehler" && (row.held || row.hints.length > 0);
 
 const areaOf = (value: string) => (value ? Number(value) : null);
 
@@ -127,7 +129,7 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
   /** Mit `nextRooms` bleibt die Vorschau stehen, bis die neue da ist, samt dem, was abgewählt ist */
   const check = (next: Chosen[], nextArea: string, nextRooms?: RoomChoice) => {
     const seen = new Set(
-      nextRooms && result ? result.rows.filter(ready).map((row) => row.key) : [],
+      nextRooms && result ? result.rows.filter(doubtful).map((row) => row.key) : [],
     );
     const placed = nextRooms ?? rooms;
     round.current += 1;
@@ -152,14 +154,9 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
       .then((answer) => {
         if (mine === round.current) {
           setResult(answer);
-          // Erst nach dem Ansehen: was Excel verändert haben könnte, was doppelt würde und wo
-          // NetBox etwas zurücksetzt, das hier geändert ist
-          const doubtful = answer.rows.filter(
-            (row) => (row.held || row.hints.length > 0) && !seen.has(row.key),
-          );
+          const fresh = answer.rows.filter((row) => doubtful(row) && !seen.has(row.key));
           setOff(
-            (current) =>
-              new Set([...(nextRooms ? current : []), ...doubtful.map((row) => row.key)]),
+            (current) => new Set([...(nextRooms ? current : []), ...fresh.map((row) => row.key)]),
           );
         }
       })

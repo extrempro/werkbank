@@ -337,6 +337,42 @@ describe("ExchangePage", () => {
     expect(requests.at(-1)?.body).toMatchObject({ rows: {} });
   });
 
+  it("wählt nach der Raumwahl nicht vor, was erst jetzt etwas überschriebe", async () => {
+    answer = { ...data, netbox: true };
+    fetched = {
+      files: [{ name: "netbox_geraete.csv", data: "QQ==", size: 1, rows: 1 }],
+      notes: [],
+    };
+    const change = row("b", { status: "geaendert", title: "sw-1" });
+    found = {
+      ...preview,
+      rows: [change, row("x", { title: "sw-2" })],
+      places: [{ key: "Standort A / Server", racks: 1, room_id: 5 }],
+      rooms: [
+        { id: 4, name: "Verteiler" },
+        { id: 5, name: "Server" },
+      ],
+    };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    render(<ExchangePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^Alles/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Holen" }));
+    await screen.findByRole("heading", { name: "Vorschau" });
+    const box = () => screen.getByRole<HTMLInputElement>("checkbox", { name: "sw-1 übernehmen" });
+    expect(box().checked).toBe(true);
+    found = { ...found, rows: [{ ...change, held: true }, row("x", { title: "sw-2" })] };
+    fireEvent.click(await screen.findByRole("radio", { name: "Verteiler" }));
+    await waitFor(() => expect(box().checked).toBe(false));
+    // Einmal bewusst gewählt, bleibt es bei der nächsten Raumwahl dabei
+    fireEvent.click(box());
+    const before = requests.length;
+    fireEvent.click(await screen.findByRole("radio", { name: "Server" }));
+    await waitFor(() => expect(requests.length).toBe(before + 1));
+    await waitFor(() => expect(screen.queryByText("Wird gerechnet …")).toBeNull());
+    expect(box().checked).toBe(true);
+  });
+
   it("bietet NetBox nur mit eingerichteter Verbindung an", async () => {
     window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
     render(<ExchangePage />);

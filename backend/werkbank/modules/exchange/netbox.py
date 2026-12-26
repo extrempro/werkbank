@@ -304,8 +304,18 @@ class Translator:
             ).split("/")[0]
             for _, row in self.rows("devices")
         }
+        self.paths = {room_path(room): room for room in self.rooms.values()}
+        # Ort in NetBox → Räume der Racks von dort, die schon hier stehen
+        self.own_rooms: dict[str, set[str]] = defaultdict(set)
+        for _, row in self.rows("racks"):
+            if "own_room" in row:
+                self.own_rooms[_place_key(row)].add(row["own_room"])
+        self.alike_racks: dict[str, list[tuple[str, int]]] = defaultdict(list)
+        for name, room_id in self.known.loose_racks:
+            self.alike_racks[alike(name)].append((name, room_id))
         self._find_places()
         self._same_look()
+        self.contents = self._find_contents()
         self.sites = self._find_sites()
         self.rack_places = self._find_racks()
         self.rack_twice = self._same_racks()
@@ -381,11 +391,11 @@ class Translator:
         Nummer aus NetBox hat, ist sicher ein anderes."""
         found = [
             (name, self.rooms[room_id])
-            for name, room_id in self.known.loose_racks
-            if room_id in self.rooms and alike(name) == alike(row["name"])
+            for name, room_id in self.alike_racks.get(alike(row["name"]), [])
+            if room_id in self.rooms
         ]
         if not found:
-            return ""
+            return self._contents_doubt(row)
         name, room = found[0]
         return (
             f"In der Werkbank steht schon ein Rack „{name}“ in „{room_path(room)}“. Ist es "
@@ -393,11 +403,34 @@ class Translator:
             "NetBox. Sonst entsteht ein zweites."
         )
 
-    def _device_doubt(self, name: str) -> str:
-        found = self.alike_devices.get(alike(name)) if name else None
+    def _find_contents(self) -> dict[tuple[str, str], set[tuple[str, int]]]:
+        """(Standort, Rack) in NetBox → Racks ohne Nummer, in denen Geräte daraus hier stehen"""
+        out: dict[tuple[str, str], set[tuple[str, int]]] = defaultdict(set)
+        for _, row in self.rows("devices"):
+            if row["rack"] and (rack := self.known.inside.get(row["name"].casefold())):
+                out[row["site"], row["rack"]].add(rack)
+        return out
+
+    def _contents_doubt(self, row: Row) -> str:
+        """Vor dem Merken der Nummern umbenannt: Dann verraten nur noch die Geräte das Rack"""
+        found = sorted(self.contents.get((row["site"], row["name"]), set()))
+        if "own_room" in row or not found:
+            return ""
+        name, room_id = found[0]
+        where = f" in „{room_path(self.rooms[room_id])}“" if room_id in self.rooms else ""
         return (
-            f"In der Werkbank gibt es schon ein Gerät „{found}“. Ist es dasselbe, gib ihm dort "
-            "zuerst denselben Namen wie in NetBox. Sonst entsteht ein zweites."
+            f"Geräte daraus stehen hier schon im Rack „{name}“{where}. Ist es dasselbe, gib ihm "
+            f"dort kurz den Namen „{row['name']}“ und lies noch einmal ein. Danach kannst du es "
+            "wieder umbenennen. Sonst entsteht ein zweites."
+        )
+
+    def _device_doubt(self, name: str, serial: str) -> str:
+        found = self.alike_devices.get(alike(name)) if name else None
+        found = found or self.known.serials.get(serial.casefold())
+        return (
+            f"In der Werkbank gibt es schon ein Gerät „{found}“ mit ähnlichem Namen oder gleicher "
+            f"Seriennummer. Ist es dasselbe, gib ihm dort kurz den Namen „{name}“ und lies noch "
+            "einmal ein. Danach kannst du es wieder umbenennen. Sonst entsteht ein zweites."
             if found
             else ""
         )
@@ -405,13 +438,9 @@ class Translator:
     def _guess(self, row: Row) -> int | None:
         """Raum der schon übernommenen Racks von dort, sonst einer, der wie die Lokation heißt.
         Gibt es nicht genau einen, wählt die Person"""
-        own = {
-            other["own_room"]
-            for _, other in self.rows("racks")
-            if "own_room" in other and _place_key(other) == _place_key(row)
-        }
+        own = self.own_rooms.get(_place_key(row), set())
         if len(own) == 1:
-            return next(room.id for room in self.rooms.values() if room_path(room) in own)
+            return self.paths[next(iter(own))].id
         name = row.get("location", "").casefold()
         found = [
             room
@@ -440,6 +469,9 @@ class Translator:
             if place.room_id:
                 name = place.key.split(" / ")[0].casefold()
                 mapped[name].add(self.rooms[place.room_id].site)
+        for _, row in self.rows("racks"):
+            if "own_room" in row:
+                mapped[row["site"].casefold()].add(self.paths[row["own_room"]].site)
         return {**mapped, **same}
 
     def _site(self, name: str) -> str:
@@ -569,6 +601,8 @@ class Translator:
         kann auch eine virtuelle Maschine stehen, erst die Schnittstelle macht es eindeutig."""
         device, name = row.get("parent", ""), row.get("interface", "")
         key = device.casefold()
+        if row.get("other"):
+            return "", "", False
         if not device or key in self.twice or not self._has_device(device):
             return "", "", True
         # Ohne Namen kommt sie von „Aus NetBox holen“ und liegt an einer virtuellen Schnittstelle
@@ -651,6 +685,11 @@ class Translator:
     def _types(self, source: Source) -> list[CsvFile]:
         out = _file(source, ["Modell", "Art", "Höhe (HE)", "Halbe Tiefe"])
         kinds = self._model_kinds()
+        wanted = {
+            self._model_of(row).lower()
+            for _, row in self.rows("devices")
+            if not self.exists(DEVICES, row["name"].lower())
+        }
         for line, row in source.rows:
             model = _model_name(row.get("manufacturer", ""), row["device_type"])
             kind = self._known(model) or kinds.get(model) or _guess_kind(model)
@@ -658,9 +697,23 @@ class Translator:
             if "full_depth" in source.columns:
                 depth = "nein" if _yes(row["full_depth"]) else "ja"
             height = _height(row["height"]) if "height" in source.columns else ""
+            if model.lower() in wanted and self._known(model):
+                height, depth = self._keep_size(out, model, height, depth)
             out.rows.append((line, [model, kind, height, depth]))
         out.notes.append("Die Art ist aus den Namen geschätzt. Prüf sie in der Vorschau.")
         return [out]
+
+    def _keep_size(self, out: CsvFile, model: str, height: str, depth: str) -> tuple[str, str]:
+        """Ein neues Gerät braucht das Modell, soll es aber nicht nebenbei ändern"""
+        found = MODELS.load(self.ctx, [self.ctx.find(MODELS, model.lower()) or 0])
+        for values in found.values():
+            other = height and height.replace(".", ",") != values["Höhe (HE)"]
+            if other or (depth and depth != values["Halbe Tiefe"]):
+                out.notes.append(
+                    f"Das Modell „{model}“ hat hier andere Maße als in NetBox. Die von hier "
+                    "bleiben und gelten auch für die neuen Geräte."
+                )
+        return "", ""
 
     def _model_kinds(self) -> dict[str, str]:
         """Häufigste Art unter den Geräten eines Modells"""
@@ -706,7 +759,7 @@ class Translator:
             text = self._cut(out, row, 4000)
             serial = row.get("serial", "")
             out.rows.append((line, [row["name"], model, *place, serial, text]))
-            if doubt := self._device_doubt(row["name"]):
+            if doubt := self._device_doubt(row["name"], serial):
                 out.doubts[line] = doubt
         if self.renamed.devices:
             out.notes.append(renamed_note("Geräte", self.renamed.devices))

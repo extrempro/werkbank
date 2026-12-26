@@ -51,7 +51,7 @@ export const RELEASES: readonly Release[] = [
           "Die Werkbank merkt sich je Rack und Gerät die Nummer aus NetBox. Holst du etwas noch einmal, entsteht nach dem Umbenennen kein Doppel mehr. Für bereits Geholtes merkt sie sich die Nummer beim nächsten Holen, benenne es deshalb erst danach um.",
           "In der Auswahl steht „schon übernommen“. Bei Racks, Standorten und „Alles“ kannst du nur das holen, was noch fehlt.",
           "Weicht die Werkbank von NetBox ab, zum Beispiel nach einem Umbau, ist die Änderung in der Vorschau nicht mehr vorausgewählt. So überschreibst du nichts aus Versehen.",
-          "Behoben: Sahen zwei Namen nur gleich aus, etwa wegen eines unsichtbaren Zeichens, entstand ein zweites Rack oder Gerät. Jetzt gilt es als dasselbe. Bei ähnlichen Namen oder einem gleichnamigen Rack in einem anderen Raum warnt die Vorschau.",
+          "Behoben: Sahen zwei Namen nur gleich aus, etwa wegen eines unsichtbaren Zeichens, entstand ein zweites Rack oder Gerät. Jetzt gilt es als dasselbe. Sieht es nur wahrscheinlich nach demselben aus, warnt die Vorschau.",
           "Unter „Importieren“ siehst du statt des fehlenden Knopfs, woran es liegt: am Recht „Racks & Kabel“ oder an der Verbindung zu NetBox, und wer das ändern kann.",
         ],
         images: [

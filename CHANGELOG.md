@@ -18,7 +18,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Behoben
 
-- Namen aus NetBox, die sich nur durch unsichtbare Zeichen oder die Art des Bindestrichs unterscheiden, ergaben ein zweites Rack oder Gerät. Bei ähnlichen Namen und gleichnamigen Racks in einem anderen Raum steht jetzt ein Hinweis, und die Zeile ist nicht vorausgewählt.
+- Namen aus NetBox, die sich nur durch unsichtbare Zeichen oder die Art des Bindestrichs unterscheiden, ergaben ein zweites Rack oder Gerät. Gibt es ein neues Rack oder Gerät wohl schon (ähnlicher Name, gleiche Seriennummer, Geräte daraus stehen hier in einem anderen Rack), steht jetzt ein Hinweis, und die Zeile ist nicht vorausgewählt.
 
 ## [0.340.0] – 2026-12-26
 

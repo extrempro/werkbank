@@ -25,10 +25,10 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.locks import WAIT_SECONDS, advisory_lock
 from werkbank.core.sessions import CurrentUser
-from werkbank.modules.exchange.cabling import RACK_TABLES
+from werkbank.modules.exchange.cabling import PORTS, RACK_TABLES
 from werkbank.modules.exchange.csvfile import ROWS_MAX, CsvError, CsvFile
 from werkbank.modules.exchange.netbox import Place, translate
-from werkbank.modules.exchange.netz import HOSTS, NETZ_TABLES, PUBLIC
+from werkbank.modules.exchange.netz import DEVICE, HOSTS, NETZ_TABLES, PUBLIC
 from werkbank.modules.exchange.numbers import (
     FIELD,
     MODELS,
@@ -45,6 +45,7 @@ from werkbank.modules.exchange.tables import (
     Table,
     Values,
     merged,
+    units_value,
 )
 from werkbank.modules.network.ips import lock_nets
 from werkbank.modules.racks.common import lock_racks, rack_access
@@ -261,6 +262,8 @@ class Run:
         self.links = 0
         # Racks bzw. Geräte: Kennung → Nummer aus NetBox und Bereich
         self.numbers: dict[int, tuple[int | None, int | None]] = {}
+        # Platz, den eine Änderung aus NetBox erst schafft: (Raum, Rack) → von, bis, Zeile
+        self.freed: dict[tuple[str, str], list[tuple[float, float, str]]] = {}
 
     def table(self, table: Table, rows: list[Row]) -> None:
         self.ctx.cache.clear()
@@ -316,6 +319,34 @@ class Run:
                 raise RowError("Diesen Eintrag pflegt ein anderer Bereich.")
         remember(self.ctx.db, table.key, entry_id, row.number)
 
+    def _space(self, table: Table, row: Row, item: Item, after: Values) -> None:
+        """Passt ein Gerät nur, weil ein anderes umzieht oder das Rack höher wird, geht es nicht
+        ohne diese Zeile: Sie ist vielleicht nicht gewählt."""
+        before = item.before
+        if table.key == "racks":
+            if before and units_value(after["Höhe (HE)"]) > units_value(before["Höhe (HE)"]):
+                span = (units_value(before["Höhe (HE)"]) + 1, float("inf"), row.key)
+                self.freed.setdefault((after["Raum"], after["Rack"]), []).append(span)
+            return
+
+        def place(values: Values) -> tuple[tuple[str, str], float, float]:
+            low = units_value(values["Unterste HE"])
+            return (values["Raum"], values["Rack"]), low, low + units_value(values["Höhe (HE)"])
+
+        if after["Unterste HE"]:
+            rack, low, high = place(after)
+            needs = {key for a, b, key in self.freed.get(rack, []) if a < high and low < b} - {
+                row.key
+            }
+            row.needs = sorted({*row.needs, *needs})
+        if (
+            before
+            and before["Unterste HE"]
+            and (not after["Unterste HE"] or place(before) != place(after))
+        ):
+            rack, low, high = place(before)
+            self.freed.setdefault(rack, []).append((low, high, row.key))
+
     def _check_time(self) -> None:
         if monotonic() > self.until:
             raise HTTPException(
@@ -329,6 +360,7 @@ class Run:
         """Zeilen prüfen und zuordnen; übrig bleibt, was neu ist oder sich ändert"""
         out: list[tuple[Row, Item]] = []
         seen: dict[Hashable, int] = {}
+        numbers: dict[int, int] = {}
         for row in rows:
             self._check_time()
             if row.status == "fehler" or (
@@ -343,6 +375,11 @@ class Run:
                 if target in seen:
                     raise RowError(f"Derselbe Eintrag steht schon in Zeile {seen[target]}.")
                 seen[target] = row.line
+                if row.number is not None and numbers.setdefault(row.number, row.line) != row.line:
+                    raise RowError(
+                        f"Die Nummer {row.number} aus NetBox steht schon in Zeile "
+                        f"{numbers[row.number]}."
+                    )
             except Failure as exc:
                 row.fail(_reason(exc))
                 continue
@@ -419,8 +456,11 @@ class Run:
             point.rollback()
             # Einträge, die es nach dem Zurücknehmen nicht mehr gibt, vergessen
             ctx.db.expunge_all()
-            for row, _ in bundle:
+            for row, item in bundle:
                 row.fail(_reason(exc))
+                if row.doubt and item.id is None:
+                    # Meist stört genau der Eintrag, der dasselbe ist
+                    row.reason += f" {row.doubt}"
             return isinstance(exc, HTTPException) and exc.status_code == 409 and exc.detail != STALE
         for (row, item), entry_id in zip(bundle, ids, strict=True):
             keys = ctx.keys[table.key]
@@ -430,6 +470,8 @@ class Run:
             same = item.before is not None and table.key_of(item.before) == key
             loose = row.netbox and table.key in MODELS and not self._other_number(row, item)
             keys[key] = entry_id
+            if table.key in MODELS:
+                self._space(table, row, item, after[entry_id])
             if same and loose:
                 continue
             ctx.written[(table.key, entry_id)] = row.key
@@ -467,15 +509,13 @@ class Run:
 
 def _hold(rows: list[Row]) -> None:
     """Was in der Werkbank schon steht, soll NetBox nicht nebenbei überschreiben. Ausgenommen ist,
-    was zu etwas Neuem gehört: Anschlüsse eines neuen Geräts oder das Modell, das es braucht."""
-    new = {row.key: row for row in rows if row.status == "neu"}
-    needed = {key for row in new.values() for key in row.needs}
+    was zu einem neuen Gerät gehört: seine Anschlüsse und Adressen, die noch kein Gerät haben."""
+    new = {row.key for row in rows if row.status == "neu" and row.table.key == "geraete"}
     for row in rows:
+        moved = any(change.field == DEVICE and change.before for change in row.changes)
+        free = row.table is PORTS or (row.table in LINKED and not moved)
         row.held = (
-            row.netbox
-            and row.status == "geaendert"
-            and row.key not in needed
-            and not any(key in new for key in row.needs)
+            row.netbox and row.status == "geaendert" and not (free and new.intersection(row.needs))
         )
 
 
