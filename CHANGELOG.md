@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.352.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Dokumentation › Live-Bausteine:** neue Art `softwarekarte` mit der Einstellung `software` (`doku/live_software.py`, `modules/doku/LiveSoftware.tsx`): Zuständige, Vertrag, Lizenzen und Entra-Gruppen einer Software oder eines Pakets. Nur mit Rechten für „Software“; keine Personen aus Nutzerlisten, Kosten, Kundennummern oder Notizen in der Antwort. Zählt als Rückverweis an der Software.
+
 ## [0.350.0] – 2026-12-26
 
 ### Hinzugefügt

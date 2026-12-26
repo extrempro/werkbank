@@ -1,5 +1,6 @@
 import { deleteJson, getJson, postJson, putJson } from "../../api";
 import { DOKU_ADMIN_PATH, DOKU_PATH } from "../../navigation";
+import type { GroupPurpose, LicenseModel, SoftwareKind, SoftwareStatus } from "../software/api";
 
 export { DOKU_ADMIN_PATH, DOKU_PATH };
 
@@ -499,7 +500,8 @@ export type LiveKind =
   | "dns"
   | "geraet"
   | "rack"
-  | "netz";
+  | "netz"
+  | "softwarekarte";
 
 /** Typen, nach denen der Live-Baustein „DNS-Zone“ filtern kann */
 export const LIVE_DNS_TYPES = [
@@ -529,6 +531,10 @@ export const LIVE_KIND_LABELS: Record<LiveKind, { label: string; hint: string }>
   geraet: { label: "Gerätekarte", hint: "Platz, Adresse und Stack eines Geräts im Rack" },
   rack: { label: "Rackansicht", hint: "Ein Rack von vorn oder hinten" },
   netz: { label: "Netz", hint: "Freie und vergebene Adressen eines internen Netzes" },
+  softwarekarte: {
+    label: "Softwarekarte",
+    hint: "Zuständige, Vertrag, Lizenzen und Entra-Gruppen einer Software",
+  },
 };
 
 export interface LiveAttrs {
@@ -554,6 +560,8 @@ export interface LiveAttrs {
   /** Netz: internes Netz und Filter nach Zweck */
   subnet?: number | null;
   purpose?: string | null;
+  /** Softwarekarte: Software oder Paket */
+  software?: number | null;
 }
 
 export type LiveSide = "vorn" | "hinten";
@@ -654,6 +662,62 @@ export interface LiveSubnetData {
   dhcp_to: string;
 }
 
+export interface LiveSoftwareRole {
+  role: string;
+  people: {
+    name: string;
+    oid: string | null;
+    external: boolean;
+    vacant: boolean;
+    /** Nur bei Ansprechpartnern von außen */
+    phone: string;
+  }[];
+}
+
+export interface LiveSoftwareQuota {
+  id: number;
+  name: string;
+  model: LicenseModel;
+  /** Ohne feste Menge: null */
+  quantity: number | null;
+  /** Nach Zahl geführt und nicht eingetragen: null */
+  assigned: number | null;
+  valid_until: string | null;
+}
+
+export interface LiveSoftwareGroup {
+  oid: string;
+  name: string;
+  purpose: GroupPurpose;
+  /** Name des Kontingents, wenn es mehrere gibt */
+  quota: string;
+  members: number | null;
+  synced_at: string | null;
+  failed: boolean;
+}
+
+export interface LiveSoftwareData {
+  kind: SoftwareKind;
+  /** Zahl der Bestandteile bei einem Paket, sonst null */
+  components: number | null;
+  description: string;
+  status: SoftwareStatus;
+  retired_on: string | null;
+  version: string;
+  partner: string;
+  roles: LiveSoftwareRole[];
+  contract: {
+    title: string;
+    ends_on: string | null;
+    cancelled: boolean;
+    notice_deadline: string | null;
+    days: number | null;
+    days_text: string;
+  } | null;
+  quotas: LiveSoftwareQuota[];
+  groups: LiveSoftwareGroup[];
+}
+
 export interface LiveData {
   kind: LiveKind;
   allowed: boolean;
@@ -663,6 +727,7 @@ export interface LiveData {
   device?: LiveDeviceData | null;
   rack?: LiveRackData | null;
   subnet?: LiveSubnetData | null;
+  software?: LiveSoftwareData | null;
   note: string;
   /** Alle Treffer; `rows` enthält nur die ersten */
   total?: number;
@@ -684,6 +749,8 @@ export interface LiveOptions {
   devices?: { id: number; name: string }[];
   /** Interne Netze mit ihren Zwecken (nur mit Recht „Netz“) */
   subnets?: { id: number; name: string; purposes: string[] }[];
+  /** Software und Pakete (nur mit Recht „Software“) */
+  software?: { id: number; name: string }[];
 }
 
 export function fetchLiveData(attrs: LiveAttrs): Promise<LiveData> {
