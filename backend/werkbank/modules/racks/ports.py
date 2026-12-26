@@ -3,7 +3,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_DB_ID
@@ -121,9 +121,33 @@ def groups_of(db: Session, device_id: int) -> list[PortGroupOut]:
 
 
 def text_of(db: Session, device_id: int) -> str:
-    return summary(
-        [(group.kind, group.prefix, len(group.ports)) for group in groups_of(db, device_id)]
+    counts = (
+        select(func.count())
+        .where(RackPort.group_id == RackPortGroup.id)
+        .correlate(RackPortGroup)
+        .scalar_subquery()
     )
+    rows = db.execute(
+        select(RackPortGroup.kind, RackPortGroup.prefix, counts)
+        .where(RackPortGroup.device_id == device_id)
+        .order_by(RackPortGroup.sort, RackPortGroup.id)
+    ).all()
+    return summary([(kind, prefix, int(count or 0)) for kind, prefix, count in rows])
+
+
+def port_details(db: Session, device_id: int) -> dict[str, str]:
+    """Anordnung und Beschriftungen für den Verlauf, wenn sich die Anschlüsse ändern."""
+    groups = groups_of(db, device_id)
+    values = {
+        "Anordnung": ", ".join(
+            f"{group.prefix or group.kind_text} {group.side} in "
+            f"{'einer Reihe' if group.rows == 1 else f'{group.rows} Reihen'}"
+            for group in groups
+        )
+    }
+    for group in groups:
+        values.update({f"Anschluss {port.name}": port.label for port in group.ports if port.label})
+    return values
 
 
 def set_groups(db: Session, device_id: int, wanted: list[PortGroupIn]) -> None:

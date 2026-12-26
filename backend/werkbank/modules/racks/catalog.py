@@ -5,6 +5,7 @@ Bereiche dieselben nutzen. Eigene Felder pflegt nur, wer verwaltet.
 """
 
 import re
+import unicodedata
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -50,7 +51,7 @@ FIELDS_MAX = 40
 # Zugangsdaten gehören in den Passwort-Tresor; das Feld gäbe es sonst für alle, die lesen
 SECRET = re.compile(
     r"passw|kennwort|passphrase|\bpin\b|\bpuk\b|secret|geheim|token|community|api.?key|"
-    r"schlüssel|zugangsdaten|\bpwd?\b",
+    r"schlüssel|zugang|\bpwd?\d*\b|\bpsk\b|\bkey\b|\blogin\b|\bcode\b",
     re.IGNORECASE,
 )
 
@@ -215,8 +216,8 @@ def _model_audit(row: RackModel) -> dict[str, object]:
 
 @router.post("/modelle")
 def create_model(request: Request, body: ModelIn, user: Reader, db: DbDep) -> dict[str, int]:
-    lock_racks(db)
     maintainer(db, user)
+    lock_racks(db)
     row = RackModel()
     fill_model(db, row, body)
     details = _model_audit(row)
@@ -273,8 +274,17 @@ class FieldIn(BaseModel):
         return text
 
 
+FIELD_TAKEN = "Ein Feld mit diesem Namen gibt es schon."
+
+
+def _looks_secret(name: str) -> bool:
+    """Hilfe gegen Versehen, kein Schutz. Unsichtbare Zeichen sind hier schon Leerzeichen."""
+    text = unicodedata.normalize("NFKC", name)
+    return bool(SECRET.search(text) or SECRET.search(text.replace(" ", "")))
+
+
 def _fill_field(db: Session, row: RackField, body: FieldIn) -> None:
-    if SECRET.search(body.name):
+    if _looks_secret(body.name):
         raise invalid("Zugangsdaten gehören in den Passwort-Tresor, nicht ans Gerät.")
     other = db.scalars(
         select(RackField.id).where(
@@ -282,12 +292,17 @@ def _fill_field(db: Session, row: RackField, body: FieldIn) -> None:
         )
     ).first()
     if other is not None:
-        raise conflict("Ein Feld mit diesem Namen gibt es schon.")
+        raise conflict(FIELD_TAKEN)
     row.name = body.name
     row.type = body.type
     row.kinds = [key for key in KINDS if key in body.kinds]
     db.add(row)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        # Seltene Buchstaben schreibt die Datenbank anders klein als Python
+        db.rollback()
+        raise conflict(FIELD_TAKEN) from None
 
 
 def _field_audit(row: RackField) -> dict[str, object]:

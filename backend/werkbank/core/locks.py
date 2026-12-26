@@ -1,0 +1,28 @@
+"""Sperren der Datenbank mit begrenzter Wartezeit."""
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+# So lange wartet eine Anfrage höchstens; sie hält dabei eine Verbindung zur Datenbank
+WAIT_SECONDS = 5
+LOCK_NOT_AVAILABLE = "55P03"
+
+
+def advisory_lock(db: Session, key: int, wait_seconds: int = WAIT_SECONDS) -> None:
+    """Sperre bis zum Ende der Transaktion; dauert das Warten zu lange, 503."""
+    db.execute(select(func.set_config("lock_timeout", f"{wait_seconds}s", True)))
+    try:
+        db.execute(select(func.pg_advisory_xact_lock(key)))
+    except OperationalError as exc:
+        db.rollback()
+        if getattr(exc.orig, "sqlstate", None) != LOCK_NOT_AVAILABLE:
+            raise
+        raise HTTPException(
+            status_code=503,
+            detail="Gerade wird dort viel geändert. Bitte gleich noch einmal versuchen.",
+            headers={"Retry-After": str(WAIT_SECONDS)},
+        ) from None
+    # Nur für diese Sperre, nicht für die Zeilen danach
+    db.execute(select(func.set_config("lock_timeout", "0", True)))

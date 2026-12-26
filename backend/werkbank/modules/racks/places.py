@@ -72,15 +72,26 @@ def unassigned(db: Session, row: InventoryHardware) -> bool:
     )
 
 
+def free_hardware(db: Session, hardware_id: int) -> InventoryHardware | None:
+    """Freies Gerät, gesperrt; None, wenn es das nicht gibt oder es vergeben ist. Vergebene werden
+    gar nicht erst gesperrt: Sonst wartete das Zusammenführen von Stellen auf diese Anfrage."""
+    row = db.get(InventoryHardware, hardware_id, populate_existing=True)
+    if row is None or not unassigned(db, row):
+        return None
+    row = db.get(InventoryHardware, hardware_id, with_for_update=True, populate_existing=True)
+    return row if row is not None and unassigned(db, row) else None
+
+
 def sync_hardware_room(db: Session, user: CurrentUser, device: RackDevice, rack: Rack) -> None:
     """Steht das Gerät auch im IT-Bestand, gilt dort derselbe Raum (mit Verlauf). Ist es dort
     inzwischen jemandem zugeordnet oder ausgemustert, bleibt der Eintrag dort, wie er ist."""
     if device.hardware_id is None:
         return
-    row = db.get(
-        InventoryHardware, device.hardware_id, with_for_update=True, populate_existing=True
-    )
-    if row is None or row.room_id == rack.room_id or not unassigned(db, row):
+    row = db.get(InventoryHardware, device.hardware_id)
+    if row is None or row.room_id == rack.room_id:
+        return
+    row = free_hardware(db, device.hardware_id)
+    if row is None or row.room_id == rack.room_id:
         return
     before = place_label(room_place(db, row.room_id))
     row.room_id = rack.room_id

@@ -37,6 +37,8 @@ from werkbank.modules.racks.racks import rack_values
 
 router = APIRouter(prefix="/api/racks")
 Item = Rack | RackDevice
+# Läuft auch im Hintergrund und darf dort länger auf seine Reihe warten
+BULK_WAIT_SECONDS = 30
 
 
 class RackBulk(BaseModel):
@@ -199,6 +201,7 @@ def rack_bulk_preview(body: RackBulk, user: Reader, db: DbDep) -> BulkPreview:
 def rack_bulk_apply(
     request: Request, body: RackBulk, user: Reader, db: DbDep, settings: SettingsDep
 ) -> BulkResult:
+    maintainer(db, user)
     lock_racks(db)
     plan, _ = _rack_plan(db, maintainer(db, user), body)
     return run_bulk(db, settings, "racks.rack", user, body, request_ip(request), plan)
@@ -208,7 +211,7 @@ def rack_bulk_apply(
 def _apply_racks(
     db: Session, settings: Settings, user: CurrentUser, body: RackBulk, ip: str | None
 ) -> BulkResult:
-    lock_racks(db)
+    lock_racks(db, BULK_WAIT_SECONDS)
     # Rechte je Eintrag jetzt prüfen, auch wenn die Aktion erst später im Hintergrund läuft
     plan, rows = _rack_plan(db, maintainer(db, user), body)
     return _run(db, user, ip, plan, rows, body, rack_values, "rack")
@@ -230,6 +233,7 @@ def device_bulk_preview(body: DeviceBulk, user: Reader, db: DbDep) -> BulkPrevie
 def device_bulk_apply(
     request: Request, body: DeviceBulk, user: Reader, db: DbDep, settings: SettingsDep
 ) -> BulkResult:
+    maintainer(db, user)
     lock_racks(db)
     plan, _ = _device_plan(db, maintainer(db, user), body)
     return run_bulk(db, settings, "racks.geraet", user, body, request_ip(request), plan)
@@ -241,7 +245,7 @@ def device_bulk_apply(
 def _apply_devices(
     db: Session, settings: Settings, user: CurrentUser, body: DeviceBulk, ip: str | None
 ) -> BulkResult:
-    lock_racks(db)
+    lock_racks(db, BULK_WAIT_SECONDS)
     plan, rows = _device_plan(db, maintainer(db, user), body)
     return _run(db, user, ip, plan, rows, body, device_values, "rack_geraet")
 

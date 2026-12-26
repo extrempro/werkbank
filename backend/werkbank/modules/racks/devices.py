@@ -80,13 +80,14 @@ from werkbank.modules.racks.models import (
     RackPort,
     RackPortGroup,
 )
-from werkbank.modules.racks.places import check_place, sync_hardware_room, unassigned
+from werkbank.modules.racks.places import check_place, free_hardware, sync_hardware_room
 from werkbank.modules.racks.ports import (
     GROUPS_MAX,
     PortGroupIn,
     PortGroupOut,
     Side,
     groups_of,
+    port_details,
     port_name,
     set_groups,
     text_of,
@@ -146,13 +147,23 @@ class HardwareView:
     # verliehen oder für eine Ausgabe reserviert
     busy: set[int] = field(default_factory=set)
 
+    def taken(self, row: InventoryHardware) -> bool:
+        """Vergeben, verliehen, reserviert oder ausgemustert: ab dann sagt der Name im IT-Bestand
+        womöglich, wer es hat. Das sieht nur, wer dort lesen darf."""
+        return (
+            row.status != STATUS_ACTIVE
+            or row.position_id is not None
+            or row.workplace_id is not None
+            or row.id in self.busy
+        )
+
     def hints(self, device: RackDevice, room_id: int | None) -> list[str]:
         row = self.rows.get(device.hardware_id or 0)
         if row is None:
             return []
         if row.status != STATUS_ACTIVE:
             return ["Im IT-Bestand ausgemustert."]
-        if row.position_id is not None or row.workplace_id is not None or row.id in self.busy:
+        if self.taken(row):
             return ["Im IT-Bestand inzwischen vergeben."]
         if room_id is not None and row.room_id != room_id:
             return ["Im IT-Bestand steht ein anderer Raum."]
@@ -194,7 +205,7 @@ def _devices_out(
                 side=row.side,
                 room=rooms[rack.room_id],
             )
-            if rack
+            if rack and rack.room_id in rooms
             else None
         )
         out.append(
@@ -302,6 +313,19 @@ def _hardware_out(db: Session, hardware_id: int | None, inventory: bool) -> Hard
     row = db.get(InventoryHardware, hardware_id) if hardware_id is not None else None
     if row is None:
         return None
+    if not inventory and _hardware_view(db, {row.id}).taken(row):
+        return HardwareOut(
+            id=row.id,
+            label=f"Gerät Nr. {row.id}",
+            maker_model="",
+            serial="",
+            warranty_until=None,
+            os="",
+            link=None,
+            inventory_no="",
+            purchased_on=None,
+            note="",
+        )
     warranty = db.get(InventoryWarranty, row.id)
     return HardwareOut(
         id=row.id,
@@ -531,7 +555,7 @@ def device_values(db: Session, row: RackDevice) -> dict[str, str]:
         ADDRESS: host.address if host else "",
         "Firmware": row.firmware,
         "Wartung bis": _date_text(row.maintenance_until),
-        "Notiz": row.note[:200],
+        "Notiz": row.note,
     }
     for item in fields_for(db):
         if value := row.fields.get(str(item.id), ""):
@@ -546,11 +570,15 @@ def _changed(
     row: RackDevice,
     before: dict[str, str],
     action: str = "geaendert",
+    *,
+    ports: bool = False,
 ) -> dict[str, int]:
     """Speichern mit Verlauf und Audit-Eintrag."""
     touch(row, user)
     _flush(db)
     after = device_values(db, row)
+    if ports:
+        after.update(port_details(db, row.id))
     log(db, user, row, before, after)
     details = {"vorher": audit_values(before), "nachher": audit_values(after)}
     ip = request_ip(request)
@@ -578,14 +606,19 @@ def _device(db: Session, device_id: int) -> RackDevice:
 
 def own_device(db: Session, user: CurrentUser, device_id: int) -> tuple[RackDevice, NetAccess]:
     """Gerät zum Ändern: gesperrt und nur, wenn die Person seinen Bereich pflegt."""
+
+    def checked(row: RackDevice | None) -> tuple[RackDevice, NetAccess]:
+        if row is None:
+            raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht.")
+        access = rack_access(db, user)
+        if not access.may_edit(row.area_id):
+            raise forbidden("Dieses Gerät")
+        return row, access
+
+    # Vor und nach dem Warten: Bereich und Freigabe können sich inzwischen geändert haben
+    checked(db.get(RackDevice, device_id))
     lock_racks(db)
-    row = db.get(RackDevice, device_id, with_for_update=True, populate_existing=True)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht.")
-    access = rack_access(db, user)
-    if not access.may_edit(row.area_id):
-        raise forbidden("Dieses Gerät")
-    return row, access
+    return checked(db.get(RackDevice, device_id, with_for_update=True, populate_existing=True))
 
 
 # --- Anlegen und ändern -----------------------------------------------------------------------
@@ -644,11 +677,8 @@ class DeviceCreate(DeviceBase):
 def _link(db: Session, row: RackDevice, hardware_id: int | None, serial: str) -> None:
     """Verknüpfung zum IT-Bestand; ohne gilt die eigene Seriennummer."""
     if hardware_id is not None and hardware_id != row.hardware_id:
-        hardware = db.get(
-            InventoryHardware, hardware_id, with_for_update=True, populate_existing=True
-        )
         # Dieselbe Antwort für „gibt es nicht“ und „ist vergeben“: kein Ausfragen des Bestands
-        if hardware is None or not unassigned(db, hardware):
+        if free_hardware(db, hardware_id) is None:
             raise conflict("Dieses Gerät ist im IT-Bestand nicht frei.")
         if db.scalars(select(RackDevice.id).where(RackDevice.hardware_id == hardware_id)).first():
             raise conflict("Dieses Gerät aus dem IT-Bestand ist hier schon eingetragen.")
@@ -674,6 +704,7 @@ def _put(db: Session, user: CurrentUser, row: RackDevice, place: PlaceIn | None)
 
 @router.post("/geraete")
 def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep) -> dict[str, int]:
+    maintainer(db, user)
     lock_racks(db)
     check_area(db, rack_access(db, user), body.area_id)
     check_position(db, body.position_id)
@@ -838,7 +869,7 @@ def update_info(
         if body.host_id is not None and db.get(NetHost, body.host_id) is None:
             raise conflict("Diese Adresse ist nicht mehr eingetragen.")
         row.host_id = body.host_id
-    elif body.host_id not in (None, row.host_id):
+    elif body.host_id is not None:
         raise HTTPException(
             status_code=403, detail="Eine Adresse wählen kann nur, wer „Netz“ lesen darf."
         )
@@ -863,9 +894,9 @@ def update_ports(
     request: Request, device_id: DbId, body: PortsIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
-    before = device_values(db, row)
+    before = {**device_values(db, row), **port_details(db, row.id)}
     set_groups(db, row.id, body.groups)
-    return _changed(db, request, user, row, before)
+    return _changed(db, request, user, row, before, ports=True)
 
 
 class LabelIn(BaseModel):
@@ -882,16 +913,18 @@ def label_port(
     request: Request, port_id: DbId, body: LabelIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     """Beschriftung eines Anschlusses, z. B. „Uplink“."""
-    found = db.execute(
-        select(RackPort, RackPortGroup)
-        .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+    found = db.scalar(
+        select(RackPortGroup.device_id)
+        .join(RackPort, RackPort.group_id == RackPortGroup.id)
         .where(RackPort.id == port_id)
-    ).first()
+    )
     if found is None:
         raise HTTPException(status_code=404, detail="Diesen Anschluss gibt es nicht mehr.")
-    port, group = found
-    row, _ = own_device(db, user, group.device_id)
-    db.refresh(port)
+    row, _ = own_device(db, user, found)
+    port = db.get(RackPort, port_id, populate_existing=True)
+    if port is None:
+        raise HTTPException(status_code=404, detail="Diesen Anschluss gibt es nicht mehr.")
+    group = db.get_one(RackPortGroup, port.group_id, populate_existing=True)
     key = f"Anschluss {port_name(group.prefix, port.number)}"
     before, after = {key: port.label}, {key: body.label}
     if before == after:
@@ -955,9 +988,12 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "Notiz",
         ]
     ]
-    for item in _devices_out(db, found, labels_for(db, user), {}):
+    labels = labels_for(db, user)
+    for item in _devices_out(db, found, labels, {}):
         row = by_id[item.id]
         hardware = view.rows.get(row.hardware_id or 0)
+        if hardware and not labels.inventory and view.taken(hardware):
+            hardware = None
         place = item.place
         rows.append(
             [

@@ -44,6 +44,7 @@ from werkbank.modules.racks.common import (
     labels_for,
     lock_racks,
     log,
+    maintainer,
     position_name,
     rack_access,
     refs,
@@ -105,6 +106,8 @@ def _racks_out(
 ) -> list[RackOut]:
     oids = user_oids(db, [row.updated_by_id for row in racks])
     order = {room_id: index for index, room_id in enumerate(rooms)}
+    # Zwischen den Abfragen entstandene Räume fehlen in `rooms`; sie zeigt der nächste Abruf
+    known = [row for row in racks if row.room_id in rooms]
     return [
         RackOut(
             id=row.id,
@@ -122,7 +125,10 @@ def _racks_out(
             updated_by=row.updated_by,
             updated_by_oid=oid_of(oids, row.updated_by_id),
         )
-        for row in sorted(racks, key=lambda r: (order[r.room_id], r.name.lower(), r.id))
+        for row in sorted(
+            known,
+            key=lambda r: (order[r.room_id], r.name.lower(), r.id),
+        )
     ]
 
 
@@ -372,7 +378,7 @@ def rack_values(db: Session, row: Rack) -> dict[str, str]:
         "Höheneinheiten": str(row.units),
         "Bereich": area_name(db, row.area_id),
         "Zuständig": position_name(db, row.position_id),
-        "Notiz": row.note[:200],
+        "Notiz": row.note,
     }
 
 
@@ -396,6 +402,7 @@ def _flush(db: Session) -> None:
 
 @router.post("/rack")
 def create_rack(request: Request, body: RackIn, user: Reader, db: DbDep) -> dict[str, int]:
+    maintainer(db, user)
     lock_racks(db)
     check_area(db, rack_access(db, user), body.area_id)
     _check_room(db, body.room_id)
@@ -412,14 +419,18 @@ def create_rack(request: Request, body: RackIn, user: Reader, db: DbDep) -> dict
 
 
 def own_rack(db: Session, user: CurrentUser, rack_id: int) -> tuple[Rack, NetAccess]:
+    def checked(row: Rack | None) -> tuple[Rack, NetAccess]:
+        if row is None:
+            raise HTTPException(status_code=404, detail="Dieses Rack gibt es nicht.")
+        access = rack_access(db, user)
+        if not access.may_edit(row.area_id):
+            raise forbidden("Dieses Rack")
+        return row, access
+
+    # Vor und nach dem Warten: Bereich und Freigabe können sich inzwischen geändert haben
+    checked(db.get(Rack, rack_id))
     lock_racks(db)
-    row = db.get(Rack, rack_id, with_for_update=True, populate_existing=True)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Dieses Rack gibt es nicht.")
-    access = rack_access(db, user)
-    if not access.may_edit(row.area_id):
-        raise forbidden("Dieses Rack")
-    return row, access
+    return checked(db.get(Rack, rack_id, with_for_update=True, populate_existing=True))
 
 
 @router.put("/rack/{rack_id}")

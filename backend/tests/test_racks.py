@@ -16,6 +16,7 @@ from tests.xlsx_util import sheet_rows
 from werkbank.core.models import AuditLog, User
 from werkbank.core.permissions import levels_from_roles, roles_from_levels
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.db import get_sessionmaker
 from werkbank.modules.inventory.models import (
     InventoryCity,
     InventoryEvent,
@@ -31,6 +32,7 @@ from werkbank.modules.inventory.models import (
 from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.network.models import NetArea, NetHost, NetSubnet
 from werkbank.modules.racks.bulk_api import move_position
+from werkbank.modules.racks.common import lock_racks
 from werkbank.modules.racks.models import (
     Rack,
     RackDevice,
@@ -413,6 +415,16 @@ def test_linked_hardware(world: World) -> None:
     assert stock.room_id == world.rooms["Verteiler"]
     hints = world.send("get", "/geraete")["devices"][0]["hints"]
     assert hints == ["Im IT-Bestand inzwischen vergeben."]
+    # Ab jetzt könnte der Name dort sagen, wer es hat: ohne Bestand-Recht nur noch die Nummer
+    stock.hostname = "nb-beispiel"
+    world.db.commit()
+    world.login(EDITOR)
+    seen = world.send("get", f"/geraete/{device}")["hardware"]
+    assert (seen["label"], seen["serial"]) == (f"Gerät Nr. {stock.id}", "")
+    assert "SN-1" not in str(sheet_rows(world.send("post", "/geraete/export", {})))
+    world.login([*EDITOR, "Bestand.Reader"], "rack-bestand")
+    assert world.send("get", f"/geraete/{device}")["hardware"]["serial"] == "SN-1"
+    assert "SN-1" in str(sheet_rows(world.send("post", "/geraete/export", {})))
 
 
 @pytest.mark.db
@@ -479,7 +491,10 @@ def test_ports(world: World) -> None:
     world.send("put", f"/geraete/{other}/anschluesse", {"groups": [wanted[0]]}, 422)
     changes = world.send("get", f"/geraete/{device}/verlauf")[1]["changes"]
     assert changes == [{"feld": "Anschluss SFP 1", "vorher": "", "nachher": "Uplink"}]
-    world.send("delete", f"/geraete/{device}")
+    # Fallen beschriftete Anschlüsse weg, steht das im Verlauf
+    world.send("put", path, {"groups": [{"kind": "lwl", "prefix": "Port", "count": 6}]})
+    changes = world.send("get", f"/geraete/{device}/verlauf")[0]["changes"]
+    assert {"feld": "Anschluss Port 1", "vorher": "Uplink", "nachher": ""} in changes
     world.send("put", f"/anschluesse/{port}", {"label": "x"}, 404)
 
 
@@ -630,3 +645,62 @@ def test_bulk_export_and_positions(world: World) -> None:
     assert world.db.scalars(select(Rack.name)).all() == ["VOLL"]
     world.send("post", "/geraete/bulk/apply", {"ids": [device, panel], "action": "loeschen"})
     assert world.db.scalar(select(func.count()).select_from(RackPort)) == 0
+
+
+@pytest.mark.db
+def test_rights_come_before_the_lock(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Wer nichts darf, wartet nicht; wer darf, wartet nur begrenzt."""
+    world.login(EDITOR)
+    rack = world.rack()
+    device = world.device("SRV-1")
+    monkeypatch.setattr(lock_racks, "__defaults__", (1,))
+    body = {"room_id": world.rooms["Server"], "name": "A2", "units": 42}
+    with get_sessionmaker()() as other:
+        lock_racks(other)
+        world.login(READER, "rack-liest")
+        world.send("post", "/rack", body, 403)
+        world.send("put", f"/rack/{rack}", body, 403)
+        world.send("put", f"/geraete/{device}/platz", {"place": None}, 403)
+        world.send("post", "/modelle", {"name": "X", "kind": "usv"}, 403)
+        bulk = {"ids": [device], "action": "loeschen"}
+        world.send("post", "/geraete/bulk/apply", bulk, 403)
+        world.login(EDITOR)
+        world.send("post", "/rack", body, 503)
+        other.rollback()
+    world.send("post", "/rack", body)
+
+
+@pytest.mark.db
+def test_long_note_and_odd_letters(world: World) -> None:
+    world.login(ADMIN)
+    device = world.device("SRV-1")
+    for end in ("alt", "neu"):
+        world.send("put", f"/geraete/{device}/infos", {"note": "x" * 1200 + end})
+    entries = world.send("get", f"/geraete/{device}/verlauf")
+    assert len(entries) == 3 and "1203 Zeichen" in entries[0]["changes"][0]["nachher"]
+    # Diese Buchstaben schreibt die Datenbank anders klein als Python
+    for name in ("\u0130", "\u039f\u0394\u039f\u03a3"):
+        world.send("post", "/felder", {"name": name, "kinds": ["usv"]})
+        world.send("post", "/felder", {"name": name, "kinds": ["usv"]}, 409)
+    # Breite Buchstaben und unsichtbare Zeichen ändern nichts am Sinn
+    for name in ("\uff30asswort", "Kennwo\u00adrt", "PSK", "PW1", "WLAN-Key", "Login"):
+        world.send("post", "/felder", {"name": name, "kinds": ["usv"]}, 422)
+
+
+@pytest.mark.db
+def test_address_number_is_not_guessable(world: World) -> None:
+    subnet = NetSubnet(cidr="10.0.0.0/24", version=4, name="Verwaltung")
+    world.db.add(subnet)
+    world.db.flush()
+    host = NetHost(subnet_id=subnet.id, address="10.0.0.5", name="verwaltung")
+    world.db.add(host)
+    world.db.commit()
+    world.login([*EDITOR, "Netz.Reader"])
+    device = world.device("SRV-1")
+    world.send("put", f"/geraete/{device}/infos", {"host_id": host.id})
+    world.login(EDITOR)
+    for guess in (host.id, host.id + 1):
+        world.send("put", f"/geraete/{device}/infos", {"host_id": guess}, 403)
+    world.send("put", f"/geraete/{device}/infos", {"firmware": "1"})
+    world.db.expire_all()
+    assert world.db.get_one(RackDevice, device).host_id == host.id

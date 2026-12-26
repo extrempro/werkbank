@@ -17,6 +17,7 @@ from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
 from werkbank.core.bulk import MAX_DB_ID
 from werkbank.core.deps import require_roles
+from werkbank.core.locks import WAIT_SECONDS, advisory_lock
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
@@ -49,14 +50,16 @@ NETZ_ROLES = READ_ROLES
 Reader = Annotated[CurrentUser, Depends(require_roles(*RACK_ROLES))]
 DbId = Annotated[int, Field(ge=1, le=MAX_DB_ID)]
 FOREIGN = "gehört nicht zu deinen Bereichen"
+HISTORY_TEXT = 1000
 ROOM_KINDS: dict[str, str] = {"serverraum": "Serverraum", "verteiler": "Etagenverteiler"}
 
 # Einbauen und Umbauen nacheinander, damit nie zwei Geräte auf demselben Platz sitzen
 RACKS_LOCK = 715_302
 
 
-def lock_racks(db: Session) -> None:
-    db.execute(select(func.pg_advisory_xact_lock(RACKS_LOCK)))
+def lock_racks(db: Session, wait_seconds: int = WAIT_SECONDS) -> None:
+    """Erst nach der Prüfung der Rechte aufrufen: Wer nichts darf, soll niemanden aufhalten."""
+    advisory_lock(db, RACKS_LOCK, wait_seconds)
 
 
 def rack_access(db: Session, user: CurrentUser) -> NetAccess:
@@ -214,11 +217,18 @@ def position_name(db: Session, position_id: int | None) -> str:
 # --- Verlauf und Protokoll --------------------------------------------------------------------
 
 
+def _short(value: str) -> str:
+    """Lange Texte stehen im Verlauf nur mit ihrem Anfang und ihrer Länge."""
+    if len(value) <= HISTORY_TEXT:
+        return value
+    return f"{value[:HISTORY_TEXT]} … ({len(value)} Zeichen)"
+
+
 def changes_of(before: dict[str, str] | None, after: dict[str, str]) -> list[dict[str, str]]:
     old = before or {}
     keys = [*after, *(key for key in old if key not in after)]
     return [
-        {"feld": key, "vorher": old.get(key, ""), "nachher": after.get(key, "")}
+        {"feld": key, "vorher": _short(old.get(key, "")), "nachher": _short(after.get(key, ""))}
         for key in keys
         if old.get(key, "") != after.get(key, "")
     ]
