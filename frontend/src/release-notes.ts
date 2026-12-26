@@ -40,6 +40,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.349.0",
+    date: "2026-12-26",
+    summary: "Drei neue Live-Bausteine für die Dokumentation: Gerätekarte, Rackansicht und Netz.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Die „Gerätekarte“ zeigt ein Gerät aus den Racks mit Platz, Verwaltungsadresse, Stack, Firmware und Wartung.",
+          "Die „Rackansicht“ zeigt ein Rack von vorn oder hinten. Große freie Bereiche sind zusammengeschoben, damit auch ein hohes Rack auf die Seite passt.",
+          "Der Baustein „Netz“ zeigt, wie viele Adressen in einem internen Netz frei sind, und die vergebenen mit Name und Zweck.",
+          "Jede Person sieht darin nur, was sie auch unter „Racks & Kabel“ und „Netz“ sehen darf.",
+        ],
+        images: [
+          {
+            file: "0.349.0-bausteine-racks.webp",
+            alt: "Drei Live-Bausteine: Gerätekarte eines Switches, Rackansicht mit zusammengeschobenen freien Bereichen und ein Netz mit freien und vergebenen Adressen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.348.0",
     date: "2026-12-26",
     summary:

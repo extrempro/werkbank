@@ -400,6 +400,12 @@ def _states(
     return states
 
 
+def free_count(network: Network, dhcp: Dhcp, hosts: Iterable[NetHost]) -> int:
+    """Frei zum Vergeben: ohne den DHCP-Bereich und ohne feste Adressen außerhalb davon."""
+    fixed = sum(ipaddress.ip_address(host.address) not in dhcp for host in hosts)
+    return max(usable(network) - fixed - dhcp.size, 0)
+
+
 def _subnet_out(
     row: NetSubnet,
     state: NetState,
@@ -407,8 +413,6 @@ def _subnet_out(
     labels: Labels,
     oids: dict[uuid.UUID, str],
 ) -> SubnetOut:
-    fixed = sum(ipaddress.ip_address(host.address) not in state.dhcp for host in state.hosts)
-    total = usable(state.network)
     return SubnetOut(
         id=row.id,
         cidr=row.cidr,
@@ -421,9 +425,9 @@ def _subnet_out(
         area=labels.ref(labels.access.areas, row.area_id),
         site=labels.ref(labels.sites, row.site_id),
         responsible=labels.responsible(row),
-        usable=total,
+        usable=usable(state.network),
         used=len(state.hosts),
-        free=max(total - fixed - state.dhcp.size, 0),
+        free=free_count(state.network, state.dhcp, state.hosts),
         hints=len(state.seen)
         + sum(
             len(hints_for(ipaddress.ip_address(host.address), True, outside.dns))

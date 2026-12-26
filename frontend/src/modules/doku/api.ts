@@ -490,7 +490,16 @@ export function searchRefs(kind: RefKind, q: string): Promise<RefData[]> {
   return getJson(`${BASE}/refs/search?kind=${kind}&q=${encodeURIComponent(q)}`);
 }
 
-export type LiveKind = "tickets" | "geraete" | "projekt" | "vertraege" | "zustaendigkeiten" | "dns";
+export type LiveKind =
+  | "tickets"
+  | "geraete"
+  | "projekt"
+  | "vertraege"
+  | "zustaendigkeiten"
+  | "dns"
+  | "geraet"
+  | "rack"
+  | "netz";
 
 /** Typen, nach denen der Live-Baustein „DNS-Zone“ filtern kann */
 export const LIVE_DNS_TYPES = [
@@ -517,6 +526,9 @@ export const LIVE_KIND_LABELS: Record<LiveKind, { label: string; hint: string }>
     hint: "Intern und extern, für eine Software, ein Laufwerk oder ein Team",
   },
   dns: { label: "DNS-Zone", hint: "Einträge einer Zone mit Stand aus dem DNS-Abgleich" },
+  geraet: { label: "Gerätekarte", hint: "Platz, Adresse und Stack eines Geräts im Rack" },
+  rack: { label: "Rackansicht", hint: "Ein Rack von vorn oder hinten" },
+  netz: { label: "Netz", hint: "Freie und vergebene Adressen eines internen Netzes" },
 };
 
 export interface LiveAttrs {
@@ -534,7 +546,17 @@ export interface LiveAttrs {
   /** DNS-Zone: Zone und Typ (Name über `q`) */
   zone?: number | null;
   rtype?: (typeof LIVE_DNS_TYPES)[number] | null;
+  /** Gerätekarte: Gerät aus „Racks & Kabel“ */
+  device?: number | null;
+  /** Rackansicht: Rack und die Seite, die zuerst zu sehen ist */
+  rack?: number | null;
+  side?: LiveSide | null;
+  /** Netz: internes Netz und Filter nach Zweck */
+  subnet?: number | null;
+  purpose?: string | null;
 }
+
+export type LiveSide = "vorn" | "hinten";
 
 export interface LiveRow {
   number: string;
@@ -574,12 +596,71 @@ export interface LiveProjectData {
   tasks: { text: string; due: string | null; overdue?: boolean }[];
 }
 
+export interface LiveDeviceData {
+  /** Ohne Platz im Rack: null */
+  place: {
+    room: string;
+    /** Standort, Abschnitt und Etage */
+    path: string;
+    rack: string;
+    unit: number;
+    units: number;
+    side: LiveSide;
+    href: string;
+  } | null;
+  /** Verwaltungsadresse; leer: keine, oder ohne Recht „Netz“ nicht zu sehen */
+  address: string;
+  stack: { name: string; number: number; master: boolean; others: string[] } | null;
+  model: string;
+  firmware: string;
+  firmware_on: string | null;
+  maintenance_until: string | null;
+  /** Zuständige Abteilung */
+  responsible: string;
+}
+
+export interface LiveRackDevice {
+  id: number;
+  name: string;
+  kind: string;
+  kind_text: string;
+  /** Unterste Höheneinheit, in halben Schritten */
+  unit: number;
+  units: number;
+  side: LiveSide;
+  half_depth: boolean;
+  /** „Stack 1 · 2“ */
+  stack: string;
+}
+
+export interface LiveRackData {
+  name: string;
+  units: number;
+  /** Höheneinheiten, in denen vorn und hinten nichts sitzt */
+  free: number;
+  devices: LiveRackDevice[];
+}
+
+export interface LiveSubnetData {
+  cidr: string;
+  usable: number;
+  used: number;
+  /** Frei zum Vergeben, ohne den DHCP-Bereich */
+  free: number;
+  dhcp: number;
+  dhcp_from: string;
+  dhcp_to: string;
+}
+
 export interface LiveData {
   kind: LiveKind;
   allowed: boolean;
   title: string;
   rows: LiveRow[] | null;
   project: LiveProjectData | null;
+  device?: LiveDeviceData | null;
+  rack?: LiveRackData | null;
+  subnet?: LiveSubnetData | null;
   note: string;
   /** Alle Treffer; `rows` enthält nur die ersten */
   total?: number;
@@ -596,6 +677,11 @@ export interface LiveOptions {
   subjects?: { id: number; name: string }[];
   /** DNS-Zonen (nur mit Recht „Netz“) */
   zones?: { id: number; name: string }[];
+  /** Racks und Geräte darin (nur mit Recht „Racks & Kabel“) */
+  racks?: { id: number; name: string }[];
+  devices?: { id: number; name: string }[];
+  /** Interne Netze mit ihren Zwecken (nur mit Recht „Netz“) */
+  subnets?: { id: number; name: string; purposes: string[] }[];
 }
 
 export function fetchLiveData(attrs: LiveAttrs): Promise<LiveData> {

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.349.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **Dokumentation › Live-Bausteine:** drei neue Arten `geraet` (Gerätekarte), `rack` (Rackansicht) und `netz` (Netz) mit den Einstellungen `device`, `rack`, `side`, `subnet` und `purpose` (`doku/live_racks.py`, `modules/doku/LiveRacks.tsx`). Rechte wie in „Racks & Kabel“ und „Netz“; keine Notizen, Seriennummern oder Personen in der Antwort.
+
 ## [0.348.0] – 2026-12-26
 
 ### Geändert

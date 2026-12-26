@@ -16,6 +16,8 @@ import {
   type LiveRow,
 } from "./api";
 import { BlockFrame } from "./BlockFrame";
+import { day, LiveEmpty, LiveTable, localDate } from "./LiveParts";
+import { LiveDevice, LiveRack, LiveSubnet } from "./LiveRacks";
 
 /* Anzeige der Live-Bausteine: gemeinsamer Rahmen (BlockFrame), darin je Art eine Darstellung,
    die zum Inhalt passt. Die Daten holt jede Person mit ihren Rechten vom Server. */
@@ -36,6 +38,11 @@ export function cleanAttrs(attrs: LiveAttrs): LiveAttrs {
     "subject",
     "zone",
     "rtype",
+    "device",
+    "rack",
+    "side",
+    "subnet",
+    "purpose",
   ] as const) {
     const value = attrs[key];
     if (value !== null && value !== undefined && value !== "") {
@@ -82,16 +89,18 @@ const KINDS: Record<LiveKind, KindView> = {
     first: 40,
   },
   dns: { icon: "planung", open: "Zone öffnen", empty: "Keine passenden Einträge.", first: 8 },
+  geraet: { icon: "geraet", open: "Gerät öffnen", empty: "", first: 1 },
+  rack: { icon: "rack", open: "Rack öffnen", empty: "", first: 1 },
+  netz: {
+    icon: "netzwerk",
+    open: "Netz öffnen",
+    empty: "In diesem Netz ist noch keine passende Adresse vergeben.",
+    first: 5,
+  },
 };
 
-const day = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
 const monthYear = new Intl.DateTimeFormat("de-DE", { month: "short", year: "2-digit" });
 const clock = new Intl.DateTimeFormat("de-DE", { timeStyle: "short" });
-
-/** Reines Datum (JJJJ-MM-TT) ohne Verschiebung durch die Zeitzone. */
-function localDate(iso: string): Date {
-  return new Date(`${iso.slice(0, 10)}T00:00:00`);
-}
 
 // --- Tabellen: Tickets, Geräte, DNS --------------------------------------------------------
 
@@ -106,31 +115,6 @@ const DNS_PILLS: Record<string, string> = {
   fehlt: "pill pill-bad",
   fehler: "pill pill-todo",
 };
-
-function LiveTable({
-  heads,
-  label,
-  children,
-}: {
-  heads: string[];
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <table className="live-table" aria-label={label}>
-      <thead>
-        <tr>
-          {heads.map((head) => (
-            <th key={head} scope="col">
-              {head}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>{children}</tbody>
-    </table>
-  );
-}
 
 function LiveTickets({ rows }: { rows: LiveRow[] }) {
   return (
@@ -398,18 +382,19 @@ function LiveContacts({ rows, note }: { rows: LiveRow[]; note: string }) {
 
 // --- Gemeinsam -----------------------------------------------------------------------------
 
-function LiveEmpty({ icon, text }: { icon: IconName; text: string }) {
-  return (
-    <p className="doku-frame-empty">
-      <Icon name={icon} />
-      <span>{text}</span>
-    </p>
-  );
-}
-
-function LiveBody({ data, rows }: { data: LiveData; rows: LiveRow[] }) {
+function LiveBody({ data, rows, attrs }: { data: LiveData; rows: LiveRow[]; attrs: LiveAttrs }) {
   if (data.kind === "projekt") {
     return <LiveProject data={data} />;
+  }
+  if (data.kind === "geraet" && data.device) {
+    return <LiveDevice device={data.device} />;
+  }
+  if (data.kind === "rack" && data.rack) {
+    // Neue Vorgabe in den Einstellungen: wieder mit dieser Seite beginnen
+    return <LiveRack key={attrs.side ?? "vorn"} rack={data.rack} first={attrs.side ?? "vorn"} />;
+  }
+  if (data.kind === "netz" && data.subnet) {
+    return <LiveSubnet subnet={data.subnet} rows={rows} empty={KINDS.netz.empty} />;
   }
   if (data.rows === null) {
     return <LiveEmpty icon="info" text={data.note} />;
@@ -433,6 +418,8 @@ function LiveBody({ data, rows }: { data: LiveData; rows: LiveRow[] }) {
           {rows.length === 0 && <LiveEmpty icon="benutzer" text={KINDS[data.kind].empty} />}
         </>
       );
+    default:
+      return null;
   }
 }
 
@@ -503,7 +490,8 @@ export function LiveBlockContent({ attrs, tools }: { attrs: LiveAttrs; tools?: R
   const label = LIVE_KIND_LABELS[attrs.kind]?.label ?? "Live-Baustein";
   const all = data?.rows ?? [];
   const rows = open || printing || !view ? all : all.slice(0, view.first);
-  const total = Math.max(data?.total ?? 0, all.length);
+  // Karte und Rack haben keine Zeilen, also auch kein „15 von 42“
+  const total = data?.rows ? Math.max(data.total ?? 0, all.length) : 0;
 
   let body: ReactNode;
   if (data && !data.allowed) {
@@ -514,7 +502,7 @@ export function LiveBlockContent({ attrs, tools }: { attrs: LiveAttrs; tools?: R
       />
     );
   } else if (data) {
-    body = <LiveBody data={data} rows={rows} />;
+    body = <LiveBody data={data} rows={rows} attrs={attrs} />;
   } else if (!failed) {
     body = (
       <div className="live-loading" role="status">
