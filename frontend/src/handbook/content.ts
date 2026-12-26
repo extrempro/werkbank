@@ -3769,7 +3769,19 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Tabellen: Beim Einfügen wählst du die Größe im Raster (bis 6 × 6) und ob die erste Zeile eine Kopfzeile ist. Steht die Schreibmarke in einer Tabelle, erscheint darüber die Leiste „Tabelle“: Zeile darüber oder darunter, Spalte links oder rechts, Zeile oder Spalte löschen, Kopfzeile an oder aus und „Tabelle löschen“ (mit Rückfrage, Strg+Z holt sie zurück). Die Zelle mit der Schreibmarke ist umrandet, ihre Zeile und Spalte leicht hinterlegt; die Leiste zeigt, wo du bist. „Zeile hinzufügen“ unter der Tabelle und das Plus rechts daneben hängen am Ende an. Mit Tab springst du zur nächsten Zelle, in der letzten Zelle entsteht eine neue Zeile. Am Handy stehen „Zeile +“, „Spalte +“, „Kopfzeile“ und „Mehr …“ unten am Bildschirm; „Mehr …“ öffnet alle übrigen Aktionen. Breite Tabellen schiebst du seitlich.",
+                text: "Tabellen: Beim Einfügen wählst du die Größe im Raster (bis 6 × 6) und ob die erste Zeile eine Kopfzeile ist. Steht die Schreibmarke in einer Tabelle, erscheint darüber die Leiste „Tabelle“: „Zeile“ und „Spalte“ öffnen je ein Menü zum Einfügen und Löschen, dazu Kopfzeile an oder aus und „Tabelle löschen“ (mit Rückfrage, Strg+Z holt sie zurück). Die Zelle mit der Schreibmarke ist umrandet, ihre Zeile und Spalte leicht hinterlegt; die Leiste zeigt, wo du bist. „Zeile hinzufügen“ unter der Tabelle und das Plus rechts daneben hängen am Ende an. Mit Tab springst du zur nächsten Zelle, in der letzten Zelle entsteht eine neue Zeile. Am Handy stehen „Zeile +“, „Spalte +“, „Kopfzeile“ und „Mehr …“ unten am Bildschirm; „Mehr …“ öffnet alle übrigen Aktionen. Breite Tabellen schiebst du seitlich.",
+              },
+              {
+                kind: "text",
+                text: "Spaltenbreite: Zieh beim Bearbeiten am rechten Rand einer Spalte oder nimm dort die Pfeiltasten. Schmaler als das längste Wort wird eine Spalte nicht, damit nichts mitten im Wort umbricht. Ein Doppelklick auf den Rand oder „Breite an Inhalt anpassen“ im Menü der Spalte stellt die passende Breite ein, „Alle Spalten gleich breit“ setzt alles zurück. Die Breiten gelten für alle, die die Seite öffnen.",
+              },
+              {
+                kind: "text",
+                text: "Tabelle sortieren: Beim Bearbeiten öffnet das Symbol im Spaltenkopf (oder „Spalte“ in der Leiste, am Handy „Mehr …“) „Aufsteigend sortieren“ und „Absteigend sortieren“. Das ordnet die Zeilen für alle um; Strg+Z nimmt es zurück. Beim Lesen sortiert ein Klick auf den Spaltenkopf nur deine Ansicht: erst aufsteigend, dann absteigend, dann wieder wie auf der Seite. Zahlen, Beträge und Daten werden nach ihrem Wert sortiert, leere Zellen stehen am Ende. Beim Lesen braucht die Tabelle dafür eine Kopfzeile. Mit verbundenen Zellen geht Sortieren nicht.",
+              },
+              {
+                kind: "hint",
+                text: "Sortierst du beim Bearbeiten eine Tabelle mit Kommentaren, kann die Markierung im Text wegfallen. Der Kommentar selbst bleibt rechts in der Liste.",
               },
               {
                 kind: "hint",

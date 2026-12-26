@@ -680,7 +680,10 @@ test("Doku: Tabelle in gewählter Größe einfügen und bearbeiten", async ({
     await expect(sheet).toBeHidden();
     await expect(content.locator("tr").first().locator("th")).toHaveCount(4);
   } else {
-    await tools.getByRole("button", { name: "darunter" }).click();
+    await tools.getByRole("button", { name: "Zeile", exact: true }).click();
+    await page
+      .getByRole("menuitem", { name: "Zeile darunter einfügen" })
+      .click();
     await expect(content.locator("tr")).toHaveCount(3);
     await page.getByRole("button", { name: "Zeile hinzufügen" }).click();
     await expect(content.locator("tr")).toHaveCount(4);
@@ -692,6 +695,115 @@ test("Doku: Tabelle in gewählter Größe einfügen und bearbeiten", async ({
     await expectNoA11yViolations(page);
   }
   await expect(content.getByText("Name")).toBeVisible();
+});
+
+/** Tabelle für Sortieren und Breite, erste Zeile ist Kopfzeile */
+const DEVICES = [
+  ["Gerät", "Ports", "Geprüft am"],
+  ["Switch 10", "24", "03.11.2026"],
+  ["Switch 9", "48", "21.01.2026"],
+  ["Drucker", "2", "02.12.2025"],
+];
+
+test("Doku: Tabelle sortieren, Spaltenbreite ziehen und lesen", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const editor = await apiAs(browser, ["Doku.Nutzer"], s.editor);
+  const created = await editor.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, title: `Geräte ${stamp}` },
+    headers: HEADERS,
+  });
+  const id = ((await created.json()) as { id: string }).id;
+
+  await loginAs(page, ["Doku.Nutzer"], s.editor);
+  await page.goto(`/doku/seite/${id}`);
+  const content = page.locator(".doku-content");
+  await content.click();
+  await page.keyboard.press("/");
+  await page.getByRole("combobox", { name: "Baustein suchen" }).fill("Tabelle");
+  await page.keyboard.press("Enter");
+  await page
+    .getByRole("dialog", { name: "Tabelle einfügen" })
+    .getByRole("button", { name: "4 Zeilen × 3 Spalten" })
+    .click();
+  await writing(page);
+  const cells = DEVICES.flat();
+  for (const [index, text] of cells.entries()) {
+    await page.keyboard.type(text);
+    if (index < cells.length - 1) await page.keyboard.press("Tab");
+  }
+  const names = content.locator("tr > :first-child");
+  await expect(names).toHaveText(["Gerät", "Switch 10", "Switch 9", "Drucker"]);
+
+  // Die untere Linie liegt am Rahmen und wird nicht mehr abgeschnitten
+  const frame = content.locator(".tableWrapper");
+  await expect(frame).toHaveCSS("border-bottom-style", "solid");
+
+  // Sortieren ordnet die Zeilen für alle um
+  await content
+    .getByRole("button", { name: /Spalte „Geprüft am“: sortieren/ })
+    .click();
+  await expect(
+    page.getByRole("menuitem", { name: "Aufsteigend sortieren" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("menuitem", { name: "Aufsteigend sortieren" }).click();
+  await expect(names).toHaveText(["Gerät", "Drucker", "Switch 9", "Switch 10"]);
+
+  // Breite: mit den Pfeiltasten, am Computer auch durch Ziehen
+  const handle = content.getByRole("separator", {
+    name: "Breite der Spalte „Gerät“",
+  });
+  const width = async () => Number(await handle.getAttribute("aria-valuenow"));
+  const start = await width();
+  await handle.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(width).toBe(start + 10);
+  if (!isPhone(page)) {
+    await handle.scrollIntoViewIfNeeded();
+    const box = await handle.boundingBox();
+    if (!box) throw new Error("Griff nicht sichtbar");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 40, y, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(width).toBe(start + 50);
+    // Weiter als das längste Wort lässt sich eine Spalte nicht zusammenschieben
+    const line = await content.getByText("Drucker").boundingBox();
+    await page.mouse.move(x + 40, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 400, y, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(width).toBeLessThan(start);
+    const word = await content.getByText("Drucker").boundingBox();
+    expect(word?.height).toBe(line?.height);
+  }
+  await expectNoA11yViolations(page);
+  const saved = await width();
+  await expect(
+    page.getByText("Live · wird automatisch gespeichert"),
+  ).toBeVisible();
+  await page.reload();
+  await expect.poll(width).toBe(saved);
+
+  // Lesen: sortiert nur die eigene Ansicht
+  await editor.post(`/api/doku/pages/${id}/lock`, { headers: HEADERS });
+  await page.reload();
+  await content
+    .getByRole("button", { name: "Spalte „Ports“ aufsteigend sortieren" })
+    .click();
+  await expect(names).toHaveText(["Gerät", "Drucker", "Switch 10", "Switch 9"]);
+  await expect(
+    content.getByRole("columnheader", { name: "Ports" }),
+  ).toHaveAttribute("aria-sort", "ascending");
+  await expectNoA11yViolations(page);
+  await content.getByRole("button", { name: "Reihenfolge der Seite" }).click();
+  await expect(names).toHaveText(["Gerät", "Drucker", "Switch 9", "Switch 10"]);
 });
 
 test("Doku: Codeblock mit Sprache und Hervorhebung", async ({

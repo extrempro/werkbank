@@ -13,7 +13,7 @@ import {
 import { EditorContent, mergeAttributes, Node, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { DokuCodeBlock } from "./CodeBlock";
-import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
+import { TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import Collaboration from "@tiptap/extension-collaboration";
@@ -27,6 +27,8 @@ import { BitwardenBlock, serializeItems, useVaultUrl, VaultItemForm } from "./Bi
 import { TocBlock } from "./TocBlock";
 import { LiveBlock, LiveBlockForm, RefPicker, WerkbankRef } from "./DokuNodes";
 import { ActiveCell, TableEdges, TablePicker, TableTools, useTableSpot } from "./DokuTable";
+import { TableOverlays } from "./TableLayer";
+import { DokuTable } from "./tableView";
 
 /** Hinweis-Kasten („Hinweis“, „Warnung“, „Erledigt“) mit Absätzen darin. */
 export const Callout = Node.create({
@@ -111,7 +113,7 @@ export function extensions(placeholder: string, live?: LiveDoc, comments?: Comme
       },
     }),
     DokuCodeBlock,
-    Table.configure({ resizable: false }),
+    DokuTable,
     TableRow,
     TableHeader,
     TableCell,
@@ -807,6 +809,7 @@ export function DokuEditor({
         </BlockDialog>
       )}
       <EditorContent editor={editor} />
+      <TableOverlays editor={editor} />
     </div>
   );
 }
