@@ -19375,7 +19375,8 @@ a.doku-ref:focus-visible {
 }
 
 /* Ohne die Spaltenlinien, die Tabellen im Text beim Bearbeiten haben */
-.doku-content .doku-frame .live-table tr:first-child > th:not(:last-child) {
+.doku-content .doku-frame .live-table tr:first-child > th:nth-child(n) {
+  padding-right: var(--abstand-3);
   border-right: 0;
 }
 

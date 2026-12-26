@@ -40,6 +40,37 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.347.0",
+    date: "2026-12-26",
+    summary:
+      "Die Live-Bausteine in der Dokumentation sind übersichtlicher und zeigen Ansprechpartner mit Mail und Telefon.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Alle Bausteine haben einen neuen, einheitlichen Rahmen. Jeder zeigt seine Daten so, wie es zum Inhalt passt: Tickets mit farbigem Status, Kündigungsfristen als Kalenderblatt, den Projektstand mit Balken und überfälligen Aufgaben.",
+          "Der Baustein „Zuständigkeiten“ heißt jetzt „Ansprechpartner“. Er zeigt interne Personen mit Mail und Telefon und darunter die Kontakte beim Partner mit Funktion und Themen. Schon eingefügte Bausteine stellen sich von selbst um. Sehen kann ihn wie bisher nur die IT.",
+          "Unten im Baustein steht, von wann der Stand ist. Du kannst ihn sofort neu holen, weitere Zeilen aufklappen und in den Bereich springen.",
+          "Beim Bearbeiten findest du „einstellen“ und „entfernen“ als Symbole oben im Baustein.",
+          "Gibt es mehr Treffer, als der Baustein zeigt, steht das jetzt dabei. Bisher fehlten sie ohne Hinweis.",
+          "Der Status von Tickets heißt jetzt auch in der Dokumentation „In Arbeit“.",
+        ],
+        images: [
+          {
+            file: "0.347.0-bausteine-vorher.webp",
+            alt: "Drei Live-Bausteine als gleiche Tabellen mit vier Spalten: Ticketliste, Vertragsfristen und Zuständigkeiten",
+            label: "Vorher",
+          },
+          {
+            file: "0.347.0-bausteine-nachher.webp",
+            alt: "Dieselben Bausteine im neuen Rahmen: Ticketliste mit farbigem Status, Vertragsfristen mit Kalenderblättern, Ansprechpartner als Karten für intern und extern",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.343.1",
     date: "2026-12-26",
     summary: "Modelle, die du aus NetBox holst, haben jetzt auch ihre Anschlüsse.",

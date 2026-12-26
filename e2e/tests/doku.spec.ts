@@ -1378,8 +1378,20 @@ test("Doku: Live-Baustein „Ansprechpartner“, Verweis auf ein Laufwerk und R�
   const live = page.getByRole("region", {
     name: "Live-Baustein: Ansprechpartner",
   });
-  await expect(live).toContainText("verantwortlich");
-  await expect(live).toContainText("Tom Muster");
+  const inside = live.getByRole("list", { name: "Intern" });
+  await expect(inside).toContainText("verantwortlich");
+  await expect(inside).toContainText("Tom Muster");
+  await expect(live.getByText(/^Live · Stand \d\d:\d\d$/)).toBeVisible();
+  await live
+    .getByRole("button", { name: "Ansprechpartner jetzt aktualisieren" })
+    .click();
+  // Entfernen fragt nach; hier abbrechen
+  await live.getByRole("button", { name: "Ansprechpartner entfernen" }).click();
+  const confirm = page.getByRole("alertdialog", {
+    name: "„Ansprechpartner“ entfernen?",
+  });
+  await confirm.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(live).toBeVisible();
   await expectNoA11yViolations(page);
 
   // Rückverweis im Eintrag der Zuständigkeiten (Speichern abwarten)
