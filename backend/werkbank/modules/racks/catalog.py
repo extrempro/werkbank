@@ -18,8 +18,8 @@ from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.models import InventoryMaker, InventoryModel
+from werkbank.modules.network.responsible import Ref
 from werkbank.modules.network.service import plain_text
-from werkbank.modules.network.subnets import Ref
 from werkbank.modules.racks.common import (
     DbId,
     HalfUnits,

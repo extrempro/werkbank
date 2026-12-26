@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.337.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks:** Beim Anlegen steht ein Name mit der nächsten freien Nummer im Feld (`GET /api/racks/raum/{id}/rackname`, `modules/racks/names.py`). Das Präfix steht je Art des Raums in den Stammdaten unter „Nummernkreise“, gezählt wird über alle Standorte.
+
+### Geändert
+
+- **IT-Bestand › Netz und Racks:** Zuständig für Netze, Racks und Geräte ist eine Abteilung statt einer Stelle (Migration 0174, `modules/network/responsible.py`), auch in Mehrfachbearbeitung, Gruppierung und Excel-Export. Die Abteilung kommt aus der bisherigen Stelle; hatte sie keine, bleibt die Stelle stehen, bis eine Abteilung gewählt ist.
+- Eine zuständige Abteilung lässt sich nicht löschen und zählt in den Stammdaten mit.
+
+### Behoben
+
+- **IT-Bestand › Stammdaten:** Gleiche Namen mit „ß“ und gleichzeitige Änderungen an Abteilungen, Stellen und Nummernkreisen enden mit einem Hinweis statt mit einem Fehler.
+
 ## [0.336.0] – 2026-12-26
 
 ### Hinzugefügt

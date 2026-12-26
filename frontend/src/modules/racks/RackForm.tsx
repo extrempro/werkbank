@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { errorText } from "../../api";
 import { CreateActions, CreatedNote } from "../../components/CreateActions";
 import { ErrorSummary, problemFor, RequiredNote, type Problem } from "../../components/Field";
@@ -10,6 +10,7 @@ import { setLeaveGuard } from "../../router";
 import {
   createRack,
   ROOM_KINDS,
+  suggestRackName,
   UNITS_MAX,
   updateRack,
   type Rack,
@@ -53,13 +54,47 @@ export function RackForm({
     String(rack?.room.id ?? preset ?? (rooms.length === 1 ? rooms[0]?.id : "") ?? ""),
   );
   const [name, setName] = useState(rack?.name ?? "");
+  // Vorgeschlagener Name; solange er unverändert im Feld steht, gilt er nicht als Eingabe
+  const [suggested, setSuggested] = useState("");
   const [units, setUnits] = useState(String(rack?.units ?? 42));
   const [note, setNote] = useState(rack?.note ?? "");
   const [owner, setOwner] = useState(() => ownerOf(rack, rights));
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const dirty = useDirty([room, name, units, note, JSON.stringify(owner)]);
+  const dirty = useDirty([
+    room,
+    name === suggested ? "" : name,
+    units,
+    note,
+    JSON.stringify(owner),
+  ]);
+
+  const takeSuggestion = useEffectEvent((next: string) => {
+    if (name === "" || name === suggested) {
+      setName(next);
+    }
+    setSuggested(next);
+  });
+  const isNew = rack === null;
+  useEffect(() => {
+    if (!isNew || !room) {
+      return;
+    }
+    let active = true;
+    suggestRackName(Number(room)).then(
+      (result) => {
+        if (active) {
+          takeSuggestion(result.name);
+        }
+      },
+      // Ohne Vorschlag trägt man den Namen selbst ein
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [isNew, room]);
 
   const save = (next: boolean) => {
     const height = countOf(units, UNITS_MAX);
@@ -165,7 +200,12 @@ export function RackForm({
           label="Name"
           id="rack-name"
           required
-          hint="So, wie er am Rack steht, z. B. „A1“."
+          info={<InfoTip term="racks.name" />}
+          hint={
+            isNew
+              ? "Vorschlag mit der nächsten freien Nummer. Du kannst ihn ändern."
+              : "So, wie er am Rack steht."
+          }
           max={40}
           value={name}
           onChange={setName}

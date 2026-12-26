@@ -324,7 +324,7 @@ class Subnets(AreaTable):
             note=values.get("Notiz", ""),
             area_id=area_id_of(access, item, current),
             site_id=_site_id(ctx, item, current),
-            position_id=current.position_id if current else None,
+            department_id=current.department_id if current else None,
         )
         if item.id is None:
             return subnets.create_subnet(ctx.request, body, ctx.user, ctx.db)["id"]

@@ -270,9 +270,13 @@ class NetSubnet(Base):
     site_id: Mapped[int | None] = mapped_column(
         ForeignKey("inventory_sites.id", ondelete="RESTRICT"), index=True
     )
-    # Zuständige Stelle; die Person ergibt sich daraus
+    # Zuständige Abteilung: reine Angabe, Rechte gibt nur der Bereich
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_departments.id", ondelete="RESTRICT"), index=True
+    )
+    # Frühere zuständige Stelle (bis 0.336); zählt nur, solange keine Abteilung gewählt ist
     position_id: Mapped[int | None] = mapped_column(
-        ForeignKey("inventory_positions.id", ondelete="RESTRICT"), index=True
+        ForeignKey("inventory_positions.id", ondelete="SET NULL"), index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

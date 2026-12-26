@@ -2906,7 +2906,7 @@ export const AREAS: readonly Area[] = [
                   "Abteilungen: Auswahl bei der Stelle und als verantwortliche Abteilung beim Pool-Arbeitsplatz.",
                   "Zwecke für Pool-Arbeitsplätze: Auswahl beim Pool-Arbeitsplatz, zum Beispiel Desk-Sharing, Gast oder Schulung.",
                   "Ausstattung Arbeitsplatz: Vorlagen mit Zeilen, zum Beispiel „1 Rechner (Notebook oder PC)“ und „2 Monitore“.",
-                  "Nummernkreise: Präfix für die Nummern von Stellen, Arbeitsplätzen, Vorgängen, Verleihen, Ausgaben und Rückgaben. Ein neues Präfix gilt nur für neue Einträge.",
+                  "Nummernkreise: Präfix für die Nummern von Stellen, Arbeitsplätzen, Vorgängen, Verleihen, Ausgaben und Rückgaben und für vorgeschlagene Racknamen. Ein neues Präfix gilt nur für neue Einträge.",
                   "Ausgabe: Zubehör je Hardware-Art (zum Ankreuzen bei der Ausgabe), Vorlagen der Checkliste je Anlass und je Hardware-Art sowie der Text der Nutzungsregeln.",
                 ],
               },
@@ -3197,7 +3197,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter Netz › IP-Adressen stehen alle internen Netze mit VLAN, Standort, zuständiger Stelle und ihren vergebenen Adressen, dazu die öffentlichen Blöcke. Ein Klick auf ein Netz öffnet es; ein öffentlicher Block führt zu „Öffentliche IPs“.",
+                text: "Unter Netz › IP-Adressen stehen alle internen Netze mit VLAN, Standort, zuständiger Abteilung und ihren vergebenen Adressen, dazu die öffentlichen Blöcke. Ein Klick auf ein Netz öffnet es; ein öffentlicher Block führt zu „Öffentliche IPs“.",
               },
               {
                 kind: "terms",
@@ -3218,7 +3218,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "„Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/24) und Name genügen. VLAN, DHCP-Bereich, Standort und zuständige Stelle kannst du dazutragen.",
+                  "„Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/24) und Name genügen. VLAN, DHCP-Bereich, Standort und zuständige Abteilung kannst du dazutragen.",
                   "Mehrere Netze auf einmal: „Liste einfügen“ nimmt Zeilen aus Excel mit Netz, Name, VLAN und Notiz. Du siehst sofort, welche Zeilen nicht passen; übernommen wird erst, wenn alle stimmen.",
                   "„Aus der Firewall“ bietet die Netze aus dem letzten FortiGate-Abruf an. Hak an, was du haben willst, und prüf Name und VLAN: Beides ist nur aus dem Interface abgeleitet. Den Knopf siehst du, wenn du auch „FortiGate lesen“ hast.",
                   "Im Netz: „Adresse vergeben“ schlägt die nächste freie Adresse vor. Mit „Vergeben und nächste eintragen“ bleibt das Fenster offen. „Liste einfügen“ gibt es auch hier, mit Adresse, Name und Notiz.",
@@ -3231,9 +3231,10 @@ export const AREAS: readonly Area[] = [
                   "Kleine IPv4-Netze (bis 256 Adressen) zeigen jede Adresse als kleine Kachel. Ein Klick auf eine freie Kachel vergibt sie, auf eine vergebene öffnet sie.",
                   "Zu jeder Adresse zeigt die Werkbank die Namen aus den DNS-Zonen. Wer DNS pflegen darf, kann beim Vergeben gleich einen Eintrag in einer internen Zone anlegen. Auf dem DNS-Server ändert sich dadurch nichts.",
                   "Ein Gerät aus der Hardware verknüpfst du, wenn du im IT-Bestand lesen darfst. Ohne dieses Recht steht nur da, dass ein Gerät verknüpft ist.",
-                  "Zuständig ist immer eine Stelle. Angezeigt wird, wer sie gerade besetzt; wechselt die Person, musst du nichts ändern.",
+                  "Zuständig ist eine Abteilung aus den Stammdaten des IT-Bestands. Das ist nur eine Angabe: Wer das Netz ändern darf, regelt der Bereich.",
+                  "Steht bei einem älteren Netz noch eine Stelle, hatte sie keine Abteilung. Sie bleibt stehen, bis du eine Abteilung wählst; ganz austragen kannst du sie über die Kästchen.",
                   "Netze dürfen sich nicht überschneiden, auch nicht mit einem öffentlichen Block.",
-                  "Über die Kästchen änderst du Bereich, Standort oder zuständige Stelle für mehrere Netze oder die Art mehrerer Adressen. „Excel-Export“ enthält ein Blatt mit den Netzen und eins mit den Adressen.",
+                  "Über die Kästchen änderst du Bereich, Standort oder zuständige Abteilung für mehrere Netze oder die Art mehrerer Adressen. „Excel-Export“ enthält ein Blatt mit den Netzen und eins mit den Adressen.",
                   "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Einträge im DNS bleiben stehen. Der Verlauf der Adresse bleibt erhalten, bis das Netz gelöscht wird.",
                 ],
               },
@@ -3367,7 +3368,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter Racks stehen alle Racks nach Raum geordnet, mit Belegung und zuständiger Stelle. Ein Klick öffnet den Raum: Dort siehst du seine Racks von vorn oder von hinten und kannst zu jedem Gerät springen.",
+                text: "Unter Racks stehen alle Racks nach Raum geordnet, mit Belegung und zuständiger Abteilung. Ein Klick öffnet den Raum: Dort siehst du seine Racks von vorn oder von hinten und kannst zu jedem Gerät springen.",
               },
               {
                 kind: "terms",
@@ -3390,7 +3391,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Racks stehen nur in Räumen, die unter Standorte als Serverraum oder Etagenverteiler gekennzeichnet sind. Das macht, wer den IT-Bestand bearbeiten darf.",
-                  "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen.",
+                  "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen. Den Namen schlägt die Werkbank vor, sobald der Raum gewählt ist: ein Präfix je Art des Raums und die nächste Nummer über alle Standorte. Du kannst ihn ändern.",
                   "Tipp im Rack auf einen freien Platz, um dort ein Gerät anzulegen.",
                   "Zum Umsetzen ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Mit dem Finger ziehst du am Griff links. Freie Plätze leuchten auf, „Rückgängig“ in der Meldung setzt es zurück.",
                 ],
@@ -3400,7 +3401,9 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Hat die Etage einen Grundriss, zeigt „Raum im Grundriss“ die Technikräume darauf. Andere Räume, Arbeitsplätze und Personen stehen dort nicht.",
                   "Ein Rack löschst du erst, wenn es leer ist. Niedriger machen lässt es sich nur, wenn oben nichts mehr sitzt.",
-                  "Über die Kästchen änderst du Bereich oder zuständige Stelle für mehrere Racks. „Excel-Export“ gibt es für alle oder die Auswahl.",
+                  "Zuständig für Racks und Geräte ist eine Abteilung aus den Stammdaten. Das ist nur eine Angabe: Ändern darf, wer den Bereich pflegt. Steht bei älteren Einträgen noch eine Stelle, löst die gewählte Abteilung sie ab.",
+                  "Das Präfix für neue Racknamen steht in den Stammdaten des IT-Bestands unter „Nummernkreise“, eins für Serverräume und eins für Etagenverteiler. Vorhandene Racks behalten ihren Namen.",
+                  "Über die Kästchen änderst du Bereich oder zuständige Abteilung für mehrere Racks. „Excel-Export“ gibt es für alle oder die Auswahl.",
                 ],
               },
             ],
@@ -3537,7 +3540,7 @@ export const AREAS: readonly Area[] = [
                   "Lass die Spalte „Kennung“ stehen. Daran erkennt die Werkbank vorhandene Einträge, auch wenn du sie umbenennst. Ohne Kennung zählt der Name.",
                   "Eine leere Zelle leert den Wert, eine fehlende Spalte lässt ihn, wie er ist. Bei Pflichtangaben und Auswahlfeldern bleibt der alte Wert.",
                   "Gelöscht wird nie. Kabel und Strecken werden angelegt und umbenannt, aber nicht umgesteckt. Räume müssen unter „Standorte“ schon da sein.",
-                  "Nicht in den Dateien stehen: zuständige Stelle, Vertrag, Verknüpfung mit der Hardware, Verwaltungsadresse, eigene Felder und Software. Sie bleiben beim Einlesen unverändert.",
+                  "Nicht in den Dateien stehen: zuständige Abteilung, Vertrag, Verknüpfung mit der Hardware, Verwaltungsadresse, eigene Felder und Software. Sie bleiben beim Einlesen unverändert.",
                   "Excel macht beim Doppelklick auf eine CSV-Datei aus „1-24“ gern ein Datum. Öffne sie lieber über „Daten › Aus Text/CSV“ und stell die Spalten auf Text. Sieht ein Wert danach aus, warnt dich die Vorschau, und die Zeile ist erst einmal nicht gewählt.",
                   "Große Dateien brauchen einen Moment. So lange können andere dort nichts speichern; dauert es länger als 45 Sekunden, bricht die Werkbank ab und du teilst die Dateien auf.",
                 ],

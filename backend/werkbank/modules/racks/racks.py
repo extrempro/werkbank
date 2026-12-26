@@ -24,10 +24,19 @@ from werkbank.modules.inventory.models import (
     InventorySite,
 )
 from werkbank.modules.inventory.places import room_place
+from werkbank.modules.inventory.staff import format_number
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.ips import HistoryOut, _note
+from werkbank.modules.network.responsible import (
+    DepartmentIn,
+    Ref,
+    ResponsibleOut,
+    assign_department,
+    check_department,
+    responsible_cell,
+    responsible_text,
+)
 from werkbank.modules.network.service import plain_text
-from werkbank.modules.network.subnets import Ref, ResponsibleOut
 from werkbank.modules.racks.cables import cables_leaving
 from werkbank.modules.racks.common import (
     ROOM_KINDS,
@@ -39,7 +48,6 @@ from werkbank.modules.racks.common import (
     audit,
     audit_values,
     check_area,
-    check_position,
     conflict,
     forbidden,
     he_number,
@@ -49,7 +57,6 @@ from werkbank.modules.racks.common import (
     lock_racks,
     log,
     maintainer,
-    position_name,
     rack_access,
     refs,
     request_ip,
@@ -57,6 +64,7 @@ from werkbank.modules.racks.common import (
     touch,
 )
 from werkbank.modules.racks.models import KINDS, UNITS_MAX, Rack, RackDevice
+from werkbank.modules.racks.names import RACK_RANGES, next_rack_number, rack_prefix
 from werkbank.modules.racks.places import place_text, sync_hardware_room, top_units, used_units
 from werkbank.modules.racks.runs import RunOut, list_of
 
@@ -87,6 +95,8 @@ class RacksOut(BaseModel):
     rooms: list[RoomRef]
     areas: list[Ref]
     own_areas: list[Ref]
+    # Zur Auswahl für „Zuständig“
+    departments: list[Ref]
     without_area: bool
     can_create: bool
     can_manage: bool
@@ -123,7 +133,7 @@ def _racks_out(
             devices=len(devices.get(row.id, [])),
             note=row.note,
             area=labels.area(row.area_id),
-            responsible=labels.responsible(row.position_id),
+            responsible=labels.responsible(row),
             can_edit=labels.access.may_edit(row.area_id),
             created_at=row.created_at,
             updated_at=row.updated_at,
@@ -147,6 +157,7 @@ def list_racks(user: Reader, db: DbDep) -> RacksOut:
         rooms=list(rooms.values()),
         areas=refs(access.areas),
         own_areas=refs(access.choices()),
+        departments=refs(labels.departments),
         without_area=access.may_edit(None),
         can_create=access.any,
         can_manage=access.admin,
@@ -350,13 +361,12 @@ def read_floor_plan(floor_id: DbId, user: Reader, db: DbDep) -> Response:
 # --- Anlegen und ändern -----------------------------------------------------------------------
 
 
-class RackIn(BaseModel):
+class RackIn(DepartmentIn):
     room_id: DbId
     name: str = Field(min_length=1, max_length=40)
     units: int = Field(ge=1, le=UNITS_MAX)
     note: str = Field(default="", max_length=1000)
     area_id: DbId | None = None
-    position_id: DbId | None = None
 
     @field_validator("name")
     @classmethod
@@ -391,7 +401,7 @@ def rack_values(db: Session, row: Rack) -> dict[str, str]:
         "Raum": place_label(room_place(db, row.room_id)),
         "Höheneinheiten": str(row.units),
         "Bereich": area_name(db, row.area_id),
-        "Zuständig": position_name(db, row.position_id),
+        "Zuständig": responsible_text(db, row),
         "Notiz": row.note,
     }
 
@@ -402,7 +412,7 @@ def _fill(row: Rack, body: RackIn, user: CurrentUser) -> None:
     row.units = body.units
     row.note = body.note
     row.area_id = body.area_id
-    row.position_id = body.position_id
+    assign_department(row, body.department_id)
     touch(row, user)
 
 
@@ -414,13 +424,28 @@ def _flush(db: Session) -> None:
         raise conflict(NAME_TAKEN) from None
 
 
+class NameOut(BaseModel):
+    name: str
+
+
+@router.get("/raum/{room_id}/rackname")
+def suggest_name(room_id: DbId, user: Reader, db: DbDep) -> NameOut:
+    """Nächster freier Name für ein neues Rack in diesem Raum; nur ein Vorschlag."""
+    maintainer(db, user)
+    room = db.get(InventoryRoom, room_id)
+    if room is None or room.kind not in RACK_RANGES:
+        raise HTTPException(status_code=404, detail="Diesen Technikraum gibt es nicht.")
+    prefix = rack_prefix(db, RACK_RANGES[room.kind])
+    return NameOut(name=format_number(prefix, next_rack_number(db, prefix)))
+
+
 @router.post("/rack")
 def create_rack(request: Request, body: RackIn, user: Reader, db: DbDep) -> dict[str, int]:
     maintainer(db, user)
     lock_racks(db)
     check_area(db, rack_access(db, user), body.area_id)
     _check_room(db, body.room_id)
-    check_position(db, body.position_id)
+    check_department(db, body.department_id)
     row = Rack()
     _fill(row, body, user)
     db.add(row)
@@ -457,7 +482,7 @@ def update_rack(
     moved = body.room_id != row.room_id
     if moved:
         _check_room(db, body.room_id)
-    check_position(db, body.position_id)
+    check_department(db, body.department_id)
     devices = _devices(db, [row.id]).get(row.id, [])
     if body.units < top_units(devices):
         raise conflict(f"In Höheneinheit {ceil(top_units(devices))} sitzt noch ein Gerät.")
@@ -539,7 +564,6 @@ def export_racks(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
             "Geräte",
             "Bereich",
             "Zuständig",
-            "Stelle",
             "Notiz",
         ]
     ]
@@ -555,8 +579,7 @@ def export_racks(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
                 he_number(rack.used),
                 rack.devices,
                 rack.area.name if rack.area else None,
-                (rack.responsible.name or None) if rack.responsible else None,
-                rack.responsible.position if rack.responsible else None,
+                responsible_cell(rack.responsible),
                 rack.note or None,
             ]
         )

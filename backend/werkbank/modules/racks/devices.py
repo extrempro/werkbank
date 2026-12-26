@@ -37,8 +37,17 @@ from werkbank.modules.inventory.models import (
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.ips import HistoryOut, _note
 from werkbank.modules.network.models import NetHost, NetSubnet
+from werkbank.modules.network.responsible import (
+    DepartmentIn,
+    Ref,
+    ResponsibleOut,
+    assign_department,
+    check_department,
+    responsible_cell,
+    responsible_text,
+)
 from werkbank.modules.network.service import plain_text
-from werkbank.modules.network.subnets import Choice, Ref, ResponsibleOut, _like, find_positions
+from werkbank.modules.network.subnets import Choice, _like
 from werkbank.modules.racks import poe as power
 from werkbank.modules.racks.cables import (
     check_no_run,
@@ -61,7 +70,6 @@ from werkbank.modules.racks.common import (
     audit,
     audit_values,
     check_area,
-    check_position,
     conflict,
     forbidden,
     he_number,
@@ -72,7 +80,6 @@ from werkbank.modules.racks.common import (
     lock_racks,
     log,
     maintainer,
-    position_name,
     rack_access,
     refs,
     request_ip,
@@ -155,6 +162,8 @@ class DevicesOut(BaseModel):
     devices: list[DeviceOut]
     areas: list[Ref]
     own_areas: list[Ref]
+    # Zur Auswahl für „Zuständig“
+    departments: list[Ref]
     without_area: bool
     can_create: bool
     can_manage: bool
@@ -254,7 +263,7 @@ def _devices_out(
                 half_depth=row.half_depth,
                 place=place,
                 area=labels.area(row.area_id),
-                responsible=labels.responsible(row.position_id),
+                responsible=labels.responsible(row),
                 maintenance_until=row.maintenance_until,
                 linked=row.hardware_id is not None,
                 hints=view.hints(row, rack.room_id if rack else None),
@@ -280,6 +289,7 @@ def list_devices(user: Reader, db: DbDep) -> DevicesOut:
         devices=_devices_out(db, rows, labels, oids),
         areas=refs(access.areas),
         own_areas=refs(access.choices()),
+        departments=refs(labels.departments),
         without_area=access.may_edit(None),
         can_create=access.any,
         can_manage=access.admin,
@@ -460,12 +470,6 @@ def of_hardware(hardware_id: DbId, user: Reader, db: DbDep) -> LinkedOut | None:
 Search = Annotated[str, Query(max_length=120)]
 
 
-@router.get("/auswahl/stellen")
-def position_choices(user: Reader, db: DbDep, q: Search = "") -> list[Choice]:
-    maintainer(db, user)
-    return find_positions(db, user, q)
-
-
 class HardwareChoice(Choice):
     # Vorgeschlagene Vorlage, wenn das Modell im IT-Bestand zu einer gehört
     model_id: int | None
@@ -584,7 +588,7 @@ def device_values(db: Session, row: RackDevice) -> dict[str, str]:
         "Platz": place_text(db, row),
         "Anschlüsse": text_of(db, row.id),
         "Bereich": area_name(db, row.area_id),
-        "Zuständig": position_name(db, row.position_id),
+        "Zuständig": responsible_text(db, row),
         # Namen von dort sieht nur, wer im IT-Bestand liest
         "IT-Bestand": f"Gerät Nr. {row.hardware_id}" if row.hardware_id else "",
         "Seriennummer": row.serial,
@@ -667,10 +671,9 @@ class PlaceIn(BaseModel):
     side: Side = "vorn"
 
 
-class DeviceBase(BaseModel):
+class DeviceBase(DepartmentIn):
     name: str = Field(min_length=1, max_length=80)
     area_id: DbId | None = None
-    position_id: DbId | None = None
     hardware_id: DbId | None = None
     serial: str = Field(default="", max_length=80)
 
@@ -745,7 +748,7 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
     maintainer(db, user)
     lock_racks(db)
     check_area(db, rack_access(db, user), body.area_id)
-    check_position(db, body.position_id)
+    check_department(db, body.department_id)
     if body.new_model is not None:
         model = RackModel()
         fill_model(db, model, body.new_model)
@@ -766,7 +769,7 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
         side="vorn",
         fields={},
         area_id=body.area_id,
-        position_id=body.position_id,
+        department_id=body.department_id,
     )
     if body.inventory is not None:
         if not user.has_any_role(Role.INVENTORY_EDITOR):
@@ -822,7 +825,7 @@ def update_device(
     row, access = own_device(db, user, device_id)
     if body.area_id != row.area_id:
         check_area(db, access, body.area_id)
-    check_position(db, body.position_id)
+    check_department(db, body.department_id)
     before = device_values(db, row)
     if body.kind != row.kind:
         check_patch_only(db, row.id)
@@ -837,7 +840,7 @@ def update_device(
         row.units = body.units
         row.half_depth = body.half_depth
         row.area_id = body.area_id
-        row.position_id = body.position_id
+        assign_department(row, body.department_id)
         if row.rack_id is not None and row.unit is not None:
             # Größer als vorher? Dann muss der Platz noch reichen
             rack = db.get_one(Rack, row.rack_id)
@@ -1097,7 +1100,6 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "Anschlüsse mit PoE (braucht)",
             "Bereich",
             "Zuständig",
-            "Stelle",
             "Seriennummer",
             "Firmware",
             "Wartung bis",
@@ -1127,8 +1129,7 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 item.poe_gives or None,
                 item.poe_needs or None,
                 item.area.name if item.area else None,
-                (item.responsible.name or None) if item.responsible else None,
-                item.responsible.position if item.responsible else None,
+                responsible_cell(item.responsible),
                 (hardware.serial if hardware else row.serial) or None,
                 row.firmware or None,
                 row.maintenance_until,

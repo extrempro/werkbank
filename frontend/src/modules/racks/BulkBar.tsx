@@ -5,14 +5,11 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import type { FeedbackMessage } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { ListChoice } from "../../components/ListChoice";
-import { PositionField } from "../network/SubnetForms";
-import type { ChoiceItem } from "../network/subnetsApi";
 import {
   applyDeviceBulk,
   applyRackBulk,
   previewDeviceBulk,
   previewRackBulk,
-  searchPositions,
   type DeviceBulk,
   type RackBulk,
   type Rights,
@@ -21,7 +18,7 @@ import { geraete, racks } from "./parts";
 
 /** Entfernen ist eine eigene Möglichkeit, damit ein leeres Feld nie etwas löscht. */
 type BulkField =
-  "" | "bereich" | "zustaendig" | "wartung" | "bereich-leer" | "zustaendig-leer" | "wartung-leer";
+  "" | "bereich" | "abteilung" | "wartung" | "bereich-leer" | "abteilung-leer" | "wartung-leer";
 
 const KINDS = {
   rack: {
@@ -62,14 +59,14 @@ export function BulkBar({
   const [open, setOpen] = useState(false);
   const [field, setField] = useState<BulkField>("");
   const [area, setArea] = useState("");
-  const [position, setPosition] = useState<ChoiceItem | null>(null);
+  const [department, setDepartment] = useState("");
   const [until, setUntil] = useState("");
   const [ask, confirmDialog] = useConfirm();
   const hasAreas = rights.areas.length > 0;
   const choose = (next: BulkField) => {
     setField(next);
     setArea("");
-    setPosition(null);
+    setDepartment("");
     setUntil("");
   };
   const close = () => {
@@ -94,10 +91,10 @@ export function BulkBar({
   const bodies: Record<BulkField, DeviceBulk | null> = {
     "": null,
     bereich: area ? { ids, action: "bereich", value: Number(area) } : null,
-    zustaendig: position ? { ids, action: "zustaendig", value: position.id } : null,
+    abteilung: department ? { ids, action: "abteilung", value: Number(department) } : null,
     wartung: until ? { ids, action: "wartung", until } : null,
     "bereich-leer": { ids, action: "bereich", value: null },
-    "zustaendig-leer": { ids, action: "zustaendig", value: null },
+    "abteilung-leer": { ids, action: "abteilung", value: null },
     "wartung-leer": { ids, action: "wartung", until: null },
   };
   const count = noun(selection.count);
@@ -163,12 +160,14 @@ export function BulkBar({
               >
                 <option value="">bitte wählen</option>
                 {hasAreas && <option value="bereich">Bereich</option>}
-                <option value="zustaendig">Zuständig</option>
+                {rights.departments.length > 0 && (
+                  <option value="abteilung">Zuständige Abteilung</option>
+                )}
                 {kind === "geraet" && <option value="wartung">Wartung bis</option>}
                 {hasAreas && rights.without_area && (
                   <option value="bereich-leer">Aus dem Bereich nehmen</option>
                 )}
-                <option value="zustaendig-leer">Zuständige austragen</option>
+                <option value="abteilung-leer">Zuständige austragen</option>
                 {kind === "geraet" && <option value="wartung-leer">Wartung bis entfernen</option>}
               </select>
             )}
@@ -182,12 +181,13 @@ export function BulkBar({
               onChange={setArea}
             />
           )}
-          {field === "zustaendig" && (
-            <PositionField
-              label="Neue zuständige Stelle"
-              search={searchPositions}
-              value={position}
-              onChange={setPosition}
+          {field === "abteilung" && (
+            <ListChoice
+              label="Neue zuständige Abteilung"
+              unit="Abteilungen"
+              options={rights.departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+              value={department}
+              onChange={setDepartment}
             />
           )}
           {field === "wartung" && (

@@ -30,7 +30,8 @@ import {
 } from "./api";
 import { DeviceCreateForm, type Preset } from "./DeviceCreateForm";
 import { heText, visibleFrom } from "./layout";
-import { racks, Responsible, roomLabel, roomPlace } from "./parts";
+import { Responsible } from "../network/Responsible";
+import { racks, roomLabel, roomPlace } from "./parts";
 import { DragLabel, RackDrawing } from "./RackDrawing";
 import { useDeviceMove } from "./deviceMove";
 import { RackForm } from "./RackForm";

@@ -130,6 +130,13 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
+  // Zuständige Abteilung aus den Stammdaten; beim Wiederholen gibt es sie schon (409)
+  const department = `Abteilung ${tag}`;
+  await page.request.post("/api/inventory/departments", {
+    data: { name: department },
+    headers,
+  });
+
   // Rack anlegen
   await loginAs(page, MANAGE, "Rita Rack");
   await page.goto("/");
@@ -146,7 +153,21 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
     await roomSearch.fill(room);
     await rackForm.getByRole("option", { name: new RegExp(room) }).click();
   }
+  // Vorschlag: Präfix und nächste freie Nummer, frei änderbar
+  await expect(rackForm.getByLabel(/^Name/)).toHaveValue(/\d{3,}$/);
   await rackForm.getByLabel(/^Name/).fill(`R ${tag}`);
+  const departmentCard = rackForm.getByRole("radio", {
+    name: department,
+    exact: true,
+  });
+  if (await departmentCard.count()) {
+    await departmentCard.check();
+  } else {
+    await rackForm.getByPlaceholder("Name der Abteilung …").fill(department);
+    await rackForm
+      .getByRole("option", { name: department, exact: true })
+      .click();
+  }
   await rackForm.getByLabel(/^Höheneinheiten/).fill("12");
   await expectNoA11yViolations(page);
   await expectControlsApart(page);

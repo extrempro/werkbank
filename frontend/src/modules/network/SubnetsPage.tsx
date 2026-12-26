@@ -1,3 +1,4 @@
+import { Responsible, responsibleGroup, responsibleWords } from "./Responsible";
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
@@ -10,7 +11,6 @@ import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
-import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import {
@@ -35,7 +35,6 @@ import {
   PlaceFields,
   placementOf,
   placeOf,
-  PositionField,
   SubnetForm,
   type PlaceOptions,
 } from "./SubnetForms";
@@ -50,7 +49,6 @@ import {
   searchAddresses,
   subnetPath,
   type AddressHit,
-  type ChoiceItem,
   type PublicBlock,
   type Subnet,
   type SubnetBulk,
@@ -72,7 +70,7 @@ const GROUPS: GroupOption<Group>[] = [
   { key: "keine", label: "nicht gruppieren" },
   { key: "standort", label: "nach Standort" },
   { key: "bereich", label: "nach Bereich" },
-  { key: "zustaendig", label: "nach Zuständigen" },
+  { key: "zustaendig", label: "nach Abteilung" },
   { key: "art", label: "nach intern und öffentlich" },
 ];
 const STEP = 200;
@@ -150,7 +148,7 @@ function AddressHits({ hits }: { hits: AddressHit[] }) {
 
 /** Entfernen ist eine eigene Möglichkeit, damit ein leeres Feld nie etwas löscht. */
 type BulkField = "" | SetField | `${SetField}-leer`;
-type SetField = "bereich" | "standort" | "zustaendig";
+type SetField = "bereich" | "standort" | "abteilung";
 
 /** IT-Bestand › Netz › IP-Adressen: interne Netze und öffentliche Blöcke in einer Liste. */
 export function SubnetsPage() {
@@ -171,7 +169,6 @@ export function SubnetsPage() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkField, setBulkField] = useState<BulkField>("");
   const [bulkValue, setBulkValue] = useState("");
-  const [bulkPosition, setBulkPosition] = useState<ChoiceItem | null>(null);
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
   const sortGroup = useSortGroup<Sort, Group>({
@@ -250,8 +247,7 @@ export function SubnetsPage() {
       return row.subnet.area?.name ?? "Ohne Bereich";
     }
     if (group === "zustaendig") {
-      const who = row.subnet.responsible;
-      return who ? who.name || who.position : "Niemand zuständig";
+      return responsibleGroup(row.subnet.responsible);
     }
     return "";
   };
@@ -278,8 +274,7 @@ export function SubnetsPage() {
             row.subnet?.note ?? "",
             row.subnet?.site?.name ?? "",
             row.subnet?.area?.name ?? "",
-            row.subnet?.responsible?.name ?? "",
-            row.subnet?.responsible?.position ?? "",
+            ...responsibleWords(row.subnet?.responsible ?? null),
             row.block?.provider ?? "",
           ].some((value) => text(value).includes(needle))),
     )
@@ -322,7 +317,6 @@ export function SubnetsPage() {
     setBulkOpen(false);
     setBulkField("");
     setBulkValue("");
-    setBulkPosition(null);
   };
   const bulkActions = {
     preview: previewSubnetBulk,
@@ -338,8 +332,7 @@ export function SubnetsPage() {
     failText: "Die Netze ließen sich nicht ändern.",
   };
   const bulk = useBulkRun<SubnetBulk>({ ...bulkActions, ask });
-  const chosenValue =
-    bulkField === "zustaendig" ? (bulkPosition?.id ?? null) : bulkValue ? Number(bulkValue) : null;
+  const chosenValue = bulkValue ? Number(bulkValue) : null;
   const bulkBody: SubnetBulk | null = bulkField.endsWith("-leer")
     ? { ids: selection.ids, action: bulkField.slice(0, -5) as SetField, value: null }
     : bulkField !== "" && chosenValue !== null
@@ -348,6 +341,7 @@ export function SubnetsPage() {
 
   const options: PlaceOptions = {
     ownAreas: data?.own_areas ?? [],
+    departments: data?.departments ?? [],
     withoutArea: data?.without_area ?? false,
     sites: data?.sites ?? [],
   };
@@ -579,23 +573,7 @@ export function SubnetsPage() {
                             {area && <div className="cell-sub">Bereich {area}</div>}
                           </td>
                           <td data-label="Zuständig">
-                            {!subnet?.responsible ? (
-                              <span className="budget-muted">–</span>
-                            ) : subnet.responsible.name ? (
-                              <>
-                                <PersonName
-                                  name={subnet.responsible.name}
-                                  oid={subnet.responsible.oid}
-                                  link={false}
-                                />
-                                <div className="cell-sub">{subnet.responsible.position}</div>
-                              </>
-                            ) : (
-                              <>
-                                <span className="budget-muted">unbesetzt</span>
-                                <div className="cell-sub">{subnet.responsible.position}</div>
-                              </>
-                            )}
+                            <Responsible value={subnet?.responsible ?? null} />
                           </td>
                           <td data-label="Vergeben">{usageText(row)}</td>
                           <td data-label="Hinweise">
@@ -671,18 +649,19 @@ export function SubnetsPage() {
                 onChange={(event) => {
                   setBulkField(event.target.value as BulkField);
                   setBulkValue("");
-                  setBulkPosition(null);
                 }}
               >
                 <option value="">bitte wählen</option>
                 {hasAreas && <option value="bereich">Bereich</option>}
                 <option value="standort">Standort</option>
-                <option value="zustaendig">Zuständig</option>
+                {data.departments.length > 0 && (
+                  <option value="abteilung">Zuständige Abteilung</option>
+                )}
                 {hasAreas && data.without_area && (
                   <option value="bereich-leer">Aus dem Bereich nehmen</option>
                 )}
                 <option value="standort-leer">Standort entfernen</option>
-                <option value="zustaendig-leer">Zuständige austragen</option>
+                <option value="abteilung-leer">Zuständige austragen</option>
               </select>
             )}
           </Field>
@@ -704,11 +683,13 @@ export function SubnetsPage() {
               onChange={setBulkValue}
             />
           )}
-          {bulkField === "zustaendig" && (
-            <PositionField
-              label="Neue zuständige Stelle"
-              value={bulkPosition}
-              onChange={setBulkPosition}
+          {bulkField === "abteilung" && (
+            <ListChoice
+              label="Neue zuständige Abteilung"
+              unit="Abteilungen"
+              options={data.departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+              value={bulkValue}
+              onChange={setBulkValue}
             />
           )}
         </BulkDialog>

@@ -33,14 +33,13 @@ from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.network.areas import NetAccess, access_of
 from werkbank.modules.network.ips import HistoryChange, HistoryOut
 from werkbank.modules.network.models import NetArea
-from werkbank.modules.network.subnets import (
-    INVENTORY_ROLES,
-    READ_ROLES,
+from werkbank.modules.network.responsible import (
     Ref,
     ResponsibleOut,
-    _person_text,
-    _position_text,
+    department_names,
+    responsible_out,
 )
+from werkbank.modules.network.subnets import INVENTORY_ROLES, READ_ROLES
 from werkbank.modules.racks.models import UNITS_MAX, Rack, RackDevice, RackHistory
 
 MODULE = "racks"
@@ -125,15 +124,6 @@ def check_area(db: Session, access: NetAccess, area_id: int | None) -> None:
         raise forbidden("Der Eintrag")
 
 
-def check_position(db: Session, position_id: int | None) -> None:
-    # Festhalten, damit die Stelle nicht gleichzeitig gelöscht wird
-    if (
-        position_id is not None
-        and db.get(InventoryPosition, position_id, with_for_update=KEEP) is None
-    ):
-        raise invalid("Diese Stelle gibt es nicht.")
-
-
 # --- Räume ------------------------------------------------------------------------------------
 
 
@@ -199,34 +189,32 @@ def room_refs(db: Session) -> dict[int, RoomRef]:
 
 @dataclass
 class Labels:
-    """Namen zu Bereich und Stelle, und was die lesende Person darf."""
+    """Namen zu Bereich und Abteilung, und was die lesende Person darf."""
 
     access: NetAccess
     inventory: bool
+    departments: dict[int, str]
+    # Nur für ältere Einträge ohne Abteilung
     positions: dict[int, InventoryPosition]
 
     def area(self, area_id: int | None) -> Ref | None:
         name = self.access.areas.get(area_id or 0)
         return Ref(id=area_id, name=name) if area_id is not None and name else None
 
-    def responsible(self, position_id: int | None) -> ResponsibleOut | None:
-        row = self.positions.get(position_id or 0)
-        if row is None:
-            return None
-        return ResponsibleOut(
-            position_id=row.id,
-            position=_position_text(row),
-            name=_person_text(row, self.inventory),
-            oid=row.person_oid,
-            link=f"/bestand/stellen/{row.id}" if self.inventory else None,
-        )
+    def responsible(self, row: Rack | RackDevice) -> ResponsibleOut | None:
+        return responsible_out(row, self.departments, self.positions, self.inventory)
 
 
 def labels_for(db: Session, user: CurrentUser) -> Labels:
-    used = select(Rack.position_id).union(select(RackDevice.position_id))
+    used = (
+        select(Rack.position_id)
+        .where(Rack.department_id.is_(None))
+        .union(select(RackDevice.position_id).where(RackDevice.department_id.is_(None)))
+    )
     return Labels(
         access=rack_access(db, user),
         inventory=user.has_any_role(*INVENTORY_ROLES),
+        departments=department_names(db),
         positions={
             row.id: row
             for row in db.scalars(select(InventoryPosition).where(InventoryPosition.id.in_(used)))
@@ -237,11 +225,6 @@ def labels_for(db: Session, user: CurrentUser) -> Labels:
 def area_name(db: Session, area_id: int | None) -> str:
     row = db.get(NetArea, area_id) if area_id else None
     return row.name if row else ""
-
-
-def position_name(db: Session, position_id: int | None) -> str:
-    row = db.get(InventoryPosition, position_id) if position_id else None
-    return _position_text(row) if row else ""
 
 
 # --- Verlauf und Protokoll --------------------------------------------------------------------

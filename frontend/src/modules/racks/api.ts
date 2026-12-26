@@ -58,6 +58,8 @@ export interface Rack extends Entry {
 export interface Rights {
   areas: Ref[];
   own_areas: Ref[];
+  /** Zur Auswahl für „Zuständig“ */
+  departments: Ref[];
   without_area: boolean;
   can_create: boolean;
   can_manage: boolean;
@@ -359,8 +361,12 @@ export interface RackInput {
   units: number;
   note: string;
   area_id: number | null;
-  position_id: number | null;
+  department_id: number | null;
 }
+
+/** Nächster freier Name für ein neues Rack in diesem Raum */
+export const suggestRackName = (room: number) =>
+  getJson<{ name: string }>(`${BASE}/raum/${room}/rackname`);
 
 export interface PlaceInput {
   rack_id: number;
@@ -380,7 +386,7 @@ export interface ModelInput {
 interface DeviceBase {
   name: string;
   area_id: number | null;
-  position_id: number | null;
+  department_id: number | null;
   hardware_id: number | null;
   serial: string;
 }
@@ -449,7 +455,7 @@ export const exportRacks = (ids: number[] | null) =>
 
 export interface RackBulk {
   ids: number[];
-  action: "bereich" | "zustaendig" | "loeschen";
+  action: "bereich" | "abteilung" | "loeschen";
   value: number | null;
 }
 
@@ -490,7 +496,7 @@ export const fetchRackOfHardware = (id: number) =>
 
 export interface DeviceBulk {
   ids: number[];
-  action: "bereich" | "zustaendig" | "wartung" | "ausbauen" | "loeschen";
+  action: "bereich" | "abteilung" | "wartung" | "ausbauen" | "loeschen";
   value?: number | null;
   until?: string | null;
 }
@@ -567,7 +573,6 @@ function choices<T extends ChoiceItem>(kind: "stellen" | "hardware" | "adressen"
   };
 }
 
-export const searchPositions = choices("stellen");
 export const searchHardware = choices<HardwareItem>("hardware");
 export const searchAddresses = choices("adressen");
 export const fetchInventoryKinds = () => getJson<Ref[]>(`${BASE}/auswahl/bestand-arten`);

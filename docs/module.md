@@ -39,7 +39,7 @@ Nicht jedes Modul hat alle Dateien. In größeren Modulen heißen Schnittstellen
 | `licensing` | Lizenzverwaltung: Lizenzen je Stelle planen und mit den Gruppen in Entra vergleichen (nur lesend). | `models.py`, `deviations.py`, `accounts.py`, `sync.py` | `budget`, `inventory`, `m365_config`, `software`, `tenant` |
 | `m365_config` | Einstellungen des Microsoft-365-Tenants abrufen, Änderungen erkennen, mit Soll-Werten vergleichen. | `collector.py`, `normalize.py`, `versioning.py` | – |
 | `monitoring` | IT-Monitoring. Eigene Ordner für `fortigate`, `netbird` und `zabbix`; direkt im Modul liegt der DNS-Abgleich. | `dns_check.py`, `compare.py` | `budget`, `inventory`, `network`, `tools` |
-| `network` | Netz im IT-Bestand: DNS-Zonen, öffentliche IP-Adressen, interne Netze und die Bereiche, die regeln, wer was pflegt. | `models.py`, `api.py`, `ips.py`, `subnets.py`, `areas.py` | `budget`, `inventory`, `monitoring`, `racks`, `responsibilities`, `software`, `tools` |
+| `network` | Netz im IT-Bestand: DNS-Zonen, öffentliche IP-Adressen, interne Netze und die Bereiche, die regeln, wer was pflegt. | `models.py`, `api.py`, `ips.py`, `subnets.py`, `responsible.py`, `areas.py` | `budget`, `inventory`, `monitoring`, `racks`, `responsibilities`, `software`, `tools` |
 | `people` | Profilseite einer Person. | `api.py` | `inventory` |
 | `projects` | IT-Projekte: Projekte mit Budget, Team, Zeitplan, Jour Fixe und Aufgaben. | `access.py`, `api.py`, `schedule_api.py` | `budget`, `inventory` |
 | `racks` | Racks, Geräte darin, Anschlüsse, Kabel und Strecken. | `models.py`, `common.py`, `racks.py`, `devices.py`, `cables.py`, `runs.py` | `inventory`, `network` |

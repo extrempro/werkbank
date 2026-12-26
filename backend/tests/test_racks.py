@@ -19,11 +19,13 @@ from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.db import get_sessionmaker
 from werkbank.modules.inventory.models import (
     InventoryCity,
+    InventoryDepartment,
     InventoryEvent,
     InventoryFloor,
     InventoryFloorPlan,
     InventoryHardware,
     InventoryKind,
+    InventoryNumberRange,
     InventoryPosition,
     InventoryRoom,
     InventorySection,
@@ -51,6 +53,7 @@ EDITOR = ["Racks.Reader", "Racks.Editor"]
 ADMIN = ["Racks.Reader", "Racks.Editor", "Racks.Admin"]
 STOCK = ["Bestand.Reader", "Bestand.Editor"]
 PREFIX = "RACKTEST"
+RACK_KEYS = ("rack_server", "rack_verteiler")
 
 
 # --- ohne Datenbank -------------------------------------------------------------------------
@@ -127,6 +130,8 @@ def _clean(db: Session) -> None:
         db.execute(delete(InventorySite).where(InventorySite.city_id == city.id))
         db.delete(city)
     db.execute(delete(InventoryKind).where(InventoryKind.name == PREFIX))
+    db.execute(delete(InventoryDepartment).where(InventoryDepartment.name.like(f"{PREFIX}%")))
+    db.execute(delete(InventoryNumberRange).where(InventoryNumberRange.key.in_(RACK_KEYS)))
     db.commit()
 
 
@@ -243,7 +248,7 @@ def test_who_may_what(world: World) -> None:
         ("put", f"/anschluesse/{port}", {"label": "x"}),
         ("delete", f"/geraete/{device}", None),
         ("post", "/modelle", model_body),
-        ("get", "/auswahl/stellen?q=ab", None),
+        ("get", "/raum/1/rackname", None),
         ("get", "/auswahl/hardware?q=ab", None),
         ("get", "/auswahl/adressen?q=ab", None),
         ("post", "/bulk/preview", {"ids": [rack], "action": "loeschen"}),
@@ -707,9 +712,13 @@ def test_floor_plan_without_people(world: World) -> None:
 def test_bulk_export_and_positions(world: World) -> None:
     old, new = world.position("ALT"), world.position("NEU")
     world.login(ADMIN)
-    empty = world.rack("LEER", position_id=old)
+    empty = world.rack("LEER")
     full = world.rack("VOLL")
-    device = world.device("SRV-1", position_id=old, place={"rack_id": full, "unit": 1})
+    device = world.device("SRV-1", place={"rack_id": full, "unit": 1})
+    # Ältere Einträge: Vor 0.337 war eine Stelle zuständig
+    world.db.get_one(Rack, empty).position_id = old
+    world.db.get_one(RackDevice, device).position_id = old
+    world.db.commit()
     panel = world.device("PF-1", "patchfeld")
     # Namen ohne Konto sieht nur, wer im Bestand liest
     assert "Ina B." not in str(world.send("get", "/geraete"))
@@ -803,3 +812,69 @@ def test_address_number_is_not_guessable(world: World) -> None:
     world.send("put", f"/geraete/{device}/infos", {"firmware": "1"})
     world.db.expire_all()
     assert world.db.get_one(RackDevice, device).host_id == host.id
+
+
+@pytest.mark.db
+def test_department_is_responsible(world: World) -> None:
+    one, two = (InventoryDepartment(name=f"{PREFIX} {name}") for name in ("A", "B"))
+    world.db.add_all([one, two])
+    world.db.commit()
+    ids = (one.id, two.id)
+    world.login(EDITOR)
+    rack = world.rack(department_id=ids[0])
+    device = world.device("SRV-1", department_id=ids[0], place={"rack_id": rack, "unit": 1})
+    listed = world.send("get", "")
+    assert listed["racks"][0]["responsible"]["department"]["name"] == f"{PREFIX} A"
+    assert {"id": ids[1], "name": f"{PREFIX} B"} in listed["departments"]
+    assert f"{PREFIX} A" in sheet_rows(world.send("post", "/export", {"ids": None}))[1]
+    bulk = {"ids": [device], "action": "abteilung", "value": ids[1]}
+    preview = world.send("post", "/geraete/bulk/preview", bulk)["samples"][0]
+    assert (preview["before"], preview["after"]) == (f"{PREFIX} A", f"{PREFIX} B")
+    assert world.send("post", "/geraete/bulk/apply", bulk)["affected"] == 1
+    assert world.send("post", "/geraete/bulk/apply", {**bulk, "value": None})["affected"] == 1
+    assert world.send("get", "/geraete")["devices"][0]["responsible"] is None
+    body = {"room_id": world.rooms["Server"], "name": "X", "units": 1}
+    world.send("post", "/rack", {**body, "department_id": 2_000_000_000}, 422)
+    # Eine vor dem Update geöffnete Seite nimmt die Abteilung nicht unbemerkt heraus
+    old = world.send("put", f"/rack/{rack}", {**body, "position_id": None}, 422)
+    assert "neu" in str(old)
+    world.send("post", "/geraete/bulk/preview", {**bulk, "action": "zustaendig"}, 422)
+    # Gleicher Name in anderer Schreibweise: Hinweis statt Fehler
+    world.login(STOCK, oid="rack-bestand")
+    name = {"name": f"{PREFIX} Straße"}
+    world.send("post", "/api/inventory/departments", name, 201)
+    world.send("post", "/api/inventory/departments", name, 409)
+
+
+@pytest.mark.db
+def test_suggested_rack_names(world: World) -> None:
+    def names() -> list[str]:
+        return [
+            world.send("get", f"/raum/{world.rooms[room]}/rackname")["name"]
+            for room in ("Server", "Verteiler")
+        ]
+
+    world.login([*EDITOR, *STOCK])
+    assert names() == ["rack-001", "rack-001"]
+    for key, prefix in zip(RACK_KEYS, ("s_", "v%"), strict=True):
+        ranges = f"/api/inventory/number-ranges/{key}"
+        if prefix == "v%":
+            world.send("put", ranges, {"prefix": prefix}, 422)
+            prefix = "v-"
+        world.send("put", ranges, {"prefix": prefix})
+    world.send("put", "/api/inventory/number-ranges/rack_server", {"prefix": "r1"}, 422)
+    assert names() == ["s_001", "v-001"]
+    # Die Nummer zählt über alle Räume und folgt auf die höchste; „_“ ist kein Platzhalter
+    for name, room in (("S_004", "Server"), ("s_7", "Verteiler"), ("sx099", "Server")):
+        world.rack(name, room)
+    for name in ("s_20261226", "s_12b", "A1"):
+        world.rack(name)
+    assert names() == ["s_008", "v-001"]
+    world.rack(names()[0])
+    assert names()[0] == "s_009"
+    shown = {row["key"]: row for row in world.send("get", "/api/inventory/number-ranges")}
+    assert shown["rack_server"]["next_number"] == "s_009"
+    # Nur ein Vorschlag für Technikräume und für die, die Racks anlegen dürfen
+    world.send("get", f"/raum/{world.rooms['Büro']}/rackname", None, 404)
+    world.login(READER, oid="rack-leser")
+    world.send("get", f"/raum/{world.rooms['Server']}/rackname", None, 403)

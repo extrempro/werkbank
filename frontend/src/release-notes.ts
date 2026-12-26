@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.337.0",
+    date: "2026-12-26",
+    summary:
+      "Zuständig für Netze, Racks und Geräte ist eine Abteilung, und Racks bekommen einen Namen vorgeschlagen.",
+    sections: [
+      {
+        area: "IT-Bestand › Netz und Racks",
+        entries: [
+          "Bei Netzen, Racks und Geräten wählst du unter „Zuständig“ jetzt eine Abteilung statt einer Stelle. Wer etwas ändern darf, regeln weiter die Bereiche.",
+          "Die Abteilung ist aus der bisherigen Stelle übernommen, der Wechsel steht im Verlauf. Hatte die Stelle keine Abteilung, bleibt sie stehen, bis du eine wählst.",
+          "Legst du ein Rack an, steht der nächste freie Name schon im Feld. Du kannst ihn ändern, vorhandene Racks behalten ihren Namen.",
+          "Wie die Namen anfangen, stellst du in den Stammdaten unter „Nummernkreise“ ein: einmal für Serverräume, einmal für Etagenverteiler.",
+        ],
+        images: [
+          {
+            file: "0.337.0-rack-vorher.webp",
+            label: "Vorher",
+            alt: "Fenster „Rack anlegen“ mit leerem Namen und der Suche nach einer zuständigen Stelle",
+          },
+          {
+            file: "0.337.0-rack-nachher.webp",
+            label: "Nachher",
+            alt: "Fenster „Rack anlegen“ mit vorgeschlagenem Namen und Karten für die zuständige Abteilung",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.336.0",
     date: "2026-12-26",
     summary: "Übernimm Netze, DNS-Zonen, Racks und Kabel mit CSV-Dateien aus NetBox.",

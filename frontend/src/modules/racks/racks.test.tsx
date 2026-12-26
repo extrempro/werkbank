@@ -25,6 +25,7 @@ import { ModelsPage } from "./ModelsPage";
 import { heOf } from "./parts";
 import { groupPoe, numbersText, numbersValid, poeSummary } from "./poe";
 import { portInput, portProblems, portRows } from "./PortRows";
+import { DepartmentField } from "../network/Responsible";
 import { RacksPage } from "./RacksPage";
 import { RoomPage } from "./RoomPage";
 
@@ -44,10 +45,10 @@ const closet: TechRoom = { ...room, id: 6, name: "1.02", kind: "verteiler", floo
 const entry = {
   area,
   responsible: {
-    position_id: 3,
-    position: "4711 Technik",
-    name: "Tom Muster",
-    oid: "test:tom",
+    department: { id: 3, name: "Abteilung A" },
+    position: "",
+    name: "",
+    oid: null,
     link: null,
   },
   can_edit: true,
@@ -91,6 +92,10 @@ const panel: Mounted = {
 const rights = {
   areas: [area],
   own_areas: [area],
+  departments: [
+    { id: 3, name: "Abteilung A" },
+    { id: 4, name: "Abteilung B" },
+  ],
   without_area: false,
   can_create: true,
   can_manage: false,
@@ -455,8 +460,64 @@ describe("Racks", () => {
       units: 42,
       note: "",
       area_id: 1,
-      position_id: null,
+      department_id: null,
     });
+  });
+
+  it("schlägt den nächsten Namen je Raum vor, überschreibt aber keine Eingabe", async () => {
+    window.history.replaceState(null, "", "/bestand/racks?auswahl=neu");
+    const calls = serve({
+      "GET /api/racks": racksData,
+      "GET /api/racks/raum/5/rackname": { name: "rack-007" },
+      "GET /api/racks/raum/6/rackname": { name: "rv-002" },
+      "POST /api/racks/rack": { id: 13 },
+    });
+    render(<RacksPage />);
+    const dialog = await screen.findByRole("dialog");
+    const name = within(dialog).getByLabelText(/^Name/);
+    fireEvent.click(within(dialog).getByRole("radio", { name: /0\.01/ }));
+    await waitFor(() => expect(name).toHaveValue("rack-007"));
+    fireEvent.click(within(dialog).getByRole("radio", { name: /1\.02/ }));
+    await waitFor(() => expect(name).toHaveValue("rv-002"));
+    fireEvent.change(name, { target: { value: "Eigener" } });
+    fireEvent.click(within(dialog).getByRole("radio", { name: /0\.01/ }));
+    await waitFor(() => expect(calls.filter((call) => /rackname/.test(call.path))).toHaveLength(3));
+    expect(name).toHaveValue("Eigener");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Abteilung B" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rack anlegen" }));
+    await waitFor(() => expect(sent(calls, "POST")).toBeDefined());
+    expect(sent(calls, "POST")?.body).toMatchObject({ name: "Eigener", department_id: 4 });
+  });
+
+  it("zeigt ältere Einträge mit ihrer Stelle, bis eine Abteilung gewählt ist", async () => {
+    window.history.replaceState(null, "", "/bestand/racks");
+    const old = {
+      department: null,
+      position: "4711 Technik",
+      name: "Tom Muster",
+      oid: "test:tom",
+      link: null,
+    };
+    serve({
+      "GET /api/racks": { ...racksData, racks: [{ ...rack, responsible: old }] },
+      "GET /api/racks/raum/5": {
+        ...roomData,
+        racks: [{ rack: { ...rack, responsible: old }, devices: [] }],
+      },
+    });
+    const { unmount } = render(<RacksPage />);
+    expect(await screen.findByText("Tom Muster")).toBeInTheDocument();
+    expect(screen.getByText(/Stelle 4711 Technik/)).toBeInTheDocument();
+    unmount();
+    render(
+      <DepartmentField
+        value=""
+        departments={rights.departments}
+        former={old}
+        onChange={() => undefined}
+      />,
+    );
+    expect(screen.getByText(/Eine Abteilung löst sie ab/)).toBeInTheDocument();
   });
 });
 
