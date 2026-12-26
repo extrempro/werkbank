@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **Dokumentation:** neuer Wegweiser durch den Code (`docs/module.md`: Module, wichtigste Dateien, Abhängigkeiten); Repository-Struktur in der Spec und Voraussetzungen in `CONTRIBUTING.md` (Python 3.14, Node.js 26) auf dem heutigen Stand.
+- Arbeitsregeln: Funktionen über 80 Zeilen aufteilen oder begründen.
+
 ## [0.332.0] – 2026-12-26
 
 ### Hinzugefügt

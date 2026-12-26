@@ -22,7 +22,7 @@ die jeder lesen darf: keine Hostnamen, IP-Adressen, Tenant-IDs, Zugangsdaten, Fi
 
 ## Grundlagen
 
-- Nachweise und Doku in `docs/`: `spec.md` (Spezifikation), `design.md` (Gestaltung), `security/asvs-l2.md` (ASVS 5.0 L2), `a11y-wcag22.md` (WCAG 2.2 AA), `usability-iso9241.md`, `datenschutz.md`, `berechtigungen.md` (Rechte bei anderen Systemen, Schutzbedarf hoch), `inbetriebnahme.md`, `repo-setup.md`, `entscheidungen.md` (technische Entscheidungen, neueste oben).
+- Nachweise und Doku in `docs/`: `spec.md` (Spezifikation), `design.md` (Gestaltung), `security/asvs-l2.md` (ASVS 5.0 L2), `a11y-wcag22.md` (WCAG 2.2 AA), `usability-iso9241.md`, `datenschutz.md`, `berechtigungen.md` (Rechte bei anderen Systemen, Schutzbedarf hoch), `inbetriebnahme.md`, `repo-setup.md`, `entscheidungen.md` (technische Entscheidungen, neueste oben), `module.md` (Wegweiser: Module, wichtigste Dateien, Abhängigkeiten; bei neuen Modulen ergänzen).
 - Fachliche Grundlage ist [`docs/spec.md`](docs/spec.md). Weicht eine Anforderung davon ab oder fehlt etwas: fragen und die Spec mit anpassen.
 - Oberfläche und Texte auf Deutsch.
 - Designrichtlinie: [`docs/design.md`](docs/design.md). Gemeinsame Komponenten liegen in `frontend/src/components`, gemeinsame Gestaltung in `frontend/src/styles.css`; dort wiederverwenden oder neu anlegen, nicht je Seite nachbauen.
@@ -36,6 +36,7 @@ die jeder lesen darf: keine Hostnamen, IP-Adressen, Tenant-IDs, Zugangsdaten, Fi
 - **Anrede:** In der Oberfläche, in den Neuigkeiten und im Handbuch immer „du“, auch für Betriebsrat und Geschäftsführung.
 - **Backend:** Python 3.14+, FastAPI, SQLAlchemy 2, Alembic, Pydantic. ruff und mypy müssen fehlerfrei sein.
 - **Frontend:** React, Vite, TypeScript (strict). eslint und prettier müssen fehlerfrei sein.
+- **Lesbarkeit:** Funktionen über 80 Zeilen in benannte Teilschritte aufteilen oder in einem Kommentar kurz begründen, warum sie zusammenbleiben. Bei React-Komponenten zählt der Teil vor dem `return`. Gilt für neue und für wesentlich geänderte Funktionen; ältere nicht nebenbei umbauen. In sicherheitskritischen Pfaden und bei Rechteprüfungen im Zweifel begründen statt aufteilen; Aufteilen ändert nie das Verhalten. Kommentare erklären das Warum, nicht das Was.
 - **Frameworks und Pakete aktuell halten, wenn möglich:**
   - Neue Abhängigkeiten in der aktuellen stabilen Version einbinden (keine Alpha-, Beta- oder RC-Versionen). Wie bei Dependabot: Eine Version muss mindestens 7 Tage alt sein (Schutz vor kompromittierten Releases).
   - Vorher prüfen: Wird das Paket gepflegt? Passt die Lizenz zu MIT? Gibt es offene Sicherheitsmeldungen? Geht es auch ohne neues Paket? Wenige Abhängigkeiten sind besser als viele.

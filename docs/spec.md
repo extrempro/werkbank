@@ -1430,30 +1430,38 @@ Handy (ab 360 px), Tablet, Desktop. Aktuelle Versionen von Edge, Chrome, Firefox
 werkbank/
 ├── backend/
 │   ├── Dockerfile              # Build aus dem ausgecheckten Repository
-│   ├── werkbank/core/          # Anmeldung, Sitzungen, Rechte, Audit, Aufgaben, Profilbild
-│   ├── werkbank/modules/
-│   │   ├── m365_config/
-│   │   └── evergreen/
-│   ├── werkbank/worker/
+│   ├── werkbank/main.py        # setzt die Anwendung zusammen
+│   ├── werkbank/core/          # Anmeldung, Rechte, Audit, Suche, Aufgaben, Benachrichtigungen, Excel
+│   ├── werkbank/modules/       # ein Ordner je Fachbereich, siehe module.md
+│   ├── werkbank/worker/        # regelmäßige Abrufe und lange Aufträge
+│   ├── werkbank/backup/        # Datensicherung
 │   ├── migrations/
 │   └── tests/
 ├── frontend/
 │   ├── src/components/         # Layout, gemeinsame Komponenten
 │   ├── src/pages/              # Start, Konto, Neuigkeiten, Audit-Log, Verwaltung
-│   ├── src/modules/            # m365, evergreen
+│   ├── src/modules/            # ein Ordner je Fachbereich, weitgehend wie im Backend
+│   ├── src/tools/              # IT-Tools
+│   ├── src/handbook/           # Inhalte des Handbuchs
+│   ├── src/help/               # Texte der Info-Symbole und der Hilfe je Seite
 │   ├── src/fonts/              # Inter, JetBrains Mono (mit Lizenzen)
 │   ├── src/release-notes.ts    # Texte der Seite „Neuigkeiten“
 │   └── public/                 # Manifest, Icons, offline.html, sw.js, theme.js
 ├── e2e/                        # Playwright, axe-core, Lighthouse
 ├── deploy/
 │   ├── docker-compose.yml
-│   ├── Dockerfile              # Build ohne Quellcode daneben (holt ihn von GitHub)
+│   ├── docker-compose.build.yml  # Build aus dem ausgecheckten Stand
+│   ├── test-secrets.sh         # zufällige Geheimnisse nur für Tests
 │   ├── README.md
 │   └── .env.example
 ├── docs/
 │   ├── spec.md
+│   ├── module.md               # Wegweiser durch die Module
 │   ├── design.md
+│   ├── entscheidungen.md       # technische Entscheidungen mit Grund
+│   ├── berechtigungen.md       # Rechte bei anderen Systemen
 │   ├── entra-setup.md
+│   ├── teams-workflow.md
 │   ├── inbetriebnahme.md
 │   ├── repo-setup.md
 │   ├── datenschutz.md
@@ -1462,6 +1470,9 @@ werkbank/
 │   └── security/asvs-l2.md
 ├── .github/
 │   ├── workflows/
+│   ├── actions/
+│   ├── scripts/
+│   ├── sicherheitskritisch.txt
 │   ├── dependabot.yml
 │   └── pull_request_template.md
 ├── CLAUDE.md
