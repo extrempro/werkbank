@@ -489,7 +489,7 @@ export function HostForm({
       kind,
       // Ohne Recht im IT-Bestand lässt der Server das Gerät, wie es ist
       hardware_id: detail.can_pick_hardware ? (hardware?.id ?? null) : null,
-      ...linkInput(link),
+      ...linkInput(link, host?.device ?? null),
       purpose: purpose.trim(),
       note,
       dns: !host && zone ? { zone_id: Number(zone), name: recordName.trim() } : null,

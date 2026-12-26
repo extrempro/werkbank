@@ -1,5 +1,6 @@
 """„Aus NetBox holen“: Auswahl, Kabel, fehlende Rechte, Vorschau und Übernehmen."""
 
+from base64 import b64decode
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -7,7 +8,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import settings_with_key
@@ -16,7 +17,7 @@ from tests.test_exchange import ALL, NETZ, RACKS, Exchange, _audit, _clean_all
 from tests.test_network import netbox_settings
 from tests.test_racks import PREFIX
 from werkbank.core.app_settings import NETBOX_KEY, NETZ_DNS_KEY
-from werkbank.core.models import AppSetting
+from werkbank.core.models import AppSetting, User
 from werkbank.modules.exchange import netbox_api, netbox_fetch
 from werkbank.modules.exchange.csvfile import read_csv
 from werkbank.modules.exchange.netbox import kind_of, source_of
@@ -28,7 +29,7 @@ from werkbank.modules.monitoring.netbox import (
     NetboxError,
     http_get,
 )
-from werkbank.modules.network.models import NetSubnet
+from werkbank.modules.network.models import NetArea, NetAreaGrant, NetSubnet
 from werkbank.modules.racks.models import RackCable, RackDevice, RackRun
 
 CONFIG = NetboxConfig(url="https://netbox.example.com", token="t")  # noqa: S106
@@ -627,3 +628,25 @@ def test_addresses_are_optional(live: Live) -> None:
     fetched = live.fetch("alles")
     assert not any("ip-adressen" in file["name"] for file in fetched["files"])
     assert not any("IP-Adressen" in note for note in fetched["notes"])
+    # Auch an den Geräten steht dann keine Adresse
+    assert not any(b"10.0.0." in b64decode(file["data"]) for file in fetched["files"])
+
+
+@pytest.mark.db
+def test_addresses_within_the_own_area(live: Live) -> None:
+    """Wer nur einen Bereich pflegt, übernimmt auch dessen Adressen"""
+    live.login(["Netz.Reader", "Racks.Reader"], "bereich-a")
+    person = live.db.scalars(select(User.id).order_by(User.last_login_at.desc())).first()
+    area = NetArea(name="Bereich A")
+    live.db.add(area)
+    live.db.flush()
+    live.db.add(NetAreaGrant(area_id=area.id, user_id=person))
+    live.db.execute(update(NetSubnet).values(area_id=area.id))
+    live.db.commit()
+    files = [
+        {"name": file["name"], "data": file["data"]}
+        for file in live.fetch("geraete", 1)["files"]
+        if "ip-adressen" in file["name"]
+    ]
+    preview = live.post("/import/preview", {"files": files, "rooms": {}})
+    assert {row["status"] for row in preview["rows"]} == {"neu"}, preview

@@ -35,6 +35,8 @@ NO_ADDRESS_TEXT = "Ein Patchfeld hat keine IP-Adressen."
 POWER = "strom"
 # Name im Verlauf eines Geräts; sehen darf ihn nur, wer „Netz“ lesen darf
 HISTORY_FIELD = "IP-Adressen"
+# Name im Verlauf einer Adresse
+LINK_FIELD = "Rack-Gerät"
 
 
 class LinkIn(BaseModel):
@@ -42,6 +44,9 @@ class LinkIn(BaseModel):
 
     rack_device_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     rack_port_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    # Gerät, das beim Öffnen der Maske an der Adresse stand: Hat sie inzwischen jemand am Gerät
+    # zugeordnet, bleibt dessen Stand. Fehlt die Angabe, wird nicht verglichen.
+    rack_device_before: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
 
 
 class DeviceRef(BaseModel):
@@ -140,6 +145,14 @@ def set_link(db: Session, user: CurrentUser, row: NetHost | NetIpAddress, body: 
         return
     if wanted == current:
         return
+    if (
+        "rack_device_before" in body.model_fields_set
+        and body.rack_device_before != row.rack_device_id
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Das Rack-Gerät dieser Adresse hat inzwischen jemand geändert. Neu laden.",
+        )
     device_id, port_id = wanted
     if device_id is None:
         if port_id is not None:
@@ -152,16 +165,29 @@ def set_link(db: Session, user: CurrentUser, row: NetHost | NetIpAddress, body: 
             raise HTTPException(status_code=422, detail=NO_ADDRESS_TEXT)
         check_port(db, device_id, port_id)
     if row.rack_device_id != device_id:
-        release_management(db, row)
+        release_management(db, row, device_id if row.rack_device_id is None else None)
     row.rack_device_id, row.rack_port_id = device_id, port_id
 
 
-def release_management(db: Session, row: NetHost | NetIpAddress) -> None:
-    """Gehört die Adresse nicht mehr zum Gerät, ist sie auch nicht mehr seine Verwaltungsadresse"""
-    if isinstance(row, NetHost) and row.rack_device_id is not None:
-        device = db.get(RackDevice, row.rack_device_id, with_for_update=True)
-        if device is not None and device.host_id == row.id:
+def release_management(db: Session, row: NetHost | NetIpAddress, keep: int | None) -> None:
+    """Gehört die Adresse nicht mehr zum Gerät, ist sie auch nicht mehr seine Verwaltungsadresse.
+    Bis 0.338 konnten mehrere Geräte dieselbe nennen; `keep` behält sie."""
+    if not isinstance(row, NetHost) or row.id is None:
+        return
+    for device in managed_by(db, row):
+        if device.id != keep:
             device.host_id = None
+
+
+def managed_by(db: Session, host: NetHost) -> list[RackDevice]:
+    return list(
+        db.scalars(
+            select(RackDevice)
+            .where(RackDevice.host_id == host.id)
+            .order_by(RackDevice.id)
+            .with_for_update()
+        )
+    )
 
 
 def link_text(db: Session, row: NetHost | NetIpAddress) -> str:
@@ -261,6 +287,30 @@ def logged(
         db.refresh(device, ["host_id"])
         after = addresses_text(db, device)
         log(db, user, device, {HISTORY_FIELD: before[device.id]}, {HISTORY_FIELD: after})
+
+
+@contextmanager
+def links_logged(db: Session, user: CurrentUser, device_ids: Collection[int]) -> Iterator[None]:
+    """Fallen hierin Geräte oder Anschlüsse weg, löst die Datenbank die Adressen daran; das steht
+    dann auch im Verlauf jeder Adresse."""
+    from werkbank.modules.network.ips import _add_history
+
+    rows: list[NetHost | NetIpAddress] = [
+        *db.scalars(select(NetHost).where(NetHost.rack_device_id.in_(device_ids))),
+        *db.scalars(select(NetIpAddress).where(NetIpAddress.rack_device_id.in_(device_ids))),
+    ]
+    before = [link_text(db, row) for row in rows]
+    yield
+    db.flush()
+    for row, old in zip(rows, before, strict=True):
+        db.refresh(row, ["rack_device_id", "rack_port_id"])
+        new = link_text(db, row)
+        _add_history(db, user, row.address, "geaendert", {LINK_FIELD: old}, {LINK_FIELD: new})
+
+
+def has_addresses(db: Session, device: RackDevice) -> bool:
+    found = addresses_of(db, device)
+    return bool(found.hosts or found.public)
 
 
 def known_purposes(db: Session) -> list[str]:

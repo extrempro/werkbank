@@ -458,7 +458,7 @@ def _types(found: Selection) -> Table:
     ]
 
 
-def _devices(found: Selection) -> Table:
+def _devices(found: Selection, addresses: bool) -> Table:
     # Der Ort eines eingebauten Geräts ist der seines Racks, auch wenn am Gerät nichts steht
     places = {row["id"]: _name(row.get("location")) for row in found.racks}
     out = [
@@ -486,7 +486,8 @@ def _devices(found: Selection) -> Table:
                 _text(row.get("position")),
                 _choice(row.get("face"), "value"),
                 _text(row.get("serial")),
-                _address(row.get("primary_ip")),
+                # Nur für Personen, die Adressen auch hier sehen dürfen
+                _address(row.get("primary_ip")) if addresses else "",
                 _text(row.get("description")),
                 _text(row.get("comments")),
             ]
@@ -632,7 +633,7 @@ def fetch(
     tables = {
         "Racks": _racks(found),
         "Gerätetypen": _types(found),
-        "Geräte": _devices(found),
+        "Geräte": _devices(found, addresses),
         **{LISTS[kind][1]: _port_table(kind, found.ports[kind], rear) for kind in PORTS},
         "Kabel": _cable_table(found),
     }

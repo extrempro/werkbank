@@ -290,7 +290,7 @@ export function AddressForm({
       service: service.trim(),
       target: target.trim(),
       software_id: software ? Number(software) : null,
-      ...linkInput(link),
+      ...linkInput(link, item?.device ?? null),
       note,
     };
     setBusy(true);

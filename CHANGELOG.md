@@ -16,6 +16,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Die Verwaltungsadresse steht nicht mehr unter „Geräteinfos“, sondern als Kennzeichen an einer Adresse des Geräts. Vorhandene bleiben erhalten.
 
+### Behoben
+
+- Wer nur einen Bereich pflegt, kann Netze und Adressen dafür auch aus NetBox-Dateien einlesen.
+
 ## [0.338.0] – 2026-12-26
 
 ### Hinzugefügt

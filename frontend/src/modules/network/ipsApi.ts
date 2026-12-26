@@ -149,6 +149,8 @@ export interface AddressInput {
   software_id: number | null;
   rack_device_id: number | null;
   rack_port_id: number | null;
+  /** Gerät beim Öffnen der Maske; hat es sich geändert, lehnt der Server ab */
+  rack_device_before: number | null;
   note: string;
 }
 

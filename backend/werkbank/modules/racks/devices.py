@@ -35,7 +35,13 @@ from werkbank.modules.inventory.models import (
     InventoryWarranty,
 )
 from werkbank.modules.network.areas import NetAccess
-from werkbank.modules.network.device_links import HISTORY_FIELD, NO_ADDRESS, addresses_text
+from werkbank.modules.network.device_links import (
+    HISTORY_FIELD,
+    NO_ADDRESS,
+    addresses_text,
+    has_addresses,
+    links_logged,
+)
 from werkbank.modules.network.ips import HistoryOut, _note
 from werkbank.modules.network.responsible import (
     DepartmentIn,
@@ -782,6 +788,8 @@ def update_device(
     if body.kind != row.kind:
         check_patch_only(db, row.id)
         if body.kind == PATCH:
+            if has_addresses(db, row):
+                raise conflict("Ein Patchfeld hat keine IP-Adressen. Löse sie zuerst vom Gerät.")
             drop_supply(db, row.id)
     linked = row.hardware_id
     with db.no_autoflush:
@@ -900,7 +908,8 @@ def update_ports(
     def cut(port_ids: list[int]) -> None:
         cut_ports(db, user, request_ip(request), port_ids, f"Anschlüsse von {row.name} geändert")
 
-    set_groups(db, row.id, body.groups, cut)
+    with links_logged(db, user, [row.id]):
+        set_groups(db, row.id, body.groups, cut)
     return save_device(db, request, user, row, before, ports=True)
 
 
@@ -917,7 +926,8 @@ def import_ports(
     row, _ = own_device(db, user, device_id)
     before = {**device_values(db, row), **port_details(db, row.id)}
     if groups is not None:
-        set_groups(db, row.id, groups)
+        with links_logged(db, user, [row.id]):
+            set_groups(db, row.id, groups)
     ports = {
         port_name(group.prefix, port.number): (port, group)
         for port, group in db.execute(
@@ -1005,7 +1015,8 @@ def delete_device(request: Request, device_id: DbId, user: Reader, db: DbDep) ->
     cut_devices(db, user, request_ip(request), [row.id], f"{row.name} gelöscht")
     values = audit_values(device_values(db, row))
     audit(db, user, request_ip(request), "rack_geraet.geloescht", "rack_geraet", row.id, values)
-    db.delete(row)
+    with links_logged(db, user, [row.id]):
+        db.delete(row)
     db.commit()
     return {"deleted": True}
 

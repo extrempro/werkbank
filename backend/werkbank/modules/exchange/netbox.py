@@ -20,13 +20,15 @@ from werkbank.core.hidden_chars import strip_direction
 from werkbank.modules.exchange.cabling import PORTS
 from werkbank.modules.exchange.csvfile import CsvError, CsvFile
 from werkbank.modules.exchange.netz import (
+    BLOCKS,
     DEVICE,
     HOSTS,
     MANAGEMENT,
-    NETZ_TABLES,
     PORT,
     PUBLIC,
+    RECORDS,
     SUBNETS,
+    ZONES,
 )
 from werkbank.modules.exchange.racks import DEVICES, MODELS, _rooms, room_path
 from werkbank.modules.exchange.tables import Context, Table
@@ -1035,7 +1037,13 @@ def _joined(
 
 
 PORT_LISTS = ("interfaces", "front", "power", "outlets", "console", "consoleserver")
-NETZ_KINDS = {"prefixes", "addresses", "zones", "records"}
+# Listen, zu denen die Netz-Dateien werden; es genügt, eine davon zu pflegen
+NETZ_KINDS: dict[str, tuple[Table, ...]] = {
+    "prefixes": (SUBNETS, BLOCKS),
+    "addresses": (HOSTS, PUBLIC),
+    "zones": (ZONES,),
+    "records": (RECORDS,),
+}
 RACK_TWICE = (
     "Das Rack „{}“ gibt es in NetBox mehrmals, und alle gehören zum selben Raum. Gib dort jedem "
     "einen eigenen Namen."
@@ -1159,7 +1167,7 @@ def _parents(
 
 
 def _allowed(ctx: Context, kind: str) -> bool:
-    return (NETZ_TABLES[0] if kind in NETZ_KINDS else DEVICES).may_import(ctx)
+    return any(table.may_import(ctx) for table in NETZ_KINDS.get(kind, (DEVICES,)))
 
 
 def translate(ctx: Context, files: list[CsvFile], rooms: dict[str, int]) -> Result:

@@ -156,6 +156,8 @@ export interface HostInput {
   hardware_id: number | null;
   rack_device_id: number | null;
   rack_port_id: number | null;
+  /** Gerät beim Öffnen der Maske; hat es sich geändert, lehnt der Server ab */
+  rack_device_before: number | null;
   purpose: string;
   note: string;
   dns: { zone_id: number; name: string } | null;

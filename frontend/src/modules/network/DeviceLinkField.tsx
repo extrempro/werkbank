@@ -16,9 +16,10 @@ export const linkOf = (device: DeviceRef | null): DeviceLink => ({
 });
 
 /** Für den Server; ohne Recht „Racks & Kabel“ lässt er die Zuordnung, wie sie ist */
-export const linkInput = ({ device, port }: DeviceLink) => ({
+export const linkInput = ({ device, port }: DeviceLink, before: DeviceRef | null) => ({
   rack_device_id: device?.id ?? null,
   rack_port_id: device && port ? Number(port) : null,
+  rack_device_before: before?.id ?? null,
 });
 
 /** Anschlüsse, an denen eine Adresse liegen kann: alle außer Strom. */

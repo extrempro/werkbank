@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 # So lange wartet eine Anfrage höchstens; sie hält dabei eine Verbindung zur Datenbank
 WAIT_SECONDS = 5
 LOCK_NOT_AVAILABLE = "55P03"
+# Zwei Anfragen warten aufeinander; die Datenbank hat diese abgebrochen
+DEADLOCK = "40P01"
 
 
 def advisory_lock(db: Session, key: int, wait_seconds: int = WAIT_SECONDS) -> None:
@@ -17,7 +19,7 @@ def advisory_lock(db: Session, key: int, wait_seconds: int = WAIT_SECONDS) -> No
         db.execute(select(func.pg_advisory_xact_lock(key)))
     except OperationalError as exc:
         db.rollback()
-        if getattr(exc.orig, "sqlstate", None) != LOCK_NOT_AVAILABLE:
+        if getattr(exc.orig, "sqlstate", None) not in (LOCK_NOT_AVAILABLE, DEADLOCK):
             raise
         raise HTTPException(
             status_code=503,

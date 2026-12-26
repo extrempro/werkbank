@@ -389,6 +389,7 @@ describe("Ein Netz", () => {
       hardware_id: null,
       rack_device_id: null,
       rack_port_id: null,
+      rack_device_before: null,
       note: "",
       dns: { zone_id: 9, name: "drucker-01" },
     });

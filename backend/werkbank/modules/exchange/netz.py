@@ -551,6 +551,7 @@ def _clean_management(ctx: Context, text: str) -> str:
     return wanted
 
 
+RECORDS = Records()
 SUBNETS = Subnets()
 HOSTS = Hosts()
 
@@ -689,4 +690,4 @@ class Addresses(Table):
 
 
 PUBLIC = Addresses()
-NETZ_TABLES: tuple[Table, ...] = (ZONES, Records(), SUBNETS, HOSTS, BLOCKS, PUBLIC)
+NETZ_TABLES: tuple[Table, ...] = (ZONES, RECORDS, SUBNETS, HOSTS, BLOCKS, PUBLIC)

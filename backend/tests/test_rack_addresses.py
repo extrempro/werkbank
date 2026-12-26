@@ -16,6 +16,7 @@ from tests.test_admin_settings import settings_with_key
 from tests.test_auth import client_for, make_app
 from tests.test_racks import ADMIN, EDITOR, READER, World, _clean
 from tests.xlsx_util import sheet_rows
+from werkbank.core.models import AuditLog
 from werkbank.modules.network.models import (
     NetHost,
     NetIpAddress,
@@ -277,6 +278,95 @@ def test_what_happens_on_delete(nets: Nets) -> None:
     assert nets.shown(device) == {}
     assert "10.0.0.5" in str(nets.send("get", f"/geraete/{device}/verlauf")[0])
     assert nets.db.scalar(select(func.count()).select_from(NetHost)) == 0
+
+
+def test_history_when_the_device_goes(nets: Nets) -> None:
+    """Fällt das Gerät oder sein Anschluss weg, weiß das auch der Verlauf der Adresse"""
+    nets.login([*ADMIN, *NETZ])
+    device = nets.device("SRV-1")
+    nets.link(device, 5, port_id=nets.port(device))
+    path = f"/geraete/{device}/adressen/oeffentlich/{nets.public}"
+    nets.send("put", path, {})
+
+    def newest(address: str) -> dict[str, str]:
+        entry = nets.send("get", f"/api/netz/ip-verlauf?adresse={address}")[0]
+        return dict(entry["changes"][0])
+
+    nets.send("put", f"/geraete/{device}/anschluesse", {"groups": []})
+    assert newest("10.0.0.5")["nachher"] == f"Rack-Gerät Nr. {device}"
+    nets.send("delete", f"/geraete/{device}")
+    for address in ("10.0.0.5", "192.0.2.5"):
+        gone = {"feld": "Rack-Gerät", "vorher": f"Rack-Gerät Nr. {device}", "nachher": ""}
+        assert newest(address) == gone
+    device = nets.device("SRV-2")
+    nets.link(device, 6, management=True)
+    nets.send("post", "/geraete/bulk/apply", {"ids": [device], "action": "loeschen"})
+    assert newest("10.0.0.6")["nachher"] == ""
+    assert "gelöst: 10.0.0.6 (Verwaltungsadresse)" in str(
+        nets.db.scalars(select(AuditLog.details).order_by(AuditLog.id.desc())).first()
+    )
+
+
+def test_history_hides_the_device(nets: Nets) -> None:
+    nets.login([*ADMIN, *NETZ])
+    device = nets.device("SRV-1")
+    nets.link(device, 5)
+    nets.link(device, 5, port_id=nets.port(device))
+    nets.login(NETZ, "nur-netz")
+    entries = nets.send("get", "/api/netz/ip-verlauf?adresse=10.0.0.5")
+    # Der Anschluss allein ergibt keinen Eintrag
+    assert [entry["changes"] for entry in entries] == [
+        [{"feld": "Rack-Gerät", "vorher": "", "nachher": "Rack-Gerät"}]
+    ]
+
+
+def test_public_address_changes(nets: Nets) -> None:
+    nets.login([*ADMIN, *NETZ])
+    device = nets.device("SRV-1")
+    body = {"address": "192.0.2.5", "purpose": "vpn", "service": "VPN", "rack_device_id": device}
+    nets.send("put", f"/api/netz/ips/{nets.public}", body)
+    nets.send("put", f"/api/netz/ips/{nets.public}", {**body, "address": "192.0.2.6"})
+    change = nets.send("get", f"/geraete/{device}/verlauf")[0]["changes"][0]
+    assert (change["vorher"], change["nachher"]) == ("192.0.2.5", "192.0.2.6")
+
+
+def test_no_patch_panel_with_addresses(nets: Nets) -> None:
+    nets.login([*ADMIN, *NETZ])
+    device = nets.device("SRV-1")
+    nets.link(device, 5)
+    body = {"name": "SRV-1", "kind": "patchfeld", "units": 1}
+    assert "Löse sie zuerst" in nets.send("put", f"/geraete/{device}", body, 409)["detail"]
+    nets.send("delete", f"/geraete/{device}/adressen/intern/{nets.hosts[5]}")
+    nets.send("put", f"/geraete/{device}", body)
+
+
+def test_nobody_loses_a_link(nets: Nets) -> None:
+    """Zwei Seiten pflegen dieselbe Adresse: Wer mit altem Stand speichert, löst nichts"""
+    nets.login([*ADMIN, *NETZ])
+    device = nets.device("SRV-1")
+    nets.link(device, 5)
+    nets.host(5, 409, rack_device_id=None, rack_device_before=None)
+    assert "10.0.0.5" in nets.shown(device)
+    nets.host(5, rack_device_id=None, rack_device_before=device)
+    assert nets.shown(device) == {}
+
+
+def test_shared_management_address(nets: Nets) -> None:
+    """Bis 0.338 konnten zwei Geräte dieselbe Verwaltungsadresse nennen"""
+    nets.login([*ADMIN, *NETZ])
+    first, second = nets.device("SRV-1"), nets.device("SRV-2")
+    for row in (first, second):
+        nets.db.get_one(RackDevice, row).host_id = nets.hosts[5]
+    nets.db.commit()
+    assert "SRV-2" in nets.link(first, 5, 409, management=True)["detail"]
+    nets.send("delete", f"/geraete/{second}/adressen/intern/{nets.hosts[5]}")
+    nets.link(first, 5, management=True)
+    # An der Adresse gewählt, gehört sie danach nur noch dorthin
+    nets.db.expire_all()
+    nets.db.get_one(RackDevice, second).host_id = nets.hosts[6]
+    nets.db.commit()
+    nets.host(6, rack_device_id=first)
+    assert nets.shown(second) == {} and set(nets.shown(first)) == {"10.0.0.5", "10.0.0.6"}
 
 
 def test_inventory_link_is_shown(nets: Nets) -> None:

@@ -34,6 +34,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContract
 from werkbank.modules.network.device_links import (
+    LINK_FIELD,
     DeviceRef,
     LinkIn,
     device_refs,
@@ -955,6 +956,8 @@ def update_block(
 
 @router.delete("/ip-blocks/{block_id}")
 def delete_block(request: Request, block_id: ItemId, user: Editor, db: DbDep) -> dict[str, int]:
+    _lock_blocks(db)
+    lock_devices(db)
     block = _block(db, block_id, lock=True)
     count = len(list(db.scalars(select(NetIpAddress.id).where(NetIpAddress.block_id == block.id))))
     write_audit(
@@ -969,7 +972,6 @@ def delete_block(request: Request, block_id: ItemId, user: Editor, db: DbDep) ->
     )
     # Der Verlauf der Adressen des Blocks geht mit
     drop_history(db, [(ipaddress.ip_network(block.cidr), block.created_at)])
-    lock_devices(db)
     linked = db.scalars(
         select(NetIpAddress).where(
             NetIpAddress.block_id == block.id, NetIpAddress.rack_device_id.is_not(None)
@@ -1184,10 +1186,10 @@ def update_address(
     before = _address_audit(item)
     old_values = _history_values(db, item)
     old_address = item.address
-    item.address = address
-    item.block_id = block.id
-    _fill(item, body, user)
     with logged(db, user, [item], body.rack_device_id):
+        item.address = address
+        item.block_id = block.id
+        _fill(item, body, user)
         set_link(db, user, item, body)
         _flush(db, "Diese Adresse ist schon eingetragen.")
     new_values = _history_values(db, item)
@@ -1247,6 +1249,14 @@ class HistoryOut(BaseModel):
     by_oid: str | None
 
 
+def _without_device(change: HistoryChange) -> HistoryChange | None:
+    """Ohne „Racks & Kabel“ nur, ob die Adresse zu einem Rack-Gerät gehört, nicht zu welchem"""
+    if change.feld != LINK_FIELD:
+        return change
+    before, after = (LINK_FIELD if text else "" for text in (change.vorher, change.nachher))
+    return None if before == after else HistoryChange(feld=LINK_FIELD, vorher=before, nachher=after)
+
+
 @router.get("/ip-verlauf")
 def address_history(
     user: Reader, db: DbDep, adresse: Annotated[str, Query(min_length=1, max_length=45)]
@@ -1262,16 +1272,24 @@ def address_history(
         )
     )
     oids = user_oids(db, [row.by_id for row in rows])
-    return [
-        HistoryOut(
-            at=row.at,
-            action=row.action,
-            changes=[HistoryChange(**change) for change in row.changes or []],
-            by=row.by,
-            by_oid=oid_of(oids, row.by_id),
+    hide = not may_read_racks(user)
+    out = []
+    for row in rows:
+        changes = [HistoryChange(**change) for change in row.changes or []]
+        if hide:
+            changes = [change for change in map(_without_device, changes) if change is not None]
+            if row.changes and not changes:
+                continue
+        out.append(
+            HistoryOut(
+                at=row.at,
+                action=row.action,
+                changes=changes,
+                by=row.by,
+                by_oid=oid_of(oids, row.by_id),
+            )
         )
-        for row in rows
-    ]
+    return out
 
 
 class SoftwareChoice(BaseModel):

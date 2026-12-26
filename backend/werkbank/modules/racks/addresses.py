@@ -21,6 +21,7 @@ from werkbank.modules.network.device_links import (
     PURPOSE_MAX,
     check_port,
     clean_purpose,
+    managed_by,
     purpose_of,
 )
 from werkbank.modules.network.ips import lock_nets
@@ -215,9 +216,15 @@ def link_address(
     if device.kind in NO_ADDRESS:
         raise invalid(NO_ADDRESS_TEXT)
     if row.rack_device_id not in (None, device.id):
-        other = db.get(RackDevice, row.rack_device_id)
-        name = other.name if other else "einem anderen Gerät"
+        owner = db.get(RackDevice, row.rack_device_id)
+        name = owner.name if owner else "einem anderen Gerät"
         raise conflict(f"{row.address} gehört schon zu {name}. Löse sie zuerst dort.")
+    if isinstance(row, NetHost):
+        for other in managed_by(db, row):
+            if other.id != device.id:
+                raise conflict(
+                    f"{row.address} ist Verwaltungsadresse von {other.name}. Löse sie zuerst dort."
+                )
     check_port(db, device.id, body.port_id)
     before = device_values(db, device), _values(db, row)
     if isinstance(row, NetHost):
