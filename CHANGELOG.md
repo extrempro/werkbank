@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.342.1] – 2026-12-26
+
+### Behoben
+
+- **IT-Bestand › Import und Export:** „Aus NetBox holen“ legte Modelle ohne Anschlüsse an. Sie kommen jetzt aus den Vorlagen der Gerätetypen in NetBox (`modules/exchange/templates.py`). Vorhandene Modelle ohne Anschlüsse werden beim nächsten Holen ergänzt (nur mit `Racks.Admin`), andere bleiben.
+- Ein Gerät aus NetBox, das seine Anschlüsse selbst mitbringt, bekommt die seines Modells nicht zusätzlich.
+- „Aus NetBox holen“ brach ab, sobald eine Liste in NetBox mehr als 20 000 Einträge hatte, auch beim Holen einzelner Geräte.
+
 ## [0.342.0] – 2026-12-26
 
 ### Hinzugefügt

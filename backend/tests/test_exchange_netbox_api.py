@@ -23,6 +23,7 @@ from werkbank.modules.exchange.csvfile import read_csv
 from werkbank.modules.exchange.netbox import kind_of, source_of
 from werkbank.modules.exchange.netbox_fetch import LISTS, fetch, missing_rights, search
 from werkbank.modules.exchange.numbers import Known, alike, look
+from werkbank.modules.exchange.racks import parse_groups
 from werkbank.modules.monitoring.admin import get_netbox_getter
 from werkbank.modules.monitoring.netbox import (
     NetboxConfig,
@@ -122,8 +123,29 @@ class FakeNetbox:
                 "assigned_object": {**ref(100, "eth0"), "virtual_machine": ref(1, "sw-1")},
             },
         ]
+        # Vorlage des Switches: zwei Schnittstellen, eine virtuelle, ein Netzteil
+        self.template("interfaces", 1, "eth0", COPPER)
+        self.template("interfaces", 1, "eth1", COPPER, poe=True)
+        self.template("interfaces", 1, "vlan1", {"value": "virtual", "label": "Virtual"})
+        self.template("power", 1, "PSU1", {"value": "iec-60320-c14", "label": "C14"})
         for at in (1, 2, 3):
             self.cable(90 + at, "", ("rear", 3000 + at), ("rear", 4000 + at))
+
+    def template(
+        self, kind: str, device_type: int, name: str, port_type: Any, *, poe: bool = False
+    ) -> None:
+        rows = self.data[f"{kind}_template"]
+        rows.append(
+            {
+                **ref(len(rows) + 1, name),
+                "device_type": {"id": device_type, "model": "x"},
+                "type": port_type,
+                "poe_mode": {"value": "pse", "label": "PSE"} if poe else None,
+                "poe_type": {"value": "type2-ieee802.3at", "label": "802.3at (Type 2)"}
+                if poe
+                else None,
+            }
+        )
 
     def port(
         self, kind: str, number: int, device: int, name: str, port_type: Any, rear: int = 0
@@ -196,6 +218,8 @@ class FakeNetbox:
             return {str(row["name"]).lower()}
         if name == "id":
             return {str(row["id"])}
+        if name == "device_type_id":
+            return {str(row["device_type"]["id"])}
         owners = [row]
         if "a_terminations" in row:
             owners = [
@@ -226,7 +250,8 @@ class FakeNetbox:
         if kind in self.denied:
             raise NetboxDeniedError("nein")
         rows = self.data[kind]
-        options = {"limit", "offset", "fields", "exclude"}
+        # Den Filter von früher kennt sie nicht mehr und übergeht ihn, wie NetBox
+        options = {"limit", "offset", "fields", "exclude", "devicetype_id"}
         wanted: dict[str, set[str]] = {}
         for name, value in params:
             if name not in options:
@@ -1036,3 +1061,170 @@ def test_same_number_twice(live: Live) -> None:
     files = [{"name": "netbox_racks.csv", "data": b64encode(data).decode()}]
     preview = live.post("/import/preview", {"files": files, "rooms": {}})
     assert "Nummer 7 aus NetBox steht schon in Zeile 2" in preview["rows"][1]["reason"]
+
+
+# --- Anschlüsse der Modelle -------------------------------------------------------------------
+
+S24 = f"{PREFIX} S-24"
+S24_PORTS = "2 Kupfer (eth) [liefert at an 2]; 1 Strom (PSU) [hinten]"
+
+
+def _model_line(live: Live) -> str:
+    return next(line for line in live.lines("modelle") if f";{S24};" in line)
+
+
+def _port_names(live: Live, device: str) -> list[str]:
+    lines = [line.split(";") for line in live.lines("anschluesse")]
+    return [cells[2] for cells in lines if cells[1] == device]
+
+
+@pytest.mark.db
+def test_models_bring_their_ports(live: Live) -> None:
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    assert S24_PORTS in _model_line(live).replace('"', "")
+    # Das geholte Gerät hat genau die Anschlüsse, die es in NetBox hat, nicht die der Vorlage dazu
+    assert _port_names(live, "sw-1") == ["eth 1", "eth 2", "eth 3"]
+    assert live.take(live.fetch("geraete", 1))["rows"] == []
+
+
+@pytest.mark.db
+def test_device_named_differently_than_its_model(live: Live) -> None:
+    """Das zweite Gerät eines Stacks heißt an den Anschlüssen anders als die Vorlage"""
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    for row in live.netbox.data["interfaces"]:
+        if row["device"]["id"] == 2:
+            row["name"] = row["name"].replace("eth", "Gi2/0/")
+    _apply(live, *_preview(live, "geraete", 2))
+    names = _port_names(live, "sw-2")
+    assert names and all(name.startswith("Gi2/0/") for name in names)
+
+
+@pytest.mark.db
+def test_fills_models_without_ports(live: Live) -> None:
+    """Schon geholte Modelle bekommen ihre Anschlüsse beim nächsten Holen, ohne Extra-Häkchen"""
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    ours = update(RackModel).where(RackModel.name == S24)
+    live.db.execute(ours.values(ports=[], units=2))
+    live.db.commit()
+    body, preview = _preview(live, "geraete", 1)
+    row = next(row for row in preview["rows"] if row["table"] == "modelle")
+    assert row["held"] is False
+    assert [change["field"] for change in row["changes"]] == ["Anschlüsse"]
+    # Wer nicht verwaltet, bekommt einen Hinweis statt eines Fehlers
+    live.login([role for role in ALL if role != "Racks.Admin"], "rack-pflege")
+    _, other = _preview(live, "geraete", 1)
+    assert not [row for row in other["rows"] if row["table"] == "modelle"]
+    assert any(f"noch keine Anschlüsse: {S24}." in n for f in other["files"] for n in f["notes"])
+    live.login(ALL)
+    _apply(live, body, preview)
+    line = _model_line(live).replace('"', "")
+    assert S24_PORTS in line and ";2;" in line
+    # Eigene Anschlüsse am Modell bleiben
+    own = [{"kind": "lwl", "prefix": "X", "count": 1, "side": "vorn", "rows": 1}]
+    live.db.execute(ours.values(ports=own, units=1))
+    live.db.commit()
+    assert _preview(live, "geraete", 1)[1]["rows"] == []
+
+
+@pytest.mark.db
+def test_templates_are_optional(live: Live) -> None:
+    live.login(ALL)
+    live.netbox.denied = {"interfaces_template"}
+    fetched = live.fetch("geraete", 1)
+    assert any(
+        "Neue Modelle kommen ohne Anschlüsse" in note and "Schnittstellen-Vorlagen" in note
+        for note in fetched["notes"]
+    )
+    # Die Adressen hängen daran nicht
+    assert any("ip-adressen" in file["name"] for file in fetched["files"])
+    live.take(fetched)
+    assert _port_names(live, "sw-1") == ["eth 1", "eth 2", "eth 3"]
+
+
+def test_template_that_does_not_fit() -> None:
+    netbox = FakeNetbox()
+    for at in range(97):
+        netbox.template("outlets", 1, f"Out {at}", {"value": "iec", "label": "C13"})
+    found = fetch(netbox, CONFIG, "geraete", [1], nobody)
+    assert any("Zu viele Anschlüsse für eine Vorlage" in note for note in found.notes)
+    assert "Kupfer" not in text(found.files["netbox_geraetetypen.csv"])
+
+
+def test_template_names_with_separators() -> None:
+    netbox = FakeNetbox()
+    netbox.data["interfaces_template"] = []
+    for name in ("Port (a); [1", "Gi1/0/1", "Gi1/0/2"):
+        netbox.template("interfaces", 1, name, COPPER)
+    types = text(fetch(netbox, CONFIG, "geraete", [1], nobody).files["netbox_geraetetypen.csv"])
+    groups = parse_groups(types.split('"')[1])
+    assert {(group.prefix, group.count) for group in groups} == {
+        ("Port a", 1),
+        ("Gi1/0/", 2),
+        ("PSU", 1),
+    }
+
+
+def test_huge_lists_do_not_block_single_devices() -> None:
+    """Die Probe der Rechte liest je Liste einen Eintrag; wie viele es gibt, ist dort egal"""
+    netbox = FakeNetbox()
+
+    def many(config: NetboxConfig, path: str, params: list[tuple[str, str]]) -> Any:
+        page = netbox(config, path, params)
+        filtered = {name for name, _ in params} - {"limit", "offset", "fields", "exclude"}
+        return page if filtered else {**page, "count": 99_999}
+
+    assert fetch(many, CONFIG, "geraete", [1], nobody).counts["Geräte"] == 1
+
+
+def test_failing_templates_do_not_stop_the_rest() -> None:
+    netbox = FakeNetbox()
+
+    def broken(config: NetboxConfig, path: str, params: list[tuple[str, str]]) -> Any:
+        if "power-outlet-templates" in path and dict(params)["limit"] != "1":
+            raise NetboxError("NetBox antwortet nicht.")
+        return netbox(config, path, params)
+
+    found = fetch(broken, CONFIG, "geraete", [1], nobody)
+    assert found.counts["Geräte"] == 1 and found.counts["IP-Adressen"] == 2
+    assert any("ohne Anschlüsse, die Geräte mit. NetBox antwortet" in n for n in found.notes)
+    # Derselbe Name zweimal: gibt es dort nicht, darf aber nichts abbrechen
+    netbox.template("interfaces", 1, "eth1", {"value": "10gbase-x-sfpp", "label": "SFP+ (10GE)"})
+    types = text(fetch(netbox, CONFIG, "geraete", [1], nobody).files["netbox_geraetetypen.csv"])
+    assert "2 Kupfer (eth)" in types
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("name", ["sw-2", "sw\u200b-2"])
+def test_ports_of_the_device_or_of_its_model(live: Live, name: str) -> None:
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    live.netbox.data["devices"][1]["name"] = name
+    # Ein unsichtbares Zeichen wird beim Speichern zum Leerzeichen
+    here = name.replace("\u200b", " ")
+    for row in live.netbox.data["interfaces"]:
+        if row["device"]["id"] == 2:
+            row["name"] = row["name"].replace("eth", "Gi2/0/")
+            row["device"]["name"] = name
+    body, preview = _preview(live, "geraete", 2)
+    # Ohne die Zeilen der Anschlüsse: die des Modells statt gar keine
+    some = [row for row in preview["rows"] if row["table"] in ("racks", "modelle", "geraete")]
+    _apply(live, body, {"rows": some})
+    assert _port_names(live, here) == ["eth 1", "eth 2", "PSU 1"]
+    device = _device(live, here)
+    live.send("delete", f"/api/racks/geraete/{device.id}")
+    _apply(live, *_preview(live, "geraete", 2))
+    names = _port_names(live, here)
+    assert names and all(port.startswith("Gi2/0/") for port in names)
+
+
+def test_poe_at_every_second_port() -> None:
+    netbox = FakeNetbox()
+    netbox.data["interfaces_template"] = []
+    for at in range(1, 97):
+        netbox.template("interfaces", 1, f"p{at}", COPPER, poe=at % 2 == 0)
+    types = text(fetch(netbox, CONFIG, "geraete", [1], nobody).files["netbox_geraetetypen.csv"])
+    group = parse_groups(types.split('"')[1])[0]
+    assert group.count == 96 and group.poe_at(96) == ("liefert", "at") and group.poe_at(95)[0] == ""

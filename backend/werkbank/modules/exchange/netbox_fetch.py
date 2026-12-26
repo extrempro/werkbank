@@ -22,8 +22,9 @@ from werkbank.modules.exchange.csvfile import (
     TOTAL_MAX_BYTES,
     write_csv,
 )
-from werkbank.modules.exchange.netbox import _port_kind
+from werkbank.modules.exchange.netbox import Row, _port_kind
 from werkbank.modules.exchange.numbers import Known
+from werkbank.modules.exchange.templates import template_texts
 from werkbank.modules.monitoring.netbox import (
     Getter,
     NetboxConfig,
@@ -98,9 +99,41 @@ LISTS: dict[str, tuple[str, str, str]] = {
         "IP-Adressen",
         "id,address,status,role,dns_name,description,comments,assigned_object_type,assigned_object",
     ),
+    # Anschlüsse der Gerätetypen, für die Modelle
+    "interfaces_template": (
+        "dcim/interface-templates/",
+        "Schnittstellen-Vorlagen",
+        "id,name,device_type,type,poe_mode,poe_type",
+    ),
+    "front_template": (
+        "dcim/front-port-templates/",
+        "Frontanschluss-Vorlagen",
+        "id,name,device_type,type",
+    ),
+    "power_template": (
+        "dcim/power-port-templates/",
+        "Stromanschluss-Vorlagen",
+        "id,name,device_type,type",
+    ),
+    "outlets_template": (
+        "dcim/power-outlet-templates/",
+        "Steckdosen-Vorlagen",
+        "id,name,device_type,type",
+    ),
+    "console_template": (
+        "dcim/console-port-templates/",
+        "Konsolenanschluss-Vorlagen",
+        "id,name,device_type,type",
+    ),
+    "consoleserver_template": (
+        "dcim/console-server-port-templates/",
+        "Konsolenserver-Vorlagen",
+        "id,name,device_type,type",
+    ),
 }
+TEMPLATES = tuple(kind for kind in LISTS if kind.endswith("_template"))
 # Fehlt dem Token nur hier das Recht, kommt der Rest trotzdem
-OPTIONAL = {"addresses"}
+OPTIONAL = {"addresses", *TEMPLATES}
 PORTS = ("interfaces", "front", "rear", "power", "outlets", "console", "consoleserver")
 # Auswahl → Filter für Geräte und Racks. Anschlüsse und Kabel nur über die Geräte: Rack und
 # Standort merkt sich NetBox am Kabel und erneuert sie nicht, wenn ein Gerät umzieht
@@ -131,14 +164,18 @@ class Client:
         self.until = monotonic() + SECONDS_MAX
 
     def _page(self, config: NetboxConfig, path: str, params: Params) -> Any:
-        left = self.until - monotonic()
-        if left <= 0:
-            raise NetboxError(f"NetBox braucht zu lange für so viele Einträge. {SMALLER}")
-        page = self.get(replace(config, timeout=min(config.timeout, max(left, 1))), path, params)
+        page = self.once(config, path, params)
         count = page.get("count") if isinstance(page, dict) else None
         if isinstance(count, int) and count > ROWS_MAX:
             raise NetboxError(f"Das sind mehr als {ROWS_MAX} Einträge in einer Liste. {SMALLER}")
         return page
+
+    def once(self, config: NetboxConfig, path: str, params: Params) -> Any:
+        """Eine Anfrage, egal wie lang die ganze Liste ist"""
+        left = self.until - monotonic()
+        if left <= 0:
+            raise NetboxError(f"NetBox braucht zu lange für so viele Einträge. {SMALLER}")
+        return self.get(replace(config, timeout=min(config.timeout, max(left, 1))), path, params)
 
     def all(self, kind: str, params: Params | None = None) -> list[Item]:
         path, title, fields = LISTS[kind]
@@ -153,13 +190,15 @@ class Client:
         # Ändert sich in NetBox etwas beim Blättern, kommt ein Eintrag womöglich zweimal
         return list({row["id"]: row for row in rows if _is_id(row.get("id"))}.values())
 
-    def by(self, kind: str, name: str, values: Iterable[int | str]) -> list[Item]:
-        """Nur Einträge, bei denen der Filter `name` einen der Werte hat"""
+    def by(self, kind: str, name: str, values: Iterable[int | str], also: str = "") -> list[Item]:
+        """Nur Einträge, bei denen der Filter `name` einen der Werte hat. `also`: So heißt der
+        Filter in anderen Versionen von NetBox; einen unbekannten übergeht sie."""
         wanted = [str(value) for value in values]
         found: dict[int, Item] = {}
         size = NAMES_CHUNK if name == "name" else CHUNK
         for start in range(0, len(wanted), size):
-            chunk = [(name, value) for value in wanted[start : start + size]]
+            part = wanted[start : start + size]
+            chunk = [(key, value) for key in (name, also) if key for value in part]
             found.update((row["id"], row) for row in self.all(kind, chunk))
         return list(found.values())
 
@@ -177,7 +216,7 @@ def missing_rights(get: Getter, config: NetboxConfig) -> list[str]:
     out = []
     for path, title, _ in LISTS.values():
         try:
-            client._page(config, path, [("limit", "1"), ("fields", "id")])
+            client.once(config, path, [("limit", "1"), ("fields", "id")])
         except NetboxDeniedError:
             out.append(title)
     return out
@@ -520,12 +559,19 @@ def _racks(found: Selection) -> Table:
     ]
 
 
-def _types(found: Selection) -> Table:
+def _types(found: Selection, templates: bool) -> Table:
     wanted = _ids(found.devices, "device_type")
     everything = found.choice == "alles"
     rows = found.client.all("types") if everything else found.client.by("types", "id", wanted)
+    ports: dict[str, str] = {}
+    if templates and wanted:
+        try:
+            ports = _type_ports(found, rows, set(wanted))
+        except NetboxError as error:
+            # Ohne Vorlagen ist alles andere trotzdem brauchbar
+            found.notes.append(f"Neue Modelle kommen ohne Anschlüsse, die Geräte mit. {error}")
     return [
-        ["ID", "Device Type", "Manufacturer", "U Height", "Full Depth"],
+        ["ID", "Device Type", "Manufacturer", "U Height", "Full Depth", "Anschlüsse Werkbank"],
         *(
             [
                 _text(row["id"]),
@@ -533,11 +579,39 @@ def _types(found: Selection) -> Table:
                 _name(row.get("manufacturer")),
                 _text(row.get("u_height")),
                 _text(row.get("is_full_depth")),
+                ports.get(str(row["id"]), ""),
             ]
             for row in rows
             if row["id"] in wanted
         ),
     ]
+
+
+def _type_ports(found: Selection, types: list[Item], wanted: set[int]) -> dict[str, str]:
+    """Anschlüsse je Gerätetyp, aus seinen Vorlagen. Gelesen erst hier: nur für die Typen, die
+    gebraucht werden."""
+    rows: dict[str, list[Row]] = {}
+    for kind in TEMPLATES:
+        # Bis NetBox 3.7 heißt der Filter „devicetype_id“
+        items = found.client.by(kind, "device_type_id", sorted(wanted), also="devicetype_id")
+        rows[kind.removesuffix("_template")] = [
+            {
+                "name": _text(row.get("name")),
+                "device": str(number),
+                "type": _choice(row.get("type")),
+                "poe_mode": _choice(row.get("poe_mode"), "value"),
+                "poe_type": _choice(row.get("poe_type")),
+            }
+            for row in items
+            if (number := _id(row.get("device_type"))) in wanted
+        ]
+    out, unfit = template_texts(rows)
+    if unfit:
+        found.notes.append(
+            "Zu viele Anschlüsse für eine Vorlage, die Modelle kommen ohne: "
+            f"{_names(_text(row.get('model')) for row in types if str(row['id']) in unfit)}."
+        )
+    return out
 
 
 def _devices(found: Selection, addresses: bool) -> Table:
@@ -723,28 +797,39 @@ def fetch(
     """Holt die Auswahl mit Modellen, Anschlüssen, Kabeln und auf Wunsch den IP-Adressen"""
     denied_lists = missing_rights(get, config)
     optional = {LISTS[kind][1] for kind in OPTIONAL}
-    if missing := [title for title in denied_lists if title not in optional]:
+    no_templates = [title for title in denied_lists if title in {LISTS[k][1] for k in TEMPLATES}]
+    no_addresses = LISTS["addresses"][1] in denied_lists
+    if any(title not in optional for title in denied_lists):
         if len(denied_lists) == len(LISTS):
             raise NetboxError(
                 "NetBox lehnt den Token ab (ungültig, abgelaufen oder ohne Leserecht)."
             )
         # Wer es behebt, soll alles auf einmal sehen
-        raise NetboxError(denied(denied_lists if addresses else missing))
+        raise NetboxError(
+            denied([t for t in denied_lists if addresses or t != LISTS["addresses"][1]])
+        )
     found = Selection(
         Client(get, config), choice, ids, known, only_new=only_new, whole_stacks=whole_stacks
     )
     rear = {row["id"]: _text(row.get("name")) for row in found.ports["rear"]}
+    address_rows = _address_table(found) if addresses and not no_addresses else []
+    # Zuletzt, was freiwillig ist: Reicht die Zeit nicht, fehlt nur das
+    types = _types(found, not no_templates)
     tables = {
         "Racks": _racks(found),
-        "Gerätetypen": _types(found),
+        "Gerätetypen": types,
         "Geräte": _devices(found, addresses),
         **{LISTS[kind][1]: _port_table(kind, found.ports[kind], rear) for kind in PORTS},
         "Kabel": _cable_table(found),
     }
-    if addresses and not denied_lists:
-        tables[LISTS["addresses"][1]] = _address_table(found)
+    if no_templates:
+        found.notes.append(
+            f"Neue Modelle kommen ohne Anschlüsse, die Geräte mit. {denied(no_templates)}"
+        )
+    if address_rows:
+        tables[LISTS["addresses"][1]] = address_rows
     elif addresses:
-        found.notes.append(f"Die IP-Adressen fehlen. {denied(denied_lists)}")
+        found.notes.append(f"Die IP-Adressen fehlen. {denied([LISTS['addresses'][1]])}")
     out = Fetched(notes=found.notes)
     for title, rows in tables.items():
         if len(rows) > 1:
