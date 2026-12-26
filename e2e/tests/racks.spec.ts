@@ -296,6 +296,130 @@ test("Rack-Geräte und Modelle: suchen, ausbauen, löschen, nur lesen", async ({
   await expect(page.getByText(/ist gelöscht/)).toBeVisible();
 });
 
+test("Fotos je Modell: hochladen, am Gerät und im Rack ansehen, entfernen", async ({
+  page,
+}, testInfo) => {
+  const tag = `foto-${tagOf(testInfo)}`;
+  const model = `Modell ${tag}`;
+  const photo = (side: string) =>
+    page.getByRole("img", {
+      name: `Foto des Modells von switch-${tag}, ${side}`,
+    });
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+  const readModels = async () =>
+    (
+      (await (await page.request.get("/api/racks/modelle")).json()) as {
+        models: Named[];
+      }
+    ).models;
+  for (const old of (await readModels()).filter((row) => row.name === model)) {
+    await page.request.delete(`/api/racks/modelle/${old.id}`, { headers });
+  }
+  const body = {
+    name: model,
+    kind: "switch",
+    units: 1,
+    half_depth: false,
+    ports: [],
+  };
+  await post(page, "/api/racks/modelle", body);
+  const id = (await readModels()).find((row) => row.name === model)!.id;
+
+  const photoUrl = `/api/racks/modelle/${id}/foto/vorn`;
+
+  // Hochladen; der Browser verkleinert das Bild
+  await page.goto(`/bestand/racks/modelle?auswahl=modell-${id}`);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Vorderseite").setInputFiles({
+    name: "bild.svg",
+    mimeType: "image/svg+xml",
+    buffer: Buffer.from("<svg/>"),
+  });
+  await expect(
+    dialog.getByText("Das geht nur mit PNG, JPEG oder WebP."),
+  ).toBeVisible();
+  await dialog
+    .getByLabel("Vorderseite")
+    .setInputFiles("tests/fixtures/modell-vorn.png");
+  await expect(dialog.getByAltText("Vorderseite, Vorschau")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.getByText(`„${model}“ ist gespeichert.`)).toBeVisible();
+
+  // Am Gerät: nur die Seite mit Foto
+  const floor = await ownRoom(page, tag, []);
+  const detail = (await (
+    await page.request.post(`/api/inventory/floors/${floor}/rooms`, {
+      data: {
+        name: `Technik ${tag}`,
+        x: 10,
+        y: 10,
+        w: 30,
+        h: 30,
+        kind: "serverraum",
+      },
+      headers,
+    })
+  ).json()) as { rooms: Named[] };
+  const room = detail.rooms[0].id;
+  await post(page, "/api/racks/rack", {
+    room_id: room,
+    name: `R ${tag}`,
+    units: 6,
+  });
+  const rack = (
+    (await (await page.request.get(`/api/racks/raum/${room}`)).json()) as {
+      racks: { rack: Named }[];
+    }
+  ).racks[0].rack.id;
+  await post(page, "/api/racks/geraete", {
+    name: `switch-${tag}`,
+    model_id: id,
+    place: { rack_id: rack, unit: 2 },
+  });
+  await page.goto("/bestand/racks/geraete");
+  await page.getByLabel("Suchen").fill(tag);
+  await page.getByRole("link", { name: `switch-${tag}` }).click();
+  await expect(photo("Vorderseite")).toBeVisible();
+  await expect
+    .poll(() =>
+      photo("Vorderseite").evaluate(
+        (image) => (image as HTMLImageElement).naturalWidth,
+      ),
+    )
+    .toBeGreaterThan(100);
+  await expect(photo("Rückseite")).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  // Im Rack: Foto auf dem Platz, ausblendbar
+  await page.goto(`/bestand/racks/raum/${room}`);
+  await expect(page.locator(".rack-photo")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("button", { name: "nur Schema" }).click();
+  await expect(page.locator(".rack-photo")).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  // Entfernen wirkt erst beim Speichern
+  await page.goto(`/bestand/racks/modelle?auswahl=modell-${id}`);
+  await page
+    .getByRole("button", { name: "Foto der Vorderseite entfernen" })
+    .click();
+  await expect(page.getByText("Wird beim Speichern entfernt.")).toBeVisible();
+  await expectControlsApart(page);
+  await page.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.getByText(`„${model}“ ist gespeichert.`)).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: new RegExp(model) }).getByText(/mit Foto/),
+  ).toHaveCount(0);
+  expect((await page.request.get(photoUrl)).status()).toBe(404);
+
+  await cleanUp(page, tag);
+  await page.request.delete(`/api/racks/modelle/${id}`, { headers });
+});
+
 test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
   page,
 }, testInfo) => {

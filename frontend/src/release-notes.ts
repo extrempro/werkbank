@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.340.0",
+    date: "2026-12-26",
+    summary:
+      "Modelle können Fotos von vorn und hinten bekommen, die du am Gerät und im Rack siehst.",
+    sections: [
+      {
+        area: "IT-Bestand › Racks",
+        entries: [
+          "Wer „Racks & Kabel“ verwaltet, kann unter „Modelle“ je ein Foto von vorn und von hinten hochladen. Alle Geräte dieses Modells zeigen es. Das ist freiwillig, ohne Foto bleibt alles wie bisher.",
+          "Im Rack wechselst du mit „mit Fotos“ und „nur Schema“ zwischen beiden Darstellungen. Die Wahl merkt sich dein Browser.",
+          "Anklicken kannst du weiterhin die gezeichneten Anschlüsse. Am Gerät steht das Foto darüber.",
+        ],
+        images: [
+          {
+            file: "0.340.0-modellfotos-vorher.webp",
+            alt: "Rack von vorn, alle Geräte als einfarbige Flächen mit Name und Art",
+            label: "Vorher",
+          },
+          {
+            file: "0.340.0-modellfotos-nachher.webp",
+            alt: "Dasselbe Rack, Switches und Server zeigen die Fotos ihrer Modelle",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.339.0",
     date: "2026-12-26",
     summary:

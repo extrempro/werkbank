@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 26.12.2026 | Fotos hängen am Rack-Modell, nicht am Gerät, und ein Gerät findet sie über den Modellnamen (`modules/racks/photo_view.py`) | Produktbilder pflegt man einmal statt je Gerät. Geräte haben bewusst keine Verbindung zur Vorlage; nach dem Umbenennen eines Modells zeigen ältere Geräte das Foto daher nicht mehr |
+| 26.12.2026 | Fotos verkleinert der Browser, nicht der Server | kein neues Paket für Bilder im Backend; Aufnahmeort und Gerätedaten verlassen den Rechner gar nicht erst. Der Server prüft Format und Maße trotzdem selbst |
 | 26.12.2026 | Rack-Gerät und Anschluss stehen an der Adresse, die Verwaltungsadresse am Gerät (`net_hosts`, `net_ip_addresses`, `rack_devices.host_id`) | So gehört eine Adresse sicher zu höchstens einem Gerät und ein Gerät hat höchstens eine Verwaltungsadresse, ohne dritte Tabelle |
 | 26.12.2026 | DNS-Namen am Gerät werden beim Anzeigen aus den Zonen gelesen, nicht gespeichert | keine zweite Stelle, die veralten kann |
 | 26.12.2026 | „Aus NetBox holen“ gibt dem Browser dieselben CSV-Listen, die NetBox exportiert, statt direkt zu schreiben (`modules/exchange/netbox_fetch.py`) | Übersetzen, Vorschau, Rechte und Übernehmen bleiben ein Weg, und zwischen Vorschau und Übernehmen liest niemand ein zweites Mal aus NetBox. Dafür gehen die Daten einmal durch den Browser; geprüft wird dort wie bei jeder hochgeladenen Datei |

@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.340.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks › Modelle:** freiwillige Fotos je Modell, eins von vorn und eins von hinten (`modules/racks/photos.py`, `photo_view.py`, `GET|PUT|DELETE /api/racks/modelle/{id}/foto/{seite}`, Migration 0176). Der Browser verkleinert sie vor dem Hochladen (`components/resizeImage.ts`), dabei fallen Aufnahmeort und Gerätedaten weg.
+- **IT-Bestand › Racks:** Geräte zeigen die Fotos ihres Modells über den Anschlüssen und in der Rackansicht; dort lässt sich „nur Schema“ wählen.
+
 ## [0.339.0] – 2026-12-26
 
 ### Hinzugefügt
