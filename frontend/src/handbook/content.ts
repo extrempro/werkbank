@@ -2445,7 +2445,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "hint",
-                text: "War es das falsche Konto, klick auf „Falsches Konto“: An der Stelle steht dann wieder nur der Name. Hängen dort schon Geräte der Person, änderst du zuerst die Person auf der Seite der Stelle.",
+                text: "War es das falsche Konto, klick auf „Falsches Konto“: An der Stelle steht dann wieder nur der Name, und die Aufgaben, die am Konto hängen, sind wieder offen. Lizenz und Zugänge nimmst du dem falschen Konto in Entra selbst weg. Hängen an der Stelle schon Geräte der Person, änderst du zuerst die Person auf der Seite der Stelle; eine laufende Ausgabe brichst du vorher ab.",
               },
               {
                 kind: "text",

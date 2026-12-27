@@ -427,6 +427,17 @@ class MergeIn(BaseModel):
     merge_id: int = Field(ge=1)
 
 
+def open_entries(db: Session, position_ids: list[int]) -> list[int]:
+    """Offene Eintritte an diesen Stellen; je Stelle ist höchstens einer erlaubt."""
+    return list(
+        db.scalars(
+            select(InventoryEntry.id).where(
+                InventoryEntry.position_id.in_(position_ids), InventoryEntry.state == "offen"
+            )
+        )
+    )
+
+
 def merge_positions(
     db: Session, user: CurrentUser, keep: InventoryPosition, other: InventoryPosition
 ) -> list[str]:
@@ -558,6 +569,11 @@ def merge(
             status_code=409,
             detail=f"An {other.number} hängen noch Geräte von {other.person_name}: "
             f"{named(names)}. Nimm die Person zuerst dort von der Stelle.",
+        )
+    if len(open_entries(db, [keep.id, other.id])) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Auf beide Stellen wartet ein offener Eintritt. Schließ zuerst einen davon.",
         )
     number = other.number
     hints = merge_positions(db, user, keep, other)

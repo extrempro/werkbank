@@ -510,8 +510,13 @@ function EntrySheet({
 function EntryFacts({ entry, roles }: { entry: Entry; roles: readonly string[] }) {
   const position = entry.position;
   const inventory = roles.some((role) => role.startsWith("Bestand."));
-  const license = roles.some((role) => role.startsWith("Lizenzen.")) && position?.license_id;
-  const label = position ? `${position.number} ${position.name}` : "gelöscht";
+  const seesLicenses = roles.some((role) => role.startsWith("Lizenzen."));
+  const license = seesLicenses && position?.license_id;
+  const label = position
+    ? `${position.number} ${position.name}`
+    : inventory || seesLicenses
+      ? "gelöscht"
+      : "sehen nur IT-Bestand und Lizenzverwaltung";
   const target =
     position && inventory
       ? positionPath(position.id)
@@ -525,7 +530,7 @@ function EntryFacts({ entry, roles }: { entry: Entry; roles: readonly string[] }
         <dd>
           {target ? <Link to={target}>{label}</Link> : label}
           {position?.department && <span className="fg-sub">{position.department}</span>}
-          {entry.state === "offen" && !entry.person_oid && (
+          {position && entry.state === "offen" && !entry.person_oid && (
             <span className="fg-sub">Bis das Konto da ist, steht dort nur der Name.</span>
           )}
         </dd>
@@ -724,7 +729,7 @@ function TaskRow({
             disabled={busy}
             confirm={{
               title: "Konto wieder lösen?",
-              text: "Nur, wenn es das falsche Konto war. An der Stelle steht danach wieder nur der Name. In Entra ändert sich nichts.",
+              text: "Nur, wenn es das falsche Konto war. An der Stelle steht danach wieder nur der Name, und alle Aufgaben, die am Konto hängen, sind wieder offen. In Entra ändert sich nichts: Lizenz und Zugänge des falschen Kontos nimmst du dort selbst zurück.",
               action: "Lösen",
             }}
             onConfirm={() => run(() => undoAccount(entry.id), "Das Konto ist wieder gelöst.")}

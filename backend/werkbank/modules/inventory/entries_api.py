@@ -21,6 +21,7 @@ from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.validation import plain_line
 from werkbank.core.xlsx import download, table
 from werkbank.modules.inventory.api import MODULE, ObjectId, _audit
 from werkbank.modules.inventory.entries import (
@@ -39,7 +40,6 @@ from werkbank.modules.inventory.entries import (
     local_day,
     log,
     open_tasks,
-    plain_line,
     position_problem,
     ready_tasks,
     reserved,
@@ -49,12 +49,14 @@ from werkbank.modules.inventory.entries import (
 )
 from werkbank.modules.inventory.entry_templates_api import TemplateOut, templates_out
 from werkbank.modules.inventory.exits_api import DECIDE, INVENTORY, LICENSES, SOFTWARE_ROLES
+from werkbank.modules.inventory.issues import ACTIVE_STATES
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryEntry,
     InventoryEntryEvent,
     InventoryEntryTask,
     InventoryEntryTemplate,
+    InventoryIssue,
     InventoryPosition,
 )
 from werkbank.modules.inventory.people import (
@@ -68,6 +70,7 @@ from werkbank.modules.inventory.person_change import devices_of, lock_changes
 from werkbank.modules.inventory.staff import (
     PersonIn,
     PersonOut,
+    _department,
     add_staff_event,
     next_number,
     position_state,
@@ -142,6 +145,7 @@ class EntrySummary(BaseModel):
     person_oid: str | None
     person_upn: str
     first_day: date
+    # None auch ohne Leserecht für Stellen, wie bei Austritten
     position: EntryPositionOut | None
     state: str
     areas: list[AreaState]
@@ -210,6 +214,16 @@ class EntryOptionsOut(BaseModel):
     departments: list[DepartmentRef]
 
 
+def first_day_problem(day: date) -> str:
+    """Warum dieser erste Tag nicht geht (leer: in Ordnung)."""
+    today = _today()
+    if day < today - timedelta(days=PAST_DAYS):
+        return "Der erste Tag liegt mehr als einen Monat zurück."
+    if day > today + timedelta(days=FUTURE_DAYS):
+        return "Der erste Tag liegt mehr als zwei Jahre in der Zukunft."
+    return ""
+
+
 class EntryBase(BaseModel):
     first_name: str = Field(min_length=1, max_length=80)
     last_name: str = Field(min_length=1, max_length=110)
@@ -219,17 +233,7 @@ class EntryBase(BaseModel):
     @field_validator("first_name", "last_name")
     @classmethod
     def plain(cls, value: str) -> str:
-        return plain_line(value)
-
-    @field_validator("first_day")
-    @classmethod
-    def in_range(cls, value: date) -> date:
-        today = _today()
-        if value < today - timedelta(days=PAST_DAYS):
-            raise ValueError("Der erste Tag liegt mehr als einen Monat zurück")
-        if value > today + timedelta(days=FUTURE_DAYS):
-            raise ValueError("Der erste Tag liegt mehr als zwei Jahre in der Zukunft")
-        return value
+        return plain_line(value, required=True)
 
     @property
     def name(self) -> str:
@@ -243,7 +247,7 @@ class NewPositionIn(BaseModel):
     @field_validator("name")
     @classmethod
     def plain(cls, value: str) -> str:
-        return plain_line(value)
+        return plain_line(value, required=True)
 
 
 class EntryCreateIn(EntryBase):
@@ -254,6 +258,13 @@ class EntryCreateIn(EntryBase):
     new_position: NewPositionIn | None = None
     # Es gibt schon einen offenen Eintritt mit diesem Namen, es ist aber eine andere Person
     confirm_duplicate: bool = False
+
+    @field_validator("first_day")
+    @classmethod
+    def in_range(cls, value: date) -> date:
+        if problem := first_day_problem(value):
+            raise ValueError(problem)
+        return value
 
     @model_validator(mode="after")
     def one_position(self) -> EntryCreateIn:
@@ -274,7 +285,7 @@ class EntryTaskIn(BaseModel):
     @field_validator("title")
     @classmethod
     def plain(cls, value: str) -> str:
-        return plain_line(value)
+        return plain_line(value, required=True)
 
     @field_validator("due_on")
     @classmethod
@@ -361,7 +372,8 @@ def visible_entries(db: Session, user: CurrentUser) -> list[InventoryEntry]:
 
 
 def _summaries(db: Session, rows: list[InventoryEntry], user: CurrentUser) -> list[EntrySummary]:
-    positions = _positions(db, (row.position_id for row in rows))
+    see_positions = user.has_any_role(*INVENTORY, *LICENSES)
+    positions = _positions(db, (row.position_id for row in rows)) if see_positions else {}
     today = _today()
     return [_summary(row, positions.get(row.position_id or 0), user, today) for row in rows]
 
@@ -595,8 +607,8 @@ def _release(db: Session, user: CurrentUser, entry: InventoryEntry) -> None:
 def _new_position(
     db: Session, request: Request, user: CurrentUser, body: NewPositionIn
 ) -> InventoryPosition:
-    if body.department_id is not None and db.get(InventoryDepartment, body.department_id) is None:
-        raise _invalid("Diese Abteilung gibt es nicht.")
+    # Hält die Abteilung fest, damit sie nicht gleichzeitig gelöscht wird
+    _department(db, body.department_id)
     row = InventoryPosition(
         number=next_number(db, "stelle", InventoryPosition),
         name=body.name,
@@ -686,7 +698,7 @@ def _change_place(
     db: Session, user: CurrentUser, entry: InventoryEntry, body: EntryChangeIn
 ) -> str:
     """Name und Stelle ändern, solange es kein Konto gibt. Liefert den Text für den Verlauf."""
-    renamed = body.name != full_name(entry)
+    renamed = (body.first_name, body.last_name) != (entry.first_name, entry.last_name)
     moved = body.position_id != entry.position_id
     if not renamed and not moved:
         return ""
@@ -697,8 +709,8 @@ def _change_place(
     _put_name(db, user, position, body.name)
     entry.first_name, entry.last_name = body.first_name, body.last_name
     entry.position_id = position.id
-    parts = ["Name"] if renamed else []
-    return ", ".join([*parts, f"Stelle jetzt {position.number}"] if moved else parts)
+    # Ohne Nummer: Den Verlauf lesen auch Rollen, die keine Stellen sehen
+    return " und ".join([*(["Name"] if renamed else []), *(["Stelle"] if moved else [])])
 
 
 @router.put("/{entry_id}")
@@ -709,6 +721,8 @@ def change_entry(
     entry = _editable(db, entry_id, user)
     changes = [_change_place(db, user, entry, body)]
     if body.first_day != entry.first_day:
+        if problem := first_day_problem(body.first_day):
+            raise _invalid(problem)
         changes.append(
             f"erster Tag vom {_german(entry.first_day)} auf den {_german(body.first_day)}"
         )
@@ -758,6 +772,13 @@ def _account_free(db: Session, entry: InventoryEntry, oid: str) -> None:
             f"Dieses Konto steht schon auf der Stelle {other}. Vermutlich ist es eine andere "
             "Person mit gleichem Namen. Sonst nimm es dort zuerst heraus."
         )
+    twin = select(InventoryEntry.id).where(
+        InventoryEntry.person_oid == oid,
+        InventoryEntry.state == ENTRY_OPEN,
+        InventoryEntry.id != entry.id,
+    )
+    if db.scalar(twin.limit(1)) is not None:
+        raise _conflict("Dieses Konto gehört schon zu einem anderen offenen Eintritt.")
 
 
 @router.post("/{entry_id}/account")
@@ -820,18 +841,43 @@ def confirm_account(
     return entry_out(db, entry, user)
 
 
+def _no_open_issue(db: Session, position: InventoryPosition) -> None:
+    """Eine offene Ausgabe ginge sonst weiter an die falsche Person."""
+    number = db.scalar(
+        select(InventoryIssue.number)
+        .where(
+            InventoryIssue.person_oid == position.person_oid,
+            InventoryIssue.state.in_(ACTIVE_STATES),
+        )
+        .limit(1)
+    )
+    if number is not None:
+        raise _conflict(f"Für dieses Konto läuft die Ausgabe {number}. Brich sie zuerst ab.")
+
+
+def _still_free(db: Session, entry: InventoryEntry) -> None:
+    """Vor dem Wiederöffnen: Je Stelle gibt es höchstens einen offenen Eintritt."""
+    if entry.state == ENTRY_DONE and entry.position_id in reserved(db, except_id=entry.id):
+        raise _conflict("Auf diese Stelle wartet inzwischen ein anderer Eintritt.")
+
+
 @router.post("/{entry_id}/account/undo")
 def undo_account(request: Request, entry_id: ObjectId, user: AccountEditor, db: DbDep) -> EntryOut:
-    """Falsches Konto bestätigt: An der Stelle steht wieder nur der Name."""
+    """Falsches Konto bestätigt: An der Stelle steht wieder nur der Name.
+
+    Was am Konto hängt, ist wieder offen: Lizenz und Zugänge hat bisher die falsche Person.
+    """
     lock_changes(db)
     entry = _load(db, entry_id, user)
     if entry.state == ENTRY_CANCELLED:
         raise _conflict("Der Eintritt ist schon abgesagt.")
     if entry.person_oid is None:
         raise _conflict("Es ist kein Konto bestätigt.")
+    _still_free(db, entry)
     if entry.position_id is not None:
         position = _position(db, entry.position_id)
         if position.person_oid == entry.person_oid:
+            _no_open_issue(db, position)
             if devices_of(db, [position]):
                 raise _conflict(
                     "An der Stelle hängen schon Geräte dieser Person. Ändere zuerst die Person "
@@ -844,7 +890,9 @@ def undo_account(request: Request, entry_id: ObjectId, user: AccountEditor, db: 
             record_changes(db, user, position, before, "Eintritt")
     entry.person_oid, entry.person_upn = None, ""
     for task in entry.tasks:
-        if task.kind in MUST:
+        if task.kind in MUST or task.needs_account:
+            if task.done_at is not None and task.kind not in MUST:
+                log(db, entry, user, f"Wieder offen, falsches Konto: {task.title}", task.area)
             task.done_at, task.done_by, task.done_by_id = None, "", None
     log(db, entry, user, "Bestätigtes Konto wieder gelöst", "lizenz")
     settle(db, entry)
@@ -920,6 +968,7 @@ def reopen_task(
         raise _conflict("Der Eintritt ist schon abgesagt.")
     if task.done_at is None:
         raise _conflict("Die Aufgabe ist schon offen.")
+    _still_free(db, entry)
     task.done_at, task.done_by, task.done_by_id = None, "", None
     log(db, entry, user, f"Wieder geöffnet: {task.title}", task.area)
     settle(db, entry)

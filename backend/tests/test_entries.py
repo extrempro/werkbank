@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx import Response
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from tests.test_auth import make_settings
@@ -33,8 +33,10 @@ from werkbank.modules.inventory.models import (
     InventoryEntryTemplate,
     InventoryEvent,
     InventoryHardware,
+    InventoryIssue,
     InventoryKind,
     InventoryPosition,
+    InventoryPositionReview,
 )
 from werkbank.modules.inventory.notifications import inventory_notifications
 from werkbank.modules.inventory.people import (
@@ -375,7 +377,7 @@ def test_change_and_cancel(db: Session) -> None:
     assert changed["name"] == "Ina Maria Beispiel"
     assert changed["lead_name"] == "Udo Muster"
     assert task(changed, "konto")["due"] > due
-    assert "Stelle jetzt ET-2" in changed["events"][0]["text"]
+    assert "Name und Stelle" in changed["events"][0]["text"]
     db.refresh(first)
     db.refresh(second)
     assert (first.person_text, second.person_text) == ("", "Ina Maria Beispiel")
@@ -673,3 +675,147 @@ def test_position_history_names_the_entry(db: Session) -> None:
         select(InventoryEvent.text).where(InventoryEvent.position_id == entry["position"]["id"])
     ).all()
     assert any(text.startswith("Eintritt: ") for text in texts)
+
+
+# --- Angriffe und Sonderfälle aus der Nachprüfung -------------------------------------------
+
+
+@pytest.mark.db
+def test_wrong_account_reopens_its_tasks(db: Session) -> None:
+    """Sonst hätte die falsche Person Lizenz und Zugänge und die richtige nichts."""
+    entry = create(db)
+    everyone = client()
+    entry = post(everyone, f"{entry['id']}/account", {"oid": OID}).json()
+    for item in entry["tasks"]:
+        if item["kind"] not in ("konto", "stelle"):
+            entry = post(everyone, f"{entry['id']}/tasks/{item['id']}/done").json()
+    assert entry["state"] == "abgeschlossen"
+    back = post(everyone, f"{entry['id']}/account/undo").json()
+    assert back["state"] == "offen"
+    assert task(back, "lizenz")["done_at"] is None and task(back, "geraete")["done_at"] is None
+    # Was ohne Konto geht, bleibt erledigt
+    own = next(row for row in back["tasks"] if row["title"] == "Arbeitsplatz einrichten")
+    assert own["done_at"] is not None
+
+
+@pytest.mark.db
+def test_undo_waits_for_the_open_issue(db: Session) -> None:
+    spot = place(db)
+    entry = create(db, spot.id)
+    everyone = client()
+    post(everyone, f"{entry['id']}/account", {"oid": OID})
+    issue = InventoryIssue(
+        number="ET-A1",
+        reason="neu",
+        confirm_method="unterschrift",
+        person_oid=OID,
+        person_name="Ina Beispiel",
+        position_id=spot.id,
+    )
+    db.add(issue)
+    db.commit()
+    try:
+        blocked = post(everyone, f"{entry['id']}/account/undo")
+        assert blocked.status_code == 409
+        assert "ET-A1" in blocked.json()["detail"]
+    finally:
+        db.delete(issue)
+        db.commit()
+
+
+@pytest.mark.db
+def test_software_roles_do_not_see_the_position(db: Session) -> None:
+    entry = create(db, place(db, "ET-GEHEIM").id)
+    other = place(db, "ET-NEU")
+    moved = {key: value for key, value in body(db, other.id).items() if key not in ("template_id",)}
+    assert client().put(f"{BASE}/{entry['id']}", json=moved, headers=HEADERS).status_code == 200
+    reader = client("Software.Reader")
+    detail = reader.get(f"{BASE}/{entry['id']}")
+    assert detail.json()["position"] is None
+    assert "ET-NEU" not in detail.text and "ET-GEHEIM" not in detail.text
+    assert "ET-NEU" not in reader.get(BASE).text
+    assert client("Lizenzen.Verwaltung").get(f"{BASE}/{entry['id']}").json()["position"]
+
+
+@pytest.mark.db
+def test_invisible_characters_are_refused(db: Session) -> None:
+    spot = place(db)
+    for name in ("\u200b", "Ina\u200b", "In\u00ada", "\ufeffIna"):
+        answer = client().post(BASE, json=body(db, spot.id, first_name=name), headers=HEADERS)
+        assert answer.status_code == 422, repr(name)
+    hidden = client().post(TEMPLATES, json=template("ET-\u200b"), headers=HEADERS)
+    assert hidden.status_code == 422
+
+
+@pytest.mark.db
+def test_late_entry_can_still_change(db: Session) -> None:
+    """Der erste Tag zählt nur, wenn ihn jemand ändert."""
+    entry = create(db)
+    long_ago = local_day(now_utc()) - timedelta(days=40)
+    db.execute(update(InventoryEntry).values(first_day=long_ago))
+    db.commit()
+    data = body(db, entry["position"]["id"], first_day=long_ago.isoformat())
+    data["lead"] = {"oid": OTHER, "name": "Udo Muster"}
+    url = f"{BASE}/{entry['id']}"
+    assert client().put(url, json=data, headers=HEADERS).status_code == 200
+    data["first_day"] = (long_ago - timedelta(days=1)).isoformat()
+    assert client().put(url, json=data, headers=HEADERS).status_code == 422
+    # Andere Aufteilung desselben Namens geht nicht verloren
+    data = {**data, "first_day": long_ago.isoformat(), "first_name": "Ina B", "last_name": "eta"}
+    assert client().put(url, json=data, headers=HEADERS).json()["last_name"] == "eta"
+    data = {**data, "first_name": "Ina", "last_name": "B eta"}
+    assert client().put(url, json=data, headers=HEADERS).json()["last_name"] == "B eta"
+
+
+@pytest.mark.db
+def test_one_open_entry_per_position_and_account(db: Session) -> None:
+    spot = place(db)
+    everyone = client()
+    first = create(db, spot.id)
+    first = post(everyone, f"{first['id']}/account", {"oid": OID}).json()
+    for item in first["tasks"]:
+        if item["kind"] not in ("konto", "stelle"):
+            first = post(everyone, f"{first['id']}/tasks/{item['id']}/done").json()
+    db.refresh(spot)
+    spot.person_oid = None
+    db.commit()
+    second = create(db, spot.id)
+    done = task(first, "lizenz")["id"]
+    assert post(everyone, f"{first['id']}/tasks/{done}/reopen").status_code == 409
+    assert post(everyone, f"{first['id']}/account/undo").status_code == 409
+    # Dasselbe Konto geht nicht in zwei offenen Eintritten
+    assert post(everyone, f"{second['id']}/account", {"oid": OID}).json()["person_oid"] == OID
+    db.refresh(spot)
+    spot.person_oid = None
+    db.commit()
+    third = create(db, place(db, "ET-3").id, last_name="Zwei")
+    again = post(everyone, f"{third['id']}/account", {"oid": OID})
+    assert again.status_code == 409
+    review = InventoryPositionReview(
+        kind="gleiche_person",
+        position_ids=[spot.id, third["position"]["id"]],
+        detail={},
+    )
+    db.add(review)
+    db.commit()
+    try:
+        merged = everyone.post(
+            f"/api/stellenplan/reviews/{review.id}/zusammenfuehren",
+            json={"keep_id": spot.id, "merge_id": third["position"]["id"]},
+            headers=HEADERS,
+        )
+        assert merged.status_code == 409
+        assert "offener Eintritt" in merged.json()["detail"]
+    finally:
+        db.delete(review)
+        db.commit()
+
+
+@pytest.mark.db
+def test_unknown_department(db: Session) -> None:
+    answer = client().post(
+        BASE,
+        json=body(db, None, new_position={"name": "Empfang", "department_id": 2_000_000_000}),
+        headers=HEADERS,
+    )
+    assert answer.status_code == 422

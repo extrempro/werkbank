@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
+from werkbank.core.validation import plain_line
 from werkbank.modules.inventory.api import Editor, ObjectId, _audit
-from werkbank.modules.inventory.entries import STEPS_MAX, TemplateStep, plain_line, step_problem
+from werkbank.modules.inventory.entries import STEPS_MAX, TemplateStep, step_problem
 from werkbank.modules.inventory.exits_api import INVENTORY
 from werkbank.modules.inventory.models import InventoryEntryTemplate
 
@@ -29,7 +30,7 @@ class TemplateIn(BaseModel):
     @field_validator("name")
     @classmethod
     def plain(cls, value: str) -> str:
-        return plain_line(value)
+        return plain_line(value, required=True)
 
 
 class TemplateOut(BaseModel):

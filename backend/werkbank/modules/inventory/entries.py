@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.sessions import CurrentUser, now_utc
-from werkbank.modules.inventory.api import single_line
+from werkbank.core.validation import plain_line
 from werkbank.modules.inventory.duplicates import person_key
 from werkbank.modules.inventory.loans import LOCAL_TZ
 from werkbank.modules.inventory.models import (
@@ -24,6 +24,7 @@ from werkbank.modules.inventory.models import (
     InventoryEntryTask,
     InventoryPosition,
 )
+from werkbank.modules.inventory.person_change import lock_changes
 
 ENTRY_OPEN = "offen"
 ENTRY_DONE = "abgeschlossen"
@@ -50,14 +51,6 @@ DAYS_MAX = 60
 STEPS_MAX = 40
 
 
-def plain_line(value: str) -> str:
-    """Einzeilig und nicht leer."""
-    value = " ".join(single_line(value).split())
-    if not value:
-        raise ValueError("Darf nicht leer sein")
-    return value
-
-
 class TemplateStep(BaseModel):
     """Eine Aufgabe in einer Vorlage."""
 
@@ -72,7 +65,7 @@ class TemplateStep(BaseModel):
     @field_validator("title")
     @classmethod
     def plain(cls, value: str) -> str:
-        return plain_line(value)
+        return plain_line(value, required=True)
 
     @model_validator(mode="after")
     def fixed_parts(self) -> TemplateStep:
@@ -213,6 +206,8 @@ def position_problem(position: InventoryPosition, name: str) -> str:
 
 def forget_old_entries(db: Session, now: datetime) -> None:
     """Geschlossene Eintritte nach 12 Monaten löschen, samt Aufgaben und Verlauf."""
+    # Sonst öffnet jemand im selben Moment eine Aufgabe eines Eintritts, den es gleich nicht gibt
+    lock_changes(db)
     db.execute(
         delete(InventoryEntry)
         .where(InventoryEntry.closed_at < now - KEEP_CLOSED)
