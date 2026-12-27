@@ -29990,3 +29990,204 @@ button.port-tile:hover {
   text-decoration: none;
   font-weight: 600;
 }
+
+/* Verwaltung › Berechtigungen, „Vorschau“ (pages/PermissionPreview.tsx): links Bereichsleiste und
+   Seitenmenü wie in der Werkbank, rechts die Erklärung. Am Handy untereinander. */
+.perm-head-actions {
+  flex: none;
+  margin: 0;
+}
+
+/* Neben „Vorschau“ steht der Knopf in der Reihe statt in der Ecke */
+.perm-head-actions .case-close {
+  position: static;
+}
+
+.form-dialog.perm-preview-window {
+  height: min(800px, calc(100dvh - 48px));
+}
+
+.perm-preview-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.perm-preview-body .area-short {
+  font-size: 0.6875rem;
+}
+
+.perm-preview-body .side-group {
+  display: grid;
+  gap: var(--abstand-1);
+}
+
+.perm-preview-body .side-item > button {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  min-height: 44px;
+  padding: 0 var(--abstand-3);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--farbe-text-mittel);
+  font: inherit;
+  font-size: calc(0.875rem * var(--nav-scale));
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.perm-preview-body .side-item > button:disabled {
+  cursor: default;
+}
+
+.perm-preview-body .side-item > button:hover:enabled {
+  background: var(--farbe-grund);
+}
+
+.perm-preview-body .side-item > button[aria-current="page"] {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+  font-weight: 600;
+}
+
+.perm-preview-body .nav-label {
+  flex: 1;
+}
+
+.perm-preview-pick {
+  display: none;
+}
+
+.perm-preview-main {
+  display: grid;
+  align-content: start;
+  gap: var(--abstand-4);
+  min-width: 0;
+  padding: var(--abstand-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--farbe-grund);
+}
+
+.perm-preview-main :is(h3, h4, p, section, .pill) {
+  margin: 0;
+}
+
+.perm-preview-main h3 {
+  font-size: 1.25rem;
+}
+
+.perm-preview-main h4 {
+  font-size: 1rem;
+}
+
+.perm-preview-card {
+  display: grid;
+  gap: var(--abstand-3);
+  min-width: 0;
+  padding: var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+  background: var(--farbe-flaeche);
+}
+
+.perm-preview-marked {
+  border-color: var(--farbe-primaer);
+  box-shadow: 0 0 0 1px var(--farbe-primaer);
+}
+
+.perm-preview-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+.perm-preview-right .perm-select {
+  width: auto;
+  min-width: 11rem;
+  min-height: 44px;
+}
+
+.perm-preview-missing {
+  display: grid;
+  gap: var(--abstand-3);
+}
+
+.perm-preview-missing li {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-1);
+}
+
+.perm-preview-missing .link-title {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+
+.perm-preview-next {
+  color: var(--farbe-text-mittel);
+}
+
+@media (max-width: 900px) {
+  .perm-preview-body .side-menu {
+    flex-basis: auto;
+    width: 220px;
+  }
+}
+
+@media (max-width: 760px) {
+  .form-dialog.perm-preview-window {
+    height: 100dvh;
+  }
+
+  .perm-preview-body {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .perm-preview-body .area-bar,
+  .perm-preview-body .side-title,
+  .perm-preview-body .perm-preview-start {
+    display: none;
+  }
+
+  .perm-preview-pick {
+    display: grid;
+    padding: var(--abstand-3) var(--abstand-4);
+  }
+
+  .perm-preview-pick select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .perm-preview-body .side-menu {
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--farbe-rand);
+  }
+
+  .perm-preview-body .side-groups,
+  .perm-preview-main {
+    overflow: visible;
+  }
+
+  .perm-preview-main {
+    padding: var(--abstand-4);
+  }
+
+  .perm-preview-right .perm-select {
+    width: 100%;
+  }
+}

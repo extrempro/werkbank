@@ -5,6 +5,7 @@ import { ErrorSummary, Field, RequiredNote } from "../components/Field";
 import { Icon } from "../components/Icon";
 import { IconButton } from "../components/IconButton";
 import { InfoTip } from "../components/InfoTip";
+import { PermissionPreview } from "./PermissionPreview";
 import { groupBySection, profileTone, type PermissionProfile } from "./permissionModel";
 
 /* Verwaltung › Berechtigungen, Ansicht „Profile“: alle Profile mit ihren Stufen je Bereich
@@ -16,7 +17,7 @@ export interface ProfileArea {
   hint: string;
   section: string;
   /** Stufen mit der Beschreibung, was sie dürfen */
-  levels: { label: string; text?: string }[];
+  levels: { label: string; text?: string; roles?: readonly string[] }[];
 }
 
 interface Change {
@@ -267,6 +268,7 @@ function ProfileEditor({
   const [levels, setLevels] = useState<Record<string, number>>(profile?.levels ?? {});
   const [nameProblem, setNameProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState(false);
   const [ask, dialog] = useConfirm();
   const tone = profile ? profileTone(profiles, profile.id) : profiles.length % 6;
   const label = (key: string, level: number) =>
@@ -381,12 +383,22 @@ function ProfileEditor({
             </p>
           )}
         </div>
-        <IconButton
-          icon="schliessen"
-          className="case-close"
-          label="Profil schließen"
-          onClick={onClose}
-        />
+        <div className="actions perm-head-actions">
+          <button
+            type="button"
+            className="button button-secondary with-icon"
+            onClick={() => setPreview(true)}
+          >
+            <Icon name="vorschau" small />
+            Vorschau
+          </button>
+          <IconButton
+            icon="schliessen"
+            className="case-close"
+            label="Profil schließen"
+            onClick={onClose}
+          />
+        </div>
       </div>
       <form
         className="detail-body"
@@ -455,6 +467,14 @@ function ProfileEditor({
           <button type="submit" className="button button-primary" disabled={busy}>
             {profile ? "Profil speichern" : "Profil anlegen"}
           </button>
+          <button
+            type="button"
+            className="button button-secondary with-icon"
+            onClick={() => setPreview(true)}
+          >
+            <Icon name="vorschau" small />
+            Vorschau
+          </button>
           <button type="button" className="button button-secondary" onClick={onClose}>
             Abbrechen
           </button>
@@ -491,6 +511,18 @@ function ProfileEditor({
           )}
         </div>
       </form>
+      {preview && (
+        <PermissionPreview
+          title={profile ? `Profil „${profile.name}“` : "Neues Profil"}
+          kind="profile"
+          grantsUrl={`${BASE}/profiles/${profile ? `${profile.id}/` : ""}grants`}
+          areas={areas}
+          levels={levels}
+          saved={profile?.levels ?? {}}
+          onLevel={(key, level) => setLevels({ ...levels, [key]: level })}
+          onClose={() => setPreview(false)}
+        />
+      )}
       {dialog}
     </section>
   );

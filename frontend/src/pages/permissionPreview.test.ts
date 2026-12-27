@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import {
+  extraFor,
+  pagesOnlyIn,
+  previewMenu,
+  previewPages,
+  reasonsFor,
+  type Grant,
+  type PreviewSubject,
+} from "./permissionPreview";
+import type { ProfileArea } from "./PermissionProfiles";
+
+const area = (key: string, ...roles: string[][]): ProfileArea => ({
+  key,
+  name: key,
+  hint: "",
+  section: "",
+  levels: [
+    { label: "Kein Zugriff", roles: [] },
+    ...roles.map((r) => ({ label: "Stufe", roles: r })),
+  ],
+});
+const AREAS = [
+  area("budget", ["Budget.Reader"], ["Budget.Reader", "Budget.Manager"]),
+  area("tickets", ["Tickets.Nutzer"], ["Tickets.Nutzer", "Tickets.Verwaltung"]),
+  area("netz", ["Netz.Reader"], ["Netz.Reader", "Netz.Editor"]),
+];
+const grant = (more: Partial<Grant> = {}): Grant => ({
+  count: 0,
+  areas_exist: true,
+  areas: [],
+  ...more,
+});
+const PROFILE: PreviewSubject = { kind: "profile", admin: false, grants: null };
+const person = (grants: Record<string, Grant>): PreviewSubject => ({
+  kind: "person",
+  admin: false,
+  grants,
+});
+const ids = (levels: Record<string, number>, subject = PROFILE) =>
+  previewMenu(AREAS, levels, subject).map((entry) => entry.id);
+
+describe("Vorschau: Menü", () => {
+  it("zeigt nur Bereiche mit einer Stufe, ohne Rechte nur den Start", () => {
+    expect(ids({})).toHaveLength(1);
+    expect(ids({ budget: 1 })).toContain("budget");
+    expect(ids({ budget: 1 })).not.toContain("tickets");
+  });
+
+  it("zeigt nie die Verwaltung, auch nicht für die Admin-Gruppe", () => {
+    expect(ids({ budget: 1 }, { ...PROFILE, admin: true })).not.toContain("verwaltung");
+  });
+
+  it("zeigt Tickets im Profil, bei Personen nur mit einer Rolle in einem Bereich", () => {
+    expect(ids({ tickets: 1 })).toContain("tickets");
+    expect(ids({ tickets: 1 }, person({ tickets: grant() }))).not.toContain("tickets");
+    expect(ids({ tickets: 1 }, person({ tickets: grant({ count: 1 }) }))).toContain("tickets");
+  });
+
+  it("nennt neue Seiten und das Recht, das eine Seite sichtbar macht", () => {
+    const pages = (levels: Record<string, number>) =>
+      previewPages(previewMenu(AREAS, levels, PROFILE));
+    const added = pagesOnlyIn(pages({ budget: 1 }), pages({}));
+    expect(added.length).toBeGreaterThan(0);
+    expect(added.every((page) => page.area.id === "budget")).toBe(true);
+    const reasons = reasonsFor(added[0]!.path, AREAS, { budget: 1, netz: 1 }, PROFILE);
+    expect(reasons.map((entry) => entry.key)).toEqual(["budget"]);
+  });
+});
+
+describe("Vorschau: Freigaben", () => {
+  it("warnt, wenn die Freigabe fehlt, und nennt sonst die Bereiche", () => {
+    const missing = extraFor("netz", { netz: 1 }, person({ netz: grant() }));
+    expect(missing?.state).toBe("fehlt");
+    const areas = [{ name: "Bereich A", right: "Pflegen", profile: null, others: false }];
+    const given = extraFor("netz", { netz: 1 }, person({ netz: grant({ count: 1, areas }) }));
+    expect(given).toMatchObject({ state: "da", count: 1, areas });
+  });
+
+  it("sagt, wenn die Gruppen aus Entra nicht abrufbar sind", () => {
+    const subject = person({ tickets: grant({ groups_missing: true }) });
+    expect(extraFor("tickets", { tickets: 1 }, subject)?.groupsMissing).toBe(true);
+  });
+
+  it("warnt nicht ohne Netz-Bereiche, ohne Stufe oder solange nichts geladen ist", () => {
+    const none = person({ netz: grant({ areas_exist: false }) });
+    expect(extraFor("netz", { netz: 2 }, none)).toBeNull();
+    expect(extraFor("netz", {}, person({ netz: grant() }))).toBeNull();
+    expect(extraFor("netz", { netz: 1 }, PROFILE)).toBeNull();
+    expect(extraFor("budget", { budget: 1 }, person({}))).toBeNull();
+  });
+});

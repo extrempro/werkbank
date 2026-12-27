@@ -1,6 +1,7 @@
 """Berechtigungsprofile: Profile, Abweichungen, Überschneidungen, Löschen, Vorschau, Export."""
 
 import uuid
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,7 +12,15 @@ from sqlalchemy.orm import Session
 from tests.test_auth import ORIGIN, client_for, login_as, make_app, make_settings
 from werkbank.core import profiles as prof
 from werkbank.core.models import AuditLog, PermissionProfile, User
+from werkbank.core.permission_grants import Grant, person_grants, profile_grants
 from werkbank.core.permissions import AREAS, SECTION_OF, SECTIONS, levels_from_roles
+from werkbank.modules.doku.models import DokuSpace, DokuSpaceMember
+from werkbank.modules.monitoring.netbird.models import NbArea, NbAreaGrant
+from werkbank.modules.monitoring.zabbix.models import ZbxArea, ZbxAreaGrant
+from werkbank.modules.network.models import NetArea, NetAreaGrant
+from werkbank.modules.projects.models import Project, ProjectMember
+from werkbank.modules.tickets import access
+from werkbank.modules.tickets.models import TicketArea, TicketAreaGrant
 
 H = {"Origin": ORIGIN}
 
@@ -45,6 +54,18 @@ def test_old_rights_count_as_overrides() -> None:
     assert prof.overrides_of(user) == {"budget": {"level": 1, "reason": ""}}
     user.permission_overrides = {"tools": {"level": 1, "reason": "Test"}, "x": {"level": 1}}
     assert prof.overrides_of(user) == {"tools": {"level": 1, "reason": "Test"}}
+
+
+def test_account_page_knows_every_level() -> None:
+    """Die Rechteliste im Konto nennt jede Stufe, die es in der Verwaltung gibt."""
+    source = (Path(__file__).parents[2] / "frontend/src/user.ts").read_text("utf-8")
+    missing = [
+        f"{area.name}: {level.label}"
+        for area in AREAS
+        for level in area.levels
+        if level.roles and not any(f'"{role}"' in source for role in level.roles)
+    ]
+    assert missing == []
 
 
 # --- mit Datenbank --------------------------------------------------------------------
@@ -262,3 +283,174 @@ def test_task_for_new_areas(migrated_db: None, db_session: Session) -> None:
     )
     tasks = admin.get("/api/tasks").json()["tasks"]
     assert not any("in den Profilen festlegen" in task["title"] for task in tasks)
+
+
+# --- Freigaben für die Vorschau -------------------------------------------------------
+
+
+@pytest.mark.db
+def test_grants_of_a_profile(migrated_db: None, db_session: Session) -> None:
+    admin = admin_client()
+    pid = make_profile(admin, "Netzteam", {"netz": 2, "monitoring": 1})
+    tag = uuid.uuid4().hex[:6]
+    zabbix = ZbxArea(name=f"Bereich A {tag}", groups=[])
+    netbird = NbArea(name=f"Bereich B {tag}", groups=[])
+    net = NetArea(name=f"Bereich C {tag}")
+    foreign = NetArea(name=f"Bereich D {tag}")
+    db_session.add_all([zabbix, netbird, net, foreign])
+    db_session.flush()
+    db_session.add_all(
+        [
+            ZbxAreaGrant(area_id=zabbix.id, profile_id=pid, role="lesen", others=True),
+            NbAreaGrant(area_id=netbird.id, profile_id=pid, role="bestaetigen"),
+            NetAreaGrant(area_id=net.id, profile_id=pid),
+        ]
+    )
+    db_session.commit()
+
+    body = admin.get(f"/api/admin/permissions/profiles/{pid}/grants").json()
+    [area] = body["monitoring"]["areas"]
+    assert (area["name"], area["right"], area["others"]) == (zabbix.name, "Lesen", True)
+    assert area["profile"].startswith("Netzteam")
+    assert [a["name"] for a in body["netbird"]["areas"]] == [netbird.name]
+    # Netze und Racks teilen sich die Bereiche; der fremde Bereich fehlt
+    for key in ("netz", "racks"):
+        assert body[key]["count"] == 1
+        assert body[key]["areas_exist"] is True
+        assert [(a["name"], a["right"]) for a in body[key]["areas"]] == [(net.name, "Pflegen")]
+    # Hängt an der Person, nicht am Profil
+    for key in ("tickets", "doku", "projekte"):
+        assert body[key]["count"] is None
+
+    new = admin.get("/api/admin/permissions/profiles/grants").json()
+    assert new["netz"] == {
+        "count": 0,
+        "areas_exist": True,
+        "areas": [],
+        "manages": False,
+        "groups_missing": False,
+    }
+    assert new["tickets"]["count"] is None
+
+
+@pytest.mark.db
+def test_grants_without_any_net_area(migrated_db: None, db_session: Session) -> None:
+    """Ohne Netz-Bereiche gilt die Stufe ohne Freigaben, die Vorschau warnt dann nicht."""
+    db_session.query(NetArea).delete()
+    grants = profile_grants(db_session, None)
+    db_session.rollback()
+    assert grants["netz"] == grants["racks"] == Grant(count=0, areas_exist=False)
+
+
+@pytest.mark.db
+def test_grants_of_a_person(migrated_db: None, db_session: Session) -> None:
+    admin = admin_client()
+    user = new_person(db_session)
+    other = new_person(db_session)
+    pid = make_profile(admin, "Leser", {"monitoring": 1})
+    assign(admin, user, [pid])
+    tag = uuid.uuid4().hex[:6]
+    first, second = (ZbxArea(name=f"Bereich {x} {tag}", groups=[]) for x in "AB")
+    tickets = TicketArea(name=f"Service {tag}")
+    space = DokuSpace(name=f"Geheimer Raum {tag}")
+    project = Project(name=f"Geheimes Projekt {tag}")
+    db_session.add_all([first, second, tickets, space, project])
+    db_session.flush()
+    db_session.add_all(
+        [
+            ZbxAreaGrant(area_id=first.id, profile_id=pid, role="lesen"),
+            ZbxAreaGrant(area_id=second.id, user_id=user.id, role="lesen"),
+            TicketAreaGrant(area_id=tickets.id, role="admin", kind="person", oid=user.entra_oid),
+            DokuSpaceMember(space_id=space.id, oid=user.entra_oid, role="lesen"),
+            ProjectMember(project_id=project.id, oid=user.entra_oid, role="lesen"),
+        ]
+    )
+    db_session.commit()
+
+    response = admin.get(f"/api/admin/permissions/{user.id}/grants")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    areas = body["monitoring"]["areas"]
+    assert [a["name"] for a in areas] == [first.name, second.name]
+    # Herkunft: einmal über das Profil, einmal direkt
+    assert areas[0]["profile"].startswith("Leser")
+    assert areas[1]["profile"] is None
+    assert body["tickets"]["manages"] is True
+    assert [(a["name"], a["right"]) for a in body["tickets"]["areas"]] == [
+        (tickets.name, "Bereichsverwaltung")
+    ]
+    # Arbeitsbereiche und Projekte nur als Zahl, ihre Namen sind schon Inhalt
+    assert body["doku"]["count"] == body["projekte"]["count"] == 1
+    assert body["doku"]["areas"] == body["projekte"]["areas"] == []
+    assert "Geheim" not in response.text
+
+    # Nichts davon steht bei einer anderen Person
+    body = admin.get(f"/api/admin/permissions/{other.id}/grants").json()
+    assert all(grant["count"] == 0 for grant in body.values())
+    assert body["tickets"]["manages"] is False
+
+
+@pytest.mark.db
+def test_grants_need_admin_with_fresh_login(migrated_db: None, db_session: Session) -> None:
+    user = new_person(db_session)
+    pid = make_profile(admin_client(), "Gesperrt", {})
+    base = "/api/admin/permissions"
+    paths = [f"{base}/profiles/grants", f"{base}/profiles/{pid}/grants", f"{base}/{user.id}/grants"]
+
+    reader = client_for(make_app())
+    login_as(reader, ["Budget.Manager"], oid="vorschau-kein-admin")
+    stale = client_for(make_app(make_settings(step_up_minutes=0)))
+    login_as(stale, ["Werkbank.Admin"], oid="vorschau-alt")
+    anonymous = client_for(make_app())
+    for path in paths:
+        assert anonymous.get(path).status_code == 401
+        assert reader.get(path).status_code == 403
+        assert stale.get(path).status_code == 403
+
+
+@pytest.mark.db
+def test_grants_of_unknown_subjects(migrated_db: None) -> None:
+    admin = admin_client()
+    base = "/api/admin/permissions"
+    assert admin.get(f"{base}/profiles/999999999/grants").status_code == 404
+    # Zu groß für die Datenbank: abgelehnt statt Serverfehler
+    for wrong in (0, 2**31, 10**20):
+        assert admin.get(f"{base}/profiles/{wrong}/grants").status_code == 422
+        assert admin.delete(f"{base}/profiles/{wrong}", headers=H).status_code == 422
+        body = {"name": "X", "levels": {}}
+        assert admin.put(f"{base}/profiles/{wrong}", json=body, headers=H).status_code == 422
+        preview = {"profile_id": wrong, "levels": {}}
+        assert admin.post(f"{base}/profiles/preview", json=preview, headers=H).status_code == 422
+    assert admin.get(f"{base}/{uuid.uuid4()}/grants").status_code == 404
+    assert admin.get(f"{base}/keine-id/grants").status_code == 422
+
+
+@pytest.mark.db
+def test_overview_names_roles_per_level(migrated_db: None) -> None:
+    """Aus den Rollen je Stufe baut die Vorschau dasselbe Menü wie nach der Anmeldung."""
+    areas = admin_client().get("/api/admin/permissions").json()["areas"]
+    budget = next(area for area in areas if area["key"] == "budget")
+    assert budget["levels"][0]["roles"] == []
+    assert "Budget.Reader" in budget["levels"][1]["roles"]
+
+
+@pytest.mark.db
+def test_grants_name_unavailable_groups(
+    migrated_db: None, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fällt Entra aus, nennt die Vorschau den Grund statt „keine Rolle“."""
+    user = new_person(db_session)
+    area = TicketArea(name=f"Service {uuid.uuid4().hex[:6]}")
+    db_session.add(area)
+    db_session.flush()
+    grant = TicketAreaGrant(area_id=area.id, role="edit", kind="group", oid=str(uuid.uuid4()))
+    db_session.add(grant)
+    db_session.commit()
+
+    class Down:
+        def member_of(self, oid: str) -> set[str]:
+            raise access.GroupSourceError("nicht erreichbar")
+
+    monkeypatch.setattr(access, "group_source", lambda db, settings: Down())
+    tickets = person_grants(db_session, make_settings(), user)["tickets"]
+    assert (tickets.count, tickets.groups_missing) == (0, True)

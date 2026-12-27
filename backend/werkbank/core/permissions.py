@@ -242,15 +242,14 @@ AREAS: tuple[Area, ...] = (
     Area(
         "monitoring",
         "IT-Monitoring",
-        "Je Bereich: Zabbix nur in den freigegebenen Monitoring-Bereichen, dazu NetBox und DNS. "
+        "Je Bereich: Zabbix nur in den freigegebenen Monitoring-Bereichen. "
         "System-Admin: alle Bereiche, pflegt die Bereiche.",
         _levels(
             (
                 "Je Bereich",
                 [Role.MONITORING_READER],
-                "Du siehst NetBox und DNS ganz, in Zabbix nur die Monitoring-Bereiche, die "
-                "unter Zabbix \u203a Bereiche für dich freigegeben sind. Solange es keine Bereiche "
-                "gibt, siehst du alles.",
+                "Du siehst in Zabbix nur die Monitoring-Bereiche, die unter Zabbix \u203a Bereiche "
+                "für dich freigegeben sind. Solange es keine Bereiche gibt, siehst du alles.",
             ),
             (
                 "System-Admin",
@@ -309,8 +308,8 @@ AREAS: tuple[Area, ...] = (
             (
                 "Lesen",
                 [Role.CONFIG_READER, Role.TENANT_READER],
-                "Du siehst die M365-Einstellungen mit Verlauf und Änderungen sowie die Tenant- "
-                "Übersicht, bewertest aber nichts.",
+                "Du siehst die M365-Einstellungen mit Verlauf und Änderungen sowie die "
+                "Tenant-Übersicht, bewertest aber nichts.",
             ),
             (
                 "Prüfen",

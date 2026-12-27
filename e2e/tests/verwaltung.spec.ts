@@ -112,6 +112,56 @@ test("Admin vergibt Rechte je Bereich, sie wirken sofort", async ({
   await other.close();
 });
 
+test("Vorschau: zeigt Menü und Hinweise eines Profils, ohne etwas zu speichern", async ({
+  page,
+}, testInfo) => {
+  await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
+  await page.goto("/verwaltung/berechtigungen?ansicht=profile");
+  await page.getByRole("button", { name: "Profil anlegen" }).click();
+  const editor = page.getByRole("region", { name: "Neues Profil" });
+  await editor
+    .getByRole("combobox", { name: "Stufe IT-Budget" })
+    .selectOption({ label: "Lesen" });
+  await editor
+    .getByRole("combobox", { name: "Stufe Tickets" })
+    .selectOption({ label: "Nutzen" });
+  await editor.getByRole("button", { name: "Vorschau" }).first().click();
+
+  const preview = page.getByRole("dialog", { name: "Vorschau: Neues Profil" });
+  await expect(preview.getByText(/Zu sehen sind 2 Bereiche/)).toBeVisible();
+  // Tickets brauchen zusätzlich eine Rolle in einem Ticket-Bereich
+  await expect(
+    preview.getByText("Hier reicht das Profil allein nicht"),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Am Handy ersetzt eine Auswahl die Bereichsleiste
+  if (testInfo.project.name === "handy") {
+    await preview
+      .getByRole("combobox", { name: "Bereich", exact: true })
+      .selectOption({ label: "IT-Budget" });
+  } else {
+    await preview.getByRole("button", { name: /^IT-Budget/ }).click();
+  }
+  await preview.getByRole("button", { name: /^Rechnungen/ }).click();
+  await expect(
+    preview.getByText(/„Rechnungen“ ist zu sehen durch IT-Budget \(Lesen\)/),
+  ).toBeInViewport();
+  await expect(preview.getByText(/^Erst mit „/)).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Eine Stufe aus der Vorschau steht danach im Profil, gespeichert ist noch nichts
+  await preview
+    .getByRole("combobox", { name: "Stufe IT-Budget" })
+    .selectOption({ index: 2 });
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await expect(
+    editor.getByRole("combobox", { name: "Stufe IT-Budget" }),
+  ).toHaveValue("2");
+  await expect(page.getByText(/ist angelegt/)).toBeHidden();
+});
+
 test("Profile: anlegen, zuweisen, mit Vorschau ändern, Abweichung und löschen", async ({
   page,
   browser,

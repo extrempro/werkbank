@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstName, greeting, initials, roleLabel } from "./user";
+import { firstName, greeting, initials, myRights, roleLabel } from "./user";
 
 describe("initials", () => {
   it("nimmt den ersten und den letzten Namensteil", () => {
@@ -20,6 +20,13 @@ describe("roleLabel", () => {
     expect(roleLabel(["Config.Reader", "Werkbank.Admin"])).toBe("Administration");
     expect(roleLabel(["Evergreen.Reader"])).toBe("Evergreen-Leser");
     expect(roleLabel(["Irgendwas"])).toBeNull();
+  });
+});
+
+describe("myRights", () => {
+  it("nennt auch Software, Netz und Racks", () => {
+    const roles = ["Software.Reader", "Netz.Reader", "Racks.Reader"];
+    expect(myRights(roles)).toHaveLength(3);
   });
 });
 
