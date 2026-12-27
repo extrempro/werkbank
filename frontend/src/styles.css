@@ -283,12 +283,6 @@ a {
   background: var(--farbe-primaer-dunkel);
 }
 
-.button-quiet {
-  background: transparent;
-  color: var(--farbe-auf-kopf);
-  border-color: var(--farbe-kopf-knopf-rand);
-}
-
 .button-wide {
   width: 100%;
 }
@@ -1551,7 +1545,7 @@ a {
 
 .qs-heading {
   margin: 0;
-  padding: var(--abstand-3) 18px var(--abstand-1);
+  padding: var(--abstand-2) 10px var(--abstand-1);
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -1568,7 +1562,7 @@ a {
   list-style: none;
 }
 
-.qs-list li {
+.qs-option {
   display: flex;
   align-items: center;
   gap: var(--abstand-3);
@@ -1578,7 +1572,7 @@ a {
   cursor: pointer;
 }
 
-.qs-list li[aria-selected="true"] {
+.qs-option[aria-selected="true"] {
   background: var(--farbe-auswahl);
   color: var(--farbe-auswahl-text);
 }
@@ -1599,7 +1593,14 @@ a {
   color: var(--farbe-text-leise);
 }
 
-.qs-list li[aria-selected="true"] .qs-meta {
+.qs-label,
+.qs-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qs-option[aria-selected="true"] .qs-meta {
   color: inherit;
 }
 
@@ -1929,10 +1930,6 @@ a {
 @media (max-width: 760px) {
   .brand-sub {
     display: none;
-  }
-
-  .button-quiet {
-    padding: 0 10px;
   }
 
   .app-header {
@@ -7763,7 +7760,7 @@ td > .budget-row-actions {
   gap: var(--abstand-1) var(--abstand-2);
 }
 
-.tool-history-list .button-quiet {
+.tool-history-list .button {
   margin-left: auto;
 }
 
