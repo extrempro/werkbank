@@ -291,12 +291,15 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„In allen Einträgen suchen“ unten in der Schnellsuche führt zur Seite „Suche“. Sie sucht in allem, was du sehen darfst: Einstellungen, erkannte Änderungen, Evergreen-Einträge, Budgetposten, IT-Tools und dieses Handbuch.",
+                text: "„In allen Einträgen suchen“ unten in der Schnellsuche führt zur Seite „Suche“. Sie sucht in den Bereichen, die du sehen darfst: Seiten der Dokumentation, Hardware, Stellen, Arbeitsplätze, Räume, Racks, Rack-Geräte, Strecken, Netze, IP-Adressen, DNS, Software, IT-Projekte, Budgetposten, Einstellungen, erkannte Änderungen, Evergreen-Einträge, IT-Tools und dieses Handbuch. Die Treffer sind nach Art gruppiert, „Weitere anzeigen“ holt den Rest dazu.",
               },
               {
                 kind: "list",
                 items: [
-                  "Vorgänge findest du auch über ihre Nummer, z. B. EV-2026-014.",
+                  "Mehrere Wörter müssen alle vorkommen, die Reihenfolge ist egal: „X1 ThinkPad“ findet auch „ThinkPad X1“.",
+                  "Eine Doku-Seite findest du über Titel, Text und über das, was sie einbindet, zum Beispiel über den Namen eines Geräts in einer Gerätekarte. Das gilt nur für Dinge, die du in ihrem Bereich sehen darfst.",
+                  "Mit einer ganzen IP-Adresse findest du auch das Netz, in dem sie liegt.",
+                  "Evergreen-Einträge findest du auch über ihre Nummer, z. B. EV-2026-014.",
                   "Einstellungen findest du über Name, Pfad, Beschreibung oder Begründung.",
                   "Budgetposten findest du über ihre Nummer, z. B. BP-2026-012, über Name, Notiz und Tag.",
                 ],
@@ -3971,7 +3974,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Ein Bild fügst du mit dem Bildsymbol in der Leiste oder über „+ Baustein“ ein. Schneller geht es, wenn du die Datei auf die Seite ziehst oder ein Bildschirmfoto mit Strg+V einfügst. Schreib in die Beschreibung, was zu sehen ist: Screenreader lesen sie vor, und die Suche findet sie. Bildunterschrift und Größe kannst du später über das Symbol am Bild ändern. Größer und kleiner ziehst du es auch am Griff unten rechts, mit der Tastatur geht das mit den Pfeiltasten. Das Bild behält dabei seine Form und wird nie breiter als der Text. Große Bilder werden vor dem Hochladen verkleinert, dabei fallen Angaben wie der Aufnahmeort weg. Beim Lesen öffnet ein Klick das Bild größer.",
+                text: "Ein Bild fügst du mit dem Bildsymbol in der Leiste oder über „+ Baustein“ ein. Schneller geht es, wenn du die Datei auf die Seite ziehst oder ein Bildschirmfoto mit Strg+V einfügst. Schreib in die Beschreibung, was zu sehen ist: Screenreader lesen sie vor, und die Suche findet sie. Klickst du ein Bild beim Bearbeiten an, erscheint darüber eine Leiste: Dort wählst du „Klein“, „Mittel“ oder „Volle Breite“, änderst Beschreibung und Bildunterschrift oder entfernst das Bild. An den Punkten rechts ziehst du es größer und kleiner. Mit der Tastatur gehst du mit den Pfeiltasten auf das Bild, mit Tab in die Leiste und mit Esc zurück in den Text; am Punkt unten rechts ändern die Pfeiltasten die Breite. Das Bild behält dabei seine Form und wird nie breiter als der Text. Große Bilder werden vor dem Hochladen verkleinert, dabei fallen Angaben wie der Aufnahmeort weg. Beim Lesen öffnet ein Klick das Bild größer.",
               },
               {
                 kind: "hint",

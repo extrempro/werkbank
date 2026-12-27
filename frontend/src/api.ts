@@ -302,8 +302,17 @@ export interface SearchHit {
   link: string;
 }
 
+export interface SearchResult {
+  query: string;
+  hits: SearchHit[];
+  /** Arten, von denen es mehr Treffer gibt als mitgeschickt */
+  more?: { module: string; kind: string }[];
+  /** Ein Bereich hat nicht geantwortet; seine Treffer fehlen */
+  incomplete?: boolean;
+}
+
 /** Suche über alle Module. Der Server liefert nur, was die Person sehen darf. */
-export function searchAll(query: string): Promise<{ query: string; hits: SearchHit[] }> {
+export function searchAll(query: string): Promise<SearchResult> {
   return getJson(`/api/search?${new URLSearchParams({ q: query }).toString()}`);
 }
 

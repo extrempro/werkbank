@@ -4,9 +4,11 @@ import {
   Node,
   NodeViewWrapper,
   ReactNodeViewRenderer,
+  useEditorState,
+  type Editor,
   type ReactNodeViewProps,
 } from "@tiptap/react";
-import { Plugin } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { errorText } from "../../api";
 import { Field } from "../../components/Field";
@@ -16,8 +18,8 @@ import { IconButton } from "../../components/IconButton";
 import { resizeImage, type SmallImage } from "../../components/resizeImage";
 import { copyImage, imageUrl, uploadImage } from "./api";
 import { BlockDialog } from "./BlockDialog";
-import { BlockTools } from "./BlockFrame";
-import { ImageHandle, PERCENT_MAX, PERCENT_MIN, STEPS } from "./ImageResize";
+import { ImageBar } from "./ImageBar";
+import { ImageGrips, PERCENT_MAX, PERCENT_MIN, STEPS } from "./ImageResize";
 
 /* Bild im Text: Im Dokument stehen nur die Kennung und Angaben dazu, nie eine Adresse. Das Bild
    gehört zur Seite und kommt vom Server, solange man die Seite lesen darf (images_api.py). */
@@ -313,8 +315,40 @@ function ImageLarge({
   );
 }
 
-function ImageView({ node, editor, extension, updateAttributes, deleteNode }: ReactNodeViewProps) {
+interface ImageStorage {
+  /** Hatte der Text schon einmal den Fokus? */
+  touched: boolean;
+}
+
+/** Schreibmarke hinter das Bild; die Leiste verschwindet */
+function leave(editor: Editor, end: number): boolean {
+  editor.view.dispatch(
+    editor.state.tr.setSelection(Selection.near(editor.state.doc.resolve(end), 1)),
+  );
+  editor.view.focus();
+  return true;
+}
+
+function ImageView({
+  node,
+  editor,
+  extension,
+  getPos,
+  updateAttributes,
+  deleteNode,
+}: ReactNodeViewProps) {
   const attrs = node.attrs as ImageAttrs;
+  const storage = extension.storage as ImageStorage;
+  // Nur dieses Bild allein, nicht als Teil von markiertem Text (`selected` gilt für beides). Beginnt
+  // die Seite mit einem Bild, steht die Auswahl beim Öffnen schon dort: erst ab dem ersten Fokus.
+  const chosen = useEditorState({
+    editor,
+    selector: ({ editor: current }) =>
+      current.isEditable &&
+      (current.isFocused || storage.touched) &&
+      current.state.selection instanceof NodeSelection &&
+      current.state.selection.from === getPos(),
+  });
   const pageId = (extension.options as { pageId: string | null }).pageId;
   const [open, setOpen] = useState<"gross" | "aendern" | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
@@ -323,6 +357,19 @@ function ImageView({ node, editor, extension, updateAttributes, deleteNode }: Re
   const percent = dragged ?? percentOf(attrs.percent);
   const src = pageId && attrs.id ? imageUrl(pageId, attrs.id) : null;
   const close = () => setOpen(null);
+  const choose = () => {
+    const at = getPos();
+    if (at !== undefined) {
+      editor.commands.setNodeSelection(at);
+      editor.view.focus();
+    }
+  };
+  const resize = (next: number) => {
+    setDragged(null);
+    if (next !== attrs.percent) {
+      updateAttributes({ percent: next });
+    }
+  };
   const picture =
     !src || broken === attrs.id ? (
       <p className="doku-image-missing">
@@ -344,24 +391,43 @@ function ImageView({ node, editor, extension, updateAttributes, deleteNode }: Re
       />
     );
   return (
-    <NodeViewWrapper as="figure" className="doku-image" style={{ width: `${percent}%` }}>
-      <div className="doku-image-box" contentEditable={false}>
+    <NodeViewWrapper
+      as="figure"
+      className="doku-image"
+      data-gewaehlt={chosen || undefined}
+      style={{ width: `${percent}%` }}
+    >
+      <div
+        className="doku-image-box"
+        contentEditable={false}
+        onKeyDown={(event) => {
+          const at = getPos();
+          // Aus Leiste und Griff; Fenster hängen per Portal hier und schließen sich selbst
+          if (
+            event.key === "Escape" &&
+            at !== undefined &&
+            event.currentTarget.contains(event.target as HTMLElement)
+          ) {
+            event.preventDefault();
+            leave(editor, at + node.nodeSize);
+          }
+        }}
+      >
         {editor.isEditable ? (
           <>
-            {picture}
-            <div className="doku-image-tools">
-              <BlockTools name="Bild" onSettings={() => setOpen("aendern")} onRemove={deleteNode} />
+            {chosen && (
+              <ImageBar
+                percent={percent}
+                onPercent={resize}
+                onSettings={() => setOpen("aendern")}
+                onRemove={deleteNode}
+              />
+            )}
+            {/* Tastatur: Pfeiltasten führen im Text auf das Bild, Tab dann in die Leiste */}
+            <div className="doku-image-pick" onClick={choose}>
+              {picture}
             </div>
-            <ImageHandle
-              percent={percent}
-              onPreview={setDragged}
-              onCommit={(next) => {
-                setDragged(null);
-                if (next !== attrs.percent) {
-                  updateAttributes({ percent: next });
-                }
-              }}
-            />
+            {chosen && <ImageGrips percent={percent} onPreview={setDragged} onCommit={resize} />}
           </>
         ) : src && broken !== attrs.id ? (
           <button
@@ -387,6 +453,9 @@ function ImageView({ node, editor, extension, updateAttributes, deleteNode }: Re
             onSubmit={(next) => {
               updateAttributes({ ...next });
               close();
+              // Erst, wenn das Fenster zu ist: Der Fokus kehrt in den Text zurück und mit ihm
+              // manchmal eine andere Auswahl
+              window.setTimeout(() => !editor.isDestroyed && choose(), 0);
             }}
             onCancel={close}
           />
@@ -434,7 +503,7 @@ async function adoptImages(view: EditorView, pageId: string, images: Map<string,
 }
 
 /** Bild als eigener Absatz, mit Beschreibung und freiwilliger Unterschrift. */
-export const ImageBlock = Node.create<{ pageId: string | null }>({
+export const ImageBlock = Node.create<{ pageId: string | null }, ImageStorage>({
   name: "image",
   group: "block",
   atom: true,
@@ -442,6 +511,12 @@ export const ImageBlock = Node.create<{ pageId: string | null }>({
   draggable: true,
   addOptions() {
     return { pageId: null };
+  },
+  addStorage() {
+    return { touched: false };
+  },
+  onFocus() {
+    this.storage.touched = true;
   },
   addAttributes() {
     return {
@@ -495,6 +570,28 @@ export const ImageBlock = Node.create<{ pageId: string | null }>({
   },
   addNodeView() {
     return ReactNodeViewRenderer(ImageView);
+  },
+  addKeyboardShortcuts() {
+    const chosen = () => {
+      const { selection } = this.editor.state;
+      return selection instanceof NodeSelection && selection.node.type === this.type
+        ? selection
+        : null;
+    };
+    return {
+      Tab: () => {
+        const bar =
+          chosen() &&
+          this.editor.view.dom.querySelector<HTMLElement>("[data-gewaehlt] .doku-image-bar button");
+        bar?.focus();
+        return Boolean(bar);
+      },
+      // Zurück in den Text hinter dem Bild
+      Escape: () => {
+        const selection = chosen();
+        return selection !== null && leave(this.editor, selection.to);
+      },
+    };
   },
   addProseMirrorPlugins() {
     const { pageId } = this.options;

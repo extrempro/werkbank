@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SearchPage, searchUrl } from "./SearchPage";
 
@@ -25,13 +25,15 @@ const hits = [
   },
 ];
 
-function stubFetch(result: unknown[]) {
+function stubFetch(result: unknown[], more: unknown[] = [], incomplete = false) {
   const urls: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
       urls.push(url);
-      return new Response(JSON.stringify({ query: "MFA", hits: result }), { status: 200 });
+      return new Response(JSON.stringify({ query: "MFA", hits: result, more, incomplete }), {
+        status: 200,
+      });
     }),
   );
   return urls;
@@ -46,7 +48,8 @@ describe("SearchPage", () => {
       "href",
       "/it-tools/subnetz",
     );
-    expect(screen.getAllByText("Tool · Netzwerk").length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { name: /^IT-Tools\s+Tool$/ })).toBeVisible();
+    expect(screen.getAllByText("Netzwerk").length).toBeGreaterThan(0);
     unmount();
     render(<SearchPage roles={["Config.Reader"]} />);
     expect(await screen.findByText("Keine Treffer für „subnetz“.")).toBeVisible();
@@ -96,8 +99,51 @@ describe("SearchPage", () => {
       "/evergreen/14",
     );
     expect(screen.getByText("2 Treffer für „MFA“")).toBeVisible();
-    expect(screen.getByText("Vorgang · EV-2026-014 · Betriebsrat")).toBeVisible();
+    expect(screen.getByText("EV-2026-014 · Betriebsrat")).toBeVisible();
     expect(urls[0]).toBe("/api/search?q=MFA");
+  });
+
+  it("gruppiert nach Art, zeigt zuerst fünf und sagt, wenn es noch mehr gibt", async () => {
+    window.history.replaceState(null, "", searchUrl("switch"));
+    const devices = Array.from({ length: 7 }, (_, index) => ({
+      module: "Racks & Kabel",
+      kind: "Rack-Gerät",
+      title: `Switch ${index + 1}`,
+      subtitle: "Switch · nicht eingebaut",
+      link: `/bestand/racks/geraete/${index + 1}`,
+    }));
+    const page = {
+      module: "Dokumentation",
+      kind: "Seite",
+      title: "Notfallplan",
+      subtitle: "IT · Eingebunden: Switch 1",
+      link: "/doku/seite/1",
+    };
+    stubFetch([...devices, page], [{ module: "Racks & Kabel", kind: "Rack-Gerät" }]);
+    render(<SearchPage />);
+    const group = await screen.findByRole("region", { name: "Racks & Kabel Rack-Gerät" });
+    expect(within(group).getAllByRole("link")).toHaveLength(5);
+    expect(within(group).getByText("Mehr als 7 Treffer")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Mehr als 8 Treffer für „switch“");
+    const pages = screen.getByRole("region", { name: "Dokumentation Seite" });
+    expect(within(pages).getByRole("link", { name: "Notfallplan" })).toHaveAttribute(
+      "href",
+      "/doku/seite/1",
+    );
+    expect(within(pages).queryByRole("button")).toBeNull();
+
+    fireEvent.click(within(group).getByRole("button", { name: /Weitere 2 anzeigen/ }));
+    expect(within(group).getAllByRole("link")).toHaveLength(7);
+    expect(within(group).queryByRole("button")).toBeNull();
+    expect(within(group).getByText(/Mit einem weiteren Wort/)).toBeVisible();
+  });
+
+  it("sagt, wenn ein Bereich nicht geantwortet hat, und zeigt die übrigen Treffer", async () => {
+    window.history.replaceState(null, "", searchUrl("MFA"));
+    stubFetch(hits, [], true);
+    render(<SearchPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ein Bereich hat nicht geantwortet");
+    expect(screen.getByRole("link", { name: "MFA-Abfrage in Teams" })).toBeVisible();
   });
 
   it("sagt, wenn es keine Treffer gibt", async () => {

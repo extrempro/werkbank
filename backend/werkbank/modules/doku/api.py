@@ -6,11 +6,12 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep, check_recent_login
+from werkbank.core.search import search_context
 from werkbank.core.sessions import now_utc
 from werkbank.modules.doku.access import (
     LEVEL,
@@ -57,6 +58,7 @@ from werkbank.modules.doku.moving import (
     preview_move,
     reorder,
 )
+from werkbank.modules.doku.search import find_pages
 from werkbank.modules.doku.service import (
     load_settings,
     next_position,
@@ -470,47 +472,16 @@ def tree(access: AccessDep, db: DbDep) -> list[TreeSpace]:
 
 @router.get("/search")
 def search(
-    access: AccessDep, db: DbDep, q: Annotated[str, Query(min_length=2, max_length=100)]
+    access: AccessDep,
+    db: DbDep,
+    settings: SettingsDep,
+    q: Annotated[str, Query(min_length=2, max_length=100)],
 ) -> list[SearchHit]:
-    """Seiten nach Titel und Text, nur aus den eigenen Arbeitsbereichen und nur sichtbare."""
-    if not access.space_ids:
+    """Seiten nach Titel, Text und eingebundenen Objekten, nur sichtbare (search.py)."""
+    context = search_context(db, access.user, settings, q.replace("\x00", ""))
+    if not context.words:
         return []
-    term = f"%{q.strip().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')}%"
-    rows = db.scalars(
-        select(DokuPage)
-        .where(
-            DokuPage.space_id.in_(list(access.space_ids)),
-            DokuPage.deleted_at.is_(None),
-            or_(DokuPage.title.ilike(term, escape="\\"), DokuPage.text.ilike(term, escape="\\")),
-        )
-        .order_by(DokuPage.updated_at.desc())
-        .limit(200)
-    ).all()
-    names = {s.id: s.name for s in _my_spaces(db, access)}
-    resolvers: dict[int, RightsResolver] = {}
-    hits: list[SearchHit] = []
-    needle = q.strip().lower()
-    for page in rows:
-        resolver = resolvers.get(page.space_id)
-        if resolver is None:
-            resolver = RightsResolver(db, access, space_pages(db, page.space_id))
-            resolvers[page.space_id] = resolver
-        if LEVEL[resolver.role(page)] < LEVEL[ROLE_READ]:
-            continue
-        index = page.text.lower().find(needle)
-        snippet = page.text[max(index - 60, 0) : index + 100] if index >= 0 else page.text[:160]
-        hits.append(
-            SearchHit(
-                id=page.id,
-                title=page.title,
-                icon=page.icon,
-                space=names.get(page.space_id, ""),
-                snippet=snippet,
-            )
-        )
-        if len(hits) >= SEARCH_MAX:
-            break
-    return hits
+    return [SearchHit(**vars(hit)) for hit in find_pages(context, access, SEARCH_MAX)]
 
 
 @router.get("/pages/{page_id}")

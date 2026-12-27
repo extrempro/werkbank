@@ -164,16 +164,20 @@ describe("Doku: Bilder", () => {
 
   it("ändert die Angaben und entfernt mit Rückfrage", async () => {
     const { editor } = setup(withImage);
-    fireEvent.click(await screen.findByRole("button", { name: "Bild einstellen" }));
+    fireEvent.click(await screen.findByAltText("Startfenster"));
+    fireEvent.click(await screen.findByRole("button", { name: "Ändern" }));
     const dialog = await screen.findByRole("dialog", { name: "Bild ändern" });
     expect(within(dialog).queryByLabelText(/Bild \(PNG/)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/Beschreibung/), { target: { value: "Neu" } });
     fireEvent.click(within(dialog).getByLabelText("Klein"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
     expect(images(editor)).toEqual([{ ...attrs, alt: "Neu", percent: 30 }]);
+    // Danach ist das Bild wieder gewählt
+    await act(() => new Promise((resolve) => window.setTimeout(resolve, 20)));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Bild entfernen" }));
     fireEvent.click(await screen.findByRole("button", { name: "Entfernen" }));
+    const ask = await screen.findByRole("alertdialog");
+    fireEvent.click(within(ask).getByRole("button", { name: "Entfernen" }));
     await waitFor(() => expect(images(editor)).toEqual([]));
     expect(imageCalls()).toEqual([]);
   });
@@ -183,7 +187,10 @@ describe("Doku: Bilder", () => {
     const image = await screen.findByAltText("Startfenster");
     expect(image).toHaveAttribute("src", `/api/doku/pages/${PAGE}/images/${IMAGE}`);
     expect(screen.getByText("Schritt 1").tagName).toBe("FIGCAPTION");
-    expect(screen.queryByRole("button", { name: "Bild entfernen" })).toBeNull();
+    fireEvent.click(image);
+    expect(screen.queryByRole("toolbar", { name: "Bild" })).toBeNull();
+    expect(screen.queryByRole("slider")).toBeNull();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Schließen" }));
     fireEvent.click(screen.getByRole("button", { name: "Startfenster, größer ansehen" }));
     const dialog = await screen.findByRole("dialog", { name: "Bild: Startfenster" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Schließen" }));
@@ -223,9 +230,52 @@ describe("Doku: Bilder", () => {
     expect(images(editor)).toEqual([]);
   });
 
+  it("zeigt Rahmen, Leiste und Griff nur am gewählten Bild", async () => {
+    const { editor, container } = setup(withImage);
+    const bar = () => screen.queryByRole("toolbar", { name: "Bild" });
+    const image = await screen.findByAltText("Startfenster");
+    expect(bar()).toBeNull();
+    expect(screen.queryByRole("slider")).toBeNull();
+
+    fireEvent.click(image);
+    await waitFor(() => expect(bar()).toBeVisible());
+    expect(container.querySelector("figure")).toHaveAttribute("data-gewaehlt");
+    const steps = within(bar() as HTMLElement);
+    expect(steps.getByRole("button", { name: "Mittel" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(steps.getByRole("button", { name: "Klein" }));
+    expect(images(editor)).toEqual([{ ...attrs, percent: 30 }]);
+    // Das Bild bleibt gewählt
+    await waitFor(() =>
+      expect(steps.getByRole("button", { name: "Klein" })).toHaveAttribute("aria-pressed", "true"),
+    );
+
+    // Alles markiert ist kein gewähltes Bild
+    act(() => void editor.commands.selectAll());
+    await waitFor(() => expect(bar()).toBeNull());
+    act(() => void editor.commands.setNodeSelection(0));
+    await waitFor(() => expect(bar()).toBeVisible());
+  });
+
+  it("führt mit Tab in die Leiste und mit Esc zurück in den Text", async () => {
+    const { editor } = setup(withImage);
+    fireEvent.click(await screen.findByAltText("Startfenster"));
+    const small = await screen.findByRole("button", { name: "Klein" });
+    fireEvent.keyDown(editor.view.dom, { key: "Tab" });
+    expect(small).toHaveFocus();
+    fireEvent.keyDown(small, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Bild" })).toBeNull());
+    expect(editor.state.selection.from).toBe(2);
+    // Ebenso, wenn der Fokus noch im Text steht
+    act(() => void editor.commands.setNodeSelection(0));
+    await screen.findByRole("button", { name: "Klein" });
+    fireEvent.keyDown(editor.view.dom, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Bild" })).toBeNull());
+  });
+
   it("ändert die Breite am Griff mit den Pfeiltasten und zeigt sie gleich", async () => {
     const { editor, container } = setup(withImage);
-    const handle = screen.getByRole("slider", { name: "Breite des Bilds" });
+    fireEvent.click(await screen.findByAltText("Startfenster"));
+    const handle = await screen.findByRole("slider", { name: "Breite des Bilds" });
     expect(handle).toHaveAttribute("aria-valuetext", "60 % · Mittel");
     fireEvent.keyDown(handle, { key: "ArrowLeft" });
     expect(images(editor)).toEqual([{ ...attrs, percent: 55 }]);
