@@ -51,6 +51,7 @@ from werkbank.modules.doku.d3_api import router as doku_d3_router
 from werkbank.modules.doku.export_api import router as doku_export_router
 from werkbank.modules.doku.images_api import router as doku_images_router
 from werkbank.modules.doku.overview_api import router as doku_overview_router
+from werkbank.modules.doku.search import doku_search
 from werkbank.modules.doku.tasks import doku_tasks
 from werkbank.modules.evergreen.api import router as evergreen_router
 from werkbank.modules.evergreen.bulk_api import router as evergreen_bulk_router
@@ -124,6 +125,7 @@ from werkbank.modules.monitoring.zabbix.reports_api import router as zabbix_repo
 from werkbank.modules.network.admin import router as network_admin_router
 from werkbank.modules.network.api import router as network_router
 from werkbank.modules.network.check_api import router as network_check_router
+from werkbank.modules.network.search import network_search
 from werkbank.modules.people.api import router as people_router
 from werkbank.modules.projects.api import router as projects_router
 from werkbank.modules.projects.evidence_api import router as projects_evidence_router
@@ -138,6 +140,7 @@ from werkbank.modules.racks.devices import router as racks_devices_router
 from werkbank.modules.racks.photos import router as racks_photos_router
 from werkbank.modules.racks.racks import router as racks_router
 from werkbank.modules.racks.runs import router as racks_runs_router
+from werkbank.modules.racks.search import racks_search
 from werkbank.modules.racks.stacks import router as racks_stacks_router
 from werkbank.modules.responsibilities.api import router as responsibilities_router
 from werkbank.modules.responsibilities.tickets_api import (
@@ -242,7 +245,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         budget_search,
         projects_search,
         inventory_search,
+        racks_search,
+        network_search,
         software_search,
+        doku_search,
     ]
     # Reihenfolge: zuletzt hinzugefügt = äußerste Schicht. Sicherheits-Header immer setzen.
     app.add_middleware(HiddenCharsMiddleware)

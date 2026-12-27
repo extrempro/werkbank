@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import JSONB, JSONPATH
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
+from werkbank.core.bulk import MAX_DB_ID
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.doku.content import LIVE_KINDS, REF_ID, REF_KINDS
@@ -645,7 +646,12 @@ def resolve(rights: Rights, refs: list[tuple[str, str]]) -> list[RefOut]:
     """Verweise mit Stand, je nach Rechten der Person. Reihenfolge wie angefragt."""
     by_kind: dict[str, set[int]] = {}
     for kind, ref_id in refs:
-        if kind in RESOLVERS and valid_ref_id(ref_id):
+        # Größere Kennungen gibt es nur bei Tickets; die anderen Spalten fassen sie nicht
+        if (
+            kind in RESOLVERS
+            and valid_ref_id(ref_id)
+            and (kind == "ticket" or int(ref_id) <= MAX_DB_ID)
+        ):
             by_kind.setdefault(kind, set()).add(int(ref_id))
     found: dict[tuple[str, str], RefOut] = {}
     for kind, ids in by_kind.items():

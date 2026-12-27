@@ -68,6 +68,63 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.368.0",
+    date: "2026-12-27",
+    summary: "Bilder in der Dokumentation lassen sich einfacher vergrößern und verkleinern.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Beim Schreiben liegt nichts mehr auf den Bildern. Knöpfe und Punkte zum Ziehen erscheinen erst, wenn du ein Bild anklickst.",
+          "Über dem gewählten Bild wählst du „Klein“, „Mittel“ oder „Volle Breite“, änderst Beschreibung und Bildunterschrift oder entfernst das Bild.",
+          "Größer und kleiner ziehst du es an den beiden Punkten rechts. Hilfslinien zeigen dabei die drei Größen.",
+          "Ein Klick in den Text oder Esc blendet alles wieder aus.",
+        ],
+        images: [
+          {
+            file: "0.368.0-bild-vorher.webp",
+            label: "Vorher",
+            alt: "Bild in einer Anleitung beim Bearbeiten: Oben rechts auf dem Bild liegen zwei Knöpfe, unten rechts ein blauer Balken",
+          },
+          {
+            file: "0.368.0-bild-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Bild, angeklickt: blauer Rahmen mit Punkten an den rechten Ecken, darüber eine Leiste mit Klein, Mittel, Volle Breite, Ändern und Entfernen",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.367.0",
+    date: "2026-12-27",
+    summary: "Die Suche findet jetzt auch Doku-Seiten, Racks und Netze.",
+    sections: [
+      {
+        area: "Suche",
+        entries: [
+          "Neu in der Suche: Seiten der Dokumentation, Racks, Rack-Geräte, Strecken, Netze, IP-Adressen, DNS-Zonen und DNS-Einträge. Du siehst nur, was du auch in den Bereichen sehen darfst.",
+          "Eine Doku-Seite findest du auch über das, was sie einbindet, zum Beispiel über den Namen eines Geräts in einer Gerätekarte oder Rackansicht. Das gilt auch für die Suche in der Dokumentation.",
+          "Mehrere Wörter dürfen in beliebiger Reihenfolge stehen: „X1 ThinkPad“ findet auch „ThinkPad X1“.",
+          "Die Treffer sind nach Art gruppiert. „Weitere anzeigen“ holt den Rest dazu, und viele Geräte verdrängen keine Stellen oder Räume mehr.",
+          "Hardware findest du auch über Art, Hersteller, Modell und Notiz, Stellen auch über Abteilung und Notiz.",
+        ],
+        images: [
+          {
+            file: "0.367.0-suche-vorher.webp",
+            alt: "Seite „Suche“ mit dem Begriff „kernswitch“ und der Meldung „Keine Treffer“",
+            label: "Vorher",
+          },
+          {
+            file: "0.367.0-suche-nachher.webp",
+            alt: "Dieselbe Suche zeigt zwei Rack-Geräte und zwei Seiten der Dokumentation, nach Art gruppiert",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.366.0",
     date: "2026-12-27",
     summary: "Rechtestufen heißen überall gleich und zeigen, wenn sie nur für einen Teil gelten.",

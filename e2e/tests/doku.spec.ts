@@ -2231,15 +2231,29 @@ test("Doku: Bild einfügen, ändern, auf eine andere Seite kopieren und lesen", 
 
   // Größe ändern: Das Bild wird schmaler, gespeichert wird von selbst
   const before = (await image.boundingBox())?.width ?? 0;
-  await content.getByRole("button", { name: "Bild einstellen" }).click();
+  const bar = content.getByRole("toolbar", { name: "Bild" });
+  const handle = content.getByRole("slider", { name: "Breite des Bilds" });
+  // Solange man am Text schreibt, liegt nichts auf dem Bild
+  await content.getByText("Schritt 1: Menü öffnen").waitFor();
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+  await expect(handle).toBeHidden();
+  await image.click();
+  await expect(bar).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await bar.getByRole("button", { name: "Ändern" }).click();
   const change = page.getByRole("dialog", { name: "Bild ändern" });
   await change.getByRole("radio", { name: "Klein" }).check();
   await change.getByRole("button", { name: "Übernehmen" }).click();
   await expect
     .poll(async () => (await image.boundingBox())?.width ?? 0)
     .toBeLessThan(before);
-  // Am Griff ziehen: Das Bild wird breiter und behält sein Seitenverhältnis
-  const handle = content.getByRole("slider", { name: "Breite des Bilds" });
+  await expect(bar.getByRole("button", { name: "Klein" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // An der Ecke ziehen: Das Bild wird breiter und behält sein Seitenverhältnis
   await handle.scrollIntoViewIfNeeded();
   const grip = await handle.boundingBox();
   const small = (await image.boundingBox())?.width ?? 0;
@@ -2264,6 +2278,13 @@ test("Doku: Bild einfügen, ändern, auf eine andere Seite kopieren und lesen", 
   await handle.press("ArrowRight");
   await expect(handle).toHaveAttribute("aria-valuenow", String(dragged + 5));
   await expectNoA11yViolations(page);
+  // Größe in der Leiste wählen, Esc gibt das Bild wieder frei
+  await bar.getByRole("button", { name: "Mittel" }).click();
+  await expect(handle).toHaveAttribute("aria-valuenow", "60");
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+  await image.click();
+  await expect(bar).toBeVisible();
   await expect.poll(() => savedImage(id)).not.toBe("");
   await testInfo.attach("bild-bearbeiten", {
     body: await page.screenshot(),
@@ -2305,9 +2326,8 @@ test("Doku: Bild einfügen, ändern, auf eine andere Seite kopieren und lesen", 
   await loginAs(page, ["Doku.Nutzer"], s.reader);
   await page.goto(`/doku/seite/${id}`);
   await expect(content.getByText("Schritt 1: Menü öffnen")).toBeVisible();
-  await expect(
-    content.getByRole("button", { name: "Bild entfernen" }),
-  ).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+  await expect(handle).toHaveCount(0);
   await expectNoA11yViolations(page);
   await content.getByRole("button", { name: /größer ansehen/ }).click();
   const large = page.getByRole("dialog", {
