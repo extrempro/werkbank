@@ -229,7 +229,9 @@ function stellen(count: number): string {
 
 /** Was beim Löschen eines Pakets passiert, getrennt nach Stellen, Kontingenten und Konten. */
 export function deleteText(pack: Package): string {
-  const { positions, other_packages: keep, quota_names: quotas, accounts } = pack.use;
+  const { other_packages: keep, quota_names: quotas, accounts } = pack.use;
+  // In einer Übergabezeit zählt eine Stelle doppelt, verlieren kann sie das Paket nur einmal
+  const positions = pack.use.positions - (pack.use.handovers ?? 0);
   const parts: string[] = [];
   if (positions > 0) {
     parts.push(

@@ -36,6 +36,8 @@ export interface PlannedSplit {
   positions: number;
   /** Teil der Stellen: frei, das Paket bleibt vorgehalten */
   free_positions: number;
+  /** Teil der Stellen: doppelt gezählt, weil gerade zwei Personen daran sind (Übergabezeit) */
+  handovers?: number;
   /** Volle Menge der Kontingente */
   quotas: number;
   accounts: number;

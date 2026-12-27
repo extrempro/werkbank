@@ -41,6 +41,7 @@ from werkbank.modules.inventory.duplicates import (
     REASON_TEXT,
     create_reviews,
 )
+from werkbank.modules.inventory.entries import holder_name
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryDepartmentAlias,
@@ -56,6 +57,7 @@ from werkbank.modules.inventory.models import (
 from werkbank.modules.inventory.person_change import lock_changes, named, undecided
 from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.inventory.staff import add_staff_event
+from werkbank.modules.inventory.successions import running
 from werkbank.modules.licensing.importer import normalize
 from werkbank.modules.licensing.models import (
     LicCase,
@@ -569,6 +571,14 @@ def merge(
             status_code=409,
             detail=f"An {other.number} hängen noch Geräte von {other.person_name}: "
             f"{named(names)}. Nimm die Person zuerst dort von der Stelle.",
+        )
+    holders = {holder_name(keep), holder_name(other)} - {""}
+    if (different or len(holders) > 1) and running(db, [keep.id, other.id]):
+        # Die neue Person löste sonst jemand anderen ab, als im Eintritt steht
+        raise HTTPException(
+            status_code=409,
+            detail="An einer der Stellen läuft eine Nachfolge, und dort stehen verschiedene "
+            "Personen. Schließ zuerst den Eintritt ab.",
         )
     if len(open_entries(db, [keep.id, other.id])) > 1:
         raise HTTPException(

@@ -1194,6 +1194,11 @@ export const HELP = {
     text: "Erst danach stehen Person und Konto an der Stelle, und die Aufgaben, die das Konto brauchen, lassen sich erledigen. War es das falsche, löst du es im Eintritt wieder.",
     topic: ["it-bestand", "eintritte"],
   },
+  "bestand.nachfolge": {
+    term: "Nachfolge",
+    text: "In der Übergabezeit gehören zwei Personen zur Stelle, jede mit eigenen Geräten und eigener Lizenz. Zuständig bleibt die bisherige, bis jemand im Eintritt „Stelle übergeben“ wählt.",
+    topic: ["it-bestand", "eintritte"],
+  },
   "bestand.eintritt-personalliste": {
     term: "Neu in der Personalliste",
     text: "Namen aus dem letzten Abgleich der Personalliste, die noch kein Konto und keinen Eintritt haben. Den ersten Tag kennt die Liste nicht, den trägst du beim Anlegen ein.",

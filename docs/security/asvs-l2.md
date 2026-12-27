@@ -751,6 +751,23 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.373.0: Nachfolge mit Übergabezeit)
+
+Neu: Eintritt an einer besetzten Stelle, Endpunkt `POST /api/inventory/entries/{id}/takeover`, Vermerk am Gerät (`inventory/successions.py`), Migration 0185. Geändert: Ausgabe anlegen, übergeben und per Einmal-Link bestätigen.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P470 | Lief eine Ausgabe noch, während die Stelle von Hand wechselte oder der Eintritt abgesagt wurde, ging das Gerät der neuen Person still an die bisherige und wurde bei deren Austritt zurückgefordert (V2.3, V15.4). | mittel | ✅ vor dem Merge behoben: Anlegen und Übergeben laufen in der Reihe der Personenwechsel und prüfen, ob die Person noch an der Stelle steht; `test_no_handover_to_someone_no_longer_there`, `test_cancelled_while_the_issue_asks_entra` |
+| P471 | Übergabe der Geräte und der Stelle gleichzeitig ließen den Vermerk am Gerät stehen; der nächste Wechsel fragte nicht danach (V15.4). | mittel | ✅ vor dem Merge behoben; `test_handover_and_takeover_wait_for_each_other` |
+| P472 | Das Konto der bisherigen Person ließ sich als Nachfolge bestätigen (V2.2). | mittel | ✅ vor dem Merge behoben; `test_account_of_the_old_person_is_refused` |
+| P473 | „Falsches Konto“ nach der Übergabe hinterließ eine Nachfolge auf sich selbst und eine doppelte Lizenz (V2.3). | mittel | ✅ vor dem Merge behoben; `test_wrong_account_after_the_takeover` |
+| P474 | Die Stelle ließ sich an ein in Entra deaktiviertes Konto übergeben (V2.3). | mittel | ✅ vor dem Merge behoben, dazu Hinweis im Eintritt; `test_no_takeover_by_a_disabled_account` |
+| P475 | Stand an der Stelle nur ein Name, fiel ein zwischenzeitlicher Wechsel nicht auf, und das Fenster verschwieg die Geräte dort (V2.3). | mittel | ✅ vor dem Merge behoben; `test_name_without_account_must_still_be_there` |
+| P476 | Der Verlauf nannte Software-Rollen den letzten Tag der bisherigen Person (V8.2). | niedrig | ✅ vor dem Merge behoben; `test_last_day_only_for_those_who_see_the_position` |
+| P477 | Zusammenführen, Umbenennen, Ausmustern, Personalliste, Tickets und Zurückspielen der Migration behandelten die Nachfolge ungenau (V2.3). | niedrig | ✅ vor dem Merge behoben, je mit Test in `test_successions_edge.py` oder `test_inventory_staff_import.py` |
+
+**Ohne Fund geprüft:** Endpunkte der Eintritte mit zehn Rollen und ohne Anmeldung, Anfragen mit fremdem oder fehlendem Origin, zwei gleichzeitige Übergaben und Nachfolgen, Austritt beider Personen während der Übergabezeit, Migration vor und zurück mit Daten, Lizenzzahlen in Übersicht, Paketen und Abgleich. **Nicht geprüft:** echtes Entra, Sperrdauer der Migration auf großen Tabellen. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer.
+
 ## Nachprüfung vom 27.12.2026 (0.372.0: Schnellsuche mit Inhalten, Räume mit „Racks & Kabel“)
 
 Geändert: Die Schnellsuche zeigt Treffer der Schnittstelle `GET /api/search`; keine neuen Endpunkte und Rechte, keine Migration. Berührte sicherheitskritische Pfade: nur Versionsangaben. Zugleich nachgeprüft: Räume in der Suche und unter „Standorte“ mit „Racks & Kabel“ ohne IT-Bestand (0.370.0). Geprüft durch einen unabhängigen Prüfer, der nur die Adresse der laufenden Testinstanz, die Test-Anmeldung, die Vorgabe und den Code kannte.

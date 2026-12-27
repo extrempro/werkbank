@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.373.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Nachfolge mit Übergabezeit** (Migration 0185, `modules/inventory/successions.py`): Eintritt an einer besetzten Stelle mit letztem Tag der bisherigen Person, Aufgabe „Stelle übergeben“ (`POST /api/inventory/entries/{id}/takeover`) mit Entscheidung je Gerät.
+- Geräte, die die neue Person vor der Übergabe bekommt, tragen ihren Vermerk (`owner_oid`, `owner_name`); Austritt und Rückgabe holen sie nur bei ihr zurück.
+- Lizenzplanung zählt eine Stelle mit Übergabezeit doppelt (`handovers`), der Abgleich mit der Personalliste legt für die neue Person keine zweite Stelle an.
+
+### Geändert
+
+- Ausgabe: Steht die Person beim Übergeben nicht mehr an der Stelle, lehnt der Server ab (409). Bisher gingen die Geräte still an die Person, die jetzt dort steht.
+- Ausgabe anlegen, übergeben und per Link bestätigen laufen in derselben Reihe wie Personenwechsel.
+
 ## [0.372.0] – 2026-12-27
 
 ### Geändert

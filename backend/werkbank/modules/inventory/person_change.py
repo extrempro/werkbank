@@ -11,7 +11,8 @@ Stelle ändert (IT-Bestand, Lizenzverwaltung, Mehrfachbearbeitung, Vorgänge, Pe
 - „mit“: Das Gerät zieht an eine andere Stelle um, auf der die Person auch steht.
 
 Geräte, die schon in einer offenen Rückgabe stehen, sind entschieden. Ein Name ohne Konto in
-Entra hat keine Rückgabe; dort fragt die Werkbank nicht nach.
+Entra hat keine Rückgabe; dort fragt die Werkbank nicht nach. Geräte der Nachfolge in der
+Übergabezeit (``successions.py``) sind nicht dabei.
 """
 
 from collections.abc import Collection, Iterable
@@ -31,6 +32,7 @@ from werkbank.modules.inventory.models import (
     InventoryReturn,
     InventoryReturnItem,
 )
+from werkbank.modules.inventory.successions import take_over_devices
 
 BACK: Literal["zurueck"] = "zurueck"
 STAYS: Literal["bleibt"] = "bleibt"
@@ -134,6 +136,7 @@ def devices_of(db: Session, positions: Iterable[InventoryPosition]) -> list[Posi
         .join(InventoryKind, InventoryKind.id == InventoryHardware.kind_id)
         .where(
             InventoryHardware.position_id.in_(rows),
+            InventoryHardware.owner_oid.is_(None),
             InventoryHardware.status != STATUS_RETIRED,
         )
         .order_by(InventoryKind.name, InventoryHardware.name, InventoryHardware.id)
@@ -247,7 +250,9 @@ def change_person(
         raise HTTPException(status_code=409, detail="Die Stelle gibt es nicht mehr.")
     if (row.person_oid, row.person_text) != seen:
         raise _stale()
-    if not row.person_oid or row.person_oid == (new_oid or "").lower():
+    coming = (new_oid or "").lower()
+    if not row.person_oid or row.person_oid == coming:
+        take_over_devices(db, position.id, coming)
         return {}
     old_oid, old_name = row.person_oid, row.person_name or "die Person"
     devices = list(
@@ -255,6 +260,8 @@ def change_person(
             select(InventoryHardware)
             .where(
                 InventoryHardware.position_id == position.id,
+                # Was schon der Nachfolge gehört, betrifft die bisherige Person nicht
+                InventoryHardware.owner_oid.is_(None),
                 InventoryHardware.status != STATUS_RETIRED,
             )
             .order_by(InventoryHardware.id)
@@ -262,6 +269,8 @@ def change_person(
             .execution_options(populate_existing=True)
         )
     )
+    # Erst danach: Ihre eigenen Geräte aus der Übergabezeit brauchen keine Entscheidung
+    take_over_devices(db, position.id, coming)
     returning = in_return(db, [device.id for device in devices])
     pending = [device for device in devices if device.id not in returning]
     given = {item.hardware_id: item for item in choices}

@@ -2442,7 +2442,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Klick auf „Eintritt anlegen“ und trag Name und ersten Tag ein. Anlegen dürfen Bearbeiter im IT-Bestand und in der Lizenzverwaltung.",
-                  "Wähl eine freie Stelle oder leg eine neue an. Bis das Konto da ist, steht an der Stelle nur der Name. Ist die Stelle noch besetzt, leg den Eintritt an, sobald sie frei ist.",
+                  "Wähl eine freie Stelle oder leg eine neue an. Bis das Konto da ist, steht an der Stelle nur der Name. Ist die Stelle noch besetzt, wähl „Besetzte Stelle übernehmen“ und trag den letzten Tag der bisherigen Person ein.",
                   "Wähl eine Vorlage. Darunter siehst du, welche Aufgaben entstehen und bis wann. Was hier nicht nötig ist, hakst du ab.",
                   "Leg das Konto in Entra an. Klick danach im Eintritt auf „Konto suchen“ und bestätige, dass es die richtige Person ist. Das macht die Lizenzverwaltung. Gibt es ein Konto mit diesem Namen, schlägt die Werkbank es vor.",
                   "Jetzt lassen sich auch die Aufgaben erledigen, die auf das Konto gewartet haben. Hak sie mit „Erledigt“ ab.",
@@ -2461,6 +2461,14 @@ export const AREAS: readonly Area[] = [
                 text: "Kommt der Bescheid als Ticket, leg den Eintritt dort über „Eintritt anlegen“ an. Das Ticket zeigt Nummer, ersten Tag und Stand, aber keinen Namen aus dem Eintritt. Steht ein neuer Name in der Personalliste, für den es noch keinen Eintritt gibt, erscheint er oben auf der Seite. Mit „Nicht nötig“ blendest du ihn aus.",
               },
               {
+                kind: "text",
+                text: "Bei einer Nachfolge gibt es oft eine Übergabezeit zu zweit. Bis dahin steht an der Stelle weiter die bisherige Person, sie bleibt auch zuständig. Die neue bekommt eigene Geräte und eine eigene Lizenz, die Lizenzverwaltung zählt die Stelle in dieser Zeit doppelt. Auf der Seite der Stelle siehst du beide.",
+              },
+              {
+                kind: "text",
+                text: "Den Wechsel machst immer du: Klick im Eintritt auf „Stelle übergeben“ und entscheide je Gerät der bisherigen Person, ob es zurückgeht oder an der Stelle bleibt. Was die neue Person schon bekommen hat, bleibt bei ihr. Das dürfen Bearbeiter im IT-Bestand. Den letzten Tag änderst du über „Angaben ändern“. Verlässt die bisherige Person das Unternehmen, räumt danach der Austritt ihr Konto und ihre Lizenz auf.",
+              },
+              {
                 kind: "hint",
                 text: "War es das falsche Konto, klick auf „Falsches Konto“: An der Stelle steht dann wieder nur der Name, und die Aufgaben, die am Konto hängen, sind wieder offen. Lizenz und Zugänge nimmst du dem falschen Konto in Entra selbst weg. Steht es noch auf der Nutzerliste einer Software, nennt der Verlauf sie. Hängen an der Stelle schon Geräte der Person, änderst du zuerst die Person auf der Seite der Stelle; eine laufende Ausgabe brichst du vorher ab.",
               },
@@ -2470,7 +2478,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Kommt jemand doch nicht, sagst du den Eintritt ab. Gibt es noch kein Konto, ist die Stelle damit wieder frei. Ist das Konto schon bestätigt, bleibt die Person an der Stelle, bis du das Konto in Entra deaktivierst: Dann entsteht ein Austritt. Die Glocke meldet neue Eintritte, einen bevorstehenden ersten Tag, überfällige Aufgaben und ein fehlendes Konto, immer ohne Namen. Geschlossene Eintritte löscht die Werkbank nach 12 Monaten.",
+                text: "Kommt jemand doch nicht, sagst du den Eintritt ab. Gibt es noch kein Konto, ist die Stelle damit wieder frei. Bei einer Nachfolge bleibt die bisherige Person an der Stelle. Ist das Konto schon bestätigt, bleibt die Person an der Stelle, bis du das Konto in Entra deaktivierst: Dann entsteht ein Austritt. Die Glocke meldet neue Eintritte, einen bevorstehenden ersten Tag, überfällige Aufgaben und ein fehlendes Konto, immer ohne Namen. Geschlossene Eintritte löscht die Werkbank nach 12 Monaten.",
               },
             ],
             links: [{ to: "/bestand/eintritte", label: "Zu den Eintritten" }],

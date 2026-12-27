@@ -70,6 +70,12 @@ export function PlannedSplitLines({ split }: { split: PlannedSplit }) {
         <dd>{count(split.positions)}</dd>
         <dt className="lz-sub">davon frei, vorgehalten</dt>
         <dd>{count(split.free_positions)}</dd>
+        {(split.handovers ?? 0) > 0 && (
+          <>
+            <dt className="lz-sub">davon doppelt, Übergabezeit</dt>
+            <dd>{count(split.handovers ?? 0)}</dd>
+          </>
+        )}
         <dt>Kontingente</dt>
         <dd>{count(split.quotas)}</dd>
         <dt>Konten ohne Stelle</dt>

@@ -43,7 +43,7 @@ import {
 } from "../../components/SortGroup";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
+import { ENTRIES_PATH, INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
 import { navigate, setLeaveGuard } from "../../router";
 import {
   deviceProblems,
@@ -54,6 +54,7 @@ import {
 } from "./PersonDevices";
 import { PersonPicker } from "./PersonPicker";
 import { LocationPanel, PlaceLine } from "./PlaceInfo";
+import { successionText } from "./entriesApi";
 import { DeviceList, EventPanel } from "./parts";
 import {
   applyPositionBulk,
@@ -652,6 +653,16 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                               ) : (
                                 <span className="pill pill-neutral">unbesetzt</span>
                               )}
+                              {entry.successor && (
+                                <span className="fg-sub">
+                                  Nachfolge:{" "}
+                                  <PersonName
+                                    oid={entry.successor.person_oid}
+                                    name={entry.successor.name}
+                                    link={false}
+                                  />
+                                </span>
+                              )}
                               {entry.hidden && <span className="fg-sub">ausgeblendet</span>}
                             </td>
                             <td data-label="Abteilung">{entry.department || "–"}</td>
@@ -878,6 +889,23 @@ function Overview({
               )}
             </dd>
           </div>
+          {position.successor && (
+            <div>
+              <dt>
+                Nachfolge <InfoTip term="bestand.nachfolge" />
+              </dt>
+              <dd>
+                <PersonName oid={position.successor.person_oid} name={position.successor.name} />
+                <span className="fg-sub">
+                  {successionText(position.successor.first_day, position.successor.leave_on)}
+                  {" · "}
+                  <Link to={`${ENTRIES_PATH}?auswahl=${position.successor.entry_id}`}>
+                    Eintritt öffnen
+                  </Link>
+                </span>
+              </dd>
+            </div>
+          )}
           <div>
             <dt>Abteilung</dt>
             <dd>{position.department || "–"}</dd>
