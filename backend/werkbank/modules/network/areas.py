@@ -133,6 +133,7 @@ class AreaOut(BaseModel):
     racks: int
     # Rack-Geräte, auch nicht eingebaute
     devices: int
+    access_points: int
     grants: list[GrantOut]
     updated_at: datetime
 
@@ -182,10 +183,12 @@ def _counts(db: Session, column: InstrumentedAttribute[int | None]) -> dict[int 
 
 def _overview(db: Session) -> AreasOut:
     from werkbank.modules.racks.models import Rack, RackDevice
+    from werkbank.modules.racks.plan_models import PlanPlace
 
     subnets = _counts(db, NetSubnet.area_id)
     racks = _counts(db, Rack.area_id)
     devices = _counts(db, RackDevice.area_id)
+    access_points = _counts(db, PlanPlace.area_id)
     users = {row.id: row for row in db.scalars(select(User).order_by(User.display_name))}
     profiles = {
         row.id: row.name
@@ -218,6 +221,7 @@ def _overview(db: Session) -> AreasOut:
                 subnets=subnets.get(area.id, 0),
                 racks=racks.get(area.id, 0),
                 devices=devices.get(area.id, 0),
+                access_points=access_points.get(area.id, 0),
                 grants=grants.get(area.id, []),
                 updated_at=area.updated_at,
             )
@@ -354,12 +358,14 @@ def _used(db: Session, area_id: int) -> str:
     """Was noch zum Bereich gehört, z. B. „Netze (3) und Racks (1)“."""
     # Spät importiert: die Racks hängen selbst an den Bereichen
     from werkbank.modules.racks.models import Rack, RackDevice
+    from werkbank.modules.racks.plan_models import PlanPlace
 
     parts = []
     for name, column in (
         ("Netze", NetSubnet.area_id),
         ("Racks", Rack.area_id),
         ("Geräte in Racks", RackDevice.area_id),
+        ("Access Points", PlanPlace.area_id),
     ):
         if count := db.scalar(select(func.count()).where(column == area_id)):
             parts.append(f"{name} ({count})")

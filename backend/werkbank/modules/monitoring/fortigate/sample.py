@@ -14,6 +14,22 @@ def _n(*names: str) -> list[dict[str, str]]:
     return [{"name": name} for name in names]
 
 
+def _ap(
+    name: str, serial: str, *, online: bool = True, version: str = "FP231F-v7.4-build0637"
+) -> dict[str, Any]:
+    """Verwalteter Access Point; FortiOS schickt viel mehr Felder, die Werkbank liest nur diese"""
+    return {
+        "name": name,
+        "serial": serial,
+        "is_local": False,
+        "state": "authorized",
+        "status": "connected" if online else "disconnected",
+        "os_version": version,
+        "clients": 7,
+        "connecting_from": "10.0.90.12",
+    }
+
+
 def _addr(name: str, subnet: str, fabric: bool = False, **extra: Any) -> dict[str, Any]:
     return {
         "name": name,
@@ -302,6 +318,11 @@ DEVICES: dict[str, dict[str, Any]] = {
         "system/zone": [],
         "system/csf": [{"status": "enable", "upstream": "fw-edge.example.com"}],
         "system/ha": [{"mode": "a-p", "group-name": "cluster-core"}],
+        "monitor/wifi/managed_ap": [
+            _ap("AP-012", "FP231F0000000012"),
+            _ap("AP-014", "FP231F0000000014", online=False),
+            _ap("AP-021", "FP431G0000000021", version="FP431G-v7.6-build1021"),
+        ],
         "monitor/firewall/policy": [
             {"policyid": 31, "hit_count": 882110, "last_used": 1795810000},
             {"policyid": 44, "hit_count": 0},

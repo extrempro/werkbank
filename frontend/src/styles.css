@@ -9870,7 +9870,7 @@ td > .budget-row-actions {
 .plan-new-form {
   position: absolute;
   z-index: 1;
-  width: 300px;
+  width: 320px;
   padding: var(--abstand-4);
   border: 1px solid var(--farbe-rand-stark);
   border-radius: 12px;
@@ -9921,6 +9921,17 @@ td > .budget-row-actions {
     flex: 0 0 min(21rem, 46%);
     border-top: 1px solid var(--farbe-rand);
     border-left: 0;
+    /* Platz für die festen Knöpfe, damit sie das Feld mit dem Fokus nicht verdecken */
+    scroll-padding-bottom: 5rem;
+  }
+
+  /* „Raum anlegen“ bleibt zu sehen, auch wenn die Felder nicht alle hineinpassen */
+  .plan-editor-side .plan-new-form .actions {
+    position: sticky;
+    bottom: calc(-1 * var(--abstand-4));
+    padding: var(--abstand-3) 0 var(--abstand-4);
+    margin-bottom: calc(-1 * var(--abstand-4));
+    background: var(--farbe-flaeche);
   }
 
   .plan-pad {
@@ -11859,6 +11870,281 @@ td > .budget-row-actions {
 }
 
 /* IT-Bestand: Plätze der Arbeitsplätze im Grundriss und Ortszeile */
+
+/* Grundriss vergrößern: Der Rahmen bleibt gleich groß, darin lässt sich der Plan verschieben */
+.plan-zoom-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+  margin-bottom: var(--abstand-2);
+}
+
+.plan-zoom-large {
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 8px;
+}
+
+.plan-zoom-large .plan-box {
+  touch-action: pan-x pan-y;
+}
+
+/* Access Points auf dem Grundriss */
+.ap-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.ap-layer[data-fangen],
+.ap-catch,
+.ap-pin {
+  pointer-events: auto;
+}
+
+.ap-catch {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+
+.ap-pin,
+.ap-key {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #6d28d9;
+  color: #fff;
+}
+
+.ap-pin {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  box-shadow: 0 0 0 1px #6d28d9;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+/* Trefferfläche für den Finger */
+.ap-pin::after {
+  position: absolute;
+  inset: -9px;
+  content: "";
+}
+
+.ap-pin .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.ap-pin[data-leer],
+.ap-key[data-leer] {
+  border: 2px dashed #6d28d9;
+  background: #fff;
+  box-shadow: none;
+  color: #6d28d9;
+}
+
+.ap-pin[data-an] {
+  z-index: 1;
+  box-shadow: 0 0 0 4px var(--farbe-akzent);
+}
+
+.ap-layer[data-fangen] .ap-pin:not([data-bewegen]) {
+  background: #8b5cf6;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.ap-layer[data-fangen] .ap-pin[data-leer]:not([data-bewegen]) {
+  background: #fff;
+}
+
+.ap-pin[data-bewegen] {
+  cursor: grab;
+  touch-action: none;
+}
+
+.ap-pin[data-bewegen]:active {
+  cursor: grabbing;
+}
+
+.ap-name {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 50%;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #fff;
+  color: #4c1d95;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.ap-key {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-color: transparent;
+}
+
+.ap-key .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.ap-badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #4b5563;
+  color: #fff;
+  font: 700 11px/1 sans-serif;
+}
+
+.ap-badge[data-stand="online"] {
+  width: 12px;
+  height: 12px;
+  background: #15803d;
+}
+
+.ap-badge[data-stand="offline"] {
+  background: #b91c1c;
+}
+
+.ap-badge[data-stand="fehlt"] {
+  background: #92400e;
+}
+
+.ap-pin .ap-badge {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+}
+
+.ap-tools,
+.ap-poe,
+.ap-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.ap-tools {
+  margin: 0;
+}
+
+.ap-tools p {
+  margin: 0;
+}
+
+.ap-side h4 {
+  margin: var(--abstand-2) 0 0;
+  font-size: 1rem;
+}
+
+/* Neben dem Grundriss ist es schmal: Der Weg läuft dann von oben nach unten */
+.ap-side {
+  container-type: inline-size;
+}
+
+.ap-note {
+  white-space: pre-line;
+}
+
+.ap-state {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.ap-facts {
+  display: grid;
+  gap: var(--abstand-1);
+  margin: 0;
+}
+
+.ap-facts div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: var(--abstand-2);
+}
+
+.ap-facts dt {
+  color: var(--farbe-text-mittel);
+}
+
+.ap-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap-hint {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-2);
+}
+
+.ap-row {
+  text-decoration: none;
+}
+
+.plan-lists {
+  display: grid;
+  gap: var(--abstand-4);
+  min-width: 0;
+}
+
+.ap-new {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-new li {
+  display: grid;
+  gap: var(--abstand-2);
+  padding: var(--abstand-3) var(--abstand-2);
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.ap-new li > span:first-child {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .ap-pin {
+    width: 24px;
+    height: 24px;
+  }
+
+  .ap-pin .icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  .ap-pin:not([data-an]) .ap-name {
+    display: none;
+  }
+}
 
 .plan-placing,
 .plan-placing .plan-room,
