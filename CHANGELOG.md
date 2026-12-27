@@ -17,6 +17,42 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - FortiGate: Verschachtelte Gruppen werden bei der Suche nach einer IP nur einmal geprüft.
 - NetBird: Dienste werden den Bereichen über ganze Adressen zugeordnet.
 
+## [0.370.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **IT-Bestand, Standorte für andere Abteilungen:** „Standorte“ gibt es auch mit „Racks & Kabel“, nur lesend: `GET /api/racks/standorte` und `/api/racks/etage/{id}` mit allen Etagen und Räumen (`racks/plans.py`), ohne Nutzung der Büros, Arbeitsplätze, Personen und Geräte. `/api/inventory` bleibt für sie gesperrt.
+- **Technik und Büro getrennt:** Technikräume im Grundriss grün schraffiert mit Symbol, übrige Räume blau; „Räume zeigen“ für Grundriss, Liste und Baum; eigene Abschnitte in der Raumliste. Am Technikraum stehen seine Racks, die Suche findet Racks.
+- **Globale Suche:** findet Räume auch mit „Racks & Kabel“ ohne Bestand, von Büros nur über die Nummer (`racks/search.py`).
+
+### Geändert
+
+- **Menü im IT-Bestand:** „Standorte“ steht als eigener Punkt oben, die Gruppe „Stellen & Orte“ heißt „Stellen & Plätze“.
+- `GET /api/racks/etage/{id}` nennt alle Räume statt nur Technikräume und antwortet auch ohne Grundriss; `kind_text` und `racks` entfallen.
+
+## [0.369.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Mails zu Eintritten** (Migration 0184, `modules/inventory/entry_mails.py`, `entry_mails_api.py`): Mail am ersten Tag an die neue Person, Info an die Führungskraft von Hand. Texte aus freigegebenen Seiten der Dokumentation, je Vorlage zusammengestellt, im Text oder als PDF. Auftrag `bestand.eintrittsmails` alle 15 Minuten, Glocke `bestand.eintritt_mail`.
+- Seite „Mails für Eintritte“ (`/bestand/eintrittsmails`): Arbeitsbereich, Ticket-Bereich als Absender, Text der Info, Stand der Seiten.
+- Antworten auf diese Mails werden im gewählten Ticket-Bereich ein Ticket mit Verweis auf den Eintritt; die zitierte Mail steht dort getrennt.
+
+### Geändert
+
+- `core/mail.py`: Bricht die Verbindung beim Übertragen ab, meldet `send_message` das als `MailUnclearError` (Unterart von `MailError`). Ein Fehler beim Verabschieden nach dem Versand gilt nicht mehr als Fehler.
+- Vorschau des HTML-Editors als eigener Baustein (`components/HtmlPreview.tsx`).
+
+### Behoben
+
+- „Seiten ordnen“ in der Dokumentation: Lädt der Baum nach dem Verschieben gleich noch einmal, bleibt der Fokus auf dem Griff der Seite.
+
+## [0.368.0] – 2026-12-27
+
+### Geändert
+
+- **Dokumentation, Bilder:** Beim Bearbeiten liegt nichts mehr dauerhaft auf dem Bild. Gewählt zeigt es Rahmen, Punkte an den rechten Ecken und eine Leiste mit „Klein“, „Mittel“, „Volle Breite“, „Ändern“ und „Entfernen“ (`doku/ImageBar.tsx`, `doku/ImageResize.tsx`). Tab führt vom Bild in die Leiste, Esc zurück in den Text.
+
 ## [0.367.0] – 2026-12-27
 
 ### Hinzugefügt

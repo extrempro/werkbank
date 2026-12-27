@@ -82,9 +82,10 @@ export function usePageOrdering(
     if (id === null) {
       return;
     }
-    refocus.current = null;
     openPages([...ancestors(spaces ?? [], id)].filter((key) => key !== id));
     const frame = window.requestAnimationFrame(() => {
+      // Erst hier erledigt: Lädt der Baum vorher noch einmal, gilt der Wunsch weiter
+      refocus.current = null;
       const grip = tree.current?.querySelector<HTMLElement>(`[data-doku-griff="${id}"]`);
       // „Rückgängig“ nach „Fertig“: Griffe gibt es nicht mehr
       (grip ?? begin.current)?.focus({ preventScroll: true });

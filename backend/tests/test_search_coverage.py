@@ -119,7 +119,8 @@ EXCEPTIONS: dict[str, set[str]] = {
         budget_frames budget_statistics budget_tags cfg_recommendations inventory_accessories
         inventory_checklist_templates inventory_cities inventory_department_aliases
         inventory_entry_templates inventory_kit_row_kinds inventory_kit_rows inventory_kits
-        inventory_number_ranges inventory_retire_reasons inventory_workplace_purposes
+        inventory_mail_pages inventory_number_ranges inventory_retire_reasons
+        inventory_workplace_purposes
         mon_zbx_group_sites ticket_blocks ticket_retention ticket_sla ticket_solution_types
         ticket_templates
         """

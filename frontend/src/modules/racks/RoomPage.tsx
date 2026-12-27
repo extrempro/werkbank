@@ -7,23 +7,23 @@ import { usePageMessage } from "../../components/nextMessage";
 import { Segmented } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { RACKS_PATH } from "../../navigation";
+import { INVENTORY_LOCATIONS_PATH, RACKS_PATH } from "../../navigation";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
-import type { Floor } from "../inventory/api";
+import { locationPath, type Floor } from "../inventory/api";
 import { PlanView } from "../inventory/PlanView";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { HistoryList } from "../network/HistoryList";
 import {
   deleteRack,
-  fetchFloor,
+  fetchOpenFloor,
   fetchRackHistory,
   fetchRacks,
   fetchRoom,
+  FROM_LOCATIONS,
   ROOM_KINDS,
   roomPath,
   runPath,
   type Rack,
-  type RackFloor,
   type RacksData,
   type RoomData,
   type Side,
@@ -37,56 +37,42 @@ import { useDeviceMove } from "./deviceMove";
 import { RackForm } from "./RackForm";
 
 /** Grundriss der Etage nur mit den Technikräumen; ein Raum darin führt zu seinen Racks. */
-function RoomPlan({ floorId, roomId }: { floorId: number; roomId: number }) {
-  const [floor, setFloor] = useState<RackFloor | null>(null);
+function RoomPlan({
+  floorId,
+  roomId,
+  from,
+}: {
+  floorId: number;
+  roomId: number;
+  from?: typeof FROM_LOCATIONS;
+}) {
+  const [data, setData] = useState<{ floor: Floor; racks: Rack[] } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
-    fetchFloor(floorId).then(
-      (result) => active && setFloor(result),
+    Promise.all([fetchOpenFloor(floorId), fetchRacks()]).then(
+      ([floor, lists]) => active && setData({ floor, racks: lists.racks }),
       () => active && setFailed(true),
     );
     return () => {
       active = false;
     };
   }, [floorId]);
-  if (!floor) {
+  if (!data) {
     return failed ? (
       <p className="small">Der Grundriss konnte nicht geladen werden.</p>
     ) : (
       <p className="small">Wird geladen …</p>
     );
   }
-  const counts = new Map(floor.rooms.map((room) => [room.id, room]));
-  // PlanView kennt die Etage aus „Standorte“; Personen und Arbeitsplätze fehlen hier absichtlich
-  const plan: Floor = {
-    id: floor.id,
-    name: floor.name,
-    position: 0,
-    section_id: 0,
-    section: floor.section,
-    site_id: 0,
-    site: floor.site,
-    city_id: 0,
-    city: "",
-    plan: floor.plan,
-    rooms: floor.rooms.map((room) => ({
-      ...room,
-      description: room.kind_text,
-      hardware: 0,
-      workplaces: 0,
-      workplaces_free: 0,
-      people: [],
-    })),
-    workplaces: [],
-  };
   return (
     <PlanView
-      floor={plan}
+      floor={{ ...data.floor, rooms: data.floor.rooms.filter((room) => room.kind) }}
       selectedId={roomId}
-      label={`Technikräume auf ${floor.name}`}
-      roomText={(room) => racks(counts.get(room.id)?.racks ?? 0)}
-      onSelect={(room) => navigate(roomPath(room.id))}
+      byKind
+      label={`Technikräume auf ${data.floor.name}`}
+      roomText={(room) => racks(data.racks.filter((rack) => rack.room.id === room.id).length)}
+      onSelect={(room) => navigate(roomPath(room.id, { from }))}
     />
   );
 }
@@ -119,6 +105,7 @@ export function RoomPage({ id }: { id: number }) {
   const selected = useSearchParam("auswahl");
   const device = Number(useSearchParam("geraet")) || null;
   const focusRack = Number(useSearchParam("rack")) || null;
+  const from = useSearchParam("von") === FROM_LOCATIONS ? FROM_LOCATIONS : undefined;
   const view = useRef<HTMLDivElement>(null);
   const { drag, start } = useDeviceMove(data?.racks ?? [], view, setMessage, () =>
     setRound((current) => current + 1),
@@ -182,7 +169,11 @@ export function RoomPage({ id }: { id: number }) {
   if (failed || !data) {
     return (
       <div className="page">
-        <BackLink to={RACKS_PATH}>Racks</BackLink>
+        {from ? (
+          <BackLink to={INVENTORY_LOCATIONS_PATH}>Standorte</BackLink>
+        ) : (
+          <BackLink to={RACKS_PATH}>Racks</BackLink>
+        )}
         {failed ? (
           <p role="alert" className="panel panel-empty">
             {failed === "fehlt"
@@ -238,7 +229,11 @@ export function RoomPage({ id }: { id: number }) {
 
   return (
     <div className="page page-wide">
-      <BackLink to={RACKS_PATH}>Racks</BackLink>
+      {from ? (
+        <BackLink to={locationPath(room.floor_id, room.id)}>Standorte</BackLink>
+      ) : (
+        <BackLink to={RACKS_PATH}>Racks</BackLink>
+      )}
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand · {ROOM_KINDS[room.kind]}</p>
@@ -381,7 +376,7 @@ export function RoomPage({ id }: { id: number }) {
       {data.has_plan && (
         <details className="panel net-map">
           <summary>Raum im Grundriss</summary>
-          <RoomPlan key={room.floor_id} floorId={room.floor_id} roomId={room.id} />
+          <RoomPlan key={room.floor_id} floorId={room.floor_id} roomId={room.id} from={from} />
         </details>
       )}
       {edited && (
@@ -426,7 +421,7 @@ export function RoomPage({ id }: { id: number }) {
             if (saved.room === id) {
               reload();
             } else {
-              navigate(roomPath(saved.room, { rack: saved.id }));
+              navigate(roomPath(saved.room, { rack: saved.id, from }));
             }
           }}
         />

@@ -8,7 +8,7 @@ steht dort nur die Zahl. Anlegen, ändern und absagen dürfen ``Bestand.Editor``
 
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -57,6 +57,20 @@ from werkbank.modules.inventory.entry_links import (
     quota_infos,
     recognise,
     reported,
+)
+from werkbank.modules.inventory.entry_mails import (
+    FAILED,
+    RUNNING,
+    SENT,
+    UNCLEAR,
+    forget_lead,
+    forget_mail,
+    lead_missing,
+    mail_blocked,
+    missing_pages,
+    retry_at,
+    sending,
+    stuck,
 )
 from werkbank.modules.inventory.entry_templates_api import TemplateOut, templates_out
 from werkbank.modules.inventory.exits_api import DECIDE, INVENTORY, LICENSES, SOFTWARE_ROLES
@@ -212,6 +226,27 @@ class PlannedPackageOut(BaseModel):
     shortage: str
 
 
+class EntryMailState(BaseModel):
+    """Mail am ersten Tag und Info an die Führungskraft."""
+
+    # ohne: gehört nicht dazu; wartet: auf das Konto; geplant: am ersten Tag von selbst
+    state: Literal["ohne", "wartet", "geplant", "laeuft", "gesendet", "fehler", "unklar"]
+    at: datetime | None
+    to: str
+    error: str
+    # Nächster eigener Versuch nach einem Fehler
+    retry_at: datetime | None
+    can_send: bool
+    # Seiten, die nicht freigegeben sind: Von selbst geht die Mail so nicht hinaus
+    missing: int
+    # Leer, laeuft, gesendet oder unklar
+    lead_state: str
+    lead_at: datetime | None
+    # Was der Führungskraft noch nicht als bereit gemeldet werden kann
+    lead_missing: list[str]
+    can_send_lead: bool
+
+
 class AccountHintOut(BaseModel):
     oid: str
     name: str
@@ -245,6 +280,8 @@ class EntryOut(EntrySummary):
     packages: list[PlannedPackageOut] | None
     # Vermutlich das neue Konto; nur für die Rolle, die es bestätigt
     account_hints: list[AccountHintOut]
+    # None: nicht sichtbar (nur IT-Bestand und Lizenzverwaltung)
+    mail: EntryMailState | None
 
 
 class FreePositionOut(EntryPositionOut):
@@ -498,6 +535,47 @@ def _hints(db: Session, entry: InventoryEntry, user: CurrentUser) -> list[Accoun
     ]
 
 
+def _mail_state(db: Session, entry: InventoryEntry, user: CurrentUser) -> EntryMailState | None:
+    if not user.has_any_role(*INVENTORY, *LICENSES):
+        return None
+    now = now_utc()
+    state: Literal["ohne", "wartet", "geplant", "laeuft", "gesendet", "fehler", "unklar"]
+    if entry.mail_state == SENT:
+        state = "gesendet"
+    elif not entry.mail or entry.state == ENTRY_CANCELLED:
+        state = "ohne"
+    elif entry.mail_state == RUNNING:
+        state = "unklar" if stuck(entry.mail_state, entry.mail_at, now) else "laeuft"
+    elif entry.mail_state == UNCLEAR:
+        state = "unklar"
+    elif entry.mail_state == FAILED:
+        state = "fehler"
+    else:
+        state = "geplant" if entry.person_oid else "wartet"
+    decide = user.has_any_role(*DECIDE)
+    missing = lead_missing(db, entry)
+    lead_unclear = stuck(entry.lead_state, entry.lead_mail_at, now)
+    return EntryMailState(
+        state=state,
+        at=entry.mail_at,
+        to=entry.mail_to,
+        error=entry.mail_error,
+        retry_at=retry_at(entry),
+        can_send=decide and not mail_blocked(entry, now),
+        missing=missing_pages(db, entry) if state != "ohne" and state != "gesendet" else 0,
+        lead_state="unklar" if lead_unclear else entry.lead_state,
+        lead_at=entry.lead_mail_at,
+        lead_missing=missing,
+        can_send_lead=(
+            decide
+            and entry.state != ENTRY_CANCELLED
+            and entry.lead_oid is not None
+            and (not entry.lead_state or lead_unclear)
+            and not missing
+        ),
+    )
+
+
 def entry_out(db: Session, entry: InventoryEntry, user: CurrentUser) -> EntryOut:
     can_read = allowed(user, READ)
     tasks = [task for task in entry.tasks if task.area in can_read]
@@ -541,6 +619,7 @@ def entry_out(db: Session, entry: InventoryEntry, user: CurrentUser) -> EntryOut
         issues=[IssueRef(id=row.id, number=row.number, state=row.state) for row in issues],
         packages=_packages(db, entry) if "lizenz" in can_read else None,
         account_hints=_hints(db, entry, user),
+        mail=_mail_state(db, entry, user),
     )
 
 
@@ -698,6 +777,13 @@ def _editable(db: Session, entry_id: int, user: CurrentUser) -> InventoryEntry:
     return row
 
 
+def _not_sending(db: Session, entry: InventoryEntry) -> None:
+    """Solange eine Mail unterwegs ist, gilt der Eintritt, für den sie gebaut wurde."""
+    db.refresh(entry, with_for_update=True)
+    if sending(entry, now_utc()):
+        raise _conflict("Gerade geht eine Mail zu diesem Eintritt hinaus. Versuch es gleich noch.")
+
+
 def _position(db: Session, position_id: int) -> InventoryPosition:
     row = db.get(
         InventoryPosition, position_id, with_for_update={"key_share": True}, populate_existing=True
@@ -795,6 +881,7 @@ def create_entry(
         lead_oid=body.lead.oid if body.lead else None,
         lead_name=body.lead.name if body.lead else "",
         template_name=template.name,
+        mail=template.mail,
         created_at=now_utc(),
         created_by_id=user.user_id,
         tasks=[
@@ -804,6 +891,7 @@ def create_entry(
                 area=step.area,
                 days=step.days,
                 needs_account=step.needs_account,
+                step=step.id,
                 quota_id=step.quota_id if step.quota_id in quotas else None,
                 sort=index,
             )
@@ -861,6 +949,7 @@ def change_entry(
 ) -> EntryOut:
     """Offene Fristen aus der Vorlage rücken mit dem ersten Tag mit."""
     entry = _editable(db, entry_id, user)
+    _not_sending(db, entry)
     changes = [_change_place(db, user, entry, body)]
     if body.first_day != entry.first_day:
         if problem := first_day_problem(body.first_day):
@@ -873,6 +962,8 @@ def change_entry(
     if lead != (entry.lead_oid, entry.lead_name):
         changes.append(f"Führungskraft jetzt {lead[1] or 'keine'}")
         entry.lead_oid, entry.lead_name = lead
+        # Die neue Führungskraft weiß noch von nichts
+        forget_lead(entry)
     changes = [text for text in changes if text]
     if changes:
         log(db, entry, user, f"Geändert: {'; '.join(changes)}")
@@ -889,6 +980,7 @@ def cancel_entry(request: Request, entry_id: ObjectId, user: Decider, db: DbDep)
     räumt der Austritt Stelle, Geräte und Lizenz auf.
     """
     entry = _editable(db, entry_id, user)
+    _not_sending(db, entry)
     if entry.person_oid is None:
         _release(db, user, entry)
     entry.state = ENTRY_CANCELLED
@@ -1017,6 +1109,7 @@ def undo_account(request: Request, entry_id: ObjectId, user: AccountEditor, db: 
         raise _conflict("Der Eintritt ist schon abgesagt.")
     if entry.person_oid is None:
         raise _conflict("Es ist kein Konto bestätigt.")
+    _not_sending(db, entry)
     _still_free(db, entry)
     if entry.position_id is not None:
         position = _position(db, entry.position_id)
@@ -1036,6 +1129,7 @@ def undo_account(request: Request, entry_id: ObjectId, user: AccountEditor, db: 
         # Nicht selbst entfernen: Die Person kann dort schon vorher zu Recht gestanden haben
         log(db, entry, user, f"Falsches Konto steht noch auf der Nutzerliste: {title}", "software")
     entry.person_oid, entry.person_upn = None, ""
+    forget_mail(db, entry)
     for task in entry.tasks:
         if task.kind in MUST or task.needs_account:
             if task.done_at is not None and task.kind not in MUST:

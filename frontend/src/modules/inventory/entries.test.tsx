@@ -80,6 +80,7 @@ const entry: Entry = {
   issues: [],
   packages: null,
   account_hints: [],
+  mail: null,
   tasks: [
     { ...task, id: 1, kind: "konto", title: "Konto in Entra anlegen", area: "lizenz" },
     {
@@ -120,6 +121,7 @@ const options: EntryOptions = {
       id: 1,
       name: "Büroarbeitsplatz",
       steps: [step("konto", 10), step("stelle", 10), step("eigen", 0, "karte")],
+      has_mail: false,
     },
   ],
   positions: [{ ...summary.position!, id: 9, number: "ST-009", person_text: "Muster, Eva" }],

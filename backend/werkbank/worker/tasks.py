@@ -43,6 +43,13 @@ from werkbank.modules.feedback.notifications import feedback_notifications
 from werkbank.modules.inventory.entra_sync import ENTRA_SYNC, ENTRA_SYNC_INTERVAL, entra_sync_job
 from werkbank.modules.inventory.entries import forget_old_entries
 from werkbank.modules.inventory.entry_links import forget_old_marks
+from werkbank.modules.inventory.entry_mails import (
+    MAIL_JOB as ENTRY_MAILS,
+)
+from werkbank.modules.inventory.entry_mails import (
+    MAIL_JOB_INTERVAL as ENTRY_MAILS_INTERVAL,
+)
+from werkbank.modules.inventory.entry_mails import mail_job as entry_mail_job
 from werkbank.modules.inventory.lenovo_sync import LENOVO_SYNC, LENOVO_SYNC_INTERVAL, lenovo_job
 from werkbank.modules.inventory.loans import LOAN_JOB, LOAN_JOB_INTERVAL, loan_job
 from werkbank.modules.inventory.notifications import inventory_notifications
@@ -237,6 +244,7 @@ REGISTRY: dict[str, JobType] = {
     PSREF_SYNC: JobType(handler=psref_job, interval=PSREF_SYNC_INTERVAL),
     LENOVO_SYNC: JobType(handler=lenovo_job, interval=LENOVO_SYNC_INTERVAL),
     LOAN_JOB: JobType(handler=loan_job, interval=LOAN_JOB_INTERVAL),
+    ENTRY_MAILS: JobType(handler=entry_mail_job, interval=ENTRY_MAILS_INTERVAL),
     ENTRA_SYNC: JobType(handler=entra_sync_job, interval=ENTRA_SYNC_INTERVAL),
     GROUP_SYNC: JobType(handler=group_sync_job, interval=GROUP_SYNC_INTERVAL),
     HOUSEKEEPING: JobType(handler=housekeeping_job, interval=HOUSEKEEPING_INTERVAL),

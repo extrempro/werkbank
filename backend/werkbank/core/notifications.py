@@ -278,6 +278,11 @@ KINDS: dict[str, KindInfo] = {
         "Eintritt: Der erste Tag steht an oder eine Aufgabe ist überfällig",
         (Role.INVENTORY_EDITOR, Role.LICENSE_MANAGER, Role.SOFTWARE_MANAGER),
     ),
+    "bestand.eintritt_mail": KindInfo(
+        "IT-Bestand",
+        "Eintritt: Die Mail am ersten Tag ließ sich nicht verschicken",
+        (Role.INVENTORY_EDITOR, Role.LICENSE_MANAGER),
+    ),
     "bestand.austritt_neu": KindInfo(
         "IT-Bestand",
         "Neuer Austritt: Ein Konto ist in Entra deaktiviert oder gelöscht",

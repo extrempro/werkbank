@@ -1,4 +1,4 @@
-"""Racks: Übersicht, Raumansicht, Grundriss ohne Personen, anlegen und ändern."""
+"""Racks: Übersicht, Raumansicht, anlegen und ändern."""
 
 from datetime import datetime
 from math import ceil
@@ -10,19 +10,16 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from werkbank.core.blobs import blob_response
 from werkbank.core.bulk import MAX_IDS
 from werkbank.core.deps import DbDep
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.inventory.api import place_label
+from werkbank.modules.inventory.locations import plan_response
 from werkbank.modules.inventory.models import (
-    InventoryFloor,
     InventoryFloorPlan,
     InventoryRoom,
-    InventorySection,
-    InventorySite,
 )
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.staff import format_number
@@ -68,6 +65,7 @@ from werkbank.modules.racks.models import KINDS, UNITS_MAX, Rack, RackDevice
 from werkbank.modules.racks.names import RACK_RANGES, next_rack_number, rack_prefix
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_devices
 from werkbank.modules.racks.places import place_text, sync_hardware_room, top_units, used_units
+from werkbank.modules.racks.plans import FloorOut, TreeOut, floor_out, tree_out
 from werkbank.modules.racks.runs import RunOut, list_of
 from werkbank.modules.racks.stack_view import StackRef, stack_refs
 
@@ -252,127 +250,23 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
     )
 
 
-# --- Grundriss --------------------------------------------------------------------------------
+# --- Standorte zum Lesen ----------------------------------------------------------------------
 
 
-class PlanRoomOut(BaseModel):
-    id: int
-    name: str
-    kind: str
-    kind_text: str
-    x: float
-    y: float
-    w: float
-    h: float
-    corners: list[tuple[float, float]] | None
-    racks: int
-
-
-class PlanOut(BaseModel):
-    url: str
-    width: int
-    height: int
-    rotation: int
-
-
-class FloorOut(BaseModel):
-    """Etage für „Racks & Kabel“: Grundriss und Technikräume. Andere Räume, Arbeitsplätze und
-    Personen stehen nicht dabei; die sieht nur, wer im IT-Bestand liest."""
-
-    id: int
-    name: str
-    section: str
-    site: str
-    plan: PlanOut
-    rooms: list[PlanRoomOut]
-
-
-def _technical_rooms(db: Session, floor_id: int) -> list[InventoryRoom]:
-    """Technikräume der Etage; ohne einen davon geht die Etage diesen Bereich nichts an."""
-    rooms = list(
-        db.scalars(
-            select(InventoryRoom)
-            .where(InventoryRoom.floor_id == floor_id, InventoryRoom.kind != "")
-            .order_by(func.lower(InventoryRoom.name), InventoryRoom.id)
-        )
-    )
-    if not rooms:
-        raise HTTPException(status_code=404, detail="Auf dieser Etage gibt es keinen Technikraum.")
-    return rooms
+@router.get("/standorte")
+def read_locations(user: Reader, db: DbDep) -> TreeOut:
+    return tree_out(db)
 
 
 @router.get("/etage/{floor_id}")
 def read_floor(floor_id: DbId, user: Reader, db: DbDep) -> FloorOut:
-    rooms = _technical_rooms(db, floor_id)
-    floor, section, site = db.execute(
-        select(InventoryFloor.name, InventorySection.name, InventorySite.name)
-        .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
-        .join(InventorySite, InventorySite.id == InventorySection.site_id)
-        .where(InventoryFloor.id == floor_id)
-    ).one()
-    plan = db.execute(
-        select(
-            InventoryFloorPlan.etag,
-            InventoryFloorPlan.width,
-            InventoryFloorPlan.height,
-            InventoryFloorPlan.rotation,
-        ).where(InventoryFloorPlan.floor_id == floor_id)
-    ).first()
-    if plan is None:
-        raise HTTPException(status_code=404, detail="Diese Etage hat keinen Grundriss.")
-    counts = {
-        room_id: int(count)
-        for room_id, count in db.execute(
-            select(Rack.room_id, func.count()).group_by(Rack.room_id)
-        ).all()
-    }
-    return FloorOut(
-        id=floor_id,
-        name=floor,
-        section=section,
-        site=site,
-        plan=PlanOut(
-            url=f"/api/racks/etage/{floor_id}/plan?v={plan[0]}",
-            width=plan[1],
-            height=plan[2],
-            rotation=plan[3],
-        ),
-        rooms=[
-            PlanRoomOut(
-                id=room.id,
-                name=room.name,
-                kind=room.kind,
-                kind_text=ROOM_KINDS.get(room.kind, room.kind),
-                x=room.x,
-                y=room.y,
-                w=room.w,
-                h=room.h,
-                corners=[(x, y) for x, y in room.corners] if room.corners else None,
-                racks=counts.get(room.id, 0),
-            )
-            for room in rooms
-        ],
-    )
+    return floor_out(db, floor_id)
 
 
 @router.get("/etage/{floor_id}/plan")
 def read_floor_plan(floor_id: DbId, user: Reader, db: DbDep) -> Response:
-    _technical_rooms(db, floor_id)
-    plan = db.execute(
-        select(InventoryFloorPlan.content_type, InventoryFloorPlan.etag).where(
-            InventoryFloorPlan.floor_id == floor_id
-        )
-    ).one_or_none()
-    if plan is None:
-        raise HTTPException(status_code=404, detail="Diese Etage hat keinen Grundriss.")
-    return blob_response(
-        db,
-        InventoryFloorPlan.data,
-        InventoryFloorPlan.floor_id == floor_id,
-        InventoryFloorPlan.etag == plan.etag,
-        media_type=plan.content_type,
-        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
-    )
+    """Das Bild ist ganz zu sehen, auch was darin über Räume steht."""
+    return plan_response(db, floor_id)
 
 
 # --- Anlegen und ändern -----------------------------------------------------------------------

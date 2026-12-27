@@ -2501,6 +2501,43 @@ export const AREAS: readonly Area[] = [
             ],
             links: [{ to: "/bestand/eintrittsvorlagen", label: "Zu den Vorlagen" }],
           },
+          {
+            id: "eintrittsmails",
+            title: "Mails für Eintritte",
+            roles: [INVENTORY_EDITOR],
+            blocks: [
+              {
+                kind: "text",
+                text: "Am ersten Tag ab 7 Uhr schickt die Werkbank der neuen Person eine Mail an ihr Firmenpostfach, zum Beispiel mit Anleitungen zu VPN und Drucker. Vorher geht nichts hinaus, und ohne bestätigtes Konto wartet die Mail. Die Texte stehen in der Dokumentation, du pflegst sie also nur an einer Stelle.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähl unter IT-Bestand, Verwaltung, „Mails für Eintritte“ den Arbeitsbereich der Dokumentation, aus dem die Texte kommen, und den Ticket-Bereich, der als Absender dient.",
+                  "Schreib die Anleitungen als Seiten in diesem Arbeitsbereich. Platzhalter wie {Vorname} füllt die Werkbank aus.",
+                  "Klick auf der Seite auf „Für Mails freigeben“. Das Fenster zeigt die Mail und was sich seit der letzten Freigabe geändert hat. Freigeben darf, wer die Seite und die Vorlagen für Eintritte bearbeiten darf.",
+                  "Klick in „Vorlagen für Eintritte“ auf „Mail einrichten“ und nimm die Seiten auf. Je Seite wählst du „Im Text“ oder „Als PDF im Anhang“. Hängt sie an einer Aufgabe, bekommen sie nur Personen mit dieser Aufgabe.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Reihenfolge und Auswahl gelten für neue Eintritte. Eine neu freigegebene Seite gilt sofort auch für laufende. Ändert jemand die Seite, zeigen Mails weiter den freigegebenen Stand. Verschickte Mails bleiben, wie sie sind.",
+              },
+              {
+                kind: "text",
+                text: "Im Eintritt siehst du unter „Mails“ den Stand und die Vorschau, nach dem Verschicken den Text. Klappt es nicht, meldet das die Glocke, und die Werkbank versucht es noch einige Male. Danach oder zwischendurch hilft „Jetzt verschicken“. Bricht der Versand mittendrin ab oder ist eine Seite nicht mehr freigegeben, entscheidest immer du, ob die Mail hinausgeht. Sind Konto, Lizenz und Geräte bereit, kannst du dort auch der Führungskraft eine kurze Info schicken. Von selbst geht sie nie.",
+              },
+              {
+                kind: "text",
+                text: "Mit einem Ticket-Bereich als Absender kommen Name, Postfach und Signatur von dort, und eine Antwort wird dort ein Ticket. Ohne Bereich schickt der allgemeine Mailserver der Werkbank die Mail, Antworten ergeben dann kein Ticket. Logo, Farbe und Fußzeile kommen aus „Verwaltung › Allgemein“.",
+              },
+              {
+                kind: "hint",
+                text: "Zugangsdaten gehören in keine Mail, gib sie persönlich weiter. Findet die Werkbank auf einer Seite etwas, das danach aussieht, lässt sie sich nicht freigeben. Verlass dich nicht darauf: Sie erkennt nicht alles.",
+              },
+            ],
+            links: [{ to: "/bestand/eintrittsmails", label: "Zu den Einstellungen" }],
+          },
         ],
       },
       {
@@ -2872,7 +2909,15 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Rechts steht immer genau das, was du gewählt hast: Bei einer Stadt, einem Standort oder Abschnitt siehst du, was darunter liegt. Bei einer Etage siehst du den Grundriss und daneben oder darunter die Räume: je Raum der Name, darunter Nutzung oder Beschreibung und die belegten Arbeitsplätze (freie Plätze stehen extra da), rechts die Zahl der Geräte. Über „Raum suchen“ findest du Räume nach Name, Beschreibung oder Person, über „Zeigen“ nur Räume mit freien Plätzen, mit Geräten oder ohne Geräte. Ab 13 Räumen ordnet die Werkbank sie nach dem Anfang der Raumnummer in Gruppen, zum Beispiel „Räume 200–299“; jede Gruppe lässt sich zuklappen. Wählst du einen Raum, stehen dort seine Angaben und Arbeitsplätze, ein Klick auf die Zeile öffnet den Arbeitsplatz; „Alle Räume“ führt zurück. Der Pfad über dem Titel ist anklickbar.",
+                text: "Rechts steht immer genau das, was du gewählt hast: Bei einer Stadt, einem Standort oder Abschnitt siehst du, was darunter liegt. Bei einer Etage siehst du den Grundriss und daneben oder darunter die Räume: je Raum der Name, darunter Nutzung oder Beschreibung und die belegten Arbeitsplätze (freie Plätze stehen extra da), rechts die Zahl der Geräte. Oben stehen die Technikräume, darunter Büros und übrige Räume. Über „Raum suchen“ findest du Räume nach Name, Beschreibung oder Person, über „Zeigen“ nur Räume mit freien Plätzen, mit Geräten oder ohne Geräte. Ab 13 Büros ordnet die Werkbank sie nach dem Anfang der Raumnummer in Gruppen, zum Beispiel „Räume 200–299“; jede Gruppe lässt sich zuklappen. Wählst du einen Raum, stehen dort seine Angaben und Arbeitsplätze, ein Klick auf die Zeile öffnet den Arbeitsplatz; „Alle Räume“ führt zurück. Der Pfad über dem Titel ist anklickbar.",
+              },
+              {
+                kind: "text",
+                text: "Serverräume und Etagenverteiler sind im Grundriss grün schraffiert und tragen ein Rack-Symbol, Büros und übrige Räume sind blau. Mit „Räume zeigen“ siehst du nur „Technik“ oder nur „Büro & übrige“; die Zahlen im Baum richten sich danach. Hast du auch das Recht „Racks & Kabel“, stehen am Technikraum seine Racks, und die Suche findet Racks nach Namen.",
+              },
+              {
+                kind: "text",
+                text: "„Standorte“ sehen auch alle mit dem Recht „Racks & Kabel“, aber nur zum Lesen und ohne Nutzung der Büros, Arbeitsplätze, Personen und Geräte. Das Bild des Grundrisses sehen sie ganz, mit allem, was darin steht. Lade deshalb keins hoch, auf dem Namen von Personen stehen.",
               },
               {
                 kind: "text",
@@ -3587,7 +3632,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Hat die Etage einen Grundriss, zeigt „Raum im Grundriss“ die Technikräume darauf. Andere Räume, Arbeitsplätze und Personen stehen dort nicht.",
+                  "Hat die Etage einen Grundriss, zeigt „Raum im Grundriss“ die Technikräume darauf. Alle Räume siehst du unter „Standorte“.",
                   "Ein Rack löschst du erst, wenn es leer ist. Niedriger machen lässt es sich nur, wenn oben nichts mehr sitzt.",
                   "Zuständig für Racks und Geräte ist eine Abteilung aus den Stammdaten. Das ist nur eine Angabe: Ändern darf, wer den Bereich pflegt. Steht bei älteren Einträgen noch eine Stelle, löst die gewählte Abteilung sie ab.",
                   "Das Präfix für neue Racknamen steht in den Stammdaten des IT-Bestands unter „Nummernkreise“, eins für Serverräume und eins für Etagenverteiler. Vorhandene Racks behalten ihren Namen.",
@@ -3596,6 +3641,30 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/bestand/racks", label: "Zu den Racks" }],
+          },
+          {
+            id: "rack-standorte",
+            title: "Standorte ansehen",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter „Standorte“ siehst du alle Gebäude und Etagen mit Grundriss. Serverräume und Etagenverteiler sind grün schraffiert und tragen ein Rack-Symbol, Büros und übrige Räume sind blau. Mit „Räume zeigen“ blendest du eine der beiden Arten aus.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähl links im Baum die Etage oder such oben nach einem Raum oder Rack.",
+                  "Tipp im Grundriss oder in der Liste auf einen Technikraum. Daneben stehen seine Racks mit Belegung und Bereich.",
+                  "Ein Klick auf ein Rack öffnet den Raum. „Standorte“ ganz oben führt zurück zum Grundriss.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Nutzung der Büros, Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf. Hat ein Raum keine Nummer, steht dort „Raum ohne Nummer“. Räume einzeichnen und kennzeichnen darf, wer ihn bearbeitet. Fehlt ein Raum oder stimmt etwas nicht, gib der IT Bescheid.",
+              },
+            ],
+            links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
           },
           {
             id: "rack-geraete",
@@ -3944,7 +4013,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Ein Bild fügst du mit dem Bildsymbol in der Leiste oder über „+ Baustein“ ein. Schneller geht es, wenn du die Datei auf die Seite ziehst oder ein Bildschirmfoto mit Strg+V einfügst. Schreib in die Beschreibung, was zu sehen ist: Screenreader lesen sie vor, und die Suche findet sie. Bildunterschrift und Größe kannst du später über das Symbol am Bild ändern. Größer und kleiner ziehst du es auch am Griff unten rechts, mit der Tastatur geht das mit den Pfeiltasten. Das Bild behält dabei seine Form und wird nie breiter als der Text. Große Bilder werden vor dem Hochladen verkleinert, dabei fallen Angaben wie der Aufnahmeort weg. Beim Lesen öffnet ein Klick das Bild größer.",
+                text: "Ein Bild fügst du mit dem Bildsymbol in der Leiste oder über „+ Baustein“ ein. Schneller geht es, wenn du die Datei auf die Seite ziehst oder ein Bildschirmfoto mit Strg+V einfügst. Schreib in die Beschreibung, was zu sehen ist: Screenreader lesen sie vor, und die Suche findet sie. Klickst du ein Bild beim Bearbeiten an, erscheint darüber eine Leiste: Dort wählst du „Klein“, „Mittel“ oder „Volle Breite“, änderst Beschreibung und Bildunterschrift oder entfernst das Bild. An den Punkten rechts ziehst du es größer und kleiner. Mit der Tastatur gehst du mit den Pfeiltasten auf das Bild, mit Tab in die Leiste und mit Esc zurück in den Text; am Punkt unten rechts ändern die Pfeiltasten die Breite. Das Bild behält dabei seine Form und wird nie breiter als der Text. Große Bilder werden vor dem Hochladen verkleinert, dabei fallen Angaben wie der Aufnahmeort weg. Beim Lesen öffnet ein Klick das Bild größer.",
               },
               {
                 kind: "hint",
