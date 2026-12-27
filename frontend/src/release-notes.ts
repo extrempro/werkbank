@@ -40,6 +40,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.364.1",
+    date: "2026-12-27",
+    summary: "Wiederhergestellte Seiten behalten ihre Rechte, das Speichern ist robuster.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Holst du eine Seite aus dem Papierkorb und liegt die Seite darüber selbst noch darin, steht sie danach ganz oben. Ihre bisherigen Rechte behält sie als eigene Rechte; die Meldung sagt es dir.",
+          "Klappt das Speichern beim gemeinsamen Bearbeiten kurz nicht, versucht es die Werkbank von selbst noch einmal.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.364.0",
     date: "2026-12-27",
     summary: "Seiten in der Dokumentation lassen sich im Menü an einen neuen Platz ziehen.",

@@ -4224,7 +4224,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "„Seiten mit eigenen Rechten“ listet alle Seiten mit Schloss und was dort anders ist. „Auf Arbeitsbereich zurücksetzen“ entfernt die eigenen Rechte.",
                   "„Versionen“: nach wie vielen Minuten Bearbeitung eine Version entsteht (5, 10 oder 30) und ob automatische Versionen ein Jahr oder immer bleiben. Nach einem Jahr bleibt je Tag die jüngste; benannte bleiben immer.",
-                  "„Papierkorb“: gelöschte Seiten mit Unterseiten. Nach 30 Tagen werden sie endgültig gelöscht; vorher kannst du sie wiederherstellen oder sofort endgültig löschen.",
+                  "„Papierkorb“: gelöschte Seiten mit Unterseiten. Nach 30 Tagen werden sie endgültig gelöscht; vorher kannst du sie wiederherstellen oder sofort endgültig löschen. Liegt die Seite darüber selbst im Papierkorb, kommt eine wiederhergestellte Seite nach ganz oben und behält ihre bisherigen Rechte als eigene Rechte.",
                   "Arbeitsbereiche, Seiten mit eigenen Rechten und Papierkorb lassen sich durchsuchen und über die Spaltenköpfe sortieren; die Seiten mit eigenen Rechten und den Papierkorb gruppierst du nach Arbeitsbereich.",
                 ],
               },

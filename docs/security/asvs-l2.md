@@ -751,6 +751,20 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.364.1: Wiederherstellen und Speichern in der Dokumentation)
+
+Geändert: Rechte beim Wiederherstellen aus dem Papierkorb; Prüfung der Änderungen in der Live-Bearbeitung vor dem Übernehmen; neuer Versuch nach einem Fehler beim Speichern. Berührter sicherheitskritischer Pfad: `backend/werkbank/modules/doku/collab.py`, dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer in zwei Runden gegen eine laufende Testinstanz, mit zufällig veränderten und mit 3 739 echten Änderungen aus dem Editor (keine davon fälschlich abgelehnt).
+
+| # | Geprüft | Stand |
+|---|---|---|
+| P431 | Wiederherstellen erweitert den Zugriff nicht, auch wenn die Seite darüber gelöscht ist (V8.2, V8.3). | ✅ `keep_rights_on_restore`; `test_restore_keeps_rights_of_the_page_above` |
+| P432 | Aufbau, Tiefe und Umfang jeder Änderung sind begrenzt, bevor die Bibliothek sie liest (V2.2, V15.2). | ✅ `check_update`, `TYPES_MAX`; `test_update_check_refuses`, `test_deep_documents_can_be_deleted`, `test_live_page_survives_too_many_blocks` |
+| P433 | Nicht erlaubter Inhalt hält das Speichern nicht auf: Die Seite lädt den letzten geprüften Stand (V2.2, V16.5). | ✅ `test_live_page_recovers_from_deep_nesting`, `test_live_page_recovers_when_the_database_refuses`, `test_content_refuses_null_characters` |
+| P434 | Längenangaben und Einträge zur Anwesenheit sind begrenzt (V2.2, V15.2). | ✅ `test_live_page_refuses_endless_lengths`, `test_awareness_is_limited` |
+| P435 | Nach einem Fehler beim Speichern bleiben die Änderungen offen (V16.5). | ✅ `test_live_page_saves_again_after_a_failure` |
+
+Nicht geprüft: Safari, Firefox, Dauerlast mit sehr vielen großen Seiten gleichzeitig.
+
 ## Nachprüfung vom 27.12.2026 (0.364.0: Seiten ordnen in der Dokumentation)
 
 Geändert: Seiten lassen sich im Seitenbaum ziehen; vor dem Verschieben nennt `GET /api/doku/pages/{id}/move` die Personen, deren Recht sich ändert, und `POST` verlangt dafür eine Auswahl. Keine Migration, keine neue Rolle, keine neuen Daten über Personen. Berührter sicherheitskritischer Pfad: `backend/werkbank/modules/doku/access.py` (Seiten ohne Inhalt laden, feste Reihenfolge), dazu die Versionsangaben. Die Entscheidung über die Rechte steht in `modules/doku/moving.py`. Geprüft von einem unabhängigen Prüfer mit Anfragen gegen eine eigene Testinstanz und im Browser.

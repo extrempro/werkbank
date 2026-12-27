@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.364.1] – 2026-12-27
+
+### Sicherheit
+
+- **Dokumentation, Papierkorb:** Rückt eine wiederhergestellte Seite nach oben, weil die Seite darüber im Papierkorb liegt, behält sie deren Rechte als eigene. Das Audit-Log nennt, von welcher Seite sie stammen (`rechte_von`).
+- **Dokumentation, Live-Bearbeitung:** Der Server prüft Aufbau, Tiefe und Umfang jeder Änderung, bevor er sie übernimmt (`doku/yupdate.py`).
+
+### Behoben
+
+- Schlägt das Speichern der Live-Bearbeitung fehl, versucht es der Server nach 10 Sekunden noch einmal; die Änderungen bleiben so lange offen.
+- Nullzeichen in Eigenschaften von Bausteinen lehnt der Server mit einer Meldung ab.
+
 ## [0.364.0] – 2026-12-27
 
 ### Hinzugefügt
