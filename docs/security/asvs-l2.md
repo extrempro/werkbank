@@ -757,9 +757,9 @@ Geändert: Die Suche durchsucht auch Tickets, Verträge, Rechnungen, Partner, Ko
 
 | # | Fund | Schwere | Stand |
 |---|---|---|---|
-| P450 | Viele gleichzeitige Suchen einer Person bremsten bei großen Beständen andere Seiten oder ließen sie scheitern (V2.4, V15.2). | mittel | ✅ vor dem Merge behoben: höchstens zwei Suchen je Person und vier insgesamt zugleich, weitere warten ohne Datenbankverbindung, nach 30 Sekunden 429; Gruppen der FortiGate werden je Suche nur einmal geprüft. Tests; mit 20 gleichzeitigen Suchen über 5.000 Policies bzw. 20.000 Hosts wiederholt: andere Seiten antworten meist in rund 0,2 Sekunden, keine Fehler |
-| P451 | Eine besetzte Stelle war über einen Personentext auffindbar, den ihre Seite nicht zeigt (V8.2). Mit der Anwendung selbst entsteht dieser Zustand nicht. | Info | ✅ vor dem Merge behoben: Der Text zählt nur ohne Konto; Test |
-| P452 | Unerwartete Daten in einem Bereich ließen die ganze Suche scheitern (V16.5). | Info | ✅ vor dem Merge behoben: Jeder Fehler eines Bereichs wird protokolliert und als `incomplete` gemeldet; Test |
+| P460 | Viele gleichzeitige Suchen einer Person bremsten bei großen Beständen andere Seiten oder ließen sie scheitern (V2.4, V15.2). | mittel | ✅ vor dem Merge behoben: höchstens zwei Suchen je Person und vier insgesamt zugleich, weitere warten ohne Datenbankverbindung, nach 30 Sekunden 429; Gruppen der FortiGate werden je Suche nur einmal geprüft. Tests; mit 20 gleichzeitigen Suchen über 5.000 Policies bzw. 20.000 Hosts wiederholt: andere Seiten antworten meist in rund 0,2 Sekunden, keine Fehler |
+| P461 | Eine besetzte Stelle war über einen Personentext auffindbar, den ihre Seite nicht zeigt (V8.2). Mit der Anwendung selbst entsteht dieser Zustand nicht. | Info | ✅ vor dem Merge behoben: Der Text zählt nur ohne Konto; Test |
+| P462 | Unerwartete Daten in einem Bereich ließen die ganze Suche scheitern (V16.5). | Info | ✅ vor dem Merge behoben: Jeder Fehler eines Bereichs wird protokolliert und als `incomplete` gemeldet; Test |
 
 **Neu als Test:** `test_search_coverage.py` verlangt für jede Tabelle einen Anschluss an die Suche oder eine begründete Ausnahme; `test_search_modules.py` prüft Treffer je Rolle und Bereich.
 
