@@ -30217,8 +30217,24 @@ button.net-tile:hover {
   }
 }
 
-/* Am Handy zwei feste Zeilen: oben die Umschalter, darunter, was zur Darstellung gehört */
-@media (max-width: 760px) {
+/* Mit wenig Platz (Handy; Tablet neben dem Menü) zwei feste Zeilen: oben die Umschalter, darunter,
+   was zur Darstellung gehört */
+@media (max-width: 1060px) {
+  .rack-bar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--abstand-2) var(--abstand-1);
+    height: 96px;
+  }
+
+  .rack-bar-slot {
+    flex: 0 0 100%;
+    order: 1;
+    height: 44px;
+  }
+}
+
+@media (max-width: 900px) {
   .rack-top {
     gap: var(--abstand-2);
   }
@@ -30234,22 +30250,11 @@ button.net-tile:hover {
   .rack-top-actions .button-primary > .icon + span {
     display: none;
   }
+}
 
-  .rack-bar {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--abstand-2) var(--abstand-1);
-    height: 96px;
-  }
-
+@media (max-width: 760px) {
   .rack-bar .segmented button {
     padding-inline: 11px;
-  }
-
-  .rack-bar-slot {
-    flex: 0 0 100%;
-    order: 1;
-    height: 44px;
   }
 
   .rack-size,
@@ -30657,12 +30662,14 @@ button.net-tile:hover {
   flex-wrap: nowrap;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1060px) {
   .cable-foot {
     flex-direction: column-reverse;
     align-items: stretch;
   }
+}
 
+@media (max-width: 760px) {
   .cable-foot .actions {
     justify-content: end;
     flex-wrap: wrap;

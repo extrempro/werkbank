@@ -90,6 +90,20 @@ export async function expectControlsApart(page: Page) {
         'main, [role="dialog"], [role="alertdialog"]',
       ),
     ];
+    const clipped = (node: HTMLElement, box: DOMRect) => {
+      let { left, right, top, bottom } = box;
+      for (let at = node.parentElement; at; at = at.parentElement) {
+        if (at === document.body || at === document.documentElement) break;
+        if (/auto|scroll/.test(getComputedStyle(at).overflowY)) {
+          const area = at.getBoundingClientRect();
+          left = Math.max(left, area.left);
+          right = Math.min(right, area.right);
+          top = Math.max(top, area.top);
+          bottom = Math.min(bottom, area.bottom);
+        }
+      }
+      return new DOMRect(left, top, right - left, bottom - top);
+    };
     const seen = new Set<HTMLElement>();
     const items: { node: HTMLElement; box: DOMRect }[] = [];
     for (const root of roots) {
@@ -132,9 +146,11 @@ export async function expectControlsApart(page: Page) {
         if (style.position === "absolute" && style.clip.startsWith("rect"))
           continue;
         // Info-Symbol: sichtbar ist der Kreis (16 px), die größere Tippfläche zählt nicht
-        const visible = node.classList.contains("info-tip-button")
+        const shown = node.classList.contains("info-tip-button")
           ? (node.querySelector(".info-tip-i")?.getBoundingClientRect() ?? box)
           : box;
+        // In einer Fläche, die in sich rollt, zählt nur, was darin zu sehen ist
+        const visible = clipped(node, shown);
         items.push({ node, box: visible });
       }
     }
