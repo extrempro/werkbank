@@ -2496,6 +2496,43 @@ export const AREAS: readonly Area[] = [
             ],
             links: [{ to: "/bestand/eintrittsvorlagen", label: "Zu den Vorlagen" }],
           },
+          {
+            id: "eintrittsmails",
+            title: "Mails für Eintritte",
+            roles: [INVENTORY_EDITOR],
+            blocks: [
+              {
+                kind: "text",
+                text: "Am ersten Tag ab 7 Uhr schickt die Werkbank der neuen Person eine Mail an ihr Firmenpostfach, zum Beispiel mit Anleitungen zu VPN und Drucker. Vorher geht nichts hinaus, und ohne bestätigtes Konto wartet die Mail. Die Texte stehen in der Dokumentation, du pflegst sie also nur an einer Stelle.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähl unter IT-Bestand, Verwaltung, „Mails für Eintritte“ den Arbeitsbereich der Dokumentation, aus dem die Texte kommen, und den Ticket-Bereich, der als Absender dient.",
+                  "Schreib die Anleitungen als Seiten in diesem Arbeitsbereich. Platzhalter wie {Vorname} füllt die Werkbank aus.",
+                  "Klick auf der Seite auf „Für Mails freigeben“. Das Fenster zeigt die Mail und was sich seit der letzten Freigabe geändert hat. Freigeben darf, wer die Seite und die Vorlagen für Eintritte bearbeiten darf.",
+                  "Klick in „Vorlagen für Eintritte“ auf „Mail einrichten“ und nimm die Seiten auf. Je Seite wählst du „Im Text“ oder „Als PDF im Anhang“. Hängt sie an einer Aufgabe, bekommen sie nur Personen mit dieser Aufgabe.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Reihenfolge und Auswahl gelten für neue Eintritte. Eine neu freigegebene Seite gilt sofort auch für laufende. Ändert jemand die Seite, zeigen Mails weiter den freigegebenen Stand. Verschickte Mails bleiben, wie sie sind.",
+              },
+              {
+                kind: "text",
+                text: "Im Eintritt siehst du unter „Mails“ den Stand und die Vorschau, nach dem Verschicken den Text. Klappt es nicht, meldet das die Glocke, und die Werkbank versucht es noch einige Male. Danach oder zwischendurch hilft „Jetzt verschicken“. Bricht der Versand mittendrin ab oder ist eine Seite nicht mehr freigegeben, entscheidest immer du, ob die Mail hinausgeht. Sind Konto, Lizenz und Geräte bereit, kannst du dort auch der Führungskraft eine kurze Info schicken. Von selbst geht sie nie.",
+              },
+              {
+                kind: "text",
+                text: "Mit einem Ticket-Bereich als Absender kommen Name, Postfach und Signatur von dort, und eine Antwort wird dort ein Ticket. Ohne Bereich schickt der allgemeine Mailserver der Werkbank die Mail, Antworten ergeben dann kein Ticket. Logo, Farbe und Fußzeile kommen aus „Verwaltung › Allgemein“.",
+              },
+              {
+                kind: "hint",
+                text: "Zugangsdaten gehören in keine Mail, gib sie persönlich weiter. Findet die Werkbank auf einer Seite etwas, das danach aussieht, lässt sie sich nicht freigeben. Verlass dich nicht darauf: Sie erkennt nicht alles.",
+              },
+            ],
+            links: [{ to: "/bestand/eintrittsmails", label: "Zu den Einstellungen" }],
+          },
         ],
       },
       {

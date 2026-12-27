@@ -9,9 +9,10 @@ import type { Problem } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
 import { rowLink } from "../../components/rowLink";
 import { useDirty } from "../../components/useDirty";
-import { ENTRIES_PATH } from "../../navigation";
+import { ENTRIES_PATH, ENTRY_MAILS_PATH } from "../../navigation";
 import { setLeaveGuard } from "../../router";
 import {
   daysText,
@@ -28,12 +29,19 @@ import {
   type EntryTemplate,
   type FixedKind,
 } from "./entriesApi";
+import { TemplateMailDialog } from "./TemplateMailDialog";
 
 /** Höchstens so früh vor dem ersten Tag (wie auf dem Server). */
 const DAYS_MAX = 60;
 /** So viele Treffer zeigt „Software aufnehmen“ auf einmal; der Rest über die Suche. */
 const SOFTWARE_SHOWN = 20;
-type Draft = { id: number | null; name: string; steps: EntryStep[] };
+type Draft = {
+  id: number | null;
+  name: string;
+  steps: EntryStep[];
+  /** Bei einer Kopie: Von dieser Vorlage kommt auch die Mail */
+  mailFrom?: number;
+};
 
 function fixedStep(kind: FixedKind): EntryStep {
   const { title, area, days, needsAccount } = FIXED_STEPS[kind];
@@ -65,6 +73,7 @@ export function EntryTemplatesPage() {
   const [templates, setTemplates] = useState<EntryTemplate[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [mailOf, setMailOf] = useState<EntryTemplate | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [ask, confirmDialog] = useConfirm();
   const load = () =>
@@ -113,15 +122,20 @@ export function EntryTemplatesPage() {
             Änderungen gelten für neue Eintritte, laufende bleiben, wie sie sind.
           </p>
         </div>
-        <button
-          type="button"
-          className="button button-primary"
-          onClick={() =>
-            setDraft({ id: null, name: "", steps: [fixedStep("konto"), fixedStep("stelle")] })
-          }
-        >
-          Neue Vorlage
-        </button>
+        <div className="actions">
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() =>
+              setDraft({ id: null, name: "", steps: [fixedStep("konto"), fixedStep("stelle")] })
+            }
+          >
+            Neue Vorlage
+          </button>
+          <Link to={ENTRY_MAILS_PATH} className="button button-secondary">
+            Quelle und Absender der Mails
+          </Link>
+        </div>
       </header>
       {failed && (
         <p role="alert" className="panel panel-empty">
@@ -145,6 +159,7 @@ export function EntryTemplatesPage() {
                 <tr>
                   <th scope="col">Vorlage</th>
                   <th scope="col">Aufgaben</th>
+                  <th scope="col">Mail am ersten Tag</th>
                   <th scope="col">
                     <span className="visually-hidden">Aktionen</span>
                   </th>
@@ -157,8 +172,14 @@ export function EntryTemplatesPage() {
                     row={row}
                     last={rows.length === 1}
                     onEdit={() => setDraft(row)}
+                    onMail={() => setMailOf(row)}
                     onCopy={() =>
-                      setDraft({ id: null, name: copyName(row.name, rows), steps: row.steps })
+                      setDraft({
+                        id: null,
+                        name: copyName(row.name, rows),
+                        steps: row.steps,
+                        mailFrom: row.id,
+                      })
                     }
                     onRemove={() => remove(row)}
                   />
@@ -182,6 +203,22 @@ export function EntryTemplatesPage() {
           }}
         />
       )}
+      {mailOf && (
+        <TemplateMailDialog
+          key={mailOf.id}
+          template={mailOf}
+          onClose={() => setMailOf(null)}
+          onFail={(text) => {
+            setMailOf(null);
+            setMessage({ kind: "alert", text });
+          }}
+          onSaved={(text) => {
+            setMailOf(null);
+            setMessage({ kind: "status", text });
+            void load();
+          }}
+        />
+      )}
       {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>
@@ -192,6 +229,7 @@ function TemplateRow({
   row,
   last,
   onEdit,
+  onMail,
   onCopy,
   onRemove,
 }: {
@@ -199,6 +237,7 @@ function TemplateRow({
   /** Die letzte Vorlage bleibt, sonst ginge kein Eintritt mehr */
   last: boolean;
   onEdit: () => void;
+  onMail: () => void;
   onCopy: () => void;
   onRemove: () => void;
 }) {
@@ -213,6 +252,16 @@ function TemplateRow({
         </span>
       </th>
       <td data-label="Aufgaben">{row.steps.map((step) => step.title).join(", ")}</td>
+      <td data-label="Mail am ersten Tag">
+        <button
+          type="button"
+          className="button-link"
+          aria-label={`${row.has_mail ? "Mail bearbeiten" : "Mail einrichten"}: ${row.name}`}
+          onClick={onMail}
+        >
+          {row.has_mail ? "Mail bearbeiten" : "Mail einrichten"}
+        </button>
+      </td>
       <td data-label="Aktionen">
         <div className="row-actions">
           <button
@@ -367,6 +416,7 @@ function TemplateDialog({
     saveEntryTemplate(draft.id, {
       name: name.trim(),
       steps: steps.map((step) => ({ ...step, title: step.title.trim() })),
+      mail_from: draft.mailFrom,
     }).then(
       () => {
         setLeaveGuard(null);

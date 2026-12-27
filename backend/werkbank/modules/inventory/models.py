@@ -744,6 +744,31 @@ class InventoryEntryTemplate(Base):
     steps: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=sql_text("'[]'")
     )
+    # Mail am ersten Tag (``entry_mails.MailPlan``); leer: keine
+    mail: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=sql_text("'{}'")
+    )
+
+
+class InventoryMailPage(Base):
+    """Seite der Dokumentation, die in Mails an neue Personen darf, in genau diesem Stand.
+
+    ``version_id`` ist eine benannte Version: Sie bleibt immer, und mit ihr die Bilder darin.
+    """
+
+    __tablename__ = "inventory_mail_pages"
+
+    page_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("doku_pages.id", ondelete="CASCADE"), primary_key=True
+    )
+    version_id: Mapped[int] = mapped_column(
+        ForeignKey("doku_versions.id", ondelete="CASCADE"), index=True
+    )
+    approved_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    approved_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    approved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class InventoryEntry(Base):
@@ -780,6 +805,25 @@ class InventoryEntry(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Mail am ersten Tag, beim Anlegen aus der Vorlage übernommen; leer: keine
+    mail: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=sql_text("'{}'")
+    )
+    # Leer (noch nicht), laeuft, gesendet oder fehler; ``mail_at``: Zeitpunkt dieses Stands
+    mail_state: Mapped[str] = mapped_column(String(12), default="", server_default="")
+    mail_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    mail_tries: Mapped[int] = mapped_column(Integer, default=0, server_default=sql_text("0"))
+    mail_to: Mapped[str] = mapped_column(String(320), default="", server_default="")
+    mail_error: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # Verschickter Text zum Nachlesen
+    mail_text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Damit eine Antwort im neuen Ticket den Bezug zum Eintritt bekommt
+    mail_message_id: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # Info an die Führungskraft, von Hand verschickt
+    # Leer, laeuft, gesendet oder unklar; ``lead_mail_at``: Zeitpunkt dieses Stands
+    lead_state: Mapped[str] = mapped_column(String(12), default="", server_default="")
+    lead_mail_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lead_message_id: Mapped[str] = mapped_column(String(300), default="", server_default="")
 
     @property
     def number(self) -> str:
@@ -805,6 +849,8 @@ class InventoryEntryTask(Base):
     )
     kind: Mapped[str] = mapped_column(String(12))
     title: Mapped[str] = mapped_column(String(120))
+    # Kennung der Aufgabe in der Vorlage, für Teile der Mail, die an ihr hängen
+    step: Mapped[str] = mapped_column(String(40), default="", server_default="")
     # bestand, lizenz oder software
     area: Mapped[str] = mapped_column(String(12))
     # Fällig so viele Arbeitstage vor dem ersten Tag; bei ergänzten Aufgaben gilt due_on

@@ -90,6 +90,7 @@ import {
   INVENTORY_ISSUES_PATH,
   INVENTORY_LOANS_PATH,
   ENTRIES_PATH,
+  ENTRY_MAILS_PATH,
   ENTRY_TEMPLATES_PATH,
   EXITS_PATH,
   INVENTORY_RETURNS_PATH,
@@ -207,6 +208,7 @@ import { ticketNavRoles, useTicketAccess } from "../modules/tickets/useTicketAcc
 import { LoansPage } from "../modules/inventory/LoansPage";
 import { IssuesPage } from "../modules/inventory/IssuesPage";
 import { StaffEntriesPage } from "../modules/inventory/EntriesPage";
+import { EntryMailsPage } from "../modules/inventory/EntryMailsPage";
 import { EntryTemplatesPage } from "../modules/inventory/EntryTemplatesPage";
 import { ExitsPage } from "../modules/inventory/ExitsPage";
 import { ReturnsPage } from "../modules/inventory/ReturnsPage";
@@ -777,6 +779,8 @@ export function Layout({ me }: LayoutProps) {
     page = <StaffEntriesPage roles={me.roles} />;
   } else if (path === ENTRY_TEMPLATES_PATH && current) {
     page = <EntryTemplatesPage />;
+  } else if (path === ENTRY_MAILS_PATH && current) {
+    page = <EntryMailsPage />;
   } else if (path === EXITS_PATH && current) {
     page = <ExitsPage roles={me.roles} />;
   } else if (path === RESPONSIBILITIES_PATH && current) {

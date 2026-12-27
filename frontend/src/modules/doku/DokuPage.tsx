@@ -12,6 +12,7 @@ import { Link } from "../../components/Link";
 import { useModal } from "../../components/nav/useModal";
 import { navigate } from "../../router";
 import type { Editor } from "@tiptap/react";
+import { PageApproval } from "../inventory/PageApproval";
 import { DokuEditor } from "./DokuEditor";
 import { ExportDialog } from "./ExportDialog";
 import { DokuComments } from "./DokuComments";
@@ -619,6 +620,15 @@ export function DokuPageView({ pageId }: { pageId: string }) {
             <InfoTip term="doku.sperren" />
           </span>
         </div>
+      )}
+      {!viewing && !page.archived && (
+        <PageApproval
+          key={page.id}
+          pageId={page.id}
+          version={page.updated_at}
+          beforeOpen={flush}
+          onFeedback={setMessage}
+        />
       )}
       {page.archived && (
         <p className="hint-box doku-banner">

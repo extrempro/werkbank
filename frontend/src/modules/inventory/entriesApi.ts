@@ -85,6 +85,24 @@ export interface EntryTask {
   can_assign: boolean;
 }
 
+/** Mail am ersten Tag und Info an die Führungskraft. */
+export interface EntryMailState {
+  state: "ohne" | "wartet" | "geplant" | "laeuft" | "gesendet" | "fehler" | "unklar";
+  at: string | null;
+  to: string;
+  error: string;
+  /** Nächster eigener Versuch nach einem Fehler */
+  retry_at: string | null;
+  can_send: boolean;
+  /** Seiten ohne Freigabe: Von selbst geht die Mail so nicht hinaus */
+  missing: number;
+  lead_state: "" | "laeuft" | "gesendet" | "unklar";
+  lead_at: string | null;
+  /** Was für die Info an die Führungskraft noch fehlt */
+  lead_missing: string[];
+  can_send_lead: boolean;
+}
+
 /** Vermutlich das neue Konto: gleicher Name, aktiv, noch an keiner Stelle. */
 export type AccountHint = Pick<Person, "oid" | "name" | "upn">;
 
@@ -105,6 +123,8 @@ export interface Entry extends EntrySummary {
   /** Geplante Pakete der Stelle; null ohne Rechte in der Lizenzverwaltung */
   packages: { name: string; group: string; shortage: string }[] | null;
   account_hints: AccountHint[];
+  /** null ohne Rechte im IT-Bestand oder in der Lizenzverwaltung */
+  mail: EntryMailState | null;
 }
 
 /** Name aus der Personalliste, für den es noch keinen Eintritt gibt. */
@@ -131,6 +151,8 @@ export interface EntryTemplate {
   id: number;
   name: string;
   steps: EntryStep[];
+  /** Neue Eintritte bekommen eine Mail am ersten Tag */
+  has_mail: boolean;
 }
 
 export interface FreePosition extends EntryPosition {
@@ -194,7 +216,10 @@ export const declineReported = (positionId: number): Promise<ReportedPerson[]> =
 
 export const fetchSoftwareChoices = (): Promise<{ id: number; title: string }[]> =>
   getJson(`${TEMPLATES}/software`);
-type TemplateInput = Omit<EntryTemplate, "id">;
+type TemplateInput = Pick<EntryTemplate, "name" | "steps"> & {
+  /** Vorlage, deren Mail eine Kopie übernimmt */
+  mail_from?: number;
+};
 export const fetchEntryTemplates = (): Promise<{ templates: EntryTemplate[] }> =>
   getJson(TEMPLATES);
 export const saveEntryTemplate = (
