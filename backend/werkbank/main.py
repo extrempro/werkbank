@@ -60,6 +60,7 @@ from werkbank.modules.evergreen.tasks import evergreen_tasks
 from werkbank.modules.exchange.api import router as exchange_router
 from werkbank.modules.exchange.netbox_api import router as exchange_netbox_router
 from werkbank.modules.feedback.api import router as feedback_router
+from werkbank.modules.feedback.search import feedback_search
 from werkbank.modules.feedback.tasks import feedback_tasks
 from werkbank.modules.inventory.api import router as inventory_router
 from werkbank.modules.inventory.bulk_api import router as inventory_bulk_router
@@ -80,6 +81,7 @@ from werkbank.modules.inventory.position_reviews import review_tasks
 from werkbank.modules.inventory.position_reviews import router as position_reviews_router
 from werkbank.modules.inventory.psref_sync import router as inventory_psref_router
 from werkbank.modules.inventory.search import inventory_search
+from werkbank.modules.inventory.search_processes import processes_search
 from werkbank.modules.inventory.staff import router as inventory_staff_router
 from werkbank.modules.inventory.staff_bulk_api import router as inventory_staff_bulk_router
 from werkbank.modules.inventory.staff_import import router as inventory_staff_import_router
@@ -97,6 +99,7 @@ from werkbank.modules.licensing.deviations_api import router as licensing_deviat
 from werkbank.modules.licensing.name_links import router as licensing_name_links_router
 from werkbank.modules.licensing.notifications import licensing_tasks
 from werkbank.modules.licensing.quotas_api import router as licensing_quotas_router
+from werkbank.modules.licensing.search import licensing_search
 from werkbank.modules.m365_config.api import router as m365_config_router
 from werkbank.modules.m365_config.bulk_api import router as m365_bulk_router
 from werkbank.modules.m365_config.permissions import router as collector_check_router
@@ -116,6 +119,7 @@ from werkbank.modules.monitoring.netbird.api import router as netbird_router
 from werkbank.modules.monitoring.netbird.areas_api import area_tasks as netbird_area_tasks
 from werkbank.modules.monitoring.netbird.areas_api import router as netbird_areas_router
 from werkbank.modules.monitoring.netbird.tasks import netbird_tasks
+from werkbank.modules.monitoring.search import monitoring_search
 from werkbank.modules.monitoring.zabbix.admin import router as zabbix_admin_router
 from werkbank.modules.monitoring.zabbix.api import router as zabbix_router
 from werkbank.modules.monitoring.zabbix.areas_api import area_tasks
@@ -142,6 +146,7 @@ from werkbank.modules.racks.runs import router as racks_runs_router
 from werkbank.modules.racks.search import racks_search
 from werkbank.modules.racks.stacks import router as racks_stacks_router
 from werkbank.modules.responsibilities.api import router as responsibilities_router
+from werkbank.modules.responsibilities.search import responsibilities_search
 from werkbank.modules.responsibilities.tickets_api import (
     router as responsibilities_tickets_router,
 )
@@ -155,6 +160,7 @@ from werkbank.modules.software.search import software_search
 from werkbank.modules.software.tasks import software_tasks
 from werkbank.modules.software.tickets_api import router as software_tickets_router
 from werkbank.modules.tenant.api import router as tenant_router
+from werkbank.modules.tenant.search import tenant_search
 from werkbank.modules.tenant.tasks import tenant_tasks
 from werkbank.modules.tenant.usage_api import router as tenant_usage_router
 from werkbank.modules.tickets.achievements_api import router as tickets_achievements_router
@@ -167,6 +173,7 @@ from werkbank.modules.tickets.mailbox_setup import router as tickets_mailbox_rou
 from werkbank.modules.tickets.ops_api import router as tickets_ops_router
 from werkbank.modules.tickets.people_api import router as tickets_people_router
 from werkbank.modules.tickets.recent_api import router as tickets_recent_router
+from werkbank.modules.tickets.search import tickets_search
 from werkbank.modules.tickets.settings_api import router as tickets_settings_router
 from werkbank.modules.tickets.settings_api import test_router as tickets_test_router
 from werkbank.modules.tickets.tasks import tickets_tasks
@@ -241,13 +248,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.search_providers = [
         m365_config_search,
         evergreen_search,
+        tenant_search,
+        licensing_search,
         budget_search,
         projects_search,
+        tickets_search,
         inventory_search,
+        processes_search,
+        responsibilities_search,
         racks_search,
         network_search,
         software_search,
+        monitoring_search,
         doku_search,
+        feedback_search,
     ]
     # Reihenfolge: zuletzt hinzugefügt = äußerste Schicht. Sicherheits-Header immer setzen.
     app.add_middleware(HiddenCharsMiddleware)

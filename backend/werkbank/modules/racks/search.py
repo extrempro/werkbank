@@ -1,4 +1,4 @@
-"""Suche in „Racks & Kabel“: Racks, Rack-Geräte und Strecken."""
+"""Suche in „Racks & Kabel“: Racks, Rack-Geräte, Modelle und Strecken."""
 
 from sqlalchemy import case, cast, func, select
 from sqlalchemy.orm import aliased
@@ -12,7 +12,15 @@ from werkbank.modules.inventory.models import (
     InventorySite,
 )
 from werkbank.modules.racks.common import RACK_ROLES, he_text
-from werkbank.modules.racks.models import KINDS, Rack, RackDevice, RackField, RackRun, RackStack
+from werkbank.modules.racks.models import (
+    KINDS,
+    Rack,
+    RackDevice,
+    RackField,
+    RackModel,
+    RackRun,
+    RackStack,
+)
 
 MODULE = "Racks & Kabel"
 
@@ -22,7 +30,7 @@ def racks_search(ctx: SearchContext) -> list[SearchHit]:
     IP-Adressen das Netz."""
     if not ctx.user.has_any_role(*RACK_ROLES):
         return []
-    return [*_racks(ctx), *_devices(ctx), *_runs(ctx)]
+    return [*_racks(ctx), *_devices(ctx), *_models(ctx), *_runs(ctx)]
 
 
 def _racks(ctx: SearchContext) -> list[SearchHit]:
@@ -103,6 +111,26 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
             link=f"/bestand/racks/geraete/{device.id}",
         )
         for device, rack, room in rows
+    ]
+
+
+def _models(ctx: SearchContext) -> list[SearchHit]:
+    kind = case(*((RackModel.kind == key, label) for key, label in KINDS.items()), else_="")
+    rows = ctx.db.scalars(
+        select(RackModel)
+        .where(ctx.where(RackModel.name, kind))
+        .order_by(ctx.order(RackModel.name), func.lower(RackModel.name), RackModel.id)
+        .limit(FETCH_PER_KIND)
+    )
+    return [
+        SearchHit(
+            module=MODULE,
+            kind="Rack-Modell",
+            title=row.name,
+            subtitle=f"{KINDS.get(row.kind, row.kind)} · {he_text(row.units)} HE",
+            link=f"/bestand/racks/modelle?auswahl={row.id}",
+        )
+        for row in rows
     ]
 
 
