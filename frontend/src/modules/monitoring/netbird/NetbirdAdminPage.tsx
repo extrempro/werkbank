@@ -62,7 +62,7 @@ export function NetbirdAdminPage() {
           <h1>NetBird</h1>
           <p className="page-sub">
             Zugang für IT-Monitoring › NetBird. Die Werkbank liest NetBird nur. Den Bereich sieht
-            nur, wer unter Berechtigungen „NetBird: Lesen“ hat, auch in der Admin-Gruppe.
+            nur, wer unter Berechtigungen „NetBird: Nutzen“ hat, auch in der Admin-Gruppe.
           </p>
         </div>
       </header>

@@ -4,7 +4,7 @@ Ein Bereich fasst Hostgruppen zusammen, direkt gewählt oder über Präfixe ihre
 später angelegte Hostgruppen); ein Host gehört zu jedem Bereich, in dem eine seiner
 Gruppen liegt. Freigaben an Personen oder Berechtigungsprofile: „lesen“ (Übersicht, Hosts,
 Warnungen, Wartungen, Berichte mit Details) oder „berichte“ (nur Berichte ohne Hostdetails),
-dazu „others“: andere Bereiche einsehen, nur lesend. Die Stufe „System-Admin“
+dazu „others“: andere Bereiche einsehen, nur lesend. Die Stufe „Verwalten“
 (`Monitoring.Admin`) sieht alles und pflegt die Bereiche.
 
 Solange es keinen einzigen Bereich gibt (neue Installation), gelten die Rollen wie vor den

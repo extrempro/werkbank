@@ -52,13 +52,15 @@ def _scope(db: DbDep, user: CurrentUser, bereich: str) -> tuple[Scope, Access]:
 
 
 def _admin(db: DbDep, user: CurrentUser) -> None:
-    """System-Admins der Werkbank, die in NetBird alle Peers sehen."""
+    """Mitglieder der Admin-Gruppe, die in NetBird alle Peers sehen."""
     allowed = user.has_any_role(Role.WERKBANK_ADMIN)
     if allowed:
         scope, _ = _scope(db, user, "")
         allowed = scope.everything
     if not allowed:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Nur für System-Admins.")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Nur für die Admin-Gruppe."
+        )
 
 
 def _area_info(scope: Scope) -> dict[str, Any]:
@@ -391,7 +393,7 @@ def get_peer(user: ReaderUser, db: DbDep, peer_id: str) -> dict[str, Any]:
 
 @router.get("/peers.xlsx")
 def export_peers(request: Request, user: ReaderUser, db: DbDep) -> Response:
-    """Excel-Datei der Peers, nur für System-Admins (personenbezogen), im Audit."""
+    """Excel-Datei der Peers, nur für die Admin-Gruppe (personenbezogen), im Audit."""
     _admin(db, user)
     data = views.peers(db, now_utc())
     rows: list[list[Any]] = [
@@ -429,7 +431,7 @@ class RefreshOut(BaseModel):
 
 @router.post("/refresh")
 def refresh(request: Request, user: ReaderUser, db: DbDep) -> RefreshOut:
-    """Gleich abrufen: nur System-Admins, die auch NetBird.Reader haben."""
+    """Gleich abrufen: nur Mitglieder der Admin-Gruppe, die auch NetBird.Reader haben."""
     _admin(db, user)
     now = now_utc()
     planned = db.scalars(

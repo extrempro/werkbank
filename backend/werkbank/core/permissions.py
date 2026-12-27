@@ -242,17 +242,17 @@ AREAS: tuple[Area, ...] = (
     Area(
         "monitoring",
         "IT-Monitoring",
-        "Je Bereich: Zabbix nur in den freigegebenen Monitoring-Bereichen. "
-        "System-Admin: alle Bereiche, pflegt die Bereiche.",
+        "Nutzen: Zabbix nur in den freigegebenen Monitoring-Bereichen. "
+        "Verwalten: alle Bereiche, pflegt die Bereiche.",
         _levels(
             (
-                "Je Bereich",
+                "Nutzen",
                 [Role.MONITORING_READER],
                 "Du siehst in Zabbix nur die Monitoring-Bereiche, die unter Zabbix \u203a Bereiche "
                 "für dich freigegeben sind. Solange es keine Bereiche gibt, siehst du alles.",
             ),
             (
-                "System-Admin",
+                "Verwalten",
                 [Role.MONITORING_READER, Role.MONITORING_ADMIN],
                 "Du siehst alle Hosts, pflegst die Monitoring-Bereiche und ordnest Geräte dem "
                 "IT-Bestand zu.",
@@ -281,19 +281,19 @@ AREAS: tuple[Area, ...] = (
     Area(
         "netbird",
         "NetBird",
-        "Je Bereich: Peers, Netze, Dienste und Richtlinien nur in den freigegebenen "
-        "NetBird-Bereichen (personenbezogen), Bestätigen je Bereich. System-Admin: alle Bereiche, "
+        "Nutzen: Peers, Netze, Dienste und Richtlinien nur in den freigegebenen "
+        "NetBird-Bereichen (personenbezogen), Bestätigen je Bereich. Verwalten: alle Bereiche, "
         "bestätigt alles und pflegt die Bereiche.",
         _levels(
             (
-                "Je Bereich",
+                "Nutzen",
                 [Role.NETBIRD_READER],
                 "Du siehst Peers, Netze, Dienste und Richtlinien nur in den NetBird-Bereichen, "
                 "die für dich freigegeben sind; dort bestätigst du Änderungen, wenn der Bereich "
                 "es erlaubt. Solange es keine Bereiche gibt, siehst du alles.",
             ),
             (
-                "System-Admin",
+                "Verwalten",
                 [Role.NETBIRD_READER, Role.NETBIRD_APPROVER, Role.NETBIRD_ADMIN],
                 "Du siehst alles in NetBird, bestätigst alle Änderungen und pflegst die "
                 "NetBird-Bereiche.",

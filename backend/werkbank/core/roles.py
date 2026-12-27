@@ -26,13 +26,13 @@ class Role(StrEnum):
     BUDGET_READER = "Budget.Reader"
     MONITORING_READER = "Monitoring.Reader"
     MONITORING_REPORTS = "Monitoring.Berichte"
-    # System-Admin im IT-Monitoring: alle Monitoring-Bereiche, pflegt die Bereiche
+    # Stufe „Verwalten“ im IT-Monitoring: alle Monitoring-Bereiche, pflegt die Bereiche
     MONITORING_ADMIN = "Monitoring.Admin"
     FORTIGATE_READER = "FortiGate.Reader"
     FORTIGATE_EDITOR = "FortiGate.Editor"
     NETBIRD_READER = "NetBird.Reader"
     NETBIRD_APPROVER = "NetBird.Approver"
-    # System-Admin in NetBird: alle NetBird-Bereiche, pflegt die Bereiche
+    # Stufe „Verwalten“ in NetBird: alle NetBird-Bereiche, pflegt die Bereiche
     NETBIRD_ADMIN = "NetBird.Admin"
     PROJECTS_READER = "Projekte.Reader"
     PROJECTS_EDITOR = "Projekte.Editor"
