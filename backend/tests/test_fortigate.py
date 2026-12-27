@@ -100,7 +100,7 @@ def test_missing_required_list_fails() -> None:
 
 
 def test_policy_groups() -> None:
-    from werkbank.modules.monitoring.fortigate.groups import policy_groups
+    from werkbank.modules.monitoring.fortigate.groups import policy_groups, policy_sections
 
     labels = [(1, ""), (2, "A"), (3, ""), (4, "B(4)"), (5, ""), (6, "A"), (7, "C(4)")]
     policies = [{"id": number, "label": label} for number, label in labels]
@@ -108,6 +108,13 @@ def test_policy_groups() -> None:
     assert policy_groups(policies) == ["", "A", "A", "B", "B", "A", "C(4)"]
     # Ältere Stände kennen das Feld noch nicht
     assert policy_groups([{"id": 1}]) == [""]
+    # Abschnitte folgen der Reihenfolge; gleichnamige bleiben getrennt
+    assert policy_sections(["", "A", "A", "B", "A"]) == [
+        {"name": "", "first": 1, "last": 1},
+        {"name": "A", "first": 2, "last": 3},
+        {"name": "B", "first": 4, "last": 4},
+        {"name": "A", "first": 5, "last": 5},
+    ]
     edge = fetched("fw-edge")
     rows = list(analysis.policy_rows("fw-edge", edge.config, edge.runtime))
     assert [row["group"] for row in rows] == ["", "10_INTERNET", "10_INTERNET", "10_INTERNET"]
@@ -388,6 +395,24 @@ def test_api_rights_and_views(db: Session, tmp_path: Path) -> None:
     everything = client.get(f"{BASE}/policies").json()
     assert everything["total"] == 10 and len(everything["rows"]) == 10
     assert [r["id"] for r in everything["rows"][:4]] == [15, 12, 7, 18]
+    assert everything["sections"]["fw-edge"] == [
+        {"name": "", "first": 1, "last": 1},
+        {"name": "10_INTERNET", "first": 2, "last": 4},
+    ]
+    contents = everything["contents"]["fw-edge"]
+    assert contents["addresses"]["Netz-Buero"] == "10.20.30.0/24"
+    assert contents["addresses"]["VIP-Fernwartung"].startswith("192.0.2.")
+    assert contents["services"]["ALL"] == "alle Dienste"
+    # Suche nach der Gruppe; die Abschnitte zählen weiter alle Policies
+    by_group = client.get(f"{BASE}/policies", params={"q": "10_internet"}).json()
+    assert [(r["device"], r["id"]) for r in by_group["rows"]] == [
+        ("fw-edge", 12),
+        ("fw-edge", 7),
+        ("fw-edge", 18),
+    ]
+    assert by_group["sections"] == everything["sections"]
+    # Nur Objekte der gelieferten Policies
+    assert by_group["contents"]["fw-core"] == {"addresses": {}, "services": {}}
     found = client.get(f"{BASE}/policies", params={"q": "10.20.30.15"}).json()
     assert found["query"] == "ip"
     assert {(r["device"], r["id"]) for r in found["rows"]} == {
@@ -424,7 +449,8 @@ def test_api_rights_and_views(db: Session, tmp_path: Path) -> None:
     export = client.get(f"{BASE}/policies.xlsx", params={"device": "fw-core"})
     assert export.status_code == 200
     rows = sheet_rows(export.content)
-    assert rows[0][:2] == ["Gerät", "Position"]
+    assert rows[0][:4] == ["Gerät", "Position", "ID", "Gruppe"] and rows[0][-1] == "Kommentar"
+    assert any("10_SERVER" in row for row in rows)
     assert any("Buero zu Servern" in " ".join(row) for row in rows)
     assert db.scalar(
         select(func.count()).select_from(AuditLog).where(AuditLog.action == "fortigate.export")

@@ -341,6 +341,7 @@ def policy_matches(row: dict[str, Any], query: Query, resolver: Resolver) -> str
     needle = query.text.lower()
     fields: Iterable[str] = [
         row["name"],
+        row["group"],
         row["comments"],
         *row["srcintf"],
         *row["dstintf"],
@@ -419,7 +420,7 @@ def policies_using(
 def object_value(kind: str, entry: dict[str, Any]) -> str:
     if kind == "addresses":
         return str(entry.get("value") or "") or str(entry.get("type") or "")
-    if kind in ("address_groups", "service_groups"):
+    if kind in ("address_groups", "service_groups", "vip_groups"):
         count = len(entry.get("members") or [])
         return "1 Mitglied" if count == 1 else f"{count} Mitglieder"
     if kind == "services":
@@ -433,6 +434,20 @@ def object_value(kind: str, entry: dict[str, Any]) -> str:
         )
         return f"{entry.get('extip') or '-'} → {mapped or '-'}{port}"
     return ""
+
+
+def object_contents(
+    config: dict[str, Any], kinds: Iterable[str], names: Iterable[str]
+) -> dict[str, str]:
+    """Inhalt der genannten Objekte eines Geräts (IP, Port, Zahl der Mitglieder)."""
+    wanted = set(names)
+    out: dict[str, str] = {}
+    for kind in kinds:
+        for entry in config.get(kind) or []:
+            name = str(entry.get("name") or "")
+            if name in wanted and name not in out:
+                out[name] = object_value(kind, entry)
+    return out
 
 
 def object_matches(

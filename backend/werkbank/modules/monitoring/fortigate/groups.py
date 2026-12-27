@@ -25,3 +25,14 @@ def policy_groups(policies: Iterable[Mapping[str, Any]]) -> list[str]:
         current = label_text(policy) or current
         out.append(current)
     return out
+
+
+def policy_sections(groups: Iterable[str]) -> list[dict[str, Any]]:
+    """Abschnitte aufeinanderfolgender Policies derselben Gruppe mit erster und letzter Position."""
+    out: list[dict[str, Any]] = []
+    for position, name in enumerate(groups, start=1):
+        if out and out[-1]["name"] == name:
+            out[-1]["last"] = position
+        else:
+            out.append({"name": name, "first": position, "last": position})
+    return out

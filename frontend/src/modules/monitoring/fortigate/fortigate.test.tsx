@@ -18,11 +18,9 @@ import { FortigateFindingsPage } from "./FortigateFindingsPage";
 import { bundleLinks, FortigateInternetPage, placeLabel } from "./FortigateInternetPage";
 import { FortigatePathPage } from "./FortigatePathPage";
 import { FortigateUnusedPage } from "./FortigateUnusedPage";
-import {
-  FortigateObjectsPage,
-  FortigateOverviewPage,
-  FortigatePoliciesPage,
-} from "./FortigatePages";
+import { FortigateObjectsPage, FortigateOverviewPage } from "./FortigatePages";
+import { FortigatePoliciesPage } from "./FortigatePoliciesPage";
+import { bySection, protection } from "./policies";
 
 afterEach(() => {
   cleanup();
@@ -126,6 +124,7 @@ const policies: FgPolicies = {
       id: 12,
       position: 1,
       name: "LAN ins Internet",
+      group: "10_INTERNET",
       srcaddr: ["Netz-Buero"],
       open: { ...policy.open, srcaddr: false, service: false },
       service: ["HTTPS"],
@@ -136,6 +135,18 @@ const policies: FgPolicies = {
   devices: ["fw-edge", "fw-standort-b"],
   pairs: ["wan1 → lan"],
   query: "",
+  sections: {
+    "fw-edge": [
+      { name: "10_INTERNET", first: 1, last: 2 },
+      { name: "20_VON-AUSSEN", first: 3, last: 3 },
+    ],
+  },
+  contents: {
+    "fw-edge": {
+      addresses: { "Netz-Buero": "10.20.30.0/24", "VIP-Fernwartung": "192.0.2.10 → 10.20.30.50" },
+      services: { ALL: "alle Dienste", HTTPS: "TCP 443" },
+    },
+  },
 };
 
 const objects: FgObjects = {
@@ -310,17 +321,20 @@ describe("FortiGate", () => {
     render(<FortigatePoliciesPage roles={["FortiGate.Reader"]} />);
     const table = await screen.findByRole("table", { name: "Policies" });
     expect(screen.queryByRole("dialog", { name: "Detail der Policy" })).toBeNull();
-    // Gruppiert nach Interface-Paar
-    expect(within(table).getByRole("button", { name: /wan1 → lan/ })).toHaveTextContent(
-      "2 Policies",
-    );
+    // Vorgabe: nach Gruppe, in der Reihenfolge des Geräts
+    const heads = within(table).getAllByRole("rowheader", { name: /Pos\./ });
+    expect(heads.map((head) => head.textContent)).toEqual([
+      "10_INTERNET1 von 2 Policies · Pos. 1 bis 241 Treffer",
+      "20_VON-AUSSEN1 Policy · Pos. 31 mit Befund · 41 Treffer",
+    ]);
     const row = within(table).getByRole("row", { name: /LAN ins Internet/ });
     // Ganze Zeile: Klick auf die Treffer öffnet das Detail
     fireEvent.click(within(row).getByText("41"));
     const detail = await screen.findByRole("dialog", { name: "Detail der Policy" });
     expect(within(detail).getByRole("heading", { name: "LAN ins Internet" })).toBeInTheDocument();
-    expect(within(detail).getByRole("button", { name: "Nächste" })).toBeDisabled();
-    fireEvent.click(within(detail).getByRole("button", { name: "Vorherige" }));
+    expect(within(detail).getByRole("button", { name: "Vorherige" })).toBeDisabled();
+    // Blättern in der Reihenfolge der Liste, über die Gruppen hinweg
+    fireEvent.click(within(detail).getByRole("button", { name: "Nächste" }));
     expect(
       await within(screen.getByRole("dialog", { name: "Detail der Policy" })).findByRole(
         "heading",
@@ -336,11 +350,75 @@ describe("FortiGate", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Detail der Policy" })).toBeNull();
 
-    // Schnellfilter und Reihenfolge
+    // Schnellfilter und Ansichten
     fireEvent.click(screen.getAllByRole("button", { name: /^Mit Befunden/ })[0]!);
     expect(within(table).queryByRole("row", { name: /LAN ins Internet/ })).toBeNull();
-    fireEvent.click(screen.getAllByRole("button", { name: "Reihenfolge" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Nach Interface-Paar" }));
+    expect(window.location.search).toContain("gruppe=paare");
+    expect(within(table).getByRole("button", { name: /wan1 → lan/ })).toHaveTextContent("1 Policy");
+    fireEvent.click(screen.getByRole("button", { name: "Ohne Gruppen" }));
     expect(within(table).queryByRole("button", { name: /wan1 → lan/ })).toBeNull();
+    // „Filter aufheben“ stellt auch die Ansicht wieder her
+    fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
+    expect(within(table).getByRole("button", { name: /10_INTERNET/ })).toBeInTheDocument();
+  });
+
+  it("klappt Gruppen zu, zeigt Schutz und auf Wunsch IPs und Ports", async () => {
+    stub({
+      "GET /api/monitoring/fortigate/overview": overview,
+      "GET /api/monitoring/fortigate/policies": policies,
+    });
+    render(<FortigatePoliciesPage roles={["FortiGate.Reader"]} />);
+    const table = await screen.findByRole("table", { name: "Policies" });
+    const row = within(table).getByRole("row", { name: /LAN ins Internet/ });
+    expect(row).toHaveTextContent("Erlaubt");
+    expect(row).toHaveTextContent("keine Profile");
+    expect(row).toHaveTextContent("Log: aus");
+    // Am Ende steht, was ohne passende Policy geschieht
+    expect(within(table).getByRole("row", { name: /Alles Übrige/ })).toHaveTextContent("Gesperrt");
+
+    expect(within(table).queryByText("10.20.30.0/24")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "IPs und Ports zeigen" }));
+    expect(within(row).getByText("10.20.30.0/24")).toBeInTheDocument();
+    expect(within(row).getByText("TCP 443")).toBeInTheDocument();
+
+    const toggle = within(table).getByRole("button", { name: /10_INTERNET/ });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(table).queryByRole("row", { name: /LAN ins Internet/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Alle zuklappen" }));
+    expect(within(table).queryByRole("row", { name: /Fernwartung/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Alle aufklappen" }));
+    expect(within(table).getByRole("row", { name: /LAN ins Internet/ })).toBeInTheDocument();
+  });
+
+  it("weist darauf hin, wenn ein Gerät keine Gruppen hat", async () => {
+    stub({
+      "GET /api/monitoring/fortigate/overview": overview,
+      "GET /api/monitoring/fortigate/policies": {
+        ...policies,
+        sections: { "fw-edge": [{ name: "", first: 1, last: 3 }] },
+      },
+    });
+    render(<FortigatePoliciesPage roles={["FortiGate.Reader"]} />);
+    expect(await screen.findByText(/liegen keine Gruppen vor/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Ohne Gruppe ?\d/ })).toBeInTheDocument();
+  });
+
+  it("hält gleichnamige Gruppen getrennt, auch wenn die Suche die Gruppe dazwischen ausblendet", () => {
+    const sections = [
+      { name: "A", first: 1, last: 2 },
+      { name: "B", first: 3, last: 3 },
+      { name: "A", first: 4, last: 4 },
+    ];
+    const rows = [1, 4].map((position) => ({ ...policy, id: position, position }));
+    expect(bySection(rows, sections).map((block) => [block.title, block.info])).toEqual([
+      ["A", "1 von 2 Policies · Pos. 1 bis 2 · Abschnitt 1 von 2"],
+      ["A", "1 Policy · Pos. 4 · Abschnitt 2 von 2"],
+    ]);
+    // „no-inspection“ ist kein Schutz
+    expect(protection({ profiles: { ssl: "no-inspection" } })).toEqual([]);
+    expect(protection({ profiles: { ssl: "certificate-inspection" } })).toEqual(["ssl"]);
   });
 
   it("zeigt lange Listen gekürzt in der Tabelle und vollständig im Detail", async () => {

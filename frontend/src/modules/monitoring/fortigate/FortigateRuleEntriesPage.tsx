@@ -107,7 +107,7 @@ function DueCell({ entry }: { entry: RuleEntry }) {
   const late = entry.due_on < today();
   return (
     <span className={late ? "pill pill-bad" : undefined}>
-      {dayText(entry.due_on)}
+      <span className="fg-rule-due">{dayText(entry.due_on)}</span>
       {late && " überfällig"}
     </span>
   );
@@ -569,7 +569,7 @@ function EntryRow({
         </td>
       )}
       <th scope="row">
-        <button type="button" className="button-link link-title" onClick={onOpen}>
+        <button type="button" className="button-link link-title fg-rule-title" onClick={onOpen}>
           {entry.title}
         </button>
         <div className="cell-sub">{place.join(" · ")}</div>

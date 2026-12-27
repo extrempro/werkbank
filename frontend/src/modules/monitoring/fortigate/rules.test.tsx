@@ -205,7 +205,7 @@ describe("Regelwerk: Offene Punkte", () => {
     render(<FortigateRuleEntriesPage admin={false} />);
     await screen.findByRole("table");
     expect(titles()).toEqual(["Webserver", "30_WAN-WEB02_HTTPS"]);
-    expect(screen.getByText("08.01.2026 überfällig")).toBeTruthy();
+    expect(screen.getByText("08.01.2026").parentElement?.textContent).toBe("08.01.2026 überfällig");
     fireEvent.click(screen.getByRole("button", { name: /^Altbestand/ }));
     expect(titles()).toEqual(["Alte Policy"]);
     fireEvent.click(screen.getByRole("button", { name: /^Bewusst so gelassen/ }));
@@ -257,7 +257,9 @@ describe("Regelwerk: Offene Punkte", () => {
     expect(
       await screen.findByRole("dialog", { name: "Offene Punkte: 30_WAN-WEB02_HTTPS" }),
     ).toBeTruthy();
-    expect(sent("POST", "R/entries/1%3A7/keep")).toEqual([{ reason: "CHG-0102", months: 6, version: "v1" }]);
+    expect(sent("POST", "R/entries/1%3A7/keep")).toEqual([
+      { reason: "CHG-0102", months: 6, version: "v1" },
+    ]);
   });
 
   it("bietet ohne Recht zum Bearbeiten nur das Lesen an", async () => {

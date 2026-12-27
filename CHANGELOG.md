@@ -4,13 +4,28 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.353.0] – 2026-12-27
+## [0.355.0] – 2026-12-27
 
 ### Hinzugefügt
 
 - **FortiGate › Regelwerk:** Übersicht und „Offene Punkte“ (`/monitoring/fortigate/regelwerk`, API `/api/monitoring/fortigate/rules`): 13 abschaltbare Vorgaben für Policies, getrennter Altbestand, Zuständige, Frist, „Bewusst so lassen“, Mehrfachaktionen, Excel-Export und FortiOS-Befehle zum Kopieren (`fortigate/rulecheck.py`, `rulestate.py`, Tabelle `mon_fg_rule_states`, Migration 0180).
 - **Verwaltung › FortiGate-Regelwerk:** Vorlagen, Gruppen, Namen und Pflichtfelder pflegen, als JSON-Datei einlesen und sichern, mit Vorschau vor dem Speichern (`/api/admin/settings/fortigate/rulebook`).
 - Aufgaben auf der Startseite und Meldung `monitoring.fortigate_regelwerk` in der Glocke.
+
+## [0.352.0] – 2026-12-26
+
+### Hinzugefügt
+
+- **FortiGate › Policies:** Ansicht „Nach Gruppe“ (Sequence Grouping) als Vorgabe, daneben „Nach Interface-Paar“ und „Ohne Gruppen“ (`?gruppe=`, je Person gemerkt). Köpfe mit Zahl, Positionen, Befunden und Treffern, zuklappbar und beim Scrollen angeheftet; gleichnamige Abschnitte bleiben getrennt. `GET /api/monitoring/fortigate/policies` liefert je Gerät `sections` und `contents`.
+- **FortiGate › Policies:** Spalte „Schutz“ (Sicherheitsprofile, Protokoll), Kommentar unter dem Namen, Schalter „IPs und Ports zeigen“, Abschluss „Alles Übrige: Gesperrt“. Die Suche findet auch Gruppen, der Excel-Export enthält Gruppe und Kommentar.
+
+### Geändert
+
+- **FortiGate › Policies:** Interface über Quelle und Ziel, Aktion als Kennzeichen „Erlaubt“/„Gesperrt“, Detail neu gegliedert. Der Policy-Teil liegt in eigenen Dateien (`FortigatePoliciesPage.tsx`, `PolicyParts.tsx`, `PolicyDrawer.tsx`, `policies.ts`).
+
+### Behoben
+
+- **FortiGate › Policies:** Treffer und „Zuletzt“ standen auf breiten Bildschirmen doppelt in der Zeile.
 
 ## [0.351.0] – 2026-12-26
 
