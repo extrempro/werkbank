@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.361.1] – 2026-12-27
+
+### Sicherheit
+
+- **Dokumentation, Verschieben:** Gelten am neuen Platz andere Rechte, trennt der Server die offenen Seiten samt Unterseiten, wie beim Ändern von Rechten (`reset_pages`). Der Wechsel steht als `seite_verschoben` im Audit-Log.
+- **Dokumentation, gleichzeitige Änderungen:** Verschieben, Rechte, Anlegen, Löschen und Wiederherstellen laufen je Arbeitsbereich nacheinander (`lock_space`). Seiten können nicht mehr im Kreis hängen oder unter eine gelöschte Seite geraten. Die Live-Bearbeitung prüft die Rechte nach dem Beitritt noch einmal, bevor sie Inhalt sendet.
+- **Dokumentation, Weg zur Seite:** nennt wie der Seitenbaum keine Titel von Seiten, die die Person nicht sieht, auch in Rückverweisen.
+
+### Behoben
+
+- Endgültiges Löschen und die nächtliche Bereinigung nehmen keine Seiten mit, die nicht im Papierkorb liegen (`rescue_pages`).
+
 ## [0.361.0] – 2026-12-27
 
 ### Hinzugefügt
