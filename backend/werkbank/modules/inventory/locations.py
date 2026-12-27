@@ -802,6 +802,8 @@ def delete_floor(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) 
         select(func.count()).select_from(InventoryRoom).where(InventoryRoom.floor_id == row.id)
     ):
         raise _conflict("Auf dieser Etage gibt es noch Räume.")
+    if _access_points_on(db, row.id):
+        raise _conflict("Auf dieser Etage sind noch Access Points eingetragen.")
     name = row.name
     db.delete(row)
     _audit(db, request, user, "etage_geloescht", "etage", floor_id, {"name": name})
@@ -928,6 +930,14 @@ def _room_name_guard(db: Session, detail: str) -> Iterator[None]:
     except IntegrityError as exc:
         db.rollback()
         raise _conflict(detail) from exc
+
+
+def _access_points_on(db: Session, floor_id: int) -> int:
+    # Spät importiert: die Racks hängen selbst am IT-Bestand
+    from werkbank.modules.racks.plan_models import PlanPlace
+
+    query = select(func.count()).select_from(PlanPlace).where(PlanPlace.floor_id == floor_id)
+    return int(db.scalar(query) or 0)
 
 
 def _racks_in(db: Session, room_id: int) -> int:

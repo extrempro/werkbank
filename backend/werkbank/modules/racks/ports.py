@@ -119,9 +119,11 @@ class PortOut(BaseModel):
     label: str
     poe: str = ""
     poe_standard: str = ""
-    # Anderes Ende des Kabels, z. B. „SW-1, Anschluss 5“; beides füllt nur die Ansicht des Geräts
+    # Ab hier nur in der Ansicht des Geräts; anderes Ende des Kabels, z. B. „SW-1, Anschluss 5“
     connected: str = ""
     run: RunRef | None = None
+    # Name des Access Points, dessen Dose hinten aufgelegt ist
+    access_point: str = ""
 
 
 class PortGroupOut(BaseModel):

@@ -112,6 +112,12 @@ const PATHS = {
     "M16 8h5",
     "M18 12h3",
   ],
+  wlan: [
+    "M2.5 9.5a14 14 0 0 1 19 0",
+    "M6 13.2a9 9 0 0 1 12 0",
+    "M9.4 16.7a4 4 0 0 1 5.2 0",
+    "M12 20h.01",
+  ],
   arbeitsplatz: ["M3 11h18", "M5 11v9", "M19 11v9", "M8 4h8v5H8z", "M12 9v2"],
   verleih: ["M3 7h11v10H3z", "M14 12h7", "M18 9l3 3-3 3"],
   // Ausgabe: Paket mit Pfeil hinaus; Rückgabe: Paket mit Pfeil herein

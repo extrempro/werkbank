@@ -44,6 +44,7 @@ from werkbank.modules.racks.models import (
     RackPortGroup,
     RackRun,
 )
+from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.poe import GIVES, NEEDS, mismatch, poe_text, strongest
 from werkbank.modules.racks.ports import PortGroupOut, RunRef, kind_text, port_name
 
@@ -78,6 +79,11 @@ class PortRef:
     rack: str | None
     unit: float | None
     room_id: int | None
+    # Access Point, dessen Dose hinten aufgelegt ist (plan_models.py)
+    plan_place_id: int | None
+    plan_place: str | None
+    plan_needs_poe: bool | None
+    plan_floor_id: int | None
 
     @property
     def name(self) -> str:
@@ -115,10 +121,15 @@ def port_refs(db: Session, *where: ColumnElement[bool]) -> list[PortRef]:
             Rack.name,
             RackDevice.unit,
             Rack.room_id,
+            PlanPlace.id,
+            PlanPlace.name,
+            PlanPlace.needs_poe,
+            PlanPlace.floor_id,
         )
         .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
         .join(RackDevice, RackDevice.id == RackPortGroup.device_id)
         .outerjoin(Rack, Rack.id == RackDevice.rack_id)
+        .outerjoin(PlanPlace, PlanPlace.port_id == RackPort.id)
         .where(*where)
         .order_by(
             func.lower(RackDevice.name), RackPortGroup.sort, RackPortGroup.id, RackPort.number
@@ -163,6 +174,7 @@ def mark_connections(db: Session, groups: list[PortGroupOut]) -> None:
         run = runs.get(ref.run_id or 0)
         if run is not None:
             port.run = RunRef(id=run.id, name=run.name, no=ref.run_no or 0)
+        port.access_point = ref.plan_place or ""
 
 
 # --- Weg --------------------------------------------------------------------------------------
@@ -179,6 +191,14 @@ class ViaOut(BaseModel):
     kind: str
 
 
+class PlanRef(BaseModel):
+    """Access Point auf dem Grundriss, der am Patchfeld aufgelegt ist."""
+
+    id: int
+    name: str
+    floor_id: int
+
+
 class StopOut(BaseModel):
     port_id: int
     port: str
@@ -191,6 +211,7 @@ class StopOut(BaseModel):
     poe_standard: str
     place: str
     room: RoomRef | None
+    access_point: PlanRef | None
     # Verbindung von der Station davor; bei der ersten leer
     via: ViaOut | None
 
@@ -280,15 +301,23 @@ def _stop(ref: PortRef, via: ViaOut | None, rooms: dict[int, RoomRef]) -> StopOu
         poe_standard=ref.poe_standard,
         place=ref.place,
         room=rooms.get(ref.room_id or 0),
+        access_point=PlanRef(
+            id=ref.plan_place_id, name=ref.plan_place or "", floor_id=ref.plan_floor_id or 0
+        )
+        if ref.plan_place_id is not None
+        else None,
         via=via,
     )
 
 
 def _poe_hint(chain: list[PortRef]) -> str:
     """Passt PoE auf dem Weg? Nur ein Hinweis: Ein Injektor dazwischen ist erlaubt. Es zählen die
-    Enden; sagt dort niemand „braucht“, gilt die Angabe an einem Patchfeld unterwegs."""
+    Enden; sagt dort niemand „braucht“, gilt die Angabe an einem Patchfeld unterwegs. Ein Access
+    Point am Patchfeld steht für dieses Ende."""
 
     def end(ref: PortRef) -> tuple[str, str, str, bool]:
+        if ref.plan_needs_poe:
+            return ref.plan_place or ref.title, NEEDS, ref.poe_standard, False
         return ref.title, ref.poe, ref.poe_standard, ref.device_kind == PATCH and not ref.poe
 
     ends = [end(chain[0]), end(chain[-1])]
@@ -716,6 +745,8 @@ def run_names(db: Session, device_ids: Collection[int]) -> dict[int, str]:
 def check_patch_only(db: Session, device_id: int) -> None:
     """Vor dem Wechsel der Art: Nur ein Patchfeld hat Strecken und Kabel zu sich selbst."""
     check_no_run(db, device_id)
+    if any(ref.plan_place_id for ref in port_refs(db, RackDevice.id == device_id)):
+        raise conflict("Hier ist noch ein Access Point aufgelegt. Nimm dort den Anschluss heraus.")
     if any(
         len({ref.device_id for ref in ends}) == 1 for ends in _cables_of(db, [device_id]).values()
     ):

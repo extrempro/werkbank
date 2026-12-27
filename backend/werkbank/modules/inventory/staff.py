@@ -91,10 +91,12 @@ RANGE_LABELS = {
     "ausgabe": "Ausgabe",
     "rueckgabe": "Rückgabe",
 }
-# Vorschlag für neue Racks; die Zahl ergibt sich aus den vorhandenen Racks (racks/names.py)
+# Vorschlag für neue Racks und Access Points; die Zahl ergibt sich aus den vorhandenen
+# (racks/names.py)
 RACK_RANGE_LABELS = {
     "rack_server": "Racks in Serverräumen",
     "rack_verteiler": "Racks in Etagenverteilern",
+    "access_point": "Access Points",
 }
 _PREFIX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,9}$")
 _OID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -932,11 +934,23 @@ def number_ranges(db: Session) -> list[NumberRangeOut]:
             )
         )
     # Spät importiert: Racks hängen selbst am IT-Bestand
-    from werkbank.modules.racks.names import next_rack_number, rack_prefix
+    from werkbank.modules.racks.names import (
+        ACCESS_POINT_RANGE,
+        access_point_prefix,
+        next_number_of,
+        next_rack_number,
+        rack_prefix,
+    )
+    from werkbank.modules.racks.plan_models import PlanPlace
 
     for key, label in RACK_RANGE_LABELS.items():
-        prefix = rack_prefix(db, key)
-        number = format_number(prefix, next_rack_number(db, prefix))
+        if key == ACCESS_POINT_RANGE:
+            prefix = access_point_prefix(db)
+            value = next_number_of(db, PlanPlace.name, prefix)
+        else:
+            prefix = rack_prefix(db, key)
+            value = next_rack_number(db, prefix)
+        number = format_number(prefix, value)
         result.append(NumberRangeOut(key=key, label=label, prefix=prefix, next_number=number))
     return result
 
@@ -958,21 +972,26 @@ def update_number_range(
         "rueckgabe",
         "rack_server",
         "rack_verteiler",
+        "access_point",
     ],
     body: NumberRangeIn,
     user: Editor,
     db: DbDep,
 ) -> list[NumberRangeOut]:
     """Neues Präfix; gilt nur für neue Einträge. Die Zahl läuft weiter."""
-    from werkbank.modules.racks.names import DEFAULT_PREFIX
+    from werkbank.modules.racks.names import access_point_prefix, prefix_clash, rack_prefix
 
     is_rack = key in RACK_RANGE_LABELS
     if is_rack and body.prefix[-1].isdigit():
         # Sonst wäre nicht klar, wo das Präfix endet und die Nummer beginnt
-        raise _invalid("Das Präfix für Racks darf nicht mit einer Ziffer enden.")
+        raise _invalid("Das Präfix für Racks und Access Points darf nicht mit einer Ziffer enden.")
+    if used_by := prefix_clash(db, key, body.prefix):
+        raise _invalid(f"„{body.prefix}“ nutzen schon die {used_by}. Bitte ein anderes wählen.")
+    # Bis zum ersten Speichern gilt das vorgegebene Präfix
+    default = access_point_prefix(db) if key == "access_point" else rack_prefix(db, key)
     db.execute(
         insert(InventoryNumberRange)
-        .values(key=key, prefix=DEFAULT_PREFIX if is_rack else "", next_value=1)
+        .values(key=key, prefix=default if is_rack else "", next_value=1)
         .on_conflict_do_nothing()
     )
     row = db.get_one(InventoryNumberRange, key, with_for_update=True)

@@ -553,6 +553,21 @@ export const HELP = {
     text: "Strom über das Netzwerkkabel. Am Switch wählst du „liefert“, an Geräten wie Access Points „braucht“; passt es beim Verbinden nicht zusammen, sagt dir die Werkbank Bescheid.",
     topic: ["it-bestand", "rack-geraete"],
   },
+  "racks.ap-platz": {
+    term: "Platz eines Access Points",
+    text: "Die Stelle, an der ein Access Point hängt, mit Name, Bereich und Anschluss. Der Platz bleibt, auch wenn das Gerät dort getauscht wird.",
+    topic: ["it-bestand", "access-points"],
+  },
+  "racks.ap-geraet": {
+    term: "Gerät an einem Platz",
+    text: "Der Access Point selbst, erkannt an seiner Seriennummer. Tauschst du ihn, bleiben Name, Lage, Anschluss und Verlauf des Platzes.",
+    topic: ["it-bestand", "access-points"],
+  },
+  "racks.ap-neu": {
+    term: "Noch nicht eingezeichnet",
+    text: "Access Points, die eine FortiGate meldet und die noch keinen Platz haben. Die Werkbank liest nur, in der FortiGate ändert sich nichts.",
+    topic: ["it-bestand", "access-points"],
+  },
   "racks.stack": {
     term: "Stack",
     text: "Mehrere Switches, die zusammen wie einer arbeiten und über eine Adresse erreichbar sind. Der Master steuert die anderen; die Nummer ist die, die am Switch eingestellt ist.",

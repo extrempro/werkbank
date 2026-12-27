@@ -40,6 +40,7 @@ from werkbank.modules.monitoring.fortigate.faz import (
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRun, FgSnapshot, FgUnused
 from werkbank.modules.monitoring.fortigate.normalize import Fetched, digest, fetch
 from werkbank.modules.monitoring.fortigate.unused import unused
+from werkbank.modules.racks.access_point_sync import drop_orphans, sync_access_points
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +153,9 @@ def collect_device(
     started = time.monotonic()
     run = FgRun(device_id=device.id, started_at=now, ok=True)
     config = device_config(device, settings, ca_pem)
+    device_id = device.id
+    # None: nicht gelesen, dann ist ihr Stand unbekannt
+    access_points: list[dict[str, Any]] | None = None
     try:
         if config is None:
             raise FortiGateError(
@@ -177,6 +181,7 @@ def collect_device(
         run.changed = changed and (
             previous is None or bool(diff_configs(previous.data, fetched.config))
         )
+        access_points = fetched.runtime.get("access_points")
     except FortiGateError as error:
         db.rollback()
         run = FgRun(device_id=device.id, started_at=now, ok=False, error=str(error)[:ERROR_MAX])
@@ -193,6 +198,7 @@ def collect_device(
     run.duration_ms = int((time.monotonic() - started) * 1000)
     db.add(run)
     db.commit()
+    sync_access_points(db, device_id, access_points, now)
     return run
 
 
@@ -253,6 +259,7 @@ def collect(
         from werkbank.modules.monitoring.fortigate.rulestate import track_rules
         from werkbank.modules.monitoring.fortigate.views import track_findings
 
+        drop_orphans(db)
         track_findings(db, load_options(db), now_utc())
         try:
             # Eigener Sicherungspunkt: Ein Fehler im Regelwerk hält Befunde nicht auf

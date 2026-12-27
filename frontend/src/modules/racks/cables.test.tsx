@@ -44,6 +44,7 @@ const stop = (id: number, device: string, more: Partial<WayStop> = {}): WayStop 
   place: "Rack A1, HE 5",
   room,
   via: null,
+  access_point: null,
   ...more,
 });
 const cable = (name: string) => ({ type: "kabel" as const, id: 1, name, no: null, kind: "lwl" });
@@ -126,6 +127,7 @@ const group = (ids: number[], used: number[] = [], kind = "LWL"): PortGroup => (
     poe_standard: "",
     connected: "",
     run: used.includes(id) ? { id: 1, name: "S9", no: 1 } : null,
+    access_point: "",
   })),
 });
 

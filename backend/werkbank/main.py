@@ -132,6 +132,7 @@ from werkbank.modules.projects.evidence_api import router as projects_evidence_r
 from werkbank.modules.projects.schedule_api import router as projects_schedule_router
 from werkbank.modules.projects.search import projects_search
 from werkbank.modules.projects.team_api import router as projects_team_router
+from werkbank.modules.racks.access_points import router as racks_access_points_router
 from werkbank.modules.racks.addresses import router as racks_addresses_router
 from werkbank.modules.racks.bulk_api import router as racks_bulk_router
 from werkbank.modules.racks.cables import router as racks_cables_router
@@ -345,6 +346,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(network_check_router)
     app.include_router(network_admin_router)
     app.include_router(racks_router)
+    app.include_router(racks_access_points_router)
     app.include_router(racks_catalog_router)
     app.include_router(racks_photos_router)
     app.include_router(racks_devices_router)

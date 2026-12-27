@@ -55,6 +55,7 @@ from werkbank.modules.network.responsible import (
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import Choice, _like
 from werkbank.modules.racks import poe as power
+from werkbank.modules.racks.access_point_links import release_devices, release_ports
 from werkbank.modules.racks.address_view import AddressOut, addresses_out
 from werkbank.modules.racks.cables import (
     check_no_run,
@@ -932,7 +933,9 @@ def update_ports(
     before = {**device_values(db, row), **port_details(db, row.id)}
 
     def cut(port_ids: list[int]) -> None:
-        cut_ports(db, user, request_ip(request), port_ids, f"Anschlüsse von {row.name} geändert")
+        reason = f"Anschlüsse von {row.name} geändert"
+        cut_ports(db, user, request_ip(request), port_ids, reason)
+        release_ports(db, user, request_ip(request), port_ids, reason)
 
     with links_logged(db, user, [row.id]):
         set_groups(db, row.id, body.groups, cut)
@@ -1039,6 +1042,7 @@ def delete_device(request: Request, device_id: DbId, user: Reader, db: DbDep) ->
     row, _ = own_device(db, user, device_id)
     check_no_run(db, row.id)
     cut_devices(db, user, request_ip(request), [row.id], f"{row.name} gelöscht")
+    release_devices(db, user, request_ip(request), [row.id], f"{row.name} gelöscht")
     values = audit_values(device_values(db, row))
     audit(db, user, request_ip(request), "rack_geraet.geloescht", "rack_geraet", row.id, values)
     with links_logged(db, user, [row.id]):
