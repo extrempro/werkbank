@@ -491,6 +491,15 @@ def add_persons(
     db: DbDep,
 ) -> BulkResult:
     """Nimmt Personen in die Liste auf; wer schon drinsteht, bleibt unverändert."""
+    result = add_to_list(db, user, client_ip(request), software_id, quota_id, body)
+    db.commit()
+    return result
+
+
+def add_to_list(
+    db: Session, user: CurrentUser, ip: str | None, software_id: int, quota_id: int, body: AddIn
+) -> BulkResult:
+    """Prüft und trägt ein, ohne Commit; auch für die Aufgabe eines Eintritts."""
     quota = load_quota(db, software_id, quota_id, lock=True)
     check_not_cleared(db, software_id)
     check_counts_persons(db, quota)
@@ -532,12 +541,11 @@ def add_persons(
     audit_software(
         db,
         user,
-        client_ip(request),
+        ip,
         "nutzer_hinzugefuegt",
         software_id,
         {"kontingent": quota.id, "personen": len(new)},
     )
-    db.commit()
     return BulkResult(affected=len(new), unchanged=len(known))
 
 

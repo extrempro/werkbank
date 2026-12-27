@@ -6,7 +6,7 @@ const BASE = "/api/inventory/entries";
 const TEMPLATES = "/api/inventory/entry-templates";
 
 export type EntryArea = "lizenz" | "bestand" | "software";
-export type EntryKind = "konto" | "stelle" | "lizenz" | "geraete" | "eigen";
+export type EntryKind = "konto" | "stelle" | "lizenz" | "geraete" | "software" | "eigen";
 export type EntryState = "offen" | "abgeschlossen" | "abgesagt";
 
 export const ENTRY_AREAS: Record<EntryArea, string> = {
@@ -21,9 +21,11 @@ export const ENTRY_STATES: Record<EntryState, { label: string; pill: string }> =
   abgesagt: { label: "abgesagt", pill: "pill-neutral" },
 };
 
+export type FixedKind = Exclude<EntryKind, "eigen" | "software">;
+
 /** Feste Aufgaben: Titel und Bereich stehen fest, frei ist nur die Frist. */
 export const FIXED_STEPS: Record<
-  Exclude<EntryKind, "eigen">,
+  FixedKind,
   { title: string; area: EntryArea; days: number; needsAccount: boolean }
 > = {
   konto: { title: "Konto in Entra anlegen", area: "lizenz", days: 10, needsAccount: false },
@@ -77,7 +79,14 @@ export interface EntryTask {
   can_finish: boolean;
   can_reopen: boolean;
   can_drop: boolean;
+  /** Software: Gruppen in Entra, denen die Nutzerliste folgt */
+  groups: string[];
+  /** Software: „Auf die Nutzerliste setzen“ */
+  can_assign: boolean;
 }
+
+/** Vermutlich das neue Konto: gleicher Name, aktiv, noch an keiner Stelle. */
+export type AccountHint = Pick<Person, "oid" | "name" | "upn">;
 
 export interface Entry extends EntrySummary {
   first_name: string;
@@ -89,6 +98,22 @@ export interface Entry extends EntrySummary {
   events: { at: string; text: string; user_name: string; user_oid: string | null }[];
   can_decide: boolean;
   can_account: boolean;
+  /** Kennung ohne Namen, wie sie in Tickets steht */
+  number: string;
+  /** Ausgaben an die Person seit dem Anlegen; leer ohne Rechte im IT-Bestand */
+  issues: { id: number; number: string; state: string }[];
+  /** Geplante Pakete der Stelle; null ohne Rechte in der Lizenzverwaltung */
+  packages: { name: string; group: string; shortage: string }[] | null;
+  account_hints: AccountHint[];
+}
+
+/** Name aus der Personalliste, für den es noch keinen Eintritt gibt. */
+export interface ReportedPerson {
+  position_id: number;
+  name: string;
+  number: string;
+  title: string;
+  department: string;
 }
 
 export interface EntryStep {
@@ -98,6 +123,8 @@ export interface EntryStep {
   area: EntryArea;
   days: number;
   needs_account: boolean;
+  /** Nur bei „software“: das Kontingent, auf dessen Nutzerliste die Person soll */
+  quota_id?: number | null;
 }
 
 export interface EntryTemplate {
@@ -134,6 +161,7 @@ export interface EntryCreate extends EntryBase {
   position_id: number | null;
   new_position: { name: string; department_id: number | null } | null;
   confirm_duplicate: boolean;
+  ticket_number: number | null;
 }
 
 export const fetchEntries = (): Promise<{ entries: EntrySummary[] }> => getJson(BASE);
@@ -155,11 +183,17 @@ export const addEntryTask = (
 export const setEntryTask = (
   id: number,
   taskId: number,
-  action: "done" | "reopen" | "drop",
+  action: "done" | "reopen" | "drop" | "assign",
 ): Promise<Entry> => postJson(`${BASE}/${id}/tasks/${taskId}/${action}`);
 export const exportEntries = (ids: number[]): Promise<void> =>
   downloadFile(`${BASE}/export`, { ids }, "eintritte.xlsx");
 
+export const fetchReported = (): Promise<ReportedPerson[]> => getJson(`${BASE}/reported`);
+export const declineReported = (positionId: number): Promise<ReportedPerson[]> =>
+  postJson(`${BASE}/reported/${positionId}/decline`);
+
+export const fetchSoftwareChoices = (): Promise<{ id: number; title: string }[]> =>
+  getJson(`${TEMPLATES}/software`);
 type TemplateInput = Omit<EntryTemplate, "id">;
 export const fetchEntryTemplates = (): Promise<{ templates: EntryTemplate[] }> =>
   getJson(TEMPLATES);

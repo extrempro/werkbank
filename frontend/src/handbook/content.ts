@@ -2439,13 +2439,25 @@ export const AREAS: readonly Area[] = [
                   "Klick auf „Eintritt anlegen“ und trag Name und ersten Tag ein. Anlegen dürfen Bearbeiter im IT-Bestand und in der Lizenzverwaltung.",
                   "Wähl eine freie Stelle oder leg eine neue an. Bis das Konto da ist, steht an der Stelle nur der Name. Ist die Stelle noch besetzt, leg den Eintritt an, sobald sie frei ist.",
                   "Wähl eine Vorlage. Darunter siehst du, welche Aufgaben entstehen und bis wann. Was hier nicht nötig ist, hakst du ab.",
-                  "Leg das Konto in Entra an. Klick danach im Eintritt auf „Konto suchen“ und bestätige, dass es die richtige Person ist. Das macht die Lizenzverwaltung.",
+                  "Leg das Konto in Entra an. Klick danach im Eintritt auf „Konto suchen“ und bestätige, dass es die richtige Person ist. Das macht die Lizenzverwaltung. Gibt es ein Konto mit diesem Namen, schlägt die Werkbank es vor.",
                   "Jetzt lassen sich auch die Aufgaben erledigen, die auf das Konto gewartet haben. Hak sie mit „Erledigt“ ab.",
                 ],
               },
               {
+                kind: "text",
+                text: "Einen Teil hakt die Werkbank selbst ab: die Lizenz, sobald die Person in Entra in allen Gruppen der geplanten Pakete ist, Software, sobald sie auf der Nutzerliste steht, und die Geräte, sobald alle Ausgaben an sie übergeben sind. Lizenz und Software prüft sie bei jedem Abgleich mit Entra. Ist für die Stelle kein Paket geplant, hakst du die Lizenz von Hand ab. Öffnest du eine Aufgabe wieder, bleibt sie offen, bis du sie selbst abhakst.",
+              },
+              {
+                kind: "text",
+                text: "Von der Aufgabe kommst du direkt weiter: „Ausgabe anlegen“ öffnet die Ausgabe mit der Person, „Auf die Nutzerliste setzen“ trägt sie bei der Software ein. Folgt die Nutzerliste einer Gruppe in Entra, steht ihr Name dabei. Fehlen Lizenzen, steht das an der Lizenz. Wird eine Ausgabe vor dem ersten Tag bereit, geht keine Nachricht an die Person, weil ihr Postfach noch niemand liest.",
+              },
+              {
+                kind: "text",
+                text: "Kommt der Bescheid als Ticket, leg den Eintritt dort über „Eintritt anlegen“ an. Das Ticket zeigt Nummer, ersten Tag und Stand, aber keinen Namen aus dem Eintritt. Steht ein neuer Name in der Personalliste, für den es noch keinen Eintritt gibt, erscheint er oben auf der Seite. Mit „Nicht nötig“ blendest du ihn aus.",
+              },
+              {
                 kind: "hint",
-                text: "War es das falsche Konto, klick auf „Falsches Konto“: An der Stelle steht dann wieder nur der Name, und die Aufgaben, die am Konto hängen, sind wieder offen. Lizenz und Zugänge nimmst du dem falschen Konto in Entra selbst weg. Hängen an der Stelle schon Geräte der Person, änderst du zuerst die Person auf der Seite der Stelle; eine laufende Ausgabe brichst du vorher ab.",
+                text: "War es das falsche Konto, klick auf „Falsches Konto“: An der Stelle steht dann wieder nur der Name, und die Aufgaben, die am Konto hängen, sind wieder offen. Lizenz und Zugänge nimmst du dem falschen Konto in Entra selbst weg. Steht es noch auf der Nutzerliste einer Software, nennt der Verlauf sie. Hängen an der Stelle schon Geräte der Person, änderst du zuerst die Person auf der Seite der Stelle; eine laufende Ausgabe brichst du vorher ab.",
               },
               {
                 kind: "text",
@@ -2473,6 +2485,7 @@ export const AREAS: readonly Area[] = [
                   "Klick auf eine Vorlage, um sie zu ändern, oder auf „Neue Vorlage“. „Kopieren“ übernimmt alle Aufgaben in eine neue.",
                   "Mit „Eigene Aufgabe“ ergänzt du, was bei euch dazugehört. Wähl den Bereich und die Frist.",
                   "Hak „Geht erst, wenn es das Konto gibt“ an, wenn die Aufgabe das Konto in Entra braucht. Sie darf dann nicht vor dem Konto fällig sein.",
+                  "Unter „Software aufnehmen“ wählst du Software, die eine Nutzerliste hat. Titel und Bereich stehen dann fest.",
                   "Mit den Pfeilen änderst du die Reihenfolge.",
                 ],
               },
@@ -3027,7 +3040,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Im Ticket steht im Kasten „Im IT-Bestand“, welche Vorgänge verknüpft sind, mit ihrem Stand. Mit „Verleih anlegen“, „Ausgabe anlegen“ oder „Rückgabe anlegen“ öffnest du die Maske, Ticket und Person sind schon eingetragen.",
+                  "Im Ticket steht im Kasten „Im IT-Bestand“, welche Vorgänge verknüpft sind, mit ihrem Stand. Mit „Verleih anlegen“, „Ausgabe anlegen“ oder „Rückgabe anlegen“ öffnest du die Maske, Ticket und Person sind schon eingetragen. „Eintritt anlegen“ übernimmt nur das Ticket, denn wer es meldet, ist selten die neue Person. Das darf auch die Lizenzverwaltung.",
                   "Beim Anlegen im IT-Bestand wählst du im Feld „Ticket“ ein Ticket aus. Ohne Eingabe stehen die offenen Tickets der Person oben, sonst suchst du nach Nummer oder Betreff.",
                   "Im Detail eines Vorgangs verknüpfst du unter „Tickets“ weitere Tickets oder löst eine Verknüpfung.",
                 ],

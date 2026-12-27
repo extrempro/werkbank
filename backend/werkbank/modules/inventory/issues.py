@@ -61,6 +61,7 @@ from werkbank.modules.inventory.api import (
     position_label,
     single_line,
 )
+from werkbank.modules.inventory.entry_links import before_first_day, recognise_after
 from werkbank.modules.inventory.loans import (
     LOCAL_TZ,
     close_overdue_cases,
@@ -329,6 +330,8 @@ class IssueMessageOut(BaseModel):
     status: str
     created_at: datetime
     sent_at: datetime | None
+    # Warum nichts hinausging (nur bei „aus“, feste Texte)
+    reason: str
 
 
 class IssueOut(IssueSummary):
@@ -765,6 +768,7 @@ def issue_out(db: Session, issue: InventoryIssue) -> IssueOut:
                 status=row.status,
                 created_at=row.created_at,
                 sent_at=row.sent_at,
+                reason=(row.error or "") if row.status == "aus" else "",
             )
             for row in messages
         ],
@@ -807,9 +811,16 @@ def _new_link(issue: InventoryIssue) -> str:
 def _queue_ready(db: Session, issue: InventoryIssue, token: str | None) -> None:
     """Nachricht „bereit“ vormerken; der Link steht nur im Speicher bis zum Versand."""
     channels = [CHANNEL_MAIL] + ([CHANNEL_TEAMS] if issue.notify_teams else [])
+    first_day = before_first_day(db, issue.person_oid)
     for channel in channels:
-        db.add(InventoryIssueMessage(issue_id=issue.id, kind=MSG_READY, channel=channel))
+        message = InventoryIssueMessage(issue_id=issue.id, kind=MSG_READY, channel=channel)
+        if first_day is not None:
+            message.status = "aus"
+            message.error = f"Erster Tag ist der {first_day:%d.%m.%Y}, vorher liest niemand mit"
+        db.add(message)
     db.flush()
+    if first_day is not None:
+        return
     if token:
         _PENDING_LINKS[issue.id] = token
 
@@ -1292,6 +1303,7 @@ def handover(
     )
     _audit(db, request, user, "ausgabe_uebergeben", "ausgabe", issue.id, {"nummer": issue.number})
     db.commit()
+    recognise_after(db, issue.person_oid)
     return issue_out(db, issue)
 
 
@@ -1377,6 +1389,7 @@ def public_confirm(
         ip=client_ip(request),
     )
     db.commit()
+    recognise_after(db, issue.person_oid)
     return _public_out(db, issue, True)
 
 

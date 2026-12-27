@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.364.2] – 2026-12-27
+## [0.365.1] – 2026-12-27
 
 ### Sicherheit
 
@@ -15,6 +15,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Schlägt das Speichern der Live-Bearbeitung fehl, versucht es der Server nach 10 Sekunden noch einmal; die Änderungen bleiben so lange offen.
 - Nullzeichen in Eigenschaften von Bausteinen lehnt der Server mit einer Meldung ab.
+
+## [0.365.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Eintritte erkennen, was schon erledigt ist:** Lizenz (Person ist in allen Gruppen der geplanten Pakete), Software (Person steht auf der Nutzerliste) und Geräte (alle Ausgaben übergeben) hakt die Werkbank selbst ab. Migration `0183`, `modules/inventory/entry_links.py`.
+- **Software in Vorlagen für Eintritte:** Kontingente mit Nutzerliste lassen sich aufnehmen; `Software.Manager` setzt die Person mit einem Klick auf die Liste. Folgt die Liste einer Gruppe in Entra, steht deren Name dabei.
+- **Eintritte und Tickets:** „Eintritt anlegen“ am Ticket, auch für `Lizenzen.Verwaltung`, Tickets am Eintritt, Notiz bei Abschluss und Absage. Am Ticket steht kein Name.
+- Eintritt: Vorschlag für das Konto bei gleichem Namen, geplante Pakete mit Fehlbestand, „Ausgabe anlegen“ mit der Person, neue Namen aus der Personalliste mit „Eintritt anlegen“ und „Nicht nötig“.
+
+### Geändert
+
+- Eine Ausgabe an eine Person, deren erster Tag noch bevorsteht, verschickt die Nachricht „bereit“ nicht; der Grund steht an der Ausgabe.
+- `GET /api/inventory/ticket-suggestions` steht auch `Lizenzen.Verwaltung` offen, weiter nur mit Tickets, die die Person sehen darf.
 
 ## [0.364.1] – 2026-12-27
 

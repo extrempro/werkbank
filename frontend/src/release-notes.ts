@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.364.2",
+    version: "0.365.1",
     date: "2026-12-27",
     summary: "Wiederhergestellte Seiten behalten ihre Rechte, das Speichern ist robuster.",
     sections: [
@@ -49,6 +49,35 @@ export const RELEASES: readonly Release[] = [
         entries: [
           "Holst du eine Seite aus dem Papierkorb und liegt die Seite darüber selbst noch darin, steht sie danach ganz oben. Ihre bisherigen Rechte behält sie als eigene Rechte; die Meldung sagt es dir.",
           "Klappt das Speichern beim gemeinsamen Bearbeiten kurz nicht, versucht es die Werkbank von selbst noch einmal.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.365.0",
+    date: "2026-12-27",
+    summary:
+      "Eintritte erkennen selbst, was schon erledigt ist, und lassen sich mit Tickets verknüpfen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Lizenz, Software und Geräte erkennt der Eintritt selbst: sobald die Person in der richtigen Gruppe ist, auf der Nutzerliste steht oder ihre Geräte bekommen hat.",
+          "Von der Aufgabe geht es direkt weiter: Ausgabe mit der Person anlegen, auf die Nutzerliste setzen oder das vorgeschlagene Konto ansehen. Fehlen Lizenzen, steht das dabei.",
+          "In „Vorlagen für Eintritte“ nimmst du Software auf, die jede neue Person braucht.",
+          "Neue Namen aus der Personalliste stehen oben auf der Seite, bis du einen Eintritt anlegst oder „Nicht nötig“ wählst.",
+        ],
+        images: [
+          {
+            file: "0.365.0-eintritt.webp",
+            alt: "Ein Eintritt mit geplantem Paket, Software und Geräten, jeweils mit dem nächsten Schritt",
+          },
+        ],
+      },
+      {
+        area: "Tickets",
+        entries: [
+          "Kommt der Bescheid als Ticket, legst du den Eintritt dort mit „Eintritt anlegen“ an. Das Ticket zeigt den Stand, aber nicht den Namen aus dem Eintritt.",
         ],
       },
     ],

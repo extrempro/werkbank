@@ -5,15 +5,16 @@ import { Link } from "../../components/Link";
 import {
   fetchTicketProcesses,
   newFromTicketPath,
+  PROCESS_LABELS,
   processPath,
   type ProcessKind,
   type TicketProcesses,
 } from "./ticketLinks";
 
-const KINDS: ProcessKind[] = ["verleih", "ausgabe", "rueckgabe"];
+const KINDS: ProcessKind[] = ["verleih", "ausgabe", "rueckgabe", "eintritt"];
 
 /**
- * Am Ticket: verknüpfte Verleihe, Ausgaben und Rückgaben mit Stand (für alle, die das Ticket
+ * Am Ticket: verknüpfte Verleihe, Ausgaben, Rückgaben und Eintritte mit Stand (für alle, die das Ticket
  * sehen) und, mit Bearbeiten im IT-Bestand, Knöpfe zum Anlegen mit Ticket und Person.
  */
 export function TicketProcessesPanel({ number, headingId }: { number: number; headingId: string }) {
@@ -31,7 +32,10 @@ export function TicketProcessesPanel({ number, headingId }: { number: number; he
     };
   }, [number]);
 
-  if (!data || (data.processes.length === 0 && !data.can_create)) {
+  const kinds = KINDS.filter((kind) =>
+    kind === "eintritt" ? data?.can_create_entry : data?.can_create,
+  );
+  if (!data || (data.processes.length === 0 && kinds.length === 0)) {
     return null;
   }
   return (
@@ -60,20 +64,16 @@ export function TicketProcessesPanel({ number, headingId }: { number: number; he
             ))}
           </ul>
         )}
-        {data.can_create && (
+        {kinds.length > 0 && (
           <div className="process-create">
-            {KINDS.map((kind) => (
+            {kinds.map((kind) => (
               <Link
                 key={kind}
                 to={newFromTicketPath(kind, number, data.reporter_mail)}
                 className="button button-secondary with-icon"
               >
                 <Icon name="plus" small />
-                {kind === "verleih"
-                  ? "Verleih anlegen"
-                  : kind === "ausgabe"
-                    ? "Ausgabe anlegen"
-                    : "Rückgabe anlegen"}
+                {PROCESS_LABELS[kind]} anlegen
               </Link>
             ))}
           </div>
