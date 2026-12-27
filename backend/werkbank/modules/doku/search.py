@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import and_, cast, func, literal, or_, select
+from sqlalchemy import and_, cast, func, literal, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONB, JSONPATH
 
 from werkbank.core.roles import Role
@@ -30,6 +30,10 @@ from werkbank.modules.racks.models import Rack, RackDevice
 MODULE = "Dokumentation"
 SNIPPET_BEFORE = 60
 SNIPPET_AFTER = 100
+# Grenzen, damit einzelne Seiten mit Tausenden Verweisen die Suche nicht für alle bremsen: je Seite
+# und zusammen (die zuletzt geänderten Seiten zuerst). Seiten aus der Praxis liegen weit darunter.
+EMBEDDED_PER_PAGE = 500
+EMBEDDED_TOTAL = 20_000
 # Verweise und Live-Bausteine einer Seite, egal wie tief
 EMBEDDED = 'strict $.** ? (@.type == "werkbankRef" || @.type == "liveBlock")'
 # Live-Baustein → Eigenschaft mit der Kennung seines Objekts. Listen (Tickets, Geräte, Verträge)
@@ -135,17 +139,27 @@ def _embedded(
     ctx: SearchContext, access: DokuAccess, readable: list[uuid.UUID]
 ) -> dict[uuid.UUID, list[str]]:
     """Seite → Namen der eingebundenen Objekte, die die Person in deren Bereich sehen darf."""
-    nodes = ctx.db.execute(
+    found_nodes = (
         select(
-            DokuPage.id,
             func.jsonb_path_query(
                 DokuPage.content,
                 cast(literal(EMBEDDED), JSONPATH),
                 literal({}, type_=JSONB),
                 True,
                 type_=JSONB,
-            ),
-        ).where(DokuPage.id.in_(readable))
+            ).label("node")
+        )
+        .correlate(DokuPage)
+        .distinct()
+        .limit(EMBEDDED_PER_PAGE)
+        .lateral()
+    )
+    nodes = ctx.db.execute(
+        select(DokuPage.id, found_nodes.c.node)
+        .join(found_nodes, true())
+        .where(DokuPage.id.in_(readable))
+        .order_by(DokuPage.updated_at.desc())
+        .limit(EMBEDDED_TOTAL)
     ).all()
     targets: dict[uuid.UUID, set[Target]] = {}
     for page_id, node in nodes:

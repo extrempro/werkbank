@@ -5,13 +5,14 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, text
 from sqlalchemy.orm import Session
 
 from tests.test_doku import BASE, client_for, db, member, new_page, oid_of, save, space  # noqa: F401
 from tests.test_doku_live_racks import HIDDEN, setup  # noqa: F401
 from tests.test_racks import PREFIX, World, world  # noqa: F401
 from werkbank.core.search import MAX_PER_KIND, SearchContext, search_context
+from werkbank.modules.doku.content import REF_KINDS
 from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.network.models import (
     NetIpAddress,
@@ -19,7 +20,7 @@ from werkbank.modules.network.models import (
     NetRecord,
     NetZone,
 )
-from werkbank.modules.racks.models import RackDevice, RackRun
+from werkbank.modules.racks.models import RackDevice, RackField, RackRun
 
 ALL = ["Doku.Nutzer", "Racks.Reader", "Netz.Reader", "Bestand.Reader"]
 
@@ -99,13 +100,27 @@ def test_racks_devices_and_runs(world: World, setup: dict[str, int]) -> None:
         assert titles(client, query, "Rack-Gerät") == expected, query
     # Verknüpfte Hardware gehört dem IT-Bestand: ohne dessen Recht nichts davon
     assert ask(client, "SN-77")["hits"] == []
-    # Wert eines eigenen Felds, nicht seine Kennung
+
+
+@pytest.mark.db
+def test_own_fields_only_where_the_device_shows_them(world: World, setup: dict[str, int]) -> None:
+    field = RackField(name=f"{PREFIX} Hinweis", kinds=["server"])
+    world.db.add(field)
+    world.db.flush()
     device = world.db.get(RackDevice, setup["server"])
     assert device is not None
-    device.fields = {"4711": "Zeppelinhalle"}
+    device.fields = {str(field.id): "Zeppelinhalle"}
     world.db.commit()
-    assert titles(client, "zeppelin", "Rack-Gerät") == ["Server 1"]
-    assert titles(client, "4711", "Rack-Gerät") == []
+    client = client_for("Ina Beispiel", ["Racks.Reader"])
+    try:
+        assert titles(client, "zeppelin", "Rack-Gerät") == ["Server 1"]
+        # Das Feld gilt nicht mehr für diese Art: Die Geräteseite zeigt den Wert nicht mehr
+        field.kinds = ["switch"]
+        world.db.commit()
+        assert titles(client, "zeppelin", "Rack-Gerät") == []
+    finally:
+        world.db.delete(field)
+        world.db.commit()
 
 
 @pytest.mark.db
@@ -310,3 +325,52 @@ def test_odd_input(migrated_db: None) -> None:
     for query in ("a\x00b", "\x00\x00\x00", "%_ \\", "' OR 1=1 --", "$.** ?", "ß" * 100, "a " * 50):
         assert client.get("/api/search", params={"q": query}).status_code in (200, 422), query
         assert client.get(f"{BASE}/search", params={"q": query}).status_code in (200, 422), query
+
+
+@pytest.mark.db
+def test_huge_references_do_not_break_the_search(db: Session, space: int) -> None:
+    ina = client_for("Ina Beispiel", ALL)
+    kinds = [kind for kind in REF_KINDS if kind != "ticket"]
+    embed(ina, space, "Zu groß", *(ref(kind, 2**31) for kind in kinds), ref("ticket", 10**12 - 1))
+    data = ask(ina, "groß")
+    assert [hit["title"] for hit in data["hits"]] == ["Zu groß"]
+    assert data["incomplete"] is False
+    assert doku_titles(ina, "groß") == ["Zu groß"]
+    asked = [{"kind": kind, "id": str(2**31)} for kind in kinds]
+    assert ina.post(f"{BASE}/refs/resolve", json={"refs": asked}).status_code == 200
+
+
+@pytest.mark.db
+def test_many_references_are_capped(
+    db: Session, space: int, setup: dict[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("werkbank.modules.doku.search.EMBEDDED_PER_PAGE", 20)
+    monkeypatch.setattr("werkbank.modules.doku.search.EMBEDDED_TOTAL", 25)
+    seen: list[int] = []
+
+    def count(rights: Any, refs: list[tuple[str, str]]) -> list[Any]:
+        seen.append(len(refs))
+        return []
+
+    monkeypatch.setattr("werkbank.modules.doku.search.resolve", count)
+    ina = client_for("Ina Beispiel", ALL)
+    embed(ina, space, "Viele 1", *(ref("hardware", n) for n in range(1, 60)))
+    embed(ina, space, "Viele 2", *(ref("hardware", n) for n in range(100, 160)))
+    assert len(titles(ina, "viele", "Seite")) == 2
+    assert seen == [25]
+
+
+@pytest.mark.db
+def test_one_failing_area_does_not_take_the_others_down(
+    setup: dict[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(ctx: SearchContext) -> list[Any]:
+        ctx.db.execute(text("select 1/0"))
+        return []
+
+    client = client_for("Ina Beispiel", ALL)
+    app: Any = client.app
+    monkeypatch.setattr(app.state, "search_providers", [broken, *app.state.search_providers])
+    data = ask(client, "switch 9")
+    assert data["incomplete"] is True
+    assert "Switch 9" in [hit["title"] for hit in data["hits"]]

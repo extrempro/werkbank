@@ -307,6 +307,8 @@ export interface SearchResult {
   hits: SearchHit[];
   /** Arten, von denen es mehr Treffer gibt als mitgeschickt */
   more?: { module: string; kind: string }[];
+  /** Ein Bereich hat nicht geantwortet; seine Treffer fehlen */
+  incomplete?: boolean;
 }
 
 /** Suche über alle Module. Der Server liefert nur, was die Person sehen darf. */

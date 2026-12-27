@@ -27,7 +27,7 @@ function moduleClass(module: string): string {
 
 type State =
   | { status: "idle" | "loading" | "error" }
-  | { status: "ready"; query: string; hits: SearchHit[]; more: SearchResult["more"] };
+  | { status: "ready"; result: SearchResult; query: string };
 
 interface HitGroup {
   module: string;
@@ -132,7 +132,7 @@ export function SearchPage({ roles = [] }: { roles?: readonly string[] }) {
     searchAll(query)
       .then((result) => {
         if (active) {
-          setState({ status: "ready", query, hits: result.hits, more: result.more });
+          setState({ status: "ready", query, result });
         }
       })
       .catch(() => {
@@ -163,9 +163,9 @@ export function SearchPage({ roles = [] }: { roles?: readonly string[] }) {
   const failed = !tooShort && state.status === "error";
   const ready =
     fromServer || failed || tools.length > 0 || handbook.length > 0
-      ? { query, hits: [...tools, ...(fromServer?.hits ?? []), ...handbook] }
+      ? { query, hits: [...tools, ...(fromServer?.result.hits ?? []), ...handbook] }
       : null;
-  const more = fromServer?.more ?? [];
+  const more = fromServer?.result.more ?? [];
   const loading = !tooShort && !fromServer && !failed;
 
   return (
@@ -206,6 +206,11 @@ export function SearchPage({ roles = [] }: { roles?: readonly string[] }) {
           {withTools
             ? " Die Treffer unter den IT-Tools und im Handbuch stehen trotzdem da."
             : " Die Treffer im Handbuch stehen trotzdem da."}
+        </p>
+      )}
+      {fromServer?.result.incomplete && (
+        <p role="alert">
+          Ein Bereich hat nicht geantwortet, seine Treffer fehlen. Bitte versuch es noch einmal.
         </p>
       )}
       {ready && !loading && ready.hits.length === 0 && (

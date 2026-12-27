@@ -25,13 +25,15 @@ const hits = [
   },
 ];
 
-function stubFetch(result: unknown[], more: unknown[] = []) {
+function stubFetch(result: unknown[], more: unknown[] = [], incomplete = false) {
   const urls: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
       urls.push(url);
-      return new Response(JSON.stringify({ query: "MFA", hits: result, more }), { status: 200 });
+      return new Response(JSON.stringify({ query: "MFA", hits: result, more, incomplete }), {
+        status: 200,
+      });
     }),
   );
   return urls;
@@ -134,6 +136,14 @@ describe("SearchPage", () => {
     expect(within(group).getAllByRole("link")).toHaveLength(7);
     expect(within(group).queryByRole("button")).toBeNull();
     expect(within(group).getByText(/Mit einem weiteren Wort/)).toBeVisible();
+  });
+
+  it("sagt, wenn ein Bereich nicht geantwortet hat, und zeigt die übrigen Treffer", async () => {
+    window.history.replaceState(null, "", searchUrl("MFA"));
+    stubFetch(hits, [], true);
+    render(<SearchPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ein Bereich hat nicht geantwortet");
+    expect(screen.getByRole("link", { name: "MFA-Abfrage in Teams" })).toBeVisible();
   });
 
   it("sagt, wenn es keine Treffer gibt", async () => {

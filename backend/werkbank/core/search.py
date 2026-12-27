@@ -4,6 +4,7 @@ Jedes Modul meldet eine Funktion an, die zu einem Suchbegriff Treffer liefert. D
 prüft selbst, was die Person sehen darf; die Suche zeigt nie mehr als die Seiten des Moduls.
 """
 
+import logging
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, and_, case, func, or_
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -87,6 +89,7 @@ def search_context(db: Session, user: CurrentUser, settings: Settings, query: st
 
 SearchProvider = Callable[[SearchContext], list[SearchHit]]
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 
@@ -108,6 +111,8 @@ class SearchOut(BaseModel):
     hits: list[SearchHitOut]
     # Arten, von denen es mehr Treffer gibt als mitgeschickt
     more: list[SearchKind] = []
+    # Ein Bereich hat nicht geantwortet; seine Treffer fehlen
+    incomplete: bool = False
 
 
 @router.get("/search")
@@ -127,14 +132,24 @@ def search(
     providers: Sequence[SearchProvider] = getattr(request.app.state, "search_providers", ())
     counts: Counter[tuple[str, str]] = Counter()
     hits: list[SearchHitOut] = []
+    incomplete = False
     for provider in providers:
-        for hit in provider(context):
+        try:
+            found = provider(context)
+        except SQLAlchemyError:
+            # Ein Fehler in einem Bereich soll nicht die ganze Suche kosten; die Seite sagt es dazu
+            logger.exception("Suche in einem Bereich fehlgeschlagen")
+            db.rollback()
+            incomplete = True
+            continue
+        for hit in found:
             counts[hit.module, hit.kind] += 1
             if counts[hit.module, hit.kind] <= MAX_PER_KIND:
                 hits.append(SearchHitOut(**vars(hit)))
     return SearchOut(
         query=query,
         hits=hits,
+        incomplete=incomplete,
         more=[
             SearchKind(module=module, kind=kind)
             for (module, kind), count in counts.items()

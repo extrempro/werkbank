@@ -1,7 +1,6 @@
 """Suche in „Racks & Kabel“: Racks, Rack-Geräte und Strecken."""
 
 from sqlalchemy import case, cast, func, select
-from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.orm import aliased
 from sqlalchemy.types import String
 
@@ -13,7 +12,7 @@ from werkbank.modules.inventory.models import (
     InventorySite,
 )
 from werkbank.modules.racks.common import RACK_ROLES, he_text
-from werkbank.modules.racks.models import KINDS, Rack, RackDevice, RackRun, RackStack
+from werkbank.modules.racks.models import KINDS, Rack, RackDevice, RackField, RackRun, RackStack
 
 MODULE = "Racks & Kabel"
 
@@ -58,6 +57,13 @@ def _racks(ctx: SearchContext) -> list[SearchHit]:
 
 
 def _devices(ctx: SearchContext) -> list[SearchHit]:
+    # Werte der eigenen Felder, die es für die Art des Geräts gibt (wie fields_for)
+    fields = (
+        select(func.string_agg(RackDevice.fields.op("->>")(cast(RackField.id, String)), " "))
+        .where(RackField.kinds.has_key(RackDevice.kind))
+        .correlate(RackDevice)
+        .scalar_subquery()
+    )
     rows = ctx.db.execute(
         select(RackDevice, Rack.name, InventoryRoom.name)
         .outerjoin(Rack, Rack.id == RackDevice.rack_id)
@@ -70,8 +76,7 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
                 RackDevice.serial,
                 RackDevice.note,
                 case(KINDS, value=RackDevice.kind, else_=""),
-                # Werte der eigenen Felder, ohne ihre Kennungen
-                cast(func.jsonb_path_query_array(RackDevice.fields, cast("$.*", JSONPATH)), String),
+                fields,
                 RackStack.name,
                 Rack.name,
             )
