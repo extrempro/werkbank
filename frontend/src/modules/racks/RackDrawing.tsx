@@ -2,8 +2,16 @@ import { createPortal } from "react-dom";
 import { useState, type PointerEvent } from "react";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
-import { devicePath, type Mounted, type Photo, type RackView, type Side } from "./api";
-import { slotsOf, startIn, unitText } from "./layout";
+import {
+  devicePath,
+  type Edge,
+  type Mounted,
+  type Photo,
+  type RackView,
+  type Side,
+  type Upright,
+} from "./api";
+import { edgeFrom, slotsOf, startIn, unitText } from "./layout";
 import { dropUnits, type Drag } from "./rackDrag";
 
 /** 19 Zoll breit, 1,75 Zoll je Höheneinheit */
@@ -15,6 +23,49 @@ const RATIO = 19 / 1.75;
 export function fillsPlace(photo: Photo, units: number) {
   const off = photo.width / photo.height / (RATIO / units);
   return off > 0.7 && off < 1.4;
+}
+
+type Strip = Pick<Upright, "id" | "name" | "side" | "edge">;
+
+/** Senkrechte Leisten am linken oder rechten Rand der Zeichnung; ohne Leisten nichts. */
+export function Strips({
+  strips,
+  side,
+  at,
+  highlighted = null,
+}: {
+  strips: readonly Strip[];
+  /** Seite, von der man auf das Rack schaut */
+  side: Side;
+  at: Edge;
+  highlighted?: number | null;
+}) {
+  const here = strips.filter((strip) => edgeFrom(strip, side) === at);
+  if (here.length === 0) {
+    return null;
+  }
+  return (
+    <ul className="rack-strips" data-rand={at} aria-label={`Seitlich ${at}, senkrecht`}>
+      {(at === "links" ? here : [...here].reverse()).map((strip) => {
+        const back = strip.side !== side;
+        return (
+          <li key={strip.id} data-geraet={strip.id} data-rueckseite={back || undefined}>
+            <Link
+              to={devicePath(strip.id)}
+              className="rack-strip"
+              title={strip.name}
+              aria-current={highlighted === strip.id ? "true" : undefined}
+            >
+              <span>{strip.name}</span>
+              <span className="visually-hidden">
+                , Steckdosenleiste{back && `, auf der anderen Seite (${strip.side})`}
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 /**
@@ -44,7 +95,7 @@ export function RackDrawing({
   drag?: Drag | null;
   onGrab?: (event: PointerEvent<HTMLElement>, device: Mounted) => void;
 }) {
-  const { rack, devices } = view;
+  const { rack, devices, upright } = view;
   // Lässt sich ein Bild nicht zeigen, bleibt es bei der gezeichneten Fläche
   const [broken, setBroken] = useState<readonly string[]>([]);
   // Mit einem Mitglied fallen auch die übrigen seines Stacks auf
@@ -75,6 +126,7 @@ export function RackDrawing({
   }
   return (
     <div className="rack-frame" data-rack-rahmen={rack.id} data-zieht={drag ? "" : undefined}>
+      <Strips strips={upright} side={side} at="links" highlighted={highlighted} />
       <div className="rack-units" aria-hidden="true" style={rows}>
         {Array.from({ length: rack.units }, (_, index) => (
           <span key={index} data-he={rack.units - index}>
@@ -181,6 +233,7 @@ export function RackDrawing({
           </div>
         )}
       </div>
+      <Strips strips={upright} side={side} at="rechts" highlighted={highlighted} />
     </div>
   );
 }

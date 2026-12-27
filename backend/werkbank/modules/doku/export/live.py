@@ -45,7 +45,10 @@ def _device(data: LiveOut) -> tuple[list[str], Rows]:
     place = device["place"]
     where = ""
     if place:
-        rack = f", {place['rack']}, HE {place['unit']}" if place["rack"] else ""
+        seat = (
+            f"seitlich {place['side']} {place['edge']}" if place["edge"] else f"HE {place['unit']}"
+        )
+        rack = f", {place['rack']}, {seat}" if place["rack"] else ""
         where = f"{place['path']} \u203a {place['room']}{rack}"
     stack = device["stack"]
     return ["Angabe", "Stand"], _pairs(
@@ -69,6 +72,8 @@ def _rack(data: LiveOut) -> tuple[list[str], Rows]:
             d["side"] or "",
         ]
         for d in rack["devices"]
+    ] + [
+        ["seitlich", d["name"], d["kind_text"], f"{d['side']} {d['edge']}"] for d in rack["upright"]
     ]
 
 

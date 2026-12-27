@@ -862,7 +862,8 @@ class Translator:
         elif loose:
             out.notes.append(
                 f"{loose} {'Gerät steht' if loose == 1 else 'Geräte stehen'} in NetBox im Rack, "
-                "aber ohne Höheneinheit. Neue kommen ohne Platz in die Liste."
+                "aber ohne Höheneinheit. Neue kommen ohne Platz in die Liste. Senkrechte "
+                "Steckdosenleisten baust du danach am Gerät seitlich ein."
             )
         return _filled(models, out)
 

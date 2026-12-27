@@ -23,6 +23,7 @@ from werkbank.modules.racks.models import (
     RackRun,
     RackStack,
 )
+from werkbank.modules.racks.places import seat_text
 from werkbank.modules.racks.plans import NO_NUMBER, tree_room
 
 MODULE = "Racks & Kabel"
@@ -108,7 +109,8 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
                     KINDS.get(device.kind, device.kind),
                     role,
                     device.model,
-                    f"Raum {room}, Rack {rack}, HE {he_text(device.unit or 0)}"
+                    f"Raum {room}, "
+                    + seat_text(rack, device.unit, device.side, device.edge, facing=False)
                     if rack
                     else "nicht eingebaut",
                 )

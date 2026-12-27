@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
@@ -19,7 +19,22 @@ from werkbank.modules.inventory.api import (
 from werkbank.modules.inventory.models import InventoryHardware, InventoryRoom
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.racks.common import conflict, he_text
-from werkbank.modules.racks.models import SIDES, Rack, RackDevice
+from werkbank.modules.racks.models import (
+    EDGES,
+    SIDES,
+    UPRIGHT,
+    UPRIGHT_MAX,
+    Rack,
+    RackDevice,
+)
+
+
+def seat_text(rack: str, unit: float | None, side: str, edge: str, *, facing: bool = True) -> str:
+    """„Rack A1, HE 12 vorn“ oder „Rack A1, seitlich hinten links“. `facing`: in Höheneinheiten
+    auch die Seite nennen; seitlich gehört sie immer dazu, sonst wäre „links“ offen."""
+    if edge:
+        return f"Rack {rack}, seitlich {SIDES[side]} {EDGES[edge]}"
+    return f"Rack {rack}, HE {he_text(unit or 0)}{f' {SIDES[side]}' if facing else ''}"
 
 
 def place_text(db: Session, row: RackDevice) -> str:
@@ -28,7 +43,12 @@ def place_text(db: Session, row: RackDevice) -> str:
         return "nicht eingebaut"
     room = db.get(InventoryRoom, rack.room_id)
     where = f"{room.name}, " if room else ""
-    return f"{where}Rack {rack.name}, HE {he_text(row.unit or 0)} {SIDES[row.side]}"
+    return f"{where}{seat_text(rack.name, row.unit, row.side, row.edge)}"
+
+
+def _in_units(devices: Iterable[RackDevice]) -> Iterable[RackDevice]:
+    """Ohne die seitlichen: Sie belegen keine Höheneinheit."""
+    return (device for device in devices if not device.edge)
 
 
 def _span(device: RackDevice) -> tuple[float, float]:
@@ -37,10 +57,18 @@ def _span(device: RackDevice) -> tuple[float, float]:
     return start, start + device.units
 
 
+def sorted_upright(devices: Iterable[RackDevice]) -> list[RackDevice]:
+    """Die seitlichen, in fester Reihenfolge von außen nach innen"""
+    return sorted(
+        (device for device in devices if device.edge),
+        key=lambda device: (device.side, device.edge, device.name.lower(), device.id),
+    )
+
+
 def used_units(devices: Iterable[RackDevice]) -> float:
     """Belegte Höheneinheiten; Geräte vorn und hinten auf gleicher Höhe zählen einmal."""
     halves: set[int] = set()
-    for device in devices:
+    for device in _in_units(devices):
         start, end = _span(device)
         halves.update(range(int(start * 2), int(end * 2)))
     return len(halves) / 2
@@ -48,7 +76,7 @@ def used_units(devices: Iterable[RackDevice]) -> float:
 
 def top_units(devices: Iterable[RackDevice]) -> float:
     """So hoch ist das Rack belegt (0: leer)."""
-    return max((_span(device)[1] - 1 for device in devices), default=0)
+    return max((_span(device)[1] - 1 for device in _in_units(devices)), default=0)
 
 
 def in_the_way(
@@ -56,7 +84,7 @@ def in_the_way(
 ) -> RackDevice | None:
     """Gerät, das den Platz ganz oder zum Teil belegt. Zwei Geräte halber Tiefe teilen sich eine
     Höheneinheit, wenn eins vorn und eins hinten sitzt."""
-    for device in devices:
+    for device in _in_units(devices):
         start, end = _span(device)
         if unit >= end or start >= unit + units:
             continue
@@ -78,6 +106,32 @@ def check_place(db: Session, rack: Rack, unit: float, device: RackDevice, side: 
     other = in_the_way(others, unit, device.units, side, device.half_depth)
     if other is not None:
         raise conflict(f"Kein Platz: Dort sitzt {other.name} (ab HE {he_text(other.unit or 0)}).")
+
+
+def check_edge(db: Session, rack: Rack, device: RackDevice, side: str, edge: str) -> None:
+    """Passt die Leiste an diese Seite? `lock_racks` hält der Aufrufer."""
+    if device.kind != UPRIGHT:
+        raise conflict("Seitlich lassen sich nur Steckdosenleisten einbauen.")
+    others = db.scalar(
+        select(func.count())
+        .select_from(RackDevice)
+        .where(
+            RackDevice.rack_id == rack.id,
+            RackDevice.side == side,
+            RackDevice.edge == edge,
+            RackDevice.id != (device.id or 0),
+        )
+    )
+    if (others or 0) >= UPRIGHT_MAX:
+        raise conflict(
+            f"Kein Platz: {SIDES[side].capitalize()} {EDGES[edge]} sitzen in Rack {rack.name} "
+            f"schon {UPRIGHT_MAX} Leisten."
+        )
+
+
+def take_out(device: RackDevice) -> None:
+    """Ausbauen; die Seite bleibt als Vorschlag für das nächste Mal."""
+    device.rack_id, device.unit, device.edge = None, None, ""
 
 
 def unassigned(db: Session, row: InventoryHardware) -> bool:

@@ -48,7 +48,7 @@ const device = (id: number, own: Device["stack"]): Device => ({
   role: null,
   units: 1,
   half_depth: false,
-  place: { rack_id: 11, rack: "A1", unit: 38, side: "vorn", room },
+  place: { rack_id: 11, rack: "A1", unit: 38, side: "vorn", edge: "", room },
   maintenance_until: null,
   linked: false,
   hints: [],
@@ -309,6 +309,7 @@ describe("Stack in Rack und Liste", () => {
     const view = {
       rack: { id: 11, name: "A1", units: 4 },
       devices: [mounted(3, null), mounted(2, refOf(2)), mounted(1, refOf(1))],
+      upright: [],
     } as unknown as RackView;
     const { container } = render(<RackDrawing view={view} side="vorn" highlighted={2} />);
     const marked = [...container.querySelectorAll("li[data-stack]")].map(

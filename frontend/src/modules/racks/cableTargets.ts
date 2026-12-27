@@ -9,6 +9,7 @@ import {
   type WayStop,
 } from "./api";
 import { wiresOf, type Section, type Wire } from "./cableLayout";
+import { fittedIn } from "./layout";
 
 /** Was für den Weg eines Anschlusses außerhalb des Raums dazukommt */
 export interface Targets {
@@ -37,8 +38,10 @@ export function targetOf(
 ): { section: Section; wires: Wire[] } {
   const devices = new Set(stops.map((stop) => stop.device_id));
   const ports = new Set(stops.map((stop) => stop.port_id));
-  const racks = data.racks.filter((view) => view.devices.some((device) => devices.has(device.id)));
-  const shown = new Set(racks.flatMap((view) => view.devices.map((device) => device.id)));
+  const racks = data.racks.filter((view) =>
+    fittedIn(view).some((device) => devices.has(device.id)),
+  );
+  const shown = new Set(racks.flatMap((view) => fittedIn(view).map((device) => device.id)));
   return {
     section: {
       room: data.room,

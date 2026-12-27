@@ -35,7 +35,14 @@ import {
   roleInput,
   roleProblems,
 } from "./ModelFields";
-import { MountFields, mountInput, mountProblems, useFreeUnits, type Mount } from "./MountFields";
+import {
+  MountFields,
+  mountFor,
+  mountInput,
+  mountProblems,
+  useFreeUnits,
+  type Mount,
+} from "./MountFields";
 import { heOf, OwnerFields, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
 import { heText } from "./layout";
 
@@ -111,12 +118,16 @@ function LoadedForm({
   const [kind, setKind] = useState("");
   const [serial, setSerial] = useState("");
   const [role, setRole] = useState(() => roleDraft(null, catalog.roles));
-  const [mount, setMount] = useState<Mount>({
+  const [wanted, setMount] = useState<Mount>({
     rack: preset ? String(preset.rack) : "",
     unit: preset?.unit ? heText(preset.unit) : null,
     side: preset?.side ?? "vorn",
+    edge: "",
   });
   const [owner, setOwner] = useState(() => ownerOf(null, data));
+  const chosen = catalog.models.find((entry) => String(entry.id) === model);
+  const deviceKind = fresh ? draft.kind : (chosen?.kind ?? "");
+  const mount = mountFor(wanted, deviceKind);
   // Bis jemand den Bereich selbst wählt, folgt er dem Rack
   const [ownArea, setOwnArea] = useState(false);
   const rackArea = data.racks.find((entry) => String(entry.id) === mount.rack)?.area?.id;
@@ -137,10 +148,9 @@ function LoadedForm({
     kind,
     serial,
     JSON.stringify(role),
-    JSON.stringify(mount),
+    JSON.stringify(wanted),
     JSON.stringify(owner),
   ]);
-  const chosen = catalog.models.find((entry) => String(entry.id) === model);
   const height = heOf(draft.units, 0.5);
   const size = fresh
     ? height === undefined
@@ -341,6 +351,7 @@ function LoadedForm({
         <MountFields
           optional
           mount={mount}
+          kind={deviceKind}
           racks={data.racks}
           free={free}
           problems={problems}

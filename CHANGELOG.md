@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.380.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Senkrechte Steckdosenleisten:** Geräte der Art „Steckdosenleiste“ lassen sich seitlich ins Rack einbauen, links oder rechts, vorn oder hinten, bis zu vier je Seite und Rand (`rack_devices.edge`, Migration 0187). Sie belegen keine Höheneinheit. Zu sehen in der Rackansicht (`RackView.upright`), in „Kabel“ samt Anschlüssen, im Live-Baustein der Doku, in Listen, Suche, Verlauf und Excel-Export; Import und Export haben dafür die Spalte „Seitlich“.
+
 ## [0.377.0] – 2026-12-27
 
 ### Hinzugefügt

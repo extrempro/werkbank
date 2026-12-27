@@ -401,7 +401,9 @@ export function DevicePage({ id }: { id: number }) {
             {device.role?.name ?? "–"}
           </Fact>
           <Fact label="Größe" info={<InfoTip term="racks.he" />}>
-            {heText(device.units)} HE, {device.half_depth ? "halbe" : "ganze"} Tiefe
+            {place?.edge
+              ? "senkrecht, ohne Höheneinheit"
+              : `${heText(device.units)} HE, ${device.half_depth ? "halbe" : "ganze"} Tiefe`}
           </Fact>
           <Fact label="Zuständig">
             <Responsible value={device.responsible} links />

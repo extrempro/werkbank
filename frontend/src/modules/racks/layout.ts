@@ -1,4 +1,12 @@
-import { UNITS_MAX, type Mounted, type PortGroup, type Side } from "./api";
+import {
+  UNITS_MAX,
+  type Edge,
+  type Mounted,
+  type PortGroup,
+  type RackView,
+  type Side,
+  type Upright,
+} from "./api";
 
 /** Was die Zeichnung von einem eingebauten Gerät wissen muss */
 export type Placed = Pick<Mounted, "name" | "unit" | "units" | "side" | "half_depth">;
@@ -20,6 +28,18 @@ const covers = (device: Placed, unit: number) =>
 /** Ist das Gerät von dieser Seite zu sehen? Ganze Tiefe reicht bis zur anderen Seite. */
 export const visibleFrom = (device: Placed, side: Side) =>
   device.side === side || !device.half_depth;
+
+/** Alles in einem Rack, auch was seitlich hängt */
+export type Fitted = Mounted | Upright;
+export const isUpright = (device: Fitted): device is Upright => "edge" in device;
+export const fittedIn = (view: RackView): Fitted[] => [...view.devices, ...view.upright];
+
+export const seenFrom = (device: Fitted, side: Side) =>
+  isUpright(device) ? device.side === side : visibleFrom(device, side);
+
+/** Von der anderen Seite des Racks aus gesehen tauschen links und rechts. */
+export const edgeFrom = ({ side, edge }: Pick<Upright, "side" | "edge">, seen: Side): Edge =>
+  side === seen ? edge : edge === "links" ? "rechts" : "links";
 
 /** Abschnitte eines Racks von einer Seite; freie Höheneinheiten nebeneinander gehören zusammen. */
 export function slotsOf<D extends Placed>(
@@ -129,6 +149,12 @@ export function unitText(from: number, units: number): string {
   const text = last > from ? `HE ${heText(from)} bis ${last}` : `HE ${heText(from)}`;
   return Number.isInteger(from) && Number.isInteger(units) ? text : `${text} (${heText(units)} HE)`;
 }
+
+/** Platz im Rack: „HE 5 bis 7“ oder „seitlich hinten links“ */
+export const seatText = (device: Fitted): string =>
+  isUpright(device)
+    ? `seitlich ${device.side} ${device.edge}`
+    : unitText(device.unit, device.units);
 
 /** Anschluss eines Patchfelds, der Reihe nach über alle Gruppen */
 export interface PanelPort {

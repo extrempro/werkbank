@@ -12,6 +12,7 @@ import {
   type Wire,
 } from "./cableLayout";
 import { bodyOf, faceShapes } from "./deviceFace";
+import { isUpright } from "./layout";
 import { roomLabel } from "./parts";
 
 /** Arten mit eigener Farbe; alle eigenen Arten teilen sich eine */
@@ -72,6 +73,59 @@ function Port({ spot, chosen }: { spot: PlacedPort; chosen: boolean }) {
   );
 }
 
+/** Senkrechte Leiste: links die Anschlüsse, rechts der Name, von unten nach oben zu lesen */
+function Strip({
+  spot,
+  ports,
+  quiet,
+  selected,
+  port,
+}: {
+  spot: PlacedDevice;
+  ports: readonly PlacedPort[];
+  quiet: boolean;
+  selected: boolean;
+  port: number | null;
+}) {
+  const { device, x, y, w, h, visible } = spot;
+  const middle = visible && ports.length > 0 ? x + w - 7.5 : x + w / 2;
+  return (
+    <g data-leise={quiet || undefined}>
+      <rect
+        className="cable-device"
+        data-verdeckt={!visible || undefined}
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rx={3}
+        fill={visible ? bodyOf(device.kind) : "none"}
+      />
+      {ports.map((entry) => (
+        <Port key={entry.port.id} spot={entry} chosen={entry.port.id === port} />
+      ))}
+      <text
+        className="cable-device-name cable-strip-name"
+        data-verdeckt={!visible || undefined}
+        transform={`translate(${middle} ${y + h / 2}) rotate(-90)`}
+        fontSize={11}
+      >
+        {cut(device.name, Math.floor((h - 12) / 6.4))}
+      </text>
+      {selected && (
+        <rect
+          className="cable-frame"
+          x={x - 1.7}
+          y={y - 1.7}
+          width={w + 3.4}
+          height={h + 3.4}
+          rx={4}
+        />
+      )}
+    </g>
+  );
+}
+
 function Device({
   spot,
   ports,
@@ -89,6 +143,9 @@ function Device({
   front: boolean;
 }) {
   const { device, x, y, h, visible } = spot;
+  if (isUpright(device)) {
+    return <Strip {...{ spot, ports, quiet, selected, port }} />;
+  }
   const size = Math.min(NAME_SIZE, h * 0.65);
   // Eine Schrift dieser Größe ist im Mittel gut halb so breit wie hoch; Längeres wird gestaucht
   const name = cut(device.name, visible ? Math.floor((PLATE * 1.25) / (size * 0.55)) : 32);
@@ -268,7 +325,31 @@ export function Names({
           </text>
         ))}
       {size > 0 &&
-        plan.devices.map(({ device, x, y, h, visible }) => {
+        plan.devices.map(({ device, x, y, w, h, visible }) => {
+          if (isUpright(device)) {
+            const text = cut(device.name, Math.floor((h - 8) / (size * 0.6)));
+            return (
+              visible && (
+                <g
+                  key={device.id}
+                  data-leise={(near !== null && !near.has(device.id)) || undefined}
+                  transform={`translate(${x + w / 2} ${y + h / 2}) rotate(-90)`}
+                >
+                  <rect
+                    className="cable-plate"
+                    x={-(text.length * size * 0.6 + 8) / 2}
+                    y={-size * 0.46}
+                    width={text.length * size * 0.6 + 8}
+                    height={size * 0.92}
+                    rx={2}
+                  />
+                  <text className="cable-names-device" textAnchor="middle" fontSize={size}>
+                    {text}
+                  </text>
+                </g>
+              )
+            );
+          }
           const name = cut(device.name, Math.floor((DEVICE_WIDTH - 20) / (size * 0.6)));
           return (
             visible && (

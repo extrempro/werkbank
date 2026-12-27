@@ -1,18 +1,11 @@
 import { useEffect, useRef } from "react";
 import { Link } from "../../components/Link";
-import {
-  devicePath,
-  roomPath,
-  type FROM_LOCATIONS,
-  type Mounted,
-  type RoomData,
-  type Wiring,
-} from "./api";
+import { devicePath, roomPath, type FROM_LOCATIONS, type RoomData, type Wiring } from "./api";
 import type { Plan, Wire } from "./cableLayout";
 import { artOf } from "./CablePlan";
 import type { Choice } from "./CableStage";
 import type { Targets } from "./cableTargets";
-import { heText, unitText } from "./layout";
+import { fittedIn, heText, seatText, type Fitted } from "./layout";
 import { portTitle, roomLabel } from "./parts";
 import { WayPanel } from "./WayPanel";
 
@@ -133,7 +126,7 @@ export function CableSide({
   targets: Targets | null;
   choice: Choice;
   /** gewähltes Gerät, auch wenn nur ein Anschluss gewählt ist */
-  device: Mounted | undefined;
+  device: Fitted | undefined;
   round: number;
   from?: typeof FROM_LOCATIONS;
   onChoose: (choice: Choice) => void;
@@ -145,7 +138,7 @@ export function CableSide({
   useEffect(() => {
     box.current?.scrollTo?.({ top: 0 });
   }, [port, device?.id]);
-  const rack = data.racks.find(({ devices }) => devices.some(({ id }) => id === device?.id))?.rack;
+  const rack = data.racks.find((view) => fittedIn(view).some(({ id }) => id === device?.id))?.rack;
   return (
     <div ref={box} className="cable-side">
       <p className="visually-hidden" role="status">
@@ -173,7 +166,7 @@ export function CableSide({
           <p className="small">
             {[device.kind_text, device.model].filter(Boolean).join(" · ")}
             <br />
-            {roomLabel(data.room)}, {rack.name}, {unitText(device.unit, device.units)}
+            {roomLabel(data.room)}, {rack.name}, {seatText(device)}
           </p>
           <Link to={devicePath(device.id)} className="button button-secondary">
             Gerät öffnen

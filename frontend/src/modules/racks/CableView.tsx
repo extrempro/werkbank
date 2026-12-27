@@ -20,6 +20,7 @@ import { artOf } from "./CablePlan";
 import { CableSide } from "./CableSide";
 import { CableStage, type Choice } from "./CableStage";
 import { useTargets, type Targets } from "./cableTargets";
+import { fittedIn } from "./layout";
 
 const NONE: Choice = { device: null, port: null };
 function useWiring(room: number, round: number) {
@@ -128,7 +129,7 @@ function useDrawing(
     const known = new Set(ports.map((port) => port.id));
     const leaving = stops.filter((stop) => known.has(stop.port_id)).at(-1);
     const column = (sections[0]?.racks ?? []).findIndex((view) =>
-      view.devices.some((device) => device.id === leaving?.device_id),
+      fittedIn(view).some((device) => device.id === leaving?.device_id),
     );
     // Steht das Ziel daneben, braucht es keine Schilder zu anderen Räumen
     const exits = far.length > 0 && !targets?.incomplete ? [] : own;
@@ -196,7 +197,7 @@ export function CableView({
   }
 
   const arts = [...new Set(own.map((wire) => artOf(wire.kind)))];
-  const devices = data.racks.flatMap((view) => view.devices);
+  const devices = data.racks.flatMap(fittedIn);
   // Über einen Link kommt oft nur der Anschluss mit
   const onPort = wiring.ports.find((port) => port.id === choice.port)?.device_id;
   const chosen = devices.find((device) => device.id === (choice.device ?? onPort));
@@ -213,9 +214,9 @@ export function CableView({
               }
             >
               <option value="">keins gewählt</option>
-              {data.racks.map(({ rack, devices: inside }) => (
-                <optgroup key={rack.id} label={`Rack ${rack.name}`}>
-                  {inside.map((device) => (
+              {data.racks.map((view) => (
+                <optgroup key={view.rack.id} label={`Rack ${view.rack.name}`}>
+                  {fittedIn(view).map((device) => (
                     <option key={device.id} value={device.id}>
                       {device.name}
                     </option>

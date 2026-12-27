@@ -46,6 +46,12 @@ PASSIVE = frozenset({"leiste", "patchfeld"})
 # Art eines Anschlusses; jede andere Bezeichnung ist eine eigene Art
 PORT_KINDS: dict[str, str] = {"kupfer": "Kupfer (RJ45)", "lwl": "LWL", "strom": "Strom"}
 SIDES: dict[str, str] = {"vorn": "vorn", "hinten": "hinten"}
+# Seitlich neben den Höheneinheiten; so gemeint, wie man es sieht, wenn man vor der Seite des Racks
+# steht, an der die Leiste hängt. Leer: Das Gerät sitzt in Höheneinheiten
+EDGES: dict[str, str] = {"links": "links", "rechts": "rechts"}
+# Was sich seitlich einbauen lässt, und wie viele davon nebeneinander passen
+UPRIGHT = "leiste"
+UPRIGHT_MAX = 4
 UNITS_MAX = 60
 # Höheneinheiten in halben Schritten
 Half = Numeric(3, 1, asdecimal=False)
@@ -150,7 +156,13 @@ class RackDevice(Base):
 
     __tablename__ = "rack_devices"
     __table_args__ = (
-        CheckConstraint("(rack_id IS NULL) = (unit IS NULL)", name="place_complete"),
+        # Im Rack sitzt ein Gerät entweder in Höheneinheiten oder seitlich
+        CheckConstraint(
+            "CASE WHEN rack_id IS NULL THEN unit IS NULL AND edge = ''"
+            " ELSE (unit IS NULL) = (edge <> '') END",
+            name="place_complete",
+        ),
+        CheckConstraint("edge IN ('', 'links', 'rechts')", name="edge_known"),
         CheckConstraint(f"units BETWEEN 0.5 AND {UNITS_MAX}", name="units_range"),
         CheckConstraint("units * 2 = trunc(units * 2)", name="units_half"),
         CheckConstraint("unit * 2 = trunc(unit * 2)", name="unit_half"),
@@ -192,6 +204,8 @@ class RackDevice(Base):
     unit: Mapped[float | None] = mapped_column(Half)
     # Seite des Racks, an der das Gerät sitzt
     side: Mapped[str] = mapped_column(String(6), default="vorn", server_default="vorn")
+    # „links“ oder „rechts“: senkrecht neben den Höheneinheiten (EDGES), dann ohne `unit`
+    edge: Mapped[str] = mapped_column(String(6), default="", server_default="")
     area_id: Mapped[int | None] = mapped_column(
         ForeignKey("net_areas.id", ondelete="RESTRICT"), index=True
     )

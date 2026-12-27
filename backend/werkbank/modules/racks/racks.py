@@ -65,7 +65,13 @@ from werkbank.modules.racks.common import (
 from werkbank.modules.racks.models import KINDS, UNITS_MAX, Rack, RackDevice
 from werkbank.modules.racks.names import RACK_RANGES, next_rack_number, rack_prefix
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_devices
-from werkbank.modules.racks.places import place_text, sync_hardware_room, top_units, used_units
+from werkbank.modules.racks.places import (
+    place_text,
+    sorted_upright,
+    sync_hardware_room,
+    top_units,
+    used_units,
+)
 from werkbank.modules.racks.plans import FloorOut, TreeOut, floor_out, tree_out
 from werkbank.modules.racks.runs import RunOut, list_of
 from werkbank.modules.racks.stack_view import StackRef, stack_refs
@@ -169,6 +175,20 @@ def list_racks(user: Reader, db: DbDep) -> RacksOut:
 # --- Raum mit seinen Racks --------------------------------------------------------------------
 
 
+class UprightOut(BaseModel):
+    """Senkrechte Steckdosenleiste an der Seite eines Racks"""
+
+    id: int
+    name: str
+    kind: str
+    kind_text: str
+    model: str
+    # Seite des Racks und dort links oder rechts, wie man davorsteht
+    side: str
+    edge: str
+    can_edit: bool
+
+
 class MountedOut(BaseModel):
     """Gerät an seinem Platz, so viel wie die Rackansicht braucht."""
 
@@ -189,6 +209,9 @@ class MountedOut(BaseModel):
 class RackView(BaseModel):
     rack: RackOut
     devices: list[MountedOut]
+    # Senkrecht neben den Höheneinheiten. Eigene Liste: Eine vor dem Update geöffnete Seite
+    # zeichnete sie sonst an eine Höheneinheit
+    upright: list[UprightOut]
 
 
 class RoomViewOut(BaseModel):
@@ -234,6 +257,20 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
                         stack=stacks.get(device.id),
                     )
                     for device in devices.get(rack.id, [])
+                    if not device.edge
+                ],
+                upright=[
+                    UprightOut(
+                        id=device.id,
+                        name=device.name,
+                        kind=device.kind,
+                        kind_text=KINDS.get(device.kind, device.kind),
+                        model=device.model,
+                        side=device.side,
+                        edge=device.edge,
+                        can_edit=labels.access.may_edit(device.area_id),
+                    )
+                    for device in sorted_upright(devices.get(rack.id, []))
                 ],
             )
             for rack in _racks_out(db, rows, rooms, labels, devices)

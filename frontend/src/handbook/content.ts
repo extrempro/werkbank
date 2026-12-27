@@ -3627,6 +3627,10 @@ export const AREAS: readonly Area[] = [
                     "halbe Tiefe",
                     "auf der anderen Seite passt noch ein Gerät halber Tiefe, z. B. zwei Patchfelder hintereinander",
                   ],
+                  [
+                    "senkrechte Steckdosenleiste",
+                    "sitzt seitlich neben den Geräten und belegt keine Höheneinheit; im Rack steht sie am linken oder rechten Rand",
+                  ],
                 ],
               },
               {
@@ -3709,6 +3713,8 @@ export const AREAS: readonly Area[] = [
                   "Eine gemeinsame Adresse des Stacks trägst du am Master ein, die übrigen Switches verweisen darauf. Wechselt der Master von selbst, änderst du das hier von Hand.",
                   "In einem Stack mit Switches anderer Bereiche änderst du nur deine eigenen. Umbenennen und auflösen kann ihn, wer alle pflegt. In der Liste findest du Stacks mit „Im Stack“ oder gruppiert nach dem Stack.",
                   "Dein Gerät darf auch in ein Rack, das jemand anderes pflegt.",
+                  "Steckdosenleisten baust du in Höheneinheiten ein oder senkrecht: Wähl bei „Platz im Rack“ „senkrecht links“ oder „senkrecht rechts“, dazu vorn oder hinten. Links und rechts gelten so, wie du vor dieser Seite stehst. Von der anderen Seite gesehen steht die Leiste gegenüber. Je Seite passen links und rechts bis zu vier.",
+                  "Senkrechte Leisten ziehst du nicht, sie wechseln ihren Platz über „Umsetzen“. Das Modell braucht die Art „Steckdosenleiste“; die Höhe spielt dabei keine Rolle.",
                   "„Umsetzen“ am Gerät geht ohne Ziehen, auch in einen anderen Raum und auf halbe Höheneinheiten, z. B. 12,5. Im Rack rastet ein Gerät beim Ziehen immer auf ganzen ein.",
                 ],
               },
@@ -3745,6 +3751,10 @@ export const AREAS: readonly Area[] = [
                   "Kabel stecken: Anschluss antippen, „Verbinden“, Gerät und Anschluss am anderen Ende wählen. Der nächste freie ist schon vorgeschlagen.",
                   "Endet der Weg an einem Patchfeld, steht dort „Hier weiter verbinden“. So steckst du auch die andere Seite, ohne sie zu suchen.",
                 ],
+              },
+              {
+                kind: "text",
+                text: "Strom trägst du genauso ein: Ausgang der USV zum Eingang der Steckdosenleiste, Steckdose zum Netzteil. Der Weg endet jeweils an der Steckdosenleiste. Woher sie ihren Strom hat, siehst du an ihrem Eingang.",
               },
               {
                 kind: "text",
@@ -4202,7 +4212,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Rackansicht",
-                    "Ein Rack von vorn oder hinten, umschaltbar im Baustein. Freie Bereiche von mehr als zwei Höheneinheiten sind zu einer Zeile zusammengeschoben",
+                    "Ein Rack von vorn oder hinten, umschaltbar im Baustein. Freie Bereiche von mehr als zwei Höheneinheiten sind zu einer Zeile zusammengeschoben, senkrechte Steckdosenleisten stehen am Rand",
                   ],
                   [
                     "Netz",

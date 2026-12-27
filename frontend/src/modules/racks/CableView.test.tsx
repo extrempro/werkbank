@@ -51,6 +51,7 @@ const dataOf = (at: TechRoom, rack: number, devices: Mounted[]): RoomData => ({
         updated_by_oid: null,
       },
       devices,
+      upright: [],
     },
   ],
   has_plan: false,

@@ -39,7 +39,7 @@ type Group = "keine" | "art" | "rolle" | "stack" | "raum" | "rack" | "bereich" |
 
 const placeKey = (device: Device) =>
   device.place
-    ? `${roomPlace(device.place.room)} ${device.place.room.name} ${device.place.rack} ${String((99 - device.place.unit) * 2).padStart(3, "0")}`
+    ? `${roomPlace(device.place.room)} ${device.place.room.name} ${device.place.rack} ${String((99 - (device.place.unit ?? 0)) * 2).padStart(3, "0")}`
     : "￿";
 const SORTS: SortDef<Device, Sort>[] = [
   {
@@ -96,8 +96,11 @@ const GROUPS: GroupDef<Device, Group>[] = [
   },
 ];
 
-/** „Rack A1, HE 5 hinten“ */
+/** „Rack A1, HE 5 hinten“ oder „Rack A1, seitlich hinten links“ */
 export function placeText(place: NonNullable<Device["place"]>): string {
+  if (place.unit === null) {
+    return `Rack ${place.rack}, seitlich ${place.side} ${place.edge}`;
+  }
   return `Rack ${place.rack}, HE ${heText(place.unit)}${place.side === "hinten" ? " hinten" : ""}`;
 }
 
