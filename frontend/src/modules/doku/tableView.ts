@@ -274,6 +274,8 @@ export class DokuTableView implements NodeView {
         this.colgroup.children[col] ?? this.colgroup.appendChild(document.createElement("col"));
       (element as HTMLElement).style.width = `${width}px`;
     });
+    // Nur wer nicht seitlich schieben muss, bekommt eine stehende Kopfzeile (styles.css)
+    this.dom.classList.toggle("doku-table-fits", total <= this.space);
     this.table.style.width = fixed ? `${total}px` : "";
     this.table.style.minWidth = fixed ? "" : `${total}px`;
     if (!this.editable) {

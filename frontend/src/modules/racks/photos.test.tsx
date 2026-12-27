@@ -148,6 +148,10 @@ describe("Fotos am Modell", () => {
     );
     render(<ModelsPage />);
     const button = await screen.findByRole("button", { name: "Foto der Vorderseite entfernen" });
+    // Der Dialog setzt den Fokus nach dem Öffnen selbst; erst danach darf der Test ihn setzen
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Switch 24 bearbeiten" })).toHaveFocus(),
+    );
     button.focus();
     fireEvent.click(button);
     expect(screen.getByRole("button", { name: "Foto der Vorderseite behalten" })).toHaveFocus();

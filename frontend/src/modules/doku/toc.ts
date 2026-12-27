@@ -1,3 +1,4 @@
+import { stickyBarHeight } from "./stickyBar";
 import type { Editor } from "@tiptap/react";
 import type { Node as PmNode } from "@tiptap/pm/model";
 
@@ -67,7 +68,11 @@ export function goToHeading(editor: Editor, heading: TocHeading): void {
 }
 
 /** Index der Überschrift, in deren Abschnitt die Ansicht gerade steht (oder -1). */
-export function activeHeading(editor: Editor, headings: TocHeading[], offset = 120): number {
+export function activeHeading(
+  editor: Editor,
+  headings: TocHeading[],
+  offset = 120 + stickyBarHeight(),
+): number {
   let active = -1;
   headings.forEach((heading, index) => {
     const dom = editor.view.nodeDOM(heading.pos);

@@ -12,6 +12,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Verwaltung › FortiGate-Regelwerk:** Vorlagen, Gruppen, Namen und Pflichtfelder pflegen, als JSON-Datei einlesen und sichern, mit Vorschau vor dem Speichern (`/api/admin/settings/fortigate/rulebook`).
 - Aufgaben auf der Startseite und Meldung `monitoring.fortigate_regelwerk` in der Glocke.
 
+## [0.355.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Dokumentation › Tabellen:** Knopf mit Menü links an der Zeile mit der Schreibmarke (Zeile darüber oder darunter einfügen, löschen).
+
+### Geändert
+
+- **Dokumentation › Bearbeiten:** Die Werkzeugleiste bleibt auf langen Seiten unter der Kopfleiste stehen (PC und Tablet), ebenso die Kopfzeile einer Tabelle, die ganz in die Breite passt. Die Schreibmarke hält beim Scrollen Abstand zu den stehenden Leisten.
+- „Kopfzeile“ und „Tabelle löschen“ stehen am PC und Tablet im neuen Menü „Tabelle“. In einer schmalen Spalte passen die Werkzeuge zum Formatieren in eine Zeile.
+
+### Behoben
+
+- Am Handy verdeckte „Nach oben“ auf langen Seiten den Knopf „Mehr …“ der Tabellen-Leiste.
+
 ## [0.354.0] – 2026-12-27
 
 ### Hinzugefügt
