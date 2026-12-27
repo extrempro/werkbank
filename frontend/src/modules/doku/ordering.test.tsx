@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MovePreview, TreePage, TreeSpace } from "./api";
+import { notifyTreeChanged, type MovePreview, type TreePage, type TreeSpace } from "./api";
 import { DokuMenuContent } from "./DokuMenu";
 import { PageOrder } from "./treeOrder";
 
@@ -178,6 +178,25 @@ describe("Seiten ordnen", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "B verschieben" })).toHaveFocus(),
     );
+  });
+
+  it("behält den Fokus auf dem Griff, wenn der Baum gleich noch einmal lädt", async () => {
+    stub({ changes: [], subpages: 0, check: null }, ok);
+    const frames = new Map<number, FrameRequestCallback>();
+    let last = 0;
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => {
+      frames.set(++last, run);
+      return last;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+    render(<DokuMenuContent {...props} />);
+    await moveBelowA();
+    await waitFor(() => expect(frames.size).toBe(1));
+    const first = last;
+    act(() => notifyTreeChanged());
+    await waitFor(() => expect(last).toBeGreaterThan(first));
+    act(() => frames.forEach((run) => run(0)));
+    expect(screen.getByRole("button", { name: "B verschieben" })).toHaveFocus();
   });
 
   it("fragt nach, wenn Personen andere Rechte bekämen", async () => {

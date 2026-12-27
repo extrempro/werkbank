@@ -17,6 +17,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - `core/mail.py`: Bricht die Verbindung beim Übertragen ab, meldet `send_message` das als `MailUnclearError` (Unterart von `MailError`). Ein Fehler beim Verabschieden nach dem Versand gilt nicht mehr als Fehler.
 - Vorschau des HTML-Editors als eigener Baustein (`components/HtmlPreview.tsx`).
 
+### Behoben
+
+- „Seiten ordnen“ in der Dokumentation: Lädt der Baum nach dem Verschieben gleich noch einmal, bleibt der Fokus auf dem Griff der Seite.
+
 ## [0.368.0] – 2026-12-27
 
 ### Geändert
