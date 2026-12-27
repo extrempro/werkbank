@@ -4,6 +4,8 @@ Die Anordnung zeichnet der Browser; hier steht nur, was zusammengehört. Lesen d
 lesen darf, wie beim Weg eines einzelnen Anschlusses.
 """
 
+from typing import NamedTuple
+
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -59,19 +61,49 @@ class WiringOut(BaseModel):
     lines: list[WiredLine]
 
 
-def _ports(db: Session, room_id: int) -> list[tuple[RackPort, RackPortGroup]]:
+class _Port(NamedTuple):
+    """Nur die nötigen Spalten: Ein Raum kann viele tausend Anschlüsse haben."""
+
+    id: int
+    number: int
+    label: str
+    cable_id: int | None
+    run_id: int | None
+    run_no: int | None
+    group_id: int
+    device_id: int
+    prefix: str
+    kind: str
+    side: str
+    rows: int
+
+
+def _ports(db: Session, room_id: int) -> list[_Port]:
     rows = db.execute(
-        select(RackPort, RackPortGroup)
+        select(
+            RackPort.id,
+            RackPort.number,
+            RackPort.label,
+            RackPort.cable_id,
+            RackPort.run_id,
+            RackPort.run_no,
+            RackPortGroup.id,
+            RackPortGroup.device_id,
+            RackPortGroup.prefix,
+            RackPortGroup.kind,
+            RackPortGroup.side,
+            RackPortGroup.rows,
+        )
         .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
         .join(RackDevice, RackDevice.id == RackPortGroup.device_id)
         .join(Rack, Rack.id == RackDevice.rack_id)
         .where(Rack.room_id == room_id)
         .order_by(RackDevice.id, RackPortGroup.sort, RackPortGroup.id, RackPort.number)
     )
-    return [(port, group) for port, group in rows]
+    return [_Port._make(row) for row in rows]
 
 
-def _cables(db: Session, ports: list[RackPort]) -> list[WiredCable]:
+def _cables(db: Session, ports: list[_Port]) -> list[WiredCable]:
     ends: dict[int, list[int]] = {}
     for port in ports:
         if port.cable_id is not None:
@@ -87,9 +119,7 @@ def _cables(db: Session, ports: list[RackPort]) -> list[WiredCable]:
     ]
 
 
-def _lines(
-    db: Session, ports: list[RackPort], room_id: int, rooms: dict[int, str]
-) -> list[WiredLine]:
+def _lines(db: Session, ports: list[_Port], room_id: int, rooms: dict[int, str]) -> list[WiredLine]:
     here = [(port, port.run_id) for port in ports if port.run_id is not None]
     run_ids = {run_id for _, run_id in here}
     if not run_ids:
@@ -126,23 +156,22 @@ def _lines(
 
 
 def wiring_of(db: Session, room_id: int, rooms: dict[int, str]) -> WiringOut:
-    rows = _ports(db, room_id)
-    ports = [port for port, _ in rows]
+    ports = _ports(db, room_id)
     return WiringOut(
         ports=[
             WiredPort(
                 id=port.id,
-                device_id=group.device_id,
-                group_id=group.id,
+                device_id=port.device_id,
+                group_id=port.group_id,
                 number=port.number,
-                name=port_name(group.prefix, port.number),
+                name=port_name(port.prefix, port.number),
                 label=port.label,
-                kind=group.kind,
-                side=group.side,
-                rows=group.rows,
+                kind=port.kind,
+                side=port.side,
+                rows=port.rows,
                 cable_id=port.cable_id,
             )
-            for port, group in rows
+            for port in ports
         ],
         cables=_cables(db, ports),
         lines=_lines(db, ports, room_id, rooms),

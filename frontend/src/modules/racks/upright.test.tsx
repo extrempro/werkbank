@@ -6,6 +6,7 @@ import type { Mounted, Rack, RackView, TechRoom, Upright, WiredPort } from "./ap
 import { croppedTo, deviceAt, planOf, routeOf, type Section, type Wire } from "./cableLayout";
 import { placeText } from "./DevicesPage";
 import { edgeFrom, freeUnits, seatText, seenFrom } from "./layout";
+import { spaceOf } from "./scene/space";
 import { MountFields, mountFor, mountInput, mountProblems, type Mount } from "./MountFields";
 import { RackDrawing } from "./RackDrawing";
 
@@ -193,6 +194,22 @@ describe("Senkrechte Steckdosenleisten mit Kabeln", () => {
     // Ohne Leisten bleibt die Breite wie bisher
     const bare = planOf([{ ...section, racks: [{ ...view, upright: [] }] }], [], "vorn", false);
     expect(bare.width).toBeLessThan(front.width);
+  });
+
+  it("hängt sie in 3D außen ans Gestell, die Dosen nach außen", () => {
+    const space = spaceOf([section], []);
+    const at = (id: number) => space.devices.find(({ device }) => device.id === id)!;
+    const x = space.racks[0]!.x;
+    // Hinten links ist von vorn gesehen rechts; die äußere bleibt außen
+    expect(at(7).at[0]).toBeGreaterThan(at(8).at[0]);
+    expect(at(8).at[0]).toBeGreaterThan(x + 0.3);
+    expect(at(9).at[0]).toBeLessThan(x - 0.3);
+    expect(at(7).at[0] + at(7).width / 2).toBeLessThan(space.right);
+    expect(at(7).at[2]).toBeLessThan(0);
+    for (const id of [71, 73]) {
+      expect(space.ports.get(id)).toMatchObject({ facing: -1 });
+    }
+    expect(space.ports.get(71)!.at[1]).toBeGreaterThan(space.ports.get(72)!.at[1]);
   });
 
   it("zeichnet jede Dose, auch bei sehr niedrigem Rack", () => {

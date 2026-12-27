@@ -92,9 +92,11 @@ export function traceOf(wires: readonly Wire[], starts: readonly number[]): Trac
   return found;
 }
 
-/** Ein Raum in der Zeichnung: der eigene mit allen Racks oder ein Ziel mit den Racks am Weg */
+/** Ein Raum in der Zeichnung: ganz mit allen Racks oder ein Ziel mit den Racks am Weg */
 export interface Section {
   room: TechRoom;
+  /** Ziel eines Wegs, nicht ganz zu sehen */
+  part?: boolean;
   racks: (RackView & {
     /** Nur diese Höheneinheiten zeigen, von bis; ohne Angabe das ganze Rack */
     range?: readonly [number, number];
@@ -176,6 +178,8 @@ export interface Divider {
   /** waagerecht: Der Raum steht darunter (am Handy) */
   below: boolean;
   length: number;
+  /** Der Raum ist ganz zu sehen, der Name führt nirgends hin */
+  whole: boolean;
 }
 
 export interface Plan {
@@ -189,6 +193,8 @@ export interface Plan {
   /** Schilder zu Räumen, in die Strecken führen */
   exits: { id: number | null; name: string; x: number; y: number }[];
   dividers: Divider[];
+  /** Stehen mehrere Räume da, trägt auch der erste seinen Namen */
+  first: TechRoom | null;
 }
 
 export const DEVICE_WIDTH = DEVICE;
@@ -238,6 +244,25 @@ export function faceOf(ports: readonly WiredPort[], height: number) {
   return out;
 }
 
+/** Breite einer senkrechten Leiste */
+export const STRIP_WIDTH = STRIP - 4;
+
+/** Lage der Dosen auf einer senkrechten Leiste, der Reihe nach von oben */
+export function stripFaceOf(ports: readonly WiredPort[], height: number) {
+  const out = new Map<number, { x: number; y: number; w: number; h: number }>();
+  const groups = new Set(ports.map((port) => port.group_id)).size;
+  const pitch = Math.min(18, (height - 12) / Math.max(ports.length + (groups - 1) * 0.6, 1));
+  let y = 6;
+  ports.forEach((port, position) => {
+    if (position > 0 && ports[position - 1]?.group_id !== port.group_id) {
+      y += pitch * 0.6;
+    }
+    out.set(port.id, { x: 9, y: y + pitch / 2, w: 11, h: Math.max(1, Math.min(11, pitch - 1)) });
+    y += pitch;
+  });
+  return out;
+}
+
 /** Senkrechte Leisten über die ganze Höhe, die Anschlüsse der Reihe nach von oben */
 function placeStrips(
   view: RackView,
@@ -255,32 +280,18 @@ function placeStrips(
           ? rack.x - NUMBERS - rack.left + index * STRIP
           : rack.x + DEVICE + rack.right - (index + 1) * STRIP;
       const visible = device.side === side;
-      const w = STRIP - 4;
-      plan.devices.push({ device, x: x + 2, y: rack.y, w, h, visible });
+      plan.devices.push({ device, x: x + 2, y: rack.y, w: STRIP_WIDTH, h, visible });
       const own = ports.get(device.id) ?? [];
-      const groups = new Set(own.map((port) => port.group_id)).size;
-      const pitch = Math.min(18, (h - 12) / Math.max(own.length + (groups - 1) * 0.6, 1));
-      let y = rack.y + 6;
-      own.forEach((port, position) => {
-        if (position > 0 && own[position - 1]?.group_id !== port.group_id) {
-          y += pitch * 0.6;
-        }
-        const middle = y + pitch / 2;
-        y += pitch;
-        plan.ports.set(port.id, {
-          port,
-          device,
-          rack,
-          x: x + 11,
-          y: middle,
-          w: 11,
-          h: Math.max(1, Math.min(11, pitch - 1)),
-          edge: middle,
-          strip: at,
+      const spots = stripFaceOf(own, h);
+      for (const port of own) {
+        const spot = spots.get(port.id);
+        if (spot) {
+          const y = rack.y + spot.y;
           // Eine Leiste hat nur eine Seite mit Dosen, egal was am Modell steht: die zur Person
-          visible,
-        });
-      });
+          const place = { ...spot, x: x + 2 + spot.x, y, edge: y, strip: at, visible };
+          plan.ports.set(port.id, { port, device, rack, ...place });
+        }
+      }
     });
   }
 }
@@ -331,7 +342,7 @@ function placeRack(
 }
 
 /**
- * Legt die Räume aus: den eigenen, daneben (oder mit `below` darunter) die Ziele eines Wegs.
+ * Legt die Räume aus: die ganzen, daneben (oder mit `below` darunter) die Ziele eines Wegs.
  * Darunter steht ein Ziel in der Spalte des Racks, von dem der Weg kommt (`column`).
  */
 export function planOf(
@@ -350,16 +361,24 @@ export function planOf(
     ports: new Map(),
     exits: [],
     dividers: [],
+    first: sections.length > 1 ? (sections[0]?.room ?? null) : null,
   };
+  const lastWhole = sections.filter((section) => !section.part).length - 1;
+  // Mehrere ganze Räume stehen auf einem Boden, ein Ziel hängt mit dem ersten oben bündig
+  const onFloor = !below && lastWhole > 0;
+  const highest = Math.max(1, ...sections.flatMap(({ racks }) => racks.map(unitsOf)));
   let left = 0;
   let top = 0;
   sections.forEach((section, index) => {
-    const tallest = Math.max(1, ...section.racks.map(unitsOf));
+    const tallest = onFloor ? highest : Math.max(1, ...section.racks.map(unitsOf));
     const height = HEAD + tallest * UNIT + FOOT;
     if (index > 0) {
-      const before = (sections[0]?.racks ?? []).slice(0, column);
+      // Racks mit senkrechten Leisten sind breiter
+      const above = sections.find(({ part, racks }) => !part && racks.length > column);
+      const before = section.part ? (above?.racks ?? []).slice(0, column) : [];
       const start = below ? before.reduce((sum, view) => sum + widthOf(view, side), 0) : left;
-      plan.dividers.push({ room: section.room, x: start, y: top, below, length: 0 });
+      const whole = !section.part;
+      plan.dividers.push({ room: section.room, x: start, y: top, below, length: 0, whole });
       if (below) {
         left = start;
         top += DIVIDER;
@@ -383,7 +402,7 @@ export function planOf(
       placeRack(view, rack, ports, side, plan);
       left += widthOf(view, side);
     }
-    if (index === 0) {
+    if (index === lastWhole) {
       const rooms = new Map(
         wires.flatMap((wire) => (wire.room ? [[wire.room.id, wire.room.name] as const] : [])),
       );
@@ -403,13 +422,13 @@ export function planOf(
   // Verdeckte zuerst: Davor sitzende Geräte liegen in der Zeichnung darüber
   plan.devices.sort((one, two) => Number(one.visible) - Number(two.visible));
   for (const divider of plan.dividers) {
-    divider.length = below ? RACK_WIDTH : plan.height;
+    divider.length = !below ? plan.height : divider.whole ? plan.width : RACK_WIDTH;
   }
   return plan;
 }
 
 /** Fester, je Kabel verschiedener Versatz von -0,5 bis 0,5, damit Kabel nicht aufeinander liegen */
-const spread = (key: string, salt: number, steps: number) => {
+export const spread = (key: string, salt: number, steps: number) => {
   let sum = salt;
   for (const char of key) {
     sum = (sum * 31 + char.charCodeAt(0)) % 9973;

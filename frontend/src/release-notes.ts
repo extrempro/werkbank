@@ -49,7 +49,7 @@ export const RELEASES: readonly Release[] = [
         entries: [
           "Baust du eine Steckdosenleiste ein, wählst du bei „Platz im Rack“ jetzt auch „senkrecht links“ oder „senkrecht rechts“, dazu vorn oder hinten. Höheneinheiten belegt sie dann keine.",
           "Im Rack steht sie am Rand. Schaust du von der anderen Seite, wechselt sie mit, wie am echten Rack.",
-          "Unter „Darstellung: Kabel“ siehst du auch die Stromkabel, von der USV zur Leiste und von dort zu den Geräten.",
+          "Unter „Darstellung“ siehst du bei „Kabel“ und „3D“ auch die Stromkabel, von der USV zur Leiste und von dort zu den Geräten.",
           "Leisten, die schon in der Liste stehen, setzt du mit „Einbauen“ oder „Umsetzen“ an die Seite.",
         ],
         images: [
@@ -62,6 +62,30 @@ export const RELEASES: readonly Release[] = [
             file: "0.381.0-stromkabel.webp",
             alt: "Darstellung Kabel: Stromkabel laufen von der USV zu den beiden Steckdosenleisten und weiter zu den Netzteilen der Server",
             caption: "Stromkabel von der USV über die Leisten zu den Servern",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.380.0",
+    date: "2026-12-27",
+    summary:
+      "Racks und ihre Kabel siehst du jetzt auch in 3D, auf Wunsch mehrere Räume nebeneinander.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Wähl in einem Raum unter „Racks“ bei „Darstellung“ den Knopf „3D“. Du drehst die Racks mit der Maus oder dem Finger und siehst sie von vorn, von hinten und schräg.",
+          "Klick auf einen Anschluss, ein Kabel oder ein Gerät, und nur dieser Weg leuchtet. Führt er in einen anderen Raum, steht das Rack dort hinter einer blauen Wand.",
+          "„Zum Gerät“ geht nah an das gewählte Gerät heran.",
+          "Mit „Räume auswählen“ stellst du weitere Räume ganz daneben, in 3D und unter „Kabel“.",
+        ],
+        images: [
+          {
+            file: "0.380.0-kabel-3d.webp",
+            alt: "Vier Racks eines Serverraums in 3D, ein Weg vom Switch leuchtet über die Trasse bis zum Rack im Etagenverteiler hinter einer blauen Wand, daneben der Weg als Liste",
+            caption: "Der Weg eines Anschlusses in 3D",
           },
         ],
       },

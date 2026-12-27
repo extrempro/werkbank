@@ -8,7 +8,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Hinzugefügt
 
-- **Senkrechte Steckdosenleisten:** Geräte der Art „Steckdosenleiste“ lassen sich seitlich ins Rack einbauen, links oder rechts, vorn oder hinten, bis zu vier je Seite und Rand (`rack_devices.edge`, Migration 0189). Sie belegen keine Höheneinheit. Zu sehen in der Rackansicht (`RackView.upright`), in „Kabel“ samt Anschlüssen, im Live-Baustein der Doku, in Listen, Suche, Verlauf und Excel-Export; Import und Export haben dafür die Spalte „Seitlich“.
+- **Senkrechte Steckdosenleisten:** Geräte der Art „Steckdosenleiste“ lassen sich seitlich ins Rack einbauen, links oder rechts, vorn oder hinten, bis zu vier je Seite und Rand (`rack_devices.edge`, Migration 0189). Sie belegen keine Höheneinheit. Zu sehen in der Rackansicht (`RackView.upright`), in „Kabel“ und „3D“ samt Anschlüssen, im Live-Baustein der Doku, in Listen, Suche, Verlauf und Excel-Export; Import und Export haben dafür die Spalte „Seitlich“.
+
+## [0.380.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Racks, Kabel in 3D:** „Darstellung: 3D“ auf der Seite eines Raums (`?ansicht=3d`, `racks/scene/`): dieselben Racks, Kabel, Auswahl und Seitenleiste wie „Kabel“, drehbar, mit „Zum Gerät“ und „Vollbild“; ohne WebGL führt ein Knopf zur flachen Ansicht.
+- **Mehrere Räume nebeneinander:** „Räume auswählen“ in „Kabel“ und „3D“ (`?raeume=`, `RoomChoice.tsx`, `cableRooms.ts`), höchstens 20 Räume, in 3D höchstens 20 Racks.
+- Neue Abhängigkeit im Frontend: `three` (MIT) samt Typen, als eigener Teil erst beim Öffnen von „3D“ geladen (rund 150 KB gepackt). Bewusst 0.187, weil 0.188 beim Einbau jünger als 7 Tage war.
 
 ## [0.378.0] – 2026-12-27
 

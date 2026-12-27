@@ -178,5 +178,12 @@ test("Senkrechte Steckdosenleiste: seitlich einbauen, ansehen, Stromkabel zeigen
     cables.getByText(/seitlich hinten links \(von hinten gesehen\)/),
   ).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // In 3D hängt sie außen am Gestell, mit denselben Kabeln daneben
+  await page.getByRole("button", { name: "3D", exact: true }).click();
+  await expect(page.getByRole("img", { name: /^Racks in 3D/ })).toBeVisible();
+  await page.getByRole("button", { name: "Zum Gerät" }).click();
+  await expect(cables.locator("[data-weg]")).toHaveCount(2);
+  await expectNoA11yViolations(page);
   await cleanUp(page, tag);
 });
