@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.363.0",
+    version: "0.364.0",
     date: "2026-12-27",
     summary:
       "Eintritte erkennen selbst, was schon erledigt ist, und lassen sich mit Tickets verknüpfen.",
@@ -55,7 +55,7 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.363.0-eintritt.webp",
+            file: "0.364.0-eintritt.webp",
             alt: "Ein Eintritt mit geplantem Paket, Software und Geräten, jeweils mit dem nächsten Schritt",
           },
         ],

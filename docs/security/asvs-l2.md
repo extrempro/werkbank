@@ -751,7 +751,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
-## Nachprüfung vom 27.12.2026 (0.363.0: Eintritte mit Software, Ausgabe und Tickets verknüpft)
+## Nachprüfung vom 27.12.2026 (0.364.0: Eintritte mit Software, Ausgabe und Tickets verknüpft)
 
 Geändert: automatisches Abhaken nach Abgleich und Übergabe, `tasks/{id}/assign`, Vorschläge für Konten und aus der Personalliste, Tickets an Eintritten, `GET /api/inventory/ticket-suggestions` auch für `Lizenzen.Verwaltung` (nur Tickets, die die Person sehen darf). Keine neuen Rechte. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0183_eintritte_verknuepft.py`, dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine laufende Testinstanz und eigene Datenbanken; Entra nachgebaut.
 
