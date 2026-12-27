@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.352.0] – 2026-12-26
+## [0.353.0] – 2026-12-26
 
 ### Hinzugefügt
 
