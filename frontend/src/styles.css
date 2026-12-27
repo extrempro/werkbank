@@ -29867,29 +29867,75 @@ button.net-tile:hover {
   }
 }
 
+/* Freie Fläche wie ein Zeichenbrett: Die Zeichnung liegt darin, cableCamera.ts setzt ihre Lage */
 .cable-scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  background: var(--farbe-grund);
-  scrollbar-gutter: stable;
-  touch-action: pan-x pan-y;
-}
-
-.cable-scroll svg {
-  display: block;
-  max-width: none;
-  height: auto;
-  margin: 0 auto;
+  overflow: hidden;
+  background: radial-gradient(circle, var(--farbe-rand) 1.2px, transparent 1.6px) var(--farbe-grund);
+  cursor: grab;
+  touch-action: pan-y;
   user-select: none;
 }
 
-.cable-scroll[data-zieht] svg {
+.cable-scroll[data-voll] {
+  touch-action: none;
+}
+
+.cable-scroll svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  max-width: none;
+  height: auto;
+}
+
+.cable-scroll[data-zieht] {
   cursor: grabbing;
 }
 
 .cable-scroll:not([data-zieht]) svg[data-zeigt] {
   cursor: pointer;
+}
+
+.cable-hint {
+  position: absolute;
+  z-index: 2;
+  top: 40%;
+  left: 50%;
+  max-width: 80%;
+  padding: var(--abstand-2) var(--abstand-4);
+  border-radius: 8px;
+  background: #14213d;
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.cable-view[data-voll] {
+  --kabel-hoehe: 100%;
+
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  grid-template-rows: minmax(0, 1fr);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 1240px) {
+  .cable-view[data-voll] {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .cable-view[data-voll] .cable-side {
+    max-height: 32vh;
+  }
 }
 
 .cable-foot {
@@ -30176,7 +30222,7 @@ button.net-tile:hover {
   font-size: 1rem;
 }
 
-.cable-side .button-ghost {
+.cable-side > .button-ghost {
   margin: 0 0 var(--abstand-2) calc(-1 * var(--abstand-2));
 }
 

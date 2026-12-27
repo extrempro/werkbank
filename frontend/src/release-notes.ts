@@ -51,7 +51,7 @@ export const RELEASES: readonly Release[] = [
           "Klick auf einen Anschluss oder ein Kabel, und nur dieser Weg leuchtet, auch durch Patchfelder. Klick auf ein Gerät zeigt alle seine Kabel.",
           "Führt der Weg in einen anderen Raum, steht hinter einer gestrichelten Linie das Rack dort, am Handy darunter.",
           "Daneben steht derselbe Weg als Liste. Dort verbindest und trennst du auch.",
-          "„Alles zeigen“ verkleinert die Zeichnung, bis der ganze Raum zu sehen ist. Mit gedrückter Maustaste verschiebst du sie, auch mit der rechten.",
+          "Die Zeichnung ziehst du mit der Maus frei in alle Richtungen, auch mit der rechten Taste. Nach einem Klick hinein zoomt das Mausrad. „Alles zeigen“ holt alles zurück, „Vollbild“ macht sie groß.",
         ],
         images: [
           {

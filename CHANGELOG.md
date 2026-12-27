@@ -8,7 +8,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Hinzugefügt
 
-- **Racks, Raumansicht mit Kabeln:** „Darstellung: Kabel“ auf der Seite eines Raums zeigt die Racks nebeneinander mit allen Kabeln (`GET /api/racks/raum/{id}/kabel`, `racks/cable_view.py`, `CableView.tsx`, `cableLayout.ts`). Anschluss, Kabel oder Gerät wählen hebt den Weg hervor; führt er in einen anderen Raum, steht hinter einem Trenner das Rack dort. Seitenleiste mit Raum, Gerät oder Weg (`CableSide.tsx`), gezeichnete Geräte (`deviceFace.ts`), Zoom mit „Alles zeigen“, Strg und Mausrad und zwei Fingern, Verschieben mit gedrückter Maustaste (`cableZoom.ts`).
+- **Racks, Raumansicht mit Kabeln:** „Darstellung: Kabel“ auf der Seite eines Raums zeigt die Racks nebeneinander mit allen Kabeln (`GET /api/racks/raum/{id}/kabel`, `racks/cable_view.py`, `CableView.tsx`, `cableLayout.ts`). Anschluss, Kabel oder Gerät wählen hebt den Weg hervor; führt er in einen anderen Raum, steht hinter einem Trenner das Rack dort. Seitenleiste mit Raum, Gerät oder Weg (`CableSide.tsx`), gezeichnete Geräte (`deviceFace.ts`), freie Zeichenfläche zum Ziehen und Zoomen mit Maus, Fingern und Tastatur, „Alles zeigen“ und „Vollbild“ (`cableCamera.ts`, `cableGestures.ts`).
 
 ## [0.374.0] – 2026-12-27
 
