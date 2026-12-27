@@ -40,6 +40,31 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.360.0",
+    date: "2026-12-27",
+    summary: "Vor dem Speichern sehen, was ein Rechteprofil wirklich zeigt und erlaubt.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Unter Berechtigungen gibt es im Profil und bei jeder Person den Knopf „Vorschau“. Er zeigt das Menü, wie es mit den gewählten Stufen aussieht, auch wenn du noch nicht gespeichert hast.",
+          "Zu jedem Bereich steht dort, was man darf, was erst mit der nächsten Stufe geht und welche Freigaben noch fehlen. Freigegebene Bereiche stehen mit Namen dabei.",
+          "Du kannst Stufen direkt in der Vorschau ändern. Gespeichert wird erst im Profil oder bei der Person.",
+        ],
+        images: [
+          {
+            file: "0.360.0-rechte-vorschau.webp",
+            alt: "Vorschau eines neuen Profils: links das Menü mit neuen Seiten, rechts das Recht IT-Budget mit der Stufe Lesen und dem Hinweis, was erst mit Bearbeiten geht",
+          },
+        ],
+      },
+      {
+        area: "Konto",
+        entries: ["In der Liste deiner Rechte stehen jetzt auch Software, Netz und Racks & Kabel."],
+      },
+    ],
+  },
+  {
     version: "0.359.0",
     date: "2026-12-27",
     summary: "Netze, Racks und Geräte gehören immer in einen Bereich.",

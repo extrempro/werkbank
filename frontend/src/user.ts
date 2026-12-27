@@ -58,6 +58,29 @@ const RIGHT_AREAS: readonly RightArea[] = [
     ],
   },
   {
+    name: "Software",
+    levels: [
+      ["Verwalten", "Software.Manager", "Software anlegen, ändern und außer Betrieb nehmen"],
+      ["Lesen", "Software.Reader", "Software mit Lizenzen, Verträgen und Nutzern ansehen"],
+    ],
+  },
+  {
+    name: "Netz",
+    levels: [
+      ["Verwalten", "Netz.Admin", "Alle internen Netze pflegen und ihre Bereiche freigeben"],
+      ["Pflegen", "Netz.Editor", "DNS und öffentliche IPs pflegen, interne Netze je Bereich"],
+      ["Lesen", "Netz.Reader", "DNS, öffentliche IPs und interne Netze ansehen"],
+    ],
+  },
+  {
+    name: "Racks & Kabel",
+    levels: [
+      ["Verwalten", "Racks.Admin", "Alle Racks und Geräte pflegen, Modelle und eigene Felder"],
+      ["Pflegen", "Racks.Editor", "Racks und Geräte pflegen, mit Bereichen nur in deinen"],
+      ["Lesen", "Racks.Reader", "Racks, Geräte und Anschlüsse ansehen"],
+    ],
+  },
+  {
     name: "Gerätezuordnung",
     levels: [
       [
@@ -94,14 +117,19 @@ const RIGHT_AREAS: readonly RightArea[] = [
   {
     name: "IT-Monitoring",
     levels: [
-      ["Lesen", "Monitoring.Reader", "Den ganzen Bereich ansehen"],
+      ["System-Admin", "Monitoring.Admin", "Alle Hosts ansehen und die Bereiche pflegen"],
+      ["Je Bereich", "Monitoring.Reader", "Zabbix in den Bereichen, die für dich freigegeben sind"],
       ["Nur Berichte", "Monitoring.Berichte", "Nur die Berichte, ohne Hostdetails"],
     ],
   },
   {
     name: "FortiGate",
     levels: [
-      ["Bearbeiten", "FortiGate.Editor", "Wie Lesen, dazu „Jetzt abrufen“"],
+      [
+        "Bearbeiten",
+        "FortiGate.Editor",
+        "Wie Lesen, dazu abrufen und über Befunde und Regelwerk entscheiden",
+      ],
       ["Lesen", "FortiGate.Reader", "Policies, Adressen und Dienste der Firewalls ansehen"],
     ],
   },
@@ -109,11 +137,15 @@ const RIGHT_AREAS: readonly RightArea[] = [
     name: "NetBird",
     levels: [
       [
-        "Bestätigen",
-        "NetBird.Approver",
-        "Wie Lesen, dazu Änderungen an Gruppen und Policies bestätigen",
+        "System-Admin",
+        "NetBird.Admin",
+        "Alles ansehen, Änderungen bestätigen und die Bereiche pflegen",
       ],
-      ["Lesen", "NetBird.Reader", "Peers, Netze, Dienste und Richtlinien ansehen"],
+      [
+        "Je Bereich",
+        "NetBird.Reader",
+        "Peers, Netze, Dienste und Richtlinien in den Bereichen, die für dich freigegeben sind",
+      ],
     ],
   },
   {

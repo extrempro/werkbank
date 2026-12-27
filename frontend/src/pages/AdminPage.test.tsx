@@ -56,8 +56,16 @@ const OVERVIEW = {
       section: "Finanzen",
       levels: [
         { label: "Kein Zugriff", text: "Der Bereich ist nicht zu sehen." },
-        { label: "Lesen", text: "Du siehst das Budget, änderst aber nichts." },
-        { label: "Bearbeiten", text: "Zusätzlich pflegst du Posten und Rechnungen." },
+        {
+          label: "Lesen",
+          text: "Du siehst das Budget, änderst aber nichts.",
+          roles: ["Budget.Reader"],
+        },
+        {
+          label: "Bearbeiten",
+          text: "Zusätzlich pflegst du Posten und Rechnungen.",
+          roles: ["Budget.Reader", "Budget.Manager"],
+        },
       ],
     },
     {
@@ -65,7 +73,7 @@ const OVERVIEW = {
       name: "IT-Tools",
       hint: "Hinweis",
       section: "Betrieb",
-      levels: [{ label: "Kein Zugriff" }, { label: "Nutzen" }],
+      levels: [{ label: "Kein Zugriff" }, { label: "Nutzen", roles: ["Tools.User"] }],
     },
   ],
   people: [
@@ -160,5 +168,40 @@ describe("Berechtigungen", () => {
       levels: { budget: 2, tools: 1 },
       reasons: { budget: "Vertretung" },
     });
+  });
+
+  it("zeigt die Vorschau einer Person mit Freigaben und übernimmt eine neue Stufe", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        const body = url.endsWith("/grants")
+          ? {}
+          : url === "/api/admin/settings"
+            ? { smtp: {} }
+            : OVERVIEW;
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    render(<AdminPage section="berechtigungen" />);
+    fireEvent.click(await screen.findByRole("link", { name: "Max Muster" }));
+    const detail = await screen.findByRole("region", { name: "Max Muster" });
+    fireEvent.click(within(detail).getAllByRole("button", { name: "Vorschau" })[0]!);
+    const dialog = await screen.findByRole("dialog", { name: "Vorschau: Max Muster" });
+    expect(urls).toContain("/api/admin/permissions/p2/grants");
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Bereich" }), {
+      target: { value: "budget" },
+    });
+    expect(within(dialog).getByText(/Erst mit „Bearbeiten“/)).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Stufe IT-Budget" }), {
+      target: { value: "2" },
+    });
+    expect(within(dialog).getByText(/ungespeicherten Änderungen/)).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // Gewählt, aber noch nicht gespeichert
+    expect(within(detail).getByRole("combobox", { name: "Stufe IT-Budget" })).toHaveValue("2");
+    expect(within(detail).getByRole("button", { name: "Rechte speichern" })).toBeEnabled();
   });
 });

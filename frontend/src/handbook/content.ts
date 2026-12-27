@@ -4993,6 +4993,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "„Personen“: Wähle eine Person, füge Profile hinzu oder entferne sie. Darunter steht je Bereich die Stufe mit ihrer Herkunft: das Profil in seiner Farbe oder ein Punkt für eine Abweichung. „Zurück auf …“ stellt wieder die Stufe aus dem Profil ein. Tippe danach auf „Rechte speichern“.",
                   "„Profile“: Alle Profile mit ihren Stufen auf einen Blick. Ein Klick auf ein Profil öffnet es. Bevor eine Änderung gespeichert wird, siehst du, wer welche Stufe gewinnt oder verliert.",
+                  "„Vorschau“ im Profil oder bei einer Person zeigt das Menü, wie es mit den gewählten Stufen aussieht, auch vor dem Speichern. Wähle links einen Bereich: Rechts steht, was man dort darf, was erst mit der nächsten Stufe geht und ob noch eine Freigabe fehlt. Ein Klick auf eine Seite nennt das Recht, das sie sichtbar macht. Inhalte zeigt die Vorschau nicht, von Projekten und Arbeitsbereichen der Dokumentation nennt sie nur die Zahl.",
                   "Löschst du ein Profil, behalten seine Personen ihre Stufen als Abweichung. Niemand verliert dadurch plötzlich etwas.",
                   "„Wer darf was?“ zeigt je Bereich alle Personen mit Stufe und Herkunft. Der Excel-Export enthält alles für alle Bereiche.",
                   "Kommt ein neuer Bereich dazu, erscheint bei dir eine Aufgabe, ihn in den Profilen einzustellen.",

@@ -8,15 +8,17 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from werkbank.core import profiles as prof
 from werkbank.core.audit import write_audit
 from werkbank.core.avatar import avatar_etags, avatar_url
+from werkbank.core.bulk import MAX_DB_ID
 from werkbank.core.deps import DbDep, SettingsDep, require_recent_login
 from werkbank.core.models import PermissionProfile, User, UserPermissionProfile
+from werkbank.core.permission_grants import Grant, person_grants, profile_grants
 from werkbank.core.permissions import AREA_BY_KEY, AREAS, SECTION_OF, SECTIONS, levels_from_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -25,12 +27,16 @@ from werkbank.core.xlsx import download, table
 router = APIRouter(prefix="/api/admin/permissions")
 
 AdminUser = Annotated[CurrentUser, Depends(require_recent_login(Role.WERKBANK_ADMIN))]
+ProfilePath = Annotated[int, Path(ge=1, le=MAX_DB_ID)]
+ProfileId = Annotated[int, Field(ge=1, le=MAX_DB_ID)]
 
 
 class LevelOut(BaseModel):
     label: str
     # Was die Stufe darf (für die Anzeige unter der Auswahl)
     text: str
+    # Interne Rollen der Stufe: Die Vorschau baut daraus das Menü
+    roles: list[str]
 
 
 class AreaOut(BaseModel):
@@ -160,7 +166,10 @@ def overview(_: AdminUser, db: DbDep, settings: SettingsDep) -> OverviewOut:
                 name=area.name,
                 hint=area.hint,
                 section=SECTION_OF[area.key],
-                levels=[LevelOut(label=level.label, text=level.text) for level in area.levels],
+                levels=[
+                    LevelOut(label=level.label, text=level.text, roles=sorted(level.roles))
+                    for level in area.levels
+                ],
             )
             for area in AREAS
         ],
@@ -246,7 +255,7 @@ def update(
 
 
 class ProfilesIn(BaseModel):
-    profile_ids: list[int] = Field(max_length=50)
+    profile_ids: list[ProfileId] = Field(max_length=50)
 
 
 @router.put("/{user_id}/profiles")
@@ -397,6 +406,65 @@ def add_person(
     return _person(person, None, [])
 
 
+class AreaGrantOut(BaseModel):
+    name: str
+    right: str
+    # Name des Profils, aus dem die Freigabe kommt; leer: direkt an der Person
+    profile: str | None
+    others: bool
+
+
+class GrantOut(BaseModel):
+    # Zahl der Freigaben bzw. Mitgliedschaften; leer: hängt an der Person, nicht am Profil
+    count: int | None
+    # False: noch keine Bereiche angelegt, die Stufe gilt dann ohne Freigaben
+    areas_exist: bool
+    # Freigegebene Bereiche; bei Dokumentation und Projekten leer (nur die Zahl)
+    areas: list[AreaGrantOut]
+    # Nur Tickets: verwaltet mindestens einen Bereich
+    manages: bool
+    # Nur Tickets: Gruppen aus Entra gerade nicht abrufbar
+    groups_missing: bool
+
+
+def _grants_out(grants: dict[str, Grant]) -> dict[str, GrantOut]:
+    return {
+        key: GrantOut(
+            count=grant.count,
+            areas_exist=grant.areas_exist,
+            areas=[
+                AreaGrantOut(
+                    name=area.name, right=area.right, profile=area.profile, others=area.others
+                )
+                for area in grant.areas
+            ],
+            manages=grant.manages,
+            groups_missing=grant.groups_missing,
+        )
+        for key, grant in grants.items()
+    }
+
+
+@router.get("/profiles/grants")
+def new_profile_grants(_: AdminUser, db: DbDep) -> dict[str, GrantOut]:
+    """Freigaben für die Vorschau eines neuen Profils (es hat noch keine)."""
+    return _grants_out(profile_grants(db, None))
+
+
+@router.get("/profiles/{profile_id}/grants")
+def saved_profile_grants(profile_id: ProfilePath, _: AdminUser, db: DbDep) -> dict[str, GrantOut]:
+    """Freigaben für die Vorschau eines gespeicherten Profils."""
+    return _grants_out(profile_grants(db, _get_profile(db, profile_id).id))
+
+
+@router.get("/{user_id}/grants")
+def grants_of_person(
+    user_id: uuid.UUID, _: AdminUser, db: DbDep, settings: SettingsDep
+) -> dict[str, GrantOut]:
+    """Freigaben und Mitgliedschaften einer Person für die Vorschau."""
+    return _grants_out(person_grants(db, settings, _get_person(db, user_id)))
+
+
 class ProfileIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     description: str = Field(default="", max_length=300)
@@ -404,7 +472,7 @@ class ProfileIn(BaseModel):
 
 
 class ProfilePreviewIn(BaseModel):
-    profile_id: int | None = None
+    profile_id: ProfileId | None = None
     levels: dict[str, int] = Field(max_length=len(AREAS))
 
 
@@ -478,7 +546,7 @@ def create_profile(body: ProfileIn, user: AdminUser, db: DbDep, request: Request
 
 @router.put("/profiles/{profile_id}")
 def update_profile(
-    profile_id: int, body: ProfileIn, user: AdminUser, db: DbDep, request: Request
+    profile_id: ProfilePath, body: ProfileIn, user: AdminUser, db: DbDep, request: Request
 ) -> ProfileOut:
     """Profil ändern; wirkt sofort für alle Personen mit diesem Profil."""
     _check_levels(body.levels)
@@ -511,7 +579,9 @@ def update_profile(
 
 
 @router.delete("/profiles/{profile_id}")
-def delete_profile(profile_id: int, user: AdminUser, db: DbDep, request: Request) -> dict[str, int]:
+def delete_profile(
+    profile_id: ProfilePath, user: AdminUser, db: DbDep, request: Request
+) -> dict[str, int]:
     """Profil löschen. Was es den Personen gab, bleibt bei ihnen als Abweichung."""
     profile = _get_profile(db, profile_id)
     name = profile.name

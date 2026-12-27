@@ -14,6 +14,7 @@ import { InfoTip } from "../components/InfoTip";
 import { ShowMore, useShowMore } from "../components/ShowMore";
 import { SplitHandle, useSplit } from "../components/SplitHandle";
 import { LevelInfo, LevelSelect, ProfileBadge, ProfilesView } from "./PermissionProfiles";
+import { PermissionPreview } from "./PermissionPreview";
 import {
   baselineOf,
   groupBySection,
@@ -33,7 +34,7 @@ export interface PermissionArea {
   name: string;
   hint: string;
   section: string;
-  levels: { label: string; text?: string }[];
+  levels: { label: string; text?: string; roles?: readonly string[] }[];
 }
 
 export interface PermissionPerson {
@@ -614,6 +615,7 @@ function PersonDetail({
   const [reasons, setReasons] = useState<Record<string, string>>(savedReasons);
   const [releaseNotes, setReleaseNotes] = useState(person.release_notes !== false);
   const [addProfile, setAddProfile] = useState("");
+  const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ask, dialog] = useConfirm();
   const keys = areas.map((area) => area.key);
@@ -683,12 +685,22 @@ function PersonDetail({
             </p>
           </div>
         </div>
-        <IconButton
-          icon="schliessen"
-          className="case-close"
-          label="Ansicht schließen"
-          onClick={onClose}
-        />
+        <div className="actions perm-head-actions">
+          <button
+            type="button"
+            className="button button-secondary with-icon"
+            onClick={() => setPreview(true)}
+          >
+            <Icon name="vorschau" small />
+            Vorschau
+          </button>
+          <IconButton
+            icon="schliessen"
+            className="case-close"
+            label="Ansicht schließen"
+            onClick={onClose}
+          />
+        </div>
       </div>
       <div className="detail-body">
         {person.is_admin && (
@@ -904,6 +916,14 @@ function PersonDetail({
             <button type="submit" className="button button-primary" disabled={busy || !changed}>
               Rechte speichern
             </button>
+            <button
+              type="button"
+              className="button button-secondary with-icon"
+              onClick={() => setPreview(true)}
+            >
+              <Icon name="vorschau" small />
+              Vorschau
+            </button>
             {changed && (
               <button
                 type="button"
@@ -955,6 +975,19 @@ function PersonDetail({
           </div>
         </form>
       </div>
+      {preview && (
+        <PermissionPreview
+          title={person.display_name}
+          kind="person"
+          admin={person.is_admin}
+          grantsUrl={`${BASE}/${person.id}/grants`}
+          areas={areas}
+          levels={levels}
+          saved={person.levels}
+          onLevel={(key, level) => setLevels({ ...levels, [key]: level })}
+          onClose={() => setPreview(false)}
+        />
+      )}
       {dialog}
     </section>
   );
