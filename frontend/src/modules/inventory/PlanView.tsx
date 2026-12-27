@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { navigate } from "../../router";
 import {
   pointToPlan,
   pointToView,
   rectToView,
+  roomKindText,
   splitRoomName,
   spotInfo,
   workplacePath,
@@ -87,6 +89,9 @@ function styleOf(rect: RoomRect) {
  *
  * Räume mit Ecken zeichnet ein SVG im Knopf; nur ihre Fläche nimmt Klicks an. Eingezeichnet und
  * geändert wird in ``PlanEditor``.
+ *
+ * ``byKind`` färbt nach Art. Technikräume sind zusätzlich schraffiert und tragen ein Symbol, damit
+ * der Unterschied nicht nur an der Farbe hängt.
  */
 export function PlanView({
   floor,
@@ -95,6 +100,7 @@ export function PlanView({
   spots = [],
   numbers = true,
   placing = false,
+  byKind = false,
   label,
   roomText = (room) => roomPlaces(room) || "Keine Arbeitsplätze",
   onSelect,
@@ -110,6 +116,8 @@ export function PlanView({
   numbers?: boolean;
   /** Platzieren: ein Klick in den Grundriss meldet die Stelle über ``onPlace`` */
   placing?: boolean;
+  /** Technikräume von Büros und übrigen Räumen abheben */
+  byKind?: boolean;
   label: string;
   /** Zeile im Info-Fenster eines Raums */
   roomText?: (room: Room) => string;
@@ -117,6 +125,8 @@ export function PlanView({
   onPlace?: (point: { x: number; y: number }) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  // Nur Buchstaben und Ziffern, damit die Kennung in url(#…) gilt
+  const hatchId = useId().replace(/\W/g, "");
   const [openSpot, setOpenSpot] = useState<number | null>(null);
   const [touchTip, setTouchTip] = useState(false);
   const [hoverRoom, setHoverRoom] = useState<number | null>(null);
@@ -247,11 +257,17 @@ export function PlanView({
               inRoom.map((spot) => [spot.x, spot.y * tall] as const),
             )
           : null;
+        const tech = byKind && Boolean(room.kind);
         const selected = room.id === selectedId || highlighted.includes(room.id);
         return (
           <div
             key={room.id}
-            className={["plan-room", selected ? "plan-room-on" : "", shape ? "plan-room-shape" : ""]
+            className={[
+              "plan-room",
+              byKind ? (tech ? "plan-room-tech" : "plan-room-office") : "",
+              selected ? "plan-room-on" : "",
+              shape ? "plan-room-shape" : "",
+            ]
               .filter(Boolean)
               .join(" ")}
             style={styleOf(rect)}
@@ -261,7 +277,7 @@ export function PlanView({
             <button
               type="button"
               className="plan-room-button"
-              aria-label={room.name}
+              aria-label={tech ? `${room.name}, ${roomKindText(room.kind)}` : room.name}
               aria-pressed={selected}
               tabIndex={placing ? -1 : undefined}
               onClick={() => onSelect?.(room)}
@@ -273,6 +289,24 @@ export function PlanView({
                   aria-hidden="true"
                 >
                   <polygon points={shape.map((corner) => corner.join()).join(" ")} />
+                  {tech && (
+                    <>
+                      <pattern
+                        id={`${hatchId}-${room.id}`}
+                        width="0.9"
+                        height="0.9"
+                        patternUnits="userSpaceOnUse"
+                        patternTransform="rotate(45)"
+                      >
+                        <rect width="0.3" height="0.9" className="plan-hatch" />
+                      </pattern>
+                      <polygon
+                        points={shape.map((corner) => corner.join()).join(" ")}
+                        className="plan-hatched"
+                        style={{ fill: `url(#${hatchId}-${room.id})` }}
+                      />
+                    </>
+                  )}
                 </svg>
               )}
               {numbers && (
@@ -290,6 +324,7 @@ export function PlanView({
                       : undefined
                   }
                 >
+                  {tech && <Icon name="rack" small />}
                   {splitRoomName(room.name)?.number ?? room.name}
                 </span>
               )}

@@ -4,6 +4,7 @@ import type { Me } from "../../api";
 import { areasFor } from "../../navigation";
 import { recordVisit, resetNavPrefs, togglePin } from "../../navPrefs";
 import { AccountMenu } from "./AccountMenu";
+import { bestHits } from "./contentHits";
 import { entriesFor, entryQualifier, menuGroups } from "./menuGroups";
 import { MobileNav } from "./MobileNav";
 import { QuickSearch } from "./QuickSearch";
@@ -172,10 +173,10 @@ describe("QuickSearch", () => {
     vi.useFakeTimers();
     const onClose = vi.fn();
     const onNavigate = vi.fn();
-    render(<QuickSearch areas={areas} onClose={onClose} onNavigate={onNavigate} />);
+    render(<QuickSearch areas={areas} roles={[]} onClose={onClose} onNavigate={onNavigate} />);
     const dialog = screen.getByRole("dialog", { name: "Schnellsuche" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
-    const field = screen.getByRole("combobox", { name: "Seite suchen" });
+    const field = screen.getByRole("combobox", { name: "Werkbank durchsuchen" });
     expect(field).toHaveFocus();
     fireEvent.change(field, { target: { value: "ausgaben" } });
     const options = screen.getAllByRole("option");
@@ -196,20 +197,162 @@ describe("QuickSearch", () => {
 
   it("zeigt ohne Eingabe die zuletzt besuchten Seiten und verlinkt die volle Suche", () => {
     resetNavPrefs({ pinned: [], recent: ["/m365/neuerungen", "/budget/import"] });
-    render(<QuickSearch areas={areas} onClose={() => undefined} onNavigate={() => undefined} />);
+    render(
+      <QuickSearch
+        areas={areas}
+        roles={[]}
+        onClose={() => undefined}
+        onNavigate={() => undefined}
+      />,
+    );
     expect(screen.getByText("Zuletzt besucht")).toBeVisible();
     expect(screen.getAllByRole("option").map((option) => option.id)).toHaveLength(1);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "teams" } });
-    expect(screen.getByText("Keine Seite gefunden.")).toBeVisible();
-    expect(screen.getByRole("link", { name: /In allen Einträgen suchen/ })).toHaveAttribute(
+    expect(screen.getByText("Inhalte werden durchsucht …")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Alle Treffer anzeigen/ })).toHaveAttribute(
       "href",
       "/suche?q=teams",
     );
   });
 
+  const hit = (title: string, module = "Dokumentation", kind = "Seite") => ({
+    module,
+    kind,
+    title,
+    subtitle: null,
+    link: `/doku/${encodeURIComponent(title)}`,
+  });
+  const answer = (hits: unknown[], extra: object = {}) =>
+    new Response(JSON.stringify({ query: "", hits, more: [], incomplete: false, ...extra }), {
+      status: 200,
+    });
+  const type = (value: string) =>
+    fireEvent.change(screen.getByRole("combobox"), { target: { value } });
+  const pause = (ms = 250) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it("zeigt unter den Seiten die Treffer aus den Inhalten, die Auswahl bleibt stehen", async () => {
+    vi.useFakeTimers();
+    const search = vi.fn<(url: string) => Promise<Response>>(async () =>
+      answer([hit("Anleitung Rechnungen"), hit("Rechnungen prüfen")]),
+    );
+    vi.stubGlobal("fetch", search);
+    const onNavigate = vi.fn();
+    render(
+      <QuickSearch areas={areas} roles={[]} onClose={() => undefined} onNavigate={onNavigate} />,
+    );
+    type("rechnungen");
+    expect(search).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    await pause();
+    expect(search.mock.calls.map(([url]) => url)).toEqual(["/api/search?q=rechnungen"]);
+    const content = screen.getByRole("group", { name: "Inhalte" });
+    // Treffer, deren Titel mit dem Suchbegriff beginnt, stehen vorn
+    const options = within(content).getAllByRole("option");
+    expect(options[0]).toHaveTextContent("Rechnungen prüfenDokumentation · Seite");
+    expect(options[1]).toHaveTextContent("Anleitung Rechnungen");
+    expect(
+      within(screen.getByRole("group", { name: "Seiten" })).getByRole("option"),
+    ).toHaveAttribute("aria-selected", "true");
+    const field = screen.getByRole("combobox");
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect(options[0]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(field, { key: "Enter" });
+    vi.runAllTimers();
+    expect(onNavigate).toHaveBeenCalledWith(`/doku/${encodeURIComponent("Rechnungen prüfen")}`);
+    vi.useRealTimers();
+  });
+
+  it("sucht erst nach einer Tipp-Pause und immer nur einmal zugleich", async () => {
+    vi.useFakeTimers();
+    const waiting: ((response: Response) => void)[] = [];
+    const search = vi.fn<(url: string) => Promise<Response>>(
+      () => new Promise<Response>((done) => waiting.push(done)),
+    );
+    vi.stubGlobal("fetch", search);
+    render(
+      <QuickSearch
+        areas={areas}
+        roles={[]}
+        onClose={() => undefined}
+        onNavigate={() => undefined}
+      />,
+    );
+    type("x");
+    await pause();
+    expect(search).not.toHaveBeenCalled();
+    type("xa");
+    await pause(100);
+    type("xao");
+    await pause();
+    expect(search).toHaveBeenCalledTimes(1);
+    type("xaom");
+    await pause();
+    type("xaomi");
+    await pause();
+    expect(search).toHaveBeenCalledTimes(1);
+    await act(async () => waiting[0]!(answer([hit("Überholt")])));
+    // Danach nur der neueste Stand, das Überholte erscheint nicht
+    expect(search.mock.calls.map(([url]) => url)).toEqual([
+      "/api/search?q=xao",
+      "/api/search?q=xaomi",
+    ]);
+    expect(screen.queryByText("Überholt")).toBeNull();
+    await act(async () => waiting[1]!(answer([hit("Xaomi")])));
+    expect(screen.getByRole("option", { name: /Xaomi/ })).toBeVisible();
+    vi.useRealTimers();
+  });
+
+  it("sagt, wenn nichts da ist, ein Bereich fehlt oder die Suche scheitert", async () => {
+    vi.useFakeTimers();
+    const replies = [
+      answer([]),
+      answer([hit("Xylo")], { incomplete: true }),
+      new Response("{}", { status: 429 }),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => replies.shift()!),
+    );
+    render(
+      <QuickSearch
+        areas={areas}
+        roles={[]}
+        onClose={() => undefined}
+        onNavigate={() => undefined}
+      />,
+    );
+    type("xylofon");
+    await pause();
+    expect(screen.getByText("Nichts gefunden.")).toBeVisible();
+    type("xylo");
+    await pause();
+    expect(screen.getByRole("option", { name: /Xylo/ })).toBeVisible();
+    expect(screen.getAllByText(/Ein Bereich hat nicht geantwortet/)[0]).toBeVisible();
+    type("xy");
+    await pause();
+    expect(screen.getAllByText(/konnten nicht durchsucht werden/)[0]).toBeVisible();
+    vi.useRealTimers();
+  });
+
+  it("zeigt höchstens drei Treffer je Art und acht insgesamt", () => {
+    const many = ["Seite", "Netz", "Rack"].flatMap((kind) =>
+      Array.from({ length: 5 }, (_, index) => hit(`${kind} ${index}`, "Bereich", kind)),
+    );
+    expect(bestHits(many, "zz").map((entry) => entry.title)).toEqual([
+      "Seite 0",
+      "Seite 1",
+      "Seite 2",
+      "Netz 0",
+      "Netz 1",
+      "Netz 2",
+      "Rack 0",
+      "Rack 1",
+    ]);
+  });
+
   it("schließt mit Esc", () => {
     const onClose = vi.fn();
-    render(<QuickSearch areas={areas} onClose={onClose} onNavigate={() => undefined} />);
+    render(<QuickSearch areas={areas} roles={[]} onClose={onClose} onNavigate={() => undefined} />);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
   });

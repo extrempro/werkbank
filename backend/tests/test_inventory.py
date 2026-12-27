@@ -499,7 +499,9 @@ def test_locations_rooms_and_plan(db: Session) -> None:
     tree = reader.get(f"{BASE}/locations").json()
     floor_brief = tree["cities"][0]["sites"][0]["sections"][0]["floors"][0]
     assert floor_brief["has_plan"] is True
-    assert floor_brief["rooms"] == [{"id": room_id, "name": "1.12 Büro Nord", "description": ""}]
+    assert floor_brief["rooms"] == [
+        {"id": room_id, "name": "1.12 Büro Nord", "description": "", "kind": ""}
+    ]
 
     # Gerät in den Raum stellen: Standort am Gerät, im Verlauf und in der Liste
     device = editor.post(

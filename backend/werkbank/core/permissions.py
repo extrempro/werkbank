@@ -159,8 +159,9 @@ AREAS: tuple[Area, ...] = (
             (
                 "Lesen",
                 [Role.RACKS_READER],
-                "Du siehst Racks mit ihren Räumen, Geräte und Anschlüsse. Ändern kannst du nur, "
-                "was zu Bereichen gehört, die für dich freigegeben sind (gemeinsam mit „Netz“).",
+                "Du siehst Racks, Geräte und Anschlüsse, dazu alle Standorte mit Grundriss, ohne "
+                "Arbeitsplätze und Personen. Ändern kannst du nur, was zu Bereichen gehört, die "
+                "für dich freigegeben sind (gemeinsam mit „Netz“).",
             ),
             (
                 "Pflegen",

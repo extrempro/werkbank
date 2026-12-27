@@ -17,6 +17,43 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Ausgabe: Steht die Person beim Übergeben nicht mehr an der Stelle, lehnt der Server ab (409). Bisher gingen die Geräte still an die Person, die jetzt dort steht.
 - Ausgabe anlegen, übergeben und per Link bestätigen laufen in derselben Reihe wie Personenwechsel.
 
+## [0.372.0] – 2026-12-27
+
+### Geändert
+
+- **Schnellsuche (Strg+K):** zeigt unter den Seiten die ersten Treffer aus den Inhalten (`useContentHits`), ab zwei Zeichen, nach einer Tipp-Pause und mit höchstens einer Anfrage zugleich. „Alle Treffer anzeigen“ führt zur Seite „Suche“.
+
+### Behoben
+
+- „Standorte“ mit „Racks & Kabel“: Räume sind nach dem gezeigten Namen geordnet, Daten und lange Ziffernfolgen gelten nicht als Raumnummer.
+- Knöpfe mit weißer Schrift auf hellem Grund: „Abbrechen“ in der Schnellsuche, „Alle als gelesen“ bei den Benachrichtigungen, „Löschen“ im Verlauf der IT-Tools. Die Klasse `button-quiet` gibt es nicht mehr.
+
+## [0.371.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Globale Suche in den übrigen Bereichen:** Tickets, Verträge, Rechnungen, Partner, Konten, Zuständigkeiten, Ausgaben, Rückgaben, Verleihe, Eintritte, Austritte, Projektaufgaben, Jour fixes, Rack-Modelle, Lizenzverwaltung, gekaufte Lizenzen, Zugangsdaten, IT-Monitoring (Zabbix, NetBird, FortiGate) und Rückmeldungen, jeweils mit den Rechten der Seite.
+- Test `test_search_coverage.py`: Jede Tabelle ist an die Suche angeschlossen oder mit Grund ausgenommen.
+
+### Geändert
+
+- Höchstens zwei Suchen je Person und vier insgesamt laufen zugleich, weitere warten kurz.
+- FortiGate: Verschachtelte Gruppen werden bei der Suche nach einer IP nur einmal geprüft.
+- NetBird: Dienste werden den Bereichen über ganze Adressen zugeordnet.
+
+## [0.370.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **IT-Bestand, Standorte für andere Abteilungen:** „Standorte“ gibt es auch mit „Racks & Kabel“, nur lesend: `GET /api/racks/standorte` und `/api/racks/etage/{id}` mit allen Etagen und Räumen (`racks/plans.py`), ohne Nutzung der Büros, Arbeitsplätze, Personen und Geräte. `/api/inventory` bleibt für sie gesperrt.
+- **Technik und Büro getrennt:** Technikräume im Grundriss grün schraffiert mit Symbol, übrige Räume blau; „Räume zeigen“ für Grundriss, Liste und Baum; eigene Abschnitte in der Raumliste. Am Technikraum stehen seine Racks, die Suche findet Racks.
+- **Globale Suche:** findet Räume auch mit „Racks & Kabel“ ohne Bestand, von Büros nur über die Nummer (`racks/search.py`).
+
+### Geändert
+
+- **Menü im IT-Bestand:** „Standorte“ steht als eigener Punkt oben, die Gruppe „Stellen & Orte“ heißt „Stellen & Plätze“.
+- `GET /api/racks/etage/{id}` nennt alle Räume statt nur Technikräume und antwortet auch ohne Grundriss; `kind_text` und `racks` entfallen.
+
 ## [0.369.0] – 2026-12-27
 
 ### Hinzugefügt

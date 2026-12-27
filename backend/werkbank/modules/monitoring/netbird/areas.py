@@ -235,9 +235,17 @@ def _peer_hosts(peer: Mapping[str, Any]) -> set[str]:
     for key in ("ip", "hostname", "dns_label"):
         value = str(peer.get(key) or "").strip().lower()
         if value:
-            hosts.add(value)
-            hosts.add(value.split(".")[0])
+            hosts |= {value, _short_name(value)}
     return hosts
+
+
+def _short_name(host: str) -> str:
+    """Teil vor dem ersten Punkt; eine IP-Adresse hat keinen Kurznamen und bleibt ganz."""
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return host.split(".")[0]
+    return host
 
 
 def build_scope(
@@ -288,7 +296,7 @@ def build_scope(
 
     def reaches(host: str) -> bool:
         host = host.strip().lower()
-        if host in hosts or host.split(".")[0] in hosts:
+        if host in hosts or _short_name(host) in hosts:
             return True
         try:
             address = ipaddress.ip_address(host)

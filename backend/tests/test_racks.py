@@ -30,6 +30,7 @@ from werkbank.modules.inventory.models import (
     InventoryRoom,
     InventorySection,
     InventorySite,
+    InventoryWorkplace,
 )
 from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.network.models import NetArea, NetHost, NetSubnet
@@ -48,6 +49,7 @@ from werkbank.modules.racks.models import (
     RackStack,
 )
 from werkbank.modules.racks.places import in_the_way, top_units, used_units
+from werkbank.modules.racks.plans import NO_NUMBER, open_name
 
 READER = ["Racks.Reader"]
 EDITOR = ["Racks.Reader", "Racks.Editor"]
@@ -294,6 +296,7 @@ def test_who_may_what(world: World) -> None:
     world.login([*STOCK, "Netz.Reader", "Netz.Editor", "Netz.Admin"], "rack-fremd")
     floor = f"/etage/{world.floor}"
     plans: list[tuple[str, str, Any]] = [("get", floor, None), ("get", f"{floor}/plan", None)]
+    plans.append(("get", "/standorte", None))
     for method, path, body in writes + manage + reads + plans:
         world.send(method, path, body, 403)
     world.db.expire_all()
@@ -726,26 +729,104 @@ def test_models(world: World) -> None:
     assert world.send("get", f"/geraete/{device}")["device"]["units"] == 2
 
 
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("2.14", "2.14"),
+        ("2.14 - Geheim", "2.14"),
+        ("2.21 -Geheim", "2.21"),
+        ("2.16 Geheim", "2.16"),
+        ("2.17 (Geheim)", "2.17"),
+        ("2.18 / Geheim", "2.18"),
+        ("A2.19 - Geheim", "A2.19"),
+        ("U.02", "U.02"),
+        ("16a", "16a"),
+        ("2.20 - 1. Geheim", "2.20"),
+        ("2.23, Geheim", "2.23"),
+        ("2.24 \u2013 „Geheim“", "2.24"),
+        ("R. 205 - Geheim", "205"),
+        ("Geheim 2.22 \u2013 Geheim", "2.22"),
+        ("Geheim", NO_NUMBER),
+        ("2Geheim", NO_NUMBER),
+        ("Geheim-Xy-907", "907"),
+        ("Geheim-9.06", "9.06"),
+        ("9.09_Geheim", "9.09"),
+        ("Tel 0123-456789", NO_NUMBER),
+        ("Geheim 24.12.1980", NO_NUMBER),
+        ("1.2.14", "1.2.14"),
+    ],
+)
+def test_open_name_shows_only_the_number(name: str, shown: str) -> None:
+    assert open_name(name) == shown
+
+
 @pytest.mark.db
-def test_floor_plan_without_people(world: World) -> None:
-    world.login(READER)
-    world.send("get", f"/etage/{world.floor}", None, 404)
-    plan = InventoryFloorPlan(floor_id=world.floor, content_type="image/png", data=b"bild")
-    plan.etag, plan.width, plan.height = "e", 10, 10
-    world.db.add(plan)
-    other = InventoryFloor(
-        section_id=world.db.get_one(InventoryFloor, world.floor).section_id, name="1. OG"
-    )
-    world.db.add(other)
-    world.db.commit()
-    seen = world.send("get", f"/etage/{world.floor}")
-    # Nur Technikräume, das Büro nicht
-    assert [room["name"] for room in seen["rooms"]] == ["Server", "Verteiler"]
-    assert "Büro" not in str(seen) and "people" not in str(seen)
-    assert world.send("get", f"/etage/{world.floor}/plan") == b"bild"
-    # Etagen ohne Technikraum gehen diesen Bereich nichts an
-    world.send("get", f"/etage/{other.id}", None, 404)
-    world.send("get", f"/etage/{other.id}/plan", None, 404)
+def test_locations_without_stock(world: World) -> None:
+    db = world.db
+    section = db.get_one(InventoryFloor, world.floor).section_id
+    upper = InventoryFloor(section_id=section, name="1. OG")
+    db.add(upper)
+    db.flush()
+    place = {"x": 1, "y": 1, "w": 9, "h": 9}
+    # Nutzung in der Beschreibung oder noch im Namen
+    mixed = InventoryRoom(floor_id=upper.id, name="1.02 - Geheimlager", **place)
+    db.add(mixed)
+    # Die Reihenfolge folgt dem gezeigten Namen, nicht dem ganzen
+    db.add(InventoryRoom(floor_id=upper.id, name="AA Geheim 1.09", **place))
+    office = db.get_one(InventoryRoom, world.rooms["Büro"])
+    office.description = "Geheimbüro"
+    db.get_one(InventoryRoom, world.rooms["Server"]).description = "Haupttechnik"
+    db.flush()
+    workplace = InventoryWorkplace(number=f"{PREFIX}AP", room_id=office.id, spot_x=50, spot_y=50)
+    db.add(workplace)
+    db.commit()
+    workplace_id = workplace.id
+    try:
+        world.login(READER)
+        tree = world.send("get", "/standorte")
+        [city] = [entry for entry in tree["cities"] if entry["name"] == PREFIX]
+        floors = {f["id"]: f for f in city["sites"][0]["sections"][0]["floors"]}
+        rooms = {r["name"]: r for r in floors[world.floor]["rooms"]}
+        assert rooms["Raum ohne Nummer"] == {
+            "id": office.id,
+            "name": "Raum ohne Nummer",
+            "description": "",
+            "kind": "",
+        }
+        assert rooms["Server"]["description"] == "Haupttechnik"
+        assert rooms["Server"]["kind"] == "serverraum"
+        assert [room["name"] for room in floors[upper.id]["rooms"]] == ["1.02", "1.09"]
+
+        # Ohne Grundriss bleibt die Etage als Liste
+        seen = world.send("get", f"/etage/{world.floor}")
+        assert seen["plan"] is None and seen["city"] == PREFIX
+        names = [room["name"] for room in seen["rooms"]]
+        assert names == ["Raum ohne Nummer", "Server", "Verteiler"]
+        world.send("get", f"/etage/{world.floor}/plan", None, 404)
+        world.send("get", "/etage/2147483647", None, 404)
+
+        # Auch Etagen ohne Technikraum, samt Bild
+        plan = InventoryFloorPlan(floor_id=upper.id, content_type="image/png", data=b"bild")
+        plan.etag, plan.width, plan.height = "e", 10, 10
+        db.add(plan)
+        db.commit()
+        above = world.send("get", f"/etage/{upper.id}")
+        assert [room["name"] for room in above["rooms"]] == ["1.02", "1.09"]
+        assert above["plan"]["url"] == f"/api/racks/etage/{upper.id}/plan?v=e"
+        assert world.send("get", f"/etage/{upper.id}/plan") == b"bild"
+
+        # Nichts aus dem Bestand, in keiner der Antworten
+        text = f"{tree}{seen}{above}"
+        for word in ("Geheim", "people", "workplaces", "hardware", f"{PREFIX}AP"):
+            assert word not in text
+        # Der Bestand selbst bleibt zu
+        for path in ("locations", f"floors/{upper.id}", f"floors/{upper.id}/plan"):
+            world.send("get", f"/api/inventory/{path}", None, 403)
+        world.send("post", f"/api/inventory/floors/{upper.id}/rooms", {"name": "X", **place}, 403)
+    finally:
+        db.rollback()
+        db.execute(delete(InventoryWorkplace).where(InventoryWorkplace.id == workplace_id))
+        db.commit()
 
 
 @pytest.mark.db
