@@ -140,7 +140,7 @@ export function NotificationBell({ path }: { path: string }) {
         <div className="bell-head">
           <h2 id={headingId}>Benachrichtigungen</h2>
           {unread > 0 && (
-            <button type="button" className="button button-quiet" onClick={onAllRead}>
+            <button type="button" className="button button-secondary" onClick={onAllRead}>
               Alle als gelesen
             </button>
           )}

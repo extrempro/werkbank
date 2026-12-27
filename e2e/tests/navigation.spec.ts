@@ -246,7 +246,7 @@ test("Schnellsuche findet Seiten nach Name, Gruppe und Bereich", async ({
   }
   const dialog = page.getByRole("dialog", { name: "Schnellsuche" });
   await expect(dialog).toBeVisible();
-  const field = dialog.getByRole("combobox", { name: "Seite suchen" });
+  const field = dialog.getByRole("combobox", { name: "Werkbank durchsuchen" });
   await expect(field).toBeFocused();
   await field.fill("rechnung");
   const hit = dialog.getByRole("option", { name: /Rechnungen/ });
@@ -255,10 +255,10 @@ test("Schnellsuche findet Seiten nach Name, Gruppe und Bereich", async ({
   await expect(hit).toHaveAttribute("aria-selected", "true");
   // Nur Seiten mit Recht: Budget-Import gibt es für Leser nicht.
   await field.fill("import");
-  await expect(dialog.getByRole("option")).toHaveCount(0);
-  await expect(dialog.getByText("Keine Seite gefunden.")).toBeVisible();
+  await expect(dialog.getByRole("group", { name: "Seiten" })).toHaveCount(0);
+  await expect(dialog.getByText("Inhalte werden durchsucht …")).toBeHidden();
   await expect(
-    dialog.getByRole("link", { name: /In allen Einträgen suchen/ }),
+    dialog.getByRole("link", { name: /Alle Treffer anzeigen/ }),
   ).toHaveAttribute("href", "/suche?q=import");
   await expectNoA11yViolations(page);
   await field.fill("nachrichtencenter");
@@ -279,7 +279,7 @@ test("Schnellsuche findet Seiten nach Name, Gruppe und Bereich", async ({
     await expect(dialog).toBeHidden();
     return;
   }
-  const trigger = page.getByRole("button", { name: /Seite suchen/ });
+  const trigger = page.getByRole("button", { name: /Werkbank durchsuchen/ });
   await trigger.click();
   await expect(dialog).toBeVisible();
   // Ohne Eingabe stehen die zuletzt besuchten Seiten da.
@@ -316,7 +316,9 @@ test("IT-Bestand: „Verwaltung“ sammelt, was Netz und Racks gemeinsam betriff
     await menu.getByRole("button", { name: "Verwaltung" }).click();
   }
   for (const name of ["Rack-Modelle", "Import und Export"]) {
-    await expect(menu.getByRole("link", { name: itemName(name) })).toBeVisible();
+    await expect(
+      menu.getByRole("link", { name: itemName(name) }),
+    ).toBeVisible();
   }
   await areas.click();
   // Die Adresse ist die alte, damit Lesezeichen weiter gelten

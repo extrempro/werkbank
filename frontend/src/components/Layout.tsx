@@ -1048,7 +1048,7 @@ export function Layout({ me }: LayoutProps) {
             onClick={() => setSearchOpen(true)}
           >
             <Icon name="suche" />
-            <span className="header-search-text">Seite suchen</span>
+            <span className="header-search-text">Werkbank durchsuchen</span>
             <kbd aria-hidden="true">{shortcutLabel()}</kbd>
           </button>
           <div className="user">
@@ -1151,7 +1151,9 @@ export function Layout({ me }: LayoutProps) {
           tasksOpen={tasksOpen}
           extraFor={(area, navigateTo) => ticketBarFor(area, "sheet", navigateTo)}
         />
-        {searchOpen && <QuickSearch areas={areas} onClose={closeSearch} onNavigate={go} />}
+        {searchOpen && (
+          <QuickSearch areas={areas} roles={me.roles} onClose={closeSearch} onNavigate={go} />
+        )}
         {tasksOpen && <TasksSheet tasks={tasks} onClose={closeTasks} />}
         {feedbackOpen && (
           <FeedbackDialog

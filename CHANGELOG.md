@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.372.0] – 2026-12-27
+
+### Geändert
+
+- **Schnellsuche (Strg+K):** zeigt unter den Seiten die ersten Treffer aus den Inhalten (`useContentHits`), ab zwei Zeichen, nach einer Tipp-Pause und mit höchstens einer Anfrage zugleich. „Alle Treffer anzeigen“ führt zur Seite „Suche“.
+
+### Behoben
+
+- Knöpfe mit weißer Schrift auf hellem Grund: „Abbrechen“ in der Schnellsuche, „Alle als gelesen“ bei den Benachrichtigungen, „Löschen“ im Verlauf der IT-Tools. Die Klasse `button-quiet` gibt es nicht mehr.
+
 ## [0.371.0] – 2026-12-27
 
 ### Hinzugefügt
