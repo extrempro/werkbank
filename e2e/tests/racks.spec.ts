@@ -1238,6 +1238,34 @@ test("Racks ordnen: mit Pfeilen und Ziehen, gilt im Raum, in der Übersicht und 
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
+  // Inzwischen hat jemand anderes geordnet: Nach der Meldung hilft erneutes Öffnen
+  await page.getByRole("button", { name: "Racks ordnen" }).click();
+  const seen = (await (
+    await page.request.get(`/api/racks/raum/${room.id}`)
+  ).json()) as { racks: { rack: Named }[] };
+  const before = seen.racks.map((entry) => entry.rack.id);
+  await page.request.put(`/api/racks/raum/${room.id}/reihenfolge`, {
+    data: { rack_ids: [before[2], before[1], before[0]], before },
+    headers,
+  });
+  await dialog.getByRole("button", { name: `Rack ${b} nach rechts` }).click();
+  await dialog.getByRole("button", { name: "Reihenfolge speichern" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "inzwischen geändert. Öffne „Racks ordnen“ noch einmal.",
+  );
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await confirmDialog(page, "Verwerfen");
+  await expect(heads).toHaveText([`Rack ${c}`, `Rack ${a}`, `Rack ${b}`]);
+  await page.getByRole("button", { name: "Racks ordnen" }).click();
+  await expect(tiles).toContainText([c, a, b]);
+  for (const name of [b, b, a]) {
+    await dialog
+      .getByRole("button", { name: `Rack ${name} nach links` })
+      .click();
+  }
+  await dialog.getByRole("button", { name: "Reihenfolge speichern" }).click();
+  await expect(heads).toHaveText(ordered);
+
   // Andere Person, nur lesen: dieselbe Reihenfolge, auch in der Übersicht, aber kein Ordnen
   await loginAs(page, ["Racks.Reader"], "Lea Liest");
   await page.goto(`/bestand/racks/raum/${room.id}`);

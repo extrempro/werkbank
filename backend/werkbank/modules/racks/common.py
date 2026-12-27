@@ -5,8 +5,11 @@ internen Netzen (network/areas.py), bei jeder Anfrage und jedem Eintrag neu gepr
 Freigaben sind dieselben; ob sie hier wirken, entscheidet das Recht „Racks & Kabel“.
 """
 
+import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Annotated, Any
+from unicodedata import combining
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import AfterValidator, BaseModel, Field
@@ -73,6 +76,8 @@ def he_text(value: float) -> str:
     """„12“ oder „12,5“"""
     return str(he_number(value)).replace(".", ",")
 
+
+DIGITS = re.compile(r"([0-9]+)")
 
 ROOM_KINDS: dict[str, str] = {"serverraum": "Serverraum", "verteiler": "Etagenverteiler"}
 
@@ -184,9 +189,18 @@ def room_refs(db: Session) -> dict[int, RoomRef]:
     }
 
 
-def row_order(rack: Rack) -> tuple[bool, int, str, int]:
+def _name_order(name: str) -> list[str | int]:
+    """Wie in den Listen im Browser: „R-2“ vor „R-10“, „Ä“ bei „A“."""
+    text = "".join(
+        char for char in unicodedata.normalize("NFKD", name.casefold()) if not combining(char)
+    )
+    # Abwechselnd Text und Zahl, darum immer vergleichbar
+    return [int(part) if odd % 2 else part for odd, part in enumerate(DIGITS.split(text))]
+
+
+def row_order(rack: Rack) -> tuple[bool, int, list[str | int], int]:
     """Reihenfolge der Racks eines Raums, von links nach rechts; überall dieselbe."""
-    return rack.position is None, rack.position or 0, rack.name.lower(), rack.id
+    return rack.position is None, rack.position or 0, _name_order(rack.name), rack.id
 
 
 # --- Namen ------------------------------------------------------------------------------------

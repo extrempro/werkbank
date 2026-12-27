@@ -107,11 +107,14 @@ export function RackOrderDialog({
   room,
   racks,
   onSaved,
+  onFailed,
   onCancel,
 }: {
   room: number;
   racks: readonly Rack[];
   onSaved: () => void;
+  /** Meist hat inzwischen jemand anderes geordnet: Die Seite lädt neu, bevor der Dialog aufgeht */
+  onFailed: () => void;
   onCancel: () => void;
 }) {
   // Stand beim Öffnen: Lädt die Seite dahinter neu, merkt der Server den Unterschied
@@ -152,7 +155,8 @@ export function RackOrderDialog({
     say(id, next);
   };
   const save = () => {
-    if (!dirty) {
+    // Ohne festen Platz gilt noch der Name; auch die gezeigte Folge lässt sich so festhalten
+    if (!dirty && racks.every((rack) => rack.position !== null)) {
       onCancel();
       return;
     }
@@ -166,6 +170,7 @@ export function RackOrderDialog({
       (problem: unknown) => {
         setFailure(errorText(problem, "Die Reihenfolge ließ sich nicht speichern."));
         setBusy(false);
+        onFailed();
       },
     );
   };

@@ -54,11 +54,16 @@ def test_order_is_the_same_everywhere(world: World) -> None:  # noqa: F811
     after = {row.id: row.updated_at for row in world.db.scalars(select(Rack))}
     assert after[b] == before[b] and after[a] > before[a]
     entry = world.db.scalars(select(AuditLog).where(AuditLog.action == "racks.geordnet")).all()[-1]
-    assert entry.details is not None and entry.details["reihenfolge"] == [
+    assert entry.details is not None and entry.details["nachher"] == [
         f"{c}: C",
         f"{b}: B",
         f"{a}: A",
     ]
+    assert entry.details["vorher"] == [f"{a}: A", f"{b}: B", f"{c}: C"]
+    # Dieselbe Reihenfolge noch einmal: nichts geändert, nichts im Protokoll
+    order(world, [c, b, a], [c, b, a])
+    later = select(AuditLog.id).where(AuditLog.id > entry.id, AuditLog.action == "racks.geordnet")
+    assert world.db.scalars(later).all() == []
 
 
 def test_new_and_moved_racks_go_to_the_end(world: World) -> None:  # noqa: F811
@@ -78,6 +83,18 @@ def test_new_and_moved_racks_go_to_the_end(world: World) -> None:  # noqa: F811
     # Zurück: der alte Platz zählt nicht mehr
     world.send("put", f"/rack/{b}", {**move, "room_id": world.rooms["Server"]})
     assert names(world) == ["M", "A", "N"]
+
+
+def test_names_count_until_someone_orders(world: World) -> None:  # noqa: F811
+    world.login(EDITOR)
+    ids = {name: world.rack(name) for name in ("R-10", "z", "R-2", "Ä", "b", "7")}
+    sorted_names = ["7", "Ä", "b", "R-2", "R-10", "z"]
+    assert names(world) == sorted_names
+    # Auch unverändert gespeichert steht die Reihenfolge fest: Neue kommen ans Ende
+    same = [ids[name] for name in sorted_names]
+    order(world, same, same)
+    world.rack("a")
+    assert names(world) == [*sorted_names, "a"]
 
 
 def test_only_who_maintains_every_rack(world: World) -> None:  # noqa: F811
@@ -115,7 +132,7 @@ def test_stale_or_wrong_lists(world: World) -> None:  # noqa: F811
     order(world, [c, a, b], [a, b, c], 409)
     for wrong in ([a, b], [a, b, b], [a, b, c, far], [a, b, c, c], [a, b, 2_000_000_000]):
         order(world, wrong, [b, a, c], 422)
-    for broken in ([], [0, 1], ["x"], None):
+    for broken in ([], [*range(1, 202)], [0, 1], ["x"], None):
         order(world, broken, [b, a, c], 422)  # type: ignore[arg-type]
     body = {"rack_ids": [a], "before": [a]}
     world.send("put", f"/raum/{world.rooms['Büro']}/reihenfolge", body, 404)

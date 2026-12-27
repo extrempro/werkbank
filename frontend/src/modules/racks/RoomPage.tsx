@@ -439,6 +439,7 @@ export function RoomPage({ id }: { id: number }) {
         <RackOrderDialog
           room={id}
           racks={data.racks.map((entry) => entry.rack)}
+          onFailed={reload}
           onCancel={close}
           onSaved={() => {
             close();

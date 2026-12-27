@@ -207,6 +207,10 @@ class RoomViewOut(BaseModel):
     runs: list[RunOut]
 
 
+# So viele Racks je Raum lassen sich ordnen: Solange das läuft, warten andere Änderungen an Racks
+ORDER_MAX = 200
+
+
 def _may_order(access: NetAccess, rows: list[Rack]) -> bool:
     """Ordnen verschiebt alle Racks des Raums, also auch die fremder Bereiche."""
     return all(access.may_edit(row.area_id) for row in rows)
@@ -256,7 +260,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
         )
         == 1,
         can_create=labels.access.any,
-        can_order=len(rows) > 1 and _may_order(labels.access, rows),
+        can_order=1 < len(rows) <= ORDER_MAX and _may_order(labels.access, rows),
         runs=[
             run
             for run in list_of(db, user)
@@ -469,8 +473,8 @@ def delete_rack(request: Request, rack_id: DbId, user: Reader, db: DbDep) -> dic
 class OrderIn(BaseModel):
     """Alle Racks des Raums von links nach rechts, dazu die Reihenfolge, die zu sehen war."""
 
-    rack_ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
-    before: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
+    rack_ids: list[DbId] = Field(min_length=1, max_length=ORDER_MAX)
+    before: list[DbId] = Field(min_length=1, max_length=ORDER_MAX)
 
 
 ORDER_CHANGED = (
@@ -507,6 +511,8 @@ def order_racks(
         raise conflict(ORDER_CHANGED)
     if sorted(body.rack_ids) != sorted(old):
         raise invalid("Bitte jedes Rack des Raums genau einmal angeben.")
+    if [row.position for row in rows] == list(range(1, len(rows) + 1)) and body.rack_ids == old:
+        return {"id": room_id}
     by_id = {row.id: row for row in rows}
     for place, rack_id in enumerate(body.rack_ids, start=1):
         row = by_id[rack_id]
@@ -523,7 +529,8 @@ def order_racks(
             log(db, user, row, {"Platz im Raum": str(was)}, {"Platz im Raum": str(place)})
     details = {
         "raum": room.name,
-        "reihenfolge": [f"{rack_id}: {by_id[rack_id].name}" for rack_id in body.rack_ids],
+        "vorher": [f"{rack_id}: {by_id[rack_id].name}" for rack_id in old],
+        "nachher": [f"{rack_id}: {by_id[rack_id].name}" for rack_id in body.rack_ids],
     }
     audit(db, user, request_ip(request), "racks.geordnet", "raum", room_id, details)
     db.commit()

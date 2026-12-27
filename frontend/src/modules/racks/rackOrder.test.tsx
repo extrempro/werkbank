@@ -33,7 +33,7 @@ const rack = (id: number, name: string, more: Partial<Rack> = {}): Rack => ({
   updated_by_oid: null,
   ...more,
 });
-const racks = [rack(1, "A"), rack(2, "B"), rack(3, "C")];
+const racks = ["A", "B", "C"].map((name, index) => rack(index + 1, name, { position: index + 1 }));
 
 describe("Reihenfolge", () => {
   it("rückt ein Rack und bleibt am Rand stehen", () => {
@@ -61,13 +61,14 @@ describe("Reihenfolge", () => {
 describe("Racks ordnen", () => {
   const answer = vi.fn<(body: unknown) => Response>();
   const onSaved = vi.fn();
+  const onFailed = vi.fn();
   const onCancel = vi.fn();
   const names = () =>
     within(screen.getByRole("list"))
       .getAllByRole("listitem")
       .map((item) => item.querySelector(".rack-order-name")?.textContent);
-  const show = () =>
-    render(<RackOrderDialog room={5} racks={racks} onSaved={onSaved} onCancel={onCancel} />);
+  const show = (shown = racks) =>
+    render(<RackOrderDialog room={5} racks={shown} {...{ onSaved, onFailed, onCancel }} />);
   const tile = (name: string) => screen.getByText(name).closest("li") as HTMLElement;
   const button = (name: string) => screen.getByRole("button", { name });
 
@@ -116,6 +117,14 @@ describe("Racks ordnen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Inzwischen geändert.");
     expect(names()).toEqual(["A", "C", "B"]);
     expect(onSaved).not.toHaveBeenCalled();
+    expect(onFailed).toHaveBeenCalledOnce();
+  });
+
+  it("hält die Folge nach Namen fest, solange ein Rack keinen Platz hat", async () => {
+    show([rack(1, "A", { position: 1 }), rack(2, "B")]);
+    fireEvent.click(button("Reihenfolge speichern"));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(answer).toHaveBeenCalledWith({ rack_ids: [1, 2], before: [1, 2] });
   });
 
   const over = (target: () => HTMLElement | null) =>
