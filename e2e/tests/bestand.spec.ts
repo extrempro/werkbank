@@ -505,6 +505,13 @@ test("IT-Bestand: Grundriss mit Raumnummern und anklickbaren Arbeitsplätzen", a
   await tapAt(8, 93);
   await editor.getByRole("button", { name: "Raum schließen" }).click();
   await expect(editor.getByLabel(/Nummer oder Name/)).toHaveValue("2.03");
+  await expect(
+    editor.getByRole("button", { name: "Raum anlegen" }),
+  ).toBeInViewport({ ratio: 1 });
+  await editor
+    .getByRole("group", { name: "Art des Raums" })
+    .getByRole("button", { name: "Etagenverteiler" })
+    .click();
   await expectNoA11yViolations(page);
   await editor.getByRole("button", { name: "Raum anlegen" }).click();
   await expect(editor.getByLabel("Raum", { exact: true })).toHaveValue(/\d+/);
@@ -523,7 +530,10 @@ test("IT-Bestand: Grundriss mit Raumnummern und anklickbaren Arbeitsplätzen", a
   await expect.poll(cornersOf).toBe(4);
   await editor.getByRole("button", { name: "Fertig" }).click();
   await expect(editor).toHaveCount(0);
-  const slanted = plan.getByRole("button", { name: "2.03", exact: true });
+  const slanted = plan.getByRole("button", {
+    name: "2.03, Etagenverteiler",
+    exact: true,
+  });
   await slanted.click();
   await expect(page).toHaveURL(/\/raum\/\d+/);
   await expectNoA11yViolations(page);

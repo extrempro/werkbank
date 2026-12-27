@@ -2939,10 +2939,10 @@ export const AREAS: readonly Area[] = [
                   "Liegt der Grundriss quer oder auf dem Kopf, wählst du dort unter „Ausrichtung des Grundrisses“, wie er gedreht wird: 90° nach rechts, auf den Kopf oder 90° nach links. Räume und Plätze drehen mit, die Namen bleiben waagerecht. Das Bild selbst ändert sich nicht, „Wie hochgeladen“ stellt es zurück.",
                   "Tippe auf „Räume bearbeiten“. Der Grundriss öffnet sich über den ganzen Bildschirm. Mit zwei Fingern, dem Trackpad oder „+“ und „−“ zoomst du heran.",
                   "Für gerade Räume wählst du „Rechteck“ und tippst zwei gegenüberliegende Ecken an oder ziehst es auf. Für schräge oder verwinkelte Räume wählst du „Ecken“, tippst sie der Reihe nach an und dann auf „Raum schließen“.",
-                  "Prüf die vorgeschlagene Nummer, trag auf Wunsch die Nutzung ein und tippe auf „Raum anlegen“.",
+                  "Prüf die vorgeschlagene Nummer und wähl die „Art des Raums“: „Raum“ für Büros und alles Übrige, „Serverraum“ oder „Etagenverteiler“, wenn dort Racks stehen sollen. Trag auf Wunsch die Nutzung ein und tippe auf „Raum anlegen“.",
                   "Zum Ändern wählst du unter „Auswählen“ erst den Raum. Dann ziehst du ihn oder seine Punkte. Genauer geht es mit den Feinschritten oder Pfeiltasten, auch für eine einzelne Ecke. „Ecken einzeln ändern“ macht aus einem Rechteck einen Raum mit freien Ecken; tippst oder ziehst du einen kleinen Punkt in der Mitte einer Seite, entsteht eine neue Ecke.",
                   "Tippe auf „Fertig“.",
-                  "Ist es ein Serverraum oder Etagenverteiler? Dann wähl den Raum neben dem Grundriss, stell „Art des Raums“ ein und speichere. Erst danach lassen sich dort Racks anlegen. Solange ein Rack darin steht, bleibt der Raum so gekennzeichnet.",
+                  "Die Art änderst du später am Raum: Wähl ihn neben dem Grundriss, stell „Art des Raums“ um und speichere. Racks lassen sich nur in einem Serverraum oder Etagenverteiler anlegen. Solange ein Rack darin steht, bleibt der Raum so gekennzeichnet.",
                 ],
               },
               {
