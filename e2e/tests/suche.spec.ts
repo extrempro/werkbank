@@ -167,6 +167,37 @@ test("Suche findet Partner und Verträge, je nach Recht", async ({
   await context.close();
 });
 
+test("Schnellsuche zeigt Treffer aus den Inhalten, Enter öffnet sie", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === "handy",
+    "Strg+K gibt es nur mit Tastatur",
+  );
+  const word = `Mirabelle${Date.now()}`;
+  await loginAs(page, ["Evergreen.Editor"], "Ina IT");
+  const created = await page.request.post("/api/evergreen/entries", {
+    data: { title: `${word} in Teams` },
+    headers: { Origin: ORIGIN },
+  });
+  expect(created.status()).toBe(201);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Werkbank durchsuchen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Schnellsuche" });
+  // Tippen wie von Hand, auch über die Antwort zu einem früheren Stand hinweg
+  await dialog.getByRole("combobox").pressSequentially(word, { delay: 40 });
+  const content = dialog.getByRole("group", { name: "Inhalte" });
+  const hit = content.getByRole("option", { name: `${word} in Teams` });
+  await expect(hit).toHaveAttribute("aria-selected", "true");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("heading", { name: `${word} in Teams` }).first(),
+  ).toBeVisible();
+});
+
 test("Suchfeld in der Kopfzeile führt über die Schnellsuche zur Suche", async ({
   page,
 }, testInfo) => {
@@ -176,8 +207,8 @@ test("Suchfeld in der Kopfzeile führt über die Schnellsuche zur Suche", async 
   );
   await loginAs(page, ["Config.Reader"], "Lea Leser");
   await page.goto("/");
-  await page.getByRole("button", { name: "Seite suchen" }).click();
-  const field = page.getByRole("combobox", { name: "Seite suchen" });
+  await page.getByRole("button", { name: "Werkbank durchsuchen" }).click();
+  const field = page.getByRole("combobox", { name: "Werkbank durchsuchen" });
   await field.fill("gibtesnicht");
   // Keine Seite heißt so: Enter sucht in allen Einträgen.
   await field.press("Enter");

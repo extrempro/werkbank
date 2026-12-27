@@ -751,6 +751,19 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.372.0: Schnellsuche mit Inhalten, Räume mit „Racks & Kabel“)
+
+Geändert: Die Schnellsuche zeigt Treffer der Schnittstelle `GET /api/search`; keine neuen Endpunkte und Rechte, keine Migration. Berührte sicherheitskritische Pfade: nur Versionsangaben. Zugleich nachgeprüft: Räume in der Suche und unter „Standorte“ mit „Racks & Kabel“ ohne IT-Bestand (0.370.0). Geprüft durch einen unabhängigen Prüfer, der nur die Adresse der laufenden Testinstanz, die Test-Anmeldung, die Vorgabe und den Code kannte.
+
+| # | Geprüft | Stand |
+|---|---|---|
+| P463 | „Standorte“ ordnet Räume nach dem Namen, der gezeigt wird (V8.2). | ✅ `test_locations_without_stock` |
+| P464 | Als Raumnummer gilt nur, was wie eine aussieht; Daten und lange Ziffernfolgen nicht (V8.2). | ✅ `test_open_name_shows_only_the_number` |
+
+**Bewusst so:** Bis zu zwei Buchstaben vor der Nummer bleiben sichtbar („U.02“, „A2.19“), auch wenn jemand dort ein Kürzel einträgt.
+
+**Ohne Fund geprüft:** 36 Suchbegriffe, auch Nummer mit geratener Nutzung, Teilwörter und Platzhalter: Die Suche verrät Nutzung, Beschreibung und Personen eines Büros weder über Treffer noch über Zahl, `more` oder Laufzeit (2.000 Räume); rund 370 lesende Schnittstellen mit elf Rollenkombinationen; 21 Schreibversuche abgelehnt; HTML und Skripte in Titeln erscheinen im Browser als Text; schnelles Tippen löst höchstens eine Anfrage zugleich aus; nach dem Abmelden bleiben keine Treffer. **Nicht geprüft:** Inhalt der Grundriss-Bilder, Import aus NetBox, andere Browser als Chromium.
+
 ## Nachprüfung vom 27.12.2026 (0.371.0: globale Suche in den übrigen Bereichen)
 
 Geändert: Die Suche durchsucht auch Tickets, Verträge, Rechnungen, Partner, Konten, Zuständigkeiten, Ausgaben, Rückgaben, Verleihe, Eintritte, Austritte, Projektaufgaben, Jour fixes, Rack-Modelle, Lizenzverwaltung, gekaufte Lizenzen, Zugangsdaten (nur Angaben, keine Geheimnisse), IT-Monitoring und Rückmeldungen. Keine Migration, keine neuen Endpunkte und Rechte. Berührte sicherheitskritische Pfade: `main.py` (Anbieter der Suche angemeldet), `monitoring/netbird/areas.py` (Vergleich von Hostnamen und Adressen), Versionsangaben. Geprüft durch einen unabhängigen Prüfer, der nur die Adresse der laufenden Testinstanz, die Test-Anmeldung, die Liste der Funktionen und den Code kannte.
