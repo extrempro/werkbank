@@ -20,11 +20,12 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.audit import write_audit
-from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.locks import named_lock
 from werkbank.core.models import User
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser
+from werkbank.core.uploads import receive_file
 from werkbank.modules.budget.models import BudgetPartner
 from werkbank.modules.projects.evidence import (
     EML,
@@ -51,7 +52,7 @@ from werkbank.modules.software.common import (
     single_line,
     unprocessable,
 )
-from werkbank.modules.software.models import SoftwareEvidence
+from werkbank.modules.software.models import Software, SoftwareEvidence
 
 router = APIRouter(prefix="/api/software")
 
@@ -220,30 +221,9 @@ def _audit(
     )
 
 
-async def _read_body(request: Request) -> bytes:
-    limit = FILE_MAX_MB * 1024 * 1024
-    too_large = HTTPException(
-        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-        detail=f"Die Datei ist größer als {FILE_MAX_MB} MB.",
-    )
-    allow_body(request, limit)
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > limit:
-        raise too_large
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > limit:
-            raise too_large
-        chunks.append(chunk)
-    data = b"".join(chunks)
+def _type_of(data: bytes, filename: str) -> str:
     if not data:
         raise unprocessable("Die Datei ist leer.")
-    return data
-
-
-def _type_of(data: bytes, filename: str) -> str:
     content_type = detect_type(data, filename)
     if content_type is None:
         raise HTTPException(
@@ -268,20 +248,29 @@ async def analyze_evidence(
     request: Request, software_id: SoftwareId, user: Manager, db: DbDep
 ) -> AnalyzeOut:
     """Erkennt die Art der Datei und liest bei Mails Betreff und Datum; speichert nichts."""
-    load_software(db, software_id)
     filename = _filename(request)
-    data = await _read_body(request)
-    content_type = _type_of(data, filename)
-    title, day = "", None
-    if content_type == EML:
-        title, raw_day = mail_title_and_date(data)
-        day = date.fromisoformat(raw_day) if raw_day else None
-    return AnalyzeOut(
-        content_type=content_type,
-        preview=preview_kind(content_type),
-        kind="mail" if content_type in (EML, MSG) else None,
-        title=title,
-        happened_on=day,
+
+    def analyze(_: object, data: bytes) -> AnalyzeOut:
+        content_type = _type_of(data, filename)
+        title, day = "", None
+        if content_type == EML:
+            title, raw_day = mail_title_and_date(data)
+            day = date.fromisoformat(raw_day) if raw_day else None
+        return AnalyzeOut(
+            content_type=content_type,
+            preview=preview_kind(content_type),
+            kind="mail" if content_type in (EML, MSG) else None,
+            title=title,
+            happened_on=day,
+        )
+
+    return await receive_file(
+        request,
+        db,
+        user,
+        load=lambda: load_software(db, software_id),
+        save=analyze,
+        max_bytes=FILE_MAX_MB * 1024 * 1024,
     )
 
 
@@ -289,7 +278,6 @@ async def analyze_evidence(
 async def upload_evidence(
     request: Request, software_id: SoftwareId, user: Manager, db: DbDep, settings: SettingsDep
 ) -> list[EvidenceOut]:
-    row = load_software(db, software_id)
     raw = request.headers.get("x-nachweis", "")
     if not raw or len(raw) > HEADER_MAX:
         raise unprocessable("Angaben fehlen.")
@@ -297,51 +285,62 @@ async def upload_evidence(
         body = EvidenceIn.model_validate(json.loads(unquote(raw)))
     except (ValueError, ValidationError) as exc:
         raise unprocessable("Die Angaben zum Nachweis sind unvollständig.") from exc
-    _check_partner(db, body.partner_id)
-    count = (
-        db.scalar(
-            select(func.count())
-            .select_from(SoftwareEvidence)
-            .where(SoftwareEvidence.software_id == row.id)
-        )
-        or 0
-    )
-    if count >= EVIDENCE_MAX:
-        raise unprocessable(f"Eine Software hat höchstens {EVIDENCE_MAX} Nachweise.")
     filename = _filename(request)
-    data = await _read_body(request)
-    content_type = _type_of(data, filename)
-    key = store_evidence(evidence_dir(settings), data)
-    entry = SoftwareEvidence(
-        software_id=row.id,
-        kind=body.kind,
-        title=body.title,
-        happened_on=body.happened_on,
-        partner_id=body.partner_id,
-        note=body.note,
-        filename=clean_name(filename, content_type),
-        key=key,
-        size=len(data),
-        content_type=content_type,
-        created_by=user.user_id,
-        created_by_name=user.display_name[:256],
+
+    def load() -> Software:
+        # Mit dem Löschen und anderen Uploads nacheinander
+        named_lock(db, f"nachweise-software-{software_id}")
+        row = load_software(db, software_id)
+        _check_partner(db, body.partner_id)
+        count = (
+            db.scalar(
+                select(func.count())
+                .select_from(SoftwareEvidence)
+                .where(SoftwareEvidence.software_id == row.id)
+            )
+            or 0
+        )
+        if count >= EVIDENCE_MAX:
+            raise unprocessable(f"Eine Software hat höchstens {EVIDENCE_MAX} Nachweise.")
+        return row
+
+    def save(row: Software, data: bytes) -> list[EvidenceOut]:
+        content_type = _type_of(data, filename)
+        key = store_evidence(evidence_dir(settings), data)
+        entry = SoftwareEvidence(
+            software_id=row.id,
+            kind=body.kind,
+            title=body.title,
+            happened_on=body.happened_on,
+            partner_id=body.partner_id,
+            note=body.note,
+            filename=clean_name(filename, content_type),
+            key=key,
+            size=len(data),
+            content_type=content_type,
+            created_by=user.user_id,
+            created_by_name=user.display_name[:256],
+        )
+        db.add(entry)
+        db.flush()
+        _audit(
+            db,
+            request,
+            user,
+            "nachweis_hochgeladen",
+            row.id,
+            {"nachweis": entry.id, "art": body.kind, "typ": content_type, "groesse": len(data)},
+        )
+        try:
+            db.commit()
+        except Exception:
+            remove_evidence(evidence_dir(settings), key)
+            raise
+        return _out(db, _list(db, row.id))
+
+    return await receive_file(
+        request, db, user, load=load, save=save, max_bytes=FILE_MAX_MB * 1024 * 1024
     )
-    db.add(entry)
-    db.flush()
-    _audit(
-        db,
-        request,
-        user,
-        "nachweis_hochgeladen",
-        row.id,
-        {"nachweis": entry.id, "art": body.kind, "typ": content_type, "groesse": len(data)},
-    )
-    try:
-        db.commit()
-    except Exception:
-        remove_evidence(evidence_dir(settings), key)
-        raise
-    return _out(db, _list(db, row.id))
 
 
 @router.put("/{software_id}/evidence/{evidence_id}")

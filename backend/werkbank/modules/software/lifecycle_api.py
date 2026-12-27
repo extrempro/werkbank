@@ -20,6 +20,7 @@ from werkbank.config import Settings
 from werkbank.core.app_settings import warn_days
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import CurrentUserDep, DbDep, SettingsDep
+from werkbank.core.locks import named_lock
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.projects.access import visible_projects
@@ -562,6 +563,8 @@ def delete_software(
     from werkbank.modules.projects.evidence import remove_evidence
     from werkbank.modules.software.evidence_api import evidence_dir
 
+    # Laufende Uploads abwarten, sonst bliebe ihre Datei ohne Software liegen
+    named_lock(db, f"nachweise-software-{software_id}")
     row = load_software(db, software_id)
     blockers = delete_blockers(db, row, user)
     if blockers:

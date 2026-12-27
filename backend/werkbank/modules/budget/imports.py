@@ -19,11 +19,11 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
-from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.models import User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.uploads import receive_file
 from werkbank.modules.budget.contracts import net_from_gross
 from werkbank.modules.budget.documents import clean_name
 from werkbank.modules.budget.excel_import import SheetError, account_key, parse_sheet
@@ -480,87 +480,86 @@ async def upload(request: Request, user: Manager, db: DbDep) -> ImportOut:
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="Nur Excel-Dateien (.xlsx).",
         )
-    too_large = HTTPException(
-        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-        detail=f"Die Datei ist größer als {FILE_MAX_BYTES // (1024 * 1024)} MB.",
+
+    def save(_: None, data: bytes) -> ImportOut:
+        try:
+            parsed = parse_sheet(read_first_sheet(data))
+        except (XlsxError, SheetError) as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
+            ) from error
+        if not parsed.rows:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="In der Datei steht keine Zeile mit einem Betrag.",
+            )
+        if len(parsed.rows) > ROWS_MAX:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Die Datei hat mehr als {ROWS_MAX} Zeilen.",
+            )
+        settings = load_settings(db)
+        year = parsed.year or fiscal_year_of(now_utc().date(), settings.start_month)
+        # Eigene Entwürfe ersetzen und alte Entwürfe aller wegräumen
+        db.execute(
+            delete(BudgetImport).where(
+                BudgetImport.status == STATUS_DRAFT,
+                (BudgetImport.created_by == user.user_id)
+                | (BudgetImport.created_at < now_utc() - timedelta(days=1)),
+            )
+        )
+        name = (
+            clean_name(request.headers.get("x-dateiname", "")).removesuffix(".pdf") or "Import.xlsx"
+        )
+        if not name.lower().endswith(".xlsx"):
+            name = f"{name}.xlsx"
+        row = BudgetImport(
+            file_name=name[:200],
+            year=year,
+            tax_rate_bp=1900,
+            status=STATUS_DRAFT,
+            accounts=[
+                {
+                    "number": account.number,
+                    "name": account.name,
+                    "budget_cents": account.budget_cents,
+                }
+                for account in parsed.accounts
+            ],
+            partners={},
+            skipped_rows=parsed.skipped,
+            created_by=user.user_id,
+        )
+        db.add(row)
+        db.flush()
+        rows = [
+            BudgetImportRow(
+                import_id=row.id,
+                row_number=entry.row_number,
+                invoice_date=entry.invoice_date,
+                number=entry.number,
+                internal_number=entry.internal_number,
+                firm=entry.firm,
+                description=entry.description,
+                gross_cents=entry.gross_cents,
+                account_number=entry.account_number,
+                yearly=entry.yearly,
+                hints=list(entry.hints),
+                status=ROW_OPEN,
+            )
+            for entry in parsed.rows
+        ]
+        _year_hints(rows, year, settings.start_month)
+        db.add_all(rows)
+        _audit(
+            db, request, user, "hochgeladen", row.id, {"datei": row.file_name, "zeilen": len(rows)}
+        )
+        db.commit()
+        return detail_out(db, row)
+
+    return await receive_file(
+        request, db, user, load=lambda: None, save=save, max_bytes=FILE_MAX_BYTES
     )
-    allow_body(request, FILE_MAX_BYTES)
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > FILE_MAX_BYTES:
-        raise too_large
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > FILE_MAX_BYTES:
-            raise too_large
-        chunks.append(chunk)
-    try:
-        parsed = parse_sheet(read_first_sheet(b"".join(chunks)))
-    except (XlsxError, SheetError) as error:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
-        ) from error
-    if not parsed.rows:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="In der Datei steht keine Zeile mit einem Betrag.",
-        )
-    if len(parsed.rows) > ROWS_MAX:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Die Datei hat mehr als {ROWS_MAX} Zeilen.",
-        )
-    settings = load_settings(db)
-    year = parsed.year or fiscal_year_of(now_utc().date(), settings.start_month)
-    # Eigene Entwürfe ersetzen und alte Entwürfe aller wegräumen
-    db.execute(
-        delete(BudgetImport).where(
-            BudgetImport.status == STATUS_DRAFT,
-            (BudgetImport.created_by == user.user_id)
-            | (BudgetImport.created_at < now_utc() - timedelta(days=1)),
-        )
-    )
-    name = clean_name(request.headers.get("x-dateiname", "")).removesuffix(".pdf") or "Import.xlsx"
-    if not name.lower().endswith(".xlsx"):
-        name = f"{name}.xlsx"
-    row = BudgetImport(
-        file_name=name[:200],
-        year=year,
-        tax_rate_bp=1900,
-        status=STATUS_DRAFT,
-        accounts=[
-            {"number": account.number, "name": account.name, "budget_cents": account.budget_cents}
-            for account in parsed.accounts
-        ],
-        partners={},
-        skipped_rows=parsed.skipped,
-        created_by=user.user_id,
-    )
-    db.add(row)
-    db.flush()
-    rows = [
-        BudgetImportRow(
-            import_id=row.id,
-            row_number=entry.row_number,
-            invoice_date=entry.invoice_date,
-            number=entry.number,
-            internal_number=entry.internal_number,
-            firm=entry.firm,
-            description=entry.description,
-            gross_cents=entry.gross_cents,
-            account_number=entry.account_number,
-            yearly=entry.yearly,
-            hints=list(entry.hints),
-            status=ROW_OPEN,
-        )
-        for entry in parsed.rows
-    ]
-    _year_hints(rows, year, settings.start_month)
-    db.add_all(rows)
-    _audit(db, request, user, "hochgeladen", row.id, {"datei": row.file_name, "zeilen": len(rows)})
-    db.commit()
-    return detail_out(db, row)
 
 
 @router.get("/{import_id}")

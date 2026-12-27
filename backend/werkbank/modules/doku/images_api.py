@@ -4,18 +4,18 @@ Ein Bild hat keine eigenen Rechte: Ansehen darf es, wer die Seite lesen darf, zu
 Die Seite steht deshalb in jeder Adresse; passt sie nicht zum Bild, gibt es 404.
 """
 
-import asyncio
 import uuid
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
-from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
-from werkbank.core.bodylimit import allow_body
+from werkbank.core.blobs import blob_response
 from werkbank.core.branding import ImageError
-from werkbank.core.deps import DbDep, SettingsDep, get_current_user
+from werkbank.core.deps import DbDep
+from werkbank.core.uploads import receive_file
 from werkbank.modules.doku.access import (
     AccessDep,
     DokuAccess,
@@ -29,9 +29,6 @@ from werkbank.modules.doku.models import DokuImage, DokuPage
 
 router = APIRouter(prefix="/api/doku")
 
-# So lange darf das Hochladen eines Bilds dauern
-UPLOAD_SECONDS = 60
-
 
 class ImageOut(BaseModel):
     id: uuid.UUID
@@ -43,19 +40,6 @@ class CopyIn(BaseModel):
     # Seite, auf der das Bild kopiert wurde (steht in der Zwischenablage)
     page_id: uuid.UUID
     image_id: uuid.UUID
-
-
-async def _body(request: Request) -> bytes:
-    """Liest nie mehr als die Höchstgröße in den Speicher, auch ohne ehrliche Längenangabe."""
-    allow_body(request, MAX_BYTES)
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > MAX_BYTES:
-            raise HTTPException(
-                status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="Das Bild ist zu groß."
-            )
-    return bytes(data)
 
 
 def _editable(db: Session, access: DokuAccess, page_id: uuid.UUID) -> DokuPage:
@@ -88,30 +72,25 @@ def _add(db: Session, access: DokuAccess, page: DokuPage, data: bytes, action: s
 
 
 @router.post("/pages/{page_id}/images", status_code=status.HTTP_201_CREATED)
-async def upload_image(
-    request: Request, page_id: PageId, access: AccessDep, db: DbDep, settings: SettingsDep
-) -> ImageOut:
+async def upload_image(request: Request, page_id: PageId, access: AccessDep, db: DbDep) -> ImageOut:
     """Der Inhalt der Anfrage ist das Bild selbst. Rechte vor und nach dem Lesen geprüft."""
 
-    def check() -> None:
-        _editable(db, access, page_id)
-        # Datenbankverbindung zurückgeben: Wie lange das Hochladen dauert, bestimmt der Browser
-        db.close()
+    def load() -> tuple[DokuAccess, DokuPage]:
+        fresh = get_access(access.user, db)
+        return fresh, _editable(db, fresh, page_id)
 
-    def save(data: bytes) -> ImageOut:
-        # Sitzung, Rechte und Sperre können sich während des Hochladens geändert haben
-        fresh = get_access(get_current_user(request, settings, db), db)
-        return _add(db, fresh, _editable(db, fresh, page_id), data, "bild_hochgeladen")
+    def save(found: tuple[DokuAccess, DokuPage], data: bytes) -> ImageOut:
+        return _add(db, *found, data, "bild_hochgeladen")
 
-    await run_in_threadpool(check)
-    try:
-        async with asyncio.timeout(UPLOAD_SECONDS):
-            data = await _body(request)
-    except TimeoutError as error:
-        raise HTTPException(
-            status_code=status.HTTP_408_REQUEST_TIMEOUT, detail="Das Hochladen dauert zu lange."
-        ) from error
-    return await run_in_threadpool(save, data)
+    return await receive_file(
+        request,
+        db,
+        access.user,
+        load=load,
+        save=save,
+        max_bytes=MAX_BYTES,
+        too_large="Das Bild ist zu groß.",
+    )
 
 
 @router.post("/pages/{page_id}/images/copy")
@@ -139,14 +118,14 @@ def copy_image(page_id: PageId, body: CopyIn, access: AccessDep, db: DbDep) -> I
 @router.get("/pages/{page_id}/images/{image_id}")
 def read_image(page_id: PageId, image_id: uuid.UUID, access: AccessDep, db: DbDep) -> Response:
     page, _ = visible_page(db, access, page_id)
-    image = db.get(DokuImage, image_id)
-    if image is None or image.page_id != page.id:
+    here = (DokuImage.id == image_id, DokuImage.page_id == page.id)
+    content_type = db.scalar(select(DokuImage.content_type).where(*here))
+    if content_type is None:
         raise not_found("Bild")
-    data, content_type = image.data, image.content_type
-    # Vor dem Senden: Bei langsamer Verbindung hielte die Antwort sonst die Datenbankverbindung
-    db.close()
-    return Response(
-        content=data,
+    return blob_response(
+        db,
+        DokuImage.data,
+        *here,
         media_type=content_type,
         headers={
             # Nicht im Browser ablegen: Rechte können sich ändern

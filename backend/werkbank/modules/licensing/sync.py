@@ -137,3 +137,7 @@ def sync_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
     # Abweichungen fortschreiben (seit wann sie bestehen), damit die Glocke nur Neues meldet
     record_seen(db, now_utc())
     db.commit()
+    # Spät importiert: Die Eintritte hängen selbst an der Lizenzverwaltung
+    from werkbank.modules.inventory.entry_links import recognise_after
+
+    recognise_after(db)
