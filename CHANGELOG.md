@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Dokumentation
+
+- Sicherheitsnachweis: Funde zu „Dateien annehmen und senden“ (0.364.1) ausführlich beschrieben (`docs/security/asvs-l2.md`).
+
 ## [0.374.0] – 2026-12-27
 
 ### Hinzugefügt

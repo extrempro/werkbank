@@ -910,7 +910,17 @@ Geändert: automatisches Abhaken nach Abgleich und Übergabe, `tasks/{id}/assign
 
 Geändert: Alle Endpunkte zum Hochladen nutzen einen gemeinsamen Ablauf (`core/uploads.py`): Rechte prüfen, Datei lesen, Sitzung, Rollen und Rechte am Objekt noch einmal prüfen, speichern. Feste Grenzen je Upload für Größe und Dauer, je Person für die Zahl gleichzeitiger Uploads und für alle zusammen für den Speicher (V2.4, V5.2, V15.2). Zählen, Ersetzen und Löschen je Objekt nacheinander (`named_lock`, V15.4). Bilder aus der Datenbank werden stückweise gesendet (`core/blobs.py`). Berührte sicherheitskritische Pfade: `core/deps.py`, `core/security_events.py`, `modules/doku/images_api.py`, dazu die Versionsangaben. Keine Migration, keine neuen Rechte, keine neuen Daten über Personen.
 
-Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz, danach nachgebessert und mit seinen Skripten wiederholt. Tests: `test_uploads_slow.py`, `test_doku_bilder.py`. Die ausführliche Beschreibung folgt nach dem Ausrollen.
+Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz, danach nachgebessert und mit seinen Skripten wiederholt. Tests: `test_uploads_slow.py`, `test_doku_bilder.py`.
+
+Nachgetragen nach dem Ausrollen. Alle Funde waren vor dem Merge von 0.364.1 behoben:
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P465 | Beim Hochladen und Laden von Dateien blieb eine Datenbankverbindung belegt, solange die Übertragung lief. Ein angemeldetes Konto mit wenigen, sehr langsamen Übertragungen konnte so alle Verbindungen belegen und die Werkbank für alle anhalten (V2.4, V15.2). | hoch | ✅ behoben: Die Verbindung geht vor dem Lesen und vor dem Senden zurück (`receive_file`, `DbDep`), feste Höchstdauer je Upload, danach 408; `test_slow_transfers_hold_no_connection`, `test_database_session_ends_before_the_response_is_sent` |
+| P466 | Viele große Übertragungen zugleich, hinein wie hinaus, lagen vollständig im Speicher und konnten den Dienst überlasten (V5.2, V15.2). | mittel | ✅ behoben: höchstens drei Uploads je Person und 200 MB für alle zusammen, weitere warten bis zu 60 Sekunden, dann 429; Bilder aus der Datenbank in Stücken von 256 KB; `test_uploads_wait_for_a_free_slot`, `test_large_images_are_sent_in_pieces`. Angriff wiederholt, der Speicher bleibt unter 500 MB |
+| P467 | Gleichzeitige Uploads an dasselbe Objekt überschritten die Höchstzahl der Dateien (V2.3, V15.4). | niedrig | ✅ behoben: Zählen und Speichern je Objekt nacheinander (`named_lock`). Angriff wiederholt, die Höchstzahl gilt genau |
+| P468 | Gleichzeitiges Ersetzen und gescheiterte Uploads ließen Dateien ohne Eintrag auf dem Datenträger zurück oder endeten mit einem Serverfehler (V15.4, V16.5). | niedrig | ✅ behoben: Ersetzen und Löschen je Objekt nacheinander, nach einem Fehler wird aufgeräumt; `test_parallel_plans_replace_each_other`, `test_parallel_and_failed_uploads_leave_nothing_behind` |
+| P469 | Brach der Browser ein Hochladen ab, stand eine lange Fehlermeldung im Protokoll; so ließ es sich füllen (V16.5). | niedrig | ✅ behoben: Abbruch gilt als Fehler der Anfrage (400). Angriff wiederholt, kein Eintrag mehr |
 
 **Ohne Fund geprüft:** 13 Datei-Endpunkte je Rolle, ohne Anmeldung, mit fremder Herkunft und an fremden Objekten; Abmelden, Rollenentzug und Löschen des Objekts während des Hochladens; falsche, fehlende und zu große Längenangaben, kaputtes Chunked-Encoding; Typ am Inhalt; Fehler ohne Interna. **Nicht geprüft:** Live-Bearbeitung der Doku nur im Code gelesen, Verhalten des Reverse Proxy, Inhalt der Excel- und CSV-Dateien nur an den Grenzen.
 
