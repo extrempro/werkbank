@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.379.0",
+    version: "0.380.0",
     date: "2026-12-27",
     summary:
       "Racks und ihre Kabel siehst du jetzt auch in 3D, auf Wunsch mehrere Räume nebeneinander.",
@@ -55,7 +55,7 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.379.0-kabel-3d.webp",
+            file: "0.380.0-kabel-3d.webp",
             alt: "Vier Racks eines Serverraums in 3D, ein Weg vom Switch leuchtet über die Trasse bis zum Rack im Etagenverteiler hinter einer blauen Wand, daneben der Weg als Liste",
             caption: "Der Weg eines Anschlusses in 3D",
           },

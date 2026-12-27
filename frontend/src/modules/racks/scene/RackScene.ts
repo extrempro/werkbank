@@ -472,10 +472,4 @@ export class RackScene {
     }
     return spot ? { device: spot.device.id } : null;
   }
-
-  /** Aufwand des letzten Bilds, zum Prüfen der Höchstzahl an Racks */
-  get cost() {
-    const { calls, triangles } = this.renderer.info.render;
-    return { calls, triangles };
-  }
 }

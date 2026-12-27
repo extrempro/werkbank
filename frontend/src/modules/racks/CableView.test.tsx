@@ -550,7 +550,7 @@ describe("Kabel in 3D", () => {
     // Neben der Zeichnung steht der Weg wie sonst auch
     expect(await screen.findByText(/^Weg von SW-1, Anschluss 1 bis PF-2/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "von hinten" })).toBeNull();
-    expect(screen.getByRole("link", { name: /^PF-2/ })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: /^PF-2/ })).toHaveAttribute(
       "href",
       expect.stringContaining("ansicht=3d"),
     );
