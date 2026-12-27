@@ -145,6 +145,8 @@ class Rights:
             from werkbank.modules.doku.live_racks import may_see
 
             return may_see(self.user, kind)
+        if kind == "softwarekarte":
+            return self.software
         if kind in ("laufwerk", "team", "zustaendigkeiten"):
             # Zuständigkeiten sieht nur die IT (wie im IT-Bestand)
             return self.inventory or self.software
@@ -883,6 +885,8 @@ class LiveOut:
     device: dict[str, Any] | None = None
     rack: dict[str, Any] | None = None
     subnet: dict[str, Any] | None = None
+    # Softwarekarte (live_software.py)
+    software: dict[str, Any] | None = None
     note: str = ""
     # Alle Treffer; `rows` zeigt höchstens LIVE_ROWS davon
     total: int = 0
@@ -929,6 +933,10 @@ def live_data(rights: Rights, attrs: dict[str, Any], lookup: PersonLookup) -> Li
             "netz": live_racks.live_subnet,
         }
         return show[kind](rights, attrs)
+    if kind == "softwarekarte":
+        from werkbank.modules.doku.live_software import live_software
+
+        return live_software(rights, attrs)
     return _live_contracts(rights, attrs)
 
 
@@ -1079,7 +1087,7 @@ def _live_project(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
     )
 
 
-def _days_text(days: int) -> str:
+def days_text(days: int) -> str:
     return {0: "heute", 1: "morgen"}.get(days, f"in {days} Tagen")
 
 
@@ -1108,7 +1116,7 @@ def _live_contracts(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
             {
                 "number": f"{deadline:%d.%m.%Y}",
                 "title": contract.title,
-                "status": _days_text((deadline - today).days),
+                "status": days_text((deadline - today).days),
                 "date": deadline.isoformat(),
                 "days": (deadline - today).days,
                 "who": partner,
@@ -1378,8 +1386,9 @@ def live_options(rights: Rights) -> dict[str, Any]:
             key=lambda entry: str(entry["name"]).casefold(),
         )
     from werkbank.modules.doku.live_racks import live_choices
+    from werkbank.modules.doku.live_software import software_choices
 
-    return {**result, **live_choices(rights)}
+    return {**result, **live_choices(rights), "software": software_choices(rights)}
 
 
 # --- Rückverweise --------------------------------------------------------------------------
@@ -1390,9 +1399,9 @@ def referencing_pages(
 ) -> list[uuid.UUID]:
     """Seiten (nicht im Papierkorb), die auf das Objekt verweisen; ein Projekt auch über den
     Live-Baustein „Projektstand“, ein Eintrag der Zuständigkeiten (auch über seine Software)
-    über den Live-Baustein „Zuständigkeiten“, aber nur mit `with_responsibilities` (sonst
-    verriete die Liste Personen ohne Recht, ob es einen Eintrag gibt). Rechte prüft der
-    Aufrufer."""
+    über den Live-Baustein „Ansprechpartner“, aber nur mit `with_responsibilities` (sonst
+    verriete die Liste Personen ohne Recht, ob es einen Eintrag gibt), eine Software auch über
+    die „Softwarekarte“. Rechte prüft der Aufrufer."""
     from werkbank.modules.doku.models import DokuPage
 
     if kind not in RESOLVERS or not valid_ref_id(ref_id):
@@ -1447,6 +1456,18 @@ def referencing_pages(
             ),
         )
     if kind == "software":
+        live = (
+            '$.** ? (@.type == "liveBlock" && @.attrs.kind == "softwarekarte"'
+            " && @.attrs.software == $n)"
+        )
+        cond = or_(
+            cond,
+            func.jsonb_path_exists(
+                DokuPage.content,
+                cast(literal(live), JSONPATH),
+                literal({"n": int(ref_id)}, type_=JSONB),
+            ),
+        )
         # Eine Software zählt auch die Verweise auf ihre Bestandteile mit
         from werkbank.modules.software.models import SoftwareComponent
 

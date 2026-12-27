@@ -1825,7 +1825,7 @@ test("Doku: Verweis auf einen DNS-Eintrag, Live-Baustein „DNS-Zone“ und Rüc
   await editor.delete(`/api/netz/zones/${zoneId}`, { headers: HEADERS });
 });
 
-test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“ und „Netz“", async ({
+test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“, „Netz“ und „Softwarekarte“", async ({
   page,
   browser,
 }, testInfo) => {
@@ -1839,6 +1839,7 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“ und „Netz“"
       ["Reader", "Editor", "Admin"].map((level) => `${area}.${level}`),
     ),
   ];
+  roles.push("Software.Reader", "Software.Manager");
   await loginAs(page, [...roles, "Bestand.Reader", "Bestand.Editor"], s.editor);
   await cleanUp(page, tag);
   const floor = await ownRoom(page, tag);
@@ -1897,6 +1898,8 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“ und „Netz“"
       kind: name === "gateway" ? "gateway" : "vergeben",
     });
   }
+  const program = `Programm ${stamp}`;
+  const software = await create("/api/software", { name: program });
   const pageId = (
     (await (
       await page.request.post("/api/doku/pages", {
@@ -1962,10 +1965,19 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“ und „Netz“"
   await expect(net).toContainText("12 frei");
   await expect(net.getByRole("link", { name: "backup" })).toBeVisible();
   await expect(net.getByRole("link", { name: "gateway" })).toHaveCount(0);
+
+  const programCard = await insert("Softwarekarte", (form) =>
+    pickChoice(form, "Software", program),
+  );
+  await expect(programCard).toContainText(program);
+  await expect(programCard).toContainText("in Betrieb");
+  await expect(
+    programCard.getByRole("link", { name: "Software öffnen" }),
+  ).toHaveAttribute("href", `/bestand/software/${software}`);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
-  // Ohne Rechte in „Racks & Kabel“ und „Netz“ bleibt nur der Hinweis
+  // Ohne Rechte in „Racks & Kabel“, „Netz“ und „Software“ bleibt nur der Hinweis
   await expect
     .poll(
       async () =>
@@ -1974,15 +1986,17 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“ und „Netz“"
         ).split('"liveBlock"').length - 1,
       { timeout: 15_000 },
     )
-    .toBe(3);
+    .toBe(4);
   await loginAs(page, ["Doku.Nutzer"], s.editor);
   await page.goto(`/doku/seite/${pageId}`);
   await expect(
     page.getByText("Du hast keine Rechte für diesen Bereich."),
-  ).toHaveCount(3);
+  ).toHaveCount(4);
+  await expect(page.getByText(program)).toHaveCount(0);
   await expect(page.getByText("backup", { exact: true })).toHaveCount(0);
 
   await loginAs(page, roles, s.editor);
   await page.request.delete(`/api/netz/netze/${subnet}`, { headers: HEADERS });
+  await page.request.delete(`/api/software/${software}`, { headers: HEADERS });
   await cleanUp(page, tag);
 });

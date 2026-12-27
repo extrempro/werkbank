@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { CopyButton } from "../../components/CopyButton";
 import { Link } from "../../components/Link";
 import { rowLink } from "../../components/rowLink";
@@ -12,7 +12,7 @@ import type {
   LiveSide,
   LiveSubnetData,
 } from "./api";
-import { day, LiveEmpty, LiveTable, localDate } from "./LiveParts";
+import { day, Fact, LiveEmpty, LiveTable, localDate } from "./LiveParts";
 
 /* Live-Bausteine aus „Racks & Kabel“ und „Netz“: Gerätekarte, Rackansicht, Netz. */
 
@@ -22,15 +22,6 @@ const SIDES: readonly { value: LiveSide; label: string }[] = [
 ];
 
 // --- Gerätekarte ---------------------------------------------------------------------------
-
-function Fact({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt>{name}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
 
 /** Zeigt nur, was am Gerät eingetragen ist; Leeres entfällt. */
 export function LiveDevice({ device }: { device: LiveDeviceData }) {

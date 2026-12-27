@@ -10,6 +10,24 @@ export function localDate(iso: string): Date {
   return new Date(`${iso.slice(0, 10)}T00:00:00`);
 }
 
+/** Knapp (30 Tage) rot, bald (90 Tage) gelb. */
+export function deadlinePill(days: number | undefined): string {
+  if (days === undefined || days > 90) {
+    return "pill pill-neutral";
+  }
+  return days <= 30 ? "pill pill-bad" : "pill pill-todo";
+}
+
+/** Eine Angabe mit Beschriftung in `dl.live-facts`. */
+export function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
 export function LiveTable({
   heads,
   label,

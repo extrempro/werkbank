@@ -295,6 +295,7 @@ const LIVE_ORDER: readonly LiveKind[] = [
   "geraet",
   "rack",
   "netz",
+  "softwarekarte",
 ];
 
 /** Bausteine, die erst mit einer Auswahl etwas zeigen */
@@ -316,6 +317,9 @@ function missingChoice(attrs: LiveAttrs): string | null {
   }
   if (attrs.kind === "netz" && !attrs.subnet) {
     return "Wähle ein Netz.";
+  }
+  if (attrs.kind === "softwarekarte" && !attrs.software) {
+    return "Wähle eine Software.";
   }
   return null;
 }
@@ -595,6 +599,18 @@ export function LiveBlockForm({
           )}
         </>
       )}
+      {attrs.kind === "softwarekarte" && (
+        <ListChoice
+          compact
+          label="Software"
+          required
+          unit="Einträge"
+          placeholder="Name der Software oder des Pakets …"
+          options={(options?.software ?? []).map((entry) => ({ id: entry.id, label: entry.name }))}
+          value={attrs.software ? String(attrs.software) : ""}
+          onChange={(value) => set({ software: number(value) })}
+        />
+      )}
       {attrs.kind === "vertraege" && (
         <Segmented
           label="Zeitraum"
@@ -679,6 +695,7 @@ function LiveView({ node, editor, updateAttributes, deleteNode }: ReactNodeViewP
                 side: null,
                 subnet: null,
                 purpose: null,
+                software: null,
                 ...next,
               });
               setEditing(false);
@@ -717,6 +734,7 @@ export const LiveBlock = Node.create({
       side: plain,
       subnet: plain,
       purpose: plain,
+      software: plain,
     };
   },
   parseHTML() {

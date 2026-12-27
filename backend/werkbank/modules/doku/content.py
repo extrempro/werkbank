@@ -50,6 +50,7 @@ LIVE_KINDS = (
     "geraet",
     "rack",
     "netz",
+    "softwarekarte",
 )
 # Typen, nach denen der Live-Baustein „DNS-Zone“ filtern kann
 LIVE_DNS_TYPES = ("A", "AAAA", "CNAME", "MX", "TXT", "SPF", "CAA", "NS", "SRV", "PTR", "SOA")
@@ -178,6 +179,8 @@ _NODES: dict[str, dict[str, Any]] = {
         "side": lambda v: v is None or v in ("vorn", "hinten"),
         "subnet": _opt_id,
         "purpose": lambda v: v is None or (isinstance(v, str) and len(v) <= 60),
+        # Softwarekarte
+        "software": _opt_id,
     },
     "bitwarden": {"items": _valid_vault_items},
     # Inhaltsverzeichnis: Überschriften bis Ebene, nummeriert
