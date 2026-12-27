@@ -19584,6 +19584,8 @@ button.doku-date:hover {
 }
 
 .doku-image-preview {
+  /* Nicht auf die Breite des Fensters strecken: Hochkant-Bilder wären sonst verzerrt */
+  place-self: start;
   max-height: 200px;
   width: auto;
 }

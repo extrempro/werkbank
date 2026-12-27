@@ -3,14 +3,14 @@
 Zurück (downgrade) gehen alle Bilder verloren; Seiten mit Bildern kennt die ältere Version nicht.
 
 Revision ID: 0182
-Revises: 0180
+Revises: 0181
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0182"
-down_revision = "0180"
+down_revision = "0181"
 branch_labels = None
 depends_on = None
 

@@ -2051,7 +2051,16 @@ test("Doku: Bild einfügen, ändern, auf eine andere Seite kopieren und lesen", 
     mimeType: "image/png",
     buffer: picture,
   });
-  await expect(dialog.getByAltText("Vorschau des Bilds")).toBeVisible();
+  const preview = dialog.getByAltText("Vorschau des Bilds");
+  await expect(preview).toBeVisible();
+  // Nicht verzerrt: Seitenverhältnis wie im Bild
+  const stretch = await preview.evaluate(
+    (img: HTMLImageElement) =>
+      img.clientWidth /
+      img.clientHeight /
+      (img.naturalWidth / img.naturalHeight),
+  );
+  expect(stretch).toBeCloseTo(1, 1);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await dialog.getByLabel("Beschreibung").fill("Startfenster mit dem Menü");
