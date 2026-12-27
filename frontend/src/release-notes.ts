@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.374.0",
+    date: "2026-12-27",
+    summary: "Geräte im Rack bekommen eine Rolle, zum Beispiel Core-Switch oder Backup-Server.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter Stammdaten › „Rollen für Rack-Geräte“ legst du die Rollen an. Die Liste ist am Anfang leer.",
+          "Am Rack-Gerät wählst du die Rolle unter „Bearbeiten“, für mehrere Geräte auf einmal in der Liste. Sie ist freiwillig.",
+          "In der Liste der Rack-Geräte suchst und gruppierst du nach der Rolle und findest Geräte „Ohne Rolle“. Auch die Suche oben findet sie.",
+          "Import, Export und die Übernahme aus NetBox kennen die Rolle. Aus NetBox kommt sie mit, wenn es sie in den Stammdaten schon gibt.",
+        ],
+        images: [
+          {
+            file: "0.374.0-rollen-stammdaten.webp",
+            alt: "Stammdaten mit der Liste „Rollen für Rack-Geräte“, je Rolle die Zahl der Geräte",
+            label: "Stammdaten",
+          },
+          {
+            file: "0.374.0-rollen-geraete.webp",
+            alt: "Liste der Rack-Geräte, gruppiert nach Rolle",
+            label: "Rack-Geräte nach Rolle",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.369.0",
     date: "2026-12-27",
     summary:

@@ -751,6 +751,20 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.374.0: Rolle für Rack-Geräte)
+
+Neu: Rollen für Rack-Geräte in den Stammdaten des IT-Bestands (`/api/inventory/rack-roles`, nur `Bestand.Editor`) und ihre Zuordnung am Gerät, auch in Mehrfachbearbeitung, Import und NetBox-Übernahme (`racks/roles.py`, `racks/devices.py`, `racks/bulk_api.py`, `exchange/racks.py`, `exchange/netbox.py`). Die Rolle ist eine Angabe zum Gerät, kein Zugriffsrecht. Keine neuen Rechte, keine Personendaten. Berührter sicherheitskritischer Pfad: `backend/migrations/versions/0186_rack_rollen.py`, dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P480 | Legten mehrere Personen gleichzeitig dieselbe Rolle an, kam 500 statt 409; nur in Groß- und Kleinschreibung verschiedene Namen entstanden doppelt (V15.4). | niedrig | ✅ vor dem Merge behoben: Anfragen laufen nacheinander; `test_name_is_unique_for_the_import_and_at_the_same_time` |
+| P481 | „Straße“ und „STRASSE“ galten beim Anlegen als verschieden, beim Import als gleich. Der Import lehnte dann auch Änderungen an anderen Spalten ab (V2.2). | niedrig | ✅ vor dem Merge behoben: gleicher Vergleich, ohne Spalte „Rolle“ bleibt die bisherige; `test_csv` |
+| P482 | Die Mehrfachaktion „Rolle“ ohne Wert entfernte die Rolle (V2.2). | Info | ✅ vor dem Merge behoben: Entfernen nur ausdrücklich; `test_at_the_device` |
+| P483 | Namen in Stammdaten dürfen unsichtbare Zeichen wie U+200B enthalten, so sehen zwei Namen gleich aus (schon vorher so, alle Listen). | Info | akzeptiert: nur `Bestand.Editor`, Anzeige als Text; eigene Änderung für alle Listen möglich |
+| P484 | Das Protokoll der Mehrfachaktion nennt die Nummer der Rolle, nicht den Namen (schon vorher so bei Bereich und Abteilung). | Info | akzeptiert: Name im Verlauf des Geräts und in den Einträgen `bestand.rackrolle_*` |
+
+**Ohne Fund geprüft:** Pflegen und Zuordnen je Rolle und Bereich (401, 403), auch gemischte Mehrfachaufträge und Import; Suche nur mit Recht für Racks; ungültige Kennungen und Namen; fremder Origin; Löschen gegen Zuordnen (135 Versuche ohne 500 und ohne verwaiste Verweise); HTML und Formeln in Namen; Import mit fehlender Spalte, leerer Zelle und unbekannter Rolle; Vorschau der Übernahme aus NetBox; Migration hoch und runter. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer.
+
 ## Nachprüfung vom 27.12.2026 (0.369.0: Mails zu Eintritten)
 
 Neu: Mail am ersten Tag und Info an die Führungskraft, Texte aus freigegebenen Seiten der Dokumentation (`inventory/entry_mails.py`, `entry_mails_api.py`), Auftrag `bestand.eintrittsmails`, Antworten als Ticket im gewählten Bereich. Keine neuen Rechte. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0184_eintritte_mails.py`, `backend/werkbank/core/mail.py` (Abbruch beim Übertragen von eindeutigen Fehlern getrennt), `backend/werkbank/main.py` (Router angemeldet), dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer in zwei Runden mit echten Anfragen gegen eine laufende Testinstanz und einen nachgebauten Mailserver.

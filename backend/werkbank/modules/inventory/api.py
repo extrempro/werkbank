@@ -1896,9 +1896,20 @@ def delete_purpose(
 # --- Rollen der Rack-Geräte -------------------------------------------------------------------
 
 
+def _rack_role_free(db: Session, name: str, own_id: int | None) -> None:
+    """Verglichen wie beim Einlesen (exchange/tables.py), dort muss der Name eindeutig sein.
+
+    Die Sperre reiht gleichzeitige Anfragen auf, sonst käme derselbe Name zweimal durch.
+    """
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("inventar:rackrollen"))))
+    for role_id, other in db.execute(select(InventoryRackRole.id, InventoryRackRole.name)):
+        if role_id != own_id and other.casefold() == name.casefold():
+            raise _conflict("Diesen Namen gibt es schon.")
+
+
 @router.post("/rack-roles", status_code=status.HTTP_201_CREATED)
 def create_rack_role(request: Request, body: NameIn, user: Editor, db: DbDep) -> MasterDataOut:
-    _name_free(db, InventoryRackRole, body.name, None)
+    _rack_role_free(db, body.name, None)
     row = InventoryRackRole(name=body.name)
     db.add(row)
     db.flush()
@@ -1914,7 +1925,7 @@ def update_rack_role(
     row = db.get(InventoryRackRole, role_id, with_for_update=True)
     if row is None:
         raise _not_found()
-    _name_free(db, InventoryRackRole, body.name, row.id)
+    _rack_role_free(db, body.name, row.id)
     before = row.name
     row.name = body.name
     details: dict[str, object] = {"vorher": before, "nachher": row.name}

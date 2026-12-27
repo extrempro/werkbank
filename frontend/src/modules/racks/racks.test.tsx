@@ -779,7 +779,7 @@ describe("Rack-Geräte", () => {
     expect(within(dialog).queryByLabelText(/Standard/)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText("PoE"), { target: { value: "liefert" } });
     fireEvent.change(within(dialog).getByLabelText(/Standard/), { target: { value: "bt" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Änderungen speichern" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
     await waitFor(() =>
       expect(sent(calls, "PUT")?.body).toEqual({
         label: "NAS",

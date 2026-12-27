@@ -2,10 +2,10 @@
 
 from collections.abc import Callable
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -64,6 +64,13 @@ class DeviceBulk(BaseModel):
     value: DbId | None = None
     # Bei „wartung“; None: leeren
     until: date | None = None
+
+    @model_validator(mode="after")
+    def role_named(self) -> Self:
+        # Entfernen nur ausdrücklich (null), nicht durch eine vergessene Angabe
+        if self.action == "rolle" and "value" not in self.model_fields_set:
+            raise ValueError("Bitte die Rolle angeben.")
+        return self
 
 
 def _day(value: date | None) -> str:

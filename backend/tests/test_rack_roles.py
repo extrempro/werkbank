@@ -1,6 +1,7 @@
 """Rolle der Rack-Geräte: Pflege in den Stammdaten, Zuordnung, Import und NetBox."""
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -8,7 +9,7 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from tests.test_admin_settings import settings_with_key
+from tests.test_admin_settings import HEADERS, settings_with_key
 from tests.test_auth import client_for, make_app
 from tests.test_exchange import ALL, _clean_all
 from tests.test_exchange_netbox import FILES, NetBox
@@ -68,6 +69,25 @@ def test_maintained_in_master_data(nb: NetBox) -> None:
     }
 
 
+def test_name_is_unique_for_the_import_and_at_the_same_time(nb: NetBox) -> None:
+    nb.login(STOCK)
+    # Der Import vergleicht ohne Groß und klein, auch bei „ß“
+    _role(nb, "Straßen-Switch")
+    nb.send("post", URL, {"name": "STRASSEN-SWITCH"}, 409)
+    for number in range(3):
+        names = [f"Rolle {number}", f"ROLLE {number}"] * 2
+        with ThreadPoolExecutor(len(names)) as pool:
+            codes = list(
+                pool.map(
+                    lambda name: (
+                        nb.client.post(URL, json={"name": name}, headers=HEADERS).status_code
+                    ),
+                    names,
+                )
+            )
+        assert sorted(codes) == [201, 409, 409, 409]
+
+
 def test_only_the_inventory_maintains(nb: NetBox) -> None:
     nb.login(STOCK)
     core = _role(nb, "Core-Switch")
@@ -102,6 +122,8 @@ def test_at_the_device(nb: NetBox) -> None:
     assert nb.send("post", "/geraete/bulk/apply", bulk)["affected"] == 1
     assert nb.send("post", "/geraete/bulk/apply", bulk)["affected"] == 0
     nb.send("post", "/geraete/bulk/preview", {**bulk, "value": 2_000_000_000}, 422)
+    # Entfernen nur ausdrücklich, nicht durch eine vergessene Angabe
+    nb.send("post", "/geraete/bulk/apply", {"ids": [device], "action": "rolle"}, 422)
     nb.send("post", "/bulk/preview", bulk, 422)
     # Suche und Excel
     hits = nb.send("get", "/api/search?q=access-switch")
@@ -156,6 +178,14 @@ def test_csv(nb: NetBox) -> None:
     assert nb.preview(nb.export("geraete"))["rows"] == []
     nb.apply("Gerät;Firmware\nSW-1;1.0\n")
     assert next(line for line in nb.lines("geraete") if ";SW-1;" in line).count("Core-Switch") == 1
+    # Ein doppelter Name aus einem alten Stand stört beim Ändern anderer Spalten nicht
+    nb.db.add(InventoryRackRole(name="CORE-SWITCH"))
+    nb.db.commit()
+    result = nb.apply("Gerät;Firmware;Seriennummer\nSW-1;1.1;S-1\n")
+    assert [row for row in result["rows"] if row["status"] == "fehler"] == []
+    assert device["id"] in nb.db.scalars(
+        select(RackDevice.id).where(RackDevice.role_id == core, RackDevice.serial == "S-1")
+    )
     nb.apply("Gerät;Rolle\nSW-1;\n")
     assert not any("Core-Switch" in line for line in nb.lines("geraete"))
 

@@ -1,4 +1,9 @@
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import {
   chooseStatus,
   chooseView,
@@ -210,6 +215,19 @@ test("Rack-Geräte und Modelle: suchen, ausbauen, löschen, nur lesen", async ({
   await expect(page.getByText(/ist gelöscht/)).toBeVisible();
 });
 
+/** Rolle wählen: wenige als Karten, viele (auch aus anderen Tests) mit Suche. */
+async function chooseRole(dialog: Locator, name: string) {
+  const card = dialog.getByRole("radio", { name, exact: true });
+  const search = dialog.getByPlaceholder("Name der Rolle …");
+  await expect(card.or(search).first()).toBeVisible();
+  if (await card.count()) {
+    await card.check();
+  } else {
+    await search.fill(name);
+    await dialog.getByRole("option", { name, exact: true }).click();
+  }
+}
+
 test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für mehrere wählen", async ({
   page,
 }, testInfo) => {
@@ -259,7 +277,7 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
   await page.getByRole("link", { name: `switch-a-${tag}` }).click();
   await page.getByRole("button", { name: "Bearbeiten" }).click();
   const form = page.getByRole("dialog");
-  await form.getByRole("radio", { name: core, exact: true }).check();
+  await chooseRole(form, core);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await form.getByRole("button", { name: "Änderungen speichern" }).click();
@@ -283,7 +301,7 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
   const bulk = page.getByRole("dialog", { name: "2 Geräte bearbeiten" });
   await bulk.getByLabel("Was ändern?").selectOption({ label: "Rolle" });
-  await bulk.getByRole("radio", { name: access, exact: true }).check();
+  await chooseRole(bulk, access);
   await expectNoA11yViolations(page);
   await bulk.getByRole("button", { name: "2 Geräte ändern" }).click();
   await expect(bulk).toHaveCount(0);

@@ -642,7 +642,7 @@ class Devices(RackTable):
                 "area_id": area_id_of(access_for(ctx), item, current),
                 "department_id": current.department_id,
                 "hardware_id": current.hardware_id,
-                "role_id": _role_id(ctx, values.get(ROLE, "")),
+                "role_id": _role_id(ctx, values[ROLE]) if ROLE in item.values else current.role_id,
                 "serial": values.get("Seriennummer", ""),
                 "kind": key_for(values["Art"], KINDS),
                 "model": values.get("Modell", ""),

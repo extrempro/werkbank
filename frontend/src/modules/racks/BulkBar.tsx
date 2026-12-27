@@ -207,6 +207,7 @@ export function BulkBar({
             <ListChoice
               label="Neue Rolle"
               unit="Rollen"
+              placeholder="Name der Rolle …"
               options={roles.map((entry) => ({ id: entry.id, label: entry.name }))}
               value={role}
               onChange={setRole}
