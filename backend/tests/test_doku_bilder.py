@@ -25,11 +25,12 @@ from tests.test_doku import (
     oid_of,
     space,  # noqa: F401 (Fixture)
 )
+from werkbank.core import uploads
 from werkbank.core.branding import ImageError
 from werkbank.core.models import AuditLog
 from werkbank.core.sessions import SESSION_COOKIE, now_utc
 from werkbank.db import get_engine, get_sessionmaker
-from werkbank.modules.doku import image_store, images_api
+from werkbank.modules.doku import image_store
 from werkbank.modules.doku.content import ContentError, clean_content, has_foreign_attrs
 from werkbank.modules.doku.image_store import image_ids, inspect
 from werkbank.modules.doku.models import DokuImage, DokuPage, DokuVersion
@@ -306,6 +307,20 @@ def test_upload_holds_no_connection_and_checks_rights_again(db: Session, space: 
     assert db.scalars(select(DokuImage)).all() == []
 
 
+def empty_request() -> Any:
+    """Anfrage ohne Inhalt; danach bleibt die Verbindung offen, wie im Browser."""
+    asked = False
+
+    async def receive() -> Any:
+        nonlocal asked
+        if asked:
+            await asyncio.sleep(3600)
+        asked = True
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    return receive
+
+
 def asgi_call(client: TestClient, method: str, url: str, receive: Any, send: Any) -> None:
     """Anfrage ohne den Testclient, um beim Lesen und Senden zuzusehen."""
     scope = {
@@ -336,17 +351,17 @@ def test_slow_transfers_block_nobody(
     page = new_page(editor, space, "Langsam")
     image = upload(editor, page["id"], png()).json()["id"]
     db.close()
-    monkeypatch.setattr(images_api, "UPLOAD_SECONDS", 0.2)
+    monkeypatch.setattr(uploads, "BASE_SECONDS", 0.2)
+    monkeypatch.setattr(uploads, "SECONDS_PER_MB", 0)
     in_use: list[int] = []
     statuses: list[int] = []
 
     async def send(message: Any) -> None:
+        # So langsam liest der Browser: Das nächste Stück wird höchstens kurz vorher geholt
+        await asyncio.sleep(0.1)
         in_use.append(pool_in_use())
         if message["type"] == "http.response.start":
             statuses.append(message["status"])
-
-    async def nothing() -> Any:
-        return {"type": "http.request", "body": b"", "more_body": False}
 
     async def endless() -> Any:
         in_use.append(pool_in_use())
@@ -354,7 +369,7 @@ def test_slow_transfers_block_nobody(
         return {"type": "http.request", "body": b"x", "more_body": True}
 
     url = f"{BASE}/pages/{page['id']}/images"
-    asgi_call(editor, "GET", f"{url}/{image}", nothing, send)
+    asgi_call(editor, "GET", f"{url}/{image}", empty_request(), send)
     asgi_call(editor, "POST", url, endless, send)
     assert statuses == [200, 408]
     assert set(in_use) == {0}

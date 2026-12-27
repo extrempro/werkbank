@@ -222,7 +222,7 @@ def _settings(request: Request) -> Settings:
 @router.get("/metrics", include_in_schema=False)
 def metrics(
     settings: Annotated[Settings, Depends(_settings)],
-    db: Annotated[Session, Depends(get_session)],
+    db: Annotated[Session, Depends(get_session, scope="function")],
     authorization: Annotated[str | None, Header()] = None,
 ) -> Response:
     """Messwerte für das Monitoring. Ohne METRICS_TOKEN gibt es den Endpunkt nicht."""

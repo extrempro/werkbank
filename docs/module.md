@@ -4,7 +4,7 @@ Wegweiser durch den Code: was jedes Modul tut, welche Dateien man zuerst liest u
 
 ## So ist der Code aufgeteilt
 
-- **Backend** (`backend/werkbank`): `main.py` setzt die Anwendung zusammen und bindet die Schnittstellen aller Module ein. `core/` enthält, was alle nutzen: Anmeldung, Rechte, Audit-Log, Suche, Aufgaben, Benachrichtigungen, Excel. Je Fachbereich gibt es einen Ordner in `modules/`.
+- **Backend** (`backend/werkbank`): `main.py` setzt die Anwendung zusammen und bindet die Schnittstellen aller Module ein. `core/` enthält, was alle nutzen: Anmeldung, Rechte, Audit-Log, Suche, Aufgaben, Benachrichtigungen, Excel, Dateien annehmen (`uploads.py`) und Bilder senden (`blobs.py`). Je Fachbereich gibt es einen Ordner in `modules/`.
 - **Worker** (`backend/werkbank/worker`): gleicher Code in einem eigenen Container. Er führt regelmäßige Abrufe und lange Aufträge aus; `worker/tasks.py` listet alle Auftragsarten.
 - **Frontend** (`frontend/src`): `modules/` ist wie im Backend nach Fachbereich aufgeteilt (`m365` gehört zu `m365_config`; `people` und `feedback` haben ihre Seiten in `pages/`), `components/` enthält die gemeinsamen Bausteine, `pages/` die Seiten ohne eigenes Modul, `tools/` die IT-Tools.
 - **Tests:** meist `backend/tests/test_<modul>*.py`, im Frontend neben der Datei (`*.test.tsx`), E2E in `e2e/tests`.

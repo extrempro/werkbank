@@ -6,7 +6,6 @@ Die Datei wird nicht gespeichert: Blätter und Zeilen gehen an den Browser zurü
 
 from fastapi import HTTPException, Request, status
 
-from werkbank.core.bodylimit import allow_body
 from werkbank.modules.budget.xlsx_read import XlsxError, read_sheets
 from werkbank.modules.licensing.importer import Table, sheet_table, suggest_roles
 
@@ -17,31 +16,20 @@ XLSX_TYPES = {
 }
 
 
-async def read_personnel_file(request: Request) -> list[tuple[Table, list[str]]]:
-    """Liest alle sichtbaren Blätter der Personalliste aus dem Inhalt der Anfrage (wird nicht
-    gespeichert). Je Blatt mit Kopfzeile und Zeilen: Tabelle und vorgeschlagene Spaltenrollen."""
+def check_file_type(request: Request) -> None:
+    """Vor dem Lesen der Datei: nur Excel"""
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type not in XLSX_TYPES:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Nur Excel-Dateien (.xlsx)."
         )
-    too_large = HTTPException(
-        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-        detail=f"Die Datei ist größer als {FILE_MAX_BYTES // (1024 * 1024)} MB.",
-    )
-    allow_body(request, FILE_MAX_BYTES)
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > FILE_MAX_BYTES:
-        raise too_large
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > FILE_MAX_BYTES:
-            raise too_large
-        chunks.append(chunk)
+
+
+def parse_personnel_file(data: bytes) -> list[tuple[Table, list[str]]]:
+    """Alle sichtbaren Blätter der Personalliste (wird nicht gespeichert). Je Blatt mit Kopfzeile
+    und Zeilen: Tabelle und vorgeschlagene Spaltenrollen."""
     try:
-        sheets = read_sheets(b"".join(chunks))
+        sheets = read_sheets(data)
     except XlsxError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)

@@ -42,6 +42,7 @@ from sqlalchemy.orm import Session
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
+from werkbank.core.uploads import receive_file
 from werkbank.modules.inventory.api import _audit, single_line
 from werkbank.modules.inventory.duplicates import (
     create_reviews,
@@ -83,7 +84,11 @@ from werkbank.modules.licensing.importer import (
     normalize,
 )
 from werkbank.modules.licensing.name_links import load_links, remember
-from werkbank.modules.licensing.personnel_file import read_personnel_file
+from werkbank.modules.licensing.personnel_file import (
+    FILE_MAX_BYTES,
+    check_file_type,
+    parse_personnel_file,
+)
 
 router = APIRouter(prefix="/api/inventory/staff-import")
 
@@ -145,21 +150,32 @@ class ReadOut(BaseModel):
 async def read_file(request: Request, user: Editor, db: DbDep) -> ReadOut:
     """Liest alle sichtbaren Blätter. Der Inhalt der Anfrage ist die Datei; sie wird nicht
     gespeichert."""
-    tables = await read_personnel_file(request)
-    result = [
-        SheetOut(
-            name=table.name,
-            columns=[
-                ColumnOut(header=header, role=role)
-                for header, role in zip(table.headers, roles, strict=True)
-            ],
-            rows=table.rows,
-        )
-        for table, roles in tables
-    ]
-    _audit(db, request, user, "personalliste_gelesen", "import", 0, {"blaetter": len(result)})
-    db.commit()
-    return ReadOut(sheets=result)
+
+    def save(_: None, data: bytes) -> ReadOut:
+        tables = parse_personnel_file(data)
+        result = [
+            SheetOut(
+                name=table.name,
+                columns=[
+                    ColumnOut(header=header, role=role)
+                    for header, role in zip(table.headers, roles, strict=True)
+                ],
+                rows=table.rows,
+            )
+            for table, roles in tables
+        ]
+        _audit(db, request, user, "personalliste_gelesen", "import", 0, {"blaetter": len(result)})
+        db.commit()
+        return ReadOut(sheets=result)
+
+    return await receive_file(
+        request,
+        db,
+        user,
+        load=lambda: check_file_type(request),
+        save=save,
+        max_bytes=FILE_MAX_BYTES,
+    )
 
 
 # --- Eingaben für Kostenstellen, Vorschau und Übernehmen ----------------------------------------
