@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.366.0",
+    version: "0.367.0",
     date: "2026-12-27",
     summary: "Die Suche findet jetzt auch Doku-Seiten, Racks und Netze.",
     sections: [
@@ -55,12 +55,12 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.366.0-suche-vorher.webp",
+            file: "0.367.0-suche-vorher.webp",
             alt: "Seite „Suche“ mit dem Begriff „kernswitch“ und der Meldung „Keine Treffer“",
             label: "Vorher",
           },
           {
-            file: "0.366.0-suche-nachher.webp",
+            file: "0.367.0-suche-nachher.webp",
             alt: "Dieselbe Suche zeigt zwei Rack-Geräte und zwei Seiten der Dokumentation, nach Art gruppiert",
             label: "Nachher",
           },

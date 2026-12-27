@@ -751,7 +751,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
-## Nachprüfung vom 27.12.2026 (0.366.0: globale Suche mit Dokumentation, Racks und Netz)
+## Nachprüfung vom 27.12.2026 (0.367.0: globale Suche mit Dokumentation, Racks und Netz)
 
 Geändert: Die Suche durchsucht auch die Dokumentation, Racks und das Netz, jedes Wort einzeln; Doku-Seiten sind über die Namen der Objekte zu finden, die sie einbinden. Keine Migration, keine neuen Endpunkte und Rechte. Berührte sicherheitskritische Pfade: `main.py` (Anbieter der Suche angemeldet), `CLAUDE.md` (neue Regel „Globale Suche“, vom Betreiber beauftragt), Versionsangaben. Geprüft durch einen unabhängigen Prüfer, der nur die Adresse der laufenden Testinstanz, die Test-Anmeldung und den Code kannte.
 
