@@ -36,7 +36,7 @@ import {
   type Theme,
 } from "./build";
 import { routeIn, type Space } from "./space";
-import { WIRE_COLORS } from "./textures";
+import { sharpFor, WIRE_COLORS } from "./textures";
 import { curveOf, tubeOf } from "./tubes";
 
 export type Look = "schraeg" | "vorn" | "hinten";
@@ -193,7 +193,8 @@ export class RackScene {
     this.group = new Group();
     this.scene.add(this.group);
     this.scene.background = new Color(backOf(theme));
-    this.devices = space.devices.map((spot) => deviceMesh(spot, this.artOf, this.renderer));
+    const sharp = sharpFor(space.devices.length);
+    this.devices = space.devices.map((spot) => deviceMesh(spot, this.artOf, this.renderer, sharp));
     this.signs = signsOf(space, whole);
     this.group.add(
       ...roomShell(space, theme),

@@ -144,6 +144,7 @@ export function deviceMesh(
   spot: Device3,
   artOf: (kind: string) => string,
   renderer: WebGLRenderer,
+  sharp: number,
 ): DeviceMesh {
   const geometry = new BoxGeometry(WIDTH, spot.height - 0.002, spot.depth);
   // Vier Seiten mit einer Farbe, dazu vorn und hinten je ein Bild: drei Aufrufe statt sechs
@@ -158,8 +159,8 @@ export function deviceMesh(
   const front = spot.device.side === "vorn";
   const mesh = new Mesh<BufferGeometry, MeshStandardMaterial[]>(geometry, [
     side,
-    material({ map: faceTexture(spot, front, artOf, renderer) }),
-    material({ map: faceTexture(spot, !front, artOf, renderer) }),
+    material({ map: faceTexture(spot, front, artOf, renderer, sharp) }),
+    material({ map: faceTexture(spot, !front, artOf, renderer, sharp) }),
   ]);
   mesh.position.set(...spot.at);
   const frame = new LineSegments(

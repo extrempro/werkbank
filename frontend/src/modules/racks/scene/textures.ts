@@ -13,8 +13,8 @@ export const WIRE_COLORS: Record<string, string> = {
   eigene: "#8f5bd6",
 };
 const FONT = "Inter, sans-serif";
-/** Bildpunkte je Einheit der flachen Zeichnung */
-const SHARP = 4;
+/** Bildpunkte je Einheit der flachen Zeichnung; bei vielen Geräten gröber, das spart Speicher */
+export const sharpFor = (devices: number) => (devices > 150 ? 2 : 4);
 
 function canvasOf(width: number, height: number) {
   const canvas = document.createElement("canvas");
@@ -81,11 +81,12 @@ export function faceTexture(
   front: boolean,
   artOf: (kind: string) => string,
   renderer: WebGLRenderer,
+  sharp: number,
 ) {
   const height = device.units * UNIT;
   const own = ports.filter((port) => (port.side === "vorn") === front);
-  const { canvas, pen } = canvasOf(DEVICE_WIDTH * SHARP, height * SHARP);
-  pen.scale(SHARP, SHARP);
+  const { canvas, pen } = canvasOf(DEVICE_WIDTH * sharp, height * sharp);
+  pen.scale(sharp, sharp);
   box(pen, "#0c0f14", [0, 0, DEVICE_WIDTH, height]);
   box(pen, bodyOf(device.kind), [0.6, 0.8, DEVICE_WIDTH - 1.2, height - 1.6], 1.8);
   const look = { width: DEVICE_WIDTH, height, unit: UNIT, front, free: own.length === 0 };

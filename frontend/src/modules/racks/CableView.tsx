@@ -322,7 +322,15 @@ function useRooms(data: RoomData, others: string, round: number, solid: boolean)
     [data, wiring, extra, ids],
   );
   const rooms = useMemo(() => (solid ? fitting(wanted, MOST_RACKS_3D) : wanted), [solid, wanted]);
-  return { wiring, problem, ids, rooms, missing, left: wanted.length - rooms.length };
+  return {
+    wiring,
+    problem,
+    ids,
+    rooms,
+    missing,
+    left: wanted.length - rooms.length,
+    cut: (rooms[0]?.data.racks.length ?? 0) < data.racks.length && rooms.length > 0,
+  };
 }
 
 /**
@@ -357,7 +365,7 @@ export function CableView({
   onFlat: () => void;
   onChanged: (message: string) => void;
 }) {
-  const { wiring, problem, ids, rooms, missing, left } = useRooms(data, others, round, solid);
+  const { wiring, problem, ids, rooms, missing, left, cut } = useRooms(data, others, round, solid);
   const whole = useMemo(
     () => new Set([data.room.id, ...rooms.map((r) => r.data.room.id)]),
     [data, rooms],
@@ -425,6 +433,12 @@ export function CableView({
         <p className="hint-box hint-warn" role="status">
           {missing === 1 ? "Ein gewählter Raum konnte" : `${missing} gewählte Räume konnten`} nicht
           geladen werden.
+        </p>
+      )}
+      {cut && (
+        <p className="hint-box" role="status">
+          3D zeigt nur die ersten {MOST_RACKS_3D} von {data.racks.length} Racks dieses Raums, unter
+          „Kabel“ siehst du alle.
         </p>
       )}
       {left > 0 && (

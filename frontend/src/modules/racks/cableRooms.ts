@@ -26,10 +26,16 @@ export const roomsFrom = (value: string, own: number): number[] =>
     .filter((id) => Number.isInteger(id) && id > 0 && id !== own)
     .slice(0, MOST_ROOMS - 1);
 
+/** Anschlüsse der gezeigten Racks; `fitting` kann welche weglassen */
+function portsIn({ data, wiring }: ShownRoom) {
+  const devices = new Set(data.racks.flatMap((view) => view.devices.map((device) => device.id)));
+  return wiring.ports.filter((port) => devices.has(port.device_id));
+}
+
 export const sectionOf = ({ data, wiring }: ShownRoom): Section => ({
   room: data.room,
   racks: data.racks,
-  ports: wiring.ports,
+  ports: portsIn({ data, wiring }),
 });
 
 /** Kabel aller Räume; eine Strecke zwischen zweien steht in beiden, einmal zeichnen genügt. */
@@ -46,13 +52,21 @@ export function mergedWires(lists: readonly (readonly Wire[])[]): Wire[] {
 export const wiresIn = (rooms: readonly ShownRoom[]) =>
   mergedWires(rooms.map(({ wiring }) => wiresOf(wiring)));
 
-/** Ganze Räume der Reihe nach, bis die Höchstzahl an Racks erreicht ist; der erste immer */
+/**
+ * Ganze Räume der Reihe nach, bis die Höchstzahl an Racks erreicht ist. Der erste ist immer dabei;
+ * hat er allein schon mehr, bleiben seine ersten Racks.
+ */
 export function fitting(rooms: readonly ShownRoom[], most: number): ShownRoom[] {
   let count = 0;
-  return rooms.filter(({ data }, index) => {
-    const fits = index === 0 || count + data.racks.length <= most;
-    count += fits ? data.racks.length : 0;
-    return fits;
+  return rooms.flatMap((room, index) => {
+    const { racks } = room.data;
+    if (index === 0 && racks.length > most) {
+      count = most;
+      return [{ ...room, data: { ...room.data, racks: racks.slice(0, most) } }];
+    }
+    const fits = count + racks.length <= most;
+    count += fits ? racks.length : 0;
+    return fits ? [room] : [];
   });
 }
 

@@ -27,5 +27,6 @@ describe("Mehrere Räume", () => {
     const ids = (rooms: ShownRoom[]) => fitting(rooms, 20).map(({ data }) => data.room.id);
     expect(ids([roomWith(1, 12), roomWith(2, 10), roomWith(3, 8)])).toEqual([1, 3]);
     expect(ids([roomWith(1, 30), roomWith(2, 1)])).toEqual([1]);
+    expect(fitting([roomWith(1, 30)], 20)[0]?.data.racks).toHaveLength(20);
   });
 });
