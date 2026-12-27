@@ -13,6 +13,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - Dokumentation: Text mit halben Zeichen (einzelne Surrogate) ergab beim Speichern einen Serverfehler, jetzt 422.
+- E2E: Der Test zum Anheften lädt die Seite erst neu, wenn der Server gespeichert hat.
 
 ## [0.361.0] – 2026-12-27
 

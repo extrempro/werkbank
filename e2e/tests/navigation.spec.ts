@@ -332,8 +332,15 @@ test("IT-Bestand: „Verwaltung“ sammelt, was Netz und Racks gemeinsam betriff
     const star = page
       .getByRole("main")
       .getByRole("button", { name: "Strecken anheften" });
+    // Der Stern wechselt sofort; neu laden erst, wenn der Server gespeichert hat
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/pins") &&
+        response.request().method() === "PUT",
+    );
     await star.click();
     await expect(star).toHaveAttribute("aria-pressed", "true");
+    expect((await saved).ok()).toBe(true);
     await page.reload();
     await expect(star).toHaveAttribute("aria-pressed", "true");
   }
