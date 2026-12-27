@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- **Access Points:** zeigen, welche FortiGate das Gerät meldet (am Gerät, in den Listen, bei der Auswahl), nur mit dem Recht „FortiGate“ (`firewall` in `/api/racks/access-points`).
+
 ## [0.376.0] – 2026-12-27
 
 ### Hinzugefügt

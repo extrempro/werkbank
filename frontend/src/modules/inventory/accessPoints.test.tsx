@@ -30,6 +30,7 @@ const device = (id: number, more: Partial<PlanDevice> = {}): PlanDevice => ({
   by_hand: false,
   state: "online",
   seen_at: "2026-12-27T08:00:00Z",
+  firewall: "",
   ...more,
 });
 const place = (id: number, more: Partial<AccessPoint> = {}): AccessPoint => ({
@@ -300,6 +301,29 @@ describe("Access Points auf dem Grundriss", () => {
         from_place_id: 2,
       }),
     );
+  });
+
+  it("nennt die Firewall am Gerät und bei neuen Geräten, ohne Recht nichts", async () => {
+    address.ap = "1";
+    const from = { firewall: "fw-core" };
+    serve(data({ places: [place(1, { device: device(1, from) })], new_devices: [fresh(9, from)] }));
+    render(<Harness />);
+    expect((await screen.findByText("Firewall")).nextElementSibling?.textContent).toBe("fw-core");
+    cleanup();
+    address.ap = "";
+    render(<Harness />);
+    expect(await screen.findByText(/BSP-9 · fw-core · online/)).toBeTruthy();
+    // Auch beim Auswählen zum Einzeichnen
+    click("Access Point setzen");
+    click("In die Mitte setzen");
+    const form = within(await screen.findByRole("dialog"));
+    expect(form.getByText(/BSP-9 · fw-core/)).toBeTruthy();
+    cleanup();
+    address.ap = "1";
+    serve(data());
+    render(<Harness />);
+    expect(await screen.findByText("Firmware")).toBeTruthy();
+    expect(screen.queryByText("Firewall")).toBeNull();
   });
 
   it("zeigt fremde Bereiche nur zum Lesen", async () => {
