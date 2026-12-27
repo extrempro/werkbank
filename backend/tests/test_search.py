@@ -1,6 +1,10 @@
 """Suche über alle Module: Treffer und Rechte."""
 
+import asyncio
+import uuid
+
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 from sqlalchemy.orm import Session
@@ -9,6 +13,7 @@ from tests.test_evergreen_api import BASE as EVERGREEN
 from tests.test_evergreen_api import ORIGIN, client_for, new_entry
 from tests.test_m365_api import db as m365_db  # noqa: F401  (füllt Einstellungen und Änderungen)
 from werkbank.config import Settings
+from werkbank.core import search
 from werkbank.main import create_app
 from werkbank.modules.m365_config.models import CfgChange
 
@@ -23,6 +28,29 @@ def hits(client: TestClient, query: str) -> list[dict[str, str]]:
 def test_search_requires_login() -> None:
     anonymous = TestClient(create_app(Settings(public_url=ORIGIN, environment="test")))
     assert anonymous.get("/api/search", params={"q": "teams"}).status_code == 401
+
+
+def test_searches_wait_for_a_free_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Je Person und insgesamt laufen nur wenige Suchen zugleich, weitere warten kurz."""
+    monkeypatch.setattr(search, "WAIT_SECONDS", 0.1)
+    anna, ben, cem = (uuid.uuid4() for _ in range(3))
+
+    async def run() -> None:
+        async with search._slot(anna), search._slot(anna):
+            with pytest.raises(HTTPException) as refused:
+                async with search._slot(anna):
+                    pass
+            assert refused.value.status_code == 429
+            # Andere Personen kommen dran, bis der Server ausgelastet ist
+            async with search._slot(ben), search._slot(ben):
+                with pytest.raises(HTTPException):
+                    async with search._slot(cem):
+                        pass
+            async with search._slot(cem):
+                pass
+        assert not search._running
+
+    asyncio.run(run())
 
 
 @pytest.mark.db

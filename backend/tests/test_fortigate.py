@@ -148,6 +148,21 @@ def test_ip_and_port_matching() -> None:
     resolver = analysis.Resolver(config)
     assert resolver.contains_ip("g", ipaddress.IPv4Address("10.0.0.6"))
     assert not resolver.contains_ip("g", ipaddress.IPv4Address("10.0.0.5"))
+    # Stark verschachtelte Gruppen: jede Gruppe wird je Ebene nur einmal geprüft
+    nested = {
+        "addresses": [{"name": "host", "type": "ipmask", "value": "10.0.0.5/32"}],
+        "address_groups": [
+            {
+                "name": f"{side}{level}",
+                "members": [f"a{level + 1}", f"b{level + 1}"] if level < 14 else ["host"],
+            }
+            for level in range(15)
+            for side in "ab"
+        ],
+    }
+    resolver = analysis.Resolver(nested)
+    assert not resolver.contains_ip("a0", ipaddress.IPv4Address("10.0.0.6"))
+    assert len(resolver._in_ip) == 30  # 29 Gruppen und das Objekt
     # Bereich und Ziel:Quelle-Ports
     assert analysis.port_ranges({"tcp": "8000-8080 443:1024-65535"}) == [
         ("tcp", 8000, 8080),

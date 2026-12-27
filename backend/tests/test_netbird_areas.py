@@ -93,6 +93,14 @@ def test_build_scope_follows_groups() -> None:
     assert build_scope(changed, [NbArea(id=2, name="Router", groups=[ROUTER])]).services == {
         changed["services"][0]["id"]
     }
+    # Der erste Teil einer Adresse ist kein Kurzname
+    changed["peers"] = [
+        {**peer, "ip": "192.0.2.1"} if peer["id"] == "p-07" else peer for peer in data["peers"]
+    ]
+    changed["services"][0]["targets"][0]["host"] = "192.0.2.99"
+    assert not build_scope(changed, [NbArea(id=1, name="IT", groups=[IT])]).services
+    changed["services"][0]["targets"][0]["host"] = "192.0.2.1"
+    assert build_scope(changed, [NbArea(id=1, name="IT", groups=[IT])]).services
     assert build_scope(data, [NbArea(id=3, name="Alle", groups=[], all_groups=True)]).everything
 
 
