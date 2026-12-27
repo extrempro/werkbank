@@ -182,7 +182,7 @@ def _prepare(
     page, _ = visible_page(db, access, page_id)
     title, chosen = page.title, [page]
     if body.scope != "seite":
-        pages = space_pages(db, page.space_id)
+        pages = space_pages(db, page.space_id, content=True)
         resolver = RightsResolver(db, access, pages)
         mine = [p for p in pages if LEVEL[resolver.role(p)] >= LEVEL[ROLE_READ]]
         whole = body.scope == "bereich"

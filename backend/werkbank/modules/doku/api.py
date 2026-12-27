@@ -22,6 +22,7 @@ from werkbank.modules.doku.access import (
     lock_space,
     not_found,
     space_pages,
+    tree_order,
     visible_page,
 )
 from werkbank.modules.doku.collab import reset_page, reset_pages, reset_space
@@ -44,6 +45,18 @@ from werkbank.modules.doku.models import (
     DokuSpaceMember,
     DokuVersion,
 )
+from werkbank.modules.doku.moving import (
+    MoveIn,
+    MovePreview,
+    RightsChoice,
+    SeenTree,
+    apply_rights,
+    check_target,
+    conflict,
+    lock_pages,
+    preview_move,
+    reorder,
+)
 from werkbank.modules.doku.service import (
     load_settings,
     next_position,
@@ -59,6 +72,8 @@ router = APIRouter(prefix="/api/doku")
 PageId = Annotated[uuid.UUID, Path()]
 SEARCH_MAX = 30
 VERSIONS_MAX = 200
+# Was beim Rückgängigmachen mit den Rechten geschieht, je nach Auswahl beim Verschieben
+UNDO_RIGHTS: dict[RightsChoice, RightsChoice] = {"neu": "neu", "behalten": "zuruecknehmen"}
 
 
 def _clean_line(value: str, field: str, limit: int) -> str:
@@ -183,6 +198,11 @@ class PersonOut(BaseModel):
     department: str
 
 
+class MovedOut(PageOut):
+    # Anfrage, die das Verschieben zurücknimmt; None, wenn die Person dort nichts ablegen darf
+    undo: MoveIn | None
+
+
 # --- Eingaben -----------------------------------------------------------------------------
 
 
@@ -229,12 +249,6 @@ class SaveIn(BaseModel):
         if not value:
             raise ValueError("Titel fehlt.")
         return value
-
-
-class MoveIn(BaseModel):
-    parent_id: uuid.UUID | None = None
-    # Vor diese Seite einsortieren; None: ans Ende
-    before_id: uuid.UUID | None = None
 
 
 class VersionIn(BaseModel):
@@ -446,7 +460,7 @@ def tree(access: AccessDep, db: DbDep) -> list[TreeSpace]:
                 locked=p.locked_at is not None,
                 can_edit=can_edit(resolver.role(p)),
             )
-            for p in sorted(visible.values(), key=lambda p: (p.position, p.title.lower()))
+            for p in sorted(visible.values(), key=tree_order)
         ]
         result.append(
             TreeSpace(**_space_ref(space, access.space_role(space.id)).model_dump(), pages=items)
@@ -600,8 +614,18 @@ def set_icon(page_id: PageId, body: IconIn, access: AccessDep, db: DbDep) -> Pag
     return _page_out(db, access, page, role)
 
 
+@router.get("/pages/{page_id}/move")
+def read_move(
+    page_id: PageId, access: AccessDep, db: DbDep, parent_id: uuid.UUID | None = None
+) -> MovePreview:
+    """Vor dem Verschieben: Für wen ändert sich am neuen Platz das Recht?"""
+    page, _ = visible_page(db, access, page_id, write=True)
+    _writable(page)
+    return preview_move(db, access, page, parent_id)
+
+
 @router.post("/pages/{page_id}/move")
-def move_page(page_id: PageId, body: MoveIn, access: AccessDep, db: DbDep) -> PageOut:
+def move_page(page_id: PageId, body: MoveIn, access: AccessDep, db: DbDep) -> MovedOut:
     """Seite unter eine andere Seite (oder nach oben) im selben Arbeitsbereich schieben.
 
     Gelten am neuen Platz andere eigene Rechte, trennt der Server die offenen Seiten: Sie laden
@@ -609,33 +633,20 @@ def move_page(page_id: PageId, body: MoveIn, access: AccessDep, db: DbDep) -> Pa
     """
     page, _ = visible_page(db, access, page_id, write=True)
     access = lock_space(db, access, page.space_id)
-    page, role = visible_page(db, access, page_id, write=True)
+    lock_pages(db, page.space_id)
+    page, _ = visible_page(db, access, page_id, write=True)
     _writable(page)
+    tree_before = SeenTree(db, access, page.space_id)
+    if body.seen is not None and body.seen != tree_before.place(page):
+        raise conflict(
+            f"Jemand anderes hat „{page.title}“ oder die Seiten daneben inzwischen verschoben."
+        )
+    way_back = tree_before.way_back(access, page)
     moved = subtree(db, page)
     before = _rights_sources(db, access, moved)
-    if body.parent_id is not None:
-        parent, _ = visible_page(db, access, body.parent_id, write=True)
-        if parent.space_id != page.space_id:
-            raise not_found()
-        if parent.id in {p.id for p in subtree(db, page)}:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Eine Seite lässt sich nicht unter sich selbst schieben.",
-            )
-    elif not can_edit(access.space_role(page.space_id)):
-        raise forbidden("Oben im Arbeitsbereich darfst du keine Seiten ablegen.")
-    siblings = [
-        p
-        for p in space_pages(db, page.space_id)
-        if p.parent_id == body.parent_id and p.id != page.id
-    ]
-    siblings.sort(key=lambda p: (p.position, p.title.lower()))
-    index = next((i for i, p in enumerate(siblings) if p.id == body.before_id), len(siblings))
-    siblings.insert(index, page)
-    for position, entry in enumerate(siblings, start=1):
-        entry.position = position
-    page.parent_id = body.parent_id
-    db.flush()
+    parent = check_target(db, access, page, body.parent_id)
+    applied, reverse = apply_rights(db, access, page, parent, body)
+    reorder(db, tree_before, page, body)
     after = _rights_sources(db, access, moved)
     changed = [entry_id for entry_id, source in after.items() if source != before[entry_id]]
     if changed:
@@ -648,12 +659,22 @@ def move_page(page_id: PageId, body: MoveIn, access: AccessDep, db: DbDep) -> Pa
                 "rechte_vorher": str(before[page.id] or "arbeitsbereich"),
                 "rechte_nachher": str(after[page.id] or "arbeitsbereich"),
                 "seiten": len(changed),
+                "auswahl": applied or "gleich",
             },
         )
     db.commit()
     reset_pages(changed, persist=True)
-    db.refresh(page)
-    return _page_out(db, access, page, role)
+    page, role = visible_page(db, access, page_id)
+    undo = None
+    if way_back is not None and applied != "zuruecknehmen":
+        undo = MoveIn(
+            parent_id=way_back.parent_id,
+            before_id=way_back.before_id,
+            seen=SeenTree(db, access, page.space_id).place(page),
+            rights=UNDO_RIGHTS.get(applied) if applied else None,
+            check=reverse,
+        )
+    return MovedOut(**_page_out(db, access, page, role).model_dump(), undo=undo)
 
 
 @router.delete("/pages/{page_id}")

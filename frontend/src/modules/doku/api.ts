@@ -242,11 +242,58 @@ export function copyImage(pageId: string, source: string, imageId: string): Prom
   return postJson(`${BASE}/pages/${encodeURIComponent(pageId)}/images/copy`, body, QUIET);
 }
 
-export function movePage(
-  id: string,
-  body: { parent_id: string | null; before_id: string | null },
-): Promise<DokuPageData> {
+/** Platz im Seitenbaum: Seite darüber (null: oben) und Seite danach (null: am Ende). */
+export interface Place {
+  parent_id: string | null;
+  before_id: string | null;
+}
+
+/** Rechte am neuen Platz; „zuruecknehmen“ gibt es nur beim Rückgängigmachen. */
+export type MoveRights = "neu" | "behalten" | "zuruecknehmen";
+
+export interface MoveRequest extends Place {
+  /** Platz, an dem die Person die Seite gesehen hat; stimmt er nicht mehr, kommt 409 */
+  seen: Place | null;
+  rights: MoveRights | null;
+  /** Bei „neu“: Prüfsumme der bestätigten Änderungen aus der Vorschau */
+  check: string | null;
+}
+
+export interface RightChange {
+  oid: string;
+  name: string;
+  before: PageRole;
+  after: PageRole;
+}
+
+export interface MovePreview {
+  changes: RightChange[];
+  /** Unterseiten, für die dasselbe gilt */
+  subpages: number;
+  check: string | null;
+}
+
+export interface MovedPage extends DokuPageData {
+  /** Anfrage, die das Verschieben zurücknimmt; null, wenn die Person das nicht darf */
+  undo: MoveRequest | null;
+}
+
+/** Für wen ändert sich am neuen Platz das Recht? */
+export function previewMove(id: string, parentId: string | null): Promise<MovePreview> {
+  const query = parentId ? `?parent_id=${encodeURIComponent(parentId)}` : "";
+  return getJson(`${BASE}/pages/${id}/move${query}`);
+}
+
+export function movePage(id: string, body: MoveRequest): Promise<MovedPage> {
   return postJson(`${BASE}/pages/${id}/move`, body, QUIET);
+}
+
+/** Seiten haben einen neuen Platz: Die offene Seite lädt Pfad und Rechte neu. */
+export const PAGES_MOVED = "werkbank:doku-verschoben";
+
+export function notifyPagesMoved(): void {
+  window.dispatchEvent(new Event(PAGES_MOVED));
+  notifyTreeChanged();
 }
 
 export function deletePage(id: string): Promise<{ ok: boolean }> {
@@ -402,8 +449,9 @@ export function buildTree(pages: TreePage[]): PageNode[] {
     const parent = node.parent_id ? nodes.get(node.parent_id) : undefined;
     (parent ? parent.children : roots).push(node);
   }
+  // Bei gleicher Position gilt die Reihenfolge des Servers, sonst passte „Rückgängig“ nicht dazu
   const sort = (list: PageNode[]) => {
-    list.sort((a, b) => a.position - b.position || a.title.localeCompare(b.title, "de"));
+    list.sort((a, b) => a.position - b.position);
     list.forEach((node) => sort(node.children));
   };
   sort(roots);

@@ -18,6 +18,24 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Eine Ausgabe an eine Person, deren erster Tag noch bevorsteht, verschickt die Nachricht „bereit“ nicht; der Grund steht an der Ausgabe.
 - `GET /api/inventory/ticket-suggestions` steht auch `Lizenzen.Verwaltung` offen, weiter nur mit Tickets, die die Person sehen darf.
 
+## [0.364.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Dokumentation, „Seiten ordnen“:** Seiten im Seitenbaum ziehen, nach dem Einschalten über dem Baum, an PC, Tablet und Handy; ein Klick auf den Griff öffnet den Dialog zum Verschieben (`modules/doku/pageDrag.ts`, `pageOrdering.tsx`, `treeOrder.ts`).
+- **Dokumentation, Rechte beim Verschieben:** `GET /api/doku/pages/{id}/move` nennt vorher, für wen sich das Recht ändert. Rückfrage nur dann, mit „Bisherige Rechte behalten“ (`modules/doku/moving.py`).
+- „Rückgängig“ nach dem Verschieben.
+
+### Geändert
+
+- `POST /api/doku/pages/{id}/move` verlangt eine Auswahl (`rights`), wenn sich Rechte ändern, und antwortet mit 409, wenn die Seite inzwischen woanders steht oder sich die Rechte seit der Rückfrage geändert haben.
+- Seitenbaum und Rechteprüfung laden die Inhalte der Seiten nicht mehr mit.
+
+### Behoben
+
+- Ein getippter, noch nicht gespeicherter Seitentitel geht nicht mehr verloren, wenn die Seite neu lädt.
+- Der Seitenbaum ist für Screenreader durchgehend eine Liste.
+
 ## [0.363.0] – 2026-12-27
 
 ### Hinzugefügt

@@ -18,7 +18,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from werkbank.core.deps import CurrentUserDep, DbDep
 from werkbank.core.models import User
@@ -174,13 +174,21 @@ class RightsResolver:
         return role
 
 
-def space_pages(db: Session, space_id: int) -> list[DokuPage]:
-    """Alle nicht gelöschten Seiten eines Arbeitsbereichs (für Rechte und Baum)."""
-    return list(
-        db.scalars(
-            select(DokuPage).where(DokuPage.space_id == space_id, DokuPage.deleted_at.is_(None))
-        )
-    )
+def space_pages(db: Session, space_id: int, *, content: bool = False) -> list[DokuPage]:
+    """Alle nicht gelöschten Seiten eines Arbeitsbereichs (für Rechte und Baum).
+
+    Der Inhalt bleibt weg, wenn ihn niemand braucht: Bei vielen Seiten dauerte sonst jede Anfrage
+    Sekunden.
+    """
+    pages = select(DokuPage).where(DokuPage.space_id == space_id, DokuPage.deleted_at.is_(None))
+    if not content:
+        pages = pages.options(defer(DokuPage.content), defer(DokuPage.text))
+    return list(db.scalars(pages))
+
+
+def tree_order(page: DokuPage) -> tuple[int, str, str]:
+    """Reihenfolge im Seitenbaum. Die Kennung zuletzt, damit sie auch bei Gleichstand feststeht."""
+    return page.position, page.title.lower(), str(page.id)
 
 
 def lock_space(db: Session, access: DokuAccess, space_id: int) -> DokuAccess:

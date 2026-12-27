@@ -21,6 +21,8 @@ import {
   type SearchHit,
   type TreeSpace,
 } from "./api";
+import { usePageOrdering } from "./pageOrdering";
+import { ancestors, canOrder } from "./treeOrder";
 
 /** Seitenbaum und Rechte laden; lädt neu, wenn sich etwas geändert hat. */
 export function useDokuTree(): {
@@ -54,27 +56,6 @@ export function useDokuTree(): {
     };
   }, []);
   return { spaces, isAdmin, failed };
-}
-
-/** Wege zu einer Seite: alle Seiten darüber (zum Aufklappen). */
-function ancestors(spaces: TreeSpace[], id: string | null): Set<string> {
-  const result = new Set<string>();
-  if (!id) {
-    return result;
-  }
-  for (const space of spaces) {
-    const byId = new Map(space.pages.map((page) => [page.id, page]));
-    let current = byId.get(id);
-    if (!current) {
-      continue;
-    }
-    result.add(`s${space.id}`);
-    while (current?.parent_id) {
-      result.add(current.parent_id);
-      current = byId.get(current.parent_id);
-    }
-  }
-  return result;
 }
 
 /** Wo gerade eine Seite direkt im Baum angelegt wird: oben im Arbeitsbereich oder unter einer Seite. */
@@ -176,6 +157,9 @@ interface MenuProps {
 /**
  * Inhalt des Doku-Menüs: Suche, „Neue Seite“, die Arbeitsbereiche mit ihren Seiten als Baum
  * und für die Doku-Verwaltung der Weg zur Verwaltung. Steht im Seitenmenü und am Handy im Blatt.
+ *
+ * Bleibt trotz der Länge zusammen: Aufklappen, Anlegen und Ordnen teilen sich denselben Baum; das
+ * Verhalten beim Ordnen steht in pageOrdering.tsx.
  */
 export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: MenuProps) {
   const { spaces, isAdmin, failed } = useDokuTree();
@@ -233,6 +217,27 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
   const setAll = (value: boolean) =>
     setOpen(Object.fromEntries(foldable.map(({ key }) => [key, value || onPath.has(key)])));
 
+  const tree = useRef<HTMLDivElement>(null);
+  const beginButton = useRef<HTMLButtonElement>(null);
+  const doneButton = useRef<HTMLButtonElement>(null);
+  const {
+    on: orderingOn,
+    set: setOrdering,
+    drag,
+    start: startDrag,
+    pick: pickPlace,
+    dialogs: orderingDialogs,
+  } = usePageOrdering(
+    spaces,
+    { tree, begin: beginButton, done: doneButton },
+    (id) => isOpen(id, false),
+    (ids) =>
+      setOpen((current) => ({ ...current, ...Object.fromEntries(ids.map((id) => [id, true])) })),
+  );
+  const orderable = (spaces ?? []).some((space) =>
+    space.pages.some((page) => canOrder(space, page)),
+  );
+
   const link = (path: string, children: React.ReactNode, current: boolean, className?: string) => (
     <a
       href={path}
@@ -252,15 +257,44 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
     }
   };
 
-  const renderPages = (nodes: PageNode[], depth: number, space: TreeSpace) => (
-    <ul className="doku-tree-list" role={depth === 0 ? undefined : "group"}>
+  const renderPages = (nodes: PageNode[], space: TreeSpace) => (
+    <ul className="doku-tree-list">
       {nodes.map((node) => {
         const expanded = isOpen(node.id, false);
         const canAdd = node.can_edit && !node.locked && !space.archived;
         const addingHere = adding?.spaceId === space.id && adding.parentId === node.id;
+        const movable = orderingOn && canOrder(space, node);
+        const label = (
+          <>
+            {node.icon && (
+              <span className="doku-emoji" aria-hidden="true">
+                {node.icon}
+              </span>
+            )}
+            <span className="doku-tree-title">{node.title}</span>
+            {node.own_rights && (
+              <span className="doku-tree-mark" title="eigene Rechte">
+                <Icon name="schloss" />
+                <span className="visually-hidden"> (eigene Rechte)</span>
+              </span>
+            )}
+            {node.locked && !orderingOn && <span className="visually-hidden"> (gesperrt)</span>}
+          </>
+        );
+        const inside = drag?.target.kind === "inside" && drag.target.place.parent_id === node.id;
         return (
-          <li key={node.id} className="doku-tree-item">
-            <div className="doku-tree-row">
+          <li
+            key={node.id}
+            className="doku-tree-item"
+            data-gezogen={drag?.page.id === node.id || undefined}
+          >
+            <div
+              className="doku-tree-row"
+              data-doku-zeile={node.id}
+              data-beweglich={movable || undefined}
+              data-ziel={inside || undefined}
+              onPointerDown={movable ? (event) => startDrag(event, space, node) : undefined}
+            >
               {node.children.length > 0 ? (
                 <button
                   type="button"
@@ -274,27 +308,33 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
               ) : (
                 <span className="doku-tree-toggle" aria-hidden="true" />
               )}
-              {link(
-                pagePath(node.id),
-                <>
-                  {node.icon && (
-                    <span className="doku-emoji" aria-hidden="true">
-                      {node.icon}
-                    </span>
-                  )}
-                  <span className="doku-tree-title">{node.title}</span>
-                  {node.own_rights && (
-                    <span className="doku-tree-mark" title="eigene Rechte">
-                      <Icon name="schloss" />
-                      <span className="visually-hidden"> (eigene Rechte)</span>
-                    </span>
-                  )}
-                  {node.locked && <span className="visually-hidden"> (gesperrt)</span>}
-                </>,
-                node.id === pageId,
-                "doku-tree-link",
+              {orderingOn ? (
+                <span
+                  className="doku-tree-link"
+                  aria-current={node.id === pageId ? "page" : undefined}
+                >
+                  {label}
+                </span>
+              ) : (
+                link(pagePath(node.id), label, node.id === pageId, "doku-tree-link")
               )}
-              {canAdd && (
+              {movable && (
+                <IconButton
+                  icon="griff"
+                  variant="plain"
+                  className="doku-tree-grip"
+                  data-doku-griff={node.id}
+                  label={`${node.title} verschieben`}
+                  title="Ziehen, oder klicken und den Platz wählen"
+                  onClick={() => pickPlace({ id: node.id, space_id: space.id, title: node.title })}
+                />
+              )}
+              {orderingOn && !movable && (
+                <span className="small doku-tree-fixed">
+                  {node.locked ? "gesperrt" : "nur lesen"}
+                </span>
+              )}
+              {canAdd && !orderingOn && (
                 <button
                   type="button"
                   className="doku-tree-add"
@@ -307,7 +347,7 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
                 </button>
               )}
             </div>
-            {addingHere && (
+            {addingHere && !orderingOn && (
               <InlineNewPage
                 spaceId={space.id}
                 parentId={node.id}
@@ -316,7 +356,7 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
                 onCreated={onCreated}
               />
             )}
-            {expanded && node.children.length > 0 && renderPages(node.children, depth + 1, space)}
+            {expanded && node.children.length > 0 && renderPages(node.children, space)}
           </li>
         );
       })}
@@ -325,24 +365,42 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
 
   return (
     <>
-      <div className="handbook-menu-search">
-        <label htmlFor={`${baseId}-suche`}>Seiten durchsuchen</label>
-        <input
-          id={`${baseId}-suche`}
-          type="search"
-          value={query}
-          maxLength={100}
-          autoComplete="off"
-          placeholder="Titel oder Text"
-          onChange={(event) => {
-            setQuery(event.target.value);
-            if (event.target.value.trim().length < 2) {
-              setHits(null);
-            }
-          }}
-        />
-      </div>
-      {canCreate && (
+      {orderingOn && (
+        <div className="doku-order-head">
+          <div className="doku-order-title">
+            <strong>Seiten ordnen</strong>
+            <button
+              ref={doneButton}
+              type="button"
+              className="button button-primary"
+              onClick={() => setOrdering(false)}
+            >
+              Fertig
+            </button>
+          </div>
+          <p className="small">Seite an ihren neuen Platz ziehen. Das gilt sofort für alle.</p>
+        </div>
+      )}
+      {!orderingOn && (
+        <div className="handbook-menu-search">
+          <label htmlFor={`${baseId}-suche`}>Seiten durchsuchen</label>
+          <input
+            id={`${baseId}-suche`}
+            type="search"
+            value={query}
+            maxLength={100}
+            autoComplete="off"
+            placeholder="Titel oder Text"
+            onChange={(event) => {
+              setQuery(event.target.value);
+              if (event.target.value.trim().length < 2) {
+                setHits(null);
+              }
+            }}
+          />
+        </div>
+      )}
+      {canCreate && !orderingOn && (
         <button
           type="button"
           className="button button-secondary doku-new"
@@ -385,18 +443,35 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
           </div>
         ) : (
           <>
-            <ul className="handbook-menu-home">
-              <li className="side-item">
-                {link(
-                  DOKU_PATH,
-                  <span className="nav-label">Übersicht</span>,
-                  pageId === null && !adminOpen,
-                )}
-              </li>
-            </ul>
+            {!orderingOn && (
+              <ul className="handbook-menu-home">
+                <li className="side-item">
+                  {link(
+                    DOKU_PATH,
+                    <span className="nav-label">Übersicht</span>,
+                    pageId === null && !adminOpen,
+                  )}
+                </li>
+              </ul>
+            )}
             {foldable.length > 0 && (
               <div className="doku-tree-tools">
-                <span className="side-subhead">Seitenbaum</span>
+                {orderable && !orderingOn ? (
+                  <button
+                    ref={beginButton}
+                    type="button"
+                    className="button button-ghost button-dense with-icon doku-order-begin"
+                    onClick={() => {
+                      setAdding(null);
+                      setOrdering(true);
+                    }}
+                  >
+                    <Icon name="griff" />
+                    Seiten ordnen
+                  </button>
+                ) : (
+                  <span className="side-subhead">Seitenbaum</span>
+                )}
                 <IconButton
                   icon="alles-ausklappen"
                   variant="ghost"
@@ -416,76 +491,80 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
               </div>
             )}
             {spaces === null && !failed && <p className="small">Wird geladen …</p>}
-            {spaces?.map((space) => {
-              const key = `s${space.id}`;
-              const expanded = isOpen(key, spaces.length <= 3 && !space.archived);
-              const listId = `${baseId}-${space.id}`;
-              const canAdd = !space.archived && (space.role === "edit" || space.role === "manage");
-              const addingHere = adding?.spaceId === space.id && adding.parentId === null;
-              return (
-                <div className="side-group doku-space" key={space.id}>
-                  <div className="doku-space-head">
-                    <button
-                      type="button"
-                      className="side-group-toggle handbook-area-toggle"
-                      aria-expanded={expanded}
-                      aria-controls={listId}
-                      onClick={() => toggle(key, spaces.length <= 3 && !space.archived)}
-                    >
-                      <Icon name="pfeil-unten" />
-                      <span className="handbook-area-title">
-                        {space.icon && (
-                          <span className="doku-emoji" aria-hidden="true">
-                            {space.icon}{" "}
-                          </span>
-                        )}
-                        {space.name}
-                        {space.archived && <span className="small"> · Archiv</span>}
-                      </span>
-                      <span className="handbook-area-count" aria-hidden="true">
-                        {space.pages.length}
-                      </span>
-                    </button>
-                    {canAdd && (
+            <div ref={tree} className="doku-tree">
+              {spaces?.map((space) => {
+                const key = `s${space.id}`;
+                const expanded = isOpen(key, spaces.length <= 3 && !space.archived);
+                const listId = `${baseId}-${space.id}`;
+                const canAdd =
+                  !space.archived && (space.role === "edit" || space.role === "manage");
+                const addingHere = adding?.spaceId === space.id && adding.parentId === null;
+                return (
+                  <div className="side-group doku-space" key={space.id} data-doku-raum={space.id}>
+                    <div className="doku-space-head">
                       <button
                         type="button"
-                        className="doku-tree-add"
-                        aria-label={`Neue Seite in ${space.name} anlegen`}
-                        title="Neue Seite anlegen"
-                        aria-expanded={addingHere}
-                        onClick={() => {
-                          startAdding(space.id, null);
-                          if (!expanded) {
-                            toggle(key, spaces.length <= 3 && !space.archived);
-                          }
-                        }}
+                        className="side-group-toggle handbook-area-toggle"
+                        aria-expanded={expanded}
+                        aria-controls={listId}
+                        onClick={() => toggle(key, spaces.length <= 3 && !space.archived)}
                       >
-                        <Icon name="plus" />
+                        <Icon name="pfeil-unten" />
+                        <span className="handbook-area-title">
+                          {space.icon && (
+                            <span className="doku-emoji" aria-hidden="true">
+                              {space.icon}{" "}
+                            </span>
+                          )}
+                          {space.name}
+                          {space.archived && <span className="small"> · Archiv</span>}
+                        </span>
+                        <span className="handbook-area-count" aria-hidden="true">
+                          {space.pages.length}
+                        </span>
                       </button>
+                      {canAdd && !orderingOn && (
+                        <button
+                          type="button"
+                          className="doku-tree-add"
+                          aria-label={`Neue Seite in ${space.name} anlegen`}
+                          title="Neue Seite anlegen"
+                          aria-expanded={addingHere}
+                          onClick={() => {
+                            startAdding(space.id, null);
+                            if (!expanded) {
+                              toggle(key, spaces.length <= 3 && !space.archived);
+                            }
+                          }}
+                        >
+                          <Icon name="plus" />
+                        </button>
+                      )}
+                    </div>
+                    {addingHere && !orderingOn && (
+                      <InlineNewPage
+                        spaceId={space.id}
+                        parentId={null}
+                        where={`Neue Seite in ${space.name}`}
+                        onDone={() => setAdding(null)}
+                        onCreated={onCreated}
+                      />
                     )}
+                    <div id={listId} hidden={!expanded}>
+                      {space.pages.length === 0 ? (
+                        <p className="small doku-tree-empty">Noch keine Seiten.</p>
+                      ) : (
+                        renderPages(buildTree(space.pages), space)
+                      )}
+                    </div>
                   </div>
-                  {addingHere && (
-                    <InlineNewPage
-                      spaceId={space.id}
-                      parentId={null}
-                      where={`Neue Seite in ${space.name}`}
-                      onDone={() => setAdding(null)}
-                      onCreated={onCreated}
-                    />
-                  )}
-                  <div id={listId} hidden={!expanded}>
-                    {space.pages.length === 0 ? (
-                      <p className="small doku-tree-empty">Noch keine Seiten.</p>
-                    ) : (
-                      renderPages(buildTree(space.pages), 0, space)
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+              {drag?.line && <span className="doku-drop-line" style={drag.line} />}
+            </div>
           </>
         )}
-        {isAdmin && (
+        {isAdmin && !orderingOn && (
           <div className="side-group">
             <p className="side-subhead">Verwaltung</p>
             <ul>
@@ -506,6 +585,7 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
       {creating && spaces && (
         <NewPageDialog spaces={spaces} parentId={pageId} onClose={() => setCreating(false)} />
       )}
+      {orderingDialogs}
     </>
   );
 }

@@ -69,6 +69,36 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.364.0",
+    date: "2026-12-27",
+    summary: "Seiten in der Dokumentation lassen sich im Menü an einen neuen Platz ziehen.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Neu: „Seiten ordnen“ über dem Seitenbaum. Danach ziehst du Seiten an ihren neuen Platz, mit der Maus an der ganzen Zeile, am Tablet und Handy am Griff rechts. „Fertig“ beendet es.",
+          "Lässt du eine Seite zwischen zwei Seiten los, steht sie dort. Lässt du sie auf einer Seite los, wird sie deren Unterseite. Unterseiten wandern mit.",
+          "Ohne Ziehen geht es auch: Klick auf den Griff und wähl den Platz aus.",
+          "Hast du dich vertan, nimmst du das Verschieben mit „Rückgängig“ in der Meldung zurück.",
+          "Sähen am neuen Platz andere Personen die Seite, fragt die Werkbank vorher nach und nennt sie. Du kannst die bisherigen Rechte dann auch behalten.",
+          "Ein gerade getippter Seitentitel geht nicht mehr verloren, wenn jemand anderes die Rechte der Seite ändert.",
+        ],
+        images: [
+          {
+            file: "0.364.0-ordnen-vorher.webp",
+            alt: "Seitenbaum der Dokumentation, darüber nur die Knöpfe zum Auf- und Zuklappen",
+            label: "Vorher",
+          },
+          {
+            file: "0.364.0-ordnen-nachher.webp",
+            alt: "Seitenbaum beim Ordnen: Eine Seite wird gezogen, eine Linie zeigt den neuen Platz, daneben steht Unter „Server“, vor „Updates“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.363.0",
     date: "2026-12-27",
     summary: "Seiten der Dokumentation lassen sich als PDF oder Word exportieren.",

@@ -720,7 +720,7 @@ def test_move_applies_rights_to_open_pages(db: Session, space: int) -> None:
             max_.websocket_connect(f"{LIVE}/{child['id']}") as ws,
             max_.websocket_connect(f"{LIVE}/{other['id']}") as untouched,
         ):
-            move = {"parent_id": closed["id"]}
+            move = {"parent_id": closed["id"], "rights": "neu"}
             assert ina.post(f"{BASE}/pages/{page['id']}/move", json=move).status_code == 200
             assert _ends_with(ws) == 4001
             assert _ends_with(untouched, 0.5) is None
@@ -737,7 +737,12 @@ def test_move_applies_rights_to_open_pages(db: Session, space: int) -> None:
     ]
     # Umsortieren steht nicht im Protokoll, ein Wechsel der Rechte schon
     assert details == [
-        {"rechte_vorher": "arbeitsbereich", "rechte_nachher": closed["id"], "seiten": 2}
+        {
+            "rechte_vorher": "arbeitsbereich",
+            "rechte_nachher": closed["id"],
+            "seiten": 2,
+            "auswahl": "neu",
+        }
     ]
     # Der Weg zur Seite nennt keine Titel von Seiten, die die Person nicht sieht
     ina.put(
@@ -754,7 +759,7 @@ def _together(*calls: Callable[[], Any]) -> list[Any]:
 
 
 def _move(client: TestClient, page: str, parent: str) -> Any:
-    return client.post(f"{BASE}/pages/{page}/move", json={"parent_id": parent})
+    return client.post(f"{BASE}/pages/{page}/move", json={"parent_id": parent, "rights": "neu"})
 
 
 def _closed_for_max(ina: TestClient, space_id: int) -> str:
@@ -824,7 +829,7 @@ def test_joining_during_a_move_checks_rights_again(
     async def move_first(page_id: uuid.UUID) -> collab.Room | None:
         # Die Rechte sind schon geprüft, die Person ist aber noch nicht in der offenen Seite
         await anyio.to_thread.run_sync(
-            lambda: ina.post(f"{BASE}/pages/{page}/move", json={"parent_id": closed})
+            lambda: _move(ina, page, closed),
         )
         return await original(page_id)
 
@@ -918,3 +923,232 @@ def test_joining_while_the_page_is_saved(
         return json.dumps(doc_to_json(again.doc))
 
     assert "Letzte Eingabe" in asyncio.run(run())
+
+
+def _roles(client: TestClient, page: str) -> str:
+    answer = client.get(f"{BASE}/pages/{page}")
+    return str(answer.json()["role"]) if answer.status_code == 200 else "none"
+
+
+def _place(client: TestClient, page: str) -> tuple[str | None, str | None]:
+    """Seite darüber und danach, wie im Seitenbaum der Person."""
+    pages = client.get(f"{BASE}/tree").json()[0]["pages"]
+    parent = next(p["parent_id"] for p in pages if p["id"] == page)
+    siblings = [p["id"] for p in pages if p["parent_id"] == parent]
+    after = siblings[siblings.index(page) + 1 :]
+    return parent, after[0] if after else None
+
+
+@pytest.fixture
+def closed_tree(db: Session, space: int) -> dict[str, str]:
+    """„Geheim“ mit eigenen Rechten: Max sieht nichts, Lea darf bearbeiten, Gast darf lesen."""
+    ina = client_for("Ina Beispiel")
+    geheim = new_page(ina, space, "Geheim")["id"]
+    entries = [
+        member("Max Muster", "none"),
+        member("Lea Leser", "edit"),
+        member("Gast Beispiel", "read"),
+    ]
+    ina.put(f"{BASE}/pages/{geheim}/rights", json={"own_rights": True, "entries": entries})
+    page = new_page(ina, space, "Ablauf", geheim)["id"]
+    child = new_page(ina, space, "Einzelheiten", page)["id"]
+    return {"geheim": geheim, "page": page, "child": child}
+
+
+@pytest.mark.db
+def test_move_preview_names_people(space: int, closed_tree: dict[str, str]) -> None:
+    ina = client_for("Ina Beispiel")
+    url = f"{BASE}/pages/{closed_tree['page']}/move"
+    preview = ina.get(url).json()
+    assert [(c["name"], c["before"], c["after"]) for c in preview["changes"]] == [
+        ("Gast Beispiel", "read", "none"),
+        ("Lea Leser", "edit", "read"),
+        ("Max Muster", "none", "edit"),
+    ]
+    assert preview["subpages"] == 1
+    # Im selben Zweig und mit eigenen Rechten ändert sich nichts
+    assert ina.get(url, params={"parent_id": closed_tree["geheim"]}).json()["changes"] == []
+    top = f"{BASE}/pages/{closed_tree['geheim']}/move"
+    other = new_page(ina, space, "Anderes")["id"]
+    assert ina.get(top, params={"parent_id": other}).json()["changes"] == []
+
+    # Namen und Rechte erfährt nur, wer die Seite dorthin schieben dürfte
+    assert client_for("Max Muster").get(url).status_code == 404
+    assert client_for("Gast Beispiel").get(url).status_code == 403
+    lea = client_for("Lea Leser")
+    assert lea.get(url).status_code == 403
+    assert lea.get(url, params={"parent_id": other}).status_code == 403
+    max_ = client_for("Max Muster")
+    hidden = max_.get(f"{BASE}/pages/{other}/move", params={"parent_id": closed_tree["geheim"]})
+    assert hidden.status_code == 404
+    assert "Geheim" not in hidden.text
+
+
+@pytest.mark.db
+def test_move_asks_before_rights_change(space: int, closed_tree: dict[str, str]) -> None:
+    ina, page = client_for("Ina Beispiel"), closed_tree["page"]
+    url = f"{BASE}/pages/{page}/move"
+    for choice in (None, "zuruecknehmen"):
+        refused = ina.post(url, json={"parent_id": None, "rights": choice})
+        assert refused.status_code == 409
+        assert "andere Rechte" in refused.json()["detail"]
+    assert ina.post(url, json={"parent_id": None, "rights": "egal"}).status_code == 422
+    assert _roles(client_for("Max Muster"), page) == "none"
+    moved = ina.post(url, json={"parent_id": None, "rights": "neu"})
+    assert moved.status_code == 200
+    assert _roles(client_for("Max Muster"), closed_tree["child"]) == "edit"
+    # Rückgängig stellt Platz und Rechte wieder her
+    assert moved.json()["undo"]["rights"] == "neu"
+    assert ina.post(url, json=moved.json()["undo"]).status_code == 200
+    assert _place(ina, page) == (closed_tree["geheim"], None)
+    assert _roles(client_for("Max Muster"), closed_tree["child"]) == "none"
+
+
+@pytest.mark.db
+def test_move_keeps_rights_for_everyone(
+    db: Session, space: int, closed_tree: dict[str, str]
+) -> None:
+    ina, page, child = client_for("Ina Beispiel"), closed_tree["page"], closed_tree["child"]
+    url = f"{BASE}/pages/{page}/move"
+    everyone = ["Ina Beispiel", "Max Muster", "Lea Leser", "Gast Beispiel"]
+
+    def roles() -> list[str]:
+        return [_roles(client_for(name), child) for name in everyone]
+
+    before = roles()
+    assert before == ["edit", "none", "edit", "read"]
+    moved = ina.post(url, json={"parent_id": None, "rights": "behalten"}).json()
+    assert moved["own_rights"] is True
+    assert roles() == before
+    audit = db.scalars(
+        select(AuditLog).where(AuditLog.action == "seite_verschoben", AuditLog.object_id == page)
+    ).one()
+    assert audit.details is not None and audit.details["auswahl"] == "behalten"
+    # Rückgängig nimmt auch das Schloss wieder weg
+    assert moved["undo"]["rights"] == "zuruecknehmen"
+    back = ina.post(url, json=moved["undo"]).json()
+    assert (back["own_rights"], back["parent_id"]) == (False, closed_tree["geheim"])
+    assert roles() == before
+    assert db.scalar(select(DokuPageRight).where(DokuPageRight.page_id == uuid.UUID(page))) is None
+
+    # Hat inzwischen jemand die Rechte der Seite geändert, bleibt das Schloss und der Platz
+    undo = ina.post(url, json={"parent_id": None, "rights": "behalten"}).json()["undo"]
+    entries = [member("Max Muster", "read")]
+    ina.put(f"{BASE}/pages/{page}/rights", json={"own_rights": True, "entries": entries})
+    assert ina.post(url, json=undo).status_code == 409
+    assert _place(ina, page)[0] is None
+    assert _roles(client_for("Max Muster"), page) == "read"
+
+
+@pytest.mark.db
+def test_move_out_of_the_space_rights_keeps_them(space: int, closed_tree: dict[str, str]) -> None:
+    """Behalten geht auch, wenn bisher der Arbeitsbereich galt: Schloss ohne Einträge."""
+    ina = client_for("Ina Beispiel")
+    page = new_page(ina, space, "Offen")["id"]
+    body = {"parent_id": closed_tree["geheim"], "rights": "behalten"}
+    assert ina.post(f"{BASE}/pages/{page}/move", json=body).json()["own_rights"] is True
+    names = ("Max Muster", "Lea Leser", "Gast Beispiel")
+    assert [_roles(client_for(name), page) for name in names] == ["edit", "read", "none"]
+
+
+@pytest.mark.db
+def test_move_notices_changes_by_others(space: int) -> None:
+    ina = client_for("Ina Beispiel")
+    a, b, c = (new_page(ina, space, title)["id"] for title in ("A", "B", "C"))
+    max_ = client_for("Max Muster")
+    seen = {"parent_id": None, "before_id": b}
+    assert max_.post(f"{BASE}/pages/{a}/move", json={"parent_id": c}).status_code == 200
+    late = ina.post(f"{BASE}/pages/{a}/move", json={"parent_id": b, "seen": seen})
+    assert late.status_code == 409
+    assert _place(ina, a) == (c, None)
+    # Ziel daneben inzwischen verschoben: nicht still ans Ende
+    late = ina.post(f"{BASE}/pages/{b}/move", json={"parent_id": None, "before_id": a})
+    assert late.status_code == 409
+    moved = ina.post(
+        f"{BASE}/pages/{c}/move",
+        json={"parent_id": None, "before_id": b, "seen": {"parent_id": None, "before_id": None}},
+    )
+    assert moved.status_code == 200
+    assert _place(ina, c) == (None, b)
+    assert ina.post(f"{BASE}/pages/{c}/move", json=moved.json()["undo"]).status_code == 200
+    assert _place(ina, c) == (None, None)
+
+
+@pytest.mark.db
+def test_move_below_hidden_pages(space: int, closed_tree: dict[str, str]) -> None:
+    """Seiten, deren Seite darüber die Person nicht sieht, stehen für sie oben."""
+    ina, max_ = client_for("Ina Beispiel"), client_for("Max Muster")
+    page = closed_tree["page"]
+    ina.put(
+        f"{BASE}/pages/{page}/rights",
+        json={"own_rights": True, "entries": [member("Max Muster", "edit")]},
+    )
+    last = new_page(ina, space, "Zuletzt")["id"]
+    first = new_page(ina, space, "Anfang")["id"]
+    assert _place(max_, page)[0] is None
+    # Davor kann nichts liegen: es zählt die nächste, die wirklich oben steht
+    seen = dict(zip(("parent_id", "before_id"), _place(max_, first), strict=True))
+    body = {"parent_id": None, "before_id": page, "seen": seen}
+    assert max_.post(f"{BASE}/pages/{first}/move", json=body).status_code == 200
+    assert _place(ina, first) == (None, last)
+    # Herausziehen geht, zurück nicht: Dort darf Max nichts ablegen
+    seen = dict(zip(("parent_id", "before_id"), _place(max_, page), strict=True))
+    moved = max_.post(f"{BASE}/pages/{page}/move", json={"parent_id": last, "seen": seen})
+    assert moved.status_code == 200
+    assert moved.json()["undo"] is None
+
+
+@pytest.mark.db
+def test_move_applies_only_confirmed_changes(space: int, closed_tree: dict[str, str]) -> None:
+    ina, page = client_for("Ina Beispiel"), closed_tree["page"]
+    url, rights = f"{BASE}/pages/{page}/move", f"{BASE}/pages/{closed_tree['geheim']}/rights"
+    check = ina.get(url).json()["check"]
+    entries = [member("Max Muster", "none"), member("Lea Leser", "edit")]
+    # Während der Rückfrage fällt der Gast weg: die Liste stimmt nicht mehr
+    assert ina.put(rights, json={"own_rights": True, "entries": entries}).status_code == 200
+    late = ina.post(url, json={"parent_id": None, "rights": "neu", "check": check})
+    assert late.status_code == 409
+    assert _place(ina, page)[0] == closed_tree["geheim"]
+    check = ina.get(url).json()["check"]
+    moved = ina.post(url, json={"parent_id": None, "rights": "neu", "check": check})
+    assert moved.status_code == 200
+    # Am alten Platz bekäme jetzt jemand Zugriff, den es vorher dort nicht gab
+    entries.append(member("Robin Probe", "read"))
+    assert ina.put(rights, json={"own_rights": True, "entries": entries}).status_code == 200
+    assert ina.post(url, json=moved.json()["undo"]).status_code == 409
+    assert _place(ina, page)[0] is None
+
+
+@pytest.mark.db
+def test_order_is_the_same_everywhere_on_a_tie(db: Session, space: int) -> None:
+    """Bei gleicher Position zählt überall dieselbe Reihenfolge, sonst passte `seen` nie."""
+    ina = client_for("Ina Beispiel")
+    pages = [
+        new_page(ina, space, title)["id"] for title in ("Zebra", "Änderung", "Gleich", "Gleich")
+    ]
+    db.execute(update(DokuPage).values(position=1))
+    db.commit()
+    for page in pages:
+        parent, before = _place(ina, page)
+        place = {"parent_id": parent, "before_id": before}
+        moved = ina.post(f"{BASE}/pages/{page}/move", json={**place, "seen": place})
+        assert moved.status_code == 200, moved.text
+
+
+@pytest.mark.db
+def test_move_does_not_block_other_changes(
+    db: Session, space: int, closed_tree: dict[str, str]
+) -> None:
+    """Wer mehrere Seiten der Reihe nach ändert (Versionen ablegen), verklemmt sich nicht."""
+    ina, page = client_for("Ina Beispiel"), closed_tree["page"]
+    sibling = uuid.UUID(new_page(ina, space, "Daneben")["id"])
+    first, second = sorted((sibling, uuid.UUID(page)))
+    lock = select(DokuPage.id).with_for_update()
+    db.execute(lock.where(DokuPage.id == first))
+    with ThreadPoolExecutor(1) as pool:
+        body = {"parent_id": None, "rights": "behalten"}
+        move = pool.submit(ina.post, f"{BASE}/pages/{page}/move", json=body)
+        time.sleep(0.5)
+        db.execute(lock.where(DokuPage.id == second))
+        db.commit()
+        assert move.result().status_code == 200
