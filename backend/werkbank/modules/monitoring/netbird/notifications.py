@@ -8,7 +8,7 @@ Teams, unabhängig von deren Einstellungen), Erinnerung an offene Änderungen an
 
 Mit NetBird-Bereichen (spec.md 8b, „NetBird-Bereiche“): Hinweise an alle mit Freigabe in einem
 Bereich, zu dem der Betreff gehört; Änderungen, kritische Änderungen und Erinnerungen nur an
-„Bestätigen“ im Bereich der Änderung. System-Admins (`NetBird.Admin`) bekommen alles; was zu
+„Bestätigen“ im Bereich der Änderung. Die Stufe „Verwalten“ (`NetBird.Admin`) bekommt alles; was zu
 keinem Bereich gehört, nur sie."""
 
 import uuid

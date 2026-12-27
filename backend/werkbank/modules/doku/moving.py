@@ -251,6 +251,26 @@ def _copy_rights(db: Session, access: DokuAccess, old: DokuPage | None, page: Do
         )
 
 
+def keep_rights_on_restore(db: Session, access: DokuAccess, page: DokuPage) -> DokuPage | None:
+    """Vor dem Wiederherstellen: Kommt die Seite nach oben, weil die Seite darüber im Papierkorb
+    liegt, behält sie deren Rechte als eigene. Zurück kommt die Seite, von der sie stammen.
+
+    Sonst gälte der Arbeitsbereich, und Personen ohne Zugriff sähen die Seite."""
+    parent = db.get(DokuPage, page.parent_id) if page.parent_id else None
+    if page.own_rights or parent is None or parent.deleted_at is None:
+        return None
+    source: DokuPage | None = parent
+    seen: set[uuid.UUID] = set()
+    while source is not None and not source.own_rights:
+        if source.id in seen:
+            return None
+        seen.add(source.id)
+        source = db.get(DokuPage, source.parent_id) if source.parent_id else None
+    if source is not None:
+        _copy_rights(db, access, source, page)
+    return source
+
+
 def reorder(db: Session, tree: SeenTree, page: DokuPage, place: Place) -> None:
     """Seite einhängen und die Geschwister neu nummerieren.
 

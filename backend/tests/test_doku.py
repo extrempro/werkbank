@@ -18,7 +18,9 @@ import anyio
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pycrdt import Doc, XmlElement, XmlFragment, create_update_message, write_var_uint
 from sqlalchemy import delete, select, update
+from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 from starlette.websockets import WebSocketDisconnect
 
@@ -30,6 +32,7 @@ from werkbank.core.sessions import SESSION_COOKIE, hash_token, now_utc
 from werkbank.main import create_app
 from werkbank.modules.doku import collab
 from werkbank.modules.doku.access import DokuAccess, lock_space
+from werkbank.modules.doku.collab import _with_name, encode_awareness, parse_awareness
 from werkbank.modules.doku.content import (
     ContentError,
     clean_content,
@@ -45,7 +48,8 @@ from werkbank.modules.doku.models import (
     DokuVersion,
 )
 from werkbank.modules.doku.service import cleanup, flush_versions
-from werkbank.modules.doku.ydoc import doc_to_json, json_to_doc
+from werkbank.modules.doku.ydoc import TYPES_MAX, apply_update, doc_state, doc_to_json, json_to_doc
+from werkbank.modules.doku.yupdate import UpdateError, check_update
 from werkbank.modules.inventory.people import Person, get_people_finder
 
 ORIGIN = "https://testserver"
@@ -1152,3 +1156,304 @@ def test_move_does_not_block_other_changes(
         db.execute(lock.where(DokuPage.id == second))
         db.commit()
         assert move.result().status_code == 200
+
+
+# --- Wiederherstellen und Speichern -----------------------------------------------------------
+
+
+@pytest.mark.db
+def test_restore_keeps_rights_of_the_page_above(db: Session, space: int) -> None:
+    ina, max_ = client_for("Ina Beispiel"), client_for("Max Muster")
+    admin = client_for("Ada Admin", ["Doku.Admin"])
+    closed = _closed_for_max(ina, space)
+    middle = new_page(ina, space, "Mitte", closed)["id"]
+    page = new_page(ina, space, "Ablauf", middle)["id"]
+    child = new_page(ina, space, "Einzelheiten", page)["id"]
+
+    def restore_page(page_id: str) -> Any:
+        answer = admin.post(f"{ADMIN}/trash/{page_id}/restore")
+        assert answer.status_code == 200, answer.text
+        return answer.json()
+
+    def readable(client: TestClient, page_id: str) -> bool:
+        return bool(client.get(f"{BASE}/pages/{page_id}").status_code == 200)
+
+    # Die Seite darüber ist noch da: Alles bleibt, wie es war
+    ina.delete(f"{BASE}/pages/{page}")
+    assert restore_page(page) == {"ok": True, "rights_kept": False}
+    assert readable(ina, page) and not readable(max_, page)
+    # Nur die Seite direkt darüber fehlt, die Rechte kommen von weiter oben
+    ina.delete(f"{BASE}/pages/{page}")
+    ina.delete(f"{BASE}/pages/{middle}")
+    assert restore_page(page) == {"ok": True, "rights_kept": True}
+    assert readable(ina, child) and not readable(max_, page) and not readable(max_, child)
+    assert ina.get(f"{BASE}/pages/{page}/rights").json()["own_rights"] is True
+    entry = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "seite_wiederhergestellt", AuditLog.object_id == page)
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert entry is not None and entry.details == {"rechte_von": closed}
+    # Auch wenn die Seite mit den Rechten selbst gelöscht ist
+    other = new_page(ina, space, "Anderes", closed)["id"]
+    ina.delete(f"{BASE}/pages/{other}")
+    ina.delete(f"{BASE}/pages/{closed}")
+    assert restore_page(other) == {"ok": True, "rights_kept": True}
+    assert readable(ina, other) and not readable(max_, other)
+    # Ohne besondere Rechte darüber gilt weiter der Arbeitsbereich
+    top = new_page(ina, space, "Offen")["id"]
+    below = new_page(ina, space, "Darunter", top)["id"]
+    ina.delete(f"{BASE}/pages/{below}")
+    ina.delete(f"{BASE}/pages/{top}")
+    assert restore_page(below) == {"ok": True, "rights_kept": False}
+    assert readable(max_, below)
+
+
+def _nested(levels: int) -> bytes:
+    doc: Doc[Any] = Doc()
+    current: Any = doc.get("default", type=XmlFragment)
+    with doc.transaction():
+        for _ in range(levels):
+            current = current.children.append(XmlElement("blockquote"))
+        current.children.append(XmlElement("paragraph"))
+    return doc.get_update()
+
+
+def _with_value(value: bytes) -> bytes:
+    """Ein Absatz mit einer Eigenschaft, deren Wert so im Format steht."""
+    doc: Doc[Any] = Doc()
+    fragment = doc.get("default", type=XmlFragment)
+    fragment.children.append(XmlElement("paragraph")).attributes["a"] = "MARKE"
+    update_ = doc.get_update()
+    assert update_.count(b"\x77\x05MARKE") == 1
+    return update_.replace(b"\x77\x05MARKE", value)
+
+
+def test_update_check_accepts_what_the_editor_sends() -> None:
+    content = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "attrs": {"a": [1, -70, 2.5, None, True, {"b": "ä", "c": [2**40]}]},
+                "content": [
+                    {"type": "text", "text": "Hallo "},
+                    {
+                        "type": "text",
+                        "text": "Welt 🖥️",
+                        "marks": [{"type": "link", "attrs": {"href": "https://example.com"}}],
+                    },
+                ],
+            },
+        ],
+    }
+    doc = json_to_doc(content)
+    check_update(doc.get_update())
+    changes: list[bytes] = []
+    subscription = doc.observe(lambda event: changes.append(event.update))
+    fragment = doc.get("default", type=XmlFragment)
+    text = fragment.children[0].children[0]
+    text.insert(3, "neu")
+    del text[1:4]
+    fragment.children[0].attributes["a"] = 7
+    del fragment.children[0]
+    doc.unobserve(subscription)
+    assert len(changes) == 4
+    for change in [*changes, doc.get_update(), _with_value(b"\x75\x01" * 15 + b"\x7e")]:
+        check_update(change)
+        Doc().apply_update(change)
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        b"",
+        b"\x01",
+        b"\xff\xff\xff\xff\x0f\x00",
+        b"\x00\x00\x00",
+        _with_value(b"\x75\x01" * 17 + b"\x7e"),
+        _with_value(b"\x75\x01" * 300_000 + b"\x7e"),
+        _with_value(b"\x76\x01\x01a" * 300_000 + b"\x7e"),
+        # Tief hinter anderen Werten
+        _with_value(b"\x75\x02\x7e" * 300_000 + b"\x7e"),
+        _with_value(b"\x75\xff\xff\xff\xff\x0f"),
+        _with_value(b"\x01"),
+        # Eingebettetes Dokument
+        b"\x01\x01\x01\x00\x09\x01\x07default\x01g" + b"\x75\x01" * 300_000 + b"\x7e\x00",
+        b"\x01\x01\x01\x00\x19\x01\x07default\x01g\x7e\x00",
+    ],
+)
+def test_update_check_refuses(broken: bytes) -> None:
+    with pytest.raises(UpdateError):
+        check_update(broken)
+
+
+def _deep(levels: int) -> bytes:
+    """Tief verschachtelte Absätze, von Hand geschrieben (Browser-Fenster 1)."""
+    first = b"\x07\x01\x07default\x03\x01p"
+    below = b"".join(
+        b"\x07\x00\x01" + write_var_uint(clock) + b"\x03\x01p" for clock in range(levels - 1)
+    )
+    return b"\x01" + write_var_uint(levels) + b"\x01\x00" + first + below + b"\x00"
+
+
+DELETE_FIRST = b"\x00\x01\x01\x01\x00\x01"
+
+
+def test_deep_documents_can_be_deleted() -> None:
+    doc: Doc[Any] = Doc()
+    # Mehr als das Doppelte der Grenze kommt in einem Dokument nicht zusammen
+    types = check_update(_deep(2 * TYPES_MAX))
+    assert types == 2 * TYPES_MAX
+    apply_update(doc, _deep(2 * TYPES_MAX), types)
+    apply_update(doc, DELETE_FIRST, types)
+    assert doc_to_json(doc)["content"] == []
+    assert check_update(doc_state(doc)) == 0
+    with pytest.raises(ValueError):
+        apply_update(doc, b"\x01", types)
+
+
+def test_awareness_is_limited() -> None:
+    entry = (7, 1, "{}")
+    assert parse_awareness(encode_awareness([entry])) == [entry]
+    with pytest.raises(UpdateError):
+        parse_awareness(encode_awareness([entry] * 501))
+    long = _with_name(json.dumps({"cursor": "x" * 5000, "user": {"color": "#123456"}}), "Ina")
+    assert json.loads(long) == {"user": {"name": "Ina", "color": "#123456"}}
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("kind", [b"\x00\x00", b"\x00\x02", b"\x01"])
+def test_live_page_refuses_endless_lengths(db: Session, space: int, kind: bytes) -> None:
+    page = new_page(client_for("Ina Beispiel"), space, "Ablauf")["id"]
+    with client_for("Ina Beispiel") as ina, ina.websocket_connect(f"{LIVE}/{page}") as ws:
+        start = time.monotonic()
+        ws.send_bytes(kind + b"\xff" * 1_500_000 + b"\x01")
+        assert _ends_with(ws) == 1003
+        assert time.monotonic() - start < 2
+
+
+@pytest.mark.db
+def test_live_page_survives_too_many_blocks(
+    db: Session, space: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(collab, "TYPES_MAX", 50)
+    page = new_page(client_for("Ina Beispiel"), space, "Ablauf")["id"]
+    with client_for("Ina Beispiel") as ina:
+        with ina.websocket_connect(f"{LIVE}/{page}") as ws:
+            ws.send_bytes(create_update_message(_deep(30)))
+            ws.send_bytes(create_update_message(DELETE_FIRST))
+            assert _ends_with(ws, 0.3) is None
+        with ina.websocket_connect(f"{LIVE}/{page}") as ws:
+            ws.send_bytes(create_update_message(_deep(60)))
+            assert _ends_with(ws) == 1003
+        # Viele kleine Änderungen: Gespeichert wird trotzdem, dann laden alle neu
+        with ina.websocket_connect(f"{LIVE}/{page}") as ws:
+            text = json_to_doc(
+                {"content": [{"type": "paragraph", "content": [{"type": "text", "text": "Neu"}]}]}
+            )
+            ws.send_bytes(create_update_message(text.get_update()))
+            for _ in range(2):
+                ws.send_bytes(create_update_message(_deep(30)))
+            assert _ends_with(ws) == 4001
+        assert "Neu" in json.dumps(ina.get(f"{BASE}/pages/{page}").json()["content"])
+
+
+@pytest.mark.db
+def test_stored_state_is_rebuilt_when_it_does_not_fit(
+    db: Session, space: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(collab, "HIDDEN_TYPES_MAX", 10)
+    page = uuid.UUID(new_page(client_for("Ina Beispiel"), space, "Ablauf")["id"])
+    for state in (_deep(30), b"\x01"):
+        db.execute(update(DokuPage).where(DokuPage.id == page).values(ystate=state))
+        db.commit()
+        loaded = collab._load(page)
+        assert loaded is not None and loaded[2] < 5
+        assert doc_to_json(loaded[0])["content"][0]["type"] == "paragraph"
+
+
+def test_content_refuses_null_characters() -> None:
+    for node in (
+        {"type": "codeBlock", "attrs": {"language": "py\x00"}},
+        {"type": "liveBlock", "attrs": {"kind": "tickets", "q": "a\x00"}},
+    ):
+        with pytest.raises(ContentError):
+            clean_content({"type": "doc", "content": [node]})
+
+
+@pytest.mark.db
+def test_live_page_recovers_when_the_database_refuses(
+    db: Session, space: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuses(*_args: Any) -> Any:
+        raise DataError("", {}, Exception())
+
+    monkeypatch.setattr(collab, "SAVE_DELAY_SECONDS", 0.1)
+    monkeypatch.setattr(collab, "_save", refuses)
+    page = new_page(client_for("Ina Beispiel"), space, "Ablauf")["id"]
+    with client_for("Ina Beispiel") as ina, ina.websocket_connect(f"{LIVE}/{page}") as ws:
+        ws.send_bytes(create_update_message(_nested(2)))
+        assert _ends_with(ws) == 4001
+
+
+def _wait_for(condition: Callable[[], bool], seconds: float = 5.0) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if condition():
+            return True
+        time.sleep(0.05)
+    return condition()
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("levels", [60, 5000])
+def test_live_page_recovers_from_deep_nesting(
+    db: Session, space: int, monkeypatch: pytest.MonkeyPatch, levels: int
+) -> None:
+    monkeypatch.setattr(collab, "SAVE_DELAY_SECONDS", 0.1)
+    page = new_page(client_for("Ina Beispiel"), space, "Ablauf")["id"]
+    with client_for("Ina Beispiel") as ina, ina.websocket_connect(f"{LIVE}/{page}") as ws:
+        ws.send_bytes(create_update_message(_nested(levels)))
+        # Alle laden den letzten gespeicherten Stand neu, statt nie wieder zu speichern
+        assert _ends_with(ws) == 4001
+        with ina.websocket_connect(f"{LIVE}/{page}") as again:
+            assert _ends_with(again, 0.3) is None
+
+
+@pytest.mark.db
+def test_live_page_refuses_deep_values(db: Session, space: int) -> None:
+    page = new_page(client_for("Ina Beispiel"), space, "Ablauf")["id"]
+    with (
+        client_for("Ina Beispiel") as ina,
+        ina.websocket_connect(f"{LIVE}/{page}") as other,
+        ina.websocket_connect(f"{LIVE}/{page}") as ws,
+    ):
+        ws.send_bytes(create_update_message(_with_value(b"\x75\x01" * 300_000 + b"\x7e")))
+        assert _ends_with(ws) == 1003
+        assert _ends_with(other, 0.3) is None
+
+
+@pytest.mark.db
+def test_live_page_saves_again_after_a_failure(
+    db: Session, space: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(collab, "RETRY_DELAY_SECONDS", 0.1)
+    monkeypatch.setattr(collab, "SAVE_DELAY_SECONDS", 0.1)
+    original, saved = collab._save, []
+
+    def fails_once(*args: Any) -> Any:
+        saved.append(args[3])
+        if len(saved) == 1:
+            raise RuntimeError("Datenbank nicht erreichbar")
+        return original(*args)
+
+    monkeypatch.setattr(collab, "_save", fails_once)
+    page = new_page(client_for("Ina Beispiel"), space, "Ablauf")["id"]
+    with client_for("Ina Beispiel") as ina, ina.websocket_connect(f"{LIVE}/{page}") as ws:
+        ws.send_bytes(create_update_message(_nested(2)))
+        assert _wait_for(lambda: len(saved) >= 2)
+        assert saved[0] == saved[1] and saved[1][0][0] == "Ina Beispiel"
+        assert _wait_for(
+            lambda: "blockquote" in json.dumps(ina.get(f"{BASE}/pages/{page}").json()["content"])
+        )

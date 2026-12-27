@@ -29,6 +29,30 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Die Suche der Dokumentation konnte Seiten auslassen, wenn viele Treffer auf Seiten ohne Leserecht lagen.
 
+## [0.366.0] – 2026-12-27
+
+### Geändert
+
+- **Rechtestufen einheitlich benannt:** IT-Monitoring und NetBird heißen „Nutzen“ und „Verwalten“ statt „Je Bereich“ und „System-Admin“, auch in Konto, Handbuch, Hinweisen und Aufgaben. Rollen und Prüfungen sind unverändert, ältere Audit-Einträge behalten die alten Namen.
+- **Verwaltung › Berechtigungen:** Gilt eine Stufe nur für einen Teil, steht das unter ihr, mit dem Weg zur Freigabe (`limitOf` in `permissionPreview.ts`).
+
+### Behoben
+
+- Verwaltung › Berechtigungen fragt nach, bevor ungespeicherte Stufen oder Profile beim Verlassen der Seite verloren gehen.
+- Handbuch und Verwaltung › NetBird nannten für NetBird und IT-Monitoring noch die frühere Stufe „Lesen“.
+
+## [0.365.1] – 2026-12-27
+
+### Sicherheit
+
+- **Dokumentation, Papierkorb:** Rückt eine wiederhergestellte Seite nach oben, weil die Seite darüber im Papierkorb liegt, behält sie deren Rechte als eigene. Das Audit-Log nennt, von welcher Seite sie stammen (`rechte_von`).
+- **Dokumentation, Live-Bearbeitung:** Der Server prüft Aufbau, Tiefe und Umfang jeder Änderung, bevor er sie übernimmt (`doku/yupdate.py`).
+
+### Behoben
+
+- Schlägt das Speichern der Live-Bearbeitung fehl, versucht es der Server nach 10 Sekunden noch einmal; die Änderungen bleiben so lange offen.
+- Nullzeichen in Eigenschaften von Bausteinen lehnt der Server mit einer Meldung ab.
+
 ## [0.365.0] – 2026-12-27
 
 ### Hinzugefügt

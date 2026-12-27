@@ -85,6 +85,47 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.366.0",
+    date: "2026-12-27",
+    summary: "Rechtestufen heißen überall gleich und zeigen, wenn sie nur für einen Teil gelten.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Bei IT-Monitoring und NetBird heißen die Stufen jetzt „Nutzen“ (bisher „Je Bereich“) und „Verwalten“ (bisher „System-Admin“). An den Rechten ändert sich nichts.",
+          "Gilt eine Stufe nur für einen Teil, steht das jetzt darunter, zum Beispiel „Sieht nur freigegebene Bereiche“, mit dem Weg zur Freigabe. Das gibt es bei Tickets, Dokumentation, IT-Projekten, Netz, Racks & Kabel, IT-Monitoring und NetBird.",
+          "Verlässt du die Berechtigungen mit ungespeicherten Stufen, fragt die Werkbank vorher nach.",
+        ],
+        images: [
+          {
+            file: "0.366.0-stufen-vorher.webp",
+            alt: "Berechtigungen, Netz und Monitoring: IT-Monitoring und NetBird mit der Stufe „Je Bereich“",
+            label: "Vorher",
+          },
+          {
+            file: "0.366.0-stufen-nachher.webp",
+            alt: "Berechtigungen, Netz und Monitoring: IT-Monitoring und NetBird mit der Stufe „Nutzen“, darunter der Hinweis „Sieht nur freigegebene Bereiche“ mit dem Weg zur Freigabe",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.365.1",
+    date: "2026-12-27",
+    summary: "Wiederhergestellte Seiten behalten ihre Rechte, das Speichern ist robuster.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Holst du eine Seite aus dem Papierkorb und liegt die Seite darüber selbst noch darin, steht sie danach ganz oben. Ihre bisherigen Rechte behält sie als eigene Rechte; die Meldung sagt es dir.",
+          "Klappt das Speichern beim gemeinsamen Bearbeiten kurz nicht, versucht es die Werkbank von selbst noch einmal.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.365.0",
     date: "2026-12-27",
     summary:

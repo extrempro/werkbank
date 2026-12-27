@@ -11,7 +11,7 @@ import {
 
 /* IT-Monitoring › Zabbix › Bereiche (spec.md 8b, „Monitoring-Bereiche“): Bereiche aus
    Hostgruppen, wer sie sieht und wer bei neuen Warnungen benachrichtigt wird. Nur für
-   System-Admins des Monitorings. */
+   Personen mit der Stufe „Verwalten“ im IT-Monitoring. */
 
 function adapt(data: AreasAdmin): AdminAreas {
   return {
@@ -36,11 +36,11 @@ const ZABBIX_AREAS: AreaAdminConfig = {
     { value: "pflegen", label: "Pflegen" },
   ],
   rolesHelp:
-    "Lesen: Übersicht, Hosts, Warnungen und Berichte. Nur Berichte: nur die Berichte des Bereichs. Pflegen: wie Lesen und dazu die Hostgruppen und Präfixe des Bereichs ändern, ohne andere Bereiche zu treffen. „Andere Bereiche einsehen“ erlaubt zusätzlich, alle übrigen Bereiche lesend anzusehen. System-Admins sehen immer alles.",
+    "Lesen: Übersicht, Hosts, Warnungen und Berichte. Nur Berichte: nur die Berichte des Bereichs. Pflegen: wie Lesen und dazu die Hostgruppen und Präfixe des Bereichs ändern, ohne andere Bereiche zu treffen. „Andere Bereiche einsehen“ erlaubt zusätzlich, alle übrigen Bereiche lesend anzusehen. Die Stufe „Verwalten“ sieht immer alles.",
   grantHint:
-    "Die Freigabe wirkt nur, wenn die Person oder das Profil im IT-Monitoring mindestens die Stufe „Je Bereich“ hat.",
+    "Die Freigabe wirkt nur, wenn die Person oder das Profil im IT-Monitoring mindestens die Stufe „Nutzen“ hat.",
   emptyText:
-    "Noch keine Bereiche. Solange es keinen gibt, sieht jede Person mit Zugriff auf das Monitoring alle Hosts. Sobald du den ersten Bereich anlegst, sehen Personen ohne System-Admin nur noch die Bereiche, für die sie berechtigt sind.",
+    "Noch keine Bereiche. Solange es keinen gibt, sieht jede Person mit Zugriff auf das Monitoring alle Hosts. Sobald du den ersten Bereich anlegst, sehen Personen ohne die Stufe „Verwalten“ nur noch die Bereiche, für die sie berechtigt sind.",
   deleteText:
     "Wer nur über diesen Bereich berechtigt ist, sieht dessen Hosts danach nicht mehr. Benachrichtigungen des Bereichs enden.",
   lastDeleteText:

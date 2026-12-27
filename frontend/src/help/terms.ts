@@ -455,7 +455,7 @@ export const HELP = {
   },
   "monitoring.bereich_pflegen": {
     term: "Monitoring-Bereich pflegen",
-    text: "Mit der Stufe „Pflegen“ änderst du Hostgruppen und Präfixe deines Bereichs. Was du ergänzt, darf zu keinem anderen Bereich gehören; Name und Freigaben ändert der System-Admin.",
+    text: "Mit der Stufe „Pflegen“ änderst du Hostgruppen und Präfixe deines Bereichs. Was du ergänzt, darf zu keinem anderen Bereich gehören; Name und Freigaben ändert, wer im IT-Monitoring „Verwalten“ hat.",
     topic: ["it-monitoring", "zabbix-bereiche"],
   },
   "netbird.bereich_pflegen": {
