@@ -173,8 +173,11 @@ export function errorText(error: unknown): string {
   return lines.join("\n") || "Das Diagramm enthält einen Fehler.";
 }
 
-/** Zeichnet ein Diagramm. Aufrufe laufen nacheinander (Mermaid zeichnet nicht parallel). */
-export function renderDiagram(code: string): Promise<DiagramResult> {
+/**
+ * Zeichnet ein Diagramm. Aufrufe laufen nacheinander (Mermaid zeichnet nicht parallel). Mit
+ * `light` immer hell, z. B. für eine Datei zum Drucken.
+ */
+export function renderDiagram(code: string, light = false): Promise<DiagramResult> {
   const run = async (): Promise<DiagramResult> => {
     const text = code.trim();
     if (!text) {
@@ -185,7 +188,7 @@ export function renderDiagram(code: string): Promise<DiagramResult> {
     }
     let sheet: CSSStyleSheet | null = null;
     try {
-      const wanted = currentTheme();
+      const wanted = light ? "default" : currentTheme();
       const mermaid = await mermaidFor(wanted);
       sheet = await styleSheetFor(mermaid, text, wanted);
       if (sheet) {

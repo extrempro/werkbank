@@ -19698,6 +19698,112 @@ button.doku-date:hover {
   max-width: calc(100vw - 32px);
 }
 
+/* Exportieren: links die Angaben, rechts die Vorschau, am Handy untereinander */
+.doku-block-dialog-export {
+  width: 1040px;
+  height: min(820px, calc(100dvh - 48px));
+}
+
+.doku-export {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--abstand-5);
+  align-items: start;
+  padding-bottom: var(--abstand-3);
+  font-weight: 400;
+}
+
+.doku-export-form {
+  display: grid;
+  gap: var(--abstand-4);
+}
+
+.doku-export-form h3,
+.doku-export-form p,
+.doku-export-preview p {
+  margin: 0;
+}
+
+.doku-export-form h3,
+.doku-export-values legend {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.doku-export-form ul {
+  margin: var(--abstand-1) 0 0;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
+.doku-export-values {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.doku-export-values legend {
+  padding: 0;
+}
+
+.doku-export-live {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.doku-export-preview {
+  position: sticky;
+  top: 72px;
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.doku-export-sheets {
+  display: grid;
+  gap: var(--abstand-3);
+  max-height: calc(min(820px, 100dvh - 48px) - 210px);
+  padding: var(--abstand-3);
+  overflow-y: auto;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+  background: var(--farbe-hintergrund);
+}
+
+.doku-export-sheets[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+/* Ein Blatt Papier: auch in der dunklen Darstellung weiß */
+.doku-export-sheets img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fff;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 25%);
+}
+
+@media (max-width: 760px) {
+  .doku-block-dialog-export {
+    width: 100%;
+    height: 90dvh;
+  }
+
+  .doku-export {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .doku-export-preview {
+    position: static;
+  }
+
+  .doku-export-sheets {
+    max-height: none;
+  }
+}
+
 .doku-image-large {
   display: grid;
   justify-items: end;
@@ -20616,7 +20722,7 @@ button.doku-date:hover {
   gap: var(--abstand-2) var(--abstand-3);
 }
 
-.doku-picker label:not(.choice-card, .field-label, .color-choice-option) {
+.doku-picker label:not(.choice-card, .field-label, .color-choice-option, .doku-check) {
   display: flex;
   flex-direction: column;
   gap: var(--abstand-1);

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import {
   expect,
   test,
@@ -2173,5 +2174,124 @@ test("Doku: Bild einfügen, ändern, auf eine andere Seite kopieren und lesen", 
   const reader = await apiAs(browser, ["Doku.Nutzer"], s.reader);
   const found = await reader.get("/api/doku/search?q=dem Menü");
   expect(await found.text()).toContain(id);
+  expect(blocked).toEqual([]);
+});
+
+test("Doku: Seite mit Vorschau als PDF und Word exportieren", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const editor = await apiAs(browser, ["Doku.Nutzer"], s.editor);
+  const text = (value: string) => ({
+    type: "paragraph",
+    content: [{ type: "text", text: value }],
+  });
+  const newPage = async (title: string, parent: string | null) => {
+    const created = await editor.post("/api/doku/pages", {
+      data: { space_id: s.spaceId, title, parent_id: parent },
+      headers: HEADERS,
+    });
+    return (await created.json()) as { id: string; revision: number };
+  };
+  const main = await newPage(`VPN einrichten ${stamp}`, null);
+  await newPage(`Unterseite ${stamp}`, main.id);
+  const saved = await editor.put(`/api/doku/pages/${main.id}`, {
+    data: {
+      title: `VPN einrichten ${stamp}`,
+      revision: main.revision,
+      content: {
+        type: "doc",
+        content: [
+          text("Hallo {Vorname}, so richtest du das VPN ein."),
+          {
+            type: "heading",
+            attrs: { level: 2 },
+            content: [{ type: "text", text: "Verbinden" }],
+          },
+          text("Öffne das Programm und melde dich mit deinem Konto an."),
+          {
+            type: "codeBlock",
+            attrs: { language: "mermaid" },
+            content: [
+              { type: "text", text: "flowchart LR\n  A[Start] --> B[Fertig]" },
+            ],
+          },
+          { type: "liveBlock", attrs: { kind: "tickets" } },
+        ],
+      },
+    },
+    headers: HEADERS,
+  });
+  expect(saved.ok()).toBe(true);
+  const blocked: string[] = [];
+  page.on("console", (message) => {
+    // Eingebettete Styles von Mermaid blockt die CSP mit Absicht (mermaid.ts)
+    if (
+      /Content Security Policy.*(img|script|connect)-src/i.test(message.text())
+    ) {
+      blocked.push(message.text());
+    }
+  });
+
+  // Lesen genügt zum Exportieren
+  await loginAs(page, ["Doku.Nutzer"], s.reader);
+  await page.goto(`/doku/seite/${main.id}`);
+  await page.getByRole("button", { name: "Exportieren" }).click();
+  const dialog = page.getByRole("dialog", { name: /exportieren$/ });
+  await expect(dialog.getByAltText("Blatt 1 von 1")).toBeVisible();
+  await expect(dialog.getByText("Vorschau: ein Blatt")).toBeVisible();
+  // Das Diagramm hat der Browser gezeichnet; draußen bleibt nur der Live-Baustein
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    "Live-Baustein „Tickets“",
+  ]);
+  // Nach der Eingabe entsteht die Vorschau neu, mit dem Wert
+  const again = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/export/vorschau") &&
+      (response.request().postData() ?? "").includes('"Ina"'),
+  );
+  await dialog.getByLabel("Vorname").fill("Ina");
+  expect((await again).ok()).toBe(true);
+  await expect(dialog.getByText("Vorschau: ein Blatt")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await testInfo.attach("export", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
+
+  const save = async (name: string) => {
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      dialog.getByRole("button", { name: "Herunterladen" }).click(),
+    ]);
+    expect(file.suggestedFilename()).toBe(name);
+    await expect(
+      page.getByText("Die Datei wurde heruntergeladen."),
+    ).toBeVisible();
+    return readFile(await file.path());
+  };
+  const pdf = await save(`VPN einrichten ${stamp}.pdf`);
+  expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+
+  await page.getByRole("button", { name: "Exportieren" }).click();
+  await dialog.getByRole("button", { name: "Word" }).click();
+  await dialog.getByRole("button", { name: "Mit Unterseiten" }).click();
+  await expect(dialog.getByText("2 Seiten, nur solche")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Herunterladen" }),
+  ).toBeEnabled();
+  const word = await save(`VPN einrichten ${stamp}.docx`);
+  expect(word.subarray(0, 2).toString()).toBe("PK");
+
+  // Wer die Seite nicht sieht, kann sie auch nicht exportieren
+  const stranger = await apiAs(browser, ["Doku.Nutzer"], `Fremd ${stamp}`);
+  const denied = await stranger.post(
+    `/api/doku/pages/${main.id}/export/vorschau`,
+    { data: {}, headers: HEADERS },
+  );
+  expect(denied.status()).toBe(404);
   expect(blocked).toEqual([]);
 });

@@ -4133,6 +4133,41 @@ export const AREAS: readonly Area[] = [
             ],
           },
           {
+            id: "export",
+            title: "Als PDF oder Word exportieren",
+            blocks: [
+              {
+                kind: "text",
+                text: "Mit „Exportieren“ oben auf der Seite machst du aus einer Anleitung eine Datei, zum Beispiel zum Drucken oder Weitergeben. Das darf jede Person, die die Seite lesen darf.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähl PDF oder Word. Word nimmst du, wenn du die Datei weiter bearbeiten willst.",
+                  "Wähl den Umfang: nur diese Seite, mit allen Unterseiten oder den ganzen Arbeitsbereich. Dabei sind nur Seiten, die du selbst lesen darfst.",
+                  "Füll die Platzhalter aus, wenn die Seite welche hat. Was leer bleibt, wird eine Linie zum Ausfüllen von Hand.",
+                  "Schau dir die Vorschau an und klick auf „Herunterladen“.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Platzhalter schreibst du in geschweiften Klammern in den Text: {Vorname}, {Nachname}, {Mailadresse}, {Erster Tag} und {Führungskraft}. Was du beim Exportieren einträgst, steht nur in der Datei und wird nicht gespeichert.",
+              },
+              {
+                kind: "text",
+                text: "Unter „Bleibt draußen“ steht, was nicht in die Datei kommt. Bitwarden-Einträge sind nie dabei. Von Links in die Werkbank bleibt nur der Text. Live-Bausteine kommen auf Wunsch als Tabelle mit dem heutigen Stand mit, danach ändern sie sich in der Datei nicht mehr.",
+              },
+              {
+                kind: "hint",
+                text: "Wer die Datei bekommt, kann alles darin lesen, auch ohne Rechte in der Dokumentation. Die Werkbank hält fest, wer welche Seiten exportiert hat.",
+              },
+              {
+                kind: "text",
+                text: "Ist etwas zu groß für eine Datei, sagt dir das Fenster den Grund. Nimm dann weniger Seiten. Bei sehr vielen Bildern hilft auch Word.",
+              },
+            ],
+          },
+          {
             id: "versionen",
             title: "Versionen",
             blocks: [
