@@ -49,6 +49,7 @@ from werkbank.modules.racks.models import (
     RackStack,
 )
 from werkbank.modules.racks.places import in_the_way, top_units, used_units
+from werkbank.modules.racks.plans import NO_NUMBER, open_name
 
 READER = ["Racks.Reader"]
 EDITOR = ["Racks.Reader", "Racks.Editor"]
@@ -728,6 +729,31 @@ def test_models(world: World) -> None:
     assert world.send("get", f"/geraete/{device}")["device"]["units"] == 2
 
 
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("2.14", "2.14"),
+        ("2.14 - Geheim", "2.14"),
+        ("2.21 -Geheim", "2.21"),
+        ("2.16 Geheim", "2.16"),
+        ("2.17 (Geheim)", "2.17"),
+        ("2.18 / Geheim", "2.18"),
+        ("A2.19 - Geheim", "A2.19"),
+        ("U.02", "U.02"),
+        ("16a", "16a"),
+        ("2.20 - 1. Geheim", "2.20"),
+        ("2.23, Geheim", "2.23"),
+        ("2.24 \u2013 „Geheim“", "2.24"),
+        ("R. 205 - Geheim", "205"),
+        ("Geheim 2.22 \u2013 Geheim", "2.22"),
+        ("Geheim", NO_NUMBER),
+        ("2Geheim", NO_NUMBER),
+    ],
+)
+def test_open_name_shows_only_the_number(name: str, shown: str) -> None:
+    assert open_name(name) == shown
+
+
 @pytest.mark.db
 def test_locations_without_stock(world: World) -> None:
     db = world.db
@@ -753,9 +779,9 @@ def test_locations_without_stock(world: World) -> None:
         [city] = [entry for entry in tree["cities"] if entry["name"] == PREFIX]
         floors = {f["id"]: f for f in city["sites"][0]["sections"][0]["floors"]}
         rooms = {r["name"]: r for r in floors[world.floor]["rooms"]}
-        assert rooms["Büro"] == {
+        assert rooms["Raum ohne Nummer"] == {
             "id": office.id,
-            "name": "Büro",
+            "name": "Raum ohne Nummer",
             "description": "",
             "kind": "",
         }
@@ -766,7 +792,8 @@ def test_locations_without_stock(world: World) -> None:
         # Ohne Grundriss bleibt die Etage als Liste
         seen = world.send("get", f"/etage/{world.floor}")
         assert seen["plan"] is None and seen["city"] == PREFIX
-        assert [room["name"] for room in seen["rooms"]] == ["Büro", "Server", "Verteiler"]
+        names = [room["name"] for room in seen["rooms"]]
+        assert names == ["Raum ohne Nummer", "Server", "Verteiler"]
         world.send("get", f"/etage/{world.floor}/plan", None, 404)
         world.send("get", "/etage/2147483647", None, 404)
 

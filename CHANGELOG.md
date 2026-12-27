@@ -13,7 +13,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Geändert
 
-- **Menü im IT-Bestand:** „Standorte“ steht als eigener Punkt oben, die Gruppe „Stellen & Orte“ heißt „Stellen & Arbeitsplätze“.
+- **Menü im IT-Bestand:** „Standorte“ steht als eigener Punkt oben, die Gruppe „Stellen & Orte“ heißt „Stellen & Plätze“.
 - `GET /api/racks/etage/{id}` nennt alle Räume statt nur Technikräume und antwortet auch ohne Grundriss; `kind_text` und `racks` entfallen.
 
 ## [0.365.0] – 2026-12-27

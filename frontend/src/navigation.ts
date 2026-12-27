@@ -329,7 +329,7 @@ function inventoryGroups(roles: readonly string[], personItems: NavItem[]): NavG
       ],
     },
     {
-      title: "Stellen & Arbeitsplätze",
+      title: "Stellen & Plätze",
       items: [
         { path: INVENTORY_POSITIONS_PATH, label: "Stellen", icon: "stellen" },
         { path: INVENTORY_WORKPLACES_PATH, label: "Arbeitsplätze", icon: "arbeitsplatz" },

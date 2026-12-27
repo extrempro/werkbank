@@ -935,7 +935,7 @@ describe("Raum im Grundriss", () => {
     render(<RoomPage id={room.id} />);
     const map = await screen.findByRole("group", { name: "Technikräume auf Erdgeschoss" });
     expect(within(map).getAllByRole("button")).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "Standorte" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Standorte$/ })).toHaveAttribute(
       "href",
       `/bestand/standorte/etage/${room.floor_id}/raum/${room.id}`,
     );

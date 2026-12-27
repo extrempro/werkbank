@@ -6,12 +6,14 @@ Lage und Art, weil Nutzung, Arbeitsplätze, Personen und Geräte zum Bestand geh
 dazu stehen in racks.py.
 """
 
+import re
+from collections import defaultdict
+
 from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from werkbank.modules.inventory.locations import locations
 from werkbank.modules.inventory.models import (
     InventoryCity,
     InventoryFloor,
@@ -20,7 +22,6 @@ from werkbank.modules.inventory.models import (
     InventorySection,
     InventorySite,
 )
-from werkbank.modules.inventory.rooms_split import split_name
 
 
 class TreeRoomOut(BaseModel):
@@ -91,51 +92,70 @@ class FloorOut(BaseModel):
     rooms: list[PlanRoomOut]
 
 
+# „2.14“, „U.02“, „A2.19“, „16a“: höchstens zwei Buchstaben davor, einer dahinter
+_NUMBER = re.compile(r"(?<!\w)(?:[^\W\d_]{1,2}[.-]?)?\d+(?:[.-]\d+)*[^\W\d_]?(?!\w)")
+NO_NUMBER = "Raum ohne Nummer"
+
+
+def open_name(name: str) -> str:
+    """Nur die Raumnummer: Im Namen kann die Nutzung oder eine Person stehen.
+
+    Anders als „Nummer und Nutzung trennen“ (``split_name``) lässt das im Zweifel weg: Was nicht
+    als Nummer erkannt ist, geht nicht hinaus.
+    """
+    found = _NUMBER.search(name)
+    return found.group(0) if found else NO_NUMBER
+
+
 def tree_room(room_id: int, name: str, description: str, kind: str) -> TreeRoomOut:
-    """Bei anderen Räumen fällt die Nutzung weg, auch wenn sie noch im Namen steht."""
     if not kind:
-        parts = split_name(name)
-        name, description = (parts[0] if parts else name), ""
+        name, description = open_name(name), ""
     return TreeRoomOut(id=room_id, name=name, description=description, kind=kind)
 
 
 def tree_out(db: Session) -> TreeOut:
+    """Eigene Abfragen statt des Baums aus dem Bestand: Der rechnet Plätze und Personen mit."""
+    rooms: dict[int, list[TreeRoomOut]] = defaultdict(list)
+    for room in db.scalars(
+        select(InventoryRoom).order_by(func.lower(InventoryRoom.name), InventoryRoom.id)
+    ):
+        rooms[room.floor_id].append(tree_room(room.id, room.name, room.description, room.kind))
+    planned = set(db.scalars(select(InventoryFloorPlan.floor_id)))
+    floors: dict[int, list[TreeFloorOut]] = defaultdict(list)
+    for floor in db.scalars(
+        select(InventoryFloor).order_by(
+            InventoryFloor.position, func.lower(InventoryFloor.name), InventoryFloor.id
+        )
+    ):
+        floors[floor.section_id].append(
+            TreeFloorOut(
+                id=floor.id,
+                name=floor.name,
+                position=floor.position,
+                has_plan=floor.id in planned,
+                rooms=rooms[floor.id],
+            )
+        )
+    sections: dict[int, list[TreeSectionOut]] = defaultdict(list)
+    for section in db.scalars(
+        select(InventorySection).order_by(func.lower(InventorySection.name), InventorySection.id)
+    ):
+        sections[section.site_id].append(
+            TreeSectionOut(id=section.id, name=section.name, floors=floors[section.id])
+        )
+    sites: dict[int, list[TreeSiteOut]] = defaultdict(list)
+    for site in db.scalars(
+        select(InventorySite).order_by(func.lower(InventorySite.name), InventorySite.id)
+    ):
+        sites[site.city_id].append(
+            TreeSiteOut(id=site.id, name=site.name, sections=sections[site.id])
+        )
     return TreeOut(
         cities=[
-            TreeCityOut(
-                id=city.id,
-                name=city.name,
-                sites=[
-                    TreeSiteOut(
-                        id=site.id,
-                        name=site.name,
-                        sections=[
-                            TreeSectionOut(
-                                id=section.id,
-                                name=section.name,
-                                floors=[
-                                    TreeFloorOut(
-                                        id=floor.id,
-                                        name=floor.name,
-                                        position=floor.position,
-                                        has_plan=floor.has_plan,
-                                        rooms=[
-                                            tree_room(
-                                                room.id, room.name, room.description, room.kind
-                                            )
-                                            for room in floor.rooms
-                                        ],
-                                    )
-                                    for floor in section.floors
-                                ],
-                            )
-                            for section in site.sections
-                        ],
-                    )
-                    for site in city.sites
-                ],
+            TreeCityOut(id=city.id, name=city.name, sites=sites[city.id])
+            for city in db.scalars(
+                select(InventoryCity).order_by(func.lower(InventoryCity.name), InventoryCity.id)
             )
-            for city in locations(db).cities
         ]
     )
 

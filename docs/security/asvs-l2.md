@@ -751,6 +751,18 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.366.0: Standorte mit „Racks & Kabel“ lesen)
+
+Geändert: neuer Endpunkt `GET /api/racks/standorte`; `GET /api/racks/etage/{id}` und `/plan` für alle Etagen statt nur für solche mit Technikraum; `GET /api/inventory/locations` nennt die Art des Raums; die Auslieferung des Grundrisses ist als `plan_response` gemeinsam genutzt (`backend/werkbank/modules/inventory/locations.py`, sicherheitskritisch). Keine Migration, keine neue Stufe, aber „Racks & Kabel“ liest mehr: alle Etagen mit dem ganzen Bild (entschieden). Geprüft durch einen unabhängigen Prüfer gegen eine laufende Testinstanz mit zehn Rollen und ohne Anmeldung, auch im Browser.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P431 | Stand die Nutzung ohne klares Trennzeichen im Namen eines Raums („2.16 Lager“), sahen Rollen mit „Racks & Kabel“ allein den ganzen Namen (V8.2, V15.3). | mittel | ✅ vor dem Merge behoben: Nur eine erkannte Nummer geht hinaus, sonst „Raum ohne Nummer“ (`racks/plans.py`, `open_name`); Test mit allen gemeldeten Schreibweisen |
+| P432 | Das Bild geht mit seinen Metadaten (z. B. Autor, Ort) hinaus, jetzt an mehr Personen (V14.2, nur Stufe 3). | Info | Bewusst so: Das Bild ist für diese Rollen ganz freigegeben; Hochladen darf nur `Bestand.Editor` |
+| P433 | Der neue Baum rechnete Belegung und Personen aller Räume mit und verwarf sie (V15.2). | Info | ✅ eigene Abfragen ohne Bestand |
+
+**Ohne Fund geprüft:** Rechte beim Lesen und an 17 schreibenden Anfragen (401/403), Antworten ohne Felder aus dem Bestand, Suche und Anheften, CSRF mit fünf falschen Herkünften, HTML in Namen und Beschreibungen im Grundriss (auch bei Räumen mit Ecken), Header des Bilds, unsinnige Kennungen ohne 500, Rücksprungziel `von` ohne offene Weiterleitung, rund 3000 Räume mit meist 100 ms. **Nicht geprüft:** Verhalten hinter dem Reverse Proxy, gleichzeitiges Ersetzen des Bilds, Screenreader.
+
 ## Nachprüfung vom 27.12.2026 (0.365.0: Eintritte mit Software, Ausgabe und Tickets verknüpft)
 
 Geändert: automatisches Abhaken nach Abgleich und Übergabe, `tasks/{id}/assign`, Vorschläge für Konten und aus der Personalliste, Tickets an Eintritten, `GET /api/inventory/ticket-suggestions` auch für `Lizenzen.Verwaltung` (nur Tickets, die die Person sehen darf). Keine neuen Rechte. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0183_eintritte_verknuepft.py`, dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine laufende Testinstanz und eigene Datenbanken; Entra nachgebaut.

@@ -3619,7 +3619,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "hint",
-                text: "Nutzung der Büros, Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf. Räume einzeichnen und kennzeichnen darf, wer ihn bearbeitet. Fehlt ein Raum oder stimmt etwas nicht, gib der IT Bescheid.",
+                text: "Nutzung der Büros, Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf. Hat ein Raum keine Nummer, steht dort „Raum ohne Nummer“. Räume einzeichnen und kennzeichnen darf, wer ihn bearbeitet. Fehlt ein Raum oder stimmt etwas nicht, gib der IT Bescheid.",
               },
             ],
             links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
