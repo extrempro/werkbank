@@ -14,12 +14,12 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from werkbank.core.app_settings import set_setting
 from werkbank.core.audit import write_audit
-from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import AuditLog, User
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.uploads import receive_file
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Money, Sheet, workbook
 from werkbank.db import Base
 from werkbank.modules.budget.contracts import (
@@ -3691,52 +3691,42 @@ async def upload_document(
 
     Der Inhalt der Anfrage ist die Datei selbst, der Dateiname steht im Kopf `X-Dateiname`.
     """
-    row = _own_invoice(db, invoice_id, user)
+
+    def load() -> BudgetInvoice:
+        row = _own_invoice(db, invoice_id, user)
+        if not request.headers.get("content-type", "").lower().startswith(PDF_TYPE):
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Nur PDF-Dateien."
+            )
+        return row
+
+    def save(row: BudgetInvoice, data: bytes) -> InvoiceOut:
+        if not looks_like_pdf(data):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Die Datei ist kein PDF.",
+            )
+        old_key = row.doc_key
+        row.doc_key = store_document(settings.budget_documents_dir, data)
+        row.doc_name = clean_name(request.headers.get("x-dateiname", ""))
+        row.doc_size = len(data)
+        write_audit(
+            db,
+            module=MODULE,
+            action="budget.beleg_hochgeladen",
+            user_id=user.user_id,
+            object_type="rechnung",
+            object_id=str(row.id),
+            ip=client_ip(request),
+            details={"name": row.doc_name, "bytes": row.doc_size, "ersetzt": old_key is not None},
+        )
+        db.commit()
+        if old_key:
+            remove_document(settings.budget_documents_dir, old_key)
+        return _invoice_rows(db, [row])[0]
+
     limit = settings.budget_document_max_mb * 1024 * 1024
-    too_large = HTTPException(
-        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-        detail=f"Die Datei ist größer als {settings.budget_document_max_mb} MB.",
-    )
-    if not request.headers.get("content-type", "").lower().startswith(PDF_TYPE):
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Nur PDF-Dateien."
-        )
-    allow_body(request, limit)
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > limit:
-        raise too_large
-    # Auch ohne ehrliche Längenangabe nie mehr als die Höchstgröße in den Speicher lesen.
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > limit:
-            raise too_large
-        chunks.append(chunk)
-    data = b"".join(chunks)
-    if not looks_like_pdf(data):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Die Datei ist kein PDF.",
-        )
-    old_key = row.doc_key
-    row.doc_key = store_document(settings.budget_documents_dir, data)
-    row.doc_name = clean_name(request.headers.get("x-dateiname", ""))
-    row.doc_size = len(data)
-    write_audit(
-        db,
-        module=MODULE,
-        action="budget.beleg_hochgeladen",
-        user_id=user.user_id,
-        object_type="rechnung",
-        object_id=str(row.id),
-        ip=client_ip(request),
-        details={"name": row.doc_name, "bytes": row.doc_size, "ersetzt": old_key is not None},
-    )
-    db.commit()
-    if old_key:
-        remove_document(settings.budget_documents_dir, old_key)
-    return _invoice_rows(db, [row])[0]
+    return await receive_file(request, db, user, load=load, save=save, max_bytes=limit)
 
 
 @router.get("/invoices/{invoice_id}/document")

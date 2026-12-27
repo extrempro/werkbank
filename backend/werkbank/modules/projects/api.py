@@ -12,10 +12,10 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
-from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.uploads import receive_file
 from werkbank.modules.budget.documents import (
     PDF_TYPE,
     clean_name,
@@ -1220,59 +1220,49 @@ async def upload_file(
 ) -> MeetingOut:
     """Hängt ein PDF an den Eintrag. Der Inhalt der Anfrage ist die Datei selbst,
     der Dateiname steht im Kopf `X-Dateiname`."""
-    _require(db, user, project_id, "jour_fixe", write=True)
-    row = _meeting(db, project_id, meeting_id)
-    if len(_meeting_files(db, row.id)) >= FILES_MAX:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Ein Eintrag hat höchstens {FILES_MAX} Anhänge.",
+
+    def load() -> ProjectMeeting:
+        _require(db, user, project_id, "jour_fixe", write=True)
+        row = _meeting(db, project_id, meeting_id)
+        if len(_meeting_files(db, row.id)) >= FILES_MAX:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Ein Eintrag hat höchstens {FILES_MAX} Anhänge.",
+            )
+        if not request.headers.get("content-type", "").lower().startswith(PDF_TYPE):
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Nur PDF-Dateien."
+            )
+        return row
+
+    def save(row: ProjectMeeting, data: bytes) -> MeetingOut:
+        if not looks_like_pdf(data):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Die Datei ist kein PDF."
+            )
+        entry = ProjectMeetingFile(
+            meeting_id=row.id,
+            name=clean_name(request.headers.get("x-dateiname", "")),
+            key=store_document(settings.project_documents_dir, data),
+            size=len(data),
+            created_by=user.user_id,
         )
+        db.add(entry)
+        db.flush()
+        _audit(
+            db,
+            request,
+            user,
+            "anhang_hochgeladen",
+            "jour_fixe",
+            row.id,
+            {"projekt": project_id, "name": entry.name, "bytes": entry.size},
+        )
+        db.commit()
+        return meeting_out(db, row)
+
     limit = settings.project_document_max_mb * 1024 * 1024
-    too_large = HTTPException(
-        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-        detail=f"Die Datei ist größer als {settings.project_document_max_mb} MB.",
-    )
-    if not request.headers.get("content-type", "").lower().startswith(PDF_TYPE):
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Nur PDF-Dateien."
-        )
-    allow_body(request, limit)
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > limit:
-        raise too_large
-    # Auch ohne ehrliche Längenangabe nie mehr als die Höchstgröße in den Speicher lesen.
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > limit:
-            raise too_large
-        chunks.append(chunk)
-    data = b"".join(chunks)
-    if not looks_like_pdf(data):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Die Datei ist kein PDF."
-        )
-    entry = ProjectMeetingFile(
-        meeting_id=row.id,
-        name=clean_name(request.headers.get("x-dateiname", "")),
-        key=store_document(settings.project_documents_dir, data),
-        size=len(data),
-        created_by=user.user_id,
-    )
-    db.add(entry)
-    db.flush()
-    _audit(
-        db,
-        request,
-        user,
-        "anhang_hochgeladen",
-        "jour_fixe",
-        row.id,
-        {"projekt": project_id, "name": entry.name, "bytes": entry.size},
-    )
-    db.commit()
-    return meeting_out(db, row)
+    return await receive_file(request, db, user, load=load, save=save, max_bytes=limit)
 
 
 def _file(db: Session, project_id: int, meeting_id: int, file_id: int) -> ProjectMeetingFile:

@@ -19,7 +19,9 @@ def get_app_settings(request: Request) -> Settings:
 
 
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
-DbDep = Annotated[Session, Depends(get_session)]
+# Endet vor dem Senden der Antwort: Sonst hielte ein langsamer Download seine Datenbankverbindung,
+# bis der Browser alles gelesen hat
+DbDep = Annotated[Session, Depends(get_session, scope="function")]
 
 # Antwort-Header, an dem die Oberfläche erkennt, dass eine erneute Anmeldung nötig ist
 STEP_UP_HEADER = "X-Werkbank-Step-Up"

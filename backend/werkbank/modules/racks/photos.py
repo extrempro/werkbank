@@ -8,13 +8,12 @@ import hashlib
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
-from werkbank.core.bodylimit import allow_body
 from werkbank.core.branding import ImageError, _png_size, _webp_size
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.uploads import receive_file
 from werkbank.modules.inventory.plans import jpeg_size
 from werkbank.modules.racks.catalog import Admin, _model
 from werkbank.modules.racks.common import DbId, Reader, audit, request_ip
@@ -43,17 +42,6 @@ def inspect_photo(data: bytes) -> tuple[str, int, int]:
     raise ImageError("Erlaubt sind nur PNG-, JPEG- und WebP-Dateien.")
 
 
-async def _body(request: Request) -> bytes:
-    """Liest nie mehr als die Höchstgröße in den Speicher, auch ohne ehrliche Längenangabe"""
-    allow_body(request, MAX_BYTES)
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > MAX_BYTES:
-            raise HTTPException(status_code=413, detail="Das Foto ist größer als 1 MB.")
-    return bytes(data)
-
-
 @router.get("/modelle/{model_id}/foto/{side}")
 def read_photo(model_id: DbId, side: Side, user: Reader, db: DbDep) -> Response:
     row = db.get(RackModelPhoto, (model_id, side))
@@ -78,9 +66,16 @@ async def save_photo(
     request: Request, model_id: DbId, side: Side, user: Admin, db: DbDep
 ) -> dict[str, int]:
     """Der Inhalt der Anfrage ist das Bild selbst. Ein vorhandenes wird ersetzt."""
-    data = await _body(request)
-    # Das Warten auf die Sperre darf den Server nicht für alle anderen anhalten
-    return await run_in_threadpool(_store, db, user, request_ip(request), model_id, side, data)
+    ip = request_ip(request)
+    return await receive_file(
+        request,
+        db,
+        user,
+        load=lambda: _model(db, model_id),
+        save=lambda _, data: _store(db, user, ip, model_id, side, data),
+        max_bytes=MAX_BYTES,
+        too_large="Das Foto ist größer als 1 MB.",
+    )
 
 
 def _store(
