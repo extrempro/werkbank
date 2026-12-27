@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
@@ -43,6 +44,7 @@ from werkbank.core.mail import MailError, MailUnclearError, SmtpConfig, send_mes
 from werkbank.core.mail_layout import MailBrand
 from werkbank.core.models import AuditLog
 from werkbank.core.sessions import now_utc
+from werkbank.modules.doku.export.document import Picture
 from werkbank.modules.doku.models import (
     DokuImage,
     DokuPage,
@@ -59,6 +61,7 @@ from werkbank.modules.inventory.entry_mails import (
     TRIES_MAX,
     EntryMailError,
     EntryMailUnclearError,
+    Letter,
     MailPlan,
     Sender,
     due_mails,
@@ -70,7 +73,7 @@ from werkbank.modules.inventory.entry_mails import (
     send_first,
     unknown_placeholders,
 )
-from werkbank.modules.inventory.entry_mails_api import get_transport
+from werkbank.modules.inventory.entry_mails_api import _changes, get_transport
 from werkbank.modules.inventory.models import (
     InventoryEntry,
     InventoryEntryTemplate,
@@ -240,10 +243,54 @@ def state(entry_id: int) -> dict[str, Any]:
         ("API-Token: abc", True),
         ("WLAN-Kennwort | Sommer2026", True),
         ("Passwort:\nSommer2026", True),
+        ("Passwort \t   :\n \n\n   Sommer2026", True),
     ],
 )
 def test_secrets_are_noticed(text: str, secret: bool) -> None:
     assert has_secret(text) is secret
+
+
+@pytest.mark.parametrize(
+    "piece",
+    ["kennwort", "kennwort ", "kennwort für das ", "kennwort (", "pin ", "a1", "x"],
+)
+def test_secret_search_stays_fast_in_long_texts(piece: str) -> None:
+    text = "kennwort" + " " * 50_000 + piece * 20_000 + "\n" * 50_000
+    started = time.perf_counter()
+    has_secret(text)
+    assert time.perf_counter() - started < 3
+
+
+def test_changes_show_the_place_that_differs() -> None:
+    long = "Wort " * 100
+    old, new = _changes(long, f"{long}https://boese.example.net")
+    assert "boese" not in old.text and "boese.example.net" in new.text
+    _, new = _changes(f"alt {long} ende", f"neu {long} https://boese.example.net")
+    assert new.text.startswith("neu") and "boese.example.net" in new.text
+    [added] = _changes("gleich", f"gleich\n{long}boese.example.net")
+    assert "boese.example.net" in added.text
+    started = time.perf_counter()
+    for lines in (100, 330, 3000):
+        assert _changes("x\n" * lines, "x\ny\n" * lines)
+        assert _changes("a\nb\n" * lines, "b\nc\na\n" * lines)
+    assert time.perf_counter() - started < 5
+
+
+def test_repeated_pictures_do_not_blow_up_the_preview(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        entry_mails_api, "load_mail_brand", lambda _db: MailBrand("IT", "#336699", None)
+    )
+    monkeypatch.setattr(
+        entry_mails_api, "_preview_sender", lambda *_: (Sender("IT", "", "IT", "", ""), "")
+    )
+    letter = Letter(
+        subject="x",
+        html='<img src="cid:bild-1" alt="">' * 300,
+        text="x",
+        pictures={"bild-1": Picture("image/png", b"x" * 300_000, 10, 10)},
+    )
+    shown = entry_mails_api._preview(MagicMock(), make_settings(), letter, "")
+    assert len(shown.html) < 1_000_000
 
 
 def test_plan_rules() -> None:
@@ -789,7 +836,13 @@ def test_unclear_transfer_waits_for_a_person(
     assert due_mails(db, now + timedelta(days=2)) == []
     events = {event.kind for event in inventory_notifications(db, make_settings(), now)}
     assert "bestand.eintritt_mail" in events
-    db.rollback()
+    # Mitten im Versand ausgefallen: läutet auch
+    row = db.get_one(InventoryEntry, entry["id"])
+    row.mail_state, row.mail_at = "laeuft", now - timedelta(hours=5)
+    db.commit()
+    assert "bestand.eintritt_mail" in {
+        event.kind for event in inventory_notifications(db, make_settings(), now)
+    }
     shown = state(entry["id"])
     assert (shown["state"], shown["error"]) == ("unklar", "Abgerissen.")
     assert send_first(db, make_settings(), entry["id"], find, outbox, now) == ""

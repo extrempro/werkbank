@@ -98,6 +98,7 @@ export interface ApprovalPreview {
   more_changes: boolean;
   /** Wohin die Links der Seite führen */
   links: { text: string; url: string }[];
+  more_links: boolean;
   unknown: string[];
   secret: boolean;
 }

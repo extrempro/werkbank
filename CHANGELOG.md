@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.369.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Mails zu Eintritten** (Migration 0184, `modules/inventory/entry_mails.py`, `entry_mails_api.py`): Mail am ersten Tag an die neue Person, Info an die Führungskraft von Hand. Texte aus freigegebenen Seiten der Dokumentation, je Vorlage zusammengestellt, im Text oder als PDF. Auftrag `bestand.eintrittsmails` alle 15 Minuten, Glocke `bestand.eintritt_mail`.
+- Seite „Mails für Eintritte“ (`/bestand/eintrittsmails`): Arbeitsbereich, Ticket-Bereich als Absender, Text der Info, Stand der Seiten.
+- Antworten auf diese Mails werden im gewählten Ticket-Bereich ein Ticket mit Verweis auf den Eintritt; die zitierte Mail steht dort getrennt.
+
+### Geändert
+
+- `core/mail.py`: Bricht die Verbindung beim Übertragen ab, meldet `send_message` das als `MailUnclearError` (Unterart von `MailError`). Ein Fehler beim Verabschieden nach dem Versand gilt nicht mehr als Fehler.
+- Vorschau des HTML-Editors als eigener Baustein (`components/HtmlPreview.tsx`).
+
 ## [0.365.1] – 2026-12-27
 
 ### Sicherheit

@@ -85,6 +85,7 @@ describe("Freigabe an der Doku-Seite", () => {
     ],
     more_changes: false,
     links: [{ text: "Hilfe", url: "https://hilfe.example.com" }],
+    more_links: true,
     unknown: ["Raum"],
     secret: false,
   };
@@ -115,6 +116,7 @@ describe("Freigabe an der Doku-Seite", () => {
     expect(await within(dialog).findByText("Neue Adresse")).toBeTruthy();
     expect(within(dialog).getByText(/\{Raum\}/)).toBeTruthy();
     expect(within(dialog).getByText("Hilfe: https://hilfe.example.com")).toBeTruthy();
+    expect(within(dialog).getByText(/Es gibt noch mehr Links/)).toBeTruthy();
     expect(within(dialog).getByText(/Gilt sofort für neue und laufende/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Freigeben" }));
     await waitFor(() => expect(onFeedback).toHaveBeenCalled());

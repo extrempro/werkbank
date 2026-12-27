@@ -251,6 +251,9 @@ function ApprovalDialog({
                     </li>
                   ))}
                 </ul>
+                {data.more_links && (
+                  <p className="small">Es gibt noch mehr Links. Prüfe sie auf der Seite.</p>
+                )}
               </section>
             )}
             <p>

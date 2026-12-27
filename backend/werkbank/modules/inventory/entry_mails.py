@@ -125,22 +125,25 @@ PDF_NOTE = "Die Anleitung hängt als PDF an dieser Mail."
 _HOLDER = re.compile(r"\{([^{}\n]{1,40})\}")
 # Zugangsdaten nur, wenn wirklich ein Wert dasteht: „Das Kennwort bekommst du persönlich“ und
 # „Das Kennwort ist 90 Tage gültig“ sind in Ordnung.
+#
+# Alle Wiederholungen sind begrenzt, sonst dauert die Suche in langen Texten Minuten. Folgen
+# von Leerzeichen und leere Zeilen fasst ``has_secret`` vorher zusammen.
 _KEY = (
-    r"(?:kennw[oö]rt\w*|passw[oö]rt\w*|password|passwd|passphrase|zugangscode|zugriffscode"
-    r"|zugriffspass\w*|(?:wlan|netzwerk|wifi)[- ]?(?:schlüssel|key)|api[- ]?(?:schlüssel|key)"
-    r"|token|secret|\bpin\b|\bpw\b)"
+    r"(?:kennw[oö]rt\w{0,20}|passw[oö]rt\w{0,20}|password|passwd|passphrase|zugangscode"
+    r"|zugriffscode|zugriffspass\w{0,20}|(?:wlan|netzwerk|wifi)[- ]?(?:schlüssel|key)"
+    r"|api[- ]?(?:schlüssel|key)|token|secret|\bpin\b|\bpw\b)"
 )
 # „Kennwort (Start)“, „Kennwort für das WLAN“
-_GAP = r"(?:[ \t]*\([^)\n]{0,30}\)|[ \t]+(?:für|zu[mr]?|vo[mn]|im|am)[ \t][^:=|\n]{1,40}?)?"
+_GAP = r"(?: ?\([^)\n]{0,30}\)| (?:für|zu[mr]?|vo[mn]|im|am) [^:=|\n]{1,40}?)?"
 # Sieht aus wie ein Kennwort: Buchstaben und Ziffern gemischt
-_WORD = r"(?=[^\s|]{0,40}\d)(?=[^\s|]{0,40}[^\W\d_])[^\s|]{6,}"
+_WORD = r"(?=[^\s|]{0,40}\d)(?=[^\s|]{0,40}[^\W\d_])[^\s|]{6}"
 _SECRET = re.compile(
     rf"{_KEY}{_GAP}(?:"
-    r"[ \t]*[:=][ \t]*[^\s|]"
-    r"|[ \t]+lautet\b[ \t]*:?[ \t]*\S"
-    rf"|(?:[ \t]*[:=|\u2013-]?\s*|[ \t]+ist[ \t]+)(?:{_WORD})"
-    r"|(?:[ \t]*[|\u2013-][ \t]*|[ \t]*[:=]\s*|[ \t]+ist[ \t]+)\d{4,}"
-    r")|\bpin[ \t]+\d{4,}",
+    r" ?[:=] ?[^\s|]"
+    r"| lautet\b ?:? ?\S"
+    rf"|(?: ?[:=|\u2013-]?\s{{0,3}}| ist )(?:{_WORD})"
+    r"|(?: ?[|\u2013-] ?| ?[:=]\s{0,3}| ist )\d{4}"
+    r")|\bpin \d{4}",
     re.IGNORECASE,
 )
 
@@ -239,7 +242,8 @@ def load_mail_settings(db: Session) -> MailSettings:
 
 
 def has_secret(text: str) -> bool:
-    return _SECRET.search(text) is not None
+    short = re.sub(r"[^\S\n]+", " ", text)
+    return _SECRET.search(re.sub(r"\n[ \n]*", "\n", short)) is not None
 
 
 def placeholders(text: str) -> list[str]:

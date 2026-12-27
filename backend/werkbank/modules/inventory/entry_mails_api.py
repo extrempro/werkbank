@@ -13,6 +13,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
+from itertools import zip_longest
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -59,6 +60,7 @@ from werkbank.modules.inventory.entry_mails import (
     RUNNING,
     SENT,
     SETTINGS_KEY,
+    UNCLEAR,
     EntryMailError,
     Letter,
     MailPlan,
@@ -112,6 +114,10 @@ PREVIEWS_PER_MINUTE = 60
 _limiter = RateLimiter()
 CHANGES_MAX = 60
 CHANGE_CHARS = 300
+# So viel zeigt eine einzelne Änderung höchstens
+CHANGE_CHARS_MAX = 3000
+# Längere Unterschiede vergleicht die Werkbank nur Zeile für Zeile
+COMPARE_LINES_MAX = 2000
 LINKS_MAX = 60
 VERSION_NAME = "Für Mails freigegeben"
 
@@ -209,10 +215,10 @@ class LinkOut(BaseModel):
 
 
 def _links(letter: Letter) -> list[LinkOut]:
-    """Wohin die Links wirklich führen, jeder nur einmal."""
+    """Wohin die Links wirklich führen, jeder nur einmal; gekürzt wird erst beim Aufrufer."""
     found = re.findall(r'<a href="([^"]*)">(.*?)</a>', letter.html, re.DOTALL)
     pairs = {(html_lib.unescape(re.sub(r"<[^>]*>", "", x)), html_lib.unescape(u)) for u, x in found}
-    return [LinkOut(text=text[:200], url=url[:500]) for text, url in sorted(pairs)[:LINKS_MAX]]
+    return [LinkOut(text=text[:200], url=url[:500]) for text, url in sorted(pairs)]
 
 
 def _preview(db: Session, settings: Settings, letter: Letter, footer: str) -> MailPreviewOut:
@@ -229,7 +235,12 @@ def _preview(db: Session, settings: Settings, letter: Letter, footer: str) -> Ma
     if letter.missing and not letter.text:
         problem = "Die Mail ist leer: Keine ihrer Seiten ist freigegeben."
     html = page_html(letter, sender, brand, "logo" if brand.logo_png else None)
-    if sum(len(picture.data) for picture in letter.pictures.values()) > MIME_MAX:
+    # Dasselbe Bild kann oft vorkommen; hier steht es jedes Mal in voller Größe
+    shown = sum(
+        len(picture.data) * html.count(f'src="cid:{cid}"')
+        for cid, picture in letter.pictures.items()
+    )
+    if shown > MIME_MAX:
         letter.pictures = {}  # zu groß zum Verschicken, dann auch zum Zeigen
     return MailPreviewOut(
         subject=letter.subject,
@@ -509,6 +520,7 @@ class ApprovalPreviewOut(BaseModel):
     # Zeilen, die seit der letzten Freigabe weggefallen oder dazugekommen sind
     changes: list[ChangeOut]
     more_changes: bool
+    more_links: bool
     links: list[LinkOut]
     unknown: list[str]
     # Anscheinend Zugangsdaten: So lässt sich die Seite nicht freigeben
@@ -558,35 +570,51 @@ def _plain(db: Session, page_id: uuid.UUID, title: str, content: dict[str, objec
     return to_mail(build(db, title, [source], options)).text
 
 
+def _same_start(one: str, two: str) -> int:
+    """So viele Zeichen am Anfang sind gleich."""
+    pairs = enumerate(zip(one, two, strict=False))
+    return next((at for at, (a, b) in pairs if a != b), min(len(one), len(two)))
+
+
+def _changed_lines(before: list[str], after: list[str]) -> Iterator[tuple[list[str], list[str]]]:
+    """Geänderte Abschnitte. Viele gleiche Zeilen dürfen den Vergleich nicht aufhalten."""
+    start = next((at for at, (a, b) in enumerate(zip(before, after, strict=False)) if a != b), None)
+    if start is None:
+        start = min(len(before), len(after))
+    before, after = before[start:], after[start:]
+    if len(before) + len(after) > COMPARE_LINES_MAX:
+        yield before, after
+        return
+    for kind, one, one_end, two, two_end in difflib.SequenceMatcher(
+        None, before, after
+    ).get_opcodes():
+        if kind != "equal":
+            yield before[one:one_end], after[two:two_end]
+
+
 def _changes(old: str, new: str) -> list[ChangeOut]:
+    """Geänderte Zeilen, bei Paaren nur die Stelle, die sich unterscheidet."""
     result: list[ChangeOut] = []
-    lines = [
-        line for line in difflib.ndiff(old.split("\n"), new.split("\n")) if line[:2] in ("- ", "+ ")
-    ]
-    index = 0
-    while index < len(lines):
-        line, text = lines[index], lines[index][2:]
-        after = lines[index + 1] if index + 1 < len(lines) else ""
-        if line[0] == "-" and after.startswith("+"):
-            pairs = enumerate(zip(text, after[2:], strict=False))
-            same = next((at for at, (one, two) in pairs if one != two), 0)
-            result.append(ChangeOut(kind="weg", text=_excerpt(text, same)))
-            result.append(ChangeOut(kind="neu", text=_excerpt(after[2:], same)))
-            index += 1
-        elif text.strip():
-            kind: Literal["weg", "neu"] = "weg" if line[0] == "-" else "neu"
-            result.append(ChangeOut(kind=kind, text=_excerpt(text, 0)))
-        index += 1
+    before, after = old.split("\n"), new.split("\n")
+    for one, two in _changed_lines(before, after):
+        for gone, added in zip_longest(one, two, fillvalue=""):
+            start = _same_start(gone, added)
+            tail = _same_start(gone[start:][::-1], added[start:][::-1])
+            result.append(ChangeOut(kind="weg", text=_excerpt(gone, start, len(gone) - tail)))
+            result.append(ChangeOut(kind="neu", text=_excerpt(added, start, len(added) - tail)))
     return [row for row in result if row.text.strip()]
 
 
-def _excerpt(text: str, at: int) -> str:
-    """Lange Zeilen ab kurz vor der Abweichung, Gekürztes mit „…“."""
+def _excerpt(text: str, start: int, end: int) -> str:
+    """Lange Zeilen nur rund um die Abweichung, Gekürztes mit „…“."""
     if len(text) <= CHANGE_CHARS:
         return text
-    start = max(min(at - 60, len(text) - CHANGE_CHARS), 0)
-    end = start + CHANGE_CHARS
-    return f"{'… ' if start else ''}{text[start:end]}{' …' if end < len(text) else ''}"
+    first = max(min(start - 60, len(text) - CHANGE_CHARS), 0)
+    last = max(first + CHANGE_CHARS, end + 60)
+    if last - first > CHANGE_CHARS_MAX:
+        last = first + CHANGE_CHARS_MAX
+        return f"{'… ' if first else ''}{text[first:last]} … (geht weiter, siehe Vorschau)"
+    return f"{'… ' if first else ''}{text[first:last]}{' …' if last < len(text) else ''}"
 
 
 @router.get("/pages/{page_id}/preview")
@@ -619,6 +647,7 @@ def preview_page(
         left_out=[*document.left_out, *(["Ein Diagramm"] if document.diagrams else [])],
     )
     revision = page.revision
+    links = _links(letter)
     return ApprovalPreviewOut(
         revision=revision,
         preview=_preview(db, settings, letter, FIRST_FOOTER),
@@ -626,7 +655,8 @@ def preview_page(
         more_changes=len(changes) > CHANGES_MAX,
         # Auch bekannte, die stehen bleiben, etwa in Code oder halb fett geschrieben
         unknown=list(dict.fromkeys([*unknown_placeholders(text), *placeholders(letter.text)])),
-        links=_links(letter),
+        links=links[:LINKS_MAX],
+        more_links=len(links) > LINKS_MAX,
         secret=has_secret(text),
     )
 
@@ -876,6 +906,9 @@ def send_lead_mail(
     if result == SENT:
         log(db, entry, user, "Info an die Führungskraft verschickt")
         _audit(db, request, user, "eintritt_info_fuehrungskraft", "eintritt", entry.id)
+    elif result == UNCLEAR:
+        log(db, entry, user, "Info an die Führungskraft: unklar, ob sie angekommen ist")
+        _audit(db, request, user, "eintritt_info_fuehrungskraft_unklar", "eintritt", entry.id)
     db.commit()
     if error:
         raise _conflict(error)

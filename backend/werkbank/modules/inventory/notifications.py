@@ -18,7 +18,7 @@ from werkbank.modules.inventory.entries import (
     workdays_before,
 )
 from werkbank.modules.inventory.entries_api import EDIT as ENTRY_EDIT
-from werkbank.modules.inventory.entry_mails import FAILED, UNCLEAR
+from werkbank.modules.inventory.entry_mails import FAILED, RUNNING, STUCK_AFTER, UNCLEAR
 from werkbank.modules.inventory.exits import EXIT_OPEN
 from werkbank.modules.inventory.exits_api import EDIT
 from werkbank.modules.inventory.models import (
@@ -112,6 +112,8 @@ def inventory_notifications(db: Session, settings: Settings, now: datetime) -> I
         or_(
             InventoryEntry.mail_state == UNCLEAR,
             and_(InventoryEntry.mail_state == FAILED, InventoryEntry.mail_tries >= 2),
+            # Mitten im Versand ausgefallen
+            and_(InventoryEntry.mail_state == RUNNING, InventoryEntry.mail_at <= now - STUCK_AFTER),
         ),
         InventoryEntry.state != ENTRY_CANCELLED,
     )

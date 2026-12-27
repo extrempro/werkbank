@@ -255,7 +255,7 @@ function TemplateRow({
       <td data-label="Mail am ersten Tag">
         <button
           type="button"
-          className="button-link"
+          className="button button-secondary button-dense"
           aria-label={`${row.has_mail ? "Mail bearbeiten" : "Mail einrichten"}: ${row.name}`}
           onClick={onMail}
         >

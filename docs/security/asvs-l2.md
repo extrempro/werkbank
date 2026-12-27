@@ -751,6 +751,26 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.369.0: Mails zu Eintritten)
+
+Neu: Mail am ersten Tag und Info an die Führungskraft, Texte aus freigegebenen Seiten der Dokumentation (`inventory/entry_mails.py`, `entry_mails_api.py`), Auftrag `bestand.eintrittsmails`, Antworten als Ticket im gewählten Bereich. Keine neuen Rechte. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0184_eintritte_mails.py`, `backend/werkbank/core/mail.py` (Abbruch beim Übertragen von eindeutigen Fehlern getrennt), `backend/werkbank/main.py` (Router angemeldet), dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer in zwei Runden mit echten Anfragen gegen eine laufende Testinstanz und einen nachgebauten Mailserver.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P439 | Die Suche nach Zugangsdaten brauchte für lange Texte viele Sekunden und hielt so lange alle anderen auf (V1.3, V15.2). Beim Nachbessern fiel derselbe Fehler im Vergleich mit der letzten Freigabe auf. | hoch | ✅ vor dem Merge behoben: Wiederholungen und Vergleich begrenzt; `test_secret_search_stays_fast_in_long_texts`, `test_changes_show_the_place_that_differs` |
+| P440 | Antwortete der Mailserver zu langsam, ging dieselbe Mail bis zu sechsmal hinaus (V2.3). | mittel | ✅ vor dem Merge behoben: Stand `unklar`, kein neuer Versuch ohne eine Person; `test_broken_transfer_is_unclear_but_refusal_is_not`, `test_graph_errors_are_told_apart` |
+| P441 | Mehrere gleichzeitige Klicks schickten die Info an die Führungskraft mehrfach (V2.3, V15.4). | mittel | ✅ vor dem Merge behoben: eigener Stand vor dem Versand; `test_lead_info_goes_once` |
+| P442 | Wurde während des Versands abgesagt oder das Konto geändert, ging die Mail trotzdem (V15.4). | mittel | ✅ vor dem Merge behoben: Prüfung unmittelbar vor dem Übertragen, Änderungen solange 409; `test_changes_stop_a_mail_in_preparation` |
+| P443 | Fehlte eine Freigabe, ging die Mail ohne Hinweis unvollständig hinaus. Den Arbeitsbereich konnte wechseln, wer dort kein Mitglied ist (V2.3, V8.2). | mittel | ✅ vor dem Merge behoben; `test_incomplete_mail_needs_a_person`, `test_only_members_leave_the_space` |
+| P444 | Die Erkennung von Zugangsdaten übersah gängige Schreibweisen (V14.2). | mittel | ✅ vor dem Merge erweitert; bleibt eine Hilfe und keine Garantie; `test_secrets_are_noticed` |
+| P445 | Wenige Kilobyte mit vielen Verweisen auf ein Bild ergaben über 100 MB Vorschau (V15.2). | mittel | ✅ vor dem Merge behoben; `test_logo_marker_in_text_stays_small`, `test_repeated_pictures_do_not_blow_up_the_preview` |
+| P446 | Das Fenster zur Freigabe zeigte bei langen Absätzen nicht jede Änderung, keine Linkziele und keine offenen Platzhalter; die Liste der Links endete ohne Hinweis (V2.3). | niedrig | ✅ vor dem Merge behoben; `test_approval_shows_links_long_changes_and_leftover_placeholders` |
+| P447 | Die Vorschau nannte Titel ausgelassener Bitwarden-Einträge auch Personen ohne Recht an der Seite (V8.2). | niedrig | ✅ vor dem Merge behoben: außerhalb der Freigabe nur die Anzahl |
+| P448 | Ein verspäteter erster Versuch überschrieb „gesendet“; fiel der Server beim Versand aus, meldete sich die Glocke nicht (V15.4, V16.5). | niedrig | ✅ vor dem Merge behoben; `test_late_first_try_keeps_the_newer_state`, `test_unclear_transfer_waits_for_a_person` |
+| P449 | Kommt eine Mail als unzustellbar zurück, bleibt der Stand „gesendet“ (V16.2). | Info | akzeptiert und in `docs/spec.md` benannt |
+
+**Ohne Fund geprüft:** 14 Anfragen mit 8 Rollen; fremde Seiten und Arbeitsbereiche; doppelter Versand der ersten Mail bei gleichzeitigen Anfragen; Schadcode und Zeilenumbrüche in Betreff, Namen und Texten; Rahmen der Vorschau; Antworten und Tickets; Protokoll und Glocke ohne Namen; Löschung nach 12 Monaten; Migration hoch und runter; Last ohne Verklemmung. Die Korrekturen der zweiten Runde (P439, P445, P446, P448) kamen nach der Prüfung; dafür liefen eigene Tests, nicht der Prüfer. **Nicht geprüft:** echtes Postfach über Graph oder SMTP, Darstellung in echten Mailprogrammen.
+
 ## Nachprüfung vom 27.12.2026 (0.365.1: Wiederherstellen und Speichern in der Dokumentation)
 
 Geändert: Rechte beim Wiederherstellen aus dem Papierkorb; Prüfung der Änderungen in der Live-Bearbeitung vor dem Übernehmen; neuer Versuch nach einem Fehler beim Speichern. Berührte sicherheitskritische Pfade: `backend/werkbank/modules/doku/collab.py`, neu auf der Liste `backend/werkbank/modules/doku/yupdate.py`, dazu die Liste selbst und die Versionsangaben. Geprüft von einem unabhängigen Prüfer in zwei Runden gegen eine laufende Testinstanz, mit zufällig veränderten und mit 3 739 echten Änderungen aus dem Editor (keine davon fälschlich abgelehnt).
