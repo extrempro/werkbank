@@ -8,6 +8,7 @@ import time
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from email.message import EmailMessage
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import MagicMock
 
@@ -697,6 +698,7 @@ def test_reply_becomes_a_linked_ticket(
     outbox: Outbox,
     tickets_db: Session,
     areas: dict[str, int],
+    tmp_path: Path,
 ) -> None:
     entry = started(db, with_mail(db, writer(), plan()))
     space = pages["vpn"].space_id
@@ -715,7 +717,7 @@ def test_reply_becomes_a_linked_ticket(
         headers=f"In-Reply-To: {message['Message-ID']}\r\n",
     )
     area = db.get_one(TicketArea, areas["it"])
-    outcome = process_raw(db, make_settings(), None, area, raw.encode())
+    outcome = process_raw(db, make_settings(tickets_files_dir=tmp_path), None, area, raw.encode())
     db.commit()
     assert outcome.ticket is not None
     ticket = db.get_one(Ticket, outcome.ticket.id)
