@@ -40,6 +40,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.378.0",
+    date: "2026-12-27",
+    summary: "Du legst jetzt fest, in welcher Reihenfolge die Racks in einem Raum stehen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Öffne einen Raum unter „Racks“ und wähl „Racks ordnen“. Zieh jedes Rack an seinen Platz oder nimm die Pfeile.",
+          "Die Reihenfolge gilt für alle: im Raum, bei den Kabeln und in der Übersicht. Neue Racks kommen ans Ende.",
+          "Ordnen kann, wer alle Racks im Raum pflegt. Solange niemand ordnet, bleibt es wie bisher.",
+        ],
+        images: [
+          {
+            file: "0.378.0-racks-ordnen.webp",
+            alt: "Fenster „Racks ordnen“ mit fünf Racks nebeneinander, jedes mit Nummer, Griff zum Ziehen und Pfeilen nach links und rechts",
+            caption: "Racks ordnen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.377.0",
     date: "2026-12-27",
     summary: "Im Serverraum siehst du jetzt alle Racks mit ihren Kabeln auf einen Blick.",

@@ -184,6 +184,11 @@ def room_refs(db: Session) -> dict[int, RoomRef]:
     }
 
 
+def row_order(rack: Rack) -> tuple[bool, int, str, int]:
+    """Reihenfolge der Racks eines Raums, von links nach rechts; überall dieselbe."""
+    return rack.position is None, rack.position or 0, rack.name.lower(), rack.id
+
+
 # --- Namen ------------------------------------------------------------------------------------
 
 
