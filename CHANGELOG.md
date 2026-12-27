@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.366.0] – 2026-12-27
+
+### Geändert
+
+- **Rechtestufen einheitlich benannt:** IT-Monitoring und NetBird heißen „Nutzen“ und „Verwalten“ statt „Je Bereich“ und „System-Admin“, auch in Konto, Handbuch, Hinweisen und Aufgaben. Rollen und Prüfungen sind unverändert, ältere Audit-Einträge behalten die alten Namen.
+- **Verwaltung › Berechtigungen:** Gilt eine Stufe nur für einen Teil, steht das unter ihr, mit dem Weg zur Freigabe (`limitOf` in `permissionPreview.ts`).
+
+### Behoben
+
+- Verwaltung › Berechtigungen fragt nach, bevor ungespeicherte Stufen oder Profile beim Verlassen der Seite verloren gehen.
+- Handbuch und Verwaltung › NetBird nannten für NetBird und IT-Monitoring noch die frühere Stufe „Lesen“.
+
 ## [0.365.1] – 2026-12-27
 
 ### Sicherheit

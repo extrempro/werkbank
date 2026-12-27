@@ -2,7 +2,7 @@ import { AreasAdminPage, type AreaAdminConfig } from "../AreasAdminPage";
 import { createNbArea, deleteNbArea, fetchNbAreasAdmin, updateNbArea } from "./api";
 
 /* IT-Monitoring › NetBird › Bereiche (spec.md 8b, „NetBird-Bereiche“): Bereiche aus Gruppen in
-   NetBird und wer sie sieht oder darin bestätigt. Nur für System-Admins von NetBird. */
+   NetBird und wer sie sieht oder darin bestätigt. Nur für die Stufe „Verwalten“ in NetBird. */
 
 const NETBIRD_AREAS: AreaAdminConfig = {
   idPrefix: "nb-area",
@@ -23,11 +23,11 @@ const NETBIRD_AREAS: AreaAdminConfig = {
   groupsNote:
     "Gewählte Gruppen und alle Gruppen über Präfixe überwacht die Werkbank auch auf Änderungen (Gruppen & Policies), ebenso jede Policy, die eine davon nutzt. „Alle Gruppen“ macht keine Gruppe zusätzlich überwacht.",
   rolesHelp:
-    "Lesen: Übersicht, Peers, Netze & Dienste, Richtlinien und Änderungen des Bereichs. Bestätigen: zusätzlich Änderungen an Gruppen und Policies des Bereichs bestätigen; nur dann gibt es Meldungen dazu. „Andere Bereiche einsehen“ zeigt die übrigen Bereiche nur lesend, Peers dort nur mit Namen. System-Admins sehen und bestätigen immer alles.",
+    "Lesen: Übersicht, Peers, Netze & Dienste, Richtlinien und Änderungen des Bereichs. Bestätigen: zusätzlich Änderungen an Gruppen und Policies des Bereichs bestätigen; nur dann gibt es Meldungen dazu. „Andere Bereiche einsehen“ zeigt die übrigen Bereiche nur lesend, Peers dort nur mit Namen. Die Stufe „Verwalten“ sieht und bestätigt immer alles.",
   grantHint:
-    "Die Freigabe wirkt nur, wenn die Person oder das Profil in NetBird mindestens die Stufe „Je Bereich“ hat.",
+    "Die Freigabe wirkt nur, wenn die Person oder das Profil in NetBird mindestens die Stufe „Nutzen“ hat.",
   emptyText:
-    "Noch keine Bereiche. Solange es keinen gibt, sieht jede Person mit Zugriff auf NetBird alle Peers, und bestätigen darf die Stufe „System-Admin“. Sobald du den ersten Bereich anlegst, sehen Personen ohne System-Admin nur noch ihre Bereiche.",
+    "Noch keine Bereiche. Solange es keinen gibt, sieht jede Person mit Zugriff auf NetBird alle Peers, und bestätigen darf die Stufe „Verwalten“. Sobald du den ersten Bereich anlegst, sehen Personen ohne die Stufe „Verwalten“ nur noch ihre Bereiche.",
   deleteText:
     "Wer nur über diesen Bereich berechtigt ist, sieht dessen Peers danach nicht mehr und kann dort nicht mehr bestätigen.",
   lastDeleteText:

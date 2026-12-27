@@ -76,7 +76,7 @@ describe("Zabbix: Bereich pflegen", () => {
     });
   });
 
-  it("Link nur für Bereiche mit „Pflegen“ und ohne System-Admin", () => {
+  it("Link nur für Bereiche mit „Pflegen“ und ohne die Stufe „Verwalten“", () => {
     const can = (entry: { maintain?: boolean }) => entry.maintain === true;
     const props = { area: "5", to: "/monitoring/zabbix/bereich-pflegen", can, what: "x" };
     const { rerender } = render(<AreaScopeLink me={me} {...props} />);

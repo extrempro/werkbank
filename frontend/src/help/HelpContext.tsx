@@ -15,6 +15,11 @@ export function HelpProvider({
   return <HelpRoles.Provider value={roles}>{children}</HelpRoles.Provider>;
 }
 
+/** Rollen der angemeldeten Person, z. B. um nur auf Seiten zu verweisen, die sie öffnen darf. */
+export function useOwnRoles(): readonly string[] {
+  return useContext(HelpRoles);
+}
+
 /** Adresse des ersten Themas, das die Rollen sehen dürfen, sonst null. */
 export function topicLink(topics: readonly TopicRef[], roles: readonly string[]): string | null {
   for (const [area, topic] of topics) {
