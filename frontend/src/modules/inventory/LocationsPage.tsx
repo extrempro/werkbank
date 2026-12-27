@@ -732,15 +732,13 @@ function RenameDelete({
 /** Technik oder Büros zeigen; gilt für Grundriss, Liste und die Zahlen im Baum. */
 function ShowRooms({ show, onShow }: { show: RoomShow; onShow: (show: RoomShow) => void }) {
   return (
-    <div className="room-show">
-      <Segmented<RoomShow>
-        label="Räume zeigen"
-        info={<InfoTip term="bestand.raeume_zeigen" />}
-        value={show}
-        options={ROOM_SHOW_OPTIONS}
-        onChange={onShow}
-      />
-    </div>
+    <Segmented<RoomShow>
+      label="Räume zeigen"
+      info={<InfoTip term="bestand.raeume_zeigen" />}
+      value={show}
+      options={ROOM_SHOW_OPTIONS}
+      onChange={onShow}
+    />
   );
 }
 

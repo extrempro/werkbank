@@ -9514,7 +9514,7 @@ td > .budget-row-actions {
   pointer-events: none;
 }
 
-.plan-room-shape svg {
+.plan-room-shape .plan-room-button > svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -9581,8 +9581,8 @@ td > .budget-row-actions {
   filter: brightness(0.88);
 }
 
-.plan-room.plan-room-on,
-.plan-room.plan-room-on:hover {
+.plan-room-on:not(.plan-room-shape),
+.plan-room-on:not(.plan-room-shape):hover {
   border: 3px solid var(--farbe-akzent);
   background-color: rgb(242 163 58 / 30%);
 }
@@ -9670,10 +9670,6 @@ td > .budget-row-actions {
   display: inline-flex;
   align-items: center;
   gap: var(--abstand-2);
-}
-
-.room-show {
-  margin-bottom: var(--abstand-3);
 }
 
 .room-part {

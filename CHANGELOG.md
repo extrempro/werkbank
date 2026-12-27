@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.366.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **IT-Bestand, Standorte für andere Abteilungen:** „Standorte“ gibt es auch mit „Racks & Kabel“, nur lesend: `GET /api/racks/standorte` und `/api/racks/etage/{id}` mit allen Etagen und Räumen (`racks/plans.py`), ohne Nutzung der Büros, Arbeitsplätze, Personen und Geräte. `/api/inventory` bleibt für sie gesperrt.
+- **Technik und Büro getrennt:** Technikräume im Grundriss grün schraffiert mit Symbol, übrige Räume blau; „Räume zeigen“ für Grundriss, Liste und Baum; eigene Abschnitte in der Raumliste. Am Technikraum stehen seine Racks, die Suche findet Racks.
+
+### Geändert
+
+- **Menü im IT-Bestand:** „Standorte“ steht als eigener Punkt oben, die Gruppe „Stellen & Orte“ heißt „Stellen & Arbeitsplätze“.
+- `GET /api/racks/etage/{id}` nennt alle Räume statt nur Technikräume und antwortet auch ohne Grundriss; `kind_text` und `racks` entfallen.
+
 ## [0.365.0] – 2026-12-27
 
 ### Hinzugefügt
