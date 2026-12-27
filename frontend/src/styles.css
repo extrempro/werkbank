@@ -19592,43 +19592,156 @@ button.doku-date:hover {
   width: 100%;
 }
 
-/* Platz für Knöpfe und Griff auch bei flachen Bildern */
-.doku-editing .doku-image-box {
-  min-height: 112px;
+/* Beim Bearbeiten liegt nichts auf dem Bild. Erst gewählt bekommt es Rahmen, Punkte und Leiste. */
+.doku-image-pick {
+  cursor: pointer;
 }
 
-/* Griff zum Ziehen: breite Fläche für den Finger, sichtbar nur der Balken */
-.doku-image-handle {
+.doku-image-pick:hover > * {
+  border-color: var(--farbe-rand-kontrast);
+}
+
+.doku-image[data-gewaehlt] .doku-image-pick > * {
+  outline: 2px solid var(--farbe-primaer);
+}
+
+/* Ohne Höhe, damit der Text nicht springt; auf langen Bildern bleibt die Leiste im Blick */
+.doku-image-anchor {
+  position: sticky;
+  top: calc(var(--kopf-hoehe) + var(--doku-leiste, 0px) + 60px);
+  z-index: 4;
+  height: 0;
+}
+
+.doku-image-bar {
   position: absolute;
-  right: 0;
-  bottom: var(--abstand-1);
-  width: 44px;
-  height: 52px;
+  bottom: var(--abstand-3);
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1);
+  width: max-content;
+  max-width: calc(100vw - 40px);
+  padding: var(--abstand-1);
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 10px;
+  background: var(--farbe-flaeche);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+}
+
+/* Steht das Bild ganz oben, läge die Leiste auf der des Editors */
+.doku-content > :first-child .doku-image-bar {
+  top: var(--abstand-2);
+  bottom: auto;
+  left: var(--abstand-2);
+}
+
+/* Beim Ziehen zählt nur das Bild */
+.doku-image-box:has(.doku-image-percent) .doku-image-bar {
+  visibility: hidden;
+}
+
+.doku-image-steps {
+  display: flex;
+  gap: var(--abstand-1);
+  padding-right: var(--abstand-1);
+  border-right: 1px solid var(--farbe-rand);
+}
+
+.doku-image-bar .button {
+  color: var(--farbe-text);
+  font-size: 0.875rem;
+}
+
+.doku-image-bar .button[aria-pressed="true"] {
+  background: var(--farbe-primaer);
+  color: var(--farbe-auf-primaer);
+}
+
+/* Punkt an der Ecke: die Fläche zum Anfassen ist größer als der sichtbare Punkt */
+.doku-image-grip {
+  --punkt-flaeche: 32px;
+
+  position: absolute;
+  right: calc(var(--punkt-flaeche) / -2);
+  bottom: calc(var(--punkt-flaeche) / -2);
+  width: var(--punkt-flaeche);
+  height: var(--punkt-flaeche);
   padding: 0;
   border: 0;
   border-radius: 8px;
   background: none;
-  cursor: ew-resize;
+  cursor: nwse-resize;
   touch-action: none;
 }
 
-.doku-image-handle::after {
+.doku-image-grip-top {
+  top: calc(var(--punkt-flaeche) / -2);
+  bottom: auto;
+  cursor: nesw-resize;
+}
+
+.doku-image-grip::after {
   content: "";
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 8px;
-  height: 36px;
+  inset: calc(50% - 7px);
   box-sizing: border-box;
-  border: 1px solid var(--farbe-flaeche);
-  border-radius: 4px;
-  background: var(--farbe-primaer);
+  border: 2px solid var(--farbe-primaer);
+  border-radius: 50%;
+  background: var(--farbe-flaeche);
+}
+
+@media (pointer: coarse) {
+  .doku-image-grip {
+    --punkt-flaeche: 44px;
+  }
+
+  .doku-image-bar .button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Handy: „Ändern“ und „Entfernen“ nur als Symbol, damit die Leiste in eine Zeile passt */
+@media (max-width: 760px) {
+  .doku-image-anchor {
+    top: calc(var(--kopf-hoehe) + 60px);
+  }
+
+  .doku-image-bar {
+    left: -14px;
+  }
+
+  .doku-image-bar .button {
+    padding: 0 5px;
+  }
+
+  .doku-image-bar .with-icon span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Hilfslinien an den drei Stufen, nur beim Ziehen */
+.doku-image-mark {
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  border-left: 1px dashed var(--farbe-rand-kontrast);
+  pointer-events: none;
+}
+
+.doku-image-mark[data-an] {
+  border-left: 2px solid var(--farbe-primaer);
 }
 
 .doku-image-percent {
   position: absolute;
-  right: 48px;
   bottom: var(--abstand-3);
+  left: 50%;
   padding: 2px 8px;
   border-radius: 6px;
   background: var(--farbe-kopf);
@@ -19636,6 +19749,7 @@ button.doku-date:hover {
   font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
+  transform: translateX(-50%);
 }
 
 .doku-image-box img,
@@ -19673,22 +19787,6 @@ button.doku-date:hover {
   cursor: zoom-in;
 }
 
-/* Auf der eigenen Fläche, damit die Knöpfe auf jedem Bild lesbar sind */
-.doku-image-tools {
-  position: absolute;
-  top: var(--abstand-2);
-  right: var(--abstand-2);
-  padding: 2px;
-  border: 1px solid var(--farbe-rand-stark);
-  border-radius: 8px;
-  background: var(--farbe-flaeche);
-}
-
-.ProseMirror-selectednode .doku-image-box {
-  outline: 2px solid var(--farbe-primaer);
-  outline-offset: 2px;
-}
-
 .doku-image-missing {
   display: flex;
   align-items: center;
@@ -19699,11 +19797,6 @@ button.doku-date:hover {
   border: 1px dashed var(--farbe-rand-kontrast);
   border-radius: 8px;
   color: var(--farbe-text);
-}
-
-/* Platz für die Knöpfe oben rechts */
-.doku-editing .doku-image-missing {
-  padding-top: 68px;
 }
 
 .doku-image-missing svg {
@@ -19853,8 +19946,8 @@ button.doku-date:hover {
     break-inside: avoid;
   }
 
-  .doku-image-tools,
-  .doku-image-handle {
+  .doku-image-anchor,
+  .doku-image-grip {
     display: none;
   }
 }
