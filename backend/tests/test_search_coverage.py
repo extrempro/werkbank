@@ -31,8 +31,9 @@ SEARCHED = _names("""
     doku_pages ev_entries feedback_entries feedback_replies
     inventory_departments inventory_entries inventory_exits inventory_floors inventory_hardware
     inventory_issue_items inventory_issues inventory_kinds inventory_loan_items inventory_loans
-    inventory_makers inventory_models inventory_positions inventory_return_items inventory_returns
-    inventory_rooms inventory_sections inventory_sites inventory_workplaces
+    inventory_makers inventory_models inventory_positions inventory_rack_roles
+    inventory_return_items inventory_returns inventory_rooms inventory_sections inventory_sites
+    inventory_workplaces
     lic_account_kinds lic_accounts lic_packages lic_positions lic_quota_members lic_quotas
     mon_fg_devices mon_fg_snapshots mon_nb_state mon_zbx_hosts
     net_hosts net_ip_addresses net_ip_blocks net_records net_subnets net_zones

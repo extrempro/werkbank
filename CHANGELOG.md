@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.374.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Rolle für Rack-Geräte:** freiwillige Angabe wie „Core-Switch“, eine Liste für alle Bereiche (`inventory_rack_roles`, `rack_devices.role_id`, Migration 0186). Wer einen Bereich pflegt, legt Rollen unter „Rack-Modelle“ (`/api/racks/rollen`) oder am Gerät an und löscht eigene, unbenutzte; umbenennen mit `Racks.Admin` oder `Bestand.Editor`, auch in den Stammdaten (`/api/inventory/rack-roles`). Am Gerät, in Liste, Mehrfachbearbeitung, Verlauf, globaler Suche, Excel-Export sowie Import und Export; aus NetBox, wenn es die Rolle schon gibt.
+
 ## [0.373.0] – 2026-12-27
 
 ### Hinzugefügt

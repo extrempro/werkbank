@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.374.0",
+    date: "2026-12-27",
+    summary: "Geräte im Rack bekommen eine Rolle, zum Beispiel Core-Switch oder Backup-Server.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Liste ist am Anfang leer und gilt für alle Bereiche. Wer einen Bereich pflegt, legt Rollen unter „Rack-Modelle“ an oder gleich am Gerät mit „neue Rolle“.",
+          "Löschen kann dein Bereich Rollen, die er selbst angelegt hat und die kein Gerät mehr hat. Umbenennen geht nur mit „Racks & Kabel: Verwalten“ oder „Bestand: Bearbeiten“, weil es alle Bereiche betrifft.",
+          "Am Rack-Gerät wählst du die Rolle unter „Bearbeiten“, für mehrere Geräte auf einmal in der Liste. Sie ist freiwillig.",
+          "In der Liste der Rack-Geräte suchst und gruppierst du nach der Rolle und findest Geräte „Ohne Rolle“. Auch die Suche oben findet sie.",
+          "Import, Export und die Übernahme aus NetBox kennen die Rolle. Aus NetBox kommt sie mit, wenn es sie in der Werkbank schon gibt.",
+        ],
+        images: [
+          {
+            file: "0.374.0-rollen-anlegen.webp",
+            alt: "Rack-Modelle, Abschnitt „Rollen“: je Rolle die Zahl der Geräte und der Bereich, „Rolle anlegen“ und „Löschen“",
+            label: "Rack-Modelle",
+          },
+          {
+            file: "0.374.0-rollen-geraete.webp",
+            alt: "Liste der Rack-Geräte, gruppiert nach Rolle",
+            label: "Rack-Geräte nach Rolle",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.373.0",
     date: "2026-12-27",
     summary: "Neue Personen übernehmen auch besetzte Stellen, mit Übergabezeit zu zweit.",

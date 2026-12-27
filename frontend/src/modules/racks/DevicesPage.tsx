@@ -35,7 +35,7 @@ const poeCount = ({ poe_gives: gives, poe_needs: needs }: Device) =>
     .join(", ");
 
 type Sort = "name" | "ort" | "wartung" | "eingetragen";
-type Group = "keine" | "art" | "stack" | "raum" | "rack" | "bereich" | "zustaendig";
+type Group = "keine" | "art" | "rolle" | "stack" | "raum" | "rack" | "bereich" | "zustaendig";
 
 const placeKey = (device: Device) =>
   device.place
@@ -76,6 +76,7 @@ const SORTS: SortDef<Device, Sort>[] = [
 const GROUPS: GroupDef<Device, Group>[] = [
   { key: "keine", label: "nicht gruppieren" },
   { key: "art", label: "nach Art", of: (device) => device.kind_text },
+  { key: "rolle", label: "nach Rolle", of: (device) => device.role?.name ?? "Ohne Rolle" },
   { key: "stack", label: "nach Stack", of: (device) => device.stack?.name ?? "Ohne Stack" },
   {
     key: "raum",
@@ -191,11 +192,12 @@ export function DevicesPage() {
           rows={data.devices}
           noun={["Gerät", "Geräte"]}
           storageKey="werkbank-rack-geraete-ansicht"
-          placeholder="Name, Modell, Raum, Rack, Stack …"
+          placeholder="Name, Rolle, Modell, Raum, Rack …"
           searchIn={(device) => [
             device.name,
             device.kind_text,
             device.model,
+            device.role?.name,
             hasPoe(device) ? "PoE" : null,
             device.stack && `stack ${device.stack.name}`,
             device.place && `rack ${device.place.rack}`,
@@ -213,6 +215,9 @@ export function DevicesPage() {
             { value: "stack", label: "Im Stack", test: (device) => device.stack !== null },
             { value: "liefert", label: "Liefert PoE", test: (device) => device.poe_gives > 0 },
             { value: "braucht", label: "Braucht PoE", test: (device) => device.poe_needs > 0 },
+            ...(data.roles.length > 0 && data.devices.some((device) => !device.role)
+              ? [{ value: "ohne-rolle", label: "Ohne Rolle", test: (row: Device) => !row.role }]
+              : []),
             { value: "hinweis", label: "Mit Hinweis", test: (device) => device.hints.length > 0 },
             ...(data.areas.length > 0 && data.devices.some((device) => !device.area)
               ? [{ value: "ohne-bereich", label: "Ohne Bereich", test: (row: Device) => !row.area }]
@@ -224,6 +229,7 @@ export function DevicesPage() {
           title={{ label: "Gerät", sort: "name" }}
           sub={(device) => (
             <>
+              {device.role && <div className="cell-sub dns-wrap">{device.role.name}</div>}
               <div className="cell-sub dns-wrap">{kindAndModel(device)}</div>
               {device.stack && (
                 <div className="cell-sub dns-wrap">
@@ -297,6 +303,7 @@ export function DevicesPage() {
               selection={selection}
               total={total}
               rights={data}
+              roles={data.roles}
               onExport={exportRows}
               onMessage={setMessage}
               onDone={reload}

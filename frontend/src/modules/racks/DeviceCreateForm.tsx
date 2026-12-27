@@ -25,7 +25,16 @@ import {
   type RacksData,
   type Side,
 } from "./api";
-import { ModelFields, modelDraft, modelInput, modelProblems } from "./ModelFields";
+import {
+  ModelFields,
+  modelDraft,
+  modelInput,
+  modelProblems,
+  roleDraft,
+  RoleField,
+  roleInput,
+  roleProblems,
+} from "./ModelFields";
 import { MountFields, mountInput, mountProblems, useFreeUnits, type Mount } from "./MountFields";
 import { heOf, OwnerFields, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
 import { heText } from "./layout";
@@ -101,6 +110,7 @@ function LoadedForm({
   const [hardware, setHardware] = useState<HardwareItem | null>(null);
   const [kind, setKind] = useState("");
   const [serial, setSerial] = useState("");
+  const [role, setRole] = useState(() => roleDraft(null, catalog.roles));
   const [mount, setMount] = useState<Mount>({
     rack: preset ? String(preset.rack) : "",
     unit: preset?.unit ? heText(preset.unit) : null,
@@ -126,6 +136,7 @@ function LoadedForm({
     hardware?.id ?? "",
     kind,
     serial,
+    JSON.stringify(role),
     JSON.stringify(mount),
     JSON.stringify(owner),
   ]);
@@ -164,6 +175,7 @@ function LoadedForm({
     if (name.trim() === "") {
       found.push({ id: "geraet-name", label: "Name", text: "Gib dem Gerät einen Namen." });
     }
+    found.push(...roleProblems(role, catalog.roles));
     found.push(...mountProblems(mount, free), ...ownerProblems(placed, data));
     setProblems(found);
     if (found.length > 0) {
@@ -178,6 +190,7 @@ function LoadedForm({
       new_model: fresh ? modelInput(draft) : null,
       hardware_id: source === "vorhanden" ? (hardware?.id ?? null) : null,
       inventory: source === "neu" ? { kind_id: Number(kind) } : null,
+      ...roleInput(role),
       serial: source === "vorhanden" ? "" : serial.trim(),
       place: mountInput(mount, free),
       ...ownerInput(placed),
@@ -323,6 +336,7 @@ function LoadedForm({
           />
         )}
       </div>
+      <RoleField value={role} catalog={catalog} problems={problems} onChange={setRole} />
       {data.racks.length > 0 && (
         <MountFields
           optional

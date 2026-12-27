@@ -128,6 +128,7 @@ describe("Stellen: Liste", () => {
         makers: [],
         reasons: [],
         purposes: [],
+        rack_roles: [],
         kit_rows: [],
       },
       "POST /api/inventory/positions/bulk/preview": PREVIEW,

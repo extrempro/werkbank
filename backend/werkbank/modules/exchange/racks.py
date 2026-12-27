@@ -26,6 +26,7 @@ from werkbank.modules.exchange.tables import (
     merged,
     note,
     number,
+    unique,
     units,
     units_value,
     yes_no,
@@ -52,6 +53,7 @@ from werkbank.modules.racks.models import (
 )
 from werkbank.modules.racks.poe import PoeIn
 from werkbank.modules.racks.ports import PortGroupIn, Side, groups_of, set_groups
+from werkbank.modules.racks.roles import role_names
 
 NOTE = Column("Notiz")
 AREA = Column(
@@ -368,6 +370,7 @@ RACKS = Racks()
 
 PLACE = ("Rack", "Raum", "Unterste HE", "Seite")
 SIZE = ("Art", "Höhe (HE)", "Halbe Tiefe")
+ROLE = "Rolle"
 STACK = "Stack"
 STACK_NUMBER = "Stack-Nummer"
 STACK_MASTER = "Stack-Master"
@@ -376,6 +379,17 @@ STACK_COLUMNS = (STACK, STACK_NUMBER, STACK_MASTER)
 
 def _stacks(ctx: Context) -> dict[int, str]:
     return {row.id: row.name for row in ctx.db.scalars(select(RackStack))}
+
+
+def roles_for(ctx: Context) -> dict[int, str]:
+    found = ctx.cache.get("rollen")
+    if found is None:
+        found = ctx.cache["rollen"] = role_names(ctx.db)
+    return cast("dict[int, str]", found)
+
+
+def _role_id(ctx: Context, text: str) -> int | None:
+    return unique(roles_for(ctx).items(), text, "Die Rolle") if text else None
 
 
 class Devices(RackTable):
@@ -388,6 +402,7 @@ class Devices(RackTable):
             "Modell",
             "Bei neuen Geräten eins aus „Modelle“: Es bringt Art, Höhe und Anschlüsse mit",
         ),
+        Column(ROLE, "Eine vorhandene Rolle, z. B. Core-Switch; leer: keine"),
         Column("Art", ", ".join(KINDS.values()), keep_empty=True),
         Column("Höhe (HE)", "z. B. 1 oder 1,5", keep_empty=True),
         Column("Halbe Tiefe", "ja oder nein", keep_empty=True),
@@ -410,6 +425,7 @@ class Devices(RackTable):
         areas = access_for(ctx).areas
         found = {row.id: row for row in ctx.db.scalars(select(Rack))}
         stack_names = _stacks(ctx)
+        roles = roles_for(ctx)
         out: dict[int, Values] = {}
         query = select(RackDevice).order_by(RackDevice.name, RackDevice.id)
         for row in ctx.db.scalars(_where(query, RackDevice.id, ids)):
@@ -418,6 +434,7 @@ class Devices(RackTable):
             out[row.id] = {
                 "Gerät": row.name,
                 "Modell": row.model,
+                ROLE: roles.get(row.role_id or 0, ""),
                 "Art": KINDS.get(row.kind, row.kind),
                 "Höhe (HE)": he_text(row.units),
                 "Halbe Tiefe": "ja" if row.half_depth else "nein",
@@ -458,6 +475,9 @@ class Devices(RackTable):
             return choice(text, KINDS, column)
         if column == "Höhe (HE)":
             return units(text, column)
+        if column == ROLE:
+            role_id = _role_id(ctx, line(text, 80, column))
+            return roles_for(ctx)[role_id] if role_id is not None else ""
         if column == "Unterste HE":
             return units(text, column, low=1)
         if column == "Halbe Tiefe":
@@ -571,6 +591,7 @@ class Devices(RackTable):
                 model_id=model_id,
                 area_id=area_id_of(access_for(ctx), item, None),
                 serial=values.get("Seriennummer", ""),
+                role_id=_role_id(ctx, values.get(ROLE, "")),
                 place=place if same_size else None,
             )
             device_id = devices.create_device(request, body, user, db)["id"]
@@ -584,7 +605,7 @@ class Devices(RackTable):
             device_id = item.id
             changed = set(item.values)
             moved = bool(changed & set(PLACE))
-        base = {"Gerät", "Modell", *SIZE, "Bereich", "Seriennummer"}
+        base = {"Gerät", "Modell", ROLE, *SIZE, "Bereich", "Seriennummer"}
         steps: list[Callable[[], object]] = []
         if changed & base:
             steps.append(lambda: self._base(ctx, item, device_id, values))
@@ -621,6 +642,7 @@ class Devices(RackTable):
                 "area_id": area_id_of(access_for(ctx), item, current),
                 "department_id": current.department_id,
                 "hardware_id": current.hardware_id,
+                "role_id": _role_id(ctx, values[ROLE]) if ROLE in item.values else current.role_id,
                 "serial": values.get("Seriennummer", ""),
                 "kind": key_for(values["Art"], KINDS),
                 "model": values.get("Modell", ""),

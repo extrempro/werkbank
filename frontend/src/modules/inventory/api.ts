@@ -224,12 +224,20 @@ export interface Purpose {
   used: number;
 }
 
+/** Rolle eines Rack-Geräts (Stammdaten); ``used`` = so viele Rack-Geräte. */
+export interface RackRole {
+  id: number;
+  name: string;
+  used: number;
+}
+
 export interface MasterData {
   kinds: Kind[];
   makers: Maker[];
   reasons: Reason[];
   departments: Department[];
   purposes: Purpose[];
+  rack_roles: RackRole[];
   kits: Kit[];
 }
 
@@ -360,7 +368,7 @@ export function fetchMasterData(): Promise<MasterData> {
   return getJson(`${BASE}/master-data`);
 }
 
-export type MasterKind = "kinds" | "makers" | "reasons" | "departments" | "purposes";
+export type MasterKind = "kinds" | "makers" | "reasons" | "departments" | "purposes" | "rack-roles";
 
 export function createEntry(
   kind: MasterKind,
