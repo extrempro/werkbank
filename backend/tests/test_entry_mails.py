@@ -264,12 +264,12 @@ def test_secret_search_stays_fast_in_long_texts(piece: str) -> None:
 
 def test_changes_show_the_place_that_differs() -> None:
     long = "Wort " * 100
-    old, new = _changes(long, f"{long}https://boese.example.net")
-    assert "boese" not in old.text and "boese.example.net" in new.text
-    _, new = _changes(f"alt {long} ende", f"neu {long} https://boese.example.net")
-    assert new.text.startswith("neu") and "boese.example.net" in new.text
-    [added] = _changes("gleich", f"gleich\n{long}boese.example.net")
-    assert "boese.example.net" in added.text
+    old, new = _changes(long, f"{long}fremdeadresse")
+    assert "fremde" not in old.text and "fremdeadresse" in new.text
+    _, new = _changes(f"alt {long} ende", f"neu {long} fremdeadresse")
+    assert new.text.startswith("neu") and "fremdeadresse" in new.text
+    [added] = _changes("gleich", f"gleich\n{long}fremdeadresse")
+    assert "fremdeadresse" in added.text
     started = time.perf_counter()
     for lines in (100, 330, 3000):
         assert _changes("x\n" * lines, "x\ny\n" * lines)
@@ -943,10 +943,10 @@ def test_approval_shows_links_long_changes_and_leftover_placeholders(
     who, page = writer(), pages["vpn"]
     long = "Wort " * 100
     page.title = "VPN für {Vorname}"
-    page.content = doc(f"{long}hilfe.example.com")
+    page.content = doc(f"{long}Hilfeseite")
     db.commit()
     approve(who, page)
-    content = doc(f"{long}boese.example.net")
+    content = doc(f"{long}Fremdseite")
     content["content"][0]["content"] += [
         {
             "type": "text",
@@ -960,7 +960,7 @@ def test_approval_shows_links_long_changes_and_leftover_placeholders(
     db.commit()
     shown = who.get(f"{MAILS}/pages/{page.id}/preview").json()
     old, new = (row["text"] for row in shown["changes"])
-    assert "hilfe.example.com" in old and "boese.example.net" in new and new.startswith("… ")
+    assert "Hilfeseite" in old and "Fremdseite" in new and new.startswith("… ")
     assert shown["links"] == [
         {"text": "https://intranet.example.com", "url": "https://boese.example.net/login"}
     ]
