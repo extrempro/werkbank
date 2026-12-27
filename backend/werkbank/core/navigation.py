@@ -98,7 +98,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/bestand/stellen": INVENTORY,
     "/bestand/stellen/zusammenfuehrung": (Role.INVENTORY_EDITOR,),
     "/bestand/arbeitsplaetze": INVENTORY,
-    "/bestand/standorte": INVENTORY,
+    "/bestand/standorte": INVENTORY + RACKS,
     "/bestand/ausgaben": INVENTORY,
     "/bestand/rueckgaben": INVENTORY,
     "/bestand/verleih": INVENTORY,

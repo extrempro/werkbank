@@ -1,9 +1,10 @@
-"""Suche in „Racks & Kabel“: Racks, Rack-Geräte und Strecken."""
+"""Suche in „Racks & Kabel“: Racks, Rack-Geräte, Strecken und Räume."""
 
 from sqlalchemy import case, cast, func, select
 from sqlalchemy.orm import aliased
 from sqlalchemy.types import String
 
+from werkbank.core.roles import Role
 from werkbank.core.search import FETCH_PER_KIND, SearchContext, SearchHit
 from werkbank.modules.inventory.models import (
     InventoryFloor,
@@ -13,6 +14,7 @@ from werkbank.modules.inventory.models import (
 )
 from werkbank.modules.racks.common import RACK_ROLES, he_text
 from werkbank.modules.racks.models import KINDS, Rack, RackDevice, RackField, RackRun, RackStack
+from werkbank.modules.racks.plans import NO_NUMBER, tree_room
 
 MODULE = "Racks & Kabel"
 
@@ -22,7 +24,7 @@ def racks_search(ctx: SearchContext) -> list[SearchHit]:
     IP-Adressen das Netz."""
     if not ctx.user.has_any_role(*RACK_ROLES):
         return []
-    return [*_racks(ctx), *_devices(ctx), *_runs(ctx)]
+    return [*_racks(ctx), *_devices(ctx), *_runs(ctx), *_rooms(ctx)]
 
 
 def _racks(ctx: SearchContext) -> list[SearchHit]:
@@ -125,4 +127,37 @@ def _runs(ctx: SearchContext) -> list[SearchHit]:
             link=f"/bestand/racks/strecken/{run.id}",
         )
         for run, a, b in rows
+    ]
+
+
+def _rooms(ctx: SearchContext) -> list[SearchHit]:
+    """Räume unter „Standorte“, für Personen ohne Rechte am IT-Bestand; mit ihnen sucht der Bestand.
+
+    Verglichen wird erst nach ``tree_room`` und nicht in der Datenbank: Sonst verriete ein Treffer
+    die Nutzung eines Büros, die nur im IT-Bestand zu sehen ist.
+    """
+    if ctx.user.has_any_role(Role.INVENTORY_READER, Role.INVENTORY_EDITOR):
+        return []
+    rows = ctx.db.execute(
+        select(InventoryRoom.id, InventoryRoom.name, InventoryRoom.description, InventoryRoom.kind)
+        .add_columns(InventoryFloor.id, InventoryFloor.name, InventorySite.name)
+        .join(InventoryFloor, InventoryFloor.id == InventoryRoom.floor_id)
+        .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
+        .join(InventorySite, InventorySite.id == InventorySection.site_id)
+    ).all()
+    found = []
+    for room_id, name, description, kind, floor_id, floor, site in rows:
+        room = tree_room(room_id, name, description, kind)
+        if ctx.found((room.name, room.description, floor, site)):
+            found.append((room, floor_id, floor, site))
+    found.sort(key=lambda hit: (ctx.rank(hit[0].name), hit[0].name.casefold(), hit[0].id))
+    return [
+        SearchHit(
+            module=MODULE,
+            kind="Raum",
+            title=room.name if room.name == NO_NUMBER else f"Raum {room.name}",
+            subtitle=" · ".join(part for part in (room.description, site, floor) if part),
+            link=f"/bestand/standorte/etage/{floor_id}/raum/{room.id}",
+        )
+        for room, floor_id, floor, site in found[:FETCH_PER_KIND]
     ]

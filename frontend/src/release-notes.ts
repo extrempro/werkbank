@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.370.0",
+    date: "2026-12-27",
+    summary: "Standorte mit farbigen Räumen, jetzt auch für andere Abteilungen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "„Standorte“ ist ein eigener Punkt oben im Menü. Wer „Racks & Kabel“ nutzt, sieht ihn jetzt auch, zum Lesen und ohne Arbeitsplätze, Personen und Geräte.",
+          "Serverräume und Etagenverteiler sind im Grundriss grün schraffiert und tragen ein Symbol, Büros und übrige Räume sind blau. In der Liste stehen sie getrennt.",
+          "Mit „Räume zeigen“ wählst du nur Technik oder nur Büros. Die Zahlen im Baum richten sich danach.",
+          "Am Technikraum stehen seine Racks, und die Suche findet auch Racks. Beides siehst du mit „Racks & Kabel“.",
+          "Die globale Suche findet Räume jetzt auch, wenn du nur „Racks & Kabel“ hast.",
+        ],
+        images: [
+          {
+            file: "0.370.0-standorte-vorher.webp",
+            alt: "Grundriss einer Etage, alle Räume mit demselben dünnen blauen Rahmen, daneben eine Liste ohne Abschnitte",
+            label: "Vorher",
+          },
+          {
+            file: "0.370.0-standorte-nachher.webp",
+            alt: "Dieselbe Etage: Serverraum und Etagenverteiler grün schraffiert, Büros blau, darüber die Auswahl „Räume zeigen“, daneben die Liste mit den Abschnitten „Technik“ und „Büro & übrige“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.369.0",
     date: "2026-12-27",
     summary:

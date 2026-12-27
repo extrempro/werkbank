@@ -719,6 +719,11 @@ export const HELP = {
     text: "Was für das gewählte Jahr eingeplant ist, als Bruttobetrag: Fixkosten und geplant zusätzlich. Ungeplante Posten haben keinen Plan.",
     topic: ["it-budget", "begriffe"],
   },
+  "bestand.raeume_zeigen": {
+    term: "Technik und Büro",
+    text: "„Technik“ sind Serverräume und Etagenverteiler, alles andere ist „Büro & übrige“. Die Auswahl gilt für Grundriss, Liste und die Zahlen im Baum.",
+    topic: ["it-bestand", "standorte"],
+  },
   "bestand.grundriss_ausrichtung": {
     term: "Ausrichtung des Grundrisses",
     text: "Dreht den Grundriss beim Anzeigen in Vierteldrehungen, etwa wenn er hochkant eingescannt ist. Räume und Plätze drehen mit, das Bild bleibt unverändert.",
@@ -1537,7 +1542,10 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/stellen": [["it-bestand", "stellen"]],
   "/bestand/personalliste": [["it-bestand", "personalliste"]],
   "/bestand/arbeitsplaetze": [["it-bestand", "arbeitsplaetze"]],
-  "/bestand/standorte": [["it-bestand", "standorte"]],
+  "/bestand/standorte": [
+    ["it-bestand", "standorte"],
+    ["it-bestand", "rack-standorte"],
+  ],
   "/bestand/verleih": [["it-bestand", "verleih"]],
   "/bestand/ausgaben": [["it-bestand", "ausgabe"]],
   "/bestand/rueckgaben": [["it-bestand", "rueckgabe"]],

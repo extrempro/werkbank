@@ -42,6 +42,8 @@
   /* Fokusrahmen: mind. 3:1 gegen Fläche und Seitengrund (WCAG 1.4.11); im dunklen Kopf Orange */
   --farbe-fokus: #b54708;
   --farbe-primaer: #1f57c3;
+  /* Technikräume im Grundriss; auf hellem Bild und dunkler Fläche über 3:1 */
+  --farbe-technik: #12897a;
   --farbe-primaer-dunkel: #163f8f;
   --farbe-auf-primaer: #ffffff;
   --farbe-auf-kopf: #ffffff;
@@ -9529,7 +9531,7 @@ td > .budget-row-actions {
   pointer-events: none;
 }
 
-.plan-room-shape svg {
+.plan-room-shape .plan-room-button > svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -9571,6 +9573,140 @@ td > .budget-row-actions {
 
 .plan-tag-frei {
   max-width: none;
+}
+
+/* Räume nach Art: Technik ist zusätzlich schraffiert, damit es nicht nur an der Farbe hängt */
+.plan-room-tech,
+.plan-room-tech:hover {
+  border: 2px solid var(--farbe-technik);
+  background: repeating-linear-gradient(
+    45deg,
+    rgb(18 137 122 / 36%) 0 3px,
+    rgb(18 137 122 / 14%) 3px 9px
+  );
+}
+
+.plan-room-office {
+  background: rgb(31 87 195 / 12%);
+}
+
+.plan-room-office:hover {
+  background: rgb(31 87 195 / 24%);
+}
+
+.plan-room-tech:hover {
+  filter: brightness(0.88);
+}
+
+.plan-room-on:not(.plan-room-shape),
+.plan-room-on:not(.plan-room-shape):hover {
+  border: 3px solid var(--farbe-akzent);
+  background-color: rgb(242 163 58 / 30%);
+}
+
+.plan-room-office.plan-room-on,
+.plan-room-office.plan-room-on:hover {
+  background-image: none;
+}
+
+.plan-room-tech.plan-room-shape polygon {
+  fill: var(--farbe-technik);
+  fill-opacity: 0.14;
+  stroke: var(--farbe-technik);
+  stroke-width: 2px;
+}
+
+.plan-room-office.plan-room-shape polygon {
+  fill-opacity: 0.12;
+}
+
+.plan-room-tech.plan-room-shape polygon:hover,
+.plan-room-office.plan-room-shape polygon:hover {
+  fill-opacity: 0.24;
+}
+
+.plan-hatch {
+  fill: var(--farbe-technik);
+  fill-opacity: 0.4;
+}
+
+.plan-room-shape polygon.plan-hatched {
+  fill-opacity: 1;
+  stroke: none;
+  pointer-events: none;
+}
+
+.plan-room-tech.plan-room-shape.plan-room-on polygon,
+.plan-room-office.plan-room-shape.plan-room-on polygon {
+  fill: var(--farbe-akzent);
+  fill-opacity: 0.3;
+  stroke: var(--farbe-akzent);
+  stroke-width: 3px;
+}
+
+.plan-room-tech.plan-room-shape.plan-room-on polygon.plan-hatched {
+  fill-opacity: 1;
+  stroke: none;
+}
+
+.plan-tag .icon {
+  width: 12px;
+  height: 12px;
+  margin-right: 2px;
+  vertical-align: -1px;
+}
+
+/* Farbfeld in Legende und Raumliste, gleich gezeichnet wie im Grundriss */
+.room-key {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--farbe-primaer);
+  border-radius: 3px;
+  background: rgb(31 87 195 / 12%);
+  color: var(--farbe-text);
+}
+
+.room-key.room-key-tech {
+  border: 2px solid var(--farbe-technik);
+  background: repeating-linear-gradient(
+    45deg,
+    rgb(18 137 122 / 36%) 0 3px,
+    rgb(18 137 122 / 14%) 3px 9px
+  );
+}
+
+.plan-kinds {
+  margin: var(--abstand-2) 0 0;
+}
+
+.plan-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.room-part {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  margin: 0 0 var(--abstand-1);
+  font-size: 1rem;
+}
+
+.room-racks {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0 0 var(--abstand-3);
+  padding: 0;
+  list-style: none;
+}
+
+.room-racks li {
+  display: grid;
 }
 
 /* Räume einzeichnen: über den ganzen Bildschirm */
@@ -9807,6 +9943,10 @@ td > .budget-row-actions {
     font-size: 0.625rem;
     line-height: 1.2;
     letter-spacing: -0.02em;
+  }
+
+  .plan-tag .icon {
+    display: none;
   }
 
   .plan-tag-lo,

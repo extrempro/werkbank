@@ -13,7 +13,7 @@ from tests.test_doku_live_racks import HIDDEN, setup  # noqa: F401
 from tests.test_racks import PREFIX, World, world  # noqa: F401
 from werkbank.core.search import MAX_PER_KIND, SearchContext, search_context
 from werkbank.modules.doku.content import REF_KINDS
-from werkbank.modules.inventory.models import InventoryPosition
+from werkbank.modules.inventory.models import InventoryPosition, InventoryRoom
 from werkbank.modules.network.models import (
     NetIpAddress,
     NetIpBlock,
@@ -100,6 +100,34 @@ def test_racks_devices_and_runs(world: World, setup: dict[str, int]) -> None:
         assert titles(client, query, "Rack-Gerät") == expected, query
     # Verknüpfte Hardware gehört dem IT-Bestand: ohne dessen Recht nichts davon
     assert ask(client, "SN-77")["hits"] == []
+
+
+@pytest.mark.db
+def test_rooms_without_inventory_rights(world: World) -> None:
+    """Räume wie unter „Standorte“: Von Büros nur die Nummer, auch nicht über einen Treffer."""
+    office, server = (world.db.get(InventoryRoom, world.rooms[name]) for name in ("Büro", "Server"))
+    assert office is not None and server is not None
+    office.name, office.description = "7.31 Betriebsrat", "Beratung"
+    server.name, server.description = "7.30 Server", "Kühlung"
+    world.db.commit()
+    client = client_for("Ina Beispiel", ["Racks.Reader"])
+    assert titles(client, "7.3", "Raum") == ["Raum 7.30 Server", "Raum 7.31"]
+    assert titles(client, "kühlung", "Raum") == ["Raum 7.30 Server"]
+    for query in ("betriebsrat", "beratung", "7.31 betriebsrat", "7.31 beratung"):
+        assert ask(client, query)["hits"] == [], query
+    hit = next(hit for hit in ask(client, "7.31")["hits"] if hit["kind"] == "Raum")
+    assert hit["module"] == "Racks & Kabel"
+    assert hit["subtitle"] == "Standort A · UG"
+    assert hit["link"] == f"/bestand/standorte/etage/{world.floor}/raum/{office.id}"
+    # Ohne erkennbare Nummer kein Hinweis auf den Namen
+    office.name = "Betriebsrat"
+    world.db.commit()
+    assert "Raum ohne Nummer" in titles(client, "ohne nummer", "Raum")
+    assert ask(client, "betriebsrat")["hits"] == []
+    # Mit dem IT-Bestand kommt jeder Raum einmal und ganz, ohne beide Rechte gar nicht
+    both = client_for("Ina Beispiel", ["Racks.Reader", "Bestand.Reader"])
+    assert titles(both, "betriebsrat", "Raum") == ["Raum Betriebsrat"]
+    assert titles(client_for("Ina Beispiel", ["Netz.Reader"]), "7.30", "Raum") == []
 
 
 @pytest.mark.db

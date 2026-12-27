@@ -907,6 +907,42 @@ describe("Rack-Geräte", () => {
   });
 });
 
+describe("Raum im Grundriss", () => {
+  const plan = {
+    id: room.floor_id,
+    name: "Erdgeschoss",
+    position: 0,
+    section_id: 1,
+    section: "Haupthaus",
+    site_id: 1,
+    site: "Gebäude A",
+    city_id: 1,
+    city: "Musterstadt",
+    plan: { url: "/api/racks/etage/1/plan", width: 200, height: 100, rotation: 0 },
+    rooms: [
+      { ...room, x: 1, y: 1, w: 9, h: 9, corners: null },
+      { id: 99, name: "0.99", description: "", kind: "", x: 50, y: 1, w: 9, h: 9, corners: null },
+    ],
+  };
+
+  it("zeigt nur Technikräume und führt nach „Standorte“ zurück, wenn man von dort kommt", async () => {
+    window.history.replaceState(null, "", `/bestand/racks/raum/${room.id}?von=standorte`);
+    serve({
+      [`GET /api/racks/raum/${room.id}`]: { ...roomData, has_plan: true },
+      [`GET /api/racks/etage/${room.floor_id}`]: plan,
+      "GET /api/racks": racksData,
+    });
+    render(<RoomPage id={room.id} />);
+    const map = await screen.findByRole("group", { name: "Technikräume auf Erdgeschoss" });
+    expect(within(map).getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /Standorte$/ })).toHaveAttribute(
+      "href",
+      `/bestand/standorte/etage/${room.floor_id}/raum/${room.id}`,
+    );
+    window.history.replaceState(null, "", "/");
+  });
+});
+
 describe("Modelle", () => {
   it("ändert Modelle nur mit „Verwalten“", async () => {
     serve({ "GET /api/racks/modelle": { ...catalog, can_manage: false } });
