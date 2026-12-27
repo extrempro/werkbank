@@ -169,3 +169,74 @@ test("Vorlage kopieren, ändern und löschen", async ({ page }) => {
   await confirmDialog(page, "Löschen", true);
   await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
 });
+
+test("Software in die Vorlage aufnehmen, die Aufgabe wartet auf das Konto", async ({
+  page,
+}) => {
+  await loginAs(page, [...EDITOR, "Software.Manager"], "Bernd Bestand");
+  const headers = { Origin: ORIGIN };
+  const program = unique("Zeichenprogramm");
+  const created = await page.request.post("/api/software", {
+    data: { name: program, is_package: true },
+    headers,
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { id: software } = await created.json();
+  const added = await page.request.post(`/api/software/${software}/quotas`, {
+    data: { name: "Vollversion", model: "person", quantity: 5 },
+    headers,
+  });
+  expect(added.ok(), await added.text()).toBeTruthy();
+
+  const name = unique("Technik");
+  await page.goto("/bestand/eintrittsvorlagen");
+  await page
+    .getByRole("button", { name: "Kopieren: Büroarbeitsplatz" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /Vorlage/ });
+  await dialog.getByLabel(/^Name/).fill(name);
+  const title = `${program} (Vollversion): Zugang geben`;
+  await dialog
+    .getByRole("combobox", { name: /Software aufnehmen/ })
+    .fill(program);
+  await page.getByRole("option", { name: title }).click();
+  await expect(dialog.getByRole("listitem").last()).toContainText(title);
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const last = unique("Software");
+  await page.goto("/bestand/eintritte?neu=1");
+  const form = page.getByRole("dialog", { name: "Eintritt anlegen" });
+  await form.getByLabel(/^Vorname/).fill("Ina");
+  await form.getByLabel(/^Nachname/).fill(last);
+  await form.getByLabel(/^Erster Tag/).fill(dayFromNow(40));
+  await form.getByRole("radio", { name: /Neue Stelle/ }).check();
+  await form.getByLabel(/^Bezeichnung der Stelle/).fill(`Technik ${last}`);
+  // Bis vier Vorlagen sind es Karten, darüber ein Suchfeld mit der ersten als Vorgabe
+  const card = form.getByRole("radio", { name });
+  const change = form.getByRole("button", { name: /^Vorlage ändern/ });
+  await expect(card.or(change)).toBeVisible();
+  if ((await card.count()) > 0) {
+    await card.check();
+  } else {
+    await change.click();
+    await form.getByRole("combobox", { name: /^Vorlage/ }).fill(name);
+    await page.getByRole("option", { name }).click();
+  }
+  await form.getByRole("button", { name: "Anlegen" }).click();
+  const sheet = page.getByRole("dialog", { name: `Eintritt: Ina ${last}` });
+  await expect(sheet.getByText(title)).toBeVisible();
+  // Ohne Konto gibt es nichts einzutragen
+  await expect(sheet.getByRole("button", { name: /Nutzerliste/ })).toHaveCount(
+    0,
+  );
+  await expectNoA11yViolations(page);
+
+  const list = await page.request.get("/api/inventory/entry-templates");
+  const { templates } = await list.json();
+  const own = templates.find((row: { name: string }) => row.name === name);
+  await page.request.delete(`/api/inventory/entry-templates/${own.id}`, {
+    headers,
+  });
+});

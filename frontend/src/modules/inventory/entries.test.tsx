@@ -21,6 +21,9 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
+/** Ein erster Tag in zwei Monaten: Weiter als zwei Jahre voraus lehnt die Maske ab. */
+const SOON = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+
 const summary: EntrySummary = {
   id: 5,
   name: "Ina Beispiel",
@@ -61,6 +64,8 @@ const task = {
   can_finish: false,
   can_reopen: false,
   can_drop: false,
+  groups: [],
+  can_assign: false,
 };
 const entry: Entry = {
   ...summary,
@@ -71,6 +76,10 @@ const entry: Entry = {
   template_name: "Büroarbeitsplatz",
   can_decide: true,
   can_account: true,
+  number: "E-5",
+  issues: [],
+  packages: null,
+  account_hints: [],
   tasks: [
     { ...task, id: 1, kind: "konto", title: "Konto in Entra anlegen", area: "lizenz" },
     {
@@ -275,12 +284,12 @@ describe("Eintritte: Blatt", () => {
     await openSheet();
     fireEvent.click(screen.getByRole("button", { name: "Angaben ändern" }));
     await screen.findByRole("dialog", { name: "Angaben ändern" });
-    type(/^Erster Tag/, "2099-03-02");
+    type(/^Erster Tag/, SOON);
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await vi.waitFor(() =>
       expect(calls[0]).toMatchObject({
         method: "PUT",
-        body: { first_day: "2099-03-02", first_name: "Ina", position_id: 4 },
+        body: { first_day: SOON, first_name: "Ina", position_id: 4 },
       }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "Aufgabe ergänzen" }));
@@ -292,6 +301,128 @@ describe("Eintritte: Blatt", () => {
     await vi.waitFor(() =>
       expect(calls[1]?.body).toMatchObject({ title: "Headset bestellen", area: "bestand" }),
     );
+  });
+});
+
+describe("Eintritte: Verknüpfungen", () => {
+  const withTask = (change: Partial<Entry["tasks"][number]>, more: Partial<Entry> = {}): Entry => ({
+    ...entry,
+    person_oid: "aaaaaaaa-2222-3333-4444-555555555555",
+    person_upn: "ina@example.com",
+    ...more,
+    tasks: [{ ...entry.tasks[2]!, ...change }],
+  });
+  const open = (value: Entry, roles: string[]) => {
+    const calls = stub({ "/api/inventory/entries/5": value });
+    window.history.replaceState(null, "", "/bestand/eintritte?auswahl=5");
+    render(<StaffEntriesPage roles={roles} />);
+    return calls;
+  };
+
+  it("führt zur Ausgabe mit der Person oder zeigt die angelegte", async () => {
+    const device = { kind: "geraete", title: "Geräte ausgeben" } as const;
+    open(withTask(device), ["Bestand.Editor"]);
+    const link = await screen.findByRole("link", { name: "Ausgabe anlegen" });
+    expect(link.getAttribute("href")).toBe("/bestand/ausgaben/neu?melder=ina%40example.com");
+    cleanup();
+    open(withTask(device, { issues: [{ id: 8, number: "A-0008", state: "bereit" }] }), [
+      "Bestand.Editor",
+    ]);
+    expect((await screen.findByRole("link", { name: "A-0008" })).getAttribute("href")).toBe(
+      "/bestand/ausgaben/8",
+    );
+    expect(screen.getByText("bereit zur Abholung")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Ausgabe anlegen" })).toBeNull();
+  });
+
+  it("nennt Gruppe und fehlende Lizenzen, oder dass noch nichts geplant ist", async () => {
+    const licence = { kind: "lizenz", area: "lizenz", title: "Lizenz" } as const;
+    const packages = [{ name: "Büro", group: "lic-buero", shortage: "Büro: 1 zu wenig" }];
+    open(withTask(licence, { packages }), ["Lizenzen.Verwaltung"]);
+    expect(await screen.findByText("Gruppe: lic-buero")).toBeTruthy();
+    expect(screen.getByText("Büro: 1 zu wenig")).toBeTruthy();
+    cleanup();
+    const position = { ...summary.position!, license_id: 12 };
+    open(withTask(licence, { packages: [], position }), ["Lizenzen.Verwaltung"]);
+    expect((await screen.findByRole("link", { name: "Paket planen" })).getAttribute("href")).toBe(
+      "/m365/lizenzverwaltung/stellen?auswahl=12",
+    );
+  });
+
+  it("setzt auf die Nutzerliste oder nennt die Gruppe in Entra", async () => {
+    const software = { kind: "software", area: "software", title: "CAD: Zugang geben" } as const;
+    const calls = open(withTask({ ...software, can_assign: true }), ["Software.Manager"]);
+    fireEvent.click(await screen.findByRole("button", { name: /^Auf die Nutzerliste setzen/ }));
+    await vi.waitFor(() => expect(calls[0]?.url).toBe("/api/inventory/entries/5/tasks/3/assign"));
+    cleanup();
+    open(withTask({ ...software, groups: ["app-cad", "app-cad-voll"] }), ["Software.Manager"]);
+    expect(
+      await screen.findByText(/in eine der Gruppen „app-cad“ oder „app-cad-voll“ auf/),
+    ).toBeTruthy();
+  });
+
+  it("schlägt ein Konto mit gleichem Namen vor, bestätigt aber nichts von selbst", async () => {
+    const oid = "aaaaaaaa-2222-3333-4444-555555555555";
+    const hint = { oid, name: "Ina Beispiel", upn: "ina@example.com" };
+    const calls = stub({
+      "/api/inventory/entries/5": { ...entry, account_hints: [hint] },
+      "/api/inventory/entries/people?q=ina%40example.com": [
+        { ...hint, department: "Einkauf", enabled: true },
+      ],
+    });
+    await openSheet();
+    fireEvent.click(screen.getByRole("button", { name: "Konto suchen" }));
+    const dialog = await screen.findByRole("dialog", { name: "Konto bestätigen" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ansehen: ina@example.com" }));
+    expect(await within(dialog).findByText("Einkauf")).toBeTruthy();
+    expect(calls).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ja, das ist die Person" }));
+    await vi.waitFor(() => expect(calls[0]?.body).toEqual({ oid }));
+  });
+
+  it("legt für einen Namen aus der Personalliste an oder lehnt ihn ab", async () => {
+    const row = {
+      position_id: 9,
+      name: "Muster, Eva",
+      number: "ST-009",
+      title: "Sachbearbeitung",
+      department: "Einkauf",
+    };
+    const calls = stub({ "/api/inventory/entries/reported": [row] });
+    render(<StaffEntriesPage roles={["Lizenzen.Verwaltung"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Eintritt anlegen: Muster, Eva" }));
+    const dialog = await screen.findByRole("dialog", { name: "Eintritt anlegen" });
+    expect(within(dialog).getByLabelText<HTMLInputElement>(/^Vorname/).value).toBe("Eva");
+    expect(within(dialog).getByLabelText<HTMLInputElement>(/^Nachname/).value).toBe("Muster");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Nicht nötig: / }));
+    await confirm("Nicht nötig");
+    await vi.waitFor(() => expect(calls[0]?.url).toBe("/api/inventory/entries/reported/9/decline"));
+  });
+
+  it("öffnet aus einem Ticket gleich das Anlegen und gibt das Ticket mit", async () => {
+    const ticket = {
+      number: 12,
+      label: "T-12",
+      subject: "Neue Kollegin",
+      status_label: "Neu",
+      area: "IT",
+      created_at: "2026-12-01T08:00:00Z",
+      reporter_match: false,
+    };
+    const calls = stub({ "/api/inventory/ticket-suggestions?q=12": [ticket] });
+    window.history.replaceState(null, "", "/bestand/eintritte?neu=1&ticket=12");
+    render(<StaffEntriesPage roles={["Bestand.Editor"]} />);
+    const dialog = await screen.findByRole("dialog", { name: "Eintritt anlegen" });
+    expect(await within(dialog).findByText(/T-12 Neue Kollegin/)).toBeTruthy();
+    type(/^Vorname/, "Ina");
+    type(/^Nachname/, "Neu");
+    type(/^Erster Tag/, SOON);
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Neue Stelle/ }));
+    type(/^Bezeichnung der Stelle/, "Empfang");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+    await vi.waitFor(() => expect(calls[0]?.body).toMatchObject({ ticket_number: 12 }));
+    await vi.waitFor(() => expect(window.location.search).not.toContain("neu=1"));
   });
 });
 
@@ -326,6 +457,7 @@ describe("Eintritte: anlegen", () => {
         position_id: 9,
         new_position: null,
         confirm_duplicate: false,
+        ticket_number: null,
       }),
     );
   });
@@ -387,6 +519,21 @@ describe("Vorlagen für Eintritte", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
     expect(within(dialog).getAllByText(/wäre aber vor ihm fällig/).length).toBeGreaterThan(0);
     expect(calls).toEqual([]);
+  });
+
+  it("nimmt Software mit Nutzerliste auf, jede nur einmal", async () => {
+    const calls = stub({
+      "/api/inventory/entry-templates/software": [{ id: 3, title: "CAD: Zugang geben" }],
+    });
+    const dialog = await edit();
+    fireEvent.focus(await within(dialog).findByRole("combobox", { name: /Software aufnehmen/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "CAD: Zugang geben" }));
+    fireEvent.focus(within(dialog).getByRole("combobox", { name: /Software aufnehmen/ }));
+    expect(await screen.findByText(/Keine weitere Software/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    await vi.waitFor(() => expect(calls[0]?.method).toBe("PUT"));
+    const body = calls[0]?.body as { steps: EntryStep[] };
+    expect(body.steps.at(-1)).toMatchObject({ kind: "software", quota_id: 3, id: "software-4" });
   });
 
   it("behält die letzte Vorlage und löscht andere nach Rückfrage", async () => {

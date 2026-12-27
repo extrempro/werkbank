@@ -69,6 +69,11 @@ describe("Tickets im IT-Bestand: Adressen", () => {
     expect(newFromTicketPath("verleih", 12, "ina@example.com")).toBe(
       "/bestand/verleih/neu?ticket=12&melder=ina%40example.com",
     );
+    // Ein Eintritt öffnet im Blatt; der Melder ist nicht die neue Person
+    expect(processPath("eintritt", 5)).toBe("/bestand/eintritte?auswahl=5");
+    expect(newFromTicketPath("eintritt", 12, "ina@example.com")).toBe(
+      "/bestand/eintritte?neu=1&ticket=12",
+    );
     // Rückgabe startet in der Liste
     expect(newFromTicketPath("rueckgabe", 12, "")).toBe("/bestand/rueckgaben?ticket=12");
     expect(ticketFromAddress("?ticket=12&melder=ina%40example.com")).toEqual({
@@ -150,6 +155,7 @@ describe("Kasten am Ticket", () => {
           },
         ],
         can_create: true,
+        can_create_entry: true,
         reporter_mail: "ina@example.com",
       },
     });
@@ -165,11 +171,26 @@ describe("Kasten am Ticket", () => {
     );
   });
 
+  it("bietet der Lizenzverwaltung nur den Eintritt an", async () => {
+    stubFetch({
+      "GET /api/inventory/tickets/9/processes": {
+        processes: [],
+        can_create: false,
+        can_create_entry: true,
+        reporter_mail: "",
+      },
+    });
+    render(<TicketProcessesPanel number={9} headingId="x" />);
+    expect(await screen.findByRole("link", { name: "Eintritt anlegen" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Ausgabe anlegen" })).toBeNull();
+  });
+
   it("bleibt ohne Vorgänge und ohne Rechte leer", async () => {
     const calls = stubFetch({
       "GET /api/inventory/tickets/9/processes": {
         processes: [],
         can_create: false,
+        can_create_entry: false,
         reporter_mail: "",
       },
     });

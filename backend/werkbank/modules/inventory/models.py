@@ -366,6 +366,8 @@ class InventoryPosition(Base):
     person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
     # Name ohne Konto in Entra (z. B. aus der Personalliste); nur gesetzt, wenn person_oid leer ist
     person_text: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # „Kein Eintritt nötig“ für diesen Namen, als Prüfsumme (entry_links.name_mark)
+    entry_declined: Mapped[str] = mapped_column(String(64), default="", server_default="")
     # Beschäftigungsgruppe aus der Personalliste
     staff_group: Mapped[str] = mapped_column(String(120), default="", server_default="")
     note: Mapped[str] = mapped_column(String(500), default="", server_default="")
@@ -778,6 +780,12 @@ class InventoryEntry(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def number(self) -> str:
+        """Kennung ohne Namen, z. B. in Tickets."""
+        return f"E-{self.id}"
+
     tasks: Mapped[list[InventoryEntryTask]] = relationship(
         cascade="all, delete-orphan",
         passive_deletes=True,
@@ -787,7 +795,7 @@ class InventoryEntry(Base):
 
 
 class InventoryEntryTask(Base):
-    """Eine Aufgabe eines Eintritts. ``kind``: konto, stelle, lizenz, geraete oder eigen."""
+    """Eine Aufgabe eines Eintritts. ``kind``: konto, stelle, lizenz, geraete, software, eigen."""
 
     __tablename__ = "inventory_entry_tasks"
 
@@ -806,6 +814,12 @@ class InventoryEntryTask(Base):
         Boolean, default=False, server_default=sql_text("false")
     )
     sort: Mapped[int] = mapped_column(Integer, default=0, server_default=sql_text("0"))
+    # Nur bei „software“: Kontingent, auf dessen Nutzerliste die Person soll
+    quota_id: Mapped[int | None] = mapped_column(
+        ForeignKey("software_quotas.id", ondelete="SET NULL"), index=True
+    )
+    # Von Hand wieder geöffnet: Die Werkbank hakt sie nicht mehr selbst ab
+    reopened: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Leer: von der Werkbank selbst erledigt
     done_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
@@ -1045,10 +1059,10 @@ class InventoryReturnItem(Base):
 
 
 class InventoryTicketLink(Base):
-    """Ein Ticket an einem Verleih, einer Ausgabe oder einer Rückgabe (spec.md, IT-Bestand).
+    """Ein Ticket an Verleih, Ausgabe, Rückgabe oder Eintritt (spec.md, IT-Bestand).
 
-    ``kind`` verleih, ausgabe oder rueckgabe; ``object_id`` die ID des Vorgangs. Wird das Ticket
-    gelöscht (Aufbewahrung), fällt die Verknüpfung mit weg.
+    ``kind`` verleih, ausgabe, rueckgabe oder eintritt; ``object_id`` die ID des
+    Vorgangs. Wird das Ticket gelöscht (Aufbewahrung), fällt die Verknüpfung mit weg.
     """
 
     __tablename__ = "inventory_ticket_links"

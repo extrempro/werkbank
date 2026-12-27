@@ -23,7 +23,7 @@ import {
 } from "./ticketLinks";
 import { searchPeople, type Person } from "./api";
 
-/* Tickets an Verleih, Ausgabe und Rückgabe (spec.md, IT-Bestand „Tickets an Vorgängen“): Feld zum Wählen eines Tickets
+/* Tickets an Verleih, Ausgabe, Rückgabe und Eintritt (spec.md, IT-Bestand „Tickets an Vorgängen“): Feld zum Wählen eines Tickets
    und der Abschnitt „Tickets“ im Detail eines Vorgangs. */
 
 export interface TicketItem extends ComboItem {
@@ -85,7 +85,9 @@ export function TicketPicker({
       nothingFound={(query) =>
         query.trim()
           ? "Kein Ticket gefunden, das du sehen darfst."
-          : "Keine offenen Tickets dieser Person. Tippe Nummer oder Betreff."
+          : mail
+            ? "Keine offenen Tickets dieser Person. Tippe Nummer oder Betreff."
+            : "Tippe Nummer oder Betreff."
       }
     />
   );

@@ -207,3 +207,7 @@ def sync_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
         return
     refresh(db, directory)
     db.commit()
+    # Spät importiert: Die Eintritte hängen selbst an der Software
+    from werkbank.modules.inventory.entry_links import recognise_after
+
+    recognise_after(db)

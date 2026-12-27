@@ -23,8 +23,10 @@ from werkbank.modules.inventory.models import (
     InventoryEntryEvent,
     InventoryEntryTask,
     InventoryPosition,
+    InventoryTicketLink,
 )
 from werkbank.modules.inventory.person_change import lock_changes
+from werkbank.modules.inventory.ticket_links import notify_done
 
 ENTRY_OPEN = "offen"
 ENTRY_DONE = "abgeschlossen"
@@ -34,10 +36,11 @@ KEEP_CLOSED = timedelta(days=365)
 
 Area = Literal["lizenz", "bestand", "software"]
 AREAS: tuple[Area, ...] = get_args(Area)
-Kind = Literal["konto", "stelle", "lizenz", "geraete", "eigen"]
+Kind = Literal["konto", "stelle", "lizenz", "geraete", "software", "eigen"]
 ACCOUNT: Kind = "konto"
 POSITION: Kind = "stelle"
 CUSTOM: Kind = "eigen"
+SOFTWARE: Kind = "software"
 # Feste Aufgaben: Titel, Bereich und ob sie das Konto brauchen, stehen fest
 FIXED: dict[str, tuple[str, Area, bool]] = {
     "konto": ("Konto in Entra anlegen", "lizenz", False),
@@ -61,6 +64,8 @@ class TemplateStep(BaseModel):
     # Arbeitstage vor dem ersten Tag
     days: int = Field(ge=0, le=DAYS_MAX)
     needs_account: bool = False
+    # Nur bei „software“: das Kontingent; den Titel setzt der Server
+    quota_id: int | None = Field(default=None, ge=1, le=2_147_483_647)
 
     @field_validator("title")
     @classmethod
@@ -71,14 +76,21 @@ class TemplateStep(BaseModel):
     def fixed_parts(self) -> TemplateStep:
         if self.kind in FIXED:
             self.title, self.area, self.needs_account = FIXED[self.kind]
+        if self.kind == SOFTWARE:
+            self.area, self.needs_account = "software", True
+        else:
+            self.quota_id = None
         return self
 
 
 def step_problem(steps: list[TemplateStep]) -> str:
     """Was an den Aufgaben einer Vorlage nicht stimmt (leer: alles in Ordnung)."""
-    kinds = [step.kind for step in steps if step.kind != CUSTOM]
+    kinds = [step.kind for step in steps if step.kind in FIXED]
+    quotas = [step.quota_id for step in steps if step.quota_id is not None]
     if len(set(kinds)) != len(kinds) or len({step.id for step in steps}) != len(steps):
         return "Jede feste Aufgabe geht nur einmal."
+    if len(set(quotas)) != len(quotas):
+        return "Jede Software geht nur einmal."
     if not set(MUST) <= set(kinds):
         return "„Konto in Entra anlegen“ und „Konto mit der Stelle verbinden“ gehören immer dazu."
     account = next(step for step in steps if step.kind == ACCOUNT)
@@ -166,10 +178,13 @@ def settle(db: Session, entry: InventoryEntry) -> None:
     state = ENTRY_OPEN if open_tasks(entry) else ENTRY_DONE
     if state == entry.state:
         return
+    if state == ENTRY_OPEN:
+        notify_done(db, "eintritt", entry, "ist wieder offen.")
     entry.state = state
     entry.closed_at = now_utc() if state == ENTRY_DONE else None
     if state == ENTRY_DONE:
         log(db, entry, None, "Alle Aufgaben erledigt, abgeschlossen")
+        notify_done(db, "eintritt", entry, "ist abgeschlossen.")
 
 
 # --- Stelle -----------------------------------------------------------------------------------
@@ -208,6 +223,12 @@ def forget_old_entries(db: Session, now: datetime) -> None:
     """Geschlossene Eintritte nach 12 Monaten löschen, samt Aufgaben und Verlauf."""
     # Sonst öffnet jemand im selben Moment eine Aufgabe eines Eintritts, den es gleich nicht gibt
     lock_changes(db)
+    old = select(InventoryEntry.id).where(InventoryEntry.closed_at < now - KEEP_CLOSED)
+    db.execute(
+        delete(InventoryTicketLink).where(
+            InventoryTicketLink.kind == "eintritt", InventoryTicketLink.object_id.in_(old)
+        )
+    )
     db.execute(
         delete(InventoryEntry)
         .where(InventoryEntry.closed_at < now - KEEP_CLOSED)
