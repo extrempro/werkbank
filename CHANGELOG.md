@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.360.1] – 2026-12-27
+
+### Sicherheit
+
+- **Tickets:** Die Stufe aus Verwaltung › Berechtigungen gilt jetzt auch für den Zugriff. Bisher reichte die Rolle im Ticket-Bereich, „Kein Zugriff“ sperrte nicht (`tickets/access.py`, `has_level`). Ohne Stufe fehlen Personen auch in Auswahllisten, bei „reihum“ und als Empfänger von Meldungen. **Vor dem Update prüfen:** Wer eine Rolle im Ticket-Bereich hat, braucht mindestens „Nutzen“.
+
+### Geändert
+
+- Tickets › Einstellungen › Rollen: Hinweis bei Personen und Gruppen, denen die Stufe fehlt (`without_level`).
+
 ## [0.360.0] – 2026-12-27
 
 ### Hinzugefügt

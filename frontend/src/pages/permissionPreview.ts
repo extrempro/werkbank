@@ -121,12 +121,13 @@ function rolesFor(areas: readonly ProfileArea[], levels: Levels, subject: Previe
     areas.flatMap((area) => area.levels[levelOf(levels, area.key)]?.roles ?? []),
   );
   const tickets = subject.grants?.tickets;
-  // Wie im echten Menü zählt bei Personen die Rolle im Bereich. Unbekannt oder Profil: Tickets
-  // zeigen, der Hinweis nennt, was noch nötig ist
-  if (tickets?.count ?? levelOf(levels, "tickets")) {
+  const level = levelOf(levels, "tickets");
+  // Es braucht beides, Stufe und Rolle im Bereich. Unbekannt oder Profil: Tickets zeigen, der
+  // Hinweis nennt, was noch nötig ist
+  if (level > 0 && tickets?.count !== 0) {
     roles.add(TICKETS_MEMBER);
   }
-  if (levelOf(levels, "tickets") > 1 || tickets?.manages) {
+  if (level > 1 || (level > 0 && tickets?.manages)) {
     roles.add(TICKETS_SETTINGS);
   }
   if (subject.admin) {

@@ -13,9 +13,10 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.deps import STEP_UP_HEADER
-from werkbank.core.models import UserSession
+from werkbank.core.models import User, UserSession
 from werkbank.core.sessions import SESSION_COOKIE, hash_token, now_utc
 from werkbank.main import create_app
+from werkbank.modules.tickets.access import area_people
 from werkbank.modules.tickets.jobs import housekeeping
 from werkbank.modules.tickets.models import (
     Ticket,
@@ -31,6 +32,7 @@ from werkbank.modules.tickets.models import (
     TicketRetention,
     TicketRetentionRun,
 )
+from werkbank.modules.tickets.service import next_round_robin
 
 ORIGIN = "https://testserver"
 HEADERS = {"Origin": ORIGIN}
@@ -197,6 +199,51 @@ def test_losing_group_membership_removes_access(db: Session, areas: dict[str, in
     )
     db.commit()
     assert max_.get(f"{BASE}/{ticket['number']}").status_code == 404
+
+
+def set_level(db: Session, name: str, roles: list[str]) -> None:
+    """Stufe in der Verwaltung ändern; offene Sitzungen bleiben bestehen."""
+    user = db.scalars(select(User).where(User.entra_oid == oid_of(name))).one()
+    user.permissions = roles
+    db.commit()
+
+
+def test_level_none_locks_tickets_despite_area_role(db: Session, areas: dict[str, int]) -> None:
+    """Stufe „Kein Zugriff“ sperrt sofort, auch mit Rolle im Bereich (Gruppe oder Person)."""
+    max_, ina = client_for("Max Muster"), client_for("Ina Beispiel")
+    number = new_ticket(max_, areas["it"], assign_to_me=True)["number"]
+    assert "/tickets?ansicht=mine" in max_.get("/api/tasks").text
+    for name, client in (("Max Muster", max_), ("Ina Beispiel", ina)):
+        assert client.get(f"{BASE}/{number}").status_code == 200
+        set_level(db, name, ["Tools.User"])
+        me = client.get(f"{BASE}/me").json()
+        assert (me["areas"], me["settings"], me["manager"]) == ([], False, False)
+        assert client.get(BASE).json()["total"] == 0
+        assert client.get(f"{BASE}/{number}").status_code == 404
+        assert client.post(f"{BASE}/{number}/notes", json={"body": "x"}).status_code == 404
+        assert client.get(SETTINGS).status_code == 403
+        body = {"area_id": areas["it"], "subject": "x", "reporter_name": "x", "body": "x"}
+        body["reporter_mail"] = "x@example.com"
+        assert not client.post(BASE, json=body).is_success
+        assert "/tickets?ansicht=mine" not in client.get("/api/tasks").text
+        # Zurück auf „Nutzen“: Die Rolle im Bereich gilt wieder
+        set_level(db, name, ["Tickets.Nutzer"])
+        assert client.get(f"{BASE}/{number}").status_code == 200
+
+
+def test_people_without_level_get_no_tickets(db: Session, areas: dict[str, int]) -> None:
+    """Ohne Stufe weder Auswahl noch „reihum“; die Einstellungen nennen, wem sie fehlt."""
+    client_for("Max Muster")
+    client_for("Olga Ober")
+    ina = client_for("Ina Beispiel")
+    set_level(db, "Max Muster", [])
+    assert [m.name for m, _ in area_people(db, areas["it"])] == ["Ina Beispiel", "Olga Ober"]
+    for _ in range(2):
+        member = next_round_robin(db, areas["it"])
+        assert member is not None and member.name == "Olga Ober"
+    it = next(a for a in ina.get(SETTINGS).json()["areas"] if a["id"] == areas["it"])
+    missing = {g["name"]: g["without_level"] for g in it["grants"]}
+    assert missing == {"Ina Beispiel": 0, "IT-Team": 1}
 
 
 def test_no_read_only_role(areas: dict[str, int]) -> None:

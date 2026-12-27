@@ -362,10 +362,7 @@ function Overview({ data, onOpen }: { data: PreviewData; onOpen: (id: string) =>
     const extra = extraFor(area.key, levels, subject);
     return extra?.state === "fehlt" ? [{ area, extra }] : [];
   });
-  const tickets = visible.some((area) => area.id === "tickets");
-  const hidden = areas.filter(
-    (area) => levelOf(levels, area.key) === 0 && !(area.key === "tickets" && tickets),
-  );
+  const hidden = areas.filter((area) => levelOf(levels, area.key) === 0);
   return (
     <>
       <h3>Überblick</h3>

@@ -91,7 +91,7 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 | E3 | Die Test-Pfade der Tickets (`/api/tickets/test/*`, ohne Anmeldung) waren auch in Produktion eingebunden und nur in der Funktion mit 404 gesperrt. Ein Fehler in dieser einen Prüfung hätte sie geöffnet. | niedrig | ✅ behoben: werden nur noch bei `ENVIRONMENT=test/development` mit Test-Anmeldung eingebunden (`main.py`). Test: `test_test_routes_only_in_test_environment`; Nachtest Produktion: Pfad existiert nicht |
 | E4 | Kein HSTS aus der Anwendung | Info | bewusst: HSTS setzt der Reverse Proxy (`docs/inbetriebnahme.md`) |
 | E5 | Push-Abo: Wer die geheime Endpunkt-Adresse eines Browsers kennt, kann das Abo auf sich umschreiben | Info | akzeptiert: Die Adresse vergibt der Push-Dienst zufällig, sie verlässt den Browser nur zur Werkbank |
-| E6 | Stufe „Nutzen“ bei Tickets wirkt nicht auf die Schnittstelle. Zugriff ergibt sich allein aus den Rollen in den Bereichen. | Info | akzeptiert: keine Lücke, nur eine missverständliche Stufe; bei Gelegenheit bereinigen |
+| E6 | Stufe „Nutzen“ bei Tickets wirkt nicht auf die Schnittstelle. Zugriff ergibt sich allein aus den Rollen in den Bereichen. | Info | ✅ behoben in 0.360.1: Ohne Stufe zählt die Rolle im Bereich nicht (Nachprüfung 0.360.1) |
 
 ### Funde des unabhängigen Prüfers
 
@@ -1250,7 +1250,7 @@ Geändert: Zuständigkeiten hängen in der Regel an einer Stelle (`responsibilit
 - **Sitzungen:** Leerlauf 30 Minuten, höchstens 8 Stunden; frische Anmeldung (höchstens 15 Minuten alt) für Schreibzugriffe in der Verwaltung, für Berechtigungen und für das Vergeben von Rechten in Ticket-Bereichen, Doku-Arbeitsbereichen und IT-Projekten (Mitglieder, Rechte, „nur für Mitglieder“).
 - **Fehlversuche und Last:** Kein eigenes Passwort, Fehlversuche begrenzt Entra. Die Werkbank begrenzt je IP und Minute: Anmeldung und Bestätigungs-Link 60, API 600, Exporte 10, Internet-Abfragen der IT-Tools 300. Jeder Anfragekörper ist auf 8 MB begrenzt (`REQUEST_BODY_MAX_MB`); Datei-Endpunkte haben die Grenzen unter „Dateien“.
 - **Dateien:** Ticket-Anhänge je Bereich einstellbar (Standard 15 MB, höchstens 50 MB), Typen per Positivliste, nie HTML/SVG; Belege PDF bis 15 MB; Projektdokumente PDF bis 20 MB; Grundrisse PNG/JPEG/WebP bis 10 MB; Fotos je Rack-Modell PNG/JPEG/WebP bis 1 MB; Branding PNG/WebP bis 256 KB; Excel-Import bis 10 MB; CSV-Import bis 5 MB je Datei, 10 MB und 20 000 Zeilen zusammen, ZIP nur ohne Verschachtelung.
-- **Rollen:** Verwaltung nur über die Admin-Gruppe in Entra. Die übrigen Rechte sind Stufen je Bereich in der Werkbank. Tickets folgen den Rollen in den Bereichen, Doku den Rechten im Arbeitsbereich.
+- **Rollen:** Verwaltung nur über die Admin-Gruppe in Entra. Die übrigen Rechte sind Stufen je Bereich in der Werkbank. Tickets brauchen eine Stufe und eine Rolle im Bereich, Doku den Rechten im Arbeitsbereich.
 - **Schützenswerte Daten:** Tickets und Anhänge (Personen, Inhalte von Mails), IT-Budget mit Verträgen und Belegen, Doku-Inhalte, Tenant-Einstellungen, gespeicherte Zugangsschlüssel (NetBox, Zabbix, FortiGate, FortiAnalyzer, KI, SMTP, Admin-Token der Gerätezuordnung, verschlüsselt).
 - **Protokollierung:** Anmeldungen, Ablehnungen, Abmeldungen, Rechteänderungen, Verwaltung, Exporte und Fehler der Hintergrundaufträge kommen ins Audit-Log. Aufbewahrung nach Einstellung (Standard 90 Tage), Einträge unter 30 Tagen sind nie löschbar. Keine Tokens, Passwörter oder Sitzungskennungen im Log.
 - **Abmeldung:** nur per POST; keine Front-Channel-Abmeldung von Entra.

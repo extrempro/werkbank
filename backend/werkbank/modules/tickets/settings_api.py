@@ -24,6 +24,7 @@ from werkbank.modules.tickets.access import (
     TicketAccess,
     forbidden,
     forget_membership,
+    people_with_level,
     valid_oid,
 )
 from werkbank.modules.tickets.api import Mail, actor
@@ -54,6 +55,8 @@ class GrantOut(BaseModel):
     mail: str
     # Zahl der Mitglieder aus dem letzten Abgleich (nur bei Gruppen)
     members: int | None
+    # So viele davon haben keine Stufe für Tickets und damit trotz Rolle keinen Zugriff
+    without_level: int
 
 
 class AreaOut(BaseModel):
@@ -93,14 +96,15 @@ def _grants(db: Session, area_id: int) -> list[GrantOut]:
         .where(TicketAreaGrant.area_id == area_id)
         .order_by(TicketAreaGrant.role, TicketAreaGrant.kind, TicketAreaGrant.name)
     ).all()
+    allowed = people_with_level(db)
     out: list[GrantOut] = []
     for g in grants:
-        members = None
+        oids = [g.oid]
         if g.kind == "group":
-            members = len(
+            oids = list(
                 db.scalars(
                     select(TicketGroupMember.oid).where(TicketGroupMember.group_oid == g.oid)
-                ).all()
+                )
             )
         out.append(
             GrantOut(
@@ -110,7 +114,8 @@ def _grants(db: Session, area_id: int) -> list[GrantOut]:
                 oid=g.oid,
                 name=g.name,
                 mail=g.mail,
-                members=members,
+                members=len(oids) if g.kind == "group" else None,
+                without_level=sum(oid.lower() not in allowed for oid in oids),
             )
         )
     return out

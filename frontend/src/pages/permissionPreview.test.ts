@@ -54,7 +54,10 @@ describe("Vorschau: Menü", () => {
   it("zeigt Tickets im Profil, bei Personen nur mit einer Rolle in einem Bereich", () => {
     expect(ids({ tickets: 1 })).toContain("tickets");
     expect(ids({ tickets: 1 }, person({ tickets: grant() }))).not.toContain("tickets");
-    expect(ids({ tickets: 1 }, person({ tickets: grant({ count: 1 }) }))).toContain("tickets");
+    const member = person({ tickets: grant({ count: 1, manages: true }) });
+    expect(ids({ tickets: 1 }, member)).toContain("tickets");
+    // Die Rolle im Bereich reicht nicht ohne Stufe
+    expect(ids({}, member)).not.toContain("tickets");
   });
 
   it("nennt neue Seiten und das Recht, das eine Seite sichtbar macht", () => {

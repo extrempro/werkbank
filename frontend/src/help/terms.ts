@@ -1086,7 +1086,7 @@ export const HELP = {
   },
   "tickets.rollen": {
     term: "Rollen im Bereich",
-    text: "„Bearbeiten“ legt Tickets an, antwortet und ändert Status und Zuständigkeit. Die Bereichsverwaltung darf jedes Ticket zuweisen und den Bereich einstellen.",
+    text: "„Bearbeiten“ legt Tickets an, antwortet und ändert Status und Zuständigkeit. Die Bereichsverwaltung darf jedes Ticket zuweisen und den Bereich einstellen; beides gilt nur mit der Stufe „Nutzen“ in den Berechtigungen.",
     topic: ["tickets", "einstellungen"],
   },
   "tickets.kategorie": {

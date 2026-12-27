@@ -5009,7 +5009,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Tickets – Nutzen: Öffnet den Bereich. Welche Tickets du siehst und bearbeitest, regelt deine Rolle je Ticket-Bereich (Bearbeiten oder Bereichsverwaltung); ohne sie siehst du keine Tickets. Verwalten: Zusätzlich legst du Ticket-Bereiche an, änderst Name und Postfach und vergibst die Bereichsverwaltung. Tickets siehst du dadurch nicht automatisch.",
+                  "Tickets – Nutzen: Öffnet den Bereich. Welche Tickets du siehst und bearbeitest, regelt deine Rolle je Ticket-Bereich (Bearbeiten oder Bereichsverwaltung); ohne sie siehst du keine Tickets. Umgekehrt reicht die Rolle allein nicht: Bei „Kein Zugriff“ sind Tickets gesperrt. Verwalten: Zusätzlich legst du Ticket-Bereiche an, änderst Name und Postfach und vergibst die Bereichsverwaltung. Tickets siehst du dadurch nicht automatisch.",
                   "Dokumentation – Nutzen: Öffnet die Dokumentation. Welche Seiten du siehst und änderst, regeln deine Arbeitsbereiche und die Rechte einzelner Seiten. Verwalten: Zusätzlich legst du Arbeitsbereiche an, ordnest Personen zu, archivierst und leerst den Papierkorb. Inhalte siehst du nur, wo du Mitglied bist.",
                   "IT-Bestand – Lesen: Du siehst Hardware mit Verlauf, Stammdaten und Vorgänge, änderst aber nichts. Bearbeiten: Zusätzlich erfasst und änderst du Hardware, setzt Inventurnummern, musterst aus und pflegst Stammdaten und Vorgänge.",
                   "Software – Lesen: Du siehst Software mit Lizenzen, Verträgen, Nutzern und Abgleich, änderst aber nichts. Verwalten: Zusätzlich legst du Software an, änderst sie, pflegst Nutzerlisten und nimmst Software außer Betrieb.",
