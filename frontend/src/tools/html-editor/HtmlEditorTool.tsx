@@ -1,19 +1,12 @@
 import { FixedChoice } from "../../components/ListChoice";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useConfirm } from "../../components/ConfirmDialog";
+import { HtmlPreview } from "../../components/HtmlPreview";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { downloadBlob } from "../download";
 import { fetchNetStatus } from "../lib/net";
 import { CopyButton, Segmented } from "../ui";
-import {
-  countText,
-  formatHtml,
-  PREVIEW_MESSAGE,
-  PREVIEW_READY,
-  PREVIEW_URL,
-  TEMPLATES,
-  type TemplateId,
-} from "./html";
+import { countText, formatHtml, PREVIEW_URL, TEMPLATES, type TemplateId } from "./html";
 
 type Width = "pc" | "tablet" | "handy";
 
@@ -28,9 +21,6 @@ const WIDTH_TEXT: Record<Width, string> = {
   handy: "Handy, 375 px",
 };
 
-/** Wartezeit nach dem Tippen, bevor die Vorschau neu gezeichnet wird. */
-const PREVIEW_DELAY = 250;
-
 /**
  * HTML eingeben und als Vorschau sehen. Die Vorschau ist eine eigene Seite der Werkbank im
  * iframe mit enger Sicherheitsrichtlinie (kein Zugriff auf Konto und Werkbank, keine Skripte
@@ -42,9 +32,6 @@ export default function HtmlEditorTool() {
   const [width, setWidth] = useState<Width>("pc");
   const [view, setView] = useState<"html" | "vorschau">("html");
   const [internet, setInternet] = useState<boolean | null>(null);
-  // Kanal zur Vorschau; jede neue Meldung „bereit“ (auch nach Neuladen) bringt einen neuen.
-  const [port, setPort] = useState<MessagePort | null>(null);
-  const frame = useRef<HTMLIFrameElement>(null);
   const phone = useMediaQuery(PHONE_QUERY);
   const [ask, dialog] = useConfirm();
   const codeId = useId();
@@ -60,34 +47,6 @@ export default function HtmlEditorTool() {
       active = false;
     };
   }, []);
-
-  // Die Vorschau meldet sich, sobald sie bereit ist (auch nach jedem Neuladen des Rahmens).
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (
-        event.source === frame.current?.contentWindow &&
-        (event.data as { type?: unknown } | null)?.type === PREVIEW_READY &&
-        event.ports[0]
-      ) {
-        setPort(event.ports[0]);
-      }
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, []);
-
-  useEffect(() => {
-    if (!port) {
-      return undefined;
-    }
-    const timer = window.setTimeout(
-      () => port.postMessage({ type: PREVIEW_MESSAGE, html }),
-      PREVIEW_DELAY,
-    );
-    return () => window.clearTimeout(timer);
-  }, [html, port]);
-
-  useEffect(() => () => port?.close(), [port]);
 
   const showCode = !phone || view === "html";
   const showPreview = !phone || view === "vorschau";
@@ -179,13 +138,11 @@ export default function HtmlEditorTool() {
             Vorschau <span className="small">· {WIDTH_TEXT[previewWidth]}</span>
           </p>
           <div className="html-editor-stage">
-            <iframe
-              ref={frame}
-              className={`html-editor-frame html-editor-frame-${previewWidth}`}
+            <HtmlPreview
+              className={`html-editor-frame-${previewWidth}`}
               src={PREVIEW_URL}
-              sandbox="allow-scripts"
-              referrerPolicy="no-referrer"
               title="Vorschau des eingegebenen HTML"
+              html={html}
             />
           </div>
           <p className="small">

@@ -47,6 +47,7 @@ import {
   EntryTaskDialog,
   WithEntryOptions,
 } from "./EntryDialogs";
+import { EntryMailSection } from "./EntryMailSection";
 import { ProcessTickets } from "./ProcessTickets";
 
 type EntrySort = "tag" | "person" | "angelegt";
@@ -501,6 +502,7 @@ function EntrySheet({
               onAccount={() => setDialog("konto")}
             />
           ))}
+          {data?.mail && <EntryMailSection entry={data} mail={data.mail} busy={busy} run={run} />}
           {data && roles.some((role) => role.startsWith("Bestand.")) && (
             <ProcessTickets
               kind="eintritt"

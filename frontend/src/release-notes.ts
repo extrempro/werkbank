@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.369.0",
+    date: "2026-12-27",
+    summary:
+      "Neue Personen bekommen am ersten Tag eine Mail der IT, mit Anleitungen aus der Dokumentation.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Am ersten Tag ab 7 Uhr schickt die Werkbank der neuen Person eine Mail. Was darin steht, stellst du in „Vorlagen für Eintritte“ je Vorlage zusammen, Seiten im Text oder als PDF im Anhang.",
+          "Der Eintritt zeigt Stand und Vorschau der Mail, danach den verschickten Text. Ist alles bereit, schickst du dort auch der Führungskraft eine kurze Info.",
+          "Unter „Mails für Eintritte“ wählst du, woher die Texte kommen und welcher Ticket-Bereich sie verschickt. Antworten werden dort ein Ticket.",
+        ],
+        images: [
+          {
+            file: "0.369.0-eintrittsmail.webp",
+            alt: "Maske für die Mail am ersten Tag: links Text und Seiten in ihrer Reihenfolge, rechts die Vorschau",
+          },
+        ],
+      },
+      {
+        area: "Dokumentation",
+        entries: [
+          "Seiten aus dem gewählten Arbeitsbereich gibst du mit „Für Mails freigeben“ frei. Mails zeigen immer diesen Stand, auch wenn jemand die Seite später ändert.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.368.0",
     date: "2026-12-27",
     summary: "Bilder in der Dokumentation lassen sich einfacher vergrößern und verkleinern.",

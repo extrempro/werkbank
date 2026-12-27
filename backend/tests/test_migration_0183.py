@@ -24,7 +24,7 @@ def test_known_names_and_way_back(migrated_db: None) -> None:
         "INSERT INTO inventory_positions (number, name, person_text) VALUES (:number, :name, :who)"
     )
     try:
-        command.downgrade(cfg, "-1")
+        command.downgrade(cfg, "0182")
         with engine.begin() as conn:
             conn.execute(position, {"number": "T183-1", "name": NAME, "who": "Änne Beispiel"})
             conn.execute(position, {"number": "T183-2", "name": NAME, "who": ""})
@@ -49,7 +49,7 @@ def test_known_names_and_way_back(migrated_db: None) -> None:
                 ),
                 {"name": NAME, "steps": json.dumps(steps)},
             )
-        command.downgrade(cfg, "-1")
+        command.downgrade(cfg, "0182")
         with engine.begin() as conn:
             back = conn.scalar(
                 text("SELECT steps FROM inventory_entry_templates WHERE name = :name"),

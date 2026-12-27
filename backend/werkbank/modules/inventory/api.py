@@ -419,7 +419,7 @@ def _audit(
     user: CurrentUser,
     action: str,
     object_type: str,
-    object_id: int,
+    object_id: int | str,
     details: dict[str, object] | None = None,
 ) -> None:
     write_audit(

@@ -22,6 +22,7 @@ from werkbank.core.models import BrandingAsset
 from werkbank.core.sessions import now_utc
 from werkbank.modules.tickets import achievements
 from werkbank.modules.tickets.files import store_file
+from werkbank.modules.tickets.inventory_link import entry_of_reply, link_reply
 from werkbank.modules.tickets.mailbox import (
     FOLDER_IGNORED,
     FOLDER_PROCESSED,
@@ -149,7 +150,7 @@ def _from_earlier_mails(db: Session, entry: TicketEntry, mail: ParsedMail) -> se
     for index, item in enumerate(mail.attachments):
         if item.data and hashlib.sha256(item.data).digest() in logos:
             skip.add(index)
-        elif item.inline_number and not entry.original:
+        elif item.inline_number and (entry.quote or not entry.original):
             mark = f"[Bild {item.inline_number}]"
             if mark in entry.quote and mark not in entry.body:
                 skip.add(index)
@@ -221,8 +222,12 @@ def _participants(db: Session, ticket: Ticket, mail: ParsedMail, mailboxes: set[
         db.add(TicketParticipant(ticket_id=ticket.id, name=name, mail=address))
 
 
-def _entry(db: Session, ticket: Ticket, mail: ParsedMail, *, original: bool) -> TicketEntry:
-    new, quote = split_reply(mail.text) if not original else (mail.text.strip()[:20_000], "")
+def _entry(
+    db: Session, ticket: Ticket, mail: ParsedMail, *, original: bool, reply: bool = False
+) -> TicketEntry:
+    """``reply``: Antwort auf eine Mail der Werkbank, auch wenn daraus ein neues Ticket wird."""
+    split = reply or not original
+    new, quote = split_reply(mail.text) if split else (mail.text.strip()[:20_000], "")
     entry = TicketEntry(
         ticket_id=ticket.id,
         kind=ENTRY_INBOUND,
@@ -451,9 +456,12 @@ def _new_ticket(
     db.flush()
     db.refresh(ticket)
     recalc(db, ticket, area)
-    entry = _entry(db, ticket, mail, original=True)
+    process = entry_of_reply(db, mail.references)
+    entry = _entry(db, ticket, mail, original=True, reply=process is not None)
     removed = _add_attachments(db, settings, area, ticket, entry, raw, mail)
     _participants(db, ticket, mail, mailboxes)
+    if process is not None:
+        link_reply(db, ticket, process)
     if reference is not None:
         system_entry(db, ticket, f"Bezug: T-{reference.number} (bereits geschlossen)", SYSTEM)
     if removed:

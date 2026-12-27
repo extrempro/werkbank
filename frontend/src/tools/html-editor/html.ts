@@ -3,10 +3,8 @@
  * abgeschottete Seite der Werkbank (backend/werkbank/modules/tools/html_preview.py).
  */
 
-/** Pfad der Vorschau-Seite und Nachrichtentypen (wie im Server). */
+/** Pfad der Vorschau-Seite (wie im Server). */
 export const PREVIEW_URL = "/api/tools/html-vorschau";
-export const PREVIEW_MESSAGE = "werkbank-html-vorschau";
-export const PREVIEW_READY = "werkbank-html-bereit";
 
 const VOID = new Set([
   "area",
