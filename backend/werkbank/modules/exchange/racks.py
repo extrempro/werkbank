@@ -414,7 +414,8 @@ class Devices(RackTable):
         Column("Seite", "vorn oder hinten", keep_empty=True),
         Column(
             EDGE,
-            "links oder rechts, nur senkrechte Steckdosenleisten; dann ohne „Unterste HE“",
+            "links oder rechts, gesehen von der „Seite“, an der sie sitzt; nur senkrechte "
+            "Steckdosenleisten, dann ohne „Unterste HE“",
             keep_empty=True,
         ),
         Column("Seriennummer", "Bei Geräten aus dem IT-Bestand leer: Sie steht dort"),

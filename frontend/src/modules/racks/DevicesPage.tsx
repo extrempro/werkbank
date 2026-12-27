@@ -22,7 +22,7 @@ import { DeviceCreateForm } from "./DeviceCreateForm";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { Responsible, responsibleGroup, responsibleWords } from "../network/Responsible";
 import { roomPlace } from "./parts";
-import { heText } from "./layout";
+import { edgeText, heText } from "./layout";
 
 const hasPoe = (device: Device) => device.poe_gives + device.poe_needs > 0;
 /** „liefert PoE an 24 Anschlüssen“ */
@@ -96,10 +96,10 @@ const GROUPS: GroupDef<Device, Group>[] = [
   },
 ];
 
-/** „Rack A1, HE 5 hinten“ oder „Rack A1, seitlich hinten links“ */
+/** „Rack A1, HE 5 hinten“ oder seitlich, dann mit Blickrichtung */
 export function placeText(place: NonNullable<Device["place"]>): string {
   if (place.unit === null) {
-    return `Rack ${place.rack}, seitlich ${place.side} ${place.edge}`;
+    return `Rack ${place.rack}, ${edgeText(place)}`;
   }
   return `Rack ${place.rack}, HE ${heText(place.unit)}${place.side === "hinten" ? " hinten" : ""}`;
 }

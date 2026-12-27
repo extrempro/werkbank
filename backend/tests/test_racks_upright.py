@@ -41,7 +41,10 @@ def test_no_height_taken() -> None:
 def test_seat_text() -> None:
     assert seat_text("A1", 12.5, "vorn", "") == "Rack A1, HE 12,5 vorn"
     assert seat_text("A1", 12, "vorn", "", facing=False) == "Rack A1, HE 12"
-    assert seat_text("A1", None, "hinten", "links") == "Rack A1, seitlich hinten links"
+    assert (
+        seat_text("A1", None, "hinten", "links")
+        == "Rack A1, seitlich hinten links (von hinten gesehen)"
+    )
     assert seat_text("A1", None, "vorn", "rechts", facing=False).endswith("vorn rechts")
 
 
@@ -102,7 +105,7 @@ def test_mounting(world: World) -> None:  # noqa: F811
     world.send("put", path, {"place": seat, "before": unit})
     changes = [c for e in world.send("get", f"/geraete/{first}/verlauf") for c in e["changes"]]
     assert (
-        "Rack A1, seitlich hinten links"
+        "Rack A1, seitlich hinten links (von hinten gesehen)"
         in next(c for c in changes if c["feld"] == "Platz")["nachher"]
     )
 
@@ -173,7 +176,7 @@ def test_power_from_ups_to_server(net: Net) -> None:  # noqa: F811
     net.plug(net.pid(pdu, "Dose 5"), net.pid(net.srv, "Netzteil 1"))
     way = net.way(net.pid(net.srv, "Netzteil 1"))
     assert [stop["device"] for stop in way["stops"]] == ["SRV-1", "PDU-1"]
-    assert way["stops"][1]["place"] == "Rack A1, seitlich hinten links"
+    assert way["stops"][1]["place"] == "Rack A1, seitlich hinten links (von hinten gesehen)"
     wiring = net.send("get", f"/raum/{net.rooms['Server']}/kabel")
     assert len(wiring["cables"]) == 2
     # Beim Umsetzen im selben Raum bleiben die Kabel, beim Ausbauen nicht
@@ -217,8 +220,12 @@ def test_csv(ex: Exchange) -> None:  # noqa: F811
 def test_export_of_live_blocks() -> None:
     strips = [{"name": "PDU-1", "kind_text": "Steckdosenleiste", "side": "hinten", "edge": "links"}]
     data = LiveOut("rack", True, rack={"devices": [], "upright": strips})
-    assert _rack(data)[1] == [["seitlich", "PDU-1", "Steckdosenleiste", "hinten links"]]
+    assert _rack(data)[1] == [
+        ["seitlich", "PDU-1", "Steckdosenleiste", "hinten links (von hinten gesehen)"]
+    ]
     place = {"path": "UG", "room": "Server", "rack": "A1", "unit": None, "units": 1, **LEFT}
     empty = {"address": "", "stack": None, "model": "", "firmware": "", "maintenance_until": None}
     card = LiveOut("geraet", True, device={"place": place, "responsible": "", **empty})
-    assert "A1, seitlich hinten links" in json.dumps(_device(card), ensure_ascii=False)
+    assert "A1, seitlich hinten links (von hinten gesehen)" in json.dumps(
+        _device(card), ensure_ascii=False
+    )

@@ -29,11 +29,16 @@ from werkbank.modules.racks.models import (
 )
 
 
+def edge_text(side: str, edge: str) -> str:
+    """Mit Blickrichtung: „links“ allein wäre von vorn und von hinten verschieden"""
+    return f"seitlich {side} {edge} (von {side} gesehen)"
+
+
 def seat_text(rack: str, unit: float | None, side: str, edge: str, *, facing: bool = True) -> str:
-    """„Rack A1, HE 12 vorn“ oder „Rack A1, seitlich hinten links“. `facing`: in Höheneinheiten
+    """„Rack A1, HE 12 vorn“ oder seitlich (`edge_text`). `facing`: in Höheneinheiten
     auch die Seite nennen; seitlich gehört sie immer dazu, sonst wäre „links“ offen."""
     if edge:
-        return f"Rack {rack}, seitlich {SIDES[side]} {EDGES[edge]}"
+        return f"Rack {rack}, {edge_text(SIDES[side], EDGES[edge])}"
     return f"Rack {rack}, HE {he_text(unit or 0)}{f' {SIDES[side]}' if facing else ''}"
 
 

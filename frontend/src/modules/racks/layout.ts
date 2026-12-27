@@ -150,11 +150,13 @@ export function unitText(from: number, units: number): string {
   return Number.isInteger(from) && Number.isInteger(units) ? text : `${text} (${heText(units)} HE)`;
 }
 
-/** Platz im Rack: „HE 5 bis 7“ oder „seitlich hinten links“ */
+/** Mit Blickrichtung: „links“ allein wäre von vorn und von hinten verschieden */
+export const edgeText = ({ side, edge }: { side: string; edge: string }): string =>
+  `seitlich ${side} ${edge} (von ${side} gesehen)`;
+
+/** Platz im Rack: „HE 5 bis 7“ oder seitlich (`edgeText`) */
 export const seatText = (device: Fitted): string =>
-  isUpright(device)
-    ? `seitlich ${device.side} ${device.edge}`
-    : unitText(device.unit, device.units);
+  isUpright(device) ? edgeText(device) : unitText(device.unit, device.units);
 
 /** Anschluss eines Patchfelds, der Reihe nach über alle Gruppen */
 export interface PanelPort {

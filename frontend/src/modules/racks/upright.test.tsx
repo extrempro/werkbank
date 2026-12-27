@@ -55,10 +55,10 @@ describe("Senkrechte Steckdosenleisten", () => {
     expect(edgeFrom(strip(7, "links"), "hinten")).toBe("links");
     expect(edgeFrom(strip(7, "links"), "vorn")).toBe("rechts");
     expect(seenFrom(strip(7, "links"), "vorn")).toBe(false);
-    expect(seatText(strip(7, "links"))).toBe("seitlich hinten links");
+    expect(seatText(strip(7, "links"))).toBe("seitlich hinten links (von hinten gesehen)");
     expect(
       placeText({ rack_id: 11, rack: "A1", unit: null, side: "hinten", edge: "links", room }),
-    ).toBe("Rack A1, seitlich hinten links");
+    ).toBe("Rack A1, seitlich hinten links (von hinten gesehen)");
   });
 
   it("stehen in der Rackansicht am Rand und belegen keine Höheneinheit", () => {

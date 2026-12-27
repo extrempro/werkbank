@@ -3,7 +3,7 @@ import { CopyButton } from "../../components/CopyButton";
 import { Link } from "../../components/Link";
 import { rowLink } from "../../components/rowLink";
 import { devicePath } from "../racks/api";
-import { heText, slotsOf, unitText, type Slot } from "../racks/layout";
+import { edgeText, heText, slotsOf, unitText, type Slot } from "../racks/layout";
 import { Strips } from "../racks/RackDrawing";
 import type {
   LiveDeviceData,
@@ -43,7 +43,7 @@ export function LiveDevice({ device }: { device: LiveDeviceData }) {
         <Fact name="Platz">
           <Link to={place.href} className="live-title">
             {place.unit === null
-              ? `${place.rack}, seitlich ${place.side} ${place.edge}`
+              ? `${place.rack}, ${edgeText(place)}`
               : `${place.rack}, ${unitText(place.unit, place.units)}${place.side === "hinten" ? ", hinten" : ""}`}
           </Link>
         </Fact>

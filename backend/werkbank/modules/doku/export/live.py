@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 
 from werkbank.modules.doku.refs import LiveOut
+from werkbank.modules.racks.places import edge_text
 
 Rows = list[list[str]]
 
@@ -45,9 +46,7 @@ def _device(data: LiveOut) -> tuple[list[str], Rows]:
     place = device["place"]
     where = ""
     if place:
-        seat = (
-            f"seitlich {place['side']} {place['edge']}" if place["edge"] else f"HE {place['unit']}"
-        )
+        seat = edge_text(place["side"], place["edge"]) if place["edge"] else f"HE {place['unit']}"
         rack = f", {place['rack']}, {seat}" if place["rack"] else ""
         where = f"{place['path']} \u203a {place['room']}{rack}"
     stack = device["stack"]
@@ -73,7 +72,13 @@ def _rack(data: LiveOut) -> tuple[list[str], Rows]:
         ]
         for d in rack["devices"]
     ] + [
-        ["seitlich", d["name"], d["kind_text"], f"{d['side']} {d['edge']}"] for d in rack["upright"]
+        [
+            "seitlich",
+            d["name"],
+            d["kind_text"],
+            f"{d['side']} {d['edge']} (von {d['side']} gesehen)",
+        ]
+        for d in rack["upright"]
     ]
 
 
