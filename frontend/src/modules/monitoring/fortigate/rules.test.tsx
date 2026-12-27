@@ -6,6 +6,7 @@ import { FortigateRulesPage } from "./FortigateRulesPage";
 import type { Rulebook, RulebookSettings, RuleEntry, RuleOverview } from "./rulesApi";
 
 const entry = (values: Partial<RuleEntry> & { key: string; title: string }): RuleEntry => ({
+  version: "v1",
   device: "fw-rand",
   template: "Rand",
   policy_id: 7,
@@ -116,6 +117,7 @@ const book: Rulebook = {
 };
 const settings: RulebookSettings = {
   book,
+  version: "stand-1",
   saved: true,
   devices: [{ id: 1, name: "fw-rand", enabled: true, template: "Rand" }],
   rules: overview.rules,
@@ -255,7 +257,7 @@ describe("Regelwerk: Offene Punkte", () => {
     expect(
       await screen.findByRole("dialog", { name: "Offene Punkte: 30_WAN-WEB02_HTTPS" }),
     ).toBeTruthy();
-    expect(sent("POST", "R/entries/1%3A7/keep")).toEqual([{ reason: "CHG-0102", months: 6 }]);
+    expect(sent("POST", "R/entries/1%3A7/keep")).toEqual([{ reason: "CHG-0102", months: 6, version: "v1" }]);
   });
 
   it("bietet ohne Recht zum Bearbeiten nur das Lesen an", async () => {
@@ -322,7 +324,7 @@ describe("Verwaltung: FortiGate-Regelwerk", () => {
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     expect(await screen.findByText("Die Vorgaben sind gespeichert.")).toBeTruthy();
     const [body] = sent("PUT", "B") as { book: Rulebook; devices: Record<string, string> }[];
-    expect(body?.devices).toEqual({ "1": "Rand" });
+    expect(body).toMatchObject({ devices: { "1": "Rand" }, version: "stand-1" });
     expect(body?.book.disabled).toEqual(["review"]);
     expect(body?.book.naming.sources).toEqual(["CLT", "SRV"]);
   });

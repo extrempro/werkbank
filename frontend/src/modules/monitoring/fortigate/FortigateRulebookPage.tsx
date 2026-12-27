@@ -153,7 +153,7 @@ function RulebookForm({
   );
 
   const save = () =>
-    saveRulebook(book, mapping).then(
+    saveRulebook(book, mapping, data.version).then(
       (next) => {
         setLeaveGuard(null);
         onSaved(next);

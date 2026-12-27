@@ -500,7 +500,7 @@ export function FortigateRuleEntriesPage({ admin }: { admin: boolean }) {
       )}
       {bulkOpen && (
         <EntriesBulk
-          keys={selection.ids}
+          entries={flat.filter((entry) => selection.has(entry.key))}
           people={people}
           onClose={() => setBulkOpen(false)}
           onDone={() => {
@@ -617,14 +617,14 @@ const NOBODY = "niemand";
 
 /** Mehrere Policies: Zuständig, Frist oder „Bewusst so lassen“, mit der Vorschau des Servers. */
 function EntriesBulk({
-  keys,
+  entries,
   people,
   onClose,
   onDone,
   onMessage,
   onExport,
 }: {
-  keys: string[];
+  entries: RuleEntry[];
   people: RulePerson[];
   onClose: () => void;
   onDone: () => void;
@@ -637,7 +637,17 @@ function EntriesBulk({
   const [reason, setReason] = useState("");
   const [months, setMonths] = useState<"6" | "12" | "0">("12");
   const make = (value: string): RulesBulk | null =>
-    field === "" ? null : { keys, field, value, months: Number(months) as KeepMonths };
+    field === ""
+      ? null
+      : {
+          keys: entries.map((entry) => entry.key),
+          field,
+          value,
+          months: Number(months) as KeepMonths,
+          ...(field === "keep" && {
+            versions: Object.fromEntries(entries.map((entry) => [entry.key, entry.version])),
+          }),
+        };
   const body =
     field === "owner"
       ? owner
@@ -650,7 +660,7 @@ function EntriesBulk({
         : make(due);
   return (
     <BulkDialog<RulesBulk>
-      title={`${noun(keys.length)} bearbeiten`}
+      title={`${noun(entries.length)} bearbeiten`}
       dirty={field !== ""}
       body={body}
       // Der Grund ändert die Folgen nicht: Vorschau schon vorher zeigen

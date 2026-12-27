@@ -93,6 +93,11 @@ class Entry:
         return f"{self.device.device.id}:{self.check.policy_id}"
 
     @property
+    def version(self) -> str:
+        """Kennung dessen, was die Liste zeigt. Eine Ausnahme gilt nur für die gesehene Fassung."""
+        return fingerprint([self.digest, self.check.codes])
+
+    @property
     def title(self) -> str:
         if self.check.policy_id == DEVICE_ENTRY:
             return self.device.device.name
@@ -338,6 +343,7 @@ def entry_out(
     kept = row if entry.status == KEPT else None
     return {
         "key": entry.key,
+        "version": entry.version,
         "device": device.name,
         "template": entry.template.name,
         "policy_id": pid or None,

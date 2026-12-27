@@ -438,8 +438,11 @@ async function clearDecisions(page: Page) {
 
 /** Vorgaben und Zuordnung zurücksetzen. */
 async function resetRulebook(page: Page) {
+  const { version } = (await (await page.request.get(RULEBOOK_API)).json()) as {
+    version: string;
+  };
   const response = await page.request.put(RULEBOOK_API, {
-    data: { book: {}, devices: {} },
+    data: { book: {}, devices: {}, version },
     headers: { Origin: ORIGIN },
   });
   expect(response.status()).toBe(200);

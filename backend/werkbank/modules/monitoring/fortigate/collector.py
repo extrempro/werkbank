@@ -254,7 +254,12 @@ def collect(
         from werkbank.modules.monitoring.fortigate.views import track_findings
 
         track_findings(db, load_options(db), now_utc())
-        track_rules(db, now_utc())
+        try:
+            # Eigener Sicherungspunkt: Ein Fehler im Regelwerk hält Befunde nicht auf
+            with db.begin_nested():
+                track_rules(db, now_utc())
+        except Exception:
+            logger.exception("FortiGate: Das Regelwerk konnte nicht geprüft werden")
     db.commit()
     if removed["runs"] or removed["snapshots"]:
         logger.info(

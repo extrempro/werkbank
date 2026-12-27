@@ -17,6 +17,8 @@ export type RuleStatus = "jetzt" | "altbestand" | "gelassen";
 export interface RuleEntry {
   /** „Geräte-ID:Policy-ID“; Policy 0 steht für das Gerät selbst */
   key: string;
+  /** Fassung, die die Liste zeigt; „Bewusst so lassen“ gilt nur für sie */
+  version: string;
   device: string;
   template: string;
   policy_id: number | null;
@@ -67,6 +69,8 @@ export interface RulesBulk {
   field: "owner" | "due" | "keep";
   value: string;
   months: KeepMonths;
+  /** Nur für „keep“: gesehene Fassung je Eintrag */
+  versions?: Record<string, string>;
 }
 
 const entryUrl = (key: string) => `${BASE}/entries/${encodeURIComponent(key)}`;
@@ -83,8 +87,12 @@ export function assignRuleEntry(key: string, owner: string, due: string): Promis
   return putJson(entryUrl(key), { owner_oid: owner, due_on: due || null });
 }
 
-export function keepRuleEntry(key: string, reason: string, months: KeepMonths): Promise<unknown> {
-  return postJson(`${entryUrl(key)}/keep`, { reason, months });
+export function keepRuleEntry(
+  { key, version }: RuleEntry,
+  reason: string,
+  months: KeepMonths,
+): Promise<unknown> {
+  return postJson(`${entryUrl(key)}/keep`, { reason, months, version });
 }
 
 export function reopenRuleEntry(key: string): Promise<unknown> {
@@ -161,6 +169,8 @@ export interface Rulebook {
 
 export interface RulebookSettings {
   book: Rulebook;
+  /** Geladener Stand; wer speichert, nennt ihn */
+  version: string;
   saved: boolean;
   devices: { id: number; name: string; enabled: boolean; template: string }[];
   rules: RuleInfo[];
@@ -185,6 +195,10 @@ export function previewRulebook(book: unknown, devices: DeviceTemplates): Promis
   return postJson<RulebookPreview>(`${ADMIN}/preview`, { book, devices });
 }
 
-export function saveRulebook(book: Rulebook, devices: DeviceTemplates): Promise<RulebookSettings> {
-  return putJson<RulebookSettings>(ADMIN, { book, devices });
+export function saveRulebook(
+  book: Rulebook,
+  devices: DeviceTemplates,
+  version: string,
+): Promise<RulebookSettings> {
+  return putJson<RulebookSettings>(ADMIN, { book, devices, version });
 }

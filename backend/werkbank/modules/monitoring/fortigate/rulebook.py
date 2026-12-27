@@ -7,11 +7,13 @@ den Einstellungen.
 """
 
 import re
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -22,9 +24,12 @@ from pydantic import (
 from sqlalchemy.orm import Session
 
 from werkbank.core.app_settings import get_setting, set_setting
+from werkbank.modules.monitoring.fortigate.findings import fingerprint
 
 RULEBOOK_KEY = "monitoring.fortigate.regelwerk"
 FORMAT = "werkbank-fortigate-regelwerk"
+# Unicode-Klassen: Steuerzeichen, Formatzeichen, halbe Paare, Zeilen- und Absatztrenner
+HIDDEN = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
 
 
 @dataclass(frozen=True)
@@ -112,12 +117,25 @@ PROFILE_LABELS: dict[str, str] = {
     "file": "Dateifilter",
 }
 
+
+def has_hidden(value: str) -> bool:
+    """Enthält der Text Steuer- oder andere unsichtbare Zeichen?"""
+    return any(unicodedata.category(char) in HIDDEN for char in value)
+
+
+def _visible(value: str) -> str:
+    if has_hidden(value):
+        raise ValueError("Ein Name enthält unsichtbare Zeichen. Tipp ihn neu ein.")
+    return value
+
+
 # Namen von Gruppen, Vorlagen und Zonen: ohne Steuerzeichen und Zeichen, die FortiOS ablehnt
 Label = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=79, pattern=r"^[^\x00-\x1f<>\"'\\]+$"
     ),
+    AfterValidator(_visible),
 ]
 Token = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9]{1,20}$")]
 Prefix = Annotated[str, StringConstraints(pattern=r"^([A-Za-z0-9-]{1,10}_)?$")]
@@ -244,6 +262,11 @@ class RulebookSettings:
     # Geräte-ID → Name der Vorlage
     devices: dict[int, str]
     saved: bool
+
+    @property
+    def version(self) -> str:
+        """Kennung des Stands: Wer speichert, nennt, von welchem Stand er ausgeht."""
+        return fingerprint([self.book.model_dump(mode="json"), sorted(self.devices.items())])
 
     def template_of(self, device_id: int) -> Template | None:
         name = self.devices.get(device_id)

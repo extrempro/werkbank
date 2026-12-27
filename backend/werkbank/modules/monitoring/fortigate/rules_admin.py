@@ -13,6 +13,7 @@ from sqlalchemy import select
 from werkbank.core.admin_settings import AdminUser, client_ip
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep
+from werkbank.core.locks import advisory_lock
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.fortigate.models import FgDevice
 from werkbank.modules.monitoring.fortigate.rulebook import (
@@ -24,7 +25,12 @@ from werkbank.modules.monitoring.fortigate.rulebook import (
     load_rulebook,
     save_rulebook,
 )
-from werkbank.modules.monitoring.fortigate.rulestate import OK, entries, track_rules
+from werkbank.modules.monitoring.fortigate.rulestate import (
+    OK,
+    TRACK_LOCK,
+    entries,
+    track_rules,
+)
 
 router = APIRouter(prefix="/rulebook")
 
@@ -38,6 +44,7 @@ class DeviceOut(BaseModel):
 
 class RulebookOut(BaseModel):
     book: Rulebook
+    version: str
     saved: bool
     devices: list[DeviceOut]
     rules: list[dict[str, str]]
@@ -58,6 +65,7 @@ def _out(db: DbDep) -> RulebookOut:
     settings = load_rulebook(db)
     return RulebookOut(
         book=settings.book,
+        version=settings.version,
         saved=settings.saved,
         devices=[
             DeviceOut(
@@ -101,6 +109,7 @@ class PreviewIn(BaseModel):
 
 
 PROBLEMS_SHOWN = 5
+AUDIT_GROUPS = 200
 
 
 def _parse(book: dict[str, Any]) -> Rulebook:
@@ -147,11 +156,42 @@ def preview(user: AdminUser, db: DbDep, body: PreviewIn) -> PreviewOut:
     return PreviewOut(book=book, policies=len(found), open=open_count)
 
 
+class RulebookSave(RulebookIn):
+    # `version` aus der geladenen Seite, damit sich zwei Admins nicht unbemerkt überschreiben
+    version: str = Field(max_length=64)
+
+
+def _changed(before: Rulebook, after: Rulebook) -> dict[str, Any]:
+    """Was sich geändert hat, für das Audit: Abschnitte, Vorlagen und Gruppen beim Namen."""
+    old = {template.name: template for template in before.templates}
+    new = {template.name: template for template in after.templates}
+    names = sorted(name for name in {*old, *new} if old.get(name) != new.get(name))
+    groups: list[str] = []
+    for name in names:
+        was = {group.name: group for group in old[name].groups} if name in old else {}
+        now = {group.name: group for group in new[name].groups} if name in new else {}
+        groups += sorted(f"{name}: {key}" for key in {*was, *now} if was.get(key) != now.get(key))
+    return {
+        "abschnitte": [
+            name for name in Rulebook.model_fields if getattr(before, name) != getattr(after, name)
+        ],
+        "vorlagen_geaendert": names,
+        "gruppen_geaendert": groups[:AUDIT_GROUPS],
+    }
+
+
 @router.put("")
-def put_rulebook(request: Request, body: RulebookIn, user: AdminUser, db: DbDep) -> RulebookOut:
+def put_rulebook(request: Request, body: RulebookSave, user: AdminUser, db: DbDep) -> RulebookOut:
     """Speichert die Vorgaben und prüft gleich. Neu zugeordnete Geräte starten als Altbestand."""
-    devices = _checked_devices(db, body)
+    advisory_lock(db, TRACK_LOCK)
     before = load_rulebook(db)
+    if before.version != body.version:
+        raise HTTPException(
+            status_code=409,
+            detail="Jemand hat die Vorgaben inzwischen geändert. Sichere deinen Stand bei Bedarf "
+            "und lade die Seite neu.",
+        )
+    devices = _checked_devices(db, body)
     save_rulebook(db, body.book, devices, user.user_id)
     db.flush()
     details: dict[str, Any] = {
@@ -162,7 +202,7 @@ def put_rulebook(request: Request, body: RulebookIn, user: AdminUser, db: DbDep)
         "abgeschaltet": sorted(body.book.disabled),
         "altbestand_getrennt_vorher": before.book.separate_legacy,
         "altbestand_getrennt": body.book.separate_legacy,
-        "vorgaben_geaendert": before.book != body.book,
+        **_changed(before.book, body.book),
         "zuordnung_geaendert": before.devices != devices,
     }
     write_audit(

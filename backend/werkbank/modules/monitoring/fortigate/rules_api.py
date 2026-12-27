@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,7 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import download, table
 from werkbank.modules.monitoring.fortigate.models import FgRuleState
+from werkbank.modules.monitoring.fortigate.rulebook import has_hidden
 from werkbank.modules.monitoring.fortigate.rulestate import (
     KEPT,
     OK,
@@ -41,6 +42,8 @@ router = APIRouter(prefix="/rules")
 MODULE = "monitoring"
 RULES_LINK = "/monitoring/fortigate/regelwerk/punkte"
 BULK = "fortigate.regelwerk"
+# So viele Policies nennt ein Audit-Eintrag; die Gesamtzahl steht daneben
+AUDIT_KEYS = 500
 
 ReaderUser = Annotated[CurrentUser, Depends(require_roles(Role.FORTIGATE_READER))]
 EditorUser = Annotated[CurrentUser, Depends(require_roles(Role.FORTIGATE_EDITOR))]
@@ -48,12 +51,24 @@ EditorUser = Annotated[CurrentUser, Depends(require_roles(Role.FORTIGATE_EDITOR)
 KEY_PATTERN = r"^\d{1,9}:\d{1,10}$"
 Key = Annotated[str, StringConstraints(pattern=KEY_PATTERN)]
 KeyPath = Annotated[str, Path(pattern=KEY_PATTERN)]
-Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
+Version = Annotated[str, StringConstraints(max_length=64)]
+
+
+def _clean_reason(value: str) -> str:
+    """Grund in einer Zeile, ohne unsichtbare Zeichen. Er muss danach noch etwas sagen."""
+    text = "".join(char for char in " ".join(value.split()) if not has_hidden(char)).strip()
+    if len(text) < 3:
+        raise ValueError("Bitte gib einen Grund an.")
+    return text
+
+
+Reason = Annotated[str, StringConstraints(max_length=300), AfterValidator(_clean_reason)]
 Months = Literal[0, 6, 12]
 # Fristen liegen in einem überschaubaren Zeitraum; fängt Tippfehler beim Jahr ab
 DUE_MAX = timedelta(days=5 * 366)
 
 GONE = "Diesen Eintrag gibt es nicht mehr. Bitte lade die Seite neu."
+CHANGED = "Die Policy hat sich geändert, seit du die Seite geladen hast. Bitte lade sie neu."
 KEPT_ALREADY = "Der Eintrag ist schon bewusst so gelassen. Bitte lade die Seite neu."
 
 
@@ -210,13 +225,14 @@ class KeepIn(BaseModel):
     reason: Reason
     # 6 oder 12 Monate; 0: unbegrenzt
     months: Months = 12
+    # `version` des Eintrags aus der Liste: Die Ausnahme gilt nur für die gesehene Fassung
+    version: Version
 
 
 def _keep(
     entry: Entry, row: FgRuleState, reason: str, months: int, now: datetime, by: uuid.UUID
 ) -> None:
-    text = " ".join(reason.split())
-    row.kept_reason = text
+    row.kept_reason = reason
     row.kept_digest = entry.digest
     row.kept_codes = entry.check.codes
     row.kept_until = local_today(now) + timedelta(days=round(months * 30.44)) if months else None
@@ -225,7 +241,7 @@ def _keep(
     # Entschieden: Es gibt nichts mehr zu tun
     row.owner_id = None
     row.due_on = None
-    remember(row, "gelassen", now, by, text)
+    remember(row, "gelassen", now, by, reason)
 
 
 @router.post("/entries/{key}/keep")
@@ -236,6 +252,8 @@ def keep(
     entry, row = _one(db, key)
     if entry.status == KEPT:
         raise HTTPException(status_code=409, detail=KEPT_ALREADY)
+    if entry.version != body.version:
+        raise HTTPException(status_code=409, detail=CHANGED)
     _keep(entry, row, body.reason, body.months, now_utc(), user.user_id)
     _audit(
         db,
@@ -283,6 +301,8 @@ class RulesBulk(BaseModel):
     # Objekt-ID (leer: niemand), Datum JJJJ-MM-TT (leer: keine Frist) oder Grund
     value: str = Field(default="", max_length=300)
     months: Months = 12
+    # Nur für „Bewusst so lassen“: `version` je Eintrag aus der Liste
+    versions: dict[Key, Version] = Field(default={}, max_length=MAX_IDS)
 
     @model_validator(mode="after")
     def _check(self) -> RulesBulk:
@@ -291,8 +311,8 @@ class RulesBulk(BaseModel):
                 date.fromisoformat(self.value)
             except ValueError as error:
                 raise ValueError("Bitte gib ein Datum an.") from error
-        if self.field == "keep" and len(self.value.strip()) < 3:
-            raise ValueError("Bitte gib einen Grund an.")
+        if self.field == "keep":
+            self.value = _clean_reason(self.value)
         return self
 
 
@@ -335,6 +355,8 @@ def _plan(db: Session, body: RulesBulk) -> tuple[Plan, list[Entry], User | None,
                 f"{row.due_on:%d.%m.%Y}" if row.due_on else "keine Frist",
                 f"{due:%d.%m.%Y}" if due else "keine Frist",
             )
+        elif body.versions.get(entry.key) != entry.version:
+            plan.add_blocked(index, "seit dem Laden der Seite geändert")
         else:
             plan.add_change(index, title, STATUS_LABELS[entry.status], STATUS_LABELS[KEPT])
     return plan, found, owner, due
@@ -372,19 +394,18 @@ def _apply(
         else:
             _keep(entry, entry.row, body.value, body.months, now, user.user_id)
     if plan.change:
-        _audit(
-            db,
-            user,
-            ip,
-            "mehrfach",
-            "mehrere",
-            {
-                "feld": {"owner": "Zuständig", "due": "Frist", "keep": "Bewusst so lassen"}[
-                    body.field
-                ],
-                "eintraege": len(plan.change),
-            },
-        )
+        details: dict[str, Any] = {
+            "feld": {"owner": "Zuständig", "due": "Frist", "keep": "Bewusst so lassen"}[body.field],
+            "eintraege": len(plan.change),
+            "policies": [found[index].key for index in plan.change[:AUDIT_KEYS]],
+        }
+        if body.field == "keep":
+            details["monate"] = body.months or "unbegrenzt"
+            codes = {code for index in plan.change for code in found[index].check.codes}
+            details["regeln"] = sorted(codes)
+        else:
+            details["zustaendig" if body.field == "owner" else "frist"] = body.value.lower()
+        _audit(db, user, ip, "mehrfach", "mehrere", details)
     result = plan.result()
     db.commit()
     return result

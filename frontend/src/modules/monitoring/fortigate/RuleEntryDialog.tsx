@@ -185,7 +185,7 @@ export function RuleEntryDialog({
         ),
         onAccept: (reason) =>
           run(
-            () => keepRuleEntry(entry.key, reason, Number(months) as KeepMonths),
+            () => keepRuleEntry(entry, reason, Number(months) as KeepMonths),
             "Die Policy ist bewusst so gelassen.",
             "Das ließ sich nicht speichern.",
             true,

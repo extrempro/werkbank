@@ -21,7 +21,7 @@ from werkbank.config import Settings
 from werkbank.core.app_settings import encrypt_secret
 from werkbank.core.models import AppSetting, AuditLog, User
 from werkbank.core.sessions import now_utc
-from werkbank.modules.monitoring.fortigate import collector, sample
+from werkbank.modules.monitoring.fortigate import collector, rulestate, sample
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRuleState
 from werkbank.modules.monitoring.fortigate.notifications import fortigate_notifications
 from werkbank.modules.monitoring.fortigate.rulebook import RULEBOOK_KEY
@@ -89,7 +89,12 @@ def as_user(settings: Settings, roles: list[str], oid: str) -> TestClient:
 def activate(db: Session, settings: Settings, **change: Any) -> dict[str, Any]:
     device = db.scalars(select(FgDevice)).one()
     client = as_user(settings, ["Werkbank.Admin"], "fg-regel-admin")
-    body = {"book": {**VORGABEN, **change}, "devices": {str(device.id): "Rand"}}
+    version = client.get(BOOK).json()["version"]
+    body = {
+        "book": {**VORGABEN, **change},
+        "devices": {str(device.id): "Rand"},
+        "version": version,
+    }
     response = client.put(BOOK, json=body, headers=HEADERS)
     assert response.status_code == 200, response.text
     data: dict[str, Any] = response.json()
@@ -231,10 +236,20 @@ def test_keep_and_reopen(env: tuple[Session, Settings]) -> None:
     db, settings = env
     activate(db, settings)
     client = as_user(settings, EDIT, "fg-regel-ausnahme")
-    key = rows_of(client)[7]["key"]
+    row = rows_of(client)[7]
+    key = row["key"]
     url = f"{RULES}/entries/{key}/keep"
-    assert client.post(url, json={"reason": "  "}, headers=HEADERS).status_code == 422
-    body = {"reason": "Altsystem  bis zur Ablösung", "months": 12}
+    assert (
+        client.post(
+            url, json={"reason": "  ", "version": row["version"]}, headers=HEADERS
+        ).status_code
+        == 422
+    )
+    body = {
+        "reason": "Altsystem  bis zur\nAblösung",
+        "months": 12,
+        "version": row["version"],
+    }
     assert client.post(url, json=body, headers=HEADERS).status_code == 200
     assert client.post(url, json=body, headers=HEADERS).status_code == 409
     row = rows_of(client)[7]
@@ -268,7 +283,8 @@ def test_kept_ends_with_time_or_new_issue(env: tuple[Session, Settings]) -> None
     rows = rows_of(client)
     for pid in (7, 12):
         url = f"{RULES}/entries/{rows[pid]['key']}/keep"
-        client.post(url, json={"reason": "gewollt", "months": 6}, headers=HEADERS)
+        body = {"reason": "gewollt", "months": 6, "version": rows[pid]["version"]}
+        assert client.post(url, json=body, headers=HEADERS).status_code == 200
     state = db.scalars(select(FgRuleState).where(FgRuleState.policy_id == 7)).one()
     state.kept_until = local_today(now_utc()) - timedelta(days=1)
     db.commit()
@@ -337,7 +353,8 @@ def test_bulk_and_export(env: tuple[Session, Settings]) -> None:
     db, settings = env
     activate(db, settings)
     client = as_user(settings, EDIT, "fg-regel-mehrfach")
-    keys = {pid: row["key"] for pid, row in rows_of(client).items()}
+    rows = rows_of(client)
+    keys = {pid: row["key"] for pid, row in rows.items()}
     wanted = [keys[7], keys[12], "1:4711"]
     body = {"keys": wanted, "field": "owner", "value": "test:fg-regel-mehrfach"}
     preview = client.post(f"{RULES}/bulk/preview", json=body, headers=HEADERS).json()
@@ -349,7 +366,13 @@ def test_bulk_and_export(env: tuple[Session, Settings]) -> None:
     again = client.post(f"{RULES}/bulk/preview", json=body, headers=HEADERS).json()
     assert again["affected"] == 0
 
-    kept = {"keys": [keys[7]], "field": "keep", "value": "gewollt", "months": 0}
+    kept: dict[str, Any] = {
+        "keys": [keys[7]],
+        "field": "keep",
+        "value": "gewollt",
+        "months": 0,
+        "versions": {keys[7]: rows[7]["version"]},
+    }
     assert client.post(f"{RULES}/bulk/apply", json=kept, headers=HEADERS).json()["affected"] == 1
     due = {"keys": wanted[:2], "field": "due", "value": "2020-01-01"}
     assert client.post(f"{RULES}/bulk/preview", json=due, headers=HEADERS).status_code == 422
@@ -363,6 +386,14 @@ def test_bulk_and_export(env: tuple[Session, Settings]) -> None:
     export = client.post(
         f"{RULES}/export.xlsx", json={"keys": [keys[12], keys[7]]}, headers=HEADERS
     )
+    # Im Audit steht, für welche Policies und wie lange
+    done_audit = [
+        entry.details or {}
+        for entry in db.scalars(select(AuditLog).where(AuditLog.object_id == "mehrere"))
+    ]
+    exception = next(d for d in reversed(done_audit) if d.get("feld") == "Bewusst so lassen")
+    assert exception["policies"] == [keys[7]] and exception["monate"] == "unbegrenzt"
+    assert exception["regeln"]
     lines = sheet_rows(export.content)
     assert [line[1] for line in lines[1:]] == ["12", "7"]
     assert "gewollt" in lines[2] and "unbegrenzt" in lines[2]
@@ -383,17 +414,24 @@ def test_admin_rulebook(env: tuple[Session, Settings]) -> None:
     assert client.get(BOOK).json()["saved"] is False
     assert db.scalars(select(FgRuleState)).all() == []
 
+    body["version"] = data["version"]
     saved = client.put(BOOK, json=body, headers=HEADERS).json()
     assert saved["saved"] is True and saved["devices"][0]["template"] == "Rand"
     # Dieselbe Form lässt sich wieder einlesen
-    round_trip = {"book": saved["book"], "devices": {device: ""}}
-    assert client.put(BOOK, json=round_trip, headers=HEADERS).status_code == 200
+    round_trip = {"book": saved["book"], "devices": {device: ""}, "version": data["version"]}
+    # Mit dem alten Stand überschreibt niemand die Änderung eines anderen
+    assert client.put(BOOK, json=round_trip, headers=HEADERS).status_code == 409
+    round_trip["version"] = saved["version"]
+    response = client.put(BOOK, json=round_trip, headers=HEADERS)
+    assert response.status_code == 200
+    version = response.json()["version"]
     assert {tuple(row.codes) for row in db.scalars(select(FgRuleState))} == {()}
     for wrong in (
         {"book": VORGABEN, "devices": {device: "Gibtsnicht"}},
         {"book": VORGABEN, "devices": {"999999": "Rand"}},
         {"book": {**VORGABEN, "extra": 1}},
     ):
+        wrong["version"] = version
         assert client.put(BOOK, json=wrong, headers=HEADERS).status_code == 422
     # Eine falsche Datei bekommt eine Meldung mit der Stelle, ohne ihren Inhalt
     group = {"name": "10_A", "kind": "geheimer-inhalt"}
@@ -405,11 +443,19 @@ def test_admin_rulebook(env: tuple[Session, Settings]) -> None:
     double = {"templates": [{"name": "Rand", "groups": [{"name": "A"}, {"name": "a"}]}]}
     answer = client.post(f"{BOOK}/preview", json={"book": double}, headers=HEADERS)
     assert "steht eine Gruppe doppelt" in answer.json()["detail"]
-    entry = db.scalars(
-        select(AuditLog).where(AuditLog.action == "einstellungen.fortigate_regelwerk_geaendert")
-    ).all()[-1]
-    # Im Audit stehen Zahlen, keine Vorgaben
-    assert (entry.details or {})["vorlagen"] == 2 and "Rand" not in str(entry.details)
+    changed = [
+        entry.details or {}
+        for entry in db.scalars(
+            select(AuditLog)
+            .where(AuditLog.action == "einstellungen.fortigate_regelwerk_geaendert")
+            .order_by(AuditLog.id)
+        )
+    ]
+    # Das Audit nennt, was sich geändert hat, nicht den Inhalt
+    assert changed[-2]["vorlagen_geaendert"] == ["Innen", "Rand"]
+    assert "Rand: 90_ABSCHLUSS" in changed[-2]["gruppen_geaendert"]
+    assert "templates" in changed[-2]["abschnitte"]
+    assert changed[-1]["abschnitte"] == []
 
 
 @pytest.mark.db
@@ -447,3 +493,72 @@ def test_tracking_twice_changes_nothing(env: tuple[Session, Settings]) -> None:
     track_rules(db, now_utc() + timedelta(hours=1))
     db.commit()
     assert snapshot() == before
+
+
+@pytest.mark.db
+def test_keep_only_for_the_version_seen(env: tuple[Session, Settings]) -> None:
+    """Angriff: Zwischen Laden und Entscheiden wird die Policy weiter geöffnet."""
+    db, settings = env
+    activate(db, settings)
+    client = as_user(settings, EDIT, "fg-regel-fassung")
+    seen = rows_of(client)[7]
+    edit_policy(7, logtraffic="utm")
+    collect(db, settings)
+    url = f"{RULES}/entries/{seen['key']}/keep"
+    body = {"reason": "gewollt", "version": seen["version"]}
+    answer = client.post(url, json=body, headers=HEADERS)
+    assert answer.status_code == 409 and "geändert" in answer.json()["detail"]
+    assert client.post(url, json={"reason": "gewollt"}, headers=HEADERS).status_code == 422
+    for versions in ({}, {seen["key"]: seen["version"]}):
+        bulk = {"keys": [seen["key"]], "field": "keep", "value": "gewollt", "versions": versions}
+        result = client.post(f"{RULES}/bulk/apply", json=bulk, headers=HEADERS).json()
+        assert (result["affected"], result["skipped"]) == (0, 1)
+    assert rows_of(client)[7]["kept"] is None
+
+
+@pytest.mark.db
+def test_reason_needs_visible_text(env: tuple[Session, Settings]) -> None:
+    db, settings = env
+    activate(db, settings)
+    client = as_user(settings, EDIT, "fg-regel-grund")
+    row = rows_of(client)[7]
+    url = f"{RULES}/entries/{row['key']}/keep"
+    versions = {row["key"]: row["version"]}
+    for reason in ("\u200b\u200b\u200b", "\x00\x00\x00", "a\u202e\u2066b", "\u2028" * 5):
+        body = {"reason": reason, "version": row["version"]}
+        assert client.post(url, json=body, headers=HEADERS).status_code == 422
+        bulk = {"keys": [row["key"]], "field": "keep", "value": reason, "versions": versions}
+        assert client.post(f"{RULES}/bulk/apply", json=bulk, headers=HEADERS).status_code == 422
+    body = {"reason": "Alt\x00\u200bsystem", "version": row["version"]}
+    assert client.post(url, json=body, headers=HEADERS).status_code == 200
+    assert rows_of(client)[7]["kept"]["reason"] == "Altsystem"
+
+
+@pytest.mark.db
+def test_dotless_i_in_comment_breaks_nothing(env: tuple[Session, Settings]) -> None:
+    """Angriff: Ein Kommentar, der nur ohne Groß- und Kleinschreibung zum Feld passt."""
+    db, settings = env
+    edit_policy(7, comments="Rev\u0131ew: 2020-01-01")
+    collect(db, settings)
+    activate(db, settings, disabled=["zone"])
+    client = as_user(settings, READ, "fg-regel-i")
+    assert client.get(RULES).status_code == 200
+
+
+@pytest.mark.db
+def test_failing_rulebook_does_not_stop_collecting(
+    env: tuple[Session, Settings], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db, settings = env
+    activate(db, settings)
+
+    def broken(*_args: Any) -> None:
+        raise RuntimeError("kaputt")
+
+    monkeypatch.setattr(rulestate, "track_rules", broken)
+    edit_policy(7, logtraffic="utm")
+    collect(db, settings)
+    monkeypatch.undo()
+    # Der neue Stand ist gespeichert, der nächste Lauf holt das Regelwerk nach
+    collect(db, settings)
+    assert rows_of(as_user(settings, READ, "fg-regel-lauf"))[7]["status"] == "jetzt"

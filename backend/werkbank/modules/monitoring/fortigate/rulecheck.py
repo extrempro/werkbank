@@ -23,6 +23,7 @@ from werkbank.modules.monitoring.fortigate.rulebook import (
     ObjectPrefixes,
     Rulebook,
     Template,
+    has_hidden,
 )
 from werkbank.modules.monitoring.fortigate.unused import is_default
 
@@ -125,16 +126,18 @@ def parse_date(text: str) -> date | None:
 
 def comment_fields(text: str, names: Iterable[str]) -> dict[str, str]:
     """„Feld: Wert“ je bekanntem Feld, untereinander oder in einer Zeile mit „;“, „,“ oder „|“."""
-    known = {name.casefold(): name for name in names}
+    known = sorted({name.casefold(): name for name in names}.values(), key=len, reverse=True)
     if not known:
         return {}
-    pattern = "|".join(re.escape(name) for name in sorted(known.values(), key=len, reverse=True))
-    marks = list(re.finditer(rf"(?:^|(?<=[\s;,|]))({pattern})[ \t]*:", text, re.IGNORECASE))
+    # Eine Gruppe je Feld: Welches Feld passt, sagt ihre Nummer. Den gefundenen Text wieder
+    # nachzuschlagen ginge schief: IGNORECASE setzt mehr gleich als casefold, z. B. i ohne Punkt
+    pattern = "|".join(f"({re.escape(name)})" for name in known)
+    marks = list(re.finditer(rf"(?:^|(?<=[\s;,|]))(?:{pattern})[ \t]*:", text, re.IGNORECASE))
     out: dict[str, str] = {}
     for index, mark in enumerate(marks):
         end = marks[index + 1].start() if index + 1 < len(marks) else len(text)
         value = text[mark.end() : end].strip(" \t\r\n;,|")
-        out.setdefault(known[mark.group(1).casefold()], value)
+        out.setdefault(known[(mark.lastindex or 1) - 1], value)
     return out
 
 
@@ -600,10 +603,15 @@ def check_device(
 # --- Vorschlag für die Befehlszeile --------------------------------------------------------
 
 
+def _safe(value: str) -> bool:
+    """Ohne unsichtbare Zeichen außer Zeilenumbrüchen. Eine Rücktaste oder Steuerfolge in einem
+    Kommentar könnte beim Einfügen in die Konsole das Anführungszeichen davor löschen."""
+    return not has_hidden(value.replace("\n", ""))
+
+
 def _quoted(value: str) -> str:
-    """Text in Anführungszeichen für FortiOS; Zeilenumbrüche bleiben, andere Steuerzeichen nicht."""
-    clean = "".join(char for char in value if char == "\n" or char >= " ")
-    return '"' + clean.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    """Text in Anführungszeichen für FortiOS (nur für Werte, die `_safe` sind)."""
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def _comment_suggestion(comment: str, rules: Description, missing: Iterable[str]) -> str:
@@ -632,7 +640,7 @@ def suggestion(item: PolicyCheck, config: Mapping[str, Any], book: Rulebook) -> 
         for key in ("srcintf", "dstintf"):
             names = [str(name) for name in policy.get(key) or []]
             zones = list(dict.fromkeys(zone_of.get(name, name) for name in names))
-            if zones != names:
+            if zones != names and all(_safe(name) for name in zones):
                 lines.append(f"set {key} {' '.join(_quoted(name) for name in zones)}")
     log_issue = next((i for i in item.issues if i.code in ("protokoll", "abschluss")), None)
     if log_issue is not None and policy.get("log") != "all":
@@ -641,7 +649,7 @@ def suggestion(item: PolicyCheck, config: Mapping[str, Any], book: Rulebook) -> 
     if "nat" in codes:
         lines.append("set nat disable")
     if "beschreibung" in codes:
-        comment = str(policy.get("comments") or "")
+        comment = str(policy.get("comments") or "").replace("\r\n", "\n").replace("\t", " ")
         fields = comment_fields(comment, book.description.known)
         parts, _ = parse_name(str(policy.get("name") or ""), book.naming)
         wanted = list(book.description.required)
@@ -653,7 +661,7 @@ def suggestion(item: PolicyCheck, config: Mapping[str, Any], book: Rulebook) -> 
             wanted.append(book.description.transit_field)
         missing = [name for name in dict.fromkeys(wanted) if name not in fields]
         text = _comment_suggestion(comment, book.description, missing) if missing else ""
-        if text:
+        if text and _safe(text):
             lines.append(f"set comments {_quoted(text)}")
     if not lines:
         return ""

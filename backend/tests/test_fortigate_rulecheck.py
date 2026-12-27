@@ -357,3 +357,25 @@ def test_rulebook_is_strict() -> None:
     ):
         with pytest.raises(ValidationError):
             Rulebook.model_validate({**BOOK, **change})
+
+
+@pytest.mark.parametrize("text", ["Rev\u0131ew: 2027-01-01", "REV\u0130EW: 2027-01-01"])
+def test_comment_fields_with_turkish_i(text: str) -> None:
+    fields = comment_fields(text, ["Zweck", "Review"])
+    assert set(fields) <= {"Review"}
+
+
+@pytest.mark.parametrize("char", ["\x7f", "\x9b", "\x1b", "\x08", "\u202e", "\u200b", "\u2028"])
+def test_suggestion_never_contains_hidden_characters(char: str) -> None:
+    """Angriff: Steuerzeichen im Kommentar sollen beim Einfügen in die Konsole nichts auslösen."""
+    book = Rulebook.model_validate(BOOK)
+    item = good(comments=f"Zweck: Test{char}")
+    for change in ({}, {"name": f"egal{char}"}, {"srcintf": [f"port1{char}"]}):
+        text = suggestion(run({**item, **change}, closing()).policies[0], CONFIG, book)
+        assert char not in text
+
+
+def test_names_reject_hidden_characters() -> None:
+    for char in ("\u200b", "\u202e", "\x7f"):
+        with pytest.raises(ValidationError):
+            Rulebook.model_validate({"templates": [{"name": f"Rand{char}"}]})
