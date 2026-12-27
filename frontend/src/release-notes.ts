@@ -40,6 +40,36 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.383.0",
+    date: "2026-12-27",
+    summary:
+      "Du siehst jetzt den ganzen Stromweg vom Server bis zur USV und was an einer USV hängt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Klick auf den Stromanschluss eines Geräts, und der Weg führt über die Steckdosenleiste bis zur USV. Bisher endete er an der Leiste. Unter „Kabel“ und „3D“ leuchtet der ganze Weg.",
+          "Auf der Seite einer USV steht unter „Stromversorgung“, welche Geräte an ihr hängen. Zuerst stehen die, die nur an ihr hängen und beim Abschalten ohne Strom sind.",
+          "Hängt ein Server nur an einer USV, steht das auf seiner Seite.",
+          "Damit das klappt, stellst du an der Steckdosenleiste unter „Anschlüsse ändern“ bei „Stromrichtung“ ein, was der Eingang ist. Aus NetBox kommt die Angabe mit.",
+          "Gezeigt wird nur, was als Kabel eingetragen ist.",
+        ],
+        images: [
+          {
+            file: "0.383.0-usv.webp",
+            alt: "Seite einer USV mit dem Abschnitt Stromversorgung: vier Geräte mit Platz und Leiste, zwei davon mit der Markierung „nur an dieser USV“",
+            caption: "Was an einer USV hängt",
+          },
+          {
+            file: "0.383.0-stromweg.webp",
+            alt: "Weg ab einem Netzteil: Server, Steckdosenleiste und USV nacheinander, verbunden durch Kabel",
+            caption: "Vom Netzteil über die Leiste bis zur USV",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.381.0",
     date: "2026-12-27",
     summary: "Senkrechte Steckdosenleisten haben jetzt ihren Platz seitlich im Rack.",

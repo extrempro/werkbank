@@ -36,7 +36,7 @@ async function powered(
   name: string,
   kind: string,
   units: number,
-  groups: { prefix: string; count: number; side?: string }[],
+  groups: { prefix: string; count: number; side?: string; flow?: string }[],
   place: unknown,
 ) {
   const ports = groups.map((group) => ({ kind: "strom", ...group }));
@@ -62,7 +62,7 @@ async function powered(
   };
 }
 
-test("Senkrechte Steckdosenleiste: seitlich einbauen, ansehen, Stromkabel zeigen", async ({
+test("Senkrechte Steckdosenleiste: einbauen, ansehen, Stromweg bis zur USV", async ({
   page,
 }, testInfo) => {
   const tag = `Leiste ${testInfo.project.name}`;
@@ -92,7 +92,7 @@ test("Senkrechte Steckdosenleiste: seitlich einbauen, ansehen, Stromkabel zeigen
     `usv ${tag}`,
     "usv",
     2,
-    [{ prefix: "Ausgang", count: 8, side: "hinten" }],
+    [{ prefix: "Ausgang", count: 8, side: "hinten", flow: "ausgang" }],
     at(1),
   );
   const server = await powered(
@@ -183,7 +183,48 @@ test("Senkrechte Steckdosenleiste: seitlich einbauen, ansehen, Stromkabel zeigen
   await page.getByRole("button", { name: "3D", exact: true }).click();
   await expect(page.getByRole("img", { name: /^Racks in 3D/ })).toBeVisible();
   await page.getByRole("button", { name: "Zum Gerät" }).click();
-  await expect(cables.locator("[data-weg]")).toHaveCount(2);
+  await expect(cables.getByText("2 von 21 Anschlüssen belegt")).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // Netzteil → Leiste → USV: in der Zeichnung und als Liste
+  await page.goto(
+    `/bestand/racks/geraete/${server.id}?anschluss=${server.port("Netzteil 1")}`,
+  );
+  const way = page.getByRole("region", { name: /^Weg ab/ });
+  await expect(
+    way.getByText(`Von srv ${tag}, Netzteil 1 bis usv ${tag}, Ausgang 1.`),
+  ).toBeVisible();
+  await expect(way.getByRole("link", { name: /pdu-a/ })).toContainText(
+    "Strom über Eingang 1",
+  );
+  const supply = page.getByRole("region", { name: /Stromversorgung/ });
+  await expect(supply.getByText(/hängt nur an einer USV/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Was hängt an der USV?
+  await page.goto(`/bestand/racks/geraete/${ups.id}`);
+  const hanging = supply.getByRole("list", { name: `Geräte an usv ${tag}` });
+  await expect(hanging.getByRole("listitem")).toHaveCount(1);
+  await expect(hanging).toContainText(`über pdu-a ${tag} und pdu-b ${tag}`);
+  await expect(hanging).toContainText("nur an dieser USV");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Eingang an der Leiste eintragen
+  await page.goto(`/bestand/racks/geraete/${a.id}`);
+  await page.getByRole("button", { name: "Anschlüsse ändern" }).click();
+  const ports = page.getByRole("dialog", {
+    name: `Anschlüsse von pdu-a ${tag}`,
+  });
+  await ports
+    .getByRole("combobox", { name: "Stromrichtung" })
+    .first()
+    .selectOption({ label: "Eingang" });
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await ports.getByRole("button", { name: "Speichern" }).click();
+  await expect(ports).toHaveCount(0);
+  await expect(supply.getByText(`Strom von usv ${tag}.`)).toBeVisible();
   await cleanUp(page, tag);
 });

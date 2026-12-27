@@ -306,6 +306,7 @@ class Translator:
         self.renamed = self._own_names()
         self.places: dict[str, Place] = {}
         self.ports = _ports(sources)
+        self.flows = _flows(sources, self.ports)
         self.cables = _cable_column(sources)
         self.twice = _twice(sources) | self.renamed.clashes
         self.labels = {
@@ -919,6 +920,7 @@ class Translator:
 
     def _device_ports(self, source: Source) -> list[CsvFile]:
         names = ["Gerät", "Anschluss", "Art", "Seite", "Beschriftung", "PoE", "PoE-Standard"]
+        names += ["Stromrichtung"] if source.kind in FLOW_OF else []
         out = _file(source, names)
         skipped = 0
         others = {row["device"] for _, row in source.rows} if self.strangers else set()
@@ -947,6 +949,8 @@ class Translator:
                 label[:80],
                 *_poe(row, kind),
             ]
+            if source.kind in FLOW_OF:
+                cells.append(self.flows.get((row["device"].casefold(), port.prefix), ""))
             out.rows.append((line, cells))
         if skipped:
             out.notes.append(
@@ -1174,6 +1178,10 @@ def _port_kind(kind: str, text: str) -> str:
     return "LWL"
 
 
+# Was NetBox trennt: „Power Ports“ nehmen Strom auf, „Power Outlets“ geben ihn ab
+FLOW_OF = {"power": "Eingang", "outlets": "Ausgang"}
+
+
 def _side(kind: str) -> str:
     return "hinten" if kind in ("power", "outlets") else "vorn"
 
@@ -1269,6 +1277,27 @@ def _ports(sources: list[Source]) -> dict[tuple[str, str, str], Port]:
             for number, (source_kind, name, _) in enumerate(entries, start=1):
                 out[source_kind, device, name] = Port(prefix, number)
     return out
+
+
+def _flows(
+    sources: list[Source], ports: dict[tuple[str, str, str], Port]
+) -> dict[tuple[str, str], str]:
+    """Eingang oder Ausgang je Gerät und Bezeichnung. Nur bei Geräten mit Steckdosen: Verbraucher
+    haben ohnehin nur Eingänge. Heißen Ein- und Ausgänge gleich, bleibt es offen."""
+    found: dict[tuple[str, str], set[str]] = {}
+    spread = set()
+    for source in sources:
+        for _, row in source.rows if source.kind in FLOW_OF else ():
+            device = row["device"].casefold()
+            if source.kind == "outlets":
+                spread.add(device)
+            prefix = ports[source.kind, device, row["name"]].prefix
+            found.setdefault((device, prefix), set()).add(FLOW_OF[source.kind])
+    return {
+        key: next(iter(flows))
+        for key, flows in found.items()
+        if key[0] in spread and len(flows) == 1
+    }
 
 
 def _joined(

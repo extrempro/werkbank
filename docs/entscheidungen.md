@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 27.12.2026 | Racks: Eingang und Ausgang stehen an der Gruppe von Stromanschlüssen (`rack_port_groups.flow`), nicht am Kabel; der Stromweg wird bei jedem Lesen berechnet (`modules/racks/supply.py`) | Einmal je Leiste oder Modell eintragen statt an jedem Kabel, und nichts Gespeichertes kann veralten. Aus Bezeichnungen wie „Input“ zu raten, ergäbe vor einer Wartung falsche Sicherheit |
 | 27.12.2026 | 3D-Ansicht der Racks mit three.js (`three` 0.187, MIT, ohne eigene Abhängigkeiten), geladen erst beim Öffnen (`modules/racks/scene`) | Drehen, Treffen von Anschlüssen und Zeichnen auf der Grafikkarte selbst zu bauen, wäre viel eigener Code. three.js wird breit gepflegt, braucht kein `eval` und keine Lockerung der CSP. Nicht 0.188, weil jünger als 7 Tage. Die flache Ansicht zeigt dasselbe ohne das Paket |
 | 27.12.2026 | Änderungen der Live-Bearbeitung prüft ein eigener, kleiner Leser vor pycrdt (`modules/doku/yupdate.py`); große Dokumente übernimmt ein Thread mit größerem Stapelspeicher | Die Bibliothek begrenzt Tiefe und Umfang nicht selbst; ein eigener Prozess je Seite wäre deutlich mehr Aufwand |
 | 27.12.2026 | Dateien nur über `receive_file` annehmen (`core/uploads.py`), Bilder aus der Datenbank nur über `blob_response` senden (`core/blobs.py`) | Ein Ablauf für alle Module: Rechte vor und nach dem Lesen, feste Grenzen für Dauer und Speicher. Ein Test hält fest, dass kein Modul den Inhalt selbst liest |

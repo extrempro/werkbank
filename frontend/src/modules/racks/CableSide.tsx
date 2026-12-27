@@ -112,7 +112,8 @@ function spoken(targets: Targets | null, choice: Choice, device: string | undefi
   if (choice.port === null) {
     return device ? `Alle Kabel von ${device}` : "";
   }
-  const stops = targets?.way.stops ?? [];
+  const routes = targets?.way.supply?.routes ?? [];
+  const stops = (routes.length === 1 ? routes[0]?.stops : targets?.way.stops) ?? [];
   const [first] = stops;
   const last = stops.at(-1);
   if (!first || !last) {

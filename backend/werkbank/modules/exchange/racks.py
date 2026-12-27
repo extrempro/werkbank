@@ -57,6 +57,7 @@ from werkbank.modules.racks.models import (
 from werkbank.modules.racks.poe import PoeIn
 from werkbank.modules.racks.ports import PortGroupIn, Side, groups_of, set_groups
 from werkbank.modules.racks.roles import role_names
+from werkbank.modules.racks.supply import FLOWS
 
 NOTE = Column("Notiz")
 AREA = Column(
@@ -140,6 +141,8 @@ def groups_text(items: list[dict[str, Any]]) -> str:
         if group.poe is not None and group.poe.role:
             poe = f"{group.poe.role} {group.poe.standard}".strip()
             options.append(f"{poe} an {group.poe.ports}" if group.poe.ports else poe)
+        if group.flow:
+            options.append(FLOWS[group.flow])
         out.append(text + (f" [{' / '.join(options)}]" if options else ""))
     return "; ".join(out)
 
@@ -153,10 +156,12 @@ def _option(text: str, values: dict[str, Any]) -> None:
         values["poe"] = PoeIn.model_validate(
             {"role": found[1], "standard": found[2] or "", "ports": found[3] or ""}
         )
+    elif text.casefold() in FLOWS:
+        values["flow"] = text.casefold()
     else:
         raise RowError(
             f"„{text[:40]}“ bei den Anschlüssen kennt die Werkbank nicht. "
-            "Möglich: hinten, 2 Reihen, liefert at an 1-12."
+            "Möglich: hinten, 2 Reihen, liefert at an 1-12, Eingang, Ausgang."
         )
 
 

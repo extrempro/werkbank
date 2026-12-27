@@ -30,6 +30,7 @@ import {
 } from "./api";
 import { DeviceAddresses } from "./DeviceAddresses";
 import { DeviceForm, InfoForm, LabelForm, MoveForm, pluggedPorts, PortsForm } from "./DeviceForms";
+import { DevicePower } from "./DevicePower";
 import { DeviceStack } from "./DeviceStack";
 import { placeText } from "./DevicesPage";
 import { Responsible } from "../network/Responsible";
@@ -38,6 +39,8 @@ import { Hints, roomLabel, roomPlace } from "./parts";
 import { WayPanel } from "./WayPanel";
 import { heText } from "./layout";
 import { poeSummary, poeText } from "./poe";
+
+const FLOW_NAMES = { eingang: "Eingang", ausgang: "Ausgang" };
 
 /** Paare übereinander: 1 oben, 2 darunter, wie bei Switches mit zwei Reihen */
 function columnsOf(group: PortGroup): Port[][] {
@@ -85,7 +88,9 @@ function PortPanel({
         />
       )}
       {groups.map((group) => {
-        const title = `${group.kind_text}${group.prefix ? ` (${group.prefix})` : ""}`;
+        const flow = group.flow && FLOW_NAMES[group.flow];
+        const extra = [group.prefix, flow !== group.prefix && flow].filter(Boolean).join(", ");
+        const title = `${group.kind_text}${extra ? ` (${extra})` : ""}`;
         const power = poeSummary(group.ports);
         const named = group.ports.filter(
           (port) => port.label || port.connected || port.access_point,
@@ -385,6 +390,7 @@ export function DevicePage({ id }: { id: number }) {
           }}
         />
       )}
+      <DevicePower detail={detail} round={round} onPorts={() => open("anschluesse")} />
       {detail.can_see_addresses && (detail.has_addresses || detail.addresses.length > 0) && (
         <DeviceAddresses
           detail={detail}

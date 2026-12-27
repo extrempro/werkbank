@@ -4,74 +4,13 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { devicePath, disconnectCable, fetchWay, runPath, type Way, type WayStop } from "./api";
+import { devicePath, disconnectCable, fetchWay, type Way, type WayStop } from "./api";
 import { accessPointPath } from "./accessPoints";
 import { CableForm, ConnectForm } from "./CableForms";
-import { portTitle, roomLabel } from "./parts";
-import { poeText, POE_WAY_OUT } from "./poe";
-
-/** Stationen, die im selben Raum liegen, gehören in einen Kasten */
-export function byRoom(stops: readonly WayStop[]): WayStop[][] {
-  const out: WayStop[][] = [];
-  for (const stop of stops) {
-    const last = out.at(-1);
-    if (last && last[0]?.room?.id === stop.room?.id) {
-      last.push(stop);
-    } else {
-      out.push([stop]);
-    }
-  }
-  return out;
-}
-
-const RUN_WORDS: Record<string, string> = { lwl: "Faserpaar", kupfer: "Verlegekabel" };
-
-/** Verbindung zur Station davor; die Farbe trägt nichts allein, der Text nennt die Art. */
-export function Via({ stop }: { stop: WayStop }) {
-  const { via } = stop;
-  if (!via) {
-    return null;
-  }
-  return (
-    <span className="way-via" data-art={via.kind} data-verbindung={via.type}>
-      <span className="way-via-text">
-        {via.type === "strecke" ? (
-          <>
-            Strecke <Link to={runPath(via.id)}>{via.name}</Link>, {RUN_WORDS[via.kind] ?? "Nr."}{" "}
-            {via.no}
-          </>
-        ) : (
-          `Kabel${via.name ? ` ${via.name}` : ""}`
-        )}
-      </span>
-    </span>
-  );
-}
-
-/** Eine Station des Wegs; führt zum Gerät mit diesem Anschluss. */
-export function StopLink({
-  stop,
-  to = devicePath(stop.device_id, stop.port_id),
-  current = false,
-}: {
-  stop: WayStop;
-  to?: string;
-  current?: boolean;
-}) {
-  return (
-    <Link to={to} className="way-stop" aria-current={current ? "true" : undefined}>
-      <strong>{stop.device}</strong>
-      <span>
-        {portTitle("", stop.port)}
-        {stop.label && ` · ${stop.label}`}
-        {stop.poe && ` · ${poeText(stop)}`}
-      </span>
-      <span className="small">
-        {stop.kind_text}, {stop.place}
-      </span>
-    </Link>
-  );
-}
+import { portTitle } from "./parts";
+import { SupplyWays } from "./SupplyWays";
+import { Stations } from "./WayStations";
+import { POE_WAY_OUT } from "./poe";
 
 /**
  * Weg eines Anschlusses: alle Stationen vom einen Ende zum anderen, je Raum ein Kasten, dazwischen
@@ -153,6 +92,7 @@ export function WayPanel({
   }
 
   const { cable, stops } = way;
+  const routes = way.supply?.routes ?? [];
   const first = stops[0];
   const last = stops.at(-1);
   const start = stops.find((stop) => stop.port_id === way.port_id);
@@ -219,36 +159,14 @@ export function WayPanel({
           </button>
         </div>
       </div>
-      {stops.length > 1 && first && last ? (
+      {routes.length > 0 ? (
+        <SupplyWays routes={routes} current={way.port_id} stopPath={stopPath} />
+      ) : stops.length > 1 && first && last ? (
         <>
           <p>
             Von {portTitle(first.device, first.port)} bis {portTitle(last.device, last.port)}.
           </p>
-          <ol className="way-rooms">
-            {byRoom(stops).map((group) => {
-              const [head] = group;
-              return (
-                <li key={head?.port_id} className="way-room-item">
-                  {head && <Via stop={head} />}
-                  <div className="way-room">
-                    <h3>{head?.room ? roomLabel(head.room) : "Ohne Raum"}</h3>
-                    <ol className="way-stops">
-                      {group.map((stop, index) => (
-                        <li key={stop.port_id}>
-                          {index > 0 && <Via stop={stop} />}
-                          <StopLink
-                            stop={stop}
-                            to={stopPath(stop)}
-                            current={stop.port_id === way.port_id}
-                          />
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
+          <Stations stops={stops} current={way.port_id} stopPath={stopPath} />
         </>
       ) : (
         <p>
@@ -256,6 +174,16 @@ export function WayPanel({
             ? "An diesem Anschluss steckt kein Kabel."
             : "Das Gerät ist nicht eingebaut. Bau es zuerst in ein Rack ein, dann lässt es sich verbinden."}
         </p>
+      )}
+      {way.supply && routes.length === 0 && stops.length > 1 && (
+        <p className="hint-box hint-warn way-hint">
+          In welche Richtung der Strom fließt, ist nicht eingetragen. Trag an der Steckdosenleiste
+          oder der USV unter „Anschlüsse ändern“ ein, was Eingang und was Ausgang ist. Dann führt
+          der Weg bis zur USV.
+        </p>
+      )}
+      {way.supply?.cut && (
+        <p className="small">Es gibt noch mehr Wege, gezeigt ist nur ein Teil.</p>
       )}
       {stops.map(
         ({ access_point: point }) =>

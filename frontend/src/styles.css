@@ -30897,6 +30897,18 @@ button.net-tile:hover {
   border-color: transparent;
 }
 
+.stack-list.power-list li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.power-note {
+  margin-bottom: 0;
+}
+
+.supply-way + .supply-way {
+  margin-top: var(--abstand-4);
+}
+
 .stack-number {
   display: inline-grid;
   place-items: center;
@@ -30952,6 +30964,15 @@ button.net-tile:hover {
 
   .stack-list li > * {
     grid-column: 2;
+  }
+
+  .stack-list.power-list li {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .stack-list.power-list li > * {
+    grid-column: 1;
   }
 
   .stack-list li > .stack-number {

@@ -181,6 +181,7 @@ const detail: DeviceDetail = {
       prefix: "",
       side: "hinten",
       rows: 2,
+      flow: "",
       ports: [
         {
           id: 51,
@@ -242,6 +243,7 @@ const way: Way = {
   can_connect: true,
   cut: false,
   poe_hint: "",
+  supply: null,
 };
 const catalog: Catalog = {
   models: [
@@ -253,7 +255,16 @@ const catalog: Catalog = {
       units: 1,
       half_depth: false,
       ports: [
-        { id: null, kind: "kupfer", prefix: "", count: 24, side: "vorn", rows: 2, poe: null },
+        {
+          id: null,
+          kind: "kupfer",
+          prefix: "",
+          count: 24,
+          side: "vorn",
+          rows: 2,
+          poe: null,
+          flow: null,
+        },
       ],
       ports_text: "24-mal Kupfer",
       inventory_model: null,
@@ -396,7 +407,15 @@ describe("Plätze im Rack", () => {
     expect(groupPoe([port(1), port(2)])).toEqual({ role: "", standard: "", ports: "" });
     const mixed = [port(1, "liefert", "at"), port(2, "braucht")];
     expect(groupPoe(mixed).role).toBe("gemischt");
-    const group = { id: 1, kind: "kupfer", prefix: "", count: 2, side: "vorn" as const, rows: 1 };
+    const group = {
+      id: 1,
+      kind: "kupfer",
+      prefix: "",
+      count: 2,
+      side: "vorn" as const,
+      rows: 1,
+      flow: null,
+    };
     const inputOf = (poe: ReturnType<typeof groupPoe>, deviceKind: string, kind = "kupfer") =>
       portInput(portRows([{ ...group, kind, poe }]), deviceKind)[0]?.poe;
     const none = { role: "", standard: "", ports: "" };
@@ -429,8 +448,17 @@ describe("Plätze im Rack", () => {
 describe("Anschlüsse in der Maske", () => {
   it("prüft Anzahl, eigene Art und doppelte Bezeichnungen", () => {
     const rows = portRows([
-      { id: 1, kind: "Konsole", prefix: "", count: 1, side: "vorn", rows: 1, poe: null },
-      { id: 2, kind: "kupfer", prefix: "", count: 4, side: "vorn", rows: 1, poe: null },
+      {
+        id: 1,
+        kind: "Konsole",
+        prefix: "",
+        count: 1,
+        side: "vorn",
+        rows: 1,
+        poe: null,
+        flow: null,
+      },
+      { id: 2, kind: "kupfer", prefix: "", count: 4, side: "vorn", rows: 1, poe: null, flow: null },
     ]);
     expect(rows[0]).toMatchObject({ kind: "eigene", custom: "Konsole" });
     expect(portInput(rows, "server")[0]?.kind).toBe("Konsole");

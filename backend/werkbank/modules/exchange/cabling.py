@@ -25,6 +25,7 @@ from werkbank.modules.exchange.tables import (
     Table,
     Values,
     choice,
+    key_for,
     line,
     merged,
     number,
@@ -41,7 +42,9 @@ from werkbank.modules.racks.models import (
     RackRun,
 )
 from werkbank.modules.racks.ports import PortGroupIn, groups_of, port_name
+from werkbank.modules.racks.supply import FLOWS, POWER, Flow
 
+ONLY_POWER = "„Stromrichtung“ gibt es nur an Stromanschlüssen."
 POE = {"liefert": "liefert", "braucht": "braucht"}
 
 # --- Anschlüsse -------------------------------------------------------------------------------
@@ -102,6 +105,11 @@ class Ports(RackTable):
         Column("Beschriftung", "z. B. Uplink"),
         Column("PoE", "liefert oder braucht"),
         Column("PoE-Standard", "af, at oder bt"),
+        Column(
+            "Stromrichtung",
+            "Eingang oder Ausgang; gilt für alle Anschlüsse mit derselben Bezeichnung",
+            keep_empty=True,
+        ),
     )
 
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
@@ -116,6 +124,7 @@ class Ports(RackTable):
                 RackPort.label,
                 RackPort.poe,
                 RackPort.poe_standard,
+                RackPortGroup.flow,
             )
             .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
             .join(RackDevice, RackDevice.id == RackPortGroup.device_id)
@@ -136,10 +145,11 @@ class Ports(RackTable):
                 "Beschriftung": label,
                 "PoE": poe,
                 "PoE-Standard": standard,
+                "Stromrichtung": FLOWS.get(flow, ""),
             }
-            for port_id, device, prefix, no, kind, side, label, poe, standard in ctx.db.execute(
-                _where(query, RackPort.id, ids)
-            ).all()
+            for port_id, device, prefix, no, kind, side, label, poe, standard, flow in (
+                ctx.db.execute(_where(query, RackPort.id, ids)).all()
+            )
         }
 
     def in_scope(self, ctx: Context, scope: Scope) -> set[int] | None:
@@ -177,9 +187,16 @@ class Ports(RackTable):
             return "" if text.casefold() in ("", "nein") else choice(text, POE, column)
         if column == "PoE-Standard":
             return choice(text, {"af": "af", "at": "at", "bt": "bt"}, column) if text else ""
+        if column == "Stromrichtung":
+            return choice(text, FLOWS, column) if text else ""
         return line(text, 80, column)
 
     def prepare(self, ctx: Context, item: Item) -> None:
+        if item.values.get("Stromrichtung") and merged(item).get("Art", "") not in (
+            "",
+            PORT_TEXT[POWER],
+        ):
+            raise RowError(ONLY_POWER)
         if item.before is None:
             return
         for column in ("Gerät", "Anschluss", "Art", "Seite"):
@@ -210,7 +227,15 @@ class Ports(RackTable):
             )
             for _, values in rows
         }
-        groups = _grown(ctx, device_id, new) if new else None
+        # Nur, was in der Datei steht: Die übrigen Anschlüsse der Gruppe ziehen mit
+        flows = {
+            values["Anschluss"]: flow
+            for item, values in rows
+            if (flow := item.values.get("Stromrichtung"))
+        }
+        groups = _grown(ctx, device_id, new) if new or flows else None
+        if groups:
+            _set_flows(groups, flows)
         devices.import_ports(ctx.db, ctx.request, ctx.user, device_id, groups, labels)
         by_name = {
             port.name.lower(): port.id
@@ -221,6 +246,23 @@ class Ports(RackTable):
 
 
 PORTS = Ports()
+
+
+def _set_flows(groups: list[PortGroupIn], flows: dict[str, str]) -> None:
+    """Eingang oder Ausgang gilt je Gruppe, nicht je Anschluss"""
+    by_prefix: dict[str, str] = {}
+    for name, flow in flows.items():
+        prefix, _ = split_port(name)
+        if by_prefix.setdefault(prefix.lower(), flow) != flow:
+            raise RowError(
+                f"„{prefix or name}“ kann nicht Eingang und Ausgang zugleich sein. Gib beiden eine "
+                "eigene Bezeichnung."
+            )
+    for group in groups:
+        if found := by_prefix.get(group.prefix.lower()):
+            if group.kind != POWER:
+                raise RowError(ONLY_POWER)
+            group.flow = cast("Flow", key_for(found, FLOWS))
 
 
 def _grown(ctx: Context, device_id: int, new: list[Values]) -> list[PortGroupIn]:

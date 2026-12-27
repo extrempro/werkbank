@@ -80,7 +80,7 @@ class RackModel(Base):
     half_depth: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=sql_text("false")
     )
-    # [{"kind", "prefix", "count", "side", "rows", "poe"}]
+    # [{"kind", "prefix", "count", "side", "rows", "poe", "flow"}]
     ports: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=sql_text("'[]'::jsonb")
     )
@@ -272,6 +272,11 @@ class RackPortGroup(Base):
     """Gleichartige Anschlüsse eines Geräts, z. B. 48 Kupferports vorn in zwei Reihen."""
 
     __tablename__ = "rack_port_groups"
+    __table_args__ = (
+        CheckConstraint(
+            "flow = '' OR (flow IN ('eingang', 'ausgang') AND kind = 'strom')", name="flow_known"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     device_id: Mapped[int] = mapped_column(
@@ -284,6 +289,8 @@ class RackPortGroup(Base):
     prefix: Mapped[str] = mapped_column(String(20), default="", server_default="")
     side: Mapped[str] = mapped_column(String(6), default="vorn", server_default="vorn")
     rows: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # Nur bei Strom: „eingang“, „ausgang“ oder leer, nicht angegeben (supply.py)
+    flow: Mapped[str] = mapped_column(String(8), default="", server_default="")
 
 
 class RackCable(Base):

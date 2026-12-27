@@ -1,0 +1,266 @@
+"""Racks & Kabel: Stromweg vom Gerät über Steckdosenleisten bis zur USV."""
+
+import json
+from typing import Any
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+
+from tests.test_exchange import ALL, Exchange, ex  # noqa: F401
+from tests.test_racks import PREFIX, READER
+from tests.test_racks_cables import Net as World
+from tests.test_racks_cables import net  # noqa: F401
+from werkbank.modules.exchange.netbox import Source, _flows, _ports
+from werkbank.modules.exchange.racks import groups_text, parse_groups
+from werkbank.modules.exchange.templates import template_texts
+from werkbank.modules.racks.supply import MAX_ROUTES, Net, Port
+
+# --- Rechnen ohne Datenbank -------------------------------------------------------------------
+
+KINDS = {"U": "usv", "L": "leiste", "S": "server"}
+
+
+def wired(*cables: str, free: str = "") -> Net:
+    """„S1<L1:e“: Kabel zwischen S1 und L1; der Zusatz (e, a) sagt, was der Anschluss davor ist"""
+    ports: list[Port] = []
+
+    def add(end: str, cable: int | None) -> None:
+        name, _, flow = end.partition(":")
+        full = {"": "", "e": "eingang", "a": "ausgang"}[flow]
+        ports.append(Port(len(ports) + 1, number(name), KINDS[name[0]], full, cable))
+
+    for no, cable in enumerate(cables, start=1):
+        for end in cable.split("-"):
+            add(end, no)
+    for end in free.split():
+        add(end, None)
+    return Net(ports)
+
+
+def number(name: str) -> int:
+    return "ULS".index(name[0]) * 100 + int(name[1:])
+
+
+def ends(found: Net, cable: int = 1) -> list[tuple[int, str]]:
+    return [(len(route.ports), route.end) for route in found.routes(cable)]
+
+
+def test_way_over_strips() -> None:
+    found = wired("S1-L1", "L1:e-L2", "U1-L2:e")
+    [route] = found.routes(1)
+    assert (route.ports, route.end) == ([1, 2, 3, 4, 6, 5], "usv")
+    # Vom Kabel zwischen USV und Leiste aus beginnt der Weg an der Leiste
+    assert ends(found, 3) == [(2, "usv")]
+    assert found.loads(number("U1")) == {number("S1"): [number("L1")]}
+
+
+def test_nothing_guessed() -> None:
+    # Weder Leiste noch USV sagen, was der Eingang ist
+    found = wired("S1-L1", "U1-L1")
+    assert ends(found) == [(2, "unklar")]
+    assert found.routes(2) == [] and found.unclear == {number("U1"), number("L1")}
+    # Eine der beiden Angaben genügt
+    assert ends(wired("S1-L1", "U1:a-L1")) == [(4, "usv")]
+    assert ends(wired("S1-L1", "U1-L1:e")) == [(4, "usv")]
+    # Zweimal Ausgang oder zweimal Eingang passt nicht zusammen
+    for cable in ("U1:a-L1:a", "U1:e-L1:e", "S1-S2", "S1-L1:e"):
+        assert wired(cable).routes(1) == []
+
+
+def test_where_it_ends() -> None:
+    assert ends(wired("S1-L1", free="L1:e")) == [(2, "offen")]
+    assert ends(wired("S1-L1")) == [(2, "unklar")]
+    # Zwei Leisten, die sich gegenseitig versorgen
+    assert ends(wired("S1-L1", "L1:e-L2:a", "L2:e-L1:a")) == [(6, "kreis")]
+    # Eine Leiste an sich selbst
+    assert ends(wired("S1-L1", "L1:e-L1:a")) == [(4, "kreis")]
+    long = [f"L{no}:e-L{no + 1}:a" for no in range(1, 20)]
+    assert ends(wired("S1-L1", *long))[0][1] == "mehr"
+
+
+def test_many_ways_stay_small() -> None:
+    """Jede Leiste hängt zweimal an der nächsten: 2 hoch 9 Wege, gezeigt wird ein Teil"""
+    cables = [f"L{no}:e-L{no + 1}:a" for no in range(1, 9) for _ in range(2)]
+    found = wired("S1-L1", *cables, "L9:e-U1:a")
+    assert len(found.routes(1)) == MAX_ROUTES
+    assert found.feeds(number("S1")).ups == {number("U1")}
+
+
+def test_feeds_and_loads() -> None:
+    ups, other, strip = number("U1"), number("U2"), number("L1")
+    cables = ["U1:a-L1:e", "L1-S1", "U2:a-S1", "L1-S2", "U1:a-S3", "L2-S3", "U1:a-U2:e", "U2-S4"]
+    found = wired(*cables, free="S2")
+    assert found.loads(ups) == {
+        number("S1"): [strip],
+        number("S2"): [strip],
+        number("S3"): [],
+        # Eine USV an der USV: Was dort hängt, gehört zu ihr
+        other: [],
+    }
+    assert set(found.loads(strip)) == {number("S1"), number("S2")}
+    assert found.feeds(number("S1")).ups == {ups, other}
+    assert found.feeds(number("S2")).ups == {ups} and found.free_inputs(number("S2")) == 1
+    # S3 hängt außerdem an einer Leiste, von der niemand weiß, woher sie Strom hat
+    assert found.feeds(number("S3")).ups == {ups} and found.feeds(number("S3")).other
+    assert not found.feeds(number("S2")).other
+
+
+# --- Über die Schnittstelle -------------------------------------------------------------------
+
+
+def power(world: World, device: int, *groups: tuple[str, int, str | None]) -> None:
+    body = [
+        {"kind": "strom", "prefix": prefix, "count": count, "flow": flow}
+        for prefix, count, flow in groups
+    ]
+    world.send("put", f"/geraete/{device}/anschluesse", {"groups": body})
+
+
+def ups_of(world: World, name: str, unit: int) -> int:
+    models = world.send("get", "/modelle")["models"]
+    known = next((row["id"] for row in models if row["name"] == f"{PREFIX} USV"), None)
+    model = {"name": f"{PREFIX} USV", "kind": "usv", "units": 2, "ports": []}
+    body: dict[str, Any] = {"model_id": known} if known else {"new_model": model}
+    place = {"rack_id": world.racks[0], "unit": unit}
+    device = int(world.send("post", "/geraete", {"name": name, **body, "place": place})["id"])
+    power(world, device, ("Ausgang", 8, "ausgang"))
+    return device
+
+
+@pytest.mark.db
+def test_from_server_to_ups(net: World) -> None:  # noqa: F811
+    rack = net.racks[0]
+    one, two = ups_of(net, "USV-1", 3), ups_of(net, "USV-2", 6)
+    pdu = net.device("PDU-1", "leiste", place={"rack_id": rack, "side": "hinten", "edge": "links"})
+    power(net, pdu, ("Eingang", 1, None), ("Dose", 24, None))
+    power(net, net.srv, ("Netzteil", 2, None))
+    net.plug(net.pid(pdu, "Dose 5"), net.pid(net.srv, "Netzteil 1"), "K-7")
+    psu = net.pid(net.srv, "Netzteil 1")
+
+    # Ohne Angabe: nicht geraten, sondern gesagt
+    way = net.way(psu)["supply"]
+    assert [route["end"] for route in way["routes"]] == ["unklar"]
+    assert net.send("get", f"/geraete/{pdu}/strom")["unclear"]
+    groups = net.send("get", f"/geraete/{pdu}")["ports"]
+    body = [
+        {**{key: group[key] for key in ("id", "kind", "prefix")}, "count": len(group["ports"])}
+        for group in groups
+    ]
+    path = f"/geraete/{pdu}/anschluesse"
+    net.send("put", path, {"groups": [{**body[0], "flow": "eingang"}, body[1]]})
+    assert [route["end"] for route in net.way(psu)["supply"]["routes"]] == ["offen"]
+    # Ohne `flow` (vor dem Update geöffnete Seite) bleibt die Angabe
+    net.send("put", path, {"groups": body})
+    assert net.send("get", f"/geraete/{pdu}")["ports"][0]["flow"] == "eingang"
+    changes = net.send("get", f"/geraete/{pdu}/verlauf")[0]["changes"]
+    assert any("Strom (Eingang) [Eingang]" in change["nachher"] for change in changes)
+
+    net.plug(net.pid(one, "Ausgang 1"), net.pid(pdu, "Eingang 1"), "K-1")
+    [route] = net.way(psu)["supply"]["routes"]
+    assert route["end"] == "usv"
+    assert [f"{stop['device']}, {stop['port']}" for stop in route["stops"]] == [
+        "SRV-1, Netzteil 1",
+        "PDU-1, Dose 5",
+        "PDU-1, Eingang 1",
+        "USV-1, Ausgang 1",
+    ]
+    vias = [stop["via"] and stop["via"]["name"] for stop in route["stops"]]
+    assert vias == [None, "K-7", None, "K-1"]
+
+    # Nur eine USV, ein Netzteil frei; dann auch an der zweiten
+    [load] = net.send("get", f"/geraete/{one}/strom")["loads"]
+    assert (load["name"], load["via"], load["ups"]) == ("SRV-1", ["PDU-1"], ["USV-1"])
+    assert (load["free_inputs"], load["other"]) == (1, False)
+    net.plug(net.pid(two, "Ausgang 1"), net.pid(net.srv, "Netzteil 2"))
+    [load] = net.send("get", f"/geraete/{one}/strom")["loads"]
+    assert load["ups"] == ["USV-1", "USV-2"] and load["free_inputs"] == 0
+    own = net.send("get", f"/geraete/{net.srv}/strom")
+    assert own["ups"] == ["USV-1", "USV-2"] and own["loads"] == [] and own["fed"]
+
+    # Lesen genügt, ohne Recht geht nichts; Unbekanntes gibt es nicht
+    net.login(READER)
+    assert net.send("get", f"/geraete/{one}/strom")["loads"]
+    net.send("get", "/geraete/999999/strom", code=404)
+    net.login(["Tickets.Nutzer"])
+    net.send("get", f"/geraete/{one}/strom", code=403)
+
+
+@pytest.mark.db
+def test_flow_only_for_power(net: World) -> None:  # noqa: F811
+    path = f"/geraete/{net.srv}/anschluesse"
+    wrong = {"kind": "kupfer", "count": 2, "flow": "eingang"}
+    net.send("put", path, {"groups": [wrong]}, 422)
+    net.send("put", path, {"groups": [{**wrong, "kind": "strom", "flow": "beides"}]}, 422)
+    net.send("put", path, {"groups": [{**wrong, "kind": "strom"}]})
+    [group] = net.send("get", f"/geraete/{net.srv}")["ports"]
+    # Wird es ein anderer Anschluss, fällt die Angabe weg
+    net.send("put", path, {"groups": [{"id": group["id"], "kind": "kupfer", "count": 2}]})
+    assert net.send("get", f"/geraete/{net.srv}")["ports"][0]["flow"] == ""
+    with pytest.raises(IntegrityError):
+        net.db.execute(text("UPDATE rack_port_groups SET flow = 'eingang'"))
+    net.db.rollback()
+    # Ohne Strom und ohne Platz bleibt es leer
+    empty = net.send("get", f"/geraete/{net.srv}/strom")
+    assert not empty["fed"] and not empty["unclear"] and empty["loads"] == []
+
+
+# --- Import -----------------------------------------------------------------------------------
+
+
+def test_model_text() -> None:
+    line = "1 Strom (Eingang) [hinten / Eingang]; 24 Strom (Dose) [hinten / Ausgang]"
+    groups = parse_groups(line)
+    assert [group.flow for group in groups] == ["eingang", "ausgang"]
+    assert groups_text([group.model_dump() for group in groups]) == line
+
+
+@pytest.mark.db
+def test_csv(ex: Exchange) -> None:  # noqa: F811
+    ex.login(ALL)
+    ex.apply(
+        "Modell;Art;Höhe (HE);Anschlüsse\nRACKTEST PDU;Steckdosenleiste;1;1 Strom (Ein)\n",
+        "Rack;Raum;Höhe (HE)\nA1;Server;42\n",
+        "Gerät;Modell;Rack;Unterste HE;Seite\nPDU-1;RACKTEST PDU;A1;3;vorn\n",
+    )
+    head = "Gerät;Anschluss;Art;Stromrichtung\n"
+    ex.apply(f"{head}PDU-1;Ein 1;Strom;Eingang\nPDU-1;Dose 1;Strom;Ausgang\nPDU-1;Dose 2;Strom;\n")
+    device = next(d for d in ex.send("get", "/geraete")["devices"] if d["name"] == "PDU-1")
+    ports = ex.send("get", f"/geraete/{device['id']}")["ports"]
+    assert [(g["prefix"], g["flow"], len(g["ports"])) for g in ports] == [
+        ("Ein", "eingang", 1),
+        ("Dose", "ausgang", 2),
+    ]
+    # Leer lässt die Angabe stehen, und der Export passt unverändert
+    assert ex.preview(f"{head}PDU-1;Ein 1;Strom;\n")["rows"] == []
+    assert ex.preview(ex.export("anschluesse"))["rows"] == []
+    for wrong, reason in (
+        ("PDU-1;Neu 1;Kupfer;Eingang\n", "nur an Stromanschlüssen"),
+        ("PDU-1;Ein 1;Strom;beides\n", "Möglich: Eingang, Ausgang"),
+    ):
+        row = ex.preview(head + wrong)["rows"][0]
+        assert row["status"] == "fehler" and reason in row["reason"]
+    # In einer Gruppe geht nur eins von beiden
+    mixed = ex.preview(f"{head}PDU-1;Neu 1;Strom;Eingang\nPDU-1;Neu 2;Strom;Ausgang\n")
+    assert "Eingang und Ausgang zugleich" in json.dumps(mixed, ensure_ascii=False)
+
+
+def test_netbox_tells_inlets_from_outlets() -> None:
+    def source(kind: str, *names: tuple[str, str]) -> Source:
+        rows = [{"device": device, "name": name, "type": "iec"} for device, name in names]
+        return Source(name=kind, kind=kind, columns=set(), rows=list(enumerate(rows)))
+
+    sources = [
+        source("power", ("PDU", "Input 1"), ("SRV", "PSU 1"), ("ODD", "Strom 1")),
+        source("outlets", ("PDU", "Outlet 1"), ("PDU", "Outlet 2"), ("ODD", "Strom 2")),
+    ]
+    # Der Server bekommt keine Angabe, das gleich benannte Gerät auch nicht
+    assert _flows(sources, _ports(sources)) == {
+        ("pdu", "Input"): "Eingang",
+        ("pdu", "Outlet"): "Ausgang",
+    }
+    texts, _ = template_texts({one.kind: [row for _, row in one.rows] for one in sources})
+    assert texts["PDU"] == (
+        "1 Strom (Input) [hinten / Eingang]; 2 Strom (Outlet) [hinten / Ausgang]"
+    )
+    assert "gang" not in texts["SRV"] + texts["ODD"]
