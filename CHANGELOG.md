@@ -18,6 +18,29 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Eine Ausgabe an eine Person, deren erster Tag noch bevorsteht, verschickt die Nachricht „bereit“ nicht; der Grund steht an der Ausgabe.
 - `GET /api/inventory/ticket-suggestions` steht auch `Lizenzen.Verwaltung` offen, weiter nur mit Tickets, die die Person sehen darf.
 
+## [0.362.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Dokumentation, Baustein „Bild“:** über „+ Baustein“, das Bildsymbol, aus der Zwischenablage oder durch Hineinziehen, mit Pflicht-Beschreibung, Bildunterschrift und Breite in Prozent des Texts (drei Stufen oder am Rand ziehen); beim Lesen größer ansehen. Der Browser verkleinert auf 2000 Pixel und entfernt Aufnahmeort und Gerätedaten, gespeichert werden nur PNG und JPEG (`doku/images_api.py`, `image_store.py`, Tabelle `doku_images`, Migration 0182). Im Inhalt steht nur die Kennung (Knoten `image`). Ein Bild hat die Rechte seiner Seite; auf eine andere Seite eingefügt, entsteht dort eine Kopie. Nicht mehr gezeigte Bilder löscht der tägliche Auftrag nach einer Woche.
+
+### Behoben
+
+- Dokumentation: Text mit halben Zeichen (einzelne Surrogate) ergab beim Speichern einen Serverfehler, jetzt 422.
+- E2E: Der Test zum Anheften lädt die Seite erst neu, wenn der Server gespeichert hat.
+
+## [0.361.1] – 2026-12-27
+
+### Sicherheit
+
+- **Dokumentation, Verschieben:** Gelten am neuen Platz andere Rechte, trennt der Server die offenen Seiten samt Unterseiten, wie beim Ändern von Rechten (`reset_pages`). Der Wechsel steht als `seite_verschoben` im Audit-Log.
+- **Dokumentation, gleichzeitige Änderungen:** Verschieben, Rechte, Anlegen, Löschen und Wiederherstellen laufen je Arbeitsbereich nacheinander (`lock_space`). Seiten können nicht mehr im Kreis hängen oder unter eine gelöschte Seite geraten. Die Live-Bearbeitung prüft die Rechte nach dem Beitritt noch einmal, bevor sie Inhalt sendet.
+- **Dokumentation, Weg zur Seite:** nennt wie der Seitenbaum keine Titel von Seiten, die die Person nicht sieht, auch in Rückverweisen.
+
+### Behoben
+
+- Endgültiges Löschen und die nächtliche Bereinigung nehmen keine Seiten mit, die nicht im Papierkorb liegen (`rescue_pages`).
+
 ## [0.361.0] – 2026-12-27
 
 ### Hinzugefügt

@@ -1,14 +1,14 @@
 """IT-Bestand: Eintritte mit Software-Kontingenten verknüpft, Vorschläge aus der Personalliste
 
 Revision ID: 0183
-Revises: 0181
+Revises: 0182
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0183"
-down_revision = "0181"
+down_revision = "0182"
 branch_labels = None
 depends_on = None
 

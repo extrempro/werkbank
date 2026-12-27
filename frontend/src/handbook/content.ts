@@ -3935,7 +3935,15 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Bausteine fügst du mit „+ Baustein“ in der Leiste ein oder tippst in einer leeren Zeile „/“: Text, Überschriften, Listen, Aufgaben zum Abhaken, Hinweis- und Warnkästen, Tabellen, Code, Zitate, Trennlinien, Datum, Verweise und Live-Bausteine. Die Leiste formatiert markierten Text: fett, kursiv, unterstrichen, durchgestrichen, Code und Links. Links gehen nur mit https://, mailto: oder auf Seiten der Werkbank. Im Text haben Links eine feine Linie, die beim Darüberfahren kräftiger wird; Links nach außen tragen einen kleinen Pfeil, Mail-Adressen einen Umschlag. In den Listen der Übersicht stehen Titel halbfett in Linkfarbe, die Linie erscheint erst beim Darüberfahren.",
+                text: "Bausteine fügst du mit „+ Baustein“ in der Leiste ein oder tippst in einer leeren Zeile „/“: Text, Überschriften, Listen, Aufgaben zum Abhaken, Hinweis- und Warnkästen, Tabellen, Code, Zitate, Trennlinien, Bilder, Datum, Verweise und Live-Bausteine. Die Leiste formatiert markierten Text: fett, kursiv, unterstrichen, durchgestrichen, Code und Links. Links gehen nur mit https://, mailto: oder auf Seiten der Werkbank. Im Text haben Links eine feine Linie, die beim Darüberfahren kräftiger wird; Links nach außen tragen einen kleinen Pfeil, Mail-Adressen einen Umschlag. In den Listen der Übersicht stehen Titel halbfett in Linkfarbe, die Linie erscheint erst beim Darüberfahren.",
+              },
+              {
+                kind: "text",
+                text: "Ein Bild fügst du mit dem Bildsymbol in der Leiste oder über „+ Baustein“ ein. Schneller geht es, wenn du die Datei auf die Seite ziehst oder ein Bildschirmfoto mit Strg+V einfügst. Schreib in die Beschreibung, was zu sehen ist: Screenreader lesen sie vor, und die Suche findet sie. Bildunterschrift und Größe kannst du später über das Symbol am Bild ändern. Größer und kleiner ziehst du es auch am Griff unten rechts, mit der Tastatur geht das mit den Pfeiltasten. Das Bild behält dabei seine Form und wird nie breiter als der Text. Große Bilder werden vor dem Hochladen verkleinert, dabei fallen Angaben wie der Aufnahmeort weg. Beim Lesen öffnet ein Klick das Bild größer.",
+              },
+              {
+                kind: "hint",
+                text: "Ein Bild sieht nur, wer die Seite lesen darf. Kopierst du es auf eine andere Seite, bekommt diese ein eigenes Bild, und dort gelten deren Rechte. Achte bei Bildschirmfotos darauf, dass keine Passwörter oder Namen zu sehen sind, die nicht auf die Seite gehören.",
               },
               {
                 kind: "text",

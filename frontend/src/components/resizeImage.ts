@@ -19,8 +19,21 @@ const asDataUrl = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-/** Längste Seite höchstens `max` Pixel; scheitert, wenn der Browser das Bild nicht lesen kann. */
-export async function resizeImage(file: File, max: number): Promise<SmallImage> {
+/** Durchsichtige Stellen werden weiß, denn JPEG kennt keine Durchsicht. */
+function encodeJpeg(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
+  context.globalCompositeOperation = "destination-over";
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  return encode(canvas, "image/jpeg");
+}
+
+/**
+ * Längste Seite höchstens `max` Pixel; scheitert, wenn der Browser das Bild nicht lesen kann.
+ * Ohne `pngMax` entsteht WebP. Mit `pngMax` nur, was auch Word, PDF und Mailprogramme zeigen:
+ * Aus PNG wird wieder PNG (scharfe Schrift in Bildschirmfotos), solange es höchstens so viele
+ * Bytes hat, sonst JPEG.
+ */
+export async function resizeImage(file: File, max: number, pngMax?: number): Promise<SmallImage> {
   const image = await createImageBitmap(file, { imageOrientation: "from-image" });
   const scale = Math.min(1, max / Math.max(image.width, image.height));
   const canvas = document.createElement("canvas");
@@ -32,13 +45,18 @@ export async function resizeImage(file: File, max: number): Promise<SmallImage> 
   }
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
-  let data = await encode(canvas, "image/webp");
-  if (data?.type !== "image/webp") {
-    // Ältere Safari-Versionen schreiben kein WebP; JPEG kennt keine Durchsicht, daher weißer Grund
-    context.globalCompositeOperation = "destination-over";
-    context.fillStyle = "#fff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    data = await encode(canvas, "image/jpeg");
+  let data: Blob | null;
+  if (pngMax === undefined) {
+    data = await encode(canvas, "image/webp");
+    if (data?.type !== "image/webp") {
+      // Ältere Safari-Versionen schreiben kein WebP
+      data = await encodeJpeg(canvas, context);
+    }
+  } else {
+    data = file.type === "image/png" ? await encode(canvas, "image/png") : null;
+    if (!data || data.size > pngMax) {
+      data = await encodeJpeg(canvas, context);
+    }
   }
   if (!data) {
     throw new Error("Nicht umwandelbar");

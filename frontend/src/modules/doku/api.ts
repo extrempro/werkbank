@@ -1,4 +1,4 @@
-import { deleteJson, getJson, postJson, putJson } from "../../api";
+import { ApiError, deleteJson, getJson, postJson, putJson } from "../../api";
 import { DOKU_ADMIN_PATH, DOKU_PATH } from "../../navigation";
 import type { GroupPurpose, LicenseModel, SoftwareKind, SoftwareStatus } from "../software/api";
 
@@ -207,6 +207,39 @@ export function savePage(
   body: { title: string; content?: DocJson; revision: number },
 ): Promise<DokuPageData> {
   return putJson(`${BASE}/pages/${id}`, body, QUIET);
+}
+
+export interface DokuImage {
+  id: string;
+  width: number;
+  height: number;
+}
+
+/** Bilder gehören einer Seite und haben deren Rechte. */
+export function imageUrl(pageId: string, imageId: string): string {
+  return `${BASE}/pages/${encodeURIComponent(pageId)}/images/${encodeURIComponent(imageId)}`;
+}
+
+/** Der Inhalt der Anfrage ist das Bild selbst, wie beim Foto eines Rack-Modells. */
+export async function uploadImage(pageId: string, data: Blob): Promise<DokuImage> {
+  const response = await fetch(`${BASE}/pages/${encodeURIComponent(pageId)}/images`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { Accept: "application/json", "Content-Type": data.type },
+    body: data,
+  });
+  const body = (await response.json().catch(() => null)) as unknown;
+  if (!response.ok) {
+    const detail = (body as { detail?: unknown } | null)?.detail;
+    throw new ApiError(response.status, false, typeof detail === "string" ? detail : null);
+  }
+  return body as DokuImage;
+}
+
+/** Bild einer anderen Seite (`source`) als Kopie hierher übernehmen */
+export function copyImage(pageId: string, source: string, imageId: string): Promise<DokuImage> {
+  const body = { page_id: source, image_id: imageId };
+  return postJson(`${BASE}/pages/${encodeURIComponent(pageId)}/images/copy`, body, QUIET);
 }
 
 export function movePage(

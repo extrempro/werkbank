@@ -1,24 +1,35 @@
 """Dokumentation (Phase D1): Rollen, Arbeitsbereiche, Seiten, Inhalt, eigene Rechte, Sperren,
 Versionen, Papierkorb, Verwaltung."""
 
+import asyncio
 import json
 import tempfile
+import threading
+import time
+import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
+import anyio
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
+from starlette.websockets import WebSocketDisconnect
 
 from werkbank.config import Settings
 from werkbank.core.app_settings import set_setting
 from werkbank.core.deps import STEP_UP_HEADER
-from werkbank.core.models import UserSession
+from werkbank.core.models import AuditLog, UserSession
 from werkbank.core.sessions import SESSION_COOKIE, hash_token, now_utc
 from werkbank.main import create_app
+from werkbank.modules.doku import collab
+from werkbank.modules.doku.access import DokuAccess, lock_space
 from werkbank.modules.doku.content import (
     ContentError,
     clean_content,
@@ -660,3 +671,250 @@ def test_page_and_space_icons(db: Session, space: int) -> None:
     assert updated.json()["icon"] == "🖥️"
     assert lea.get(f"{BASE}/tree").json()[0]["icon"] == "🖥️"
     assert admin.put(f"{ADMIN}/spaces/{space}", json={**body, "icon": "IT"}).status_code == 422
+
+
+# --- Verschieben und Rechte -------------------------------------------------------------------
+
+
+LIVE = "wss://testserver/api/doku/live"
+
+
+def _ends_with(ws: Any, seconds: float = 3.0) -> int | None:
+    """Womit der Server die offene Seite trennt; None, wenn sie verbunden bleibt."""
+    codes: list[int] = []
+
+    def wait() -> None:
+        try:
+            while True:
+                ws.receive_bytes()
+        except WebSocketDisconnect as closed:
+            codes.append(closed.code)
+        except anyio.ClosedResourceError:
+            # Der Test ist mit der Verbindung fertig
+            pass
+
+    thread = threading.Thread(target=wait, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    return codes[0] if codes else None
+
+
+@pytest.mark.db
+def test_move_applies_rights_to_open_pages(db: Session, space: int) -> None:
+    ina = client_for("Ina Beispiel")
+    closed = new_page(ina, space, "Nur wenige")
+    ina.put(
+        f"{BASE}/pages/{closed['id']}/rights",
+        json={"own_rights": True, "entries": [member("Max Muster", "none")]},
+    )
+    page = new_page(ina, space, "Ablauf")
+    child = new_page(ina, space, "Einzelheiten", page["id"])
+    other = new_page(ina, space, "Anderes")
+    with client_for("Max Muster") as max_:
+        # Nur umsortiert: Rechte bleiben, offene Seiten bleiben verbunden
+        with max_.websocket_connect(f"{LIVE}/{child['id']}") as ws:
+            move = {"parent_id": None, "before_id": closed["id"]}
+            assert ina.post(f"{BASE}/pages/{page['id']}/move", json=move).status_code == 200
+            assert _ends_with(ws, 0.5) is None
+        with (
+            max_.websocket_connect(f"{LIVE}/{child['id']}") as ws,
+            max_.websocket_connect(f"{LIVE}/{other['id']}") as untouched,
+        ):
+            move = {"parent_id": closed["id"]}
+            assert ina.post(f"{BASE}/pages/{page['id']}/move", json=move).status_code == 200
+            assert _ends_with(ws) == 4001
+            assert _ends_with(untouched, 0.5) is None
+        assert max_.get(f"{BASE}/pages/{child['id']}").status_code == 404
+        with max_.websocket_connect(f"{LIVE}/{child['id']}") as ws:
+            assert _ends_with(ws) == 4403
+    details = [
+        entry.details
+        for entry in db.scalars(
+            select(AuditLog)
+            .where(AuditLog.action == "seite_verschoben", AuditLog.object_id == page["id"])
+            .order_by(AuditLog.id)
+        )
+    ]
+    # Umsortieren steht nicht im Protokoll, ein Wechsel der Rechte schon
+    assert details == [
+        {"rechte_vorher": "arbeitsbereich", "rechte_nachher": closed["id"], "seiten": 2}
+    ]
+    # Der Weg zur Seite nennt keine Titel von Seiten, die die Person nicht sieht
+    ina.put(
+        f"{BASE}/pages/{child['id']}/rights",
+        json={"own_rights": True, "entries": [member("Max Muster", "read")]},
+    )
+    seen = client_for("Max Muster").get(f"{BASE}/pages/{child['id']}").json()
+    assert seen["path"] == []
+
+
+def _together(*calls: Callable[[], Any]) -> list[Any]:
+    with ThreadPoolExecutor(len(calls)) as pool:
+        return [task.result() for task in [pool.submit(call) for call in calls]]
+
+
+def _move(client: TestClient, page: str, parent: str) -> Any:
+    return client.post(f"{BASE}/pages/{page}/move", json={"parent_id": parent})
+
+
+def _closed_for_max(ina: TestClient, space_id: int) -> str:
+    page = new_page(ina, space_id, "Nur wenige")
+    ina.put(
+        f"{BASE}/pages/{page['id']}/rights",
+        json={"own_rights": True, "entries": [member("Max Muster", "none")]},
+    )
+    return str(page["id"])
+
+
+@pytest.mark.db
+def test_moves_at_the_same_time_make_no_circle(db: Session, space: int) -> None:
+    first, second = client_for("Ina Beispiel"), client_for("Ina Beispiel")
+    closed = _closed_for_max(first, space)
+    for _ in range(12):
+        a, b = (new_page(first, space, title, closed)["id"] for title in ("A", "B"))
+        answers = _together(
+            partial(_move, first, a, b),
+            partial(_move, second, b, a),
+        )
+        assert sorted(answer.status_code for answer in answers) == [200, 409]
+
+
+@pytest.mark.db
+def test_moves_at_the_same_time_reach_open_pages(db: Session, space: int) -> None:
+    first, second = client_for("Ina Beispiel"), client_for("Ina Beispiel")
+    closed = _closed_for_max(first, space)
+    with client_for("Max Muster") as max_:
+        for _ in range(4):
+            page, target = (new_page(first, space, title)["id"] for title in ("P", "Q"))
+            with max_.websocket_connect(f"{LIVE}/{page}") as ws:
+                answers = _together(
+                    partial(_move, first, page, target),
+                    partial(_move, second, target, closed),
+                )
+                assert [answer.status_code for answer in answers] == [200, 200]
+                assert max_.get(f"{BASE}/pages/{page}").status_code == 404
+                assert _ends_with(ws) == 4001
+
+
+@pytest.mark.db
+def test_move_while_the_target_is_deleted(db: Session, space: int) -> None:
+    first, second = client_for("Ina Beispiel"), client_for("Ina Beispiel")
+    for _ in range(12):
+        page, target = (new_page(first, space, title)["id"] for title in ("P", "Q"))
+        moved, deleted = _together(
+            partial(_move, first, page, target),
+            partial(second.delete, f"{BASE}/pages/{target}"),
+        )
+        assert deleted.status_code == 200
+        # Entweder wandert die Seite mit in den Papierkorb, oder sie bleibt, wo sie war
+        assert moved.status_code in (200, 404)
+        still_there = first.get(f"{BASE}/pages/{page}").status_code == 200
+        assert still_there == (moved.status_code == 404)
+
+
+@pytest.mark.db
+def test_joining_during_a_move_checks_rights_again(
+    db: Session, space: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ina = client_for("Ina Beispiel")
+    closed = _closed_for_max(ina, space)
+    page = new_page(ina, space, "Ablauf")["id"]
+    original = collab._room
+
+    async def move_first(page_id: uuid.UUID) -> collab.Room | None:
+        # Die Rechte sind schon geprüft, die Person ist aber noch nicht in der offenen Seite
+        await anyio.to_thread.run_sync(
+            lambda: ina.post(f"{BASE}/pages/{page}/move", json={"parent_id": closed})
+        )
+        return await original(page_id)
+
+    monkeypatch.setattr(collab, "_room", move_first)
+    with client_for("Max Muster") as max_, max_.websocket_connect(f"{LIVE}/{page}") as ws:
+        with pytest.raises(WebSocketDisconnect) as refused:
+            ws.receive_bytes()
+        assert refused.value.code == 4403
+
+
+@pytest.mark.db
+def test_older_damage_in_the_tree(db: Session, space: int) -> None:
+    """Kreise und Seiten unter Gelöschtem aus älteren Versionen: kein Hängen, kein Verlust."""
+    ina = client_for("Ina Beispiel")
+    a, b = (new_page(ina, space, title)["id"] for title in ("A", "B"))
+    db.execute(update(DokuPage).where(DokuPage.id == a).values(parent_id=b))
+    db.execute(update(DokuPage).where(DokuPage.id == b).values(parent_id=a))
+    db.commit()
+    assert ina.post(f"{BASE}/pages/{a}/move", json={"parent_id": None}).status_code == 200
+    assert ina.post(f"{BASE}/pages/{a}/move", json={"parent_id": b}).status_code == 409
+
+    gone, left = (new_page(ina, space, title)["id"] for title in ("Weg", "Bleibt"))
+    assert ina.delete(f"{BASE}/pages/{gone}").status_code == 200
+    db.execute(update(DokuPage).where(DokuPage.id == left).values(parent_id=gone))
+    db.commit()
+    assert (
+        client_for("Ada Admin", ["Doku.Admin"]).delete(f"{ADMIN}/trash/{gone}").status_code == 200
+    )
+    assert ina.get(f"{BASE}/pages/{left}").status_code == 200
+
+
+@pytest.mark.db
+def test_waiting_changes_use_current_rights(
+    db: Session, space: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rechte, die während des Wartens auf eine andere Änderung wegfallen, gelten schon."""
+    max_ = client_for("Max Muster")
+    page = new_page(max_, space, "Ablauf")["id"]
+    original = lock_space
+
+    def after_removal(session: Session, access: DokuAccess, space_id: int) -> DokuAccess:
+        db.execute(delete(DokuSpaceMember).where(DokuSpaceMember.oid == oid_of("Max Muster")))
+        db.commit()
+        return original(session, access, space_id)
+
+    monkeypatch.setattr("werkbank.modules.doku.api.lock_space", after_removal)
+    calls: dict[str, Callable[[], Any]] = {
+        "move": lambda: max_.post(f"{BASE}/pages/{page}/move", json={"parent_id": None}),
+        "rights": lambda: max_.put(
+            f"{BASE}/pages/{page}/rights",
+            json={"own_rights": True, "entries": [member("Max Muster", "edit")]},
+        ),
+        "delete": lambda: max_.delete(f"{BASE}/pages/{page}"),
+        "create": lambda: max_.post(f"{BASE}/pages", json={"space_id": space, "title": "Neu"}),
+    }
+    db.execute(delete(DokuSpaceMember).where(DokuSpaceMember.oid == oid_of("Max Muster")))
+    for name, call in calls.items():
+        db.add(
+            DokuSpaceMember(
+                space_id=space, oid=oid_of("Max Muster"), name="Max Muster", role="edit"
+            )
+        )
+        db.commit()
+        assert call().status_code == 404, name
+
+
+@pytest.mark.db
+def test_joining_while_the_page_is_saved(
+    db: Session, space: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Wer beim Trennen schon wieder beitritt, bekommt den gespeicherten Stand."""
+    page = uuid.UUID(new_page(client_for("Ina Beispiel"), space, "Ablauf")["id"])
+    original = collab._save
+
+    def slowly(*args: Any) -> Any:
+        time.sleep(0.3)
+        return original(*args)
+
+    monkeypatch.setattr(collab, "_save", slowly)
+
+    async def run() -> str:
+        room = await collab._room(page)
+        assert room is not None
+        room.doc = json_to_doc(doc("Letzte Eingabe"))
+        room.dirty = True
+        closing = asyncio.create_task(collab._close_room(room, 4001, persist=True))
+        await asyncio.sleep(0.05)
+        again = await collab._room(page)
+        await closing
+        assert again is not None and again is not room
+        return json.dumps(doc_to_json(again.doc))
+
+    assert "Letzte Eingabe" in asyncio.run(run())
