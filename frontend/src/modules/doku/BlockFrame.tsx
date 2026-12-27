@@ -46,16 +46,8 @@ export function BlockFrame({
   );
 }
 
-/** Knöpfe im Kopf beim Bearbeiten: einstellen und entfernen (mit Bestätigung). */
-export function BlockTools({
-  name,
-  onSettings,
-  onRemove,
-}: {
-  name: string;
-  onSettings?: () => void;
-  onRemove: () => void;
-}) {
+/** Baustein entfernen, mit Bestätigung; der Dialog gehört neben den Knopf. */
+export function useRemoveBlock(name: string, onRemove: () => void): [() => void, ReactNode] {
   const [ask, dialog] = useConfirm();
   const remove = () =>
     ask(
@@ -66,6 +58,20 @@ export function BlockTools({
       },
       onRemove,
     );
+  return [remove, dialog];
+}
+
+/** Knöpfe im Kopf beim Bearbeiten: einstellen und entfernen (mit Bestätigung). */
+export function BlockTools({
+  name,
+  onSettings,
+  onRemove,
+}: {
+  name: string;
+  onSettings?: () => void;
+  onRemove: () => void;
+}) {
+  const [remove, dialog] = useRemoveBlock(name, onRemove);
   return (
     <div className="doku-frame-tools">
       {onSettings && (

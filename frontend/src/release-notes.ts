@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.368.0",
+    date: "2026-12-27",
+    summary: "Bilder in der Dokumentation lassen sich einfacher vergrößern und verkleinern.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Beim Schreiben liegt nichts mehr auf den Bildern. Knöpfe und Punkte zum Ziehen erscheinen erst, wenn du ein Bild anklickst.",
+          "Über dem gewählten Bild wählst du „Klein“, „Mittel“ oder „Volle Breite“, änderst Beschreibung und Bildunterschrift oder entfernst das Bild.",
+          "Größer und kleiner ziehst du es an den beiden Punkten rechts. Hilfslinien zeigen dabei die drei Größen.",
+          "Ein Klick in den Text oder Esc blendet alles wieder aus.",
+        ],
+        images: [
+          {
+            file: "0.368.0-bild-vorher.webp",
+            label: "Vorher",
+            alt: "Bild in einer Anleitung beim Bearbeiten: Oben rechts auf dem Bild liegen zwei Knöpfe, unten rechts ein blauer Balken",
+          },
+          {
+            file: "0.368.0-bild-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Bild, angeklickt: blauer Rahmen mit Punkten an den rechten Ecken, darüber eine Leiste mit Klein, Mittel, Volle Breite, Ändern und Entfernen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.365.1",
     date: "2026-12-27",
     summary: "Wiederhergestellte Seiten behalten ihre Rechte, das Speichern ist robuster.",

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.368.0] – 2026-12-27
+
+### Geändert
+
+- **Dokumentation, Bilder:** Beim Bearbeiten liegt nichts mehr dauerhaft auf dem Bild. Gewählt zeigt es Rahmen, Punkte an den rechten Ecken und eine Leiste mit „Klein“, „Mittel“, „Volle Breite“, „Ändern“ und „Entfernen“ (`doku/ImageBar.tsx`, `doku/ImageResize.tsx`). Tab führt vom Bild in die Leiste, Esc zurück in den Text.
+
 ## [0.365.1] – 2026-12-27
 
 ### Sicherheit
