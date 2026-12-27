@@ -183,6 +183,19 @@ def space_pages(db: Session, space_id: int) -> list[DokuPage]:
     )
 
 
+def lock_space(db: Session, access: DokuAccess, space_id: int) -> DokuAccess:
+    """Änderungen am Seitenbaum und an Rechten eines Arbeitsbereichs laufen nacheinander.
+
+    Sonst prüfen zwei gleichzeitige Anfragen jeweils den alten Stand: Seiten könnten im Kreis
+    hängen, oder eine offene Seite bliebe mit alten Rechten verbunden. Alles, was vorher geladen
+    wurde, gilt danach als veraltet; zurück kommen die Rechte der Person auf dem neuen Stand,
+    denn sie können sich beim Warten geändert haben. Gilt bis zum Ende der Transaktion.
+    """
+    db.execute(select(DokuSpace.id).where(DokuSpace.id == space_id).with_for_update(key_share=True))
+    db.expire_all()
+    return load_access(db, access.user)
+
+
 def page_role(db: Session, access: DokuAccess, page: DokuPage) -> str:
     return RightsResolver(db, access, space_pages(db, page.space_id)).role(page)
 

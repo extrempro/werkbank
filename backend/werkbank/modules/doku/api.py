@@ -19,11 +19,12 @@ from werkbank.modules.doku.access import (
     RightsResolver,
     can_edit,
     forbidden,
+    lock_space,
     not_found,
     space_pages,
     visible_page,
 )
-from werkbank.modules.doku.collab import reset_page, reset_space
+from werkbank.modules.doku.collab import reset_page, reset_pages, reset_space
 from werkbank.modules.doku.content import (
     TITLE_MAX,
     ContentError,
@@ -326,11 +327,17 @@ def _my_spaces(db: Session, access: DokuAccess) -> list[DokuSpace]:
     )
 
 
-def _path(db: Session, page: DokuPage) -> list[Crumb]:
+def _path(db: Session, page: DokuPage, resolver: RightsResolver) -> list[Crumb]:
+    """Weg zur Seite; endet wie im Seitenbaum unter einer Seite, die die Person nicht sieht."""
     crumbs: list[Crumb] = []
     seen = {page.id}
     current = db.get(DokuPage, page.parent_id) if page.parent_id else None
-    while current is not None and current.id not in seen and len(crumbs) < 50:
+    while (
+        current is not None
+        and current.id not in seen
+        and len(crumbs) < 50
+        and LEVEL[resolver.role(current)] >= LEVEL[ROLE_READ]
+    ):
         seen.add(current.id)
         crumbs.append(Crumb(id=current.id, title=current.title, icon=current.icon))
         current = db.get(DokuPage, current.parent_id) if current.parent_id else None
@@ -349,7 +356,7 @@ def _page_out(db: Session, access: DokuAccess, page: DokuPage, role: str) -> Pag
         space_id=page.space_id,
         space=space.name,
         parent_id=page.parent_id,
-        path=_path(db, page),
+        path=_path(db, page, resolver),
         title=page.title,
         icon=page.icon,
         space_icon=space.icon,
@@ -394,6 +401,15 @@ def _writable(page: DokuPage) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Die Seite ist gesperrt ({page.locked_by_name or 'unbekannt'}).",
         )
+
+
+def _rights_sources(
+    db: Session, access: DokuAccess, pages: list[DokuPage]
+) -> dict[uuid.UUID, uuid.UUID | None]:
+    """Je Seite, von welcher Seite ihre Rechte kommen; None: vom Arbeitsbereich."""
+    resolver = RightsResolver(db, access, space_pages(db, pages[0].space_id))
+    sources = {page.id: resolver.rights_source(page) for page in pages}
+    return {page_id: source.id if source else None for page_id, source in sources.items()}
 
 
 # --- Lesen --------------------------------------------------------------------------------
@@ -497,6 +513,9 @@ def create_page(body: PageIn, access: AccessDep, db: DbDep) -> PageOut:
     space = db.get(DokuSpace, body.space_id)
     if space is None or space.id not in access.space_ids:
         raise not_found("Arbeitsbereich")
+    access = lock_space(db, access, space.id)
+    if space.id not in access.space_ids:
+        raise not_found("Arbeitsbereich")
     if body.parent_id is not None:
         parent, _ = visible_page(db, access, body.parent_id, write=True)
         if parent.space_id != space.id:
@@ -583,9 +602,17 @@ def set_icon(page_id: PageId, body: IconIn, access: AccessDep, db: DbDep) -> Pag
 
 @router.post("/pages/{page_id}/move")
 def move_page(page_id: PageId, body: MoveIn, access: AccessDep, db: DbDep) -> PageOut:
-    """Seite unter eine andere Seite (oder nach oben) im selben Arbeitsbereich schieben."""
+    """Seite unter eine andere Seite (oder nach oben) im selben Arbeitsbereich schieben.
+
+    Gelten am neuen Platz andere eigene Rechte, trennt der Server die offenen Seiten: Sie laden
+    mit den neuen Rechten, wer keinen Zugriff mehr hat, verliert die Seite sofort.
+    """
+    page, _ = visible_page(db, access, page_id, write=True)
+    access = lock_space(db, access, page.space_id)
     page, role = visible_page(db, access, page_id, write=True)
     _writable(page)
+    moved = subtree(db, page)
+    before = _rights_sources(db, access, moved)
     if body.parent_id is not None:
         parent, _ = visible_page(db, access, body.parent_id, write=True)
         if parent.space_id != page.space_id:
@@ -608,7 +635,23 @@ def move_page(page_id: PageId, body: MoveIn, access: AccessDep, db: DbDep) -> Pa
     for position, entry in enumerate(siblings, start=1):
         entry.position = position
     page.parent_id = body.parent_id
+    db.flush()
+    after = _rights_sources(db, access, moved)
+    changed = [entry_id for entry_id, source in after.items() if source != before[entry_id]]
+    if changed:
+        _audit(
+            db,
+            access,
+            "seite_verschoben",
+            str(page.id),
+            {
+                "rechte_vorher": str(before[page.id] or "arbeitsbereich"),
+                "rechte_nachher": str(after[page.id] or "arbeitsbereich"),
+                "seiten": len(changed),
+            },
+        )
     db.commit()
+    reset_pages(changed, persist=True)
     db.refresh(page)
     return _page_out(db, access, page, role)
 
@@ -617,13 +660,14 @@ def move_page(page_id: PageId, body: MoveIn, access: AccessDep, db: DbDep) -> Pa
 def delete_page(page_id: PageId, access: AccessDep, db: DbDep) -> dict[str, bool]:
     """In den Papierkorb, mit allen Unterseiten (30 Tage wiederherstellbar)."""
     page, _ = visible_page(db, access, page_id, write=True)
+    access = lock_space(db, access, page.space_id)
+    page, _ = visible_page(db, access, page_id, write=True)
     _writable(page)
     ids = [entry.id for entry in subtree(db, page)]
     count = trash(db, page, access.name, access.oid)
     _audit(db, access, "seite_geloescht", str(page.id), {"seiten": count})
     db.commit()
-    for entry_id in ids:
-        reset_page(entry_id, persist=False)
+    reset_pages(ids, persist=False)
     return {"ok": True}
 
 
@@ -789,6 +833,8 @@ def save_rights(page_id: PageId, body: PageRightsIn, access: AccessDep, db: DbDe
     sieht die Seite danach nicht mehr.
     """
     page, _ = visible_page(db, access, page_id, write=True)
+    access = lock_space(db, access, page.space_id)
+    page, _ = visible_page(db, access, page_id, write=True)
     db.query(DokuPageRight).filter(DokuPageRight.page_id == page.id).delete()
     page.own_rights = body.own_rights
     if body.own_rights:
@@ -834,6 +880,7 @@ def save_members(
     settings: SettingsDep,
 ) -> list[PersonRight]:
     """Personen im Arbeitsbereich: für Verwalten im Arbeitsbereich und für Doku.Admin."""
+    access = lock_space(db, access, space_id)
     space = db.get(DokuSpace, space_id)
     if space is None:
         raise not_found("Arbeitsbereich")

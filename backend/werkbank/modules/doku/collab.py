@@ -61,6 +61,8 @@ PEERS_MAX = 50
 CLOSE_RELOAD = 4001
 CLOSE_FORBIDDEN = 4403
 CLOSE_TOO_BIG = 4413
+# So lange wartet der Server beim Trennen auf einen Browser
+CLOSE_SECONDS = 2.0
 
 
 @dataclass(eq=False)
@@ -72,6 +74,8 @@ class Peer:
     oid: str = ""
     # Kennungen der Browser-Fenster dieser Verbindung (Anwesenheit) mit letztem Zähler
     clients: dict[int, int] = field(default_factory=dict)
+    # Erst wahr, wenn die Rechte nach dem Beitritt noch einmal geprüft sind; vorher kein Inhalt
+    ready: bool = False
 
 
 @dataclass(eq=False)
@@ -87,6 +91,9 @@ class Room:
     dirty: bool = False
     save_task: asyncio.Task[None] | None = None
     closed: bool = False
+    saving: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Gesetzt, sobald der geschlossene Raum gespeichert ist; erst dann darf die Seite neu laden
+    done: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 class Rooms:
@@ -245,19 +252,21 @@ async def _send(peer: Peer, data: bytes) -> None:
 
 async def _broadcast(room: Room, data: bytes, skip: Peer | None = None) -> None:
     for peer in list(room.peers):
-        if peer is not skip:
+        if peer is not skip and peer.ready:
             await _send(peer, data)
 
 
 async def _persist(room: Room) -> None:
-    if not room.dirty:
-        return
-    room.dirty = False
-    editors = list(room.editors)
-    room.editors.clear()
-    state = doc_state(room.doc)
-    content = doc_to_json(room.doc)
-    result = await anyio.to_thread.run_sync(_save, room.page_id, state, content, editors)
+    # Nacheinander: Beim Schließen ist ein schon laufendes Speichern so auch wirklich fertig
+    async with room.saving:
+        if not room.dirty:
+            return
+        room.dirty = False
+        editors = list(room.editors)
+        room.editors.clear()
+        state = doc_state(room.doc)
+        content = doc_to_json(room.doc)
+        result = await anyio.to_thread.run_sync(_save, room.page_id, state, content, editors)
     if result != "ok":
         await _close_room(room, CLOSE_RELOAD, persist=False)
 
@@ -274,24 +283,36 @@ def _schedule_save(room: Room) -> None:
 
 
 async def _close_room(room: Room, code: int, *, persist: bool) -> None:
-    async with ROOMS.lock:
-        if ROOMS.rooms.get(room.page_id) is room:
-            del ROOMS.rooms[room.page_id]
     if room.closed:
         return
     room.closed = True
     if room.save_task is not None:
         room.save_task.cancel()
         room.save_task = None
-    if persist:
-        await _persist(room)
-    for peer in list(room.peers):
-        with contextlib.suppress(Exception):
-            await peer.ws.close(code)
-    room.peers.clear()
+    try:
+        if persist:
+            await _persist(room)
+    finally:
+        # Erst nach dem Speichern austragen: Wer schon wieder beitritt, lüde sonst den alten Stand
+        # und überschriebe damit die letzten Eingaben
+        if ROOMS.rooms.get(room.page_id) is room:
+            del ROOMS.rooms[room.page_id]
+        room.done.set()
+        # Auch nach einem Fehler beim Speichern trennen: Sonst bliebe ein entzogener Zugriff offen
+        peers = list(room.peers)
+        room.peers.clear()
+        await asyncio.gather(*(_disconnect(peer, code) for peer in peers))
+
+
+async def _disconnect(peer: Peer, code: int) -> None:
+    """Trennen; wer nichts mehr abnimmt, hält die anderen nicht auf."""
+    with contextlib.suppress(Exception):
+        await asyncio.wait_for(peer.ws.close(code), CLOSE_SECONDS)
 
 
 async def _room(page_id: uuid.UUID) -> Room | None:
+    while (leaving := ROOMS.rooms.get(page_id)) is not None and leaving.closed:
+        await leaving.done.wait()
     async with ROOMS.lock:
         room = ROOMS.rooms.get(page_id)
         if room is not None:
@@ -389,6 +410,15 @@ async def live(websocket: WebSocket, page_id: uuid.UUID) -> None:
     peer = Peer(ws=websocket, name=entry.name, can_write=entry.can_write, oid=entry.oid)
     room.peers.append(peer)
     try:
+        # Zwischen Prüfung und Beitritt können sich Rechte geändert haben; das Trennen der offenen
+        # Seiten hätte diese Verbindung dann noch nicht erfasst
+        now = await anyio.to_thread.run_sync(
+            _check, settings, websocket.cookies.get(SESSION_COOKIE), page_id
+        )
+        if room.closed or now is None or now.can_write != peer.can_write:
+            await websocket.close(CLOSE_FORBIDDEN if now is None else CLOSE_RELOAD)
+            return
+        peer.ready = True
         await _send(peer, create_sync_message(room.doc))
         if room.awareness:
             await _send(
@@ -429,19 +459,28 @@ async def live(websocket: WebSocket, page_id: uuid.UUID) -> None:
 def reset_page(page_id: uuid.UUID, *, persist: bool, timeout: float = 10.0) -> None:
     """Alle Verbindungen einer Seite trennen (sie laden neu). `persist`: offene Änderungen
     vorher speichern (z. B. beim Sperren); sonst verwerfen (z. B. beim Wiederherstellen)."""
+    reset_pages([page_id], persist=persist, timeout=timeout)
+
+
+def reset_pages(page_ids: list[uuid.UUID], *, persist: bool, timeout: float = 10.0) -> None:
+    """Wie `reset_page` für mehrere Seiten, gleichzeitig: Keine wartet auf eine andere."""
     loop = ROOMS.loop
-    room = ROOMS.rooms.get(page_id)
-    if loop is None or room is None or loop.is_closed():
+    rooms = [room for page_id in page_ids if (room := ROOMS.rooms.get(page_id)) is not None]
+    if loop is None or not rooms or loop.is_closed():
         return
-    future = asyncio.run_coroutine_threadsafe(
-        _close_room(room, CLOSE_RELOAD, persist=persist), loop
-    )
+
+    async def close_all() -> None:
+        await asyncio.gather(
+            *(_close_room(room, CLOSE_RELOAD, persist=persist) for room in rooms),
+            return_exceptions=True,
+        )
+
+    future = asyncio.run_coroutine_threadsafe(close_all(), loop)
     with contextlib.suppress(Exception):
         future.result(timeout)
 
 
 def reset_space(space_id: int) -> None:
     """Alle offenen Seiten eines Arbeitsbereichs trennen (Rechte oder Archiv geändert)."""
-    for room in list(ROOMS.rooms.values()):
-        if room.space_id == space_id:
-            reset_page(room.page_id, persist=True)
+    rooms = list(ROOMS.rooms.values())
+    reset_pages([room.page_id for room in rooms if room.space_id == space_id], persist=True)
