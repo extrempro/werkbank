@@ -1489,7 +1489,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Bereiche pflegt die Stufe „System-Admin“ im IT-Monitoring unter Zabbix › Bereiche.",
+                  "Bereiche pflegt die Stufe „Verwalten“ im IT-Monitoring unter Zabbix › Bereiche.",
                   "Lege einen Bereich an, gib ihm einen Namen und wähle die Hostgruppen oder „Alle Hostgruppen“. Statt einzelner Hostgruppen kannst du auch Präfixe eintragen, mehrere und gemischt mit einzelnen Hostgruppen: Dann gehören alle Hostgruppen dazu, deren Name so beginnt, auch künftige. Groß- und Kleinschreibung zählt nicht; unter dem Feld siehst du, welche Hostgruppen das Präfix heute trifft.",
                   "Füge Freigaben für Profile oder Personen hinzu, jeweils „Lesen“, „Nur Berichte“ oder „Pflegen“ und auf Wunsch „Andere Bereiche einsehen“.",
                   "Schalte bei Bedarf die Benachrichtigungen ein und wähle die Mindest-Schwere. Gemeldet wird nur, was danach neu beginnt.",
@@ -1497,11 +1497,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Hast du in einem Bereich „Pflegen“, steht in der Übersicht unter der Auswahl „Bereich … pflegen“. Dort ergänzt oder entfernst du Hostgruppen und Präfixe und speicherst nach einer Rückfrage. Neu dazukommen darf nur, was zu keinem anderen Bereich gehört; Hostgruppen anderer Bereiche stehen gar nicht erst zur Wahl, sonst nennt die Werkbank den Grund. Name, Freigaben, Benachrichtigung und Löschen bleiben beim System-Admin, ebenso Bereiche mit „Alle Hostgruppen“.",
+                text: "Hast du in einem Bereich „Pflegen“, steht in der Übersicht unter der Auswahl „Bereich … pflegen“. Dort ergänzt oder entfernst du Hostgruppen und Präfixe und speicherst nach einer Rückfrage. Neu dazukommen darf nur, was zu keinem anderen Bereich gehört; Hostgruppen anderer Bereiche stehen gar nicht erst zur Wahl, sonst nennt die Werkbank den Grund. Name, Freigaben, Benachrichtigung und Löschen bleiben bei der Stufe „Verwalten“, ebenso Bereiche mit „Alle Hostgruppen“.",
               },
               {
                 kind: "hint",
-                text: "Hostgruppen ohne Bereich sieht nur der System-Admin; dazu erscheint bei ihm eine Aufgabe. Beim Update auf diese Version gibt es einen Bereich „Alle Hostgruppen“ mit den bisherigen Rechten, damit niemand etwas verliert.",
+                text: "Hostgruppen ohne Bereich sieht nur, wer im IT-Monitoring „Verwalten“ hat; dort erscheint dazu eine Aufgabe. Beim Update auf diese Version gibt es einen Bereich „Alle Hostgruppen“ mit den bisherigen Rechten, damit niemand etwas verliert.",
               },
             ],
             links: [{ to: "/monitoring/zabbix/bereiche", label: "Zu den Bereichen" }],
@@ -1534,7 +1534,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Den Bereich sieht, wer unter Verwaltung › Berechtigungen für IT-Monitoring „Lesen“ hat; das gilt auch für die Admin-Gruppe. Die Seite „Zabbix“ in der Verwaltung sieht nur die Admin-Gruppe. Mit „Nur Berichte“ sieht man nur die Berichte. Die Werkbank übernimmt keine Quittierungs-Kommentare und keine Benutzernamen aus Zabbix.",
+                text: "Den Bereich sieht, wer unter Verwaltung › Berechtigungen für IT-Monitoring „Nutzen“ hat; das gilt auch für die Admin-Gruppe. Die Seite „Zabbix“ in der Verwaltung sieht nur die Admin-Gruppe. Mit „Nur Berichte“ sieht man nur die Berichte. Die Werkbank übernimmt keine Quittierungs-Kommentare und keine Benutzernamen aus Zabbix.",
               },
               {
                 kind: "list",
@@ -1966,7 +1966,7 @@ export const AREAS: readonly Area[] = [
                   "Rechts siehst du alle Angaben zum gewählten Peer: DNS-Name, Anmeldung bis, Land der Verbindung, ob er ein Routing-Peer ist, Gruppen und an welchen der letzten 7 Tage er verbunden war.",
                   "Mit Zugriff auf den IT-Bestand steht dort ein Gerät mit gleichem Hostnamen. Das ist nur ein Hinweis, keine feste Zuordnung.",
                   "„In NetBird öffnen“ führt zum Gerät in NetBird.",
-                  "Die Liste ist personenbezogen. Sie sieht nur, wer „NetBird: Lesen“ hat; den Excel-Export gibt es nur für System-Admins.",
+                  "Die Liste ist personenbezogen. Sie sieht nur, wer unter Berechtigungen „NetBird: Nutzen“ hat; den Excel-Export gibt es nur für Mitglieder der Admin-Gruppe, die in NetBird alle Peers sehen.",
                 ],
               },
             ],
@@ -2048,7 +2048,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Bestätigen kann nur, wer im Bereich der Änderung „Bestätigen“ hat (ohne Bereiche: die Stufe „System-Admin“), auch eigene Änderungen. Du kannst einen Kommentar dazuschreiben oder mit „Alle offenen bestätigen“ alle auf einmal bestätigen. Person, Zeitpunkt und Kommentar lassen sich danach nicht mehr ändern. Offene Änderungen bleiben als Hinweis auf der Übersicht und in der Glocke, bis sie bestätigt sind.",
+                text: "Bestätigen kann nur, wer im Bereich der Änderung „Bestätigen“ hat (ohne Bereiche: die Stufe „Verwalten“), auch eigene Änderungen. Du kannst einen Kommentar dazuschreiben oder mit „Alle offenen bestätigen“ alle auf einmal bestätigen. Person, Zeitpunkt und Kommentar lassen sich danach nicht mehr ändern. Offene Änderungen bleiben als Hinweis auf der Übersicht und in der Glocke, bis sie bestätigt sind.",
               },
             ],
             links: [{ to: "/monitoring/netbird/gruppen", label: "Zu Gruppen & Policies" }],
@@ -2069,24 +2069,24 @@ export const AREAS: readonly Area[] = [
                   "Zu einem Bereich gehören auch die Netze, deren Routing-Peer im Bereich liegt, die Dienste mit einem Ziel im Bereich und die Richtlinien, deren Quelle oder Ziel eine Gruppe des Bereichs ist. Bei solchen Richtlinien siehst du den Namen der Gruppe auf der anderen Seite.",
                   "„Lesen“ zeigt alles im Bereich. „Bestätigen“ erlaubt zusätzlich, Änderungen an Gruppen und Policies des Bereichs zu bestätigen; nur du bekommst dann die Meldungen dazu.",
                   "Mit „Andere Bereiche einsehen“ stehen in der Auswahl auch die Bereiche der anderen Teams, nur lesend. Peers siehst du dort nur mit Namen, ohne Person und Verlauf.",
-                  "Server-Komponenten, Setup-Keys, der Verlauf der verbundenen Peers und „Jetzt abrufen“ gehören keinem Bereich. Sie sieht nur die Stufe „System-Admin“.",
+                  "Server-Komponenten, Setup-Keys, der Verlauf der verbundenen Peers und „Jetzt abrufen“ gehören keinem Bereich. Sie sieht nur, wer in NetBird alles sieht: mit der Stufe „Verwalten“ oder mit einer Freigabe für „Alle Gruppen“, und solange es keine Bereiche gibt, alle mit „Nutzen“. „Jetzt abrufen“ braucht dazu die Admin-Gruppe.",
                 ],
               },
               {
                 kind: "steps",
                 items: [
-                  "Bereiche pflegt die Stufe „System-Admin“ unter NetBird › Bereiche.",
+                  "Bereiche pflegt die Stufe „Verwalten“ unter NetBird › Bereiche.",
                   "Lege einen Bereich an, gib ihm einen Namen und wähle die Gruppen oder „Alle Gruppen“. Statt einzelner Gruppen kannst du auch Präfixe eintragen, mehrere und gemischt mit einzelnen Gruppen: Dann gehören alle Gruppen dazu, deren Name so beginnt, auch künftige. Groß- und Kleinschreibung zählt nicht; unter dem Feld siehst du, welche Gruppen das Präfix heute trifft. Unter „Policies“ trägst du genauso Präfixe für die Namen von Policies ein: Diese Policies gehören zum Bereich und werden überwacht, auch wenn sie keine Gruppe des Bereichs nutzen.",
                   "Füge Freigaben für Profile oder Personen hinzu, jeweils „Lesen“ oder „Bestätigen“ und auf Wunsch „Andere Bereiche einsehen“.",
                 ],
               },
               {
                 kind: "text",
-                text: "Hast du in einem Bereich „Bestätigen“, pflegst du seine Gruppen und Präfixe selbst: Oben auf den Seiten von NetBird steht unter der Auswahl „Bereich … pflegen“. Dort ergänzt oder entfernst du Gruppen, Präfixe für Gruppen und Präfixe für Policies und speicherst nach einer Rückfrage. Neu dazukommen darf nur, was zu keinem anderen Bereich gehört; sonst nennt die Werkbank den Grund. Gruppen anderer Bereiche stehen gar nicht erst zur Wahl. Name, Freigaben und Löschen bleiben bei der Stufe „System-Admin“, ebenso Bereiche mit „Alle Gruppen“.",
+                text: "Hast du in einem Bereich „Bestätigen“, pflegst du seine Gruppen und Präfixe selbst: Oben auf den Seiten von NetBird steht unter der Auswahl „Bereich … pflegen“. Dort ergänzt oder entfernst du Gruppen, Präfixe für Gruppen und Präfixe für Policies und speicherst nach einer Rückfrage. Neu dazukommen darf nur, was zu keinem anderen Bereich gehört; sonst nennt die Werkbank den Grund. Gruppen anderer Bereiche stehen gar nicht erst zur Wahl. Name, Freigaben und Löschen bleiben bei der Stufe „Verwalten“, ebenso Bereiche mit „Alle Gruppen“.",
               },
               {
                 kind: "hint",
-                text: "Die Gruppen der Bereiche, einzeln gewählt oder über Präfixe, überwacht die Werkbank zugleich unter Gruppen & Policies auf Änderungen. „Alle Gruppen“ macht nichts zusätzlich überwacht. Gruppen ohne Bereich sieht nur der System-Admin; dazu erscheint bei ihm eine Aufgabe. Die früheren Präfixe für Gruppen aus der Verwaltung stehen nach dem Update im Bereich „Überwachte Gruppen“, den nur System-Admins sehen, bis du ihn umbenennst, aufteilst oder Freigaben ergänzt.",
+                text: "Die Gruppen der Bereiche, einzeln gewählt oder über Präfixe, überwacht die Werkbank zugleich unter Gruppen & Policies auf Änderungen. „Alle Gruppen“ macht nichts zusätzlich überwacht. Gruppen ohne Bereich sieht nur, wer in NetBird „Verwalten“ hat; dort erscheint dazu eine Aufgabe. Die früheren Präfixe für Gruppen aus der Verwaltung stehen nach dem Update im Bereich „Überwachte Gruppen“, den nur die Stufe „Verwalten“ sieht, bis du ihn umbenennst, aufteilst oder Freigaben ergänzt.",
               },
             ],
             links: [{ to: "/monitoring/netbird/bereiche", label: "Zu den Bereichen" }],
@@ -2106,12 +2106,12 @@ export const AREAS: readonly Area[] = [
                   "Trag unter „Server-Gruppen“ die Gruppen ein, in denen Server stehen. Dann prüft die Werkbank, ob Richtlinien ohne Posture Check auf sie zugreifen.",
                   "Unter „Überwachung von Gruppen und Policies“ siehst du, was überwacht wird (Gruppen und Policies kommen aus NetBird › Bereiche), prüfst die Treffer mit „Vorschau der Treffer“ und legst fest, was die Glocke meldet, wie lange Änderungen aufbewahrt werden und wann an offene Änderungen erinnert wird. „Ablauf der Anmeldung von Peers melden“ ist zuerst aus: Der Hinweis steht dann nur bei den Peers und kommt nicht in die Glocke, per Mail oder Push. Wer bestätigen darf, legst du unter NetBird › Bereiche mit „Bestätigen“ fest.",
                   "Für die Kachel CrowdSec legst du einen eigenen Bouncer-Schlüssel an (z. B. „cscli bouncers add werkbank“) und trägst ihn mit der Adresse der Local API unter „CrowdSec“ ein. Dienste, die bewusst ohne CrowdSec laufen, trägst du unter „Bewusst ohne CrowdSec“ ein.",
-                  "Gib unter Berechtigungen „NetBird: Lesen“ an, wer den Bereich sehen soll. Die Admin-Gruppe bekommt das nicht automatisch, weil die Peer-Liste personenbezogen ist.",
+                  "Gib unter Berechtigungen „NetBird: Nutzen“ an, wer den Bereich sehen soll. Die Admin-Gruppe bekommt das nicht automatisch, weil die Peer-Liste personenbezogen ist.",
                 ],
               },
               {
                 kind: "text",
-                text: "„Jetzt abrufen“ und den Excel-Export gibt es nur für System-Admins, die zusätzlich „NetBird: Lesen“ haben. Lässt sich NetBird dreimal hintereinander nicht abrufen, meldet die Glocke das den Admins. Neue Hinweise meldet die Glocke allen mit „NetBird: Lesen“, den Ablauf der Anmeldung nur, wenn du ihn eingeschaltet hast; trifft ein Hinweis nicht mehr zu, gilt seine Meldung als gelesen.",
+                text: "„Jetzt abrufen“ und den Excel-Export gibt es nur für Mitglieder der Admin-Gruppe, die in NetBird alle Peers sehen. Lässt sich NetBird dreimal hintereinander nicht abrufen, meldet die Glocke das den Admins. Neue Hinweise meldet die Glocke allen, die den betroffenen Bereich sehen, solange es keine Bereiche gibt allen mit „NetBird: Nutzen“, den Ablauf der Anmeldung nur, wenn du ihn eingeschaltet hast; trifft ein Hinweis nicht mehr zu, gilt seine Meldung als gelesen.",
               },
             ],
             links: [{ to: "/verwaltung/netbird", label: "Zur Verwaltung › NetBird" }],
@@ -5175,7 +5175,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter jeder Auswahl steht, was die gewählte Stufe darf; „Stufen im Überblick“ zeigt alle Stufen des Bereichs. Höhere Stufen schließen die niedrigeren ein. Die Stufen im Einzelnen:",
+                text: "Neben jeder Auswahl steht, was die gewählte Stufe darf. Gilt sie nur für einen Teil, nennt ein Hinweis das, zum Beispiel „Sieht nur freigegebene Bereiche“, mit dem Weg zur Freigabe; „Stufen im Überblick“ zeigt alle Stufen des Bereichs. Höhere Stufen schließen die niedrigeren ein. Die Stufen im Einzelnen:",
               },
               {
                 kind: "list",
@@ -5188,9 +5188,9 @@ export const AREAS: readonly Area[] = [
                   "Gerätezuordnung – Nutzen: Du scannst neue Windows-Geräte per QR-Code, schickst sie zur Freigabe oder verwirfst sie. Freigeben kannst du mit einem verbundenen Admin-Konto.",
                   "IT-Projekte – Lesen: Du siehst Projekte, in denen du Mitglied bist, und offene Projekte. Was du darin tun darfst, regeln die Rechte im Projekt. Bearbeiten: Zusätzlich legst du neue Projekte an und leitest sie. In offenen Projekten arbeitest du mit. Verwalten: Du siehst und verwaltest alle Projekte, auch die nur für Mitglieder.",
                   "IT-Budget – Lesen: Du siehst Budget, Posten, Verträge und Rechnungen, änderst aber nichts, zum Beispiel für Geschäftsführung oder Controlling. Bearbeiten: Zusätzlich pflegst du Konten, Budgetposten, Verträge, Partner und Rechnungen. Buchen darfst du nicht. Verwalten: Zusätzlich buchst du Rechnungen, legst Partner zusammen und legst die Einstellungen des Budgets fest.",
-                  "IT-Monitoring – Je Bereich: Du siehst in Zabbix nur die Monitoring-Bereiche, die unter Zabbix › Bereiche für dich freigegeben sind. Solange es keine Bereiche gibt, siehst du alles. System-Admin: Du siehst alle Hosts, pflegst die Monitoring-Bereiche und ordnest Geräte dem IT-Bestand zu.",
+                  "IT-Monitoring – Nutzen: Du siehst in Zabbix nur die Monitoring-Bereiche, die unter Zabbix › Bereiche für dich freigegeben sind. Solange es keine Bereiche gibt, siehst du alles. Verwalten: Du siehst alle Hosts, pflegst die Monitoring-Bereiche und ordnest Geräte dem IT-Bestand zu.",
                   "FortiGate – Lesen: Du siehst Policies, Adressen und Dienste der Firewalls mit ihren Befunden. Bearbeiten: Zusätzlich rufst du die Firewalls neu ab.",
-                  "NetBird – Je Bereich: Du siehst Peers, Netze, Dienste und Richtlinien nur in den NetBird-Bereichen, die für dich freigegeben sind; dort bestätigst du Änderungen, wenn der Bereich es erlaubt. Solange es keine Bereiche gibt, siehst du alles. System-Admin: Du siehst alles in NetBird, bestätigst alle Änderungen und pflegst die NetBird-Bereiche.",
+                  "NetBird – Nutzen: Du siehst Peers, Netze, Dienste und Richtlinien nur in den NetBird-Bereichen, die für dich freigegeben sind; dort bestätigst du Änderungen, wenn der Bereich es erlaubt. Solange es keine Bereiche gibt, siehst du alles. Verwalten: Du siehst alles in NetBird, bestätigst alle Änderungen und pflegst die NetBird-Bereiche.",
                   "M365-Einstellungen – Lesen: Du siehst die M365-Einstellungen mit Verlauf und Änderungen sowie die Tenant- Übersicht, bewertest aber nichts. Prüfen: Zusätzlich bewertest du Änderungen, pflegst Beschreibungen und Begründungen und setzt Soll-Werte.",
                   "M365-Lizenzen – Lesen: Du siehst die Lizenzverwaltung und gekaufte Lizenzen, änderst aber nichts. Verwalten: Du änderst und importierst die Lizenzverwaltung und siehst im Tenant Benutzer, Dienststatus und Nutzung, ohne Zertifikate und Secrets.",
                   "M365-Nachrichtencenter – Lesen: Du siehst Neuerungen aus dem Nachrichtencenter mit Bewertung und Notizen, ohne Aufgaben und Benachrichtigungen. Bearbeiten: Zusätzlich bewertest du Neuerungen, pflegst Steckbrief und Rollout und schließt sie ab. Neue Einträge erscheinen bei dir als Aufgabe.",

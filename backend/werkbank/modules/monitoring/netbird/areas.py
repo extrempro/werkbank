@@ -11,7 +11,7 @@ dem eine seiner Gruppen liegt. Daraus folgen die übrigen Objekte:
 - Änderungen an Gruppen und Richtlinien des Bereichs, Ereignisse zu seinen Objekten
 
 Freigaben an Personen oder Berechtigungsprofile: „lesen“ oder „bestaetigen“, dazu „others“:
-andere Bereiche einsehen (nur lesend, Peers nur mit Namen). Die Stufe „System-Admin“
+andere Bereiche einsehen (nur lesend, Peers nur mit Namen). Die Stufe „Verwalten“
 (`NetBird.Admin`) sieht und bestätigt alles und pflegt die Bereiche.
 
 Solange es keinen einzigen Bereich gibt (neue Installation), gelten die Rollen wie vor den
@@ -92,7 +92,7 @@ class Access:
 
     @property
     def everything(self) -> bool:
-        """Sicht auf alle Peers (System-Admin oder noch keine Bereiche)."""
+        """Sicht auf alle Peers (Stufe „Verwalten“ oder noch keine Bereiche)."""
         return self.admin or self.legacy
 
     def confirm_areas(self) -> list[int]:
@@ -409,7 +409,7 @@ def _users_of(db: Session, grants: Iterable[NbAreaGrant]) -> set[uuid.UUID]:
 
 
 def admins(db: Session) -> set[uuid.UUID]:
-    """Personen mit der Stufe System-Admin in NetBird."""
+    """Personen mit der Stufe „Verwalten“ in NetBird."""
     return {
         row.id
         for row in db.execute(select(User.id, User.last_roles))

@@ -21,7 +21,7 @@ const ZABBIX_SCOPE: AreaScopeConfig = {
   object: { one: "Host", many: "Hosts" },
   prefixPlaceholder: "z. B. Team-",
   whoMaintains:
-    "Du pflegst keinen Bereich. Den Umfang pflegt, wer im Bereich „Pflegen“ hat, oder der System-Admin des Monitorings.",
+    "Du pflegst keinen Bereich. Den Umfang pflegt, wer im Bereich „Pflegen“ hat, oder im IT-Monitoring die Stufe „Verwalten“.",
   canMaintain: (area) => area.maintain === true,
   fetchMe: fetchMyAreas,
   fetchScope: (id) => fetchZbxScope(id).then(adapt),
