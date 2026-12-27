@@ -48,7 +48,7 @@ const FORTIGATE_READER = "FortiGate.Reader";
 const NETBIRD_READER = "NetBird.Reader";
 const NETBIRD_ADMIN = "NetBird.Admin";
 const PROJECT_ROLES = ["Projekte.Reader", "Projekte.Editor", "Projekte.Admin"];
-const INVENTORY_ROLES = ["Bestand.Reader", "Bestand.Editor"];
+export const INVENTORY_ROLES = ["Bestand.Reader", "Bestand.Editor"];
 const SOFTWARE_ROLES = ["Software.Reader", "Software.Manager"];
 export const NETZ_ROLES = ["Netz.Reader", "Netz.Editor", "Netz.Admin"];
 export const RACK_ROLES = ["Racks.Reader", "Racks.Editor", "Racks.Admin"];
@@ -273,6 +273,12 @@ function inventoryAdminItems(roles: readonly string[]): NavItem[] {
 
 /** Gruppen im IT-Bestand für Geräte, Software, Stellen und Orte. */
 function inventoryGroups(roles: readonly string[], personItems: NavItem[]): NavGroup[] {
+  // Standorte brauchen Bestand und Racks: ein eigener Punkt ganz oben, für alle an derselben Stelle
+  const locationsItem: NavItem = {
+    path: INVENTORY_LOCATIONS_PATH,
+    label: "Standorte",
+    icon: "standort",
+  };
   // Software hat eigene Rechte: Wer nur sie hat, sieht im IT-Bestand nur die Software.
   const softwareItem: NavItem[] = hasAny(roles, SOFTWARE_ROLES)
     ? [{ path: SOFTWARE_PATH, label: "Software", icon: "software" }]
@@ -284,14 +290,17 @@ function inventoryGroups(roles: readonly string[], personItems: NavItem[]): NavG
     icon: "benutzer",
   };
   if (!hasAny(roles, INVENTORY_ROLES)) {
-    return softwareItem.length > 0
-      ? [
-          {
-            title: "Geräte & Software",
-            items: [...softwareItem, responsibilityItem, ...personItems],
-          },
-        ]
-      : [];
+    const groups: NavGroup[] = [];
+    if (hasAny(roles, RACK_ROLES)) {
+      groups.push({ title: null, items: [locationsItem] });
+    }
+    if (softwareItem.length > 0) {
+      groups.push({
+        title: "Geräte & Software",
+        items: [...softwareItem, responsibilityItem, ...personItems],
+      });
+    }
+    return groups;
   }
   return [
     {
@@ -300,6 +309,7 @@ function inventoryGroups(roles: readonly string[], personItems: NavItem[]): NavG
         { path: INVENTORY_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" },
         ...personItems,
         { path: INVENTORY_STATISTICS_PATH, label: "Statistik", icon: "statistik" },
+        locationsItem,
       ],
     },
     {
@@ -319,11 +329,10 @@ function inventoryGroups(roles: readonly string[], personItems: NavItem[]): NavG
       ],
     },
     {
-      title: "Stellen & Orte",
+      title: "Stellen & Arbeitsplätze",
       items: [
         { path: INVENTORY_POSITIONS_PATH, label: "Stellen", icon: "stellen" },
         { path: INVENTORY_WORKPLACES_PATH, label: "Arbeitsplätze", icon: "arbeitsplatz" },
-        { path: INVENTORY_LOCATIONS_PATH, label: "Standorte", icon: "standort" },
       ],
     },
   ];

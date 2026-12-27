@@ -8,9 +8,19 @@ import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
-import { RACK_ROLES } from "../../navigation";
+import { INVENTORY_ROLES, RACK_ROLES } from "../../navigation";
 import { navigate } from "../../router";
-import { roomPath } from "../racks/api";
+import {
+  fetchOpenFloor,
+  fetchOpenLocations,
+  fetchRacks,
+  FROM_LOCATIONS,
+  roomPath,
+  type Rack,
+} from "../racks/api";
+import { heText } from "../racks/layout";
+import { geraete } from "../racks/parts";
+import { RoomKey } from "./RoomKey";
 import { RoomList } from "./RoomList";
 import { PlanEditor } from "./PlanEditor";
 import { planSpots, PlanView } from "./PlanView";
@@ -45,15 +55,20 @@ import {
   workplacePath,
   type Floor,
   type FloorBrief,
+  type FloorHit,
   type FloorSpot,
   type LocationLevel,
   type Locations,
   type PlanRotation,
   type Room,
   ROOM_KIND_OPTIONS,
+  ROOM_SHOW_OPTIONS,
+  roomFits,
   roomKindText,
+  showRooms,
   type RoomBody,
   type RoomKind,
+  type RoomShow,
 } from "./api";
 import { Feedback } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
@@ -69,6 +84,17 @@ const ROTATION_LABELS: Record<PlanRotation, string> = {
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
+
+const rooms = (count: number, show: RoomShow) =>
+  show === "technik"
+    ? plural(count, "Technikraum", "Technikräume")
+    : plural(count, "Raum", "Räume");
+
+/** Art und Nutzung in einer Zeile; ohne Art „Büro & übrige“, wenn sonst nichts bekannt ist. */
+const roomLine = (room: Room, stock: boolean) =>
+  [roomKindText(room.kind) || (stock ? "" : "Büro & übrige"), room.description]
+    .filter(Boolean)
+    .join(" · ");
 
 /** Baum ein- oder ausgeblendet (in diesem Browser gemerkt). */
 const TREE_KEY = "werkbank-standortbaum";
@@ -180,10 +206,14 @@ interface LevelInfo {
   childKind: "standort" | "abschnitt" | "etage";
 }
 
+const countRooms = (floors: FloorBrief[]) =>
+  floors.reduce((sum, floor) => sum + floor.rooms.length, 0);
+
 /** Angaben zu einer gewählten Stadt, einem Standort oder Abschnitt aus dem Baum. */
 export function levelInfo(
   tree: Locations,
   node: { level: LocationLevel; id: number },
+  show: RoomShow = "alle",
 ): LevelInfo | null {
   for (const city of tree.cities) {
     const cityCrumb = { label: city.name, href: levelPath("stadt", city.id) };
@@ -196,7 +226,10 @@ export function levelInfo(
         children: city.sites.map((site) => ({
           id: site.id,
           name: site.name,
-          count: plural(site.sections.length, "Gebäudeabschnitt", "Gebäudeabschnitte"),
+          count: [
+            plural(site.sections.length, "Gebäudeabschnitt", "Gebäudeabschnitte"),
+            rooms(countRooms(site.sections.flatMap((section) => section.floors)), show),
+          ].join(" · "),
           href: levelPath("standort", site.id),
         })),
       };
@@ -212,7 +245,10 @@ export function levelInfo(
           children: site.sections.map((section) => ({
             id: section.id,
             name: section.name,
-            count: plural(section.floors.length, "Etage", "Etagen"),
+            count: [
+              plural(section.floors.length, "Etage", "Etagen"),
+              rooms(countRooms(section.floors), show),
+            ].join(" · "),
             href: levelPath("abschnitt", section.id),
           })),
         };
@@ -227,9 +263,9 @@ export function levelInfo(
             children: section.floors.map((floor) => ({
               id: floor.id,
               name: floor.name,
-              count: floor.has_plan
-                ? plural(floor.rooms.length, "Raum", "Räume")
-                : "ohne Grundriss",
+              count: [rooms(floor.rooms.length, show), floor.has_plan ? "" : "ohne Grundriss"]
+                .filter(Boolean)
+                .join(" · "),
               href: locationPath(floor.id),
             })),
           };
@@ -275,7 +311,7 @@ interface Figures {
 }
 
 function floorFigures(floor: FloorBrief): Figures {
-  return { rooms: floor.rooms.length, free: floor.workplaces_free, noPlan: !floor.has_plan };
+  return { rooms: floor.rooms.length, free: floor.workplaces_free ?? 0, noPlan: !floor.has_plan };
 }
 
 function sumFigures(floors: FloorBrief[]): Figures {
@@ -283,17 +319,17 @@ function sumFigures(floors: FloorBrief[]): Figures {
     (sum, floor) => ({
       floors: (sum.floors ?? 0) + 1,
       rooms: sum.rooms + floor.rooms.length,
-      free: sum.free + floor.workplaces_free,
+      free: sum.free + (floor.workplaces_free ?? 0),
     }),
     { floors: 0, rooms: 0, free: 0 } as Figures,
   );
 }
 
-function figuresText(figures: Figures): string {
+function figuresText(figures: Figures, show: RoomShow): string {
   return [
     figures.sites !== undefined ? plural(figures.sites, "Standort", "Standorte") : "",
     figures.floors !== undefined ? plural(figures.floors, "Etage", "Etagen") : "",
-    plural(figures.rooms, "Raum", "Räume"),
+    rooms(figures.rooms, show),
     figures.free > 0 ? plural(figures.free, "freier Platz", "freie Plätze") : "",
     figures.noPlan ? "ohne Grundriss" : "",
   ]
@@ -319,12 +355,14 @@ function LocationTree({
   floor,
   node,
   view,
+  show,
   collapsed,
 }: {
   tree: Locations;
   floor: Floor | null;
   node: { level: LocationLevel; id: number } | null;
   view: TreeView;
+  show: RoomShow;
   /** Nach „Alles einklappen“: der Weg zur jetzigen Auswahl ist nicht mehr von selbst offen. */
   collapsed: boolean;
 }) {
@@ -375,7 +413,7 @@ function LocationTree({
     current: boolean;
     hasChildren: boolean;
   }) => {
-    const text = figuresText(figures);
+    const text = figuresText(figures, show);
     return (
       <div className={`lt-row lt-${level}`}>
         {hasChildren ? (
@@ -691,21 +729,67 @@ function RenameDelete({
   );
 }
 
+/** Technik oder Büros zeigen; gilt für Grundriss, Liste und die Zahlen im Baum. */
+function ShowRooms({ show, onShow }: { show: RoomShow; onShow: (show: RoomShow) => void }) {
+  return (
+    <div className="room-show">
+      <Segmented<RoomShow>
+        label="Räume zeigen"
+        info={<InfoTip term="bestand.raeume_zeigen" />}
+        value={show}
+        options={ROOM_SHOW_OPTIONS}
+        onChange={onShow}
+      />
+    </div>
+  );
+}
+
+/** Racks im gewählten Technikraum; ohne geladene Liste bleibt der Link zum Raum. */
+function RoomRacks({ room, racks }: { room: Room; racks: Rack[] | null }) {
+  return (
+    <>
+      {racks?.length === 0 && <p className="small">In diesem Raum steht noch kein Rack.</p>}
+      {racks && racks.length > 0 && (
+        <ul className="room-racks">
+          {racks.map((rack) => (
+            <li key={rack.id}>
+              <Link to={roomPath(room.id, { rack: rack.id, from: FROM_LOCATIONS })}>
+                {rack.name}
+              </Link>
+              <span className="small">
+                {heText(rack.used)} von {rack.units} HE belegt, {geraete(rack.devices)}
+                {rack.area && ` · Bereich ${rack.area.name}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p>
+        <Link to={roomPath(room.id, { from: FROM_LOCATIONS })}>Racks in diesem Raum</Link>
+      </p>
+    </>
+  );
+}
+
 /** Gewählte Stadt, Standort oder Abschnitt: was darunter liegt, Umbenennen, Löschen, Neu. */
 function LevelPanel({
   tree,
   node,
+  show,
+  onShow,
   canEdit,
   onTree,
   onFloor,
 }: {
   tree: Locations;
   node: { level: LocationLevel; id: number };
+  show: RoomShow;
+  onShow: (show: RoomShow) => void;
   canEdit: boolean;
   onTree: (next: Locations) => void;
   onFloor: (next: Floor) => void;
 }) {
-  const info = levelInfo(tree, node);
+  const info = levelInfo(tree, node, show);
   if (!info) {
     return <p className="panel panel-empty">Diesen Eintrag gibt es nicht mehr.</p>;
   }
@@ -720,6 +804,7 @@ function LevelPanel({
         </div>
       </div>
       <div className="detail-body">
+        <ShowRooms show={show} onShow={onShow} />
         {info.children.length === 0 ? (
           <p className="small">
             Noch kein {info.childLabel === "Etage" ? "Eintrag" : info.childLabel} darunter.
@@ -769,7 +854,9 @@ function RoomPanel({
   rotation,
   workplaces,
   canEdit,
+  stock,
   showRacks,
+  racks,
   onBack,
   onSave,
   onDelete,
@@ -779,8 +866,11 @@ function RoomPanel({
   rotation: PlanRotation;
   workplaces: FloorSpot[];
   canEdit: boolean;
-  /** Recht „Racks & Kabel“: Link zu den Racks im Raum */
+  /** Recht „IT-Bestand“: Arbeitsplätze, Personen und Geräte sind bekannt */
+  stock: boolean;
+  /** Recht „Racks & Kabel“: Racks im Raum zeigen */
   showRacks: boolean;
+  racks: Rack[] | null;
   onBack: () => void;
   onSave: (body: RoomBody) => Promise<unknown>;
   onDelete: () => Promise<unknown>;
@@ -829,23 +919,22 @@ function RoomPanel({
         Alle Räume
       </button>
       <h3 id="raum-titel">Raum {room.name}</h3>
-      {(room.kind || room.description) && (
-        <p className="room-description">
-          {[roomKindText(room.kind), room.description].filter(Boolean).join(" · ")}
+      {roomLine(room, stock) && <p className="room-description">{roomLine(room, stock)}</p>}
+      {room.kind && showRacks && <RoomRacks room={room} racks={racks} />}
+      {!stock && !room.kind && (
+        <p className="small">
+          Nutzung, Arbeitsplätze, Personen und Geräte sieht nur, wer „IT-Bestand“ lesen darf.
         </p>
       )}
-      {room.kind && showRacks && (
-        <p>
-          <Link to={roomPath(room.id)}>Racks in diesem Raum</Link>
+      {stock && (
+        <p className="small">
+          {room.hardware === 0 ? "keine Hardware" : plural(room.hardware, "Gerät", "Geräte")}
+          {" · "}
+          {workplaces.length === 0
+            ? "kein Arbeitsplatz mit Platz im Grundriss"
+            : plural(workplaces.length, "Arbeitsplatz", "Arbeitsplätze")}
         </p>
       )}
-      <p className="small">
-        {room.hardware === 0 ? "keine Hardware" : plural(room.hardware, "Gerät", "Geräte")}
-        {" · "}
-        {workplaces.length === 0
-          ? "kein Arbeitsplatz mit Platz im Grundriss"
-          : plural(workplaces.length, "Arbeitsplatz", "Arbeitsplätze")}
-      </p>
       {workplaces.length > 0 && (
         <ul className="room-places">
           {workplaces.map((spot) => (
@@ -958,12 +1047,30 @@ function RoomPanel({
           </div>
         </form>
       ) : (
-        <p className="small">
-          Lage: {room.x} % von links, {room.y} % von oben, {room.w} × {room.h} %.
-        </p>
+        stock && (
+          <p className="small">
+            Lage: {room.x} % von links, {room.y} % von oben, {room.w} × {room.h} %.
+          </p>
+        )
       )}
     </section>
   );
+}
+
+/** Treffer der Suche unter den Racks: führt zum Raum im Grundriss. */
+function rackHits(racks: Rack[], query: string): FloorHit[] {
+  const needle = query.trim().toLocaleLowerCase("de");
+  return !needle
+    ? []
+    : racks
+        .filter((rack) => rack.name.toLocaleLowerCase("de").includes(needle))
+        .slice(0, 6)
+        .map(({ name, room }) => ({
+          kind: "Rack",
+          name,
+          path: `${room.name}, ${room.site} › ${room.section} › ${room.floor}`,
+          href: locationPath(room.floor_id, room.id),
+        }));
 }
 
 /** IT-Bestand › Standorte: links der Baum, rechts genau das, was gewählt ist. */
@@ -980,7 +1087,12 @@ export function LocationsPage({
   roles: readonly string[];
 }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
+  // Andere Abteilungen lesen Standorte über „Racks & Kabel“, dann ohne alles aus dem Bestand
+  const stock = INVENTORY_ROLES.some((role) => roles.includes(role));
+  const showRacks = RACK_ROLES.some((role) => roles.includes(role));
   const [tree, setTree] = useState<Locations | null>(null);
+  const [racks, setRacks] = useState<Rack[] | null>(null);
+  const [show, setShow] = useState<RoomShow>("alle");
   const [floor, setFloor] = useState<Floor | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -1001,7 +1113,7 @@ export function LocationsPage({
 
   useEffect(() => {
     let active = true;
-    fetchLocations().then(
+    (stock ? fetchLocations() : fetchOpenLocations()).then(
       (result) => {
         if (!active) {
           return;
@@ -1026,14 +1138,29 @@ export function LocationsPage({
     return () => {
       active = false;
     };
-  }, [floorId, nodeKey]);
+  }, [floorId, nodeKey, stock]);
+
+  useEffect(() => {
+    if (!showRacks) {
+      return;
+    }
+    let active = true;
+    // Nur Beiwerk: Ohne die Liste fehlen Zahlen und Treffer, der Link zum Raum bleibt
+    fetchRacks().then(
+      (result) => active && setRacks(result.racks),
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [showRacks]);
 
   useEffect(() => {
     if (floorId === null) {
       return;
     }
     let active = true;
-    fetchFloor(floorId).then(
+    (stock ? fetchFloor(floorId) : fetchOpenFloor(floorId)).then(
       (result) => active && setFloor(result),
       (error: unknown) =>
         active && setFailed(errorText(error, "Die Etage konnte nicht geladen werden.")),
@@ -1041,7 +1168,7 @@ export function LocationsPage({
     return () => {
       active = false;
     };
-  }, [floorId]);
+  }, [floorId, stock]);
 
   // Gewählten Standort merken, damit die Seite beim nächsten Mal dort öffnet
   useEffect(() => {
@@ -1056,11 +1183,29 @@ export function LocationsPage({
 
   const shownFloor = floor && floor.id === floorId ? floor : null;
   const room = shownFloor?.rooms.find((entry) => entry.id === roomId) ?? null;
-  const hits = tree ? searchLocations(tree, query) : [];
+  const hits = tree ? [...rackHits(racks ?? [], query), ...searchLocations(tree, query)] : [];
+  const shownTree = tree && showRooms(tree, show);
+  // Bildausschnitt der Auswahl; der gewählte Raum passt immer dazu (siehe pickShow)
+  const visible = shownFloor && {
+    ...shownFloor,
+    rooms: shownFloor.rooms.filter((entry) => roomFits(entry, show) || entry.id === roomId),
+    workplaces: show === "technik" ? [] : shownFloor.workplaces,
+  };
+  const rackCounts = racks && new Map<number, number>();
+  racks?.forEach((rack) => rackCounts?.set(rack.room.id, (rackCounts.get(rack.room.id) ?? 0) + 1));
+
+  const pickShow = (next: RoomShow) => {
+    setShow(next);
+    if (shownFloor && room && !roomFits(room, next)) {
+      navigate(locationPath(shownFloor.id));
+    }
+  };
 
   const refreshTree = () => fetchLocations().then(setTree);
   const open = (href: string) => {
     setQuery("");
+    // Ein Treffer darf nicht an der Auswahl „Räume zeigen“ hängen bleiben
+    setShow("alle");
     setMobileTree(false);
     navigate(href);
   };
@@ -1171,6 +1316,7 @@ export function LocationsPage({
         <h1>Standorte</h1>
         <p className="page-sub">
           Städte, Standorte, Gebäudeabschnitte und Etagen mit Grundriss und Räumen.
+          {!stock && " Fehlt ein Raum oder stimmt etwas nicht, ändert es die IT."}
         </p>
       </header>
       {!tree && <p role="status">Wird geladen …</p>}
@@ -1188,7 +1334,7 @@ export function LocationsPage({
           </div>
         </section>
       )}
-      {tree && tree.cities.length > 0 && (
+      {tree && shownTree && tree.cities.length > 0 && (
         <div className="loc-wrap">
           <div className={treeHidden ? "loc-layout loc-layout-wide" : "loc-layout"}>
             {selectedLabel && (
@@ -1257,7 +1403,9 @@ export function LocationsPage({
               </div>
               <div className="loc-search">
                 <label htmlFor="standort-suche" className="visually-hidden">
-                  Raum, Etage oder Standort suchen
+                  {showRacks
+                    ? "Raum, Rack, Etage oder Standort suchen"
+                    : "Raum, Etage oder Standort suchen"}
                 </label>
                 <input
                   id="standort-suche"
@@ -1265,14 +1413,16 @@ export function LocationsPage({
                   value={query}
                   maxLength={80}
                   autoComplete="off"
-                  placeholder="Raum, Etage, Standort suchen"
+                  placeholder={
+                    showRacks ? "Raum, Rack, Standort suchen" : "Raum, Etage, Standort suchen"
+                  }
                   onChange={(event) => setQuery(event.target.value)}
                 />
                 {query.trim() && (
                   <ul className="loc-hits" aria-label="Treffer">
                     {hits.length === 0 && <li className="small">Nichts gefunden.</li>}
                     {hits.map((hit) => (
-                      <li key={hit.href}>
+                      <li key={`${hit.kind}-${hit.name}-${hit.href}`}>
                         <button type="button" className="loc-hit" onClick={() => open(hit.href)}>
                           <strong>{hit.name}</strong>
                           <span className="small">
@@ -1287,10 +1437,11 @@ export function LocationsPage({
               </div>
               <LocationTree
                 key={collapses}
-                tree={tree}
+                tree={shownTree}
                 floor={shownFloor}
                 node={node}
                 view={view}
+                show={show}
                 collapsed={collapses > 0}
               />
               {canEdit && (
@@ -1319,15 +1470,17 @@ export function LocationsPage({
               )}
               {node && !shownFloor && (
                 <LevelPanel
-                  tree={tree}
+                  tree={shownTree}
                   node={node}
+                  show={show}
+                  onShow={pickShow}
                   canEdit={canEdit}
                   onTree={setTree}
                   onFloor={applyFloor}
                 />
               )}
               {!node && !shownFloor && floorId !== null && <p role="status">Wird geladen …</p>}
-              {shownFloor && (
+              {shownFloor && visible && (
                 <section className="panel" aria-labelledby="etage-titel">
                   <div className="panel-head">
                     <div>
@@ -1478,67 +1631,94 @@ export function LocationsPage({
                         </button>
                       </div>
                     )}
+                    <ShowRooms show={show} onShow={pickShow} />
                     <div className="plan-area">
                       <div className="plan-with-list">
-                        <div className="plan-main">
-                          {(shownFloor.workplaces.length > 0 || shownFloor.rooms.length > 0) && (
-                            <div className="plan-options">
-                              {shownFloor.rooms.length > 0 && (
-                                <label className="check-label">
-                                  <input
-                                    type="checkbox"
-                                    checked={numbersShown}
-                                    onChange={(event) => {
-                                      setNumbersShown(event.target.checked);
-                                      saveShown(NUMBERS_KEY, event.target.checked);
-                                    }}
-                                  />
-                                  Raumnummern zeigen
-                                </label>
-                              )}
-                              {shownFloor.workplaces.length > 0 && (
-                                <label className="check-label">
-                                  <input
-                                    type="checkbox"
-                                    checked={spotsShown}
-                                    onChange={(event) => {
-                                      setSpotsShown(event.target.checked);
-                                      saveShown(SPOTS_KEY, event.target.checked);
-                                    }}
-                                  />
-                                  Arbeitsplätze zeigen
-                                </label>
-                              )}
-                              {spotsShown && shownFloor.workplaces.length > 0 && (
-                                <span className="small plan-legend">
-                                  <span>
-                                    <span className="plan-dot" aria-hidden="true" /> belegt oder
-                                    Pool
+                        {shownFloor.plan || stock ? (
+                          <div className="plan-main">
+                            {(shownFloor.workplaces.length > 0 || shownFloor.rooms.length > 0) && (
+                              <div className="plan-options">
+                                {shownFloor.rooms.length > 0 && (
+                                  <label className="check-label">
+                                    <input
+                                      type="checkbox"
+                                      checked={numbersShown}
+                                      onChange={(event) => {
+                                        setNumbersShown(event.target.checked);
+                                        saveShown(NUMBERS_KEY, event.target.checked);
+                                      }}
+                                    />
+                                    Raumnummern zeigen
+                                  </label>
+                                )}
+                                {visible.workplaces.length > 0 && (
+                                  <label className="check-label">
+                                    <input
+                                      type="checkbox"
+                                      checked={spotsShown}
+                                      onChange={(event) => {
+                                        setSpotsShown(event.target.checked);
+                                        saveShown(SPOTS_KEY, event.target.checked);
+                                      }}
+                                    />
+                                    Arbeitsplätze zeigen
+                                  </label>
+                                )}
+                                {spotsShown && visible.workplaces.length > 0 && (
+                                  <span className="small plan-legend">
+                                    <span>
+                                      <span className="plan-dot" aria-hidden="true" /> belegt oder
+                                      Pool
+                                    </span>
+                                    <span>
+                                      <span className="plan-dot plan-dot-free" aria-hidden="true" />{" "}
+                                      frei
+                                    </span>
                                   </span>
-                                  <span>
-                                    <span className="plan-dot plan-dot-free" aria-hidden="true" />{" "}
-                                    frei
+                                )}
+                              </div>
+                            )}
+                            <PlanView
+                              floor={visible}
+                              byKind
+                              roomText={
+                                stock
+                                  ? undefined
+                                  : (entry) => roomKindText(entry.kind) || "Büro & übrige"
+                              }
+                              selectedId={room?.id ?? null}
+                              numbers={numbersShown}
+                              spots={!spotsShown ? [] : planSpots(visible)}
+                              label={`Grundriss ${shownFloor.name}`}
+                              onSelect={(entry) =>
+                                navigate(
+                                  locationPath(
+                                    shownFloor.id,
+                                    entry.id === room?.id ? null : entry.id,
+                                  ),
+                                )
+                              }
+                            />
+                            {shownFloor.rooms.length > 0 && (
+                              <p className="small plan-legend plan-kinds">
+                                {show !== "buero" && (
+                                  <span className="plan-kind">
+                                    <RoomKey tech /> Technik, schraffiert
                                   </span>
-                                </span>
-                              )}
-                            </div>
-                          )}
-                          <PlanView
-                            floor={shownFloor}
-                            selectedId={room?.id ?? null}
-                            numbers={numbersShown}
-                            spots={!spotsShown ? [] : planSpots(shownFloor)}
-                            label={`Grundriss ${shownFloor.name}`}
-                            onSelect={(entry) =>
-                              navigate(
-                                locationPath(
-                                  shownFloor.id,
-                                  entry.id === room?.id ? null : entry.id,
-                                ),
-                              )
-                            }
-                          />
-                        </div>
+                                )}
+                                {show !== "technik" && (
+                                  <span className="plan-kind">
+                                    <RoomKey tech={false} /> Büro &amp; übrige
+                                  </span>
+                                )}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="small">
+                            Für diese Etage gibt es keinen Grundriss, deshalb nur die Liste.
+                          </p>
+                        )}
                         {room ? (
                           <RoomPanel
                             key={`${room.id}-${room.x}-${room.y}-${room.w}-${room.h}-${room.name}-${room.kind}-${room.corners?.join() ?? ""}`}
@@ -1549,7 +1729,9 @@ export function LocationsPage({
                             )}
                             canEdit={canEdit}
                             onBack={() => navigate(locationPath(shownFloor.id))}
-                            showRacks={RACK_ROLES.some((role) => roles.includes(role))}
+                            stock={stock}
+                            showRacks={showRacks}
+                            racks={racks?.filter((rack) => rack.room.id === room.id) ?? null}
                             onSave={(body) => updateRoom(room.id, body).then(applyFloor)}
                             onDelete={() =>
                               deleteRoom(room.id).then((next) => {
@@ -1560,11 +1742,15 @@ export function LocationsPage({
                           />
                         ) : (
                           <RoomList
-                            rooms={shownFloor.rooms}
+                            rooms={visible.rooms}
+                            stock={stock}
+                            rackCounts={rackCounts}
                             emptyText={
-                              canEdit
-                                ? "Noch keine Räume. Mit „Räume bearbeiten“ zeichnest du sie im Grundriss ein."
-                                : "Noch keine Räume."
+                              shownFloor.rooms.length > 0
+                                ? "Auf dieser Etage gibt es keinen Raum dieser Art."
+                                : canEdit
+                                  ? "Noch keine Räume. Mit „Räume bearbeiten“ zeichnest du sie im Grundriss ein."
+                                  : "Noch keine Räume."
                             }
                             onOpen={(entry) => navigate(locationPath(shownFloor.id, entry.id))}
                           />
