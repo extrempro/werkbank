@@ -7,7 +7,7 @@ import { navigate, useSearchParam } from "../router";
 import { CATEGORY_LABELS, searchTools } from "../tools";
 
 export const SEARCH_PATH = "/suche";
-const MIN_LENGTH = 2;
+export const MIN_LENGTH = 2;
 /** So viele Treffer je Art stehen zuerst da; der Rest über „Weitere anzeigen“. */
 const SHOWN = 5;
 

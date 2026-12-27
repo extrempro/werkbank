@@ -1,5 +1,6 @@
 """Rolle der Rack-Geräte: Pflege in den Stammdaten, Zuordnung, Import und NetBox."""
 
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -17,6 +18,8 @@ from tests.test_racks import EDITOR, PREFIX, READER, STOCK
 from tests.xlsx_util import sheet_rows
 from werkbank.core.models import AuditLog
 from werkbank.modules.inventory.models import InventoryRackRole
+from werkbank.modules.network.models import NetAreaGrant
+from werkbank.modules.racks.common import lock_racks
 from werkbank.modules.racks.models import RackDevice, RackHistory
 
 pytestmark = pytest.mark.db
@@ -86,6 +89,40 @@ def test_name_is_unique_for_the_import_and_at_the_same_time(nb: NetBox) -> None:
                 )
             )
         assert sorted(codes) == [201, 409, 409, 409]
+
+
+def test_names_that_look_the_same(nb: NetBox, monkeypatch: pytest.MonkeyPatch) -> None:
+    nb.login([*EDITOR, *STOCK])
+    _role(nb, "Kern-Gerät")
+    twins = ["Kern-Gerät\u200b", "Kern-Gera\u0308t", "Kern-Gerät\ufe0f", "Kern-Ger\u034fät"]
+    for url in (URL, "/rollen"):
+        for name in [*twins, "\uff2bern-Gerät"]:
+            nb.send("post", url, {"name": name}, 409)
+        for name in ["\u200b", "\u3164", "\u2800", "\u115f", "-"]:
+            nb.send("post", url, {"name": name}, 422)
+    model = {"name": "SW-1", "kind": "switch", "units": 1}
+    device = nb.device("SW-1", "switch")
+    nb.send("put", f"/geraete/{device}", {**model, "new_role": twins[0]}, 409)
+    nb.send("put", f"/geraete/{device}", {**model, "new_role": "\u3164"}, 422)
+    assert [row["name"] for row in nb.send("get", "/modelle")["roles"]] == ["Kern-Gerät"]
+    # Obergrenze der gemeinsamen Liste
+    monkeypatch.setattr("werkbank.modules.inventory.rack_roles.ROLES_MAX", 1)
+    for url in (URL, "/rollen"):
+        nb.send("post", url, {"name": "Router"}, 409)
+
+
+def test_rights_count_after_waiting_for_the_lock(nb: NetBox) -> None:
+    a, _ = nb.areas()
+    nb.login(READER, "rack-a")
+    core = nb.send("post", "/rollen", {"name": "Core-Switch", "area_id": a})["id"]
+    lock_racks(nb.db)
+    with ThreadPoolExecutor(1) as pool:
+        waiting = pool.submit(nb.client.delete, f"/api/racks/rollen/{core}", headers=HEADERS)
+        time.sleep(0.5)
+        assert not waiting.done()
+        nb.db.execute(delete(NetAreaGrant).where(NetAreaGrant.area_id == a))
+        nb.db.commit()
+        assert waiting.result().status_code == 403
 
 
 def test_only_the_inventory_maintains(nb: NetBox) -> None:

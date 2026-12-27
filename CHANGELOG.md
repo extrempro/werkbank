@@ -10,6 +10,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Rolle für Rack-Geräte:** freiwillige Angabe wie „Core-Switch“, eine Liste für alle Bereiche (`inventory_rack_roles`, `rack_devices.role_id`, Migration 0186). Wer einen Bereich pflegt, legt Rollen unter „Rack-Modelle“ (`/api/racks/rollen`) oder am Gerät an und löscht eigene, unbenutzte; umbenennen mit `Racks.Admin` oder `Bestand.Editor`, auch in den Stammdaten (`/api/inventory/rack-roles`). Am Gerät, in Liste, Mehrfachbearbeitung, Verlauf, globaler Suche, Excel-Export sowie Import und Export; aus NetBox, wenn es die Rolle schon gibt.
 
+## [0.372.0] – 2026-12-27
+
+### Geändert
+
+- **Schnellsuche (Strg+K):** zeigt unter den Seiten die ersten Treffer aus den Inhalten (`useContentHits`), ab zwei Zeichen, nach einer Tipp-Pause und mit höchstens einer Anfrage zugleich. „Alle Treffer anzeigen“ führt zur Seite „Suche“.
+
+### Behoben
+
+- „Standorte“ mit „Racks & Kabel“: Räume sind nach dem gezeigten Namen geordnet, Daten und lange Ziffernfolgen gelten nicht als Raumnummer.
+- Knöpfe mit weißer Schrift auf hellem Grund: „Abbrechen“ in der Schnellsuche, „Alle als gelesen“ bei den Benachrichtigungen, „Löschen“ im Verlauf der IT-Tools. Die Klasse `button-quiet` gibt es nicht mehr.
+
 ## [0.371.0] – 2026-12-27
 
 ### Hinzugefügt

@@ -125,7 +125,7 @@ export function ToolsHistoryPage() {
                   </span>
                   <button
                     type="button"
-                    className="button button-quiet"
+                    className="button button-secondary"
                     title={formatDateTime(entry.created_at)}
                     onClick={() => {
                       deleteHistoryEntry(entry.id).catch(() => undefined);

@@ -753,17 +753,37 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 ## Nachprüfung vom 27.12.2026 (0.374.0: Rolle für Rack-Geräte)
 
-Neu: Rollen für Rack-Geräte in den Stammdaten des IT-Bestands (`/api/inventory/rack-roles`, nur `Bestand.Editor`) und ihre Zuordnung am Gerät, auch in Mehrfachbearbeitung, Import und NetBox-Übernahme (`racks/roles.py`, `racks/devices.py`, `racks/bulk_api.py`, `exchange/racks.py`, `exchange/netbox.py`). Die Rolle ist eine Angabe zum Gerät, kein Zugriffsrecht. Keine neuen Rechte, keine Personendaten. Berührter sicherheitskritischer Pfad: `backend/migrations/versions/0186_rack_rollen.py`, dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine laufende Testinstanz.
+Neu: Rollen für Rack-Geräte in den Stammdaten des IT-Bestands (`/api/inventory/rack-roles`, nur `Bestand.Editor`) und unter „Rack-Modelle“ (`/api/racks/rollen`: anlegen, wer einen Bereich pflegt, auch beim Speichern eines Geräts; löschen nur selbst angelegte ohne Gerät; umbenennen und Rollen anderer löschen nur `Racks.Admin` und `Bestand.Editor`) und ihre Zuordnung am Gerät, auch in Mehrfachbearbeitung, Import und NetBox-Übernahme (`racks/roles.py`, `racks/devices.py`, `racks/bulk_api.py`, `exchange/racks.py`, `exchange/netbox.py`). Die Rolle ist eine Angabe zum Gerät, kein Zugriffsrecht. Keine neue Berechtigungsstufe, keine Personendaten. Neu ist, dass Bereiche die gemeinsame Liste ergänzen. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0186_rack_rollen.py`, `backend/werkbank/main.py` (Endpunkte angemeldet), dazu die Versionsangaben. Zweimal unabhängig geprüft mit echten Anfragen gegen eine laufende Testinstanz: zuerst Stammdaten und Zuordnung (P480–P484), dann die Pflege durch die Bereiche (P485–P489).
 
 | # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
 |---|---|---|---|
 | P480 | Legten mehrere Personen gleichzeitig dieselbe Rolle an, kam 500 statt 409; nur in Groß- und Kleinschreibung verschiedene Namen entstanden doppelt (V15.4). | niedrig | ✅ vor dem Merge behoben: Anfragen laufen nacheinander; `test_name_is_unique_for_the_import_and_at_the_same_time` |
 | P481 | „Straße“ und „STRASSE“ galten beim Anlegen als verschieden, beim Import als gleich. Der Import lehnte dann auch Änderungen an anderen Spalten ab (V2.2). | niedrig | ✅ vor dem Merge behoben: gleicher Vergleich, ohne Spalte „Rolle“ bleibt die bisherige; `test_csv` |
 | P482 | Die Mehrfachaktion „Rolle“ ohne Wert entfernte die Rolle (V2.2). | Info | ✅ vor dem Merge behoben: Entfernen nur ausdrücklich; `test_at_the_device` |
-| P483 | Namen in Stammdaten dürfen unsichtbare Zeichen wie U+200B enthalten, so sehen zwei Namen gleich aus (schon vorher so, alle Listen). | Info | akzeptiert: nur `Bestand.Editor`, Anzeige als Text; eigene Änderung für alle Listen möglich |
+| P483 | Namen in Stammdaten dürfen unsichtbare Zeichen wie U+200B enthalten, so sehen zwei Namen gleich aus (schon vorher so, alle Listen). | Info | für Rollen behoben (P486); übrige Listen akzeptiert: nur `Bestand.Editor`, Anzeige als Text |
 | P484 | Das Protokoll der Mehrfachaktion nennt die Nummer der Rolle, nicht den Namen (schon vorher so bei Bereich und Abteilung). | Info | akzeptiert: Name im Verlauf des Geräts und in den Einträgen `bestand.rackrolle_*` |
+| P485 | Wartete das Löschen einer Rolle auf andere Änderungen, galt eine in dieser Zeit entzogene Freigabe noch (höchstens 5 Sekunden, nur eigene unbenutzte Rollen; V8.3). | niedrig | ✅ vor dem Merge behoben: Rechte werden nach dem Warten neu gelesen; `test_rights_count_after_waiting_for_the_lock` |
+| P486 | Namen aus unsichtbaren Zeichen und gleich aussehende Namen waren möglich, betrifft auch P483 (V2.2). | niedrig | ✅ vor dem Merge behoben: gemeinsame Bereinigung und Vergleich für beide Wege (`inventory/rack_roles.py`); `test_names_that_look_the_same`. Ähnliche Buchstaben anderer Schriften bleiben erlaubt |
+| P487 | Keine Obergrenze für die gemeinsame Liste (V2.4). | Info | ✅ vor dem Merge behoben: höchstens 200 Rollen; Test |
+| P488 | Der Protokolleintrag beim Löschen nannte den Bereich nicht. | Info | ✅ vor dem Merge behoben |
+| P489 | `Bestand.Reader` liest in den Stammdaten Namen und Zahl der Geräte je Rolle auch ohne Recht für Racks. | Info | akzeptiert: Stammdaten zeigen je Eintrag die Nutzung, keine Bereiche und Geräte; in der Spec festgehalten |
 
 **Ohne Fund geprüft:** Pflegen und Zuordnen je Rolle und Bereich (401, 403), auch gemischte Mehrfachaufträge und Import; Suche nur mit Recht für Racks; ungültige Kennungen und Namen; fremder Origin; Löschen gegen Zuordnen (135 Versuche ohne 500 und ohne verwaiste Verweise); HTML und Formeln in Namen; Import mit fehlender Spalte, leerer Zelle und unbekannter Rolle; Vorschau der Übernahme aus NetBox; Migration hoch und runter. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer.
+
+**Zweite Prüfung, ohne Fund:** 13 Konten je Endpunkt; gefälschte und fremde Bereiche; Umwege über Gerät, Bereichswechsel, entzogene Freigabe, gelöschten Bereich, Mehrfachaktion und Import; keine Rolle, wenn das Speichern des Geräts scheitert; gleiche Namen parallel, Löschen gegen Zuordnen, Bereich löschen gegen Anlegen, 500 gemischte Anfragen (kein 5xx); fremder Origin; ohne Anmeldung; HTML in Namen auf allen Seiten. **Nicht geprüft:** Freigaben über Rechteprofile, Übernahme aus NetBox, Zustand ganz ohne Bereiche (dann pflegt `Racks.Editor` alles, auch diese Liste).
+
+## Nachprüfung vom 27.12.2026 (0.372.0: Schnellsuche mit Inhalten, Räume mit „Racks & Kabel“)
+
+Geändert: Die Schnellsuche zeigt Treffer der Schnittstelle `GET /api/search`; keine neuen Endpunkte und Rechte, keine Migration. Berührte sicherheitskritische Pfade: nur Versionsangaben. Zugleich nachgeprüft: Räume in der Suche und unter „Standorte“ mit „Racks & Kabel“ ohne IT-Bestand (0.370.0). Geprüft durch einen unabhängigen Prüfer, der nur die Adresse der laufenden Testinstanz, die Test-Anmeldung, die Vorgabe und den Code kannte.
+
+| # | Geprüft | Stand |
+|---|---|---|
+| P463 | „Standorte“ ordnet Räume nach dem Namen, der gezeigt wird (V8.2). | ✅ `test_locations_without_stock` |
+| P464 | Als Raumnummer gilt nur, was wie eine aussieht; Daten und lange Ziffernfolgen nicht (V8.2). | ✅ `test_open_name_shows_only_the_number` |
+
+**Bewusst so:** Bis zu zwei Buchstaben vor der Nummer bleiben sichtbar („U.02“, „A2.19“), auch wenn jemand dort ein Kürzel einträgt.
+
+**Ohne Fund geprüft:** 36 Suchbegriffe, auch Nummer mit geratener Nutzung, Teilwörter und Platzhalter: Die Suche verrät Nutzung, Beschreibung und Personen eines Büros weder über Treffer noch über Zahl, `more` oder Laufzeit (2.000 Räume); rund 370 lesende Schnittstellen mit elf Rollenkombinationen; 21 Schreibversuche abgelehnt; HTML und Skripte in Titeln erscheinen im Browser als Text; schnelles Tippen löst höchstens eine Anfrage zugleich aus; nach dem Abmelden bleiben keine Treffer. **Nicht geprüft:** Inhalt der Grundriss-Bilder, Import aus NetBox, andere Browser als Chromium.
 
 ## Nachprüfung vom 27.12.2026 (0.371.0: globale Suche in den übrigen Bereichen)
 

@@ -42,6 +42,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplacePurpose,
 )
 from werkbank.modules.inventory.places import RoomPlace, room_place
+from werkbank.modules.inventory.rack_roles import clean_role_name, rack_role_free
 from werkbank.modules.licensing.models import LicQuota
 
 router = APIRouter(prefix="/api/inventory")
@@ -1896,19 +1897,12 @@ def delete_purpose(
 # --- Rollen der Rack-Geräte -------------------------------------------------------------------
 
 
-def rack_role_free(db: Session, name: str, own_id: int | None) -> None:
-    """Verglichen wie beim Einlesen (exchange/tables.py), dort muss der Name eindeutig sein.
-
-    Die Sperre reiht gleichzeitige Anfragen auf, sonst käme derselbe Name zweimal durch.
-    """
-    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("inventar:rackrollen"))))
-    for role_id, other in db.execute(select(InventoryRackRole.id, InventoryRackRole.name)):
-        if role_id != own_id and other.casefold() == name.casefold():
-            raise _conflict("Diesen Namen gibt es schon.")
+class RackRoleIn(NameIn):
+    _role_name = field_validator("name")(clean_role_name)
 
 
 @router.post("/rack-roles", status_code=status.HTTP_201_CREATED)
-def create_rack_role(request: Request, body: NameIn, user: Editor, db: DbDep) -> MasterDataOut:
+def create_rack_role(request: Request, body: RackRoleIn, user: Editor, db: DbDep) -> MasterDataOut:
     rack_role_free(db, body.name, None)
     row = InventoryRackRole(name=body.name)
     db.add(row)
@@ -1920,7 +1914,7 @@ def create_rack_role(request: Request, body: NameIn, user: Editor, db: DbDep) ->
 
 @router.put("/rack-roles/{role_id}")
 def update_rack_role(
-    request: Request, role_id: ObjectId, body: NameIn, user: Editor, db: DbDep
+    request: Request, role_id: ObjectId, body: RackRoleIn, user: Editor, db: DbDep
 ) -> MasterDataOut:
     row = db.get(InventoryRackRole, role_id, with_for_update=True)
     if row is None:

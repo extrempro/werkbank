@@ -197,7 +197,7 @@ function ToolHistory({ tool }: { tool: ToolDefinition }) {
             <span className="small"> · {timeAgo(entry.created_at)}</span>
             <button
               type="button"
-              className="button button-quiet"
+              className="button button-secondary"
               onClick={() => {
                 deleteHistoryEntry(entry.id).catch(() => undefined);
               }}

@@ -16,12 +16,11 @@ from sqlalchemy.orm import Session
 from werkbank.core.deps import DbDep
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
-from werkbank.modules.inventory.api import rack_role_free
 from werkbank.modules.inventory.models import InventoryRackRole
 from werkbank.modules.inventory.personnel_list import KEEP
+from werkbank.modules.inventory.rack_roles import NAME_MAX, clean_role_name, rack_role_free
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.responsible import Ref
-from werkbank.modules.network.service import plain_text
 from werkbank.modules.racks.common import (
     DbId,
     Reader,
@@ -38,7 +37,6 @@ from werkbank.modules.racks.common import (
 from werkbank.modules.racks.models import RackDevice
 
 router = APIRouter(prefix="/api/racks/rollen")
-NAME_MAX = 80
 
 
 def role_names(db: Session) -> dict[int, str]:
@@ -122,20 +120,10 @@ def roles_out(db: Session, user: CurrentUser, access: NetAccess) -> list[RoleOut
     ]
 
 
-def clean_role(value: str) -> str:
-    text = plain_text(value, NAME_MAX)
-    if not text:
-        raise ValueError("Bitte einen Namen für die Rolle eintragen.")
-    return text
-
-
 class RoleIn(BaseModel):
     name: str = Field(min_length=1, max_length=NAME_MAX)
 
-    @field_validator("name")
-    @classmethod
-    def clean_name(cls, value: str) -> str:
-        return clean_role(value)
+    _clean = field_validator("name")(clean_role_name)
 
 
 class RoleNew(RoleIn):
@@ -199,15 +187,16 @@ def rename_role(
 
 @router.delete("/{role_id}")
 def delete_role(request: Request, role_id: DbId, user: Reader, db: DbDep) -> dict[str, bool]:
-    access = rack_access(db, user)
-    if not may_create_roles(user, access):
+    if not may_create_roles(user, rack_access(db, user)):
         raise HTTPException(status_code=403, detail="Keine Berechtigung.")
     row = _role(db, role_id)
+    # Erst nach dem Warten auf die Sperre: Die Freigabe kann inzwischen entzogen sein
+    access = rack_access(db, user)
     if not _may_delete(user, access, row.area_id):
         raise forbidden("Die Rolle")
     if _used(db).get(row.id):
         raise conflict("Diese Rolle ist noch bei Rack-Geräten eingetragen.")
-    details = {"name": row.name}
+    details = {"name": row.name, "bereich": area_name(db, row.area_id)}
     audit(db, user, request_ip(request), "rack_rolle.geloescht", "rackrolle", row.id, details)
     db.delete(row)
     db.commit()

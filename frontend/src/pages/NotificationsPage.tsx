@@ -61,7 +61,7 @@ export function NotificationsPage() {
         <div className="panel-head">
           <h2 id="benachrichtigungen-liste">Neueste</h2>
           {list && list.unread > 0 && (
-            <button type="button" className="button button-quiet" onClick={onAllRead}>
+            <button type="button" className="button button-secondary" onClick={onAllRead}>
               Alle als gelesen
             </button>
           )}

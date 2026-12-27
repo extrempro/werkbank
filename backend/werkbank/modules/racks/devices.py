@@ -34,6 +34,7 @@ from werkbank.modules.inventory.models import (
     InventoryModel,
     InventoryWarranty,
 )
+from werkbank.modules.inventory.rack_roles import NAME_MAX, clean_role_name
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.device_links import (
     HISTORY_FIELD,
@@ -125,9 +126,7 @@ from werkbank.modules.racks.ports import (
     text_of,
 )
 from werkbank.modules.racks.roles import (
-    NAME_MAX,
     check_role,
-    clean_role,
     new_role,
     role_name,
     role_names,
@@ -691,7 +690,7 @@ class DeviceBase(DepartmentIn):
     @field_validator("new_role")
     @classmethod
     def clean_new_role(cls, value: str | None) -> str | None:
-        return None if value is None else clean_role(value)
+        return None if value is None else clean_role_name(value)
 
     @model_validator(mode="after")
     def one_role(self) -> Self:
