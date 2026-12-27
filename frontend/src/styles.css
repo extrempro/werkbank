@@ -19223,6 +19223,12 @@ img.ProseMirror-separator {
   color: var(--farbe-text-leise);
 }
 
+/* Stufe gilt nur für einen Teil: Hinweis mit dem Weg zur Freigabe */
+.perm-limit {
+  display: block;
+  margin-top: var(--abstand-1);
+}
+
 .perm-origin {
   display: flex;
   flex-direction: column;

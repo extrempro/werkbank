@@ -1,6 +1,6 @@
-"""NetBird-Bereiche: eigene Bereiche (für alle in NetBird) und Pflege (System-Admin).
+"""NetBird-Bereiche: eigene Bereiche (für alle in NetBird) und Pflege (Stufe „Verwalten“).
 
-Pflegen darf nur die Stufe „System-Admin“ (`NetBird.Admin`) mit frischer Anmeldung; jede
+Pflegen darf nur die Stufe „Verwalten“ (`NetBird.Admin`) mit frischer Anmeldung; jede
 Änderung steht im Audit-Log (spec.md 8b, „NetBird-Bereiche“). Wer im Bereich „Bestätigen“ hat,
 darf dessen Umfang (Gruppen, Präfixe für Gruppen und Policies) pflegen, aber nur so, dass nichts
 dazukommt, was schon zu einem anderen Bereich gehört („Umfang“ unten).
@@ -146,7 +146,7 @@ class ProfileOut(BaseModel):
 class AreasAdminOut(BaseModel):
     areas: list[AreaOut]
     groups: list[GroupOut]
-    # Gruppen mit Peers ohne Bereich (die Peers sieht nur der System-Admin)
+    # Gruppen mit Peers ohne Bereich (die Peers sieht nur „Verwalten“)
     unassigned: list[GroupOut]
     # Policies aus NetBird (für die Vorschau der Policy-Präfixe)
     policies: list[GroupRef]
@@ -469,7 +469,7 @@ class ScopeIn(BaseModel):
 
 
 def _confirm_area(db: Session, user: CurrentUser, area_id: int) -> NbArea:
-    """Bereich, in dem die Person bestätigt (oder System-Admin ist); sonst 404 bzw. 403."""
+    """Bereich, in dem die Person bestätigt (oder „Verwalten“ hat); sonst 404 bzw. 403."""
     access = access_of(db, user)
     area = access.areas.get(area_id)
     if area is None or (not access.admin and area_id not in access.roles):
@@ -612,7 +612,7 @@ def update_scope(
 
 
 def area_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskItem]:
-    """System-Admins: Gruppen mit Peers, deren Peers in keinem Bereich liegen."""
+    """Für die Stufe „Verwalten“: Gruppen mit Peers, deren Peers in keinem Bereich liegen."""
     if not user.has_any_role(Role.NETBIRD_ADMIN):
         return []
     areas = list(db.scalars(select(NbArea)))
@@ -636,7 +636,7 @@ def area_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskI
                 "NetBird-Gruppe einem Bereich zuordnen",
                 "NetBird-Gruppen einem Bereich zuordnen",
             ),
-            subtitle="Ihre Peers sieht sonst nur der System-Admin.",
+            subtitle="Ihre Peers sieht sonst nur, wer in NetBird „Verwalten“ hat.",
             link="/monitoring/netbird/bereiche",
             count=len(loose),
         )

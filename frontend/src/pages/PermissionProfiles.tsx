@@ -5,7 +5,11 @@ import { ErrorSummary, Field, RequiredNote } from "../components/Field";
 import { Icon } from "../components/Icon";
 import { IconButton } from "../components/IconButton";
 import { InfoTip } from "../components/InfoTip";
+import { Link } from "../components/Link";
+import { useLeaveGuard } from "../components/LeaveGuard";
+import { useOwnRoles } from "../help/HelpContext";
 import { PermissionPreview } from "./PermissionPreview";
+import { canOpen, levelOf, limitOf } from "./permissionPreview";
 import { groupBySection, profileTone, type PermissionProfile } from "./permissionModel";
 
 /* Verwaltung › Berechtigungen, Ansicht „Profile“: alle Profile mit ihren Stufen je Bereich
@@ -47,7 +51,23 @@ export function ProfileBadge({
   );
 }
 
-/** Auswahl der Stufe eines Bereichs (Personen und Profile). */
+/** Hinweis an der Stufe, wenn sie nur für einen Teil gilt, mit dem Weg zur Freigabe. */
+function LevelLimit({ areaKey, value }: { areaKey: string; value: number }) {
+  const roles = useOwnRoles();
+  const found = limitOf(areaKey, value);
+  if (!found) {
+    return null;
+  }
+  const { limit, page } = found;
+  return (
+    <span className="small perm-limit">
+      <strong>{limit}.</strong> Freigabe:{" "}
+      {/* Die Verwaltung allein öffnet die Seite nicht: ohne das Recht nur der Weg als Text */}
+      {canOpen(page.path, roles) ? <Link to={page.path}>{page.label}</Link> : page.label}
+    </span>
+  );
+}
+
 /** Unter dem Namen des Bereichs: was die gewählte Stufe darf, dazu alle Stufen zum Aufklappen. */
 export function LevelInfo({ area, value }: { area: ProfileArea; value: number }) {
   const current = area.levels[value];
@@ -63,6 +83,7 @@ export function LevelInfo({ area, value }: { area: ProfileArea; value: number })
           area.hint
         )}
       </span>
+      <LevelLimit areaKey={area.key} value={value} />
       {described.length > 1 && (
         <details className="perm-level-list">
           <summary>Stufen im Überblick</summary>
@@ -80,6 +101,7 @@ export function LevelInfo({ area, value }: { area: ProfileArea; value: number })
   );
 }
 
+/** Auswahl der Stufe eines Bereichs (Personen und Profile). */
 export function LevelSelect({
   area,
   value,
@@ -270,6 +292,11 @@ function ProfileEditor({
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [ask, dialog] = useConfirm();
+  const leaveDialog = useLeaveGuard(
+    name !== (profile?.name ?? "") ||
+      description !== (profile?.description ?? "") ||
+      areas.some((area) => levelOf(levels, area.key) !== levelOf(profile?.levels ?? {}, area.key)),
+  );
   const tone = profile ? profileTone(profiles, profile.id) : profiles.length % 6;
   const label = (key: string, level: number) =>
     areas.find((area) => area.key === key)?.levels[level]?.label ?? String(level);
@@ -524,6 +551,7 @@ function ProfileEditor({
         />
       )}
       {dialog}
+      {leaveDialog}
     </section>
   );
 }

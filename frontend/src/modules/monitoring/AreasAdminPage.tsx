@@ -13,7 +13,7 @@ import type { HelpKey } from "../../help/terms";
 
 /* Pflege von Bereichen im IT-Monitoring (spec.md 8b): Zabbix (Hostgruppen) und NetBird (Gruppen)
    teilen dieselbe Seite; was sich unterscheidet, steht in der AreaAdminConfig. Nur für
-   System-Admins der jeweiligen Quelle. */
+   Personen mit der Stufe „Verwalten“ der jeweiligen Quelle. */
 
 export interface AdminGrant {
   kind: "person" | "profil";
@@ -296,7 +296,7 @@ function AreaList({
             {data.unassigned.length === 1
               ? `Eine ${config.group.one} gehört zu keinem Bereich.`
               : `${data.unassigned.length} ${config.group.many} gehören zu keinem Bereich.`}{" "}
-            Ihre {config.object.many} sehen nur System-Admins.
+            Ihre {config.object.many} sieht nur, wer die Stufe „Verwalten“ hat.
           </p>
           <p className="small">
             {data.unassigned
@@ -366,7 +366,7 @@ function AreaList({
                   </td>
                   <td data-label="Berechtigt">
                     {area.grants.length === 0 ? (
-                      <span className="small">niemand außer System-Admins</span>
+                      <span className="small">nur, wer „Verwalten“ hat</span>
                     ) : (
                       <ul className="mon-area-grants">
                         {area.grants.map((grant) => (

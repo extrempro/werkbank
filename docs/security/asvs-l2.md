@@ -771,6 +771,18 @@ Neu: Mail am ersten Tag und Info an die Führungskraft, Texte aus freigegebenen 
 
 **Ohne Fund geprüft:** 14 Anfragen mit 8 Rollen; fremde Seiten und Arbeitsbereiche; doppelter Versand der ersten Mail bei gleichzeitigen Anfragen; Schadcode und Zeilenumbrüche in Betreff, Namen und Texten; Rahmen der Vorschau; Antworten und Tickets; Protokoll und Glocke ohne Namen; Löschung nach 12 Monaten; Migration hoch und runter; Last ohne Verklemmung. Die Korrekturen der zweiten Runde (P439, P445, P446, P448) kamen nach der Prüfung; dafür liefen eigene Tests, nicht der Prüfer. **Nicht geprüft:** echtes Postfach über Graph oder SMTP, Darstellung in echten Mailprogrammen.
 
+## Nachprüfung vom 27.12.2026 (0.366.0: Rechtestufen einheitlich benannt)
+
+Geändert: Die Stufen in IT-Monitoring und NetBird heißen „Nutzen“ und „Verwalten“ statt „Je Bereich“ und „System-Admin“. Verwaltung › Berechtigungen nennt an der Stufe, wenn sie nur für einen Teil gilt, und fragt vor dem Verlassen mit ungespeicherten Änderungen nach. Keine Migration, keine neue Rolle, keine neuen Daten über Personen. Berührte sicherheitskritische Pfade: `core/permissions.py` (nur Namen und Beschreibung), `core/roles.py` (nur Kommentare), `monitoring/zabbix/areas.py`, `monitoring/zabbix/areas_api.py`, `monitoring/netbird/areas.py`, `monitoring/netbird/areas_api.py` (nur Texte und Kommentare). Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P436 | Der neue Hinweis „Sieht nur freigegebene Bereiche“ galt auch, solange es keine Bereiche gibt und die Stufe alles zeigt (V8.1). | niedrig | ✅ vor dem Merge behoben: Zusatz „sobald es Bereiche gibt“; Test in `permissionPreview.test.ts` |
+| P437 | Die neue Ablehnung bei Export und Abruf in NetBird nannte nur die Admin-Gruppe, nicht die nötige Sicht auf alle Peers. | niedrig | ✅ vor dem Merge behoben: Text nennt beides |
+| P438 | Das Handbuch nannte ungenau, wer in NetBird Server-Komponenten und Setup-Keys sieht und wer Hinweise bekommt. | niedrig | ✅ behoben: Handbuch und Spezifikation beschreiben das Verhalten des Servers |
+
+**Ohne Fund geprüft:** gleiche Rollen und Reihenfolge aller Stufen vor und nach der Änderung, jede einzeln gesetzt (`test_level_names_are_uniform`); Rechteverwaltung ohne Anmeldung 401, ohne Admin-Gruppe und mit fremder Herkunft 403, ungültige Stufen und Bereiche 422; Monitoring- und NetBird-Bereiche je Rolle, fremder Bereich 403 bzw. 404; keine Logik an den Namen der Stufen; kein XSS über Namen von Personen und Profilen; Links zur Freigabe sind feste Pfade. **Nicht geprüft:** Zabbix mit echten Hostdaten, Bestätigen von Änderungen in NetBird.
+
 ## Nachprüfung vom 27.12.2026 (0.365.1: Wiederherstellen und Speichern in der Dokumentation)
 
 Geändert: Rechte beim Wiederherstellen aus dem Papierkorb; Prüfung der Änderungen in der Live-Bearbeitung vor dem Übernehmen; neuer Versuch nach einem Fehler beim Speichern. Berührte sicherheitskritische Pfade: `backend/werkbank/modules/doku/collab.py`, neu auf der Liste `backend/werkbank/modules/doku/yupdate.py`, dazu die Liste selbst und die Versionsangaben. Geprüft von einem unabhängigen Prüfer in zwei Runden gegen eine laufende Testinstanz, mit zufällig veränderten und mit 3 739 echten Änderungen aus dem Editor (keine davon fälschlich abgelehnt).

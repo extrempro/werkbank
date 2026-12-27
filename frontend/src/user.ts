@@ -117,8 +117,8 @@ const RIGHT_AREAS: readonly RightArea[] = [
   {
     name: "IT-Monitoring",
     levels: [
-      ["System-Admin", "Monitoring.Admin", "Alle Hosts ansehen und die Bereiche pflegen"],
-      ["Je Bereich", "Monitoring.Reader", "Zabbix in den Bereichen, die für dich freigegeben sind"],
+      ["Verwalten", "Monitoring.Admin", "Alle Hosts ansehen und die Bereiche pflegen"],
+      ["Nutzen", "Monitoring.Reader", "Zabbix in den Bereichen, die für dich freigegeben sind"],
       ["Nur Berichte", "Monitoring.Berichte", "Nur die Berichte, ohne Hostdetails"],
     ],
   },
@@ -137,12 +137,12 @@ const RIGHT_AREAS: readonly RightArea[] = [
     name: "NetBird",
     levels: [
       [
-        "System-Admin",
+        "Verwalten",
         "NetBird.Admin",
         "Alles ansehen, Änderungen bestätigen und die Bereiche pflegen",
       ],
       [
-        "Je Bereich",
+        "Nutzen",
         "NetBird.Reader",
         "Peers, Netze, Dienste und Richtlinien in den Bereichen, die für dich freigegeben sind",
       ],

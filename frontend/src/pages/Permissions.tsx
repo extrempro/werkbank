@@ -11,6 +11,7 @@ import { useConfirm } from "../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../components/Feedback";
 import { FilterBar } from "../components/FilterBar";
 import { InfoTip } from "../components/InfoTip";
+import { useLeaveGuard } from "../components/LeaveGuard";
 import { ShowMore, useShowMore } from "../components/ShowMore";
 import { SplitHandle, useSplit } from "../components/SplitHandle";
 import { LevelInfo, LevelSelect, ProfileBadge, ProfilesView } from "./PermissionProfiles";
@@ -625,6 +626,7 @@ function PersonDetail({
     (key) => (reasons[key] ?? "").trim() !== (savedReasons[key] ?? ""),
   );
   const changed = !sameLevels(levels, person.levels) || reasonsChanged;
+  const leaveDialog = useLeaveGuard(changed);
   const hasRights =
     Object.values(person.levels).some((level) => level > 0) || person.profile_ids.length > 0;
   const own = profiles.filter((profile) => person.profile_ids.includes(profile.id));
@@ -989,6 +991,7 @@ function PersonDetail({
         />
       )}
       {dialog}
+      {leaveDialog}
     </section>
   );
 }
