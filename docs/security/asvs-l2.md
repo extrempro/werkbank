@@ -751,6 +751,21 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.364.0: Seiten ordnen in der Dokumentation)
+
+Geändert: Seiten lassen sich im Seitenbaum ziehen; vor dem Verschieben nennt `GET /api/doku/pages/{id}/move` die Personen, deren Recht sich ändert, und `POST` verlangt dafür eine Auswahl. Keine Migration, keine neue Rolle, keine neuen Daten über Personen. Berührter sicherheitskritischer Pfad: `backend/werkbank/modules/doku/access.py` (Seiten ohne Inhalt laden, feste Reihenfolge), dazu die Versionsangaben. Die Entscheidung über die Rechte steht in `modules/doku/moving.py`. Geprüft von einem unabhängigen Prüfer mit Anfragen gegen eine eigene Testinstanz und im Browser.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P418 | Änderten sich die Rechte zwischen Rückfrage und Verschieben (oder vor „Rückgängig“), bekamen Personen Zugriff, die nicht in der Rückfrage standen (V2.3, V8.3). | mittel | ✅ vor dem Merge behoben: Prüfsumme der bestätigten Änderungen, sonst 409; `test_move_applies_only_confirmed_changes` |
+| P419 | Scheiterte das Neuladen nach dem Verschieben, verschwand der Editor oder ein getippter Titel (V2.3). Beim Titel galt das schon vorher, wenn jemand anderes die Rechte änderte. | mittel | ✅ vor dem Merge behoben; Test in `doku.test.tsx` |
+| P420 | Server und Browser sortierten bei gleicher Position verschieden; solche Seiten ließen sich nicht verschieben (V2.3). | niedrig | ✅ vor dem Merge behoben; `test_order_is_the_same_everywhere_on_a_tie` |
+| P421 | Das Verschieben konnte sich mit dem automatischen Ablegen von Versionen verklemmen und endete als 500 (V15.4). | niedrig | ✅ vor dem Merge behoben: feste Reihenfolge der Sperren; `test_move_does_not_block_other_changes` |
+| P422 | Bei vielen Seiten dauerte das Verschieben Sekunden, weil jede Rechteprüfung alle Inhalte lud (V15.2). | niedrig | ✅ vor dem Merge behoben: Inhalt nur, wo er gebraucht wird |
+| P423 | Der Dialog zeigte einen falschen bisherigen Platz; nach Esc und nach „Rückgängig“ gingen ein Klick bzw. der Fokus verloren. | niedrig | ✅ vor dem Merge behoben |
+
+**Ohne Fund geprüft:** Vorschau und Verschieben je Rolle, als Gast, als Doku-Verwaltung ohne Mitgliedschaft, bei gesperrten, archivierten, gelöschten und fremden Seiten (gleiche Antworten für verborgene und erfundene Ziele); „Bisherige Rechte behalten“ in 74 zufälligen Fällen mit verschachtelten eigenen Rechten; gleichzeitige Änderungen über 40 Sekunden ohne Kreis und ohne Serverfehler; Titel mit HTML im Zieh-Etikett. Die Korrekturen kamen nach der Prüfung; dafür liefen die genannten Tests, nicht der Prüfer selbst. **Nicht geprüft:** Safari und Firefox, Bildschirmleser.
+
 ## Nachprüfung vom 27.12.2026 (0.363.0: Export der Dokumentation)
 
 Neu: Doku-Seiten als PDF und Word (`doku/export_api.py`, `doku/export/`), Paket `typst` für das PDF in einem eigenen Prozess, Fenster „Exportieren“; Mail-HTML aus Seiten (`export/mail.py`), noch ohne Aufrufer. Berührte sicherheitskritische Pfade: `backend/pyproject.toml` und `backend/uv.lock` (neues Paket), `backend/werkbank/main.py` (Router), dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine laufende Testinstanz und mit Messungen von Speicher und Zeit.
