@@ -751,6 +751,20 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.369.0: globale Suche in den übrigen Bereichen)
+
+Geändert: Die Suche durchsucht auch Tickets, Verträge, Rechnungen, Partner, Konten, Zuständigkeiten, Ausgaben, Rückgaben, Verleihe, Eintritte, Austritte, Projektaufgaben, Jour fixes, Rack-Modelle, Lizenzverwaltung, gekaufte Lizenzen, Zugangsdaten (nur Angaben, keine Geheimnisse), IT-Monitoring und Rückmeldungen. Keine Migration, keine neuen Endpunkte und Rechte. Berührte sicherheitskritische Pfade: `main.py` (Anbieter der Suche angemeldet), `monitoring/netbird/areas.py` (Vergleich von Hostnamen und Adressen), Versionsangaben. Geprüft durch einen unabhängigen Prüfer, der nur die Adresse der laufenden Testinstanz, die Test-Anmeldung, die Liste der Funktionen und den Code kannte.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P442 | Viele gleichzeitige Suchen einer Person bremsten bei großen Beständen andere Seiten oder ließen sie scheitern (V2.4, V15.2). | mittel | ✅ vor dem Merge behoben: höchstens zwei Suchen je Person und vier insgesamt zugleich, weitere warten ohne Datenbankverbindung, nach 30 Sekunden 429; Gruppen der FortiGate werden je Suche nur einmal geprüft. Tests; mit 20 gleichzeitigen Suchen über 5.000 Policies bzw. 20.000 Hosts wiederholt: andere Seiten antworten meist in rund 0,2 Sekunden, keine Fehler |
+| P443 | Eine besetzte Stelle war über einen Personentext auffindbar, den ihre Seite nicht zeigt (V8.2). Mit der Anwendung selbst entsteht dieser Zustand nicht. | Info | ✅ vor dem Merge behoben: Der Text zählt nur ohne Konto; Test |
+| P444 | Unerwartete Daten in einem Bereich ließen die ganze Suche scheitern (V16.5). | Info | ✅ vor dem Merge behoben: Jeder Fehler eines Bereichs wird protokolliert und als `incomplete` gemeldet; Test |
+
+**Neu als Test:** `test_search_coverage.py` verlangt für jede Tabelle einen Anschluss an die Suche oder eine begründete Ausnahme; `test_search_modules.py` prüft Treffer je Rolle und Bereich.
+
+**Ohne Fund geprüft:** alle 38 Rollen einzeln und sechs Kombinationen gegen 361 eindeutige Marker, verglichen mit 288 Listen und Einzelseiten derselben Person; Bereiche der Tickets, von Zabbix und NetBird, Mitgliedschaft in Projekten, eigene und fremde Rückmeldungen; 92 Suchtexte (SQL- und LIKE-Zeichen, Steuerzeichen, Unicode, sehr große Zahlen, ungültige Adressen) und neun Varianten der Adresse; Links aus Namen fremder Systeme bleiben intern; ohne Anmeldung 401, andere Methoden 405, `no-store`. **Nicht geprüft:** Verhalten im Browser und hinter dem Proxy, Bereiche über Rechteprofile, zusammengeführte Tickets, Last bei Zuständigkeiten, Software, Netz, Racks und Projekten.
+
 ## Nachprüfung vom 27.12.2026 (0.367.0: globale Suche mit Dokumentation, Racks und Netz)
 
 Geändert: Die Suche durchsucht auch die Dokumentation, Racks und das Netz, jedes Wort einzeln; Doku-Seiten sind über die Namen der Objekte zu finden, die sie einbinden. Keine Migration, keine neuen Endpunkte und Rechte. Berührte sicherheitskritische Pfade: `main.py` (Anbieter der Suche angemeldet), `CLAUDE.md` (neue Regel „Globale Suche“, vom Betreiber beauftragt), Versionsangaben. Geprüft durch einen unabhängigen Prüfer, der nur die Adresse der laufenden Testinstanz, die Test-Anmeldung und den Code kannte.

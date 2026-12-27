@@ -55,7 +55,19 @@ def _hosts(ctx: SearchContext) -> list[SearchHit]:
         # Kein Bereich freigegeben: Die Seite zeigt dann auch nichts
         return []
     hits = []
-    for host in ctx.db.scalars(select(ZbxHost).order_by(func.lower(ZbxHost.name), ZbxHost.hostid)):
+    # Nur die nötigen Spalten: Es können Zehntausende Hosts sein
+    rows = ctx.db.execute(
+        select(
+            ZbxHost.hostid,
+            ZbxHost.name,
+            ZbxHost.host,
+            ZbxHost.serial,
+            ZbxHost.model,
+            ZbxHost.interfaces,
+            ZbxHost.groups,
+        ).order_by(func.lower(ZbxHost.name), ZbxHost.hostid)
+    )
+    for host in rows:
         if not scope.has(host.hostid):
             continue
         addresses = [str(item.get("address") or "") for item in host.interfaces]

@@ -313,6 +313,11 @@ def test_kinds_do_not_crowd_each_other_out(world: World) -> None:
         assert titles(client, "leihgabe", "Hardware") == ["Lager"]
         person = next(hit for hit in ask(client, "muster kai")["hits"] if hit["kind"] == "Stelle")
         assert person["subtitle"] == "Kai Muster"
+        # Ist ein Konto eingetragen, zeigt die Seite den Text nicht mehr; dann zählt er auch nicht
+        position.person_oid, position.person_name = "test:kim", "Kim Konto"
+        db.commit()
+        assert titles(client, "muster kai", "Stelle") == []
+        assert titles(client, "konto kim", "Stelle") == [f"{PREFIX}-1 Lagerleitung"]
     finally:
         db.delete(exact)
         db.delete(position)
@@ -368,9 +373,14 @@ def test_one_failing_area_does_not_take_the_others_down(
         ctx.db.execute(text("select 1/0"))
         return []
 
+    def odd_data(ctx: SearchContext) -> list[Any]:
+        raise KeyError("id")
+
     client = client_for("Ina Beispiel", ALL)
     app: Any = client.app
-    monkeypatch.setattr(app.state, "search_providers", [broken, *app.state.search_providers])
+    monkeypatch.setattr(
+        app.state, "search_providers", [broken, odd_data, *app.state.search_providers]
+    )
     data = ask(client, "switch 9")
     assert data["incomplete"] is True
     assert "Switch 9" in [hit["title"] for hit in data["hits"]]
