@@ -225,8 +225,8 @@ export default function SceneStage({
         className="cable-scene"
         data-zeigt={tip ? "" : undefined}
         tabIndex={0}
-        role="img"
-        aria-label="Racks in 3D mit ihren Kabeln. Dieselben Wege findest du über die Auswahl „Gerät“. Pfeiltasten drehen, Plus und Minus zoomen."
+        role="region"
+        aria-label="3D-Ansicht der Racks mit Kabeln"
         onKeyDown={onKeyDown}
         onPointerDown={(event) => {
           pressed.current = { x: event.clientX, y: event.clientY };

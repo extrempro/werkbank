@@ -30304,6 +30304,7 @@ button.net-tile:hover {
 
   .cable-foot .actions {
     justify-content: end;
+    flex-wrap: wrap;
   }
 }
 

@@ -121,6 +121,13 @@ const way = (id: number, list: WayStop[]): Way => ({
   poe_hint: "",
 });
 const answers: Record<string, unknown> = {
+  "/api/racks": {
+    racks: [
+      { id: 1, room },
+      { id: 3, room: closet },
+    ],
+    rooms: [room, closet, { ...closet, id: 8, name: "ohne Rack" }],
+  },
   "/api/racks/raum/5": dataOf(room, 1, [mounted(1, "SW-1", 9), mounted(2, "PF-1", 10)]),
   "/api/racks/raum/6": dataOf(closet, 3, [mounted(4, "PF-2", 8)]),
   "/api/racks/raum/5/kabel": wiring,
@@ -502,6 +509,55 @@ describe("Seitenleiste", () => {
     await screen.findByText("Rack R3");
     fireEvent.click(sign());
     expect(window.location.search).toContain("anschluss=41");
+  });
+});
+
+describe("Mehrere Räume", () => {
+  it("zeigt gewählte Räume ganz daneben, die Wahl steht in der Adresse", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Räume auswählen" }));
+    const list = screen.getByRole("group", { name: "Räume auswählen" });
+    fireEvent.click(await within(list).findByRole("checkbox", { name: /Etagenverteiler 1\.02/ }));
+    expect(await screen.findByText("Rack R3")).toBeInTheDocument();
+    expect(new URLSearchParams(window.location.search).get("raeume")).toBe("6");
+    expect(screen.getByRole("button", { name: "Räume auswählen (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "2 Räume" })).toBeInTheDocument();
+    // Beide Enden sind zu sehen: kein Schild in den anderen Raum
+    expect(document.querySelectorAll(".cable-sign[data-raum]")).toHaveLength(0);
+    // Ein Gerät im zweiten Raum ist genauso wählbar
+    fireEvent.change(screen.getByRole("combobox", { name: "Gerät" }), { target: { value: "4" } });
+    expect(screen.getByRole("heading", { level: 2, name: "PF-2" })).toBeInTheDocument();
+    expect(screen.getByText(/Etagenverteiler 1\.02, R3/)).toBeInTheDocument();
+    expect(bright()).toEqual(["k1", "s9-1"]);
+    fireEvent.click(within(list).getByRole("checkbox", { name: /Etagenverteiler 1\.02/ }));
+    await waitFor(() => expect(screen.queryByText("Rack R3")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
+    expect(screen.queryByRole("group", { name: "Räume auswählen" })).toBeNull();
+  });
+
+  it("sagt, wenn ein gewählter Raum nicht lädt", async () => {
+    missing = ["/api/racks/raum/6"];
+    await open("?ansicht=kabel&raeume=6");
+    expect(await screen.findByText(/Ein gewählter Raum konnte/)).toBeInTheDocument();
+  });
+});
+
+describe("Kabel in 3D", () => {
+  it("führt ohne 3D-Grafik zur flachen Ansicht, die Auswahl bleibt", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    window.history.replaceState(null, "", "/bestand/racks/raum/5?ansicht=3d&anschluss=11");
+    render(<RoomPage id={5} />);
+    // Neben der Zeichnung steht der Weg wie sonst auch
+    expect(await screen.findByText(/^Weg von SW-1, Anschluss 1 bis PF-2/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "von hinten" })).toBeNull();
+    expect(screen.getByRole("link", { name: /^PF-2/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("ansicht=3d"),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Kabel flach ansehen" }));
+    expect(await screen.findByRole("img", { name: /Racks nebeneinander/ })).toBeInTheDocument();
+    expect(window.location.search).toContain("anschluss=11");
+    expect(window.location.search).toContain("ansicht=kabel");
   });
 });
 

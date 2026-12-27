@@ -104,6 +104,11 @@ export class RackScene {
   ) {
     this.canvas = this.renderer.domElement;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.canvas.setAttribute("role", "img");
+    this.canvas.setAttribute(
+      "aria-label",
+      "Racks in 3D mit ihren Kabeln. Dieselben Wege findest du über die Auswahl „Gerät“. Pfeiltasten drehen, Plus und Minus zoomen.",
+    );
     box.append(this.canvas);
     this.controls = new OrbitControls(this.camera, this.canvas);
     Object.assign(this.controls, {

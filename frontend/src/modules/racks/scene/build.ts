@@ -62,10 +62,17 @@ export function roomShell(space: Space, theme: Theme): Object3D[] {
   const middle = (space.left + space.right) / 2;
   const depth = 5.2;
   const height = Math.max(space.height + 0.75, 2.6);
-  const walls = new Mesh(
-    new BoxGeometry(width, height, depth),
-    new MeshLambertMaterial({ color: tone.wall, side: BackSide }),
-  );
+  const wall = new MeshLambertMaterial({ color: tone.wall, side: BackSide });
+  // Die Decke bekommt kein Licht ab und läge sonst als dunkler Balken über den Racks
+  const ceiling = new MeshBasicMaterial({ color: tone.wall, side: BackSide });
+  const walls = new Mesh(new BoxGeometry(width, height, depth), [
+    wall,
+    wall,
+    ceiling,
+    wall,
+    wall,
+    wall,
+  ]);
   walls.position.set(middle, height / 2 - 0.005, 0);
   const floor = new Mesh(
     new PlaneGeometry(width, depth),

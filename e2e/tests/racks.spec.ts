@@ -597,13 +597,8 @@ test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
   await cleanUp(page, tag);
 });
 
-test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
-  page,
-}, testInfo) => {
-  const tag = `k-${tagOf(testInfo)}`;
-  const rooms = [`Server ${tag}`, `Etage ${tag}`];
-  await loginAs(page, ALL, "Rita Rack");
-  await cleanUp(page, tag);
+/** Zwei Serverräume, je mit einem Rack, darin ein Switch und ein Patchfeld */
+async function twoRooms(page: Page, tag: string, rooms: string[]) {
   const floor = await ownRoom(page, tag, rooms);
   const { rooms: drawn } = (await (
     await page.request.get(`/api/inventory/floors/${floor}`)
@@ -654,6 +649,17 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
       )!.id;
     }
   }
+  return { drawn, devices };
+}
+
+test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
+  page,
+}, testInfo) => {
+  const tag = `k-${tagOf(testInfo)}`;
+  const rooms = [`Server ${tag}`, `Etage ${tag}`];
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+  const { drawn, devices } = await twoRooms(page, tag, rooms);
 
   // Strecke zwischen den beiden Patchfeldern anlegen
   await loginAs(page, MANAGE, "Rita Rack");
@@ -878,6 +884,47 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   await expect(page.getByText("Das Kabel ist getrennt.")).toBeVisible();
   await expect(
     way.getByText("An diesem Anschluss steckt kein Kabel."),
+  ).toBeVisible();
+
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+});
+
+test("Kabel in 3D: Räume daneben stellen, Gerät wählen", async ({
+  page,
+}, testInfo) => {
+  const tag = `d-${tagOf(testInfo)}`;
+  const rooms = [`Server ${tag}`, `Etage ${tag}`] as const;
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+  const { drawn } = await twoRooms(page, tag, [...rooms]);
+  const { id: firstRoom } = drawn.find((entry) => entry.name === rooms[0])!;
+  await page.goto(`/bestand/racks/raum/${firstRoom}?ansicht=kabel`);
+  const drawing = page.getByRole("img", { name: /Racks nebeneinander/ });
+  // Den zweiten Raum ganz daneben zeigen, dann beide in 3D
+  await page.getByRole("button", { name: "Räume auswählen" }).click();
+  const others = page.getByRole("group", { name: "Räume auswählen" });
+  await others.getByRole("checkbox", { name: new RegExp(rooms[1]) }).check();
+  await expect(page.getByRole("heading", { name: "2 Räume" })).toBeVisible();
+  // Klein gezeichnet steht der Name noch einmal größer über dem Rack
+  await expect(drawing.getByText(new RegExp(`R1 ${tag}`)).last()).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await others.getByRole("button", { name: "Fertig" }).click();
+  await page.getByRole("button", { name: "3D", exact: true }).click();
+  const solid = page.getByRole("img", { name: /^Racks in 3D/ });
+  await expect(solid).toBeVisible();
+  await expect(page.getByRole("heading", { name: "2 Räume" })).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Gerät" })
+    .selectOption({ label: `switch1-${tag}` });
+  await page.getByRole("button", { name: "Zum Gerät" }).click();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.reload();
+  await expect(solid).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: `switch1-${tag}` }),
   ).toBeVisible();
 
   await loginAs(page, ALL, "Rita Rack");

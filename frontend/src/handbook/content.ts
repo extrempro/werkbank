@@ -3797,6 +3797,8 @@ export const AREAS: readonly Area[] = [
                   "Klick auf ein Gerät oder wähl es unter „Gerät“, dann stehen alle belegten Anschlüsse mit ihrem Ziel als Liste daneben. Am Handy wählst du so auch einen einzelnen Anschluss.",
                   "Die Zeichnung verschiebst du frei: mit gedrückter linker oder rechter Maustaste, am Handy mit zwei Fingern. Hast du einmal hineingeklickt, zoomt das Mausrad; mit zwei Fingern, Plus und Minus geht es auch. Auf der Tastatur gehen Pfeile, Plus, Minus und 0 für alles.",
                   "„Alles zeigen“ holt den ganzen Raum zurück ins Bild. „Vollbild“ macht die Zeichnung so groß wie möglich, dann verschiebst du sie am Handy auch mit einem Finger. Esc beendet es.",
+                  "„3D“ unter „Darstellung“ zeigt dieselben Racks als Raum: Ziehen dreht, mit der rechten Maustaste verschiebst du. „Zum Gerät“ geht nah heran, „Vorn“ und „Hinten“ zeigen beide Seiten. Am Handy drehst du mit einem Finger seitlich, zwei Finger zoomen und verschieben.",
+                  "Mit „Räume auswählen“ stellst du weitere Räume ganz daneben, flach und in 3D. In 3D sind es höchstens 20 Racks auf einmal, damit es flüssig bleibt.",
                   "Gestrichelte Kabel stecken auf der anderen Seite des Racks. „von hinten“ dreht die Racks um. Mit „Kabel zeigen“ blendest du eine Art aus.",
                   "Wie die Kabel wirklich liegen, weiß die Werkbank nicht: Verlässlich sind die beiden Enden, der Verlauf ist nur gezeichnet. Auch die Geräte sind gezeichnet, nach Art, Höhe und Anschlüssen.",
                 ],

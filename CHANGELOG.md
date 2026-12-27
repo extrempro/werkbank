@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.379.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Racks, Kabel in 3D:** „Darstellung: 3D“ auf der Seite eines Raums (`?ansicht=3d`, `racks/scene/`): dieselben Racks, Kabel, Auswahl und Seitenleiste wie „Kabel“, drehbar, mit „Zum Gerät“ und „Vollbild“; ohne WebGL führt ein Knopf zur flachen Ansicht.
+- **Mehrere Räume nebeneinander:** „Räume auswählen“ in „Kabel“ und „3D“ (`?raeume=`, `RoomChoice.tsx`, `cableRooms.ts`), höchstens 20 Räume, in 3D höchstens 20 Racks.
+- Neue Abhängigkeit im Frontend: `three` (MIT) samt Typen, als eigener Teil erst beim Öffnen von „3D“ geladen (rund 150 KB gepackt). Bewusst 0.187, weil 0.188 beim Einbau jünger als 7 Tage war.
+
 ## [0.377.0] – 2026-12-27
 
 ### Hinzugefügt
