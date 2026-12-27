@@ -383,20 +383,30 @@ _AP_VERSION = re.compile(r"(?:([A-Z0-9]{3,16})-)?(v?[0-9].{0,60})")
 _AP_MODEL = re.compile(r"FP([0-9]{2,4}[A-Z]{0,3})")
 
 
+# Mehr verwaltet auch die größte FortiGate nicht; schützt vor kaputten Antworten
+AP_LIMIT = 10_000
+_AP_SERIAL = re.compile(r"[A-Za-z0-9._-]{1,80}")
+
+
+def _ap_text(value: object) -> str:
+    """Ohne Steuer-, Schreibrichtungs- und Ersatzzeichen: Die Datenbank lehnt sie teils ab."""
+    return "".join(char for char in _text(value, 80) if char.isprintable()).strip()
+
+
 def access_point(row: dict[str, Any]) -> dict[str, Any] | None:
     """Ein Access Point, den die FortiGate verwaltet. Bewusst ohne Clients, MAC- und IP-Adressen.
 
     Nicht dabei: das eingebaute WLAN einer FortiWiFi und gefundene, noch nicht freigegebene
     Geräte; die können auch einem Nachbarn gehören."""
-    serial = (_text(row.get("serial"), 80) or _text(row.get("wtp_id"), 80)).strip()
-    if not serial or row.get("is_local") is True:
+    serial = _ap_text(row.get("serial")) or _ap_text(row.get("wtp_id"))
+    if not _AP_SERIAL.fullmatch(serial) or row.get("is_local") is True:
         return None
     if _text(row.get("state")).lower() in ("discovered", "disabled", "deauthorized"):
         return None
-    found = _AP_VERSION.fullmatch(_text(row.get("os_version"), 80).strip())
+    found = _AP_VERSION.fullmatch(_ap_text(row.get("os_version")))
     code = (found[1] if found else "") or serial[:6]
     model = _AP_MODEL.fullmatch(code)
-    name = _text(row.get("name"), 80).strip()
+    name = _ap_text(row.get("name"))
     return {
         "serial": serial,
         "name": "" if name == serial else name,
@@ -414,6 +424,8 @@ def access_points(client: FortiGateClient) -> list[dict[str, Any]] | None:
         return None
     if not isinstance(rows, list):
         return None
+    if len(rows) > AP_LIMIT:
+        raise FortiGateError(f"Mehr als {AP_LIMIT} Einträge, nicht übernommen.")
     shaped = [access_point(row) for row in rows if isinstance(row, dict)]
     return [item for item in shaped if item is not None]
 

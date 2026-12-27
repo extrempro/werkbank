@@ -860,6 +860,7 @@ def move_device(
     if body.place is None:
         check_no_run(db, row.id)
         cut_devices(db, user, request_ip(request), [row.id], f"{row.name} ausgebaut")
+        release_devices(db, user, request_ip(request), [row.id], f"{row.name} ausgebaut")
     with db.no_autoflush:
         _put(db, user, request_ip(request), row, body.place)
     _flush(db)

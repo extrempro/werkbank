@@ -53,7 +53,6 @@ const place = (id: number, more: Partial<AccessPoint> = {}): AccessPoint => ({
 });
 const fresh = (id: number, more: Partial<NewDevice> = {}): NewDevice => ({
   ...device(id),
-  fortigate: "fw-01",
   swap_place_id: null,
   ...more,
 });
@@ -295,7 +294,11 @@ describe("Access Points auf dem Grundriss", () => {
     expect(form.getByText(/Beide wechseln: .*BSP-2 kommt zu AP-1, .*BSP-1 zu AP-2/)).toBeTruthy();
     fireEvent.click(form.getByRole("button", { name: "Tauschen" }));
     await waitFor(() =>
-      expect(sent("PUT /1/geraet")).toEqual({ source: "fortigate", device_id: 2 }),
+      expect(sent("PUT /1/geraet")).toEqual({
+        source: "fortigate",
+        device_id: 2,
+        from_place_id: 2,
+      }),
     );
   });
 

@@ -25,7 +25,6 @@ export interface PlanDevice {
 
 /** Gerät aus der FortiGate, das noch keinen Platz hat */
 export interface NewDevice extends PlanDevice {
-  fortigate: string;
   /** gleichnamiger Platz, dessen Gerät weg ist */
   swap_place_id: number | null;
 }
@@ -96,7 +95,7 @@ export interface Position {
 }
 
 export type DeviceInput =
-  | { source: "fortigate"; device_id: number }
+  | { source: "fortigate"; device_id: number; from_place_id?: number }
   | { source: "hand"; model: string; serial: string }
   | { source: "ohne" };
 

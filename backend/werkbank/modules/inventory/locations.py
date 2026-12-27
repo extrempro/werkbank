@@ -797,7 +797,10 @@ def update_floor(
 @router.delete("/floors/{floor_id}")
 def delete_floor(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) -> LocationsOut:
     """Löscht eine Etage samt Grundriss, solange sie keine Räume mehr hat."""
-    row = _floor(db, floor_id)
+    # Festhalten: Sonst entsteht zwischen Prüfen und Löschen noch ein Access Point
+    row = db.get(InventoryFloor, floor_id, with_for_update=True)
+    if row is None:
+        raise _not_found()
     if db.scalar(
         select(func.count()).select_from(InventoryRoom).where(InventoryRoom.floor_id == row.id)
     ):

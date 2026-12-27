@@ -180,8 +180,7 @@ def _run[T: (Rack, RackDevice)](
     if body.action in ("ausbauen", "loeschen") and devices:
         reason = "Geräte ausgebaut" if body.action == "ausbauen" else "Geräte gelöscht"
         cut_devices(db, user, ip, devices, reason)
-        if body.action == "loeschen":
-            release_devices(db, user, ip, devices, reason)
+        release_devices(db, user, ip, devices, reason)
     lines = []
     if body.action == "loeschen":
         with links_logged(db, user, devices):

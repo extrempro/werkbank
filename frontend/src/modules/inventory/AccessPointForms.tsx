@@ -557,7 +557,11 @@ export function SwapForm({
       place.id,
       source === "hand"
         ? { source, model: model.trim(), serial: serial.trim() }
-        : { source: "fortigate", device_id: Number(id) },
+        : {
+            source: "fortigate",
+            device_id: Number(id),
+            ...(source === "platz" && partner && { from_place_id: partner.id }),
+          },
     ).then(
       () => {
         setLeaveGuard(null);

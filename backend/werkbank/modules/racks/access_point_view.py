@@ -47,7 +47,7 @@ from werkbank.modules.racks.plan_models import (
     BY_HAND,
     FORTIGATE,
     MISSING,
-    ONLINE,
+    OFFLINE,
     UNKNOWN,
     PlanDevice,
     PlanPlace,
@@ -73,7 +73,6 @@ class PlanDeviceOut(BaseModel):
 class NewDeviceOut(PlanDeviceOut):
     """Gerät aus der FortiGate, das noch keinen Platz hat."""
 
-    fortigate: str
     # Gleichnamiger Platz, dessen Gerät weg ist: Dort wurde es vermutlich getauscht
     swap_place_id: int | None
 
@@ -216,16 +215,15 @@ def _new_devices(
     devices: Iterable[PlanDevice], places: list[PlaceOut], known: Gates
 ) -> list[NewDeviceOut]:
     used = {place.device.id for place in places if place.device}
-    # Ein Platz mit laufendem oder von Hand eingetragenem Gerät ist kein Fall für einen Tausch
+    # Nur, wo sicher kein Gerät läuft: Bei unbekanntem Stand hinge dort vielleicht noch das alte
     empty = {
         place.name.lower(): place.id
         for place in places
-        if place.device is None or place.device.state not in ("", ONLINE)
+        if place.device is None or place.device.state in (MISSING, OFFLINE)
     }
     return [
         NewDeviceOut(
             **device_out(row, known).model_dump(),
-            fortigate=known.names.get(row.fortigate_id or 0, ""),
             swap_place_id=empty.get(row.name.lower()),
         )
         for row in sorted(devices, key=lambda row: (row.name.lower(), row.id))

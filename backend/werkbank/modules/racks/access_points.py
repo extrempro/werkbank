@@ -105,6 +105,8 @@ class DeviceIn(BaseModel):
     source: Literal["fortigate", "hand", "ohne"]
     # Nur bei „fortigate“; darf auch an einem anderen Platz hängen, dann wechseln beide
     device_id: DbId | None = None
+    # Platz, an dem das Gerät laut Oberfläche hängt; leer: noch nicht eingezeichnet
+    from_place_id: DbId | None = None
     # Nur bei „hand“, mindestens eins davon
     model: str = Field(default="", max_length=80)
     serial: str = Field(default="", max_length=80)
@@ -186,12 +188,15 @@ def _check_port(db: Session, row: PlanPlace, port_id: int | None) -> None:
     ref = found[0]
     if not fits(ref):
         raise invalid("Wähl einen Netzwerkanschluss am Patchfeld, hinter dem keine Strecke liegt.")
+    if ref.room_id is None:
+        raise invalid("Dieses Patchfeld ist nicht eingebaut. Bau es zuerst in ein Rack ein.")
     if ref.plan_place_id is not None:
         raise conflict(f"An „{ref.title}“ ist schon {ref.plan_place} aufgelegt.")
 
 
 def _fill(row: PlanPlace, body: PlaceIn, user: CurrentUser) -> None:
-    if body.note is not None and body.note != row.note:
+    if body.note is not None:
+        # Auch bei gleichem Text: Sonst ließe sich die Notiz durch Raten herausfinden
         if not sees_stock(user):
             raise invalid("Die Notiz ändert nur, wer den IT-Bestand lesen darf.")
         row.note = body.note
@@ -218,7 +223,9 @@ def _holder(db: Session, device_id: int) -> PlanPlace | None:
 def _by_hand(db: Session, row: PlanPlace, body: DeviceIn) -> PlanDevice:
     """Neues Gerät von Hand. Kennt die Werkbank die Seriennummer schon, ist es dieses Gerät."""
     known = (
-        db.scalars(select(PlanDevice).where(func.lower(PlanDevice.serial) == body.serial.lower()))
+        db.scalars(
+            select(PlanDevice).where(func.lower(PlanDevice.serial) == func.lower(body.serial))
+        )
         .unique()
         .first()
         if body.serial
@@ -227,7 +234,7 @@ def _by_hand(db: Session, row: PlanPlace, body: DeviceIn) -> PlanDevice:
     if known is None:
         device = PlanDevice(source=BY_HAND, model=body.model, serial=body.serial)
         db.add(device)
-        db.flush()
+        _flush(db)
         return device
     holder = _holder(db, known.id)
     if holder is not None and holder.id != row.id:
@@ -255,6 +262,11 @@ def _set_device(
             raise invalid("Dieses Gerät gibt es nicht mehr. Bitte neu laden.")
         if other is not None and other.id != row.id and not access.may_edit(other.area_id):
             raise forbidden(f"{other.name}")
+        # Hat jemand das Gerät inzwischen umgehängt, soll es nicht still von dort verschwinden
+        if other is not None and other.id not in (row.id, body.from_place_id):
+            raise conflict(f"Das Gerät hängt inzwischen bei {other.name}. Bitte neu laden.")
+        if other is None and body.from_place_id is not None:
+            raise conflict("Das Gerät hängt nicht mehr an diesem Platz. Bitte neu laden.")
         new_id = device.id
     if new_id == old_id:
         return None

@@ -187,10 +187,11 @@ def collect_device(
         run = FgRun(device_id=device.id, started_at=now, ok=False, error=str(error)[:ERROR_MAX])
     except Exception:
         # Ein Gerät darf den Worker nie anhalten
-        logger.exception("FortiGate: Abruf von Gerät %s fehlgeschlagen", device.id)
+        # Erst zurückrollen: Nach einem Fehler der Datenbank ist `device` sonst nicht lesbar
         db.rollback()
+        logger.exception("FortiGate: Abruf von Gerät %s fehlgeschlagen", device_id)
         run = FgRun(
-            device_id=device.id,
+            device_id=device_id,
             started_at=now,
             ok=False,
             error="Unerwarteter Fehler beim Verarbeiten der Antwort des Geräts.",
@@ -253,13 +254,14 @@ def collect(
         for device in due_devices(db, now, timedelta(minutes=options.interval_minutes), force)
     ]
     removed = purge(db, options.retention_months)
+    # Auch ohne Abruf: Vielleicht wurde gerade die letzte FortiGate entfernt
+    drop_orphans(db)
     if runs:
         # Erst nach allen Geräten: Befunde über Geräte hinweg (Objekte gleichen Namens)
         from werkbank.modules.monitoring.fortigate.config import load_options
         from werkbank.modules.monitoring.fortigate.rulestate import track_rules
         from werkbank.modules.monitoring.fortigate.views import track_findings
 
-        drop_orphans(db)
         track_findings(db, load_options(db), now_utc())
         try:
             # Eigener Sicherungspunkt: Ein Fehler im Regelwerk hält Befunde nicht auf

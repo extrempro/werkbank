@@ -20,6 +20,7 @@ from werkbank.modules.monitoring.fortigate.client import (
 )
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRun
 from werkbank.modules.monitoring.fortigate.normalize import access_point, fetch
+from werkbank.modules.racks import access_point_sync
 from werkbank.modules.racks.access_point_sync import apply, drop_orphans
 from werkbank.modules.racks.access_point_view import room_at
 from werkbank.modules.racks.plan_models import PlanDevice, PlanPlace
@@ -301,10 +302,10 @@ def test_swap(world: World, fg: int) -> None:
     own, foreign = world.areas()
     world.login(ADMIN)
     _, new = listing(world)
-    assert set(new) == {"FP1", "FP2", "FP3"} and new["FP1"]["fortigate"] == "fw-core"
+    assert set(new) == {"FP1", "FP2", "FP3"}
 
-    def take(serial: str) -> dict[str, Any]:
-        return {"source": "fortigate", "device_id": new[serial]["id"]}
+    def take(serial: str, **more: int) -> dict[str, Any]:
+        return {"source": "fortigate", "device_id": new[serial]["id"], **more}
 
     a = place(world, "AP-1", area_id=own, device=take("FP1"))
     b = place(world, "AP-2", area_id=foreign, device=take("FP2"))
@@ -318,7 +319,10 @@ def test_swap(world: World, fg: int) -> None:
     world.login(READER, "rack-a")
     world.send("put", f"{AP}/{a}/geraet", take("FP2"), 403)
     world.login(ADMIN)
-    world.send("put", f"{AP}/{a}/geraet", take("FP2"))
+    # Ohne den Platz, an dem es laut Oberfläche hängt, wandert es nicht still herüber
+    assert "AP-2" in world.send("put", f"{AP}/{a}/geraet", take("FP2"), 409)["detail"]
+    world.send("put", f"{AP}/{a}/geraet", take("FP3", from_place_id=b), 409)
+    world.send("put", f"{AP}/{a}/geraet", take("FP2", from_place_id=b))
     places, _ = listing(world)
     assert places["AP-1"]["device"]["serial"] == "FP2"
     assert places["AP-2"]["device"]["serial"] == "FP1"
@@ -542,3 +546,128 @@ def test_search(world: World, fg: int) -> None:
     assert hits("FPALT1") and hits("FPNEU1") and hits("Notizwort")
     world.login(["Netz.Reader"], "netz")
     assert not hits("FPALT1") and not hits("FPNEU1")
+
+
+# --- Nachprüfung: Befunde des unabhängigen Prüfers ---------------------------------------------
+
+
+def test_shape_drops_control_characters() -> None:
+    row = {"name": "a\x00b\u202e\ud800\n c", "serial": "FP1\x00", "os_version": "FP231F-v7.4\x00"}
+    shaped = access_point(row)
+    assert shaped is not None
+    assert (shaped["serial"], shaped["name"], shaped["firmware"]) == ("FP1", "ab c", "v7.4")
+    assert access_point({"serial": "İX", "name": "x"}) is None
+
+
+def test_too_many_access_points_are_refused() -> None:
+    answer = [{"serial": f"FP{number}"} for number in range(10_001)]
+    config = DeviceConfig("fw-core", "https://fw.example.com", "x")
+    fetched = fetch(FortiGateClient(config, _answers(answer)))
+    assert fetched.runtime["access_points"] is None
+    assert any("Mehr als 10000" in note for note in fetched.notes)
+
+
+@pytest.mark.db
+def test_broken_answer_stops_only_that_gate(world: World, tmp_path: Path) -> None:
+    """Ein NUL-Zeichen scheitert erst in der Datenbank; die anderen Geräte sind trotzdem dran."""
+    settings = settings_with_key(tmp_path)
+    token = encrypt_secret(settings, "geheim")
+    for name in ("fw-core", "fw-edge"):
+        world.db.add(FgDevice(name=name, url="https://fw.example.com", token_encrypted=token))
+    world.db.commit()
+
+    def transport(config: DeviceConfig, path: str, params: Any) -> Any:
+        answer = sample.sample_transport(config, path, params)
+        if config.name == "fw-core" and path == "cmdb/firewall/policy":
+            rows = [{**row, "comments": "a\x00b"} for row in answer["results"]]
+            return {**answer, "results": rows}
+        return answer
+
+    try:
+        runs = collector.collect(world.db, settings, force=True, transport=transport)
+        assert sorted(run.ok for run in runs) == [False, True]
+    finally:
+        world.db.rollback()
+        for row in world.db.scalars(select(FgDevice)).all():
+            world.db.delete(row)
+        world.db.commit()
+
+
+@pytest.mark.db
+def test_sync_edge_cases(world: World, fg: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    world.login(ADMIN)
+
+    def states() -> dict[str, str]:
+        world.db.expire_all()
+        return {row.serial: row.state for row in world.db.scalars(select(PlanDevice))}
+
+    # Doppelt in einer Antwort: online gewinnt, egal in welcher Reihenfolge
+    sync(world, fg, seen("FP1", "AP-1"), seen("fp1", "AP-1", online=False))
+    assert list(states().values()) == ["online"]
+    # Die erste FortiGate ist abgeschaltet: Jetzt zählt die zweite
+    second = gate(world, "fw-edge")
+    world.db.get_one(FgDevice, fg).enabled = False
+    world.db.commit()
+    sync(world, second, seen("FP1", "AP-1", online=False))
+    assert list(states().values()) == ["offline"]
+    # Scheitert die Übernahme, gilt der alte Stand nicht als aktuell
+    monkeypatch.setattr(access_point_sync, "apply", lambda *_: 1 / 0)
+    access_point_sync.sync_access_points(world.db, second, [], now_utc())
+    assert list(states().values()) == ["unbekannt"]
+
+
+@pytest.mark.db
+def test_unknown_state_suggests_no_swap(world: World, fg: int) -> None:
+    second = gate(world, "fw-edge")
+    sync(world, fg, seen("FP1", "AP-1"))
+    world.login(ADMIN)
+    device = {"source": "fortigate", "device_id": listing(world)[1]["FP1"]["id"]}
+    place(world, "AP-1", device=device)
+    sync(world, fg, failed=True)
+    sync(world, second, seen("FP9", "AP-1"))
+    assert listing(world)[1]["FP9"]["swap_place_id"] is None
+
+
+@pytest.mark.db
+def test_note_cannot_be_guessed(world: World) -> None:
+    world.login([*ADMIN, *STOCK])
+    ap = place(world, "AP-1", note="Schlüssel liegt am Empfang")
+    world.login(ADMIN)
+    for note in ("", "falsch", "Schlüssel liegt am Empfang"):
+        body = {"name": "AP-1", "note": note}
+        world.send("put", f"{AP}/{ap}", body, 422)
+    world.send("put", f"{AP}/{ap}", {"name": "AP-1", "note": None})
+
+
+@pytest.mark.db
+def test_panel_keeps_its_kind_and_must_be_mounted(world: World) -> None:
+    world.login(ADMIN)
+    device, port, *_ = panel(world)
+    ap = place(world, "AP-1", port_id=port)
+    group = world.send("get", f"/geraete/{device}")["ports"][0]
+    changed = {
+        "groups": [
+            {
+                "id": group["id"],
+                "kind": "lwl",
+                "prefix": group["prefix"],
+                "count": len(group["ports"]),
+                "side": group["side"],
+                "rows": group["rows"],
+            }
+        ]
+    }
+    detail = world.send("put", f"/geraete/{device}/anschluesse", changed, 409)["detail"]
+    assert "AP-1" in str(detail)
+    # Ausgebaut: Der Anschluss ist wieder frei, das steht im Verlauf, und er lässt sich nicht wählen
+    world.send("put", f"/geraete/{device}/platz", {"place": None})
+    history = world.send("get", f"{AP}/{ap}")["history"][0]["changes"]
+    assert listing(world)[0]["AP-1"]["port"] is None and history[0]["nachher"] == ""
+    world.send("put", f"{AP}/{ap}", {"name": "AP-1", "port_id": port}, 422)
+
+
+@pytest.mark.db
+def test_same_serial_in_odd_letters(world: World) -> None:
+    world.login(ADMIN)
+    place(world, "AP-1", device={"source": "hand", "serial": "İX"})
+    place(world, "AP-2", 409, device={"source": "hand", "serial": "İx"})
