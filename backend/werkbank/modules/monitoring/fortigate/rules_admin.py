@@ -32,7 +32,7 @@ from werkbank.modules.monitoring.fortigate.rulestate import (
     track_rules,
 )
 
-router = APIRouter(prefix="/rulebook")
+router = APIRouter(prefix="/api/admin/settings/fortigate/rulebook")
 
 
 class DeviceOut(BaseModel):

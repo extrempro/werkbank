@@ -753,7 +753,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 ## Nachprüfung vom 27.12.2026 (0.355.0: FortiGate-Regelwerk)
 
-Neu: Regelwerk im FortiGate-Monitoring (`fortigate/rulecheck.py`, `rulestate.py`, `rules_api.py`) und die Vorgaben in der Verwaltung (`rulebook.py`, `rules_admin.py`), Tabelle `mon_fg_rule_states` (Migration 0180). Die Werkbank liest nur und ändert nichts an den Firewalls. Berührte sicherheitskritische Pfade: `backend/migrations/` (0180), `backend/werkbank/main.py` (Aufgaben der Startseite), `backend/werkbank/core/permissions.py` (Beschreibung der Rechte, keine neue Rolle), dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz.
+Neu: Regelwerk im FortiGate-Monitoring (`fortigate/rulecheck.py`, `rulestate.py`, `rules_api.py`) und die Vorgaben in der Verwaltung (`rulebook.py`, `rules_admin.py`), Tabelle `mon_fg_rule_states` (Migration 0180). Die Werkbank liest nur und ändert nichts an den Firewalls. Berührte sicherheitskritische Pfade: `backend/migrations/` (0180), `backend/werkbank/main.py` (Router, Aufgaben der Startseite), `backend/werkbank/core/permissions.py` (Beschreibung der Rechte, keine neue Rolle), dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz.
 
 | # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
 |---|---|---|---|

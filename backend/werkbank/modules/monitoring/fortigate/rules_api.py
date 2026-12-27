@@ -38,7 +38,7 @@ from werkbank.modules.monitoring.fortigate.rulestate import (
     remember,
 )
 
-router = APIRouter(prefix="/rules")
+router = APIRouter(prefix="/api/monitoring/fortigate/rules")
 MODULE = "monitoring"
 RULES_LINK = "/monitoring/fortigate/regelwerk/punkte"
 BULK = "fortigate.regelwerk"
