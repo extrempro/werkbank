@@ -4,13 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.355.0] – 2026-12-27
+## [0.356.0] – 2026-12-27
 
 ### Hinzugefügt
 
 - **FortiGate › Regelwerk:** Übersicht und „Offene Punkte“ (`/monitoring/fortigate/regelwerk`, API `/api/monitoring/fortigate/rules`): 13 abschaltbare Vorgaben für Policies, getrennter Altbestand, Zuständige, Frist, „Bewusst so lassen“, Mehrfachaktionen, Excel-Export und FortiOS-Befehle zum Kopieren (`fortigate/rulecheck.py`, `rulestate.py`, Tabelle `mon_fg_rule_states`, Migration 0180).
 - **Verwaltung › FortiGate-Regelwerk:** Vorlagen, Gruppen, Namen und Pflichtfelder pflegen, als JSON-Datei einlesen und sichern, mit Vorschau vor dem Speichern (`/api/admin/settings/fortigate/rulebook`).
 - Aufgaben auf der Startseite und Meldung `monitoring.fortigate_regelwerk` in der Glocke.
+
+## [0.354.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Dokumentation › Live-Bausteine:** neue Art `softwarekarte` mit der Einstellung `software` (`doku/live_software.py`, `modules/doku/LiveSoftware.tsx`): Zuständige, Vertrag, Lizenzen und Entra-Gruppen einer Software oder eines Pakets. Nur mit Rechten für „Software“; keine Personen aus Nutzerlisten, Kosten, Kundennummern oder Notizen in der Antwort. Zählt als Rückverweis an der Software.
 
 ## [0.352.0] – 2026-12-26
 

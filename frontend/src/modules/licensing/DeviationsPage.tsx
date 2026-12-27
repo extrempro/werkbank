@@ -26,6 +26,7 @@ import {
   LICENSING_POSITIONS_PATH,
   LICENSING_QUOTAS_PATH,
 } from "../../navigation";
+import { entraGroupUrl } from "../../entra";
 import { AdoptDialog } from "./AdoptDialog";
 import {
   acceptDeviation,
@@ -496,9 +497,6 @@ export function DeviationsPage() {
   );
 }
 
-const ENTRA_GROUP_URL =
-  "https://entra.microsoft.com/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Members/groupId/";
-
 function GroupList({ groups, empty }: { groups: EntraGroup[]; empty: string }) {
   if (groups.length === 0) {
     return <p className="small">{empty}</p>;
@@ -686,7 +684,7 @@ function DeviationDetail({
                     label="Gruppennamen kopieren"
                   />{" "}
                   <a
-                    href={`${ENTRA_GROUP_URL}${group.group_oid}`}
+                    href={entraGroupUrl(group.group_oid)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >

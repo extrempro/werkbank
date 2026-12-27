@@ -3989,11 +3989,15 @@ export const AREAS: readonly Area[] = [
                     "Netz",
                     "Freie und vergebene Adressen eines internen Netzes, optional nur ein Zweck (z. B. Verwaltung)",
                   ],
+                  [
+                    "Softwarekarte",
+                    "Eine Software oder ein Paket mit Hersteller, Version, Zuständigen, Vertrag und Kündigungsfrist, vergebenen und freien Lizenzen und den verknüpften Entra-Gruppen; was nicht eingetragen ist, fehlt. Ein Klick auf eine Gruppe öffnet sie in Entra, dafür brauchst du dort eigene Rechte",
+                  ],
                 ],
               },
               {
                 kind: "text",
-                text: "Gerätekarte und Rackansicht sehen nur Personen mit „Lesen“ für Racks & Kabel, den Baustein „Netz“ nur mit „Lesen“ für Netz.",
+                text: "Gerätekarte und Rackansicht sehen nur Personen mit „Lesen“ für Racks & Kabel, den Baustein „Netz“ nur mit „Lesen“ für Netz und die Softwarekarte nur mit „Lesen“ für Software. Wer eine Lizenz hat und was sie kostet, steht nicht auf der Karte.",
               },
               {
                 kind: "text",
@@ -4009,7 +4013,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte, Verträge, Software, Laufwerke und Teams in den Zuständigkeiten sowie DNS-Zonen, DNS-Einträge und öffentliche IP-Adressen unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über die Live-Bausteine „Ansprechpartner“ und „DNS-Zone“. Dort stehen nur Seiten, die du lesen darfst.",
+                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte, Verträge, Software, Laufwerke und Teams in den Zuständigkeiten sowie DNS-Zonen, DNS-Einträge und öffentliche IP-Adressen unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über die Live-Bausteine „Ansprechpartner“, „DNS-Zone“ und „Softwarekarte“. Dort stehen nur Seiten, die du lesen darfst.",
               },
             ],
           },

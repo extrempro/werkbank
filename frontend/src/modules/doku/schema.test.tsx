@@ -37,6 +37,7 @@ it("Schema des Editors: Eigenschaften wie auf dem Server bekannt", () => {
       "room",
       "rtype",
       "side",
+      "software",
       "status",
       "subject",
       "subnet",

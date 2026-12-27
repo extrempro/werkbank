@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.355.0",
+    version: "0.356.0",
     date: "2026-12-27",
     summary: "FortiGate: Das Regelwerk zeigt, welche Policies nicht nach Vorgabe gepflegt sind.",
     sections: [
@@ -54,7 +54,7 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.355.0-regelwerk.webp",
+            file: "0.356.0-regelwerk.webp",
             alt: "Regelwerk, Offene Punkte: Liste der Policies mit verletzten Vorgaben, zuständiger Person und Frist",
           },
         ],
@@ -63,6 +63,28 @@ export const RELEASES: readonly Release[] = [
         area: "Verwaltung",
         entries: [
           "Unter „FortiGate-Regelwerk“ pflegst du die Vorgaben oder liest sie als Datei ein. Vor dem Speichern siehst du, wie viele Policies danach offene Punkte haben.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.354.0",
+    date: "2026-12-27",
+    summary: "Neuer Live-Baustein für die Dokumentation: die Softwarekarte.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Die „Softwarekarte“ zeigt eine Software oder ein Paket mit Hersteller, Zuständigen und Telefon des Supports.",
+          "Du siehst, wie viele Lizenzen vergeben und frei sind und bis wann du den Vertrag kündigen kannst.",
+          "Verknüpfte Entra-Gruppen stehen mit Zweck und Zahl der Mitglieder dabei. Ein Klick öffnet die Gruppe in Entra.",
+          "Sehen kann die Karte nur, wer auch die Software im IT-Bestand sehen darf.",
+        ],
+        images: [
+          {
+            file: "0.354.0-softwarekarte.webp",
+            alt: "Live-Baustein „Softwarekarte“: Angaben zur Software, Vertrag mit Kündigungsfrist, Balken mit vergebenen Lizenzen und zwei Entra-Gruppen",
+          },
         ],
       },
     ],
