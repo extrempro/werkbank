@@ -36,8 +36,8 @@ interface Target extends ComboItem {
   id: string;
 }
 
-const rackEntries = (count: number) =>
-  count === 1 ? "1 Rack oder Gerät" : `${count} Racks und Geräte`;
+const racks = (count: number) => (count === 1 ? "1 Rack" : `${count} Racks`);
+const devices = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
 
 const keyOf = (grant: NetAreaGrant) =>
   grant.kind === "person" ? `u:${grant.user_id}` : `p:${grant.profile_id}`;
@@ -339,19 +339,22 @@ export function NetAreasPage() {
           Netze, Racks und Geräte.
         </p>
       )}
-      {data && data.areas.length > 0 && data.unassigned + data.unassigned_racks > 0 && (
-        <p className="hint-box hint-warn">
-          Zu keinem Bereich gehören:{" "}
-          {[
-            data.unassigned > 0 && netze(data.unassigned),
-            data.unassigned_racks > 0 && rackEntries(data.unassigned_racks),
-          ]
-            .filter(Boolean)
-            .join(", ")}
-          . Pflegen kann sie nur, wer „Verwalten“ hat. Zuordnen geht für mehrere auf einmal in den
-          Listen, bei Netzen unter <Link to={NETZ_SUBNETS_PATH}>IP-Adressen</Link>.
-        </p>
-      )}
+      {data &&
+        data.areas.length > 0 &&
+        data.unassigned + data.unassigned_racks + data.unassigned_devices > 0 && (
+          <p className="hint-box hint-warn">
+            Zu keinem Bereich gehören:{" "}
+            {[
+              data.unassigned > 0 && netze(data.unassigned),
+              data.unassigned_racks > 0 && racks(data.unassigned_racks),
+              data.unassigned_devices > 0 && devices(data.unassigned_devices),
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            . Pflegen kann sie nur, wer „Verwalten“ hat. Zuordnen geht für mehrere auf einmal in den
+            Listen, bei Netzen unter <Link to={NETZ_SUBNETS_PATH}>IP-Adressen</Link>.
+          </p>
+        )}
       {data && data.areas.length > 0 && (
         <>
           <p role="status" className="small budget-muted">
@@ -382,7 +385,9 @@ export function NetAreasPage() {
                     </th>
                     <td data-label="Darin">
                       {netze(entry.subnets)}
-                      <div className="cell-sub">{rackEntries(entry.racks)}</div>
+                      <div className="cell-sub">
+                        {racks(entry.racks)}, {devices(entry.devices)}
+                      </div>
                     </td>
                     <td data-label="Pflegen dürfen">
                       {entry.grants.length === 0 ? (

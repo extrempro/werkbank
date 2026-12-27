@@ -450,8 +450,15 @@ def test_areas(world: World) -> None:
     # Der Bereich lässt sich erst löschen, wenn nichts mehr dazugehört
     world.login(["Netz.Admin"], "rack-netz")
     world.send("delete", f"/api/netz/bereiche/{b}", None, 409)
-    counts = {x["name"]: x["racks"] for x in world.send("get", "/api/netz/bereiche")["areas"]}
-    assert counts == {"A": 1, "B": 2}
+    # Racks und Geräte zählen getrennt, auch ohne Bereich (dort schon das Gerät „OHNE“)
+    world.login(ADMIN, "rack-admin")
+    world.rack("A2")
+    world.device("OHNE-2")
+    world.login(["Netz.Admin"], "rack-netz")
+    data = world.send("get", "/api/netz/bereiche")
+    counts = {x["name"]: (x["racks"], x["devices"]) for x in data["areas"]}
+    assert counts == {"A": (0, 1), "B": (1, 1)}
+    assert (data["unassigned_racks"], data["unassigned_devices"]) == (1, 2)
 
 
 @pytest.mark.db
