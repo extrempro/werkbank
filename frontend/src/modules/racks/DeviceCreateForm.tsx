@@ -107,6 +107,13 @@ function LoadedForm({
     side: preset?.side ?? "vorn",
   });
   const [owner, setOwner] = useState(() => ownerOf(null, data));
+  // Bis jemand den Bereich selbst wählt, folgt er dem Rack
+  const [ownArea, setOwnArea] = useState(false);
+  const rackArea = data.racks.find((entry) => String(entry.id) === mount.rack)?.area?.id;
+  const proposed = data.own_areas.some((area) => area.id === rackArea)
+    ? String(rackArea)
+    : ownerOf(null, data).area;
+  const placed = ownArea ? owner : { ...owner, area: proposed };
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -157,7 +164,7 @@ function LoadedForm({
     if (name.trim() === "") {
       found.push({ id: "geraet-name", label: "Name", text: "Gib dem Gerät einen Namen." });
     }
-    found.push(...mountProblems(mount, free), ...ownerProblems(owner, data));
+    found.push(...mountProblems(mount, free), ...ownerProblems(placed, data));
     setProblems(found);
     if (found.length > 0) {
       return;
@@ -173,7 +180,7 @@ function LoadedForm({
       inventory: source === "neu" ? { kind_id: Number(kind) } : null,
       serial: source === "vorhanden" ? "" : serial.trim(),
       place: mountInput(mount, free),
-      ...ownerInput(owner),
+      ...ownerInput(placed),
     }).then(
       ({ id }) => {
         setLeaveGuard(null);
@@ -326,7 +333,15 @@ function LoadedForm({
           onChange={setMount}
         />
       )}
-      <OwnerFields owner={owner} rights={data} problems={problems} onChange={setOwner} />
+      <OwnerFields
+        owner={placed}
+        rights={data}
+        problems={problems}
+        onChange={(next) => {
+          setOwnArea(ownArea || next.area !== placed.area);
+          setOwner(next);
+        }}
+      />
     </FormDialog>
   );
 }

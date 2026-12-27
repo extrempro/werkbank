@@ -15,7 +15,7 @@ import {
   type SortOption,
   type SortState,
 } from "../../components/SortGroup";
-import { navigate } from "../../router";
+import { navigate, viewParam } from "../../router";
 
 const STEP = 200;
 const text = (value: string) => value.toLocaleLowerCase("de");
@@ -95,7 +95,12 @@ export function GroupedList<
 }) {
   const [search, setSearch] = useState("");
   const all = filters[0]?.value ?? "";
-  const [filter, setFilter] = useState(all);
+  const [filter, setFilter] = useState(() =>
+    viewParam(
+      filters.map((entry) => entry.value),
+      all,
+    ),
+  );
   const sortGroup = useSortGroup<S, G>({ storageKey, sorts, groups, ...start });
   const groupsOpen = useClosedGroups(sortGroup.group);
 

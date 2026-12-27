@@ -103,6 +103,8 @@ export interface ImportResult {
   rooms: Ref[];
   /** Vorhandene Racks und Geräte, die beim Übernehmen ihre Nummer aus NetBox bekommen */
   links: number;
+  /** Zeilen, denen nur der Bereich fehlt */
+  area_missing: number;
 }
 
 export interface UploadFile {

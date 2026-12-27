@@ -214,6 +214,9 @@ export function DevicesPage() {
             { value: "liefert", label: "Liefert PoE", test: (device) => device.poe_gives > 0 },
             { value: "braucht", label: "Braucht PoE", test: (device) => device.poe_needs > 0 },
             { value: "hinweis", label: "Mit Hinweis", test: (device) => device.hints.length > 0 },
+            ...(data.areas.length > 0 && data.devices.some((device) => !device.area)
+              ? [{ value: "ohne-bereich", label: "Ohne Bereich", test: (row: Device) => !row.area }]
+              : []),
           ]}
           sorts={SORTS}
           groups={GROUPS}

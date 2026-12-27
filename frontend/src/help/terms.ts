@@ -515,7 +515,7 @@ export const HELP = {
   },
   "netz.bereich": {
     term: "Pflegebereich",
-    text: "Ein Pflegebereich legt fest, wer seine Netze, Racks und Geräte pflegen darf. Lesen dürfen sie alle mit dem Recht „Netz“ oder „Racks & Kabel“.",
+    text: "Der Bereich legt fest, wer Netze, Racks und Geräte pflegen darf, und ist Pflicht, sobald es einen gibt. Lesen dürfen sie alle mit dem Recht „Netz“ oder „Racks & Kabel“.",
     topic: ["it-bestand", "netz-bereiche"],
   },
   "racks.he": {
@@ -530,7 +530,7 @@ export const HELP = {
   },
   "racks.bereich": {
     term: "Bereich bei Racks",
-    text: "Ein Bereich legt fest, wer seine Racks und Geräte pflegen darf. Es sind dieselben Bereiche wie bei den Netzen; lesen dürfen alle mit dem Recht „Racks & Kabel“.",
+    text: "Der Bereich legt fest, wer das Rack oder Gerät pflegen darf, und ist Pflicht, sobald es Bereiche gibt. Es sind dieselben wie bei den Netzen; lesen dürfen alle mit dem Recht „Racks & Kabel“.",
     topic: ["it-bestand", "netz-bereiche"],
   },
   "racks.raumart": {

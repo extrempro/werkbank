@@ -51,7 +51,11 @@ from werkbank.modules.racks.models import RackDevice
 from werkbank.modules.racks.ports import port_name
 
 NOTE = Column("Notiz")
-AREA = Column("Bereich", "Name des Bereichs, der den Eintrag pflegt")
+AREA = Column(
+    "Bereich",
+    "Name des Bereichs, der den Eintrag pflegt; leer: bleibt, neue nach der Auswahl beim Import",
+    keep_empty=True,
+)
 KIND = {"oeffentlich": "öffentlich", "intern": "intern"}
 CHECK = {**KIND, "keine": "keine"}
 READERS = tuple(subnets.READ_ROLES)

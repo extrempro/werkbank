@@ -176,6 +176,9 @@ export function RacksPage() {
               label: "Etagenverteiler",
               test: (rack) => rack.room.kind === "verteiler",
             },
+            ...(data.areas.length > 0 && data.racks.some((rack) => !rack.area)
+              ? [{ value: "ohne-bereich", label: "Ohne Bereich", test: (row: Rack) => !row.area }]
+              : []),
           ]}
           sorts={SORTS}
           groups={GROUPS}

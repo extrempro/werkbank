@@ -697,6 +697,46 @@ describe("Raum mit Racks", () => {
   });
 });
 
+describe("Pflicht zum Bereich", () => {
+  const other = { id: 2, name: "IT" };
+  const more: RacksData = {
+    ...racksData,
+    own_areas: [area, other],
+    racks: [rack, { ...rack, id: 12, name: "B2", area: other }],
+  };
+
+  it("schlägt für ein neues Gerät den Bereich seines Racks vor, bis man selbst wählt", async () => {
+    window.history.replaceState(null, "", "/?auswahl=neu");
+    serve({
+      "GET /api/racks/geraete": { ...devicesData, own_areas: more.own_areas },
+      "GET /api/racks": more,
+      "GET /api/racks/modelle": catalog,
+      "GET /api/racks/raum/5": roomData,
+    });
+    render(<DevicesPage />);
+    const pick = (name: RegExp | string) => screen.getByRole<HTMLInputElement>("radio", { name });
+    await screen.findByRole("radio", { name: /Rack A1/ });
+    expect(pick("Haustechnik").checked || pick("IT").checked).toBe(false);
+    fireEvent.click(pick(/Rack B2/));
+    expect(pick("IT").checked).toBe(true);
+    fireEvent.click(pick(/Rack A1/));
+    expect(pick("Haustechnik").checked).toBe(true);
+    fireEvent.click(pick("IT"));
+    fireEvent.click(pick(/noch nicht einbauen/));
+    fireEvent.click(pick(/Rack A1/));
+    expect(pick("IT").checked).toBe(true);
+  });
+
+  it("öffnet die Liste mit dem Filter „Ohne Bereich“ aus der Adresse", async () => {
+    window.history.replaceState(null, "", "/?ansicht=ohne-bereich");
+    serve({ "GET /api/racks": racksData });
+    render(<RacksPage />);
+    expect(await screen.findByText("1 von 2 Racks")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "B2" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "A1" })).toBeNull();
+  });
+});
+
 describe("Rack-Geräte", () => {
   it("öffnet das Gerät selbst und bietet „Im Rack zeigen“ daneben an", async () => {
     serve({ "GET /api/racks/geraete": devicesData });

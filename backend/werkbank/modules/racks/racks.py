@@ -160,7 +160,7 @@ def list_racks(user: Reader, db: DbDep) -> RacksOut:
         areas=refs(access.areas),
         own_areas=refs(access.choices()),
         departments=refs(labels.departments),
-        without_area=access.may_edit(None),
+        without_area=access.may_place(None),
         can_create=access.any,
         can_manage=access.admin,
     )
@@ -486,7 +486,7 @@ def update_rack(
     request: Request, rack_id: DbId, body: RackIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, access = own_rack(db, user, rack_id)
-    if body.area_id != row.area_id:
+    if body.area_id is None or body.area_id != row.area_id:
         check_area(db, access, body.area_id)
     moved = body.room_id != row.room_id
     if moved:

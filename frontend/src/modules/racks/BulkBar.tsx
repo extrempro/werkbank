@@ -17,8 +17,7 @@ import {
 import { geraete, racks } from "./parts";
 
 /** Entfernen ist eine eigene Möglichkeit, damit ein leeres Feld nie etwas löscht. */
-type BulkField =
-  "" | "bereich" | "abteilung" | "wartung" | "bereich-leer" | "abteilung-leer" | "wartung-leer";
+type BulkField = "" | "bereich" | "abteilung" | "wartung" | "abteilung-leer" | "wartung-leer";
 
 const KINDS = {
   rack: {
@@ -93,7 +92,6 @@ export function BulkBar({
     bereich: area ? { ids, action: "bereich", value: Number(area) } : null,
     abteilung: department ? { ids, action: "abteilung", value: Number(department) } : null,
     wartung: until ? { ids, action: "wartung", until } : null,
-    "bereich-leer": { ids, action: "bereich", value: null },
     "abteilung-leer": { ids, action: "abteilung", value: null },
     "wartung-leer": { ids, action: "wartung", until: null },
   };
@@ -164,9 +162,6 @@ export function BulkBar({
                   <option value="abteilung">Zuständige Abteilung</option>
                 )}
                 {kind === "geraet" && <option value="wartung">Wartung bis</option>}
-                {hasAreas && rights.without_area && (
-                  <option value="bereich-leer">Aus dem Bereich nehmen</option>
-                )}
                 <option value="abteilung-leer">Zuständige austragen</option>
                 {kind === "geraet" && <option value="wartung-leer">Wartung bis entfernen</option>}
               </select>

@@ -62,7 +62,7 @@ export function vlanOf(text: string): number | null | undefined {
 
 export interface PlaceOptions {
   ownAreas: Ref[];
-  /** Netz ohne Bereich erlaubt */
+  /** Netz ohne Bereich erlaubt: nur, solange es keinen Bereich gibt */
   withoutArea: boolean;
   sites: Ref[];
   departments: Ref[];
@@ -77,11 +77,11 @@ export interface PlaceState {
 }
 
 export function placeOf(subnet: Subnet | null, options: PlaceOptions): PlaceState {
-  const only = options.withoutArea ? undefined : options.ownAreas[0];
+  const [only, ...others] = options.ownAreas;
   return {
     area: subnet
       ? String(subnet.area?.id ?? "")
-      : only && options.ownAreas.length === 1
+      : only && others.length === 0
         ? String(only.id)
         : "",
     site: subnet?.site ? String(subnet.site.id) : "",
@@ -122,9 +122,8 @@ export function PlaceFields({
       {options.ownAreas.length > 0 && (
         <ListChoice
           id="netz-bereich"
-          label={options.withoutArea ? "Bereich (freiwillig)" : "Bereich"}
-          required={!options.withoutArea}
-          none={options.withoutArea ? "ohne Bereich" : undefined}
+          label="Bereich"
+          required
           error={problemFor(problems, "netz-bereich")}
           hint="Bestimmt, wer das Netz pflegen darf. Lesen dürfen es alle mit dem Recht „Netz“."
           unit="Bereiche"

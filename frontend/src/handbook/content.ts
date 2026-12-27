@@ -3370,6 +3370,15 @@ export const AREAS: readonly Area[] = [
                 text: "Mit dem ersten Bereich ändert sich das Recht „Pflegen“: Es gilt dann nicht mehr für alle internen Netze, Racks und Geräte. Einträge ohne Bereich pflegt nur noch, wer „Verwalten“ hat.",
               },
               {
+                kind: "list",
+                items: [
+                  "Sobald es einen Bereich gibt, ist er Pflicht: bei neuen Netzen, Racks und Geräten und wenn du ältere bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
+                  "Pflegst du nur einen Bereich, ist er schon gewählt. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen, solange du nichts anderes wählst.",
+                  "Ältere Einträge ohne Bereich bleiben stehen. Auf der Seite der Bereiche siehst du, wie viele es sind; ein Klick auf die Zahl öffnet die Liste mit genau diesen.",
+                  "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben.",
+                ],
+              },
+              {
                 kind: "text",
                 text: "Steht bei einer Freigabe „wirkt nicht“, fehlt der Person das Recht „Netz“ oder „Racks & Kabel“ in der Rechteverwaltung; „Lesen“ genügt. Einen Bereich löschst du erst, wenn nichts mehr dazugehört.",
               },
@@ -3637,6 +3646,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Lass die Spalte „Kennung“ stehen. Daran erkennt die Werkbank vorhandene Einträge, auch wenn du sie umbenennst. Ohne Kennung zählt der Name.",
                   "Eine leere Zelle leert den Wert, eine fehlende Spalte lässt ihn, wie er ist. Bei Pflichtangaben und Auswahlfeldern bleibt der alte Wert.",
+                  "Unter „Bereich für neue Einträge“ wählst du den Bereich für alle Netze, Racks und Geräte, bei denen in der Datei keiner steht. Fehlt er, sagt dir die Vorschau, bei wie vielen. Was hier schon einen Bereich hat, behält ihn.",
                   "Gelöscht wird nie. Kabel und Strecken werden angelegt und umbenannt, aber nicht umgesteckt. Räume müssen unter „Standorte“ schon da sein.",
                   "Einen Stack trägst du bei den Geräten ein: Name, Nummer und beim Master „ja“. Ein leerer Stack nimmt den Switch heraus. Nummern tauschst du besser am Switch selbst, in der Datei geht das nicht.",
                   "Nicht in den Dateien stehen: zuständige Abteilung, Vertrag, Verknüpfung mit der Hardware, eigene Felder und Software. Sie bleiben beim Einlesen unverändert.",
@@ -3660,7 +3670,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Den Knopf siehst du, wenn ein Admin unter Verwaltung › Verbindungen die Verbindung zu NetBox eingerichtet hat und du Racks oder Geräte pflegst. Fehlt eins davon, steht dort stattdessen, woran es liegt.",
-                  "Danach kommt die Vorschau. Unter „Orte aus NetBox“ wählst du je Ort den Raum, übernommen wird erst mit dem Knopf unten.",
+                  "Danach kommt die Vorschau. NetBox kennt eure Bereiche nicht, darum wählst du dort einen für alles Neue. Sollen Racks zu verschiedenen Bereichen gehören, hol sie nacheinander. Unter „Orte aus NetBox“ wählst du je Ort den Raum, übernommen wird erst mit dem Knopf unten.",
                   "Modelle bekommen ihre Anschlüsse aus den Vorlagen in NetBox. Fehlen sie an einem Modell von früher, hol seine Geräte noch einmal, ohne „Nur, was noch nicht übernommen ist“. Ergänzen kann sie, wer „Racks & Kabel“ verwaltet. Bleiben sie weg, steht der Grund in der Vorschau, meist ein fehlendes Leserecht in NetBox.",
                   "Führt ein Kabel zu einem Gerät, das noch nicht in der Werkbank steht, bleibt es weg und du siehst, welches Gerät fehlt. Holst du dieses Gerät später, kommt das Kabel mit.",
                   "Dauert es zu lange oder ist es zu viel auf einmal, hol die Standorte oder Racks nacheinander.",

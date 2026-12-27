@@ -225,7 +225,7 @@ class FileIn(BaseModel):
 
 class ImportIn(BaseModel):
     files: list[FileIn] = Field(min_length=1, max_length=FILES_MAX)
-    # Bereich für neue Einträge ohne Angabe
+    # Bereich für Einträge, die noch keinen haben
     area_id: DbId | None = None
     # Orte aus NetBox mit ihrem Technikraum; 0: bewusst keiner
     rooms: dict[Annotated[str, Field(max_length=300)], Annotated[int, Field(ge=0, le=ID_MAX)]] = (
@@ -297,6 +297,8 @@ class ImportOut(BaseModel):
     rooms: list[Ref]
     # Vorhandene Racks und Geräte, die beim Übernehmen ihre Nummer aus NetBox bekommen
     links: int
+    # Zeilen, denen nur der Bereich fehlt
+    area_missing: int
 
 
 def _import_out(outcome: Outcome, db: Session) -> ImportOut:
@@ -348,6 +350,7 @@ def _import_out(outcome: Outcome, db: Session) -> ImportOut:
         if places
         else [],
         links=outcome.links,
+        area_missing=sum(row.no_area for source in sources for row in source.rows),
     )
 
 

@@ -839,7 +839,7 @@ export function Layout({ me }: LayoutProps) {
   } else if (path === EXCHANGE_PATH && current) {
     page = <ExchangePage />;
   } else if (path === NETZ_AREAS_PATH && current) {
-    page = <NetAreasPage />;
+    page = <NetAreasPage openRacks={items.some((item) => item.path === RACKS_PATH)} />;
   } else if (path === NETZ_IPS_PATH && current) {
     page = <IpsPage />;
   } else if (path === NETZ_CHECK_PATH && current) {

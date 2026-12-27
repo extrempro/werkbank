@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import {
   BASE_URL,
   expectControlsApart,
@@ -6,6 +6,9 @@ import {
   loginAs,
   openPage,
 } from "./helpers";
+import { test } from "./shared";
+
+test.use({ shared: "netz-bereiche" });
 
 const headers = { Origin: new URL(BASE_URL).origin };
 
@@ -131,6 +134,12 @@ test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegb
 
   await loginAs(page, MANAGE, "Nele Netz");
   await cleanUp(page, prefix, area);
+  // Eingetragen, bevor es einen Bereich gibt
+  const early = await page.request.post("/api/netz/netze", {
+    headers,
+    data: { cidr: `${prefix}2.0/24`, name: "Vorher" },
+  });
+  expect(early.ok()).toBe(true);
   await page.goto("/bestand/netz/bereiche");
   await page.getByRole("button", { name: "Bereich anlegen" }).click();
   const areaForm = page.getByRole("dialog", { name: "Bereich anlegen" });
@@ -147,6 +156,25 @@ test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegb
     page.getByText(`Der Bereich „${area}“ ist angelegt.`),
   ).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // Der Hinweis führt zur Liste mit dem, was noch keinen Bereich hat; ohne geht es nicht mehr
+  await page.getByRole("link", { name: /^\d+ Netze?$/ }).click();
+  await expect(page).toHaveURL(/\/netze\?ansicht=ohne-bereich$/);
+  await page
+    .getByRole("checkbox", { name: `${prefix}2.0/24 auswählen` })
+    .check();
+  await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
+  const bulk = page.getByRole("dialog", { name: "1 Netz bearbeiten" });
+  await bulk.getByLabel("Was ändern?").selectOption({ label: "Bereich" });
+  await bulk.getByRole("radio", { name: area }).check();
+  await expectNoA11yViolations(page);
+  await bulk.getByRole("button", { name: /ändern$/ }).click();
+  await expect(page.getByText(/1 Netz .*geändert/)).toBeVisible();
+  const loose = await page.request.post("/api/netz/netze", {
+    headers,
+    data: { cidr: `${prefix}3.0/24`, name: "Ohne Bereich" },
+  });
+  expect(loose.status()).toBe(422);
 
   await page.goto("/bestand/netz/netze?auswahl=liste");
   const list = page.getByRole("dialog", {

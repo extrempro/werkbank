@@ -24,7 +24,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { NETZ_AREAS_PATH, NETZ_DNS_PATH, NETZ_IPS_PATH } from "../../navigation";
-import { navigate, useSearchParam } from "../../router";
+import { navigate, useSearchParam, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { addressKey } from "./ipsApi";
 import {
@@ -55,7 +55,8 @@ import {
   type SubnetsData,
 } from "./subnetsApi";
 
-type Filter = "alle" | "meine" | "intern" | "oeffentlich" | "hinweis";
+const FILTERS = ["alle", "meine", "intern", "oeffentlich", "hinweis", "ohne-bereich"] as const;
+type Filter = (typeof FILTERS)[number];
 type Sort = "netz" | "name" | "vlan" | "belegung" | "eingetragen";
 type Group = "keine" | "standort" | "bereich" | "zustaendig" | "art";
 
@@ -111,6 +112,8 @@ function rowsOf(data: SubnetsData): Row[] {
 }
 
 const text = (value: string) => value.toLocaleLowerCase("de");
+/** Eingetragen, bevor es Bereiche gab */
+const withoutArea = (row: Row) => row.subnet !== null && !row.subnet.area;
 const netKey = (row: Row) => {
   const [base = "", prefix = ""] = row.cidr.split("/");
   return `${addressKey(base)}/${prefix.padStart(3, "0")}`;
@@ -147,7 +150,7 @@ function AddressHits({ hits }: { hits: AddressHit[] }) {
 }
 
 /** Entfernen ist eine eigene Möglichkeit, damit ein leeres Feld nie etwas löscht. */
-type BulkField = "" | SetField | `${SetField}-leer`;
+type BulkField = "" | SetField | `${Exclude<SetField, "bereich">}-leer`;
 type SetField = "bereich" | "standort" | "abteilung";
 
 /** IT-Bestand › Netz › IP-Adressen: interne Netze und öffentliche Blöcke in einer Liste. */
@@ -156,7 +159,7 @@ export function SubnetsPage() {
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>("alle");
+  const [filter, setFilter] = useState<Filter>(() => viewParam(FILTERS, "alle"));
   const [found, setFound] = useState<{ query: string; hits: AddressHit[] }>({
     query: "",
     hits: [],
@@ -232,6 +235,7 @@ export function SubnetsPage() {
     (value === "meine" && row.subnet?.can_edit === true) ||
     (value === "intern" && row.subnet !== null) ||
     (value === "oeffentlich" && row.block !== null) ||
+    (value === "ohne-bereich" && withoutArea(row)) ||
     (value === "hinweis" && (row.subnet?.hints ?? 0) > 0);
   const groupOf = (row: Row, group: Group): string => {
     if (group === "art") {
@@ -423,6 +427,9 @@ export function SubnetsPage() {
                 ["intern", "Intern"],
                 ["oeffentlich", "Öffentlich"],
                 ["hinweis", "Mit Hinweis"],
+                ...(hasAreas && (filter === "ohne-bereich" || all.some(withoutArea))
+                  ? [["ohne-bereich", "Ohne Bereich"] as const]
+                  : []),
               ] as const
             ).map(([value, label]) => ({
               value,
@@ -656,9 +663,6 @@ export function SubnetsPage() {
                 <option value="standort">Standort</option>
                 {data.departments.length > 0 && (
                   <option value="abteilung">Zuständige Abteilung</option>
-                )}
-                {hasAreas && data.without_area && (
-                  <option value="bereich-leer">Aus dem Bereich nehmen</option>
                 )}
                 <option value="standort-leer">Standort entfernen</option>
                 <option value="abteilung-leer">Zuständige austragen</option>

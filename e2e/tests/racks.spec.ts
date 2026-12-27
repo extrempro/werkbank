@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import {
   chooseStatus,
   chooseView,
@@ -9,6 +9,10 @@ import {
   openPage,
 } from "./helpers";
 import { cleanUp, headers, ownRoom, post, type Named } from "./raeume";
+import { test } from "./shared";
+
+// Legt Racks ohne Bereich an: Das geht nur, solange es keinen gibt
+test.use({ shared: "netz-bereiche" });
 
 /** Stufe „Verwalten“: pflegt auch dann alles, wenn es schon Bereiche gibt */
 const MANAGE = ["Racks.Reader", "Racks.Editor", "Racks.Admin"];

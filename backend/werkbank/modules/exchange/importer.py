@@ -39,6 +39,7 @@ from werkbank.modules.exchange.numbers import (
 from werkbank.modules.exchange.racks import restore_ports
 from werkbank.modules.exchange.tables import (
     ID_COLUMN,
+    AreaMissingError,
     Column,
     Context,
     Item,
@@ -102,6 +103,8 @@ class Row:
     doubt: str = ""
     # Ändert Vorhandenes nach dem Stand in NetBox: nur auf ausdrücklichen Wunsch
     held: bool = False
+    # Fehler, weil der Bereich fehlt
+    no_area: bool = False
 
     def fail(self, reason: str) -> None:
         self.status, self.reason, self.changes = "fehler", reason, []
@@ -383,6 +386,7 @@ class Run:
                     )
             except Failure as exc:
                 row.fail(_reason(exc))
+                row.no_area = isinstance(exc, AreaMissingError)
                 continue
             finally:
                 row.needs = sorted(self.ctx.needs)
