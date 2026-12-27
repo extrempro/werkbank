@@ -767,6 +767,25 @@ Neu: Bilder zu einer Doku-Seite hochladen, ansehen und auf eine andere Seite üb
 
 **Ohne Fund geprüft:** alle Rollen, eigene Rechte, Papierkorb, gesperrt, Archiv, ohne Anmeldung; Bild über eine andere lesbare Seite (404); CSRF auch beim Übernehmen, WebSocket mit fremder Herkunft; SVG, GIF, HTML, falsche Typangabe, Maße und Größe auch ohne Längenangabe; Grenzen je Seite bei gleichzeitigen Uploads; Schadcode in Beschreibung, Unterschrift und eingefügtem HTML; Live-Bearbeitung mit fremden Eigenschaften; Header, Service Worker ohne Bilder; Bilder in Tabellen, Versionen und Papierkorb bleiben beim Aufräumen; Migration vor und zurück. **Nicht geprüft:** Safari, Firefox, echte Handys, Verhalten des Reverse Proxy. Die Korrekturen zu P395, P396 und P401 sind mit den Skripten des Prüfers wiederholt, die übrigen mit eigenen Tests geprüft. Nach der Prüfung kam die Breite in Prozent (`percent`, ganze Zahl von 10 bis 100) dazu, mit eigenem Test für fremde Werte.
 
+## Nachprüfung vom 27.12.2026 (0.361.1: Verschieben und Rechte in der Dokumentation)
+
+Geändert: Gelten für eine verschobene Seite andere Rechte, trennt der Server die offenen Seiten; Änderungen am Seitenbaum und an Rechten laufen je Arbeitsbereich nacheinander. Berührte sicherheitskritische Pfade: `backend/werkbank/modules/doku/access.py`, `backend/werkbank/modules/doku/collab.py`, dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer in zwei Runden mit echten Anfragen und echten Live-Verbindungen gegen eine eigene laufende Testinstanz.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E22 | Wer durch das Verschieben den Zugriff verlor und die Seite offen hatte, blieb verbunden (V8.3). | mittel | ✅ behoben: `reset_pages` nach dem Verschieben; `test_move_applies_rights_to_open_pages` |
+| P402 | Zwei gleichzeitige Verschiebungen konnten Seiten im Kreis aufhängen; sie verloren geerbte Rechte, weiteres Verschieben oder Löschen endete nie (V2.3, V15.4). | hoch | ✅ behoben: `lock_space`, `subtree` endet auch bei älteren Kreisen; `test_moves_at_the_same_time_make_no_circle`, `test_older_damage_in_the_tree` |
+| P403 | Bei zwei gleichzeitigen Verschiebungen blieb eine Live-Verbindung ohne Recht offen (V8.3, V15.4). | hoch | ✅ behoben; `test_moves_at_the_same_time_reach_open_pages` |
+| P404 | Wer genau während der Änderung beitrat, behielt die alten Rechte (V8.3). | mittel | ✅ behoben: zweite Prüfung nach dem Beitritt, vorher kein Inhalt; `test_joining_during_a_move_checks_rights_again` |
+| P405 | Verschieben unter eine Seite, die gerade gelöscht wird: Die Seite wäre beim endgültigen Löschen mit weg gewesen (V2.3). | mittel | ✅ behoben: Sperre und `rescue_pages`; `test_move_while_the_target_is_deleted`, `test_older_damage_in_the_tree` |
+| P406 | Browser, die nichts mehr abnehmen, verzögerten das Trennen anderer Seiten um je 10 Sekunden (V15.2). | mittel | ✅ behoben: gleichzeitig, höchstens 2 Sekunden je Verbindung |
+| P407 | Der Weg zur Seite und die Rückverweise nannten Titel übergeordneter Seiten ohne Zugriff (V8.2). | mittel | ✅ behoben: endet wie im Seitenbaum; `test_move_applies_rights_to_open_pages` |
+| P408 | Der Audit-Eintrag nannte nur die neue Quelle der Rechte (V16.2). | niedrig | ✅ behoben: vorherige und neue |
+| P409 | Fiel das eigene Recht während des Wartens auf die Sperre weg, zählte noch das alte (V8.3). | mittel | ✅ behoben: `lock_space` lädt die Rechte neu; `test_waiting_changes_use_current_rights` |
+| P410 | Trat jemand während des Trennens wieder bei, konnten die letzten Eingaben verloren gehen (V2.3). | mittel | ✅ behoben: Beitritt wartet auf das Speichern; `test_joining_while_the_page_is_saved` |
+
+**Ohne Fund geprüft:** Verschieben je Rolle, als Gast, bei gesperrten, archivierten, fremden und gelöschten Seiten, in einen anderen Arbeitsbereich und unter sich selbst; ungültige Kennungen, ohne Anmeldung 401, fremde Origin 403; Eingaben kurz vor dem Trennen; Mischlast mit 24 gleichzeitigen Threads und Live-Verbindungen ohne Verklemmung und ohne Serverfehler. Die Korrekturen zu P409 und P410 kamen nach der zweiten Runde; dafür liefen die Skripte des Prüfers und eigene Tests, nicht der Prüfer selbst. **Nicht geprüft:** Rückverweise per Anfrage (nur gelesen), Reverse Proxy, sehr große Seitenbäume.
+
 ## Nachprüfung vom 27.12.2026 (0.361.0: Eintritte mit Aufgaben und Vorlagen)
 
 Geändert: neue Endpunkte unter `/api/inventory/entries` und `/api/inventory/entry-templates`, vier Tabellen (Migration 0181), Aufgaben, Glocke und Löschung nach 12 Monaten. Keine neuen Rechte. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0181_eintritte.py`, `backend/werkbank/main.py` (Router angemeldet), dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz; Entra nachgebaut.

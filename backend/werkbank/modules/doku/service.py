@@ -6,13 +6,13 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.core.app_settings import get_setting, set_setting
 from werkbank.core.sessions import now_utc
 from werkbank.modules.doku.image_store import remove_unused
-from werkbank.modules.doku.models import DokuPage, DokuVersion
+from werkbank.modules.doku.models import DokuPage, DokuSpace, DokuVersion
 
 SETTINGS_KEY = "doku"
 VERSION_MINUTES = (5, 10, 30)
@@ -163,9 +163,13 @@ def subtree(db: Session, root: DokuPage, *, deleted_at: datetime | None = None) 
     for page in pages:
         children.setdefault(page.parent_id, []).append(page)
     result = [root]
+    seen = {root.id}
     index = 0
     while index < len(result):
-        result.extend(children.get(result[index].id, []))
+        for child in children.get(result[index].id, []):
+            if child.id not in seen:
+                seen.add(child.id)
+                result.append(child)
         index += 1
     return result
 
@@ -210,10 +214,28 @@ def next_position(db: Session, space_id: int, parent_id: uuid.UUID | None) -> in
     return (current or 0) + 1
 
 
+def rescue_pages(db: Session, space_id: int) -> None:
+    """Seiten unter einer gelöschten Seite nach oben hängen, damit das endgültige Löschen sie
+    nicht mitnimmt. Ihre Rechte ändern sich nicht: Gelöschte Seiten zählen dabei ohnehin nicht."""
+    trashed = select(DokuPage.id).where(DokuPage.deleted_at.is_not(None))
+    db.execute(
+        update(DokuPage)
+        .where(
+            DokuPage.space_id == space_id,
+            DokuPage.deleted_at.is_(None),
+            DokuPage.parent_id.in_(trashed),
+        )
+        .values(parent_id=None)
+    )
+
+
 def cleanup(db: Session, now: datetime | None = None) -> dict[str, int]:
     """Nachts: Papierkorb nach 30 Tagen leeren; automatische Versionen nach der Frist löschen,
     die jüngste je Tag und alle benannten bleiben. Danach Bilder, die nirgends mehr stehen."""
     now = now or now_utc()
+    # Je Arbeitsbereich in fester Reihenfolge, damit sich Aufträge nicht gegenseitig aufhalten
+    for space_id in db.scalars(select(DokuSpace.id).order_by(DokuSpace.id)).all():
+        rescue_pages(db, space_id)
     removed_result = db.execute(
         delete(DokuPage).where(
             DokuPage.deleted_root.is_(True),

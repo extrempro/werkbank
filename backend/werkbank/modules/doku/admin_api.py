@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep, check_recent_login
-from werkbank.modules.doku.access import AdminDep, DokuAccess, not_found
+from werkbank.modules.doku.access import AdminDep, DokuAccess, lock_space, not_found
 from werkbank.modules.doku.api import (
     MembersIn,
     PersonRight,
@@ -30,6 +30,7 @@ from werkbank.modules.doku.service import (
     DokuSettings,
     clean_vault_url,
     load_settings,
+    rescue_pages,
     restore,
     save_settings,
 )
@@ -197,6 +198,7 @@ def update_space(
     db: DbDep,
     settings: SettingsDep,
 ) -> SpaceOut:
+    lock_space(db, access, space_id)
     space = db.get(DokuSpace, space_id)
     if space is None:
         raise not_found("Arbeitsbereich")
@@ -221,6 +223,7 @@ def delete_space(
     space_id: Annotated[int, Path(ge=1)], access: AdminDep, db: DbDep
 ) -> dict[str, bool]:
     """Nur leere Arbeitsbereiche (auch ohne Seiten im Papierkorb) lassen sich löschen."""
+    lock_space(db, access, space_id)
     space = db.get(DokuSpace, space_id)
     if space is None:
         raise not_found("Arbeitsbereich")
@@ -281,6 +284,9 @@ def reset_rights(
     check_recent_login(access.user, settings)
     page = db.get(DokuPage, page_id)
     if page is None or page.deleted_at is not None:
+        raise not_found()
+    lock_space(db, access, page.space_id)
+    if page.deleted_at is not None:
         raise not_found()
     db.query(DokuPageRight).filter(DokuPageRight.page_id == page.id).delete()
     page.own_rights = False
@@ -358,6 +364,8 @@ def _trashed(db: Session, page_id: uuid.UUID) -> DokuPage:
 @router.post("/trash/{page_id}/restore")
 def restore_page(page_id: uuid.UUID, access: AdminDep, db: DbDep) -> dict[str, bool]:
     page = _trashed(db, page_id)
+    lock_space(db, access, page.space_id)
+    page = _trashed(db, page_id)
     restore(db, page)
     _audit(db, access, "seite_wiederhergestellt", "seite", str(page.id))
     db.commit()
@@ -368,6 +376,9 @@ def restore_page(page_id: uuid.UUID, access: AdminDep, db: DbDep) -> dict[str, b
 def purge_page(page_id: uuid.UUID, access: AdminDep, db: DbDep) -> dict[str, bool]:
     """Endgültig löschen, mit allen zusammen gelöschten Unterseiten und Versionen."""
     page = _trashed(db, page_id)
+    lock_space(db, access, page.space_id)
+    page = _trashed(db, page_id)
+    rescue_pages(db, page.space_id)
     db.delete(page)
     _audit(db, access, "seite_endgueltig_geloescht", "seite", str(page_id))
     db.commit()

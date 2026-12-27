@@ -62,6 +62,21 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.361.1",
+    date: "2026-12-27",
+    summary: "Verschobene Seiten in der Dokumentation übernehmen neue Rechte sofort.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Verschiebst du eine Seite an einen Platz mit anderen Rechten, gelten sie sofort, auch für alle, die die Seite gerade offen haben. Deren Eingaben bis dahin sind gespeichert, die Seite lädt neu.",
+          "Ändern mehrere Personen gleichzeitig Plätze oder Rechte im selben Arbeitsbereich, geht das jetzt der Reihe nach.",
+          "Über einer Seite stehen nur noch die übergeordneten Seiten, die du auch öffnen darfst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.361.0",
     date: "2026-12-27",
     summary:

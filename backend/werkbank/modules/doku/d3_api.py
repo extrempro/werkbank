@@ -505,7 +505,12 @@ def backlinks(
             continue
         crumbs: list[str] = []
         current = resolver.by_id.get(page.parent_id) if page.parent_id else None
-        while current is not None and len(crumbs) < 5:
+        # Wie im Seitenbaum: endet unter einer Seite, die die Person nicht sieht
+        while (
+            current is not None
+            and len(crumbs) < 5
+            and LEVEL[resolver.role(current)] >= LEVEL[ROLE_READ]
+        ):
             crumbs.insert(0, current.title)
             current = resolver.by_id.get(current.parent_id) if current.parent_id else None
         result.append(
