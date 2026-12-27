@@ -42,6 +42,7 @@ from werkbank.modules.feedback.api import purge_feedback
 from werkbank.modules.feedback.notifications import feedback_notifications
 from werkbank.modules.inventory.entra_sync import ENTRA_SYNC, ENTRA_SYNC_INTERVAL, entra_sync_job
 from werkbank.modules.inventory.entries import forget_old_entries
+from werkbank.modules.inventory.entry_links import forget_old_marks
 from werkbank.modules.inventory.lenovo_sync import LENOVO_SYNC, LENOVO_SYNC_INTERVAL, lenovo_job
 from werkbank.modules.inventory.loans import LOAN_JOB, LOAN_JOB_INTERVAL, loan_job
 from werkbank.modules.inventory.notifications import inventory_notifications
@@ -138,6 +139,7 @@ def cleanup(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
     purge_feedback(db, now)
     purge_audit_log(db)
     forget_old_entries(db, now)
+    forget_old_marks(db)
 
 
 def purge_audit_log(db: Session) -> int:

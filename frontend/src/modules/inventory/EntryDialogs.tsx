@@ -20,6 +20,7 @@ import {
   searchEntryPeople,
   splitName,
   workdaysBefore,
+  type AccountHint,
   type Entry,
   type EntryArea,
   type EntryOptions,
@@ -28,9 +29,12 @@ import {
   type FreePosition,
 } from "./entriesApi";
 import { PersonPicker } from "./PersonPicker";
+import { TicketPicker, useTicketPrefill } from "./ProcessTickets";
 
 /** So lange darf der erste Tag her sein, wenn der Bescheid zu spät kam (wie auf dem Server). */
 const PAST_DAYS = 31;
+/** So weit voraus lässt sich ein Eintritt anlegen (wie auf dem Server). */
+const FUTURE_DAYS = 730;
 /** Daran erkennt die Maske die Nachfrage des Servers zu einem doppelten Namen. */
 const TWICE = "schon einen offenen Eintritt";
 
@@ -82,6 +86,12 @@ function baseProblems({ first, last, day }: BaseValues): Problem[] {
       id: "eintritt-tag",
       label: "Erster Tag",
       text: "Der Tag liegt mehr als einen Monat zurück.",
+    });
+  } else if (daysAgo(day) < -FUTURE_DAYS) {
+    problems.push({
+      id: "eintritt-tag",
+      label: "Erster Tag",
+      text: "Der Tag liegt mehr als zwei Jahre voraus.",
     });
   }
   return problems;
@@ -259,10 +269,16 @@ export function WithEntryOptions({
 type Mode = "frei" | "neu";
 
 /** Alle Angaben beim Anlegen an einer Stelle, damit Prüfen und Senden dasselbe sehen. */
-function useCreateForm(options: EntryOptions) {
-  const [base, setBase] = useState<BaseValues>({ first: "", last: "", day: "", lead: null });
+function useCreateForm(options: EntryOptions, start: number | null) {
+  const given = options.positions.find((row) => row.id === start);
+  const [base, setBase] = useState<BaseValues>(() => ({
+    ...splitName(given?.person_text ?? ""),
+    day: "",
+    lead: null,
+  }));
   const [mode, setMode] = useState<Mode>(options.positions.length > 0 ? "frei" : "neu");
-  const [positionId, setPositionId] = useState("");
+  const [positionId, setPositionId] = useState(given ? String(given.id) : "");
+  const { ticket, setTicket } = useTicketPrefill();
   const [title, setTitle] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [templateId, setTemplateId] = useState(String(options.templates[0]?.id ?? ""));
@@ -309,6 +325,8 @@ function useCreateForm(options: EntryOptions) {
     },
     skip,
     setSkip,
+    ticket,
+    setTicket,
     template,
     problems,
     dirty: useDirty([base, mode, positionId, title, departmentId, templateId, skip]),
@@ -322,6 +340,7 @@ function useCreateForm(options: EntryOptions) {
           ? { name: title.trim(), department_id: departmentId ? Number(departmentId) : null }
           : null,
       confirm_duplicate: confirmDuplicate,
+      ticket_number: ticket?.ticket.number ?? null,
     }),
   };
 }
@@ -403,16 +422,19 @@ function PositionFields({
 export function EntryCreateDialog({
   options,
   open,
+  positionId = null,
   onSaved,
   onClose,
 }: {
   options: EntryOptions;
+  /** Stelle aus der Personalliste, schon gewählt */
+  positionId?: number | null;
   /** Offene Eintritte, um doppelte Namen vor dem Speichern zu zeigen */
   open: readonly EntrySummary[];
   onSaved: (entry: Entry) => void;
   onClose: () => void;
 }) {
-  const form = useCreateForm(options);
+  const form = useCreateForm(options, positionId);
   const [tried, setTried] = useState(false);
   const [warned, setWarned] = useState("");
   const { busy, error, save } = useSave(onSaved, "Der Eintritt konnte nicht angelegt werden.");
@@ -469,6 +491,14 @@ export function EntryCreateDialog({
           value={form.templateId}
           onChange={form.chooseTemplate}
         />
+        <div className="field-wide">
+          <TicketPicker
+            value={form.ticket}
+            onChange={form.setTicket}
+            mail=""
+            hint="Freiwillig, zum Beispiel die Meldung der neuen Person. Das Ticket nennt den Eintritt ohne Namen."
+          />
+        </div>
         {form.template && (
           <StepPlan
             template={form.template}
@@ -662,6 +692,65 @@ export function EntryTaskDialog({
   );
 }
 
+/** Konten mit diesem Namen aus dem letzten Abgleich; bestätigen muss trotzdem ein Mensch. */
+function AccountHints({
+  hints,
+  onPick,
+}: {
+  hints: readonly AccountHint[];
+  onPick: (person: Person) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Abteilung und Stand kommen frisch aus Entra, damit die Angaben zum Prüfen stimmen
+  const pick = (hint: AccountHint) => {
+    setBusy(true);
+    setError(null);
+    searchEntryPeople(hint.upn)
+      .then(
+        (people) => {
+          const found = people.find((row) => row.oid === hint.oid);
+          if (found) {
+            onPick(found);
+          } else {
+            setError("Dieses Konto ist in Entra gerade nicht zu finden. Such es unten von Hand.");
+          }
+        },
+        (problem: unknown) => setError(errorText(problem, "Entra antwortet gerade nicht.")),
+      )
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section aria-labelledby="konto-vorschlag">
+      <h3 id="konto-vorschlag">Gleicher Name in Entra</h3>
+      <ul className="exit-list">
+        {hints.map((hint) => (
+          <li key={hint.oid} className="exit-device">
+            <span>
+              {hint.name}
+              <span className="fg-sub">{hint.upn}</span>
+            </span>
+            <button
+              type="button"
+              className="button button-secondary button-dense"
+              aria-label={`Ansehen: ${hint.upn}`}
+              disabled={busy}
+              onClick={() => pick(hint)}
+            >
+              Ansehen
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="hint-box hint-warn">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** Das Konto aus Entra wählen und bestätigen, dass es die richtige Person ist. */
 export function EntryAccountDialog({
   entry,
@@ -698,6 +787,9 @@ export function EntryAccountDialog({
         </button>
       }
     >
+      {!person && entry.account_hints.length > 0 && (
+        <AccountHints hints={entry.account_hints} onPick={setPerson} />
+      )}
       <PersonPicker
         label="Konto in Entra"
         hint="Leg es zuerst in Entra an. Neue Konten findet die Suche nach ein paar Minuten."

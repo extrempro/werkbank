@@ -1,22 +1,28 @@
 # ruff: noqa: F811  (Fixtures aus test_tickets)
 """IT-Bestand: Tickets an Verleih, Ausgabe und Rückgabe (Verknüpfen, Notizen, Listen, Rechte)."""
 
+from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from tests.test_inventory_loans import OID, lookup
 from tests.test_tickets import areas, client_for, db, new_ticket  # noqa: F401
+from werkbank.core.sessions import now_utc
+from werkbank.modules.inventory.entries import KEEP_CLOSED, forget_old_entries
 from werkbank.modules.inventory.loans import local_today
 from werkbank.modules.inventory.models import (
+    InventoryEntry,
+    InventoryEntryTemplate,
     InventoryHardware,
     InventoryKind,
     InventoryLoan,
+    InventoryPosition,
     InventoryTicketLink,
 )
 from werkbank.modules.inventory.people import get_person_lookup
@@ -173,6 +179,76 @@ def test_unknown_process_and_ticket(clean: Session, areas: dict[str, int]) -> No
     assert ina.post(f"{BASE}/loans", json=body).status_code == 404
     clean.expire_all()
     assert clean.scalar(select(InventoryLoan).where(InventoryLoan.person_oid == OID)) is None
+
+
+@pytest.fixture
+def entries(clean: Session) -> Iterator[int]:
+    """Eine freie Stelle für Eintritte; danach ist alles wieder weg."""
+
+    def tidy() -> None:
+        clean.rollback()
+        clean.execute(delete(InventoryEntry))
+        clean.execute(delete(InventoryPosition).where(InventoryPosition.number == "TL-Stelle"))
+        clean.commit()
+
+    tidy()
+    spot = InventoryPosition(number="TL-Stelle", name="Technik")
+    clean.add(spot)
+    clean.commit()
+    yield spot.id
+    tidy()
+
+
+@pytest.mark.db
+def test_entry_with_ticket(clean: Session, areas: dict[str, int], entries: int) -> None:
+    db = clean
+    ina = _client("Ina Beispiel", EDITOR)
+    number = new_ticket(ina, areas["it"])["number"]
+    body: dict[str, Any] = {
+        "first_name": "Udo",
+        "last_name": "Neumann",
+        "first_day": (local_today() + timedelta(days=30)).isoformat(),
+        "template_id": db.scalar(select(InventoryEntryTemplate.id).limit(1)),
+        "position_id": entries,
+        "ticket_number": 999999,
+    }
+    # Unbekanntes oder fremdes Ticket: nichts angelegt
+    assert ina.post(f"{BASE}/entries", json=body).status_code == 404
+    body["ticket_number"] = number
+    hans = _client("Hans Haus", EDITOR)
+    assert hans.post(f"{BASE}/entries", json=body).status_code == 404
+    assert db.scalar(select(InventoryEntry.id)) is None
+
+    created = ina.post(f"{BASE}/entries", json=body)
+    assert created.status_code == 201, created.text
+    entry = created.json()
+    assert any(f"Eintritt {entry['number']} verknüpft" in note for note in _notes(db, number))
+    linked = ina.get(f"{BASE}/eintritt/{entry['id']}/tickets").json()
+    assert [row["number"] for row in linked["tickets"]] == [number]
+
+    # Am Ticket steht kein Name: Dort lesen auch Personen ohne Rechte im IT-Bestand mit
+    licences = client_for("Ina Beispiel", ["Tickets.Nutzer", "Lizenzen.Verwaltung"])
+    seen = licences.get(f"{BASE}/tickets/{number}/processes").json()
+    (process,) = seen["processes"]
+    assert (process["kind"], process["number"]) == ("eintritt", entry["number"])
+    assert process["state_label"] == "offen" and "erster Tag" in process["detail"]
+    assert "Neumann" not in str(seen)
+    assert not any("Neumann" in note for note in _notes(db, number))
+    assert (seen["can_create"], seen["can_create_entry"]) == (False, True)
+    # Die Lizenzverwaltung findet auch Tickets zum Verknüpfen, ein Leser nicht
+    assert licences.get(f"{BASE}/ticket-suggestions", params={"q": str(number)}).json()
+    reader = client_for("Ina Beispiel", ["Tickets.Nutzer", "Bestand.Reader"])
+    assert reader.get(f"{BASE}/ticket-suggestions").status_code == 403
+
+    ina = _client("Ina Beispiel", EDITOR)
+    assert ina.post(f"{BASE}/entries/{entry['id']}/cancel").status_code == 200
+    assert any("ist abgesagt" in note for note in _notes(db, number))
+    # Nach Ablauf der Frist verschwindet mit dem Eintritt auch die Verknüpfung
+    db.execute(update(InventoryEntry).values(closed_at=now_utc() - KEEP_CLOSED - timedelta(days=1)))
+    db.commit()
+    forget_old_entries(db, now_utc())
+    db.commit()
+    assert db.scalar(select(InventoryTicketLink.id)) is None
 
 
 def test_process_states() -> None:

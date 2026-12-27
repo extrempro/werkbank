@@ -751,17 +751,33 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
-## Nachprüfung vom 27.12.2026 (Rechtestufen einheitlich benannt)
+## Nachprüfung vom 27.12.2026 (0.366.0: Rechtestufen einheitlich benannt)
 
 Geändert: Die Stufen in IT-Monitoring und NetBird heißen „Nutzen“ und „Verwalten“ statt „Je Bereich“ und „System-Admin“. Verwaltung › Berechtigungen nennt an der Stufe, wenn sie nur für einen Teil gilt, und fragt vor dem Verlassen mit ungespeicherten Änderungen nach. Keine Migration, keine neue Rolle, keine neuen Daten über Personen. Berührte sicherheitskritische Pfade: `core/permissions.py` (nur Namen und Beschreibung), `core/roles.py` (nur Kommentare), `monitoring/zabbix/areas.py`, `monitoring/zabbix/areas_api.py`, `monitoring/netbird/areas.py`, `monitoring/netbird/areas_api.py` (nur Texte und Kommentare). Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz.
 
 | # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
 |---|---|---|---|
-| P424 | Der neue Hinweis „Sieht nur freigegebene Bereiche“ galt auch, solange es keine Bereiche gibt und die Stufe alles zeigt (V8.1). | niedrig | ✅ vor dem Merge behoben: Zusatz „sobald es Bereiche gibt“; Test in `permissionPreview.test.ts` |
-| P425 | Die neue Ablehnung bei Export und Abruf in NetBird nannte nur die Admin-Gruppe, nicht die nötige Sicht auf alle Peers. | niedrig | ✅ vor dem Merge behoben: Text nennt beides |
-| P426 | Das Handbuch nannte ungenau, wer in NetBird Server-Komponenten und Setup-Keys sieht und wer Hinweise bekommt. | niedrig | ✅ behoben: Handbuch und Spezifikation beschreiben das Verhalten des Servers |
+| P436 | Der neue Hinweis „Sieht nur freigegebene Bereiche“ galt auch, solange es keine Bereiche gibt und die Stufe alles zeigt (V8.1). | niedrig | ✅ vor dem Merge behoben: Zusatz „sobald es Bereiche gibt“; Test in `permissionPreview.test.ts` |
+| P437 | Die neue Ablehnung bei Export und Abruf in NetBird nannte nur die Admin-Gruppe, nicht die nötige Sicht auf alle Peers. | niedrig | ✅ vor dem Merge behoben: Text nennt beides |
+| P438 | Das Handbuch nannte ungenau, wer in NetBird Server-Komponenten und Setup-Keys sieht und wer Hinweise bekommt. | niedrig | ✅ behoben: Handbuch und Spezifikation beschreiben das Verhalten des Servers |
 
 **Ohne Fund geprüft:** gleiche Rollen und Reihenfolge aller Stufen vor und nach der Änderung, jede einzeln gesetzt (`test_level_names_are_uniform`); Rechteverwaltung ohne Anmeldung 401, ohne Admin-Gruppe und mit fremder Herkunft 403, ungültige Stufen und Bereiche 422; Monitoring- und NetBird-Bereiche je Rolle, fremder Bereich 403 bzw. 404; keine Logik an den Namen der Stufen; kein XSS über Namen von Personen und Profilen; Links zur Freigabe sind feste Pfade. **Nicht geprüft:** Zabbix mit echten Hostdaten, Bestätigen von Änderungen in NetBird.
+
+## Nachprüfung vom 27.12.2026 (0.365.0: Eintritte mit Software, Ausgabe und Tickets verknüpft)
+
+Geändert: automatisches Abhaken nach Abgleich und Übergabe, `tasks/{id}/assign`, Vorschläge für Konten und aus der Personalliste, Tickets an Eintritten, `GET /api/inventory/ticket-suggestions` auch für `Lizenzen.Verwaltung` (nur Tickets, die die Person sehen darf). Keine neuen Rechte. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0183_eintritte_verknuepft.py`, dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine laufende Testinstanz und eigene Datenbanken; Entra nachgebaut.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P424 | Ein unsichtbares Zeichen im Namen einer Software machte die Vorlage unlesbar: Vorlagen und Anlegen von Eintritten endeten mit 500 (V2.2). | mittel | ✅ vor dem Merge behoben: Der Titel wird bereinigt übernommen; `test_invisible_characters_in_software_names` |
+| P425 | Ein Fehler beim Abhaken hätte eine schon gespeicherte Übergabe oder einen Abgleich als Fehler gemeldet; die Übergabe wartete ohne Grenze auf die Sperre (V16.5). | mittel | ✅ vor dem Merge behoben: gekapselt, höchstens 3 Sekunden Wartezeit, je Eintritt einzeln; `test_failure_afterwards_hides_nothing`, `test_short_wait_for_the_queue` |
+| P426 | Nach „Falsches Konto“ blieb die falsche Person unbemerkt auf der Nutzerliste (V2.3). | niedrig | ✅ vor dem Merge behoben: Der Verlauf nennt die Software; entfernt wird von Hand, weil die Person dort zu Recht stehen kann; `test_reopened_task_stays_open` |
+| P427 | Das automatische Abhaken schloss von Hand wieder geöffnete Aufgaben erneut (V2.3). | niedrig | ✅ vor dem Merge behoben; derselbe Test |
+| P428 | Im Protokoll fehlten das automatische Abhaken und das beim Anlegen verknüpfte Ticket (V16.2). | niedrig | ✅ vor dem Merge behoben; `test_automatic_steps_are_in_the_audit_log` |
+| P429 | Die Prüfsumme abgelehnter Namen ist nur pseudonym und hatte keine Löschfrist (V14.2). | Info | ✅ vor dem Merge: gelöscht, sobald kein Name ohne Konto an der Stelle steht; in `docs/datenschutz.md` benannt |
+| P430 | `Lizenzen.Verwaltung` verknüpft beim Anlegen ein Ticket, kann es danach aber nicht lösen (V8.2). | Info | akzeptiert: `Bestand.Editor` löst es, im Ticket steht nur die Kennung |
+
+**Ohne Fund geprüft:** 8 Rollen gegen rund 17 Endpunkte; Aufgaben fremder Bereiche; `assign` bei Gerätekontingent, Liste mit Gruppe, geleerter Software und ohne Konto; sechs gleichzeitige Anfragen ergeben einen Eintrag; 45 Sekunden Last mit Anlegen, Bestätigen, Lösen und Absagen neben dem Abgleich ohne 500 und ohne Verklemmung; kein Name in Tickets, Glocke und Protokoll; Migration mit Daten hoch und runter; 20.000 Konten; fremder Origin; Adressparameter ohne Weiterleitung. Nicht geprüft: echtes Entra.
 
 ## Nachprüfung vom 27.12.2026 (0.364.1: Dateien annehmen und senden)
 
