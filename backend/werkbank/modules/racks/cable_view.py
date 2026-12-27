@@ -100,7 +100,7 @@ def _ports(db: Session, room_id: int) -> list[_Port]:
         .where(Rack.room_id == room_id)
         .order_by(RackDevice.id, RackPortGroup.sort, RackPortGroup.id, RackPort.number)
     )
-    return [_Port(*row) for row in rows]
+    return [_Port._make(row) for row in rows]
 
 
 def _cables(db: Session, ports: list[_Port]) -> list[WiredCable]:
@@ -119,9 +119,7 @@ def _cables(db: Session, ports: list[_Port]) -> list[WiredCable]:
     ]
 
 
-def _lines(
-    db: Session, ports: list[_Port], room_id: int, rooms: dict[int, str]
-) -> list[WiredLine]:
+def _lines(db: Session, ports: list[_Port], room_id: int, rooms: dict[int, str]) -> list[WiredLine]:
     here = [(port, port.run_id) for port in ports if port.run_id is not None]
     run_ids = {run_id for _, run_id in here}
     if not run_ids:
