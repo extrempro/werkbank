@@ -767,6 +767,24 @@ Neu: Bilder zu einer Doku-Seite hochladen, ansehen und auf eine andere Seite üb
 
 **Ohne Fund geprüft:** alle Rollen, eigene Rechte, Papierkorb, gesperrt, Archiv, ohne Anmeldung; Bild über eine andere lesbare Seite (404); CSRF auch beim Übernehmen, WebSocket mit fremder Herkunft; SVG, GIF, HTML, falsche Typangabe, Maße und Größe auch ohne Längenangabe; Grenzen je Seite bei gleichzeitigen Uploads; Schadcode in Beschreibung, Unterschrift und eingefügtem HTML; Live-Bearbeitung mit fremden Eigenschaften; Header, Service Worker ohne Bilder; Bilder in Tabellen, Versionen und Papierkorb bleiben beim Aufräumen; Migration vor und zurück. **Nicht geprüft:** Safari, Firefox, echte Handys, Verhalten des Reverse Proxy. Die Korrekturen zu P395, P396 und P401 sind mit den Skripten des Prüfers wiederholt, die übrigen mit eigenen Tests geprüft.
 
+## Nachprüfung vom 27.12.2026 (0.361.0: Eintritte mit Aufgaben und Vorlagen)
+
+Geändert: neue Endpunkte unter `/api/inventory/entries` und `/api/inventory/entry-templates`, vier Tabellen (Migration 0181), Aufgaben, Glocke und Löschung nach 12 Monaten. Keine neuen Rechte. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0181_eintritte.py`, `backend/werkbank/main.py` (Router angemeldet), dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz; Entra nachgebaut.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P386 | Nach „Falsches Konto“ blieben Lizenz, Zugänge und Geräte als erledigt stehen. Mit dem richtigen Konto schloss sich der Eintritt sofort, ohne dass die Person etwas davon hatte (V2.3). | mittel | ✅ vor dem Merge behoben: Alles, was das Konto braucht, ist wieder offen; `test_wrong_account_reopens_its_tasks` |
+| P387 | Wurde die Abteilung im selben Moment gelöscht, endete das Anlegen mit neuer Stelle als 500, ohne halbe Daten (V15.4, V16.5). | niedrig | ✅ vor dem Merge behoben: dieselbe Sperre wie beim Anlegen einer Stelle |
+| P388 | Reine Software-Rollen sahen Nummer, Bezeichnung und Abteilung der Stelle, die ihnen sonst verschlossen sind (V8.2). | niedrig | ✅ vor dem Merge behoben, auch im Verlauf und Export; `test_software_roles_do_not_see_the_position` |
+| P389 | Unsichtbare Zeichen in Namen, Aufgaben und Vorlagen umgingen „nicht leer“ und die Nachfrage bei doppelten Namen (V2.2). | niedrig | ✅ vor dem Merge behoben (422); `test_invisible_characters_are_refused` |
+| P390 | Lag der erste Tag mehr als 31 Tage zurück, ließ sich ein offener Eintritt nicht mehr ändern (V2.3). | niedrig | ✅ vor dem Merge behoben: geprüft wird nur ein geänderter Tag; `test_late_entry_can_still_change` |
+| P391 | Über Wiederöffnen oder Zusammenführen konnten zwei offene Eintritte an einer Stelle hängen, dasselbe Konto auch in zwei Eintritten (V2.3). | niedrig | ✅ vor dem Merge behoben (409); `test_one_open_entry_per_position_and_account` |
+| P392 | „Falsches Konto“ ging auch bei offener Ausgabe, sie lief dann auf die falsche Person weiter (V2.3). | Info | ✅ vor dem Merge behoben (409); `test_undo_waits_for_the_open_issue` |
+| P393 | Löscht der Worker einen alten Eintritt, während jemand ihn öffnet, kam 500 (V15.4). | Info | ✅ vor dem Merge behoben: gleiche Sperre |
+| P394 | Verlässt die Person die Stelle bei offenem Eintritt, bleibt die Stelle bis zum Absagen vergeben; die Führungskraft wird nicht in Entra nachgeschlagen; beim Umbenennen fragt niemand nach gleichen Namen (V2.3). | Info | akzeptiert: nur Rollen, die Eintritte pflegen, sichtbar im Eintritt, kein Zugriff daran geknüpft |
+
+**Ohne Fund geprüft:** 21 Anfragen mit 8 Rollen und ohne Anmeldung; Aufgaben fremder Bereiche; CSRF; Längen, Datumsgrenzen und zu große Nummern ohne 500; deaktivierte, unbekannte und anderswo eingetragene Konten; gleichzeitiges Anlegen, Bestätigen, Absagen, Lösen und Löschen von Stellen und Vorlagen ohne Mischstand und ohne Verklemmung; Formeln im Excel-Export; keine Namen in Glocke, Protokoll und Server-Log; Löschung nach 12 Monaten; Migration hoch und runter; 2000 Eintritte unter 1 s. **Nicht geprüft:** echtes Microsoft Graph, ein echter Austritt bei offenem Eintritt, Rate-Limits. Die Korrekturen sind mit eigenen Tests geprüft (P387 und P393 ohne eigenen Test für die Gleichzeitigkeit), nicht noch einmal vom Prüfer.
+
 ## Nachprüfung vom 27.12.2026 (0.360.1: Tickets nur mit Stufe)
 
 Geändert: Die Rolle im Ticket-Bereich zählt nur zusammen mit einer Stufe für Tickets aus Verwaltung › Berechtigungen (E6). Berührte sicherheitskritische Pfade: `backend/werkbank/modules/tickets/access.py`, dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz.

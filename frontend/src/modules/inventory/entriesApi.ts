@@ -1,0 +1,216 @@
+import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import type { Person } from "./api";
+
+/** Eintritte: was die IT für eine neue Person zu erledigen hat, über alle Bereiche. */
+const BASE = "/api/inventory/entries";
+const TEMPLATES = "/api/inventory/entry-templates";
+
+export type EntryArea = "lizenz" | "bestand" | "software";
+export type EntryKind = "konto" | "stelle" | "lizenz" | "geraete" | "eigen";
+export type EntryState = "offen" | "abgeschlossen" | "abgesagt";
+
+export const ENTRY_AREAS: Record<EntryArea, string> = {
+  lizenz: "Lizenzverwaltung",
+  bestand: "IT-Bestand",
+  software: "Software",
+};
+
+export const ENTRY_STATES: Record<EntryState, { label: string; pill: string }> = {
+  offen: { label: "offen", pill: "pill-todo" },
+  abgeschlossen: { label: "abgeschlossen", pill: "pill-ok" },
+  abgesagt: { label: "abgesagt", pill: "pill-neutral" },
+};
+
+/** Feste Aufgaben: Titel und Bereich stehen fest, frei ist nur die Frist. */
+export const FIXED_STEPS: Record<
+  Exclude<EntryKind, "eigen">,
+  { title: string; area: EntryArea; days: number; needsAccount: boolean }
+> = {
+  konto: { title: "Konto in Entra anlegen", area: "lizenz", days: 10, needsAccount: false },
+  stelle: {
+    title: "Konto mit der Stelle verbinden",
+    area: "bestand",
+    days: 10,
+    needsAccount: true,
+  },
+  lizenz: { title: "In die Lizenzgruppe aufnehmen", area: "lizenz", days: 5, needsAccount: true },
+  geraete: { title: "Geräte ausgeben", area: "bestand", days: 0, needsAccount: true },
+};
+
+/** Gehören in jede Vorlage; die Werkbank hakt sie ab, sobald das Konto bestätigt ist. */
+export const mustStep = (kind: EntryKind): boolean => kind === "konto" || kind === "stelle";
+
+export interface EntryPosition {
+  id: number;
+  number: string;
+  name: string;
+  department: string;
+  license_id: number | null;
+}
+
+export interface EntrySummary {
+  id: number;
+  name: string;
+  person_oid: string | null;
+  person_upn: string;
+  first_day: string;
+  position: EntryPosition | null;
+  state: EntryState;
+  areas: { area: EntryArea; open: number; total: number }[];
+  /** Offene Aufgaben, die heute oder früher fällig sind */
+  due: number;
+  /** Etwas Offenes, das du jetzt erledigen kannst */
+  mine: boolean;
+  created_at: string;
+}
+
+export interface EntryTask {
+  id: number;
+  kind: EntryKind;
+  title: string;
+  area: EntryArea;
+  due: string;
+  waiting: boolean;
+  done_at: string | null;
+  done_by: string;
+  done_by_oid: string | null;
+  can_finish: boolean;
+  can_reopen: boolean;
+  can_drop: boolean;
+}
+
+export interface Entry extends EntrySummary {
+  first_name: string;
+  last_name: string;
+  lead_oid: string | null;
+  lead_name: string;
+  template_name: string;
+  tasks: EntryTask[];
+  events: { at: string; text: string; user_name: string; user_oid: string | null }[];
+  can_decide: boolean;
+  can_account: boolean;
+}
+
+export interface EntryStep {
+  id: string;
+  kind: EntryKind;
+  title: string;
+  area: EntryArea;
+  days: number;
+  needs_account: boolean;
+}
+
+export interface EntryTemplate {
+  id: number;
+  name: string;
+  steps: EntryStep[];
+}
+
+export interface FreePosition extends EntryPosition {
+  /** Name, der ohne Konto schon an der Stelle steht, z. B. aus der Personalliste */
+  person_text: string;
+}
+
+export interface EntryOptions {
+  templates: EntryTemplate[];
+  positions: FreePosition[];
+  departments: { id: number; name: string }[];
+}
+
+interface EntryBase {
+  first_name: string;
+  last_name: string;
+  first_day: string;
+  lead: Pick<Person, "oid" | "name" | "upn"> | null;
+}
+
+export interface EntryChange extends EntryBase {
+  position_id: number;
+}
+
+export interface EntryCreate extends EntryBase {
+  template_id: number;
+  skip: string[];
+  position_id: number | null;
+  new_position: { name: string; department_id: number | null } | null;
+  confirm_duplicate: boolean;
+}
+
+export const fetchEntries = (): Promise<{ entries: EntrySummary[] }> => getJson(BASE);
+export const fetchEntry = (id: number): Promise<Entry> => getJson(`${BASE}/${id}`);
+export const fetchEntryOptions = (): Promise<EntryOptions> => getJson(`${BASE}/options`);
+export const searchEntryPeople = (query: string): Promise<Person[]> =>
+  getJson(`${BASE}/people?${new URLSearchParams({ q: query }).toString()}`);
+export const createEntry = (body: EntryCreate): Promise<Entry> => postJson(BASE, body);
+export const changeEntry = (id: number, body: EntryChange): Promise<Entry> =>
+  putJson(`${BASE}/${id}`, body);
+export const cancelEntry = (id: number): Promise<Entry> => postJson(`${BASE}/${id}/cancel`);
+export const confirmAccount = (id: number, oid: string): Promise<Entry> =>
+  postJson(`${BASE}/${id}/account`, { oid });
+export const undoAccount = (id: number): Promise<Entry> => postJson(`${BASE}/${id}/account/undo`);
+export const addEntryTask = (
+  id: number,
+  body: { title: string; area: EntryArea; due_on: string },
+): Promise<Entry> => postJson(`${BASE}/${id}/tasks`, body);
+export const setEntryTask = (
+  id: number,
+  taskId: number,
+  action: "done" | "reopen" | "drop",
+): Promise<Entry> => postJson(`${BASE}/${id}/tasks/${taskId}/${action}`);
+export const exportEntries = (ids: number[]): Promise<void> =>
+  downloadFile(`${BASE}/export`, { ids }, "eintritte.xlsx");
+
+type TemplateInput = Omit<EntryTemplate, "id">;
+export const fetchEntryTemplates = (): Promise<{ templates: EntryTemplate[] }> =>
+  getJson(TEMPLATES);
+export const saveEntryTemplate = (
+  id: number | null,
+  body: TemplateInput,
+): Promise<EntryTemplate> =>
+  id === null
+    ? postJson(TEMPLATES, body, { quiet: true })
+    : putJson(`${TEMPLATES}/${id}`, body, { quiet: true });
+export const deleteEntryTemplate = (id: number): Promise<unknown> =>
+  deleteJson(`${TEMPLATES}/${id}`);
+
+/** Tag im Format „JJJJ-MM-TT“, `count` Arbeitstage (Montag bis Freitag) vor `day`. */
+export function workdaysBefore(day: string, count: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  for (let left = count; left > 0;) {
+    date.setUTCDate(date.getUTCDate() - 1);
+    if (date.getUTCDay() % 6 !== 0) {
+      left -= 1;
+    }
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Name aus der Personalliste oder von der Stelle in Vor- und Nachname, als Vorschlag zum Prüfen:
+ * „Beispiel, Ina“ oder „Ina Beispiel“ (das letzte Wort gilt als Nachname).
+ */
+export function splitName(name: string): { first: string; last: string } {
+  const [last, first] = name.split(",").map((part) => part.trim());
+  if (first) {
+    return { first, last: last ?? "" };
+  }
+  const words = name.trim().split(/\s+/);
+  return { first: words.slice(0, -1).join(" "), last: words.at(-1) ?? "" };
+}
+
+/** Frist in Worten, wie sie in der Vorlage steht. */
+export function daysText(days: number): string {
+  if (days === 0) {
+    return "am ersten Tag";
+  }
+  return days === 1 ? "1 Arbeitstag vorher" : `${days} Arbeitstage vorher`;
+}
+
+/** Aufgaben, die das Konto brauchen, aber vor ihm fällig wären. */
+export function tooEarly(steps: readonly EntryStep[]): EntryStep[] {
+  const account = steps.find((step) => step.kind === "konto");
+  return account ? steps.filter((step) => step.needs_account && step.days > account.days) : [];
+}

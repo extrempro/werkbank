@@ -62,6 +62,8 @@ from werkbank.modules.feedback.tasks import feedback_tasks
 from werkbank.modules.inventory.api import router as inventory_router
 from werkbank.modules.inventory.bulk_api import router as inventory_bulk_router
 from werkbank.modules.inventory.cases import router as inventory_cases_router
+from werkbank.modules.inventory.entries_api import router as inventory_entries_router
+from werkbank.modules.inventory.entry_templates_api import router as entry_templates_router
 from werkbank.modules.inventory.exits_api import router as inventory_exits_router
 from werkbank.modules.inventory.export_api import router as inventory_export_router
 from werkbank.modules.inventory.issues import public_router as inventory_issue_public_router
@@ -80,7 +82,7 @@ from werkbank.modules.inventory.staff import router as inventory_staff_router
 from werkbank.modules.inventory.staff_bulk_api import router as inventory_staff_bulk_router
 from werkbank.modules.inventory.staff_import import router as inventory_staff_import_router
 from werkbank.modules.inventory.statistics import router as inventory_statistics_router
-from werkbank.modules.inventory.tasks import exit_tasks, inventory_tasks
+from werkbank.modules.inventory.tasks import entry_tasks, exit_tasks, inventory_tasks
 from werkbank.modules.inventory.ticket_links import router as inventory_ticket_links_router
 from werkbank.modules.inventory.whereabouts import router as inventory_whereabouts_router
 from werkbank.modules.licensing.accounts import account_tasks
@@ -216,6 +218,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         review_tasks,
         tenant_tasks,
         budget_tasks,
+        entry_tasks,
         exit_tasks,
         inventory_tasks,
         devices_tasks,
@@ -304,6 +307,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(doku_live_router)
     app.include_router(inventory_bulk_router)
     app.include_router(inventory_export_router)
+    app.include_router(inventory_entries_router)
+    app.include_router(entry_templates_router)
     app.include_router(inventory_exits_router)
     app.include_router(inventory_staff_bulk_router)
     app.include_router(inventory_ticket_links_router)

@@ -44,6 +44,7 @@ from werkbank.modules.inventory.duplicates import (
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryDepartmentAlias,
+    InventoryEntry,
     InventoryEvent,
     InventoryHardware,
     InventoryIssue,
@@ -426,6 +427,17 @@ class MergeIn(BaseModel):
     merge_id: int = Field(ge=1)
 
 
+def open_entries(db: Session, position_ids: list[int]) -> list[int]:
+    """Offene Eintritte an diesen Stellen; je Stelle ist höchstens einer erlaubt."""
+    return list(
+        db.scalars(
+            select(InventoryEntry.id).where(
+                InventoryEntry.position_id.in_(position_ids), InventoryEntry.state == "offen"
+            )
+        )
+    )
+
+
 def merge_positions(
     db: Session, user: CurrentUser, keep: InventoryPosition, other: InventoryPosition
 ) -> list[str]:
@@ -450,8 +462,14 @@ def merge_positions(
         keep.staff_group = other.staff_group
     if other.note.strip() and other.note.strip() != keep.note.strip():
         keep.note = f"{keep.note} · {other.note}".strip(" ·")[:NOTE_MAX]
-    # IT-Bestand: Geräte, Ausgaben, Rückgaben, Verlauf und Arbeitsplätze wandern mit
-    for model in (InventoryHardware, InventoryIssue, InventoryReturnItem, InventoryEvent):
+    # IT-Bestand: Geräte, Ausgaben, Rückgaben, Eintritte, Verlauf, Arbeitsplätze wandern mit
+    for model in (
+        InventoryHardware,
+        InventoryIssue,
+        InventoryReturnItem,
+        InventoryEvent,
+        InventoryEntry,
+    ):
         db.execute(update(model).where(model.position_id == other.id).values(position_id=keep.id))
     shared = set(
         db.scalars(
@@ -551,6 +569,11 @@ def merge(
             status_code=409,
             detail=f"An {other.number} hängen noch Geräte von {other.person_name}: "
             f"{named(names)}. Nimm die Person zuerst dort von der Stelle.",
+        )
+    if len(open_entries(db, [keep.id, other.id])) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Auf beide Stellen wartet ein offener Eintritt. Schließ zuerst einen davon.",
         )
     number = other.number
     hints = merge_positions(db, user, keep, other)

@@ -61,6 +61,29 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.361.0",
+    date: "2026-12-27",
+    summary:
+      "Neue Personen: Was die IT bis zum ersten Tag zu tun hat, steht jetzt an einer Stelle.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: „Eintritte“. Für jede neue Person gibt es eine Liste der Aufgaben, verteilt auf Lizenzverwaltung, IT-Bestand und Software, mit Fristen bis zum ersten Tag.",
+          "Du wählst eine freie Stelle oder legst eine neue an. Ist das Konto in Entra da, bestätigst du es im Eintritt, und die Person steht an der Stelle.",
+          "„Für dich offen“ zeigt, was dein Bereich jetzt tun kann. Sind alle Aufgaben erledigt, schließt sich der Eintritt von selbst.",
+          "Unter Verwaltung legst du in „Vorlagen für Eintritte“ fest, welche Aufgaben entstehen und wann sie fällig sind.",
+        ],
+        images: [
+          {
+            file: "0.361.0-eintritte.webp",
+            alt: "Seite „Eintritte“ mit offenen Eintritten, erstem Tag, Stelle und offenen Aufgaben je Bereich",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.360.1",
     date: "2026-12-27",
     summary: "„Kein Zugriff“ bei Tickets sperrt jetzt wirklich.",

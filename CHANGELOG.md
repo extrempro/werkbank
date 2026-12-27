@@ -14,6 +14,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Dokumentation: Text mit halben Zeichen (einzelne Surrogate) ergab beim Speichern einen Serverfehler, jetzt 422.
 
+## [0.361.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **IT-Bestand › Eintritte** (`/bestand/eintritte`): ein Vorgang je neuer Person mit den Aufgaben der IT bis zum ersten Tag, verteilt auf Lizenzverwaltung, IT-Bestand und Software. Stelle frei oder neu, Fristen in Arbeitstagen, Konto aus Entra nach Bestätigung an der Stelle, Verlauf, Excel-Export. Anlegen: `Bestand.Editor` und `Lizenzen.Verwaltung`. Migration `0181`, `modules/inventory/entries.py`.
+- **IT-Bestand › Verwaltung › Vorlagen für Eintritte** (`/bestand/eintrittsvorlagen`, `Bestand.Editor`): Aufgaben, Bereich, Frist und Reihenfolge selbst festlegen, drei Vorlagen sind angelegt.
+- Aufgaben auf der Startseite sowie Glocke `bestand.eintritt_neu` und `bestand.eintritt_frist`, beide ohne Namen. Geschlossene Eintritte löscht der Worker nach 12 Monaten.
+
+### Geändert
+
+- Eine Stelle mit offenem Eintritt lässt sich nicht löschen; beim Zusammenführen geht der Eintritt mit.
+
 ## [0.360.1] – 2026-12-27
 
 ### Sicherheit

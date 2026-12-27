@@ -37,7 +37,8 @@ TITLES = {"dr", "prof", "dipl", "ing", "med", "phil", "rer", "nat", "mag", "ba",
 
 def person_key(name: str) -> str:
     """Name als Schlüssel ohne Reihenfolge: „Muster, Dr. Max“ → „max muster“."""
-    without_notes = re.sub(r"\([^)]*\)", " ", name)
+    # Ohne „(“ im Inneren, sonst wächst die Laufzeit bei vielen „(“ quadratisch
+    without_notes = re.sub(r"\([^()]*\)", " ", name)
     words = [
         word
         for word in normalize(without_notes).split()
