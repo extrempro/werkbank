@@ -3,15 +3,15 @@
 Ein Gerät im Rack hat entweder eine Höheneinheit oder einen seitlichen Platz (links, rechts).
 Zurück (downgrade) sind seitlich eingebaute Leisten nicht mehr eingebaut; ihre Kabel bleiben.
 
-Revision ID: 0187
-Revises: 0186
+Revision ID: 0189
+Revises: 0188
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0187"
-down_revision = "0186"
+revision = "0189"
+down_revision = "0188"
 branch_labels = None
 depends_on = None
 

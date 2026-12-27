@@ -217,6 +217,7 @@ describe("Fotos im Rack", () => {
       racks: [{ rack, devices: [{ ...device, photos }], upright: [] }],
       has_plan: false,
       can_create: false,
+      can_order: false,
       runs: [],
     }) as unknown as RoomData;
   const shown = () =>

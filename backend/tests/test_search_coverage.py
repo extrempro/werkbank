@@ -37,6 +37,7 @@ SEARCHED = _names("""
     lic_account_kinds lic_accounts lic_packages lic_positions lic_quota_members lic_quotas
     mon_fg_devices mon_fg_snapshots mon_nb_state mon_zbx_hosts
     net_hosts net_ip_addresses net_ip_blocks net_records net_subnets net_zones
+    plan_devices plan_places
     project_meetings project_tasks projects
     rack_devices rack_fields rack_models rack_runs rack_stacks racks
     responsibilities responsibility_drives responsibility_roles responsibility_subjects
@@ -81,7 +82,8 @@ EXCEPTIONS: dict[str, set[str]] = {
         mon_dns_runs mon_fg_runs mon_nb_checks mon_nb_daily mon_nb_events mon_nb_blocks
         mon_nb_peer_days mon_nb_policies_seen mon_nb_runs mon_zbx_downtime mon_zbx_maint_log
         mon_zbx_outages mon_zbx_problem_hours mon_zbx_report_days mon_zbx_runs mon_zbx_status
-        mon_zbx_trigger_stats net_ip_history net_subnet_history rack_history
+        mon_zbx_trigger_stats net_ip_history net_subnet_history plan_place_history
+        rack_history
         software_person_changes tenant_license_samples tenant_service_health tenant_usage_days
         tenant_usage_periods tenant_user_samples ticket_audit ticket_mail_log ticket_mail_out
         ticket_retention_runs

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Segmented, Field } from "../../components/Field";
 import { errorText } from "../../api";
 import { BulkSummary } from "../../components/Bulk";
@@ -23,7 +23,10 @@ import { geraete } from "../racks/parts";
 import { RoomKey } from "./RoomKey";
 import { RoomList } from "./RoomList";
 import { PlanEditor } from "./PlanEditor";
-import { planSpots, PlanView } from "./PlanView";
+import { planRatio, planSpots, PlanView } from "./PlanView";
+import { PlanZoom } from "./PlanZoom";
+import { AccessPointList } from "./AccessPointPanel";
+import { accessPointHits, useFloorPoints } from "./useFloorPoints";
 import {
   applyRoomSplit,
   clampRect,
@@ -147,6 +150,9 @@ const SPOTS_KEY = "werkbank-grundriss-plaetze";
 
 /** Schilder mit der Raumnummer zeigen; aus, wenn die Nummern schon im Grundriss stehen. */
 const NUMBERS_KEY = "werkbank-grundriss-nummern";
+
+/** Access Points im Grundriss zeigen */
+const POINTS_KEY = "werkbank-grundriss-access-points";
 
 function readShown(key: string): boolean {
   try {
@@ -778,6 +784,7 @@ function LevelPanel({
   canEdit,
   onTree,
   onFloor,
+  children,
 }: {
   tree: Locations;
   node: { level: LocationLevel; id: number };
@@ -786,6 +793,8 @@ function LevelPanel({
   canEdit: boolean;
   onTree: (next: Locations) => void;
   onFloor: (next: Floor) => void;
+  /** Access Points dieser Ebene */
+  children?: ReactNode;
 }) {
   const info = levelInfo(tree, node, show);
   if (!info) {
@@ -817,6 +826,7 @@ function LevelPanel({
             ))}
           </ul>
         )}
+        {children}
         {canEdit && (
           <>
             <NewEntryForm
@@ -855,6 +865,7 @@ function RoomPanel({
   stock,
   showRacks,
   racks,
+  points,
   onBack,
   onSave,
   onDelete,
@@ -869,6 +880,8 @@ function RoomPanel({
   /** Recht „Racks & Kabel“: Racks im Raum zeigen */
   showRacks: boolean;
   racks: Rack[] | null;
+  /** Access Points in diesem Raum */
+  points: ReactNode;
   onBack: () => void;
   onSave: (body: RoomBody) => Promise<unknown>;
   onDelete: () => Promise<unknown>;
@@ -958,6 +971,7 @@ function RoomPanel({
           ))}
         </ul>
       )}
+      {points}
       {canEdit ? (
         <form className="settings-form form-stack" onSubmit={onSubmit} noValidate>
           <Field label="Name">
@@ -1106,6 +1120,7 @@ export function LocationsPage({
   const [saved, setSaved] = useState<string | null>(null);
   const [spotsShown, setSpotsShown] = useState(() => readShown(SPOTS_KEY));
   const [numbersShown, setNumbersShown] = useState(() => readShown(NUMBERS_KEY));
+  const [pointsShown, setPointsShown] = useState(() => readShown(POINTS_KEY));
   const [ask, confirmDialog] = useConfirm();
   const nodeKey = node ? `${node.level}-${node.id}` : "";
 
@@ -1181,7 +1196,24 @@ export function LocationsPage({
 
   const shownFloor = floor && floor.id === floorId ? floor : null;
   const room = shownFloor?.rooms.find((entry) => entry.id === roomId) ?? null;
-  const hits = tree ? [...rackHits(racks ?? [], query), ...searchLocations(tree, query)] : [];
+  const access = useFloorPoints({
+    floor: shownFloor,
+    shown: pointsShown,
+    stock,
+    wires: showRacks,
+    onMessage: (message) => {
+      setNotice(message?.kind === "alert" ? message.text : null);
+      setSaved(message?.kind === "status" ? message.text : null);
+    },
+  });
+  const hits = tree
+    ? [
+        ...rackHits(racks ?? [], query),
+        ...accessPointHits(access.places, query),
+        ...searchLocations(tree, query),
+      ]
+    : [];
+  const levelKey = { stadt: "city_id", standort: "site_id", abschnitt: "section_id" } as const;
   const shownTree = tree && showRooms(tree, show);
   // Bildausschnitt der Auswahl; der gewählte Raum passt immer dazu (siehe pickShow)
   const visible = shownFloor && {
@@ -1475,7 +1507,16 @@ export function LocationsPage({
                   canEdit={canEdit}
                   onTree={setTree}
                   onFloor={applyFloor}
-                />
+                >
+                  {access.failure}
+                  <AccessPointList
+                    withFloor
+                    points={access.places.filter(
+                      (entry) => entry[levelKey[node.level]] === node.id,
+                    )}
+                  />
+                  {access.news}
+                </LevelPanel>
               )}
               {!node && !shownFloor && floorId !== null && <p role="status">Wird geladen …</p>}
               {shownFloor && visible && (
@@ -1630,11 +1671,15 @@ export function LocationsPage({
                       </div>
                     )}
                     <ShowRooms show={show} onShow={pickShow} />
+                    {access.failure}
+                    {access.tools}
                     <div className="plan-area">
                       <div className="plan-with-list">
                         {shownFloor.plan || stock ? (
                           <div className="plan-main">
-                            {(shownFloor.workplaces.length > 0 || shownFloor.rooms.length > 0) && (
+                            {(shownFloor.workplaces.length > 0 ||
+                              shownFloor.rooms.length > 0 ||
+                              access.points.length > 0) && (
                               <div className="plan-options">
                                 {shownFloor.rooms.length > 0 && (
                                   <label className="check-label">
@@ -1662,6 +1707,19 @@ export function LocationsPage({
                                     Arbeitsplätze zeigen
                                   </label>
                                 )}
+                                {shownFloor.plan && access.points.length > 0 && (
+                                  <label className="check-label">
+                                    <input
+                                      type="checkbox"
+                                      checked={pointsShown}
+                                      onChange={(event) => {
+                                        setPointsShown(event.target.checked);
+                                        saveShown(POINTS_KEY, event.target.checked);
+                                      }}
+                                    />
+                                    Access Points zeigen
+                                  </label>
+                                )}
                                 {spotsShown && visible.workplaces.length > 0 && (
                                   <span className="small plan-legend">
                                     <span>
@@ -1676,39 +1734,45 @@ export function LocationsPage({
                                 )}
                               </div>
                             )}
-                            <PlanView
-                              floor={visible}
-                              byKind
-                              roomText={
-                                stock
-                                  ? undefined
-                                  : (entry) => roomKindText(entry.kind) || "Büro & übrige"
-                              }
-                              selectedId={room?.id ?? null}
-                              numbers={numbersShown}
-                              spots={!spotsShown ? [] : planSpots(visible)}
-                              label={`Grundriss ${shownFloor.name}`}
-                              onSelect={(entry) =>
-                                navigate(
-                                  locationPath(
-                                    shownFloor.id,
-                                    entry.id === room?.id ? null : entry.id,
-                                  ),
-                                )
-                              }
-                            />
-                            {shownFloor.rooms.length > 0 && (
+                            <PlanZoom key={shownFloor.id} ratio={planRatio(shownFloor)}>
+                              <PlanView
+                                floor={visible}
+                                placing={access.active}
+                                byKind
+                                roomText={
+                                  stock
+                                    ? undefined
+                                    : (entry) => roomKindText(entry.kind) || "Büro & übrige"
+                                }
+                                selectedId={room?.id ?? null}
+                                numbers={numbersShown}
+                                spots={!spotsShown ? [] : planSpots(visible)}
+                                label={`Grundriss ${shownFloor.name}`}
+                                onSelect={(entry) =>
+                                  navigate(
+                                    locationPath(
+                                      shownFloor.id,
+                                      entry.id === room?.id ? null : entry.id,
+                                    ),
+                                  )
+                                }
+                              >
+                                {access.pins}
+                              </PlanView>
+                            </PlanZoom>
+                            {(shownFloor.rooms.length > 0 || access.legend) && (
                               <p className="small plan-legend plan-kinds">
-                                {show !== "buero" && (
+                                {shownFloor.rooms.length > 0 && show !== "buero" && (
                                   <span className="plan-kind">
                                     <RoomKey tech /> Technik, schraffiert
                                   </span>
                                 )}
-                                {show !== "technik" && (
+                                {shownFloor.rooms.length > 0 && show !== "technik" && (
                                   <span className="plan-kind">
                                     <RoomKey tech={false} /> Büro &amp; übrige
                                   </span>
                                 )}
+                                {access.legend}
                               </p>
                             )}
                           </div>
@@ -1717,7 +1781,9 @@ export function LocationsPage({
                             Für diese Etage gibt es keinen Grundriss, deshalb nur die Liste.
                           </p>
                         )}
-                        {room ? (
+                        {access.side ? (
+                          access.side
+                        ) : room ? (
                           <RoomPanel
                             key={`${room.id}-${room.x}-${room.y}-${room.w}-${room.h}-${room.name}-${room.kind}-${room.corners?.join() ?? ""}`}
                             room={room}
@@ -1730,6 +1796,11 @@ export function LocationsPage({
                             stock={stock}
                             showRacks={showRacks}
                             racks={racks?.filter((rack) => rack.room.id === room.id) ?? null}
+                            points={
+                              <AccessPointList
+                                points={access.points.filter((entry) => entry.room?.id === room.id)}
+                              />
+                            }
                             onSave={(body) => updateRoom(room.id, body).then(applyFloor)}
                             onDelete={() =>
                               deleteRoom(room.id).then((next) => {
@@ -1739,19 +1810,23 @@ export function LocationsPage({
                             }
                           />
                         ) : (
-                          <RoomList
-                            rooms={visible.rooms}
-                            stock={stock}
-                            rackCounts={rackCounts}
-                            emptyText={
-                              shownFloor.rooms.length > 0
-                                ? "Auf dieser Etage gibt es keinen Raum dieser Art."
-                                : canEdit
-                                  ? "Noch keine Räume. Mit „Räume bearbeiten“ zeichnest du sie im Grundriss ein."
-                                  : "Noch keine Räume."
-                            }
-                            onOpen={(entry) => navigate(locationPath(shownFloor.id, entry.id))}
-                          />
+                          <div className="plan-lists">
+                            <RoomList
+                              rooms={visible.rooms}
+                              stock={stock}
+                              rackCounts={rackCounts}
+                              emptyText={
+                                shownFloor.rooms.length > 0
+                                  ? "Auf dieser Etage gibt es keinen Raum dieser Art."
+                                  : canEdit
+                                    ? "Noch keine Räume. Mit „Räume bearbeiten“ zeichnest du sie im Grundriss ein."
+                                    : "Noch keine Räume."
+                              }
+                              onOpen={(entry) => navigate(locationPath(shownFloor.id, entry.id))}
+                            />
+                            {access.list}
+                            {access.news}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -1762,6 +1837,7 @@ export function LocationsPage({
           </div>
         </div>
       )}
+      {access.dialogs}
       {confirmDialog}
     </div>
   );

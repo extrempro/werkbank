@@ -142,8 +142,36 @@ describe("Räume einzeichnen", () => {
     // Links rastet auf die Kante von 0.12 ein (600), der Rest bleibt
     expect(last()).toEqual({
       method: "POST",
-      body: { name: "0.13", description: "Lager", x: 60, y: 50.5, w: 20.5, h: 20, corners: [] },
+      body: {
+        name: "0.13",
+        description: "Lager",
+        kind: "",
+        x: 60,
+        y: 50.5,
+        w: 20.5,
+        h: 20,
+        corners: [],
+      },
     });
+  });
+
+  it("legt einen Technikraum gleich mit seiner Art an, auch beim Wiederholen", async () => {
+    render(<Editor />);
+    press("Rechteck");
+    tap(605, 505);
+    tap(805, 705);
+    const kinds = within(screen.getByRole("group", { name: "Art des Raums" }));
+    expect(kinds.getByRole("button", { name: "Raum" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(kinds.getByRole("button", { name: "Etagenverteiler" }));
+    press("Raum anlegen");
+    await waitFor(() => expect(screen.getByLabelText("Raum")).toHaveValue("3"));
+    expect(last()?.body).toMatchObject({ name: "0.13", kind: "verteiler" });
+    press("Rückgängig");
+    await waitFor(() => expect(last()?.method).toBe("DELETE"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Wiederholen" })).toBeEnabled());
+    press("Wiederholen");
+    await waitFor(() => expect(calls).toHaveLength(3));
+    expect(last()).toMatchObject({ method: "POST", body: { kind: "verteiler" } });
   });
 
   it("rastet nicht ein, wenn es ausgeschaltet ist", async () => {

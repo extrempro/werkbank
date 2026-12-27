@@ -23,6 +23,7 @@ from werkbank.modules.network.responsible import (
     department_names,
     responsible_text,
 )
+from werkbank.modules.racks.access_point_links import release_devices
 from werkbank.modules.racks.cables import cable_counts, cut_devices, run_names
 from werkbank.modules.racks.common import (
     FOREIGN,
@@ -195,6 +196,7 @@ def _run[T: (Rack, RackDevice)](
     if body.action in ("ausbauen", "loeschen") and devices:
         reason = "Geräte ausgebaut" if body.action == "ausbauen" else "Geräte gelöscht"
         cut_devices(db, user, ip, devices, reason)
+        release_devices(db, user, ip, devices, reason)
     lines = []
     if body.action == "loeschen":
         with links_logged(db, user, devices):

@@ -5,6 +5,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { devicePath, disconnectCable, fetchWay, runPath, type Way, type WayStop } from "./api";
+import { accessPointPath } from "./accessPoints";
 import { CableForm, ConnectForm } from "./CableForms";
 import { portTitle, roomLabel } from "./parts";
 import { poeText, POE_WAY_OUT } from "./poe";
@@ -26,7 +27,7 @@ export function byRoom(stops: readonly WayStop[]): WayStop[][] {
 const RUN_WORDS: Record<string, string> = { lwl: "Faserpaar", kupfer: "Verlegekabel" };
 
 /** Verbindung zur Station davor; die Farbe trägt nichts allein, der Text nennt die Art. */
-function Via({ stop }: { stop: WayStop }) {
+export function Via({ stop }: { stop: WayStop }) {
   const { via } = stop;
   if (!via) {
     return null;
@@ -44,6 +45,31 @@ function Via({ stop }: { stop: WayStop }) {
         )}
       </span>
     </span>
+  );
+}
+
+/** Eine Station des Wegs; führt zum Gerät mit diesem Anschluss. */
+export function StopLink({
+  stop,
+  to = devicePath(stop.device_id, stop.port_id),
+  current = false,
+}: {
+  stop: WayStop;
+  to?: string;
+  current?: boolean;
+}) {
+  return (
+    <Link to={to} className="way-stop" aria-current={current ? "true" : undefined}>
+      <strong>{stop.device}</strong>
+      <span>
+        {portTitle("", stop.port)}
+        {stop.label && ` · ${stop.label}`}
+        {stop.poe && ` · ${poeText(stop)}`}
+      </span>
+      <span className="small">
+        {stop.kind_text}, {stop.place}
+      </span>
+    </Link>
   );
 }
 
@@ -210,21 +236,11 @@ export function WayPanel({
                       {group.map((stop, index) => (
                         <li key={stop.port_id}>
                           {index > 0 && <Via stop={stop} />}
-                          <Link
+                          <StopLink
+                            stop={stop}
                             to={stopPath(stop)}
-                            className="way-stop"
-                            aria-current={stop.port_id === way.port_id ? "true" : undefined}
-                          >
-                            <strong>{stop.device}</strong>
-                            <span>
-                              {portTitle("", stop.port)}
-                              {stop.label && ` · ${stop.label}`}
-                              {stop.poe && ` · ${poeText(stop)}`}
-                            </span>
-                            <span className="small">
-                              {stop.kind_text}, {stop.place}
-                            </span>
-                          </Link>
+                            current={stop.port_id === way.port_id}
+                          />
                         </li>
                       ))}
                     </ol>
@@ -240,6 +256,15 @@ export function WayPanel({
             ? "An diesem Anschluss steckt kein Kabel."
             : "Das Gerät ist nicht eingebaut. Bau es zuerst in ein Rack ein, dann lässt es sich verbinden."}
         </p>
+      )}
+      {stops.map(
+        ({ access_point: point }) =>
+          point && (
+            <p key={point.id} className="hint-box way-open">
+              <span>Hier hängt der Access Point {point.name}.</span>
+              <Link to={accessPointPath(point)}>Auf dem Grundriss zeigen</Link>
+            </p>
+          ),
       )}
       {way.poe_hint && (
         <p className="hint-box hint-warn way-hint">

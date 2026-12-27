@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -60,6 +60,7 @@ from werkbank.modules.racks.common import (
     refs,
     request_ip,
     room_refs,
+    row_order,
     touch,
 )
 from werkbank.modules.racks.models import KINDS, UNITS_MAX, Rack, RackDevice
@@ -84,6 +85,8 @@ class RackOut(BaseModel):
     name: str
     room: RoomRef
     units: int
+    # Platz im Raum von links; None: noch nicht geordnet
+    position: int | None
     # Höheneinheiten, in denen vorn oder hinten etwas sitzt
     used: float
     devices: int
@@ -137,6 +140,7 @@ def _racks_out(
             name=row.name,
             room=rooms[row.room_id],
             units=row.units,
+            position=row.position,
             used=used_units(devices.get(row.id, [])),
             devices=len(devices.get(row.id, [])),
             note=row.note,
@@ -150,7 +154,7 @@ def _racks_out(
         )
         for row in sorted(
             known,
-            key=lambda r: (order[r.room_id], r.name.lower(), r.id),
+            key=lambda r: (order[r.room_id], row_order(r)),
         )
     ]
 
@@ -220,8 +224,19 @@ class RoomViewOut(BaseModel):
     # Hat die Etage einen Grundriss?
     has_plan: bool
     can_create: bool
+    # „Racks ordnen“: nur, wer alle Racks hier pflegt
+    can_order: bool
     # Strecken, die hier enden
     runs: list[RunOut]
+
+
+# So viele Racks je Raum lassen sich ordnen: Solange das läuft, warten andere Änderungen an Racks
+ORDER_MAX = 200
+
+
+def _may_order(access: NetAccess, rows: list[Rack]) -> bool:
+    """Ordnen verschiebt alle Racks des Raums, also auch die fremder Bereiche."""
+    return all(access.may_edit(row.area_id) for row in rows)
 
 
 @router.get("/raum/{room_id}")
@@ -282,6 +297,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
         )
         == 1,
         can_create=labels.access.any,
+        can_order=1 < len(rows) <= ORDER_MAX and _may_order(labels.access, rows),
         runs=[
             run
             for run in list_of(db, user)
@@ -366,6 +382,9 @@ def rack_values(db: Session, row: Rack) -> dict[str, str]:
 
 
 def _fill(row: Rack, body: RackIn, user: CurrentUser) -> None:
+    if row.room_id != body.room_id:
+        # Im neuen Raum ans Ende
+        row.position = None
     row.room_id = body.room_id
     row.name = body.name
     row.units = body.units
@@ -486,6 +505,73 @@ def delete_rack(request: Request, rack_id: DbId, user: Reader, db: DbDep) -> dic
     db.delete(row)
     db.commit()
     return {"deleted": True}
+
+
+class OrderIn(BaseModel):
+    """Alle Racks des Raums von links nach rechts, dazu die Reihenfolge, die zu sehen war."""
+
+    rack_ids: list[DbId] = Field(min_length=1, max_length=ORDER_MAX)
+    before: list[DbId] = Field(min_length=1, max_length=ORDER_MAX)
+
+
+ORDER_CHANGED = (
+    "Die Racks in diesem Raum haben sich inzwischen geändert. Öffne „Racks ordnen“ noch einmal."
+)
+
+
+@router.put("/raum/{room_id}/reihenfolge")
+def order_racks(
+    request: Request, room_id: DbId, body: OrderIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    def checked(hold: bool) -> list[Rack]:
+        access = maintainer(db, user)
+        query = select(Rack).where(Rack.room_id == room_id).order_by(Rack.id)
+        if hold:
+            query = query.with_for_update()
+        rows = sorted(db.scalars(query.execution_options(populate_existing=True)), key=row_order)
+        if not _may_order(access, rows):
+            raise HTTPException(
+                status_code=403,
+                detail="Ordnen kann nur, wer alle Racks in diesem Raum pflegt.",
+            )
+        return rows
+
+    room = room_refs(db).get(room_id)
+    if room is None:
+        raise HTTPException(status_code=404, detail="Diesen Technikraum gibt es nicht.")
+    # Vor und nach dem Warten, wie bei own_rack
+    checked(hold=False)
+    lock_racks(db)
+    rows = checked(hold=True)
+    old = [row.id for row in rows]
+    if old != body.before:
+        raise conflict(ORDER_CHANGED)
+    if sorted(body.rack_ids) != sorted(old):
+        raise invalid("Bitte jedes Rack des Raums genau einmal angeben.")
+    if [row.position for row in rows] == list(range(1, len(rows) + 1)) and body.rack_ids == old:
+        return {"id": room_id}
+    by_id = {row.id: row for row in rows}
+    for place, rack_id in enumerate(body.rack_ids, start=1):
+        row = by_id[rack_id]
+        was = old.index(rack_id) + 1
+        # „Geändert“ am Rack zählt nur, wenn es wirklich an einem anderen Platz steht
+        db.execute(
+            update(Rack)
+            .where(Rack.id == rack_id)
+            .values(position=place, updated_at=Rack.updated_at if was == place else func.now())
+            .execution_options(synchronize_session=False)
+        )
+        if was != place:
+            touch(row, user)
+            log(db, user, row, {"Platz im Raum": str(was)}, {"Platz im Raum": str(place)})
+    details = {
+        "raum": room.name,
+        "vorher": [f"{rack_id}: {by_id[rack_id].name}" for rack_id in old],
+        "nachher": [f"{rack_id}: {by_id[rack_id].name}" for rack_id in body.rack_ids],
+    }
+    audit(db, user, request_ip(request), "racks.geordnet", "raum", room_id, details)
+    db.commit()
+    return {"id": room_id}
 
 
 @router.get("/rack/{rack_id}/verlauf")

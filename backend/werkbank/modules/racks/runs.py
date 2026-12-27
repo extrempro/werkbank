@@ -52,6 +52,7 @@ from werkbank.modules.racks.models import (
     RackRun,
 )
 from werkbank.modules.racks.places import seat_text
+from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.ports import kind_text
 
 router = APIRouter(prefix="/api/racks/strecken")
@@ -204,7 +205,11 @@ def list_panels(user: Reader, db: DbDep) -> list[PanelOut]:
         .join(Rack, Rack.id == RackDevice.rack_id)
         .join(RackPortGroup, RackPortGroup.device_id == RackDevice.id)
         .join(RackPort, RackPort.group_id == RackPortGroup.id)
-        .where(RackDevice.kind == PATCH, RackPort.run_id.is_(None))
+        .where(
+            RackDevice.kind == PATCH,
+            RackPort.run_id.is_(None),
+            RackPort.id.not_in(select(PlanPlace.port_id).where(PlanPlace.port_id.is_not(None))),
+        )
         .group_by(RackDevice.id, Rack.id)
         .order_by(func.lower(RackDevice.name))
     ).all()
@@ -299,7 +304,8 @@ def _slice(db: Session, device: RackDevice, port_id: int, count: int) -> list[Po
     chosen = refs[start : start + count]
     free = 0
     for ref in chosen:
-        if ref.run_id is not None or ref.kind.lower() != chosen[0].kind.lower():
+        used = ref.run_id is not None or ref.plan_place_id is not None
+        if used or ref.kind.lower() != chosen[0].kind.lower():
             break
         free += 1
     if free < count:

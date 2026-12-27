@@ -18,6 +18,7 @@ from werkbank.modules.racks.models import (
     RackPort,
     RackPortGroup,
 )
+from werkbank.modules.racks.plan_models import PlanPlace
 
 GROUPS_MAX = 12
 RUN_BEHIND = "Hinter einem Anschluss, der wegfiele, liegt eine Strecke. Lösch sie zuerst."
@@ -119,9 +120,11 @@ class PortOut(BaseModel):
     label: str
     poe: str = ""
     poe_standard: str = ""
-    # Anderes Ende des Kabels, z. B. „SW-1, Anschluss 5“; beides füllt nur die Ansicht des Geräts
+    # Ab hier nur in der Ansicht des Geräts; anderes Ende des Kabels, z. B. „SW-1, Anschluss 5“
     connected: str = ""
     run: RunRef | None = None
+    # Name des Access Points, dessen Dose hinten aufgelegt ist
+    access_point: str = ""
 
 
 class PortGroupOut(BaseModel):
@@ -220,10 +223,16 @@ def port_details(db: Session, device_id: int) -> dict[str, str]:
     return values
 
 
-def _check_change(group: RackPortGroup, item: PortGroupIn, ports: list[RackPort]) -> None:
+def _check_change(
+    db: Session, group: RackPortGroup, item: PortGroupIn, ports: list[RackPort]
+) -> None:
     """Was angeschlossen ist, behält seine Art: Kabel verbinden nur Gleiches."""
-    used = any(port.cable_id or port.run_id for port in ports)
-    if used and group.kind.lower() != item.kind.lower():
+    if group.kind.lower() == item.kind.lower():
+        return
+    on_plan = select(PlanPlace.name).where(PlanPlace.port_id.in_([port.id for port in ports]))
+    if name := db.scalars(on_plan.order_by(PlanPlace.name)).first():
+        raise conflict(f"Die Art lässt sich nicht ändern, solange dort {name} hängt.")
+    if any(port.cable_id or port.run_id for port in ports):
         raise conflict("Die Art lässt sich nicht ändern, solange dort Kabel oder Strecken hängen.")
 
 
@@ -263,7 +272,7 @@ def set_groups(
         elif item.id in existing and item.id not in kept:
             group = existing[item.id]
             kept.add(item.id)
-            _check_change(group, item, ports_of.get(group.id, []))
+            _check_change(db, group, item, ports_of.get(group.id, []))
         else:
             raise invalid("Diese Anschlüsse gehören nicht zum Gerät. Bitte neu laden.")
         group.sort = sort

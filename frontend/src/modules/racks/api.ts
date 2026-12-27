@@ -59,6 +59,8 @@ interface Entry {
 export interface Rack extends Entry {
   room: TechRoom;
   units: number;
+  /** Platz im Raum von links; null: noch nicht geordnet, steht am Ende */
+  position: number | null;
   used: number;
   devices: number;
   note: string;
@@ -159,6 +161,8 @@ export interface RoomData {
   racks: RackView[];
   has_plan: boolean;
   can_create: boolean;
+  /** Pflegt alle Racks im Raum und darf sie ordnen */
+  can_order: boolean;
   /** Strecken, die in diesem Raum enden */
   runs: Run[];
 }
@@ -275,6 +279,8 @@ export interface Port {
   connected: string;
   /** Strecke, die hinten aufgelegt ist */
   run: { id: number; name: string; no: number } | null;
+  /** Access Point, der hier angeschlossen ist; leer: keiner */
+  access_point: string;
 }
 
 /** Verbindung zur Station davor: gestecktes Kabel oder Nummer einer Strecke */
@@ -299,6 +305,8 @@ export interface WayStop {
   place: string;
   room: TechRoom | null;
   via: WayVia | null;
+  /** Access Point an diesem Anschluss am Patchfeld */
+  access_point: { id: number; name: string; floor_id: number } | null;
 }
 
 export interface Way {
@@ -617,6 +625,9 @@ export const parseRunPath = (path: string) => idAfter(RACK_RUNS_PATH, path);
 
 export const fetchRacks = () => getJson<RacksData>(BASE);
 export const fetchRoom = (id: number) => getJson<RoomData>(`${BASE}/raum/${id}`);
+/** `before`: Reihenfolge, die zu sehen war; hat sie inzwischen jemand geändert, kommt 409 */
+export const orderRacks = (room: number, rack_ids: readonly number[], before: readonly number[]) =>
+  putJson<{ id: number }>(`${BASE}/raum/${room}/reihenfolge`, { rack_ids, before });
 export const fetchWiring = (room: number) => getJson<Wiring>(`${BASE}/raum/${room}/kabel`);
 
 /** Standorte zum Lesen, auch ohne „IT-Bestand“: ohne Arbeitsplätze, Personen und Geräte. */

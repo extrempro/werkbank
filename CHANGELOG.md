@@ -4,17 +4,46 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.380.0] – 2026-12-27
+## [0.381.0] – 2026-12-27
 
 ### Hinzugefügt
 
-- **Senkrechte Steckdosenleisten:** Geräte der Art „Steckdosenleiste“ lassen sich seitlich ins Rack einbauen, links oder rechts, vorn oder hinten, bis zu vier je Seite und Rand (`rack_devices.edge`, Migration 0187). Sie belegen keine Höheneinheit. Zu sehen in der Rackansicht (`RackView.upright`), in „Kabel“ samt Anschlüssen, im Live-Baustein der Doku, in Listen, Suche, Verlauf und Excel-Export; Import und Export haben dafür die Spalte „Seitlich“.
+- **Senkrechte Steckdosenleisten:** Geräte der Art „Steckdosenleiste“ lassen sich seitlich ins Rack einbauen, links oder rechts, vorn oder hinten, bis zu vier je Seite und Rand (`rack_devices.edge`, Migration 0189). Sie belegen keine Höheneinheit. Zu sehen in der Rackansicht (`RackView.upright`), in „Kabel“ samt Anschlüssen, im Live-Baustein der Doku, in Listen, Suche, Verlauf und Excel-Export; Import und Export haben dafür die Spalte „Seitlich“.
+
+## [0.378.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Racks ordnen:** Auf der Seite eines Raums legt „Racks ordnen“ fest, in welcher Folge die Racks von links nach rechts stehen, durch Ziehen oder mit Pfeilknöpfen (`RackOrderDialog.tsx`, `PUT /api/racks/raum/{id}/reihenfolge`, `racks.position`, Migration 0188). Sie gilt für alle, überall wo Racks eines Raums zusammen stehen. Ordnen darf, wer alle Racks im Raum pflegt. Die Übersicht der Racks sortiert jetzt nach „Platz im Raum“.
 
 ## [0.377.0] – 2026-12-27
 
 ### Hinzugefügt
 
 - **Racks, Raumansicht mit Kabeln:** „Darstellung: Kabel“ auf der Seite eines Raums zeigt die Racks nebeneinander mit allen Kabeln (`GET /api/racks/raum/{id}/kabel`, `racks/cable_view.py`, `CableView.tsx`, `cableLayout.ts`). Anschluss, Kabel oder Gerät wählen hebt den Weg hervor; führt er in einen anderen Raum, steht hinter einem Trenner das Rack dort. Seitenleiste mit Raum, Gerät oder Weg (`CableSide.tsx`), gezeichnete Geräte (`deviceFace.ts`), freie Zeichenfläche zum Ziehen und Zoomen mit Maus, Fingern und Tastatur, „Alles zeigen“ und „Vollbild“ (`cableCamera.ts`, `cableGestures.ts`).
+
+## [0.376.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **IT-Bestand, Access Points auf dem Grundriss:** Plätze (`plan_places`) und Geräte (`plan_devices`) getrennt, mit Verlauf; setzen, verschieben, tauschen, herausnehmen, löschen (`/api/racks/access-points`, Migration 0187). Ändern mit „Racks & Kabel“ und eigenem Bereich, lesen auch mit „IT-Bestand“.
+- **FortiGate:** `wifi/managed_ap` wird mitgelesen (Name, Modell, Seriennummer, Firmware, Status; keine WLAN-Clients). Der API-Benutzer braucht dafür das Leserecht für WLAN.
+- Weg vom Access Point über das Patchfeld bis zum Switch, PoE-Hinweis; Nummernkreis „Access Points“; globale Suche.
+- Grundriss unter „Standorte“ vergrößern (Knöpfe, zwei Finger, Strg und Mausrad).
+
+### Behoben
+
+- FortiGate: Lässt sich die Antwort eines Geräts nicht speichern, werden die anderen Geräte trotzdem gelesen.
+
+## [0.375.0] – 2026-12-27
+
+### Geändert
+
+- **IT-Bestand, Räume einzeichnen:** Die Art des Raums (Raum, Serverraum, Etagenverteiler) steht schon im Formular „Neuer Raum“ (`PlanEditor.tsx`), vorher nur danach am Raum. Am Handy bleibt „Raum anlegen“ zu sehen.
+
+### Dokumentation
+
+- Sicherheitsnachweis: Funde zu „Dateien annehmen und senden“ (0.364.1) ausführlich beschrieben (`docs/security/asvs-l2.md`).
 
 ## [0.374.0] – 2026-12-27
 

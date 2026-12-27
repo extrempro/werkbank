@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.380.0",
+    version: "0.381.0",
     date: "2026-12-27",
     summary: "Senkrechte Steckdosenleisten haben jetzt ihren Platz seitlich im Rack.",
     sections: [
@@ -54,14 +54,36 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.380.0-leisten-seitlich.webp",
+            file: "0.381.0-leisten-seitlich.webp",
             alt: "Rack von hinten mit je einer senkrechten Steckdosenleiste am linken und rechten Rand, dazwischen Server, Switch und USV",
             caption: "Zwei senkrechte Leisten im Rack, von hinten gesehen",
           },
           {
-            file: "0.380.0-stromkabel.webp",
+            file: "0.381.0-stromkabel.webp",
             alt: "Darstellung Kabel: Stromkabel laufen von der USV zu den beiden Steckdosenleisten und weiter zu den Netzteilen der Server",
             caption: "Stromkabel von der USV über die Leisten zu den Servern",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.378.0",
+    date: "2026-12-27",
+    summary: "Du legst jetzt fest, in welcher Reihenfolge die Racks in einem Raum stehen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Öffne einen Raum unter „Racks“ und wähl „Racks ordnen“. Zieh jedes Rack an seinen Platz oder nimm die Pfeile.",
+          "Die Reihenfolge gilt für alle: im Raum, bei den Kabeln und in der Übersicht. Neue Racks kommen ans Ende.",
+          "Ordnen kann, wer alle Racks im Raum pflegt. Solange niemand ordnet, bleibt es wie bisher.",
+        ],
+        images: [
+          {
+            file: "0.378.0-racks-ordnen.webp",
+            alt: "Fenster „Racks ordnen“ mit fünf Racks nebeneinander, jedes mit Nummer, Griff zum Ziehen und Pfeilen nach links und rechts",
+            caption: "Racks ordnen",
           },
         ],
       },
@@ -86,6 +108,55 @@ export const RELEASES: readonly Release[] = [
             file: "0.377.0-kabel-weg.webp",
             alt: "Racks eines Serverraums nebeneinander, ein Weg vom Switch über zwei Patchfelder leuchtet bis zum Rack im Etagenverteiler, daneben der Weg als Liste",
             caption: "Der Weg eines Anschlusses bis in den Etagenverteiler",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.376.0",
+    date: "2026-12-27",
+    summary: "Access Points auf dem Grundriss einzeichnen, mit Status aus der FortiGate.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Standorte“ setzt du Access Points frei auf den Grundriss, auch auf den Flur. Mit „Verschieben“ rückst du sie zurecht.",
+          "Modell, Seriennummer und Status kommen aus der FortiGate. Was dort neu ist, steht unter „Noch nicht eingezeichnet“. Andere Geräte trägst du von Hand ein.",
+          "Wählst du Patchfeld und Anschluss, siehst du den Weg bis zum Switch und ob er Strom über das Netzwerkkabel liefert.",
+          "Beim Tausch eines Geräts bleiben Name, Lage, Anschluss und Verlauf am Platz. Zwei Plätze können ihre Geräte auch wechseln.",
+          "Den Grundriss kannst du unter „Standorte“ jetzt vergrößern: mit den Knöpfen, mit zwei Fingern oder mit Strg und Mausrad.",
+          "Die Suche findet Access Points nach Name, Modell und Seriennummer.",
+        ],
+        images: [
+          {
+            file: "0.376.0-access-points.webp",
+            alt: "Grundriss einer Etage mit vier Access Points, daneben der gewählte Access Point mit Modell, Seriennummer und dem Weg über das Patchfeld bis zum Switch",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.375.0",
+    date: "2026-12-27",
+    summary: "Beim Einzeichnen eines Raums wählst du gleich, ob es ein Technikraum ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Zeichnest du unter „Standorte“ einen Raum ein, wählst du gleich „Raum“, „Serverraum“ oder „Etagenverteiler“. Bisher ging das erst danach am fertigen Raum.",
+        ],
+        images: [
+          {
+            file: "0.375.0-raumart-vorher.webp",
+            alt: "Neuer Raum im Grundriss, daneben das Formular mit Nummer und Nutzung",
+            label: "Vorher",
+          },
+          {
+            file: "0.375.0-raumart-nachher.webp",
+            alt: "Dasselbe Formular mit der Auswahl „Art des Raums“: Raum, Serverraum und Etagenverteiler, gewählt ist Serverraum",
+            label: "Nachher",
           },
         ],
       },

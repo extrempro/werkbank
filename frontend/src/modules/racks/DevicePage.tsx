@@ -87,7 +87,9 @@ function PortPanel({
       {groups.map((group) => {
         const title = `${group.kind_text}${group.prefix ? ` (${group.prefix})` : ""}`;
         const power = poeSummary(group.ports);
-        const named = group.ports.filter((port) => port.label || port.connected);
+        const named = group.ports.filter(
+          (port) => port.label || port.connected || port.access_point,
+        );
         return (
           <div key={group.id} className="port-group">
             <p className="small">
@@ -106,6 +108,7 @@ function PortPanel({
                     const name = [
                       `${group.kind_text} ${port.name}`,
                       port.label,
+                      port.access_point && `Access Point ${port.access_point}`,
                       poeText(port),
                       port.connected ? `verbunden mit ${port.connected}` : "frei",
                       port.run && `hinten Strecke ${port.run.name}`,
@@ -119,7 +122,7 @@ function PortPanel({
                         className="port-tile"
                         data-art={group.kind}
                         data-belegt={port.connected ? true : undefined}
-                        data-beschriftet={port.label ? true : undefined}
+                        data-beschriftet={port.label || port.access_point ? true : undefined}
                         aria-label={`${name}, Weg zeigen`}
                         aria-pressed={port.id === selected}
                         title={name}
@@ -138,7 +141,15 @@ function PortPanel({
                 {named.map((port) => (
                   <div key={port.id}>
                     <dt>{port.name}</dt>
-                    <dd>{[port.connected, port.label].filter(Boolean).join(" · ")}</dd>
+                    <dd>
+                      {[
+                        port.connected,
+                        port.label,
+                        port.access_point && `Access Point ${port.access_point}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </dd>
                   </div>
                 ))}
               </dl>

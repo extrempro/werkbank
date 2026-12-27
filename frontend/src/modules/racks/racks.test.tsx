@@ -65,6 +65,7 @@ const rack: Rack = {
   name: "A1",
   room,
   units: 10,
+  position: null,
   used: 3,
   devices: 2,
   note: "",
@@ -119,6 +120,7 @@ const roomData: RoomData = {
   racks: [{ rack, devices: [panel, server], upright: [] }],
   has_plan: false,
   can_create: true,
+  can_order: false,
   runs: [],
 };
 const device: Device = {
@@ -189,6 +191,7 @@ const detail: DeviceDetail = {
           poe_standard: "at",
           connected: "SW-1, SFP 1",
           run: null,
+          access_point: "",
         },
         {
           id: 52,
@@ -199,6 +202,7 @@ const detail: DeviceDetail = {
           poe_standard: "",
           connected: "",
           run: null,
+          access_point: "",
         },
       ],
     },
@@ -231,6 +235,7 @@ const way: Way = {
       place: "Rack A1, HE 2",
       room,
       via: null,
+      access_point: null,
     },
   ],
   open_ends: [],
@@ -377,6 +382,7 @@ describe("Plätze im Rack", () => {
       poe_standard,
       connected: "",
       run: null,
+      access_point: "",
     });
     expect(numbersText([1, 2, 3, 5, 7, 8])).toBe("1-3, 5, 7-8");
     expect(
@@ -579,6 +585,32 @@ describe("Raum mit Racks", () => {
     await screen.findByRole("link", { name: /server-01/ });
     expect(screen.queryByRole("button", { name: /frei/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /bearbeiten|anlegen/i })).toBeNull();
+  });
+
+  it("bietet „Racks ordnen“ nur, wenn der Server es erlaubt", async () => {
+    serve({ "GET /api/racks/raum/5": roomData });
+    render(<RoomPage id={5} />);
+    await screen.findByRole("link", { name: /server-01/ });
+    expect(screen.queryByRole("button", { name: "Racks ordnen" })).toBeNull();
+    cleanup();
+
+    const second = { rack: { ...rack, id: 12, name: "B2" }, devices: [], upright: [] };
+    serve({
+      "GET /api/racks/raum/5": {
+        ...roomData,
+        can_order: true,
+        racks: [...roomData.racks, second],
+      },
+      "PUT /api/racks/raum/5/reihenfolge": { id: 5 },
+    });
+    render(<RoomPage id={5} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Racks ordnen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rack B2 nach links" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reihenfolge speichern" }));
+    expect(
+      await screen.findByText("Die Reihenfolge der Racks ist gespeichert."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   describe("Ziehen", () => {

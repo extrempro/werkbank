@@ -39,6 +39,7 @@ const dataOf = (at: TechRoom, rack: number, devices: Mounted[]): RoomData => ({
         name: `R${rack}`,
         room: at,
         units: 10,
+        position: null,
         used: 2,
         devices: 2,
         note: "",
@@ -56,6 +57,7 @@ const dataOf = (at: TechRoom, rack: number, devices: Mounted[]): RoomData => ({
   ],
   has_plan: false,
   can_create: false,
+  can_order: false,
   runs: [],
 });
 const port = (id: number, device: number, more: Partial<WiredPort> = {}): WiredPort => ({
@@ -84,6 +86,7 @@ const stop = (id: number, device: number, name: string, at: TechRoom): WayStop =
   place: "Rack R1, HE 9",
   room: at,
   via: null,
+  access_point: null,
 });
 const line = { run_id: 9, run: "S1", no: 1, a: 21, b: 41, room_id: 6, room: "1.02" };
 const wiring: Wiring = {

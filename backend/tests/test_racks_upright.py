@@ -45,7 +45,7 @@ def test_seat_text() -> None:
         seat_text("A1", None, "hinten", "links")
         == "Rack A1, seitlich hinten links (von hinten gesehen)"
     )
-    assert seat_text("A1", None, "vorn", "rechts", facing=False).endswith("vorn rechts")
+    assert seat_text("A1", None, "vorn", "rechts", facing=False).endswith("(von vorn gesehen)")
 
 
 def room_view(world: World) -> dict[str, Any]:  # noqa: F811
