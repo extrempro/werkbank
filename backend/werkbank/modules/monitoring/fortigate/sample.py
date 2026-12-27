@@ -67,6 +67,7 @@ DEVICES: dict[str, dict[str, Any]] = {
                 "policyid": 12,
                 "name": "LAN ins Internet",
                 "global-label": "10_INTERNET",
+                "comments": "Normales Surfen aus dem Büro",
                 "srcintf": _n("lan"),
                 "dstintf": _n("wan1"),
                 "srcaddr": _n("Netz-Buero"),
@@ -79,6 +80,7 @@ DEVICES: dict[str, dict[str, Any]] = {
             {
                 "policyid": 7,
                 "name": "Fernwartung Altsystem",
+                "comments": "Ablösung geplant",
                 "srcintf": _n("wan1"),
                 "dstintf": _n("lan"),
                 "srcaddr": _n("all"),
@@ -226,6 +228,7 @@ DEVICES: dict[str, dict[str, Any]] = {
                 "policyid": 31,
                 "name": "Buero zu Servern",
                 "global-label": "10_SERVER(31)",
+                "comments": "Dateiablage und Anwendungen",
                 "srcintf": _n("lan"),
                 "dstintf": _n("server"),
                 "srcaddr": _n("Netz-Buero"),

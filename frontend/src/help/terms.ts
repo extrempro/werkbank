@@ -338,6 +338,16 @@ export const HELP = {
     text: "Platz der Policy in der Reihenfolge des Geräts. Die FortiGate prüft von oben nach unten, die erste passende Policy greift.",
     topic: ["it-monitoring", "fortigate-policies"],
   },
+  "fortigate.gruppe": {
+    term: "Gruppe",
+    text: "So sind die Policies auf der FortiGate gegliedert („Sequence Grouping“). Eine Gruppe reicht bis zur nächsten; auf die Prüfung hat sie keinen Einfluss, dort zählt nur die Position.",
+    topic: ["it-monitoring", "fortigate-policies"],
+  },
+  "fortigate.schutz": {
+    term: "Schutz",
+    text: "Welche Sicherheitsprofile den erlaubten Verkehr prüfen, zum Beispiel IPS oder Web-Filter. „keine Profile“ heißt: Die Policy lässt ihn ungeprüft durch.",
+    topic: ["it-monitoring", "fortigate-policies"],
+  },
   "fortigate.treffer": {
     term: "Treffer",
     text: "So oft hat die Policy gegriffen, seit der Zähler zuletzt zurückgesetzt wurde. Nach einem Neustart des Geräts beginnt er neu.",

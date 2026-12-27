@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.352.0",
+    version: "0.354.0",
     date: "2026-12-27",
     summary: "Neuer Live-Baustein für die Dokumentation: die Softwarekarte.",
     sections: [
@@ -54,8 +54,37 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.352.0-softwarekarte.webp",
+            file: "0.354.0-softwarekarte.webp",
             alt: "Live-Baustein „Softwarekarte“: Angaben zur Software, Vertrag mit Kündigungsfrist, Balken mit vergebenen Lizenzen und zwei Entra-Gruppen",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.352.0",
+    date: "2026-12-26",
+    summary: "FortiGate: Die Policies sind nach Gruppen gegliedert und besser lesbar.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Unter FortiGate › Policies stehen die Policies jetzt in denselben Gruppen wie auf der Firewall („Sequence Grouping“). Du kannst Gruppen zuklappen und unter „Ansicht“ zu „Nach Interface-Paar“ oder „Ohne Gruppen“ wechseln.",
+          "„Von“ und „Nach“ zeigen Interface und Adressen zusammen, „Erlaubt“ und „Gesperrt“ sind farbig gekennzeichnet, der Kommentar steht unter dem Namen.",
+          "Die neue Spalte „Schutz“ zeigt, welche Sicherheitsprofile prüfen und was protokolliert wird.",
+          "Mit „IPs und Ports zeigen“ siehst du direkt in der Liste, was hinter den Namen steckt.",
+          "Treffer und „Zuletzt“ stehen nicht mehr doppelt in der Zeile.",
+        ],
+        images: [
+          {
+            file: "0.352.0-policies-vorher.webp",
+            alt: "Policy-Liste vorher: nach Interface-Paar gegliedert, Treffer und Zuletzt doppelt in der Zeile",
+            label: "Vorher",
+          },
+          {
+            file: "0.352.0-policies-nachher.webp",
+            alt: "Policy-Liste nachher: nach Gruppen gegliedert, mit Von und Nach, Kennzeichen Erlaubt und Spalte Schutz",
+            label: "Nachher",
           },
         ],
       },

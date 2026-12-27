@@ -149,8 +149,8 @@ import { FortigateChangesPage } from "../modules/monitoring/fortigate/FortigateC
 import {
   FortigateObjectsPage,
   FortigateOverviewPage,
-  FortigatePoliciesPage,
 } from "../modules/monitoring/fortigate/FortigatePages";
+import { FortigatePoliciesPage } from "../modules/monitoring/fortigate/FortigatePoliciesPage";
 import { parseZonePath } from "../modules/network/api";
 import { NetAreasPage } from "../modules/network/NetAreasPage";
 import { SubnetPage } from "../modules/network/SubnetPage";

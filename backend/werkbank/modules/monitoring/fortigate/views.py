@@ -17,6 +17,7 @@ from werkbank.modules.monitoring.fortigate.analysis import (
     Query,
     Resolver,
     interface_pair,
+    object_contents,
     object_matches,
     object_value,
     policies_using,
@@ -46,6 +47,7 @@ from werkbank.modules.monitoring.fortigate.findings import (
     policy_findings,
     unused_finding,
 )
+from werkbank.modules.monitoring.fortigate.groups import policy_sections
 from werkbank.modules.monitoring.fortigate.models import (
     FgDevice,
     FgException,
@@ -220,6 +222,8 @@ def policies(
 ) -> dict[str, Any]:
     rows: list[dict[str, Any]] = []
     pairs: Counter[str] = Counter()
+    sections: dict[str, list[dict[str, Any]]] = {}
+    contents: dict[str, dict[str, dict[str, str]]] = {}
     total = 0
     names = []
     for state in states(db):
@@ -227,8 +231,11 @@ def policies(
         if state.snapshot is None:
             continue
         resolver = Resolver(state.config)
+        groups: list[str] = []
+        start = len(rows)
         for row in policy_rows(state.device.name, state.config, state.runtime):
             total += 1
+            groups.append(row["group"])
             row["pair"] = interface_pair(row)
             pairs[row["pair"]] += 1
             if device and row["device"] != device:
@@ -246,11 +253,33 @@ def policies(
                 continue
             row["match"] = reason
             rows.append(row)
+        # Abschnitte über alle Policies, damit der Kopf auch bei einer Suche „2 von 6“ zeigen kann
+        sections[state.device.name] = policy_sections(groups)
+        contents[state.device.name] = policy_contents(state.config, rows[start:])
     return {
         "rows": rows,
         "total": total,
         "devices": names,
         "pairs": sorted(pairs),
+        "sections": sections,
+        "contents": contents,
+    }
+
+
+def policy_contents(config: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """IPs und Ports hinter den Namen dieser Policies. Adressen und Dienste getrennt, weil ein
+    Name in beiden vorkommen kann."""
+    return {
+        "addresses": object_contents(
+            config,
+            ("addresses", "address_groups", "vips", "vip_groups"),
+            (name for row in rows for name in row["srcaddr"] + row["dstaddr"]),
+        ),
+        "services": object_contents(
+            config,
+            ("services", "service_groups"),
+            (name for row in rows for name in row["service"]),
+        ),
     }
 
 

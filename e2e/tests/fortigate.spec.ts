@@ -72,8 +72,17 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
   const table = page.getByRole("table", { name: "Policies" });
   const row = table.getByRole("row", { name: /LAN ins Internet/ });
   await expect(row).toContainText("10.20.30.15 in Quelle");
+  await expect(row).toContainText("Erlaubt");
+  // Nach Gruppe gegliedert; die Suche zeigt, wie viele Policies der Gruppe passen
+  const group = table.getByRole("button", { name: /10_INTERNET/ });
+  await expect(group).toContainText("1 von 3 Policies");
+  await group.click();
+  await expect(row).toHaveCount(0);
+  await group.click();
+  await page.getByRole("checkbox", { name: "IPs und Ports zeigen" }).check();
+  await expect(row).toContainText("10.20.30.0/24");
   // Ganze Zeile klickbar: Klick in eine Zelle außerhalb des Titels öffnet das Detail
-  await row.locator('td[data-label="Aktion · NAT"]').click();
+  await row.locator('td[data-label="Aktion"]').click();
   const detail = page.getByRole("dialog", { name: "Detail der Policy" });
   await expect(
     detail.getByRole("heading", { name: "LAN ins Internet" }),
@@ -84,6 +93,17 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
   await detail.getByRole("button", { name: "Detail schließen" }).click();
   await expect(detail).toHaveCount(0);
   await expect(page).not.toHaveURL(/auswahl=/);
+  // Ansicht steht in der Adresse und bleibt gemerkt
+  await page.getByRole("button", { name: "Nach Interface-Paar" }).click();
+  await expect(page).toHaveURL(/gruppe=paare/);
+  await expect(table.getByRole("button", { name: /lan → wan1/ })).toBeVisible();
+  await page.getByRole("button", { name: "Nach Gruppe" }).click();
+  await expect(page).not.toHaveURL(/gruppe=/);
+  await page.getByRole("searchbox", { name: "Suchen" }).fill("");
+  await expect(table.getByRole("row", { name: /Alles Übrige/ })).toContainText(
+    "Gesperrt",
+  );
+  await expectNoA11yViolations(page);
   // Angehefteter Kopf: bleibt beim Scrollen im Rahmen der Tabelle stehen
   const wrap = page.getByRole("region", { name: "Liste der Policies" });
   const headPosition = await wrap
