@@ -402,7 +402,7 @@ class Devices(RackTable):
             "Modell",
             "Bei neuen Geräten eins aus „Modelle“: Es bringt Art, Höhe und Anschlüsse mit",
         ),
-        Column(ROLE, "Aus den Stammdaten des IT-Bestands, z. B. Core-Switch; leer: keine"),
+        Column(ROLE, "Eine vorhandene Rolle, z. B. Core-Switch; leer: keine"),
         Column("Art", ", ".join(KINDS.values()), keep_empty=True),
         Column("Höhe (HE)", "z. B. 1 oder 1,5", keep_empty=True),
         Column("Halbe Tiefe", "ja oder nein", keep_empty=True),

@@ -124,7 +124,14 @@ from werkbank.modules.racks.ports import (
     set_groups,
     text_of,
 )
-from werkbank.modules.racks.roles import check_role, role_name, role_names
+from werkbank.modules.racks.roles import (
+    NAME_MAX,
+    check_role,
+    clean_role,
+    new_role,
+    role_name,
+    role_names,
+)
 from werkbank.modules.racks.stack_view import (
     STACKABLE,
     StackOut,
@@ -669,6 +676,8 @@ class DeviceBase(DepartmentIn):
     hardware_id: DbId | None = None
     # Fehlt sie beim Ändern (vor dem Update geöffnete Seite), bleibt die bisherige
     role_id: DbId | None = None
+    # Statt `role_id`: Rolle dieses Namens gleich mit anlegen
+    new_role: str | None = Field(default=None, min_length=1, max_length=NAME_MAX)
     serial: str = Field(default="", max_length=80)
 
     @field_validator("name")
@@ -678,6 +687,17 @@ class DeviceBase(DepartmentIn):
         if not text:
             raise ValueError("Bitte einen Namen eintragen.")
         return text
+
+    @field_validator("new_role")
+    @classmethod
+    def clean_new_role(cls, value: str | None) -> str | None:
+        return None if value is None else clean_role(value)
+
+    @model_validator(mode="after")
+    def one_role(self) -> Self:
+        if self.new_role is not None and self.role_id is not None:
+            raise ValueError("Bitte eine Rolle wählen oder eine neue anlegen.")
+        return self
 
     @field_validator("serial")
     @classmethod
@@ -743,7 +763,7 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
     lock_racks(db)
     check_area(db, rack_access(db, user), body.area_id)
     check_department(db, body.department_id)
-    check_role(db, body.role_id)
+    role_id = _role_for(db, request, user, body, None)
     if body.new_model is not None:
         model = RackModel()
         fill_model(db, model, body.new_model)
@@ -765,7 +785,7 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
         fields={},
         area_id=body.area_id,
         department_id=body.department_id,
-        role_id=body.role_id,
+        role_id=role_id,
     )
     if body.inventory is not None:
         if not user.has_any_role(Role.INVENTORY_EDITOR):
@@ -802,6 +822,20 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
     return {"id": row.id}
 
 
+def _role_for(
+    db: Session, request: Request, user: CurrentUser, body: DeviceBase, row: RackDevice | None
+) -> int | None:
+    """Gewählte oder neue Rolle; ohne Angabe bleibt beim Ändern die bisherige."""
+    if body.new_role is not None:
+        return new_role(db, request, user, body.new_role, body.area_id)
+    current = row.role_id if row is not None else None
+    if "role_id" not in body.model_fields_set:
+        return current
+    if body.role_id != current:
+        check_role(db, body.role_id)
+    return body.role_id
+
+
 class DeviceIn(DeviceBase):
     kind: Kind
     model: str = Field(default="", max_length=120)
@@ -822,8 +856,6 @@ def update_device(
     if body.area_id is None or body.area_id != row.area_id:
         check_area(db, access, body.area_id)
     check_department(db, body.department_id)
-    if "role_id" in body.model_fields_set and body.role_id != row.role_id:
-        check_role(db, body.role_id)
     before = device_values(db, row)
     if body.kind != row.kind:
         if row.stack_id is not None:
@@ -834,6 +866,7 @@ def update_device(
                 raise conflict("Ein Patchfeld hat keine IP-Adressen. Löse sie zuerst vom Gerät.")
             drop_supply(db, row.id)
     linked = row.hardware_id
+    role_id = _role_for(db, request, user, body, row)
     with db.no_autoflush:
         _link(db, row, body.hardware_id, body.serial)
         row.name = body.name
@@ -843,8 +876,7 @@ def update_device(
         row.half_depth = body.half_depth
         row.area_id = body.area_id
         assign_department(row, body.department_id)
-        if "role_id" in body.model_fields_set:
-            row.role_id = body.role_id
+        row.role_id = role_id
         if row.rack_id is not None and row.unit is not None:
             # Größer als vorher? Dann muss der Platz noch reichen
             rack = db.get_one(Rack, row.rack_id)

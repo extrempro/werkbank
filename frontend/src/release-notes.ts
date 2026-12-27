@@ -47,16 +47,17 @@ export const RELEASES: readonly Release[] = [
       {
         area: "IT-Bestand",
         entries: [
-          "Unter Stammdaten › „Rollen für Rack-Geräte“ legst du die Rollen an. Die Liste ist am Anfang leer.",
+          "Die Liste ist am Anfang leer und gilt für alle Bereiche. Wer einen Bereich pflegt, legt Rollen unter „Rack-Modelle“ an oder gleich am Gerät mit „neue Rolle“.",
+          "Löschen kann dein Bereich Rollen, die er selbst angelegt hat und die kein Gerät mehr hat. Umbenennen geht nur mit „Racks & Kabel: Verwalten“ oder „Bestand: Bearbeiten“, weil es alle Bereiche betrifft.",
           "Am Rack-Gerät wählst du die Rolle unter „Bearbeiten“, für mehrere Geräte auf einmal in der Liste. Sie ist freiwillig.",
           "In der Liste der Rack-Geräte suchst und gruppierst du nach der Rolle und findest Geräte „Ohne Rolle“. Auch die Suche oben findet sie.",
-          "Import, Export und die Übernahme aus NetBox kennen die Rolle. Aus NetBox kommt sie mit, wenn es sie in den Stammdaten schon gibt.",
+          "Import, Export und die Übernahme aus NetBox kennen die Rolle. Aus NetBox kommt sie mit, wenn es sie in der Werkbank schon gibt.",
         ],
         images: [
           {
-            file: "0.374.0-rollen-stammdaten.webp",
-            alt: "Stammdaten mit der Liste „Rollen für Rack-Geräte“, je Rolle die Zahl der Geräte",
-            label: "Stammdaten",
+            file: "0.374.0-rollen-anlegen.webp",
+            alt: "Rack-Modelle, Abschnitt „Rollen“: je Rolle die Zahl der Geräte und der Bereich, „Rolle anlegen“ und „Löschen“",
+            label: "Rack-Modelle",
           },
           {
             file: "0.374.0-rollen-geraete.webp",

@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from "reac
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { errorText } from "../../api";
+import { renameNote } from "../racks/roleNote";
 import { IssueSettingsPanel } from "./IssueSettings";
 import {
   createEntry,
@@ -128,6 +129,7 @@ function EntryRow({
   canEdit,
   extra,
   units,
+  renameHint,
   onRename,
   onDelete,
 }: {
@@ -135,6 +137,8 @@ function EntryRow({
   used: number;
   canEdit: boolean;
   extra?: string;
+  /** Folgen des Umbenennens, steht beim Bearbeiten unter dem Feld */
+  renameHint?: string;
   units?: [string, string];
   onRename: (next: string) => Promise<unknown>;
   onDelete: () => Promise<unknown>;
@@ -168,6 +172,7 @@ function EntryRow({
             type="text"
             value={value}
             maxLength={120}
+            aria-describedby={renameHint ? `${inputId}-hinweis` : undefined}
             onChange={(event) => setValue(event.target.value)}
           />
           <button type="submit" className="button button-primary">
@@ -221,6 +226,11 @@ function EntryRow({
             Löschen
           </ConfirmButton>
         </span>
+      )}
+      {editing && renameHint && (
+        <p id={`${inputId}-hinweis`} className="hint-box hint-warn master-error">
+          {renameHint}
+        </p>
       )}
       {error && (
         <p role="alert" className="hint-box hint-bad master-error">
@@ -835,8 +845,9 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
               <div className="detail-body">
                 <p className="small">
                   Die Rolle sagt, welche Aufgabe ein Gerät im Rack hat, zum Beispiel Core-Switch,
-                  Access-Switch oder Backup-Server. Du wählst sie am Rack-Gerät. Mit Zugriffsrechten
-                  hat sie nichts zu tun.
+                  Access-Switch oder Backup-Server. Du wählst sie am Rack-Gerät. Wer einen Bereich
+                  in „Racks & Kabel“ pflegt, legt unter „Rack-Modelle“ selbst Rollen an. Mit
+                  Zugriffsrechten hat die Rolle nichts zu tun.
                 </p>
                 {canEdit && (
                   <AddForm
@@ -853,6 +864,7 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
                       name={entry.name}
                       used={entry.used}
                       units={["Rack-Gerät", "Rack-Geräte"]}
+                      renameHint={renameNote(entry.used)}
                       canEdit={canEdit}
                       onRename={(name) => apply(updateEntry("rack-roles", entry.id, { name }))}
                       onDelete={() => apply(deleteEntry("rack-roles", entry.id))}

@@ -849,8 +849,8 @@ class Translator:
         if missing:
             some = ", ".join(sorted(missing)[:10]) + (" …" if len(missing) > 10 else "")
             out.notes.append(
-                f"Diese Rollen stehen noch nicht in den Stammdaten: {some}. Ohne sie kommen die "
-                "Geräte ohne Rolle. Leg sie dort an und lies die Geräte noch einmal ein."
+                f"Diese Rollen gibt es noch nicht: {some}. Ohne sie kommen die Geräte ohne "
+                "Rolle. Leg sie unter „Rack-Modelle“ an und lies die Geräte noch einmal ein."
             )
         if self.renamed.devices:
             out.notes.append(renamed_note("Geräte", self.renamed.devices))

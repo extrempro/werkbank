@@ -530,7 +530,7 @@ export const HELP = {
   },
   "racks.rolle": {
     term: "Rolle eines Rack-Geräts",
-    text: "Welche Aufgabe das Gerät hat, zum Beispiel Core-Switch oder Backup-Server; mit Zugriffsrechten hat das nichts zu tun. Die Liste pflegst du in den Stammdaten des IT-Bestands.",
+    text: "Welche Aufgabe das Gerät hat, zum Beispiel Core-Switch oder Backup-Server; mit Zugriffsrechten hat das nichts zu tun. Neue Rollen legst du unter „Rack-Modelle“ oder gleich am Gerät an.",
     topic: ["it-bestand", "rack-geraete"],
   },
   "racks.bereich": {

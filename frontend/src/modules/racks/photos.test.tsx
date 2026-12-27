@@ -29,6 +29,8 @@ const catalog: Catalog = {
   kinds: [{ key: "switch", name: "Switch" }],
   inventory_models: [],
   roles: [],
+  can_create_roles: true,
+  role_areas: [],
   can_create: true,
   can_manage: true,
 };

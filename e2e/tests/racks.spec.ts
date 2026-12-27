@@ -323,6 +323,57 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
   await row(core).getByRole("button", { name: "Löschen" }).click();
   await confirmDialog(page, "Löschen");
   await expect(row(core)).toHaveCount(0);
+
+  // Gleich am Gerät eine neue anlegen; fast gleiche Namen fallen auf
+  const fresh = `Router ${tag}`;
+  await page.goto("/bestand/racks/geraete");
+  await page.getByLabel("Suchen").fill(tag);
+  await page.getByRole("link", { name: `switch-a-${tag}` }).click();
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
+  await form.getByRole("button", { name: "neue Rolle" }).click();
+  const newName = form.getByRole("textbox", { name: /^Neue Rolle/ });
+  await newName.fill(access.replace("-", " "));
+  await expect(
+    form.getByRole("button", { name: `„${access}“ nehmen` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await newName.fill(fresh);
+  await form.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(
+    page.getByRole("definition").filter({ hasText: fresh }),
+  ).toBeVisible();
+
+  // Rack-Modelle: anlegen, umbenennen mit Hinweis, löschen
+  await page.goto("/bestand/racks/modelle");
+  const roles = page.getByRole("region", { name: /^Rollen/ });
+  await expect(
+    roles.getByRole("button", { name: `Rolle ${fresh} löschen` }),
+  ).toBeDisabled();
+  await roles.getByRole("button", { name: "Rolle anlegen" }).click();
+  await form.getByRole("textbox", { name: /^Name/ }).fill(core);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await form.getByRole("button", { name: "Rolle anlegen" }).click();
+  await expect(
+    page.getByText(`Die Rolle „${core}“ ist angelegt.`),
+  ).toBeVisible();
+  await roles
+    .getByRole("button", { name: `Rolle ${fresh} umbenennen` })
+    .click();
+  await expect(
+    form.getByText(/NetBox kennt nur den alten Namen/),
+  ).toBeVisible();
+  await form.getByRole("textbox", { name: /^Name/ }).fill(`Gateway ${tag}`);
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(roles.getByText(`Gateway ${tag}`)).toBeVisible();
+  await roles.getByRole("button", { name: `Rolle ${core} löschen` }).click();
+  await confirmDialog(page, "Löschen");
+  await expect(roles.getByText(core)).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await cleanUp(page, tag);
 });
 
 test("Fotos je Modell: hochladen, am Gerät und im Rack ansehen, entfernen", async ({

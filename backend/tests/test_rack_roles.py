@@ -99,7 +99,9 @@ def test_only_the_inventory_maintains(nb: NetBox) -> None:
         nb.send("delete", f"{URL}/{core}", None, 403)
     # Wer Racks liest, sieht die Rollen zur Auswahl
     nb.login(READER, "rack-leser")
-    assert nb.send("get", "/modelle")["roles"] == [{"id": core, "name": "Core-Switch"}]
+    catalog = nb.send("get", "/modelle")
+    assert [(row["id"], row["name"]) for row in catalog["roles"]] == [(core, "Core-Switch")]
+    assert catalog["can_create_roles"] is False and catalog["role_areas"] == []
     assert nb.send("get", "/geraete")["roles"] == [{"id": core, "name": "Core-Switch"}]
 
 
@@ -156,6 +158,97 @@ def test_only_in_the_own_area(nb: NetBox) -> None:
     nb.db.rollback()
     found = dict(nb.db.execute(select(RackDevice.name, RackDevice.role_id)).all())
     assert found == {"SW-A": core, "SW-B": None}
+
+
+def test_areas_add_roles(nb: NetBox) -> None:
+    a, b = nb.areas()
+    nb.login([*STOCK], "rack-stamm")
+    ours = _role(nb, "Firewall")
+    nb.login(READER, "rack-a")
+    catalog = nb.send("get", "/modelle")
+    assert catalog["can_create_roles"] is True and catalog["can_manage"] is False
+    assert catalog["role_areas"] == [{"id": a, "name": "A"}]
+    core = nb.send("post", "/rollen", {"name": " Core-Switch ", "area_id": a})["id"]
+    nb.send("post", "/rollen", {"name": "Neu"}, 422)
+    nb.send("post", "/rollen", {"name": "Neu", "area_id": b}, 403)
+    nb.send("post", "/rollen", {"name": "Neu", "area_id": 2_000_000_000}, 422)
+    nb.send("post", "/rollen", {"name": "CORE-SWITCH", "area_id": a}, 409)
+    nb.send("post", "/rollen", {"name": " "}, 422)
+    nb.send("post", "/rollen", {"name": "x" * 81}, 422)
+    # Umbenennen wirkt auf alle, auch bei der eigenen; löschen nur selbst angelegte ohne Gerät
+    nb.send("put", f"/rollen/{core}", {"name": "Neu"}, 403)
+    nb.send("delete", f"/rollen/{ours}", None, 403)
+    flags = {"used": 0, "can_rename": False}
+    assert nb.send("get", "/modelle")["roles"] == [
+        {**flags, "id": core, "name": "Core-Switch", "area": {"id": a, "name": "A"}}
+        | {"can_delete": True},
+        {**flags, "id": ours, "name": "Firewall", "area": None, "can_delete": False},
+    ]
+    device = nb.device("SW-1", "switch", area_id=a, role_id=core)
+    nb.send("delete", f"/rollen/{core}", None, 409)
+    nb.send("delete", f"/geraete/{device}")
+    nb.send("delete", f"/rollen/{core}")
+    core = nb.send("post", "/rollen", {"name": "Core-Switch", "area_id": a})["id"]
+    # Ein anderer Bereich nutzt sie, löscht sie aber nicht
+    nb.login(READER, "rack-b")
+    nb.login(["Netz.Reader", "Netz.Editor", "Netz.Admin"], "rack-netz")
+    grants = [{"user_id": nb.user("rack-b")}]
+    nb.send("put", f"/api/netz/bereiche/{b}", {"name": "B", "grants": grants})
+    nb.login(READER, "rack-b")
+    nb.device("SW-B", "switch", area_id=b, role_id=core)
+    nb.send("delete", f"/rollen/{core}", None, 403)
+    nb.login(READER, "rack-a")
+    nb.send("delete", f"/rollen/{core}", None, 409)
+    # Lesen ohne Bereich genügt nicht, der Bestand allein auch nicht
+    nb.login(READER, "rack-ohne")
+    nb.send("post", "/rollen", {"name": "Neu", "area_id": a}, 403)
+    nb.send("delete", f"/rollen/{core}", None, 403)
+    assert nb.send("get", "/modelle")["can_create_roles"] is False
+    nb.login(["Bestand.Editor"], "rack-bestand")
+    nb.send("post", "/rollen", {"name": "Neu"}, 403)
+    # Mit „Verwalten“ oder „Bestand: Bearbeiten“ geht auch das Ändern
+    for index, roles in enumerate(([*EDITOR, "Racks.Admin"], [*READER, "Bestand.Editor"])):
+        nb.login(roles, f"rack-pflege-{index}")
+        extra = nb.send("post", "/rollen", {"name": f"Rolle {index}"})["id"]
+        nb.send("put", f"/rollen/{extra}", {"name": "core-switch"}, 409)
+        nb.send("put", f"/rollen/{extra}", {"name": f"Aufgabe {index}"})
+        nb.send("delete", f"/rollen/{extra}")
+        nb.send("delete", f"/rollen/{extra}", None, 404)
+
+
+def test_new_role_with_the_device(nb: NetBox) -> None:
+    a, b = nb.areas()
+    nb.login(READER, "rack-a")
+    device = nb.device("SW-1", "switch", area_id=a, new_role="Core-Switch")
+    core = _only(nb)["role"]
+    assert core["name"] == "Core-Switch"
+    body = {"name": "SW-1", "kind": "switch", "units": 1, "area_id": a}
+    nb.send("put", f"/geraete/{device}", {**body, "new_role": "core-switch"}, 409)
+    nb.send("put", f"/geraete/{device}", {**body, "new_role": "Neu", "role_id": core["id"]}, 422)
+    nb.send("put", f"/geraete/{device}", {**body, "new_role": "  "}, 422)
+    # Scheitert das Speichern des Geräts, entsteht auch keine Rolle
+    nb.send("put", f"/geraete/{device}", {**body, "area_id": b, "new_role": "Fremd"}, 403)
+    nb.device("SW-1", "switch", 409, area_id=a, new_role="Doppelt")
+    nb.send("put", f"/geraete/{device}", {**body, "new_role": "Access-Switch"})
+    assert _only(nb)["role"]["name"] == "Access-Switch"
+    assert {row["name"] for row in nb.send("get", "/modelle")["roles"]} == {
+        "Core-Switch",
+        "Access-Switch",
+    }
+    # Die Rolle gehört dem Bereich des Geräts, mit „Verwalten“ angelegt gehört sie keinem
+    areas = {row["name"]: row["area"] for row in nb.send("get", "/modelle")["roles"]}
+    assert areas["Core-Switch"] == {"id": a, "name": "A"}
+    # Verwendet: löschen gesperrt
+    nb.login([*READER, "Racks.Admin"], "rack-chef")
+    nb.send("delete", f"/rollen/{_only(nb)['role']['id']}", None, 409)
+    nb.send("delete", f"/rollen/{core['id']}")
+    nb.device("SW-2", "switch", area_id=a, new_role="Firewall")
+    assert (
+        next(row for row in nb.send("get", "/modelle")["roles"] if row["name"] == "Firewall")[
+            "area"
+        ]
+        is None
+    )
 
 
 def test_csv(nb: NetBox) -> None:

@@ -313,6 +313,10 @@ class InventoryRackRole(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(80), unique=True)
+    # Bereich, der sie angelegt hat und sie unbenutzt löschen darf (racks/roles.py)
+    area_id: Mapped[int | None] = mapped_column(
+        ForeignKey("net_areas.id", ondelete="SET NULL"), index=True
+    )
 
 
 class InventoryDepartment(Base):
