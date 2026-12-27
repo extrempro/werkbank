@@ -274,6 +274,9 @@ def _clean_attrs(kind: str, attrs: object, allowed: dict[str, Any]) -> dict[str,
             continue
         if isinstance(value, str):
             value = strip_direction(value)
+            if "\x00" in value:
+                # Das Nullzeichen kann die Datenbank nicht speichern
+                raise ContentError(f"Wert von „{key}“ an „{kind}“ ist nicht erlaubt.")
         if not check(value):
             raise ContentError(f"Wert von „{key}“ an „{kind}“ ist nicht erlaubt.")
         result[key] = value
