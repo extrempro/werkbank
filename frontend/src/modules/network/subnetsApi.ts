@@ -344,8 +344,9 @@ export interface NetArea {
   name: string;
   note: string;
   subnets: number;
-  /** Racks und Geräte darin */
   racks: number;
+  /** Rack-Geräte, auch nicht eingebaute */
+  devices: number;
   grants: NetAreaGrant[];
   updated_at: string;
 }
@@ -354,8 +355,8 @@ export interface NetAreasData {
   areas: NetArea[];
   /** Netze ohne Bereich */
   unassigned: number;
-  /** Racks und Geräte ohne Bereich */
   unassigned_racks: number;
+  unassigned_devices: number;
   people: { id: string; oid: string; name: string }[];
   profiles: Ref[];
 }

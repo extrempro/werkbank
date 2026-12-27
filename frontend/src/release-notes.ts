@@ -73,6 +73,19 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.356.1",
+    date: "2026-12-27",
+    summary: "Netz › Bereiche: Racks und Geräte werden getrennt gezählt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter Netz › Bereiche steht jetzt getrennt, wie viele Racks und wie viele Geräte zu einem Bereich gehören, zum Beispiel „5 Racks, 40 Geräte“. Bisher stand dort nur die Summe, das sah nach zu vielen Racks aus. Das gilt auch für den Hinweis auf Einträge ohne Bereich.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.356.0",
     date: "2026-12-27",
     summary: "FortiGate: Das Regelwerk zeigt, welche Policies nicht nach Vorgabe gepflegt sind.",
