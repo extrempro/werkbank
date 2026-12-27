@@ -11,11 +11,14 @@ import { useModal } from "../../components/nav/useModal";
 export function BlockDialog({
   label,
   tall = false,
+  wide = false,
   onClose,
   children,
 }: {
   label: string;
   tall?: boolean;
+  /** So groß wie der Bildschirm erlaubt, z. B. für ein Bild */
+  wide?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -25,11 +28,13 @@ export function BlockDialog({
     <div className="confirm-backdrop" onClick={onClose}>
       <div
         ref={box}
-        className={
-          tall
-            ? "confirm-dialog doku-block-dialog doku-block-dialog-tall"
-            : "confirm-dialog doku-block-dialog"
-        }
+        className={[
+          "confirm-dialog doku-block-dialog",
+          tall ? "doku-block-dialog-tall" : "",
+          wide ? "doku-block-dialog-wide" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         role="dialog"
         aria-modal="true"
         aria-label={label}

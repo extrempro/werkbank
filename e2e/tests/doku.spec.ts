@@ -2000,3 +2000,143 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“, „Netz“ und
   await page.request.delete(`/api/software/${software}`, { headers: HEADERS });
   await cleanUp(page, tag);
 });
+
+test("Doku: Bild einfügen, ändern, auf eine andere Seite kopieren und lesen", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const editor = await apiAs(browser, ["Doku.Nutzer"], s.editor);
+  const newPage = async (title: string) => {
+    const created = await editor.post("/api/doku/pages", {
+      data: { space_id: s.spaceId, title: `${title} ${stamp}` },
+      headers: HEADERS,
+    });
+    return ((await created.json()) as { id: string }).id;
+  };
+  const id = await newPage("Anleitung");
+  const second = await newPage("Zweite Anleitung");
+  const blocked: string[] = [];
+  page.on("console", (message) => {
+    if (/Content Security Policy/i.test(message.text())) {
+      blocked.push(message.text());
+    }
+  });
+  const savedImage = async (pageId: string) => {
+    const saved = await editor.get(`/api/doku/pages/${pageId}`);
+    const body = (await saved.json()) as {
+      content: { content: { type: string; attrs?: { id?: string } }[] };
+    };
+    return (
+      body.content.content.find((node) => node.type === "image")?.attrs?.id ??
+      ""
+    );
+  };
+
+  await loginAs(page, ["Doku.Nutzer"], s.editor);
+  // Ein echtes, breites Bildschirmfoto
+  const picture = await page.screenshot({
+    clip: { x: 0, y: 0, width: 360, height: 240 },
+  });
+  await page.goto(`/doku/seite/${id}`);
+  const content = page.locator(".doku-content");
+  await content.click();
+  await page.keyboard.press("/");
+  await page.getByRole("combobox", { name: "Baustein suchen" }).fill("Bild");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Bild einfügen" });
+  await dialog.getByLabel(/^Bild \(PNG/).setInputFiles({
+    name: "start.png",
+    mimeType: "image/png",
+    buffer: picture,
+  });
+  await expect(dialog.getByAltText("Vorschau des Bilds")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByLabel("Beschreibung").fill("Startfenster mit dem Menü");
+  await dialog.getByLabel("Bildunterschrift").fill("Schritt 1: Menü öffnen");
+  await dialog.getByRole("button", { name: "Einfügen", exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  const image = content.getByAltText("Startfenster mit dem Menü");
+  await expect(image).toBeVisible();
+  await expect
+    .poll(() =>
+      image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+    )
+    .toBeGreaterThan(100);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Größe ändern: Das Bild wird schmaler, gespeichert wird von selbst
+  const before = (await image.boundingBox())?.width ?? 0;
+  await content.getByRole("button", { name: "Bild einstellen" }).click();
+  const change = page.getByRole("dialog", { name: "Bild ändern" });
+  await change.getByRole("radio", { name: "Klein" }).check();
+  await change.getByRole("button", { name: "Übernehmen" }).click();
+  await expect
+    .poll(async () => (await image.boundingBox())?.width ?? 0)
+    .toBeLessThan(before);
+  await expect.poll(() => savedImage(id)).not.toBe("");
+  await testInfo.attach("bild-bearbeiten", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
+
+  // Auf eine andere Seite kopieren: Dort entsteht ein eigenes Bild mit den Rechten dieser Seite
+  const html = await content.locator(".doku-image").evaluate((figure) => {
+    const img = figure.querySelector("img") as HTMLImageElement;
+    const source = document.createElement("figure");
+    source.setAttribute("data-doku-image", img.src.split("/").pop() ?? "");
+    source.setAttribute("data-page", img.src.split("/").at(-3) ?? "");
+    source.setAttribute("data-alt", img.alt);
+    return source.outerHTML;
+  });
+  await page.goto(`/doku/seite/${second}`);
+  await content.click();
+  await content.evaluate((element, value) => {
+    const data = new DataTransfer();
+    data.setData("text/html", value);
+    element.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, html);
+  await expect(content.getByAltText("Startfenster mit dem Menü")).toBeVisible();
+  const original = await savedImage(id);
+  await expect
+    .poll(async () => {
+      const copy = await savedImage(second);
+      return copy !== "" && copy !== original;
+    })
+    .toBe(true);
+
+  // Lesen: ansehen und größer ansehen, Suche nach der Beschreibung
+  await loginAs(page, ["Doku.Nutzer"], s.reader);
+  await page.goto(`/doku/seite/${id}`);
+  await expect(content.getByText("Schritt 1: Menü öffnen")).toBeVisible();
+  await expect(
+    content.getByRole("button", { name: "Bild entfernen" }),
+  ).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await content.getByRole("button", { name: /größer ansehen/ }).click();
+  const large = page.getByRole("dialog", {
+    name: "Bild: Startfenster mit dem Menü",
+  });
+  await expect(large.getByRole("img")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await testInfo.attach("bild-gross", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
+  await large.getByRole("button", { name: "Schließen" }).click();
+  await expect(large).toBeHidden();
+  const reader = await apiAs(browser, ["Doku.Nutzer"], s.reader);
+  const found = await reader.get("/api/doku/search?q=dem Menü");
+  expect(await found.text()).toContain(id);
+  expect(blocked).toEqual([]);
+});

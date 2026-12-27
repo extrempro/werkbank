@@ -40,6 +40,27 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.362.0",
+    date: "2026-12-27",
+    summary: "Seiten in der Dokumentation können jetzt Bilder enthalten.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Mit dem Bildsymbol in der Leiste oder über „+ Baustein“ fügst du ein Bild ein. Du kannst es auch auf die Seite ziehen oder ein Bildschirmfoto mit Strg+V einfügen.",
+          "Zu jedem Bild gehört eine kurze Beschreibung. Dazu kannst du eine Bildunterschrift schreiben und zwischen drei Größen wählen.",
+          "Beim Lesen öffnet ein Klick das Bild größer. Sehen kann es nur, wer die Seite lesen darf.",
+        ],
+        images: [
+          {
+            file: "0.362.0-doku-bilder.webp",
+            alt: "Anleitung beim Bearbeiten: Unter der Überschrift „Verbinden“ steht ein Bildschirmfoto mit Bildunterschrift, oben rechts darauf die Knöpfe zum Einstellen und Entfernen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.360.1",
     date: "2026-12-27",
     summary: "„Kein Zugriff“ bei Tickets sperrt jetzt wirklich.",
