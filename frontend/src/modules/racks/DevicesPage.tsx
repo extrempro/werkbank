@@ -150,7 +150,7 @@ export function DevicesPage() {
     <div className="page page-wide">
       <header className="page-head project-head">
         <div>
-          <p className="module-label">IT-Bestand · Racks</p>
+          <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
           <h1>Rack-Geräte</h1>
           <p className="page-sub">
             Server, Switches, Speicher, Patchfelder und alles andere in den{" "}

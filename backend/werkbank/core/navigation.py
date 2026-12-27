@@ -89,13 +89,18 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/bestand/netz/abgleich": NETZ,
     "/bestand/racks": RACKS,
     "/bestand/racks/geraete": RACKS,
+    "/bestand/racks/strecken": RACKS,
     "/bestand/racks/modelle": RACKS,
+    "/bestand/import-export": NETZ + RACKS,
     "/bestand/stellen": INVENTORY,
     "/bestand/stellen/zusammenfuehrung": (Role.INVENTORY_EDITOR,),
     "/bestand/arbeitsplaetze": INVENTORY,
     "/bestand/standorte": INVENTORY,
+    "/bestand/ausgaben": INVENTORY,
+    "/bestand/rueckgaben": INVENTORY,
     "/bestand/verleih": INVENTORY,
     "/bestand/stammdaten": INVENTORY,
+    "/bestand/personalliste": (Role.INVENTORY_EDITOR,),
     # Admins sehen das Monitoring nur mit Monitoring.Reader (entschieden); die Verbindung zu
     # Zabbix richten sie in der Verwaltung ein.
     "/monitoring/zabbix": (Role.MONITORING_READER,),
@@ -131,6 +136,8 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/verwaltung/berechtigungen": (Role.WERKBANK_ADMIN,),
     "/verwaltung/mail-teams": (Role.WERKBANK_ADMIN,),
     "/verwaltung/verbindungen": (Role.WERKBANK_ADMIN,),
+    "/verwaltung/datensicherung": (Role.WERKBANK_ADMIN,),
+    "/verwaltung/rueckmeldungen": (Role.WERKBANK_ADMIN,),
     "/audit": (Role.WERKBANK_ADMIN,),
     # Tickets: Zugriff hängt an den Rollen je Bereich (Datenbank und Graph), nicht an App-Rollen.
     # Die Seiten zeigen ohne Rolle im Bereich nichts; deshalb hier für alle Angemeldeten.
@@ -140,6 +147,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/tickets/neu": EVERYONE,
     "/tickets/einstellungen": EVERYONE,
     "/tickets/uebersicht": EVERYONE,
+    "/tickets/erfolge": EVERYONE,
 }
 # Kategorien der IT-Tools (wie frontend/src/tools/index.ts)
 TOOL_CATEGORIES = (

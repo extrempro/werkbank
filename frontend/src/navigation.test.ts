@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   activeNavPath,
@@ -75,7 +77,7 @@ describe("areasFor", () => {
     expect(areasFor(["Monitoring.Reader"]).find((entry) => entry.id === "bestand")).toBeUndefined();
   });
 
-  it("zeigt die Bereiche des Netzes nur mit „Verwalten“", () => {
+  it("zeigt die Pflegebereiche nur mit „Verwalten“", () => {
     const paths = (role: string) =>
       allNavItems(areasFor([role]).find((entry) => entry.id === "bestand")?.groups ?? []).map(
         (item) => item.path,
@@ -94,8 +96,13 @@ describe("areasFor", () => {
       "/bestand/racks/modelle",
       "/bestand/import-export",
     ]);
+    // Ohne den Bestand ist das Menü kurz, „Verwaltung“ bleibt offen
+    expect(area?.groups.map((group) => [group.title, group.collapsed ?? false])).toEqual([
+      ["Racks & Kabel", false],
+      ["Verwaltung", false],
+    ]);
     const others = areasFor(["Bestand.Editor", "Netz.Admin"]).find((e) => e.id === "bestand");
-    expect(others?.groups.some((group) => group.title === "Racks")).toBe(false);
+    expect(others?.groups.some((group) => group.title === "Racks & Kabel")).toBe(false);
   });
 
   const all = ["Werkbank.Admin", "Config.Reader", "Evergreen.Editor"];
@@ -288,11 +295,63 @@ describe("areasFor", () => {
       bestand?.groups.map((group) => [group.title, group.items.map((item) => item.label)]),
     ).toEqual([
       [null, ["Vorgänge", "Austritte", "Statistik"]],
-      ["Bestand", ["Hardware", "Zuständigkeiten", "Stellen", "Arbeitsplätze", "Standorte"]],
+      ["Geräte & Software", ["Hardware", "Zuständigkeiten"]],
       ["Ausgabe & Verleih", ["Ausgabe", "Rückgabe", "Verleih"]],
+      ["Stellen & Orte", ["Stellen", "Arbeitsplätze", "Standorte"]],
       ["Verwaltung", ["Stammdaten"]],
     ]);
-    expect(bestand?.groups[3]?.collapsed).toBe(true);
+    expect(bestand?.groups[4]?.collapsed).toBe(true);
+  });
+
+  it("sammelt in „Verwaltung“, was mehrere Themen im IT-Bestand betrifft", () => {
+    const bestand = areasFor([
+      "Bestand.Editor",
+      "Software.Manager",
+      "Netz.Admin",
+      "Netz.Editor",
+      "Netz.Reader",
+      "Racks.Admin",
+      "Racks.Editor",
+      "Racks.Reader",
+    ]).find((area) => area.id === "bestand");
+    expect(bestand?.groups.map((group) => group.title)).toEqual([
+      null,
+      "Geräte & Software",
+      "Ausgabe & Verleih",
+      "Stellen & Orte",
+      "Netz",
+      "Racks & Kabel",
+      "Verwaltung",
+    ]);
+    expect(bestand?.groups.at(-1)?.items.map((item) => [item.label, item.path])).toEqual([
+      ["Stammdaten", "/bestand/stammdaten"],
+      ["Rack-Modelle", "/bestand/racks/modelle"],
+      ["Pflegebereiche", "/bestand/netz/bereiche"],
+      ["Import und Export", "/bestand/import-export"],
+      ["Abgleich Personalliste", "/bestand/personalliste"],
+      ["Zusammenführung prüfen", "/bestand/stellen/zusammenfuehrung"],
+    ]);
+  });
+
+  it("kennt jede Seite auch auf dem Server, sonst ließe sie sich nicht anheften", () => {
+    const server = readFileSync(
+      join(process.cwd(), "../backend/werkbank/core/navigation.py"),
+      "utf8",
+    );
+    const source = readFileSync(join(process.cwd(), "src/navigation.ts"), "utf8");
+    const roles = [...new Set(source.match(/"[A-Z][A-Za-z0-9]+\.[A-Z][A-Za-z]+"/g) ?? [])];
+    const areas = areasFor([
+      ...roles.map((role) => role.slice(1, -1)),
+      "tickets:bereich",
+      "tickets:einstellungen",
+    ]);
+    // Die Kategorien der IT-Tools baut der Server aus einer eigenen Liste
+    const missing = areas
+      .flatMap((area) => allNavItems(area.groups))
+      .map((item) => item.path)
+      .filter((path) => !path.startsWith("/it-tools/kategorie/"))
+      .filter((path) => !server.includes(`"${path}":`));
+    expect(missing).toEqual([]);
   });
 
   it("gibt jedem Bereich Kurzname, Symbol und Abschnitt der Leiste in der richtigen Reihenfolge", () => {
