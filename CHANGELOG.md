@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.366.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Globale Suche in Dokumentation, Racks und Netz:** Seiten, Racks, Rack-Geräte, Strecken, Netze, IP-Adressen, öffentliche IPs, DNS-Zonen und DNS-Einträge (`doku/search.py`, `racks/search.py`, `network/search.py`), jeweils mit den Rechten des Bereichs.
+- **Eingebundene Objekte:** Doku-Seiten sind über die Namen der Objekte in Verweisen und Live-Bausteinen zu finden, auch in der Suche der Dokumentation. Die Namen werden bei jeder Suche mit den Rechten der suchenden Person geholt und stehen nicht im Suchtext.
+- Regel „Globale Suche“ in `CLAUDE.md`.
+
+### Geändert
+
+- Jedes Wort wird einzeln gesucht, Reihenfolge und Feld sind egal; Treffer im Titel stehen vorn (`SearchContext` in `core/search.py`).
+- Höchstens 50 Treffer je Art statt 8 je Bereich, `more` nennt Arten mit weiteren Treffern. Die Seite „Suche“ gruppiert nach Art und zeigt zuerst fünf.
+- IT-Bestand: Suche auch in Art, Hersteller, Modell, Notiz, Abteilung, Gruppe und Personen ohne Konto.
+
+### Behoben
+
+- Die Suche der Dokumentation konnte Seiten auslassen, wenn viele Treffer auf Seiten ohne Leserecht lagen.
+
 ## [0.364.0] – 2026-12-27
 
 ### Hinzugefügt

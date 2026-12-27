@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.366.0",
+    date: "2026-12-27",
+    summary: "Die Suche findet jetzt auch Doku-Seiten, Racks und Netze.",
+    sections: [
+      {
+        area: "Suche",
+        entries: [
+          "Neu in der Suche: Seiten der Dokumentation, Racks, Rack-Geräte, Strecken, Netze, IP-Adressen, DNS-Zonen und DNS-Einträge. Du siehst nur, was du auch in den Bereichen sehen darfst.",
+          "Eine Doku-Seite findest du auch über das, was sie einbindet, zum Beispiel über den Namen eines Geräts in einer Gerätekarte oder Rackansicht. Das gilt auch für die Suche in der Dokumentation.",
+          "Mehrere Wörter dürfen in beliebiger Reihenfolge stehen: „X1 ThinkPad“ findet auch „ThinkPad X1“.",
+          "Die Treffer sind nach Art gruppiert. „Weitere anzeigen“ holt den Rest dazu, und viele Geräte verdrängen keine Stellen oder Räume mehr.",
+          "Hardware findest du auch über Art, Hersteller, Modell und Notiz, Stellen auch über Abteilung und Notiz.",
+        ],
+        images: [
+          {
+            file: "0.366.0-suche-vorher.webp",
+            alt: "Seite „Suche“ mit dem Begriff „kernswitch“ und der Meldung „Keine Treffer“",
+            label: "Vorher",
+          },
+          {
+            file: "0.366.0-suche-nachher.webp",
+            alt: "Dieselbe Suche zeigt zwei Rack-Geräte und zwei Seiten der Dokumentation, nach Art gruppiert",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.364.0",
     date: "2026-12-27",
     summary: "Seiten in der Dokumentation lassen sich im Menü an einen neuen Platz ziehen.",
