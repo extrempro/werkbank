@@ -40,6 +40,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.376.0",
+    date: "2026-12-27",
+    summary: "Access Points auf dem Grundriss einzeichnen, mit Status aus der FortiGate.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Standorte“ setzt du Access Points frei auf den Grundriss, auch auf den Flur. Mit „Verschieben“ rückst du sie zurecht.",
+          "Modell, Seriennummer und Status kommen aus der FortiGate. Was dort neu ist, steht unter „Noch nicht eingezeichnet“. Andere Geräte trägst du von Hand ein.",
+          "Wählst du Patchfeld und Anschluss, siehst du den Weg bis zum Switch und ob er Strom über das Netzwerkkabel liefert.",
+          "Beim Tausch eines Geräts bleiben Name, Lage, Anschluss und Verlauf am Platz. Zwei Plätze können ihre Geräte auch wechseln.",
+          "Den Grundriss kannst du unter „Standorte“ jetzt vergrößern: mit den Knöpfen, mit zwei Fingern oder mit Strg und Mausrad.",
+          "Die Suche findet Access Points nach Name, Modell und Seriennummer.",
+        ],
+        images: [
+          {
+            file: "0.376.0-access-points.webp",
+            alt: "Grundriss einer Etage mit vier Access Points, daneben der gewählte Access Point mit Modell, Seriennummer und dem Weg über das Patchfeld bis zum Switch",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.371.0",
     date: "2026-12-27",
     summary: "Die Suche findet jetzt auch Tickets, Verträge, Rechnungen und vieles mehr.",

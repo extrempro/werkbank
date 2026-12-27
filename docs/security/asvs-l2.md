@@ -751,6 +751,25 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.376.0: Access Points auf dem Grundriss)
+
+Neu: `/api/racks/access-points` (lesen mit `Racks.*` oder `Bestand.*`, ändern nur mit `Racks.*` und eigenem Bereich), drei Tabellen, die FortiGate liefert zusätzlich `wifi/managed_ap` (nur `GET`). Keine neuen Rollen. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0185_access_points.py`, `backend/migrations/env.py`, `backend/werkbank/main.py`, `backend/werkbank/modules/inventory/locations.py`, Paketdateien (nur die Version).
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P490 | Ein NUL- oder Ersatzzeichen in der Antwort einer FortiGate hielt den Abruf aller FortiGates an (V2.2, V16.5). Der Weg über Kommentare in Policies bestand schon vorher. | mittel | ✅ vor dem Merge behoben: Texte bereinigt, Fehler betreffen nur das eine Gerät; `test_shape_drops_control_characters`, `test_broken_answer_stops_only_that_gate` |
+| P491 | Setzte jemand mit einer alten Ansicht ein Gerät ein, verschwand es still von einem anderen Platz (V2.3, V15.4). | mittel | ✅ vor dem Merge behoben: 409 mit dem jetzigen Platz; `test_swap` |
+| P492 | Die Art eines Anschlusses ließ sich trotz aufgelegtem Access Point ändern (V2.3). | mittel | ✅ vor dem Merge behoben; `test_panel_keeps_its_kind_and_must_be_mounted` |
+| P493 | Die Notiz ließ sich ohne „IT-Bestand“ durch Raten bestätigen (V8.2). | niedrig | ✅ vor dem Merge behoben; `test_note_cannot_be_guessed` |
+| P494 | Ein nicht eingebautes Patchfeld ließ sich belegen, und beim Ausbauen blieb der Access Point ohne Hinweis aufgelegt (V2.3). | niedrig | ✅ vor dem Merge behoben, mit Verlauf; Test wie P492 |
+| P495 | Der Stand konnte falsch sein: Vorrang einer abgeschalteten FortiGate, doppelte Einträge, gescheiterte Übernahme (V2.3, V16.5). | niedrig | ✅ vor dem Merge behoben: im Zweifel „unbekannt“, höchstens 10.000 Einträge; `test_sync_edge_cases`, `test_too_many_access_points_are_refused` |
+| P496 | Zwei seltene gleichzeitige Abläufe (Etage löschen und Platz anlegen, Aufräumen und Einzeichnen) endeten mit 500 oder einem leeren Platz (V15.4). | niedrig | ✅ vor dem Merge behoben: Etage gesperrt, Aufräumen unter der Sperre der Racks |
+| P497 | Seltene Buchstaben in der Seriennummer führten zu 500 (V16.5). | niedrig | ✅ vor dem Merge behoben; `test_same_serial_in_odd_letters` |
+
+**Bewusst so:** Wer eine Seriennummer vom Gerät abliest und einträgt, bekommt den Stand aus der FortiGate dazu. Ein Access Point darf wie ein Kabel an ein Patchfeld eines anderen Bereichs.
+
+**Ohne Fund geprüft:** fremde Bereiche und Tausch ohne Freigabe (403), ohne Anmeldung (401), CSRF mit fehlender und fremder Herkunft an allen fünf Schreibwegen, Grenzwerte und Sonderzeichen (422), je sechs gleichzeitige Anfragen auf denselben Namen, Anschluss, dasselbe Gerät und dieselbe Seriennummer, falsche Typen und 5.000 Geräte aus der FortiGate, Migration auf und ab. **Nicht geprüft:** eine echte FortiGate mit Access Points, echte Tablets und Handys.
+
 ## Nachprüfung vom 27.12.2026 (0.371.0: globale Suche in den übrigen Bereichen)
 
 Geändert: Die Suche durchsucht auch Tickets, Verträge, Rechnungen, Partner, Konten, Zuständigkeiten, Ausgaben, Rückgaben, Verleihe, Eintritte, Austritte, Projektaufgaben, Jour fixes, Rack-Modelle, Lizenzverwaltung, gekaufte Lizenzen, Zugangsdaten (nur Angaben, keine Geheimnisse), IT-Monitoring und Rückmeldungen. Keine Migration, keine neuen Endpunkte und Rechte. Berührte sicherheitskritische Pfade: `main.py` (Anbieter der Suche angemeldet), `monitoring/netbird/areas.py` (Vergleich von Hostnamen und Adressen), Versionsangaben. Geprüft durch einen unabhängigen Prüfer, der nur die Adresse der laufenden Testinstanz, die Test-Anmeldung, die Liste der Funktionen und den Code kannte.

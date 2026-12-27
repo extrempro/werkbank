@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.376.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **IT-Bestand, Access Points auf dem Grundriss:** Plätze (`plan_places`) und Geräte (`plan_devices`) getrennt, mit Verlauf; setzen, verschieben, tauschen, herausnehmen, löschen (`/api/racks/access-points`, Migration 0185). Ändern mit „Racks & Kabel“ und eigenem Bereich, lesen auch mit „IT-Bestand“.
+- **FortiGate:** `wifi/managed_ap` wird mitgelesen (Name, Modell, Seriennummer, Firmware, Status; keine WLAN-Clients). Der API-Benutzer braucht dafür das Leserecht für WLAN.
+- Weg vom Access Point über das Patchfeld bis zum Switch, PoE-Hinweis; Nummernkreis „Access Points“; globale Suche.
+- Grundriss unter „Standorte“ vergrößern (Knöpfe, zwei Finger, Strg und Mausrad).
+
+### Behoben
+
+- FortiGate: Lässt sich die Antwort eines Geräts nicht speichern, werden die anderen Geräte trotzdem gelesen.
+
 ## [0.371.0] – 2026-12-27
 
 ### Hinzugefügt

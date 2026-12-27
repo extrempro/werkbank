@@ -12051,9 +12051,9 @@ td > .budget-row-actions {
   font-size: 1rem;
 }
 
-.ap-side .way-stops {
-  display: grid;
-  gap: var(--abstand-1);
+/* Neben dem Grundriss ist es schmal: Der Weg läuft dann von oben nach unten */
+.ap-side {
+  container-type: inline-size;
 }
 
 .ap-note {
