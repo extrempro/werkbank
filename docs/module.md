@@ -19,7 +19,7 @@ Wegweiser durch den Code: was jedes Modul tut, welche Dateien man zuerst liest u
 | `access.py` | Wer was sehen und ändern darf. Anders benannt: `network/areas.py`, `racks/common.py`, `responsibilities/service.py`, `m365_config/permissions.py`, `areas*.py` in `monitoring` |
 | `bulk_api.py` | Mehrfachbearbeitung mit Vorschau |
 | `sync.py`, `jobs.py` | Abgleich mit anderen Systemen und Aufträge für den Worker |
-| `search.py`, `tasks.py`, `notifications.py` | Was das Modul zur Suche, zu „Meine Aufgaben“ und zur Glocke beiträgt |
+| `search.py`, `tasks.py`, `notifications.py` | Was das Modul zur Suche (geprüft von `tests/test_search_coverage.py`), zu „Meine Aufgaben“ und zur Glocke beiträgt |
 
 Nicht jedes Modul hat alle Dateien. In größeren Modulen heißen Schnittstellen auch nach ihrem Thema, z. B. `inventory/staff.py` oder `network/ips.py`.
 

@@ -123,6 +123,50 @@ test("Suche findet Rack-Geräte und die Doku-Seiten, die sie einbinden, je nach 
   await page.request.delete(`/api/racks/geraete/${device}`, { headers });
 });
 
+test("Suche findet Partner und Verträge, je nach Recht", async ({
+  page,
+  browser,
+}) => {
+  const word = `Quitte${Date.now()}`;
+  const headers = { Origin: ORIGIN };
+  await loginAs(page, ["Budget.Manager"], "Berta Budget");
+  const partner = await page.request.post("/api/budget/partners", {
+    data: { name: `${word} GmbH`, customer_number: `KD-${word}` },
+    headers,
+  });
+  expect(partner.status(), await partner.text()).toBe(201);
+  const contract = await page.request.post("/api/budget/contracts", {
+    data: {
+      title: `Wartung ${word}`,
+      partner_id: (await partner.json()).id,
+      starts_on: "2026-01-01",
+      net_cents: 10_000,
+      interval: "jaehrlich",
+    },
+    headers,
+  });
+  expect(contract.status(), await contract.text()).toBe(201);
+
+  await page.goto(`/suche?q=${encodeURIComponent(`${word} wartung`)}`);
+  await expect(page.getByRole("region", { name: /Vertrag/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Partner/ })).toHaveCount(0);
+  await page.goto(`/suche?q=${word}`);
+  await expect(
+    page.getByRole("link", { name: `${word} GmbH`, exact: true }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("link", { name: `Wartung ${word}` }).click();
+  await expect(page).toHaveURL(/\/budget\/vertraege\/\d+$/);
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await loginAs(other, ["Tickets.Nutzer"], "Lea Leser");
+  await other.goto(`/suche?q=${word}`);
+  await expect(other.getByText(/Keine Treffer für/)).toBeVisible();
+  await context.close();
+});
+
 test("Suchfeld in der Kopfzeile führt über die Schnellsuche zur Suche", async ({
   page,
 }, testInfo) => {

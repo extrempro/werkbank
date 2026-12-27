@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.369.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Globale Suche in den übrigen Bereichen:** Tickets, Verträge, Rechnungen, Partner, Konten, Zuständigkeiten, Ausgaben, Rückgaben, Verleihe, Eintritte, Austritte, Projektaufgaben, Jour fixes, Rack-Modelle, Lizenzverwaltung, gekaufte Lizenzen, Zugangsdaten, IT-Monitoring (Zabbix, NetBird, FortiGate) und Rückmeldungen, jeweils mit den Rechten der Seite.
+- Test `test_search_coverage.py`: Jede Tabelle ist an die Suche angeschlossen oder mit Grund ausgenommen.
+
 ## [0.367.0] – 2026-12-27
 
 ### Hinzugefügt

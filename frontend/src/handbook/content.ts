@@ -291,12 +291,14 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„In allen Einträgen suchen“ unten in der Schnellsuche führt zur Seite „Suche“. Sie sucht in den Bereichen, die du sehen darfst: Seiten der Dokumentation, Hardware, Stellen, Arbeitsplätze, Räume, Racks, Rack-Geräte, Strecken, Netze, IP-Adressen, DNS, Software, IT-Projekte, Budgetposten, Einstellungen, erkannte Änderungen, Evergreen-Einträge, IT-Tools und dieses Handbuch. Die Treffer sind nach Art gruppiert, „Weitere anzeigen“ holt den Rest dazu.",
+                text: "„In allen Einträgen suchen“ unten in der Schnellsuche führt zur Seite „Suche“. Sie sucht in den Bereichen, die du sehen darfst: Seiten der Dokumentation, Tickets, IT-Bestand (Hardware, Stellen, Räume, Ausgaben, Rückgaben, Verleihe, Eintritte und Austritte), Zuständigkeiten, Racks, Netz, Software, IT-Projekte mit Aufgaben und Jour fixes, IT-Budget (Posten, Verträge, Rechnungen, Partner und Konten), Microsoft 365 mit Lizenzverwaltung, IT-Monitoring, Evergreen-Einträge, deine Rückmeldungen, IT-Tools und dieses Handbuch. Die Treffer sind nach Art gruppiert, „Weitere anzeigen“ holt den Rest dazu.",
               },
               {
                 kind: "list",
                 items: [
                   "Mehrere Wörter müssen alle vorkommen, die Reihenfolge ist egal: „X1 ThinkPad“ findet auch „ThinkPad X1“.",
+                  "Tickets findest du über Nummer, Betreff, Melder, Kategorie und zuständige Person. Der Text der Nachrichten wird nicht durchsucht.",
+                  "Rechnungen findest du über die interne und die externe Nummer, den Rechnungssteller und den Text der Positionen, Ausgaben und Verleihe auch über das Gerät.",
                   "Eine Doku-Seite findest du über Titel, Text und über das, was sie einbindet, zum Beispiel über den Namen eines Geräts in einer Gerätekarte. Das gilt nur für Dinge, die du in ihrem Bereich sehen darfst.",
                   "Mit einer ganzen IP-Adresse findest du auch das Netz, in dem sie liegt.",
                   "Evergreen-Einträge findest du auch über ihre Nummer, z. B. EV-2026-014.",
