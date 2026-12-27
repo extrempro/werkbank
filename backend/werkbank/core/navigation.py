@@ -77,6 +77,8 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/it-tools/verlauf": (Role.TOOLS_USER,),
     "/projekte": PROJECTS,
     "/bestand/vorgaenge": INVENTORY,
+    "/bestand/eintritte": INVENTORY + LICENSES + SOFTWARE,
+    "/bestand/eintrittsvorlagen": (Role.INVENTORY_EDITOR,),
     "/bestand/austritte": INVENTORY + LICENSES + SOFTWARE,
     "/bestand/statistik": INVENTORY,
     "/bestand/hardware": INVENTORY,

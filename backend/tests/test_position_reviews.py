@@ -308,6 +308,7 @@ def test_similar_names_as_pairs(db: Session) -> None:
     from werkbank.modules.inventory.duplicates import person_key, similar_keys
 
     assert person_key("Muster, Max (Extern)") == "max muster"
+    assert person_key("Muster, Max " + "(" * 50) == "max muster"
     assert similar_keys("anna muster", "anna beispiel maria muster")
     assert not similar_keys("anna muster", "anna muster")
     assert not similar_keys("anna muster", "maria muster")

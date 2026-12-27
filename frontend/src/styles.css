@@ -3751,6 +3751,7 @@ details summary {
   font-size: 0.9375rem;
   font-weight: 600;
   overflow-wrap: anywhere;
+  text-align: start;
 }
 
 .row-current {
@@ -25438,6 +25439,56 @@ body.is-resizing * {
 }
 .exit-list .actions {
   margin-top: var(--abstand-1);
+}
+.exit-list .actions:empty {
+  display: none;
+}
+/* Eintritte: Aufgaben mit Frist, Vorlage mit einer Zeile je Aufgabe */
+.entry-late {
+  color: var(--farbe-gefahr);
+  font-weight: 600;
+}
+.entry-facts {
+  padding: 0;
+}
+.entry-plan {
+  display: grid;
+  gap: var(--abstand-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.entry-plan ul {
+  margin: 0;
+}
+.entry-steps {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.entry-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px auto;
+  gap: var(--abstand-3) var(--abstand-4);
+  align-items: start;
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-trenner);
+  border-radius: 8px;
+}
+.entry-step-what {
+  display: grid;
+  gap: var(--abstand-3);
+}
+.entry-step p {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .entry-step {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .exit-return {
   display: grid;

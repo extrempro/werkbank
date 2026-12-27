@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.models import (
+    InventoryEntry,
     InventoryHardware,
     InventoryIssue,
     InventoryPosition,
@@ -49,6 +50,7 @@ class Usage:
     hardware: int = 0
     workplaces: int = 0
     issues: int = 0
+    entries: int = 0
     packages: int = 0
     responsibilities: int = 0
     networks: int = 0
@@ -67,6 +69,8 @@ class Usage:
             parts.append("Arbeitsplatz")
         if self.issues:
             parts.append("Ausgabe")
+        if self.entries:
+            parts.append("Eintritt")
         if self.packages:
             parts.append("Lizenzpakete")
         if self.responsibilities:
@@ -91,14 +95,16 @@ class Usage:
             places.append("Bei den Netzen unter „IP-Adressen“ wählst du die zuständige Abteilung.")
         if self.racks:
             places.append("Unter „Racks & Kabel“ wählst du die zuständige Abteilung.")
+        if self.entries:
+            places.append("Am offenen Eintritt wählst du eine andere Stelle, oder du sagst ihn ab.")
         if self.issues:
             places.append("Ausgaben bleiben als Nachweis, die Stelle bleibt deshalb bestehen.")
         return " ".join([f"An dieser Stelle hängt noch: {self.blocker}.", *places])
 
 
 def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
-    """Was an den Stellen hängt: Hardware, Arbeitsplätze, Ausgaben, Pakete,
-    Zuständigkeiten, Netze, Racks und Geräte darin.
+    """Was an den Stellen hängt: Hardware, Arbeitsplätze, Ausgaben, offene Eintritte,
+    Pakete, Zuständigkeiten, Netze, Racks und Geräte darin.
 
     Sperrt die Stellen samt Lizenz-Teil bis zum Ende der Transaktion und zählt erst danach. Wer
     gleichzeitig etwas an die Stelle hängt (`KEEP`), ist entweder schon mitgezählt oder wartet und
@@ -133,6 +139,13 @@ def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
     ).all()
     for position_id, count in packs:
         result[position_id].packages = int(count)
+    for position_id, count in db.execute(
+        select(InventoryEntry.position_id, func.count())
+        .where(InventoryEntry.position_id.in_(ids), InventoryEntry.state == "offen")
+        .group_by(InventoryEntry.position_id)
+    ).all():
+        if position_id is not None:
+            result[position_id].entries = int(count)
     # Spät importiert: die Zuständigkeiten hängen selbst an den Stellen
     from werkbank.modules.network.models import NetSubnet
     from werkbank.modules.racks.models import Rack, RackDevice

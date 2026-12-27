@@ -2415,6 +2415,77 @@ export const AREAS: readonly Area[] = [
     ],
     parts: [
       {
+        title: "Eintritte",
+        roles: [
+          INVENTORY_READER,
+          INVENTORY_EDITOR,
+          LICENSE_READER,
+          LICENSE_MANAGER,
+          SOFTWARE_READER,
+          SOFTWARE_MANAGER,
+        ],
+        topics: [
+          {
+            id: "eintritte",
+            title: "Eintritte",
+            blocks: [
+              {
+                kind: "text",
+                text: "Fängt jemand neu an, legst du einen Eintritt an. Er sammelt, was die IT bis zum ersten Tag zu tun hat, und verteilt es auf Lizenzverwaltung, IT-Bestand und Software. Jeder Bereich hakt seine Aufgaben ab. Sind alle erledigt, schließt sich der Eintritt von selbst. Es geht nur um die Aufgaben der IT, nicht um das Onboarding des Unternehmens.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Klick auf „Eintritt anlegen“ und trag Name und ersten Tag ein. Anlegen dürfen Bearbeiter im IT-Bestand und in der Lizenzverwaltung.",
+                  "Wähl eine freie Stelle oder leg eine neue an. Bis das Konto da ist, steht an der Stelle nur der Name. Ist die Stelle noch besetzt, leg den Eintritt an, sobald sie frei ist.",
+                  "Wähl eine Vorlage. Darunter siehst du, welche Aufgaben entstehen und bis wann. Was hier nicht nötig ist, hakst du ab.",
+                  "Leg das Konto in Entra an. Klick danach im Eintritt auf „Konto suchen“ und bestätige, dass es die richtige Person ist. Das macht die Lizenzverwaltung.",
+                  "Jetzt lassen sich auch die Aufgaben erledigen, die auf das Konto gewartet haben. Hak sie mit „Erledigt“ ab.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "War es das falsche Konto, klick auf „Falsches Konto“: An der Stelle steht dann wieder nur der Name, und die Aufgaben, die am Konto hängen, sind wieder offen. Lizenz und Zugänge nimmst du dem falschen Konto in Entra selbst weg. Hängen an der Stelle schon Geräte der Person, änderst du zuerst die Person auf der Seite der Stelle; eine laufende Ausgabe brichst du vorher ab.",
+              },
+              {
+                kind: "text",
+                text: "„Für dich offen“ zeigt, wo dein Bereich jetzt etwas tun kann. Aufgaben, die noch auf das Konto warten, zählen dort nicht mit. Über „Angaben ändern“ verschiebst du den ersten Tag, die Fristen rücken mit. Name und Stelle stehen fest, sobald das Konto bestätigt ist. „Aufgabe ergänzen“ und „Entfällt“ gelten nur für diese Person.",
+              },
+              {
+                kind: "text",
+                text: "Kommt jemand doch nicht, sagst du den Eintritt ab. Gibt es noch kein Konto, ist die Stelle damit wieder frei. Ist das Konto schon bestätigt, bleibt die Person an der Stelle, bis du das Konto in Entra deaktivierst: Dann entsteht ein Austritt. Die Glocke meldet neue Eintritte, einen bevorstehenden ersten Tag, überfällige Aufgaben und ein fehlendes Konto, immer ohne Namen. Geschlossene Eintritte löscht die Werkbank nach 12 Monaten.",
+              },
+            ],
+            links: [{ to: "/bestand/eintritte", label: "Zu den Eintritten" }],
+          },
+          {
+            id: "eintrittsvorlagen",
+            title: "Vorlagen für Eintritte",
+            roles: [INVENTORY_EDITOR],
+            blocks: [
+              {
+                kind: "text",
+                text: "Eine Vorlage legt fest, welche Aufgaben ein neuer Eintritt bekommt, welcher Bereich sie erledigt und wie viele Arbeitstage vor dem ersten Tag sie fällig sind. Drei Vorlagen sind schon da. Du findest sie unter IT-Bestand, Verwaltung, „Vorlagen für Eintritte“.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Klick auf eine Vorlage, um sie zu ändern, oder auf „Neue Vorlage“. „Kopieren“ übernimmt alle Aufgaben in eine neue.",
+                  "Mit „Eigene Aufgabe“ ergänzt du, was bei euch dazugehört. Wähl den Bereich und die Frist.",
+                  "Hak „Geht erst, wenn es das Konto gibt“ an, wenn die Aufgabe das Konto in Entra braucht. Sie darf dann nicht vor dem Konto fällig sein.",
+                  "Mit den Pfeilen änderst du die Reihenfolge.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Änderungen gelten für neue Eintritte, laufende behalten ihre Aufgaben. „Konto in Entra anlegen“ und „Konto mit der Stelle verbinden“ gehören in jede Vorlage. Arbeitstage sind Montag bis Freitag, Feiertage berücksichtigt die Werkbank nicht.",
+              },
+            ],
+            links: [{ to: "/bestand/eintrittsvorlagen", label: "Zu den Vorlagen" }],
+          },
+        ],
+      },
+      {
         title: "Austritte",
         roles: [
           INVENTORY_READER,

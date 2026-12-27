@@ -1174,6 +1174,21 @@ export const HELP = {
     text: "Die Person sitzt im IT-Bestand auf einer Stelle in einer anderen Abteilung, als die Liste sagt. Du entscheidest jeden Wechsel selbst, weil die Geräte an der Stelle hängen.",
     topic: ["it-bestand", "personalliste"],
   },
+  "bestand.eintritt": {
+    term: "Eintritt",
+    text: "Alles, was die IT für eine neue Person zu erledigen hat, in einem Vorgang. Jeder Bereich hakt seine Aufgaben ab, danach schließt er sich von selbst.",
+    topic: ["it-bestand", "eintritte"],
+  },
+  "bestand.eintritt-konto": {
+    term: "Konto bestätigen",
+    text: "Erst danach stehen Person und Konto an der Stelle, und die Aufgaben, die das Konto brauchen, lassen sich erledigen. War es das falsche, löst du es im Eintritt wieder.",
+    topic: ["it-bestand", "eintritte"],
+  },
+  "bestand.eintritt-frist": {
+    term: "Frist einer Aufgabe",
+    text: "So viele Arbeitstage vor dem ersten Tag soll die Aufgabe erledigt sein. Kommt der Bescheid später, ist sie sofort fällig.",
+    topic: ["it-bestand", "eintrittsvorlagen"],
+  },
   "bestand.austritt": {
     term: "Austritt",
     text: "Alles, was an einer Person mit deaktiviertem oder gelöschtem Konto hängt, in einem Vorgang. Jeder Bereich erledigt seinen Teil, danach schließt er sich von selbst.",
@@ -1470,6 +1485,11 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   ],
   "/tickets/einstellungen/email": [["tickets", "email"]],
   "/tickets/einstellungen/arbeit": [["tickets", "arbeitshilfen"]],
+  "/bestand/eintritte": [
+    ["it-bestand", "eintritte"],
+    ["it-bestand", "eintrittsvorlagen"],
+  ],
+  "/bestand/eintrittsvorlagen": [["it-bestand", "eintrittsvorlagen"]],
   "/bestand/austritte": [["it-bestand", "austritte"]],
   "/bestand/vorgaenge": [["it-bestand", "vorgaenge"]],
   "/bestand/statistik": [["it-bestand", "statistik"]],
