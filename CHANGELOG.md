@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.356.1] – 2026-12-27
+
+### Behoben
+
+- **IT-Bestand › Netz › Bereiche:** Racks und Geräte zählen getrennt („5 Racks, 40 Geräte“), auch im Hinweis auf Einträge ohne Bereich. Vorher stand dort nur die Summe. `GET /api/netz/bereiche` liefert dafür `devices` und `unassigned_devices`; `racks` und `unassigned_racks` zählen nur noch Racks.
+
 ## [0.356.0] – 2026-12-27
 
 ### Hinzugefügt
