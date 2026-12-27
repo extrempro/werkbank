@@ -25,7 +25,6 @@ from typing import Any, Literal
 import anyio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pycrdt import (
-    Decoder,
     Doc,
     Encoder,
     YMessageType,
@@ -34,8 +33,8 @@ from pycrdt import (
     create_sync_message,
     create_update_message,
     handle_sync_message,
-    read_message,
 )
+from sqlalchemy.exc import DataError
 
 from werkbank.config import Settings
 from werkbank.core.roles import Role
@@ -45,7 +44,15 @@ from werkbank.modules.doku.access import can_edit, load_access, visible_page
 from werkbank.modules.doku.content import ContentError, clean_content, has_foreign_attrs
 from werkbank.modules.doku.models import DokuPage
 from werkbank.modules.doku.service import load_settings, record_edit
-from werkbank.modules.doku.ydoc import doc_from_state, doc_state, doc_to_json, json_to_doc
+from werkbank.modules.doku.ydoc import (
+    TYPES_MAX,
+    apply_update,
+    doc_from_state,
+    doc_state,
+    doc_to_json,
+    json_to_doc,
+)
+from werkbank.modules.doku.yupdate import Reader, UpdateError, check_update, read_payload
 
 logger = logging.getLogger(__name__)
 
@@ -53,9 +60,16 @@ router = APIRouter()
 
 # Speichern so lange nach der letzten Änderung
 SAVE_DELAY_SECONDS = 2.0
+# Ging das Speichern schief (z. B. Datenbank kurz nicht erreichbar), nächster Versuch nach
+RETRY_DELAY_SECONDS = 10.0
 # Größte Nachricht und höchste Zahl gleichzeitiger Verbindungen je Seite
 MESSAGE_MAX_BYTES = 2 * 1024 * 1024
 PEERS_MAX = 50
+# Einträge je Nachricht zur Anwesenheit (ein Browser gibt auch die der anderen weiter)
+AWARENESS_MAX = 500
+AWARENESS_STATE_MAX = 4000
+# So viele unsichtbare Bausteine darf der gespeicherte Stand haben, sonst wird er neu aufgebaut
+HIDDEN_TYPES_MAX = 20_000
 
 # Gründe beim Trennen (die Oberfläche lädt bei 4001 neu, bei 4403 nicht mehr verbinden)
 CLOSE_RELOAD = 4001
@@ -83,6 +97,8 @@ class Room:
     page_id: uuid.UUID
     space_id: int
     doc: Doc[Any]
+    # Alle Bausteine seit dem Laden, auch gelöschte und solche, die noch auf andere warten
+    types: int = 0
     peers: list[Peer] = field(default_factory=list)
     # Anwesenheit aller Verbundenen: Kennung → (Zähler, Zustand als JSON)
     awareness: dict[int, tuple[int, str]] = field(default_factory=dict)
@@ -123,13 +139,15 @@ ROOMS = Rooms()
 
 
 def parse_awareness(payload: bytes) -> list[tuple[int, int, str]]:
-    decoder = Decoder(payload)
-    count = decoder.read_var_uint()
+    reader = Reader(payload)
+    count = reader.count()
+    if count > AWARENESS_MAX:
+        raise UpdateError("Zu viele Einträge zur Anwesenheit.")
     entries = []
     for _ in range(count):
-        client = decoder.read_var_uint()
-        clock = decoder.read_var_uint()
-        state = decoder.read_var_string()
+        client = reader.number()
+        clock = reader.number()
+        state = reader.block().decode()
         entries.append((client, clock, state))
     return entries
 
@@ -159,7 +177,10 @@ def _with_name(state: str, name: str) -> str:
     color = user.get("color")
     color = color if isinstance(color, str) else ""
     data["user"] = {"name": name, "color": color[:20]}
-    return json.dumps(data)[:4000]
+    result = json.dumps(data)
+    if len(result) > AWARENESS_STATE_MAX:
+        return json.dumps({"user": data["user"]})
+    return result
 
 
 # --- Laden und Speichern (in einem Thread mit eigener Datenbank-Sitzung) ------------------
@@ -191,17 +212,39 @@ def _check(settings: Settings, cookie: str | None, page_id: uuid.UUID) -> Entry 
         return Entry(can_write=writable, name=user.display_name, oid=access.oid)
 
 
-def _load(page_id: uuid.UUID) -> tuple[Doc[Any], int] | None:
+def _count_nodes(node: dict[str, Any]) -> int:
+    return 1 + sum(_count_nodes(child) for child in node.get("content") or [])
+
+
+def _doc_from_page(page: DokuPage) -> tuple[Doc[Any], int] | None:
+    """Gespeicherter Stand mit der Zahl seiner Bausteine; None, wenn er neu aufzubauen ist."""
+    if not page.ystate:
+        return None
+    try:
+        types = check_update(page.ystate)
+    except UpdateError:
+        logger.warning("Doku %s: gespeicherter Stand unlesbar, neu aufgebaut", page.id.hex)
+        return None
+    if types > _count_nodes(page.content) + HIDDEN_TYPES_MAX:
+        logger.warning("Doku %s: gespeicherter Stand zu groß, neu aufgebaut", page.id.hex)
+        return None
+    return doc_from_state(page.ystate, types), types
+
+
+def _load(page_id: uuid.UUID) -> tuple[Doc[Any], int, int] | None:
+    """Gemeinsames Dokument, Arbeitsbereich und Zahl der Bausteine."""
     with get_sessionmaker()() as db:
         page = db.get(DokuPage, page_id)
         if page is None or page.deleted_at is not None:
             return None
-        if page.ystate:
-            return doc_from_state(page.ystate), page.space_id
+        stored = _doc_from_page(page)
+        if stored is not None:
+            return stored[0], page.space_id, stored[1]
         doc = json_to_doc(page.content)
         page.ystate = doc_state(doc)
+        types = check_update(page.ystate)
         db.commit()
-        return doc, page.space_id
+        return doc, page.space_id, types
 
 
 SaveResult = Literal["ok", "abgelehnt", "bereinigt"]
@@ -256,6 +299,21 @@ async def _broadcast(room: Room, data: bytes, skip: Peer | None = None) -> None:
             await _send(peer, data)
 
 
+async def _save_doc(room: Room, editors: list[tuple[str, str]]) -> SaveResult:
+    state = doc_state(room.doc)
+    try:
+        content = doc_to_json(room.doc)
+    except ContentError:
+        logger.warning("Doku %s: Inhalt aus der Live-Bearbeitung abgelehnt", room.page_id.hex)
+        return "abgelehnt"
+    try:
+        return await anyio.to_thread.run_sync(_save, room.page_id, state, content, editors)
+    except DataError:
+        # Die Datenbank nimmt den Inhalt nicht an; ein neuer Versuch hülfe nicht
+        logger.warning("Doku %s: Inhalt von der Datenbank abgelehnt", room.page_id.hex)
+        return "abgelehnt"
+
+
 async def _persist(room: Room) -> None:
     # Nacheinander: Beim Schließen ist ein schon laufendes Speichern so auch wirklich fertig
     async with room.saving:
@@ -264,22 +322,32 @@ async def _persist(room: Room) -> None:
         room.dirty = False
         editors = list(room.editors)
         room.editors.clear()
-        state = doc_state(room.doc)
-        content = doc_to_json(room.doc)
-        result = await anyio.to_thread.run_sync(_save, room.page_id, state, content, editors)
+        try:
+            result = await _save_doc(room, editors)
+        except Exception:
+            # Nichts gespeichert: Die Änderungen bleiben offen, samt der Personen dahinter
+            room.dirty = True
+            room.editors[:0] = [entry for entry in editors if entry not in room.editors]
+            raise
     if result != "ok":
         await _close_room(room, CLOSE_RELOAD, persist=False)
 
 
-async def _save_later(room: Room) -> None:
-    await asyncio.sleep(SAVE_DELAY_SECONDS)
+async def _save_later(room: Room, delay: float) -> None:
+    await asyncio.sleep(delay)
     room.save_task = None
-    await _persist(room)
+    try:
+        await _persist(room)
+    except Exception as exc:
+        logger.error("Doku %s: Speichern fehlgeschlagen (%s)", room.page_id.hex, type(exc).__name__)
+        if not room.closed:
+            _schedule_save(room, RETRY_DELAY_SECONDS)
 
 
-def _schedule_save(room: Room) -> None:
+def _schedule_save(room: Room, delay: float | None = None) -> None:
     if room.save_task is None:
-        room.save_task = asyncio.create_task(_save_later(room))
+        wait = SAVE_DELAY_SECONDS if delay is None else delay
+        room.save_task = asyncio.create_task(_save_later(room, wait))
 
 
 async def _close_room(room: Room, code: int, *, persist: bool) -> None:
@@ -320,7 +388,7 @@ async def _room(page_id: uuid.UUID) -> Room | None:
         loaded = await anyio.to_thread.run_sync(_load, page_id)
         if loaded is None:
             return None
-        room = Room(page_id=page_id, space_id=loaded[1], doc=loaded[0])
+        room = Room(page_id=page_id, space_id=loaded[1], doc=loaded[0], types=loaded[2])
         ROOMS.rooms[page_id] = room
         ROOMS.loop = asyncio.get_running_loop()
         return room
@@ -334,6 +402,8 @@ async def _handle(room: Room, peer: Peer, message: bytes) -> None:
     if kind == YMessageType.SYNC and body:
         sync_type = body[0]
         if sync_type == YSyncMessageType.SYNC_STEP1:
+            # Länge vorab prüfen: Die Bibliothek liest sie ohne Grenze
+            read_payload(body[1:])
             reply = handle_sync_message(body, room.doc)
             if reply is not None:
                 await _send(peer, reply)
@@ -341,18 +411,27 @@ async def _handle(room: Room, peer: Peer, message: bytes) -> None:
         if not peer.can_write:
             # Nur lesen: Änderungen aus diesem Browser werden nicht übernommen
             return
-        update = read_message(body[1:])
+        update = read_payload(body[1:])
         if update == b"\x00\x00":
             return
-        room.doc.apply_update(update)
+        types = check_update(update)
+        if types > TYPES_MAX:
+            raise UpdateError("Zu viele Bausteine auf einmal.")
+        room.types += types
+        apply_update(room.doc, update, room.types)
         await _broadcast(room, create_update_message(update), skip=peer)
         if (peer.name, peer.oid) not in room.editors:
             room.editors.append((peer.name, peer.oid))
         room.dirty = True
+        if room.types > TYPES_MAX:
+            # Speichern und neu laden: Dabei fällt weg, was nur noch mitgeschleppt wird
+            logger.info("Doku %s: viele Bausteine, Seite lädt neu", room.page_id.hex)
+            await _close_room(room, CLOSE_RELOAD, persist=True)
+            return
         _schedule_save(room)
     elif kind == YMessageType.AWARENESS and body:
         entries = []
-        for client, clock, state in parse_awareness(read_message(body)):
+        for client, clock, state in parse_awareness(read_payload(body)):
             if len(peer.clients) >= 10 and client not in peer.clients:
                 continue
             peer.clients[client] = clock

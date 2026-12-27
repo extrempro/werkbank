@@ -429,7 +429,8 @@ export function fetchTrash(): Promise<TrashItem[]> {
   return getJson(`${ADMIN}/trash`);
 }
 
-export function restoreTrash(id: string): Promise<{ ok: boolean }> {
+/** `rights_kept`: Die Seite steht jetzt oben und behält ihre Rechte als eigene. */
+export function restoreTrash(id: string): Promise<{ ok: boolean; rights_kept: boolean }> {
   return postJson(`${ADMIN}/trash/${id}/restore`, {}, QUIET);
 }
 

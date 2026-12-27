@@ -33,6 +33,7 @@ backend/werkbank/modules/m365_config/permissions.py
 # Öffentlich erreichbar (ohne Anmeldung) oder mit eigener Anmeldeprüfung
 backend/werkbank/modules/inventory/issues.py
 backend/werkbank/modules/doku/collab.py
+backend/werkbank/modules/doku/yupdate.py
 
 # Audit-Log und Benachrichtigungen (Inhalte, Empfänger)
 backend/werkbank/core/audit.py
