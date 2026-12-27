@@ -23,7 +23,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
@@ -130,8 +130,9 @@ class AreaOut(BaseModel):
     name: str
     note: str
     subnets: int
-    # Racks und Geräte darin
     racks: int
+    # Rack-Geräte, auch nicht eingebaute
+    devices: int
     grants: list[GrantOut]
     updated_at: datetime
 
@@ -151,8 +152,8 @@ class AreasOut(BaseModel):
     areas: list[AreaOut]
     # Netze ohne Bereich: pflegt nur, wer verwalten darf
     unassigned: int
-    # Racks und Geräte ohne Bereich
     unassigned_racks: int
+    unassigned_devices: int
     people: list[PersonOut]
     profiles: list[ProfileOut]
 
@@ -171,19 +172,20 @@ AREA_ROLES = {
 }
 
 
+def _counts(db: Session, column: InstrumentedAttribute[int | None]) -> dict[int | None, int]:
+    """Einträge je Bereich, ohne Bereich unter None."""
+    return {
+        area_id: int(count)
+        for area_id, count in db.execute(select(column, func.count()).group_by(column)).all()
+    }
+
+
 def _overview(db: Session) -> AreasOut:
     from werkbank.modules.racks.models import Rack, RackDevice
 
-    racks: dict[int | None, int] = {}
-    for column in (Rack.area_id, RackDevice.area_id):
-        for area_id, count in db.execute(select(column, func.count()).group_by(column)).all():
-            racks[area_id] = racks.get(area_id, 0) + int(count)
-    counts = {
-        area_id: int(count)
-        for area_id, count in db.execute(
-            select(NetSubnet.area_id, func.count()).group_by(NetSubnet.area_id)
-        ).all()
-    }
+    subnets = _counts(db, NetSubnet.area_id)
+    racks = _counts(db, Rack.area_id)
+    devices = _counts(db, RackDevice.area_id)
     users = {row.id: row for row in db.scalars(select(User).order_by(User.display_name))}
     profiles = {
         row.id: row.name
@@ -213,15 +215,17 @@ def _overview(db: Session) -> AreasOut:
                 id=area.id,
                 name=area.name,
                 note=area.note,
-                subnets=counts.get(area.id, 0),
+                subnets=subnets.get(area.id, 0),
                 racks=racks.get(area.id, 0),
+                devices=devices.get(area.id, 0),
                 grants=grants.get(area.id, []),
                 updated_at=area.updated_at,
             )
             for area in db.scalars(select(NetArea).order_by(func.lower(NetArea.name)))
         ],
-        unassigned=counts.get(None, 0),
+        unassigned=subnets.get(None, 0),
         unassigned_racks=racks.get(None, 0),
+        unassigned_devices=devices.get(None, 0),
         people=[
             PersonOut(id=row.id, oid=row.entra_oid.lower(), name=row.display_name)
             for row in users.values()

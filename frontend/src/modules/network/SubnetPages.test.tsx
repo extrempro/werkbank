@@ -510,7 +510,8 @@ describe("Bereiche", () => {
         name: "Haustechnik",
         note: "",
         subnets: 1,
-        racks: 0,
+        racks: 1,
+        devices: 12,
         grants: [
           {
             kind: "person",
@@ -525,7 +526,8 @@ describe("Bereiche", () => {
       },
     ],
     unassigned: 2,
-    unassigned_racks: 1,
+    unassigned_racks: 3,
+    unassigned_devices: 1,
     people: [{ id: "u1", oid: "test:tom", name: "Tom Muster" }],
     profiles: [{ id: 3, name: "Technik" }],
   };
@@ -534,7 +536,8 @@ describe("Bereiche", () => {
     serve({ "GET /api/netz/bereiche": areas });
     render(<NetAreasPage />);
     await screen.findByRole("button", { name: "Haustechnik" });
-    expect(screen.getByText(/Zu keinem Bereich gehören: 2 Netze, 1 Rack oder Gerät/)).toBeTruthy();
+    expect(screen.getByText(/Zu keinem Bereich gehören: 2 Netze, 3 Racks, 1 Gerät\./)).toBeTruthy();
+    expect(screen.getByText("1 Rack, 12 Geräte")).toBeTruthy();
     expect(screen.getByText("ohne Recht „Netz“ oder „Racks & Kabel“, wirkt nicht")).toBeTruthy();
   });
 
