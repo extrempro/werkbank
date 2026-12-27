@@ -291,3 +291,50 @@ test("Schnellsuche findet Seiten nach Name, Gruppe und Bereich", async ({
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+test("IT-Bestand: „Verwaltung“ sammelt, was Netz und Racks gemeinsam betrifft", async ({
+  page,
+}, testInfo) => {
+  await loginAs(
+    page,
+    [
+      "Bestand.Editor",
+      "Netz.Reader",
+      "Netz.Editor",
+      "Netz.Admin",
+      "Racks.Reader",
+      "Racks.Editor",
+    ],
+    `Mara Menü ${testInfo.project.name} ${testInfo.retry}`,
+  );
+  await page.goto("/bestand/hardware");
+  const menu = await openMenu(page);
+  const areas = menu.getByRole("link", { name: itemName("Pflegebereiche") });
+  if (!isPhone(page)) {
+    // Neben dem übrigen Bestand anfangs eingeklappt; am Handy stehen alle Seiten offen da
+    await expect(areas).toBeHidden();
+    await menu.getByRole("button", { name: "Verwaltung" }).click();
+  }
+  for (const name of ["Rack-Modelle", "Import und Export"]) {
+    await expect(menu.getByRole("link", { name: itemName(name) })).toBeVisible();
+  }
+  await areas.click();
+  // Die Adresse ist die alte, damit Lesezeichen weiter gelten
+  await expect(page).toHaveURL(/\/bestand\/netz\/bereiche$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^Pflegebereiche/ }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  if (!isPhone(page)) {
+    // Diese Seite kannte der Server früher nicht und lehnte das Anheften ab
+    await page.goto("/bestand/racks/strecken");
+    const star = page
+      .getByRole("main")
+      .getByRole("button", { name: "Strecken anheften" });
+    await star.click();
+    await expect(star).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await expect(star).toHaveAttribute("aria-pressed", "true");
+  }
+});

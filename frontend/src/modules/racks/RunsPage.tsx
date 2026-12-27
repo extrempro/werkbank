@@ -176,7 +176,7 @@ export function RunsPage() {
     <div className="page page-wide">
       <header className="page-head project-head">
         <div>
-          <p className="module-label">IT-Bestand · Racks</p>
+          <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
           <h1>
             Strecken <InfoTip term="racks.strecke" />
           </h1>
