@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from tests.test_doku_bilder import asgi_call, empty_request, pool_in_use
+from tests.test_doku_bilder import asgi_call, empty_request, held_while_sending, pool_in_use
 from tests.test_inventory import (
     HEADERS,
     build_floor,
@@ -61,9 +61,9 @@ def test_slow_transfers_hold_no_connection(
     statuses: list[int] = []
 
     async def send(message: Any) -> None:
-        # So langsam liest der Browser: Das nächste Stück wird höchstens kurz vorher geholt
+        # So langsam liest der Browser
         await asyncio.sleep(0.1)
-        in_use.append(pool_in_use())
+        in_use.append(await held_while_sending())
         if message["type"] == "http.response.start":
             statuses.append(message["status"])
 

@@ -765,6 +765,26 @@ Geändert: neuer Endpunkt `GET /api/racks/standorte`; `GET /api/racks/etage/{id}
 
 **Ohne Fund geprüft:** Rechte beim Lesen und an 17 schreibenden Anfragen (401/403), Antworten ohne Felder aus dem Bestand, Suche und Anheften, CSRF mit fünf falschen Herkünften, HTML in Namen und Beschreibungen im Grundriss (auch bei Räumen mit Ecken), Header des Bilds, unsinnige Kennungen ohne 500, Rücksprungziel `von` ohne offene Weiterleitung, rund 3000 Räume mit meist 100 ms. **Nicht geprüft:** Verhalten hinter dem Reverse Proxy, gleichzeitiges Ersetzen des Bilds, Screenreader.
 
+## Nachprüfung vom 27.12.2026 (0.369.0: Mails zu Eintritten)
+
+Neu: Mail am ersten Tag und Info an die Führungskraft, Texte aus freigegebenen Seiten der Dokumentation (`inventory/entry_mails.py`, `entry_mails_api.py`), Auftrag `bestand.eintrittsmails`, Antworten als Ticket im gewählten Bereich. Keine neuen Rechte. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0184_eintritte_mails.py`, `backend/werkbank/core/mail.py` (Abbruch beim Übertragen von eindeutigen Fehlern getrennt), `backend/werkbank/main.py` (Router angemeldet), dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer in zwei Runden mit echten Anfragen gegen eine laufende Testinstanz und einen nachgebauten Mailserver.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P442 | Die Suche nach Zugangsdaten brauchte für lange Texte viele Sekunden und hielt so lange alle anderen auf (V1.3, V15.2). Beim Nachbessern fiel derselbe Fehler im Vergleich mit der letzten Freigabe auf. | hoch | ✅ vor dem Merge behoben: Wiederholungen und Vergleich begrenzt; `test_secret_search_stays_fast_in_long_texts`, `test_changes_show_the_place_that_differs` |
+| P443 | Antwortete der Mailserver zu langsam, ging dieselbe Mail bis zu sechsmal hinaus (V2.3). | mittel | ✅ vor dem Merge behoben: Stand `unklar`, kein neuer Versuch ohne eine Person; `test_broken_transfer_is_unclear_but_refusal_is_not`, `test_graph_errors_are_told_apart` |
+| P444 | Mehrere gleichzeitige Klicks schickten die Info an die Führungskraft mehrfach (V2.3, V15.4). | mittel | ✅ vor dem Merge behoben: eigener Stand vor dem Versand; `test_lead_info_goes_once` |
+| P445 | Wurde während des Versands abgesagt oder das Konto geändert, ging die Mail trotzdem (V15.4). | mittel | ✅ vor dem Merge behoben: Prüfung unmittelbar vor dem Übertragen, Änderungen solange 409; `test_changes_stop_a_mail_in_preparation` |
+| P446 | Fehlte eine Freigabe, ging die Mail ohne Hinweis unvollständig hinaus. Den Arbeitsbereich konnte wechseln, wer dort kein Mitglied ist (V2.3, V8.2). | mittel | ✅ vor dem Merge behoben; `test_incomplete_mail_needs_a_person`, `test_only_members_leave_the_space` |
+| P447 | Die Erkennung von Zugangsdaten übersah gängige Schreibweisen (V14.2). | mittel | ✅ vor dem Merge erweitert; bleibt eine Hilfe und keine Garantie; `test_secrets_are_noticed` |
+| P448 | Wenige Kilobyte mit vielen Verweisen auf ein Bild ergaben über 100 MB Vorschau (V15.2). | mittel | ✅ vor dem Merge behoben; `test_logo_marker_in_text_stays_small`, `test_repeated_pictures_do_not_blow_up_the_preview` |
+| P449 | Das Fenster zur Freigabe zeigte bei langen Absätzen nicht jede Änderung, keine Linkziele und keine offenen Platzhalter; die Liste der Links endete ohne Hinweis (V2.3). | niedrig | ✅ vor dem Merge behoben; `test_approval_shows_links_long_changes_and_leftover_placeholders` |
+| P450 | Die Vorschau nannte Titel ausgelassener Bitwarden-Einträge auch Personen ohne Recht an der Seite (V8.2). | niedrig | ✅ vor dem Merge behoben: außerhalb der Freigabe nur die Anzahl |
+| P451 | Ein verspäteter erster Versuch überschrieb „gesendet“; fiel der Server beim Versand aus, meldete sich die Glocke nicht (V15.4, V16.5). | niedrig | ✅ vor dem Merge behoben; `test_late_first_try_keeps_the_newer_state`, `test_unclear_transfer_waits_for_a_person` |
+| P452 | Kommt eine Mail als unzustellbar zurück, bleibt der Stand „gesendet“ (V16.2). | Info | akzeptiert und in `docs/spec.md` benannt |
+
+**Ohne Fund geprüft:** 14 Anfragen mit 8 Rollen; fremde Seiten und Arbeitsbereiche; doppelter Versand der ersten Mail bei gleichzeitigen Anfragen; Schadcode und Zeilenumbrüche in Betreff, Namen und Texten; Rahmen der Vorschau; Antworten und Tickets; Protokoll und Glocke ohne Namen; Löschung nach 12 Monaten; Migration hoch und runter; Last ohne Verklemmung. Die Korrekturen der zweiten Runde (P442, P448, P449, P451) kamen nach der Prüfung; dafür liefen eigene Tests, nicht der Prüfer. **Nicht geprüft:** echtes Postfach über Graph oder SMTP, Darstellung in echten Mailprogrammen.
+
 ## Nachprüfung vom 27.12.2026 (0.367.0: globale Suche mit Dokumentation, Racks und Netz)
 
 Geändert: Die Suche durchsucht auch die Dokumentation, Racks und das Netz, jedes Wort einzeln; Doku-Seiten sind über die Namen der Objekte zu finden, die sie einbinden. Keine Migration, keine neuen Endpunkte und Rechte. Berührte sicherheitskritische Pfade: `main.py` (Anbieter der Suche angemeldet), `CLAUDE.md` (neue Regel „Globale Suche“, vom Betreiber beauftragt), Versionsangaben. Geprüft durch einen unabhängigen Prüfer, der nur die Adresse der laufenden Testinstanz, die Test-Anmeldung und den Code kannte.

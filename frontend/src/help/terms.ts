@@ -1204,6 +1204,26 @@ export const HELP = {
     text: "So viele Arbeitstage vor dem ersten Tag soll die Aufgabe erledigt sein. Kommt der Bescheid später, ist sie sofort fällig.",
     topic: ["it-bestand", "eintrittsvorlagen"],
   },
+  "bestand.mail-erster-tag": {
+    term: "Mails eines Eintritts",
+    text: "Am ersten Tag ab 7 Uhr bekommt die neue Person eine Mail mit den Anleitungen der Vorlage, vorher nichts. Die Führungskraft bekommt eine kurze Info nur, wenn du sie verschickst.",
+    topic: ["it-bestand", "eintrittsmails"],
+  },
+  "bestand.mail-freigabe": {
+    term: "Freigabe für Mails",
+    text: "In Mails steht immer der freigegebene Stand einer Seite. Wer danach weiterschreibt, ändert keine Mail, bis jemand die Seite neu freigibt.",
+    topic: ["it-bestand", "eintrittsmails"],
+  },
+  "bestand.mail-inhalt": {
+    term: "Inhalt der Mail",
+    text: "Seiten der Dokumentation und eigene Texte in der Reihenfolge, wie sie in der Mail stehen. Ein Teil, der an einer Aufgabe hängt, fehlt bei Personen ohne diese Aufgabe.",
+    topic: ["it-bestand", "eintrittsmails"],
+  },
+  "bestand.mail-fuehrungskraft": {
+    term: "Info an die Führungskraft",
+    text: "Die kurze Mail sagt, dass Konto, Lizenz und Geräte bereit sind. Das passiert nie von selbst, du verschickst sie im Eintritt.",
+    topic: ["it-bestand", "eintrittsmails"],
+  },
   "bestand.austritt": {
     term: "Austritt",
     text: "Alles, was an einer Person mit deaktiviertem oder gelöschtem Konto hängt, in einem Vorgang. Jeder Bereich erledigt seinen Teil, danach schließt er sich von selbst.",
@@ -1504,7 +1524,11 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
     ["it-bestand", "eintritte"],
     ["it-bestand", "eintrittsvorlagen"],
   ],
-  "/bestand/eintrittsvorlagen": [["it-bestand", "eintrittsvorlagen"]],
+  "/bestand/eintrittsvorlagen": [
+    ["it-bestand", "eintrittsvorlagen"],
+    ["it-bestand", "eintrittsmails"],
+  ],
+  "/bestand/eintrittsmails": [["it-bestand", "eintrittsmails"]],
   "/bestand/austritte": [["it-bestand", "austritte"]],
   "/bestand/vorgaenge": [["it-bestand", "vorgaenge"]],
   "/bestand/statistik": [["it-bestand", "statistik"]],

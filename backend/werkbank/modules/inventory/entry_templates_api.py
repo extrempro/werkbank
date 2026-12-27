@@ -27,6 +27,8 @@ TEMPLATES_MAX = 50
 class TemplateIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     steps: list[TemplateStep] = Field(min_length=1, max_length=STEPS_MAX)
+    # Nur beim Anlegen einer Kopie: Vorlage, deren Mail mitkommt
+    mail_from: int | None = Field(default=None, ge=1, le=2_147_483_647)
 
     @field_validator("name")
     @classmethod
@@ -38,6 +40,8 @@ class TemplateOut(BaseModel):
     id: int
     name: str
     steps: list[TemplateStep]
+    # Es geht eine Mail am ersten Tag hinaus
+    has_mail: bool = False
 
 
 class TemplateListOut(BaseModel):
@@ -53,7 +57,13 @@ class QuotaChoiceOut(BaseModel):
 
 def templates_out(db: Session) -> list[TemplateOut]:
     rows = db.scalars(select(InventoryEntryTemplate).order_by(InventoryEntryTemplate.id))
-    return [TemplateOut.model_validate(row, from_attributes=True) for row in rows]
+    return [_out(row) for row in rows]
+
+
+def _out(row: InventoryEntryTemplate) -> TemplateOut:
+    out = TemplateOut.model_validate(row, from_attributes=True)
+    out.has_mail = bool(row.mail)
+    return out
 
 
 def _load(db: Session, template_id: int) -> InventoryEntryTemplate:
@@ -110,7 +120,12 @@ def create_template(request: Request, body: TemplateIn, user: Editor, db: DbDep)
         raise HTTPException(
             status_code=409, detail=f"Mehr als {TEMPLATES_MAX} Vorlagen geht nicht."
         )
-    row = InventoryEntryTemplate(name=body.name, steps=[step.model_dump() for step in body.steps])
+    source = db.get(InventoryEntryTemplate, body.mail_from) if body.mail_from else None
+    row = InventoryEntryTemplate(
+        name=body.name,
+        steps=[step.model_dump() for step in body.steps],
+        mail=source.mail if source else {},
+    )
     db.add(row)
     db.flush()
     _audit(
@@ -123,7 +138,7 @@ def create_template(request: Request, body: TemplateIn, user: Editor, db: DbDep)
         {"aufgaben": len(body.steps)},
     )
     db.commit()
-    return TemplateOut.model_validate(row, from_attributes=True)
+    return _out(row)
 
 
 @router.put("/{template_id}")
@@ -145,7 +160,7 @@ def update_template(
         {"aufgaben": len(body.steps)},
     )
     db.commit()
-    return TemplateOut.model_validate(row, from_attributes=True)
+    return _out(row)
 
 
 @router.delete("/{template_id}")

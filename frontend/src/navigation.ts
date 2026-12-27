@@ -145,6 +145,7 @@ export const INVENTORY_CASES_PATH = "/bestand/vorgaenge";
 export const EXITS_PATH = "/bestand/austritte";
 export const ENTRIES_PATH = "/bestand/eintritte";
 export const ENTRY_TEMPLATES_PATH = "/bestand/eintrittsvorlagen";
+export const ENTRY_MAILS_PATH = "/bestand/eintrittsmails";
 export const INVENTORY_WORKPLACES_PATH = "/bestand/arbeitsplaetze";
 export const INVENTORY_LOANS_PATH = "/bestand/verleih";
 export const INVENTORY_ISSUES_PATH = "/bestand/ausgaben";
@@ -264,6 +265,7 @@ function inventoryAdminItems(roles: readonly string[]): NavItem[] {
   if (roles.includes("Bestand.Editor")) {
     items.push(
       { path: ENTRY_TEMPLATES_PATH, label: "Vorlagen für Eintritte", icon: "aufgaben" },
+      { path: ENTRY_MAILS_PATH, label: "Mails für Eintritte", icon: "brief" },
       { path: INVENTORY_STAFF_IMPORT_PATH, label: "Abgleich Personalliste", icon: "import" },
       { path: INVENTORY_MERGE_PATH, label: "Zusammenführung prüfen", icon: "stellen" },
     );

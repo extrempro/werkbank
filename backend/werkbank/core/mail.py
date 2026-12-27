@@ -21,6 +21,10 @@ class MailError(Exception):
     """Der Versand ist fehlgeschlagen. Der Text ist für die Anzeige gedacht (ohne Geheimnisse)."""
 
 
+class MailUnclearError(MailError):
+    """Abgebrochen, während die Mail übertragen wurde: Vielleicht ist sie trotzdem angekommen."""
+
+
 @dataclass(frozen=True)
 class SmtpConfig:
     host: str
@@ -69,9 +73,16 @@ def send_mail(config: SmtpConfig, recipient: str, subject: str, body: str) -> No
     send_message(config, build_message(config, recipient, subject, body))
 
 
-def send_message(config: SmtpConfig, message: EmailMessage) -> None:
-    """Sendet eine fertige Mail. Anmeldung am Server nur über eine verschlüsselte Verbindung."""
+def send_message(
+    config: SmtpConfig, message: EmailMessage, answer_seconds: int = SMTP_TIMEOUT_SECONDS
+) -> None:
+    """Sendet eine fertige Mail. Anmeldung am Server nur über eine verschlüsselte Verbindung.
+
+    ``answer_seconds``: so lange darf der Server beim Übertragen für jede Antwort brauchen.
+    ``MailUnclearError``, wenn die Verbindung dabei abreißt.
+    """
     context = ssl.create_default_context()
+    started = sent = False
     try:
         if config.security == "tls":
             server: smtplib.SMTP = smtplib.SMTP_SSL(
@@ -84,7 +95,11 @@ def send_message(config: SmtpConfig, message: EmailMessage) -> None:
                 server.starttls(context=context)
             if config.username and config.password and config.security != "none":
                 server.login(config.username, config.password)
+            if server.sock is not None:
+                server.sock.settimeout(answer_seconds)
+            started = True
             server.send_message(message)
+            sent = True
     except smtplib.SMTPAuthenticationError as error:
         raise MailError("Der Server hat die Anmeldung abgelehnt.") from error
     except smtplib.SMTPRecipientsRefused as error:
@@ -92,10 +107,27 @@ def send_message(config: SmtpConfig, message: EmailMessage) -> None:
     except smtplib.SMTPSenderRefused as error:
         raise MailError("Der Server hat die Absenderadresse abgelehnt.") from error
     except ssl.SSLError as error:
+        if sent:
+            return
+        if started:
+            raise MailUnclearError(
+                "Die verschlüsselte Verbindung zum Mailserver riss beim Übertragen ab. "
+                "Vielleicht ist die Mail trotzdem angekommen."
+            ) from error
         raise MailError(
             "Die verschlüsselte Verbindung kam nicht zustande (Zertifikat oder Verfahren)."
         ) from error
     except (smtplib.SMTPException, OSError) as error:
+        if sent:
+            return  # nur das Verabschieden vom Server ging schief
+        broken = isinstance(error, smtplib.SMTPServerDisconnected) or not isinstance(
+            error, smtplib.SMTPException
+        )
+        if started and broken:
+            raise MailUnclearError(
+                "Die Verbindung zum Mailserver riss beim Übertragen ab "
+                f"({type(error).__name__}). Vielleicht ist die Mail trotzdem angekommen."
+            ) from error
         raise MailError(
             f"Der Server ist nicht erreichbar oder hat abgelehnt ({type(error).__name__})."
         ) from error

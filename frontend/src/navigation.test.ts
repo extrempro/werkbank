@@ -342,6 +342,7 @@ describe("areasFor", () => {
       ["Pflegebereiche", "/bestand/netz/bereiche"],
       ["Import und Export", "/bestand/import-export"],
       ["Vorlagen für Eintritte", "/bestand/eintrittsvorlagen"],
+      ["Mails für Eintritte", "/bestand/eintrittsmails"],
       ["Abgleich Personalliste", "/bestand/personalliste"],
       ["Zusammenführung prüfen", "/bestand/stellen/zusammenfuehrung"],
     ]);

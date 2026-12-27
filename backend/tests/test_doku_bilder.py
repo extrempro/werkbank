@@ -7,6 +7,7 @@ import struct
 import uuid
 import zlib
 from datetime import timedelta
+from time import monotonic
 from typing import Any
 
 import pytest
@@ -286,6 +287,18 @@ def pool_in_use() -> int:
     return pool.checkedout()
 
 
+async def held_while_sending() -> int:
+    """Verbindungen, die belegt bleiben, solange der Browser nicht weiterliest.
+
+    Das nächste Stück wird geholt, während das vorige noch unterwegs ist. Das ist nach kurzer Zeit
+    vorbei; eine über das Senden gehaltene Verbindung wird dagegen auch nach der Frist nicht frei.
+    """
+    deadline = monotonic() + 5
+    while (held := pool_in_use()) and monotonic() < deadline:
+        await asyncio.sleep(0.02)
+    return held
+
+
 @pytest.mark.db
 def test_upload_holds_no_connection_and_checks_rights_again(db: Session, space: int) -> None:
     boss, editor = client_for("Ina Beispiel"), client_for(EDITOR)
@@ -357,9 +370,9 @@ def test_slow_transfers_block_nobody(
     statuses: list[int] = []
 
     async def send(message: Any) -> None:
-        # So langsam liest der Browser: Das nächste Stück wird höchstens kurz vorher geholt
+        # So langsam liest der Browser
         await asyncio.sleep(0.1)
-        in_use.append(pool_in_use())
+        in_use.append(await held_while_sending())
         if message["type"] == "http.response.start":
             statuses.append(message["status"])
 
