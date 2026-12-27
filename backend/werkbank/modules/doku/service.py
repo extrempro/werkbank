@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.app_settings import get_setting, set_setting
 from werkbank.core.sessions import now_utc
+from werkbank.modules.doku.image_store import remove_unused
 from werkbank.modules.doku.models import DokuPage, DokuSpace, DokuVersion
 
 SETTINGS_KEY = "doku"
@@ -230,7 +231,7 @@ def rescue_pages(db: Session, space_id: int) -> None:
 
 def cleanup(db: Session, now: datetime | None = None) -> dict[str, int]:
     """Nachts: Papierkorb nach 30 Tagen leeren; automatische Versionen nach der Frist löschen,
-    die jüngste je Tag und alle benannten bleiben."""
+    die jüngste je Tag und alle benannten bleiben. Danach Bilder, die nirgends mehr stehen."""
     now = now or now_utc()
     # Je Arbeitsbereich in fester Reihenfolge, damit sich Aufträge nicht gegenseitig aufhalten
     for space_id in db.scalars(select(DokuSpace.id).order_by(DokuSpace.id)).all():
@@ -261,4 +262,5 @@ def cleanup(db: Session, now: datetime | None = None) -> dict[str, int]:
             result = db.execute(delete(DokuVersion).where(DokuVersion.id.in_(drop)))
             versions = int(getattr(result, "rowcount", 0) or 0)
     db.commit()
-    return {"seiten": removed, "versionen": versions}
+    images = remove_unused(db, now)
+    return {"seiten": removed, "versionen": versions, "bilder": images}

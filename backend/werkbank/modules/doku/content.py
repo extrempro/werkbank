@@ -124,6 +124,18 @@ def _valid_day(value: object) -> bool:
     return True
 
 
+# Bilder: nur die Kennung des hochgeladenen Bilds, nie eine Adresse oder Bilddaten
+IMAGE_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+IMAGE_TEXT_MAX = 300
+IMAGE_SIDE_MAX = 4000
+
+
+def _image_side(value: object) -> bool:
+    return value is None or (
+        isinstance(value, int) and not isinstance(value, bool) and 0 < value <= IMAGE_SIDE_MAX
+    )
+
+
 def _opt_id(value: object) -> bool:
     return value is None or (
         isinstance(value, int) and not isinstance(value, bool) and 0 < value < 2**31
@@ -159,6 +171,17 @@ _NODES: dict[str, dict[str, Any]] = {
         "id": lambda v: isinstance(v, str) and REF_ID.fullmatch(v) is not None,
     },
     "date": {"day": _valid_day},
+    # Zu welcher Seite das Bild gehört, prüft die Auslieferung (images_api.py), nicht der Inhalt
+    "image": {
+        "id": lambda v: isinstance(v, str) and IMAGE_ID.fullmatch(v) is not None,
+        "alt": lambda v: _plain_line(v, IMAGE_TEXT_MAX, False),
+        "caption": lambda v: _plain_line(v, IMAGE_TEXT_MAX, False),
+        # Breite in Prozent der Textbreite
+        "percent": lambda v: isinstance(v, int) and not isinstance(v, bool) and 10 <= v <= 100,
+        # Abmessungen, damit der Platz schon vor dem Laden frei bleibt
+        "width": _image_side,
+        "height": _image_side,
+    },
     "liveBlock": {
         "kind": lambda v: v in LIVE_KINDS,
         "area": _opt_id,
@@ -324,6 +347,11 @@ class _Walker:
                 raise ContentError("Datum ohne Tag.")
             # In der Suche so zu finden, wie es auf der Seite steht
             self.text.append(date.fromisoformat(attrs["day"]).strftime("%d.%m.%Y"))
+        if kind == "image":
+            if "id" not in attrs:
+                raise ContentError("Bild ohne Kennung.")
+            # Beschreibung und Bildunterschrift sind über die Suche zu finden
+            self.text.append(f"{attrs.get('alt', '')} {attrs.get('caption', '')}\n")
         if kind == "bitwarden":
             # Namen und Hinweise sind über die Suche zu finden
             for item in vault_items(attrs.get("items", "[]")):
@@ -375,6 +403,11 @@ def clean_content(raw: object) -> tuple[dict[str, Any], str]:
     doc = walker.node(raw, 0)
     if not doc.get("content"):
         doc = empty_doc()
+    try:
+        "".join([*walker.text, json.dumps(doc, ensure_ascii=False)]).encode()
+    except UnicodeEncodeError as exc:
+        # Halbe Zeichen (einzelne Surrogate) kann die Datenbank nicht speichern
+        raise ContentError("Der Text enthält ungültige Zeichen.") from exc
     if doc_size(doc) > CONTENT_MAX_CHARS:
         raise ContentError("Die Seite ist zu groß.")
     text = " ".join("".join(walker.text).split())

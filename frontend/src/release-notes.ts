@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.362.0",
+    version: "0.364.0",
     date: "2026-12-27",
     summary: "Seiten in der Dokumentation lassen sich im Menü an einen neuen Platz ziehen.",
     sections: [
@@ -56,14 +56,36 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.362.0-ordnen-vorher.webp",
+            file: "0.364.0-ordnen-vorher.webp",
             alt: "Seitenbaum der Dokumentation, darüber nur die Knöpfe zum Auf- und Zuklappen",
             label: "Vorher",
           },
           {
-            file: "0.362.0-ordnen-nachher.webp",
+            file: "0.364.0-ordnen-nachher.webp",
             alt: "Seitenbaum beim Ordnen: Eine Seite wird gezogen, eine Linie zeigt den neuen Platz, daneben steht Unter „Server“, vor „Updates“",
             label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.362.0",
+    date: "2026-12-27",
+    summary: "Seiten in der Dokumentation können jetzt Bilder enthalten.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Mit dem Bildsymbol in der Leiste oder über „+ Baustein“ fügst du ein Bild ein. Du kannst es auch auf die Seite ziehen oder ein Bildschirmfoto mit Strg+V einfügen.",
+          "Zu jedem Bild gehört eine kurze Beschreibung. Dazu kannst du eine Bildunterschrift schreiben.",
+          "Die Größe änderst du am Griff unten rechts am Bild oder mit „Klein“, „Mittel“ und „Volle Breite“. Verzerren geht dabei nicht.",
+          "Beim Lesen öffnet ein Klick das Bild größer. Sehen kann es nur, wer die Seite lesen darf.",
+        ],
+        images: [
+          {
+            file: "0.362.0-doku-bilder.webp",
+            alt: "Anleitung beim Bearbeiten: Unter der Überschrift „Verbinden“ steht ein Bildschirmfoto mit Bildunterschrift, oben rechts darauf die Knöpfe zum Einstellen und Entfernen, unten rechts der Griff zum Ziehen der Größe",
           },
         ],
       },

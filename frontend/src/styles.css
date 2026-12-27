@@ -19554,6 +19554,182 @@ button.doku-date:hover {
   outline-offset: 1px;
 }
 
+/* Bild im Text (doku/ImageBlock.tsx) */
+/* Breite in Prozent der Textbreite (ImageBlock.tsx); am Handy bleiben kleine Bilder erkennbar */
+.doku-image {
+  min-width: min(100%, 120px);
+  margin: var(--abstand-4) 0;
+}
+
+.doku-image-box {
+  position: relative;
+}
+
+.doku-image-box img {
+  width: 100%;
+}
+
+/* Platz für Knöpfe und Griff auch bei flachen Bildern */
+.doku-editing .doku-image-box {
+  min-height: 112px;
+}
+
+/* Griff zum Ziehen: breite Fläche für den Finger, sichtbar nur der Balken */
+.doku-image-handle {
+  position: absolute;
+  right: 0;
+  bottom: var(--abstand-1);
+  width: 44px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.doku-image-handle::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 36px;
+  box-sizing: border-box;
+  border: 1px solid var(--farbe-flaeche);
+  border-radius: 4px;
+  background: var(--farbe-primaer);
+}
+
+.doku-image-percent {
+  position: absolute;
+  right: 48px;
+  bottom: var(--abstand-3);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--farbe-kopf);
+  color: var(--farbe-auf-kopf);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.doku-image-box img,
+.doku-image-preview {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.doku-image-preview {
+  /* Nicht auf die Breite des Fensters strecken: Hochkant-Bilder wären sonst verzerrt */
+  place-self: start;
+  max-height: 200px;
+  width: auto;
+}
+
+.doku-image figcaption {
+  margin-top: var(--abstand-2);
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+}
+
+.doku-image-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  cursor: zoom-in;
+}
+
+/* Auf der eigenen Fläche, damit die Knöpfe auf jedem Bild lesbar sind */
+.doku-image-tools {
+  position: absolute;
+  top: var(--abstand-2);
+  right: var(--abstand-2);
+  padding: 2px;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+}
+
+.ProseMirror-selectednode .doku-image-box {
+  outline: 2px solid var(--farbe-primaer);
+  outline-offset: 2px;
+}
+
+.doku-image-missing {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: 96px;
+  margin: 0;
+  padding: var(--abstand-3) var(--abstand-4);
+  border: 1px dashed var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  color: var(--farbe-text);
+}
+
+/* Platz für die Knöpfe oben rechts */
+.doku-editing .doku-image-missing {
+  padding-top: 68px;
+}
+
+.doku-image-missing svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.doku-block-dialog .doku-image-sizes {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
+
+.doku-block-dialog-wide {
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+}
+
+.doku-image-large {
+  display: grid;
+  justify-items: end;
+  gap: var(--abstand-2);
+  min-height: 0;
+  padding: var(--abstand-3);
+}
+
+.doku-image-scroll {
+  max-width: 100%;
+  max-height: calc(100dvh - 140px);
+  overflow: auto;
+}
+
+/* So breit wie der Bildschirm; am Handy lieber lesbar und verschiebbar als winzig */
+.doku-image-scroll img {
+  display: block;
+  max-width: max(calc(100vw - 72px), 900px);
+  height: auto;
+}
+
+@media print {
+  .doku-image {
+    break-inside: avoid;
+  }
+
+  .doku-image-tools,
+  .doku-image-handle {
+    display: none;
+  }
+}
+
 .doku-live-wrap {
   margin: var(--abstand-3) 0;
 }
