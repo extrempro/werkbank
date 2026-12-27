@@ -1,6 +1,6 @@
-"""Monitoring-Bereiche: eigene Bereiche (für alle im Monitoring) und Pflege (System-Admin).
+"""Monitoring-Bereiche: eigene Bereiche (für alle im Monitoring) und Pflege (Stufe „Verwalten“).
 
-Pflegen darf nur die Stufe „System-Admin“ (`Monitoring.Admin`) mit frischer Anmeldung; jede
+Pflegen darf nur die Stufe „Verwalten“ (`Monitoring.Admin`) mit frischer Anmeldung; jede
 Änderung steht im Audit-Log (spec.md 8b, „Monitoring-Bereiche“). Wer im Bereich „Pflegen“ hat,
 ändert dessen Hostgruppen und Präfixe, aber nur ohne Überschneidung mit anderen Bereichen
 („Umfang“ unten).
@@ -68,7 +68,7 @@ class MyAreaOut(BaseModel):
     # lesen, berichte; bei fremden Bereichen (andere einsehen) „lesen“ mit own=False
     role: str
     own: bool
-    # Umfang des Bereichs pflegen („Pflegen“, ohne System-Admin)
+    # Umfang des Bereichs pflegen („Pflegen“, ohne die Stufe „Verwalten“)
     maintain: bool = False
 
 
@@ -163,7 +163,7 @@ class ProfileOut(BaseModel):
 class AreasAdminOut(BaseModel):
     areas: list[AreaOut]
     groups: list[GroupOut]
-    # Hostgruppen ohne Bereich (Hosts sieht nur der System-Admin)
+    # Hostgruppen ohne Bereich (Hosts sieht nur „Verwalten“)
     unassigned: list[GroupOut]
     people: list[PersonOut]
     profiles: list[ProfileOut]
@@ -460,7 +460,7 @@ class ScopeIn(BaseModel):
 
 
 def _maintained(db: Session, user: CurrentUser, area_id: int) -> ZbxArea:
-    """Bereich, den die Person pflegt (oder System-Admin); fremd 404, ohne „Pflegen“ 403."""
+    """Bereich, den die Person pflegt (oder Stufe „Verwalten“); fremd 404, ohne „Pflegen“ 403."""
     access = access_of(db, user)
     area = access.areas.get(area_id)
     if area is None or (not access.admin and area_id not in access.roles):
@@ -528,7 +528,8 @@ def update_scope(
     if area.all_groups:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Der Bereich umfasst alle Hostgruppen. Das ändert nur der System-Admin.",
+            "Der Bereich umfasst alle Hostgruppen. Das ändert nur, wer im IT-Monitoring "
+            "„Verwalten“ hat.",
         )
     names, _, _ = _catalog(db)
     groups: dict[str, str] = {}
@@ -565,7 +566,7 @@ def update_scope(
 
 
 def area_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskItem]:
-    """System-Admins: Hostgruppen mit Hosts, die in keinem Bereich liegen."""
+    """Für die Stufe „Verwalten“: Hostgruppen mit Hosts, die in keinem Bereich liegen."""
     if not user.has_any_role(Role.MONITORING_ADMIN):
         return []
     areas = list(db.scalars(select(ZbxArea)))
@@ -590,7 +591,7 @@ def area_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskI
                 "Zabbix-Hostgruppe einem Bereich zuordnen",
                 "Zabbix-Hostgruppen einem Bereich zuordnen",
             ),
-            subtitle="Ihre Hosts sieht sonst nur der System-Admin.",
+            subtitle="Ihre Hosts sieht sonst nur, wer im IT-Monitoring „Verwalten“ hat.",
             link="/monitoring/zabbix/bereiche",
             count=len(loose),
         )

@@ -58,13 +58,31 @@ def test_every_level_is_described() -> None:
             assert " Sie " not in level.text and " Ihr" not in level.text
 
 
+def test_level_names_are_uniform() -> None:
+    """Ein fester Satz Namen, aufsteigend; „Verwalten“ ist immer die höchste Stufe."""
+    order = ["Kein Zugriff", "Nutzen", "Lesen", "Pflegen", "Bearbeiten", "Prüfen", "Verwalten"]
+    for area in AREAS:
+        labels = [level.label for level in area.levels]
+        assert set(labels) <= set(order), area.key
+        assert labels == sorted(labels, key=order.index), area.key
+    # Nur der Name ist neu: Die Stufen tragen dieselben Rollen wie zuvor
+    assert roles_from_levels({"monitoring": 1}) == ["Monitoring.Reader"]
+    assert roles_from_levels({"monitoring": 2}) == ["Monitoring.Admin", "Monitoring.Reader"]
+    assert roles_from_levels({"netbird": 1}) == ["NetBird.Reader"]
+    assert roles_from_levels({"netbird": 2}) == [
+        "NetBird.Admin",
+        "NetBird.Approver",
+        "NetBird.Reader",
+    ]
+
+
 def test_old_app_roles_become_whole_levels() -> None:
     # Die wichtigste Rolle einer Stufe genügt, die Stufe bringt die übrigen mit
     assert normalize(["Budget.Manager"]) == ["Budget.Editor", "Budget.Manager", "Budget.Reader"]
     assert normalize(["Bestand.Editor"]) == ["Bestand.Editor", "Bestand.Reader"]
     # Tenant gehört zu M365 Lesen
     assert normalize(["Tenant.Reader"]) == ["Config.Reader", "Tenant.Reader"]
-    # IT-Monitoring: „Je Bereich“ und „System-Admin“; „Nur Berichte“ gilt je Bereich
+    # IT-Monitoring: „Nutzen“ und „Verwalten“; „Nur Berichte“ gilt je Bereich
     assert levels_from_roles(["Monitoring.Reader"]) == {"monitoring": 1}
     assert levels_from_roles(["Monitoring.Reader", "Monitoring.Admin"]) == {"monitoring": 2}
     assert levels_from_roles(["Monitoring.Berichte"]) == {}

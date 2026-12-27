@@ -82,6 +82,19 @@ test("Admin vergibt Rechte je Bereich, sie wirken sofort", async ({
   await finance.getByText("Stufen im Überblick").click();
   await expect(finance.getByText(/buchst du Rechnungen/)).toBeVisible();
   await expectNoA11yViolations(page);
+  // Gilt eine Stufe nur für einen Teil, steht das dabei; den Weg zur Freigabe gibt es hier nur
+  // als Text, weil die Admin-Gruppe allein NetBird nicht öffnet
+  const netbird = detail.getByRole("combobox", { name: "Stufe NetBird" });
+  await netbird.selectOption({ label: "Nutzen" });
+  const limit = detail.getByText(/Sieht nur freigegebene Bereiche/);
+  await expect(limit).toBeVisible();
+  await expect(
+    detail.getByRole("link", { name: "NetBird › Bereiche" }),
+  ).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await netbird.selectOption({ label: "Verwalten" });
+  await expect(limit).toBeHidden();
+  await netbird.selectOption({ label: "Kein Zugriff" });
   // Ohne Profil ist jede Stufe eine Abweichung, mit optionaler Begründung
   await detail
     .getByRole("textbox", { name: "Begründung IT-Budget" })

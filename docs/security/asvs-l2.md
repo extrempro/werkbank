@@ -757,13 +757,39 @@ Geändert: Die Suche durchsucht auch die Dokumentation, Racks und das Netz, jede
 
 | # | Fund | Schwere | Stand |
 |---|---|---|---|
-| P431 | Ein Verweis mit sehr großer Kennung auf einer Doku-Seite ließ die neue Suche für alle scheitern, die die Seite lesen dürfen (V2.2, V16.5). | hoch | ✅ vor dem Merge behoben: Solche Kennungen werden verworfen, auch auf schon gespeicherten Seiten; fällt ein Bereich aus, liefern die übrigen weiter und die Seite sagt es (`incomplete`). Tests; Angriff wiederholt, Suche läuft |
-| P432 | Seiten mit Tausenden Verweisen bremsten die Suche für alle und konnten sie abbrechen lassen (V2.4, V15.2). | mittel | ✅ vor dem Merge behoben: höchstens 500 eingebundene Objekte je Seite und 20.000 je Suche, ohne Doppelte. Test; Angriff wiederholt, auch mit 20 Suchen gleichzeitig: alle Anfragen beantwortet, vorher Fehler |
-| P433 | Der Wert eines eigenen Felds am Rack-Gerät blieb über die Suche auffindbar, wenn es das Feld für diese Geräteart nicht mehr gibt (V8.2). Dieselbe Rolle sah den Wert vorher. | niedrig | ✅ vor dem Merge behoben: gesucht wird nur in Feldern, die die Geräteseite zeigt; Test |
+| P439 | Ein Verweis mit sehr großer Kennung auf einer Doku-Seite ließ die neue Suche für alle scheitern, die die Seite lesen dürfen (V2.2, V16.5). | hoch | ✅ vor dem Merge behoben: Solche Kennungen werden verworfen, auch auf schon gespeicherten Seiten; fällt ein Bereich aus, liefern die übrigen weiter und die Seite sagt es (`incomplete`). Tests; Angriff wiederholt, Suche läuft |
+| P440 | Seiten mit Tausenden Verweisen bremsten die Suche für alle und konnten sie abbrechen lassen (V2.4, V15.2). | mittel | ✅ vor dem Merge behoben: höchstens 500 eingebundene Objekte je Seite und 20.000 je Suche, ohne Doppelte. Test; Angriff wiederholt, auch mit 20 Suchen gleichzeitig: alle Anfragen beantwortet, vorher Fehler |
+| P441 | Der Wert eines eigenen Felds am Rack-Gerät blieb über die Suche auffindbar, wenn es das Feld für diese Geräteart nicht mehr gibt (V8.2). Dieselbe Rolle sah den Wert vorher. | niedrig | ✅ vor dem Merge behoben: gesucht wird nur in Feldern, die die Geräteseite zeigt; Test |
 
 **Entschieden:** Namen eingebundener Objekte stehen nicht im Suchtext der Seite, sondern werden bei jeder Suche mit den Rechten der suchenden Person geholt. Den Namen einer verlinkten Software sieht wie auf der Seite jede Person mit Leserecht.
 
 **Ohne Fund geprüft:** 22 Rollen gegen eindeutige Marker in rund 60 Feldern, Treffer mit den Schnittstellen der Bereiche verglichen; Rechte der Dokumentation (Mitglied, Gast, „Kein Zugriff“, Unterseiten, Archiv, Papierkorb, Doku.Admin ohne Mitgliedschaft); elf Rollenkombinationen bei eingebundenen Objekten; SQL-, LIKE- und JSONPath-Zeichen, Nullzeichen, lange Eingaben; XSS (Code, Schnittstelle und CSP); Anmeldung. **Nicht geprüft:** XSS im Browser, Screenreader.
+
+## Nachprüfung vom 27.12.2026 (0.366.0: Rechtestufen einheitlich benannt)
+
+Geändert: Die Stufen in IT-Monitoring und NetBird heißen „Nutzen“ und „Verwalten“ statt „Je Bereich“ und „System-Admin“. Verwaltung › Berechtigungen nennt an der Stufe, wenn sie nur für einen Teil gilt, und fragt vor dem Verlassen mit ungespeicherten Änderungen nach. Keine Migration, keine neue Rolle, keine neuen Daten über Personen. Berührte sicherheitskritische Pfade: `core/permissions.py` (nur Namen und Beschreibung), `core/roles.py` (nur Kommentare), `monitoring/zabbix/areas.py`, `monitoring/zabbix/areas_api.py`, `monitoring/netbird/areas.py`, `monitoring/netbird/areas_api.py` (nur Texte und Kommentare). Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P436 | Der neue Hinweis „Sieht nur freigegebene Bereiche“ galt auch, solange es keine Bereiche gibt und die Stufe alles zeigt (V8.1). | niedrig | ✅ vor dem Merge behoben: Zusatz „sobald es Bereiche gibt“; Test in `permissionPreview.test.ts` |
+| P437 | Die neue Ablehnung bei Export und Abruf in NetBird nannte nur die Admin-Gruppe, nicht die nötige Sicht auf alle Peers. | niedrig | ✅ vor dem Merge behoben: Text nennt beides |
+| P438 | Das Handbuch nannte ungenau, wer in NetBird Server-Komponenten und Setup-Keys sieht und wer Hinweise bekommt. | niedrig | ✅ behoben: Handbuch und Spezifikation beschreiben das Verhalten des Servers |
+
+**Ohne Fund geprüft:** gleiche Rollen und Reihenfolge aller Stufen vor und nach der Änderung, jede einzeln gesetzt (`test_level_names_are_uniform`); Rechteverwaltung ohne Anmeldung 401, ohne Admin-Gruppe und mit fremder Herkunft 403, ungültige Stufen und Bereiche 422; Monitoring- und NetBird-Bereiche je Rolle, fremder Bereich 403 bzw. 404; keine Logik an den Namen der Stufen; kein XSS über Namen von Personen und Profilen; Links zur Freigabe sind feste Pfade. **Nicht geprüft:** Zabbix mit echten Hostdaten, Bestätigen von Änderungen in NetBird.
+
+## Nachprüfung vom 27.12.2026 (0.365.1: Wiederherstellen und Speichern in der Dokumentation)
+
+Geändert: Rechte beim Wiederherstellen aus dem Papierkorb; Prüfung der Änderungen in der Live-Bearbeitung vor dem Übernehmen; neuer Versuch nach einem Fehler beim Speichern. Berührte sicherheitskritische Pfade: `backend/werkbank/modules/doku/collab.py`, neu auf der Liste `backend/werkbank/modules/doku/yupdate.py`, dazu die Liste selbst und die Versionsangaben. Geprüft von einem unabhängigen Prüfer in zwei Runden gegen eine laufende Testinstanz, mit zufällig veränderten und mit 3 739 echten Änderungen aus dem Editor (keine davon fälschlich abgelehnt).
+
+| # | Geprüft | Stand |
+|---|---|---|
+| P431 | Wiederherstellen erweitert den Zugriff nicht, auch wenn die Seite darüber gelöscht ist (V8.2, V8.3). | ✅ `keep_rights_on_restore`; `test_restore_keeps_rights_of_the_page_above` |
+| P432 | Aufbau, Tiefe und Umfang jeder Änderung sind begrenzt, bevor die Bibliothek sie liest (V2.2, V15.2). | ✅ `check_update`, `TYPES_MAX`; `test_update_check_refuses`, `test_deep_documents_can_be_deleted`, `test_live_page_survives_too_many_blocks` |
+| P433 | Nicht erlaubter Inhalt hält das Speichern nicht auf: Die Seite lädt den letzten geprüften Stand (V2.2, V16.5). | ✅ `test_live_page_recovers_from_deep_nesting`, `test_live_page_recovers_when_the_database_refuses`, `test_content_refuses_null_characters` |
+| P434 | Längenangaben und Einträge zur Anwesenheit sind begrenzt (V2.2, V15.2). | ✅ `test_live_page_refuses_endless_lengths`, `test_awareness_is_limited` |
+| P435 | Nach einem Fehler beim Speichern bleiben die Änderungen offen (V16.5). | ✅ `test_live_page_saves_again_after_a_failure` |
+
+Nicht geprüft: Safari, Firefox, Dauerlast mit sehr vielen großen Seiten gleichzeitig.
 
 ## Nachprüfung vom 27.12.2026 (0.365.0: Eintritte mit Software, Ausgabe und Tickets verknüpft)
 

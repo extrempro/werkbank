@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HelpProvider } from "../help/HelpContext";
 import { AdminPage } from "./AdminPage";
 import { filterPermissionPeople, rightLabels, type PermissionPerson } from "./Permissions";
 
@@ -203,5 +204,61 @@ describe("Berechtigungen", () => {
     // Gewählt, aber noch nicht gespeichert
     expect(within(detail).getByRole("combobox", { name: "Stufe IT-Budget" })).toHaveValue("2");
     expect(within(detail).getByRole("button", { name: "Rechte speichern" })).toBeEnabled();
+  });
+
+  describe("Hinweis an der Stufe", () => {
+    const netbird = {
+      key: "netbird",
+      name: "NetBird",
+      hint: "Hinweis",
+      section: "Betrieb",
+      levels: [{ label: "Kein Zugriff" }, { label: "Nutzen" }, { label: "Verwalten" }],
+    };
+    const open = async (roles: string[]) => {
+      const overview = { ...OVERVIEW, areas: [...OVERVIEW.areas, netbird] };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          const body = url === "/api/admin/settings" ? { smtp: {} } : overview;
+          return new Response(JSON.stringify(body), { status: 200 });
+        }),
+      );
+      render(
+        <HelpProvider roles={roles}>
+          <AdminPage section="berechtigungen" />
+        </HelpProvider>,
+      );
+      fireEvent.click(await screen.findByRole("link", { name: "Max Muster" }));
+      const detail = await screen.findByRole("region", { name: "Max Muster" });
+      const choose = (value: string) =>
+        fireEvent.change(within(detail).getByRole("combobox", { name: "Stufe NetBird" }), {
+          target: { value },
+        });
+      return { detail, choose };
+    };
+
+    it("steht nur bei begrenzten Stufen und fragt vor dem Wechsel zur Freigabe nach", async () => {
+      const { detail, choose } = await open(["Werkbank.Admin", "NetBird.Reader", "NetBird.Admin"]);
+      const limit = /Sieht nur freigegebene Bereiche/;
+      expect(within(detail).queryByText(limit)).toBeNull();
+      choose("2");
+      expect(within(detail).queryByText(limit)).toBeNull();
+      choose("1");
+      expect(within(detail).getByText(limit)).toBeInTheDocument();
+      const link = within(detail).getByRole("link", { name: "NetBird › Bereiche" });
+      expect(link).toHaveAttribute("href", "/monitoring/netbird/bereiche");
+      // Die Stufe ist noch nicht gespeichert
+      fireEvent.click(link);
+      expect(
+        await screen.findByRole("alertdialog", { name: "Seite verlassen?" }),
+      ).toBeInTheDocument();
+    });
+
+    it("nennt den Weg ohne Link, wenn die Seite für einen selbst gesperrt ist", async () => {
+      const { detail, choose } = await open(["Werkbank.Admin"]);
+      choose("1");
+      expect(within(detail).getByText(/NetBird › Bereiche/)).toBeInTheDocument();
+      expect(within(detail).queryByRole("link", { name: "NetBird › Bereiche" })).toBeNull();
+    });
   });
 });

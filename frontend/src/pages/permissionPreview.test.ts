@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  canOpen,
   extraFor,
+  limitOf,
   pagesOnlyIn,
   previewMenu,
   previewPages,
@@ -68,6 +70,31 @@ describe("Vorschau: Menü", () => {
     expect(added.every((page) => page.area.id === "budget")).toBe(true);
     const reasons = reasonsFor(added[0]!.path, AREAS, { budget: 1, netz: 1 }, PROFILE);
     expect(reasons.map((entry) => entry.key)).toEqual(["budget"]);
+  });
+});
+
+describe("Hinweis an der Stufe", () => {
+  it("nennt die Grenze nur bei Stufen, die für einen Teil gelten", () => {
+    expect(limitOf("netbird", 1)).toEqual({
+      limit: "Sieht nur freigegebene Bereiche, sobald es Bereiche gibt",
+      page: { path: "/monitoring/netbird/bereiche", label: "NetBird › Bereiche" },
+    });
+    // „Pflegen“ gilt ohne Bereiche für alles, „Lesen“ ändert dann gar nichts
+    expect(limitOf("racks", 1)?.limit).toBe("Ändert nur in freigegebenen Bereichen");
+    expect(limitOf("racks", 2)?.limit).toBe(
+      "Ändert nur in freigegebenen Bereichen, sobald es Bereiche gibt",
+    );
+    // „Kein Zugriff“, „Verwalten“ und Bereiche ohne Unterteilung
+    expect(limitOf("netbird", 0)).toBeNull();
+    expect(limitOf("netbird", 2)).toBeNull();
+    expect(limitOf("budget", 1)).toBeNull();
+  });
+
+  it("verlinkt nur Seiten, die das Menü der eigenen Rollen kennt", () => {
+    const path = "/monitoring/netbird/bereiche";
+    expect(canOpen(path, ["Werkbank.Admin"])).toBe(false);
+    expect(canOpen(path, ["Werkbank.Admin", "NetBird.Reader", "NetBird.Admin"])).toBe(true);
+    expect(canOpen("/bestand/netz/bereiche", ["Netz.Reader", "Netz.Admin"])).toBe(true);
   });
 });
 
