@@ -9870,7 +9870,7 @@ td > .budget-row-actions {
 .plan-new-form {
   position: absolute;
   z-index: 1;
-  width: 300px;
+  width: 320px;
   padding: var(--abstand-4);
   border: 1px solid var(--farbe-rand-stark);
   border-radius: 12px;
@@ -9921,6 +9921,17 @@ td > .budget-row-actions {
     flex: 0 0 min(21rem, 46%);
     border-top: 1px solid var(--farbe-rand);
     border-left: 0;
+    /* Platz für die festen Knöpfe, damit sie das Feld mit dem Fokus nicht verdecken */
+    scroll-padding-bottom: 5rem;
+  }
+
+  /* „Raum anlegen“ bleibt zu sehen, auch wenn die Felder nicht alle hineinpassen */
+  .plan-editor-side .plan-new-form .actions {
+    position: sticky;
+    bottom: calc(-1 * var(--abstand-4));
+    padding: var(--abstand-3) 0 var(--abstand-4);
+    margin-bottom: calc(-1 * var(--abstand-4));
+    background: var(--farbe-flaeche);
   }
 
   .plan-pad {

@@ -40,6 +40,31 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.375.0",
+    date: "2026-12-27",
+    summary: "Beim Einzeichnen eines Raums wählst du gleich, ob es ein Technikraum ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Zeichnest du unter „Standorte“ einen Raum ein, wählst du gleich „Raum“, „Serverraum“ oder „Etagenverteiler“. Bisher ging das erst danach am fertigen Raum.",
+        ],
+        images: [
+          {
+            file: "0.375.0-raumart-vorher.webp",
+            alt: "Neuer Raum im Grundriss, daneben das Formular mit Nummer und Nutzung",
+            label: "Vorher",
+          },
+          {
+            file: "0.375.0-raumart-nachher.webp",
+            alt: "Dasselbe Formular mit der Auswahl „Art des Raums“: Raum, Serverraum und Etagenverteiler, gewählt ist Serverraum",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.374.0",
     date: "2026-12-27",
     summary: "Geräte im Rack bekommen eine Rolle, zum Beispiel Core-Switch oder Backup-Server.",

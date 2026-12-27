@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.375.0] – 2026-12-27
+
+### Geändert
+
+- **IT-Bestand, Räume einzeichnen:** Die Art des Raums (Raum, Serverraum, Etagenverteiler) steht schon im Formular „Neuer Raum“ (`PlanEditor.tsx`), vorher nur danach am Raum. Am Handy bleibt „Raum anlegen“ zu sehen.
+
 ### Dokumentation
 
 - Sicherheitsnachweis: Funde zu „Dateien annehmen und senden“ (0.364.1) ausführlich beschrieben (`docs/security/asvs-l2.md`).
