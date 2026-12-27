@@ -699,7 +699,12 @@ function TrashTab({ notify }: { notify: Notify }) {
                               className="button button-secondary"
                               onClick={() =>
                                 restoreTrash(item.id).then(
-                                  done("Die Seite wurde wiederhergestellt."),
+                                  ({ rights_kept }) =>
+                                    done(
+                                      rights_kept
+                                        ? "Die Seite wurde wiederhergestellt. Sie steht jetzt ganz oben und behält ihre bisherigen Rechte als eigene Rechte."
+                                        : "Die Seite wurde wiederhergestellt.",
+                                    )(),
                                   failed("Konnte nicht wiederhergestellt werden."),
                                 )
                               }

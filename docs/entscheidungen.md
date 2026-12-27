@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 27.12.2026 | Änderungen der Live-Bearbeitung prüft ein eigener, kleiner Leser vor pycrdt (`modules/doku/yupdate.py`); große Dokumente übernimmt ein Thread mit größerem Stapelspeicher | Die Bibliothek begrenzt Tiefe und Umfang nicht selbst; ein eigener Prozess je Seite wäre deutlich mehr Aufwand |
 | 27.12.2026 | Dateien nur über `receive_file` annehmen (`core/uploads.py`), Bilder aus der Datenbank nur über `blob_response` senden (`core/blobs.py`) | Ein Ablauf für alle Module: Rechte vor und nach dem Lesen, feste Grenzen für Dauer und Speicher. Ein Test hält fest, dass kein Modul den Inhalt selbst liest |
 | 27.12.2026 | Doku-Seiten ziehen erst nach „Seiten ordnen“, selbst umgesetzt wie bei den Racks, kein Paket (`modules/doku/pageDrag.ts`) | Ein Zug gilt sofort für alle; ohne Einschalten verschöbe man beim Klicken im Menü leicht etwas aus Versehen |
 | 27.12.2026 | „Bisherige Rechte behalten“ kopiert die geltenden Rechte an die Seite, statt sich die alte Stelle zu merken (`modules/doku/moving.py`) | Rechte kommen weiter nur von der Seite selbst, einer Seite darüber oder dem Arbeitsbereich; spätere Änderungen an der alten Stelle wirken dann nicht mehr |

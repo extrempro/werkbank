@@ -333,7 +333,7 @@ describe("Doku: Verwaltung", () => {
           purge_at: "2026-12-20T10:00:00Z",
         },
       ],
-      [`POST /api/doku/admin/trash/${ID}/restore`]: { ok: true },
+      [`POST /api/doku/admin/trash/${ID}/restore`]: { ok: true, rights_kept: true },
     });
     render(<DokuAdminPage tab="papierkorb" />);
     const row = await screen.findByRole("row", { name: /Alt/ });
@@ -342,5 +342,6 @@ describe("Doku: Verwaltung", () => {
     await waitFor(() =>
       expect(calls.some((call) => call.url.endsWith(`/trash/${ID}/restore`))).toBe(true),
     );
+    expect(await screen.findByText(/behält ihre bisherigen Rechte/)).toBeInTheDocument();
   });
 });
