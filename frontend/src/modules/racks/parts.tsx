@@ -37,13 +37,9 @@ export function ownerOf(
   entry: { area: Ref | null; responsible: SubnetResponsible | null } | null,
   rights: Rights,
 ): Owner {
-  const only = rights.without_area ? undefined : rights.own_areas[0];
+  const [only, ...others] = rights.own_areas;
   return {
-    area: entry
-      ? String(entry.area?.id ?? "")
-      : only && rights.own_areas.length === 1
-        ? String(only.id)
-        : "",
+    area: entry ? String(entry.area?.id ?? "") : only && others.length === 0 ? String(only.id) : "",
     department: String(entry?.responsible?.department?.id ?? ""),
     former: entry?.responsible ?? null,
   };
@@ -77,9 +73,8 @@ export function OwnerFields({
       {rights.own_areas.length > 0 && (
         <ListChoice
           id="rack-bereich"
-          label={rights.without_area ? "Bereich (freiwillig)" : "Bereich"}
-          required={!rights.without_area}
-          none={rights.without_area ? "ohne Bereich" : undefined}
+          label="Bereich"
+          required
           error={problemFor(problems, "rack-bereich")}
           hint="Bestimmt, wer den Eintrag pflegen darf. Lesen dürfen ihn alle mit dem Recht „Racks & Kabel“."
           unit="Bereiche"

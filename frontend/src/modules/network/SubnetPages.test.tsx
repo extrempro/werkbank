@@ -258,6 +258,16 @@ describe("IP-Adressen", () => {
     expect(screen.getByText(/Du siehst alle Netze/)).toBeTruthy();
   });
 
+  it("öffnet die Liste mit dem Filter „Ohne Bereich“ aus der Adresse", async () => {
+    window.history.replaceState(null, "", "/?ansicht=ohne-bereich");
+    serve({ "GET /api/netz/netze": list });
+    render(<SubnetsPage />);
+    // Öffentliche Blöcke haben nie einen Bereich und zählen nicht
+    expect(await screen.findByText("1 von 3 Netze")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "10.0.1.0/24" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "10.0.0.0/29" })).toBeNull();
+  });
+
   it("verlangt beim Anlegen Netz, Name und Bereich", async () => {
     window.history.replaceState(null, "", "/?auswahl=neu");
     const calls = serve({

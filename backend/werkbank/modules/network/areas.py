@@ -6,6 +6,8 @@ Lesen darf jede Person mit dem Recht „Netz“ alles; Bereiche regeln nur das P
 - Eine Freigabe (Person oder Berechtigungsprofil) lässt ab `Netz.Reader` die Netze und Adressen
   dieses Bereichs pflegen. DNS und öffentliche IPs gehören nicht dazu.
 - Solange es keinen einzigen Bereich gibt, pflegt `Netz.Editor` alle Netze.
+- Ab dem ersten Bereich ist er Pflicht: Neues und Bearbeitetes gehört in einen Bereich. Ältere
+  Einträge ohne Bereich bleiben, bis jemand sie bearbeitet.
 
 Dieselben Bereiche und Freigaben gelten für Racks und Geräte darin, dort mit den Stufen des Rechts
 „Racks & Kabel“ (racks/common.py).
@@ -62,6 +64,12 @@ class NetAccess:
         if self.legacy:
             return self.editor
         return area_id is not None and area_id in self.own
+
+    def may_place(self, area_id: int | None) -> bool:
+        """Darf die Person einen Eintrag dort ablegen? Ohne Bereich nur, solange es keinen gibt."""
+        if area_id is None and not self.legacy:
+            return False
+        return self.may_edit(area_id)
 
     @property
     def any(self) -> bool:

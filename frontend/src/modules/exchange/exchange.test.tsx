@@ -73,6 +73,7 @@ const preview: ImportResult = {
   places: [],
   rooms: [],
   links: 0,
+  area_missing: 0,
 };
 
 describe("chosenRows", () => {
@@ -205,6 +206,23 @@ describe("ExchangePage", () => {
     expect(screen.queryByRole("button", { name: /übernehmen$/ })).toBeNull();
   });
 
+  it("verlangt den Bereich, wenn er Einträgen fehlt, und rechnet damit neu", async () => {
+    const area = { id: 2, name: "IT" };
+    answer = { ...data, own_areas: [...data.own_areas, area] };
+    found = { ...preview, area_missing: 30 };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    const { container } = render(<ExchangePage />);
+    await screen.findByRole("tab", { name: "Importieren" });
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File(["Name\nA"], "racks.csv")] } });
+    expect(await screen.findByText(/Bei 30 Einträgen fehlt der Bereich/)).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: "Keiner" })).toBeNull();
+    found = preview;
+    fireEvent.click(screen.getByRole("radio", { name: "IT" }));
+    await waitFor(() => expect(requests.at(-1)?.body).toMatchObject({ area_id: 2 }));
+    expect(screen.queryByText(/fehlt der Bereich/)).toBeNull();
+  });
+
   it("ordnet Orte aus NetBox den Räumen zu und rechnet damit neu", async () => {
     found = {
       files: [{ ...file, origin: "Racks", notes: ["1 Rack ausgelassen."], ignored: [] }],
@@ -214,6 +232,7 @@ describe("ExchangePage", () => {
         { key: "Standort A / Server", racks: 1, room_id: 5 },
       ],
       links: 0,
+      area_missing: 0,
       rooms: [
         { id: 4, name: "Gebäude A > Keller" },
         { id: 5, name: "Gebäude A > Server" },

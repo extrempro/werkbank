@@ -409,6 +409,33 @@ def test_mounting(world: World) -> None:
 
 
 @pytest.mark.db
+def test_area_is_required(world: World) -> None:
+    """Auch „Verwalten“ legt nichts ohne Bereich ab, sobald es einen gibt; Älteres bleibt stehen."""
+    world.login(ADMIN, "rack-admin")
+    assert world.send("get", "")["without_area"] is True
+    rack = world.rack()
+    device = world.device("ALT", place={"rack_id": rack, "unit": 1})
+    a, _ = world.areas()
+    world.login(ADMIN, "rack-admin")
+    for path in ("", "/geraete"):
+        assert world.send("get", path)["without_area"] is False
+    world.device("NEU", code=422)
+    room = world.send("get", "")["racks"][0]["room"]["id"]
+    changed = {"room_id": room, "name": "Neu", "units": 42}
+    world.send("post", "/rack", changed, 422)
+    world.send("put", f"/rack/{rack}", changed, 422)
+    world.send("put", f"/rack/{rack}", {**changed, "area_id": a})
+    body = {"name": "ALT", "kind": "server", "units": 1}
+    world.send("put", f"/geraete/{device}", body, 422)
+    # Umsetzen und Geräteinfos brauchen keinen Bereich
+    world.send("put", f"/geraete/{device}/platz", {"place": {"rack_id": rack, "unit": 5}})
+    move = {"ids": [device], "action": "bereich", "value": None}
+    world.send("post", "/geraete/bulk/preview", move, 422)
+    world.send("post", "/geraete/bulk/apply", {**move, "value": a})
+    world.send("put", f"/geraete/{device}", {**body, "area_id": a})
+
+
+@pytest.mark.db
 def test_areas(world: World) -> None:
     world.login(EDITOR)
     loose = world.device("OHNE")

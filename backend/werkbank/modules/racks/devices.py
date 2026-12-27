@@ -311,7 +311,7 @@ def list_devices(user: Reader, db: DbDep) -> DevicesOut:
         areas=refs(access.areas),
         own_areas=refs(access.choices()),
         departments=refs(labels.departments),
-        without_area=access.may_edit(None),
+        without_area=access.may_place(None),
         can_create=access.any,
         can_manage=access.admin,
     )
@@ -805,7 +805,7 @@ def update_device(
     request: Request, device_id: DbId, body: DeviceIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, access = own_device(db, user, device_id)
-    if body.area_id != row.area_id:
+    if body.area_id is None or body.area_id != row.area_id:
         check_area(db, access, body.area_id)
     check_department(db, body.department_id)
     before = device_values(db, row)

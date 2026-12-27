@@ -54,7 +54,11 @@ from werkbank.modules.racks.poe import PoeIn
 from werkbank.modules.racks.ports import PortGroupIn, Side, groups_of, set_groups
 
 NOTE = Column("Notiz")
-AREA = Column("Bereich", "Name des Bereichs, der den Eintrag pflegt")
+AREA = Column(
+    "Bereich",
+    "Name des Bereichs, der den Eintrag pflegt; leer: bleibt, neue nach der Auswahl beim Import",
+    keep_empty=True,
+)
 READERS = tuple(RACK_ROLES)
 PORT_TEXT = {"kupfer": "Kupfer", "lwl": "LWL", "strom": "Strom"}
 ROOM_SEPARATOR = " > "
@@ -515,7 +519,8 @@ class Devices(RackTable):
             item.values.setdefault(STACK_MASTER, "nein")
 
     def prepare(self, ctx: Context, item: Item) -> None:
-        default_area(ctx, access_for(ctx), item)
+        if item.id is None:
+            default_area(ctx, access_for(ctx), item)
         self._prepare_stack(item)
         if self._rack(ctx, item) is None:
             if item.values.get("Raum") and "Rack" in item.values:
@@ -524,6 +529,8 @@ class Devices(RackTable):
         elif not merged(item).get("Unterste HE"):
             raise RowError("Beim Rack fehlt die unterste Höheneinheit.")
         if item.id is not None:
+            # Erst jetzt steht fest, ob sich an dem Gerät etwas ändert
+            default_area(ctx, access_for(ctx), item)
             return
         model_id = ctx.find(MODELS, item.values.get("Modell", "").lower())
         if model_id is None:
