@@ -1966,7 +1966,7 @@ export const AREAS: readonly Area[] = [
                   "Rechts siehst du alle Angaben zum gewählten Peer: DNS-Name, Anmeldung bis, Land der Verbindung, ob er ein Routing-Peer ist, Gruppen und an welchen der letzten 7 Tage er verbunden war.",
                   "Mit Zugriff auf den IT-Bestand steht dort ein Gerät mit gleichem Hostnamen. Das ist nur ein Hinweis, keine feste Zuordnung.",
                   "„In NetBird öffnen“ führt zum Gerät in NetBird.",
-                  "Die Liste ist personenbezogen. Sie sieht nur, wer unter Berechtigungen „NetBird: Nutzen“ hat; den Excel-Export gibt es nur für die Admin-Gruppe.",
+                  "Die Liste ist personenbezogen. Sie sieht nur, wer unter Berechtigungen „NetBird: Nutzen“ hat; den Excel-Export gibt es nur für Mitglieder der Admin-Gruppe, die in NetBird alle Peers sehen.",
                 ],
               },
             ],
@@ -2069,7 +2069,7 @@ export const AREAS: readonly Area[] = [
                   "Zu einem Bereich gehören auch die Netze, deren Routing-Peer im Bereich liegt, die Dienste mit einem Ziel im Bereich und die Richtlinien, deren Quelle oder Ziel eine Gruppe des Bereichs ist. Bei solchen Richtlinien siehst du den Namen der Gruppe auf der anderen Seite.",
                   "„Lesen“ zeigt alles im Bereich. „Bestätigen“ erlaubt zusätzlich, Änderungen an Gruppen und Policies des Bereichs zu bestätigen; nur du bekommst dann die Meldungen dazu.",
                   "Mit „Andere Bereiche einsehen“ stehen in der Auswahl auch die Bereiche der anderen Teams, nur lesend. Peers siehst du dort nur mit Namen, ohne Person und Verlauf.",
-                  "Server-Komponenten, Setup-Keys, der Verlauf der verbundenen Peers und „Jetzt abrufen“ gehören keinem Bereich. Sie sieht nur die Stufe „Verwalten“.",
+                  "Server-Komponenten, Setup-Keys, der Verlauf der verbundenen Peers und „Jetzt abrufen“ gehören keinem Bereich. Sie sieht nur, wer in NetBird alles sieht: mit der Stufe „Verwalten“ oder mit einer Freigabe für „Alle Gruppen“, und solange es keine Bereiche gibt, alle mit „Nutzen“. „Jetzt abrufen“ braucht dazu die Admin-Gruppe.",
                 ],
               },
               {
@@ -2111,7 +2111,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Jetzt abrufen“ und den Excel-Export gibt es nur für Mitglieder der Admin-Gruppe, die in NetBird alle Peers sehen. Lässt sich NetBird dreimal hintereinander nicht abrufen, meldet die Glocke das den Admins. Neue Hinweise meldet die Glocke allen mit „NetBird: Nutzen“, den Ablauf der Anmeldung nur, wenn du ihn eingeschaltet hast; trifft ein Hinweis nicht mehr zu, gilt seine Meldung als gelesen.",
+                text: "„Jetzt abrufen“ und den Excel-Export gibt es nur für Mitglieder der Admin-Gruppe, die in NetBird alle Peers sehen. Lässt sich NetBird dreimal hintereinander nicht abrufen, meldet die Glocke das den Admins. Neue Hinweise meldet die Glocke allen, die den betroffenen Bereich sehen, solange es keine Bereiche gibt allen mit „NetBird: Nutzen“, den Ablauf der Anmeldung nur, wenn du ihn eingeschaltet hast; trifft ein Hinweis nicht mehr zu, gilt seine Meldung als gelesen.",
               },
             ],
             links: [{ to: "/verwaltung/netbird", label: "Zur Verwaltung › NetBird" }],

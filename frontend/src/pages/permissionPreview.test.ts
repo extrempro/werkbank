@@ -76,10 +76,14 @@ describe("Vorschau: Menü", () => {
 describe("Hinweis an der Stufe", () => {
   it("nennt die Grenze nur bei Stufen, die für einen Teil gelten", () => {
     expect(limitOf("netbird", 1)).toEqual({
-      limit: "Sieht nur freigegebene Bereiche",
+      limit: "Sieht nur freigegebene Bereiche, sobald es Bereiche gibt",
       page: { path: "/monitoring/netbird/bereiche", label: "NetBird › Bereiche" },
     });
-    expect(limitOf("racks", 2)?.limit).toBe("Ändert nur in freigegebenen Bereichen");
+    // „Pflegen“ gilt ohne Bereiche für alles, „Lesen“ ändert dann gar nichts
+    expect(limitOf("racks", 1)?.limit).toBe("Ändert nur in freigegebenen Bereichen");
+    expect(limitOf("racks", 2)?.limit).toBe(
+      "Ändert nur in freigegebenen Bereichen, sobald es Bereiche gibt",
+    );
     // „Kein Zugriff“, „Verwalten“ und Bereiche ohne Unterteilung
     expect(limitOf("netbird", 0)).toBeNull();
     expect(limitOf("netbird", 2)).toBeNull();

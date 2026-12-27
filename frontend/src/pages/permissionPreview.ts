@@ -66,6 +66,8 @@ interface Extra {
   without: string;
   /** Worauf die Stufe begrenzt ist, in einem Satz (Hinweis an der Stufe) */
   limit: string;
+  /** Stufen, die ohne angelegte Bereiche für alles gelten; die Grenze greift erst danach */
+  openWithoutAreas?: readonly number[];
   /** Seite, auf der die Freigabe vergeben wird */
   page: { path: string; label: string };
 }
@@ -101,6 +103,7 @@ const EXTRAS: Record<string, Extra> = {
     where: "Zabbix › Bereiche, je Profil oder Person",
     without: "Ohne sie bleibt Zabbix leer.",
     limit: "Sieht nur freigegebene Bereiche",
+    openWithoutAreas: [1],
     page: { path: MONITORING_ZABBIX_AREAS_PATH, label: "Zabbix › Bereiche" },
   },
   netbird: {
@@ -109,6 +112,7 @@ const EXTRAS: Record<string, Extra> = {
     where: "NetBird › Bereiche, je Profil oder Person",
     without: "Ohne sie bleibt NetBird leer.",
     limit: "Sieht nur freigegebene Bereiche",
+    openWithoutAreas: [1],
     page: { path: MONITORING_NETBIRD_AREAS_PATH, label: "NetBird › Bereiche" },
   },
   netz: {
@@ -117,6 +121,7 @@ const EXTRAS: Record<string, Extra> = {
     where: "IT-Bestand › Verwaltung › Pflegebereiche, je Profil oder Person",
     without: "Ohne sie sind interne Netze nur zu lesen.",
     limit: "Ändert interne Netze nur in freigegebenen Bereichen",
+    openWithoutAreas: [2],
     page: { path: NETZ_AREAS_PATH, label: "IT-Bestand › Pflegebereiche" },
   },
   racks: {
@@ -125,6 +130,7 @@ const EXTRAS: Record<string, Extra> = {
     where: "IT-Bestand › Verwaltung › Pflegebereiche, je Profil oder Person",
     without: "Ohne sie sind Racks und Geräte nur zu lesen.",
     limit: "Ändert nur in freigegebenen Bereichen",
+    openWithoutAreas: [2],
     page: { path: NETZ_AREAS_PATH, label: "IT-Bestand › Pflegebereiche" },
   },
 };
@@ -236,7 +242,11 @@ export function extraFor(key: string, levels: Levels, subject: PreviewSubject): 
 /** Worauf eine Stufe begrenzt ist und wo die Freigabe vergeben wird; null: ohne Grenze. */
 export function limitOf(key: string, level: number): Pick<Extra, "limit" | "page"> | null {
   const extra = EXTRAS[key];
-  return extra?.levels.includes(level) ? { limit: extra.limit, page: extra.page } : null;
+  if (!extra?.levels.includes(level)) {
+    return null;
+  }
+  const later = extra.openWithoutAreas?.includes(level) ? ", sobald es Bereiche gibt" : "";
+  return { limit: extra.limit + later, page: extra.page };
 }
 
 /** Darf jemand mit diesen Rollen die Seite öffnen? Fragt dasselbe Menü wie die Anwendung. */

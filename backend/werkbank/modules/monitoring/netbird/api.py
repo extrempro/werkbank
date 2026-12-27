@@ -59,7 +59,8 @@ def _admin(db: DbDep, user: CurrentUser) -> None:
         allowed = scope.everything
     if not allowed:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Nur für die Admin-Gruppe."
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Nur für Mitglieder der Admin-Gruppe, die in NetBird alle Peers sehen.",
         )
 
 
