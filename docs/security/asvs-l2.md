@@ -757,9 +757,9 @@ Geändert: neuer Endpunkt `GET /api/racks/standorte`; `GET /api/racks/etage/{id}
 
 | # | Fund | Schwere | Stand |
 |---|---|---|---|
-| P439 | Stand die Nutzung ohne klares Trennzeichen im Namen eines Raums („2.16 Lager“), sahen Rollen mit „Racks & Kabel“ allein den ganzen Namen (V8.2, V15.3). | mittel | ✅ vor dem Merge behoben: Nur eine erkannte Nummer geht hinaus, sonst „Raum ohne Nummer“ (`racks/plans.py`, `open_name`); Test mit allen gemeldeten Schreibweisen |
-| P440 | Das Bild geht mit seinen Metadaten (z. B. Autor, Ort) hinaus, jetzt an mehr Personen (V14.2, nur Stufe 3). | Info | Bewusst so: Das Bild ist für diese Rollen ganz freigegeben; Hochladen darf nur `Bestand.Editor` |
-| P441 | Der neue Baum rechnete Belegung und Personen aller Räume mit und verwarf sie (V15.2). | Info | ✅ eigene Abfragen ohne Bestand |
+| P445 | Stand die Nutzung ohne klares Trennzeichen im Namen eines Raums („2.16 Lager“), sahen Rollen mit „Racks & Kabel“ allein den ganzen Namen (V8.2, V15.3). | mittel | ✅ vor dem Merge behoben: Nur eine erkannte Nummer geht hinaus, sonst „Raum ohne Nummer“ (`racks/plans.py`, `open_name`); Test mit allen gemeldeten Schreibweisen |
+| P446 | Das Bild geht mit seinen Metadaten (z. B. Autor, Ort) hinaus, jetzt an mehr Personen (V14.2, nur Stufe 3). | Info | Bewusst so: Das Bild ist für diese Rollen ganz freigegeben; Hochladen darf nur `Bestand.Editor` |
+| P447 | Der neue Baum rechnete Belegung und Personen aller Räume mit und verwarf sie (V15.2). | Info | ✅ eigene Abfragen ohne Bestand |
 
 **Ohne Fund geprüft:** Rechte beim Lesen und an 17 schreibenden Anfragen (401/403), Antworten ohne Felder aus dem Bestand, Suche und Anheften, CSRF mit fünf falschen Herkünften, HTML in Namen und Beschreibungen im Grundriss (auch bei Räumen mit Ecken), Header des Bilds, unsinnige Kennungen ohne 500, Rücksprungziel `von` ohne offene Weiterleitung, rund 3000 Räume mit meist 100 ms. **Nicht geprüft:** Verhalten hinter dem Reverse Proxy, gleichzeitiges Ersetzen des Bilds, Screenreader.
 
