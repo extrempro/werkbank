@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.358.0] – 2026-12-27
+
+### Geändert
+
+- **IT-Bestand, Menü neu aufgeteilt:** „Geräte & Software“, „Ausgabe & Verleih“, „Stellen & Orte“, „Netz“, „Racks & Kabel“ und „Verwaltung“. In „Verwaltung“ stehen jetzt auch „Pflegebereiche“ (vorher Netz › Bereiche), „Rack-Modelle“ (vorher Racks › Modelle) und „Import und Export“ (vorher Daten). Adressen und Rechte bleiben gleich.
+
+### Behoben
+
+- Seiten, die der Server nicht kannte, ließen sich nicht anheften und fehlten in „Zuletzt besucht“: Strecken, Import und Export, Ausgabe, Rückgabe, Abgleich Personalliste, Meine Erfolge, Datensicherung und Rückmeldungen. Ein Test gleicht das Menü jetzt mit der Liste in `core/navigation.py` ab.
+
 ## [0.356.1] – 2026-12-27
 
 ### Behoben
