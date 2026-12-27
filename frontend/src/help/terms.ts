@@ -543,6 +543,11 @@ export const HELP = {
     text: "Alle Stationen vom einen Ende bis zum anderen, auch durch Patchfelder und Strecken in andere Räume. An einem Switch oder Server endet der Weg.",
     topic: ["it-bestand", "rack-kabel"],
   },
+  "racks.kabelverlauf": {
+    term: "Kabel in der Zeichnung",
+    text: "Wie die Kabel im Rack wirklich liegen, weiß die Werkbank nicht, der Verlauf ist nur schematisch. Verlässlich sind die beiden Enden.",
+    topic: ["it-bestand", "rack-kabel"],
+  },
   "racks.strecke": {
     term: "Strecke",
     text: "Fest verlegte Leitung zwischen zwei Patchfeldern, meist in verschiedenen Räumen. Du trägst sie einmal ein, danach steckst du nur noch vorn am Patchfeld.",

@@ -598,6 +598,50 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   await expect(way.getByText(new RegExp(`bis switch1-${tag}`))).toBeVisible();
   await expect(way).toBeInViewport();
 
+  // Raumansicht mit Kabeln: derselbe Weg gezeichnet, das Ziel-Rack hinter dem Trenner
+  const { id: firstRoom } = drawn.find((entry) => entry.name === rooms[0])!;
+  await page.goto(`/bestand/racks/raum/${firstRoom}`);
+  await page.getByRole("button", { name: "Kabel", exact: true }).click();
+  const drawing = page.getByRole("img", { name: /Racks nebeneinander/ });
+  await expect(drawing).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page
+    .getByRole("combobox", { name: "Gerät" })
+    .selectOption({ label: `switch0-${tag}` });
+  await expect(page.getByText(/^1 von \d+ Anschlüssen belegt/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page
+    .getByRole("button", { name: new RegExp(`feld0-${tag}, Anschluss 1`) })
+    .click();
+  const cables = page.getByRole("region", { name: "Kabel im Raum" });
+  await expect(
+    cables.getByText(new RegExp(`bis switch1-${tag}`)),
+  ).toBeVisible();
+  await expect(
+    drawing.getByText(new RegExp(`Rack R1 ${tag}`)),
+  ).toBeInViewport();
+  await expect(drawing.locator("[data-weg]")).toHaveCount(3);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.keyboard.press("Escape");
+  await expect(drawing.locator("[data-weg]")).toHaveCount(0);
+  if (testInfo.project.name === "desktop") {
+    // Mit der Maus: Der Anschluss leuchtet beim Darüberfahren und bleibt nach dem Klick gewählt
+    const port = drawing.locator(".cable-port[data-belegt]").first();
+    await port.scrollIntoViewIfNeeded();
+    const box = (await port.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(drawing.locator("[data-weg]")).not.toHaveCount(0);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page).toHaveURL(/anschluss=\d+/);
+  }
+  await page.goto(`/bestand/racks/geraete/${devices.switch0}`);
+  await page
+    .getByRole("button", { name: /verbunden mit .*, Weg zeigen$/ })
+    .click();
+
   // Belegung der Strecke
   await way.getByRole("link", { name: `S ${tag}` }).click();
   await expect(

@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- **Racks, Raumansicht mit Kabeln:** „Darstellung: Kabel“ auf der Seite eines Raums zeigt die Racks nebeneinander mit allen Kabeln (`GET /api/racks/raum/{id}/kabel`, `racks/cable_view.py`, `CableView.tsx`, `cableLayout.ts`). Anschluss, Kabel oder Gerät wählen hebt den Weg hervor; führt er in einen anderen Raum, steht hinter einem Trenner das Rack dort.
+
 ## [0.372.0] – 2026-12-27
 
 ### Geändert
