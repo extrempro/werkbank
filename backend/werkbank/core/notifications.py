@@ -59,6 +59,7 @@ class KindInfo:
 
 
 ALL_ROLES: tuple[str, ...] = tuple(role.value for role in Role)
+TICKET_ROLES: tuple[str, ...] = (Role.TICKETS_USER, Role.TICKETS_MANAGER)
 
 KINDS: dict[str, KindInfo] = {
     "config.aenderung_kritisch": KindInfo(
@@ -225,28 +226,32 @@ KINDS: dict[str, KindInfo] = {
         "Token für Zabbix läuft ab oder die Rolle des Dienstkontos erlaubt zu viel",
         (Role.WERKBANK_ADMIN,),
     ),
-    # Tickets: Empfänger sind einzelne Personen (Rollen je Bereich liegen nicht in Entra);
-    # deshalb hier alle App-Rollen, die Auswahl trifft das Ereignis über user_ids.
+    # Tickets: Die Stufe genügt hier; welche Personen aus dem Bereich gemeint sind, trifft
+    # das Ereignis über user_ids.
     "tickets.neu": KindInfo(
-        "Tickets", "Neues, noch nicht zugewiesenes Ticket in deinem Bereich", ALL_ROLES
+        "Tickets", "Neues, noch nicht zugewiesenes Ticket in deinem Bereich", TICKET_ROLES
     ),
     "tickets.verschoben": KindInfo(
-        "Tickets", "Ticket aus einem anderen Bereich in deinen Bereich verschoben", ALL_ROLES
+        "Tickets", "Ticket aus einem anderen Bereich in deinen Bereich verschoben", TICKET_ROLES
     ),
     "tickets.zugewiesen": KindInfo(
-        "Tickets", "Ein Ticket wurde dir zugewiesen oder übergeben", ALL_ROLES
+        "Tickets", "Ein Ticket wurde dir zugewiesen oder übergeben", TICKET_ROLES
     ),
-    "tickets.antwort": KindInfo("Tickets", "Antwort des Melders auf dein Ticket", ALL_ROLES),
-    "tickets.erinnerung": KindInfo("Tickets", "Erinnerung zu deinem Ticket ist fällig", ALL_ROLES),
-    "tickets.frist_bald": KindInfo("Tickets", "Frist deines Tickets ist bald erreicht", ALL_ROLES),
+    "tickets.antwort": KindInfo("Tickets", "Antwort des Melders auf dein Ticket", TICKET_ROLES),
+    "tickets.erinnerung": KindInfo(
+        "Tickets", "Erinnerung zu deinem Ticket ist fällig", TICKET_ROLES
+    ),
+    "tickets.frist_bald": KindInfo(
+        "Tickets", "Frist deines Tickets ist bald erreicht", TICKET_ROLES
+    ),
     "tickets.frist_ueberschritten": KindInfo(
-        "Tickets", "Frist eines Tickets überschritten (Bereichsverwaltung)", ALL_ROLES
+        "Tickets", "Frist eines Tickets überschritten (Bereichsverwaltung)", TICKET_ROLES
     ),
     "tickets.pruefen": KindInfo(
-        "Tickets", "Neue Mail unter „Zu prüfen“ (Bereichsverwaltung)", ALL_ROLES
+        "Tickets", "Neue Mail unter „Zu prüfen“ (Bereichsverwaltung)", TICKET_ROLES
     ),
     "tickets.ausnahme": KindInfo(
-        "Tickets", "Ausnahme von der Aufbewahrung endet bald (Bereichsverwaltung)", ALL_ROLES
+        "Tickets", "Ausnahme von der Aufbewahrung endet bald (Bereichsverwaltung)", TICKET_ROLES
     ),
     "doku.erwaehnung": KindInfo(
         "Dokumentation",

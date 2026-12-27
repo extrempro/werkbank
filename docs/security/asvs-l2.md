@@ -751,6 +751,19 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.360.1: Tickets nur mit Stufe)
+
+Geändert: Die Rolle im Ticket-Bereich zählt nur zusammen mit einer Stufe für Tickets aus Verwaltung › Berechtigungen (E6). Berührte sicherheitskritische Pfade: `backend/werkbank/modules/tickets/access.py`, dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P382 | Eine zuständige Person ohne Stufe bekam weiter Meldungen zu ihren Tickets (nur Nummer und Art) (V8.2). | niedrig | ✅ vor dem Merge behoben, auch für ältere Einträge in der Glocke; `test_locked_assignee_leaves_ticket_to_the_area` |
+| P383 | Tickets einer Person ohne Stufe blieben unbemerkt liegen, mit „Bearbeiten“ ließen sie sich nicht übernehmen (V2.3). | mittel | ✅ vor dem Merge behoben: Meldungen an den Bereich, Übernahme möglich; derselbe Test |
+| P384 | Die Bereichsverwaltung sieht in den Einstellungen, ob einer Person mit Rolle im Bereich die Stufe fehlt. | Hinweis | akzeptiert: nur „fehlt“ oder „vorhanden“, Vergabe nur mit frischer Anmeldung und im Protokoll |
+| P385 | Wer sich noch nie angemeldet hat, fehlt in der Auswahl und bei „reihum“. | Hinweis | akzeptiert: ohne Stufe kein Zugriff; die Einstellungen nennen es |
+
+**Ohne Fund geprüft:** offene Sitzungen nach dem Entzug (Rolle über Person oder Gruppe, Bearbeiten, Bereichsverwaltung, Verwalten): Liste, Suche, Detail, Ändern, Anhänge, Erfolge, Export, Einstellungen, Mehrfachaktion auch im Hintergrund; Rechte selbst zurückgeben; Aufgaben, globale Suche und Verweise der Dokumentation; Zurückgeben der Stufe wirkt sofort; Schreibweise der Objekt-Kennung. **Nicht geprüft:** echte Verbindung zu Entra, tatsächlicher Versand von Mail, Teams und Push. Die Korrekturen sind mit eigenen Tests geprüft, nicht noch einmal vom Prüfer.
+
 ## Nachprüfung vom 27.12.2026 (0.360.0: Vorschau der Berechtigungen)
 
 Neu: drei lesende Endpunkte für die Freigaben eines Profils oder einer Person (`core/permission_grants.py`) und die Rollen je Stufe in der Übersicht. Berührte sicherheitskritische Pfade: `backend/werkbank/core/permissions_api.py` (Endpunkte, Grenzen für Nummern von Profilen), `backend/werkbank/core/permissions.py` (nur Texte, keine neue Rolle), dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz.

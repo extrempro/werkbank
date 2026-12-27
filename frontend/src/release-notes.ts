@@ -49,6 +49,7 @@ export const RELEASES: readonly Release[] = [
         entries: [
           "Für Tickets brauchst du beides: mindestens die Stufe „Nutzen“ in den Berechtigungen und eine Rolle im Ticket-Bereich. Bisher reichte die Rolle im Bereich.",
           "In den Einstellungen der Tickets steht bei den Rollen, wem die Stufe noch fehlt. Wer keine Stufe hat, bekommt auch keine Tickets zugewiesen.",
+          "Gehört ein Ticket jemandem ohne Stufe, meldet die Glocke es dem ganzen Bereich, und jede Person mit „Bearbeiten“ darf es übernehmen.",
         ],
       },
     ],

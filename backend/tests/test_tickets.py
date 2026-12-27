@@ -32,6 +32,7 @@ from werkbank.modules.tickets.models import (
     TicketRetention,
     TicketRetentionRun,
 )
+from werkbank.modules.tickets.notifications import tickets_notifications
 from werkbank.modules.tickets.service import next_round_robin
 
 ORIGIN = "https://testserver"
@@ -244,6 +245,47 @@ def test_people_without_level_get_no_tickets(db: Session, areas: dict[str, int])
     it = next(a for a in ina.get(SETTINGS).json()["areas"] if a["id"] == areas["it"])
     missing = {g["name"]: g["without_level"] for g in it["grants"]}
     assert missing == {"Ina Beispiel": 0, "IT-Team": 1}
+
+
+def test_locked_assignee_leaves_ticket_to_the_area(db: Session, areas: dict[str, int]) -> None:
+    """Ohne Stufe keine Meldungen mehr; sie gehen an den Bereich, und der darf übernehmen."""
+    max_, olga = client_for("Max Muster"), client_for("Olga Ober")
+    client_for("Ina Beispiel")
+    ticket = new_ticket(max_, areas["it"], assign_to_me=True)
+    now = now_utc()
+    db.execute(update(Ticket).values(reminder_fired_at=now, assigned_at=now, assigned_by_oid="x"))
+    row = db.scalars(select(Ticket)).one()
+    db.add(TicketEntry(ticket_id=row.id, kind="inbound", body="Und?", author_name="M. Muster"))
+    db.commit()
+    names = {u.id: u.display_name for u in db.scalars(select(User))}
+
+    def recipients() -> dict[str, set[str]]:
+        found = tickets_notifications(db, Settings(), now_utc())
+        return {e.kind: {names[uid] for uid in e.user_ids or ()} for e in found}
+
+    mine = recipients()
+    assert mine["tickets.zugewiesen"] == mine["tickets.erinnerung"] == {"Max Muster"}
+    assert mine["tickets.antwort"] == {"Max Muster"}
+    number = ticket["number"]
+    body = {
+        "expected_status": row.status,
+        "expected_assignee_oid": oid_of("Max Muster"),
+        "change_assignee": True,
+        "assignee_oid": oid_of("Olga Ober"),
+    }
+    bulk = {"numbers": [number], "field": "assignee", "value": "ich"}
+    assert olga.patch(f"{BASE}/{number}", json=body).status_code == 403
+    assert olga.get(f"{BASE}/{number}").json()["permissions"]["assign_any"] is False
+    assert olga.post(f"{BASE}/bulk/preview", json=bulk).json()["blocked"]
+
+    set_level(db, "Max Muster", ["Tools.User"])
+    now_area = recipients()
+    assert "tickets.zugewiesen" not in now_area
+    assert now_area["tickets.erinnerung"] == {"Olga Ober", "Ina Beispiel"}
+    assert now_area["tickets.antwort"] == {"Olga Ober", "Ina Beispiel"}
+    assert olga.get(f"{BASE}/{number}").json()["permissions"]["assign_any"] is True
+    assert not olga.post(f"{BASE}/bulk/preview", json=bulk).json()["blocked"]
+    assert olga.patch(f"{BASE}/{number}", json=body).status_code == 200
 
 
 def test_no_read_only_role(areas: dict[str, int]) -> None:

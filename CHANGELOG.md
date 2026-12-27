@@ -12,6 +12,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Geändert
 
+- Ist die zuständige Person ohne Stufe, gehen Erinnerung, Frist und Antwort des Melders an den Bereich, und wer dort bearbeitet, darf das Ticket übernehmen.
 - Tickets › Einstellungen › Rollen: Hinweis bei Personen und Gruppen, denen die Stufe fehlt (`without_level`).
 
 ## [0.360.0] – 2026-12-27

@@ -29,6 +29,7 @@ from werkbank.modules.tickets.access import (
     TicketAccess,
     area_people,
     forbidden,
+    has_level,
     not_found,
 )
 from werkbank.modules.tickets.files import file_path
@@ -467,7 +468,8 @@ def _detail(db: Session, settings: Settings, access: TicketAccess, ticket: Ticke
         permissions=PermissionsOut(
             edit=can_edit,
             note=access.can_read(ticket.area_id) and ticket.anonymized_at is None,
-            assign_any=access.is_area_admin(ticket.area_id),
+            assign_any=access.is_area_admin(ticket.area_id)
+            or (ticket.assignee_oid is not None and not has_level(db, ticket.assignee_oid)),
             move=can_edit,
         ),
         assignees=assignees,
@@ -1010,7 +1012,8 @@ def _check_handover(db: Session, access: TicketAccess, ticket: Ticket, new_oid: 
 
     - Bereichsverwaltung: jede Änderung.
     - Bearbeiten: ein freies Ticket sich selbst oder einer anderen Person des Bereichs zuweisen;
-      ein eigenes Ticket übergeben oder freigeben (seit 0.196).
+      ein eigenes Ticket übergeben oder freigeben (seit 0.196). Darf die zuständige Person keine
+      Tickets mehr öffnen (keine Stufe), gilt das Ticket dafür als frei.
     Neue zuständige Person muss im Bereich bearbeiten dürfen.
     """
     if new_oid is not None:
@@ -1024,7 +1027,7 @@ def _check_handover(db: Session, access: TicketAccess, ticket: Ticket, new_oid: 
         return
     if ticket.assignee_oid is None:
         return
-    if ticket.assignee_oid == access.oid:
+    if ticket.assignee_oid == access.oid or not has_level(db, ticket.assignee_oid):
         return
     raise forbidden("Übergeben darf nur die zuständige Person oder die Bereichsverwaltung.")
 
