@@ -187,6 +187,7 @@ const detail: DeviceDetail = {
           poe_standard: "at",
           connected: "SW-1, SFP 1",
           run: null,
+          access_point: "",
         },
         {
           id: 52,
@@ -197,6 +198,7 @@ const detail: DeviceDetail = {
           poe_standard: "",
           connected: "",
           run: null,
+          access_point: "",
         },
       ],
     },
@@ -229,6 +231,7 @@ const way: Way = {
       place: "Rack A1, HE 2",
       room,
       via: null,
+      access_point: null,
     },
   ],
   open_ends: [],
@@ -375,6 +378,7 @@ describe("Plätze im Rack", () => {
       poe_standard,
       connected: "",
       run: null,
+      access_point: "",
     });
     expect(numbersText([1, 2, 3, 5, 7, 8])).toBe("1-3, 5, 7-8");
     expect(

@@ -218,6 +218,8 @@ export interface Port {
   connected: string;
   /** Strecke, die hinten aufgelegt ist */
   run: { id: number; name: string; no: number } | null;
+  /** Access Point, der hier angeschlossen ist; leer: keiner */
+  access_point: string;
 }
 
 /** Verbindung zur Station davor: gestecktes Kabel oder Nummer einer Strecke */
@@ -242,6 +244,8 @@ export interface WayStop {
   place: string;
   room: TechRoom | null;
   via: WayVia | null;
+  /** Access Point an diesem Anschluss am Patchfeld */
+  access_point: { id: number; name: string; floor_id: number } | null;
 }
 
 export interface Way {

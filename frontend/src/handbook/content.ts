@@ -1855,7 +1855,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Lege auf jeder FortiGate einen REST-API-Benutzer mit einem Nur-Lese-Profil an. Trag unter Trusted Hosts die Adresse des Servers der Werkbank ein und erzeuge ein API-Token.",
+                  "Lege auf jeder FortiGate einen REST-API-Benutzer mit einem Nur-Lese-Profil an. Für die Access Points braucht es auch das Leserecht für „WiFi & Switch“. Trag unter Trusted Hosts die Adresse des Servers der Werkbank ein und erzeuge ein API-Token.",
                   "Öffne Verwaltung › FortiGate und wähle „Gerät hinzufügen“. Trag Name, die https-Adresse der Verwaltung (bei HA die Adresse des Clusters) und das Token ein.",
                   "Wähle „Verbindung prüfen“. Stammt das Zertifikat aus einer eigenen Zertifizierungsstelle, füge deren CA-Zertifikat unten im PEM-Format ein. Nutzt das Gerät sein eigenes (selbst signiertes) Zertifikat, wähle stattdessen „Zertifikat prüfen“ (siehe unten).",
                   "Leg Abrufabstand und Aufbewahrung fest und speichere. Den Bereich sieht nur, wem du unter Berechtigungen „FortiGate: Lesen“ oder „Bearbeiten“ gibst, auch in der Admin-Gruppe.",
@@ -3671,6 +3671,44 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "hint",
                 text: "Nutzung der Büros, Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf. Hat ein Raum keine Nummer, steht dort „Raum ohne Nummer“. Räume einzeichnen und kennzeichnen darf, wer ihn bearbeitet. Fehlt ein Raum oder stimmt etwas nicht, gib der IT Bescheid.",
+              },
+            ],
+            links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
+          },
+          {
+            id: "access-points",
+            title: "Access Points auf dem Grundriss",
+            blocks: [
+              {
+                kind: "text",
+                text: "Access Points zeichnest du unter „Standorte“ frei auf dem Grundriss ein, auch auf dem Flur. Ein Platz ist die Stelle mit Name, Bereich und Anschluss. Das Gerät darauf erkennt die Werkbank an der Seriennummer. Es kann wechseln, der Platz bleibt.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne die Etage und tippe auf „Access Point setzen“. Der Knopf erscheint, wenn du „Racks & Kabel“ bearbeiten darfst.",
+                  "Tippe auf die Stelle im Grundriss oder auf „In die Mitte setzen“. Mit „+“, zwei Fingern oder Strg und Mausrad vergrößerst du ihn vorher.",
+                  "Wähl das Gerät aus der FortiGate, trag es von Hand ein oder lass den Platz erst einmal leer.",
+                  "Prüf Name und Bereich. Wähl auf Wunsch das Patchfeld und den Anschluss, dann zeigt die Werkbank den Weg bis zum Switch.",
+                  "„Eintragen und nächsten setzen“ bleibt beim Setzen, „Setzen beenden“ hört auf.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Ohne Grundriss trägst du den Access Point mit „Access Point eintragen“ auf der Etage ein. Kommt später ein Grundriss dazu, zeichnest du ihn mit „Einzeichnen“ nach.",
+                  "Verschieben geht nur über „Verschieben“: Symbol ziehen, neue Stelle antippen oder die Pfeile nutzen, dann „Hier lassen“.",
+                  "„Gerät tauschen“ setzt ein neues Gerät ein oder wechselt die Geräte zweier Plätze. Name, Lage, Anschluss und Verlauf bleiben am Platz.",
+                  "„Gerät herausnehmen“ lässt den Platz leer. „Platz löschen“ entfernt ihn samt Verlauf und gibt den Anschluss am Patchfeld frei.",
+                  "Das Zeichen am Symbol zeigt den Stand laut FortiGate: grüner Punkt online, „!“ offline, „?“ fehlt in der FortiGate, „–“ Status unbekannt. Von Hand eingetragene haben kein Zeichen.",
+                  "Von selbst verschwindet kein Platz. Klappt ein Abruf nicht, wird nur der Status unbekannt.",
+                  "Ändern darf einen Access Point, wer „Racks & Kabel“ bearbeiten darf und seinen Bereich pflegt. Alle anderen sehen ihn nur.",
+                  "Das Kürzel für neue Namen steht in den Stammdaten unter „Nummernkreise“.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "„Noch nicht eingezeichnet“ mit den Geräten aus der FortiGate sieht nur die IT, ebenso die Notiz am Platz. Fehlt die Liste, darf der API-Benutzer der FortiGate vielleicht noch kein WLAN lesen.",
               },
             ],
             links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],

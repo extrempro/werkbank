@@ -49,6 +49,7 @@ from werkbank.modules.racks.models import (
     RackStack,
 )
 from werkbank.modules.racks.places import in_the_way, top_units, used_units
+from werkbank.modules.racks.plan_models import PlanDevice, PlanPlace, PlanPlaceHistory
 from werkbank.modules.racks.plans import NO_NUMBER, open_name
 
 READER = ["Racks.Reader"]
@@ -56,7 +57,7 @@ EDITOR = ["Racks.Reader", "Racks.Editor"]
 ADMIN = ["Racks.Reader", "Racks.Editor", "Racks.Admin"]
 STOCK = ["Bestand.Reader", "Bestand.Editor"]
 PREFIX = "RACKTEST"
-RACK_KEYS = ("rack_server", "rack_verteiler")
+RACK_KEYS = ("rack_server", "rack_verteiler", "access_point")
 
 
 # --- ohne Datenbank -------------------------------------------------------------------------
@@ -107,6 +108,9 @@ def test_half_units() -> None:
 def _clean(db: Session) -> None:
     db.rollback()
     for table in (
+        PlanPlaceHistory,
+        PlanPlace,
+        PlanDevice,
         RackHistory,
         RackPort,
         RackRun,
@@ -980,7 +984,7 @@ def test_suggested_rack_names(world: World) -> None:
 
     world.login([*EDITOR, *STOCK])
     assert names() == ["rack-001", "rack-001"]
-    for key, prefix in zip(RACK_KEYS, ("s_", "v%"), strict=True):
+    for key, prefix in zip(RACK_KEYS[:2], ("s_", "v%"), strict=True):
         ranges = f"/api/inventory/number-ranges/{key}"
         if prefix == "v%":
             world.send("put", ranges, {"prefix": prefix}, 422)

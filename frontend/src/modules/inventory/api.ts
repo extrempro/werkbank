@@ -855,7 +855,7 @@ export function rectFromPoints(
 }
 
 export interface FloorHit {
-  kind: "Stadt" | "Standort" | "Abschnitt" | "Etage" | "Raum" | "Rack";
+  kind: "Stadt" | "Standort" | "Abschnitt" | "Etage" | "Raum" | "Rack" | "Access Point";
   name: string;
   path: string;
   /** Ziel bei „Standorte“ */
