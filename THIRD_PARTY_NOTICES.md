@@ -87,6 +87,14 @@ gebündelt ausgeliefert, ohne CDN und ohne Tiptap-Cloud-Dienste.
 - pycrdt, https://github.com/y-crdt/pycrdt – MIT-Lizenz, Copyright (c) 2023 David Brochart;
   enthält y-crdt (yrs) – MIT-Lizenz.
 
+## PDF-Export der Dokumentation
+
+- Typst (Python-Paket `typst`, typst-py), https://github.com/messense/typst-py und
+  https://github.com/typst/typst – Apache License 2.0. Nur im Backend, ohne Dienste im Internet.
+- Schriften im Backend (`backend/werkbank/modules/doku/export/fonts`), alle SIL Open Font License
+  1.1 (https://openfontlicense.org): Inter, Copyright The Inter Project Authors; JetBrains Mono,
+  Copyright The JetBrains Mono Project Authors; Noto Emoji, Copyright Google LLC.
+
 ## Hervorhebung von Code in der Doku
 
 Farbige Hervorhebung in Codeblöcken der Dokumentation. Die Sprachdateien von highlight.js werden

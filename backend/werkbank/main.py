@@ -48,6 +48,7 @@ from werkbank.modules.doku.admin_api import router as doku_admin_router
 from werkbank.modules.doku.api import router as doku_router
 from werkbank.modules.doku.collab import router as doku_live_router
 from werkbank.modules.doku.d3_api import router as doku_d3_router
+from werkbank.modules.doku.export_api import router as doku_export_router
 from werkbank.modules.doku.images_api import router as doku_images_router
 from werkbank.modules.doku.overview_api import router as doku_overview_router
 from werkbank.modules.doku.tasks import doku_tasks
@@ -302,6 +303,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(doku_router)
     app.include_router(doku_d3_router)
     app.include_router(doku_images_router)
+    app.include_router(doku_export_router)
     app.include_router(doku_overview_router)
     app.include_router(doku_admin_router)
     app.include_router(doku_live_router)

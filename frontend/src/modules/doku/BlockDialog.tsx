@@ -12,6 +12,7 @@ export function BlockDialog({
   label,
   tall = false,
   wide = false,
+  size,
   onClose,
   children,
 }: {
@@ -19,6 +20,8 @@ export function BlockDialog({
   tall?: boolean;
   /** So groß wie der Bildschirm erlaubt, z. B. für ein Bild */
   wide?: boolean;
+  /** Breites Fenster mit Vorschau daneben („Exportieren“) */
+  size?: "export";
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -32,6 +35,7 @@ export function BlockDialog({
           "confirm-dialog doku-block-dialog",
           tall ? "doku-block-dialog-tall" : "",
           wide ? "doku-block-dialog-wide" : "",
+          size === "export" ? "doku-block-dialog-export" : "",
         ]
           .filter(Boolean)
           .join(" ")}
