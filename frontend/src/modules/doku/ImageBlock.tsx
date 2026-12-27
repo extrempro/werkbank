@@ -17,26 +17,21 @@ import { resizeImage, type SmallImage } from "../../components/resizeImage";
 import { copyImage, imageUrl, uploadImage } from "./api";
 import { BlockDialog } from "./BlockDialog";
 import { BlockTools } from "./BlockFrame";
+import { ImageHandle, PERCENT_MAX, PERCENT_MIN, STEPS } from "./ImageResize";
 
 /* Bild im Text: Im Dokument stehen nur die Kennung und Angaben dazu, nie eine Adresse. Das Bild
    gehört zur Seite und kommt vom Server, solange man die Seite lesen darf (images_api.py). */
-
-export type ImageSize = "klein" | "mittel" | "gross";
 
 export interface ImageAttrs {
   id: string;
   alt: string;
   caption: string;
-  size: ImageSize;
+  /** Breite in Prozent der Textbreite */
+  percent: number;
   width: number | null;
   height: number | null;
 }
 
-const SIZES: readonly { value: ImageSize; label: string }[] = [
-  { value: "klein", label: "Klein" },
-  { value: "mittel", label: "Mittel" },
-  { value: "gross", label: "Volle Breite" },
-];
 const TYPES = ["image/png", "image/jpeg", "image/webp"];
 const FILE_MAX = 20 * 1024 * 1024;
 const PIXELS_MAX = 2000;
@@ -49,7 +44,16 @@ const TEXT_MAX = 300;
 
 const IMAGE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
-const isSize = (value: unknown): value is ImageSize => SIZES.some((size) => size.value === value);
+/** Breite, wie sie auch der Server annimmt; sonst volle Breite */
+function percentOf(value: unknown): number {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= PERCENT_MIN && number <= PERCENT_MAX
+    ? number
+    : PERCENT_MAX;
+}
+
+/** Kleine Bilder nicht unscharf auf die ganze Breite ziehen (Text am PC etwa 700 Pixel breit) */
+const natural = (width: number) => percentOf(Math.min(100, Math.max(10, Math.round(width / 7))));
 
 /** Zahl aus einem Attribut, wie sie auch der Server annimmt */
 function side(value: string | null): number | null {
@@ -137,11 +141,13 @@ export function ImageForm({
   const picture = usePicture(first);
   const [alt, setAlt] = useState(initial?.alt ?? "");
   const [caption, setCaption] = useState(initial?.caption ?? "");
-  const [size, setSize] = useState<ImageSize>(initial?.size ?? "gross");
+  const [chosen, setChosen] = useState<number | null>(initial?.percent ?? null);
   const [altError, setAltError] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const altInput = useRef<HTMLInputElement>(null);
+  const own = initial ? initial.percent : natural(picture.small?.width ?? 700);
+  const percent = chosen ?? own;
   const working = picture.file !== null && picture.small === null;
 
   const submit = async (event: FormEvent) => {
@@ -161,7 +167,7 @@ export function ImageForm({
       altInput.current?.focus();
       return;
     }
-    const texts = { alt: line(alt.trim()), caption: line(caption.trim()), size };
+    const texts = { alt: line(alt.trim()), caption: line(caption.trim()), percent };
     if (initial) {
       onSubmit({ ...initial, ...texts });
       return;
@@ -177,6 +183,10 @@ export function ImageForm({
     }
   };
 
+  // Gezogene Breite oder Originalgröße als eigene Auswahl neben den Stufen
+  const options = STEPS.some((step) => step.percent === own)
+    ? STEPS
+    : [{ percent: own, label: `${initial ? "Eigene" : "Original"} (${own} %)` }, ...STEPS];
   const shown = initial ? imageUrl(pageId, initial.id) : picture.small?.preview;
   return (
     <form
@@ -241,13 +251,13 @@ export function ImageForm({
       </Field>
       <fieldset className="doku-picker-kinds doku-image-sizes">
         <legend>Größe</legend>
-        {SIZES.map((option) => (
-          <label key={option.value} className="segmented-radio">
+        {options.map((option) => (
+          <label key={option.percent} className="segmented-radio">
             <input
               type="radio"
               name={`${id}-groesse`}
-              checked={size === option.value}
-              onChange={() => setSize(option.value)}
+              checked={percent === option.percent}
+              onChange={() => setChosen(option.percent)}
             />
             <span>{option.label}</span>
           </label>
@@ -308,6 +318,9 @@ function ImageView({ node, editor, extension, updateAttributes, deleteNode }: Re
   const pageId = (extension.options as { pageId: string | null }).pageId;
   const [open, setOpen] = useState<"gross" | "aendern" | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
+  // Während des Ziehens nur hier; gespeichert wird einmal beim Loslassen
+  const [dragged, setDragged] = useState<number | null>(null);
+  const percent = dragged ?? percentOf(attrs.percent);
   const src = pageId && attrs.id ? imageUrl(pageId, attrs.id) : null;
   const close = () => setOpen(null);
   const picture =
@@ -331,10 +344,7 @@ function ImageView({ node, editor, extension, updateAttributes, deleteNode }: Re
       />
     );
   return (
-    <NodeViewWrapper
-      as="figure"
-      className={`doku-image doku-image-${isSize(attrs.size) ? attrs.size : "gross"}`}
-    >
+    <NodeViewWrapper as="figure" className="doku-image" style={{ width: `${percent}%` }}>
       <div className="doku-image-box" contentEditable={false}>
         {editor.isEditable ? (
           <>
@@ -342,6 +352,16 @@ function ImageView({ node, editor, extension, updateAttributes, deleteNode }: Re
             <div className="doku-image-tools">
               <BlockTools name="Bild" onSettings={() => setOpen("aendern")} onRemove={deleteNode} />
             </div>
+            <ImageHandle
+              percent={percent}
+              onPreview={setDragged}
+              onCommit={(next) => {
+                setDragged(null);
+                if (next !== attrs.percent) {
+                  updateAttributes({ percent: next });
+                }
+              }}
+            />
           </>
         ) : src && broken !== attrs.id ? (
           <button
@@ -428,7 +448,7 @@ export const ImageBlock = Node.create<{ pageId: string | null }>({
       id: { default: null, rendered: false },
       alt: { default: "", rendered: false },
       caption: { default: "", rendered: false },
-      size: { default: "gross", rendered: false },
+      percent: { default: PERCENT_MAX, rendered: false },
       width: { default: null, rendered: false },
       height: { default: null, rendered: false },
     };
@@ -440,13 +460,12 @@ export const ImageBlock = Node.create<{ pageId: string | null }>({
         getAttrs: (element: HTMLElement) => {
           const read = (name: string) => element.getAttribute(`data-${name}`);
           const id = read("doku-image");
-          const size = read("size");
           return id && IMAGE_ID.test(id)
             ? {
                 id,
                 alt: line(read("alt")),
                 caption: line(read("caption")),
-                size: isSize(size) ? size : "gross",
+                percent: percentOf(read("percent") ?? PERCENT_MAX),
                 width: side(read("width")),
                 height: side(read("height")),
               }
@@ -464,7 +483,7 @@ export const ImageBlock = Node.create<{ pageId: string | null }>({
         "data-page": this.options.pageId,
         "data-alt": attrs.alt,
         "data-caption": attrs.caption,
-        "data-size": attrs.size,
+        "data-percent": attrs.percent,
         "data-width": attrs.width,
         "data-height": attrs.height,
       }),

@@ -19555,22 +19555,64 @@ button.doku-date:hover {
 }
 
 /* Bild im Text (doku/ImageBlock.tsx) */
+/* Breite in Prozent der Textbreite (ImageBlock.tsx); am Handy bleiben kleine Bilder erkennbar */
 .doku-image {
+  min-width: min(100%, 120px);
   margin: var(--abstand-4) 0;
-}
-
-.doku-image-klein {
-  max-width: 240px;
-}
-
-.doku-image-mittel {
-  max-width: 440px;
 }
 
 .doku-image-box {
   position: relative;
-  width: fit-content;
-  max-width: 100%;
+}
+
+.doku-image-box img {
+  width: 100%;
+}
+
+/* Platz für Knöpfe und Griff auch bei flachen Bildern */
+.doku-editing .doku-image-box {
+  min-height: 112px;
+}
+
+/* Griff zum Ziehen: breite Fläche für den Finger, sichtbar nur der Balken */
+.doku-image-handle {
+  position: absolute;
+  right: 0;
+  bottom: var(--abstand-1);
+  width: 44px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.doku-image-handle::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 36px;
+  box-sizing: border-box;
+  border: 1px solid var(--farbe-flaeche);
+  border-radius: 4px;
+  background: var(--farbe-primaer);
+}
+
+.doku-image-percent {
+  position: absolute;
+  right: 48px;
+  bottom: var(--abstand-3);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--farbe-kopf);
+  color: var(--farbe-auf-kopf);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .doku-image-box img,
@@ -19599,7 +19641,7 @@ button.doku-date:hover {
 
 .doku-image-open {
   display: block;
-  max-width: 100%;
+  width: 100%;
   padding: 0;
   border: 0;
   border-radius: 8px;
@@ -19648,7 +19690,7 @@ button.doku-date:hover {
 }
 
 .doku-block-dialog .doku-image-sizes {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
 }
 
 .doku-block-dialog-wide {
@@ -19682,7 +19724,8 @@ button.doku-date:hover {
     break-inside: avoid;
   }
 
-  .doku-image-tools {
+  .doku-image-tools,
+  .doku-image-handle {
     display: none;
   }
 }

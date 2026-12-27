@@ -8,7 +8,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Hinzugefügt
 
-- **Dokumentation, Baustein „Bild“:** über „+ Baustein“, das Bildsymbol, aus der Zwischenablage oder durch Hineinziehen, mit Pflicht-Beschreibung, Bildunterschrift und drei Größen; beim Lesen größer ansehen. Der Browser verkleinert auf 2000 Pixel und entfernt Aufnahmeort und Gerätedaten, gespeichert werden nur PNG und JPEG (`doku/images_api.py`, `image_store.py`, Tabelle `doku_images`, Migration 0182). Im Inhalt steht nur die Kennung (Knoten `image`). Ein Bild hat die Rechte seiner Seite; auf eine andere Seite eingefügt, entsteht dort eine Kopie. Nicht mehr gezeigte Bilder löscht der tägliche Auftrag nach einer Woche.
+- **Dokumentation, Baustein „Bild“:** über „+ Baustein“, das Bildsymbol, aus der Zwischenablage oder durch Hineinziehen, mit Pflicht-Beschreibung, Bildunterschrift und Breite in Prozent des Texts (drei Stufen oder am Rand ziehen); beim Lesen größer ansehen. Der Browser verkleinert auf 2000 Pixel und entfernt Aufnahmeort und Gerätedaten, gespeichert werden nur PNG und JPEG (`doku/images_api.py`, `image_store.py`, Tabelle `doku_images`, Migration 0182). Im Inhalt steht nur die Kennung (Knoten `image`). Ein Bild hat die Rechte seiner Seite; auf eine andere Seite eingefügt, entsteht dort eine Kopie. Nicht mehr gezeigte Bilder löscht der tägliche Auftrag nach einer Woche.
 
 ### Behoben
 

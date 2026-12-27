@@ -94,7 +94,7 @@ def put(client: TestClient, page: Any, content: dict[str, Any]) -> Any:
 
 
 def test_content_image_only_id_text_and_size() -> None:
-    raw = image_doc(str(uuid.uuid4()), size="mittel", width=40, height=30)
+    raw = image_doc(str(uuid.uuid4()), percent=60, width=40, height=30)
     cleaned, text = clean_content(raw)
     assert cleaned == raw
     assert text == "Startfenster Schritt 1"
@@ -111,7 +111,10 @@ def test_content_image_rejects_addresses_and_drops_foreign_attributes() -> None:
         {"id": good.upper()},
         {"id": good + "\n"},
         {"id": 5},
-        {"size": "riesig"},
+        {"percent": 101},
+        {"percent": 9},
+        {"percent": True},
+        {"percent": "50%;color:red"},
         {"width": 0},
         {"width": True},
         {"height": 4001},

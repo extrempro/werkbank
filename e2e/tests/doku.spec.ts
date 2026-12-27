@@ -2087,6 +2087,32 @@ test("Doku: Bild einfügen, ändern, auf eine andere Seite kopieren und lesen", 
   await expect
     .poll(async () => (await image.boundingBox())?.width ?? 0)
     .toBeLessThan(before);
+  // Am Griff ziehen: Das Bild wird breiter und behält sein Seitenverhältnis
+  const handle = content.getByRole("slider", { name: "Breite des Bilds" });
+  await handle.scrollIntoViewIfNeeded();
+  const grip = await handle.boundingBox();
+  const small = (await image.boundingBox())?.width ?? 0;
+  if (!grip) {
+    throw new Error("Griff nicht sichtbar");
+  }
+  const [x, y] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + small / 4, y, { steps: 5 });
+  await page.mouse.move(x + small / 2, y, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await image.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(small * 1.3);
+  const wide = await image.boundingBox();
+  const shape = await image.evaluate(
+    (img: HTMLImageElement) => img.naturalWidth / img.naturalHeight,
+  );
+  expect((wide?.width ?? 0) / (wide?.height ?? 1)).toBeCloseTo(shape, 1);
+  const dragged = Number(await handle.getAttribute("aria-valuenow"));
+  await handle.press("ArrowRight");
+  await expect(handle).toHaveAttribute("aria-valuenow", String(dragged + 5));
+  await expectNoA11yViolations(page);
   await expect.poll(() => savedImage(id)).not.toBe("");
   await testInfo.attach("bild-bearbeiten", {
     body: await page.screenshot(),

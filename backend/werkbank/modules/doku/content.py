@@ -128,7 +128,6 @@ def _valid_day(value: object) -> bool:
 IMAGE_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 IMAGE_TEXT_MAX = 300
 IMAGE_SIDE_MAX = 4000
-IMAGE_SIZES = ("klein", "mittel", "gross")
 
 
 def _image_side(value: object) -> bool:
@@ -177,7 +176,8 @@ _NODES: dict[str, dict[str, Any]] = {
         "id": lambda v: isinstance(v, str) and IMAGE_ID.fullmatch(v) is not None,
         "alt": lambda v: _plain_line(v, IMAGE_TEXT_MAX, False),
         "caption": lambda v: _plain_line(v, IMAGE_TEXT_MAX, False),
-        "size": lambda v: v in IMAGE_SIZES,
+        # Breite in Prozent der Textbreite
+        "percent": lambda v: isinstance(v, int) and not isinstance(v, bool) and 10 <= v <= 100,
         # Abmessungen, damit der Platz schon vor dem Laden frei bleibt
         "width": _image_side,
         "height": _image_side,

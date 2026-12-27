@@ -23,7 +23,7 @@ it("Schema des Editors: Eigenschaften wie auf dem Server bekannt", () => {
     codeBlock: ["language"],
     date: ["day"],
     heading: ["level"],
-    image: ["alt", "caption", "height", "id", "size", "width"],
+    image: ["alt", "caption", "height", "id", "percent", "width"],
     liveBlock: [
       "area",
       "device",

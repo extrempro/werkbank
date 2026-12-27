@@ -3926,7 +3926,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Ein Bild fügst du mit dem Bildsymbol in der Leiste oder über „+ Baustein“ ein. Schneller geht es, wenn du die Datei auf die Seite ziehst oder ein Bildschirmfoto mit Strg+V einfügst. Schreib in die Beschreibung, was zu sehen ist: Screenreader lesen sie vor, und die Suche findet sie. Bildunterschrift und Größe kannst du später über das Symbol am Bild ändern. Große Bilder werden vor dem Hochladen verkleinert, dabei fallen Angaben wie der Aufnahmeort weg. Beim Lesen öffnet ein Klick das Bild größer.",
+                text: "Ein Bild fügst du mit dem Bildsymbol in der Leiste oder über „+ Baustein“ ein. Schneller geht es, wenn du die Datei auf die Seite ziehst oder ein Bildschirmfoto mit Strg+V einfügst. Schreib in die Beschreibung, was zu sehen ist: Screenreader lesen sie vor, und die Suche findet sie. Bildunterschrift und Größe kannst du später über das Symbol am Bild ändern. Größer und kleiner ziehst du es auch am Griff unten rechts, mit der Tastatur geht das mit den Pfeiltasten. Das Bild behält dabei seine Form und wird nie breiter als der Text. Große Bilder werden vor dem Hochladen verkleinert, dabei fallen Angaben wie der Aufnahmeort weg. Beim Lesen öffnet ein Klick das Bild größer.",
               },
               {
                 kind: "hint",

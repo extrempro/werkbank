@@ -4,6 +4,7 @@ import type { Editor } from "@tiptap/react";
 import { resizeImage } from "../../components/resizeImage";
 import type { DocJson } from "./api";
 import { DokuEditor } from "./DokuEditor";
+import { percentAt } from "./ImageResize";
 
 vi.mock("../../components/resizeImage", () => ({ resizeImage: vi.fn() }));
 
@@ -49,7 +50,7 @@ const attrs = {
   id: IMAGE,
   alt: "Startfenster",
   caption: "Schritt 1",
-  size: "mittel",
+  percent: 60,
   width: 800,
   height: 600,
 };
@@ -169,7 +170,7 @@ describe("Doku: Bilder", () => {
     fireEvent.change(within(dialog).getByLabelText(/Beschreibung/), { target: { value: "Neu" } });
     fireEvent.click(within(dialog).getByLabelText("Klein"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
-    expect(images(editor)).toEqual([{ ...attrs, alt: "Neu", size: "klein" }]);
+    expect(images(editor)).toEqual([{ ...attrs, alt: "Neu", percent: 30 }]);
 
     fireEvent.click(await screen.findByRole("button", { name: "Bild entfernen" }));
     fireEvent.click(await screen.findByRole("button", { name: "Entfernen" }));
@@ -220,5 +221,25 @@ describe("Doku: Bilder", () => {
         ),
     );
     expect(images(editor)).toEqual([]);
+  });
+
+  it("ändert die Breite am Griff mit den Pfeiltasten und zeigt sie gleich", async () => {
+    const { editor, container } = setup(withImage);
+    const handle = screen.getByRole("slider", { name: "Breite des Bilds" });
+    expect(handle).toHaveAttribute("aria-valuetext", "60 % · Mittel");
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    expect(images(editor)).toEqual([{ ...attrs, percent: 55 }]);
+    fireEvent.keyDown(handle, { key: "End" });
+    expect(images(editor)).toEqual([{ ...attrs, percent: 100 }]);
+    await waitFor(() => expect(container.querySelector("figure")?.style.width).toBe("100%"));
+  });
+
+  it("rechnet gezogene Pixel in Prozent um", () => {
+    expect(percentAt(350, 700)).toBe(50);
+    expect(percentAt(410, 700)).toBe(60);
+    expect(percentAt(900, 700)).toBe(100);
+    expect(percentAt(690, 700)).toBe(100);
+    // Nie schmaler als 120 Pixel
+    expect(percentAt(5, 700)).toBe(18);
   });
 });
