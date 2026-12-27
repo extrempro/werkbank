@@ -556,7 +556,9 @@ test("Doku: Seite verschieben, Unterseiten wandern mit", async ({
   await expectNoA11yViolations(page);
   await dialog.getByRole("button", { name: "Verschieben" }).click();
   await expect(
-    page.getByRole("status").filter({ hasText: "Die Seite wurde verschoben." }),
+    page
+      .getByRole("status")
+      .filter({ hasText: `„Drucker ${stamp}“ verschoben.` }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: `Netzwerk ${stamp}` }).first(),
@@ -566,6 +568,154 @@ test("Doku: Seite verschieben, Unterseiten wandern mit", async ({
   expect(
     ((await child.json()) as { parent_id: string | null }).parent_id,
   ).not.toBeNull();
+});
+
+test("Doku: Seiten ordnen, ziehen und Rückgängig, Rückfrage bei anderen Rechten", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const editor = await apiAs(browser, ["Doku.Nutzer"], s.editor);
+  const make = async (title: string, parent: string | null = null) => {
+    const response = await editor.post("/api/doku/pages", {
+      data: { space_id: s.spaceId, title, parent_id: parent },
+      headers: HEADERS,
+    });
+    expect(response.status()).toBe(201);
+    return ((await response.json()) as { id: string }).id;
+  };
+  const network = await make("Netzwerk");
+  const printer = await make("Drucker");
+  const toner = await make("Toner", printer);
+  const closed = await make("Notfall");
+  const rights = await editor.put(`/api/doku/pages/${closed}/rights`, {
+    data: {
+      own_rights: true,
+      entries: [
+        {
+          oid: `test:${personId(s.reader)}`,
+          name: s.reader,
+          role: "none",
+        },
+      ],
+    },
+    headers: HEADERS,
+  });
+  expect(rights.status()).toBe(200);
+  const parentOf = async (id: string) =>
+    (
+      (await (await editor.get(`/api/doku/pages/${id}`)).json()) as {
+        parent_id: string | null;
+      }
+    ).parent_id;
+
+  await loginAs(page, ["Doku.Nutzer"], s.editor);
+  await page.goto(`/doku/seite/${printer}`);
+  await expect(page.locator(".doku-content")).toBeVisible();
+  const menu = await tree(page);
+  await expect(menu.getByRole("button", { name: /verschieben$/ })).toHaveCount(
+    0,
+  );
+  await menu.getByRole("button", { name: "Seiten ordnen" }).click();
+  await expect(menu.getByRole("button", { name: "Fertig" })).toBeFocused();
+  await expectNoA11yViolations(page);
+
+  // Ziehen: am PC an der Zeile, sonst mit dem Finger am Griff
+  const touch = testInfo.project.name !== "desktop";
+  const row = (id: string) => menu.locator(`[data-doku-zeile="${id}"]`);
+  const label = page.locator(".doku-drag-label");
+  const drag = async (id: string, onto: string, text: string) => {
+    const start = touch
+      ? row(id).getByRole("button", { name: /verschieben$/ })
+      : row(id).locator(".doku-tree-title");
+    const a = (await start.boundingBox())!;
+    const b = (await row(onto).boundingBox())!;
+    const from = { x: a.x + a.width / 2, y: a.y + a.height / 2 };
+    const to = { x: from.x, y: b.y + b.height / 2 };
+    if (!touch) {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 5 });
+      await expect(label).toContainText(text);
+      return () => page.mouse.up();
+    }
+    const client = await page.context().newCDPSession(page);
+    const send = (
+      type: "touchStart" | "touchMove" | "touchEnd",
+      at?: typeof to,
+    ) =>
+      client.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: at ? [at] : [],
+      });
+    await send("touchStart", from);
+    for (const part of [0.3, 0.6, 1]) {
+      await send("touchMove", {
+        x: to.x,
+        y: from.y + (to.y - from.y) * part,
+      });
+    }
+    await expect(label).toContainText(text);
+    return () => send("touchEnd");
+  };
+
+  let drop = await drag(printer, network, "Unter „Netzwerk“, am Ende");
+  await drop();
+  const done = page
+    .getByRole("status")
+    .filter({ hasText: "„Drucker“ verschoben. Unter „Netzwerk“, am Ende." });
+  await expect(done).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/doku/seite/${printer}`));
+  expect(await parentOf(printer)).toBe(network);
+  expect(await parentOf(toner)).toBe(printer);
+  // Die offene Seite zeigt den neuen Weg
+  await expect(
+    page.locator('nav[aria-label="Pfad"]').getByText("Netzwerk"),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  // In der Meldung; die Werkzeugleiste des Editors hat einen eigenen Knopf dieses Namens
+  await done.getByRole("button", { name: "Rückgängig" }).click();
+  const back = page
+    .getByRole("status")
+    .filter({ hasText: "wieder am alten Platz" });
+  await expect(back).toBeVisible();
+  expect(await parentOf(printer)).toBeNull();
+  // Am Handy kann die Meldung über dem Griff stehen
+  await back.getByRole("button", { name: "Meldung schließen" }).click();
+
+  // Andere Rechte am neuen Platz: Rückfrage mit den Personen, bisherige Rechte behalten
+  drop = await drag(printer, closed, "Unter „Notfall“, am Ende");
+  await drop();
+  const ask = page.getByRole("dialog", {
+    name: "Am neuen Platz gelten andere Rechte",
+  });
+  await expect(ask.getByText("Sehen die Seite nicht mehr")).toBeVisible();
+  await expect(ask.getByText(s.reader)).toBeVisible();
+  await expect(ask.getByText("und 1 Unterseite")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await ask.getByRole("radio", { name: /Bisherige Rechte behalten/ }).check();
+  await ask.getByRole("button", { name: "Verschieben" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Unter „Notfall“" }),
+  ).toBeVisible();
+  const reader = await apiAs(browser, ["Doku.Nutzer"], s.reader);
+  expect((await reader.get(`/api/doku/pages/${toner}`)).status()).toBe(200);
+  expect((await reader.get(`/api/doku/pages/${closed}`)).status()).toBe(404);
+
+  // Mit Esc abbrechen, danach das Ordnen beenden
+  if (!touch) {
+    drop = await drag(network, closed, "Unter „Notfall“, am Ende");
+    await page.keyboard.press("Escape");
+    await drop();
+    await expect(label).toHaveCount(0);
+    expect(await parentOf(network)).toBeNull();
+  }
+  await menu.getByRole("button", { name: "Fertig" }).click();
+  await expect(
+    menu.getByRole("button", { name: "Seiten ordnen" }),
+  ).toBeFocused();
+  await expect(menu.getByRole("link", { name: "Netzwerk" })).toBeVisible();
 });
 
 test("Doku: Baustein-Menü erscheint an der Schreibmarke, die Seite springt nicht", async ({

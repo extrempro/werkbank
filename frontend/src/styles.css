@@ -30242,3 +30242,163 @@ button.port-tile:hover {
     width: 100%;
   }
 }
+
+/* Doku: „Seiten ordnen“, Seiten im Seitenbaum ziehen (modules/doku/pageDrag.ts) */
+.doku-tree {
+  position: relative;
+}
+
+.doku-order-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  gap: var(--abstand-1);
+  margin: 0 var(--abstand-2) var(--abstand-2);
+  padding: var(--abstand-3);
+  border-radius: 8px;
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.doku-order-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+}
+
+.doku-order-head p {
+  margin: 0;
+  color: inherit;
+}
+
+.doku-order-begin {
+  margin-right: auto;
+}
+
+.doku-tree-row[data-beweglich] {
+  margin-top: var(--abstand-1);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.doku-tree-row > span.doku-tree-link:hover:not([aria-current="page"]) {
+  background: none;
+}
+
+.doku-tree-row[data-beweglich]:hover {
+  border-radius: 8px;
+  background: var(--farbe-grund);
+}
+
+.doku-tree-grip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--farbe-text-leise);
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.doku-tree-grip:hover {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.doku-tree-fixed {
+  align-self: center;
+  flex: none;
+  padding-right: var(--abstand-1);
+}
+
+.doku-tree-item[data-gezogen] {
+  opacity: 0.45;
+}
+
+.doku-tree-row[data-ziel] {
+  border-radius: 8px;
+  outline: 2px solid var(--farbe-akzent);
+  outline-offset: -2px;
+}
+
+.doku-drop-line {
+  position: absolute;
+  right: var(--abstand-2);
+  height: 3px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: var(--farbe-akzent);
+  pointer-events: none;
+}
+
+.doku-drag-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  display: grid;
+  width: max-content;
+  max-width: 260px;
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font-size: 0.85rem;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 30%);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+body.doku-zieht,
+body.doku-zieht * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .doku-tree-grip {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.doku-move-changes {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0;
+}
+
+.doku-move-changes dt {
+  font-weight: 600;
+}
+
+.doku-move-changes dd {
+  margin: var(--abstand-1) 0 0;
+}
+
+.doku-move-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-2) var(--abstand-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doku-move-people li {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}

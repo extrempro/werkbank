@@ -20,6 +20,7 @@ import { DokuMenuContent } from "./DokuMenu";
 import { DokuToc } from "./DokuToc";
 import { useCollapse } from "./SideBox";
 import { MovePageDialog } from "./MovePageDialog";
+import { usePageMove } from "./pageMove";
 import { RightsDialog } from "./RightsDialog";
 import { VersionsPanel } from "./VersionsPanel";
 import { useLiveDoc, type LiveStatus } from "./useLiveDoc";
@@ -30,6 +31,7 @@ import {
   fetchVersion,
   lockPage,
   notifyTreeChanged,
+  PAGES_MOVED,
   setPageIcon,
   pagePath,
   restoreVersion,
@@ -305,6 +307,17 @@ export function DokuPageView({ pageId }: { pageId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Hier oder im Seitenbaum verschoben: Pfad und Rechte neu holen, der Text bleibt, wie er ist
+  useEffect(() => {
+    const refresh = () => {
+      fetchPage(pageId).then((data) => apply(data, false), load);
+    };
+    window.addEventListener(PAGES_MOVED, refresh);
+    return () => window.removeEventListener(PAGES_MOVED, refresh);
+  }, [pageId, apply, load]);
+  const moveButton = useRef<HTMLButtonElement>(null);
+  const mover = usePageMove(setMessage, () => moveButton.current?.focus({ preventScroll: true }));
 
   // Der Server hat die Seite neu aufgebaut (Sperre, Rechte, Wiederherstellen): neu verbinden
   const reload = useCallback(() => {
@@ -714,6 +727,7 @@ export function DokuPageView({ pageId }: { pageId: string }) {
               )}
               {canChange && !page.locked && (
                 <button
+                  ref={moveButton}
                   type="button"
                   className="button button-secondary"
                   onClick={() => {
@@ -765,13 +779,10 @@ export function DokuPageView({ pageId }: { pageId: string }) {
         <MovePageDialog
           page={page}
           onClose={() => setMoveOpen(false)}
-          onMoved={(data) => {
-            apply(data, true);
-            notifyTreeChanged();
-            setMessage({ kind: "status", text: "Die Seite wurde verschoben." });
-          }}
+          onSelect={(space, entry, place) => mover.move(space, entry, place)}
         />
       )}
+      {mover.dialog}
       {rightsOpen && (
         <RightsDialog
           pageId={page.id}
