@@ -30348,6 +30348,7 @@ button.net-tile:hover {
 .cable-side .way {
   margin: var(--abstand-4) 0 0;
   padding: 0;
+  overflow: visible;
   border: 0;
   background: none;
   box-shadow: none;
