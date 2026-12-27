@@ -16,6 +16,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Menü im IT-Bestand:** „Standorte“ steht als eigener Punkt oben, die Gruppe „Stellen & Orte“ heißt „Stellen & Plätze“.
 - `GET /api/racks/etage/{id}` nennt alle Räume statt nur Technikräume und antwortet auch ohne Grundriss; `kind_text` und `racks` entfallen.
 
+## [0.365.1] – 2026-12-27
+
+### Sicherheit
+
+- **Dokumentation, Papierkorb:** Rückt eine wiederhergestellte Seite nach oben, weil die Seite darüber im Papierkorb liegt, behält sie deren Rechte als eigene. Das Audit-Log nennt, von welcher Seite sie stammen (`rechte_von`).
+- **Dokumentation, Live-Bearbeitung:** Der Server prüft Aufbau, Tiefe und Umfang jeder Änderung, bevor er sie übernimmt (`doku/yupdate.py`).
+
+### Behoben
+
+- Schlägt das Speichern der Live-Bearbeitung fehl, versucht es der Server nach 10 Sekunden noch einmal; die Änderungen bleiben so lange offen.
+- Nullzeichen in Eigenschaften von Bausteinen lehnt der Server mit einer Meldung ab.
+
 ## [0.365.0] – 2026-12-27
 
 ### Hinzugefügt

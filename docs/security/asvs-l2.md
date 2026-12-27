@@ -757,11 +757,25 @@ Geändert: neuer Endpunkt `GET /api/racks/standorte`; `GET /api/racks/etage/{id}
 
 | # | Fund | Schwere | Stand |
 |---|---|---|---|
-| P431 | Stand die Nutzung ohne klares Trennzeichen im Namen eines Raums („2.16 Lager“), sahen Rollen mit „Racks & Kabel“ allein den ganzen Namen (V8.2, V15.3). | mittel | ✅ vor dem Merge behoben: Nur eine erkannte Nummer geht hinaus, sonst „Raum ohne Nummer“ (`racks/plans.py`, `open_name`); Test mit allen gemeldeten Schreibweisen |
-| P432 | Das Bild geht mit seinen Metadaten (z. B. Autor, Ort) hinaus, jetzt an mehr Personen (V14.2, nur Stufe 3). | Info | Bewusst so: Das Bild ist für diese Rollen ganz freigegeben; Hochladen darf nur `Bestand.Editor` |
-| P433 | Der neue Baum rechnete Belegung und Personen aller Räume mit und verwarf sie (V15.2). | Info | ✅ eigene Abfragen ohne Bestand |
+| P436 | Stand die Nutzung ohne klares Trennzeichen im Namen eines Raums („2.16 Lager“), sahen Rollen mit „Racks & Kabel“ allein den ganzen Namen (V8.2, V15.3). | mittel | ✅ vor dem Merge behoben: Nur eine erkannte Nummer geht hinaus, sonst „Raum ohne Nummer“ (`racks/plans.py`, `open_name`); Test mit allen gemeldeten Schreibweisen |
+| P437 | Das Bild geht mit seinen Metadaten (z. B. Autor, Ort) hinaus, jetzt an mehr Personen (V14.2, nur Stufe 3). | Info | Bewusst so: Das Bild ist für diese Rollen ganz freigegeben; Hochladen darf nur `Bestand.Editor` |
+| P438 | Der neue Baum rechnete Belegung und Personen aller Räume mit und verwarf sie (V15.2). | Info | ✅ eigene Abfragen ohne Bestand |
 
 **Ohne Fund geprüft:** Rechte beim Lesen und an 17 schreibenden Anfragen (401/403), Antworten ohne Felder aus dem Bestand, Suche und Anheften, CSRF mit fünf falschen Herkünften, HTML in Namen und Beschreibungen im Grundriss (auch bei Räumen mit Ecken), Header des Bilds, unsinnige Kennungen ohne 500, Rücksprungziel `von` ohne offene Weiterleitung, rund 3000 Räume mit meist 100 ms. **Nicht geprüft:** Verhalten hinter dem Reverse Proxy, gleichzeitiges Ersetzen des Bilds, Screenreader.
+
+## Nachprüfung vom 27.12.2026 (0.365.1: Wiederherstellen und Speichern in der Dokumentation)
+
+Geändert: Rechte beim Wiederherstellen aus dem Papierkorb; Prüfung der Änderungen in der Live-Bearbeitung vor dem Übernehmen; neuer Versuch nach einem Fehler beim Speichern. Berührte sicherheitskritische Pfade: `backend/werkbank/modules/doku/collab.py`, neu auf der Liste `backend/werkbank/modules/doku/yupdate.py`, dazu die Liste selbst und die Versionsangaben. Geprüft von einem unabhängigen Prüfer in zwei Runden gegen eine laufende Testinstanz, mit zufällig veränderten und mit 3 739 echten Änderungen aus dem Editor (keine davon fälschlich abgelehnt).
+
+| # | Geprüft | Stand |
+|---|---|---|
+| P431 | Wiederherstellen erweitert den Zugriff nicht, auch wenn die Seite darüber gelöscht ist (V8.2, V8.3). | ✅ `keep_rights_on_restore`; `test_restore_keeps_rights_of_the_page_above` |
+| P432 | Aufbau, Tiefe und Umfang jeder Änderung sind begrenzt, bevor die Bibliothek sie liest (V2.2, V15.2). | ✅ `check_update`, `TYPES_MAX`; `test_update_check_refuses`, `test_deep_documents_can_be_deleted`, `test_live_page_survives_too_many_blocks` |
+| P433 | Nicht erlaubter Inhalt hält das Speichern nicht auf: Die Seite lädt den letzten geprüften Stand (V2.2, V16.5). | ✅ `test_live_page_recovers_from_deep_nesting`, `test_live_page_recovers_when_the_database_refuses`, `test_content_refuses_null_characters` |
+| P434 | Längenangaben und Einträge zur Anwesenheit sind begrenzt (V2.2, V15.2). | ✅ `test_live_page_refuses_endless_lengths`, `test_awareness_is_limited` |
+| P435 | Nach einem Fehler beim Speichern bleiben die Änderungen offen (V16.5). | ✅ `test_live_page_saves_again_after_a_failure` |
+
+Nicht geprüft: Safari, Firefox, Dauerlast mit sehr vielen großen Seiten gleichzeitig.
 
 ## Nachprüfung vom 27.12.2026 (0.365.0: Eintritte mit Software, Ausgabe und Tickets verknüpft)
 

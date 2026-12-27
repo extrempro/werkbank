@@ -25,6 +25,7 @@ from werkbank.modules.doku.api import (
 from werkbank.modules.doku.collab import reset_space
 from werkbank.modules.doku.content import clean_icon
 from werkbank.modules.doku.models import DokuPage, DokuPageRight, DokuSpace, DokuSpaceMember
+from werkbank.modules.doku.moving import keep_rights_on_restore
 from werkbank.modules.doku.service import (
     TRASH_DAYS,
     DokuSettings,
@@ -93,6 +94,13 @@ class OwnRightsPage(BaseModel):
     changed_at: datetime | None
 
 
+class Restored(BaseModel):
+    """`rights_kept`: Die Seite steht jetzt oben und behält ihre Rechte als eigene."""
+
+    ok: bool = True
+    rights_kept: bool = False
+
+
 class TrashItem(BaseModel):
     id: uuid.UUID
     title: str
@@ -115,7 +123,14 @@ class SettingsOut(BaseModel):
         return clean_vault_url(value)
 
 
-def _audit(db: Session, access: DokuAccess, action: str, object_type: str, object_id: str) -> None:
+def _audit(
+    db: Session,
+    access: DokuAccess,
+    action: str,
+    object_type: str,
+    object_id: str,
+    details: dict[str, str] | None = None,
+) -> None:
     write_audit(
         db,
         module="doku",
@@ -123,6 +138,7 @@ def _audit(db: Session, access: DokuAccess, action: str, object_type: str, objec
         object_type=object_type,
         object_id=object_id,
         user_id=access.user.user_id,
+        details=details,
     )
 
 
@@ -362,14 +378,16 @@ def _trashed(db: Session, page_id: uuid.UUID) -> DokuPage:
 
 
 @router.post("/trash/{page_id}/restore")
-def restore_page(page_id: uuid.UUID, access: AdminDep, db: DbDep) -> dict[str, bool]:
+def restore_page(page_id: uuid.UUID, access: AdminDep, db: DbDep) -> Restored:
     page = _trashed(db, page_id)
     lock_space(db, access, page.space_id)
     page = _trashed(db, page_id)
+    source = keep_rights_on_restore(db, access, page)
     restore(db, page)
-    _audit(db, access, "seite_wiederhergestellt", "seite", str(page.id))
+    details = {"rechte_von": str(source.id)} if source is not None else None
+    _audit(db, access, "seite_wiederhergestellt", "seite", str(page.id), details)
     db.commit()
-    return {"ok": True}
+    return Restored(rights_kept=source is not None)
 
 
 @router.delete("/trash/{page_id}")
