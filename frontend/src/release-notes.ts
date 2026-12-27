@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.366.0",
+    version: "0.370.0",
     date: "2026-12-27",
     summary: "Standorte mit farbigen Räumen, jetzt auch für andere Abteilungen.",
     sections: [
@@ -54,12 +54,12 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.366.0-standorte-vorher.webp",
+            file: "0.370.0-standorte-vorher.webp",
             alt: "Grundriss einer Etage, alle Räume mit demselben dünnen blauen Rahmen, daneben eine Liste ohne Abschnitte",
             label: "Vorher",
           },
           {
-            file: "0.366.0-standorte-nachher.webp",
+            file: "0.370.0-standorte-nachher.webp",
             alt: "Dieselbe Etage: Serverraum und Etagenverteiler grün schraffiert, Büros blau, darüber die Auswahl „Räume zeigen“, daneben die Liste mit den Abschnitten „Technik“ und „Büro & übrige“",
             label: "Nachher",
           },

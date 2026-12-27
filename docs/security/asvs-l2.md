@@ -751,7 +751,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
-## Nachprüfung vom 27.12.2026 (0.366.0: Standorte mit „Racks & Kabel“ lesen)
+## Nachprüfung vom 27.12.2026 (0.370.0: Standorte mit „Racks & Kabel“ lesen)
 
 Geändert: neuer Endpunkt `GET /api/racks/standorte`; `GET /api/racks/etage/{id}` und `/plan` für alle Etagen statt nur für solche mit Technikraum; `GET /api/inventory/locations` nennt die Art des Raums; die Auslieferung des Grundrisses ist als `plan_response` gemeinsam genutzt (`backend/werkbank/modules/inventory/locations.py`, sicherheitskritisch). Keine Migration, keine neue Stufe, aber „Racks & Kabel“ liest mehr: alle Etagen mit dem ganzen Bild (entschieden). Geprüft durch einen unabhängigen Prüfer gegen eine laufende Testinstanz mit zehn Rollen und ohne Anmeldung, auch im Browser.
 
