@@ -288,6 +288,9 @@ class HardwareSummary(BaseModel):
     place: str | None
     # Stelle oder Arbeitsplatz als Text, z. B. „ST-004 Sachbearbeitung“
     holder: str | None
+    # Ausgegeben an die Nachfolge, nicht an die Person der Stelle
+    owner: str = ""
+    owner_oid: str | None = None
     created_at: datetime | None = None
     # Garantie laut Lenovo: spätestes Ende und Stand des Abrufs (ok, nicht_gefunden, …)
     warranty_end: date | None = None
@@ -623,6 +626,8 @@ def _summary(
         status=row.status,
         place=(places or {}).get(row.room_id) if row.room_id else None,
         holder=holder_text(row, known),
+        owner=row.owner_name,
+        owner_oid=row.owner_oid,
         created_at=row.created_at,
         warranty_end=ends,
         warranty_status=state,
@@ -1236,6 +1241,8 @@ def retire(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Bitte bestätige, dass der Datenträger gelöscht oder vernichtet ist.",
         )
+    # Ausgemustert gehört es niemandem mehr
+    row.owner_oid, row.owner_name = None, ""
     row.status = STATUS_RETIRED
     row.retired_on = body.retired_on
     row.retire_reason_id = reason.id

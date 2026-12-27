@@ -26,6 +26,7 @@ from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.inventory.exits import open_oids
 from werkbank.modules.inventory.models import InventoryPosition
+from werkbank.modules.inventory.successions import by_account
 from werkbank.modules.licensing.entra import LicenseDirectory, Member
 from werkbank.modules.licensing.models import (
     LicAccount,
@@ -156,14 +157,14 @@ def refresh_quota_members(
 
 
 def placed_oids(db: Session) -> set[str]:
-    """Objekt-IDs auf einer Stelle oder in einem Kontingent (klein geschrieben)."""
+    """Objekt-IDs auf einer Stelle, als deren Nachfolge oder in einem Kontingent (klein)."""
     on_position = db.scalars(
         select(func.lower(InventoryPosition.person_oid)).where(
             InventoryPosition.person_oid.is_not(None)
         )
     )
     in_quota = db.scalars(select(func.lower(LicQuotaMember.person_oid)))
-    return {oid for oid in [*on_position, *in_quota] if oid}
+    return {oid for oid in [*on_position, *in_quota, *by_account(db)] if oid}
 
 
 def without_position(db: Session) -> list[LicAccount]:

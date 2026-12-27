@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
@@ -32,11 +32,14 @@ from werkbank.modules.inventory.entries import (
     ENTRY_DONE,
     ENTRY_OPEN,
     MUST,
+    TAKEOVER,
+    TAKEOVER_TITLE,
     Area,
     TemplateStep,
     due_of,
     finish,
     full_name,
+    holder_name,
     local_day,
     log,
     open_tasks,
@@ -82,6 +85,7 @@ from werkbank.modules.inventory.models import (
     InventoryEntryTask,
     InventoryEntryTemplate,
     InventoryIssue,
+    InventoryPersonState,
     InventoryPosition,
 )
 from werkbank.modules.inventory.people import (
@@ -91,7 +95,12 @@ from werkbank.modules.inventory.people import (
     get_people_finder,
     get_person_lookup,
 )
-from werkbank.modules.inventory.person_change import devices_of, lock_changes
+from werkbank.modules.inventory.person_change import (
+    DeviceChoices,
+    change_person,
+    devices_of,
+    lock_changes,
+)
 from werkbank.modules.inventory.staff import (
     PersonIn,
     PersonOut,
@@ -101,6 +110,7 @@ from werkbank.modules.inventory.staff import (
     position_state,
     record_changes,
 )
+from werkbank.modules.inventory.successions import owners
 from werkbank.modules.inventory.ticket_links import actor_name, link_ticket, notify_done
 from werkbank.modules.licensing.deviations import shortages
 from werkbank.modules.licensing.models import LicPackage, LicPosition
@@ -127,6 +137,7 @@ Reader = Annotated[CurrentUser, Depends(require_roles(*INVENTORY, *LICENSES, *SO
 Editor = Annotated[CurrentUser, Depends(require_roles(*DECIDE, Role.SOFTWARE_MANAGER))]
 Decider = Annotated[CurrentUser, Depends(require_roles(*DECIDE))]
 AccountEditor = Annotated[CurrentUser, Depends(require_roles(*EDIT["lizenz"]))]
+StockEditor = Annotated[CurrentUser, Depends(require_roles(*EDIT["bestand"]))]
 SoftwareEditor = Annotated[CurrentUser, Depends(require_roles(*EDIT["software"]))]
 Lookup = Annotated[PersonLookup, Depends(get_person_lookup)]
 
@@ -171,6 +182,16 @@ class AreaState(BaseModel):
     total: int
 
 
+class SuccessionOut(BaseModel):
+    # Wer beim Anlegen an der Stelle stand
+    replaces: str
+    replaces_oid: str | None
+    # Letzter Tag dieser Person
+    leave_on: date
+    # Die neue Person steht jetzt selbst an der Stelle
+    taken_over: bool
+
+
 class EntrySummary(BaseModel):
     id: int
     name: str
@@ -185,6 +206,8 @@ class EntrySummary(BaseModel):
     due: int
     # Etwas Offenes, das diese Person jetzt erledigen kann
     mine: bool
+    # Nachfolge an einer besetzten Stelle; None auch ohne Leserecht für Stellen
+    succession: SuccessionOut | None
     created_at: datetime
 
 
@@ -211,6 +234,8 @@ class EntryTaskOut(BaseModel):
     groups: list[str] = []
     # Software: „Auf die Nutzerliste setzen“
     can_assign: bool = False
+    # Nachfolge: „Stelle übergeben“
+    can_take_over: bool = False
 
 
 class IssueRef(BaseModel):
@@ -280,6 +305,8 @@ class EntryOut(EntrySummary):
     packages: list[PlannedPackageOut] | None
     # Vermutlich das neue Konto; nur für die Rolle, die es bestätigt
     account_hints: list[AccountHintOut]
+    # Der letzte Abgleich mit Entra fand das bestätigte Konto deaktiviert oder gelöscht
+    account_inactive: bool
     # None: nicht sichtbar (nur IT-Bestand und Lizenzverwaltung)
     mail: EntryMailState | None
 
@@ -287,6 +314,11 @@ class EntryOut(EntrySummary):
 class FreePositionOut(EntryPositionOut):
     # Name, der ohne Konto schon an der Stelle steht, z. B. aus der Personalliste
     person_text: str
+
+
+class OccupiedPositionOut(EntryPositionOut):
+    # Wer dort gerade steht, auch ein Name ohne Konto
+    holder: str
 
 
 class ReportedOut(BaseModel):
@@ -307,6 +339,8 @@ class DepartmentRef(BaseModel):
 class EntryOptionsOut(BaseModel):
     templates: list[TemplateOut]
     positions: list[FreePositionOut]
+    # Besetzt und noch ohne Nachfolge
+    occupied: list[OccupiedPositionOut]
     departments: list[DepartmentRef]
 
 
@@ -317,6 +351,14 @@ def first_day_problem(day: date) -> str:
         return "Der erste Tag liegt mehr als einen Monat zurück."
     if day > today + timedelta(days=FUTURE_DAYS):
         return "Der erste Tag liegt mehr als zwei Jahre in der Zukunft."
+    return ""
+
+
+def leave_problem(day: date) -> str:
+    """Warum dieser letzte Tag nicht geht (leer: in Ordnung)."""
+    today = _today()
+    if not today - timedelta(days=PAST_DAYS) <= day <= today + timedelta(days=FUTURE_DAYS):
+        return "Der letzte Tag liegt zu weit weg."
     return ""
 
 
@@ -352,6 +394,8 @@ class EntryCreateIn(EntryBase):
     skip: list[str] = Field(default=[], max_length=60)
     position_id: BulkId | None = None
     new_position: NewPositionIn | None = None
+    # Nur bei einer besetzten Stelle: letzter Tag der bisherigen Person
+    leave_on: date | None = None
     # Es gibt schon einen offenen Eintritt mit diesem Namen, es ist aber eine andere Person
     confirm_duplicate: bool = False
     # Ticket, das gleich verknüpft wird (freiwillig)
@@ -367,12 +411,29 @@ class EntryCreateIn(EntryBase):
     @model_validator(mode="after")
     def one_position(self) -> EntryCreateIn:
         if (self.position_id is None) == (self.new_position is None):
-            raise ValueError("Entweder eine freie oder eine neue Stelle")
+            raise ValueError("Entweder eine vorhandene oder eine neue Stelle")
+        if self.leave_on is not None:
+            if self.position_id is None:
+                raise ValueError("Eine neue Stelle hat keine Nachfolge")
+            if problem := leave_problem(self.leave_on):
+                raise ValueError(problem)
         return self
 
 
 class EntryChangeIn(EntryBase):
     position_id: BulkId
+    # Nur bei einer Nachfolge
+    leave_on: date | None = None
+
+
+class TakeoverIn(BaseModel):
+    """Wechsel an der Stelle; ``person_oid`` und ``holder``: wer dort laut Anzeige steht."""
+
+    # Leer: kein Konto
+    person_oid: str | None = Field(default=None, min_length=36, max_length=36)
+    # Leer: Die Stelle ist inzwischen frei
+    holder: str = Field(max_length=250)
+    devices: DeviceChoices = []
 
 
 class EntryTaskIn(BaseModel):
@@ -434,6 +495,17 @@ def _visible(entry: InventoryEntry, user: CurrentUser) -> bool:
     )
 
 
+def _succession(entry: InventoryEntry) -> SuccessionOut | None:
+    if not entry.succession or entry.leave_on is None:
+        return None
+    return SuccessionOut(
+        replaces=entry.replaces_name,
+        replaces_oid=entry.replaces_oid,
+        leave_on=entry.leave_on,
+        taken_over=all(task.done_at is not None for task in entry.tasks if task.kind == TAKEOVER),
+    )
+
+
 def _summary(
     entry: InventoryEntry, position: EntryPositionOut | None, user: CurrentUser, today: date
 ) -> EntrySummary:
@@ -458,6 +530,7 @@ def _summary(
         due=sum(1 for task in pending if due_of(entry, task) <= today),
         mine=bool(ready_tasks(entry, allowed(user, EDIT))),
         created_at=entry.created_at,
+        succession=_succession(entry) if user.has_any_role(*INVENTORY, *LICENSES) else None,
     )
 
 
@@ -484,7 +557,7 @@ def _task_out(
     quota: QuotaInfo | None,
 ) -> EntryTaskOut:
     mine = user.has_any_role(*EDIT[task.area]) and entry.state != ENTRY_CANCELLED
-    by_hand = task.kind not in MUST
+    by_hand = task.kind not in (*MUST, TAKEOVER)
     done = task.done_at is not None
     blocked = waiting(entry, task)
     return EntryTaskOut.model_validate(
@@ -504,6 +577,7 @@ def _task_out(
             "can_assign": (
                 mine and not done and not blocked and quota is not None and not quota.follows_group
             ),
+            "can_take_over": mine and task.kind == TAKEOVER and not done and not blocked,
             "can_drop": (
                 user.has_any_role(*DECIDE)
                 and by_hand
@@ -533,6 +607,13 @@ def _hints(db: Session, entry: InventoryEntry, user: CurrentUser) -> list[Accoun
     return [
         AccountHintOut(oid=row.oid, name=row.name, upn=row.upn) for row in account_hints(db, entry)
     ]
+
+
+def _inactive(db: Session, oid: str | None) -> bool:
+    if oid is None:
+        return False
+    state = db.get(InventoryPersonState, oid)
+    return state is not None and state.inactive_since is not None
 
 
 def _mail_state(db: Session, entry: InventoryEntry, user: CurrentUser) -> EntryMailState | None:
@@ -619,6 +700,7 @@ def entry_out(db: Session, entry: InventoryEntry, user: CurrentUser) -> EntryOut
         issues=[IssueRef(id=row.id, number=row.number, state=row.state) for row in issues],
         packages=_packages(db, entry) if "lizenz" in can_read else None,
         account_hints=_hints(db, entry, user),
+        account_inactive=_inactive(db, entry.person_oid),
         mail=_mail_state(db, entry, user),
     )
 
@@ -644,12 +726,29 @@ def entry_options(user: Decider, db: DbDep) -> EntryOptionsOut:
     )
     taken = reserved(db)
     refs = _positions(db, (row.id for row in free if row.id not in taken))
+    held = [
+        row
+        for row in db.scalars(
+            select(InventoryPosition)
+            .where(
+                or_(InventoryPosition.person_oid.is_not(None), InventoryPosition.person_text != "")
+            )
+            .order_by(InventoryPosition.name, InventoryPosition.number)
+        )
+        if row.id not in taken
+    ]
+    held_refs = _positions(db, (row.id for row in held))
     return EntryOptionsOut(
         templates=templates_out(db),
         positions=[
             FreePositionOut(**refs[row.id].model_dump(), person_text=row.person_text)
             for row in free
             if row.id in refs
+        ],
+        occupied=[
+            OccupiedPositionOut(**held_refs[row.id].model_dump(), holder=holder_name(row))
+            for row in held
+            if row.id in held_refs
         ],
         departments=[
             DepartmentRef(id=row.id, name=row.name)
@@ -805,6 +904,26 @@ def _free_position(
     return row
 
 
+def _not_the_holder(position: InventoryPosition, name: str) -> None:
+    """Steht dort nur ein Name und ist es derselbe, ist es keine Nachfolge."""
+    if not position.person_oid and same_person(position.person_text, name):
+        raise _conflict(
+            f"An der Stelle {position.number} steht schon dieser Name. Wähl „Freie Stelle“."
+        )
+
+
+def _held_position(db: Session, position_id: int, name: str) -> InventoryPosition:
+    """Besetzte Stelle für eine Nachfolge."""
+    row = _position(db, position_id)
+    if row.id in reserved(db):
+        raise _conflict(f"Für die Stelle {row.number} gibt es schon einen offenen Eintritt.")
+    holder = holder_name(row)
+    if not holder:
+        raise _conflict(f"Die Stelle {row.number} ist inzwischen frei. Wähl „Freie Stelle“.")
+    _not_the_holder(row, name)
+    return row
+
+
 def _put_name(db: Session, user: CurrentUser, position: InventoryPosition, name: str) -> None:
     """Nur der Name an der Stelle, bis es das Konto gibt (leer: Stelle wieder frei)."""
     before = position_state(db, position)
@@ -870,10 +989,18 @@ def create_entry(
         _check_duplicate(db, body.name)
     if body.new_position is not None:
         position = _new_position(db, request, user, body.new_position)
+    elif body.leave_on is not None:
+        position = _held_position(db, body.position_id or 0, body.name)
     else:
         position = _free_position(db, body.position_id or 0, body.name)
-    _put_name(db, user, position, body.name)
+    replaces = holder_name(position) if body.leave_on is not None else ""
+    if body.leave_on is None:
+        _put_name(db, user, position, body.name)
     entry = InventoryEntry(
+        succession=body.leave_on is not None,
+        replaces_name=replaces,
+        replaces_oid=position.person_oid if body.leave_on is not None else None,
+        leave_on=body.leave_on,
         first_name=body.first_name,
         last_name=body.last_name,
         first_day=body.first_day,
@@ -898,6 +1025,18 @@ def create_entry(
             for index, step in enumerate(steps)
         ],
     )
+    if body.leave_on is not None:
+        entry.tasks.append(
+            InventoryEntryTask(
+                kind=TAKEOVER,
+                title=TAKEOVER_TITLE,
+                area="bestand",
+                due_on=body.leave_on,
+                needs_account=True,
+                sort=len(steps),
+            )
+        )
+        add_staff_event(db, user, "Nachfolge angelegt", position_id=position.id)
     db.add(entry)
     db.flush()
     log(db, entry, user, f"Angelegt mit der Vorlage „{template.name}“")
@@ -913,6 +1052,7 @@ def create_entry(
         {
             "stelle": position.number,
             "neue_stelle": body.new_position is not None,
+            "nachfolge": body.leave_on is not None,
             "ticket": body.ticket_number,
         },
     )
@@ -934,6 +1074,15 @@ def _change_place(
         return ""
     if entry.person_oid is not None:
         raise _conflict("Name und Stelle stehen fest, sobald das Konto bestätigt ist.")
+    if entry.succession:
+        if moved:
+            raise _conflict(
+                "Bei einer Nachfolge steht die Stelle fest. Sag den Eintritt ab und leg ihn neu an."
+            )
+        if entry.position_id is not None:
+            _not_the_holder(_position(db, entry.position_id), body.name)
+        entry.first_name, entry.last_name = body.first_name, body.last_name
+        return "Name"
     _release(db, user, entry)
     position = _free_position(db, body.position_id, body.name, entry.id)
     _put_name(db, user, position, body.name)
@@ -941,6 +1090,22 @@ def _change_place(
     entry.position_id = position.id
     # Ohne Nummer: Den Verlauf lesen auch Rollen, die keine Stellen sehen
     return " und ".join([*(["Name"] if renamed else []), *(["Stelle"] if moved else [])])
+
+
+def _change_leave(entry: InventoryEntry, leave_on: date | None) -> str:
+    """Letzter Tag der bisherigen Person; die Frist für den Wechsel zieht mit.
+
+    Liefert den Text für den Verlauf; ihn lesen nur Rollen, die auch die Stelle sehen.
+    """
+    if not entry.succession or leave_on is None or leave_on == entry.leave_on:
+        return ""
+    if problem := leave_problem(leave_on):
+        raise _invalid(problem)
+    before, entry.leave_on = entry.leave_on, leave_on
+    for task in entry.tasks:
+        if task.kind == TAKEOVER:
+            task.due_on = leave_on
+    return f"Übergabe bis {_german(leave_on)}" + (f" statt {_german(before)}" if before else "")
 
 
 @router.put("/{entry_id}")
@@ -958,6 +1123,7 @@ def change_entry(
             f"erster Tag vom {_german(entry.first_day)} auf den {_german(body.first_day)}"
         )
         entry.first_day = body.first_day
+    handover = _change_leave(entry, body.leave_on)
     lead = (body.lead.oid, body.lead.name) if body.lead else (None, "")
     if lead != (entry.lead_oid, entry.lead_name):
         changes.append(f"Führungskraft jetzt {lead[1] or 'keine'}")
@@ -967,6 +1133,9 @@ def change_entry(
     changes = [text for text in changes if text]
     if changes:
         log(db, entry, user, f"Geändert: {'; '.join(changes)}")
+    if handover:
+        log(db, entry, user, f"Geändert: {handover}", "bestand")
+    if changes or handover:
         _audit(db, request, user, "eintritt_geaendert", "eintritt", entry.id)
         db.commit()
     return entry_out(db, entry, user)
@@ -977,11 +1146,17 @@ def cancel_entry(request: Request, entry_id: ObjectId, user: Decider, db: DbDep)
     """Die Person kommt doch nicht.
 
     Mit bestätigtem Konto bleibt sie an der Stelle: Sobald jemand das Konto in Entra deaktiviert,
-    räumt der Austritt Stelle, Geräte und Lizenz auf.
+    räumt der Austritt Stelle, Geräte und Lizenz auf. Bei einer Nachfolge bleibt die bisherige
+    Person an der Stelle.
     """
     entry = _editable(db, entry_id, user)
     _not_sending(db, entry)
-    if entry.person_oid is None:
+    shift = _succession(entry)
+    if shift and not shift.taken_over:
+        # An der Stelle steht noch die bisherige Person; sie bekäme sonst diese Geräte
+        if entry.person_oid is not None:
+            _no_open_issue(db, entry.person_oid)
+    elif entry.person_oid is None:
         _release(db, user, entry)
     entry.state = ENTRY_CANCELLED
     entry.closed_at = now_utc()
@@ -1048,7 +1223,14 @@ def confirm_account(
         raise _conflict("Die Stelle gibt es nicht mehr. Wähl zuerst eine andere.")
     _account_free(db, entry, person.oid)
     position = _position(db, entry.position_id)
-    if position.person_oid != person.oid:
+    if entry.succession and (
+        person.oid == entry.replaces_oid
+        or (position.person_oid == person.oid and position.person_name == entry.replaces_name)
+    ):
+        raise _conflict(
+            "Das ist das Konto der bisherigen Person an dieser Stelle. Such das der neuen."
+        )
+    if position.person_oid != person.oid and not entry.succession:
         problem = position_problem(position, full_name(entry))
         if problem:
             raise _conflict(problem)
@@ -1077,12 +1259,12 @@ def confirm_account(
     return entry_out(db, entry, user)
 
 
-def _no_open_issue(db: Session, position: InventoryPosition) -> None:
+def _no_open_issue(db: Session, oid: str) -> None:
     """Eine offene Ausgabe ginge sonst weiter an die falsche Person."""
     number = db.scalar(
         select(InventoryIssue.number)
         .where(
-            InventoryIssue.person_oid == position.person_oid,
+            InventoryIssue.person_oid == oid,
             InventoryIssue.state.in_(ACTIVE_STATES),
         )
         .limit(1)
@@ -1095,6 +1277,16 @@ def _still_free(db: Session, entry: InventoryEntry) -> None:
     """Vor dem Wiederöffnen: Je Stelle gibt es höchstens einen offenen Eintritt."""
     if entry.state == ENTRY_DONE and entry.position_id in reserved(db, except_id=entry.id):
         raise _conflict("Auf diese Stelle wartet inzwischen ein anderer Eintritt.")
+
+
+def _no_longer_shared(db: Session, entry: InventoryEntry) -> None:
+    """Die Stelle ist schon übergeben: Es bleibt ein gewöhnlicher Eintritt an ihr."""
+    if entry.succession:
+        entry.succession, entry.leave_on = False, None
+        entry.replaces_oid, entry.replaces_name = None, ""
+        for task in [row for row in entry.tasks if row.kind == TAKEOVER]:
+            entry.tasks.remove(task)
+        db.flush()
 
 
 @router.post("/{entry_id}/account/undo")
@@ -1111,10 +1303,16 @@ def undo_account(request: Request, entry_id: ObjectId, user: AccountEditor, db: 
         raise _conflict("Es ist kein Konto bestätigt.")
     _not_sending(db, entry)
     _still_free(db, entry)
+    if entry.succession:
+        _no_open_issue(db, entry.person_oid)
+        if entry.person_oid in owners(db):
+            raise _conflict(
+                "Dieses Konto hat schon Geräte bekommen. Nimm sie zuerst von der Stelle."
+            )
     if entry.position_id is not None:
         position = _position(db, entry.position_id)
         if position.person_oid == entry.person_oid:
-            _no_open_issue(db, position)
+            _no_open_issue(db, entry.person_oid)
             if devices_of(db, [position]):
                 raise _conflict(
                     "An der Stelle hängen schon Geräte dieser Person. Ändere zuerst die Person "
@@ -1125,6 +1323,7 @@ def undo_account(request: Request, entry_id: ObjectId, user: AccountEditor, db: 
             position.person_name = position.person_upn = ""
             position.person_text = full_name(entry)
             record_changes(db, user, position, before, "Eintritt")
+            _no_longer_shared(db, entry)
     for title in listed_titles(db, entry):
         # Nicht selbst entfernen: Die Person kann dort schon vorher zu Recht gestanden haben
         log(db, entry, user, f"Falsches Konto steht noch auf der Nutzerliste: {title}", "software")
@@ -1139,6 +1338,56 @@ def undo_account(request: Request, entry_id: ObjectId, user: AccountEditor, db: 
     log(db, entry, user, "Bestätigtes Konto wieder gelöst", "lizenz")
     settle(db, entry)
     _audit(db, request, user, "eintritt_konto_geloest", "eintritt", entry.id)
+    db.commit()
+    return entry_out(db, entry, user)
+
+
+# --- Nachfolge ----------------------------------------------------------------------------
+
+
+@router.post("/{entry_id}/takeover")
+def take_over(
+    request: Request, entry_id: ObjectId, body: TakeoverIn, user: StockEditor, db: DbDep
+) -> EntryOut:
+    """„Stelle übergeben“: Die neue Person steht jetzt an der Stelle, die bisherige nicht mehr.
+
+    Je Gerät der bisherigen Person ist zu entscheiden, wie bei jedem Personenwechsel.
+    """
+    entry = _editable(db, entry_id, user)
+    task = next((row for row in entry.tasks if row.kind == TAKEOVER and row.done_at is None), None)
+    if not entry.succession or task is None:
+        raise _conflict("Hier gibt es keine Stelle zu übergeben.")
+    if entry.person_oid is None:
+        raise _conflict("Diese Aufgabe wartet auf das Konto in Entra.")
+    if entry.position_id is None:
+        raise _conflict("Die Stelle gibt es nicht mehr.")
+    if _inactive(db, entry.person_oid):
+        raise _conflict(
+            f"Das Konto von {full_name(entry)} ist in Entra deaktiviert oder gelöscht. Aktiviere "
+            "es wieder und warte den nächsten Abgleich ab, oder sag den Eintritt ab."
+        )
+    position = _position(db, entry.position_id)
+    shown = (body.person_oid.lower() if body.person_oid else None, body.holder.strip())
+    if shown != (position.person_oid, holder_name(position)):
+        raise _conflict("Die Stelle ist inzwischen anders besetzt. Lade die Seite neu.")
+    before = position_state(db, position)
+    name = full_name(entry)
+    done = change_person(db, user, position, entry.person_oid, name, body.devices)
+    position.person_oid = entry.person_oid
+    position.person_name, position.person_upn = name, entry.person_upn
+    position.person_text = ""
+    record_changes(db, user, position, before, "Nachfolge")
+    finish(db, entry, task, user)
+    settle(db, entry)
+    _audit(
+        db,
+        request,
+        user,
+        "eintritt_stelle_uebergeben",
+        "eintritt",
+        entry.id,
+        {"stelle": position.number, "geraete": done},
+    )
     db.commit()
     return entry_out(db, entry, user)
 
@@ -1176,6 +1425,8 @@ def _task(entry: InventoryEntry, task_id: int, areas: set[str]) -> InventoryEntr
         raise HTTPException(status_code=404, detail="Diese Aufgabe gibt es nicht mehr.")
     if task.kind in MUST:
         raise _conflict("Das erledigt die Werkbank, sobald jemand das Konto bestätigt.")
+    if task.kind == TAKEOVER:
+        raise _conflict("Das geht nur mit „Stelle übergeben“.")
     return task
 
 

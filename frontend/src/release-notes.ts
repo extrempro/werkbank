@@ -69,6 +69,34 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.373.0",
+    date: "2026-12-27",
+    summary: "Neue Personen übernehmen auch besetzte Stellen, mit Übergabezeit zu zweit.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Beim Eintritt wählst du „Besetzte Stelle übernehmen“ und den letzten Tag der bisherigen Person. Bis zum Wechsel bleibt sie an der Stelle und zuständig, die neue bekommt schon eigene Geräte.",
+          "Mit „Stelle übergeben“ machst du den Wechsel und entscheidest je Gerät der bisherigen Person, ob es zurückgeht oder bleibt. Die Geräte der neuen Person bleiben unberührt, auch beim Austritt der bisherigen.",
+          "Die Seite der Stelle und die Liste zeigen, wer nachfolgt. Der Abgleich mit der Personalliste legt für die neue Person keine zweite Stelle an.",
+          "Eine Ausgabe lässt sich nicht mehr übergeben, wenn die Person inzwischen nicht mehr an der Stelle steht. Brich sie dann ab und leg sie neu an.",
+        ],
+        images: [
+          {
+            file: "0.373.0-stelle-uebergeben.webp",
+            alt: "Fenster „Stelle übergeben“: Hinweis auf den letzten Tag und je Gerät der bisherigen Person eine Auswahl",
+          },
+        ],
+      },
+      {
+        area: "Lizenzen",
+        entries: [
+          "Überschneiden sich beide Personen, zählt die Stelle in der Planung doppelt. Die Übersicht zeigt, wie viele das gerade sind.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.372.0",
     date: "2026-12-27",
     summary: "Die Schnellsuche zeigt jetzt auch Inhalte, nicht nur Seiten aus dem Menü.",

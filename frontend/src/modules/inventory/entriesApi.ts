@@ -1,12 +1,14 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
-import type { Person } from "./api";
+import { formatDate, type Person } from "./api";
+import type { DeviceChoice } from "./PersonDevices";
 
 /** Eintritte: was die IT für eine neue Person zu erledigen hat, über alle Bereiche. */
 const BASE = "/api/inventory/entries";
 const TEMPLATES = "/api/inventory/entry-templates";
 
 export type EntryArea = "lizenz" | "bestand" | "software";
-export type EntryKind = "konto" | "stelle" | "lizenz" | "geraete" | "software" | "eigen";
+export type EntryKind =
+  "konto" | "stelle" | "lizenz" | "geraete" | "software" | "eigen" | "wechsel";
 export type EntryState = "offen" | "abgeschlossen" | "abgesagt";
 
 export const ENTRY_AREAS: Record<EntryArea, string> = {
@@ -21,7 +23,7 @@ export const ENTRY_STATES: Record<EntryState, { label: string; pill: string }> =
   abgesagt: { label: "abgesagt", pill: "pill-neutral" },
 };
 
-export type FixedKind = Exclude<EntryKind, "eigen" | "software">;
+export type FixedKind = Exclude<EntryKind, "eigen" | "software" | "wechsel">;
 
 /** Feste Aufgaben: Titel und Bereich stehen fest, frei ist nur die Frist. */
 export const FIXED_STEPS: Record<
@@ -64,6 +66,18 @@ export interface EntrySummary {
   /** Etwas Offenes, das du jetzt erledigen kannst */
   mine: boolean;
   created_at: string;
+  /** Nachfolge an einer besetzten Stelle; fehlt ohne Leserecht für Stellen */
+  succession?: Succession | null;
+}
+
+export interface Succession {
+  /** Wer beim Anlegen an der Stelle stand */
+  replaces: string;
+  replaces_oid: string | null;
+  /** Letzter Tag dieser Person */
+  leave_on: string;
+  /** Die neue Person steht jetzt selbst an der Stelle */
+  taken_over: boolean;
 }
 
 export interface EntryTask {
@@ -83,6 +97,8 @@ export interface EntryTask {
   groups: string[];
   /** Software: „Auf die Nutzerliste setzen“ */
   can_assign: boolean;
+  /** Nachfolge: „Stelle übergeben“ */
+  can_take_over?: boolean;
 }
 
 /** Mail am ersten Tag und Info an die Führungskraft. */
@@ -122,6 +138,8 @@ export interface Entry extends EntrySummary {
   issues: { id: number; number: string; state: string }[];
   /** Geplante Pakete der Stelle; null ohne Rechte in der Lizenzverwaltung */
   packages: { name: string; group: string; shortage: string }[] | null;
+  /** Der letzte Abgleich mit Entra fand das bestätigte Konto deaktiviert oder gelöscht */
+  account_inactive: boolean;
   account_hints: AccountHint[];
   /** null ohne Rechte im IT-Bestand oder in der Lizenzverwaltung */
   mail: EntryMailState | null;
@@ -160,9 +178,16 @@ export interface FreePosition extends EntryPosition {
   person_text: string;
 }
 
+export interface OccupiedPosition extends EntryPosition {
+  /** Wer dort gerade steht, auch ein Name ohne Konto */
+  holder: string;
+}
+
 export interface EntryOptions {
   templates: EntryTemplate[];
   positions: FreePosition[];
+  /** Besetzt und noch ohne Nachfolge */
+  occupied: OccupiedPosition[];
   departments: { id: number; name: string }[];
 }
 
@@ -175,6 +200,7 @@ interface EntryBase {
 
 export interface EntryChange extends EntryBase {
   position_id: number;
+  leave_on: string | null;
 }
 
 export interface EntryCreate extends EntryBase {
@@ -182,6 +208,8 @@ export interface EntryCreate extends EntryBase {
   skip: string[];
   position_id: number | null;
   new_position: { name: string; department_id: number | null } | null;
+  /** Nur an einer besetzten Stelle: letzter Tag der bisherigen Person */
+  leave_on: string | null;
   confirm_duplicate: boolean;
   ticket_number: number | null;
 }
@@ -197,6 +225,12 @@ export const changeEntry = (id: number, body: EntryChange): Promise<Entry> =>
 export const cancelEntry = (id: number): Promise<Entry> => postJson(`${BASE}/${id}/cancel`);
 export const confirmAccount = (id: number, oid: string): Promise<Entry> =>
   postJson(`${BASE}/${id}/account`, { oid });
+/** `shown`: wer laut Anzeige dort steht. Ist es inzwischen jemand anderes, lehnt der Server ab. */
+export const takeOver = (
+  id: number,
+  shown: { person_oid: string | null; holder: string },
+  devices: DeviceChoice[],
+): Promise<Entry> => postJson(`${BASE}/${id}/takeover`, { ...shown, devices });
 export const undoAccount = (id: number): Promise<Entry> => postJson(`${BASE}/${id}/account/undo`);
 export const addEntryTask = (
   id: number,
@@ -272,4 +306,14 @@ export function daysText(days: number): string {
 export function tooEarly(steps: readonly EntryStep[]): EntryStep[] {
   const account = steps.find((step) => step.kind === "konto");
   return account ? steps.filter((step) => step.needs_account && step.days > account.days) : [];
+}
+
+/** Übergabezeit in einem Satz; ohne gemeinsame Tage steht da, dass die Stelle frei ist. */
+export function successionText(firstDay: string, leaveOn: string | null): string {
+  if (!leaveOn) {
+    return `Erster Tag: ${formatDate(firstDay)}`;
+  }
+  return leaveOn >= firstDay
+    ? `Übergabe vom ${formatDate(firstDay)} bis ${formatDate(leaveOn)}`
+    : `Keine Übergabezeit: letzter Tag ${formatDate(leaveOn)}, erster Tag ${formatDate(firstDay)}`;
 }

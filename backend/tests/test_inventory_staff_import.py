@@ -1,6 +1,7 @@
 """IT-Bestand: Abgleich der Stellen mit der Personalliste."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import pytest
@@ -15,6 +16,7 @@ from tests.test_m365_api import client_for
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryDepartmentAlias,
+    InventoryEntry,
     InventoryEvent,
     InventoryHardware,
     InventoryKind,
@@ -532,3 +534,75 @@ def test_similar_name_and_duplicates_after_apply(editor: TestClient, db: Session
     assert done.status_code == 200, done.text
     # Nach dem Übernehmen sucht die Werkbank doppelte Stellen
     assert done.json()["duplicates"] >= 1
+
+
+@pytest.mark.db
+def test_successor_gets_no_second_position(editor: TestClient, db: Session) -> None:
+    """Übergabezeit: Auf der Liste stehen beide, die Stelle gibt es nur einmal."""
+    ids = _setup(db)
+    today = datetime.now(UTC).date()
+    for name, spot, oid in (("Tom Ost", "max", TOM), ("Nora Nirgends", "lea", None)):
+        first, last = name.split()
+        db.add(
+            InventoryEntry(
+                first_name=first,
+                last_name=last,
+                first_day=today,
+                position_id=ids[spot],
+                person_oid=oid,
+                succession=True,
+                leave_on=today,
+            )
+        )
+    db.commit()
+    try:
+        body = _body(editor)
+        rows = _rows(editor.post(f"{BASE}/preview", json=body, headers=HEADERS).json())
+        for name, number in (("Tom Ost", "ST-902"), ("Nora Nirgends", "ST-903")):
+            assert rows[name]["action"] == "unveraendert"
+            assert rows[name]["position"]["number"] == number
+            assert "Übergabe läuft" in rows[name]["hints"][0]
+        moving = [row["id"] for row in rows.values() if row["action"] == "wechsel"]
+        body["moves"] = [{"row_id": row, "action": "anpassen"} for row in moving]
+        done = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
+        assert done.status_code == 200, done.text
+        db.expire_all()
+        people = db.scalars(
+            select(InventoryPosition.person_oid).where(InventoryPosition.person_oid.is_not(None))
+        ).all()
+        assert MAX in people and LEA in people and TOM not in people
+        names = db.scalars(select(InventoryPosition.person_text)).all()
+        assert "Nora Nirgends" not in names
+    finally:
+        db.rollback()
+        db.execute(delete(InventoryEntry))
+        db.commit()
+
+
+@pytest.mark.db
+def test_missing_person_is_noticed_despite_the_successor(editor: TestClient, db: Session) -> None:
+    """Nur die Nachfolge steht noch auf der Liste: Die bisherige Person fehlt dort."""
+    ids = _setup(db)
+    today = datetime.now(UTC).date()
+    row = db.get(InventoryPosition, ids["lea"])
+    assert row is not None
+    row.person_oid, row.person_name = "ffffffff-2222-3333-4444-555555555555", "Udo Alt"
+    db.add(
+        InventoryEntry(
+            first_name="Nora",
+            last_name="Nirgends",
+            first_day=today,
+            position_id=row.id,
+            succession=True,
+            leave_on=today,
+        )
+    )
+    db.commit()
+    try:
+        data = editor.post(f"{BASE}/preview", json=_body(editor), headers=HEADERS).json()
+        assert _rows(data)["Nora Nirgends"]["action"] == "unveraendert"
+        assert row.number in [item["number"] for item in data["extra"]]
+    finally:
+        db.rollback()
+        db.execute(delete(InventoryEntry))
+        db.commit()

@@ -312,6 +312,7 @@ def test_package_use(manager: tuple[TestClient, FakeDirectory], db: Session) -> 
         "positions": 2,
         "free_positions": 1,
         "quotas": 3,
+        "handovers": 0,
         "accounts": 0,
         "other_packages": 1,
         "quota_names": ["Aushilfen (Abt Fachgruppe A)"],
@@ -422,7 +423,13 @@ def test_positions(manager: tuple[TestClient, FakeDirectory], db: Session) -> No
     row = next(r for r in overview["departments"] if r["department"] == "Abt Fachgruppe A")
     assert row["counts"] == {str(e3["id"]): 2}
     split = sums["Microsoft 365 E3"]["planned_split"]
-    assert split == {"positions": 2, "free_positions": 1, "quotas": 0, "accounts": 0}
+    assert split == {
+        "positions": 2,
+        "free_positions": 1,
+        "quotas": 0,
+        "accounts": 0,
+        "handovers": 0,
+    }
 
     # Geplante Pakete halten die Stelle (eine Regel für beide Bereiche und die Personalliste)
     held = client.delete(f"{BASE}/positions/{third['id']}", headers=HEADERS)

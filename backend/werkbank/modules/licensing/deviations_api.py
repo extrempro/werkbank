@@ -26,6 +26,7 @@ from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.models import InventoryDepartment
 from werkbank.modules.inventory.person_change import lock_changes
+from werkbank.modules.inventory.successions import by_account, shared_positions
 from werkbank.modules.licensing.accounts import planned_accounts
 from werkbank.modules.licensing.api import _audit, _event, line, packages_label
 from werkbank.modules.licensing.deviations import (
@@ -147,6 +148,9 @@ def context(db: Session) -> Context:
     for row in positions.values():
         if row.person_oid:
             planned_of.setdefault(row.person_oid, set()).update(row.package_ids)
+    packages_at = {row.inventory_position_id: row.package_ids for row in positions.values()}
+    for oid, position_id in by_account(db).items():
+        planned_of.setdefault(oid, set()).update(packages_at.get(position_id, []))
     for entry in db.scalars(select(LicQuotaMember)):
         quota = quotas.get(entry.quota_id)
         if quota is not None and quota.package_id is not None:
@@ -706,15 +710,21 @@ def _license_change(db: Session, ctx: Context, positions: list[LicPosition]) -> 
     def skus(ids: Iterable[int]) -> set[str]:
         return {ctx.packs[pid].sku_id for pid in ids if ctx.packs[pid].sku_id}
 
+    shared = shared_positions(db)
     delta: Counter[str] = Counter()
     for position in positions:
-        delta.update(skus(_adopted(ctx, position)))
-        delta.subtract(skus(position.package_ids))
+        count = 1 + (position.inventory_position_id in shared)
+        delta.update(dict.fromkeys(skus(_adopted(ctx, position)), count))
+        delta.subtract(dict.fromkeys(skus(position.package_ids), count))
     changed = {sku: count for sku, count in delta.items() if count}
     if not changed:
         return []
     planned = planned_by_sku(
-        list(ctx.positions.values()), list(ctx.quotas.values()), ctx.packs, planned_accounts(db)
+        list(ctx.positions.values()),
+        list(ctx.quotas.values()),
+        ctx.packs,
+        planned_accounts(db),
+        shared,
     )
     rows = [
         AdoptLicense(

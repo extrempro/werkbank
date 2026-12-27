@@ -41,6 +41,9 @@ ACCOUNT: Kind = "konto"
 POSITION: Kind = "stelle"
 CUSTOM: Kind = "eigen"
 SOFTWARE: Kind = "software"
+# Nur bei einer Nachfolge, nie in einer Vorlage: Jemand übergibt die Stelle
+TAKEOVER = "wechsel"
+TAKEOVER_TITLE = "Stelle übergeben"
 # Feste Aufgaben: Titel, Bereich und ob sie das Konto brauchen, stehen fest
 FIXED: dict[str, tuple[str, Area, bool]] = {
     "konto": ("Konto in Entra anlegen", "lizenz", False),
@@ -217,6 +220,13 @@ def position_problem(position: InventoryPosition, name: str) -> str:
     if position.person_text.strip() and not same_person(position.person_text, name):
         return f"Auf der Stelle {position.number} steht schon ein anderer Name."
     return ""
+
+
+def holder_name(position: InventoryPosition) -> str:
+    """Wer an der Stelle steht, auch ohne Konto (leer: frei)."""
+    if position.person_oid:
+        return position.person_name or position.person_upn or "Person ohne Namen"
+    return position.person_text.strip()
 
 
 def forget_old_entries(db: Session, now: datetime) -> None:
