@@ -536,9 +536,21 @@ describe("Bereiche", () => {
     serve({ "GET /api/netz/bereiche": areas });
     render(<NetAreasPage />);
     await screen.findByRole("button", { name: "Haustechnik" });
-    expect(screen.getByText(/Zu keinem Bereich gehören: 2 Netze, 3 Racks, 1 Gerät\./)).toBeTruthy();
+    const hint = screen.getByText(/Zu keinem Bereich gehören/);
+    expect(hint.textContent).toContain("2 Netze, 3 Racks, 1 Gerät.");
+    expect(within(hint).getByRole("link", { name: "3 Racks" }).getAttribute("href")).toBe(
+      "/bestand/racks?ansicht=ohne-bereich",
+    );
     expect(screen.getByText("1 Rack, 12 Geräte")).toBeTruthy();
     expect(screen.getByText("ohne Recht „Netz“ oder „Racks & Kabel“, wirkt nicht")).toBeTruthy();
+  });
+
+  it("verlinkt Racks und Geräte nur, wenn man sie öffnen darf", async () => {
+    serve({ "GET /api/netz/bereiche": areas });
+    render(<NetAreasPage openRacks={false} />);
+    const hint = await screen.findByText(/Zu keinem Bereich gehören/);
+    expect(within(hint).getAllByRole("link")).toHaveLength(1);
+    expect(hint.textContent).toContain("3 Racks");
   });
 
   it("sagt beim ersten Bereich, was sich an „Pflegen“ ändert, und speichert Freigaben", async () => {

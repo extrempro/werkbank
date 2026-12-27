@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 27.12.2026 | Der Bereich ist ab dem ersten Bereich Pflicht, geprüft im Server (`NetAccess.may_place`), nicht als `NOT NULL` in der Datenbank | Ohne Bereiche gibt es nichts zu wählen, und ältere Einträge ohne Bereich sollen stehen bleiben, bis jemand sie bearbeitet |
 | 26.12.2026 | Anschlüsse eines Modells kommen aus den Vorlagen in NetBox, nicht von einem seiner Geräte | Geräte weichen ab: Das zweite Gerät eines Stacks zählt „Gi2/0/1“, andere haben Module. Dafür braucht der Token mehr Leserechte |
 | 26.12.2026 | Switch-Stacks: Zugehörigkeit, Nummer und Master stehen am Gerät (`rack_devices`), der Stack selbst hat nur einen Namen (`modules/racks/stacks.py`) | Ein Gerät kann so nie in zwei Stacks stehen, und die Datenbank hält Nummer und Master je Stack eindeutig. Rechte gelten wie sonst je Gerät |
 | 26.12.2026 | Ein Stack aus NetBox wird an seinen Geräten wiedererkannt, nicht am Namen | Zwei Standorte können gleich benannte Stacks haben; Geräte an den falschen zu hängen, fiele kaum auf |

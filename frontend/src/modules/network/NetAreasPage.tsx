@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -18,7 +18,7 @@ import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { useDirty } from "../../components/useDirty";
-import { NETZ_SUBNETS_PATH } from "../../navigation";
+import { NETZ_SUBNETS_PATH, RACK_DEVICES_PATH, RACKS_PATH } from "../../navigation";
 import { setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { netze } from "./SubnetForms";
@@ -38,6 +38,21 @@ interface Target extends ComboItem {
 
 const racks = (count: number) => (count === 1 ? "1 Rack" : `${count} Racks`);
 const devices = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
+
+/** Einträge ohne Bereich: Jede Zahl führt zur Liste, die nur sie zeigt. */
+function UnassignedLinks({ data, openRacks }: { data: NetAreasData; openRacks: boolean }) {
+  const lists = [
+    { path: NETZ_SUBNETS_PATH, count: data.unassigned, text: netze, open: true },
+    { path: RACKS_PATH, count: data.unassigned_racks, text: racks, open: openRacks },
+    { path: RACK_DEVICES_PATH, count: data.unassigned_devices, text: devices, open: openRacks },
+  ].filter(({ count }) => count > 0);
+  return lists.map(({ path, count, text, open }, index) => (
+    <Fragment key={path}>
+      {index > 0 && ", "}
+      {open ? <Link to={`${path}?ansicht=ohne-bereich`}>{text(count)}</Link> : text(count)}
+    </Fragment>
+  ));
+}
 
 const keyOf = (grant: NetAreaGrant) =>
   grant.kind === "person" ? `u:${grant.user_id}` : `p:${grant.profile_id}`;
@@ -180,7 +195,8 @@ function AreaForm({
         <p className="hint-box hint-warn field-wide">
           Das ist der erste Bereich. Danach ändert jemand mit „Pflegen“ interne Netze, Racks und
           Geräte nur noch in Bereichen, die für ihn oder sie freigegeben sind. Einträge ohne Bereich
-          pflegt dann nur, wer „Verwalten“ hat.
+          pflegt dann nur, wer „Verwalten“ hat, und beim Anlegen und Bearbeiten ist der Bereich
+          Pflicht.
         </p>
       )}
       <RequiredNote />
@@ -252,7 +268,12 @@ function AreaForm({
 }
 
 /** IT-Bestand › Netz › Bereiche: wer welche internen Netze pflegt (nur „Verwalten“). */
-export function NetAreasPage() {
+export function NetAreasPage({
+  openRacks = true,
+}: {
+  /** Darf die Person Racks und Geräte öffnen? Bereiche pflegt auch, wer nur „Netz“ hat */
+  openRacks?: boolean;
+}) {
   const [data, setData] = useState<NetAreasData | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
@@ -343,16 +364,10 @@ export function NetAreasPage() {
         data.areas.length > 0 &&
         data.unassigned + data.unassigned_racks + data.unassigned_devices > 0 && (
           <p className="hint-box hint-warn">
-            Zu keinem Bereich gehören:{" "}
-            {[
-              data.unassigned > 0 && netze(data.unassigned),
-              data.unassigned_racks > 0 && racks(data.unassigned_racks),
-              data.unassigned_devices > 0 && devices(data.unassigned_devices),
-            ]
-              .filter(Boolean)
-              .join(", ")}
-            . Pflegen kann sie nur, wer „Verwalten“ hat. Zuordnen geht für mehrere auf einmal in den
-            Listen, bei Netzen unter <Link to={NETZ_SUBNETS_PATH}>IP-Adressen</Link>.
+            Zu keinem Bereich gehören: <UnassignedLinks data={data} openRacks={openRacks} />.
+            Pflegen kann sie nur, wer „Verwalten“ hat, und beim nächsten Bearbeiten ist der Bereich
+            Pflicht. In der Liste ordnest du mehrere auf einmal zu: ankreuzen, „Bearbeiten“,
+            „Bereich“.
           </p>
         )}
       {data && data.areas.length > 0 && (

@@ -22,6 +22,8 @@ const LOCK_PORTS = {
   zabbix: 27814,
   // Schema der internen Rechnungsnummer
   "budget-rechnungen": 27815,
+  // Bereiche in Netz und Racks: Sobald es einen gibt, ist er Pflicht
+  "netz-bereiche": 27816,
 } as const;
 
 type Shared = keyof typeof LOCK_PORTS;
