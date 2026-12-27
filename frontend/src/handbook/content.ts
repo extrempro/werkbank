@@ -2442,7 +2442,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Klick auf „Eintritt anlegen“ und trag Name und ersten Tag ein. Anlegen dürfen Bearbeiter im IT-Bestand und in der Lizenzverwaltung.",
-                  "Wähl eine freie Stelle oder leg eine neue an. Bis das Konto da ist, steht an der Stelle nur der Name. Ist die Stelle noch besetzt, leg den Eintritt an, sobald sie frei ist.",
+                  "Wähl eine freie Stelle oder leg eine neue an. Bis das Konto da ist, steht an der Stelle nur der Name. Ist die Stelle noch besetzt, wähl „Besetzte Stelle übernehmen“ und trag den letzten Tag der bisherigen Person ein.",
                   "Wähl eine Vorlage. Darunter siehst du, welche Aufgaben entstehen und bis wann. Was hier nicht nötig ist, hakst du ab.",
                   "Leg das Konto in Entra an. Klick danach im Eintritt auf „Konto suchen“ und bestätige, dass es die richtige Person ist. Das macht die Lizenzverwaltung. Gibt es ein Konto mit diesem Namen, schlägt die Werkbank es vor.",
                   "Jetzt lassen sich auch die Aufgaben erledigen, die auf das Konto gewartet haben. Hak sie mit „Erledigt“ ab.",
@@ -2461,6 +2461,14 @@ export const AREAS: readonly Area[] = [
                 text: "Kommt der Bescheid als Ticket, leg den Eintritt dort über „Eintritt anlegen“ an. Das Ticket zeigt Nummer, ersten Tag und Stand, aber keinen Namen aus dem Eintritt. Steht ein neuer Name in der Personalliste, für den es noch keinen Eintritt gibt, erscheint er oben auf der Seite. Mit „Nicht nötig“ blendest du ihn aus.",
               },
               {
+                kind: "text",
+                text: "Bei einer Nachfolge gibt es oft eine Übergabezeit zu zweit. Bis dahin steht an der Stelle weiter die bisherige Person, sie bleibt auch zuständig. Die neue bekommt eigene Geräte und eine eigene Lizenz, die Lizenzverwaltung zählt die Stelle in dieser Zeit doppelt. Auf der Seite der Stelle siehst du beide.",
+              },
+              {
+                kind: "text",
+                text: "Den Wechsel machst immer du: Klick im Eintritt auf „Stelle übergeben“ und entscheide je Gerät der bisherigen Person, ob es zurückgeht oder an der Stelle bleibt. Was die neue Person schon bekommen hat, bleibt bei ihr. Das dürfen Bearbeiter im IT-Bestand. Den letzten Tag änderst du über „Angaben ändern“. Verlässt die bisherige Person das Unternehmen, räumt danach der Austritt ihr Konto und ihre Lizenz auf.",
+              },
+              {
                 kind: "hint",
                 text: "War es das falsche Konto, klick auf „Falsches Konto“: An der Stelle steht dann wieder nur der Name, und die Aufgaben, die am Konto hängen, sind wieder offen. Lizenz und Zugänge nimmst du dem falschen Konto in Entra selbst weg. Steht es noch auf der Nutzerliste einer Software, nennt der Verlauf sie. Hängen an der Stelle schon Geräte der Person, änderst du zuerst die Person auf der Seite der Stelle; eine laufende Ausgabe brichst du vorher ab.",
               },
@@ -2470,7 +2478,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Kommt jemand doch nicht, sagst du den Eintritt ab. Gibt es noch kein Konto, ist die Stelle damit wieder frei. Ist das Konto schon bestätigt, bleibt die Person an der Stelle, bis du das Konto in Entra deaktivierst: Dann entsteht ein Austritt. Die Glocke meldet neue Eintritte, einen bevorstehenden ersten Tag, überfällige Aufgaben und ein fehlendes Konto, immer ohne Namen. Geschlossene Eintritte löscht die Werkbank nach 12 Monaten.",
+                text: "Kommt jemand doch nicht, sagst du den Eintritt ab. Gibt es noch kein Konto, ist die Stelle damit wieder frei. Bei einer Nachfolge bleibt die bisherige Person an der Stelle. Ist das Konto schon bestätigt, bleibt die Person an der Stelle, bis du das Konto in Entra deaktivierst: Dann entsteht ein Austritt. Die Glocke meldet neue Eintritte, einen bevorstehenden ersten Tag, überfällige Aufgaben und ein fehlendes Konto, immer ohne Namen. Geschlossene Eintritte löscht die Werkbank nach 12 Monaten.",
               },
             ],
             links: [{ to: "/bestand/eintritte", label: "Zu den Eintritten" }],
@@ -2939,10 +2947,10 @@ export const AREAS: readonly Area[] = [
                   "Liegt der Grundriss quer oder auf dem Kopf, wählst du dort unter „Ausrichtung des Grundrisses“, wie er gedreht wird: 90° nach rechts, auf den Kopf oder 90° nach links. Räume und Plätze drehen mit, die Namen bleiben waagerecht. Das Bild selbst ändert sich nicht, „Wie hochgeladen“ stellt es zurück.",
                   "Tippe auf „Räume bearbeiten“. Der Grundriss öffnet sich über den ganzen Bildschirm. Mit zwei Fingern, dem Trackpad oder „+“ und „−“ zoomst du heran.",
                   "Für gerade Räume wählst du „Rechteck“ und tippst zwei gegenüberliegende Ecken an oder ziehst es auf. Für schräge oder verwinkelte Räume wählst du „Ecken“, tippst sie der Reihe nach an und dann auf „Raum schließen“.",
-                  "Prüf die vorgeschlagene Nummer, trag auf Wunsch die Nutzung ein und tippe auf „Raum anlegen“.",
+                  "Prüf die vorgeschlagene Nummer und wähl die „Art des Raums“: „Raum“ für Büros und alles Übrige, „Serverraum“ oder „Etagenverteiler“, wenn dort Racks stehen sollen. Trag auf Wunsch die Nutzung ein und tippe auf „Raum anlegen“.",
                   "Zum Ändern wählst du unter „Auswählen“ erst den Raum. Dann ziehst du ihn oder seine Punkte. Genauer geht es mit den Feinschritten oder Pfeiltasten, auch für eine einzelne Ecke. „Ecken einzeln ändern“ macht aus einem Rechteck einen Raum mit freien Ecken; tippst oder ziehst du einen kleinen Punkt in der Mitte einer Seite, entsteht eine neue Ecke.",
                   "Tippe auf „Fertig“.",
-                  "Ist es ein Serverraum oder Etagenverteiler? Dann wähl den Raum neben dem Grundriss, stell „Art des Raums“ ein und speichere. Erst danach lassen sich dort Racks anlegen. Solange ein Rack darin steht, bleibt der Raum so gekennzeichnet.",
+                  "Die Art änderst du später am Raum: Wähl ihn neben dem Grundriss, stell „Art des Raums“ um und speichere. Racks lassen sich nur in einem Serverraum oder Etagenverteiler anlegen. Solange ein Rack darin steht, bleibt der Raum so gekennzeichnet.",
                 ],
               },
               {
@@ -3126,6 +3134,7 @@ export const AREAS: readonly Area[] = [
                   "Gründe fürs Ausmustern: zum Beispiel defekt, veraltet, verloren oder gestohlen, Garantietausch.",
                   "Abteilungen: Auswahl bei der Stelle und als verantwortliche Abteilung beim Pool-Arbeitsplatz.",
                   "Zwecke für Pool-Arbeitsplätze: Auswahl beim Pool-Arbeitsplatz, zum Beispiel Desk-Sharing, Gast oder Schulung.",
+                  "Rollen für Rack-Geräte: welche Aufgabe ein Gerät im Rack hat, zum Beispiel Core-Switch, Access-Switch oder Backup-Server. Du wählst sie am Rack-Gerät. Bereiche legen unter „Rack-Modelle“ selbst Rollen an.",
                   "Ausstattung Arbeitsplatz: Vorlagen mit Zeilen, zum Beispiel „1 Rechner (Notebook oder PC)“ und „2 Monitore“.",
                   "Nummernkreise: Präfix für die Nummern von Stellen, Arbeitsplätzen, Vorgängen, Verleihen, Ausgaben und Rückgaben und für vorgeschlagene Racknamen. Ein neues Präfix gilt nur für neue Einträge.",
                   "Ausgabe: Zubehör je Hardware-Art (zum Ankreuzen bei der Ausgabe), Vorlagen der Checkliste je Anlass und je Hardware-Art sowie der Text der Nutzungsregeln.",
@@ -3730,6 +3739,7 @@ export const AREAS: readonly Area[] = [
                   "Hat das Modell Fotos, stehen sie über den Anschlüssen und im Rack auf dem Platz des Geräts. Im Rack blendet „nur Schema“ sie aus. Anklicken lassen sich nur die gezeichneten Anschlüsse.",
                   "PoE ist Strom über das Netzwerkkabel. Unter „Anschlüsse ändern“ wählst du je Gruppe „liefert“ oder „braucht“, bei „Nur Nummern“ auch für einzelne, z. B. „1-24, 40“. Einen einzelnen Anschluss änderst du über „Anschluss bearbeiten“. Ein gefüllter Blitz heißt „liefert“, ein leerer „braucht“.",
                   "Der Standard ist freiwillig: PoE (af) gibt bis 15 Watt, PoE+ (at) bis 30 und PoE++ (bt) bis 90. In der Liste findest du die Geräte mit „Liefert PoE“ und „Braucht PoE“.",
+                  "Die Rolle sagt, welche Aufgabe das Gerät hat, zum Beispiel Core-Switch. Sie ist freiwillig und ändert keine Rechte. Alle Bereiche nutzen dieselbe Liste. Fehlt eine, wählst du beim Bearbeiten „neue Rolle“ und trägst sie gleich ein. In der Liste gruppierst du nach Rolle oder findest Geräte „Ohne Rolle“; für mehrere auf einmal: ankreuzen, „Bearbeiten“, „Rolle“.",
                   "Unter „Geräteinfos“ trägst du Firmware, Wartung und eine Notiz ein, dazu die eigenen Felder.",
                   "Unter „IP-Adressen“ stehen alle Adressen des Geräts mit Zweck, Anschluss und den Namen aus den DNS-Zonen. Du siehst sie, wenn du „Netz“ lesen darfst. „Adresse zuordnen“ nimmt eine, die schon eingetragen ist, auch eine öffentliche.",
                   "Eine der internen Adressen kannst du als Verwaltungsadresse kennzeichnen. „Lösen“ nimmt eine Adresse nur vom Gerät, eingetragen bleibt sie.",
@@ -3790,7 +3800,7 @@ export const AREAS: readonly Area[] = [
           },
           {
             id: "rack-modelle",
-            title: "Modelle und eigene Felder",
+            title: "Modelle, Rollen und eigene Felder",
             roles: RACKS,
             blocks: [
               {
@@ -3806,6 +3816,9 @@ export const AREAS: readonly Area[] = [
                   "Verknüpfst du die Vorlage mit einem Modell im IT-Bestand, wird sie beim Eintragen eines solchen Geräts vorgeschlagen.",
                   "Wer „Verwalten“ hat, kann je Modell ein Foto von vorn und eins von hinten hochladen. Alle Geräte, die den Namen dieses Modells tragen, zeigen sie. Benennst du das Modell um, bleibt an vorhandenen Geräten der alte Name stehen, und das Foto fehlt dort.",
                   "Nimm für die Fotos am besten eng zugeschnittene Produktbilder. Auf Aufnahmen aus dem Serverraum sind oft Schilder, Adressen oder Namen zu lesen, und die Fotos sieht jeder, der „Racks & Kabel“ lesen darf.",
+                  "Rollen wie „Core-Switch“ stehen in einer Liste für alle Bereiche. Anlegen darf sie, wer einen Bereich pflegt. Pflegst du mehrere, wählst du, zu welchem die Rolle gehört.",
+                  "Löschen kannst du Rollen, die dein Bereich angelegt hat und die kein Gerät mehr hat.",
+                  "Umbenennen gilt für die Geräte aller Bereiche. Das geht nur mit „Racks & Kabel: Verwalten“ oder „Bestand: Bearbeiten“. NetBox kennt den neuen Namen nicht: Ändere ihn dort auch, sonst kommen Geräte von dort ohne Rolle.",
                   "Eigene Felder legt an, wer „Verwalten“ hat, als Text oder Datum und je Geräteart, z. B. eine Support-Nummer.",
                 ],
               },
@@ -3876,6 +3889,7 @@ export const AREAS: readonly Area[] = [
                   "Hast du ein Rack oder Gerät schon von Hand angelegt, gib ihm vor dem ersten Holen denselben Namen wie in NetBox und wähl bei Racks denselben Raum. Danach kannst du es umbenennen. Sieht es so aus, als gäbe es ein Rack oder Gerät hier schon unter anderem Namen oder in einem anderen Raum, warnt dich die Vorschau.",
                   "Hast du ein Gerät schon von Hand angelegt und heißen seine Anschlüsse anders als in NetBox, kämen die aus NetBox dazu. Das steht als Hinweis in der Vorschau.",
                   "IP-Adressen der Geräte kommen mit, wenn du „Netz“ lesen darfst, die primäre als Verwaltungsadresse. Das Netz dazu muss vorher in der Werkbank stehen, sonst ist die Zeile ein Fehler.",
+                  "Die Rolle aus NetBox kommt mit, wenn es in der Werkbank eine mit demselben Namen gibt. Fehlt sie, nennt die Vorschau sie und das Gerät kommt ohne Rolle. Leg sie unter „Rack-Modelle“ an und hol das Gerät noch einmal; bei Geräten, die schon hier sind, wählst du die Zeile dafür selbst aus.",
                   "Switches in einem Stack kommen mit Stack, Nummer und Master. Wählst du nur einen Teil, bietet dir das Fenster die übrigen an. Hat ein Mitglied in NetBox keinen eigenen Namen, heißt es hier nach Stack und Nummer, zum Beispiel „Stack A:2“.",
                   "Switches, die du früher schon ohne Stack geholt hast, holst du dafür noch einmal und wählst in der Vorschau ihre Zeile. Steht nicht fest, welcher Stack gemeint ist, kommt der Switch ohne, mit einem Hinweis. Dann trägst du ihn am Gerät ein.",
                   "Netze und DNS kommen so nicht mit. Dafür nimmst du die Dateien. Einen DNS-Namen, den nur NetBox kennt, bekommt die Adresse als Namen; ein DNS-Eintrag entsteht nicht.",

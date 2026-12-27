@@ -3,16 +3,16 @@
 Zurück (downgrade) gehen Plätze, Geräte und Verlauf verloren; Grundrisse, Räume und Patchfelder
 bleiben.
 
-Revision ID: 0185
-Revises: 0184
+Revision ID: 0187
+Revises: 0186
 """
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0185"
-down_revision = "0184"
+revision = "0187"
+down_revision = "0186"
 branch_labels = None
 depends_on = None
 

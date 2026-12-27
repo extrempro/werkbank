@@ -48,6 +48,7 @@ import {
   WithEntryOptions,
 } from "./EntryDialogs";
 import { EntryMailSection } from "./EntryMailSection";
+import { SuccessionNote, TakeoverDialog } from "./EntrySuccession";
 import { ProcessTickets } from "./ProcessTickets";
 
 type EntrySort = "tag" | "person" | "angelegt";
@@ -78,7 +79,7 @@ const COMPARE: Record<EntrySort, (left: EntrySummary, right: EntrySummary) => nu
 };
 
 const searchText = (row: EntrySummary) =>
-  `${row.name} ${row.person_upn} ${row.position?.number ?? ""} ${row.position?.name ?? ""} ${row.position?.department ?? ""}`.toLocaleLowerCase(
+  `${row.name} ${row.person_upn} ${row.position?.number ?? ""} ${row.position?.name ?? ""} ${row.position?.department ?? ""} ${row.succession?.replaces ?? ""}`.toLocaleLowerCase(
     "de",
   );
 
@@ -371,7 +372,22 @@ function EntryRow({ row, onOpen }: { row: EntrySummary; onOpen: () => void }) {
         {row.position ? (
           <>
             {row.position.number} {row.position.name}
-            {row.position.department && <span className="fg-sub">{row.position.department}</span>}
+            {(row.succession || row.position.department) && (
+              <span className="fg-sub">
+                {row.succession ? (
+                  <>
+                    Nachfolge für{" "}
+                    <PersonName
+                      oid={row.succession.replaces_oid}
+                      name={row.succession.replaces}
+                      link={false}
+                    />
+                  </>
+                ) : (
+                  row.position.department
+                )}
+              </span>
+            )}
           </>
         ) : (
           "–"
@@ -385,7 +401,7 @@ function EntryRow({ row, onOpen }: { row: EntrySummary; onOpen: () => void }) {
 }
 
 type Run = (action: () => Promise<Entry>, text: string) => Promise<void>;
-type SheetDialog = "angaben" | "aufgabe" | "konto" | null;
+type SheetDialog = "angaben" | "aufgabe" | "konto" | "uebergabe" | null;
 
 /** Lädt einen Eintritt und führt Schritte daran aus; jede Antwort ist der neue Stand. */
 function useEntry(id: number, onChanged: (text: string) => void) {
@@ -487,6 +503,12 @@ function EntrySheet({
           )}
           {!data && !error && <p role="status">Wird geladen …</p>}
           {data && <EntryFacts entry={data} roles={roles} />}
+          {data?.state === "offen" && data.account_inactive && (
+            <p className="hint-box hint-warn">
+              Das Konto ist in Entra deaktiviert oder gelöscht. Kommt die Person doch nicht, sag den
+              Eintritt ab.
+            </p>
+          )}
           {data?.can_decide && (
             <DecideActions entry={data} busy={busy} run={run} onDialog={setDialog} />
           )}
@@ -500,6 +522,7 @@ function EntrySheet({
               busy={busy}
               run={run}
               onAccount={() => setDialog("konto")}
+              onTakeover={() => setDialog("uebergabe")}
             />
           ))}
           {data?.mail && <EntryMailSection entry={data} mail={data.mail} busy={busy} run={run} />}
@@ -535,6 +558,9 @@ function EntrySheet({
       {data && dialog === "aufgabe" && (
         <EntryTaskDialog entry={data} onClose={close} onSaved={done("Aufgabe ergänzt.")} />
       )}
+      {data && dialog === "uebergabe" && (
+        <TakeoverDialog entry={data} onClose={close} onSaved={done("Die Stelle ist übergeben.")} />
+      )}
       {data && dialog === "konto" && (
         <EntryAccountDialog
           entry={data}
@@ -569,7 +595,10 @@ function EntryFacts({ entry, roles }: { entry: Entry; roles: readonly string[] }
         <dd>
           {target ? <Link to={target}>{label}</Link> : label}
           {position?.department && <span className="fg-sub">{position.department}</span>}
-          {position && entry.state === "offen" && !entry.person_oid && (
+          {entry.succession && (
+            <SuccessionNote firstDay={entry.first_day} succession={entry.succession} />
+          )}
+          {position && entry.state === "offen" && !entry.person_oid && !entry.succession && (
             <span className="fg-sub">Bis das Konto da ist, steht dort nur der Name.</span>
           )}
         </dd>
@@ -590,6 +619,26 @@ function EntryFacts({ entry, roles }: { entry: Entry; roles: readonly string[] }
       </div>
     </dl>
   );
+}
+
+/** Was beim Absagen mit Stelle, Geräten und Konto passiert. */
+function cancelText(entry: Entry): string {
+  if (entry.succession && !entry.succession.taken_over) {
+    return [
+      "Offene Aufgaben und die Nachfolge entfallen, die Stelle behält, wer jetzt dort steht.",
+      entry.issues.some((issue) => issue.state !== "uebergeben") &&
+        "Die angelegte Ausgabe brichst du vorher unter „Ausgabe“ ab.",
+      entry.person_oid &&
+        "Deaktivierst du das Konto in Entra, entsteht ein Austritt, der auch schon ausgegebene Geräte zurückholt.",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  return entry.issues.some((issue) => issue.state !== "uebergeben")
+    ? "Offene Aufgaben entfallen. Die angelegte Ausgabe bleibt bestehen: Brich sie unter „Ausgabe“ ab. Die Person bleibt an der Stelle, bis du ihr Konto in Entra deaktivierst: Dann entsteht ein Austritt."
+    : entry.person_oid
+      ? "Offene Aufgaben entfallen. Die Person bleibt an der Stelle, bis du ihr Konto in Entra deaktivierst: Dann entsteht ein Austritt, über den Stelle, Geräte und Lizenz frei werden."
+      : "Offene Aufgaben entfallen, und die Stelle ist wieder frei. Das lässt sich nicht zurücknehmen.";
 }
 
 function DecideActions({
@@ -626,11 +675,7 @@ function DecideActions({
         disabled={busy}
         confirm={{
           title: "Eintritt absagen?",
-          text: entry.issues.some((issue) => issue.state !== "uebergeben")
-            ? "Offene Aufgaben entfallen. Die angelegte Ausgabe bleibt bestehen: Brich sie unter „Ausgabe“ ab. Die Person bleibt an der Stelle, bis du ihr Konto in Entra deaktivierst: Dann entsteht ein Austritt."
-            : entry.person_oid
-              ? "Offene Aufgaben entfallen. Die Person bleibt an der Stelle, bis du ihr Konto in Entra deaktivierst: Dann entsteht ein Austritt, über den Stelle, Geräte und Lizenz frei werden."
-              : "Offene Aufgaben entfallen, und die Stelle ist wieder frei. Das lässt sich nicht zurücknehmen.",
+          text: cancelText(entry),
           action: "Absagen",
           danger: true,
         }}
@@ -650,6 +695,7 @@ function AreaSection({
   busy,
   run,
   onAccount,
+  onTakeover,
 }: {
   area: EntryArea;
   open: number;
@@ -658,6 +704,7 @@ function AreaSection({
   busy: boolean;
   run: Run;
   onAccount: () => void;
+  onTakeover: () => void;
 }) {
   const id = `eintritt-${area}`;
   const tasks = entry.tasks.filter((task) => task.area === area);
@@ -682,6 +729,7 @@ function AreaSection({
               busy={busy}
               run={run}
               onAccount={onAccount}
+              onTakeover={onTakeover}
             />
           ))}
         </ul>
@@ -710,6 +758,8 @@ const TASK_NOTES: Partial<Record<EntryTask["kind"], string>> = {
   konto: "Du legst es in Entra an. Danach suchst du es hier und bestätigst die Person.",
   lizenz:
     "Nimm die Person in Entra in die Gruppe des geplanten Pakets auf. Die Werkbank hakt das nach dem nächsten Abgleich ab.",
+  wechsel:
+    "Bis dahin steht dort die bisherige Person. Beim Übergeben entscheidest du über die Geräte der bisherigen Person.",
   geraete: "Die Werkbank hakt das ab, sobald die Geräte übergeben sind.",
 };
 
@@ -720,6 +770,7 @@ function TaskRow({
   busy,
   run,
   onAccount,
+  onTakeover,
 }: {
   task: EntryTask;
   entry: Entry;
@@ -727,6 +778,7 @@ function TaskRow({
   busy: boolean;
   run: Run;
   onAccount: () => void;
+  onTakeover: () => void;
 }) {
   const isDone = task.done_at !== null;
   const issuePath = newIssuePath(task, entry, roles);
@@ -778,13 +830,23 @@ function TaskRow({
             disabled={busy}
             confirm={{
               title: "Konto wieder lösen?",
-              text: "Nur, wenn es das falsche Konto war. An der Stelle steht danach wieder nur der Name, und alle Aufgaben, die am Konto hängen, sind wieder offen. In Entra ändert sich nichts: Lizenz und Zugänge des falschen Kontos nimmst du dort selbst zurück.",
+              text: "Nur, wenn es das falsche Konto war. Steht es schon an der Stelle, bleibt dort nur der Name, und alle Aufgaben, die am Konto hängen, sind wieder offen. In Entra ändert sich nichts: Lizenz und Zugänge des falschen Kontos nimmst du dort selbst zurück.",
               action: "Lösen",
             }}
             onConfirm={() => run(() => undoAccount(entry.id), "Das Konto ist wieder gelöst.")}
           >
             Falsches Konto
           </ConfirmButton>
+        )}
+        {task.can_take_over && active && (
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy}
+            onClick={onTakeover}
+          >
+            Stelle übergeben
+          </button>
         )}
         {issuePath && active && (
           <Link to={issuePath} className="button button-primary">

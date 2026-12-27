@@ -174,6 +174,8 @@ export interface Device extends Entry {
   kind: string;
   kind_text: string;
   model: string;
+  /** Aufgabe aus den Stammdaten, z. B. „Core-Switch“; kein Zugriffsrecht */
+  role: Ref | null;
   units: number;
   half_depth: boolean;
   place: { rack_id: number; rack: string; unit: number; side: Side; room: TechRoom } | null;
@@ -187,6 +189,7 @@ export interface Device extends Entry {
 }
 
 export interface DevicesData extends Rights {
+  roles: Ref[];
   devices: Device[];
 }
 
@@ -424,11 +427,27 @@ export interface RackField {
   used: number;
 }
 
+/** Rolle der Rack-Geräte, eine Liste für alle Bereiche */
+export interface RackRole {
+  id: number;
+  name: string;
+  used: number;
+  /** Bereich, der sie angelegt hat */
+  area: Ref | null;
+  can_rename: boolean;
+  /** das Recht dazu; verwendete lassen sich trotzdem nicht löschen */
+  can_delete: boolean;
+}
+
 export interface Catalog {
   models: RackModel[];
   fields: RackField[];
   kinds: { key: string; name: string }[];
   inventory_models: Ref[];
+  roles: RackRole[];
+  can_create_roles: boolean;
+  /** Bereiche zur Wahl für eine neue Rolle; leer, wenn sie keinem gehören soll */
+  role_areas: Ref[];
   can_create: boolean;
   can_manage: boolean;
 }
@@ -466,6 +485,9 @@ interface DeviceBase {
   area_id: number | null;
   department_id: number | null;
   hardware_id: number | null;
+  role_id: number | null;
+  /** statt `role_id`: gleich mit anlegen */
+  new_role: string | null;
   serial: string;
 }
 
@@ -610,7 +632,7 @@ export const fetchRackOfHardware = (id: number) =>
 
 export interface DeviceBulk {
   ids: number[];
-  action: "bereich" | "abteilung" | "wartung" | "ausbauen" | "loeschen";
+  action: "bereich" | "abteilung" | "rolle" | "wartung" | "ausbauen" | "loeschen";
   value?: number | null;
   until?: string | null;
 }
@@ -697,6 +719,11 @@ export interface FieldInput {
 export const createField = (input: FieldInput): Saved => postJson(`${BASE}/felder`, input);
 export const updateField = (id: number, input: FieldInput): Saved =>
   putJson(`${BASE}/felder/${id}`, input);
+export const createRole = (input: { name: string; area_id: number | null }): Saved =>
+  postJson(`${BASE}/rollen`, input);
+export const renameRole = (id: number, name: string): Saved =>
+  putJson(`${BASE}/rollen/${id}`, { name });
+export const deleteRole = (id: number): Deleted => deleteJson(`${BASE}/rollen/${id}`);
 export const deleteField = (id: number): Deleted => deleteJson(`${BASE}/felder/${id}`);
 
 // --- Auswahllisten --------------------------------------------------------------------------

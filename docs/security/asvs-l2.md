@@ -753,7 +753,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 ## Nachprüfung vom 27.12.2026 (0.376.0: Access Points auf dem Grundriss)
 
-Neu: `/api/racks/access-points` (lesen mit `Racks.*` oder `Bestand.*`, ändern nur mit `Racks.*` und eigenem Bereich), drei Tabellen, die FortiGate liefert zusätzlich `wifi/managed_ap` (nur `GET`). Keine neuen Rollen. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0185_access_points.py`, `backend/migrations/env.py`, `backend/werkbank/main.py`, `backend/werkbank/modules/inventory/locations.py`, Paketdateien (nur die Version).
+Neu: `/api/racks/access-points` (lesen mit `Racks.*` oder `Bestand.*`, ändern nur mit `Racks.*` und eigenem Bereich), drei Tabellen, die FortiGate liefert zusätzlich `wifi/managed_ap` (nur `GET`). Keine neuen Rollen. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0187_access_points.py`, `backend/migrations/env.py`, `backend/werkbank/main.py`, `backend/werkbank/modules/inventory/locations.py`, Paketdateien (nur die Version).
 
 | # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
 |---|---|---|---|
@@ -769,6 +769,44 @@ Neu: `/api/racks/access-points` (lesen mit `Racks.*` oder `Bestand.*`, ändern n
 **Bewusst so:** Wer eine Seriennummer vom Gerät abliest und einträgt, bekommt den Stand aus der FortiGate dazu. Ein Access Point darf wie ein Kabel an ein Patchfeld eines anderen Bereichs.
 
 **Ohne Fund geprüft:** fremde Bereiche und Tausch ohne Freigabe (403), ohne Anmeldung (401), CSRF mit fehlender und fremder Herkunft an allen fünf Schreibwegen, Grenzwerte und Sonderzeichen (422), je sechs gleichzeitige Anfragen auf denselben Namen, Anschluss, dasselbe Gerät und dieselbe Seriennummer, falsche Typen und 5.000 Geräte aus der FortiGate, Migration auf und ab. **Nicht geprüft:** eine echte FortiGate mit Access Points, echte Tablets und Handys.
+
+## Nachprüfung vom 27.12.2026 (0.374.0: Rolle für Rack-Geräte)
+
+Neu: Rollen für Rack-Geräte in den Stammdaten des IT-Bestands (`/api/inventory/rack-roles`, nur `Bestand.Editor`) und unter „Rack-Modelle“ (`/api/racks/rollen`: anlegen, wer einen Bereich pflegt, auch beim Speichern eines Geräts; löschen nur selbst angelegte ohne Gerät; umbenennen und Rollen anderer löschen nur `Racks.Admin` und `Bestand.Editor`) und ihre Zuordnung am Gerät, auch in Mehrfachbearbeitung, Import und NetBox-Übernahme (`racks/roles.py`, `racks/devices.py`, `racks/bulk_api.py`, `exchange/racks.py`, `exchange/netbox.py`). Die Rolle ist eine Angabe zum Gerät, kein Zugriffsrecht. Keine neue Berechtigungsstufe, keine Personendaten. Neu ist, dass Bereiche die gemeinsame Liste ergänzen. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0186_rack_rollen.py`, `backend/werkbank/main.py` (Endpunkte angemeldet), dazu die Versionsangaben. Zweimal unabhängig geprüft mit echten Anfragen gegen eine laufende Testinstanz: zuerst Stammdaten und Zuordnung (P480–P484), dann die Pflege durch die Bereiche (P485–P489).
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P480 | Legten mehrere Personen gleichzeitig dieselbe Rolle an, kam 500 statt 409; nur in Groß- und Kleinschreibung verschiedene Namen entstanden doppelt (V15.4). | niedrig | ✅ vor dem Merge behoben: Anfragen laufen nacheinander; `test_name_is_unique_for_the_import_and_at_the_same_time` |
+| P481 | „Straße“ und „STRASSE“ galten beim Anlegen als verschieden, beim Import als gleich. Der Import lehnte dann auch Änderungen an anderen Spalten ab (V2.2). | niedrig | ✅ vor dem Merge behoben: gleicher Vergleich, ohne Spalte „Rolle“ bleibt die bisherige; `test_csv` |
+| P482 | Die Mehrfachaktion „Rolle“ ohne Wert entfernte die Rolle (V2.2). | Info | ✅ vor dem Merge behoben: Entfernen nur ausdrücklich; `test_at_the_device` |
+| P483 | Namen in Stammdaten dürfen unsichtbare Zeichen wie U+200B enthalten, so sehen zwei Namen gleich aus (schon vorher so, alle Listen). | Info | für Rollen behoben (P486); übrige Listen akzeptiert: nur `Bestand.Editor`, Anzeige als Text |
+| P484 | Das Protokoll der Mehrfachaktion nennt die Nummer der Rolle, nicht den Namen (schon vorher so bei Bereich und Abteilung). | Info | akzeptiert: Name im Verlauf des Geräts und in den Einträgen `bestand.rackrolle_*` |
+| P485 | Wartete das Löschen einer Rolle auf andere Änderungen, galt eine in dieser Zeit entzogene Freigabe noch (höchstens 5 Sekunden, nur eigene unbenutzte Rollen; V8.3). | niedrig | ✅ vor dem Merge behoben: Rechte werden nach dem Warten neu gelesen; `test_rights_count_after_waiting_for_the_lock` |
+| P486 | Namen aus unsichtbaren Zeichen und gleich aussehende Namen waren möglich, betrifft auch P483 (V2.2). | niedrig | ✅ vor dem Merge behoben: gemeinsame Bereinigung und Vergleich für beide Wege (`inventory/rack_roles.py`); `test_names_that_look_the_same`. Ähnliche Buchstaben anderer Schriften bleiben erlaubt |
+| P487 | Keine Obergrenze für die gemeinsame Liste (V2.4). | Info | ✅ vor dem Merge behoben: höchstens 200 Rollen; Test |
+| P488 | Der Protokolleintrag beim Löschen nannte den Bereich nicht. | Info | ✅ vor dem Merge behoben |
+| P489 | `Bestand.Reader` liest in den Stammdaten Namen und Zahl der Geräte je Rolle auch ohne Recht für Racks. | Info | akzeptiert: Stammdaten zeigen je Eintrag die Nutzung, keine Bereiche und Geräte; in der Spec festgehalten |
+
+**Ohne Fund geprüft:** Pflegen und Zuordnen je Rolle und Bereich (401, 403), auch gemischte Mehrfachaufträge und Import; Suche nur mit Recht für Racks; ungültige Kennungen und Namen; fremder Origin; Löschen gegen Zuordnen (135 Versuche ohne 500 und ohne verwaiste Verweise); HTML und Formeln in Namen; Import mit fehlender Spalte, leerer Zelle und unbekannter Rolle; Vorschau der Übernahme aus NetBox; Migration hoch und runter. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer.
+
+**Zweite Prüfung, ohne Fund:** 13 Konten je Endpunkt; gefälschte und fremde Bereiche; Umwege über Gerät, Bereichswechsel, entzogene Freigabe, gelöschten Bereich, Mehrfachaktion und Import; keine Rolle, wenn das Speichern des Geräts scheitert; gleiche Namen parallel, Löschen gegen Zuordnen, Bereich löschen gegen Anlegen, 500 gemischte Anfragen (kein 5xx); fremder Origin; ohne Anmeldung; HTML in Namen auf allen Seiten. **Nicht geprüft:** Freigaben über Rechteprofile, Übernahme aus NetBox, Zustand ganz ohne Bereiche (dann pflegt `Racks.Editor` alles, auch diese Liste).
+
+## Nachprüfung vom 27.12.2026 (0.373.0: Nachfolge mit Übergabezeit)
+
+Neu: Eintritt an einer besetzten Stelle, Endpunkt `POST /api/inventory/entries/{id}/takeover`, Vermerk am Gerät (`inventory/successions.py`), Migration 0185. Geändert: Ausgabe anlegen, übergeben und per Einmal-Link bestätigen.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P470 | Lief eine Ausgabe noch, während die Stelle von Hand wechselte oder der Eintritt abgesagt wurde, ging das Gerät der neuen Person still an die bisherige und wurde bei deren Austritt zurückgefordert (V2.3, V15.4). | mittel | ✅ vor dem Merge behoben: Anlegen und Übergeben laufen in der Reihe der Personenwechsel und prüfen, ob die Person noch an der Stelle steht; `test_no_handover_to_someone_no_longer_there`, `test_cancelled_while_the_issue_asks_entra` |
+| P471 | Übergabe der Geräte und der Stelle gleichzeitig ließen den Vermerk am Gerät stehen; der nächste Wechsel fragte nicht danach (V15.4). | mittel | ✅ vor dem Merge behoben; `test_handover_and_takeover_wait_for_each_other` |
+| P472 | Das Konto der bisherigen Person ließ sich als Nachfolge bestätigen (V2.2). | mittel | ✅ vor dem Merge behoben; `test_account_of_the_old_person_is_refused` |
+| P473 | „Falsches Konto“ nach der Übergabe hinterließ eine Nachfolge auf sich selbst und eine doppelte Lizenz (V2.3). | mittel | ✅ vor dem Merge behoben; `test_wrong_account_after_the_takeover` |
+| P474 | Die Stelle ließ sich an ein in Entra deaktiviertes Konto übergeben (V2.3). | mittel | ✅ vor dem Merge behoben, dazu Hinweis im Eintritt; `test_no_takeover_by_a_disabled_account` |
+| P475 | Stand an der Stelle nur ein Name, fiel ein zwischenzeitlicher Wechsel nicht auf, und das Fenster verschwieg die Geräte dort (V2.3). | mittel | ✅ vor dem Merge behoben; `test_name_without_account_must_still_be_there` |
+| P476 | Der Verlauf nannte Software-Rollen den letzten Tag der bisherigen Person (V8.2). | niedrig | ✅ vor dem Merge behoben; `test_last_day_only_for_those_who_see_the_position` |
+| P477 | Zusammenführen, Umbenennen, Ausmustern, Personalliste, Tickets und Zurückspielen der Migration behandelten die Nachfolge ungenau (V2.3). | niedrig | ✅ vor dem Merge behoben, je mit Test in `test_successions_edge.py` oder `test_inventory_staff_import.py` |
+
+**Ohne Fund geprüft:** Endpunkte der Eintritte mit zehn Rollen und ohne Anmeldung, Anfragen mit fremdem oder fehlendem Origin, zwei gleichzeitige Übergaben und Nachfolgen, Austritt beider Personen während der Übergabezeit, Migration vor und zurück mit Daten, Lizenzzahlen in Übersicht, Paketen und Abgleich. **Nicht geprüft:** echtes Entra, Sperrdauer der Migration auf großen Tabellen. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer.
 
 ## Nachprüfung vom 27.12.2026 (0.372.0: Schnellsuche mit Inhalten, Räume mit „Racks & Kabel“)
 
@@ -891,7 +929,17 @@ Geändert: automatisches Abhaken nach Abgleich und Übergabe, `tasks/{id}/assign
 
 Geändert: Alle Endpunkte zum Hochladen nutzen einen gemeinsamen Ablauf (`core/uploads.py`): Rechte prüfen, Datei lesen, Sitzung, Rollen und Rechte am Objekt noch einmal prüfen, speichern. Feste Grenzen je Upload für Größe und Dauer, je Person für die Zahl gleichzeitiger Uploads und für alle zusammen für den Speicher (V2.4, V5.2, V15.2). Zählen, Ersetzen und Löschen je Objekt nacheinander (`named_lock`, V15.4). Bilder aus der Datenbank werden stückweise gesendet (`core/blobs.py`). Berührte sicherheitskritische Pfade: `core/deps.py`, `core/security_events.py`, `modules/doku/images_api.py`, dazu die Versionsangaben. Keine Migration, keine neuen Rechte, keine neuen Daten über Personen.
 
-Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz, danach nachgebessert und mit seinen Skripten wiederholt. Tests: `test_uploads_slow.py`, `test_doku_bilder.py`. Die ausführliche Beschreibung folgt nach dem Ausrollen.
+Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz, danach nachgebessert und mit seinen Skripten wiederholt. Tests: `test_uploads_slow.py`, `test_doku_bilder.py`.
+
+Nachgetragen nach dem Ausrollen. Alle Funde waren vor dem Merge von 0.364.1 behoben:
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| P465 | Beim Hochladen und Laden von Dateien blieb eine Datenbankverbindung belegt, solange die Übertragung lief. Ein angemeldetes Konto mit wenigen, sehr langsamen Übertragungen konnte so alle Verbindungen belegen und die Werkbank für alle anhalten (V2.4, V15.2). | hoch | ✅ behoben: Die Verbindung geht vor dem Lesen und vor dem Senden zurück (`receive_file`, `DbDep`), feste Höchstdauer je Upload, danach 408; `test_slow_transfers_hold_no_connection`, `test_database_session_ends_before_the_response_is_sent` |
+| P466 | Viele große Übertragungen zugleich, hinein wie hinaus, lagen vollständig im Speicher und konnten den Dienst überlasten (V5.2, V15.2). | mittel | ✅ behoben: höchstens drei Uploads je Person und 200 MB für alle zusammen, weitere warten bis zu 60 Sekunden, dann 429; Bilder aus der Datenbank in Stücken von 256 KB; `test_uploads_wait_for_a_free_slot`, `test_large_images_are_sent_in_pieces`. Angriff wiederholt, der Speicher bleibt unter 500 MB |
+| P467 | Gleichzeitige Uploads an dasselbe Objekt überschritten die Höchstzahl der Dateien (V2.3, V15.4). | niedrig | ✅ behoben: Zählen und Speichern je Objekt nacheinander (`named_lock`). Angriff wiederholt, die Höchstzahl gilt genau |
+| P468 | Gleichzeitiges Ersetzen und gescheiterte Uploads ließen Dateien ohne Eintrag auf dem Datenträger zurück oder endeten mit einem Serverfehler (V15.4, V16.5). | niedrig | ✅ behoben: Ersetzen und Löschen je Objekt nacheinander, nach einem Fehler wird aufgeräumt; `test_parallel_plans_replace_each_other`, `test_parallel_and_failed_uploads_leave_nothing_behind` |
+| P469 | Brach der Browser ein Hochladen ab, stand eine lange Fehlermeldung im Protokoll; so ließ es sich füllen (V16.5). | niedrig | ✅ behoben: Abbruch gilt als Fehler der Anfrage (400). Angriff wiederholt, kein Eintrag mehr |
 
 **Ohne Fund geprüft:** 13 Datei-Endpunkte je Rolle, ohne Anmeldung, mit fremder Herkunft und an fremden Objekten; Abmelden, Rollenentzug und Löschen des Objekts während des Hochladens; falsche, fehlende und zu große Längenangaben, kaputtes Chunked-Encoding; Typ am Inhalt; Fehler ohne Interna. **Nicht geprüft:** Live-Bearbeitung der Doku nur im Code gelesen, Verhalten des Reverse Proxy, Inhalt der Excel- und CSV-Dateien nur an den Grenzen.
 

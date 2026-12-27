@@ -9,7 +9,7 @@ haben; die Werkbank zeigt dann, was fehlt.
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -80,6 +80,7 @@ from werkbank.modules.inventory.person_change import (
 )
 from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
 from werkbank.modules.inventory.places import room_place
+from werkbank.modules.inventory.successions import running
 
 router = APIRouter(prefix="/api/inventory")
 
@@ -210,6 +211,18 @@ class WorkplaceBrief(BaseModel):
     pool: bool = False
 
 
+class SuccessorOut(BaseModel):
+    """Wer die Stelle nach einer Übergabezeit übernimmt."""
+
+    entry_id: int
+    name: str
+    first_day: date
+    leave_on: date | None
+    # Das Konto ist bestätigt
+    confirmed: bool
+    person_oid: str | None
+
+
 class PositionSummary(BaseModel):
     id: int
     number: str
@@ -231,6 +244,7 @@ class PositionSummary(BaseModel):
     list_status: str = ""
     # Pool-Arbeitsplätze der Abteilung (möglich, nicht fest zugeordnet)
     pool_workplaces: int = 0
+    successor: SuccessorOut | None = None
 
 
 class PositionListOut(BaseModel):
@@ -628,6 +642,17 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
     hardware = _hardware_counts(db, "position_id")
     last = last_list_at(db)
     pools = _pool_counts(db)
+    successors = {
+        row.position_id: SuccessorOut(
+            entry_id=row.id,
+            name=f"{row.first_name} {row.last_name}",
+            first_day=row.first_day,
+            leave_on=row.leave_on,
+            confirmed=row.person_oid is not None,
+            person_oid=row.person_oid,
+        )
+        for row in running(db, None if only is None else [only])
+    }
     result: list[PositionSummary] = []
     for row in rows:
         own = workplaces_of.get(row.id, [])
@@ -653,6 +678,7 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
                 hidden=not row.person_oid and not own and not hardware.get(row.id, 0),
                 list_status=list_status(row, last),
                 pool_workplaces=pools.get(row.department_id, 0) if row.department_id else 0,
+                successor=successors.get(row.id),
             )
         )
     return result

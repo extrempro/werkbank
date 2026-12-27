@@ -64,6 +64,88 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.375.0",
+    date: "2026-12-27",
+    summary: "Beim Einzeichnen eines Raums wählst du gleich, ob es ein Technikraum ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Zeichnest du unter „Standorte“ einen Raum ein, wählst du gleich „Raum“, „Serverraum“ oder „Etagenverteiler“. Bisher ging das erst danach am fertigen Raum.",
+        ],
+        images: [
+          {
+            file: "0.375.0-raumart-vorher.webp",
+            alt: "Neuer Raum im Grundriss, daneben das Formular mit Nummer und Nutzung",
+            label: "Vorher",
+          },
+          {
+            file: "0.375.0-raumart-nachher.webp",
+            alt: "Dasselbe Formular mit der Auswahl „Art des Raums“: Raum, Serverraum und Etagenverteiler, gewählt ist Serverraum",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.374.0",
+    date: "2026-12-27",
+    summary: "Geräte im Rack bekommen eine Rolle, zum Beispiel Core-Switch oder Backup-Server.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Liste ist am Anfang leer und gilt für alle Bereiche. Wer einen Bereich pflegt, legt Rollen unter „Rack-Modelle“ an oder gleich am Gerät mit „neue Rolle“.",
+          "Löschen kann dein Bereich Rollen, die er selbst angelegt hat und die kein Gerät mehr hat. Umbenennen geht nur mit „Racks & Kabel: Verwalten“ oder „Bestand: Bearbeiten“, weil es alle Bereiche betrifft.",
+          "Am Rack-Gerät wählst du die Rolle unter „Bearbeiten“, für mehrere Geräte auf einmal in der Liste. Sie ist freiwillig.",
+          "In der Liste der Rack-Geräte suchst und gruppierst du nach der Rolle und findest Geräte „Ohne Rolle“. Auch die Suche oben findet sie.",
+          "Import, Export und die Übernahme aus NetBox kennen die Rolle. Aus NetBox kommt sie mit, wenn es sie in der Werkbank schon gibt.",
+        ],
+        images: [
+          {
+            file: "0.374.0-rollen-anlegen.webp",
+            alt: "Rack-Modelle, Abschnitt „Rollen“: je Rolle die Zahl der Geräte und der Bereich, „Rolle anlegen“ und „Löschen“",
+            label: "Rack-Modelle",
+          },
+          {
+            file: "0.374.0-rollen-geraete.webp",
+            alt: "Liste der Rack-Geräte, gruppiert nach Rolle",
+            label: "Rack-Geräte nach Rolle",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.373.0",
+    date: "2026-12-27",
+    summary: "Neue Personen übernehmen auch besetzte Stellen, mit Übergabezeit zu zweit.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Beim Eintritt wählst du „Besetzte Stelle übernehmen“ und den letzten Tag der bisherigen Person. Bis zum Wechsel bleibt sie an der Stelle und zuständig, die neue bekommt schon eigene Geräte.",
+          "Mit „Stelle übergeben“ machst du den Wechsel und entscheidest je Gerät der bisherigen Person, ob es zurückgeht oder bleibt. Die Geräte der neuen Person bleiben unberührt, auch beim Austritt der bisherigen.",
+          "Die Seite der Stelle und die Liste zeigen, wer nachfolgt. Der Abgleich mit der Personalliste legt für die neue Person keine zweite Stelle an.",
+          "Eine Ausgabe lässt sich nicht mehr übergeben, wenn die Person inzwischen nicht mehr an der Stelle steht. Brich sie dann ab und leg sie neu an.",
+        ],
+        images: [
+          {
+            file: "0.373.0-stelle-uebergeben.webp",
+            alt: "Fenster „Stelle übergeben“: Hinweis auf den letzten Tag und je Gerät der bisherigen Person eine Auswahl",
+          },
+        ],
+      },
+      {
+        area: "Lizenzen",
+        entries: [
+          "Überschneiden sich beide Personen, zählt die Stelle in der Planung doppelt. Die Übersicht zeigt, wie viele das gerade sind.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.372.0",
     date: "2026-12-27",
     summary: "Die Schnellsuche zeigt jetzt auch Inhalte, nicht nur Seiten aus dem Menü.",

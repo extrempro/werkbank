@@ -291,6 +291,7 @@ export function DevicePage({ id }: { id: number }) {
           <h1 className="dns-wrap">{device.name}</h1>
           <p className="page-sub">
             {[
+              device.role?.name,
               device.model,
               place ? placeText(place) : "nicht eingebaut",
               device.stack &&
@@ -406,6 +407,9 @@ export function DevicePage({ id }: { id: number }) {
         <dl className="facts facts-dense">
           <Fact label="Raum">
             {place ? `${roomLabel(place.room)}, ${roomPlace(place.room)}` : "–"}
+          </Fact>
+          <Fact label="Rolle" info={<InfoTip term="racks.rolle" />}>
+            {device.role?.name ?? "–"}
           </Fact>
           <Fact label="Größe" info={<InfoTip term="racks.he" />}>
             {heText(device.units)} HE, {device.half_depth ? "halbe" : "ganze"} Tiefe

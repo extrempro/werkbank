@@ -20,6 +20,7 @@ from werkbank.core.sessions import now_utc
 from werkbank.core.validation import visible_line
 from werkbank.modules.inventory.entries import (
     ENTRY_OPEN,
+    TAKEOVER,
     finish,
     full_name,
     local_day,
@@ -163,6 +164,12 @@ def _listed(db: Session, entry: InventoryEntry) -> set[int]:
     )
 
 
+def _placed(db: Session, entry: InventoryEntry) -> bool:
+    """Nachfolge: Die Person steht schon an der Stelle, z. B. dort von Hand eingetragen."""
+    there = select(InventoryPosition.person_oid).where(InventoryPosition.id == entry.position_id)
+    return db.scalar(there) == entry.person_oid
+
+
 def recognise(db: Session, entry: InventoryEntry) -> bool:
     """Hakt ab, was schon da ist. Aufrufer hält die Reihe (``lock_changes``)."""
     if entry.state != ENTRY_OPEN or entry.person_oid is None:
@@ -172,6 +179,7 @@ def recognise(db: Session, entry: InventoryEntry) -> bool:
     licensed = "lizenz" in kinds and _licensed(db, entry)
     equipped = "geraete" in kinds and _equipped(db, entry)
     listed = _listed(db, entry) if "software" in kinds else set()
+    placed = TAKEOVER in kinds and _placed(db, entry)
     done = [
         task
         for task in pending
@@ -180,6 +188,7 @@ def recognise(db: Session, entry: InventoryEntry) -> bool:
         and (
             (task.kind == "lizenz" and licensed)
             or (task.kind == "geraete" and equipped)
+            or (task.kind == TAKEOVER and placed)
             or (task.kind == "software" and task.quota_id in listed)
         )
     ]

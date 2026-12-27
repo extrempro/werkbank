@@ -21,6 +21,7 @@ import {
   deleteRoom,
   pointToPlan,
   pointToView,
+  ROOM_KIND_OPTIONS,
   splitRoomName,
   spotInRoom,
   updateRoom,
@@ -28,6 +29,7 @@ import {
   type PlanRotation,
   type Room,
   type RoomBody,
+  type RoomKind,
 } from "./api";
 import {
   boxOf,
@@ -107,8 +109,8 @@ const MAX_ZOOM = 12;
 const HISTORY = 80;
 /** So lange nach dem letzten Feinschritt wird gespeichert */
 const NUDGE_SAVE_MS = 500;
-const FORM_WIDTH = 300;
-const FORM_HEIGHT = 300;
+const FORM_WIDTH = 320;
+const FORM_HEIGHT = 410;
 
 const numberOf = (name: string) => splitRoomName(name)?.number ?? name;
 const path = (points: readonly Pt[]) => points.map((point) => point.join()).join(" ");
@@ -951,8 +953,8 @@ export function PlanEditor({
       )}
       place={narrow ? null : formPlace(fresh.points.map(toScreen), size)}
       onCancel={dropDraft}
-      onSave={async (name, description) => {
-        const body = { ...bodyOf(name, fresh, rotation, height), description };
+      onSave={async (name, description, kind) => {
+        const body = { ...bodyOf(name, fresh, rotation, height), description, kind };
         const next = await enqueue(() => createRoom(floor.id, body));
         apply(next);
         const id = next.rooms.find((room) => room.name === name)?.id ?? null;
@@ -1353,11 +1355,12 @@ function NewRoomForm({
   suggestion: string;
   /** Stelle im Grundriss; null: im Bereich darunter */
   place: { left: number; top?: number; bottom?: number } | null;
-  onSave: (name: string, description: string) => Promise<unknown>;
+  onSave: (name: string, description: string, kind: RoomKind) => Promise<unknown>;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(suggestion);
   const [description, setDescription] = useState("");
+  const [kind, setKind] = useState<RoomKind>("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -1376,7 +1379,7 @@ function NewRoomForm({
     }
     setBusy(true);
     setError(null);
-    onSave(name.trim(), description.trim()).catch((problem: unknown) => {
+    onSave(name.trim(), description.trim(), kind).catch((problem: unknown) => {
       setBusy(false);
       setError(errorText(problem, "Der Raum konnte nicht angelegt werden."));
     });
@@ -1402,6 +1405,13 @@ function NewRoomForm({
           />
         )}
       </Field>
+      <Segmented<RoomKind>
+        label="Art des Raums"
+        info={<InfoTip term="racks.raumart" />}
+        value={kind}
+        options={ROOM_KIND_OPTIONS}
+        onChange={setKind}
+      />
       <Field label="Nutzung oder Beschreibung">
         {(control) => (
           <input

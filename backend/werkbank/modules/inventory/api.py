@@ -32,6 +32,7 @@ from werkbank.modules.inventory.models import (
     InventoryMaker,
     InventoryModel,
     InventoryPosition,
+    InventoryRackRole,
     InventoryRetireReason,
     InventoryRoom,
     InventorySection,
@@ -41,6 +42,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplacePurpose,
 )
 from werkbank.modules.inventory.places import RoomPlace, room_place
+from werkbank.modules.inventory.rack_roles import clean_role_name, rack_role_free
 from werkbank.modules.licensing.models import LicQuota
 
 router = APIRouter(prefix="/api/inventory")
@@ -179,12 +181,20 @@ class KitOut(BaseModel):
     rows: list[KitRowOut]
 
 
+class RackRoleOut(BaseModel):
+    id: int
+    name: str
+    # So viele Rack-Geräte haben sie
+    used: int
+
+
 class MasterDataOut(BaseModel):
     kinds: list[KindOut]
     makers: list[MakerOut]
     reasons: list[ReasonOut]
     departments: list[DepartmentOut]
     purposes: list[PurposeOut]
+    rack_roles: list[RackRoleOut]
     kits: list[KitOut]
 
 
@@ -278,6 +288,9 @@ class HardwareSummary(BaseModel):
     place: str | None
     # Stelle oder Arbeitsplatz als Text, z. B. „ST-004 Sachbearbeitung“
     holder: str | None
+    # Ausgegeben an die Nachfolge, nicht an die Person der Stelle
+    owner: str = ""
+    owner_oid: str | None = None
     created_at: datetime | None = None
     # Garantie laut Lenovo: spätestes Ende und Stand des Abrufs (ok, nicht_gefunden, …)
     warranty_end: date | None = None
@@ -613,6 +626,8 @@ def _summary(
         status=row.status,
         place=(places or {}).get(row.room_id) if row.room_id else None,
         holder=holder_text(row, known),
+        owner=row.owner_name,
+        owner_oid=row.owner_oid,
         created_at=row.created_at,
         warranty_end=ends,
         warranty_status=state,
@@ -1226,6 +1241,8 @@ def retire(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Bitte bestätige, dass der Datenträger gelöscht oder vernichtet ist.",
         )
+    # Ausgemustert gehört es niemandem mehr
+    row.owner_oid, row.owner_name = None, ""
     row.status = STATUS_RETIRED
     row.retired_on = body.retired_on
     row.retire_reason_id = reason.id
@@ -1303,6 +1320,12 @@ def _responsible_columns() -> list[InstrumentedAttribute[int | None]]:
     return [NetSubnet.department_id, Rack.department_id, RackDevice.department_id]
 
 
+def _rack_role_column() -> InstrumentedAttribute[int | None]:
+    from werkbank.modules.racks.models import RackDevice
+
+    return RackDevice.role_id
+
+
 def master_data(db: Session) -> MasterDataOut:
     kind_use = dict(
         db.execute(
@@ -1348,6 +1371,12 @@ def master_data(db: Session) -> MasterDataOut:
             select(InventoryWorkplace.purpose_id, func.count())
             .where(InventoryWorkplace.purpose_id.is_not(None))
             .group_by(InventoryWorkplace.purpose_id)
+        ).all()
+    )
+    role_column = _rack_role_column()
+    role_use = dict(
+        db.execute(
+            select(role_column, func.count()).where(role_column.is_not(None)).group_by(role_column)
         ).all()
     )
     models_by_maker: dict[int, list[ModelOut]] = {}
@@ -1400,6 +1429,14 @@ def master_data(db: Session) -> MasterDataOut:
                 )
             ).all()
         ],
+        rack_roles=[
+            RackRoleOut(id=row.id, name=row.name, used=role_use.get(row.id, 0))
+            for row in db.scalars(
+                select(InventoryRackRole).order_by(
+                    func.lower(InventoryRackRole.name), InventoryRackRole.id
+                )
+            ).all()
+        ],
         kits=kits_out(db),
     )
 
@@ -1449,6 +1486,7 @@ NamedTable = (
     | type[InventoryRetireReason]
     | type[InventoryDepartment]
     | type[InventoryWorkplacePurpose]
+    | type[InventoryRackRole]
     | type[InventoryKit]
 )
 
@@ -1859,6 +1897,55 @@ def delete_purpose(
     name = row.name
     db.delete(row)
     _audit(db, request, user, "zweck_geloescht", "zweck", purpose_id, {"name": name})
+    db.commit()
+    return master_data(db)
+
+
+# --- Rollen der Rack-Geräte -------------------------------------------------------------------
+
+
+class RackRoleIn(NameIn):
+    _role_name = field_validator("name")(clean_role_name)
+
+
+@router.post("/rack-roles", status_code=status.HTTP_201_CREATED)
+def create_rack_role(request: Request, body: RackRoleIn, user: Editor, db: DbDep) -> MasterDataOut:
+    rack_role_free(db, body.name, None)
+    row = InventoryRackRole(name=body.name)
+    db.add(row)
+    db.flush()
+    _audit(db, request, user, "rackrolle_angelegt", "rackrolle", row.id, {"name": row.name})
+    db.commit()
+    return master_data(db)
+
+
+@router.put("/rack-roles/{role_id}")
+def update_rack_role(
+    request: Request, role_id: ObjectId, body: RackRoleIn, user: Editor, db: DbDep
+) -> MasterDataOut:
+    row = db.get(InventoryRackRole, role_id, with_for_update=True)
+    if row is None:
+        raise _not_found()
+    rack_role_free(db, body.name, row.id)
+    before = row.name
+    row.name = body.name
+    details: dict[str, object] = {"vorher": before, "nachher": row.name}
+    _audit(db, request, user, "rackrolle_geaendert", "rackrolle", row.id, details)
+    db.commit()
+    return master_data(db)
+
+
+@router.delete("/rack-roles/{role_id}")
+def delete_rack_role(request: Request, role_id: ObjectId, user: Editor, db: DbDep) -> MasterDataOut:
+    row = db.get(InventoryRackRole, role_id, with_for_update=True)
+    if row is None:
+        raise _not_found()
+    column = _rack_role_column()
+    if db.scalar(select(func.count()).select_from(column.class_).where(column == row.id)):
+        raise _conflict("Diese Rolle ist noch bei Rack-Geräten eingetragen.")
+    name = row.name
+    db.delete(row)
+    _audit(db, request, user, "rackrolle_geloescht", "rackrolle", role_id, {"name": name})
     db.commit()
     return master_data(db)
 

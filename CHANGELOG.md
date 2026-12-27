@@ -8,7 +8,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Hinzugefügt
 
-- **IT-Bestand, Access Points auf dem Grundriss:** Plätze (`plan_places`) und Geräte (`plan_devices`) getrennt, mit Verlauf; setzen, verschieben, tauschen, herausnehmen, löschen (`/api/racks/access-points`, Migration 0185). Ändern mit „Racks & Kabel“ und eigenem Bereich, lesen auch mit „IT-Bestand“.
+- **IT-Bestand, Access Points auf dem Grundriss:** Plätze (`plan_places`) und Geräte (`plan_devices`) getrennt, mit Verlauf; setzen, verschieben, tauschen, herausnehmen, löschen (`/api/racks/access-points`, Migration 0187). Ändern mit „Racks & Kabel“ und eigenem Bereich, lesen auch mit „IT-Bestand“.
 - **FortiGate:** `wifi/managed_ap` wird mitgelesen (Name, Modell, Seriennummer, Firmware, Status; keine WLAN-Clients). Der API-Benutzer braucht dafür das Leserecht für WLAN.
 - Weg vom Access Point über das Patchfeld bis zum Switch, PoE-Hinweis; Nummernkreis „Access Points“; globale Suche.
 - Grundriss unter „Standorte“ vergrößern (Knöpfe, zwei Finger, Strg und Mausrad).
@@ -16,6 +16,35 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - FortiGate: Lässt sich die Antwort eines Geräts nicht speichern, werden die anderen Geräte trotzdem gelesen.
+
+## [0.375.0] – 2026-12-27
+
+### Geändert
+
+- **IT-Bestand, Räume einzeichnen:** Die Art des Raums (Raum, Serverraum, Etagenverteiler) steht schon im Formular „Neuer Raum“ (`PlanEditor.tsx`), vorher nur danach am Raum. Am Handy bleibt „Raum anlegen“ zu sehen.
+
+### Dokumentation
+
+- Sicherheitsnachweis: Funde zu „Dateien annehmen und senden“ (0.364.1) ausführlich beschrieben (`docs/security/asvs-l2.md`).
+
+## [0.374.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Rolle für Rack-Geräte:** freiwillige Angabe wie „Core-Switch“, eine Liste für alle Bereiche (`inventory_rack_roles`, `rack_devices.role_id`, Migration 0186). Wer einen Bereich pflegt, legt Rollen unter „Rack-Modelle“ (`/api/racks/rollen`) oder am Gerät an und löscht eigene, unbenutzte; umbenennen mit `Racks.Admin` oder `Bestand.Editor`, auch in den Stammdaten (`/api/inventory/rack-roles`). Am Gerät, in Liste, Mehrfachbearbeitung, Verlauf, globaler Suche, Excel-Export sowie Import und Export; aus NetBox, wenn es die Rolle schon gibt.
+
+## [0.373.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Nachfolge mit Übergabezeit** (Migration 0185, `modules/inventory/successions.py`): Eintritt an einer besetzten Stelle mit letztem Tag der bisherigen Person, Aufgabe „Stelle übergeben“ (`POST /api/inventory/entries/{id}/takeover`) mit Entscheidung je Gerät.
+- Geräte, die die neue Person vor der Übergabe bekommt, tragen ihren Vermerk (`owner_oid`, `owner_name`); Austritt und Rückgabe holen sie nur bei ihr zurück.
+- Lizenzplanung zählt eine Stelle mit Übergabezeit doppelt (`handovers`), der Abgleich mit der Personalliste legt für die neue Person keine zweite Stelle an.
+
+### Geändert
+
+- Ausgabe: Steht die Person beim Übergeben nicht mehr an der Stelle, lehnt der Server ab (409). Bisher gingen die Geräte still an die Person, die jetzt dort steht.
+- Ausgabe anlegen, übergeben und per Link bestätigen laufen in derselben Reihe wie Personenwechsel.
 
 ## [0.372.0] – 2026-12-27
 

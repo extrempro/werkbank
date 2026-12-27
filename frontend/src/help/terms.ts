@@ -528,6 +528,11 @@ export const HELP = {
     text: "Die Werkbank schlägt das Präfix für die Art des Raums und die nächste Nummer über alle Standorte vor. Das Präfix änderst du in den Stammdaten des IT-Bestands unter „Nummernkreise“.",
     topic: ["it-bestand", "racks"],
   },
+  "racks.rolle": {
+    term: "Rolle eines Rack-Geräts",
+    text: "Welche Aufgabe das Gerät hat, zum Beispiel Core-Switch oder Backup-Server; mit Zugriffsrechten hat das nichts zu tun. Neue Rollen legst du unter „Rack-Modelle“ oder gleich am Gerät an.",
+    topic: ["it-bestand", "rack-geraete"],
+  },
   "racks.bereich": {
     term: "Bereich bei Racks",
     text: "Der Bereich legt fest, wer das Rack oder Gerät pflegen darf, und ist Pflicht, sobald es Bereiche gibt. Es sind dieselben wie bei den Netzen; lesen dürfen alle mit dem Recht „Racks & Kabel“.",
@@ -1207,6 +1212,11 @@ export const HELP = {
   "bestand.eintritt-konto": {
     term: "Konto bestätigen",
     text: "Erst danach stehen Person und Konto an der Stelle, und die Aufgaben, die das Konto brauchen, lassen sich erledigen. War es das falsche, löst du es im Eintritt wieder.",
+    topic: ["it-bestand", "eintritte"],
+  },
+  "bestand.nachfolge": {
+    term: "Nachfolge",
+    text: "In der Übergabezeit gehören zwei Personen zur Stelle, jede mit eigenen Geräten und eigener Lizenz. Zuständig bleibt die bisherige, bis jemand im Eintritt „Stelle übergeben“ wählt.",
     topic: ["it-bestand", "eintritte"],
   },
   "bestand.eintritt-personalliste": {

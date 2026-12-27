@@ -75,7 +75,11 @@ const RIGHT_AREAS: readonly RightArea[] = [
   {
     name: "Racks & Kabel",
     levels: [
-      ["Verwalten", "Racks.Admin", "Alle Racks und Geräte pflegen, Modelle und eigene Felder"],
+      [
+        "Verwalten",
+        "Racks.Admin",
+        "Alle Racks und Geräte pflegen, Modelle, Rollen und eigene Felder",
+      ],
       ["Pflegen", "Racks.Editor", "Racks und Geräte pflegen, mit Bereichen nur in deinen"],
       ["Lesen", "Racks.Reader", "Racks, Geräte und Anschlüsse ansehen"],
     ],

@@ -2,11 +2,17 @@ import { useEffect, useState } from "react";
 import { ApiError, errorText } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import { CheckChips, ErrorSummary, RequiredNote, type Problem } from "../../components/Field";
+import {
+  CheckChips,
+  ErrorSummary,
+  problemFor,
+  RequiredNote,
+  type Problem,
+} from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { FixedChoice } from "../../components/ListChoice";
+import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { useDirty } from "../../components/useDirty";
 import { RACK_DEVICES_PATH } from "../../navigation";
 import { setLeaveGuard, useSearchParam } from "../../router";
@@ -14,21 +20,33 @@ import { replaceParams } from "../monitoring/fortigate/params";
 import {
   createField,
   createModel,
+  createRole,
   deleteField,
   deleteModel,
+  deleteRole,
   fetchCatalog,
+  renameRole,
   updateField,
   updateModel,
   type Catalog,
   type RackField,
   type RackModel,
+  type RackRole,
   type Side,
 } from "./api";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
-import { ModelFields, modelDraft, modelInput, modelProblems } from "./ModelFields";
+import {
+  ModelFields,
+  modelDraft,
+  modelInput,
+  modelProblems,
+  RoleNameField,
+  roleProblems,
+} from "./ModelFields";
 import { ModelPhotos, sendPhotos, SIDES, type PhotoDraft } from "./ModelPhotos";
 import { geraete, TextField } from "./parts";
 import { heText } from "./layout";
+import { renameNote } from "./roleNote";
 
 type Sort = "name" | "hoehe";
 type Group = "art" | "keine";
@@ -86,7 +104,7 @@ function CatalogDialog({
   /** Noch nicht bereit zum Speichern, z. B. wird ein Bild verkleinert */
   waiting?: boolean;
   isNew: boolean;
-  /** „Modell“ oder „Feld“ */
+  /** „Modell“, „Feld“ oder „Rolle“ */
   noun: string;
   check: () => Problem[];
   send: () => Promise<unknown>;
@@ -296,7 +314,146 @@ function FieldForm({
   );
 }
 
-/** IT-Bestand › Verwaltung › Rack-Modelle: Vorlagen mit Anschlüssen und eigene Felder. */
+function RoleForm({
+  role,
+  catalog,
+  ...rest
+}: FormProps & { role: RackRole | null; catalog: Catalog }) {
+  const areas = catalog.role_areas;
+  const [name, setName] = useState(role?.name ?? "");
+  const [area, setArea] = useState(areas.length === 1 ? String(areas[0]?.id) : "");
+  const dirty = useDirty([name, area]);
+  const others = catalog.roles.filter((entry) => entry.id !== role?.id);
+  const clean = name.trim();
+  return (
+    <CatalogDialog
+      {...rest}
+      title={role ? `Rolle „${role.name}“ umbenennen` : "Rolle anlegen"}
+      narrow
+      isNew={role === null}
+      noun="Rolle"
+      dirty={dirty}
+      check={() => [
+        ...(clean === ""
+          ? [{ id: "neue-rolle", label: "Name", text: "Gib der Rolle einen Namen." }]
+          : roleProblems({ id: "", fresh: name }, others)),
+        ...(!role && areas.length > 1 && !area
+          ? [{ id: "rolle-bereich", label: "Bereich", text: "Wähl einen Bereich." }]
+          : []),
+      ]}
+      send={() =>
+        role
+          ? renameRole(role.id, clean)
+          : createRole({ name: clean, area_id: area ? Number(area) : null })
+      }
+      done={`Die Rolle „${clean}“ ist ${role ? "gespeichert" : "angelegt"}.`}
+    >
+      {(problems) => (
+        <>
+          {role && <p className="hint-box hint-warn field-wide">{renameNote(role.used)}</p>}
+          <RoleNameField
+            label="Name"
+            required
+            hint="z. B. „Core-Switch“ oder „Backup-Server“. Alle Bereiche nutzen dieselbe Liste."
+            value={name}
+            roles={others}
+            problems={problems}
+            onChange={setName}
+          />
+          {!role && areas.length > 1 && (
+            <ListChoice
+              id="rolle-bereich"
+              label="Bereich"
+              required
+              error={problemFor(problems, "rolle-bereich")}
+              hint="Er darf die Rolle wieder löschen, solange kein Gerät sie hat."
+              unit="Bereiche"
+              placeholder="Name des Bereichs …"
+              options={areas.map((entry) => ({ id: entry.id, label: entry.name }))}
+              value={area}
+              onChange={setArea}
+            />
+          )}
+        </>
+      )}
+    </CatalogDialog>
+  );
+}
+
+/** Rollen der Geräte: anlegen je Bereich, umbenennen nur mit weiterem Recht. */
+function RoleSection({
+  catalog,
+  onNew,
+  onRename,
+  onDelete,
+}: {
+  catalog: Catalog;
+  onNew: () => void;
+  onRename: (role: RackRole) => void;
+  onDelete: (role: RackRole) => void;
+}) {
+  return (
+    <section className="panel rack-section" aria-labelledby="rack-rollen">
+      <div className="rack-head">
+        <h2 id="rack-rollen">
+          Rollen <InfoTip term="racks.rolle" />
+        </h2>
+        {catalog.can_create_roles && (
+          <button type="button" className="button button-secondary" onClick={onNew}>
+            Rolle anlegen
+          </button>
+        )}
+      </div>
+      {catalog.roles.length === 0 ? (
+        <p>Noch keine. Eine Rolle sagt, welche Aufgabe ein Gerät hat, z. B. Core-Switch.</p>
+      ) : (
+        <ul className="rack-fields">
+          {catalog.roles.map((role) => (
+            <li key={role.id}>
+              <div>
+                <strong>{role.name}</strong>
+                <div className="small">
+                  {role.used === 0
+                    ? "nicht verwendet"
+                    : `bei ${role.used === 1 ? "1 Gerät" : `${role.used} Geräten`}`}
+                  {role.area && ` · angelegt von ${role.area.name}`}
+                </div>
+              </div>
+              {(role.can_rename || role.can_delete) && (
+                <div className="row-actions">
+                  {role.can_rename && (
+                    <button
+                      type="button"
+                      className="button button-secondary button-dense"
+                      aria-label={`Rolle ${role.name} umbenennen`}
+                      onClick={() => onRename(role)}
+                    >
+                      Umbenennen
+                    </button>
+                  )}
+                  {role.can_delete && (
+                    <button
+                      type="button"
+                      className="button button-secondary button-danger button-dense"
+                      aria-label={`Rolle ${role.name} löschen`}
+                      disabled={role.used > 0}
+                      title={role.used > 0 ? "Wird noch verwendet" : undefined}
+                      onClick={() => onDelete(role)}
+                    >
+                      Löschen
+                    </button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** IT-Bestand › Verwaltung › Rack-Modelle: Vorlagen mit Anschlüssen, Rollen und eigene Felder. */
 export function ModelsPage() {
   const [data, setData] = useState<Catalog | null>(null);
   const [failed, setFailed] = useState(false);
@@ -337,6 +494,7 @@ export function ModelsPage() {
     );
   const model = data?.models.find((entry) => `modell-${entry.id}` === selected);
   const field = data?.fields.find((entry) => `feld-${entry.id}` === selected);
+  const role = data?.roles.find((entry) => `rolle-${entry.id}` === selected);
   const manage = data?.can_manage ?? false;
   const kindName = new Map(data?.kinds.map((kind) => [kind.key, kind.name]));
   const formProps = { onSaved: saved, onCancel: close };
@@ -348,7 +506,8 @@ export function ModelsPage() {
           <p className="module-label">IT-Bestand · Verwaltung</p>
           <h1>Rack-Modelle</h1>
           <p className="page-sub">
-            Vorlagen mit Größe und Anschlüssen für neue <Link to={RACK_DEVICES_PATH}>Geräte</Link>.
+            Vorlagen mit Größe und Anschlüssen für neue <Link to={RACK_DEVICES_PATH}>Geräte</Link>,
+            dazu die Rollen und eigenen Felder der Geräte.
             {data && !manage && " Ändern und löschen kann sie, wer „Verwalten“ hat."}
           </p>
         </div>
@@ -410,6 +569,18 @@ export function ModelsPage() {
               cell: (entry) => entry.ports_text || <span className="budget-muted">keine</span>,
             },
           ]}
+        />
+      )}
+      {data && (data.can_create_roles || data.roles.length > 0) && (
+        <RoleSection
+          catalog={data}
+          onNew={() => open("rolle-neu")}
+          onRename={(entry) => open(`rolle-${entry.id}`)}
+          onDelete={(entry) =>
+            remove(entry.name, "Die Rolle verschwindet aus der Liste aller Bereiche.", () =>
+              deleteRole(entry.id),
+            )
+          }
         />
       )}
       {data && (manage || data.fields.length > 0) && (
@@ -478,6 +649,12 @@ export function ModelsPage() {
             )
           }
         />
+      )}
+      {data?.can_create_roles && selected === "rolle-neu" && (
+        <RoleForm {...formProps} role={null} catalog={data} />
+      )}
+      {data && role?.can_rename && (
+        <RoleForm key={role.id} {...formProps} role={role} catalog={data} />
       )}
       {data && manage && selected === "feld-neu" && (
         <FieldForm {...formProps} field={null} catalog={data} />

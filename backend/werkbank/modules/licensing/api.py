@@ -49,6 +49,7 @@ from werkbank.modules.inventory.staff import (
     position_state,
     record_changes,
 )
+from werkbank.modules.inventory.successions import shared_positions
 from werkbank.modules.licensing.accounts import accounts_todo, planned_accounts
 from werkbank.modules.licensing.deviations import compute, record_seen
 from werkbank.modules.licensing.entra import (
@@ -155,6 +156,8 @@ class PlannedSplitOut(BaseModel):
     quotas: int
     # Konten ohne Stelle mit gewolltem Paket
     accounts: int
+    # Teil der Stellen: doppelt gezählt, weil gerade zwei Personen daran sind (Übergabezeit)
+    handovers: int = 0
 
 
 class PackageUseOut(PlannedSplitOut):
@@ -247,10 +250,13 @@ def _package_uses(db: Session) -> dict[int, PackageUseOut]:
             ),
         )
 
+    shared = shared_positions(db)
     for row in db.scalars(select(LicPosition)):
         for package_id in row.package_ids:
             entry = use(package_id)
-            entry.positions += 1
+            # In einer Übergabezeit brauchen beide Personen eine Lizenz
+            entry.positions += 1 + (row.inventory_position_id in shared)
+            entry.handovers += row.inventory_position_id in shared
             entry.free_positions += not (row.person_oid or row.person_text)
             entry.other_packages += len(row.package_ids) > 1
     quotas = db.execute(
@@ -1020,11 +1026,15 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
     dept_names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
     free = [row for row in rows if not (row.person_oid or row.person_text)]
     uses = _package_uses(db)
+    shared = shared_positions(db)
 
     def split_of(ids: set[int]) -> PlannedSplitOut:
         """Eine Stelle mit zwei Paketen derselben Lizenz braucht sie nur einmal."""
+        planned = [row for row in rows if ids.intersection(row.package_ids)]
+        handovers = sum(1 for row in planned if row.inventory_position_id in shared)
         return PlannedSplitOut(
-            positions=sum(1 for row in rows if ids.intersection(row.package_ids)),
+            positions=len(planned) + handovers,
+            handovers=handovers,
             free_positions=sum(1 for row in free if ids.intersection(row.package_ids)),
             quotas=sum(quota.amount for quota in quotas if quota.package_id in ids),
             accounts=sum(count for pid, count in accounts.items() if pid in ids),
