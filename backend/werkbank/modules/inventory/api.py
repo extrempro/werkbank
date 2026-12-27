@@ -32,6 +32,7 @@ from werkbank.modules.inventory.models import (
     InventoryMaker,
     InventoryModel,
     InventoryPosition,
+    InventoryRackRole,
     InventoryRetireReason,
     InventoryRoom,
     InventorySection,
@@ -179,12 +180,20 @@ class KitOut(BaseModel):
     rows: list[KitRowOut]
 
 
+class RackRoleOut(BaseModel):
+    id: int
+    name: str
+    # So viele Rack-Geräte haben sie
+    used: int
+
+
 class MasterDataOut(BaseModel):
     kinds: list[KindOut]
     makers: list[MakerOut]
     reasons: list[ReasonOut]
     departments: list[DepartmentOut]
     purposes: list[PurposeOut]
+    rack_roles: list[RackRoleOut]
     kits: list[KitOut]
 
 
@@ -1303,6 +1312,12 @@ def _responsible_columns() -> list[InstrumentedAttribute[int | None]]:
     return [NetSubnet.department_id, Rack.department_id, RackDevice.department_id]
 
 
+def _rack_role_column() -> InstrumentedAttribute[int | None]:
+    from werkbank.modules.racks.models import RackDevice
+
+    return RackDevice.role_id
+
+
 def master_data(db: Session) -> MasterDataOut:
     kind_use = dict(
         db.execute(
@@ -1348,6 +1363,12 @@ def master_data(db: Session) -> MasterDataOut:
             select(InventoryWorkplace.purpose_id, func.count())
             .where(InventoryWorkplace.purpose_id.is_not(None))
             .group_by(InventoryWorkplace.purpose_id)
+        ).all()
+    )
+    role_column = _rack_role_column()
+    role_use = dict(
+        db.execute(
+            select(role_column, func.count()).where(role_column.is_not(None)).group_by(role_column)
         ).all()
     )
     models_by_maker: dict[int, list[ModelOut]] = {}
@@ -1400,6 +1421,14 @@ def master_data(db: Session) -> MasterDataOut:
                 )
             ).all()
         ],
+        rack_roles=[
+            RackRoleOut(id=row.id, name=row.name, used=role_use.get(row.id, 0))
+            for row in db.scalars(
+                select(InventoryRackRole).order_by(
+                    func.lower(InventoryRackRole.name), InventoryRackRole.id
+                )
+            ).all()
+        ],
         kits=kits_out(db),
     )
 
@@ -1449,6 +1478,7 @@ NamedTable = (
     | type[InventoryRetireReason]
     | type[InventoryDepartment]
     | type[InventoryWorkplacePurpose]
+    | type[InventoryRackRole]
     | type[InventoryKit]
 )
 
@@ -1859,6 +1889,51 @@ def delete_purpose(
     name = row.name
     db.delete(row)
     _audit(db, request, user, "zweck_geloescht", "zweck", purpose_id, {"name": name})
+    db.commit()
+    return master_data(db)
+
+
+# --- Rollen der Rack-Geräte -------------------------------------------------------------------
+
+
+@router.post("/rack-roles", status_code=status.HTTP_201_CREATED)
+def create_rack_role(request: Request, body: NameIn, user: Editor, db: DbDep) -> MasterDataOut:
+    _name_free(db, InventoryRackRole, body.name, None)
+    row = InventoryRackRole(name=body.name)
+    db.add(row)
+    db.flush()
+    _audit(db, request, user, "rackrolle_angelegt", "rackrolle", row.id, {"name": row.name})
+    db.commit()
+    return master_data(db)
+
+
+@router.put("/rack-roles/{role_id}")
+def update_rack_role(
+    request: Request, role_id: ObjectId, body: NameIn, user: Editor, db: DbDep
+) -> MasterDataOut:
+    row = db.get(InventoryRackRole, role_id, with_for_update=True)
+    if row is None:
+        raise _not_found()
+    _name_free(db, InventoryRackRole, body.name, row.id)
+    before = row.name
+    row.name = body.name
+    details: dict[str, object] = {"vorher": before, "nachher": row.name}
+    _audit(db, request, user, "rackrolle_geaendert", "rackrolle", row.id, details)
+    db.commit()
+    return master_data(db)
+
+
+@router.delete("/rack-roles/{role_id}")
+def delete_rack_role(request: Request, role_id: ObjectId, user: Editor, db: DbDep) -> MasterDataOut:
+    row = db.get(InventoryRackRole, role_id, with_for_update=True)
+    if row is None:
+        raise _not_found()
+    column = _rack_role_column()
+    if db.scalar(select(func.count()).select_from(column.class_).where(column == row.id)):
+        raise _conflict("Diese Rolle ist noch bei Rack-Geräten eingetragen.")
+    name = row.name
+    db.delete(row)
+    _audit(db, request, user, "rackrolle_geloescht", "rackrolle", role_id, {"name": name})
     db.commit()
     return master_data(db)
 

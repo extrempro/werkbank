@@ -306,6 +306,15 @@ class InventoryWorkplacePurpose(Base):
     name: Mapped[str] = mapped_column(String(80), unique=True)
 
 
+class InventoryRackRole(Base):
+    """Rolle eines Rack-Geräts, z. B. „Core-Switch“ (Stammdaten). Kein Zugriffsrecht."""
+
+    __tablename__ = "inventory_rack_roles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+
+
 class InventoryDepartment(Base):
     """Eine Abteilung, der Stellen angehören (Stammdaten)."""
 

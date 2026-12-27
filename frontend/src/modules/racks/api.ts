@@ -168,6 +168,8 @@ export interface Device extends Entry {
   kind: string;
   kind_text: string;
   model: string;
+  /** Aufgabe aus den Stammdaten, z. B. „Core-Switch“; kein Zugriffsrecht */
+  role: Ref | null;
   units: number;
   half_depth: boolean;
   place: { rack_id: number; rack: string; unit: number; side: Side; room: TechRoom } | null;
@@ -181,6 +183,7 @@ export interface Device extends Entry {
 }
 
 export interface DevicesData extends Rights {
+  roles: Ref[];
   devices: Device[];
 }
 
@@ -419,6 +422,7 @@ export interface Catalog {
   fields: RackField[];
   kinds: { key: string; name: string }[];
   inventory_models: Ref[];
+  roles: Ref[];
   can_create: boolean;
   can_manage: boolean;
 }
@@ -456,6 +460,7 @@ interface DeviceBase {
   area_id: number | null;
   department_id: number | null;
   hardware_id: number | null;
+  role_id: number | null;
   serial: string;
 }
 
@@ -574,7 +579,7 @@ export const fetchRackOfHardware = (id: number) =>
 
 export interface DeviceBulk {
   ids: number[];
-  action: "bereich" | "abteilung" | "wartung" | "ausbauen" | "loeschen";
+  action: "bereich" | "abteilung" | "rolle" | "wartung" | "ausbauen" | "loeschen";
   value?: number | null;
   until?: string | null;
 }

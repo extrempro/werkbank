@@ -42,6 +42,7 @@ from werkbank.modules.racks.devices import device_values
 from werkbank.modules.racks.models import PASSIVE, Rack, RackDevice
 from werkbank.modules.racks.places import place_text
 from werkbank.modules.racks.racks import rack_values
+from werkbank.modules.racks.roles import check_role, role_name
 from werkbank.modules.racks.stack_view import drop_empty_stacks, stack_text
 
 router = APIRouter(prefix="/api/racks")
@@ -59,7 +60,7 @@ class RackBulk(BaseModel):
 
 class DeviceBulk(BaseModel):
     ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
-    action: Literal["bereich", "abteilung", "wartung", "ausbauen", "loeschen"]
+    action: Literal["bereich", "abteilung", "rolle", "wartung", "ausbauen", "loeschen"]
     value: DbId | None = None
     # Bei „wartung“; None: leeren
     until: date | None = None
@@ -77,6 +78,9 @@ def _target(db: Session, access: NetAccess, body: RackBulk | DeviceBulk) -> str:
     if body.action == "abteilung":
         check_department(db, body.value)
         return department_names(db)[body.value] if body.value is not None else "ohne"
+    if body.action == "rolle":
+        check_role(db, body.value)
+        return role_name(db, body.value) or "ohne"
     if isinstance(body, DeviceBulk) and body.action == "wartung":
         return _day(body.until)
     return "nicht eingebaut" if body.action == "ausbauen" else "gelöscht"
@@ -145,6 +149,11 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
             plan.add_blocked(row.id, "eine Strecke ist noch aufgelegt")
         elif body.action in ("bereich", "abteilung"):
             _assign(plan, db, row, body, target)
+        elif body.action == "rolle":
+            if row.role_id == body.value:
+                plan.same.append(row.id)
+            else:
+                plan.add_change(row.id, row.name, role_name(db, row.role_id) or "ohne", target)
         elif body.action == "wartung":
             if row.kind in PASSIVE:
                 plan.add_blocked(row.id, "hat keine Wartung")
@@ -210,6 +219,8 @@ def _run[T: (Rack, RackDevice)](
         elif isinstance(row, RackDevice) and isinstance(body, DeviceBulk):
             if body.action == "wartung":
                 row.maintenance_until = body.until
+            elif body.action == "rolle":
+                row.role_id = body.value
             else:
                 row.rack_id = None
                 row.unit = None

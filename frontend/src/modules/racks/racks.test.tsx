@@ -125,6 +125,7 @@ const device: Device = {
   kind: "server",
   kind_text: "Server",
   model: "Server 2 HE",
+  role: { id: 71, name: "Backup-Server" },
   units: 2,
   half_depth: false,
   place: { rack_id: 11, rack: "A1", unit: 2, side: "vorn", room },
@@ -137,6 +138,10 @@ const device: Device = {
 };
 const devicesData: DevicesData = {
   ...rights,
+  roles: [
+    { id: 71, name: "Backup-Server" },
+    { id: 72, name: "Core-Switch" },
+  ],
   devices: [device, { ...device, id: 23, name: "alt-01", place: null, hints: [], can_edit: false }],
 };
 const detail: DeviceDetail = {
@@ -253,6 +258,7 @@ const catalog: Catalog = {
     { key: "switch", name: "Switch" },
   ],
   inventory_models: [],
+  roles: [],
   can_create: true,
   can_manage: true,
 };
@@ -773,7 +779,7 @@ describe("Rack-Geräte", () => {
     expect(within(dialog).queryByLabelText(/Standard/)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText("PoE"), { target: { value: "liefert" } });
     fireEvent.change(within(dialog).getByLabelText(/Standard/), { target: { value: "bt" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Änderungen speichern" }));
     await waitFor(() =>
       expect(sent(calls, "PUT")?.body).toEqual({
         label: "NAS",
@@ -904,6 +910,85 @@ describe("Rack-Geräte", () => {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(screen.getByRole("link", { name: "Im Rack zeigen" })).toBeInTheDocument();
+  });
+});
+
+describe("Rolle der Rack-Geräte", () => {
+  const withRoles: Catalog = { ...catalog, roles: devicesData.roles };
+
+  it("ändert die Rolle am Gerät und lässt sie sonst, wie sie ist", async () => {
+    const calls = serve({
+      "GET /api/racks/geraete/21": detail,
+      "GET /api/racks": racksData,
+      "GET /api/racks/modelle": withRoles,
+      "PUT /api/racks/geraete/21": detail,
+    });
+    render(<DevicePage id={21} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("radio", { name: "Backup-Server" })).toBeChecked();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Core-Switch" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Änderungen speichern" }));
+    await waitFor(() => expect(sent(calls, "PUT")?.body).toMatchObject({ role_id: 72 }));
+  });
+
+  it("zeigt ohne angelegte Rollen kein Feld", async () => {
+    serve({
+      "GET /api/racks/geraete/21": detail,
+      "GET /api/racks": racksData,
+      "GET /api/racks/modelle": catalog,
+    });
+    render(<DevicePage id={21} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByLabelText(/^Name/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/^Rolle/)).toBeNull();
+  });
+
+  it("findet, filtert und gruppiert nach der Rolle", async () => {
+    window.history.replaceState(null, "", "/?ansicht=ohne-rolle");
+    const other = { ...device, id: 22, name: "server-02", role: null };
+    serve({ "GET /api/racks/geraete": { ...devicesData, devices: [device, other] } });
+    const { unmount } = render(<DevicesPage />);
+    expect(await screen.findByText("1 von 2 Geräte")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "server-02" })).toBeInTheDocument();
+    unmount();
+
+    window.history.replaceState(null, "", "/");
+    render(<DevicesPage />);
+    await screen.findByRole("link", { name: "server-02" });
+    fireEvent.change(screen.getByLabelText(/Gruppieren/), { target: { value: "rolle" } });
+    expect(screen.getAllByRole("button", { name: /Ohne Rolle/ })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: /Backup-Server/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "backup-server" } });
+    await waitFor(() => expect(screen.queryByRole("link", { name: "server-02" })).toBeNull());
+    expect(screen.getByRole("link", { name: "server-01" })).toBeInTheDocument();
+  });
+
+  it("setzt und entfernt die Rolle für mehrere Geräte", async () => {
+    const calls = serve({
+      "GET /api/racks/geraete": devicesData,
+      "POST /api/racks/geraete/bulk/preview": { total: 1, affected: 1, groups: [], samples: [] },
+      "POST /api/racks/geraete/bulk/apply": { done: 1, skipped: 0, background: false },
+    });
+    render(<DevicesPage />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "server-01 auswählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    const dialog = await screen.findByRole("dialog");
+    const what = within(dialog).getByLabelText(/^Was ändern/);
+    fireEvent.change(what, { target: { value: "rolle" } });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Core-Switch" }));
+    await waitFor(() =>
+      expect(calls.at(-1)?.body).toEqual({ ids: [21], action: "rolle", value: 72 }),
+    );
+    fireEvent.change(what, { target: { value: "rolle-leer" } });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "1 Gerät ändern" }));
+    await waitFor(() =>
+      expect(calls.at(-1)).toMatchObject({
+        path: "/api/racks/geraete/bulk/apply",
+        body: { ids: [21], action: "rolle", value: null },
+      }),
+    );
   });
 });
 

@@ -20,7 +20,7 @@ import {
   type Port,
   type PortGroup,
 } from "./api";
-import { HEIGHT_ERROR, KindField, SizeFields } from "./ModelFields";
+import { HEIGHT_ERROR, KindField, RoleField, SizeFields } from "./ModelFields";
 import { MountFields, mountInput, mountProblems, useFreeUnits, type Mount } from "./MountFields";
 import {
   countOf,
@@ -138,6 +138,7 @@ export function DeviceForm({
   const [name, setName] = useState(device.name);
   const [kind, setKind] = useState(device.kind);
   const [model, setModel] = useState(device.model);
+  const [role, setRole] = useState(String(device.role?.id ?? ""));
   const [units, setUnits] = useState(heText(device.units));
   const [half, setHalf] = useState(device.half_depth);
   const [hardware, setHardware] = useState<HardwareItem | null>(
@@ -152,6 +153,7 @@ export function DeviceForm({
     name,
     kind,
     model,
+    role,
     units,
     half,
     hardware?.id ?? "",
@@ -176,6 +178,7 @@ export function DeviceForm({
         units: height ?? 0,
         half_depth: half,
         hardware_id: hardware?.id ?? null,
+        role_id: role ? Number(role) : null,
         serial: hardware ? "" : serial.trim(),
         ...ownerInput(owner),
       }),
@@ -220,6 +223,7 @@ export function DeviceForm({
           onHalf={setHalf}
         />
       </div>
+      <RoleField value={role} catalog={catalog} onChange={setRole} />
       <div className="field-wide">
         <ComboField<HardwareItem>
           label="Gerät im IT-Bestand (freiwillig)"

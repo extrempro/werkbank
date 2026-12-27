@@ -96,6 +96,33 @@ export function SizeFields({
   );
 }
 
+/** Rolle aus den Stammdaten wählen; ohne angelegte Rollen gibt es nichts zu wählen. */
+export function RoleField({
+  value,
+  catalog,
+  onChange,
+}: {
+  value: string;
+  catalog: Catalog;
+  onChange: (value: string) => void;
+}) {
+  if (catalog.roles.length === 0) {
+    return null;
+  }
+  return (
+    <ListChoice
+      label="Rolle (freiwillig)"
+      none="keine Rolle"
+      hint="Welche Aufgabe das Gerät hat. Die Liste steht in den Stammdaten des IT-Bestands."
+      unit="Rollen"
+      placeholder="Name der Rolle …"
+      options={catalog.roles.map((role) => ({ id: role.id, label: role.name }))}
+      value={value}
+      onChange={onChange}
+    />
+  );
+}
+
 export function KindField({
   value,
   catalog,

@@ -124,6 +124,7 @@ from werkbank.modules.racks.ports import (
     set_groups,
     text_of,
 )
+from werkbank.modules.racks.roles import check_role, role_name, role_names
 from werkbank.modules.racks.stack_view import (
     STACKABLE,
     StackOut,
@@ -156,6 +157,8 @@ class DeviceOut(BaseModel):
     kind: str
     kind_text: str
     model: str
+    # Aufgabe aus den Stammdaten, z. B. „Core-Switch“
+    role: Ref | None
     units: float
     half_depth: bool
     place: PlaceOut | None
@@ -183,6 +186,7 @@ class DevicesOut(BaseModel):
     own_areas: list[Ref]
     # Zur Auswahl für „Zuständig“
     departments: list[Ref]
+    roles: list[Ref]
     without_area: bool
     can_create: bool
     can_manage: bool
@@ -258,6 +262,7 @@ def _devices_out(
     view = _hardware_view(db, {row.hardware_id for row in rows if row.hardware_id})
     counts = _poe_counts(db, [row.id for row in rows])
     stacks = stack_refs(db, rows)
+    roles = role_names(db)
     out = []
     for row in rows:
         rack = racks.get(row.rack_id or 0)
@@ -279,6 +284,9 @@ def _devices_out(
                 kind=row.kind,
                 kind_text=KINDS.get(row.kind, row.kind),
                 model=row.model,
+                role=Ref(id=row.role_id, name=roles[row.role_id])
+                if row.role_id is not None and row.role_id in roles
+                else None,
                 units=row.units,
                 half_depth=row.half_depth,
                 place=place,
@@ -311,6 +319,7 @@ def list_devices(user: Reader, db: DbDep) -> DevicesOut:
         areas=refs(access.areas),
         own_areas=refs(access.choices()),
         departments=refs(labels.departments),
+        roles=refs(role_names(db)),
         without_area=access.may_place(None),
         can_create=access.any,
         can_manage=access.admin,
@@ -565,6 +574,7 @@ def device_values(db: Session, row: RackDevice) -> dict[str, str]:
         "Name": row.name,
         "Art": KINDS.get(row.kind, row.kind),
         "Modell": row.model,
+        "Rolle": role_name(db, row.role_id),
         "Größe": f"{he_text(row.units)} HE, {'halbe' if row.half_depth else 'ganze'} Tiefe",
         "Platz": place_text(db, row),
         "Stack": stack_text(db, row),
@@ -657,6 +667,8 @@ class DeviceBase(DepartmentIn):
     name: str = Field(min_length=1, max_length=80)
     area_id: DbId | None = None
     hardware_id: DbId | None = None
+    # Fehlt sie beim Ändern (vor dem Update geöffnete Seite), bleibt die bisherige
+    role_id: DbId | None = None
     serial: str = Field(default="", max_length=80)
 
     @field_validator("name")
@@ -731,6 +743,7 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
     lock_racks(db)
     check_area(db, rack_access(db, user), body.area_id)
     check_department(db, body.department_id)
+    check_role(db, body.role_id)
     if body.new_model is not None:
         model = RackModel()
         fill_model(db, model, body.new_model)
@@ -752,6 +765,7 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
         fields={},
         area_id=body.area_id,
         department_id=body.department_id,
+        role_id=body.role_id,
     )
     if body.inventory is not None:
         if not user.has_any_role(Role.INVENTORY_EDITOR):
@@ -808,6 +822,8 @@ def update_device(
     if body.area_id is None or body.area_id != row.area_id:
         check_area(db, access, body.area_id)
     check_department(db, body.department_id)
+    if "role_id" in body.model_fields_set and body.role_id != row.role_id:
+        check_role(db, body.role_id)
     before = device_values(db, row)
     if body.kind != row.kind:
         if row.stack_id is not None:
@@ -827,6 +843,8 @@ def update_device(
         row.half_depth = body.half_depth
         row.area_id = body.area_id
         assign_department(row, body.department_id)
+        if "role_id" in body.model_fields_set:
+            row.role_id = body.role_id
         if row.rack_id is not None and row.unit is not None:
             # Größer als vorher? Dann muss der Platz noch reichen
             rack = db.get_one(Rack, row.rack_id)
@@ -1068,6 +1086,7 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
         [
             "Gerät",
             "Art",
+            "Rolle",
             "Modell",
             "Standort",
             "Raum",
@@ -1101,6 +1120,7 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             [
                 item.name,
                 item.kind_text,
+                item.role.name if item.role else None,
                 item.model or None,
                 place.room.site if place else None,
                 place.room.name if place else None,

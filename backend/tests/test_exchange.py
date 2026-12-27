@@ -344,7 +344,7 @@ def test_change_by_ident(ex: Exchange) -> None:
     assert result["rows"][0]["changes"] == [{"field": "Rack", "before": "A1", "after": "A9"}]
     assert result["rows"][1]["needs"] == [result["rows"][0]["key"]]
     cells = next(line for line in ex.lines("geraete") if ";SW-2;" in line).split(";")
-    assert cells[6] == "A9" and cells[8] == "10"
+    assert cells[7] == "A9" and cells[9] == "10"
     # Leere Zelle leert, fehlende Spalte lässt stehen; ausbauen über das leere Rack
     ex.apply("Gerät;Wartung bis\nSW-1;\n")
     row = next(line for line in ex.lines("geraete") if ";SW-1;" in line)

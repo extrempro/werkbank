@@ -31,6 +31,7 @@ type Section =
   | "gruende"
   | "abteilungen"
   | "zwecke"
+  | "rackrollen"
   | "ausstattung"
   | "ausgabe"
   | "nummern";
@@ -41,6 +42,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "gruende", label: "Gründe fürs Ausmustern" },
   { id: "abteilungen", label: "Abteilungen" },
   { id: "zwecke", label: "Zwecke für Pool-Arbeitsplätze" },
+  { id: "rackrollen", label: "Rollen für Rack-Geräte" },
   { id: "ausstattung", label: "Ausstattung Arbeitsplatz" },
   { id: "ausgabe", label: "Ausgabe" },
   { id: "nummern", label: "Nummernkreise" },
@@ -505,7 +507,7 @@ function NumberRangeForm({
   );
 }
 
-/** IT-Bestand › Stammdaten: Arten, Hersteller, Gründe, Abteilungen, Vorlagen, Nummernkreise. */
+/** IT-Bestand › Stammdaten: Arten, Hersteller, Gründe, Abteilungen, Rack-Rollen, Vorlagen, Nummernkreise. */
 export function MasterDataPage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
   const [data, setData] = useState<MasterData | null>(null);
@@ -545,8 +547,8 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
         <p className="module-label">IT-Bestand</p>
         <h1>Stammdaten</h1>
         <p className="page-sub">
-          Auswahllisten für Hardware, Stellen und Arbeitsplätze. Einträge, die noch verwendet
-          werden, lassen sich umbenennen, aber nicht löschen.
+          Auswahllisten für Hardware, Stellen, Arbeitsplätze und Rack-Geräte. Einträge, die noch
+          verwendet werden, lassen sich umbenennen, aber nicht löschen.
         </p>
       </header>
       {failed && (
@@ -818,6 +820,42 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
                       canEdit={canEdit}
                       onRename={(name) => apply(updateEntry("purposes", entry.id, { name }))}
                       onDelete={() => apply(deleteEntry("purposes", entry.id))}
+                    />
+                  ))}
+                </ul>
+              </div>
+            </section>
+          )}
+
+          {section === "rackrollen" && (
+            <section className="panel" aria-labelledby="stamm-rackrollen">
+              <div className="panel-head">
+                <h2 id="stamm-rackrollen">Rollen für Rack-Geräte</h2>
+              </div>
+              <div className="detail-body">
+                <p className="small">
+                  Die Rolle sagt, welche Aufgabe ein Gerät im Rack hat, zum Beispiel Core-Switch,
+                  Access-Switch oder Backup-Server. Du wählst sie am Rack-Gerät. Mit Zugriffsrechten
+                  hat sie nichts zu tun.
+                </p>
+                {canEdit && (
+                  <AddForm
+                    label="Neue Rolle"
+                    maxLength={80}
+                    onAdd={(name) => apply(createEntry("rack-roles", { name }))}
+                  />
+                )}
+                {data.rack_roles.length === 0 && <p className="empty">Noch keine Rolle.</p>}
+                <ul className="master-list">
+                  {data.rack_roles.map((entry) => (
+                    <EntryRow
+                      key={entry.id}
+                      name={entry.name}
+                      used={entry.used}
+                      units={["Rack-Gerät", "Rack-Geräte"]}
+                      canEdit={canEdit}
+                      onRename={(name) => apply(updateEntry("rack-roles", entry.id, { name }))}
+                      onDelete={() => apply(deleteEntry("rack-roles", entry.id))}
                     />
                   ))}
                 </ul>

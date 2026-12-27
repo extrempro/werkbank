@@ -210,6 +210,102 @@ test("Rack-Geräte und Modelle: suchen, ausbauen, löschen, nur lesen", async ({
   await expect(page.getByText(/ist gelöscht/)).toBeVisible();
 });
 
+test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für mehrere wählen", async ({
+  page,
+}, testInfo) => {
+  const tag = `rolle-${tagOf(testInfo)}`;
+  const [core, access] = [`Core-Switch ${tag}`, `Access-Switch ${tag}`];
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+  // Reste eines früheren Laufs; die Geräte dazu sind schon weg
+  const master = (await (
+    await page.request.get("/api/inventory/master-data")
+  ).json()) as { rack_roles: Named[] };
+  for (const role of master.rack_roles.filter((entry) =>
+    entry.name.includes(tag),
+  )) {
+    await page.request.delete(`/api/inventory/rack-roles/${role.id}`, {
+      headers,
+    });
+  }
+
+  // Stammdaten: zwei Rollen anlegen
+  await page.goto("/bestand/stammdaten");
+  const openRoles = () =>
+    page.getByRole("button", { name: "Rollen für Rack-Geräte" }).click();
+  await openRoles();
+  const list = page.getByRole("region", { name: "Rollen für Rack-Geräte" });
+  for (const name of [core, access]) {
+    await list.getByLabel("Neue Rolle").fill(name);
+    await list.getByRole("button", { name: "Hinzufügen" }).click();
+    await expect(list.getByText(name)).toBeVisible();
+  }
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Am Gerät wählen
+  const { models } = (await (
+    await page.request.get("/api/racks/modelle")
+  ).json()) as { models: Named[] };
+  const model = models.find((entry) => entry.name.startsWith("Switch"))!.id;
+  for (const letter of ["a", "b"]) {
+    await post(page, "/api/racks/geraete", {
+      name: `switch-${letter}-${tag}`,
+      model_id: model,
+    });
+  }
+  await page.goto("/bestand/racks/geraete");
+  await page.getByLabel("Suchen").fill(tag);
+  await page.getByRole("link", { name: `switch-a-${tag}` }).click();
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByRole("radio", { name: core, exact: true }).check();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await form.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.getByText("Das Gerät ist gespeichert.")).toBeVisible();
+  await expect(
+    page.getByRole("definition").filter({ hasText: core }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // In der Liste nach der Rolle suchen, für mehrere ändern, gruppieren
+  await page.goto("/bestand/racks/geraete");
+  await page.getByLabel("Suchen").fill(core);
+  await expect(
+    page.getByRole("link", { name: `switch-a-${tag}` }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: `switch-b-${tag}` })).toHaveCount(
+    0,
+  );
+  await page.getByLabel("Suchen").fill(tag);
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
+  const bulk = page.getByRole("dialog", { name: "2 Geräte bearbeiten" });
+  await bulk.getByLabel("Was ändern?").selectOption({ label: "Rolle" });
+  await bulk.getByRole("radio", { name: access, exact: true }).check();
+  await expectNoA11yViolations(page);
+  await bulk.getByRole("button", { name: "2 Geräte ändern" }).click();
+  await expect(bulk).toHaveCount(0);
+  await chooseView(page, "Gruppieren", "rolle");
+  await expect(
+    page.getByRole("button", { name: new RegExp(access) }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Verwendet: löschen gesperrt; unbenutzt: löschen geht
+  await page.goto("/bestand/stammdaten");
+  await openRoles();
+  const row = (name: string) =>
+    list.getByRole("listitem").filter({ hasText: name });
+  await expect(
+    row(access).getByRole("button", { name: "Löschen" }),
+  ).toBeDisabled();
+  await row(core).getByRole("button", { name: "Löschen" }).click();
+  await confirmDialog(page, "Löschen");
+  await expect(row(core)).toHaveCount(0);
+});
+
 test("Fotos je Modell: hochladen, am Gerät und im Rack ansehen, entfernen", async ({
   page,
 }, testInfo) => {

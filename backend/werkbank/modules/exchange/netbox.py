@@ -47,9 +47,11 @@ from werkbank.modules.exchange.numbers import (
 from werkbank.modules.exchange.racks import (
     DEVICES,
     MODELS,
+    ROLE,
     STACK_COLUMNS,
     _rooms,
     parse_groups,
+    roles_for,
     room_path,
 )
 from werkbank.modules.exchange.stacks import find_stacks, name_members
@@ -800,7 +802,9 @@ class Translator:
 
     def _devices(self, source: Source) -> list[CsvFile]:
         names = ["Gerät", "Modell", "Rack", "Raum", "Unterste HE", "Seite", "Seriennummer", "Notiz"]
-        out = _file(source, names)
+        out = _file(source, [*names, ROLE])
+        roles = {name.casefold(): name for name in roles_for(self.ctx).values()}
+        missing: set[str] = set()
         models = _file(source, ["Modell", "Art", "Höhe (HE)"])
         typed = {
             _model_name(row.get("manufacturer", ""), row["device_type"])
@@ -835,9 +839,19 @@ class Translator:
             text = self._cut(out, row, 4000)
             serial = row.get("serial", "")
             stack = stacks.cells.get(line, [])
-            out.rows.append((line, [row["name"], model, *place, serial, text, *stack]))
+            wanted = row.get("role", "")
+            role = roles.get(wanted.casefold(), "")
+            if wanted and not role:
+                missing.add(wanted[:80])
+            out.rows.append((line, [row["name"], model, *place, serial, text, role, *stack]))
             if doubt := self._device_doubt(row["name"], serial):
                 out.doubts[line] = doubt
+        if missing:
+            some = ", ".join(sorted(missing)[:10]) + (" …" if len(missing) > 10 else "")
+            out.notes.append(
+                f"Diese Rollen stehen noch nicht in den Stammdaten: {some}. Ohne sie kommen die "
+                "Geräte ohne Rolle. Leg sie dort an und lies die Geräte noch einmal ein."
+            )
         if self.renamed.devices:
             out.notes.append(renamed_note("Geräte", self.renamed.devices))
         if "position" not in source.columns:

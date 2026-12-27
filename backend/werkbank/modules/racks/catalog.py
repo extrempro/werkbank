@@ -30,11 +30,13 @@ from werkbank.modules.racks.common import (
     lock_racks,
     maintainer,
     rack_access,
+    refs,
     request_ip,
 )
 from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_models
 from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, model_summary
+from werkbank.modules.racks.roles import role_names
 
 router = APIRouter(prefix="/api/racks")
 Admin = Annotated[CurrentUser, Depends(require_roles(Role.RACKS_ADMIN))]
@@ -91,6 +93,8 @@ class CatalogOut(BaseModel):
     fields: list[FieldOut]
     kinds: list[KindOut]
     inventory_models: list[Ref]
+    # Rollen der Geräte aus den Stammdaten
+    roles: list[Ref]
     can_create: bool
     can_manage: bool
 
@@ -151,7 +155,8 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
             for row in fields_for(db)
         ],
         kinds=[KindOut(key=key, name=name) for key, name in KINDS.items()],
-        inventory_models=[Ref(id=key, name=name) for key, name in names.items()],
+        inventory_models=refs(names),
+        roles=refs(role_names(db)),
         can_create=access.any,
         can_manage=access.admin,
     )

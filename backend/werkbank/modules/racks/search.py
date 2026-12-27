@@ -7,6 +7,7 @@ from sqlalchemy.types import String
 from werkbank.core.search import FETCH_PER_KIND, SearchContext, SearchHit
 from werkbank.modules.inventory.models import (
     InventoryFloor,
+    InventoryRackRole,
     InventoryRoom,
     InventorySection,
     InventorySite,
@@ -65,10 +66,11 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
         .scalar_subquery()
     )
     rows = ctx.db.execute(
-        select(RackDevice, Rack.name, InventoryRoom.name)
+        select(RackDevice, Rack.name, InventoryRoom.name, InventoryRackRole.name)
         .outerjoin(Rack, Rack.id == RackDevice.rack_id)
         .outerjoin(InventoryRoom, InventoryRoom.id == Rack.room_id)
         .outerjoin(RackStack, RackStack.id == RackDevice.stack_id)
+        .outerjoin(InventoryRackRole, InventoryRackRole.id == RackDevice.role_id)
         .where(
             ctx.where(
                 RackDevice.name,
@@ -78,6 +80,7 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
                 case(KINDS, value=RackDevice.kind, else_=""),
                 fields,
                 RackStack.name,
+                InventoryRackRole.name,
                 Rack.name,
             )
         )
@@ -93,6 +96,7 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
                 part
                 for part in (
                     KINDS.get(device.kind, device.kind),
+                    role,
                     device.model,
                     f"Raum {room}, Rack {rack}, HE {he_text(device.unit or 0)}"
                     if rack
@@ -102,7 +106,7 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
             ),
             link=f"/bestand/racks/geraete/{device.id}",
         )
-        for device, rack, room in rows
+        for device, rack, room, role in rows
     ]
 
 
