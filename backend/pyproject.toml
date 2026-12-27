@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "werkbank"
-version = "0.364.0"
+version = "0.365.0"
 description = "Werkbank - Open-Source-Plattform für IT-Abteilungen"
 license = "MIT"
 requires-python = ">=3.14"
@@ -21,6 +21,8 @@ dependencies = [
     "httpx>=0.29.0",
     # Gemeinsames Dokument der Live-Bearbeitung in der Dokumentation (Yjs-kompatibel, MIT)
     "pycrdt>=0.14.13",
+    # PDF-Dateien aus der Dokumentation (Apache-2.0, ein Paket ohne weitere Bibliotheken)
+    "typst>=0.15.2",
 ]
 
 [project.optional-dependencies]
@@ -35,6 +37,10 @@ dev = [
 
 [tool.setuptools.packages.find]
 include = ["werkbank*"]
+
+[tool.setuptools.package-data]
+# Vorlage und Schriften für PDF-Dateien
+"werkbank.modules.doku.export" = ["vorlage.typ", "fonts/*"]
 
 [tool.ruff]
 line-length = 100

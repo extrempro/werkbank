@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.364.0] – 2026-12-27
+## [0.365.0] – 2026-12-27
 
 ### Hinzugefügt
 
@@ -17,6 +17,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Eine Ausgabe an eine Person, deren erster Tag noch bevorsteht, verschickt die Nachricht „bereit“ nicht; der Grund steht an der Ausgabe.
 - `GET /api/inventory/ticket-suggestions` steht auch `Lizenzen.Verwaltung` offen, weiter nur mit Tickets, die die Person sehen darf.
+
+## [0.363.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Dokumentation, „Exportieren“:** eine Seite, eine Seite mit Unterseiten oder den ganzen Arbeitsbereich als PDF oder Word, mit Vorschau, Platzhaltern zum Ausfüllen und der Liste „Bleibt draußen“ (`doku/export_api.py`, `doku/export/`, `ExportDialog.tsx`). Für alle mit Leserecht, nur mit Seiten, die die Person selbst sieht; jeder Export steht im Audit-Log.
+- Neues Paket `typst` (Apache-2.0) für das PDF, in einem eigenen Prozess mit Grenzen für Zeit und Speicher und ohne Zugangsdaten. Word entsteht ohne Paket. Schriften Inter, JetBrains Mono und Noto Emoji (OFL) liegen im Image.
+- Vorbereitet für Mails: Seiten als Mail-HTML mit eingebetteten Bildern (`doku/export/mail.py`), noch ohne Oberfläche.
 
 ## [0.362.0] – 2026-12-27
 

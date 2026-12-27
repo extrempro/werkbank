@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.364.0",
+    version: "0.365.0",
     date: "2026-12-27",
     summary:
       "Eintritte erkennen selbst, was schon erledigt ist, und lassen sich mit Tickets verknüpfen.",
@@ -55,7 +55,7 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.364.0-eintritt.webp",
+            file: "0.365.0-eintritt.webp",
             alt: "Ein Eintritt mit geplantem Paket, Software und Geräten, jeweils mit dem nächsten Schritt",
           },
         ],
@@ -64,6 +64,27 @@ export const RELEASES: readonly Release[] = [
         area: "Tickets",
         entries: [
           "Kommt der Bescheid als Ticket, legst du den Eintritt dort mit „Eintritt anlegen“ an. Das Ticket zeigt den Stand, aber nicht den Namen aus dem Eintritt.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.363.0",
+    date: "2026-12-27",
+    summary: "Seiten der Dokumentation lassen sich als PDF oder Word exportieren.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Mit „Exportieren“ oben auf der Seite lädst du eine Anleitung als PDF oder Word herunter: nur die Seite, mit Unterseiten oder den ganzen Arbeitsbereich. Eine Vorschau zeigt vorher, wie es aussieht.",
+          "Platzhalter wie {Vorname} oder {Erster Tag} füllst du beim Exportieren aus. Was leer bleibt, wird eine Linie zum Ausfüllen von Hand.",
+          "Bitwarden-Einträge kommen nie in die Datei. Live-Bausteine nimmst du auf Wunsch als Tabelle mit dem heutigen Stand mit.",
+        ],
+        images: [
+          {
+            file: "0.363.0-doku-export.webp",
+            alt: "Fenster „VPN einrichten“ exportieren: links Format, Umfang, der Platzhalter Vorname und die Liste „Bleibt draußen“, rechts die Vorschau des Blatts",
+          },
         ],
       },
     ],
