@@ -3,6 +3,7 @@ import { errorText } from "../../api";
 import { Field } from "../../components/Field";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
+import { useModal } from "../../components/nav/useModal";
 import { navigate } from "../../router";
 import {
   fetchWiring,
@@ -64,6 +65,33 @@ function useClearOnEscape(active: boolean, onChoose: (choice: Choice) => void) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [active]);
+}
+
+/** Vollbild: füllt das Fenster und, wo der Browser es erlaubt, den ganzen Bildschirm */
+function useFullScreen() {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!full) {
+      return;
+    }
+    const onLeave = () => document.fullscreenElement ?? setFull(false);
+    document.addEventListener("fullscreenchange", onLeave);
+    const leave = () => document.exitFullscreen().catch(() => undefined);
+    let open = true;
+    // Am iPhone gibt es das nicht, dort bleibt es beim gefüllten Fenster
+    document.documentElement.requestFullscreen?.().then(
+      () => (open ? undefined : leave()),
+      () => undefined,
+    );
+    return () => {
+      open = false;
+      document.removeEventListener("fullscreenchange", onLeave);
+      if (document.fullscreenElement) {
+        void leave();
+      }
+    };
+  }, [full]);
+  return [full, setFull] as const;
 }
 
 const portIn = (stops: readonly WayStop[], room: number) =>
@@ -145,6 +173,11 @@ export function CableView({
   const [off, setOff] = useState<readonly string[]>([]);
   useClearOnEscape(choice.port !== null || choice.device !== null, onChoose);
 
+  const [full, setFull] = useFullScreen();
+  const section = useRef<HTMLElement>(null);
+  useModal(section, full, () =>
+    choice.port !== null || choice.device !== null ? onChoose(NONE) : setFull(false),
+  );
   const { own, all, plan, trace } = useDrawing(data, wiring, targets, side, choice);
   // Ein gewählter Weg bleibt ganz, auch wenn seine Art ausgeblendet ist
   const shown = useMemo(
@@ -219,12 +252,21 @@ export function CableView({
           </div>
         )}
       </div>
-      <section className="panel cable-view" aria-label="Kabel im Raum">
+      <section
+        ref={section}
+        className="panel cable-view"
+        data-voll={full || undefined}
+        role={full ? "dialog" : undefined}
+        aria-modal={full || undefined}
+        aria-label="Kabel im Raum"
+      >
         <CableStage
           plan={plan}
           wires={shown}
           trace={trace}
           choice={choice}
+          full={full}
+          onFull={() => setFull(!full)}
           onChoose={onChoose}
           onRoom={(room) => {
             const port = portIn(targets?.way.stops ?? [], room);

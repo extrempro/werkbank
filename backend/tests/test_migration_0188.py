@@ -21,7 +21,7 @@ def test_up_and_down(migrated_db: None) -> None:
         return {column["name"] for column in inspect(engine).get_columns("racks")}
 
     try:
-        command.downgrade(cfg, "0186")
+        command.downgrade(cfg, "0187")
         assert "position" not in racks()
         command.upgrade(cfg, "head")
         assert "position" in racks()

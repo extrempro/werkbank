@@ -790,17 +790,26 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   await expect(drawing.locator("[data-weg]")).toHaveCount(3);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  // Herauszoomen, bis alles zu sehen ist; kleiner geht es dann nicht mehr
+  // Freie Fläche: hineinzoomen, dann alles zurückholen
   const all = page.getByRole("button", { name: "Alles zeigen" });
-  if (await all.isEnabled()) {
-    await all.click();
-    await expect(all).toHaveAttribute("aria-pressed", "true");
-    await expect(
-      page.getByRole("button", { name: "Verkleinern" }),
-    ).toBeDisabled();
-    await expectNoA11yViolations(page);
-    await all.click();
-  }
+  await page.getByRole("button", { name: "Vergrößern" }).click();
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await all.click();
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expectNoA11yViolations(page);
+  // Vollbild: füllt das Fenster, Esc im Dialog hebt erst die Auswahl auf
+  const full = page.getByRole("button", { name: "Vollbild" });
+  await full.click();
+  const dialog = page.getByRole("dialog", { name: "Kabel im Raum" });
+  await expect(dialog).toBeVisible();
+  const size = page.viewportSize()!;
+  await expect
+    .poll(async () => (await dialog.boundingBox())?.width)
+    .toBeGreaterThanOrEqual(size.width);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await full.click();
+  await expect(dialog).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(drawing.locator("[data-weg]")).toHaveCount(0);
   if (testInfo.project.name === "desktop") {
@@ -812,22 +821,26 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
     await expect(drawing.locator("[data-weg]")).not.toHaveCount(0);
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page).toHaveURL(/anschluss=\d+/);
-    // Vergrößert lässt sich die Zeichnung mit der rechten Maustaste verschieben
+    // Mit der rechten Maustaste verschieben, auch über den Rand hinaus; ein Klick ist das nicht
     const frame = page.getByRole("region", {
       name: "Zeichnung der Racks mit Kabeln",
     });
-    for (let step = 0; step < 4; step += 1) {
-      await page.getByRole("button", { name: "Vergrößern" }).click();
-    }
+    const url = page.url();
+    // Ohne Fahrt und Nachlauf, sonst misst der Test mitten in der Bewegung
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await all.click();
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    await frame.scrollIntoViewIfNeeded();
     const area = (await frame.boundingBox())!;
-    const before = await frame.evaluate((box) => box.scrollLeft);
+    const before = (await drawing.boundingBox())!;
     await page.mouse.move(area.x + 100, area.y + 200);
     await page.mouse.down({ button: "right" });
-    await page.mouse.move(area.x + 40, area.y + 200, { steps: 3 });
+    await page.mouse.move(area.x + 220, area.y + 260, { steps: 4 });
+    const after = (await drawing.boundingBox())!;
     await page.mouse.up({ button: "right" });
-    expect(await frame.evaluate((box) => box.scrollLeft)).toBeGreaterThan(
-      before,
-    );
+    expect(after.x - before.x).toBeCloseTo(120, 0);
+    expect(after.y - before.y).toBeCloseTo(60, 0);
+    expect(page.url()).toBe(url);
   }
   await page.goto(`/bestand/racks/geraete/${devices.switch0}`);
   await page

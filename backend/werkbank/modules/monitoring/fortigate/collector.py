@@ -40,6 +40,7 @@ from werkbank.modules.monitoring.fortigate.faz import (
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRun, FgSnapshot, FgUnused
 from werkbank.modules.monitoring.fortigate.normalize import Fetched, digest, fetch
 from werkbank.modules.monitoring.fortigate.unused import unused
+from werkbank.modules.racks.access_point_sync import drop_orphans, sync_access_points
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +153,9 @@ def collect_device(
     started = time.monotonic()
     run = FgRun(device_id=device.id, started_at=now, ok=True)
     config = device_config(device, settings, ca_pem)
+    device_id = device.id
+    # None: nicht gelesen, dann ist ihr Stand unbekannt
+    access_points: list[dict[str, Any]] | None = None
     try:
         if config is None:
             raise FortiGateError(
@@ -177,15 +181,17 @@ def collect_device(
         run.changed = changed and (
             previous is None or bool(diff_configs(previous.data, fetched.config))
         )
+        access_points = fetched.runtime.get("access_points")
     except FortiGateError as error:
         db.rollback()
         run = FgRun(device_id=device.id, started_at=now, ok=False, error=str(error)[:ERROR_MAX])
     except Exception:
         # Ein Gerät darf den Worker nie anhalten
-        logger.exception("FortiGate: Abruf von Gerät %s fehlgeschlagen", device.id)
+        # Erst zurückrollen: Nach einem Fehler der Datenbank ist `device` sonst nicht lesbar
         db.rollback()
+        logger.exception("FortiGate: Abruf von Gerät %s fehlgeschlagen", device_id)
         run = FgRun(
-            device_id=device.id,
+            device_id=device_id,
             started_at=now,
             ok=False,
             error="Unerwarteter Fehler beim Verarbeiten der Antwort des Geräts.",
@@ -193,6 +199,7 @@ def collect_device(
     run.duration_ms = int((time.monotonic() - started) * 1000)
     db.add(run)
     db.commit()
+    sync_access_points(db, device_id, access_points, now)
     return run
 
 
@@ -247,6 +254,8 @@ def collect(
         for device in due_devices(db, now, timedelta(minutes=options.interval_minutes), force)
     ]
     removed = purge(db, options.retention_months)
+    # Auch ohne Abruf: Vielleicht wurde gerade die letzte FortiGate entfernt
+    drop_orphans(db)
     if runs:
         # Erst nach allen Geräten: Befunde über Geräte hinweg (Objekte gleichen Namens)
         from werkbank.modules.monitoring.fortigate.config import load_options

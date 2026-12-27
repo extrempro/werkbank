@@ -4,14 +4,14 @@ Leer heißt „noch nicht geordnet“: Bis jemand ordnet, stehen die Racks weite
 (downgrade) geht die Reihenfolge verloren.
 
 Revision ID: 0188
-Revises: 0186
+Revises: 0187
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0188"
-down_revision = "0186"
+down_revision = "0187"
 branch_labels = None
 depends_on = None
 

@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FocusEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { navigate } from "../../router";
@@ -105,6 +113,7 @@ export function PlanView({
   roomText = (room) => roomPlaces(room) || "Keine Arbeitsplätze",
   onSelect,
   onPlace,
+  children,
 }: {
   floor: Floor;
   selectedId: number | null;
@@ -123,6 +132,8 @@ export function PlanView({
   roomText?: (room: Room) => string;
   onSelect?: (room: Room) => void;
   onPlace?: (point: { x: number; y: number }) => void;
+  /** liegt über Räumen und Plätzen, z. B. Access Points */
+  children?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   // Nur Buchstaben und Ziffern, damit die Kennung in url(#…) gilt
@@ -149,11 +160,6 @@ export function PlanView({
   }, [touchTip, openSpot]);
   const rotation: PlanRotation = floor.plan?.rotation ?? 0;
   const turned = rotation === 90 || rotation === 270;
-  const ratio = floor.plan
-    ? turned
-      ? `${floor.plan.height} / ${floor.plan.width}`
-      : `${floor.plan.width} / ${floor.plan.height}`
-    : "4 / 3";
   // Lage eines Raums in der Anzeige
   const viewOf = (room: RoomRect) => rectToView(room, rotation);
 
@@ -217,7 +223,7 @@ export function PlanView({
     <div
       ref={box}
       className={placing ? "plan-box plan-placing" : "plan-box"}
-      style={{ aspectRatio: ratio }}
+      style={{ aspectRatio: planRatio(floor) }}
       role="group"
       aria-label={label}
       onPointerDown={onBoxDown}
@@ -461,8 +467,18 @@ export function PlanView({
           </span>
         </span>
       )}
+      {children}
     </div>
   );
+}
+
+/** Seitenverhältnis des Grundrisses, wie er zu sehen ist */
+export function planRatio({ plan }: Floor): string {
+  if (!plan) {
+    return "4 / 3";
+  }
+  const sides = [plan.width, plan.height];
+  return (plan.rotation % 180 ? sides.reverse() : sides).join(" / ");
 }
 
 function tipClass(y: number, byTouch: boolean): string {

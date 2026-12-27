@@ -14,7 +14,30 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Hinzugefügt
 
-- **Racks, Raumansicht mit Kabeln:** „Darstellung: Kabel“ auf der Seite eines Raums zeigt die Racks nebeneinander mit allen Kabeln (`GET /api/racks/raum/{id}/kabel`, `racks/cable_view.py`, `CableView.tsx`, `cableLayout.ts`). Anschluss, Kabel oder Gerät wählen hebt den Weg hervor; führt er in einen anderen Raum, steht hinter einem Trenner das Rack dort. Seitenleiste mit Raum, Gerät oder Weg (`CableSide.tsx`), gezeichnete Geräte (`deviceFace.ts`), Zoom mit „Alles zeigen“, Strg und Mausrad und zwei Fingern, Verschieben mit gedrückter Maustaste (`cableZoom.ts`).
+- **Racks, Raumansicht mit Kabeln:** „Darstellung: Kabel“ auf der Seite eines Raums zeigt die Racks nebeneinander mit allen Kabeln (`GET /api/racks/raum/{id}/kabel`, `racks/cable_view.py`, `CableView.tsx`, `cableLayout.ts`). Anschluss, Kabel oder Gerät wählen hebt den Weg hervor; führt er in einen anderen Raum, steht hinter einem Trenner das Rack dort. Seitenleiste mit Raum, Gerät oder Weg (`CableSide.tsx`), gezeichnete Geräte (`deviceFace.ts`), freie Zeichenfläche zum Ziehen und Zoomen mit Maus, Fingern und Tastatur, „Alles zeigen“ und „Vollbild“ (`cableCamera.ts`, `cableGestures.ts`).
+
+## [0.376.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **IT-Bestand, Access Points auf dem Grundriss:** Plätze (`plan_places`) und Geräte (`plan_devices`) getrennt, mit Verlauf; setzen, verschieben, tauschen, herausnehmen, löschen (`/api/racks/access-points`, Migration 0187). Ändern mit „Racks & Kabel“ und eigenem Bereich, lesen auch mit „IT-Bestand“.
+- **FortiGate:** `wifi/managed_ap` wird mitgelesen (Name, Modell, Seriennummer, Firmware, Status; keine WLAN-Clients). Der API-Benutzer braucht dafür das Leserecht für WLAN.
+- Weg vom Access Point über das Patchfeld bis zum Switch, PoE-Hinweis; Nummernkreis „Access Points“; globale Suche.
+- Grundriss unter „Standorte“ vergrößern (Knöpfe, zwei Finger, Strg und Mausrad).
+
+### Behoben
+
+- FortiGate: Lässt sich die Antwort eines Geräts nicht speichern, werden die anderen Geräte trotzdem gelesen.
+
+## [0.375.0] – 2026-12-27
+
+### Geändert
+
+- **IT-Bestand, Räume einzeichnen:** Die Art des Raums (Raum, Serverraum, Etagenverteiler) steht schon im Formular „Neuer Raum“ (`PlanEditor.tsx`), vorher nur danach am Raum. Am Handy bleibt „Raum anlegen“ zu sehen.
+
+### Dokumentation
+
+- Sicherheitsnachweis: Funde zu „Dateien annehmen und senden“ (0.364.1) ausführlich beschrieben (`docs/security/asvs-l2.md`).
 
 ## [0.374.0] – 2026-12-27
 

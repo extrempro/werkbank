@@ -7,6 +7,7 @@ Benutzerkonten. Die Reihenfolge der Policies bleibt die des Geräts (First Match
 import hashlib
 import ipaddress
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -369,11 +370,64 @@ LABELS = {
     "ha": "HA-Einstellungen",
     "hits": "Trefferzähler",
     "ha_peers": "HA-Mitglieder",
+    "access_points": "Access Points",
 }
 
 
 def _number(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+# „FP231F-v7.4-build0637“: Modell und Firmware
+_AP_VERSION = re.compile(r"(?:([A-Z0-9]{3,16})-)?(v?[0-9].{0,60})")
+_AP_MODEL = re.compile(r"FP([0-9]{2,4}[A-Z]{0,3})")
+
+
+# Mehr verwaltet auch die größte FortiGate nicht; schützt vor kaputten Antworten
+AP_LIMIT = 10_000
+_AP_SERIAL = re.compile(r"[A-Za-z0-9._-]{1,80}")
+
+
+def _ap_text(value: object) -> str:
+    """Ohne Steuer-, Schreibrichtungs- und Ersatzzeichen: Die Datenbank lehnt sie teils ab."""
+    return "".join(char for char in _text(value, 80) if char.isprintable()).strip()
+
+
+def access_point(row: dict[str, Any]) -> dict[str, Any] | None:
+    """Ein Access Point, den die FortiGate verwaltet. Bewusst ohne Clients, MAC- und IP-Adressen.
+
+    Nicht dabei: das eingebaute WLAN einer FortiWiFi und gefundene, noch nicht freigegebene
+    Geräte; die können auch einem Nachbarn gehören."""
+    serial = _ap_text(row.get("serial")) or _ap_text(row.get("wtp_id"))
+    if not _AP_SERIAL.fullmatch(serial) or row.get("is_local") is True:
+        return None
+    if _text(row.get("state")).lower() in ("discovered", "disabled", "deauthorized"):
+        return None
+    found = _AP_VERSION.fullmatch(_ap_text(row.get("os_version")))
+    code = (found[1] if found else "") or serial[:6]
+    model = _AP_MODEL.fullmatch(code)
+    name = _ap_text(row.get("name"))
+    return {
+        "serial": serial,
+        "name": "" if name == serial else name,
+        "model": f"FortiAP {model[1]}" if model else code,
+        "firmware": found[2] if found else "",
+        "online": _text(row.get("status")).lower() == "connected",
+    }
+
+
+def access_points(client: FortiGateClient) -> list[dict[str, Any]] | None:
+    """None: Diese FortiGate verwaltet kein WLAN (HTTP 404)."""
+    try:
+        rows = client.monitor("wifi/managed_ap").results
+    except NotAvailableError:
+        return None
+    if not isinstance(rows, list):
+        return None
+    if len(rows) > AP_LIMIT:
+        raise FortiGateError(f"Mehr als {AP_LIMIT} Einträge, nicht übernommen.")
+    shaped = [access_point(row) for row in rows if isinstance(row, dict)]
+    return [item for item in shaped if item is not None]
 
 
 def fetch(client: FortiGateClient) -> Fetched:
@@ -487,5 +541,10 @@ def fetch(client: FortiGateClient) -> Fetched:
         except FortiGateError as error:
             notes.append(f"{LABELS['ha_peers']}: {error}")
     runtime["ha_peers"] = peers
+    try:
+        runtime["access_points"] = access_points(client)
+    except FortiGateError as error:
+        runtime["access_points"] = None
+        notes.append(f"{LABELS['access_points']}: {error}")
     runtime["notes"] = notes
     return Fetched(config=config, runtime=runtime, notes=notes)

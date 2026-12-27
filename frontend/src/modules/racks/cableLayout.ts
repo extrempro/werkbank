@@ -375,6 +375,16 @@ export function routeOf(wire: Wire, plan: Plan): Point[] {
       [exit.x + 6, exit.y],
     ];
   }
+  if (a.rack === b.rack && Math.abs(a.edge - b.edge) < UNIT / 2) {
+    // Direkt übereinander: gerade verbinden statt außen herum
+    const y = (a.edge + b.edge) / 2 + shift * 1.4;
+    return [
+      [a.x, a.y],
+      [a.x, y],
+      [b.x, y],
+      [b.x, b.y],
+    ];
+  }
   if (a.rack === b.rack) {
     const x = lane(a, (a.x + b.x) / 2 > a.rack.x + DEVICE / 2);
     return [...leave(a, x), ...leave(b, x).reverse()];
