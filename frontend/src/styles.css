@@ -11949,8 +11949,13 @@ td > .budget-row-actions {
 }
 
 .ap-layer[data-fangen] .ap-pin:not([data-bewegen]) {
-  opacity: 0.6;
+  background: #8b5cf6;
+  box-shadow: none;
   pointer-events: none;
+}
+
+.ap-layer[data-fangen] .ap-pin[data-leer]:not([data-bewegen]) {
+  background: #fff;
 }
 
 .ap-pin[data-bewegen] {
@@ -12034,7 +12039,7 @@ td > .budget-row-actions {
 }
 
 .ap-tools {
-  margin: var(--abstand-3) 0;
+  margin: 0;
 }
 
 .ap-tools p {
