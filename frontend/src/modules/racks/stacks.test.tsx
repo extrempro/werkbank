@@ -45,6 +45,7 @@ const device = (id: number, own: Device["stack"]): Device => ({
   kind: "switch",
   kind_text: "Switch",
   model: "Switch 24",
+  role: null,
   units: 1,
   half_depth: false,
   place: { rack_id: 11, rack: "A1", unit: 38, side: "vorn", room },
@@ -321,6 +322,7 @@ describe("Stack in Rack und Liste", () => {
       "GET /api/racks/geraete": {
         areas: [],
         own_areas: [],
+        roles: [],
         departments: [],
         without_area: true,
         can_create: true,

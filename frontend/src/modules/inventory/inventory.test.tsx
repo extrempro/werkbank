@@ -53,6 +53,7 @@ const master: MasterData = {
   reasons: [{ id: 3, name: "defekt", used: 0 }],
   departments: [],
   purposes: [],
+  rack_roles: [],
   kits: [],
 };
 
@@ -566,6 +567,23 @@ describe("Stammdaten", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hinzufügen" }));
     expect(await screen.findByText("veraltet")).toBeTruthy();
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ name: "veraltet" });
+  });
+
+  it("pflegt die Rollen für Rack-Geräte", async () => {
+    const filled = { ...master, rack_roles: [{ id: 71, name: "Core-Switch", used: 2 }] };
+    const calls = stubFetch({
+      "GET /api/inventory/master-data": master,
+      "POST /api/inventory/rack-roles": filled,
+    });
+    render(<MasterDataPage roles={["Bestand.Editor"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Rollen für Rack-Geräte" }));
+    expect(screen.getByText("Noch keine Rolle.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Neue Rolle"), { target: { value: "Core-Switch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hinzufügen" }));
+    expect(await screen.findByText("Core-Switch")).toBeTruthy();
+    expect(screen.getByText(/2 Rack-Geräte/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Löschen" }).disabled).toBe(true);
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ name: "Core-Switch" });
   });
 
   it("speichert die Nutzungsdauer einer Art", async () => {

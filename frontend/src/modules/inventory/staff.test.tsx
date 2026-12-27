@@ -372,6 +372,7 @@ describe("Arbeitsplätze: anlegen", () => {
         reasons: [],
         departments: [{ id: 5, name: "Abt. Beispiel", used: 0 }],
         purposes: [{ id: 3, name: "Desk-Sharing", used: 0 }],
+        rack_roles: [],
         kits: [],
       },
       // Eine Antwort für beide Suchen: Raum und Stelle
@@ -433,6 +434,7 @@ describe("Arbeitsplätze: anlegen", () => {
         reasons: [],
         departments: [{ id: 5, name: "Abt. Beispiel", used: 0 }],
         purposes: [{ id: 3, name: "Desk-Sharing", used: 0 }],
+        rack_roles: [],
         kits: [],
       },
       "GET /api/inventory/lookup": {

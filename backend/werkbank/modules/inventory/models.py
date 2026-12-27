@@ -25,7 +25,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from werkbank.db import Base
 
@@ -226,6 +226,9 @@ class InventoryHardware(Base):
     workplace_id: Mapped[int | None] = mapped_column(
         ForeignKey("inventory_workplaces.id", ondelete="RESTRICT"), index=True
     )
+    # Übergabezeit (successions.py): gehört der Nachfolge, nicht der Person an der Stelle
+    owner_oid: Mapped[str | None] = mapped_column(String(36), index=True)
+    owner_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
     # Gerät in NinjaOne (ID) mit den zuletzt gelesenen Kenndaten
     ninja_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     ninja_facts: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
@@ -258,6 +261,13 @@ class InventoryHardware(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    @validates("position_id")
+    def _forget_owner(self, _key: str, value: int | None) -> int | None:
+        """An einer anderen Stelle gilt der Vermerk zur Nachfolge nicht mehr."""
+        if value != self.position_id:
+            self.owner_oid, self.owner_name = None, ""
+        return value
 
 
 class InventoryEvent(Base):
@@ -304,6 +314,19 @@ class InventoryWorkplacePurpose(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(80), unique=True)
+
+
+class InventoryRackRole(Base):
+    """Rolle eines Rack-Geräts, z. B. „Core-Switch“ (Stammdaten). Kein Zugriffsrecht."""
+
+    __tablename__ = "inventory_rack_roles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    # Bereich, der sie angelegt hat und sie unbenutzt löschen darf (racks/roles.py)
+    area_id: Mapped[int | None] = mapped_column(
+        ForeignKey("net_areas.id", ondelete="SET NULL"), index=True
+    )
 
 
 class InventoryDepartment(Base):
@@ -785,6 +808,14 @@ class InventoryEntry(Base):
     first_name: Mapped[str] = mapped_column(String(80))
     last_name: Mapped[str] = mapped_column(String(110))
     first_day: Mapped[date] = mapped_column(Date)
+    # Nachfolge an einer besetzten Stelle (successions.py): wer dort beim Anlegen stand und der
+    # letzte Tag dieser Person
+    succession: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
+    replaces_oid: Mapped[str | None] = mapped_column(String(36))
+    replaces_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    leave_on: Mapped[date | None] = mapped_column(Date)
     # Leer nur, wenn es die Stelle nicht mehr gibt (mit offenem Eintritt nicht löschbar)
     position_id: Mapped[int | None] = mapped_column(
         ForeignKey("inventory_positions.id", ondelete="SET NULL"), index=True
@@ -839,7 +870,7 @@ class InventoryEntry(Base):
 
 
 class InventoryEntryTask(Base):
-    """Eine Aufgabe eines Eintritts. ``kind``: konto, stelle, lizenz, geraete, software, eigen."""
+    """Eine Aufgabe eines Eintritts. ``kind``: siehe ``entries.Kind``, dazu „wechsel“."""
 
     __tablename__ = "inventory_entry_tasks"
 

@@ -47,6 +47,9 @@ export interface HardwareSummary {
   place: string | null;
   /** Stelle oder Arbeitsplatz als Text; null ohne Zuordnung. */
   holder: string | null;
+  /** Ausgegeben an die Nachfolge, nicht an die Person der Stelle */
+  owner?: string;
+  owner_oid?: string | null;
   /** Garantie laut Lenovo: spätestes Ende (JJJJ-MM-TT) und Stand des Abrufs */
   warranty_end?: string | null;
   warranty_status?: WarrantyStatus | null;
@@ -221,12 +224,20 @@ export interface Purpose {
   used: number;
 }
 
+/** Rolle eines Rack-Geräts (Stammdaten); ``used`` = so viele Rack-Geräte. */
+export interface RackRole {
+  id: number;
+  name: string;
+  used: number;
+}
+
 export interface MasterData {
   kinds: Kind[];
   makers: Maker[];
   reasons: Reason[];
   departments: Department[];
   purposes: Purpose[];
+  rack_roles: RackRole[];
   kits: Kit[];
 }
 
@@ -357,7 +368,7 @@ export function fetchMasterData(): Promise<MasterData> {
   return getJson(`${BASE}/master-data`);
 }
 
-export type MasterKind = "kinds" | "makers" | "reasons" | "departments" | "purposes";
+export type MasterKind = "kinds" | "makers" | "reasons" | "departments" | "purposes" | "rack-roles";
 
 export function createEntry(
   kind: MasterKind,
@@ -1057,6 +1068,18 @@ export interface PositionSummary {
   list_status?: "gelistet" | "fehlt" | "ausserhalb" | "";
   /** Pool-Arbeitsplätze der Abteilung (möglich, nicht fest zugeordnet) */
   pool_workplaces?: number;
+  /** Wer die Stelle nach einer Übergabezeit übernimmt */
+  successor?: PositionSuccessor | null;
+}
+
+export interface PositionSuccessor {
+  entry_id: number;
+  name: string;
+  first_day: string;
+  leave_on: string | null;
+  /** Das Konto ist bestätigt */
+  confirmed: boolean;
+  person_oid: string | null;
 }
 
 /** Hardware an einem Arbeitsplatz der Stelle (nicht direkt an der Stelle). */

@@ -8,7 +8,7 @@ zugeordnet (Groß- und Kleinschreibung egal). Gespeichert wird nichts; die Angab
 from datetime import date
 
 from pydantic import BaseModel
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.models import (
@@ -25,6 +25,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
     InventoryWorkplacePosition,
 )
+from werkbank.modules.inventory.successions import running
 from werkbank.modules.tickets.models import Ticket
 from werkbank.modules.tickets.service import SYSTEM, system_entry
 
@@ -85,7 +86,16 @@ def reporter_inventory(db: Session, mail: str) -> ReporterInventory:
     kinds = dict(db.execute(select(InventoryKind.id, InventoryKind.name)).all())
     departments = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
     positions: list[LinkedPosition] = []
-    for pos in positions_for(db, mail):
+    own = [(pos, None) for pos in positions_for(db, mail)]
+    # Übergabezeit: Die neue Person hat an der Stelle nur ihre eigenen Geräte
+    coming = [
+        (pos, entry.person_oid)
+        for entry in running(db)
+        if entry.person_upn
+        and entry.person_upn.lower() == mail.strip().lower()
+        and (pos := db.get(InventoryPosition, entry.position_id)) is not None
+    ]
+    for pos, successor in [*own, *coming]:
         places = db.execute(
             select(InventoryWorkplace, InventoryRoom.name)
             .join(
@@ -102,7 +112,10 @@ def reporter_inventory(db: Session, mail: str) -> ReporterInventory:
             .where(
                 InventoryHardware.status == "aktiv",
                 or_(
-                    InventoryHardware.position_id == pos.id,
+                    and_(
+                        InventoryHardware.position_id == pos.id,
+                        InventoryHardware.owner_oid.is_not_distinct_from(successor),
+                    ),
                     InventoryHardware.workplace_id.in_(place_ids),
                 ),
             )
