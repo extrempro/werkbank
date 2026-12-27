@@ -4,7 +4,8 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-<<<<<<< HEAD
+## [0.366.0] – 2026-12-27
+
 ### Geändert
 
 - **Rechtestufen einheitlich benannt:** IT-Monitoring und NetBird heißen „Nutzen“ und „Verwalten“ statt „Je Bereich“ und „System-Admin“, auch in Konto, Handbuch, Hinweisen und Aufgaben. Rollen und Prüfungen sind unverändert, ältere Audit-Einträge behalten die alten Namen.
@@ -14,7 +15,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Verwaltung › Berechtigungen fragt nach, bevor ungespeicherte Stufen oder Profile beim Verlassen der Seite verloren gehen.
 - Handbuch und Verwaltung › NetBird nannten für NetBird und IT-Monitoring noch die frühere Stufe „Lesen“.
-=======
+
 ## [0.365.0] – 2026-12-27
 
 ### Hinzugefügt
@@ -28,7 +29,6 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Eine Ausgabe an eine Person, deren erster Tag noch bevorsteht, verschickt die Nachricht „bereit“ nicht; der Grund steht an der Ausgabe.
 - `GET /api/inventory/ticket-suggestions` steht auch `Lizenzen.Verwaltung` offen, weiter nur mit Tickets, die die Person sehen darf.
->>>>>>> origin/main
 
 ## [0.364.1] – 2026-12-27
 
