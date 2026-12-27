@@ -276,7 +276,7 @@ def test_locked_assignee_leaves_ticket_to_the_area(db: Session, areas: dict[str,
     bulk = {"numbers": [number], "field": "assignee", "value": "ich"}
     assert olga.patch(f"{BASE}/{number}", json=body).status_code == 403
     assert olga.get(f"{BASE}/{number}").json()["permissions"]["assign_any"] is False
-    assert olga.post(f"{BASE}/bulk/preview", json=bulk).json()["blocked"]
+    assert olga.post(f"{BASE}/bulk/preview", json=bulk).json()["affected"] == 0
 
     set_level(db, "Max Muster", ["Tools.User"])
     now_area = recipients()
@@ -284,7 +284,7 @@ def test_locked_assignee_leaves_ticket_to_the_area(db: Session, areas: dict[str,
     assert now_area["tickets.erinnerung"] == {"Olga Ober", "Ina Beispiel"}
     assert now_area["tickets.antwort"] == {"Olga Ober", "Ina Beispiel"}
     assert olga.get(f"{BASE}/{number}").json()["permissions"]["assign_any"] is True
-    assert not olga.post(f"{BASE}/bulk/preview", json=bulk).json()["blocked"]
+    assert olga.post(f"{BASE}/bulk/preview", json=bulk).json()["affected"] == 1
     assert olga.patch(f"{BASE}/{number}", json=body).status_code == 200
 
 
