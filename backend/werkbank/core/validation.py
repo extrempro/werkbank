@@ -61,3 +61,13 @@ def plain_line(value: str, *, required: bool = False) -> str:
     if required and not cleaned:
         raise ValueError("Bitte gib einen sichtbaren Text ein.")
     return cleaned
+
+
+def visible_line(value: str) -> str:
+    """Wie ``plain_line``, aber für schon gespeicherte Texte: entfernt, statt abzulehnen."""
+    kept = "".join(
+        " " if char.isspace() else char
+        for char in value
+        if char.isspace() or unicodedata.category(char) not in _INVISIBLE_CATEGORIES
+    )
+    return " ".join(kept.split())

@@ -1,20 +1,22 @@
 import { deleteJson, getJson, patchJson, postJson } from "../../api";
 import {
+  ENTRIES_PATH,
   INVENTORY_ISSUES_PATH,
   INVENTORY_LOANS_PATH,
   INVENTORY_RETURNS_PATH,
 } from "../../navigation";
 
-/* Tickets an Verleih, Ausgabe und Rückgabe (spec.md, IT-Bestand „Tickets an Vorgängen“). */
+/* Tickets an Verleih, Ausgabe, Rückgabe und Eintritt (spec.md, IT-Bestand „Tickets an Vorgängen“). */
 
 const BASE = "/api/inventory";
 
-export type ProcessKind = "verleih" | "ausgabe" | "rueckgabe";
+export type ProcessKind = "verleih" | "ausgabe" | "rueckgabe" | "eintritt";
 
 export const PROCESS_LABELS: Record<ProcessKind, string> = {
   verleih: "Verleih",
   ausgabe: "Ausgabe",
   rueckgabe: "Rückgabe",
+  eintritt: "Eintritt",
 };
 
 export interface LinkedTicket {
@@ -63,10 +65,16 @@ export interface LinkedProcess {
 export interface TicketProcesses {
   processes: LinkedProcess[];
   can_create: boolean;
+  /** Eintritte legt auch die Lizenzverwaltung an */
+  can_create_entry: boolean;
   reporter_mail: string;
 }
 
 export function processPath(kind: ProcessKind, id: number | "neu"): string {
+  // Eintritte öffnen im Blatt über der Liste, nicht auf einer eigenen Seite
+  if (kind === "eintritt") {
+    return `${ENTRIES_PATH}?${id === "neu" ? "neu=1" : `auswahl=${id}`}`;
+  }
   const base =
     kind === "verleih"
       ? INVENTORY_LOANS_PATH
@@ -79,6 +87,10 @@ export function processPath(kind: ProcessKind, id: number | "neu"): string {
 /** Adresse zum Anlegen aus einem Ticket: Ticket und Melder (Mailadresse) vorbelegt. */
 export function newFromTicketPath(kind: ProcessKind, ticket: number, mail: string): string {
   const params = new URLSearchParams({ ticket: String(ticket) });
+  // Wer einen Eintritt meldet, ist nicht die neue Person: nur das Ticket mitgeben
+  if (kind === "eintritt") {
+    return `${processPath(kind, "neu")}&${params.toString()}`;
+  }
   if (mail) {
     params.set("melder", mail);
   }

@@ -430,6 +430,14 @@ def _overbooked_quotas(state: State) -> Iterator[Deviation]:
             )
 
 
+def shortages(db: Session) -> dict[str, str]:
+    """Lizenzen (SKU), von denen mehr geplant als gekauft sind, mit Text."""
+    return {
+        item.key.removeprefix("ueberplant:"): f"{item.subject}: {item.detail}"
+        for item in _more_planned_than_bought(db, _load(db))
+    }
+
+
 def _more_planned_than_bought(db: Session, state: State) -> Iterator[Deviation]:
     """Mehr Lizenzen einer Art geplant als gekauft."""
     planned = planned_by_sku(

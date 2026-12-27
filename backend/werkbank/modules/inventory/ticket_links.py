@@ -11,16 +11,17 @@ import re
 from datetime import date, datetime
 from typing import Annotated, Any, Literal, Protocol
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import ColumnElement, Select, delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from werkbank.core.deps import DbDep
+from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.api import Editor, ObjectId, Reader, _audit
 from werkbank.modules.inventory.models import (
+    InventoryEntry,
     InventoryIssue,
     InventoryLoan,
     InventoryReturn,
@@ -38,14 +39,21 @@ from werkbank.modules.tickets.service import (
 
 router = APIRouter(prefix="/api/inventory")
 
-Kind = Literal["verleih", "ausgabe", "rueckgabe"]
-KIND_LABELS: dict[str, str] = {"verleih": "Verleih", "ausgabe": "Ausgabe", "rueckgabe": "Rückgabe"}
+Kind = Literal["verleih", "ausgabe", "rueckgabe", "eintritt"]
+KIND_LABELS: dict[str, str] = {
+    "verleih": "Verleih",
+    "ausgabe": "Ausgabe",
+    "rueckgabe": "Rückgabe",
+    "eintritt": "Eintritt",
+}
 LINKS_MAX = 20
 SUGGESTIONS_MAX = 10
+# Wer einen Vorgang mit Ticket anlegen darf; Eintritte auch aus der Lizenzverwaltung
+Linker = Annotated[CurrentUser, Depends(require_roles(Role.INVENTORY_EDITOR, Role.LICENSE_MANAGER))]
 TicketNumber = Annotated[int, Path(ge=1, le=1_000_000_000_000)]
 _NUMBER = re.compile(r"^\s*(?:t-?)?(\d{1,12})\s*$", re.IGNORECASE)
 
-Process = InventoryLoan | InventoryIssue | InventoryReturn
+Process = InventoryLoan | InventoryIssue | InventoryReturn | InventoryEntry
 
 
 def _not_found(text: str) -> HTTPException:
@@ -68,6 +76,8 @@ def process_state(kind: str, row: Process, today: date) -> tuple[str, bool]:
             "abgebrochen": ("abgebrochen", True),
         }
         return labels.get(row.state, (row.state, False))
+    if isinstance(row, InventoryEntry):
+        return row.state, row.state != "offen"
     return ("abgeschlossen", True) if row.state == "abgeschlossen" else ("offen", False)
 
 
@@ -78,6 +88,8 @@ def get_process(db: Session, kind: str, object_id: int) -> Process | None:
         return db.get(InventoryIssue, object_id)
     if kind == "rueckgabe":
         return db.get(InventoryReturn, object_id)
+    if kind == "eintritt":
+        return db.get(InventoryEntry, object_id)
     return None
 
 
@@ -372,7 +384,7 @@ class SuggestionOut(BaseModel):
 
 @router.get("/ticket-suggestions")
 def ticket_suggestions(
-    user: Editor,
+    user: Linker,
     access: AccessDep,
     db: DbDep,
     mail: Annotated[str, Query(max_length=320)] = "",
@@ -439,6 +451,8 @@ class TicketProcessesOut(BaseModel):
     processes: list[LinkedProcessOut]
     # Vorgänge aus dem Ticket anlegen (IT-Bestand bearbeiten)
     can_create: bool
+    # Einen Eintritt legt auch die Lizenzverwaltung an
+    can_create_entry: bool
     # Melder: für die Vorbelegung der Person
     reporter_mail: str
 
@@ -475,6 +489,7 @@ def ticket_processes(number: TicketNumber, access: AccessDep, db: DbDep) -> Tick
     return TicketProcessesOut(
         processes=processes,
         can_create=can_create,
+        can_create_entry=can_create or access.user.has_any_role(Role.LICENSE_MANAGER),
         reporter_mail=(ticket.reporter_mail or "") if can_create else "",
     )
 
@@ -486,4 +501,7 @@ def _detail(row: Process) -> str:
         return f"bis {row.due_on:%d.%m.%Y}"
     if isinstance(row, InventoryIssue):
         return f"angelegt {row.created_at:%d.%m.%Y}"
+    if isinstance(row, InventoryEntry):
+        # Ohne Namen: Das Ticket sehen auch Rollen ohne Rechte im IT-Bestand
+        return f"erster Tag {row.first_day:%d.%m.%Y}"
     return f"angelegt {row.created_at:%d.%m.%Y}"

@@ -12,7 +12,8 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.validation import plain_line
 from werkbank.modules.inventory.api import Editor, ObjectId, _audit
-from werkbank.modules.inventory.entries import STEPS_MAX, TemplateStep, step_problem
+from werkbank.modules.inventory.entries import SOFTWARE, STEPS_MAX, TemplateStep, step_problem
+from werkbank.modules.inventory.entry_links import quota_infos
 from werkbank.modules.inventory.exits_api import INVENTORY
 from werkbank.modules.inventory.models import InventoryEntryTemplate
 
@@ -43,6 +44,13 @@ class TemplateListOut(BaseModel):
     templates: list[TemplateOut]
 
 
+class QuotaChoiceOut(BaseModel):
+    """Software, die eine Vorlage aufnehmen kann: ein Kontingent mit Personenliste."""
+
+    id: int
+    title: str
+
+
 def templates_out(db: Session) -> list[TemplateOut]:
     rows = db.scalars(select(InventoryEntryTemplate).order_by(InventoryEntryTemplate.id))
     return [TemplateOut.model_validate(row, from_attributes=True) for row in rows]
@@ -64,6 +72,16 @@ def _check(db: Session, body: TemplateIn, own_id: int | None) -> None:
     problem = step_problem(body.steps)
     if problem:
         raise HTTPException(status_code=422, detail=problem)
+    known = quota_infos(db, [step.quota_id for step in body.steps if step.quota_id is not None])
+    for step in body.steps:
+        if step.kind != SOFTWARE:
+            continue
+        if step.quota_id not in known:
+            raise HTTPException(
+                status_code=422,
+                detail=f"„{step.title}“: Das Kontingent gibt es nicht mehr.",
+            )
+        step.title = known[step.quota_id].title
     _lock(db)
     twin = db.scalar(
         select(InventoryEntryTemplate.id).where(
@@ -77,6 +95,12 @@ def _check(db: Session, body: TemplateIn, own_id: int | None) -> None:
 @router.get("")
 def list_templates(user: Reader, db: DbDep) -> TemplateListOut:
     return TemplateListOut(templates=templates_out(db))
+
+
+@router.get("/software")
+def software_choices(user: Editor, db: DbDep) -> list[QuotaChoiceOut]:
+    """Nur Namen: Vorlagen pflegt der IT-Bestand, die Software selbst hat eigene Rechte."""
+    return [QuotaChoiceOut(id=row.id, title=row.title) for row in quota_infos(db).values()]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

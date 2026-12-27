@@ -967,7 +967,10 @@ function IssueDetail({
                   {issue.messages.map((message, index) => (
                     <tr key={`${message.channel}-${index}`}>
                       <td>{message.channel === "mail" ? "Mail" : "Teams"}</td>
-                      <td>{MESSAGE_LABELS[message.status]}</td>
+                      <td>
+                        {MESSAGE_LABELS[message.status]}
+                        {message.reason && <span className="fg-sub">{message.reason}</span>}
+                      </td>
                       <td>{formatDateTime(message.sent_at ?? message.created_at)}</td>
                     </tr>
                   ))}
