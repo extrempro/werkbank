@@ -16,8 +16,9 @@ import {
   type LiveRow,
 } from "./api";
 import { BlockFrame } from "./BlockFrame";
-import { day, LiveEmpty, LiveTable, localDate } from "./LiveParts";
+import { day, deadlinePill, LiveEmpty, LiveTable, localDate } from "./LiveParts";
 import { LiveDevice, LiveRack, LiveSubnet } from "./LiveRacks";
+import { LiveSoftware } from "./LiveSoftware";
 
 /* Anzeige der Live-Bausteine: gemeinsamer Rahmen (BlockFrame), darin je Art eine Darstellung,
    die zum Inhalt passt. Die Daten holt jede Person mit ihren Rechten vom Server. */
@@ -43,6 +44,7 @@ export function cleanAttrs(attrs: LiveAttrs): LiveAttrs {
     "side",
     "subnet",
     "purpose",
+    "software",
   ] as const) {
     const value = attrs[key];
     if (value !== null && value !== undefined && value !== "") {
@@ -97,6 +99,7 @@ const KINDS: Record<LiveKind, KindView> = {
     empty: "In diesem Netz ist noch keine passende Adresse vergeben.",
     first: 5,
   },
+  softwarekarte: { icon: "software", open: "Software öffnen", empty: "", first: 1 },
 };
 
 const monthYear = new Intl.DateTimeFormat("de-DE", { month: "short", year: "2-digit" });
@@ -203,14 +206,6 @@ function LiveRecords({ rows }: { rows: LiveRow[] }) {
 }
 
 // --- Vertragsfristen -----------------------------------------------------------------------
-
-/** Knapp (30 Tage) rot, bald (90 Tage) gelb. */
-function deadlinePill(days: number | undefined): string {
-  if (days === undefined || days > 90) {
-    return "pill pill-neutral";
-  }
-  return days <= 30 ? "pill pill-bad" : "pill pill-todo";
-}
 
 function LiveContracts({ rows }: { rows: LiveRow[] }) {
   return (
@@ -402,6 +397,9 @@ function LiveBody({ data, rows, attrs }: { data: LiveData; rows: LiveRow[]; attr
   }
   if (data.kind === "netz" && data.subnet) {
     return <LiveSubnet subnet={data.subnet} rows={rows} empty={KINDS.netz.empty} />;
+  }
+  if (data.kind === "softwarekarte" && data.software) {
+    return <LiveSoftware software={data.software} />;
   }
   if (data.rows === null) {
     return <LiveEmpty icon="info" text={data.note} />;

@@ -20057,6 +20057,72 @@ button.doku-date:hover {
   font-weight: 400;
 }
 
+/* Softwarekarte */
+.live-software-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-1) var(--abstand-3);
+  padding: var(--abstand-3);
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.live-facts + .live-group,
+.live-quotas + .live-group,
+.live-more + .live-group {
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.live-facts .live-phone {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.live-facts .live-value {
+  flex-wrap: wrap;
+  gap: 0 var(--abstand-2);
+}
+
+.doku-frame .live-quotas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doku-frame .live-quota {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding: var(--abstand-3);
+}
+
+.live-quota + .live-quota {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.live-quota-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-3);
+}
+
+.live-quota-count {
+  margin-left: auto;
+}
+
+.doku-frame .live-more {
+  margin: 0;
+  padding: var(--abstand-2) var(--abstand-3);
+  border-top: 1px solid var(--farbe-trenner);
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+}
+
 /* Rackansicht: Zeichnung wie unter „Racks“, zum Lesen */
 .live-rack {
   padding: var(--abstand-3);
@@ -20192,7 +20258,8 @@ button.doku-date:hover {
 }
 
 @media (pointer: coarse) {
-  .live-reach a {
+  .live-reach a,
+  .live-facts .live-phone {
     min-height: 44px;
   }
 }

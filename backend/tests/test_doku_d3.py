@@ -293,6 +293,7 @@ def test_refs_follow_rights_of_reader(db: Session, space: int, objects: dict[str
         "device": None,
         "rack": None,
         "subnet": None,
+        "software": None,
         "note": "",
         "total": 0,
         "href": "",
