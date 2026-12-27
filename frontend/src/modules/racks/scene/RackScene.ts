@@ -70,6 +70,8 @@ interface Flight {
 
 const NEAREST = 0.45;
 const FARTHEST = 40;
+/** Näher heran blendet ein Schild aus, in Metern */
+const SIGN_NEAR = 1.4;
 const thin = (art: string) => (art === "strom" ? 0.0036 : 0.0024);
 const sameWires = (one: readonly Wire[], two: readonly Wire[]) =>
   one.length === two.length && one.every((wire, index) => wire === two[index]);
@@ -314,6 +316,10 @@ export class RackScene {
     // Nur zeichnen, wenn sich etwas bewegt: schont Akku und Lüfter
     if (this.dirty && this.state) {
       this.dirty = false;
+      // Aus der Nähe verdeckt ein Schild nur noch, was man ansehen will
+      for (const { sprite } of this.signs) {
+        sprite.visible = sprite.position.distanceTo(this.camera.position) > SIGN_NEAR;
+      }
       this.renderer.render(this.scene, this.camera);
     }
   }
@@ -427,7 +433,9 @@ export class RackScene {
       1 - ((clientY - frame.top) / frame.height) * 2,
     );
     this.ray.setFromCamera(at, this.camera);
-    const [sign] = this.ray.intersectObjects(this.signs.map(({ sprite }) => sprite));
+    const [sign] = this.ray.intersectObjects(
+      this.signs.map(({ sprite }) => sprite).filter((sprite) => sprite.visible),
+    );
     if (sign) {
       const target = this.signs.find(({ sprite }) => sprite === sign.object)?.target;
       return target ? { sign: target } : null;
