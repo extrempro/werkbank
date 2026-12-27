@@ -752,6 +752,12 @@ def test_models(world: World) -> None:
         ("Geheim 2.22 \u2013 Geheim", "2.22"),
         ("Geheim", NO_NUMBER),
         ("2Geheim", NO_NUMBER),
+        ("Geheim-Xy-907", "907"),
+        ("Geheim-9.06", "9.06"),
+        ("9.09_Geheim", "9.09"),
+        ("Tel 0123-456789", NO_NUMBER),
+        ("Geheim 24.12.1980", NO_NUMBER),
+        ("1.2.14", "1.2.14"),
     ],
 )
 def test_open_name_shows_only_the_number(name: str, shown: str) -> None:
@@ -769,6 +775,8 @@ def test_locations_without_stock(world: World) -> None:
     # Nutzung in der Beschreibung oder noch im Namen
     mixed = InventoryRoom(floor_id=upper.id, name="1.02 - Geheimlager", **place)
     db.add(mixed)
+    # Die Reihenfolge folgt dem gezeigten Namen, nicht dem ganzen
+    db.add(InventoryRoom(floor_id=upper.id, name="AA Geheim 1.09", **place))
     office = db.get_one(InventoryRoom, world.rooms["Büro"])
     office.description = "Geheimbüro"
     db.get_one(InventoryRoom, world.rooms["Server"]).description = "Haupttechnik"
@@ -791,7 +799,7 @@ def test_locations_without_stock(world: World) -> None:
         }
         assert rooms["Server"]["description"] == "Haupttechnik"
         assert rooms["Server"]["kind"] == "serverraum"
-        assert [room["name"] for room in floors[upper.id]["rooms"]] == ["1.02"]
+        assert [room["name"] for room in floors[upper.id]["rooms"]] == ["1.02", "1.09"]
 
         # Ohne Grundriss bleibt die Etage als Liste
         seen = world.send("get", f"/etage/{world.floor}")
@@ -807,6 +815,7 @@ def test_locations_without_stock(world: World) -> None:
         db.add(plan)
         db.commit()
         above = world.send("get", f"/etage/{upper.id}")
+        assert [room["name"] for room in above["rooms"]] == ["1.02", "1.09"]
         assert above["plan"]["url"] == f"/api/racks/etage/{upper.id}/plan?v=e"
         assert world.send("get", f"/etage/{upper.id}/plan") == b"bild"
 

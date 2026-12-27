@@ -287,11 +287,11 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Das Suchfeld in der Kopfzeile öffnet die Schnellsuche, ebenso Strg+K (am Mac ⌘K). Sie findet Seiten der Werkbank nach Name, Gruppe und Bereich, zum Beispiel „Rechnungen“ oder „Budget Statistik“. Ohne Eingabe zeigt sie, was du zuletzt besucht hast. Mit den Pfeiltasten wählst du einen Treffer, Enter öffnet ihn, Escape schließt die Suche. Auf dem Handy öffnest du sie mit „Suche“ in der Leiste unten.",
+                text: "Das Suchfeld in der Kopfzeile öffnet die Schnellsuche, ebenso Strg+K (am Mac ⌘K). Sie findet Seiten der Werkbank nach Name, Gruppe und Bereich, zum Beispiel „Rechnungen“ oder „Budget Statistik“. Darunter stehen nach einer kurzen Tipp-Pause die ersten Treffer aus den Inhalten, zum Beispiel eine Doku-Seite, ein Gerät oder ein Ticket. Ohne Eingabe zeigt sie, was du zuletzt besucht hast. Mit den Pfeiltasten wählst du einen Treffer, Enter öffnet ihn, Escape schließt die Suche. Auf dem Handy öffnest du sie mit „Suche“ in der Leiste unten.",
               },
               {
                 kind: "text",
-                text: "„In allen Einträgen suchen“ unten in der Schnellsuche führt zur Seite „Suche“. Sie sucht in den Bereichen, die du sehen darfst: Seiten der Dokumentation, Tickets, IT-Bestand (Hardware, Stellen, Räume, Ausgaben, Rückgaben, Verleihe, Eintritte und Austritte), Zuständigkeiten, Racks, Netz, Software, IT-Projekte mit Aufgaben und Jour fixes, IT-Budget (Posten, Verträge, Rechnungen, Partner und Konten), Microsoft 365 mit Lizenzverwaltung, IT-Monitoring, Evergreen-Einträge, deine Rückmeldungen, IT-Tools und dieses Handbuch. Die Treffer sind nach Art gruppiert, „Weitere anzeigen“ holt den Rest dazu.",
+                text: "„Alle Treffer anzeigen“ unten in der Schnellsuche führt zur Seite „Suche“. Beide suchen in den Bereichen, die du sehen darfst: Seiten der Dokumentation, Tickets, IT-Bestand (Hardware, Stellen, Räume, Ausgaben, Rückgaben, Verleihe, Eintritte und Austritte), Zuständigkeiten, Racks, Netz, Software, IT-Projekte mit Aufgaben und Jour fixes, IT-Budget (Posten, Verträge, Rechnungen, Partner und Konten), Microsoft 365 mit Lizenzverwaltung, IT-Monitoring, Evergreen-Einträge, deine Rückmeldungen, IT-Tools und dieses Handbuch. Die Treffer sind nach Art gruppiert, „Weitere anzeigen“ holt den Rest dazu.",
               },
               {
                 kind: "list",

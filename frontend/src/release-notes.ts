@@ -64,6 +64,33 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.372.0",
+    date: "2026-12-27",
+    summary: "Die Schnellsuche zeigt jetzt auch Inhalte, nicht nur Seiten aus dem Menü.",
+    sections: [
+      {
+        area: "Suche",
+        entries: [
+          "Die Schnellsuche (Strg+K oder das Suchfeld oben) zeigt beim Tippen unter den Seiten auch die ersten Treffer aus den Inhalten, zum Beispiel Doku-Seiten, Geräte oder Tickets.",
+          "Mit den Pfeiltasten wählst du einen Treffer, Enter öffnet ihn. „Alle Treffer anzeigen“ führt zur Seite „Suche“.",
+          "„Abbrechen“ in der Schnellsuche, „Alle als gelesen“ bei den Benachrichtigungen und „Löschen“ im Verlauf der IT-Tools sind wieder lesbar.",
+        ],
+        images: [
+          {
+            file: "0.372.0-schnellsuche-vorher.webp",
+            alt: "Schnellsuche nach „notfallplan“ mit der Meldung „Keine Seite gefunden“ und einem leeren Knopf",
+            label: "Vorher",
+          },
+          {
+            file: "0.372.0-schnellsuche-nachher.webp",
+            alt: "Dieselbe Suche zeigt unter „Inhalte“ zwei Seiten der Dokumentation, der Knopf heißt „Abbrechen“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.371.0",
     date: "2026-12-27",
     summary: "Die Suche findet jetzt auch Tickets, Verträge, Rechnungen und vieles mehr.",
