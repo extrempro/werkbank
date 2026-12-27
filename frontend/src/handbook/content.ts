@@ -3970,7 +3970,19 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Verschieben“ rechts unter „Seite und Versionen“ legt die Seite an einen anderen Platz im selben Arbeitsbereich: ganz oben oder unter eine andere Seite, und dort an eine bestimmte Stelle. Unterseiten wandern mit. Eigene Rechte der Seite bleiben, sonst gelten die Rechte am neuen Platz. „In den Papierkorb“ entfernt die Seite mit allen Unterseiten. Die Doku-Verwaltung kann sie 30 Tage lang wiederherstellen.",
+                text: "„Verschieben“ rechts unter „Seite und Versionen“ legt die Seite an einen anderen Platz im selben Arbeitsbereich: ganz oben oder unter eine andere Seite, und dort an eine bestimmte Stelle. Unterseiten wandern mit. „In den Papierkorb“ entfernt die Seite mit allen Unterseiten. Die Doku-Verwaltung kann sie 30 Tage lang wiederherstellen.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Mehrere Seiten sortierst du schneller im Menü: Klick über dem Seitenbaum auf „Seiten ordnen“.",
+                  "Zieh eine Seite an ihren neuen Platz, mit der Maus an der ganzen Zeile, am Tablet und Handy am Griff rechts. Eine Linie zeigt, wo sie landet. Lässt du sie mitten auf einer Seite los, wird sie deren Unterseite. Am Ende einer Reihe ziehst du nach links oder rechts, um die Ebene zu wählen.",
+                  "Ohne Ziehen: Klick auf den Griff und wähl den Platz aus. Mit „Fertig“ oder Esc beendest du das Ordnen.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Verschieben gilt sofort für alle; „Rückgängig“ in der Meldung nimmt es zurück. Gelten am neuen Platz andere Rechte, fragt die Werkbank vorher nach und nennt die Personen, die die Seite dann neu sehen, nicht mehr sehen oder anders nutzen dürfen. Mit „Bisherige Rechte behalten“ bekommt die Seite eigene Rechte, und für niemanden ändert sich etwas. Gesperrte Seiten und Seiten, die du nur lesen darfst, haben keinen Griff. In einen anderen Arbeitsbereich lässt sich eine Seite nicht verschieben.",
               },
               {
                 kind: "text",

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DokuPageData, TreeSpace } from "./api";
 import { MovePageDialog } from "./MovePageDialog";
@@ -43,19 +43,12 @@ afterEach(() => {
 
 describe("MovePageDialog", () => {
   it("bietet nur erlaubte Plätze an, ohne die Seite selbst und ihre Unterseiten", async () => {
-    const bodies: unknown[] = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string, init?: RequestInit) => {
-        if (init?.method === "POST") {
-          bodies.push(JSON.parse(String(init.body)));
-          return new Response(JSON.stringify({ ...page, parent_id: "e" }), { status: 200 });
-        }
-        return new Response(JSON.stringify(url.endsWith("/tree") ? tree() : {}), { status: 200 });
-      }),
+      vi.fn(async () => new Response(JSON.stringify(tree()), { status: 200 })),
     );
-    const moved = vi.fn();
-    render(<MovePageDialog page={page} onClose={vi.fn()} onMoved={moved} />);
+    const selected = vi.fn();
+    render(<MovePageDialog page={page} onClose={vi.fn()} onSelect={selected} />);
     const place = await screen.findByRole("combobox", { name: /Neuer Platz/ });
     const labels = within(place)
       .getAllByRole("option")
@@ -67,8 +60,9 @@ describe("MovePageDialog", () => {
       "Unter: \u2003Scanner",
       "Unter: Netz",
     ]);
-    // Am bisherigen Platz: Reihenfolge zeigt die Geschwister
+    // Am bisherigen Platz: Reihenfolge zeigt die Geschwister, gewählt ist die Seite danach
     const order = screen.getByRole("combobox", { name: "Reihenfolge" });
+    expect(order).toHaveValue("d");
     expect(
       within(order)
         .getAllByRole("option")
@@ -76,8 +70,25 @@ describe("MovePageDialog", () => {
     ).toEqual(["Am Ende", "Vor „Scanner“"]);
     fireEvent.change(place, { target: { value: "e" } });
     fireEvent.click(screen.getByRole("button", { name: "Verschieben" }));
-    await waitFor(() => expect(bodies).toEqual([{ parent_id: "e", before_id: null }]));
-    expect(moved).toHaveBeenCalled();
+    expect(selected).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1 }),
+      expect.objectContaining({ id: "b" }),
+      { parent_id: "e", before_id: null },
+    );
+  });
+
+  it("verschiebt nichts, wenn der Platz gleich bleibt", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(tree()), { status: 200 })),
+    );
+    const selected = vi.fn();
+    const close = vi.fn();
+    render(<MovePageDialog page={page} onClose={close} onSelect={selected} />);
+    await screen.findByRole("combobox", { name: /Neuer Platz/ });
+    fireEvent.click(screen.getByRole("button", { name: "Verschieben" }));
+    expect(close).toHaveBeenCalled();
+    expect(selected).not.toHaveBeenCalled();
   });
 
   it("ohne Bearbeiten im Arbeitsbereich nicht nach oben", async () => {
@@ -85,7 +96,7 @@ describe("MovePageDialog", () => {
       "fetch",
       vi.fn(async () => new Response(JSON.stringify(tree("none")), { status: 200 })),
     );
-    render(<MovePageDialog page={page} onClose={vi.fn()} onMoved={vi.fn()} />);
+    render(<MovePageDialog page={page} onClose={vi.fn()} onSelect={vi.fn()} />);
     const place = await screen.findByRole("combobox", { name: /Neuer Platz/ });
     expect(within(place).queryByRole("option", { name: "Oben im Arbeitsbereich" })).toBeNull();
   });

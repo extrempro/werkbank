@@ -111,7 +111,7 @@ def readable_pages(
     if access.space_ids:
         for space in db.scalars(select(DokuSpace).where(DokuSpace.id.in_(list(access.space_ids)))):
             space_names[space.id] = space.name
-            pages = space_pages(db, space.id)
+            pages = space_pages(db, space.id, content=True)
             resolver = RightsResolver(db, access, pages)
             own = [p for p in pages if LEVEL[resolver.role(p)] >= LEVEL[ROLE_READ]]
             visible.update({p.id: p for p in own})

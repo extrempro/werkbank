@@ -21,6 +21,7 @@ import { DokuMenuContent } from "./DokuMenu";
 import { DokuToc } from "./DokuToc";
 import { useCollapse } from "./SideBox";
 import { MovePageDialog } from "./MovePageDialog";
+import { usePageMove } from "./pageMove";
 import { RightsDialog } from "./RightsDialog";
 import { VersionsPanel } from "./VersionsPanel";
 import { useLiveDoc, type LiveStatus } from "./useLiveDoc";
@@ -31,6 +32,7 @@ import {
   fetchVersion,
   lockPage,
   notifyTreeChanged,
+  PAGES_MOVED,
   setPageIcon,
   pagePath,
   restoreVersion,
@@ -288,11 +290,18 @@ export function DokuPageView({ pageId }: { pageId: string }) {
     }
   }, []);
 
+  const flushRef = useRef<() => void>(() => undefined);
   const load = useCallback(() => {
     fetchPage(pageId).then(
       (data) => {
-        apply(data, true);
-        setTitleState("gespeichert");
+        // Ein getippter Titel, der noch nicht gespeichert ist, geht beim Neuladen nicht verloren
+        const keep = draft.current !== null && data.role === "edit" && !data.locked;
+        apply(data, !keep);
+        if (keep) {
+          flushRef.current();
+        } else {
+          setTitleState("gespeichert");
+        }
         setFailed(null);
       },
       (problem: unknown) =>
@@ -308,6 +317,25 @@ export function DokuPageView({ pageId }: { pageId: string }) {
     load();
   }, [load]);
 
+  // Hier oder im Seitenbaum verschoben: Pfad und Rechte neu holen, der Text bleibt, wie er ist
+  useEffect(() => {
+    const refresh = () => {
+      fetchPage(pageId).then(
+        (data) => apply(data, false),
+        // Nur ohne Zugriff verschwindet die Seite; bei gestörter Verbindung bleibt sie stehen
+        (problem: unknown) => {
+          if (problem instanceof ApiError && (problem.status === 404 || problem.status === 403)) {
+            load();
+          }
+        },
+      );
+    };
+    window.addEventListener(PAGES_MOVED, refresh);
+    return () => window.removeEventListener(PAGES_MOVED, refresh);
+  }, [pageId, apply, load]);
+  const moveButton = useRef<HTMLButtonElement>(null);
+  const mover = usePageMove(setMessage, () => moveButton.current?.focus({ preventScroll: true }));
+
   // Der Server hat die Seite neu aufgebaut (Sperre, Rechte, Wiederherstellen): neu verbinden
   const reload = useCallback(() => {
     setSession((value) => value + 1);
@@ -316,7 +344,6 @@ export function DokuPageView({ pageId }: { pageId: string }) {
   const { live, status, synced, ready, presence } = useLiveDoc(pageId, session, reload);
 
   // Titel: eigenes Speichern (der Inhalt läuft über die Live-Bearbeitung)
-  const flushRef = useRef<() => void>(() => undefined);
   const flushLater = useCallback(() => {
     if (timer.current !== null) {
       window.clearTimeout(timer.current);
@@ -730,6 +757,7 @@ export function DokuPageView({ pageId }: { pageId: string }) {
               )}
               {canChange && !page.locked && (
                 <button
+                  ref={moveButton}
                   type="button"
                   className="button button-secondary"
                   onClick={() => {
@@ -781,13 +809,10 @@ export function DokuPageView({ pageId }: { pageId: string }) {
         <MovePageDialog
           page={page}
           onClose={() => setMoveOpen(false)}
-          onMoved={(data) => {
-            apply(data, true);
-            notifyTreeChanged();
-            setMessage({ kind: "status", text: "Die Seite wurde verschoben." });
-          }}
+          onSelect={(space, entry, place) => mover.move(space, entry, place)}
         />
       )}
+      {mover.dialog}
       {exportOpen && (
         <ExportDialog
           pageId={page.id}

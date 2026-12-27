@@ -5,23 +5,24 @@ import { useModal } from "../../components/nav/useModal";
 import {
   buildTree,
   fetchTree,
-  movePage,
-  type DokuPageData,
   type PageNode,
+  type Place,
+  type TreePage,
   type TreeSpace,
 } from "./api";
+import { PageOrder, samePlace } from "./treeOrder";
 
 /** Wert der Auswahl „Oben im Arbeitsbereich“ (statt einer Seite). */
 const TOP = "";
 const END = "";
 
-interface Place {
+interface Option {
   id: string;
   label: string;
 }
 
 /** Seiten als Liste mit Einrückung; die Seite selbst und ihre Unterseiten fehlen. */
-function places(nodes: PageNode[], skip: string, depth = 0): Place[] {
+function places(nodes: PageNode[], skip: string, depth = 0): Option[] {
   return nodes.flatMap((node) =>
     node.id === skip
       ? []
@@ -35,25 +36,24 @@ function places(nodes: PageNode[], skip: string, depth = 0): Place[] {
 }
 
 /**
- * Seite verschieben: neuer Platz im selben Arbeitsbereich (oben oder unter einer Seite) und
- * Reihenfolge. Unterseiten wandern mit. Lässt sich jederzeit zurückschieben, daher ohne
- * zusätzliche Bestätigung.
+ * Neuen Platz für eine Seite wählen: im selben Arbeitsbereich oben oder unter einer Seite, dazu
+ * die Reihenfolge. Verschoben wird erst danach (`usePageMove`), mit Rückfrage, falls sich Rechte
+ * ändern.
  */
 export function MovePageDialog({
   page,
   onClose,
-  onMoved,
+  onSelect,
 }: {
-  page: DokuPageData;
+  page: { id: string; space_id: number; title: string };
   onClose: () => void;
-  onMoved: (data: DokuPageData) => void;
+  onSelect: (space: TreeSpace, page: TreePage, place: Place) => void;
 }) {
   const box = useRef<HTMLFormElement>(null);
   const titleId = useId();
   const [space, setSpace] = useState<TreeSpace | null>(null);
-  const [parent, setParent] = useState<string>(page.parent_id ?? TOP);
-  const [before, setBefore] = useState<string>(END);
-  const [busy, setBusy] = useState(false);
+  // null: noch nichts gewählt, es gilt der jetzige Platz
+  const [chosen, setChosen] = useState<Place | null>(null);
   const [error, setError] = useState<string | null>(null);
   useModal(box, true, onClose);
 
@@ -69,37 +69,20 @@ export function MovePageDialog({
     };
   }, [page.space_id]);
 
-  const tree = space ? buildTree(space.pages) : [];
-  const targets = places(tree, page.id);
-  const canTop = space?.role === "edit" || space?.role === "manage";
-  const ordered = (parentId: string) =>
-    (space?.pages ?? [])
-      .filter((p) => (p.parent_id ?? TOP) === parentId)
-      .sort((a, b) => a.position - b.position || a.title.localeCompare(b.title, "de"));
-  const siblings = ordered(parent).filter((p) => p.id !== page.id);
-  // Bisheriger Platz: dieselbe Seite darüber und derselbe Nachfolger
-  const current = ordered(page.parent_id ?? TOP);
-  const next = current[current.findIndex((p) => p.id === page.id) + 1]?.id ?? END;
-  const unchanged = parent === (page.parent_id ?? TOP) && before === next;
+  const order = space && new PageOrder(space);
+  const entry = order?.page(page.id);
+  const current = order && entry ? order.place(entry) : null;
+  const place = chosen ?? current ?? { parent_id: null, before_id: null };
+  const targets = space ? places(buildTree(space.pages), page.id) : [];
+  const siblings = (order?.children(place.parent_id) ?? []).filter((p) => p.id !== page.id);
+  const canTop = order?.canDrop(null) ?? false;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (unchanged) {
-      onClose();
-      return;
+    onClose();
+    if (space && entry && current && !samePlace(place, current)) {
+      onSelect(space, entry, place);
     }
-    setBusy(true);
-    setError(null);
-    movePage(page.id, { parent_id: parent || null, before_id: before || null }).then(
-      (data) => {
-        onMoved(data);
-        onClose();
-      },
-      (problem: unknown) => {
-        setBusy(false);
-        setError(errorText(problem, "Die Seite konnte nicht verschoben werden."));
-      },
-    );
   };
 
   return createPortal(
@@ -115,24 +98,34 @@ export function MovePageDialog({
       >
         <h2 id={titleId}>„{page.title}“ verschieben</h2>
         <p className="small">
-          Unterseiten wandern mit. Eigene Rechte der Seite bleiben; sonst gelten die Rechte am neuen
-          Platz.
+          Unterseiten wandern mit. Gelten am neuen Platz andere Rechte, fragt die Werkbank vorher
+          nach.
         </p>
         {!space && !error && <p role="status">Wird geladen …</p>}
-        {space && (
+        {space && !entry && (
+          <p className="hint-box hint-bad" role="alert">
+            Die Seite gibt es nicht mehr, oder du darfst sie nicht sehen.
+          </p>
+        )}
+        {space && entry && (
           <>
             <label className="doku-field">
               <span>Neuer Platz in „{space.name}“</span>
               <select
-                value={parent}
-                onChange={(event) => {
-                  setParent(event.target.value);
-                  setBefore(END);
-                }}
+                value={place.parent_id ?? TOP}
+                onChange={(event) =>
+                  setChosen({ parent_id: event.target.value || null, before_id: null })
+                }
               >
-                {(canTop || parent === TOP) && (
+                {(canTop || place.parent_id === null) && (
                   <option value={TOP} disabled={!canTop}>
                     Oben im Arbeitsbereich
+                  </option>
+                )}
+                {/* Unter einer Seite, die man nur lesen darf: zeigen, aber nicht wählbar */}
+                {current?.parent_id && !targets.some(({ id }) => id === current.parent_id) && (
+                  <option value={current.parent_id} disabled>
+                    Unter: {order?.page(current.parent_id)?.title} (nur lesen)
                   </option>
                 )}
                 {targets.map((target) => (
@@ -144,7 +137,10 @@ export function MovePageDialog({
             </label>
             <label className="doku-field">
               <span>Reihenfolge</span>
-              <select value={before} onChange={(event) => setBefore(event.target.value)}>
+              <select
+                value={place.before_id ?? END}
+                onChange={(event) => setChosen({ ...place, before_id: event.target.value || null })}
+              >
                 <option value={END}>Am Ende</option>
                 {siblings.map((sibling) => (
                   <option key={sibling.id} value={sibling.id}>
@@ -164,7 +160,7 @@ export function MovePageDialog({
           <button type="button" className="button button-secondary" onClick={onClose}>
             Abbrechen
           </button>
-          <button type="submit" className="button button-primary" disabled={busy || !space}>
+          <button type="submit" className="button button-primary" disabled={!entry}>
             Verschieben
           </button>
         </div>
