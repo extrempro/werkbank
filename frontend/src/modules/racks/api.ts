@@ -120,6 +120,7 @@ export interface Mounted {
   name: string;
   kind: string;
   kind_text: string;
+  model: string;
   /** unterste Höheneinheit, in halben Schritten */
   unit: number;
   units: number;
@@ -143,6 +144,37 @@ export interface RoomData {
   can_create: boolean;
   /** Strecken, die in diesem Raum enden */
   runs: Run[];
+}
+
+/** Anschluss in der Raumansicht mit Kabeln */
+export interface WiredPort {
+  id: number;
+  device_id: number;
+  group_id: number;
+  number: number;
+  name: string;
+  label: string;
+  kind: string;
+  /** Seite des Geräts, nicht des Racks */
+  side: Side;
+  rows: number;
+  cable_id: number | null;
+}
+
+/** Alles, was in einem Raum steckt */
+export interface Wiring {
+  ports: WiredPort[];
+  cables: { id: number; label: string; a: number; b: number }[];
+  /** je Nummer einer Strecke; `room_id` null: das andere Ende liegt auch hier */
+  lines: {
+    run_id: number;
+    run: string;
+    no: number;
+    a: number;
+    b: number;
+    room_id: number | null;
+    room: string;
+  }[];
 }
 
 /** Etage ohne alles, was zum Bestand gehört; Räume ohne Technik haben nur Nummer, Lage und Art */
@@ -523,9 +555,17 @@ export const FROM_LOCATIONS = "standorte";
 /** Racks eines Raums; mit Gerät oder Rack hebt die Ansicht es hervor. */
 export function roomPath(
   id: number,
-  focus: { device?: number; rack?: number; from?: typeof FROM_LOCATIONS } = {},
+  focus: {
+    device?: number;
+    rack?: number;
+    from?: typeof FROM_LOCATIONS;
+    /** Ansicht mit Kabeln, auf Wunsch gleich mit dem Weg eines Anschlusses */
+    cables?: true | { port: number };
+  } = {},
 ): string {
   const query = [
+    focus.cables ? "ansicht=kabel" : "",
+    typeof focus.cables === "object" ? `anschluss=${focus.cables.port}` : "",
     focus.device ? `geraet=${focus.device}` : focus.rack ? `rack=${focus.rack}` : "",
     focus.from ? `von=${focus.from}` : "",
   ]
@@ -554,6 +594,7 @@ export const parseRunPath = (path: string) => idAfter(RACK_RUNS_PATH, path);
 
 export const fetchRacks = () => getJson<RacksData>(BASE);
 export const fetchRoom = (id: number) => getJson<RoomData>(`${BASE}/raum/${id}`);
+export const fetchWiring = (room: number) => getJson<Wiring>(`${BASE}/raum/${room}/kabel`);
 
 /** Standorte zum Lesen, auch ohne „IT-Bestand“: ohne Arbeitsplätze, Personen und Geräte. */
 export const fetchOpenLocations = () => getJson<Locations>(`${BASE}/standorte`);

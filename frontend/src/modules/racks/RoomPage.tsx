@@ -28,6 +28,7 @@ import {
   type RoomData,
   type Side,
 } from "./api";
+import { CableView } from "./CableView";
 import { DeviceCreateForm, type Preset } from "./DeviceCreateForm";
 import { heText, visibleFrom } from "./layout";
 import { Responsible } from "../network/Responsible";
@@ -105,6 +106,8 @@ export function RoomPage({ id }: { id: number }) {
   const selected = useSearchParam("auswahl");
   const device = Number(useSearchParam("geraet")) || null;
   const focusRack = Number(useSearchParam("rack")) || null;
+  const cables = useSearchParam("ansicht") === "kabel";
+  const port = Number(useSearchParam("anschluss")) || null;
   const from = useSearchParam("von") === FROM_LOCATIONS ? FROM_LOCATIONS : undefined;
   const view = useRef<HTMLDivElement>(null);
   const { drag, start } = useDeviceMove(data?.racks ?? [], view, setMessage, () =>
@@ -154,7 +157,8 @@ export function RoomPage({ id }: { id: number }) {
   const loaded = data !== null;
   const shown = data?.racks.some((entry) => entry.devices.some((row) => row.id === device));
   useEffect(() => {
-    if (!loaded) {
+    // In der Ansicht mit Kabeln steht das gewählte Gerät schon in der Zeichnung
+    if (!loaded || cables) {
       return;
     }
     const target = device
@@ -164,7 +168,7 @@ export function RoomPage({ id }: { id: number }) {
         : null;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView?.({ block: device ? "center" : "start", inline: "center" });
-  }, [loaded, shown, device, focusRack]);
+  }, [loaded, shown, device, focusRack, cables]);
 
   if (failed || !data) {
     return (
@@ -189,7 +193,9 @@ export function RoomPage({ id }: { id: number }) {
 
   const { room } = data;
   const wanted = data.racks.flatMap((entry) => entry.devices).find((entry) => entry.id === device);
-  const side: Side = picked ?? (wanted && !visibleFrom(wanted, "vorn") ? "hinten" : "vorn");
+  // Mit Kabeln bleibt die Seite beim Wählen stehen, sonst spränge die Zeichnung unter dem Zeiger um
+  const side: Side =
+    picked ?? (!cables && wanted && !visibleFrom(wanted, "vorn") ? "hinten" : "vorn");
   const hasPhotos = data.racks.some((entry) =>
     entry.devices.some((row) => row.photos.vorn ?? row.photos.hinten),
   );
@@ -264,6 +270,17 @@ export function RoomPage({ id }: { id: number }) {
       ) : (
         <>
           <div className="rack-tools">
+            <Segmented<"racks" | "kabel">
+              label="Darstellung"
+              value={cables ? "kabel" : "racks"}
+              options={[
+                { value: "racks", label: "Racks" },
+                { value: "kabel", label: "Kabel" },
+              ]}
+              onChange={(value) =>
+                replaceParams({ ansicht: value === "kabel" ? value : "", anschluss: "" })
+              }
+            />
             <Segmented<Side>
               label="Ansicht"
               info={<InfoTip term="racks.he" />}
@@ -274,7 +291,7 @@ export function RoomPage({ id }: { id: number }) {
               ]}
               onChange={setPicked}
             />
-            {hasPhotos && (
+            {hasPhotos && !cables && (
               <Segmented<Look>
                 label="Geräte"
                 value={look}
@@ -292,66 +309,88 @@ export function RoomPage({ id }: { id: number }) {
                 }}
               />
             )}
-            {data.racks.some((entry) => entry.devices.some((row) => row.can_edit)) && (
+            {!cables && data.racks.some((entry) => entry.devices.some((row) => row.can_edit)) && (
               <p className="small">
                 Zum Umsetzen ein Gerät ziehen, auch in ein anderes Rack hier im Raum.
               </p>
             )}
           </div>
-          <div ref={view} className="rack-row">
-            {data.racks.map((entry) => {
-              const { rack } = entry;
-              return (
-                <section
-                  key={rack.id}
-                  className="panel rack-card"
-                  aria-labelledby={`rack-${rack.id}`}
-                >
-                  <div className="rack-head">
-                    <h2 id={`rack-${rack.id}`} tabIndex={-1}>
-                      Rack {rack.name}
-                    </h2>
-                    {rack.can_edit && (
-                      <button
-                        type="button"
-                        className="button button-ghost button-dense"
-                        aria-label={`Rack ${rack.name} bearbeiten`}
-                        onClick={() => open(`rack-${rack.id}`)}
-                      >
-                        Bearbeiten
-                      </button>
-                    )}
-                  </div>
-                  <p className="small">
-                    {heText(rack.used)} von {rack.units} HE belegt
-                    {rack.area && ` · Bereich ${rack.area.name}`}
-                  </p>
-                  {rack.responsible && (
-                    <div className="rack-owner">
-                      <Responsible value={rack.responsible} links />
+          {cables ? (
+            <CableView
+              key={id}
+              data={data}
+              side={side}
+              choice={{ device, port }}
+              round={round}
+              from={from}
+              onChoose={(choice) =>
+                replaceParams({
+                  geraet: choice.device ? String(choice.device) : "",
+                  anschluss: choice.port ? String(choice.port) : "",
+                  rack: "",
+                })
+              }
+              onChanged={(text) => {
+                setMessage({ kind: "status", text });
+                reload();
+              }}
+            />
+          ) : (
+            <div ref={view} className="rack-row">
+              {data.racks.map((entry) => {
+                const { rack } = entry;
+                return (
+                  <section
+                    key={rack.id}
+                    className="panel rack-card"
+                    aria-labelledby={`rack-${rack.id}`}
+                  >
+                    <div className="rack-head">
+                      <h2 id={`rack-${rack.id}`} tabIndex={-1}>
+                        Rack {rack.name}
+                      </h2>
+                      {rack.can_edit && (
+                        <button
+                          type="button"
+                          className="button button-ghost button-dense"
+                          aria-label={`Rack ${rack.name} bearbeiten`}
+                          onClick={() => open(`rack-${rack.id}`)}
+                        >
+                          Bearbeiten
+                        </button>
+                      )}
                     </div>
-                  )}
-                  {rack.note && <p className="small net-note">{rack.note}</p>}
-                  <RackDrawing
-                    view={entry}
-                    side={side}
-                    highlighted={device}
-                    photos={look === "fotos"}
-                    drag={drag}
-                    onGrab={(event, moved) => start(event, moved, rack.id)}
-                    onFree={
-                      data.can_create
-                        ? (unit) => {
-                            setPreset({ rack: rack.id, unit, side });
-                            open("geraet");
-                          }
-                        : undefined
-                    }
-                  />
-                </section>
-              );
-            })}
-          </div>
+                    <p className="small">
+                      {heText(rack.used)} von {rack.units} HE belegt
+                      {rack.area && ` · Bereich ${rack.area.name}`}
+                    </p>
+                    {rack.responsible && (
+                      <div className="rack-owner">
+                        <Responsible value={rack.responsible} links />
+                      </div>
+                    )}
+                    {rack.note && <p className="small net-note">{rack.note}</p>}
+                    <RackDrawing
+                      view={entry}
+                      side={side}
+                      highlighted={device}
+                      photos={look === "fotos"}
+                      drag={drag}
+                      onGrab={(event, moved) => start(event, moved, rack.id)}
+                      onFree={
+                        data.can_create
+                          ? (unit) => {
+                              setPreset({ rack: rack.id, unit, side });
+                              open("geraet");
+                            }
+                          : undefined
+                      }
+                    />
+                  </section>
+                );
+              })}
+            </div>
+          )}
         </>
       )}
       {data.runs.length > 0 && (

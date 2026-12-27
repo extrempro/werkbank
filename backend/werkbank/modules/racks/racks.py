@@ -35,6 +35,7 @@ from werkbank.modules.network.responsible import (
     responsible_text,
 )
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.racks.cable_view import WiringOut, wiring_of
 from werkbank.modules.racks.cables import cables_leaving
 from werkbank.modules.racks.common import (
     ROOM_KINDS,
@@ -175,6 +176,7 @@ class MountedOut(BaseModel):
     name: str
     kind: str
     kind_text: str
+    model: str
     unit: float
     units: float
     side: str
@@ -222,6 +224,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
                         name=device.name,
                         kind=device.kind,
                         kind_text=KINDS.get(device.kind, device.kind),
+                        model=device.model,
                         unit=device.unit or 1,
                         units=device.units,
                         side=device.side,
@@ -248,6 +251,14 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
             if room_id in {end.room.id for end in (run.a, run.b) if end.room}
         ],
     )
+
+
+@router.get("/raum/{room_id}/kabel")
+def read_wiring(room_id: DbId, user: Reader, db: DbDep) -> WiringOut:
+    rooms = room_refs(db)
+    if room_id not in rooms:
+        raise HTTPException(status_code=404, detail="Diesen Technikraum gibt es nicht.")
+    return wiring_of(db, room_id, {key: room.name for key, room in rooms.items()})
 
 
 # --- Standorte zum Lesen ----------------------------------------------------------------------

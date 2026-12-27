@@ -207,6 +207,7 @@ describe("Fotos im Rack", () => {
     half_depth: false,
     can_edit: false,
     photos: { vorn: front, hinten: back },
+    model: "",
     stack: null,
   };
   const rack = { id: 5, name: "A1", units: 4, used: 1, note: "", can_edit: false };

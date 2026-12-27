@@ -49,13 +49,17 @@ export function Via({ stop }: { stop: WayStop }) {
 }
 
 /** Eine Station des Wegs; führt zum Gerät mit diesem Anschluss. */
-export function StopLink({ stop, current = false }: { stop: WayStop; current?: boolean }) {
+export function StopLink({
+  stop,
+  to = devicePath(stop.device_id, stop.port_id),
+  current = false,
+}: {
+  stop: WayStop;
+  to?: string;
+  current?: boolean;
+}) {
   return (
-    <Link
-      to={devicePath(stop.device_id, stop.port_id)}
-      className="way-stop"
-      aria-current={current ? "true" : undefined}
-    >
+    <Link to={to} className="way-stop" aria-current={current ? "true" : undefined}>
       <strong>{stop.device}</strong>
       <span>
         {portTitle("", stop.port)}
@@ -79,13 +83,23 @@ export function WayPanel({
   onClose,
   onLabel,
   onChanged,
+  stopPath = (stop) => devicePath(stop.device_id, stop.port_id),
+  quiet = false,
+  closeText = "Weg ausblenden",
 }: {
   portId: number;
   /** zählt hoch, wenn sich am Gerät etwas geändert hat */
   round: number;
   onClose: () => void;
-  onLabel: () => void;
+  /** ohne Angabe gibt es „Anschluss bearbeiten“ nicht */
+  onLabel?: () => void;
   onChanged: (message: string) => void;
+  /** Wohin eine Station führt; ohne Angabe zum Gerät */
+  stopPath?: (stop: WayStop) => string;
+  /** Nicht hinspringen: Der Weg ist schon in der Zeichnung zu sehen */
+  quiet?: boolean;
+  /** Beschriftung des Knopfs, der den Weg schließt */
+  closeText?: string;
 }) {
   const [way, setWay] = useState<Way | null>(null);
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
@@ -116,11 +130,11 @@ export function WayPanel({
 
   // Der Weg steht unter den Anschlüssen; auf kleinen Bildschirmen wäre er sonst nicht zu sehen
   useEffect(() => {
-    if (loaded) {
+    if (loaded && !quiet) {
       heading.current?.focus({ preventScroll: true });
       heading.current?.closest("section")?.scrollIntoView?.({ block: "nearest" });
     }
-  }, [loaded]);
+  }, [loaded, quiet]);
 
   if (failed || !way) {
     return (
@@ -195,13 +209,13 @@ export function WayPanel({
               </button>
             </>
           )}
-          {way.can_label && (
+          {way.can_label && onLabel && (
             <button type="button" className="button button-secondary" onClick={onLabel}>
               Anschluss bearbeiten
             </button>
           )}
           <button type="button" className="button button-ghost" onClick={onClose}>
-            Weg ausblenden
+            {closeText}
           </button>
         </div>
       </div>
@@ -222,7 +236,11 @@ export function WayPanel({
                       {group.map((stop, index) => (
                         <li key={stop.port_id}>
                           {index > 0 && <Via stop={stop} />}
-                          <StopLink stop={stop} current={stop.port_id === way.port_id} />
+                          <StopLink
+                            stop={stop}
+                            to={stopPath(stop)}
+                            current={stop.port_id === way.port_id}
+                          />
                         </li>
                       ))}
                     </ol>

@@ -71,6 +71,7 @@ const rack: Rack = {
 };
 const noPhotos = { vorn: null, hinten: null };
 const server: Mounted = {
+  model: "",
   stack: null,
   photos: noPhotos,
   id: 21,
@@ -84,6 +85,7 @@ const server: Mounted = {
   can_edit: true,
 };
 const panel: Mounted = {
+  model: "",
   stack: null,
   photos: noPhotos,
   id: 22,
