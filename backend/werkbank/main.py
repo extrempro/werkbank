@@ -103,6 +103,9 @@ from werkbank.modules.m365_config.tasks import m365_config_tasks
 from werkbank.modules.monitoring.admin import router as monitoring_admin_router
 from werkbank.modules.monitoring.fortigate.admin import router as fortigate_admin_router
 from werkbank.modules.monitoring.fortigate.api import router as fortigate_router
+from werkbank.modules.monitoring.fortigate.rules_admin import router as fortigate_rulebook_router
+from werkbank.modules.monitoring.fortigate.rules_api import router as fortigate_rules_router
+from werkbank.modules.monitoring.fortigate.tasks import fortigate_tasks
 from werkbank.modules.monitoring.netbird.admin import router as netbird_admin_router
 from werkbank.modules.monitoring.netbird.api import router as netbird_router
 from werkbank.modules.monitoring.netbird.areas_api import area_tasks as netbird_area_tasks
@@ -216,6 +219,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         inventory_tasks,
         devices_tasks,
         netbird_tasks,
+        fortigate_tasks,
         tickets_tasks,
         licensing_tasks,
         account_tasks,
@@ -339,6 +343,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(zabbix_router)
     app.include_router(zabbix_reports_router)
     app.include_router(zabbix_admin_router)
+    app.include_router(fortigate_rules_router)
+    app.include_router(fortigate_rulebook_router)
     app.include_router(fortigate_router)
     app.include_router(fortigate_admin_router)
     app.include_router(netbird_areas_router)

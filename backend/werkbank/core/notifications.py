@@ -180,6 +180,11 @@ KINDS: dict[str, KindInfo] = {
         "Neuer Befund der Stufe hoch oder mittel bei einer FortiGate",
         (Role.FORTIGATE_READER,),
     ),
+    "monitoring.fortigate_regelwerk": KindInfo(
+        "IT-Monitoring",
+        "Eine neue oder geänderte Policy einer FortiGate passt nicht zum Regelwerk",
+        (Role.FORTIGATE_READER,),
+    ),
     "monitoring.fortigate_aenderung": KindInfo(
         "IT-Monitoring",
         "Die Konfiguration einer FortiGate hat sich geändert",

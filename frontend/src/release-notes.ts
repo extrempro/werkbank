@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.356.0",
+    date: "2026-12-27",
+    summary: "FortiGate: Das Regelwerk zeigt, welche Policies nicht nach Vorgabe gepflegt sind.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Unter FortiGate › Regelwerk siehst du je Gerät und je Vorgabe, wie viele Policies passen. Geprüft werden zum Beispiel Name, Gruppe, Beschreibung, Zonen, Protokoll und Review-Datum.",
+          "„Offene Punkte“ ist die Liste zum Abarbeiten: eine Zeile je Policy, mit Ist, Soll und Befehlen zum Kopieren. Du legst fest, wer sich bis wann kümmert, oder lässt eine Policy mit Grund bewusst so.",
+          "Policies, die seit dem Start der Prüfung unverändert sind, stehen getrennt als Altbestand.",
+          "Bist du zuständig, stehen die Policies in deinen Aufgaben. Neue Abweichungen meldet die Glocke.",
+        ],
+        images: [
+          {
+            file: "0.356.0-regelwerk.webp",
+            alt: "Regelwerk, Offene Punkte: Liste der Policies mit verletzten Vorgaben, zuständiger Person und Frist",
+          },
+        ],
+      },
+      {
+        area: "Verwaltung",
+        entries: [
+          "Unter „FortiGate-Regelwerk“ pflegst du die Vorgaben oder liest sie als Datei ein. Vor dem Speichern siehst du, wie viele Policies danach offene Punkte haben.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.355.0",
     date: "2026-12-27",
     summary: "Auf langen Seiten in der Dokumentation bleiben die Werkzeuge beim Bearbeiten stehen.",

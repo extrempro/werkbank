@@ -1,5 +1,6 @@
 """Benachrichtigungen für FortiGate: ein Gerät lässt sich wiederholt nicht abrufen (an Admins),
-neue Befunde der Stufe hoch oder mittel (an alle mit dem Recht „FortiGate lesen“)."""
+neue Befunde der Stufe hoch oder mittel und neue Punkte im Regelwerk (an alle mit dem Recht
+„FortiGate lesen“)."""
 
 from collections.abc import Iterable
 from datetime import datetime, timedelta
@@ -12,14 +13,39 @@ from werkbank.config import Settings
 from werkbank.core.notifications import Event
 from werkbank.modules.monitoring.fortigate.diff import diff_configs
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgFinding, FgRun, FgSnapshot
+from werkbank.modules.monitoring.fortigate.rulestate import open_rows
 
 ADMIN_LINK = "/verwaltung/fortigate"
 FINDINGS_LINK = "/monitoring/fortigate/befunde"
+RULES_LINK = "/monitoring/fortigate/regelwerk/punkte"
 CHANGES_LINK = "/monitoring/fortigate/aenderungen"
 # Nur Stände der letzten Zeit melden (die Glocke läuft alle fünf Minuten)
 CHANGES_WINDOW = timedelta(days=1)
 # So viele fehlgeschlagene Abrufe in Folge, bevor die Glocke meldet
 FAILURES = 3
+
+
+def _rule_events(db: Session, now: datetime) -> Iterable[Event]:
+    """Regelwerk: ein Ereignis je Gerät und jüngster neuer oder geänderter Policy. Der Altbestand
+    meldet sich nicht, auch nicht mit einem fälligen Review (das steht in den Aufgaben)."""
+    names = {
+        row.id: row.name
+        for row in db.execute(select(FgDevice.id, FgDevice.name).where(FgDevice.enabled.is_(True)))
+    }
+    newest: dict[int, datetime] = {}
+    for row in open_rows(db, now):
+        if row.legacy or row.open_since is None or row.device_id not in names:
+            continue
+        moment = max(row.open_since, row.changed_at or row.open_since)
+        newest[row.device_id] = max(moment, newest.get(row.device_id, moment))
+    for device_id, moment in sorted(newest.items()):
+        name = names[device_id]
+        yield Event(
+            kind="monitoring.fortigate_regelwerk",
+            key=f"{device_id}-{int(moment.timestamp())}",
+            title=f"FortiGate „{name}“: Policy passt nicht zum Regelwerk",
+            link=f"{RULES_LINK}?geraet={quote(name, safe='')}",
+        )
 
 
 def fortigate_notifications(db: Session, settings: Settings, now: datetime) -> Iterable[Event]:
@@ -66,6 +92,7 @@ def fortigate_notifications(db: Session, settings: Settings, now: datetime) -> I
             title=f"{label}: neuer Befund",
             link=link,
         )
+    yield from _rule_events(db, now)
     # Geänderte Konfiguration: ein Ereignis je neuem Stand mit sichtbaren Änderungen
     for device in db.scalars(select(FgDevice).where(FgDevice.enabled.is_(True))):
         snapshots = list(

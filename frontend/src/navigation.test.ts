@@ -113,6 +113,7 @@ describe("areasFor", () => {
       "/verwaltung/verbindungen",
       "/verwaltung/zabbix",
       "/verwaltung/fortigate",
+      "/verwaltung/fortigate-regelwerk",
       "/verwaltung/netbird",
       "/verwaltung/datensicherung",
       "/verwaltung/rueckmeldungen",

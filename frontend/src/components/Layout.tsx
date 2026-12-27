@@ -23,6 +23,7 @@ import {
   ADMIN_CONNECTIONS_PATH,
   ADMIN_ZABBIX_PATH,
   ADMIN_FORTIGATE_PATH,
+  ADMIN_FORTIGATE_RULES_PATH,
   ADMIN_NETBIRD_PATH,
   MONITORING_NETBIRD_PATH,
   MONITORING_NETBIRD_PEERS_PATH,
@@ -34,6 +35,8 @@ import {
   MONITORING_FORTIGATE_POLICIES_PATH,
   MONITORING_FORTIGATE_UNUSED_PATH,
   MONITORING_FORTIGATE_FINDINGS_PATH,
+  MONITORING_FORTIGATE_RULES_PATH,
+  MONITORING_FORTIGATE_RULE_ENTRIES_PATH,
   MONITORING_FORTIGATE_PATH_PATH,
   MONITORING_FORTIGATE_INTERNET_PATH,
   MONITORING_FORTIGATE_CHANGES_PATH,
@@ -143,6 +146,9 @@ import { NetbirdScopePage } from "../modules/monitoring/netbird/NetbirdScopePage
 import { NetbirdOverviewPage, NetbirdPeersPage } from "../modules/monitoring/netbird/NetbirdPages";
 import { FortigateUnusedPage } from "../modules/monitoring/fortigate/FortigateUnusedPage";
 import { FortigateFindingsPage } from "../modules/monitoring/fortigate/FortigateFindingsPage";
+import { FortigateRulebookPage } from "../modules/monitoring/fortigate/FortigateRulebookPage";
+import { FortigateRuleEntriesPage } from "../modules/monitoring/fortigate/FortigateRuleEntriesPage";
+import { FortigateRulesPage } from "../modules/monitoring/fortigate/FortigateRulesPage";
 import { FortigatePathPage } from "../modules/monitoring/fortigate/FortigatePathPage";
 import { FortigateInternetPage } from "../modules/monitoring/fortigate/FortigateInternetPage";
 import { FortigateChangesPage } from "../modules/monitoring/fortigate/FortigateChangesPage";
@@ -874,6 +880,12 @@ export function Layout({ me }: LayoutProps) {
     page = <FortigateUnusedPage />;
   } else if (path === MONITORING_FORTIGATE_FINDINGS_PATH && current) {
     page = <FortigateFindingsPage />;
+  } else if (path === MONITORING_FORTIGATE_RULES_PATH && current) {
+    page = <FortigateRulesPage admin={me.roles.includes("Werkbank.Admin")} />;
+  } else if (path === MONITORING_FORTIGATE_RULE_ENTRIES_PATH && current) {
+    page = <FortigateRuleEntriesPage admin={me.roles.includes("Werkbank.Admin")} />;
+  } else if (path === ADMIN_FORTIGATE_RULES_PATH && current) {
+    page = <FortigateRulebookPage />;
   } else if (path === MONITORING_FORTIGATE_PATH_PATH && current) {
     page = <FortigatePathPage />;
   } else if (path === MONITORING_FORTIGATE_INTERNET_PATH && current) {

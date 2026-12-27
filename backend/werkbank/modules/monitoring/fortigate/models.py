@@ -2,10 +2,10 @@
 Konfiguration je Gerät (nur wenn sie sich geändert hat) und der letzte Laufzeitstand."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -124,3 +124,39 @@ class FgException(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FgRuleState(Base):
+    """Stand einer Policy im Regelwerk: neu oder Altbestand, wer sich bis wann kümmert, Ausnahme.
+
+    Ein Eintrag je Policy eines Geräts mit Vorlage (`policy_id` 0: Punkte am Gerät selbst). Er
+    verschwindet mit der Policy. Die Punkte selbst rechnet rulecheck.py jedes Mal neu; `codes`
+    ist der Stand der letzten Prüfung für Startseite und Glocke."""
+
+    __tablename__ = "mon_fg_rule_states"
+
+    device_id: Mapped[int] = mapped_column(
+        ForeignKey("mon_fg_devices.id", ondelete="CASCADE"), primary_key=True
+    )
+    policy_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    # Fingerabdruck der Policy (rulecheck.rule_digest)
+    digest: Mapped[str] = mapped_column(String(64))
+    # Seit dem Start weder neu noch geändert
+    legacy: Mapped[bool] = mapped_column(Boolean)
+    # Wann die Policy neu dazukam oder sich zuletzt geändert hat; leer beim Altbestand
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    codes: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    open_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    due_on: Mapped[date | None] = mapped_column(Date)
+    # Bewusst so gelassen: gilt für diesen Fingerabdruck und diese Punkte
+    kept_reason: Mapped[str | None] = mapped_column(String(300))
+    kept_digest: Mapped[str | None] = mapped_column(String(64))
+    kept_codes: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    kept_until: Mapped[date | None] = mapped_column(Date)
+    kept_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    kept_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Verlauf: [{"at", "user_id", "text"}], neueste zuletzt, begrenzt
+    history: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)

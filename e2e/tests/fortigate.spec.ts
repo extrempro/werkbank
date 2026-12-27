@@ -406,3 +406,184 @@ test("FortiGate: Pfad-Analyse mit Gegenprüfung, Internet-Ausgang und Änderunge
   ).toBeVisible();
   await expectNoA11yViolations(page);
 });
+
+/** Erfundene Vorgaben für das Regelwerk, in der Form der Datei zum Einlesen */
+const RULEBOOK = {
+  format: "werkbank-fortigate-regelwerk",
+  version: 1,
+  naming: { sources: ["LAN", "WAN", "VPN"] },
+  prefixes: { host: "H_", network: "N_", builtin_services_allowed: true },
+  description: {
+    required: ["Zweck", "Ticket", "Review"],
+    review_field: "Review",
+    profile_reason_field: "UTM",
+  },
+  templates: [
+    {
+      name: "Rand",
+      groups: [
+        { name: "10_INTERNET", kind: "fein", profiles: ["ips", "web"] },
+        {
+          name: "90_ABSCHLUSS",
+          kind: "verbot",
+          any_allowed: true,
+          closing: true,
+        },
+      ],
+      forbidden: [{ source: "wan1", target: "lan" }],
+    },
+  ],
+};
+const RULEBOOK_API = "/api/admin/settings/fortigate/rulebook";
+
+const RULES_API = "/api/monitoring/fortigate/rules";
+
+/** Zuständige und Ausnahmen bleiben am Gerät gemerkt: für einen frischen Lauf alle aufheben. */
+async function clearDecisions(page: Page) {
+  const headers = { Origin: ORIGIN };
+  const { rows } = (await (await page.request.get(RULES_API)).json()) as {
+    rows: { key: string; kept: unknown }[];
+  };
+  for (const { key, kept } of rows) {
+    const url = `${RULES_API}/entries/${encodeURIComponent(key)}`;
+    if (kept) {
+      await page.request.delete(`${url}/keep`, { headers });
+    }
+    await page.request.put(url, {
+      data: { owner_oid: "", due_on: null },
+      headers,
+    });
+  }
+}
+
+/** Vorgaben und Zuordnung zurücksetzen. */
+async function resetRulebook(page: Page) {
+  const { version } = (await (await page.request.get(RULEBOOK_API)).json()) as {
+    version: string;
+  };
+  const response = await page.request.put(RULEBOOK_API, {
+    data: { book: {}, devices: {}, version },
+    headers: { Origin: ORIGIN },
+  });
+  expect(response.status()).toBe(200);
+}
+
+test("FortiGate: Vorgaben einlesen, offene Punkte abarbeiten", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  await loadSample(page);
+  await resetRulebook(page);
+  try {
+    // Verwaltung: Datei einlesen, Gerät zuordnen, mit Vorschau speichern
+    await page.goto("/verwaltung/fortigate-regelwerk");
+    await page.getByLabel(/Vorgaben einlesen/).setInputFiles({
+      name: "vorgaben.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(RULEBOOK)),
+    });
+    await expect(
+      page.getByText("1 Vorlage mit 2 Gruppen gelesen"),
+    ).toBeVisible();
+    await page.getByLabel("fw-edge").selectOption("Rand");
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Gruppe eintragen" }).click();
+    const group = page.getByRole("dialog", { name: "Gruppe eintragen" });
+    await group.getByLabel(/^Name/).fill("20_STANDORTE");
+    await expectNoA11yViolations(page);
+    await group.getByRole("button", { name: "Übernehmen" }).click();
+    await page.getByRole("button", { name: "Vorgaben speichern" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm.getByText(/Policies offene Punkte/)).toBeVisible();
+    await confirm.getByRole("button", { name: "Speichern" }).click();
+    await expect(
+      page.getByText("Die Vorgaben sind gespeichert."),
+    ).toBeVisible();
+
+    // Übersicht: frisch zugeordnet ist alles Altbestand
+    await loginAs(
+      page,
+      ["FortiGate.Reader", "FortiGate.Editor"],
+      "Ina Beispiel",
+    );
+    await clearDecisions(page);
+    await page.goto("/monitoring/fortigate/regelwerk");
+    await expect(
+      page.getByRole("heading", { name: /^Regelwerk/ }),
+    ).toBeVisible();
+    await expect(page.getByText(/von 4 passen/)).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.getByRole("link", { name: /Namensschema, fw-edge/ }).click();
+    await expect(page).toHaveURL(/vorgabe=name/);
+    const table = page.getByRole("table", {
+      name: "Policies mit offenen Punkten",
+    });
+    await expect(
+      table.getByRole("row", { name: /Fernwartung Altsystem/ }),
+    ).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    // Fenster: Ist und Soll, Zuständigkeit
+    await table.getByRole("button", { name: "Fernwartung Altsystem" }).click();
+    const dialog = page.getByRole("dialog", { name: /^Offene Punkte: / });
+    await expect(dialog.getByText("Verbotene Wege")).toBeVisible();
+    await expect(dialog.getByLabel("Befehle für das Gerät")).toContainText(
+      "edit 7",
+    );
+    await dialog.getByText("Am Gerät beheben").click();
+    await dialog
+      .getByLabel("Zuständig")
+      .selectOption({ label: "Ina Beispiel" });
+    await expectNoA11yViolations(page);
+    await dialog.getByRole("button", { name: "Speichern" }).click();
+    await expect(
+      page.getByText("Zuständigkeit und Frist sind gespeichert."),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(
+      table.getByRole("row", { name: /Fernwartung Altsystem/ }),
+    ).toContainText("Ina Beispiel");
+
+    // Bewusst so lassen und wieder öffnen
+    await table.getByRole("button", { name: "LAN ins Internet" }).click();
+    await dialog.getByText("Bewusst so lassen").click();
+    await dialog.getByLabel(/^Grund/).fill("CHG-0101, gewollt");
+    await dialog.getByRole("button", { name: "So lassen" }).click();
+    await expect(
+      page.getByText("Die Policy ist bewusst so gelassen."),
+    ).toBeVisible();
+    await page.goto("/monitoring/fortigate/regelwerk/punkte?stand=gelassen");
+    await table.getByRole("button", { name: "LAN ins Internet" }).click();
+    await expect(dialog.getByText("CHG-0101, gewollt").first()).toBeVisible();
+    await dialog.getByRole("button", { name: "Wieder öffnen" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Wieder öffnen" })
+      .click();
+    await expect(page.getByText("Die Policy ist wieder offen.")).toBeVisible();
+
+    // Mehrere auf einmal
+    if (testInfo.project.name === "desktop") {
+      await page.goto("/monitoring/fortigate/regelwerk/punkte?stand=alle");
+      await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+      await page
+        .getByRole("region", { name: "Auswahl" })
+        .getByRole("button", { name: "Bearbeiten" })
+        .click();
+      const bulk = page.getByRole("dialog", { name: /bearbeiten$/ });
+      await bulk.getByLabel(/Was möchtest du ändern/).selectOption("due");
+      await bulk.getByLabel("Frist").last().fill("2099-01-31");
+      await expect(bulk.getByText(/nächsten fünf Jahren/)).toBeVisible();
+      await expectNoA11yViolations(page);
+    }
+
+    // Nur mit dem Recht „FortiGate“
+    await loginAs(page, ["Monitoring.Reader"], "Max Muster");
+    const denied = await page.request.get("/api/monitoring/fortigate/rules");
+    expect(denied.status()).toBe(403);
+  } finally {
+    await loginAs(page, ["Werkbank.Admin"], "Ada Admin");
+    await resetRulebook(page);
+  }
+});

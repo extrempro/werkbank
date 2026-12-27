@@ -263,7 +263,8 @@ AREAS: tuple[Area, ...] = (
     Area(
         "fortigate",
         "FortiGate",
-        "Lesen: Policies, Adressen und Dienste der Firewalls. Bearbeiten: zusätzlich abrufen.",
+        "Lesen: Policies, Adressen und Dienste der Firewalls. Bearbeiten: zusätzlich abrufen "
+        "und über Befunde und Regelwerk entscheiden.",
         _levels(
             (
                 "Lesen",
@@ -273,7 +274,8 @@ AREAS: tuple[Area, ...] = (
             (
                 "Bearbeiten",
                 [Role.FORTIGATE_READER, Role.FORTIGATE_EDITOR],
-                "Zusätzlich rufst du die Firewalls neu ab.",
+                "Zusätzlich rufst du die Firewalls neu ab, begründest Ausnahmen und verteilst die "
+                "offenen Punkte im Regelwerk.",
             ),
         ),
     ),

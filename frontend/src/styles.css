@@ -24202,6 +24202,147 @@ textarea.field-control {
   margin-top: var(--abstand-3);
 }
 
+/* FortiGate › Regelwerk */
+.fg-rule-box {
+  display: grid;
+  gap: var(--abstand-3);
+  padding: var(--abstand-3) var(--abstand-4) var(--abstand-4);
+}
+
+.fg-rule-box > p {
+  margin: 0;
+}
+
+.fg-rulebook {
+  display: grid;
+  gap: var(--abstand-5);
+}
+
+.fg-rulebook > .panel {
+  margin: 0;
+}
+
+.fg-rule-matrix td {
+  white-space: nowrap;
+}
+
+.fg-rule-devices {
+  display: grid;
+  gap: var(--abstand-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fg-rule-devices li {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+.fg-rule-devices strong {
+  overflow-wrap: anywhere;
+}
+
+.fg-rule-track {
+  display: block;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 5px;
+  background: var(--farbe-neutral-flaeche);
+}
+
+.fg-rule-track > span {
+  display: block;
+  height: 100%;
+  background: var(--chart-1);
+}
+
+.fg-rule-share {
+  min-width: 9rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .fg-rule-devices li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fg-rule-share {
+    text-align: left;
+  }
+}
+
+.fg-rule-title {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+
+.fg-rule-due {
+  white-space: nowrap;
+}
+
+.fg-rule-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.fg-rule-issues,
+.fg-rule-history {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fg-rule-issues > li {
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+}
+
+.fg-rule-issues dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--abstand-2) var(--abstand-4);
+  margin: var(--abstand-2) 0 0;
+}
+
+.fg-rule-issues dt {
+  color: var(--farbe-text-mittel);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.fg-rule-issues dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.fg-rule-history > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+}
+
+.fg-rule-check {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
 /* IT-Monitoring › NetBird */
 .nb-columns {
   display: flex;

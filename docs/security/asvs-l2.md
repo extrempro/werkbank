@@ -751,6 +751,23 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.356.0: FortiGate-Regelwerk)
+
+Neu: Regelwerk im FortiGate-Monitoring (`fortigate/rulecheck.py`, `rulestate.py`, `rules_api.py`) und die Vorgaben in der Verwaltung (`rulebook.py`, `rules_admin.py`), Tabelle `mon_fg_rule_states` (Migration 0180). Die Werkbank liest nur und ändert nichts an den Firewalls. Berührte sicherheitskritische Pfade: `backend/migrations/` (0180), `backend/werkbank/main.py` (Router, Aufgaben der Startseite), `backend/werkbank/core/permissions.py` (Beschreibung der Rechte, keine neue Rolle), dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P370 | Ein Kommentar an einer Policy mit einem „i“ ohne Punkt im Feldnamen brach die ganze Prüfung und das Speichern des Abrufs ab (V16.5). | mittel | ✅ vor dem Merge behoben: Felder über ihre Nummer statt über den Text; ein Fehler im Regelwerk hält den Abruf nicht mehr auf; `test_comment_fields_with_turkish_i`, `test_failing_rulebook_does_not_stop_collecting` |
+| P371 | „Bewusst so lassen“ galt für den Stand beim Speichern. Änderte sich die Policy nach dem Laden der Seite, war eine ungesehene Fassung freigestellt (V2.3). | mittel | ✅ vor dem Merge behoben: Die Anfrage nennt die gesehene Fassung, sonst 409 bzw. übersprungen; `test_keep_only_for_the_version_seen` |
+| P372 | Steuer- und Formatzeichen aus einem Kommentar kamen in die Befehle zum Kopieren. In einer Konsole eingefügt, hätten sie die Anführungszeichen aufheben können (V1.2). | mittel | ✅ vor dem Merge behoben: Mit solchen Zeichen gibt es für diesen Wert keinen Vorschlag; `test_suggestion_never_contains_hidden_characters` |
+| P373 | Ein Nullzeichen im Grund ergab einen Serverfehler; ein Grund aus unsichtbaren Zeichen galt als ausgefüllt, ebenso in Namen der Vorgaben (V2.2). | niedrig | ✅ vor dem Merge behoben: 422; `test_reason_needs_visible_text`, `test_names_reject_hidden_characters` |
+| P374 | Das Audit nannte bei Mehrfachaktionen nur die Anzahl und bei geänderten Vorgaben nicht, was sich geändert hat (V16.2). | niedrig | ✅ vor dem Merge behoben: Policies (höchstens 500), Dauer und Regeln bzw. geänderte Abschnitte, Vorlagen und Gruppen; `test_bulk_and_export`, `test_admin_rulebook` |
+| P375 | Speicherten zwei Admins die Vorgaben kurz nacheinander, ging die erste Änderung ohne Hinweis verloren (V2.3). | niedrig | ✅ vor dem Merge behoben: 409, wenn der geladene Stand nicht mehr gilt; `test_admin_rulebook` |
+| P376 | Eine Liste mit 5000 Policies rechnet rund 1,6 Sekunden. | Hinweis | akzeptiert: nur mit Recht auf FortiGate, durch das Ratelimit begrenzt |
+| P377 | Wer nur `FortiGate.Editor` ohne `FortiGate.Reader` hätte, sähe die Namen der auswählbaren Personen. | Hinweis | akzeptiert: Die Stufe „Bearbeiten“ vergibt immer beide Rollen |
+
+**Ohne Fund geprüft:** Lesen nur mit `FortiGate.Reader`, Ändern nur mit `FortiGate.Editor`, Vorgaben nur `Werkbank.Admin` kurz nach einer Anmeldung; fremde oder fehlende Origin 403; zuständig wird nur, wer FortiGate sehen darf; unbekannte Geräte, Vorlagen und Felder; Laufzeit der Suchmuster; Formeln im Excel-Export; gleichzeitige Entscheidungen; Aufgaben und Glocke nur mit Recht; Migration vor, zurück und wieder vor. **Nicht geprüft:** Mehrfachaktion im Hintergrund ab 500 Einträgen mit laufendem Worker, Darstellung im Browser durch den Prüfer (nur im Quelltext), eine echte FortiGate. Die Korrekturen sind mit eigenen Tests geprüft, nicht noch einmal vom Prüfer.
+
 ## Nachprüfung vom 26.12.2026 (0.350.0: Ansprechpartner mit Zeiten unter „Erreichbar“)
 
 Geändert: Spalte `budget_contacts.hours` (Migration 0179, freier Text bis 80 Zeichen), Ausgabe im IT-Budget und im Live-Baustein „Ansprechpartner“ der Dokumentation. Mitgeprüft: die Live-Bausteine Gerätekarte, Rackansicht und Netz aus 0.349.0 (`doku/live_racks.py`). Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen die laufende Testinstanz.

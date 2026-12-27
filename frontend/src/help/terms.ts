@@ -378,6 +378,21 @@ export const HELP = {
     text: "Ein Befund, den du bewusst hinnimmst, mit Begründung und Frist. Ändert sich die Policy oder das Objekt, gilt die Ausnahme nicht mehr.",
     topic: ["it-monitoring", "fortigate-befunde"],
   },
+  "fortigate.regelwerk": {
+    term: "Regelwerk",
+    text: "Eure eigenen Vorgaben: wie Policies heißen, gruppiert, beschrieben und geprüft werden. Befunde zeigen Sicherheitslücken, das Regelwerk zeigt, was nicht nach Vorgabe gepflegt ist.",
+    topic: ["it-monitoring", "fortigate-regelwerk"],
+  },
+  "fortigate.altbestand": {
+    term: "Altbestand",
+    text: "Policies, die seit dem Start der Prüfung weder neu noch geändert sind. Ändert jemand so eine Policy oder ist ihr Review fällig, steht sie unter „Jetzt zu erledigen“.",
+    topic: ["it-monitoring", "fortigate-regelwerk"],
+  },
+  "fortigate.regelart": {
+    term: "Regelart",
+    text: "Feinregeln erlauben genau das Nötige, Durchleitungen reichen nur weiter, weil woanders fein geprüft wird. Danach richten sich Zusatz im Namen und Protokoll.",
+    topic: ["it-monitoring", "fortigate-regelwerk-pflegen"],
+  },
   "fortigate.schuetzenswert": {
     term: "Schützenswerte Zone",
     text: "Interfaces oder Zonen, in denen jede erlaubte Verbindung protokolliert werden soll. Fehlt das Protokoll, gibt es einen Befund der Stufe hoch.",
@@ -1425,6 +1440,9 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/monitoring/fortigate/objekte": [["it-monitoring", "fortigate-objekte"]],
   "/monitoring/fortigate/unbenutzt": [["it-monitoring", "fortigate-unbenutzt"]],
   "/monitoring/fortigate/befunde": [["it-monitoring", "fortigate-befunde"]],
+  "/monitoring/fortigate/regelwerk": [["it-monitoring", "fortigate-regelwerk"]],
+  "/monitoring/fortigate/regelwerk/punkte": [["it-monitoring", "fortigate-regelwerk"]],
+  "/verwaltung/fortigate-regelwerk": [["it-monitoring", "fortigate-regelwerk-pflegen"]],
   "/monitoring/fortigate/pfad": [["it-monitoring", "fortigate-pfad"]],
   "/monitoring/fortigate/internet": [["it-monitoring", "fortigate-pfad"]],
   "/monitoring/fortigate/aenderungen": [["it-monitoring", "fortigate-aenderungen"]],

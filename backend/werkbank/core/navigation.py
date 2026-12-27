@@ -111,10 +111,13 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/monitoring/fortigate/objekte": (Role.FORTIGATE_READER,),
     "/monitoring/fortigate/unbenutzt": (Role.FORTIGATE_READER,),
     "/monitoring/fortigate/befunde": (Role.FORTIGATE_READER,),
+    "/monitoring/fortigate/regelwerk": (Role.FORTIGATE_READER,),
+    "/monitoring/fortigate/regelwerk/punkte": (Role.FORTIGATE_READER,),
     "/monitoring/fortigate/pfad": (Role.FORTIGATE_READER,),
     "/monitoring/fortigate/internet": (Role.FORTIGATE_READER,),
     "/monitoring/fortigate/aenderungen": (Role.FORTIGATE_READER,),
     "/verwaltung/fortigate": (Role.WERKBANK_ADMIN,),
+    "/verwaltung/fortigate-regelwerk": (Role.WERKBANK_ADMIN,),
     # NetBird: eigenes Recht (Peer-Liste ist personenbezogen), Admins nur mit dem Recht
     "/monitoring/netbird": (Role.NETBIRD_READER,),
     "/monitoring/netbird/peers": (Role.NETBIRD_READER,),
