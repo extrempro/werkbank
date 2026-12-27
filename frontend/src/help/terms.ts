@@ -983,6 +983,11 @@ export const HELP = {
     text: "Niemand kann den Inhalt ändern, bis jemand mit Bearbeiten die Seite entsperrt.",
     topic: ["doku", "rechte"],
   },
+  "doku.export-live": {
+    term: "Live-Bausteine in einer Datei",
+    text: "Live-Bausteine stehen in der Datei als Tabelle mit dem heutigen Stand und ändern sich dort nicht mehr. Du nimmst nur mit, was du selbst sehen darfst.",
+    topic: ["doku", "export"],
+  },
   "doku.version": {
     term: "Version",
     text: "Ein gespeicherter Stand der Seite. Er entsteht nach einer Weile Bearbeitung von selbst oder wenn du ihn benennst.",

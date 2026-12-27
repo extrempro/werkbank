@@ -13,6 +13,7 @@ import { useModal } from "../../components/nav/useModal";
 import { navigate } from "../../router";
 import type { Editor } from "@tiptap/react";
 import { DokuEditor } from "./DokuEditor";
+import { ExportDialog } from "./ExportDialog";
 import { DokuComments } from "./DokuComments";
 import { clearRefCache } from "./DokuNodes";
 import { refreshCommentMarks, type CommentMarksOptions, type MarkedThread } from "./commentMarks";
@@ -220,6 +221,7 @@ export function DokuPageView({ pageId }: { pageId: string }) {
   const [viewing, setViewing] = useState<VersionDetail | null>(null);
   const [rightsOpen, setRightsOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [ask, confirmDialog] = useConfirm();
   const draft = useRef<string | null>(null);
@@ -553,6 +555,18 @@ export function DokuPageView({ pageId }: { pageId: string }) {
           <button
             type="button"
             className="button button-secondary"
+            disabled={viewing !== null}
+            onClick={() => {
+              flush();
+              setExportOpen(true);
+            }}
+          >
+            <Icon name="herunterladen" />
+            Exportieren
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
             onClick={() => {
               flush();
               setRightsOpen(true);
@@ -799,6 +813,18 @@ export function DokuPageView({ pageId }: { pageId: string }) {
         />
       )}
       {mover.dialog}
+      {exportOpen && (
+        <ExportDialog
+          pageId={page.id}
+          title={page.title}
+          space={page.space}
+          onClose={() => setExportOpen(false)}
+          onDone={() => {
+            setExportOpen(false);
+            setMessage({ kind: "status", text: "Die Datei wurde heruntergeladen." });
+          }}
+        />
+      )}
       {rightsOpen && (
         <RightsDialog
           pageId={page.id}
