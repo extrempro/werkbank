@@ -333,7 +333,7 @@ export function planOf(
 }
 
 /** Fester, je Kabel verschiedener Versatz von -0,5 bis 0,5, damit Kabel nicht aufeinander liegen */
-const spread = (key: string, salt: number, steps: number) => {
+export const spread = (key: string, salt: number, steps: number) => {
   let sum = salt;
   for (const char of key) {
     sum = (sum * 31 + char.charCodeAt(0)) % 9973;
