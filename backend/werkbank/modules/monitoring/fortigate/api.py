@@ -165,6 +165,7 @@ def export_policies(
             "Gerät",
             "Position",
             "ID",
+            "Gruppe",
             "Name",
             "Aktiv",
             "Quell-Interface",
@@ -178,6 +179,7 @@ def export_policies(
             "Profile",
             "Treffer",
             "Zuletzt genutzt",
+            "Kommentar",
         ]
     ]
     for row in data["rows"]:
@@ -187,6 +189,7 @@ def export_policies(
                 row["device"],
                 row["position"],
                 row["id"],
+                row["group"],
                 row["name"],
                 "ja" if row["status"] else "nein",
                 ", ".join(row["srcintf"]),
@@ -201,6 +204,7 @@ def export_policies(
                 ", ".join(f"{k}: {v}" for k, v in row["profiles"].items()),
                 "" if row["hits"] is None else row["hits"],
                 last.strftime("%d.%m.%Y %H:%M") if last else "",
+                row["comments"],
             ]
         )
     _audit_export(db, request, user, "policies", len(lines) - 1)

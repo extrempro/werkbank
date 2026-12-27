@@ -23009,26 +23009,85 @@ textarea.field-control {
   min-width: 0;
 }
 
-/* Policies: je Gerät, nach Interface-Paar, Detail als Blatt von rechts */
+/* Policies: je Gerät nach Gruppe oder Interface-Paar, Detail als Blatt von rechts */
 .fg-policy-table .fg-pos {
   width: 1%;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  color: var(--farbe-text-mittel);
 }
 
 .fg-policy-table th[scope="row"] {
   min-width: 12rem;
+  font-size: 1rem;
 }
 
-/* Nie breiter als der Platz (design.md „Breite Tabellen“): Namen brechen um, kurze Werte
-   bleiben einzeilig. Bei wenig Platz rücken Treffer und Zuletzt unter die Aktion. */
-.fg-policy-table td[data-label="Zuletzt"],
+/* Quelle und Ziel gleich breit, sonst brechen Objektnamen mitten im Wort */
+@container (min-width: 761px) {
+  .fg-policy-table th[scope="row"] {
+    width: 23%;
+  }
+
+  .fg-policy-table td:is([data-label="Von"], [data-label="Nach"]) {
+    width: 17%;
+  }
+}
+
+.fg-policy-table .fg-action,
 .fg-policy-table td[data-label="Treffer"] {
+  width: 1%;
   white-space: nowrap;
 }
 
-.fg-when-narrow {
+/* Name auf der Grundlinie der übrigen Spalten; die ganze Zeile ist die Klickfläche */
+.fg-policy-table .fg-pick {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  /* nicht hinter Spalten- und Gruppenkopf, wenn der Fokus dorthin springt */
+  scroll-margin-top: calc(var(--kopf-hoehe) + 120px);
+}
+
+.fg-policy-table .fg-findings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  margin-top: var(--abstand-1);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+/* Lange Kommentare: zwei Zeilen, der ganze Text steht im Detail */
+.fg-row-comment {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* Interface über Quelle und Ziel */
+.fg-zone {
+  display: block;
+  margin-bottom: var(--abstand-0);
+  color: var(--farbe-text-mittel);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.fg-name-content {
+  display: block;
+  color: var(--farbe-text-mittel);
+  font-family: var(--schrift-mono);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+/* Bei wenig Platz rücken die Treffer unter den Schutz (design.md „Breite Tabellen“) */
+.fg-policy-table .fg-when-narrow {
   display: none;
 }
 
@@ -23042,24 +23101,24 @@ textarea.field-control {
   }
 }
 
-.fg-policy-table th[scope="row"] .fg-pick {
-  font-weight: 600;
-  text-align: left;
-}
-
-.fg-pair-row > th {
+/* Kopf einer Gruppe: bleibt unter dem Spaltenkopf stehen, solange die Gruppe zu sehen ist */
+.fg-group-row > th {
+  position: sticky;
+  top: calc(var(--kopf-hoehe) + var(--fg-kopf, 40px));
+  z-index: 1;
   padding: 0;
+  border-top: 1px solid var(--farbe-rand-kontrast);
   background: var(--farbe-neutral-flaeche);
 }
 
-.fg-pair-toggle {
+.fg-group-toggle {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--abstand-2) var(--abstand-3);
+  gap: var(--abstand-0) var(--abstand-3);
   width: 100%;
-  min-height: 44px;
-  padding: 6px var(--abstand-3);
+  min-height: 48px;
+  padding: var(--abstand-1) var(--abstand-3);
   border: 0;
   background: transparent;
   color: var(--farbe-text);
@@ -23068,7 +23127,7 @@ textarea.field-control {
   cursor: pointer;
 }
 
-.fg-pair-toggle::before {
+.fg-group-toggle::before {
   content: "";
   width: 7px;
   height: 7px;
@@ -23078,21 +23137,73 @@ textarea.field-control {
   transition: transform 0.15s;
 }
 
-.fg-pair-toggle[aria-expanded="true"]::before {
+.fg-group-toggle[aria-expanded="true"]::before {
   transform: rotate(45deg);
 }
 
-.fg-pair-toggle:hover .fg-pair-name {
+.fg-group-toggle:hover .fg-group-name {
   text-decoration: underline;
 }
 
-.fg-pair-name {
+.fg-group-name {
+  font-size: 1rem;
   font-weight: 700;
-  font-family: var(--schrift-mono);
+  overflow-wrap: anywhere;
 }
 
-.fg-pair-toggle .small {
+.fg-group-toggle .small {
   color: var(--farbe-text-mittel);
+  font-weight: 400;
+}
+
+.fg-group-sums {
+  margin-left: auto;
+}
+
+.fg-implicit > * {
+  background: var(--farbe-neutral-flaeche);
+}
+
+@container (max-width: 760px) {
+  /* Aktion zuerst, damit sie beim Überfliegen der Karten auffällt */
+  .fg-policy-table tr > :is(.fg-action, .fg-pos) {
+    order: -1;
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--abstand-2);
+  }
+
+  .fg-policy-table tr > .fg-pos {
+    order: 0;
+    grid-column: 1 / -1;
+  }
+
+  .fg-policy-table tr > .fg-pos:empty {
+    display: none;
+  }
+
+  .fg-policy-table .fg-action::before {
+    display: none;
+  }
+
+  .fg-policy-table tr.fg-group-row {
+    position: sticky;
+    top: var(--kopf-hoehe);
+    z-index: 1;
+    padding: 0;
+    border-radius: 8px;
+    background: var(--farbe-neutral-flaeche);
+  }
+
+  .fg-policy-table tr.fg-group-row > th {
+    position: static;
+  }
+
+  .fg-group-toggle .small {
+    flex-basis: calc(100% - 20px);
+    margin-left: 19px;
+  }
 }
 
 .fg-drawer {
@@ -23104,6 +23215,50 @@ textarea.field-control {
 
 .fg-drawer .fg-detail-body {
   flex: 1 0 auto;
+}
+
+.fg-policy-drawer {
+  width: min(600px, 100%);
+}
+
+.fg-policy-drawer .fg-comment {
+  margin: 0;
+}
+
+.fg-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: var(--abstand-3);
+  align-items: center;
+  padding: var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-neutral-flaeche);
+}
+
+.fg-facts {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0;
+}
+
+.fg-facts > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 8rem) minmax(0, 1fr);
+  gap: var(--abstand-3);
+}
+
+.fg-facts dt {
+  color: var(--farbe-text-mittel);
+}
+
+.fg-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fg-profile {
+  display: block;
 }
 
 .fg-drawer-steps {

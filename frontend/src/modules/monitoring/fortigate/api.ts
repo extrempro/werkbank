@@ -96,8 +96,25 @@ export interface FgPolicy {
 
 export type FgQueryKind = "" | "ip" | "port" | "id" | "text";
 
+/** Abschnitt aufeinanderfolgender Policies einer Sequence Group (Positionen am Gerät). */
+export interface FgSection {
+  /** leer: vor der ersten Gruppe */
+  name: string;
+  first: number;
+  last: number;
+}
+
+/** IPs, Ports oder Zahl der Mitglieder hinter den Namen, je Objekt eines Geräts. */
+export interface FgContents {
+  addresses: Record<string, string>;
+  services: Record<string, string>;
+}
+
 export interface FgPolicies {
   rows: FgPolicy[];
+  /** je Gerät alle Abschnitte, auch wenn die Suche nur einen Teil der Policies liefert */
+  sections: Record<string, FgSection[]>;
+  contents: Record<string, FgContents>;
   total: number;
   devices: string[];
   pairs: string[];
