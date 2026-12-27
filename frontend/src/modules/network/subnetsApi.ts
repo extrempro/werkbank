@@ -345,6 +345,7 @@ export interface NetArea {
   note: string;
   subnets: number;
   racks: number;
+  access_points: number;
   /** Rack-Geräte, auch nicht eingebaute */
   devices: number;
   grants: NetAreaGrant[];

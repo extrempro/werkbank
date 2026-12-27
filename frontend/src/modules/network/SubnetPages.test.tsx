@@ -512,6 +512,7 @@ describe("Bereiche", () => {
         subnets: 1,
         racks: 1,
         devices: 12,
+        access_points: 0,
         grants: [
           {
             kind: "person",

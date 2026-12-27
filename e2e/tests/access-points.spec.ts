@@ -1,0 +1,175 @@
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import { png } from "./bild";
+import {
+  confirmDialog,
+  expectControlsApart,
+  expectNoA11yViolations,
+  loginAs,
+  pickChoice,
+} from "./helpers";
+import { cleanUp, headers, ownRoom, post, type Named } from "./raeume";
+import { test } from "./shared";
+
+// Legt Racks und Access Points ohne Bereich an: Das geht nur, solange es keinen gibt
+test.use({ shared: "netz-bereiche" });
+
+const ALL = [
+  "Racks.Reader",
+  "Racks.Editor",
+  "Racks.Admin",
+  "Bestand.Reader",
+  "Bestand.Editor",
+];
+const API = "/api/racks/access-points";
+const tagOf = (testInfo: TestInfo) => testInfo.project.name;
+
+async function clearPoints(page: Page, tag: string) {
+  const { places } = (await (await page.request.get(API)).json()) as {
+    places: Named[];
+  };
+  for (const place of places.filter((entry) => entry.name.includes(tag))) {
+    await page.request.delete(`${API}/${place.id}`, { headers });
+  }
+}
+
+/** Etage mit Grundriss und einem Raum links oben */
+async function floorWithPlan(page: Page, tag: string): Promise<number> {
+  const floor = await ownRoom(page, tag, [`2.01 ${tag}`]);
+  const plan = await page.request.put(`/api/inventory/floors/${floor}/plan`, {
+    headers: { ...headers, "Content-Type": "image/png" },
+    data: png(200, 100),
+  });
+  expect(plan.ok()).toBe(true);
+  return floor;
+}
+
+test("Access Points: setzen, verschieben, tauschen, löschen", async ({
+  page,
+}, testInfo) => {
+  test.slow();
+  const tag = tagOf(testInfo);
+  await loginAs(page, ALL, "Rita Rack");
+  await clearPoints(page, tag);
+  await cleanUp(page, tag);
+  const floor = await floorWithPlan(page, tag);
+  await page.goto(`/bestand/standorte/etage/${floor}`);
+  const plan = page.getByRole("group", { name: "Grundriss Erdgeschoss" });
+  await expect(plan).toBeVisible();
+
+  // Setzen: Tippen im Raum öffnet das Fenster, auch auf dem Raum selbst
+  await page.getByRole("button", { name: "Access Point setzen" }).click();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  const box = (await plan.boundingBox())!;
+  await plan.click({ position: { x: box.width * 0.15, y: box.height * 0.3 } });
+  const form = page.getByRole("dialog", { name: "Access Point eintragen" });
+  await expect(form.getByText(`Raum 2.01 ${tag}`)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Von Hand" }).click();
+  await form.getByLabel("Seriennummer").fill(`BSP-1-${tag}`);
+  await form.getByLabel("Modell").fill("Modell A");
+  await form.getByLabel("Name", { exact: false }).last().fill(`AP-1 ${tag}`);
+  await form
+    .getByRole("button", { name: "Eintragen und nächsten setzen" })
+    .click();
+  await expect(form).toHaveCount(0);
+
+  // Der zweite kommt ohne Zeiger in die Mitte, also auf den Flur
+  await page.getByRole("button", { name: "In die Mitte setzen" }).click();
+  await expect(form.getByText("außerhalb der Räume")).toBeVisible();
+  await form.getByRole("button", { name: "Noch keins" }).click();
+  await form.getByLabel("Name", { exact: false }).last().fill(`AP-2 ${tag}`);
+  await form.getByRole("button", { name: "Eintragen", exact: true }).click();
+  const second = page.getByRole("region", { name: `AP-2 ${tag}` });
+  await expect(
+    second.getByText("An diesem Platz ist gerade kein Gerät."),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Verschieben mit den Pfeilen und durch Tippen
+  await second.getByRole("button", { name: "Verschieben" }).click();
+  const move = page.getByRole("region", { name: `AP-2 ${tag} verschieben` });
+  await move.getByRole("button", { name: "Nach links" }).click();
+  await expect(move.getByText("Jetzt: außerhalb der Räume")).toBeVisible();
+  await plan.click({ position: { x: box.width * 0.35, y: box.height * 0.3 } });
+  await expect(move.getByText(`Jetzt: Raum 2.01 ${tag}`)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await move.getByRole("button", { name: "Hier lassen" }).click();
+  await expect(second.getByText(`Raum 2.01 ${tag}`)).toBeVisible();
+
+  // Gerät vom anderen Platz holen
+  await second.getByRole("button", { name: "Gerät einsetzen" }).click();
+  const swap = page.getByRole("dialog", { name: /Gerät einsetzen/ });
+  await swap.getByRole("button", { name: "Von anderem Platz" }).click();
+  await pickChoice(swap, "Platz", `AP-1 ${tag}`);
+  await expect(
+    swap.getByText(`der Platz AP-1 ${tag} ist danach leer`),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await swap.getByRole("button", { name: "Einsetzen", exact: true }).click();
+  await expect(second.getByText(`BSP-1-${tag}`).first()).toBeVisible();
+
+  // Vergrößern: Die Etage passt danach nicht mehr in den Rahmen
+  await page.getByRole("button", { name: "Grundriss vergrößern" }).click();
+  await expect(
+    page.getByRole("region", { name: "Vergrößerter Grundriss" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Ganzen Grundriss zeigen" }).click();
+
+  // Suche findet die Seriennummer
+  await page.goto(`/suche?q=${encodeURIComponent(`BSP-1-${tag}`)}`);
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: new RegExp(`AP-2 ${tag}`) })
+    .first()
+    .click();
+  await expect(second).toBeVisible();
+
+  await second.getByRole("button", { name: "Platz löschen" }).click();
+  await confirmDialog(page, "Platz löschen");
+  await expect(second).toHaveCount(0);
+  await expect(
+    plan.getByRole("button", { name: new RegExp(`AP-2 ${tag}`) }),
+  ).toHaveCount(0);
+  await clearPoints(page, tag);
+});
+
+test("Access Points: andere Abteilung ohne Pflegerecht liest nur", async ({
+  page,
+}, testInfo) => {
+  const tag = tagOf(testInfo);
+  await loginAs(page, ALL, "Rita Rack");
+  await clearPoints(page, tag);
+  const floor = await floorWithPlan(page, tag);
+  await post(page, API, {
+    name: `AP-3 ${tag}`,
+    area_id: null,
+    port_id: null,
+    needs_poe: true,
+    note: "Nur für die IT",
+    floor_id: floor,
+    position: { x: 70, y: 60 },
+    device: { source: "hand", model: "Modell A", serial: `BSP-3-${tag}` },
+  });
+
+  await loginAs(page, ["Racks.Reader"], "Tom Technik");
+  await page.goto(`/bestand/standorte/etage/${floor}`);
+  await page.getByRole("button", { name: `Access Point AP-3 ${tag}` }).click();
+  const side = page.getByRole("region", { name: `AP-3 ${tag}` });
+  await expect(side.getByText("Nur zum Lesen")).toBeVisible();
+  await expect(side.getByText("Nur für die IT")).toHaveCount(0);
+  await expect(side.getByRole("button", { name: "Verschieben" })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("button", { name: "Access Point setzen" }),
+  ).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  await loginAs(page, ALL, "Rita Rack");
+  await clearPoints(page, tag);
+});

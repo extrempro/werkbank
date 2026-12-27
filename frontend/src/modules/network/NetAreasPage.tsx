@@ -38,6 +38,7 @@ interface Target extends ComboItem {
 
 const racks = (count: number) => (count === 1 ? "1 Rack" : `${count} Racks`);
 const devices = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
+const accessPoints = (count: number) => (count === 1 ? "1 Access Point" : `${count} Access Points`);
 
 /** Einträge ohne Bereich: Jede Zahl führt zur Liste, die nur sie zeigt. */
 function UnassignedLinks({ data, openRacks }: { data: NetAreasData; openRacks: boolean }) {
@@ -402,6 +403,7 @@ export function NetAreasPage({
                       {netze(entry.subnets)}
                       <div className="cell-sub">
                         {racks(entry.racks)}, {devices(entry.devices)}
+                        {entry.access_points > 0 && `, ${accessPoints(entry.access_points)}`}
                       </div>
                     </td>
                     <td data-label="Pflegen dürfen">

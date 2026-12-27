@@ -1,4 +1,4 @@
-"""Suche in „Racks & Kabel“: Racks, Rack-Geräte, Modelle, Strecken und Räume."""
+"""Suche in „Racks & Kabel“: Racks, Geräte, Modelle, Strecken, Räume und Access Points."""
 
 from sqlalchemy import case, cast, func, select
 from sqlalchemy.orm import aliased
@@ -13,6 +13,8 @@ from werkbank.modules.inventory.models import (
     InventorySection,
     InventorySite,
 )
+from werkbank.modules.monitoring.fortigate.models import FgDevice
+from werkbank.modules.racks.access_point_view import sees_new, sees_stock
 from werkbank.modules.racks.common import RACK_ROLES, he_text
 from werkbank.modules.racks.models import (
     KINDS,
@@ -23,6 +25,7 @@ from werkbank.modules.racks.models import (
     RackRun,
     RackStack,
 )
+from werkbank.modules.racks.plan_models import MISSING, PlanDevice, PlanPlace
 from werkbank.modules.racks.plans import NO_NUMBER, tree_room
 
 MODULE = "Racks & Kabel"
@@ -32,8 +35,77 @@ def racks_search(ctx: SearchContext) -> list[SearchHit]:
     """Nur mit einer Rolle für Racks. Verknüpfte Hardware sucht der IT-Bestand mit seinen Rechten,
     IP-Adressen das Netz."""
     if not ctx.user.has_any_role(*RACK_ROLES):
-        return []
-    return [*_racks(ctx), *_devices(ctx), *_models(ctx), *_runs(ctx), *_rooms(ctx)]
+        # Access Points sieht auch, wer Standorte über den IT-Bestand liest
+        return _access_points(ctx) if sees_stock(ctx.user) else []
+    return [
+        *_racks(ctx),
+        *_devices(ctx),
+        *_models(ctx),
+        *_runs(ctx),
+        *_rooms(ctx),
+        *_access_points(ctx),
+    ]
+
+
+def _access_points(ctx: SearchContext) -> list[SearchHit]:
+    """Plätze auf dem Grundriss und, nur für die IT, neue Geräte aus der FortiGate."""
+    columns = [
+        PlanPlace.name,
+        PlanDevice.name,
+        PlanDevice.model,
+        PlanDevice.serial,
+        InventoryFloor.name,
+        InventorySite.name,
+    ]
+    if sees_stock(ctx.user):
+        columns.append(PlanPlace.note)
+    rows = ctx.db.execute(
+        select(PlanPlace, PlanDevice, InventoryFloor.name, InventorySite.name)
+        .join(InventoryFloor, InventoryFloor.id == PlanPlace.floor_id)
+        .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
+        .join(InventorySite, InventorySite.id == InventorySection.site_id)
+        .outerjoin(PlanDevice, PlanDevice.id == PlanPlace.device_id)
+        .where(ctx.where(*columns))
+        .order_by(ctx.order(PlanPlace.name), func.lower(PlanPlace.name), PlanPlace.id)
+        .limit(FETCH_PER_KIND)
+    ).all()
+    hits = [
+        SearchHit(
+            module=MODULE,
+            kind="Access Point",
+            title=place.name,
+            subtitle=" · ".join(
+                part for part in (site, floor, device.model if device else "ohne Gerät") if part
+            ),
+            link=f"/bestand/standorte/etage/{place.floor_id}?ap={place.id}",
+        )
+        for place, device, floor, site in rows
+    ]
+    if not sees_new(ctx.user):
+        return hits
+    drawn = select(PlanPlace.device_id).where(PlanPlace.device_id.is_not(None))
+    fresh = ctx.db.scalars(
+        select(PlanDevice)
+        .join(FgDevice, FgDevice.id == PlanDevice.fortigate_id)
+        .where(
+            FgDevice.enabled.is_(True),
+            PlanDevice.id.not_in(drawn),
+            PlanDevice.state != MISSING,
+            ctx.where(PlanDevice.name, PlanDevice.model, PlanDevice.serial),
+        )
+        .order_by(ctx.order(PlanDevice.name), func.lower(PlanDevice.name), PlanDevice.id)
+        .limit(FETCH_PER_KIND)
+    ).all()
+    return hits + [
+        SearchHit(
+            module=MODULE,
+            kind="Access Point",
+            title=device.name or device.serial,
+            subtitle=f"{device.model} · noch nicht eingezeichnet",
+            link="/bestand/standorte",
+        )
+        for device in fresh
+    ]
 
 
 def _racks(ctx: SearchContext) -> list[SearchHit]:
