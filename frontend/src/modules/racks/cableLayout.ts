@@ -17,7 +17,7 @@ const LANE = 48;
 const BUS = 58;
 const HEAD = BUS + 28;
 const FOOT = 14;
-const EXIT = 170;
+const EXIT = 184;
 const DIVIDER = 40;
 /** Platz für den Gerätenamen links auf der Blende */
 export const NAME = 112;
@@ -165,6 +165,8 @@ export interface Divider {
 }
 
 export interface Plan {
+  /** Seite, von der man auf die Racks schaut */
+  side: Side;
   width: number;
   height: number;
   racks: PlacedRack[];
@@ -269,6 +271,7 @@ export function planOf(
   column = 0,
 ): Plan {
   const plan: Plan = {
+    side,
     width: 0,
     height: 0,
     racks: [],
@@ -321,6 +324,8 @@ export function planOf(
       top += height;
     }
   });
+  // Verdeckte zuerst: Davor sitzende Geräte liegen in der Zeichnung darüber
+  plan.devices.sort((one, two) => Number(one.visible) - Number(two.visible));
   for (const divider of plan.dividers) {
     divider.length = below ? RACK_WIDTH : plan.height;
   }

@@ -120,6 +120,7 @@ export interface Mounted {
   name: string;
   kind: string;
   kind_text: string;
+  model: string;
   /** unterste Höheneinheit, in halben Schritten */
   unit: number;
   units: number;

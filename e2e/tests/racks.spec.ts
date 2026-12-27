@@ -785,11 +785,22 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
     cables.getByText(new RegExp(`bis switch1-${tag}`)),
   ).toBeVisible();
   await expect(
-    drawing.getByText(new RegExp(`Rack R1 ${tag}`)),
+    drawing.getByText(new RegExp(`R1 ${tag}`)).last(),
   ).toBeInViewport();
   await expect(drawing.locator("[data-weg]")).toHaveCount(3);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
+  // Herauszoomen, bis alles zu sehen ist; kleiner geht es dann nicht mehr
+  const all = page.getByRole("button", { name: "Alles zeigen" });
+  if (await all.isEnabled()) {
+    await all.click();
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.getByRole("button", { name: "Verkleinern" }),
+    ).toBeDisabled();
+    await expectNoA11yViolations(page);
+    await all.click();
+  }
   await page.keyboard.press("Escape");
   await expect(drawing.locator("[data-weg]")).toHaveCount(0);
   if (testInfo.project.name === "desktop") {
@@ -801,6 +812,22 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
     await expect(drawing.locator("[data-weg]")).not.toHaveCount(0);
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page).toHaveURL(/anschluss=\d+/);
+    // Vergrößert lässt sich die Zeichnung mit der rechten Maustaste verschieben
+    const frame = page.getByRole("region", {
+      name: "Zeichnung der Racks mit Kabeln",
+    });
+    for (let step = 0; step < 4; step += 1) {
+      await page.getByRole("button", { name: "Vergrößern" }).click();
+    }
+    const area = (await frame.boundingBox())!;
+    const before = await frame.evaluate((box) => box.scrollLeft);
+    await page.mouse.move(area.x + 100, area.y + 200);
+    await page.mouse.down({ button: "right" });
+    await page.mouse.move(area.x + 40, area.y + 200, { steps: 3 });
+    await page.mouse.up({ button: "right" });
+    expect(await frame.evaluate((box) => box.scrollLeft)).toBeGreaterThan(
+      before,
+    );
   }
   await page.goto(`/bestand/racks/geraete/${devices.switch0}`);
   await page

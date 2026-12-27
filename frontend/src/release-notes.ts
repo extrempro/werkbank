@@ -40,6 +40,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.377.0",
+    date: "2026-12-27",
+    summary: "Im Serverraum siehst du jetzt alle Racks mit ihren Kabeln auf einen Blick.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Öffne einen Raum unter „Racks“ und wähl bei „Darstellung“ den Knopf „Kabel“. Die Racks stehen nebeneinander, jede Kabelart hat ihre Farbe.",
+          "Klick auf einen Anschluss oder ein Kabel, und nur dieser Weg leuchtet, auch durch Patchfelder. Klick auf ein Gerät zeigt alle seine Kabel.",
+          "Führt der Weg in einen anderen Raum, steht hinter einer gestrichelten Linie das Rack dort, am Handy darunter.",
+          "Daneben steht derselbe Weg als Liste. Dort verbindest und trennst du auch.",
+          "„Alles zeigen“ verkleinert die Zeichnung, bis der ganze Raum zu sehen ist. Mit gedrückter Maustaste verschiebst du sie, auch mit der rechten.",
+        ],
+        images: [
+          {
+            file: "0.377.0-kabel-weg.webp",
+            alt: "Racks eines Serverraums nebeneinander, ein Weg vom Switch über zwei Patchfelder leuchtet bis zum Rack im Etagenverteiler, daneben der Weg als Liste",
+            caption: "Der Weg eines Anschlusses bis in den Etagenverteiler",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.374.0",
     date: "2026-12-27",
     summary: "Geräte im Rack bekommen eine Rolle, zum Beispiel Core-Switch oder Backup-Server.",

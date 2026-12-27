@@ -4,11 +4,14 @@ import {
   NAME,
   pathOf,
   UNIT,
+  type PlacedDevice,
+  type PlacedPort,
   type Plan,
   type Point,
   type Trace,
   type Wire,
 } from "./cableLayout";
+import { bodyOf, faceShapes } from "./deviceFace";
 import { roomLabel } from "./parts";
 
 /** Arten mit eigener Farbe; alle eigenen Arten teilen sich eine */
@@ -18,92 +21,276 @@ export const artOf = (kind: string) =>
 const cut = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length - 1)}…` : text;
 
+/** Schriftgröße der Gerätenamen auf der Blende und die kleinste, die noch lesbar ist (Pixel) */
+const NAME_SIZE = 14;
+const READABLE = 7.9;
+const PLATE = NAME - 12;
+/** Ab diesem Maßstab sind die Namen auf den Blenden zu klein, dann stehen größere darüber */
+export const isSmall = (scale: number) => NAME_SIZE * scale < READABLE;
+/** Schriftgröße für `pixels` am Bildschirm, höchstens `max` in der Zeichnung; 0: zu klein */
+const sizeFor = (pixels: number, max: number, scale: number) => {
+  const size = Math.min(pixels / scale, max);
+  return size * scale >= READABLE ? size : 0;
+};
+
+/** Belegt: Farbe der Art mit hellem Kern. Frei: dunkel. */
+function Port({ spot, chosen }: { spot: PlacedPort; chosen: boolean }) {
+  const w = Math.max(spot.w - 1, 1);
+  const { h } = spot;
+  const round = spot.port.kind === "lwl" ? Math.min(w, h) / 2 : 1.2;
+  return (
+    <g>
+      <rect
+        className="cable-port"
+        data-art={artOf(spot.port.kind)}
+        data-belegt={spot.port.cable_id !== null || undefined}
+        x={spot.x - w / 2}
+        y={spot.y - h / 2}
+        width={w}
+        height={h}
+        rx={round}
+      />
+      <rect
+        className="cable-port-core"
+        data-belegt={spot.port.cable_id !== null || undefined}
+        x={spot.x - w / 4}
+        y={spot.y - h / 4}
+        width={w / 2}
+        height={h / 2}
+        rx={0.6}
+      />
+      {chosen && (
+        <rect
+          className="cable-frame"
+          x={spot.x - w / 2 - 1}
+          y={spot.y - h / 2 - 1}
+          width={w + 2}
+          height={h + 2}
+        />
+      )}
+    </g>
+  );
+}
+
+function Device({
+  spot,
+  ports,
+  quiet,
+  selected,
+  port,
+  front,
+}: {
+  spot: PlacedDevice;
+  ports: readonly PlacedPort[];
+  quiet: boolean;
+  selected: boolean;
+  port: number | null;
+  /** Zu sehen ist die Vorderseite des Geräts */
+  front: boolean;
+}) {
+  const { device, x, y, h, visible } = spot;
+  const size = Math.min(NAME_SIZE, h * 0.65);
+  // Eine Schrift dieser Größe ist im Mittel gut halb so breit wie hoch; Längeres wird gestaucht
+  const name = cut(device.name, visible ? Math.floor((PLATE * 1.25) / (size * 0.55)) : 32);
+  const wide = name.length * size * 0.58 > PLATE - 8;
+  return (
+    <g data-leise={quiet || undefined}>
+      <rect
+        className="cable-device"
+        data-verdeckt={!visible || undefined}
+        x={x}
+        y={y + 0.8}
+        width={DEVICE_WIDTH}
+        height={h - 1.6}
+        rx={1.8}
+        fill={visible ? bodyOf(device.kind) : "none"}
+      />
+      {visible && (
+        <>
+          <g transform={`translate(${x} ${y})`}>
+            {faceShapes(device, {
+              width: DEVICE_WIDTH,
+              height: h,
+              unit: UNIT,
+              front,
+              free: ports.length === 0,
+            }).map((shape, index) =>
+              shape.form === "rect" ? (
+                <rect
+                  key={index}
+                  x={shape.x}
+                  y={shape.y}
+                  width={shape.w}
+                  height={shape.h}
+                  rx={shape.r}
+                  fill={shape.fill}
+                />
+              ) : (
+                <circle key={index} cx={shape.x} cy={shape.y} r={shape.r} fill={shape.fill} />
+              ),
+            )}
+          </g>
+          {ports.map((entry) => (
+            <Port key={entry.port.id} spot={entry} chosen={entry.port.id === port} />
+          ))}
+          <rect
+            className="cable-plate"
+            x={x + 9}
+            y={y + h / 2 - Math.min(20, h - 3) / 2}
+            width={PLATE}
+            height={Math.min(20, h - 3)}
+            rx={2}
+          />
+        </>
+      )}
+      <text
+        className="cable-device-name"
+        data-verdeckt={!visible || undefined}
+        x={visible ? x + 9 + PLATE / 2 : x + 10}
+        y={y + h / 2}
+        fontSize={size}
+        textLength={visible && wide ? PLATE - 8 : undefined}
+        lengthAdjust="spacingAndGlyphs"
+      >
+        {name}
+      </text>
+      {selected && (
+        <rect
+          className="cable-frame"
+          x={x - 1.7}
+          y={y - 1}
+          width={DEVICE_WIDTH + 3.4}
+          height={h + 2}
+          rx={3}
+        />
+      )}
+    </g>
+  );
+}
+
 /** Racks, Geräte und Anschlüsse. Eigene Ebene, damit das Darüberfahren sie nicht neu zeichnet. */
 export const Devices = memo(function Devices({
   plan,
-  trace,
+  near,
   selected,
   port,
 }: {
   plan: Plan;
-  /** gewählter Weg; was nicht dazugehört, tritt zurück */
-  trace: Trace | null;
+  /** Geräte am gewählten Weg; alle anderen treten zurück */
+  near: ReadonlySet<number> | null;
   selected: number | null;
   port: number | null;
 }) {
-  const near = new Set(
-    trace ? [...trace.ports].map((id) => plan.ports.get(id)?.device.id) : [],
-  ).add(selected ?? undefined);
+  const ports = new Map<number, PlacedPort[]>();
+  for (const spot of plan.ports.values()) {
+    if (spot.visible) {
+      ports.set(spot.device.id, [...(ports.get(spot.device.id) ?? []), spot]);
+    }
+  }
   return (
     <g>
       {plan.racks.map(({ rack, x, y, low, high }) => (
         <g key={rack.id}>
-          <text className="cable-rack-name" x={x - 26} y={y - 10}>
-            {cut(`Rack ${rack.name}`, 34)}
-            {high - low + 1 < rack.units && " (Ausschnitt)"}
+          <text className="cable-rack-name" x={x - 26} y={y - 11}>
+            {cut(`Rack ${rack.name}`, 24)}
+          </text>
+          <text className="cable-rack-note" x={x + DEVICE_WIDTH + 4} y={y - 11}>
+            {high - low + 1 < rack.units
+              ? "Ausschnitt"
+              : cut(rack.note, Math.max(0, 34 - rack.name.length))}
           </text>
           <rect
             className="cable-rack"
             x={x - 28}
-            y={y - 4}
+            y={y - 6}
             width={DEVICE_WIDTH + 34}
-            height={(high - low + 1) * UNIT + 8}
-            rx={6}
+            height={(high - low + 1) * UNIT + 12}
+            rx={5}
           />
           {Array.from({ length: high - low + 1 }, (_, index) => (
-            <text
-              key={index}
-              className="cable-unit"
-              x={x - 6}
-              y={y + (high - low - index + 0.5) * UNIT + 4}
-            >
-              {low + index}
-            </text>
+            <g key={index}>
+              <text className="cable-unit" x={x - 14} y={y + (high - low - index + 0.5) * UNIT}>
+                {low + index}
+              </text>
+              <line
+                className="cable-unit-line"
+                x1={x}
+                x2={x + DEVICE_WIDTH}
+                y1={y + (high - low - index) * UNIT}
+                y2={y + (high - low - index) * UNIT}
+              />
+            </g>
           ))}
         </g>
       ))}
-      {plan.devices.map(({ device, x, y, h, visible }) => (
-        <g
-          key={device.id}
-          data-leise={(trace !== null && !near.has(device.id)) || undefined}
-          data-verdeckt={!visible || undefined}
-        >
-          <rect
-            className="cable-device"
-            data-passiv={device.kind === "patchfeld" || device.kind === "leiste" || undefined}
-            data-gewaehlt={device.id === selected || undefined}
-            x={x}
-            y={y + 1}
-            width={DEVICE_WIDTH}
-            height={h - 2}
-            rx={3}
-          />
-          <text className="cable-device-name" x={x + 6} y={y + h / 2 + 4}>
-            {cut(device.name, visible ? Math.floor(NAME / 7) : 40)}
-          </text>
-        </g>
+      {plan.devices.map((spot) => (
+        <Device
+          key={spot.device.id}
+          spot={spot}
+          ports={ports.get(spot.device.id) ?? []}
+          quiet={near !== null && !near.has(spot.device.id)}
+          selected={spot.device.id === selected}
+          port={port}
+          front={spot.device.side === plan.side}
+        />
       ))}
-      {[...plan.ports.values()].map(
-        (spot) =>
-          spot.visible && (
-            <rect
-              key={spot.port.id}
-              className="cable-port"
-              data-art={artOf(spot.port.kind)}
-              data-belegt={spot.port.cable_id !== null || undefined}
-              data-gewaehlt={spot.port.id === port || undefined}
-              data-leise={(trace !== null && !near.has(spot.device.id)) || undefined}
-              x={spot.x - Math.max(spot.w - 1.5, 1) / 2}
-              y={spot.y - spot.h / 2}
-              width={Math.max(spot.w - 1.5, 1)}
-              height={spot.h}
-              rx={spot.port.kind === "lwl" ? spot.h / 2 : 1.5}
-            />
-          ),
-      )}
     </g>
   );
 });
+
+/** Weit herausgezoomt: Namen größer als auf der Blende; was unlesbar würde, fällt weg. */
+export function Names({
+  plan,
+  near,
+  scale,
+}: {
+  plan: Plan;
+  near: ReadonlySet<number> | null;
+  scale: number;
+}) {
+  if (!isSmall(scale)) {
+    return null;
+  }
+  const rackSize = sizeFor(11, 40, scale);
+  const size = sizeFor(9.5, UNIT + 2, scale);
+  return (
+    <g className="cable-names">
+      {rackSize > 0 &&
+        plan.racks.map(({ rack, x, y }) => (
+          <text
+            key={rack.id}
+            className="cable-names-rack"
+            x={x - 26}
+            y={y - 11}
+            fontSize={rackSize}
+          >
+            {cut(rack.name, Math.floor((DEVICE_WIDTH + 34) / (rackSize * 0.6)))}
+          </text>
+        ))}
+      {size > 0 &&
+        plan.devices.map(({ device, x, y, h, visible }) => {
+          const name = cut(device.name, Math.floor((DEVICE_WIDTH - 20) / (size * 0.6)));
+          return (
+            visible && (
+              <g key={device.id} data-leise={(near !== null && !near.has(device.id)) || undefined}>
+                <rect
+                  className="cable-plate"
+                  x={x + 5}
+                  y={y + h / 2 - size * 0.46}
+                  width={name.length * size * 0.6 + 8}
+                  height={size * 0.92}
+                  rx={2}
+                />
+                <text className="cable-names-device" x={x + 9} y={y + h / 2} fontSize={size}>
+                  {name}
+                </text>
+              </g>
+            )
+          );
+        })}
+    </g>
+  );
+}
 
 const hidden = (wire: Wire, plan: Plan) =>
   [wire.a, wire.b].some((id) => plan.ports.get(id)?.visible === false);
@@ -152,58 +339,95 @@ export function BrightWires({
       {shown.map((wire) => {
         const d = pathOf(routes.get(wire.key) ?? []);
         return (
-          <g key={wire.key} data-weg={wire.key}>
+          <g key={wire.key} data-weg={wire.key} data-art={artOf(wire.kind)}>
             <path className="cable-halo" d={d} />
-            <path
-              data-art={artOf(wire.kind)}
-              data-strecke={wire.cable === null || undefined}
-              data-verdeckt={hidden(wire, plan) || undefined}
-              d={d}
-            />
+            <path data-verdeckt={hidden(wire, plan) || undefined} d={d} />
+            {[wire.a, wire.b].map((id) => {
+              const spot = plan.ports.get(id);
+              return (
+                spot && (
+                  <circle
+                    key={id}
+                    data-verdeckt={!spot.visible || undefined}
+                    cx={spot.x}
+                    cy={spot.y}
+                    r={spot.visible ? 4.9 : 3.8}
+                  />
+                )
+              );
+            })}
           </g>
-        );
-      })}
-      {[...trace.ports].map((id) => {
-        const spot = plan.ports.get(id);
-        return (
-          spot && (
-            <circle
-              key={id}
-              data-verdeckt={!spot.visible || undefined}
-              cx={spot.x}
-              cy={spot.y}
-              r={4.5}
-            />
-          )
         );
       })}
     </g>
   );
 }
 
+/** Blaues Schild mit Pfeil; mit `room` führt ein Klick in den Raum */
+function Sign({
+  room,
+  text,
+  x,
+  y,
+  size,
+  width,
+}: {
+  room: number | null;
+  text: string;
+  x: number;
+  /** Mitte */
+  y: number;
+  size: number;
+  width: number;
+}) {
+  const height = Math.max(27, size * 1.25);
+  const arrow = size * 0.36;
+  return (
+    <g className="cable-sign" data-raum={room ?? undefined}>
+      <rect x={x} y={y - height / 2} width={width} height={height} rx={4.6} />
+      <path
+        d={`M${x + 8} ${y}h${arrow * 2.2}m${-arrow} ${-arrow}l${arrow} ${arrow}l${-arrow} ${arrow}`}
+      />
+      <text x={x + 14 + arrow * 2.2} y={y} fontSize={size}>
+        {text}
+      </text>
+    </g>
+  );
+}
+
 /** Schilder zu anderen Räumen und Trenner vor den Zielen eines Wegs */
-export function Rooms({ plan }: { plan: Plan }) {
+export function Rooms({ plan, scale }: { plan: Plan; scale: number }) {
+  const exitSize = Math.max(13, Math.min(10 / scale, 24));
+  const size = Math.max(13, Math.min(10 / scale, 32));
   return (
     <g>
       {plan.exits.map((exit) => (
-        <g key={exit.id ?? 0} className="cable-exit" data-raum={exit.id ?? undefined}>
-          <rect x={exit.x} y={exit.y - 12} width={160} height={24} rx={5} />
-          <text x={exit.x + 10} y={exit.y + 4}>
-            nach {cut(exit.name, 16)}
-          </text>
-        </g>
+        <Sign
+          key={exit.id ?? 0}
+          room={exit.id}
+          text={cut(exit.name, Math.floor(130 / (exitSize * 0.58)))}
+          x={exit.x}
+          y={exit.y}
+          size={exitSize}
+          width={170}
+        />
       ))}
       {plan.dividers.map(({ room, x, y, below, length }) => (
         <g key={room.id} className="cable-divider">
           <line
             x1={below ? x : x + 14}
-            y1={below ? y + 8 : 0}
+            y1={below ? y + 6 : 0}
             x2={below ? x + length : x + 14}
-            y2={below ? y + 8 : length}
+            y2={below ? y + 6 : length}
           />
-          <text x={below ? x + 4 : x + 24} y={below ? y + 28 : 14}>
-            {cut(roomLabel(room), 44)}
-          </text>
+          <Sign
+            room={room.id}
+            text={cut(roomLabel(room), 30)}
+            x={below ? x + 6 : x + 24}
+            y={below ? y + 32 : 20}
+            size={size}
+            width={Math.min(30, roomLabel(room).length) * size * 0.58 + size + 24}
+          />
         </g>
       ))}
     </g>

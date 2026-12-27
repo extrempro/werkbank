@@ -105,6 +105,8 @@ describe("Kabel im Raum", () => {
     expect(plan.ports.get(11)?.visible).toBe(true);
     expect(plan.ports.get(31)?.visible).toBe(false);
     expect(planOf([here], wires, "hinten", false).ports.get(31)?.visible).toBe(true);
+    // Verdeckte zuerst, damit davor sitzende Geräte darüber liegen
+    expect(plan.devices.map((spot) => spot.device.id)).toEqual([3, 1, 2]);
     expect(plan.exits).toMatchObject([{ id: 6, name: "1.02" }]);
   });
 
@@ -112,7 +114,7 @@ describe("Kabel im Raum", () => {
     const plan = planOf([here], wires, "vorn", false);
     const spot = plan.ports.get(11);
     expect(portAt(plan, [spot?.x ?? 0, spot?.y ?? 0])?.port.id).toBe(11);
-    const first = plan.devices[0];
+    const first = plan.devices.find((entry) => entry.device.id === 1);
     expect(deviceAt(plan, [(first?.x ?? 0) + 5, (first?.y ?? 0) + 5])?.device.id).toBe(1);
     expect(portAt(plan, [0, 0])).toBeNull();
     expect(deviceAt(plan, [0, 0])).toBeNull();

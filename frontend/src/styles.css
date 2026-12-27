@@ -29780,26 +29780,31 @@ button.net-tile:hover {
 }
 
 .cable-tools,
-.cable-stage {
+.cable-view {
   --kabel-kupfer: #2f7de1;
-  --kabel-lwl: #0e9a9a;
+  --kabel-lwl: #0fa3a3;
   --kabel-strom: #d0435a;
   --kabel-eigene: #8f5bd6;
 }
 
-:is(.cable-stage, .cable-tools) [data-art="kupfer"] {
+/* Eigene Arten stehen im Weg mit ihrem Namen, daher zuerst die Vorgabe */
+.cable-side .way-via {
+  --kabel: var(--kabel-eigene);
+}
+
+:is(.cable-view, .cable-tools) [data-art="kupfer"] {
   --kabel: var(--kabel-kupfer);
 }
 
-:is(.cable-stage, .cable-tools) [data-art="lwl"] {
+:is(.cable-view, .cable-tools) [data-art="lwl"] {
   --kabel: var(--kabel-lwl);
 }
 
-:is(.cable-stage, .cable-tools) [data-art="strom"] {
+:is(.cable-view, .cable-tools) [data-art="strom"] {
   --kabel: var(--kabel-strom);
 }
 
-:is(.cable-stage, .cable-tools) [data-art="eigene"] {
+:is(.cable-view, .cable-tools) [data-art="eigene"] {
   --kabel: var(--kabel-eigene);
 }
 
@@ -29819,40 +29824,56 @@ button.net-tile:hover {
   content: "";
 }
 
+/* Zeichnung und Seitenleiste nebeneinander, beide gleich hoch; ist es eng, untereinander */
 .cable-view {
+  --kabel-hoehe: max(460px, calc(100vh - 200px));
+
   display: grid;
-  gap: var(--abstand-3);
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 340px;
   margin-bottom: var(--abstand-4);
-  padding: var(--abstand-4);
-  scroll-margin-top: calc(var(--kopf-hoehe, 0px) + var(--abstand-3));
-}
-
-/* Feste Mindesthöhe: Die Zeichnung soll beim Wählen nicht unter dem Zeiger wegrutschen */
-.cable-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--abstand-2) var(--abstand-3);
-  min-height: 48px;
-}
-
-.cable-summary p {
-  flex: 1 1 280px;
-  margin: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
 .cable-stage {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  height: var(--kabel-hoehe);
+  min-width: 0;
+  scroll-margin-top: calc(var(--kopf-hoehe, 0px) + var(--abstand-3));
+}
+
+.cable-side {
+  height: var(--kabel-hoehe);
+  overflow: auto;
+  padding: var(--abstand-4);
+  border-left: 1px solid var(--farbe-rand);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1240px) {
+  .cable-view {
+    --kabel-hoehe: 68vh;
+
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cable-side {
+    height: auto;
+    border-top: 1px solid var(--farbe-rand);
+    border-left: 0;
+  }
 }
 
 .cable-scroll {
-  max-height: max(420px, calc(100vh - 220px));
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  border: 1px solid var(--farbe-rand);
-  border-radius: 10px;
   background: var(--farbe-grund);
+  scrollbar-gutter: stable;
+  touch-action: pan-x pan-y;
 }
 
 .cable-scroll svg {
@@ -29860,79 +29881,156 @@ button.net-tile:hover {
   max-width: none;
   height: auto;
   margin: 0 auto;
-  touch-action: manipulation;
   user-select: none;
 }
 
-.cable-scroll svg[data-zeigt] {
+.cable-scroll[data-zieht] svg {
+  cursor: grabbing;
+}
+
+.cable-scroll:not([data-zieht]) svg[data-zeigt] {
   cursor: pointer;
 }
 
+.cable-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2) var(--abstand-4);
+  padding: var(--abstand-2) var(--abstand-3);
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.cable-foot p {
+  margin: 0;
+}
+
+.cable-foot .actions {
+  flex: none;
+  margin: 0;
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 760px) {
+  .cable-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .cable-foot .actions {
+    justify-content: end;
+  }
+}
+
+/* Racks und Geräte sehen hell und dunkel gleich aus: Es sind gezeichnete Gegenstände */
 .cable-rack {
-  fill: var(--farbe-flaeche);
-  stroke: var(--farbe-rand-kontrast);
-  stroke-width: 1.5;
+  fill: #14213d;
 }
 
-.cable-scroll text {
+.cable-unit-line {
+  stroke: #2c3c60;
+  stroke-width: 0.6;
+}
+
+.cable-unit {
+  fill: #c3cbda;
+  font-size: 10px;
+  dominant-baseline: central;
+  text-anchor: middle;
+}
+
+.cable-rack-name {
   fill: var(--farbe-text);
-  font-family: inherit;
-  font-size: 11px;
-}
-
-.cable-scroll .cable-rack-name {
-  font-size: 13px;
+  font-size: 17px;
   font-weight: 700;
 }
 
-.cable-scroll .cable-unit {
+.cable-rack-note {
   fill: var(--farbe-text-leise);
-  font-size: 9px;
+  font-size: 13px;
   text-anchor: end;
 }
 
-.cable-device {
-  fill: var(--farbe-neutral-flaeche);
-  stroke: var(--farbe-rand-kontrast);
+.cable-device[data-verdeckt] {
+  stroke: #7c8aa6;
+  stroke-dasharray: 5 4;
 }
 
-.cable-device[data-passiv] {
-  fill: var(--farbe-flaeche);
+.cable-plate {
+  fill: #fff;
 }
 
-.cable-device[data-gewaehlt] {
-  fill: var(--farbe-auswahl);
-  stroke: var(--farbe-primaer);
-  stroke-width: 2;
+.cable-device-name {
+  fill: #14171c;
+  font-weight: 600;
+  dominant-baseline: central;
+  text-anchor: middle;
 }
 
-.cable-scroll [data-verdeckt] > .cable-device {
-  fill: none;
-  stroke-dasharray: 4 3;
+.cable-device-name[data-verdeckt] {
+  fill: #c3cbda;
+  font-weight: 400;
+  text-anchor: start;
 }
 
-.cable-scroll [data-leise] > .cable-device,
-.cable-scroll [data-leise] > .cable-device-name,
-.cable-port[data-leise] {
-  opacity: 0.4;
+.cable-scroll [data-leise] {
+  opacity: 0.3;
 }
 
 .cable-port {
-  fill: var(--farbe-flaeche);
-  stroke: var(--farbe-rand-kontrast);
-  stroke-width: 0.8;
+  fill: #10141a;
 }
 
 .cable-port[data-belegt] {
   fill: var(--kabel);
-  stroke: var(--kabel);
 }
 
-.cable-port[data-gewaehlt] {
-  stroke: var(--farbe-text);
-  stroke-width: 2;
+.cable-port-core {
+  fill: #59626f;
 }
 
+.cable-port-core[data-belegt] {
+  fill: #fff;
+}
+
+.cable-frame {
+  fill: none;
+  stroke: #f2a33a;
+  stroke-width: 3;
+}
+
+.cable-names {
+  pointer-events: none;
+}
+
+.cable-names-rack {
+  fill: var(--farbe-text);
+  stroke: var(--farbe-grund);
+  stroke-linejoin: round;
+  stroke-width: 7;
+  font-weight: 700;
+  paint-order: stroke;
+}
+
+.cable-names-device {
+  fill: #14171c;
+  font-weight: 600;
+  dominant-baseline: central;
+}
+
+.cable-scroll
+  svg[data-klein]
+  :is(
+    .cable-device-name,
+    .cable-rack-name,
+    .cable-rack-note,
+    .cable-unit,
+    .cable-plate:not(.cable-names *)
+  ) {
+  display: none;
+}
+
+/* Strichstärken in der Zeichnung; am Bildschirm werden sie nie dünner als der zweite Wert */
 .cable-pale path,
 .cable-bright path {
   fill: none;
@@ -29942,75 +30040,79 @@ button.net-tile:hover {
 }
 
 .cable-pale path {
-  opacity: 0.45;
-  stroke-width: 1.6;
+  stroke-width: max(2px, calc(0.8px / var(--massstab)));
 }
 
-.cable-pale[data-leise] path {
-  opacity: 0.12;
+.cable-pale {
+  opacity: 0.42;
 }
 
-.cable-pale path[data-verdeckt],
-.cable-bright path[data-verdeckt] {
-  stroke-dasharray: 5 5;
+.cable-scroll .cable-pale[data-leise] {
+  opacity: 0.1;
+}
+
+.cable-pale path[data-verdeckt] {
+  stroke-dasharray: 5 4;
 }
 
 .cable-bright path {
-  stroke-width: 3.5;
+  stroke-width: max(5.2px, calc(2.6px / var(--massstab)));
 }
 
-.cable-bright path[data-strecke] {
-  stroke-width: 5;
+.cable-bright path[data-verdeckt] {
+  stroke-dasharray: 9 7;
 }
 
 .cable-bright .cable-halo {
-  stroke: var(--farbe-akzent);
-  stroke-width: 9;
-  opacity: 0.55;
+  stroke: var(--farbe-flaeche);
+  stroke-width: max(9.3px, calc(4.6px / var(--massstab)));
 }
 
 .cable-bright circle {
-  fill: var(--farbe-akzent);
-  stroke: var(--farbe-text);
-  stroke-width: 1.5;
+  fill: #f2a33a;
+  stroke: #14213d;
+  stroke-width: 1.7;
 }
 
 .cable-bright circle[data-verdeckt] {
-  fill: var(--farbe-flaeche);
-  stroke-dasharray: 2 2;
+  fill: #fff;
+  stroke: var(--kabel);
 }
 
-.cable-exit rect {
-  fill: var(--farbe-flaeche);
-  stroke: var(--farbe-rand-kontrast);
+.cable-sign rect {
+  fill: #4f5765;
 }
 
-.cable-exit[data-raum],
-.cable-divider text {
-  cursor: pointer;
-}
-
-.cable-divider line {
-  stroke: var(--farbe-text-mittel);
-  stroke-dasharray: 10 6;
+.cable-sign path {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   stroke-width: 2;
 }
 
-.cable-scroll .cable-divider text {
-  fill: var(--farbe-link);
-  font-size: 14px;
+.cable-sign text {
+  fill: #fff;
   font-weight: 700;
-  text-decoration: underline;
+  dominant-baseline: central;
 }
 
-/* Am Handy unter der Zeichnung, sonst verdecken die Knöpfe das Ziel-Rack */
-@media (max-width: 760px) {
-  .cable-stage .plan-zoom {
-    position: static;
-    grid-auto-flow: column;
-    justify-content: end;
-    margin-top: var(--abstand-3);
-  }
+.cable-sign[data-raum] {
+  cursor: pointer;
+}
+
+.cable-sign[data-raum] rect {
+  fill: #1f57c3;
+}
+
+.cable-sign[data-raum]:hover rect {
+  fill: #163f8f;
+}
+
+.cable-divider line {
+  stroke: var(--farbe-text-leise);
+  stroke-dasharray: 13 8;
+  stroke-width: 2.3;
 }
 
 .cable-tip,
@@ -30024,9 +30126,10 @@ button.net-tile:hover {
 
 .cable-tip {
   padding: var(--abstand-1) var(--abstand-2);
-  background: var(--farbe-kopf);
-  color: var(--farbe-auf-kopf);
-  font-size: 0.8125rem;
+  background: #14213d;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
   pointer-events: none;
 }
 
@@ -30041,28 +30144,140 @@ button.net-tile:hover {
 }
 
 .cable-picker ul,
-.cable-ports {
+.cable-side ul {
   display: grid;
-  gap: var(--abstand-2);
   margin: var(--abstand-2) 0 0;
   padding: 0;
   list-style: none;
 }
 
-.cable-ports {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+.cable-picker ul {
+  gap: var(--abstand-2);
 }
 
 .cable-pick {
-  display: grid;
-  gap: var(--abstand-1);
-  justify-items: start;
+  justify-content: start;
   width: 100%;
   height: auto;
   min-height: 44px;
+  border-left: 6px solid var(--kabel);
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.cable-side h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.cable-side h3 {
+  margin: var(--abstand-4) 0 var(--abstand-2);
+  font-size: 1rem;
+}
+
+.cable-side .button-ghost {
+  margin: 0 0 var(--abstand-2) calc(-1 * var(--abstand-2));
+}
+
+.cable-side .cable-racks {
+  gap: var(--abstand-3);
+}
+
+.cable-racks .small {
+  display: block;
+}
+
+.cable-racks progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: var(--abstand-1);
+  border: 0;
+  border-radius: 3px;
+  background: var(--farbe-rand);
+  appearance: none;
+  overflow: hidden;
+}
+
+.cable-racks progress::-webkit-progress-bar {
+  background: var(--farbe-rand);
+}
+
+.cable-racks progress::-webkit-progress-value {
+  background: var(--farbe-primaer);
+}
+
+.cable-racks progress::-moz-progress-bar {
+  background: var(--farbe-primaer);
+}
+
+.cable-port-row {
+  display: grid;
+  grid-template-columns: 12px 6.6em minmax(0, 1fr);
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--abstand-1) var(--abstand-2);
+  border: 0;
+  border-top: 1px solid var(--farbe-rand);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cable-port-row:hover {
+  background: var(--farbe-hover);
+}
+
+.cable-port-row::before {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--kabel);
+  content: "";
+}
+
+.cable-port-row > .small {
+  grid-column: 3;
+}
+
+/* Der Weg als Liste: Räume als Zwischenzeilen, Kabel als farbiger Balken */
+.cable-side .way {
+  margin: var(--abstand-4) 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.cable-side .way .rack-head {
+  display: block;
+}
+
+.cable-side .way h2 {
+  font-size: 1rem;
+}
+
+.cable-side .way .actions {
+  margin-top: var(--abstand-2);
+}
+
+.cable-side .way-room {
+  padding: 0;
+  border: 0;
+}
+
+.cable-side .way-room h3 {
+  margin: var(--abstand-1) 0;
+  color: var(--farbe-text-leise);
+}
+
+.cable-side .way-via {
+  border-left: 6px solid var(--kabel);
 }
 
 .rack-card {

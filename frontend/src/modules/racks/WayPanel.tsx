@@ -59,6 +59,7 @@ export function WayPanel({
   onChanged,
   stopPath = (stop) => devicePath(stop.device_id, stop.port_id),
   quiet = false,
+  closeText = "Weg ausblenden",
 }: {
   portId: number;
   /** zählt hoch, wenn sich am Gerät etwas geändert hat */
@@ -71,6 +72,8 @@ export function WayPanel({
   stopPath?: (stop: WayStop) => string;
   /** Nicht hinspringen: Der Weg ist schon in der Zeichnung zu sehen */
   quiet?: boolean;
+  /** Beschriftung des Knopfs, der den Weg schließt */
+  closeText?: string;
 }) {
   const [way, setWay] = useState<Way | null>(null);
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
@@ -186,7 +189,7 @@ export function WayPanel({
             </button>
           )}
           <button type="button" className="button button-ghost" onClick={onClose}>
-            Weg ausblenden
+            {closeText}
           </button>
         </div>
       </div>

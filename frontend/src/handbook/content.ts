@@ -3748,7 +3748,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Alle Kabel eines Raums siehst du mit „Kabel“ unter „Darstellung“: die Racks nebeneinander, dazwischen die Kabel. Klick auf einen Anschluss oder ein Kabel, und nur dieser Weg leuchtet, auch durch Patchfelder.",
+                text: "Alle Kabel eines Raums siehst du mit „Kabel“ unter „Darstellung“: die Racks nebeneinander, dazwischen die Kabel. Klick auf einen Anschluss oder ein Kabel, und nur dieser Weg leuchtet, auch durch Patchfelder. Rechts daneben, am Handy darunter, steht derselbe Weg als Liste; dort verbindest und trennst du auch.",
               },
               {
                 kind: "list",
@@ -3756,9 +3756,10 @@ export const AREAS: readonly Area[] = [
                   "Mit der Maus leuchtet ein Weg schon beim Darüberfahren, ein Klick hält ihn fest. „Auswahl aufheben“ oder Esc zeigt wieder alles.",
                   "Liegen mehrere Kabel übereinander, fragt die Werkbank, welches du meinst.",
                   "Führt der Weg in einen anderen Raum, steht hinter einer gestrichelten Linie das Rack dort, am Handy darunter. Ein Klick auf den Namen des Raums öffnet ihn.",
-                  "Klick auf ein Gerät oder wähl es unter „Gerät“, dann stehen alle belegten Anschlüsse mit ihrem Ziel als Liste darunter. Am Handy wählst du so auch einen einzelnen Anschluss.",
+                  "Klick auf ein Gerät oder wähl es unter „Gerät“, dann stehen alle belegten Anschlüsse mit ihrem Ziel als Liste daneben. Am Handy wählst du so auch einen einzelnen Anschluss.",
+                  "„Alles zeigen“ verkleinert die Zeichnung, bis der ganze Raum zu sehen ist. Größer und kleiner geht es mit Plus und Minus, mit Strg und Mausrad oder mit zwei Fingern. Mit gedrückter linker oder rechter Maustaste verschiebst du sie.",
                   "Gestrichelte Kabel stecken auf der anderen Seite des Racks. „von hinten“ dreht die Racks um. Mit „Kabel zeigen“ blendest du eine Art aus.",
-                  "Wie die Kabel wirklich liegen, weiß die Werkbank nicht: Verlässlich sind die beiden Enden, der Verlauf ist nur gezeichnet.",
+                  "Wie die Kabel wirklich liegen, weiß die Werkbank nicht: Verlässlich sind die beiden Enden, der Verlauf ist nur gezeichnet. Auch die Geräte sind gezeichnet, nach Art, Höhe und Anschlüssen.",
                 ],
               },
               {

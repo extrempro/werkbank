@@ -176,6 +176,7 @@ class MountedOut(BaseModel):
     name: str
     kind: str
     kind_text: str
+    model: str
     unit: float
     units: float
     side: str
@@ -223,6 +224,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
                         name=device.name,
                         kind=device.kind,
                         kind_text=KINDS.get(device.kind, device.kind),
+                        model=device.model,
                         unit=device.unit or 1,
                         units=device.units,
                         side=device.side,

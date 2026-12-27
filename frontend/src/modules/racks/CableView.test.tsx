@@ -27,6 +27,7 @@ const mounted = (id: number, name: string, unit: number): Mounted => ({
   half_depth: false,
   can_edit: true,
   photos: { vorn: null, hinten: null },
+  model: "",
   stack: null,
 });
 const dataOf = (at: TechRoom, rack: number, devices: Mounted[]): RoomData => ({
@@ -208,7 +209,8 @@ describe("Kabel wählen", () => {
     expect(bright()).toEqual(["k1", "s9-1"]);
     expect(await screen.findByText("Rack R3")).toBeInTheDocument();
     expect(document.querySelectorAll(".cable-divider")).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "Etagenverteiler 1.02 öffnen" })).toHaveAttribute(
+    // Die Station im Ziel führt in ihren Raum
+    expect(screen.getByRole("link", { name: /^PF-2/ })).toHaveAttribute(
       "href",
       expect.stringMatching(/^\/bestand\/racks\/raum\/6\?ansicht=kabel&anschluss=41/),
     );
@@ -256,7 +258,7 @@ describe("Kabel wählen", () => {
   it("geht ohne Zeichnung: Gerät wählen, dann den Anschluss aus der Liste", async () => {
     await open();
     fireEvent.change(screen.getByRole("combobox", { name: "Gerät" }), { target: { value: "1" } });
-    expect(screen.getByText("3 von 4 Anschlüssen belegt.")).toBeInTheDocument();
+    expect(screen.getByText("3 von 4 Anschlüssen belegt")).toBeInTheDocument();
     expect(bright()).toEqual(["k1", "k2", "k3", "s9-1"]);
     fireEvent.click(screen.getByRole("button", { name: /^Anschluss 2.*PF-1, Anschluss 2/ }));
     await screen.findByText(/^Weg von SW-1/);
@@ -270,14 +272,14 @@ describe("Kabel wählen", () => {
     Object.assign(down, { pointerType: "touch" });
     fireEvent(drawing, down);
     fireEvent.click(drawing, middle(".cable-port"));
-    expect(screen.getByRole("heading", { name: "Anschlüsse von SW-1" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "SW-1" })).toBeInTheDocument();
   });
 
   it("zeigt am Handy nur den Ausschnitt am Weg", async () => {
     phone = true;
     await open("?ansicht=kabel&anschluss=11");
-    expect(await screen.findByText(/Rack R3/)).toHaveTextContent("Rack R3 (Ausschnitt)");
-    expect(screen.getByText(/^Rack R1/)).toHaveTextContent("Rack R1 (Ausschnitt)");
+    expect(await screen.findByText("Rack R3")).toBeInTheDocument();
+    expect(screen.getAllByText("Ausschnitt")).toHaveLength(2);
     expect(screen.getByRole("combobox", { name: "Gerät" })).toHaveValue("1");
   });
 
@@ -307,6 +309,189 @@ describe("Kabel wählen", () => {
     window.history.replaceState(null, "", "/bestand/racks/raum/5?ansicht=kabel");
     render(<RoomPage id={5} />);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+});
+
+describe("Zeichnung vergrößern", () => {
+  /** Der Rahmen ist 300 × 200 groß, die Zeichnung breiter und höher */
+  const narrow = () => {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        run: () => void;
+        constructor(run: () => void) {
+          this.run = run;
+        }
+        observe() {
+          this.run();
+        }
+        disconnect() {}
+      },
+    );
+  };
+  const width = (drawing: HTMLElement) => parseFloat(drawing.style.width);
+
+  it("zeigt alles auf einmal und wieder in normaler Größe", async () => {
+    narrow();
+    const drawing = await open();
+    await waitFor(() => expect(width(drawing)).toBeLessThan(500));
+    const normal = width(drawing);
+    const all = screen.getByRole("button", { name: "Alles zeigen" });
+    const smaller = screen.getByRole("button", { name: "Verkleinern" });
+    expect(all).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(all);
+    expect(all).toHaveAttribute("aria-pressed", "true");
+    expect(smaller).toBeDisabled();
+    expect(width(drawing)).toBeLessThan(normal);
+    // Die Namen stehen dann größer über den Geräten
+    expect(drawing).toHaveAttribute("data-klein");
+    fireEvent.click(all);
+    expect(width(drawing)).toBe(normal);
+    expect(smaller).toBeEnabled();
+  });
+
+  it("vergrößert über Knopf, Mausrad mit Strg und zwei Finger", async () => {
+    narrow();
+    layOut();
+    const drawing = await open();
+    await waitFor(() => expect(width(drawing)).toBeLessThan(500));
+    const normal = width(drawing);
+    fireEvent.click(screen.getByRole("button", { name: "Vergrößern" }));
+    const bigger = width(drawing);
+    expect(bigger).toBeGreaterThan(normal);
+    fireEvent.wheel(drawing, { deltaY: 40 });
+    expect(width(drawing)).toBe(bigger);
+    fireEvent.wheel(drawing, { deltaY: 40, ctrlKey: true });
+    const back = width(drawing);
+    expect(back).toBeLessThan(bigger);
+    const touches = (apart: number) => ({
+      touches: [
+        { clientX: 0, clientY: 0 },
+        { clientX: apart, clientY: 0 },
+      ],
+    });
+    fireEvent.touchStart(drawing, touches(50));
+    fireEvent.touchMove(drawing, touches(100));
+    expect(width(drawing)).toBeCloseTo(back * 2, 0);
+    fireEvent.touchEnd(drawing, { touches: [] });
+    fireEvent.touchMove(drawing, touches(200));
+    expect(width(drawing)).toBeCloseTo(back * 2, 0);
+  });
+});
+
+describe("Zeichnung verschieben", () => {
+  const pointer = (type: string, more: MouseEventInit & { pointerType?: string }) => {
+    const { pointerType = "mouse", ...init } = more;
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+    return Object.assign(event, { pointerType });
+  };
+  const start = async (movable = true) => {
+    layOut();
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(movable ? 900 : 0);
+    const drawing = await open();
+    const scrollBy = vi.fn();
+    drawing.parentElement!.scrollBy = scrollBy;
+    return { drawing, scrollBy };
+  };
+
+  it("zieht mit linker und rechter Taste, ohne danach zu wählen oder das Menü zu öffnen", async () => {
+    const { drawing, scrollBy } = await start();
+    const at = middle(".cable-port");
+    for (const [button, buttons] of [
+      [0, 1],
+      [2, 2],
+    ]) {
+      scrollBy.mockClear();
+      fireEvent(drawing, pointer("pointerdown", { ...at, button, buttons }));
+      fireEvent(
+        window,
+        pointer("pointermove", { clientX: at.clientX - 30, clientY: at.clientY, buttons }),
+      );
+      expect(scrollBy).toHaveBeenCalledWith({ left: 30, top: 0 });
+      fireEvent(window, pointer("pointerup", { button }));
+      const menu = pointer("contextmenu", at);
+      if (button === 2) {
+        fireEvent(drawing, menu);
+        expect(menu.defaultPrevented).toBe(true);
+      } else {
+        fireEvent.click(drawing, at);
+      }
+      expect(window.location.search).toBe("?ansicht=kabel");
+    }
+  });
+
+  it("bleibt ohne Bewegung ein Klick, rechts mit normalem Menü", async () => {
+    const { drawing, scrollBy } = await start();
+    const at = middle(".cable-port");
+    fireEvent(drawing, pointer("pointerdown", { ...at, button: 2, buttons: 2 }));
+    fireEvent(window, pointer("pointerup", { button: 2 }));
+    const menu = pointer("contextmenu", at);
+    fireEvent(drawing, menu);
+    expect(menu.defaultPrevented).toBe(false);
+    fireEvent(drawing, pointer("pointerdown", { ...at, button: 0, buttons: 1 }));
+    fireEvent(
+      window,
+      pointer("pointermove", { clientX: at.clientX + 2, clientY: at.clientY, buttons: 1 }),
+    );
+    fireEvent(window, pointer("pointerup", { button: 0 }));
+    fireEvent.click(drawing, at);
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(window.location.search).toContain("anschluss=11");
+  });
+
+  it("tut nichts mit dem Finger oder wenn alles zu sehen ist", async () => {
+    const { drawing, scrollBy } = await start();
+    const drag = (pointerType: string) => {
+      fireEvent(drawing, pointer("pointerdown", { button: 0, buttons: 1, pointerType }));
+      fireEvent(
+        window,
+        pointer("pointermove", { clientX: 50, clientY: 50, buttons: 1, pointerType }),
+      );
+      fireEvent(window, pointer("pointerup", { pointerType }));
+    };
+    drag("touch");
+    expect(scrollBy).not.toHaveBeenCalled();
+    cleanup();
+    vi.restoreAllMocks();
+    const small = await start(false);
+    fireEvent(small.drawing, pointer("pointerdown", { button: 2, buttons: 2 }));
+    fireEvent(window, pointer("pointermove", { clientX: 50, clientY: 50, buttons: 2 }));
+    expect(small.scrollBy).not.toHaveBeenCalled();
+  });
+});
+
+describe("Seitenleiste", () => {
+  it("zeigt den Raum, dann Gerät und Weg, und geht zurück zu allen Wegen", async () => {
+    await open();
+    expect(screen.getByRole("heading", { name: "Serverraum 0.01" })).toBeInTheDocument();
+    expect(screen.getByText("1 Rack, 4 Kabel und Strecken")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Belegung von R1" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Gerät" }), { target: { value: "1" } });
+    expect(screen.getByRole("link", { name: "Gerät öffnen" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Anschluss 2/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Alle Wege von SW-1" }));
+    expect(screen.getByText("3 von 4 Anschlüssen belegt")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Auswahl aufheben" }));
+    expect(screen.getByRole("heading", { name: "Serverraum 0.01" })).toBeInTheDocument();
+    expect(window.location.search).toBe("?ansicht=kabel");
+  });
+
+  it("öffnet den anderen Raum über Schild und Trenner", async () => {
+    layOut();
+    await open();
+    const sign = () => document.querySelector(".cable-sign[data-raum='6'] text")!;
+    expect(sign()).toHaveTextContent("1.02");
+    fireEvent.click(sign());
+    expect(window.location.pathname + window.location.search).toBe(
+      "/bestand/racks/raum/6?ansicht=kabel",
+    );
+    cleanup();
+    await open("?ansicht=kabel&anschluss=11");
+    await screen.findByText("Rack R3");
+    fireEvent.click(sign());
+    expect(window.location.search).toContain("anschluss=41");
   });
 });
 
