@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.locks import named_lock
 from werkbank.core.models import User
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser
@@ -287,6 +288,8 @@ async def upload_evidence(
     filename = _filename(request)
 
     def load() -> Software:
+        # Mit dem Löschen und anderen Uploads nacheinander
+        named_lock(db, f"nachweise-software-{software_id}")
         row = load_software(db, software_id)
         _check_partner(db, body.partner_id)
         count = (

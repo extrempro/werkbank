@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 27.12.2026 | Dateien nur über `receive_file` annehmen (`core/uploads.py`), Bilder aus der Datenbank nur über `blob_response` senden (`core/blobs.py`) | Ein Ablauf für alle Module: Rechte vor und nach dem Lesen, feste Grenzen für Dauer und Speicher. Ein Test hält fest, dass kein Modul den Inhalt selbst liest |
 | 27.12.2026 | PDF der Doku mit Typst (`typst` 0.15.2) auf dem Server, nicht über den Druckdialog | Der Server braucht die Dateien später auch als Anhang einer Mail. Ein Paket ohne weitere Bibliotheken im Image (81 MB), PDF mit Auszeichnung für Screenreader. WeasyPrint, reportlab und fpdf2 brauchen alle Pillow, das am Tag der Wahl eine offene Meldung ohne Korrektur hatte; WeasyPrint dazu Pango im Image |
 | 27.12.2026 | Typst läuft in einem eigenen Prozess: leere Umgebung, höchstens 700 MB, 30 Sekunden, eine Datei nach der anderen | Der Container hat 1 GB und einen Webprozess; ein Ausreißer darf ihn nicht mitreißen. Der Inhalt der Seite kommt nur als Daten in eine feste Vorlage, nie als Typst-Code |
 | 27.12.2026 | Word-Dateien ohne Paket (`doku/export/docx.py`), wie Excel (`core/xlsx.py`) | wenige feste Bausteine, echte Überschriften, Listen und Tabellen zum Weiterbearbeiten |

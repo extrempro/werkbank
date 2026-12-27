@@ -15,9 +15,11 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from werkbank.core.blobs import blob_response
 from werkbank.core.branding import ImageError
 from werkbank.core.bulk import BulkPreview, BulkResult
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.locks import named_lock
 from werkbank.core.sessions import now_utc
 from werkbank.core.uploads import receive_file
 from werkbank.modules.inventory.api import STATUS_ACTIVE, Editor, Reader, _audit, single_line
@@ -514,11 +516,18 @@ def read_floor(floor_id: ObjectId, user: Reader, db: DbDep) -> FloorOut:
 @router.get("/floors/{floor_id}/plan")
 def read_plan(floor_id: ObjectId, user: Reader, db: DbDep) -> Response:
     """Das Bild des Grundrisses, nur für Rollen des IT-Bestands."""
-    plan = db.get(InventoryFloorPlan, floor_id)
+    plan = db.execute(
+        select(InventoryFloorPlan.content_type, InventoryFloorPlan.etag).where(
+            InventoryFloorPlan.floor_id == floor_id
+        )
+    ).one_or_none()
     if plan is None:
         raise _not_found()
-    return Response(
-        content=plan.data,
+    return blob_response(
+        db,
+        InventoryFloorPlan.data,
+        InventoryFloorPlan.floor_id == floor_id,
+        InventoryFloorPlan.etag == plan.etag,
         media_type=plan.content_type,
         headers={
             # Grundrisse sind intern: nicht im Browser-Speicher ablegen.
@@ -803,6 +812,10 @@ async def upload_plan(
 ) -> FloorOut:
     """Nimmt den Grundriss an. Der Inhalt der Anfrage ist das Bild selbst."""
 
+    def load() -> InventoryFloor:
+        named_lock(db, f"grundriss-{floor_id}")
+        return _floor(db, floor_id)
+
     def save(row: InventoryFloor, data: bytes) -> FloorOut:
         try:
             info = inspect_plan(data)
@@ -840,7 +853,7 @@ async def upload_plan(
         request,
         db,
         user,
-        load=lambda: _floor(db, floor_id),
+        load=load,
         save=save,
         max_bytes=settings.inventory_plan_max_mb * 1024 * 1024,
     )

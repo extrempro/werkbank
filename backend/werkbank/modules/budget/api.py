@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from werkbank.core.app_settings import set_setting
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
+from werkbank.core.locks import named_lock
 from werkbank.core.models import AuditLog, User
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
@@ -3115,6 +3116,7 @@ def book_invoice(request: Request, invoice_id: InvoiceId, user: Manager, db: DbD
 def delete_invoice(
     request: Request, invoice_id: InvoiceId, user: Editor, db: DbDep, settings: SettingsDep
 ) -> dict[str, bool]:
+    named_lock(db, f"beleg-{invoice_id}")
     row = _own_invoice(db, invoice_id, user)
     doc_key = row.doc_key
     write_audit(
@@ -3693,6 +3695,8 @@ async def upload_document(
     """
 
     def load() -> BudgetInvoice:
+        # Ersetzen und Entfernen nacheinander, sonst bliebe der Beleg des anderen liegen
+        named_lock(db, f"beleg-{invoice_id}")
         row = _own_invoice(db, invoice_id, user)
         if not request.headers.get("content-type", "").lower().startswith(PDF_TYPE):
             raise HTTPException(
@@ -3707,20 +3711,29 @@ async def upload_document(
                 detail="Die Datei ist kein PDF.",
             )
         old_key = row.doc_key
-        row.doc_key = store_document(settings.budget_documents_dir, data)
+        key = store_document(settings.budget_documents_dir, data)
+        row.doc_key = key
         row.doc_name = clean_name(request.headers.get("x-dateiname", ""))
         row.doc_size = len(data)
-        write_audit(
-            db,
-            module=MODULE,
-            action="budget.beleg_hochgeladen",
-            user_id=user.user_id,
-            object_type="rechnung",
-            object_id=str(row.id),
-            ip=client_ip(request),
-            details={"name": row.doc_name, "bytes": row.doc_size, "ersetzt": old_key is not None},
-        )
-        db.commit()
+        try:
+            write_audit(
+                db,
+                module=MODULE,
+                action="budget.beleg_hochgeladen",
+                user_id=user.user_id,
+                object_type="rechnung",
+                object_id=str(row.id),
+                ip=client_ip(request),
+                details={
+                    "name": row.doc_name,
+                    "bytes": row.doc_size,
+                    "ersetzt": old_key is not None,
+                },
+            )
+            db.commit()
+        except Exception:
+            remove_document(settings.budget_documents_dir, key)
+            raise
         if old_key:
             remove_document(settings.budget_documents_dir, old_key)
         return _invoice_rows(db, [row])[0]
@@ -3755,6 +3768,7 @@ def download_document(
 def delete_document(
     request: Request, invoice_id: InvoiceId, user: Editor, db: DbDep, settings: SettingsDep
 ) -> InvoiceOut:
+    named_lock(db, f"beleg-{invoice_id}")
     row = _own_invoice(db, invoice_id, user)
     if not row.doc_key:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")

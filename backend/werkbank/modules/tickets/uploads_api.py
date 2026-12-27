@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.locks import named_lock
 from werkbank.core.uploads import receive_file
 from werkbank.modules.tickets.access import (
     AccessDep,
@@ -60,6 +61,7 @@ async def upload(
         area = db.get(TicketArea, ticket.area_id)
         if area is None:
             raise not_found()
+        named_lock(db, f"ticket-dateien-{ticket.id}-{current.oid}")
         pending = db.scalar(
             select(func.count()).where(
                 TicketAttachment.ticket_id == ticket.id,
@@ -90,17 +92,22 @@ async def upload(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 "Dieser Dateityp ist im Bereich nicht erlaubt.",
             )
+        key = store_file(settings.tickets_files_dir, data)
         row = TicketAttachment(
             ticket_id=ticket.id,
             entry_id=None,
             filename=name[:255],
             content_type=CONTENT_TYPES.get(kind, "application/octet-stream"),
             size=len(data),
-            key=store_file(settings.tickets_files_dir, data),
+            key=key,
             uploaded_by_oid=access.oid,
         )
-        db.add(row)
-        db.commit()
+        try:
+            db.add(row)
+            db.commit()
+        except Exception:
+            remove_file(settings.tickets_files_dir, key)
+            raise
         return UploadOut(
             id=str(row.id), filename=row.filename, size=row.size, content_type=row.content_type
         )

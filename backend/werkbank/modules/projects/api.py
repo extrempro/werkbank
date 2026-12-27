@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
+from werkbank.core.locks import named_lock
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.uploads import receive_file
@@ -806,6 +807,9 @@ def delete_project(
     """Löscht das Projekt samt Aufgaben, Jour Fixe, Nachweisen und Anhängen. Budgetposten
     bleiben, sie verlieren nur die Zuordnung; Partner und Ansprechpartner im IT-Budget auch."""
     row, _ = require_manage(db, user, project_id)
+    # Laufende Uploads abwarten, sonst bliebe ihre Datei ohne Projekt liegen
+    named_lock(db, f"jour-fixe-projekt-{project_id}")
+    named_lock(db, f"nachweise-projekt-{project_id}")
     evidence_keys = list(
         db.scalars(select(ProjectEvidence.key).where(ProjectEvidence.project_id == row.id)).all()
     )
@@ -1191,6 +1195,7 @@ def delete_meeting(
     settings: SettingsDep,
 ) -> dict[str, bool]:
     _require(db, user, project_id, "jour_fixe", write=True)
+    named_lock(db, f"jour-fixe-projekt-{project_id}")
     row = _meeting(db, project_id, meeting_id)
     keys = [entry.key for entry in _meeting_files(db, row.id)]
     db.delete(row)
@@ -1222,6 +1227,8 @@ async def upload_file(
     der Dateiname steht im Kopf `X-Dateiname`."""
 
     def load() -> ProjectMeeting:
+        # Mit dem Löschen des Eintrags und anderen Uploads nacheinander
+        named_lock(db, f"jour-fixe-projekt-{project_id}")
         _require(db, user, project_id, "jour_fixe", write=True)
         row = _meeting(db, project_id, meeting_id)
         if len(_meeting_files(db, row.id)) >= FILES_MAX:
@@ -1240,25 +1247,30 @@ async def upload_file(
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Die Datei ist kein PDF."
             )
+        key = store_document(settings.project_documents_dir, data)
         entry = ProjectMeetingFile(
             meeting_id=row.id,
             name=clean_name(request.headers.get("x-dateiname", "")),
-            key=store_document(settings.project_documents_dir, data),
+            key=key,
             size=len(data),
             created_by=user.user_id,
         )
-        db.add(entry)
-        db.flush()
-        _audit(
-            db,
-            request,
-            user,
-            "anhang_hochgeladen",
-            "jour_fixe",
-            row.id,
-            {"projekt": project_id, "name": entry.name, "bytes": entry.size},
-        )
-        db.commit()
+        try:
+            db.add(entry)
+            db.flush()
+            _audit(
+                db,
+                request,
+                user,
+                "anhang_hochgeladen",
+                "jour_fixe",
+                row.id,
+                {"projekt": project_id, "name": entry.name, "bytes": entry.size},
+            )
+            db.commit()
+        except Exception:
+            remove_document(settings.project_documents_dir, key)
+            raise
         return meeting_out(db, row)
 
     limit = settings.project_document_max_mb * 1024 * 1024

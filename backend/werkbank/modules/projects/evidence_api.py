@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.locks import named_lock
 from werkbank.core.models import User
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.uploads import receive_file
@@ -268,6 +269,8 @@ async def upload_evidence(
     filename = unquote(request.headers.get("x-dateiname", ""))[:400]
 
     def load() -> Project:
+        # Mit dem Löschen und anderen Uploads nacheinander
+        named_lock(db, f"nachweise-projekt-{project_id}")
         row, _ = _require(db, user, project_id, "nachweise", write=True)
         _check_partner(db, body.partner_id)
         count = (

@@ -8,10 +8,13 @@ import hashlib
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.core.blobs import blob_response
 from werkbank.core.branding import ImageError, _png_size, _webp_size
 from werkbank.core.deps import DbDep
+from werkbank.core.locks import named_lock
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.uploads import receive_file
 from werkbank.modules.inventory.plans import jpeg_size
@@ -44,11 +47,17 @@ def inspect_photo(data: bytes) -> tuple[str, int, int]:
 
 @router.get("/modelle/{model_id}/foto/{side}")
 def read_photo(model_id: DbId, side: Side, user: Reader, db: DbDep) -> Response:
-    row = db.get(RackModelPhoto, (model_id, side))
+    here = (RackModelPhoto.model_id == model_id, RackModelPhoto.side == side)
+    row = db.execute(
+        select(RackModelPhoto.content_type, RackModelPhoto.etag).where(*here)
+    ).one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Dieses Foto gibt es nicht.")
-    return Response(
-        content=row.data,
+    return blob_response(
+        db,
+        RackModelPhoto.data,
+        *here,
+        RackModelPhoto.etag == row.etag,
         media_type=row.content_type,
         headers={
             # Wie Grundrisse: nicht im Browser-Speicher ablegen
@@ -67,11 +76,16 @@ async def save_photo(
 ) -> dict[str, int]:
     """Der Inhalt der Anfrage ist das Bild selbst. Ein vorhandenes wird ersetzt."""
     ip = request_ip(request)
+
+    def load() -> None:
+        named_lock(db, f"rack-foto-{model_id}-{side}")
+        _model(db, model_id)
+
     return await receive_file(
         request,
         db,
         user,
-        load=lambda: _model(db, model_id),
+        load=load,
         save=lambda _, data: _store(db, user, ip, model_id, side, data),
         max_bytes=MAX_BYTES,
         too_large="Das Foto ist größer als 1 MB.",
