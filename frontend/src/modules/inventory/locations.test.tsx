@@ -12,6 +12,7 @@ import {
   rectToPlan,
   rectToView,
   searchLocations,
+  showRooms,
   type Floor,
   type Hardware,
   type Locations,
@@ -69,8 +70,8 @@ const tree: Locations = {
                   position: 0,
                   has_plan: true,
                   rooms: [
-                    { id: 9, name: "Büro 0.12", description: "Empfang" },
-                    { id: 10, name: "Lager", description: "" },
+                    { id: 9, name: "Büro 0.12", description: "Empfang", kind: "" },
+                    { id: 10, name: "Lager", description: "", kind: "" },
                   ],
                   workplaces_free: 3,
                 },
@@ -279,6 +280,155 @@ describe("Standorte: Seite", () => {
       w: 10,
       h: 10,
     });
+  });
+});
+
+describe("Standorte: Technik und Büro", () => {
+  const techTree: Locations = structuredClone(tree);
+  techTree.cities[0]!.sites[0]!.sections[0]!.floors[0]!.rooms[1]!.kind = "serverraum";
+  const [office, tech] = floor.rooms;
+  const techFloor: Floor = {
+    ...floor,
+    rooms: [office!, { ...tech!, kind: "serverraum", description: "Zentrale Technik" }],
+  };
+  const rack = {
+    id: 7,
+    name: "ra-001",
+    room: {
+      id: 10,
+      name: "Lager",
+      description: "",
+      kind: "serverraum",
+      floor_id: 4,
+      floor: "Erdgeschoss",
+      section: "Bauteil A",
+      site_id: 2,
+      site: "Haus Nord",
+    },
+    units: 42,
+    used: 5,
+    devices: 2,
+    area: { id: 1, name: "Bereich Eins" },
+  };
+  // So antwortet der Server ohne „IT-Bestand“: Felder aus dem Bestand fehlen ganz
+  const openRoutes = {
+    "GET /api/racks": { racks: [rack], rooms: [] },
+    "GET /api/racks/standorte": {
+      cities: techTree.cities.map((city) => ({
+        ...city,
+        sites: city.sites.map((site) => ({
+          ...site,
+          sections: site.sections.map((section) => ({
+            ...section,
+            floors: section.floors.map((entry) => ({
+              id: entry.id,
+              name: entry.name,
+              position: entry.position,
+              has_plan: entry.has_plan,
+              rooms: entry.rooms.map((room) => ({
+                ...room,
+                description: room.kind ? room.description : "",
+              })),
+            })),
+          })),
+        })),
+      })),
+    },
+    "GET /api/racks/etage/4": {
+      ...techFloor,
+      plan: { ...floor.plan!, url: "/api/racks/etage/4/plan?v=abc" },
+      workplaces: undefined,
+      rooms: techFloor.rooms.map(({ id, name, description, kind, x, y, w, h }) => ({
+        id,
+        name,
+        description: kind ? description : "",
+        kind,
+        x,
+        y,
+        w,
+        h,
+        corners: null,
+      })),
+    },
+  };
+
+  it("filtert Baum und Zahlen nach der Art", () => {
+    const only = showRooms(techTree, "technik").cities[0]!.sites[0]!.sections[0]!.floors[0]!;
+    expect(only.rooms.map((room) => room.name)).toEqual(["Lager"]);
+    expect(only.workplaces_free).toBe(0);
+    expect(showRooms(techTree, "alle")).toBe(techTree);
+    expect(searchLocations(techTree, "serverraum")).toEqual([
+      expect.objectContaining({ name: "Lager", path: expect.stringContaining("Serverraum") }),
+    ]);
+  });
+
+  it("zeigt anderen Abteilungen Räume und Racks, fragt aber nie den Bestand", async () => {
+    const calls = stubFetch(openRoutes);
+    render(<LocationsPage floorId={4} roomId={9} roles={["Racks.Reader"]} />);
+    expect(await screen.findByRole("heading", { name: "Raum Büro 0.12" })).toBeTruthy();
+    const side = screen.getByRole("region", { name: "Raum Büro 0.12" });
+    expect(within(side).getByText("Büro & übrige")).toBeTruthy();
+    expect(within(side).getByText(/sieht nur, wer „IT-Bestand“ lesen darf/)).toBeTruthy();
+    expect(within(side).queryByText(/Hardware|Lage:/)).toBeNull();
+    expect(screen.queryByLabelText("Arbeitsplätze zeigen")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Räume bearbeiten" })).toBeNull();
+    expect(screen.getByText(/ändert es die IT/)).toBeTruthy();
+    expect(calls.every((call) => call.url.startsWith("/api/racks"))).toBe(true);
+    // Rack suchen führt zum Raum im Grundriss
+    fireEvent.change(screen.getByLabelText("Raum, Rack, Etage oder Standort suchen"), {
+      target: { value: "ra-001" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /ra-001/ }));
+    expect(vi.mocked(navigate)).toHaveBeenLastCalledWith("/bestand/standorte/etage/4/raum/10");
+  });
+
+  it("nennt am Technikraum die Racks und führt von dort wieder zurück", async () => {
+    stubFetch(openRoutes);
+    render(<LocationsPage floorId={4} roomId={10} roles={["Racks.Reader"]} />);
+    expect(await screen.findByRole("link", { name: "ra-001" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/raum/10?rack=7&von=standorte",
+    );
+    expect(screen.getByText(/von 42 HE belegt, 2 Geräte · Bereich Bereich Eins/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Racks in diesem Raum" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/raum/10?von=standorte",
+    );
+    expect(screen.getByText("Serverraum · Zentrale Technik")).toBeTruthy();
+  });
+
+  it("zeigt nur Technik oder nur Büros und wählt einen Raum ab, der nicht passt", async () => {
+    stubFetch({
+      "GET /api/inventory/locations": techTree,
+      "GET /api/inventory/floors/4": techFloor,
+    });
+    const { rerender } = render(
+      <LocationsPage floorId={4} roomId={9} roles={["Bestand.Reader"]} />,
+    );
+    const plan = await screen.findByRole("group", { name: "Grundriss Erdgeschoss" });
+    expect(within(plan).getByRole("button", { name: "Lager, Serverraum" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Technik" }));
+    expect(vi.mocked(navigate)).toHaveBeenLastCalledWith("/bestand/standorte/etage/4");
+    rerender(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Reader"]} />);
+    expect(within(plan).queryByRole("button", { name: "Büro 0.12" })).toBeNull();
+    expect(screen.queryByLabelText("Arbeitsplätze zeigen")).toBeNull();
+    const list = screen.getByRole("group", { name: "Räume dieser Etage" });
+    expect(within(list).getByRole("region", { name: /Technik/ })).toBeTruthy();
+    expect(within(list).queryByRole("region", { name: /Büro/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Erdgeschoss/ })).toHaveTextContent("1 Technikraum");
+    fireEvent.click(screen.getByRole("button", { name: "Büro & übrige" }));
+    expect(within(plan).queryByRole("button", { name: "Lager, Serverraum" })).toBeNull();
+  });
+
+  it("zeigt ohne Grundriss nur die Liste", async () => {
+    stubFetch({
+      ...openRoutes,
+      "GET /api/racks/etage/4": { ...openRoutes["GET /api/racks/etage/4"], plan: null },
+    });
+    render(<LocationsPage floorId={4} roomId={null} roles={["Racks.Reader"]} />);
+    expect(await screen.findByText(/keinen Grundriss, deshalb nur die Liste/)).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Grundriss Erdgeschoss" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Lager.*1 Rack/ })).toBeTruthy();
   });
 });
 

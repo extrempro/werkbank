@@ -4,6 +4,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
+import { png } from "./bild";
 import {
   chooseStatus,
   chooseView,
@@ -969,5 +970,79 @@ test("Switch-Stack: anlegen über zwei Räume, im Rack und in der Liste sehen, a
   await confirmDialog(page, "Auflösen");
   await expect(page.getByText(`${stack} ist aufgelöst.`)).toBeVisible();
   await expect(page.getByText("gehört zu keinem Stack")).toBeVisible();
+  await cleanUp(page, tag);
+});
+
+test("Standorte: andere Abteilung sieht Räume nach Art und Racks, sonst nichts", async ({
+  page,
+}, testInfo) => {
+  const tag = tagOf(testInfo);
+  const tech = `0.04 ${tag}`;
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+  // Beim zweiten Raum steht die Nutzung noch im Namen
+  const floor = await ownRoom(page, tag, [tech, "0.07 - Kasse"]);
+  const plan = await page.request.put(`/api/inventory/floors/${floor}/plan`, {
+    headers: { ...headers, "Content-Type": "image/png" },
+    data: png(200, 100),
+  });
+  expect(plan.ok()).toBe(true);
+  const { rooms } = (await plan.json()) as { rooms: Named[] };
+  const room = rooms.find((entry) => entry.name === tech)!;
+  const box = { x: 10, y: 10, w: 30, h: 30 };
+  const marked = await page.request.put(`/api/inventory/rooms/${room.id}`, {
+    headers,
+    data: { name: tech, kind: "serverraum", ...box },
+  });
+  expect(marked.ok()).toBe(true);
+  await post(page, "/api/racks/rack", {
+    room_id: room.id,
+    name: `S ${tag}`,
+    units: 12,
+    area_id: null,
+    department_id: null,
+    note: "",
+  });
+
+  await loginAs(page, ["Racks.Reader"], "Tom Technik");
+  await page.goto("/");
+  await openPage(page, "IT-Bestand", "Standorte");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Standorte" }),
+  ).toBeVisible();
+  await page.goto(`/bestand/standorte/etage/${floor}`);
+  const map = page.getByRole("group", { name: "Grundriss Erdgeschoss" });
+  await expect(
+    map.getByRole("button", { name: `${tech}, Serverraum` }),
+  ).toBeVisible();
+  await expect(page.getByText("Kasse")).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Büro: nur Nummer und Art
+  await map.getByRole("button", { name: "0.07" }).click();
+  const side = page.getByRole("region", { name: "Raum 0.07" });
+  await expect(side.getByText(/wer „IT-Bestand“ lesen darf/)).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Nur Technik: der gewählte Raum fällt weg
+  await page.getByRole("button", { name: "Technik", exact: true }).click();
+  await expect(side).toHaveCount(0);
+  await expect(map.getByRole("button", { name: "0.07" })).toHaveCount(0);
+
+  // Technikraum: Rack öffnen und zurück zum Grundriss
+  await map.getByRole("button", { name: `${tech}, Serverraum` }).click();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("link", { name: `S ${tag}` }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: tech }),
+  ).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Standorte" }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/bestand/standorte/etage/${floor}/raum/${room.id}$`),
+  );
+
+  await loginAs(page, ALL, "Rita Rack");
   await cleanUp(page, tag);
 });

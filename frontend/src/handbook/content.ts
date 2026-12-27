@@ -291,12 +291,14 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„In allen Einträgen suchen“ unten in der Schnellsuche führt zur Seite „Suche“. Sie sucht in den Bereichen, die du sehen darfst: Seiten der Dokumentation, Hardware, Stellen, Arbeitsplätze, Räume, Racks, Rack-Geräte, Strecken, Netze, IP-Adressen, DNS, Software, IT-Projekte, Budgetposten, Einstellungen, erkannte Änderungen, Evergreen-Einträge, IT-Tools und dieses Handbuch. Die Treffer sind nach Art gruppiert, „Weitere anzeigen“ holt den Rest dazu.",
+                text: "„In allen Einträgen suchen“ unten in der Schnellsuche führt zur Seite „Suche“. Sie sucht in den Bereichen, die du sehen darfst: Seiten der Dokumentation, Tickets, IT-Bestand (Hardware, Stellen, Räume, Ausgaben, Rückgaben, Verleihe, Eintritte und Austritte), Zuständigkeiten, Racks, Netz, Software, IT-Projekte mit Aufgaben und Jour fixes, IT-Budget (Posten, Verträge, Rechnungen, Partner und Konten), Microsoft 365 mit Lizenzverwaltung, IT-Monitoring, Evergreen-Einträge, deine Rückmeldungen, IT-Tools und dieses Handbuch. Die Treffer sind nach Art gruppiert, „Weitere anzeigen“ holt den Rest dazu.",
               },
               {
                 kind: "list",
                 items: [
                   "Mehrere Wörter müssen alle vorkommen, die Reihenfolge ist egal: „X1 ThinkPad“ findet auch „ThinkPad X1“.",
+                  "Tickets findest du über Nummer, Betreff, Melder, Kategorie und zuständige Person. Der Text der Nachrichten wird nicht durchsucht.",
+                  "Rechnungen findest du über die interne und die externe Nummer, den Rechnungssteller und den Text der Positionen, Ausgaben und Verleihe auch über das Gerät.",
                   "Eine Doku-Seite findest du über Titel, Text und über das, was sie einbindet, zum Beispiel über den Namen eines Geräts in einer Gerätekarte. Das gilt nur für Dinge, die du in ihrem Bereich sehen darfst.",
                   "Mit einer ganzen IP-Adresse findest du auch das Netz, in dem sie liegt.",
                   "Evergreen-Einträge findest du auch über ihre Nummer, z. B. EV-2026-014.",
@@ -2907,7 +2909,15 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Rechts steht immer genau das, was du gewählt hast: Bei einer Stadt, einem Standort oder Abschnitt siehst du, was darunter liegt. Bei einer Etage siehst du den Grundriss und daneben oder darunter die Räume: je Raum der Name, darunter Nutzung oder Beschreibung und die belegten Arbeitsplätze (freie Plätze stehen extra da), rechts die Zahl der Geräte. Über „Raum suchen“ findest du Räume nach Name, Beschreibung oder Person, über „Zeigen“ nur Räume mit freien Plätzen, mit Geräten oder ohne Geräte. Ab 13 Räumen ordnet die Werkbank sie nach dem Anfang der Raumnummer in Gruppen, zum Beispiel „Räume 200–299“; jede Gruppe lässt sich zuklappen. Wählst du einen Raum, stehen dort seine Angaben und Arbeitsplätze, ein Klick auf die Zeile öffnet den Arbeitsplatz; „Alle Räume“ führt zurück. Der Pfad über dem Titel ist anklickbar.",
+                text: "Rechts steht immer genau das, was du gewählt hast: Bei einer Stadt, einem Standort oder Abschnitt siehst du, was darunter liegt. Bei einer Etage siehst du den Grundriss und daneben oder darunter die Räume: je Raum der Name, darunter Nutzung oder Beschreibung und die belegten Arbeitsplätze (freie Plätze stehen extra da), rechts die Zahl der Geräte. Oben stehen die Technikräume, darunter Büros und übrige Räume. Über „Raum suchen“ findest du Räume nach Name, Beschreibung oder Person, über „Zeigen“ nur Räume mit freien Plätzen, mit Geräten oder ohne Geräte. Ab 13 Büros ordnet die Werkbank sie nach dem Anfang der Raumnummer in Gruppen, zum Beispiel „Räume 200–299“; jede Gruppe lässt sich zuklappen. Wählst du einen Raum, stehen dort seine Angaben und Arbeitsplätze, ein Klick auf die Zeile öffnet den Arbeitsplatz; „Alle Räume“ führt zurück. Der Pfad über dem Titel ist anklickbar.",
+              },
+              {
+                kind: "text",
+                text: "Serverräume und Etagenverteiler sind im Grundriss grün schraffiert und tragen ein Rack-Symbol, Büros und übrige Räume sind blau. Mit „Räume zeigen“ siehst du nur „Technik“ oder nur „Büro & übrige“; die Zahlen im Baum richten sich danach. Hast du auch das Recht „Racks & Kabel“, stehen am Technikraum seine Racks, und die Suche findet Racks nach Namen.",
+              },
+              {
+                kind: "text",
+                text: "„Standorte“ sehen auch alle mit dem Recht „Racks & Kabel“, aber nur zum Lesen und ohne Nutzung der Büros, Arbeitsplätze, Personen und Geräte. Das Bild des Grundrisses sehen sie ganz, mit allem, was darin steht. Lade deshalb keins hoch, auf dem Namen von Personen stehen.",
               },
               {
                 kind: "text",
@@ -3623,7 +3633,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Hat die Etage einen Grundriss, zeigt „Raum im Grundriss“ die Technikräume darauf. Andere Räume, Arbeitsplätze und Personen stehen dort nicht.",
+                  "Hat die Etage einen Grundriss, zeigt „Raum im Grundriss“ die Technikräume darauf. Alle Räume siehst du unter „Standorte“.",
                   "Ein Rack löschst du erst, wenn es leer ist. Niedriger machen lässt es sich nur, wenn oben nichts mehr sitzt.",
                   "Zuständig für Racks und Geräte ist eine Abteilung aus den Stammdaten. Das ist nur eine Angabe: Ändern darf, wer den Bereich pflegt. Steht bei älteren Einträgen noch eine Stelle, löst die gewählte Abteilung sie ab.",
                   "Das Präfix für neue Racknamen steht in den Stammdaten des IT-Bestands unter „Nummernkreise“, eins für Serverräume und eins für Etagenverteiler. Vorhandene Racks behalten ihren Namen.",
@@ -3632,6 +3642,30 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/bestand/racks", label: "Zu den Racks" }],
+          },
+          {
+            id: "rack-standorte",
+            title: "Standorte ansehen",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter „Standorte“ siehst du alle Gebäude und Etagen mit Grundriss. Serverräume und Etagenverteiler sind grün schraffiert und tragen ein Rack-Symbol, Büros und übrige Räume sind blau. Mit „Räume zeigen“ blendest du eine der beiden Arten aus.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähl links im Baum die Etage oder such oben nach einem Raum oder Rack.",
+                  "Tipp im Grundriss oder in der Liste auf einen Technikraum. Daneben stehen seine Racks mit Belegung und Bereich.",
+                  "Ein Klick auf ein Rack öffnet den Raum. „Standorte“ ganz oben führt zurück zum Grundriss.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Nutzung der Büros, Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf. Hat ein Raum keine Nummer, steht dort „Raum ohne Nummer“. Räume einzeichnen und kennzeichnen darf, wer ihn bearbeitet. Fehlt ein Raum oder stimmt etwas nicht, gib der IT Bescheid.",
+              },
+            ],
+            links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
           },
           {
             id: "rack-geraete",

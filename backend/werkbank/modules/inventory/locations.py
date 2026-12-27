@@ -132,6 +132,8 @@ class RoomBrief(BaseModel):
     name: str
     # Nutzung, damit die Suche im Baum sie findet
     description: str
+    # serverraum, verteiler oder leer
+    kind: str
 
 
 class FloorBrief(BaseModel):
@@ -265,7 +267,7 @@ def locations(db: Session) -> LocationsOut:
     occupancy = room_occupancy(db, [room.id for room in all_rooms])
     for room in all_rooms:
         rooms.setdefault(room.floor_id, []).append(
-            RoomBrief(id=room.id, name=room.name, description=room.description)
+            RoomBrief(id=room.id, name=room.name, description=room.description, kind=room.kind)
         )
         free[room.floor_id] = free.get(room.floor_id, 0) + occupancy.get(room.id, (0, 0, []))[1]
     planned = set(db.scalars(select(InventoryFloorPlan.floor_id)).all())
@@ -515,7 +517,11 @@ def read_floor(floor_id: ObjectId, user: Reader, db: DbDep) -> FloorOut:
 
 @router.get("/floors/{floor_id}/plan")
 def read_plan(floor_id: ObjectId, user: Reader, db: DbDep) -> Response:
-    """Das Bild des Grundrisses, nur für Rollen des IT-Bestands."""
+    return plan_response(db, floor_id)
+
+
+def plan_response(db: Session, floor_id: int) -> Response:
+    """Das Bild des Grundrisses. Das Recht prüft der Aufrufer (IT-Bestand, Racks & Kabel)."""
     plan = db.execute(
         select(InventoryFloorPlan.content_type, InventoryFloorPlan.etag).where(
             InventoryFloorPlan.floor_id == floor_id

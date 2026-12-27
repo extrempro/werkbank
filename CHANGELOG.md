@@ -10,6 +10,32 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Rolle für Rack-Geräte:** freiwillige Angabe wie „Core-Switch“, gepflegt unter IT-Bestand › Stammdaten (`inventory_rack_roles`, `rack_devices.role_id`, Migration 0186, `/api/inventory/rack-roles`, nur `Bestand.Editor`). Am Gerät, in Liste, Mehrfachbearbeitung, Verlauf, globaler Suche, Excel-Export sowie Import und Export; aus NetBox, wenn es die Rolle in den Stammdaten gibt.
 
+## [0.371.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Globale Suche in den übrigen Bereichen:** Tickets, Verträge, Rechnungen, Partner, Konten, Zuständigkeiten, Ausgaben, Rückgaben, Verleihe, Eintritte, Austritte, Projektaufgaben, Jour fixes, Rack-Modelle, Lizenzverwaltung, gekaufte Lizenzen, Zugangsdaten, IT-Monitoring (Zabbix, NetBird, FortiGate) und Rückmeldungen, jeweils mit den Rechten der Seite.
+- Test `test_search_coverage.py`: Jede Tabelle ist an die Suche angeschlossen oder mit Grund ausgenommen.
+
+### Geändert
+
+- Höchstens zwei Suchen je Person und vier insgesamt laufen zugleich, weitere warten kurz.
+- FortiGate: Verschachtelte Gruppen werden bei der Suche nach einer IP nur einmal geprüft.
+- NetBird: Dienste werden den Bereichen über ganze Adressen zugeordnet.
+
+## [0.370.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **IT-Bestand, Standorte für andere Abteilungen:** „Standorte“ gibt es auch mit „Racks & Kabel“, nur lesend: `GET /api/racks/standorte` und `/api/racks/etage/{id}` mit allen Etagen und Räumen (`racks/plans.py`), ohne Nutzung der Büros, Arbeitsplätze, Personen und Geräte. `/api/inventory` bleibt für sie gesperrt.
+- **Technik und Büro getrennt:** Technikräume im Grundriss grün schraffiert mit Symbol, übrige Räume blau; „Räume zeigen“ für Grundriss, Liste und Baum; eigene Abschnitte in der Raumliste. Am Technikraum stehen seine Racks, die Suche findet Racks.
+- **Globale Suche:** findet Räume auch mit „Racks & Kabel“ ohne Bestand, von Büros nur über die Nummer (`racks/search.py`).
+
+### Geändert
+
+- **Menü im IT-Bestand:** „Standorte“ steht als eigener Punkt oben, die Gruppe „Stellen & Orte“ heißt „Stellen & Plätze“.
+- `GET /api/racks/etage/{id}` nennt alle Räume statt nur Technikräume und antwortet auch ohne Grundriss; `kind_text` und `racks` entfallen.
+
 ## [0.369.0] – 2026-12-27
 
 ### Hinzugefügt

@@ -434,6 +434,7 @@ export interface RoomBrief {
   id: number;
   name: string;
   description: string;
+  kind: RoomKind;
 }
 
 export interface FloorBrief {
@@ -442,8 +443,8 @@ export interface FloorBrief {
   position: number;
   has_plan: boolean;
   rooms: RoomBrief[];
-  /** Freie Arbeitsplätze auf der Etage (ohne Stelle, kein Pool). */
-  workplaces_free: number;
+  /** Freie Arbeitsplätze auf der Etage (ohne Stelle, kein Pool); fehlt ohne „IT-Bestand“. */
+  workplaces_free?: number;
 }
 
 export interface SectionNode {
@@ -479,6 +480,42 @@ export const ROOM_KIND_OPTIONS: readonly { value: RoomKind; label: string }[] = 
 /** „Serverraum“ oder „Etagenverteiler“; leer bei anderen Räumen */
 export const roomKindText = (kind: RoomKind) =>
   kind ? (ROOM_KIND_OPTIONS.find((option) => option.value === kind)?.label ?? "") : "";
+
+/** Auswahl „Räume zeigen“ bei „Standorte“ */
+export type RoomShow = "alle" | "technik" | "buero";
+export const ROOM_SHOW_OPTIONS: readonly { value: RoomShow; label: string }[] = [
+  { value: "alle", label: "Alle" },
+  { value: "technik", label: "Technik" },
+  { value: "buero", label: "Büro & übrige" },
+];
+
+export const roomFits = (room: { kind: RoomKind }, show: RoomShow) =>
+  show === "alle" || (show === "technik") === Boolean(room.kind);
+
+/** Baum nur mit den Räumen der Auswahl, damit alle Zahlen dazu passen. */
+export function showRooms(tree: Locations, show: RoomShow): Locations {
+  if (show === "alle") {
+    return tree;
+  }
+  const floorOf = (floor: FloorBrief): FloorBrief => ({
+    ...floor,
+    rooms: floor.rooms.filter((room) => roomFits(room, show)),
+    // Freie Plätze gibt es nur je Etage, nicht je Art; sie zählen bei den Büros
+    workplaces_free: show === "technik" ? 0 : floor.workplaces_free,
+  });
+  return {
+    cities: tree.cities.map((city) => ({
+      ...city,
+      sites: city.sites.map((site) => ({
+        ...site,
+        sections: site.sections.map((section) => ({
+          ...section,
+          floors: section.floors.map(floorOf),
+        })),
+      })),
+    })),
+  };
+}
 
 export interface Room {
   id: number;
@@ -815,7 +852,7 @@ export function rectFromPoints(
 }
 
 export interface FloorHit {
-  kind: "Stadt" | "Standort" | "Abschnitt" | "Etage" | "Raum";
+  kind: "Stadt" | "Standort" | "Abschnitt" | "Etage" | "Raum" | "Rack";
   name: string;
   path: string;
   /** Ziel bei „Standorte“ */
@@ -864,11 +901,13 @@ export function searchLocations(tree: Locations, query: string): FloorHit[] {
           }
           for (const room of floor.rooms) {
             const label = [room.name, room.description].filter(Boolean).join(" ");
-            if (has(label)) {
+            if (has(label) || has(roomKindText(room.kind))) {
               hits.push({
                 kind: "Raum",
                 name: label,
-                path: `${where} › ${floor.name}`,
+                path: [roomKindText(room.kind), `${where} › ${floor.name}`]
+                  .filter(Boolean)
+                  .join(", "),
                 href: locationPath(floor.id, room.id),
               });
             }

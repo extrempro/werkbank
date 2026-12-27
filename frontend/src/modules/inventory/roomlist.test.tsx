@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Room } from "./api";
 import { GROUP_FROM, RoomList, roomGroup, roomNumber } from "./RoomList";
 
@@ -37,6 +37,7 @@ describe("Raumliste: Raumnummer und Gruppen", () => {
 });
 
 describe("Raumliste", () => {
+  afterEach(cleanup);
   it("zeigt wenige Räume ohne Gruppen, mit Beschreibung, Plätzen und Geräten", () => {
     const open = vi.fn();
     render(
@@ -97,5 +98,34 @@ describe("Raumliste", () => {
   it("nennt den leeren Zustand", () => {
     render(<RoomList rooms={[]} emptyText="Noch keine Räume." onOpen={() => undefined} />);
     expect(screen.getByText("Noch keine Räume.")).toBeTruthy();
+  });
+});
+
+describe("Raumliste: Technik und Büro", () => {
+  afterEach(cleanup);
+  const rooms = [
+    room(1, "0.02", { description: "Büro", hardware: 2 }),
+    room(2, "0.04", { kind: "serverraum", hardware: 3 }),
+  ];
+
+  it("stellt Technikräume in einem eigenen Abschnitt voran", () => {
+    render(
+      <RoomList
+        rooms={rooms}
+        rackCounts={new Map([[2, 2]])}
+        emptyText="leer"
+        onOpen={() => undefined}
+      />,
+    );
+    const heads = screen.getAllByRole("heading").map((head) => head.textContent);
+    expect(heads).toEqual(["Technik1 Raum", "Büro & übrige1 Raum"]);
+    const tech = screen.getByRole("region", { name: /Technik/ });
+    expect(within(tech).getByRole("button").textContent).toBe("0.04Serverraum2 Racks");
+  });
+
+  it("zeigt ohne „IT-Bestand“ weder Gerätezahlen noch die Auswahl dazu", () => {
+    render(<RoomList rooms={rooms} stock={false} emptyText="leer" onOpen={() => undefined} />);
+    expect(screen.queryByLabelText("Zeigen")).toBeNull();
+    expect(screen.queryByText(/Gerät/)).toBeNull();
   });
 });
