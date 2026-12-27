@@ -536,7 +536,7 @@ class Devices(RackTable):
         if model_id is None:
             name = item.values.get("Modell", "")
             raise RowError(
-                f"Das Modell „{name}“ gibt es nicht. Leg es zuerst unter „Modelle“ an."
+                f"Das Modell „{name}“ gibt es nicht. Leg es zuerst unter „Rack-Modelle“ an."
                 if name
                 else "Bei einem neuen Gerät fehlt das Modell."
             )

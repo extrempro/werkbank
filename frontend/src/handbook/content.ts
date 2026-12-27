@@ -3336,7 +3336,7 @@ export const AREAS: readonly Area[] = [
           },
           {
             id: "netz-bereiche",
-            title: "Bereiche: wer was pflegt",
+            title: "Pflegebereiche: wer was pflegt",
             roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN, ...RACKS],
             blocks: [
               {
@@ -3360,7 +3360,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Öffne IT-Bestand › Netz › Bereiche und wähl „Bereich anlegen“. Das geht nur mit „Netz: Verwalten“; vorher bestätigst du deine Anmeldung.",
+                  "Öffne IT-Bestand › Verwaltung › Pflegebereiche und wähl „Bereich anlegen“. Das geht nur mit „Netz: Verwalten“; vorher bestätigst du deine Anmeldung.",
                   "Gib dem Bereich einen Namen, meist den der Abteilung, und füg Personen oder Profile hinzu.",
                   "Ordne unter IP-Adressen, Racks und Rack-Geräte zu, was schon da ist: ankreuzen, „Bearbeiten“, „Bereich“.",
                 ],
@@ -3599,7 +3599,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Modell ist die Vorlage für neue Geräte: Art, Höhe, Tiefe und Anschlüsse. Einige allgemeine sind schon da. Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind.",
+                text: "Ein Modell ist die Vorlage für neue Geräte: Art, Höhe, Tiefe und Anschlüsse. Du findest sie unter IT-Bestand › Verwaltung › Rack-Modelle. Einige allgemeine sind schon da. Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind.",
               },
               {
                 kind: "list",
@@ -3629,7 +3629,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Import und Export“ lädst du die Listen aus Netz und Racks als CSV-Dateien herunter und liest sie wieder ein. Exportieren darfst du alles, was du sehen darfst, einlesen nur, was du auch auf den Seiten ändern darfst.",
+                text: "Unter IT-Bestand › Verwaltung › Import und Export lädst du die Listen aus Netz und Racks als CSV-Dateien herunter und liest sie wieder ein. Exportieren darfst du alles, was du sehen darfst, einlesen nur, was du auch auf den Seiten ändern darfst.",
               },
               {
                 kind: "steps",

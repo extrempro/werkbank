@@ -40,6 +40,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.358.0",
+    date: "2026-12-27",
+    summary: "Das Menü im IT-Bestand ist neu aufgeteilt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Menü steht oben die tägliche Arbeit nach Thema: Geräte & Software, Ausgabe & Verleih, Stellen & Orte, Netz, Racks & Kabel. Unten sammelt „Verwaltung“, was mehrere Themen betrifft oder nur eingerichtet wird.",
+          "„Bereiche“ heißt jetzt „Pflegebereiche“ und steht unter „Verwaltung“, denn sie gelten für Netze, Racks und Geräte. Auch „Rack-Modelle“ (vorher „Modelle“) sowie „Import und Export“ findest du dort.",
+          "Deine Lesezeichen und angehefteten Seiten gelten weiter.",
+        ],
+        images: [
+          {
+            file: "0.358.0-menue-vorher.webp",
+            alt: "Menü im IT-Bestand mit den Gruppen Bestand, Netz mit Bereiche, Racks mit Modelle, Daten, Ausgabe & Verleih und Verwaltung",
+            label: "Vorher",
+          },
+          {
+            file: "0.358.0-menue-nachher.webp",
+            alt: "Menü im IT-Bestand mit den Gruppen Geräte & Software, Ausgabe & Verleih, Stellen & Orte, Netz, Racks & Kabel und Verwaltung mit Rack-Modelle, Pflegebereiche und Import und Export",
+            label: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "Allgemein",
+        entries: [
+          "Einige Seiten ließen sich nicht anheften und fehlten in „Zuletzt besucht“, zum Beispiel Strecken, Ausgabe und Rückgabe. Das ist behoben.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.356.1",
     date: "2026-12-27",
     summary: "Netz › Bereiche: Racks und Geräte werden getrennt gezählt.",

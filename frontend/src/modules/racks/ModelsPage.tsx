@@ -296,7 +296,7 @@ function FieldForm({
   );
 }
 
-/** IT-Bestand › Racks › Modelle: Vorlagen mit Anschlüssen und eigene Felder. */
+/** IT-Bestand › Verwaltung › Rack-Modelle: Vorlagen mit Anschlüssen und eigene Felder. */
 export function ModelsPage() {
   const [data, setData] = useState<Catalog | null>(null);
   const [failed, setFailed] = useState(false);
@@ -345,8 +345,8 @@ export function ModelsPage() {
     <div className="page page-wide">
       <header className="page-head project-head">
         <div>
-          <p className="module-label">IT-Bestand · Racks</p>
-          <h1>Modelle</h1>
+          <p className="module-label">IT-Bestand · Verwaltung</p>
+          <h1>Rack-Modelle</h1>
           <p className="page-sub">
             Vorlagen mit Größe und Anschlüssen für neue <Link to={RACK_DEVICES_PATH}>Geräte</Link>.
             {data && !manage && " Ändern und löschen kann sie, wer „Verwalten“ hat."}

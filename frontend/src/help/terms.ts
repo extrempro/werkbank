@@ -514,8 +514,8 @@ export const HELP = {
     topic: ["it-bestand", "oeffentliche-ips"],
   },
   "netz.bereich": {
-    term: "Bereich im Netz",
-    text: "Der Bereich legt fest, wer das Netz und seine Adressen pflegen darf, und ist Pflicht, sobald es Bereiche gibt. Lesen dürfen alle mit dem Recht „Netz“.",
+    term: "Pflegebereich",
+    text: "Der Bereich legt fest, wer Netze, Racks und Geräte pflegen darf, und ist Pflicht, sobald es einen gibt. Lesen dürfen sie alle mit dem Recht „Netz“ oder „Racks & Kabel“.",
     topic: ["it-bestand", "netz-bereiche"],
   },
   "racks.he": {

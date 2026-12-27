@@ -228,6 +228,149 @@ export function projectGroups(projects: readonly NavProject[]): NavGroup[] {
   return groups;
 }
 
+/** Erste Seite des IT-Bestands: die Hardware, ohne dieses Recht der erste sichtbare Teil. */
+function inventoryHome(roles: readonly string[]): string {
+  if (hasAny(roles, INVENTORY_ROLES)) {
+    return INVENTORY_HARDWARE_PATH;
+  }
+  if (hasAny(roles, SOFTWARE_ROLES)) {
+    return SOFTWARE_PATH;
+  }
+  return hasAny(roles, NETZ_ROLES) ? NETZ_DNS_PATH : RACKS_PATH;
+}
+
+/**
+ * „Verwaltung“ im IT-Bestand: was mehrere Themen betrifft (Pflegebereiche und Import gelten für
+ * Netz und Racks) oder nur eingerichtet wird. Die Adressen stammen aus der früheren Aufteilung
+ * und bleiben, damit Lesezeichen und Angeheftetes weiter gelten.
+ */
+function inventoryAdminItems(roles: readonly string[]): NavItem[] {
+  const racks = hasAny(roles, RACK_ROLES);
+  const items: NavItem[] = [];
+  if (hasAny(roles, INVENTORY_ROLES)) {
+    items.push({ path: INVENTORY_MASTER_PATH, label: "Stammdaten", icon: "einstellungen" });
+  }
+  if (racks) {
+    items.push({ path: RACK_MODELS_PATH, label: "Rack-Modelle", icon: "ordner" });
+  }
+  if (roles.includes("Netz.Admin")) {
+    items.push({ path: NETZ_AREAS_PATH, label: "Pflegebereiche", icon: "ordner" });
+  }
+  if (racks || hasAny(roles, NETZ_ROLES)) {
+    items.push({ path: EXCHANGE_PATH, label: "Import und Export", icon: "konverter" });
+  }
+  if (roles.includes("Bestand.Editor")) {
+    items.push(
+      { path: INVENTORY_STAFF_IMPORT_PATH, label: "Abgleich Personalliste", icon: "import" },
+      { path: INVENTORY_MERGE_PATH, label: "Zusammenführung prüfen", icon: "stellen" },
+    );
+  }
+  return items;
+}
+
+/** Gruppen im IT-Bestand für Geräte, Software, Stellen und Orte. */
+function inventoryGroups(roles: readonly string[], exitsItem: NavItem): NavGroup[] {
+  // Software hat eigene Rechte: Wer nur sie hat, sieht im IT-Bestand nur die Software.
+  const softwareItem: NavItem[] = hasAny(roles, SOFTWARE_ROLES)
+    ? [{ path: SOFTWARE_PATH, label: "Software", icon: "software" }]
+    : [];
+  // Zuständigkeiten sehen alle mit IT-Bestand oder Software
+  const responsibilityItem: NavItem = {
+    path: RESPONSIBILITIES_PATH,
+    label: "Zuständigkeiten",
+    icon: "benutzer",
+  };
+  if (!hasAny(roles, INVENTORY_ROLES)) {
+    return softwareItem.length > 0
+      ? [{ title: "Geräte & Software", items: [...softwareItem, responsibilityItem, exitsItem] }]
+      : [];
+  }
+  return [
+    {
+      title: null,
+      items: [
+        { path: INVENTORY_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" },
+        exitsItem,
+        { path: INVENTORY_STATISTICS_PATH, label: "Statistik", icon: "statistik" },
+      ],
+    },
+    {
+      title: "Geräte & Software",
+      items: [
+        { path: INVENTORY_HARDWARE_PATH, label: "Hardware", icon: "geraet" },
+        ...softwareItem,
+        responsibilityItem,
+      ],
+    },
+    {
+      title: "Ausgabe & Verleih",
+      items: [
+        { path: INVENTORY_ISSUES_PATH, label: "Ausgabe", icon: "ausgabe" },
+        { path: INVENTORY_RETURNS_PATH, label: "Rückgabe", icon: "rueckgabe" },
+        { path: INVENTORY_LOANS_PATH, label: "Verleih", icon: "verleih" },
+      ],
+    },
+    {
+      title: "Stellen & Orte",
+      items: [
+        { path: INVENTORY_POSITIONS_PATH, label: "Stellen", icon: "stellen" },
+        { path: INVENTORY_WORKPLACES_PATH, label: "Arbeitsplätze", icon: "arbeitsplatz" },
+        { path: INVENTORY_LOCATIONS_PATH, label: "Standorte", icon: "standort" },
+      ],
+    },
+  ];
+}
+
+/**
+ * Bereich „IT-Bestand“: oben die tägliche Arbeit nach Thema, unten „Verwaltung“. Netz sowie
+ * Racks & Kabel haben eigene Rechte: Wer nur sie hat, sieht nur diese Gruppen.
+ */
+function inventoryArea(roles: readonly string[], exitsItem: NavItem): NavArea | undefined {
+  const groups = inventoryGroups(roles, exitsItem);
+  if (hasAny(roles, NETZ_ROLES)) {
+    groups.push({
+      title: "Netz",
+      items: [
+        { path: NETZ_DNS_PATH, label: "DNS-Zonen", icon: "netzwerk" },
+        { path: NETZ_CHECK_PATH, label: "DNS-Abgleich", icon: "aenderungen" },
+        { path: NETZ_SUBNETS_PATH, label: "IP-Adressen", icon: "netzwerk" },
+        { path: NETZ_IPS_PATH, label: "Öffentliche IPs", icon: "netzwerk" },
+      ],
+    });
+  }
+  if (hasAny(roles, RACK_ROLES)) {
+    groups.push({
+      title: "Racks & Kabel",
+      items: [
+        { path: RACKS_PATH, label: "Racks", icon: "rack" },
+        { path: RACK_DEVICES_PATH, label: "Rack-Geräte", icon: "geraet" },
+        { path: RACK_RUNS_PATH, label: "Strecken", icon: "link" },
+      ],
+    });
+  }
+  const adminItems = inventoryAdminItems(roles);
+  if (adminItems.length > 0) {
+    groups.push({
+      title: "Verwaltung",
+      // Ohne den Bestand ist das Menü kurz, dann bleibt die Gruppe offen
+      collapsed: hasAny(roles, INVENTORY_ROLES),
+      items: adminItems,
+    });
+  }
+  if (groups.length === 0) {
+    return undefined;
+  }
+  return {
+    id: "bestand",
+    label: "IT-Bestand",
+    short: "Bestand",
+    icon: "bestand",
+    section: "betrieb",
+    home: inventoryHome(roles),
+    groups,
+  };
+}
+
 /**
  * Bereiche nach Rollen (docs/spec.md, Kapitel 4 und 10), in der Reihenfolge der Bereichsleiste.
  * Ein neuer Bereich braucht nur einen Eintrag hier. Nur Komfort: Die Rechte prüft immer der
@@ -530,140 +673,9 @@ export function areasFor(
       groups,
     });
   }
-  const inventory = hasAny(roles, INVENTORY_ROLES);
-  const software = hasAny(roles, SOFTWARE_ROLES);
-  const netz = hasAny(roles, NETZ_ROLES);
-  // Netz hat eigene Rechte: Wer nur sie hat, sieht im IT-Bestand nur das Netz.
-  const netzGroup = netz
-    ? [
-        {
-          title: "Netz",
-          items: [
-            { path: NETZ_DNS_PATH, label: "DNS-Zonen", icon: "netzwerk" as const },
-            { path: NETZ_CHECK_PATH, label: "DNS-Abgleich", icon: "aenderungen" as const },
-            { path: NETZ_SUBNETS_PATH, label: "IP-Adressen", icon: "netzwerk" as const },
-            { path: NETZ_IPS_PATH, label: "Öffentliche IPs", icon: "netzwerk" as const },
-            ...(roles.includes("Netz.Admin")
-              ? [{ path: NETZ_AREAS_PATH, label: "Bereiche", icon: "ordner" as const }]
-              : []),
-          ],
-        },
-      ]
-    : [];
-  // Racks & Kabel ebenso, mit eigenen Rechten
-  const racks = hasAny(roles, RACK_ROLES);
-  const rackGroup = racks
-    ? [
-        {
-          title: "Racks",
-          items: [
-            { path: RACKS_PATH, label: "Racks", icon: "rack" as const },
-            { path: RACK_DEVICES_PATH, label: "Rack-Geräte", icon: "geraet" as const },
-            { path: RACK_RUNS_PATH, label: "Strecken", icon: "link" as const },
-            { path: RACK_MODELS_PATH, label: "Modelle", icon: "ordner" as const },
-          ],
-        },
-      ]
-    : [];
-  // Import und Export: Listen aus Netz und Racks, je nach Recht
-  const exchangeGroup =
-    netz || racks
-      ? [
-          {
-            title: "Daten",
-            items: [
-              { path: EXCHANGE_PATH, label: "Import und Export", icon: "konverter" as const },
-            ],
-          },
-        ]
-      : [];
-  if (inventory || software || netz || racks) {
-    // Software hat eigene Rechte: Wer nur sie hat, sieht im IT-Bestand nur die Software.
-    const softwareItem = software
-      ? [{ path: SOFTWARE_PATH, label: "Software", icon: "software" as const }]
-      : [];
-    // Zuständigkeiten sehen alle mit IT-Bestand oder Software
-    const responsibilityItem = {
-      path: RESPONSIBILITIES_PATH,
-      label: "Zuständigkeiten",
-      icon: "benutzer" as const,
-    };
-    areas.push({
-      id: "bestand",
-      label: "IT-Bestand",
-      short: "Bestand",
-      icon: "bestand",
-      section: "betrieb",
-      home: inventory
-        ? INVENTORY_HARDWARE_PATH
-        : software
-          ? SOFTWARE_PATH
-          : netz
-            ? NETZ_DNS_PATH
-            : RACKS_PATH,
-      groups: inventory
-        ? [
-            {
-              title: null,
-              items: [
-                { path: INVENTORY_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" },
-                exitsItem,
-                { path: INVENTORY_STATISTICS_PATH, label: "Statistik", icon: "statistik" },
-              ],
-            },
-            {
-              title: "Bestand",
-              items: [
-                { path: INVENTORY_HARDWARE_PATH, label: "Hardware", icon: "geraet" },
-                ...softwareItem,
-                responsibilityItem,
-                { path: INVENTORY_POSITIONS_PATH, label: "Stellen", icon: "stellen" },
-                { path: INVENTORY_WORKPLACES_PATH, label: "Arbeitsplätze", icon: "arbeitsplatz" },
-                { path: INVENTORY_LOCATIONS_PATH, label: "Standorte", icon: "standort" },
-              ],
-            },
-            ...netzGroup,
-            ...rackGroup,
-            ...exchangeGroup,
-            {
-              title: "Ausgabe & Verleih",
-              items: [
-                { path: INVENTORY_ISSUES_PATH, label: "Ausgabe", icon: "ausgabe" },
-                { path: INVENTORY_RETURNS_PATH, label: "Rückgabe", icon: "rueckgabe" },
-                { path: INVENTORY_LOANS_PATH, label: "Verleih", icon: "verleih" },
-              ],
-            },
-            {
-              title: "Verwaltung",
-              collapsed: true,
-              items: [
-                { path: INVENTORY_MASTER_PATH, label: "Stammdaten", icon: "einstellungen" },
-                ...(roles.includes("Bestand.Editor")
-                  ? [
-                      {
-                        path: INVENTORY_STAFF_IMPORT_PATH,
-                        label: "Abgleich Personalliste",
-                        icon: "import" as const,
-                      },
-                      {
-                        path: INVENTORY_MERGE_PATH,
-                        label: "Zusammenführung prüfen",
-                        icon: "stellen" as const,
-                      },
-                    ]
-                  : []),
-              ],
-            },
-          ]
-        : [
-            ...(software
-              ? [{ title: "Bestand", items: [...softwareItem, responsibilityItem, exitsItem] }]
-              : []),
-            ...netzGroup,
-            ...rackGroup,
-            ...exchangeGroup,
-          ],
-    });
+  const bestand = inventoryArea(roles, exitsItem);
+  if (bestand) {
+    areas.push(bestand);
   }
   if (hasAny(roles, DOKU_ROLES)) {
     // Im Bereich steht statt dieser Liste der Seitenbaum (modules/doku/DokuMenu.tsx)

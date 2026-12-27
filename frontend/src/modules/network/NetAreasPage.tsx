@@ -267,7 +267,7 @@ function AreaForm({
   );
 }
 
-/** IT-Bestand › Netz › Bereiche: wer welche internen Netze pflegt (nur „Verwalten“). */
+/** IT-Bestand › Verwaltung › Pflegebereiche: wer welche Netze, Racks und Geräte pflegt (nur „Verwalten“). */
 export function NetAreasPage({
   openRacks = true,
 }: {
@@ -329,8 +329,8 @@ export function NetAreasPage({
     <div className="page page-wide">
       <header className="page-head project-head">
         <div>
-          <p className="module-label">IT-Bestand · Netz</p>
-          <h1>Bereiche</h1>
+          <p className="module-label">IT-Bestand · Verwaltung</p>
+          <h1>Pflegebereiche</h1>
           <p className="page-sub">
             Wer welche internen Netze, Racks und Geräte pflegt. Lesen dürfen alle mit dem Recht
             „Netz“ jedes Netz und mit „Racks &amp; Kabel“ jedes Rack.{" "}

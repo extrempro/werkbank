@@ -701,7 +701,7 @@ export function SubnetsPage() {
       {data?.can_manage && !hasAreas && data.subnets.length > 0 && (
         <p className="small">
           Sollen Abteilungen ihre Netze selbst pflegen? Leg dafür{" "}
-          <Link to={NETZ_AREAS_PATH}>Bereiche</Link> an.
+          <Link to={NETZ_AREAS_PATH}>Pflegebereiche</Link> an.
         </p>
       )}
       {data?.can_create && selected === "neu" && (

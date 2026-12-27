@@ -44,7 +44,7 @@ export function ExchangePage() {
   return (
     <div className="page page-wide">
       <header className="page-head">
-        <p className="module-label">IT-Bestand</p>
+        <p className="module-label">IT-Bestand · Verwaltung</p>
         <h1>
           Import und Export <InfoTip term="austausch.kennung" />
         </h1>

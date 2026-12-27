@@ -103,7 +103,7 @@ export function RacksPage() {
     <div className="page page-wide">
       <header className="page-head project-head">
         <div>
-          <p className="module-label">IT-Bestand · Racks</p>
+          <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
           <h1>Racks</h1>
           <p className="page-sub">
             Racks in Serverräumen und Etagenverteilern. Was darin steckt, findest du auch unter{" "}
