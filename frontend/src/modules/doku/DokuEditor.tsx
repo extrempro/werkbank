@@ -19,6 +19,7 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
+import { stickyBarHeight } from "./stickyBar";
 import { CARET_COLORS, type LiveDoc } from "./useLiveDoc";
 import { Icon } from "../../components/Icon";
 import type { DocJson, LiveAttrs } from "./api";
@@ -607,8 +608,21 @@ function Toolbar({
     };
   }, [editor]);
   const spot = useTableSpot(editor);
+  const wrap = useRef<HTMLDivElement>(null);
+  // Die Kopfzeile einer Tabelle bleibt unter der Leiste stehen: Sie muss deren Höhe kennen
+  useLayoutEffect(() => {
+    const bar = wrap.current;
+    if (!bar || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const sizes = new ResizeObserver(() =>
+      bar.parentElement?.style.setProperty("--doku-leiste", `${bar.offsetHeight}px`),
+    );
+    sizes.observe(bar);
+    return () => sizes.disconnect();
+  }, []);
   return (
-    <div className="doku-toolbar-wrap">
+    <div className="doku-toolbar-wrap" ref={wrap}>
       <div className="doku-toolbar" role="toolbar" aria-label="Formatieren">
         <button
           type="button"
@@ -702,6 +716,41 @@ function Toolbar({
   );
 }
 
+/** Luft zwischen Schreibmarke und Leisten, etwa der Innenabstand einer Zelle */
+const CARET_GAP = 16;
+
+/**
+ * Platz, den die Schreibmarke beim Scrollen frei haben muss: Oben liegen Kopfleiste,
+ * Werkzeugleiste und Kopfzeile der Tabelle über dem Text, am Handy unten die Tabellen-Leiste.
+ * ProseMirror fragt bei jedem Scrollen neu.
+ */
+const caretSpace = {
+  get top() {
+    const height = (selector: string) =>
+      document.querySelector<HTMLElement>(selector)?.offsetHeight ?? 0;
+    const bar = stickyBarHeight();
+    if (!bar) {
+      return height(".app-header") + CARET_GAP;
+    }
+    const cell = document.querySelector(".doku-cell-active");
+    const head = cell
+      ?.closest(".doku-table-fits")
+      ?.querySelector<HTMLElement>("tr:first-child > th");
+    return (
+      height(".app-header") +
+      bar +
+      (cell && head && !head.parentElement?.contains(cell) ? head.offsetHeight : 0) +
+      CARET_GAP
+    );
+  },
+  get bottom() {
+    const bar = document.querySelector(".doku-table-bar");
+    return (bar ? window.innerHeight - bar.getBoundingClientRect().top : 0) + CARET_GAP;
+  },
+  left: 0,
+  right: 0,
+};
+
 /**
  * Editor einer Seite (Tiptap). Bausteine über „+ Baustein“ oder „/“ in einer leeren Zeile;
  * Löschen lässt sich mit „Rückgängig“ (Strg+Z) zurücknehmen. Ohne Schreibrecht nur Anzeige.
@@ -740,6 +789,8 @@ export function DokuEditor({
     // Kein <style> zur Laufzeit (CSP ohne 'unsafe-inline'); die Grundregeln stehen in styles.css
     injectCSS: false,
     editorProps: {
+      scrollThreshold: caretSpace,
+      scrollMargin: caretSpace,
       attributes: {
         class: "doku-content",
         "aria-label": label,

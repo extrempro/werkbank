@@ -14,7 +14,7 @@ import type { Node as PmNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { TableMap } from "@tiptap/pm/tables";
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { hasHeader } from "./tableData";
 import { columnActions, rowActions, sortAndWidthActions, viewAt } from "./tableActions";
@@ -275,6 +275,7 @@ function MenuButton({ label, actions }: { label: string; actions: () => TableAct
 /** Werkzeuge für die Tabelle mit der Schreibmarke: am Computer eine Leiste, am Handy unten. */
 export function TableTools({ editor, spot }: { editor: Editor; spot: TableSpot }) {
   const phone = useMediaQuery(PHONE_QUERY);
+  const [askDelete, deleteDialog] = useConfirm();
   const [sheet, setSheet] = useState(false);
   const [offset, setOffset] = useState(0);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -437,34 +438,85 @@ export function TableTools({ editor, spot }: { editor: Editor; spot: TableSpot }
           return view ? columnActions(editor, view, spot.col) : [];
         }}
       />
-      <button
-        type="button"
-        className="button button-secondary"
-        aria-pressed={spot.header}
-        onMouseDown={keep}
-        onClick={toggleHeader}
-      >
-        Kopfzeile
-      </button>
+      <MenuButton
+        label="Tabelle"
+        actions={() => [
+          {
+            label: "Erste Zeile ist Kopfzeile",
+            icon: "haken",
+            checked: spot.header,
+            run: toggleHeader,
+          },
+          {
+            label: "Tabelle löschen …",
+            icon: "loeschen",
+            danger: true,
+            divided: true,
+            run: () => askDelete(DELETE_CONFIRM, deleteTable),
+          },
+        ]}
+      />
       <span className="small doku-table-where" aria-live="polite">
         {where(spot)} · Tab: nächste Zelle
       </span>
-      <ConfirmButton
-        className="button button-danger button-dense doku-danger"
-        confirm={DELETE_CONFIRM}
-        onConfirm={deleteTable}
-      >
-        Tabelle löschen
-      </ConfirmButton>
+      {deleteDialog}
     </div>
   );
 }
 
-/** „+ Zeile“ unter und „+“ rechts neben der Tabelle mit der Schreibmarke. */
+/** Knopf links an der Zeile mit der Schreibmarke: einfügen und löschen, wo man gerade schreibt. */
+function RowButton({
+  editor,
+  spot,
+  style,
+}: {
+  editor: Editor;
+  spot: TableSpot;
+  style: CSSProperties;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const close = useCallback(() => setAnchor(null), []);
+  const name = where(spot).split(",")[0] ?? "Zeile";
+  return (
+    <>
+      <IconButton
+        icon="mehr"
+        variant="plain"
+        small
+        className="doku-row-button"
+        style={style}
+        label={`${name}: einfügen und löschen`}
+        title="Zeile einfügen oder löschen"
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+      />
+      {anchor && (
+        <TableMenu
+          label={name}
+          anchor={anchor}
+          actions={rowActions(editor, spot.rows)}
+          onClose={close}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * An der Tabelle mit der Schreibmarke: „+ Zeile“ darunter, „+“ rechts daneben und links das Menü
+ * der Zeile (am Handy steht es in der Leiste unten, an der Kopfzeile oben in der Leiste).
+ */
 export function TableEdges({ editor, spot }: { editor: Editor; spot: TableSpot }) {
-  const [box, setBox] = useState<{ row: CSSProperties; col: CSSProperties } | null>(null);
+  const phone = useMediaQuery(PHONE_QUERY);
+  const [box, setBox] = useState<{
+    row: CSSProperties;
+    col: CSSProperties;
+    menu: CSSProperties | null;
+  } | null>(null);
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
-  const pos = spot.pos;
+  const { pos, row } = spot;
   useLayoutEffect(() => {
     const host = anchor?.offsetParent;
     if (!anchor || !(host instanceof HTMLElement)) {
@@ -480,7 +532,9 @@ export function TableEdges({ editor, spot }: { editor: Editor; spot: TableSpot }
       const hostRect = host.getBoundingClientRect();
       const top = rect.top - hostRect.top;
       const left = rect.left - hostRect.left;
+      const current = viewAt(editor, pos)?.contentDOM.children[row]?.getBoundingClientRect();
       setBox({
+        menu: current ? { top: current.top - hostRect.top + current.height / 2, left } : null,
         row: { top: top + rect.height + 6, left, width: rect.width },
         col: { top, left: left + rect.width + 6, height: rect.height },
       });
@@ -493,7 +547,7 @@ export function TableEdges({ editor, spot }: { editor: Editor; spot: TableSpot }
       window.removeEventListener("resize", place);
       stop();
     };
-  }, [anchor, editor, pos]);
+  }, [anchor, editor, pos, row]);
   return (
     <div ref={setAnchor} className="doku-table-edges">
       {box && (
@@ -518,6 +572,9 @@ export function TableEdges({ editor, spot }: { editor: Editor; spot: TableSpot }
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => addColumnAtEnd(editor)}
           />
+          {!phone && box.menu && !(spot.header && row === 0) && (
+            <RowButton key={row} editor={editor} spot={spot} style={box.menu} />
+          )}
         </>
       )}
     </div>

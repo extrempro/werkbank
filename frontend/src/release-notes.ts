@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.355.0",
+    date: "2026-12-27",
+    summary: "Auf langen Seiten in der Dokumentation bleiben die Werkzeuge beim Bearbeiten stehen.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Die Leiste zum Formatieren und für Tabellen bleibt am PC und Tablet oben stehen, wenn du auf einer langen Seite nach unten gehst.",
+          "Auch die Kopfzeile der Tabelle bleibt stehen, solange die Tabelle ganz in die Breite passt.",
+          "Links an der Zeile, in der du schreibst, ist ein neuer Knopf mit drei Punkten. Damit fügst du Zeilen ein oder löschst sie.",
+          "„Kopfzeile“ und „Tabelle löschen“ findest du am PC und Tablet jetzt im Menü „Tabelle“.",
+          "Behoben: Am Handy lag „Nach oben“ auf dem Knopf „Mehr …“ der Tabelle.",
+        ],
+        images: [
+          {
+            file: "0.355.0-leiste-vorher.webp",
+            label: "Vorher",
+            alt: "Lange Tabelle beim Bearbeiten: Weder Werkzeuge noch Kopfzeile der Tabelle sind zu sehen",
+          },
+          {
+            file: "0.355.0-leiste-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Tabelle: Werkzeuge und Kopfzeile stehen oben, an der Zeile ist das Menü zum Einfügen und Löschen offen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.354.0",
     date: "2026-12-27",
     summary: "Neuer Live-Baustein für die Dokumentation: die Softwarekarte.",

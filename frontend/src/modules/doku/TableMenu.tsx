@@ -11,6 +11,8 @@ export interface TableAction {
   danger?: boolean;
   /** Trennlinie davor */
   divided?: boolean;
+  /** Schalter: an oder aus, das Symbol steht nur bei „an“ */
+  checked?: boolean;
 }
 
 const GAP = 4;
@@ -113,13 +115,15 @@ export function TableMenu({
         <button
           key={action.label}
           type="button"
-          role="menuitem"
+          role={action.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+          aria-checked={action.checked}
           tabIndex={-1}
           disabled={action.disabled}
           className={[
             "with-icon",
             action.danger ? "doku-danger" : "",
             action.divided ? "doku-tablemenu-divided" : "",
+            action.checked === false ? "doku-tablemenu-off" : "",
           ]
             .filter(Boolean)
             .join(" ")}
