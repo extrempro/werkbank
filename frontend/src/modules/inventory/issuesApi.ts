@@ -128,6 +128,8 @@ export interface IssueMessage {
   status: "offen" | "gesendet" | "fehler" | "aus";
   created_at: string;
   sent_at: string | null;
+  /** Warum nichts hinausging (nur bei „aus“) */
+  reason: string;
 }
 
 export interface Issue extends IssueSummary {

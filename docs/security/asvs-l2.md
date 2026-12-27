@@ -751,6 +751,22 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.365.0: Eintritte mit Software, Ausgabe und Tickets verknüpft)
+
+Geändert: automatisches Abhaken nach Abgleich und Übergabe, `tasks/{id}/assign`, Vorschläge für Konten und aus der Personalliste, Tickets an Eintritten, `GET /api/inventory/ticket-suggestions` auch für `Lizenzen.Verwaltung` (nur Tickets, die die Person sehen darf). Keine neuen Rechte. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0183_eintritte_verknuepft.py`, dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine laufende Testinstanz und eigene Datenbanken; Entra nachgebaut.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P424 | Ein unsichtbares Zeichen im Namen einer Software machte die Vorlage unlesbar: Vorlagen und Anlegen von Eintritten endeten mit 500 (V2.2). | mittel | ✅ vor dem Merge behoben: Der Titel wird bereinigt übernommen; `test_invisible_characters_in_software_names` |
+| P425 | Ein Fehler beim Abhaken hätte eine schon gespeicherte Übergabe oder einen Abgleich als Fehler gemeldet; die Übergabe wartete ohne Grenze auf die Sperre (V16.5). | mittel | ✅ vor dem Merge behoben: gekapselt, höchstens 3 Sekunden Wartezeit, je Eintritt einzeln; `test_failure_afterwards_hides_nothing`, `test_short_wait_for_the_queue` |
+| P426 | Nach „Falsches Konto“ blieb die falsche Person unbemerkt auf der Nutzerliste (V2.3). | niedrig | ✅ vor dem Merge behoben: Der Verlauf nennt die Software; entfernt wird von Hand, weil die Person dort zu Recht stehen kann; `test_reopened_task_stays_open` |
+| P427 | Das automatische Abhaken schloss von Hand wieder geöffnete Aufgaben erneut (V2.3). | niedrig | ✅ vor dem Merge behoben; derselbe Test |
+| P428 | Im Protokoll fehlten das automatische Abhaken und das beim Anlegen verknüpfte Ticket (V16.2). | niedrig | ✅ vor dem Merge behoben; `test_automatic_steps_are_in_the_audit_log` |
+| P429 | Die Prüfsumme abgelehnter Namen ist nur pseudonym und hatte keine Löschfrist (V14.2). | Info | ✅ vor dem Merge: gelöscht, sobald kein Name ohne Konto an der Stelle steht; in `docs/datenschutz.md` benannt |
+| P430 | `Lizenzen.Verwaltung` verknüpft beim Anlegen ein Ticket, kann es danach aber nicht lösen (V8.2). | Info | akzeptiert: `Bestand.Editor` löst es, im Ticket steht nur die Kennung |
+
+**Ohne Fund geprüft:** 8 Rollen gegen rund 17 Endpunkte; Aufgaben fremder Bereiche; `assign` bei Gerätekontingent, Liste mit Gruppe, geleerter Software und ohne Konto; sechs gleichzeitige Anfragen ergeben einen Eintrag; 45 Sekunden Last mit Anlegen, Bestätigen, Lösen und Absagen neben dem Abgleich ohne 500 und ohne Verklemmung; kein Name in Tickets, Glocke und Protokoll; Migration mit Daten hoch und runter; 20.000 Konten; fremder Origin; Adressparameter ohne Weiterleitung. Nicht geprüft: echtes Entra.
+
 ## Nachprüfung vom 27.12.2026 (0.364.1: Dateien annehmen und senden)
 
 Geändert: Alle Endpunkte zum Hochladen nutzen einen gemeinsamen Ablauf (`core/uploads.py`): Rechte prüfen, Datei lesen, Sitzung, Rollen und Rechte am Objekt noch einmal prüfen, speichern. Feste Grenzen je Upload für Größe und Dauer, je Person für die Zahl gleichzeitiger Uploads und für alle zusammen für den Speicher (V2.4, V5.2, V15.2). Zählen, Ersetzen und Löschen je Objekt nacheinander (`named_lock`, V15.4). Bilder aus der Datenbank werden stückweise gesendet (`core/blobs.py`). Berührte sicherheitskritische Pfade: `core/deps.py`, `core/security_events.py`, `modules/doku/images_api.py`, dazu die Versionsangaben. Keine Migration, keine neuen Rechte, keine neuen Daten über Personen.

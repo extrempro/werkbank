@@ -23,6 +23,7 @@ import {
 } from "../../components/SortGroup";
 import { ENTRY_TEMPLATES_PATH, LICENSING_POSITIONS_PATH } from "../../navigation";
 import { viewParam } from "../../router";
+import { replaceParams } from "../monitoring/fortigate/params";
 import { formatDate, positionPath, today } from "./api";
 import {
   cancelEntry,
@@ -38,6 +39,7 @@ import {
   type EntrySummary,
   type EntryTask,
 } from "./entriesApi";
+import { newIssuePath, ReportedPeople, TaskLinks } from "./EntryLinks";
 import {
   EntryAccountDialog,
   EntryChangeDialog,
@@ -45,6 +47,7 @@ import {
   EntryTaskDialog,
   WithEntryOptions,
 } from "./EntryDialogs";
+import { ProcessTickets } from "./ProcessTickets";
 
 type EntrySort = "tag" | "person" | "angelegt";
 type EntryFilter = "offen" | "dein" | "geschlossen" | "alle";
@@ -159,19 +162,30 @@ function useEntryList() {
   };
 }
 
+/** Aus einem Ticket geöffnet: gleich mit dem Fenster zum Anlegen beginnen. */
+const ticketStart = () => new URLSearchParams(window.location.search).get("neu") === "1";
+
 /** IT-Bestand › Eintritte: wer neu anfängt und was die IT bis dahin noch zu tun hat. */
 export function StaffEntriesPage({ roles }: { roles: readonly string[] }) {
   const table = useRef<HTMLTableElement>(null);
   const columns = useColumnResize(table, "eintritte");
   const list = useEntryList();
   const { all, ordered } = list;
-  const [message, setMessage] = useState<FeedbackMessage | null>(null);
-  const [creating, setCreating] = useState(false);
   const canCreate = CREATORS.some((role) => roles.includes(role));
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  // Aus einem Ticket (`?neu=1&ticket=…`) oder aus der Personalliste mit ihrer Stelle
+  const [creating, setCreating] = useState(() => canCreate && ticketStart());
+  const [startAt, setStartAt] = useState<number | null>(null);
+  const [version, setVersion] = useState(0);
   // Ein Verweis aus der Glocke zeigt den Eintritt auch, wenn der Filter ihn gerade ausblendet
   const review = useReviewSelection(ordered, (row) => String(row.id));
   const linked = review.current ?? all.find((row) => String(row.id) === review.key) ?? null;
   const fail = (text: string) => setMessage({ kind: "alert", text });
+  const stopCreating = () => {
+    setCreating(false);
+    setStartAt(null);
+    replaceParams({ neu: "", ticket: "" });
+  };
 
   return (
     <div className="page page-wide fg-page">
@@ -208,6 +222,16 @@ export function StaffEntriesPage({ roles }: { roles: readonly string[] }) {
         </p>
       )}
       {!list.failed && !list.loaded && <p role="status">Wird geladen …</p>}
+      {canCreate && (
+        <ReportedPeople
+          key={version}
+          onStart={(positionId) => {
+            setStartAt(positionId);
+            setCreating(true);
+          }}
+          onFail={fail}
+        />
+      )}
       {list.loaded && all.length === 0 && (
         <p className="panel panel-empty">Bisher gibt es keinen Eintritt.</p>
       )}
@@ -290,7 +314,7 @@ export function StaffEntriesPage({ roles }: { roles: readonly string[] }) {
       {creating && (
         <WithEntryOptions
           onFail={(text) => {
-            setCreating(false);
+            stopCreating();
             fail(text);
           }}
         >
@@ -298,9 +322,11 @@ export function StaffEntriesPage({ roles }: { roles: readonly string[] }) {
             <EntryCreateDialog
               options={options}
               open={all.filter(FILTERS.offen.test)}
-              onClose={() => setCreating(false)}
+              positionId={startAt}
+              onClose={stopCreating}
               onSaved={(entry) => {
-                setCreating(false);
+                stopCreating();
+                setVersion((value) => value + 1);
                 setMessage({
                   kind: "status",
                   text: "Eintritt angelegt. Die Bereiche sehen ihre Aufgaben jetzt.",
@@ -469,11 +495,22 @@ function EntrySheet({
               area={part.area}
               open={part.open}
               entry={data}
+              roles={roles}
               busy={busy}
               run={run}
               onAccount={() => setDialog("konto")}
             />
           ))}
+          {data && roles.some((role) => role.startsWith("Bestand.")) && (
+            <ProcessTickets
+              kind="eintritt"
+              id={data.id}
+              number={data.number}
+              mail=""
+              canEdit={roles.includes("Bestand.Editor")}
+              version={data.state === "offen" ? 0 : 1}
+            />
+          )}
         </div>
       </ReviewSheet>
       {data && dialog === "angaben" && (
@@ -587,9 +624,11 @@ function DecideActions({
         disabled={busy}
         confirm={{
           title: "Eintritt absagen?",
-          text: entry.person_oid
-            ? "Offene Aufgaben entfallen. Die Person bleibt an der Stelle, bis du ihr Konto in Entra deaktivierst: Dann entsteht ein Austritt, über den Stelle, Geräte und Lizenz frei werden."
-            : "Offene Aufgaben entfallen, und die Stelle ist wieder frei. Das lässt sich nicht zurücknehmen.",
+          text: entry.issues.some((issue) => issue.state !== "uebergeben")
+            ? "Offene Aufgaben entfallen. Die angelegte Ausgabe bleibt bestehen: Brich sie unter „Ausgabe“ ab. Die Person bleibt an der Stelle, bis du ihr Konto in Entra deaktivierst: Dann entsteht ein Austritt."
+            : entry.person_oid
+              ? "Offene Aufgaben entfallen. Die Person bleibt an der Stelle, bis du ihr Konto in Entra deaktivierst: Dann entsteht ein Austritt, über den Stelle, Geräte und Lizenz frei werden."
+              : "Offene Aufgaben entfallen, und die Stelle ist wieder frei. Das lässt sich nicht zurücknehmen.",
           action: "Absagen",
           danger: true,
         }}
@@ -605,6 +644,7 @@ function AreaSection({
   area,
   open,
   entry,
+  roles,
   busy,
   run,
   onAccount,
@@ -612,6 +652,7 @@ function AreaSection({
   area: EntryArea;
   open: number;
   entry: Entry;
+  roles: readonly string[];
   busy: boolean;
   run: Run;
   onAccount: () => void;
@@ -635,6 +676,7 @@ function AreaSection({
               key={task.id}
               task={task}
               entry={entry}
+              roles={roles}
               busy={busy}
               run={run}
               onAccount={onAccount}
@@ -664,26 +706,30 @@ function DueText({ due }: { due: string }) {
 /** Wo eine Aufgabe außerhalb dieser Seite erledigt wird. */
 const TASK_NOTES: Partial<Record<EntryTask["kind"], string>> = {
   konto: "Du legst es in Entra an. Danach suchst du es hier und bestätigst die Person.",
-  lizenz: "Nimm die Person in Entra in die Gruppe des geplanten Pakets auf.",
-  geraete: "Leg unter „Ausgabe“ eine Ausgabe für die Person an.",
+  lizenz:
+    "Nimm die Person in Entra in die Gruppe des geplanten Pakets auf. Die Werkbank hakt das nach dem nächsten Abgleich ab.",
+  geraete: "Die Werkbank hakt das ab, sobald die Geräte übergeben sind.",
 };
 
 function TaskRow({
   task,
   entry,
+  roles,
   busy,
   run,
   onAccount,
 }: {
   task: EntryTask;
   entry: Entry;
+  roles: readonly string[];
   busy: boolean;
   run: Run;
   onAccount: () => void;
 }) {
   const isDone = task.done_at !== null;
+  const issuePath = newIssuePath(task, entry, roles);
   const active = entry.state === "offen";
-  const act = (action: "done" | "reopen" | "drop", text: string) =>
+  const act = (action: "done" | "reopen" | "drop" | "assign", text: string) =>
     run(() => setEntryTask(entry.id, task.id, action), text);
   return (
     <li>
@@ -712,6 +758,7 @@ function TaskRow({
           />
         )
       )}
+      {active && !isDone && <TaskLinks task={task} entry={entry} />}
       <div className="actions">
         {task.kind === "konto" && !isDone && entry.can_account && active && (
           <button
@@ -737,10 +784,28 @@ function TaskRow({
             Falsches Konto
           </ConfirmButton>
         )}
-        {task.can_finish && active && (
+        {issuePath && active && (
+          <Link to={issuePath} className="button button-primary">
+            Ausgabe anlegen
+          </Link>
+        )}
+        {task.can_assign && active && (
           <button
             type="button"
             className="button button-primary"
+            disabled={busy}
+            aria-label={`Auf die Nutzerliste setzen: ${task.title}`}
+            onClick={() => void act("assign", "Die Person steht jetzt auf der Nutzerliste.")}
+          >
+            Auf die Nutzerliste setzen
+          </button>
+        )}
+        {task.can_finish && active && (
+          <button
+            type="button"
+            className={
+              task.can_assign || issuePath ? "button button-secondary" : "button button-primary"
+            }
             disabled={busy}
             aria-label={`Erledigt: ${task.title}`}
             onClick={() => void act("done", "Erledigt.")}

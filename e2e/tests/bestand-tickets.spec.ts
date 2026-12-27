@@ -112,6 +112,45 @@ test("Tickets im IT-Bestand: aus dem Ticket einen Verleih anlegen, Ticket vorbel
   await expectNoA11yViolations(page);
 });
 
+test("Tickets im IT-Bestand: aus dem Ticket einen Eintritt anlegen", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name} ${Date.now() % 100_000_000}`;
+  const name = `Eva ${stamp}`;
+  const number = await ticketFor(browser, name, stamp);
+  await loginAs(page, ["Tickets.Nutzer", "Bestand.Editor"], name);
+  await page.goto(`/bestand/eintritte?neu=1&ticket=${number}`);
+  const day = new Date();
+  day.setDate(day.getDate() + 40);
+  const firstDay = day.toISOString().slice(0, 10);
+  const form = page.getByRole("dialog", { name: "Eintritt anlegen" });
+  await expect(form.getByText(new RegExp(`T-${number} Laptop`))).toBeVisible();
+  await form.getByLabel(/^Vorname/).fill("Udo");
+  await form.getByLabel(/^Nachname/).fill(`Neu ${stamp}`);
+  await form.getByLabel(/^Erster Tag/).fill(firstDay);
+  await form.getByRole("radio", { name: /Neue Stelle/ }).check();
+  await form.getByLabel(/^Bezeichnung der Stelle/).fill(`Empfang ${stamp}`);
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Anlegen" }).click();
+
+  const sheet = page.getByRole("dialog", {
+    name: `Eintritt: Udo Neu ${stamp}`,
+  });
+  await expect(sheet.getByRole("link", { name: `T-${number}` })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Am Ticket steht der Vorgang ohne den Namen der Person
+  const answer = await page.request.get(
+    `/api/inventory/tickets/${number}/processes`,
+  );
+  const text = await answer.text();
+  expect(text).toContain(
+    `erster Tag ${firstDay.split("-").reverse().join(".")}`,
+  );
+  expect(text).not.toContain("Udo");
+});
+
 test("Tickets im IT-Bestand: Filter „Ticket“ in Verleih, Ausgabe und Rückgabe", async ({
   page,
 }) => {

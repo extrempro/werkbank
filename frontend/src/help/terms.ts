@@ -731,12 +731,12 @@ export const HELP = {
   },
   "bestand.vorgang-ticket": {
     term: "Tickets am Vorgang",
-    text: "Verknüpfte Tickets zeigen, woher ein Verleih, eine Ausgabe oder Rückgabe kommt. Im Ticket stehen dazu interne Notizen, zum Beispiel wenn alles zurück ist.",
+    text: "Verknüpfte Tickets zeigen, woher ein Verleih, eine Ausgabe, eine Rückgabe oder ein Eintritt kommt. Im Ticket stehen dazu interne Notizen, zum Beispiel wenn alles zurück ist.",
     topic: ["it-bestand", "tickets-am-vorgang"],
   },
   "tickets.bestand-vorgaenge": {
     term: "Vorgänge im IT-Bestand",
-    text: "Verleihe, Ausgaben und Rückgaben, die mit diesem Ticket verknüpft sind, mit ihrem Stand. Mit Rechten im IT-Bestand legst du sie hier direkt an.",
+    text: "Verleihe, Ausgaben, Rückgaben und Eintritte, die mit diesem Ticket verknüpft sind, mit ihrem Stand. Mit Rechten im IT-Bestand legst du sie hier direkt an.",
     topic: ["it-bestand", "tickets-am-vorgang"],
   },
   "bestand.pool": {
@@ -1181,12 +1181,17 @@ export const HELP = {
   },
   "bestand.eintritt": {
     term: "Eintritt",
-    text: "Alles, was die IT für eine neue Person zu erledigen hat, in einem Vorgang. Jeder Bereich hakt seine Aufgaben ab, danach schließt er sich von selbst.",
+    text: "Alles, was die IT für eine neue Person zu erledigen hat, in einem Vorgang. Jeder Bereich hakt seine Aufgaben ab; Lizenz, Software und Geräte erkennt die Werkbank selbst.",
     topic: ["it-bestand", "eintritte"],
   },
   "bestand.eintritt-konto": {
     term: "Konto bestätigen",
     text: "Erst danach stehen Person und Konto an der Stelle, und die Aufgaben, die das Konto brauchen, lassen sich erledigen. War es das falsche, löst du es im Eintritt wieder.",
+    topic: ["it-bestand", "eintritte"],
+  },
+  "bestand.eintritt-personalliste": {
+    term: "Neu in der Personalliste",
+    text: "Namen aus dem letzten Abgleich der Personalliste, die noch kein Konto und keinen Eintritt haben. Den ersten Tag kennt die Liste nicht, den trägst du beim Anlegen ein.",
     topic: ["it-bestand", "eintritte"],
   },
   "bestand.eintritt-frist": {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
+import { ComboField, type ComboItem } from "../../components/ComboField";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { ErrorSummary, Field, problemFor, RequiredNote } from "../../components/Field";
@@ -17,32 +18,35 @@ import {
   deleteEntryTemplate,
   ENTRY_AREAS,
   fetchEntryTemplates,
+  fetchSoftwareChoices,
   FIXED_STEPS,
   mustStep,
   saveEntryTemplate,
   tooEarly,
   type EntryArea,
-  type EntryKind,
   type EntryStep,
   type EntryTemplate,
+  type FixedKind,
 } from "./entriesApi";
 
 /** Höchstens so früh vor dem ersten Tag (wie auf dem Server). */
 const DAYS_MAX = 60;
+/** So viele Treffer zeigt „Software aufnehmen“ auf einmal; der Rest über die Suche. */
+const SOFTWARE_SHOWN = 20;
 type Draft = { id: number | null; name: string; steps: EntryStep[] };
 
-function fixedStep(kind: Exclude<EntryKind, "eigen">): EntryStep {
+function fixedStep(kind: FixedKind): EntryStep {
   const { title, area, days, needsAccount } = FIXED_STEPS[kind];
   return { id: kind, kind, title, area, days, needs_account: needsAccount };
 }
 
-/** Kennung für eine eigene Aufgabe, die es in der Vorlage noch nicht gibt. */
-function freeId(steps: readonly EntryStep[]): string {
+/** Kennung für eine Aufgabe, die es in der Vorlage noch nicht gibt. */
+function freeId(steps: readonly EntryStep[], prefix = "eigen"): string {
   let number = steps.length + 1;
-  while (steps.some((step) => step.id === `eigen-${number}`)) {
+  while (steps.some((step) => step.id === `${prefix}-${number}`)) {
     number += 1;
   }
-  return `eigen-${number}`;
+  return `${prefix}-${number}`;
 }
 
 /** Ein freier Name für eine Kopie, z. B. „Büroarbeitsplatz (Kopie 2)“. */
@@ -259,6 +263,61 @@ function draftProblems(name: string, steps: readonly EntryStep[]): Problem[] {
   return problems;
 }
 
+type SoftwareChoice = { id: number; title: string };
+
+/** Software mit Nutzerliste; ohne Antwort fehlt nur diese Auswahl. */
+function useSoftwareChoices(): SoftwareChoice[] {
+  const [choices, setChoices] = useState<SoftwareChoice[]>([]);
+  useEffect(() => {
+    let active = true;
+    fetchSoftwareChoices().then(
+      (rows) => active && setChoices(Array.isArray(rows) ? rows : []),
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  return choices;
+}
+
+/** Auswahl mit Suche: Was gewählt ist, wird gleich zur Aufgabe, das Feld ist wieder leer. */
+function SoftwareAdd({
+  choices,
+  onAdd,
+}: {
+  choices: readonly SoftwareChoice[];
+  onAdd: (row: SoftwareChoice) => void;
+}) {
+  const search = (query: string) => {
+    const needle = query.trim().toLocaleLowerCase("de");
+    const found = choices.filter((row) => row.title.toLocaleLowerCase("de").includes(needle));
+    return Promise.resolve({
+      items: found
+        .slice(0, SOFTWARE_SHOWN)
+        .map((row) => ({ id: row.id, label: row.title, detail: "" })),
+      total: found.length,
+    });
+  };
+  return (
+    <ComboField<ComboItem>
+      label="Software aufnehmen"
+      id="vorlage-software"
+      hint="Die Aufgabe hakt sich ab, sobald die Person auf der Nutzerliste steht."
+      placeholder="Name der Software"
+      value={null}
+      search={search}
+      nothingFound={() => "Keine weitere Software mit Nutzerliste gefunden."}
+      onChange={(item) => {
+        const row = choices.find((choice) => choice.id === item?.id);
+        if (row) {
+          onAdd(row);
+        }
+      }}
+    />
+  );
+}
+
 /** Vorlage bearbeiten: Aufgaben, Reihenfolge, Bereich und Frist. */
 function TemplateDialog({
   draft,
@@ -294,6 +353,7 @@ function TemplateDialog({
       list.current?.querySelector<HTMLInputElement>("li:last-child input")?.focus(),
     );
   };
+  const software = useSoftwareChoices();
   const missing = (Object.keys(FIXED_STEPS) as (keyof typeof FIXED_STEPS)[]).filter(
     (kind) => !steps.some((step) => step.kind === kind),
   );
@@ -396,6 +456,22 @@ function TemplateDialog({
           </button>
         ))}
       </div>
+      {software.length > 0 && (
+        <SoftwareAdd
+          choices={software.filter((row) => !steps.some((step) => step.quota_id === row.id))}
+          onAdd={(row) =>
+            add({
+              id: freeId(steps, "software"),
+              kind: "software",
+              title: row.title,
+              area: "software",
+              days: 0,
+              needs_account: true,
+              quota_id: row.id,
+            })
+          }
+        />
+      )}
     </FormDialog>
   );
 }
