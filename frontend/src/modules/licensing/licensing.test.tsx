@@ -161,6 +161,7 @@ describe("Navigation", () => {
       "/m365/lizenzverwaltung/abgleich",
       "/m365/lizenzverwaltung/stellen",
       "/m365/lizenzverwaltung/kontingente",
+      "/bestand/eintritte",
       "/bestand/austritte",
       // Seltenes in der eingeklappten Gruppe „Lizenzen einrichten“
       "/m365/lizenzverwaltung/pakete",
@@ -192,6 +193,7 @@ describe("Navigation", () => {
       "/m365/lizenzverwaltung/abgleich",
       "/m365/lizenzverwaltung/stellen",
       "/m365/lizenzverwaltung/kontingente",
+      "/bestand/eintritte",
       "/bestand/austritte",
       "/m365/lizenzverwaltung/pakete",
     ]);

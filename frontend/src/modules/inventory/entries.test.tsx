@@ -1,0 +1,411 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { StaffEntriesPage } from "./EntriesPage";
+import {
+  daysText,
+  splitName,
+  tooEarly,
+  workdaysBefore,
+  type Entry,
+  type EntryOptions,
+  type EntryStep,
+  type EntrySummary,
+} from "./entriesApi";
+import { EntryTemplatesPage } from "./EntryTemplatesPage";
+import { today } from "./api";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+const summary: EntrySummary = {
+  id: 5,
+  name: "Ina Beispiel",
+  person_oid: null,
+  person_upn: "",
+  first_day: "2099-02-02",
+  position: {
+    id: 4,
+    number: "ST-004",
+    name: "Sachbearbeitung",
+    department: "Einkauf",
+    license_id: null,
+  },
+  state: "offen",
+  areas: [
+    { area: "lizenz", open: 1, total: 1 },
+    { area: "bestand", open: 1, total: 2 },
+    { area: "software", open: 2, total: 2 },
+  ],
+  due: 1,
+  mine: true,
+  created_at: "2026-12-01T08:00:00Z",
+};
+const closed: EntrySummary = {
+  ...summary,
+  id: 6,
+  name: "Udo Muster",
+  state: "abgeschlossen",
+  mine: false,
+  due: 0,
+};
+const task = {
+  due: "2099-01-19",
+  waiting: false,
+  done_at: null,
+  done_by: "",
+  done_by_oid: null,
+  can_finish: false,
+  can_reopen: false,
+  can_drop: false,
+};
+const entry: Entry = {
+  ...summary,
+  first_name: "Ina",
+  last_name: "Beispiel",
+  lead_oid: null,
+  lead_name: "",
+  template_name: "Büroarbeitsplatz",
+  can_decide: true,
+  can_account: true,
+  tasks: [
+    { ...task, id: 1, kind: "konto", title: "Konto in Entra anlegen", area: "lizenz" },
+    {
+      ...task,
+      id: 2,
+      kind: "geraete",
+      title: "Geräte ausgeben",
+      area: "bestand",
+      waiting: true,
+      can_drop: true,
+    },
+    {
+      ...task,
+      id: 3,
+      kind: "eigen",
+      title: "Arbeitsplatz einrichten",
+      area: "bestand",
+      due: "2020-01-02",
+      can_finish: true,
+      can_drop: true,
+    },
+  ],
+  events: [
+    { at: "2026-12-01T08:00:00Z", text: "Angelegt", user_name: "Alex Beispiel", user_oid: null },
+  ],
+};
+const step = (kind: EntryStep["kind"], days: number, id: string = kind): EntryStep => ({
+  id,
+  kind,
+  title: kind === "eigen" ? "Karte" : kind,
+  area: "bestand",
+  days,
+  needs_account: false,
+});
+const options: EntryOptions = {
+  templates: [
+    {
+      id: 1,
+      name: "Büroarbeitsplatz",
+      steps: [step("konto", 10), step("stelle", 10), step("eigen", 0, "karte")],
+    },
+  ],
+  positions: [{ ...summary.position!, id: 9, number: "ST-009", person_text: "Muster, Eva" }],
+  departments: [{ id: 2, name: "Einkauf" }],
+};
+
+function stub(answers: Record<string, unknown> = {}) {
+  const calls: { method: string; url: string; body: unknown }[] = [];
+  const known: Record<string, unknown> = {
+    "/api/inventory/entries": { entries: [summary, closed] },
+    "/api/inventory/entries/options": options,
+    "/api/inventory/entry-templates": { templates: options.templates },
+    ...answers,
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (method !== "GET") {
+        calls.push({ method, url, body: init?.body ? JSON.parse(init.body as string) : null });
+      }
+      const body = method === "GET" ? (known[url] ?? entry) : entry;
+      return Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    }),
+  );
+  return calls;
+}
+
+async function openSheet() {
+  window.history.replaceState(null, "", "/bestand/eintritte?auswahl=5");
+  render(<StaffEntriesPage roles={["Bestand.Editor"]} />);
+  await screen.findByRole("heading", { name: "Lizenzverwaltung" });
+}
+
+async function confirm(action: string) {
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: action }));
+}
+
+const type = (label: RegExp, value: string) =>
+  fireEvent.change(
+    within(screen.getByRole("dialog", { name: /anlegen|ändern|ergänzen/ })).getByLabelText(label),
+    {
+      target: { value },
+    },
+  );
+
+describe("Eintritte: rechnen", () => {
+  it("zählt Arbeitstage ohne Wochenende", () => {
+    expect(workdaysBefore("2027-02-01", 0)).toBe("2027-02-01");
+    expect(workdaysBefore("2027-02-01", 1)).toBe("2027-01-29");
+    expect(workdaysBefore("2027-02-01", 10)).toBe("2027-01-18");
+    expect(workdaysBefore("", 3)).toBe("");
+  });
+
+  it("nennt Fristen und findet Aufgaben vor dem Konto", () => {
+    expect([0, 1, 5].map(daysText)).toEqual([
+      "am ersten Tag",
+      "1 Arbeitstag vorher",
+      "5 Arbeitstage vorher",
+    ]);
+    const early = { ...step("eigen", 12), needs_account: true };
+    expect(tooEarly([step("konto", 10), early, step("eigen", 20, "x")])).toEqual([early]);
+  });
+
+  it("teilt Namen in beiden Schreibweisen", () => {
+    expect(splitName("Muster, Eva")).toEqual({ first: "Eva", last: "Muster" });
+    expect(splitName("Eva Maria Muster")).toEqual({ first: "Eva Maria", last: "Muster" });
+  });
+});
+
+describe("Eintritte: Liste", () => {
+  it("zeigt offene mit Zahl je Bereich; die ganze Zeile öffnet das Blatt", async () => {
+    stub();
+    render(<StaffEntriesPage roles={["Bestand.Editor"]} />);
+    const row = (await screen.findByRole("button", { name: "Ina Beispiel" })).closest("tr")!;
+    expect(within(row).getByText("Software 2")).toBeTruthy();
+    expect(within(row).getByText("1 fällig")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Udo Muster" })).toBeNull();
+    fireEvent.click(within(row).getByText("Einkauf"));
+    expect(await screen.findByRole("dialog", { name: "Eintritt: Ina Beispiel" })).toBeTruthy();
+  });
+
+  it("bietet Lesern weder Anlegen noch Vorlagen", async () => {
+    stub();
+    render(<StaffEntriesPage roles={["Bestand.Reader"]} />);
+    await screen.findByRole("button", { name: "Ina Beispiel" });
+    expect(screen.queryByRole("button", { name: "Eintritt anlegen" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Vorlagen" })).toBeNull();
+  });
+
+  it("öffnet mit dem Filter aus der Adresse", async () => {
+    window.history.replaceState(null, "", "/bestand/eintritte?ansicht=geschlossen");
+    stub();
+    render(<StaffEntriesPage roles={["Bestand.Reader"]} />);
+    expect(await screen.findByRole("button", { name: "Udo Muster" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ina Beispiel" })).toBeNull();
+  });
+});
+
+describe("Eintritte: Blatt", () => {
+  it("hakt eine Aufgabe ab und sagt, worauf andere warten", async () => {
+    const calls = stub();
+    await openSheet();
+    expect(screen.getByText("Wartet auf das Konto in Entra.")).toBeTruthy();
+    expect(screen.getByText(/überfällig seit/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Erledigt: Geräte ausgeben" })).toBeNull();
+    // Von der Software gibt es hier nur die Zahl
+    expect(screen.getByText(/Einzelheiten sieht nur/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Erledigt: Arbeitsplatz einrichten" }));
+    await vi.waitFor(() =>
+      expect(calls.map((call) => call.url)).toEqual(["/api/inventory/entries/5/tasks/3/done"]),
+    );
+  });
+
+  it("sagt erst nach Rückfrage ab und lässt Aufgaben entfallen", async () => {
+    const calls = stub();
+    await openSheet();
+    fireEvent.click(screen.getByRole("button", { name: "Entfällt: Geräte ausgeben" }));
+    expect(calls).toEqual([]);
+    await confirm("Entfällt");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const cancel = screen.getByRole<HTMLButtonElement>("button", { name: "Eintritt absagen" });
+    await vi.waitFor(() => expect(cancel.disabled).toBe(false));
+    fireEvent.click(cancel);
+    await confirm("Absagen");
+    await vi.waitFor(() => expect(calls[1]?.url).toBe("/api/inventory/entries/5/cancel"));
+  });
+
+  it("übernimmt ein Konto erst, wenn es gewählt ist", async () => {
+    const oid = "aaaaaaaa-2222-3333-4444-555555555555";
+    const calls = stub({
+      "/api/inventory/entries/people?q=Ina": [
+        { oid, name: "Ina Beispiel", upn: "ina@example.com", department: "", enabled: true },
+      ],
+    });
+    await openSheet();
+    fireEvent.click(screen.getByRole("button", { name: "Konto suchen" }));
+    const dialog = await screen.findByRole("dialog", { name: "Konto bestätigen" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ja, das ist die Person" }));
+    expect(calls).toEqual([]);
+    expect(within(dialog).getByText("Such das Konto und wähl es aus.")).toBeTruthy();
+    const field = within(dialog).getByRole("combobox");
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "Ina" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Ina Beispiel/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ja, das ist die Person" }));
+    await vi.waitFor(() =>
+      expect(calls).toEqual([
+        { method: "POST", url: "/api/inventory/entries/5/account", body: { oid } },
+      ]),
+    );
+  });
+
+  it("ändert den ersten Tag und ergänzt eine Aufgabe", async () => {
+    const calls = stub();
+    await openSheet();
+    fireEvent.click(screen.getByRole("button", { name: "Angaben ändern" }));
+    await screen.findByRole("dialog", { name: "Angaben ändern" });
+    type(/^Erster Tag/, "2099-03-02");
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await vi.waitFor(() =>
+      expect(calls[0]).toMatchObject({
+        method: "PUT",
+        body: { first_day: "2099-03-02", first_name: "Ina", position_id: 4 },
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Aufgabe ergänzen" }));
+    await screen.findByRole("dialog", { name: "Aufgabe ergänzen" });
+    fireEvent.click(screen.getByRole("button", { name: "Hinzufügen" }));
+    expect(screen.getByText("1 Angabe fehlt noch.")).toBeTruthy();
+    type(/^Aufgabe/, "Headset bestellen");
+    fireEvent.click(screen.getByRole("button", { name: "Hinzufügen" }));
+    await vi.waitFor(() =>
+      expect(calls[1]?.body).toMatchObject({ title: "Headset bestellen", area: "bestand" }),
+    );
+  });
+});
+
+describe("Eintritte: anlegen", () => {
+  async function openForm() {
+    render(<StaffEntriesPage roles={["Bestand.Editor"]} />);
+    await screen.findByRole("button", { name: "Ina Beispiel" });
+    fireEvent.click(screen.getByRole("button", { name: "Eintritt anlegen" }));
+    await screen.findByRole("dialog", { name: "Eintritt anlegen" });
+  }
+  const submit = () => fireEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+
+  it("prüft Pflichtangaben und schlägt den Namen von der Stelle vor", async () => {
+    const calls = stub();
+    await openForm();
+    submit();
+    expect(screen.getByText("4 Angaben fehlen noch.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /ST-009/ }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Vorname/).value).toBe("Eva");
+    type(/^Erster Tag/, today());
+    expect(screen.getByText(/2 Aufgaben sind sofort fällig/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Karte/ }));
+    submit();
+    await vi.waitFor(() =>
+      expect(calls[0]?.body).toEqual({
+        first_name: "Eva",
+        last_name: "Muster",
+        first_day: today(),
+        lead: null,
+        template_id: 1,
+        skip: ["karte"],
+        position_id: 9,
+        new_position: null,
+        confirm_duplicate: false,
+      }),
+    );
+  });
+
+  it("fragt bei einem doppelten Namen nach und legt eine neue Stelle mit an", async () => {
+    const calls = stub();
+    await openForm();
+    type(/^Vorname/, "Ina");
+    type(/^Nachname/, "Beispiel");
+    type(/^Erster Tag/, today());
+    fireEvent.click(screen.getByRole("radio", { name: /Neue Stelle/ }));
+    type(/^Bezeichnung der Stelle/, "Empfang");
+    submit();
+    expect(calls).toEqual([]);
+    expect(screen.getByText(/schon einen offenen Eintritt/)).toBeTruthy();
+    submit();
+    await vi.waitFor(() =>
+      expect(calls[0]?.body).toMatchObject({
+        position_id: null,
+        new_position: { name: "Empfang", department_id: null },
+        confirm_duplicate: true,
+      }),
+    );
+  });
+});
+
+describe("Vorlagen für Eintritte", () => {
+  async function edit() {
+    render(<EntryTemplatesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Büroarbeitsplatz" }));
+    return screen.findByRole("dialog", { name: "Vorlage bearbeiten" });
+  }
+
+  it("ordnet, ergänzt und speichert Aufgaben", async () => {
+    const calls = stub();
+    const dialog = await edit();
+    // Konto und Stelle gehören immer dazu
+    expect(within(dialog).queryByRole("button", { name: "konto entfernen" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Karte nach oben" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Eigene Aufgabe" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    expect(calls).toEqual([]);
+    expect(within(dialog).getByText("1 Angabe fehlt noch.")).toBeTruthy();
+    fireEvent.change(within(dialog).getAllByPlaceholderText("Was ist zu tun?")[1]!, {
+      target: { value: "Schulung" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    await vi.waitFor(() => expect(calls[0]?.method).toBe("PUT"));
+    const body = calls[0]?.body as { steps: EntryStep[] };
+    expect(body.steps.map((row) => row.title)).toEqual(["konto", "Karte", "stelle", "Schulung"]);
+  });
+
+  it("lässt nichts vor dem Konto fällig werden, was es braucht", async () => {
+    const calls = stub();
+    const dialog = await edit();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Geräte ausgeben" }));
+    const days = within(dialog).getAllByRole("spinbutton");
+    fireEvent.change(days.at(-1)!, { target: { value: "20" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    expect(within(dialog).getAllByText(/wäre aber vor ihm fällig/).length).toBeGreaterThan(0);
+    expect(calls).toEqual([]);
+  });
+
+  it("behält die letzte Vorlage und löscht andere nach Rückfrage", async () => {
+    stub();
+    render(<EntryTemplatesPage />);
+    await screen.findByRole("button", { name: "Büroarbeitsplatz" });
+    expect(screen.queryByRole("button", { name: /^Löschen/ })).toBeNull();
+    cleanup();
+    const second = { ...options.templates[0]!, id: 2, name: "Extern" };
+    const calls = stub({
+      "/api/inventory/entry-templates": { templates: [...options.templates, second] },
+    });
+    render(<EntryTemplatesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Löschen: Extern" }));
+    await confirm("Löschen");
+    await vi.waitFor(() =>
+      expect(calls).toEqual([
+        { method: "DELETE", url: "/api/inventory/entry-templates/2", body: {} },
+      ]),
+    );
+  });
+});

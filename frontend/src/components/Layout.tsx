@@ -89,6 +89,8 @@ import {
   INVENTORY_CASES_PATH,
   INVENTORY_ISSUES_PATH,
   INVENTORY_LOANS_PATH,
+  ENTRIES_PATH,
+  ENTRY_TEMPLATES_PATH,
   EXITS_PATH,
   INVENTORY_RETURNS_PATH,
   INVENTORY_STATISTICS_PATH,
@@ -204,6 +206,8 @@ import { TicketsOverviewPage } from "../modules/tickets/TicketsOverviewPage";
 import { ticketNavRoles, useTicketAccess } from "../modules/tickets/useTicketAccess";
 import { LoansPage } from "../modules/inventory/LoansPage";
 import { IssuesPage } from "../modules/inventory/IssuesPage";
+import { StaffEntriesPage } from "../modules/inventory/EntriesPage";
+import { EntryTemplatesPage } from "../modules/inventory/EntryTemplatesPage";
 import { ExitsPage } from "../modules/inventory/ExitsPage";
 import { ReturnsPage } from "../modules/inventory/ReturnsPage";
 import { parseIssuePath, parseReturnPath } from "../modules/inventory/issuesApi";
@@ -769,6 +773,10 @@ export function Layout({ me }: LayoutProps) {
     page = <IssuesPage issueId={issueRoute.id} roles={me.roles} />;
   } else if (returnRoute !== null && items.some((item) => item.path === INVENTORY_RETURNS_PATH)) {
     page = <ReturnsPage returnId={returnRoute.id} roles={me.roles} />;
+  } else if (path === ENTRIES_PATH && current) {
+    page = <StaffEntriesPage roles={me.roles} />;
+  } else if (path === ENTRY_TEMPLATES_PATH && current) {
+    page = <EntryTemplatesPage />;
   } else if (path === EXITS_PATH && current) {
     page = <ExitsPage roles={me.roles} />;
   } else if (path === RESPONSIBILITIES_PATH && current) {

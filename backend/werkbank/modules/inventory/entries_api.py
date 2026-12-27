@@ -1,0 +1,945 @@
+"""Eintritte: Liste, Einzelheiten und die Schritte der Bereiche.
+
+Wer IT-Bestand, Lizenzverwaltung oder Software lesen darf, sieht die Eintritte, in denen sein
+Bereich eine Aufgabe hat. Einzelne Aufgaben gibt es nur zum eigenen Bereich, von den anderen
+steht dort nur die Zahl. Anlegen, ändern und absagen dürfen ``Bestand.Editor`` und
+``Lizenzen.Verwaltung``. Audit ohne Namen.
+"""
+
+from collections.abc import Iterable
+from datetime import date, datetime, timedelta
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from werkbank.core.audit import write_audit
+from werkbank.core.bulk import MAX_IDS, BulkId
+from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.people import oid_of, user_oids
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.xlsx import download, table
+from werkbank.modules.inventory.api import MODULE, ObjectId, _audit
+from werkbank.modules.inventory.entries import (
+    ACCOUNT,
+    AREAS,
+    CUSTOM,
+    ENTRY_CANCELLED,
+    ENTRY_DONE,
+    ENTRY_OPEN,
+    MUST,
+    Area,
+    TemplateStep,
+    due_of,
+    finish,
+    full_name,
+    local_day,
+    log,
+    open_tasks,
+    plain_line,
+    position_problem,
+    ready_tasks,
+    reserved,
+    same_person,
+    settle,
+    waiting,
+)
+from werkbank.modules.inventory.entry_templates_api import TemplateOut, templates_out
+from werkbank.modules.inventory.exits_api import DECIDE, INVENTORY, LICENSES, SOFTWARE_ROLES
+from werkbank.modules.inventory.models import (
+    InventoryDepartment,
+    InventoryEntry,
+    InventoryEntryEvent,
+    InventoryEntryTask,
+    InventoryEntryTemplate,
+    InventoryPosition,
+)
+from werkbank.modules.inventory.people import (
+    PeopleError,
+    PeopleFinder,
+    PersonLookup,
+    get_people_finder,
+    get_person_lookup,
+)
+from werkbank.modules.inventory.person_change import devices_of, lock_changes
+from werkbank.modules.inventory.staff import (
+    PersonIn,
+    PersonOut,
+    add_staff_event,
+    next_number,
+    position_state,
+    record_changes,
+)
+from werkbank.modules.licensing.models import LicPosition
+
+router = APIRouter(prefix="/api/inventory/entries")
+
+READ: dict[str, tuple[str, ...]] = {
+    "bestand": INVENTORY,
+    "lizenz": LICENSES,
+    "software": SOFTWARE_ROLES,
+}
+EDIT: dict[str, tuple[str, ...]] = {
+    "bestand": (Role.INVENTORY_EDITOR,),
+    "lizenz": (Role.LICENSE_MANAGER,),
+    "software": (Role.SOFTWARE_MANAGER,),
+}
+AREA_LABELS = {"lizenz": "Lizenzverwaltung", "bestand": "IT-Bestand", "software": "Software"}
+
+Reader = Annotated[CurrentUser, Depends(require_roles(*INVENTORY, *LICENSES, *SOFTWARE_ROLES))]
+Editor = Annotated[CurrentUser, Depends(require_roles(*DECIDE, Role.SOFTWARE_MANAGER))]
+Decider = Annotated[CurrentUser, Depends(require_roles(*DECIDE))]
+AccountEditor = Annotated[CurrentUser, Depends(require_roles(*EDIT["lizenz"]))]
+Lookup = Annotated[PersonLookup, Depends(get_person_lookup)]
+
+# Der erste Tag darf schon vorbei sein, wenn der Bescheid zu spät kam
+PAST_DAYS = 31
+FUTURE_DAYS = 730
+TASKS_MAX = 60
+
+
+def allowed(user: CurrentUser, rules: dict[str, tuple[str, ...]]) -> set[str]:
+    """Bereiche, deren Aufgaben ``user`` nach ``rules`` sehen bzw. erledigen darf."""
+    return {area for area, roles in rules.items() if user.has_any_role(*roles)}
+
+
+def _today() -> date:
+    return local_day(now_utc())
+
+
+def _conflict(detail: str) -> HTTPException:
+    return HTTPException(status_code=409, detail=detail)
+
+
+def _invalid(detail: str) -> HTTPException:
+    return HTTPException(status_code=422, detail=detail)
+
+
+# --- Schemas ------------------------------------------------------------------------------
+
+
+class EntryPositionOut(BaseModel):
+    id: int
+    number: str
+    name: str
+    department: str
+    # Nummer in der Lizenzverwaltung (Link für Lizenz-Rollen)
+    license_id: int | None = None
+
+
+class AreaState(BaseModel):
+    area: Area
+    open: int
+    total: int
+
+
+class EntrySummary(BaseModel):
+    id: int
+    name: str
+    person_oid: str | None
+    person_upn: str
+    first_day: date
+    position: EntryPositionOut | None
+    state: str
+    areas: list[AreaState]
+    # Offene Aufgaben, die heute oder früher fällig sind
+    due: int
+    # Etwas Offenes, das diese Person jetzt erledigen kann
+    mine: bool
+    created_at: datetime
+
+
+class EntryListOut(BaseModel):
+    entries: list[EntrySummary]
+
+
+class EntryTaskOut(BaseModel):
+    id: int
+    kind: str
+    title: str
+    area: Area
+    due: date
+    # Wartet auf das Konto in Entra
+    waiting: bool
+    done_at: datetime | None
+    done_by: str
+    done_by_oid: str | None
+    # Was der Server dieser Person für die Aufgabe anbietet
+    can_finish: bool
+    can_reopen: bool
+    can_drop: bool
+
+
+class EntryEventOut(BaseModel):
+    at: datetime
+    text: str
+    user_name: str
+    user_oid: str | None
+
+
+class EntryOut(EntrySummary):
+    first_name: str
+    last_name: str
+    lead_oid: str | None
+    lead_name: str
+    template_name: str
+    # Nur Aufgaben der Bereiche, die diese Person lesen darf
+    tasks: list[EntryTaskOut]
+    events: list[EntryEventOut]
+    can_decide: bool
+    # Konto bestätigen bzw. die Bestätigung zurücknehmen
+    can_account: bool
+
+
+class FreePositionOut(EntryPositionOut):
+    # Name, der ohne Konto schon an der Stelle steht, z. B. aus der Personalliste
+    person_text: str
+
+
+class DepartmentRef(BaseModel):
+    id: int
+    name: str
+
+
+class EntryOptionsOut(BaseModel):
+    templates: list[TemplateOut]
+    positions: list[FreePositionOut]
+    departments: list[DepartmentRef]
+
+
+class EntryBase(BaseModel):
+    first_name: str = Field(min_length=1, max_length=80)
+    last_name: str = Field(min_length=1, max_length=110)
+    first_day: date
+    lead: PersonIn | None = None
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        return plain_line(value)
+
+    @field_validator("first_day")
+    @classmethod
+    def in_range(cls, value: date) -> date:
+        today = _today()
+        if value < today - timedelta(days=PAST_DAYS):
+            raise ValueError("Der erste Tag liegt mehr als einen Monat zurück")
+        if value > today + timedelta(days=FUTURE_DAYS):
+            raise ValueError("Der erste Tag liegt mehr als zwei Jahre in der Zukunft")
+        return value
+
+    @property
+    def name(self) -> str:
+        return f"{self.first_name} {self.last_name}"
+
+
+class NewPositionIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    department_id: BulkId | None = None
+
+    @field_validator("name")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        return plain_line(value)
+
+
+class EntryCreateIn(EntryBase):
+    template_id: BulkId
+    # Aufgaben der Vorlage, die hier nicht nötig sind
+    skip: list[str] = Field(default=[], max_length=60)
+    position_id: BulkId | None = None
+    new_position: NewPositionIn | None = None
+    # Es gibt schon einen offenen Eintritt mit diesem Namen, es ist aber eine andere Person
+    confirm_duplicate: bool = False
+
+    @model_validator(mode="after")
+    def one_position(self) -> EntryCreateIn:
+        if (self.position_id is None) == (self.new_position is None):
+            raise ValueError("Entweder eine freie oder eine neue Stelle")
+        return self
+
+
+class EntryChangeIn(EntryBase):
+    position_id: BulkId
+
+
+class EntryTaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    area: Area
+    due_on: date
+
+    @field_validator("title")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        return plain_line(value)
+
+    @field_validator("due_on")
+    @classmethod
+    def in_range(cls, value: date) -> date:
+        today = _today()
+        if not today <= value <= today + timedelta(days=FUTURE_DAYS):
+            raise ValueError("Die Frist liegt zwischen heute und in zwei Jahren")
+        return value
+
+
+class AccountIn(BaseModel):
+    oid: str = Field(min_length=36, max_length=36)
+
+
+class EntriesExportIn(BaseModel):
+    # Die Einträge in der Reihenfolge der Liste
+    ids: list[BulkId] = Field(max_length=MAX_IDS)
+
+
+# --- Ausgabe ------------------------------------------------------------------------------
+
+
+def _positions(db: Session, ids: Iterable[int | None]) -> dict[int, EntryPositionOut]:
+    wanted = {value for value in ids if value is not None}
+    if not wanted:
+        return {}
+    rows = db.execute(
+        select(InventoryPosition, InventoryDepartment.name, LicPosition.id)
+        .outerjoin(InventoryDepartment, InventoryDepartment.id == InventoryPosition.department_id)
+        .outerjoin(LicPosition, LicPosition.inventory_position_id == InventoryPosition.id)
+        .where(InventoryPosition.id.in_(wanted))
+    )
+    return {
+        row.id: EntryPositionOut(
+            id=row.id,
+            number=row.number,
+            name=row.name,
+            department=department or "",
+            license_id=license_id,
+        )
+        for row, department, license_id in rows
+    }
+
+
+def _visible(entry: InventoryEntry, user: CurrentUser) -> bool:
+    return user.has_any_role(*DECIDE) or bool(
+        allowed(user, READ) & {task.area for task in entry.tasks}
+    )
+
+
+def _summary(
+    entry: InventoryEntry, position: EntryPositionOut | None, user: CurrentUser, today: date
+) -> EntrySummary:
+    pending = open_tasks(entry)
+    return EntrySummary(
+        id=entry.id,
+        name=full_name(entry),
+        person_oid=entry.person_oid,
+        person_upn=entry.person_upn,
+        first_day=entry.first_day,
+        position=position,
+        state=entry.state,
+        areas=[
+            AreaState(
+                area=area,
+                open=sum(1 for task in pending if task.area == area),
+                total=sum(1 for task in entry.tasks if task.area == area),
+            )
+            for area in AREAS
+            if any(task.area == area for task in entry.tasks)
+        ],
+        due=sum(1 for task in pending if due_of(entry, task) <= today),
+        mine=bool(ready_tasks(entry, allowed(user, EDIT))),
+        created_at=entry.created_at,
+    )
+
+
+def visible_entries(db: Session, user: CurrentUser) -> list[InventoryEntry]:
+    """Alle Eintritte, in denen ein Bereich der Person vorkommt, nächster erster Tag zuerst."""
+    rows = db.scalars(
+        select(InventoryEntry).order_by(InventoryEntry.first_day, InventoryEntry.id)
+    ).all()
+    return [row for row in rows if _visible(row, user)]
+
+
+def _summaries(db: Session, rows: list[InventoryEntry], user: CurrentUser) -> list[EntrySummary]:
+    positions = _positions(db, (row.position_id for row in rows))
+    today = _today()
+    return [_summary(row, positions.get(row.position_id or 0), user, today) for row in rows]
+
+
+def _task_out(
+    entry: InventoryEntry, task: InventoryEntryTask, user: CurrentUser, oid: str | None
+) -> EntryTaskOut:
+    mine = user.has_any_role(*EDIT[task.area]) and entry.state != ENTRY_CANCELLED
+    by_hand = task.kind not in MUST
+    done = task.done_at is not None
+    blocked = waiting(entry, task)
+    return EntryTaskOut.model_validate(
+        {
+            "id": task.id,
+            "kind": task.kind,
+            "title": task.title,
+            "area": task.area,
+            "due": due_of(entry, task),
+            "waiting": blocked and not done,
+            "done_at": task.done_at,
+            "done_by": task.done_by,
+            "done_by_oid": oid,
+            "can_finish": mine and by_hand and not done and not blocked,
+            "can_reopen": mine and by_hand and done,
+            "can_drop": (
+                user.has_any_role(*DECIDE)
+                and by_hand
+                and not done
+                and entry.state != ENTRY_CANCELLED
+            ),
+        }
+    )
+
+
+def entry_out(db: Session, entry: InventoryEntry, user: CurrentUser) -> EntryOut:
+    can_read = allowed(user, READ)
+    tasks = [task for task in entry.tasks if task.area in can_read]
+    events = db.scalars(
+        select(InventoryEntryEvent)
+        .where(
+            InventoryEntryEvent.entry_id == entry.id,
+            InventoryEntryEvent.area.in_({"", *can_read}),
+        )
+        .order_by(InventoryEntryEvent.occurred_at.desc(), InventoryEntryEvent.id.desc())
+    ).all()
+    oids = user_oids(db, [*(task.done_by_id for task in tasks), *(e.user_id for e in events)])
+    summary = _summaries(db, [entry], user)[0]
+    return EntryOut(
+        **summary.model_dump(),
+        first_name=entry.first_name,
+        last_name=entry.last_name,
+        lead_oid=entry.lead_oid,
+        lead_name=entry.lead_name,
+        template_name=entry.template_name,
+        tasks=[_task_out(entry, task, user, oid_of(oids, task.done_by_id)) for task in tasks],
+        events=[
+            EntryEventOut(
+                at=event.occurred_at,
+                text=event.text,
+                user_name=event.user_name,
+                user_oid=oid_of(oids, event.user_id),
+            )
+            for event in events
+        ],
+        can_decide=user.has_any_role(*DECIDE) and entry.state == ENTRY_OPEN,
+        can_account=user.has_any_role(*EDIT["lizenz"]) and entry.state != ENTRY_CANCELLED,
+    )
+
+
+# --- Lesen --------------------------------------------------------------------------------
+
+
+@router.get("")
+def list_entries(user: Reader, db: DbDep) -> EntryListOut:
+    """Offene und (12 Monate lang) geschlossene; die Oberfläche sucht und filtert."""
+    return EntryListOut(entries=_summaries(db, visible_entries(db, user), user))
+
+
+@router.get("/options")
+def entry_options(user: Decider, db: DbDep) -> EntryOptionsOut:
+    """Auswahl zum Anlegen und Ändern: Vorlagen, freie Stellen, Abteilungen."""
+    free = list(
+        db.scalars(
+            select(InventoryPosition)
+            .where(InventoryPosition.person_oid.is_(None))
+            .order_by(InventoryPosition.name, InventoryPosition.number)
+        )
+    )
+    taken = reserved(db)
+    refs = _positions(db, (row.id for row in free if row.id not in taken))
+    return EntryOptionsOut(
+        templates=templates_out(db),
+        positions=[
+            FreePositionOut(**refs[row.id].model_dump(), person_text=row.person_text)
+            for row in free
+            if row.id in refs
+        ],
+        departments=[
+            DepartmentRef(id=row.id, name=row.name)
+            for row in db.scalars(select(InventoryDepartment).order_by(InventoryDepartment.name))
+        ],
+    )
+
+
+@router.get("/people")
+def search_entry_people(
+    user: Decider,
+    finder: Annotated[PeopleFinder, Depends(get_people_finder)],
+    q: Annotated[str, Query(min_length=2, max_length=60)],
+) -> list[PersonOut]:
+    """Personen aus Entra: Führungskraft und Konto der neuen Person."""
+    try:
+        people = finder(q)
+    except PeopleError as exc:
+        raise HTTPException(
+            status_code=503, detail=f"Die Suche in Entra ist gerade nicht möglich. {exc}"
+        ) from exc
+    return [PersonOut(**vars(person)) for person in people]
+
+
+def _load(db: Session, entry_id: int, user: CurrentUser) -> InventoryEntry:
+    row = db.get(InventoryEntry, entry_id, populate_existing=True)
+    if row is None or not _visible(row, user):
+        raise HTTPException(status_code=404, detail="Diesen Eintritt gibt es nicht.")
+    return row
+
+
+@router.get("/{entry_id}")
+def read_entry(entry_id: ObjectId, user: Reader, db: DbDep) -> EntryOut:
+    return entry_out(db, _load(db, entry_id, user), user)
+
+
+STATES = {ENTRY_OPEN: "offen", ENTRY_DONE: "abgeschlossen", ENTRY_CANCELLED: "abgesagt"}
+
+
+@router.post("/export")
+def export_entries(body: EntriesExportIn, user: Reader, db: DbDep) -> Response:
+    """Die Liste als Excel-Datei, nur mit Eintritten, die diese Person sehen darf."""
+    found = {row.id: row for row in _summaries(db, visible_entries(db, user), user)}
+    rows: list[list[Any]] = [
+        [
+            "Person",
+            "Anmeldename",
+            "Erster Tag",
+            "Stelle",
+            "Bezeichnung",
+            "Abteilung",
+            "Status",
+            "Offene Aufgaben",
+            "Davon fällig",
+            "Angelegt",
+        ]
+    ]
+    for row in (found[value] for value in dict.fromkeys(body.ids) if value in found):
+        rows.append(
+            [
+                row.name,
+                row.person_upn,
+                row.first_day,
+                row.position.number if row.position else "",
+                row.position.name if row.position else "",
+                row.position.department if row.position else "",
+                STATES[row.state],
+                sum(area.open for area in row.areas),
+                row.due,
+                row.created_at,
+            ]
+        )
+    write_audit(
+        db,
+        module=MODULE,
+        action="bestand.eintritte_exportiert",
+        user_id=user.user_id,
+        object_type="eintritt",
+        object_id="mehrere",
+        details={"zeilen": len(rows) - 1},
+    )
+    db.commit()
+    return download([table("Eintritte", rows)], "eintritte.xlsx")
+
+
+# --- Anlegen, ändern, absagen -----------------------------------------------------------------
+
+
+def _editable(db: Session, entry_id: int, user: CurrentUser) -> InventoryEntry:
+    """Der offene Eintritt zum Ändern. Zuerst die Reihe, damit der gelesene Stand gilt."""
+    lock_changes(db)
+    row = _load(db, entry_id, user)
+    if row.state != ENTRY_OPEN:
+        raise _conflict(f"Der Eintritt ist schon {STATES[row.state]}.")
+    return row
+
+
+def _position(db: Session, position_id: int) -> InventoryPosition:
+    row = db.get(
+        InventoryPosition, position_id, with_for_update={"key_share": True}, populate_existing=True
+    )
+    if row is None:
+        raise _conflict("Die Stelle gibt es nicht mehr.")
+    return row
+
+
+def _free_position(
+    db: Session, position_id: int, name: str, entry_id: int | None = None
+) -> InventoryPosition:
+    row = _position(db, position_id)
+    if row.id in reserved(db, except_id=entry_id):
+        raise _conflict(f"Auf die Stelle {row.number} wartet schon ein anderer Eintritt.")
+    problem = position_problem(row, name)
+    if problem:
+        raise _conflict(problem)
+    return row
+
+
+def _put_name(db: Session, user: CurrentUser, position: InventoryPosition, name: str) -> None:
+    """Nur der Name an der Stelle, bis es das Konto gibt (leer: Stelle wieder frei)."""
+    before = position_state(db, position)
+    position.person_text = name
+    record_changes(db, user, position, before, "Eintritt")
+
+
+def _release(db: Session, user: CurrentUser, entry: InventoryEntry) -> None:
+    """Nimmt den Namen wieder von der Stelle, wenn dort noch dieser steht."""
+    if entry.position_id is None:
+        return
+    position = _position(db, entry.position_id)
+    if not position.person_oid and same_person(position.person_text, full_name(entry)):
+        _put_name(db, user, position, "")
+
+
+def _new_position(
+    db: Session, request: Request, user: CurrentUser, body: NewPositionIn
+) -> InventoryPosition:
+    if body.department_id is not None and db.get(InventoryDepartment, body.department_id) is None:
+        raise _invalid("Diese Abteilung gibt es nicht.")
+    row = InventoryPosition(
+        number=next_number(db, "stelle", InventoryPosition),
+        name=body.name,
+        department_id=body.department_id,
+    )
+    db.add(row)
+    db.flush()
+    add_staff_event(db, user, "Stelle angelegt mit einem Eintritt", position_id=row.id)
+    _audit(db, request, user, "stelle_angelegt", "stelle", row.id, {"nummer": row.number})
+    return row
+
+
+def _check_duplicate(db: Session, name: str) -> None:
+    for row in db.scalars(select(InventoryEntry).where(InventoryEntry.state == ENTRY_OPEN)):
+        if same_person(full_name(row), name):
+            raise _conflict(
+                "Für diesen Namen gibt es schon einen offenen Eintritt. Ist es eine andere "
+                "Person, klick noch einmal auf „Anlegen“."
+            )
+
+
+def _chosen_steps(template: InventoryEntryTemplate, skip: list[str]) -> list[TemplateStep]:
+    steps = [TemplateStep.model_validate(step) for step in template.steps]
+    dropped = set(skip)
+    if any(step.kind in MUST for step in steps if step.id in dropped):
+        raise _invalid("Das Konto und die Stelle gehören zu jedem Eintritt.")
+    return [step for step in steps if step.id not in dropped]
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_entry(request: Request, body: EntryCreateIn, user: Decider, db: DbDep) -> EntryOut:
+    lock_changes(db)
+    template = db.get(InventoryEntryTemplate, body.template_id)
+    if template is None:
+        raise _conflict("Diese Vorlage gibt es nicht mehr.")
+    steps = _chosen_steps(template, body.skip)
+    if not body.confirm_duplicate:
+        _check_duplicate(db, body.name)
+    if body.new_position is not None:
+        position = _new_position(db, request, user, body.new_position)
+    else:
+        position = _free_position(db, body.position_id or 0, body.name)
+    _put_name(db, user, position, body.name)
+    entry = InventoryEntry(
+        first_name=body.first_name,
+        last_name=body.last_name,
+        first_day=body.first_day,
+        position_id=position.id,
+        lead_oid=body.lead.oid if body.lead else None,
+        lead_name=body.lead.name if body.lead else "",
+        template_name=template.name,
+        created_at=now_utc(),
+        created_by_id=user.user_id,
+        tasks=[
+            InventoryEntryTask(
+                kind=step.kind,
+                title=step.title,
+                area=step.area,
+                days=step.days,
+                needs_account=step.needs_account,
+                sort=index,
+            )
+            for index, step in enumerate(steps)
+        ],
+    )
+    db.add(entry)
+    db.flush()
+    log(db, entry, user, f"Angelegt mit der Vorlage „{template.name}“")
+    _audit(
+        db,
+        request,
+        user,
+        "eintritt_angelegt",
+        "eintritt",
+        entry.id,
+        {"stelle": position.number, "neue_stelle": body.new_position is not None},
+    )
+    db.commit()
+    return entry_out(db, entry, user)
+
+
+def _german(day: date) -> str:
+    return f"{day.day}.{day.month}.{day.year}"
+
+
+def _change_place(
+    db: Session, user: CurrentUser, entry: InventoryEntry, body: EntryChangeIn
+) -> str:
+    """Name und Stelle ändern, solange es kein Konto gibt. Liefert den Text für den Verlauf."""
+    renamed = body.name != full_name(entry)
+    moved = body.position_id != entry.position_id
+    if not renamed and not moved:
+        return ""
+    if entry.person_oid is not None:
+        raise _conflict("Name und Stelle stehen fest, sobald das Konto bestätigt ist.")
+    _release(db, user, entry)
+    position = _free_position(db, body.position_id, body.name, entry.id)
+    _put_name(db, user, position, body.name)
+    entry.first_name, entry.last_name = body.first_name, body.last_name
+    entry.position_id = position.id
+    parts = ["Name"] if renamed else []
+    return ", ".join([*parts, f"Stelle jetzt {position.number}"] if moved else parts)
+
+
+@router.put("/{entry_id}")
+def change_entry(
+    request: Request, entry_id: ObjectId, body: EntryChangeIn, user: Decider, db: DbDep
+) -> EntryOut:
+    """Offene Fristen aus der Vorlage rücken mit dem ersten Tag mit."""
+    entry = _editable(db, entry_id, user)
+    changes = [_change_place(db, user, entry, body)]
+    if body.first_day != entry.first_day:
+        changes.append(
+            f"erster Tag vom {_german(entry.first_day)} auf den {_german(body.first_day)}"
+        )
+        entry.first_day = body.first_day
+    lead = (body.lead.oid, body.lead.name) if body.lead else (None, "")
+    if lead != (entry.lead_oid, entry.lead_name):
+        changes.append(f"Führungskraft jetzt {lead[1] or 'keine'}")
+        entry.lead_oid, entry.lead_name = lead
+    changes = [text for text in changes if text]
+    if changes:
+        log(db, entry, user, f"Geändert: {'; '.join(changes)}")
+        _audit(db, request, user, "eintritt_geaendert", "eintritt", entry.id)
+        db.commit()
+    return entry_out(db, entry, user)
+
+
+@router.post("/{entry_id}/cancel")
+def cancel_entry(request: Request, entry_id: ObjectId, user: Decider, db: DbDep) -> EntryOut:
+    """Die Person kommt doch nicht.
+
+    Mit bestätigtem Konto bleibt sie an der Stelle: Sobald jemand das Konto in Entra deaktiviert,
+    räumt der Austritt Stelle, Geräte und Lizenz auf.
+    """
+    entry = _editable(db, entry_id, user)
+    if entry.person_oid is None:
+        _release(db, user, entry)
+    entry.state = ENTRY_CANCELLED
+    entry.closed_at = now_utc()
+    log(db, entry, user, "Abgesagt")
+    _audit(db, request, user, "eintritt_abgesagt", "eintritt", entry.id)
+    db.commit()
+    return entry_out(db, entry, user)
+
+
+# --- Konto --------------------------------------------------------------------------------
+
+
+def _account_free(db: Session, entry: InventoryEntry, oid: str) -> None:
+    """Steht das Konto schon woanders, ist es vermutlich eine andere Person mit dem Namen."""
+    other = db.scalar(
+        select(InventoryPosition.number).where(
+            InventoryPosition.person_oid == oid, InventoryPosition.id != entry.position_id
+        )
+    )
+    if other is not None:
+        raise _conflict(
+            f"Dieses Konto steht schon auf der Stelle {other}. Vermutlich ist es eine andere "
+            "Person mit gleichem Namen. Sonst nimm es dort zuerst heraus."
+        )
+
+
+@router.post("/{entry_id}/account")
+def confirm_account(
+    request: Request,
+    entry_id: ObjectId,
+    body: AccountIn,
+    user: AccountEditor,
+    db: DbDep,
+    lookup: Lookup,
+) -> EntryOut:
+    """Übernimmt das Konto, nachdem jemand bestätigt hat, dass es die richtige Person ist."""
+    _load(db, entry_id, user)
+    db.rollback()  # während der Abfrage in Entra nichts festhalten
+    try:
+        person = lookup(body.oid.lower())
+    except PeopleError as exc:
+        raise HTTPException(
+            status_code=503, detail=f"Das Konto lässt sich in Entra nicht nachschlagen: {exc}"
+        ) from exc
+    if person is None:
+        raise _invalid("Dieses Konto gibt es in Entra nicht.")
+    if not person.enabled:
+        raise _conflict(
+            "Das Konto ist in Entra deaktiviert. Aktiviere es zuerst, sonst entsteht daraus ein "
+            "Austritt."
+        )
+    entry = _editable(db, entry_id, user)
+    if entry.person_oid is not None:
+        raise _conflict("Das Konto ist schon bestätigt.")
+    if entry.position_id is None:
+        raise _conflict("Die Stelle gibt es nicht mehr. Wähl zuerst eine andere.")
+    _account_free(db, entry, person.oid)
+    position = _position(db, entry.position_id)
+    if position.person_oid != person.oid:
+        problem = position_problem(position, full_name(entry))
+        if problem:
+            raise _conflict(problem)
+        before = position_state(db, position)
+        position.person_oid = person.oid
+        position.person_name = person.name or person.upn
+        position.person_upn = person.upn
+        position.person_text = ""
+        record_changes(db, user, position, before, "Eintritt")
+    entry.person_oid, entry.person_upn = person.oid, person.upn
+    for task in entry.tasks:
+        if task.done_at is None and task.kind in MUST:
+            finish(db, entry, task, user if task.kind == ACCOUNT else None)
+    settle(db, entry)
+    _audit(
+        db,
+        request,
+        user,
+        "eintritt_konto",
+        "eintritt",
+        entry.id,
+        {"stelle": position.number, "person": person.oid},
+    )
+    db.commit()
+    return entry_out(db, entry, user)
+
+
+@router.post("/{entry_id}/account/undo")
+def undo_account(request: Request, entry_id: ObjectId, user: AccountEditor, db: DbDep) -> EntryOut:
+    """Falsches Konto bestätigt: An der Stelle steht wieder nur der Name."""
+    lock_changes(db)
+    entry = _load(db, entry_id, user)
+    if entry.state == ENTRY_CANCELLED:
+        raise _conflict("Der Eintritt ist schon abgesagt.")
+    if entry.person_oid is None:
+        raise _conflict("Es ist kein Konto bestätigt.")
+    if entry.position_id is not None:
+        position = _position(db, entry.position_id)
+        if position.person_oid == entry.person_oid:
+            if devices_of(db, [position]):
+                raise _conflict(
+                    "An der Stelle hängen schon Geräte dieser Person. Ändere zuerst die Person "
+                    "auf der Seite der Stelle, dort entscheidest du über die Geräte."
+                )
+            before = position_state(db, position)
+            position.person_oid = None
+            position.person_name = position.person_upn = ""
+            position.person_text = full_name(entry)
+            record_changes(db, user, position, before, "Eintritt")
+    entry.person_oid, entry.person_upn = None, ""
+    for task in entry.tasks:
+        if task.kind in MUST:
+            task.done_at, task.done_by, task.done_by_id = None, "", None
+    log(db, entry, user, "Bestätigtes Konto wieder gelöst", "lizenz")
+    settle(db, entry)
+    _audit(db, request, user, "eintritt_konto_geloest", "eintritt", entry.id)
+    db.commit()
+    return entry_out(db, entry, user)
+
+
+# --- Aufgaben -----------------------------------------------------------------------------
+
+
+@router.post("/{entry_id}/tasks", status_code=status.HTTP_201_CREATED)
+def add_task(
+    request: Request, entry_id: ObjectId, body: EntryTaskIn, user: Decider, db: DbDep
+) -> EntryOut:
+    """Eine Aufgabe nur für diese Person; die Vorlage ändert sich nicht."""
+    entry = _editable(db, entry_id, user)
+    if len(entry.tasks) >= TASKS_MAX:
+        raise _conflict(f"Mehr als {TASKS_MAX} Aufgaben geht nicht.")
+    entry.tasks.append(
+        InventoryEntryTask(
+            kind=CUSTOM,
+            title=body.title,
+            area=body.area,
+            due_on=body.due_on,
+            sort=max((task.sort for task in entry.tasks), default=0) + 1,
+        )
+    )
+    log(db, entry, user, f"Aufgabe ergänzt: {body.title}", body.area)
+    _audit(db, request, user, "eintritt_aufgabe_neu", "eintritt", entry.id, {"bereich": body.area})
+    db.commit()
+    return entry_out(db, entry, user)
+
+
+def _task(entry: InventoryEntry, task_id: int, areas: set[str]) -> InventoryEntryTask:
+    """Die Aufgabe, wenn ``areas`` sie einschließen; sonst 404, damit nichts durchsickert."""
+    task = next((row for row in entry.tasks if row.id == task_id and row.area in areas), None)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Diese Aufgabe gibt es nicht mehr.")
+    if task.kind in MUST:
+        raise _conflict("Das erledigt die Werkbank, sobald jemand das Konto bestätigt.")
+    return task
+
+
+@router.post("/{entry_id}/tasks/{task_id}/done")
+def finish_task(
+    request: Request, entry_id: ObjectId, task_id: ObjectId, user: Editor, db: DbDep
+) -> EntryOut:
+    entry = _editable(db, entry_id, user)
+    task = _task(entry, task_id, allowed(user, EDIT))
+    if task.done_at is not None:
+        raise _conflict("Die Aufgabe ist schon erledigt.")
+    if waiting(entry, task):
+        raise _conflict("Diese Aufgabe wartet auf das Konto in Entra.")
+    finish(db, entry, task, user)
+    settle(db, entry)
+    _audit(
+        db, request, user, "eintritt_aufgabe_erledigt", "eintritt", entry.id, {"aufgabe": task.id}
+    )
+    db.commit()
+    return entry_out(db, entry, user)
+
+
+@router.post("/{entry_id}/tasks/{task_id}/reopen")
+def reopen_task(
+    request: Request, entry_id: ObjectId, task_id: ObjectId, user: Editor, db: DbDep
+) -> EntryOut:
+    """Geht auch, wenn der Eintritt schon abgeschlossen ist; er ist dann wieder offen."""
+    lock_changes(db)
+    entry = _load(db, entry_id, user)
+    task = _task(entry, task_id, allowed(user, EDIT))
+    if entry.state == ENTRY_CANCELLED:
+        raise _conflict("Der Eintritt ist schon abgesagt.")
+    if task.done_at is None:
+        raise _conflict("Die Aufgabe ist schon offen.")
+    task.done_at, task.done_by, task.done_by_id = None, "", None
+    log(db, entry, user, f"Wieder geöffnet: {task.title}", task.area)
+    settle(db, entry)
+    _audit(db, request, user, "eintritt_aufgabe_offen", "eintritt", entry.id, {"aufgabe": task.id})
+    db.commit()
+    return entry_out(db, entry, user)
+
+
+@router.post("/{entry_id}/tasks/{task_id}/drop")
+def drop_task(
+    request: Request, entry_id: ObjectId, task_id: ObjectId, user: Decider, db: DbDep
+) -> EntryOut:
+    """„Entfällt“: Die Aufgabe ist bei dieser Person nicht nötig."""
+    entry = _editable(db, entry_id, user)
+    task = _task(entry, task_id, allowed(user, READ))
+    if task.done_at is not None:
+        raise _conflict("Die Aufgabe ist schon erledigt.")
+    log(db, entry, user, f"Entfällt: {task.title}", task.area)
+    entry.tasks.remove(task)
+    settle(db, entry)
+    _audit(db, request, user, "eintritt_aufgabe_entfaellt", "eintritt", entry.id)
+    db.commit()
+    return entry_out(db, entry, user)

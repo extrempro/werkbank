@@ -143,6 +143,8 @@ export const INVENTORY_LOCATIONS_PATH = "/bestand/standorte";
 export const INVENTORY_POSITIONS_PATH = "/bestand/stellen";
 export const INVENTORY_CASES_PATH = "/bestand/vorgaenge";
 export const EXITS_PATH = "/bestand/austritte";
+export const ENTRIES_PATH = "/bestand/eintritte";
+export const ENTRY_TEMPLATES_PATH = "/bestand/eintrittsvorlagen";
 export const INVENTORY_WORKPLACES_PATH = "/bestand/arbeitsplaetze";
 export const INVENTORY_LOANS_PATH = "/bestand/verleih";
 export const INVENTORY_ISSUES_PATH = "/bestand/ausgaben";
@@ -261,6 +263,7 @@ function inventoryAdminItems(roles: readonly string[]): NavItem[] {
   }
   if (roles.includes("Bestand.Editor")) {
     items.push(
+      { path: ENTRY_TEMPLATES_PATH, label: "Vorlagen für Eintritte", icon: "aufgaben" },
       { path: INVENTORY_STAFF_IMPORT_PATH, label: "Abgleich Personalliste", icon: "import" },
       { path: INVENTORY_MERGE_PATH, label: "Zusammenführung prüfen", icon: "stellen" },
     );
@@ -269,7 +272,7 @@ function inventoryAdminItems(roles: readonly string[]): NavItem[] {
 }
 
 /** Gruppen im IT-Bestand für Geräte, Software, Stellen und Orte. */
-function inventoryGroups(roles: readonly string[], exitsItem: NavItem): NavGroup[] {
+function inventoryGroups(roles: readonly string[], personItems: NavItem[]): NavGroup[] {
   // Software hat eigene Rechte: Wer nur sie hat, sieht im IT-Bestand nur die Software.
   const softwareItem: NavItem[] = hasAny(roles, SOFTWARE_ROLES)
     ? [{ path: SOFTWARE_PATH, label: "Software", icon: "software" }]
@@ -282,7 +285,12 @@ function inventoryGroups(roles: readonly string[], exitsItem: NavItem): NavGroup
   };
   if (!hasAny(roles, INVENTORY_ROLES)) {
     return softwareItem.length > 0
-      ? [{ title: "Geräte & Software", items: [...softwareItem, responsibilityItem, exitsItem] }]
+      ? [
+          {
+            title: "Geräte & Software",
+            items: [...softwareItem, responsibilityItem, ...personItems],
+          },
+        ]
       : [];
   }
   return [
@@ -290,7 +298,7 @@ function inventoryGroups(roles: readonly string[], exitsItem: NavItem): NavGroup
       title: null,
       items: [
         { path: INVENTORY_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" },
-        exitsItem,
+        ...personItems,
         { path: INVENTORY_STATISTICS_PATH, label: "Statistik", icon: "statistik" },
       ],
     },
@@ -325,8 +333,8 @@ function inventoryGroups(roles: readonly string[], exitsItem: NavItem): NavGroup
  * Bereich „IT-Bestand“: oben die tägliche Arbeit nach Thema, unten „Verwaltung“. Netz sowie
  * Racks & Kabel haben eigene Rechte: Wer nur sie hat, sieht nur diese Gruppen.
  */
-function inventoryArea(roles: readonly string[], exitsItem: NavItem): NavArea | undefined {
-  const groups = inventoryGroups(roles, exitsItem);
+function inventoryArea(roles: readonly string[], personItems: NavItem[]): NavArea | undefined {
+  const groups = inventoryGroups(roles, personItems);
   if (hasAny(roles, NETZ_ROLES)) {
     groups.push({
       title: "Netz",
@@ -380,8 +388,11 @@ export function areasFor(
   roles: readonly string[],
   projects: readonly NavProject[] = [],
 ): NavArea[] {
-  // Austritte: jeder Bereich mit einem Teil sieht sie, im Menü stehen sie nur einmal
-  const exitsItem = { path: EXITS_PATH, label: "Austritte", icon: "rueckgabe" as const };
+  // Eintritte und Austritte: jeder Bereich mit einem Teil sieht sie, im Menü stehen sie nur einmal
+  const personItems: NavItem[] = [
+    { path: ENTRIES_PATH, label: "Eintritte", icon: "plus" },
+    { path: EXITS_PATH, label: "Austritte", icon: "rueckgabe" },
+  ];
   const areas: NavArea[] = [
     {
       id: START_AREA,
@@ -470,8 +481,8 @@ export function areasFor(
           },
           { path: LICENSING_POSITIONS_PATH, label: "Stellen", icon: "benutzer" },
           { path: LICENSING_QUOTAS_PATH, label: "Kontingente", icon: "statistik" },
-          // Mit Rechten im IT-Bestand stehen die Austritte dort
-          ...(hasAny(roles, [...INVENTORY_ROLES, ...SOFTWARE_ROLES]) ? [] : [exitsItem]),
+          // Mit Rechten im IT-Bestand stehen Eintritte und Austritte dort
+          ...(hasAny(roles, [...INVENTORY_ROLES, ...SOFTWARE_ROLES]) ? [] : personItems),
         ],
       });
       // Seltenes in eine eingeklappte Gruppe wie im IT-Bestand, damit das Menü kurz bleibt
@@ -673,7 +684,7 @@ export function areasFor(
       groups,
     });
   }
-  const bestand = inventoryArea(roles, exitsItem);
+  const bestand = inventoryArea(roles, personItems);
   if (bestand) {
     areas.push(bestand);
   }

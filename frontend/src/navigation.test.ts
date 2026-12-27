@@ -294,7 +294,7 @@ describe("areasFor", () => {
     expect(
       bestand?.groups.map((group) => [group.title, group.items.map((item) => item.label)]),
     ).toEqual([
-      [null, ["Vorgänge", "Austritte", "Statistik"]],
+      [null, ["Vorgänge", "Eintritte", "Austritte", "Statistik"]],
       ["Geräte & Software", ["Hardware", "Zuständigkeiten"]],
       ["Ausgabe & Verleih", ["Ausgabe", "Rückgabe", "Verleih"]],
       ["Stellen & Orte", ["Stellen", "Arbeitsplätze", "Standorte"]],
@@ -328,6 +328,7 @@ describe("areasFor", () => {
       ["Rack-Modelle", "/bestand/racks/modelle"],
       ["Pflegebereiche", "/bestand/netz/bereiche"],
       ["Import und Export", "/bestand/import-export"],
+      ["Vorlagen für Eintritte", "/bestand/eintrittsvorlagen"],
       ["Abgleich Personalliste", "/bestand/personalliste"],
       ["Zusammenführung prüfen", "/bestand/stellen/zusammenfuehrung"],
     ]);

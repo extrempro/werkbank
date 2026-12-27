@@ -44,6 +44,7 @@ from werkbank.modules.inventory.duplicates import (
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryDepartmentAlias,
+    InventoryEntry,
     InventoryEvent,
     InventoryHardware,
     InventoryIssue,
@@ -450,8 +451,14 @@ def merge_positions(
         keep.staff_group = other.staff_group
     if other.note.strip() and other.note.strip() != keep.note.strip():
         keep.note = f"{keep.note} · {other.note}".strip(" ·")[:NOTE_MAX]
-    # IT-Bestand: Geräte, Ausgaben, Rückgaben, Verlauf und Arbeitsplätze wandern mit
-    for model in (InventoryHardware, InventoryIssue, InventoryReturnItem, InventoryEvent):
+    # IT-Bestand: Geräte, Ausgaben, Rückgaben, Eintritte, Verlauf, Arbeitsplätze wandern mit
+    for model in (
+        InventoryHardware,
+        InventoryIssue,
+        InventoryReturnItem,
+        InventoryEvent,
+        InventoryEntry,
+    ):
         db.execute(update(model).where(model.position_id == other.id).values(position_id=keep.id))
     shared = set(
         db.scalars(

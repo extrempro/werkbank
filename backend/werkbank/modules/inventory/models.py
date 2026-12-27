@@ -725,6 +725,113 @@ class InventoryExitPart(Base):
     kept: Mapped[list[int]] = mapped_column(JSONB, default=list, server_default=sql_text("'[]'"))
 
 
+class InventoryEntryTemplate(Base):
+    """Vorlage für Eintritte: welche Aufgaben entstehen, wer sie erledigt und bis wann.
+
+    ``steps``: Liste aus ``entries.TemplateStep`` in der gewünschten Reihenfolge. Ein Eintritt
+    übernimmt sie beim Anlegen; spätere Änderungen gelten nur für neue.
+    """
+
+    __tablename__ = "inventory_entry_templates"
+    __table_args__ = (
+        Index("uq_inventory_entry_templates_name", sql_text("lower(name)"), unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=sql_text("'[]'")
+    )
+
+
+class InventoryEntry(Base):
+    """Eintritt: was die IT für eine neue Person zu erledigen hat, über alle Bereiche.
+
+    Vorname und Nachname getrennt, weil sich ein ganzer Name nicht sicher teilen lässt.
+    ``person_oid`` ist leer, bis jemand das Konto in Entra bestätigt hat; bis dahin steht an der
+    Stelle nur der Name (``InventoryPosition.person_text``).
+    """
+
+    __tablename__ = "inventory_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    first_name: Mapped[str] = mapped_column(String(80))
+    last_name: Mapped[str] = mapped_column(String(110))
+    first_day: Mapped[date] = mapped_column(Date)
+    # Leer nur, wenn es die Stelle nicht mehr gibt (mit offenem Eintritt nicht löschbar)
+    position_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_positions.id", ondelete="SET NULL"), index=True
+    )
+    # Führungskraft aus Entra, freiwillig
+    lead_oid: Mapped[str | None] = mapped_column(String(36))
+    lead_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    person_oid: Mapped[str | None] = mapped_column(String(36), index=True)
+    person_upn: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Name der Vorlage beim Anlegen
+    template_name: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    # offen, abgeschlossen oder abgesagt
+    state: Mapped[str] = mapped_column(
+        String(16), default="offen", server_default="offen", index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tasks: Mapped[list[InventoryEntryTask]] = relationship(
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="selectin",
+        order_by="InventoryEntryTask.sort, InventoryEntryTask.id",
+    )
+
+
+class InventoryEntryTask(Base):
+    """Eine Aufgabe eines Eintritts. ``kind``: konto, stelle, lizenz, geraete oder eigen."""
+
+    __tablename__ = "inventory_entry_tasks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entry_id: Mapped[int] = mapped_column(
+        ForeignKey("inventory_entries.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(12))
+    title: Mapped[str] = mapped_column(String(120))
+    # bestand, lizenz oder software
+    area: Mapped[str] = mapped_column(String(12))
+    # Fällig so viele Arbeitstage vor dem ersten Tag; bei ergänzten Aufgaben gilt due_on
+    days: Mapped[int] = mapped_column(Integer, default=0, server_default=sql_text("0"))
+    due_on: Mapped[date | None] = mapped_column(Date)
+    needs_account: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
+    sort: Mapped[int] = mapped_column(Integer, default=0, server_default=sql_text("0"))
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Leer: von der Werkbank selbst erledigt
+    done_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    done_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class InventoryEntryEvent(Base):
+    """Verlauf eines Eintritts. ``area`` ist gesetzt, wenn ihn nur dieser Bereich lesen darf."""
+
+    __tablename__ = "inventory_entry_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entry_id: Mapped[int] = mapped_column(
+        ForeignKey("inventory_entries.id", ondelete="CASCADE"), index=True
+    )
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    user_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    area: Mapped[str] = mapped_column(String(12), default="", server_default="")
+    text: Mapped[str] = mapped_column(String(400))
+
+
 class InventoryAccessory(Base):
     """Zubehör, das bei einer Ausgabe zu einer Geräteart vorgeschlagen wird (Stammdaten)."""
 
