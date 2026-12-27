@@ -4,9 +4,27 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.379.0] – 2026-12-28
+
 ### Hinzugefügt
 
 - **Access Points:** zeigen, welche FortiGate das Gerät meldet (am Gerät, in den Listen, bei der Auswahl), nur mit dem Recht „FortiGate“ (`firewall` in `/api/racks/access-points`).
+
+## [0.378.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Racks ordnen:** Auf der Seite eines Raums legt „Racks ordnen“ fest, in welcher Folge die Racks von links nach rechts stehen, durch Ziehen oder mit Pfeilknöpfen (`RackOrderDialog.tsx`, `PUT /api/racks/raum/{id}/reihenfolge`, `racks.position`, Migration 0188). Sie gilt für alle, überall wo Racks eines Raums zusammen stehen. Ordnen darf, wer alle Racks im Raum pflegt. Die Übersicht der Racks sortiert jetzt nach „Platz im Raum“.
+
+### Tests
+
+- Tests zu den Mails bei Eintritten rechnen „heute“ in der Zeit vor Ort; vorher schlugen sie kurz nach Mitternacht fehl. Die Anwendung selbst war nicht betroffen.
+
+## [0.377.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Racks, Raumansicht mit Kabeln:** „Darstellung: Kabel“ auf der Seite eines Raums zeigt die Racks nebeneinander mit allen Kabeln (`GET /api/racks/raum/{id}/kabel`, `racks/cable_view.py`, `CableView.tsx`, `cableLayout.ts`). Anschluss, Kabel oder Gerät wählen hebt den Weg hervor; führt er in einen anderen Raum, steht hinter einem Trenner das Rack dort. Seitenleiste mit Raum, Gerät oder Weg (`CableSide.tsx`), gezeichnete Geräte (`deviceFace.ts`), freie Zeichenfläche zum Ziehen und Zoomen mit Maus, Fingern und Tastatur, „Alles zeigen“ und „Vollbild“ (`cableCamera.ts`, `cableGestures.ts`).
 
 ## [0.376.0] – 2026-12-27
 

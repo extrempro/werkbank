@@ -6,7 +6,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, cast
@@ -75,6 +75,7 @@ from werkbank.modules.inventory.entry_mails import (
     unknown_placeholders,
 )
 from werkbank.modules.inventory.entry_mails_api import _changes, get_transport
+from werkbank.modules.inventory.loans import LOCAL_TZ
 from werkbank.modules.inventory.models import (
     InventoryEntry,
     InventoryEntryTemplate,
@@ -208,7 +209,8 @@ def started(db: Session, template: int, **extra: Any) -> dict[str, Any]:
 
 
 def noon() -> datetime:
-    return now_utc().replace(hour=11, minute=0)
+    """Mittag des heutigen Tages vor Ort; kurz nach Mitternacht ist in UTC noch gestern."""
+    return now_utc().astimezone(LOCAL_TZ).replace(hour=12, minute=0).astimezone(UTC)
 
 
 def state(entry_id: int) -> dict[str, Any]:
@@ -840,7 +842,8 @@ def test_unclear_transfer_waits_for_a_person(
     assert "bestand.eintritt_mail" in events
     # Mitten im Versand ausgefallen: läutet auch
     row = db.get_one(InventoryEntry, entry["id"])
-    row.mail_state, row.mail_at = "laeuft", now - timedelta(hours=5)
+    # Vor beiden Uhren: ``now`` für die Glocke, die echte Zeit für die Schnittstelle
+    row.mail_state, row.mail_at = "laeuft", min(now, now_utc()) - timedelta(hours=5)
     db.commit()
     assert "bestand.eintritt_mail" in {
         event.kind for event in inventory_notifications(db, make_settings(), now)

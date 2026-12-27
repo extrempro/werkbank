@@ -751,6 +751,19 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.378.0: Reihenfolge der Racks im Raum)
+
+Neu: `PUT /api/racks/raum/{id}/reihenfolge` (`racks/racks.py`), Platz je Rack (`racks.position`), Angaben `position` und `can_order` in den Antworten. Ordnen darf nur, wer alle Racks im Raum pflegt. Keine neue Berechtigungsstufe, keine Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0188_rack_reihenfolge.py`, dazu die Versionsangaben. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P498 | Nach einer gleichzeitigen Änderung (409) schlug auch jeder weitere Versuch fehl, bis man die Seite neu lud (V2.3, nur Bedienung). | niedrig | ✅ vor dem Merge behoben: Die Seite lädt nach dem Fehler neu; E2E-Test |
+| P499 | Racks ohne festen Platz standen in Raum und Übersicht verschieden („R-10“ vor „R-2“); die Folge nach Namen ließ sich nicht festhalten. | Info | ✅ vor dem Merge behoben: gleiche Sortierung; `test_names_count_until_someone_orders` |
+| P500 | Das Audit-Log nannte nur die neue Reihenfolge und auch Aufrufe, die nichts ändern (V16.2). | niedrig | ✅ vor dem Merge behoben: vorher und nachher, nur bei Änderung; Test |
+| P501 | Bei sehr vielen Racks in einem Raum hielt das Ordnen andere Änderungen an Racks sekundenlang auf (V2.4). | Info | ✅ vor dem Merge behoben: höchstens 200 Racks je Raum; Test |
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich (401, 403), auch gemischte Bereiche mit verschwiegenem fremdem Rack und entzogene Freigabe; fehlender und fremder Origin; fremde, doppelte, fehlende, negative und riesige Nummern (422 bzw. 409, kein 500); rund 360 gleichzeitige Anfragen (Ordnen, Umziehen, Anlegen, Löschen) ohne Verklemmung und ohne doppelte Plätze; Umgehung über das Bearbeiten eines Racks; HTML in Namen nur als Text; Verlauf und Audit. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** Import und Übernahme aus NetBox mit ausgeführtem Lauf, Freigabe über ein Rechteprofil.
+
 ## Nachprüfung vom 27.12.2026 (0.376.0: Access Points auf dem Grundriss)
 
 Neu: `/api/racks/access-points` (lesen mit `Racks.*` oder `Bestand.*`, ändern nur mit `Racks.*` und eigenem Bereich), drei Tabellen, die FortiGate liefert zusätzlich `wifi/managed_ap` (nur `GET`). Keine neuen Rollen. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0187_access_points.py`, `backend/migrations/env.py`, `backend/werkbank/main.py`, `backend/werkbank/modules/inventory/locations.py`, Paketdateien (nur die Version).

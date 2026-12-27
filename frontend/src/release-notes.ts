@@ -40,6 +40,67 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.379.0",
+    date: "2026-12-28",
+    summary: "Bei den Access Points siehst du jetzt, von welcher Firewall sie kommen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Standorte“ steht am Access Point und in den Listen der Name der Firewall, die ihn meldet.",
+          "Auch beim Setzen und Tauschen steht sie dabei. So unterscheidest du gleichnamige Geräte an verschiedenen Firewalls.",
+          "Den Namen siehst du, wenn du unter IT-Monitoring FortiGate lesen darfst.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.378.0",
+    date: "2026-12-27",
+    summary: "Du legst jetzt fest, in welcher Reihenfolge die Racks in einem Raum stehen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Öffne einen Raum unter „Racks“ und wähl „Racks ordnen“. Zieh jedes Rack an seinen Platz oder nimm die Pfeile.",
+          "Die Reihenfolge gilt für alle: im Raum, bei den Kabeln und in der Übersicht. Neue Racks kommen ans Ende.",
+          "Ordnen kann, wer alle Racks im Raum pflegt. Solange niemand ordnet, bleibt es wie bisher.",
+        ],
+        images: [
+          {
+            file: "0.378.0-racks-ordnen.webp",
+            alt: "Fenster „Racks ordnen“ mit fünf Racks nebeneinander, jedes mit Nummer, Griff zum Ziehen und Pfeilen nach links und rechts",
+            caption: "Racks ordnen",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.377.0",
+    date: "2026-12-27",
+    summary: "Im Serverraum siehst du jetzt alle Racks mit ihren Kabeln auf einen Blick.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Öffne einen Raum unter „Racks“ und wähl bei „Darstellung“ den Knopf „Kabel“. Die Racks stehen nebeneinander, jede Kabelart hat ihre Farbe.",
+          "Klick auf einen Anschluss oder ein Kabel, und nur dieser Weg leuchtet, auch durch Patchfelder. Klick auf ein Gerät zeigt alle seine Kabel.",
+          "Führt der Weg in einen anderen Raum, steht hinter einer gestrichelten Linie das Rack dort, am Handy darunter.",
+          "Daneben steht derselbe Weg als Liste. Dort verbindest und trennst du auch.",
+          "Die Zeichnung ziehst du mit der Maus frei in alle Richtungen, auch mit der rechten Taste. Nach einem Klick hinein zoomt das Mausrad. „Alles zeigen“ holt alles zurück, „Vollbild“ macht sie groß.",
+        ],
+        images: [
+          {
+            file: "0.377.0-kabel-weg.webp",
+            alt: "Racks eines Serverraums nebeneinander, ein Weg vom Switch über zwei Patchfelder leuchtet bis zum Rack im Etagenverteiler, daneben der Weg als Liste",
+            caption: "Der Weg eines Anschlusses bis in den Etagenverteiler",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.376.0",
     date: "2026-12-27",
     summary: "Access Points auf dem Grundriss einzeichnen, mit Status aus der FortiGate.",

@@ -207,6 +207,7 @@ describe("Fotos im Rack", () => {
     half_depth: false,
     can_edit: false,
     photos: { vorn: front, hinten: back },
+    model: "",
     stack: null,
   };
   const rack = { id: 5, name: "A1", units: 4, used: 1, note: "", can_edit: false };
@@ -216,6 +217,7 @@ describe("Fotos im Rack", () => {
       racks: [{ rack, devices: [{ ...device, photos }] }],
       has_plan: false,
       can_create: false,
+      can_order: false,
       runs: [],
     }) as unknown as RoomData;
   const shown = () =>

@@ -498,3 +498,40 @@ def test_editor_without_areas(net: Net) -> None:
     net.login(EDITOR, "kabel-pflege")
     net.plug(net.pid(net.sw[0], "1"), net.pid(net.srv, "NIC 1"))
     net.run()
+
+
+def test_wiring_of_a_room(net: Net) -> None:
+    room = net.send("get", f"/geraete/{net.sw[0]}")["device"]["place"]["room"]["id"]
+    far = net.send("get", f"/geraete/{net.sw[1]}")["device"]["place"]["room"]["id"]
+    run = net.run(count=2)
+    sfp, front = net.pid(net.sw[0], "SFP 1"), net.pid(net.pf[0], "1")
+    cable = net.plug(sfp, front, "L-001")
+    # Lesen genügt
+    net.login(READER)
+    seen = net.send("get", f"/raum/{room}/kabel")
+    assert {port["device_id"] for port in seen["ports"]} == {net.sw[0], net.pf[0], net.srv}
+    port = next(port for port in seen["ports"] if port["id"] == sfp)
+    assert port["name"] == "SFP 1" and port["kind"] == "lwl" and port["cable_id"] == cable
+    assert [(c["id"], c["label"], {c["a"], c["b"]}) for c in seen["cables"]] == [
+        (cable, "L-001", {sfp, front})
+    ]
+    other = net.pid(net.pf[1], "1")
+    assert [(line["run"], line["no"], line["room"]) for line in seen["lines"]] == [
+        ("S1", 1, "Verteiler"),
+        ("S1", 2, "Verteiler"),
+    ]
+    first = seen["lines"][0]
+    assert (first["run_id"], first["a"], first["b"], first["room_id"]) == (run, front, other, far)
+    # Vom anderen Raum aus umgekehrt, ohne das Kabel hier
+    back = net.send("get", f"/raum/{far}/kabel")
+    assert back["cables"] == [] and (back["lines"][0]["a"], back["lines"][0]["b"]) == (other, front)
+    net.send("get", "/raum/999999/kabel", None, 404)
+
+
+def test_wiring_with_a_run_inside_the_room(net: Net) -> None:
+    second = net.panel("PF-3", 0)
+    net.run(count=2, b_port_id=net.pid(second, "1"))
+    room = net.send("get", f"/geraete/{second}")["device"]["place"]["room"]["id"]
+    lines = net.send("get", f"/raum/{room}/kabel")["lines"]
+    # Jede Nummer nur einmal, obwohl beide Enden hier liegen
+    assert [(line["no"], line["room_id"]) for line in lines] == [(1, None), (2, None)]

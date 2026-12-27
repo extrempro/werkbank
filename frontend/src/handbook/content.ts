@@ -3636,12 +3636,14 @@ export const AREAS: readonly Area[] = [
                   "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen. Den Namen schlägt die Werkbank vor, sobald der Raum gewählt ist: ein Präfix je Art des Raums und die nächste Nummer über alle Standorte. Du kannst ihn ändern.",
                   "Tipp im Rack auf einen freien Platz, um dort ein Gerät anzulegen.",
                   "Zum Umsetzen ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Mit dem Finger ziehst du am Griff links. Freie Plätze leuchten auf, „Rückgängig“ in der Meldung setzt es zurück.",
+                  "„Racks ordnen“ im Raum legt fest, wie die Racks von links nach rechts stehen: ziehen, mit dem Finger am Griff, oder die Pfeile nehmen, dann speichern. Das gilt für alle, auch bei den Kabeln und in der Übersicht.",
                 ],
               },
               {
                 kind: "list",
                 items: [
                   "Hat die Etage einen Grundriss, zeigt „Raum im Grundriss“ die Technikräume darauf. Alle Räume siehst du unter „Standorte“.",
+                  "„Racks ordnen“ siehst du ab zwei Racks und nur, wenn du alle Racks im Raum pflegst. Neue Racks und solche aus einem anderen Raum stehen am Ende. Von hinten bleibt die Reihenfolge dieselbe.",
                   "Ein Rack löschst du erst, wenn es leer ist. Niedriger machen lässt es sich nur, wenn oben nichts mehr sitzt.",
                   "Zuständig für Racks und Geräte ist eine Abteilung aus den Stammdaten. Das ist nur eine Angabe: Ändern darf, wer den Bereich pflegt. Steht bei älteren Einträgen noch eine Stelle, löst die gewählte Abteilung sie ab.",
                   "Das Präfix für neue Racknamen steht in den Stammdaten des IT-Bestands unter „Nummernkreise“, eins für Serverräume und eins für Etagenverteiler. Vorhandene Racks behalten ihren Namen.",
@@ -3783,6 +3785,23 @@ export const AREAS: readonly Area[] = [
                   "Strecke einmal eintragen: unter „Strecken“ auf „Strecke anlegen“, beide Patchfelder wählen, dazu den ersten Anschluss auf jeder Seite und die Anzahl.",
                   "Kabel stecken: Anschluss antippen, „Verbinden“, Gerät und Anschluss am anderen Ende wählen. Der nächste freie ist schon vorgeschlagen.",
                   "Endet der Weg an einem Patchfeld, steht dort „Hier weiter verbinden“. So steckst du auch die andere Seite, ohne sie zu suchen.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Alle Kabel eines Raums siehst du mit „Kabel“ unter „Darstellung“: die Racks nebeneinander, dazwischen die Kabel. Klick auf einen Anschluss oder ein Kabel, und nur dieser Weg leuchtet, auch durch Patchfelder. Rechts daneben, am Handy darunter, steht derselbe Weg als Liste; dort verbindest und trennst du auch.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Mit der Maus leuchtet ein Weg schon beim Darüberfahren, ein Klick hält ihn fest. „Auswahl aufheben“ oder Esc zeigt wieder alles.",
+                  "Liegen mehrere Kabel übereinander, fragt die Werkbank, welches du meinst.",
+                  "Führt der Weg in einen anderen Raum, steht hinter einer gestrichelten Linie das Rack dort, am Handy darunter. Ein Klick auf den Namen des Raums öffnet ihn.",
+                  "Klick auf ein Gerät oder wähl es unter „Gerät“, dann stehen alle belegten Anschlüsse mit ihrem Ziel als Liste daneben. Am Handy wählst du so auch einen einzelnen Anschluss.",
+                  "Die Zeichnung verschiebst du frei: mit gedrückter linker oder rechter Maustaste, am Handy mit zwei Fingern. Hast du einmal hineingeklickt, zoomt das Mausrad; mit zwei Fingern, Plus und Minus geht es auch. Auf der Tastatur gehen Pfeile, Plus, Minus und 0 für alles.",
+                  "„Alles zeigen“ holt den ganzen Raum zurück ins Bild. „Vollbild“ macht die Zeichnung so groß wie möglich, dann verschiebst du sie am Handy auch mit einem Finger. Esc beendet es.",
+                  "Gestrichelte Kabel stecken auf der anderen Seite des Racks. „von hinten“ dreht die Racks um. Mit „Kabel zeigen“ blendest du eine Art aus.",
+                  "Wie die Kabel wirklich liegen, weiß die Werkbank nicht: Verlässlich sind die beiden Enden, der Verlauf ist nur gezeichnet. Auch die Geräte sind gezeichnet, nach Art, Höhe und Anschlüssen.",
                 ],
               },
               {

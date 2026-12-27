@@ -297,6 +297,7 @@ describe("Stack in Rack und Liste", () => {
       name: `sw-${id}`,
       kind: "switch",
       kind_text: "Switch",
+      model: "",
       unit: id,
       units: 1,
       side: "vorn",
