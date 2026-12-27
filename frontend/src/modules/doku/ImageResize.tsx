@@ -1,11 +1,11 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 /* Breite eines Bilds ziehen, in Prozent der Textbreite: So passt es auch am Handy, in Mails und
    Dateien. Die Höhe folgt immer der Breite. */
 
 export const PERCENT_MIN = 10;
 export const PERCENT_MAX = 100;
-/** Stufen im Fenster „Bild ändern“; beim Ziehen rastet die Breite hier ein */
+/** Stufen in der Leiste am Bild und im Fenster „Bild ändern“; beim Ziehen rastet die Breite hier ein */
 export const STEPS: readonly { percent: number; label: string }[] = [
   { percent: 30, label: "Klein" },
   { percent: 60, label: "Mittel" },
@@ -35,8 +35,11 @@ export function percentText(percent: number): string {
   return step ? `${percent} % · ${step.label}` : `${percent} %`;
 }
 
-/** Griff am rechten Rand: ziehen mit Maus oder Finger, Pfeiltasten in Schritten. */
-export function ImageHandle({
+/**
+ * Punkte an den rechten Ecken: ziehen mit Maus oder Finger, Pfeiltasten in Schritten. Links gibt
+ * es keine, denn das Bild steht links fest, ein Punkt dort bliebe hinter dem Zeiger zurück.
+ */
+export function ImageGrips({
   percent,
   onPreview,
   onCommit,
@@ -49,8 +52,10 @@ export function ImageHandle({
 }) {
   const drag = useRef<{ left: number; room: number; offset: number; percent: number } | null>(null);
   const [active, setActive] = useState(false);
+  // Verschwinden die Punkte mitten im Ziehen (Esc im Text), gilt wieder die gespeicherte Breite
+  useEffect(() => () => onPreview(null), [onPreview]);
 
-  const start = (event: PointerEvent<HTMLButtonElement>) => {
+  const start = (event: PointerEvent<HTMLElement>) => {
     const figure = event.currentTarget.closest("figure");
     const room = figure?.parentElement?.clientWidth ?? 0;
     if (!figure || room === 0 || event.button !== 0) {
@@ -62,7 +67,7 @@ export function ImageHandle({
     event.currentTarget.setPointerCapture(event.pointerId);
     setActive(true);
   };
-  const move = (event: PointerEvent<HTMLButtonElement>) => {
+  const move = (event: PointerEvent<HTMLElement>) => {
     const current = drag.current;
     if (current) {
       current.percent = percentAt(event.clientX + current.offset - current.left, current.room);
@@ -81,7 +86,9 @@ export function ImageHandle({
   };
   const key = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "Escape" && drag.current) {
+      // Nur das Ziehen abbrechen, das Bild bleibt gewählt
       event.preventDefault();
+      event.stopPropagation();
       end(false);
       return;
     }
@@ -102,34 +109,55 @@ export function ImageHandle({
     const room = event.currentTarget.closest("figure")?.parentElement?.clientWidth ?? 0;
     onCommit(clamp(next, room > 0 ? Math.ceil((PIXELS_MIN / room) * 100) : PERCENT_MIN));
   };
+  const pull = {
+    draggable: false,
+    onPointerDown: start,
+    onPointerMove: move,
+    onPointerUp: () => end(true),
+    onPointerCancel: () => end(false),
+  };
   return (
     <>
+      {/* Der obere Punkt ist nur für Maus und Finger, Tastatur und Screenreader nutzen den unteren */}
+      <span
+        {...pull}
+        className="doku-image-grip doku-image-grip-top"
+        aria-hidden="true"
+        onMouseDown={(event) => event.preventDefault()}
+      />
       <button
+        {...pull}
         type="button"
         role="slider"
-        className="doku-image-handle"
+        className="doku-image-grip"
         aria-label="Breite des Bilds"
         aria-valuemin={PERCENT_MIN}
         aria-valuemax={PERCENT_MAX}
         aria-valuenow={percent}
         aria-valuetext={percentText(percent)}
         title="Größe ziehen"
-        draggable={false}
         // Sonst zieht der Browser das ganze Bild an eine andere Stelle im Text
         onMouseDown={(event) => {
           event.preventDefault();
           event.currentTarget.focus();
         }}
-        onPointerDown={start}
-        onPointerMove={move}
-        onPointerUp={() => end(true)}
-        onPointerCancel={() => end(false)}
         onKeyDown={key}
       />
       {active && (
-        <span className="doku-image-percent" aria-hidden="true">
-          {percentText(percent)}
-        </span>
+        <>
+          {STEPS.map((step) => (
+            <span
+              key={step.percent}
+              className="doku-image-mark"
+              data-an={step.percent === percent || undefined}
+              style={{ left: `${(step.percent / percent) * 100}%` }}
+              aria-hidden="true"
+            />
+          ))}
+          <span className="doku-image-percent" aria-hidden="true">
+            {percentText(percent)}
+          </span>
+        </>
       )}
     </>
   );

@@ -90,6 +90,7 @@ describe("areasFor", () => {
     const area = areasFor(["Racks.Reader"]).find((entry) => entry.id === "bestand");
     expect(area?.home).toBe("/bestand/racks");
     expect(allNavItems(area?.groups ?? []).map((item) => item.path)).toEqual([
+      "/bestand/standorte",
       "/bestand/racks",
       "/bestand/racks/geraete",
       "/bestand/racks/strecken",
@@ -98,11 +99,23 @@ describe("areasFor", () => {
     ]);
     // Ohne den Bestand ist das Menü kurz, „Verwaltung“ bleibt offen
     expect(area?.groups.map((group) => [group.title, group.collapsed ?? false])).toEqual([
+      [null, false],
       ["Racks & Kabel", false],
       ["Verwaltung", false],
     ]);
     const others = areasFor(["Bestand.Editor", "Netz.Admin"]).find((e) => e.id === "bestand");
     expect(others?.groups.some((group) => group.title === "Racks & Kabel")).toBe(false);
+  });
+
+  it("zeigt „Standorte“ mit Bestand oder Racks genau einmal, oben ohne Gruppe", () => {
+    const groups = (roles: string[]) =>
+      (areasFor(roles).find((entry) => entry.id === "bestand")?.groups ?? [])
+        .filter((group) => group.items.some((item) => item.path === "/bestand/standorte"))
+        .map((group) => group.title);
+    expect(groups(["Racks.Reader"])).toEqual([null]);
+    expect(groups(["Bestand.Reader"])).toEqual([null]);
+    expect(groups(["Bestand.Editor", "Racks.Admin"])).toEqual([null]);
+    expect(groups(["Netz.Admin", "Software.Reader"])).toEqual([]);
   });
 
   const all = ["Werkbank.Admin", "Config.Reader", "Evergreen.Editor"];
@@ -294,10 +307,10 @@ describe("areasFor", () => {
     expect(
       bestand?.groups.map((group) => [group.title, group.items.map((item) => item.label)]),
     ).toEqual([
-      [null, ["Vorgänge", "Eintritte", "Austritte", "Statistik"]],
+      [null, ["Vorgänge", "Eintritte", "Austritte", "Statistik", "Standorte"]],
       ["Geräte & Software", ["Hardware", "Zuständigkeiten"]],
       ["Ausgabe & Verleih", ["Ausgabe", "Rückgabe", "Verleih"]],
-      ["Stellen & Orte", ["Stellen", "Arbeitsplätze", "Standorte"]],
+      ["Stellen & Plätze", ["Stellen", "Arbeitsplätze"]],
       ["Verwaltung", ["Stammdaten"]],
     ]);
     expect(bestand?.groups[4]?.collapsed).toBe(true);
@@ -318,7 +331,7 @@ describe("areasFor", () => {
       null,
       "Geräte & Software",
       "Ausgabe & Verleih",
-      "Stellen & Orte",
+      "Stellen & Plätze",
       "Netz",
       "Racks & Kabel",
       "Verwaltung",
@@ -329,6 +342,7 @@ describe("areasFor", () => {
       ["Pflegebereiche", "/bestand/netz/bereiche"],
       ["Import und Export", "/bestand/import-export"],
       ["Vorlagen für Eintritte", "/bestand/eintrittsvorlagen"],
+      ["Mails für Eintritte", "/bestand/eintrittsmails"],
       ["Abgleich Personalliste", "/bestand/personalliste"],
       ["Zusammenführung prüfen", "/bestand/stellen/zusammenfuehrung"],
     ]);

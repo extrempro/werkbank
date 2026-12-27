@@ -76,10 +76,14 @@ describe("Was ist neu", () => {
     const racks = highlightsFor("0.331.0")!;
     expect(slidesFor(racks, ["Bestand.Editor"])).toHaveLength(1);
     expect(slidesFor(racks, ["Racks.Reader"])).toHaveLength(2);
-    // Das neueste große Release: Kabel und Strecken
-    expect(WHATS_NEW.version).toBe("0.332.0");
-    expect(slidesFor(WHATS_NEW, ["Netz.Reader"])).toHaveLength(0);
-    expect(slidesFor(WHATS_NEW, ["Racks.Reader"])).toHaveLength(2);
+    const kabel = highlightsFor("0.332.0")!;
+    expect(slidesFor(kabel, ["Netz.Reader"])).toHaveLength(0);
+    expect(slidesFor(kabel, ["Racks.Reader"])).toHaveLength(2);
+    // Das neueste große Release: Eintritte; die Mails richtet nur der IT-Bestand ein
+    expect(WHATS_NEW.version).toBe("0.369.0");
+    expect(slidesFor(WHATS_NEW, ["Racks.Reader"])).toHaveLength(0);
+    expect(slidesFor(WHATS_NEW, ["Lizenzen.Verwaltung"])).toHaveLength(1);
+    expect(slidesFor(WHATS_NEW, ["Bestand.Editor"])).toHaveLength(2);
   });
 
   it("blättert durch die Folien und schließt mit „Fertig“", () => {

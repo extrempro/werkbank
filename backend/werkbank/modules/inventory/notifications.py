@@ -3,12 +3,13 @@
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.notifications import Event
 from werkbank.modules.inventory.entries import (
+    ENTRY_CANCELLED,
     ENTRY_OPEN,
     due_of,
     local_day,
@@ -17,6 +18,7 @@ from werkbank.modules.inventory.entries import (
     workdays_before,
 )
 from werkbank.modules.inventory.entries_api import EDIT as ENTRY_EDIT
+from werkbank.modules.inventory.entry_mails import FAILED, RUNNING, STUCK_AFTER, UNCLEAR
 from werkbank.modules.inventory.exits import EXIT_OPEN
 from werkbank.modules.inventory.exits_api import EDIT
 from werkbank.modules.inventory.models import (
@@ -104,6 +106,23 @@ def inventory_notifications(db: Session, settings: Settings, now: datetime) -> I
             title="Neuer Austritt: Ein Konto ist deaktiviert oder gelöscht",
             link=f"{EXITS_LINK}?auswahl={row.id}",
             roles=tuple(sorted({role for part in row.parts for role in EDIT[part.kind]})),
+        )
+    # Auch abgeschlossene: Die Mail geht erst am ersten Tag
+    failed = select(InventoryEntry).where(
+        or_(
+            InventoryEntry.mail_state == UNCLEAR,
+            and_(InventoryEntry.mail_state == FAILED, InventoryEntry.mail_tries >= 2),
+            # Mitten im Versand ausgefallen
+            and_(InventoryEntry.mail_state == RUNNING, InventoryEntry.mail_at <= now - STUCK_AFTER),
+        ),
+        InventoryEntry.state != ENTRY_CANCELLED,
+    )
+    for entry in db.scalars(failed):
+        yield Event(
+            kind="bestand.eintritt_mail",
+            key=f"{entry.id}:mail:{entry.first_day.isoformat()}",
+            title="Eintritt: Die Mail am ersten Tag ging nicht hinaus",
+            link=f"{ENTRIES_LINK}?auswahl={entry.id}",
         )
     for entry in db.scalars(select(InventoryEntry).where(InventoryEntry.state == ENTRY_OPEN)):
         yield from _entry_events(entry, now)

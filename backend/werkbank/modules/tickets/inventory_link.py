@@ -13,15 +13,20 @@ from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
+    InventoryEntry,
+    InventoryEntryEvent,
     InventoryHardware,
     InventoryKind,
     InventoryLoan,
     InventoryLoanItem,
     InventoryPosition,
     InventoryRoom,
+    InventoryTicketLink,
     InventoryWorkplace,
     InventoryWorkplacePosition,
 )
+from werkbank.modules.tickets.models import Ticket
+from werkbank.modules.tickets.service import SYSTEM, system_entry
 
 POSITIONS_MAX = 5
 DEVICES_MAX = 20
@@ -156,3 +161,40 @@ def reporter_inventory(db: Session, mail: str) -> ReporterInventory:
                 )
             )
     return ReporterInventory(positions=positions, loans=loans)
+
+
+def entry_of_reply(db: Session, references: list[str]) -> InventoryEntry | None:
+    """Der Eintritt, auf dessen Mail jemand antwortet (an die neue Person oder Führungskraft)."""
+    if not references:
+        return None
+    return db.scalar(
+        select(InventoryEntry)
+        .where(
+            or_(
+                InventoryEntry.mail_message_id.in_(references),
+                InventoryEntry.lead_message_id.in_(references),
+            )
+        )
+        .limit(1)
+    )
+
+
+def link_reply(db: Session, ticket: Ticket, entry: InventoryEntry) -> None:
+    """Verknüpft das neue Ticket mit dem Eintritt; im Ticket steht nur die Kennung."""
+    db.add(
+        InventoryTicketLink(
+            kind="eintritt",
+            object_id=entry.id,
+            ticket_id=ticket.id,
+            created_by_name="Werkbank",
+            created_by_oid="",
+        )
+    )
+    system_entry(
+        db, ticket, f"IT-Bestand: Antwort auf eine Mail zum Eintritt {entry.number}", SYSTEM
+    )
+    db.add(
+        InventoryEntryEvent(
+            entry_id=entry.id, text=f"Antwort auf eine Mail: Ticket T-{ticket.number}"
+        )
+    )

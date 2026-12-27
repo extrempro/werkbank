@@ -83,6 +83,91 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.370.0",
+    date: "2026-12-27",
+    summary: "Standorte mit farbigen Räumen, jetzt auch für andere Abteilungen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "„Standorte“ ist ein eigener Punkt oben im Menü. Wer „Racks & Kabel“ nutzt, sieht ihn jetzt auch, zum Lesen und ohne Arbeitsplätze, Personen und Geräte.",
+          "Serverräume und Etagenverteiler sind im Grundriss grün schraffiert und tragen ein Symbol, Büros und übrige Räume sind blau. In der Liste stehen sie getrennt.",
+          "Mit „Räume zeigen“ wählst du nur Technik oder nur Büros. Die Zahlen im Baum richten sich danach.",
+          "Am Technikraum stehen seine Racks, und die Suche findet auch Racks. Beides siehst du mit „Racks & Kabel“.",
+          "Die globale Suche findet Räume jetzt auch, wenn du nur „Racks & Kabel“ hast.",
+        ],
+        images: [
+          {
+            file: "0.370.0-standorte-vorher.webp",
+            alt: "Grundriss einer Etage, alle Räume mit demselben dünnen blauen Rahmen, daneben eine Liste ohne Abschnitte",
+            label: "Vorher",
+          },
+          {
+            file: "0.370.0-standorte-nachher.webp",
+            alt: "Dieselbe Etage: Serverraum und Etagenverteiler grün schraffiert, Büros blau, darüber die Auswahl „Räume zeigen“, daneben die Liste mit den Abschnitten „Technik“ und „Büro & übrige“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.369.0",
+    date: "2026-12-27",
+    summary:
+      "Neue Personen bekommen am ersten Tag eine Mail der IT, mit Anleitungen aus der Dokumentation.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Am ersten Tag ab 7 Uhr schickt die Werkbank der neuen Person eine Mail. Was darin steht, stellst du in „Vorlagen für Eintritte“ je Vorlage zusammen, Seiten im Text oder als PDF im Anhang.",
+          "Der Eintritt zeigt Stand und Vorschau der Mail, danach den verschickten Text. Ist alles bereit, schickst du dort auch der Führungskraft eine kurze Info.",
+          "Unter „Mails für Eintritte“ wählst du, woher die Texte kommen und welcher Ticket-Bereich sie verschickt. Antworten werden dort ein Ticket.",
+        ],
+        images: [
+          {
+            file: "0.369.0-eintrittsmail.webp",
+            alt: "Maske für die Mail am ersten Tag: links Text und Seiten in ihrer Reihenfolge, rechts die Vorschau",
+          },
+        ],
+      },
+      {
+        area: "Dokumentation",
+        entries: [
+          "Seiten aus dem gewählten Arbeitsbereich gibst du mit „Für Mails freigeben“ frei. Mails zeigen immer diesen Stand, auch wenn jemand die Seite später ändert.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.368.0",
+    date: "2026-12-27",
+    summary: "Bilder in der Dokumentation lassen sich einfacher vergrößern und verkleinern.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Beim Schreiben liegt nichts mehr auf den Bildern. Knöpfe und Punkte zum Ziehen erscheinen erst, wenn du ein Bild anklickst.",
+          "Über dem gewählten Bild wählst du „Klein“, „Mittel“ oder „Volle Breite“, änderst Beschreibung und Bildunterschrift oder entfernst das Bild.",
+          "Größer und kleiner ziehst du es an den beiden Punkten rechts. Hilfslinien zeigen dabei die drei Größen.",
+          "Ein Klick in den Text oder Esc blendet alles wieder aus.",
+        ],
+        images: [
+          {
+            file: "0.368.0-bild-vorher.webp",
+            label: "Vorher",
+            alt: "Bild in einer Anleitung beim Bearbeiten: Oben rechts auf dem Bild liegen zwei Knöpfe, unten rechts ein blauer Balken",
+          },
+          {
+            file: "0.368.0-bild-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Bild, angeklickt: blauer Rahmen mit Punkten an den rechten Ecken, darüber eine Leiste mit Klein, Mittel, Volle Breite, Ändern und Entfernen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.367.0",
     date: "2026-12-27",
     summary: "Die Suche findet jetzt auch Doku-Seiten, Racks und Netze.",

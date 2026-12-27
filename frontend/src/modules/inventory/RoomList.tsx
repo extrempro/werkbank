@@ -1,18 +1,19 @@
 import { Icon } from "../../components/Icon";
 import { useId, useState } from "react";
+import { racks } from "../racks/parts";
 import { roomKindText, type Room } from "./api";
+import { RoomKey } from "./RoomKey";
 
 /** Ab so vielen Räumen gruppiert die Liste nach dem Anfang der Raumnummer. */
 export const GROUP_FROM = 13;
 
-export type RoomFilter = "alle" | "frei" | "geraete" | "ohne" | "technik";
+export type RoomFilter = "alle" | "frei" | "geraete" | "ohne";
 
 const FILTERS: { id: RoomFilter; label: string; test: (room: Room) => boolean }[] = [
   { id: "alle", label: "Alle Räume", test: () => true },
   { id: "frei", label: "Freie Plätze", test: (room) => room.workplaces_free > 0 },
   { id: "geraete", label: "Mit Geräten", test: (room) => room.hardware > 0 },
   { id: "ohne", label: "Ohne Geräte", test: (room) => room.hardware === 0 },
-  { id: "technik", label: "Technikräume", test: (room) => Boolean(room.kind) },
 ];
 
 /** Erste Nummer im Raumnamen, z. B. „205“ aus „R. 205 - Büro“ oder „2.14“ aus „2.14“. */
@@ -71,13 +72,21 @@ function devices(count: number): string {
   return count === 0 ? "–" : count === 1 ? "1 Gerät" : `${count} Geräte`;
 }
 
-/** Räume einer Etage: Suche, Auswahl „Zeigen“ und bei vielen Räumen Gruppen nach Raumnummer. */
+/**
+ * Räume einer Etage: Suche, Auswahl „Zeigen“, Technik vor Büros und bei vielen Büros Gruppen nach
+ * Raumnummer. ``stock``: Plätze, Personen und Geräte sind bekannt (Recht „IT-Bestand“).
+ */
 export function RoomList({
   rooms,
+  stock = true,
+  rackCounts = null,
   emptyText,
   onOpen,
 }: {
   rooms: Room[];
+  stock?: boolean;
+  /** Racks je Raum, wenn das Recht „Racks & Kabel“ da ist */
+  rackCounts?: ReadonlyMap<number, number> | null;
   emptyText: string;
   onOpen: (room: Room) => void;
 }) {
@@ -94,9 +103,11 @@ export function RoomList({
   const found = rooms.filter((room) => matches(room, query));
   const test = FILTERS.find((entry) => entry.id === filter)?.test ?? (() => true);
   const shown = found.filter(test).sort((left, right) => collator.compare(left.name, right.name));
-  const grouped = rooms.length >= GROUP_FROM;
+  const tech = shown.filter((room) => room.kind);
+  const office = shown.filter((room) => !room.kind);
+  const grouped = rooms.filter((room) => !room.kind).length >= GROUP_FROM;
   const groups: { key: string; label: string; rooms: Room[] }[] = [];
-  for (const room of shown) {
+  for (const room of office) {
     const group = grouped ? roomGroup(room.name) : { key: "", label: "" };
     const last = groups.find((entry) => entry.key === group.key);
     if (last) {
@@ -139,7 +150,11 @@ export function RoomList({
                   </span>
                 )}
               </span>
-              <span className="small room-row-count">{devices(room.hardware)}</span>
+              <span className="small room-row-count">
+                {room.kind && rackCounts
+                  ? racks(rackCounts.get(room.id) ?? 0)
+                  : stock && devices(room.hardware)}
+              </span>
             </button>
           </li>
         );
@@ -158,24 +173,26 @@ export function RoomList({
             value={text}
             maxLength={100}
             autoComplete="off"
-            placeholder="Raum oder Person"
+            placeholder={stock ? "Raum oder Person" : "Nummer oder Art"}
             onChange={(event) => setText(event.target.value)}
           />
         </div>
-        <div className="filter-field">
-          <label htmlFor={`${id}-zeigen`}>Zeigen</label>
-          <select
-            id={`${id}-zeigen`}
-            value={filter}
-            onChange={(event) => setFilter(event.target.value as RoomFilter)}
-          >
-            {FILTERS.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.label} ({found.filter(entry.test).length})
-              </option>
-            ))}
-          </select>
-        </div>
+        {stock && (
+          <div className="filter-field">
+            <label htmlFor={`${id}-zeigen`}>Zeigen</label>
+            <select
+              id={`${id}-zeigen`}
+              value={filter}
+              onChange={(event) => setFilter(event.target.value as RoomFilter)}
+            >
+              {FILTERS.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.label} ({found.filter(entry.test).length})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
       <p className="small room-list-head" role="status">
         {summary}
@@ -183,33 +200,54 @@ export function RoomList({
       {shown.length === 0 && (
         <p className="small room-list-empty">Kein Raum passt zur Suche und zur Auswahl.</p>
       )}
-      {grouped
-        ? groups.map((group) => {
-            const open = !closed.has(group.key);
-            const listId = `${id}-${group.key}`;
-            return (
-              <section key={group.key} className="room-group">
-                <h4 className="room-group-head">
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    aria-controls={listId}
-                    onClick={() => toggle(group.key)}
-                  >
-                    <Icon name={open ? "pfeil-unten" : "pfeil-rechts"} small />
-                    <span className="room-group-label">Räume {group.label}</span>
-                    <span className="small">
-                      {group.rooms.length} {group.rooms.length === 1 ? "Raum" : "Räume"}
-                    </span>
-                  </button>
-                </h4>
-                <div id={listId} hidden={!open}>
-                  {rows(group.rooms)}
-                </div>
-              </section>
-            );
-          })
-        : rows(shown)}
+      {tech.length > 0 && (
+        <section aria-labelledby={`${id}-technik`}>
+          <PartHead id={`${id}-technik`} tech count={tech.length} />
+          {rows(tech)}
+        </section>
+      )}
+      {office.length > 0 && (
+        <section aria-labelledby={`${id}-buero`}>
+          <PartHead id={`${id}-buero`} count={office.length} />
+          {grouped
+            ? groups.map((group) => {
+                const open = !closed.has(group.key);
+                const listId = `${id}-${group.key}`;
+                return (
+                  <section key={group.key} className="room-group">
+                    <h4 className="room-group-head">
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-controls={listId}
+                        onClick={() => toggle(group.key)}
+                      >
+                        <Icon name={open ? "pfeil-unten" : "pfeil-rechts"} small />
+                        <span className="room-group-label">Räume {group.label}</span>
+                        <span className="small">
+                          {group.rooms.length} {group.rooms.length === 1 ? "Raum" : "Räume"}
+                        </span>
+                      </button>
+                    </h4>
+                    <div id={listId} hidden={!open}>
+                      {rows(group.rooms)}
+                    </div>
+                  </section>
+                );
+              })
+            : rows(office)}
+        </section>
+      )}
     </div>
+  );
+}
+
+function PartHead({ id, tech = false, count }: { id: string; tech?: boolean; count: number }) {
+  return (
+    <h3 id={id} className="room-part">
+      <RoomKey tech={tech} />
+      {tech ? "Technik" : "Büro & übrige"}
+      <span className="small">{count === 1 ? "1 Raum" : `${count} Räume`}</span>
+    </h3>
   );
 }

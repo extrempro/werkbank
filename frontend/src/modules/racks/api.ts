@@ -2,6 +2,7 @@ import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
 import { RACK_DEVICES_PATH, RACK_ROOMS_PATH, RACK_RUNS_PATH } from "../../navigation";
+import type { Floor, Locations, PlanRotation } from "../inventory/api";
 import type { ChoiceItem, NetHistory, Ref, SubnetResponsible } from "../network/subnetsApi";
 
 const BASE = "/api/racks";
@@ -144,23 +145,28 @@ export interface RoomData {
   runs: Run[];
 }
 
-export interface RackFloor {
+/** Etage ohne alles, was zum Bestand gehört; Räume ohne Technik haben nur Nummer, Lage und Art */
+interface OpenFloor {
   id: number;
   name: string;
+  position: number;
+  section_id: number;
   section: string;
+  site_id: number;
   site: string;
-  plan: { url: string; width: number; height: number; rotation: 0 | 90 | 180 | 270 };
+  city_id: number;
+  city: string;
+  plan: { url: string; width: number; height: number; rotation: PlanRotation } | null;
   rooms: {
     id: number;
     name: string;
-    kind: RoomKind;
-    kind_text: string;
+    description: string;
+    kind: RoomKind | "";
     x: number;
     y: number;
     w: number;
     h: number;
     corners: [number, number][] | null;
-    racks: number;
   }[];
 }
 
@@ -485,10 +491,21 @@ type Deleted = Promise<{ deleted: boolean }>;
 
 // --- Adressen der Seiten --------------------------------------------------------------------
 
+/** „Zurück“ im Raum führt zum Grundriss, wenn man von „Standorte“ kommt. */
+export const FROM_LOCATIONS = "standorte";
+
 /** Racks eines Raums; mit Gerät oder Rack hebt die Ansicht es hervor. */
-export function roomPath(id: number, focus: { device?: number; rack?: number } = {}): string {
-  const query = focus.device ? `?geraet=${focus.device}` : focus.rack ? `?rack=${focus.rack}` : "";
-  return `${RACK_ROOMS_PATH}/${id}${query}`;
+export function roomPath(
+  id: number,
+  focus: { device?: number; rack?: number; from?: typeof FROM_LOCATIONS } = {},
+): string {
+  const query = [
+    focus.device ? `geraet=${focus.device}` : focus.rack ? `rack=${focus.rack}` : "",
+    focus.from ? `von=${focus.from}` : "",
+  ]
+    .filter(Boolean)
+    .join("&");
+  return `${RACK_ROOMS_PATH}/${id}${query ? `?${query}` : ""}`;
 }
 
 /** Gerät; mit Anschluss zeigt die Seite gleich dessen Weg. */
@@ -511,7 +528,22 @@ export const parseRunPath = (path: string) => idAfter(RACK_RUNS_PATH, path);
 
 export const fetchRacks = () => getJson<RacksData>(BASE);
 export const fetchRoom = (id: number) => getJson<RoomData>(`${BASE}/raum/${id}`);
-export const fetchFloor = (id: number) => getJson<RackFloor>(`${BASE}/etage/${id}`);
+
+/** Standorte zum Lesen, auch ohne „IT-Bestand“: ohne Arbeitsplätze, Personen und Geräte. */
+export const fetchOpenLocations = () => getJson<Locations>(`${BASE}/standorte`);
+export const fetchOpenFloor = (id: number): Promise<Floor> =>
+  getJson<OpenFloor>(`${BASE}/etage/${id}`).then((floor) => ({
+    ...floor,
+    rooms: floor.rooms.map((room) => ({
+      ...room,
+      hardware: 0,
+      workplaces: 0,
+      workplaces_free: 0,
+      people: [],
+    })),
+    workplaces: [],
+  }));
+
 export const fetchRackHistory = (id: number) => getJson<NetHistory[]>(`${BASE}/rack/${id}/verlauf`);
 export const createRack = (input: RackInput): Saved => postJson(`${BASE}/rack`, input);
 export const updateRack = (id: number, input: RackInput): Saved =>

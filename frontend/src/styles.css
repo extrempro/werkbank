@@ -42,6 +42,8 @@
   /* Fokusrahmen: mind. 3:1 gegen Fläche und Seitengrund (WCAG 1.4.11); im dunklen Kopf Orange */
   --farbe-fokus: #b54708;
   --farbe-primaer: #1f57c3;
+  /* Technikräume im Grundriss; auf hellem Bild und dunkler Fläche über 3:1 */
+  --farbe-technik: #12897a;
   --farbe-primaer-dunkel: #163f8f;
   --farbe-auf-primaer: #ffffff;
   --farbe-auf-kopf: #ffffff;
@@ -9526,7 +9528,7 @@ td > .budget-row-actions {
   pointer-events: none;
 }
 
-.plan-room-shape svg {
+.plan-room-shape .plan-room-button > svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -9568,6 +9570,140 @@ td > .budget-row-actions {
 
 .plan-tag-frei {
   max-width: none;
+}
+
+/* Räume nach Art: Technik ist zusätzlich schraffiert, damit es nicht nur an der Farbe hängt */
+.plan-room-tech,
+.plan-room-tech:hover {
+  border: 2px solid var(--farbe-technik);
+  background: repeating-linear-gradient(
+    45deg,
+    rgb(18 137 122 / 36%) 0 3px,
+    rgb(18 137 122 / 14%) 3px 9px
+  );
+}
+
+.plan-room-office {
+  background: rgb(31 87 195 / 12%);
+}
+
+.plan-room-office:hover {
+  background: rgb(31 87 195 / 24%);
+}
+
+.plan-room-tech:hover {
+  filter: brightness(0.88);
+}
+
+.plan-room-on:not(.plan-room-shape),
+.plan-room-on:not(.plan-room-shape):hover {
+  border: 3px solid var(--farbe-akzent);
+  background-color: rgb(242 163 58 / 30%);
+}
+
+.plan-room-office.plan-room-on,
+.plan-room-office.plan-room-on:hover {
+  background-image: none;
+}
+
+.plan-room-tech.plan-room-shape polygon {
+  fill: var(--farbe-technik);
+  fill-opacity: 0.14;
+  stroke: var(--farbe-technik);
+  stroke-width: 2px;
+}
+
+.plan-room-office.plan-room-shape polygon {
+  fill-opacity: 0.12;
+}
+
+.plan-room-tech.plan-room-shape polygon:hover,
+.plan-room-office.plan-room-shape polygon:hover {
+  fill-opacity: 0.24;
+}
+
+.plan-hatch {
+  fill: var(--farbe-technik);
+  fill-opacity: 0.4;
+}
+
+.plan-room-shape polygon.plan-hatched {
+  fill-opacity: 1;
+  stroke: none;
+  pointer-events: none;
+}
+
+.plan-room-tech.plan-room-shape.plan-room-on polygon,
+.plan-room-office.plan-room-shape.plan-room-on polygon {
+  fill: var(--farbe-akzent);
+  fill-opacity: 0.3;
+  stroke: var(--farbe-akzent);
+  stroke-width: 3px;
+}
+
+.plan-room-tech.plan-room-shape.plan-room-on polygon.plan-hatched {
+  fill-opacity: 1;
+  stroke: none;
+}
+
+.plan-tag .icon {
+  width: 12px;
+  height: 12px;
+  margin-right: 2px;
+  vertical-align: -1px;
+}
+
+/* Farbfeld in Legende und Raumliste, gleich gezeichnet wie im Grundriss */
+.room-key {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--farbe-primaer);
+  border-radius: 3px;
+  background: rgb(31 87 195 / 12%);
+  color: var(--farbe-text);
+}
+
+.room-key.room-key-tech {
+  border: 2px solid var(--farbe-technik);
+  background: repeating-linear-gradient(
+    45deg,
+    rgb(18 137 122 / 36%) 0 3px,
+    rgb(18 137 122 / 14%) 3px 9px
+  );
+}
+
+.plan-kinds {
+  margin: var(--abstand-2) 0 0;
+}
+
+.plan-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.room-part {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  margin: 0 0 var(--abstand-1);
+  font-size: 1rem;
+}
+
+.room-racks {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0 0 var(--abstand-3);
+  padding: 0;
+  list-style: none;
+}
+
+.room-racks li {
+  display: grid;
 }
 
 /* Räume einzeichnen: über den ganzen Bildschirm */
@@ -9804,6 +9940,10 @@ td > .budget-row-actions {
     font-size: 0.625rem;
     line-height: 1.2;
     letter-spacing: -0.02em;
+  }
+
+  .plan-tag .icon {
+    display: none;
   }
 
   .plan-tag-lo,
@@ -19589,43 +19729,156 @@ button.doku-date:hover {
   width: 100%;
 }
 
-/* Platz für Knöpfe und Griff auch bei flachen Bildern */
-.doku-editing .doku-image-box {
-  min-height: 112px;
+/* Beim Bearbeiten liegt nichts auf dem Bild. Erst gewählt bekommt es Rahmen, Punkte und Leiste. */
+.doku-image-pick {
+  cursor: pointer;
 }
 
-/* Griff zum Ziehen: breite Fläche für den Finger, sichtbar nur der Balken */
-.doku-image-handle {
+.doku-image-pick:hover > * {
+  border-color: var(--farbe-rand-kontrast);
+}
+
+.doku-image[data-gewaehlt] .doku-image-pick > * {
+  outline: 2px solid var(--farbe-primaer);
+}
+
+/* Ohne Höhe, damit der Text nicht springt; auf langen Bildern bleibt die Leiste im Blick */
+.doku-image-anchor {
+  position: sticky;
+  top: calc(var(--kopf-hoehe) + var(--doku-leiste, 0px) + 60px);
+  z-index: 4;
+  height: 0;
+}
+
+.doku-image-bar {
   position: absolute;
-  right: 0;
-  bottom: var(--abstand-1);
-  width: 44px;
-  height: 52px;
+  bottom: var(--abstand-3);
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1);
+  width: max-content;
+  max-width: calc(100vw - 40px);
+  padding: var(--abstand-1);
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 10px;
+  background: var(--farbe-flaeche);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+}
+
+/* Steht das Bild ganz oben, läge die Leiste auf der des Editors */
+.doku-content > :first-child .doku-image-bar {
+  top: var(--abstand-2);
+  bottom: auto;
+  left: var(--abstand-2);
+}
+
+/* Beim Ziehen zählt nur das Bild */
+.doku-image-box:has(.doku-image-percent) .doku-image-bar {
+  visibility: hidden;
+}
+
+.doku-image-steps {
+  display: flex;
+  gap: var(--abstand-1);
+  padding-right: var(--abstand-1);
+  border-right: 1px solid var(--farbe-rand);
+}
+
+.doku-image-bar .button {
+  color: var(--farbe-text);
+  font-size: 0.875rem;
+}
+
+.doku-image-bar .button[aria-pressed="true"] {
+  background: var(--farbe-primaer);
+  color: var(--farbe-auf-primaer);
+}
+
+/* Punkt an der Ecke: die Fläche zum Anfassen ist größer als der sichtbare Punkt */
+.doku-image-grip {
+  --punkt-flaeche: 32px;
+
+  position: absolute;
+  right: calc(var(--punkt-flaeche) / -2);
+  bottom: calc(var(--punkt-flaeche) / -2);
+  width: var(--punkt-flaeche);
+  height: var(--punkt-flaeche);
   padding: 0;
   border: 0;
   border-radius: 8px;
   background: none;
-  cursor: ew-resize;
+  cursor: nwse-resize;
   touch-action: none;
 }
 
-.doku-image-handle::after {
+.doku-image-grip-top {
+  top: calc(var(--punkt-flaeche) / -2);
+  bottom: auto;
+  cursor: nesw-resize;
+}
+
+.doku-image-grip::after {
   content: "";
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 8px;
-  height: 36px;
+  inset: calc(50% - 7px);
   box-sizing: border-box;
-  border: 1px solid var(--farbe-flaeche);
-  border-radius: 4px;
-  background: var(--farbe-primaer);
+  border: 2px solid var(--farbe-primaer);
+  border-radius: 50%;
+  background: var(--farbe-flaeche);
+}
+
+@media (pointer: coarse) {
+  .doku-image-grip {
+    --punkt-flaeche: 44px;
+  }
+
+  .doku-image-bar .button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Handy: „Ändern“ und „Entfernen“ nur als Symbol, damit die Leiste in eine Zeile passt */
+@media (max-width: 760px) {
+  .doku-image-anchor {
+    top: calc(var(--kopf-hoehe) + 60px);
+  }
+
+  .doku-image-bar {
+    left: -14px;
+  }
+
+  .doku-image-bar .button {
+    padding: 0 5px;
+  }
+
+  .doku-image-bar .with-icon span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Hilfslinien an den drei Stufen, nur beim Ziehen */
+.doku-image-mark {
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  border-left: 1px dashed var(--farbe-rand-kontrast);
+  pointer-events: none;
+}
+
+.doku-image-mark[data-an] {
+  border-left: 2px solid var(--farbe-primaer);
 }
 
 .doku-image-percent {
   position: absolute;
-  right: 48px;
   bottom: var(--abstand-3);
+  left: 50%;
   padding: 2px 8px;
   border-radius: 6px;
   background: var(--farbe-kopf);
@@ -19633,6 +19886,7 @@ button.doku-date:hover {
   font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
+  transform: translateX(-50%);
 }
 
 .doku-image-box img,
@@ -19670,22 +19924,6 @@ button.doku-date:hover {
   cursor: zoom-in;
 }
 
-/* Auf der eigenen Fläche, damit die Knöpfe auf jedem Bild lesbar sind */
-.doku-image-tools {
-  position: absolute;
-  top: var(--abstand-2);
-  right: var(--abstand-2);
-  padding: 2px;
-  border: 1px solid var(--farbe-rand-stark);
-  border-radius: 8px;
-  background: var(--farbe-flaeche);
-}
-
-.ProseMirror-selectednode .doku-image-box {
-  outline: 2px solid var(--farbe-primaer);
-  outline-offset: 2px;
-}
-
 .doku-image-missing {
   display: flex;
   align-items: center;
@@ -19696,11 +19934,6 @@ button.doku-date:hover {
   border: 1px dashed var(--farbe-rand-kontrast);
   border-radius: 8px;
   color: var(--farbe-text);
-}
-
-/* Platz für die Knöpfe oben rechts */
-.doku-editing .doku-image-missing {
-  padding-top: 68px;
 }
 
 .doku-image-missing svg {
@@ -19850,8 +20083,8 @@ button.doku-date:hover {
     break-inside: avoid;
   }
 
-  .doku-image-tools,
-  .doku-image-handle {
+  .doku-image-anchor,
+  .doku-image-grip {
     display: none;
   }
 }
@@ -25789,6 +26022,97 @@ body.is-resizing * {
 }
 @media (max-width: 700px) {
   .entry-step {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Mails zu Eintritten: Maske links, Vorschau rechts */
+.mail-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--abstand-5);
+  align-items: start;
+}
+.mail-editor-form,
+.mail-view {
+  display: grid;
+  gap: var(--abstand-4);
+  min-width: 0;
+}
+.mail-editor-form > p,
+.mail-editor-form h3,
+.mail-view p {
+  margin: 0;
+}
+.mail-view ul,
+.mail-changes {
+  margin: var(--abstand-1) 0 0;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+.mail-changes {
+  display: grid;
+  gap: var(--abstand-1);
+}
+.mail-change-weg {
+  color: var(--farbe-text-leise);
+}
+.mail-part {
+  display: grid;
+  gap: var(--abstand-3);
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-trenner);
+  border-radius: 8px;
+}
+.mail-part p {
+  margin: 0;
+}
+.mail-part-head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--abstand-3);
+}
+.mail-part-head .row-actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.mail-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--abstand-1) var(--abstand-3);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mail-head dt {
+  color: var(--farbe-text-leise);
+}
+.mail-head dd {
+  margin: 0;
+}
+.mail-signature,
+.mail-sent {
+  white-space: pre-line;
+}
+.mail-frame {
+  border: 1px solid var(--farbe-rand);
+  box-shadow: none;
+}
+.mail-settings {
+  display: grid;
+  gap: var(--abstand-4);
+  padding: var(--abstand-4) 18px;
+}
+.mail-settings p {
+  margin: 0;
+}
+.mail-window {
+  min-height: 0;
+  padding-bottom: var(--abstand-3);
+  overflow-y: auto;
+  font-weight: 400;
+}
+@media (max-width: 900px) {
+  .mail-editor {
     grid-template-columns: minmax(0, 1fr);
   }
 }
