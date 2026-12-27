@@ -1,28 +1,24 @@
 """Suche im Bereich IT-Projekte: Projekte nach Name und Beschreibung."""
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
-from werkbank.core.search import SearchHit
-from werkbank.core.sessions import CurrentUser
+from werkbank.core.search import SearchContext, SearchHit
 from werkbank.modules.projects.access import has_area_role, visible_projects
 from werkbank.modules.projects.models import Project
 
 MODULE = "IT-Projekte"
-MAX_ITEMS = 8
 
 
-def projects_search(db: Session, user: CurrentUser, query: str) -> list[SearchHit]:
-    """Projekte, deren Name oder Beschreibung den Suchtext enthält; nur sichtbare Projekte."""
-    if not has_area_role(user):
+def projects_search(ctx: SearchContext) -> list[SearchHit]:
+    """Projekte, deren Name oder Beschreibung alle Wörter enthalten; nur sichtbare Projekte."""
+    if not has_area_role(ctx.user):
         return []
-    visible = visible_projects(db, user)
-    needle = query.casefold()
+    visible = visible_projects(ctx.db, ctx.user)
     hits: list[SearchHit] = []
-    for row in db.scalars(select(Project).order_by(func.lower(Project.name), Project.id)).all():
+    for row in ctx.db.scalars(select(Project).order_by(func.lower(Project.name), Project.id)).all():
         if row.id not in visible:
             continue
-        if needle not in row.name.casefold() and needle not in row.description.casefold():
+        if not ctx.found((row.name, row.description)):
             continue
         subtitle = f"Status: {row.status}"
         if row.description:
@@ -36,6 +32,4 @@ def projects_search(db: Session, user: CurrentUser, query: str) -> list[SearchHi
                 link=f"/projekte/{row.id}",
             )
         )
-        if len(hits) == MAX_ITEMS:
-            break
-    return hits
+    return sorted(hits, key=lambda hit: ctx.rank(hit.title))
