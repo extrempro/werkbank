@@ -68,6 +68,62 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.367.0",
+    date: "2026-12-27",
+    summary: "Die Suche findet jetzt auch Doku-Seiten, Racks und Netze.",
+    sections: [
+      {
+        area: "Suche",
+        entries: [
+          "Neu in der Suche: Seiten der Dokumentation, Racks, Rack-Geräte, Strecken, Netze, IP-Adressen, DNS-Zonen und DNS-Einträge. Du siehst nur, was du auch in den Bereichen sehen darfst.",
+          "Eine Doku-Seite findest du auch über das, was sie einbindet, zum Beispiel über den Namen eines Geräts in einer Gerätekarte oder Rackansicht. Das gilt auch für die Suche in der Dokumentation.",
+          "Mehrere Wörter dürfen in beliebiger Reihenfolge stehen: „X1 ThinkPad“ findet auch „ThinkPad X1“.",
+          "Die Treffer sind nach Art gruppiert. „Weitere anzeigen“ holt den Rest dazu, und viele Geräte verdrängen keine Stellen oder Räume mehr.",
+          "Hardware findest du auch über Art, Hersteller, Modell und Notiz, Stellen auch über Abteilung und Notiz.",
+        ],
+        images: [
+          {
+            file: "0.367.0-suche-vorher.webp",
+            alt: "Seite „Suche“ mit dem Begriff „kernswitch“ und der Meldung „Keine Treffer“",
+            label: "Vorher",
+          },
+          {
+            file: "0.367.0-suche-nachher.webp",
+            alt: "Dieselbe Suche zeigt zwei Rack-Geräte und zwei Seiten der Dokumentation, nach Art gruppiert",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.366.0",
+    date: "2026-12-27",
+    summary: "Rechtestufen heißen überall gleich und zeigen, wenn sie nur für einen Teil gelten.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Bei IT-Monitoring und NetBird heißen die Stufen jetzt „Nutzen“ (bisher „Je Bereich“) und „Verwalten“ (bisher „System-Admin“). An den Rechten ändert sich nichts.",
+          "Gilt eine Stufe nur für einen Teil, steht das jetzt darunter, zum Beispiel „Sieht nur freigegebene Bereiche“, mit dem Weg zur Freigabe. Das gibt es bei Tickets, Dokumentation, IT-Projekten, Netz, Racks & Kabel, IT-Monitoring und NetBird.",
+          "Verlässt du die Berechtigungen mit ungespeicherten Stufen, fragt die Werkbank vorher nach.",
+        ],
+        images: [
+          {
+            file: "0.366.0-stufen-vorher.webp",
+            alt: "Berechtigungen, Netz und Monitoring: IT-Monitoring und NetBird mit der Stufe „Je Bereich“",
+            label: "Vorher",
+          },
+          {
+            file: "0.366.0-stufen-nachher.webp",
+            alt: "Berechtigungen, Netz und Monitoring: IT-Monitoring und NetBird mit der Stufe „Nutzen“, darunter der Hinweis „Sieht nur freigegebene Bereiche“ mit dem Weg zur Freigabe",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.365.1",
     date: "2026-12-27",
     summary: "Wiederhergestellte Seiten behalten ihre Rechte, das Speichern ist robuster.",

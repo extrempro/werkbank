@@ -1,15 +1,16 @@
 """Suche im IT-Bestand: Geräte, Stellen, Arbeitsplätze und Räume."""
 
-from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
 
 from werkbank.core.roles import Role
-from werkbank.core.search import SearchHit
-from werkbank.core.sessions import CurrentUser
+from werkbank.core.search import FETCH_PER_KIND, SearchContext, SearchHit
 from werkbank.modules.inventory.models import (
+    InventoryDepartment,
     InventoryFloor,
     InventoryHardware,
     InventoryKind,
+    InventoryMaker,
+    InventoryModel,
     InventoryPosition,
     InventoryRoom,
     InventorySection,
@@ -18,7 +19,6 @@ from werkbank.modules.inventory.models import (
 )
 
 MODULE = "IT-Bestand"
-MAX_ITEMS = 8
 
 
 def escape_like(value: str) -> str:
@@ -26,26 +26,38 @@ def escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def inventory_search(db: Session, user: CurrentUser, query: str) -> list[SearchHit]:
-    """Geräte, deren Kennungen den Suchtext enthalten. Nur für Rollen des IT-Bestands."""
-    if not user.has_any_role(Role.INVENTORY_READER, Role.INVENTORY_EDITOR):
+def inventory_search(ctx: SearchContext) -> list[SearchHit]:
+    """Nur für Rollen des IT-Bestands. Jede Art hat ihre eigene Grenze."""
+    if not ctx.user.has_any_role(Role.INVENTORY_READER, Role.INVENTORY_EDITOR):
         return []
-    pattern = f"%{escape_like(query.casefold())}%"
-    rows = db.execute(
+    return [*_hardware(ctx), *_positions(ctx), *_workplaces(ctx), *_rooms(ctx)]
+
+
+def _hardware(ctx: SearchContext) -> list[SearchHit]:
+    """Geräte nach Kennungen, Art, Hersteller, Modell und Notiz."""
+    rows = ctx.db.execute(
         select(InventoryHardware, InventoryKind.name)
         .join(InventoryKind, InventoryKind.id == InventoryHardware.kind_id)
+        .outerjoin(InventoryModel, InventoryModel.id == InventoryHardware.model_id)
+        .outerjoin(InventoryMaker, InventoryMaker.id == InventoryModel.maker_id)
         .where(
-            or_(
-                func.lower(InventoryHardware.name).like(pattern, escape="\\"),
-                func.lower(InventoryHardware.serial).like(pattern, escape="\\"),
-                func.lower(func.coalesce(InventoryHardware.inventory_no, "")).like(
-                    pattern, escape="\\"
-                ),
-                func.lower(InventoryHardware.hostname).like(pattern, escape="\\"),
+            ctx.where(
+                InventoryHardware.name,
+                InventoryHardware.serial,
+                InventoryHardware.inventory_no,
+                InventoryHardware.hostname,
+                InventoryHardware.note,
+                InventoryKind.name,
+                InventoryModel.name,
+                InventoryMaker.name,
             )
         )
-        .order_by(func.lower(InventoryHardware.name), InventoryHardware.id)
-        .limit(MAX_ITEMS)
+        .order_by(
+            ctx.order(InventoryHardware.name),
+            func.lower(InventoryHardware.name),
+            InventoryHardware.id,
+        )
+        .limit(FETCH_PER_KIND)
     ).all()
     hits: list[SearchHit] = []
     for row, kind in rows:
@@ -65,61 +77,65 @@ def inventory_search(db: Session, user: CurrentUser, query: str) -> list[SearchH
                 link=f"/bestand/hardware/{row.id}",
             )
         )
-    if len(hits) < MAX_ITEMS:
-        hits.extend(_positions(db, pattern, MAX_ITEMS - len(hits)))
-    if len(hits) < MAX_ITEMS:
-        hits.extend(_workplaces(db, pattern, MAX_ITEMS - len(hits)))
-    if len(hits) < MAX_ITEMS:
-        hits.extend(_rooms(db, pattern, MAX_ITEMS - len(hits)))
     return hits
 
 
-def _positions(db: Session, pattern: str, limit: int) -> list[SearchHit]:
-    """Stellen nach Nummer, Bezeichnung und Person."""
-    rows = db.scalars(
+def _positions(ctx: SearchContext) -> list[SearchHit]:
+    """Stellen nach Nummer, Bezeichnung, Person, Abteilung, Gruppe und Notiz."""
+    rows = ctx.db.scalars(
         select(InventoryPosition)
+        .outerjoin(InventoryDepartment, InventoryDepartment.id == InventoryPosition.department_id)
         .where(
-            or_(
-                func.lower(InventoryPosition.number).like(pattern, escape="\\"),
-                func.lower(InventoryPosition.name).like(pattern, escape="\\"),
-                func.lower(InventoryPosition.person_name).like(pattern, escape="\\"),
+            ctx.where(
+                InventoryPosition.number,
+                InventoryPosition.name,
+                InventoryPosition.person_name,
+                InventoryPosition.person_upn,
+                InventoryPosition.person_text,
+                InventoryPosition.staff_group,
+                InventoryPosition.note,
+                InventoryDepartment.name,
             )
         )
-        .order_by(InventoryPosition.number)
-        .limit(limit)
+        .order_by(ctx.order(InventoryPosition.name), InventoryPosition.number)
+        .limit(FETCH_PER_KIND)
     ).all()
     return [
         SearchHit(
             module=MODULE,
             kind="Stelle",
             title=f"{row.number} {row.name}",
-            subtitle=row.person_name if row.person_oid else "unbesetzt",
+            subtitle=(row.person_name if row.person_oid else row.person_text) or "unbesetzt",
             link=f"/bestand/stellen/{row.id}",
         )
         for row in rows
     ]
 
 
-def _workplaces(db: Session, pattern: str, limit: int) -> list[SearchHit]:
-    """Arbeitsplätze nach Nummer und Raum."""
-    rows = db.execute(
+def _workplaces(ctx: SearchContext) -> list[SearchHit]:
+    """Arbeitsplätze nach Nummer, Name, Raum, Abteilung und Notiz."""
+    rows = ctx.db.execute(
         select(InventoryWorkplace, InventoryRoom.name)
         .outerjoin(InventoryRoom, InventoryRoom.id == InventoryWorkplace.room_id)
+        .outerjoin(InventoryDepartment, InventoryDepartment.id == InventoryWorkplace.department_id)
         .where(
-            or_(
-                func.lower(InventoryWorkplace.number).like(pattern, escape="\\"),
-                func.lower(func.coalesce(InventoryRoom.name, "")).like(pattern, escape="\\"),
-                func.lower(func.coalesce(InventoryRoom.description, "")).like(pattern, escape="\\"),
+            ctx.where(
+                InventoryWorkplace.number,
+                InventoryWorkplace.name,
+                InventoryWorkplace.note,
+                InventoryRoom.name,
+                InventoryRoom.description,
+                InventoryDepartment.name,
             )
         )
-        .order_by(InventoryWorkplace.number)
-        .limit(limit)
+        .order_by(ctx.order(InventoryWorkplace.number), InventoryWorkplace.number)
+        .limit(FETCH_PER_KIND)
     ).all()
     return [
         SearchHit(
             module=MODULE,
             kind="Arbeitsplatz",
-            title=row.number,
+            title=" ".join(part for part in (row.number, row.name) if part),
             subtitle=" · ".join(
                 part
                 for part in (
@@ -134,26 +150,24 @@ def _workplaces(db: Session, pattern: str, limit: int) -> list[SearchHit]:
     ]
 
 
-def _rooms(db: Session, pattern: str, limit: int) -> list[SearchHit]:
-    """Räume nach Name und Beschreibung; der Treffer öffnet die Etage mit markiertem Raum."""
-    rows = db.execute(
+def _rooms(ctx: SearchContext) -> list[SearchHit]:
+    """Räume nach Name, Beschreibung und Ort; der Treffer öffnet die Etage mit markiertem Raum."""
+    rows = ctx.db.execute(
         select(InventoryRoom.id, InventoryRoom.name, InventoryFloor.id, InventoryFloor.name)
         .add_columns(InventorySite.name, InventoryRoom.description)
         .join(InventoryFloor, InventoryFloor.id == InventoryRoom.floor_id)
         .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
         .join(InventorySite, InventorySite.id == InventorySection.site_id)
         .where(
-            or_(
-                func.lower(InventoryRoom.name).like(pattern, escape="\\"),
-                func.lower(InventoryRoom.description).like(pattern, escape="\\"),
-                # „2.14 Lager“: Nummer und Nutzung zusammen
-                func.lower(InventoryRoom.name + " " + InventoryRoom.description).like(
-                    pattern, escape="\\"
-                ),
+            ctx.where(
+                InventoryRoom.name,
+                InventoryRoom.description,
+                InventoryFloor.name,
+                InventorySite.name,
             )
         )
-        .order_by(func.lower(InventoryRoom.name), InventoryRoom.id)
-        .limit(limit)
+        .order_by(ctx.order(InventoryRoom.name), func.lower(InventoryRoom.name), InventoryRoom.id)
+        .limit(FETCH_PER_KIND)
     ).all()
     return [
         SearchHit(

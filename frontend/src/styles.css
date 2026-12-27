@@ -4644,6 +4644,23 @@ p.badges {
   margin: 0;
 }
 
+.search-count {
+  margin: 0;
+  font-weight: 600;
+}
+
+.search-group-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.search-more {
+  margin: 0;
+  padding: var(--abstand-2) 18px var(--abstand-3);
+}
+
 .search-row {
   display: flex;
   gap: var(--abstand-2);
@@ -19221,6 +19238,12 @@ img.ProseMirror-separator {
 .perm-section-row-grid .perm-hint {
   display: block;
   color: var(--farbe-text-leise);
+}
+
+/* Stufe gilt nur für einen Teil: Hinweis mit dem Weg zur Freigabe */
+.perm-limit {
+  display: block;
+  margin-top: var(--abstand-1);
 }
 
 .perm-origin {

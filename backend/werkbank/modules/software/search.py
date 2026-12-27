@@ -1,33 +1,31 @@
 """Suche im Bereich Software: Name, Beschreibung, Stichwörter und Bestandteile."""
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
-from werkbank.core.search import SearchHit
-from werkbank.core.sessions import CurrentUser
+from werkbank.core.search import SearchContext, SearchHit
 from werkbank.modules.software.common import can_read
 from werkbank.modules.software.models import STATUS_RETIRED, Software, SoftwareComponent
 
 MODULE = "Software"
-MAX_ITEMS = 8
 
 
-def software_search(db: Session, user: CurrentUser, query: str) -> list[SearchHit]:
-    """Software, deren Name, Beschreibung, Stichwörter oder Bestandteile den Suchtext enthalten."""
-    if not can_read(user):
+def software_search(ctx: SearchContext) -> list[SearchHit]:
+    """Software, deren Name, Beschreibung, Stichwörter oder Bestandteile alle Wörter enthalten."""
+    if not can_read(ctx.user):
         return []
-    needle = query.casefold()
     components: dict[int, list[str]] = {}
-    for software_id, name in db.execute(
+    for software_id, name in ctx.db.execute(
         select(SoftwareComponent.software_id, SoftwareComponent.name).where(
             SoftwareComponent.removed_at.is_(None)
         )
     ).all():
         components.setdefault(software_id, []).append(name)
     hits: list[SearchHit] = []
-    for row in db.scalars(select(Software).order_by(func.lower(Software.name), Software.id)).all():
+    for row in ctx.db.scalars(
+        select(Software).order_by(func.lower(Software.name), Software.id)
+    ).all():
         parts = [row.name, row.description, *row.keywords, *components.get(row.id, [])]
-        if not any(needle in part.casefold() for part in parts):
+        if not ctx.found(parts):
             continue
         subtitle = "Paket" if row.is_package else "Software"
         if row.status == STATUS_RETIRED:
@@ -43,6 +41,4 @@ def software_search(db: Session, user: CurrentUser, query: str) -> list[SearchHi
                 link=f"/bestand/software/{row.id}",
             )
         )
-        if len(hits) == MAX_ITEMS:
-            break
-    return hits
+    return sorted(hits, key=lambda hit: ctx.rank(hit.title))
