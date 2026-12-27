@@ -12,6 +12,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Behoben
 
+- „Standorte“ mit „Racks & Kabel“: Räume sind nach dem gezeigten Namen geordnet, Daten und lange Ziffernfolgen gelten nicht als Raumnummer.
 - Knöpfe mit weißer Schrift auf hellem Grund: „Abbrechen“ in der Schnellsuche, „Alle als gelesen“ bei den Benachrichtigungen, „Löschen“ im Verlauf der IT-Tools. Die Klasse `button-quiet` gibt es nicht mehr.
 
 ## [0.371.0] – 2026-12-27

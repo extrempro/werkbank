@@ -92,8 +92,13 @@ class FloorOut(BaseModel):
     rooms: list[PlanRoomOut]
 
 
-# „2.14“, „U.02“, „A2.19“, „16a“: höchstens zwei Buchstaben davor, einer dahinter
-_NUMBER = re.compile(r"(?<!\w)(?:[^\W\d_]{1,2}[.-]?)?\d+(?:[.-]\d+)*[^\W\d_]?(?!\w)")
+# „2.14“, „U.02“, „A2.19“, „16a“: höchstens zwei Buchstaben davor, einer dahinter. Buchstaben nach
+# einem Bindestrich gehören zu einem Wort („Anna-Li-907“), lange Ziffernfolgen und Daten sind keine
+# Raumnummer; von ihnen geht auch kein Teil hinaus.
+_NUMBER = re.compile(
+    r"(?<![^\W_])(?<!\d[.-])(?:(?<!\w-)[^\W\d_]{1,2}[.-]?)?"
+    r"(?!\d{1,2}\.\d{1,2}\.\d{4})\d{1,4}(?:[.-]\d{1,4})*[^\W\d_]?(?![^\W_])(?![.-]\d)"
+)
 NO_NUMBER = "Raum ohne Nummer"
 
 
@@ -113,13 +118,18 @@ def tree_room(room_id: int, name: str, description: str, kind: str) -> TreeRoomO
     return TreeRoomOut(id=room_id, name=name, description=description, kind=kind)
 
 
+def _shown_order(room: TreeRoomOut) -> tuple[str, int]:
+    """Nach dem gezeigten Namen: Die Reihenfolge des ganzen Namens verriete seinen Anfang."""
+    return room.name.casefold(), room.id
+
+
 def tree_out(db: Session) -> TreeOut:
     """Eigene Abfragen statt des Baums aus dem Bestand: Der rechnet Plätze und Personen mit."""
     rooms: dict[int, list[TreeRoomOut]] = defaultdict(list)
-    for room in db.scalars(
-        select(InventoryRoom).order_by(func.lower(InventoryRoom.name), InventoryRoom.id)
-    ):
+    for room in db.scalars(select(InventoryRoom)):
         rooms[room.floor_id].append(tree_room(room.id, room.name, room.description, room.kind))
+    for listed in rooms.values():
+        listed.sort(key=_shown_order)
     planned = set(db.scalars(select(InventoryFloorPlan.floor_id)))
     floors: dict[int, list[TreeFloorOut]] = defaultdict(list)
     for floor in db.scalars(
@@ -179,11 +189,7 @@ def floor_out(db: Session, floor_id: int) -> FloorOut:
             InventoryFloorPlan.rotation,
         ).where(InventoryFloorPlan.floor_id == floor_id)
     ).one_or_none()
-    rooms = db.scalars(
-        select(InventoryRoom)
-        .where(InventoryRoom.floor_id == floor_id)
-        .order_by(func.lower(InventoryRoom.name), InventoryRoom.id)
-    )
+    rooms = db.scalars(select(InventoryRoom).where(InventoryRoom.floor_id == floor_id))
     return FloorOut(
         id=floor.id,
         name=floor.name,
@@ -202,15 +208,18 @@ def floor_out(db: Session, floor_id: int) -> FloorOut:
         )
         if plan
         else None,
-        rooms=[
-            PlanRoomOut(
-                **tree_room(room.id, room.name, room.description, room.kind).model_dump(),
-                x=room.x,
-                y=room.y,
-                w=room.w,
-                h=room.h,
-                corners=[(x, y) for x, y in room.corners] if room.corners else None,
-            )
-            for room in rooms
-        ],
+        rooms=sorted(
+            (
+                PlanRoomOut(
+                    **tree_room(room.id, room.name, room.description, room.kind).model_dump(),
+                    x=room.x,
+                    y=room.y,
+                    w=room.w,
+                    h=room.h,
+                    corners=[(x, y) for x, y in room.corners] if room.corners else None,
+                )
+                for room in rooms
+            ),
+            key=_shown_order,
+        ),
     )
