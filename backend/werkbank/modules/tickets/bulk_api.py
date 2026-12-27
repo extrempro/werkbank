@@ -26,6 +26,7 @@ from werkbank.modules.tickets.access import (
     area_people,
     get_access,
     group_source,
+    people_with_level,
 )
 from werkbank.modules.tickets.api import actor
 from werkbank.modules.tickets.models import (
@@ -113,6 +114,7 @@ def _plan(
     values: dict[str, object] = {}
     me = actor(access)
     people = _People(db)
+    with_level = people_with_level(db) if body.field == "assignee" else set()
     value = body.value.strip()
     if body.field == "status" and value not in BULK_STATUSES:
         raise HTTPException(status_code=422, detail="Diesen Status kannst du hier nicht setzen.")
@@ -183,9 +185,13 @@ def _plan(
                 plan.add_blocked(ticket.number, "Person kann in diesem Bereich nicht bearbeiten")
                 continue
             # Wie beim einzelnen Ticket: Bereichsverwaltung alles; sonst ein freies Ticket
-            # zuweisen oder ein eigenes übergeben bzw. freigeben
+            # zuweisen oder ein eigenes übergeben bzw. freigeben. Ohne Stufe für Tickets kann die
+            # zuständige Person nichts mehr tun, dann gilt das Ticket als frei
             allowed = (
-                access.is_area_admin(ticket.area_id) or current is None or current == access.oid
+                access.is_area_admin(ticket.area_id)
+                or current is None
+                or current == access.oid
+                or current.lower() not in with_level
             )
             if not allowed:
                 plan.add_blocked(

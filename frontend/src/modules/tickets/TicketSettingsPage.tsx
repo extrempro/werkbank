@@ -353,6 +353,14 @@ function AreaRoles({
                             ? `Gruppe${grant.members !== null ? ` · ${grant.members} Mitglieder laut letztem Abgleich` : ""}`
                             : grant.mail || "Person"}
                         </span>
+                        {grant.without_level > 0 && (
+                          <span className="small ticket-grant-hint">
+                            {grant.kind === "group"
+                              ? `${grant.without_level} davon ohne Zugriff: `
+                              : "Kein Zugriff: "}
+                            Unter Verwaltung › Berechtigungen fehlt die Stufe „Nutzen“ für Tickets.
+                          </span>
+                        )}
                       </span>
                       {(manager || role !== "admin") && (
                         <button

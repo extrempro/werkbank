@@ -40,6 +40,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.360.1",
+    date: "2026-12-27",
+    summary: "„Kein Zugriff“ bei Tickets sperrt jetzt wirklich.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Für Tickets brauchst du beides: mindestens die Stufe „Nutzen“ in den Berechtigungen und eine Rolle im Ticket-Bereich. Bisher reichte die Rolle im Bereich.",
+          "In den Einstellungen der Tickets steht bei den Rollen, wem die Stufe noch fehlt. Wer keine Stufe hat, bekommt auch keine Tickets zugewiesen.",
+          "Gehört ein Ticket jemandem ohne Stufe, meldet die Glocke es dem ganzen Bereich, und jede Person mit „Bearbeiten“ darf es übernehmen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.360.0",
     date: "2026-12-27",
     summary: "Vor dem Speichern sehen, was ein Rechteprofil wirklich zeigt und erlaubt.",

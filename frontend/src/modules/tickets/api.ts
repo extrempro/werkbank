@@ -488,6 +488,8 @@ export interface Grant {
   name: string;
   mail: string;
   members: number | null;
+  /** So viele davon haben keine Stufe für Tickets und damit keinen Zugriff */
+  without_level: number;
 }
 
 export interface AreaSettings {

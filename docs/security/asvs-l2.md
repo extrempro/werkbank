@@ -91,7 +91,7 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 | E3 | Die Test-Pfade der Tickets (`/api/tickets/test/*`, ohne Anmeldung) waren auch in Produktion eingebunden und nur in der Funktion mit 404 gesperrt. Ein Fehler in dieser einen Prüfung hätte sie geöffnet. | niedrig | ✅ behoben: werden nur noch bei `ENVIRONMENT=test/development` mit Test-Anmeldung eingebunden (`main.py`). Test: `test_test_routes_only_in_test_environment`; Nachtest Produktion: Pfad existiert nicht |
 | E4 | Kein HSTS aus der Anwendung | Info | bewusst: HSTS setzt der Reverse Proxy (`docs/inbetriebnahme.md`) |
 | E5 | Push-Abo: Wer die geheime Endpunkt-Adresse eines Browsers kennt, kann das Abo auf sich umschreiben | Info | akzeptiert: Die Adresse vergibt der Push-Dienst zufällig, sie verlässt den Browser nur zur Werkbank |
-| E6 | Stufe „Nutzen“ bei Tickets wirkt nicht auf die Schnittstelle. Zugriff ergibt sich allein aus den Rollen in den Bereichen. | Info | akzeptiert: keine Lücke, nur eine missverständliche Stufe; bei Gelegenheit bereinigen |
+| E6 | Stufe „Nutzen“ bei Tickets wirkt nicht auf die Schnittstelle. Zugriff ergibt sich allein aus den Rollen in den Bereichen. | Info | ✅ behoben in 0.360.1: Ohne Stufe zählt die Rolle im Bereich nicht (Nachprüfung 0.360.1) |
 
 ### Funde des unabhängigen Prüfers
 
@@ -751,6 +751,19 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.360.1: Tickets nur mit Stufe)
+
+Geändert: Die Rolle im Ticket-Bereich zählt nur zusammen mit einer Stufe für Tickets aus Verwaltung › Berechtigungen (E6). Berührte sicherheitskritische Pfade: `backend/werkbank/modules/tickets/access.py`, dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P382 | Eine zuständige Person ohne Stufe bekam weiter Meldungen zu ihren Tickets (nur Nummer und Art) (V8.2). | niedrig | ✅ vor dem Merge behoben, auch für ältere Einträge in der Glocke; `test_locked_assignee_leaves_ticket_to_the_area` |
+| P383 | Tickets einer Person ohne Stufe blieben unbemerkt liegen, mit „Bearbeiten“ ließen sie sich nicht übernehmen (V2.3). | mittel | ✅ vor dem Merge behoben: Meldungen an den Bereich, Übernahme möglich; derselbe Test |
+| P384 | Die Bereichsverwaltung sieht in den Einstellungen, ob einer Person mit Rolle im Bereich die Stufe fehlt. | Hinweis | akzeptiert: nur „fehlt“ oder „vorhanden“, Vergabe nur mit frischer Anmeldung und im Protokoll |
+| P385 | Wer sich noch nie angemeldet hat, fehlt in der Auswahl und bei „reihum“. | Hinweis | akzeptiert: ohne Stufe kein Zugriff; die Einstellungen nennen es |
+
+**Ohne Fund geprüft:** offene Sitzungen nach dem Entzug (Rolle über Person oder Gruppe, Bearbeiten, Bereichsverwaltung, Verwalten): Liste, Suche, Detail, Ändern, Anhänge, Erfolge, Export, Einstellungen, Mehrfachaktion auch im Hintergrund; Rechte selbst zurückgeben; Aufgaben, globale Suche und Verweise der Dokumentation; Zurückgeben der Stufe wirkt sofort; Schreibweise der Objekt-Kennung. **Nicht geprüft:** echte Verbindung zu Entra, tatsächlicher Versand von Mail, Teams und Push. Die Korrekturen sind mit eigenen Tests geprüft, nicht noch einmal vom Prüfer.
+
 ## Nachprüfung vom 27.12.2026 (0.360.0: Vorschau der Berechtigungen)
 
 Neu: drei lesende Endpunkte für die Freigaben eines Profils oder einer Person (`core/permission_grants.py`) und die Rollen je Stufe in der Übersicht. Berührte sicherheitskritische Pfade: `backend/werkbank/core/permissions_api.py` (Endpunkte, Grenzen für Nummern von Profilen), `backend/werkbank/core/permissions.py` (nur Texte, keine neue Rolle), dazu die Versionsangaben. Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz.
@@ -1250,7 +1263,7 @@ Geändert: Zuständigkeiten hängen in der Regel an einer Stelle (`responsibilit
 - **Sitzungen:** Leerlauf 30 Minuten, höchstens 8 Stunden; frische Anmeldung (höchstens 15 Minuten alt) für Schreibzugriffe in der Verwaltung, für Berechtigungen und für das Vergeben von Rechten in Ticket-Bereichen, Doku-Arbeitsbereichen und IT-Projekten (Mitglieder, Rechte, „nur für Mitglieder“).
 - **Fehlversuche und Last:** Kein eigenes Passwort, Fehlversuche begrenzt Entra. Die Werkbank begrenzt je IP und Minute: Anmeldung und Bestätigungs-Link 60, API 600, Exporte 10, Internet-Abfragen der IT-Tools 300. Jeder Anfragekörper ist auf 8 MB begrenzt (`REQUEST_BODY_MAX_MB`); Datei-Endpunkte haben die Grenzen unter „Dateien“.
 - **Dateien:** Ticket-Anhänge je Bereich einstellbar (Standard 15 MB, höchstens 50 MB), Typen per Positivliste, nie HTML/SVG; Belege PDF bis 15 MB; Projektdokumente PDF bis 20 MB; Grundrisse PNG/JPEG/WebP bis 10 MB; Fotos je Rack-Modell PNG/JPEG/WebP bis 1 MB; Branding PNG/WebP bis 256 KB; Excel-Import bis 10 MB; CSV-Import bis 5 MB je Datei, 10 MB und 20 000 Zeilen zusammen, ZIP nur ohne Verschachtelung.
-- **Rollen:** Verwaltung nur über die Admin-Gruppe in Entra. Die übrigen Rechte sind Stufen je Bereich in der Werkbank. Tickets folgen den Rollen in den Bereichen, Doku den Rechten im Arbeitsbereich.
+- **Rollen:** Verwaltung nur über die Admin-Gruppe in Entra. Die übrigen Rechte sind Stufen je Bereich in der Werkbank. Tickets brauchen eine Stufe und eine Rolle im Bereich, Doku den Rechten im Arbeitsbereich.
 - **Schützenswerte Daten:** Tickets und Anhänge (Personen, Inhalte von Mails), IT-Budget mit Verträgen und Belegen, Doku-Inhalte, Tenant-Einstellungen, gespeicherte Zugangsschlüssel (NetBox, Zabbix, FortiGate, FortiAnalyzer, KI, SMTP, Admin-Token der Gerätezuordnung, verschlüsselt).
 - **Protokollierung:** Anmeldungen, Ablehnungen, Abmeldungen, Rechteänderungen, Verwaltung, Exporte und Fehler der Hintergrundaufträge kommen ins Audit-Log. Aufbewahrung nach Einstellung (Standard 90 Tage), Einträge unter 30 Tagen sind nie löschbar. Keine Tokens, Passwörter oder Sitzungskennungen im Log.
 - **Abmeldung:** nur per POST; keine Front-Channel-Abmeldung von Entra.

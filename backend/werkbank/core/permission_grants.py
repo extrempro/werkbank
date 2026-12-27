@@ -105,7 +105,7 @@ def profile_grants(db: Session, profile_id: int | None) -> dict[str, Grant]:
 
 
 class _WatchedSource:
-    """Merkt sich, ob die Abfrage der Gruppen scheitert: `area_roles` behandelt das wie „keine
+    """Merkt sich, ob die Abfrage der Gruppen scheitert: `granted_roles` behandelt das wie „keine
     Gruppen“ (kein Zugriff), die Vorschau soll den Grund nennen."""
 
     def __init__(self, source: GroupSource, error: type[Exception]) -> None:
@@ -128,11 +128,11 @@ class _WatchedSource:
 
 
 def _ticket_grants(db: Session, settings: Settings, oid: str) -> Grant:
-    from werkbank.modules.tickets.access import GroupSourceError, area_roles, group_source
+    from werkbank.modules.tickets.access import GroupSourceError, granted_roles, group_source
     from werkbank.modules.tickets.models import AREA_ADMIN, TicketArea
 
     source = _WatchedSource(group_source(db, settings), GroupSourceError)
-    roles = area_roles(db, settings, source, oid)
+    roles = granted_roles(db, settings, source, oid)
     names = db.execute(
         select(TicketArea.id, TicketArea.name)
         .where(TicketArea.id.in_(roles))

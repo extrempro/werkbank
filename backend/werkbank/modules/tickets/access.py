@@ -5,6 +5,8 @@
   Ob eine Person in einer Gruppe ist, fragt die Werkbank über Microsoft Graph ab
   (`transitiveMemberOf`, also auch verschachtelte Gruppen) und merkt sich das Ergebnis einige
   Minuten. Der Gruppen-Claim im Token wird bewusst nicht verwendet (unvollständig ab 200 Gruppen).
+- Die Rolle im Bereich zählt nur zusammen mit der Stufe „Nutzen“ oder „Verwalten“ aus der
+  Verwaltung (`has_level`). „Kein Zugriff“ dort sperrt also auch bei einer Rolle im Bereich.
 - Deny by default: ohne Rolle kein Zugriff; ist Graph nicht erreichbar und der Zwischenspeicher
   abgelaufen, zählen nur die Einträge für einzelne Personen.
 """
@@ -18,7 +20,7 @@ from typing import Annotated, Any, Protocol
 
 import httpx
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -42,6 +44,8 @@ from werkbank.modules.tickets.models import (
 logger = logging.getLogger(__name__)
 
 HTTP_TIMEOUT_SECONDS = 15
+# Stufen „Nutzen“ und „Verwalten“ aus den Berechtigungen in der Verwaltung
+LEVEL_ROLES = (Role.TICKETS_USER, Role.TICKETS_MANAGER)
 MAX_GROUP_HITS = 15
 _GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 # Kennungen aus dem Test-Login (nur in den Umgebungen test und development)
@@ -282,8 +286,29 @@ def _strongest(roles: Iterable[str]) -> str | None:
     return None
 
 
+def _level_filter() -> ColumnElement[bool]:
+    return or_(*(User.permissions.contains([role]) for role in LEVEL_ROLES))
+
+
+def people_with_level(db: Session) -> set[str]:
+    """Objekt-IDs aller Personen mit einer Stufe für Tickets (klein geschrieben)."""
+    return set(db.scalars(select(func.lower(User.entra_oid)).where(_level_filter())))
+
+
+def has_level(db: Session, oid: str) -> bool:
+    """Hat die Person in der Verwaltung mindestens die Stufe „Nutzen“ für Tickets?"""
+    found = select(User.id).where(func.lower(User.entra_oid) == oid.lower(), _level_filter())
+    return db.scalar(found.limit(1)) is not None
+
+
 def area_roles(db: Session, settings: Settings, source: GroupSource, oid: str) -> dict[int, str]:
-    """Stärkste Rolle je aktivem Bereich für eine Person."""
+    """Rollen, die für den Zugriff zählen: nur mit einer Stufe für Tickets, sonst keine."""
+    return granted_roles(db, settings, source, oid) if has_level(db, oid) else {}
+
+
+def granted_roles(db: Session, settings: Settings, source: GroupSource, oid: str) -> dict[int, str]:
+    """Stärkste vergebene Rolle je aktivem Bereich, ohne Blick auf die Stufe. Nur zum Anzeigen
+    (Vorschau der Berechtigungen); für den Zugriff gilt `area_roles`."""
     grants = db.scalars(
         select(TicketAreaGrant)
         .join(TicketArea, TicketArea.id == TicketAreaGrant.area_id)
@@ -386,7 +411,8 @@ def area_people(
 ) -> list[tuple[Member, str]]:
     """Personen eines Bereichs mit ihrer stärksten Rolle (einzeln und aus Gruppen).
 
-    Für Auswahllisten und „reihum“; maßgeblich für den Zugriff bleibt `area_roles`.
+    Für Auswahllisten, Meldungen und „reihum“; ohne Stufe für Tickets fehlt die Person, denn sie
+    könnte das Ticket nicht öffnen. Maßgeblich für den Zugriff bleibt `area_roles`.
     """
     grants = db.scalars(select(TicketAreaGrant).where(TicketAreaGrant.area_id == area_id)).all()
     people: dict[str, tuple[Member, set[str]]] = {}
@@ -406,10 +432,11 @@ def area_people(
                 row.oid, (Member(oid=row.oid, name=row.name, mail=row.mail), set())
             )
             entry[1].update(group_roles[row.group_oid])
+    allowed = people_with_level(db)
     result: list[tuple[Member, str]] = []
     for member, member_roles in people.values():
         best = _strongest(member_roles)
-        if best is not None and best in roles:
+        if best is not None and best in roles and member.oid.lower() in allowed:
             result.append((member, best))
     return sorted(result, key=lambda item: item[0].name.lower())
 

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.models import User
 from werkbank.core.notifications import Event
-from werkbank.modules.tickets.access import area_people
+from werkbank.modules.tickets.access import area_people, people_with_level
 from werkbank.modules.tickets.models import (
     AREA_ADMIN,
     AREA_EDIT,
@@ -36,8 +36,15 @@ def _link(number: int) -> str:
 
 def tickets_notifications(db: Session, settings: Settings, now: datetime) -> Iterable[Event]:
     users = {oid.lower(): uid for uid, oid in db.execute(select(User.id, User.entra_oid))}
+    allowed = people_with_level(db)
     areas = {a.id: a for a in db.scalars(select(TicketArea).where(TicketArea.active.is_(True)))}
     people: dict[tuple[int, tuple[str, ...]], frozenset[uuid.UUID]] = {}
+
+    def responsible(oid: str | None) -> uuid.UUID | None:
+        """Zuständige Person, solange sie Tickets öffnen darf. Sonst geht die Meldung an den
+        Bereich, damit das Ticket nicht unbemerkt liegen bleibt."""
+        key = (oid or "").lower()
+        return users.get(key) if key in allowed else None
 
     def members(area_id: int, roles: tuple[str, ...]) -> frozenset[uuid.UUID]:
         key = (area_id, roles)
@@ -53,7 +60,7 @@ def tickets_notifications(db: Session, settings: Settings, now: datetime) -> Ite
     ).all()
     for t in tickets:
         area = areas[t.area_id]
-        assignee = users.get((t.assignee_oid or "").lower())
+        assignee = responsible(t.assignee_oid)
         moved = t.moved_at is not None and t.moved_at >= since
         if moved and t.assignee_oid is None:
             # Ins Ziel verschoben und frei: alle mit Bearbeiten dort, ohne die Person, die
@@ -121,15 +128,20 @@ def tickets_notifications(db: Session, settings: Settings, now: datetime) -> Ite
                         link=_link(t.number),
                         user_ids=admins,
                     )
-            elif assignee is not None:
+            elif t.assignee_oid is not None:
+                recipients = (
+                    frozenset({assignee})
+                    if assignee
+                    else members(t.area_id, (AREA_ADMIN, AREA_EDIT))
+                )
                 share = consumed_share(t, area, now)
-                if share is not None and share >= WARN_SHARE:
+                if recipients and share is not None and share >= WARN_SHARE:
                     yield Event(
                         kind="tickets.frist_bald",
                         key=f"{t.id}:{due}",
                         title=f"T-{t.number}: Frist bald erreicht",
                         link=_link(t.number),
-                        user_ids=frozenset({assignee}),
+                        user_ids=recipients,
                     )
 
     # Neue Mails unter „Zu prüfen“ (Bereichsverwaltung); ohne Absender und Betreff
@@ -169,22 +181,24 @@ def tickets_notifications(db: Session, settings: Settings, now: datetime) -> Ite
             )
 
     replies = db.execute(
-        select(TicketEntry.id, Ticket.number, Ticket.assignee_oid)
+        select(TicketEntry.id, Ticket.number, Ticket.area_id, Ticket.assignee_oid)
         .join(Ticket, Ticket.id == TicketEntry.ticket_id)
         .where(
             TicketEntry.kind == ENTRY_INBOUND,
             TicketEntry.original.is_(False),
             TicketEntry.created_at >= since,
             Ticket.assignee_oid.is_not(None),
+            Ticket.area_id.in_(list(areas)),
         )
     ).all()
-    for entry_id, number, oid in replies:
-        uid = users.get((oid or "").lower())
-        if uid is not None:
+    for entry_id, number, area_id, oid in replies:
+        uid = responsible(oid)
+        recipients = frozenset({uid}) if uid else members(area_id, (AREA_ADMIN, AREA_EDIT))
+        if recipients:
             yield Event(
                 kind="tickets.antwort",
                 key=str(entry_id),
                 title=f"Antwort des Melders auf T-{number}",
                 link=_link(number),
-                user_ids=frozenset({uid}),
+                user_ids=recipients,
             )
