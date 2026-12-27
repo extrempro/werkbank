@@ -22,6 +22,7 @@ from werkbank.modules.doku.access import (
     lock_space,
     not_found,
     space_pages,
+    tree_order,
     visible_page,
 )
 from werkbank.modules.doku.collab import reset_page, reset_pages, reset_space
@@ -52,6 +53,7 @@ from werkbank.modules.doku.moving import (
     apply_rights,
     check_target,
     conflict,
+    lock_pages,
     preview_move,
     reorder,
 )
@@ -458,7 +460,7 @@ def tree(access: AccessDep, db: DbDep) -> list[TreeSpace]:
                 locked=p.locked_at is not None,
                 can_edit=can_edit(resolver.role(p)),
             )
-            for p in sorted(visible.values(), key=lambda p: (p.position, p.title.lower()))
+            for p in sorted(visible.values(), key=tree_order)
         ]
         result.append(
             TreeSpace(**_space_ref(space, access.space_role(space.id)).model_dump(), pages=items)
@@ -631,6 +633,7 @@ def move_page(page_id: PageId, body: MoveIn, access: AccessDep, db: DbDep) -> Mo
     """
     page, _ = visible_page(db, access, page_id, write=True)
     access = lock_space(db, access, page.space_id)
+    lock_pages(db, page.space_id)
     page, _ = visible_page(db, access, page_id, write=True)
     _writable(page)
     tree_before = SeenTree(db, access, page.space_id)
@@ -642,7 +645,7 @@ def move_page(page_id: PageId, body: MoveIn, access: AccessDep, db: DbDep) -> Mo
     moved = subtree(db, page)
     before = _rights_sources(db, access, moved)
     parent = check_target(db, access, page, body.parent_id)
-    applied = apply_rights(db, access, page, parent, body.rights)
+    applied, reverse = apply_rights(db, access, page, parent, body)
     reorder(db, tree_before, page, body)
     after = _rights_sources(db, access, moved)
     changed = [entry_id for entry_id, source in after.items() if source != before[entry_id]]
@@ -663,12 +666,13 @@ def move_page(page_id: PageId, body: MoveIn, access: AccessDep, db: DbDep) -> Mo
     reset_pages(changed, persist=True)
     page, role = visible_page(db, access, page_id)
     undo = None
-    if way_back is not None:
+    if way_back is not None and applied != "zuruecknehmen":
         undo = MoveIn(
             parent_id=way_back.parent_id,
             before_id=way_back.before_id,
             seen=SeenTree(db, access, page.space_id).place(page),
             rights=UNDO_RIGHTS.get(applied) if applied else None,
+            check=reverse,
         )
     return MovedOut(**_page_out(db, access, page, role).model_dump(), undo=undo)
 

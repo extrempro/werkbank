@@ -122,6 +122,12 @@ export function MovePageDialog({
                     Oben im Arbeitsbereich
                   </option>
                 )}
+                {/* Unter einer Seite, die man nur lesen darf: zeigen, aber nicht wählbar */}
+                {current?.parent_id && !targets.some(({ id }) => id === current.parent_id) && (
+                  <option value={current.parent_id} disabled>
+                    Unter: {order?.page(current.parent_id)?.title} (nur lesen)
+                  </option>
+                )}
                 {targets.map((target) => (
                   <option key={target.id} value={target.id}>
                     Unter: {target.label}

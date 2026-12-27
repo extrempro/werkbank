@@ -970,7 +970,7 @@ def test_move_preview_names_people(space: int, closed_tree: dict[str, str]) -> N
     assert ina.get(url, params={"parent_id": closed_tree["geheim"]}).json()["changes"] == []
     top = f"{BASE}/pages/{closed_tree['geheim']}/move"
     other = new_page(ina, space, "Anderes")["id"]
-    assert ina.get(top, params={"parent_id": other}).json() == {"changes": [], "subpages": 0}
+    assert ina.get(top, params={"parent_id": other}).json()["changes"] == []
 
     # Namen und Rechte erfährt nur, wer die Seite dorthin schieben dürfte
     assert client_for("Max Muster").get(url).status_code == 404
@@ -1096,3 +1096,59 @@ def test_move_below_hidden_pages(space: int, closed_tree: dict[str, str]) -> Non
     moved = max_.post(f"{BASE}/pages/{page}/move", json={"parent_id": last, "seen": seen})
     assert moved.status_code == 200
     assert moved.json()["undo"] is None
+
+
+@pytest.mark.db
+def test_move_applies_only_confirmed_changes(space: int, closed_tree: dict[str, str]) -> None:
+    ina, page = client_for("Ina Beispiel"), closed_tree["page"]
+    url, rights = f"{BASE}/pages/{page}/move", f"{BASE}/pages/{closed_tree['geheim']}/rights"
+    check = ina.get(url).json()["check"]
+    entries = [member("Max Muster", "none"), member("Lea Leser", "edit")]
+    # Während der Rückfrage fällt der Gast weg: die Liste stimmt nicht mehr
+    assert ina.put(rights, json={"own_rights": True, "entries": entries}).status_code == 200
+    late = ina.post(url, json={"parent_id": None, "rights": "neu", "check": check})
+    assert late.status_code == 409
+    assert _place(ina, page)[0] == closed_tree["geheim"]
+    check = ina.get(url).json()["check"]
+    moved = ina.post(url, json={"parent_id": None, "rights": "neu", "check": check})
+    assert moved.status_code == 200
+    # Am alten Platz bekäme jetzt jemand Zugriff, den es vorher dort nicht gab
+    entries.append(member("Robin Probe", "read"))
+    assert ina.put(rights, json={"own_rights": True, "entries": entries}).status_code == 200
+    assert ina.post(url, json=moved.json()["undo"]).status_code == 409
+    assert _place(ina, page)[0] is None
+
+
+@pytest.mark.db
+def test_order_is_the_same_everywhere_on_a_tie(db: Session, space: int) -> None:
+    """Bei gleicher Position zählt überall dieselbe Reihenfolge, sonst passte `seen` nie."""
+    ina = client_for("Ina Beispiel")
+    pages = [
+        new_page(ina, space, title)["id"] for title in ("Zebra", "Änderung", "Gleich", "Gleich")
+    ]
+    db.execute(update(DokuPage).values(position=1))
+    db.commit()
+    for page in pages:
+        parent, before = _place(ina, page)
+        place = {"parent_id": parent, "before_id": before}
+        moved = ina.post(f"{BASE}/pages/{page}/move", json={**place, "seen": place})
+        assert moved.status_code == 200, moved.text
+
+
+@pytest.mark.db
+def test_move_does_not_block_other_changes(
+    db: Session, space: int, closed_tree: dict[str, str]
+) -> None:
+    """Wer mehrere Seiten der Reihe nach ändert (Versionen ablegen), verklemmt sich nicht."""
+    ina, page = client_for("Ina Beispiel"), closed_tree["page"]
+    sibling = uuid.UUID(new_page(ina, space, "Daneben")["id"])
+    first, second = sorted((sibling, uuid.UUID(page)))
+    lock = select(DokuPage.id).with_for_update()
+    db.execute(lock.where(DokuPage.id == first))
+    with ThreadPoolExecutor(1) as pool:
+        body = {"parent_id": None, "rights": "behalten"}
+        move = pool.submit(ina.post, f"{BASE}/pages/{page}/move", json=body)
+        time.sleep(0.5)
+        db.execute(lock.where(DokuPage.id == second))
+        db.commit()
+        assert move.result().status_code == 200

@@ -101,6 +101,20 @@ function swallowClick() {
   window.setTimeout(() => window.removeEventListener("click", swallow, true), 0);
 }
 
+/** Nach Esc ist die Taste noch unten: Auch das Loslassen danach ist kein Klick. */
+function swallowRelease() {
+  const waiting = new AbortController();
+  const { signal } = waiting;
+  const release = () => {
+    waiting.abort();
+    swallowClick();
+  };
+  window.addEventListener("pointerup", release, { signal });
+  for (const end of ["pointercancel", "pointerdown", "blur"]) {
+    window.addEventListener(end, () => waiting.abort(), { signal, capture: true });
+  }
+}
+
 /**
  * Seiten im Seitenbaum ziehen: mit der Maus an der ganzen Zeile, mit Finger und Stift am Griff
  * (sonst ließe sich der Baum nicht mehr rollen). Esc bricht ab. Ohne Ziehen geht dasselbe über
@@ -229,8 +243,7 @@ export function usePageDrag(
         if (pressed.key === "Escape" && current) {
           pressed.preventDefault();
           pressed.stopImmediatePropagation();
-          // Die Maustaste ist noch unten; ihr Loslassen ist auch jetzt kein Klick
-          window.addEventListener("pointerup", swallowClick, { once: true });
+          swallowRelease();
           stop();
         }
       };

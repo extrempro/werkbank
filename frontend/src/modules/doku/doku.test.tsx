@@ -31,6 +31,7 @@ import { DokuPageView } from "./DokuPage";
 import { RightsDialog } from "./RightsDialog";
 import {
   buildTree,
+  PAGES_MOVED,
   parseAdminPath,
   parsePagePath,
   type DokuPageData,
@@ -171,6 +172,34 @@ describe("Doku: Seite", () => {
     );
     const put = calls.find((call) => call.method === "PUT");
     expect(put?.body).toEqual({ title: "Drucker im Flur", revision: 3 });
+  });
+
+  it("behält Seite und getippten Titel, wenn das Neuladen nach dem Verschieben scheitert", async () => {
+    const page = pageData();
+    const routes: Record<string, unknown> = {
+      [`GET /api/doku/pages/${ID}`]: page,
+      [`GET /api/doku/pages/${ID}/versions`]: [],
+      [`PUT /api/doku/pages/${ID}`]: pageData({ title: "Entwurf", revision: 4 }),
+    };
+    const calls = stubFetch(routes);
+    render(<DokuPageView pageId={ID} />);
+    const title = await screen.findByRole("textbox", { name: "Titel der Seite" });
+    fireEvent.change(title, { target: { value: "Entwurf" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 503 })),
+    );
+    await act(async () => {
+      window.dispatchEvent(new Event(PAGES_MOVED));
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(screen.getByRole("textbox", { name: "Titel der Seite" })).toHaveValue("Entwurf");
+    expect(screen.queryByText(/konnte nicht geladen werden/)).toBeNull();
+    const later = stubFetch(routes);
+    await waitFor(() => expect(later.some((call) => call.method === "PUT")).toBe(true), {
+      timeout: 3000,
+    });
+    expect(calls.some((call) => call.method === "PUT")).toBe(false);
   });
 
   it("meldet eine unterbrochene Verbindung", async () => {

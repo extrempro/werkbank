@@ -77,7 +77,7 @@ export function usePageMove(
       setMessage(null);
       const order = new PageOrder(space);
       const where = order.describe(place);
-      const request = { ...place, seen: order.place(page), rights: null };
+      const request = { ...place, seen: order.place(page), rights: null, check: null };
       const preview = await previewMove(page.id, place.parent_id);
       if (preview.changes.length > 0) {
         setAsked({ page, where, request, preview });
@@ -94,7 +94,11 @@ export function usePageMove(
       onClose={() => setAsked(null)}
       onMove={(rights) => {
         setAsked(null);
-        once(() => send(asked.page, asked.where, { ...asked.request, rights }), asked.page.title);
+        once(
+          () =>
+            send(asked.page, asked.where, { ...asked.request, rights, check: asked.preview.check }),
+          asked.page.title,
+        );
       }}
     />
   );

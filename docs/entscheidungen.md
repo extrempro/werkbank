@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 27.12.2026 | Doku-Seiten ziehen erst nach „Seiten ordnen“, selbst umgesetzt wie bei den Racks, kein Paket (`modules/doku/pageDrag.ts`) | Ein Zug gilt sofort für alle; ohne Einschalten verschöbe man beim Klicken im Menü leicht etwas aus Versehen |
+| 27.12.2026 | „Bisherige Rechte behalten“ kopiert die geltenden Rechte an die Seite, statt sich die alte Stelle zu merken (`modules/doku/moving.py`) | Rechte kommen weiter nur von der Seite selbst, einer Seite darüber oder dem Arbeitsbereich; spätere Änderungen an der alten Stelle wirken dann nicht mehr |
 | 27.12.2026 | Der Bereich ist ab dem ersten Bereich Pflicht, geprüft im Server (`NetAccess.may_place`), nicht als `NOT NULL` in der Datenbank | Ohne Bereiche gibt es nichts zu wählen, und ältere Einträge ohne Bereich sollen stehen bleiben, bis jemand sie bearbeitet |
 | 26.12.2026 | Anschlüsse eines Modells kommen aus den Vorlagen in NetBox, nicht von einem seiner Geräte | Geräte weichen ab: Das zweite Gerät eines Stacks zählt „Gi2/0/1“, andere haben Module. Dafür braucht der Token mehr Leserechte |
 | 26.12.2026 | Switch-Stacks: Zugehörigkeit, Nummer und Master stehen am Gerät (`rack_devices`), der Stack selbst hat nur einen Namen (`modules/racks/stacks.py`) | Ein Gerät kann so nie in zwei Stacks stehen, und die Datenbank hält Nummer und Master je Stack eindeutig. Rechte gelten wie sonst je Gerät |

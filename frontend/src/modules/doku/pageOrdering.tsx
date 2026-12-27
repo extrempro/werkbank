@@ -84,11 +84,11 @@ export function usePageOrdering(
     }
     refocus.current = null;
     openPages([...ancestors(spaces ?? [], id)].filter((key) => key !== id));
-    const frame = window.requestAnimationFrame(() =>
-      tree.current
-        ?.querySelector<HTMLElement>(`[data-doku-griff="${id}"]`)
-        ?.focus({ preventScroll: true }),
-    );
+    const frame = window.requestAnimationFrame(() => {
+      const grip = tree.current?.querySelector<HTMLElement>(`[data-doku-griff="${id}"]`);
+      // „Rückgängig“ nach „Fertig“: Griffe gibt es nicht mehr
+      (grip ?? begin.current)?.focus({ preventScroll: true });
+    });
     return () => window.cancelAnimationFrame(frame);
     // Nur nach dem Laden des Baums; openPages ist bei jedem Rendern neu
     // eslint-disable-next-line react-hooks/exhaustive-deps

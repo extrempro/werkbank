@@ -1,5 +1,7 @@
 """Seiten verschieben: Platz im Seitenbaum und was sich dabei an den Rechten ändert (spec.md 8f)."""
 
+import hashlib
+import json
 import uuid
 from typing import Literal
 
@@ -16,6 +18,7 @@ from werkbank.modules.doku.access import (
     forbidden,
     not_found,
     space_pages,
+    tree_order,
     visible_page,
 )
 from werkbank.modules.doku.models import (
@@ -47,6 +50,9 @@ class MoveIn(Place):
     seen: Place | None = None
     # Pflicht, wenn sich Rechte von Personen ändern
     rights: RightsChoice | None = None
+    # Prüfsumme der Änderungen, denen die Person zugestimmt hat (aus der Vorschau). Weicht sie ab,
+    # wird nichts verschoben, damit niemand unbemerkt Rechte bekommt oder verliert
+    check: str | None = Field(default=None, max_length=64)
 
 
 class RightChange(BaseModel):
@@ -60,10 +66,31 @@ class MovePreview(BaseModel):
     changes: list[RightChange] = Field(default_factory=list)
     # Unterseiten, für die dasselbe gilt (ohne die mit eigenen Rechten)
     subpages: int = 0
+    # Gehört bei „neu“ in die Anfrage
+    check: str | None = None
 
 
 def conflict(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+def checksum(changes: list[RightChange]) -> str:
+    entries = sorted([change.oid, change.before, change.after] for change in changes)
+    return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
+
+
+def lock_pages(db: Session, space_id: int) -> None:
+    """Seiten in fester Reihenfolge sperren, nach `lock_space`.
+
+    Das automatische Ablegen von Versionen ändert mehrere Seiten ohne Sperre des Arbeitsbereichs;
+    ohne feste Reihenfolge könnten sich beide gegenseitig aufhalten.
+    """
+    db.execute(
+        select(DokuPage.id)
+        .where(DokuPage.space_id == space_id, DokuPage.deleted_at.is_(None))
+        .order_by(DokuPage.id)
+        .with_for_update(key_share=True)
+    )
 
 
 class SeenTree:
@@ -73,7 +100,7 @@ class SeenTree:
         pages = space_pages(db, space_id)
         self.resolver = RightsResolver(db, access, pages)
         shown = [p for p in pages if LEVEL[self.resolver.role(p)] >= LEVEL[ROLE_READ]]
-        self.pages = sorted(shown, key=lambda p: (p.position, p.title.lower()))
+        self.pages = sorted(shown, key=tree_order)
         self.ids = {p.id for p in shown}
 
     def parent_id(self, page: DokuPage) -> uuid.UUID | None:
@@ -158,7 +185,7 @@ def preview_move(
     if not changes:
         return MovePreview()
     same = [p for p in subtree(db, page) if resolver.rights_source(p) == old]
-    return MovePreview(changes=changes, subpages=len(same) - 1)
+    return MovePreview(changes=changes, subpages=len(same) - 1, check=checksum(changes))
 
 
 def apply_rights(
@@ -166,34 +193,42 @@ def apply_rights(
     access: DokuAccess,
     page: DokuPage,
     parent: DokuPage | None,
-    choice: RightsChoice | None,
-) -> RightsChoice | None:
-    """Rechte für den neuen Platz setzen, vor dem Umhängen. Zurück kommt, was geändert wurde.
+    body: MoveIn,
+) -> tuple[RightsChoice | None, str | None]:
+    """Rechte für den neuen Platz setzen, vor dem Umhängen.
 
-    Ohne Auswahl geht es nur weiter, wenn sich für niemanden etwas ändert.
+    Zurück kommt, was geändert wurde, und bei „neu“ die Prüfsumme für den Weg zurück. Ohne
+    Auswahl geht es nur weiter, wenn sich für niemanden etwas ändert.
     """
+    choice = body.rights
     resolver = RightsResolver(db, access, space_pages(db, page.space_id))
     old = resolver.rights_source(page)
     new = resolver.rights_source(parent) if parent is not None else None
     if page.own_rights:
         if choice != "zuruecknehmen":
-            return None
+            return None, None
         if right_changes(db, page.space_id, page, new):
             raise conflict("Die Rechte wurden inzwischen geändert. Die Seite bleibt, wo sie ist.")
         db.execute(delete(DokuPageRight).where(DokuPageRight.page_id == page.id))
         page.own_rights = False
-        return "zuruecknehmen"
-    if not right_changes(db, page.space_id, old, new):
-        return None
+        return "zuruecknehmen", None
+    changes = right_changes(db, page.space_id, old, new)
+    if not changes:
+        return None, None
     if choice == "neu":
-        return "neu"
+        if body.check is not None and body.check != checksum(changes):
+            raise conflict(
+                "Die Rechte wurden inzwischen geändert. Die Seite bleibt, wo sie ist. Versuch es "
+                "noch einmal."
+            )
+        return "neu", checksum(right_changes(db, page.space_id, new, old))
     if choice != "behalten":
         raise conflict(
             "Am neuen Platz gelten andere Rechte. Lade die Werkbank neu und verschiebe die Seite "
             "noch einmal."
         )
     _copy_rights(db, access, old, page)
-    return "behalten"
+    return "behalten", None
 
 
 def _copy_rights(db: Session, access: DokuAccess, old: DokuPage | None, page: DokuPage) -> None:
@@ -227,7 +262,7 @@ def reorder(db: Session, tree: SeenTree, page: DokuPage, place: Place) -> None:
         for p in space_pages(db, page.space_id)
         if p.parent_id == place.parent_id and p.id != page.id
     ]
-    siblings.sort(key=lambda p: (p.position, p.title.lower()))
+    siblings.sort(key=tree_order)
     index = len(siblings)
     if place.before_id is not None:
         seen = [p.id for p in tree.children(place.parent_id) if p.id != page.id]

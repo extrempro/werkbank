@@ -222,6 +222,8 @@ export interface MoveRequest extends Place {
   /** Platz, an dem die Person die Seite gesehen hat; stimmt er nicht mehr, kommt 409 */
   seen: Place | null;
   rights: MoveRights | null;
+  /** Bei „neu“: Prüfsumme der bestätigten Änderungen aus der Vorschau */
+  check: string | null;
 }
 
 export interface RightChange {
@@ -235,6 +237,7 @@ export interface MovePreview {
   changes: RightChange[];
   /** Unterseiten, für die dasselbe gilt */
   subpages: number;
+  check: string | null;
 }
 
 export interface MovedPage extends DokuPageData {
@@ -413,8 +416,9 @@ export function buildTree(pages: TreePage[]): PageNode[] {
     const parent = node.parent_id ? nodes.get(node.parent_id) : undefined;
     (parent ? parent.children : roots).push(node);
   }
+  // Bei gleicher Position gilt die Reihenfolge des Servers, sonst passte „Rückgängig“ nicht dazu
   const sort = (list: PageNode[]) => {
-    list.sort((a, b) => a.position - b.position || a.title.localeCompare(b.title, "de"));
+    list.sort((a, b) => a.position - b.position);
     list.forEach((node) => sort(node.children));
   };
   sort(roots);

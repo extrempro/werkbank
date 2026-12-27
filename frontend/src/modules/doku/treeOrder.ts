@@ -11,9 +11,8 @@ export type RowPart = "before" | "inside" | "after";
 
 const none = (reason: string): DropTarget => ({ kind: "none", reason });
 
-/** Reihenfolge wie im Seitenbaum */
-const byPosition = (a: TreePage, b: TreePage) =>
-  a.position - b.position || a.title.localeCompare(b.title, "de");
+/** Reihenfolge wie in `buildTree`; bei Gleichstand bleibt es bei der des Servers */
+const byPosition = (a: TreePage, b: TreePage) => a.position - b.position;
 
 export const canOrder = (space: TreeSpace, page: TreePage) =>
   page.can_edit && !page.locked && !space.archived;

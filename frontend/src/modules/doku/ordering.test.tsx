@@ -125,7 +125,7 @@ function stub(preview: MovePreview, move: () => Response) {
 }
 
 const props = { pageId: null, adminOpen: false, onNavigate: () => undefined };
-const undo = { parent_id: null, before_id: "c", seen: null, rights: null };
+const undo = { parent_id: null, before_id: "c", seen: null, rights: null, check: null };
 const ok = () => new Response(JSON.stringify({ id: "b", undo }), { status: 200 });
 
 /** Ordnen einschalten und „B“ über den Griff unter „A“ schieben */
@@ -141,7 +141,7 @@ const seen = { parent_id: null, before_id: "c" };
 
 describe("Seiten ordnen", () => {
   it("zeigt Griffe erst nach dem Einschalten und nur an beweglichen Seiten", async () => {
-    stub({ changes: [], subpages: 0 }, ok);
+    stub({ changes: [], subpages: 0, check: null }, ok);
     render(<DokuMenuContent {...props} />);
     const begin = await screen.findByRole("button", { name: "Seiten ordnen" });
     expect(screen.queryByRole("button", { name: "A verschieben" })).toBeNull();
@@ -161,7 +161,7 @@ describe("Seiten ordnen", () => {
   });
 
   it("verschiebt ohne Rückfrage, wenn sich keine Rechte ändern, und nimmt es zurück", async () => {
-    const calls = stub({ changes: [], subpages: 0 }, ok);
+    const calls = stub({ changes: [], subpages: 0, check: null }, ok);
     render(<DokuMenuContent {...props} />);
     await moveBelowA();
     expect(await screen.findByText("„B“ verschoben. Unter „A“, am Ende.")).toBeInTheDocument();
@@ -169,7 +169,7 @@ describe("Seiten ordnen", () => {
       { url: "/api/doku/pages/b/move?parent_id=a", body: null },
       {
         url: "/api/doku/pages/b/move",
-        body: { parent_id: "a", before_id: null, seen, rights: null },
+        body: { parent_id: "a", before_id: null, seen, rights: null, check: null },
       },
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
@@ -187,6 +187,7 @@ describe("Seiten ordnen", () => {
         { oid: "2", name: "Max Muster", before: "edit", after: "none" },
       ],
       subpages: 1,
+      check: "abc",
     };
     const calls = stub(preview, ok);
     render(<DokuMenuContent {...props} />);
@@ -213,13 +214,14 @@ describe("Seiten ordnen", () => {
       before_id: null,
       seen,
       rights: "behalten",
+      check: "abc",
     });
   });
 
   it("meldet, wenn jemand anderes schneller war", async () => {
     const detail = "Jemand anderes hat „B“ inzwischen verschoben.";
     stub(
-      { changes: [], subpages: 0 },
+      { changes: [], subpages: 0, check: null },
       () => new Response(JSON.stringify({ detail }), { status: 409 }),
     );
     render(<DokuMenuContent {...props} />);
