@@ -7,8 +7,10 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from "react";
+import { useMediaQuery } from "../../components/FilterBar";
 import { IconButton } from "../../components/IconButton";
 import {
+  DEVICE_WIDTH,
   deviceAt,
   portAt,
   routeOf,
@@ -20,7 +22,8 @@ import {
   type Wire,
 } from "./cableLayout";
 import { artOf, BrightWires, Devices, isSmall, Names, PaleWires, Rooms } from "./CablePlan";
-import { useZoom } from "./cableZoom";
+import { useCamera, type Area } from "./cableCamera";
+import { useGestures } from "./cableGestures";
 import { portTitle } from "./parts";
 
 export interface Choice {
@@ -143,14 +146,45 @@ function devicesOn(plan: Plan, trace: Trace, selected: number | null): Set<numbe
   return new Set(selected === null ? found : [...found, selected]);
 }
 
-/** Zeichnung mit allem, was man darin tun kann: darüberfahren, wählen, vergrößern. */
+/** Wo der gewählte Weg in der Zeichnung liegt: seine Geräte in voller Breite und alle Kabel */
+function areaOf(
+  plan: Plan,
+  devices: ReadonlySet<number>,
+  routes: ReadonlyMap<string, readonly Point[]>,
+  wires: ReadonlySet<string>,
+): Area | null {
+  const points = [
+    ...plan.devices
+      .filter(({ device }) => devices.has(device.id))
+      .flatMap(({ x, y, h }): Point[] => [
+        [x - 28, y - 14],
+        [x + DEVICE_WIDTH + 12, y + h + 10],
+      ]),
+    ...[...wires].flatMap((key) => routes.get(key) ?? []),
+  ];
+  if (points.length === 0) {
+    return null;
+  }
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return {
+    left: Math.min(...xs),
+    top: Math.min(...ys),
+    right: Math.max(...xs),
+    bottom: Math.max(...ys),
+  };
+}
+
+/** Zeichnung mit allem, was man darin tun kann: darüberfahren, wählen, verschieben, zoomen. */
 export function CableStage({
   plan,
   wires,
   trace,
   choice,
+  full,
   onChoose,
   onRoom,
+  onFull,
 }: {
   plan: Plan;
   /** gezeigte Kabel, ohne die ausgeblendeten Arten */
@@ -159,17 +193,53 @@ export function CableStage({
   choice: Choice;
   onChoose: (choice: Choice) => void;
   onRoom: (room: number) => void;
+  /** füllt das ganze Fenster */
+  full: boolean;
+  onFull: () => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const drawing = useRef<SVGSVGElement>(null);
   const touch = useRef(false);
-  const { scale, zoomBy, all, fits, toggleAll } = useZoom(scroller, drawing, plan, choice.port);
+  const touchOnly = useMediaQuery("(pointer: coarse)");
   const [hover, setHover] = useState<{ hit: Hit; x: number; y: number } | null>(null);
   const [picker, setPicker] = useState<{ x: number; y: number; wires: Wire[] } | null>(null);
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    if (!hint) {
+      return;
+    }
+    const timer = window.setTimeout(() => setHint(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [hint]);
   const routes = useMemo(
     () => new Map(wires.map((wire) => [wire.key, routeOf(wire, plan)])),
     [wires, plan],
   );
+
+  const near = useMemo(
+    () => (trace?.wires.size ? devicesOn(plan, trace, choice.device) : null),
+    [plan, trace, choice.device],
+  );
+  const area = useMemo(() => {
+    const start = choice.device ?? plan.ports.get(choice.port ?? 0)?.device.id;
+    const devices = near ?? new Set(start === undefined ? [] : [start]);
+    return areaOf(plan, devices, routes, trace?.wires ?? new Set());
+  }, [plan, near, routes, trace, choice]);
+  // Kommt das Ziel in einem anderen Raum dazu, fährt die Ansicht noch einmal
+  const focus =
+    choice.port === null && choice.device === null
+      ? null
+      : [choice.device, choice.port, plan.dividers.length].join("-");
+  const { view, camera } = useCamera(scroller, drawing, plan, focus, area);
+  const { scale } = view;
+  const onKeyDown = useGestures(scroller, camera, full, {
+    onStart: () => {
+      setHover(null);
+      setPicker(null);
+      setHint(false);
+    },
+    onLocked: () => setHint(true),
+  });
 
   const locate = (event: MouseEvent) => {
     const svg = drawing.current?.getBoundingClientRect();
@@ -224,10 +294,6 @@ export function CableStage({
     setHover(at && hit ? { hit, x: at.x, y: at.y } : null);
   };
 
-  const near = useMemo(
-    () => (trace?.wires.size ? devicesOn(plan, trace, choice.device) : null),
-    [plan, trace, choice.device],
-  );
   const over = hover?.hit;
   const overWire = wires.find((wire) => wire.key === over?.wires[0]);
   const overStart = over?.port ?? overWire?.a;
@@ -249,18 +315,19 @@ export function CableStage({
       <div
         ref={scroller}
         className="cable-scroll"
-        // Mit der Tastatur zur Seite schieben (WCAG 2.1.1)
+        data-voll={full || undefined}
+        // Mit der Tastatur verschieben und zoomen (WCAG 2.1.1)
         tabIndex={0}
         role="region"
         aria-label="Zeichnung der Racks mit Kabeln"
-        onScroll={() => setPicker(null)}
+        onKeyDown={onKeyDown}
       >
         <svg
           ref={drawing}
           role="img"
           aria-label="Racks nebeneinander mit ihren Kabeln. Dieselben Wege findest du über die Auswahl „Gerät“."
           viewBox={`0 0 ${plan.width} ${plan.height}`}
-          style={{ width: plan.width * scale, "--massstab": scale } as CSSProperties}
+          style={{ "--massstab": scale } as CSSProperties}
           data-klein={isSmall(scale) || undefined}
           data-zeigt={overText ? "" : undefined}
           onPointerDown={(event) => {
@@ -277,37 +344,50 @@ export function CableStage({
             port={choice.port}
           />
           <PaleWires plan={plan} wires={wires} routes={routes} quiet={near !== null} />
-          <Names plan={plan} near={near} scale={scale} />
           {trace && <BrightWires plan={plan} wires={wires} routes={routes} trace={trace} />}
           {overTrace && <BrightWires plan={plan} wires={wires} routes={routes} trace={overTrace} />}
+          <Names plan={plan} near={near} scale={scale} />
           <Rooms plan={plan} scale={scale} />
         </svg>
       </div>
       <div className="cable-foot">
         <p className="small">
-          Darüberfahren zeigt einen Weg, ein Klick hält ihn fest, Esc hebt ihn auf. Mit gedrückter
-          Maustaste verschieben, mit Strg und Mausrad oder zwei Finger zoomen. Gestrichelt: Der
-          Anschluss sitzt auf der anderen Seite des Racks.
+          {touchOnly
+            ? "Antippen zeigt einen Weg. Zwei Finger verschieben und zoomen, im Vollbild verschiebt auch einer."
+            : "Klick auf einen Anschluss oder ein Kabel zeigt den Weg, Esc hebt ihn auf. Ziehen verschiebt, das Mausrad zoomt nach einem Klick in die Zeichnung."}{" "}
+          Gestrichelt: Der Anschluss sitzt auf der anderen Seite des Racks.
         </p>
         <div className="actions">
           <button
             type="button"
             className="chip chip-filter"
-            aria-pressed={all}
-            disabled={fits && all}
-            onClick={toggleAll}
+            aria-pressed={view.all}
+            onClick={() => camera()?.showAll()}
           >
             Alles zeigen
+          </button>
+          <button type="button" className="chip chip-filter" aria-pressed={full} onClick={onFull}>
+            Vollbild
           </button>
           <IconButton
             icon="minus"
             label="Verkleinern"
-            disabled={all}
-            onClick={() => zoomBy(1 / 1.3)}
+            disabled={view.least}
+            onClick={() => camera()?.zoomBy(1 / 1.4, undefined, true)}
           />
-          <IconButton icon="plus" label="Vergrößern" onClick={() => zoomBy(1.3)} />
+          <IconButton
+            icon="plus"
+            label="Vergrößern"
+            disabled={view.most}
+            onClick={() => camera()?.zoomBy(1.4, undefined, true)}
+          />
         </div>
       </div>
+      {hint && (
+        <span className="cable-hint" aria-hidden="true">
+          Erst in die Zeichnung klicken, dann zoomt das Mausrad
+        </span>
+      )}
       {hover && overText && (
         <span
           className="cable-tip"

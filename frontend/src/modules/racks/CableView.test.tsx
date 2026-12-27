@@ -312,11 +312,18 @@ describe("Kabel wählen", () => {
   });
 });
 
-describe("Zeichnung vergrößern", () => {
-  /** Der Rahmen ist 300 × 200 groß, die Zeichnung breiter und höher */
-  const narrow = () => {
-    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(300);
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+describe("Zeichnung bewegen", () => {
+  type Pointer = MouseEventInit & { pointerType?: string; pointerId?: number };
+  const pointer = (type: string, { pointerType = "mouse", pointerId = 1, ...init }: Pointer) =>
+    Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }), {
+      pointerType,
+      pointerId,
+    });
+  /** Fläche 900 × 600, die Zeichnung passt ganz hinein; ohne Fahrt, damit alles sofort gilt */
+  const start = async (query?: string, wide = 900) => {
+    layOut();
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(wide);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -330,135 +337,137 @@ describe("Zeichnung vergrößern", () => {
         disconnect() {}
       },
     );
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduced-motion"),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const drawing = await open(query);
+    const place = () => {
+      const [x = 0, y = 0] = (drawing.style.transform.match(/-?[\d.]+(?=px)/g) ?? []).map(Number);
+      return { x, y, width: parseFloat(drawing.style.width) };
+    };
+    return { drawing, place, frame: drawing.parentElement! };
   };
-  const width = (drawing: HTMLElement) => parseFloat(drawing.style.width);
-
-  it("zeigt alles auf einmal und wieder in normaler Größe", async () => {
-    narrow();
-    const drawing = await open();
-    await waitFor(() => expect(width(drawing)).toBeLessThan(500));
-    const normal = width(drawing);
-    const all = screen.getByRole("button", { name: "Alles zeigen" });
-    const smaller = screen.getByRole("button", { name: "Verkleinern" });
-    expect(all).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(all);
-    expect(all).toHaveAttribute("aria-pressed", "true");
-    expect(smaller).toBeDisabled();
-    expect(width(drawing)).toBeLessThan(normal);
-    // Die Namen stehen dann größer über den Geräten
-    expect(drawing).toHaveAttribute("data-klein");
-    fireEvent.click(all);
-    expect(width(drawing)).toBe(normal);
-    expect(smaller).toBeEnabled();
-  });
-
-  it("vergrößert über Knopf, Mausrad mit Strg und zwei Finger", async () => {
-    narrow();
-    layOut();
-    const drawing = await open();
-    await waitFor(() => expect(width(drawing)).toBeLessThan(500));
-    const normal = width(drawing);
-    fireEvent.click(screen.getByRole("button", { name: "Vergrößern" }));
-    const bigger = width(drawing);
-    expect(bigger).toBeGreaterThan(normal);
-    fireEvent.wheel(drawing, { deltaY: 40 });
-    expect(width(drawing)).toBe(bigger);
-    fireEvent.wheel(drawing, { deltaY: 40, ctrlKey: true });
-    const back = width(drawing);
-    expect(back).toBeLessThan(bigger);
-    const touches = (apart: number) => ({
-      touches: [
-        { clientX: 0, clientY: 0 },
-        { clientX: apart, clientY: 0 },
-      ],
-    });
-    fireEvent.touchStart(drawing, touches(50));
-    fireEvent.touchMove(drawing, touches(100));
-    expect(width(drawing)).toBeCloseTo(back * 2, 0);
-    fireEvent.touchEnd(drawing, { touches: [] });
-    fireEvent.touchMove(drawing, touches(200));
-    expect(width(drawing)).toBeCloseTo(back * 2, 0);
-  });
-});
-
-describe("Zeichnung verschieben", () => {
-  const pointer = (type: string, more: MouseEventInit & { pointerType?: string }) => {
-    const { pointerType = "mouse", ...init } = more;
-    const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
-    return Object.assign(event, { pointerType });
-  };
-  const start = async (movable = true) => {
-    layOut();
-    vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(movable ? 900 : 0);
-    const drawing = await open();
-    const scrollBy = vi.fn();
-    drawing.parentElement!.scrollBy = scrollBy;
-    return { drawing, scrollBy };
-  };
+  const button = (name: string) => screen.getByRole("button", { name });
 
   it("zieht mit linker und rechter Taste, ohne danach zu wählen oder das Menü zu öffnen", async () => {
-    const { drawing, scrollBy } = await start();
+    const { drawing, place } = await start();
     const at = middle(".cable-port");
-    for (const [button, buttons] of [
+    for (const [key, buttons] of [
       [0, 1],
       [2, 2],
     ]) {
-      scrollBy.mockClear();
-      fireEvent(drawing, pointer("pointerdown", { ...at, button, buttons }));
-      fireEvent(
-        window,
-        pointer("pointermove", { clientX: at.clientX - 30, clientY: at.clientY, buttons }),
-      );
-      expect(scrollBy).toHaveBeenCalledWith({ left: 30, top: 0 });
-      fireEvent(window, pointer("pointerup", { button }));
-      const menu = pointer("contextmenu", at);
-      if (button === 2) {
+      const before = place();
+      fireEvent(drawing, pointer("pointerdown", { ...at, button: key, buttons }));
+      const to = { clientX: at.clientX - 30, clientY: at.clientY + 20 };
+      fireEvent(window, pointer("pointermove", { ...to, buttons }));
+      expect(place().x).toBeCloseTo(before.x - 30, 0);
+      expect(place().y).toBeCloseTo(before.y + 20, 0);
+      fireEvent(window, pointer("pointerup", { button: key }));
+      if (key === 0) {
+        fireEvent.click(drawing, at);
+      } else {
+        const menu = pointer("contextmenu", at);
         fireEvent(drawing, menu);
         expect(menu.defaultPrevented).toBe(true);
-      } else {
-        fireEvent.click(drawing, at);
       }
       expect(window.location.search).toBe("?ansicht=kabel");
     }
+    expect(button("Alles zeigen")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(button("Alles zeigen"));
+    expect(button("Alles zeigen")).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("bleibt ohne Bewegung ein Klick, rechts mit normalem Menü", async () => {
-    const { drawing, scrollBy } = await start();
+  it("bleibt ohne Bewegung ein Klick", async () => {
+    const { drawing, place } = await start();
     const at = middle(".cable-port");
-    fireEvent(drawing, pointer("pointerdown", { ...at, button: 2, buttons: 2 }));
-    fireEvent(window, pointer("pointerup", { button: 2 }));
-    const menu = pointer("contextmenu", at);
-    fireEvent(drawing, menu);
-    expect(menu.defaultPrevented).toBe(false);
-    fireEvent(drawing, pointer("pointerdown", { ...at, button: 0, buttons: 1 }));
-    fireEvent(
-      window,
-      pointer("pointermove", { clientX: at.clientX + 2, clientY: at.clientY, buttons: 1 }),
-    );
-    fireEvent(window, pointer("pointerup", { button: 0 }));
+    const before = place();
+    fireEvent(drawing, pointer("pointerdown", { ...at, buttons: 1 }));
+    fireEvent(window, pointer("pointermove", { ...at, clientX: at.clientX + 2, buttons: 1 }));
+    fireEvent(window, pointer("pointerup", {}));
+    expect(place()).toEqual(before);
     fireEvent.click(drawing, at);
-    expect(scrollBy).not.toHaveBeenCalled();
     expect(window.location.search).toContain("anschluss=11");
   });
 
-  it("tut nichts mit dem Finger oder wenn alles zu sehen ist", async () => {
-    const { drawing, scrollBy } = await start();
-    const drag = (pointerType: string) => {
-      fireEvent(drawing, pointer("pointerdown", { button: 0, buttons: 1, pointerType }));
+  it("zoomt mit dem Mausrad erst nach einem Klick, mit Strg immer", async () => {
+    const { drawing, place } = await start();
+    const before = place().width;
+    const locked = new WheelEvent("wheel", { deltaY: -50, bubbles: true, cancelable: true });
+    fireEvent(drawing, locked);
+    expect(locked.defaultPrevented).toBe(false);
+    expect(screen.getByText(/Erst in die Zeichnung klicken/)).toBeInTheDocument();
+    fireEvent.wheel(drawing, { deltaY: -50, ctrlKey: true });
+    const zoomed = place().width;
+    expect(zoomed).toBeGreaterThan(before);
+    expect(screen.queryByText(/Erst in die Zeichnung klicken/)).toBeNull();
+    fireEvent(drawing, pointer("pointerdown", { buttons: 1 }));
+    fireEvent(window, pointer("pointerup", {}));
+    fireEvent.wheel(drawing, { deltaY: 50 });
+    expect(place().width).toBeLessThan(zoomed);
+  });
+
+  it("zoomt mit zwei Fingern und verschiebt dabei", async () => {
+    const { drawing, place } = await start();
+    const touch = (type: string, pointerId: number, clientX: number) =>
       fireEvent(
-        window,
-        pointer("pointermove", { clientX: 50, clientY: 50, buttons: 1, pointerType }),
+        type === "pointerdown" ? drawing : window,
+        pointer(type, { pointerId, clientX, clientY: 100, pointerType: "touch" }),
       );
-      fireEvent(window, pointer("pointerup", { pointerType }));
-    };
-    drag("touch");
-    expect(scrollBy).not.toHaveBeenCalled();
-    cleanup();
-    vi.restoreAllMocks();
-    const small = await start(false);
-    fireEvent(small.drawing, pointer("pointerdown", { button: 2, buttons: 2 }));
-    fireEvent(window, pointer("pointermove", { clientX: 50, clientY: 50, buttons: 2 }));
-    expect(small.scrollBy).not.toHaveBeenCalled();
+    const before = place().width;
+    touch("pointerdown", 1, 100);
+    touch("pointerdown", 2, 200);
+    touch("pointermove", 2, 250);
+    expect(place().width).toBeCloseTo(before * 1.5, 0);
+    touch("pointerup", 1, 100);
+    touch("pointerup", 2, 250);
+  });
+
+  it("geht mit Knöpfen und Tastatur", async () => {
+    const { place, frame } = await start();
+    const before = place();
+    fireEvent.click(button("Vergrößern"));
+    expect(place().width).toBeCloseTo(before.width * 1.4, 0);
+    fireEvent.keyDown(frame, { key: "-" });
+    expect(place().width).toBeLessThan(before.width * 1.4);
+    fireEvent.keyDown(frame, { key: "0" });
+    expect(place()).toEqual(before);
+    fireEvent.keyDown(frame, { key: "ArrowRight" });
+    expect(place().x).toBeCloseTo(before.x - 80, 0);
+    for (let step = 0; step < 12; step += 1) {
+      fireEvent.click(button("Verkleinern"));
+    }
+    expect(button("Verkleinern")).toBeDisabled();
+  });
+
+  it("setzt klein gezeichnet größere Namen über die Geräte", async () => {
+    const { drawing, place } = await start("?ansicht=kabel", 300);
+    expect(drawing).toHaveAttribute("data-klein");
+    expect(place().width).toBeLessThanOrEqual(300);
+    expect(document.querySelectorAll(".cable-names-device").length).toBeGreaterThan(0);
+  });
+
+  it("fährt zum gewählten Weg, wenn er nicht zu sehen ist", async () => {
+    const { place, frame } = await start();
+    for (let step = 0; step < 20; step += 1) {
+      fireEvent.keyDown(frame, { key: "ArrowRight" });
+    }
+    const away = place();
+    fireEvent.change(screen.getByRole("combobox", { name: "Gerät" }), { target: { value: "1" } });
+    await waitFor(() => expect(place().x).toBeGreaterThan(away.x));
+  });
+
+  it("füllt im Vollbild das Fenster; Esc hebt erst die Auswahl auf, dann beendet es", async () => {
+    await start("?ansicht=kabel&geraet=1");
+    fireEvent.click(button("Vollbild"));
+    expect(screen.getByRole("dialog", { name: "Kabel im Raum" })).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(window.location.search).toBe("?ansicht=kabel");
+    expect(screen.getByRole("dialog", { name: "Kabel im Raum" })).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: "Kabel im Raum" })).toBeInTheDocument();
   });
 });
 
