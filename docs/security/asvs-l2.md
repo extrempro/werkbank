@@ -767,6 +767,14 @@ Geändert: automatisches Abhaken nach Abgleich und Übergabe, `tasks/{id}/assign
 
 **Ohne Fund geprüft:** 8 Rollen gegen rund 17 Endpunkte; Aufgaben fremder Bereiche; `assign` bei Gerätekontingent, Liste mit Gruppe, geleerter Software und ohne Konto; sechs gleichzeitige Anfragen ergeben einen Eintrag; 45 Sekunden Last mit Anlegen, Bestätigen, Lösen und Absagen neben dem Abgleich ohne 500 und ohne Verklemmung; kein Name in Tickets, Glocke und Protokoll; Migration mit Daten hoch und runter; 20.000 Konten; fremder Origin; Adressparameter ohne Weiterleitung. Nicht geprüft: echtes Entra.
 
+## Nachprüfung vom 27.12.2026 (0.364.1: Dateien annehmen und senden)
+
+Geändert: Alle Endpunkte zum Hochladen nutzen einen gemeinsamen Ablauf (`core/uploads.py`): Rechte prüfen, Datei lesen, Sitzung, Rollen und Rechte am Objekt noch einmal prüfen, speichern. Feste Grenzen je Upload für Größe und Dauer, je Person für die Zahl gleichzeitiger Uploads und für alle zusammen für den Speicher (V2.4, V5.2, V15.2). Zählen, Ersetzen und Löschen je Objekt nacheinander (`named_lock`, V15.4). Bilder aus der Datenbank werden stückweise gesendet (`core/blobs.py`). Berührte sicherheitskritische Pfade: `core/deps.py`, `core/security_events.py`, `modules/doku/images_api.py`, dazu die Versionsangaben. Keine Migration, keine neuen Rechte, keine neuen Daten über Personen.
+
+Geprüft von einem unabhängigen Prüfer mit echten Anfragen gegen eine eigene laufende Testinstanz, danach nachgebessert und mit seinen Skripten wiederholt. Tests: `test_uploads_slow.py`, `test_doku_bilder.py`. Die ausführliche Beschreibung folgt nach dem Ausrollen.
+
+**Ohne Fund geprüft:** 13 Datei-Endpunkte je Rolle, ohne Anmeldung, mit fremder Herkunft und an fremden Objekten; Abmelden, Rollenentzug und Löschen des Objekts während des Hochladens; falsche, fehlende und zu große Längenangaben, kaputtes Chunked-Encoding; Typ am Inhalt; Fehler ohne Interna. **Nicht geprüft:** Live-Bearbeitung der Doku nur im Code gelesen, Verhalten des Reverse Proxy, Inhalt der Excel- und CSV-Dateien nur an den Grenzen.
+
 ## Nachprüfung vom 27.12.2026 (0.364.0: Seiten ordnen in der Dokumentation)
 
 Geändert: Seiten lassen sich im Seitenbaum ziehen; vor dem Verschieben nennt `GET /api/doku/pages/{id}/move` die Personen, deren Recht sich ändert, und `POST` verlangt dafür eine Auswahl. Keine Migration, keine neue Rolle, keine neuen Daten über Personen. Berührter sicherheitskritischer Pfad: `backend/werkbank/modules/doku/access.py` (Seiten ohne Inhalt laden, feste Reihenfolge), dazu die Versionsangaben. Die Entscheidung über die Rechte steht in `modules/doku/moving.py`. Geprüft von einem unabhängigen Prüfer mit Anfragen gegen eine eigene Testinstanz und im Browser.

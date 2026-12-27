@@ -11,7 +11,6 @@ from time import monotonic
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import Engine
 from sqlalchemy.exc import OperationalError
@@ -19,10 +18,11 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
-from werkbank.core.bodylimit import allow_body, too_large
+from werkbank.core.bodylimit import too_large
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.locks import LOCK_NOT_AVAILABLE
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.uploads import receive_file
 from werkbank.modules.exchange.csvfile import (
     FILES_MAX,
     TOTAL_MAX_BYTES,
@@ -375,17 +375,19 @@ def _files(body: ImportIn) -> list[CsvFile]:
     return out
 
 
-async def _body(request: Request) -> bytes:
+async def _import(
+    request: Request, user: CurrentUser, db: Session, model: type[ImportIn]
+) -> ImportOut:
     """Erst nach der Prüfung der Rechte lesen: Die Grenze ist höher als sonst"""
-    allow_body(request, BODY_MAX_BYTES)
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > BODY_MAX_BYTES:
-            raise too_large()
-        chunks.append(chunk)
-    return b"".join(chunks)
+    return await receive_file(
+        request,
+        db,
+        user,
+        load=lambda: None,
+        save=lambda _, data: _run(request, user, db, _parse(model, data)),
+        max_bytes=BODY_MAX_BYTES,
+        too_large=too_large().detail,
+    )
 
 
 def _parse[T: ImportIn](model: type[T], data: bytes) -> T:
@@ -447,12 +449,10 @@ def _run(request: Request, user: CurrentUser, db: Session, body: ImportIn) -> Im
 @router.post("/import/preview")
 async def import_preview(request: Request, user: Reader, db: DbDep) -> ImportOut:
     """Was der Import ergäbe; ändert nichts."""
-    body = _parse(ImportIn, await _body(request))
-    return await run_in_threadpool(_run, request, user, db, body)
+    return await _import(request, user, db, ImportIn)
 
 
 @router.post("/import/apply")
 async def import_apply(request: Request, user: Reader, db: DbDep) -> ImportOut:
     """Übernimmt die gewählten Zeilen; was nicht mehr passt, bleibt weg und wird genannt."""
-    body = _parse(ApplyIn, await _body(request))
-    return await run_in_threadpool(_run, request, user, db, body)
+    return await _import(request, user, db, ApplyIn)

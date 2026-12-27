@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from werkbank.core.blobs import blob_response
 from werkbank.core.bulk import MAX_IDS
 from werkbank.core.deps import DbDep
 from werkbank.core.people import oid_of, user_oids
@@ -357,11 +358,18 @@ def read_floor(floor_id: DbId, user: Reader, db: DbDep) -> FloorOut:
 @router.get("/etage/{floor_id}/plan")
 def read_floor_plan(floor_id: DbId, user: Reader, db: DbDep) -> Response:
     _technical_rooms(db, floor_id)
-    plan = db.get(InventoryFloorPlan, floor_id)
+    plan = db.execute(
+        select(InventoryFloorPlan.content_type, InventoryFloorPlan.etag).where(
+            InventoryFloorPlan.floor_id == floor_id
+        )
+    ).one_or_none()
     if plan is None:
         raise HTTPException(status_code=404, detail="Diese Etage hat keinen Grundriss.")
-    return Response(
-        content=plan.data,
+    return blob_response(
+        db,
+        InventoryFloorPlan.data,
+        InventoryFloorPlan.floor_id == floor_id,
+        InventoryFloorPlan.etag == plan.etag,
         media_type=plan.content_type,
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )

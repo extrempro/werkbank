@@ -15,11 +15,13 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from werkbank.core.bodylimit import allow_body
+from werkbank.core.blobs import blob_response
 from werkbank.core.branding import ImageError
 from werkbank.core.bulk import BulkPreview, BulkResult
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.locks import named_lock
 from werkbank.core.sessions import now_utc
+from werkbank.core.uploads import receive_file
 from werkbank.modules.inventory.api import STATUS_ACTIVE, Editor, Reader, _audit, single_line
 from werkbank.modules.inventory.models import (
     InventoryCity,
@@ -514,11 +516,18 @@ def read_floor(floor_id: ObjectId, user: Reader, db: DbDep) -> FloorOut:
 @router.get("/floors/{floor_id}/plan")
 def read_plan(floor_id: ObjectId, user: Reader, db: DbDep) -> Response:
     """Das Bild des Grundrisses, nur für Rollen des IT-Bestands."""
-    plan = db.get(InventoryFloorPlan, floor_id)
+    plan = db.execute(
+        select(InventoryFloorPlan.content_type, InventoryFloorPlan.etag).where(
+            InventoryFloorPlan.floor_id == floor_id
+        )
+    ).one_or_none()
     if plan is None:
         raise _not_found()
-    return Response(
-        content=plan.data,
+    return blob_response(
+        db,
+        InventoryFloorPlan.data,
+        InventoryFloorPlan.floor_id == floor_id,
+        InventoryFloorPlan.etag == plan.etag,
         media_type=plan.content_type,
         headers={
             # Grundrisse sind intern: nicht im Browser-Speicher ablegen.
@@ -802,51 +811,52 @@ async def upload_plan(
     request: Request, floor_id: ObjectId, user: Editor, db: DbDep, settings: SettingsDep
 ) -> FloorOut:
     """Nimmt den Grundriss an. Der Inhalt der Anfrage ist das Bild selbst."""
-    row = _floor(db, floor_id)
-    limit = settings.inventory_plan_max_mb * 1024 * 1024
-    too_large = HTTPException(
-        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-        detail=f"Die Datei ist größer als {settings.inventory_plan_max_mb} MB.",
-    )
-    allow_body(request, limit)
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > limit:
-        raise too_large
-    # Auch ohne ehrliche Längenangabe nie mehr als die Höchstgröße in den Speicher lesen.
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > limit:
-            raise too_large
-        chunks.append(chunk)
-    data = b"".join(chunks)
-    try:
-        info = inspect_plan(data)
-    except ImageError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    plan = db.get(InventoryFloorPlan, row.id)
-    if plan is None:
-        plan = InventoryFloorPlan(floor_id=row.id)
-        db.add(plan)
-    plan.content_type = info.content_type
-    plan.data = data
-    plan.etag = hashlib.sha256(data).hexdigest()[:32]
-    plan.width = info.width
-    plan.height = info.height
-    plan.updated_at = now_utc()
-    plan.updated_by = user.user_id
-    _audit(
-        db,
+
+    def load() -> InventoryFloor:
+        named_lock(db, f"grundriss-{floor_id}")
+        return _floor(db, floor_id)
+
+    def save(row: InventoryFloor, data: bytes) -> FloorOut:
+        try:
+            info = inspect_plan(data)
+        except ImageError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        plan = db.get(InventoryFloorPlan, row.id)
+        if plan is None:
+            plan = InventoryFloorPlan(floor_id=row.id)
+            db.add(plan)
+        plan.content_type = info.content_type
+        plan.data = data
+        plan.etag = hashlib.sha256(data).hexdigest()[:32]
+        plan.width = info.width
+        plan.height = info.height
+        plan.updated_at = now_utc()
+        plan.updated_by = user.user_id
+        _audit(
+            db,
+            request,
+            user,
+            "grundriss_gesetzt",
+            "etage",
+            row.id,
+            {
+                "format": info.content_type,
+                "breite": info.width,
+                "hoehe": info.height,
+                "bytes": len(data),
+            },
+        )
+        db.commit()
+        return floor_out(db, row)
+
+    return await receive_file(
         request,
+        db,
         user,
-        "grundriss_gesetzt",
-        "etage",
-        row.id,
-        {"format": info.content_type, "breite": info.width, "hoehe": info.height, "bytes": size},
+        load=load,
+        save=save,
+        max_bytes=settings.inventory_plan_max_mb * 1024 * 1024,
     )
-    db.commit()
-    return floor_out(db, row)
 
 
 @router.put("/floors/{floor_id}/plan/rotation")

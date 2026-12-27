@@ -1,5 +1,7 @@
 """Sperren der Datenbank mit begrenzter Wartezeit."""
 
+import hashlib
+
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
@@ -28,3 +30,10 @@ def advisory_lock(db: Session, key: int, wait_seconds: int = WAIT_SECONDS) -> No
         ) from None
     # Nur für diese Sperre, nicht für die Zeilen danach
     db.execute(select(func.set_config("lock_timeout", "0", True)))
+
+
+def named_lock(db: Session, name: str) -> None:
+    """Wie advisory_lock, für ein einzelnes Objekt („jour-fixe-5“): Wer zählt oder ersetzt und
+    danach speichert, kommt so nacheinander dran."""
+    digest = hashlib.sha256(name.encode()).digest()
+    advisory_lock(db, int.from_bytes(digest[:8], signed=True))

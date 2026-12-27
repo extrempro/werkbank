@@ -69,6 +69,20 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.364.1",
+    date: "2026-12-27",
+    summary: "Hochladen von Dateien ist zuverlässiger.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: [
+          "Laden mehrere Personen gleichzeitig Dateien an derselben Stelle hoch, geht das jetzt der Reihe nach und ohne Fehlermeldung.",
+          "Lädst du mehr als drei Dateien auf einmal hoch, warten die übrigen kurz, bis ein Platz frei ist.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.364.0",
     date: "2026-12-27",
     summary: "Seiten in der Dokumentation lassen sich im Menü an einen neuen Platz ziehen.",

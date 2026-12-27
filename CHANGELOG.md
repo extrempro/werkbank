@@ -18,6 +18,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Eine Ausgabe an eine Person, deren erster Tag noch bevorsteht, verschickt die Nachricht „bereit“ nicht; der Grund steht an der Ausgabe.
 - `GET /api/inventory/ticket-suggestions` steht auch `Lizenzen.Verwaltung` offen, weiter nur mit Tickets, die die Person sehen darf.
 
+## [0.364.1] – 2026-12-27
+
+### Sicherheit
+
+- **Dateien annehmen und senden:** Alle Endpunkte für Dateien nutzen denselben Ablauf (`core/uploads.py`, `receive_file`), Bilder aus der Datenbank gehen stückweise hinaus (`core/blobs.py`), Datenbanksitzungen enden vor dem Senden der Antwort (`DbDep`). Je Person laufen höchstens drei Uploads zugleich, weitere warten.
+
+### Behoben
+
+- Gleichzeitiges Hochladen, Ersetzen und Löschen läuft je Objekt nacheinander (`named_lock`): Höchstzahlen gelten genau, und es bleiben keine Dateien ohne Eintrag liegen.
+
 ## [0.364.0] – 2026-12-27
 
 ### Hinzugefügt

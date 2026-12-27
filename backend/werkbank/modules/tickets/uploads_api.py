@@ -14,13 +14,20 @@ from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from werkbank.core.bodylimit import allow_body
 from werkbank.core.deps import DbDep, SettingsDep
-from werkbank.modules.tickets.access import AccessDep, forbidden, not_found
+from werkbank.core.locks import named_lock
+from werkbank.core.uploads import receive_file
+from werkbank.modules.tickets.access import (
+    AccessDep,
+    GroupSourceDep,
+    forbidden,
+    get_access,
+    not_found,
+)
 from werkbank.modules.tickets.api import TicketNumber, _visible_ticket
 from werkbank.modules.tickets.files import remove_file, store_file
 from werkbank.modules.tickets.mailparse import CONTENT_TYPES, detect_type, safe_filename
-from werkbank.modules.tickets.models import TicketArea, TicketAttachment, TicketEntry
+from werkbank.modules.tickets.models import Ticket, TicketArea, TicketAttachment, TicketEntry
 from werkbank.modules.tickets.uploads import UPLOADS_MAX, attach, pending_uploads
 
 router = APIRouter(prefix="/api/tickets")
@@ -44,66 +51,74 @@ async def upload(
     access: AccessDep,
     db: DbDep,
     settings: SettingsDep,
+    source: GroupSourceDep,
 ) -> UploadOut:
-    ticket = _visible_ticket(db, access, number, write=True)
-    area = db.get(TicketArea, ticket.area_id)
-    if area is None:
-        raise not_found()
-    pending = db.scalar(
-        select(func.count()).where(
-            TicketAttachment.ticket_id == ticket.id,
-            TicketAttachment.entry_id.is_(None),
-            TicketAttachment.uploaded_by_oid == access.oid,
+
+    def load() -> tuple[Ticket, TicketArea]:
+        # Zuordnung zum Bereich frisch lesen, sie kann sich während des Hochladens ändern
+        current = get_access(access.user, db, settings, source)
+        ticket = _visible_ticket(db, current, number, write=True)
+        area = db.get(TicketArea, ticket.area_id)
+        if area is None:
+            raise not_found()
+        named_lock(db, f"ticket-dateien-{ticket.id}-{current.oid}")
+        pending = db.scalar(
+            select(func.count()).where(
+                TicketAttachment.ticket_id == ticket.id,
+                TicketAttachment.entry_id.is_(None),
+                TicketAttachment.uploaded_by_oid == current.oid,
+            )
         )
-    )
-    if (pending or 0) >= UPLOADS_MAX:
-        raise _problem(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, f"Höchstens {UPLOADS_MAX} Dateien je Nachricht."
+        if (pending or 0) >= UPLOADS_MAX:
+            raise _problem(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"Höchstens {UPLOADS_MAX} Dateien je Nachricht.",
+            )
+        return ticket, area
+
+    def save(found: tuple[Ticket, TicketArea], data: bytes) -> UploadOut:
+        ticket, area = found
+        if not data:
+            raise _problem(status.HTTP_422_UNPROCESSABLE_CONTENT, "Die Datei ist leer.")
+        name = safe_filename(unquote(request.headers.get("x-dateiname", ""))) or "datei"
+        kind = detect_type(name, data)
+        if kind is None:
+            raise _problem(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "Dateityp nicht erkannt oder passt nicht zur Endung.",
+            )
+        if kind not in set(area.allowed_types or []):
+            raise _problem(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "Dieser Dateityp ist im Bereich nicht erlaubt.",
+            )
+        key = store_file(settings.tickets_files_dir, data)
+        row = TicketAttachment(
+            ticket_id=ticket.id,
+            entry_id=None,
+            filename=name[:255],
+            content_type=CONTENT_TYPES.get(kind, "application/octet-stream"),
+            size=len(data),
+            key=key,
+            uploaded_by_oid=access.oid,
         )
-    limit = max(area.max_attachment_mb, 1) * 1024 * 1024
-    too_large = _problem(
-        status.HTTP_413_CONTENT_TOO_LARGE,
-        f"Die Datei ist größer als {area.max_attachment_mb} MB.",
-    )
-    allow_body(request, limit)
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > limit:
-        raise too_large
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > limit:
-            raise too_large
-        chunks.append(chunk)
-    data = b"".join(chunks)
-    if not data:
-        raise _problem(status.HTTP_422_UNPROCESSABLE_CONTENT, "Die Datei ist leer.")
-    name = safe_filename(unquote(request.headers.get("x-dateiname", ""))) or "datei"
-    kind = detect_type(name, data)
-    if kind is None:
-        raise _problem(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Dateityp nicht erkannt oder passt nicht zur Endung.",
+        try:
+            db.add(row)
+            db.commit()
+        except Exception:
+            remove_file(settings.tickets_files_dir, key)
+            raise
+        return UploadOut(
+            id=str(row.id), filename=row.filename, size=row.size, content_type=row.content_type
         )
-    if kind not in set(area.allowed_types or []):
-        raise _problem(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Dieser Dateityp ist im Bereich nicht erlaubt.",
-        )
-    row = TicketAttachment(
-        ticket_id=ticket.id,
-        entry_id=None,
-        filename=name[:255],
-        content_type=CONTENT_TYPES.get(kind, "application/octet-stream"),
-        size=len(data),
-        key=store_file(settings.tickets_files_dir, data),
-        uploaded_by_oid=access.oid,
-    )
-    db.add(row)
-    db.commit()
-    return UploadOut(
-        id=str(row.id), filename=row.filename, size=row.size, content_type=row.content_type
+
+    return await receive_file(
+        request,
+        db,
+        access.user,
+        load=load,
+        save=save,
+        max_bytes=lambda found: max(found[1].max_attachment_mb, 1) * 1024 * 1024,
     )
 
 
