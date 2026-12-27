@@ -59,6 +59,7 @@ describe("Abstände", () => {
       "../modules/inventory/LocationsPage.tsx",
       "../modules/monitoring/zabbix/ZabbixPages.tsx",
       "./EmojiPicker.tsx",
+      "./Field.tsx",
     ];
     const used = sources
       .filter(([, text]) => text.includes('data-abstand="verbunden"'))

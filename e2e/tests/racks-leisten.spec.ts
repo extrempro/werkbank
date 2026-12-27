@@ -150,7 +150,7 @@ test("Senkrechte Steckdosenleiste: seitlich einbauen, ansehen, Stromkabel zeigen
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   // Von vorn tauschen die Seiten
-  await page.getByRole("button", { name: "von vorn" }).click();
+  await page.getByRole("button", { name: "Vorn", exact: true }).click();
   await expect(left).toContainText(`pdu-b ${tag}`);
   await expect(right).toContainText(`pdu-a ${tag}`);
 
@@ -170,7 +170,7 @@ test("Senkrechte Steckdosenleiste: seitlich einbauen, ansehen, Stromkabel zeigen
   await page.goto(
     `/bestand/racks/raum/${room.id}?ansicht=kabel&geraet=${a.id}`,
   );
-  await page.getByRole("button", { name: "von hinten" }).click();
+  await page.getByRole("button", { name: "Hinten", exact: true }).click();
   const cables = page.getByRole("region", { name: "Kabel im Raum" });
   await expect(cables.getByText("2 von 21 Anschlüssen belegt")).toBeVisible();
   await expect(cables.locator("[data-weg]")).toHaveCount(2);

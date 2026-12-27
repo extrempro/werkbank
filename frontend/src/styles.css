@@ -13888,6 +13888,77 @@ td > .budget-row-actions {
   color: var(--farbe-auf-primaer);
 }
 
+/* In einer Leiste: Knöpfe verbunden, ohne Beschriftung darüber */
+.segmented-compact {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.segmented-compact button {
+  padding-inline: var(--abstand-4);
+  border-radius: 0;
+  white-space: nowrap;
+}
+
+.segmented-compact button + button {
+  margin-left: -1px;
+}
+
+.segmented-compact button:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.segmented-compact button:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.segmented-compact button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+/* Knopf mit Fläche darunter (components/DropButton.tsx) und Menü seltener Aktionen
+   (components/MenuButton.tsx): liegen über dem Inhalt, nichts verschiebt sich */
+.drop-button,
+.menu-button {
+  position: relative;
+  flex: none;
+}
+
+.drop-button > .button {
+  white-space: nowrap;
+}
+
+.drop-button-panel,
+.menu-button-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + var(--abstand-1));
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+  box-shadow: var(--schatten-blase);
+}
+
+.drop-button-panel {
+  left: 0;
+  display: grid;
+  gap: var(--abstand-1);
+  width: max-content;
+  max-width: min(420px, calc(100vw - 32px));
+  max-height: 60vh;
+  padding: var(--abstand-3) var(--abstand-4);
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.menu-button-list {
+  right: 0;
+  width: 220px;
+  padding: var(--abstand-1);
+}
+
 /* Budgetposten: Tabelle mit Ansicht rechts */
 .budget-head-actions {
   display: flex;
@@ -30012,7 +30083,6 @@ button.net-tile:hover {
 
 /* Racks: je Höheneinheit eine Zeile, oben die höchste. Geräte und freie Plätze unterscheiden sich
    auch ohne Farbe (Rand, Schrift, Text) */
-.rack-tools,
 .rack-head {
   display: flex;
   flex-wrap: wrap;
@@ -30024,10 +30094,6 @@ button.net-tile:hover {
 .rack-head + .table-wrap,
 .rack-head + .rack-fields {
   margin-top: var(--abstand-2);
-}
-
-.rack-tools {
-  margin-bottom: var(--abstand-4);
 }
 
 .rack-head h2 {
@@ -30047,22 +30113,325 @@ button.net-tile:hover {
   margin-bottom: var(--abstand-4);
 }
 
+/* Seite eines Raums: kompakter Kopf und darunter eine Leiste, die in jeder Darstellung gleich hoch
+   bleibt, damit beim Umschalten nichts springt. Sie nutzt die ganze Fensterbreite. */
+.rack-room {
+  max-width: none;
+}
+
+[data-breite="breiter"] .rack-room {
+  max-width: none;
+}
+
+.rack-top {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+}
+
+.rack-title {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--abstand-3);
+  min-width: 0;
+}
+
+.rack-title h1 {
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.rack-title .page-sub {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rack-top-actions {
+  display: flex;
+  flex: none;
+  gap: var(--abstand-2);
+}
+
+.rack-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-4);
+  min-width: 0;
+}
+
+.rack-stage > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.rack-stage[data-voll] {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  gap: var(--abstand-3);
+  padding: var(--abstand-3) var(--abstand-4);
+  overflow: auto;
+  background: var(--farbe-grund);
+}
+
+.rack-stage[data-voll] > * {
+  flex: none;
+}
+
+.rack-bar {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  height: 44px;
+  container-type: inline-size;
+}
+
+.rack-bar-slot {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-width: 0;
+  max-width: 780px;
+}
+
+.rack-size {
+  flex: 0 1 210px;
+  width: auto;
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  .rack-title {
+    display: block;
+  }
+}
+
+/* Am Handy zwei feste Zeilen: oben die Umschalter, darunter, was zur Darstellung gehört */
+@media (max-width: 760px) {
+  .rack-top {
+    gap: var(--abstand-2);
+  }
+
+  .rack-title h1 {
+    font-size: 1.25rem;
+  }
+
+  .rack-title .page-sub {
+    font-size: 0.8125rem;
+  }
+
+  .rack-top-actions .button-primary > .icon + span {
+    display: none;
+  }
+
+  .rack-bar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--abstand-2) var(--abstand-1);
+    height: 96px;
+  }
+
+  .rack-bar .segmented button {
+    padding-inline: 11px;
+  }
+
+  .rack-bar-slot {
+    flex: 0 0 100%;
+    order: 1;
+    height: 44px;
+  }
+
+  .rack-size,
+  .rack-full {
+    display: none;
+  }
+
+  .cable-tools {
+    position: relative;
+  }
+
+  .cable-tools select {
+    flex: 1 1 0;
+  }
+
+  .cable-tools .drop-button {
+    position: static;
+  }
+
+  .cable-tools .drop-button-panel {
+    right: 0;
+    left: auto;
+  }
+}
+
+@media (max-width: 350px) {
+  .rack-bar .segmented button {
+    padding-inline: 7px;
+    font-size: 0.875rem;
+  }
+}
+
+/* Kopf einer Rack-Karte */
+.rack-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: 44px;
+  margin: calc(-1 * var(--abstand-2)) calc(-1 * var(--abstand-2)) 0 0;
+}
+
+.rack-card-head h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rack-card-head .small {
+  flex: none;
+  margin: 0 auto 0 0;
+}
+
+.rack-facts {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rack-facts > span + span::before {
+  content: " · ";
+}
+
+/* Größe der Racks (rackSize.ts, dort dieselben Maße): eine Reihe, die in sich rollt, die Köpfe
+   bleiben oben stehen. „Kompakt“ und das Handy brechen um wie bisher. */
+@media (min-width: 761px) {
+  .rack-row {
+    --rack-rand: calc(var(--rack-leisten) * (var(--rack-he) / 2 + 20px));
+    --rack-breite: calc(var(--rack-he) * 11.4 + 72px + var(--rack-rand));
+  }
+
+  .rack-row .rack-frame {
+    --rack-zeile: var(--rack-he);
+  }
+
+  .rack-row .rack-units {
+    flex-basis: calc(var(--rack-he) / 2 + 12px);
+    font-size: clamp(0.75rem, calc(var(--rack-he) * 0.45), 1.125rem);
+  }
+
+  .rack-row .rack-strips li {
+    width: calc(var(--rack-he) / 2 + 16px);
+  }
+
+  .rack-row :is(.rack-device, .rack-free, .rack-strip) {
+    font-size: clamp(0.85rem, calc(var(--rack-he) * 0.5), 1.375rem);
+  }
+
+  .rack-row :is(.rack-stack, .rack-device-kind) {
+    font-size: clamp(0.75rem, calc(var(--rack-he) * 0.42), 1.125rem);
+  }
+
+  .rack-row:not([data-groesse="kompakt"]) {
+    grid-template-rows: max-content;
+    grid-template-columns: none;
+    grid-auto-columns: minmax(var(--rack-breite), calc(var(--rack-breite) * 1.25));
+    grid-auto-flow: column;
+    align-content: start;
+    align-items: stretch;
+    justify-content: start;
+    max-height: var(--rack-raum);
+    overflow: auto;
+    overscroll-behavior-x: contain;
+    /* Fokus und Sprungziele landen nicht unter den stehenden Köpfen (WCAG 2.4.11) */
+    scroll-padding: 64px var(--abstand-4) var(--abstand-4);
+  }
+
+  .rack-row:not([data-groesse="kompakt"]) > .rack-card {
+    display: flex;
+    flex-direction: column;
+    padding-top: 0;
+    overflow: visible;
+  }
+
+  .rack-row:not([data-groesse="kompakt"]) .rack-card-head {
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    margin: 0 calc(-1 * var(--abstand-2));
+    padding: var(--abstand-2) 0 0 var(--abstand-2);
+    background: var(--farbe-flaeche);
+  }
+
+  .rack-row:not([data-groesse="kompakt"]) .rack-facts {
+    min-height: 1.5em;
+    margin-bottom: var(--abstand-2);
+  }
+
+  /* Racks mit verschiedener Höhe stehen unten gleich */
+  .rack-row:not([data-groesse="kompakt"]) .rack-frame {
+    margin-top: auto;
+  }
+}
+
 /* Raumansicht mit Kabeln. Die Art steht nie nur in der Farbe: Weg und Listen nennen sie als Text,
    gestrichelt heißt „auf der anderen Seite des Racks“ */
 .cable-tools {
   display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--abstand-3) var(--abstand-4);
-  margin-bottom: var(--abstand-4);
-}
-
-.cable-tools > .field {
-  margin: 0;
+  flex: 1;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-width: 0;
 }
 
 .cable-tools select {
-  width: min(100%, 320px);
+  flex: 0 1 200px;
+  width: auto;
+  min-width: 0;
+}
+
+.cable-arts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.cable-arts-narrow {
+  display: none;
+}
+
+.cable-arts-narrow .cable-art {
+  display: flex;
+}
+
+/* Immer eine Zeile: Reicht die Breite nicht für die Kabelarten, stehen sie hinter „Arten“ */
+@container (max-width: 1010px) {
+  .cable-arts {
+    display: none;
+  }
+
+  .cable-arts-narrow {
+    display: block;
+  }
+}
+
+@container (max-width: 1160px) {
+  .cable-tools[data-arten="4"] .cable-arts {
+    display: none;
+  }
+
+  .cable-tools[data-arten="4"] .cable-arts-narrow {
+    display: block;
+  }
 }
 
 .cable-tools,
@@ -30221,17 +30590,9 @@ button.net-tile:hover {
 }
 
 /* Raumauswahl unter der Zeile mit Gerät und Kabelarten */
-.cable-rooms {
-  flex: 1 0 100%;
-  display: grid;
+.cable-rooms .drop-button-panel {
   gap: var(--abstand-3);
-  max-height: 60vh;
-  overflow: auto;
-  padding: var(--abstand-4);
-  border: 1px solid var(--farbe-rand);
-  border-radius: 8px;
-  background: var(--farbe-flaeche);
-  box-sizing: border-box;
+  width: 420px;
 }
 
 .cable-rooms p,
@@ -30681,10 +31042,6 @@ button.net-tile:hover {
 
 .rack-card h2 {
   scroll-margin-top: 96px;
-}
-
-.rack-owner {
-  margin-bottom: var(--abstand-2);
 }
 
 .rack-frame {

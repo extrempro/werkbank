@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { errorText } from "../../api";
-import { Field } from "../../components/Field";
+import { DropButton } from "../../components/DropButton";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { useModal } from "../../components/nav/useModal";
@@ -29,6 +30,7 @@ import {
   type ShownRoom,
 } from "./cableRooms";
 import { CableStage, type Choice } from "./CableStage";
+import { useFullScreen } from "./fullScreen";
 import { RoomChoice } from "./RoomChoice";
 import { roomLabel } from "./parts";
 import { SceneLost } from "./scene/SceneLost";
@@ -94,33 +96,6 @@ function useClearOnEscape(active: boolean, onChoose: (choice: Choice) => void) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [active]);
-}
-
-/** Vollbild: füllt das Fenster und, wo der Browser es erlaubt, den ganzen Bildschirm */
-function useFullScreen() {
-  const [full, setFull] = useState(false);
-  useEffect(() => {
-    if (!full) {
-      return;
-    }
-    const onLeave = () => document.fullscreenElement ?? setFull(false);
-    document.addEventListener("fullscreenchange", onLeave);
-    const leave = () => document.exitFullscreen().catch(() => undefined);
-    let open = true;
-    // Am iPhone gibt es das nicht, dort bleibt es beim gefüllten Fenster
-    document.documentElement.requestFullscreen?.().then(
-      () => (open ? undefined : leave()),
-      () => undefined,
-    );
-    return () => {
-      open = false;
-      document.removeEventListener("fullscreenchange", onLeave);
-      if (document.fullscreenElement) {
-        void leave();
-      }
-    };
-  }, [full]);
-  return [full, setFull] as const;
 }
 
 const portIn = (stops: readonly WayStop[], room: number) =>
@@ -224,7 +199,10 @@ function FlatStage({
   return <CableStage plan={useFlatPlan(sections, exits, targets, side)} {...rest} />;
 }
 
-/** Gerät wählen, Räume wählen, Kabelarten ein- und ausblenden */
+/**
+ * Gerät wählen, Räume wählen, Kabelarten ein- und ausblenden: in der Leiste der Seite, immer in
+ * einer Zeile. Wird es eng, stehen die Kabelarten hinter „Arten“ (Container-Query in styles.css).
+ */
 function CableTools({
   rooms,
   value,
@@ -246,46 +224,41 @@ function CableTools({
   onRooms: (rooms: number[]) => void;
 }) {
   const [first] = rooms;
+  const toggle = (art: string) =>
+    onOff(off.includes(art) ? off.filter((entry) => entry !== art) : [...off, art]);
+  const visible = arts.filter((art) => !off.includes(art)).length;
   return (
-    <div className="cable-tools">
-      <Field label="Gerät">
-        {(control) => (
-          <select
-            {...control}
-            value={chosen ? String(chosen) : ""}
-            onChange={(event) => onDevice(Number(event.target.value) || null)}
-          >
-            <option value="">keins gewählt</option>
-            {rooms.map(({ data }) =>
-              data.racks.map((view) => (
-                <optgroup
-                  key={view.rack.id}
-                  label={
-                    rooms.length > 1
-                      ? `${roomLabel(data.room)}, Rack ${view.rack.name}`
-                      : `Rack ${view.rack.name}`
-                  }
-                >
-                  {fittedIn(view).map((device) => (
-                    <option key={device.id} value={device.id}>
-                      {device.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )),
-            )}
-          </select>
+    <div className="cable-tools" data-arten={arts.length}>
+      <select
+        className="field-control"
+        aria-label="Gerät"
+        value={chosen ? String(chosen) : ""}
+        onChange={(event) => onDevice(Number(event.target.value) || null)}
+      >
+        <option value="">Gerät wählen …</option>
+        {rooms.map(({ data }) =>
+          data.racks.map((view) => (
+            <optgroup
+              key={view.rack.id}
+              label={
+                rooms.length > 1
+                  ? `${roomLabel(data.room)}, Rack ${view.rack.name}`
+                  : `Rack ${view.rack.name}`
+              }
+            >
+              {fittedIn(view).map((device) => (
+                <option key={device.id} value={device.id}>
+                  {device.name}
+                </option>
+              ))}
+            </optgroup>
+          )),
         )}
-      </Field>
+      </select>
+      {first && <RoomChoice own={first.data.room} value={value} onChange={onRooms} />}
       {arts.length > 1 && (
-        <div className="field">
-          <span className="field-info-head">
-            <span className="field-label" id="kabel-arten">
-              Kabel zeigen
-            </span>
-            <InfoTip term="racks.kabelverlauf" />
-          </span>
-          <div className="chips" role="group" aria-labelledby="kabel-arten">
+        <>
+          <div className="cable-arts" role="group" aria-label="Kabel zeigen">
             {arts.map((art) => (
               <button
                 key={art}
@@ -293,17 +266,36 @@ function CableTools({
                 className="chip chip-filter cable-art"
                 data-art={art}
                 aria-pressed={!off.includes(art)}
-                onClick={() =>
-                  onOff(off.includes(art) ? off.filter((entry) => entry !== art) : [...off, art])
-                }
+                onClick={() => toggle(art)}
               >
                 {PORT_KINDS[art] ?? "eigene Arten"}
               </button>
             ))}
+            <InfoTip term="racks.kabelverlauf" />
           </div>
-        </div>
+          <DropButton
+            label="Arten"
+            name={`Arten: Kabel zeigen, ${visible} von ${arts.length}`}
+            className="cable-arts-narrow"
+          >
+            {() => (
+              <>
+                {arts.map((art) => (
+                  <label key={art} className="check-label cable-art" data-art={art}>
+                    <input
+                      type="checkbox"
+                      checked={!off.includes(art)}
+                      onChange={() => toggle(art)}
+                    />
+                    {PORT_KINDS[art] ?? "eigene Arten"}
+                  </label>
+                ))}
+                <InfoTip term="racks.kabelverlauf" />
+              </>
+            )}
+          </DropButton>
+        </>
       )}
-      {first && <RoomChoice own={first.data.room} value={value} onChange={onRooms} />}
     </div>
   );
 }
@@ -340,6 +332,7 @@ function useRooms(data: RoomData, others: string, round: number, solid: boolean)
  * Trenner das Rack dort. Alles in der Zeichnung geht auch über „Gerät“ und die Seitenleiste.
  */
 export function CableView({
+  slot,
   data,
   side,
   solid = false,
@@ -352,6 +345,8 @@ export function CableView({
   onFlat,
   onChanged,
 }: {
+  /** Platz für die Werkzeuge in der Leiste der Seite */
+  slot: HTMLElement | null;
   data: RoomData;
   side: Side;
   /** in 3D */
@@ -420,16 +415,20 @@ export function CableView({
   };
   return (
     <>
-      <CableTools
-        rooms={rooms}
-        value={ids}
-        chosen={chosen?.id}
-        arts={arts}
-        off={off}
-        onDevice={(device) => onChoose({ device, port: null })}
-        onOff={setOff}
-        onRooms={onRooms}
-      />
+      {slot &&
+        createPortal(
+          <CableTools
+            rooms={rooms}
+            value={ids}
+            chosen={chosen?.id}
+            arts={arts}
+            off={off}
+            onDevice={(device) => onChoose({ device, port: null })}
+            onOff={setOff}
+            onRooms={onRooms}
+          />,
+          slot,
+        )}
       {missing > 0 && (
         <p className="hint-box hint-warn" role="status">
           {missing === 1 ? "Ein gewählter Raum konnte" : `${missing} gewählte Räume konnten`} nicht

@@ -265,10 +265,13 @@ export function Segmented<T extends string>({
   required = false,
   error = null,
   id,
+  compact = false,
 }: {
   label: string;
   value: T;
   options: readonly { value: T; label: string }[];
+  /** In einer Leiste: Knöpfe verbunden, `label` nur für Screenreader; ohne Hinweis und Fehler */
+  compact?: boolean;
   onChange: (value: T) => void;
   hint?: ReactNode;
   /** z. B. ein Info-Symbol neben der Beschriftung */
@@ -283,6 +286,30 @@ export function Segmented<T extends string>({
   const labelId = useId();
   const hintId = useId();
   const note = error || hint ? hintId : undefined;
+  const buttons = options.map((option, index) => (
+    <button
+      key={option.value}
+      id={index === 0 ? id : undefined}
+      type="button"
+      data-value={option.value}
+      aria-pressed={value === option.value}
+      onClick={() => onChange(option.value)}
+    >
+      {option.label}
+    </button>
+  ));
+  if (compact) {
+    return (
+      <div
+        className="segmented segmented-compact"
+        role="group"
+        aria-label={label}
+        data-abstand="verbunden"
+      >
+        {buttons}
+      </div>
+    );
+  }
   return (
     <div className={wide ? "field field-wide" : "field"}>
       <span className="field-info-head">
@@ -298,18 +325,7 @@ export function Segmented<T extends string>({
         {info}
       </span>
       <div className="segmented" role="group" aria-labelledby={labelId} aria-describedby={note}>
-        {options.map((option, index) => (
-          <button
-            key={option.value}
-            id={index === 0 ? id : undefined}
-            type="button"
-            data-value={option.value}
-            aria-pressed={value === option.value}
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
+        {buttons}
       </div>
       {error ? (
         <p id={hintId} className="field-error">

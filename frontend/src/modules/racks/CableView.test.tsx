@@ -485,7 +485,7 @@ describe("Zeichnung bewegen", () => {
 describe("Seitenleiste", () => {
   it("zeigt den Raum, dann Gerät und Weg, und geht zurück zu allen Wegen", async () => {
     await open();
-    expect(screen.getByRole("heading", { name: "Serverraum 0.01" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Serverraum 0.01" })).toBeInTheDocument();
     expect(screen.getByText("1 Rack, 4 Kabel und Strecken")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Belegung von R1" })).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Gerät" }), { target: { value: "1" } });
@@ -494,7 +494,7 @@ describe("Seitenleiste", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Alle Wege von SW-1" }));
     expect(screen.getByText("3 von 4 Anschlüssen belegt")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Auswahl aufheben" }));
-    expect(screen.getByRole("heading", { name: "Serverraum 0.01" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Serverraum 0.01" })).toBeInTheDocument();
     expect(window.location.search).toBe("?ansicht=kabel");
   });
 
