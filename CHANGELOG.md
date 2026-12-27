@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.360.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Verwaltung › Berechtigungen, „Vorschau“:** im Profil (auch neu und ungespeichert) und bei Personen. Zeigt das Menü aus den gewählten Stufen (dieselbe Funktion wie das echte Menü), je Recht die Beschreibung, die nächste Stufe und was außer der Stufe nötig ist; Stufen lassen sich dort ändern. Freigaben kommen aus `GET /api/admin/permissions/profiles/grants`, `/profiles/{id}/grants` und `/{user_id}/grants` (`core/permission_grants.py`): Bereiche mit Namen, Arbeitsbereiche der Dokumentation und Projekte nur als Zahl. `GET /api/admin/permissions` nennt je Stufe die Rollen.
+
+### Behoben
+
+- Konto › Rechte: Software, Netz und Racks & Kabel fehlten in der Liste, NetBird und IT-Monitoring kannten „System-Admin“ und „Je Bereich“ nicht. Ein Test gleicht die Liste jetzt mit `core/permissions.py` ab.
+- Berechtigungen: Der Text zu „IT-Monitoring, Je Bereich“ nannte noch NetBox und DNS. Zu große Nummern von Profilen ergeben 422 statt eines Serverfehlers.
+
 ## [0.358.0] – 2026-12-27
 
 ### Geändert
