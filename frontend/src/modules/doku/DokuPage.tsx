@@ -647,6 +647,7 @@ export function DokuPageView({ pageId }: { pageId: string }) {
             <DokuEditor
               key={`v${viewing.id}`}
               content={viewing.content}
+              pageId={page.id}
               editable={false}
               label={`Version vom ${formatDateTime(viewing.created_at)}`}
               onReady={setViewEditor}
@@ -657,6 +658,7 @@ export function DokuPageView({ pageId }: { pageId: string }) {
               <DokuEditor
                 key={`${session}-${editable ? "schreiben" : "lesen"}`}
                 live={live}
+                pageId={page.id}
                 editable={editable}
                 label="Inhalt der Seite"
                 comments={commentOptions}

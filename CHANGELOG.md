@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.362.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Dokumentation, Baustein „Bild“:** über „+ Baustein“, das Bildsymbol, aus der Zwischenablage oder durch Hineinziehen, mit Pflicht-Beschreibung, Bildunterschrift und Breite in Prozent des Texts (drei Stufen oder am Rand ziehen); beim Lesen größer ansehen. Der Browser verkleinert auf 2000 Pixel und entfernt Aufnahmeort und Gerätedaten, gespeichert werden nur PNG und JPEG (`doku/images_api.py`, `image_store.py`, Tabelle `doku_images`, Migration 0182). Im Inhalt steht nur die Kennung (Knoten `image`). Ein Bild hat die Rechte seiner Seite; auf eine andere Seite eingefügt, entsteht dort eine Kopie. Nicht mehr gezeigte Bilder löscht der tägliche Auftrag nach einer Woche.
+
+### Behoben
+
+- Dokumentation: Text mit halben Zeichen (einzelne Surrogate) ergab beim Speichern einen Serverfehler, jetzt 422.
+- E2E: Der Test zum Anheften lädt die Seite erst neu, wenn der Server gespeichert hat.
+
 ## [0.361.1] – 2026-12-27
 
 ### Sicherheit

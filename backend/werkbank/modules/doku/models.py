@@ -154,6 +154,28 @@ class DokuVersion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class DokuImage(Base):
+    """Bild einer Seite (PNG oder JPEG). Im Inhalt steht nur die Kennung (Knoten `image`).
+
+    Es gehört genau einer Seite und hat deren Rechte. Gelöscht wird es erst, wenn weder die Seite
+    noch eine Version es zeigt (`image_store.remove_unused`)."""
+
+    __tablename__ = "doku_images"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    page_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("doku_pages.id", ondelete="CASCADE"), index=True
+    )
+    content_type: Mapped[str] = mapped_column(String(32))
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    size: Mapped[int] = mapped_column(Integer)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    created_by_oid: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    created_by_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class DokuThread(Base):
     """Kommentare zu einer Textstelle (D3). Die Stelle steht als Position im gemeinsamen
     Dokument (Yjs, relativ), dazu der markierte Text zur Anzeige, falls die Stelle wegfällt."""

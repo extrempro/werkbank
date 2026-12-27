@@ -11,9 +11,11 @@ import {
   type ReactNode,
 } from "react";
 import { EditorContent, mergeAttributes, Node, useEditor, type Editor } from "@tiptap/react";
+import { TextSelection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { DokuCodeBlock } from "./CodeBlock";
 import { DateChip, DateForm, insertDay } from "./DateChip";
+import { ImageBlock, ImageForm, type ImageAttrs } from "./ImageBlock";
 import { TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
@@ -97,7 +99,12 @@ function caretSelection(user: Record<string, unknown>): { class: string } {
   return { class: `doku-selection doku-selection-${index < 0 ? 0 : index}` };
 }
 
-export function extensions(placeholder: string, live?: LiveDoc, comments?: CommentMarksOptions) {
+export function extensions(
+  placeholder: string,
+  live?: LiveDoc,
+  comments?: CommentMarksOptions,
+  pageId?: string,
+) {
   return [
     StarterKit.configure({
       // Mit Live-Bearbeitung kommt „Rückgängig“ aus dem gemeinsamen Dokument (nur eigene Änderungen)
@@ -131,6 +138,7 @@ export function extensions(placeholder: string, live?: LiveDoc, comments?: Comme
     Callout,
     WerkbankRef,
     DateChip,
+    ImageBlock.configure({ pageId: pageId ?? null }),
     LiveBlock,
     BitwardenBlock,
     TocBlock,
@@ -150,7 +158,7 @@ export function extensions(placeholder: string, live?: LiveDoc, comments?: Comme
   ];
 }
 
-type Picker = "verweis" | "datum" | "live" | "tabelle" | "bitwarden";
+type Picker = "verweis" | "datum" | "live" | "tabelle" | "bitwarden" | "bild";
 
 interface BlockChoice {
   id: string;
@@ -221,6 +229,13 @@ const BLOCKS: readonly BlockChoice[] = [
         .focus()
         .insertContent({ type: "toc", attrs: { levels: 2, numbered: false } })
         .run(),
+  },
+  {
+    id: "bild",
+    label: "Bild",
+    hint: "Bildschirmfoto, Foto, Skizze",
+    run: () => undefined,
+    open: "bild",
   },
   {
     id: "tabelle",
@@ -589,11 +604,13 @@ function Toolbar({
   onBlocks,
   onRef,
   onDate,
+  onImage,
 }: {
   editor: Editor;
   onBlocks: () => void;
   onRef: () => void;
   onDate: () => void;
+  onImage: () => void;
 }) {
   const [linkOpen, setLinkOpen] = useState(false);
   // Neu zeichnen, wenn sich Auswahl oder Inhalt ändern (für „gedrückt“)
@@ -677,6 +694,12 @@ function Toolbar({
           disabled={editor.isActive("codeBlock")}
           onClick={onDate}
         />
+        <ToolButton
+          label="Bild einfügen"
+          icon="bild"
+          disabled={editor.isActive("codeBlock")}
+          onClick={onImage}
+        />
         <span className="doku-tool-sep" aria-hidden="true" />
         <ToolButton
           label="Überschrift 2"
@@ -758,6 +781,7 @@ const caretSpace = {
 export function DokuEditor({
   content,
   live,
+  pageId,
   editable,
   label,
   onChange,
@@ -767,6 +791,8 @@ export function DokuEditor({
   /** Fester Inhalt (z. B. eine Version); mit `live` kommt der Inhalt aus dem gemeinsamen Dokument */
   content?: DocJson;
   live?: LiveDoc;
+  /** Seite, zu der die Bilder im Inhalt gehören */
+  pageId?: string;
   editable: boolean;
   label: string;
   onChange?: (doc: DocJson) => void;
@@ -777,12 +803,23 @@ export function DokuEditor({
 }) {
   const [blocks, setBlocks] = useState(false);
   const [picker, setPicker] = useState<Picker | null>(null);
+  // Eingefügte oder hineingezogene Dateien, nacheinander im Fenster „Bild einfügen“
+  const [files, setFiles] = useState<File[]>([]);
+  const takeFiles = (list: FileList | undefined) => {
+    const chosen = [...(list ?? [])];
+    if (!pageId || chosen.length === 0) {
+      return false;
+    }
+    setFiles(chosen);
+    setPicker("bild");
+    return true;
+  };
   const change = useRef(onChange);
   useEffect(() => {
     change.current = onChange;
   }, [onChange]);
   const editor = useEditor({
-    extensions: extensions("Schreib los oder tippe „/“ für Bausteine", live, comments),
+    extensions: extensions("Schreib los oder tippe „/“ für Bausteine", live, comments, pageId),
     ...(live ? {} : { content }),
     editable,
     immediatelyRender: true,
@@ -808,6 +845,29 @@ export function DokuEditor({
         }
         return false;
       },
+      // Bild aus der Zwischenablage; ist Text dabei (Word, Excel), gilt wie bisher der Text
+      handlePaste: (view, event) => {
+        const data = event.clipboardData;
+        return view.editable && !data?.getData("text/plain") && !data?.getData("text/html")
+          ? takeFiles(data?.files)
+          : false;
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        if (moved || !view.editable || !event.dataTransfer?.files.length) {
+          return false;
+        }
+        const spot = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        if (!takeFiles(event.dataTransfer.files)) {
+          return false;
+        }
+        // Sonst öffnet der Browser die Datei statt der Seite
+        event.preventDefault();
+        if (spot) {
+          const target = view.state.doc.resolve(spot.pos);
+          view.dispatch(view.state.tr.setSelection(TextSelection.near(target)));
+        }
+        return true;
+      },
     },
     onUpdate: ({ editor: current }) => change.current?.(current.getJSON() as DocJson),
   });
@@ -822,9 +882,18 @@ export function DokuEditor({
   // Fenster zu, Schreibmarke zurück an die alte Stelle im Text
   const closePicker = () => {
     setPicker(null);
+    setFiles([]);
     editor.commands.focus();
   };
   const vault = useVaultUrl();
+  const insertImage = (attrs: ImageAttrs) => {
+    editor.chain().focus().insertContent({ type: "image", attrs }).run();
+    const rest = files.slice(1);
+    setFiles(rest);
+    if (rest.length === 0) {
+      setPicker(null);
+    }
+  };
   const insertLive = (attrs: LiveAttrs) => {
     editor.chain().focus().insertContent({ type: "liveBlock", attrs }).run();
     setPicker(null);
@@ -837,6 +906,7 @@ export function DokuEditor({
           onBlocks={() => setBlocks(true)}
           onRef={() => setPicker("verweis")}
           onDate={() => setPicker("datum")}
+          onImage={() => setPicker("bild")}
         />
       )}
       {editable && blocks && (
@@ -857,6 +927,19 @@ export function DokuEditor({
               insertDay(editor, day);
               setPicker(null);
             }}
+            onCancel={closePicker}
+          />
+        </BlockDialog>
+      )}
+      {editable && picker === "bild" && pageId && (
+        <BlockDialog label="Bild einfügen" onClose={closePicker}>
+          <ImageForm
+            key={files.length}
+            pageId={pageId}
+            initial={null}
+            file={files[0] ?? null}
+            more={Math.max(files.length - 1, 0)}
+            onSubmit={insertImage}
             onCancel={closePicker}
           />
         </BlockDialog>
