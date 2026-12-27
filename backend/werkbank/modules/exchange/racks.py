@@ -48,6 +48,7 @@ from werkbank.modules.racks.models import (
     SIDES,
     STACK_NO_MAX,
     UNITS_MAX,
+    UPRIGHT,
     Rack,
     RackDevice,
     RackModel,
@@ -395,6 +396,18 @@ def _role_id(ctx: Context, text: str) -> int | None:
     return unique(roles_for(ctx).items(), text, "Die Rolle") if text else None
 
 
+def _place_first(before: Values, values: Values) -> bool:
+    """Erst umsetzen, dann Art und Größe ändern? Jeder Schritt für sich muss passen."""
+    if values[EDGE]:
+        # Seitlich passt nur, was schon eine Steckdosenleiste ist
+        return False
+    if before[EDGE]:
+        # Von der Seite muss herunter, was keine Leiste mehr sein soll
+        return values["Art"] != KINDS[UPRIGHT]
+    # Höher als bisher: Am alten Platz ist dafür vielleicht nichts frei
+    return units_value(values["Höhe (HE)"]) > units_value(before["Höhe (HE)"])
+
+
 class Devices(RackTable):
     key = "geraete"
     title = "Geräte"
@@ -641,9 +654,7 @@ class Devices(RackTable):
         if moved:
             move = devices.MoveIn(place=place)
             steps.append(lambda: devices.move_device(request, device_id, move, user, db))
-        old = (item.before or values)["Höhe (HE)"]
-        if units_value(values["Höhe (HE)"]) > units_value(old):
-            # Zugleich höher und umgesetzt: Am alten Platz ist dafür vielleicht nichts frei
+        if _place_first(item.before or values, values):
             steps.reverse()
         if item.values.keys() & set(STACK_COLUMNS) and (values[STACK] or item.before):
             member = stacks.Member(int(values[STACK_NUMBER] or 0), values[STACK_MASTER] == "ja")

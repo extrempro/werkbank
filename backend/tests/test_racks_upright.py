@@ -217,6 +217,26 @@ def test_csv(ex: Exchange) -> None:  # noqa: F811
     assert ex.db.query(RackDevice).filter_by(name="PDU-2").one().edge == ""
 
 
+@pytest.mark.db
+def test_csv_changes_kind_and_place_in_one_row(ex: Exchange) -> None:  # noqa: F811
+    ex.login(ALL)
+    ex.apply(
+        "Modell;Art;Höhe (HE);Anschlüsse\nRACKTEST Leiste;Steckdosenleiste;1;24 Strom\n"
+        "RACKTEST Server;Server;3;2 Strom\n",
+        "Rack;Raum;Höhe (HE)\nA1;Server;42\n",
+        "Gerät;Modell;Rack;Unterste HE;Seite;Seitlich\n"
+        "G-1;RACKTEST Leiste;A1;;hinten;links\nG-2;RACKTEST Server;A1;12;vorn;\n",
+    )
+    result = ex.apply(
+        "Gerät;Art;Höhe (HE);Unterste HE;Seite;Seitlich\n"
+        "G-1;Server;2;20;vorn;\nG-2;Steckdosenleiste;4;;vorn;links\n"
+    )
+    assert [row["status"] for row in result["rows"]] == ["geaendert"] * 2, result["rows"]
+    ex.db.expire_all()
+    found = {d.name: (d.kind, d.units, d.unit, d.edge) for d in ex.db.query(RackDevice)}
+    assert found == {"G-1": ("server", 2, 20, ""), "G-2": ("leiste", 4, None, "links")}
+
+
 def test_export_of_live_blocks() -> None:
     strips = [{"name": "PDU-1", "kind_text": "Steckdosenleiste", "side": "hinten", "edge": "links"}]
     data = LiveOut("rack", True, rack={"devices": [], "upright": strips})

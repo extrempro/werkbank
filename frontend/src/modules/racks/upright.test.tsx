@@ -195,6 +195,13 @@ describe("Senkrechte Steckdosenleisten mit Kabeln", () => {
     expect(bare.width).toBeLessThan(front.width);
   });
 
+  it("zeichnet jede Dose, auch bei sehr niedrigem Rack", () => {
+    const low = { ...view, rack: { ...rack, units: 1 }, devices: [] };
+    const many = Array.from({ length: 48 }, (_, index) => port(700 + index, 7));
+    const plan = planOf([{ ...section, racks: [low], ports: many }], [], "hinten", false);
+    expect(Math.min(...[...plan.ports.values()].map((spot) => spot.h))).toBeGreaterThan(0);
+  });
+
   it("führt das Kabel auf der Seite der Leiste, zwischen beiden Seiten oben herum", () => {
     const plan = planOf([section], [], "hinten", false);
     const xs = (a: number, b: number) => routeOf(wire(a, b), plan).map(([x]) => x);

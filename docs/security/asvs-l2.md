@@ -751,6 +751,20 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 27.12.2026 (0.381.0: Senkrechte Steckdosenleisten)
+
+Neu: seitlicher Platz für Steckdosenleisten (`rack_devices.edge`), Liste `upright` in der Rackansicht, Spalte „Seitlich“ in Import und Export. Keine neuen Endpunkte und Rechte, keine Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0189_leisten_seitlich.py`, dazu die Versionsangaben in den Paketdateien. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E23 | Die Migration ließ sich außerhalb von Alembic nicht laden; Sicherung und Wiederherstellung brachen damit ab (V15.4, eigener Test). | mittel | ✅ vor dem Merge behoben; `test_backup_and_restore_roundtrip` |
+| P502 | Unabhängiger Prüfer: Ein Import, der Art und Platz in einer Zeile änderte, wurde mit falscher Begründung abgelehnt (V2.3, nur Bedienung). | niedrig | ✅ vor dem Merge behoben; `test_csv_changes_kind_and_place_in_one_row` |
+| P503 | Unabhängiger Prüfer: Bei sehr niedrigen Racks mit vielen Dosen wurden Dosen nicht gezeichnet (nur Darstellung). | niedrig | ✅ vor dem Merge behoben; Test in `upright.test.tsx` |
+
+**Bewusst so:** Vier Leisten je Seite und Rand sind die Grenze; zwei volle Ränder lassen sich nicht in einem Import tauschen. Beim Zurücksetzen der Migration sind seitliche Leisten ausgebaut, ihre Kabel bleiben eingetragen.
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich an Einbauen, Anlegen, Mehrfachbearbeitung und Import (401, 403), fehlender Origin, ungültige und widersprüchliche Plätze (422 bzw. 409, kein 500), gleichzeitige Einbauten an der Grenze von vier, veraltete Vorschau, vor dem Update geöffnete Seiten, Formeln in CSV und Excel, Live-Bausteine und Suche ohne Recht, Migration auf und ab mit rund 50.000 Geräten. **Nur gelesen:** Export als PDF und Word, Import aus NetBox.
+
 ## Nachprüfung vom 27.12.2026 (0.378.0: Reihenfolge der Racks im Raum)
 
 Neu: `PUT /api/racks/raum/{id}/reihenfolge` (`racks/racks.py`), Platz je Rack (`racks.position`), Angaben `position` und `can_order` in den Antworten. Ordnen darf nur, wer alle Racks im Raum pflegt. Keine neue Berechtigungsstufe, keine Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0188_rack_reihenfolge.py`, dazu die Versionsangaben. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer.

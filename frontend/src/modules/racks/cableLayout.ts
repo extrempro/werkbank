@@ -274,7 +274,7 @@ function placeStrips(
           x: x + 11,
           y: middle,
           w: 11,
-          h: Math.min(11, pitch - 1),
+          h: Math.max(1, Math.min(11, pitch - 1)),
           edge: middle,
           strip: at,
           // Eine Leiste hat nur eine Seite mit Dosen, egal was am Modell steht: die zur Person
