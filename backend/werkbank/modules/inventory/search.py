@@ -1,6 +1,6 @@
 """Suche im IT-Bestand: Geräte, Stellen, Arbeitsplätze und Räume."""
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from werkbank.core.roles import Role
 from werkbank.core.search import FETCH_PER_KIND, SearchContext, SearchHit
@@ -91,7 +91,8 @@ def _positions(ctx: SearchContext) -> list[SearchHit]:
                 InventoryPosition.name,
                 InventoryPosition.person_name,
                 InventoryPosition.person_upn,
-                InventoryPosition.person_text,
+                # Neben einem Konto zeigt die Seite diesen Text nicht
+                case((InventoryPosition.person_oid.is_(None), InventoryPosition.person_text)),
                 InventoryPosition.staff_group,
                 InventoryPosition.note,
                 InventoryDepartment.name,

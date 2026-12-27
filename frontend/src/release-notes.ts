@@ -40,6 +40,22 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.371.0",
+    date: "2026-12-27",
+    summary: "Die Suche findet jetzt auch Tickets, Verträge, Rechnungen und vieles mehr.",
+    sections: [
+      {
+        area: "Suche",
+        entries: [
+          "Neu in der Suche: Tickets, Verträge, Rechnungen, Partner, Konten, Zuständigkeiten, Ausgaben, Rückgaben, Verleihe, Eintritte und Austritte.",
+          "Auch Projektaufgaben, Jour fixes, Rack-Modelle, Lizenzpakete, Kontingente, gekaufte Lizenzen und Rückmeldungen sind dabei.",
+          "Aus dem IT-Monitoring findest du Hosts, Peers, Netze, Policies und Objekte. Eine IP-Adresse findet auch die Policies und Adressobjekte, zu denen sie gehört.",
+          "Du siehst weiterhin nur, was du auch in den Bereichen sehen darfst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.370.0",
     date: "2026-12-27",
     summary: "Standorte mit farbigen Räumen, jetzt auch für andere Abteilungen.",

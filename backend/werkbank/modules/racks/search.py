@@ -1,4 +1,4 @@
-"""Suche in „Racks & Kabel“: Racks, Rack-Geräte, Strecken, Räume und Access Points."""
+"""Suche in „Racks & Kabel“: Racks, Geräte, Modelle, Strecken, Räume und Access Points."""
 
 from sqlalchemy import case, cast, func, select
 from sqlalchemy.orm import aliased
@@ -15,7 +15,15 @@ from werkbank.modules.inventory.models import (
 from werkbank.modules.monitoring.fortigate.models import FgDevice
 from werkbank.modules.racks.access_point_view import sees_new, sees_stock
 from werkbank.modules.racks.common import RACK_ROLES, he_text
-from werkbank.modules.racks.models import KINDS, Rack, RackDevice, RackField, RackRun, RackStack
+from werkbank.modules.racks.models import (
+    KINDS,
+    Rack,
+    RackDevice,
+    RackField,
+    RackModel,
+    RackRun,
+    RackStack,
+)
 from werkbank.modules.racks.plan_models import MISSING, PlanDevice, PlanPlace
 from werkbank.modules.racks.plans import NO_NUMBER, tree_room
 
@@ -28,7 +36,14 @@ def racks_search(ctx: SearchContext) -> list[SearchHit]:
     if not ctx.user.has_any_role(*RACK_ROLES):
         # Access Points sieht auch, wer Standorte über den IT-Bestand liest
         return _access_points(ctx) if sees_stock(ctx.user) else []
-    return [*_racks(ctx), *_devices(ctx), *_runs(ctx), *_rooms(ctx), *_access_points(ctx)]
+    return [
+        *_racks(ctx),
+        *_devices(ctx),
+        *_models(ctx),
+        *_runs(ctx),
+        *_rooms(ctx),
+        *_access_points(ctx),
+    ]
 
 
 def _access_points(ctx: SearchContext) -> list[SearchHit]:
@@ -170,6 +185,26 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
             link=f"/bestand/racks/geraete/{device.id}",
         )
         for device, rack, room in rows
+    ]
+
+
+def _models(ctx: SearchContext) -> list[SearchHit]:
+    kind = case(*((RackModel.kind == key, label) for key, label in KINDS.items()), else_="")
+    rows = ctx.db.scalars(
+        select(RackModel)
+        .where(ctx.where(RackModel.name, kind))
+        .order_by(ctx.order(RackModel.name), func.lower(RackModel.name), RackModel.id)
+        .limit(FETCH_PER_KIND)
+    )
+    return [
+        SearchHit(
+            module=MODULE,
+            kind="Rack-Modell",
+            title=row.name,
+            subtitle=f"{KINDS.get(row.kind, row.kind)} · {he_text(row.units)} HE",
+            link=f"/bestand/racks/modelle?auswahl={row.id}",
+        )
+        for row in rows
     ]
 
 

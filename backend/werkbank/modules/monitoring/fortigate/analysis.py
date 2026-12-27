@@ -127,6 +127,11 @@ class Resolver:
     vip_groups: dict[str, dict[str, Any]] = field(init=False)
     services: dict[str, dict[str, Any]] = field(init=False)
     service_groups: dict[str, dict[str, Any]] = field(init=False)
+    # Schon geprüfte Namen: Gruppen stehen in vielen Regeln und in anderen Gruppen. Die Tiefe gehört
+    # dazu, weil MAX_DEPTH sonst je nach Reihenfolge anders greift.
+    _in_ip: dict[tuple[str, ipaddress.IPv4Address, int], bool] = field(
+        init=False, repr=False, default_factory=dict
+    )
 
     def __post_init__(self) -> None:
         def index(key: str) -> dict[str, dict[str, Any]]:
@@ -163,6 +168,12 @@ class Resolver:
 
     def contains_ip(self, name: str, ip: ipaddress.IPv4Address, depth: int = 0) -> bool:
         """Liegt die IP in diesem Objekt? „all“ (0.0.0.0/0) zählt nicht, sonst passt alles."""
+        key = (name, ip, depth)
+        if key not in self._in_ip:
+            self._in_ip[key] = self._contains_ip(name, ip, depth)
+        return self._in_ip[key]
+
+    def _contains_ip(self, name: str, ip: ipaddress.IPv4Address, depth: int) -> bool:
         if depth > MAX_DEPTH or name in OPEN_ADDRESSES:
             return False
         if name in self.addresses:

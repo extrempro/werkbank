@@ -4,16 +4,20 @@ Jedes Modul meldet eine Funktion an, die zu einem Suchbegriff Treffer liefert. D
 prüft selbst, was die Person sehen darf; die Suche zeigt nie mehr als die Seiten des Moduls.
 """
 
+import asyncio
 import logging
+import uuid
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import AsyncIterator, Callable, Iterable, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from time import monotonic
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, and_, case, func, or_
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -28,6 +32,13 @@ MAX_PER_KIND = 50
 FETCH_PER_KIND = MAX_PER_KIND + 1
 # Ab hier bleibt der Rest der Eingabe zusammen, damit die Abfrage nicht beliebig wächst
 MAX_WORDS = 8
+# Gleichzeitige Suchen je Person und insgesamt: Eine Suche liest viele Bereiche, die übrigen Seiten
+# sollen daneben Verbindungen und Rechenzeit behalten. Weitere warten, ohne etwas zu halten.
+PER_PERSON = 2
+PER_SERVER = 4
+WAIT_SECONDS = 30
+
+_running: Counter[uuid.UUID] = Counter()
 
 
 @dataclass(frozen=True)
@@ -115,8 +126,29 @@ class SearchOut(BaseModel):
     incomplete: bool = False
 
 
+@asynccontextmanager
+async def _slot(user_id: uuid.UUID) -> AsyncIterator[None]:
+    """Platz für eine Suche. Läuft nur in der Schleife des Servers, braucht also keine Sperre."""
+    deadline = monotonic() + WAIT_SECONDS
+    while _running[user_id] >= PER_PERSON or _running.total() >= PER_SERVER:
+        if monotonic() >= deadline:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Gerade wird viel gesucht. Bitte gleich noch einmal.",
+                headers={"Retry-After": "10"},
+            )
+        await asyncio.sleep(0.05)
+    _running[user_id] += 1
+    try:
+        yield
+    finally:
+        _running[user_id] -= 1
+        if not _running[user_id]:
+            del _running[user_id]
+
+
 @router.get("/search")
-def search(
+async def search(
     request: Request,
     user: CurrentUserDep,
     db: DbDep,
@@ -128,18 +160,26 @@ def search(
     query = q.replace("\x00", "").strip()
     if len(query) < MIN_QUERY_LENGTH:
         return SearchOut(query=query, hits=[])
-    context = search_context(db, user, settings, query)
     providers: Sequence[SearchProvider] = getattr(request.app.state, "search_providers", ())
+    # Die Anmeldung hat gelesen; ohne das hielte jede wartende Suche eine Verbindung
+    await run_in_threadpool(db.close)
+    async with _slot(user.user_id):
+        return await run_in_threadpool(
+            _collect, search_context(db, user, settings, query), providers
+        )
+
+
+def _collect(context: SearchContext, providers: Sequence[SearchProvider]) -> SearchOut:
     counts: Counter[tuple[str, str]] = Counter()
     hits: list[SearchHitOut] = []
     incomplete = False
     for provider in providers:
         try:
             found = provider(context)
-        except SQLAlchemyError:
+        except Exception:
             # Ein Fehler in einem Bereich soll nicht die ganze Suche kosten; die Seite sagt es dazu
             logger.exception("Suche in einem Bereich fehlgeschlagen")
-            db.rollback()
+            context.db.rollback()
             incomplete = True
             continue
         for hit in found:
@@ -147,7 +187,7 @@ def search(
             if counts[hit.module, hit.kind] <= MAX_PER_KIND:
                 hits.append(SearchHitOut(**vars(hit)))
     return SearchOut(
-        query=query,
+        query=context.text,
         hits=hits,
         incomplete=incomplete,
         more=[
