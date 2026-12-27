@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.369.0",
+    version: "0.371.0",
     date: "2026-12-27",
     summary: "Die Suche findet jetzt auch Tickets, Verträge, Rechnungen und vieles mehr.",
     sections: [
