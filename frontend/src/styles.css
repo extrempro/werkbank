@@ -29735,7 +29735,8 @@ button.net-tile:hover {
   gap: var(--abstand-2) var(--abstand-3);
 }
 
-.rack-head + .table-wrap {
+.rack-head + .table-wrap,
+.rack-head + .rack-fields {
   margin-top: var(--abstand-2);
 }
 

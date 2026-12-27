@@ -96,7 +96,10 @@ class Usage:
         if self.racks:
             places.append("Unter „Racks & Kabel“ wählst du die zuständige Abteilung.")
         if self.entries:
-            places.append("Am offenen Eintritt wählst du eine andere Stelle, oder du sagst ihn ab.")
+            places.append(
+                "Am offenen Eintritt wählst du eine andere Stelle; geht das nicht, etwa bei einer "
+                "Nachfolge, sagst du ihn ab."
+            )
         if self.issues:
             places.append("Ausgaben bleiben als Nachweis, die Stelle bleibt deshalb bestehen.")
         return " ".join([f"An dieser Stelle hängt noch: {self.blocker}.", *places])

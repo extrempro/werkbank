@@ -80,6 +80,7 @@ const entry: Entry = {
   issues: [],
   packages: null,
   account_hints: [],
+  account_inactive: false,
   mail: null,
   tasks: [
     { ...task, id: 1, kind: "konto", title: "Konto in Entra anlegen", area: "lizenz" },
@@ -125,6 +126,7 @@ const options: EntryOptions = {
     },
   ],
   positions: [{ ...summary.position!, id: 9, number: "ST-009", person_text: "Muster, Eva" }],
+  occupied: [{ ...summary.position!, id: 4, number: "ST-004", holder: "Udo Alt" }],
   departments: [{ id: 2, name: "Einkauf" }],
 };
 
@@ -458,8 +460,34 @@ describe("Eintritte: anlegen", () => {
         skip: ["karte"],
         position_id: 9,
         new_position: null,
+        leave_on: null,
         confirm_duplicate: false,
         ticket_number: null,
+      }),
+    );
+  });
+
+  it("legt eine Nachfolge an einer besetzten Stelle mit letztem Tag an", async () => {
+    const calls = stub();
+    await openForm();
+    type(/^Vorname/, "Eva");
+    type(/^Nachname/, "Neu");
+    type(/^Erster Tag/, SOON);
+    fireEvent.click(screen.getByRole("radio", { name: /Besetzte Stelle übernehmen/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /ST-004.*Udo Alt/ }));
+    submit();
+    expect(calls).toEqual([]);
+    expect(screen.getAllByText(/Wähl den letzten Tag der bisherigen Person/).length).toBeTruthy();
+    type(/^Letzter Tag von Udo Alt/, today());
+    expect(screen.getByText(/Keine Übergabezeit/)).toBeTruthy();
+    type(/^Letzter Tag von Udo Alt/, SOON);
+    expect(screen.getByText(/Übergabe vom/)).toBeTruthy();
+    submit();
+    await vi.waitFor(() =>
+      expect(calls[0]?.body).toMatchObject({
+        position_id: 4,
+        new_position: null,
+        leave_on: SOON,
       }),
     );
   });
@@ -555,6 +583,118 @@ describe("Vorlagen für Eintritte", () => {
       expect(calls).toEqual([
         { method: "DELETE", url: "/api/inventory/entry-templates/2", body: {} },
       ]),
+    );
+  });
+});
+
+describe("Eintritte: Nachfolge", () => {
+  const NEW = "aaaaaaaa-2222-3333-4444-555555555555";
+  const OLD = "dddddddd-2222-3333-4444-555555555555";
+  const succession = { replaces: "Udo Alt", replaces_oid: null, leave_on: SOON, taken_over: false };
+  const next: Entry = {
+    ...entry,
+    person_oid: NEW,
+    person_upn: "ina@example.com",
+    succession,
+    tasks: [
+      {
+        ...task,
+        id: 7,
+        kind: "wechsel",
+        title: "Stelle übergeben",
+        area: "bestand",
+        can_take_over: true,
+      },
+    ],
+  };
+  const position = {
+    id: 4,
+    number: "ST-004",
+    name: "Sachbearbeitung",
+    person: { oid: OLD, name: "Udo Alt", upn: "udo@example.com" },
+    hardware_list: [
+      { id: 1, name: "Notebook alt" },
+      { id: 2, name: "Notebook neu", owner: "Ina Beispiel", owner_oid: NEW },
+      { id: 3, name: "Notebook fremd", owner: "Toni", owner_oid: OLD.replace("d", "e") },
+    ],
+  };
+  const devices = {
+    id: 4,
+    number: "ST-004",
+    name: "Sachbearbeitung",
+    person_oid: OLD,
+    person_name: "Udo Alt",
+    devices: [
+      { id: 1, name: "Notebook alt", kind: "Notebook", inventory_no: null, return_number: "" },
+    ],
+    others: [],
+  };
+  const answers = {
+    "/api/inventory/entries": { entries: [{ ...summary, succession }] },
+    "/api/inventory/entries/5": next,
+    "/api/inventory/positions/4": position,
+    "/api/inventory/positions/4/devices": devices,
+  };
+
+  it("übergibt die Stelle erst, wenn über jedes Gerät entschieden ist", async () => {
+    const calls = stub(answers);
+    window.history.replaceState(null, "", "/bestand/eintritte?auswahl=5");
+    render(<StaffEntriesPage roles={["Bestand.Editor"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Stelle übergeben" }));
+    const dialog = await screen.findByRole("dialog", { name: "Stelle übergeben" });
+    const choice = await within(dialog).findByLabelText(/^Notebook alt/);
+    expect(
+      within(dialog).getByText(/Schon ausgegeben an Ina Beispiel: Notebook neu\./),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(/ist erst am/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Übergeben" }));
+    expect(calls).toEqual([]);
+    fireEvent.change(choice, { target: { value: "zurueck" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Übergeben" }));
+    await vi.waitFor(() =>
+      expect(calls).toEqual([
+        {
+          method: "POST",
+          url: "/api/inventory/entries/5/takeover",
+          body: {
+            person_oid: OLD,
+            holder: "Udo Alt",
+            devices: [{ hardware_id: 1, person_oid: OLD, action: "zurueck", position_id: null }],
+          },
+        },
+      ]),
+    );
+  });
+
+  it("zeigt in Liste und Blatt, wen die neue Person ablöst, und ändert den letzten Tag", async () => {
+    const calls = stub(answers);
+    window.history.replaceState(null, "", "/bestand/eintritte?auswahl=5");
+    render(<StaffEntriesPage roles={["Bestand.Editor"]} />);
+    expect((await screen.findAllByText(/Nachfolge für/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Udo Alt").length).toBeGreaterThan(0);
+    fireEvent.click(await screen.findByRole("button", { name: "Angaben ändern" }));
+    await screen.findByRole("dialog", { name: "Angaben ändern" });
+    expect(screen.queryByRole("group", { name: /^Stelle/ })).toBeNull();
+    type(/^Letzter Tag von Udo Alt/, today());
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await vi.waitFor(() => expect(calls[0]?.body).toMatchObject({ leave_on: today() }));
+  });
+
+  it("nennt Geräte, die ohne Konto der bisherigen Person mit der Stelle übergehen", async () => {
+    const calls = stub({
+      ...answers,
+      "/api/inventory/entries/5": { ...next, account_inactive: true },
+      "/api/inventory/positions/4": { ...position, person: null, person_text: "Udo Alt" },
+    });
+    window.history.replaceState(null, "", "/bestand/eintritte?auswahl=5");
+    render(<StaffEntriesPage roles={["Bestand.Editor"]} />);
+    expect(await screen.findByText(/in Entra deaktiviert oder gelöscht/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Stelle übergeben" }));
+    const dialog = await screen.findByRole("dialog", { name: "Stelle übergeben" });
+    expect(await within(dialog).findByText(/übernimmt sie: Notebook alt\./)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Übergeben" }));
+    await vi.waitFor(() =>
+      expect(calls[0]?.body).toEqual({ person_oid: null, holder: "Udo Alt", devices: [] }),
     );
   });
 });

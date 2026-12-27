@@ -41,6 +41,7 @@ from werkbank.modules.inventory.people import (
     graph_person_lookup,
 )
 from werkbank.modules.inventory.person_change import lock_changes
+from werkbank.modules.inventory.successions import by_account, owners
 from werkbank.modules.inventory.sync import (
     CASE_PERSON,
     OPEN_STATES,
@@ -175,7 +176,9 @@ def run_entra_sync(
     )
     extra = candidates(db)
     lending = {loan.person_oid for loan in _open_loans(db)}
-    everyone = sorted({oid for oid in placed if oid} | lending | set(extra))
+    # Nachfolge in der Übergabezeit: An der Stelle steht noch jemand anderes
+    extra.update(owners(db))
+    everyone = sorted({oid for oid in placed if oid} | lending | set(extra) | set(by_account(db)))
     oids = everyone[:PEOPLE_MAX]
     if len(everyone) > len(oids):
         logger.warning("Abgleich mit Entra prüft nur %d von %d Personen", len(oids), len(everyone))

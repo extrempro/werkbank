@@ -2,7 +2,8 @@ import { type Problem } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { Field } from "../../components/Field";
-import { UNITS_MAX, type Catalog, type ModelInput, type RackModel } from "./api";
+import type { Ref } from "../network/subnetsApi";
+import { UNITS_MAX, type Catalog, type ModelInput, type RackModel, type RackRole } from "./api";
 import { heText } from "./layout";
 import { heOf, TextField } from "./parts";
 import { portInput, portProblems, PortRows, portRows, type PortRow } from "./PortRows";
@@ -92,6 +93,165 @@ export function SizeFields({
         ]}
         onChange={(value) => onHalf(value === "halb")}
       />
+    </>
+  );
+}
+
+export interface RoleDraft {
+  /** gewählte Rolle, leer: keine */
+  id: string;
+  /** Name einer neuen Rolle; null: eine vorhandene wählen */
+  fresh: string | null;
+}
+
+/** Ohne vorhandene Rollen steht gleich das Feld für eine neue da. */
+export const roleDraft = (role: Ref | null, roles: readonly RackRole[]): RoleDraft => ({
+  id: String(role?.id ?? ""),
+  fresh: roles.length === 0 ? "" : null,
+});
+
+export function roleProblems(draft: RoleDraft, roles: readonly RackRole[]): Problem[] {
+  const name = draft.fresh?.trim();
+  const problem = (text: string) => [{ id: "neue-rolle", label: "Neue Rolle", text }];
+  if (name === undefined || (name === "" && roles.length === 0)) {
+    return [];
+  }
+  if (name === "") {
+    return problem("Gib der Rolle einen Namen oder wähl eine vorhandene.");
+  }
+  return sameRole(name, roles) ? problem("Diese Rolle gibt es schon.") : [];
+}
+
+export const roleInput = (draft: RoleDraft) => ({
+  role_id: draft.fresh === null && draft.id ? Number(draft.id) : null,
+  new_role: draft.fresh?.trim() || null,
+});
+
+const letters = (name: string) =>
+  name
+    .toLocaleLowerCase("de")
+    .replaceAll("ß", "ss")
+    .replace(/[^\p{L}\p{N}]/gu, "");
+/** Dieselbe Rolle; so vergleicht auch der Server */
+const sameRole = (name: string, roles: readonly RackRole[]) => {
+  const key = name.trim().toLocaleLowerCase("de").replaceAll("ß", "ss");
+  return roles.find((role) => role.name.toLocaleLowerCase("de").replaceAll("ß", "ss") === key);
+};
+/** Gleich bis auf Leerzeichen, Striche und Groß- und Kleinschreibung */
+const similarRole = (name: string, roles: readonly RackRole[]) =>
+  letters(name) ? roles.find((role) => letters(role.name) === letters(name)) : undefined;
+
+/** Name einer neuen Rolle, mit Hinweis auf eine, die schon fast so heißt */
+export function RoleNameField({
+  label,
+  value,
+  roles,
+  problems,
+  required = false,
+  hint,
+  onChange,
+  onTake,
+}: {
+  label: string;
+  value: string;
+  roles: readonly RackRole[];
+  problems: Problem[];
+  required?: boolean;
+  hint?: string;
+  onChange: (value: string) => void;
+  /** die vorhandene Rolle nehmen */
+  onTake?: (role: RackRole) => void;
+}) {
+  const similar = similarRole(value, roles);
+  return (
+    <>
+      <TextField
+        label={label}
+        id="neue-rolle"
+        required={required}
+        wide
+        max={80}
+        hint={hint}
+        value={value}
+        onChange={onChange}
+        problems={problems}
+      />
+      {similar && (
+        <div className="hint-box hint-warn field-wide" role="status">
+          <p>Es gibt schon die Rolle „{similar.name}“.</p>
+          {onTake && (
+            <button
+              type="button"
+              className="button button-secondary button-dense"
+              onClick={() => onTake(similar)}
+            >
+              „{similar.name}“ nehmen
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Rolle wählen oder gleich mit dem Gerät anlegen */
+export function RoleField({
+  value,
+  catalog,
+  problems,
+  onChange,
+}: {
+  value: RoleDraft;
+  catalog: Catalog;
+  problems: Problem[];
+  onChange: (value: RoleDraft) => void;
+}) {
+  const { roles, can_create_roles: canCreate } = catalog;
+  if (roles.length === 0 && !canCreate) {
+    return null;
+  }
+  const some = roles.length > 0;
+  return (
+    <>
+      {some && canCreate && (
+        <FixedChoice<"wahl" | "neu">
+          label="Rolle"
+          wide
+          hint="Welche Aufgabe das Gerät hat, z. B. Core-Switch. Alle Bereiche nutzen dieselbe Liste."
+          value={value.fresh === null ? "wahl" : "neu"}
+          options={[
+            { value: "wahl", label: "vorhandene Rolle" },
+            { value: "neu", label: "neue Rolle" },
+          ]}
+          onChange={(next) => onChange({ ...value, fresh: next === "neu" ? "" : null })}
+        />
+      )}
+      {value.fresh === null ? (
+        <ListChoice
+          label={canCreate ? "Welche Rolle? (freiwillig)" : "Rolle (freiwillig)"}
+          none="keine Rolle"
+          unit="Rollen"
+          placeholder="Name der Rolle …"
+          options={roles.map((role) => ({ id: role.id, label: role.name }))}
+          value={value.id}
+          onChange={(id) => onChange({ id, fresh: null })}
+        />
+      ) : (
+        <RoleNameField
+          label={some ? "Neue Rolle" : "Rolle (freiwillig)"}
+          required={some}
+          hint={
+            some
+              ? undefined
+              : "Welche Aufgabe das Gerät hat, z. B. Core-Switch. Alle Bereiche nutzen dieselbe Liste."
+          }
+          value={value.fresh}
+          roles={roles}
+          problems={problems}
+          onChange={(fresh) => onChange({ ...value, fresh })}
+          onTake={(role) => onChange({ id: String(role.id), fresh: null })}
+        />
+      )}
     </>
   );
 }

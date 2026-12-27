@@ -30,11 +30,13 @@ from werkbank.modules.racks.common import (
     lock_racks,
     maintainer,
     rack_access,
+    refs,
     request_ip,
 )
 from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_models
 from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, model_summary
+from werkbank.modules.racks.roles import RoleOut, may_create_roles, may_rename_roles, roles_out
 
 router = APIRouter(prefix="/api/racks")
 Admin = Annotated[CurrentUser, Depends(require_roles(Role.RACKS_ADMIN))]
@@ -91,6 +93,11 @@ class CatalogOut(BaseModel):
     fields: list[FieldOut]
     kinds: list[KindOut]
     inventory_models: list[Ref]
+    # Rollen der Geräte, eine Liste für alle Bereiche
+    roles: list[RoleOut]
+    can_create_roles: bool
+    # Bereiche zur Wahl beim Anlegen einer Rolle; leer, wenn sie keinem gehören soll
+    role_areas: list[Ref]
     can_create: bool
     can_manage: bool
 
@@ -151,7 +158,10 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
             for row in fields_for(db)
         ],
         kinds=[KindOut(key=key, name=name) for key, name in KINDS.items()],
-        inventory_models=[Ref(id=key, name=name) for key, name in names.items()],
+        inventory_models=refs(names),
+        roles=roles_out(db, user, access),
+        can_create_roles=may_create_roles(user, access),
+        role_areas=refs({} if may_rename_roles(user, access) else access.choices()),
         can_create=access.any,
         can_manage=access.admin,
     )

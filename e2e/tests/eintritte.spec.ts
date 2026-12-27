@@ -240,3 +240,88 @@ test("Software in die Vorlage aufnehmen, die Aufgabe wartet auf das Konto", asyn
     headers,
   });
 });
+
+test("Nachfolge an einer besetzten Stelle: anlegen, Übergabe, absagen", async ({
+  page,
+}) => {
+  await loginAs(page, EDITOR, "Bernd Bestand");
+  const last = unique("Nachfolge");
+  const title = `Einkauf ${last}`;
+  const created = await page.request.post("/api/inventory/positions", {
+    headers: { Origin: ORIGIN },
+    data: {
+      name: title,
+      department_id: null,
+      staff_group: "",
+      person: null,
+      person_text: `Udo ${last}`,
+      note: "",
+    },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const position = (await created.json()).id;
+
+  await page.goto("/bestand/eintritte?neu=1");
+  const form = page.getByRole("dialog", { name: "Eintritt anlegen" });
+  await form.getByLabel(/^Vorname/).fill("Ina");
+  await form.getByLabel(/^Nachname/).fill(last);
+  await form.getByLabel(/^Erster Tag/).fill(dayFromNow(40));
+  await form.getByRole("radio", { name: /Besetzte Stelle/ }).check();
+  // Bis vier Stellen sind es Karten, darüber ein Suchfeld
+  const card = form.getByRole("radio", { name: new RegExp(title) });
+  const search = form.getByRole("combobox", { name: /^Besetzte Stelle/ });
+  await expect(card.or(search)).toBeVisible();
+  if ((await card.count()) > 0) {
+    await card.check();
+  } else {
+    await search.fill(title);
+    await page.getByRole("option", { name: new RegExp(title) }).click();
+  }
+  await form.getByLabel(/^Letzter Tag von Udo/).fill(dayFromNow(60));
+  await expect(form.getByText(/Übergabe vom/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Anlegen" }).click();
+  const sheet = page.getByRole("dialog", { name: `Eintritt: Ina ${last}` });
+  await expect(sheet.getByText(/^Nachfolge für/)).toContainText(`Udo ${last}`);
+  await expect(
+    sheet.getByText("Stelle übergeben", { exact: true }),
+  ).toBeVisible();
+  const id = Number(new URL(page.url()).searchParams.get("auswahl"));
+
+  await page.goto(`/bestand/stellen/${position}`);
+  await expect(page.getByText(`Ina ${last}`).first()).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Eintritt öffnen" }),
+  ).toBeVisible();
+  await expect(page.getByText(`Udo ${last}`).first()).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Die Tests haben keine Verbindung zu Entra: Nur die Anzeige tut so, als sei das Konto bestätigt
+  const url = `**/api/inventory/entries/${id}`;
+  await page.route(url, async (route) => {
+    const answer = await route.fetch();
+    const entry = await answer.json();
+    entry.tasks = entry.tasks.map((task: { kind: string }) =>
+      task.kind === "wechsel"
+        ? { ...task, waiting: false, can_take_over: true }
+        : task,
+    );
+    await route.fulfill({ json: entry });
+  });
+  await page.goto(`/bestand/eintritte?auswahl=${id}`);
+  await sheet.getByRole("button", { name: "Stelle übergeben" }).click();
+  const change = page.getByRole("dialog", { name: "Stelle übergeben" });
+  await expect(change.getByText(/steht danach an der Stelle/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  // Der Server prüft selbst, ob das Konto bestätigt ist
+  await change.getByRole("button", { name: "Übergeben" }).click();
+  await expect(change.getByRole("alert").first()).toContainText("Konto");
+  await change.getByRole("button", { name: "Abbrechen" }).click();
+  await page.unroute(url);
+
+  await sheet.getByRole("button", { name: "Eintritt absagen" }).click();
+  await confirmDialog(page, "Absagen", true);
+  await expect(sheet.getByText("Abgesagt").first()).toBeVisible();
+  const after = await page.request.get(`/api/inventory/positions/${position}`);
+  expect((await after.json()).person_text).toBe(`Udo ${last}`);
+});

@@ -176,6 +176,10 @@ class RackDevice(Base):
     kind: Mapped[str] = mapped_column(String(20), index=True)
     # Bezeichnung des Modells; bei verknüpften Geräten steht zusätzlich das aus dem Bestand
     model: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Aufgabe des Geräts aus den Stammdaten des IT-Bestands (roles.py)
+    role_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_rack_roles.id", ondelete="RESTRICT"), index=True
+    )
     # In halben Höheneinheiten, z. B. 1,5
     units: Mapped[float] = mapped_column(Half, default=1, server_default="1")
     half_depth: Mapped[bool] = mapped_column(

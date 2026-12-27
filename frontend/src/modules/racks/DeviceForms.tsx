@@ -20,7 +20,15 @@ import {
   type Port,
   type PortGroup,
 } from "./api";
-import { HEIGHT_ERROR, KindField, SizeFields } from "./ModelFields";
+import {
+  HEIGHT_ERROR,
+  KindField,
+  roleDraft,
+  RoleField,
+  roleInput,
+  roleProblems,
+  SizeFields,
+} from "./ModelFields";
 import { MountFields, mountInput, mountProblems, useFreeUnits, type Mount } from "./MountFields";
 import {
   countOf,
@@ -138,6 +146,7 @@ export function DeviceForm({
   const [name, setName] = useState(device.name);
   const [kind, setKind] = useState(device.kind);
   const [model, setModel] = useState(device.model);
+  const [role, setRole] = useState(() => roleDraft(device.role, catalog.roles));
   const [units, setUnits] = useState(heText(device.units));
   const [half, setHalf] = useState(device.half_depth);
   const [hardware, setHardware] = useState<HardwareItem | null>(
@@ -152,6 +161,7 @@ export function DeviceForm({
     name,
     kind,
     model,
+    JSON.stringify(role),
     units,
     half,
     hardware?.id ?? "",
@@ -167,7 +177,7 @@ export function DeviceForm({
     if (height === undefined) {
       found.push({ id: "modell-hoehe", label: "Höhe", text: HEIGHT_ERROR });
     }
-    found.push(...ownerProblems(owner, racks));
+    found.push(...roleProblems(role, catalog.roles), ...ownerProblems(owner, racks));
     state.save(found, () =>
       updateDevice(device.id, {
         name: name.trim(),
@@ -176,6 +186,7 @@ export function DeviceForm({
         units: height ?? 0,
         half_depth: half,
         hardware_id: hardware?.id ?? null,
+        ...roleInput(role),
         serial: hardware ? "" : serial.trim(),
         ...ownerInput(owner),
       }),
@@ -220,6 +231,7 @@ export function DeviceForm({
           onHalf={setHalf}
         />
       </div>
+      <RoleField value={role} catalog={catalog} problems={state.problems} onChange={setRole} />
       <div className="field-wide">
         <ComboField<HardwareItem>
           label="Gerät im IT-Bestand (freiwillig)"

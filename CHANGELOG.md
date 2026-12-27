@@ -8,6 +8,25 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Racks, Raumansicht mit Kabeln:** „Darstellung: Kabel“ auf der Seite eines Raums zeigt die Racks nebeneinander mit allen Kabeln (`GET /api/racks/raum/{id}/kabel`, `racks/cable_view.py`, `CableView.tsx`, `cableLayout.ts`). Anschluss, Kabel oder Gerät wählen hebt den Weg hervor; führt er in einen anderen Raum, steht hinter einem Trenner das Rack dort.
 
+## [0.374.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Rolle für Rack-Geräte:** freiwillige Angabe wie „Core-Switch“, eine Liste für alle Bereiche (`inventory_rack_roles`, `rack_devices.role_id`, Migration 0186). Wer einen Bereich pflegt, legt Rollen unter „Rack-Modelle“ (`/api/racks/rollen`) oder am Gerät an und löscht eigene, unbenutzte; umbenennen mit `Racks.Admin` oder `Bestand.Editor`, auch in den Stammdaten (`/api/inventory/rack-roles`). Am Gerät, in Liste, Mehrfachbearbeitung, Verlauf, globaler Suche, Excel-Export sowie Import und Export; aus NetBox, wenn es die Rolle schon gibt.
+
+## [0.373.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Nachfolge mit Übergabezeit** (Migration 0185, `modules/inventory/successions.py`): Eintritt an einer besetzten Stelle mit letztem Tag der bisherigen Person, Aufgabe „Stelle übergeben“ (`POST /api/inventory/entries/{id}/takeover`) mit Entscheidung je Gerät.
+- Geräte, die die neue Person vor der Übergabe bekommt, tragen ihren Vermerk (`owner_oid`, `owner_name`); Austritt und Rückgabe holen sie nur bei ihr zurück.
+- Lizenzplanung zählt eine Stelle mit Übergabezeit doppelt (`handovers`), der Abgleich mit der Personalliste legt für die neue Person keine zweite Stelle an.
+
+### Geändert
+
+- Ausgabe: Steht die Person beim Übergeben nicht mehr an der Stelle, lehnt der Server ab (409). Bisher gingen die Geräte still an die Person, die jetzt dort steht.
+- Ausgabe anlegen, übergeben und per Link bestätigen laufen in derselben Reihe wie Personenwechsel.
+
 ## [0.372.0] – 2026-12-27
 
 ### Geändert
