@@ -508,7 +508,7 @@ describe("Räume am Weg", () => {
   it("nennt jeden anderen Raum einmal, den nächsten zuerst", () => {
     const far = { ...closet, id: 7 };
     const list = [stop(71, 7, "SW-3", far), ...stops.slice().reverse()];
-    expect(otherRooms(list, 11, 5)).toEqual([6, 7]);
-    expect(otherRooms(stops.slice(0, 2), 11, 5)).toEqual([]);
+    expect(otherRooms(list, 11, [5])).toEqual([6, 7]);
+    expect(otherRooms(stops.slice(0, 2), 11, [5])).toEqual([]);
   });
 });

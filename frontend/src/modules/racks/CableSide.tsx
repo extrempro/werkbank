@@ -6,31 +6,35 @@ import {
   type FROM_LOCATIONS,
   type Mounted,
   type RoomData,
-  type Wiring,
+  type WiredPort,
 } from "./api";
-import type { Plan, Wire } from "./cableLayout";
+import type { Wire } from "./cableLayout";
+import type { ShownRoom } from "./cableRooms";
 import { artOf } from "./CablePlan";
 import type { Choice } from "./CableStage";
 import type { Targets } from "./cableTargets";
 import { heText, unitText } from "./layout";
-import { portTitle, roomLabel } from "./parts";
+import { portTitle, racks as rackCount, roomLabel } from "./parts";
 import { WayPanel } from "./WayPanel";
+
+/** Gerät und Anschluss, nach der Nummer des Anschlusses */
+export type PortNames = ReadonlyMap<number, { device: string; port: string }>;
 
 /** Belegte Anschlüsse eines Geräts als Liste: derselbe Weg ohne Zeichnung, auch per Tastatur */
 function DevicePorts({
   device,
-  wiring,
+  ports,
   wires,
-  plan,
+  names,
   onPort,
 }: {
   device: number;
-  wiring: Wiring;
+  ports: readonly WiredPort[];
   wires: readonly Wire[];
-  plan: Plan;
+  names: PortNames;
   onPort: (port: number) => void;
 }) {
-  const own = wiring.ports.filter((port) => port.device_id === device);
+  const own = ports.filter((port) => port.device_id === device);
   const used = own.flatMap((port) => {
     const here = wires.filter((wire) => wire.a === port.id || wire.b === port.id);
     return here.length > 0 ? [{ port, here }] : [];
@@ -51,11 +55,11 @@ function DevicePorts({
             >
               <strong>{portTitle("", port.name)}</strong>
               {here.map((wire) => {
-                const other = plan.ports.get(wire.a === port.id ? wire.b : wire.a);
+                const other = names.get(wire.a === port.id ? wire.b : wire.a);
                 return (
                   <span key={wire.key} className="small">
                     {other
-                      ? portTitle(other.device.name, other.port.name)
+                      ? portTitle(other.device, other.port)
                       : `${wire.name} nach ${wire.room?.name ?? "unbekannt"}`}
                   </span>
                 );
@@ -68,17 +72,32 @@ function DevicePorts({
   );
 }
 
-/** Ohne Auswahl: der Raum mit seinen Racks und wie voll sie sind */
-function RoomFacts({ data, wires }: { data: RoomData; wires: number }) {
-  const { room, racks } = data;
+/** Ohne Auswahl: die Räume mit ihren Racks und wie voll sie sind */
+function RoomFacts({ rooms, wires }: { rooms: readonly ShownRoom[]; wires: number }) {
+  const count = rooms.reduce((sum, { data }) => sum + data.racks.length, 0);
+  const [first] = rooms;
   return (
     <>
-      <h2>{roomLabel(room)}</h2>
+      <h2>{rooms.length === 1 && first ? roomLabel(first.data.room) : `${rooms.length} Räume`}</h2>
       <p className="small">
-        {racks.length} {racks.length === 1 ? "Rack" : "Racks"}, {wires} Kabel und Strecken
+        {rackCount(count)}, {wires} Kabel und Strecken
       </p>
       <p>Wähl ein Gerät, einen Anschluss oder ein Kabel, dann leuchtet nur dieser Weg.</p>
-      <h3>Racks</h3>
+      {rooms.map(({ data }) => (
+        <RackFacts
+          key={data.room.id}
+          title={rooms.length === 1 ? "Racks" : roomLabel(data.room)}
+          racks={data.racks}
+        />
+      ))}
+    </>
+  );
+}
+
+function RackFacts({ title, racks }: { title: string; racks: RoomData["racks"] }) {
+  return (
+    <>
+      <h3>{title}</h3>
       <ul className="cable-racks">
         {racks.map(({ rack }) => (
           <li key={rack.id}>
@@ -113,29 +132,30 @@ function spoken(targets: Targets | null, choice: Choice, device: string | undefi
 
 /** Neben der Zeichnung (am Handy darunter): der Raum, ein Gerät mit seinen Anschlüssen oder ein Weg. */
 export function CableSide({
-  data,
-  wiring,
+  rooms,
   wires,
-  plan,
+  names,
   targets,
   choice,
   device,
   round,
   from,
+  solid,
   onChoose,
   onChanged,
 }: {
-  data: RoomData;
-  wiring: Wiring;
-  /** Kabel des Raums */
+  /** ganz gezeigte Räume, der eigene zuerst */
+  rooms: readonly ShownRoom[];
+  /** Kabel dieser Räume */
   wires: readonly Wire[];
-  plan: Plan;
+  names: PortNames;
   targets: Targets | null;
   choice: Choice;
   /** gewähltes Gerät, auch wenn nur ein Anschluss gewählt ist */
   device: Mounted | undefined;
   round: number;
   from?: typeof FROM_LOCATIONS;
+  solid: boolean;
   onChoose: (choice: Choice) => void;
   onChanged: (message: string) => void;
 }) {
@@ -145,7 +165,12 @@ export function CableSide({
   useEffect(() => {
     box.current?.scrollTo?.({ top: 0 });
   }, [port, device?.id]);
-  const rack = data.racks.find(({ devices }) => devices.some(({ id }) => id === device?.id))?.rack;
+  const here = rooms.find(({ data }) =>
+    data.racks.some(({ devices }) => devices.some(({ id }) => id === device?.id)),
+  );
+  const rack = here?.data.racks.find(({ devices }) =>
+    devices.some(({ id }) => id === device?.id),
+  )?.rack;
   return (
     <div ref={box} className="cable-side">
       <p className="visually-hidden" role="status">
@@ -165,15 +190,15 @@ export function CableSide({
           Auswahl aufheben
         </button>
       ) : (
-        <RoomFacts data={data} wires={wires.length} />
+        <RoomFacts rooms={rooms} wires={wires.length} />
       )}
-      {device && rack && (
+      {device && here && rack && (
         <>
           <h2 className="dns-wrap">{device.name}</h2>
           <p className="small">
             {[device.kind_text, device.model].filter(Boolean).join(" · ")}
             <br />
-            {roomLabel(data.room)}, {rack.name}, {unitText(device.unit, device.units)}
+            {roomLabel(here.data.room)}, {rack.name}, {unitText(device.unit, device.units)}
           </p>
           <Link to={devicePath(device.id)} className="button button-secondary">
             Gerät öffnen
@@ -188,7 +213,7 @@ export function CableSide({
           quiet
           stopPath={(stop) =>
             stop.room
-              ? roomPath(stop.room.id, { from, cables: { port: stop.port_id } })
+              ? roomPath(stop.room.id, { from, solid, cables: { port: stop.port_id } })
               : devicePath(stop.device_id, stop.port_id)
           }
           closeText={device && `Alle Wege von ${device.name}`}
@@ -196,12 +221,12 @@ export function CableSide({
           onChanged={onChanged}
         />
       )}
-      {port === null && device && (
+      {port === null && device && here && (
         <DevicePorts
           device={device.id}
-          wiring={wiring}
+          ports={here.wiring.ports}
           wires={wires}
-          plan={plan}
+          names={names}
           onPort={(id) => {
             onChoose({ device: device.id, port: id });
             box.current?.parentElement

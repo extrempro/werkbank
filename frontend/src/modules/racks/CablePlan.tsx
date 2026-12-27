@@ -12,6 +12,7 @@ import {
   type Wire,
 } from "./cableLayout";
 import { bodyOf, faceShapes } from "./deviceFace";
+import type { TechRoom } from "./api";
 import { roomLabel } from "./parts";
 
 /** Arten mit eigener Farbe; alle eigenen Arten teilen sich eine */
@@ -363,7 +364,7 @@ export function BrightWires({
   );
 }
 
-/** Blaues Schild mit Pfeil; mit `room` führt ein Klick in den Raum */
+/** Schild; mit `room` ist es blau, trägt einen Pfeil und führt in den Raum */
 function Sign({
   room,
   text,
@@ -371,7 +372,9 @@ function Sign({
   y,
   size,
   width,
+  arrow: leads = true,
 }: {
+  arrow?: boolean;
   room: number | null;
   text: string;
   x: number;
@@ -381,14 +384,16 @@ function Sign({
   width: number;
 }) {
   const height = Math.max(27, size * 1.25);
-  const arrow = size * 0.36;
+  const arrow = leads ? size * 0.36 : 0;
   return (
     <g className="cable-sign" data-raum={room ?? undefined}>
       <rect x={x} y={y - height / 2} width={width} height={height} rx={4.6} />
-      <path
-        d={`M${x + 8} ${y}h${arrow * 2.2}m${-arrow} ${-arrow}l${arrow} ${arrow}l${-arrow} ${arrow}`}
-      />
-      <text x={x + 14 + arrow * 2.2} y={y} fontSize={size}>
+      {leads && (
+        <path
+          d={`M${x + 8} ${y}h${arrow * 2.2}m${-arrow} ${-arrow}l${arrow} ${arrow}l${-arrow} ${arrow}`}
+        />
+      )}
+      <text x={x + (leads ? 14 : 10) + arrow * 2.2} y={y} fontSize={size}>
         {text}
       </text>
     </g>
@@ -399,8 +404,21 @@ function Sign({
 export function Rooms({ plan, scale }: { plan: Plan; scale: number }) {
   const exitSize = Math.max(13, Math.min(10 / scale, 24));
   const size = Math.max(13, Math.min(10 / scale, 32));
+  const wide = (room: TechRoom, arrow: boolean) =>
+    Math.min(30, roomLabel(room).length) * size * 0.58 + (arrow ? size : 0) + 24;
   return (
     <g>
+      {plan.first && (
+        <Sign
+          room={null}
+          arrow={false}
+          text={cut(roomLabel(plan.first), 30)}
+          x={6}
+          y={20}
+          size={size}
+          width={wide(plan.first, false)}
+        />
+      )}
       {plan.exits.map((exit) => (
         <Sign
           key={exit.id ?? 0}
@@ -412,7 +430,7 @@ export function Rooms({ plan, scale }: { plan: Plan; scale: number }) {
           width={170}
         />
       ))}
-      {plan.dividers.map(({ room, x, y, below, length }) => (
+      {plan.dividers.map(({ room, x, y, below, length, whole }) => (
         <g key={room.id} className="cable-divider">
           <line
             x1={below ? x : x + 14}
@@ -421,12 +439,13 @@ export function Rooms({ plan, scale }: { plan: Plan; scale: number }) {
             y2={below ? y + 6 : length}
           />
           <Sign
-            room={room.id}
+            room={whole ? null : room.id}
+            arrow={!whole}
             text={cut(roomLabel(room), 30)}
             x={below ? x + 6 : x + 24}
             y={below ? y + 32 : 20}
             size={size}
-            width={Math.min(30, roomLabel(room).length) * size * 0.58 + size + 24}
+            width={wide(room, !whole)}
           />
         </g>
       ))}

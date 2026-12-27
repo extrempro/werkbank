@@ -106,7 +106,10 @@ export function RoomPage({ id }: { id: number }) {
   const selected = useSearchParam("auswahl");
   const device = Number(useSearchParam("geraet")) || null;
   const focusRack = Number(useSearchParam("rack")) || null;
-  const cables = useSearchParam("ansicht") === "kabel";
+  const asked = useSearchParam("ansicht");
+  const display = asked === "kabel" || asked === "3d" ? asked : "racks";
+  const cables = display !== "racks";
+  const others = useSearchParam("raeume");
   const port = Number(useSearchParam("anschluss")) || null;
   const from = useSearchParam("von") === FROM_LOCATIONS ? FROM_LOCATIONS : undefined;
   const view = useRef<HTMLDivElement>(null);
@@ -270,27 +273,32 @@ export function RoomPage({ id }: { id: number }) {
       ) : (
         <>
           <div className="rack-tools">
-            <Segmented<"racks" | "kabel">
+            <Segmented<"racks" | "kabel" | "3d">
               label="Darstellung"
-              value={cables ? "kabel" : "racks"}
+              value={display}
               options={[
                 { value: "racks", label: "Racks" },
                 { value: "kabel", label: "Kabel" },
+                { value: "3d", label: "3D" },
               ]}
               onChange={(value) =>
-                replaceParams({ ansicht: value === "kabel" ? value : "", anschluss: "" })
+                replaceParams(
+                  value === "racks" ? { ansicht: "", anschluss: "" } : { ansicht: value },
+                )
               }
             />
-            <Segmented<Side>
-              label="Ansicht"
-              info={<InfoTip term="racks.he" />}
-              value={side}
-              options={[
-                { value: "vorn", label: "von vorn" },
-                { value: "hinten", label: "von hinten" },
-              ]}
-              onChange={setPicked}
-            />
+            {display !== "3d" && (
+              <Segmented<Side>
+                label="Ansicht"
+                info={<InfoTip term="racks.he" />}
+                value={side}
+                options={[
+                  { value: "vorn", label: "von vorn" },
+                  { value: "hinten", label: "von hinten" },
+                ]}
+                onChange={setPicked}
+              />
+            )}
             {hasPhotos && !cables && (
               <Segmented<Look>
                 label="Geräte"
@@ -320,6 +328,8 @@ export function RoomPage({ id }: { id: number }) {
               key={id}
               data={data}
               side={side}
+              solid={display === "3d"}
+              others={others}
               choice={{ device, port }}
               round={round}
               from={from}
@@ -330,6 +340,8 @@ export function RoomPage({ id }: { id: number }) {
                   rack: "",
                 })
               }
+              onRooms={(rooms) => replaceParams({ raeume: rooms.join(",") })}
+              onFlat={() => replaceParams({ ansicht: "kabel" })}
               onChanged={(text) => {
                 setMessage({ kind: "status", text });
                 reload();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { errorText } from "../../api";
 import { Field } from "../../components/Field";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
@@ -15,13 +15,41 @@ import {
   type WayStop,
   type Wiring,
 } from "./api";
-import { croppedTo, planOf, traceOf, wiresOf, type Section } from "./cableLayout";
+import { croppedTo, planOf, traceOf, type Section, type Trace, type Wire } from "./cableLayout";
 import { artOf } from "./CablePlan";
 import { CableSide } from "./CableSide";
+import {
+  fitting,
+  MOST_RACKS_3D,
+  mergedWires,
+  roomsFrom,
+  sectionOf,
+  useExtraRooms,
+  wiresIn,
+  type ShownRoom,
+} from "./cableRooms";
 import { CableStage, type Choice } from "./CableStage";
+import { RoomChoice } from "./RoomChoice";
+import { roomLabel } from "./parts";
+import { SceneLost } from "./scene/SceneLost";
+import type { SceneProps } from "./scene/SceneStage";
 import { useTargets, type Targets } from "./cableTargets";
 
 const NONE: Choice = { device: null, port: null };
+
+function SceneMissing({ onFlat }: SceneProps) {
+  return (
+    <SceneLost onFlat={onFlat}>
+      Die 3D-Ansicht konnte nicht geladen werden. Lade die Seite neu und versuch es noch einmal.
+    </SceneLost>
+  );
+}
+
+// three.js ist groß und wird erst geladen, wenn jemand 3D öffnet
+const SceneStage = lazy(() =>
+  import("./scene/SceneStage").catch(() => ({ default: SceneMissing })),
+);
+
 function useWiring(room: number, round: number) {
   const [wiring, setWiring] = useState<Wiring | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -97,79 +125,244 @@ function useFullScreen() {
 const portIn = (stops: readonly WayStop[], room: number) =>
   stops.find((stop) => stop.room?.id === room)?.port_id;
 
-/** Was gezeichnet wird: Kabel, Lage und der gewählte Weg, jeweils nur bei Änderung neu */
-function useDrawing(
-  data: RoomData,
-  wiring: Wiring | null,
+/** Was zu sehen ist: Räume, Kabel und der gewählte Weg, jeweils nur bei Änderung neu */
+function useShown(rooms: readonly ShownRoom[], targets: Targets | null, choice: Choice) {
+  const own = useMemo(() => wiresIn(rooms), [rooms]);
+  // Eine Strecke steht in beiden Räumen; einmal zeichnen genügt
+  const all = useMemo(() => mergedWires([own, targets?.wires ?? []]), [own, targets]);
+  const sections = useMemo(
+    () => [...rooms.map(sectionOf), ...(targets?.sections ?? [])],
+    [rooms, targets],
+  );
+  const exits = useMemo(() => {
+    // Steht das Ziel daneben, braucht es keine Schilder zu anderen Räumen
+    if (targets && targets.sections.length > 0 && !targets.incomplete) {
+      return [];
+    }
+    const ports = new Set(sections.flatMap((section) => section.ports.map((port) => port.id)));
+    return own.filter((wire) => !ports.has(wire.a) || !ports.has(wire.b));
+  }, [own, sections, targets]);
+  const names = useMemo(() => {
+    const devices = new Map(
+      sections.flatMap(({ racks }) =>
+        racks.flatMap((view) => view.devices.map((device) => [device.id, device.name] as const)),
+      ),
+    );
+    return new Map(
+      sections.flatMap(({ ports }) =>
+        ports.map((port) => {
+          const device = devices.get(port.device_id) ?? "";
+          return [port.id, { device, port: port.name }] as const;
+        }),
+      ),
+    );
+  }, [sections]);
+  const trace = useMemo(() => {
+    if (choice.port !== null) {
+      return traceOf(all, [choice.port]);
+    }
+    const starts = rooms.flatMap(({ wiring }) =>
+      wiring.ports.filter((port) => port.device_id === choice.device).map((port) => port.id),
+    );
+    return choice.device === null ? null : traceOf(all, starts);
+  }, [choice.port, choice.device, rooms, all]);
+  return { own, all, sections, exits, names, trace };
+}
+
+/** Lage der flachen Zeichnung; am Handy untereinander und mit Ziel nur die Racks am Weg */
+function useFlatPlan(
+  sections: readonly Section[],
+  exits: readonly Wire[],
   targets: Targets | null,
   side: Side,
-  choice: Choice,
 ) {
   const phone = useMediaQuery(PHONE_QUERY);
-  const own = useMemo(() => (wiring ? wiresOf(wiring) : []), [wiring]);
-  const all = useMemo(() => {
-    const known = new Set(own.map((wire) => wire.key));
-    // Eine Strecke steht in beiden Räumen; einmal zeichnen genügt
-    const extra = (targets?.wires ?? []).filter(
-      (wire) => !known.has(wire.key) && known.add(wire.key),
-    );
-    return [...own, ...extra];
-  }, [own, targets]);
-  const plan = useMemo(() => {
-    const ports = wiring?.ports ?? [];
-    const here: Section = { room: data.room, racks: data.racks, ports };
+  return useMemo(() => {
     const stops = targets?.way.stops ?? [];
-    const far = targets?.sections ?? [];
     const onWay = new Set(stops.map((stop) => stop.device_id));
-    const sections =
-      phone && far.length > 0
-        ? [here, ...far].map((section) => croppedTo(section, onWay))
-        : [here, ...far];
-    const known = new Set(ports.map((port) => port.id));
+    const whole = sections.filter((section) => !section.part);
+    const crop = phone && whole.length === 1 && sections.length > 1;
+    const drawn = crop ? sections.map((section) => croppedTo(section, onWay)) : sections;
+    const known = new Set(whole.flatMap(({ ports }) => ports.map((port) => port.id)));
     const leaving = stops.filter((stop) => known.has(stop.port_id)).at(-1);
-    const column = (sections[0]?.racks ?? []).findIndex((view) =>
-      view.devices.some((device) => device.id === leaving?.device_id),
+    // Das Ziel steht unter dem Rack, von dem der Weg kommt
+    const column = Math.max(
+      0,
+      ...drawn.map(({ part, racks }) =>
+        part
+          ? 0
+          : racks.findIndex((view) =>
+              view.devices.some((device) => device.id === leaving?.device_id),
+            ),
+      ),
     );
-    // Steht das Ziel daneben, braucht es keine Schilder zu anderen Räumen
-    const exits = far.length > 0 && !targets?.incomplete ? [] : own;
-    return planOf(sections, exits, side, phone, Math.max(0, column));
-  }, [data, wiring, own, targets, side, phone]);
-  const trace = useMemo(() => {
-    const starts =
-      choice.port !== null
-        ? [choice.port]
-        : (wiring?.ports ?? [])
-            .filter((port) => port.device_id === choice.device)
-            .map((port) => port.id);
-    return choice.port === null && choice.device === null ? null : traceOf(all, starts);
-  }, [choice.port, choice.device, wiring, all]);
-  return { own, all, plan, trace };
+    return planOf(drawn, exits, side, phone, column);
+  }, [sections, exits, targets, side, phone]);
+}
+
+/** Flache Zeichnung; eigene Komponente, damit 3D ihre Lage nicht umsonst berechnet */
+function FlatStage({
+  sections,
+  exits,
+  targets,
+  side,
+  ...rest
+}: {
+  sections: readonly Section[];
+  exits: readonly Wire[];
+  targets: Targets | null;
+  side: Side;
+  wires: readonly Wire[];
+  trace: Trace | null;
+  choice: Choice;
+  full: boolean;
+  onFull: () => void;
+  onChoose: (choice: Choice) => void;
+  onRoom: (room: number) => void;
+}) {
+  return <CableStage plan={useFlatPlan(sections, exits, targets, side)} {...rest} />;
+}
+
+/** Gerät wählen, Räume wählen, Kabelarten ein- und ausblenden */
+function CableTools({
+  rooms,
+  value,
+  chosen,
+  arts,
+  off,
+  onDevice,
+  onOff,
+  onRooms,
+}: {
+  rooms: readonly ShownRoom[];
+  /** Nummern der weiteren Räume */
+  value: readonly number[];
+  chosen: number | undefined;
+  arts: readonly string[];
+  off: readonly string[];
+  onDevice: (device: number | null) => void;
+  onOff: (off: string[]) => void;
+  onRooms: (rooms: number[]) => void;
+}) {
+  const [first] = rooms;
+  return (
+    <div className="cable-tools">
+      <Field label="Gerät">
+        {(control) => (
+          <select
+            {...control}
+            value={chosen ? String(chosen) : ""}
+            onChange={(event) => onDevice(Number(event.target.value) || null)}
+          >
+            <option value="">keins gewählt</option>
+            {rooms.map(({ data }) =>
+              data.racks.map(({ rack, devices }) => (
+                <optgroup
+                  key={rack.id}
+                  label={
+                    rooms.length > 1
+                      ? `${roomLabel(data.room)}, Rack ${rack.name}`
+                      : `Rack ${rack.name}`
+                  }
+                >
+                  {devices.map((device) => (
+                    <option key={device.id} value={device.id}>
+                      {device.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )),
+            )}
+          </select>
+        )}
+      </Field>
+      {arts.length > 1 && (
+        <div className="field">
+          <span className="field-info-head">
+            <span className="field-label" id="kabel-arten">
+              Kabel zeigen
+            </span>
+            <InfoTip term="racks.kabelverlauf" />
+          </span>
+          <div className="chips" role="group" aria-labelledby="kabel-arten">
+            {arts.map((art) => (
+              <button
+                key={art}
+                type="button"
+                className="chip chip-filter cable-art"
+                data-art={art}
+                aria-pressed={!off.includes(art)}
+                onClick={() =>
+                  onOff(off.includes(art) ? off.filter((entry) => entry !== art) : [...off, art])
+                }
+              >
+                {PORT_KINDS[art] ?? "eigene Arten"}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {first && <RoomChoice own={first.data.room} value={value} onChange={onRooms} />}
+    </div>
+  );
+}
+
+const NO_ROOMS: readonly ShownRoom[] = [];
+
+/** Eigener Raum und die dazu gewählten; 3D zeigt nur so viele, wie flüssig bleiben */
+function useRooms(data: RoomData, others: string, round: number, solid: boolean) {
+  const { wiring, problem } = useWiring(data.room.id, round);
+  const ids = useMemo(() => roomsFrom(others, data.room.id), [others, data.room.id]);
+  const { rooms: extra, missing } = useExtraRooms(ids, round);
+  const wanted = useMemo(
+    () =>
+      wiring
+        ? [{ data, wiring }, ...extra.filter((room) => ids.includes(room.data.room.id))]
+        : NO_ROOMS,
+    [data, wiring, extra, ids],
+  );
+  const rooms = useMemo(() => (solid ? fitting(wanted, MOST_RACKS_3D) : wanted), [solid, wanted]);
+  return { wiring, problem, ids, rooms, missing, left: wanted.length - rooms.length };
 }
 
 /**
- * Raum › Kabel: Racks nebeneinander mit allen Kabeln. Ein gewählter Anschluss, ein Kabel oder ein
- * Gerät hebt seine Wege hervor; führt ein Weg in einen anderen Raum, steht hinter einem Trenner
- * das Rack dort. Alles in der Zeichnung geht auch über „Gerät“ und die Seitenleiste daneben.
+ * Raum › Kabel und 3D: Racks nebeneinander mit allen Kabeln. Ein gewählter Anschluss, ein Kabel
+ * oder ein Gerät hebt seine Wege hervor; führt ein Weg in einen anderen Raum, steht hinter einem
+ * Trenner das Rack dort. Alles in der Zeichnung geht auch über „Gerät“ und die Seitenleiste.
  */
 export function CableView({
   data,
   side,
+  solid = false,
+  others = "",
   choice,
   round,
   from,
   onChoose,
+  onRooms,
+  onFlat,
   onChanged,
 }: {
   data: RoomData;
   side: Side;
+  /** in 3D */
+  solid?: boolean;
+  /** weitere ganze Räume, wie in der Adresse: „6,7“ */
+  others?: string;
   choice: Choice;
   round: number;
   from?: typeof FROM_LOCATIONS;
   onChoose: (choice: Choice) => void;
+  onRooms: (rooms: number[]) => void;
+  onFlat: () => void;
   onChanged: (message: string) => void;
 }) {
-  const { wiring, problem } = useWiring(data.room.id, round);
-  const targets = useTargets(data.room.id, choice.port, round);
+  const { wiring, problem, ids, rooms, missing, left } = useRooms(data, others, round, solid);
+  const whole = useMemo(
+    () => new Set([data.room.id, ...rooms.map((r) => r.data.room.id)]),
+    [data, rooms],
+  );
+  const targets = useTargets([...whole], choice.port, round);
   const [off, setOff] = useState<readonly string[]>([]);
   useClearOnEscape(choice.port !== null || choice.device !== null, onChoose);
 
@@ -178,7 +371,7 @@ export function CableView({
   useModal(section, full, () =>
     choice.port !== null || choice.device !== null ? onChoose(NONE) : setFull(false),
   );
-  const { own, all, plan, trace } = useDrawing(data, wiring, targets, side, choice);
+  const { own, all, sections, exits, names, trace } = useShown(rooms, targets, choice);
   // Ein gewählter Weg bleibt ganz, auch wenn seine Art ausgeblendet ist
   const shown = useMemo(
     () => all.filter((wire) => !off.includes(artOf(wire.kind)) || trace?.wires.has(wire.key)),
@@ -196,62 +389,51 @@ export function CableView({
   }
 
   const arts = [...new Set(own.map((wire) => artOf(wire.kind)))];
-  const devices = data.racks.flatMap((view) => view.devices);
+  const devices = rooms.flatMap((room) => room.data.racks.flatMap((view) => view.devices));
   // Über einen Link kommt oft nur der Anschluss mit
-  const onPort = wiring.ports.find((port) => port.id === choice.port)?.device_id;
+  const onPort = rooms
+    .flatMap((room) => room.wiring.ports)
+    .find((port) => port.id === choice.port)?.device_id;
   const chosen = devices.find((device) => device.id === (choice.device ?? onPort));
+  const stage = {
+    sections,
+    exits,
+    wires: shown,
+    trace,
+    choice,
+    full,
+    onFull: () => setFull(!full),
+    onChoose,
+    onRoom: (room: number) => {
+      const port = portIn(targets?.way.stops ?? [], room);
+      navigate(roomPath(room, { from, solid, cables: port ? { port } : true }));
+    },
+  };
   return (
     <>
-      <div className="cable-tools">
-        <Field label="Gerät">
-          {(control) => (
-            <select
-              {...control}
-              value={chosen ? String(chosen.id) : ""}
-              onChange={(event) =>
-                onChoose({ device: Number(event.target.value) || null, port: null })
-              }
-            >
-              <option value="">keins gewählt</option>
-              {data.racks.map(({ rack, devices: inside }) => (
-                <optgroup key={rack.id} label={`Rack ${rack.name}`}>
-                  {inside.map((device) => (
-                    <option key={device.id} value={device.id}>
-                      {device.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          )}
-        </Field>
-        {arts.length > 1 && (
-          <div className="field">
-            <span className="field-info-head">
-              <span className="field-label" id="kabel-arten">
-                Kabel zeigen
-              </span>
-              <InfoTip term="racks.kabelverlauf" />
-            </span>
-            <div className="chips" role="group" aria-labelledby="kabel-arten">
-              {arts.map((art) => (
-                <button
-                  key={art}
-                  type="button"
-                  className="chip chip-filter cable-art"
-                  data-art={art}
-                  aria-pressed={!off.includes(art)}
-                  onClick={() =>
-                    setOff(off.includes(art) ? off.filter((entry) => entry !== art) : [...off, art])
-                  }
-                >
-                  {PORT_KINDS[art] ?? "eigene Arten"}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+      <CableTools
+        rooms={rooms}
+        value={ids}
+        chosen={chosen?.id}
+        arts={arts}
+        off={off}
+        onDevice={(device) => onChoose({ device, port: null })}
+        onOff={setOff}
+        onRooms={onRooms}
+      />
+      {missing > 0 && (
+        <p className="hint-box hint-warn" role="status">
+          {missing === 1 ? "Ein gewählter Raum konnte" : `${missing} gewählte Räume konnten`} nicht
+          geladen werden.
+        </p>
+      )}
+      {left > 0 && (
+        <p className="hint-box" role="status">
+          3D zeigt höchstens {MOST_RACKS_3D} Racks auf einmal.{" "}
+          {left === 1 ? "Ein gewählter Raum fehlt" : `${left} gewählte Räume fehlen`} hier, unter
+          „Kabel“ siehst du alle.
+        </p>
+      )}
       <section
         ref={section}
         className="panel cable-view"
@@ -260,29 +442,29 @@ export function CableView({
         aria-modal={full || undefined}
         aria-label="Kabel im Raum"
       >
-        <CableStage
-          plan={plan}
-          wires={shown}
-          trace={trace}
-          choice={choice}
-          full={full}
-          onFull={() => setFull(!full)}
-          onChoose={onChoose}
-          onRoom={(room) => {
-            const port = portIn(targets?.way.stops ?? [], room);
-            navigate(roomPath(room, { from, cables: port ? { port } : true }));
-          }}
-        />
+        {solid ? (
+          <Suspense
+            fallback={
+              <p role="status" className="cable-stage cable-lost">
+                Wird geladen …
+              </p>
+            }
+          >
+            <SceneStage {...stage} whole={whole} onFlat={onFlat} />
+          </Suspense>
+        ) : (
+          <FlatStage {...stage} targets={targets} side={side} />
+        )}
         <CableSide
-          data={data}
-          wiring={wiring}
+          rooms={rooms}
           wires={own}
-          plan={plan}
+          names={names}
           targets={targets}
           choice={choice}
           device={chosen}
           round={round}
           from={from}
+          solid={solid}
           onChoose={onChoose}
           onChanged={onChanged}
         />

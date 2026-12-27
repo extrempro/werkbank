@@ -1,11 +1,5 @@
 /** Bilder für die 3D-Ansicht: Blenden der Geräte, Zahlen am Holm und Schilder. */
-import {
-  CanvasTexture,
-  Sprite,
-  SpriteMaterial,
-  SRGBColorSpace,
-  type WebGLRenderer,
-} from "three";
+import { CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, type WebGLRenderer } from "three";
 import type { WiredPort } from "../api";
 import { DEVICE_WIDTH, faceOf, NAME, UNIT } from "../cableLayout";
 import { bodyOf, faceShapes } from "../deviceFace";

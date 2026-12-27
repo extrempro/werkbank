@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Mounted, Rack, TechRoom, WiredPort, Wiring } from "./api";
 import {
   croppedTo,
+  UNIT,
   deviceAt,
   faceOf,
   pathOf,
@@ -155,13 +156,14 @@ describe("Kabel im Raum", () => {
   });
 
   it("setzt das Ziel hinter einen Trenner, am Handy darunter", () => {
-    const beside = planOf([here, there], [], "vorn", false);
+    const goal = { ...there, part: true };
+    const beside = planOf([here, goal], [], "vorn", false);
     const [divider] = beside.dividers;
     const target = beside.racks.at(-1);
     expect(divider).toMatchObject({ room: closet, below: false });
     expect(target?.x).toBeGreaterThan(divider?.x ?? Infinity);
     expect(divider?.x).toBeGreaterThan(beside.racks[1]?.x ?? Infinity);
-    const below = planOf([here, there], [], "vorn", true, 1);
+    const below = planOf([here, goal], [], "vorn", true, 1);
     expect(below.racks.at(-1)?.x).toBe(below.racks[1]?.x);
     expect(below.racks.at(-1)?.y).toBeGreaterThan(below.dividers[0]?.y ?? Infinity);
     for (const plan of [beside, below]) {
@@ -170,6 +172,18 @@ describe("Kabel im Raum", () => {
       expect(routeOf(line, plan).at(-1)).toEqual([to?.x, to?.y]);
       expect(routeOf({ ...line, a: 41, b: 21 }, plan)[0]).toEqual([to?.x, to?.y]);
     }
+  });
+
+  it("stellt ganze Räume auf einen Boden und benennt jeden, ohne Weg dorthin", () => {
+    const plan = planOf([here, there], [], "vorn", false);
+    expect(plan.first).toBe(here.room);
+    expect(plan.dividers).toMatchObject([{ room: closet, whole: true }]);
+    const floor = plan.racks.map((rack) => rack.y + (rack.high - rack.low + 1) * UNIT);
+    expect(new Set(floor).size).toBe(1);
+    expect(planOf([here], [], "vorn", false).first).toBeNull();
+    const phone = planOf([here, there], [], "vorn", true, 1);
+    expect(phone.racks.at(-1)?.x).toBe(phone.racks[0]?.x);
+    expect(phone.dividers[0]?.length).toBe(phone.width);
   });
 
   it("zeigt im Ausschnitt nur die Racks und Höhen am Weg", () => {

@@ -29900,6 +29900,59 @@ button.net-tile:hover {
   cursor: pointer;
 }
 
+/* 3D: scene/RackScene.ts setzt die Zeichenfläche hinein */
+.cable-scene {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+}
+
+.cable-scene:active {
+  cursor: grabbing;
+}
+
+.cable-scene[data-zeigt] {
+  cursor: pointer;
+}
+
+.cable-scene canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.cable-lost {
+  align-items: center;
+  justify-content: center;
+  gap: var(--abstand-4);
+  margin: 0;
+  padding: var(--abstand-4);
+  box-sizing: border-box;
+  text-align: center;
+}
+
+/* Raumauswahl unter der Zeile mit Gerät und Kabelarten */
+.cable-rooms {
+  flex: 1 0 100%;
+  display: grid;
+  gap: var(--abstand-3);
+  max-height: 60vh;
+  overflow: auto;
+  padding: var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  box-sizing: border-box;
+}
+
+.cable-rooms p,
+.cable-rooms .actions {
+  margin: 0;
+}
+
 .cable-hint {
   position: absolute;
   z-index: 2;

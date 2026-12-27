@@ -43,11 +43,7 @@ const samplesOf = (path: CurvePath<Vector3>) =>
     );
   });
 
-export function tubeOf(
-  path: CurvePath<Vector3>,
-  radius: number,
-  sides: number,
-): BufferGeometry {
+export function tubeOf(path: CurvePath<Vector3>, radius: number, sides: number): BufferGeometry {
   const points = samplesOf(path);
   const positions: number[] = [];
   const normals: number[] = [];
