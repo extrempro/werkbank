@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.378.0] – 2026-12-27
+
+### Hinzugefügt
+
+- **Racks ordnen:** Auf der Seite eines Raums legt „Racks ordnen“ fest, in welcher Folge die Racks von links nach rechts stehen, durch Ziehen oder mit Pfeilknöpfen (`RackOrderDialog.tsx`, `PUT /api/racks/raum/{id}/reihenfolge`, `racks.position`, Migration 0188). Sie gilt für alle, überall wo Racks eines Raums zusammen stehen. Ordnen darf, wer alle Racks im Raum pflegt. Die Übersicht der Racks sortiert jetzt nach „Platz im Raum“.
+
+### Tests
+
+- Tests zu den Mails bei Eintritten rechnen „heute“ in der Zeit vor Ort; vorher schlugen sie kurz nach Mitternacht fehl. Die Anwendung selbst war nicht betroffen.
+
 ## [0.377.0] – 2026-12-27
 
 ### Hinzugefügt

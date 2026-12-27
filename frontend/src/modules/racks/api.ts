@@ -57,6 +57,8 @@ interface Entry {
 export interface Rack extends Entry {
   room: TechRoom;
   units: number;
+  /** Platz im Raum von links; null: noch nicht geordnet, steht am Ende */
+  position: number | null;
   used: number;
   devices: number;
   note: string;
@@ -142,6 +144,8 @@ export interface RoomData {
   racks: RackView[];
   has_plan: boolean;
   can_create: boolean;
+  /** Pflegt alle Racks im Raum und darf sie ordnen */
+  can_order: boolean;
   /** Strecken, die in diesem Raum enden */
   runs: Run[];
 }
@@ -594,6 +598,9 @@ export const parseRunPath = (path: string) => idAfter(RACK_RUNS_PATH, path);
 
 export const fetchRacks = () => getJson<RacksData>(BASE);
 export const fetchRoom = (id: number) => getJson<RoomData>(`${BASE}/raum/${id}`);
+/** `before`: Reihenfolge, die zu sehen war; hat sie inzwischen jemand geändert, kommt 409 */
+export const orderRacks = (room: number, rack_ids: readonly number[], before: readonly number[]) =>
+  putJson<{ id: number }>(`${BASE}/raum/${room}/reihenfolge`, { rack_ids, before });
 export const fetchWiring = (room: number) => getJson<Wiring>(`${BASE}/raum/${room}/kabel`);
 
 /** Standorte zum Lesen, auch ohne „IT-Bestand“: ohne Arbeitsplätze, Personen und Geräte. */

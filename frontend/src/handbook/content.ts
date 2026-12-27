@@ -3636,12 +3636,14 @@ export const AREAS: readonly Area[] = [
                   "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen. Den Namen schlägt die Werkbank vor, sobald der Raum gewählt ist: ein Präfix je Art des Raums und die nächste Nummer über alle Standorte. Du kannst ihn ändern.",
                   "Tipp im Rack auf einen freien Platz, um dort ein Gerät anzulegen.",
                   "Zum Umsetzen ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Mit dem Finger ziehst du am Griff links. Freie Plätze leuchten auf, „Rückgängig“ in der Meldung setzt es zurück.",
+                  "„Racks ordnen“ im Raum legt fest, wie die Racks von links nach rechts stehen: ziehen, mit dem Finger am Griff, oder die Pfeile nehmen, dann speichern. Das gilt für alle, auch bei den Kabeln und in der Übersicht.",
                 ],
               },
               {
                 kind: "list",
                 items: [
                   "Hat die Etage einen Grundriss, zeigt „Raum im Grundriss“ die Technikräume darauf. Alle Räume siehst du unter „Standorte“.",
+                  "„Racks ordnen“ siehst du ab zwei Racks und nur, wenn du alle Racks im Raum pflegst. Neue Racks und solche aus einem anderen Raum stehen am Ende. Von hinten bleibt die Reihenfolge dieselbe.",
                   "Ein Rack löschst du erst, wenn es leer ist. Niedriger machen lässt es sich nur, wenn oben nichts mehr sitzt.",
                   "Zuständig für Racks und Geräte ist eine Abteilung aus den Stammdaten. Das ist nur eine Angabe: Ändern darf, wer den Bereich pflegt. Steht bei älteren Einträgen noch eine Stelle, löst die gewählte Abteilung sie ab.",
                   "Das Präfix für neue Racknamen steht in den Stammdaten des IT-Bestands unter „Nummernkreise“, eins für Serverräume und eins für Etagenverteiler. Vorhandene Racks behalten ihren Namen.",

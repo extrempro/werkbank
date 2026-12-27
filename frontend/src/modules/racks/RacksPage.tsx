@@ -13,13 +13,21 @@ import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { Responsible, responsibleGroup, responsibleWords } from "../network/Responsible";
 import { roomPlace } from "./parts";
 import { RackForm } from "./RackForm";
+import { byPlace } from "./rackOrder";
 import { heText } from "./layout";
 
-type Sort = "name" | "belegung" | "eingetragen";
+type Sort = "platz" | "name" | "belegung" | "eingetragen";
 type Group = "raum" | "standort" | "bereich" | "zustaendig" | "keine";
 
 const share = (rack: Rack) => rack.used / rack.units;
 const SORTS: SortDef<Rack, Sort>[] = [
+  {
+    key: "platz",
+    label: "Platz im Raum",
+    up: "von links nach rechts",
+    down: "von rechts nach links",
+    compare: byPlace,
+  },
   {
     key: "name",
     label: "Name",
@@ -182,7 +190,7 @@ export function RacksPage() {
           ]}
           sorts={SORTS}
           groups={GROUPS}
-          start={{ sort: { key: "name", up: true }, group: "raum" }}
+          start={{ sort: { key: "platz", up: true }, group: "raum" }}
           title={{ label: "Rack", sort: "name" }}
           sub={(rack) => (
             <div className="cell-sub when-narrow dns-wrap">

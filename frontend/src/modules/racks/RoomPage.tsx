@@ -36,6 +36,7 @@ import { racks, roomLabel, roomPlace } from "./parts";
 import { DragLabel, RackDrawing } from "./RackDrawing";
 import { useDeviceMove } from "./deviceMove";
 import { RackForm } from "./RackForm";
+import { RackOrderDialog } from "./RackOrderDialog";
 
 /** Grundriss der Etage nur mit den Technikräumen; ein Raum darin führt zu seinen Racks. */
 function RoomPlan({
@@ -253,6 +254,15 @@ export function RoomPage({ id }: { id: number }) {
             <button type="button" className="button button-secondary" onClick={() => open("neu")}>
               Rack anlegen
             </button>
+            {data.can_order && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => open("ordnen")}
+              >
+                Racks ordnen
+              </button>
+            )}
             {data.racks.length > 0 && (
               <button
                 type="button"
@@ -423,6 +433,19 @@ export function RoomPage({ id }: { id: number }) {
           key={`${edited.id}-${round}`}
           id="rack-verlauf"
           load={() => fetchRackHistory(edited.id)}
+        />
+      )}
+      {data.can_order && selected === "ordnen" && (
+        <RackOrderDialog
+          room={id}
+          racks={data.racks.map((entry) => entry.rack)}
+          onFailed={reload}
+          onCancel={close}
+          onSaved={() => {
+            close();
+            setMessage({ kind: "status", text: "Die Reihenfolge der Racks ist gespeichert." });
+            reload();
+          }}
         />
       )}
       {lists && data.can_create && selected === "neu" && (
