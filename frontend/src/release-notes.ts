@@ -40,6 +40,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.379.0",
+    date: "2026-12-28",
+    summary: "Bei den Access Points siehst du jetzt, von welcher Firewall sie kommen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Standorte“ steht am Access Point und in den Listen der Name der Firewall, die ihn meldet.",
+          "Auch beim Setzen und Tauschen steht sie dabei. So unterscheidest du gleichnamige Geräte an verschiedenen Firewalls.",
+          "Den Namen siehst du, wenn du unter IT-Monitoring FortiGate lesen darfst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.378.0",
     date: "2026-12-27",
     summary: "Du legst jetzt fest, in welcher Reihenfolge die Racks in einem Raum stehen.",

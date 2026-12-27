@@ -255,6 +255,29 @@ def test_rights(world: World) -> None:
 
 
 @pytest.mark.db
+def test_firewall_name_needs_its_right(world: World, fg: int) -> None:
+    world.login(ADMIN, "admin")
+    sync(world, fg, seen("FP1", "AP-1"), seen("FP2", "AP-9"))
+    fresh = listing(world)[1]["FP1"]["id"]
+    ap = place(world, "AP-1", device={"source": "fortigate", "device_id": fresh})
+    place(world, "AP-2", device={"source": "hand", "serial": "FP3"})
+    # Auch die Verwaltung der Racks und der Bestand allein erfahren den Namen nicht
+    for roles, login in ((ADMIN, "admin"), (STOCK, "stock"), (READER, "leser")):
+        world.login(roles, login)
+        found = [world.send("get", AP), world.send("get", f"{AP}/{ap}")]
+        assert "fw-core" not in str(found) and found[1]["device"]["firewall"] == ""
+    world.login([*ADMIN, "FortiGate.Reader"], "netz")
+    assert world.send("get", f"{AP}/{ap}")["device"]["firewall"] == "fw-core"
+    places, new = listing(world)
+    assert places["AP-2"]["device"]["firewall"] == "" and new["FP2"]["firewall"] == "fw-core"
+    # Abgeschaltet: Der Stand ist unbekannt, die Herkunft bleibt zu sehen
+    world.db.get_one(FgDevice, fg).enabled = False
+    world.db.commit()
+    device = listing(world)[0]["AP-1"]["device"]
+    assert (device["state"], device["firewall"]) == ("unbekannt", "fw-core")
+
+
+@pytest.mark.db
 def test_what_others_see(world: World, fg: int) -> None:
     sync(world, fg, seen("FP1", "AP-9"))
     world.db.get_one(InventoryRoom, world.rooms["Büro"]).name = "2.14 Personalrat"

@@ -3703,6 +3703,7 @@ export const AREAS: readonly Area[] = [
                   "„Gerät tauschen“ setzt ein neues Gerät ein oder wechselt die Geräte zweier Plätze. Name, Lage, Anschluss und Verlauf bleiben am Platz.",
                   "„Gerät herausnehmen“ lässt den Platz leer. „Platz löschen“ entfernt ihn samt Verlauf und gibt den Anschluss am Patchfeld frei.",
                   "Das Zeichen am Symbol zeigt den Stand laut FortiGate: grüner Punkt online, „!“ offline, „?“ fehlt in der FortiGate, „–“ Status unbekannt. Von Hand eingetragene haben kein Zeichen.",
+                  "Darfst du unter IT-Monitoring FortiGate lesen, steht am Gerät und in den Listen auch, welche Firewall es meldet.",
                   "Von selbst verschwindet kein Platz. Klappt ein Abruf nicht, wird nur der Status unbekannt.",
                   "Ändern darf einen Access Point, wer „Racks & Kabel“ bearbeiten darf und seinen Bereich pflegt. Alle anderen sehen ihn nur.",
                   "Das Kürzel für neue Namen steht in den Stammdaten unter „Nummernkreise“.",
