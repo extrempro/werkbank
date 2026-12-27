@@ -118,9 +118,9 @@ def check_area(db: Session, access: NetAccess, area_id: int | None) -> None:
     """Darf die Person einen Eintrag in diesen Bereich legen? Hält den Bereich fest."""
     if area_id is not None and db.get(NetArea, area_id, with_for_update=KEEP) is None:
         raise invalid("Diesen Bereich gibt es nicht.")
-    if not access.may_edit(area_id):
+    if not access.may_place(area_id):
         if area_id is None and access.any:
-            raise invalid("Bitte einen deiner Bereiche wählen.")
+            raise invalid("Bitte einen Bereich wählen.")
         raise forbidden("Der Eintrag")
 
 

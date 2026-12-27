@@ -403,9 +403,10 @@ def test_subnet_rules(db: Session, client: TestClient) -> None:
 @pytest.mark.db
 def test_areas_limit_who_maintains(db: Session, client: TestClient) -> None:
     """Angriffe auf fremde Bereiche: direkt, durch Verschieben, in Listen und Mehrfachaktionen."""
+    login_as(client, ADMIN, oid="ipam-admin")
+    loose = net(client, "10.3.0.0/24", "Ohne Bereich")
     a, b = two_areas(client, db)
     foreign = net(client, "10.2.0.0/24", "Fremd", area_id=b)
-    loose = net(client, "10.3.0.0/24", "Ohne Bereich")
     other = send(
         client, "post", f"/netze/{foreign}/adressen", {"address": "10.2.0.5", "name": "f"}
     )["id"]
@@ -470,6 +471,33 @@ def test_areas_limit_who_maintains(db: Session, client: TestClient) -> None:
         "10.3.0.0/24": None,
     }
     assert db.scalars(select(NetHost.address)).all() == ["10.2.0.5"]
+
+
+@pytest.mark.db
+def test_area_is_required(db: Session, client: TestClient) -> None:
+    """Auch „Verwalten“ legt nichts ohne Bereich ab, sobald es einen gibt; Älteres bleibt stehen."""
+    login_as(client, ADMIN, oid="ipam-admin")
+    assert send(client, "get", "/netze")["without_area"] is True
+    old = net(client, "10.3.0.0/24", "Älter")
+    same = {"cidr": "10.3.0.0/24", "name": "Umbenannt"}
+    send(client, "put", f"/netze/{old}", same)
+    a, _ = two_areas(client, db)
+    assert send(client, "get", "/netze")["without_area"] is False
+    new = {"cidr": "10.4.0.0/24", "name": "x"}
+    assert "Bereich" in send(client, "post", "/netze", new, 422)["detail"]
+    for path in ("/netze/liste/preview", "/netze/liste/apply"):
+        send(client, "post", path, {"text": "10.4.0.0/24;x"}, 422)
+    login_as(client, [*ADMIN, "FortiGate.Reader"], oid="ipam-admin")
+    pick = {"items": [{"cidr": "10.4.0.0/24", "name": "x"}]}
+    assert "Bereich" in send(client, "post", "/netze/firewall/apply", pick, 422)["detail"]
+    # Beim nächsten Bearbeiten gehört das ältere Netz in einen Bereich; Adressen gehen weiter
+    send(client, "put", f"/netze/{old}", same, 422)
+    send(client, "post", f"/netze/{old}/adressen", {"address": "10.3.0.5", "name": "x"})
+    move = {"ids": [old], "action": "bereich", "value": a}
+    assert send(client, "post", "/netze/bulk/apply", move)["affected"] == 1
+    send(client, "post", "/netze/bulk/preview", {**move, "value": None}, 422)
+    send(client, "put", f"/netze/{old}", same, 422)
+    send(client, "put", f"/netze/{old}", {**same, "area_id": a})
 
 
 @pytest.mark.db
@@ -806,7 +834,7 @@ def test_area_people_stay_in_private_ranges(db: Session, client: TestClient) -> 
     net(client, "fd00:0:1::/48", area_id=a)
     send(client, "put", f"/netze/{own}", {"cidr": "8.0.0.0/8", "name": "x", "area_id": a}, 422)
     login_as(client, ADMIN, oid="ipam-admin")
-    net(client, "198.51.100.0/24")
+    net(client, "198.51.100.0/24", area_id=a)
 
 
 @pytest.mark.db

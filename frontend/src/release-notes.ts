@@ -65,6 +65,33 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.359.0",
+    date: "2026-12-27",
+    summary: "Netze, Racks und Geräte gehören immer in einen Bereich.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Sobald es Pflegebereiche gibt, ist der Bereich bei internen Netzen, Racks und Geräten Pflicht. Pflegst du nur einen, ist er schon gewählt. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
+          "Ältere Einträge ohne Bereich bleiben stehen. Beim nächsten Bearbeiten wählst du einen aus. Unter Verwaltung › Pflegebereiche führt jede Zahl im Hinweis zur Liste der Einträge ohne Bereich; dort ordnest du mehrere auf einmal zu.",
+          "Beim Import und beim Holen aus NetBox wählst du einmal den Bereich für alles, was noch keinen hat. Vorhandene Bereiche bleiben.",
+        ],
+        images: [
+          {
+            file: "0.359.0-bereich-vorher.webp",
+            alt: "Fenster „Rack anlegen“ mit dem freiwilligen Feld „Bereich“, „ohne Bereich“ ist gewählt",
+            label: "Vorher",
+          },
+          {
+            file: "0.359.0-bereich-nachher.webp",
+            alt: "Fenster „Rack anlegen“ mit dem Pflichtfeld „Bereich“ und den Möglichkeiten „Haustechnik“ und „IT-Betrieb“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.358.0",
     date: "2026-12-27",
     summary: "Das Menü im IT-Bestand ist neu aufgeteilt.",

@@ -31,6 +31,10 @@ class RowError(ValueError):
     """Grund, warum eine Zeile nicht übernommen wird."""
 
 
+class AreaMissingError(RowError):
+    """Der Bereich fehlt; er lässt sich für den ganzen Import wählen."""
+
+
 @dataclass(frozen=True)
 class Column:
     name: str
@@ -71,7 +75,7 @@ class Context:
     db: Session
     request: Request
     user: CurrentUser
-    # Bereich für neue Einträge, bei denen keiner angegeben ist
+    # Bereich für Einträge, die noch keinen haben und bei denen keiner angegeben ist
     area_id: int | None = None
     # Einträge je Liste nach ihrem Schlüssel; `former` kennt auch Namen von vor dem Import
     keys: dict[str, dict[Hashable, int]] = field(default_factory=dict)
@@ -285,9 +289,19 @@ def area_id_of(access: NetAccess, item: Item, current: Any) -> int | None:
 
 
 def default_area(ctx: Context, access: NetAccess, item: Item) -> None:
-    """Neue Einträge ohne Angabe kommen in den Bereich, der beim Import gewählt ist"""
-    if item.id is None and not item.values.get("Bereich") and ctx.area_id in access.areas:
-        item.values["Bereich"] = access.areas[ctx.area_id]
+    """Einträge ohne Bereich kommen in den, der beim Import gewählt ist: neue immer, vorhandene
+    nur, wenn sich an ihnen ohnehin etwas ändert. Wer schon einen Bereich hat, behält ihn."""
+    if access.legacy or merged(item).get("Bereich"):
+        return
+    before = item.before
+    if before is not None and all(before[key] == text for key, text in item.values.items()):
+        return
+    if ctx.area_id not in access.areas:
+        raise AreaMissingError(
+            "Der Bereich fehlt. Wähl ihn unter „Bereich für neue Einträge“ oder trag ihn in der "
+            "Datei ein."
+        )
+    item.values["Bereich"] = access.areas[ctx.area_id]
 
 
 def merged(item: Item) -> Values:

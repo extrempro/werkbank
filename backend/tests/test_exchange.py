@@ -501,6 +501,43 @@ def test_areas(ex: Exchange) -> None:
 
 
 @pytest.mark.db
+def test_area_is_required(ex: Exchange) -> None:
+    """Der gewählte Bereich füllt nur, was keinen hat; vorhandene Bereiche bleiben"""
+    ex.login(ALL)
+    ex.apply(MODELS, "Rack;Raum;Höhe (HE)\nALT;Server;42\nRUHT;Server;42\n")
+    a, b = ex.areas()
+    ex.login(ALL)
+    ex.apply("Rack;Raum;Höhe (HE);Bereich\nB1;Server;42;B\n")
+    text = (
+        "Rack;Raum;Höhe (HE);Bereich;Notiz\n"
+        "ALT;Server;42;;neu\n"
+        "RUHT;Server;42;;\n"
+        "B1;Server;42;;neu\n"
+        "NEU;Server;42;;\n"
+        "NEU-B;Server;42;B;\n"
+    )
+    nets = "Netz;Name\n10.0.0.0/24;Clients\n"
+    result = ex.preview(text, nets)
+    assert result["area_missing"] == 3
+    rows = {row["title"].split(" ")[0]: row for row in result["rows"]}
+    assert "RUHT" not in rows
+    for title in ("ALT", "NEU", "10.0.0.0/24"):
+        assert "Der Bereich fehlt" in rows[title]["reason"]
+    assert rows["B1"]["status"] == "geaendert" and rows["NEU-B"]["status"] == "neu"
+    result = ex.apply(text, nets, area_id=a)
+    assert result["area_missing"] == 0
+    ex.db.rollback()
+    assert {row.name: row.area_id for row in ex.db.scalars(select(Rack))} == {
+        "ALT": a,
+        "RUHT": None,
+        "B1": b,
+        "NEU": a,
+        "NEU-B": b,
+    }
+    assert ex.db.scalars(select(NetSubnet.area_id)).all() == [a]
+
+
+@pytest.mark.db
 def test_scope(ex: Exchange) -> None:
     ex.login(ALL)
     ex.apply(*EVERYTHING)

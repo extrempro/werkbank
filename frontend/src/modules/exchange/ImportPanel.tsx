@@ -323,6 +323,7 @@ export function ImportPanel({
 
   const held = (result?.rows ?? []).filter((row) => row.held && off.has(row.key)).length;
   const links = result?.links ?? 0;
+  const missing = area === "" ? (result?.area_missing ?? 0) : 0;
   const linkText = `${links} ${links === 1 ? "vorhandener Eintrag merkt" : "vorhandene Einträge merken"} sich die Nummer aus NetBox.`;
 
   const apply = () =>
@@ -421,14 +422,20 @@ export function ImportPanel({
         {data.own_areas.length > 0 && files.length > 0 && (
           <ListChoice
             label="Bereich für neue Einträge"
-            hint="Gilt für neue Netze, Racks und Geräte, bei denen in der Datei keiner steht."
+            id="import-bereich"
+            required={area !== "" || missing > 0}
+            error={
+              missing > 0
+                ? `Bei ${missing === 1 ? "1 Eintrag" : `${missing} Einträgen`} fehlt der Bereich. Wähl ihn hier.`
+                : null
+            }
+            hint="Gilt für alle Netze, Racks und Geräte, die noch keinen Bereich haben und bei denen in der Datei keiner steht. Wer schon einen hat, behält ihn."
             options={data.own_areas.map((entry) => ({ id: entry.id, label: entry.name }))}
             value={area}
             onChange={(value) => {
               preview.setArea(value);
               check(files, value);
             }}
-            none="Keiner"
             unit="Bereiche"
           />
         )}

@@ -490,7 +490,7 @@ def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
         own_areas=_refs(access.choices()),
         sites=_refs(labels.sites),
         departments=_refs(labels.departments),
-        without_area=access.may_edit(None),
+        without_area=access.may_place(None),
         can_create=access.any,
         can_manage=access.admin,
         can_firewall=access.any and user.has_any_role(Role.FORTIGATE_READER),
@@ -702,9 +702,9 @@ def _check_area(access: NetAccess, area_id: int | None) -> None:
     """Darf die Person ein Netz in diesen Bereich legen?"""
     if area_id is not None and area_id not in access.areas:
         raise HTTPException(status_code=422, detail="Diesen Bereich gibt es nicht.")
-    if not access.may_edit(area_id):
+    if not access.may_place(area_id):
         if area_id is None and access.any:
-            raise HTTPException(status_code=422, detail="Bitte einen deiner Bereiche wählen.")
+            raise HTTPException(status_code=422, detail="Bitte einen Bereich wählen.")
         raise _forbidden()
 
 
@@ -943,7 +943,7 @@ def update_subnet(
     request: Request, subnet_id: ItemId, body: SubnetIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, access = _own_subnet(db, user, subnet_id)
-    if body.area_id != row.area_id:
+    if body.area_id is None or body.area_id != row.area_id:
         _check_area(access, body.area_id)
     network = parse_block(body.cidr, "Das Netz")
     dhcp = _check_dhcp(network, body.dhcp_from, body.dhcp_to)
@@ -1805,7 +1805,7 @@ def _bulk_target(db: Session, access: NetAccess, body: SubnetBulk) -> str:
     """Neuer Wert als Text; prüft, ob es ihn gibt und die Person ihn setzen darf."""
     if body.action == "bereich":
         _check_area(access, body.value)
-        return access.areas[body.value] if body.value is not None else "ohne Bereich"
+        return access.areas.get(body.value or 0, "ohne Bereich")
     if body.action == "standort" and body.value is not None:
         _check_placement(db, Placement(site_id=body.value))
         return _site_names(db)[body.value]

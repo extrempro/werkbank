@@ -15,6 +15,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Konto › Rechte: Software, Netz und Racks & Kabel fehlten in der Liste, NetBird und IT-Monitoring kannten „System-Admin“ und „Je Bereich“ nicht. Ein Test gleicht die Liste jetzt mit `core/permissions.py` ab.
 - Berechtigungen: Der Text zu „IT-Monitoring, Je Bereich“ nannte noch NetBox und DNS. Zu große Nummern von Profilen ergeben 422 statt eines Serverfehlers.
 
+## [0.359.0] – 2026-12-27
+
+### Geändert
+
+- **IT-Bestand › Interne Netze, Racks, Rack-Geräte:** Der Bereich ist Pflicht, sobald es einen gibt: beim Anlegen, Bearbeiten, Einfügen einer Liste, Übernehmen aus der FortiGate und in der Mehrfachbearbeitung, auch mit „Verwalten“ (422). „Aus dem Bereich nehmen“ entfällt. Ältere Einträge ohne Bereich bleiben, bis jemand ihre Angaben bearbeitet. Wer nur einen Bereich pflegt, hat ihn vorausgewählt; ein neues Gerät schlägt den Bereich seines Racks vor.
+- **Import und Export, Übernahme aus NetBox:** „Bereich für neue Einträge“ gilt auch für vorhandene ohne Bereich, an denen sich etwas ändert. Eine leere Zelle „Bereich“ nimmt keinen Bereich mehr weg. Fehlt die Auswahl, nennt die Vorschau die Zahl der Zeilen (`area_missing`).
+
+### Hinzugefügt
+
+- Filter „Ohne Bereich“ in IP-Adressen, Racks und Rack-Geräte (`?ansicht=ohne-bereich`); der Hinweis auf der Seite „Pflegebereiche“ führt dorthin.
+
 ## [0.358.0] – 2026-12-27
 
 ### Geändert
