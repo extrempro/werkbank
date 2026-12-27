@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.364.1] – 2026-12-27
+## [0.364.2] – 2026-12-27
 
 ### Sicherheit
 
@@ -15,6 +15,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Schlägt das Speichern der Live-Bearbeitung fehl, versucht es der Server nach 10 Sekunden noch einmal; die Änderungen bleiben so lange offen.
 - Nullzeichen in Eigenschaften von Bausteinen lehnt der Server mit einer Meldung ab.
+
+## [0.364.1] – 2026-12-27
+
+### Sicherheit
+
+- **Dateien annehmen und senden:** Alle Endpunkte für Dateien nutzen denselben Ablauf (`core/uploads.py`, `receive_file`), Bilder aus der Datenbank gehen stückweise hinaus (`core/blobs.py`), Datenbanksitzungen enden vor dem Senden der Antwort (`DbDep`). Je Person laufen höchstens drei Uploads zugleich, weitere warten.
+
+### Behoben
+
+- Gleichzeitiges Hochladen, Ersetzen und Löschen läuft je Objekt nacheinander (`named_lock`): Höchstzahlen gelten genau, und es bleiben keine Dateien ohne Eintrag liegen.
 
 ## [0.364.0] – 2026-12-27
 

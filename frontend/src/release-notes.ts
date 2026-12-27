@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.364.1",
+    version: "0.364.2",
     date: "2026-12-27",
     summary: "Wiederhergestellte Seiten behalten ihre Rechte, das Speichern ist robuster.",
     sections: [
@@ -49,6 +49,20 @@ export const RELEASES: readonly Release[] = [
         entries: [
           "Holst du eine Seite aus dem Papierkorb und liegt die Seite darüber selbst noch darin, steht sie danach ganz oben. Ihre bisherigen Rechte behält sie als eigene Rechte; die Meldung sagt es dir.",
           "Klappt das Speichern beim gemeinsamen Bearbeiten kurz nicht, versucht es die Werkbank von selbst noch einmal.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.364.1",
+    date: "2026-12-27",
+    summary: "Hochladen von Dateien ist zuverlässiger.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: [
+          "Laden mehrere Personen gleichzeitig Dateien an derselben Stelle hoch, geht das jetzt der Reihe nach und ohne Fehlermeldung.",
+          "Lädst du mehr als drei Dateien auf einmal hoch, warten die übrigen kurz, bis ein Platz frei ist.",
         ],
       },
     ],

@@ -1,6 +1,7 @@
 """IT-Projekte: Rechte, Einstellungen, Budget aus dem IT-Budget, Aufgaben, Jour Fixe, Anhänge."""
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from werkbank.modules.budget.models import (
 )
 from werkbank.modules.budget.plan import YearLines
 from werkbank.modules.budget.settings import SETTINGS_KEY
+from werkbank.modules.projects import api as projects_api
 from werkbank.modules.projects.api import item_costs, valid_link
 from werkbank.modules.projects.models import Project
 
@@ -352,6 +354,35 @@ def test_tasks(db: Session) -> None:
     )
     assert editor.delete(f"{url}/{first['id']}", headers=HEADERS).json() == {"deleted": True}
     assert len(reader.get(url).json()) == 1
+
+
+@pytest.mark.db
+def test_parallel_and_failed_uploads_leave_nothing_behind(
+    db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = {"project_documents_dir": tmp_path, "project_document_max_mb": 1}
+    editor = client_for(["Projekte.Editor"], "projekt-jf", **config)
+    url = f"{BASE}/{create(editor)['id']}/meetings"
+    body = {"held_on": "2026-03-05", "title": "Jour Fixe", "body": "x"}
+    meeting = editor.post(url, json=body, headers=HEADERS).json()
+    files = f"{url}/{meeting['id']}/files"
+    headers = {**HEADERS, "Content-Type": "application/pdf", "X-Dateiname": "a.pdf"}
+
+    def broken(*_: Any) -> None:
+        raise RuntimeError("Speichern fehlgeschlagen")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(projects_api, "_audit", broken)
+        with pytest.raises(RuntimeError):
+            editor.post(files, content=PDF, headers=headers)
+    assert list(tmp_path.iterdir()) == []
+
+    db.close()
+    with ThreadPoolExecutor(8) as pool:
+        sent = pool.map(lambda _: editor.post(files, content=PDF, headers=headers), range(16))
+        codes = sorted(response.status_code for response in sent)
+    assert codes == [201] * projects_api.FILES_MAX + [422] * (16 - projects_api.FILES_MAX)
+    assert len(list(tmp_path.iterdir())) == projects_api.FILES_MAX
 
 
 @pytest.mark.db
