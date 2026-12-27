@@ -7,6 +7,7 @@ import {
 import { cleanUp, headers, ownRoom, type Named } from "./raeume";
 import { test } from "./shared";
 
+// Modelle bleiben nach dem Test stehen: „Server, 2 HE“ gibt es darum hier nicht (racks.spec.ts).
 // Legt Racks ohne Bereich an: Das geht nur, solange es keinen gibt
 test.use({ shared: "netz-bereiche" });
 
@@ -98,7 +99,7 @@ test("Senkrechte Steckdosenleiste: seitlich einbauen, ansehen, Stromkabel zeigen
     page,
     `srv ${tag}`,
     "server",
-    2,
+    3,
     [{ prefix: "Netzteil", count: 2, side: "hinten" }],
     at(12),
   );
@@ -134,7 +135,9 @@ test("Senkrechte Steckdosenleiste: seitlich einbauen, ansehen, Stromkabel zeigen
   await expectControlsApart(page);
   await form.getByRole("button", { name: "Einbauen" }).click();
   await expect(form).toHaveCount(0);
-  await expect(page.getByText(/seitlich hinten links/).first()).toBeVisible();
+  await expect(
+    page.getByText(/seitlich hinten links \(von hinten gesehen\)/).first(),
+  ).toBeVisible();
 
   // „Im Rack zeigen“ wechselt nach hinten und hebt sie hervor
   await page.getByRole("link", { name: "Im Rack zeigen" }).click();
@@ -143,7 +146,7 @@ test("Senkrechte Steckdosenleiste: seitlich einbauen, ansehen, Stromkabel zeigen
   await expect(left.getByRole("link")).toHaveAttribute("aria-current", "true");
   await expect(left).toContainText(`pdu-a ${tag}`);
   await expect(right).toContainText(`pdu-b ${tag}`);
-  await expect(page.getByText("4 von 24 HE belegt")).toBeVisible();
+  await expect(page.getByText("5 von 24 HE belegt")).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   // Von vorn tauschen die Seiten
@@ -171,7 +174,9 @@ test("Senkrechte Steckdosenleiste: seitlich einbauen, ansehen, Stromkabel zeigen
   const cables = page.getByRole("region", { name: "Kabel im Raum" });
   await expect(cables.getByText("2 von 21 Anschlüssen belegt")).toBeVisible();
   await expect(cables.locator("[data-weg]")).toHaveCount(2);
-  await expect(cables.getByText(/seitlich hinten links/)).toBeVisible();
+  await expect(
+    cables.getByText(/seitlich hinten links \(von hinten gesehen\)/),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
   await cleanUp(page, tag);
 });
