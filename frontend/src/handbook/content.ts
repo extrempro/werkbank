@@ -1593,14 +1593,26 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Oben wählst du das Gerät; jeder Reiter zeigt die Zahl seiner Policies. Die Liste steht in der Reihenfolge, in der die FortiGate sie prüft: Es greift die erste passende Policy, die späteren nicht mehr. Die Spalte „Pos.“ zeigt den Platz und darunter die ID. Mit „Ansicht“ wählst du „Nach Interface-Paar“ (Policies je Weg, zum Beispiel lan → wan1, mit Zahl und Treffern; ein Klick auf den Kopf klappt die Gruppe zu oder auf) oder „Reihenfolge“ (eine durchgehende Liste). Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile öffnet die Angaben als Blatt von rechts; mit „Vorherige“ und „Nächste“ blätterst du, mit „×“, der Esc-Taste oder einem Klick daneben schließt du es. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. Im Blatt steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf. Beim Scrollen bleiben die Spaltennamen oben stehen.",
+                text: "Oben wählst du das Gerät; jeder Reiter zeigt die Zahl seiner Policies. Die Liste steht in der Reihenfolge, in der die FortiGate sie prüft: Es greift die erste passende Policy, die späteren nicht mehr. Die Spalte „Pos.“ zeigt den Platz und darunter die ID. Offene Angaben wie „all“, „ALL“ oder „any“ sind farbig markiert. Ein Klick irgendwo in eine Zeile öffnet die Angaben als Blatt von rechts; mit „Vorherige“ und „Nächste“ blätterst du, mit „×“, der Esc-Taste oder einem Klick daneben schließt du es. Lange Listen in Quelle, Ziel und Dienst stehen untereinander: In der Tabelle siehst du die ersten drei Einträge und „+ N weitere“, Treffer deiner Suche stehen vorn und sind hervorgehoben. Im Blatt steht die ganze Liste mit ihrer Zahl, ab zwölf Einträgen klappst du sie mit „Alle … zeigen“ auf. Beim Scrollen bleiben die Spaltennamen und der Kopf der Gruppe oben stehen.",
+              },
+              {
+                kind: "text",
+                text: "Die Liste ist wie auf der FortiGate in Gruppen gegliedert („Sequence Grouping“). Der Kopf nennt Zahl, Positionen, Befunde und Treffer; ein Klick darauf klappt die Gruppe zu oder auf, „Alle zuklappen“ macht das für alle. Policies vor der ersten Gruppe stehen unter „Ohne Gruppe“. Kommt ein Name mehrfach vor, bleiben die Abschnitte getrennt, damit die Reihenfolge stimmt. Mit „Ansicht“ wechselst du zu „Nach Interface-Paar“ (Policies je Weg, zum Beispiel lan → wan1) oder „Ohne Gruppen“ (eine durchgehende Liste). Deine Wahl merkt sich der Browser.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "„Von“ und „Nach“: oben das Interface, darunter die Adressen. „IPs und Ports zeigen“ blendet ein, was hinter den Namen steckt.",
+                  "„Schutz“: welche Sicherheitsprofile den Verkehr prüfen und was protokolliert wird. „keine Profile“ ist hervorgehoben.",
+                  "„Alles Übrige“ am Ende: Was keine Policy trifft, sperrt die FortiGate von selbst.",
+                ],
               },
               {
                 kind: "list",
                 items: [
                   "Suche nach einer IP: Treffer sind auch Policies mit Netzen, Bereichen oder Gruppen, in denen die IP liegt. „all“ zählt dabei nicht, sonst würde fast jede Policy passen.",
                   "Suche nach einer Zahl: als Port (auch in Dienstgruppen) und als Policy-ID. „tcp/443“ sucht nur TCP, „#12“ nur die Policy-ID.",
-                  "Sonst sucht das Feld in Namen, Kommentaren, Interfaces, Adressen und Diensten.",
+                  "Sonst sucht das Feld in Namen, Gruppen, Kommentaren, Interfaces, Adressen und Diensten.",
                   "„Zeigen“ filtert schnell: mit Befunden, deaktiviert, ohne Treffer oder mit „all“ in Quelle, Ziel oder Dienst. Unter „Weitere Filter“ stehen Aktion und Status. „Excel-Export“ lädt die gefilterte Liste des Geräts als Excel-Datei herunter.",
                 ],
               },

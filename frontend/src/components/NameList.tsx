@@ -25,6 +25,7 @@ export function NameList({
   query = "",
   limit,
   label,
+  contents,
 }: {
   names: string[];
   open: boolean;
@@ -34,6 +35,8 @@ export function NameList({
   /** Tabelle: so viele zeigen, Rest als Zahl; ohne Angabe: Detail mit Aufklappen ab 12 */
   limit?: number;
   label: string;
+  /** Inhalt je Name (z. B. die IP), als kleine Zeile darunter */
+  contents?: Record<string, string>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const all = ordered([...names, ...extra], query);
@@ -64,6 +67,9 @@ export function NameList({
             >
               {item.name}
               {isOpen && <span className="visually-hidden"> (offen)</span>}
+              {!isOpen && contents?.[item.name] && (
+                <span className="fg-name-content">{contents[item.name]}</span>
+              )}
             </li>
           );
         })}
