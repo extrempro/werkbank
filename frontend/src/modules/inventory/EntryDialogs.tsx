@@ -6,7 +6,6 @@ import type { Problem } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { useDirty } from "../../components/useDirty";
-import { setLeaveGuard } from "../../router";
 import { formatDate, today, type Person } from "./api";
 import {
   addEntryTask,
@@ -29,7 +28,9 @@ import {
   type FreePosition,
 } from "./entriesApi";
 import { PersonPicker } from "./PersonPicker";
+import { LeaveField, OccupiedFields } from "./EntrySuccession";
 import { TicketPicker, useTicketPrefill } from "./ProcessTickets";
+import { useSave } from "./useSave";
 
 /** So lange darf der erste Tag her sein, wenn der Bescheid zu spät kam (wie auf dem Server). */
 const PAST_DAYS = 31;
@@ -40,27 +41,6 @@ const TWICE = "schon einen offenen Eintritt";
 
 function daysAgo(day: string): number {
   return Math.round((Date.parse(today()) - Date.parse(day)) / 86_400_000);
-}
-
-/** Speichern im Fenster: Fehler bleiben darin stehen, danach schließt es ohne Rückfrage. */
-function useSave<T>(onSaved: (result: T) => void, failText: string) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const save = (action: Promise<T>) => {
-    setBusy(true);
-    setError(null);
-    action.then(
-      (result) => {
-        setLeaveGuard(null);
-        onSaved(result);
-      },
-      (problem: unknown) => {
-        setError(errorText(problem, failText));
-        setBusy(false);
-      },
-    );
-  };
-  return { busy, error, save };
 }
 
 interface BaseValues {
@@ -266,7 +246,20 @@ export function WithEntryOptions({
   return options ? children(options) : null;
 }
 
-type Mode = "frei" | "neu";
+type Mode = "frei" | "nachfolge" | "neu";
+
+/** Letzter Tag der bisherigen Person: Was daran noch nicht stimmt. */
+function leaveProblems(leave: string): Problem[] {
+  const label = "Letzter Tag";
+  const id = "eintritt-letzter-tag";
+  if (!leave) {
+    return [{ id, label, text: "Wähl den letzten Tag der bisherigen Person." }];
+  }
+  const ago = daysAgo(leave);
+  return ago > PAST_DAYS || ago < -FUTURE_DAYS
+    ? [{ id, label, text: "Der letzte Tag liegt zu weit weg." }]
+    : [];
+}
 
 /** Alle Angaben beim Anlegen an einer Stelle, damit Prüfen und Senden dasselbe sehen. */
 function useCreateForm(options: EntryOptions, start: number | null) {
@@ -278,6 +271,7 @@ function useCreateForm(options: EntryOptions, start: number | null) {
   }));
   const [mode, setMode] = useState<Mode>(options.positions.length > 0 ? "frei" : "neu");
   const [positionId, setPositionId] = useState(given ? String(given.id) : "");
+  const [leave, setLeave] = useState("");
   const { ticket, setTicket } = useTicketPrefill();
   const [title, setTitle] = useState("");
   const [departmentId, setDepartmentId] = useState("");
@@ -288,6 +282,13 @@ function useCreateForm(options: EntryOptions, start: number | null) {
   const problems = baseProblems(base);
   if (mode === "frei" && !positionId) {
     problems.push({ id: "eintritt-stelle", label: "Freie Stelle", text: "Wähl eine Stelle." });
+  }
+  if (mode === "nachfolge") {
+    problems.push(
+      ...(positionId
+        ? leaveProblems(leave)
+        : [{ id: "eintritt-stelle", label: "Besetzte Stelle", text: "Wähl eine Stelle." }]),
+    );
   }
   if (mode === "neu" && !title.trim()) {
     problems.push({
@@ -303,7 +304,13 @@ function useCreateForm(options: EntryOptions, start: number | null) {
     base,
     setBase,
     mode,
-    setMode,
+    chooseMode: (next: Mode) => {
+      setMode(next);
+      setPositionId("");
+      setLeave("");
+    },
+    leave,
+    setLeave,
     positionId,
     /** Steht an der Stelle schon ein Name, füllt er die leeren Felder als Vorschlag. */
     choosePosition: (value: string) => {
@@ -329,12 +336,13 @@ function useCreateForm(options: EntryOptions, start: number | null) {
     setTicket,
     template,
     problems,
-    dirty: useDirty([base, mode, positionId, title, departmentId, templateId, skip]),
+    dirty: useDirty([base, mode, positionId, leave, title, departmentId, templateId, skip]),
     body: (confirmDuplicate: boolean) => ({
       ...baseBody(base),
       template_id: Number(templateId),
       skip,
-      position_id: mode === "frei" ? Number(positionId) : null,
+      position_id: mode === "neu" ? null : Number(positionId),
+      leave_on: mode === "nachfolge" ? leave : null,
       new_position:
         mode === "neu"
           ? { name: title.trim(), department_id: departmentId ? Number(departmentId) : null }
@@ -359,15 +367,30 @@ function PositionFields({
       <ChoiceCards<Mode>
         legend="Stelle"
         value={form.mode}
-        onChange={form.setMode}
-        hint="Ist die Stelle noch besetzt, leg den Eintritt an, sobald sie frei ist."
+        onChange={form.chooseMode}
         options={[
           { value: "frei", label: "Freie Stelle", hint: "Die Person kommt direkt darauf" },
+          {
+            value: "nachfolge",
+            label: "Besetzte Stelle übernehmen",
+            hint: "Mit Übergabezeit zu zweit",
+          },
           { value: "neu", label: "Neue Stelle", hint: "Wird gleich mit angelegt" },
         ]}
       />
-      {form.mode === "frei" ? (
-        options.positions.length > 0 ? (
+      {form.mode === "nachfolge" && (
+        <OccupiedFields
+          positions={options.occupied}
+          positionId={form.positionId}
+          onPosition={form.choosePosition}
+          leave={form.leave}
+          onLeave={form.setLeave}
+          firstDay={form.base.day}
+          problems={problems}
+        />
+      )}
+      {form.mode === "frei" &&
+        (options.positions.length > 0 ? (
           <ListChoice
             label="Freie Stelle"
             id="eintritt-stelle"
@@ -381,8 +404,8 @@ function PositionFields({
           />
         ) : (
           <p className="field-wide hint-box">Gerade ist keine Stelle frei.</p>
-        )
-      ) : (
+        ))}
+      {form.mode === "neu" && (
         <>
           <Field
             label="Bezeichnung der Stelle"
@@ -532,6 +555,8 @@ export function EntryChangeDialog({
     lead: entry.lead_oid ? { oid: entry.lead_oid, name: entry.lead_name, upn: "" } : null,
   });
   const [positionId, setPositionId] = useState(String(entry.position?.id ?? ""));
+  const succession = entry.succession?.taken_over === false ? entry.succession : null;
+  const [leave, setLeave] = useState(succession?.leave_on ?? "");
   const [tried, setTried] = useState(false);
   const { busy, error, save } = useSave(onSaved, "Die Angaben konnten nicht gespeichert werden.");
   const positions = useMemo(
@@ -546,12 +571,21 @@ export function EntryChangeDialog({
   if (!positionId) {
     all.push({ id: "eintritt-stelle", label: "Stelle", text: "Wähl eine Stelle." });
   }
+  if (succession && leave !== succession.leave_on) {
+    all.push(...leaveProblems(leave));
+  }
   const problems = tried ? all : [];
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setTried(true);
     if (all.length === 0) {
-      save(changeEntry(entry.id, { ...baseBody(base), position_id: Number(positionId) }));
+      save(
+        changeEntry(entry.id, {
+          ...baseBody(base),
+          position_id: Number(positionId),
+          leave_on: succession ? leave : null,
+        }),
+      );
     }
   };
   return (
@@ -559,7 +593,7 @@ export function EntryChangeDialog({
       title="Angaben ändern"
       sub={entry.name}
       narrow={positions.length > CARDS_MAX}
-      dirty={useDirty([base, positionId])}
+      dirty={useDirty([base, positionId, leave])}
       busy={busy}
       error={error}
       onClose={onClose}
@@ -580,7 +614,16 @@ export function EntryChangeDialog({
           fixedName={fixed}
           dayHint="Offene Fristen aus der Vorlage rücken mit."
         />
-        {!fixed && (
+        {succession && (
+          <LeaveField
+            holder={succession.replaces}
+            value={leave}
+            firstDay={base.day}
+            onChange={setLeave}
+            error={problemFor(problems, "eintritt-letzter-tag")}
+          />
+        )}
+        {!fixed && !entry.succession && (
           <ListChoice
             label="Stelle"
             id="eintritt-stelle"
@@ -765,6 +808,7 @@ export function EntryAccountDialog({
   const [tried, setTried] = useState(false);
   const { busy, error, save } = useSave(onSaved, "Das Konto konnte nicht übernommen werden.");
   const place = entry.position ? `${entry.position.number} ${entry.position.name}` : "der Stelle";
+  const next = entry.succession?.taken_over === false;
   return (
     <FormDialog
       title="Konto bestätigen"
@@ -821,8 +865,11 @@ export function EntryAccountDialog({
         </dl>
       )}
       <p className="form-effect">
-        <strong>Wirkt auf:</strong> {place}. Dort steht danach das Konto statt nur des Namens. Die
-        Werkbank übernimmt Treffer nie von selbst, weil es Namen doppelt geben kann{" "}
+        <strong>Wirkt auf:</strong> {place}.{" "}
+        {next
+          ? "Dort steht das Konto danach als Nachfolge, die bisherige Person bleibt bis zur Übergabe."
+          : "Dort steht danach das Konto statt nur des Namens."}{" "}
+        Die Werkbank übernimmt Treffer nie von selbst, weil es Namen doppelt geben kann{" "}
         <InfoTip term="bestand.eintritt-konto" />
       </p>
     </FormDialog>

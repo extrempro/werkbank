@@ -70,6 +70,7 @@ from werkbank.modules.inventory.person_change import (
 )
 from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.inventory.staff import _hardware_counts, add_staff_event, next_number
+from werkbank.modules.inventory.successions import running
 from werkbank.modules.licensing.entra import DirectoryError, LicenseDirectory, get_directory
 from werkbank.modules.licensing.importer import (
     MATCH_AMBIGUOUS,
@@ -437,6 +438,8 @@ class PlanRow:
     free: list[InventoryPosition] = field(default_factory=list)
     position: InventoryPosition | None = None
     move: MoveChoice | None = None
+    # Übernimmt die Stelle erst noch, dort steht die bisherige Person
+    successor: bool = False
     # Ohne Konto in Entra: Name als Text auf der Stelle (leer bei einer freien Stelle)
     no_account: bool = False
     text: str = ""
@@ -541,6 +544,16 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
             by_text[position_key(position) or normalize(position.person_text)].append(position)
         else:
             free.append(position)
+    # Nachfolge in der Übergabezeit: Ihre Stelle gibt es schon, dort steht nur noch jemand anderes
+    spots = {position.id: position for position in positions}
+    coming = [(entry, spots[entry.position_id]) for entry in running(db) if entry.position_id]
+    coming_oids = {entry.person_oid: spot for entry, spot in coming if entry.person_oid}
+    coming_names = {text_key(f"{entry.first_name} {entry.last_name}"): s for entry, s in coming}
+
+    def succeeds(plan: PlanRow, spot: InventoryPosition) -> None:
+        plan.action, plan.position, plan.successor = ACT_SAME, spot, True
+        plan.hints.append(f"Übernimmt die Stelle {spot.number}, die Übergabe läuft noch.")
+
     people = {item.row_id: item for item in body.people}
     moves = {item.row_id: item for item in body.moves}
     seen: set[str] = set()
@@ -566,6 +579,9 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
         plan.no_account = True
         plan.text = plan.row.name.strip()[:200] if plan.match != MATCH_EMPTY else ""
         plan.note = note
+        if plan.text and text_key(plan.text) in coming_names:
+            succeeds(plan, coming_names[text_key(plan.text)])
+            return
         if plan.text:
             # Steht die Person mit Konto auf einer Stelle (Name in Entra anders geschrieben oder
             # das Konto nicht eindeutig): diese Stelle, keine neue
@@ -671,6 +687,9 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
             continue
         seen.add(oid)
         plan.current = by_oid.get(oid, [])
+        if not plan.current and oid in coming_oids:
+            succeeds(plan, coming_oids[oid])
+            continue
         same = next((p for p in plan.current if _same_department(p, plan.target)), None)
         if same is not None:
             plan.action = ACT_SAME
@@ -691,6 +710,10 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
             and normalize(p.name) == normalize(plan.title)
         ]
         if not plan.current:
+            if text_key(row.name) in coming_names:
+                # Das Konto ist im Eintritt noch nicht bestätigt
+                succeeds(plan, coming_names[text_key(row.name)])
+                continue
             # Steht die Person heute nur als Name auf einer Stelle, ist das ihre Stelle
             named = next(
                 (p for p in by_text.get(text_key(row.name), []) if p.id not in claimed), None
@@ -738,7 +761,8 @@ def make_plan(db: Session, body: PlanIn, index: PeopleIndex) -> Plan:
     # Personen in der Liste (auch deaktiviert oder noch zu entscheiden)
     covered = set(claimed)
     for plan in result:
-        if plan.position is not None:
+        # Die Nachfolge deckt nur sich selbst ab: Fehlt die bisherige Person, soll das auffallen
+        if plan.position is not None and not plan.successor:
             covered.add(plan.position.id)
         covered |= {p.id for p in plan.current}
     covered |= {p.id for p in positions if p.person_oid and p.person_oid.lower() in listed}

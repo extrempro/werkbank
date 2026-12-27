@@ -94,6 +94,7 @@ from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.search import escape_like
 from werkbank.modules.inventory.staff import next_number
+from werkbank.modules.inventory.successions import by_account, successor_oid
 from werkbank.modules.inventory.ticket_links import (
     TicketFilter,
     actor_name,
@@ -840,11 +841,21 @@ def _complete_handover(
     signature: bytes | None = None,
     signed_name: str = "",
 ) -> None:
+    """Aufrufer hält die Reihe (``lock_changes``), sonst träfe ein Wechsel die falsche Person."""
     items = _issue_items(db, issue.id)
     position = db.get(InventoryPosition, issue.position_id)
     if position is None:
         raise _conflict("Die Stelle gibt es nicht mehr.")
     devices = _device_rows(db, [item.hardware_id for item in items])
+    coming = position.person_oid != issue.person_oid and (
+        successor_oid(db, position.id) == issue.person_oid
+    )
+    if position.person_oid != issue.person_oid and not coming:
+        # Sonst gehörten die Geräte still der Person, die jetzt dort steht
+        raise _conflict(
+            f"{issue.person_name} steht nicht mehr an der Stelle {position.number}. "
+            "Die IT bricht diese Ausgabe ab und legt sie neu an."
+        )
     for item in items:
         device = devices.get(item.hardware_id)
         if device is None:
@@ -856,6 +867,8 @@ def _complete_handover(
         ):
             raise _conflict(f"„{device.name}“ ist inzwischen anderweitig vergeben.")
         device.position_id = position.id
+        if coming:
+            device.owner_oid, device.owner_name = issue.person_oid, issue.person_name
         item.active = False
         extra = f", mit {', '.join(item.accessories)}" if item.accessories else ""
         add_event(
@@ -1032,10 +1045,11 @@ def free_devices(user: Editor, db: DbDep) -> list[FreeDeviceOut]:
 def person_positions(
     user: Editor, db: DbDep, oid: Annotated[str, Query(min_length=36, max_length=36)]
 ) -> list[PersonPositionOut]:
-    """Stellen, an denen die Person im IT-Bestand eingetragen ist."""
+    """Stellen, an denen die Person eingetragen ist oder die Nachfolge antritt."""
+    coming = by_account(db).get(oid.lower())
     rows = db.scalars(
         select(InventoryPosition)
-        .where(InventoryPosition.person_oid == oid.lower())
+        .where(or_(InventoryPosition.person_oid == oid.lower(), InventoryPosition.id == coming))
         .order_by(InventoryPosition.number)
     ).all()
     return [PersonPositionOut(id=row.id, number=row.number, name=row.name) for row in rows]
@@ -1058,6 +1072,27 @@ def read_signature(issue_id: ObjectId, user: Reader, db: DbDep) -> Response:
     )
 
 
+def _issuable(
+    db: Session, oid: str, position_id: int, hardware_ids: list[int]
+) -> tuple[InventoryPosition, list[InventoryHardware]]:
+    """Stelle und Geräte, wenn die Person dort steht (oder sie übernimmt) und alles frei ist."""
+    # Festhalten, damit sie nicht gleichzeitig gelöscht wird
+    position = db.get(InventoryPosition, position_id, with_for_update=KEEP, populate_existing=True)
+    if position is None:
+        raise _invalid("Unbekannte Stelle")
+    if oid not in (position.person_oid, successor_oid(db, position.id)):
+        raise _invalid("Die Person ist an dieser Stelle nicht eingetragen.")
+    devices = []
+    for hardware_id in hardware_ids:
+        device = db.get(InventoryHardware, hardware_id, populate_existing=True)
+        if device is None:
+            raise _invalid("Unbekanntes Gerät")
+        if reason := loanable(db, device):
+            raise _conflict(reason)
+        devices.append(device)
+    return position, devices
+
+
 @router.post("/issues")
 def create_issue(
     request: Request,
@@ -1069,24 +1104,11 @@ def create_issue(
 ) -> IssueOut:
     """Legt die Ausgabe an; die Geräte sind ab jetzt reserviert. Danach: Vorbereitung."""
     oid = body.person_oid.lower()
-    # Festhalten, damit sie nicht gleichzeitig gelöscht wird
-    position = db.get(InventoryPosition, body.position_id, with_for_update=KEEP)
-    if position is None:
-        raise _invalid("Unbekannte Stelle")
-    if position.person_oid != oid:
-        raise _invalid("Die Person ist an dieser Stelle nicht eingetragen.")
     ids = [item.hardware_id for item in body.items]
     if len(set(ids)) != len(ids):
         raise _invalid("Ein Gerät steht doppelt in der Liste.")
-    devices = []
-    for hardware_id in ids:
-        device = db.get(InventoryHardware, hardware_id)
-        if device is None:
-            raise _invalid("Unbekanntes Gerät")
-        reason = loanable(db, device)
-        if reason:
-            raise _conflict(reason)
-        devices.append(device)
+    _issuable(db, oid, body.position_id, ids)
+    db.rollback()  # während der Abfrage in Entra nichts festhalten
     try:
         person = lookup(oid)
     except PeopleError as exc:
@@ -1098,6 +1120,9 @@ def create_issue(
         raise _invalid("Diese Person gibt es in Entra nicht.")
     if not person.enabled:
         raise _conflict("Das Konto dieser Person ist in Entra deaktiviert.")
+    # In der Reihe der Personenwechsel noch einmal: Inzwischen kann sich beides geändert haben
+    lock_changes(db)
+    position, devices = _issuable(db, oid, body.position_id, ids)
     issue = InventoryIssue(
         number=next_number(db, "ausgabe", InventoryIssue),
         person_oid=person.oid,
@@ -1293,6 +1318,7 @@ def handover(
     request: Request, issue_id: ObjectId, body: HandoverIn, user: Editor, db: DbDep
 ) -> IssueOut:
     """Übergabe bei der IT: Unterschrift oder getippter Name der Person."""
+    lock_changes(db)
     issue = _issue(db, issue_id)
     _require_state(issue, STATE_READY)
     signature = _decode_png(body.signature_png) if body.signature_png else None
@@ -1375,9 +1401,12 @@ def public_confirm(
 ) -> PublicIssueOut:
     """Die Person bestätigt den Empfang; der Link gilt danach nicht mehr."""
     response.headers["Cache-Control"] = "no-store"
-    issue = _by_token(db, token)
+    _by_token(db, token)  # ohne gültigen Link nicht in die Reihe stellen
     if not body.accepted:
         raise _invalid("Bitte bestätige den Empfang.")
+    db.rollback()
+    lock_changes(db)
+    issue = _by_token(db, token)
     _complete_handover(db, issue, None, via=CONFIRM_LINK, signed_name=issue.person_name)
     write_audit(
         db,
@@ -1659,7 +1688,13 @@ def _person_devices(db: Session, oid: str) -> list[DeviceOrigin]:
     for device_id, position_id in db.execute(
         select(InventoryHardware.id, InventoryHardware.position_id)
         .where(
-            InventoryHardware.position_id.in_(positions),
+            or_(
+                and_(
+                    InventoryHardware.position_id.in_(positions),
+                    InventoryHardware.owner_oid.is_(None),
+                ),
+                InventoryHardware.owner_oid == oid,
+            ),
             InventoryHardware.status != STATUS_RETIRED,
         )
         .order_by(InventoryHardware.id)

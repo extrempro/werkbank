@@ -1,7 +1,7 @@
 {
   "name": "werkbank-frontend",
   "private": true,
-  "version": "0.369.0",
+  "version": "0.373.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

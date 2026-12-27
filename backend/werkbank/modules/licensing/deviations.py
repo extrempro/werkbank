@@ -6,7 +6,7 @@ meldet (was beim ersten Abgleich schon da ist, gilt als Ausgangsstand).
 """
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from itertools import batched
@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.exits import open_oids
+from werkbank.modules.inventory.successions import by_account, shared_positions
 from werkbank.modules.licensing.accounts import account_oids, planned_accounts
 from werkbank.modules.licensing.models import (
     LicDeviationSeen,
@@ -94,14 +95,16 @@ def planned_by_sku(
     quotas: list[LicQuota],
     packs: dict[int, LicPackage],
     accounts: dict[int, int],
+    shared: Collection[int] = (),
 ) -> dict[str, int]:
     """Geplante Lizenzen je Lizenzart: Stellen mit Paket (auch freie), die Menge der Kontingente
-    und Konten ohne Stelle mit gewolltem Paket (``accounts``)."""
+    und Konten ohne Stelle mit gewolltem Paket (``accounts``). An Stellen aus ``shared`` sind
+    gerade zwei Personen (Übergabezeit)."""
     planned: dict[str, int] = defaultdict(int)
     for row in positions:
         for sku in {packs[pid].sku_id for pid in row.package_ids if pid in packs}:
             if sku:
-                planned[sku] += 1
+                planned[sku] += 1 + (row.inventory_position_id in shared)
     for quota in quotas:
         if quota.package_id and quota.package_id in packs and packs[quota.package_id].sku_id:
             planned[packs[quota.package_id].sku_id] += quota.amount
@@ -156,6 +159,8 @@ class State:
     known: set[str]
     # Was für eine Person insgesamt geplant ist (alle Stellen und Kontingente)
     planned_of: dict[str, set[int]]
+    # Nachfolge in der Übergabezeit; für sie gilt der Plan der Stelle
+    successors: set[str]
 
     def pack_name(self, package_id: int) -> str:
         pack = self.packs.get(package_id)
@@ -176,7 +181,7 @@ class State:
         return rows[0].id if rows else None
 
     def is_placed(self, oid: str) -> bool:
-        return oid in self.positions_of or oid in self.quota_members_of
+        return oid in self.positions_of or oid in self.quota_members_of or oid in self.successors
 
     def members_to_check(self) -> Iterator[tuple[str, str, list[LicGroupMember]]]:
         """Kennung, Name und Mitgliedschaften. Ohne Konten des Tenants ohne Stelle: Die klärt
@@ -202,6 +207,10 @@ def _load(db: Session) -> State:
         if row.person_oid:
             positions_of[row.person_oid].append(row)
             planned_of[row.person_oid].update(row.package_ids)
+    successors = by_account(db)
+    packages_at = {row.inventory_position_id: row.package_ids for row in positions}
+    for oid, position_id in successors.items():
+        planned_of[oid].update(packages_at.get(position_id, []))
     quotas = {row.id: row for row in db.scalars(select(LicQuota))}
     quota_members_of: dict[str, list[LicQuotaMember]] = defaultdict(list)
     for entry in db.scalars(select(LicQuotaMember).order_by(LicQuotaMember.id)):
@@ -221,6 +230,7 @@ def _load(db: Session) -> State:
         quota_members_of=quota_members_of,
         known=account_oids(db),
         planned_of=planned_of,
+        successors=set(successors),
     )
 
 
@@ -441,7 +451,11 @@ def shortages(db: Session) -> dict[str, str]:
 def _more_planned_than_bought(db: Session, state: State) -> Iterator[Deviation]:
     """Mehr Lizenzen einer Art geplant als gekauft."""
     planned = planned_by_sku(
-        state.positions, list(state.quotas.values()), state.packs, planned_accounts(db)
+        state.positions,
+        list(state.quotas.values()),
+        state.packs,
+        planned_accounts(db),
+        shared_positions(db),
     )
     for lic in db.scalars(select(TenantLicense).where(TenantLicense.sku_id.in_(list(planned)))):
         if planned[lic.sku_id] > lic.total:

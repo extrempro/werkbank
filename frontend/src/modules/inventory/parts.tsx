@@ -59,6 +59,11 @@ export function DeviceList({ devices, empty }: { devices: HardwareSummary[]; emp
               .filter((part) => part && part !== "–")
               .join(" · ")}
           </span>
+          {device.owner && (
+            <span className="fg-sub">
+              ausgegeben an <PersonName oid={device.owner_oid} name={device.owner} />
+            </span>
+          )}
         </li>
       ))}
     </ul>

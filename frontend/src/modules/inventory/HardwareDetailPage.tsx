@@ -456,6 +456,11 @@ function Overview({
                 ) : (
                   "–"
                 )}
+                {device.owner && (
+                  <span className="fg-sub">
+                    ausgegeben an <PersonName oid={device.owner_oid} name={device.owner} />
+                  </span>
+                )}
               </dd>
             </div>
             <div>
