@@ -201,6 +201,17 @@ def _get_person(db: DbDep, user_id: uuid.UUID) -> User:
     return person
 
 
+def _get_person_locked(db: DbDep, user_id: uuid.UUID) -> User:
+    """Zum Ändern: gesperrt wie bei der Anmeldung, die gleichzeitig Rechte übernehmen kann.
+
+    Ohne die Sperre bliebe eine gerade übernommene Rolle trotz „Kein Zugriff“ stehen.
+    """
+    person = db.get(User, user_id, with_for_update={"key_share": True}, populate_existing=True)
+    if person is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Diese Person gibt es nicht.")
+    return person
+
+
 def _mark_managed(person: User) -> None:
     if person.permissions_since is None:
         # Ab jetzt zählt die Verwaltung; die App-Rollen werden nicht mehr übernommen
@@ -226,7 +237,7 @@ def update(
 ) -> PersonOut:
     """Setzt die gewünschten Stufen einer Person; was von ihren Profilen abweicht, wird
     Abweichung. Fehlende Bereiche heißen „Kein Zugriff“. Wirkt sofort."""
-    person = _get_person(db, user_id)
+    person = _get_person_locked(db, user_id)
     _check_levels(body.levels)
     before = levels_from_roles(person.permissions or [])
     reasons = {key: value.strip() for key, value in body.reasons.items() if key in AREA_BY_KEY}
@@ -264,7 +275,7 @@ def set_person_profiles(
     user_id: uuid.UUID, body: ProfilesIn, user: AdminUser, db: DbDep, request: Request
 ) -> PersonOut:
     """Profile einer Person setzen. Abweichungen, die nun den Profilen gleichen, fallen weg."""
-    person = _get_person(db, user_id)
+    person = _get_person_locked(db, user_id)
     wanted = sorted(set(body.profile_ids))
     found = db.scalars(select(PermissionProfile).where(PermissionProfile.id.in_(wanted))).all()
     if len(found) != len(wanted):

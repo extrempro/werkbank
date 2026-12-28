@@ -1,16 +1,18 @@
 """Konto: angemeldete Geräte ansehen und auf anderen Geräten abmelden."""
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from tests.conftest import wait_until_blocked
 from tests.test_m365_api import ORIGIN, client_for
 from werkbank.config import Settings
-from werkbank.core.models import AuditLog
+from werkbank.core.models import AuditLog, UserSession
 from werkbank.core.user_agent import describe_device
 from werkbank.main import create_app
 
@@ -125,3 +127,19 @@ def test_list_end_and_logout_others(db_session: Session) -> None:
     assert "sitzung.beendet" in actions and "sitzungen.andere_beendet" in actions
     # Ohne Anmeldung keine Liste
     assert TestClient(laptop.app, base_url=ORIGIN).get(BASE).status_code == 401
+
+
+@pytest.mark.db
+def test_session_that_ends_meanwhile_is_logged_once(migrated_db: None, db_session: Session) -> None:
+    """Meldet sich das andere Gerät im selben Moment ab: 404, kein zweiter Eintrag."""
+    here, there = login("zugleich", "curl/8.11"), login("zugleich", "curl/8.12")
+    other = next(row for row in here.get(BASE).json() if not row["current"])
+    db_session.execute(delete(UserSession).where(UserSession.id == uuid.UUID(other["id"])))
+    with ThreadPoolExecutor(1) as pool:
+        answer = pool.submit(here.delete, f"{BASE}/{other['id']}", headers=HEADERS)
+        wait_until_blocked(db_session)
+        db_session.commit()
+        assert answer.result().status_code == 404
+    entries = select(AuditLog.id).where(AuditLog.object_id == other["id"])
+    assert db_session.scalars(entries).all() == []
+    assert there.get(BASE).status_code == 401

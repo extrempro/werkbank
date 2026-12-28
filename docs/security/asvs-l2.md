@@ -751,6 +751,12 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.395.1: Anmeldung und Audit-Log)
+
+Geändert: Antworten bei der Anmeldung und der zweiten Anmeldung der Gerätezuordnung werden strenger geprüft, Wartezeit auf Entra begrenzt, Rechteänderungen sperren die Person wie die Anmeldung, Sitzungsende beim Personenwechsel im Audit-Log. Kein neuer Endpunkt, keine Migration, keine neuen Rechte. Personendaten: Der Eintrag zum Personenwechsel verweist auf die vorige Person (gleiche Aufbewahrung). Berührte sicherheitskritische Pfade: `backend/werkbank/core/auth.py`, `backend/werkbank/core/account_sessions.py`, `backend/werkbank/core/groups.py`, `backend/werkbank/core/permissions_api.py`, `backend/werkbank/modules/devices/admin.py`, dazu die Versionsangaben. Unabhängiger Prüfer in zwei Runden gegen einen Testserver mit nachgebildetem Entra; Angriffstests in `tests/test_auth.py`, `tests/test_permissions.py`, `tests/test_account_sessions.py` und `tests/test_devices_graph.py`. Eine ausführliche Beschreibung folgt.
+
+**Nicht geprüft:** echte Anmeldung bei Entra, Reverse Proxy.
+
 ## Nachprüfung vom 28.12.2026 (0.394.1: Abmeldung im Audit-Log, erste Anmeldung)
 
 Geändert: `delete_session` liefert die Person der beendeten Sitzung; der Eintrag `abmeldung` nennt sie und wird zusammen mit dem Löschen gespeichert. Beim Anmelden wird die Person angelegt, falls sie fehlt, und bis zum Ende der Transaktion gesperrt. Kein neuer Endpunkt, keine Migration, keine neuen Rechte. Personendaten: Der Eintrag zur Abmeldung verweist jetzt auf die Person, wie der zur Anmeldung (gleiche Aufbewahrung). Berührte sicherheitskritische Pfade: `backend/werkbank/core/auth.py`, `backend/werkbank/core/sessions.py`, `backend/werkbank/core/permissions_api.py`, dazu die Versionsangaben. Unabhängiger Prüfer mit mehreren tausend Anfragen gegen die laufende Testinstanz.

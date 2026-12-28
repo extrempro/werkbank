@@ -68,17 +68,23 @@ def end_session(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Diese Sitzung gibt es nicht (mehr).")
     if row.id == user.session_id:
         raise HTTPException(status.HTTP_409_CONFLICT, "Dieses Gerät meldest du über „Abmelden“ ab.")
+    device = row.device or UNKNOWN
+    # Zugleich abgemeldet: Dann steht das Ende schon im Audit-Log
+    ended = db.scalar(
+        delete(UserSession).where(UserSession.id == session_id).returning(UserSession.id)
+    )
+    if ended is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Diese Sitzung gibt es nicht (mehr).")
     write_audit(
         db,
         module="kern",
         action="sitzung.beendet",
         user_id=user.user_id,
         object_type="sitzung",
-        object_id=str(row.id),
+        object_id=str(session_id),
         ip=_client_ip(request),
-        details={"geraet": row.device or UNKNOWN},
+        details={"geraet": device},
     )
-    db.delete(row)
     db.commit()
     sessions_ended()
     return EndedOut(ended=1)

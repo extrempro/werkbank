@@ -14,7 +14,7 @@ from tests.test_devices_api import HEADERS, KEY_FILE, ORIGIN, ROLE
 from werkbank.config import Settings
 from werkbank.core.app_settings import decrypt_secret
 from werkbank.core.auth import get_entra_client
-from werkbank.core.models import UserSession
+from werkbank.core.models import AuditLog, UserSession
 from werkbank.core.sessions import SESSION_COOKIE, hash_token
 from werkbank.main import create_app
 from werkbank.modules.devices.admin import ADMIN_SCOPES
@@ -237,6 +237,31 @@ def test_second_login_rejects_other_tenant(db_session: Session) -> None:
     assert db_session.scalars(select(DeviceAdminSession)).all() == []
     # Ohne vorher begonnene Anmeldung ebenfalls nichts
     assert client.get("/auth/geraete/callback").headers["location"].endswith("admin=fehler")
+
+
+@pytest.mark.db
+def test_second_login_with_invalid_answer(db_session: Session) -> None:
+    """Falscher state oder frei gewählter Fehlertext: Hinweis statt Serverfehler, fester Grund."""
+
+    class Raises(FakeEntra):
+        def acquire_token_by_auth_code_flow(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+            raise ValueError("state mismatch")
+
+    for fake, reason in (
+        (Raises({}), "antwort_ungueltig"),
+        (FakeEntra({"error": "Freier Text"}), "fehler_unbekannt"),
+    ):
+        client = admin_client(fake)
+        client.get("/api/devices/admin/login")
+        back = client.get("/auth/geraete/callback?code=x&state=abc")
+        assert back.headers["location"].endswith("admin=fehler")
+        latest = db_session.scalars(
+            select(AuditLog)
+            .where(AuditLog.action == "admin_konto.abgelehnt")
+            .order_by(AuditLog.id.desc())
+        ).first()
+        assert latest is not None and latest.details == {"grund": reason}
+        db_session.rollback()
 
 
 @pytest.mark.db

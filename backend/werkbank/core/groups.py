@@ -43,7 +43,7 @@ def graph_group_checker(
         raise GroupCheckError(f"Graph antwortet mit {response.status_code}.")
     try:
         values = response.json().get("value")
-    except ValueError as exc:
+    except (ValueError, AttributeError) as exc:
         raise GroupCheckError("Graph liefert keine lesbare Antwort.") from exc
     if not isinstance(values, list):
         raise GroupCheckError("Graph liefert keine Gruppenliste.")

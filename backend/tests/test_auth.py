@@ -5,18 +5,23 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from functools import partial
 from typing import Annotated, Any, cast
+from unittest.mock import Mock
 
 import pytest
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from msal.exceptions import MsalServiceError
+from msal.oauth2cli.oidc import Client as OidcClient
+from requests import ConnectTimeout
+from requests import Response as HttpAnswer
 from sqlalchemy import delete, event, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
-from werkbank.core.auth import get_entra_client
+from werkbank.core.auth import AUTH_FLOW_COOKIE, get_entra_client
 from werkbank.core.avatar import Photo, get_photo_fetcher
 from werkbank.core.deps import require_roles
-from werkbank.core.models import AuditLog, User, UserSession
+from werkbank.core.models import AuditLog, User, UserAvatar, UserSession
 from werkbank.core.roles import Role, filter_known_roles
 from werkbank.core.sessions import SESSION_COOKIE, CurrentUser, hash_token, now_utc
 from werkbank.db import get_engine
@@ -255,6 +260,9 @@ def test_parallel_first_logins_with_photo(migrated_db: None, db_session: Session
     ).all()
     assert len(entries) == 8
     assert sum("app_rollen_uebernommen" in (entry.details or {}) for entry in entries) == 1
+    # Andere Tests erwarten noch kein Bild
+    db_session.execute(delete(UserAvatar).where(UserAvatar.user_id == person.id))
+    db_session.commit()
 
 
 @pytest.mark.db
@@ -328,7 +336,7 @@ class FakeEntra:
     def acquire_token_by_auth_code_flow(
         self, auth_code_flow: dict[str, Any], auth_response: dict[str, Any], **kwargs: Any
     ) -> dict[str, Any]:
-        if self.error:
+        if self.error is not None:
             return {"error": self.error}
         token = {"access_token": self.graph} if self.graph else {}
         return {"id_token_claims": self.claims, **token}
@@ -389,6 +397,180 @@ def test_entra_error_is_denied(migrated_db: None) -> None:
 def test_callback_without_flow_is_denied(migrated_db: None) -> None:
     client = entra_app(FakeEntra(good_claims()))
     assert client.get("/auth/callback", params={"code": "x"}).status_code == 403
+
+
+def _reasons(db: Session) -> list[Any]:
+    entries = db.scalars(select(AuditLog).where(AuditLog.action == "anmeldung.abgelehnt"))
+    return [(entry.details or {}).get("grund") for entry in entries]
+
+
+class MsalEntra(FakeEntra):
+    """Prüft state wie MSAL, ohne Verbindung zu Entra."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.client = OidcClient(
+            {
+                "authorization_endpoint": "https://login.example.com/authorize",
+                "token_endpoint": "https://login.example.com/token",
+            },
+            "00000000-0000-0000-0000-00000000bbbb",
+        )
+
+    def initiate_auth_code_flow(
+        self, scopes: list[str], redirect_uri: str | None = None, **kwargs: Any
+    ) -> dict[str, Any]:
+        return dict(self.client.initiate_auth_code_flow(["openid"], redirect_uri=redirect_uri))
+
+    def acquire_token_by_auth_code_flow(
+        self, auth_code_flow: dict[str, Any], auth_response: dict[str, Any], **kwargs: Any
+    ) -> dict[str, Any]:
+        return dict(self.client.obtain_token_by_auth_code_flow(auth_code_flow, auth_response))
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    "answer",
+    [{"code": "x", "state": "a\r\nGEFAELSCHT"}, {"code": "x"}, {}],
+    ids=["falscher state", "ohne state", "leer"],
+)
+def test_invalid_answer_is_denied(
+    migrated_db: None,
+    db_session: Session,
+    caplog: pytest.LogCaptureFixture,
+    answer: dict[str, str],
+) -> None:
+    client = entra_app(MsalEntra())
+    client.get("/auth/login")
+    before = _reasons(db_session).count("antwort_ungueltig")
+    db_session.rollback()
+    assert client.get("/auth/callback", params=answer).status_code == 403
+    assert _reasons(db_session).count("antwort_ungueltig") == before + 1
+    assert "GEFAELSCHT" not in caplog.text
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    "error", ["Frei gewählter Text", "keine_gruppe", "a\x00b", "a" * 65, "a\n", ""]
+)
+def test_free_text_as_error_code_is_not_stored(
+    migrated_db: None, db_session: Session, error: str
+) -> None:
+    client = entra_app(FakeEntra(error=error))
+    client.get("/auth/login")
+    before = _reasons(db_session).count("fehler_unbekannt")
+    db_session.rollback()
+    assert client.get("/auth/callback", params={"code": "x"}).status_code == 403
+    assert _reasons(db_session).count("fehler_unbekannt") == before + 1
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    ("raised", "reason"),
+    [
+        (MsalServiceError(error="503", error_description="Störung"), "entra_nicht_erreichbar"),
+        (ConnectTimeout("Zeit"), "entra_nicht_erreichbar"),
+        (AttributeError("Liste statt Objekt"), "antwort_ungueltig"),
+        (IndexError("kein Punkt"), "antwort_ungueltig"),
+    ],
+)
+def test_broken_answer_from_entra_is_denied(
+    migrated_db: None, db_session: Session, raised: Exception, reason: str
+) -> None:
+    fake = FakeEntra()
+    client = entra_app(fake)
+    client.get("/auth/login")
+    before = _reasons(db_session).count(reason)
+    db_session.rollback()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(fake, "acquire_token_by_auth_code_flow", Mock(side_effect=raised))
+        assert client.get("/auth/callback", params={"code": "x"}).status_code == 403
+    assert _reasons(db_session).count(reason) == before + 1
+
+
+@pytest.mark.db
+def test_unreadable_claims_from_entra(migrated_db: None, db_session: Session) -> None:
+    for oid in ("a" * 65, "a\x00b", "\ud800"):
+        client = entra_app(FakeEntra(good_claims(oid=oid)))
+        client.get("/auth/login")
+        assert client.get("/auth/callback", params={"code": "x"}).status_code == 403
+    oid = "22222222-2222-2222-2222-222222222224"
+    claims = good_claims(oid=oid, name="Max\x00 Bei\ud800spiel", email="max\x00@example.com")
+    client = entra_app(FakeEntra(claims))
+    client.get("/auth/login")
+    assert client.get("/auth/callback", params={"code": "x"}).status_code == 303
+    user = db_session.scalars(select(User).where(User.entra_oid == oid)).one()
+    assert (user.display_name, user.email) == ("Max Beispiel", "max@example.com")
+
+
+@pytest.mark.db
+def test_login_can_be_redeemed_once(migrated_db: None) -> None:
+    app = entra_app(FakeEntra(good_claims(oid="22222222-2222-2222-2222-222222222225"))).app
+    for _ in range(4):
+        first = client_for(cast(FastAPI, app))
+        first.get("/auth/login")
+        cookie = {"Cookie": f"{AUTH_FLOW_COOKIE}={first.cookies[AUTH_FLOW_COOKIE]}"}
+        codes: list[int] = []
+
+        def redeem(headers: dict[str, str] = cookie, seen: list[int] = codes) -> Any:
+            answer = client_for(cast(FastAPI, app)).get("/auth/callback?code=x", headers=headers)
+            seen.append(answer.status_code)
+            return answer
+
+        _together(redeem)
+        assert sorted(codes) == [303] + [403] * 7
+
+
+def test_entra_client_waits_only_briefly(monkeypatch: pytest.MonkeyPatch) -> None:
+    create = Mock()
+    monkeypatch.setattr("msal.ConfidentialClientApplication", create)
+    monkeypatch.setattr("werkbank.core.auth._client_credential", lambda _settings: "test")
+    get_entra_client(make_settings())
+    assert create.call_args.kwargs["timeout"] == 5
+
+
+@pytest.mark.parametrize(("code", "body"), [(503, ""), (200, "{}"), (200, "[]"), (400, "x")])
+def test_login_while_entra_is_down(monkeypatch: pytest.MonkeyPatch, code: int, body: str) -> None:
+    """Mit der echten MSAL-Klasse, nur die Antwort von Entra ist nachgestellt."""
+    monkeypatch.setattr("werkbank.core.auth._client_credential", lambda _settings: "test")
+    monkeypatch.setattr("requests.Session.request", lambda *_a, **_k: _http(code, body))
+    with pytest.raises(HTTPException) as failed:
+        get_entra_client(make_settings())
+    assert failed.value.status_code == 503
+
+
+def _http(code: int, body: str) -> HttpAnswer:
+    answer = HttpAnswer()
+    answer.status_code, answer._content = code, body.encode()
+    return answer
+
+
+@pytest.mark.db
+def test_return_to_with_control_characters_is_ignored(migrated_db: None) -> None:
+    client = entra_app(FakeEntra(good_claims(oid="22222222-2222-2222-2222-222222222223")))
+    for target in ("/\x00", "/\t/angreifer.example.com", "/a\r\nb"):
+        assert client.get("/auth/login", params={"return_to": target}).status_code == 303
+        back = client.get("/auth/callback", params={"code": "x"})
+        assert back.headers["location"] == "/"
+
+
+@pytest.mark.db
+def test_login_as_other_person_logs_the_ended_session(
+    migrated_db: None, db_session: Session
+) -> None:
+    client = client_for(make_app())
+    login_as(client, ["Config.Reader"], oid="wechsel-a")
+    login_as(client, ["Config.Reader"], oid="wechsel-a")
+    login_as(client, ["Config.Reader"], oid="wechsel-b")
+    entries = db_session.execute(
+        select(User.entra_oid, AuditLog.details)
+        .join(User, User.id == AuditLog.user_id)
+        .where(AuditLog.action == "abmeldung", User.entra_oid.like("test:wechsel-%"))
+    ).all()
+    # Nur beim Wechsel; dieselbe Person erneut angemeldet steht schon als Anmeldung da
+    assert [tuple(entry) for entry in entries] == [
+        ("test:wechsel-a", {"grund": "andere_person_angemeldet"})
+    ]
 
 
 @pytest.mark.db
