@@ -35,10 +35,30 @@ export interface Vlan extends VlanRef {
   can_edit: boolean;
   /** Steht an Netzen in Bereichen, die ich nicht pflege */
   foreign_nets: boolean;
+  /** Zahl der Anschlüsse, an denen es einzeln eingetragen ist */
+  ports: number;
+  /** Darunter sind Anschlüsse an Geräten, die ich nicht pflege */
+  foreign_ports: boolean;
   created_at: string;
   updated_at: string;
   updated_by: string;
   updated_by_oid: string | null;
+}
+
+/** Ein Switch mit diesem VLAN; Anschlüsse als Text, z. B. „1-24, SFP 1“ */
+export interface VlanDevice {
+  id: number;
+  name: string;
+  untagged: string;
+  tagged: string;
+}
+
+export interface VlanDetail extends Vlan {
+  devices: VlanDevice[];
+  /** Hier läuft es über Anschlüsse, die alle VLANs weitergeben */
+  through: VlanDevice[];
+  /** false: ohne das Recht „Racks & Kabel“ */
+  can_see_ports: boolean;
 }
 
 export interface VlansData {
@@ -107,7 +127,7 @@ export function fetchVlans(): Promise<VlansData> {
   return getJson(BASE);
 }
 
-export function fetchVlan(id: number): Promise<Vlan> {
+export function fetchVlan(id: number): Promise<VlanDetail> {
   return getJson(`${BASE}/${id}`);
 }
 
@@ -119,7 +139,7 @@ export function updateVlan(id: number, input: VlanInput): Promise<{ id: number }
   return putJson(`${BASE}/${id}`, input);
 }
 
-export function deleteVlan(id: number): Promise<{ netze: number }> {
+export function deleteVlan(id: number): Promise<{ netze: number; anschluesse: number }> {
   return deleteJson(`${BASE}/${id}`);
 }
 

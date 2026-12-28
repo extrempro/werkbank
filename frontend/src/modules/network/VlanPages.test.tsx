@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VlanPage } from "./VlanPage";
 import { VlansPage } from "./VlansPage";
-import { parseVlanPath, vlanText, type Vlan, type VlansData } from "./vlansApi";
+import { parseVlanPath, vlanText, type Vlan, type VlanDetail, type VlansData } from "./vlansApi";
 
 const area = { id: 1, name: "Haustechnik" };
 const siteA = { id: 7, name: "Standort A" };
@@ -19,10 +19,18 @@ const clients: Vlan = {
   nets: [{ id: 11, cidr: "10.0.20.0/24", name: "Clients A", site: "Standort A" }],
   can_edit: true,
   foreign_nets: false,
+  ports: 0,
+  foreign_ports: false,
   created_at: "2026-12-01T08:00:00Z",
   updated_at: "2026-12-01T08:00:00Z",
   updated_by: "Ina Beispiel",
   updated_by_oid: null,
+};
+const clientsDetail: VlanDetail = {
+  ...clients,
+  devices: [],
+  through: [],
+  can_see_ports: true,
 };
 const other: Vlan = { ...clients, id: 42, name: "Clients B", site: siteB, nets: [] };
 const phones: Vlan = {
@@ -218,7 +226,7 @@ describe("VLANs", () => {
 describe("Ein VLAN", () => {
   it("zeigt die Netze und nennt vor dem Löschen, was passiert", async () => {
     const calls = serve({
-      "GET /api/netz/vlans/41": clients,
+      "GET /api/netz/vlans/41": clientsDetail,
       "DELETE /api/netz/vlans/41": { netze: 1 },
     });
     render(<VlanPage id={41} />);
@@ -235,10 +243,45 @@ describe("Ein VLAN", () => {
   });
 
   it("bietet das Löschen nicht an, wenn fremde Netze daran hängen", async () => {
-    serve({ "GET /api/netz/vlans/41": { ...clients, foreign_nets: true } });
+    serve({ "GET /api/netz/vlans/41": { ...clientsDetail, foreign_nets: true } });
     render(<VlanPage id={41} />);
     expect(await screen.findByRole("button", { name: "VLAN bearbeiten" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "VLAN löschen" })).toBeNull();
     expect(screen.getByText(/nicht zu deinen Bereichen gehören/)).toBeTruthy();
+  });
+
+  it("nennt die Switches mit ihren Anschlüssen und führt mit dem VLAN dorthin", async () => {
+    serve({
+      "GET /api/netz/vlans/41": {
+        ...clientsDetail,
+        ports: 25,
+        foreign_ports: true,
+        devices: [{ id: 7, name: "switch-01", untagged: "1-24", tagged: "SFP 1" }],
+        through: [{ id: 8, name: "switch-02", untagged: "", tagged: "SFP 4" }],
+      },
+    });
+    render(<VlanPage id={41} />);
+    const table = await screen.findByRole("table", { name: "Anschlüsse" });
+    const row = within(table).getAllByRole("row")[1] as HTMLElement;
+    expect(row.textContent).toBe("switch-011-24SFP 1");
+    expect(screen.getByRole("link", { name: "switch-02" }).getAttribute("href")).toBe(
+      "/bestand/racks/geraete/8?vlan=41",
+    );
+    expect(screen.queryByRole("button", { name: "VLAN löschen" })).toBeNull();
+    expect(screen.getByText(/Anschlüssen von Geräten, die du nicht pflegst/)).toBeTruthy();
+    fireEvent.click(row);
+    expect(window.location.pathname + window.location.search).toBe(
+      "/bestand/racks/geraete/7?vlan=41",
+    );
+  });
+
+  it("nennt ohne das Recht für Racks nur die Zahl der Anschlüsse", async () => {
+    serve({ "GET /api/netz/vlans/41": { ...clientsDetail, ports: 3, can_see_ports: false } });
+    render(<VlanPage id={41} />);
+    expect(await screen.findByText(/an 3 Anschlüssen eingetragen/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "VLAN löschen" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain(
+      "Es steht noch an einem Netz und 3 Anschlüssen.",
+    );
   });
 });

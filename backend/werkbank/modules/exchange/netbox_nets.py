@@ -34,7 +34,7 @@ from werkbank.modules.exchange.netbox_client import (
     some_names,
     text_of,
 )
-from werkbank.modules.exchange.netbox_vlans import fetch_vlans
+from werkbank.modules.exchange.netbox_vlans import fetch_vlans, vlan_label
 from werkbank.modules.exchange.numbers import Known
 from werkbank.modules.monitoring.netbox import Getter, NetboxConfig, NetboxError
 from werkbank.modules.network.models import (
@@ -186,7 +186,7 @@ def net_detail(row: Item) -> str:
     vrf = name_of(row.get("vrf"))
     parts = (
         text_of(row.get("description")),
-        _vlan(row),
+        vlan_label(row.get("vlan")),
         f"VRF {vrf}" if vrf else "",
         name_of(row.get("tenant")),
     )
@@ -196,12 +196,6 @@ def net_detail(row: Item) -> str:
 def net_name(row: Item) -> str:
     vrf = name_of(row.get("vrf"))
     return text_of(row.get("prefix")) + (f" ({vrf})" if vrf else "")
-
-
-def _vlan(row: Item) -> str:
-    """Wie im Export: „Name (Nummer)“"""
-    vlan = row.get("vlan")
-    return f"{name_of(vlan)} ({text_of(vlan.get('vid'))})" if isinstance(vlan, dict) else ""
 
 
 def net_table(rows: Iterable[Item], parents: Iterable[Item] = ()) -> Table:
@@ -214,7 +208,7 @@ def net_table(rows: Iterable[Item], parents: Iterable[Item] = ()) -> Table:
                 text_of(row["id"]),
                 text_of(row.get("prefix")),
                 "Container" if row["id"] in above else choice_of(row.get("status")),
-                _vlan(row),
+                vlan_label(row.get("vlan")),
                 name_of(row.get("vrf")),
                 name_of(row.get("scope")) or name_of(row.get("site")),
                 text_of(row.get("description")),

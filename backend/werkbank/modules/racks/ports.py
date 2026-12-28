@@ -135,6 +135,10 @@ class PortOut(BaseModel):
     run: RunRef | None = None
     # Name des Access Points, dessen Dose hinten aufgelegt ist
     access_point: str = ""
+    # Kennungen der VLANs; nur mit Recht „Netz“ (port_vlans.py)
+    vlan: int | None = None
+    tagged: list[int] = []
+    vlan_all: bool = False
 
 
 class PortGroupOut(BaseModel):

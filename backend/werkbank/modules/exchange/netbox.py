@@ -15,6 +15,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -22,10 +23,10 @@ from sqlalchemy import select
 
 from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.roles import Role
-from werkbank.modules.exchange.cabling import PORTS
+from werkbank.modules.exchange.cabling import ALL_VLANS, PORTS, TAGGED, UNTAGGED
 from werkbank.modules.exchange.csvfile import CsvError, CsvFile
 from werkbank.modules.exchange.netbox_client import some_names
-from werkbank.modules.exchange.netbox_vlans import VLAN_HEADER, VlanPlaces
+from werkbank.modules.exchange.netbox_vlans import VLAN_HEADER, VlanPlaces, split_label
 from werkbank.modules.exchange.netz import (
     BLOCKS,
     DEVICE,
@@ -67,7 +68,8 @@ from werkbank.modules.network.models import NetZone
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import _site_names
 from werkbank.modules.racks.common import RACK_ROLES
-from werkbank.modules.racks.models import KINDS, RackModel
+from werkbank.modules.racks.models import KINDS, RackDevice, RackModel
+from werkbank.modules.racks.port_vlans import WITH_VLANS, sites_of
 from werkbank.modules.racks.ports import check_groups
 
 Row = dict[str, str]
@@ -103,6 +105,7 @@ HEADERS: dict[str, tuple[str, ...]] = {
     "manufacturer": ("manufacturer", "hersteller"),
     "mappings": ("mappings", "zuordnungen"),
     "maximum_draw": ("maximum draw (w)", "maximaler stromverbrauch (w)"),
+    "mode": ("mode", "modus"),
     "name": ("name",),
     "parent": ("parent", "übergeordnet"),
     # Nur bei „Aus NetBox holen“: Anschlüsse des Gerätetyps wie in der Spalte der Modelle
@@ -122,10 +125,12 @@ HEADERS: dict[str, tuple[str, ...]] = {
     "site": ("site", "standort"),
     "speed": ("speed", "geschwindigkeit"),
     "status": ("status",),
+    "tagged": ("tagged vlans",),
     "tags": ("tags", "schlagwörter"),
     "ttl": ("ttl",),
     "default_ttl": ("default ttl",),
     "type": ("type", "typ"),
+    "untagged": ("untagged vlan",),
     "value": ("value", "wert"),
     "view": ("view", "ansicht"),
     "vc": ("virtual chassis", "virtuelles gehäuse"),
@@ -578,8 +583,8 @@ class Translator:
         for line, row, net in parsed:
             if net in above:
                 continue
-            vlan = re.search(r"\((\d{1,4})\)$", row.get("vlan", ""))
-            vlan_name = row.get("vlan", "")[: vlan.start()].strip() if vlan else ""
+            vlan = split_label(row.get("vlan", ""))
+            vlan_name = vlan[1] if vlan else ""
             description = row.get("description", "")
             known = net is not None and self.exists(SUBNETS, str(net))
             name = description or vlan_name or ("" if known else row["prefix"])
@@ -593,7 +598,7 @@ class Translator:
             number = ""
             if vlan:
                 lost = bool(where and not site)
-                number = self.vlans.at_net(int(vlan[1]), vlan_name, site, line, homeless=lost)
+                number = self.vlans.at_net(vlan[0], vlan_name, site, line, homeless=lost)
             nets.rows.append((line, [row["prefix"], name[:120], number, site, text]))
         if sites:
             nets.notes.append(
@@ -1056,6 +1061,8 @@ class Translator:
     def _device_ports(self, source: Source) -> list[CsvFile]:
         names = ["Gerät", "Anschluss", "Art", "Seite", "Beschriftung", "PoE", "PoE-Standard"]
         names += ["Stromrichtung"] if source.kind in FLOW_OF else []
+        with_vlans = "mode" in source.columns and VLANS.may_import(self.ctx)
+        names += [UNTAGGED, TAGGED] if with_vlans else []
         out = _file(source, names)
         skipped = 0
         others = {row["device"] for _, row in source.rows} if self.strangers else set()
@@ -1086,13 +1093,66 @@ class Translator:
             ]
             if source.kind in FLOW_OF:
                 cells.append(self.flows.get((row["device"].casefold(), port.prefix), ""))
+            if with_vlans:
+                cells += self._port_vlans(row, port.name)
             out.rows.append((line, cells))
         if skipped:
             out.notes.append(
                 f"{skipped} virtuelle {'Schnittstelle' if skipped == 1 else 'Schnittstellen'} "
                 "(auch WLAN und Bündel) ausgelassen: Dort steckt kein Kabel."
             )
-        return [out]
+        # VLANs, die es hier noch nicht gibt; an einem Anschluss können es mehrere sein
+        vlans = _file(source, VLAN_HEADER)
+        vlans.rows = [
+            (line, [*cells, ""]) for line, (_, cells) in enumerate(self.vlans.take_added(), start=2)
+        ]
+        return _filled(out, vlans)
+
+    def _port_vlans(self, row: Row, port: str) -> list[str]:
+        """Untagged und tagged eines Anschlusses, als Nummern; nur an Switches"""
+        mode = row["mode"].casefold()
+        if not mode or self._device_kind(row["device"]) != KINDS[WITH_VLANS]:
+            return ["", ""]
+        site = self._site_of(row["device"])
+
+        def numbers(text: str) -> list[str]:
+            out = []
+            for vlan in filter(None, map(split_label, text.split(","))):
+                if number := self.vlans.at_port(*vlan, site):
+                    out.append(number)
+                else:
+                    self.ctx.without_vlan.add(f"{row['device']}, {port}")
+            return out
+
+        untagged = numbers(row.get("untagged", "").replace(",", " "))
+        if "all" in mode or "alle" in mode:
+            return ["".join(untagged), ALL_VLANS]
+        tagged = [] if mode in ("access", "zugriff") else numbers(row.get("tagged", ""))
+        return ["".join(untagged), ", ".join(tagged)]
+
+    def _device_kind(self, device: str) -> str:
+        key = device.casefold()
+        return self.known.kinds.get(key) or self.kinds.get(key, KINDS[WITH_VLANS])
+
+    @cached_property
+    def _device_sites(self) -> dict[str, str]:
+        """Gerät → Standort in der Werkbank: dort, wo es steht oder gleich eingebaut wird"""
+        rows = {
+            name.casefold(): device_id
+            for device_id, name in self.ctx.db.execute(select(RackDevice.id, RackDevice.name))
+        }
+        sites, names = sites_of(self.ctx.db, rows.values()), _site_names(self.ctx.db)
+        out = {name: names.get(sites.get(key, 0), "") for name, key in rows.items()}
+        for _, row in self.rows("devices"):
+            name = row["name"].casefold()
+            if out.get(name) or not (row["rack"] and _number(row.get("position", ""))):
+                continue
+            room = self.paths.get(self._rack_of(row)[1])
+            out[name] = names.get(room.site_id, "") if room else ""
+        return out
+
+    def _site_of(self, device: str) -> str:
+        return self._device_sites.get(device.casefold(), "")
 
     # --- Kabel ---
 

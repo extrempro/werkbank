@@ -607,6 +607,7 @@ def run_import(
                     run.table(table, rows)
                 if table is PORTS:
                     restore_ports(ctx)
+            _note_vlans(ctx, used)
             outcome.links = run.links
             _hold([row for source in used for row in source.rows])
         if expected is None:
@@ -619,6 +620,19 @@ def run_import(
             db.commit()
             outer.commit()
     return outcome
+
+
+def _note_vlans(ctx: Context, sources: list[Source]) -> None:
+    """Kein Hinweis je Zeile: Die Anschlüsse sollen trotzdem mitkommen"""
+    ports = [source for source in sources if source.table is PORTS]
+    if not (ctx.without_vlan and ports):
+        return
+    names = sorted(ctx.without_vlan)
+    more = f" und {len(names) - 10} weiteren" if len(names) > 10 else ""
+    ports[0].notes.append(
+        f"Ein VLAN fehlt bei: {'; '.join(names[:10])}{more}. Welches gemeint ist, lässt sich nicht "
+        "sicher sagen, oder am Standort des Geräts gilt es nicht. Trag es danach am Gerät ein."
+    )
 
 
 def _lock(db: Session, tables: set[str]) -> None:

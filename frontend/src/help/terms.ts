@@ -588,6 +588,11 @@ export const HELP = {
     text: "Strom über das Netzwerkkabel. Am Switch wählst du „liefert“, an Geräten wie Access Points „braucht“; passt es beim Verbinden nicht zusammen, sagt dir die Werkbank Bescheid.",
     topic: ["it-bestand", "rack-geraete"],
   },
+  "racks.port-vlan": {
+    term: "Untagged und tagged",
+    text: "Untagged ist das eine VLAN, in dem Geräte ohne eigene Einstellung landen. Tagged VLANs gibt der Anschluss mit ihrer Nummer gekennzeichnet weiter, meist zu anderen Switches.",
+    topic: ["it-bestand", "vlans"],
+  },
   "racks.ap-platz": {
     term: "Platz eines Access Points",
     text: "Die Stelle, an der ein Access Point hängt, mit Name, Bereich und Anschluss. Der Platz bleibt, auch wenn das Gerät dort getauscht wird.",

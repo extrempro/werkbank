@@ -21,6 +21,8 @@ export function WayPanel({
   round,
   onClose,
   onLabel,
+  onVlans,
+  vlans = "",
   onChanged,
   stopPath = (stop) => devicePath(stop.device_id, stop.port_id),
   quiet = false,
@@ -32,6 +34,10 @@ export function WayPanel({
   onClose: () => void;
   /** ohne Angabe gibt es „Anschluss bearbeiten“ nicht */
   onLabel?: () => void;
+  /** ohne Angabe gibt es „VLANs eintragen“ nicht */
+  onVlans?: () => void;
+  /** VLANs am Anschluss in Worten; leer: keine */
+  vlans?: string;
   onChanged: (message: string) => void;
   /** Wohin eine Station führt; ohne Angabe zum Gerät */
   stopPath?: (stop: WayStop) => string;
@@ -154,11 +160,17 @@ export function WayPanel({
               Anschluss bearbeiten
             </button>
           )}
+          {onVlans && (
+            <button type="button" className="button button-secondary" onClick={onVlans}>
+              VLANs eintragen
+            </button>
+          )}
           <button type="button" className="button button-ghost" onClick={onClose}>
             {closeText}
           </button>
         </div>
       </div>
+      {vlans && <p>{vlans}</p>}
       {routes.length > 0 ? (
         <SupplyWays routes={routes} current={way.port_id} stopPath={stopPath} />
       ) : stops.length > 1 && first && last ? (

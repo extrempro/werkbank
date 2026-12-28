@@ -372,6 +372,25 @@ class RackPort(Base):
     # Hinten fest aufgelegt (nur Patchfelder): Strecke und Nummer darin, ab 1
     run_id: Mapped[int | None] = mapped_column(ForeignKey("rack_runs.id", ondelete="RESTRICT"))
     run_no: Mapped[int | None] = mapped_column(Integer)
+    # VLANs, nur an Switches (port_vlans.py): das eine ohne Kennzeichnung (untagged) und ob der
+    # Anschluss alle weitergibt; einzelne tagged stehen in `rack_port_vlans`
+    vlan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("net_vlans.id", ondelete="RESTRICT"), index=True
+    )
+    vlan_all: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
+
+
+class RackPortVlan(Base):
+    """Ein VLAN, das ein Anschluss tagged weitergibt; nie zugleich sein untagged"""
+
+    __tablename__ = "rack_port_vlans"
+
+    port_id: Mapped[int] = mapped_column(
+        ForeignKey("rack_ports.id", ondelete="CASCADE"), primary_key=True
+    )
+    vlan_id: Mapped[int] = mapped_column(
+        ForeignKey("net_vlans.id", ondelete="RESTRICT"), primary_key=True, index=True
+    )
 
 
 class RackField(Base):

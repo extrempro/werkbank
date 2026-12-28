@@ -4,6 +4,7 @@ NetBox trennt gleiche Nummern über Gruppen oder Standorte, die Werkbank nur üb
 Standort gilt ein VLAN hier überall; dieselbe Nummer mit und ohne Standort geht darum nicht.
 """
 
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 
@@ -73,6 +74,17 @@ def fetch_vlans(
             for row in sorted(rows, key=lambda row: (_vid(row), row["id"]))
         ),
     ], notes
+
+
+def vlan_label(vlan: object) -> str:
+    """„Telefone (30)“, wie es NetBox auch in seinen CSV-Dateien schreibt"""
+    return f"{name_of(vlan)} ({text_of(vlan.get('vid'))})" if isinstance(vlan, dict) else ""
+
+
+def split_label(text: str) -> tuple[int, str] | None:
+    """Nummer und Name aus „Telefone (30)“"""
+    found = re.search(r"\((\d{1,4})\)$", text.strip())
+    return (int(found[1]), text.strip()[: found.start()].strip()) if found else None
 
 
 def _vid(row: Item) -> int:
@@ -209,6 +221,14 @@ class VlanPlaces:
         """Netz ohne Standort und ein einziges VLAN dieser Nummer: Gilt es nur an einem Standort,
         muss wenigstens der Name passen"""
         return not place or (not homeless and name[:120].casefold() in self.names[number, place])
+
+    def at_port(self, number: int, name: str, site: str) -> str:
+        """Wie `at_net`; ob ein Anschluss sein VLAN bekommt, steht an seiner Zeile"""
+        unsure, self.unsure = self.unsure, set()
+        try:
+            return self.at_net(number, name, site, 0, homeless=False)
+        finally:
+            self.unsure = unsure
 
     def take_added(self) -> list[tuple[int, list[str]]]:
         added, self.added = self.added, []

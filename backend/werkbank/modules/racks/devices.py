@@ -7,6 +7,7 @@ einer Person zugeordnet ist, steht hier nur als Hinweis ohne Namen. IP-Adressen 
 """
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Annotated, Literal, Self
@@ -113,6 +114,17 @@ from werkbank.modules.racks.places import (
     place_text,
     sync_hardware_room,
     take_out,
+)
+from werkbank.modules.racks.port_vlans import (
+    HISTORY_PREFIX,
+    WITH_VLANS,
+    PortVlans,
+    VlanRef,
+    check_vlans,
+    clear_vlans,
+    mark_vlans,
+    vlan_details,
+    write_vlans,
 )
 from werkbank.modules.racks.ports import (
     GROUPS_MAX,
@@ -380,6 +392,9 @@ class DeviceDetailOut(BaseModel):
     has_addresses: bool
     fields: list[FieldValue]
     ports: list[PortGroupOut]
+    # VLANs, die an den Anschlüssen vorkommen (nur mit „Netz“ und nur bei Switches)
+    vlans: list[VlanRef]
+    has_vlans: bool
     # Vom Modell
     photos: PhotosOut
     # Alle Mitglieder seines Stacks
@@ -442,6 +457,7 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
     netz = user.has_any_role(*NETZ_ROLES)
     ports = groups_of(db, row.id)
     mark_connections(db, ports)
+    has_vlans = netz and row.kind == WITH_VLANS
     return DeviceDetailOut(
         device=_devices_out(db, [row], labels, user_oids(db, [row.updated_by_id]))[0],
         active=row.kind not in PASSIVE,
@@ -460,6 +476,8 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
             for item in fields_for(db, row.kind)
         ],
         ports=ports,
+        vlans=mark_vlans(db, row.id, ports) if has_vlans else [],
+        has_vlans=has_vlans,
         photos=photos_of_devices(db, [row]).get(row.id, PhotosOut()),
         stack=stack_of(db, row.stack_id, labels.access, addresses=netz),
         stackable=row.kind == STACKABLE,
@@ -471,9 +489,13 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
 def device_history(device_id: DbId, user: Reader, db: DbDep) -> list[HistoryOut]:
     items = history(db, _device(db, device_id))
     if not user.has_any_role(*NETZ_ROLES):
-        # Adressen sieht nur, wer „Netz“ lesen darf
+        # Adressen und VLANs sieht nur, wer „Netz“ lesen darf
         for item in items:
-            item.changes = [change for change in item.changes if change.feld not in ADDRESS_FIELDS]
+            item.changes = [
+                change
+                for change in item.changes
+                if change.feld not in ADDRESS_FIELDS and not change.feld.startswith(HISTORY_PREFIX)
+            ]
         items = [item for item in items if item.changes or item.action == "angelegt"]
     return items
 
@@ -584,6 +606,10 @@ def _date_text(value: date | None) -> str:
     return value.strftime("%d.%m.%Y") if value else ""
 
 
+def _port_values(db: Session, device_id: int) -> dict[str, str]:
+    return {**port_details(db, device_id), **vlan_details(db, device_id)}
+
+
 def device_values(db: Session, row: RackDevice) -> dict[str, str]:
     values = {
         "Name": row.name,
@@ -625,7 +651,7 @@ def save_device(
     _flush(db)
     after = device_values(db, row)
     if ports:
-        after.update(port_details(db, row.id))
+        after.update(_port_values(db, row.id))
     log(db, user, row, before, after)
     details = {"vorher": audit_values(before), "nachher": audit_values(after)}
     ip = request_ip(request)
@@ -887,6 +913,10 @@ def update_device(
             if has_addresses(db, row):
                 raise conflict("Ein Patchfeld hat keine IP-Adressen. Löse sie zuerst vom Gerät.")
             drop_supply(db, row.id)
+        if row.kind == WITH_VLANS and (vlans := vlan_details(db, row.id)):
+            # Fehlen danach und stehen so im Verlauf
+            before.update(vlans)
+            clear_vlans(db, row.id)
     linked = row.hardware_id
     role_id = _role_for(db, request, user, body, row)
     with db.no_autoflush:
@@ -1006,7 +1036,7 @@ def update_ports(
     request: Request, device_id: DbId, body: PortsIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
-    before = {**device_values(db, row), **port_details(db, row.id)}
+    before = {**device_values(db, row), **_port_values(db, row.id)}
 
     def cut(port_ids: list[int]) -> None:
         reason = f"Anschlüsse von {row.name} geändert"
@@ -1015,6 +1045,7 @@ def update_ports(
 
     with links_logged(db, user, [row.id]):
         set_groups(db, row.id, body.groups, cut)
+    clear_vlans(db, row.id, only_power=True)
     return save_device(db, request, user, row, before, ports=True)
 
 
@@ -1025,11 +1056,13 @@ def import_ports(
     device_id: int,
     groups: list[PortGroupIn] | None,
     labels: dict[str, LabelIn],
+    vlans: Callable[[RackDevice], dict[str, PortVlans]] | None = None,
 ) -> None:
     """Für den Import: neue Gruppen und Beschriftungen eines Geräts in einem Schritt, mit einem
-    Eintrag im Verlauf. `labels` nach dem Namen des Anschlusses; `groups` None: bleiben."""
+    Eintrag im Verlauf. `labels` nach dem Namen des Anschlusses; `groups` None: bleiben.
+    `vlans`: liefert die VLANs nach dem Namen des Anschlusses."""
     row, _ = own_device(db, user, device_id)
-    before = {**device_values(db, row), **port_details(db, row.id)}
+    before = {**device_values(db, row), **_port_values(db, row.id)}
     if groups is not None:
         with links_logged(db, user, [row.id]):
             set_groups(db, row.id, groups)
@@ -1047,6 +1080,10 @@ def import_ports(
             raise conflict(f"Den Anschluss „{name}“ gibt es nicht mehr.")
         _set_label(row, *ports[name], body)
     db.flush()
+    if wanted := vlans(row) if vlans is not None else {}:
+        used = {key for item in wanted.values() for key in (*item.tagged, item.untagged) if key}
+        check_vlans(db, row, used)
+        write_vlans(db, {ports[name][0].id: item for name, item in wanted.items()})
     save_device(db, request, user, row, before, ports=True)
 
 

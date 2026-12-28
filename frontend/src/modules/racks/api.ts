@@ -285,6 +285,28 @@ export interface Port {
   run: { id: number; name: string; no: number } | null;
   /** Access Point, der hier angeschlossen ist; leer: keiner */
   access_point: string;
+  /** Kennung des VLANs ohne Kennzeichnung (untagged) */
+  vlan: number | null;
+  /** Kennungen der tagged VLANs, nach Nummer */
+  tagged: number[];
+  /** Gibt alle VLANs weiter */
+  vlan_all: boolean;
+}
+
+/** VLAN an einem Anschluss oder zur Auswahl */
+export interface PortVlan {
+  id: number;
+  number: number;
+  name: string;
+  /** Gilt am Standort des Geräts nicht */
+  elsewhere: boolean;
+}
+
+export interface PortVlansInput {
+  port_ids: number[];
+  untagged: number | null;
+  tagged: number[];
+  everything: boolean;
 }
 
 /** Verbindung zur Station davor: gestecktes Kabel oder Nummer einer Strecke */
@@ -494,6 +516,10 @@ export interface DeviceDetail {
   has_addresses: boolean;
   fields: FieldValue[];
   ports: PortGroup[];
+  /** VLANs, die an den Anschlüssen vorkommen */
+  vlans: PortVlan[];
+  /** Nur Switches, und nur mit dem Recht „Netz“ */
+  has_vlans: boolean;
   photos: Photos;
   stack: Stack | null;
   /** Nur Switches bilden einen Stack */
@@ -658,6 +684,17 @@ export function roomPath(
 /** Gerät; mit Anschluss zeigt die Seite gleich dessen Weg. */
 export function devicePath(id: number, port?: number): string {
   return `${RACK_DEVICES_PATH}/${id}${port ? `?anschluss=${port}` : ""}`;
+}
+
+/** Gerät mit hervorgehobenen Anschlüssen eines VLANs */
+export const deviceVlanPath = (id: number, vlan: number) => `${devicePath(id)}?vlan=${vlan}`;
+
+export function fetchPortVlans(device: number): Promise<PortVlan[]> {
+  return getJson(`${BASE}/geraete/${device}/vlans`);
+}
+
+export function savePortVlans(device: number, input: PortVlansInput): Promise<{ id: number }> {
+  return putJson(`${BASE}/geraete/${device}/vlans`, input);
 }
 
 export const runPath = (id: number) => `${RACK_RUNS_PATH}/${id}`;

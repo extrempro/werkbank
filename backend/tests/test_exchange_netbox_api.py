@@ -1857,3 +1857,56 @@ def test_nets_need_their_vlan(live: Live) -> None:
     net = next(row for title, row in rows.items() if title.startswith("10.0.0.0/24"))
     other = next(row for title, row in rows.items() if title.startswith("10.0.1.0/24"))
     assert vlan["key"] in net["needs"] and vlan["key"] not in other["needs"]
+
+
+def _mode(
+    live: Live, port: int, mode: str, untagged: Any = None, *tagged: Any, lag: Any = None
+) -> None:
+    row = next(row for row in live.netbox.data["interfaces"] if row["id"] == port)
+    row |= {
+        "mode": {"value": mode, "label": mode.title()} if mode else None,
+        "untagged_vlan": untagged,
+        "tagged_vlans": list(tagged),
+        "lag": lag,
+    }
+
+
+def _vid(number: int, name: str) -> dict[str, Any]:
+    return ref(number + 1000, name, vid=number)
+
+
+@pytest.mark.db
+def test_vlans_of_ports(live: Live) -> None:
+    live.login(ALL)
+    work, phones = _vid(20, "Arbeitsplätze"), _vid(30, "Telefone, alt")
+    _mode(live, 100, "access", work, phones)
+    _mode(live, 101, "tagged", work, phones)
+    # Im Bündel: Die VLANs stehen am Bündel
+    live.netbox.port("interfaces", 150, 1, "lag1", {"value": "lag", "label": "LAG"})
+    _mode(live, 150, "tagged-all", work)
+    _mode(live, 102, "", lag=ref(150, "lag1"))
+    result = live.take(live.fetch("standorte", 1))
+    assert {row["title"] for row in result["rows"] if row["table"] == "vlans"} == {
+        "VLAN 20 Arbeitsplätze",
+        "VLAN 30 Telefone alt",
+    }
+    lines = [line for line in live.lines("anschluesse") if ";sw-1;" in line]
+    assert [line.split(";")[-2:] for line in lines[:3]] == [
+        ["20", ""],
+        ["20", "30"],
+        ["20", "alle"],
+    ]
+    assert live.take(live.fetch("alles"))["rows"] == []
+    # In der Werkbank geändert: Das ändert NetBox nur auf Wunsch
+    live.apply("Gerät;Anschluss;VLAN untagged\nsw-1;eth 1;30\n")
+    _, preview = _preview(live, "geraete", 1)
+    [row] = preview["rows"]
+    assert row["held"] and row["changes"][0]["field"] == "VLAN untagged"
+
+
+@pytest.mark.db
+def test_vlans_of_ports_need_the_right(live: Live) -> None:
+    _mode(live, 100, "access", _vid(20, "Arbeitsplätze"))
+    live.login([*RACKS, "Racks.Admin"], oid="austausch-racks")
+    live.take(live.fetch("standorte", 1))
+    assert live.count(NetVlan) == 0

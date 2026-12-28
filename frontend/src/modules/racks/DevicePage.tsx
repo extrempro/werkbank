@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
+import { SelectionBar, useSelection } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
@@ -25,6 +26,7 @@ import {
   type Photo,
   type Port,
   type PortGroup,
+  type PortVlan,
   type RacksData,
   type Side,
 } from "./api";
@@ -36,6 +38,8 @@ import { placeText } from "./DevicesPage";
 import { Responsible } from "../network/Responsible";
 import { SIDE_NAMES } from "./ModelPhotos";
 import { Hints, roomLabel, roomPlace } from "./parts";
+import { PortVlansForm, PortVlanTable, VlanHighlight } from "./PortVlans";
+import { carries, portSpan, tileText, vlanPorts, vlanWords } from "./portVlans";
 import { WayPanel } from "./WayPanel";
 import { heText } from "./layout";
 import { poeSummary, poeText } from "./poe";
@@ -60,6 +64,9 @@ function PortPanel({
   device,
   groups,
   selected,
+  vlans,
+  highlight,
+  picks,
   onPort,
 }: {
   side: Side;
@@ -70,6 +77,12 @@ function PortPanel({
   groups: PortGroup[];
   /** Anschluss, dessen Weg gerade zu sehen ist */
   selected: number | null;
+  /** VLANs, die am Gerät vorkommen; leer: Die Kacheln zeigen nichts dazu */
+  vlans: readonly PortVlan[];
+  /** VLAN, dessen Anschlüsse hervorgehoben sind */
+  highlight: number | null;
+  /** Gewählte Anschlüsse, solange mehrere gewählt werden; null: Ein Klick zeigt den Weg */
+  picks: ReadonlySet<number> | null;
   onPort: (port: Port) => void;
 }) {
   if (groups.length === 0 && !photo) {
@@ -115,26 +128,41 @@ function PortPanel({
                       port.label,
                       port.access_point && `Access Point ${port.access_point}`,
                       poeText(port),
+                      vlanWords(port, vlans),
                       port.connected ? `verbunden mit ${port.connected}` : "frei",
                       port.run && `hinten Strecke ${port.run.name}`,
                     ]
                       .filter(Boolean)
                       .join(", ");
+                    const strom = group.kind === "strom";
                     return (
                       <button
                         key={port.id}
                         type="button"
-                        className="port-tile"
+                        className={
+                          vlans.length > 0 && !strom ? "port-tile port-tile-vlan" : "port-tile"
+                        }
                         data-art={group.kind}
                         data-belegt={port.connected ? true : undefined}
                         data-beschriftet={port.label || port.access_point ? true : undefined}
-                        aria-label={`${name}, Weg zeigen`}
-                        aria-pressed={port.id === selected}
+                        data-vlan={
+                          !strom && highlight !== null && carries(port, highlight)
+                            ? true
+                            : undefined
+                        }
+                        aria-label={`${name}, ${picks ? "wählen" : "Weg zeigen"}`}
+                        aria-pressed={picks ? picks.has(port.id) : port.id === selected}
+                        disabled={picks !== null && strom}
                         title={name}
                         onClick={() => onPort(port)}
                       >
-                        {port.number}
-                        {port.poe && <Icon name="blitz" small filled={port.poe === "liefert"} />}
+                        <span className="port-tile-number">
+                          {port.number}
+                          {port.poe && <Icon name="blitz" small filled={port.poe === "liefert"} />}
+                        </span>
+                        {vlans.length > 0 && !strom && (
+                          <span className="port-tile-net">{tileText(port, vlans)}</span>
+                        )}
                       </button>
                     );
                   })}
@@ -189,6 +217,15 @@ export function DevicePage({ id }: { id: number }) {
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
   const shownPort = Number(useSearchParam("anschluss")) || null;
+  const highlight = Number(useSearchParam("vlan")) || null;
+  /** „Mehrere wählen“ ist an; `vlanEdit`: Anschlüsse, deren VLANs gerade im Fenster offen sind */
+  const [picking, setPicking] = useState(false);
+  const [vlanEdit, setVlanEdit] = useState<Port[] | null>(null);
+  const pickable = useMemo(
+    () => (picking && detail ? vlanPorts(detail.ports).map((port) => port.id) : []),
+    [picking, detail],
+  );
+  const selection = useSelection(pickable, pickable);
 
   useEffect(() => {
     let active = true;
@@ -286,6 +323,14 @@ export function DevicePage({ id }: { id: number }) {
     .flatMap((group) => group.ports.map((entry) => ({ port: entry, group })))
     .find((entry) => `port-${entry.port.id}` === selected);
   const formProps = { detail, onCancel: close };
+  const canSetVlans = canEdit && detail.has_vlans && vlanPorts(detail.ports).length > 0;
+  const editVlans = (ports: readonly Port[]) => setVlanEdit([...ports]);
+  const stopPicking = () => {
+    selection.clear();
+    setPicking(false);
+  };
+  const picked = vlanPorts(detail.ports).filter((entry) => selection.has(entry.id));
+  const shownEntry = vlanPorts(detail.ports).find((entry) => entry.id === shownPort);
 
   return (
     <div className="page page-wide">
@@ -348,22 +393,51 @@ export function DevicePage({ id }: { id: number }) {
         <div className="rack-head">
           <h2 id="geraet-ports">Anschlüsse</h2>
           {canEdit && (
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => open("anschluesse")}
-            >
-              Anschlüsse ändern
-            </button>
+            <div className="actions">
+              {canSetVlans && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  aria-pressed={picking}
+                  onClick={() => {
+                    if (picking) {
+                      stopPicking();
+                    } else {
+                      replaceParams({ anschluss: "" });
+                      setPicking(true);
+                    }
+                  }}
+                >
+                  {picking ? "Auswahl beenden" : "Mehrere wählen"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => open("anschluesse")}
+              >
+                Anschlüsse ändern
+              </button>
+            </div>
           )}
         </div>
         {detail.ports.length === 0 ? (
           <p>Keine Anschlüsse eingetragen.</p>
         ) : (
           <p className="small">
-            Klick einen Anschluss an, dann siehst du, wohin er führt. Gefüllt: Hier steckt ein
-            Kabel.
+            {picking
+              ? "Klick alle Anschlüsse an, die dieselben VLANs bekommen sollen."
+              : "Klick einen Anschluss an, dann siehst du, wohin er führt. Gefüllt: Hier steckt ein Kabel."}
+            {detail.vlans.length > 0 &&
+              " Unter der Nummer steht das VLAN untagged, das Zeichen + heißt: weitere tagged."}
           </p>
+        )}
+        {detail.vlans.length > 0 && (
+          <VlanHighlight
+            detail={detail}
+            value={detail.vlans.some((vlan) => vlan.id === highlight) ? highlight : null}
+            onChange={(vlan) => replaceParams({ vlan: vlan === null ? "" : String(vlan) })}
+          />
         )}
         {(["vorn", "hinten"] as const).map((side) => (
           <PortPanel
@@ -373,9 +447,36 @@ export function DevicePage({ id }: { id: number }) {
             device={device.name}
             groups={detail.ports.filter((group) => group.side === side)}
             selected={shownPort}
-            onPort={(entry) => replaceParams({ anschluss: String(entry.id) })}
+            vlans={detail.vlans}
+            highlight={highlight}
+            picks={picking ? new Set(selection.ids) : null}
+            onPort={(entry) =>
+              picking
+                ? selection.toggle(entry.id, !selection.has(entry.id))
+                : replaceParams({ anschluss: String(entry.id) })
+            }
           />
         ))}
+        {picking && (
+          <SelectionBar
+            selection={selection}
+            total={pickable.length}
+            noun={["Anschluss", "Anschlüsse"]}
+          >
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => editVlans(picked)}
+            >
+              VLANs eintragen
+            </button>
+            {selection.count < pickable.length && (
+              <button type="button" className="button button-ghost" onClick={selection.selectAll}>
+                Alle {pickable.length} wählen
+              </button>
+            )}
+          </SelectionBar>
+        )}
       </section>
       {shownPort !== null && (
         <WayPanel
@@ -384,12 +485,15 @@ export function DevicePage({ id }: { id: number }) {
           round={round}
           onClose={() => replaceParams({ anschluss: "" })}
           onLabel={() => open(`port-${shownPort}`)}
+          onVlans={canSetVlans && shownEntry ? () => editVlans([shownEntry]) : undefined}
+          vlans={shownEntry && vlanWords(shownEntry, detail.vlans)}
           onChanged={(text) => {
             setMessage({ kind: "status", text });
             setRound((current) => current + 1);
           }}
         />
       )}
+      <PortVlanTable detail={detail} onEdit={editVlans} />
       <DevicePower detail={detail} round={round} onPorts={() => open("anschluesse")} />
       {detail.can_see_addresses && (detail.has_addresses || detail.addresses.length > 0) && (
         <DeviceAddresses
@@ -491,6 +595,20 @@ export function DevicePage({ id }: { id: number }) {
       )}
       {canEdit && selected === "anschluesse" && (
         <PortsForm {...formProps} onSaved={saved("Die Anschlüsse sind gespeichert.")} />
+      )}
+      {canSetVlans && vlanEdit && (
+        <PortVlansForm
+          key={portSpan(vlanEdit)}
+          detail={detail}
+          ports={vlanEdit}
+          onCancel={() => setVlanEdit(null)}
+          onSaved={(text) => {
+            setVlanEdit(null);
+            stopPicking();
+            setMessage({ kind: "status", text });
+            setRound((current) => current + 1);
+          }}
+        />
       )}
       {canEdit && port && (
         <LabelForm

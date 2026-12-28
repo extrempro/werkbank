@@ -193,6 +193,9 @@ const detail: DeviceDetail = {
           connected: "SW-1, SFP 1",
           run: null,
           access_point: "",
+          vlan: null,
+          tagged: [],
+          vlan_all: false,
         },
         {
           id: 52,
@@ -204,6 +207,9 @@ const detail: DeviceDetail = {
           connected: "",
           run: null,
           access_point: "",
+          vlan: null,
+          tagged: [],
+          vlan_all: false,
         },
       ],
     },
@@ -211,6 +217,8 @@ const detail: DeviceDetail = {
   syncs_room: true,
   stack: null,
   stackable: false,
+  vlans: [],
+  has_vlans: false,
 };
 const way: Way = {
   port_id: 52,
@@ -394,6 +402,9 @@ describe("Plätze im Rack", () => {
       connected: "",
       run: null,
       access_point: "",
+      vlan: null,
+      tagged: [],
+      vlan_all: false,
     });
     expect(numbersText([1, 2, 3, 5, 7, 8])).toBe("1-3, 5, 7-8");
     expect(

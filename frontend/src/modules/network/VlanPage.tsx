@@ -11,16 +11,112 @@ import { rowLink } from "../../components/rowLink";
 import { NETZ_VLANS_PATH } from "../../navigation";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
+import { deviceVlanPath } from "../racks/api";
 import { subnetPath } from "./subnetsApi";
 import { VlanForm } from "./VlanForms";
-import { deleteVlan, fetchVlan, fetchVlans, vlanText, type Vlan, type VlansData } from "./vlansApi";
+import {
+  deleteVlan,
+  fetchVlan,
+  fetchVlans,
+  vlanText,
+  type Vlan,
+  type VlanDetail,
+  type VlansData,
+} from "./vlansApi";
 
-/** Was mit den Netzen passiert, wenn ihr VLAN gelöscht wird. */
+/** Was mit Netzen und Anschlüssen passiert, wenn ihr VLAN gelöscht wird. */
 function deleteText(vlan: Vlan): string {
-  const count = vlan.nets.length;
-  return count === 0
-    ? "Es ist an keinem Netz eingetragen."
-    : `Es steht noch an ${count === 1 ? "einem Netz" : `${count} Netzen`}. Dort ist danach kein VLAN mehr eingetragen, die Netze bleiben.`;
+  const nets = vlan.nets.length;
+  const used = [
+    nets > 0 && (nets === 1 ? "einem Netz" : `${nets} Netzen`),
+    vlan.ports > 0 && (vlan.ports === 1 ? "einem Anschluss" : `${vlan.ports} Anschlüssen`),
+  ].filter(Boolean);
+  return used.length === 0
+    ? "Es ist an keinem Netz und an keinem Anschluss eingetragen."
+    : `Es steht noch an ${used.join(" und ")}. Dort ist es danach nicht mehr eingetragen, alles andere bleibt.`;
+}
+
+/** Warum die Person das VLAN nicht löschen kann; leer: Sie kann es. */
+function keepReason(vlan: Vlan): string {
+  const found = [
+    vlan.foreign_nets && "an Netzen, die nicht zu deinen Bereichen gehören",
+    vlan.foreign_ports && "an Anschlüssen von Geräten, die du nicht pflegst",
+  ].filter(Boolean);
+  return found.length > 0 ? `Löschen kannst du es nicht: Es steht ${found.join(" und ")}.` : "";
+}
+
+/** Switches, an deren Anschlüssen dieses VLAN eingetragen ist. */
+function VlanPorts({ vlan }: { vlan: VlanDetail }) {
+  if (!vlan.can_see_ports) {
+    return vlan.ports > 0 ? (
+      <p>
+        Es ist an {vlan.ports === 1 ? "einem Anschluss" : `${vlan.ports} Anschlüssen`} eingetragen.
+        Welche das sind, siehst du mit dem Recht „Racks &amp; Kabel“.
+      </p>
+    ) : (
+      <p className="panel panel-empty">Noch an keinem Anschluss eingetragen.</p>
+    );
+  }
+  return (
+    <>
+      {vlan.devices.length === 0 ? (
+        <p className="panel panel-empty">Noch an keinem Anschluss eingetragen.</p>
+      ) : (
+        <div
+          className="table-wrap card-wrap table-sticky table-adapt"
+          tabIndex={0}
+          role="region"
+          aria-label="Anschlüsse"
+        >
+          <table className="table-cards">
+            <caption className="visually-hidden">Anschlüsse</caption>
+            <thead>
+              <tr>
+                <th scope="col">Switch</th>
+                <th scope="col">Untagged</th>
+                <th scope="col">Tagged</th>
+              </tr>
+            </thead>
+            <tbody>
+              {vlan.devices.map((device) => {
+                const to = deviceVlanPath(device.id, vlan.id);
+                return (
+                  <tr key={device.id} {...rowLink({ onOpen: () => navigate(to) })}>
+                    <th scope="row">
+                      <Link to={to} className="dns-wrap">
+                        {device.name}
+                      </Link>
+                    </th>
+                    <td data-label="Untagged">
+                      {device.untagged || <span className="budget-muted">–</span>}
+                    </td>
+                    <td data-label="Tagged">
+                      {device.tagged || <span className="budget-muted">–</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {vlan.through.length > 0 && (
+        <>
+          <p className="small" id="vlan-durch">
+            Läuft außerdem über Anschlüsse, die alle VLANs weitergeben:
+          </p>
+          <ul className="small vlan-through" aria-labelledby="vlan-durch">
+            {vlan.through.map((device) => (
+              <li key={device.id} className="dns-wrap">
+                <Link to={deviceVlanPath(device.id, vlan.id)}>{device.name}</Link>, Anschluss{" "}
+                {device.tagged}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
 }
 
 /** Netze, in denen dieses VLAN eingetragen ist. */
@@ -70,7 +166,7 @@ function VlanNets({ vlan }: { vlan: Vlan }) {
 
 /** IT-Bestand › Netz › VLANs › ein VLAN */
 export function VlanPage({ id }: { id: number }) {
-  const [vlan, setVlan] = useState<Vlan | null>(null);
+  const [vlan, setVlan] = useState<VlanDetail | null>(null);
   const [lists, setLists] = useState<VlansData | null>(null);
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
   const [round, setRound] = useState(0);
@@ -175,7 +271,7 @@ export function VlanPage({ id }: { id: number }) {
             >
               VLAN bearbeiten
             </button>
-            {!vlan.foreign_nets && (
+            {!keepReason(vlan) && (
               <button
                 type="button"
                 className="button button-secondary button-danger"
@@ -187,11 +283,7 @@ export function VlanPage({ id }: { id: number }) {
           </div>
         )}
       </header>
-      {canEdit && vlan.foreign_nets && (
-        <p className="small">
-          Löschen kannst du es nicht: Es steht an Netzen, die nicht zu deinen Bereichen gehören.
-        </p>
-      )}
+      {canEdit && keepReason(vlan) && <p className="small">{keepReason(vlan)}</p>}
       <dl className="facts facts-dense">
         <div>
           <dt>
@@ -226,6 +318,10 @@ export function VlanPage({ id }: { id: number }) {
       </dl>
       <h2>Netze</h2>
       <VlanNets vlan={vlan} />
+      <h2>
+        Anschlüsse <InfoTip term="racks.port-vlan" />
+      </h2>
+      <VlanPorts vlan={vlan} />
       {canEdit && editing && lists && (
         <VlanForm
           vlan={vlan}

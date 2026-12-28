@@ -108,7 +108,7 @@ EXCEPTIONS: dict[str, set[str]] = {
         inventory_floor_plans inventory_issue_tasks inventory_ticket_links inventory_warranties
         inventory_workplace_positions lic_position_packages mon_zbx_host_links project_contacts
         project_evidence project_links project_meeting_files project_schedule_items rack_cables
-        rack_model_photos rack_port_groups rack_ports responsibility_team_owners
+        rack_model_photos rack_port_groups rack_port_vlans rack_ports responsibility_team_owners
         responsibility_ticket_links software_decisions software_evidence software_groups
         software_project_links software_quotas software_ticket_links software_users
         ticket_attachments ticket_participants

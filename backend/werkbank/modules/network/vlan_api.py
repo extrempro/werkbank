@@ -23,6 +23,7 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.network.areas import NetAccess, access_of
+from werkbank.modules.network.device_links import lock_devices, may_read_racks
 from werkbank.modules.network.ips import (
     BULK_WAIT_SECONDS,
     ItemId,
@@ -67,6 +68,7 @@ from werkbank.modules.network.vlans import (
     touch,
     vlan_text,
 )
+from werkbank.modules.racks import port_vlans
 
 router = APIRouter(prefix="/api/netz/vlans")
 LINK = "/bestand/netz/vlans"
@@ -96,10 +98,31 @@ class VlanOut(BaseModel):
     can_edit: bool
     # Das VLAN steht an Netzen in Bereichen, die die Person nicht pflegt
     foreign_nets: bool
+    # Anschlüsse, an denen es einzeln eingetragen ist, und ob darunter welche an Geräten sind, die
+    # die Person nicht pflegt
+    ports: int
+    foreign_ports: bool
     created_at: datetime
     updated_at: datetime
     updated_by: str
     updated_by_oid: str | None
+
+
+class VlanDeviceOut(BaseModel):
+    """Ein Switch mit diesem VLAN; Anschlüsse als Text, z. B. „1-24, SFP 1“"""
+
+    id: int
+    name: str
+    untagged: str
+    tagged: str
+
+
+class VlanDetailOut(VlanOut):
+    # Leer ohne Recht „Racks & Kabel“, dann ist `can_see_ports` falsch
+    devices: list[VlanDeviceOut]
+    # Geräte, an denen es über Anschlüsse läuft, die alle VLANs weitergeben
+    through: list[VlanDeviceOut]
+    can_see_ports: bool
 
 
 class VlansOut(BaseModel):
@@ -128,9 +151,13 @@ def _nets(db: Session, ids: Iterable[int] | None = None) -> dict[int, list[NetSu
 
 
 def _outs(
-    db: Session, access: NetAccess, rows: list[NetVlan], sites: dict[int, str]
+    db: Session, user: CurrentUser, access: NetAccess, rows: list[NetVlan], sites: dict[int, str]
 ) -> list[VlanOut]:
     departments = department_names(db)
+    ports = port_vlans.ports_with(db, [row.id for row in rows])
+    foreign = port_vlans.foreign_devices(
+        db, user, {port.device_id for found in ports.values() for port in found}
+    )
     nets = _nets(db, [row.id for row in rows])
     oids = user_oids(db, [row.updated_by_id for row in rows])
 
@@ -154,6 +181,8 @@ def _outs(
             ],
             can_edit=access.may_edit(row.area_id),
             foreign_nets=any(not access.may_edit(net.area_id) for net in nets[row.id]),
+            ports=len(ports[row.id]),
+            foreign_ports=any(port.device_id in foreign for port in ports[row.id]),
             created_at=row.created_at,
             updated_at=row.updated_at,
             updated_by=row.updated_by,
@@ -174,7 +203,7 @@ def _sorted(db: Session, sites: dict[int, str]) -> list[NetVlan]:
 def list_vlans(user: Reader, db: DbDep) -> VlansOut:
     access, sites = access_of(db, user), _site_names(db)
     return VlansOut(
-        vlans=_outs(db, access, _sorted(db, sites), sites),
+        vlans=_outs(db, user, access, _sorted(db, sites), sites),
         areas=_refs(access.areas),
         own_areas=_refs(access.choices()),
         sites=_refs(sites),
@@ -287,15 +316,16 @@ def export_vlans(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
     sites = _site_names(db)
     found = [row for row in _sorted(db, sites) if wanted is None or row.id in wanted]
     rows: list[list[Cell]] = [
-        ["VLAN", "Name", "Standort", "Netze", "Bereich", "Zuständig", "Notiz"]
+        ["VLAN", "Name", "Standort", "Netze", "Anschlüsse", "Bereich", "Zuständig", "Notiz"]
     ]
-    for out in _outs(db, access_of(db, user), found, sites):
+    for out in _outs(db, user, access_of(db, user), found, sites):
         rows.append(
             [
                 out.number,
                 out.name,
                 out.site.name if out.site else EVERYWHERE,
                 ", ".join(net.cidr for net in out.nets) or None,
+                out.ports or None,
                 out.area.name if out.area else None,
                 out.department.name if out.department else None,
                 out.note or None,
@@ -400,8 +430,43 @@ def create_vlan(request: Request, body: VlanIn, user: Reader, db: DbDep) -> dict
 
 
 @router.get("/{vlan_id}")
-def get_vlan(vlan_id: ItemId, user: Reader, db: DbDep) -> VlanOut:
-    return _outs(db, access_of(db, user), [_vlan(db, vlan_id)], _site_names(db))[0]
+def get_vlan(vlan_id: ItemId, user: Reader, db: DbDep) -> VlanDetailOut:
+    row = _vlan(db, vlan_id)
+    out = _outs(db, user, access_of(db, user), [row], _site_names(db))[0]
+    racks = may_read_racks(user)
+    devices, through = _devices(db, row) if racks else ([], [])
+    return VlanDetailOut(**out.model_dump(), devices=devices, through=through, can_see_ports=racks)
+
+
+def _devices(db: Session, row: NetVlan) -> tuple[list[VlanDeviceOut], list[VlanDeviceOut]]:
+    """Switches, an denen das VLAN einzeln steht, und die, durch die es sonst noch läuft"""
+    ports: dict[int, tuple[list[str], list[str]]] = defaultdict(lambda: ([], []))
+    for port in port_vlans.ports_with(db, [row.id])[row.id]:
+        ports[port.device_id][0 if port.untagged else 1].append(port.name)
+    everything = port_vlans.devices_with_all(db)
+    sites = port_vlans.sites_of(db, everything)
+    through = {
+        device_id: names
+        for device_id, names in everything.items()
+        if same_place(sites.get(device_id), row.site_id)
+    }
+    names = port_vlans.names_of(db, {*ports, *through})
+    order = sorted(names, key=lambda key: (names[key].casefold(), key))
+    text = port_vlans.names_text
+    return (
+        [
+            VlanDeviceOut(
+                id=key, name=names[key], untagged=text(ports[key][0]), tagged=text(ports[key][1])
+            )
+            for key in order
+            if key in ports
+        ],
+        [
+            VlanDeviceOut(id=key, name=names[key], untagged="", tagged=text(through[key]))
+            for key in order
+            if key in through
+        ],
+    )
 
 
 @router.put("/{vlan_id}")
@@ -419,6 +484,12 @@ def update_vlan(
             detail=f"Das Netz {net.cidr} mit diesem VLAN liegt an einem anderen Standort: "
             f"{place_text(db, net.site_id)}. Stell das VLAN erst auf „überall“, dann die Netze "
             "um und danach das VLAN auf seinen neuen Standort.",
+        )
+    if name := port_vlans.far_port(db, row.id, body.site_id):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Das VLAN steht an Anschlüssen von „{name}“, und das Gerät steht an einem "
+            "anderen Standort. Nimm es dort zuerst von den Anschlüssen.",
         )
     before = _facts(db, row)
     row.number = body.number
@@ -447,19 +518,41 @@ def _remove(db: Session, user: CurrentUser, row: NetVlan, nets: list[NetSubnet])
 
 
 FOREIGN_NETS = "steht an Netzen, die nicht zu deinen Bereichen gehören"
+FOREIGN_PORTS = "steht an Anschlüssen von Geräten, die du nicht pflegst"
+
+
+def _with_foreign_ports(db: Session, user: CurrentUser, vlan_ids: Iterable[int]) -> set[int]:
+    """VLANs daraus, die an Geräten stehen, die die Person nicht pflegt"""
+    ports = port_vlans.ports_with(db, list(vlan_ids))
+    foreign = port_vlans.foreign_devices(
+        db, user, {port.device_id for found in ports.values() for port in found}
+    )
+    return {
+        vlan_id
+        for vlan_id, found in ports.items()
+        if any(port.device_id in foreign for port in found)
+    }
 
 
 @router.delete("/{vlan_id}")
 def delete_vlan(request: Request, vlan_id: ItemId, user: Reader, db: DbDep) -> dict[str, int]:
     row, access = _own(db, user, vlan_id)
+    lock_devices(db)
     nets = _nets(db, [row.id])[row.id]
     if any(not access.may_edit(net.area_id) for net in nets):
         raise HTTPException(status_code=409, detail=f"Das VLAN {FOREIGN_NETS}.")
-    details: dict[str, Any] = {**_audit_values(_facts(db, row)), "netze": len(nets)}
+    if _with_foreign_ports(db, user, [row.id]):
+        raise HTTPException(status_code=409, detail=f"Das VLAN {FOREIGN_PORTS}.")
+    ports = port_vlans.release_vlans(db, user, [row.id])
+    details: dict[str, Any] = {
+        **_audit_values(_facts(db, row)),
+        "netze": len(nets),
+        "anschluesse": ports,
+    }
     _audit(db, user, _ip(request), "netz_vlan.geloescht", OBJECT, str(row.id), details)
     _remove(db, user, row, nets)
     db.commit()
-    return {"netze": len(nets)}
+    return {"netze": len(nets), "anschluesse": ports}
 
 
 # --- Mehrfachbearbeitung ----------------------------------------------------------------------
@@ -502,7 +595,9 @@ class Places:
         return True
 
 
-def _plan(db: Session, access: NetAccess, body: VlanBulk) -> tuple[Plan, list[NetVlan]]:
+def _plan(
+    db: Session, user: CurrentUser, access: NetAccess, body: VlanBulk
+) -> tuple[Plan, list[NetVlan]]:
     sites = _site_names(db)
     target = _bulk_target(db, access, body, sites)
     everything = list(db.scalars(select(NetVlan).order_by(NetVlan.id)))
@@ -513,6 +608,8 @@ def _plan(db: Session, access: NetAccess, body: VlanBulk) -> tuple[Plan, list[Ne
         if missing not in known:
             plan.add_blocked(missing, "gibt es nicht mehr")
     nets, departments, places = _nets(db, known), department_names(db), Places(everything)
+    blocked = _with_foreign_ports(db, user, known) if plan.delete else set[int]()
+    ports = port_vlans.ports_with(db, known) if plan.delete else {}
     for row in found:
         used = nets[row.id]
         if not access.may_edit(row.area_id):
@@ -520,8 +617,12 @@ def _plan(db: Session, access: NetAccess, body: VlanBulk) -> tuple[Plan, list[Ne
         elif body.action == "loeschen":
             if any(not access.may_edit(net.area_id) for net in used):
                 plan.add_blocked(row.id, FOREIGN_NETS)
+            elif row.id in blocked:
+                plan.add_blocked(row.id, FOREIGN_PORTS)
             else:
                 text = "1 Netz" if len(used) == 1 else f"{len(used)} Netze"
+                if count := len(ports.get(row.id, [])):
+                    text += f", {count} {'Anschluss' if count == 1 else 'Anschlüsse'}"
                 plan.add_change(row.id, vlan_text(row), text, "gelöscht")
         else:
             current, before = {
@@ -535,6 +636,8 @@ def _plan(db: Session, access: NetAccess, body: VlanBulk) -> tuple[Plan, list[Ne
                 not same_place(net.site_id, body.value) for net in used
             ):
                 plan.add_blocked(row.id, "hat ein Netz an einem anderen Standort")
+            elif body.action == "standort" and port_vlans.far_port(db, row.id, body.value):
+                plan.add_blocked(row.id, "steht an einem Gerät an einem anderen Standort")
             elif body.action == "standort" and not places.move(row, body.value):
                 plan.add_blocked(row.id, "die Nummer gibt es dort schon")
             else:
@@ -544,10 +647,12 @@ def _plan(db: Session, access: NetAccess, body: VlanBulk) -> tuple[Plan, list[Ne
 
 @router.post("/bulk/preview")
 def bulk_preview(body: VlanBulk, user: Reader, db: DbDep) -> BulkPreview:
-    plan, _ = _plan(db, _maintainer(db, user), body)
+    plan, _ = _plan(db, user, _maintainer(db, user), body)
     preview = plan.preview(len(set(body.ids)))
     if body.action == "loeschen" and plan.change:
-        preview.warning = "Die Netze bleiben. Dort ist danach kein VLAN mehr eingetragen."
+        preview.warning = (
+            "Die Netze und Anschlüsse bleiben. Dort sind diese VLANs danach nicht mehr eingetragen."
+        )
     return preview
 
 
@@ -557,7 +662,8 @@ def bulk_apply(
 ) -> BulkResult:
     _maintainer(db, user)
     lock_nets(db)
-    plan, _ = _plan(db, _maintainer(db, user), body)
+    lock_devices(db)
+    plan, _ = _plan(db, user, _maintainer(db, user), body)
     return run_bulk(db, settings, "netz.vlan", user, body, _ip(request), plan)
 
 
@@ -566,11 +672,14 @@ def _apply(
     db: Session, settings: Settings, user: CurrentUser, body: VlanBulk, ip: str | None
 ) -> BulkResult:
     lock_nets(db, BULK_WAIT_SECONDS)
+    lock_devices(db, BULK_WAIT_SECONDS)
     # Rechte je VLAN jetzt prüfen, auch wenn die Aktion erst später im Hintergrund läuft
-    plan, found = _plan(db, _maintainer(db, user), body)
+    plan, found = _plan(db, user, _maintainer(db, user), body)
     chosen = set(plan.change)
     nets = _nets(db, chosen)
     lines: list[str] = []
+    if body.action == "loeschen":
+        port_vlans.release_vlans(db, user, chosen)
     for row in found:
         if row.id not in chosen:
             continue
