@@ -22,6 +22,8 @@ const text = (value: string) => value.toLocaleLowerCase("de");
 
 export interface Column<T, S extends string> {
   label: string;
+  /** Info-Symbol neben dem Spaltennamen, nur ohne `sort` */
+  info?: ReactNode;
   /** Spaltenkopf sortiert */
   sort?: S;
   /** Nebenspalte: verschwindet, wenn die Tabelle schmal ist */
@@ -45,7 +47,7 @@ export interface RowTarget {
 }
 
 /**
- * Liste der Racks, Geräte und Modelle: Suche, Filter, Sortieren und Gruppieren, Auswahl und
+ * Liste der Racks, Geräte, Modelle und Access Points: Suche (Vorgabe aus `?q=`), Filter, Sortieren und Gruppieren, Auswahl und
  * „Weitere anzeigen“ nach docs/design.md. Was gewählt ist, bekommt `selectionBar`.
  */
 export function GroupedList<
@@ -93,7 +95,9 @@ export function GroupedList<
   onExport?: (ids: number[] | null) => void;
   selectionBar?: (selection: ReturnType<typeof useSelection<number>>, total: number) => ReactNode;
 }) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(
+    () => new URLSearchParams(window.location.search).get("q") ?? "",
+  );
   const all = filters[0]?.value ?? "";
   const [filter, setFilter] = useState(() =>
     viewParam(
@@ -244,6 +248,7 @@ export function GroupedList<
                       className={column.wide ? "col-wide" : undefined}
                     >
                       {column.label}
+                      {column.info && <> {column.info}</>}
                     </th>
                   ),
                 )}

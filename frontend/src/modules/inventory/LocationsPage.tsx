@@ -2,14 +2,15 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Segmented, Field } from "../../components/Field";
 import { errorText } from "../../api";
 import { BulkSummary } from "../../components/Bulk";
+import { BackLink } from "../../components/BackLink";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { FileDrop } from "../../components/FileDrop";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
-import { INVENTORY_ROLES, RACK_ROLES } from "../../navigation";
-import { navigate } from "../../router";
+import { INVENTORY_ROLES, RACK_ACCESS_POINTS_PATH, RACK_ROLES } from "../../navigation";
+import { navigate, useSearchParam } from "../../router";
 import {
   fetchOpenFloor,
   fetchOpenLocations,
@@ -1107,6 +1108,7 @@ export function LocationsPage({
   // Namen und Nutzung aller Räume; sonst steht bei Büros nur die Nummer
   const full = stock || canEdit;
   const showRacks = RACK_ROLES.some((role) => roles.includes(role));
+  const from = useSearchParam("von");
   const [tree, setTree] = useState<Locations | null>(null);
   const [racks, setRacks] = useState<Rack[] | null>(null);
   const [show, setShow] = useState<RoomShow>("alle");
@@ -1347,6 +1349,9 @@ export function LocationsPage({
 
   return (
     <div className="page page-wide">
+      {showRacks && from === "access-points" && (
+        <BackLink to={RACK_ACCESS_POINTS_PATH}>Access Points</BackLink>
+      )}
       <header className="page-head">
         <p className="module-label">IT-Bestand</p>
         <h1>Standorte</h1>

@@ -56,6 +56,8 @@ def test_allowed_follows_roles() -> None:
     assert allowed(user("Werkbank.Admin"), "/verwaltung/zabbix")
     assert allowed(user("Racks.Reader"), "/bestand/racks/strecken")
     assert not allowed(user("Netz.Reader"), "/bestand/racks/strecken")
+    assert allowed(user("Racks.Reader"), "/bestand/racks/access-points")
+    assert not allowed(user("Bestand.Reader"), "/bestand/racks/access-points")
     assert allowed(user("Racks.Reader"), "/bestand/standorte")
     assert allowed(user("Bestand.Reader"), "/bestand/standorte")
     assert allowed(user("Standorte.Reader"), "/bestand/standorte")

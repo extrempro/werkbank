@@ -598,6 +598,11 @@ export const HELP = {
     text: "Access Points, die eine FortiGate meldet und die noch keinen Platz haben. Die Werkbank liest nur, in der FortiGate ändert sich nichts.",
     topic: ["it-bestand", "access-points"],
   },
+  "racks.ap-switch": {
+    term: "Switch-Anschluss",
+    text: "Kommt aus den eingetragenen Kabeln und Strecken, nicht aus der FortiGate. „kein Switch“ heißt: Ab dem Patchfeld fehlt noch ein Kabel.",
+    topic: ["it-bestand", "access-points"],
+  },
   "racks.stack": {
     term: "Stack",
     text: "Mehrere Switches, die zusammen wie einer arbeiten und über eine Adresse erreichbar sind. Der Master steuert die anderen; die Nummer ist die, die am Switch eingestellt ist.",
@@ -1524,6 +1529,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
     ["it-bestand", "rack-kabel"],
   ],
   "/bestand/racks/strecken": [["it-bestand", "rack-kabel"]],
+  "/bestand/racks/access-points": [["it-bestand", "access-points"]],
   "/bestand/racks/modelle": [["it-bestand", "rack-modelle"]],
   "/bestand/import-export": [["it-bestand", "import-export"]],
   "/verwaltung/zabbix": [
