@@ -346,7 +346,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Das Kontomenü oben rechts (dein Bild oder deine Initialen) führt zur Seite „Konto“: deine Angaben aus Microsoft, deine Rechte je Bereich mit kurzer Erklärung, die angemeldeten Geräte, die Darstellung (automatisch, hell oder dunkel), die Breite (normal oder breiter: Tabellen und Übersichten bekommen auf großen Bildschirmen mehr Platz, Texte behalten ihre Lesebreite; auch im Kontomenü unter „Breiter“ umschaltbar), die Schriftgröße im Menü (klein, normal, groß, sehr groß) und die Abstände im Menü (kompakt, normal, weiträumig; mit dem Finger bleiben Einträge immer gut antippbar; alles gilt nur für diesen Browser), einen Link zu den Einstellungen der Benachrichtigungen und die Version der Werkbank.",
+                text: "Das Kontomenü oben rechts (dein Bild oder deine Initialen) führt zur Seite „Konto“: deine Angaben aus Microsoft, deine Rechte je Bereich mit kurzer Erklärung, die angemeldeten Geräte, die Darstellung (automatisch, hell oder dunkel), die Breite (normal oder breiter: Tabellen und Übersichten bekommen auf großen Bildschirmen mehr Platz, Texte behalten ihre Lesebreite; auch im Kontomenü unter „Breiter“ umschaltbar), die Schriftgröße im Menü (klein, normal, groß, sehr groß) und die Abstände im Menü (kompakt, normal, weiträumig; mit dem Finger bleiben Einträge immer gut antippbar; alles gilt nur für diesen Browser), einen Link zu den Einstellungen der Benachrichtigungen und die Version der Werkbank. Dort führt „Lizenzen“ zu den Lizenztexten der fremden Bausteine, die in der Werkbank stecken.",
               },
               {
                 kind: "text",

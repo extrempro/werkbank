@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 28.12.2026 | Lizenztexte sammelt ein kleines eigenes Vite-Plugin (`frontend/licenses/collect.ts`) in eine Textdatei, kein Paket | Grundlage sind die wirklich gebündelten Module, so sind mittelbare Pakete dabei und Werkzeuge nicht. Fehlt ein Text, bricht der Build ab, statt einen Baustein ohne Hinweis auszuliefern. Ohne Versionsnummern, weil die Datei wie die übrige Oberfläche ohne Anmeldung abrufbar ist |
 | 28.12.2026 | Farben für Rack-Rollen und Ticket-Bereiche kommen aus einer gemeinsamen festen Auswahl (`core/palette.py`, `frontend/src/palette.ts`), kein freier Farbwert | Acht Farben mit je einem geprüften Ton für hell und dunkel; bei freier Wahl wären Kontrast und Unterscheidbarkeit nicht gesichert |
 | 28.12.2026 | VLANs sind eigene Einträge mit Standort oder „überall“ (`net_vlans`), am Netz steht ein Verweis statt einer Zahl; „überall“ schließt dieselbe Nummer an jedem Standort aus | Nummern wiederholen sich an Standorten mit anderer Bedeutung. Ohne die Regel wäre bei einer Nummer nicht mehr eindeutig, welches VLAN gemeint ist, etwa beim Import oder beim Einlesen von Switches |
 | 28.12.2026 | Der Tenant aus NetBox ist nur ein Filter beim Holen und wird nicht gespeichert | Wer zuständig ist, sagen in der Werkbank Bereich und Abteilung; ein drittes Merkmal daneben liefe auseinander |
