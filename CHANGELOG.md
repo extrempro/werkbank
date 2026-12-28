@@ -19,6 +19,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Doppelte Namen von Städten, Standorten, Abschnitten und Etagen führten in seltenen Fällen (gleichzeitig angelegt, „ß“ im Namen) zu einem Serverfehler, ebenso zu große Nummern in Anfragen.
 
+## [0.383.1] – 2026-12-28
+
+### Behoben
+
+- **Abmelden während laufender Anfragen:** Endet eine Sitzung, während noch Anfragen laufen, antwortet der Server mit 401 statt vereinzelt mit 500 (`load_session` in `core/sessions.py`). Ebenso, wenn sie während der zweiten Anmeldung mit dem Admin-Konto endet; dann wird kein Token gespeichert (`hold_session`). Mehrere zweite Anmeldungen derselben Sitzung zugleich laufen nacheinander.
+
 ## [0.383.0] – 2026-12-28
 
 ### Hinzugefügt

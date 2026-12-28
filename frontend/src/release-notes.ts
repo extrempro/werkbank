@@ -61,6 +61,19 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.383.1",
+    date: "2026-12-28",
+    summary: "Abmelden löst keinen Serverfehler mehr aus.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: [
+          "Meldest du dich ab, während die Werkbank noch etwas lädt, gab es dabei vereinzelt einen Serverfehler. Das ist behoben.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.383.0",
     date: "2026-12-28",
     summary:
