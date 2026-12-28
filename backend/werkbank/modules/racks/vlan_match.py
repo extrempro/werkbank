@@ -8,13 +8,12 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from string import ascii_lowercase
 from typing import Any
 
 _SPACE = re.compile(r"\s+")
 # „port5“ beim FortiSwitch, „5“ beim eigenen Eintrag
 _PORT = re.compile(r"port([0-9]+)")
-# „2/…“ oder „gi2/0/…“: Nummer des Mitglieds, auch hinter der Art des Anschlusses
-_MEMBER = re.compile(r"[a-z]*([0-9]{1,3})")
 
 
 def norm(name: str) -> str:
@@ -88,14 +87,19 @@ def _parts(name: str) -> list[str]:
     return norm(name).split("/")
 
 
+def _unit(part: str) -> int | None:
+    """Nummer am Anfang eines Namens, auch nach der Art: „2“ und „gi2“ → 2"""
+    number = part.lstrip(ascii_lowercase)
+    return int(number) if number.isascii() and number.isdecimal() and len(number) < 4 else None
+
+
 def member_of(name: str) -> int | None:
     """„2/1/5“ und „Gi2/0/5“ → 2; None ohne Nummer davor. Bei „Gi0/5“ ist die Nummer davor kein
     Mitglied, sondern die Einheit."""
     parts = _parts(name)
     if len(parts) < 2 or (len(parts) == 2 and not parts[0].isdecimal()):
         return None
-    match = _MEMBER.fullmatch(parts[0])
-    return int(match[1]) if match else None
+    return _unit(parts[0])
 
 
 def members_of(reads: Iterable[ReadPort]) -> int:
@@ -112,7 +116,7 @@ def _candidates(name: str) -> list[str]:
     # Die Nummer allein zählt nur bei einem Namen, der einen festen Anschluss meint: nicht bei
     # „lag/48“ und „mgmt/0/5“ und nicht bei „1/2/30“ (Anschluss 30 im zweiten Einschub)
     if len(parts) > 1 and (
-        not _MEMBER.fullmatch(parts[0]) or any(part not in ("0", "1") for part in parts[1:-1])
+        _unit(parts[0]) is None or any(part not in ("0", "1") for part in parts[1:-1])
     ):
         out = [candidate for candidate in out if not candidate.isdecimal()]
     return out
