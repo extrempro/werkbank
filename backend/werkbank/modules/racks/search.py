@@ -27,7 +27,7 @@ from werkbank.modules.racks.models import (
 )
 from werkbank.modules.racks.places import seat_text
 from werkbank.modules.racks.plan_models import MISSING, PlanDevice, PlanPlace
-from werkbank.modules.racks.plans import NO_NUMBER, tree_room
+from werkbank.modules.racks.plans import LOCATION_ROLES, NO_NUMBER, tree_room
 
 MODULE = "Racks & Kabel"
 
@@ -36,8 +36,10 @@ def racks_search(ctx: SearchContext) -> list[SearchHit]:
     """Nur mit einer Rolle für Racks. Verknüpfte Hardware sucht der IT-Bestand mit seinen Rechten,
     IP-Adressen das Netz."""
     if not ctx.user.has_any_role(*RACK_ROLES):
-        # Access Points sieht auch, wer Standorte über den IT-Bestand liest
-        return _access_points(ctx) if sees_stock(ctx.user) else []
+        # Access Points sieht auch, wer Standorte über den IT-Bestand liest; mit dem Recht
+        # „Standorte“ allein gibt es nur die Räume
+        points = _access_points(ctx) if sees_stock(ctx.user) else []
+        return [*_rooms(ctx), *points] if ctx.user.has_any_role(*LOCATION_ROLES) else points
     return [
         *_racks(ctx),
         *_devices(ctx),
@@ -240,10 +242,11 @@ def _rooms(ctx: SearchContext) -> list[SearchHit]:
     """Räume unter „Standorte“, für Personen ohne Rechte am IT-Bestand; mit ihnen sucht der Bestand.
 
     Verglichen wird erst nach ``tree_room`` und nicht in der Datenbank: Sonst verriete ein Treffer
-    die Nutzung eines Büros, die nur im IT-Bestand zu sehen ist.
+    die Nutzung eines Büros. Sie sieht nur, wer den IT-Bestand liest oder Standorte verwaltet.
     """
     if ctx.user.has_any_role(Role.INVENTORY_READER, Role.INVENTORY_EDITOR):
         return []
+    full = ctx.user.has_any_role(Role.LOCATIONS_ADMIN)
     rows = ctx.db.execute(
         select(InventoryRoom.id, InventoryRoom.name, InventoryRoom.description, InventoryRoom.kind)
         .add_columns(InventoryFloor.id, InventoryFloor.name, InventorySite.name)
@@ -253,13 +256,13 @@ def _rooms(ctx: SearchContext) -> list[SearchHit]:
     ).all()
     found = []
     for room_id, name, description, kind, floor_id, floor, site in rows:
-        room = tree_room(room_id, name, description, kind)
+        room = tree_room(room_id, name, description, kind, full=full)
         if ctx.found((room.name, room.description, floor, site)):
             found.append((room, floor_id, floor, site))
     found.sort(key=lambda hit: (ctx.rank(hit[0].name), hit[0].name.casefold(), hit[0].id))
     return [
         SearchHit(
-            module=MODULE,
+            module="IT-Bestand",
             kind="Raum",
             title=room.name if room.name == NO_NUMBER else f"Raum {room.name}",
             subtitle=" · ".join(part for part in (room.description, site, floor) if part),

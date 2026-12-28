@@ -162,6 +162,7 @@ const sent = (key: string) => calls.find((call) => call.key === key)?.body;
 function Harness({ on = floor }: { on?: Floor }) {
   const access = useFloorPoints({
     floor: on,
+    allowed: true,
     shown: true,
     stock: true,
     wires: true,

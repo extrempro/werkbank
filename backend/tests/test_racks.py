@@ -31,6 +31,7 @@ from werkbank.modules.inventory.models import (
     InventorySection,
     InventorySite,
     InventoryWorkplace,
+    InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.network.models import NetArea, NetHost, NetSubnet
@@ -55,6 +56,7 @@ from werkbank.modules.racks.plans import NO_NUMBER, open_name
 READER = ["Racks.Reader"]
 EDITOR = ["Racks.Reader", "Racks.Editor"]
 ADMIN = ["Racks.Reader", "Racks.Editor", "Racks.Admin"]
+PLACES = ["Standorte.Reader", "Standorte.Admin"]
 STOCK = ["Bestand.Reader", "Bestand.Editor"]
 PREFIX = "RACKTEST"
 RACK_KEYS = ("rack_server", "rack_verteiler", "access_point")
@@ -310,7 +312,7 @@ def test_who_may_what(world: World) -> None:
 
 @pytest.mark.db
 def test_racks_only_in_technical_rooms(world: World) -> None:
-    world.login([*EDITOR, *STOCK])
+    world.login([*EDITOR, *PLACES])
     body = {"room_id": world.rooms["Büro"], "name": "A1", "units": 42}
     world.send("post", "/rack", body, 422)
     rack = world.rack()
@@ -765,7 +767,8 @@ def test_open_name_shows_only_the_number(name: str, shown: str) -> None:
 
 
 @pytest.mark.db
-def test_locations_without_stock(world: World) -> None:
+@pytest.mark.parametrize("roles", [READER, ["Standorte.Reader"]])
+def test_locations_without_stock(world: World, roles: list[str]) -> None:
     db = world.db
     section = db.get_one(InventoryFloor, world.floor).section_id
     upper = InventoryFloor(section_id=section, name="1. OG")
@@ -786,7 +789,7 @@ def test_locations_without_stock(world: World) -> None:
     db.commit()
     workplace_id = workplace.id
     try:
-        world.login(READER)
+        world.login(roles)
         tree = world.send("get", "/standorte")
         [city] = [entry for entry in tree["cities"] if entry["name"] == PREFIX]
         floors = {f["id"]: f for f in city["sites"][0]["sections"][0]["floors"]}
@@ -827,10 +830,98 @@ def test_locations_without_stock(world: World) -> None:
         for path in ("locations", f"floors/{upper.id}", f"floors/{upper.id}/plan"):
             world.send("get", f"/api/inventory/{path}", None, 403)
         world.send("post", f"/api/inventory/floors/{upper.id}/rooms", {"name": "X", **place}, 403)
+        # Standorte allein öffnet keine Racks und Access Points
+        if roles != READER:
+            for path in ("", "/access-points", "/geraete", f"/raum/{world.rooms['Server']}"):
+                world.send("get", path, None, 403)
     finally:
         db.rollback()
         db.execute(delete(InventoryWorkplace).where(InventoryWorkplace.id == workplace_id))
         db.commit()
+
+
+@pytest.mark.db
+def test_places_admin_without_stock(world: World) -> None:
+    """„Standorte: Verwalten“ ändert Räume, sieht aber nichts aus dem Bestand, auch nicht danach."""
+    db, office = world.db, world.rooms["Büro"]
+    position = InventoryPosition(
+        number=f"{PREFIX}ST", name="Geheimstelle", person_oid="oid-ina", person_name="Ina Beispiel"
+    )
+    workplace = InventoryWorkplace(number=f"{PREFIX}AP", room_id=office, spot_x=50, spot_y=50)
+    world.hardware("Geheimgerät", room_id=office)
+    db.add_all([position, workplace])
+    db.flush()
+    db.add(InventoryWorkplacePosition(workplace_id=workplace.id, position_id=position.id))
+    db.commit()
+    workplace_id = workplace.id
+    floor, room = f"/api/inventory/floors/{world.floor}", f"/api/inventory/rooms/{office}"
+    place = {"x": 1, "y": 1, "w": 9, "h": 9}
+    try:
+        world.login([*PLACES, "Bestand.Reader"], "beides")
+        full = world.send("get", floor)
+        assert full["workplaces"] and "Ina Beispiel" in str(full)
+
+        world.login(PLACES, "orte")
+        answers = [
+            world.send("get", "/api/inventory/locations"),
+            world.send("get", floor),
+            world.send("put", room, {"name": "1.01", "description": "Einkauf", **place}),
+            world.send("post", f"{floor}/rooms", {"name": "1.02", **place}, 201),
+            world.send("put", floor, {"name": "UG", "position": 0}),
+            world.send("delete", f"{floor}/plan"),
+        ]
+        # Name und Nutzung ja, damit man sie pflegen kann
+        seen = {entry["name"]: entry for entry in answers[-1]["rooms"]}
+        assert seen["1.01"]["description"] == "Einkauf"
+        assert (seen["1.01"]["hardware"], seen["1.01"]["workplaces"]) == (0, 0)
+        for word in ("Geheim", "Ina Beispiel", "oid-ina", f"{PREFIX}AP", f"{PREFIX}ST"):
+            assert word not in str(answers)
+        assert all(answer["workplaces"] == [] for answer in answers[1:])
+        # Belegtes bleibt, und die Plätze rücken beim Ändern der Größe mit
+        world.send("delete", room, None, 409)
+        world.send("put", room, {"name": "1.01", **place, "w": 18})
+        db.expire_all()
+        assert db.get_one(InventoryWorkplace, workplace_id).spot_x == 25
+        # Der übrige Bestand bleibt zu
+        for path in ("hardware", "workplaces", "positions", "statistics"):
+            world.send("get", f"/api/inventory/{path}", None, 403)
+        world.send("put", f"/api/inventory/workplaces/{workplace_id}/spot", {"x": 1, "y": 1}, 403)
+    finally:
+        db.rollback()
+        db.execute(delete(InventoryWorkplace).where(InventoryWorkplace.id == workplace_id))
+        db.commit()
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("roles", [STOCK, ADMIN, ["Standorte.Reader"], ["Werkbank.Admin"]])
+def test_only_places_admin_changes_places(world: World, roles: list[str]) -> None:
+    """Jede schreibende Route; „IT-Bestand: Bearbeiten“ allein genügt nicht mehr."""
+    world.login(roles, "ohne-verwalten")
+    base, floor, room = "/api/inventory", world.floor, world.rooms["Büro"]
+    place = {"name": "X", "x": 1, "y": 1, "w": 9, "h": 9}
+    for method, path, body in (
+        ("post", "cities", {"name": "X"}),
+        ("put", "cities/1", {"name": "X"}),
+        ("delete", "cities/1", None),
+        ("post", "sites", {"name": "X", "city_id": 1}),
+        ("put", "sites/1", {"name": "X"}),
+        ("delete", "sites/1", None),
+        ("post", "sections", {"name": "X", "site_id": 1}),
+        ("put", "sections/1", {"name": "X"}),
+        ("delete", "sections/1", None),
+        ("post", "floors", {"name": "X", "section_id": 1}),
+        ("put", f"floors/{floor}", {"name": "X"}),
+        ("delete", f"floors/{floor}", None),
+        ("put", f"floors/{floor}/plan", None),
+        ("put", f"floors/{floor}/plan/rotation", {"rotation": 90}),
+        ("delete", f"floors/{floor}/plan", None),
+        ("post", f"floors/{floor}/rooms", place),
+        ("get", f"floors/{floor}/rooms/split", None),
+        ("post", f"floors/{floor}/rooms/split", None),
+        ("put", f"rooms/{room}", place),
+        ("delete", f"rooms/{room}", None),
+    ):
+        world.send(method, f"{base}/{path}", body, 403)
 
 
 @pytest.mark.db

@@ -14,6 +14,7 @@ from werkbank.modules.inventory.models import InventoryFloor, InventoryRoom, Inv
 from werkbank.modules.inventory.room_shape import bounds, check_corners, fit, keep_spot
 
 BASE = "/api/inventory"
+EDITOR = ["Bestand.Editor", "Standorte.Admin"]
 SLANTED = [(20.0, 10.0), (40.0, 14.0), (36.0, 34.0), (16.0, 30.0)]
 
 
@@ -69,7 +70,7 @@ def test_room_with_corners(db_session: Session) -> None:
     db.add(floor)
     db.commit()
     url = f"{BASE}/floors/{floor.id}/rooms"
-    editor = client_for(["Bestand.Editor"], "ecken-bearbeiter")
+    editor = client_for(EDITOR, "ecken-bearbeiter")
     reader = client_for(["Bestand.Reader"], "ecken-leser")
     # x bis h schickt die Oberfläche mit; maßgeblich sind die Ecken
     body = {"name": "5.01", "x": 0, "y": 0, "w": 5, "h": 5, "corners": SLANTED}
@@ -116,7 +117,7 @@ def test_room_with_corners(db_session: Session) -> None:
         tiny = {"name": "5.01", "x": 0, "y": 0, "w": 1, "h": 1}
         assert editor.put(room_url, json=tiny, headers=HEADERS).status_code == 422
         # Gleichzeitig geändert: Form, Rechteck und Platz passen danach zusammen
-        editors = [client_for(["Bestand.Editor"], f"ecken-gleich-{index}") for index in range(2)]
+        editors = [client_for(EDITOR, f"ecken-gleich-{index}") for index in range(2)]
         wide = {**shifted, "x": 10, "y": 10, "w": 60, "h": 40, "corners": []}
         slanted = {**shifted, "corners": [[20, 20], [80, 20], [80, 40], [20, 44]]}
         for _ in range(8):

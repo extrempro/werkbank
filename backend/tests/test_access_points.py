@@ -169,7 +169,7 @@ def listing(world: World) -> tuple[dict[str, Any], dict[str, Any]]:
 
 @pytest.mark.db
 def test_place_life(world: World) -> None:
-    world.login(ADMIN + STOCK)
+    world.login([*ADMIN, *STOCK, "Standorte.Admin"])
     # „AP-“ ist im leeren Bestand das Präfix der Arbeitsplätze
     assert world.send("get", AP)["next_name"] == "WLAN-001"
     device = {"source": "hand", "model": "FortiAP 231F", "serial": "FP231F0000000001"}
