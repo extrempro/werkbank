@@ -247,6 +247,8 @@ export function DevicePage({ id }: { id: number }) {
   const wantedVlan = Number(useSearchParam("vlan")) || null;
   /** „Mehrere wählen“ ist an; `vlanEdit`: Anschlüsse, deren VLANs gerade im Fenster offen sind */
   const [picking, setPicking] = useState(false);
+  /** Nach einem Wechsel der Reiter bleibt der Fokus dort, der offene Weg holt ihn nicht */
+  const [quietWay, setQuietWay] = useState(false);
   const [vlanEdit, setVlanEdit] = useState<Port[] | null>(null);
   const pickable = useMemo(
     () => (picking && detail ? vlanPorts(detail.ports).map((port) => port.id) : []),
@@ -390,10 +392,14 @@ export function DevicePage({ id }: { id: number }) {
     replaceParams({ vlan: vlan === null ? "" : String(vlan) });
   const withVlans = vlanPorts(detail.ports).some(hasVlans);
   /** Klick auf Kachel oder Zeile: den Weg zeigen, bei „Mehrere wählen“ an- und abwählen */
-  const onPort = (entry: Port) =>
-    picking
-      ? selection.toggle(entry.id, !selection.has(entry.id))
-      : replaceParams({ anschluss: String(entry.id) });
+  const onPort = (entry: Port) => {
+    if (picking) {
+      selection.toggle(entry.id, !selection.has(entry.id));
+    } else {
+      setQuietWay(false);
+      replaceParams({ anschluss: String(entry.id) });
+    }
+  };
   const decide = (row: Deviation) => review.open(deviationKey(row));
   const refresh = (text: string) => {
     setMessage({ kind: "status", text });
@@ -455,7 +461,10 @@ export function DevicePage({ id }: { id: number }) {
         prefix="geraet"
         tabs={TABS}
         value={tab}
-        onChange={(value) => replaceParams({ reiter: value === "anschluesse" ? "" : value })}
+        onChange={(value) => {
+          setQuietWay(true);
+          replaceParams({ reiter: value === "anschluesse" ? "" : value });
+        }}
       />
       <div
         id={tabIds("geraet", tab).panel}
@@ -556,6 +565,7 @@ export function DevicePage({ id }: { id: number }) {
                 key={shownPort}
                 portId={shownPort}
                 round={round}
+                quiet={quietWay}
                 onClose={() => replaceParams({ anschluss: "" })}
                 onLabel={() => open(`port-${shownPort}`)}
                 onVlans={canSetVlans && shownEntry ? () => editVlans([shownEntry]) : undefined}
@@ -615,7 +625,7 @@ export function DevicePage({ id }: { id: number }) {
             </div>
           </>
         )}
-        {tab === "verlauf" && <DeviceHistory key={round} id={id} />}
+        {tab === "verlauf" && <DeviceHistory id={id} round={round} />}
       </div>
       {needsLists && lists && selected === "bearbeiten" && (
         <DeviceForm

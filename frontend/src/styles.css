@@ -30647,11 +30647,15 @@ tr[data-art="uebergeordnet"] > th {
   display: flex;
   flex-wrap: wrap;
   gap: var(--abstand-3) var(--abstand-6);
-  margin: var(--abstand-4) 0;
+  margin: 0;
   padding: var(--abstand-4);
   border: 1px solid var(--farbe-rand);
   border-radius: var(--radius);
   background: var(--farbe-flaeche);
+}
+
+.device-head > div {
+  min-width: 0;
 }
 
 .device-head dt {
@@ -30667,6 +30671,11 @@ tr[data-art="uebergeordnet"] > th {
   min-height: 32px;
   margin: 0;
   font-weight: 600;
+}
+
+.device-tab > .rack-section:first-child,
+.device-tab .rack-head .actions {
+  margin-top: 0;
 }
 
 .stack-chip {

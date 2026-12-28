@@ -5,7 +5,7 @@ import { Responsible } from "../network/Responsible";
 import { devicePath, type DeviceDetail } from "./api";
 import { vlanPorts } from "./portVlans";
 import { RoleTag } from "./RoleTag";
-import type { SwitchVlans } from "./vlanCheckApi";
+import { STATE_NAMES, type SwitchVlansDetail } from "./vlanCheckApi";
 
 /** „23 belegt, 25 frei“; Steckdosen zählen nur, wo es nichts anderes gibt (Leiste, USV) */
 function PortUse({ detail }: { detail: DeviceDetail }) {
@@ -21,11 +21,28 @@ function PortUse({ detail }: { detail: DeviceDetail }) {
   );
 }
 
+/** Stand des Gelesenen; „stimmt überein“ nur, wenn wirklich etwas verglichen ist und nichts abweicht */
+function ReadState({ read }: { read: SwitchVlansDetail }) {
+  const state = read.source?.state ?? "aktuell";
+  if (state !== "aktuell") {
+    return <span className="pill pill-warn">{STATE_NAMES[state]}</span>;
+  }
+  const same = read.matching.length > 0 && read.deviations.length === 0 && read.offer === 0;
+  return same ? <span className="pill pill-ok">stimmt überein</span> : null;
+}
+
 /** Das Wichtigste zum Gerät, über den Reitern und damit auf jedem zu sehen. */
-export function DeviceHead({ detail, read }: { detail: DeviceDetail; read: SwitchVlans | null }) {
+export function DeviceHead({
+  detail,
+  read,
+}: {
+  detail: DeviceDetail;
+  read: SwitchVlansDetail | null;
+}) {
   const { device, stack, addresses } = detail;
   const main = addresses.find((entry) => entry.management) ?? addresses[0];
   const source = read?.source;
+  const master = stack?.members.find((member) => member.master);
   return (
     <dl className="device-head">
       {main && (
@@ -57,20 +74,18 @@ export function DeviceHead({ detail, read }: { detail: DeviceDetail; read: Switc
           <PortUse detail={detail} />
         </dd>
       </div>
-      {source?.read_at && (
+      {read && source?.read_at && (
         <div>
           <dt>VLANs am Switch gelesen</dt>
           <dd>
             {formatDateTime(source.read_at)}
-            {source.state === "aktuell" && read?.open === 0 && (
-              <span className="pill pill-ok">stimmt überein</span>
-            )}
+            <ReadState read={read} />
           </dd>
         </div>
       )}
       {stack && (
         <div>
-          <dt>{stack.name}</dt>
+          <dt className="dns-wrap">{stack.name}</dt>
           <dd>
             {stack.members.map((member) => (
               <Link
@@ -78,12 +93,13 @@ export function DeviceHead({ detail, read }: { detail: DeviceDetail; read: Switc
                 to={devicePath(member.device_id)}
                 className="stack-chip"
                 aria-current={member.device_id === device.id ? "page" : undefined}
-                aria-label={`Mitglied ${member.number}, ${member.name}`}
+                aria-label={`Mitglied ${member.number}, ${member.name}${member.master ? " (Master)" : ""}`}
                 title={`${member.name}${member.master ? " (Master)" : ""}`}
               >
                 {member.number}
               </Link>
             ))}
+            {master && <span className="small">Master: {master.number}</span>}
           </dd>
         </div>
       )}

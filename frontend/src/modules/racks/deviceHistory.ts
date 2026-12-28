@@ -12,6 +12,8 @@ export interface HistoryLine {
 
 export interface HistoryEntry {
   at: string;
+  /** Erste der zusammengefassten Änderungen; ohne weitere gleich `at` */
+  since: string;
   by: string;
   oid: string | null;
   created: boolean;
@@ -19,6 +21,8 @@ export interface HistoryEntry {
 }
 
 const VLANS = "VLANs an ";
+/** Wie der Server die Art nennt */
+const COPPER = "Kupfer (RJ45)";
 
 function kindOf(field: string): HistoryKind {
   if (field.startsWith(VLANS)) {
@@ -88,8 +92,8 @@ function vlanLines(field: string, before: string, after: string): HistoryLine[] 
   }
   const name = field.slice(VLANS.length);
   return [...groups.values()].map(({ ports, ...change }) => {
-    // Kupfer heißt am Gerät nur „Anschluss 5“
-    const where = name === "Kupfer" ? (ports.length === 1 ? "Anschluss" : "Anschlüssen") : name;
+    // Ohne eigene Bezeichnung heißt Kupfer am Gerät nur „Anschluss 5“
+    const where = name === COPPER ? (ports.length === 1 ? "Anschluss" : "Anschlüssen") : name;
     return { kind: "vlan", title: `${VLANS}${where} ${span(ports)}`, ...change };
   });
 }
@@ -120,15 +124,15 @@ export const dayOf = (at: string) =>
 
 const TOGETHER_MS = 15 * 60_000;
 
-/** Was eine Person am selben Tag kurz nacheinander geändert hat, steht zusammen (neueste zuerst). */
+/**
+ * Was eine Person am selben Tag kurz nacheinander geändert hat, steht zusammen: Einträge die
+ * neuesten zuerst, darin die Änderungen in ihrer Reihenfolge.
+ */
 export function entriesOf(rows: readonly NetHistory[], kind: HistoryKind | null): HistoryEntry[] {
   const out: HistoryEntry[] = [];
   for (const row of rows) {
     const created = row.action === "angelegt";
-    const lines = created ? [] : linesOf(row).filter((line) => kind === null || line.kind === kind);
-    if (created ? kind !== null && kind !== "geraet" : lines.length === 0) {
-      continue;
-    }
+    const lines = created ? [] : linesOf(row);
     const last = out.at(-1);
     if (
       last &&
@@ -139,12 +143,21 @@ export function entriesOf(rows: readonly NetHistory[], kind: HistoryKind | null)
       dayOf(last.at) === dayOf(row.at) &&
       Date.parse(last.at) - Date.parse(row.at) < TOGETHER_MS
     ) {
-      last.lines.push(...lines);
+      last.lines.unshift(...lines);
+      last.since = row.at;
     } else {
-      out.push({ at: row.at, by: row.by, oid: row.by_oid, created, lines });
+      out.push({ at: row.at, since: row.at, by: row.by, oid: row.by_oid, created, lines });
     }
   }
-  return out;
+  // Erst zusammenfassen, dann filtern: So steht dieselbe Änderung immer unter derselben Zeit
+  return out
+    .map((entry) => ({
+      ...entry,
+      lines: entry.lines.filter((line) => kind === null || line.kind === kind),
+    }))
+    .filter((entry) =>
+      entry.created ? kind === null || kind === "geraet" : entry.lines.length > 0,
+    );
 }
 
 /** Was im Verlauf vorkommt; danach richten sich die Filter */

@@ -1054,6 +1054,19 @@ describe("Rack-Geräte", () => {
     expect(screen.getByText("1 belegt, 1 frei")).toBeInTheDocument();
   });
 
+  it("lässt den Fokus beim Wechsel der Reiter dort, auch mit offenem Weg", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/21?anschluss=52");
+    serve({ "GET /api/racks/geraete/21": detail, "GET /api/racks/anschluesse/52": way });
+    render(<DevicePage id={21} />);
+    await screen.findByText("An diesem Anschluss steckt kein Kabel.");
+    fireEvent.click(screen.getByRole("tab", { name: "Verlauf" }));
+    const back = screen.getByRole("tab", { name: "Verlauf" });
+    back.focus();
+    fireEvent.keyDown(back, { key: "Home" });
+    await screen.findByText("An diesem Anschluss steckt kein Kabel.");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Anschlüsse" })).toHaveFocus());
+  });
+
   it("lässt ohne Rechte nur lesen", async () => {
     serve({
       "GET /api/racks/geraete/21": { ...detail, device: { ...device, can_edit: false } },

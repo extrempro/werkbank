@@ -17,7 +17,7 @@ const row = (
   ...more,
 });
 const VLAN: [string, string, string] = [
-  "VLANs an Kupfer",
+  "VLANs an Kupfer (RJ45)",
   "untagged 20 an 1-24; untagged 30, tagged 40 an 25",
   "untagged 20 an 1-3, 6-24; untagged 30 an 4-5; untagged 30, tagged 40 an 25",
 ];
@@ -55,9 +55,9 @@ describe("Einträge im Verlauf", () => {
       "untagged 20 an 1-24; untagged 3 … (1200 Zeichen)",
       "untagged 20 an 1-24; untagged 30 an 1",
     ]) {
-      const cut = row("2026-12-28T10:00:00Z", [["VLANs an Kupfer", "", after]]);
+      const cut = row("2026-12-28T10:00:00Z", [["VLANs an Kupfer (RJ45)", "", after]]);
       expect(entriesOf([cut], null)[0]?.lines).toEqual([
-        { kind: "vlan", title: "VLANs an Kupfer", before: "", after },
+        { kind: "vlan", title: "VLANs an Kupfer (RJ45)", before: "", after },
       ]);
     }
   });
@@ -82,6 +82,19 @@ describe("Einträge im Verlauf", () => {
       [0, true],
     ]);
     expect(entries[0]?.lines[0]?.title).toBe("Kabel an Anschluss 5");
+    expect(entries[0]).toMatchObject({ since: "2026-12-28T10:00:00Z", at: "2026-12-28T10:10:00Z" });
+  });
+
+  it("ordnet zusammengefasste Änderungen, wie sie passiert sind", () => {
+    const rows = [
+      row("2026-12-28T10:14:00Z", [["Kabel an 5", "PF-1, Anschluss 3", ""]]),
+      row("2026-12-28T10:07:00Z", [["Firmware", "1.0", "1.1"]]),
+      row("2026-12-28T10:00:00Z", [["Kabel an 5", "", "PF-1, Anschluss 3"]]),
+    ];
+    const [entry] = entriesOf(rows, "kabel");
+    expect(entry?.lines.map((line) => line.after)).toEqual(["PF-1, Anschluss 3", ""]);
+    // Der Filter ändert die Zeit nicht
+    expect(entriesOf(rows, "geraet")[0]?.at).toBe("2026-12-28T10:14:00Z");
   });
 });
 

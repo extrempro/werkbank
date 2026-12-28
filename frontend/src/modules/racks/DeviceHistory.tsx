@@ -50,7 +50,11 @@ function Entry({ entry }: { entry: HistoryEntry }) {
   return (
     <li>
       <div className="history-who">
-        <time dateTime={entry.at}>{timeOf(entry.at)}</time>
+        <time dateTime={entry.at}>
+          {timeOf(entry.since) === timeOf(entry.at)
+            ? timeOf(entry.at)
+            : `${timeOf(entry.since)}–${timeOf(entry.at)}`}
+        </time>
         {entry.by && <PersonName name={entry.by} oid={entry.oid} />}
       </div>
       <ul>
@@ -68,7 +72,14 @@ function Entry({ entry }: { entry: HistoryEntry }) {
 }
 
 /** Verlauf eines Rack-Geräts nach Tagen; je Eintrag steht nur, was sich geändert hat. */
-export function DeviceHistory({ id }: { id: number }) {
+export function DeviceHistory({
+  id,
+  round = 0,
+}: {
+  id: number;
+  /** zählt hoch, wenn sich am Gerät etwas geändert hat; der Filter bleibt dabei */
+  round?: number;
+}) {
   const [rows, setRows] = useState<NetHistory[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [kind, setKind] = useState<HistoryKind | null>(null);
@@ -76,13 +87,18 @@ export function DeviceHistory({ id }: { id: number }) {
   useEffect(() => {
     let active = true;
     fetchDeviceHistory(id).then(
-      (found) => active && setRows(found),
+      (found) => {
+        if (active) {
+          setRows(found);
+          setFailed(false);
+        }
+      },
       () => active && setFailed(true),
     );
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, round]);
   const kinds = useMemo(() => kindsIn(rows ?? []), [rows]);
   const entries = useMemo(() => entriesOf(rows ?? [], kind), [rows, kind]);
   if (failed) {
