@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.393.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Aus NetBox holen, einzeln wählbar:** Netze (Präfixe), VLANs und IP-Adressen getrennt oder zusammen (`parts` in `POST /api/austausch/netbox/holen`). Fehlt hier das VLAN eines Netzes, kommt es mit. IP-Adressen ohne Netz in der Werkbank bleiben weg, mit einem Hinweis für alle zusammen. Bei einzelnen Netzen sind die IP-Adressen darin abwählbar.
+
+### Geändert
+
+- **Bereich für neue Einträge vorab:** Beim Holen aus NetBox wird er im Fenster gewählt, bei nur einem ist er vorbelegt. Fehlt er bei hochgeladenen Dateien, steht statt eines Fehlers je Zeile ein einziger Hinweis mit der Auswahl; die Vorschau erscheint danach.
+- NetBox wird nur noch nach den Listen gefragt, die die Wahl braucht; ein fehlendes Leserecht für die anderen stört nicht mehr.
+
 ## [0.392.0] – 2026-12-28
 
 ### Hinzugefügt
