@@ -11,6 +11,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Aus NetBox holen:** „Nur, was noch nicht übernommen ist“ ließ schon übernommene Geräte samt der IP-Adressen weg, die ihnen hier noch fehlen. Diese kommen jetzt mit, auch wenn die Adresse schon ohne Gerät eingetragen ist (`exchange/netbox_fetch.py`).
 - Kommen keine IP-Adressen, nennt ein Hinweis den Grund: fehlendes Recht „Netz“, keine Adresse an einer Schnittstelle des Geräts in NetBox, oder es fehlt hier keine.
 
+## [0.385.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Access Points:** „Anschluss wählen“ beim Weg zum Switch öffnet die Angaben gleich beim Patchfeld. Gibt es kein passendes, steht dort, woran es liegt, statt dass das Feld fehlt.
+
 ## [0.384.1] – 2026-12-28
 
 ### Geändert

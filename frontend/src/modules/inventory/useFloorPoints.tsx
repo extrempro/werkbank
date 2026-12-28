@@ -21,7 +21,7 @@ import { locationPath, type Floor, type FloorHit } from "./api";
 
 type Open =
   | { kind: "neu"; position: Position | null; device: NewDevice | null }
-  | { kind: "bearbeiten"; detail: AccessPointDetail }
+  | { kind: "bearbeiten"; detail: AccessPointDetail; toPort: boolean }
   | { kind: "tauschen"; place: AccessPoint };
 
 const CENTER: Position = { x: 50, y: 50 };
@@ -236,7 +236,7 @@ export function useFloorPoints({
         wires={wires}
         hasPlan={hasPlan}
         onBack={() => void back()}
-        onEdit={(detail) => setOpen({ kind: "bearbeiten", detail })}
+        onEdit={(detail, toPort = false) => setOpen({ kind: "bearbeiten", detail, toPort })}
         onMove={() => {
           onMessage(null);
           setSetting(null);
@@ -272,6 +272,7 @@ export function useFloorPoints({
           data={data}
           stock={stock}
           place={open.kind === "bearbeiten" ? open.detail : null}
+          toPort={open.kind === "bearbeiten" && open.toPort}
           position={open.kind === "neu" ? open.position : null}
           device={open.kind === "neu" ? open.device : null}
           onCancel={() => setOpen(null)}

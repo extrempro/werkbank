@@ -54,6 +54,26 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.385.0",
+    date: "2026-12-28",
+    summary: "Den Anschluss am Patchfeld trägst du beim Access Point jetzt direkt beim Weg ein.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Fehlt bei einem Access Point der Weg zum Switch, tippst du dort auf „Anschluss wählen“. Das Fenster springt gleich zum Patchfeld.",
+          "Gibt es kein passendes Patchfeld, steht jetzt dort, woran es liegt und wo du eins anlegst.",
+        ],
+        images: [
+          {
+            file: "0.385.0-anschluss-waehlen.webp",
+            alt: "Access Point neben dem Grundriss, unter „Weg zum Switch“ steht „Noch kein Anschluss am Patchfeld eingetragen“ und darunter der Knopf „Anschluss wählen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.384.1",
     date: "2026-12-28",
     summary: "Offene Seiten der Dokumentation reagieren sofort auf das Abmelden.",
