@@ -289,18 +289,21 @@ def send_to_reporter(
         return None, "Für den Bereich ist kein Postfach eingetragen."
     if mailbox is None:
         return None, "Die Postfächer der Tickets sind nicht eingerichtet."
-    message, message_id, addresses = build_message(
-        db,
-        area,
-        ticket,
-        body,
-        auto=auto,
-        cc_all=cc_all and not auto,
-        recipients=None if auto else recipients,
-        status=status,
-        author=author,
-        files=files,
-    )
+    try:
+        message, message_id, addresses = build_message(
+            db,
+            area,
+            ticket,
+            body,
+            auto=auto,
+            cc_all=cc_all and not auto,
+            recipients=None if auto else recipients,
+            status=status,
+            author=author,
+            files=files,
+        )
+    except UnicodeError:
+        return None, "Die Mailadresse enthält Umlaute oder andere Sonderzeichen."
     if sent_to is not None:
         sent_to.extend(addresses)
     error = ""

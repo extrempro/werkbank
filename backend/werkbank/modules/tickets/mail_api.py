@@ -40,6 +40,7 @@ from werkbank.modules.tickets.mailbox import (
     new_http,
     open_mailbox,
 )
+from werkbank.modules.tickets.mailparse import MailUnreadableError
 from werkbank.modules.tickets.models import (
     TicketArea,
     TicketBlock,
@@ -352,9 +353,15 @@ def act_on_review(
         db.delete(review)
         db.flush()
         if action == "anlegen":
-            outcome = process_raw(
-                db, settings, mailbox, area, raw, graph_id=graph_id, accept_unknown=True
-            )
+            try:
+                outcome = process_raw(
+                    db, settings, mailbox, area, raw, graph_id=graph_id, accept_unknown=True
+                )
+            except MailUnreadableError:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Die Mail lässt sich nicht lesen. Du kannst sie nur verwerfen.",
+                ) from None
             number = outcome.ticket.number if outcome.ticket else None
             folder = FOLDER_PROCESSED
         else:

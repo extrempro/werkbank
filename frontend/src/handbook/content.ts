@@ -2263,12 +2263,16 @@ export const AREAS: readonly Area[] = [
                 text: "Jeder Bereich hat ein eigenes Postfach. Die Werkbank schaut alle 5 Minuten hinein. Eine neue Mail wird ein neues Ticket; eine Antwort auf ein Ticket landet im selben Ticket. Personen in Kopie werden Beteiligte. Erkannt werden Antworten an der Nummer im Betreff, zum Beispiel [#T-1042], und an den Angaben der Mail selbst.",
               },
               {
+                kind: "text",
+                text: "Von außen kommt eine Mail nur in ein vorhandenes Ticket, wenn der Absender dazugehört: als Melder, als Beteiligter, weil das Ticket an ihn weitergeleitet wurde oder weil er auf eine Mail aus dem Ticket antwortet. Sonst gilt sie als neue Mail, und im neuen Ticket steht, welche Nummer sie nennt. Bringt eine Antwort neue Adressen von außen in Kopie mit, werden sie nicht von selbst Beteiligte. Das steht dann im Verlauf; bei Bedarf trägst du sie beim Antworten unter „Cc“ ein.",
+              },
+              {
                 kind: "hint",
                 text: "Volles Postfach? Unter E-Mail › Eingang steht „Mails ab“. Mails, die vorher eingegangen sind, lässt die Werkbank im Posteingang liegen: kein Ticket, nicht verschoben, nicht gelöscht. Beim Eintragen oder Wechseln eines Postfachs setzt die Werkbank den Zeitpunkt selbst auf jetzt. Willst du ältere Mails nachholen, stell ein früheres Datum ein oder leere das Feld. Für Mails, die älter als 24 Stunden sind, schickt die Werkbank keine Eingangsbestätigung. „Verbindung prüfen“ zeigt dir vorher, wie viele Mails im Posteingang liegen und wie viele davon übernommen würden.",
               },
               {
                 kind: "text",
-                text: "Abwesenheitsnotizen, Unzustellbarkeitsberichte, Newsletter und gesperrte Absender landen im Ordner „Ignoriert“. Schickt jemand mehr als 10 Mails in einer Stunde, werden weitere ignoriert. Verarbeitete Mails kommen in den Ordner „Verarbeitet“. Die Werkbank löscht sie dort nach der eingestellten Frist endgültig; das Original bleibt am Ticket.",
+                text: "Abwesenheitsnotizen, Unzustellbarkeitsberichte, Newsletter und gesperrte Absender landen im Ordner „Ignoriert“. Schickt jemand mehr als 10 Mails in einer Stunde, werden weitere ignoriert. Kann die Werkbank eine Mail nicht lesen, kommt sie auch nach „Ignoriert“ und steht unter „Letzte Eingänge“ als Fehler. Die Sperrliste eines Bereichs gilt auch, wenn die Mail an das Postfach eines anderen Bereichs geht. Verarbeitete Mails kommen in den Ordner „Verarbeitet“. Die Werkbank löscht sie dort nach der eingestellten Frist endgültig; das Original bleibt am Ticket.",
               },
               {
                 kind: "text",

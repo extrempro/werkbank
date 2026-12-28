@@ -9,7 +9,7 @@ herein, gesendete Mails stehen nur im Ausgang (`ticket_mail_out`).
 import base64
 import contextlib
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Set
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.message import EmailMessage
@@ -26,6 +26,9 @@ HTTP_TIMEOUT_SECONDS = 60
 # Größte Mail, die die Werkbank abholt (MIME, mit Anhängen)
 MAX_MIME_BYTES = 40 * 1024 * 1024
 INBOX_BATCH = 25
+# Folgeseiten beim Suchen nach Mails, die noch nicht dran waren
+INBOX_PAGE = 100
+INBOX_PAGES = 20
 FOLDER_PROCESSED = "Verarbeitet"
 FOLDER_IGNORED = "Ignoriert"
 _MAILBOX = re.compile(r"^[^@\s/?#]{1,64}@[A-Za-z0-9.-]{1,253}$")
@@ -52,7 +55,9 @@ class InboxCounts:
 class Mailbox(Protocol):
     """Was die Werkbank mit einem Postfach tut."""
 
-    def inbox(self, mailbox: str, since: datetime | None = None) -> list[InboxItem]: ...
+    def inbox(
+        self, mailbox: str, since: datetime | None = None, skip: Set[str] = frozenset()
+    ) -> list[InboxItem]: ...
 
     def counts(self, mailbox: str, since: datetime | None) -> InboxCounts: ...
 
@@ -76,6 +81,20 @@ def _stamp(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _inbox_items(data: dict[str, Any]) -> list[InboxItem]:
+    items = []
+    for item in data.get("value") or []:
+        if isinstance(item, dict) and isinstance(item.get("id"), str):
+            received = item.get("receivedDateTime")
+            at = (
+                datetime.fromisoformat(received.replace("Z", "+00:00"))
+                if isinstance(received, str)
+                else None
+            )
+            items.append(InboxItem(graph_id=item["id"], received_at=at))
+    return items
+
+
 class GraphMailbox(UtcmClient):
     """Postfächer über Microsoft Graph."""
 
@@ -92,11 +111,15 @@ class GraphMailbox(UtcmClient):
         except UtcmError as exc:
             raise MailboxError(str(exc)) from exc
 
-    def inbox(self, mailbox: str, since: datetime | None = None) -> list[InboxItem]:
+    def inbox(
+        self, mailbox: str, since: datetime | None = None, skip: Set[str] = frozenset()
+    ) -> list[InboxItem]:
+        """Die ältesten Mails im Posteingang, höchstens ``INBOX_BATCH``. ``skip``: Mails, die
+        liegen bleiben (z. B. „Zu prüfen“) und den übrigen keinen Platz wegnehmen."""
         params = {
             "$select": "id,receivedDateTime",
             "$orderby": "receivedDateTime",
-            "$top": str(INBOX_BATCH),
+            "$top": str(INBOX_PAGE),
         }
         if since is not None:
             # Ältere Mails gar nicht erst abrufen (Graph: Filter und Sortierung auf demselben Feld)
@@ -106,17 +129,18 @@ class GraphMailbox(UtcmClient):
             data = self._json(
                 "GET", f"{self._base(mailbox)}/mailFolders/inbox/messages", params=params
             )
-            items = []
-            for item in data.get("value") or []:
-                if isinstance(item, dict) and isinstance(item.get("id"), str):
-                    received = item.get("receivedDateTime")
-                    at = (
-                        datetime.fromisoformat(received.replace("Z", "+00:00"))
-                        if isinstance(received, str)
-                        else None
-                    )
-                    items.append(InboxItem(graph_id=item["id"], received_at=at))
-            return items
+            items: list[InboxItem] = []
+            for page in range(1, INBOX_PAGES + 1):
+                items.extend(item for item in _inbox_items(data) if item.graph_id not in skip)
+                following = data.get("@odata.nextLink")
+                if len(items) >= INBOX_BATCH or not isinstance(following, str):
+                    break
+                if page == INBOX_PAGES:
+                    if not items:
+                        raise MailboxError("Im Posteingang liegen zu viele unerledigte Mails.")
+                    break
+                data = self._json("GET", following)
+            return items[:INBOX_BATCH]
 
         result: list[InboxItem] = self._call(run)
         return result
@@ -236,7 +260,9 @@ class GraphMailbox(UtcmClient):
 class TestMailbox:
     """Testumgebung: kein Graph. Eingang leer; Senden tut nichts (Ausgang steht in der DB)."""
 
-    def inbox(self, mailbox: str, since: datetime | None = None) -> list[InboxItem]:
+    def inbox(
+        self, mailbox: str, since: datetime | None = None, skip: Set[str] = frozenset()
+    ) -> list[InboxItem]:
         return []
 
     def counts(self, mailbox: str, since: datetime | None) -> InboxCounts:

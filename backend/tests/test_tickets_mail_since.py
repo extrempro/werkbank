@@ -2,6 +2,7 @@
 """Tickets: „Mails ab“ (alte Mails im Postfach bleiben unberührt), keine Eingangsbestätigung für
 Mails älter als 24 Stunden, Zahlen bei „Verbindung prüfen“."""
 
+from collections.abc import Set
 from datetime import datetime, timedelta
 
 import httpx
@@ -31,7 +32,9 @@ class Inbox(TestMailbox):
         self.moved: list[str] = []
         self.asked_since: list[datetime | None] = []
 
-    def inbox(self, mailbox: str, since: datetime | None = None) -> list[InboxItem]:
+    def inbox(
+        self, mailbox: str, since: datetime | None = None, skip: Set[str] = frozenset()
+    ) -> list[InboxItem]:
         # Absichtlich ungefiltert: auch ohne Filter in Graph bleiben alte Mails liegen
         self.asked_since.append(since)
         return [InboxItem(gid, at) for gid, at, _ in self.items if gid not in self.moved]
