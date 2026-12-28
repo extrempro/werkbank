@@ -587,9 +587,43 @@ describe("Raum mit Racks", () => {
     );
     expect(screen.queryByRole("link", { name: /PF-1/ })).toBeNull();
     expect(screen.getByRole("button", { name: /HE 10 frei, hinten PF-1/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "von hinten" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hinten" }));
     expect(screen.getByRole("link", { name: /PF-1/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /server-01/ })).toHaveTextContent("Rückseite");
+  });
+
+  it("merkt sich die Größe der Racks im Browser", async () => {
+    serve({ "GET /api/racks/raum/5": roomData });
+    const view = render(<RoomPage id={5} />);
+    const choice = await screen.findByRole("combobox", { name: "Größe der Racks" });
+    expect(choice).toHaveValue("auto");
+    expect(screen.getByRole("region", { name: "Racks nebeneinander" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+    fireEvent.change(choice, { target: { value: "kompakt" } });
+    expect(screen.queryByRole("region", { name: "Racks nebeneinander" })).toBeNull();
+    view.unmount();
+    render(<RoomPage id={5} />);
+    expect(await screen.findByRole("combobox", { name: "Größe der Racks" })).toHaveValue("kompakt");
+    window.localStorage.clear();
+  });
+
+  it("zeigt die Racks im Vollbild; Esc und der Wechsel zu den Kabeln beenden es", async () => {
+    serve({ "GET /api/racks/raum/5": roomData });
+    render(<RoomPage id={5} />);
+    const button = await screen.findByRole("button", { name: "Vollbild" });
+    fireEvent.click(button);
+    expect(screen.getByRole("dialog", { name: "Racks in Serverraum 0.01" })).toContainElement(
+      screen.getByRole("link", { name: /server-01/ }),
+    );
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Kabel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("hebt das Gerät hervor und wählt die Seite, auf der es sitzt", async () => {
@@ -619,7 +653,9 @@ describe("Raum mit Racks", () => {
     serve({ "GET /api/racks/raum/5": roomData });
     render(<RoomPage id={5} />);
     await screen.findByRole("link", { name: /server-01/ });
-    expect(screen.queryByRole("button", { name: "Racks ordnen" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Aktionen" }));
+    expect(screen.getByRole("menuitem", { name: "Rack anlegen" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Racks ordnen" })).toBeNull();
     cleanup();
 
     const second = { rack: { ...rack, id: 12, name: "B2" }, devices: [], upright: [] };
@@ -632,7 +668,8 @@ describe("Raum mit Racks", () => {
       "PUT /api/racks/raum/5/reihenfolge": { id: 5 },
     });
     render(<RoomPage id={5} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Racks ordnen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Weitere Aktionen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Racks ordnen" }));
     fireEvent.click(screen.getByRole("button", { name: "Rack B2 nach links" }));
     fireEvent.click(screen.getByRole("button", { name: "Reihenfolge speichern" }));
     expect(
@@ -702,6 +739,21 @@ describe("Raum mit Racks", () => {
       await waitFor(() => expect(screen.getByRole("link", { name: /server-01/ })).toHaveFocus());
     });
 
+    it("rollt am Rand der Fläche zur Seite mit", async () => {
+      layOut();
+      serve({ "GET /api/racks/raum/5": both });
+      render(<RoomPage id={5} />);
+      const link = await screen.findByRole("link", { name: /server-01/ });
+      const row = screen.getByRole("region", { name: "Racks nebeneinander" });
+      row.scrollBy = vi.fn(() => {
+        row.scrollLeft += 10;
+      });
+      point("pointerdown", 50, 100, link);
+      point("pointermove", 98, 100);
+      await waitFor(() => expect(row.scrollLeft).toBeGreaterThan(10));
+      fireEvent.keyDown(window, { key: "Escape" });
+    });
+
     it("bricht mit Esc ab, speichert nichts am alten Platz und neben den Racks", async () => {
       layOut();
       const calls = serve({ "GET /api/racks/raum/5": both });
@@ -733,7 +785,6 @@ describe("Raum mit Racks", () => {
       render(<RoomPage id={5} />);
       const link = await screen.findByRole("link", { name: /server-01/ });
       expect(document.querySelector(".rack-grip")).toBeNull();
-      expect(screen.queryByText(/Zum Umsetzen ein Gerät ziehen/)).toBeNull();
       point("pointerdown", 50, 50, link);
       point("pointermove", 50, 150);
       expect(document.querySelector(".rack-ghost")).toBeNull();

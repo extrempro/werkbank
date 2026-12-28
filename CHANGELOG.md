@@ -11,6 +11,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Stromweg bis zur USV:** Der Weg eines Stromanschlusses führt jetzt durch Steckdosenleisten hindurch bis zur USV (`WayOut.supply`, `racks/supply.py`), auch hervorgehoben in „Kabel“ und „3D“. Dafür haben Stromanschlüsse die Angabe „Stromrichtung“ (`rack_port_groups.flow`, Migration 0190), auch in Import, Export, Modellen und aus NetBox.
 - **Stromversorgung am Gerät:** Neuer Abschnitt auf der Seite eines Geräts (`GET /api/racks/geraete/{id}/strom`): an USV und Leiste die Geräte, die an ihr hängen, am Verbraucher seine USVs mit Hinweis, wenn es nur eine ist.
 
+## [0.382.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Racks, Größe wählbar:** „Automatisch“ (Vorgabe, füllt die Fensterhöhe), „Groß“ (füllt die Breite) und „Kompakt“, dazu „Vollbild“ (`rackSize.ts`). Die Racks stehen in einer Reihe, die in sich rollt, auch beim Ziehen eines Geräts; die Seite nutzt die ganze Fensterbreite.
+- Bausteine `MenuButton` (seltene Aktionen hinter „…“) und `DropButton` (Fläche unter einem Knopf); `BackLink` und `Segmented` mit `compact`.
+
+### Geändert
+
+- **Racks, Kopf der Raumseite:** zwei Zeilen statt fünf. „Rack anlegen“ und „Racks ordnen“ stehen unter „…“, „mit Fotos/nur Schema“ ist ein Schalter „Fotos“, der Hinweis zum Ziehen steht im Info-Symbol. Die Leiste bleibt in „Racks“, „Kabel“ und „3D“ gleich hoch.
+
+### Behoben
+
+- **Kabel und 3D auf schmalen Tablets:** Die Knöpfe unter der Zeichnung ragen nicht mehr aus dem Bild.
+
 ## [0.381.0] – 2026-12-28
 
 ### Hinzugefügt

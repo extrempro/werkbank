@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { DropButton } from "../../components/DropButton";
 import { CheckChips } from "../../components/Field";
 import type { RacksData, TechRoom } from "./api";
 import { MOST_ROOMS, useRoomList } from "./cableRooms";
@@ -18,78 +18,75 @@ function sitesOf({ rooms, racks: all }: RacksData, own: number) {
 }
 
 /** „Räume auswählen“: weitere ganze Räume neben dem eigenen zeigen */
-export function RoomChoice({
-  own,
-  value,
-  onChange,
-}: {
+export function RoomChoice(props: {
   own: TechRoom;
   value: readonly number[];
   onChange: (rooms: number[]) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const { lists, failed } = useRoomList(open);
+  const count = props.value.length > 0 ? ` (${props.value.length + 1})` : "";
+  return (
+    <DropButton label={`Räume${count}`} name={`Räume auswählen${count}`} className="cable-rooms">
+      {(close) => <RoomList {...props} onClose={close} />}
+    </DropButton>
+  );
+}
+
+/** Inhalt der Fläche; die Räume werden erst beim Öffnen geladen */
+function RoomList({
+  own,
+  value,
+  onChange,
+  onClose,
+}: {
+  own: TechRoom;
+  value: readonly number[];
+  onChange: (rooms: number[]) => void;
+  onClose: () => void;
+}) {
+  const { lists, failed } = useRoomList(true);
   const sites = lists ? sitesOf(lists, own.id) : [];
   // Der eigene Raum zählt mit
   const change = (rooms: number[]) => onChange(rooms.slice(0, MOST_ROOMS - 1));
   return (
     <>
-      <button
-        type="button"
-        className="button button-secondary"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        {value.length > 0 ? `Räume auswählen (${value.length + 1})` : "Räume auswählen"}
-      </button>
-      {open && (
-        <div id={id} className="cable-rooms" role="group" aria-label="Räume auswählen">
-          <p>
-            Gewählte Räume stehen ganz neben {roomLabel(own)}, höchstens {MOST_ROOMS} auf einmal.
-          </p>
-          {!lists && (
-            <p role={failed ? "alert" : "status"}>
-              {failed ? "Die Räume konnten nicht geladen werden." : "Wird geladen …"}
-            </p>
-          )}
-          {lists && sites.length === 0 && <p>Es gibt keinen weiteren Raum mit Racks.</p>}
-          {sites.map(([site, options]) => {
-            const ids = options.map((option) => option.value);
-            const others = value.filter((entry) => !ids.includes(entry));
-            const all = ids.every((entry) => value.includes(entry));
-            return (
-              <div key={site}>
-                <CheckChips
-                  legend={site}
-                  value={value.filter((entry) => ids.includes(entry))}
-                  options={options}
-                  onChange={(chosen) => change([...others, ...chosen])}
-                />
-                {options.length > 1 && (
-                  <button
-                    type="button"
-                    className="button button-ghost button-dense"
-                    onClick={() => change(all ? others : [...others, ...ids])}
-                  >
-                    {all ? "Alle abwählen" : `Alle Räume in ${site}`}
-                  </button>
-                )}
-              </div>
-            );
-          })}
-          <div className="actions">
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => setOpen(false)}
-            >
-              Fertig
-            </button>
-          </div>
-        </div>
+      <p>
+        Gewählte Räume stehen ganz neben {roomLabel(own)}, höchstens {MOST_ROOMS} auf einmal.
+      </p>
+      {!lists && (
+        <p role={failed ? "alert" : "status"}>
+          {failed ? "Die Räume konnten nicht geladen werden." : "Wird geladen …"}
+        </p>
       )}
+      {lists && sites.length === 0 && <p>Es gibt keinen weiteren Raum mit Racks.</p>}
+      {sites.map(([site, options]) => {
+        const ids = options.map((option) => option.value);
+        const others = value.filter((entry) => !ids.includes(entry));
+        const all = ids.every((entry) => value.includes(entry));
+        return (
+          <div key={site}>
+            <CheckChips
+              legend={site}
+              value={value.filter((entry) => ids.includes(entry))}
+              options={options}
+              onChange={(chosen) => change([...others, ...chosen])}
+            />
+            {options.length > 1 && (
+              <button
+                type="button"
+                className="button button-ghost button-dense"
+                onClick={() => change(all ? others : [...others, ...ids])}
+              >
+                {all ? "Alle abwählen" : `Alle Räume in ${site}`}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      <div className="actions">
+        <button type="button" className="button button-secondary" onClick={onClose}>
+          Fertig
+        </button>
+      </div>
     </>
   );
 }

@@ -1,12 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback } from "../../components/Feedback";
 import { usePageMessage } from "../../components/nextMessage";
 import { Segmented } from "../../components/Field";
+import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
+import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { MenuButton } from "../../components/MenuButton";
+import { useModal } from "../../components/nav/useModal";
 import { INVENTORY_LOCATIONS_PATH, RACKS_PATH } from "../../navigation";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { locationPath, type Floor } from "../inventory/api";
@@ -20,7 +25,6 @@ import {
   fetchRacks,
   fetchRoom,
   FROM_LOCATIONS,
-  ROOM_KINDS,
   roomPath,
   runPath,
   type Rack,
@@ -35,6 +39,8 @@ import { Responsible } from "../network/Responsible";
 import { racks, roomLabel, roomPlace } from "./parts";
 import { DragLabel, RackDrawing } from "./RackDrawing";
 import { useDeviceMove } from "./deviceMove";
+import { useFullScreen } from "./fullScreen";
+import { SIZES, storedSize, storeSize, useRackSize, type Size } from "./rackSize";
 import { RackForm } from "./RackForm";
 import { RackOrderDialog } from "./RackOrderDialog";
 
@@ -89,6 +95,115 @@ const storedLook = (): Look => {
   }
 };
 
+const storeLook = (value: Look) => {
+  try {
+    window.localStorage.setItem(LOOK_KEY, value);
+  } catch {
+    // Ohne Speicher gilt die Wahl bis zum Verlassen der Seite
+  }
+};
+
+type Display = "racks" | "kabel" | "3d";
+
+/** Kopf in einer Zeile, damit die Racks früh beginnen; seltene Aktionen hinter „mehr“ */
+function RoomHead({
+  data,
+  from,
+  onOpen,
+}: {
+  data: RoomData;
+  from?: typeof FROM_LOCATIONS;
+  onOpen: (value: string) => void;
+}) {
+  const { room } = data;
+  const filled = data.racks.length > 0;
+  const place = [room.description, roomPlace(room), filled && racks(data.racks.length)]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <header className="rack-top">
+      <BackLink compact to={from ? locationPath(room.floor_id, room.id) : RACKS_PATH}>
+        {from ? "Standorte" : "Racks"}
+      </BackLink>
+      <div className="rack-title">
+        <h1>{roomLabel(room)}</h1>
+        <p className="page-sub" title={place}>
+          {place}
+        </p>
+      </div>
+      {data.can_create && (
+        <div className="rack-top-actions">
+          {filled ? (
+            <>
+              <button
+                type="button"
+                className="button button-primary with-icon"
+                aria-label="Gerät anlegen"
+                onClick={() => onOpen("geraet")}
+              >
+                <Icon name="plus" />
+                <span>Gerät anlegen</span>
+              </button>
+              <MenuButton
+                actions={[
+                  { label: "Rack anlegen", icon: "plus", run: () => onOpen("neu") },
+                  ...(data.can_order
+                    ? [
+                        {
+                          label: "Racks ordnen",
+                          icon: "sortieren" as const,
+                          run: () => onOpen("ordnen"),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </>
+          ) : (
+            <button type="button" className="button button-primary" onClick={() => onOpen("neu")}>
+              Rack anlegen
+            </button>
+          )}
+        </div>
+      )}
+    </header>
+  );
+}
+
+/** Kopf einer Rack-Karte: Name und Belegung, darunter eine Zeile mit den übrigen Angaben */
+function RackHead({ rack, onEdit }: { rack: Rack; onEdit: () => void }) {
+  return (
+    <>
+      <div className="rack-card-head">
+        <h2 id={`rack-${rack.id}`} tabIndex={-1}>
+          <span className="visually-hidden">Rack </span>
+          {rack.name}
+        </h2>
+        <span className="small">
+          {heText(rack.used)} von {rack.units} HE belegt
+        </span>
+        {rack.can_edit && (
+          <IconButton
+            icon="bearbeiten"
+            variant="ghost"
+            label={`Rack ${rack.name} bearbeiten`}
+            onClick={onEdit}
+          />
+        )}
+      </div>
+      <div className="small rack-facts">
+        {rack.area && <span>Bereich {rack.area.name}</span>}
+        {rack.responsible && (
+          <span>
+            <Responsible value={rack.responsible} links />
+          </span>
+        )}
+        {rack.note && <span title={rack.note}>{rack.note}</span>}
+      </div>
+    </>
+  );
+}
+
 /** IT-Bestand › Racks › ein Raum: seine Racks von vorn oder hinten. */
 export function RoomPage({ id }: { id: number }) {
   const [data, setData] = useState<RoomData | null>(null);
@@ -97,6 +212,12 @@ export function RoomPage({ id }: { id: number }) {
   const [round, setRound] = useState(0);
   const [picked, setPicked] = useState<Side | null>(null);
   const [look, setLook] = useState<Look>(storedLook);
+  const [size, setSize] = useState<Size>(storedSize);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [full, setFull] = useFullScreen();
+  const stage = useRef<HTMLDivElement>(null);
+  const fullButton = useRef<HTMLButtonElement>(null);
+  const phone = useMediaQuery(PHONE_QUERY);
   const [preset, setPreset] = useState<Preset | null>(null);
   const [message, setMessage] = usePageMessage();
   const [created, setCreated] = useState<{ round: number; notice: string | null }>({
@@ -108,7 +229,7 @@ export function RoomPage({ id }: { id: number }) {
   const device = Number(useSearchParam("geraet")) || null;
   const focusRack = Number(useSearchParam("rack")) || null;
   const asked = useSearchParam("ansicht");
-  const display = asked === "kabel" || asked === "3d" ? asked : "racks";
+  const display: Display = asked === "kabel" || asked === "3d" ? asked : "racks";
   const cables = display !== "racks";
   const others = useSearchParam("raeume");
   const port = Number(useSearchParam("anschluss")) || null;
@@ -174,6 +295,18 @@ export function RoomPage({ id }: { id: number }) {
     target?.scrollIntoView?.({ block: device ? "center" : "start", inline: "center" });
   }, [loaded, shown, device, focusRack, cables]);
 
+  const wanted = data?.racks.flatMap(fittedIn).find((entry) => entry.id === device);
+  // Mit Kabeln bleibt die Seite beim Wählen stehen, sonst spränge die Zeichnung unter dem Zeiger um
+  const side: Side = picked ?? (!cables && wanted && !seenFrom(wanted, "vorn") ? "hinten" : "vorn");
+  const { unit, height, strips } = useRackSize(
+    view,
+    data?.racks ?? [],
+    side,
+    size,
+    `${display}-${full}`,
+  );
+  useModal(stage, full, () => setFull(false), fullButton);
+
   if (failed || !data) {
     return (
       <div className="page">
@@ -196,9 +329,6 @@ export function RoomPage({ id }: { id: number }) {
   }
 
   const { room } = data;
-  const wanted = data.racks.flatMap(fittedIn).find((entry) => entry.id === device);
-  // Mit Kabeln bleibt die Seite beim Wählen stehen, sonst spränge die Zeichnung unter dem Zeiger um
-  const side: Side = picked ?? (!cables && wanted && !seenFrom(wanted, "vorn") ? "hinten" : "vorn");
   const hasPhotos = data.racks.some((entry) =>
     entry.devices.some((row) => row.photos.vorn ?? row.photos.hinten),
   );
@@ -237,52 +367,22 @@ export function RoomPage({ id }: { id: number }) {
     );
 
   return (
-    <div className="page page-wide">
-      {from ? (
-        <BackLink to={locationPath(room.floor_id, room.id)}>Standorte</BackLink>
-      ) : (
-        <BackLink to={RACKS_PATH}>Racks</BackLink>
-      )}
-      <header className="page-head project-head">
-        <div>
-          <p className="module-label">IT-Bestand · {ROOM_KINDS[room.kind]}</p>
-          <h1>{room.name}</h1>
-          <p className="page-sub">
-            {[room.description, roomPlace(room)].filter(Boolean).join(" · ")}
-          </p>
-        </div>
-        {data.can_create && (
-          <div className="actions">
-            <button type="button" className="button button-secondary" onClick={() => open("neu")}>
-              Rack anlegen
-            </button>
-            {data.can_order && (
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => open("ordnen")}
-              >
-                Racks ordnen
-              </button>
-            )}
-            {data.racks.length > 0 && (
-              <button
-                type="button"
-                className="button button-primary"
-                onClick={() => open("geraet")}
-              >
-                Gerät anlegen
-              </button>
-            )}
-          </div>
-        )}
-      </header>
+    <div className="page page-wide rack-room">
+      <RoomHead data={data} from={from} onOpen={open} />
       {data.racks.length === 0 ? (
         <p className="panel panel-empty">In diesem Raum steht noch kein Rack.</p>
       ) : (
-        <>
-          <div className="rack-tools">
-            <Segmented<"racks" | "kabel" | "3d">
+        <div
+          ref={stage}
+          className="rack-stage"
+          data-voll={full || undefined}
+          role={full ? "dialog" : undefined}
+          aria-modal={full || undefined}
+          aria-label={full ? `Racks in ${roomLabel(room)}` : undefined}
+        >
+          <div className="rack-bar">
+            <Segmented<Display>
+              compact
               label="Darstellung"
               value={display}
               options={[
@@ -290,51 +390,77 @@ export function RoomPage({ id }: { id: number }) {
                 { value: "kabel", label: "Kabel" },
                 { value: "3d", label: "3D" },
               ]}
-              onChange={(value) =>
+              onChange={(value) => {
+                setFull(false);
                 replaceParams(
                   value === "racks" ? { ansicht: "", anschluss: "" } : { ansicht: value },
-                )
-              }
+                );
+              }}
             />
+            {/* Was zur Darstellung gehört; „Vorn“ und „Hinten“ behalten so immer ihren Platz */}
+            <div ref={setSlot} className="rack-bar-slot">
+              {!cables && (
+                <>
+                  {hasPhotos && (
+                    <button
+                      type="button"
+                      className="chip chip-filter"
+                      aria-pressed={look === "fotos"}
+                      onClick={() => {
+                        const next = look === "fotos" ? "schema" : "fotos";
+                        setLook(next);
+                        storeLook(next);
+                      }}
+                    >
+                      Fotos
+                    </button>
+                  )}
+                  <select
+                    className="field-control rack-size"
+                    aria-label="Größe der Racks"
+                    value={size}
+                    onChange={(event) => {
+                      const next = event.target.value as Size;
+                      setSize(next);
+                      storeSize(next);
+                    }}
+                  >
+                    {Object.entries(SIZES).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        Größe: {label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    ref={fullButton}
+                    type="button"
+                    className="chip chip-filter rack-full"
+                    aria-pressed={full}
+                    onClick={() => setFull(!full)}
+                  >
+                    Vollbild
+                  </button>
+                  <InfoTip term="racks.raumansicht" />
+                </>
+              )}
+            </div>
             {display !== "3d" && (
               <Segmented<Side>
+                compact
                 label="Ansicht"
-                info={<InfoTip term="racks.he" />}
                 value={side}
                 options={[
-                  { value: "vorn", label: "von vorn" },
-                  { value: "hinten", label: "von hinten" },
+                  { value: "vorn", label: "Vorn" },
+                  { value: "hinten", label: "Hinten" },
                 ]}
                 onChange={setPicked}
               />
-            )}
-            {hasPhotos && !cables && (
-              <Segmented<Look>
-                label="Geräte"
-                value={look}
-                options={[
-                  { value: "fotos", label: "mit Fotos" },
-                  { value: "schema", label: "nur Schema" },
-                ]}
-                onChange={(value) => {
-                  setLook(value);
-                  try {
-                    window.localStorage.setItem(LOOK_KEY, value);
-                  } catch {
-                    // Ohne Speicher gilt die Wahl bis zum Verlassen der Seite
-                  }
-                }}
-              />
-            )}
-            {!cables && data.racks.some((entry) => entry.devices.some((row) => row.can_edit)) && (
-              <p className="small">
-                Zum Umsetzen ein Gerät ziehen, auch in ein anderes Rack hier im Raum.
-              </p>
             )}
           </div>
           {cables ? (
             <CableView
               key={id}
+              slot={slot}
               data={data}
               side={side}
               solid={display === "3d"}
@@ -357,7 +483,23 @@ export function RoomPage({ id }: { id: number }) {
               }}
             />
           ) : (
-            <div ref={view} className="rack-row">
+            <div
+              ref={view}
+              className="rack-row"
+              data-groesse={size}
+              style={
+                {
+                  "--rack-he": `${unit}px`,
+                  "--rack-raum": `${height}px`,
+                  "--rack-leisten": strips,
+                  "--rack-zahl": data.racks.length,
+                } as CSSProperties
+              }
+              // Rollt in sich, darum auch mit der Tastatur erreichbar (WCAG 2.1.1)
+              {...(size === "kompakt" || phone
+                ? {}
+                : { tabIndex: 0, role: "region", "aria-label": "Racks nebeneinander" })}
+            >
               {data.racks.map((entry) => {
                 const { rack } = entry;
                 return (
@@ -366,31 +508,7 @@ export function RoomPage({ id }: { id: number }) {
                     className="panel rack-card"
                     aria-labelledby={`rack-${rack.id}`}
                   >
-                    <div className="rack-head">
-                      <h2 id={`rack-${rack.id}`} tabIndex={-1}>
-                        Rack {rack.name}
-                      </h2>
-                      {rack.can_edit && (
-                        <button
-                          type="button"
-                          className="button button-ghost button-dense"
-                          aria-label={`Rack ${rack.name} bearbeiten`}
-                          onClick={() => open(`rack-${rack.id}`)}
-                        >
-                          Bearbeiten
-                        </button>
-                      )}
-                    </div>
-                    <p className="small">
-                      {heText(rack.used)} von {rack.units} HE belegt
-                      {rack.area && ` · Bereich ${rack.area.name}`}
-                    </p>
-                    {rack.responsible && (
-                      <div className="rack-owner">
-                        <Responsible value={rack.responsible} links />
-                      </div>
-                    )}
-                    {rack.note && <p className="small net-note">{rack.note}</p>}
+                    <RackHead rack={rack} onEdit={() => open(`rack-${rack.id}`)} />
                     <RackDrawing
                       view={entry}
                       side={side}
@@ -412,7 +530,7 @@ export function RoomPage({ id }: { id: number }) {
               })}
             </div>
           )}
-        </>
+        </div>
       )}
       {data.runs.length > 0 && (
         <section className="panel rack-section" aria-labelledby="raum-strecken">

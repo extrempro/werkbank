@@ -116,7 +116,7 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   await form.getByRole("button", { name: "Gerät anlegen" }).click();
   await expect(form).toHaveCount(0);
 
-  await page.getByRole("button", { name: "von hinten" }).click();
+  await page.getByRole("button", { name: "Hinten", exact: true }).click();
   const server = page.getByRole("link", { name: new RegExp(`server-${tag}`) });
   await expect(server).toContainText("Rückseite");
   await expect(
@@ -478,7 +478,7 @@ test("Fotos je Modell: hochladen, am Gerät und im Rack ansehen, entfernen", asy
   await expect(page.locator(".rack-photo")).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await page.getByRole("button", { name: "nur Schema" }).click();
+  await page.getByRole("button", { name: "Fotos", exact: true }).click();
   await expect(page.locator(".rack-photo")).toHaveCount(0);
   await expectNoA11yViolations(page);
 
@@ -1252,7 +1252,8 @@ test("Racks ordnen: mit Pfeilen und Ziehen, gilt im Raum, in der Übersicht und 
   await page.goto(`/bestand/racks/raum/${room.id}`);
   await expect(heads).toHaveText([`Rack ${a}`, `Rack ${b}`, `Rack ${c}`]);
 
-  await page.getByRole("button", { name: "Racks ordnen" }).click();
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await page.getByRole("menuitem", { name: "Racks ordnen" }).click();
   const dialog = page.getByRole("dialog", { name: "Racks ordnen" });
   const tiles = dialog.getByRole("listitem");
   await expect(tiles).toHaveCount(3);
@@ -1299,7 +1300,8 @@ test("Racks ordnen: mit Pfeilen und Ziehen, gilt im Raum, in der Übersicht und 
   await expectControlsApart(page);
 
   // Inzwischen hat jemand anderes geordnet: Nach der Meldung hilft erneutes Öffnen
-  await page.getByRole("button", { name: "Racks ordnen" }).click();
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await page.getByRole("menuitem", { name: "Racks ordnen" }).click();
   const seen = (await (
     await page.request.get(`/api/racks/raum/${room.id}`)
   ).json()) as { racks: { rack: Named }[] };
@@ -1316,7 +1318,8 @@ test("Racks ordnen: mit Pfeilen und Ziehen, gilt im Raum, in der Übersicht und 
   await dialog.getByRole("button", { name: "Abbrechen" }).click();
   await confirmDialog(page, "Verwerfen");
   await expect(heads).toHaveText([`Rack ${c}`, `Rack ${a}`, `Rack ${b}`]);
-  await page.getByRole("button", { name: "Racks ordnen" }).click();
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await page.getByRole("menuitem", { name: "Racks ordnen" }).click();
   await expect(tiles).toContainText([c, a, b]);
   for (const name of [b, b, a]) {
     await dialog
@@ -1330,9 +1333,9 @@ test("Racks ordnen: mit Pfeilen und Ziehen, gilt im Raum, in der Übersicht und 
   await loginAs(page, ["Racks.Reader"], "Lea Liest");
   await page.goto(`/bestand/racks/raum/${room.id}`);
   await expect(heads).toHaveText(ordered);
-  await expect(page.getByRole("button", { name: "Racks ordnen" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("button", { name: "Weitere Aktionen" }),
+  ).toHaveCount(0);
   await page.goto("/bestand/racks");
   await page.getByLabel("Suchen").fill(tag);
   await expect(

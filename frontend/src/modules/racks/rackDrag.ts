@@ -65,6 +65,16 @@ function targetAt(
   return null;
 }
 
+/** Am Rand der Fläche mit den Racks rollt sie mit, auch zur Seite; false, wenn es nicht weitergeht */
+function rollField(field: HTMLElement, x: number, y: number): boolean {
+  const { left, right, top, bottom } = field.getBoundingClientRect();
+  const { scrollLeft, scrollTop } = field;
+  const step = (at: number, from: number, to: number) =>
+    at < from + EDGE ? -10 : at > to - EDGE ? 10 : 0;
+  field.scrollBy?.(step(x, left, right), step(y, top, bottom));
+  return field.scrollLeft !== scrollLeft || field.scrollTop !== scrollTop;
+}
+
 /**
  * Geräte in der Rackansicht ziehen: mit der Maus überall am Gerät, mit Finger und Stift am Griff
  * (sonst ließe sich die Seite nicht mehr rollen). Esc bricht ab. Ohne Ziehen geht dasselbe über
@@ -97,6 +107,7 @@ export function useRackDrag(
       const grab = clientY - box.top;
       let current: Drag | null = null;
       let frame = 0;
+      const field = event.currentTarget.closest<HTMLElement>(".rack-row");
 
       const update = (x: number, y: number) => {
         const target = targetAt(latest.current.racks, device, x, y, grab);
@@ -109,6 +120,10 @@ export function useRackDrag(
           return;
         }
         const { x, y } = current;
+        if (field && rollField(field, x, y)) {
+          update(x, y);
+          return;
+        }
         const step = y < EDGE ? -10 : y > window.innerHeight - EDGE ? 10 : 0;
         const before = window.scrollY;
         if (step !== 0) {

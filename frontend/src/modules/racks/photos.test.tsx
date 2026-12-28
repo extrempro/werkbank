@@ -223,15 +223,17 @@ describe("Fotos im Rack", () => {
   const shown = () =>
     document.querySelector<HTMLImageElement>(".rack-photo")?.getAttribute("src") ?? null;
 
-  it("zeigt je Seite das passende Foto und merkt sich „nur Schema“", async () => {
+  it("zeigt je Seite das passende Foto und merkt sich „Fotos“ aus", async () => {
     serve(() => ({ body: room(device.photos) }));
     const view = render(<RoomPage id={5} />);
     expect(await screen.findByRole("link", { name: /sw-01/ })).toBeInTheDocument();
     expect(shown()).toBe(front.url);
     expect(document.querySelector(".rack-device-kind")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "von hinten" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hinten" }));
     expect(shown()).toBe(back.url);
-    fireEvent.click(screen.getByRole("button", { name: "nur Schema" }));
+    const photos = screen.getByRole("button", { name: "Fotos", pressed: true });
+    fireEvent.click(photos);
+    expect(photos).toHaveAttribute("aria-pressed", "false");
     expect(shown()).toBeNull();
     view.unmount();
     render(<RoomPage id={5} />);
@@ -258,6 +260,6 @@ describe("Fotos im Rack", () => {
     serve(() => ({ body: room(none) }));
     render(<RoomPage id={5} />);
     await screen.findByRole("link", { name: /sw-01/ });
-    expect(screen.queryByRole("button", { name: "nur Schema" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Fotos" })).toBeNull();
   });
 });
