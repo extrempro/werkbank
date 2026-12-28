@@ -476,7 +476,7 @@ export function SubnetsPage() {
           {net && <div className="small">{`Netz ${net.name}, ${net.cidr}`}</div>}
         </>
       ),
-      action: item.registered || !net?.can_edit ? "Ansehen" : "Eintragen",
+      action: item.registered || item.reserved || !net?.can_edit ? "Ansehen" : "Eintragen",
       run: () => navigate(subnetPath(item.subnet_id, item.address)),
     };
   });
@@ -809,7 +809,7 @@ export function SubnetsPage() {
                             </td>
                             <td
                               data-label="Nächste freie"
-                              className={subnet?.next_free ? undefined : "net-no-card"}
+                              className={subnet && subnet.free > 0 ? undefined : "net-no-card"}
                             >
                               {subnet?.next_free && (
                                 <div className="net-next">
@@ -827,6 +827,11 @@ export function SubnetsPage() {
                                     </button>
                                   )}
                                 </div>
+                              )}
+                              {subnet && !subnet.next_free && subnet.free > 0 && (
+                                <span className="small budget-muted">
+                                  alle freien schon genutzt
+                                </span>
                               )}
                             </td>
                             <td data-label="Standort und Zuständige" className="col-wide">

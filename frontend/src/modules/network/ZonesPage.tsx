@@ -74,12 +74,17 @@ function ZoneState({ zone }: { zone: Zone }) {
     { art: "ok", count: zone.ok, word: zone.ok === 1 ? "stimmt" : "stimmen" },
     {
       art: "abweichend",
-      count: zone.problems,
-      word: zone.problems === 1 ? "weicht ab" : "weichen ab",
+      count: zone.differing,
+      word: zone.differing === 1 ? "weicht ab" : "weichen ab",
     },
-    { art: "gelassen", count: zone.accepted, word: "bewusst so" },
-    // Auf Wunsch ohne Prüfung, seit dem letzten Abgleich neu oder extern verwaltet
-    { art: "offen", count: zone.unchecked + zone.pending, word: "nicht geprüft" },
+    { art: "gelassen", count: zone.kept, word: "bewusst so" },
+    {
+      // Auf Wunsch ohne Prüfung, seit dem letzten Abgleich neu oder extern verwaltet
+      art: "offen",
+      count: zone.records - zone.ok - zone.differing - zone.kept - zone.inactive,
+      word: "nicht geprüft",
+    },
+    { art: "inaktiv", count: zone.inactive, word: "nicht aktiv" },
   ];
   const shown = parts.filter((part) => part.count > 0);
   const total = shown.reduce((sum, part) => sum + part.count, 0);
@@ -134,6 +139,8 @@ function RecordHitList({ found }: { found: RecordHits }) {
 }
 
 const SEARCH_DELAY = 300;
+// Mehr nimmt der Server nicht an
+const SEARCH_MAX = 120;
 const STEP = 200;
 
 const text = (value: string) => value.toLocaleLowerCase("de");
@@ -189,13 +196,13 @@ export function ZonesPage() {
       active = false;
     };
   }, []);
-  const [found, setFound] = useState<RecordHits & { query: string }>({
+  const [found, setFound] = useState<RecordHits & { query: string; failed?: boolean }>({
     query: "",
     hits: [],
     more: false,
   });
   // Einträge stehen nicht in der Liste, darum sucht der Server
-  const query = search.trim();
+  const query = search.trim().slice(0, SEARCH_MAX);
   useEffect(() => {
     if (query.length < 2) {
       return;
@@ -205,7 +212,7 @@ export function ZonesPage() {
       () =>
         searchRecords(query).then(
           (result) => active && setFound({ query, ...result }),
-          () => active && setFound({ query, hits: [], more: false }),
+          () => active && setFound({ query, hits: [], more: false, failed: true }),
         ),
       SEARCH_DELAY,
     );
@@ -276,7 +283,10 @@ export function ZonesPage() {
     intern: all.filter((zone) => zone.kind === "intern").length,
     abweichung: all.filter((zone) => zone.problems > 0).length,
   };
-  const todo: TodoItem[] = filterRows(check?.rows ?? [], "probleme", "").map((row) => ({
+  // Der letzte Abgleich kennt auch Zonen, die es nicht mehr gibt oder die niemand mehr prüft
+  const checked = new Set(all.filter((zone) => zone.check !== "keine").map((zone) => zone.name));
+  const open = filterRows(check?.rows ?? [], "probleme", "").filter((row) => checked.has(row.zone));
+  const todo: TodoItem[] = open.map((row) => ({
     key: row.key,
     what: `${row.fqdn} ${row.type}`,
     text: (
@@ -362,6 +372,11 @@ export function ZonesPage() {
         />
       )}
       {hasHits && <RecordHitList found={found} />}
+      {found.failed && found.query === query && (
+        <p role="alert" className="panel panel-empty">
+          Die Suche nach Einträgen hat nicht geklappt. Versuch es gleich noch einmal.
+        </p>
+      )}
       {data && all.length > 0 && (
         <div className="list-head">
           <p role="status" className="small budget-muted">

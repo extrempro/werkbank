@@ -72,6 +72,7 @@ const list: SubnetsData = {
       address: "10.0.0.3",
       name: "",
       registered: false,
+      reserved: false,
       hints: ["Nicht eingetragen, aber alt.intern.example.com zeigt hierher."],
     },
   ],

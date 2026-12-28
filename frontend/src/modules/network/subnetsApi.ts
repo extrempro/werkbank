@@ -75,6 +75,8 @@ export interface NetTodo {
   /** leer, wenn nicht eingetragen */
   name: string;
   registered: boolean;
+  /** Netz- oder Broadcast-Adresse, lässt sich nicht vergeben */
+  reserved: boolean;
   hints: string[];
 }
 

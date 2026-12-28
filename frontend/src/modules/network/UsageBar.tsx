@@ -1,6 +1,6 @@
 /** Ein Stück des Balkens; `art` bestimmt Farbe und Muster, der Text sagt dasselbe in Worten. */
 export interface BarPart {
-  art: "vergeben" | "dhcp" | "ok" | "abweichend" | "gelassen" | "offen";
+  art: "vergeben" | "dhcp" | "ok" | "abweichend" | "gelassen" | "offen" | "inaktiv";
   count: number;
 }
 

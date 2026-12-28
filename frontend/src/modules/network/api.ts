@@ -31,7 +31,9 @@ export interface Zone {
   /** Einträge, die stimmen */
   ok: number;
   /** Kennt der letzte Abgleich nicht: neu oder extern verwaltet */
-  pending: number;
+  differing: number;
+  kept: number;
+  inactive: number;
   created_at: string;
   updated_at: string;
   updated_by: string;

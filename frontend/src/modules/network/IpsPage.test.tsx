@@ -211,6 +211,9 @@ describe("IpsPage", () => {
       }),
     );
     expect(screen.getByText("2 Adressen ausgewählt")).toBeVisible();
+    // Im anderen Reiter wäre die Auswahl nicht zu sehen
+    fireEvent.click(screen.getByRole("tab", { name: /^Fremde Adressen/ }));
+    expect(screen.queryByRole("button", { name: "Freigeben" })).toBeNull();
   });
 
   it("öffnet eine Adresse mit DNS und trägt eine freie ein", async () => {

@@ -410,11 +410,13 @@ export function IpsPage() {
   const needle = text(search.trim());
   const matches = (values: readonly string[]) =>
     needle === "" || values.some((value) => text(value).includes(needle));
+  const blockTexts = (block: IpBlock) => [block.cidr, block.label, block.provider];
+  const blockOf = new Map((data?.blocks ?? []).map((block) => [block.id, blockTexts(block)]));
   const shown = all
     .filter((item) =>
       matches([
         item.address,
-        item.block,
+        ...(blockOf.get(item.block_id) ?? []),
         purposes[item.purpose] ?? "",
         item.service,
         item.target,
@@ -443,7 +445,7 @@ export function IpsPage() {
     block.free_used.filter((use) => matches([use.address, ...use.dns.names]));
   const shownBlocks = (data?.blocks ?? []).filter(
     (block) =>
-      !filtered ||
+      matches(blockTexts(block)) ||
       shown.some((item) => item.block_id === block.id) ||
       matchingUses(block).length > 0,
   );
@@ -634,7 +636,11 @@ export function IpsPage() {
           label="Ansicht"
           prefix="ips"
           value={tab}
-          onChange={setTab}
+          onChange={(next) => {
+            // Im anderen Reiter wäre die Auswahl nicht zu sehen
+            selection.clear();
+            setTab(next);
+          }}
           tabs={[
             { id: "bloecke", label: "Blöcke und Adressen" },
             {

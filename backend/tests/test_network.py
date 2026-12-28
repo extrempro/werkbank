@@ -409,21 +409,33 @@ def test_record_search_and_state_per_zone(db: Session, tmp_path: Path) -> None:
     # Voller Name, Wert und Typ zusammen; Platzhalter der Datenbank sind Text
     assert ("mail.example.com", "A") in found("mail.example.com")
     assert found("192.0.2.5 a mail") == [("mail.example.com", "A")]
-    assert found("%%") == [] and found("m") == []
+    assert found("%%") == [] and found("m") == [] and found("m .") == []
+    # Mit Punkt am Ende wie in Zonendateien, der genaue Name steht vorn
+    assert found("mail.example.com.")[0] == ("mail.example.com", "A")
+    assert found("a " * 50 + "mail") == found("a mail")
     assert client.get(search, params={"q": "x" * 121}).status_code == 422
 
     zone = next(z for z in client.get(ZONES_API).json()["zones"] if z["name"] == "example.com")
     assert zone["problems"] == 1 and zone["ok"] > 0
+
     # Die extern verwaltete Subdomain prüft der Abgleich nicht
-    assert zone["pending"] == 1
-    before = zone["ok"]
+    def counts(zone: dict[str, Any]) -> tuple[int, ...]:
+        return tuple(zone[key] for key in ("records", "ok", "differing", "kept", "inactive"))
+
+    before = counts(zone)
+    assert before[0] > sum(before[1:]) and before[2] == 1 and before[4] == 1
     row = db.scalars(select(NetZone).where(NetZone.name == "example.com")).one()
     for number in range(25):
         db.add(NetRecord(zone_id=row.id, name=f"neu{number:02}", type="A", value="192.0.2.77"))
     db.commit()
     # Neue Einträge kennt der letzte Abgleich nicht: Sie gelten nicht als „stimmt“
     zone = next(z for z in client.get(ZONES_API).json()["zones"] if z["name"] == "example.com")
-    assert (zone["ok"], zone["pending"]) == (before, 26)
+    assert counts(zone) == (before[0] + 25, *before[1:])
+    # Ohne Prüfung zählt nichts mehr als Stand
+    row.check = "keine"
+    db.commit()
+    zone = next(z for z in client.get(ZONES_API).json()["zones"] if z["name"] == "example.com")
+    assert counts(zone) == (before[0] + 25, 0, 0, 0, 0)
     out = client.get(search, params={"q": "192.0.2.77"}).json()
     assert len(out["hits"]) == 20 and out["more"] is True
 

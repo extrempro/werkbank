@@ -389,6 +389,8 @@ class TodoOut(BaseModel):
     # Leer, wenn die Adresse nicht eingetragen ist
     name: str
     registered: bool
+    # Netz- oder Broadcast-Adresse, sie lässt sich nicht vergeben
+    reserved: bool
     hints: list[str]
 
 
@@ -593,34 +595,36 @@ def _subnet_out(
     )
 
 
-def _todo(states: dict[int, NetState], outside: Outside) -> list[TodoOut]:
-    """Alle Adressen mit Hinweisen, in der Reihenfolge der Netze"""
+def _todo(states: dict[int, NetState], outside: Outside) -> tuple[list[TodoOut], int]:
+    """Adressen mit Hinweisen in der Reihenfolge der Netze: die ersten und wie viele es sind"""
     out: list[TodoOut] = []
+    total = 0
     for subnet_id, state in states.items():
-        found = [
-            TodoOut(
-                subnet_id=subnet_id,
-                address=text,
-                name="",
-                registered=False,
-                hints=outside.seen_hints(text),
-            )
-            for text in state.seen
+        found: list[tuple[str, NetHost | None]] = [(text, None) for text in state.seen]
+        found += [
+            (host.address, host)
+            for host in state.hosts
+            if hints_for(ipaddress.ip_address(host.address), True, outside.dns)
         ]
-        for host in state.hosts:
-            hints = hints_for(ipaddress.ip_address(host.address), True, outside.dns)
-            if hints:
-                found.append(
-                    TodoOut(
-                        subnet_id=subnet_id,
-                        address=host.address,
-                        name=host.name,
-                        registered=True,
-                        hints=hints,
-                    )
+        total += len(found)
+        if len(out) >= TODO_MAX:
+            continue
+        found.sort(key=lambda item: _sort_key(item[0]))
+        for text, host in found[: TODO_MAX - len(out)]:
+            address = ipaddress.ip_address(text)
+            out.append(
+                TodoOut(
+                    subnet_id=subnet_id,
+                    address=text,
+                    name=host.name if host else "",
+                    registered=host is not None,
+                    reserved=reserved_text(state.network, address) is not None,
+                    hints=hints_for(address, True, outside.dns)
+                    if host
+                    else outside.seen_hints(text),
                 )
-        out += sorted(found, key=lambda item: _sort_key(item.address))
-    return out
+            )
+    return out, total
 
 
 def path_refs(node: Node) -> list[ParentRef]:
@@ -701,11 +705,11 @@ def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
         db, [*(row.updated_by_id for row in rows), *(row.updated_by_id for row in parents)]
     )
     access = labels.access
-    todo = _todo(states, outside)
+    todo, todo_total = _todo(states, outside)
     return SubnetsOut(
         subnets=[_subnet_out(row, states[row.id], outside, labels, oids, tree) for row in rows],
-        todo=todo[:TODO_MAX],
-        todo_total=len(todo),
+        todo=todo,
+        todo_total=todo_total,
         parents=[
             parent_out(node.row, node, labels, oids)
             for node in tree.nodes

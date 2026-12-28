@@ -14,7 +14,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **IP-Adressen, DNS-Zonen, Öffentliche IPs:** oben „Punkte zu klären“ mit Knopf zur Stelle (`components/TodoPanel.tsx`), betroffene Zeilen sind markiert; die Spalten „Hinweise“ mit „keine“ entfallen.
 - **IP-Adressen:** Belegung als Balken, nächste freie Adresse mit „Vergeben“ in der Liste, Filter „Fast voll“ und Standort. Seltenere Wege zum Anlegen stehen im Menü neben „Netz anlegen“. `GET /api/netz/netze` liefert dazu `next_free`, `todo` und `todo_total`.
-- **DNS-Zonen:** getrennt nach öffentlich, intern und Reverse, Stand je Zone als Balken (`ok`, `pending`), Suche auch nach einzelnen Einträgen (`GET /api/netz/records/suche`).
+- **DNS-Zonen:** getrennt nach öffentlich, intern und Reverse, Stand je Zone als Balken (`ok`, `differing`, `kept`, `inactive`), Suche auch nach einzelnen Einträgen (`GET /api/netz/records/suche`).
 - **Öffentliche IPs:** je Block eine Tabelle mit Adressen und freien Bereichen statt Kacheln und Liste; fremde Adressen in einem eigenen Reiter. Filter „Mit Hinweis“ und Gruppieren sind entfallen.
 
 ## [0.396.2] – 2026-12-28

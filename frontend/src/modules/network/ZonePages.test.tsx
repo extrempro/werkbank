@@ -25,7 +25,9 @@ const zone: Zone = {
   accepted: 0,
   unchecked: 0,
   ok: 1,
-  pending: 0,
+  differing: 1,
+  kept: 0,
+  inactive: 0,
   created_at: "2026-12-01T08:00:00Z",
   updated_at: "2026-12-01T08:00:00Z",
   updated_by: "Ina Beispiel",
@@ -116,7 +118,7 @@ describe("ZonesPage", () => {
     };
     stub({
       "GET /api/netz/zones": {
-        zones: [zone, { ...zone, id: 3, name: "2.0.192.in-addr.arpa", problems: 0, pending: 2 }],
+        zones: [zone, { ...zone, id: 3, name: "2.0.192.in-addr.arpa", problems: 0, differing: 0 }],
         can_edit: true,
       },
       "GET /api/netz/abgleich": {
@@ -124,6 +126,8 @@ describe("ZonesPage", () => {
           row,
           { ...row, key: "alt|A", accepted: true },
           { ...row, key: "ok|A", status: "ok" },
+          // Zone inzwischen gelöscht, das Ergebnis stammt noch von vorher
+          { ...row, key: "weg|A", zone: "example.org" },
         ],
         result_run: { started_at: "2026-12-01T08:00:00Z" },
       },
@@ -169,6 +173,14 @@ describe("ZonesPage", () => {
     expect(within(hits).getByText("A (nicht aktiv)")).toBeVisible();
     expect(within(hits).getByText(/weitere Treffer/)).toBeVisible();
     expect(screen.getByText(/Keine Zone heißt so/)).toBeVisible();
+  });
+
+  it("sagt es, wenn die Suche nach Einträgen scheitert", async () => {
+    stub({ "GET /api/netz/zones": { zones: [zone], can_edit: false } });
+    render(<ZonesPage />);
+    await screen.findByRole("link", { name: "example.com" });
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "gibt es nicht" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("hat nicht geklappt");
   });
 
   it("listet Zonen mit Abweichungen und filtert", async () => {

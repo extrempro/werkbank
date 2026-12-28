@@ -5,12 +5,13 @@ wer auch im Budget lesen darf; sonst steht dort „Vertrag (kein Zugriff)“.
 """
 
 import uuid
+from collections import Counter
 from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -58,6 +59,7 @@ BUDGET_ROLES = (Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER)
 ZONEFILE_MAX = 2_000_000
 ID_MAX = 2_147_483_647
 HITS_MAX = 20
+WORDS_MAX = 8
 
 Reader = Annotated[CurrentUser, Depends(require_roles(*READ_ROLES))]
 Editor = Annotated[CurrentUser, Depends(require_roles(Role.NETZ_EDITOR))]
@@ -99,10 +101,11 @@ class ZoneOut(BaseModel):
     problems: int
     accepted: int
     unchecked: int
-    # Einträge, die stimmen, und solche, die der letzte Abgleich nicht kennt (neu oder extern
-    # verwaltet)
+    # Dieselbe Zählung je Eintrag statt je Name und Typ; der Rest ist nicht geprüft
     ok: int
-    pending: int
+    differing: int
+    kept: int
+    inactive: int
     created_at: datetime
     updated_at: datetime
     updated_by: str
@@ -136,7 +139,8 @@ def _zone_out(
     status: dict[str, tuple[str, bool]],
     oids: dict[uuid.UUID, str] | None = None,
 ) -> ZoneOut:
-    problems = accepted = unchecked = ok = pending = 0
+    problems = accepted = unchecked = 0
+    states: Counter[str] = Counter()
     seen: set[str] = set()
     for record in records:
         if not record.checked or record.type.upper() not in CHECKED_TYPES:
@@ -144,8 +148,8 @@ def _zone_out(
             continue
         key = key_of(record, zone.name)
         state = status.get(key)
-        ok += state is not None and state[0] == "ok"
-        pending += state is None
+        if state:
+            states["kept" if state[0] in PROBLEMS and state[1] else state[0]] += 1
         if key in seen:
             continue
         seen.add(key)
@@ -154,6 +158,8 @@ def _zone_out(
                 accepted += 1
             else:
                 problems += 1
+    if zone.check == CHECK_NONE:
+        states.clear()
     return ZoneOut(
         id=zone.id,
         name=zone.name,
@@ -167,8 +173,10 @@ def _zone_out(
         problems=problems if zone.check != CHECK_NONE else 0,
         accepted=accepted if zone.check != CHECK_NONE else 0,
         unchecked=unchecked,
-        ok=ok if zone.check != CHECK_NONE else 0,
-        pending=pending if zone.check != CHECK_NONE else 0,
+        ok=states["ok"],
+        differing=sum(states[state] for state in PROBLEMS),
+        kept=states["kept"],
+        inactive=states["inaktiv"],
         created_at=zone.created_at,
         updated_at=zone.updated_at,
         updated_by=zone.updated_by,
@@ -497,28 +505,41 @@ class RecordHits(BaseModel):
 def search_records(
     user: Reader, db: DbDep, q: Annotated[str, Query(min_length=1, max_length=120)]
 ) -> RecordHits:
-    """Einzelne Einträge nach Name, Typ, Wert oder Notiz; jedes Wort muss vorkommen."""
+    """Einzelne Einträge nach Name, Typ, Wert oder Notiz; jedes Wort muss vorkommen.
+
+    Neben anderen Wörtern steht ein Typ wie „A“ nur für den Typ.
+    """
     text = plain_text(q, 120)
-    if len(text) < 2:
+    # Namen dürfen wie in Zonendateien mit Punkt enden
+    words = [word for word in dict.fromkeys(w.rstrip(".") for w in text.split()) if word]
+    words = words[:WORDS_MAX]
+    if len("".join(words)) < 2:
         return RecordHits(hits=[], more=False)
     # Wie fqdn_of: „www“ in example.com ist als „www.example.com“ zu finden
     full = case(
         (NetRecord.name.in_(("", "@")), NetZone.name),
         else_=NetRecord.name + "." + NetZone.name,
     )
-    fields = (full, NetRecord.type, NetRecord.value, NetRecord.note)
+
+    def has(word: str) -> ColumnElement[bool]:
+        of_type = NetRecord.type == word.upper()
+        if len(words) > 1 and word.upper() in TYPES:
+            return of_type
+        texts = (full, NetRecord.value, NetRecord.note)
+        return or_(of_type, *(field.icontains(word, autoescape=True) for field in texts))
+
     rows = db.execute(
         select(NetRecord, NetZone.name)
         .join(NetZone, NetZone.id == NetRecord.zone_id)
-        .where(
-            and_(
-                *(
-                    or_(*(field.icontains(word, autoescape=True) for field in fields))
-                    for word in text.split()
-                )
-            )
+        .where(and_(*(has(word) for word in words)))
+        # Der genaue Name zuerst
+        .order_by(
+            func.lower(full).in_([word.lower() for word in words]).desc(),
+            NetRecord.active.desc(),
+            full,
+            NetRecord.type,
+            NetRecord.id,
         )
-        .order_by(NetRecord.active.desc(), full, NetRecord.type, NetRecord.id)
         .limit(HITS_MAX + 1)
     ).all()
     return RecordHits(
