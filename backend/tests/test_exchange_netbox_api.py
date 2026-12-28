@@ -3,6 +3,7 @@
 from base64 import b64decode, b64encode
 from collections.abc import Iterator
 from dataclasses import replace
+from ipaddress import ip_interface, ip_network
 from pathlib import Path
 from typing import Any
 
@@ -18,10 +19,12 @@ from tests.test_network import netbox_settings
 from tests.test_racks import PREFIX
 from werkbank.core.app_settings import NETBOX_KEY, NETZ_DNS_KEY
 from werkbank.core.models import AppSetting, User
-from werkbank.modules.exchange import netbox_api, netbox_fetch
+from werkbank.modules.exchange import netbox_api, netbox_client, netbox_nets
 from werkbank.modules.exchange.csvfile import read_csv
 from werkbank.modules.exchange.netbox import kind_of, source_of
-from werkbank.modules.exchange.netbox_fetch import LISTS, fetch, missing_rights, search
+from werkbank.modules.exchange.netbox_client import LISTS, Tenants, missing_rights
+from werkbank.modules.exchange.netbox_fetch import fetch, search
+from werkbank.modules.exchange.netbox_nets import Here, fetch_nets
 from werkbank.modules.exchange.numbers import Known, alike, look
 from werkbank.modules.exchange.racks import parse_groups
 from werkbank.modules.monitoring.admin import get_netbox_getter
@@ -31,7 +34,7 @@ from werkbank.modules.monitoring.netbox import (
     NetboxError,
     http_get,
 )
-from werkbank.modules.network.models import NetArea, NetAreaGrant, NetSubnet
+from werkbank.modules.network.models import NetArea, NetAreaGrant, NetHost, NetSubnet
 from werkbank.modules.racks.models import Rack, RackCable, RackDevice, RackModel, RackRun
 
 CONFIG = NetboxConfig(url="https://netbox.example.com", token="t")  # noqa: S106
@@ -115,7 +118,12 @@ class FakeNetbox:
         self.address(2, "10.0.0.12/24", 100, role="VIP")
         # Virtuelle Maschine und frei: gehören zu keinem Gerät
         self.data["addresses"] += [
-            {"id": 3, "address": "10.0.0.13/24", "status": {"value": "active", "label": "Active"}},
+            {
+                "id": 3,
+                "address": "10.0.0.13/24",
+                "dns_name": "frei.example.com",
+                "status": {"value": "active", "label": "Active"},
+            },
             {
                 "id": 4,
                 "address": "10.0.0.14/24",
@@ -123,6 +131,10 @@ class FakeNetbox:
                 "assigned_object": {**ref(100, "eth0"), "virtual_machine": ref(1, "sw-1")},
             },
         ]
+        self.data["tenants"] = [ref(1, "IT"), ref(2, "Technik")]
+        self.prefix(1, "10.0.0.0/16", status="container")
+        self.prefix(2, "10.0.0.0/24", vlan=20, tenant=1)
+        self.prefix(3, "10.0.1.0/24", tenant=2)
         # Vorlage des Switches: zwei Schnittstellen, eine virtuelle, ein Netzteil
         self.template("interfaces", 1, "eth0", COPPER)
         self.template("interfaces", 1, "eth1", COPPER, poe=True)
@@ -130,6 +142,47 @@ class FakeNetbox:
         self.template("power", 1, "PSU1", {"value": "iec-60320-c14", "label": "C14"})
         for at in (1, 2, 3):
             self.cable(90 + at, "", ("rear", 3000 + at), ("rear", 4000 + at))
+
+    def prefix(
+        self,
+        number: int,
+        cidr: str,
+        *,
+        vlan: int = 0,
+        tenant: int = 0,
+        vrf: int = 0,
+        status: str = "active",
+    ) -> None:
+        self.data["prefixes"].append(
+            {
+                "id": number,
+                "display": cidr,
+                "prefix": cidr,
+                "vrf": ref(vrf, f"VRF-{vrf}") if vrf else None,
+                "tenant": ref(tenant, f"T{tenant}") if tenant else None,
+                "scope": ref(1, "Standort A"),
+                "vlan": {**ref(vlan, "Server"), "vid": vlan} if vlan else None,
+                "status": {"value": status, "label": status.title()},
+                "description": f"Netz {number}",
+                "comments": "",
+            }
+        )
+
+    def free(self, number: int, address: str, *, tenant: int = 0, vrf: int = 0) -> None:
+        """Adresse ohne Gerät"""
+        self.data["addresses"].append(
+            {
+                "id": number,
+                "address": address,
+                "vrf": ref(vrf, f"VRF-{vrf}") if vrf else None,
+                "tenant": ref(tenant, f"T{tenant}") if tenant else None,
+                "status": {"value": "active", "label": "Active"},
+            }
+        )
+
+    def tenant(self, kind: str, number: int, tenant: int) -> None:
+        row = next(row for row in self.data[kind] if row["id"] == number)
+        row["tenant"] = ref(tenant, f"T{tenant}")
 
     def template(
         self, kind: str, device_type: int, name: str, port_type: Any, *, poe: bool = False
@@ -218,6 +271,8 @@ class FakeNetbox:
             return {str(row["name"]).lower()}
         if name == "id":
             return {str(row["id"])}
+        if name == "tenant_id":
+            return {str((row.get("tenant") or {"id": "null"})["id"])}
         if name == "device_type_id":
             return {str(row["device_type"]["id"])}
         owners = [row]
@@ -257,8 +312,19 @@ class FakeNetbox:
             if name not in options:
                 wanted.setdefault(name, set()).add(value.lower())
         if query := wanted.pop("q", None):
-            rows = [row for row in rows if next(iter(query)) in str(row["name"]).lower()]
+            text = next(iter(query))
+            rows = [
+                row for row in rows if text in str(row.get("name") or row.get("prefix")).lower()
+            ]
         for name, values in wanted.items():
+            if name == "parent":
+                nets = [ip_network(value) for value in values]
+                rows = [
+                    row
+                    for row in rows
+                    if any(ip_interface(row["address"]).ip in net for net in nets)
+                ]
+                continue
             rows = [row for row in rows if self._place(row, name) & values]
         given = dict(params)
         start, limit = int(given.get("offset", 0)), min(int(given["limit"]), self.page)
@@ -271,6 +337,8 @@ class FakeNetbox:
 
 
 nobody = Known()
+# Wer Netze lesen darf, hier ohne ein einziges
+empty = Here()
 
 
 def text(data: bytes) -> str:
@@ -283,7 +351,7 @@ def text(data: bytes) -> str:
 def test_devices_bring_only_their_own() -> None:
     netbox = FakeNetbox()
     netbox.page = 2
-    found = fetch(netbox, CONFIG, "geraete", [1, 3], nobody)
+    found = fetch(netbox, CONFIG, "geraete", [1, 3], nobody, here=empty)
     assert list(found.counts) == [
         "Racks",
         "Gerätetypen",
@@ -292,6 +360,7 @@ def test_devices_bring_only_their_own() -> None:
         "Frontanschlüsse",
         "Rückanschlüsse",
         "Kabel",
+        "Prefixe",
         "IP-Adressen",
     ]
     assert found.counts["Geräte"] == 2 and found.counts["Racks"] == 1
@@ -304,7 +373,9 @@ def test_devices_bring_only_their_own() -> None:
     assert "3 Kabel fehlen" in notes and "nicht dabei ist: pf-2." in notes
     assert "1 virtuelle Schnittstelle" in notes
     # Kein Zugriff auf etwas anderes als die genannten Listen
-    assert {path for path, _ in netbox.calls} == {path for path, _, _ in LISTS.values()}
+    assert {path for path, _ in netbox.calls} == {
+        path for kind, (path, _, _) in LISTS.items() if kind != "tenants"
+    }
 
 
 def test_neighbours_in_the_werkbank_come_along() -> None:
@@ -339,13 +410,13 @@ def test_missing_rights_are_named_together() -> None:
 
 
 def test_limits(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(netbox_fetch, "ROWS_MAX", 5)
+    monkeypatch.setattr(netbox_client, "ROWS_MAX", 5)
     with pytest.raises(NetboxError, match="mehr als 5 Einträge"):
         fetch(FakeNetbox(), CONFIG, "alles", [], nobody)
-    monkeypatch.setattr(netbox_fetch, "ROWS_MAX", 15)
+    monkeypatch.setattr(netbox_client, "ROWS_MAX", 15)
     with pytest.raises(NetboxError, match="zu viele auf einmal"):
         fetch(FakeNetbox(), CONFIG, "alles", [], nobody)
-    monkeypatch.setattr(netbox_fetch, "SECONDS_MAX", -1)
+    monkeypatch.setattr(netbox_client, "SECONDS_MAX", -1)
     with pytest.raises(NetboxError, match="braucht zu lange"):
         fetch(FakeNetbox(), CONFIG, "alles", [], nobody)
 
@@ -461,8 +532,8 @@ def test_only_new() -> None:
 class Live(Exchange):
     netbox: FakeNetbox
 
-    def fetch(self, art: str, *ids: int, code: int = 200) -> Any:
-        return self.post("/netbox/holen", {"art": art, "ids": list(ids)}, code)
+    def fetch(self, art: str, *ids: int, code: int = 200, **more: Any) -> Any:
+        return self.post("/netbox/holen", {"art": art, "ids": list(ids), **more}, code)
 
     def take(self, fetched: Any, *, rooms: dict[str, int] | None = None) -> Any:
         """Vorschau mit den geholten Dateien, alles ohne Fehler übernehmen"""
@@ -537,9 +608,16 @@ def test_one_after_the_other(live: Live) -> None:
 
 @pytest.mark.db
 def test_who_may_fetch(live: Live) -> None:
-    live.login([*NETZ, "Racks.Reader"])
+    live.login(["Netz.Reader", "Racks.Reader"])
     page = live.send("get", "/api/austausch")
     assert page["netbox"] is False and page["netbox_missing"] == "recht"
+    for art in ("alles", "alle_netze"):
+        live.fetch(art, code=403)
+    live.send("get", "/api/austausch/netbox/suche?art=tenants", code=403)
+    # Wer nur Netze pflegt, holt nur Netze; umgekehrt genauso
+    live.login([*NETZ, "Racks.Reader"])
+    page = live.send("get", "/api/austausch")
+    assert (page["netbox"], page["netbox_racks"], page["netbox_nets"]) == (True, False, True)
     live.fetch("alles", code=403)
     live.send("get", "/api/austausch/netbox/suche?art=racks", code=403)
     live.login(NETZ)
@@ -547,6 +625,11 @@ def test_who_may_fetch(live: Live) -> None:
     live.login(RACKS)
     page = live.send("get", "/api/austausch")
     assert page["netbox"] is True and page["netbox_missing"] == ""
+    assert page["netbox_nets"] is False
+    live.fetch("alle_netze", code=403)
+    live.fetch("netze", 2, code=403)
+    live.send("get", "/api/austausch/netbox/suche?art=netze", code=403)
+    assert live.send("get", "/api/austausch/netbox/suche?art=tenants")["total"] == 2
     found = live.send("get", "/api/austausch/netbox/suche?art=racks&q=r2")
     assert found == {
         "items": [
@@ -588,7 +671,7 @@ def test_errors_and_audit(live: Live) -> None:
     page = live.send("get", "/api/austausch")
     assert page["netbox"] is False and page["netbox_missing"] == "verbindung"
     # Wer ohnehin nicht darf, erfährt nichts über die Verbindung
-    live.login(NETZ)
+    live.login(["Netz.Reader"])
     assert live.send("get", "/api/austausch")["netbox_missing"] == "recht"
     live.login(ALL)
     assert "keine Verbindung" in live.fetch("alles", code=409)["detail"]
@@ -1187,7 +1270,7 @@ def test_failing_templates_do_not_stop_the_rest() -> None:
             raise NetboxError("NetBox antwortet nicht.")
         return netbox(config, path, params)
 
-    found = fetch(broken, CONFIG, "geraete", [1], nobody)
+    found = fetch(broken, CONFIG, "geraete", [1], nobody, here=empty)
     assert found.counts["Geräte"] == 1 and found.counts["IP-Adressen"] == 2
     assert any("ohne Anschlüsse, die Geräte mit. NetBox antwortet" in n for n in found.notes)
     # Derselbe Name zweimal: gibt es dort nicht, darf aber nichts abbrechen
@@ -1228,3 +1311,282 @@ def test_poe_at_every_second_port() -> None:
     types = text(fetch(netbox, CONFIG, "geraete", [1], nobody).files["netbox_geraetetypen.csv"])
     group = parse_groups(types.split('"')[1])[0]
     assert group.count == 96 and group.poe_at(96) == ("liefert", "at") and group.poe_at(95)[0] == ""
+
+
+# --- Netze, Adressen ohne Gerät und Tenants ---------------------------------------------------
+
+
+def _nets(netbox: Any, *ids: int, **more: Any) -> tuple[set[str], set[str], str]:
+    """Netze, Adressen und Hinweise"""
+    found = fetch_nets(netbox, CONFIG, list(ids), nobody, more.pop("here", empty), **more)
+
+    def column(title: str) -> set[str]:
+        data = found.files.get(f"netbox_{title}.csv")
+        return {cells[1] for _, cells in read_csv(title, data).rows} if data else set()
+
+    return column("prefixe"), column("ip-adressen"), " ".join(found.notes)
+
+
+def test_all_nets_with_their_addresses() -> None:
+    netbox = FakeNetbox()
+    netbox.free(20, "10.0.1.5/24")
+    nets, addresses, notes = _nets(netbox)
+    assert nets == {"10.0.0.0/24", "10.0.1.0/24"}
+    assert addresses == {f"10.0.0.{at}/24" for at in (11, 12, 13, 14)} | {"10.0.1.5/24"}
+    assert "1 übergeordnetes Netz ausgelassen" in notes
+
+
+def test_chosen_net_brings_what_is_inside() -> None:
+    netbox = FakeNetbox()
+    netbox.free(20, "10.0.1.5/24")
+    assert _nets(netbox, 3)[:2] == ({"10.0.1.0/24"}, {"10.0.1.5/24"})
+    # Ein übergeordnetes steht für alles darin
+    assert _nets(netbox, 1)[0] == {"10.0.0.0/24", "10.0.1.0/24"}
+    with pytest.raises(NetboxError, match="nicht mehr"):
+        _nets(netbox, 99)
+
+
+def test_same_addresses_in_another_vrf_stay_out() -> None:
+    netbox = FakeNetbox()
+    netbox.prefix(4, "10.0.1.0/24", vrf=7)
+    netbox.prefix(5, "10.0.1.0/25", vrf=7)
+    netbox.free(20, "10.0.1.5/24")
+    netbox.free(21, "10.0.1.6/24", vrf=7)
+    # Das kleinere Netz der anderen VRF macht dieses nicht zum übergeordneten
+    assert _nets(netbox, 3)[:2] == ({"10.0.1.0/24"}, {"10.0.1.5/24"})
+    assert _nets(netbox, 4)[:2] == ({"10.0.1.0/25"}, {"10.0.1.6/24"})
+
+
+def test_overlapping_vrfs_leave_one_net() -> None:
+    """Sonst lägen die Adressen der einen VRF danach im Netz der anderen"""
+    netbox = FakeNetbox()
+    netbox.prefix(4, "10.0.1.0/24", vrf=7)
+    netbox.prefix(5, "10.0.0.0/23", vrf=8)
+    netbox.free(20, "10.0.1.5/24")
+    netbox.free(21, "10.0.1.6/24", vrf=7)
+    netbox.free(22, "10.0.1.7/24", vrf=8)
+    nets, addresses, notes = _nets(netbox)
+    assert nets == {"10.0.0.0/24", "10.0.1.0/24"}
+    assert "10.0.1.5/24" in addresses and not addresses & {"10.0.1.6/24", "10.0.1.7/24"}
+    assert "2 Netze bleiben mit 2 Adressen weg" in notes
+    assert "10.0.0.0/23 (VRF-8), 10.0.1.0/24 (VRF-7)" in notes
+    # Einzeln gewählt geht es
+    assert _nets(netbox, 5)[:2] == ({"10.0.0.0/23"}, {"10.0.1.7/24"})
+
+
+@pytest.mark.parametrize("single_max", [400, 0])
+def test_tenant_of_a_parent_net(single_max: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Eine Adresse kann direkt in einem übergeordneten Netz liegen und hat dann dessen Tenant"""
+    monkeypatch.setattr(netbox_nets, "SINGLE_MAX", single_max)
+    netbox = FakeNetbox()
+    netbox.data["prefixes"].clear()
+    netbox.prefix(1, "10.0.0.0/16", tenant=1)
+    netbox.prefix(2, "10.0.1.0/24", tenant=2)
+    netbox.free(20, "10.0.5.5/16")
+    netbox.free(21, "10.0.1.5/24")
+    addresses = _nets(netbox, tenants=Tenants(frozenset({1})))[1]
+    assert "10.0.5.5/16" in addresses and "10.0.1.5/24" not in addresses
+
+
+def test_too_much_new_comes_in_parts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(netbox_nets, "NEW_MAX", 4)
+    netbox = FakeNetbox()
+    netbox.free(20, "10.0.1.5/24")
+    nets, addresses, notes = _nets(netbox)
+    assert nets == {"10.0.0.0/24"} and len(addresses) == 3
+    assert "mehr als 4 neue Einträge, 3 fehlen hier noch" in notes
+    # Was schon da ist, zählt nicht mit
+    here = Here(addresses={address.split("/")[0] for address in addresses})
+    here.nets.add(ip_network("10.0.0.0/24"), True)
+    nets, rest, notes = _nets(netbox, here=here, only_new=True)
+    assert nets == {"10.0.1.0/24"} and "10.0.1.5/24" in rest and "fehlen" not in notes
+
+
+@pytest.mark.db
+def test_primary_address_does_not_replace_another(live: Live) -> None:
+    """Wer hier eine andere Verwaltungsadresse gewählt hat, behält sie ohne ausdrückliche Wahl"""
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    live.db.expire_all()
+    device = _device(live, "sw-1")
+    old = live.db.get_one(NetHost, device.host_id)
+    old.address = "10.0.0.99"
+    live.db.commit()
+    files = [
+        {"name": file["name"], "data": file["data"]} for file in live.fetch("alle_netze")["files"]
+    ]
+    rows = live.post("/import/preview", {"files": files, "rooms": {}})["rows"]
+    row = next(row for row in rows if row["title"].startswith("10.0.0.11"))
+    assert row["status"] == "neu" and row["held"]
+    assert row["hints"] == [
+        "Das Gerät hat schon die Verwaltungsadresse 10.0.0.99, diese ersetzt sie."
+    ]
+    # Alles andere Neue bleibt vorausgewählt
+    assert [row["title"] for row in rows if row["status"] == "neu" and row["held"]] == [
+        row["title"]
+    ]
+
+
+@pytest.mark.parametrize("ids", [(), (1,)])
+def test_tenant_of_an_address(ids: tuple[int, ...]) -> None:
+    """Eigener Tenant vor dem des Geräts vor dem des Netzes, gleich ob alles oder ein Netz"""
+    netbox = FakeNetbox()
+    netbox.tenant("devices", 1, 2)
+    netbox.free(20, "10.0.1.5/24")
+    netbox.free(21, "10.0.1.6/24", tenant=1)
+    netbox.free(22, "10.0.0.20/24", tenant=2)
+    netbox.free(23, "10.0.9.1/24")
+    nets, addresses, notes = _nets(netbox, *ids, tenants=Tenants(frozenset({1})))
+    # .11 und .12 hängen am Gerät von Tenant 2; .13 und .14 haben nur ihr Netz
+    assert addresses == {"10.0.0.13/24", "10.0.0.14/24", "10.0.1.6/24"}
+    # Das Netz von Tenant 2 kommt mit, weil eine Adresse darin liegt
+    assert nets == {"10.0.0.0/24", "10.0.1.0/24"}
+    assert "1 Netz mit anderem oder ohne Tenant kommt mit" in notes and "10.0.1.0/24" in notes
+    assert "5 Adressen passen nicht zum gewählten Tenant" in notes
+    addresses = _nets(netbox, *ids, tenants=Tenants(frozenset({2})))[1]
+    assert addresses == {f"10.0.{at}/24" for at in ("0.11", "0.12", "0.20", "1.5")}
+    assert _nets(netbox, *ids, tenants=Tenants(none=True))[1] == {"10.0.9.1/24"}
+    both = _nets(netbox, *ids, tenants=Tenants(frozenset({1, 2}), none=True))
+    assert len(both[1]) == 8
+
+
+def test_tenant_of_devices_and_racks() -> None:
+    netbox = FakeNetbox()
+    netbox.tenant("devices", 1, 1)
+    netbox.tenant("racks", 2, 1)
+    chosen = Tenants(frozenset({1}))
+    for choice, ids in (("alles", []), ("standorte", [1])):
+        found = fetch(netbox, CONFIG, choice, ids, nobody, here=empty, tenants=chosen)  # type: ignore[arg-type]
+        # Rack 1 kommt mit seinem Gerät, Rack 2 gehört selbst zum Tenant
+        assert found.counts["Geräte"] == 1 and found.counts["Racks"] == 2
+        assert "3 Geräte passen nicht zum gewählten Tenant" in " ".join(found.notes)
+        # Seine Adressen kommen immer mit, auch ohne eigenen Tenant
+        assert found.counts["IP-Adressen"] == 2
+    found = fetch(netbox, CONFIG, "racks", [2], nobody, tenants=chosen)
+    assert found.counts == {"Racks": 1}
+    # Einzeln gewählte Geräte sind ausdrücklich gewählt
+    assert fetch(netbox, CONFIG, "geraete", [2], nobody, tenants=chosen).counts["Geräte"] == 1
+    hits, total = search(netbox, CONFIG, "geraete", "", chosen)
+    assert total == 1 and hits[0].label == "sw-1"
+    assert search(netbox, CONFIG, "racks", "", chosen)[1] == 2
+
+
+def test_search_nets_and_tenants() -> None:
+    netbox = FakeNetbox()
+    hits, _ = search(netbox, CONFIG, "netze", "10.0.0.0/24")
+    assert [(hit.label, hit.detail) for hit in hits] == [
+        ("10.0.0.0/24", "Netz 2 \u00b7 Server (20) \u00b7 T1")
+    ]
+    assert [hit.label for hit in search(netbox, CONFIG, "tenants", "")[0]] == ["IT", "Technik"]
+
+
+def test_nets_need_only_their_rights() -> None:
+    netbox = FakeNetbox()
+    netbox.denied = {"racks", "cables", "tenants"}
+    assert _nets(netbox)[0]
+    netbox.denied = {"prefixes", "addresses"}
+    with pytest.raises(NetboxError, match="nicht lesen: Prefixe, IP-Adressen"):
+        _nets(netbox)
+    # Bei Geräten sind Netze eine Zugabe
+    netbox.denied = {"prefixes"}
+    found = fetch(netbox, CONFIG, "geraete", [1], nobody, here=empty)
+    assert found.counts["IP-Adressen"] == 2 and "Prefixe" not in found.counts
+    assert any("Fehlende Netze kommen nicht mit." in note for note in found.notes)
+
+
+def _names_of(live: Live) -> dict[str, list[str]]:
+    return {cells[1]: cells for line in live.lines("ip-adressen")[1:] if (cells := line.split(";"))}
+
+
+@pytest.mark.db
+def test_addresses_do_not_wait_for_changes_of_their_net(live: Live) -> None:
+    """Das Netz steht schon da, heißt aber anders: Seine Adressen kommen ohne diese Änderung"""
+    live.login(ALL)
+    files = [
+        {"name": file["name"], "data": file["data"]} for file in live.fetch("netze", 2)["files"]
+    ]
+    body = {"files": files, "rooms": {}}
+    rows = live.post("/import/preview", body)["rows"]
+    net, *addresses = rows
+    assert net["status"] == "geaendert" and net["held"]
+    assert addresses and all(row["needs"] == [] for row in addresses)
+    chosen = {row["key"]: row["digest"] for row in addresses if row["status"] == "neu"}
+    done = live.post("/import/apply", {**body, "rows": chosen})
+    assert {row["status"] for row in done["rows"]} == {"neu"}
+    assert live.db.scalars(select(NetSubnet.name)).all() == ["Server"]
+    assert live.count(NetHost) == len(chosen)
+
+
+@pytest.mark.db
+def test_takes_over_nets_and_addresses(live: Live) -> None:
+    live.login(ALL)
+    live.db.query(NetSubnet).delete()
+    live.db.commit()
+    live.netbox.data["addresses"][3]["dns_name"] = "vm.example.com"
+    live.netbox.free(20, "10.0.1.5/24")
+    live.take(live.fetch("alle_netze"))
+    nets = live.lines("netze")
+    assert any("10.0.0.0/24;Netz 2;20;" in line and "Standort A" in line for line in nets)
+    rows = _names_of(live)
+    assert set(rows) == {"10.0.0.11", "10.0.0.12", "10.0.0.13", "10.0.0.14", "10.0.1.5"}
+    assert rows["10.0.0.13"].count("frei.example.com") == 1
+    assert rows["10.0.1.5"].count("aus NetBox") == 1
+    # Eine virtuelle Maschine heißt wie ein Gerät und bleibt trotzdem nur eine Notiz
+    assert "Virtuelle Maschine: sw-1" in ";".join(rows["10.0.0.14"])
+    assert "sw-1" not in rows["10.0.0.14"]
+    assert live.take(live.fetch("alle_netze"))["rows"] == []
+    fetched = live.fetch("alle_netze", only_new=True)
+    assert fetched["files"] == []
+    assert any("2 Netze stehen schon in der Werkbank" in note for note in fetched["notes"])
+
+
+@pytest.mark.db
+def test_missing_nets_come_with_devices(live: Live) -> None:
+    live.login(ALL)
+    live.db.query(NetSubnet).delete()
+    live.db.commit()
+    fetched = live.fetch("geraete", 1)
+    assert any(
+        "1 Netz fehlt in der Werkbank und kommt mit: 10.0.0.0/24." in n for n in fetched["notes"]
+    )
+    live.take(fetched)
+    assert set(_names_of(live)) == {"10.0.0.11", "10.0.0.12"}
+    # Steht es schon da, kommt es nicht noch einmal
+    assert not any("prefixe" in file["name"] for file in live.fetch("geraete", 2)["files"])
+
+
+@pytest.mark.db
+def test_nets_link_known_devices(live: Live) -> None:
+    """Geräte, die schon hier sind, bekommen ihre Adressen auch über die Netze"""
+    live.login(ALL)
+    live.netbox.denied = {"addresses"}
+    live.take(live.fetch("geraete", 1))
+    _device(live, "sw-1").name = "Switch A"
+    live.db.commit()
+    live.netbox.denied = set()
+    live.take(live.fetch("netze", 2))
+    rows = _names_of(live)
+    assert "Switch A" in rows["10.0.0.11"] and "ja" in rows["10.0.0.11"]
+    assert "Switch A" in rows["10.0.0.12"]
+    # Wer keine Racks lesen darf, erfährt nichts von Geräten
+    live.login(NETZ)
+    fetched = live.fetch("netze", 2)
+    assert not any("Geräte" in note for note in fetched["notes"])
+    assert not any(b"Switch A" in b64decode(file["data"]) for file in fetched["files"])
+
+
+@pytest.mark.db
+def test_names_that_do_not_fit_the_zones(live: Live) -> None:
+    live.login(ALL)
+    zones = "Zone;Art\nexample.com;intern\n"
+    records = "Zone;Name;Typ;Wert\nexample.com;a1;A;10.0.0.11\nexample.com;anders;A;10.0.0.12\n"
+    live.apply(zones)
+    live.apply(records)
+    fetched = live.fetch("alle_netze")
+    files = [{"name": file["name"], "data": file["data"]} for file in fetched["files"]]
+    preview = live.post("/import/preview", {"files": files, "rooms": {}})
+    notes = " ".join(note for file in preview["files"] for note in file["notes"])
+    assert "Bei 2 Adressen passt der DNS-Name" in notes
+    assert "10.0.0.12 (a2.example.com, dort anders.example.com)" in notes
+    assert "10.0.0.13 (frei.example.com, dort kein Eintrag)" in notes
+    assert "10.0.0.11 (" not in notes

@@ -13,7 +13,7 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 | **Authentifizierung** | Nur Microsoft Entra ID, OIDC Authorization Code Flow mit PKCE über MSAL, vertraulicher Client mit Zertifikat (bevorzugt) oder Secret aus Docker-Secrets; Prüfung von Mandant (`tid`), Objekt-ID und Gruppen (Zugang, Admin); „Zuweisung erforderlich“ in Entra; MFA über Conditional Access (`backend/werkbank/core/auth.py`, `docs/entra-setup.md`) | `tests/test_auth.py`: Entra-Ablauf, falscher Mandant, ohne Rolle, Fehlerantwort, fehlender Anmeldevorgang | ✅ (MFA: Entra-Konfiguration) |
 | **Kein eigener Passwortspeicher** | Keine lokalen Konten, keine Passwörter in der Werkbank | – | ✅ |
 | **Test-Zugang** | Test-Login nur bei `ENVIRONMENT=test/development`, sonst Startabbruch; in Produktion nicht eingebunden (`config.py`, `auth.py`, `main.py`) | `test_test_login_not_allowed_in_production`, `test_test_login_hidden_when_disabled` | ✅ |
-| **Sitzungen** | Serverseitig; Zufallstoken (256 Bit) im Cookie `__Host-werkbank` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`); in der Datenbank nur SHA-256-Hash; Leerlauf 30 min, höchstens 8 h; Abmelden löscht serverseitig (`core/sessions.py`) | `test_session_token_not_stored_in_plain_text`, `test_idle_timeout`, `test_logout_ends_session`, `test_session_ended_during_request_is_401` | ✅ |
+| **Sitzungen** | Serverseitig; Zufallstoken (256 Bit) im Cookie `__Host-werkbank` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`); in der Datenbank nur SHA-256-Hash; Leerlauf 30 min, höchstens 8 h; Abmelden löscht serverseitig (`core/sessions.py`) | `test_session_token_not_stored_in_plain_text`, `test_idle_timeout`, `test_logout_ends_session`, `test_session_ended_during_request_is_401`, `test_doku_sitzung.py` | ✅ |
 | **Erneute Anmeldung für Verwaltung (Step-up)** | Verwaltung nur, wenn die Anmeldung höchstens `STEP_UP_MINUTES` alt ist (`require_recent_login` in `core/deps.py`); sonst 403 mit Hinweis, die Oberfläche bietet die erneute Anmeldung an (`prompt=login`). Der Claim `auth_time` von Entra wird ausgewertet, wenn vorhanden | `tests/test_step_up.py`, `AdminPage.test.tsx` | ✅ (`auth_time`: Entra-Konfiguration) |
 | **Sitzungswechsel bei Anmeldung** | Jede Anmeldung beendet die vorherige Sitzung des Browsers und vergibt ein neues Token (`core/auth.py`) | `test_new_login_replaces_old_session` | ✅ |
 | **Sitzungen verwalten** | Konto › Angemeldete Geräte: nur eigene Sitzungen sichtbar und beendbar (Objekt-Prüfung `user_id`), die laufende nur über „Abmelden“; „Auf allen anderen Geräten abmelden“ löscht alle übrigen Sitzungen serverseitig samt daran hängender Daten (z. B. Admin-Token der Gerätezuordnung); CSRF-Schutz über die Origin-Prüfung; Audit (`core/account_sessions.py`) | `test_account_sessions.py`, E2E `konto.spec.ts` | ✅ |
@@ -750,6 +750,29 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 | P187 | Unabhängiger Prüfer: Das Cookie würde auch an fremde Hosts gesendet (schon vorher so). | Info | akzeptiert: Testsitzung, laut CSP lädt die App nichts von fremden Hosts |
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
+
+## Nachprüfung vom 28.12.2026 (0.384.1: Live-Verbindungen der Dokumentation und Sitzungen)
+
+Geändert: Live-Verbindungen der Dokumentation sind an die Sitzung gebunden (`sessions_ended`, Prüfung alle 10 Sekunden), Zeitgrenze beim Senden, höchstens 10 Verbindungen je Person und Seite. Kein neuer Endpunkt, keine Migration, keine neuen Rechte oder Personendaten. Berührte sicherheitskritische Pfade: `backend/werkbank/core/sessions.py`, `backend/werkbank/core/auth.py`, `backend/werkbank/core/account_sessions.py`, `backend/werkbank/modules/doku/collab.py`, dazu die Versionsangaben. Unabhängiger Prüfer in zwei Runden mit rund 2.000 Anfragen und 1.700 Verbindungen gegen die laufende Testinstanz; Angriffstests in `tests/test_doku_sitzung.py`. Einzelheiten folgen nach dem Ausrollen.
+
+**Geprüft:** Ende der Sitzung auf sechs Wegen und entzogene Rolle, auch mit Browsern, die das Trennen ignorieren; 50-mal Verbinden genau beim Ende der Sitzung; je 30 Abmeldungen zugleich mit 60 Verbindungen; letzte Eingaben vor dem Abmelden gespeichert; acht Personen gleichzeitig beim Bearbeiten, Inhalt überall gleich. **Nicht geprüft:** Reverse Proxy, Ausfall der Datenbank über längere Zeit, sehr große Seiten über langsame Leitungen.
+
+## Nachprüfung vom 28.12.2026 (0.384.0: Netze und IP-Adressen aus NetBox)
+
+Neu: „Aus NetBox holen“ liest Netze, ihre Adressen und Tenants (nur lesend) und filtert nach Tenant. Netze holt nur, wer Netze pflegt, Racks und Geräte nur, wer Racks pflegt. Berührte sicherheitskritische Pfade: nur Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit eigenen Angriffstests gegen eine nachgebaute NetBox.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P511 | Eine neue Adresse konnte einem vorhandenen Gerät vorausgewählt und ohne Hinweis seine Verwaltungsadresse nehmen (V2.2). | mittel | ✅ behoben: nicht vorausgewählt, der Hinweis nennt die bisherige; `test_primary_address_does_not_replace_another` |
+| P512 | Überschnitten sich Netze verschiedener VRFs, lagen Adressen der einen danach im Netz der anderen (V2.2). | mittel | ✅ vor dem Merge behoben: Es bleibt eins, das andere fehlt samt Adressen, mit Hinweis; `test_overlapping_vrfs_leave_one_net` |
+| P513 | Große Bestände ließen sich holen, aber die Vorschau brach danach ab (V2.4). | mittel | ✅ vor dem Merge behoben: höchstens 3000 neue Einträge, der Rest beim nächsten Holen; `test_too_much_new_comes_in_parts` |
+| P514 | Der Tenant-Filter überging Adressen direkt in einem übergeordneten Netz (V2.2). | mittel | ✅ vor dem Merge behoben; `test_tenant_of_a_parent_net` |
+| P515 | Mit Tenant brauchte es bei vielen Netzen ein Mehrfaches an Abfragen (V2.4). | niedrig | ✅ vor dem Merge behoben: nur äußere Netze, ab 400 alle Adressen auf einmal |
+| P516 | Bei mehr als 20 000 Netzen half der Rat in der Meldung nicht. | niedrig | ✅ vor dem Merge behoben: eigener Text |
+| P517 | Die Zeilengrenze je Liste verlässt sich auf die Zahl, die NetBox nennt; begrenzt wird dann über Seiten und Zeit (V2.4). | niedrig | Bewusst so: Die Verbindung trägt nur ein Admin ein, 45 Sekunden und 200 Seiten sind die Grenze |
+| P518 | Text zum Tenant bei Racks stimmte nicht mit dem Verhalten überein. | Hinweis | ✅ vor dem Merge behoben |
+
+**Ohne Fund geprüft:** Netze und Adressen in fremden Bereichen; keine Namen verknüpfter Rack-Geräte ohne das Recht dazu; 18 falsche Werte in jedem Feld der Antworten von NetBox; fremde Folgeadressen beim Blättern; Formeln und Steuerzeichen in den Listen; 5.000 Netze mit 15.000 Adressen beim Holen; IPv6. **Nur am Code gelesen:** Suchen und Holen je Rolle, Grenzen der Eingaben. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox, mehrere Prozesse zugleich.
 
 ## Nachprüfung vom 28.12.2026 (0.383.1: Sitzung endet während laufender Anfragen)
 
