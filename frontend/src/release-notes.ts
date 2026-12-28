@@ -40,6 +40,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.396.1",
+    date: "2026-12-28",
+    summary: "Das Handbuch nennt wieder alle Rechte mit ihren heutigen Stufen.",
+    sections: [
+      {
+        area: "Handbuch",
+        entries: [
+          "Behoben: In „Rechte im Überblick“ fehlten FortiGate und NetBird, und die Stufen bei IT-Monitoring, IT-Projekten und M365-Lizenzen waren veraltet oder unvollständig.",
+          "Behoben: Auf der Seite „Berechtigungen“ für Admins fehlten Racks & Kabel und bei Netz die Stufe „Verwalten“.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.396.0",
     date: "2026-12-28",
     summary:
