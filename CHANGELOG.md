@@ -16,7 +16,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Die Liste der Netze ist nach übergeordneten Netzen gegliedert (Vorgabe, abschaltbar), mit Zuklappen.
 - **Aus NetBox** kommen übergeordnete Netze (Container) jetzt mit; bisher blieben sie weg.
 
-## [0.388.0] – 2026-12-28
+## [0.387.0] – 2026-12-28
 
 ### Hinzugefügt
 

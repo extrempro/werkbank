@@ -74,7 +74,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "0.388.0",
+    version: "0.387.0",
     date: "2026-12-28",
     summary: "VLANs haben eine eigene Liste, und am Netz wählst du sie daraus aus.",
     sections: [
@@ -88,18 +88,18 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.388.0-vlans.webp",
+            file: "0.387.0-vlans.webp",
             alt: "Liste der VLANs mit Nummer, Name, Standort, Netzen und Bereich",
             label: "Neu",
             caption: "Netz › VLANs",
           },
           {
-            file: "0.388.0-netz-vorher.webp",
+            file: "0.387.0-netz-vorher.webp",
             alt: "Maske „Netz anlegen“ mit einem Feld für die Nummer des VLANs",
             label: "Vorher",
           },
           {
-            file: "0.388.0-netz-nachher.webp",
+            file: "0.387.0-netz-nachher.webp",
             alt: "Maske „Netz anlegen“ mit der Auswahl eines VLANs und dem Knopf „Neues VLAN anlegen“",
             label: "Nachher",
           },
