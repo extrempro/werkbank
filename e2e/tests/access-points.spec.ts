@@ -239,3 +239,123 @@ test("Access Points: Liste über alle Standorte, zum Grundriss und zurück", asy
   await loginAs(page, ALL, "Rita Rack");
   await clearPoints(page, tag);
 });
+
+test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichnen", async ({
+  page,
+}, testInfo) => {
+  test.slow();
+  const tag = tagOf(testInfo);
+  await loginAs(page, ALL, "Rita Rack");
+  await clearPoints(page, tag);
+  await cleanUp(page, tag);
+  const floor = await floorWithPlan(page, tag);
+  // In der Testumgebung gibt es keine FortiGate: Die neuen Geräte kommen aus dem Test, beim
+  // Speichern werden sie zu von Hand eingetragenen. Alles andere läuft über den Server.
+  const fresh = Array.from({ length: 30 }, (_, index) => ({
+    id: 900_001 + index,
+    name: `neu-${index + 1} ${tag}`,
+    model: "Modell A",
+    serial: `BSP-N${index + 1}-${tag}`,
+    firmware: "7.4",
+    by_hand: false,
+    state: "online",
+    seen_at: null,
+    firewall: index < 20 ? "fw-a" : "fw-b",
+    swap_place_id: null,
+  }));
+  const placed = new Set<string>();
+  const left = () => fresh.filter((device) => !placed.has(device.name));
+  await page.route(`**${API}`, async (route) => {
+    if (route.request().method() === "GET") {
+      const response = await route.fetch();
+      const body = (await response.json()) as object;
+      return route.fulfill({
+        response,
+        json: { ...body, new_devices: left() },
+      });
+    }
+    const body = route.request().postDataJSON() as {
+      name: string;
+      device: { device_id: number };
+    };
+    const device = fresh.find((one) => one.id === body.device.device_id)!;
+    const { model, serial } = device;
+    placed.add(device.name);
+    return route.continue({
+      postData: JSON.stringify({
+        ...body,
+        device: { source: "hand", model, serial },
+      }),
+    });
+  });
+  await page.route(`**${API}/liste`, async (route) => {
+    const response = await route.fetch();
+    const rows = (await response.json()) as object[];
+    const news = left().map((device) => ({
+      id: -device.id,
+      name: device.name,
+      floor_id: null,
+      floor: "",
+      site: "",
+      section: "",
+      room: null,
+      area: null,
+      needs_poe: true,
+      device,
+      can_place: true,
+      port: null,
+      uplink: null,
+    }));
+    return route.fulfill({ response, json: [...rows, ...news] });
+  });
+
+  // Aus der Liste über die Etage zum Grundriss
+  const main = page.getByRole("main");
+  await page.goto("/bestand/racks/access-points");
+  await main.getByLabel("Suchen").fill(`neu-2 ${tag}`);
+  await main
+    .getByRole("button", { name: `Platz für neu-2 ${tag} wählen` })
+    .click();
+  const dialog = page.getByRole("dialog", { name: `Wo hängt neu-2 ${tag}?` });
+  await expect(dialog.getByRole("link").first()).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.locator(`a[href^="/bestand/standorte/etage/${floor}?"]`).click();
+  const panel = page.getByRole("region", { name: "Access Points einzeichnen" });
+  await expect(panel.getByText(`neu-2 ${tag} ist gewählt.`)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  const plan = page.getByRole("group", { name: "Grundriss Erdgeschoss" });
+  const box = (await plan.boundingBox())!;
+  await plan.click({ position: { x: box.width * 0.15, y: box.height * 0.3 } });
+  await expect(
+    page.getByText(`neu-2 ${tag} ist eingezeichnet: Raum 2.01 ${tag}`),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const pin = plan.getByRole("button", { name: new RegExp(`neu-2 ${tag}`) });
+  await expect(pin).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("button", { name: "Rückgängig" }).click();
+  await expect(pin).toHaveCount(0);
+  await expect(
+    page.getByText(`neu-2 ${tag} ist wieder ohne Platz.`),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Meldung schließen" }).click();
+  await panel.getByRole("button", { name: "Fertig" }).click();
+
+  // Auf der Etage und am Standort steht nur die Zahl, nicht die ganze Liste
+  await expect(main.getByText("29 Access Points ohne Platz")).toBeVisible();
+  await expect(main.getByText(`BSP-N5-${tag}`)).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await main.getByRole("button", { name: "Access Points einzeichnen" }).click();
+  await panel.getByRole("button", { name: /^fw-a/ }).click();
+  await panel.getByRole("button", { name: "Weitere 13 zeigen" }).click();
+  await expect(panel.getByText(`BSP-N20-${tag}`)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  await page.unrouteAll({ behavior: "wait" });
+  await clearPoints(page, tag);
+});

@@ -28,6 +28,7 @@ const point = (id: number, more: Partial<ListedPoint> = {}): ListedPoint => ({
   device: device(id),
   port: { id: 50 + id, title: `PP-1, Anschluss ${id}` },
   uplink: { id: 90 + id, title: `SW-1, Anschluss ${id}` },
+  can_place: false,
   ...more,
 });
 const POINTS = [
@@ -142,6 +143,59 @@ describe("Liste der Access Points", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excel-Export" }));
     await waitFor(() => expect(bodies).toEqual([{ ids: null }, { ids: [2, -1] }]));
     expect((await screen.findAllByRole("alert"))[0]).toBeInTheDocument();
+  });
+
+  it("führt mit „Platz wählen“ über die Etage zum Einzeichnen, passende Standorte zuerst", async () => {
+    const site = (id: number, name: string, floors: number[]) => ({
+      id,
+      name,
+      sections: [
+        {
+          id,
+          name: "Haus",
+          floors: floors.map((floor) => ({
+            id: floor,
+            name: `Etage ${floor}`,
+            position: 0,
+            rooms: [],
+          })),
+        },
+      ],
+    });
+    const fresh = point(-9, { name: "neu-9", floor_id: null, device: device(9), can_place: true });
+    serve([point(1), fresh]);
+    const points = window.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) =>
+        url.endsWith("/locations")
+          ? new Response(
+              JSON.stringify({
+                cities: [
+                  {
+                    id: 1,
+                    name: "Stadt",
+                    sites: [site(1, "Haus A", [7]), site(2, "Haus B", [4, 5])],
+                  },
+                ],
+              }),
+              { status: 200 },
+            )
+          : points(url, init),
+      ),
+    );
+    render(<AccessPointsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Platz für neu-9 wählen" }));
+    const box = within(await screen.findByRole("dialog", { name: "Wo hängt neu-9?" }));
+    expect(await box.findByText("hier ist fw-a schon im Einsatz")).toBeInTheDocument();
+    expect(box.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(
+      [4, 5, 7].map((id) => `/bestand/standorte/etage/${id}?einzeichnen=9&von=access-points`),
+    );
+    fireEvent.click(box.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // Der Name führt zum selben Fenster
+    fireEvent.click(screen.getByRole("button", { name: "neu-9" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
   it("öffnet mit Suche und Filter aus der Adresse", async () => {

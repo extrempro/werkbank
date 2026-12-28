@@ -12507,23 +12507,117 @@ td > .budget-row-actions {
   min-width: 0;
 }
 
-.ap-new {
+/* Hinweis auf neue Geräte statt ihrer langen Liste */
+.ap-draw-box {
   display: grid;
+  justify-items: start;
+  gap: var(--abstand-3);
+}
+
+.ap-draw-box h3,
+.ap-draw-box p,
+.ap-draw p,
+.ap-floors h3 {
+  margin: 0;
+}
+
+.ap-draw-box h3,
+.ap-floors h3 {
+  font-size: 1rem;
+}
+
+.ap-floors {
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+/* Auswahl beim Einzeichnen */
+.ap-draw,
+.ap-draw-list,
+.ap-draw-chosen {
+  display: grid;
+  gap: var(--abstand-3);
+}
+
+.ap-draw-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+}
+
+.ap-draw-list > .button-ghost,
+.ap-draw-group > .button-ghost {
+  justify-self: start;
+}
+
+.ap-draw-group {
+  display: grid;
+  gap: var(--abstand-1);
+}
+
+.ap-draw-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ap-draw-toggle:hover {
+  background: var(--farbe-hover);
+}
+
+.ap-draw-toggle > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap-draw-items {
+  display: grid;
+  gap: var(--abstand-0);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.ap-new li {
-  display: grid;
-  gap: var(--abstand-2);
-  padding: var(--abstand-3) var(--abstand-2);
-  border-top: 1px solid var(--farbe-trenner);
+.ap-draw-item[aria-pressed="true"] {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+  box-shadow: inset 3px 0 0 var(--farbe-auswahl-balken);
 }
 
-.ap-new li > span:first-child {
-  display: grid;
-  overflow-wrap: anywhere;
+.ap-draw-item[aria-pressed="true"] .small {
+  color: inherit;
+}
+
+/* Neben dem Grundriss bleibt die Liste stehen, „Anderen wählen“ braucht es dort nicht */
+@container plan-area (min-width: 56rem) {
+  .ap-draw-again {
+    display: none;
+  }
+}
+
+/* Untereinander: erst wählen, dann liegt der Grundriss direkt unter dem gewählten Gerät */
+@container plan-area (width < 56rem) {
+  .ap-draw {
+    order: -1;
+  }
+
+  .ap-draw[data-gewaehlt] .ap-draw-list {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {

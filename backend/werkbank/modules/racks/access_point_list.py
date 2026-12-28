@@ -46,6 +46,8 @@ class ListRow(BaseModel):
     area: Ref | None
     needs_poe: bool
     device: PlanDeviceOut | None
+    # Noch nicht eingezeichnet, und die Person darf Access Points anlegen
+    can_place: bool
     # Anschluss am Patchfeld
     port: PlacePort | None
     # Anschluss, an dem der Weg ankommt, meist am Switch; None: Er endet vorher
@@ -127,6 +129,7 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
                 area=place.area,
                 needs_poe=place.needs_poe,
                 device=place.device,
+                can_place=False,
                 port=place.port,
                 uplink=PlacePort(id=end.id, title=end.title) if end else None,
             )
@@ -143,6 +146,7 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
             area=None,
             needs_poe=True,
             device=PlanDeviceOut(**device.model_dump(exclude={"swap_place_id"})),
+            can_place=data.can_create,
             port=None,
             uplink=None,
         )

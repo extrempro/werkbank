@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FeedbackMessage } from "../../components/Feedback";
 import {
   roomAt,
   type AccessPoint,
@@ -8,17 +9,20 @@ import {
   type PlanDevice,
 } from "../racks/accessPoints";
 import { nudge } from "./AccessPointPins";
-import type { Floor } from "./api";
+import type { Floor, Locations } from "./api";
+import { DrawBox, drawGroups, floorsBelow } from "./DrawAccessPoints";
 import { PlanView } from "./PlanView";
 import { accessPointHits, useFloorPoints } from "./useFloorPoints";
 
-const address = vi.hoisted(() => ({ ap: "" }));
+const address = vi.hoisted(() => ({ ap: "", einzeichnen: "" }));
 vi.mock("../../router", async (original) => ({
   ...(await original<typeof import("../../router")>()),
   navigate: (path: string) => {
-    address.ap = new URLSearchParams(path.split("?")[1] ?? "").get("ap") ?? "";
+    const query = new URLSearchParams(path.split("?")[1] ?? "");
+    address.ap = query.get("ap") ?? "";
+    address.einzeichnen = query.get("einzeichnen") ?? "";
   },
-  useSearchParam: () => address.ap,
+  useSearchParam: (name: "ap" | "einzeichnen") => address[name],
 }));
 
 const device = (id: number, more: Partial<PlanDevice> = {}): PlanDevice => ({
@@ -127,6 +131,7 @@ const panels = [
   },
 ];
 
+const messages: FeedbackMessage[] = [];
 let calls: { key: string; body: unknown }[] = [];
 
 function serve(found: AccessPoints, sockets = panels) {
@@ -166,7 +171,7 @@ function Harness({ on = floor }: { on?: Floor }) {
     shown: true,
     stock: true,
     wires: true,
-    onMessage: () => undefined,
+    onMessage: (message) => message && messages.push(message),
   });
   return (
     <>
@@ -176,7 +181,7 @@ function Harness({ on = floor }: { on?: Floor }) {
       </PlanView>
       {access.side}
       {access.list}
-      {access.news}
+      {access.news()}
       {access.dialogs}
     </>
   );
@@ -184,6 +189,9 @@ function Harness({ on = floor }: { on?: Floor }) {
 
 beforeEach(() => {
   address.ap = "";
+  address.einzeichnen = "";
+  messages.length = 0;
+  window.localStorage.clear();
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 100));
 });
 afterEach(() => {
@@ -224,15 +232,161 @@ describe("Access Points auf dem Grundriss", () => {
     expect(nudge({ x: 50, y: 50 }, "Enter", 0)).toEqual({ x: 50, y: 50 });
   });
 
-  it("zeichnet ein Gerät aus der FortiGate ein, mit Name, Patchfeld und PoE-Hinweis", async () => {
+  it("zeichnet mit Wählen und Tippen ein, ohne Fenster, und nimmt es wieder zurück", async () => {
     serve(data());
     const { container } = render(<Harness />);
-    fireEvent.click(await screen.findByRole("button", { name: "AP-9 einzeichnen" }));
-    // Vorhandene Symbole fangen dabei keinen Klick ab
+    expect(await screen.findByText("1 Access Point ohne Platz")).toBeTruthy();
+    expect(screen.queryByText("BSP-9", { exact: false })).toBeNull();
+    click("Access Points einzeichnen");
+    // Ohne gewähltes Gerät sagt ein Tipp, was fehlt
+    tapPlan(container, 40, 20);
+    expect(messages.at(-1)?.text).toMatch(/Wähl zuerst einen Access Point/);
+    click(/^AP-9/);
+    expect(screen.getByText(/Tipp auf die Stelle im Grundriss/)).toBeTruthy();
+    tapPlan(container, 40, 20);
+    // Der zweite Tipp fällt ins Speichern
+    tapPlan(container, 60, 20);
+    await waitFor(() => expect(messages.at(-1)?.action?.label).toBe("Rückgängig"));
+    expect(calls.filter((call) => call.key === "POST ")).toHaveLength(1);
+    expect(sent("POST ")).toEqual({
+      name: "AP-9",
+      area_id: 7,
+      port_id: null,
+      needs_poe: true,
+      note: null,
+      floor_id: 4,
+      position: { x: 20, y: 20 },
+      device: { source: "fortigate", device_id: 9 },
+    });
+    expect(messages.at(-1)?.text).toBe(
+      "AP-9 ist eingezeichnet: Raum 0.01, Standort A, Erdgeschoss.",
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    messages.at(-1)?.action?.onClick();
+    await waitFor(() => expect(calls.some((call) => call.key === "DELETE /3")).toBe(true));
+    await waitFor(() => expect(messages.at(-1)?.text).toBe("AP-9 ist wieder ohne Platz."));
+    click("Fertig");
+    expect(screen.getByRole("button", { name: "Access Points einzeichnen" })).toBeTruthy();
+  });
+
+  it("verlangt bei mehreren Bereichen einmal die Wahl und merkt sie sich", async () => {
+    address.einzeichnen = "9";
+    const areas = [
+      { id: 7, name: "Netzwerk" },
+      { id: 8, name: "Werkstatt" },
+    ];
+    serve(data({ areas, own_areas: areas }));
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole("button", { name: "In die Mitte setzen" }));
+    expect(screen.getByText("Wähl einen deiner Bereiche.")).toBeTruthy();
+    expect(screen.getByLabelText(/^Bereich/)).toHaveFocus();
+    expect(sent("POST ")).toBeUndefined();
+    fireEvent.change(screen.getByLabelText(/^Bereich/), { target: { value: "8" } });
+    click("In die Mitte setzen");
+    await waitFor(() => expect(sent("POST ")).toMatchObject({ area_id: 8, position: { x: 50 } }));
+    cleanup();
+    render(<Harness />);
+    expect(((await screen.findByLabelText(/^Bereich/)) as HTMLSelectElement).value).toBe("8");
+  });
+
+  it("ordnet nach Firewall, hier genutzte zuerst, sucht und zeigt lange Gruppen stückweise", () => {
+    const far = Array.from({ length: 9 }, (_, index) => fresh(20 + index, { firewall: "fw-a" }));
+    const found = data({
+      places: [place(1, { device: device(1, { firewall: "fw-b" }) }), place(2, { device: null })],
+      new_devices: [
+        ...far,
+        fresh(40, { firewall: "fw-b" }),
+        fresh(41, { name: "AP-2", firewall: "fw-a", swap_place_id: 2 }),
+      ],
+    });
+    const groups = drawGroups(found, 2, "");
+    expect(groups.map((group) => [group.name, group.open, group.devices.length])).toEqual([
+      ["Vermutlich Ersatz", true, 1],
+      ["fw-b", true, 1],
+      ["fw-a", false, 9],
+    ]);
+    expect(groups[1]?.hint).toBe("hier schon im Einsatz");
+    expect(drawGroups(found, 2, "bsp-2").map((group) => [group.name, group.open])).toEqual([
+      ["fw-a", true],
+    ]);
+    // Ohne das Recht „FortiGate“ steht keine Firewall da
+    expect(drawGroups(data(), 2, "").map((group) => group.name)).toEqual(["Noch ohne Platz"]);
+  });
+
+  it("zeigt sechs Geräte je Gruppe und auf Wunsch die weiteren", async () => {
+    address.einzeichnen = "ja";
+    serve(data({ new_devices: Array.from({ length: 9 }, (_, index) => fresh(20 + index)) }));
+    render(<Harness />);
+    expect((await screen.findAllByRole("button", { name: /^AP-2\d/ })).length).toBe(6);
+    click("Weitere 3 zeigen");
+    expect(screen.getAllByRole("button", { name: /^AP-2\d/ }).length).toBe(9);
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "nichts" } });
+    expect(screen.getByText(/passt zur Suche/)).toBeTruthy();
+  });
+
+  it("bietet beim gleichen Namen den Tausch an", async () => {
+    address.einzeichnen = "9";
+    serve(data({ new_devices: [fresh(9, { name: "AP-2", swap_place_id: 2 })] }));
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bei AP-2 tauschen" }));
+    await waitFor(() =>
+      expect(sent("PUT /2/geraet")).toEqual({ source: "fortigate", device_id: 9 }),
+    );
+  });
+
+  it("zeigt am Gebäude die Etagen zur Wahl, viele in einem Fenster mit Suche", async () => {
+    const tree = (floors: number): Locations => ({
+      cities: [
+        {
+          id: 1,
+          name: "Beispielstadt",
+          sites: [
+            {
+              id: 2,
+              name: "Standort A",
+              sections: [
+                {
+                  id: 3,
+                  name: "Haupthaus",
+                  floors: Array.from({ length: floors }, (_, id) => ({
+                    id,
+                    name: `Etage ${id}`,
+                    position: id,
+                    has_plan: true,
+                    rooms: [],
+                  })),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(floorsBelow(tree(2), { level: "standort", id: 9 }).cities[0]?.sites).toEqual([]);
+    const { rerender } = render(<DrawBox data={data()} tree={tree(2)} />);
+    expect(screen.getByRole("link", { name: "Etage 1" })).toHaveAttribute(
+      "href",
+      "/bestand/standorte/etage/1?einzeichnen=ja",
+    );
+    rerender(<DrawBox data={data()} tree={tree(20)} />);
+    click("Etage wählen");
+    fireEvent.change(screen.getByLabelText("Etage suchen"), { target: { value: "etage 19" } });
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    // Ohne Pflegerecht nur der Hinweis
+    cleanup();
+    render(<DrawBox data={data({ can_create: false })} tree={tree(2)} />);
+    expect(screen.queryByRole("link", { name: "Etage 1" })).toBeNull();
+  });
+
+  it("trägt von Hand mit Patchfeld und PoE-Hinweis ein", async () => {
+    address.einzeichnen = "ja";
+    serve(data());
+    const { container } = render(<Harness />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ohne FortiGate eintragen" }));
     tapPlan(container, 40, 20);
     const form = within(await screen.findByRole("dialog"));
     expect(form.getByText(/Raum 0\.01/)).toBeTruthy();
-    expect((form.getByLabelText(/^Name/) as HTMLInputElement).value).toBe("AP-9");
+    fireEvent.change(form.getByLabelText("Seriennummer"), { target: { value: "BSP-77" } });
     fireEvent.click(await form.findByRole("radio", { name: /PF-1/ }));
     expect(form.getByText(/Schon belegt: 4 \(AP-1\)/)).toBeTruthy();
     fireEvent.click(form.getByRole("radio", { name: /Anschluss 3/ }));
@@ -242,12 +396,12 @@ describe("Access Points auf dem Grundriss", () => {
     fireEvent.click(form.getByRole("button", { name: "Eintragen" }));
     await waitFor(() => expect(address.ap).toBe("3"));
     expect(sent("POST ")).toMatchObject({
-      name: "AP-9",
+      name: "AP-3",
       area_id: 7,
       port_id: 301,
       floor_id: 4,
       position: { x: 20, y: 20 },
-      device: { source: "fortigate", device_id: 9 },
+      device: { source: "hand", serial: "BSP-77" },
     });
   });
 
@@ -313,12 +467,8 @@ describe("Access Points auf dem Grundriss", () => {
     cleanup();
     address.ap = "";
     render(<Harness />);
-    expect(await screen.findByText(/BSP-9 · fw-core · online/)).toBeTruthy();
-    // Auch beim Auswählen zum Einzeichnen
-    click("Access Point setzen");
-    click("In die Mitte setzen");
-    const form = within(await screen.findByRole("dialog"));
-    expect(form.getByText(/BSP-9 · fw-core/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Access Points einzeichnen" }));
+    expect(screen.getByRole("button", { name: /^fw-core hier schon im Einsatz/ })).toBeTruthy();
     cleanup();
     address.ap = "1";
     serve(data());
@@ -382,9 +532,9 @@ describe("Access Points auf dem Grundriss", () => {
   it("trägt auf einer Etage ohne Grundriss ohne Lage ein", async () => {
     serve(data({ places: [] }));
     render(<Harness on={{ ...floor, plan: null }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "AP-9 hier eintragen" }));
-    const form = within(await screen.findByRole("dialog"));
-    fireEvent.click(form.getByRole("button", { name: "Eintragen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Access Points einzeichnen" }));
+    click(/^AP-9/);
+    click("Hier eintragen");
     await waitFor(() => expect(sent("POST ")).toMatchObject({ position: null }));
   });
 
