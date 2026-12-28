@@ -39,7 +39,7 @@ import { Responsible } from "../network/Responsible";
 import { SIDE_NAMES } from "./ModelPhotos";
 import { Hints, roomLabel, roomPlace } from "./parts";
 import { PortVlansForm, PortVlanTable, VlanHighlight } from "./PortVlans";
-import { carries, portSpan, tileText, vlanPorts, vlanWords } from "./portVlans";
+import { carries, portSpan, tileText, tileWords, vlanPorts, vlanWords } from "./portVlans";
 import { WayPanel } from "./WayPanel";
 import { heText } from "./layout";
 import { poeSummary, poeText } from "./poe";
@@ -123,17 +123,17 @@ function PortPanel({
               {columnsOf(group).map((column) => (
                 <li key={column[0]?.id} className="port-column">
                   {column.map((port) => {
-                    const name = [
-                      `${group.kind_text} ${port.name}`,
+                    const title = `${group.kind_text} ${port.name}`;
+                    const more = [
                       port.label,
                       port.access_point && `Access Point ${port.access_point}`,
                       poeText(port),
-                      vlanWords(port, vlans),
                       port.connected ? `verbunden mit ${port.connected}` : "frei",
                       port.run && `hinten Strecke ${port.run.name}`,
-                    ]
-                      .filter(Boolean)
-                      .join(", ");
+                      picks ? "wählen" : "Weg zeigen",
+                    ].filter(Boolean);
+                    const spoken = [title, tileWords(port, vlans)].filter(Boolean).join(" ");
+                    const hover = [title, vlanWords(port, vlans), ...more.slice(0, -1)];
                     const strom = group.kind === "strom";
                     return (
                       <button
@@ -150,18 +150,21 @@ function PortPanel({
                             ? true
                             : undefined
                         }
-                        aria-label={`${name}, ${picks ? "wählen" : "Weg zeigen"}`}
+                        aria-label={[spoken, ...more].join(", ")}
                         aria-pressed={picks ? picks.has(port.id) : port.id === selected}
                         disabled={picks !== null && strom}
-                        title={name}
+                        title={hover.filter(Boolean).join(", ")}
                         onClick={() => onPort(port)}
                       >
                         <span className="port-tile-number">
                           {port.number}
                           {port.poe && <Icon name="blitz" small filled={port.poe === "liefert"} />}
-                        </span>
+                        </span>{" "}
                         {vlans.length > 0 && !strom && (
-                          <span className="port-tile-net">{tileText(port, vlans)}</span>
+                          <span className="port-tile-net">
+                            {tileText(port, vlans)}
+                            {port.tagged.length > 0 && !port.vlan_all && <Icon name="plus" small />}
+                          </span>
                         )}
                       </button>
                     );

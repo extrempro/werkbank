@@ -691,8 +691,12 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
   await page.getByRole("link", { name: `switch-${tag}` }).click();
   await expect(page.getByText("VLANs an diesem Switch")).toHaveCount(0);
   await page.getByRole("button", { name: "Mehrere wählen" }).click();
-  await page.getByRole("button", { name: /^Kupfer 1, .*wählen$/ }).click();
-  await page.getByRole("button", { name: /^Kupfer 2, .*wählen$/ }).click();
+  await page
+    .getByRole("button", { name: /^Kupfer \(RJ45\) 1\b.*wählen$/ })
+    .click();
+  await page
+    .getByRole("button", { name: /^Kupfer \(RJ45\) 2\b.*wählen$/ })
+    .click();
   const bar = page.getByRole("region", { name: "Auswahl" });
   await expect(bar).toContainText("2 Anschlüsse ausgewählt");
   await expectNoA11yViolations(page);
@@ -702,6 +706,7 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
   await dialog
     .getByRole("combobox", { name: "Untagged" })
     .selectOption({ label: `${first} Clients` });
+  await dialog.getByRole("radio", { name: /^diese VLANs/ }).check();
   await dialog.getByRole("checkbox", { name: `${first + 1} Telefone` }).check();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
@@ -724,10 +729,12 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
   await expectControlsApart(page);
 
   // Ein einzelner Anschluss gibt alle weiter
-  await page.getByRole("button", { name: /^Kupfer 3, .*Weg zeigen$/ }).click();
+  await page
+    .getByRole("button", { name: /^Kupfer \(RJ45\) 3\b.*Weg zeigen$/ })
+    .click();
   await page.getByRole("button", { name: "VLANs eintragen" }).click();
   const single = page.getByRole("dialog", { name: "VLANs an Anschluss 3" });
-  await single.getByRole("radio", { name: /^Alle/ }).check();
+  await single.getByRole("radio", { name: /^alle/ }).check();
   await single.getByRole("button", { name: "Speichern" }).click();
   await expect(single).toBeHidden();
 

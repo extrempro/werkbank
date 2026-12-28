@@ -31839,6 +31839,8 @@ button.rack-free:hover {
 }
 
 .port-tile-net {
+  display: inline-flex;
+  align-items: center;
   min-height: 1.15em;
   font-size: 0.75rem;
   font-weight: 400;

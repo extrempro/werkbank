@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Device, DeviceDetail, Port, PortVlan } from "./api";
 import { DevicePage } from "./DevicePage";
-import { portSpan, sameVlans, tileText, vlanUses, vlanWords } from "./portVlans";
+import { portSpan, sameVlans, tileText, tileWords, vlanUses, vlanWords } from "./portVlans";
 
 const vlan = (id: number, number: number, name: string): PortVlan => ({
   id,
@@ -144,9 +144,15 @@ describe("VLANs an Anschlüssen", () => {
     const ports = detail.ports[0]?.ports ?? [];
     expect(vlanUses(ports).map((use) => portSpan(use.ports))).toEqual(["1-2", "4"]);
     expect(portSpan([port(1), port(2), port(1, { name: "SFP 1" })])).toBe("1-2, SFP 1");
-    expect(ports.map((entry) => tileText(entry, vlans))).toEqual(["20 +", "20 +", "", "alle"]);
+    expect(ports.map((entry) => tileText(entry, vlans))).toEqual(["20", "20", "", "alle"]);
     expect(vlanWords(ports[0] as Port, vlans)).toBe("VLAN 20 untagged, tagged 30");
     expect(vlanWords(ports[3] as Port, vlans)).toBe("alle VLANs");
+    // Der Vorlesetext beginnt mit dem, was auf der Kachel steht
+    expect(tileWords(ports[0] as Port, vlans)).toBe("20 als VLAN untagged, tagged 30");
+    expect(tileWords(port(5, { vlan: 1, vlan_all: true }), vlans)).toBe(
+      "alle VLANs, VLAN 20 untagged",
+    );
+    expect(tileWords(port(6, { tagged: [2] }), vlans)).toBe("tagged 30");
     expect(sameVlans(ports)).toBe(false);
     expect(sameVlans(ports.slice(0, 2))).toBe(true);
   });
@@ -155,8 +161,8 @@ describe("VLANs an Anschlüssen", () => {
     const sent = serve(detail);
     render(<DevicePage id={7} />);
     fireEvent.click(await screen.findByRole("button", { name: "Mehrere wählen" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Kupfer 1, .*wählen$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Kupfer 3, .*wählen$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Kupfer 1\b.*wählen$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Kupfer 3\b.*wählen$/ }));
     // An einem Stromanschluss gibt es keine
     expect(
       screen.getByRole<HTMLButtonElement>("button", { name: /^Strom Netzteil 1/ }).disabled,
@@ -210,7 +216,7 @@ describe("VLANs an Anschlüssen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Mehrere wählen" }));
     expect(screen.queryByText("VLANs an diesem Switch")).toBeNull();
     expect(screen.queryByRole("combobox", { name: "VLAN hervorheben" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Kupfer 1, .*wählen$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Kupfer 1\b.*wählen$/ }));
     fireEvent.click(screen.getByRole("button", { name: "VLANs eintragen" }));
     const dialog = await screen.findByRole("dialog", { name: "VLANs an Anschluss 1" });
     await within(dialog).findByText(/noch kein VLAN zur Auswahl/);
