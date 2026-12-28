@@ -351,6 +351,7 @@ describe("VLANs lesen aus", () => {
     window.history.replaceState(null, "", "/bestand/racks/geraete/7");
     const sent = serve(detail, vlans, source);
     render(<DevicePage id={7} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Geräteinfos" }));
     expect(await screen.findByText(/sw-1 \(FortiGate\)/)).toBeTruthy();
     expect(screen.getByText(/nur ein Teil gelesen/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Anschlüsse zuordnen" }));

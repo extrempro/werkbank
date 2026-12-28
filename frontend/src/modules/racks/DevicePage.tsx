@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { SelectionBar, useSelection } from "../../components/Bulk";
@@ -6,21 +6,17 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { Icon } from "../../components/Icon";
-import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { PersonName } from "../../components/PersonName";
 import { useReviewSelection } from "../../components/ReviewSheet";
+import { tabIds, Tabs, type TabItem } from "../../components/Tabs";
 import { RACK_DEVICES_PATH } from "../../navigation";
 import { leaveMessage } from "../../components/nextMessage";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
-import { formatDay } from "../inventory/api";
 import { replaceParams } from "../monitoring/fortigate/params";
-import { HistoryList } from "../network/HistoryList";
 import {
   deleteDevice,
   fetchCatalog,
   fetchDevice,
-  fetchDeviceHistory,
   fetchRacks,
   roomPath,
   type Catalog,
@@ -34,13 +30,15 @@ import {
 } from "./api";
 import { DeviceAddresses } from "./DeviceAddresses";
 import { DeviceForm, InfoForm, LabelForm, MoveForm, pluggedPorts, PortsForm } from "./DeviceForms";
+import { DeviceHead } from "./DeviceHead";
+import { DeviceHistory } from "./DeviceHistory";
+import { DeviceInfos } from "./DeviceInfos";
 import { DevicePower } from "./DevicePower";
 import { DeviceStack } from "./DeviceStack";
 import { placeText } from "./DevicesPage";
-import { Responsible } from "../network/Responsible";
 import { vlans as vlanCount } from "../network/VlanForms";
 import { SIDE_NAMES } from "./ModelPhotos";
-import { Hints, roomLabel, roomPlace } from "./parts";
+import { Hints } from "./parts";
 import { DeviationPanel, PortNet, TileNet, VlanLegend } from "./PortNet";
 import { PortVlansForm } from "./PortVlans";
 import { carries, hasVlans, portSpan, tileParts, vlanPorts, vlanWords } from "./portVlans";
@@ -48,9 +46,7 @@ import { fetchSwitchVlans, type Deviation, type SwitchVlansDetail } from "./vlan
 import { DeviationDialog, MissingVlans } from "./VlanDeviation";
 import { VlanOverview } from "./VlanOverview";
 import { DeviceVlanSource } from "./VlanSource";
-import { RoleTag } from "./RoleTag";
 import { WayPanel } from "./WayPanel";
-import { heText } from "./layout";
 import { poeSummary, poeText } from "./poe";
 
 const FLOW_NAMES = { eingang: "Eingang", ausgang: "Ausgang" };
@@ -218,18 +214,21 @@ function PortPanel({
   );
 }
 
-function Fact({ label, info, children }: { label: string; info?: ReactNode; children: ReactNode }) {
-  return children === null || children === "" ? null : (
-    <div>
-      <dt>
-        {label} {info}
-      </dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
+type Tab = "anschluesse" | "infos" | "verlauf";
+const TABS: readonly TabItem<Tab>[] = [
+  { id: "anschluesse", label: "Anschlüsse" },
+  { id: "infos", label: "Geräteinfos" },
+  { id: "verlauf", label: "Verlauf" },
+];
 
-const day = (value: string | null) => (value ? formatDay(value) : null);
+/** Reiter aus der Adresse; ein Link in ein Fenster der Geräteinfos öffnet auch diesen Reiter */
+function tabOf(wanted: string, selected: string): Tab {
+  const known = TABS.find((entry) => entry.id === wanted);
+  if (known) {
+    return known.id;
+  }
+  return /^(infos$|stack$|adresse-|vlan-)/.test(selected) ? "infos" : "anschluesse";
+}
 
 /** Offene Abweichung in der Adresse (`?auswahl=`), neben den übrigen Fenstern der Seite */
 const deviationKey = (row: Deviation) => `abweichung-${row.id}`;
@@ -243,6 +242,7 @@ export function DevicePage({ id }: { id: number }) {
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
+  const tab = tabOf(useSearchParam("reiter"), selected);
   const shownPort = Number(useSearchParam("anschluss")) || null;
   const wantedVlan = Number(useSearchParam("vlan")) || null;
   /** „Mehrere wählen“ ist an; `vlanEdit`: Anschlüsse, deren VLANs gerade im Fenster offen sind */
@@ -336,10 +336,11 @@ export function DevicePage({ id }: { id: number }) {
     );
   }
 
-  const { device, hardware } = detail;
+  const { device } = detail;
   const { place } = device;
   const open = (value: string) => replaceParams({ auswahl: value });
-  const close = () => replaceParams({ auswahl: "" });
+  // Wer über einen Link direkt ins Fenster kam, bleibt danach auf dessen Reiter
+  const close = () => replaceParams({ auswahl: "", reiter: tab === "anschluesse" ? "" : tab });
   const saved = (text: string) => () => {
     close();
     setLists(null);
@@ -400,6 +401,10 @@ export function DevicePage({ id }: { id: number }) {
   };
   const fail = (text: string) => setMessage({ kind: "alert", text });
 
+  // Bei USV und Leiste ist der Strom die Hauptsache, sonst eine Angabe zum Gerät
+  const showsPower = device.kind === "usv" || device.kind === "leiste";
+  const power = <DevicePower detail={detail} round={round} onPorts={() => open("anschluesse")} />;
+
   return (
     <div className="page page-wide">
       <BackLink to={RACK_DEVICES_PATH}>Rack-Geräte</BackLink>
@@ -408,13 +413,7 @@ export function DevicePage({ id }: { id: number }) {
           <p className="module-label">IT-Bestand · {device.kind_text}</p>
           <h1 className="dns-wrap">{device.name}</h1>
           <p className="page-sub">
-            {[
-              device.role?.name,
-              device.model,
-              place ? placeText(place) : "nicht eingebaut",
-              device.stack &&
-                `${device.stack.name}, Mitglied ${device.stack.number}${device.stack.master ? " (Master)" : ""}`,
-            ]
+            {[device.model, place ? placeText(place) : "nicht eingebaut"]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -450,210 +449,174 @@ export function DevicePage({ id }: { id: number }) {
       </header>
       <DeviationPanel rows={openDeviations} onDecide={decide} />
       <Hints hints={device.hints} />
-      <DeviceStack
-        detail={detail}
-        selected={selected}
-        onOpen={open}
-        onClose={close}
-        onSaved={(text) => saved(text)()}
-        onMessage={setMessage}
+      <DeviceHead detail={detail} read={read} />
+      <Tabs<Tab>
+        label={`Bereiche von ${device.name}`}
+        prefix="geraet"
+        tabs={TABS}
+        value={tab}
+        onChange={(value) => replaceParams({ reiter: value === "anschluesse" ? "" : value })}
       />
-      <section className="panel rack-section" aria-labelledby="geraet-ports">
-        <div className="rack-head">
-          <h2 id="geraet-ports">Anschlüsse</h2>
-          {canEdit && (
-            <div className="actions">
-              {canSetVlans && (
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  aria-pressed={picking}
-                  onClick={() => {
-                    if (picking) {
-                      stopPicking();
-                    } else {
-                      replaceParams({ anschluss: "" });
-                      setPicking(true);
-                    }
-                  }}
-                >
-                  {picking ? "Auswahl beenden" : "Mehrere wählen"}
-                </button>
+      <div
+        id={tabIds("geraet", tab).panel}
+        role="tabpanel"
+        aria-labelledby={tabIds("geraet", tab).tab}
+        className="device-tab"
+        tabIndex={0}
+      >
+        {tab === "anschluesse" && (
+          <>
+            <section className="panel rack-section" aria-labelledby="geraet-ports">
+              <div className="rack-head">
+                <h2 id="geraet-ports">Anschlüsse</h2>
+                {canEdit && (
+                  <div className="actions">
+                    {canSetVlans && (
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        aria-pressed={picking}
+                        onClick={() => {
+                          if (picking) {
+                            stopPicking();
+                          } else {
+                            replaceParams({ anschluss: "" });
+                            setPicking(true);
+                          }
+                        }}
+                      >
+                        {picking ? "Auswahl beenden" : "Mehrere wählen"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      onClick={() => open("anschluesse")}
+                    >
+                      Anschlüsse ändern
+                    </button>
+                  </div>
+                )}
+              </div>
+              {detail.ports.length === 0 ? (
+                <p>Keine Anschlüsse eingetragen.</p>
+              ) : (
+                <p className="small">
+                  {picking
+                    ? "Klick alle Anschlüsse an, die dieselben VLANs bekommen sollen."
+                    : "Klick einen Anschluss an, dann siehst du, wohin er führt. Gefüllt: Hier steckt ein Kabel."}
+                </p>
               )}
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => open("anschluesse")}
-              >
-                Anschlüsse ändern
-              </button>
-            </div>
-          )}
-        </div>
-        {detail.ports.length === 0 ? (
-          <p>Keine Anschlüsse eingetragen.</p>
-        ) : (
-          <p className="small">
-            {picking
-              ? "Klick alle Anschlüsse an, die dieselben VLANs bekommen sollen."
-              : "Klick einen Anschluss an, dann siehst du, wohin er führt. Gefüllt: Hier steckt ein Kabel."}
-          </p>
-        )}
-        {detail.vlans.length > 0 && (
-          <VlanLegend detail={detail} value={highlight} onChange={setHighlight} />
-        )}
-        {(["vorn", "hinten"] as const).map((side) => (
-          <PortPanel
-            key={side}
-            side={side}
-            photo={detail.photos[side]}
-            device={device.name}
-            groups={detail.ports.filter((group) => group.side === side)}
-            selected={shownPort}
-            withVlans={withVlans}
-            vlans={detail.vlans}
-            highlight={highlight}
-            differs={new Set(openDeviations.map((row) => row.id))}
-            picks={picking ? new Set(selection.ids) : null}
-            onPort={onPort}
-          />
-        ))}
-        {picking && (
-          <SelectionBar
-            selection={selection}
-            total={pickable.length}
-            noun={["Anschluss", "Anschlüsse"]}
-          >
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={() => editVlans(picked)}
-            >
-              VLANs eintragen
-            </button>
-            {selection.count < pickable.length && (
-              <button type="button" className="button button-ghost" onClick={selection.selectAll}>
-                Alle {pickable.length} wählen
-              </button>
+              {detail.vlans.length > 0 && (
+                <VlanLegend detail={detail} value={highlight} onChange={setHighlight} />
+              )}
+              {(["vorn", "hinten"] as const).map((side) => (
+                <PortPanel
+                  key={side}
+                  side={side}
+                  photo={detail.photos[side]}
+                  device={device.name}
+                  groups={detail.ports.filter((group) => group.side === side)}
+                  selected={shownPort}
+                  withVlans={withVlans}
+                  vlans={detail.vlans}
+                  highlight={highlight}
+                  differs={new Set(openDeviations.map((row) => row.id))}
+                  picks={picking ? new Set(selection.ids) : null}
+                  onPort={onPort}
+                />
+              ))}
+              {picking && (
+                <SelectionBar
+                  selection={selection}
+                  total={pickable.length}
+                  noun={["Anschluss", "Anschlüsse"]}
+                >
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    onClick={() => editVlans(picked)}
+                  >
+                    VLANs eintragen
+                  </button>
+                  {selection.count < pickable.length && (
+                    <button
+                      type="button"
+                      className="button button-ghost"
+                      onClick={selection.selectAll}
+                    >
+                      Alle {pickable.length} wählen
+                    </button>
+                  )}
+                </SelectionBar>
+              )}
+            </section>
+            {shownPort !== null && (
+              <WayPanel
+                key={shownPort}
+                portId={shownPort}
+                round={round}
+                onClose={() => replaceParams({ anschluss: "" })}
+                onLabel={() => open(`port-${shownPort}`)}
+                onVlans={canSetVlans && shownEntry ? () => editVlans([shownEntry]) : undefined}
+                net={
+                  shownEntry &&
+                  (withVlans || deviations.length > 0) && (
+                    <PortNet port={shownEntry} vlans={detail.vlans} read={read} onDecide={decide} />
+                  )
+                }
+                onChanged={refresh}
+              />
             )}
-          </SelectionBar>
+            <VlanOverview
+              detail={detail}
+              highlight={highlight}
+              deviations={openDeviations}
+              onPort={onPort}
+              onEdit={editVlans}
+              onHighlight={setHighlight}
+            />
+            {showsPower && power}
+          </>
         )}
-      </section>
-      {shownPort !== null && (
-        <WayPanel
-          key={shownPort}
-          portId={shownPort}
-          round={round}
-          onClose={() => replaceParams({ anschluss: "" })}
-          onLabel={() => open(`port-${shownPort}`)}
-          onVlans={canSetVlans && shownEntry ? () => editVlans([shownEntry]) : undefined}
-          net={
-            shownEntry &&
-            (withVlans || deviations.length > 0) && (
-              <PortNet port={shownEntry} vlans={detail.vlans} read={read} onDecide={decide} />
-            )
-          }
-          onChanged={refresh}
-        />
-      )}
-      <VlanOverview
-        detail={detail}
-        highlight={highlight}
-        deviations={openDeviations}
-        onPort={onPort}
-        onEdit={editVlans}
-        onHighlight={setHighlight}
-      />
-      {detail.has_vlans && (
-        <DeviceVlanSource
-          detail={detail}
-          entry={read}
-          selected={selected}
-          onOpen={open}
-          onClose={close}
-          onSaved={(text) => saved(text)()}
-        />
-      )}
-      <DevicePower detail={detail} round={round} onPorts={() => open("anschluesse")} />
-      {detail.can_see_addresses && (detail.has_addresses || detail.addresses.length > 0) && (
-        <DeviceAddresses
-          detail={detail}
-          selected={selected}
-          onOpen={open}
-          onClose={close}
-          onSaved={(text) => saved(text)()}
-          onMessage={setMessage}
-        />
-      )}
-      <section aria-labelledby="geraet-infos">
-        <div className="rack-head">
-          <h2 id="geraet-infos">Geräteinfos</h2>
-          {canEdit && (
-            <button type="button" className="button button-secondary" onClick={() => open("infos")}>
-              Infos ändern
-            </button>
-          )}
-        </div>
-        <dl className="facts facts-dense">
-          <Fact label="Raum">
-            {place ? `${roomLabel(place.room)}, ${roomPlace(place.room)}` : "–"}
-          </Fact>
-          <Fact label="Rolle" info={<InfoTip term="racks.rolle" />}>
-            {device.role ? <RoleTag role={device.role} /> : "–"}
-          </Fact>
-          <Fact label="Größe" info={<InfoTip term="racks.he" />}>
-            {place?.edge
-              ? "senkrecht, ohne Höheneinheit"
-              : `${heText(device.units)} HE, ${device.half_depth ? "halbe" : "ganze"} Tiefe`}
-          </Fact>
-          <Fact label="Zuständig">
-            <Responsible value={device.responsible} links />
-          </Fact>
-          <Fact label="Bereich" info={<InfoTip term="racks.bereich" />}>
-            {device.area?.name ?? "–"}
-          </Fact>
-          <Fact label="Seriennummer">{(hardware ? hardware.serial : detail.serial) || "–"}</Fact>
-          {hardware && (
-            <>
-              <Fact label="Im IT-Bestand">
-                {hardware.link ? <Link to={hardware.link}>{hardware.label}</Link> : hardware.label}
-              </Fact>
-              <Fact label="Hersteller und Modell">{hardware.maker_model}</Fact>
-              <Fact label="Betriebssystem">{hardware.os}</Fact>
-              <Fact label="Garantie bis">{day(hardware.warranty_until)}</Fact>
-              <Fact label="Inventarnummer">{hardware.inventory_no}</Fact>
-              <Fact label="Angeschafft am">{day(hardware.purchased_on)}</Fact>
-              <Fact label="Notiz im IT-Bestand">{hardware.note}</Fact>
-            </>
-          )}
-          {detail.active && (
-            <>
-              <Fact label="Firmware">
-                {detail.firmware
-                  ? `${detail.firmware}${detail.firmware_on ? `, eingetragen am ${formatDay(detail.firmware_on)}` : ""}`
-                  : "–"}
-              </Fact>
-              <Fact label="Wartung bis">{day(device.maintenance_until) ?? "–"}</Fact>
-            </>
-          )}
-          {detail.fields.map((field) => (
-            <Fact key={field.id} label={field.name}>
-              {(field.type === "datum" ? day(field.value || null) : field.value) || "–"}
-            </Fact>
-          ))}
-          {detail.note && (
-            <Fact label="Notiz">
-              <span className="net-note">{detail.note}</span>
-            </Fact>
-          )}
-          {device.updated_by && (
-            <Fact label="Zuletzt geändert">
-              <PersonName name={device.updated_by} oid={device.updated_by_oid} />
-            </Fact>
-          )}
-        </dl>
-      </section>
-      <HistoryList key={`${id}-${round}`} id="geraet-verlauf" load={() => fetchDeviceHistory(id)} />
+        {tab === "infos" && (
+          <>
+            <DeviceInfos detail={detail} onEdit={() => open("infos")} />
+            {detail.can_see_addresses && (detail.has_addresses || detail.addresses.length > 0) && (
+              <DeviceAddresses
+                detail={detail}
+                selected={selected}
+                onOpen={open}
+                onClose={close}
+                onSaved={(text) => saved(text)()}
+                onMessage={setMessage}
+              />
+            )}
+            <div className="device-pair">
+              <DeviceStack
+                detail={detail}
+                selected={selected}
+                onOpen={open}
+                onClose={close}
+                onSaved={(text) => saved(text)()}
+                onMessage={setMessage}
+              />
+              {!showsPower && power}
+              {detail.has_vlans && (
+                <DeviceVlanSource
+                  detail={detail}
+                  entry={read}
+                  selected={selected}
+                  onOpen={open}
+                  onClose={close}
+                  onSaved={(text) => saved(text)()}
+                />
+              )}
+            </div>
+          </>
+        )}
+        {tab === "verlauf" && <DeviceHistory key={round} id={id} />}
+      </div>
       {needsLists && lists && selected === "bearbeiten" && (
         <DeviceForm
           {...formProps}

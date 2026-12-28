@@ -896,9 +896,12 @@ describe("Rack-Geräte", () => {
     });
     render(<DevicePage id={21} />);
     expect(await screen.findByRole("heading", { name: "Rückseite" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Geräteinfos" }));
+    expect(window.location.search).toBe("?reiter=infos");
     expect(screen.getByText("SN-1")).toBeInTheDocument();
     expect(screen.getByText("31.01.2028")).toBeInTheDocument();
     expect(screen.queryByText("Verwaltungsadresse")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Anschlüsse" }));
     fireEvent.click(screen.getByRole("button", { name: "Kupfer 2, frei, Weg zeigen" }));
     expect(await screen.findByText("An diesem Anschluss steckt kein Kabel.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Anschluss bearbeiten" }));
@@ -940,6 +943,7 @@ describe("Rack-Geräte", () => {
       "DELETE /api/racks/geraete/21/adressen/intern/5": null,
     });
     render(<DevicePage id={21} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Geräteinfos" }));
     const table = await screen.findByRole("table", { name: "IP-Adressen von server-01" });
     const row = within(table).getAllByRole("row")[1]!;
     for (const text of ["Verwaltungsadresse", "Verwaltung", "server-01.example.com"]) {
@@ -1026,6 +1030,28 @@ describe("Rack-Geräte", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Anschlüsse 1 entfernen" }));
     expect(within(dialog).getByText(/Ein beschrifteter Anschluss fällt/)).toBeInTheDocument();
     expect(within(dialog).getByText("1 Kabel wird damit getrennt.")).toBeInTheDocument();
+  });
+
+  it("teilt die Seite in Reiter und nennt oben das Wichtigste", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/21?auswahl=infos");
+    serve({ "GET /api/racks/geraete/21": withAddresses });
+    render(<DevicePage id={21} />);
+    // Der Link führte in ein Fenster der Geräteinfos; dort bleibt man auch danach
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(window.location.search).toBe("?reiter=infos");
+    expect(screen.getByRole("tab", { name: "Geräteinfos" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText("Noch kein Eintrag.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Anschlüsse" }));
+    expect(window.location.search).toBe("");
+    // Der Streifen steht auf jedem Reiter
+    expect(screen.getByText("10.0.0.5")).toBeInTheDocument();
+    expect(screen.getByText("1 belegt, 1 frei")).toBeInTheDocument();
   });
 
   it("lässt ohne Rechte nur lesen", async () => {
