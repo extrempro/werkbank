@@ -8,9 +8,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -41,6 +41,7 @@ from werkbank.modules.network.service import (
     Incoming,
     MergePlan,
     apply_plan,
+    fqdn_of,
     key_of,
     merge_plan,
     plain_text,
@@ -56,6 +57,7 @@ READ_ROLES = (Role.NETZ_READER, Role.NETZ_EDITOR)
 BUDGET_ROLES = (Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER)
 ZONEFILE_MAX = 2_000_000
 ID_MAX = 2_147_483_647
+HITS_MAX = 20
 
 Reader = Annotated[CurrentUser, Depends(require_roles(*READ_ROLES))]
 Editor = Annotated[CurrentUser, Depends(require_roles(Role.NETZ_EDITOR))]
@@ -97,6 +99,10 @@ class ZoneOut(BaseModel):
     problems: int
     accepted: int
     unchecked: int
+    # Einträge, die stimmen, und solche, die der letzte Abgleich nicht kennt (neu oder extern
+    # verwaltet)
+    ok: int
+    pending: int
     created_at: datetime
     updated_at: datetime
     updated_by: str
@@ -130,17 +136,19 @@ def _zone_out(
     status: dict[str, tuple[str, bool]],
     oids: dict[uuid.UUID, str] | None = None,
 ) -> ZoneOut:
-    problems = accepted = unchecked = 0
+    problems = accepted = unchecked = ok = pending = 0
     seen: set[str] = set()
     for record in records:
         if not record.checked or record.type.upper() not in CHECKED_TYPES:
             unchecked += 1
             continue
         key = key_of(record, zone.name)
+        state = status.get(key)
+        ok += state is not None and state[0] == "ok"
+        pending += state is None
         if key in seen:
             continue
         seen.add(key)
-        state = status.get(key)
         if state and state[0] in PROBLEMS:
             if state[1]:
                 accepted += 1
@@ -159,6 +167,8 @@ def _zone_out(
         problems=problems if zone.check != CHECK_NONE else 0,
         accepted=accepted if zone.check != CHECK_NONE else 0,
         unchecked=unchecked,
+        ok=ok if zone.check != CHECK_NONE else 0,
+        pending=pending if zone.check != CHECK_NONE else 0,
         created_at=zone.created_at,
         updated_at=zone.updated_at,
         updated_by=zone.updated_by,
@@ -426,8 +436,6 @@ def _record_out(
     status: dict[str, tuple[str, bool]],
     oids: dict[uuid.UUID, str],
 ) -> RecordOut:
-    from werkbank.modules.network.service import fqdn_of
-
     key = key_of(record, zone.name)
     if zone.check == CHECK_NONE or not record.checked or record.type not in CHECKED_TYPES:
         state, accepted = "ohne_pruefung", False
@@ -467,6 +475,65 @@ def get_zone(zone_id: ZoneId, user: Reader, db: DbDep) -> ZoneDetailOut:
         types=list(TYPES),
         checked_types=list(CHECKED_TYPES),
         can_pick_contract=user.has_any_role(*BUDGET_ROLES),
+    )
+
+
+class RecordHit(BaseModel):
+    id: int
+    zone_id: int
+    fqdn: str
+    type: str
+    value: str
+    active: bool
+
+
+class RecordHits(BaseModel):
+    hits: list[RecordHit]
+    # Weitere Treffer, die hier fehlen
+    more: bool
+
+
+@router.get("/records/suche")
+def search_records(
+    user: Reader, db: DbDep, q: Annotated[str, Query(min_length=1, max_length=120)]
+) -> RecordHits:
+    """Einzelne Einträge nach Name, Typ, Wert oder Notiz; jedes Wort muss vorkommen."""
+    text = plain_text(q, 120)
+    if len(text) < 2:
+        return RecordHits(hits=[], more=False)
+    # Wie fqdn_of: „www“ in example.com ist als „www.example.com“ zu finden
+    full = case(
+        (NetRecord.name.in_(("", "@")), NetZone.name),
+        else_=NetRecord.name + "." + NetZone.name,
+    )
+    fields = (full, NetRecord.type, NetRecord.value, NetRecord.note)
+    rows = db.execute(
+        select(NetRecord, NetZone.name)
+        .join(NetZone, NetZone.id == NetRecord.zone_id)
+        .where(
+            and_(
+                *(
+                    or_(*(field.icontains(word, autoescape=True) for field in fields))
+                    for word in text.split()
+                )
+            )
+        )
+        .order_by(NetRecord.active.desc(), full, NetRecord.type, NetRecord.id)
+        .limit(HITS_MAX + 1)
+    ).all()
+    return RecordHits(
+        hits=[
+            RecordHit(
+                id=record.id,
+                zone_id=record.zone_id,
+                fqdn=fqdn_of(record.name, zone),
+                type=record.type,
+                value=record.value,
+                active=record.active,
+            )
+            for record, zone in rows[:HITS_MAX]
+        ],
+        more=len(rows) > HITS_MAX,
     )
 
 

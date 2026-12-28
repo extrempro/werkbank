@@ -30222,79 +30222,160 @@ path.wn-warn-stroke {
   margin-top: var(--abstand-3);
 }
 
-/* Öffentliche IPs: Kacheln je Adresse eines kleinen IPv4-Blocks */
-.ip-block h2 {
+/* Öffentliche IPs: je Block eine Tabelle mit Adressen und freien Bereichen */
+.ip-block {
+  margin-top: var(--abstand-4);
+  /* clip statt hidden: Sonst bleibt der angeheftete Tabellenkopf nicht stehen */
+  overflow: clip;
+}
+
+.ip-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-3) var(--abstand-5);
+  padding: var(--abstand-4);
+}
+
+.ip-block-head > div:first-child {
+  flex: 1 1 260px;
+}
+
+.ip-block-head h2,
+.ip-block-head p {
   margin: 0;
 }
 
-.ip-tiles {
-  margin: 0 0 var(--abstand-3);
-  padding: 0;
-  list-style: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+.ip-block .table-wrap {
+  margin: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+/* Gleiche Spalten in allen Blöcken */
+.ip-table {
+  table-layout: fixed;
+}
+
+.ip-table .col-pick {
+  width: 52px;
+}
+
+.ip-free > * {
+  color: var(--farbe-text-leise);
+}
+
+.ip-free > th {
+  background: transparent;
+  font-weight: 400;
+}
+
+.ip-free-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--abstand-2);
 }
 
-.ip-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+/* Anteile als Balken, die Zahlen stehen darunter (modules/network/UsageBar.tsx) */
+.share {
+  display: grid;
   gap: var(--abstand-1);
-  width: 100%;
-  min-height: 64px;
-  box-sizing: border-box;
-  padding: var(--abstand-2) var(--abstand-3);
-  border: 1px solid var(--farbe-rand);
-  border-radius: 8px;
-  background: var(--farbe-neutral-flaeche);
-  color: var(--farbe-text-mittel);
-  font: inherit;
-  text-align: left;
+  min-width: 200px;
+  max-width: 280px;
 }
 
-button.ip-tile {
-  cursor: pointer;
-}
-
-button.ip-tile:hover {
-  border-color: var(--farbe-rand-kontrast);
-}
-
-.ip-tile[data-state="vergeben"] {
-  background: var(--farbe-ok-flaeche);
-  color: var(--farbe-ok-text);
-}
-
-.ip-tile[data-state="frei"] {
+.share-bar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 5px;
   background: var(--farbe-flaeche);
-  border-style: dashed;
-  border-color: var(--farbe-rand-stark);
 }
 
-.ip-tile[data-state="hinweis"] {
-  background: var(--farbe-todo-flaeche);
-  color: var(--farbe-todo-text);
-  border: 2px dashed var(--farbe-warn-rand-stark);
+.share-bar i {
+  background: var(--farbe-balken);
 }
 
-.ip-tile-address {
-  font-weight: 700;
-  font-size: 0.95rem;
+.share-bar i[data-art="dhcp"] {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--farbe-rand-kontrast) 0 2px,
+    var(--farbe-neutral-flaeche) 2px 6px
+  );
 }
 
-/* Kennzahlen im Kopf eines Blocks: Kennzeichen nicht auf Knopfhöhe ziehen */
-.ip-block-meta {
+.share-bar[data-eng] i[data-art="vergeben"] {
+  background: var(--farbe-warn-streifen);
+}
+
+.share-bar i[data-art="ok"] {
+  background: var(--farbe-ok-streifen);
+}
+
+.share-bar i[data-art="abweichend"] {
+  background: var(--farbe-bad-streifen);
+}
+
+.share-bar i[data-art="gelassen"] {
+  background: var(--farbe-rand-kontrast);
+}
+
+.share-bar i[data-art="offen"] {
+  background: var(--farbe-neutral-flaeche);
+}
+
+.share-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--abstand-3);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.share-tight {
+  font-weight: 600;
+  color: var(--farbe-warn-text);
+}
+
+.share-bad {
+  font-weight: 600;
+  color: var(--farbe-bad-text);
+}
+
+.net-next {
+  display: flex;
   align-items: center;
+  gap: var(--abstand-1) var(--abstand-3);
 }
 
-.ip-tile-label {
-  font-size: 0.85rem;
-  overflow-wrap: anywhere;
+.net-next .mono {
+  white-space: nowrap;
 }
 
-.ip-external {
-  margin-top: var(--abstand-5);
+.table-cards .net-divider > th {
+  grid-column: 1 / -1;
+  background: var(--farbe-neutral-flaeche);
+  font-weight: 600;
+}
+
+.net-hits {
+  padding: var(--abstand-4);
+}
+
+@container (max-width: 760px) {
+  .share {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .net-next {
+    flex-wrap: wrap;
+  }
 }
 
 /* IP-Adressen: alle Adressen eines Netzes als kleine Kacheln (letzte Stelle). Der Zustand steht
@@ -33537,6 +33618,14 @@ body.doku-zieht * {
   display: flex;
   align-items: center;
   gap: var(--abstand-1);
+}
+
+/* Hauptzelle mit Kennzeichen daneben */
+.cell-with-pill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
 }
 
 /* „N Punkte zu klären“ über einer Liste (components/TodoPanel.tsx, design.md) */

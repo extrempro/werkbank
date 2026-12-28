@@ -6,6 +6,7 @@ import { SubnetPage } from "./SubnetPage";
 import { SubnetsPage } from "./SubnetsPage";
 import {
   hitPath,
+  isTight,
   parseSubnetPath,
   type Host,
   type NetAreasData,
@@ -41,6 +42,7 @@ const clients: Subnet = {
   used: 1,
   free: 3,
   hints: 1,
+  next_free: "10.0.0.2",
   can_edit: true,
   created_at: "2026-12-01T08:00:00Z",
   updated_at: "2026-12-01T08:00:00Z",
@@ -58,11 +60,22 @@ const printers: Subnet = {
   responsible: null,
   usable: 254,
   hints: 0,
+  next_free: null,
   can_edit: false,
 };
 
 const list: SubnetsData = {
   subnets: [printers, clients],
+  todo: [
+    {
+      subnet_id: 11,
+      address: "10.0.0.3",
+      name: "",
+      registered: false,
+      hints: ["Nicht eingetragen, aber alt.intern.example.com zeigt hierher."],
+    },
+  ],
+  todo_total: 1,
   parents: [],
   public: [
     {
@@ -178,6 +191,13 @@ afterEach(() => {
 });
 
 describe("Hilfsfunktionen", () => {
+  it("nennt ein Netz fast voll, wenn von Hand kaum noch etwas zu vergeben ist", () => {
+    expect(isTight({ usable: 254, used: 240, free: 14 })).toBe(true);
+    expect(isTight({ usable: 254, used: 200, free: 54 })).toBe(false);
+    expect(isTight({ usable: 2, used: 2, free: 0 })).toBe(false);
+    expect(isTight({ usable: 254, used: 1, free: 0 })).toBe(false);
+  });
+
   it("liest das Netz aus der Adresse der Seite", () => {
     expect(parseSubnetPath("/bestand/netz/netze/12")).toBe(12);
     expect(parseSubnetPath("/bestand/netz/netze")).toBeNull();
@@ -213,6 +233,7 @@ describe("IP-Adressen", () => {
     expect(rows.map((row) => within(row).getAllByRole("link")[0]?.textContent)).toEqual([
       "10.0.0.0/29",
       "10.0.1.0/24",
+      "Öffentliche IPs",
       "203.0.113.8/29",
     ]);
     expect(rows[0]?.textContent).toContain("Abteilung A");
@@ -222,6 +243,45 @@ describe("IP-Adressen", () => {
     expect(screen.queryByRole("checkbox", { name: "10.0.1.0/24 auswählen" })).toBeNull();
     fireEvent.click(rows[0] as HTMLElement);
     expect(window.location.pathname).toBe("/bestand/netz/netze/11");
+  });
+
+  it("zeigt offene Punkte, Belegung und die nächste freie Adresse", async () => {
+    const guest = { ...printers, id: 13, cidr: "10.0.2.0/24", used: 1, free: 0, hints: 0 };
+    const full = { ...printers, id: 14, cidr: "10.0.3.0/24", used: 240, free: 14, site };
+    serve({ "GET /api/netz/netze": { ...list, subnets: [printers, clients, guest, full] } });
+    render(<SubnetsPage />);
+    const table = await screen.findByRole("region", { name: "Netze" });
+    const row = (cidr: string) => within(table).getByRole("link", { name: cidr }).closest("tr")!;
+    expect(row("10.0.0.0/29")).toHaveTextContent("1 zu klären");
+    expect(row("10.0.0.0/29")).toHaveTextContent("1 von 63 frei2 DHCP");
+    expect(row("10.0.3.0/24")).toHaveTextContent("nur noch 14 frei");
+    expect(within(table).queryByText("keine")).toBeNull();
+
+    // Nur was man von Hand vergibt, kann fast voll sein, kein reines DHCP-Netz
+    fireEvent.click(screen.getByRole("button", { name: "Fast voll · 1" }));
+    expect(within(table).queryByRole("link", { name: "10.0.2.0/24" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Alle · / }));
+
+    // Vergeben nur, wo man pflegen darf
+    fireEvent.click(
+      within(table).getByRole("button", { name: "Adresse vergeben in 10.0.0.0/29, 10.0.0.2" }),
+    );
+    expect(window.location.pathname + window.location.search).toBe(
+      "/bestand/netz/netze/11?auswahl=neu",
+    );
+    expect(within(table).getAllByRole("button", { name: /^Adresse vergeben/ })).toHaveLength(1);
+    const todo = screen.getByRole("region", { name: "1 Punkt zu klären" });
+    fireEvent.click(within(todo).getByRole("button", { name: "Eintragen, 10.0.0.3" }));
+    expect(window.location.search).toBe("?auswahl=10.0.0.3");
+  });
+
+  it("grenzt auf einen Standort ein", async () => {
+    serve({ "GET /api/netz/netze": list });
+    render(<SubnetsPage />);
+    await screen.findByRole("region", { name: "Netze" });
+    fireEvent.change(screen.getByLabelText("Standort"), { target: { value: "7" } });
+    expect(screen.getByText("1 von 3 Netze")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "10.0.1.0/24" })).toBeNull();
   });
 
   it("sucht Adressen auf dem Server und zeigt ihr Netz", async () => {

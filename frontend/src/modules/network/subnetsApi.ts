@@ -50,6 +50,8 @@ export interface Subnet {
   /** frei zum Vergeben, ohne DHCP-Bereich */
   free: number;
   hints: number;
+  /** Nächste Adresse zum Vergeben; null, wenn keine frei ist */
+  next_free: string | null;
   can_edit: boolean;
   created_at: string;
   updated_at: string;
@@ -66,8 +68,21 @@ export interface PublicBlock {
   used: number;
 }
 
+/** Adresse mit Hinweisen, zum Klären über der Liste */
+export interface NetTodo {
+  subnet_id: number;
+  address: string;
+  /** leer, wenn nicht eingetragen */
+  name: string;
+  registered: boolean;
+  hints: string[];
+}
+
 export interface SubnetsData {
   subnets: Subnet[];
+  /** Nur die ersten; `todo_total` zählt alle */
+  todo: NetTodo[];
+  todo_total: number;
   parents: ParentNet[];
   public: PublicBlock[];
   areas: Ref[];
@@ -219,6 +234,13 @@ export function usageText(used: number, usable: number): string {
     return used === 1 ? "1 Adresse" : `${used} Adressen`;
   }
   return `${used} von ${usable.toLocaleString("de")}`;
+}
+
+/** Fast voll: weniger als ein Zehntel der Adressen, die man von Hand vergibt, ist frei. Verbindungs-
+ *  netze (/30, /31) sind immer voll und zählen nicht, ebenso Netze, die vor allem DHCP vergibt. */
+export function isTight({ used, usable, free }: Pick<Subnet, "used" | "usable" | "free">): boolean {
+  const byHand = used + free;
+  return usable > 2 && byHand > usable / 2 && free < byHand / 10;
 }
 
 export function subnetPath(id: number, address?: string): string {

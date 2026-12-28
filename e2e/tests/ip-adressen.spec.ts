@@ -146,6 +146,19 @@ test("IP-Adressen: Netz anlegen, Adresse vergeben, finden und freigeben", async 
 
   // Über die Suche direkt zur Adresse, dann freigeben
   await page.goto("/bestand/netz/netze");
+  // Belegung und nächste freie Adresse stehen in der Liste
+  const row = page
+    .getByRole("region", { name: "Netze", exact: true })
+    .getByRole("row", { name: new RegExp(cidr.replaceAll(".", "\\.")) });
+  await expect(row).toContainText("2 von 14");
+  await expect(row).toContainText("7 frei");
+  await expect(
+    row.getByRole("button", {
+      name: `Adresse vergeben in ${cidr}, ${prefix}0.3`,
+    }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
   await page.getByLabel("Suchen").fill(`${prefix}0.2`);
   const hits = page.getByRole("region", { name: "Adressen zur Suche" });
   await expectNoA11yViolations(page);
@@ -184,7 +197,10 @@ test("Übergeordnete Netze: anlegen, freie Stelle füllen, zuklappen und lösche
 
   await page.goto("/bestand/netz/netze");
   await page
-    .getByRole("button", { name: "Übergeordnetes Netz anlegen" })
+    .getByRole("button", { name: "Weitere Wege, Netze anzulegen" })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Übergeordnetes Netz anlegen" })
     .click();
   const form = page.getByRole("dialog", {
     name: "Übergeordnetes Netz anlegen",

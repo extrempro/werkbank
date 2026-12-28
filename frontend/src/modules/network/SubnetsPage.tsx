@@ -1,5 +1,4 @@
-import { Responsible, responsibleGroup, responsibleWords } from "./Responsible";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
@@ -10,10 +9,12 @@ import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
+import { MenuButton } from "../../components/MenuButton";
 import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
+import { TodoPanel, TodoPill, type TodoItem } from "../../components/TodoPanel";
 import {
   compareStable,
   GroupHead,
@@ -24,7 +25,7 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import { NETZ_AREAS_PATH, NETZ_DNS_PATH, NETZ_IPS_PATH } from "../../navigation";
+import { NETZ_AREAS_PATH, NETZ_IPS_PATH } from "../../navigation";
 import { navigate, useSearchParam, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { addressKey } from "./ipsApi";
@@ -33,12 +34,15 @@ import { arrange } from "./netTree";
 import { ParentForm } from "./ParentForm";
 import { parentPath, shareText, type ParentNet } from "./parentsApi";
 import { PlaceFields, placementOf, placeOf, type PlaceOptions } from "./PlaceFields";
+import { Responsible, responsibleGroup, responsibleWords } from "./Responsible";
+import { UsageBar } from "./UsageBar";
 import {
   applySubnetBulk,
   applySubnetList,
   exportSubnets,
   fetchSubnets,
   hitPath,
+  isTight,
   previewSubnetBulk,
   previewSubnetList,
   searchAddresses,
@@ -50,9 +54,17 @@ import {
   usageText,
   type SubnetsData,
 } from "./subnetsApi";
-import { vlanText } from "./vlansApi";
+import { vlanPath, vlanText } from "./vlansApi";
 
-const FILTERS = ["alle", "meine", "intern", "oeffentlich", "hinweis", "ohne-bereich"] as const;
+const FILTERS = [
+  "alle",
+  "meine",
+  "intern",
+  "oeffentlich",
+  "hinweis",
+  "eng",
+  "ohne-bereich",
+] as const;
 type Filter = (typeof FILTERS)[number];
 type Sort = "netz" | "name" | "vlan" | "belegung" | "eingetragen";
 type Group = "uebergeordnet" | "keine" | "standort" | "bereich" | "zustaendig" | "art";
@@ -72,6 +84,8 @@ const GROUPS: GroupOption<Group>[] = [
   { key: "zustaendig", label: "nach Abteilung" },
   { key: "art", label: "nach intern und öffentlich" },
 ];
+/** Darüber sagt ein Balken nichts mehr (IPv6) */
+const BAR_MAX = 1_000_000;
 const STEP = 200;
 const SEARCH_DELAY = 300;
 
@@ -210,6 +224,7 @@ export function SubnetsPage() {
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [search, setSearch] = useState("");
+  const [site, setSite] = useState("");
   const [filter, setFilter] = useState<Filter>(() => viewParam(FILTERS, "alle"));
   const [found, setFound] = useState<{ query: string; hits: AddressHit[] }>({
     query: "",
@@ -270,7 +285,7 @@ export function SubnetsPage() {
       window.clearTimeout(timer);
     };
   }, [query]);
-  /** Bei „Öffentlich“ und „Mit Hinweis“ stehen sie nur da, wenn ein Treffer darin liegt */
+  /** Bei „Öffentlich“, „Zu klären“ und „Fast voll“ stehen sie nur da, wenn ein Treffer darin liegt */
   const parentMatches = (parent: ParentNet, value: Filter) =>
     value === "alle" ||
     value === "intern" ||
@@ -293,6 +308,7 @@ export function SubnetsPage() {
     (value === "intern" && row.subnet !== null) ||
     (value === "oeffentlich" && row.block !== null) ||
     (value === "ohne-bereich" && withoutArea(row)) ||
+    (value === "eng" && row.subnet !== null && isTight(row.subnet)) ||
     (value === "hinweis" && (row.subnet?.hints ?? 0) > 0);
   const groupOf = (row: Row, group: Group): string => {
     if (group === "uebergeordnet") {
@@ -345,15 +361,22 @@ export function SubnetsPage() {
     );
   };
   const order = compareStable(compare[sortGroup.sort.key], sortGroup.sort.up, byNet);
-  const shown = all.filter((row) => matchesFilter(row, filter) && matchesSearch(row)).sort(order);
+  const shown = all
+    .filter(
+      (row) =>
+        matchesFilter(row, filter) &&
+        matchesSearch(row) &&
+        (site === "" || String(row.subnet?.site?.id) === site),
+    )
+    .sort(order);
   const tree = sortGroup.group === "uebergeordnet";
   const parents = data?.parents ?? [];
-  const filtered = needle !== "" || filter !== "alle";
+  const filtered = needle !== "" || filter !== "alle" || site !== "";
   /** Netze mit allem, worin sie liegen; dazu übergeordnete Netze, die selbst passen */
   const treeItems = () => {
     const around = new Set(shown.flatMap((row) => row.subnet?.within.map((up) => up.id) ?? []));
     const own = parents.filter(
-      (parent) => parentMatches(parent, filter) && matchesSearch(parentRow(parent)),
+      (parent) => site === "" && parentMatches(parent, filter) && matchesSearch(parentRow(parent)),
     );
     for (const parent of own) {
       around.add(parent.id);
@@ -370,6 +393,8 @@ export function SubnetsPage() {
   const items = tree ? treeItems() : shown.map((row) => ({ row, depth: 0 }));
   const depths = new Map(items.map((item) => [item.row.key, item.depth]));
   const lines = items.map((item) => item.row);
+  // Öffentliche Blöcke stehen im Baum immer am Ende
+  if (tree) lines.sort((left, right) => Number(left.block !== null) - Number(right.block !== null));
   if (sortGroup.group !== "keine" && !tree) {
     const group = sortGroup.group;
     lines.sort((left, right) => groupOf(left, group).localeCompare(groupOf(right, group), "de"));
@@ -437,7 +462,26 @@ export function SubnetsPage() {
   };
   const [listPlace, setListPlace] = useState<ReturnType<typeof placeOf> | null>(null);
   const place = listPlace ?? placeOf(null, options);
-  const columns = canEdit ? 7 : 6;
+  const columns = canEdit ? 6 : 5;
+  const nets = new Map((data?.subnets ?? []).map((net) => [net.id, net]));
+  const todo: TodoItem[] = (data?.todo ?? []).map((item) => {
+    const net = nets.get(item.subnet_id);
+    return {
+      key: item.address,
+      what: item.address,
+      text: (
+        <>
+          {item.name && `${item.name}: `}
+          {item.hints.join(" ")}
+          {net && <div className="small">{`Netz ${net.name}, ${net.cidr}`}</div>}
+        </>
+      ),
+      action: item.registered || !net?.can_edit ? "Ansehen" : "Eintragen",
+      run: () => navigate(subnetPath(item.subnet_id, item.address)),
+    };
+  });
+  // Darüber steht einmal, wo man die öffentlichen Blöcke pflegt
+  const firstBlock = tree ? visible.find((row) => row.block)?.key : undefined;
   const hasAreas = (data?.areas.length ?? 0) > 0;
 
   return (
@@ -447,35 +491,34 @@ export function SubnetsPage() {
           <p className="module-label">IT-Bestand · Netz</p>
           <h1>IP-Adressen</h1>
           <p className="page-sub">
-            Interne Netze mit ihren Adressen, dazu die{" "}
-            <Link to={NETZ_IPS_PATH}>öffentlichen Blöcke</Link>. Namen kommen aus den{" "}
-            <Link to={NETZ_DNS_PATH}>DNS-Zonen</Link>.
+            Interne Netze mit ihren Adressen, dazu die öffentlichen Blöcke.
           </p>
         </div>
         {data?.can_create && (
           <div className="actions">
-            {data.can_firewall && (
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => open("firewall")}
-              >
-                Aus der Firewall
-              </button>
-            )}
-            <button type="button" className="button button-secondary" onClick={() => open("liste")}>
-              Liste einfügen
-            </button>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => open("uebergeordnet")}
-            >
-              Übergeordnetes Netz anlegen
-            </button>
             <button type="button" className="button button-primary" onClick={() => open("neu")}>
               Netz anlegen
             </button>
+            <MenuButton
+              label="Weitere Wege, Netze anzulegen"
+              actions={[
+                {
+                  label: "Übergeordnetes Netz anlegen",
+                  icon: "ordner",
+                  run: () => open("uebergeordnet"),
+                },
+                { label: "Liste einfügen", icon: "posten", run: () => open("liste") },
+                ...(data.can_firewall
+                  ? [
+                      {
+                        label: "Aus der Firewall übernehmen",
+                        icon: "eingang" as const,
+                        run: () => open("firewall"),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </div>
         )}
       </header>
@@ -499,6 +542,11 @@ export function SubnetsPage() {
           {data.can_create && " Leg das erste an oder füg eine Liste aus Excel ein."}
         </p>
       )}
+      <TodoPanel
+        items={todo}
+        total={data?.todo_total}
+        rest="Die übrigen stehen am jeweiligen Netz."
+      />
       {data && all.length + parents.length > 0 && (
         <FilterBar<Filter>
           search={{
@@ -519,7 +567,8 @@ export function SubnetsPage() {
                   : []),
                 ["intern", "Intern"],
                 ["oeffentlich", "Öffentlich"],
-                ["hinweis", "Mit Hinweis"],
+                ["hinweis", "Zu klären"],
+                ["eng", "Fast voll"],
                 ...(hasAreas &&
                 (filter === "ohne-bereich" ||
                   all.some(withoutArea) ||
@@ -541,10 +590,25 @@ export function SubnetsPage() {
               ? () => {
                   setSearch("");
                   setFilter("alle");
+                  setSite("");
                   sortGroup.reset();
                 }
               : undefined
           }
+          more={
+            <label className="filter-field">
+              Standort
+              <select value={site} onChange={(event) => setSite(event.target.value)}>
+                <option value="">alle</option>
+                {data.sites.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          }
+          moreActive={site ? 1 : 0}
           extra={<SortGroupFields state={sortGroup} />}
         />
       )}
@@ -561,7 +625,7 @@ export function SubnetsPage() {
             {tree && parents.length > 0 && !filtered && (
               <button
                 type="button"
-                className="button button-ghost"
+                className="button button-ghost button-dense"
                 onClick={() =>
                   groupsOpen.close(
                     groupsOpen.anyClosed ? [] : parents.map((parent) => String(parent.id)),
@@ -574,7 +638,7 @@ export function SubnetsPage() {
             {canEdit && (
               <button
                 type="button"
-                className="button button-secondary"
+                className="button button-ghost button-dense"
                 onClick={() => selection.toggleVisible(!selection.allVisible)}
               >
                 {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
@@ -582,7 +646,7 @@ export function SubnetsPage() {
             )}
             <button
               type="button"
-              className="button button-secondary"
+              className="button button-ghost button-dense"
               onClick={() =>
                 exportRows(
                   filtered ? shown.flatMap((row) => (row.subnet ? [row.subnet.id] : [])) : null,
@@ -626,14 +690,13 @@ export function SubnetsPage() {
                 <SortHeader state={sortGroup} sortKey="vlan">
                   VLAN
                 </SortHeader>
-                <th scope="col" className="col-wide">
-                  Standort
-                </th>
-                <th scope="col">Zuständig</th>
                 <SortHeader state={sortGroup} sortKey="belegung">
-                  Vergeben
+                  Belegung
                 </SortHeader>
-                <th scope="col">Hinweise</th>
+                <th scope="col">Nächste freie</th>
+                <th scope="col" className="col-wide">
+                  Standort und Zuständige
+                </th>
               </tr>
             </thead>
             {buckets.map((bucket) => {
@@ -655,95 +718,138 @@ export function SubnetsPage() {
                       const to = rowPath(row);
                       const entry = subnet ?? parent;
                       const area = entry?.area?.name;
+                      const who = parent
+                        ? parent.department?.name
+                        : responsibleGroup(subnet?.responsible ?? null);
                       return (
-                        <tr
-                          key={row.key}
-                          data-art={parent ? "uebergeordnet" : undefined}
-                          {...rowLink({ onOpen: () => navigate(to) })}
-                        >
-                          {canEdit && (
-                            <td className="col-pick">
-                              {subnet?.can_edit && (
-                                <input
-                                  type="checkbox"
-                                  className="check"
-                                  aria-label={`${row.cidr} auswählen`}
-                                  checked={selection.has(subnet.id)}
-                                  onChange={(event) =>
-                                    selection.toggle(subnet.id, event.target.checked)
+                        <Fragment key={row.key}>
+                          {row.key === firstBlock && (
+                            <tr className="net-divider">
+                              <th colSpan={columns} scope="rowgroup">
+                                Öffentliche Blöcke, gepflegt unter{" "}
+                                <Link to={NETZ_IPS_PATH}>Öffentliche IPs</Link>
+                              </th>
+                            </tr>
+                          )}
+                          <tr
+                            data-art={parent ? "uebergeordnet" : undefined}
+                            data-klaeren={(subnet?.hints ?? 0) > 0 ? "" : undefined}
+                            {...rowLink({ onOpen: () => navigate(to) })}
+                          >
+                            {canEdit && (
+                              <td className="col-pick">
+                                {subnet?.can_edit && (
+                                  <input
+                                    type="checkbox"
+                                    className="check"
+                                    aria-label={`${row.cidr} auswählen`}
+                                    checked={selection.has(subnet.id)}
+                                    onChange={(event) =>
+                                      selection.toggle(subnet.id, event.target.checked)
+                                    }
+                                  />
+                                )}
+                              </td>
+                            )}
+                            <th scope="row">
+                              <TreeCell
+                                depth={depths.get(row.key) ?? 0}
+                                tree={tree && parents.length > 0 && !filtered}
+                                fold={
+                                  parent && {
+                                    cidr: row.cidr,
+                                    open: filtered || groupsOpen.isOpen(String(parent.id)),
+                                    // Eine Suche zeigt ihre Treffer immer, da gibt es nichts zuzuklappen
+                                    onToggle: filtered
+                                      ? null
+                                      : () => groupsOpen.toggle(String(parent.id)),
                                   }
+                                }
+                              >
+                                <Link to={to} className="mono dns-wrap">
+                                  {row.cidr}
+                                </Link>{" "}
+                                <TodoPill count={subnet?.hints ?? 0} />
+                                <div className="cell-sub dns-wrap">
+                                  {row.name}
+                                  {parent && ` · ${netze(parent.nets)}`}
+                                </div>
+                                {entry?.site && (
+                                  <div className="cell-sub when-narrow">
+                                    {[entry.site.name, who].filter(Boolean).join(" · ")}
+                                  </div>
+                                )}
+                              </TreeCell>
+                            </th>
+                            <td
+                              data-label="VLAN"
+                              className={subnet?.vlan_ref ? undefined : "net-no-card"}
+                            >
+                              {subnet?.vlan_ref ? (
+                                <Link to={vlanPath(subnet.vlan_ref.id)} className="dns-wrap">
+                                  {vlanText(subnet.vlan_ref)}
+                                </Link>
+                              ) : (
+                                !parent && !row.block && <span className="budget-muted">ohne</span>
+                              )}
+                            </td>
+                            <td data-label="Belegung">
+                              {parent ? (
+                                <span className="budget-muted">{shareText(parent.share)}</span>
+                              ) : row.usable > BAR_MAX ? (
+                                usageText(row.used, row.usable)
+                              ) : (
+                                <UsageBar
+                                  used={row.used}
+                                  usable={row.usable}
+                                  free={subnet ? subnet.free : row.usable - row.used}
+                                  tight={subnet ? isTight(subnet) : false}
                                 />
                               )}
                             </td>
-                          )}
-                          <th scope="row">
-                            <TreeCell
-                              depth={depths.get(row.key) ?? 0}
-                              tree={tree && parents.length > 0 && !filtered}
-                              fold={
-                                parent && {
-                                  cidr: row.cidr,
-                                  open: filtered || groupsOpen.isOpen(String(parent.id)),
-                                  // Eine Suche zeigt ihre Treffer immer, da gibt es nichts zuzuklappen
-                                  onToggle: filtered
-                                    ? null
-                                    : () => groupsOpen.toggle(String(parent.id)),
-                                }
-                              }
+                            <td
+                              data-label="Nächste freie"
+                              className={subnet?.next_free ? undefined : "net-no-card"}
                             >
-                              <Link to={to} className="mono dns-wrap">
-                                {row.cidr}
-                              </Link>
-                              <div className="cell-sub dns-wrap">
-                                {row.name}
-                                {parent && ` · ${netze(parent.nets)}`}
-                              </div>
-                              {(entry?.site || area) && (
-                                <div className="cell-sub when-narrow">
-                                  {[entry?.site?.name, area && `Bereich ${area}`]
-                                    .filter(Boolean)
-                                    .join(" · ")}
+                              {subnet?.next_free && (
+                                <div className="net-next">
+                                  <span className="mono">{subnet.next_free}</span>
+                                  {subnet.can_edit && (
+                                    <button
+                                      type="button"
+                                      className="button button-secondary button-dense"
+                                      aria-label={`Adresse vergeben in ${row.cidr}, ${subnet.next_free}`}
+                                      onClick={() =>
+                                        navigate(`${subnetPath(subnet.id)}?auswahl=neu`)
+                                      }
+                                    >
+                                      Vergeben
+                                    </button>
+                                  )}
                                 </div>
                               )}
-                            </TreeCell>
-                          </th>
-                          <td data-label="VLAN" className={parent ? "net-no-card" : undefined}>
-                            {parent ? (
-                              <span className="budget-muted">–</span>
-                            ) : subnet ? (
-                              subnet.vlan_ref ? (
-                                <span className="dns-wrap">{vlanText(subnet.vlan_ref)}</span>
-                              ) : (
-                                <span className="budget-muted">–</span>
-                              )
-                            ) : (
-                              <span className="pill pill-neutral">öffentlich</span>
-                            )}
-                          </td>
-                          <td data-label="Standort" className="col-wide">
-                            {entry?.site?.name ?? <span className="budget-muted">–</span>}
-                            {area && <div className="cell-sub">Bereich {area}</div>}
-                          </td>
-                          <td data-label="Zuständig">
-                            {parent ? (
-                              (parent.department?.name ?? <span className="budget-muted">–</span>)
-                            ) : (
-                              <Responsible value={subnet?.responsible ?? null} />
-                            )}
-                          </td>
-                          <td data-label="Vergeben">
-                            {parent ? shareText(parent.share) : usageText(row.used, row.usable)}
-                          </td>
-                          <td data-label="Hinweise" className={parent ? "net-no-card" : undefined}>
-                            {!subnet ? (
-                              <span className="budget-muted">–</span>
-                            ) : subnet.hints > 0 ? (
-                              <span className="pill pill-todo">{subnet.hints}</span>
-                            ) : (
-                              <span className="pill pill-ok">keine</span>
-                            )}
-                          </td>
-                        </tr>
+                            </td>
+                            <td data-label="Standort und Zuständige" className="col-wide">
+                              {entry && (
+                                <>
+                                  {entry.site?.name ?? (
+                                    <span className="budget-muted">ohne Standort</span>
+                                  )}
+                                  <div className="cell-sub">
+                                    {parent ? (
+                                      (parent.department?.name ?? "Niemand zuständig")
+                                    ) : subnet?.responsible ? (
+                                      <Responsible value={subnet.responsible} />
+                                    ) : (
+                                      "Niemand zuständig"
+                                    )}
+                                  </div>
+                                  {area && <div className="cell-sub">Bereich {area}</div>}
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                        </Fragment>
                       );
                     })}
                 </tbody>

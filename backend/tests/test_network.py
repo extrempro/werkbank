@@ -391,6 +391,44 @@ def test_zones_and_records_crud(db: Session, tmp_path: Path) -> None:
 
 
 @pytest.mark.db
+def test_record_search_and_state_per_zone(db: Session, tmp_path: Path) -> None:
+    settings = settings_with_key(tmp_path)
+    seeded(db, settings)
+    client = client_for(make_app(settings))
+    search = "/api/netz/records/suche"
+    assert client.get(search, params={"q": "mail"}).status_code == 401
+    login_as(client, ["Budget.Reader"], oid="ohne-netz")
+    assert client.get(search, params={"q": "mail"}).status_code == 403
+    login_as(client, ["Netz.Reader"], oid="netz-leser")
+
+    def found(query: str) -> list[tuple[str, str]]:
+        response = client.get(search, params={"q": query})
+        assert response.status_code == 200, response.text
+        return [(hit["fqdn"], hit["type"]) for hit in response.json()["hits"]]
+
+    # Voller Name, Wert und Typ zusammen; Platzhalter der Datenbank sind Text
+    assert ("mail.example.com", "A") in found("mail.example.com")
+    assert found("192.0.2.5 a mail") == [("mail.example.com", "A")]
+    assert found("%%") == [] and found("m") == []
+    assert client.get(search, params={"q": "x" * 121}).status_code == 422
+
+    zone = next(z for z in client.get(ZONES_API).json()["zones"] if z["name"] == "example.com")
+    assert zone["problems"] == 1 and zone["ok"] > 0
+    # Die extern verwaltete Subdomain prüft der Abgleich nicht
+    assert zone["pending"] == 1
+    before = zone["ok"]
+    row = db.scalars(select(NetZone).where(NetZone.name == "example.com")).one()
+    for number in range(25):
+        db.add(NetRecord(zone_id=row.id, name=f"neu{number:02}", type="A", value="192.0.2.77"))
+    db.commit()
+    # Neue Einträge kennt der letzte Abgleich nicht: Sie gelten nicht als „stimmt“
+    zone = next(z for z in client.get(ZONES_API).json()["zones"] if z["name"] == "example.com")
+    assert (zone["ok"], zone["pending"]) == (before, 26)
+    out = client.get(search, params={"q": "192.0.2.77"}).json()
+    assert len(out["hits"]) == 20 and out["more"] is True
+
+
+@pytest.mark.db
 def test_zonefile_export_and_bulk(db: Session, tmp_path: Path) -> None:
     settings = settings_with_key(tmp_path)
     client = client_for(make_app(settings))

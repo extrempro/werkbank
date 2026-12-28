@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DnsRecord, Zone, ZoneDetail } from "./api";
-import { parseZonePath } from "./api";
+import { parseZonePath, reverseNet } from "./api";
 import { ZonePage } from "./ZonePage";
 import { ZonesPage } from "./ZonesPage";
 
@@ -24,6 +24,8 @@ const zone: Zone = {
   problems: 1,
   accepted: 0,
   unchecked: 0,
+  ok: 1,
+  pending: 0,
   created_at: "2026-12-01T08:00:00Z",
   updated_at: "2026-12-01T08:00:00Z",
   updated_by: "Ina Beispiel",
@@ -86,7 +88,89 @@ describe("parseZonePath", () => {
   });
 });
 
+describe("reverseNet", () => {
+  it("nennt das Netz zu einer Reverse-Zone", () => {
+    expect(reverseNet("113.0.203.in-addr.arpa")).toBe("203.0.113.0/24");
+    expect(reverseNet("10.in-addr.arpa")).toBe("10.0.0.0/8");
+    expect(reverseNet("0/26.113.0.203.in-addr.arpa")).toBeNull();
+    expect(reverseNet("example.com")).toBeNull();
+  });
+});
+
 describe("ZonesPage", () => {
+  it("zeigt Abweichungen mit Soll und Antwort, Gruppen und den Stand", async () => {
+    const row = {
+      key: "www.example.com|A",
+      fqdn: "www.example.com",
+      type: "A",
+      zone: "example.com",
+      status: "abweichend",
+      new: false,
+      expected: ["192.0.2.10"],
+      inactive: [],
+      public: ["192.0.2.99"],
+      missing: [],
+      extra: [],
+      notes: [],
+      link: null,
+    };
+    stub({
+      "GET /api/netz/zones": {
+        zones: [zone, { ...zone, id: 3, name: "2.0.192.in-addr.arpa", problems: 0, pending: 2 }],
+        can_edit: true,
+      },
+      "GET /api/netz/abgleich": {
+        rows: [
+          row,
+          { ...row, key: "alt|A", accepted: true },
+          { ...row, key: "ok|A", status: "ok" },
+        ],
+        result_run: { started_at: "2026-12-01T08:00:00Z" },
+      },
+    });
+    render(<ZonesPage />);
+    const todo = await screen.findByRole("region", { name: "1 Punkt zu klären" });
+    expect(within(todo).getByText("192.0.2.99")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Reverse-Zonen/ })).toBeVisible();
+    expect(screen.getByText("192.0.2.0/24")).toBeVisible();
+    expect(screen.getByText("1 weicht ab")).toBeVisible();
+    expect(screen.getByText("2 nicht geprüft")).toBeVisible();
+    fireEvent.click(within(todo).getByRole("button", { name: "Klären, www.example.com A" }));
+    expect(window.location.pathname + window.location.search).toBe(
+      "/bestand/netz/abgleich?auswahl=www.example.com%7CA",
+    );
+  });
+
+  it("findet auch einzelne Einträge", async () => {
+    stub({
+      "GET /api/netz/zones": { zones: [zone], can_edit: false },
+      "GET /api/netz/records/suche?q=192.0.2.10": {
+        hits: [
+          {
+            id: 5,
+            zone_id: 1,
+            fqdn: "www.example.com",
+            type: "A",
+            value: "192.0.2.10",
+            active: false,
+          },
+        ],
+        more: true,
+      },
+    });
+    render(<ZonesPage />);
+    await screen.findByRole("link", { name: "example.com" });
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "192.0.2.10" } });
+    const hits = await screen.findByRole("region", { name: "Einträge zur Suche" });
+    expect(within(hits).getByRole("link", { name: "www.example.com" })).toHaveAttribute(
+      "href",
+      "/bestand/netz/dns/1?auswahl=5",
+    );
+    expect(within(hits).getByText("A (nicht aktiv)")).toBeVisible();
+    expect(within(hits).getByText(/weitere Treffer/)).toBeVisible();
+    expect(screen.getByText(/Keine Zone heißt so/)).toBeVisible();
+  });
+
   it("listet Zonen mit Abweichungen und filtert", async () => {
     stub({
       "GET /api/netz/zones": {
@@ -103,7 +187,7 @@ describe("ZonesPage", () => {
       "/bestand/netz/dns/1",
     );
     expect(screen.getByText("2 Zonen")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Mit Abweichung · 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zu klären · 1" }));
     expect(screen.getByText("1 von 2 Zonen")).toBeVisible();
     expect(screen.queryByText("intern.example")).toBeNull();
   });

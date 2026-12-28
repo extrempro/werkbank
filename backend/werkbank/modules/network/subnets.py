@@ -128,6 +128,8 @@ SEARCH_MAX = 50
 NO_PURPOSE = "ohne Zweck"
 LIST_ROWS_MAX = 1000
 LIST_TEXT_MAX = 200_000
+# Offene Punkte über der Liste; alle weiteren stehen am Netz
+TODO_MAX = 100
 
 
 # --- Netze finden -----------------------------------------------------------------------------
@@ -371,11 +373,23 @@ class SubnetOut(BaseModel):
     # frei zum Vergeben (ohne DHCP-Bereich)
     free: int
     hints: int
+    next_free: str | None
     can_edit: bool
     created_at: datetime
     updated_at: datetime
     updated_by: str
     updated_by_oid: str | None
+
+
+class TodoOut(BaseModel):
+    """Eine Adresse mit Hinweisen, zum Klären über der Liste"""
+
+    subnet_id: int
+    address: str
+    # Leer, wenn die Adresse nicht eingetragen ist
+    name: str
+    registered: bool
+    hints: list[str]
 
 
 class ParentOut(BaseModel):
@@ -413,6 +427,9 @@ class PublicOut(BaseModel):
 
 class SubnetsOut(BaseModel):
     subnets: list[SubnetOut]
+    # Höchstens TODO_MAX; `todo_total` zählt alle Adressen mit Hinweisen
+    todo: list[TodoOut]
+    todo_total: int
     parents: list[ParentOut]
     public: list[PublicOut]
     areas: list[Ref]
@@ -492,6 +509,11 @@ class NetState:
     # nicht eingetragen (und nicht im DHCP-Bereich), aber im DNS oder Monitoring
     seen: list[str]
 
+    def next_free(self) -> str | None:
+        used = [*(host.address for host in self.hosts), *self.seen]
+        taken = {int(ipaddress.ip_address(text)) for text in used}
+        return next_free(self.network, self.dhcp, taken)
+
 
 def _states(
     db: Session, subnets: Iterable[NetSubnet], outside: Outside, *, only: int | None = None
@@ -562,12 +584,43 @@ def _subnet_out(
             len(hints_for(ipaddress.ip_address(host.address), True, outside.dns))
             for host in state.hosts
         ),
+        next_free=state.next_free(),
         can_edit=labels.access.may_edit(row.area_id),
         created_at=row.created_at,
         updated_at=row.updated_at,
         updated_by=row.updated_by,
         updated_by_oid=oid_of(oids, row.updated_by_id),
     )
+
+
+def _todo(states: dict[int, NetState], outside: Outside) -> list[TodoOut]:
+    """Alle Adressen mit Hinweisen, in der Reihenfolge der Netze"""
+    out: list[TodoOut] = []
+    for subnet_id, state in states.items():
+        found = [
+            TodoOut(
+                subnet_id=subnet_id,
+                address=text,
+                name="",
+                registered=False,
+                hints=outside.seen_hints(text),
+            )
+            for text in state.seen
+        ]
+        for host in state.hosts:
+            hints = hints_for(ipaddress.ip_address(host.address), True, outside.dns)
+            if hints:
+                found.append(
+                    TodoOut(
+                        subnet_id=subnet_id,
+                        address=host.address,
+                        name=host.name,
+                        registered=True,
+                        hints=hints,
+                    )
+                )
+        out += sorted(found, key=lambda item: _sort_key(item.address))
+    return out
 
 
 def path_refs(node: Node) -> list[ParentRef]:
@@ -648,8 +701,11 @@ def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
         db, [*(row.updated_by_id for row in rows), *(row.updated_by_id for row in parents)]
     )
     access = labels.access
+    todo = _todo(states, outside)
     return SubnetsOut(
         subnets=[_subnet_out(row, states[row.id], outside, labels, oids, tree) for row in rows],
+        todo=todo[:TODO_MAX],
+        todo_total=len(todo),
         parents=[
             parent_out(node.row, node, labels, oids)
             for node in tree.nodes
@@ -1327,8 +1383,6 @@ def get_subnet(subnet_id: ItemId, user: Reader, db: DbDep) -> SubnetDetailOut:
         }
     linked = device_refs(db, user, state.hosts)
     editor = subnet.can_edit and user.has_any_role(Role.NETZ_EDITOR)
-    taken = {int(ipaddress.ip_address(host.address)) for host in state.hosts}
-    taken |= {int(ipaddress.ip_address(text)) for text in state.seen}
     return SubnetDetailOut(
         subnet=subnet,
         hosts=[
@@ -1367,7 +1421,7 @@ def get_subnet(subnet_id: ItemId, user: Reader, db: DbDep) -> SubnetDetailOut:
             )
             for text in state.seen[:SEEN_MAX]
         ],
-        next_free=next_free(state.network, state.dhcp, taken),
+        next_free=subnet.next_free,
         tiles=state.network.version == 4 and state.network.num_addresses <= TILES_MAX,
         kinds=KIND_TEXT,
         dns_zones=[

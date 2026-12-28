@@ -28,6 +28,10 @@ export interface Zone {
   problems: number;
   accepted: number;
   unchecked: number;
+  /** Einträge, die stimmen */
+  ok: number;
+  /** Kennt der letzte Abgleich nicht: neu oder extern verwaltet */
+  pending: number;
   created_at: string;
   updated_at: string;
   updated_by: string;
@@ -129,8 +133,37 @@ export function parseZonePath(path: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+/** Netz zu einer Reverse-Zone: „113.0.203.in-addr.arpa“ gehört zu „203.0.113.0/24“ */
+export function reverseNet(name: string): string | null {
+  const found = /^((?:\d{1,3}\.){1,3})in-addr\.arpa$/.exec(name);
+  if (!found?.[1]) {
+    return null;
+  }
+  const parts = found[1].split(".").filter(Boolean).reverse();
+  return `${[...parts, "0", "0", "0"].slice(0, 4).join(".")}/${parts.length * 8}`;
+}
+
 export function fetchZones(): Promise<ZoneList> {
   return getJson(`${BASE}/zones`);
+}
+
+export interface RecordHit {
+  id: number;
+  zone_id: number;
+  fqdn: string;
+  type: string;
+  value: string;
+  active: boolean;
+}
+
+export interface RecordHits {
+  hits: RecordHit[];
+  more: boolean;
+}
+
+/** Einzelne Einträge aus allen Zonen */
+export function searchRecords(query: string): Promise<RecordHits> {
+  return getJson(`${BASE}/records/suche?q=${encodeURIComponent(query)}`);
 }
 
 export function fetchZone(id: number): Promise<ZoneDetail> {

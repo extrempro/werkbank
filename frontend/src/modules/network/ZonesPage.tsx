@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { errorText } from "../../api";
+import { errorText, formatDateTime } from "../../api";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
+import { TodoCompare, TodoPanel, TodoPill, type TodoItem } from "../../components/TodoPanel";
 import {
   compareStable,
   GroupHead,
@@ -24,10 +25,15 @@ import {
   exportZones,
   fetchZones,
   KIND_LABELS,
+  reverseNet,
+  searchRecords,
   zonePath,
+  type RecordHits,
   type Zone,
   type ZoneList,
 } from "./api";
+import { fetchDnsOverview, filterRows, type DnsOverview } from "./checkApi";
+import { ShareBar, type BarPart } from "./UsageBar";
 import { ZoneForm } from "./ZoneForm";
 
 type Filter = "alle" | "oeffentlich" | "intern" | "abweichung";
@@ -51,6 +57,83 @@ const GROUPS: GroupOption<Group>[] = [
   { key: "art", label: "nach Art" },
   { key: "pruefung", label: "nach Prüfung" },
 ];
+const GROUP_ORDER = [
+  "Öffentliche Zonen",
+  "Interne Zonen",
+  "Reverse-Zonen",
+  "Mit Prüfung",
+  "Ohne Prüfung",
+];
+
+/** Stand der Einträge als Balken mit denselben Zahlen in Worten */
+function ZoneState({ zone }: { zone: Zone }) {
+  if (zone.check === "keine") {
+    return <span className="budget-muted">wird nicht geprüft</span>;
+  }
+  const parts: (BarPart & { word: string })[] = [
+    { art: "ok", count: zone.ok, word: zone.ok === 1 ? "stimmt" : "stimmen" },
+    {
+      art: "abweichend",
+      count: zone.problems,
+      word: zone.problems === 1 ? "weicht ab" : "weichen ab",
+    },
+    { art: "gelassen", count: zone.accepted, word: "bewusst so" },
+    // Auf Wunsch ohne Prüfung, seit dem letzten Abgleich neu oder extern verwaltet
+    { art: "offen", count: zone.unchecked + zone.pending, word: "nicht geprüft" },
+  ];
+  const shown = parts.filter((part) => part.count > 0);
+  const total = shown.reduce((sum, part) => sum + part.count, 0);
+  return (
+    <div className="share">
+      {total > 0 && <ShareBar parts={shown} total={total} />}
+      <span className="share-text">
+        {shown.map((part) => (
+          <span
+            key={part.art}
+            className={
+              part.art === "abweichend"
+                ? "share-bad"
+                : part.art === "ok"
+                  ? undefined
+                  : "budget-muted"
+            }
+          >
+            {part.count} {part.word}
+          </span>
+        ))}
+        {zone.records === 0 && <span className="budget-muted">keine Einträge</span>}
+      </span>
+    </div>
+  );
+}
+
+/** Einträge zur Suche: aus allen Zonen, nicht nur aus den gezeigten. */
+function RecordHitList({ found }: { found: RecordHits }) {
+  return (
+    <section className="panel net-hits" aria-labelledby="dns-treffer">
+      <h2 id="dns-treffer">Einträge zur Suche</h2>
+      <ul className="net-hit-list">
+        {found.hits.map((hit) => (
+          <li key={hit.id}>
+            <Link to={`${zonePath(hit.zone_id)}?auswahl=${hit.id}`} className="mono dns-wrap">
+              {hit.fqdn}
+            </Link>
+            <span>
+              {hit.type}
+              {!hit.active && " (nicht aktiv)"}
+            </span>
+            <span className="small budget-muted mono dns-wrap">{hit.value}</span>
+          </li>
+        ))}
+      </ul>
+      {found.more && (
+        <p className="small">Es gibt weitere Treffer. Such genauer, um sie zu sehen.</p>
+      )}
+    </section>
+  );
+}
+
+const SEARCH_DELAY = 300;
 const STEP = 200;
 
 const text = (value: string) => value.toLocaleLowerCase("de");
@@ -72,13 +155,19 @@ function compareBy(key: Sort): (left: Zone, right: Zone) => number {
 
 function groupOf(zone: Zone, group: Group): string {
   if (group === "art") {
-    return zone.kind === "intern" ? "Interne Zonen" : "Öffentliche Zonen";
+    return isReverse(zone)
+      ? "Reverse-Zonen"
+      : zone.kind === "intern"
+        ? "Interne Zonen"
+        : "Öffentliche Zonen";
   }
   if (group === "pruefung") {
     return zone.check === "keine" ? "Ohne Prüfung" : "Mit Prüfung";
   }
   return "";
 }
+
+const isReverse = (zone: Zone) => /\.(in-addr|ip6)\.arpa$/.test(zone.name);
 
 /** IT-Bestand › Netz › DNS-Zonen: die Zonen, wie sie sein sollen. */
 export function ZonesPage() {
@@ -88,13 +177,50 @@ export function ZonesPage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("alle");
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [check, setCheck] = useState<DnsOverview | null>(null);
+  useEffect(() => {
+    let active = true;
+    // Ohne den Abgleich bleibt die Liste brauchbar, die Zahlen je Zone stehen trotzdem da
+    fetchDnsOverview().then(
+      (result) => active && setCheck(result),
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  const [found, setFound] = useState<RecordHits & { query: string }>({
+    query: "",
+    hits: [],
+    more: false,
+  });
+  // Einträge stehen nicht in der Liste, darum sucht der Server
+  const query = search.trim();
+  useEffect(() => {
+    if (query.length < 2) {
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(
+      () =>
+        searchRecords(query).then(
+          (result) => active && setFound({ query, ...result }),
+          () => active && setFound({ query, hits: [], more: false }),
+        ),
+      SEARCH_DELAY,
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
   const creating = useSearchParam("auswahl") === "neu";
   const sortGroup = useSortGroup<Sort, Group>({
     storageKey: "werkbank-netz-zonen-ansicht",
     sorts: SORTS,
     groups: GROUPS,
     sort: { key: "name", up: true },
-    group: "keine",
+    group: "art",
   });
   const groupsOpen = useClosedGroups(sortGroup.group);
 
@@ -109,7 +235,7 @@ export function ZonesPage() {
   }, [round]);
 
   const all = data?.zones ?? [];
-  const needle = text(search.trim());
+  const needle = text(query);
   const shown = all
     .filter(
       (zone) =>
@@ -127,7 +253,10 @@ export function ZonesPage() {
     );
   if (sortGroup.group !== "keine") {
     const group = sortGroup.group;
-    shown.sort((left, right) => groupOf(left, group).localeCompare(groupOf(right, group), "de"));
+    shown.sort(
+      (left, right) =>
+        GROUP_ORDER.indexOf(groupOf(left, group)) - GROUP_ORDER.indexOf(groupOf(right, group)),
+    );
   }
   const more = useShowMore(STEP, `${needle}|${filter}|${sortGroup.sort.key}|${sortGroup.group}`);
   const visible = shown.slice(0, more.limit);
@@ -147,6 +276,26 @@ export function ZonesPage() {
     intern: all.filter((zone) => zone.kind === "intern").length,
     abweichung: all.filter((zone) => zone.problems > 0).length,
   };
+  const todo: TodoItem[] = filterRows(check?.rows ?? [], "probleme", "").map((row) => ({
+    key: row.key,
+    what: `${row.fqdn} ${row.type}`,
+    text: (
+      <TodoCompare
+        sides={[
+          ["Soll", <span className="mono">{row.expected.join(", ") || "kein Eintrag"}</span>],
+          [
+            "DNS antwortet",
+            <span className="mono">
+              {row.status === "fehler" ? "mit einem Fehler" : row.public.join(", ") || "nichts"}
+            </span>,
+          ],
+        ]}
+      />
+    ),
+    action: data?.can_edit ? "Klären" : "Ansehen",
+    run: () => navigate(`${NETZ_CHECK_PATH}?auswahl=${encodeURIComponent(row.key)}`),
+  }));
+  const hasHits = found.query === query && query.length >= 2 && found.hits.length > 0;
   const noun = (count: number) => (count === 1 ? "1 Zone" : `${count} Zonen`);
 
   return (
@@ -156,8 +305,10 @@ export function ZonesPage() {
           <p className="module-label">IT-Bestand · Netz</p>
           <h1>DNS-Zonen</h1>
           <p className="page-sub">
-            Wie die Zonen aussehen sollen. Der <Link to={NETZ_CHECK_PATH}>DNS-Abgleich</Link>{" "}
-            vergleicht sie mit dem, was das DNS wirklich antwortet.
+            Wie die Zonen aussehen sollen.{" "}
+            {check?.result_run &&
+              `Zuletzt geprüft ${formatDateTime(check.result_run.started_at)}. `}
+            <Link to={NETZ_CHECK_PATH}>Zum DNS-Abgleich</Link>
           </p>
         </div>
         {data?.can_edit && (
@@ -178,12 +329,13 @@ export function ZonesPage() {
         </p>
       )}
       {!failed && !data && <p role="status">Wird geladen …</p>}
+      <TodoPanel items={todo} />
       {data && (
         <FilterBar<Filter>
           search={{
             label: "Suchen",
             value: search,
-            placeholder: "Zone, Anbieter, Vertrag oder Notiz …",
+            placeholder: "Name, Wert, Zone, Anbieter …",
             onChange: setSearch,
           }}
           status={{
@@ -194,7 +346,7 @@ export function ZonesPage() {
               { value: "alle", label: "Alle", count: all.length },
               { value: "oeffentlich", label: "Öffentlich", count: counts.oeffentlich },
               { value: "intern", label: "Intern", count: counts.intern },
-              { value: "abweichung", label: "Mit Abweichung", count: counts.abweichung },
+              { value: "abweichung", label: "Zu klären", count: counts.abweichung },
             ],
           }}
           onReset={
@@ -209,6 +361,7 @@ export function ZonesPage() {
           extra={<SortGroupFields state={sortGroup} />}
         />
       )}
+      {hasHits && <RecordHitList found={found} />}
       {data && all.length > 0 && (
         <div className="list-head">
           <p role="status" className="small budget-muted">
@@ -217,7 +370,7 @@ export function ZonesPage() {
           <span className="list-head-actions">
             <button
               type="button"
-              className="button button-secondary"
+              className="button button-ghost button-dense"
               onClick={() =>
                 void exportZones(filtered ? shown.map((zone) => zone.id) : null).catch(
                   (problem: unknown) =>
@@ -240,7 +393,11 @@ export function ZonesPage() {
         </p>
       )}
       {data && all.length > 0 && shown.length === 0 && (
-        <p className="panel panel-empty">Keine Zone passt zu Suche und Filter.</p>
+        <p className="panel panel-empty">
+          {hasHits
+            ? "Keine Zone heißt so, die Treffer oben sind einzelne Einträge."
+            : "Keine Zone passt zu Suche und Filter."}
+        </p>
       )}
       {visible.length > 0 && (
         <div
@@ -256,18 +413,18 @@ export function ZonesPage() {
                 <SortHeader state={sortGroup} sortKey="name">
                   Zone
                 </SortHeader>
-                <SortHeader state={sortGroup} sortKey="art" className="col-wide">
-                  Art
-                </SortHeader>
-                <th scope="col" className="col-wide">
-                  Prüfung <InfoTip term="netz.pruefung" />
-                </th>
                 <SortHeader state={sortGroup} sortKey="eintraege" className="number">
                   Einträge
                 </SortHeader>
-                <SortHeader state={sortGroup} sortKey="abweichungen" className="number">
-                  Abweichungen
+                <SortHeader state={sortGroup} sortKey="abweichungen">
+                  Stand
                 </SortHeader>
+                <th scope="col" className="col-wide">
+                  Geprüft gegen <InfoTip term="netz.pruefung" />
+                </th>
+                <th scope="col" className="col-wide">
+                  Anbieter und Vertrag
+                </th>
               </tr>
             </thead>
             {buckets.map((bucket) => {
@@ -285,35 +442,49 @@ export function ZonesPage() {
                   )}
                   {groupOpen &&
                     bucket.rows.map((zone) => (
-                      <tr key={zone.id} {...rowLink({ href: zonePath(zone.id) })}>
+                      <tr
+                        key={zone.id}
+                        data-klaeren={zone.problems > 0 ? "" : undefined}
+                        {...rowLink({ href: zonePath(zone.id) })}
+                      >
                         <th scope="row">
                           <Link to={zonePath(zone.id)} className="link-title mono">
                             {zone.name}
-                          </Link>
-                          {zone.provider && <div className="cell-sub">{zone.provider}</div>}
+                          </Link>{" "}
+                          <TodoPill count={zone.problems} />
+                          {reverseNet(zone.name) && (
+                            <div className="cell-sub">
+                              zu <span className="mono">{reverseNet(zone.name)}</span>,{" "}
+                              {KIND_LABELS[zone.kind]}
+                            </div>
+                          )}
                           <div className="cell-sub when-narrow">
-                            {KIND_LABELS[zone.kind]} · {CHECK_LABELS[zone.check]}
+                            {[zone.provider, CHECK_LABELS[zone.check]].filter(Boolean).join(" · ")}
                           </div>
                         </th>
-                        <td data-label="Art" className="col-wide">
-                          {KIND_LABELS[zone.kind]}
-                        </td>
-                        <td data-label="Prüfung" className="col-wide">
-                          {CHECK_LABELS[zone.check]}
-                        </td>
                         <td data-label="Einträge" className="number">
                           {zone.records}
                         </td>
-                        <td data-label="Abweichungen" className="number">
+                        <td data-label="Stand">
+                          <ZoneState zone={zone} />
+                        </td>
+                        <td data-label="Geprüft gegen" className="col-wide">
                           {zone.check === "keine" ? (
-                            <span className="small budget-muted">–</span>
-                          ) : zone.problems > 0 ? (
-                            <span className="pill pill-bad">{zone.problems}</span>
+                            <span className="budget-muted">–</span>
                           ) : (
-                            <span className="pill pill-ok">0</span>
+                            CHECK_LABELS[zone.check]
                           )}
-                          {zone.accepted > 0 && (
-                            <div className="cell-sub">{zone.accepted} bewusst so gelassen</div>
+                        </td>
+                        <td data-label="Anbieter und Vertrag" className="col-wide">
+                          {zone.provider || <span className="budget-muted">–</span>}
+                          {zone.contract && (
+                            <div className="cell-sub">
+                              {zone.contract.link ? (
+                                <Link to={zone.contract.link}>{zone.contract.title}</Link>
+                              ) : (
+                                "Vertrag verknüpft"
+                              )}
+                            </div>
                           )}
                         </td>
                       </tr>
