@@ -129,7 +129,7 @@ const panels = [
 
 let calls: { key: string; body: unknown }[] = [];
 
-function serve(found: AccessPoints) {
+function serve(found: AccessPoints, sockets = panels) {
   calls = [];
   vi.stubGlobal(
     "fetch",
@@ -141,7 +141,7 @@ function serve(found: AccessPoints) {
         key === "GET "
           ? found
           : key.startsWith("GET /anschluesse")
-            ? panels
+            ? sockets
             : one
               ? {
                   ...one,
@@ -326,6 +326,35 @@ describe("Access Points auf dem Grundriss", () => {
     expect(screen.queryByText("Firewall")).toBeNull();
   });
 
+  it("führt mit „Anschluss wählen“ gleich zum Patchfeld", async () => {
+    address.ap = "1";
+    serve(data());
+    render(<Harness />);
+    const button = await screen.findByRole("button", { name: "Anschluss wählen" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    const form = within(await screen.findByRole("dialog"));
+    await waitFor(() =>
+      expect(form.getByRole("radio", { name: "noch nicht angeschlossen" })).toHaveFocus(),
+    );
+    expect(form.queryByText(/Kein passendes Patchfeld/)).toBeNull();
+  });
+
+  it("sagt, was fehlt, wenn es kein passendes Patchfeld gibt", async () => {
+    address.ap = "1";
+    serve(data(), []);
+    render(<Harness />);
+    const button = await screen.findByRole("button", { name: "Anschluss wählen" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    const form = within(await screen.findByRole("dialog"));
+    expect(await form.findByText("Kein passendes Patchfeld.")).toBeTruthy();
+    expect(form.getByRole("link", { name: "Rack-Geräte" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/geraete",
+    );
+  });
+
   it("zeigt fremde Bereiche nur zum Lesen", async () => {
     address.ap = "1";
     serve(
@@ -338,7 +367,13 @@ describe("Access Points auf dem Grundriss", () => {
     );
     render(<Harness />);
     expect(await screen.findByText(/wer den Bereich Netzwerk pflegt/)).toBeTruthy();
-    for (const name of ["Verschieben", "Platz löschen", "Gerät tauschen", "Access Point setzen"]) {
+    for (const name of [
+      "Verschieben",
+      "Platz löschen",
+      "Gerät tauschen",
+      "Access Point setzen",
+      "Anschluss wählen",
+    ]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
   });
