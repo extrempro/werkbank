@@ -11,6 +11,10 @@ lesen darf (oder die Seite ist gesperrt bzw. der Arbeitsbereich archiviert), bek
 seine eigenen nimmt der Server nicht an. Ändern sich Rechte oder Sperre, trennt der Server alle
 Verbindungen der Seite; die Oberfläche verbindet sich neu und bekommt die neuen Rechte.
 
+Endet die Sitzung (abgemeldet, auf einem anderen Gerät beendet, abgelaufen), trennt der Server
+ihre Verbindungen sofort, spätestens nach `SWEEP_SECONDS`; ebenso, wenn sich die Rollen der
+Dokumentation ändern. Bearbeiten zählt dabei als Nutzung, bloßes Mitlesen nicht.
+
 Läuft in einem Prozess (uvicorn ohne mehrere Worker); die Räume liegen im Speicher.
 """
 
@@ -34,11 +38,20 @@ from pycrdt import (
     create_update_message,
     handle_sync_message,
 )
+from sqlalchemy import select, update
 from sqlalchemy.exc import DataError
 
 from werkbank.config import Settings
+from werkbank.core.models import User, UserSession
+from werkbank.core.permissions import effective_roles
 from werkbank.core.roles import Role
-from werkbank.core.sessions import SESSION_COOKIE, load_session
+from werkbank.core.sessions import (
+    SESSION_COOKIE,
+    is_active,
+    load_session,
+    now_utc,
+    on_sessions_ended,
+)
 from werkbank.db import get_sessionmaker
 from werkbank.modules.doku.access import can_edit, load_access, visible_page
 from werkbank.modules.doku.content import ContentError, clean_content, has_foreign_attrs
@@ -65,18 +78,33 @@ RETRY_DELAY_SECONDS = 10.0
 # Größte Nachricht und höchste Zahl gleichzeitiger Verbindungen je Seite
 MESSAGE_MAX_BYTES = 2 * 1024 * 1024
 PEERS_MAX = 50
+# Davon höchstens so viele je Person (mehrere Tabs und Geräte)
+PEERS_PER_PERSON = 10
 # Einträge je Nachricht zur Anwesenheit (ein Browser gibt auch die der anderen weiter)
 AWARENESS_MAX = 500
 AWARENESS_STATE_MAX = 4000
 # So viele unsichtbare Bausteine darf der gespeicherte Stand haben, sonst wird er neu aufgebaut
 HIDDEN_TYPES_MAX = 20_000
 
-# Gründe beim Trennen (die Oberfläche lädt bei 4001 neu, bei 4403 nicht mehr verbinden)
+# Gründe beim Trennen (die Oberfläche lädt bei 4001 neu, zeigt bei 4401 die Anmeldung und
+# verbindet sich bei 4403 nicht mehr)
 CLOSE_RELOAD = 4001
+CLOSE_SIGNED_OUT = 4401
 CLOSE_FORBIDDEN = 4403
 CLOSE_TOO_BIG = 4413
+# Gerade nicht möglich: Die Oberfläche versucht es von selbst erneut
+CLOSE_TRY_LATER = 1013
 # So lange wartet der Server beim Trennen auf einen Browser
 CLOSE_SECONDS = 2.0
+# Nimmt ein Browser so lange nichts ab, trennt ihn der Server: bei Änderungen anderer eher als bei
+# der Antwort auf seine eigene Anfrage (ganzer Inhalt über eine langsame Leitung)
+SEND_SECONDS = 10.0
+REPLY_SECONDS = 60.0
+# So oft prüft der Server die Sitzungen aller offenen Verbindungen
+SWEEP_SECONDS = 10.0
+# So lange wartet eine Abmeldung höchstens darauf, dass ihre Verbindungen gesperrt sind
+END_WAIT_SECONDS = 5.0
+DOKU_ROLES = frozenset({Role.DOKU_USER, Role.DOKU_ADMIN})
 
 
 @dataclass(eq=False)
@@ -84,12 +112,19 @@ class Peer:
     ws: WebSocket
     name: str
     can_write: bool
+    session_id: uuid.UUID
+    # Rollen der Dokumentation beim Verbinden
+    roles: frozenset[str]
     # Objekt-ID der Person (letzte Änderung mit Avatar und Profil)
     oid: str = ""
     # Kennungen der Browser-Fenster dieser Verbindung (Anwesenheit) mit letztem Zähler
     clients: dict[int, int] = field(default_factory=dict)
     # Erst wahr, wenn die Rechte nach dem Beitritt noch einmal geprüft sind; vorher kein Inhalt
     ready: bool = False
+    # Hat seit der letzten Prüfung der Sitzung etwas geändert
+    edited: bool = False
+    # Gesperrt (Sitzung zu Ende, nimmt nichts ab): kein Inhalt mehr, in keine Richtung
+    ended: bool = False
 
 
 @dataclass(eq=False)
@@ -118,6 +153,10 @@ class Rooms:
     def __init__(self) -> None:
         self.rooms: dict[uuid.UUID, Room] = {}
         self.loop: asyncio.AbstractEventLoop | None = None
+        self.sweeper: asyncio.Task[None] | None = None
+        self.settings: Settings | None = None
+        # Laufendes Trennen (sonst könnte Python die Aufgaben vorzeitig verwerfen)
+        self.closing: set[asyncio.Task[None]] = set()
         self._lock: asyncio.Lock | None = None
         self._lock_loop: asyncio.AbstractEventLoop | None = None
 
@@ -190,6 +229,8 @@ def _with_name(state: str, name: str) -> str:
 class Entry:
     can_write: bool
     name: str
+    session_id: uuid.UUID
+    roles: frozenset[str]
     oid: str = ""
 
 
@@ -198,7 +239,8 @@ def _check(settings: Settings, cookie: str | None, page_id: uuid.UUID) -> Entry 
         user = load_session(db, settings, cookie)
         if user is None:
             return None
-        if not user.has_any_role(Role.DOKU_USER, Role.DOKU_ADMIN):
+        roles = DOKU_ROLES.intersection(user.roles)
+        if not roles:
             return None
         access = load_access(db, user)
         try:
@@ -209,7 +251,44 @@ def _check(settings: Settings, cookie: str | None, page_id: uuid.UUID) -> Entry 
             can_edit(role) and page.locked_at is None and page.space_id not in access.archived
         )
         db.commit()
-        return Entry(can_write=writable, name=user.display_name, oid=access.oid)
+        return Entry(
+            can_write=writable,
+            name=user.display_name,
+            session_id=user.session_id,
+            roles=roles,
+            oid=access.oid,
+        )
+
+
+def _current_roles(
+    settings: Settings, sessions: set[uuid.UUID], edited: set[uuid.UUID]
+) -> dict[uuid.UUID, frozenset[str]]:
+    """Die noch gültigen dieser Sitzungen mit den jetzigen Rollen der Dokumentation.
+
+    Nur wer etwas geändert hat (`edited`), bei dem zählt das als Nutzung der Sitzung.
+    """
+    with get_sessionmaker()() as db:
+        now = now_utc()
+        rows = db.execute(
+            select(UserSession, User)
+            .join(User, User.id == UserSession.user_id)
+            .where(UserSession.id.in_(sessions))
+        ).all()
+        valid: dict[uuid.UUID, frozenset[str]] = {
+            session.id: DOKU_ROLES.intersection(effective_roles(user))
+            for session, user in rows
+            if is_active(session, settings, now)
+        }
+        used = edited.intersection(valid)
+        if used:
+            db.execute(
+                update(UserSession)
+                .where(UserSession.id.in_(used))
+                .values(last_seen_at=now)
+                .execution_options(synchronize_session=False)
+            )
+            db.commit()
+        return valid
 
 
 def _count_nodes(node: dict[str, Any]) -> int:
@@ -288,15 +367,21 @@ def _save(
 # --- Räume --------------------------------------------------------------------------------
 
 
-async def _send(peer: Peer, data: bytes) -> None:
-    with contextlib.suppress(Exception):
-        await peer.ws.send_bytes(data)
+async def _send(peer: Peer, data: bytes, seconds: float | None = None) -> None:
+    try:
+        async with asyncio.timeout(SEND_SECONDS if seconds is None else seconds):
+            await peer.ws.send_bytes(data)
+    except TimeoutError:
+        _end_peers([(peer, CLOSE_TRY_LATER)])
+    except Exception:  # schon getrennt
+        return
 
 
 async def _broadcast(room: Room, data: bytes, skip: Peer | None = None) -> None:
-    for peer in list(room.peers):
-        if peer is not skip and peer.ready:
-            await _send(peer, data)
+    # Gleichzeitig: Wer nichts abnimmt, hält die anderen nicht auf
+    await asyncio.gather(
+        *(_send(peer, data) for peer in list(room.peers) if peer is not skip and peer.ready)
+    )
 
 
 async def _save_doc(room: Room, editors: list[tuple[str, str]]) -> SaveResult:
@@ -378,6 +463,83 @@ async def _disconnect(peer: Peer, code: int) -> None:
         await asyncio.wait_for(peer.ws.close(code), CLOSE_SECONDS)
 
 
+# --- Ende der Sitzung ---------------------------------------------------------------------
+
+
+def _open_peers() -> list[Peer]:
+    return [peer for room in list(ROOMS.rooms.values()) for peer in list(room.peers)]
+
+
+def _check_peers(settings: Settings) -> list[tuple[Peer, int]]:
+    """Verbindungen, die enden müssen, mit dem Grund. Läuft in einem Thread."""
+    peers = _open_peers()
+    if not peers:
+        return []
+    edited = {peer.session_id for peer in peers if peer.edited}
+    for peer in peers:
+        peer.edited = False
+    valid = _current_roles(settings, {peer.session_id for peer in peers}, edited)
+    gone = []
+    for peer in peers:
+        roles = valid.get(peer.session_id)
+        if roles is None:
+            gone.append((peer, CLOSE_SIGNED_OUT))
+        elif roles != peer.roles:
+            gone.append((peer, CLOSE_RELOAD))
+    return gone
+
+
+def _end_peers(gone: list[tuple[Peer, int]]) -> None:
+    """Verbindungen sofort sperren; das Trennen selbst wartet nicht auf die Browser."""
+    for peer, code in gone:
+        if peer.ended:
+            continue
+        peer.ended = True
+        peer.ready = False
+        peer.can_write = False
+        task = asyncio.create_task(_disconnect(peer, code))
+        ROOMS.closing.add(task)
+        task.add_done_callback(ROOMS.closing.discard)
+
+
+async def _sweep(settings: Settings) -> None:
+    """Prüft die Sitzungen, solange Seiten offen sind (Ablauf, Aufräumen, geänderte Rollen)."""
+    while ROOMS.rooms:
+        await asyncio.sleep(SWEEP_SECONDS)
+        try:
+            _end_peers(await anyio.to_thread.run_sync(_check_peers, settings))
+        except Exception as exc:  # z. B. Datenbank kurz nicht erreichbar: nächste Runde
+            logger.error("Doku: Sitzungen nicht geprüft (%s)", type(exc).__name__)
+
+
+def _start_sweep(settings: Settings) -> None:
+    loop = asyncio.get_running_loop()
+    ROOMS.settings = settings
+    task = ROOMS.sweeper
+    if task is None or task.done() or task.get_loop() is not loop:
+        ROOMS.sweeper = asyncio.create_task(_sweep(settings))
+
+
+def end_signed_out() -> None:
+    """Verbindungen beendeter Sitzungen sperren und trennen (Aufruf aus einem Thread der API)."""
+    loop, settings = ROOMS.loop, ROOMS.settings
+    if loop is None or settings is None or loop.is_closed():
+        return
+    # Die Abfrage läuft hier, nicht in der Ereignisschleife: Viele Abmeldungen zugleich
+    # warteten sonst auf Threads, die sie selbst belegen
+    gone = _check_peers(settings)
+    if not gone:
+        return
+
+    async def end() -> None:
+        _end_peers(gone)
+
+    asyncio.run_coroutine_threadsafe(end(), loop).result(END_WAIT_SECONDS)
+
+
+on_sessions_ended(end_signed_out)
+
+
 async def _room(page_id: uuid.UUID) -> Room | None:
     while (leaving := ROOMS.rooms.get(page_id)) is not None and leaving.closed:
         await leaving.done.wait()
@@ -406,7 +568,7 @@ async def _handle(room: Room, peer: Peer, message: bytes) -> None:
             read_payload(body[1:])
             reply = handle_sync_message(body, room.doc)
             if reply is not None:
-                await _send(peer, reply)
+                await _send(peer, reply, REPLY_SECONDS)
             return
         if not peer.can_write:
             # Nur lesen: Änderungen aus diesem Browser werden nicht übernommen
@@ -419,16 +581,17 @@ async def _handle(room: Room, peer: Peer, message: bytes) -> None:
             raise UpdateError("Zu viele Bausteine auf einmal.")
         room.types += types
         apply_update(room.doc, update, room.types)
-        await _broadcast(room, create_update_message(update), skip=peer)
+        # Vor dem Verteilen: Das Speichern hängt nicht davon ab, wer die Änderung abnimmt
         if (peer.name, peer.oid) not in room.editors:
             room.editors.append((peer.name, peer.oid))
         room.dirty = True
+        peer.edited = True
+        _schedule_save(room)
+        await _broadcast(room, create_update_message(update), skip=peer)
         if room.types > TYPES_MAX:
             # Speichern und neu laden: Dabei fällt weg, was nur noch mitgeschleppt wird
             logger.info("Doku %s: viele Bausteine, Seite lädt neu", room.page_id.hex)
             await _close_room(room, CLOSE_RELOAD, persist=True)
-            return
-        _schedule_save(room)
     elif kind == YMessageType.AWARENESS and body:
         entries = []
         for client, clock, state in parse_awareness(read_payload(body)):
@@ -484,17 +647,30 @@ async def live(websocket: WebSocket, page_id: uuid.UUID) -> None:
         return
     room = await _room(page_id)
     if room is None or len(room.peers) >= PEERS_MAX:
-        await websocket.close(CLOSE_FORBIDDEN if room is None else 1013)
+        await websocket.close(CLOSE_FORBIDDEN if room is None else CLOSE_TRY_LATER)
         return
-    peer = Peer(ws=websocket, name=entry.name, can_write=entry.can_write, oid=entry.oid)
+    if sum(peer.oid == entry.oid for peer in room.peers) >= PEERS_PER_PERSON:
+        await websocket.close(CLOSE_TRY_LATER)
+        return
+    peer = Peer(
+        ws=websocket,
+        name=entry.name,
+        can_write=entry.can_write,
+        session_id=entry.session_id,
+        roles=entry.roles,
+        oid=entry.oid,
+    )
     room.peers.append(peer)
+    _start_sweep(settings)
     try:
         # Zwischen Prüfung und Beitritt können sich Rechte geändert haben; das Trennen der offenen
         # Seiten hätte diese Verbindung dann noch nicht erfasst
         now = await anyio.to_thread.run_sync(
             _check, settings, websocket.cookies.get(SESSION_COOKIE), page_id
         )
-        if room.closed or now is None or now.can_write != peer.can_write:
+        if peer.ended:
+            return
+        if room.closed or now is None or (now.can_write, now.roles) != (peer.can_write, peer.roles):
             await websocket.close(CLOSE_FORBIDDEN if now is None else CLOSE_RELOAD)
             return
         peer.ready = True
@@ -511,7 +687,7 @@ async def live(websocket: WebSocket, page_id: uuid.UUID) -> None:
             if len(message) > MESSAGE_MAX_BYTES:
                 await websocket.close(CLOSE_TOO_BIG)
                 break
-            if room.closed:
+            if room.closed or peer.ended:
                 break
             try:
                 await _handle(room, peer, message)

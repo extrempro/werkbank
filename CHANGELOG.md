@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.384.1] – 2026-12-28
+
+### Geändert
+
+- **Doku, gemeinsames Bearbeiten:** Verbindungen offener Seiten sind an die Sitzung gebunden (`collab.py`, `sessions_ended` in `core/sessions.py`); endet sie, erscheint sofort die Anmeldeseite (Code 4401). Bearbeiten zählt als Nutzung der Sitzung. Höchstens 10 Verbindungen je Person und Seite.
+- **Doku, Speichern:** Das Speichern wartet nicht mehr auf Browser mit langsamer oder hängender Verbindung; wer 10 Sekunden nichts abnimmt, wird getrennt und verbindet sich neu.
+
 ## [0.384.0] – 2026-12-28
 
 ### Hinzugefügt

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
 
+import { reportAuthProblem } from "../../api";
+
 /** Farben der Cursor anderer Personen (gut lesbar auf hellem und dunklem Grund). */
 export const CARET_COLORS = [
   "#1f57c3",
@@ -16,6 +18,7 @@ export const CARET_COLORS = [
 
 /** Gründe, mit denen der Server trennt (backend: modules/doku/collab.py). */
 const CLOSE_RELOAD = 4001;
+const CLOSE_SIGNED_OUT = 4401;
 const CLOSE_FORBIDDEN = 4403;
 
 export type LiveStatus = "verbinden" | "live" | "getrennt" | "kein-zugriff";
@@ -100,6 +103,11 @@ export function useLiveDoc(
       if (event?.code === CLOSE_RELOAD) {
         provider.disconnect();
         onReload();
+      } else if (event?.code === CLOSE_SIGNED_OUT) {
+        // Abgemeldet (auch von einem anderen Gerät aus): Die Anmeldeseite erscheint sofort
+        provider.disconnect();
+        setStatus("kein-zugriff");
+        reportAuthProblem("abgemeldet");
       } else if (event?.code === CLOSE_FORBIDDEN) {
         provider.disconnect();
         setStatus("kein-zugriff");
