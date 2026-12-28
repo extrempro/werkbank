@@ -19,6 +19,7 @@ from werkbank.modules.racks.models import (
     RackPortGroup,
 )
 from werkbank.modules.racks.plan_models import PlanPlace
+from werkbank.modules.racks.supply import FLOWS, POWER, Flow
 
 GROUPS_MAX = 12
 RUN_BEHIND = "Hinter einem Anschluss, der wegfiele, liegt eine Strecke. Lösch sie zuerst."
@@ -38,6 +39,8 @@ class PortGroupIn(BaseModel):
     rows: int = Field(default=1, ge=1, le=2)
     # None: bei Vorlagen und neuen Gruppen kein PoE, bei vorhandenen bleibt es, wie es ist
     poe: power.PoeIn | None = None
+    # Eingang oder Ausgang bei Strom; None: bei neuen keine Angabe, bei vorhandenen bleibt sie
+    flow: Flow | None = None
 
     @field_validator("kind")
     @classmethod
@@ -59,6 +62,12 @@ class PortGroupIn(BaseModel):
                 raise ValueError("PoE gibt es nur an Netzwerkanschlüssen.")
             numbers = power.parse_ports(self.poe.ports, self.count)
             self.poe.ports = "" if len(numbers) == self.count else power.ports_text(numbers)
+        return self
+
+    @model_validator(mode="after")
+    def check_flow(self) -> Self:
+        if self.flow and self.kind != POWER:
+            raise ValueError("Eingang und Ausgang gibt es nur an Stromanschlüssen.")
         return self
 
     def poe_at(self, number: int) -> tuple[str, str]:
@@ -87,7 +96,7 @@ def kind_text(kind: str) -> str:
 
 
 def summary(groups: list[tuple[str, str, int, str]]) -> str:
-    """„48-mal Kupfer (RJ45), 4-mal LWL (SFP)“ aus (Art, Bezeichnung, Anzahl, PoE in Worten)."""
+    """„48-mal Kupfer (RJ45), 4-mal LWL (SFP)“ aus (Art, Bezeichnung, Anzahl, Zusatz)."""
     return ", ".join(
         f"{count}-mal {kind_text(kind)}"
         f"{f' ({prefix})' if prefix else ''}{f' [{text}]' if text else ''}"
@@ -101,6 +110,7 @@ def model_summary(items: list[dict[str, Any]]) -> str:
     for item in items:
         group = PortGroupIn(**item)
         text = power.summary([(n, *group.poe_at(n)) for n in range(1, group.count + 1)])
+        text = text or FLOWS.get(group.flow or "", "")
         out.append((group.kind, group.prefix, group.count, text))
     return summary(out)
 
@@ -134,6 +144,7 @@ class PortGroupOut(BaseModel):
     prefix: str
     side: str
     rows: int
+    flow: str = ""
     ports: list[PortOut]
 
 
@@ -164,6 +175,7 @@ def groups_of(db: Session, device_id: int) -> list[PortGroupOut]:
             prefix=group.prefix,
             side=group.side,
             rows=group.rows,
+            flow=group.flow,
             ports=[
                 PortOut(
                     id=port.id,
@@ -187,7 +199,8 @@ def text_of(db: Session, device_id: int) -> str:
                 group.kind,
                 group.prefix,
                 len(group.ports),
-                power.summary([(port.number, port.poe, port.poe_standard) for port in group.ports]),
+                power.summary([(port.number, port.poe, port.poe_standard) for port in group.ports])
+                or FLOWS.get(group.flow, ""),
             )
             for group in groups_of(db, device_id)
         ]
@@ -280,6 +293,10 @@ def set_groups(
         group.prefix = item.prefix
         group.side = item.side
         group.rows = item.rows
+        if item.flow is not None:
+            group.flow = item.flow
+        elif item.kind != POWER:
+            group.flow = ""
         db.flush()
         ports = {port.number: port for port in ports_of.get(group.id, [])}
         for number, port in ports.items():

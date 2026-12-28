@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.383.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Stromweg bis zur USV:** Der Weg eines Stromanschlusses führt jetzt durch Steckdosenleisten hindurch bis zur USV (`WayOut.supply`, `racks/supply.py`), auch hervorgehoben in „Kabel“ und „3D“. Dafür haben Stromanschlüsse die Angabe „Stromrichtung“ (`rack_port_groups.flow`, Migration 0190), auch in Import, Export, Modellen und aus NetBox.
+- **Stromversorgung am Gerät:** Neuer Abschnitt auf der Seite eines Geräts (`GET /api/racks/geraete/{id}/strom`): an USV und Leiste die Geräte, die an ihr hängen, am Verbraucher seine USVs mit Hinweis, wenn es nur eine ist.
+
 ## [0.382.0] – 2026-12-28
 
 ### Hinzugefügt

@@ -17,7 +17,8 @@ import { portTitle } from "./parts";
 import { POE_WAY_OUT } from "./poe";
 import { RunPage } from "./RunPage";
 import { nextName, RunsPage } from "./RunsPage";
-import { byRoom, WayPanel } from "./WayPanel";
+import { WayPanel } from "./WayPanel";
+import { byRoom } from "./WayStations";
 
 const room: TechRoom = {
   id: 5,
@@ -72,6 +73,7 @@ const way: Way = {
   can_connect: true,
   cut: false,
   poe_hint: "",
+  supply: null,
 };
 const free: FreePorts = {
   kind_text: "LWL",
@@ -118,6 +120,7 @@ const group = (ids: number[], used: number[] = [], kind = "LWL"): PortGroup => (
   prefix: "",
   side: "vorn",
   rows: 1,
+  flow: "",
   ports: ids.map((id, index) => ({
     id,
     number: index + 1,
@@ -261,6 +264,7 @@ describe("Weg eines Anschlusses", () => {
       "GET /api/racks/anschluesse/1": {
         ...way,
         poe_hint: hint,
+        supply: null,
         stops: [stop(1, "SW-1", { poe: "liefert", poe_standard: "af" }), ...stops.slice(1)],
       },
       "GET /api/racks/anschluesse/3/freie": free,

@@ -751,6 +751,22 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.383.0: Stromweg bis zur USV)
+
+Neu: `GET /api/racks/geraete/{id}/strom` (`racks/cables.py`, Berechnung in `racks/supply.py`), Weg bis zur USV in der Antwort des Kabelwegs, Stromrichtung je Anschlussgruppe (`rack_port_groups.flow`), Spalte „Stromrichtung“ in Import und Export. Es gelten die Rechte der Rackansicht, keine Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0190_strom_richtung.py`, dazu die Versionsangaben in den Paketdateien. Geprüft gegen die laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P505 | Fehlte die Stromrichtung weiter hinten, fehlten Geräte in der Liste an der USV ohne Hinweis (V2.3). | mittel | ✅ vor dem Merge behoben: Die Seite nennt die Geräte, bei denen Angaben fehlen; `test_racks_supply.py` |
+| P506 | Eine Leiste mit zwei Eingängen galt als doppelte Versorgung, obwohl alle Geräte daran an derselben Leiste hängen (V2.3). | mittel | ✅ vor dem Merge behoben: eigene Einstufung mit Hinweis |
+| P507 | Ein Import mit widersprüchlicher Stromrichtung änderte ohne Hinweis die ganze Gruppe (V2.2). | mittel | ✅ vor dem Merge behoben: Die Vorschau meldet den Widerspruch als Fehler |
+| P508 | Der Aufwand stieg bei sehr vielen Geräten in einem Raum überproportional (V2.4). | niedrig | ✅ vor dem Merge behoben: ein Durchlauf ab der USV; `test_a_full_room_is_fast` |
+| P509 | Ungenaue Texte bei USV hinter USV, fehlender Angabe und Kabeln im Kreis (nur Anzeige). | niedrig | ✅ vor dem Merge behoben |
+
+**Bewusst so:** Die Anzeige ist nur so vollständig wie die eingetragenen Kabel, das steht auch auf der Seite. Hinter einer weiteren USV endet der Weg.
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich, ohne Anmeldung, unbekannte und ungültige Angaben, gleichzeitige Änderungen, Kreise in der Verkabelung, Migration auf und ab. **Nicht geprüft:** fremder Origin (kein neuer schreibender Endpunkt), sehr große Nummern in der Adresse.
+
 ## Nachprüfung vom 28.12.2026 (0.381.0: Senkrechte Steckdosenleisten)
 
 Neu: seitlicher Platz für Steckdosenleisten (`rack_devices.edge`), Liste `upright` in der Rackansicht, Spalte „Seitlich“ in Import und Export. Keine neuen Endpunkte und Rechte, keine Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0189_leisten_seitlich.py`, dazu die Versionsangaben in den Paketdateien. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.

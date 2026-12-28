@@ -3796,7 +3796,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Strom trägst du genauso ein: Ausgang der USV zum Eingang der Steckdosenleiste, Steckdose zum Netzteil. Der Weg endet jeweils an der Steckdosenleiste. Woher sie ihren Strom hat, siehst du an ihrem Eingang.",
+                text: "Strom trägst du genauso ein: Ausgang der USV zum Eingang der Steckdosenleiste, Steckdose zum Netzteil. Mehr dazu steht unter „Stromweg bis zur USV“.",
               },
               {
                 kind: "text",
@@ -3830,6 +3830,38 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/bestand/racks/strecken", label: "Zu den Strecken" }],
+          },
+          {
+            id: "rack-strom",
+            title: "Stromweg bis zur USV",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "Klickst du auf den Stromanschluss eines Servers, zeigt die Werkbank den ganzen Weg: vom Netzteil zur Steckdosenleiste und weiter bis zur USV. Unter „Kabel“ und „3D“ leuchten alle Kabel dieses Wegs.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Trag die Stromkabel ein: Netzteil zur Steckdose, Eingang der Leiste zum Ausgang der USV.",
+                  "Öffne die Steckdosenleiste, wähl „Anschlüsse ändern“ und stell bei „Stromrichtung“ ein, welcher Anschluss der Eingang ist. Am besten machst du das gleich am Modell, dann bringt jedes neue Gerät es mit.",
+                  "Bei Servern, Switches und anderen Geräten musst du nichts einstellen, dort zählt jeder Stromanschluss als Eingang.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Auf der Seite einer USV steht unter „Stromversorgung“, welche Geräte an ihr hängen, auch über Leisten. „nur an dieser USV“ heißt: Schaltest du sie ab, hat das Gerät keinen Strom. Diese Geräte stehen oben, danach alle, bei denen es unklar ist.",
+                  "Auf der Seite eines Servers siehst du, an welchen USVs er hängt. Hängt er nur an einer, steht dort ein Hinweis, auch wenn beide Netzteile stecken.",
+                  "Hat eine Leiste zwei Eingänge an zwei USVs, versorgt oft jeder Eingang nur einen Teil der Dosen. Welche das sind, weiß die Werkbank nicht. Ein Gerät mit nur einem Netzteil daran gilt darum als unklar, nicht als doppelt versorgt.",
+                  "Endet der Weg vorher, steht dabei, was fehlt: ein Kabel am Eingang oder die Angabe, was der Eingang ist. Geraten wird nichts.",
+                  "Hängt eine USV an einer anderen USV, endet der Weg an der ersten.",
+                  "Geräte aus NetBox bringen Eingang und Ausgang mit. Bei schon geholten Leisten holst du sie noch einmal und übernimmst die Änderung an den Anschlüssen.",
+                  "Verlass dich nur so weit darauf, wie die Kabel eingetragen sind: Fehlt ein Kabel, fehlt auch das Gerät in der Liste.",
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
           },
           {
             id: "rack-modelle",

@@ -261,8 +261,12 @@ export interface PortGroup {
   prefix: string;
   side: Side;
   rows: number;
+  flow: Flow;
   ports: Port[];
 }
+
+/** Eingang oder Ausgang bei Strom; leer: nicht angegeben */
+export type Flow = "" | "eingang" | "ausgang";
 
 export type Poe = "" | "liefert" | "braucht";
 export type PoeStandard = "" | "af" | "at" | "bt";
@@ -325,6 +329,48 @@ export interface Way {
   cut: boolean;
   /** PoE passt an den Enden nicht zusammen; leer: alles in Ordnung */
   poe_hint: string;
+  /** Nur bei einem Stromanschluss, an dem ein Kabel steckt */
+  supply: Supply | null;
+}
+
+/** Vom Verbraucher zur Quelle; ohne `via` geht es im selben Gerät weiter */
+export interface SupplyRoute {
+  stops: WayStop[];
+  end: "usv" | "offen" | "unklar" | "kreis" | "mehr";
+}
+
+export interface Supply {
+  /** leer: Die Richtung des Kabels ist offen */
+  routes: SupplyRoute[];
+  cut: boolean;
+}
+
+/** Was ohne eine USV wäre; wie der Server (supply.py), leer: keine USV bekannt */
+export type PowerSafety = "" | "nur" | "geteilt" | "offen" | "sicher";
+
+/** Strom eines Geräts, soweit Kabel eingetragen sind */
+export interface Power {
+  ups: string[];
+  /** der ungünstigste Fall über alle seine USVs */
+  safety: PowerSafety;
+  fed: boolean;
+  free_inputs: number;
+  /** Leisten und USVs auf dem Weg, bei denen die Stromrichtung fehlt */
+  unclear: { id: number; name: string }[];
+  loads: {
+    id: number;
+    name: string;
+    kind_text: string;
+    place: string;
+    /** Leisten, an denen es steckt */
+    via: string[];
+    /** alle USVs, an denen es hängt */
+    ups: string[];
+    safety: PowerSafety;
+    /** selbst eine USV, hat eine Batterie */
+    is_ups: boolean;
+    free_inputs: number;
+  }[];
 }
 
 export interface FreePorts {
@@ -465,6 +511,8 @@ export interface PortGroupInput {
   rows: number;
   /** null: keins, bei vorhandenen Gruppen bleibt es, wie es ist. `ports` leer: alle */
   poe: { role: Poe; standard: PoeStandard; ports: string } | null;
+  /** Eingang oder Ausgang bei Strom; null: keine Angabe */
+  flow: Flow | null;
 }
 
 export interface RackModel {
@@ -672,6 +720,7 @@ const DEVICES = `${BASE}/geraete`;
 export const fetchDevices = () => getJson<DevicesData>(DEVICES);
 export const fetchDevice = (id: number) => getJson<DeviceDetail>(`${DEVICES}/${id}`);
 export const fetchDeviceHistory = (id: number) => getJson<NetHistory[]>(`${DEVICES}/${id}/verlauf`);
+export const fetchPower = (id: number) => getJson<Power>(`${DEVICES}/${id}/strom`);
 export const createDevice = (input: DeviceCreate): Saved => postJson(DEVICES, input);
 export const updateDevice = (id: number, input: DeviceInput): Saved =>
   putJson(`${DEVICES}/${id}`, input);
