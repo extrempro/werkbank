@@ -33,7 +33,7 @@ from werkbank.modules.monitoring.zabbix.client import (
 )
 from werkbank.modules.monitoring.zabbix.collector import run_vlans
 from werkbank.modules.monitoring.zabbix.models import ZbxHost, ZbxStatus
-from werkbank.modules.racks import vlan_sync
+from werkbank.modules.racks import vlan_check_api, vlan_sync
 from werkbank.modules.racks.models import RackDevice
 from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports
 from werkbank.modules.racks.vlan_models import (
@@ -452,7 +452,7 @@ def test_all_vlans(net: World) -> None:
 
 
 @pytest.mark.db
-def test_many_at_once(net: World) -> None:
+def test_many_at_once(net: World, monkeypatch: pytest.MonkeyPatch) -> None:
     device, ports = linked(net)
     _set(net, device, ports[:1], untagged=_vlan(net, 20))
     _vlan(net, 30)
@@ -473,7 +473,12 @@ def test_many_at_once(net: World) -> None:
     assert net.send("post", f"{CHECK}/bulk/preview", old)["affected"] == 0
     net.send("post", f"{CHECK}/bulk/preview", {**body, "values": ["x"]}, 422)
     net.send("post", f"{CHECK}/bulk/preview", {**body, "action": "lassen"}, 422)
+    monkeypatch.setattr(vlan_check_api, "LINES_MAX", 1)
     done = net.send("post", f"{CHECK}/bulk/apply", body)
+    # Im Audit-Log steht jeder Anschluss, auf mehrere Einträge verteilt
+    entries = [row.details or {} for row in _log(net, "rack_vlans.uebernommen")[-2:]]
+    assert [row["teil"] for row in entries] == ["1 von 2", "2 von 2"]
+    assert all(row["anzahl"] == 2 and len(row["anschluesse"]) == 1 for row in entries)
     assert (done["affected"], done["skipped"]) == (2, 2)
     assert [row["port"] for row in check(net)["deviations"]] == ["3"]
     lines = sheet_rows(net.send("post", f"{CHECK}/export", {"ids": None}))

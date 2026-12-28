@@ -128,6 +128,15 @@ class SwitchState:
         return [port for port in self.ports if port.differs]
 
 
+@dataclass(frozen=True)
+class Looked:
+    """Nummern an einem Standort nachgeschlagen: Einträge, unbekannte und mehrdeutige Nummern"""
+
+    ids: set[int]
+    missing: list[int]
+    unclear: list[int]
+
+
 class Vlans:
     """Die VLAN-Liste: Nummer am Standort → Eintrag"""
 
@@ -136,10 +145,27 @@ class Vlans:
         self._numbers: dict[int, list[NetVlan]] = defaultdict(list)
         for row in self.rows.values():
             self._numbers[row.number].append(row)
+        self._looked: dict[tuple[frozenset[int], int | None], Looked] = {}
 
     def at(self, number: int, site_id: int | None) -> list[NetVlan]:
         """Mehr als eins nur bei einem Switch ohne Standort"""
         return [row for row in self._numbers[number] if same_place(row.site_id, site_id)]
+
+    def look_up(self, numbers: frozenset[int], site_id: int | None) -> Looked:
+        """Gemerkt: Dieselbe Liste steht oft an vielen Anschlüssen"""
+        key = numbers, site_id
+        if key not in self._looked:
+            out = Looked(set(), [], [])
+            for number in sorted(numbers):
+                rows = self.at(number, site_id)
+                if len(rows) == 1:
+                    out.ids.add(rows[0].id)
+                elif rows:
+                    out.unclear.append(number)
+                elif number != DEFAULT_VLAN:
+                    out.missing.append(number)
+            self._looked[key] = out
+        return self._looked[key]
 
 
 def _same(entered: Side, found: Side, on_switch: frozenset[int]) -> bool:
@@ -351,21 +377,10 @@ class Taken:
 def taken(port: PortState, state: SwitchState, vlans: Vlans) -> Taken:
     data = (state.reading.data or {}) if state.reading is not None else {}
     on_switch = frozenset(vlan[0] for vlan in data.get("vlans") or [])
-    out = Taken(PortVlans(everything=covers(port.entered, port.found, on_switch)), [], [])
-
-    def lookup(number: int) -> int | None:
-        rows = vlans.at(number, state.site_id)
-        if len(rows) == 1:
-            return rows[0].id
-        if number != DEFAULT_VLAN or rows:
-            (out.unclear if rows else out.missing).append(number)
-        return None
-
-    if port.found.untagged is not None:
-        out.wanted.untagged = lookup(port.found.untagged)
-    if not out.wanted.everything:
-        for number in sorted(port.found.tagged):
-            vlan_id = lookup(number)
-            if vlan_id is not None:
-                out.wanted.tagged.add(vlan_id)
-    return out
+    wanted = PortVlans(everything=covers(port.entered, port.found, on_switch))
+    untagged = frozenset() if port.found.untagged is None else frozenset({port.found.untagged})
+    own = vlans.look_up(untagged, state.site_id)
+    wanted.untagged = next(iter(own.ids), None)
+    rest = vlans.look_up(frozenset() if wanted.everything else port.found.tagged, state.site_id)
+    wanted.tagged = set(rest.ids)
+    return Taken(wanted, own.missing + rest.missing, own.unclear + rest.unclear)

@@ -118,22 +118,27 @@ def _candidates(name: str) -> list[str]:
     return out
 
 
-def _find(name: str, ports: list[OwnPort]) -> int | None:
-    names: dict[str, set[int]] = defaultdict(set)
-    numbers: dict[str, set[int]] = defaultdict(set)
-    for port in ports:
-        names[norm(f"{port.prefix}{port.number}")].add(port.id)
-        if port.label:
-            names[norm(port.label)].add(port.id)
-        numbers[str(port.number)].add(port.id)
-    candidates = _candidates(name)
-    for candidate in candidates:
-        if found := names.get(candidate):
-            return next(iter(found)) if len(found) == 1 else None
-    if not candidates[-1].isdecimal():
-        return None
-    found = numbers.get(candidates[-1].lstrip("0"), set())
-    return next(iter(found)) if len(found) == 1 else None
+class _Index:
+    """Die Anschlüsse eines Geräts nach Bezeichnung und nach Nummer allein"""
+
+    def __init__(self, ports: list[OwnPort]) -> None:
+        self.names: dict[str, set[int]] = defaultdict(set)
+        self.numbers: dict[str, set[int]] = defaultdict(set)
+        for port in ports:
+            self.names[norm(f"{port.prefix}{port.number}")].add(port.id)
+            if port.label:
+                self.names[norm(port.label)].add(port.id)
+            self.numbers[str(port.number)].add(port.id)
+
+    def find(self, name: str) -> int | None:
+        candidates = _candidates(name)
+        for candidate in candidates:
+            if found := self.names.get(candidate):
+                return next(iter(found)) if len(found) == 1 else None
+        if not candidates[-1].isdecimal():
+            return None
+        found = self.numbers.get(candidates[-1].lstrip("0"), set())
+        return next(iter(found)) if len(found) == 1 else None
 
 
 def match_ports(
@@ -152,6 +157,9 @@ def match_ports(
     wanted: dict[int, list[ReadPort]] = defaultdict(list)
     fixed = {port_id for name, port_id in by_hand.items() if port_id in known}
     names = Counter(read.name for read in reads)
+    index = {device_id: _Index(rows) for device_id, rows in ports.items()}
+    # Meldet die Quelle mehrere Mitglieder, ist das hier kein einzelner Switch
+    single = next(iter(ports), None) if members_of(reads) <= 1 else None
     for read in reads:
         if names[read.name] > 1:
             # Zweimal derselbe Name: Welcher Stand gilt, ist offen
@@ -168,9 +176,8 @@ def match_ports(
                 number = next(iter(members))
             device_id = members.get(number) if number is not None else None
         else:
-            # Meldet die Quelle mehrere Mitglieder, ist das hier kein einzelner Switch
-            device_id = next(iter(ports), None) if members_of(reads) <= 1 else None
-        found = _find(read.name, ports[device_id]) if device_id is not None else None
+            device_id = single
+        found = index[device_id].find(read.name) if device_id in index else None
         if found is None or found in fixed:
             out.loose.append(read)
         else:
