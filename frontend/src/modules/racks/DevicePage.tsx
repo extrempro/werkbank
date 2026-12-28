@@ -40,6 +40,7 @@ import { SIDE_NAMES } from "./ModelPhotos";
 import { Hints, roomLabel, roomPlace } from "./parts";
 import { PortVlansForm, PortVlanTable, VlanHighlight } from "./PortVlans";
 import { carries, portSpan, tileText, tileWords, vlanPorts, vlanWords } from "./portVlans";
+import { DeviceVlanSource } from "./VlanSource";
 import { RoleTag } from "./RoleTag";
 import { WayPanel } from "./WayPanel";
 import { heText } from "./layout";
@@ -498,6 +499,16 @@ export function DevicePage({ id }: { id: number }) {
         />
       )}
       <PortVlanTable detail={detail} onEdit={editVlans} />
+      {detail.has_vlans && (
+        <DeviceVlanSource
+          detail={detail}
+          round={round}
+          selected={selected}
+          onOpen={open}
+          onClose={close}
+          onSaved={(text) => saved(text)()}
+        />
+      )}
       <DevicePower detail={detail} round={round} onPorts={() => open("anschluesse")} />
       {detail.can_see_addresses && (detail.has_addresses || detail.addresses.length > 0) && (
         <DeviceAddresses

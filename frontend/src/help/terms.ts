@@ -593,6 +593,16 @@ export const HELP = {
     text: "Untagged ist das eine VLAN, in dem Geräte ohne eigene Einstellung landen. Tagged VLANs gibt der Anschluss mit ihrer Nummer gekennzeichnet weiter, meist zu anderen Switches.",
     topic: ["it-bestand", "vlans"],
   },
+  "racks.vlan-abgleich": {
+    term: "Eingetragen und gelesen",
+    text: "Eingetragen ist, was in der Werkbank steht, gelesen, was der Switch meldet. Übernommen wird nur, was du auswählst; am Switch ändert die Werkbank nie etwas.",
+    topic: ["it-bestand", "vlan-abgleich"],
+  },
+  "racks.vlan-quelle": {
+    term: "VLANs lesen aus",
+    text: "Der Zabbix-Host oder FortiSwitch, der die VLANs dieses Switches meldet. Bei gleicher Seriennummer verknüpft ihn die Werkbank selbst, sonst wählst du.",
+    topic: ["it-bestand", "vlan-abgleich"],
+  },
   "racks.ap-platz": {
     term: "Platz eines Access Points",
     text: "Die Stelle, an der ein Access Point hängt, mit Name, Bereich und Anschluss. Der Platz bleibt, auch wenn das Gerät dort getauscht wird.",
@@ -1535,6 +1545,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
     ["it-bestand", "netze-gliedern"],
   ],
   "/bestand/netz/vlans": [["it-bestand", "vlans"]],
+  "/bestand/netz/vlans/abgleich": [["it-bestand", "vlan-abgleich"]],
   "/bestand/netz/bereiche": [["it-bestand", "netz-bereiche"]],
   "/bestand/racks": [["it-bestand", "racks"]],
   "/bestand/racks/geraete": [

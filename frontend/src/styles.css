@@ -31398,6 +31398,28 @@ tr[data-art="uebergeordnet"] > th {
   border: 2px solid var(--farbe-akzent);
 }
 
+/* Angebote im VLAN-Abgleich: Text links, Knöpfe rechts, am Handy untereinander */
+.vlan-offers {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vlan-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2) var(--abstand-4);
+  padding: var(--abstand-3) var(--abstand-4);
+}
+
+.vlan-offer :is(p, .actions) {
+  margin: 0;
+}
+
 .stack-list {
   display: grid;
   margin: var(--abstand-3) 0 0;

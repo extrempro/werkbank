@@ -378,6 +378,7 @@ LABELS = {
     "hits": "Trefferzähler",
     "ha_peers": "HA-Mitglieder",
     "access_points": "Access Points",
+    "switches": "Verwaltete Switches",
 }
 
 
@@ -435,6 +436,93 @@ def access_points(client: FortiGateClient) -> list[dict[str, Any]] | None:
         raise FortiGateError(f"Mehr als {AP_LIMIT} Einträge, nicht übernommen.")
     shaped = [access_point(row) for row in rows if isinstance(row, dict)]
     return [item for item in shaped if item is not None]
+
+
+# Mehr verwaltet auch die größte FortiGate nicht
+SWITCH_LIMIT = 2_000
+SWITCH_PORTS_MAX = 1_000
+
+
+def switch_ports(item: dict[str, Any], numbers: dict[str, int]) -> list[dict[str, Any]]:
+    """Anschlüsse eines verwalteten Switches mit ihren VLANs (`numbers`: Interface → Nummer).
+
+    Mitglieder eines Bündels tragen dessen VLANs. `skip` nennt den Grund, wenn sich ein Anschluss
+    nicht mit dem Eingetragenen vergleichen lässt."""
+    raw = item.get("ports")
+    rows = [row for row in raw if isinstance(row, dict)] if isinstance(raw, list) else []
+    trunks = {
+        member: row
+        for row in rows
+        if row.get("type") == "trunk"
+        for member in _names(row.get("members"), "member-name")
+    }
+    out = []
+    for row in rows[:SWITCH_PORTS_MAX]:
+        name = _ap_text(row.get("port-name"))
+        if not name or row.get("type") == "trunk":
+            continue
+        trunk = trunks.get(name)
+        source = trunk or row
+        native = _text(source.get("vlan"))
+        tagged = _names(source.get("allowed-vlans"), "vlan-name")
+        skip = ""
+        if _is_uplink(row) or _is_uplink(source):
+            skip = "Verbindung zur FortiGate oder zu einem anderen Switch"
+        elif source.get("access-mode") in ("dynamic", "nac"):
+            skip = "Das VLAN vergibt die FortiGate je nach Gerät"
+        elif _names(source.get("untagged-vlans"), "vlan-name"):
+            skip = "Gibt mehrere VLANs ohne Kennzeichnung weiter"
+        elif any(vlan not in numbers for vlan in [*([native] if native else []), *tagged]):
+            skip = "Die Nummer eines VLANs ist nicht lesbar"
+        out.append(
+            {
+                "port": name,
+                "untagged": numbers.get(native),
+                "tagged": sorted({numbers[vlan] for vlan in tagged if vlan in numbers}),
+                "all": source.get("allowed-vlans-all") == "enable",
+                "lag": _ap_text(trunk.get("port-name")) if trunk else "",
+                "skip": skip,
+            }
+        )
+    return out
+
+
+def _is_uplink(row: dict[str, Any]) -> bool:
+    return row.get("fortilink-port") in (1, "1", "enable") or bool(
+        _text(row.get("isl-local-trunk-name")) or _text(row.get("isl-peer-port-name"))
+    )
+
+
+def switches(
+    client: FortiGateClient, interfaces: list[dict[str, Any]]
+) -> list[dict[str, Any]] | None:
+    """Verwaltete Switches (FortiSwitch). None: Diese FortiGate verwaltet keine (HTTP 404)."""
+    try:
+        rows = client.cmdb("switch-controller/managed-switch")
+    except NotAvailableError:
+        return None
+    if len(rows) > SWITCH_LIMIT:
+        raise FortiGateError(f"Mehr als {SWITCH_LIMIT} Einträge, nicht übernommen.")
+    numbers = {row["name"]: row["vlan"] for row in interfaces if row.get("vlan")}
+    out = []
+    for row in rows:
+        # Bis FortiOS 7.x steht die Seriennummer teils nur in der Kennung
+        serial = _ap_text(row.get("sn")) or _ap_text(row.get("switch-id"))
+        if not _AP_SERIAL.fullmatch(serial):
+            continue
+        ports = switch_ports(row, numbers)
+        used = {number for port in ports for number in [port["untagged"], *port["tagged"]]}
+        out.append(
+            {
+                "serial": serial,
+                "name": _ap_text(row.get("name")) or _ap_text(row.get("switch-id")),
+                "ports": ports,
+                "vlans": [
+                    [number, name] for name, number in sorted(numbers.items()) if number in used
+                ],
+            }
+        )
+    return out
 
 
 def fetch(client: FortiGateClient) -> Fetched:
@@ -553,5 +641,10 @@ def fetch(client: FortiGateClient) -> Fetched:
     except FortiGateError as error:
         runtime["access_points"] = None
         notes.append(f"{LABELS['access_points']}: {error}")
+    try:
+        runtime["switches"] = switches(client, config.get("interfaces") or [])
+    except FortiGateError as error:
+        runtime["switches"] = None
+        notes.append(f"{LABELS['switches']}: {error}")
     runtime["notes"] = notes
     return Fetched(config=config, runtime=runtime, notes=notes)

@@ -1,0 +1,386 @@
+"""Vergleicht die eingetragenen VLANs der Switches mit den gelesenen (spec.md 8d).
+
+Gerechnet wird bei jeder Anzeige neu. Abweichungen gibt es nur bei einem vollständigen, höchstens
+einen Tag alten Stand. Ein Switch ohne jeden Eintrag hat keine Abweichungen, sondern ein Angebot:
+VLANs einzutragen ist freiwillig.
+"""
+
+import hashlib
+from collections import defaultdict
+from collections.abc import Collection
+from dataclasses import dataclass, field
+from datetime import datetime
+from functools import cached_property, lru_cache
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from werkbank.modules.network.models import NetVlan
+from werkbank.modules.network.vlans import same_place
+from werkbank.modules.racks.models import RackDevice, RackPort, RackPortGroup, RackStack
+from werkbank.modules.racks.poe import ports_text
+from werkbank.modules.racks.port_vlans import WITH_VLANS, PortVlans, sites_of, stored
+from werkbank.modules.racks.ports import port_name
+from werkbank.modules.racks.supply import POWER
+from werkbank.modules.racks.vlan_match import (
+    Matched,
+    OwnPort,
+    ReadPort,
+    match_ports,
+    members_of,
+    read_ports,
+)
+from werkbank.modules.racks.vlan_models import (
+    RackVlanDecision,
+    RackVlanPortLink,
+    RackVlanReading,
+    RackVlanSource,
+)
+from werkbank.modules.racks.vlan_readings import State, state_of
+
+# Ab Werk steht jeder Anschluss darin; dafür muss niemand etwas eintragen
+DEFAULT_VLAN = 1
+KEPT = "gelassen"
+SAID_MAX = 300
+
+
+@lru_cache(maxsize=256)
+def _ranges(numbers: frozenset[int]) -> str:
+    """Dieselbe Liste steht oft an Hunderten Anschlüssen"""
+    return ports_text(numbers)
+
+
+@dataclass(frozen=True)
+class Side:
+    """VLANs eines Anschlusses als Nummern"""
+
+    untagged: int | None = None
+    tagged: frozenset[int] = frozenset()
+    everything: bool = False
+
+    @property
+    def empty(self) -> bool:
+        return self.untagged is None and not self.tagged and not self.everything
+
+    def text(self) -> str:
+        """„untagged 20, tagged 30, 40-42“"""
+        parts = []
+        if self.untagged is not None:
+            parts.append(f"untagged {self.untagged}")
+        if self.everything:
+            parts.append("alle VLANs")
+        elif self.tagged:
+            parts.append(f"tagged {_ranges(self.tagged)}")
+        return ", ".join(parts) or "kein VLAN"
+
+
+@dataclass
+class PortState:
+    """Ein Anschluss, zu dem es etwas Gelesenes gibt"""
+
+    port: OwnPort
+    entered: Side
+    found: Side
+    read: ReadPort
+    differs: bool
+    # Bewusst so gelassen, und seitdem hat sich nichts geändert
+    kept: RackVlanDecision | None = None
+
+    @property
+    def name(self) -> str:
+        return port_name(self.port.prefix, self.port.number)
+
+    @cached_property
+    def value(self) -> str:
+        """Fingerabdruck: Ändert sich eine Seite, zählt die Abweichung als neu"""
+        text = f"{self.entered.text()}|{self.found.text()}"
+        return hashlib.sha256(text.encode()).hexdigest()
+
+
+@dataclass
+class SwitchState:
+    device: RackDevice
+    site_id: int | None
+    source: RackVlanSource | None = None
+    reading: RackVlanReading | None = None
+    state: State = "keine_daten"
+    ports: list[PortState] = field(default_factory=list)
+    # Gelesen, aber keinem Anschluss zugeordnet; bei einem Stack für alle Mitglieder gleich
+    loose: list[ReadPort] = field(default_factory=list)
+    # An mindestens einem Anschluss steht schon ein VLAN
+    entered: bool = False
+    own_ports: list[OwnPort] = field(default_factory=list)
+
+    @property
+    def usable(self) -> bool:
+        return self.reading is not None and self.state == "aktuell"
+
+    @property
+    def deviations(self) -> list[PortState]:
+        """Alle, auch die bewusst so gelassenen"""
+        return [port for port in self.ports if port.differs] if self.usable and self.entered else []
+
+    @property
+    def offer(self) -> list[PortState]:
+        """Was sich eintragen ließe, solange hier noch gar nichts steht"""
+        if not self.usable or self.entered:
+            return []
+        return [port for port in self.ports if port.differs]
+
+
+@dataclass(frozen=True)
+class Looked:
+    """Nummern an einem Standort nachgeschlagen: Einträge, unbekannte und mehrdeutige Nummern"""
+
+    ids: set[int]
+    missing: list[int]
+    unclear: list[int]
+
+
+class Vlans:
+    """Die VLAN-Liste: Nummer am Standort → Eintrag"""
+
+    def __init__(self, db: Session) -> None:
+        self.rows: dict[int, NetVlan] = {row.id: row for row in db.scalars(select(NetVlan))}
+        self._numbers: dict[int, list[NetVlan]] = defaultdict(list)
+        for row in self.rows.values():
+            self._numbers[row.number].append(row)
+        self._looked: dict[tuple[frozenset[int], int | None], Looked] = {}
+
+    def at(self, number: int, site_id: int | None) -> list[NetVlan]:
+        """Mehr als eins nur bei einem Switch ohne Standort"""
+        return [row for row in self._numbers[number] if same_place(row.site_id, site_id)]
+
+    def look_up(self, numbers: frozenset[int], site_id: int | None) -> Looked:
+        """Gemerkt: Dieselbe Liste steht oft an vielen Anschlüssen"""
+        key = numbers, site_id
+        if key not in self._looked:
+            out = Looked(set(), [], [])
+            for number in sorted(numbers):
+                rows = self.at(number, site_id)
+                if len(rows) == 1:
+                    out.ids.add(rows[0].id)
+                elif rows:
+                    out.unclear.append(number)
+                elif number != DEFAULT_VLAN:
+                    out.missing.append(number)
+            self._looked[key] = out
+        return self._looked[key]
+
+
+def _same(entered: Side, found: Side, on_switch: frozenset[int]) -> bool:
+    untagged = found.untagged
+    if entered.untagged is None and untagged == DEFAULT_VLAN:
+        untagged = None
+    if entered.untagged != untagged:
+        return False
+    if entered.everything != covers(entered, found, on_switch):
+        return False
+    # Auch tagged muss niemand das VLAN ab Werk eintragen
+    return entered.everything or entered.tagged in (found.tagged, found.tagged - {DEFAULT_VLAN})
+
+
+def covers(entered: Side, found: Side, on_switch: frozenset[int]) -> bool:
+    """Gibt der Anschluss alle VLANs weiter? Zabbix meldet das nur als Liste: Dann gilt ein
+    eingetragenes „alle“, wenn die Liste jedes VLAN des Switches enthält."""
+    if found.everything:
+        return True
+    needed = on_switch - {DEFAULT_VLAN}
+    return entered.everything and bool(needed) and needed <= found.tagged | {found.untagged}
+
+
+def _sources(
+    db: Session, devices: Collection[RackDevice]
+) -> dict[int, tuple[RackVlanSource, RackVlanReading | None]]:
+    """Gerät → Quelle; die eigene geht der des Stacks vor"""
+    stack_ids = {row.stack_id for row in devices if row.stack_id is not None}
+    rows = db.execute(
+        select(RackVlanSource, RackVlanReading)
+        .outerjoin(RackVlanReading, RackVlanReading.id == RackVlanSource.reading_id)
+        .where(
+            or_(
+                RackVlanSource.device_id.in_({row.id for row in devices}),
+                RackVlanSource.stack_id.in_(stack_ids),
+            )
+        )
+    ).all()
+    own: dict[int, tuple[RackVlanSource, RackVlanReading | None]] = {}
+    stacks: dict[int, tuple[RackVlanSource, RackVlanReading | None]] = {}
+    for source, reading in rows:
+        if source.device_id is not None:
+            own[source.device_id] = (source, reading)
+        elif source.stack_id is not None:
+            stacks[source.stack_id] = (source, reading)
+    out = {}
+    for device in devices:
+        pair = own.get(device.id) or stacks.get(device.stack_id or 0)
+        if pair is not None:
+            out[device.id] = pair
+    return out
+
+
+def _own_ports(db: Session, device_ids: Collection[int]) -> dict[int, list[OwnPort]]:
+    out: dict[int, list[OwnPort]] = defaultdict(list)
+    for port_id, device_id, prefix, number, label in db.execute(
+        select(
+            RackPort.id,
+            RackPortGroup.device_id,
+            RackPortGroup.prefix,
+            RackPort.number,
+            RackPort.label,
+        )
+        .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+        .where(RackPortGroup.device_id.in_(device_ids), RackPortGroup.kind != POWER)
+        .order_by(RackPortGroup.sort, RackPortGroup.id, RackPort.number)
+    ).all():
+        out[device_id].append(OwnPort(port_id, device_id, prefix, number, label))
+    return out
+
+
+def _side(item: PortVlans, vlans: Vlans) -> Side:
+    def number(vlan_id: int) -> int:
+        return vlans.rows[vlan_id].number
+
+    return Side(
+        number(item.untagged) if item.untagged in vlans.rows else None,
+        frozenset(number(vlan_id) for vlan_id in item.tagged if vlan_id in vlans.rows),
+        item.everything,
+    )
+
+
+def switch_states(
+    db: Session, vlans: Vlans, now: datetime, device_ids: Collection[int] | None = None
+) -> list[SwitchState]:
+    """Alle Switches mit ihrem Vergleich, nach Namen. `device_ids`: nur diese."""
+    query = select(RackDevice).where(RackDevice.kind == WITH_VLANS)
+    if device_ids is not None:
+        query = query.where(RackDevice.id.in_(device_ids))
+    switches = list(db.scalars(query.order_by(RackDevice.name)))
+    sources = _sources(db, switches)
+    sites = sites_of(db, [row.id for row in switches])
+    # Auch die übrigen Mitglieder eines Stacks: Zuordnen lässt er sich nur als Ganzes
+    stack_ids = {row.stack_id for row in switches if row.stack_id is not None}
+    mates = list(
+        db.scalars(
+            select(RackDevice).where(
+                RackDevice.stack_id.in_(stack_ids), RackDevice.kind == WITH_VLANS
+            )
+        )
+    )
+    shown = {row.id for row in switches} | {row.id for row in mates}
+    ports = _own_ports(db, shown)
+    entered = stored(db, {port.id for rows in ports.values() for port in rows})
+    by_hand: dict[int, dict[str, int]] = defaultdict(dict)
+    for link in db.scalars(select(RackVlanPortLink)):
+        by_hand[link.source_id][link.read_port] = link.port_id
+    kept = {
+        row.port_id: row
+        for row in db.scalars(select(RackVlanDecision).where(RackVlanDecision.active.is_(True)))
+    }
+    matched: dict[int, Matched] = {}
+    out = []
+    for device in switches:
+        state = SwitchState(device=device, site_id=sites.get(device.id))
+        state.own_ports = ports[device.id]
+        # Fehlt einer, hat ihn gerade jemand gelöscht
+        sides = {
+            port.id: _side(entered.get(port.id, PortVlans()), vlans) for port in state.own_ports
+        }
+        state.entered = any(not side.empty for side in sides.values())
+        out.append(state)
+        pair = sources.get(device.id)
+        if pair is None:
+            continue
+        state.source, state.reading = pair
+        if state.reading is None:
+            continue
+        state.state = state_of(state.reading, now)
+        source, data = state.source, state.reading.data or {}
+        if source.id not in matched:
+            reads = read_ports(data)
+            group = [row for row in mates if row.stack_id == source.stack_id]
+            if source.stack_id is None:
+                # Eigene Quelle: Nur wenn sie mehrere Mitglieder meldet, zählt die Nummer im Stack
+                group = [device]
+            members = {
+                row.stack_no: row.id
+                for row in group
+                if row.stack_no is not None
+                and (source.stack_id is not None or members_of(reads) > 1)
+            }
+            matched[source.id] = match_ports(
+                reads,
+                [port for row in group for port in ports[row.id]],
+                members,
+                by_hand[source.id],
+            )
+        found = matched[source.id]
+        state.loose = found.loose
+        on_switch = frozenset(vlan[0] for vlan in data.get("vlans") or [])
+        for port in state.own_ports:
+            read = found.pairs.get(port.id)
+            if read is None:
+                continue
+            side = Side(read.untagged, read.tagged, read.everything)
+            item = PortState(
+                port=port,
+                entered=sides[port.id],
+                found=side,
+                read=read,
+                differs=not read.skip and not _same(sides[port.id], side, on_switch),
+            )
+            decision = kept.get(port.id)
+            if item.differs and decision is not None and decision.value == item.value:
+                item.kept = decision
+            state.ports.append(item)
+    return out
+
+
+def read_vlans(db: Session) -> list[tuple[str, int, str]]:
+    """Gemeldete VLANs verknüpfter Switches: Switch oder Stack, Nummer, Name"""
+    return [
+        (device or stack or "", vlan[0], vlan[1] or "")
+        for data, device, stack in db.execute(
+            select(RackVlanReading.data, RackDevice.name, RackStack.name)
+            .join(RackVlanSource, RackVlanSource.reading_id == RackVlanReading.id)
+            .outerjoin(RackDevice, RackDevice.id == RackVlanSource.device_id)
+            .outerjoin(RackStack, RackStack.id == RackVlanSource.stack_id)
+            .order_by(func.lower(func.coalesce(RackDevice.name, RackStack.name)))
+        ).all()
+        for vlan in data.get("vlans") or []
+    ]
+
+
+# --- Übernehmen -------------------------------------------------------------------------------
+
+
+@dataclass
+class Taken:
+    """Was am Anschluss stünde, wenn man das Gelesene übernimmt"""
+
+    wanted: PortVlans
+    # Nummern, zu denen es hier noch kein VLAN gibt
+    missing: list[int]
+    # Nummern, zu denen es mehrere gibt (Switch ohne Standort)
+    unclear: list[int]
+
+    @property
+    def problem(self) -> str:
+        if self.missing:
+            return f"VLAN {ports_text(set(self.missing))} ist noch nicht angelegt"
+        if self.unclear:
+            numbers = ports_text(set(self.unclear))
+            return f"VLAN {numbers} gibt es an mehreren Standorten, der Switch hat keinen"
+        return ""
+
+
+def taken(port: PortState, state: SwitchState, vlans: Vlans) -> Taken:
+    data = (state.reading.data or {}) if state.reading is not None else {}
+    on_switch = frozenset(vlan[0] for vlan in data.get("vlans") or [])
+    wanted = PortVlans(everything=covers(port.entered, port.found, on_switch))
+    untagged = frozenset() if port.found.untagged is None else frozenset({port.found.untagged})
+    own = vlans.look_up(untagged, state.site_id)
+    wanted.untagged = next(iter(own.ids), None)
+    rest = vlans.look_up(frozenset() if wanted.everything else port.found.tagged, state.site_id)
+    wanted.tagged = set(rest.ids)
+    return Taken(wanted, own.missing + rest.missing, own.unclear + rest.unclear)

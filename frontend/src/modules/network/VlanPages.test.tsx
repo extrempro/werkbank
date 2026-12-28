@@ -115,7 +115,7 @@ describe("VLANs", () => {
 
   it("zeigt die Liste nach Nummer, wählbar ist nur, was man pflegt", async () => {
     serve({ "GET /api/netz/vlans": list });
-    render(<VlansPage />);
+    render(<VlansPage canCheck={false} />);
     await screen.findByRole("link", { name: "20 Clients" });
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual([
@@ -132,7 +132,7 @@ describe("VLANs", () => {
 
   it("zeigt je Standort auch, was überall gilt, und sucht im Netz", async () => {
     serve({ "GET /api/netz/vlans": list });
-    render(<VlansPage />);
+    render(<VlansPage canCheck={false} />);
     await screen.findByRole("link", { name: "20 Clients" });
     fireEvent.change(screen.getByRole("combobox", { name: "Standort" }), {
       target: { value: "8" },
@@ -148,7 +148,7 @@ describe("VLANs", () => {
   it("legt ein VLAN an und lässt das Fenster für das nächste offen", async () => {
     window.history.replaceState(null, "", "/?auswahl=neu");
     const calls = serve({ "GET /api/netz/vlans": list, "POST /api/netz/vlans": { id: 50 } });
-    render(<VlansPage />);
+    render(<VlansPage canCheck={false} />);
     const dialog = await screen.findByRole("dialog", { name: "VLAN anlegen" });
     const type = (name: RegExp, value: string) =>
       fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
@@ -182,7 +182,7 @@ describe("VLANs", () => {
       ],
       "POST /api/netz/vlans/firewall/apply": { count: 1 },
     });
-    render(<VlansPage />);
+    render(<VlansPage canCheck={false} />);
     // Überall gültig machen geht nicht: 20 steht schon an Standort A
     expect(await screen.findByText(/schon eingetragen: 10, 20\./)).toBeTruthy();
     const dialog = screen.getByRole("dialog");
@@ -211,7 +211,7 @@ describe("VLANs", () => {
         samples: [{ id: 42, title: "20 Clients B", before: "Standort B", after: "überall" }],
       },
     });
-    render(<VlansPage />);
+    render(<VlansPage canCheck={false} />);
     fireEvent.click(await screen.findByRole("checkbox", { name: /20 Clients B/ }));
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
     fireEvent.change(await screen.findByRole("combobox", { name: /Was ändern/ }), {

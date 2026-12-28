@@ -102,6 +102,8 @@ export const NETZ_CHECK_PATH = "/bestand/netz/abgleich";
 export const NETZ_IPS_PATH = "/bestand/netz/ips";
 export const NETZ_SUBNETS_PATH = "/bestand/netz/netze";
 export const NETZ_VLANS_PATH = "/bestand/netz/vlans";
+/** Teil der Seite „VLANs“, ohne eigenen Punkt im Menü */
+export const NETZ_VLANS_CHECK_PATH = "/bestand/netz/vlans/abgleich";
 export const NETZ_AREAS_PATH = "/bestand/netz/bereiche";
 export const RACKS_PATH = "/bestand/racks";
 export const RACK_ROOMS_PATH = "/bestand/racks/raum";

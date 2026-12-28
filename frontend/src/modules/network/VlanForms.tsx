@@ -20,12 +20,13 @@ import {
   type PlaceState,
 } from "./PlaceFields";
 import {
-  applyFirewallVlans,
+  applyFoundVlans,
   createVlan,
-  fetchFirewallVlans,
+  fetchFoundVlans,
   updateVlan,
   vlanOf,
-  type FirewallVlan,
+  type FoundVlan,
+  type VlanOrigin,
   type Vlan,
   type VlanChoice,
 } from "./vlansApi";
@@ -223,52 +224,83 @@ export function VlanForm({
   );
 }
 
-// --- Aus der Firewall -----------------------------------------------------------------------
+// --- Aus der Firewall oder von den Switches ---------------------------------------------------
+
+const ORIGINS: Record<
+  VlanOrigin,
+  { title: string; sub: string; action: string; failed: string; none: string; all: string }
+> = {
+  firewall: {
+    title: "VLANs aus der Firewall übernehmen",
+    sub: "Aus dem letzten FortiGate-Abruf, auch VLANs ohne eigenes Netz.",
+    action: "übernehmen",
+    failed: "Die VLANs der Firewall konnten nicht geladen werden.",
+    none: "Der letzte Abruf enthält kein VLAN.",
+    all: "Alle VLANs der Firewall sind hier schon eingetragen.",
+  },
+  switches: {
+    title: "VLANs der Switches anlegen",
+    sub: "Gelesen, aber noch nicht in der Liste. Gib ihnen Namen, dann lassen sich die Anschlüsse übernehmen.",
+    action: "anlegen",
+    failed: "Die gelesenen VLANs konnten nicht geladen werden.",
+    none: "Kein Switch meldet ein VLAN.",
+    all: "Alle gelesenen VLANs sind hier schon eingetragen.",
+  },
+};
 
 /** Gibt es die Nummer dort schon? Ohne Standort soll das VLAN überall gelten. */
-function taken(vlan: FirewallVlan, site: string): boolean {
+function taken(vlan: FoundVlan, site: string): boolean {
   return (
     vlan.everywhere || (site === "" ? vlan.sites.length > 0 : vlan.sites.includes(Number(site)))
   );
 }
 
-/** VLANs aus dem FortiGate-Abruf übernehmen: wohin, dann wählen und Namen prüfen. */
-export function FirewallVlans({
+/** Gefundene VLANs anlegen: wohin, dann wählen und Namen prüfen. */
+export function FoundVlans({
+  origin,
   options,
+  start = [],
+  site = null,
   onDone,
   onCancel,
 }: {
+  origin: VlanOrigin;
   options: PlaceOptions;
+  /** Nummern, die schon angehakt sind */
+  start?: number[];
+  /** Standort, der schon gewählt ist */
+  site?: number | null;
   onDone: (count: number) => void;
   onCancel: () => void;
 }) {
-  const [found, setFound] = useState<FirewallVlan[] | null>(null);
+  const [found, setFound] = useState<FoundVlan[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [picked, setPicked] = useState<number[]>([]);
+  const [picked, setPicked] = useState<number[]>(start);
   const [names, setNames] = useState<Record<number, string>>({});
-  const [place, setPlace] = useState(() => placeOf(null, options));
+  const [place, setPlace] = useState(() => ({
+    ...placeOf(null, options),
+    ...(site !== null && { site: String(site) }),
+  }));
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
-    fetchFirewallVlans().then(
+    fetchFoundVlans(origin).then(
       (rows) => active && setFound(rows),
-      (problem: unknown) =>
-        active &&
-        setFailed(errorText(problem, "Die VLANs der Firewall konnten nicht geladen werden.")),
+      (problem: unknown) => active && setFailed(errorText(problem, ORIGINS[origin].failed)),
     );
     return () => {
       active = false;
     };
-  }, []);
+  }, [origin]);
 
   const open = (found ?? []).filter((vlan) => !taken(vlan, place.site));
   const known = (found ?? []).filter((vlan) => taken(vlan, place.site));
   // Nach einem Wechsel des Standorts zählt nur, was dort noch fehlt
   const chosen = open.filter((vlan) => picked.includes(vlan.number));
-  const nameOf = (vlan: FirewallVlan) => names[vlan.number] ?? vlan.name;
+  const nameOf = (vlan: FoundVlan) => names[vlan.number] ?? vlan.name;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -288,7 +320,8 @@ export function FirewallVlans({
     }
     setBusy(true);
     setFailure(null);
-    applyFirewallVlans(
+    applyFoundVlans(
+      origin,
       chosen.map((vlan) => ({ number: vlan.number, name: nameOf(vlan).trim() })),
       placementOf(place),
     ).then(
@@ -305,8 +338,8 @@ export function FirewallVlans({
 
   return (
     <FormDialog
-      title="VLANs aus der Firewall übernehmen"
-      sub="Aus dem letzten FortiGate-Abruf, auch VLANs ohne eigenes Netz."
+      title={ORIGINS[origin].title}
+      sub={ORIGINS[origin].sub}
       wide
       dirty={chosen.length > 0}
       busy={busy}
@@ -319,7 +352,9 @@ export function FirewallVlans({
           className="button button-primary"
           disabled={chosen.length === 0 || busy}
         >
-          {chosen.length > 0 ? `${vlans(chosen.length)} übernehmen` : "Übernehmen"}
+          {[chosen.length > 0 && vlans(chosen.length), ORIGINS[origin].action]
+            .filter(Boolean)
+            .join(" ")}
         </button>
       }
     >
@@ -335,11 +370,7 @@ export function FirewallVlans({
         <h3 id="fw-vlans">VLANs</h3>
         {!found && !failed && <p role="status">Wird geladen …</p>}
         {found && open.length === 0 && (
-          <p className="small">
-            {found.length === 0
-              ? "Der letzte Abruf enthält kein VLAN."
-              : "Alle VLANs der Firewall sind hier schon eingetragen."}
-          </p>
+          <p className="small">{found.length === 0 ? ORIGINS[origin].none : ORIGINS[origin].all}</p>
         )}
         {open.length > 0 && (
           <>

@@ -41,6 +41,7 @@ from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRun, FgSnap
 from werkbank.modules.monitoring.fortigate.normalize import Fetched, digest, fetch
 from werkbank.modules.monitoring.fortigate.unused import unused
 from werkbank.modules.racks.access_point_sync import drop_orphans, sync_access_points
+from werkbank.modules.racks.vlan_readings import store_switches
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +157,7 @@ def collect_device(
     device_id = device.id
     # None: nicht gelesen, dann ist ihr Stand unbekannt
     access_points: list[dict[str, Any]] | None = None
+    switches: list[dict[str, Any]] | None = None
     try:
         if config is None:
             raise FortiGateError(
@@ -163,6 +165,8 @@ def collect_device(
                 "Bitte in der Verwaltung neu eintragen."
             )
         fetched = fetch(FortiGateClient(config, transport))
+        # Steht in eigenen Tabellen, nicht auch noch im Laufzeitstand
+        switches = fetched.runtime.pop("switches", None)
         previous = latest_snapshot(db, device.id)
         snapshot, changed = store(db, device, fetched, now)
         if changed and previous is not None and analyzer is not None:
@@ -200,6 +204,7 @@ def collect_device(
     db.add(run)
     db.commit()
     sync_access_points(db, device_id, access_points, now)
+    store_switches(db, device_id, switches, now)
     return run
 
 

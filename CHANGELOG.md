@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.394.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **VLAN-Abgleich** (IT-Bestand › Netz › VLANs): vergleicht eingetragene VLANs an Switches mit denen, die Zabbix (Item `werkbank.vlans`) oder eine FortiGate für ihre FortiSwitches meldet (`modules/racks/vlan_*.py`, Migration 0196). Übernehmen, „Bewusst so lassen“ mit Grund und wieder öffnen, einzeln und für mehrere, Excel-Export, Verlauf, Hinweis in der Glocke je Switch und Zahl in den Aufgaben.
+- **„VLANs lesen aus“ am Switch oder Stack:** bei gleicher Seriennummer automatisch, bei gleicher Adresse oder gleichem Namen als Vorschlag, sonst von Hand. Nicht erkannte Anschlüsse lassen sich einmal zuordnen.
+- **Gelesene VLANs anlegen,** die in der Liste noch fehlen.
+
+### Geändert
+
+- Die Rolle des Dienstkontos in Zabbix darf zusätzlich `item.get` erlauben, ohne dass die Werkbank warnt; nötig nur für den Abgleich.
+
 ## [0.393.0] – 2026-12-28
 
 ### Hinzugefügt

@@ -1525,7 +1525,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Lege in Zabbix unter Benutzer › Benutzerrollen eine neue Rolle an, Typ „Benutzer“.",
                   "Schalte in der Rolle unter „API“ den Zugriff ein. In Zabbix 8.0 ist er bei neuen Rollen aus.",
-                  "Wähle bei „API-Methoden“ die Allow-Liste und trage genau diese Methoden ein: problem.get, trigger.get, host.get, hostgroup.get, maintenance.get, event.get, role.get, token.get. Ab Zabbix 8.0 sperrt eine leere Allow-Liste jeden Zugriff. Keine Platzhalter wie „*“ und keine Ablehn-Liste.",
+                  "Wähle bei „API-Methoden“ die Allow-Liste und trage genau diese Methoden ein: problem.get, trigger.get, host.get, hostgroup.get, maintenance.get, event.get, role.get, token.get. Sollen Switches ihre VLANs melden (Netz › VLANs › Abgleich), dazu item.get. Ab Zabbix 8.0 sperrt eine leere Allow-Liste jeden Zugriff. Keine Platzhalter wie „*“ und keine Ablehn-Liste.",
                   "Lege eine Benutzergruppe an, die nur Leserechte auf die nötigen Hostgruppen hat, und darin ein Dienstkonto mit der neuen Rolle.",
                   "Erzeuge für das Dienstkonto ein API-Token mit Ablaufdatum, zum Beispiel zum Ende des Geschäftsjahrs.",
                   "Öffne in der Werkbank Verwaltung › Verbindungen › Zabbix (IT-Monitoring). Trage die https-Adresse von Zabbix und das Token ein; stammt das Zertifikat aus einer eigenen Zertifizierungsstelle, füge deren CA-Zertifikat im PEM-Format ein.",
@@ -3576,6 +3576,54 @@ export const AREAS: readonly Area[] = [
               { to: "/bestand/netz/vlans", label: "Zu den VLANs" },
               { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
               { to: "/bestand/netz/netze", label: "Zu den IP-Adressen" },
+            ],
+          },
+          {
+            id: "vlan-abgleich",
+            title: "VLANs mit den Switches abgleichen",
+            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN],
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter Netz › VLANs führt „Abgleich mit den Switches“ zu einem Vergleich: links, was eingetragen ist, rechts, was der Switch meldet. Von allein ändert sich nichts, weder in der Werkbank noch am Switch. Du brauchst dafür die Rechte „Netz“ und „Racks & Kabel“; entscheiden kannst du für Switches, die du pflegst.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Verknüpfen: Meldet eine Quelle dieselbe Seriennummer wie der Switch, geschieht das von selbst. Passt nur Adresse oder Name, steht unter „Switches“ ein Vorschlag, den du mit „Passt“ bestätigst. Sonst wählst du mit „Quelle wählen“ den Zabbix-Host oder FortiSwitch. Dafür brauchst du auch Zugriff auf Zabbix oder FortiGate.",
+                  "Steht am Switch noch kein einziges VLAN, bietet dir „Noch ohne VLANs“ an, alles Gelesene auf einmal zu übernehmen. Das zählt nicht als Abweichung.",
+                  "Eine Abweichung anklicken und wählen, was gelten soll: das Gelesene, das Eingetragene oder „Bewusst so lassen“ mit einem Grund. Für mehrere auf einmal hakst du sie an.",
+                  "Gibt es ein gelesenes VLAN noch nicht, legst du es mit „VLAN anlegen“ an und gibst ihm einen Namen. Danach geht es an derselben Stelle weiter.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Zabbix und FortiGate lesen die Switches alle paar Stunden aus. Wurde nur ein Teil gelesen oder ist der Stand älter als einen Tag, zeigt die Werkbank keine Abweichungen, sondern den Grund.",
+                  "Neue Abweichungen meldet dir die Glocke, je Switch zusammengefasst und jede nur einmal. Offene stehen auch in deinen Aufgaben. Beides nur für Switches, die du pflegst.",
+                  "„Bewusst so lassen“ gilt, bis sich das Eingetragene oder das Gelesene ändert. Du findest diese Fälle über den Filter und kannst sie wieder öffnen.",
+                  "Anschlüsse erkennt die Werkbank an Nummer und Beschriftung. Was nicht eindeutig ist, bleibt „nicht zugeordnet“. Auf der Seite des Switches ordnest du es unter „VLANs lesen aus“ einmal von Hand zu.",
+                  "Bei einem Stack gilt eine Quelle für alle Mitglieder. Die Nummer im Stack führt zum richtigen Switch, sie muss in der Werkbank stimmen.",
+                  "Soll ein Switch gar nicht verglichen werden, wähl als Quelle „Nichts lesen“.",
+                ],
+              },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Über Zabbix",
+                    "Der Host braucht eine Vorlage, die den Wert „werkbank.vlans“ füllt, und die Rolle des Dienstkontos muss item.get erlauben.",
+                  ],
+                  [
+                    "Über FortiGate",
+                    "Gilt für FortiSwitches, die eine FortiGate verwaltet. Der API-Benutzer braucht dasselbe Leserecht wie für Access Points.",
+                  ],
+                ],
+              },
+            ],
+            links: [
+              { to: "/bestand/netz/vlans/abgleich", label: "Zum VLAN-Abgleich" },
+              { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
             ],
           },
           {

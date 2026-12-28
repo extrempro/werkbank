@@ -38,6 +38,13 @@ NEEDED_METHODS: tuple[str, ...] = (
     "token.get",
 )
 
+# Nur für die VLANs der Switches (racks/vlan_readings.py); ohne sie geht alles andere weiter
+OPTIONAL_METHODS: tuple[str, ...] = ("item.get",)
+# Schlüssel des Items, in dem die Zusatzvorlagen die VLANs eines Switches ablegen
+VLAN_KEY = "werkbank.vlans"
+# Werte bis 65.000 Zeichen; so bleibt eine Antwort sicher unter MAX_RESPONSE_BYTES
+VLAN_CHUNK = 50
+
 
 class ZabbixError(Exception):
     """Zabbix ließ sich nicht lesen; die Meldung ist für Menschen gedacht."""
@@ -262,6 +269,18 @@ class RoleCheck:
     # "allow" oder "deny"
     mode: str
     methods: list[str]
+
+
+@dataclass(frozen=True)
+class VlanItem:
+    """Gelesene VLANs eines Hosts. Ist der Wert älter als ein Tag, nennt Zabbix ihn nicht mehr:
+    dann ist `value` leer und `clock` 0."""
+
+    hostid: str
+    value: str
+    clock: int
+    # Zabbix kann das Item gerade nicht abfragen („nicht unterstützt“)
+    broken: bool
 
 
 INTERFACE_TYPES = {"1": "agent", "2": "snmp", "3": "ipmi", "4": "jmx"}
@@ -539,6 +558,42 @@ class ZabbixClient:
             )
         return hosts
 
+    # ---------- VLANs der Switches ----------
+
+    def vlan_items(self) -> list[VlanItem]:
+        """Die Items mit den VLANs aller überwachten Switches samt letztem Wert"""
+        rows = self._list(
+            "item.get",
+            {
+                "filter": {"key_": VLAN_KEY},
+                "monitored": True,
+                "output": ["itemid", "hostid", "state"],
+            },
+        )
+        itemids = [_text(row.get("itemid"), 20) for row in rows]
+        values: dict[str, dict[str, Any]] = {}
+        for start in range(0, len(itemids), VLAN_CHUNK):
+            for row in self._list(
+                "item.get",
+                {
+                    "itemids": itemids[start : start + VLAN_CHUNK],
+                    "output": ["itemid", "lastvalue", "lastclock"],
+                },
+            ):
+                values[_text(row.get("itemid"), 20)] = row
+        out = []
+        for row, itemid in zip(rows, itemids, strict=True):
+            found = values.get(itemid, {})
+            out.append(
+                VlanItem(
+                    hostid=_text(row.get("hostid"), 20),
+                    value=str(found.get("lastvalue") or ""),
+                    clock=_int(found.get("lastclock")),
+                    broken=str(row.get("state")) == "1",
+                )
+            )
+        return out
+
     def hostgroups(self) -> list[tuple[str, str]]:
         rows = self._list("hostgroup.get", {"output": ["groupid", "name"], "with_hosts": True})
         return sorted(
@@ -669,7 +724,9 @@ def role_findings(check: RoleCheck) -> list[str]:
             "Die Rolle erlaubt Methoden mit Platzhalter („" + "“, „".join(wildcard[:5]) + "“)."
         )
     extra = [
-        method for method in check.methods if "*" not in method and method not in NEEDED_METHODS
+        method
+        for method in check.methods
+        if "*" not in method and method not in NEEDED_METHODS + OPTIONAL_METHODS
     ]
     writing = [
         method

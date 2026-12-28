@@ -1,0 +1,953 @@
+"""Abgleich der VLANs: eingetragen gegen gelesen, Entscheidungen und Verknüpfung der Switches.
+
+Lesen darf, wer „Racks & Kabel“ und „Netz“ lesen darf. Entscheiden darf, wer den Switch pflegt.
+Eine Quelle wählen verlangt zusätzlich, sie im IT-Monitoring sehen zu dürfen. Übernommen wird nur
+auf Wunsch, und nur in die Werkbank: Am Switch ändert sich nie etwas.
+"""
+
+from collections.abc import Collection, Iterable
+from datetime import datetime
+from typing import Annotated, Any, Literal, Self
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.orm import Session
+
+from werkbank.config import Settings
+from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk_jobs import register_bulk, run_bulk
+from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.people import oid_of, user_oids
+from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.core.xlsx import Cell, Sheet, download
+from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.areas import access_of as net_access
+from werkbank.modules.network.ips import lock_nets
+from werkbank.modules.network.responsible import Ref
+from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.vlans import vlan_text
+from werkbank.modules.racks.common import (
+    FOREIGN,
+    NETZ_ROLES,
+    RACK_ROLES,
+    DbId,
+    Reader,
+    audit,
+    conflict,
+    invalid,
+    lock_racks,
+    log,
+    maintainer,
+    rack_access,
+    request_ip,
+    room_refs,
+    touch,
+)
+from werkbank.modules.racks.models import Rack, RackDevice, RackPort, RackPortGroup, RackStack
+from werkbank.modules.racks.port_vlans import (
+    ONLY_SWITCH,
+    ROWS_MAX,
+    WITH_VLANS,
+    vlan_details,
+    write_vlans,
+)
+from werkbank.modules.racks.vlan_compare import (
+    KEPT,
+    SAID_MAX,
+    PortState,
+    Side,
+    SwitchState,
+    Vlans,
+    switch_states,
+    taken,
+)
+from werkbank.modules.racks.vlan_links import (
+    LINES_MAX,
+    Visible,
+    link_by_serial,
+    suggestions,
+    target_of,
+    visible_for,
+)
+from werkbank.modules.racks.vlan_match import member_of
+from werkbank.modules.racks.vlan_models import (
+    FORTIGATE,
+    RackVlanDecision,
+    RackVlanFinding,
+    RackVlanPortLink,
+    RackVlanReading,
+    RackVlanSource,
+)
+from werkbank.modules.racks.vlan_readings import State, hold_reading
+
+router = APIRouter(prefix="/api/racks/vlan-abgleich")
+LINK = "/bestand/netz/vlans/abgleich"
+# So viele VLANs stehen einzeln an einer Seite, der Rest als Zahl
+NAMED_MAX = 12
+HISTORY_MAX = 50
+BULK_WAIT_SECONDS = 30
+REASON_MAX = 500
+TAKEN = "uebernommen"
+REOPENED = "geoeffnet"
+CHANGED = "Der Stand hat sich inzwischen geändert. Bitte neu laden."
+SETTLED = "Hier stimmt schon alles überein."
+KIND_TEXT = {FORTIGATE: "FortiGate", "zabbix": "Zabbix"}
+
+
+def _with_nets(user: Reader) -> CurrentUser:
+    if not user.has_any_role(*NETZ_ROLES):
+        raise HTTPException(status_code=403, detail="Keine Berechtigung.")
+    return user
+
+
+BothReader = Annotated[CurrentUser, Depends(_with_nets)]
+
+
+# --- Ausgabe ----------------------------------------------------------------------------------
+
+
+class SideOut(BaseModel):
+    # „20 Arbeitsplätze“; leer: keins
+    untagged: str
+    tagged: list[str]
+    # Weitere, die nicht einzeln dastehen
+    more: int
+    everything: bool
+
+
+class KeptOut(BaseModel):
+    reason: str
+    by: str
+    by_oid: str | None
+    at: datetime
+
+
+class DeviationOut(BaseModel):
+    # Kennung des Anschlusses
+    id: int
+    device_id: int
+    device: str
+    port: str
+    entered: SideOut
+    found: SideOut
+    # Name des Anschlusses in der Quelle und sein Bündel
+    read_port: str
+    lag: str
+    # Fingerabdruck; kommt bei der Entscheidung zurück
+    value: str
+    since: datetime | None
+    # Warum sich das Gelesene gerade nicht übernehmen lässt; leer: geht
+    problem: str
+    missing: list[int]
+    kept: KeptOut | None
+    can_edit: bool
+
+
+class SourceOut(BaseModel):
+    id: int
+    # zabbix oder fortigate
+    kind: str
+    # Leer ohne das Recht im IT-Monitoring
+    name: str
+    auto: bool
+    # Gilt für den ganzen Stack
+    stack: bool
+    state: State
+    read_at: datetime | None
+    note: str
+
+
+class SuggestionOut(BaseModel):
+    reading_id: int
+    kind: str
+    name: str
+    reason: str
+
+
+class LoosePort(BaseModel):
+    name: str
+    text: str
+    # Was die Quelle dazu meldet, lässt sich verwenden
+    usable: bool
+
+
+class SwitchOut(BaseModel):
+    id: int
+    name: str
+    place: str
+    site: Ref | None
+    stack: Ref | None
+    source: SourceOut | None
+    # Eine Person will hier nichts lesen lassen
+    declined: bool
+    suggestion: SuggestionOut | None
+    # Gelesen, aber keinem Anschluss zugeordnet; bei einem Stack stehen sie an jedem Mitglied
+    loose: list[LoosePort]
+    # Von Hand zugeordnet: gelesener Name → Anschluss
+    by_hand: dict[str, int]
+    # Anschlüsse, deren VLANs sich eintragen ließen, solange hier noch nichts steht
+    offer: int
+    # Davon geht erst, wenn das VLAN angelegt ist
+    offer_blocked: int
+    missing: list[int]
+    # Offene Abweichungen
+    open: int
+    can_edit: bool
+    # Darf eine Quelle wählen, und es gibt etwas zu wählen
+    can_link: bool
+
+
+class CheckOut(BaseModel):
+    deviations: list[DeviationOut]
+    switches: list[SwitchOut]
+    # Es gibt überhaupt etwas Gelesenes
+    has_readings: bool
+    can_edit: bool
+    # Darf Quellen sehen und damit wählen
+    can_link: bool
+    # Darf VLANs anlegen
+    can_create: bool
+
+
+class Labels:
+    """VLANs als Text; ohne Eintrag am Standort steht nur die Nummer da"""
+
+    def __init__(self, vlans: Vlans) -> None:
+        self.vlans = vlans
+
+    def one(self, number: int, site_id: int | None) -> str:
+        rows = self.vlans.at(number, site_id)
+        return vlan_text(rows[0]) if len(rows) == 1 else str(number)
+
+    def side(self, side: Side, site_id: int | None) -> SideOut:
+        numbers = [] if side.everything else sorted(side.tagged)
+        return SideOut(
+            untagged=self.one(side.untagged, site_id) if side.untagged is not None else "",
+            tagged=[self.one(number, site_id) for number in numbers[:NAMED_MAX]],
+            more=max(len(numbers) - NAMED_MAX, 0),
+            everything=side.everything,
+        )
+
+
+def _deviations(
+    db: Session, states: Iterable[SwitchState], vlans: Vlans, access: NetAccess
+) -> list[DeviationOut]:
+    labels = Labels(vlans)
+    found = [(state, port) for state in states for port in state.deviations]
+    since = {row.port_id: row for row in db.scalars(select(RackVlanFinding))} if found else {}
+    oids = user_oids(db, [port.kept.by_id for _, port in found if port.kept is not None])
+    out = []
+    for state, port in found:
+        known, kept, take = since.get(port.port.id), port.kept, taken(port, state, vlans)
+        out.append(
+            DeviationOut(
+                id=port.port.id,
+                device_id=state.device.id,
+                device=state.device.name,
+                port=port.name,
+                entered=labels.side(port.entered, state.site_id),
+                found=labels.side(port.found, state.site_id),
+                read_port=port.read.name,
+                lag=port.read.lag,
+                value=port.value,
+                since=known.since if known is not None and known.value == port.value else None,
+                problem=take.problem,
+                missing=take.missing,
+                kept=KeptOut(
+                    reason=kept.reason, by=kept.by, by_oid=oid_of(oids, kept.by_id), at=kept.at
+                )
+                if kept is not None
+                else None,
+                can_edit=access.may_edit(state.device.area_id),
+            )
+        )
+    return out
+
+
+def _source_out(state: SwitchState, visible: Visible) -> SourceOut | None:
+    if state.reading is None or state.source is None:
+        return None
+    return SourceOut(
+        id=state.reading.id,
+        kind=state.reading.kind,
+        name=state.reading.name if visible.sees(state.reading) else "",
+        auto=state.source.auto,
+        stack=state.source.stack_id is not None,
+        state=state.state,
+        read_at=state.reading.read_at,
+        note=state.reading.note,
+    )
+
+
+def _switches(
+    db: Session,
+    user: CurrentUser,
+    states: list[SwitchState],
+    vlans: Vlans,
+    access: NetAccess,
+) -> list[SwitchOut]:
+    visible = visible_for(db, user)
+    free = suggestions(db, visible)
+    rooms, racks = room_refs(db), {row.id: row for row in db.scalars(select(Rack))}
+    stacks = {row.id: row.name for row in db.scalars(select(RackStack))}
+    mates: dict[int, list[RackDevice]] = {}
+    for device in db.scalars(select(RackDevice).where(RackDevice.stack_id.is_not(None))):
+        mates.setdefault(device.stack_id or 0, []).append(device)
+    by_hand: dict[int, dict[str, int]] = {}
+    for link in db.scalars(select(RackVlanPortLink)):
+        by_hand.setdefault(link.source_id, {})[link.read_port] = link.port_id
+    out = []
+    for state in states:
+        device = state.device
+        rack = racks.get(device.rack_id or 0)
+        room = rooms.get(rack.room_id) if rack is not None else None
+        hint = None
+        if state.source is None:
+            hint = free.match(mates.get(device.stack_id or 0) or [device])
+        takes = [taken(port, state, vlans) for port in state.offer]
+        out.append(
+            SwitchOut(
+                id=device.id,
+                name=device.name,
+                place=", ".join(
+                    filter(None, [room.name if room else "", rack.name if rack else ""])
+                ),
+                site=Ref(id=room.site_id, name=room.site) if room else None,
+                stack=Ref(id=device.stack_id, name=stacks[device.stack_id])
+                if device.stack_id is not None and device.stack_id in stacks
+                else None,
+                source=_source_out(state, visible),
+                declined=state.source is not None and state.reading is None,
+                suggestion=SuggestionOut(
+                    reading_id=hint[0].id, kind=hint[0].kind, name=hint[0].name, reason=hint[1]
+                )
+                if hint
+                else None,
+                loose=[
+                    LoosePort(
+                        name=read.name,
+                        usable=not read.skip,
+                        text=read.skip or Side(read.untagged, read.tagged, read.everything).text(),
+                    )
+                    for read in state.loose
+                ],
+                by_hand=by_hand.get(state.source.id, {}) if state.source is not None else {},
+                offer=len(takes),
+                offer_blocked=sum(bool(take.problem) for take in takes),
+                missing=sorted({number for take in takes for number in take.missing}),
+                open=sum(port.kept is None for port in state.deviations),
+                can_edit=access.may_edit(device.area_id),
+                can_link=access.may_edit(device.area_id)
+                and visible.any
+                and (bool(free.free) or state.source is not None),
+            )
+        )
+    return out
+
+
+@router.get("")
+def read_check(user: BothReader, db: DbDep) -> CheckOut:
+    access, vlans = rack_access(db, user), Vlans(db)
+    states = switch_states(db, vlans, now_utc())
+    return CheckOut(
+        deviations=_deviations(db, states, vlans, access),
+        switches=_switches(db, user, states, vlans, access),
+        has_readings=db.scalar(select(RackVlanReading.id).limit(1)) is not None,
+        can_edit=access.any,
+        can_link=access.any and visible_for(db, user).any,
+        can_create=net_access(db, user).any,
+    )
+
+
+@router.get("/geraete/{device_id}")
+def read_switch(device_id: DbId, user: BothReader, db: DbDep) -> SwitchOut:
+    """Für die Seite des Switches"""
+    access, vlans = rack_access(db, user), Vlans(db)
+    states = switch_states(db, vlans, now_utc(), [device_id])
+    if not states:
+        raise HTTPException(status_code=404, detail="Diesen Switch gibt es nicht.")
+    return _switches(db, user, states, vlans, access)[0]
+
+
+class DecisionOut(BaseModel):
+    at: datetime
+    # uebernommen, gelassen oder geoeffnet
+    action: str
+    entered: str
+    found: str
+    reason: str
+    by: str
+    by_oid: str | None
+
+
+@router.get("/anschluesse/{port_id}/verlauf")
+def decisions(port_id: DbId, user: BothReader, db: DbDep) -> list[DecisionOut]:
+    rows = list(
+        db.scalars(
+            select(RackVlanDecision)
+            .where(RackVlanDecision.port_id == port_id)
+            .order_by(RackVlanDecision.at.desc(), RackVlanDecision.id.desc())
+            .limit(HISTORY_MAX)
+        )
+    )
+    oids = user_oids(db, [row.by_id for row in rows])
+    return [
+        DecisionOut(
+            at=row.at,
+            action=row.action,
+            entered=row.entered,
+            found=row.found,
+            reason=row.reason,
+            by=row.by,
+            by_oid=oid_of(oids, row.by_id),
+        )
+        for row in rows
+    ]
+
+
+# --- Entscheiden ------------------------------------------------------------------------------
+
+Action = Literal["uebernehmen", "lassen", "oeffnen"]
+
+
+def _reason(value: str) -> str:
+    return plain_text(value, REASON_MAX)
+
+
+class DecideIn(BaseModel):
+    action: Action
+    # Fingerabdruck dessen, was die Person gesehen hat
+    value: str = Field(max_length=64)
+    reason: str = Field(default="", max_length=REASON_MAX)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        return _reason(value)
+
+    @model_validator(mode="after")
+    def needs_reason(self) -> Self:
+        if self.action == "lassen" and not self.reason:
+            raise ValueError("Bitte einen Grund eintragen.")
+        return self
+
+
+class DecideBulk(BaseModel):
+    ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
+    # Je Eintrag der Fingerabdruck, in derselben Reihenfolge
+    values: list[Annotated[str, Field(max_length=64)]] = Field(max_length=MAX_IDS)
+    action: Action
+    reason: str = Field(default="", max_length=REASON_MAX)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        return _reason(value)
+
+    @model_validator(mode="after")
+    def fits(self) -> Self:
+        if len(self.values) != len(self.ids):
+            raise ValueError("Zu jedem Eintrag gehört sein Stand.")
+        if self.action == "lassen" and not self.reason:
+            raise ValueError("Bitte einen Grund eintragen.")
+        return self
+
+
+def _devices_of(db: Session, port_ids: Collection[int]) -> set[int]:
+    return set(
+        db.scalars(
+            select(RackPortGroup.device_id)
+            .join(RackPort, RackPort.group_id == RackPortGroup.id)
+            .where(RackPort.id.in_(port_ids))
+        )
+    )
+
+
+def _lock(db: Session, wait_seconds: int | None = None) -> None:
+    if wait_seconds is None:
+        lock_nets(db)
+        lock_racks(db)
+    else:
+        lock_nets(db, wait_seconds)
+        lock_racks(db, wait_seconds)
+
+
+Chosen = dict[int, tuple[SwitchState, list[PortState]]]
+
+
+def _decide(
+    db: Session,
+    user: CurrentUser,
+    ip: str | None,
+    vlans: Vlans,
+    chosen: Chosen,
+    action: Action,
+    reason: str = "",
+) -> None:
+    """Führt eine Entscheidung aus; geprüft hat der Aufrufer, die Sperren hält er auch"""
+    port_ids = [port.port.id for _, ports in chosen.values() for port in ports]
+    if not port_ids:
+        return
+    db.execute(
+        update(RackVlanDecision)
+        .where(RackVlanDecision.port_id.in_(port_ids), RackVlanDecision.active.is_(True))
+        .values(active=False)
+    )
+    db.execute(delete(RackVlanFinding).where(RackVlanFinding.port_id.in_(port_ids)))
+    done = {"uebernehmen": TAKEN, "lassen": KEPT, "oeffnen": REOPENED}[action]
+    now = now_utc()
+    lines = []
+    for state, ports in chosen.values():
+        if action == "uebernehmen":
+            before = vlan_details(db, state.device.id)
+            write_vlans(db, {port.port.id: taken(port, state, vlans).wanted for port in ports})
+            touch(state.device, user)
+            log(db, user, state.device, before, vlan_details(db, state.device.id))
+        for port in ports:
+            entered, found = port.entered.text(), port.found.text()
+            db.add(
+                RackVlanDecision(
+                    port_id=port.port.id,
+                    action=done,
+                    value=port.value,
+                    entered=entered[:SAID_MAX],
+                    found=found[:SAID_MAX],
+                    reason=reason,
+                    active=action == "lassen",
+                    at=now,
+                    by=user.display_name[:200],
+                    by_id=user.user_id,
+                )
+            )
+            if action == "oeffnen":
+                db.add(
+                    RackVlanFinding(port_id=port.port.id, value=port.value, since=now, quiet=True)
+                )
+            lines.append(f"{state.device.id}: {port.name}: {entered} / {found}"[:200])
+    details: dict[str, Any] = {"anzahl": len(port_ids)}
+    if reason:
+        details["grund_zeichen"] = len(reason)
+    parts = [lines[start : start + LINES_MAX] for start in range(0, len(lines), LINES_MAX)]
+    for number, part in enumerate(parts, start=1):
+        extra = {"teil": f"{number} von {len(parts)}"} if len(parts) > 1 else {}
+        values = {**details, **extra, "anschluesse": part}
+        audit(db, user, ip, f"rack_vlans.{done}", "rack_geraet", _object_id(chosen), values)
+
+
+def _object_id(chosen: Chosen) -> str:
+    return str(next(iter(chosen))) if len(chosen) == 1 else "mehrere"
+
+
+def _rows_of(ports: Iterable[tuple[SwitchState, PortState]], vlans: Vlans) -> int:
+    return sum(len(taken(port, state, vlans).wanted.tagged) for state, port in ports)
+
+
+@router.post("/anschluesse/{port_id}")
+def decide(
+    request: Request, port_id: DbId, body: DecideIn, user: BothReader, db: DbDep
+) -> dict[str, int]:
+    maintainer(db, user)
+    _lock(db)
+    access, vlans = rack_access(db, user), Vlans(db)
+    states = switch_states(db, vlans, now_utc(), _devices_of(db, [port_id]))
+    if not states:
+        raise HTTPException(status_code=404, detail="Diesen Anschluss gibt es nicht mehr.")
+    state = states[0]
+    if not access.may_edit(state.device.area_id):
+        raise HTTPException(status_code=403, detail=f"Der Switch {FOREIGN}.")
+    port = next((row for row in state.deviations if row.port.id == port_id), None)
+    if port is None:
+        raise conflict(SETTLED if state.usable else CHANGED)
+    if port.value != body.value:
+        raise conflict(CHANGED)
+    if (port.kept is not None) != (body.action == "oeffnen"):
+        raise conflict("Das hat inzwischen schon jemand entschieden. Bitte neu laden.")
+    if body.action == "uebernehmen" and (problem := taken(port, state, vlans).problem):
+        raise conflict(f"{problem}.")
+    chosen: Chosen = {state.device.id: (state, [port])}
+    _decide(db, user, request_ip(request), vlans, chosen, body.action, body.reason)
+    db.commit()
+    return {"id": port_id}
+
+
+def _plan(db: Session, user: CurrentUser, body: DecideBulk, vlans: Vlans) -> tuple[Plan, Chosen]:
+    access = rack_access(db, user)
+    wanted = dict(zip(body.ids, body.values, strict=True))
+    states = switch_states(db, vlans, now_utc(), _devices_of(db, wanted))
+    found = {port.port.id: (state, port) for state in states for port in state.deviations}
+    plan, chosen, rows = Plan(), Chosen(), 0
+    for port_id, value in wanted.items():
+        pair = found.get(port_id)
+        if pair is None:
+            plan.add_blocked(port_id, "stimmt inzwischen überein oder ist nicht mehr da")
+            continue
+        state, port = pair
+        problem = ""
+        if body.action == "uebernehmen":
+            take = taken(port, state, vlans)
+            problem, rows = take.problem, rows + len(take.wanted.tagged)
+        if not access.may_edit(state.device.area_id):
+            plan.add_blocked(port_id, FOREIGN)
+        elif port.value != value:
+            plan.add_blocked(port_id, "hat sich inzwischen geändert")
+        elif (port.kept is not None) != (body.action == "oeffnen"):
+            plan.same.append(port_id)
+        elif problem:
+            plan.add_blocked(port_id, problem)
+        else:
+            after = {
+                "uebernehmen": port.found.text(),
+                "lassen": "bewusst so gelassen",
+                "oeffnen": "wieder offen",
+            }[body.action]
+            title = f"{state.device.name}, Anschluss {port.name}"
+            plan.add_change(port_id, title, port.entered.text()[:SAID_MAX], after[:SAID_MAX])
+            chosen.setdefault(state.device.id, (state, []))[1].append(port)
+    if rows > ROWS_MAX:
+        raise invalid("Das sind zu viele VLANs auf einmal. Wähl weniger Anschlüsse.")
+    return plan, chosen
+
+
+@router.post("/bulk/preview")
+def bulk_preview(body: DecideBulk, user: BothReader, db: DbDep) -> BulkPreview:
+    maintainer(db, user)
+    preview = _plan(db, user, body, Vlans(db))[0].preview(len(set(body.ids)))
+    if body.action == "uebernehmen":
+        preview.note = "Übernommen wird nur in die Werkbank, an den Switches ändert sich nichts."
+    return preview
+
+
+@router.post("/bulk/apply")
+def bulk_apply(
+    request: Request, body: DecideBulk, user: BothReader, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    maintainer(db, user)
+    _lock(db)
+    plan, _ = _plan(db, user, body, Vlans(db))
+    return run_bulk(db, settings, "racks.vlans", user, body, request_ip(request), plan)
+
+
+@register_bulk("racks.vlans", DecideBulk, ("Anschluss", "Anschlüsse"), LINK, RACK_ROLES)
+def _apply(
+    db: Session, settings: Settings, user: CurrentUser, body: DecideBulk, ip: str | None
+) -> BulkResult:
+    _with_nets(user)
+    maintainer(db, user)
+    _lock(db, BULK_WAIT_SECONDS)
+    vlans = Vlans(db)
+    plan, chosen = _plan(db, user, body, vlans)
+    _decide(db, user, ip, vlans, chosen, body.action, body.reason)
+    db.commit()
+    return plan.result()
+
+
+@router.post("/geraete/{device_id}/uebernehmen")
+def take_all(request: Request, device_id: DbId, user: BothReader, db: DbDep) -> dict[str, int]:
+    """Alles Gelesene an einem Switch eintragen, an dem noch gar nichts steht"""
+    maintainer(db, user)
+    _lock(db)
+    access, vlans = rack_access(db, user), Vlans(db)
+    states = switch_states(db, vlans, now_utc(), [device_id])
+    if not states:
+        raise HTTPException(status_code=404, detail="Diesen Switch gibt es nicht mehr.")
+    state = states[0]
+    if not access.may_edit(state.device.area_id):
+        raise HTTPException(status_code=403, detail=f"Der Switch {FOREIGN}.")
+    if not state.offer:
+        raise conflict(CHANGED)
+    ports = [port for port in state.offer if not taken(port, state, vlans).problem]
+    if not ports:
+        raise conflict("Die gelesenen VLANs sind noch nicht angelegt. Leg sie zuerst an.")
+    if _rows_of(((state, port) for port in ports), vlans) > ROWS_MAX:
+        raise invalid("Das sind zu viele VLANs auf einmal. Trag sie an den Anschlüssen ein.")
+    _decide(db, user, request_ip(request), vlans, {device_id: (state, ports)}, "uebernehmen")
+    db.commit()
+    return {"count": len(ports), "left": len(state.offer) - len(ports)}
+
+
+# --- Quelle und Zuordnung ---------------------------------------------------------------------
+
+
+class ReadingOut(BaseModel):
+    id: int
+    kind: str
+    name: str
+    serial: str
+    ports: int
+    # Warum sie passen könnte; leer: kein Vorschlag
+    reason: str
+
+
+def _own_switch(db: Session, user: CurrentUser, device_id: int) -> RackDevice:
+    access = maintainer(db, user)
+    device = db.get(RackDevice, device_id)
+    if device is None:
+        raise HTTPException(status_code=404, detail="Diesen Switch gibt es nicht mehr.")
+    if not access.may_edit(device.area_id):
+        raise HTTPException(status_code=403, detail=f"Der Switch {FOREIGN}.")
+    if device.kind != WITH_VLANS:
+        raise invalid(ONLY_SWITCH)
+    return device
+
+
+def _mates(db: Session, device: RackDevice) -> list[RackDevice]:
+    if device.stack_id is None:
+        return [device]
+    return list(db.scalars(select(RackDevice).where(RackDevice.stack_id == device.stack_id)))
+
+
+@router.get("/geraete/{device_id}/quellen")
+def source_choices(device_id: DbId, user: BothReader, db: DbDep) -> list[ReadingOut]:
+    """Freie Quellen für diesen Switch, ein Vorschlag zuerst"""
+    device = _own_switch(db, user, device_id)
+    free = suggestions(db, visible_for(db, user))
+    hint = free.match(_mates(db, device))
+    ports = {
+        row_id: count
+        for row_id, count in db.execute(
+            select(
+                RackVlanReading.id, func.jsonb_array_length(RackVlanReading.data["ports"])
+            ).where(RackVlanReading.id.in_({row.id for row in free.free}))
+        ).all()
+    }
+    out = [
+        ReadingOut(
+            id=row.id,
+            kind=row.kind,
+            name=row.name,
+            serial=row.serial,
+            ports=ports.get(row.id) or 0,
+            reason=hint[1] if hint is not None and hint[0].id == row.id else "",
+        )
+        for row in free.free
+    ]
+    return sorted(out, key=lambda row: not row.reason)
+
+
+class SourceIn(BaseModel):
+    # „automatisch“: nach der Seriennummer; „keine“: hier nichts lesen
+    choice: Literal["quelle", "keine", "automatisch"]
+    reading_id: DbId | None = None
+
+    @model_validator(mode="after")
+    def complete(self) -> Self:
+        if (self.choice == "quelle") != (self.reading_id is not None):
+            raise ValueError("Bitte eine Quelle wählen.")
+        return self
+
+
+def _current(db: Session, device: RackDevice) -> RackVlanSource | None:
+    """Die eigene, sonst die des Stacks"""
+    own = db.scalars(select(RackVlanSource).where(RackVlanSource.device_id == device.id)).first()
+    if own is not None or device.stack_id is None:
+        return own
+    return db.scalars(
+        select(RackVlanSource).where(RackVlanSource.stack_id == device.stack_id)
+    ).first()
+
+
+def _check_stack(db: Session, user: CurrentUser, device: RackDevice) -> None:
+    """Die Quelle eines Stacks gilt für alle Mitglieder"""
+    access = rack_access(db, user)
+    if any(not access.may_edit(row.area_id) for row in _mates(db, device)):
+        raise HTTPException(
+            status_code=403, detail="Zum Stack gehören Switches, die du nicht pflegst."
+        )
+
+
+def _source_text(db: Session, source: RackVlanSource | None) -> str:
+    if source is None:
+        return "noch keine"
+    reading = db.get(RackVlanReading, source.reading_id) if source.reading_id else None
+    return f"{KIND_TEXT[reading.kind]}" if reading is not None else "bewusst keine"
+
+
+@router.put("/geraete/{device_id}/quelle")
+def set_source(
+    request: Request, device_id: DbId, body: SourceIn, user: BothReader, db: DbDep
+) -> dict[str, int]:
+    _own_switch(db, user, device_id)
+    lock_racks(db)
+    db.expire_all()
+    device = _own_switch(db, user, device_id)
+    visible = visible_for(db, user)
+    if not visible.any:
+        raise HTTPException(
+            status_code=403, detail="Dafür brauchst du auch Zugriff auf Zabbix oder FortiGate."
+        )
+    old = _current(db, device)
+    before = _source_text(db, old)
+    chosen = _chosen(db, visible, body)
+    kind, key = "geraet", device.id
+    if chosen is not None:
+        kind, key = target_of(device, chosen.kind)
+    elif old is not None and old.stack_id is not None:
+        kind, key = "stack", old.stack_id
+    whole = kind == "stack"
+    if whole:
+        _check_stack(db, user, device)
+    # Eine eigene Quelle geht der des Stacks vor und lässt diese für die übrigen Mitglieder stehen
+    gone = _replaced(db, device, whole, chosen is not None)
+    readings = {row.reading_id for row in [*gone, *([old] if old is not None else [])]}
+    for reading in db.scalars(select(RackVlanReading).where(RackVlanReading.id.in_(readings))):
+        if not visible.sees(reading):
+            raise HTTPException(status_code=403, detail="Die jetzige Quelle darfst du nicht sehen.")
+    if gone:
+        # Samt der Anschlüsse, die von Hand zugeordnet waren: Sie gelten nur für diese Quelle
+        db.execute(delete(RackVlanSource).where(RackVlanSource.id.in_({row.id for row in gone})))
+    if chosen is not None:
+        if db.scalar(select(RackVlanSource.id).where(RackVlanSource.reading_id == chosen.id)):
+            db.rollback()
+            raise conflict("Diese Quelle gehört schon zu einem anderen Switch.")
+        _add_source(db, kind, key, chosen.id)
+    elif body.choice == "keine":
+        _add_source(db, kind, key, None)
+    else:
+        link_by_serial(db)
+    after = _source_text(db, _current(db, device))
+    log(db, user, device, {"VLANs lesen aus": before}, {"VLANs lesen aus": after})
+    details = {"vorher": before, "nachher": after, "wahl": body.choice, "stack": whole}
+    audit(db, user, request_ip(request), "rack_vlans.quelle", "rack_geraet", device.id, details)
+    db.commit()
+    return {"id": device_id}
+
+
+def _chosen(db: Session, visible: Visible, body: SourceIn) -> RackVlanReading | None:
+    if body.reading_id is None:
+        return None
+    chosen = db.get(RackVlanReading, body.reading_id)
+    if chosen is None or not visible.sees(chosen) or not hold_reading(db, chosen.id):
+        raise HTTPException(status_code=404, detail="Diese Quelle gibt es nicht mehr.")
+    return chosen
+
+
+def _replaced(
+    db: Session, device: RackDevice, whole: bool, with_members: bool
+) -> list[RackVlanSource]:
+    """Was die neue Wahl ablöst: die eigene Quelle oder die des ganzen Stacks. Bekommt der Stack
+    eine neue, gehen auch die eigenen der Mitglieder: Sie gingen ihr sonst vor."""
+    wanted = [RackVlanSource.device_id == device.id]
+    if whole:
+        wanted = [RackVlanSource.stack_id == device.stack_id]
+        if with_members:
+            wanted.append(RackVlanSource.device_id.in_({row.id for row in _mates(db, device)}))
+    return list(db.scalars(select(RackVlanSource).where(or_(*wanted))))
+
+
+def _add_source(db: Session, kind: str, key: int, reading_id: int | None) -> None:
+    db.add(
+        RackVlanSource(
+            device_id=key if kind == "geraet" else None,
+            stack_id=key if kind == "stack" else None,
+            reading_id=reading_id,
+        )
+    )
+    db.flush()
+
+
+class PortLinkIn(BaseModel):
+    read_port: str = Field(min_length=1, max_length=80)
+    # None: Zuordnung aufheben
+    port_id: DbId | None = None
+
+
+def _check_member(
+    db: Session,
+    user: CurrentUser,
+    device: RackDevice,
+    source: RackVlanSource,
+    read_port: str,
+    old: RackVlanPortLink | None,
+) -> None:
+    """In einem Stack gehört ein gelesener Anschluss zum Mitglied, das sein Name nennt, oder zu
+    dem, dem er zugeordnet ist. Wer nur ein anderes pflegt, nimmt ihn nicht weg."""
+    if source.stack_id is None:
+        return
+    number = member_of(read_port)
+    named = next(
+        (row for row in _mates(db, device) if number is not None and row.stack_no == number), None
+    )
+    owners = {named.id: named} if named is not None else {}
+    if old is not None and (named is None or named.id != device.id):
+        owners |= {
+            row.id: row for row in _mates(db, device) if row.id in _devices_of(db, [old.port_id])
+        }
+    access = rack_access(db, user)
+    if any(not access.may_edit(row.area_id) for row in owners.values()):
+        raise HTTPException(
+            status_code=403,
+            detail="Der Anschluss gehört zu einem Switch des Stacks, den du nicht pflegst.",
+        )
+
+
+@router.put("/geraete/{device_id}/zuordnung")
+def set_port_link(
+    request: Request, device_id: DbId, body: PortLinkIn, user: BothReader, db: DbDep
+) -> dict[str, int]:
+    """Einen gelesenen Anschluss einmal von Hand zuordnen"""
+    _own_switch(db, user, device_id)
+    lock_racks(db)
+    db.expire_all()
+    device = _own_switch(db, user, device_id)
+    source = _current(db, device)
+    reading = db.get(RackVlanReading, source.reading_id or 0) if source is not None else None
+    names = {item["port"] for item in (reading.data or {}).get("ports") or []} if reading else set()
+    if source is None or body.read_port not in names:
+        raise conflict("Diesen Anschluss meldet die Quelle nicht mehr. Bitte neu laden.")
+    old = db.get(RackVlanPortLink, (source.id, body.read_port))
+    _check_member(db, user, device, source, body.read_port, old)
+    if old is not None:
+        db.delete(old)
+        db.flush()
+    if body.port_id is not None:
+        # Nur Anschlüsse dieses Switches, die VLANs haben können
+        states = switch_states(db, Vlans(db), now_utc(), [device.id])
+        if not states or body.port_id not in {port.id for port in states[0].own_ports}:
+            raise conflict("Diesen Anschluss gibt es am Switch nicht mehr. Bitte neu laden.")
+        db.execute(delete(RackVlanPortLink).where(RackVlanPortLink.port_id == body.port_id))
+        db.add(
+            RackVlanPortLink(source_id=source.id, read_port=body.read_port, port_id=body.port_id)
+        )
+    details = {"gelesen": body.read_port, "anschluss": body.port_id}
+    audit(db, user, request_ip(request), "rack_vlans.zugeordnet", "rack_geraet", device.id, details)
+    db.commit()
+    return {"id": device_id}
+
+
+# --- Excel ------------------------------------------------------------------------------------
+
+
+class ExportIn(BaseModel):
+    # None: alle
+    ids: list[DbId] | None = Field(default=None, max_length=MAX_IDS)
+
+
+@router.post("/export")
+def export_check(request: Request, body: ExportIn, user: BothReader, db: DbDep) -> Response:
+    wanted = None if body.ids is None else set(body.ids)
+    states = switch_states(db, Vlans(db), now_utc())
+    rows: list[list[Cell]] = [
+        ["Switch", "Anschluss", "Eingetragen", "Gelesen", "Gelesen am", "Stand", "Grund"]
+    ]
+    for state in states:
+        for port in state.deviations:
+            if wanted is not None and port.port.id not in wanted:
+                continue
+            rows.append(
+                [
+                    state.device.name,
+                    port.name,
+                    port.entered.text(),
+                    port.found.text(),
+                    state.reading.read_at.date()
+                    if state.reading is not None and state.reading.read_at is not None
+                    else None,
+                    "bewusst so gelassen" if port.kept is not None else "offen",
+                    port.kept.reason if port.kept is not None else None,
+                ]
+            )
+    details = {"anzahl": len(rows) - 1}
+    audit(db, user, request_ip(request), "rack_vlans.exportiert", "rack_geraet", "mehrere", details)
+    db.commit()
+    return download([Sheet(name="Abweichungen", rows=rows)], "vlan-abgleich.xlsx")

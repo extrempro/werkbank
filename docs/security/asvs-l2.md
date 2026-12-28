@@ -751,6 +751,29 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.394.0: VLANs einlesen und abgleichen)
+
+Neu: gelesene VLANs der Switches aus Zabbix und von der FortiGate, Verknüpfung mit den Switches, Vergleich und Entscheidungen (`/api/racks/vlan-abgleich`, `/api/netz/vlans/switches`, Tabellen `rack_vlan_*`), Hinweise in Glocke und Aufgaben. Lesen darf, wer „Racks & Kabel“ und „Netz“ lesen darf; entscheiden, wer den Switch pflegt; eine Quelle wählen zusätzlich nur, wer sie im IT-Monitoring sieht. Neue Leserechte bei anderen Systemen: `item.get` in Zabbix, WLAN- und Switch-Controller lesend an der FortiGate, beide freiwillig (`docs/berechtigungen.md`). Personenbezogen ist nur, wer entschieden hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0196_vlan_abgleich.py`, `backend/migrations/env.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung gegen eine laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P570 | Wer irgendeinen Switch pflegt, konnte mit einer doppelt eingetragenen Seriennummer einen fremden Switch von seiner Quelle trennen; die Zuordnungen von Hand waren danach weg, ohne Eintrag im Audit-Log (V8.2). | mittel | ✅ vor dem Merge behoben: Eine bestehende Verknüpfung löst sich nur, wenn die Seriennummer sicher nicht mehr passt; jede automatische Änderung steht im Audit-Log; `test_a_second_equal_serial_does_not_unlink` |
+| P571 | „Übernehmen“ meldete Erfolg, die Abweichung blieb und meldete sich jedes Mal neu, wenn ein VLAN zugleich untagged und tagged gemeldet war oder das VLAN ab Werk tagged (V2.2). | mittel | ✅ vor dem Merge behoben; `test_nothing_differs_after_taking_over` |
+| P572 | Liste und Einlesen brauchten bei großen Mengen viel Zeit und Speicher; 63 KB aus einer Quelle wurden zu 40 MB (V15.2). | mittel | ✅ vor dem Merge behoben: Listen bleiben zusammengefasst, Obergrenze je Switch. Gemessen mit 300 Switches zu je 60 Anschlüssen und 200 VLANs: Liste 3 statt 9 Sekunden, dieselben 63 KB nun 0,1 MB; `test_values` |
+| P573 | In einem Stack ließ sich einem Mitglied, das man nicht pflegt, ein gelesener Anschluss wegnehmen (V8.2). | niedrig | ✅ vor dem Merge behoben; `test_a_member_does_not_take_ports_of_another` |
+| P574 | Hatte ein Mitglied eine eigene Quelle, führte die Wahl einer neuen zu Fehler 500, entfernte die Quelle des ganzen Stacks oder eine, die die Person nicht sehen darf (V8.2). | niedrig | ✅ vor dem Merge behoben; `test_a_member_may_have_its_own_source` |
+| P575 | Wurde aus einem Switch eine andere Geräteart, blieb seine Quelle dauerhaft belegt. | niedrig | ✅ vor dem Merge behoben; `test_another_kind_of_device_frees_the_source` |
+| P576 | Namen wie „lag/48“ oder „mgmt/0/5“ wurden dem Anschluss mit dieser Nummer zugeordnet, Mitglieder hinter einem Kürzel („Gi2/0/30“) nicht als solche erkannt. | niedrig | ✅ vor dem Merge behoben: im Zweifel „nicht zugeordnet“; `test_ports_are_matched_by_name_and_number`, `test_members_of_a_stack` |
+| P577 | Entschied oder löschte jemand, während der Auftrag im Hintergrund rechnete, kam eine falsche Meldung oder er brach ab; das Verknüpfen konnte mit einem Abruf zusammenstoßen (V15.4). | niedrig | ✅ vor dem Merge behoben: unter der Sperre neu geprüft; `test_a_decision_during_the_job_counts`, `test_a_source_in_use_is_not_cleaned_up` |
+| P578 | Von großen Mehrfachaktionen nannte das Audit-Log nur die ersten 200 Anschlüsse (V16.2). | niedrig | ✅ vor dem Merge behoben: je 200 in einem Eintrag; `test_many_at_once` |
+| P579 | Eine ungültige Zeitangabe zu einem Host verwarf den Stand aller Hosts (V2.2). | niedrig | ✅ vor dem Merge behoben; `test_one_broken_time_does_not_stop_the_others` |
+
+Aus den Hinweisen behoben: neue Tabellen in der Alembic-Umgebung angemeldet; „Bewusst so lassen“ lebt nicht wieder auf, wenn sich der Stand ändert und später zurückkehrt.
+
+**Bewusst so:** Wer eine Seriennummer kennt und sie an einem eigenen Switch einträgt, sieht die VLANs der passenden Quelle, auch ohne Zugriff auf das IT-Monitoring; Name und Seriennummer der Quelle bleiben verborgen. Die VLANs verknüpfter Switches sind ohnehin für alle mit „Racks & Kabel“ und „Netz“ gedacht, und jede automatische Verknüpfung steht im Audit-Log. Meldet ein Switch nur ein einziges VLAN, passt ein eingetragenes „alle“ auch an einem Anschluss, der nur dieses führt; beides lässt sich nicht unterscheiden.
+
+**Ohne Fund geprüft:** Lesen und Schreiben je Rolle und Bereich; Namen und Seriennummern der Quellen in Antworten, Verlauf und Export; CSRF; eingeschleuster Code und Formeln; ungültige, übergroße und tief verschachtelte Werte; gleichzeitige Entscheidungen und Verknüpfungen ohne Deadlock; Löschen von Switch und Quelle; Migration vor und zurück. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echtes Zabbix und echte FortiGate, Versand per Push und Mail.
+
 ## Nachprüfung vom 28.12.2026 (0.393.0: Netze, VLANs und IP-Adressen einzeln aus NetBox)
 
 Geprüft: `POST /api/austausch/netbox/holen` mit der neuen Auswahl `parts` und das Fenster „Aus NetBox holen“ mit dem Bereich vorab, durch einen unabhängigen Prüfer in eigener Umgebung mit nachgestellter NetBox. Berührte sicherheitskritische Pfade: nur die Versionsangaben (`frontend/package.json`, `backend/pyproject.toml`, Lockfiles). Keine Lücke bei Rechten oder Eingaben.

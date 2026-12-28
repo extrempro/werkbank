@@ -14,6 +14,19 @@ def _n(*names: str) -> list[dict[str, str]]:
     return [{"name": name} for name in names]
 
 
+def _switch_port(number: int, native: str, *tagged: str, trunk: str = "") -> dict[str, Any]:
+    return {
+        "port-name": f"port{number}",
+        "type": "physical",
+        "vlan": native,
+        "allowed-vlans": [{"vlan-name": name} for name in tagged],
+        "allowed-vlans-all": "disable",
+        "access-mode": "static",
+        "isl-local-trunk-name": trunk,
+        "fortilink-port": 0,
+    }
+
+
 def _ap(
     name: str, serial: str, *, online: bool = True, version: str = "FP231F-v7.4-build0637"
 ) -> dict[str, Any]:
@@ -310,6 +323,20 @@ DEVICES: dict[str, dict[str, Any]] = {
             {"name": "lan", "ip": "10.20.30.1 255.255.255.0", "type": "physical", "role": "lan"},
             {"name": "server", "ip": "10.20.31.1 255.255.255.0", "type": "physical", "role": "lan"},
             {"name": "uplink", "ip": "10.20.0.2 255.255.255.0", "type": "physical", "role": "lan"},
+            {"name": "clients", "type": "vlan", "interface": "fortilink", "vlanid": 20},
+            {"name": "telefone", "type": "vlan", "interface": "fortilink", "vlanid": 30},
+        ],
+        "switch-controller/managed-switch": [
+            {
+                "switch-id": "S124FP0000000007",
+                "sn": "S124FP0000000007",
+                "name": "switch-07",
+                "ports": [
+                    *(_switch_port(number, "clients", "telefone") for number in range(1, 5)),
+                    _switch_port(23, "clients", trunk="uplink-07"),
+                    _switch_port(24, "clients", trunk="uplink-07"),
+                ],
+            }
         ],
         "router/static": [
             {"seq-num": 1, "dst": "0.0.0.0 0.0.0.0", "gateway": "10.20.0.1", "device": "uplink"},

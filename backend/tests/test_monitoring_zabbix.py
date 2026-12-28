@@ -206,9 +206,11 @@ def test_role_findings() -> None:
     assert "Ablehn-Liste" in role_findings(RoleCheck("r", True, "deny", []))[0]
     assert "leer" in role_findings(RoleCheck("r", True, "allow", []))[0]
     assert "keinen API-Zugriff" in role_findings(RoleCheck("r", False, "allow", needed))[0]
-    findings = role_findings(RoleCheck("r", True, "allow", [*needed, "host.update", "item.get"]))
+    findings = role_findings(
+        RoleCheck("r", True, "allow", [*needed, "host.update", "item.get", "graph.get"])
+    )
     assert any("schreibende Methoden: host.update" in item for item in findings)
-    assert any("mehr als nötig: item.get" in item for item in findings)
+    assert any("mehr als nötig: graph.get" in item for item in findings)
     assert any(
         "Es fehlen: token.get" in item
         for item in role_findings(RoleCheck("r", True, "allow", needed[:-1]))
@@ -308,7 +310,13 @@ def test_collect_stores_state(db: Session, tmp_path: Path, name: str) -> None:
     configure(db, settings)
     fake = FakeZabbix(name)
     runs = collector.collect(db, settings, fake)
-    assert [run.task for run in runs] == ["stammdaten", "wartungen", "schnell", "berichte"]
+    assert [run.task for run in runs] == [
+        "stammdaten",
+        "wartungen",
+        "schnell",
+        "vlans",
+        "berichte",
+    ]
     assert all(run.ok for run in runs)
     hosts = {row.hostid: row for row in db.scalars(select(ZbxHost))}
     assert set(hosts) == {"10101", "10102", "10103", "10104"}
@@ -329,7 +337,9 @@ def test_collect_stores_state(db: Session, tmp_path: Path, name: str) -> None:
     db.execute(delete(ZbxRun))
     db.commit()
     fake.fail = "Zabbix ist nicht erreichbar. Bitte prüf die Adresse."
-    failed = [run for run in collector.collect(db, settings, fake) if run.task != "berichte"]
+    # Ohne `item.get` in der Rolle fragt der Lauf für die VLANs gar nicht erst an
+    skipped = ("berichte", "vlans")
+    failed = [run for run in collector.collect(db, settings, fake) if run.task not in skipped]
     assert failed and not any(run.ok for run in failed)
     assert db.scalar(select(ZbxProblem).where(ZbxProblem.eventid == "5001")) is not None
     assert failed[-1].error == fake.fail
@@ -520,6 +530,7 @@ def test_admin_settings_and_mapping(db: Session, tmp_path: Path) -> None:
         "wartungen",
         "stammdaten",
         "berichte",
+        "vlans",
     ]
     assert all(task["ok"] for task in page["tasks"])
     saved_options = client.put(

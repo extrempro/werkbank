@@ -97,7 +97,7 @@ const detail: DeviceDetail = {
   syncs_room: false,
 };
 
-function serve(shown: DeviceDetail, choices: PortVlan[] = vlans) {
+function serve(shown: DeviceDetail, choices: PortVlan[] = vlans, source: unknown = null) {
   const sent: { path: string; body: unknown }[] = [];
   vi.stubGlobal(
     "fetch",
@@ -110,7 +110,9 @@ function serve(shown: DeviceDetail, choices: PortVlan[] = vlans) {
           ? shown
           : input === "/api/racks/geraete/7/vlans" && !init?.method
             ? choices
-            : [];
+            : input === "/api/racks/vlan-abgleich/geraete/7"
+              ? source
+              : [];
       return Promise.resolve(
         new Response(JSON.stringify(answer), {
           status: 200,
@@ -239,5 +241,72 @@ describe("VLANs an Anschlüssen", () => {
       target: { value: "1" },
     });
     expect(within(dialog).getByText(/VLANs an 2 Anschlüssen fallen damit/)).toBeTruthy();
+  });
+});
+
+describe("VLANs lesen aus", () => {
+  const source = {
+    id: 7,
+    name: "switch-01",
+    place: "",
+    site: null,
+    stack: null,
+    source: {
+      id: 1,
+      kind: "fortigate",
+      name: "sw-1",
+      auto: true,
+      stack: false,
+      state: "unvollstaendig",
+      read_at: null,
+      note: "",
+    },
+    declined: false,
+    suggestion: null,
+    loose: [
+      { name: "1/1/49", text: "tagged 20", usable: true },
+      { name: "mgmt", text: "wird nicht unterstützt", usable: false },
+    ],
+    by_hand: { "1/1/50": 104 },
+    offer: 0,
+    offer_blocked: 0,
+    missing: [],
+    open: 0,
+    can_edit: true,
+    can_link: true,
+  };
+
+  it("nennt Quelle und Stand und ordnet gelesene Anschlüsse von Hand zu", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/7");
+    const sent = serve(detail, vlans, source);
+    render(<DevicePage id={7} />);
+    expect(await screen.findByText(/sw-1 \(FortiGate\)/)).toBeTruthy();
+    expect(screen.getByText(/nur ein Teil gelesen/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Anschlüsse zuordnen" }));
+    const dialog = await screen.findByRole("dialog", { name: "Gelesene Anschlüsse zuordnen" });
+    expect(within(dialog).queryByRole("combobox", { name: "mgmt" })).toBeNull();
+    // Der Anschluss wechselt seinen Partner: erst lösen, dann neu zuordnen
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "1/1/49" }), {
+      target: { value: "104" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    expect(await within(dialog).findAllByText(/zweimal gewählt/)).not.toHaveLength(0);
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "1/1/50" }), {
+      target: { value: "" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent.map((entry) => entry.body)).toEqual([
+      { read_port: "1/1/50", port_id: null },
+      { read_port: "1/1/49", port_id: 104 },
+    ]);
+  });
+
+  it("bleibt unsichtbar, wo es nichts zu lesen gibt", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/7");
+    serve(detail, vlans, { ...source, source: null, loose: [], by_hand: {}, can_link: false });
+    render(<DevicePage id={7} />);
+    await screen.findByText("VLANs an diesem Switch");
+    expect(screen.queryByText("VLANs lesen aus")).toBeNull();
   });
 });

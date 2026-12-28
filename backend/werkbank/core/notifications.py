@@ -263,6 +263,11 @@ KINDS: dict[str, KindInfo] = {
         "Antwort auf einen Kommentar, an dem du beteiligt bist",
         (Role.DOKU_USER, Role.DOKU_ADMIN),
     ),
+    "racks.vlan_abweichung": KindInfo(
+        "IT-Bestand: Netz",
+        "Ein Switch meldet andere VLANs, als eingetragen sind",
+        (Role.RACKS_READER, Role.RACKS_EDITOR, Role.RACKS_ADMIN),
+    ),
     "bestand.vorgang_neu": KindInfo(
         "IT-Bestand",
         "Neuer Vorgang im Eingang, z. B. ein neues Gerät in NinjaOne",
