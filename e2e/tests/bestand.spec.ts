@@ -747,7 +747,7 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
     .click();
   await expectNoA11yViolations(page);
   await assign.getByRole("button", { name: "Zuordnen", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("ist zugeordnet");
+  await expect(page.getByText(/ist zugeordnet:/)).toBeVisible();
   await expect(
     page.getByRole("link", { name: `Monitor ${stamp}` }),
   ).toBeVisible();
