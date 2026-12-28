@@ -98,4 +98,56 @@ describe("Handbuch", () => {
     expect(findTopic(["Budget.Reader"], "it-budget", "buchen")).toBeNull();
     expect(findTopic(["Budget.Manager"], "it-budget", "buchen")?.part.title).toBe("Ausgaben");
   });
+
+  it("verweist nur auf Themen, die es gibt", () => {
+    const targets = topicsFor(["Werkbank.Admin"]).flatMap(({ area, topic }) => {
+      const inBlocks = topic.blocks.flatMap((block) => {
+        if (block.kind === "terms") return block.items.map((item) => item[2]);
+        if (block.kind === "path") return block.steps.map((step) => step.topic);
+        return [];
+      });
+      return [...(topic.topics ?? []), ...inBlocks].flatMap((target) =>
+        target ? [{ from: `${area.id}/${topic.id}`, target }] : [],
+      );
+    });
+    expect(targets.length).toBeGreaterThan(20);
+    for (const { from, target } of targets) {
+      expect(findTopic(["Werkbank.Admin"], target[0], target[1]), from).not.toBeNull();
+    }
+  });
+
+  it("hat in jeder Tabelle so viele Werte wie Spalten", () => {
+    for (const { topic } of topicsFor(["Werkbank.Admin"])) {
+      for (const block of topic.blocks) {
+        if (block.kind !== "table") continue;
+        for (const row of block.rows) {
+          expect(row.length, `${topic.id}: ${row.join(", ")}`).toBe(block.head.length);
+        }
+      }
+    }
+  });
+
+  it("zeigt die Anleitung zu Standorten auch ohne Recht im IT-Bestand", () => {
+    for (const role of ["Standorte.Reader", "Standorte.Admin"]) {
+      const topics = topicsFor([role])
+        .filter((ref) => ref.area.id === "it-bestand")
+        .map((ref) => ref.topic.id);
+      expect(topics).toEqual([
+        "zusammenhang",
+        "schritte",
+        "beispiel",
+        "standorte",
+        "raeume-einzeichnen",
+      ]);
+    }
+  });
+
+  it("durchsucht auch Schritte, Fragen und Tabellen", () => {
+    const ids = (query: string) =>
+      searchHandbook(query, ["Netz.Reader"], 50).map((ref) => ref.topic.id);
+    expect(ids("Präfix für neue Racknamen")).toContain("schritte");
+    expect(ids("Warum fehlt „Rack anlegen“")).toContain("schritte");
+    expect(ids("10.10.20.0/24")).toContain("beispiel");
+    expect(ids("Strecke S1")).toContain("beispiel");
+  });
 });

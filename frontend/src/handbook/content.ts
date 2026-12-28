@@ -31,6 +31,7 @@ const RACKS_READER = "Racks.Reader";
 const RACKS_EDITOR = "Racks.Editor";
 const RACKS_ADMIN = "Racks.Admin";
 const RACKS = [RACKS_READER, RACKS_EDITOR, RACKS_ADMIN];
+const LOCATIONS = ["Standorte.Reader", "Standorte.Admin"];
 const DEVICES = "Geraete.Zuordnung";
 // Tickets: Kennzeichen aus den Rollen je Bereich (siehe navigation.ts)
 const TICKETS_MEMBER = "tickets:bereich";
@@ -438,6 +439,22 @@ export const AREAS: readonly Area[] = [
                   [
                     "IT-Bestand",
                     "Lesen: Hardware und Stammdaten ansehen. Bearbeiten: erfassen, ausmustern, pflegen",
+                  ],
+                  [
+                    "Standorte",
+                    "Lesen: alle Standorte mit Grundriss, Büros nur mit Nummer. Verwalten: Standorte, Etagen, Grundrisse und Räume pflegen",
+                  ],
+                  [
+                    "Software",
+                    "Lesen: Software mit Lizenzen, Verträgen und Nutzern. Verwalten: anlegen, ändern und außer Betrieb nehmen",
+                  ],
+                  [
+                    "Netz",
+                    "Lesen: DNS, öffentliche IPs und interne Netze. Pflegen: DNS und öffentliche IPs, interne Netze je Bereich. Verwalten: alle Netze und die Pflegebereiche",
+                  ],
+                  [
+                    "Racks & Kabel",
+                    "Lesen: Racks, Geräte und Anschlüsse. Pflegen: Racks und Geräte, mit Bereichen nur in deinen. Verwalten: alle, dazu Modelle, Rollen und eigene Felder",
                   ],
                   [
                     "Gerätezuordnung",
@@ -2416,9 +2433,341 @@ export const AREAS: readonly Area[] = [
       NETZ_READER,
       NETZ_EDITOR,
       NETZ_ADMIN,
+      ...LOCATIONS,
       ...RACKS,
     ],
     parts: [
+      {
+        title: "Standorte, Netz und Racks",
+        roles: [
+          ...LOCATIONS,
+          NETZ_READER,
+          NETZ_EDITOR,
+          NETZ_ADMIN,
+          ...RACKS,
+          INVENTORY_READER,
+          INVENTORY_EDITOR,
+        ],
+        topics: [
+          {
+            id: "zusammenhang",
+            title: "So hängt alles zusammen",
+            blocks: [
+              {
+                kind: "text",
+                text: "Die Werkbank beschreibt zwei Dinge: wo ein Gerät steht und wie es im Netz zu erreichen ist. Beides trifft sich am Gerät im Rack.",
+              },
+              { kind: "figure", figure: "overview" },
+              { kind: "heading", text: "Wo etwas steht" },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Standort",
+                    "Stadt, Standort, Gebäudeabschnitt und Etage. Alle Bereiche der Werkbank nutzen dieselben Standorte.",
+                    ["it-bestand", "standorte"],
+                  ],
+                  [
+                    "Technikraum",
+                    "ein Raum auf dem Grundriss, der als Serverraum oder Etagenverteiler gekennzeichnet ist. Nur dort stehen Racks.",
+                    ["it-bestand", "raeume-einzeichnen"],
+                  ],
+                  [
+                    "Rack",
+                    "steht in einem Technikraum und hat Höheneinheiten, gezählt von unten.",
+                    ["it-bestand", "racks"],
+                  ],
+                  [
+                    "Rack-Gerät",
+                    "Server, Switch, Patchfeld, Steckdosenleiste und so weiter. Größe und Anschlüsse bringt das Modell mit.",
+                    ["it-bestand", "rack-geraete"],
+                  ],
+                  [
+                    "Kabel",
+                    "verbindet zwei Anschlüsse derselben Art im selben Raum.",
+                    ["it-bestand", "rack-kabel"],
+                  ],
+                  [
+                    "Strecke",
+                    "fest verlegte Leitungen zwischen zwei Patchfeldern, meist in verschiedenen Räumen.",
+                    ["it-bestand", "rack-kabel"],
+                  ],
+                ],
+              },
+              { kind: "heading", text: "Wie es im Netz zu erreichen ist" },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "VLAN",
+                    "trennt mehrere Netze auf denselben Kabeln. Es hat eine Nummer und gilt an einem Standort oder überall. Freiwillig.",
+                    ["it-bestand", "vlans"],
+                  ],
+                  [
+                    "Netz",
+                    "ein Adressbereich wie 10.10.20.0/24. Zu einem Netz gehört höchstens ein VLAN. Netze überschneiden sich nie.",
+                    ["it-bestand", "ip-adressen"],
+                  ],
+                  [
+                    "IP-Adresse",
+                    "liegt immer in einem Netz und gehört zu höchstens einem Gerät.",
+                    ["it-bestand", "ip-adressen"],
+                  ],
+                  [
+                    "Übergeordnetes Netz",
+                    "fasst Netze zusammen, etwa alle eines Standorts. Es gliedert nur und nimmt keine Adressen auf. Freiwillig.",
+                    ["it-bestand", "netze-gliedern"],
+                  ],
+                ],
+              },
+              { kind: "heading", text: "Drei Dinge, die man wissen sollte" },
+              {
+                kind: "list",
+                items: [
+                  "Der Bereich regelt, wer pflegt. Lesen dürfen alle mit dem passenden Recht, ändern nur, wem der Bereich freigegeben ist.",
+                  "Die zuständige Abteilung ist nur eine Angabe: Sie sagt, wen man fragt, und gibt keine Rechte.",
+                  "Die Werkbank beschreibt, sie steuert nicht. An Switches, Firewalls und DNS-Servern ändert sie nichts.",
+                ],
+              },
+            ],
+            topics: [["it-bestand", "schritte"]],
+          },
+          {
+            id: "schritte",
+            title: "Vom leeren System zum fertigen Rack",
+            blocks: [
+              {
+                kind: "text",
+                text: "In dieser Reihenfolge musst du nichts doppelt anfassen. Nicht jeder Schritt ist deiner: Bei jedem steht, welches Recht er braucht.",
+              },
+              { kind: "figure", figure: "flow" },
+              {
+                kind: "hint",
+                text: "Sobald es Pflegebereiche gibt, zählt bei „Pflegen“ die Freigabe für den Bereich. Dann genügt das Recht „Lesen“ zusammen mit der Freigabe. „Verwalten“ darf immer alles.",
+              },
+              {
+                kind: "path",
+                steps: [
+                  {
+                    title: "Standort und Technikräume",
+                    right: "Standorte: Verwalten",
+                    text: "Leg Stadt, Standort, Gebäudeabschnitt und Etage an, lade den Grundriss hoch und zeichne die Räume ein. Räume mit Racks bekommen die Art „Serverraum“ oder „Etagenverteiler“.",
+                    required: "je Ebene ein Name; am Raum die Nummer",
+                    note: "Ohne Technikraum lässt sich kein Rack anlegen.",
+                    topic: ["it-bestand", "raeume-einzeichnen"],
+                  },
+                  {
+                    title: "Abteilungen und Namen für Racks",
+                    right: "IT-Bestand: Bearbeiten",
+                    optional: true,
+                    text: "Trag unter „Stammdaten“ die Abteilungen ein, die zuständig sein können. Unter „Nummernkreise“ steht das Präfix für neue Racknamen, eins für Serverräume und eins für Etagenverteiler.",
+                    required: "nichts, die Werkbank bringt ein Präfix mit",
+                    note: "Ein neues Präfix gilt nur für neue Racks.",
+                    topic: ["it-bestand", "stammdaten"],
+                  },
+                  {
+                    title: "Pflegebereiche",
+                    right: "Netz: Verwalten",
+                    optional: true,
+                    text: "Nur nötig, wenn mehrere Abteilungen je ihre eigenen Netze und Racks pflegen. Leg je Abteilung einen Bereich an und gib ihn Personen oder Profilen frei.",
+                    required: "Name",
+                    note: "Mach das vor den Netzen und Racks. Mit dem ersten Bereich wird er überall Pflicht, und ältere Einträge ohne Bereich musst du nachtragen.",
+                    topic: ["it-bestand", "netz-bereiche"],
+                  },
+                  {
+                    title: "VLANs",
+                    right: "Netz: Pflegen",
+                    optional: true,
+                    text: "Leg die VLANs an, einzeln oder „Aus der Firewall“. Wähl einen Standort, wenn das VLAN nur dort gilt.",
+                    required: "Nummer und Name",
+                    note: "Vor den Netzen, dann wählst du sie dort nur noch aus.",
+                    topic: ["it-bestand", "vlans"],
+                  },
+                  {
+                    title: "Netze",
+                    right: "Netz: Pflegen",
+                    text: "Leg die Netze an, einzeln, als Liste aus Excel oder „Aus der Firewall“. Standort, VLAN und DHCP-Bereich trägst du gleich mit ein.",
+                    required: "Netz mit Präfix, Name",
+                    note: "Eine IP-Adresse lässt sich nur in einem eingetragenen Netz vergeben.",
+                    topic: ["it-bestand", "ip-adressen"],
+                  },
+                  {
+                    title: "Racks",
+                    right: "Racks & Kabel: Pflegen",
+                    text: "Wähl den Raum. Den Namen schlägt die Werkbank vor.",
+                    required: "Raum, Name, Höheneinheiten",
+                    topic: ["it-bestand", "racks"],
+                  },
+                  {
+                    title: "Geräte",
+                    right: "Racks & Kabel: Pflegen",
+                    text: "Leg zuerst die Patchfelder an, dann Switches, Server und Steckdosenleisten. Fehlt ein Modell, legst du es dabei an und stellst die Anschlüsse gleich dort ein.",
+                    required: "Modell und Name",
+                    note: "Was am Modell stimmt, stimmt an jedem neuen Gerät. Spätere Änderungen am Modell ändern vorhandene Geräte nicht.",
+                    topic: ["it-bestand", "rack-geraete"],
+                  },
+                  {
+                    title: "Strecken und Kabel",
+                    right: "Racks & Kabel: Pflegen",
+                    text: "Trag zuerst die Strecken zwischen den Patchfeldern ein, danach die Kabel in jedem Raum.",
+                    required: "Strecke: Name, beide Patchfelder, Anzahl; Kabel: beide Anschlüsse",
+                    note: "Beide Enden müssen eingebaut sein. Es genügt, wenn du eins der beiden Geräte pflegst.",
+                    topic: ["it-bestand", "rack-kabel"],
+                  },
+                  {
+                    title: "IP-Adressen",
+                    right: "Netz: Pflegen, dazu Racks & Kabel: Lesen",
+                    text: "Öffne das Netz und wähl „Adresse vergeben“. Unter „Rack-Gerät“ ordnest du sie gleich dem Gerät zu. Die Verwaltungsadresse kennzeichnest du am Gerät; das darf, wer das Gerät pflegt.",
+                    required: "Adresse und Name",
+                    topic: ["it-bestand", "ip-adressen"],
+                  },
+                  {
+                    title: "VLANs an den Switches",
+                    right: "Racks & Kabel: Pflegen, dazu Netz: Lesen",
+                    optional: true,
+                    text: "Öffne den Switch und trag je Anschluss ein, welches VLAN untagged und welche tagged anliegen. Switches, die einen Stack bilden, fasst du unter „Stack“ zusammen.",
+                    required: "nichts",
+                    topic: ["it-bestand", "vlans"],
+                  },
+                ],
+              },
+              { kind: "heading", text: "Wenn du NetBox hast" },
+              {
+                kind: "text",
+                text: "Mach die Schritte 1 bis 3 von Hand, denn Räume und Bereiche legt die Werkbank beim Holen nicht an. Netze, VLANs, Racks, Geräte, Anschlüsse, Kabel und IP-Adressen holst du danach unter „Import und Export“ und prüfst sie in der Vorschau.",
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Warum fehlt „Rack anlegen“?",
+                    "Entweder ist noch kein Raum als Serverraum oder Etagenverteiler gekennzeichnet, oder du darfst Racks nur lesen und dir ist kein Bereich freigegeben.",
+                  ],
+                  [
+                    "Kann ich mit den Geräten anfangen, ohne Netze einzutragen?",
+                    "Ja. Die Schritte 6 bis 8 gehen ganz ohne Netze. Die Adressen ordnest du später zu.",
+                  ],
+                  [
+                    "Kann ich nur die Netze pflegen?",
+                    "Ja. Netze und VLANs brauchen weder Racks noch Räume, auch der Standort ist dort freiwillig.",
+                  ],
+                ],
+              },
+            ],
+            topics: [
+              ["it-bestand", "import-netbox"],
+              ["it-bestand", "beispiel"],
+            ],
+          },
+          {
+            id: "beispiel",
+            title: "Ein Beispiel von Anfang bis Ende",
+            blocks: [
+              {
+                kind: "text",
+                text: "Ein kleiner Standort mit zwei Technikräumen: Im Erdgeschoss steht der zentrale Switch, im 1. Obergeschoss ein zweiter für die Arbeitsplätze dort. Beide sind über Patchfelder verbunden. Alle Namen und Adressen sind erfunden.",
+              },
+              { kind: "heading", text: "1. Räume" },
+              {
+                kind: "text",
+                text: "Unter „Standorte“ entstehen die Stadt „Musterstadt“, darin der Standort „Werk Nord“, der Abschnitt „Haus A“ und zwei Etagen. Auf dem Grundriss werden zwei Räume eingezeichnet:",
+              },
+              {
+                kind: "table",
+                caption: "Räume im Beispiel",
+                head: ["Raum", "Etage", "Art des Raums"],
+                rows: [
+                  ["0.01", "Erdgeschoss", "Serverraum"],
+                  ["1.08", "1. Obergeschoss", "Etagenverteiler"],
+                ],
+              },
+              { kind: "heading", text: "2. VLANs und Netze" },
+              {
+                kind: "text",
+                text: "Pflegebereiche braucht es hier nicht, weil nur die IT pflegt. Beide VLANs gelten nur am Standort „Werk Nord“.",
+              },
+              {
+                kind: "table",
+                caption: "VLANs und Netze im Beispiel",
+                head: ["VLAN", "Name", "Netz", "Gateway"],
+                rows: [
+                  ["10", "Verwaltung", "10.10.10.0/24", "10.10.10.1"],
+                  ["20", "Arbeitsplätze", "10.10.20.0/24", "10.10.20.1"],
+                ],
+              },
+              {
+                kind: "text",
+                text: "Das Gateway wird in jedem Netz als erste Adresse vergeben, mit der Art „Gateway“. Das übergeordnete Netz 10.10.0.0/16 „Werk Nord“ fasst beide zusammen; sie ordnen sich von selbst ein.",
+              },
+              { kind: "heading", text: "3. Racks und Geräte" },
+              {
+                kind: "text",
+                text: "Je Raum entsteht ein Rack mit 42 Höheneinheiten, die Namen kommen vom Vorschlag. Dann die Geräte, die Patchfelder zuerst:",
+              },
+              {
+                kind: "table",
+                caption: "Geräte im Beispiel",
+                head: ["Gerät", "Modell", "Rack", "Platz"],
+                rows: [
+                  ["pf-01", "Patchfeld, 24 Kupfer", "rack-001", "HE 42"],
+                  ["sw-01", "Switch, 48 Ports", "rack-001", "HE 40"],
+                  ["pf-02", "Patchfeld, 24 Kupfer", "rack-002", "HE 42"],
+                  ["sw-02", "Switch, 24 Ports", "rack-002", "HE 40"],
+                ],
+              },
+              { kind: "heading", text: "4. Strecke und Kabel" },
+              {
+                kind: "steps",
+                items: [
+                  "Unter „Strecken“ die Strecke „S1“ anlegen: von pf-01 ab Anschluss 1 nach pf-02 ab Anschluss 1, Anzahl 12.",
+                  "Im Serverraum sw-01, Anschluss 48, mit pf-01, Anschluss 1, verbinden.",
+                  "Im Etagenverteiler sw-02, Anschluss 24, mit pf-02, Anschluss 1, verbinden.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Klickst du jetzt an sw-02 auf Anschluss 24, steht dort der ganze Weg:",
+              },
+              {
+                kind: "way",
+                stops: [
+                  { name: "sw-02", port: "Anschluss 24", next: "Kabel" },
+                  { name: "pf-02", port: "Anschluss 1", next: "Strecke S1" },
+                  { name: "pf-01", port: "Anschluss 1", next: "Kabel" },
+                  { name: "sw-01", port: "Anschluss 48" },
+                ],
+              },
+              { kind: "heading", text: "5. Adressen und VLANs an den Anschlüssen" },
+              {
+                kind: "text",
+                text: "Im Netz „Verwaltung“ werden zwei Adressen vergeben und unter „Rack-Gerät“ zugeordnet. An den Switches werden sie als Verwaltungsadresse gekennzeichnet.",
+              },
+              {
+                kind: "table",
+                caption: "Verwaltungsadressen und VLANs der Switches im Beispiel",
+                head: ["Switch", "Verwaltungsadresse", "Anschlüsse", "VLANs"],
+                rows: [
+                  ["sw-01", "10.10.10.11", "48", "tagged: alle"],
+                  ["sw-02", "10.10.10.12", "1 bis 20", "untagged: 20"],
+                  ["sw-02", "10.10.10.12", "24", "tagged: alle"],
+                ],
+              },
+              { kind: "heading", text: "Woran du siehst, dass alles stimmt" },
+              {
+                kind: "list",
+                items: [
+                  "Der Weg von sw-02 endet an sw-01 und nicht an einem Patchfeld.",
+                  "Beide Switches zeigen unter „IP-Adressen“ ihre Verwaltungsadresse.",
+                  "Das VLAN 20 nennt auf seiner Seite sw-02 mit den Anschlüssen 1 bis 20.",
+                  "Unter „Standorte“ stehen an beiden Räumen die Racks.",
+                ],
+              },
+            ],
+            topics: [["it-bestand", "schritte"]],
+          },
+        ],
+      },
       {
         title: "Eintritte",
         roles: [
@@ -2909,64 +3258,133 @@ export const AREAS: readonly Area[] = [
           },
           {
             id: "standorte",
-            title: "Standorte und Räume",
+            title: "Standorte und Räume ansehen",
+            roles: [INVENTORY_READER, INVENTORY_EDITOR, ...LOCATIONS],
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Standorte“ steht links der Baum Stadt › Standort › Gebäudeabschnitt › Etage. Der Pfeil klappt eine Ebene auf oder zu, ein Klick auf den Namen öffnet sie. Offen ist anfangs nur der Weg zur Auswahl. Öffnest du „Standorte“ wieder, landest du beim zuletzt besuchten Standort, Raum oder Gebäudeabschnitt; dein Browser merkt ihn sich. Gibt es ihn nicht mehr, öffnet die erste Etage. Über das Suchfeld findest du Räume, Etagen und Standorte direkt. Mit dem Knopf oben im Baum blendest du ihn aus, damit der Grundriss mehr Platz hat; „Standortbaum einblenden“ holt ihn zurück. Oben im Baum wählst du die Ansicht: „Kompakt“ zeigt jeden Eintrag in einer Zeile, lange Namen enden mit „…“ und stehen ganz im Tooltip, rechts die Zahl der Einträge darunter (bei Etagen die Räume). „Ausführlich“ zeigt den ganzen Namen und darunter die Kennzahlen: Standorte, Etagen, Räume und freie Plätze. Dein Browser merkt sich die Wahl. „Alles einklappen“ klappt den ganzen Baum zu.",
+                text: "„Standorte“ zeigt, wo etwas steht: Stadt, Standort, Gebäudeabschnitt und Etage, auf der Etage den Grundriss mit seinen Räumen.",
               },
+              { kind: "heading", text: "Im Baum finden" },
               {
-                kind: "text",
-                text: "Rechts steht immer genau das, was du gewählt hast: Bei einer Stadt, einem Standort oder Abschnitt siehst du, was darunter liegt. Bei einer Etage siehst du den Grundriss und daneben oder darunter die Räume: je Raum der Name, darunter Nutzung oder Beschreibung und die belegten Arbeitsplätze (freie Plätze stehen extra da), rechts die Zahl der Geräte. Oben stehen die Technikräume, darunter Büros und übrige Räume. Über „Raum suchen“ findest du Räume nach Name, Beschreibung oder Person, über „Zeigen“ nur Räume mit freien Plätzen, mit Geräten oder ohne Geräte. Ab 13 Büros ordnet die Werkbank sie nach dem Anfang der Raumnummer in Gruppen, zum Beispiel „Räume 200–299“; jede Gruppe lässt sich zuklappen. Wählst du einen Raum, stehen dort seine Angaben und Arbeitsplätze, ein Klick auf die Zeile öffnet den Arbeitsplatz; „Alle Räume“ führt zurück. Der Pfad über dem Titel ist anklickbar.",
-              },
-              {
-                kind: "text",
-                text: "Serverräume und Etagenverteiler sind im Grundriss grün schraffiert und tragen ein Rack-Symbol, Büros und übrige Räume sind blau. Mit „Räume zeigen“ siehst du nur „Technik“ oder nur „Büro & übrige“; die Zahlen im Baum richten sich danach. Hast du auch das Recht „Racks & Kabel“, stehen am Technikraum seine Racks, und die Suche findet Racks nach Namen.",
-              },
-              {
-                kind: "text",
-                text: "„Standorte“ ist ein eigenes Recht und gilt immer für alle Standorte. „Lesen“ zeigt die Etagen mit Grundriss, bei Büros nur mit Nummer; dasselbe sehen alle mit „Racks & Kabel“. „Verwalten“ erlaubt zusätzlich, Standorte, Etagen, Grundrisse und Räume zu ändern; dafür sind Name und Nutzung aller Räume zu sehen. Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf. Das Bild des Grundrisses sehen alle ganz, mit allem, was darin steht. Lade deshalb keins hoch, auf dem Namen von Personen stehen.",
-              },
-              {
-                kind: "text",
-                text: "Im Grundriss steht am Raum nur die Nummer. Zeigst du mit der Maus auf einen Raum, siehst du den ganzen Namen, die Nutzung und die belegten Arbeitsplätze. Ein Punkt ist ein belegter Arbeitsplatz oder ein Pool-Arbeitsplatz, ein Ring ein freier. Mit „Arbeitsplätze zeigen“ blendest du sie aus und wieder ein, mit „Raumnummern zeigen“ die Schilder, zum Beispiel wenn die Nummern schon im Grundriss stehen. Dein Browser merkt sich die Wahl.",
-              },
-              {
-                kind: "hint",
-                text: "Auf schmalen Bildschirmen ist der Baum ausgeblendet. Mit „Standort wechseln“ öffnest du ihn.",
-              },
-              {
-                kind: "text",
-                text: "Anlegen und ändern darf nur, wer „Standorte“ verwaltet. „IT-Bestand: Bearbeiten“ allein genügt nicht:",
-              },
-              {
-                kind: "steps",
+                kind: "list",
                 items: [
-                  "Eine neue Stadt legst du unten im Baum unter „Neue Stadt“ an. Den Standort legst du in der Stadt an, den Gebäudeabschnitt im Standort und die Etage im Abschnitt, jeweils rechts unter „Neuer …“.",
-                  "Tippe in der Etage auf „Etage bearbeiten“ und zieh bei „Grundriss hochladen“ ein Bild (PNG, JPEG oder WebP) auf die Fläche oder wähle es aus. Dort benennst du die Etage auch um, änderst die Reihenfolge oder löschst sie.",
-                  "Liegt der Grundriss quer oder auf dem Kopf, wählst du dort unter „Ausrichtung des Grundrisses“, wie er gedreht wird: 90° nach rechts, auf den Kopf oder 90° nach links. Räume und Plätze drehen mit, die Namen bleiben waagerecht. Das Bild selbst ändert sich nicht, „Wie hochgeladen“ stellt es zurück.",
-                  "Tippe auf „Räume bearbeiten“. Der Grundriss öffnet sich über den ganzen Bildschirm. Mit zwei Fingern, dem Trackpad oder „+“ und „−“ zoomst du heran.",
-                  "Für gerade Räume wählst du „Rechteck“ und tippst zwei gegenüberliegende Ecken an oder ziehst es auf. Für schräge oder verwinkelte Räume wählst du „Ecken“, tippst sie der Reihe nach an und dann auf „Raum schließen“.",
-                  "Prüf die vorgeschlagene Nummer und wähl die „Art des Raums“: „Raum“ für Büros und alles Übrige, „Serverraum“ oder „Etagenverteiler“, wenn dort Racks stehen sollen. Trag auf Wunsch die Nutzung ein und tippe auf „Raum anlegen“.",
-                  "Zum Ändern wählst du unter „Auswählen“ erst den Raum. Dann ziehst du ihn oder seine Punkte. Genauer geht es mit den Feinschritten oder Pfeiltasten, auch für eine einzelne Ecke. „Ecken einzeln ändern“ macht aus einem Rechteck einen Raum mit freien Ecken; tippst oder ziehst du einen kleinen Punkt in der Mitte einer Seite, entsteht eine neue Ecke.",
-                  "Tippe auf „Fertig“.",
-                  "Die Art änderst du später am Raum: Wähl ihn neben dem Grundriss, stell „Art des Raums“ um und speichere. Racks lassen sich nur in einem Serverraum oder Etagenverteiler anlegen. Solange ein Rack darin steht, bleibt der Raum so gekennzeichnet.",
+                  "Der Pfeil klappt eine Ebene auf oder zu, ein Klick auf den Namen öffnet sie. Das Suchfeld findet Räume, Etagen und Standorte direkt.",
+                  "Beim nächsten Mal landest du dort, wo du zuletzt warst.",
+                  "„Kompakt“ zeigt je Eintrag eine Zeile, rechts die Zahl der Einträge darunter. „Ausführlich“ zeigt den ganzen Namen und Kennzahlen wie freie Plätze.",
+                  "„Alles einklappen“ klappt den Baum zu. Der Knopf oben im Baum blendet ihn ganz aus, „Standortbaum einblenden“ holt ihn zurück. Auf schmalen Bildschirmen öffnest du ihn mit „Standort wechseln“.",
+                ],
+              },
+              { kind: "heading", text: "Auf dem Grundriss" },
+              {
+                kind: "list",
+                items: [
+                  "Serverräume und Etagenverteiler sind grün schraffiert und tragen ein Rack-Symbol, Büros und übrige Räume sind blau. Mit „Räume zeigen“ siehst du nur eine der beiden Arten.",
+                  "Am Raum steht nur die Nummer. Zeigst du mit der Maus darauf, siehst du Name, Nutzung und Arbeitsplätze.",
+                  "Ein Punkt ist ein belegter Arbeitsplatz oder ein Pool-Arbeitsplatz, ein Ring ein freier. „Arbeitsplätze zeigen“ und „Raumnummern zeigen“ blenden beides aus und wieder ein.",
+                ],
+              },
+              { kind: "heading", text: "In der Liste der Räume" },
+              {
+                kind: "list",
+                items: [
+                  "Oben stehen die Technikräume, darunter Büros und übrige Räume mit belegten und freien Plätzen und der Zahl der Geräte. Ab 13 Büros sind sie nach Raumnummer gruppiert.",
+                  "„Raum suchen“ findet Name, Beschreibung und Person. „Zeigen“ beschränkt auf Räume mit freien Plätzen, mit Geräten oder ohne Geräte.",
+                  "Ein Klick auf einen Raum zeigt seine Angaben und Arbeitsplätze, bei Technikräumen auch die Racks, wenn du „Racks & Kabel“ hast. „Alle Räume“ führt zurück.",
+                ],
+              },
+              { kind: "heading", text: "Wer was sieht" },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Standorte: Lesen",
+                    "alle Standorte mit Grundriss, Büros nur mit Nummer. Dasselbe sehen alle mit „Racks & Kabel“.",
+                  ],
+                  [
+                    "Standorte: Verwalten",
+                    "dazu Name und Nutzung aller Räume, und du darfst alles ändern",
+                  ],
+                  ["IT-Bestand: Lesen", "Räume mit Arbeitsplätzen, Personen und Geräten"],
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
+            topics: [["it-bestand", "raeume-einzeichnen"]],
+          },
+          {
+            id: "raeume-einzeichnen",
+            title: "Standorte anlegen und Räume einzeichnen",
+            roles: [INVENTORY_READER, INVENTORY_EDITOR, ...LOCATIONS],
+            blocks: [
+              {
+                kind: "text",
+                text: "Standorte und Räume legst du einmal an. Danach stehen sie überall zur Wahl: bei Geräten, Arbeitsplätzen, Netzen und Racks.",
+              },
+              { kind: "heading", text: "Vorher nötig" },
+              {
+                kind: "list",
+                items: [
+                  "Das Recht „Standorte: Verwalten“. „IT-Bestand: Bearbeiten“ allein genügt nicht.",
+                  "Ein Bild des Grundrisses als PNG, JPEG oder WebP.",
                 ],
               },
               {
                 kind: "hint",
-                text: "Jede Änderung wird sofort gespeichert. „Rückgängig“ nimmt sie zurück, solange du die Räume bearbeitest. Räume rasten an ihren Nachbarn ein; mit dem Häkchen „Einrasten“ schaltest du das aus. Änderst du die Größe eines Raums, bleiben die Arbeitsplätze im Grundriss an ihrer Stelle, und du bekommst einen Hinweis, wenn einer danach außerhalb liegt; verschiebst du ihn, wandern sie mit.",
+                text: "Den Grundriss sehen alle ganz, mit allem, was darin steht. Lade keinen hoch, auf dem Namen von Personen stehen.",
               },
+              { kind: "heading", text: "Standort und Etage anlegen" },
               {
-                kind: "text",
-                text: "Steht die Nutzung noch im Namen, zum Beispiel „2.14 - Lager“, zeigt die Etage einen Hinweis. Mit „Aufteilung ansehen“ siehst du für alle Räume, was sich ändert; nach dem Bestätigen heißt der Raum „2.14“ und „Lager“ steht als Beschreibung daran. Räume, bei denen es nicht eindeutig geht, bleiben unverändert. Arbeitsplätze und Geräte bleiben, wo sie sind.",
+                kind: "steps",
+                items: [
+                  "Leg die Stadt unten im Baum unter „Neue Stadt“ an.",
+                  "Öffne sie und leg rechts den Standort an, darin den Gebäudeabschnitt und darin die Etage, jeweils unter „Neuer …“.",
+                  "Tippe in der Etage auf „Etage bearbeiten“ und zieh das Bild auf „Grundriss hochladen“. Liegt es quer oder auf dem Kopf, drehst du es unter „Ausrichtung des Grundrisses“.",
+                ],
               },
+              { kind: "heading", text: "Räume einzeichnen" },
               {
-                kind: "text",
-                text: "Ein Gerät ordnest du beim Erfassen oder unter „Bearbeiten“ einem Raum zu. Im Gerät zeigt der Reiter „Standort“ den Raum auf dem Grundriss. Am gewählten Raum trägst du unter „Nutzung oder Beschreibung“ freiwillig ein, wofür er dient, zum Beispiel Besprechung oder Technik. Umbenennen und löschen kannst du Stadt, Standort und Abschnitt dort, wo du sie geöffnet hast. Löschen lässt sich nur, was leer ist: ein Raum ohne Geräte, eine Etage ohne Räume und so weiter.",
+                kind: "steps",
+                items: [
+                  "Tippe auf „Räume bearbeiten“. Mit zwei Fingern, dem Trackpad oder „+“ und „−“ zoomst du heran.",
+                  "Gerader Raum: „Rechteck“ wählen und zwei gegenüberliegende Ecken antippen. Schräger oder verwinkelter Raum: „Ecken“ wählen, sie der Reihe nach antippen, dann „Raum schließen“.",
+                  "Prüf die vorgeschlagene Nummer und wähl die „Art des Raums“: „Serverraum“ oder „Etagenverteiler“, wenn dort Racks stehen sollen, sonst „Raum“.",
+                  "Trag auf Wunsch die Nutzung ein und tippe auf „Raum anlegen“. Sind alle Räume da, tippe auf „Fertig“.",
+                ],
+              },
+              { kind: "heading", text: "Ändern und löschen" },
+              {
+                kind: "list",
+                items: [
+                  "Unter „Auswählen“ wählst du einen Raum und ziehst ihn oder seine Punkte. Genauer geht es mit den Feinschritten oder Pfeiltasten.",
+                  "„Ecken einzeln ändern“ macht aus einem Rechteck einen Raum mit freien Ecken. Ein kleiner Punkt in der Mitte einer Seite wird zur neuen Ecke, wenn du ihn antippst oder ziehst.",
+                  "Räume rasten an ihren Nachbarn ein; „Einrasten“ schaltet das aus. Jede Änderung ist sofort gespeichert, „Rückgängig“ nimmt sie zurück, solange du die Räume bearbeitest.",
+                  "Verschiebst du einen Raum, wandern seine Arbeitsplätze mit. Änderst du nur die Größe, bleiben sie stehen, und ein Hinweis sagt dir, wenn einer danach außerhalb liegt.",
+                  "Nutzung und Art änderst du am Raum neben dem Grundriss, Name und Reihenfolge der Etage unter „Etage bearbeiten“. Stadt, Standort und Abschnitt benennst du dort um, wo du sie geöffnet hast.",
+                  "Löschen lässt sich nur, was leer ist: ein Raum ohne Geräte, eine Etage ohne Räume und so weiter.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Warum lässt sich die Art eines Raums nicht auf „Raum“ stellen?",
+                    "Darin steht noch ein Rack. Solange bleibt er Serverraum oder Etagenverteiler.",
+                  ],
+                  [
+                    "Im Namen steht noch die Nutzung, etwa „2.14 - Lager“. Was tun?",
+                    "Die Etage zeigt dann einen Hinweis. „Aufteilung ansehen“ zeigt für alle Räume, was sich ändert; nach dem Bestätigen heißt der Raum „2.14“, und „Lager“ steht als Beschreibung daran. Was nicht eindeutig ist, bleibt, wie es ist.",
+                  ],
+                  [
+                    "Wie kommt ein Gerät in einen Raum?",
+                    "Wähl den Raum beim Erfassen oder unter „Bearbeiten“ am Gerät. Der Reiter „Standort“ zeigt ihn dort auf dem Grundriss.",
+                  ],
+                ],
               },
             ],
             links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
+            topics: [["it-bestand", "racks"]],
           },
         ],
       },
@@ -3427,7 +3845,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter Netz › IP-Adressen stehen alle internen Netze mit VLAN, Standort, zuständiger Abteilung und ihren vergebenen Adressen, dazu die öffentlichen Blöcke. Ein Klick auf ein Netz öffnet es; ein öffentlicher Block führt zu „Öffentliche IPs“.",
+                text: "Unter Netz › IP-Adressen stehen alle internen Netze mit ihren vergebenen Adressen, dazu die öffentlichen Blöcke. Ein Klick auf ein Netz öffnet es; ein öffentlicher Block führt zu „Öffentliche IPs“.",
               },
               {
                 kind: "terms",
@@ -3445,37 +3863,67 @@ export const AREAS: readonly Area[] = [
                   ],
                 ],
               },
-              {
-                kind: "steps",
-                items: [
-                  "„Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/24) und Name genügen. DHCP-Bereich, Standort, VLAN und zuständige Abteilung kannst du dazutragen. Fehlt das VLAN in der Auswahl, legst du es mit „Neues VLAN anlegen“ gleich dort an.",
-                  "Mehrere Netze auf einmal: „Liste einfügen“ nimmt Zeilen aus Excel mit Netz, Name, VLAN und Notiz. Du siehst sofort, welche Zeilen nicht passen; übernommen wird erst, wenn alle stimmen. VLANs, die es noch nicht gibt, werden mit angelegt; vorher siehst du, welche.",
-                  "„Aus der Firewall“ bietet die Netze aus dem letzten FortiGate-Abruf an. Hak an, was du haben willst, und prüf Name und VLAN: Beides ist nur aus dem Interface abgeleitet. Den Knopf siehst du, wenn du auch „FortiGate lesen“ hast.",
-                  "Im Netz: „Adresse vergeben“ schlägt die nächste freie Adresse vor. Mit „Vergeben und nächste eintragen“ bleibt das Fenster offen. „Liste einfügen“ gibt es auch hier, mit Adresse, Name und Notiz.",
-                ],
-              },
+              { kind: "heading", text: "Vorher nötig" },
               {
                 kind: "list",
                 items: [
-                  "Das Suchfeld findet Netze und einzelne Adressen, auch nach ihrem Namen oder dem Namen im DNS. Treffer stehen über der Liste und führen direkt zur Adresse.",
-                  "Kleine IPv4-Netze (bis 256 Adressen) zeigen jede Adresse als kleine Kachel. Ein Klick auf eine freie Kachel vergibt sie, auf eine vergebene öffnet sie.",
-                  "Zu jeder Adresse zeigt die Werkbank die Namen aus den DNS-Zonen. Wer DNS pflegen darf, kann beim Vergeben gleich einen Eintrag in einer internen Zone anlegen. Auf dem DNS-Server ändert sich dadurch nichts.",
-                  "Ein Gerät aus der Hardware verknüpfst du, wenn du im IT-Bestand lesen darfst. Ohne dieses Recht steht nur da, dass ein Gerät verknüpft ist.",
-                  "Der Zweck ist freiwillig, z. B. „Verwaltung“ oder „Backup“. Schreib ihn frei oder wähl einen, der schon vorkommt. In einem Netz kannst du danach suchen und gruppieren.",
-                  "Unter „Rack-Gerät“ ordnest du die Adresse einem Gerät im Rack zu, auf Wunsch mit dem Anschluss. Sie steht dann auch dort. Dafür brauchst du das Recht „Racks & Kabel“.",
-                  "Zuständig ist eine Abteilung aus den Stammdaten des IT-Bestands. Das ist nur eine Angabe: Wer das Netz ändern darf, regelt der Bereich.",
-                  "Steht bei einem älteren Netz noch eine Stelle, hatte sie keine Abteilung. Sie bleibt stehen, bis du eine Abteilung wählst; ganz austragen kannst du sie über die Kästchen.",
-                  "Netze dürfen sich nicht überschneiden, auch nicht mit einem öffentlichen Block. Willst du mehrere zusammenfassen, legst du ein übergeordnetes Netz an, siehe „Netze gliedern“.",
-                  "Über die Kästchen änderst du Bereich, Standort, VLAN oder zuständige Abteilung für mehrere Netze oder Art und Zweck mehrerer Adressen. „Excel-Export“ enthält ein Blatt mit den Netzen und eins mit den Adressen.",
-                  "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Einträge im DNS bleiben stehen. Der Verlauf der Adresse bleibt erhalten, bis das Netz gelöscht wird.",
+                  "Das Recht „Netz: Pflegen“ oder ein Bereich, der dir freigegeben ist.",
+                  "Für eine Adresse das Netz, in dem sie liegt. VLAN und Standort sind freiwillig.",
                 ],
               },
+              { kind: "heading", text: "Netz anlegen" },
               {
-                kind: "text",
-                text: "Lesen dürfen alle, die für Netz „Lesen“ haben. Wer pflegen darf, regeln die Bereiche. Gibt es noch keinen Bereich, pflegt jede Person mit „Pflegen“ alle Netze.",
+                kind: "list",
+                items: [
+                  "Einzeln: „Netz anlegen“, Netz mit Präfix (z. B. 10.0.0.0/24) und Name genügen. Fehlt das VLAN in der Auswahl, legst du es mit „Neues VLAN anlegen“ gleich dort an.",
+                  "Mehrere: „Liste einfügen“ nimmt Zeilen aus Excel mit Netz, Name, VLAN und Notiz. Übernommen wird erst, wenn alle Zeilen stimmen. Fehlende VLANs werden mit angelegt; vorher siehst du, welche.",
+                  "„Aus der Firewall“ bietet die Netze aus dem letzten FortiGate-Abruf an. Prüf Name und VLAN, beides ist nur aus dem Interface abgeleitet. Den Knopf siehst du, wenn du auch „FortiGate: Lesen“ hast.",
+                ],
+              },
+              { kind: "heading", text: "Adresse vergeben" },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne das Netz und wähl „Adresse vergeben“. Vorgeschlagen ist die nächste freie. In kleinen Netzen (bis 256 Adressen) tippst du auch direkt auf eine freie Kachel.",
+                  "Trag den Namen ein und auf Wunsch den Zweck, z. B. „Verwaltung“ oder „Backup“.",
+                  "Unter „Rack-Gerät“ ordnest du sie einem Gerät im Rack zu, auf Wunsch mit Anschluss. Dafür brauchst du „Racks & Kabel“. Ein Gerät aus der Hardware verknüpfst du, wenn du den IT-Bestand lesen darfst.",
+                  "„Vergeben und nächste eintragen“ lässt das Fenster offen. Viele auf einmal nimmt „Liste einfügen“ mit Adresse, Name und Notiz.",
+                ],
+              },
+              { kind: "heading", text: "Suchen, ändern und freigeben" },
+              {
+                kind: "list",
+                items: [
+                  "Das Suchfeld findet Netze und einzelne Adressen, auch nach dem Namen im DNS.",
+                  "Über die Kästchen änderst du Bereich, Standort, VLAN oder Abteilung mehrerer Netze oder Art und Zweck mehrerer Adressen. „Excel-Export“ enthält Netze und Adressen.",
+                  "Zu jeder Adresse stehen die Namen aus den DNS-Zonen. Wer DNS pflegt, legt beim Vergeben gleich einen Eintrag in einer internen Zone an. Auf dem DNS-Server ändert sich nichts.",
+                  "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Einträge im DNS bleiben stehen, der Verlauf bleibt, bis das Netz gelöscht wird.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Warum lässt sich mein Netz nicht anlegen?",
+                    "Netze dürfen sich nicht überschneiden, auch nicht mit einem öffentlichen Block. Zum Zusammenfassen legst du ein übergeordnetes Netz an.",
+                  ],
+                  [
+                    "Wer darf ein Netz ändern?",
+                    "Das regelt sein Bereich. Gibt es noch keinen, pflegt jede Person mit „Pflegen“ alle Netze. Die zuständige Abteilung ist nur eine Angabe.",
+                  ],
+                  [
+                    "Warum steht an einem älteren Netz eine Stelle statt einer Abteilung?",
+                    "Die Stelle hatte keine Abteilung. Sie bleibt, bis du eine Abteilung wählst; ganz austragen kannst du sie über die Kästchen.",
+                  ],
+                ],
               },
             ],
             links: [{ to: "/bestand/netz/netze", label: "Zu den IP-Adressen" }],
+            topics: [
+              ["it-bestand", "netze-gliedern"],
+              ["it-bestand", "vlans"],
+            ],
           },
           {
             id: "netze-gliedern",
@@ -3484,26 +3932,46 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein übergeordnetes Netz fasst Netze zusammen, die zueinander gehören, zum Beispiel alle eines Gebäudes. Du siehst, welche Netze darin liegen und was dazwischen frei ist. Es ist freiwillig und nimmt selbst keine Adressen auf.",
+                text: "Ein übergeordnetes Netz fasst Netze zusammen, die zueinander gehören, zum Beispiel alle eines Gebäudes. Du siehst, welche darin liegen und was dazwischen frei ist. Es ist freiwillig und nimmt selbst keine Adressen auf.",
               },
+              { kind: "heading", text: "Anlegen" },
               {
                 kind: "steps",
                 items: [
                   "Unter Netz › IP-Adressen „Übergeordnetes Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/16) und Name genügen.",
-                  "Netze, die darin liegen, ordnen sich von selbst ein. Das ergibt sich aus ihren Adressen, du musst nichts zuordnen.",
+                  "Netze, die darin liegen, ordnen sich nach ihren Adressen von selbst ein.",
                   "Ein neues Netz an einer freien Stelle: übergeordnetes Netz öffnen und beim freien Bereich „Netz hier anlegen“. Du wählst die Größe, Standort, Bereich und Abteilung sind schon ausgefüllt.",
                 ],
               },
+              { kind: "heading", text: "In der Liste" },
               {
                 kind: "list",
                 items: [
-                  "In der Liste stehen die Netze eingerückt darunter. Mit dem Pfeil klappst du sie zu, mit „Alle zuklappen“ alle auf einmal. Die Suche zeigt jeden Treffer mit allem, worin er liegt.",
-                  "Willst du nur die Netze sehen, wähl bei „Gruppieren“ „nicht gruppieren“.",
-                  "„31 % verplant“ heißt: So viel davon liegt schon in Netzen. Wie viele Adressen in den Netzen vergeben sind, steht dort.",
-                  "Ein übergeordnetes Netz kann weitere enthalten, zum Beispiel ein Gebäude seine Etagen. In einem normalen Netz kann keins liegen.",
-                  "Sein Bereich regelt nur, wer das übergeordnete Netz selbst ändert. Für die Netze darin zählt weiter ihr eigener Bereich.",
-                  "Löschst du es, verschwindet nur die Gliederung. Die Netze darin bleiben mit allen Adressen.",
-                  "Aus NetBox kommen sie mit, wenn du Netze holst. Dort heißen sie meist „Container“.",
+                  "Die Netze stehen eingerückt darunter. Der Pfeil klappt sie zu, „Alle zuklappen“ alle auf einmal. Die Suche zeigt jeden Treffer mit allem, worin er liegt.",
+                  "Nur die Netze siehst du, wenn du bei „Gruppieren“ „nicht gruppieren“ wählst.",
+                  "„31 % verplant“ heißt: So viel davon liegt schon in Netzen.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Kann ein übergeordnetes Netz weitere enthalten?",
+                    "Ja, zum Beispiel ein Gebäude seine Etagen. In einem normalen Netz kann keins liegen.",
+                  ],
+                  [
+                    "Wer darf die Netze darin ändern?",
+                    "Für sie zählt weiter ihr eigener Bereich. Der Bereich des übergeordneten Netzes gilt nur für es selbst.",
+                  ],
+                  [
+                    "Was passiert beim Löschen?",
+                    "Nur die Gliederung verschwindet. Die Netze darin bleiben mit allen Adressen.",
+                  ],
+                  [
+                    "Kommen sie aus NetBox mit?",
+                    "Ja, wenn du Netze holst. Dort heißen sie meist „Container“.",
+                  ],
                 ],
               },
             ],
@@ -3516,32 +3984,26 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein VLAN trennt mehrere Netze auf denselben Kabeln und Switches. Unter Netz › VLANs steht jedes mit Nummer, Name, Standort und den Netzen und Anschlüssen, die dazugehören. Alles ist freiwillig: Netze und Switches kannst du auch ohne VLANs pflegen.",
+                text: "Ein VLAN trennt mehrere Netze auf denselben Kabeln und Switches. Unter Netz › VLANs steht jedes mit Nummer, Name, Standort und den Netzen und Anschlüssen, die dazugehören. Alles ist freiwillig.",
               },
+              { kind: "heading", text: "Vorher nötig" },
+              {
+                kind: "list",
+                items: [
+                  "Für VLANs das Recht „Netz: Pflegen“ oder ein Bereich, der dir freigegeben ist.",
+                  "Für die Anschlüsse eines Switches „Racks & Kabel: Pflegen“ in seinem Bereich und das Recht „Netz“.",
+                ],
+              },
+              { kind: "heading", text: "Anlegen und Netzen zuordnen" },
               {
                 kind: "steps",
                 items: [
                   "„VLAN anlegen“: Nummer und Name genügen. Wähl einen Standort, wenn es nur dort gilt; ohne Standort gilt es überall.",
-                  "„Aus der Firewall“ bietet die VLANs aus dem letzten FortiGate-Abruf an, auch solche ohne eigenes Netz. Wähl zuerst den Standort, hak dann an und prüf die Namen. Den Knopf siehst du, wenn du auch „FortiGate lesen“ hast.",
-                  "Welches Netz dazugehört, trägst du am Netz ein: Netz › IP-Adressen, Netz öffnen, „Netz bearbeiten“, „VLAN“. Zur Wahl stehen die VLANs seines Standorts und die, die überall gelten.",
-                  "Für mehrere Netze auf einmal: unter IP-Adressen ankreuzen, „Bearbeiten“, „VLAN“.",
+                  "„Aus der Firewall“ bietet die VLANs aus dem letzten FortiGate-Abruf an, auch solche ohne eigenes Netz. Wähl zuerst den Standort, hak an und prüf die Namen. Den Knopf siehst du, wenn du auch „FortiGate: Lesen“ hast.",
+                  "Das Netz dazu trägst du am Netz ein: „Netz bearbeiten“, „VLAN“. Für mehrere: unter IP-Adressen ankreuzen, „Bearbeiten“, „VLAN“.",
                 ],
               },
-              {
-                kind: "list",
-                items: [
-                  "Eine Nummer gibt es je Standort nur einmal. An einem anderen Standort darf sie wieder vorkommen. Gilt ein VLAN überall, darf es seine Nummer an keinem Standort noch einmal geben.",
-                  "Der Filter „Standort“ zeigt die VLANs dieses Standorts und die, die überall gelten. „Ohne Netz“ zeigt, wo noch kein Netz eingetragen ist.",
-                  "Löschst du ein VLAN, bleiben seine Netze und Anschlüsse. Dort ist es danach nicht mehr eingetragen. Vorher siehst du, wie viele es betrifft.",
-                  "Wer ein VLAN pflegen darf, regelt sein Bereich, wie bei den Netzen. Zuständig ist eine Abteilung; das ist nur eine Angabe.",
-                  "VLANs, die vorher nur als Nummer an einem Netz standen, wurden beim Update zu Einträgen. Ein Name wie „VLAN 20“ heißt: Es gab keinen eindeutigen, trag ihn bei Gelegenheit nach.",
-                  "An den Switches ändert die Werkbank nichts.",
-                ],
-              },
-              {
-                kind: "text",
-                text: "An welchen Anschlüssen ein VLAN liegt, trägst du am Switch ein: Racks & Kabel › Rack-Geräte, Switch öffnen. Du brauchst dafür „Racks & Kabel: Pflegen“ für seinen Bereich und das Recht „Netz“. Andere Geräte haben diese Angabe nicht.",
-              },
+              { kind: "heading", text: "An den Anschlüssen eines Switches" },
               {
                 kind: "terms",
                 items: [
@@ -3558,25 +4020,47 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Einen Anschluss anklicken und „VLANs eintragen“ wählen. Für mehrere zuerst „Mehrere wählen“, dann alle anklicken, die dasselbe bekommen sollen.",
-                  "Untagged und Tagged wählen und speichern. Waren die Anschlüsse vorher verschieden, sind sie danach gleich.",
-                  "Unter der Nummer des Anschlusses steht jetzt sein VLAN untagged, „+“ heißt: weitere tagged. „VLANs an diesem Switch“ fasst gleiche Anschlüsse zusammen, dort änderst du sie auch gemeinsam.",
-                  "„VLAN hervorheben“ zeigt, an welchen Anschlüssen ein VLAN ankommt. Andersherum nennt die Seite des VLANs alle Switches mit ihren Anschlüssen.",
+                  "Öffne den Switch unter Racks & Kabel › Rack-Geräte. Andere Geräte haben diese Angabe nicht.",
+                  "Klick auf einen Anschluss und wähl „VLANs eintragen“. Für mehrere zuerst „Mehrere wählen“, dann alle anklicken, die dasselbe bekommen sollen.",
+                  "Untagged und Tagged wählen und speichern. Zur Wahl steht, was am Standort des Switches oder überall gilt.",
                 ],
               },
               {
                 kind: "list",
                 items: [
-                  "Zur Wahl stehen die VLANs am Standort des Switches und die, die überall gelten. Baust du ihn an einem anderen Standort ein, bleiben die alten stehen, und ein Hinweis sagt dir, welche nicht mehr passen.",
-                  "Viele Anschlüsse auf einmal: In der CSV-Liste „Anschlüsse“ gibt es die Spalten „VLAN untagged“ und „VLANs tagged“, z. B. „20“ und „30, 40-42“, „alle“ oder „keine“.",
+                  "Unter der Nummer des Anschlusses steht sein VLAN untagged, „+“ heißt: weitere tagged. „VLANs an diesem Switch“ fasst gleiche Anschlüsse zusammen.",
+                  "„VLAN hervorheben“ zeigt, wo ein VLAN ankommt. Die Seite des VLANs nennt alle Switches mit ihren Anschlüssen.",
+                  "Viele auf einmal: In der CSV-Liste „Anschlüsse“ gibt es die Spalten „VLAN untagged“ und „VLANs tagged“, z. B. „20“ und „30, 40-42“, „alle“ oder „keine“.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Warum geht die Nummer nicht noch einmal?",
+                    "Jede Nummer gibt es je Standort nur einmal, an einem anderen Standort darf sie wieder vorkommen. Gilt ein VLAN überall, gibt es seine Nummer an keinem Standort noch einmal.",
+                  ],
+                  [
+                    "Was passiert beim Löschen?",
+                    "Netze und Anschlüsse bleiben, dort ist es danach nicht mehr eingetragen. Vorher siehst du, wie viele es betrifft.",
+                  ],
+                  [
+                    "Der Switch steht jetzt an einem anderen Standort. Und seine VLANs?",
+                    "Sie bleiben stehen, und ein Hinweis sagt dir, welche nicht mehr passen.",
+                  ],
+                  [
+                    "Stellt die Werkbank den Switch um?",
+                    "Nein. Ob beides übereinstimmt, zeigt der Abgleich mit den Switches.",
+                  ],
                 ],
               },
             ],
             links: [
               { to: "/bestand/netz/vlans", label: "Zu den VLANs" },
               { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
-              { to: "/bestand/netz/netze", label: "Zu den IP-Adressen" },
             ],
+            topics: [["it-bestand", "vlan-abgleich"]],
           },
           {
             id: "vlan-abgleich",
@@ -3585,26 +4069,14 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter Netz › VLANs führt „Abgleich mit den Switches“ zu einem Vergleich: links, was eingetragen ist, rechts, was der Switch meldet. Von allein ändert sich nichts, weder in der Werkbank noch am Switch. Du brauchst dafür die Rechte „Netz“ und „Racks & Kabel“; entscheiden kannst du für Switches, die du pflegst.",
+                text: "„Abgleich mit den Switches“ unter Netz › VLANs vergleicht, was eingetragen ist, mit dem, was der Switch meldet. Von allein ändert sich nichts, weder in der Werkbank noch am Switch.",
               },
-              {
-                kind: "steps",
-                items: [
-                  "Verknüpfen: Meldet eine Quelle dieselbe Seriennummer wie der Switch, geschieht das von selbst. Passt nur Adresse oder Name, steht unter „Switches“ ein Vorschlag, den du mit „Passt“ bestätigst. Sonst wählst du mit „Quelle wählen“ den Zabbix-Host oder FortiSwitch. Dafür brauchst du auch Zugriff auf Zabbix oder FortiGate.",
-                  "Steht am Switch noch kein einziges VLAN, bietet dir „Noch ohne VLANs“ an, alles Gelesene auf einmal zu übernehmen. Das zählt nicht als Abweichung.",
-                  "Eine Abweichung anklicken und wählen, was gelten soll: das Gelesene, das Eingetragene oder „Bewusst so lassen“ mit einem Grund. Für mehrere auf einmal hakst du sie an.",
-                  "Gibt es ein gelesenes VLAN noch nicht, legst du es mit „VLAN anlegen“ an und gibst ihm einen Namen. Danach geht es an derselben Stelle weiter.",
-                ],
-              },
+              { kind: "heading", text: "Vorher nötig" },
               {
                 kind: "list",
                 items: [
-                  "Zabbix und FortiGate lesen die Switches alle paar Stunden aus. Wurde nur ein Teil gelesen oder ist der Stand älter als einen Tag, zeigt die Werkbank keine Abweichungen, sondern den Grund.",
-                  "Neue Abweichungen meldet dir die Glocke, je Switch zusammengefasst und jede nur einmal. Offene stehen auch in deinen Aufgaben. Beides nur für Switches, die du pflegst.",
-                  "„Bewusst so lassen“ gilt, bis sich das Eingetragene oder das Gelesene ändert. Du findest diese Fälle über den Filter und kannst sie wieder öffnen.",
-                  "Anschlüsse erkennt die Werkbank an Nummer und Beschriftung. Was nicht eindeutig ist, bleibt „nicht zugeordnet“. Auf der Seite des Switches ordnest du es unter „VLANs lesen aus“ einmal von Hand zu.",
-                  "Bei einem Stack gilt eine Quelle für alle Mitglieder. Die Nummer im Stack führt zum richtigen Switch, sie muss in der Werkbank stimmen.",
-                  "Soll ein Switch gar nicht verglichen werden, wähl als Quelle „Nichts lesen“.",
+                  "Die Rechte „Netz“ und „Racks & Kabel“. Entscheiden kannst du für Switches, die du pflegst.",
+                  "Zum Verknüpfen Zugriff auf Zabbix oder FortiGate.",
                 ],
               },
               {
@@ -3620,6 +4092,40 @@ export const AREAS: readonly Area[] = [
                   ],
                 ],
               },
+              { kind: "heading", text: "Abgleichen" },
+              {
+                kind: "steps",
+                items: [
+                  "Verknüpfen: Bei gleicher Seriennummer geschieht das von selbst. Passt nur Adresse oder Name, steht unter „Switches“ ein Vorschlag, den du mit „Passt“ bestätigst. Sonst wählst du mit „Quelle wählen“ den Zabbix-Host oder FortiSwitch.",
+                  "Steht am Switch noch kein VLAN, übernimmst du unter „Noch ohne VLANs“ alles Gelesene auf einmal.",
+                  "Klick auf eine Abweichung und wähl, was gelten soll: das Gelesene, das Eingetragene oder „Bewusst so lassen“ mit einem Grund. Mehrere hakst du an.",
+                  "Gibt es ein gelesenes VLAN noch nicht, legst du es mit „VLAN anlegen“ an und machst an derselben Stelle weiter.",
+                ],
+              },
+              { kind: "heading", text: "Gut zu wissen" },
+              {
+                kind: "list",
+                items: [
+                  "Gelesen wird alle paar Stunden. Neue Abweichungen meldet die Glocke einmal je Switch, offene stehen in deinen Aufgaben. Beides nur für Switches, die du pflegst.",
+                  "„Bewusst so lassen“ gilt, bis sich das Eingetragene oder das Gelesene ändert. Über den Filter findest du diese Fälle und öffnest sie wieder.",
+                  "Bei einem Stack gilt eine Quelle für alle Mitglieder. Die Nummer im Stack führt zum richtigen Switch, sie muss in der Werkbank stimmen.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Warum zeigt ein Switch keine Abweichungen, sondern einen Grund?",
+                    "Es wurde nur ein Teil gelesen, oder der Stand ist älter als einen Tag.",
+                  ],
+                  [
+                    "Was heißt „nicht zugeordnet“?",
+                    "Nummer und Beschriftung des Anschlusses waren nicht eindeutig. Ordne ihn auf der Seite des Switches unter „VLANs lesen aus“ einmal von Hand zu.",
+                  ],
+                  ["Wie nehme ich einen Switch ganz aus?", "Wähl als Quelle „Nichts lesen“."],
+                ],
+              },
             ],
             links: [
               { to: "/bestand/netz/vlans/abgleich", label: "Zum VLAN-Abgleich" },
@@ -3633,7 +4139,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Damit mehrere Abteilungen dieselbe Liste nutzen können, gehören interne Netze, übergeordnete Netze, VLANs, Racks und Geräte zu einem Bereich. Lesen dürfen alle mit dem Recht „Netz“ jedes Netz und VLAN und alle mit „Racks & Kabel“ jedes Rack und Gerät; ändern darf einen Eintrag nur, wem sein Bereich freigegeben ist.",
+                text: "Damit mehrere Abteilungen dieselben Listen nutzen können, gehören interne Netze, übergeordnete Netze, VLANs, Racks und Geräte zu einem Bereich. Lesen dürfen alle mit dem passenden Recht alles; ändern darf einen Eintrag nur, wem sein Bereich freigegeben ist.",
               },
               {
                 kind: "terms",
@@ -3650,32 +4156,45 @@ export const AREAS: readonly Area[] = [
                 ],
               },
               {
-                kind: "steps",
-                items: [
-                  "Öffne IT-Bestand › Verwaltung › Pflegebereiche und wähl „Bereich anlegen“. Das geht nur mit „Netz: Verwalten“; vorher bestätigst du deine Anmeldung.",
-                  "Gib dem Bereich einen Namen, meist den der Abteilung, und füg Personen oder Profile hinzu.",
-                  "Ordne unter IP-Adressen, VLANs, Racks und Rack-Geräte zu, was schon da ist: ankreuzen, „Bearbeiten“, „Bereich“.",
-                ],
-              },
-              {
                 kind: "hint",
                 text: "Mit dem ersten Bereich ändert sich das Recht „Pflegen“: Es gilt dann nicht mehr für alle internen Netze, VLANs, Racks und Geräte. Einträge ohne Bereich pflegt nur noch, wer „Verwalten“ hat.",
               },
+              { kind: "heading", text: "Bereich anlegen" },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne IT-Bestand › Verwaltung › Pflegebereiche und wähl „Bereich anlegen“. Die Seite siehst du nur mit „Netz: Verwalten“; vorher bestätigst du deine Anmeldung.",
+                  "Gib dem Bereich einen Namen, meist den der Abteilung, und füg Personen oder Profile hinzu.",
+                  "Ordne zu, was schon da ist: unter IP-Adressen, VLANs, Racks und Rack-Geräte ankreuzen, „Bearbeiten“, „Bereich“. Wie viele Einträge noch keinen haben, steht auf der Seite der Bereiche; ein Klick auf die Zahl zeigt sie.",
+                ],
+              },
+              { kind: "heading", text: "Im Alltag" },
               {
                 kind: "list",
                 items: [
-                  "Sobald es einen Bereich gibt, ist er Pflicht: bei neuen Netzen, VLANs, Racks und Geräten und wenn du ältere bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
-                  "Pflegst du nur einen Bereich, ist er schon gewählt. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen, solange du nichts anderes wählst.",
-                  "Ältere Einträge ohne Bereich bleiben stehen. Auf der Seite der Bereiche siehst du, wie viele es sind; ein Klick auf die Zahl öffnet die Liste mit genau diesen.",
-                  "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben.",
+                  "Sobald es einen Bereich gibt, ist er Pflicht, auch wenn du ältere Einträge bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
+                  "Pflegst du nur einen Bereich, ist er schon gewählt. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
+                  "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben. Löschen lässt er sich erst, wenn nichts mehr dazugehört.",
                 ],
               },
+              { kind: "heading", text: "Häufige Fragen" },
               {
-                kind: "text",
-                text: "Steht bei einer Freigabe „wirkt nicht“, fehlt der Person das Recht „Netz“ oder „Racks & Kabel“ in der Rechteverwaltung; „Lesen“ genügt. Einen Bereich löschst du erst, wenn nichts mehr dazugehört.",
+                kind: "faq",
+                items: [
+                  [
+                    "Was heißt „wirkt nicht“ bei einer Freigabe?",
+                    "Der Person fehlt das Recht „Netz“ oder „Racks & Kabel“ in der Rechteverwaltung. „Lesen“ genügt.",
+                  ],
+                ],
               },
             ],
-            links: [{ to: "/bestand/netz/netze", label: "Zu den IP-Adressen" }],
+            links: [
+              {
+                to: "/bestand/netz/bereiche",
+                label: "Zu den Pflegebereichen",
+                roles: [NETZ_ADMIN],
+              },
+            ],
           },
           {
             id: "oeffentliche-ips",
@@ -3759,7 +4278,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter Racks stehen alle Racks nach Raum geordnet, mit Belegung und zuständiger Abteilung. Ein Klick öffnet den Raum: Dort siehst du seine Racks von vorn oder von hinten und kannst zu jedem Gerät springen.",
+                text: "Unter „Racks“ stehen alle Racks nach Raum geordnet, mit Belegung und zuständiger Abteilung. Ein Klick öffnet den Raum mit seinen Racks von vorn oder von hinten.",
               },
               {
                 kind: "terms",
@@ -3778,44 +4297,73 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "senkrechte Steckdosenleiste",
-                    "sitzt seitlich neben den Geräten und belegt keine Höheneinheit; im Rack steht sie am linken oder rechten Rand",
+                    "sitzt seitlich neben den Geräten und belegt keine Höheneinheit",
                   ],
                 ],
               },
-              {
-                kind: "steps",
-                items: [
-                  "Racks stehen nur in Räumen, die unter Standorte als Serverraum oder Etagenverteiler gekennzeichnet sind. Das macht, wer „Standorte“ verwalten darf.",
-                  "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen. In einem Raum, der schon Racks hat, steht der Knopf unter „…“. Den Namen schlägt die Werkbank vor, sobald der Raum gewählt ist: ein Präfix je Art des Raums und die nächste Nummer über alle Standorte. Du kannst ihn ändern.",
-                  "Tipp im Rack auf einen freien Platz, um dort ein Gerät anzulegen.",
-                  "Zum Umsetzen ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Mit dem Finger ziehst du am Griff links. Freie Plätze leuchten auf, „Rückgängig“ in der Meldung setzt es zurück.",
-                  "„Racks ordnen“ im Raum, unter „…“ oben rechts, legt fest, wie die Racks von links nach rechts stehen: ziehen, mit dem Finger am Griff, oder die Pfeile nehmen, dann speichern. Das gilt für alle, auch bei den Kabeln und in der Übersicht.",
-                ],
-              },
+              { kind: "heading", text: "Vorher nötig" },
               {
                 kind: "list",
                 items: [
-                  "„Größe“ bestimmt, wie groß die Racks im Raum stehen: „Automatisch“ füllt die Höhe des Fensters, „Groß“ die Breite, „Kompakt“ bleibt klein. Sind es mehr Racks, als nebeneinander passen, scrollst du zur Seite. „Vollbild“ zeigt nur die Racks, mit Esc kommst du zurück. Deine Wahl merkt sich der Browser; am Handy füllt ein Rack immer die Breite.",
-                  "Hat die Etage einen Grundriss, zeigt „Raum im Grundriss“ die Technikräume darauf. Alle Räume siehst du unter „Standorte“.",
-                  "„Racks ordnen“ siehst du ab zwei Racks und nur, wenn du alle Racks im Raum pflegst. Neue Racks und solche aus einem anderen Raum stehen am Ende. Von hinten bleibt die Reihenfolge dieselbe.",
-                  "Ein Rack löschst du erst, wenn es leer ist. Niedriger machen lässt es sich nur, wenn oben nichts mehr sitzt.",
-                  "Zuständig für Racks und Geräte ist eine Abteilung aus den Stammdaten. Das ist nur eine Angabe: Ändern darf, wer den Bereich pflegt. Steht bei älteren Einträgen noch eine Stelle, löst die gewählte Abteilung sie ab.",
-                  "Das Präfix für neue Racknamen steht in den Stammdaten des IT-Bestands unter „Nummernkreise“, eins für Serverräume und eins für Etagenverteiler. Vorhandene Racks behalten ihren Namen.",
-                  "Über die Kästchen änderst du Bereich oder zuständige Abteilung für mehrere Racks. „Excel-Export“ gibt es für alle oder die Auswahl.",
+                  "Ein Raum, der unter „Standorte“ als Serverraum oder Etagenverteiler gekennzeichnet ist. Das macht, wer „Standorte“ verwalten darf.",
+                  "Das Recht „Racks & Kabel: Pflegen“ oder ein Bereich, der dir freigegeben ist.",
+                ],
+              },
+              { kind: "heading", text: "Anlegen und füllen" },
+              {
+                kind: "steps",
+                items: [
+                  "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen. In einem Raum, der schon Racks hat, steht der Knopf unter „…“.",
+                  "Den Namen schlägt die Werkbank vor: ein Präfix je Art des Raums und die nächste Nummer über alle Standorte. Du kannst ihn ändern.",
+                  "Tipp im Rack auf einen freien Platz, um dort ein Gerät anzulegen.",
+                ],
+              },
+              { kind: "heading", text: "Ändern und löschen" },
+              {
+                kind: "list",
+                items: [
+                  "Zum Umsetzen ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Mit dem Finger ziehst du am Griff links. „Rückgängig“ in der Meldung setzt es zurück.",
+                  "„Racks ordnen“ unter „…“ legt fest, wie die Racks von links nach rechts stehen: ziehen oder die Pfeile nehmen, dann speichern. Das gilt für alle. Du siehst es ab zwei Racks und nur, wenn du alle im Raum pflegst.",
+                  "Über die Kästchen änderst du Bereich oder Abteilung mehrerer Racks. „Excel-Export“ gibt es für alle oder die Auswahl.",
+                  "Löschen lässt sich ein Rack erst, wenn es leer ist. Niedriger wird es nur, wenn oben nichts mehr sitzt.",
+                ],
+              },
+              { kind: "heading", text: "Ansicht im Raum" },
+              {
+                kind: "list",
+                items: [
+                  "„Größe“: „Automatisch“ füllt die Höhe des Fensters, „Groß“ die Breite, „Kompakt“ bleibt klein. Passen nicht alle Racks nebeneinander, scrollst du zur Seite.",
+                  "„Vollbild“ zeigt nur die Racks, mit Esc kommst du zurück. „Raum im Grundriss“ zeigt die Technikräume der Etage.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Woher kommt das Präfix im Namen?",
+                    "Aus den Stammdaten des IT-Bestands unter „Nummernkreise“, eins für Serverräume und eins für Etagenverteiler. Vorhandene Racks behalten ihren Namen.",
+                  ],
+                  [
+                    "Darf die zuständige Abteilung das Rack ändern?",
+                    "Nicht dadurch, sie ist nur eine Angabe. Ändern darf, wer den Bereich pflegt.",
+                  ],
                 ],
               },
             ],
             links: [{ to: "/bestand/racks", label: "Zu den Racks" }],
+            topics: [["it-bestand", "rack-geraete"]],
           },
           {
             id: "rack-standorte",
-            title: "Standorte ansehen",
+            title: "Technikräume auf dem Grundriss",
             roles: RACKS,
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Standorte“ siehst du alle Gebäude und Etagen mit Grundriss. Serverräume und Etagenverteiler sind grün schraffiert und tragen ein Rack-Symbol, Büros und übrige Räume sind blau. Mit „Räume zeigen“ blendest du eine der beiden Arten aus.",
+                text: "Unter „Standorte“ siehst du alle Gebäude und Etagen mit Grundriss. Technikräume sind grün schraffiert und tragen ein Rack-Symbol.",
               },
+              { kind: "heading", text: "Vom Grundriss zum Rack" },
               {
                 kind: "steps",
                 items: [
@@ -3824,9 +4372,19 @@ export const AREAS: readonly Area[] = [
                   "Ein Klick auf ein Rack öffnet den Raum. „Standorte“ ganz oben führt zurück zum Grundriss.",
                 ],
               },
+              { kind: "heading", text: "Häufige Fragen" },
               {
-                kind: "hint",
-                text: "Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf, die Nutzung der Büros auch, wer „Standorte“ verwaltet. Hat ein Raum keine Nummer, steht dort „Raum ohne Nummer“. Räume einzeichnen und kennzeichnen darf, wer „Standorte“ verwaltet. Fehlt ein Raum oder stimmt etwas nicht, gib der IT Bescheid.",
+                kind: "faq",
+                items: [
+                  [
+                    "Warum steht an Büros nur eine Nummer?",
+                    "Die Nutzung sieht nur, wer „Standorte“ verwaltet oder den IT-Bestand lesen darf, Arbeitsplätze, Personen und Geräte nur, wer den IT-Bestand lesen darf. Hat ein Raum keine Nummer, steht dort „Raum ohne Nummer“.",
+                  ],
+                  [
+                    "Ein Technikraum fehlt. Wer trägt ihn ein?",
+                    "Wer „Standorte: Verwalten“ hat. Gib der IT Bescheid.",
+                  ],
+                ],
               },
             ],
             links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
@@ -3839,98 +4397,221 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Access Points zeichnest du unter „Standorte“ frei auf dem Grundriss ein, auch auf dem Flur. Ein Platz ist die Stelle mit Name, Bereich und Anschluss. Das Gerät darauf erkennt die Werkbank an der Seriennummer. Es kann wechseln, der Platz bleibt.",
               },
+              { kind: "heading", text: "Vorher nötig" },
+              {
+                kind: "list",
+                items: [
+                  "Du darfst „Racks & Kabel“ bearbeiten und pflegst den Bereich. Alle anderen sehen die Access Points nur.",
+                  "Die Etage gibt es schon. Ohne Grundriss trägst du ihn mit „Access Point eintragen“ ein und zeichnest ihn später mit „Einzeichnen“ nach.",
+                ],
+              },
+              { kind: "heading", text: "Einzeichnen" },
               {
                 kind: "steps",
                 items: [
-                  "Öffne die Etage und tippe auf „Access Point setzen“. Der Knopf erscheint, wenn du „Racks & Kabel“ bearbeiten darfst.",
+                  "Öffne die Etage und tippe auf „Access Point setzen“.",
                   "Tippe auf die Stelle im Grundriss oder auf „In die Mitte setzen“. Mit „+“, zwei Fingern oder Strg und Mausrad vergrößerst du ihn vorher.",
                   "Wähl das Gerät aus der FortiGate, trag es von Hand ein oder lass den Platz erst einmal leer.",
-                  "Prüf Name und Bereich. Wähl auf Wunsch das Patchfeld und den Anschluss, dann zeigt die Werkbank den Weg bis zum Switch.",
+                  "Prüf Name und Bereich. Wähl auf Wunsch Patchfeld und Anschluss, dann zeigt die Werkbank den Weg bis zum Switch.",
                   "„Eintragen und nächsten setzen“ bleibt beim Setzen, „Setzen beenden“ hört auf.",
                 ],
               },
+              { kind: "heading", text: "Ändern und löschen" },
               {
                 kind: "list",
                 items: [
-                  "Ohne Grundriss trägst du den Access Point mit „Access Point eintragen“ auf der Etage ein. Kommt später ein Grundriss dazu, zeichnest du ihn mit „Einzeichnen“ nach.",
-                  "Fehlt der Weg zum Switch, tippe dort auf „Anschluss wählen“. Zur Wahl stehen Patchfelder, die in ein Rack eingebaut sind, und nur Anschlüsse ohne Strecke dahinter. Das Kabel vom Patchfeld zum Switch steckst du am Patchfeld mit „Verbinden“.",
-                  "Verschieben geht nur über „Verschieben“: Symbol ziehen, neue Stelle antippen oder die Pfeile nutzen, dann „Hier lassen“.",
+                  "„Verschieben“: Symbol ziehen, neue Stelle antippen oder die Pfeile nutzen, dann „Hier lassen“.",
                   "„Gerät tauschen“ setzt ein neues Gerät ein oder wechselt die Geräte zweier Plätze. Name, Lage, Anschluss und Verlauf bleiben am Platz.",
                   "„Gerät herausnehmen“ lässt den Platz leer. „Platz löschen“ entfernt ihn samt Verlauf und gibt den Anschluss am Patchfeld frei.",
-                  "Das Zeichen am Symbol zeigt den Stand laut FortiGate: grüner Punkt online, „!“ offline, „?“ fehlt in der FortiGate, „–“ Status unbekannt. Von Hand eingetragene haben kein Zeichen.",
-                  "Darfst du unter IT-Monitoring FortiGate lesen, steht am Gerät und in den Listen auch, welche Firewall es meldet.",
-                  "Von selbst verschwindet kein Platz. Klappt ein Abruf nicht, wird nur der Status unbekannt.",
-                  "Ändern darf einen Access Point, wer „Racks & Kabel“ bearbeiten darf und seinen Bereich pflegt. Alle anderen sehen ihn nur.",
-                  "Das Kürzel für neue Namen steht in den Stammdaten unter „Nummernkreise“.",
                 ],
               },
+              { kind: "heading", text: "Stand am Symbol" },
               {
                 kind: "text",
-                text: "Alle Access Points über alle Standorte stehen unter „Racks & Kabel“ in der Liste „Access Points“: mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss. Du brauchst dafür das Recht „Racks & Kabel“.",
+                text: "Laut FortiGate: grüner Punkt online, „!“ offline, „?“ fehlt in der FortiGate, „–“ Status unbekannt. Von Hand eingetragene haben kein Zeichen. Von selbst verschwindet kein Platz.",
+              },
+              { kind: "heading", text: "Liste über alle Standorte" },
+              {
+                kind: "text",
+                text: "Unter „Racks & Kabel“ zeigt „Access Points“ alle mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss. Dafür brauchst du das Recht „Racks & Kabel“.",
               },
               {
                 kind: "list",
                 items: [
-                  "Die Liste ist nach Firewall gruppiert. Darfst du FortiGate nicht lesen, fehlt die Firewall, und die Liste ist nach Standort gruppiert. Unter „Gruppieren“ stellst du das um.",
+                  "Sie ist nach Firewall gruppiert, ohne das Recht „FortiGate“ nach Standort; dann fehlt auch die Firewall.",
                   "Mit „Offline oder fehlt“, „Ohne Anschluss“, „Nicht eingezeichnet“ und „Platz ohne Gerät“ findest du, was noch zu tun ist.",
-                  "Ein Klick auf eine Zeile öffnet den Grundriss mit dem Access Point. Geändert wird nur dort, „Access Points“ ganz oben führt zurück zur Liste.",
-                  "Der Switch-Anschluss kommt aus den eingetragenen Kabeln und Strecken. Steht dort „kein Switch“, fehlt noch ein Kabel.",
-                  "„Excel-Export“ lädt alle Treffer. Auch die Übersicht unter IT-Monitoring FortiGate zeigt die Zahl je Firewall und führt in die Liste.",
+                  "Ein Klick auf eine Zeile öffnet den Grundriss, geändert wird nur dort. „Excel-Export“ lädt alle Treffer.",
                 ],
               },
+              { kind: "heading", text: "Häufige Fragen" },
               {
-                kind: "hint",
-                text: "„Noch nicht eingezeichnet“ mit den Geräten aus der FortiGate sieht nur die IT, ebenso die Notiz am Platz. Fehlt die Liste, darf der API-Benutzer der FortiGate vielleicht noch kein WLAN lesen.",
+                kind: "faq",
+                items: [
+                  [
+                    "Der Weg zum Switch fehlt. Was tun?",
+                    "Tippe dort auf „Anschluss wählen“. Zur Wahl stehen eingebaute Patchfelder und nur Anschlüsse ohne Strecke dahinter. Steht in der Liste „kein Switch“, fehlt noch das Kabel vom Patchfeld zum Switch; das steckst du am Patchfeld mit „Verbinden“.",
+                  ],
+                  [
+                    "Warum fehlt „Noch nicht eingezeichnet“?",
+                    "Diese Liste und die Notiz am Platz sieht nur die IT. Fehlt sie auch dort, darf der API-Benutzer der FortiGate vielleicht noch kein WLAN lesen.",
+                  ],
+                  ["Woher kommt das Kürzel im Namen?", "Aus den Stammdaten unter „Nummernkreise“."],
+                ],
               },
             ],
             links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
           },
           {
             id: "rack-geraete",
-            title: "Rack-Geräte",
+            title: "Rack-Gerät anlegen und einbauen",
             roles: RACKS,
             blocks: [
               {
                 kind: "text",
-                text: "Server, Switches, Speicher, Patchfelder, Steckdosenleisten: alles, was in einem Rack sitzt oder sitzen soll. Ein Klick in der Liste öffnet das Gerät selbst; „Im Rack zeigen“ springt zu seinem Platz.",
+                text: "Ein Rack-Gerät ist alles, was in einem Rack sitzt oder sitzen soll: Server, Switches, Speicher, Patchfelder, Steckdosenleisten.",
               },
-              {
-                kind: "steps",
-                items: [
-                  "„Gerät anlegen“ und wählen, ob es schon im IT-Bestand steht, dort auch angelegt werden soll oder nur hier geführt wird. Für Patchfelder und Steckdosenleisten genügt „nur hier“.",
-                  "Ein Modell wählen oder ein neues anlegen. Von ihm kommen Größe und Anschlüsse.",
-                  "Rack wählen: Die Werkbank nennt die freien Plätze für diese Größe und schlägt den untersten vor. Ohne Rack bleibt das Gerät „nicht eingebaut“.",
-                ],
-              },
+              { kind: "heading", text: "Vorher nötig" },
               {
                 kind: "list",
                 items: [
-                  "Verknüpfte Geräte zeigen Modell, Seriennummer, Garantie und Betriebssystem aus dem IT-Bestand. Beim Einbauen wird dort auch der Raum gesetzt, wenn du den IT-Bestand bearbeiten darfst. Zur Wahl stehen nur Geräte, die niemandem zugeordnet sind.",
-                  "Ist ein Gerät im IT-Bestand inzwischen vergeben, ausgemustert oder in einem anderen Raum, steht hier ein Hinweis, etwa „Raum weicht vom Rack ab“. Er steht auch am Gerät im IT-Bestand; dort passt den Raum an, wer ihn bearbeiten darf.",
-                  "Tipp auf einen Anschluss, um seinen Weg zu sehen, ihn zu verbinden oder zu bearbeiten, z. B. mit der Beschriftung „Uplink“. „Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
-                  "Hat das Modell Fotos, stehen sie über den Anschlüssen und im Rack auf dem Platz des Geräts. Im Raum blendet der Knopf „Fotos“ sie aus und wieder ein. Anklicken lassen sich nur die gezeichneten Anschlüsse.",
-                  "PoE ist Strom über das Netzwerkkabel. Unter „Anschlüsse ändern“ wählst du je Gruppe „liefert“ oder „braucht“, bei „Nur Nummern“ auch für einzelne, z. B. „1-24, 40“. Einen einzelnen Anschluss änderst du über „Anschluss bearbeiten“. Ein gefüllter Blitz heißt „liefert“, ein leerer „braucht“.",
-                  "Der Standard ist freiwillig: PoE (af) gibt bis 15 Watt, PoE+ (at) bis 30 und PoE++ (bt) bis 90. In der Liste findest du die Geräte mit „Liefert PoE“ und „Braucht PoE“.",
-                  "Die Rolle sagt, welche Aufgabe das Gerät hat, zum Beispiel Core-Switch. Sie ist freiwillig und ändert keine Rechte. Alle Bereiche nutzen dieselbe Liste. Fehlt eine, wählst du beim Bearbeiten „neue Rolle“ und trägst sie gleich ein. In der Liste steht sie in einer eigenen Spalte in ihrer Farbe. Du sortierst oder gruppierst danach, zeigst mit „Rolle“ nur eine an oder findest Geräte „Ohne Rolle“; für mehrere auf einmal: ankreuzen, „Bearbeiten“, „Rolle“.",
-                  "Unter „Geräteinfos“ trägst du Firmware, Wartung und eine Notiz ein, dazu die eigenen Felder.",
-                  "Unter „IP-Adressen“ stehen alle Adressen des Geräts mit Zweck, Anschluss und den Namen aus den DNS-Zonen. Du siehst sie, wenn du „Netz“ lesen darfst. „Adresse zuordnen“ nimmt eine, die schon eingetragen ist, auch eine öffentliche.",
-                  "Eine der internen Adressen kannst du als Verwaltungsadresse kennzeichnen. „Lösen“ nimmt eine Adresse nur vom Gerät, eingetragen bleibt sie.",
-                  "Bilden mehrere Switches zusammen einen Stack, ordnest du sie am Switch unter „Stack“ zu: Name, die Nummer, die am Switch eingestellt ist, und wer der Master ist. Sie dürfen in verschiedenen Racks und Räumen stehen, und jeder behält seine eigenen Anschlüsse und Kabel.",
-                  "Eine gemeinsame Adresse des Stacks trägst du am Master ein, die übrigen Switches verweisen darauf. Wechselt der Master von selbst, änderst du das hier von Hand.",
-                  "In einem Stack mit Switches anderer Bereiche änderst du nur deine eigenen. Umbenennen und auflösen kann ihn, wer alle pflegt.",
-                  "In der Liste stehen die Switches eines Stacks als Block zusammen, nach ihrer Nummer, mit „Master“ am Master. Der Block steht dort, wo sein erster Switch nach der Sortierung stünde. Willst du streng nach der Sortierung sehen, schalte „Stacks zusammen zeigen“ aus. Findet die Suche nur einen Teil, holt „Ganzen Stack zeigen“ die übrigen dazu. Mit dem Kästchen im Kopf wählst du alle auf einmal, auch wenn der Block zugeklappt ist, mit „Im Stack“ siehst du nur Stacks.",
-                  "Dein Gerät darf auch in ein Rack, das jemand anderes pflegt.",
-                  "Steckdosenleisten baust du in Höheneinheiten ein oder senkrecht: Wähl bei „Platz im Rack“ „senkrecht links“ oder „senkrecht rechts“, dazu vorn oder hinten. Links und rechts gelten so, wie du vor dieser Seite stehst. Von der anderen Seite gesehen steht die Leiste gegenüber. Je Seite passen links und rechts bis zu vier.",
-                  "Senkrechte Leisten ziehst du nicht, sie wechseln ihren Platz über „Umsetzen“. Das Modell braucht die Art „Steckdosenleiste“; die Höhe spielt dabei keine Rolle.",
-                  "„Umsetzen“ am Gerät geht ohne Ziehen, auch in einen anderen Raum und auf halbe Höheneinheiten, z. B. 12,5. Im Rack rastet ein Gerät beim Ziehen immer auf ganzen ein.",
+                  "Ein Rack, wenn du das Gerät gleich einbauen willst. Ohne Rack bleibt es „nicht eingebaut“.",
+                  "Das Recht „Racks & Kabel: Pflegen“ oder ein Bereich, der dir freigegeben ist.",
+                ],
+              },
+              { kind: "heading", text: "Anlegen" },
+              {
+                kind: "steps",
+                items: [
+                  "Wähl unter „Rack-Geräte“ „Gerät anlegen“ oder tipp im Rack auf einen freien Platz.",
+                  "Entscheide, ob das Gerät nur hier geführt wird, schon im IT-Bestand steht oder dort auch angelegt werden soll. Für Patchfelder und Steckdosenleisten genügt „nur hier“.",
+                  "Wähl ein Modell oder leg ein neues an. Von ihm kommen Größe und Anschlüsse.",
+                  "Gib dem Gerät einen Namen, meist den Hostnamen.",
+                  "Wähl das Rack. Vorgeschlagen ist der unterste freie Platz, der passt.",
+                ],
+              },
+              { kind: "heading", text: "Senkrechte Steckdosenleisten" },
+              {
+                kind: "text",
+                text: "Wähl bei „Platz im Rack“ „senkrecht links“ oder „senkrecht rechts“, dazu vorn oder hinten. Links und rechts gelten so, wie du vor dieser Seite stehst. Je Seite passen links und rechts bis zu vier. Das Modell braucht die Art „Steckdosenleiste“.",
+              },
+              { kind: "heading", text: "Umsetzen, ausbauen und löschen" },
+              {
+                kind: "list",
+                items: [
+                  "Im Rack ziehst du ein Gerät an einen anderen Platz. Es rastet auf ganzen Höheneinheiten ein.",
+                  "„Umsetzen“ am Gerät geht ohne Ziehen: auch in einen anderen Raum, auf halbe Höheneinheiten und für senkrechte Leisten.",
+                  "Kommt das Gerät in einen anderen Raum, wird es ausgebaut oder gelöscht, trennt die Werkbank seine Kabel. Das steht im Verlauf beider Geräte.",
+                  "Beim Löschen bleiben der Eintrag im IT-Bestand und die IP-Adressen erhalten.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Warum finde ich mein Gerät aus dem IT-Bestand nicht?",
+                    "Zur Wahl stehen nur aktive Geräte, die niemandem zugeordnet sind.",
+                  ],
+                  [
+                    "Was heißt „Raum weicht vom Rack ab“?",
+                    "Im IT-Bestand steht ein anderer Raum. Den passt dort an, wer den IT-Bestand bearbeiten darf. Hast du dieses Recht, setzt die Werkbank den Raum beim Einbauen selbst.",
+                  ],
+                  [
+                    "Darf mein Gerät in ein fremdes Rack?",
+                    "Ja, auch wenn das Rack jemand anderes pflegt.",
+                  ],
+                  [
+                    "Warum lässt sich ein Patchfeld nicht ausbauen oder löschen?",
+                    "Daran liegt noch eine Strecke. Lösch sie zuerst.",
+                  ],
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
+            topics: [
+              ["it-bestand", "rack-geraet-pflegen"],
+              ["it-bestand", "rack-modelle"],
+            ],
+          },
+          {
+            id: "rack-geraet-pflegen",
+            title: "Rack-Gerät pflegen",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "Ein Klick in der Liste öffnet das Gerät. „Im Rack zeigen“ springt zu seinem Platz.",
+              },
+              { kind: "heading", text: "Anschlüsse und PoE" },
+              {
+                kind: "list",
+                items: [
+                  "Tipp auf einen Anschluss, um seinen Weg zu sehen, ihn zu verbinden oder zu beschriften, z. B. mit „Uplink“.",
+                  "„Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
+                  "PoE ist Strom über das Netzwerkkabel. Unter „Anschlüsse ändern“ wählst du je Gruppe „liefert“ oder „braucht“, bei „Nur Nummern“ auch für einzelne, z. B. „1-24, 40“. Ein gefüllter Blitz heißt „liefert“, ein leerer „braucht“.",
+                  "Der Standard ist freiwillig: PoE (af) gibt bis 15 Watt, PoE+ (at) bis 30 und PoE++ (bt) bis 90.",
+                  "Hat das Modell Fotos, stehen sie über den Anschlüssen und im Rack. Der Knopf „Fotos“ im Raum blendet sie aus.",
+                ],
+              },
+              { kind: "heading", text: "Angaben und Rolle" },
+              {
+                kind: "list",
+                items: [
+                  "Unter „Geräteinfos“ stehen Firmware, Wartung, Notiz und die eigenen Felder.",
+                  "Modell, Seriennummer, Garantie und Betriebssystem kommen bei verknüpften Geräten aus dem IT-Bestand.",
+                  "Die Rolle sagt, welche Aufgabe das Gerät hat, z. B. „Core-Switch“. Sie ist freiwillig und ändert keine Rechte. Fehlt eine, wählst du beim Bearbeiten „neue Rolle“.",
                 ],
               },
               {
                 kind: "hint",
                 text: "Trag keine Kennwörter oder andere Zugangsdaten ein. Alle mit dem Recht „Racks & Kabel“ können die Angaben lesen.",
               },
+              { kind: "heading", text: "IP-Adressen" },
+              {
+                kind: "list",
+                items: [
+                  "„Adresse zuordnen“ nimmt eine Adresse, die unter „IP-Adressen“ oder „Öffentliche IPs“ schon eingetragen ist, auf Wunsch mit Anschluss.",
+                  "Eine interne Adresse kannst du als Verwaltungsadresse kennzeichnen.",
+                  "„Lösen“ nimmt sie nur vom Gerät. Eingetragen bleibt sie.",
+                ],
+              },
+              { kind: "heading", text: "Stack" },
+              {
+                kind: "list",
+                items: [
+                  "Bilden mehrere Switches einen Stack, ordnest du sie unter „Stack“ zu: Name, die am Switch eingestellte Nummer und wer der Master ist. Sie dürfen in verschiedenen Racks und Räumen stehen.",
+                  "Eine gemeinsame Adresse trägst du am Master ein. Wechselt der Master von selbst, änderst du das hier von Hand.",
+                  "Gehören Switches zu anderen Bereichen, änderst du nur deine eigenen. Umbenennen und auflösen kann den Stack, wer alle pflegt.",
+                ],
+              },
+              { kind: "heading", text: "In der Liste" },
+              {
+                kind: "list",
+                items: [
+                  "Du filterst und gruppierst nach Rolle, PoE und Stack. Mehrere Geräte hakst du an und änderst sie mit „Bearbeiten“ zusammen.",
+                  "Switches eines Stacks stehen als Block zusammen. „Stacks zusammen zeigen“ schaltet das aus, „Ganzen Stack zeigen“ holt Mitglieder dazu, die die Suche nicht getroffen hat.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Warum sehe ich keine IP-Adressen?",
+                    "Dafür brauchst du das Recht „Netz: Lesen“.",
+                  ],
+                  [
+                    "Warum fehlt eine Adresse beim Zuordnen?",
+                    "Sie ist noch nicht eingetragen. Vergib sie zuerst unter „IP-Adressen“. Gehört sie schon zu einem anderen Gerät, lös sie dort.",
+                  ],
+                ],
+              },
             ],
             links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
+            topics: [
+              ["it-bestand", "rack-kabel"],
+              ["it-bestand", "vlans"],
+            ],
           },
           {
             id: "rack-kabel",
@@ -3939,7 +4620,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Tipp auf einen Anschluss eines Geräts: Darunter steht sein Weg, Station für Station, auch durch Patchfelder und in andere Räume. Jede Station ist anklickbar. Gefüllte Anschlüsse sind belegt.",
+                text: "Tipp auf einen Anschluss eines Geräts: Darunter steht sein Weg, Station für Station, auch durch Patchfelder und in andere Räume. Gefüllte Anschlüsse sind belegt.",
               },
               {
                 kind: "terms",
@@ -3951,50 +4632,72 @@ export const AREAS: readonly Area[] = [
                   ],
                 ],
               },
+              { kind: "heading", text: "Vorher nötig" },
+              {
+                kind: "list",
+                items: [
+                  "Beide Geräte sind eingebaut.",
+                  "Du pflegst mindestens eins davon. Den Weg sehen alle mit dem Recht „Racks & Kabel“.",
+                ],
+              },
+              { kind: "heading", text: "Eintragen" },
               {
                 kind: "steps",
                 items: [
-                  "Strecke einmal eintragen: unter „Strecken“ auf „Strecke anlegen“, beide Patchfelder wählen, dazu den ersten Anschluss auf jeder Seite und die Anzahl.",
-                  "Kabel stecken: Anschluss antippen, „Verbinden“, Gerät und Anschluss am anderen Ende wählen. Der nächste freie ist schon vorgeschlagen.",
-                  "Endet der Weg an einem Patchfeld, steht dort „Hier weiter verbinden“. So steckst du auch die andere Seite, ohne sie zu suchen.",
-                ],
-              },
-              {
-                kind: "text",
-                text: "Strom trägst du genauso ein: Ausgang der USV zum Eingang der Steckdosenleiste, Steckdose zum Netzteil. Mehr dazu steht unter „Stromweg bis zur USV“.",
-              },
-              {
-                kind: "text",
-                text: "Alle Kabel eines Raums siehst du mit „Kabel“ unter „Darstellung“: die Racks nebeneinander, dazwischen die Kabel. Klick auf einen Anschluss oder ein Kabel, und nur dieser Weg leuchtet, auch durch Patchfelder. Rechts daneben, am Handy darunter, steht derselbe Weg als Liste; dort verbindest und trennst du auch.",
-              },
-              {
-                kind: "list",
-                items: [
-                  "Mit der Maus leuchtet ein Weg schon beim Darüberfahren, ein Klick hält ihn fest. „Auswahl aufheben“ oder Esc zeigt wieder alles.",
-                  "Liegen mehrere Kabel übereinander, fragt die Werkbank, welches du meinst.",
-                  "Führt der Weg in einen anderen Raum, steht hinter einer gestrichelten Linie das Rack dort, am Handy darunter. Ein Klick auf den Namen des Raums öffnet ihn.",
-                  "Klick auf ein Gerät oder wähl es unter „Gerät“, dann stehen alle belegten Anschlüsse mit ihrem Ziel als Liste daneben. Am Handy wählst du so auch einen einzelnen Anschluss.",
-                  "Die Zeichnung verschiebst du frei: mit gedrückter linker oder rechter Maustaste, am Handy mit zwei Fingern. Hast du einmal hineingeklickt, zoomt das Mausrad; mit zwei Fingern, Plus und Minus geht es auch. Auf der Tastatur gehen Pfeile, Plus, Minus und 0 für alles.",
-                  "„Alles zeigen“ holt den ganzen Raum zurück ins Bild. „Vollbild“ macht die Zeichnung so groß wie möglich, dann verschiebst du sie am Handy auch mit einem Finger. Esc beendet es.",
-                  "„3D“ unter „Darstellung“ zeigt dieselben Racks als Raum: Ziehen dreht, mit der rechten Maustaste verschiebst du. „Zum Gerät“ geht nah heran, „Vorn“ und „Hinten“ zeigen beide Seiten. Am Handy drehst du mit einem Finger seitlich, zwei Finger zoomen und verschieben.",
-                  "Mit „Räume“ stellst du weitere Räume ganz daneben, flach und in 3D. In 3D sind es höchstens 20 Racks auf einmal, damit es flüssig bleibt.",
-                  "Gestrichelte Kabel stecken auf der anderen Seite des Racks. „Hinten“ dreht die Racks um. Mit den Knöpfen je Kabelart blendest du eine Art aus; ist wenig Platz, stehen sie unter „Arten“.",
-                  "Wie die Kabel wirklich liegen, weiß die Werkbank nicht: Verlässlich sind die beiden Enden, der Verlauf ist nur gezeichnet. Auch die Geräte sind gezeichnet, nach Art, Höhe und Anschlüssen.",
+                  "Strecke: unter „Strecken“ auf „Strecke anlegen“, beide Patchfelder wählen, dazu den ersten Anschluss auf jeder Seite und die Anzahl.",
+                  "Kabel: Anschluss antippen, „Verbinden“, Gerät und Anschluss am anderen Ende wählen. Der nächste freie ist vorgeschlagen.",
+                  "Endet der Weg an einem Patchfeld, steckst du mit „Hier weiter verbinden“ auch die andere Seite.",
                 ],
               },
               {
                 kind: "list",
                 items: [
-                  "Braucht ein Ende PoE und das andere liefert keins oder zu wenig, steht ein Hinweis am Weg und schon beim Verbinden. Verbinden kannst du trotzdem, etwa mit einem Injektor.",
+                  "Strom trägst du genauso ein: Ausgang der USV zum Eingang der Steckdosenleiste, Steckdose zum Netzteil.",
+                  "Braucht ein Ende PoE und das andere liefert keins oder zu wenig, steht ein Hinweis am Weg. Verbinden kannst du trotzdem, etwa mit einem Injektor.",
                   "Hängt hinter einer Dose z. B. eine Kamera oder ein Access Point, stell am Anschluss des Patchfelds „Gerät dahinter braucht PoE“ ein.",
-                  "Verbinden und trennen darfst du, wenn du mindestens eins der beiden Geräte pflegst. Den Weg sehen alle mit dem Recht „Racks & Kabel“.",
+                ],
+              },
+              { kind: "heading", text: "Alle Kabel eines Raums ansehen" },
+              {
+                kind: "text",
+                text: "„Kabel“ unter „Darstellung“ zeigt die Racks nebeneinander, dazwischen die Kabel. Klick auf einen Anschluss oder ein Kabel, und nur dieser Weg leuchtet. Daneben, am Handy darunter, steht er als Liste; dort verbindest und trennst du auch.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "„Auswahl aufheben“ oder Esc zeigt wieder alles. Liegen mehrere Kabel übereinander, fragt die Werkbank, welches du meinst.",
+                  "Ein Klick auf ein Gerät listet alle belegten Anschlüsse mit ihrem Ziel.",
+                  "Verschieben: mit gedrückter Maustaste, am Handy mit zwei Fingern. Zoomen: Mausrad nach einem Klick in die Zeichnung, zwei Finger, Plus und Minus. Auf der Tastatur gehen Pfeile, Plus, Minus und 0 für alles. „Alles zeigen“ holt den ganzen Raum zurück.",
+                  "Gestrichelte Kabel stecken auf der anderen Seite des Racks, „Hinten“ dreht um. Hinter einer gestrichelten Linie steht das Rack in einem anderen Raum.",
+                  "Mit den Knöpfen je Kabelart blendest du eine Art aus, bei wenig Platz stehen sie unter „Arten“. „Räume“ stellt weitere Räume daneben.",
+                  "„3D“ zeigt dieselben Racks als Raum, höchstens 20 auf einmal: Ziehen dreht, die rechte Maustaste oder zwei Finger verschieben, „Zum Gerät“ geht nah heran.",
+                ],
+              },
+              { kind: "heading", text: "Trennen und löschen" },
+              {
+                kind: "list",
+                items: [
                   "Baust du ein Gerät aus, löschst es oder setzt es in einen anderen Raum, werden seine Kabel getrennt. Das steht im Verlauf beider Geräte.",
                   "Ein Patchfeld mit einer Strecke lässt sich erst ausbauen oder löschen, wenn die Strecke gelöscht ist.",
-                  "Netzwerkdosen und Arbeitsplatzgeräte stehen nicht in der Liste. Beschrifte dafür den Anschluss am Patchfeld, z. B. mit „Dose 1.02-2“; das steht dann auch im Weg.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Liegen die Kabel wirklich so?",
+                    "Das weiß die Werkbank nicht. Verlässlich sind die beiden Enden, der Verlauf ist nur gezeichnet.",
+                  ],
+                  [
+                    "Wie trage ich eine Netzwerkdose ein?",
+                    "Beschrifte den Anschluss am Patchfeld, z. B. mit „Dose 1.02-2“. Das steht dann auch im Weg. Dosen und Arbeitsplatzgeräte stehen nicht in der Liste der Geräte.",
+                  ],
                 ],
               },
             ],
             links: [{ to: "/bestand/racks/strecken", label: "Zu den Strecken" }],
+            topics: [["it-bestand", "rack-strom"]],
           },
           {
             id: "rack-strom",
@@ -4035,22 +4738,68 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Modell ist die Vorlage für neue Geräte: Art, Höhe, Tiefe und Anschlüsse. Du findest sie unter IT-Bestand › Verwaltung › Rack-Modelle. Einige allgemeine sind schon da. Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind.",
+                text: "Ein Modell ist die Vorlage für neue Geräte: Art, Höhe, Tiefe und Anschlüsse. Einige allgemeine sind schon da. Du findest alles unter IT-Bestand › Verwaltung › Rack-Modelle.",
               },
+              { kind: "heading", text: "Vorher nötig" },
+              {
+                kind: "terms",
+                items: [
+                  ["Modell anlegen", "wer Geräte pflegt"],
+                  ["Rolle anlegen", "wer einen Bereich pflegt"],
+                  [
+                    "Modell ändern oder löschen, Fotos, eigene Felder",
+                    "„Racks & Kabel: Verwalten“",
+                  ],
+                  [
+                    "Rolle umbenennen",
+                    "„Racks & Kabel: Verwalten“ oder „IT-Bestand: Bearbeiten“, weil es für alle Bereiche gilt",
+                  ],
+                ],
+              },
+              { kind: "heading", text: "Modelle" },
               {
                 kind: "list",
                 items: [
-                  "Anlegen darf Modelle, wer Geräte pflegt. Ändern und löschen kann sie, wer „Racks & Kabel: Verwalten“ hat.",
                   "Jede Gruppe von Anschlüssen hat Art, Anzahl, Bezeichnung und Seite. Mit der Bezeichnung „SFP“ heißen sie „SFP 1“, „SFP 2“ und so weiter.",
-                  "Für PoE legst du je Gruppe fest, welche Anschlüsse Strom liefern oder brauchen. Neue Geräte bekommen das mit; an vorhandenen stellst du es einmal unter „Anschlüsse ändern“ ein.",
-                  "Verknüpfst du die Vorlage mit einem Modell im IT-Bestand, wird sie beim Eintragen eines solchen Geräts vorgeschlagen.",
-                  "Wer „Verwalten“ hat, kann je Modell ein Foto von vorn und eins von hinten hochladen. Alle Geräte, die den Namen dieses Modells tragen, zeigen sie. Benennst du das Modell um, bleibt an vorhandenen Geräten der alte Name stehen, und das Foto fehlt dort.",
-                  "Nimm für die Fotos am besten eng zugeschnittene Produktbilder. Auf Aufnahmen aus dem Serverraum sind oft Schilder, Adressen oder Namen zu lesen, und die Fotos sieht jeder, der „Racks & Kabel“ lesen darf.",
-                  "Rollen wie „Core-Switch“ stehen in einer Liste für alle Bereiche. Anlegen darf sie, wer einen Bereich pflegt. Pflegst du mehrere, wählst du, zu welchem die Rolle gehört.",
-                  "Jede Rolle hat eine Farbe, die in der Liste der Rack-Geräte zu sehen ist. Vorgeschlagen ist die, die am seltensten vorkommt. Ändern kannst du die Farbe mit „Bearbeiten“ bei Rollen, die dein Bereich angelegt hat; sie gilt dann für alle Bereiche.",
+                  "Für PoE legst du je Gruppe fest, welche Anschlüsse Strom liefern oder brauchen.",
+                  "Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind. An ihnen stellst du es einmal unter „Anschlüsse ändern“ ein.",
+                  "Verknüpfst du es mit einem Modell im IT-Bestand, wird es beim Eintragen eines solchen Geräts vorgeschlagen.",
+                ],
+              },
+              { kind: "heading", text: "Fotos" },
+              {
+                kind: "list",
+                items: [
+                  "Je Modell gibt es ein Foto von vorn und eins von hinten. Alle Geräte, die den Namen dieses Modells tragen, zeigen sie.",
+                  "Nimm eng zugeschnittene Produktbilder. Auf Aufnahmen aus dem Serverraum sind oft Schilder, Adressen oder Namen zu lesen, und die Fotos sieht jeder, der „Racks & Kabel“ lesen darf.",
+                ],
+              },
+              { kind: "heading", text: "Rollen" },
+              {
+                kind: "list",
+                items: [
+                  "Rollen wie „Core-Switch“ stehen in einer Liste für alle Bereiche. Pflegst du mehrere Bereiche, wählst du beim Anlegen, zu welchem die Rolle gehört.",
+                  "Jede Rolle hat eine Farbe, die in der Liste der Rack-Geräte zu sehen ist. Du änderst sie bei Rollen, die dein Bereich angelegt hat; sie gilt dann für alle.",
                   "Löschen kannst du Rollen, die dein Bereich angelegt hat und die kein Gerät mehr hat.",
-                  "Umbenennen gilt für die Geräte aller Bereiche. Das geht nur mit „Racks & Kabel: Verwalten“ oder „Bestand: Bearbeiten“. NetBox kennt den neuen Namen nicht: Ändere ihn dort auch, sonst kommen Geräte von dort ohne Rolle.",
-                  "Eigene Felder legt an, wer „Verwalten“ hat, als Text oder Datum und je Geräteart, z. B. eine Support-Nummer.",
+                ],
+              },
+              { kind: "heading", text: "Eigene Felder" },
+              {
+                kind: "text",
+                text: "Ein eigenes Feld ist Text oder Datum und gilt je Geräteart, z. B. eine Support-Nummer.",
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Warum fehlt nach dem Umbenennen eines Modells das Foto?",
+                    "An vorhandenen Geräten bleibt der alte Name stehen. Das Foto erscheint nur, wo der Name passt.",
+                  ],
+                  [
+                    "Warum kommen Geräte aus NetBox plötzlich ohne Rolle?",
+                    "Die Rolle heißt dort anders. Benenn sie in NetBox genauso.",
+                  ],
                 ],
               },
             ],
@@ -4069,33 +4818,56 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter IT-Bestand › Verwaltung › Import und Export lädst du die Listen aus Netz und Racks als CSV-Dateien herunter und liest sie wieder ein. Exportieren darfst du alles, was du sehen darfst, einlesen nur, was du auch auf den Seiten ändern darfst.",
+                text: "Unter IT-Bestand › Verwaltung › Import und Export lädst du die Listen aus Netz und Racks als CSV-Dateien herunter und liest sie wieder ein. Gelöscht wird dabei nie.",
               },
+              { kind: "heading", text: "Vorher nötig" },
+              {
+                kind: "list",
+                items: [
+                  "Exportieren darfst du alles, was du sehen darfst, einlesen nur, was du auch auf den Seiten ändern darfst.",
+                  "Räume müssen unter „Standorte“ schon da sein.",
+                ],
+              },
+              { kind: "heading", text: "Bearbeiten und einlesen" },
               {
                 kind: "steps",
                 items: [
                   "Listen wählen und „Exportieren“, oder mit „Leere Vorlagen“ neu anfangen. Mehrere Listen kommen als ZIP.",
                   "Datei bearbeiten. Unter „Spalten der Dateien“ steht, was in jede Spalte gehört. Spalten, die du nicht brauchst, darfst du löschen.",
-                  "Unter „Importieren“ die Dateien hineinziehen, auch mehrere oder das ganze ZIP. Die Reihenfolge ist egal.",
+                  "Unter „Importieren“ die Dateien hineinziehen, auch mehrere oder das ganze ZIP.",
                   "Vorschau ansehen: Bei jeder Zeile steht, ob sie neu ist, etwas ändert oder nicht geht. Zeilen, die du nicht willst, wählst du ab.",
                   "„Übernehmen“. Zeilen mit Fehlern lädst du als CSV herunter, berichtigst sie und liest sie noch einmal ein.",
                 ],
               },
+              { kind: "heading", text: "Regeln für die Dateien" },
               {
                 kind: "list",
                 items: [
                   "Lass die Spalte „Kennung“ stehen. Daran erkennt die Werkbank vorhandene Einträge, auch wenn du sie umbenennst. Ohne Kennung zählt der Name.",
                   "Eine leere Zelle leert den Wert, eine fehlende Spalte lässt ihn, wie er ist. Bei Pflichtangaben und Auswahlfeldern bleibt der alte Wert.",
-                  "Unter „Bereich für neue Einträge“ wählst du den Bereich für alle Netze, VLANs, Racks und Geräte, bei denen in der Datei keiner steht. Fehlt er, sagt dir die Seite, bei wie vielen Einträgen; die Vorschau kommt, sobald du gewählt hast. Was hier schon einen Bereich hat, behält ihn.",
-                  "Gelöscht wird nie. Kabel und Strecken werden angelegt und umbenannt, aber nicht umgesteckt. Räume müssen unter „Standorte“ schon da sein.",
-                  "Einen Stack trägst du bei den Geräten ein: Name, Nummer und beim Master „ja“. Ein leerer Stack nimmt den Switch heraus. Nummern tauschst du besser am Switch selbst, in der Datei geht das nicht.",
-                  "Nicht in den Dateien stehen: zuständige Abteilung, Vertrag, Verknüpfung mit der Hardware, eigene Felder und Software. Sie bleiben beim Einlesen unverändert.",
-                  "Excel macht beim Doppelklick auf eine CSV-Datei aus „1-24“ gern ein Datum. Öffne sie lieber über „Daten › Aus Text/CSV“ und stell die Spalten auf Text. Sieht ein Wert danach aus, warnt dich die Vorschau, und die Zeile ist erst einmal nicht gewählt.",
-                  "Große Dateien brauchen einen Moment. So lange können andere dort nichts speichern; dauert es länger als 45 Sekunden, bricht die Werkbank ab und du teilst die Dateien auf.",
+                  "„Bereich für neue Einträge“ gilt für alles Neue, bei dem in der Datei keiner steht. Fehlt er, kommt die Vorschau erst, wenn du gewählt hast.",
+                  "Kabel und Strecken werden angelegt und umbenannt, aber nicht umgesteckt.",
+                  "Einen Stack trägst du bei den Geräten ein: Name, Nummer und beim Master „ja“. Ein leerer Stack nimmt den Switch heraus. Nummern tauschst du nur am Switch selbst.",
+                  "Nicht in den Dateien stehen: zuständige Abteilung, Vertrag, Verknüpfung mit der Hardware, eigene Felder und Software. Sie bleiben unverändert.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Warum steht in Excel statt „1-24“ ein Datum?",
+                    "Das macht Excel beim Doppelklick. Öffne die Datei über „Daten › Aus Text/CSV“ und stell die Spalten auf Text. Sieht ein Wert nach einem Datum aus, warnt dich die Vorschau und wählt die Zeile ab.",
+                  ],
+                  [
+                    "Warum bricht das Einlesen ab?",
+                    "Nach 45 Sekunden hört die Werkbank auf, weil andere so lange nichts speichern können. Teil die Dateien auf.",
+                  ],
                 ],
               },
             ],
             links: [{ to: "/bestand/import-export", label: "Zu Import und Export" }],
+            topics: [["it-bestand", "import-netbox"]],
           },
           {
             id: "import-netbox",
@@ -4104,57 +4876,114 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Am einfachsten holst du alles direkt: Unter „Importieren“ wählst du „Aus NetBox holen“ und dann Geräte, Racks oder Standorte, oder Netze mit ihren IP-Adressen. Modelle, Anschlüsse und Kabel kommen von selbst mit. NetBox wird dabei nur gelesen.",
+                text: "Am einfachsten holst du alles direkt mit „Aus NetBox holen“. NetBox wird dabei nur gelesen, und in der Werkbank wird nichts gelöscht. Ohne Verbindung geht es auch mit Dateien.",
               },
+              { kind: "heading", text: "Vorher nötig" },
               {
                 kind: "list",
                 items: [
-                  "Den Knopf siehst du, wenn ein Admin unter Verwaltung › Verbindungen die Verbindung zu NetBox eingerichtet hat und du Racks und Geräte oder Netze pflegst. Zur Wahl steht nur, was du pflegst. Fehlt eins davon, steht dort stattdessen, woran es liegt.",
-                  "Danach kommt die Vorschau. NetBox kennt eure Bereiche nicht, darum wählst du vor dem Holen einen für alles Neue; pflegst du nur einen, ist er schon gewählt. Sollen Einträge zu verschiedenen Bereichen gehören, hol sie nacheinander. Unter „Orte aus NetBox“ wählst du je Ort den Raum, übernommen wird erst mit dem Knopf unten.",
-                  "Modelle bekommen ihre Anschlüsse aus den Vorlagen in NetBox. Fehlen sie an einem Modell von früher, hol seine Geräte noch einmal, ohne „Nur, was noch nicht übernommen ist“. Ergänzen kann sie, wer „Racks & Kabel“ verwaltet. Bleiben sie weg, steht der Grund in der Vorschau, meist ein fehlendes Leserecht in NetBox.",
-                  "Führt ein Kabel zu einem Gerät, das noch nicht in der Werkbank steht, bleibt es weg und du siehst, welches Gerät fehlt. Holst du dieses Gerät später, kommt das Kabel mit.",
-                  "Dauert es zu lange oder ist es zu viel auf einmal, hol die Standorte oder Racks nacheinander. Bei Netzen und IP-Adressen kommen höchstens 3000 neue Einträge auf einmal. Übernimm sie und hol dann den Rest mit „Nur, was noch nicht übernommen ist“.",
-                  "Du kannst dasselbe mehrmals holen. Die Werkbank merkt sich je Rack und Gerät die Nummer aus NetBox und erkennt es wieder, auch wenn du es hier oder dort umbenennst. Name und Raum aus der Werkbank bleiben. Gelöscht wird nichts: Was es in NetBox nicht mehr gibt, bleibt in der Werkbank, bis du es dort entfernst.",
-                  "In der Auswahl steht „schon übernommen“ bei allem, was es hier gibt. Außer bei einzelnen Geräten kannst du es mit „Nur, was noch nicht übernommen ist“ weglassen. IP-Adressen, die diesen Geräten hier noch fehlen, kommen trotzdem mit.",
-                  "Steht in der Werkbank etwas anderes als in NetBox, zum Beispiel weil du ein Gerät umgesetzt hast, ist die Zeile nicht vorausgewählt. Nur wenn du sie wählst, gilt wieder der Stand aus NetBox.",
-                  "Hast du ein Rack oder Gerät schon von Hand angelegt, gib ihm vor dem ersten Holen denselben Namen wie in NetBox und wähl bei Racks denselben Raum. Danach kannst du es umbenennen. Sieht es so aus, als gäbe es ein Rack oder Gerät hier schon unter anderem Namen oder in einem anderen Raum, warnt dich die Vorschau.",
-                  "Hast du ein Gerät schon von Hand angelegt und heißen seine Anschlüsse anders als in NetBox, kämen die aus NetBox dazu. Das steht als Hinweis in der Vorschau.",
-                  "IP-Adressen der Geräte kommen mit, wenn du „Netz“ lesen darfst, die primäre als Verwaltungsadresse. In NetBox müssen sie einer Schnittstelle des Geräts zugewiesen sein, bei einem Stack hängen sie oft nur am Master. Fehlt das Netz dazu in der Werkbank, kommt es auch mit.",
-                  "Mit „Einzelne Netze“ oder „Alle Netze, VLANs und IP-Adressen“ holst du auch Adressen, die zu keinem Gerät gehören. Bei „Alle“ wählst du, was davon kommt: Netze, VLANs, IP-Adressen oder mehreres. IP-Adressen allein kommen nur, wenn ihr Netz schon in der Werkbank steht. Die VLANs der Netze kommen mit Nummer, Name und Standort mit; kennt die Werkbank den Standort nicht, gilt das VLAN überall. Der DNS-Name aus NetBox wird der Name der Adresse. Ein DNS-Eintrag entsteht dabei nicht; passt der Name nicht zu euren DNS-Zonen, steht das in der Vorschau. Bei einer virtuellen Maschine steht ihr Name in der Notiz.",
-                  "Mit „Nur bestimmte Tenants“ holst du nur, was ihnen gehört, auf Wunsch auch, was keinen hat. Hat eine IP-Adresse keinen eigenen Tenant, zählt der ihres Geräts, sonst der ihres Netzes. Was du einzeln wählst, kommt immer. Der Tenant selbst wird nicht übernommen.",
-                  "Die Rolle aus NetBox kommt mit, wenn es in der Werkbank eine mit demselben Namen gibt. Fehlt sie, nennt die Vorschau sie und das Gerät kommt ohne Rolle. Leg sie unter „Rack-Modelle“ an und hol das Gerät noch einmal; bei Geräten, die schon hier sind, wählst du die Zeile dafür selbst aus.",
-                  "Die VLANs an den Anschlüssen von Switches kommen mit, wenn du Netze pflegst. Fehlt ein VLAN hier noch, wird es mit angelegt. Anschlüsse in einem Bündel bekommen die VLANs des Bündels. Ist offen, welches VLAN gemeint ist, kommt der Anschluss ohne, und die Vorschau nennt ihn.",
-                  "Switches in einem Stack kommen mit Stack, Nummer und Master. Wählst du nur einen Teil, bietet dir das Fenster die übrigen an. Hat ein Mitglied in NetBox keinen eigenen Namen, heißt es hier nach Stack und Nummer, zum Beispiel „Stack A:2“.",
-                  "Switches, die du früher schon ohne Stack geholt hast, holst du dafür noch einmal und wählst in der Vorschau ihre Zeile. Steht nicht fest, welcher Stack gemeint ist, kommt der Switch ohne, mit einem Hinweis. Dann trägst du ihn am Gerät ein.",
-                  "DNS-Zonen und ihre Einträge kommen so nicht mit. Dafür nimmst du die Dateien.",
+                  "Ein Admin hat unter Verwaltung › Verbindungen die Verbindung zu NetBox eingerichtet, und du pflegst Racks und Geräte oder Netze. Fehlt eins davon, steht statt des Knopfs, woran es liegt.",
+                  "Die Räume mit Racks sind unter „Standorte“ als Serverraum oder Etagenverteiler gekennzeichnet. Räume legt die Werkbank nicht an.",
+                  "Was du schon von Hand angelegt hast, heißt vor dem ersten Holen genauso wie in NetBox, Racks stehen im selben Raum. Danach kannst du es umbenennen.",
                 ],
               },
-              {
-                kind: "text",
-                text: "„Import und Export“ liest auch die CSV-Dateien, die du in NetBox herunterlädst. Du musst nichts umbauen: Die Werkbank erkennt die Listen und zeigt dir vor dem Übernehmen, was daraus wird.",
-              },
+              { kind: "heading", text: "Direkt holen" },
               {
                 kind: "steps",
                 items: [
-                  "Unter „Standorte“ die Räume mit Racks einzeichnen und als Serverraum oder Etagenverteiler kennzeichnen. Die Werkbank legt keine Räume an.",
+                  "Unter „Importieren“ „Aus NetBox holen“ wählen, dann Geräte, Racks oder Standorte, oder Netze mit ihren IP-Adressen. Modelle, Anschlüsse und Kabel kommen von selbst mit.",
+                  "Den Bereich für alles Neue wählen. Sollen Einträge zu verschiedenen Bereichen gehören, hol sie nacheinander.",
+                  "Mit „Nur bestimmte Tenants“ holst du auf Wunsch nur, was ihnen gehört. Der Tenant selbst wird nicht übernommen.",
+                  "Unter „Orte aus NetBox“ je Ort den Raum wählen, die Vorschau prüfen und übernehmen.",
+                ],
+              },
+              { kind: "heading", text: "Was mitkommt" },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Netze",
+                    "Bei „Alle Netze, VLANs und IP-Adressen“ wählst du, was davon kommt. Netze, in denen andere liegen, werden zu übergeordneten Netzen, außer bei öffentlichen Adressen. Steht so ein Netz hier schon als normales, bleibt es eins.",
+                  ],
+                  [
+                    "VLANs",
+                    "mit Nummer, Name und Standort. Kennt die Werkbank den Standort nicht, gilt das VLAN überall. An den Anschlüssen von Switches kommen sie mit, wenn du Netze pflegst; in einem Bündel gelten die des Bündels.",
+                  ],
+                  [
+                    "IP-Adressen",
+                    "die der Geräte, wenn du „Netz“ lesen darfst, die primäre als Verwaltungsadresse. Fehlt das Netz dazu hier, kommt es mit. Adressen ohne Gerät holst du über die Netze; allein kommen sie nur, wenn ihr Netz schon hier steht. Der DNS-Name aus NetBox wird der Name der Adresse, ein DNS-Eintrag entsteht nicht.",
+                  ],
+                  [
+                    "Kabel",
+                    "wenn beide Geräte da sind. Sonst nennt die Vorschau das fehlende; holst du es später, kommt das Kabel mit.",
+                  ],
+                  [
+                    "Rollen",
+                    "wenn es hier eine mit demselben Namen gibt. Sonst kommt das Gerät ohne, und du holst es nach dem Anlegen der Rolle noch einmal.",
+                  ],
+                  [
+                    "Stacks",
+                    "mit Nummer und Master. Fehlen Mitglieder in deiner Wahl, bietet das Fenster sie an. Steht nicht fest, welcher Stack gemeint ist, trägst du ihn am Gerät ein.",
+                  ],
+                  ["DNS-Zonen", "nur über die Dateien"],
+                ],
+              },
+              { kind: "heading", text: "Noch einmal holen" },
+              {
+                kind: "list",
+                items: [
+                  "Racks und Geräte erkennt die Werkbank an ihrer Nummer aus NetBox wieder, auch nach dem Umbenennen. Name und Raum aus der Werkbank bleiben.",
+                  "„Nur, was noch nicht übernommen ist“ lässt weg, was es hier gibt. IP-Adressen, die diesen Geräten noch fehlen, kommen trotzdem mit.",
+                  "Steht hier etwas anderes als in NetBox, ist die Zeile nicht vorausgewählt. Nur wenn du sie wählst, gilt wieder der Stand aus NetBox.",
+                ],
+              },
+              { kind: "heading", text: "Mit Dateien" },
+              {
+                kind: "steps",
+                items: [
                   "In NetBox jede Liste öffnen, die du brauchst, und „Exportieren › Alle Daten“ wählen: VLANs, Prefixe, IP-Adressen, Racks, Gerätetypen, Geräte, Schnittstellen, Front- und Rückanschlüsse, Strom- und Konsolenanschlüsse, Steckdosen, Kabel, Zonen und Einträge.",
                   "Die Dateinamen so lassen. Ab NetBox 4.5 unterscheiden sich Front- und Rückanschlüsse nur daran.",
                   "Alle Dateien zusammen unter „Importieren“ hineinziehen. Kabel brauchen die Anschlüsse, Racks die Orte.",
-                  "Unter „Orte aus NetBox“ je Ort den Raum wählen. Heißt er in beiden gleich, ist er schon gewählt.",
-                  "Vorschau ansehen, die Art neuer Modelle prüfen und übernehmen.",
+                  "Unter „Orte aus NetBox“ je Ort den Raum wählen, in der Vorschau die Art neuer Modelle prüfen und übernehmen.",
                 ],
               },
               {
                 kind: "list",
                 items: [
-                  "Netze, in denen andere Netze liegen, bleiben weg. In der Werkbank überschneiden sich Netze nicht.",
-                  "Fängt ein Gerät bei Anschluss 0 an oder fehlen Nummern, zählt die Werkbank neu ab 1. Der Name aus NetBox steht dann als Beschriftung am Anschluss.",
-                  "Leere Angaben aus NetBox leeren in der Werkbank nichts. Du kannst also später noch einmal einlesen.",
-                  "Lies bei einem Gerät immer alle Anschlüsse zusammen ein. Passt etwas nicht eindeutig, steht es als Fehler in der Vorschau, geraten wird nicht.",
-                  "Gibt es einen Gerätenamen in NetBox mehrmals, gib dort vorher jedem Gerät einen eigenen Namen.",
-                  "Kabel, die zwei Patchfelder hinten verbinden, werden zu Strecken. Kabel mit mehreren Geräten an einem Ende gehen nicht, das steht in der Vorschau.",
-                  "Lange DNS-Einträge, zum Beispiel DKIM, kürzt NetBox in der Datei. Lies für solche Zonen die Zonendatei ein oder nutz die Übernahme aus NetBox unter Verwaltung › Verbindungen.",
+                  "Leere Angaben aus NetBox leeren in der Werkbank nichts.",
+                  "Lies bei einem Gerät immer alle Anschlüsse zusammen ein. Fängt es bei Anschluss 0 an oder fehlen Nummern, zählt die Werkbank neu ab 1; der Name aus NetBox steht dann als Beschriftung am Anschluss.",
+                  "Kabel, die zwei Patchfelder hinten verbinden, werden zu Strecken. Kabel mit mehreren Geräten an einem Ende gehen nicht.",
                   "Bei sehr vielen Geräten geh in Teilen vor: erst Netze und DNS, dann Racks und Geräte, dann Anschlüsse und Kabel. Die Dateien der Racks, Geräte und Anschlüsse nimmst du bei den Kabeln noch einmal mit.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Es dauert zu lange oder ist zu viel auf einmal. Was tun?",
+                    "Hol die Standorte oder Racks nacheinander. Bei Netzen und IP-Adressen kommen höchstens 3000 neue Einträge auf einmal; den Rest holst du danach mit „Nur, was noch nicht übernommen ist“.",
+                  ],
+                  [
+                    "Warum hat ein Modell keine Anschlüsse?",
+                    "Sie kommen aus den Vorlagen in NetBox, meist fehlt dort ein Leserecht. Hol danach seine Geräte noch einmal, ohne „Nur, was noch nicht übernommen ist“. Ergänzen kann sie, wer „Racks & Kabel“ verwaltet.",
+                  ],
+                  [
+                    "Warum fehlen IP-Adressen eines Geräts?",
+                    "In NetBox müssen sie einer Schnittstelle des Geräts zugewiesen sein. Bei einem Stack hängen sie oft nur am Master.",
+                  ],
+                  [
+                    "Warum kommen Anschlüsse doppelt?",
+                    "Sie heißen an deinem Gerät anders als in NetBox. Die Vorschau weist vorher darauf hin.",
+                  ],
+                  [
+                    "Ein Gerätename kommt in NetBox mehrmals vor. Geht das?",
+                    "Nicht mit Dateien. Gib dort vorher jedem Gerät einen eigenen Namen.",
+                  ],
+                  [
+                    "Warum sind lange DNS-Einträge abgeschnitten?",
+                    "NetBox kürzt sie in der Datei, zum Beispiel DKIM. Lies für solche Zonen die Zonendatei ein oder nutz die Übernahme aus NetBox unter Verwaltung › Verbindungen.",
+                  ],
                 ],
               },
             ],

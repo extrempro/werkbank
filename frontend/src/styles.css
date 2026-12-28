@@ -7438,6 +7438,391 @@ td > .budget-row-actions {
   }
 }
 
+/* Bausteine eines Themas: Überschrift, Fragen, Tabelle, Kabelweg, Schritte mit Recht */
+.handbook-body h2 {
+  margin: var(--abstand-3) 0 0;
+  font-size: 1.125rem;
+}
+
+.handbook-faq {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0;
+}
+
+.handbook-faq dt {
+  font-weight: 600;
+}
+
+.handbook-faq dd {
+  margin: var(--abstand-0) 0 0;
+}
+
+.handbook-table {
+  width: 100%;
+  border-collapse: collapse;
+  line-height: 1.45;
+}
+
+.handbook-table th,
+.handbook-table td {
+  padding: var(--abstand-2) var(--abstand-3);
+  border-bottom: 1px solid var(--farbe-rand);
+  text-align: left;
+  vertical-align: top;
+  /* nicht „anywhere“: das ließe Spalten schmaler werden als ihre Wörter */
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+.handbook-table th {
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+}
+
+.handbook-body .handbook-way,
+.handbook-body .handbook-path {
+  padding: 0;
+  list-style: none;
+}
+
+.handbook-way {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-2);
+}
+
+.handbook-way li {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.handbook-way-stop {
+  display: grid;
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  line-height: 1.3;
+}
+
+.handbook-way-stop span,
+.handbook-way-link {
+  color: var(--farbe-text-mittel);
+  font-size: 0.8125rem;
+}
+
+.handbook-way-link {
+  padding-bottom: var(--abstand-0);
+  border-bottom: 2px solid var(--farbe-link);
+}
+
+.handbook-path > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: var(--abstand-3);
+  padding-bottom: var(--abstand-5);
+  scroll-margin-top: calc(var(--kopf-hoehe) + 16px);
+}
+
+/* Der Fokus kommt nur aus der Ablaufgrafik; markiert wird die Überschrift des Schritts */
+.handbook-path > li:focus {
+  outline: 0;
+}
+
+.handbook-path > li:focus h3 {
+  text-decoration: underline;
+  text-decoration-color: var(--farbe-fokus);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 4px;
+}
+
+.handbook-path > li:not(:last-child)::before {
+  position: absolute;
+  top: 34px;
+  bottom: 2px;
+  left: 15px;
+  width: 2px;
+  background: var(--farbe-rand);
+  content: "";
+}
+
+.handbook-path-number {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--farbe-primaer);
+  color: var(--farbe-auf-primaer);
+  font-weight: 700;
+}
+
+.handbook-path-body {
+  display: grid;
+  gap: var(--abstand-2);
+  justify-items: start;
+}
+
+.handbook-path h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  margin: 2px 0 0;
+  font-size: 1.0625rem;
+}
+
+.handbook-path dl {
+  display: grid;
+  gap: var(--abstand-1);
+  margin: 0;
+}
+
+.handbook-path dl > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: var(--abstand-3);
+}
+
+.handbook-path dt {
+  color: var(--farbe-text-leise);
+  font-weight: 600;
+}
+
+.handbook-path dd {
+  margin: 0;
+}
+
+/* Grafiken: breite und schmale Anordnung, umgeschaltet nach dem Platz auf der Seite */
+.handbook-figure {
+  container-type: inline-size;
+  width: 100%;
+  margin: 0;
+}
+
+.handbook-figure > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.handbook-figure > .figure-narrow {
+  display: none;
+  max-width: 380px;
+  margin: 0 auto;
+}
+
+@container (max-width: 520px) {
+  .handbook-figure > .figure-wide {
+    display: none;
+  }
+
+  .handbook-figure > .figure-narrow {
+    display: block;
+  }
+}
+
+.handbook-figure figcaption {
+  margin-top: var(--abstand-2);
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+}
+
+.handbook-figure text {
+  fill: var(--farbe-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.handbook-figure .figure-note {
+  fill: var(--farbe-text-mittel);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.figure-place,
+.figure-parent,
+.figure-port {
+  fill: var(--farbe-flaeche);
+  stroke: var(--farbe-rand-kontrast);
+}
+
+.figure-parent {
+  stroke-dasharray: 5 4;
+}
+
+.figure-room {
+  fill: color-mix(in srgb, var(--farbe-technik) 13%, var(--farbe-flaeche));
+  stroke: var(--farbe-technik);
+}
+
+.figure-rack {
+  fill: var(--farbe-neutral-flaeche);
+  stroke: var(--farbe-rand-kontrast);
+}
+
+.figure-device {
+  fill: var(--farbe-flaeche);
+  stroke: var(--farbe-text-mittel);
+  stroke-width: 1.5;
+}
+
+.figure-port.is-used {
+  fill: var(--farbe-primaer);
+  stroke: var(--farbe-primaer);
+}
+
+.figure-net {
+  fill: var(--farbe-info-flaeche);
+  stroke: var(--farbe-info-rand);
+}
+
+.figure-address {
+  fill: var(--farbe-flaeche);
+  stroke: var(--farbe-link);
+  stroke-width: 1.5;
+}
+
+.figure-vlan {
+  fill: var(--farbe-warn-flaeche);
+  stroke: var(--farbe-warn-rand-stark);
+}
+
+.figure-cable {
+  fill: none;
+  stroke: var(--farbe-link);
+  stroke-width: 2.5;
+}
+
+.figure-cable.is-fixed {
+  stroke-dasharray: 7 5;
+}
+
+.figure-arrow {
+  fill: none;
+  stroke: var(--farbe-text-mittel);
+  stroke-width: 1.75;
+}
+
+.figure-tip {
+  fill: var(--farbe-text-mittel);
+}
+
+.figure-lane {
+  fill: var(--farbe-neutral-flaeche);
+}
+
+.figure-step {
+  fill: var(--farbe-flaeche);
+  stroke: var(--farbe-primaer);
+  stroke-width: 1.75;
+}
+
+.figure-step.is-optional {
+  stroke: var(--farbe-rand-kontrast);
+  stroke-dasharray: 6 4;
+}
+
+.handbook-figure a:hover .figure-step {
+  fill: var(--farbe-auswahl);
+}
+
+.handbook-figure a:focus-visible {
+  outline: 0;
+}
+
+.handbook-figure a:focus-visible .figure-step {
+  stroke: var(--farbe-fokus);
+  stroke-dasharray: none;
+  stroke-width: 4;
+}
+
+.figure-number {
+  fill: var(--farbe-primaer);
+}
+
+.handbook-figure .figure-digit {
+  fill: var(--farbe-auf-primaer);
+  font-weight: 700;
+}
+
+.figure-icon {
+  color: var(--farbe-text-leise);
+}
+
+.figure-finish {
+  fill: var(--farbe-ok-flaeche);
+  stroke: var(--farbe-ok-streifen);
+  stroke-width: 1.75;
+}
+
+.handbook-figure .figure-finish-label {
+  fill: var(--farbe-ok-text);
+}
+
+.figure-check {
+  fill: none;
+  stroke: var(--farbe-ok-text);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+@media (max-width: 640px) {
+  .handbook-path dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  /* Tabelle als Karten: die Spaltennamen stehen vor den Werten, leere Werte fallen weg */
+  .handbook-table thead {
+    display: none;
+  }
+
+  .handbook-table tr {
+    display: block;
+    padding: var(--abstand-2) 0;
+    border-bottom: 1px solid var(--farbe-rand);
+  }
+
+  .handbook-table td {
+    display: grid;
+    grid-template-columns: 10.5rem minmax(0, 1fr);
+    gap: var(--abstand-2);
+    padding: var(--abstand-0) 0;
+    border: 0;
+  }
+
+  .handbook-table td::before {
+    color: var(--farbe-text-leise);
+    font-weight: 600;
+    content: attr(data-label);
+  }
+
+  .handbook-table td:empty {
+    display: none;
+  }
+
+  .handbook-way,
+  .handbook-way li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .handbook-way li {
+    width: 100%;
+  }
+
+  .handbook-way-link {
+    margin-left: var(--abstand-4);
+    padding: var(--abstand-0) 0 var(--abstand-0) var(--abstand-3);
+    border-bottom: 0;
+    border-left: 2px solid var(--farbe-link);
+  }
+}
+
 .handbook-links {
   display: flex;
   flex-wrap: wrap;

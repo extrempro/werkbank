@@ -40,6 +40,37 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.395.0",
+    date: "2026-12-28",
+    summary: "Das Handbuch erklärt Schritt für Schritt, wie du Standorte, Netz und Racks anlegst.",
+    sections: [
+      {
+        area: "Handbuch",
+        entries: [
+          "Neu unter IT-Bestand: der Teil „Standorte, Netz und Racks“. „So hängt alles zusammen“ zeigt in einer Grafik, was wozu gehört.",
+          "„Vom leeren System zum fertigen Rack“ führt dich in zehn Schritten durch das Anlegen, mit dem Recht, das jeder Schritt braucht. Ein Klick in der Grafik springt zum Schritt.",
+          "„Ein Beispiel von Anfang bis Ende“ zeigt einen kleinen Standort mit zwei Racks, vom Raum bis zur IP-Adresse.",
+          "Die Seiten zu Standorten, IP-Adressen, VLANs, Racks, Rack-Geräten, Kabeln und zum Import sind kürzer und gleich aufgebaut: was du vorher brauchst, wie du anlegst und änderst, häufige Fragen.",
+          "Behoben: Die Anleitung zu Standorten sehen jetzt auch alle mit dem Recht „Standorte“. In „Rechte im Überblick“ stehen auch Standorte, Software, Netz und Racks & Kabel.",
+        ],
+        images: [
+          {
+            file: "0.395.0-handbuch-ablauf.webp",
+            alt: "Handbuchseite „Vom leeren System zum fertigen Rack“ mit einer Grafik aus zehn nummerierten Schritten, Netz und Racks nebeneinander",
+            label: "Neu",
+            caption: "Die zehn Schritte als Grafik",
+          },
+          {
+            file: "0.395.0-handbuch-uebersicht.webp",
+            alt: "Handbuchseite „So hängt alles zusammen“ mit einer Grafik: Standort, Etage, Technikraum und Rack ineinander, daneben Netz, IP-Adresse und VLAN",
+            label: "Neu",
+            caption: "Wie alles zusammenhängt",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.394.1",
     date: "2026-12-28",
     summary: "Das Audit-Log zeigt, wer sich abgemeldet hat, und die erste Anmeldung ist robuster.",

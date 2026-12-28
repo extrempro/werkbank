@@ -94,3 +94,49 @@ test("Info-Symbol erklärt einen Begriff, „Hilfe“ führt zum Thema der Seite
     page.getByRole("term").filter({ hasText: "Steuerbar" }),
   ).toHaveCount(0);
 });
+
+test("Handbuch zeigt den Weg zum fertigen Rack mit Grafik und Beispiel", async ({
+  page,
+}) => {
+  await loginAs(page, ["Standorte.Admin", "Netz.Reader"], "Hanna Handbuch");
+  await page.goto("/handbuch/it-bestand/zusammenhang");
+  await expect(
+    page.getByRole("img", { name: /^Übersicht: Ein Standort hat Etagen/ }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Vom leeren System zum fertigen Rack" })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/handbuch\/it-bestand\/schritte$/);
+  // Die Ablaufgrafik gibt es breit und schmal, zu sehen ist eine; ein Klick springt zum Schritt
+  const step = page.getByRole("link", { name: "7 Geräte" });
+  await expect(step).toHaveCount(1);
+  await step.click();
+  const target = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { level: 3, name: "Geräte" }) });
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  await expectNoA11yViolations(page);
+
+  await page.goto("/handbuch/it-bestand/beispiel");
+  await expect(page.getByText("Strecke S1", { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Wer Standorte verwaltet, bekommt die Anleitung auch ohne IT-Bestand
+  await page.goto("/bestand/standorte");
+  await page.getByRole("link", { name: /^Hilfe/ }).click();
+  await expect(page).toHaveURL(/\/handbuch\/it-bestand\/standorte$/);
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Standorte anlegen und Räume einzeichnen" })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Räume einzeichnen" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+});
