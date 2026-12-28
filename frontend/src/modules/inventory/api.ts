@@ -230,6 +230,8 @@ export interface Purpose {
 export interface RackRole {
   id: number;
   name: string;
+  /** Schlüssel aus palette.ts */
+  color: string;
   used: number;
 }
 
@@ -374,7 +376,7 @@ export type MasterKind = "kinds" | "makers" | "reasons" | "departments" | "purpo
 
 export function createEntry(
   kind: MasterKind,
-  body: { name: string; has_storage?: boolean },
+  body: { name: string; has_storage?: boolean; color?: string },
 ): Promise<MasterData> {
   return postJson(`${BASE}/${kind}`, body, { quiet: true });
 }
@@ -382,7 +384,7 @@ export function createEntry(
 export function updateEntry(
   kind: MasterKind,
   id: number,
-  body: { name: string; has_storage?: boolean },
+  body: { name: string; has_storage?: boolean; color?: string },
 ): Promise<MasterData> {
   return putJson(`${BASE}/${kind}/${id}`, body, { quiet: true });
 }

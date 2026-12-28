@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS, settings_with_key
@@ -55,10 +55,10 @@ def test_maintained_in_master_data(nb: NetBox) -> None:
     nb.send("post", URL, {"name": "x" * 81}, 422)
     device = nb.device("SW-1", "switch", role_id=core)
     shown = nb.send("get", "/api/inventory/master-data")["rack_roles"]
-    assert shown == [{"id": core, "name": "Core-Switch", "used": 1}]
+    assert shown == [{"id": core, "name": "Core-Switch", "color": "blau", "used": 1}]
     # Verwendet: umbenennen ja, löschen nein
     nb.send("put", f"{URL}/{core}", {"name": "Kern-Switch"})
-    assert _only(nb)["role"] == {"id": core, "name": "Kern-Switch"}
+    assert _only(nb)["role"] == {"id": core, "name": "Kern-Switch", "color": "blau"}
     nb.send("delete", f"{URL}/{core}", None, 409)
     nb.send("delete", f"/geraete/{device}")
     nb.send("delete", f"{URL}/{core}")
@@ -139,7 +139,9 @@ def test_only_the_inventory_maintains(nb: NetBox) -> None:
     catalog = nb.send("get", "/modelle")
     assert [(row["id"], row["name"]) for row in catalog["roles"]] == [(core, "Core-Switch")]
     assert catalog["can_create_roles"] is False and catalog["role_areas"] == []
-    assert nb.send("get", "/geraete")["roles"] == [{"id": core, "name": "Core-Switch"}]
+    assert nb.send("get", "/geraete")["roles"] == [
+        {"id": core, "name": "Core-Switch", "color": "blau"}
+    ]
 
 
 def test_at_the_device(nb: NetBox) -> None:
@@ -218,8 +220,9 @@ def test_areas_add_roles(nb: NetBox) -> None:
     flags = {"used": 0, "can_rename": False}
     assert nb.send("get", "/modelle")["roles"] == [
         {**flags, "id": core, "name": "Core-Switch", "area": {"id": a, "name": "A"}}
-        | {"can_delete": True},
-        {**flags, "id": ours, "name": "Firewall", "area": None, "can_delete": False},
+        | {"color": "petrol", "can_edit": True},
+        {**flags, "id": ours, "name": "Firewall", "area": None}
+        | {"color": "blau", "can_edit": False},
     ]
     device = nb.device("SW-1", "switch", area_id=a, role_id=core)
     nb.send("delete", f"/rollen/{core}", None, 409)
@@ -251,6 +254,55 @@ def test_areas_add_roles(nb: NetBox) -> None:
         nb.send("put", f"/rollen/{extra}", {"name": f"Aufgabe {index}"})
         nb.send("delete", f"/rollen/{extra}")
         nb.send("delete", f"/rollen/{extra}", None, 404)
+
+
+def test_color(nb: NetBox) -> None:
+    a, b = nb.areas()
+    nb.login([*EDITOR, *STOCK], "rack-stamm")
+    # Ohne Angabe die am seltensten genutzte, unbekannte Farben gibt es nicht
+    ours = _role(nb, "Firewall")
+    nb.send("post", URL, {"name": "Router", "color": "grau"}, 201)
+    nb.send("post", URL, {"name": "Neu", "color": "gold"}, 422)
+    nb.send("put", f"{URL}/{ours}", {"name": "Firewall", "color": "#ff0000"}, 422)
+    nb.send("put", f"{URL}/{ours}", {"name": "Firewall", "color": "rot"})
+    # Umbenennen ohne Farbe lässt sie, wie sie ist
+    rows = nb.send("put", f"{URL}/{ours}", {"name": "Firewalls"})["rack_roles"]
+    assert {row["name"]: row["color"] for row in rows} == {"Firewalls": "rot", "Router": "grau"}
+
+    nb.login(READER, "rack-a")
+    core = nb.send("post", "/rollen", {"name": "Core-Switch", "area_id": a})["id"]
+    nb.device("SW-1", "switch", area_id=a, role_id=core)
+    assert _only(nb)["role"]["color"] == "blau"
+    # Die eigene umfärben, auch wenn ein Gerät sie hat; nicht umbenennen, auch nicht dabei
+    nb.send("put", f"/rollen/{core}", {"color": "pink"})
+    nb.send("put", f"/rollen/{core}", {"name": "Neu", "color": "rot"}, 403)
+    nb.send("put", f"/rollen/{core}", {"color": "gold"}, 422)
+    nb.send("put", f"/rollen/{ours}", {"color": "blau"}, 403)
+    nb.send("put", "/rollen/2000000000", {"color": "blau"}, 404)
+    assert _only(nb)["role"] == {"id": core, "name": "Core-Switch", "color": "pink"}
+    log = nb.db.scalars(
+        select(AuditLog.details)
+        .where(AuditLog.action.endswith("rack_rolle.geaendert"))
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert log is not None and (log["farbe_vorher"], log["farbe_nachher"]) == ("blau", "pink")
+
+    # Ohne Änderung kein Eintrag
+    count = select(func.count()).where(AuditLog.object_type == "rackrolle")
+    before = nb.db.scalar(count)
+    for body in ({}, {"name": None, "color": None}, {"color": "pink"}):
+        nb.send("put", f"/rollen/{core}", body)
+    assert nb.db.scalar(count) == before
+
+    nb.login(["Netz.Reader", "Netz.Editor", "Netz.Admin"], "rack-netz")
+    grants = [{"user_id": nb.user("rack-b")}]
+    nb.send("put", f"/api/netz/bereiche/{b}", {"name": "B", "grants": grants})
+    for name in ("rack-b", "rack-ohne"):
+        nb.login(READER, name)
+        nb.send("put", f"/rollen/{core}", {"color": "blau"}, 403)
+    nb.login([*READER, "Racks.Admin"], "rack-chef")
+    nb.send("put", f"/rollen/{core}", {"name": "Kern", "color": "gruen"})
+    assert _only(nb)["role"] == {"id": core, "name": "Kern", "color": "gruen"}
 
 
 def test_new_role_with_the_device(nb: NetBox) -> None:
@@ -303,7 +355,7 @@ def test_csv(nb: NetBox) -> None:
     assert failed == ["Die Rolle „Gibt es nicht“ gibt es nicht."]
     nb.apply(models, rows)
     device = next(row for row in nb.send("get", "/geraete")["devices"] if row["name"] == "SW-1")
-    assert device["role"] == {"id": core, "name": "Core-Switch"}
+    assert device["role"] == {"id": core, "name": "Core-Switch", "color": "blau"}
     # Der eigene Export ändert nichts; ohne die Spalte bleibt die Rolle, leer nimmt sie heraus
     assert nb.preview(nb.export("geraete"))["rows"] == []
     nb.apply("Gerät;Firmware\nSW-1;1.0\n")

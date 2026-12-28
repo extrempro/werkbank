@@ -19,7 +19,7 @@ import {
   type MailboxLookup,
   type MailboxScript,
 } from "./api";
-import { AREA_COLOR_LABELS, AREA_COLORS, areaColorClass, type AreaColor } from "./areaColors";
+import { freeColor, PALETTE_LABELS, PALETTE_OPTIONS, type PaletteColor } from "../../palette";
 import { EntraPicker } from "./EntraPicker";
 
 /* Assistent „Neuen Bereich anlegen“ (spec.md 8e): Bereich, Postfach (mit Prüfung in Entra),
@@ -32,12 +32,6 @@ const MAILBOX = /^[^@\s/?#]{1,64}@[A-Za-z0-9.-]{1,253}$/;
 interface Pick {
   kind: "group" | "person";
   found: Found;
-}
-
-/** Am wenigsten genutzte Farbe, bei Gleichstand die erste. */
-function freeColor(areas: AreaSettings[]): AreaColor {
-  const used = (color: AreaColor) => areas.filter((area) => area.color === color).length;
-  return AREA_COLORS.reduce((best, color) => (used(color) < used(best) ? color : best));
 }
 
 function RolePick({
@@ -211,7 +205,7 @@ export function NewAreaWizard({
 }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
-  const [color, setColor] = useState<AreaColor>(() => freeColor(areas));
+  const [color, setColor] = useState<PaletteColor>(() => freeColor(areas));
   const [mailbox, setMailbox] = useState("");
   const [lookup, setLookup] = useState<MailboxLookup | "laedt" | null>(null);
   const [admin, setAdmin] = useState<Pick | null>(null);
@@ -389,11 +383,7 @@ export function NewAreaWizard({
         <ColorChoice
           legend="Farbe in Listen"
           value={color}
-          options={AREA_COLORS.map((c) => ({
-            value: c,
-            label: AREA_COLOR_LABELS[c],
-            className: areaColorClass(c),
-          }))}
+          options={PALETTE_OPTIONS}
           onChange={setColor}
           hint={
             <>
@@ -492,7 +482,7 @@ export function NewAreaWizard({
           </div>
           <div>
             <dt>Farbe</dt>
-            <dd>{AREA_COLOR_LABELS[color]}</dd>
+            <dd>{PALETTE_LABELS[color]}</dd>
           </div>
           <div>
             <dt>Postfach</dt>

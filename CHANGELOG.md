@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.388.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Rolle in der Liste der Rack-Geräte:** eigene Spalte „Rolle“ als farbige Marke mit Namen, auch am Gerät und bei der Gruppierung. Jede Rolle hat eine von acht festen Farben (Migration 0193); neue Rollen bekommen die am wenigsten genutzte.
+- **Farbe wählen** in den Stammdaten und in der Verwaltung der Rollen. Bereiche ändern die Farbe ihrer selbst angelegten Rollen, umbenennen weiterhin nur, wer Rollen für alle pflegt.
+- **Stacks als Block** in der Liste der Rack-Geräte: Kopf mit Name, Umfang, Master und Racks, zuklappbar, mit „Ganzen Stack zeigen“ bei Suche und Filter. Der Schalter „Stacks zusammen zeigen“ stellt die einfache Liste wieder her.
+
+### Geändert
+
+- Die Farben der Rollen und der Ticket-Bereiche kommen aus einer gemeinsamen Palette (`core/palette.py`, `palette.ts`).
+- Rollen speichern ohne Änderung schreibt keinen Eintrag mehr ins Audit-Log.
+
+### Behoben
+
+- **Kabel im Raum:** Ziehen und Zoomen mit Maus oder Fingern wirkt sofort nach dem Anzeigen der Zeichnung, nicht erst kurz danach (`cableGestures.ts`). Auf langsamen Rechnern schlug deshalb ein Test fehl.
+
 ## [0.387.0] – 2026-12-28
 
 ### Hinzugefügt
