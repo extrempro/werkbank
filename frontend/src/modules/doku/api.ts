@@ -695,8 +695,10 @@ export interface LiveDeviceData {
     /** Standort, Abschnitt und Etage */
     path: string;
     rack: string;
-    unit: number;
+    /** null: sitzt seitlich (`edge`) */
+    unit: number | null;
     units: number;
+    edge: "links" | "rechts" | "";
     side: LiveSide;
     href: string;
   } | null;
@@ -725,12 +727,22 @@ export interface LiveRackDevice {
   stack: string;
 }
 
+/** Senkrechte Steckdosenleiste neben den Höheneinheiten */
+export interface LiveRackStrip {
+  id: number;
+  name: string;
+  kind_text: string;
+  side: LiveSide;
+  edge: "links" | "rechts";
+}
+
 export interface LiveRackData {
   name: string;
   units: number;
   /** Höheneinheiten, in denen vorn und hinten nichts sitzt */
   free: number;
   devices: LiveRackDevice[];
+  upright: LiveRackStrip[];
 }
 
 export interface LiveSubnetData {

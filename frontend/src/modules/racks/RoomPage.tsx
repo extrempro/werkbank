@@ -30,7 +30,7 @@ import {
 } from "./api";
 import { CableView } from "./CableView";
 import { DeviceCreateForm, type Preset } from "./DeviceCreateForm";
-import { heText, visibleFrom } from "./layout";
+import { fittedIn, heText, seenFrom } from "./layout";
 import { Responsible } from "../network/Responsible";
 import { racks, roomLabel, roomPlace } from "./parts";
 import { DragLabel, RackDrawing } from "./RackDrawing";
@@ -159,7 +159,7 @@ export function RoomPage({ id }: { id: number }) {
 
   // Aus „Im Rack zeigen“ und der Liste: hinscrollen, sobald die Racks da sind
   const loaded = data !== null;
-  const shown = data?.racks.some((entry) => entry.devices.some((row) => row.id === device));
+  const shown = data?.racks.some((entry) => fittedIn(entry).some((row) => row.id === device));
   useEffect(() => {
     // In der Ansicht mit Kabeln steht das gewählte Gerät schon in der Zeichnung
     if (!loaded || cables) {
@@ -196,10 +196,9 @@ export function RoomPage({ id }: { id: number }) {
   }
 
   const { room } = data;
-  const wanted = data.racks.flatMap((entry) => entry.devices).find((entry) => entry.id === device);
+  const wanted = data.racks.flatMap(fittedIn).find((entry) => entry.id === device);
   // Mit Kabeln bleibt die Seite beim Wählen stehen, sonst spränge die Zeichnung unter dem Zeiger um
-  const side: Side =
-    picked ?? (!cables && wanted && !visibleFrom(wanted, "vorn") ? "hinten" : "vorn");
+  const side: Side = picked ?? (!cables && wanted && !seenFrom(wanted, "vorn") ? "hinten" : "vorn");
   const hasPhotos = data.racks.some((entry) =>
     entry.devices.some((row) => row.photos.vorn ?? row.photos.hinten),
   );

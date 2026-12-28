@@ -47,14 +47,18 @@ const rack = (id: number, units: number) => ({ id, name: `R${id}`, units }) as R
 const here: Section = {
   room,
   racks: [
-    { rack: rack(1, 10), devices: [device(1, 9), device(2, 10)] },
-    { rack: rack(2, 6), devices: [device(3, 2, { side: "hinten", half_depth: true })] },
+    { rack: rack(1, 10), devices: [device(1, 9), device(2, 10)], upright: [] },
+    {
+      rack: rack(2, 6),
+      devices: [device(3, 2, { side: "hinten", half_depth: true })],
+      upright: [],
+    },
   ],
   ports: [port(11, 1), port(12, 1), port(21, 2), port(31, 3)],
 };
 const there: Section = {
   room: closet,
-  racks: [{ rack: rack(3, 8), devices: [device(4, 8), device(5, 1)] }],
+  racks: [{ rack: rack(3, 8), devices: [device(4, 8), device(5, 1)], upright: [] }],
   ports: [port(41, 4)],
 };
 const wiring: Wiring = {

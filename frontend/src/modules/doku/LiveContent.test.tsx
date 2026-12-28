@@ -271,6 +271,7 @@ describe("Darstellung je Baustein", () => {
       unit: 23,
       units: 1,
       side: "vorn" as const,
+      edge: "" as const,
       href: "/bestand/racks/raum/5?geraet=7",
     },
     address: "10.0.20.9",
@@ -334,6 +335,7 @@ describe("Darstellung je Baustein", () => {
           mounted(3, "Leiste", 3, 1, { kind: "leiste", side: "hinten", half_depth: true }),
           mounted(4, "Server 1", 1, 2),
         ],
+        upright: [],
       },
     });
     render(<LiveBlockContent attrs={{ kind: "rack", rack: 4 }} />);
@@ -371,7 +373,7 @@ describe("Darstellung je Baustein", () => {
   });
 
   it("Rackansicht: beginnt mit der eingestellten Seite, leeres Rack mit Satz", async () => {
-    const rack = { name: "Rack 1", units: 12, free: 12, devices: [] };
+    const rack = { name: "Rack 1", units: 12, free: 12, devices: [], upright: [] };
     answer.mockReturnValue({ rack });
     const { unmount } = render(<LiveBlockContent attrs={{ kind: "rack", rack: 4 }} />);
     expect(

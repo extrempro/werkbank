@@ -3,7 +3,8 @@ import { CopyButton } from "../../components/CopyButton";
 import { Link } from "../../components/Link";
 import { rowLink } from "../../components/rowLink";
 import { devicePath } from "../racks/api";
-import { heText, slotsOf, unitText, type Slot } from "../racks/layout";
+import { edgeText, heText, slotsOf, unitText, type Slot } from "../racks/layout";
+import { Strips } from "../racks/RackDrawing";
 import type {
   LiveDeviceData,
   LiveRackData,
@@ -41,7 +42,9 @@ export function LiveDevice({ device }: { device: LiveDeviceData }) {
       {place && (
         <Fact name="Platz">
           <Link to={place.href} className="live-title">
-            {`${place.rack}, ${unitText(place.unit, place.units)}${place.side === "hinten" ? ", hinten" : ""}`}
+            {place.unit === null
+              ? `${place.rack}, ${edgeText(place)}`
+              : `${place.rack}, ${unitText(place.unit, place.units)}${place.side === "hinten" ? ", hinten" : ""}`}
           </Link>
         </Fact>
       )}
@@ -101,7 +104,7 @@ function numbersOf(slot: Slot<LiveRackDevice>): number[] {
 /** Ein Rack zum Lesen: wie die Zeichnung unter „Racks“, hohe freie Bereiche zusammengeschoben. */
 export function LiveRack({ rack, first }: { rack: LiveRackData; first: LiveSide }) {
   const [side, setSide] = useState<LiveSide>(first);
-  if (rack.devices.length === 0) {
+  if (rack.devices.length + rack.upright.length === 0) {
     return <LiveEmpty icon="info" text="In diesem Rack ist noch nichts eingebaut." />;
   }
   const slots = slotsOf(rack.units, rack.devices, side);
@@ -131,6 +134,7 @@ export function LiveRack({ rack, first }: { rack: LiveRackData; first: LiveSide 
         </div>
       </div>
       <div className="rack-frame">
+        <Strips strips={rack.upright} side={side} at="links" />
         <div className="rack-units" aria-hidden="true" style={rows}>
           {slots.map((slot) => (
             <span key={slot.from} className="live-rack-units">
@@ -177,6 +181,7 @@ export function LiveRack({ rack, first }: { rack: LiveRackData; first: LiveSide 
             );
           })}
         </ol>
+        <Strips strips={rack.upright} side={side} at="rechts" />
       </div>
     </div>
   );

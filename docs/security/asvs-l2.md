@@ -751,6 +751,20 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.381.0: Senkrechte Steckdosenleisten)
+
+Neu: seitlicher Platz für Steckdosenleisten (`rack_devices.edge`), Liste `upright` in der Rackansicht, Spalte „Seitlich“ in Import und Export. Keine neuen Endpunkte und Rechte, keine Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0189_leisten_seitlich.py`, dazu die Versionsangaben in den Paketdateien. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E23 | Die Migration ließ sich außerhalb von Alembic nicht laden; Sicherung und Wiederherstellung brachen damit ab (V15.4, eigener Test). | mittel | ✅ vor dem Merge behoben; `test_backup_and_restore_roundtrip` |
+| P503 | Unabhängiger Prüfer: Ein Import, der Art und Platz in einer Zeile änderte, wurde mit falscher Begründung abgelehnt (V2.3, nur Bedienung). | niedrig | ✅ vor dem Merge behoben; `test_csv_changes_kind_and_place_in_one_row` |
+| P504 | Unabhängiger Prüfer: Bei sehr niedrigen Racks mit vielen Dosen wurden Dosen nicht gezeichnet (nur Darstellung). | niedrig | ✅ vor dem Merge behoben; Test in `upright.test.tsx` |
+
+**Bewusst so:** Vier Leisten je Seite und Rand sind die Grenze; zwei volle Ränder lassen sich nicht in einem Import tauschen. Beim Zurücksetzen der Migration sind seitliche Leisten ausgebaut, ihre Kabel bleiben eingetragen.
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich an Einbauen, Anlegen, Mehrfachbearbeitung und Import (401, 403), fehlender Origin, ungültige und widersprüchliche Plätze (422 bzw. 409, kein 500), gleichzeitige Einbauten an der Grenze von vier, veraltete Vorschau, vor dem Update geöffnete Seiten, Formeln in CSV und Excel, Live-Bausteine und Suche ohne Recht, Migration auf und ab mit rund 50.000 Geräten. **Nur gelesen:** Export als PDF und Word, Import aus NetBox.
+
 ## Nachprüfung vom 28.12.2026 (0.380.0: Racks und Kabel in 3D, mehrere Räume)
 
 Neu: 3D-Ansicht eines Raums (`racks/scene/`), Auswahl mehrerer Räume (`?raeume=`) und die Pakete `three` 0.187.0 (MIT, ohne eigene Abhängigkeiten) und `@types/three` (nur Entwicklung). Kein neuer Endpunkt, keine neue Berechtigung, keine Personendaten; gelesen wird jeder Raum über die vorhandenen Wege mit `Racks.*`. `GET /api/racks/raum/{id}/kabel` liest nur noch die nötigen Spalten, die Antwort ist gleich. Berührte sicherheitskritische Pfade: `frontend/package.json`, `frontend/package-lock.json`, dazu die Versionsangaben. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer.

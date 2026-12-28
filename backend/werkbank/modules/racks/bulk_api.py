@@ -41,7 +41,7 @@ from werkbank.modules.racks.common import (
 )
 from werkbank.modules.racks.devices import device_values
 from werkbank.modules.racks.models import PASSIVE, Rack, RackDevice
-from werkbank.modules.racks.places import place_text
+from werkbank.modules.racks.places import place_text, take_out
 from werkbank.modules.racks.racks import rack_values
 from werkbank.modules.racks.roles import check_role, role_name
 from werkbank.modules.racks.stack_view import drop_empty_stacks, stack_text
@@ -231,8 +231,7 @@ def _run[T: (Rack, RackDevice)](
             elif body.action == "rolle":
                 row.role_id = body.value
             else:
-                row.rack_id = None
-                row.unit = None
+                take_out(row)
         touch(row, user)
         log(db, user, row, before, values(db, row))
     result = plan.result()

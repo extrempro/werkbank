@@ -23,7 +23,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { roomLabel } from "../parts";
 import { bodyOf } from "../deviceFace";
-import { BASE, U, WIDTH, type Device3, type Space } from "./space";
+import { BASE, U, type Device3, type Space } from "./space";
 import { faceTexture, numbersTexture, signOf } from "./textures";
 
 export const ACCENT = 0xf2a33a;
@@ -146,7 +146,7 @@ export function deviceMesh(
   renderer: WebGLRenderer,
   sharp: number,
 ): DeviceMesh {
-  const geometry = new BoxGeometry(WIDTH, spot.height - 0.002, spot.depth);
+  const geometry = new BoxGeometry(spot.width, spot.height - 0.002, spot.depth);
   // Vier Seiten mit einer Farbe, dazu vorn und hinten je ein Bild: drei Aufrufe statt sechs
   geometry.clearGroups();
   geometry.addGroup(0, 24, 0);

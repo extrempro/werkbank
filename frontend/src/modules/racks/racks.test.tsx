@@ -117,7 +117,7 @@ const racksData: RacksData = {
 };
 const roomData: RoomData = {
   room,
-  racks: [{ rack, devices: [panel, server] }],
+  racks: [{ rack, devices: [panel, server], upright: [] }],
   has_plan: false,
   can_create: true,
   can_order: false,
@@ -133,7 +133,7 @@ const device: Device = {
   role: { id: 71, name: "Backup-Server" },
   units: 2,
   half_depth: false,
-  place: { rack_id: 11, rack: "A1", unit: 2, side: "vorn", room },
+  place: { rack_id: 11, rack: "A1", unit: 2, side: "vorn", edge: "", room },
   maintenance_until: "2027-02-01",
   linked: true,
   hints: ["Im IT-Bestand inzwischen vergeben."],
@@ -530,7 +530,7 @@ describe("Racks", () => {
       "GET /api/racks": { ...racksData, racks: [{ ...rack, responsible: old }] },
       "GET /api/racks/raum/5": {
         ...roomData,
-        racks: [{ rack: { ...rack, responsible: old }, devices: [] }],
+        racks: [{ rack: { ...rack, responsible: old }, devices: [], upright: [] }],
       },
     });
     const { unmount } = render(<RacksPage />);
@@ -578,7 +578,7 @@ describe("Raum mit Racks", () => {
       "GET /api/racks/raum/5": {
         ...roomData,
         can_create: false,
-        racks: [{ rack: { ...rack, can_edit: false }, devices: [server] }],
+        racks: [{ rack: { ...rack, can_edit: false }, devices: [server], upright: [] }],
       },
     });
     render(<RoomPage id={5} />);
@@ -594,7 +594,7 @@ describe("Raum mit Racks", () => {
     expect(screen.queryByRole("button", { name: "Racks ordnen" })).toBeNull();
     cleanup();
 
-    const second = { rack: { ...rack, id: 12, name: "B2" }, devices: [] };
+    const second = { rack: { ...rack, id: 12, name: "B2" }, devices: [], upright: [] };
     serve({
       "GET /api/racks/raum/5": {
         ...roomData,
@@ -617,7 +617,7 @@ describe("Raum mit Racks", () => {
     const other: Rack = { ...rack, id: 12, name: "B2", used: 0, devices: 0 };
     const both: RoomData = {
       ...roomData,
-      racks: [...roomData.racks, { rack: other, devices: [] }],
+      racks: [...roomData.racks, { rack: other, devices: [], upright: [] }],
     };
     const line = 24;
     /** A1 steht links (0 bis 100), B2 rechts (200 bis 300); HE 10 beginnt oben bei 0 */
@@ -699,7 +699,7 @@ describe("Raum mit Racks", () => {
       serve({
         "GET /api/racks/raum/5": {
           ...both,
-          racks: [{ rack, devices: [{ ...server, can_edit: false }] }],
+          racks: [{ rack, devices: [{ ...server, can_edit: false }], upright: [] }],
         },
       });
       render(<RoomPage id={5} />);

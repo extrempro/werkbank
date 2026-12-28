@@ -1,19 +1,12 @@
 import { useEffect, useRef } from "react";
 import { Link } from "../../components/Link";
-import {
-  devicePath,
-  roomPath,
-  type FROM_LOCATIONS,
-  type Mounted,
-  type RoomData,
-  type WiredPort,
-} from "./api";
+import { devicePath, roomPath, type FROM_LOCATIONS, type RoomData, type WiredPort } from "./api";
 import type { Wire } from "./cableLayout";
 import type { ShownRoom } from "./cableRooms";
 import { artOf } from "./CablePlan";
 import type { Choice } from "./CableStage";
 import type { Targets } from "./cableTargets";
-import { heText, unitText } from "./layout";
+import { fittedIn, heText, seatText, type Fitted } from "./layout";
 import { portTitle, racks as rackCount, roomLabel } from "./parts";
 import { WayPanel } from "./WayPanel";
 
@@ -152,7 +145,7 @@ export function CableSide({
   targets: Targets | null;
   choice: Choice;
   /** gewähltes Gerät, auch wenn nur ein Anschluss gewählt ist */
-  device: Mounted | undefined;
+  device: Fitted | undefined;
   round: number;
   from?: typeof FROM_LOCATIONS;
   solid: boolean;
@@ -166,10 +159,10 @@ export function CableSide({
     box.current?.scrollTo?.({ top: 0 });
   }, [port, device?.id]);
   const here = rooms.find(({ data }) =>
-    data.racks.some(({ devices }) => devices.some(({ id }) => id === device?.id)),
+    data.racks.some((view) => fittedIn(view).some(({ id }) => id === device?.id)),
   );
-  const rack = here?.data.racks.find(({ devices }) =>
-    devices.some(({ id }) => id === device?.id),
+  const rack = here?.data.racks.find((view) =>
+    fittedIn(view).some(({ id }) => id === device?.id),
   )?.rack;
   return (
     <div ref={box} className="cable-side">
@@ -198,7 +191,7 @@ export function CableSide({
           <p className="small">
             {[device.kind_text, device.model].filter(Boolean).join(" · ")}
             <br />
-            {roomLabel(here.data.room)}, {rack.name}, {unitText(device.unit, device.units)}
+            {roomLabel(here.data.room)}, {rack.name}, {seatText(device)}
           </p>
           <Link to={devicePath(device.id)} className="button button-secondary">
             Gerät öffnen

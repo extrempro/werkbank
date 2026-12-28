@@ -30359,6 +30359,11 @@ button.net-tile:hover {
   text-anchor: start;
 }
 
+.cable-strip-name {
+  fill: #e8edf5;
+  text-anchor: middle;
+}
+
 .cable-scroll [data-leise] {
   opacity: 0.3;
 }
@@ -30685,8 +30690,7 @@ button.net-tile:hover {
 .rack-frame {
   --rack-zeile: 24px;
 
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  display: flex;
   gap: var(--abstand-2);
   margin-top: var(--abstand-3);
   padding: var(--abstand-2);
@@ -30705,6 +30709,7 @@ button.net-tile:hover {
 }
 
 .rack-units {
+  flex: 0 0 24px;
   font-size: 0.75rem;
   line-height: 1;
   text-align: right;
@@ -30717,9 +30722,69 @@ button.net-tile:hover {
   align-self: center;
 }
 
+.rack-inner,
+.rack-frame > .rack-slots {
+  flex: 1;
+  min-width: 0;
+}
+
 .rack-inner {
   position: relative;
-  min-width: 0;
+}
+
+/* Senkrechte Steckdosenleisten neben den Höheneinheiten */
+.rack-strips {
+  display: flex;
+  gap: var(--abstand-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rack-strips li {
+  position: relative;
+  width: 28px;
+  margin: 0;
+}
+
+/* Aus dem Fluss genommen: Ein langer Name macht das Rack nicht höher */
+.rack-strip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: #b9c4d6;
+  color: #171a1f;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  writing-mode: vertical-rl;
+}
+
+.rack-strip > span:first-child {
+  max-height: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  rotate: 180deg;
+}
+
+.rack-strips li[data-rueckseite] .rack-strip {
+  border-style: dashed;
+  border-color: #171a1f;
+}
+
+.rack-strip:hover > span:first-child {
+  text-decoration: underline;
+}
+
+.rack-strip[aria-current="true"] {
+  border: 3px solid var(--farbe-akzent);
+  background: #fff;
 }
 
 .rack-slots li {
@@ -31158,6 +31223,10 @@ button.rack-free:hover {
 @media (pointer: coarse) {
   .rack-frame {
     --rack-zeile: 32px;
+  }
+
+  .rack-strips li {
+    width: 32px;
   }
 
   .rack-grip {

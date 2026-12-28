@@ -8,6 +8,7 @@ import {
   type Wiring,
 } from "./api";
 import { wiresOf, type Section, type Wire } from "./cableLayout";
+import { fittedIn } from "./layout";
 
 /** Ein ganz gezeigter Raum mit seinen Kabeln */
 export interface ShownRoom {
@@ -28,7 +29,7 @@ export const roomsFrom = (value: string, own: number): number[] =>
 
 /** Anschlüsse der gezeigten Racks; `fitting` kann welche weglassen */
 function portsIn({ data, wiring }: ShownRoom) {
-  const devices = new Set(data.racks.flatMap((view) => view.devices.map((device) => device.id)));
+  const devices = new Set(data.racks.flatMap((view) => fittedIn(view).map((device) => device.id)));
   return wiring.ports.filter((port) => devices.has(port.device_id));
 }
 

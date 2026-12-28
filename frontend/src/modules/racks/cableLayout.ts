@@ -2,8 +2,8 @@
  * Raumansicht mit Kabeln: wo Racks, Geräte, Anschlüsse und Kabel in der Zeichnung liegen, was
  * zusammen einen Weg bildet und was unter dem Zeiger liegt. Ohne React und ohne Browser.
  */
-import type { Mounted, Rack, RackView, Side, TechRoom, WiredPort, Wiring } from "./api";
-import { visibleFrom } from "./layout";
+import type { Rack, RackView, Side, TechRoom, WiredPort, Wiring } from "./api";
+import { edgeFrom, fittedIn, seenFrom, type Fitted } from "./layout";
 
 export type Point = readonly [number, number];
 
@@ -19,6 +19,10 @@ const HEAD = BUS + 28;
 const FOOT = 14;
 const EXIT = 184;
 const DIVIDER = 40;
+/** Breite einer senkrechten Leiste neben dem Rack samt Abstand */
+export const STRIP = 34;
+/** Rand der Höheneinheiten bis zu den Leisten */
+const RIM = 8;
 /** Platz für den Gerätenamen links auf der Blende */
 export const NAME = 112;
 
@@ -108,9 +112,13 @@ export function croppedTo(section: Section, devices: ReadonlySet<number>): Secti
   return {
     ...section,
     racks: section.racks.flatMap((view) => {
+      if (!fittedIn(view).some((device) => devices.has(device.id))) {
+        return [];
+      }
       const near = view.devices.filter((device) => devices.has(device.id));
       if (near.length === 0) {
-        return [];
+        // Nur eine senkrechte Leiste liegt am Weg: Sie reicht über das ganze Rack
+        return [view];
       }
       const low = Math.floor(Math.min(...near.map((device) => device.unit))) - 1;
       const high = Math.ceil(Math.max(...near.map((device) => device.unit + device.units - 1))) + 1;
@@ -132,12 +140,16 @@ export interface PlacedRack {
   /** gezeigte Höheneinheiten */
   low: number;
   high: number;
+  /** Platz für senkrechte Leisten links und rechts davon */
+  left: number;
+  right: number;
 }
 
 export interface PlacedDevice {
-  device: Mounted;
+  device: Fitted;
   x: number;
   y: number;
+  w: number;
   h: number;
   /** false: sitzt auf der anderen Seite des Racks */
   visible: boolean;
@@ -145,7 +157,7 @@ export interface PlacedDevice {
 
 export interface PlacedPort {
   port: WiredPort;
-  device: Mounted;
+  device: Fitted;
   rack: PlacedRack;
   /** Mitte */
   x: number;
@@ -154,6 +166,8 @@ export interface PlacedPort {
   h: number;
   /** Rand des Geräts, an dem das Kabel zur Gasse läuft */
   edge: number;
+  /** Bei senkrechten Leisten der Rand der Zeichnung, an dem sie hängen: Dort läuft das Kabel */
+  strip?: "links" | "rechts";
   visible: boolean;
 }
 
@@ -185,6 +199,15 @@ export interface Plan {
 
 export const DEVICE_WIDTH = DEVICE;
 const RACK_WIDTH = NUMBERS + DEVICE + LANE * 2;
+
+/** Leisten am linken oder rechten Rand der Zeichnung, von außen nach innen */
+const stripsAt = (view: RackView, side: Side, at: "links" | "rechts") =>
+  view.upright.filter((device) => edgeFrom(device, side) === at);
+const roomFor = (count: number) => (count > 0 ? RIM + count * STRIP : 0);
+const widthOf = (view: RackView, side: Side) =>
+  RACK_WIDTH +
+  roomFor(stripsAt(view, side, "links").length) +
+  roomFor(stripsAt(view, side, "rechts").length);
 
 /** Lage der Anschlüsse auf einer Seite eines Geräts, von links; mehrere Gruppen nebeneinander. */
 export function faceOf(ports: readonly WiredPort[], height: number) {
@@ -221,6 +244,58 @@ export function faceOf(ports: readonly WiredPort[], height: number) {
   return out;
 }
 
+/** Breite einer senkrechten Leiste */
+export const STRIP_WIDTH = STRIP - 4;
+
+/** Lage der Dosen auf einer senkrechten Leiste, der Reihe nach von oben */
+export function stripFaceOf(ports: readonly WiredPort[], height: number) {
+  const out = new Map<number, { x: number; y: number; w: number; h: number }>();
+  const groups = new Set(ports.map((port) => port.group_id)).size;
+  const pitch = Math.min(18, (height - 12) / Math.max(ports.length + (groups - 1) * 0.6, 1));
+  let y = 6;
+  ports.forEach((port, position) => {
+    if (position > 0 && ports[position - 1]?.group_id !== port.group_id) {
+      y += pitch * 0.6;
+    }
+    out.set(port.id, { x: 9, y: y + pitch / 2, w: 11, h: Math.max(1, Math.min(11, pitch - 1)) });
+    y += pitch;
+  });
+  return out;
+}
+
+/** Senkrechte Leisten über die ganze Höhe, die Anschlüsse der Reihe nach von oben */
+function placeStrips(
+  view: RackView,
+  rack: PlacedRack,
+  ports: ReadonlyMap<number, WiredPort[]>,
+  side: Side,
+  plan: Plan,
+) {
+  const h = (rack.high - rack.low + 1) * UNIT;
+  for (const at of ["links", "rechts"] as const) {
+    const strips = stripsAt(view, side, at);
+    strips.forEach((device, index) => {
+      const x =
+        at === "links"
+          ? rack.x - NUMBERS - rack.left + index * STRIP
+          : rack.x + DEVICE + rack.right - (index + 1) * STRIP;
+      const visible = device.side === side;
+      plan.devices.push({ device, x: x + 2, y: rack.y, w: STRIP_WIDTH, h, visible });
+      const own = ports.get(device.id) ?? [];
+      const spots = stripFaceOf(own, h);
+      for (const port of own) {
+        const spot = spots.get(port.id);
+        if (spot) {
+          const y = rack.y + spot.y;
+          // Eine Leiste hat nur eine Seite mit Dosen, egal was am Modell steht: die zur Person
+          const place = { ...spot, x: x + 2 + spot.x, y, edge: y, strip: at, visible };
+          plan.ports.set(port.id, { port, device, rack, ...place });
+        }
+      }
+    });
+  }
+}
+
 function placeRack(
   view: RackView,
   rack: PlacedRack,
@@ -229,14 +304,15 @@ function placeRack(
   plan: Plan,
 ) {
   plan.racks.push(rack);
+  placeStrips(view, rack, ports, side, plan);
   for (const device of view.devices) {
     if (device.unit < rack.low || device.unit + device.units - 1 > rack.high) {
       continue;
     }
-    const visible = visibleFrom(device, side);
+    const visible = seenFrom(device, side);
     const y = rack.y + (rack.high + 1 - device.unit - device.units) * UNIT;
     const h = device.units * UNIT;
-    plan.devices.push({ device, x: rack.x, y, h, visible });
+    plan.devices.push({ device, x: rack.x, y, w: DEVICE, h, visible });
     const own = ports.get(device.id) ?? [];
     for (const face of ["vorn", "hinten"] as const) {
       const at = faceOf(
@@ -297,7 +373,10 @@ export function planOf(
     const tallest = onFloor ? highest : Math.max(1, ...section.racks.map(unitsOf));
     const height = HEAD + tallest * UNIT + FOOT;
     if (index > 0) {
-      const start = below ? (section.part ? column * RACK_WIDTH : 0) : left;
+      // Racks mit senkrechten Leisten sind breiter
+      const above = sections.find(({ part, racks }) => !part && racks.length > column);
+      const before = section.part ? (above?.racks ?? []).slice(0, column) : [];
+      const start = below ? before.reduce((sum, view) => sum + widthOf(view, side), 0) : left;
       const whole = !section.part;
       plan.dividers.push({ room: section.room, x: start, y: top, below, length: 0, whole });
       if (below) {
@@ -312,12 +391,16 @@ export function planOf(
       ports.set(port.device_id, [...(ports.get(port.device_id) ?? []), port]);
     }
     for (const view of section.racks) {
-      const x = left + LANE + NUMBERS;
+      const strips = {
+        left: roomFor(stripsAt(view, side, "links").length),
+        right: roomFor(stripsAt(view, side, "rechts").length),
+      };
+      const x = left + LANE + strips.left + NUMBERS;
       const y = top + HEAD + (tallest - unitsOf(view)) * UNIT;
       const [low, high] = rangeOf(view);
-      const rack = { rack: view.rack, section: index, x, y, bus: top + BUS, low, high };
+      const rack = { rack: view.rack, section: index, x, y, bus: top + BUS, low, high, ...strips };
       placeRack(view, rack, ports, side, plan);
-      left += RACK_WIDTH;
+      left += widthOf(view, side);
     }
     if (index === lastWhole) {
       const rooms = new Map(
@@ -362,10 +445,11 @@ export function routeOf(wire: Wire, plan: Plan): Point[] {
     return [];
   }
   const shift = spread(wire.key, 7, 13);
-  const lane = (port: PlacedPort, right: boolean) =>
-    right
-      ? port.rack.x + DEVICE + LANE / 2 + 2 + shift * (LANE - 12)
-      : port.rack.x - NUMBERS - LANE / 2 - 2 + shift * (LANE - 12);
+  // Von einer senkrechten Leiste geht es in die Gasse auf ihrer Seite, sonst quer über das Rack
+  const lane = (port: PlacedPort, wanted: boolean) =>
+    (port.strip ? port.strip === "rechts" : wanted)
+      ? port.rack.x + DEVICE + port.rack.right + LANE / 2 + 2 + shift * (LANE - 12)
+      : port.rack.x - NUMBERS - port.rack.left - LANE / 2 - 2 + shift * (LANE - 12);
   const bus = (port: PlacedPort) => port.rack.bus - 24 + spread(wire.key, 3, 17) * 44;
   const leave = (port: PlacedPort, x: number): Point[] => [
     [port.x, port.y],
@@ -387,6 +471,11 @@ export function routeOf(wire: Wire, plan: Plan): Point[] {
       [exit.x + 6, exit.y],
     ];
   }
+  if (a.rack === b.rack && a.strip && b.strip && a.strip !== b.strip) {
+    // Von einer Seite zur anderen: oben über das Rack
+    const [from, to] = [lane(a, false), lane(b, false)];
+    return [...leave(a, from), [from, bus(a)], [to, bus(a)], ...leave(b, to).reverse()];
+  }
   if (a.rack === b.rack && Math.abs(a.edge - b.edge) < UNIT / 2) {
     // Direkt übereinander: gerade verbinden statt außen herum
     const y = (a.edge + b.edge) / 2 + shift * 1.4;
@@ -398,7 +487,7 @@ export function routeOf(wire: Wire, plan: Plan): Point[] {
     ];
   }
   if (a.rack === b.rack) {
-    const x = lane(a, (a.x + b.x) / 2 > a.rack.x + DEVICE / 2);
+    const x = lane(a.strip ? a : b, (a.x + b.x) / 2 > a.rack.x + DEVICE / 2);
     return [...leave(a, x), ...leave(b, x).reverse()];
   }
   if (a.rack.section !== b.rack.section && a.rack.bus !== b.rack.bus) {
@@ -495,5 +584,5 @@ export function portAt(plan: Plan, [x, y]: Point): PlacedPort | null {
 export const deviceAt = (plan: Plan, [x, y]: Point): PlacedDevice | null =>
   plan.devices.find(
     (spot) =>
-      spot.visible && x >= spot.x && x <= spot.x + DEVICE && y >= spot.y && y <= spot.y + spot.h,
+      spot.visible && x >= spot.x && x <= spot.x + spot.w && y >= spot.y && y <= spot.y + spot.h,
   ) ?? null;

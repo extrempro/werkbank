@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { problemFor, type Problem } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
-import { fetchRoom, type PlaceInput, type Rack, type RackView, type Side } from "./api";
+import { fetchRoom, type Edge, type PlaceInput, type Rack, type RackView, type Side } from "./api";
 import { freeUnits, heText, rangesText, suggested, type Size } from "./layout";
 import { heOf, TextField } from "./parts";
 
@@ -11,7 +11,20 @@ export interface Mount {
   /** null: folgt dem ersten freien Platz, bis jemand das Feld selbst ändert */
   unit: string | null;
   side: Side;
+  /** Seitlich statt in Höheneinheiten; zählt nur bei Geräten, die das können */
+  edge: Edge | "";
 }
+
+const UPRIGHT_KIND = "leiste";
+/** Platz für ein Gerät dieser Art: Seitlich geht nur eine Steckdosenleiste. */
+export const mountFor = (mount: Mount, kind: string): Mount =>
+  kind === UPRIGHT_KIND ? mount : { ...mount, edge: "" };
+
+const SEATS = [
+  { value: "", label: "in Höheneinheiten" },
+  { value: "links", label: "senkrecht links" },
+  { value: "rechts", label: "senkrecht rechts" },
+] as const;
 
 export const SIDE_OPTIONS = [
   { value: "vorn", label: "vorn" },
@@ -53,6 +66,9 @@ export function mountProblems(mount: Mount, free: number[] | null, required = fa
   if (!mount.rack) {
     return required ? [{ id: "platz-rack", label: "Rack", text: "Wähl ein Rack." }] : [];
   }
+  if (mount.edge) {
+    return [];
+  }
   const unit = heOf(unitOf(mount, free), 1);
   if (unit === undefined) {
     return [
@@ -72,14 +88,18 @@ export function mountProblems(mount: Mount, free: number[] | null, required = fa
 }
 
 export function mountInput(mount: Mount, free: number[] | null): PlaceInput | null {
-  return mount.rack
-    ? { rack_id: Number(mount.rack), unit: heOf(unitOf(mount, free), 1) ?? 0, side: mount.side }
-    : null;
+  if (!mount.rack) {
+    return null;
+  }
+  const { side, edge } = mount;
+  const unit = edge ? null : (heOf(unitOf(mount, free), 1) ?? 0);
+  return { rack_id: Number(mount.rack), unit, side, edge };
 }
 
-/** Rack, Höheneinheit und Seite; nennt die freien Plätze für die Größe des Geräts. */
+/** Rack, Platz darin und Seite; nennt die freien Plätze für die Größe des Geräts. */
 export function MountFields({
   mount,
+  kind,
   racks,
   free,
   problems,
@@ -87,6 +107,8 @@ export function MountFields({
   onChange,
 }: {
   mount: Mount;
+  /** Art des Geräts */
+  kind: string;
   racks: readonly Rack[];
   free: number[] | null;
   problems: Problem[];
@@ -112,29 +134,45 @@ export function MountFields({
         value={mount.rack}
         onChange={(rack) => onChange({ ...mount, rack, unit: null })}
       />
+      {mount.rack && kind === UPRIGHT_KIND && (
+        <FixedChoice<Edge | "">
+          label="Platz im Rack"
+          wide
+          hint={
+            mount.edge
+              ? "Links und rechts gelten so, wie du vor der gewählten Seite des Racks stehst. Höheneinheiten belegt die Leiste keine."
+              : "Senkrecht hängt die Leiste neben den Höheneinheiten und belegt keine."
+          }
+          value={mount.edge}
+          options={SEATS}
+          onChange={(edge) => onChange({ ...mount, edge })}
+        />
+      )}
       {mount.rack && (
         <div className="form-grid">
-          <TextField
-            label="Unterste Höheneinheit"
-            id="platz-he"
-            required
-            decimal
-            max={4}
-            info={<InfoTip term="racks.he" />}
-            hint={
-              free === null
-                ? "Gezählt wird von unten."
-                : free.length === 0
-                  ? "Für diese Größe ist kein Platz frei."
-                  : `Frei für diese Größe: ${rangesText(suggested(free))}.`
-            }
-            value={unitOf(mount, free)}
-            onChange={(unit) => onChange({ ...mount, unit })}
-            problems={problems}
-          />
+          {!mount.edge && (
+            <TextField
+              label="Unterste Höheneinheit"
+              id="platz-he"
+              required
+              decimal
+              max={4}
+              info={<InfoTip term="racks.he" />}
+              hint={
+                free === null
+                  ? "Gezählt wird von unten."
+                  : free.length === 0
+                    ? "Für diese Größe ist kein Platz frei."
+                    : `Frei für diese Größe: ${rangesText(suggested(free))}.`
+              }
+              value={unitOf(mount, free)}
+              onChange={(unit) => onChange({ ...mount, unit })}
+              problems={problems}
+            />
+          )}
           <FixedChoice<Side>
             label="Eingebaut"
-            hint="Seite, an der das Gerät festgeschraubt ist."
+            hint={`Seite, an der ${mount.edge ? "die Leiste" : "das Gerät"} festgeschraubt ist.`}
             value={mount.side}
             options={SIDE_OPTIONS}
             onChange={(side) => onChange({ ...mount, side })}

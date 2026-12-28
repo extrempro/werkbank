@@ -34,7 +34,6 @@ from werkbank.modules.racks.common import (
     RoomRef,
     audit,
     conflict,
-    he_text,
     invalid,
     lock_racks,
     log,
@@ -52,6 +51,7 @@ from werkbank.modules.racks.models import (
     RackPortGroup,
     RackRun,
 )
+from werkbank.modules.racks.places import seat_text
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.ports import kind_text
 
@@ -131,7 +131,7 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
         return RunEnd(
             device_id=device.id,
             device=device.name,
-            place=f"Rack {rack.name}, HE {he_text(device.unit or 0)}"
+            place=seat_text(rack.name, device.unit, device.side, device.edge, facing=False)
             if rack
             else "nicht eingebaut",
             room=rooms.get(rack.room_id) if rack else None,
@@ -217,7 +217,7 @@ def list_panels(user: Reader, db: DbDep) -> list[PanelOut]:
         PanelOut(
             id=device.id,
             name=device.name,
-            place=f"Rack {rack.name}, HE {he_text(device.unit or 0)}",
+            place=seat_text(rack.name, device.unit, device.side, device.edge, facing=False),
             room=rooms[rack.room_id].name,
             site=rooms[rack.room_id].site,
             free=int(free),

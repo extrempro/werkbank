@@ -8,6 +8,8 @@ import type { ChoiceItem, NetHistory, Ref, SubnetResponsible } from "../network/
 const BASE = "/api/racks";
 
 export type Side = "vorn" | "hinten";
+/** Senkrecht neben den Höheneinheiten: links oder rechts, wie man vor der Seite des Racks steht */
+export type Edge = "links" | "rechts";
 export type RoomKind = "serverraum" | "verteiler";
 export const ROOM_KINDS: Record<RoomKind, string> = {
   serverraum: "Serverraum",
@@ -133,10 +135,25 @@ export interface Mounted {
   stack: StackRef | null;
 }
 
+/** Senkrechte Steckdosenleiste an der Seite eines Racks, ohne Höheneinheit */
+export interface Upright {
+  id: number;
+  name: string;
+  kind: string;
+  kind_text: string;
+  model: string;
+  /** Seite des Racks */
+  side: Side;
+  edge: Edge;
+  can_edit: boolean;
+}
+
 export interface RackView {
   rack: Rack;
   /** von oben nach unten */
   devices: Mounted[];
+  /** je Seite von außen nach innen */
+  upright: Upright[];
 }
 
 export interface RoomData {
@@ -214,7 +231,15 @@ export interface Device extends Entry {
   role: Ref | null;
   units: number;
   half_depth: boolean;
-  place: { rack_id: number; rack: string; unit: number; side: Side; room: TechRoom } | null;
+  /** `unit` ist null, wenn es seitlich sitzt (`edge`) */
+  place: {
+    rack_id: number;
+    rack: string;
+    unit: number | null;
+    side: Side;
+    edge: Edge | "";
+    room: TechRoom;
+  } | null;
   maintenance_until: string | null;
   linked: boolean;
   hints: string[];
@@ -501,10 +526,12 @@ export interface RackInput {
 export const suggestRackName = (room: number) =>
   getJson<{ name: string }>(`${BASE}/raum/${room}/rackname`);
 
+/** Entweder in Höheneinheiten (`unit`) oder seitlich (`edge`) */
 export interface PlaceInput {
   rack_id: number;
-  unit: number;
+  unit: number | null;
   side: Side;
+  edge?: Edge | "";
 }
 
 export interface ModelInput {

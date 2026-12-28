@@ -9,7 +9,7 @@ einer Person zugeordnet ist, steht hier nur als Hinweis ohne Namen. IP-Adressen 
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -107,10 +107,12 @@ from werkbank.modules.racks.models import (
 )
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_devices
 from werkbank.modules.racks.places import (
+    check_edge,
     check_place,
     free_hardware,
     place_text,
     sync_hardware_room,
+    take_out,
 )
 from werkbank.modules.racks.ports import (
     GROUPS_MAX,
@@ -144,6 +146,8 @@ from werkbank.modules.racks.stack_view import (
 
 router = APIRouter(prefix="/api/racks")
 ROOM_DIFFERS = "Raum weicht vom Rack ab: Im IT-Bestand steht ein anderer oder keiner."
+# Seitlicher Platz (models.EDGES); leer: in Höheneinheiten
+Edge = Literal["", "links", "rechts"]
 NAME_TAKEN = "Ein Gerät mit diesem Namen gibt es schon."
 
 
@@ -153,8 +157,11 @@ NAME_TAKEN = "Ein Gerät mit diesem Namen gibt es schon."
 class PlaceOut(BaseModel):
     rack_id: int
     rack: str
-    unit: float
+    # Leer, wenn es seitlich sitzt
+    unit: float | None
     side: str
+    # links, rechts oder leer
+    edge: str
     room: RoomRef
 
 
@@ -277,8 +284,9 @@ def _devices_out(
             PlaceOut(
                 rack_id=rack.id,
                 rack=rack.name,
-                unit=row.unit or 1,
+                unit=row.unit,
                 side=row.side,
+                edge=row.edge,
                 room=rooms[rack.room_id],
             )
             if rack and rack.room_id in rooms
@@ -664,10 +672,19 @@ def own_device(db: Session, user: CurrentUser, device_id: int) -> tuple[RackDevi
 
 
 class PlaceIn(BaseModel):
+    """Entweder in Höheneinheiten (`unit`) oder seitlich (`edge`)"""
+
     rack_id: DbId
     # Unterste Höheneinheit
-    unit: Annotated[HalfUnits, Field(ge=1)]
+    unit: Annotated[HalfUnits, Field(ge=1)] | None = None
     side: Side = "vorn"
+    edge: Edge = ""
+
+    @model_validator(mode="after")
+    def one_place(self) -> Self:
+        if (self.unit is None) == (self.edge == ""):
+            raise ValueError("Bitte eine Höheneinheit oder einen seitlichen Platz angeben.")
+        return self
 
 
 class DeviceBase(DepartmentIn):
@@ -739,21 +756,26 @@ def _link(db: Session, row: RackDevice, hardware_id: int | None, serial: str) ->
     row.serial = "" if hardware_id is not None else serial
 
 
+def _seat(db: Session, rack: Rack, row: RackDevice, place: PlaceIn) -> None:
+    if place.unit is None:
+        check_edge(db, rack, row, place.side, place.edge)
+    else:
+        check_place(db, rack, place.unit, row, place.side)
+    row.unit, row.side, row.edge = place.unit, place.side, place.edge
+
+
 def _put(
     db: Session, user: CurrentUser, ip: str | None, row: RackDevice, place: PlaceIn | None
 ) -> None:
     """An seinen Platz setzen (oder ausbauen). In fremde Racks darf jedes eigene Gerät."""
     if place is None:
-        row.rack_id = None
-        row.unit = None
+        take_out(row)
         return
     rack = db.get(Rack, place.rack_id)
     if rack is None:
         raise conflict("Dieses Rack gibt es nicht mehr.")
-    check_place(db, rack, place.unit, row, place.side)
+    _seat(db, rack, row, place)
     row.rack_id = rack.id
-    row.unit = place.unit
-    row.side = place.side
     sync_hardware_room(db, user, ip, row, rack)
 
 
@@ -877,10 +899,13 @@ def update_device(
         row.area_id = body.area_id
         assign_department(row, body.department_id)
         row.role_id = role_id
-        if row.rack_id is not None and row.unit is not None:
-            # Größer als vorher? Dann muss der Platz noch reichen
+        if row.rack_id is not None:
+            # Größer als vorher oder eine andere Art? Dann muss der Platz noch passen
             rack = db.get_one(Rack, row.rack_id)
-            check_place(db, rack, row.unit, row, row.side)
+            if row.unit is None:
+                check_edge(db, rack, row, row.side, row.edge)
+            else:
+                check_place(db, rack, row.unit, row, row.side)
             if row.hardware_id != linked:
                 sync_hardware_room(db, user, request_ip(request), row, rack)
     return save_device(db, request, user, row, before)
@@ -899,10 +924,11 @@ def move_device(
     request: Request, device_id: DbId, body: MoveIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
-    if (old := body.before) and (old.rack_id, old.unit, old.side) != (
+    if (old := body.before) and (old.rack_id, old.unit, old.side, old.edge) != (
         row.rack_id,
         row.unit,
         row.side,
+        row.edge,
     ):
         raise conflict(f"{row.name} hat inzwischen jemand umgesetzt. Schau dir den Platz neu an.")
     before = device_values(db, row)
@@ -1130,6 +1156,7 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "Rack",
             "HE",
             "Seite",
+            "Seitlich",
             "Höhe in HE",
             "Anschlüsse mit PoE (liefert)",
             "Anschlüsse mit PoE (braucht)",
@@ -1162,8 +1189,9 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 place.room.name if place else None,
                 ROOM_KINDS.get(place.room.kind) if place else None,
                 place.rack if place else None,
-                he_number(place.unit) if place else None,
+                he_number(place.unit) if place and place.unit is not None else None,
                 place.side if place else None,
+                (place.edge or None) if place else None,
                 he_number(item.units),
                 item.poe_gives or None,
                 item.poe_needs or None,

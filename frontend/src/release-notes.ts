@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.381.0",
+    date: "2026-12-28",
+    summary: "Senkrechte Steckdosenleisten haben jetzt ihren Platz seitlich im Rack.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Baust du eine Steckdosenleiste ein, wählst du bei „Platz im Rack“ jetzt auch „senkrecht links“ oder „senkrecht rechts“, dazu vorn oder hinten. Höheneinheiten belegt sie dann keine.",
+          "Im Rack steht sie am Rand. Schaust du von der anderen Seite, wechselt sie mit, wie am echten Rack.",
+          "Unter „Darstellung“ siehst du bei „Kabel“ und „3D“ auch die Stromkabel, von der USV zur Leiste und von dort zu den Geräten.",
+          "Leisten, die schon in der Liste stehen, setzt du mit „Einbauen“ oder „Umsetzen“ an die Seite.",
+        ],
+        images: [
+          {
+            file: "0.381.0-leisten-seitlich.webp",
+            alt: "Rack von hinten mit je einer senkrechten Steckdosenleiste am linken und rechten Rand, dazwischen Server, Switch und USV",
+            caption: "Zwei senkrechte Leisten im Rack, von hinten gesehen",
+          },
+          {
+            file: "0.381.0-stromkabel.webp",
+            alt: "Darstellung Kabel: Stromkabel laufen von der USV zu den beiden Steckdosenleisten und weiter zu den Netzteilen der Server",
+            caption: "Stromkabel von der USV über die Leisten zu den Servern",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.380.0",
     date: "2026-12-28",
     summary:

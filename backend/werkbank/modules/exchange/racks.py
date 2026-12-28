@@ -42,11 +42,13 @@ from werkbank.modules.racks.common import (
     row_order,
 )
 from werkbank.modules.racks.models import (
+    EDGES,
     KINDS,
     PORT_KINDS,
     SIDES,
     STACK_NO_MAX,
     UNITS_MAX,
+    UPRIGHT,
     Rack,
     RackDevice,
     RackModel,
@@ -369,7 +371,8 @@ RACKS = Racks()
 
 # --- Geräte -----------------------------------------------------------------------------------
 
-PLACE = ("Rack", "Raum", "Unterste HE", "Seite")
+EDGE = "Seitlich"
+PLACE = ("Rack", "Raum", "Unterste HE", "Seite", EDGE)
 SIZE = ("Art", "Höhe (HE)", "Halbe Tiefe")
 ROLE = "Rolle"
 STACK = "Stack"
@@ -393,6 +396,18 @@ def _role_id(ctx: Context, text: str) -> int | None:
     return unique(roles_for(ctx).items(), text, "Die Rolle") if text else None
 
 
+def _place_first(before: Values, values: Values) -> bool:
+    """Erst umsetzen, dann Art und Größe ändern? Jeder Schritt für sich muss passen."""
+    if values[EDGE]:
+        # Seitlich passt nur, was schon eine Steckdosenleiste ist
+        return False
+    if before[EDGE]:
+        # Von der Seite muss herunter, was keine Leiste mehr sein soll
+        return values["Art"] != KINDS[UPRIGHT]
+    # Höher als bisher: Am alten Platz ist dafür vielleicht nichts frei
+    return units_value(values["Höhe (HE)"]) > units_value(before["Höhe (HE)"])
+
+
 class Devices(RackTable):
     key = "geraete"
     title = "Geräte"
@@ -411,6 +426,12 @@ class Devices(RackTable):
         Column("Raum", "Nur nötig, wenn es den Namen des Racks mehrmals gibt", keep_empty=True),
         Column("Unterste HE", "von unten gezählt", keep_empty=True),
         Column("Seite", "vorn oder hinten", keep_empty=True),
+        Column(
+            EDGE,
+            "links oder rechts, gesehen von der „Seite“, an der sie sitzt; nur senkrechte "
+            "Steckdosenleisten, dann ohne „Unterste HE“",
+            keep_empty=True,
+        ),
         Column("Seriennummer", "Bei Geräten aus dem IT-Bestand leer: Sie steht dort"),
         Column("Firmware"),
         Column("Wartung bis", "Datum"),
@@ -443,6 +464,7 @@ class Devices(RackTable):
                 "Raum": room_path(room) if room else "",
                 "Unterste HE": he_text(row.unit) if row.unit is not None else "",
                 "Seite": SIDES[row.side],
+                EDGE: EDGES.get(row.edge, ""),
                 "Seriennummer": row.serial,
                 "Firmware": row.firmware,
                 "Wartung bis": devices._date_text(row.maintenance_until),
@@ -487,6 +509,8 @@ class Devices(RackTable):
             return room_path(find_room(ctx, text))
         if column == "Seite":
             return choice(text, SIDES, column)
+        if column == EDGE:
+            return choice(text, EDGES, column)
         if column == STACK:
             # Schreibweise wie in der Werkbank, sonst sähe es nach einer Änderung aus
             name = line(text, 80, column)
@@ -539,6 +563,19 @@ class Devices(RackTable):
             # In einem anderen Stack ist es nicht von selbst wieder der Master
             item.values.setdefault(STACK_MASTER, "nein")
 
+    @staticmethod
+    def _prepare_seat(item: Item) -> None:
+        """In Höheneinheiten oder seitlich: Was die Zeile neu angibt, ersetzt das andere."""
+        if item.values.get("Unterste HE") and item.values.get(EDGE):
+            raise RowError(f"„Unterste HE“ und „{EDGE}“ gehen nicht zugleich.")
+        if item.values.get("Unterste HE"):
+            item.values[EDGE] = ""
+        elif item.values.get(EDGE):
+            item.values["Unterste HE"] = ""
+        values = merged(item)
+        if not values.get("Unterste HE") and not values.get(EDGE):
+            raise RowError("Beim Rack fehlt die unterste Höheneinheit.")
+
     def prepare(self, ctx: Context, item: Item) -> None:
         if item.id is None:
             default_area(ctx, access_for(ctx), item)
@@ -546,9 +583,9 @@ class Devices(RackTable):
         if self._rack(ctx, item) is None:
             if item.values.get("Raum") and "Rack" in item.values:
                 raise RowError("Zum Raum fehlt das Rack.")
-            item.values["Raum"] = item.values["Unterste HE"] = ""
-        elif not merged(item).get("Unterste HE"):
-            raise RowError("Beim Rack fehlt die unterste Höheneinheit.")
+            item.values["Raum"] = item.values["Unterste HE"] = item.values[EDGE] = ""
+        else:
+            self._prepare_seat(item)
         if item.id is not None:
             # Erst jetzt steht fest, ob sich an dem Gerät etwas ändert
             default_area(ctx, access_for(ctx), item)
@@ -575,6 +612,10 @@ class Devices(RackTable):
         if rack_id is None:
             return None
         side: Side = "hinten" if values.get("Seite") == "hinten" else "vorn"
+        if edge := values.get(EDGE):
+            return devices.PlaceIn(
+                rack_id=rack_id, side=side, edge="links" if edge == "links" else "rechts"
+            )
         return devices.PlaceIn(rack_id=rack_id, unit=units_value(values["Unterste HE"]), side=side)
 
     def save_one(self, ctx: Context, item: Item) -> int:
@@ -613,9 +654,7 @@ class Devices(RackTable):
         if moved:
             move = devices.MoveIn(place=place)
             steps.append(lambda: devices.move_device(request, device_id, move, user, db))
-        old = (item.before or values)["Höhe (HE)"]
-        if units_value(values["Höhe (HE)"]) > units_value(old):
-            # Zugleich höher und umgesetzt: Am alten Platz ist dafür vielleicht nichts frei
+        if _place_first(item.before or values, values):
             steps.reverse()
         if item.values.keys() & set(STACK_COLUMNS) and (values[STACK] or item.before):
             member = stacks.Member(int(values[STACK_NUMBER] or 0), values[STACK_MASTER] == "ja")

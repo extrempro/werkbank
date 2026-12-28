@@ -10,7 +10,6 @@ import {
 import { useMediaQuery } from "../../components/FilterBar";
 import { IconButton } from "../../components/IconButton";
 import {
-  DEVICE_WIDTH,
   deviceAt,
   portAt,
   routeOf,
@@ -156,9 +155,9 @@ function areaOf(
   const points = [
     ...plan.devices
       .filter(({ device }) => devices.has(device.id))
-      .flatMap(({ x, y, h }): Point[] => [
+      .flatMap(({ x, y, w, h }): Point[] => [
         [x - 28, y - 14],
-        [x + DEVICE_WIDTH + 12, y + h + 10],
+        [x + w + 12, y + h + 10],
       ]),
     ...[...wires].flatMap((key) => routes.get(key) ?? []),
   ];

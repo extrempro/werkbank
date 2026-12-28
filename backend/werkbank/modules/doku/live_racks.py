@@ -19,7 +19,7 @@ from werkbank.modules.network.subnets import KIND_TEXT, READ_ROLES, Dhcp, free_c
 from werkbank.modules.racks.common import RACK_ROLES, RoomRef, room_refs
 from werkbank.modules.racks.devices import read_device
 from werkbank.modules.racks.models import KINDS, Rack, RackDevice
-from werkbank.modules.racks.places import used_units
+from werkbank.modules.racks.places import sorted_upright, used_units
 from werkbank.modules.racks.stack_view import stack_refs
 
 RACK_KINDS = ("geraet", "rack")
@@ -65,6 +65,7 @@ def live_device(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
                 "unit": place.unit,
                 "units": device.units,
                 "side": place.side,
+                "edge": place.edge,
                 "href": f"/bestand/racks/raum/{place.room.id}?geraet={device_id}",
             }
             if place
@@ -130,6 +131,17 @@ def live_rack(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
                     else "",
                 }
                 for device in devices
+                if not device.edge
+            ],
+            "upright": [
+                {
+                    "id": device.id,
+                    "name": device.name,
+                    "kind_text": KINDS.get(device.kind, device.kind),
+                    "side": device.side,
+                    "edge": device.edge,
+                }
+                for device in sorted_upright(devices)
             ],
         },
         total=len(devices),

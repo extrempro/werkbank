@@ -23,6 +23,7 @@ from werkbank.modules.exchange.netbox import (
     kind_of,
     source_of,
 )
+from werkbank.modules.racks.models import RackDevice
 
 # Kopfzeilen wie in NetBox: 3.7 bis 4.2 mit „Site“ bzw. „Rear Port“, ab 4.5 mit „Mappings“
 PREFIXES = (
@@ -272,7 +273,7 @@ def test_takes_over_everything(nb: NetBox) -> None:
     assert len(records) == 2 and any(";TXT;" in line and ";300;nein;" in line for line in records)
 
     devices = {line.split(";")[1]: line for line in nb.lines("geraete")[1:]}
-    assert ";Switch;1;nein;R1;" in devices["sw-1"] and ";40;vorn;ABC1;" in devices["sw-1"]
+    assert ";Switch;1;nein;R1;" in devices["sw-1"] and ";40;vorn;;ABC1;" in devices["sw-1"]
     assert ";39;hinten;" in devices["sw-2"]
     assert ";Patchfeld;1;ja;R2;" in devices["pf-2"] and "> Verteiler;20;" in devices["pf-2"]
     assert ";Server;2;nein;;;;" in devices["lose"]
@@ -390,6 +391,25 @@ def test_empty_changes_nothing(nb: NetBox) -> None:
         f"Name,Site,Rack,Role,Manufacturer,Type,Position\nneu,Standort A,R1,X,{PREFIX},S-24,3\n"
     )
     assert "Lies auch die Racks" in nb.preview(placed)["rows"][0]["reason"]
+
+
+@pytest.mark.db
+def test_upright_strip_stays(nb: NetBox) -> None:
+    """NetBox kennt links und rechts nicht: Erneutes Einlesen baut die Leiste nicht aus"""
+    nb.login(ALL)
+    nb.apply(*FILES.values(), rooms={"Standort A / Etage 1": nb.rooms["Verteiler"]})
+    nb.apply(
+        "Modell;Art;Höhe (HE)\nRACKTEST Leiste;Steckdosenleiste;1\n",
+        "Gerät;Modell;Rack;Raum;Seite;Seitlich\npdu-1;RACKTEST Leiste;R1;Server;hinten;links\n",
+    )
+    row = f"7,pdu-1,Active,Standort A,Server,R1,Strom,{PREFIX},Leiste,,,0,\n"
+    result = nb.preview(RACKS, DEVICES + row)
+    assert not [entry for entry in result["rows"] if "pdu-1" in entry["title"]]
+    assert any("seitlich ein" in note for file in result["files"] for note in file["notes"])
+    nb.apply(RACKS, DEVICES + row, rooms={"Standort A / Etage 1": nb.rooms["Verteiler"]})
+    nb.db.expire_all()
+    strip = nb.db.query(RackDevice).filter_by(name="pdu-1").one()
+    assert (strip.unit, strip.side, strip.edge) == (None, "hinten", "links")
 
 
 @pytest.mark.db

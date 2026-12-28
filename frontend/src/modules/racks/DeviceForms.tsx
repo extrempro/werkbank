@@ -264,8 +264,9 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
   const { place } = device;
   const [mount, setMount] = useState<Mount>({
     rack: place ? String(place.rack_id) : "",
-    unit: place ? heText(place.unit) : null,
+    unit: place && place.unit !== null ? heText(place.unit) : null,
     side: place?.side ?? "vorn",
+    edge: place?.edge ?? "",
   });
   const cables = pluggedPorts(detail);
   const state = useSave(onSaved);
@@ -298,7 +299,8 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
       }
     >
       <p className="small field-wide">
-        Das Gerät ist {heText(device.units)} HE hoch, {device.half_depth ? "halbe" : "ganze"} Tiefe.
+        {!mount.edge &&
+          `Das Gerät ist ${heText(device.units)} HE hoch, ${device.half_depth ? "halbe" : "ganze"} Tiefe.`}
         {device.linked &&
           (detail.syncs_room
             ? " Im IT-Bestand zieht es in denselben Raum um."
@@ -312,6 +314,7 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
       )}
       <MountFields
         mount={mount}
+        kind={device.kind}
         racks={racks.racks}
         free={free}
         problems={state.problems}

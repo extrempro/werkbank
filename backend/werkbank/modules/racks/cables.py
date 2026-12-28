@@ -25,7 +25,6 @@ from werkbank.modules.racks.common import (
     RoomRef,
     audit,
     conflict,
-    he_text,
     invalid,
     lock_racks,
     log,
@@ -44,6 +43,7 @@ from werkbank.modules.racks.models import (
     RackPortGroup,
     RackRun,
 )
+from werkbank.modules.racks.places import seat_text
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.poe import GIVES, NEEDS, mismatch, poe_text, strongest
 from werkbank.modules.racks.ports import PortGroupOut, RunRef, kind_text, port_name
@@ -78,6 +78,8 @@ class PortRef:
     area_id: int | None
     rack: str | None
     unit: float | None
+    side: str
+    edge: str
     room_id: int | None
     # Access Point, dessen Dose hinten aufgelegt ist (plan_models.py)
     plan_place_id: int | None
@@ -96,9 +98,9 @@ class PortRef:
 
     @property
     def place(self) -> str:
-        if self.rack is None or self.unit is None:
+        if self.rack is None:
             return "nicht eingebaut"
-        return f"Rack {self.rack}, HE {he_text(self.unit)}"
+        return seat_text(self.rack, self.unit, self.side, self.edge, facing=False)
 
 
 def port_refs(db: Session, *where: ColumnElement[bool]) -> list[PortRef]:
@@ -120,6 +122,8 @@ def port_refs(db: Session, *where: ColumnElement[bool]) -> list[PortRef]:
             RackDevice.area_id,
             Rack.name,
             RackDevice.unit,
+            RackDevice.side,
+            RackDevice.edge,
             Rack.room_id,
             PlanPlace.id,
             PlanPlace.name,

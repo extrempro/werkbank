@@ -21,7 +21,16 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { DEVICE_WIDTH, faceOf, UNIT, type Trace, type Wire } from "../cableLayout";
+import {
+  DEVICE_WIDTH,
+  faceOf,
+  STRIP_WIDTH,
+  stripFaceOf,
+  UNIT,
+  type Trace,
+  type Wire,
+} from "../cableLayout";
+import { isUpright } from "../layout";
 import {
   ACCENT,
   backOf,
@@ -35,7 +44,7 @@ import {
   type SignTarget,
   type Theme,
 } from "./build";
-import { routeIn, type Space } from "./space";
+import { routeIn, U, type Space } from "./space";
 import { sharpFor, WIRE_COLORS } from "./textures";
 import { curveOf, tubeOf } from "./tubes";
 
@@ -453,12 +462,14 @@ export class RackScene {
     const spot = this.devices.find(({ mesh }) => mesh === device?.object)?.spot;
     const face = device?.face?.materialIndex ?? 0;
     if (spot && face > 0 && device?.uv) {
-      const height = spot.device.units * UNIT;
-      const x = device.uv.x * DEVICE_WIDTH;
+      const strip = isUpright(spot.device);
+      const height = (spot.height / U) * UNIT;
+      const x = device.uv.x * (strip ? STRIP_WIDTH : DEVICE_WIDTH);
       const y = (1 - device.uv.y) * height;
       const front = (face === 1) === (spot.device.side === "vorn");
-      const own = spot.ports.filter((port) => (port.side === "vorn") === front);
-      for (const [id, port] of faceOf(own, height)) {
+      const own = spot.ports.filter((port) => strip || (port.side === "vorn") === front);
+      const spots = strip ? (front ? stripFaceOf(own, height) : []) : faceOf(own, height);
+      for (const [id, port] of spots) {
         if (Math.abs(port.x - x) <= port.w / 2 + 1 && Math.abs(port.y - y) <= port.h / 2 + 1) {
           return { port: id, device: spot.device.id };
         }

@@ -2,8 +2,18 @@
  * Raumansicht in 3D: wo Racks, Geräte, Anschlüsse und Kabel stehen, in Metern. Rechts ist +x, oben
  * +y, nach vorn +z. Ohne three.js und ohne Browser, damit es sich allein prüfen lässt.
  */
-import type { Mounted, Rack, TechRoom, WiredPort } from "../api";
-import { DEVICE_WIDTH, faceOf, spread, UNIT, type Section, type Wire } from "../cableLayout";
+import type { Edge, Mounted, Rack, TechRoom, WiredPort } from "../api";
+import {
+  DEVICE_WIDTH,
+  faceOf,
+  spread,
+  STRIP_WIDTH,
+  stripFaceOf,
+  UNIT,
+  type Section,
+  type Wire,
+} from "../cableLayout";
+import { edgeFrom, type Fitted } from "../layout";
 
 export type P3 = readonly [number, number, number];
 
@@ -17,6 +27,9 @@ const PITCH = 0.78;
 const GAP = 0.8;
 /** Vordere und hintere Holme, bündig damit sitzen die Geräte */
 const RAIL = 0.41;
+/** Außenkante des Gestells und der Platz daneben, halb bis zum nächsten Rack */
+const POST = 0.303;
+const STRIP_ROOM = 0.085;
 
 const DEPTH: Record<string, number> = {
   patchfeld: 0.12,
@@ -37,16 +50,17 @@ export interface Rack3 {
   height: number;
 }
 export interface Device3 {
-  device: Mounted;
+  device: Fitted;
   ports: WiredPort[];
   /** Mitte */
   at: P3;
+  width: number;
   height: number;
   depth: number;
 }
 export interface Port3 {
   port: WiredPort;
-  device: Mounted;
+  device: Fitted;
   at: P3;
   rackX: number;
   /** 1: zeigt nach vorn, -1: nach hinten */
@@ -73,10 +87,15 @@ export interface Space {
 }
 
 /** Anschluss auf der Blende (Maße der flachen Zeichnung) → Punkt im Raum */
-export function pointOn({ at, height, depth }: Device3, x: number, y: number, facing: 1 | -1): P3 {
+export function pointOn(
+  { at, width, height, depth }: Device3,
+  x: number,
+  y: number,
+  facing: 1 | -1,
+): P3 {
   const units = (height / U) * UNIT;
   return [
-    at[0] + facing * (x / DEVICE_WIDTH - 0.5) * WIDTH,
+    at[0] + facing * (x / DEVICE_WIDTH - 0.5) * width,
     at[1] + (0.5 - y / units) * height,
     at[2] + (facing * depth) / 2,
   ];
@@ -99,6 +118,7 @@ function placeDevices(section: Section, rack: Rack3, space: Space) {
         BASE + (device.unit - 1) * U + height / 2,
         (device.side === "vorn" ? 1 : -1) * (RAIL - depth / 2),
       ],
+      width: WIDTH,
       height,
       depth,
     };
@@ -114,6 +134,43 @@ function placeDevices(section: Section, rack: Rack3, space: Space) {
           space.ports.set(port.id, { port, device, at, rackX: rack.x, facing });
         }
       }
+    }
+  }
+}
+
+/** Senkrechte Leisten außen am Gestell, an der Seite, an der sie festgeschraubt sind */
+function placeStrips(section: Section, rack: Rack3, space: Space) {
+  const view = section.racks.find((entry) => entry.rack.id === rack.rack.id);
+  const height = rack.rack.units * U;
+  for (const side of ["vorn", "hinten"] as const) {
+    for (const edge of ["links", "rechts"] satisfies readonly Edge[]) {
+      // Links und rechts von vorn gesehen, die äußere Leiste zuerst
+      const strips = (view?.upright ?? []).filter(
+        (device) => device.side === side && edgeFrom(device, "vorn") === edge,
+      );
+      const pitch = Math.min(0.042, STRIP_ROOM / Math.max(strips.length, 1));
+      strips.forEach((device, index) => {
+        const facing = side === "vorn" ? 1 : -1;
+        const outer = POST + (strips.length - index - 0.5) * pitch;
+        const placed: Device3 = {
+          device,
+          ports: section.ports.filter((port) => port.device_id === device.id),
+          at: [rack.x + (edge === "links" ? -outer : outer), BASE + height / 2, facing * 0.42],
+          width: pitch - 0.004,
+          height,
+          depth: 0.05,
+        };
+        space.devices.push(placed);
+        const spots = stripFaceOf(placed.ports, rack.rack.units * UNIT);
+        for (const port of placed.ports) {
+          const spot = spots.get(port.id);
+          if (spot) {
+            const x = (spot.x / STRIP_WIDTH) * DEVICE_WIDTH;
+            const at = pointOn(placed, x, spot.y, facing);
+            space.ports.set(port.id, { port, device, at, rackX: rack.x, facing });
+          }
+        }
+      });
     }
   }
 }
@@ -144,6 +201,7 @@ export function spaceOf(sections: readonly Section[], leaving: readonly Wire[]):
       const placed = { rack, x: space.right + PITCH / 2, height: rack.units * U + 0.14 };
       space.racks.push(placed);
       placeDevices(section, placed, space);
+      placeStrips(section, placed, space);
       space.right += PITCH;
     }
   });

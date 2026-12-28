@@ -34,6 +34,7 @@ import { roomLabel } from "./parts";
 import { SceneLost } from "./scene/SceneLost";
 import type { SceneProps } from "./scene/SceneStage";
 import { useTargets, type Targets } from "./cableTargets";
+import { fittedIn } from "./layout";
 
 const NONE: Choice = { device: null, port: null };
 
@@ -145,7 +146,7 @@ function useShown(rooms: readonly ShownRoom[], targets: Targets | null, choice: 
   const names = useMemo(() => {
     const devices = new Map(
       sections.flatMap(({ racks }) =>
-        racks.flatMap((view) => view.devices.map((device) => [device.id, device.name] as const)),
+        racks.flatMap((view) => fittedIn(view).map((device) => [device.id, device.name] as const)),
       ),
     );
     return new Map(
@@ -192,7 +193,7 @@ function useFlatPlan(
         part
           ? 0
           : racks.findIndex((view) =>
-              view.devices.some((device) => device.id === leaving?.device_id),
+              fittedIn(view).some((device) => device.id === leaving?.device_id),
             ),
       ),
     );
@@ -256,16 +257,16 @@ function CableTools({
           >
             <option value="">keins gewählt</option>
             {rooms.map(({ data }) =>
-              data.racks.map(({ rack, devices }) => (
+              data.racks.map((view) => (
                 <optgroup
-                  key={rack.id}
+                  key={view.rack.id}
                   label={
                     rooms.length > 1
-                      ? `${roomLabel(data.room)}, Rack ${rack.name}`
-                      : `Rack ${rack.name}`
+                      ? `${roomLabel(data.room)}, Rack ${view.rack.name}`
+                      : `Rack ${view.rack.name}`
                   }
                 >
-                  {devices.map((device) => (
+                  {fittedIn(view).map((device) => (
                     <option key={device.id} value={device.id}>
                       {device.name}
                     </option>
@@ -397,7 +398,7 @@ export function CableView({
   }
 
   const arts = [...new Set(own.map((wire) => artOf(wire.kind)))];
-  const devices = rooms.flatMap((room) => room.data.racks.flatMap((view) => view.devices));
+  const devices = rooms.flatMap((room) => room.data.racks.flatMap(fittedIn));
   // Über einen Link kommt oft nur der Anschluss mit
   const onPort = rooms
     .flatMap((room) => room.wiring.ports)

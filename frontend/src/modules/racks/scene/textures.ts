@@ -1,9 +1,10 @@
 /** Bilder für die 3D-Ansicht: Blenden der Geräte, Zahlen am Holm und Schilder. */
 import { CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, type WebGLRenderer } from "three";
 import type { WiredPort } from "../api";
-import { DEVICE_WIDTH, faceOf, NAME, UNIT } from "../cableLayout";
+import { DEVICE_WIDTH, faceOf, NAME, STRIP_WIDTH, stripFaceOf, UNIT } from "../cableLayout";
 import { bodyOf, faceShapes } from "../deviceFace";
-import type { Device3 } from "./space";
+import { isUpright } from "../layout";
+import { U, type Device3 } from "./space";
 
 /** Dieselben Farben wie `--kabel-…` in styles.css; three.js liest keine CSS-Variablen */
 export const WIRE_COLORS: Record<string, string> = {
@@ -49,10 +50,9 @@ function box(
 function drawPorts(
   pen: CanvasRenderingContext2D,
   ports: readonly WiredPort[],
-  height: number,
+  spots: ReturnType<typeof faceOf>,
   artOf: (kind: string) => string,
 ) {
-  const spots = faceOf(ports, height);
   for (const port of ports) {
     const spot = spots.get(port.id);
     if (spot) {
@@ -75,14 +75,43 @@ function drawPorts(
   }
 }
 
-/** Eine Seite eines Geräts, gezeichnet wie in der flachen Ansicht */
-export function faceTexture(
-  { device, ports }: Device3,
+/** Senkrechte Leiste: Dosen von oben nach unten, der Name gedreht daneben */
+function stripTexture(
+  { device, ports, height: tall }: Device3,
   front: boolean,
   artOf: (kind: string) => string,
   renderer: WebGLRenderer,
   sharp: number,
 ) {
+  const height = (tall / U) * UNIT;
+  const { canvas, pen } = canvasOf(STRIP_WIDTH * sharp, height * sharp);
+  pen.scale(sharp, sharp);
+  box(pen, bodyOf(device.kind), [0, 0, STRIP_WIDTH, height]);
+  if (front) {
+    drawPorts(pen, ports, stripFaceOf(ports, height), artOf);
+  }
+  pen.translate(front && ports.length > 0 ? STRIP_WIDTH - 7.5 : STRIP_WIDTH / 2, height / 2);
+  pen.rotate(-Math.PI / 2);
+  pen.fillStyle = "#e8edf5";
+  pen.font = `600 11px ${FONT}`;
+  pen.textAlign = "center";
+  pen.textBaseline = "middle";
+  pen.fillText(device.name, 0, 3, height - 12);
+  return textureOf(canvas, renderer);
+}
+
+/** Eine Seite eines Geräts, gezeichnet wie in der flachen Ansicht */
+export function faceTexture(
+  spot: Device3,
+  front: boolean,
+  artOf: (kind: string) => string,
+  renderer: WebGLRenderer,
+  sharp: number,
+) {
+  const { device, ports } = spot;
+  if (isUpright(device)) {
+    return stripTexture(spot, front, artOf, renderer, sharp);
+  }
   const height = device.units * UNIT;
   const own = ports.filter((port) => (port.side === "vorn") === front);
   const { canvas, pen } = canvasOf(DEVICE_WIDTH * sharp, height * sharp);
@@ -102,7 +131,7 @@ export function faceTexture(
       );
     }
   }
-  drawPorts(pen, own, height, artOf);
+  drawPorts(pen, own, faceOf(own, height), artOf);
   const plate = NAME - 12;
   const tall = Math.min(20, height - 3);
   box(pen, "#fff", [9, (height - tall) / 2, plate, tall], 2);
