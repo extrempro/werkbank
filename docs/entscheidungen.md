@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 28.12.2026 | Der ausführliche Sicherheitsnachweis liegt nicht mehr im Repository, nur eine knappe Fassung unter demselben Pfad; der Prüfschritt „Sicherheitskritische Pfade“ bleibt unverändert | Das Repository ist öffentlich; Einzelheiten zu Funden braucht dort niemand. Tests zu den Korrekturen und Regeln für kritische Pfade bleiben im Repository |
 | 28.12.2026 | Switches werden nicht direkt abgefragt: VLANs kommen aus Zabbix oder der FortiGate, und verknüpft wird nur bei gleicher Seriennummer von selbst | Kein weiterer Zugang zu den Switches nötig. Eine falsche Verknüpfung nach Name oder Adresse würde falsche VLANs vorschlagen; sie bestätigt deshalb eine Person |
 | 28.12.2026 | Lizenztexte sammelt ein kleines eigenes Vite-Plugin (`frontend/licenses/collect.ts`) in eine Textdatei, kein Paket | Grundlage sind die wirklich gebündelten Module, so sind mittelbare Pakete dabei und Werkzeuge nicht. Fehlt ein Text, bricht der Build ab, statt einen Baustein ohne Hinweis auszuliefern. Ohne Versionsnummern, weil die Datei wie die übrige Oberfläche ohne Anmeldung abrufbar ist |
 | 28.12.2026 | Farben für Rack-Rollen und Ticket-Bereiche kommen aus einer gemeinsamen festen Auswahl (`core/palette.py`, `frontend/src/palette.ts`), kein freier Farbwert | Acht Farben mit je einem geprüften Ton für hell und dunkel; bei freier Wahl wären Kontrast und Unterscheidbarkeit nicht gesichert |

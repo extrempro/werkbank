@@ -1,7 +1,7 @@
 # Sicherheitskritische Pfade (Glob-Muster, eines pro Zeile, relativ zum Repository).
 #
 # Ändert ein Pull Request eine dieser Dateien, muss er auch docs/security/asvs-l2.md ergänzen
-# (Abschnitt „Nachprüfung …“ mit unabhängigem Prüfer und Angriffstests). Der Schritt
+# (Zeile unter „Nachprüfungen“, mit unabhängigem Prüfer und Angriffstests). Der Schritt
 # „Sicherheitskritische Pfade“ im Workflow CI prüft das. Muster: ** steht für beliebig viele
 # Ordner, * für einen Namensteil.
 #

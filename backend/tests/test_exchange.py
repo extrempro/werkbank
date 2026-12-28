@@ -704,7 +704,7 @@ def test_addresses_without_racks(ex: Exchange) -> None:
 
 @pytest.mark.db
 def test_vlans_after_a_move(ex: Exchange) -> None:
-    """Zog der Switch um, meint dieselbe Nummer das VLAN am neuen Standort (P549)"""
+    """Zog der Switch um, meint dieselbe Nummer das VLAN am neuen Standort"""
     ex.login(ALL)
     home = ex.db.scalars(select(InventorySite).where(InventorySite.name == "Standort A")).first()
     assert home is not None

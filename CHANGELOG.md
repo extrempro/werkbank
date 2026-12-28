@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **Sicherheitsnachweis:** Im Repository steht nur noch eine knappe Fassung (`docs/security/asvs-l2.md`): Stand je Kapitel und eine Zeile je Nachprüfung. Einzelheiten zu Funden werden außerhalb des Repositorys geführt. Arbeitsregeln, PR-Vorlage und Verweise sind angepasst, die Prüfung sicherheitskritischer Pfade bleibt unverändert.
+
 ## [0.396.2] – 2026-12-28
 
 ### Behoben

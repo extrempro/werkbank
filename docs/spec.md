@@ -87,7 +87,7 @@ Weitere Module (z. B. Lizenzen, Zertifikate, Firewall-Konfiguration) sollen spä
 | Berechtigungsnachweis | [`docs/berechtigungen.md`](berechtigungen.md), Abgleich je Halbjahr |
 | DAST | automatischer Scan gegen die laufende App in der CI – **offen** (siehe 16) |
 | Externer Penetrationstest | vor großen Änderungen (neue Anbindung mit Schreibrechten, neue öffentliche Route, neues Anmeldeverfahren) und mindestens einmal im Echtbetrieb – **offen** (siehe 16) |
-| Nachprüfung kritischer Änderungen | mit unabhängigem Prüfer, Ergebnis in `docs/security/asvs-l2.md` |
+| Nachprüfung kritischer Änderungen | mit unabhängigem Prüfer, eine Zeile in `docs/security/asvs-l2.md`, Einzelheiten außerhalb des Repositorys |
 | Sicherheitsereignisse | Audit-Log (6); Messwerte für das Monitoring und Alarm an die Admins (6) |
 
 ---
@@ -1493,7 +1493,7 @@ Maßstab für das Aussehen sind `docs/design.md` und die bestehenden Seiten.
 ### 12.1 Sicherheit – OWASP ASVS Stufe 2
 
 - Grundlage: OWASP ASVS **5.0.0**, Stufe 2.
-- Nachweis je Anforderung in `docs/security/asvs-l2.md` (umgesetzt durch / getestet durch / nicht anwendbar mit Begründung).
+- Stand je Kapitel und Liste der Nachprüfungen in `docs/security/asvs-l2.md`. Der ausführliche Nachweis mit Funden wird außerhalb des Repositorys geführt.
 - Auszug der wichtigsten Maßnahmen:
   - **Rechte:** serverseitige Rechteprüfung für jede Anfrage, Objektberechtigung (kein Zugriff über geratene IDs).
   - **Header und Cookies:** strikte CSP ohne `unsafe-inline`, HSTS (über Proxy), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`. CSRF-Schutz zusätzlich zu `SameSite`.

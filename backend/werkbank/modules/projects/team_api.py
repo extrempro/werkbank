@@ -235,7 +235,7 @@ def save_team(
     """Mitglieder, Module und Sichtbarkeit; nur Projektleitung und Projekte-Verwaltung.
 
     Ändern sich Mitglieder, ihre Rechte oder „nur für Mitglieder“, braucht es eine frische
-    Anmeldung wie bei Ticket-Bereichen und Doku-Arbeitsbereichen (asvs-l2.md, E9). Module ein-
+    Anmeldung wie bei Ticket-Bereichen und Doku-Arbeitsbereichen. Module ein-
     und ausschalten geht ohne."""
     row, _ = require_manage(db, user, project_id)
     current = _rights_of([(m.oid, m.role, m.rights) for m in _members(db, project_id)])
