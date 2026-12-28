@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.404.0] – 2026-12-29
+
+### Geändert
+
+- **Arbeitsplätze, Liste:** Personen, Arten der Geräte und fehlende Teile der Vorlage statt Zahlen; Filter mit Anzahl, Gruppieren nach Raum, „Zu klären“ nach fehlender Ausstattung zusammengefasst. Der Server rechnet über den ganzen Bestand (`inventory/workplace_usage.py`); der Excel-Export nennt, was fehlt.
+- **Arbeitsplätze, Seite:** Überblick mit Geräten, Stellen, Tickets und Standort, dazu der Verlauf nach Tagen. Freie Geräte lassen sich direkt zuordnen, auch zu einer offenen Zeile der Vorlage (`AssignDeviceDialog.tsx`).
+
+### Hinzugefügt
+
+- **Tickets am Arbeitsplatz:** `GET /api/tickets/by-workplace/{id}` liefert die Tickets der Personen, die dort sitzen, offene zuerst.
+
 ## [0.403.0] – 2026-12-29
 
 ### Geändert

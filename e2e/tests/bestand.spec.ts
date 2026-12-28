@@ -724,12 +724,9 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
-  await page.getByRole("link", { name: "Ausstattung", exact: true }).click();
-  await expect(page.getByText(/Keine Vorlage gewählt/)).toBeVisible();
-  await expectNoA11yViolations(page);
+  await expect(page.getByText(/Hier steht noch kein Gerät/)).toBeVisible();
 
-  // Ein Monitor am Arbeitsplatz steht bei der Stelle unter „Über Arbeitsplätze“
-  const workplaceId = Number(new URL(page.url()).pathname.split("/")[3]);
+  // Ein freier Monitor lässt sich direkt zuordnen; er steht bei der Stelle unter „Über Arbeitsplätze“
   const master = await (
     await page.request.get("/api/inventory/master-data")
   ).json();
@@ -739,8 +736,22 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
   await post("hardware", {
     kind_id: kind.id,
     name: `Monitor ${stamp}`,
-    workplace_id: workplaceId,
   });
+  await page.getByRole("button", { name: "Gerät zuordnen" }).click();
+  const assign = page.getByRole("dialog", { name: "Gerät zuordnen" });
+  await assign
+    .getByRole("combobox", { name: "Freies Gerät" })
+    .fill(`Monitor ${stamp}`);
+  await assign
+    .getByRole("option", { name: new RegExp(`Monitor ${stamp}`) })
+    .click();
+  await expectNoA11yViolations(page);
+  await assign.getByRole("button", { name: "Zuordnen", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("ist zugeordnet");
+  await expect(
+    page.getByRole("link", { name: `Monitor ${stamp}` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
   await page.goto(positionUrl);
   await page
     .getByRole("navigation", { name: "Bereiche der Stelle" })

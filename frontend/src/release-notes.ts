@@ -40,6 +40,46 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.404.0",
+    date: "2026-12-29",
+    summary: "Arbeitsplätze zeigen, wer dort sitzt, was da ist und was noch fehlt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Arbeitsplätze: Die Liste nennt die Personen, die Arten der Geräte und was laut Vorlage fehlt. Neu ist das Gruppieren nach Raum.",
+          "Arbeitsplätze: Oben steht, an welchen besetzten Plätzen etwas fehlt, zusammengefasst nach dem, was fehlt. Ein Knopf zeigt sie in der Liste.",
+          "Neue Seite je Arbeitsplatz: Geräte, Stellen und Standort stehen zusammen im Überblick. Die Reiter „Ausstattung“, „Hardware“ und „Standort“ entfallen.",
+          "Mit „Gerät zuordnen“ gibst du dem Arbeitsplatz direkt ein freies Gerät. Fehlt etwas laut Vorlage, steht „Zuordnen“ gleich daneben.",
+          "Hast du Zugang zu den Tickets, siehst du am Arbeitsplatz die Tickets der Personen, die dort sitzen, offene zuerst.",
+          "Geändert: „Excel-Export“ findest du im Menü „…“ über der Liste, „Löschen“ im Menü „…“ auf der Seite des Arbeitsplatzes.",
+        ],
+        images: [
+          {
+            file: "0.404.0-arbeitsplaetze-liste-vorher.webp",
+            alt: "Liste der Arbeitsplätze mit Typ, Ort und der Angabe, wie viele Teile fehlen",
+            label: "Vorher",
+          },
+          {
+            file: "0.404.0-arbeitsplaetze-liste-nachher.webp",
+            alt: "Liste der Arbeitsplätze mit Personen, Symbolen der Geräte und fehlender Ausstattung, darüber der Kasten „zu klären“",
+            label: "Nachher",
+          },
+          {
+            file: "0.404.0-arbeitsplatz-vorher.webp",
+            alt: "Seite eines Arbeitsplatzes mit den Reitern Übersicht, Ausstattung, Hardware, Standort und Verlauf",
+            label: "Vorher",
+          },
+          {
+            file: "0.404.0-arbeitsplatz-nachher.webp",
+            alt: "Seite eines Arbeitsplatzes mit Personen, Geräten, fehlender Dockingstation und Grundriss im Überblick",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.403.0",
     date: "2026-12-29",
     summary: "Hardware zeigt auf einen Blick, bei wem ein Gerät ist und was noch frei ist.",

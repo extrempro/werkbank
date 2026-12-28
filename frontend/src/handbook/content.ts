@@ -3239,11 +3239,15 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Über der Liste suchst du nach Nummer, Raum, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze oder Plätze, an denen Ausstattung fehlt. Hat ein Pool-Arbeitsplatz eine Abteilung, steht er bei jeder Stelle dieser Abteilung unter „Arbeitsplätze“ als „Pool der Abteilung“ und im Standort als möglicher Platz (Ring im Grundriss); in der Stellenliste steht „+ N Pool“ unter der Zahl. Der Pool-Arbeitsplatz selbst zeigt unter „Wer ihn nutzen kann“ die Stellen seiner Abteilung. Fest zugeordnet wird dabei nichts, und Geräte an Pool-Arbeitsplätzen zählen nicht zur Hardware der Stelle.",
+                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Die Liste zeigt, wer dort sitzt, welche Arten von Geräten da sind und was laut Vorlage fehlt. Du suchst nach Nummer, Raum, Person, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze oder Plätze, an denen Ausstattung fehlt. Hat ein Pool-Arbeitsplatz eine Abteilung, steht er bei jeder Stelle dieser Abteilung unter „Arbeitsplätze“ als „Pool der Abteilung“ und im Standort als möglicher Platz (Ring im Grundriss); in der Stellenliste steht „+ N Pool“ unter der Zahl. Der Pool-Arbeitsplatz selbst zeigt unter „Wer ihn nutzen kann“ die Stellen seiner Abteilung. Fest zugeordnet wird dabei nichts, und Geräte an Pool-Arbeitsplätzen zählen nicht zur Hardware der Stelle.",
               },
               {
                 kind: "text",
-                text: "Neben der Suche sortierst du die Liste und gruppierst sie nach Typ, Standort oder Vorlage. Mehrere Arbeitsplätze hakst du an: „Bearbeiten“ setzt für alle denselben Raum (der Platz im Grundriss entfällt dabei) oder dieselbe Vorlage, „Löschen“ entfernt sie. Plätze, an denen noch Hardware hängt, werden übersprungen. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die angehakten.",
+                text: "Oben steht unter „zu klären“, an welchen besetzten Arbeitsplätzen etwas fehlt, zusammengefasst nach dem, was fehlt. „12 zeigen“ filtert die Liste darauf. Freie Plätze und Pool-Arbeitsplätze zählen dort nicht mit; du findest sie mit dem Filter „Ausstattung fehlt“.",
+              },
+              {
+                kind: "text",
+                text: "Neben der Suche sortierst du die Liste und gruppierst sie nach Typ, Standort, Raum oder Vorlage. Mehrere Arbeitsplätze hakst du an: „Bearbeiten“ setzt für alle denselben Raum (der Platz im Grundriss entfällt dabei) oder dieselbe Vorlage, „Löschen“ entfernt sie. Plätze, an denen noch Hardware hängt, werden übersprungen. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die angehakten.",
               },
               {
                 kind: "steps",
@@ -3258,16 +3262,20 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Im Reiter „Ausstattung“ vergleicht die Werkbank die Vorlage mit der Hardware am Arbeitsplatz und an seinen Stellen. Jedes Gerät zählt nur einmal. Ein Gerät ordnest du beim Gerät unter „Bearbeiten“ bei „Zugeordnet zu“ einer Stelle oder einem Arbeitsplatz zu.",
+                text: "Die Seite eines Arbeitsplatzes zeigt im „Überblick“ alles zusammen: Geräte, Stellen und Standort. Unter „Geräte und Ausstattung“ vergleicht die Werkbank die Vorlage mit der Hardware am Arbeitsplatz und an seinen Stellen; jedes Gerät zählt nur einmal. Was fehlt, steht oben mit „Zuordnen“: Dort wählst du ein freies Gerät. „Gerät zuordnen“ geht auch ohne Vorlage. Beides sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Umgekehrt ordnest du auf der Geräteseite mit „Zuordnen“ oder „Zuordnung ändern“ zu.",
               },
               {
                 kind: "text",
-                text: "Oben auf der Seite von Stelle, Arbeitsplatz und Gerät steht, wo sie sich befinden. Im Reiter „Standort“, beim Gerät im „Überblick“, siehst du den Grundriss: Der Raum ist hervorgehoben, der Platz des Arbeitsplatzes als Punkt markiert. Bei einer Stelle sind es die Räume ihrer Arbeitsplätze; liegen sie auf mehreren Etagen, wählst du die Etage oben. Hat ein Gerät keinen eigenen Raum, zeigt die Werkbank den Ort über seinen Arbeitsplatz oder seine Stelle.",
+                text: "Hast du Zugang zu den Tickets, stehen im „Überblick“ auch die Tickets der Personen, die dort sitzen: offene zuerst, erledigte eingeklappt. Aus Bereichen, die du nicht sehen darfst, nennt die Werkbank nur die Zahl.",
+              },
+              {
+                kind: "text",
+                text: "Oben auf der Seite von Stelle, Arbeitsplatz und Gerät steht, wo sie sich befinden. Im Reiter „Standort“ der Stelle, bei Gerät und Arbeitsplatz im „Überblick“, siehst du den Grundriss: Der Raum ist hervorgehoben, der Platz des Arbeitsplatzes als Punkt markiert. Bei einer Stelle sind es die Räume ihrer Arbeitsplätze; liegen sie auf mehreren Etagen, wählst du die Etage oben. Hat ein Gerät keinen eigenen Raum, zeigt die Werkbank den Ort über seinen Arbeitsplatz oder seine Stelle.",
               },
               {
                 kind: "steps",
                 items: [
-                  "Öffne den Arbeitsplatz und wechsle zum Reiter „Standort“.",
+                  "Öffne den Arbeitsplatz. Der Grundriss steht im „Überblick“ unter „Standort“.",
                   "Tippe auf „Platz im Grundriss setzen“ und klick im hervorgehobenen Raum auf die Stelle, an der der Arbeitsplatz steht.",
                   "Ohne Maus: Öffne „Platz mit Zahlen eingeben“ und trag ein, wie weit von links und von oben im Raum der Platz liegt (in Prozent).",
                 ],
