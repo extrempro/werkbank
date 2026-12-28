@@ -652,6 +652,111 @@ async function twoRooms(page: Page, tag: string, rooms: string[]) {
   return { drawn, devices };
 }
 
+test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum Switch", async ({
+  page,
+}, testInfo) => {
+  const tag = `vl-${tagOf(testInfo)}`;
+  const first = { desktop: 3101, tablet: 3111 }[tagOf(testInfo)] ?? 3121;
+  await loginAs(
+    page,
+    [...MANAGE, "Netz.Reader", "Netz.Editor", "Netz.Admin"],
+    "Rita Rack",
+  );
+  await cleanUp(page, tag);
+  const listed = async () =>
+    (
+      (await (await page.request.get("/api/netz/vlans")).json()) as {
+        vlans: (Named & { number: number })[];
+      }
+    ).vlans.filter(
+      (entry) => entry.number >= first && entry.number < first + 2,
+    );
+  for (const old of await listed()) {
+    await page.request.delete(`/api/netz/vlans/${old.id}`, { headers });
+  }
+  await post(page, "/api/netz/vlans", { number: first, name: "Clients" });
+  await post(page, "/api/netz/vlans", { number: first + 1, name: "Telefone" });
+  const models = (await (
+    await page.request.get("/api/racks/modelle")
+  ).json()) as { models: Named[] };
+  await post(page, "/api/racks/geraete", {
+    name: `switch-${tag}`,
+    model_id: models.models.find((entry) => entry.name.startsWith("Switch"))!
+      .id,
+  });
+
+  // Zwei Anschlüsse auf einmal
+  await page.goto("/bestand/racks/geraete");
+  await page.getByLabel("Suchen").fill(tag);
+  await page.getByRole("link", { name: `switch-${tag}` }).click();
+  await expect(page.getByText("VLANs an diesem Switch")).toHaveCount(0);
+  await page.getByRole("button", { name: "Mehrere wählen" }).click();
+  await page.getByRole("button", { name: /^Kupfer 1, .*wählen$/ }).click();
+  await page.getByRole("button", { name: /^Kupfer 2, .*wählen$/ }).click();
+  const bar = page.getByRole("region", { name: "Auswahl" });
+  await expect(bar).toContainText("2 Anschlüsse ausgewählt");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await bar.getByRole("button", { name: "VLANs eintragen" }).click();
+  const dialog = page.getByRole("dialog", { name: "VLANs an 2 Anschlüssen" });
+  await dialog
+    .getByRole("combobox", { name: "Untagged" })
+    .selectOption({ label: `${first} Clients` });
+  await dialog.getByRole("checkbox", { name: `${first + 1} Telefone` }).check();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(
+    page.getByText("Die VLANs an 2 Anschlüssen sind gespeichert."),
+  ).toBeVisible();
+
+  // Übersicht am Switch und Hervorheben
+  const table = page.getByRole("table", { name: "VLANs je Anschluss" });
+  await expect(table.getByRole("row", { name: /1-2/ })).toContainText(
+    `${first} Clients`,
+  );
+  await page
+    .getByRole("combobox", { name: "VLAN hervorheben" })
+    .selectOption({ label: `${first + 1} Telefone` });
+  await expect(page).toHaveURL(/\?vlan=\d+$/);
+  await expect(page.locator(".port-tile[data-vlan]")).toHaveCount(2);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Ein einzelner Anschluss gibt alle weiter
+  await page.getByRole("button", { name: /^Kupfer 3, .*Weg zeigen$/ }).click();
+  await page.getByRole("button", { name: "VLANs eintragen" }).click();
+  const single = page.getByRole("dialog", { name: "VLANs an Anschluss 3" });
+  await single.getByRole("radio", { name: /^Alle/ }).check();
+  await single.getByRole("button", { name: "Speichern" }).click();
+  await expect(single).toBeHidden();
+
+  // Vom VLAN zum Switch
+  await page.goto("/bestand/netz/vlans");
+  await page.getByLabel("Suchen").fill(String(first + 1));
+  await page.getByRole("link", { name: `${first + 1} Telefone` }).click();
+  const ports = page.getByRole("table", { name: "Anschlüsse" });
+  await expect(ports).toContainText("1-2");
+  await expect(
+    page.getByText(/Läuft außerdem über Anschlüsse, die alle/),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await ports.getByRole("link", { name: `switch-${tag}` }).click();
+  await expect(page).toHaveURL(/\/geraete\/\d+\?vlan=\d+$/);
+
+  // Löschen nennt die Anschlüsse
+  await page.goBack();
+  await page.getByRole("button", { name: "VLAN löschen" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("2 Anschlüssen");
+  await confirmDialog(page, "Löschen");
+  await expect(page).toHaveURL(/\/bestand\/netz\/vlans$/);
+  await cleanUp(page, tag);
+  for (const old of await listed()) {
+    await page.request.delete(`/api/netz/vlans/${old.id}`, { headers });
+  }
+});
+
 test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   page,
 }, testInfo) => {
