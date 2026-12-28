@@ -49,10 +49,13 @@ test("IT-Bestand: Gerät erfassen, Inventurnummer setzen, ausmustern", async ({
   await expectNoA11yViolations(page);
 
   // Ausmustern
-  await page.getByRole("button", { name: "Ausmustern" }).click();
-  await pickChoice(page.locator("#inhalt"), "Grund", "defekt");
-  await page.getByRole("button", { name: "entsorgt", exact: true }).click();
-  await page.getByRole("button", { name: "Gerät ausmustern" }).click();
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await page.getByRole("menuitem", { name: "Ausmustern" }).click();
+  const retiring = page.getByRole("dialog", { name: `${name} ausmustern` });
+  await pickChoice(retiring, "Grund", "defekt");
+  await retiring.getByRole("button", { name: "entsorgt", exact: true }).click();
+  await expectNoA11yViolations(page);
+  await retiring.getByRole("button", { name: "Gerät ausmustern" }).click();
   await confirmDialog(page, "Ausmustern", true);
   await expect(
     page.getByRole("heading", { name: "Ausgemustert" }),
@@ -121,7 +124,10 @@ test("IT-Bestand: Mehrere Geräte ändern, exportieren und ausmustern", async ({
 
   // Export der Treffer
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Excel-Export" }).click();
+  await page
+    .getByRole("button", { name: "Weitere Aktionen zur Liste" })
+    .click();
+  await page.getByRole("menuitem", { name: "Excel-Export" }).click();
   expect((await download).suggestedFilename()).toBe("hardware.xlsx");
 
   // Ausmustern
@@ -133,6 +139,76 @@ test("IT-Bestand: Mehrere Geräte ändern, exportieren und ausmustern", async ({
   await retire.getByRole("button", { name: "2 Geräte ausmustern" }).click();
   await expect(page.getByText("2 Geräte ausgemustert.")).toBeVisible();
   await expect(page.getByText("Keine Geräte für diese Auswahl.")).toBeVisible();
+});
+
+test("IT-Bestand: Gerät vom Gerät aus zuordnen, Liste zeigt bei wem es ist", async ({
+  page,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  await loginAs(page, ["Bestand.Editor"], "Bernd Bestand");
+  const headers = { Origin: new URL(BASE_URL).origin };
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post(`/api/inventory/${path}`, {
+      data,
+      headers,
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  };
+  const master = await (
+    await page.request.get("/api/inventory/master-data")
+  ).json();
+  const kind = master.kinds.find(
+    (entry: { name: string }) => entry.name === "Notebook",
+  );
+  await post("positions", {
+    name: `Empfang ${stamp}`,
+    person: { oid: crypto.randomUUID(), name: `Kim ${stamp}` },
+  });
+  const device = await post("hardware", {
+    kind_id: kind.id,
+    name: `Leihgerät ${stamp}`,
+  });
+
+  // In der Liste unter „Frei“ zu finden
+  await page.goto("/bestand/hardware");
+  await chooseStatus(page, "Status", "Frei");
+  await page.getByLabel(/^Suchen( \*)?$/).fill(stamp);
+  await page.getByRole("link", { name: `Leihgerät ${stamp}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/bestand/hardware/${device.id}$`));
+
+  // Nur die Zuordnung ändern, ohne die ganze Maske
+  const holder = page.getByRole("region", { name: "Bei wem" });
+  await holder.getByRole("button", { name: "Zuordnen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Gerät zuordnen" });
+  await dialog.getByRole("combobox", { name: /^Neue Stelle/ }).fill(stamp);
+  await page
+    .getByRole("option", { name: new RegExp(`Empfang ${stamp}`) })
+    .click();
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Zuordnen", exact: true }).click();
+  await expect(page.getByText("Die Zuordnung ist geändert.")).toBeVisible();
+  await expect(
+    holder.getByRole("link", { name: new RegExp(`Kim ${stamp}`) }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Verlauf nach Tagen mit vorher und nachher
+  await page.getByRole("link", { name: "Verlauf", exact: true }).click();
+  await expect(
+    page.getByRole("insertion").filter({ hasText: `Empfang ${stamp}` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Die Liste nennt die Person, auch über die Suche nach ihr
+  await page.goto("/bestand/hardware");
+  await page.getByLabel(/^Suchen( \*)?$/).fill(`Kim ${stamp}`);
+  await expect(
+    page
+      .getByRole("row", { name: new RegExp(`Leihgerät ${stamp}`) })
+      .getByText(`Kim ${stamp}`),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
 });
 
 test("IT-Bestand: Stellen sortieren, gruppieren, mehrfach ändern und löschen", async ({

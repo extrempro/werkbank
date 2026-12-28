@@ -644,7 +644,9 @@ function DeviceFacts({ device }: { device: Hardware }) {
   return (
     <dl className="asset-facts">
       <div>
-        <dt>Stand</dt>
+        <dt>
+          Stand <InfoTip term="bestand.geraet-stand" />
+        </dt>
         <dd>
           <UsePill use={device.use} />
         </dd>

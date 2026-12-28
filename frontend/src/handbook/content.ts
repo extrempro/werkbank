@@ -3050,11 +3050,19 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Hardware“ stehen alle Geräte mit Art, Hersteller und Modell, Seriennummer, Inventurnummer und Herkunft. Die Suche findet Geräte über Bezeichnung, Seriennummer, Inventurnummer, Hostname, Art und Modell; daneben filterst du nach Art. Vorgabe ist die Ansicht „Im Bestand“; ausgemusterte Geräte findest du unter „Ausgemustert“ oder „Alle“. Es werden zuerst 50 Geräte gezeigt, mit „Mehr anzeigen“ kommen weitere dazu; die Suche durchsucht immer den ganzen Bestand. Genauso sind die Listen „Stellen“ und „Arbeitsplätze“ aufgebaut.",
+                text: "Unter „Hardware“ steht zu jedem Gerät, bei wem es ist, wo es steht und bis wann die Garantie läuft. Ein Symbol zeigt die Art. Die Suche findet Geräte über Bezeichnung, Person, Stelle, Arbeitsplatz, Raum, Seriennummer, Inventurnummer, Hostname, Art und Modell. Neben der Suche filterst du nach Garantie und Art. Es werden zuerst 50 Geräte gezeigt, darunter kommst du mit „Weitere anzeigen“ zu den nächsten; die Suche durchsucht immer den ganzen Bestand.",
               },
               {
                 kind: "text",
-                text: "Ein Gerät hat die Reiter Übersicht und Verlauf. Im Verlauf steht jede Änderung mit Datum und Person, zum Beispiel eine neue Inventurnummer oder das Ausmustern.",
+                text: "Über der Liste wählst du, welche Geräte du siehst, mit der Anzahl daneben: „Im Bestand“, „In Benutzung“, „Frei“, „Verliehen“, „Ausgemustert“ oder „Alle“. „Frei“ sind nur Geräte, die du wirklich vergeben kannst: niemandem zugeordnet, nicht verliehen, nicht für eine Ausgabe reserviert, in keinem Rack und ohne offenen Punkt.",
+              },
+              {
+                kind: "text",
+                text: "Ist etwas offen, steht es ganz oben unter „zu klären“: Rückgaben, die überfällig sind, Geräte, die NinjaOne nicht mehr meldet, und Rückgaben, die noch zu prüfen sind. Gleiche Fälle stehen in einer Zeile. Mit „29 zeigen“ siehst du in der Liste nur diese Geräte, mit „Filter aufheben“ wieder alle. Geklärt wird ein Punkt wie bisher im Verleih oder im Vorgang; auf der Seite des Geräts führt ein Knopf dorthin.",
+              },
+              {
+                kind: "text",
+                text: "Die Seite eines Geräts beginnt mit dem Wichtigsten: Stand, Nummern zum Kopieren und Standort. Im Reiter „Überblick“ siehst du, bei wem es ist (Arbeitsplatz, Stelle, Person), was daran angeschlossen ist, die Garantie und den Raum auf dem Grundriss. Der Reiter „Technik“ zeigt die Daten aus NinjaOne und von Lenovo. Im „Verlauf“ steht nach Tagen, wer wann was geändert hat, mit dem Wert vorher und nachher.",
               },
               {
                 kind: "text",
@@ -3062,7 +3070,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Excel-Export“ über der Liste lädt alle Geräte, die zu Suche und Filter passen, in der Reihenfolge der Liste; „Auswahl exportieren“ nur die angehakten. Unter „Sortieren“ und „Gruppieren“ neben der Suche ordnest du die Liste, zum Beispiel nach Art oder Standort gruppiert. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, und die Spaltenbreiten ziehst du am Rand der Überschrift. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt.",
+                text: "„Excel-Export“ im Menü „…“ über der Liste lädt alle Geräte, die zu Suche und Filter passen, in der Reihenfolge der Liste; „Auswahl exportieren“ nur die angehakten. Unter „Sortieren“ und „Gruppieren“ neben der Suche ordnest du die Liste, zum Beispiel nach Art oder Standort gruppiert. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, und die Spaltenbreiten ziehst du am Rand der Überschrift. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt.",
               },
               {
                 kind: "hint",
@@ -3092,7 +3100,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "In der Übersicht eines Geräts änderst du mit „Bearbeiten“ die Angaben. Die Inventurnummer hat einen eigenen Knopf: Nach „Weiter“ fragt die Werkbank nach, bevor sie die Nummer setzt, ändert oder – bei leerem Feld – entfernt.",
+                text: "Auf der Seite eines Geräts änderst du mit „Bearbeiten“ die Angaben. Wem es gehört, änderst du schneller mit „Zuordnen“ oder „Zuordnung ändern“ unter „Bei wem“: Wähle Stelle, Arbeitsplatz oder „Niemandem“. Ist das Gerät verliehen oder für eine Ausgabe reserviert, geht das erst danach. „Inventurnummer ändern“ steht im Menü „…“ neben „Bearbeiten“: Die Werkbank fragt nach, bevor sie die Nummer setzt, ändert oder – bei leerem Feld – entfernt.",
               },
             ],
           },
@@ -3108,11 +3116,11 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Tippe im Gerät auf „Ausmustern“.",
+                  "Öffne im Gerät das Menü „…“ neben „Bearbeiten“ und wähle „Ausmustern“.",
                   "Wähle Grund, Verbleib und Datum. Verbleib ist entsorgt, verkauft oder abgegeben, an Leasing zurück oder beim Hersteller.",
                   "Bestätige bei Geräten mit Datenträger (zum Beispiel Notebook und PC), dass er gelöscht oder vernichtet ist. Ohne diesen Haken geht es nicht weiter.",
                   "Trag auf Wunsch eine Notiz ein, etwa die Nummer des Entsorgungsnachweises.",
-                  "Tippe auf „Weiter“ und dann auf „Ja, ausmustern“.",
+                  "Tippe auf „Gerät ausmustern“ und bestätige.",
                 ],
               },
               {
@@ -3254,7 +3262,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter dem Titel von Stelle, Arbeitsplatz und Gerät steht, wo sie sich befinden. Im Reiter „Standort“ siehst du den Grundriss: Der Raum ist hervorgehoben, der Platz des Arbeitsplatzes als Punkt markiert. Bei einer Stelle sind es die Räume ihrer Arbeitsplätze; liegen sie auf mehreren Etagen, wählst du die Etage oben. Hat ein Gerät keinen eigenen Raum, zeigt die Werkbank den Ort über seinen Arbeitsplatz oder seine Stelle.",
+                text: "Oben auf der Seite von Stelle, Arbeitsplatz und Gerät steht, wo sie sich befinden. Im Reiter „Standort“, beim Gerät im „Überblick“, siehst du den Grundriss: Der Raum ist hervorgehoben, der Platz des Arbeitsplatzes als Punkt markiert. Bei einer Stelle sind es die Räume ihrer Arbeitsplätze; liegen sie auf mehreren Etagen, wählst du die Etage oben. Hat ein Gerät keinen eigenen Raum, zeigt die Werkbank den Ort über seinen Arbeitsplatz oder seine Stelle.",
               },
               {
                 kind: "steps",
@@ -3393,7 +3401,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Wie kommt ein Gerät in einen Raum?",
-                    "Wähl den Raum beim Erfassen oder unter „Bearbeiten“ am Gerät. Der Reiter „Standort“ zeigt ihn dort auf dem Grundriss.",
+                    "Wähl den Raum beim Erfassen oder unter „Bearbeiten“ am Gerät. Der „Überblick“ zeigt ihn dort auf dem Grundriss.",
                   ],
                 ],
               },
