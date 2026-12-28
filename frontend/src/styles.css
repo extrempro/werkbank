@@ -31847,8 +31847,14 @@ button.rack-free:hover {
   white-space: nowrap;
 }
 
-.port-tile[data-vlan] {
-  border: 3px solid var(--farbe-akzent);
+.vlan-ports tbody th {
+  background: none;
+  color: inherit;
+  font-weight: 500;
+}
+
+.vlan-through {
+  margin: 0;
 }
 
 .vlan-highlight {
@@ -31904,6 +31910,11 @@ button.rack-free:hover {
 
 .port-tile[data-art="lwl"] {
   border: 3px double var(--farbe-rand-kontrast);
+}
+
+/* Nach der Art, damit das Hervorheben auch bei LWL zu sehen ist */
+.port-tile[data-vlan] {
+  border: 3px solid var(--farbe-akzent);
 }
 
 .port-tile[data-art="strom"] {

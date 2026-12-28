@@ -104,7 +104,7 @@ export function PortVlanTable({
         </p>
       )}
       <div className="table-wrap card-wrap table-adapt">
-        <table className="table-cards">
+        <table className="table-cards vlan-ports">
           <caption className="visually-hidden">VLANs je Anschluss</caption>
           <thead>
             <tr>
