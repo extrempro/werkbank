@@ -757,9 +757,9 @@ Neu: VLANs als Einträge (`net_vlans`, `/api/netz/vlans`), Auswahl am Netz, Übe
 
 | # | Fund | Schwere | Stand |
 |---|---|---|---|
-| E27 | Eine vor dem Update geöffnete Seite schickte noch die Nummer; das Speichern hätte das VLAN unbemerkt vom Netz genommen (V2.2). | mittel | ✅ vor dem Merge behoben: abgelehnt mit der Bitte, neu zu laden |
+| E28 | Eine vor dem Update geöffnete Seite schickte noch die Nummer; das Speichern hätte das VLAN unbemerkt vom Netz genommen (V2.2). | mittel | ✅ vor dem Merge behoben: abgelehnt mit der Bitte, neu zu laden |
 | P529 | Unabhängiger Prüfer: Gab es den Standort aus NetBox hier nicht, hing ein Netz danach ohne Hinweis am VLAN eines anderen Standorts (V2.2). | mittel | ✅ vor dem Merge behoben: Das VLAN bleibt leer, die Vorschau nennt die Zahl; `test_clashing_vlans_do_not_stop_the_rest` |
-| P530 | Der Grund zu E27 kam in der Oberfläche nicht an. | niedrig | ✅ vor dem Merge behoben: 409 mit Text; `test_network_subnets.py` |
+| P530 | Der Grund zu E28 kam in der Oberfläche nicht an. | niedrig | ✅ vor dem Merge behoben: 409 mit Text; `test_network_subnets.py` |
 | P531 | Eine vor dem Update geöffnete Netzliste zeigte nach dem Neuladen der Daten nichts mehr an. | niedrig | ✅ vor dem Merge behoben: Die Schnittstelle liefert die Nummer weiter |
 | P532 | War in der Maske „Netz“ das Fenster für ein neues VLAN offen, fragte die Werkbank beim Verlassen der Seite nicht nach. | niedrig | ✅ vor dem Merge behoben; Test in `SubnetPages.test.tsx` |
 | P533 | Import: Ein abgewähltes VLAN entstand über sein Netz trotzdem, ohne Namen (V2.2). | niedrig | ✅ vor dem Merge behoben: Das Netz hängt an der Zeile des VLANs; `test_nets_need_their_vlan` |
