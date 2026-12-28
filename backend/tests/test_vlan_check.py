@@ -1,0 +1,743 @@
+"""VLANs der Switches einlesen: Quellen, Zuordnung, Vergleich, Entscheidungen, Rechte."""
+
+import json
+from collections.abc import Iterator
+from datetime import datetime, timedelta
+from typing import Any
+
+import pytest
+from sqlalchemy import delete, select, update
+
+from tests.test_rack_port_vlans import _marks, _own_site, _switch, _vlan
+from tests.test_racks import ADMIN, READER, World
+from tests.test_racks import world as world
+from tests.xlsx_util import sheet_rows
+from werkbank.config import get_settings
+from werkbank.core.models import AuditLog, User
+from werkbank.core.sessions import now_utc
+from werkbank.modules.monitoring.fortigate import sample
+from werkbank.modules.monitoring.fortigate.client import (
+    DeviceConfig,
+    FortiGateClient,
+    FortiGateError,
+    NotAvailableError,
+)
+from werkbank.modules.monitoring.fortigate.normalize import fetch, switch_ports
+from werkbank.modules.monitoring.zabbix.client import (
+    RoleCheck,
+    VlanItem,
+    ZabbixClient,
+    ZabbixConfig,
+    role_findings,
+)
+from werkbank.modules.monitoring.zabbix.collector import run_vlans
+from werkbank.modules.monitoring.zabbix.models import ZbxHost, ZbxStatus
+from werkbank.modules.racks.models import RackDevice
+from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports
+from werkbank.modules.racks.vlan_models import (
+    RackVlanDecision,
+    RackVlanFinding,
+    RackVlanReading,
+    RackVlanSource,
+)
+from werkbank.modules.racks.vlan_readings import parse_value, spans, store_items, store_switches
+from werkbank.modules.racks.vlan_sync import (
+    refresh_findings,
+    vlan_notifications,
+    vlan_sync_job,
+)
+
+NETZ = ["Netz.Reader", "Netz.Editor", "Netz.Admin"]
+SOURCES = ["Monitoring.Reader", "FortiGate.Reader"]
+ALL = [*ADMIN, *NETZ, *SOURCES]
+CHECK = "/vlan-abgleich"
+
+
+# --- ohne Datenbank -------------------------------------------------------------------------
+
+
+def value(ports: list[dict[str, Any]], complete: bool = True, **more: Any) -> str:
+    numbers = sorted({port["untagged"] for port in ports if port.get("untagged")} | {30})
+    body = {"v": 1, "complete": complete, "vlans": [{"id": n, "name": f"V{n}"} for n in numbers]}
+    return json.dumps({**body, "ports": ports, "warnings": [], **more})
+
+
+def port(name: str, untagged: int | None = None, tagged: str = "", lag: Any = None) -> Any:
+    return {"port": name, "untagged": untagged, "tagged": tagged, "lag": lag}
+
+
+def test_values() -> None:
+    assert spans("20,30,100-102") == [20, 30, 100, 101, 102] and spans("") == []
+    data, complete = parse_value(value([port("1/1/5", 20, "30, 40-41", "lag1")]))
+    assert complete and data["vlans"] == [[20, "V20"], [30, "V30"]]
+    assert data["ports"][0] == {
+        "port": "1/1/5",
+        "untagged": 20,
+        "tagged": [30, 40, 41],
+        "all": False,
+        "lag": "lag1",
+        "skip": "",
+    }
+    assert parse_value(value([], complete=False))[1] is False
+    for bad in (
+        "",
+        "[]",
+        "{}",
+        '{"v": 2}',
+        "[" * 100_000,
+        value([port("1", 4095)]),
+        value([port("1", True)]),
+        value([port("1", 20, "9-5")]),
+        value([port("1", 20, "alle")]),
+        json.dumps({**json.loads(value([])), "ports": "x"}),
+        json.dumps({**json.loads(value([])), "ports": [1]}),
+        value([], vlans=[{"id": "20"}]),
+    ):
+        with pytest.raises(ValueError):
+            parse_value(bad)
+
+
+def own(device: int = 1, start: int = 0) -> list[OwnPort]:
+    copper = [OwnPort(start + n, device, "", n) for n in range(1, 5)]
+    return [*copper, OwnPort(start + 11, device, "SFP", 1), OwnPort(start + 12, device, "SFP", 5)]
+
+
+def pairs(names: list[str], ports: list[OwnPort], members: Any = None, hand: Any = None) -> Any:
+    found = match_ports([ReadPort(name) for name in names], ports, members or {}, hand or {})
+    return {key: read.name for key, read in found.pairs.items()}, [r.name for r in found.loose]
+
+
+def test_ports_are_matched_by_name_and_number() -> None:
+    # Die Nummer allein gehört zum Kupferanschluss „1“, nicht zu „SFP 1“
+    assert pairs(["1/1/1", "2", "port3"], own()) == ({1: "1/1/1", 2: "2", 3: "port3"}, [])
+    # Nur einmal vergebene Nummer, auch wenn die Bezeichnung davor steht
+    assert pairs(["1/1/5"], own()) == ({12: "1/1/5"}, [])
+    labelled = [*own(), OwnPort(20, 1, "Mgmt", 9, "1/1/49")]
+    assert pairs(["1/1/49"], labelled) == ({20: "1/1/49"}, [])
+    # Kommt eine Nummer zweimal vor, wird nicht geraten; ebenso bei zwei gelesenen für einen
+    twice = [OwnPort(1, 1, "SFP", 1), OwnPort(2, 1, "QSFP", 1)]
+    assert pairs(["1/1/1"], twice) == ({}, ["1/1/1"])
+    assert pairs(["1/1/1", "port1", "2"], own()) == ({2: "2"}, ["1/1/1", "port1"])
+    assert pairs(["1/1/77"], own()) == ({}, ["1/1/77"])
+
+
+def test_by_hand_goes_first() -> None:
+    assert pairs(["1/1/1", "1/1/49"], own(), hand={"1/1/49": 1}) == ({1: "1/1/49"}, ["1/1/1"])
+    # Zuordnung zu einem Anschluss, den es nicht mehr gibt
+    assert pairs(["1/1/1"], own(), hand={"1/1/1": 99}) == ({1: "1/1/1"}, [])
+
+
+def test_members_of_a_stack() -> None:
+    both = [*own(1), *own(2, 100)]
+    members = {1: 1, 2: 2}
+    found = pairs(["1/1/1", "2/1/1", "3/1/1", "4"], both, members)
+    assert found == ({1: "1/1/1", 101: "2/1/1"}, ["3/1/1", "4"])
+    # Meldet eine Quelle zwei Mitglieder, ist das Gerät aber keins, bleibt alles offen
+    assert pairs(["1/1/1", "2/1/1"], own()) == ({}, ["1/1/1", "2/1/1"])
+
+
+def test_switch_ports_of_a_fortigate() -> None:
+    numbers = {"clients": 20, "telefone": 30}
+    names = [{"vlan-name": "telefone"}]
+    rows = [
+        {"port-name": "port1", "vlan": "clients", "allowed-vlans": names},
+        {"port-name": "port2", "vlan": "clients", "allowed-vlans-all": "enable"},
+        {"port-name": "port3", "vlan": "clients", "access-mode": "nac"},
+        {"port-name": "port4", "vlan": "unbekannt"},
+        {"port-name": "port5", "vlan": "clients", "isl-local-trunk-name": "x"},
+        {"port-name": "port6", "vlan": "", "type": "physical"},
+        {
+            "port-name": "buendel",
+            "type": "trunk",
+            "vlan": "telefone",
+            "members": [{"member-name": "port6"}],
+        },
+        {"port-name": "port7", "vlan": "clients", "untagged-vlans": names},
+        "Unsinn",
+    ]
+    out = {row["port"]: row for row in switch_ports({"ports": rows}, numbers)}
+    assert (out["port1"]["untagged"], out["port1"]["tagged"]) == (20, [30])
+    assert out["port2"]["all"] and not out["port2"]["skip"]
+    assert all(out[f"port{number}"]["skip"] for number in (3, 4, 5, 7))
+    assert (out["port6"]["untagged"], out["port6"]["lag"]) == (30, "buendel")
+    assert "buendel" not in out
+    assert switch_ports({"ports": "Unsinn"}, numbers) == []
+
+
+def _switch_answers(answer: Any) -> Any:
+    def transport(config: DeviceConfig, path: str, params: Any) -> Any:
+        if path != "cmdb/switch-controller/managed-switch":
+            return sample.sample_transport(config, path, params)
+        if isinstance(answer, Exception):
+            raise answer
+        return {"status": "success", "results": answer}
+
+    return transport
+
+
+def test_fetch_reads_switches() -> None:
+    def run(transport: Any) -> Any:
+        config = DeviceConfig("fw-core", "https://fw.example.com", "x")
+        return fetch(FortiGateClient(config, transport))
+
+    found = run(sample.sample_transport).runtime["switches"]
+    assert [(row["serial"], row["name"]) for row in found] == [("S124FP0000000007", "switch-07")]
+    assert found[0]["vlans"] == [[20, "clients"], [30, "telefone"]]
+    # Ohne Switch-Controller fehlt nichts, ohne Leserecht steht es als Hinweis am Abruf
+    none = run(_switch_answers(NotAvailableError("404")))
+    assert none.runtime["switches"] is None and not any("Switches" in n for n in none.notes)
+    denied = run(_switch_answers(FortiGateError("Kein Leserecht.")))
+    assert denied.runtime["switches"] is None
+    assert "Verwaltete Switches: Kein Leserecht." in denied.notes
+    assert run(_switch_answers([{"sn": "x y"}, {}])).runtime["switches"] == []
+
+
+def zabbix(answers: dict[str, Any], calls: list[str] | None = None) -> ZabbixClient:
+    def transport(config: ZabbixConfig, body: dict[str, Any], with_token: bool) -> Any:
+        if calls is not None:
+            calls.append(body["method"])
+        key = "werte" if "itemids" in body["params"] else "items"
+        return {"result": answers[key]}
+
+    return ZabbixClient(ZabbixConfig("https://zabbix.example.com", "t"), transport)
+
+
+def test_items_of_zabbix() -> None:
+    client = zabbix(
+        {
+            "items": [
+                {"itemid": "1", "hostid": "10", "state": "0"},
+                {"itemid": "2", "hostid": "11", "state": "1"},
+            ],
+            "werte": [{"itemid": "1", "lastvalue": "{}", "lastclock": "1790000000"}],
+        }
+    )
+    assert client.vlan_items() == [
+        VlanItem("10", "{}", 1790000000, broken=False),
+        VlanItem("11", "", 0, broken=True),
+    ]
+
+
+def test_the_role_may_read_items() -> None:
+    needed = ["problem.get", "trigger.get", "host.get", "hostgroup.get", "maintenance.get"]
+    methods = [*needed, "event.get", "role.get", "token.get"]
+    # Freiwillig: weder zu viel noch zu wenig
+    for more in ([], ["item.get"]):
+        assert role_findings(RoleCheck("r", True, "allow", [*methods, *more])) == []
+
+
+# --- mit Datenbank --------------------------------------------------------------------------
+
+
+def _wipe(world: World) -> None:
+    world.db.rollback()
+    for table in (RackVlanFinding, RackVlanDecision, RackVlanSource, RackVlanReading):
+        world.db.execute(delete(table))
+    world.db.execute(delete(ZbxHost).where(ZbxHost.hostid.like("99%")))
+    world.db.execute(delete(ZbxStatus))
+    world.db.commit()
+
+
+@pytest.fixture
+def net(world: World) -> Iterator[World]:
+    world.login(ALL)
+    world.rooms["Rack"] = world.rack()
+    _wipe(world)
+    yield world
+    _wipe(world)
+
+
+def host(world: World, hostid: str, name: str, serial: str = "", address: str = "") -> None:
+    world.db.add(
+        ZbxHost(
+            hostid=hostid,
+            host=name,
+            name=name,
+            serial=serial,
+            interfaces=[{"address": address}] if address else [],
+            updated_at=now_utc(),
+        )
+    )
+    world.db.commit()
+
+
+def read(
+    world: World, hostid: str, ports: list[Any], ago: timedelta = timedelta(0), **more: Any
+) -> datetime:
+    now = now_utc()
+    clock = int((now - ago).timestamp())
+    others = [
+        VlanItem(row.key, "", 0, False)
+        for row in world.db.scalars(select(RackVlanReading).where(RackVlanReading.key != hostid))
+    ]
+    store_items(world.db, [VlanItem(hostid, value(ports, **more), clock, False), *others], now)
+    world.db.commit()
+    return now
+
+
+def sync(world: World) -> None:
+    vlan_sync_job(world.db, get_settings(), {})
+
+
+def linked(world: World, name: str = "SW-1", serial: str = "SN-1") -> tuple[int, list[int]]:
+    """Switch, der über die Seriennummer mit einem Host verknüpft ist"""
+    device, ports = _switch(world, name, serial=serial)
+    host(world, "9901", "sw-1.example.com", serial.lower())
+    return device, ports
+
+
+def check(world: World) -> Any:
+    return world.send("get", CHECK)
+
+
+def _set(world: World, device: int, ports: list[int], **more: Any) -> None:
+    world.send("put", f"/geraete/{device}/vlans", {"port_ids": ports, **more})
+
+
+@pytest.mark.db
+def test_take_over_and_leave(net: World) -> None:
+    device, ports = linked(net)
+    work, phones = _vlan(net, 20, "Arbeitsplätze"), _vlan(net, 30, "Telefone")
+    _set(net, device, ports[:3], untagged=work)
+    read(
+        net,
+        "9901",
+        [port("1/1/1", 20), port("1/1/2", 30, "20"), port("1/1/3", 1), port("1/1/4", 1)],
+    )
+    sync(net)
+    found = check(net)
+    switch = next(row for row in found["switches"] if row["id"] == device)
+    assert switch["source"]["auto"] and switch["source"]["name"] == "sw-1.example.com"
+    assert switch["open"] == 2 and switch["source"]["state"] == "aktuell"
+    # Anschluss 4 steht nur im VLAN ab Werk: dafür muss niemand etwas eintragen
+    assert [row["port"] for row in found["deviations"]] == ["2", "3"]
+    first = found["deviations"][0]
+    assert first["entered"]["untagged"] == "20 Arbeitsplätze"
+    assert first["found"] == {
+        "untagged": "30 Telefone",
+        "tagged": ["20 Arbeitsplätze"],
+        "more": 0,
+        "everything": False,
+    }
+    assert first["since"] and first["kept"] is None and first["can_edit"]
+
+    path = f"{CHECK}/anschluesse/{first['id']}"
+    net.send("post", path, {"action": "uebernehmen", "value": "alt"}, 409)
+    net.send("post", path, {"action": "lassen", "value": first["value"], "reason": " "}, 422)
+    net.send("post", path, {"action": "oeffnen", "value": first["value"]}, 409)
+    net.send("post", path, {"action": "uebernehmen", "value": first["value"]})
+    assert _marks(net, device)[1] == (30, [20], False)
+    net.send("post", path, {"action": "uebernehmen", "value": first["value"]}, 409)
+    history = net.send("get", f"/geraete/{device}/verlauf")
+    assert history[0]["changes"][0]["feld"] == "VLANs an Kupfer (RJ45)"
+
+    other = check(net)["deviations"][0]
+    path = f"{CHECK}/anschluesse/{other['id']}"
+    body = {"action": "lassen", "value": other["value"], "reason": "Umbau läuft"}
+    net.send("post", path, body)
+    kept = check(net)["deviations"][0]["kept"]
+    assert kept["reason"] == "Umbau läuft" and kept["by"]
+    net.send("post", path, body, 409)
+    net.send("post", path, {"action": "oeffnen", "value": other["value"]})
+    assert check(net)["deviations"][0]["kept"] is None
+    said = net.send("get", f"{path}/verlauf")
+    assert [row["action"] for row in said] == ["geoeffnet", "gelassen"]
+    assert said[1]["entered"] == "untagged 20" and said[1]["found"] == "untagged 1"
+    # Meldet der Switch etwas anderes, ist es eine neue Abweichung
+    net.send("post", path, body)
+    read(net, "9901", [port("1/1/3", 30)])
+    assert check(net)["deviations"][0]["kept"] is None
+    actions = set(net.db.scalars(select(AuditLog.action)))
+    assert {"rack_vlans.uebernommen", "rack_vlans.gelassen", "rack_vlans.geoeffnet"} <= actions
+    assert phones
+
+
+@pytest.mark.db
+def test_only_a_fresh_and_complete_state_counts(net: World) -> None:
+    device, ports = linked(net)
+    _set(net, device, ports[:1], untagged=_vlan(net, 20))
+    _vlan(net, 30)
+    rows = [port("1/1/1", 30)]
+
+    def state() -> tuple[str, int]:
+        found = check(net)
+        switch = next(row for row in found["switches"] if row["id"] == device)
+        return switch["source"]["state"], len(found["deviations"])
+
+    read(net, "9901", rows)
+    sync(net)
+    assert state() == ("aktuell", 1)
+    read(net, "9901", rows, complete=False)
+    assert state() == ("unvollstaendig", 0)
+    read(net, "9901", rows, ago=timedelta(hours=25))
+    assert state() == ("veraltet", 0)
+    # Kein Wert oder ein unlesbarer lässt den alten Stand stehen
+    read(net, "9901", rows)
+    for item in (
+        VlanItem("9901", "", 0, False),
+        VlanItem("9901", "x", 1, False),
+        VlanItem("9901", "", 0, True),
+    ):
+        store_items(net.db, [item], now_utc())
+        net.db.commit()
+        source = check(net)["switches"][0]["source"]
+        assert source["state"] == "aktuell" and source["note"]
+    # Host weg: Die Verknüpfung übersteht das
+    store_items(net.db, [], now_utc())
+    net.db.commit()
+    assert "nicht mehr" in check(net)["switches"][0]["source"]["note"]
+
+
+@pytest.mark.db
+def test_a_switch_without_vlans_is_only_an_offer(net: World) -> None:
+    device, _ = linked(net)
+    site = _own_site(net)
+    _vlan(net, 20, site_id=site)
+    read(net, "9901", [port("1/1/1", 20), port("1/1/2", 60, "20"), port("1/1/4", 1)])
+    sync(net)
+    found = check(net)
+    switch = found["switches"][0]
+    assert found["deviations"] == [] and net.db.scalars(select(RackVlanFinding)).first() is None
+    assert (switch["offer"], switch["offer_blocked"], switch["missing"]) == (2, 1, [60])
+    # Was noch nicht angelegt ist, steht mit seinem gelesenen Namen zur Wahl
+    seen = net.send("get", "/api/netz/vlans/switches")
+    assert [(row["number"], row["name"], row["sites"]) for row in seen] == [
+        (20, "V20", [site]),
+        (30, "V30", []),
+        (60, "V60", []),
+    ]
+    path = f"{CHECK}/geraete/{device}/uebernehmen"
+    assert net.send("post", path) == {"count": 1, "left": 1}
+    assert _marks(net, device)[0] == (20, [], False)
+    net.send("post", path, code=409)
+    left = check(net)["deviations"]
+    assert [(row["port"], row["missing"]) for row in left] == [("2", [60])]
+    take = {"action": "uebernehmen", "value": left[0]["value"]}
+    net.send("post", f"{CHECK}/anschluesse/{left[0]['id']}", take, 409)
+    picks = {"items": [{"number": 60, "name": "Drucker"}], "site_id": site}
+    assert net.send("post", "/api/netz/vlans/switches/apply", picks) == {"count": 1}
+    net.send("post", f"{CHECK}/anschluesse/{left[0]['id']}", take)
+    assert check(net)["deviations"] == []
+
+
+@pytest.mark.db
+def test_all_vlans(net: World) -> None:
+    device, ports = linked(net)
+    _vlan(net, 20)
+    _vlan(net, 30)
+    _set(net, device, ports[:2], everything=True)
+    # Zabbix nennt „alle“ nur als Liste: Vollständig heißt, jedes VLAN des Switches ist dabei
+    read(net, "9901", [port("1/1/1", 1, "20,30"), port("1/1/2", 1, "20"), port("1/1/3", 20)])
+    sync(net)
+    assert [row["port"] for row in check(net)["deviations"]] == ["2", "3"]
+
+
+@pytest.mark.db
+def test_many_at_once(net: World) -> None:
+    device, ports = linked(net)
+    _set(net, device, ports[:1], untagged=_vlan(net, 20))
+    _vlan(net, 30)
+    read(net, "9901", [port("1", 30), port("2", 30), port("3", 70)])
+    sync(net)
+    rows = check(net)["deviations"]
+    body = {
+        "ids": [*(row["id"] for row in rows), 999_999],
+        "values": [*(row["value"] for row in rows), "x"],
+        "action": "uebernehmen",
+    }
+    preview = net.send("post", f"{CHECK}/bulk/preview", body)
+    assert preview["affected"] == 2
+    reasons = {group["reason"] for group in preview["groups"]}
+    assert "VLAN 70 ist noch nicht angelegt" in reasons
+    assert preview["samples"][0]["title"] == "SW-1, Anschluss 1"
+    old = {**body, "values": ["x"] * 4}
+    assert net.send("post", f"{CHECK}/bulk/preview", old)["affected"] == 0
+    net.send("post", f"{CHECK}/bulk/preview", {**body, "values": ["x"]}, 422)
+    net.send("post", f"{CHECK}/bulk/preview", {**body, "action": "lassen"}, 422)
+    done = net.send("post", f"{CHECK}/bulk/apply", body)
+    assert (done["affected"], done["skipped"]) == (2, 2)
+    assert [row["port"] for row in check(net)["deviations"]] == ["3"]
+    lines = sheet_rows(net.send("post", f"{CHECK}/export", {"ids": None}))
+    assert lines[1][:4] == ["SW-1", "3", "kein VLAN", "untagged 70"]
+
+
+@pytest.mark.db
+def test_who_may_do_what(net: World) -> None:
+    device, ports = linked(net)
+    _set(net, device, ports[:1], untagged=_vlan(net, 20))
+    _vlan(net, 30)
+    read(net, "9901", [port("1", 30)])
+    sync(net)
+    row = check(net)["deviations"][0]
+    reading = net.db.scalars(select(RackVlanReading.id)).one()
+    take = {"action": "uebernehmen", "value": row["value"]}
+    bulk = {"ids": [row["id"]], "values": [row["value"]], "action": "uebernehmen"}
+    writes = [
+        ("post", f"{CHECK}/anschluesse/{row['id']}", take),
+        ("post", f"{CHECK}/bulk/preview", bulk),
+        ("post", f"{CHECK}/bulk/apply", bulk),
+        ("post", f"{CHECK}/geraete/{device}/uebernehmen", None),
+        ("get", f"{CHECK}/geraete/{device}/quellen", None),
+        ("put", f"{CHECK}/geraete/{device}/quelle", {"choice": "keine"}),
+        ("put", f"{CHECK}/geraete/{device}/zuordnung", {"read_port": "1"}),
+    ]
+    # Lesen beider Bereiche reicht zum Ansehen, nicht zum Ändern
+    net.login([*READER, "Netz.Reader"])
+    found = check(net)
+    assert not found["can_edit"] and not found["deviations"][0]["can_edit"]
+    assert found["switches"][0]["source"]["name"] == ""
+    for method, path, body in writes:
+        net.send(method, path, body, 403)
+    # Ohne „Netz“ oder ohne „Racks & Kabel“ gibt es gar nichts zu sehen
+    for roles in (ADMIN, NETZ):
+        net.login(roles)
+        for method, path, body in [
+            ("get", CHECK, None),
+            ("get", f"{CHECK}/geraete/{device}", None),
+            ("get", f"{CHECK}/anschluesse/{row['id']}/verlauf", None),
+            ("post", f"{CHECK}/export", {"ids": None}),
+            *writes,
+        ]:
+            net.send(method, path, body, 403)
+    # Pflegen, aber die Quelle nicht sehen dürfen: entscheiden ja, verknüpfen nein
+    net.login([*ADMIN, *NETZ])
+    assert net.send("get", f"{CHECK}/geraete/{device}/quellen") == []
+    net.send("put", f"{CHECK}/geraete/{device}/quelle", {"choice": "keine"}, 403)
+    net.login([*ADMIN, *NETZ, "FortiGate.Reader"])
+    net.send("put", f"{CHECK}/geraete/{device}/quelle", {"choice": "keine"}, 403)
+    choice = {"choice": "quelle", "reading_id": reading}
+    other, _ = _switch(net, "SW-2", 2)
+    net.send("put", f"{CHECK}/geraete/{other}/quelle", choice, 404)
+    net.send("post", *writes[0][1:])
+
+
+@pytest.mark.db
+def test_link_by_hand(net: World) -> None:
+    """Ohne passende Seriennummer gibt es einen Vorschlag, verknüpft wird erst auf Wunsch"""
+    first, ports = _switch(net, "SW-1", 1)
+    second, _ = _switch(net, "SW-2", 2)
+    host(net, "9901", "SW-1.example.com")
+    host(net, "9902", "andere")
+    now = now_utc()
+    items = [
+        VlanItem(key, value([port("1/1/49", 20)]), int(now.timestamp()), False)
+        for key in ("9901", "9902")
+    ]
+    store_items(net.db, items, now)
+    net.db.commit()
+    sync(net)
+    switches = {row["id"]: row for row in check(net)["switches"]}
+    assert switches[first]["source"] is None and switches[second]["suggestion"] is None
+    hint = switches[first]["suggestion"]
+    assert hint["reason"] == "gleicher Name" and hint["name"] == "SW-1.example.com"
+    rows = net.send("get", f"{CHECK}/geraete/{first}/quellen")
+    assert [row["reason"] for row in rows] == ["gleicher Name", ""]
+    choice = {"choice": "quelle", "reading_id": hint["reading_id"]}
+    net.send("put", f"{CHECK}/geraete/{second}/quelle", {"choice": "quelle"}, 422)
+    net.send("put", f"{CHECK}/geraete/{first}/quelle", choice)
+    net.send("put", f"{CHECK}/geraete/{second}/quelle", choice, 409)
+    # Was nicht eindeutig passt, ordnet man einmal zu
+    one = net.send("get", f"{CHECK}/geraete/{first}")
+    assert [row["name"] for row in one["loose"]] == ["1/1/49"] and one["offer"] == 0
+    path = f"{CHECK}/geraete/{first}/zuordnung"
+    net.send("put", path, {"read_port": "1/1/48", "port_id": ports[4]}, 409)
+    net.send("put", path, {"read_port": "1/1/49", "port_id": ports[5]}, 409)
+    net.send("put", path, {"read_port": "1/1/49", "port_id": ports[4]})
+    one = net.send("get", f"{CHECK}/geraete/{first}")
+    assert one["loose"] == [] and one["offer"] == 1 and one["by_hand"] == {"1/1/49": ports[4]}
+    net.send("put", path, {"read_port": "1/1/49"})
+    assert len(net.send("get", f"{CHECK}/geraete/{first}")["loose"]) == 1
+    # Ein „keine“ bleibt, auch wenn später die Seriennummer passt
+    net.send("put", f"{CHECK}/geraete/{first}/quelle", {"choice": "keine"})
+    net.db.execute(update(RackDevice).where(RackDevice.id == first).values(serial="SN-9"))
+    net.db.execute(update(ZbxHost).where(ZbxHost.hostid == "9901").values(serial="SN-9"))
+    net.db.commit()
+    store_items(net.db, items, now)
+    sync(net)
+    assert net.send("get", f"{CHECK}/geraete/{first}")["declined"]
+    net.send("put", f"{CHECK}/geraete/{first}/quelle", {"choice": "automatisch"})
+    assert net.send("get", f"{CHECK}/geraete/{first}")["source"]["auto"]
+    # Passt die Seriennummer nicht mehr, löst sich die Verknüpfung wieder
+    net.db.execute(update(RackVlanReading).values(serial=""))
+    net.db.commit()
+    sync(net)
+    assert net.send("get", f"{CHECK}/geraete/{first}")["source"] is None
+
+
+@pytest.mark.db
+def test_a_stack_has_one_source(net: World) -> None:
+    first, ports = _switch(net, "SW-1", 1, serial="SN-1")
+    second, others = _switch(net, "SW-2", 2, serial="SN-2")
+    body = {
+        "name": "Stack A",
+        "members": [
+            {"device_id": first, "number": 1, "master": True},
+            {"device_id": second, "number": 2, "master": False},
+        ],
+    }
+    net.send("post", "/stack", body)
+    vlan = _vlan(net, 20)
+    _vlan(net, 30)
+    _set(net, first, ports[:1], untagged=vlan)
+    _set(net, second, others[:1], untagged=vlan)
+    host(net, "9901", "stack-a", "SN-2")
+    read(net, "9901", [port("1/1/1", 20), port("2/1/1", 30), port("3/1/1", 30)])
+    sync(net)
+    found = check(net)
+    assert [(row["device_id"], row["read_port"]) for row in found["deviations"]] == [
+        (second, "2/1/1")
+    ]
+    assert all(row["source"]["stack"] for row in found["switches"])
+    assert [port["name"] for port in found["switches"][0]["loose"]] == ["3/1/1"]
+    net.send("put", f"{CHECK}/geraete/{first}/quelle", {"choice": "keine"})
+    assert all(row["declined"] for row in check(net)["switches"])
+
+
+@pytest.mark.db
+def test_switches_of_a_fortigate(net: World) -> None:
+    from werkbank.modules.monitoring.fortigate.models import FgDevice
+
+    gates = []
+    for name in ("fw-vlan-a", "fw-vlan-b"):
+        gate = FgDevice(name=name, url="https://fw.example.com", token_encrypted="x")  # noqa: S106
+        net.db.add(gate)
+        net.db.flush()
+        gates.append(gate.id)
+    net.db.commit()
+    device, _ = _switch(net, serial="S124FP0000000007")
+    config = DeviceConfig("fw-core", "https://fw.example.com", "x")
+    found = fetch(FortiGateClient(config, sample.sample_transport)).runtime["switches"]
+    now = now_utc()
+    store_switches(net.db, gates[0], found, now)
+    # Eine zweite FortiGate mit einem alten Eintrag ändert nichts
+    store_switches(net.db, gates[1], [{**found[0], "ports": []}], now)
+    sync(net)
+    row = net.send("get", f"{CHECK}/geraete/{device}")
+    assert row["source"]["kind"] == "fortigate" and row["offer"] == 4 and row["missing"] == [20, 30]
+    # Die Verbindungen nach oben lassen sich nicht vergleichen und nicht zuordnen
+    assert [item["name"] for item in row["loose"]] == ["port23", "port24"]
+    assert "Verbindung" in row["loose"][0]["text"]
+    store_switches(net.db, gates[0], None, now)
+    store_switches(net.db, gates[0], [], now)
+    assert "nicht mehr" in net.send("get", f"{CHECK}/geraete/{device}")["source"]["note"]
+    net.db.execute(delete(FgDevice).where(FgDevice.id.in_(gates)))
+    net.db.commit()
+
+
+@pytest.mark.db
+def test_the_bell_rings_once(net: World) -> None:
+    device, ports = linked(net)
+    _set(net, device, ports[:1], untagged=_vlan(net, 20))
+    settings = get_settings()
+
+    def events() -> list[Any]:
+        return list(vlan_notifications(net.db, settings, now_utc()))
+
+    now = read(net, "9901", [port("1", 30), port("2", 20)])
+    sync(net)
+    first = events()
+    assert len(first) == 1 and "2 neue Abweichungen" in first[0].title
+    assert first[0].link.endswith("?suche=SW-1")
+    # Dieselben noch einmal, unvollständig und zu alt gelesen: kein neues Ereignis
+    for more in ({}, {"complete": False}, {"ago": timedelta(hours=30)}):
+        read(net, "9901", [port("1", 30), port("2", 20)], **more)
+        refresh_findings(net.db, now + timedelta(hours=1))
+        net.db.commit()
+        assert [event.key for event in events()] == [first[0].key]
+    # Eine kommt dazu, eine ist weg: nur die neue meldet sich
+    read(net, "9901", [port("1", 20), port("2", 20), port("3", 40)])
+    refresh_findings(net.db, now + timedelta(hours=2))
+    net.db.commit()
+    later = events()
+    assert {event.key for event in later} > {first[0].key} and len(later) == 2
+    # Wieder geöffnet: steht in den Aufgaben, klingelt aber nicht
+    row = check(net)["deviations"][0]
+    path = f"{CHECK}/anschluesse/{row['id']}"
+    net.send("post", path, {"action": "lassen", "value": row["value"], "reason": "x"})
+    net.send("post", path, {"action": "oeffnen", "value": row["value"]})
+    refresh_findings(net.db, now + timedelta(hours=3))
+    net.db.commit()
+    net.db.expire_all()
+    assert len(events()) == 1
+
+
+@pytest.mark.db
+def test_the_bell_and_the_tasks_only_for_maintainers(net: World) -> None:
+    device, ports = linked(net)
+    _set(net, device, ports[:1], untagged=_vlan(net, 20))
+    read(net, "9901", [port("1", 30)])
+    sync(net)
+    people = next(iter(vlan_notifications(net.db, get_settings(), now_utc()))).user_ids
+    user = net.db.scalars(select(User).where(User.id.in_(people or []))).all()
+    for person in user:
+        roles = set(person.last_roles)
+        assert roles & set(ADMIN) and roles & set(NETZ)
+
+    def tasks() -> Any:
+        items = net.client.get("/api/tasks").json()["tasks"]
+        return [item for item in items if item["title"].startswith("VLAN-Abw")]
+
+    assert tasks()[0]["title"] == "VLAN-Abweichung klären"
+    net.login([*READER, "Netz.Reader"])
+    assert tasks() == []
+
+
+@pytest.mark.db
+def test_only_in_own_areas(net: World) -> None:
+    mine, other = net.areas()
+    net.login(ALL)
+    device, ports = _switch(net, serial="SN-1", area_id=other)
+    own_device, own_ports = _switch(net, "SW-2", 2, serial="SN-2", area_id=mine)
+    host(net, "9901", "a", "SN-1")
+    host(net, "9902", "b", "SN-2")
+    vlan = _vlan(net, 20, area_id=mine)
+    _vlan(net, 30, area_id=mine)
+    _set(net, device, ports[:1], untagged=vlan)
+    _set(net, own_device, own_ports[:1], untagged=vlan)
+    now = now_utc()
+    text = value([port("1", 30)])
+    items = [VlanItem(key, text, int(now.timestamp()), False) for key in ("9901", "9902")]
+    store_items(net.db, items, now)
+    net.db.commit()
+    sync(net)
+    net.login([*READER, "Netz.Reader", *SOURCES], "rack-a")
+    found = check(net)
+    assert found["can_edit"]
+    rows = {row["device_id"]: row for row in found["deviations"]}
+    assert rows[own_device]["can_edit"] and not rows[device]["can_edit"]
+    foreign = rows[device]
+    path = f"{CHECK}/anschluesse/{foreign['id']}"
+    net.send("post", path, {"action": "uebernehmen", "value": foreign["value"]}, 403)
+    net.send("put", f"{CHECK}/geraete/{device}/quelle", {"choice": "keine"}, 403)
+    net.send("put", f"{CHECK}/geraete/{device}/zuordnung", {"read_port": "1"}, 403)
+    net.send("post", f"{CHECK}/geraete/{device}/uebernehmen", code=403)
+    body = {
+        "ids": [row["id"] for row in rows.values()],
+        "values": [row["value"] for row in rows.values()],
+        "action": "lassen",
+        "reason": "x",
+    }
+    done = net.send("post", f"{CHECK}/bulk/apply", body)
+    assert (done["affected"], done["skipped"]) == (1, 1)
+    # Die Glocke läutet nur bei denen, die den Switch pflegen
+    who = net.user("rack-a")
+    events = {
+        event.key.split("-")[0]: {str(key) for key in event.user_ids or ()}
+        for event in vlan_notifications(net.db, get_settings(), now_utc())
+    }
+    assert set(events) == {str(device)} and who not in events[str(device)]
+
+
+@pytest.mark.db
+def test_without_the_method_nothing_breaks(net: World) -> None:
+    """Fehlt `item.get` in der Rolle, fragt die Werkbank nicht danach"""
+    calls: list[str] = []
+    client = zabbix({"items": [], "werte": []}, calls)
+    account = {"modus": "allow", "methoden": ["host.get"]}
+    net.db.add(ZbxStatus(id=1, version="8.0", checked_at=now_utc(), account=account))
+    net.db.flush()
+    assert run_vlans(net.db, client, now_utc()) == {} and calls == []
+    net.db.get_one(ZbxStatus, 1).account = {**account, "methoden": ["host.get", "item.get"]}
+    net.db.flush()
+    assert run_vlans(net.db, client, now_utc()) == {"switches": 0} and calls == ["item.get"]
+    net.db.rollback()

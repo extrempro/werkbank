@@ -215,7 +215,7 @@ def list_vlans(user: Reader, db: DbDep) -> VlansOut:
     )
 
 
-# --- Aus der Firewall -------------------------------------------------------------------------
+# --- Aus Firewall und Switches ------------------------------------------------------------------
 
 
 class SuggestionOut(BaseModel):
@@ -228,15 +228,38 @@ class SuggestionOut(BaseModel):
     sites: list[int]
 
 
-def _suggestions(db: Session) -> dict[int, SuggestionOut]:
+class Suggestions:
+    """VLANs anderer Systeme, je Nummer einmal, mit dem, was schon eingetragen ist"""
+
+    def __init__(self, db: Session) -> None:
+        self.known: dict[int, list[NetVlan]] = defaultdict(list)
+        for row in db.scalars(select(NetVlan)):
+            self.known[row.number].append(row)
+        self.found: dict[int, SuggestionOut] = {}
+
+    def add(self, number: int, name: str, source: str) -> None:
+        row = self.found.setdefault(
+            number,
+            SuggestionOut(
+                number=number,
+                name=name or f"VLAN {number}",
+                sources=[],
+                everywhere=any(row.site_id is None for row in self.known[number]),
+                sites=[row.site_id for row in self.known[number] if row.site_id is not None],
+            ),
+        )
+        row.sources.append(source)
+
+    def sorted(self) -> dict[int, SuggestionOut]:
+        return dict(sorted(self.found.items()))
+
+
+def _firewall(db: Session) -> dict[int, SuggestionOut]:
     """VLANs der Interfaces aus dem FortiGate-Abruf, auch solche ohne Adresse"""
     from werkbank.modules.monitoring.fortigate.collector import latest_snapshot
     from werkbank.modules.monitoring.fortigate.models import FgDevice
 
-    known: dict[int, list[NetVlan]] = defaultdict(list)
-    for row in db.scalars(select(NetVlan)):
-        known[row.number].append(row)
-    out: dict[int, SuggestionOut] = {}
+    out = Suggestions(db)
     for device in db.scalars(
         select(FgDevice).where(FgDevice.enabled.is_(True)).order_by(FgDevice.position, FgDevice.id)
     ):
@@ -248,25 +271,38 @@ def _suggestions(db: Session) -> dict[int, SuggestionOut]:
                 continue
             name = plain_text(item.get("name"), NAME_MAX)
             alias = plain_text(item.get("alias"), NAME_MAX)
-            found = out.setdefault(
-                number,
-                SuggestionOut(
-                    number=number,
-                    name=alias or name or f"VLAN {number}",
-                    sources=[],
-                    everywhere=any(row.site_id is None for row in known[number]),
-                    sites=[row.site_id for row in known[number] if row.site_id is not None],
-                ),
-            )
-            found.sources.append(f"{device.name}: {alias or name}")
-    return dict(sorted(out.items()))
+            out.add(number, alias or name, f"{device.name}: {alias or name}")
+    return out.sorted()
+
+
+def _switches(db: Session) -> dict[int, SuggestionOut]:
+    """VLANs, die verknüpfte Switches gemeldet haben; das ab Werk nur, wenn es einen Namen hat"""
+    from werkbank.modules.racks.vlan_compare import DEFAULT_VLAN, read_vlans
+
+    out = Suggestions(db)
+    for switch, number, name in read_vlans(db):
+        if number != DEFAULT_VLAN:
+            out.add(number, plain_text(name, NAME_MAX), switch)
+    return out.sorted()
+
+
+def _need_racks(user: CurrentUser) -> None:
+    if not may_read_racks(user):
+        raise HTTPException(status_code=403, detail="Keine Berechtigung.")
 
 
 @router.get("/firewall")
 def firewall_suggestions(user: Reader, db: DbDep) -> list[SuggestionOut]:
     _maintainer(db, user)
     _need_firewall(user)
-    return list(_suggestions(db).values())
+    return list(_firewall(db).values())
+
+
+@router.get("/switches")
+def switch_suggestions(user: Reader, db: DbDep) -> list[SuggestionOut]:
+    _maintainer(db, user)
+    _need_racks(user)
+    return list(_switches(db).values())
 
 
 class FirewallPick(BaseModel):
@@ -278,28 +314,46 @@ class FirewallIn(Placement):
     items: list[FirewallPick] = Field(min_length=1, max_length=LIST_ROWS_MAX)
 
 
+def _apply_picks(
+    request: Request,
+    body: FirewallIn,
+    user: CurrentUser,
+    db: Session,
+    known: dict[int, SuggestionOut],
+    source: Literal["firewall", "switches"],
+) -> dict[str, int]:
+    """Legt die gewählten VLANs an. `lock_nets` hält der Aufrufer."""
+    _check_area(access_of(db, user), body.area_id)
+    _check_placement(db, body)
+    gone = {"firewall": "steht nicht mehr in der Firewall", "switches": "meldet kein Switch mehr"}
+    numbers = Numbers(db, user)
+    for pick in body.items:
+        found = known.get(pick.number)
+        if found is None:
+            raise HTTPException(status_code=409, detail=f"VLAN {pick.number} {gone[source]}.")
+        check_number(db, pick.number, body.site_id)
+        name = plain_text(pick.name, NAME_MAX) or found.name
+        numbers.get(pick.number, body.site_id, body.area_id, body.department_id, name)
+    lines = [f"{row.id}: {vlan_text(row)}" for row in numbers.added]
+    _audit_many(db, user, _ip(request), f"netz_vlan.aus_{source}", OBJECT, {}, lines)
+    db.commit()
+    return {"count": len(lines)}
+
+
 @router.post("/firewall/apply")
 def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) -> dict[str, int]:
     _need_firewall(user)
     _maintainer(db, user)
     lock_nets(db)
-    _check_area(access_of(db, user), body.area_id)
-    known = _suggestions(db)
-    _check_placement(db, body)
-    numbers = Numbers(db, user)
-    for pick in body.items:
-        found = known.get(pick.number)
-        if found is None:
-            raise HTTPException(
-                status_code=409, detail=f"VLAN {pick.number} steht nicht mehr in der Firewall."
-            )
-        check_number(db, pick.number, body.site_id)
-        name = plain_text(pick.name, NAME_MAX) or found.name
-        numbers.get(pick.number, body.site_id, body.area_id, body.department_id, name)
-    lines = [f"{row.id}: {vlan_text(row)}" for row in numbers.added]
-    _audit_many(db, user, _ip(request), "netz_vlan.aus_firewall", OBJECT, {}, lines)
-    db.commit()
-    return {"count": len(lines)}
+    return _apply_picks(request, body, user, db, _firewall(db), "firewall")
+
+
+@router.post("/switches/apply")
+def switches_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) -> dict[str, int]:
+    _need_racks(user)
+    _maintainer(db, user)
+    lock_nets(db)
+    return _apply_picks(request, body, user, db, _switches(db), "switches")
 
 
 # --- Excel ------------------------------------------------------------------------------------

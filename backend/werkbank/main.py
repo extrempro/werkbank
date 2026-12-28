@@ -151,6 +151,8 @@ from werkbank.modules.racks.roles import router as racks_roles_router
 from werkbank.modules.racks.runs import router as racks_runs_router
 from werkbank.modules.racks.search import racks_search
 from werkbank.modules.racks.stacks import router as racks_stacks_router
+from werkbank.modules.racks.vlan_check_api import router as racks_vlan_check_router
+from werkbank.modules.racks.vlan_sync import vlan_tasks
 from werkbank.modules.responsibilities.api import router as responsibilities_router
 from werkbank.modules.responsibilities.search import responsibilities_search
 from werkbank.modules.responsibilities.tickets_api import (
@@ -241,6 +243,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         devices_tasks,
         netbird_tasks,
         fortigate_tasks,
+        vlan_tasks,
         tickets_tasks,
         licensing_tasks,
         account_tasks,
@@ -365,6 +368,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(network_parent_router)
     app.include_router(network_check_router)
     app.include_router(network_admin_router)
+    app.include_router(racks_vlan_check_router)
     app.include_router(racks_router)
     app.include_router(racks_access_points_router)
     app.include_router(racks_catalog_router)

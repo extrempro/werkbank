@@ -4,6 +4,7 @@
 - wartungen (alle 15 Minuten)
 - stammdaten (stündlich): Version, Hosts mit Gruppen, Templates und Inventar, Prüfung des
   Dienstkontos
+- vlans (stündlich): VLANs der Switches, sofern die Rolle `item.get` erlaubt
 - berichte (stündlich geprüft): Ausfallzeiten und Auslöser der abgeschlossenen Tage
 
 Ein ausgefallenes Zabbix blockiert die Werkbank nicht: Fehler landen im Lauf, die Seiten
@@ -41,6 +42,7 @@ from werkbank.modules.monitoring.zabbix.models import (
     ZbxStatus,
 )
 from werkbank.modules.monitoring.zabbix.reports import observe_maintenance, run_reports
+from werkbank.modules.racks.vlan_readings import store_items
 
 logger = logging.getLogger(__name__)
 
@@ -50,23 +52,28 @@ TASK_FAST = "schnell"
 TASK_MAINTENANCE = "wartungen"
 TASK_MASTER = "stammdaten"
 TASK_REPORTS = "berichte"
+TASK_VLANS = "vlans"
 TASK_INTERVALS: dict[str, timedelta] = {
     TASK_FAST: timedelta(minutes=1),
     TASK_MAINTENANCE: timedelta(minutes=15),
     TASK_MASTER: timedelta(hours=1),
     TASK_REPORTS: timedelta(hours=1),
+    # Zabbix fragt die Switches alle sechs Stunden ab; so ist ein neuer Stand bald da
+    TASK_VLANS: timedelta(hours=1),
 }
 TASK_LABELS = {
     TASK_FAST: "Probleme und Zustand",
     TASK_MAINTENANCE: "Wartungen",
     TASK_MASTER: "Hosts, Gruppen und Dienstkonto",
     TASK_REPORTS: "Ausfallzeiten für die Berichte",
+    TASK_VLANS: "VLANs der Switches",
 }
 TASK_METHODS = {
     TASK_FAST: ["problem.get", "trigger.get", "host.get"],
     TASK_MAINTENANCE: ["maintenance.get"],
     TASK_MASTER: ["apiinfo.version", "host.get", "hostgroup.get", "role.get", "token.get"],
     TASK_REPORTS: ["event.get"],
+    TASK_VLANS: ["item.get"],
 }
 KEEP_RUNS_DAYS = 30
 # Kleiner Vorlauf, damit ein Auftrag, der ein paar Sekunden früher startet, nicht ausfällt
@@ -95,7 +102,7 @@ def due_tasks(db: Session, now: datetime, *, force_master: bool = False) -> list
     """Fällige Abfragen: Stammdaten zuerst, damit neue Hosts gleich Gruppen bekommen."""
     runs = last_runs(db)
     due: list[str] = []
-    for task in (TASK_MASTER, TASK_MAINTENANCE, TASK_FAST, TASK_REPORTS):
+    for task in (TASK_MASTER, TASK_MAINTENANCE, TASK_FAST, TASK_VLANS, TASK_REPORTS):
         last = runs.get(task)
         if (
             last is None
@@ -271,11 +278,31 @@ def run_master(db: Session, client: ZabbixClient, now: datetime) -> dict[str, in
     return {"hosts": len(hosts)}
 
 
+def _may_read_items(db: Session) -> bool:
+    """Ohne `item.get` in der Rolle bleibt nur dieses eine aus, ohne Fehler: VLANs einzulesen ist
+    freiwillig. Unbekannt (Prüfung ging nicht): versuchen."""
+    status = db.get(ZbxStatus, 1)
+    account = (status.account or {}) if status is not None else {}
+    if account.get("modus") != "allow":
+        return True
+    methods = [str(method) for method in account.get("methoden") or []]
+    return any(method in ("item.get", "item.*", "*", "*.get") for method in methods)
+
+
+def run_vlans(db: Session, client: ZabbixClient, now: datetime) -> dict[str, int]:
+    """VLANs der Switches aus den Items der Zusatzvorlagen; Verknüpfen und Vergleichen macht
+    `racks/vlan_sync.py`."""
+    if not _may_read_items(db):
+        return {}
+    return {"switches": store_items(db, client.vlan_items(), now)}
+
+
 TASKS: dict[str, Callable[[Session, ZabbixClient, datetime], dict[str, int]]] = {
     TASK_MASTER: run_master,
     TASK_MAINTENANCE: run_maintenances,
     TASK_FAST: run_fast,
     TASK_REPORTS: run_reports,
+    TASK_VLANS: run_vlans,
 }
 
 

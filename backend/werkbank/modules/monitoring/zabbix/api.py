@@ -29,7 +29,7 @@ from werkbank.modules.monitoring.zabbix.areas import (
     readable_hosts,
     scope_for,
 )
-from werkbank.modules.monitoring.zabbix.client import NEEDED_METHODS
+from werkbank.modules.monitoring.zabbix.client import NEEDED_METHODS, OPTIONAL_METHODS
 from werkbank.modules.monitoring.zabbix.collector import (
     TASK_FAST,
     TASK_INTERVALS,
@@ -806,7 +806,7 @@ def connection(user: AdminReader, db: DbDep) -> ConnectionOut:
         checked_at=status.checked_at if status else None,
         role=account.get("rolle") if isinstance(account.get("rolle"), str) else None,
         methods=[str(m) for m in account.get("methoden") or []],
-        needed=list(NEEDED_METHODS),
+        needed=[*NEEDED_METHODS, *OPTIONAL_METHODS],
         findings=[str(f) for f in account.get("hinweise") or []],
         token_expires_at=expires_at,
         token_never_expires=expires == 0,

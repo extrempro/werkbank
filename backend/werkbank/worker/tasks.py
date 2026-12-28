@@ -87,6 +87,12 @@ from werkbank.modules.monitoring.zabbix.collector import (
     ZABBIX_JOB_INTERVAL,
     zabbix_job,
 )
+from werkbank.modules.racks.vlan_sync import (
+    VLAN_SYNC,
+    VLAN_SYNC_INTERVAL,
+    vlan_notifications,
+    vlan_sync_job,
+)
 from werkbank.modules.responsibilities.teams import SYNC_INTERVAL as TEAMS_SYNC_INTERVAL
 from werkbank.modules.responsibilities.teams import SYNC_JOB as TEAMS_SYNC
 from werkbank.modules.responsibilities.teams import sync_job as teams_sync_job
@@ -207,6 +213,7 @@ NOTIFICATION_SOURCES = (
     zabbix_notifications,
     zabbix_area_notifications,
     fortigate_notifications,
+    vlan_notifications,
     netbird_notifications,
     inventory_notifications,
     tickets_notifications,
@@ -226,6 +233,7 @@ from werkbank.modules.licensing import cases_api as _licensing_cases  # noqa: E4
 from werkbank.modules.m365_config import bulk_api as _m365_bulk  # noqa: E402, F401
 from werkbank.modules.m365_config import settings_bulk_api as _m365_settings_bulk  # noqa: E402, F401
 from werkbank.modules.network import api as _network_bulk  # noqa: E402, F401
+from werkbank.modules.racks import vlan_check_api as _racks_vlans_bulk  # noqa: E402, F401
 from werkbank.modules.responsibilities import api as _responsibilities_bulk  # noqa: E402, F401
 from werkbank.modules.tickets import bulk_api as _tickets_bulk  # noqa: E402, F401
 
@@ -239,6 +247,7 @@ REGISTRY: dict[str, JobType] = {
     DNS_CHECK: JobType(handler=dns_check_job, interval=DNS_CHECK_INTERVAL),
     ZABBIX_JOB: JobType(handler=zabbix_job, interval=ZABBIX_JOB_INTERVAL),
     FORTIGATE_JOB: JobType(handler=fortigate_job, interval=FORTIGATE_JOB_INTERVAL),
+    VLAN_SYNC: JobType(handler=vlan_sync_job, interval=VLAN_SYNC_INTERVAL),
     NETBIRD_JOB: JobType(handler=netbird_job, interval=NETBIRD_JOB_INTERVAL),
     NINJA_SYNC: JobType(handler=ninja_sync_job, interval=NINJA_SYNC_INTERVAL),
     PSREF_SYNC: JobType(handler=psref_job, interval=PSREF_SYNC_INTERVAL),
