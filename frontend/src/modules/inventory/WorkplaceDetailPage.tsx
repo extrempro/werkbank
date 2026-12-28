@@ -169,7 +169,8 @@ function DevicesPanel({
       )}
       {!check && others.length === 0 && (
         <p className="asset-note">
-          Hier steht noch kein Gerät. Mit einer Vorlage siehst du, was an den Arbeitsplatz gehört.
+          Dem Arbeitsplatz ist noch kein Gerät zugeordnet. Mit einer Vorlage siehst du, was an den
+          Arbeitsplatz gehört.
         </p>
       )}
     </section>

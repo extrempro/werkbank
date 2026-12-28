@@ -895,7 +895,11 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
           status={{
             label: "Filter",
             value: filter,
-            onChange: setFilter,
+            // Die Zahl am Filter gilt ohne den Grund aus „Zu klären“
+            onChange: (next) => {
+              setFilter(next);
+              setReason("");
+            },
             options: WORKPLACE_FILTERS.map((entry) => ({
               value: entry.id,
               label: entry.label,
@@ -909,7 +913,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
           {!failed && !list && <p role="status">Wird geladen …</p>}
           {list && list.length === 0 && <EmptyList noun="Arbeitsplätze" onReset={resetFilters} />}
         </div>
-        <ReasonNote groups={todoGroups} reason={reason} onClear={() => setReason("")} />
+        {last && <ReasonNote groups={todoGroups} reason={reason} onClear={() => setReason("")} />}
         {list && list.length > 0 && (
           <div className="list-head asset-list-head">
             <p className="small" role="status">

@@ -1,6 +1,9 @@
 """Arbeitsplätze: was dort steht, was laut Vorlage fehlt, Zahlen und Filter der Liste."""
 
+import io
+import zipfile
 from collections.abc import Iterator
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -11,8 +14,9 @@ from tests.inventory_rooms import room_for_tests
 from tests.test_inventory_staff import BASE, HEADERS, kind_id
 from tests.test_inventory_staff import db as staff_db  # noqa: F401
 from tests.test_m365_api import client_for
+from werkbank.core.sessions import now_utc
 from werkbank.db import get_engine
-from werkbank.modules.inventory.models import InventoryPosition
+from werkbank.modules.inventory.models import InventoryPosition, InventoryWarranty
 
 
 @pytest.fixture
@@ -121,3 +125,61 @@ def test_list_reads_stock_in_few_queries(db: Session) -> None:
     for _ in range(5):
         post(editor, "workplaces", room_id=room, kit_id=kit)
     assert queries() == few
+
+
+@pytest.mark.db
+def test_devices_fill_the_kit_where_they_help_most(db: Session) -> None:
+    editor = client_for(["Bestand.Editor"], "platz-verteilung")
+    notebook, monitor = kind_id(editor, "Notebook"), kind_id(editor, "Monitor")
+    kit = editor.post(
+        f"{BASE}/kits",
+        json={
+            "name": "Überlappend",
+            "rows": [
+                {"label": "Anzeige", "count": 1, "kind_ids": [notebook, monitor]},
+                {"label": "Notebook", "count": 1, "kind_ids": [notebook]},
+            ],
+        },
+        headers=HEADERS,
+    ).json()["kits"][0]["id"]
+    place = post(editor, "workplaces", room_id=room_for_tests(db), kit_id=kit)["id"]
+    first = post(editor, "hardware", kind_id=notebook, name="Notebook", workplace_id=place)["id"]
+    path = f"{BASE}/workplaces/{place}"
+    # Nur ein Notebook: Eine der beiden Zeilen bleibt offen
+    assert editor.get(path).json()["missing"] == 1
+    second = post(editor, "hardware", kind_id=monitor, name="Monitor", workplace_id=place)["id"]
+    body = editor.get(path).json()
+    assert body["missing"] == 0 and body["equipment"]["others"] == []
+    assert [[d["id"] for d in row["devices"]] for row in body["equipment"]["rows"]] == [
+        [second],
+        [first],
+    ]
+
+
+@pytest.mark.db
+def test_device_details_and_choice_by_kind(db: Session) -> None:
+    editor = client_for(["Bestand.Editor"], "platz-geraete")
+    monitor, notebook = kind_id(editor, "Monitor"), kind_id(editor, "Notebook")
+    position = post(editor, "positions", name="Einkauf")["id"]
+    seat(db, position, "Ina Beispiel")
+    place = post(editor, "workplaces", room_id=room_for_tests(db), position_ids=[position])["id"]
+    screen = post(editor, "hardware", kind_id=monitor, name="Monitor A", workplace_id=place)["id"]
+    ends = now_utc().date() + timedelta(days=10)
+    db.add(InventoryWarranty(hardware_id=screen, status="ok", ends_on=ends, checked_at=now_utc()))
+    db.commit()
+    (device,) = editor.get(f"{BASE}/workplaces/{place}").json()["hardware_list"]
+    # Wie in der Hardware-Liste
+    assert device["use"] == "zugeordnet" and device["people"][0]["name"] == "Ina Beispiel"
+    assert device["warranty_end"] == ends.isoformat()
+
+    free = post(editor, "hardware", kind_id=monitor, name="Monitor B")["id"]
+    post(editor, "hardware", kind_id=notebook, name="Notebook B")
+    for art, expected in (("Monitor", [free]), ("Gibt es\x00nicht", [])):
+        choice = editor.get(
+            f"{BASE}/lookup", params={"kind": "hardware", "free": "true", "art": art}
+        ).json()
+        assert [entry["id"] for entry in choice["items"]] == expected
+
+    exported = editor.post(f"{BASE}/workplaces/export", json={}, headers=HEADERS)
+    text = zipfile.ZipFile(io.BytesIO(exported.content)).read("xl/worksheets/sheet1.xml").decode()
+    assert "Hier sitzt" in text and "Ina Beispiel" in text and "Geräte" in text

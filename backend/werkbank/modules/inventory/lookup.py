@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select
 
 from werkbank.core.deps import DbDep
@@ -35,6 +35,7 @@ LOOKUP_MAX = 20
 COMPUTER_KINDS = ("Notebook", "PC")
 
 LookupKind = Literal["position", "workplace", "room", "hardware"]
+KindName = Annotated[str, StringConstraints(max_length=80)]
 
 
 class LookupItem(BaseModel):
@@ -103,11 +104,13 @@ def lookup(
     q: Annotated[str, Query(max_length=100)] = "",
     computers: bool = False,
     free: bool = False,
+    art: Annotated[list[KindName] | None, Query(max_length=50)] = None,
     limit: Annotated[int, Query(ge=1, le=LOOKUP_MAX)] = LOOKUP_MAX,
 ) -> LookupOut:
     """Treffer für ein Auswahlfeld; ohne Suchbegriff die ersten Einträge.
 
     ``free``: nur Geräte, die man jetzt jemandem geben kann (nicht verliehen, reserviert, im Rack).
+    ``art``: nur Geräte dieser Arten, z. B. für eine Zeile der Ausstattungsvorlage.
     """
     words = fold(q).split()
     if kind == "position":
@@ -212,7 +215,7 @@ def lookup(
             (row.name, row.hostname, row.serial, row.inventory_no or "", kind_name),
         )
 
-    devices = [(row, name) for row, name in db.execute(query)]
+    devices = [(row, name) for row, name in db.execute(query) if not art or name in art]
     if free:
         found = usages(db, [row for row, _name in devices])
         devices = [(row, name) for row, name in devices if found[row.id].use == "frei"]

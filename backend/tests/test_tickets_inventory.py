@@ -202,6 +202,9 @@ def test_tickets_at_workplace_open_first(db: Session, areas: dict[str, int]) -> 
     # Fremde Bereiche: nur die Anzahl, kein Betreff und kein Stand
     hans = client_for("Hans Haus", READER)
     assert hans.get(path).json() == {"items": [], "hidden": 2, "open": 0, "total": 0}
+    # Ganz ohne Bereich in den Tickets auch die Anzahl nicht
+    outside = client_for("Olga Ohne", READER)
+    assert outside.get(path).json() == {"items": [], "hidden": 0, "open": 0, "total": 0}
     assert reader.get(f"{BASE}/by-workplace/{empty.id}").json()["items"] == []
     assert reader.get(f"{BASE}/by-workplace/999999").status_code == 404
     assert position_id

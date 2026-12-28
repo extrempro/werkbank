@@ -115,11 +115,41 @@ def _kit_rows(db: Session, kit_ids: set[int]) -> dict[int, list[_KitRow]]:
     return found
 
 
+def _match(rows: list[_KitRow], pool: list[InventoryHardware]) -> list[list[InventoryHardware]]:
+    """Verteilt die Geräte so auf die Zeilen, dass möglichst wenig fehlt.
+
+    Die Zeilen kommen der Reihe nach dran. Passt für eine nur ein Gerät, das schon in einer
+    anderen steht, rückt dort ein anderes nach (Zeile „Rechner“ nimmt Notebook oder PC, Zeile
+    „Notebook“ nur das Notebook).
+    """
+    row_of: dict[int, int] = {}
+
+    def place(index: int, seen: set[int]) -> bool:
+        fitting = [device for device in pool if device.kind_id in rows[index].kinds]
+        # Freie zuerst, sonst eines umsetzen
+        for device in sorted(fitting, key=lambda entry: entry.id in row_of):
+            if device.id in seen:
+                continue
+            seen.add(device.id)
+            if device.id not in row_of or place(row_of[device.id], seen):
+                row_of[device.id] = index
+                return True
+        return False
+
+    for index, row in enumerate(rows):
+        for _ in range(row.count):
+            if not place(index, set()):
+                break
+    return [
+        [device for device in pool if row_of.get(device.id) == index] for index in range(len(rows))
+    ]
+
+
 def stock_of(db: Session, workplaces: list[InventoryWorkplace]) -> dict[int, Stock]:
     """Geräte und Vorlage je Arbeitsplatz.
 
     Für die Vorlage zählen Geräte am Arbeitsplatz und an den Stellen, die ihn nutzen. Jedes
-    Gerät zählt an einem Arbeitsplatz nur einmal; die Zeilen werden in ihrer Reihenfolge bedient.
+    Gerät zählt an einem Arbeitsplatz nur einmal und dort, wo es am meisten hilft (`_match`).
     """
     if not workplaces:
         return {}
@@ -177,14 +207,8 @@ def stock_of(db: Session, workplaces: list[InventoryWorkplace]) -> dict[int, Sto
             ],
             key=lambda device: device.id,
         )
-        used: set[int] = set()
-        for kit_row in kit_rows.get(row.kit_id, []):
-            matched = [
-                device
-                for device in pool
-                if device.id not in used and device.kind_id in kit_row.kinds
-            ][: kit_row.count]
-            used.update(device.id for device in matched)
+        rows = kit_rows.get(row.kit_id, [])
+        for kit_row, matched in zip(rows, _match(rows, pool), strict=True):
             stock.slots.append(
                 Slot(
                     label=kit_row.label,

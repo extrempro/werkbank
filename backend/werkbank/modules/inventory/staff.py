@@ -45,8 +45,10 @@ from werkbank.modules.inventory.api import (
     place_label,
     position_label,
     single_line,
+    warranties,
     workplace_label,
 )
+from werkbank.modules.inventory.hardware_usage import usages
 from werkbank.modules.inventory.models import (
     InventoryCase,
     InventoryDepartment,
@@ -665,9 +667,19 @@ def _hardware_of(db: Session, **where: int) -> list[HardwareSummary]:
         )
         .order_by(func.lower(InventoryHardware.name), InventoryHardware.id)
     ).all()
+    return _device_summaries(db, list(rows))
+
+
+def _device_summaries(db: Session, rows: list[InventoryHardware]) -> list[HardwareSummary]:
+    """Geräte wie in der Hardware-Liste: mit Zuordnung, Garantie und Verwendung."""
+    if not rows:
+        return []
     kinds, models = _names(db)
-    places = _places(db)
-    return [_summary(row, kinds, models, places) for row in rows]
+    places, known, guarantees = _places(db), holders(db), warranties(db)
+    use = usages(db, rows)
+    return [
+        _summary(row, kinds, models, places, known, guarantees, use.get(row.id)) for row in rows
+    ]
 
 
 def _sites_text(names: set[str]) -> str:
@@ -831,12 +843,12 @@ def equipment(db: Session, workplace: InventoryWorkplace, stock: Stock) -> Equip
     """Vorlage des Arbeitsplatzes mit den Geräten, die sie erfüllen."""
     if stock.kit is None:
         return None
-    kinds, models = _names(db)
-    places = _places(db)
-    known = holders(db)
+    # In einem Zug gelesen, nicht je Zeile der Vorlage
+    needed = [*(device for slot in stock.slots for device in slot.devices), *stock.others]
+    summaries = {entry.id: entry for entry in _device_summaries(db, needed)}
 
     def out(devices: list[InventoryHardware]) -> list[HardwareSummary]:
-        return [_summary(device, kinds, models, places, known) for device in devices]
+        return [summaries[device.id] for device in devices]
 
     return Equipment(
         kit=stock.kit,

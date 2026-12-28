@@ -724,7 +724,9 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
-  await expect(page.getByText(/Hier steht noch kein Gerät/)).toBeVisible();
+  await expect(
+    page.getByText(/Dem Arbeitsplatz ist noch kein Gerät zugeordnet/),
+  ).toBeVisible();
 
   // Ein freier Monitor lässt sich direkt zuordnen; er steht bei der Stelle unter „Über Arbeitsplätze“
   const master = await (
@@ -797,7 +799,7 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
   await expect(
     page.getByText("Pool-Arbeitsplatz", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Desk-Sharing", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Pool .*, Desk-Sharing$/)).toBeVisible();
   // Der Pool nennt die Stellen seiner Abteilung
   const users = page.getByRole("region", { name: /Wer ihn nutzen kann \(1\)/ });
   await expect(

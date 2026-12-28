@@ -2190,7 +2190,7 @@ export interface LookupResult {
 export function lookup(
   kind: LookupKind,
   query: string,
-  options: { computers?: boolean; free?: boolean } = {},
+  options: { computers?: boolean; free?: boolean; arts?: readonly string[] } = {},
 ): Promise<LookupResult> {
   const params = new URLSearchParams({ kind });
   if (query.trim()) {
@@ -2201,6 +2201,9 @@ export function lookup(
   }
   if (options.free) {
     params.set("free", "true");
+  }
+  for (const art of options.arts ?? []) {
+    params.append("art", art);
   }
   return getJson(`${BASE}/lookup?${params.toString()}`);
 }

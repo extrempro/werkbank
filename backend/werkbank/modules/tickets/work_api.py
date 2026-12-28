@@ -222,7 +222,8 @@ def _ticket_refs(
         for position in positions
         if (upn := position.person_upn.strip().lower())
     }
-    if not people:
+    # Ohne einen eigenen Bereich in den Tickets nennt der Server auch keine Anzahl
+    if not people or not access.visible_areas:
         return TicketRefsOut(items=[], hidden=0)
     mail = func.lower(Ticket.reporter_mail)
     is_open = Ticket.status.in_(OPEN_STATUSES)

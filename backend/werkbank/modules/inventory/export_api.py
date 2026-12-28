@@ -199,6 +199,8 @@ def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Resp
             "Standort",
             "Ort",
             "Stellen",
+            "Hier sitzt",
+            "Geräte",
             "Vorlage",
             "Ausstattung",
             "Angelegt",
@@ -225,6 +227,11 @@ def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Resp
                 entry.site,
                 entry.place,
                 ", ".join(f"{brief.number} {brief.name}".strip() for brief in entry.positions),
+                ", ".join(brief.person_name for brief in entry.positions if brief.person_name),
+                ", ".join(
+                    part.kind if part.count == 1 else f"{part.count} x {part.kind}"
+                    for part in entry.kinds
+                ),
                 entry.kit,
                 equipment,
                 _local(entry.created_at),

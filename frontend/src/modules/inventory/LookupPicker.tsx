@@ -16,6 +16,8 @@ interface LookupPickerProps {
   computers?: boolean;
   /** nur Geräte, die man jetzt jemandem geben kann */
   free?: boolean;
+  /** nur Geräte dieser Arten */
+  arts?: readonly string[];
   /** Pflichtfeld: Hinweis am Label */
   required?: boolean;
   /** Treffer, die nicht angeboten werden (z. B. schon gewählte Stellen) */
@@ -27,6 +29,8 @@ interface LookupPickerProps {
   /** Kennung des Eingabefelds, z. B. für die Links der Fehlerübersicht */
   id?: string;
 }
+
+const NO_ARTS: readonly string[] = [];
 
 /**
  * Auswahl mit Suche im IT-Bestand: Der Server sucht nach Nummer, Name, Person, Raum, Hostname
@@ -42,6 +46,7 @@ export function LookupPicker({
   placeholder,
   computers = false,
   free = false,
+  arts = NO_ARTS,
   required = false,
   exclude = [],
   error = null,
@@ -50,8 +55,8 @@ export function LookupPicker({
 }: LookupPickerProps) {
   const find = useCallback(
     (query: string): Promise<LookupResult> =>
-      search ? search(query) : lookup(kind, query, { computers, free }),
-    [search, kind, computers, free],
+      search ? search(query) : lookup(kind, query, { computers, free, arts }),
+    [search, kind, computers, free, arts],
   );
   return (
     <ComboField<LookupItem>

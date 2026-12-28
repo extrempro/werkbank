@@ -84,12 +84,13 @@ export function AssignDeviceDialog({
       <LookupPicker
         kind="hardware"
         free
+        arts={wish?.kinds}
         label="Freies Gerät"
         required
         placeholder="Art, Modell, Inventar- oder Seriennummer …"
         hint={
           wish
-            ? `Zur Vorlage passt: ${wish.kinds.join(", ")}.`
+            ? `Freie Geräte, die zur Vorlage passen: ${wish.kinds.join(", ")}.`
             : "Angeboten werden Geräte, die niemandem zugeordnet, nicht verliehen und nicht reserviert sind."
         }
         error={tried && !device ? "Wähle ein Gerät." : null}
@@ -105,6 +106,11 @@ export function AssignDeviceDialog({
           hint="Was die Person bei einem Umzug mitnimmt, gehört zur Stelle. Was am Tisch bleibt, gehört zum Arbeitsplatz."
         />
       )}
+      <p className="small">
+        {targets[Number(index)]?.workplaceId
+          ? "Als Standort gilt danach der Raum des Arbeitsplatzes."
+          : "Als Standort gilt danach der Arbeitsplatz der Stelle."}
+      </p>
     </FormDialog>
   );
 }
