@@ -26,6 +26,20 @@ interface Listed {
   subnets: { id: number; cidr: string }[];
 }
 
+interface ListedVlans {
+  vlans: { id: number; number: number; area: { name: string } | null }[];
+}
+
+/** VLANs mit diesen Nummern entfernen; ihre Netze bleiben ohne VLAN. */
+async function cleanVlans(page: Page, numbers: number[]) {
+  const { vlans } = (await (
+    await page.request.get("/api/netz/vlans")
+  ).json()) as ListedVlans;
+  for (const old of vlans.filter((entry) => numbers.includes(entry.number))) {
+    await page.request.delete(`/api/netz/vlans/${old.id}`, { headers });
+  }
+}
+
 /** Reste eines früheren Laufs entfernen (Netze dieses Profils, danach der Bereich). */
 async function cleanUp(page: Page, prefix: string, area: string) {
   const nets = (await (
@@ -35,6 +49,15 @@ async function cleanUp(page: Page, prefix: string, area: string) {
     entry.cidr.startsWith(prefix),
   )) {
     await page.request.delete(`/api/netz/netze/${net.id}`, { headers });
+  }
+  // VLANs, die mit einer Liste entstanden sind: Mit ihnen lässt sich der Bereich nicht löschen
+  const { vlans } = (await (
+    await page.request.get("/api/netz/vlans")
+  ).json()) as ListedVlans;
+  for (const vlan of vlans.filter(
+    (entry) => area && entry.area?.name === area,
+  )) {
+    await page.request.delete(`/api/netz/vlans/${vlan.id}`, { headers });
   }
   const areas = (await (
     await page.request.get("/api/netz/bereiche")
@@ -53,6 +76,8 @@ test("IP-Adressen: Netz anlegen, Adresse vergeben, finden und freigeben", async 
   const cidr = `${prefix}0.0/28`;
   await loginAs(page, MANAGE, "Nele Netz");
   await cleanUp(page, prefix, "");
+  const number = 1000 + second(testInfo);
+  await cleanVlans(page, [number]);
 
   await page.goto("/");
   await openPage(page, "IT-Bestand", "IP-Adressen");
@@ -61,7 +86,15 @@ test("IP-Adressen: Netz anlegen, Adresse vergeben, finden und freigeben", async 
   const form = page.getByRole("dialog", { name: "Netz anlegen" });
   await form.getByLabel(/^Netz/).fill(cidr);
   await form.getByLabel(/^Name/).fill("Clients Etage 1");
-  await form.getByLabel(/^VLAN/).fill("20");
+  // Das VLAN gibt es noch nicht: gleich hier anlegen, es ist danach gewählt
+  await form.getByRole("button", { name: "Neues VLAN anlegen" }).click();
+  const vlanForm = page.getByRole("dialog", { name: "VLAN anlegen" });
+  await vlanForm.getByLabel(/^Nummer/).fill(String(number));
+  await expect(vlanForm.getByLabel(/^Name/)).toHaveValue("Clients Etage 1");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await vlanForm.getByRole("button", { name: "VLAN anlegen" }).click();
+  await expect(vlanForm).toBeHidden();
   await form.getByLabel(/^DHCP-Bereich von/).fill(`${prefix}0.10`);
   await form.getByLabel(/^bis/).fill(`${prefix}0.14`);
   await expectNoA11yViolations(page);
@@ -71,6 +104,9 @@ test("IP-Adressen: Netz anlegen, Adresse vergeben, finden und freigeben", async 
   // Das neue Netz ist offen; die erste freie Adresse ist vorgeschlagen
   await expect(
     page.getByRole("heading", { level: 1, name: cidr }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: `${number} Clients Etage 1` }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
   await page.getByRole("button", { name: "Adresse vergeben" }).click();
@@ -118,6 +154,103 @@ test("IP-Adressen: Netz anlegen, Adresse vergeben, finden und freigeben", async 
     .click();
   await expect(page.getByText(`${prefix}0.2 ist freigegeben.`)).toBeVisible();
   await cleanUp(page, prefix, "");
+  await cleanVlans(page, [number]);
+});
+
+test("VLANs: anlegen, am Netz wählen, mehrere ändern und löschen", async ({
+  page,
+}, testInfo) => {
+  const prefix = `10.${second(testInfo) + 20}.`;
+  const first = 2000 + second(testInfo) * 2;
+  const numbers = [first, first + 1];
+  await loginAs(page, MANAGE, "Vera Vlan");
+  await cleanUp(page, prefix, "");
+  await cleanVlans(page, numbers);
+
+  await page.goto("/");
+  await openPage(page, "IT-Bestand", "VLANs");
+  await expect(page).toHaveURL(/\/bestand\/netz\/vlans$/);
+  await page.getByRole("button", { name: "VLAN anlegen" }).click();
+  const form = page.getByRole("dialog", { name: "VLAN anlegen" });
+  await form.getByLabel(/^Nummer/).fill(String(first));
+  await form.getByLabel(/^Name/).fill("Telefone");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await form
+    .getByRole("button", { name: "Anlegen und nächstes eintragen" })
+    .click();
+  await expect(form.getByText(`${first} Telefone ist angelegt.`)).toBeVisible();
+  // Dieselbe Nummer gibt es überall schon: Der Server sagt, wo
+  await form.getByLabel(/^Nummer/).fill(String(first));
+  await form.getByLabel(/^Name/).fill("Drucker");
+  await form.getByRole("button", { name: "VLAN anlegen", exact: true }).click();
+  await expect(form.getByRole("alert")).toContainText(
+    `Die Nummer ${first} gibt es schon: Telefone, überall.`,
+  );
+  await form.getByLabel(/^Nummer/).fill(String(first + 1));
+  await form.getByRole("button", { name: "VLAN anlegen", exact: true }).click();
+
+  // Ein VLAN ohne Netz ist erlaubt
+  await expect(
+    page.getByRole("heading", { level: 1, name: `${first + 1} Drucker` }),
+  ).toBeVisible();
+  await expect(page.getByText(/^Kein Netz\./)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // An einem Netz steht es mit Nummer und Namen, und von dort führt es zurück
+  const { vlans } = (await (
+    await page.request.get("/api/netz/vlans")
+  ).json()) as ListedVlans;
+  const phones = vlans.find((entry) => entry.number === first)!;
+  const net = await page.request.post("/api/netz/netze", {
+    headers,
+    data: { cidr: `${prefix}0.0/24`, name: "Telefone", vlan_id: phones.id },
+  });
+  expect(net.ok()).toBe(true);
+  await page.goto("/bestand/netz/netze");
+  await page.getByLabel("Suchen").fill(`vlan ${first}`);
+  await expect(page.getByRole("region", { name: "Netze" })).toContainText(
+    `${first} Telefone`,
+  );
+
+  await page.goto("/bestand/netz/vlans");
+  await page.getByLabel("Suchen").fill(`${first}`);
+  await page.getByRole("link", { name: `${first} Telefone` }).click();
+  await expect(
+    page.getByRole("link", { name: `${prefix}0.0/24` }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "VLAN bearbeiten" }).click();
+  const edit = page.getByRole("dialog", { name: `VLAN ${first} bearbeiten` });
+  await edit.getByLabel(/^Notiz/).fill("Nur für Telefone");
+  await edit.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.getByText("Das VLAN ist gespeichert.")).toBeVisible();
+  await expect(page.getByText("Nur für Telefone")).toBeVisible();
+
+  // Liste: eins suchen, wählen und löschen; das Netz bleibt ohne VLAN
+  await page.goto("/bestand/netz/vlans");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByLabel("Suchen").fill(`${first}`);
+  await page
+    .getByRole("checkbox", { name: `${first} Telefone, überall, auswählen` })
+    .check();
+  await page
+    .getByRole("region", { name: /Auswahl/ })
+    .getByRole("button", { name: "Löschen" })
+    .click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Die Netze bleiben.");
+  await expectNoA11yViolations(page);
+  await confirm.getByRole("button", { name: /löschen/ }).click();
+  await expect(page.getByText(/1 VLAN.* gelöscht/)).toBeVisible();
+  await page.goto("/bestand/netz/netze");
+  await page.getByLabel("Suchen").fill(`${prefix}0.0/24`);
+  await expect(
+    page.getByRole("link", { name: `${prefix}0.0/24` }),
+  ).toBeVisible();
+  await cleanUp(page, prefix, "");
+  await cleanVlans(page, numbers);
 });
 
 test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegbar", async ({

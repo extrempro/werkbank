@@ -54,12 +54,15 @@ export function accessPointHits(places: AccessPoint[], query: string): FloorHit[
  */
 export function useFloorPoints({
   floor,
+  allowed,
   shown,
   stock,
   wires,
   onMessage,
 }: {
   floor: Floor | null;
+  /** Mit „Standorte“ allein sind Access Points nicht zu sehen */
+  allowed: boolean;
   /** „Access Points zeigen“ */
   shown: boolean;
   stock: boolean;
@@ -79,6 +82,9 @@ export function useFloorPoints({
   const wanted = Number(useSearchParam("ap")) || null;
 
   useEffect(() => {
+    if (!allowed) {
+      return;
+    }
     let active = true;
     fetchAccessPoints().then(
       (found) => {
@@ -92,7 +98,7 @@ export function useFloorPoints({
     return () => {
       active = false;
     };
-  }, [round]);
+  }, [allowed, round]);
 
   const points = data && floor ? data.places.filter((entry) => entry.floor_id === floor.id) : [];
   const selected = points.find((entry) => entry.id === wanted) ?? null;

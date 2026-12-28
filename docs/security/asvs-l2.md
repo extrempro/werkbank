@@ -751,7 +751,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
-## Nachprüfung vom 28.12.2026 (0.389.0: Farbe der Rollen und Stacks in der Geräteliste)
+## Nachprüfung vom 28.12.2026 (0.388.0: Farbe der Rollen und Stacks in der Geräteliste)
 
 Neu: Feld `color` je Rolle für Rack-Geräte, nur Werte aus der festen Palette (`core/palette.py`); `PUT` für Rollen steht dem Bereich bei selbst angelegten Rollen offen, aber nur für die Farbe. Kein neuer Endpunkt, keine neuen Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0193_rack_rollen_farbe.py` und Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Anwendung.
 
@@ -764,8 +764,44 @@ Neu: Feld `color` je Rolle für Rack-Geräte, nur Werte aus der festen Palette (
 | P540 | Speichern ohne Änderung schrieb einen leeren Eintrag ins Audit-Log (V16.2). | Hinweis | ✅ vor dem Merge behoben; `test_color` |
 | P541 | „Angezeigte wählen“ nimmt auch Geräte in zugeklappten Stacks. | Hinweis | Bewusst so: Der Kopf zeigt Zahl und Haken, das Handbuch nennt es |
 | P542 | Ein Wert in der Adresse zeigte in Listen ohne Stacks „Filter aufheben“. | Hinweis | ✅ vor dem Merge behoben |
+| P543 | Die Migration verwies noch auf einen vorläufigen Vorgänger; mit anderen Änderungen zusammen gäbe es zwei Enden. | mittel | ✅ vor dem Merge behoben: folgt auf 0192 |
 
 **Ohne Fund geprüft:** Rechte je Rolle und Bereich beim Umbenennen, Färben und Löschen; falsche Werte für die Farbe; HTML in Namen; Anfragen von fremder Herkunft; gleichzeitige Änderungen; Migration vor und zurück. **Nur mit eigenen Tests geprüft:** Rolle beim Speichern eines Geräts neu anlegen. Die Korrekturen sind mit eigenen Tests geprüft, nicht noch einmal vom unabhängigen Prüfer.
+
+## Nachprüfung vom 28.12.2026 (0.387.0: VLANs als eigene Liste)
+
+Neu: VLANs als Einträge (`net_vlans`, `/api/netz/vlans`), Auswahl am Netz, Übernahme aus Firewall und NetBox, Liste in Import und Export. Lesen darf, wer Netze lesen darf; ändern nur, wer den Bereich des VLANs pflegt. Keine neuen Rollen; der NetBox-Token braucht zusätzlich „view“ für VLANs und VLAN-Gruppen. Personenbezogen ist nur, wer zuletzt geändert hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0192_vlans.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Geprüft gegen eine Testinstanz mit nachgebauter NetBox, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E28 | Eine vor dem Update geöffnete Seite schickte noch die Nummer; das Speichern hätte das VLAN unbemerkt vom Netz genommen (V2.2). | mittel | ✅ vor dem Merge behoben: abgelehnt mit der Bitte, neu zu laden |
+| P529 | Unabhängiger Prüfer: Gab es den Standort aus NetBox hier nicht, hing ein Netz danach ohne Hinweis am VLAN eines anderen Standorts (V2.2). | mittel | ✅ vor dem Merge behoben: Das VLAN bleibt leer, die Vorschau nennt die Zahl; `test_clashing_vlans_do_not_stop_the_rest` |
+| P530 | Der Grund zu E28 kam in der Oberfläche nicht an. | niedrig | ✅ vor dem Merge behoben: 409 mit Text; `test_network_subnets.py` |
+| P531 | Eine vor dem Update geöffnete Netzliste zeigte nach dem Neuladen der Daten nichts mehr an. | niedrig | ✅ vor dem Merge behoben: Die Schnittstelle liefert die Nummer weiter |
+| P532 | War in der Maske „Netz“ das Fenster für ein neues VLAN offen, fragte die Werkbank beim Verlassen der Seite nicht nach. | niedrig | ✅ vor dem Merge behoben; Test in `SubnetPages.test.tsx` |
+| P533 | Import: Ein abgewähltes VLAN entstand über sein Netz trotzdem, ohne Namen (V2.2). | niedrig | ✅ vor dem Merge behoben: Das Netz hängt an der Zeile des VLANs; `test_nets_need_their_vlan` |
+| P534 | Ein VLAN und seine Netze lassen sich nicht in einer Datei an einen anderen Standort setzen. | niedrig | Bewusst so: Die Meldung nennt den Weg über „überall“ |
+| P535 | Ungenaue Texte bei fehlendem Recht, beim Löschen einer Abteilung und in der Vorschau. | Hinweis | ✅ vor dem Merge behoben |
+
+**Bewusst so:** Wer ein VLAN pflegt, ändert mit dessen Namen auch, was an Netzen anderer Bereiche steht; am Netz selbst ändert sich nichts, darum steht es dort nicht im Verlauf, aber im Audit-Log. Sehr große Übernahmen brauchen bis zu 45 Sekunden, danach bricht die Werkbank ab, ohne etwas zu ändern.
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich, gleichzeitiges Anlegen und Löschen, Regel „eine Nummer je Standort“ auf allen Wegen, Formeln und Steuerzeichen, Suche, Mehrfachbearbeitung im Hintergrund, Migration vor und zurück mit vorhandenen Nummern. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox und echte Firewall.
+
+## Nachprüfung vom 28.12.2026 (0.386.0: Eigenes Recht „Standorte“)
+
+Neu: Rollen `Standorte.Reader` und `Standorte.Admin` als eigener Bereich mit „Lesen“ und „Verwalten“. Alle schreibenden Endpunkte für Städte bis Räume verlangen jetzt `Standorte.Admin` statt `Bestand.Editor`; ohne „IT-Bestand“ fehlen Arbeitsplätze, Personen und Geräte in jeder Antwort (`sees_stock`). Migration 0191 gibt das Recht genau den bisherigen Bearbeitern. Berührte sicherheitskritische Pfade: `core/permissions.py`, `core/roles.py`, `modules/inventory/locations.py`, `backend/migrations/versions/0191_recht_standorte.py`, dazu die Versionsangaben. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P524 | Zu große Nummern im Inhalt einer Anfrage (Stadt, Standort, Abschnitt) führten zu 500, ohne Datenabfluss (V2.2.1; schon vorher so). | niedrig | ✅ vor dem Merge behoben: 422; `test_locations_rooms_and_plan` |
+| P525 | Gleiche Namen gleichzeitig oder mit „ß“ führten zu 500 statt 409; Dubletten entstanden nicht (V15.4; schon vorher so). | niedrig | ✅ vor dem Merge behoben; `test_same_name_at_the_same_time` |
+| P526 | Ablehnungen sagen auch ohne Recht auf Bestand oder Racks, dass etwas im Raum, auf der Etage oder am Standort eingetragen ist (V8.2.3). | Info | akzeptiert: nur der Grund, keine Namen und Zahlen; sonst wüsste niemand, warum es nicht geht |
+| P527 | Als Technikraum gekennzeichnete Räume zeigen Namen und Nutzung allen mit „Standorte“ oder „Racks & Kabel“ (V8.1; Verhalten schon vorher so). | Info | ✅ Hinweis am Feld „Art des Raums“ |
+| P528 | Die Migration schreibt nicht ins Audit-Log (V16.3). | Info | akzeptiert, wie bei früheren Rechte-Migrationen; Abweichungen tragen den Grund „Vom IT-Bestand übernommen“ |
+
+**Bewusst so:** Wer sich seit der Umstellung auf eigene Rechte (0.121.0) noch nie angemeldet hat, bekommt aus der alten App-Rolle `Bestand.Editor` nur „IT-Bestand: Bearbeiten“; „Standorte“ vergibt dann die Verwaltung.
+
+**Ohne Fund geprüft:** alle Routen mit sechs Rollensätzen und Kopplung mit den übrigen Rechten, Antworten nach dem Speichern, Suche, fremder Origin, Eingabegrenzen, Skripte in Namen, Grundriss-Uploads samt Entzug des Rechts währenddessen, Rechteverwaltung, Migration auf und ab in 77 Kombinationen aus Profilen und Abweichungen. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte Anmeldung über Entra, Betrieb hinter dem Proxy, Migration auf echten Daten, Löschen eines Standorts mit Netz durch den Prüfer (eigener Test vorhanden), Service Worker.
 
 ## Nachprüfung vom 28.12.2026 (0.385.1: fehlende IP-Adressen aus NetBox)
 

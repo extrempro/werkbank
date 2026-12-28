@@ -435,7 +435,7 @@ export function ImportPanel({
                 ? `Bei ${missing === 1 ? "1 Eintrag" : `${missing} Einträgen`} fehlt der Bereich. Wähl ihn hier.`
                 : null
             }
-            hint="Gilt für alle Netze, Racks und Geräte, die noch keinen Bereich haben und bei denen in der Datei keiner steht. Wer schon einen hat, behält ihn."
+            hint="Gilt für alle Netze, VLANs, Racks und Geräte, die noch keinen Bereich haben und bei denen in der Datei keiner steht. Wer schon einen hat, behält ihn."
             options={data.own_areas.map((entry) => ({ id: entry.id, label: entry.name }))}
             value={area}
             onChange={(value) => {

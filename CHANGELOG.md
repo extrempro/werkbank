@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.389.0] – 2026-12-28
+## [0.388.0] – 2026-12-28
 
 ### Hinzugefügt
 
@@ -20,6 +20,45 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - **Kabel im Raum:** Ziehen und Zoomen mit Maus oder Fingern wirkt sofort nach dem Anzeigen der Zeichnung, nicht erst kurz danach (`cableGestures.ts`). Auf langsamen Rechnern schlug deshalb ein Test fehl.
+
+## [0.387.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **IT-Bestand › Netz › VLANs:** VLANs als eigene Einträge mit Nummer, Name, Standort oder „überall“, Bereich, zuständiger Abteilung und Notiz (`net_vlans`, `modules/network/vlan_api.py`, Migration 0192). Eine Nummer gibt es je Standort einmal. Mit Suche, Filter, Mehrfachbearbeitung, Excel-Export, globaler Suche und Audit.
+- **VLANs aus der Firewall** übernehmen, auch solche ohne eigenes Netz.
+- **Import und Export:** eigene Liste „VLANs“. **Aus NetBox** kommen VLANs mit Name und Standort mit. Der NetBox-Token braucht dafür zusätzlich „view“ für VLANs und VLAN-Gruppen.
+
+### Geändert
+
+- **Am Netz** wählt man das VLAN aus der Liste statt eine Zahl einzutragen (`vlan_id` statt `vlan`). Vorhandene Nummern werden beim Update zu Einträgen; dasselbe VLAN lässt sich für mehrere Netze auf einmal setzen.
+- Beim Einfügen einer Liste, aus der Firewall und beim Import entstehen fehlende VLANs mit, vorher angekündigt.
+- FortiGate-Änderungen nennen das VLAN eines Interfaces.
+
+## [0.386.1] – 2026-12-28
+
+### Hinzugefügt
+
+- **Dokumentation, Codeblock:** Batch, Apache, HTTP, TypeScript, C#, VBScript/VBA und Java als Sprachen (aus dem vorhandenen `highlight.js`). Die Auswahl ist in Gruppen geordnet (`CODE_GROUPS`).
+
+### Behoben
+
+- **Dokumentation, Codeblock:** PHP fehlte in der Auswahl der Sprachen. Code wird auch ohne `<?php` eingefärbt, gemischt mit HTML über die Grammatik `php-template` (`grammarFor` in `doku/CodeBlock.tsx`). Blöcke, die schon als PHP eingefügt waren (z. B. aus VS Code), sind jetzt ebenfalls farbig.
+
+## [0.386.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Eigenes Recht „Standorte“:** „Lesen“ (`Standorte.Reader`) zeigt alle Etagen mit Grundriss wie bisher mit „Racks & Kabel“, „Verwalten“ (`Standorte.Admin`) erlaubt, Städte, Standorte, Abschnitte, Etagen, Grundrisse und Räume samt Art zu pflegen, immer an allen Standorten. Ohne „IT-Bestand“ antwortet der Server ohne Arbeitsplätze, Personen und Geräte, auch nach dem Speichern.
+
+### Geändert
+
+- **Standorte ändern** darf nur noch, wer „Standorte: Verwalten“ hat; „IT-Bestand: Bearbeiten“ allein liest. Beim Update (Migration 0191) bekommen genau die Profile und Personen mit „IT-Bestand: Bearbeiten“ diese Stufe dazu. Die übrigen Profile zeigen den neuen Bereich als Aufgabe.
+- Räume in der globalen Suche stehen immer unter „IT-Bestand“.
+
+### Behoben
+
+- Doppelte Namen von Städten, Standorten, Abschnitten und Etagen führten in seltenen Fällen (gleichzeitig angelegt, „ß“ im Namen) zu einem Serverfehler, ebenso zu große Nummern in Anfragen.
 
 ## [0.385.1] – 2026-12-28
 

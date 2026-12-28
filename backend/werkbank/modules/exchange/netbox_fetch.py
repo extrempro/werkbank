@@ -708,7 +708,10 @@ def fetch(
 ) -> Fetched:
     """Holt die Auswahl mit Modellen, Anschlüssen, Kabeln und den IP-Adressen samt Netzen, die es
     in der Werkbank noch nicht gibt. `here` fehlt, wenn die Person keine Netze lesen darf."""
-    skipped = {"tenants"} if here is not None else {"tenants", "addresses", "prefixes"}
+    # VLANs fehlender Netze stehen mit Nummer und Namen schon am Netz
+    skipped = {"tenants", "vlans", "vlan_groups"}
+    if here is None:
+        skipped |= {"addresses", "prefixes"}
     kinds = [kind for kind in LISTS if kind not in skipped]
     denied_lists = missing_rights(get, config, kinds)
     optional = {LISTS[kind][1] for kind in OPTIONAL}

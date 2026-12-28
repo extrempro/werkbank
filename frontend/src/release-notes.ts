@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.389.0",
+    version: "0.388.0",
     date: "2026-12-28",
     summary: "Die Liste der Rack-Geräte zeigt Rollen in Farbe und Switch-Stacks als Block.",
     sections: [
@@ -54,14 +54,83 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.389.0-geraeteliste-vorher.webp",
+            file: "0.388.0-geraeteliste-vorher.webp",
             alt: "Liste der Rack-Geräte vorher: ohne Rolle, die Switches eines Stacks stehen als einzelne Zeilen",
             label: "Vorher",
           },
           {
-            file: "0.389.0-geraeteliste-nachher.webp",
+            file: "0.388.0-geraeteliste-nachher.webp",
             alt: "Liste der Rack-Geräte jetzt: farbige Rollen in einer eigenen Spalte, die Switches eines Stacks stehen als Block unter einem gemeinsamen Kopf",
             label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.387.0",
+    date: "2026-12-28",
+    summary: "VLANs haben eine eigene Liste, und am Netz wählst du sie daraus aus.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter Netz: „VLANs“. Jedes VLAN steht dort mit Nummer, Name, Standort oder „überall“ und den Netzen, die dazugehören. Auch VLANs ohne Netz kannst du eintragen. Die Liste ist freiwillig.",
+          "Am Netz wählst du das VLAN jetzt aus der Liste, statt eine Zahl einzutragen. Fehlt es, legst du es gleich dort an. Für mehrere Netze auf einmal: ankreuzen, „Bearbeiten“, „VLAN“.",
+          "Nummern, die schon an Netzen standen, sind jetzt Einträge in der Liste. Heißt einer nur „VLAN 20“, trag bei Gelegenheit einen Namen nach.",
+          "„Aus der Firewall“ gibt es auch für VLANs, und „Aus NetBox holen“ bringt sie mit Namen mit. Dafür braucht der Zugang zu NetBox zusätzlich das Leserecht für VLANs und VLAN-Gruppen.",
+        ],
+        images: [
+          {
+            file: "0.387.0-vlans.webp",
+            alt: "Liste der VLANs mit Nummer, Name, Standort, Netzen und Bereich",
+            label: "Neu",
+            caption: "Netz › VLANs",
+          },
+          {
+            file: "0.387.0-netz-vorher.webp",
+            alt: "Maske „Netz anlegen“ mit einem Feld für die Nummer des VLANs",
+            label: "Vorher",
+          },
+          {
+            file: "0.387.0-netz-nachher.webp",
+            alt: "Maske „Netz anlegen“ mit der Auswahl eines VLANs und dem Knopf „Neues VLAN anlegen“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.386.1",
+    date: "2026-12-28",
+    summary: "Codeblöcke in der Dokumentation kennen jetzt PHP und sieben weitere Sprachen.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Oben am Codeblock kannst du jetzt „PHP“ als Sprache wählen. Der Code wird farbig, auch wenn „<?php“ am Anfang fehlt oder HTML dabei ist.",
+          "Neu sind außerdem Batch, Apache, HTTP, TypeScript, C#, VBScript/VBA und Java. Die Auswahl ist jetzt in Gruppen geordnet.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.386.0",
+    date: "2026-12-28",
+    summary: "Standorte und Räume haben jetzt ein eigenes Recht, unabhängig vom IT-Bestand.",
+    sections: [
+      {
+        area: "Berechtigungen",
+        entries: [
+          "Neu ist der Bereich „Standorte“. „Lesen“ zeigt alle Etagen mit Grundriss, bei Büros nur mit Nummer. „Verwalten“ erlaubt, Standorte, Etagen, Grundrisse und Räume anzulegen und zu ändern.",
+          "Das Recht gilt immer für alle Standorte. Arbeitsplätze, Personen und Geräte sieht weiterhin nur, wer den IT-Bestand lesen darf.",
+          "Wer bisher den IT-Bestand bearbeiten durfte, hat „Standorte: Verwalten“ automatisch bekommen. Vergibst du „IT-Bestand: Bearbeiten“ neu, gehören Räume nicht mehr dazu: Stell dann auch „Standorte“ ein.",
+        ],
+        images: [
+          {
+            file: "0.386.0-recht-standorte.webp",
+            alt: "Berechtigungen einer Person: Bereich „Standorte“ mit der Stufe „Verwalten“ und ihrer Erklärung",
           },
         ],
       },

@@ -2925,7 +2925,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Standorte“ sehen auch alle mit dem Recht „Racks & Kabel“, aber nur zum Lesen und ohne Nutzung der Büros, Arbeitsplätze, Personen und Geräte. Das Bild des Grundrisses sehen sie ganz, mit allem, was darin steht. Lade deshalb keins hoch, auf dem Namen von Personen stehen.",
+                text: "„Standorte“ ist ein eigenes Recht und gilt immer für alle Standorte. „Lesen“ zeigt die Etagen mit Grundriss, bei Büros nur mit Nummer; dasselbe sehen alle mit „Racks & Kabel“. „Verwalten“ erlaubt zusätzlich, Standorte, Etagen, Grundrisse und Räume zu ändern; dafür sind Name und Nutzung aller Räume zu sehen. Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf. Das Bild des Grundrisses sehen alle ganz, mit allem, was darin steht. Lade deshalb keins hoch, auf dem Namen von Personen stehen.",
               },
               {
                 kind: "text",
@@ -2937,7 +2937,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Anlegen und ändern dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands:",
+                text: "Anlegen und ändern darf nur, wer „Standorte“ verwaltet. „IT-Bestand: Bearbeiten“ allein genügt nicht:",
               },
               {
                 kind: "steps",
@@ -3448,8 +3448,8 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "„Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/24) und Name genügen. VLAN, DHCP-Bereich, Standort und zuständige Abteilung kannst du dazutragen.",
-                  "Mehrere Netze auf einmal: „Liste einfügen“ nimmt Zeilen aus Excel mit Netz, Name, VLAN und Notiz. Du siehst sofort, welche Zeilen nicht passen; übernommen wird erst, wenn alle stimmen.",
+                  "„Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/24) und Name genügen. DHCP-Bereich, Standort, VLAN und zuständige Abteilung kannst du dazutragen. Fehlt das VLAN in der Auswahl, legst du es mit „Neues VLAN anlegen“ gleich dort an.",
+                  "Mehrere Netze auf einmal: „Liste einfügen“ nimmt Zeilen aus Excel mit Netz, Name, VLAN und Notiz. Du siehst sofort, welche Zeilen nicht passen; übernommen wird erst, wenn alle stimmen. VLANs, die es noch nicht gibt, werden mit angelegt; vorher siehst du, welche.",
                   "„Aus der Firewall“ bietet die Netze aus dem letzten FortiGate-Abruf an. Hak an, was du haben willst, und prüf Name und VLAN: Beides ist nur aus dem Interface abgeleitet. Den Knopf siehst du, wenn du auch „FortiGate lesen“ hast.",
                   "Im Netz: „Adresse vergeben“ schlägt die nächste freie Adresse vor. Mit „Vergeben und nächste eintragen“ bleibt das Fenster offen. „Liste einfügen“ gibt es auch hier, mit Adresse, Name und Notiz.",
                 ],
@@ -3466,7 +3466,7 @@ export const AREAS: readonly Area[] = [
                   "Zuständig ist eine Abteilung aus den Stammdaten des IT-Bestands. Das ist nur eine Angabe: Wer das Netz ändern darf, regelt der Bereich.",
                   "Steht bei einem älteren Netz noch eine Stelle, hatte sie keine Abteilung. Sie bleibt stehen, bis du eine Abteilung wählst; ganz austragen kannst du sie über die Kästchen.",
                   "Netze dürfen sich nicht überschneiden, auch nicht mit einem öffentlichen Block.",
-                  "Über die Kästchen änderst du Bereich, Standort oder zuständige Abteilung für mehrere Netze oder Art und Zweck mehrerer Adressen. „Excel-Export“ enthält ein Blatt mit den Netzen und eins mit den Adressen.",
+                  "Über die Kästchen änderst du Bereich, Standort, VLAN oder zuständige Abteilung für mehrere Netze oder Art und Zweck mehrerer Adressen. „Excel-Export“ enthält ein Blatt mit den Netzen und eins mit den Adressen.",
                   "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Einträge im DNS bleiben stehen. Der Verlauf der Adresse bleibt erhalten, bis das Netz gelöscht wird.",
                 ],
               },
@@ -3478,13 +3478,48 @@ export const AREAS: readonly Area[] = [
             links: [{ to: "/bestand/netz/netze", label: "Zu den IP-Adressen" }],
           },
           {
+            id: "vlans",
+            title: "VLANs",
+            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN],
+            blocks: [
+              {
+                kind: "text",
+                text: "Ein VLAN trennt mehrere Netze auf denselben Kabeln und Switches. Unter Netz › VLANs steht jedes mit Nummer, Name, Standort und den Netzen, die dazugehören. Die Liste ist freiwillig: Netze kannst du auch ohne VLAN pflegen.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "„VLAN anlegen“: Nummer und Name genügen. Wähl einen Standort, wenn es nur dort gilt; ohne Standort gilt es überall.",
+                  "„Aus der Firewall“ bietet die VLANs aus dem letzten FortiGate-Abruf an, auch solche ohne eigenes Netz. Wähl zuerst den Standort, hak dann an und prüf die Namen. Den Knopf siehst du, wenn du auch „FortiGate lesen“ hast.",
+                  "Welches Netz dazugehört, trägst du am Netz ein: Netz › IP-Adressen, Netz öffnen, „Netz bearbeiten“, „VLAN“. Zur Wahl stehen die VLANs seines Standorts und die, die überall gelten.",
+                  "Für mehrere Netze auf einmal: unter IP-Adressen ankreuzen, „Bearbeiten“, „VLAN“.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Eine Nummer gibt es je Standort nur einmal. An einem anderen Standort darf sie wieder vorkommen. Gilt ein VLAN überall, darf es seine Nummer an keinem Standort noch einmal geben.",
+                  "Der Filter „Standort“ zeigt die VLANs dieses Standorts und die, die überall gelten. „Ohne Netz“ zeigt, wo noch kein Netz eingetragen ist.",
+                  "Löschst du ein VLAN, bleiben seine Netze. Dort ist danach kein VLAN mehr eingetragen. Vorher siehst du, wie viele es betrifft.",
+                  "Wer ein VLAN pflegen darf, regelt sein Bereich, wie bei den Netzen. Zuständig ist eine Abteilung; das ist nur eine Angabe.",
+                  "VLANs, die vorher nur als Nummer an einem Netz standen, wurden beim Update zu Einträgen. Ein Name wie „VLAN 20“ heißt: Es gab keinen eindeutigen, trag ihn bei Gelegenheit nach.",
+                  "An den Switches ändert die Werkbank nichts.",
+                ],
+              },
+            ],
+            links: [
+              { to: "/bestand/netz/vlans", label: "Zu den VLANs" },
+              { to: "/bestand/netz/netze", label: "Zu den IP-Adressen" },
+            ],
+          },
+          {
             id: "netz-bereiche",
             title: "Pflegebereiche: wer was pflegt",
             roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN, ...RACKS],
             blocks: [
               {
                 kind: "text",
-                text: "Damit mehrere Abteilungen dieselbe Liste nutzen können, gehören interne Netze, Racks und Geräte zu einem Bereich. Lesen dürfen alle mit dem Recht „Netz“ jedes Netz und alle mit „Racks & Kabel“ jedes Rack und Gerät; ändern darf einen Eintrag nur, wem sein Bereich freigegeben ist.",
+                text: "Damit mehrere Abteilungen dieselbe Liste nutzen können, gehören interne Netze, VLANs, Racks und Geräte zu einem Bereich. Lesen dürfen alle mit dem Recht „Netz“ jedes Netz und VLAN und alle mit „Racks & Kabel“ jedes Rack und Gerät; ändern darf einen Eintrag nur, wem sein Bereich freigegeben ist.",
               },
               {
                 kind: "terms",
@@ -3492,7 +3527,7 @@ export const AREAS: readonly Area[] = [
                   ["Lesen", "sieht alles; pflegt, was in freigegebenen Bereichen liegt"],
                   [
                     "Pflegen",
-                    "pflegt DNS-Zonen und öffentliche IPs; interne Netze, Racks und Geräte nur in freigegebenen Bereichen, sobald es Bereiche gibt",
+                    "pflegt DNS-Zonen und öffentliche IPs; interne Netze, VLANs, Racks und Geräte nur in freigegebenen Bereichen, sobald es Bereiche gibt",
                   ],
                   [
                     "Verwalten",
@@ -3505,17 +3540,17 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne IT-Bestand › Verwaltung › Pflegebereiche und wähl „Bereich anlegen“. Das geht nur mit „Netz: Verwalten“; vorher bestätigst du deine Anmeldung.",
                   "Gib dem Bereich einen Namen, meist den der Abteilung, und füg Personen oder Profile hinzu.",
-                  "Ordne unter IP-Adressen, Racks und Rack-Geräte zu, was schon da ist: ankreuzen, „Bearbeiten“, „Bereich“.",
+                  "Ordne unter IP-Adressen, VLANs, Racks und Rack-Geräte zu, was schon da ist: ankreuzen, „Bearbeiten“, „Bereich“.",
                 ],
               },
               {
                 kind: "hint",
-                text: "Mit dem ersten Bereich ändert sich das Recht „Pflegen“: Es gilt dann nicht mehr für alle internen Netze, Racks und Geräte. Einträge ohne Bereich pflegt nur noch, wer „Verwalten“ hat.",
+                text: "Mit dem ersten Bereich ändert sich das Recht „Pflegen“: Es gilt dann nicht mehr für alle internen Netze, VLANs, Racks und Geräte. Einträge ohne Bereich pflegt nur noch, wer „Verwalten“ hat.",
               },
               {
                 kind: "list",
                 items: [
-                  "Sobald es einen Bereich gibt, ist er Pflicht: bei neuen Netzen, Racks und Geräten und wenn du ältere bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
+                  "Sobald es einen Bereich gibt, ist er Pflicht: bei neuen Netzen, VLANs, Racks und Geräten und wenn du ältere bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
                   "Pflegst du nur einen Bereich, ist er schon gewählt. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen, solange du nichts anderes wählst.",
                   "Ältere Einträge ohne Bereich bleiben stehen. Auf der Seite der Bereiche siehst du, wie viele es sind; ein Klick auf die Zahl öffnet die Liste mit genau diesen.",
                   "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben.",
@@ -3636,7 +3671,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Racks stehen nur in Räumen, die unter Standorte als Serverraum oder Etagenverteiler gekennzeichnet sind. Das macht, wer den IT-Bestand bearbeiten darf.",
+                  "Racks stehen nur in Räumen, die unter Standorte als Serverraum oder Etagenverteiler gekennzeichnet sind. Das macht, wer „Standorte“ verwalten darf.",
                   "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen. In einem Raum, der schon Racks hat, steht der Knopf unter „…“. Den Namen schlägt die Werkbank vor, sobald der Raum gewählt ist: ein Präfix je Art des Raums und die nächste Nummer über alle Standorte. Du kannst ihn ändern.",
                   "Tipp im Rack auf einen freien Platz, um dort ein Gerät anzulegen.",
                   "Zum Umsetzen ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Mit dem Finger ziehst du am Griff links. Freie Plätze leuchten auf, „Rückgängig“ in der Meldung setzt es zurück.",
@@ -3677,7 +3712,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "hint",
-                text: "Nutzung der Büros, Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf. Hat ein Raum keine Nummer, steht dort „Raum ohne Nummer“. Räume einzeichnen und kennzeichnen darf, wer ihn bearbeitet. Fehlt ein Raum oder stimmt etwas nicht, gib der IT Bescheid.",
+                text: "Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf, die Nutzung der Büros auch, wer „Standorte“ verwaltet. Hat ein Raum keine Nummer, steht dort „Raum ohne Nummer“. Räume einzeichnen und kennzeichnen darf, wer „Standorte“ verwaltet. Fehlt ein Raum oder stimmt etwas nicht, gib der IT Bescheid.",
               },
             ],
             links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
@@ -3923,7 +3958,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Lass die Spalte „Kennung“ stehen. Daran erkennt die Werkbank vorhandene Einträge, auch wenn du sie umbenennst. Ohne Kennung zählt der Name.",
                   "Eine leere Zelle leert den Wert, eine fehlende Spalte lässt ihn, wie er ist. Bei Pflichtangaben und Auswahlfeldern bleibt der alte Wert.",
-                  "Unter „Bereich für neue Einträge“ wählst du den Bereich für alle Netze, Racks und Geräte, bei denen in der Datei keiner steht. Fehlt er, sagt dir die Vorschau, bei wie vielen. Was hier schon einen Bereich hat, behält ihn.",
+                  "Unter „Bereich für neue Einträge“ wählst du den Bereich für alle Netze, VLANs, Racks und Geräte, bei denen in der Datei keiner steht. Fehlt er, sagt dir die Vorschau, bei wie vielen. Was hier schon einen Bereich hat, behält ihn.",
                   "Gelöscht wird nie. Kabel und Strecken werden angelegt und umbenannt, aber nicht umgesteckt. Räume müssen unter „Standorte“ schon da sein.",
                   "Einen Stack trägst du bei den Geräten ein: Name, Nummer und beim Master „ja“. Ein leerer Stack nimmt den Switch heraus. Nummern tauschst du besser am Switch selbst, in der Datei geht das nicht.",
                   "Nicht in den Dateien stehen: zuständige Abteilung, Vertrag, Verknüpfung mit der Hardware, eigene Felder und Software. Sie bleiben beim Einlesen unverändert.",
@@ -3957,7 +3992,7 @@ export const AREAS: readonly Area[] = [
                   "Hast du ein Rack oder Gerät schon von Hand angelegt, gib ihm vor dem ersten Holen denselben Namen wie in NetBox und wähl bei Racks denselben Raum. Danach kannst du es umbenennen. Sieht es so aus, als gäbe es ein Rack oder Gerät hier schon unter anderem Namen oder in einem anderen Raum, warnt dich die Vorschau.",
                   "Hast du ein Gerät schon von Hand angelegt und heißen seine Anschlüsse anders als in NetBox, kämen die aus NetBox dazu. Das steht als Hinweis in der Vorschau.",
                   "IP-Adressen der Geräte kommen mit, wenn du „Netz“ lesen darfst, die primäre als Verwaltungsadresse. In NetBox müssen sie einer Schnittstelle des Geräts zugewiesen sein, bei einem Stack hängen sie oft nur am Master. Fehlt das Netz dazu in der Werkbank, kommt es auch mit.",
-                  "Mit „Einzelne Netze“ oder „Alle Netze und IP-Adressen“ holst du auch Adressen, die zu keinem Gerät gehören. Der DNS-Name aus NetBox wird der Name der Adresse. Ein DNS-Eintrag entsteht dabei nicht; passt der Name nicht zu euren DNS-Zonen, steht das in der Vorschau. Bei einer virtuellen Maschine steht ihr Name in der Notiz.",
+                  "Mit „Einzelne Netze“ oder „Alle Netze und IP-Adressen“ holst du auch Adressen, die zu keinem Gerät gehören. Die VLANs der Netze kommen mit Nummer, Name und Standort mit; kennt die Werkbank den Standort nicht, gilt das VLAN überall. Der DNS-Name aus NetBox wird der Name der Adresse. Ein DNS-Eintrag entsteht dabei nicht; passt der Name nicht zu euren DNS-Zonen, steht das in der Vorschau. Bei einer virtuellen Maschine steht ihr Name in der Notiz.",
                   "Mit „Nur bestimmte Tenants“ holst du nur, was ihnen gehört, auf Wunsch auch, was keinen hat. Hat eine IP-Adresse keinen eigenen Tenant, zählt der ihres Geräts, sonst der ihres Netzes. Was du einzeln wählst, kommt immer. Der Tenant selbst wird nicht übernommen.",
                   "Die Rolle aus NetBox kommt mit, wenn es in der Werkbank eine mit demselben Namen gibt. Fehlt sie, nennt die Vorschau sie und das Gerät kommt ohne Rolle. Leg sie unter „Rack-Modelle“ an und hol das Gerät noch einmal; bei Geräten, die schon hier sind, wählst du die Zeile dafür selbst aus.",
                   "Switches in einem Stack kommen mit Stack, Nummer und Master. Wählst du nur einen Teil, bietet dir das Fenster die übrigen an. Hat ein Mitglied in NetBox keinen eigenen Namen, heißt es hier nach Stack und Nummer, zum Beispiel „Stack A:2“.",
@@ -3973,7 +4008,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Unter „Standorte“ die Räume mit Racks einzeichnen und als Serverraum oder Etagenverteiler kennzeichnen. Die Werkbank legt keine Räume an.",
-                  "In NetBox jede Liste öffnen, die du brauchst, und „Exportieren › Alle Daten“ wählen: Prefixe, IP-Adressen, Racks, Gerätetypen, Geräte, Schnittstellen, Front- und Rückanschlüsse, Strom- und Konsolenanschlüsse, Steckdosen, Kabel, Zonen und Einträge.",
+                  "In NetBox jede Liste öffnen, die du brauchst, und „Exportieren › Alle Daten“ wählen: VLANs, Prefixe, IP-Adressen, Racks, Gerätetypen, Geräte, Schnittstellen, Front- und Rückanschlüsse, Strom- und Konsolenanschlüsse, Steckdosen, Kabel, Zonen und Einträge.",
                   "Die Dateinamen so lassen. Ab NetBox 4.5 unterscheiden sich Front- und Rückanschlüsse nur daran.",
                   "Alle Dateien zusammen unter „Importieren“ hineinziehen. Kabel brauchen die Anschlüsse, Racks die Orte.",
                   "Unter „Orte aus NetBox“ je Ort den Raum wählen. Heißt er in beiden gleich, ist er schon gewählt.",
@@ -4151,7 +4186,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Bei einem Codeblock wählst du oben am Block die Sprache, zum Beispiel PowerShell, Bash, YAML oder SQL. Dann färbt die Werkbank Befehle, Texte und Kommentare ein. Ohne Auswahl bleibt es „Text“ in einer Farbe, ebenso sehr lange Blöcke (über 20.000 Zeichen). Beim Lesen steht die Sprache oben am Block, mit „Kopieren“ landet der ganze Code in der Zwischenablage.",
+                text: "Bei einem Codeblock wählst du oben am Block die Sprache, zum Beispiel PowerShell, Batch, PHP, YAML oder SQL. Dann färbt die Werkbank Befehle, Texte und Kommentare ein. Ohne Auswahl bleibt es „Text“ in einer Farbe, ebenso sehr lange Blöcke (über 20.000 Zeichen). Beim Lesen steht die Sprache oben am Block, mit „Kopieren“ landet der ganze Code in der Zwischenablage.",
               },
               {
                 kind: "text",
@@ -5346,7 +5381,8 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Tickets – Nutzen: Öffnet den Bereich. Welche Tickets du siehst und bearbeitest, regelt deine Rolle je Ticket-Bereich (Bearbeiten oder Bereichsverwaltung); ohne sie siehst du keine Tickets. Umgekehrt reicht die Rolle allein nicht: Bei „Kein Zugriff“ sind Tickets gesperrt. Gehört ein Ticket jemandem ohne Zugriff, geht die Meldung an den Bereich, und wer dort bearbeitet, darf es übernehmen. Wer sich noch nie angemeldet hat, steht nicht zur Auswahl. Verwalten: Zusätzlich legst du Ticket-Bereiche an, änderst Name und Postfach und vergibst die Bereichsverwaltung. Tickets siehst du dadurch nicht automatisch.",
                   "Dokumentation – Nutzen: Öffnet die Dokumentation. Welche Seiten du siehst und änderst, regeln deine Arbeitsbereiche und die Rechte einzelner Seiten. Verwalten: Zusätzlich legst du Arbeitsbereiche an, ordnest Personen zu, archivierst und leerst den Papierkorb. Inhalte siehst du nur, wo du Mitglied bist.",
-                  "IT-Bestand – Lesen: Du siehst Hardware mit Verlauf, Stammdaten und Vorgänge, änderst aber nichts. Bearbeiten: Zusätzlich erfasst und änderst du Hardware, setzt Inventurnummern, musterst aus und pflegst Stammdaten und Vorgänge.",
+                  "IT-Bestand – Lesen: Du siehst Hardware mit Verlauf, Standorte, Stammdaten und Vorgänge, änderst aber nichts. Bearbeiten: Zusätzlich erfasst und änderst du Hardware, setzt Inventurnummern, musterst aus und pflegst Stammdaten und Vorgänge. Räume und Grundrisse ändert, wer „Standorte“ verwalten darf.",
+                  "Standorte – Lesen: Du siehst alle Standorte mit Grundriss. Bei Büros steht nur die Raumnummer; Nutzung, Arbeitsplätze, Personen und Geräte siehst du nicht. Verwalten: Zusätzlich legst du Städte, Standorte, Etagen, Grundrisse und Räume an, änderst und löschst sie, an allen Standorten. Namen und Nutzung siehst du dafür bei allen Räumen.",
                   "Software – Lesen: Du siehst Software mit Lizenzen, Verträgen, Nutzern und Abgleich, änderst aber nichts. Verwalten: Zusätzlich legst du Software an, änderst sie, pflegst Nutzerlisten und nimmst Software außer Betrieb.",
                   "Netz – Lesen: Du siehst DNS-Zonen und den DNS-Abgleich. Pflegen: Zusätzlich pflegst du Zonen und Einträge, liest Zonendateien ein, startest den Abgleich, lässt Abweichungen bewusst so und übernimmst den Stand aus dem DNS.",
                   "Gerätezuordnung – Nutzen: Du scannst neue Windows-Geräte per QR-Code, schickst sie zur Freigabe oder verwirfst sie. Freigeben kannst du mit einem verbundenen Admin-Konto.",

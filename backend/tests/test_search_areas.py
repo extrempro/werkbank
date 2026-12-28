@@ -20,7 +20,7 @@ from werkbank.modules.network.models import (
     NetRecord,
     NetZone,
 )
-from werkbank.modules.racks.models import RackDevice, RackField, RackRun
+from werkbank.modules.racks.models import Rack, RackDevice, RackField, RackRun
 
 ALL = ["Doku.Nutzer", "Racks.Reader", "Netz.Reader", "Bestand.Reader"]
 
@@ -116,7 +116,7 @@ def test_rooms_without_inventory_rights(world: World) -> None:
     for query in ("betriebsrat", "beratung", "7.31 betriebsrat", "7.31 beratung"):
         assert ask(client, query)["hits"] == [], query
     hit = next(hit for hit in ask(client, "7.31")["hits"] if hit["kind"] == "Raum")
-    assert hit["module"] == "Racks & Kabel"
+    assert hit["module"] == "IT-Bestand"
     assert hit["subtitle"] == "Standort A · UG"
     assert hit["link"] == f"/bestand/standorte/etage/{world.floor}/raum/{office.id}"
     # Ohne erkennbare Nummer kein Hinweis auf den Namen
@@ -128,6 +128,21 @@ def test_rooms_without_inventory_rights(world: World) -> None:
     both = client_for("Ina Beispiel", ["Racks.Reader", "Bestand.Reader"])
     assert titles(both, "betriebsrat", "Raum") == ["Raum Betriebsrat"]
     assert titles(client_for("Ina Beispiel", ["Netz.Reader"]), "7.30", "Raum") == []
+
+
+@pytest.mark.db
+def test_rooms_with_places_rights(world: World) -> None:
+    """„Standorte“ findet nur Räume; Name und Nutzung eines Büros erst mit „Verwalten“."""
+    office = world.db.get_one(InventoryRoom, world.rooms["Büro"])
+    office.name, office.description = "7.31 Betriebsrat", "Beratung"
+    world.db.add(Rack(room_id=world.rooms["Server"], name="7.31 Rack", units=42))
+    world.db.commit()
+    reader = client_for("Ina Beispiel", ["Standorte.Reader"])
+    assert {hit["title"] for hit in ask(reader, "7.31")["hits"]} == {"Raum 7.31"}
+    assert ask(reader, "beratung")["hits"] == []
+    admin = client_for("Ina Beispiel", ["Standorte.Reader", "Standorte.Admin"])
+    assert titles(admin, "beratung", "Raum") == ["Raum 7.31 Betriebsrat"]
+    assert titles(admin, "7.31", "Rack") == []
 
 
 @pytest.mark.db
@@ -231,7 +246,7 @@ def test_rights_per_area(net: dict[str, int], space: int) -> None:
     assert modules("Netz.Reader") == {"Netz"}
     admin = client_for("Ina Beispiel", ["Netz.Admin"])
     kinds = {hit["kind"] for query in queries for hit in ask(admin, query)["hits"]}
-    assert kinds == {"Netz", "IP-Adresse"}
+    assert kinds == {"Netz", "VLAN", "IP-Adresse"}
 
 
 @pytest.mark.db

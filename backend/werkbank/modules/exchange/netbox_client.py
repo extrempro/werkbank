@@ -99,6 +99,12 @@ LISTS: dict[str, tuple[str, str, str]] = {
         # `site` bis NetBox 4.1, `scope` ab 4.2
         "id,prefix,vrf,tenant,site,scope,vlan,status,description,comments",
     ),
+    "vlans": (
+        "ipam/vlans/",
+        "VLANs",
+        "id,vid,name,site,group,tenant,status,description,comments",
+    ),
+    "vlan_groups": ("ipam/vlan-groups/", "VLAN-Gruppen", "id,name,scope_type,scope"),
     "tenants": ("tenancy/tenants/", "Tenants", "id,name"),
     # Anschlüsse der Gerätetypen, für die Modelle
     "interfaces_template": (
@@ -134,7 +140,7 @@ LISTS: dict[str, tuple[str, str, str]] = {
 }
 TEMPLATES = tuple(kind for kind in LISTS if kind.endswith("_template"))
 # Fehlt dem Token nur hier das Recht, kommt der Rest trotzdem
-OPTIONAL = {"addresses", "prefixes", *TEMPLATES}
+OPTIONAL = {"addresses", "prefixes", "vlans", "vlan_groups", *TEMPLATES}
 # Steuerzeichen, die in keiner Liste stehen dürfen
 BROKEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 

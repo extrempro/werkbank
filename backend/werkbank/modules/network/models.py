@@ -263,6 +263,44 @@ class NetAreaGrant(Base):
     )
 
 
+class NetVlan(Base):
+    """Ein VLAN. Eine Nummer gibt es je Standort höchstens einmal; ohne Standort gilt es überall,
+    dann gibt es sie an keinem Standort noch einmal (vlans.py)."""
+
+    __tablename__ = "net_vlans"
+    __table_args__ = (
+        CheckConstraint("number BETWEEN 1 AND 4094", name="ck_net_vlans_number"),
+        UniqueConstraint(
+            "number", "site_id", name="uq_net_vlans_number_site", postgresql_nulls_not_distinct=True
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    number: Mapped[int] = mapped_column(Integer)
+    # z. B. „Arbeitsplätze“
+    name: Mapped[str] = mapped_column(String(120))
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Leer: überall
+    site_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_sites.id", ondelete="RESTRICT"), index=True
+    )
+    area_id: Mapped[int | None] = mapped_column(
+        ForeignKey("net_areas.id", ondelete="RESTRICT"), index=True
+    )
+    # Zuständige Abteilung: reine Angabe, Rechte gibt nur der Bereich
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_departments.id", ondelete="RESTRICT"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    updated_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
 class NetSubnet(Base):
     """Ein internes Netz, z. B. 10.0.0.0/24. Netze überschneiden sich nie, auch nicht mit den
     öffentlichen Blöcken; eine Adresse gehört so immer zu genau einem Netz."""
@@ -275,7 +313,9 @@ class NetSubnet(Base):
     version: Mapped[int] = mapped_column(Integer)
     # z. B. „Clients Etage 1“
     name: Mapped[str] = mapped_column(String(120))
-    vlan: Mapped[int | None] = mapped_column(Integer)
+    vlan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("net_vlans.id", ondelete="SET NULL"), index=True
+    )
     # Dynamisch vergebener Bereich (DHCP), von und bis; beide oder keins
     dhcp_from: Mapped[str] = mapped_column(String(45), default="", server_default="")
     dhcp_to: Mapped[str] = mapped_column(String(45), default="", server_default="")

@@ -52,6 +52,8 @@ export const INVENTORY_ROLES = ["Bestand.Reader", "Bestand.Editor"];
 const SOFTWARE_ROLES = ["Software.Reader", "Software.Manager"];
 export const NETZ_ROLES = ["Netz.Reader", "Netz.Editor", "Netz.Admin"];
 export const RACK_ROLES = ["Racks.Reader", "Racks.Editor", "Racks.Admin"];
+/** Eigenes Recht „Standorte“; lesen dürfen sie auch IT-Bestand und Racks & Kabel */
+export const LOCATION_ROLES = ["Standorte.Reader", "Standorte.Admin"];
 const TENANT_READER = "Tenant.Reader";
 const LICENSE_MANAGER = "Lizenzen.Verwaltung";
 const LICENSE_READER = "Lizenzen.Leser";
@@ -99,6 +101,7 @@ export const NETZ_DNS_PATH = "/bestand/netz/dns";
 export const NETZ_CHECK_PATH = "/bestand/netz/abgleich";
 export const NETZ_IPS_PATH = "/bestand/netz/ips";
 export const NETZ_SUBNETS_PATH = "/bestand/netz/netze";
+export const NETZ_VLANS_PATH = "/bestand/netz/vlans";
 export const NETZ_AREAS_PATH = "/bestand/netz/bereiche";
 export const RACKS_PATH = "/bestand/racks";
 export const RACK_ROOMS_PATH = "/bestand/racks/raum";
@@ -239,7 +242,10 @@ function inventoryHome(roles: readonly string[]): string {
   if (hasAny(roles, SOFTWARE_ROLES)) {
     return SOFTWARE_PATH;
   }
-  return hasAny(roles, NETZ_ROLES) ? NETZ_DNS_PATH : RACKS_PATH;
+  if (hasAny(roles, NETZ_ROLES)) {
+    return NETZ_DNS_PATH;
+  }
+  return hasAny(roles, RACK_ROLES) ? RACKS_PATH : INVENTORY_LOCATIONS_PATH;
 }
 
 /**
@@ -275,7 +281,7 @@ function inventoryAdminItems(roles: readonly string[]): NavItem[] {
 
 /** Gruppen im IT-Bestand für Geräte, Software, Stellen und Orte. */
 function inventoryGroups(roles: readonly string[], personItems: NavItem[]): NavGroup[] {
-  // Standorte brauchen Bestand und Racks: ein eigener Punkt ganz oben, für alle an derselben Stelle
+  // Standorte brauchen Bestand und Racks, oder sie sind einzeln vergeben: ein eigener Punkt ganz oben, für alle an derselben Stelle
   const locationsItem: NavItem = {
     path: INVENTORY_LOCATIONS_PATH,
     label: "Standorte",
@@ -293,7 +299,7 @@ function inventoryGroups(roles: readonly string[], personItems: NavItem[]): NavG
   };
   if (!hasAny(roles, INVENTORY_ROLES)) {
     const groups: NavGroup[] = [];
-    if (hasAny(roles, RACK_ROLES)) {
+    if (hasAny(roles, [...RACK_ROLES, ...LOCATION_ROLES])) {
       groups.push({ title: null, items: [locationsItem] });
     }
     if (softwareItem.length > 0) {
@@ -353,6 +359,7 @@ function inventoryArea(roles: readonly string[], personItems: NavItem[]): NavAre
         { path: NETZ_DNS_PATH, label: "DNS-Zonen", icon: "netzwerk" },
         { path: NETZ_CHECK_PATH, label: "DNS-Abgleich", icon: "aenderungen" },
         { path: NETZ_SUBNETS_PATH, label: "IP-Adressen", icon: "netzwerk" },
+        { path: NETZ_VLANS_PATH, label: "VLANs", icon: "netzwerk" },
         { path: NETZ_IPS_PATH, label: "Öffentliche IPs", icon: "netzwerk" },
       ],
     });

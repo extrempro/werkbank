@@ -269,7 +269,7 @@ def test_positions_numbers_and_people(db: Session) -> None:
 
 @pytest.mark.db
 def test_workplaces_kits_and_equipment(db: Session) -> None:
-    editor = client_for(["Bestand.Editor"], "plaetze-pflege")
+    editor = client_for(["Bestand.Editor", "Standorte.Admin"], "plaetze-pflege")
     city = editor.post(f"{BASE}/cities", json={"name": "Musterstadt"}, headers=HEADERS).json()
     city_id = city["cities"][0]["id"]
     site = editor.post(
@@ -440,7 +440,7 @@ def test_workplaces_kits_and_equipment(db: Session) -> None:
 
 @pytest.mark.db
 def test_room_list_description_and_occupancy(db: Session) -> None:
-    editor = client_for(["Bestand.Editor"], "raumliste-pflege")
+    editor = client_for(["Bestand.Editor", "Standorte.Admin"], "raumliste-pflege")
     city = editor.post(f"{BASE}/cities", json={"name": "Beispielstadt"}, headers=HEADERS).json()
     city_id = city["cities"][0]["id"]
     site = editor.post(
@@ -515,7 +515,7 @@ def test_room_list_description_and_occupancy(db: Session) -> None:
 
 @pytest.mark.db
 def test_pool_workplaces_with_purpose_and_department(db: Session) -> None:
-    editor = client_for(["Bestand.Editor"], "pool-pflege")
+    editor = client_for(["Bestand.Editor", "Standorte.Admin"], "pool-pflege")
     master = editor.get(f"{BASE}/master-data").json()
     # Vorschläge aus der Migration
     assert {"Desk-Sharing", "Gast", "Schulung", "Besprechung"} <= {

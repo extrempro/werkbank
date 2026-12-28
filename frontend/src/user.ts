@@ -22,6 +22,8 @@ const ROLE_LABELS: readonly (readonly [string, string])[] = [
   ["Projekte.Reader", "IT-Projekte"],
   ["Bestand.Editor", "IT-Bestand"],
   ["Bestand.Reader", "IT-Bestand"],
+  ["Standorte.Admin", "Standorte"],
+  ["Standorte.Reader", "Standorte"],
   ["Geraete.Zuordnung", "Gerätezuordnung"],
 ];
 
@@ -55,6 +57,13 @@ const RIGHT_AREAS: readonly RightArea[] = [
     levels: [
       ["Bearbeiten", "Bestand.Editor", "Hardware, Stammdaten und Vorgänge pflegen"],
       ["Lesen", "Bestand.Reader", "Hardware, Stammdaten und Vorgänge ansehen"],
+    ],
+  },
+  {
+    name: "Standorte",
+    levels: [
+      ["Verwalten", "Standorte.Admin", "Standorte, Etagen, Grundrisse und Räume pflegen"],
+      ["Lesen", "Standorte.Reader", "Alle Standorte mit Grundriss ansehen, Büros nur mit Nummer"],
     ],
   },
   {

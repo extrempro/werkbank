@@ -14,7 +14,7 @@ from tests.test_racks import PREFIX, World, world  # noqa: F401
 from werkbank.modules.doku.content import ContentError, clean_content
 from werkbank.modules.doku.refs import LIVE_ROWS, SEP
 from werkbank.modules.inventory.models import InventoryDepartment
-from werkbank.modules.network.models import NetHost, NetSubnet
+from werkbank.modules.network.models import NetHost, NetSubnet, NetVlan
 from werkbank.modules.racks.models import Rack, RackDevice, RackStack
 
 LIVE = f"{BASE}/live-bausteine/daten"
@@ -33,11 +33,14 @@ def ask(client: TestClient, code: int = 200, **attrs: Any) -> dict[str, Any]:
 def setup(world: World, db: Session) -> dict[str, int]:
     """Netz mit DHCP, Rack mit zwei Switches im Stack und einem Server mit Verknüpfung."""
     department = InventoryDepartment(name=f"{PREFIX} IT")
+    vlan = NetVlan(number=20, name="Betrieb")
+    db.add(vlan)
+    db.flush()
     subnet = NetSubnet(
         cidr="10.77.0.0/28",
         version=4,
         name="Verwaltung",
-        vlan=20,
+        vlan_id=vlan.id,
         dhcp_from="10.77.0.10",
         dhcp_to="10.77.0.12",
         note=HIDDEN,

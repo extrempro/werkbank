@@ -1319,12 +1319,17 @@ def reactivate_hardware(
 
 
 def _responsible_columns() -> list[InstrumentedAttribute[int | None]]:
-    """Wo eine Abteilung für Netze, Racks und Geräte zuständig ist"""
+    """Wo eine Abteilung für Netze, VLANs, Racks und Geräte zuständig ist"""
     # Spät importiert: Netz und Racks hängen selbst am IT-Bestand
-    from werkbank.modules.network.models import NetSubnet
+    from werkbank.modules.network.models import NetSubnet, NetVlan
     from werkbank.modules.racks.models import Rack, RackDevice
 
-    return [NetSubnet.department_id, Rack.department_id, RackDevice.department_id]
+    return [
+        NetSubnet.department_id,
+        NetVlan.department_id,
+        Rack.department_id,
+        RackDevice.department_id,
+    ]
 
 
 def _rack_role_column() -> InstrumentedAttribute[int | None]:
@@ -1843,7 +1848,7 @@ def delete_department(
         db.scalar(select(func.count()).select_from(column.class_).where(column == row.id))
         for column in _responsible_columns()
     ):
-        raise _conflict("Diese Abteilung ist noch bei Netzen, Racks oder Geräten zuständig.")
+        raise _conflict("Diese Abteilung ist noch bei Netzen, VLANs, Racks oder Geräten zuständig.")
     name = row.name
     db.delete(row)
     _audit(db, request, user, "abteilung_geloescht", "abteilung", department_id, {"name": name})

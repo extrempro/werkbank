@@ -515,8 +515,13 @@ export const HELP = {
   },
   "netz.bereich": {
     term: "Pflegebereich",
-    text: "Der Bereich legt fest, wer Netze, Racks und Geräte pflegen darf, und ist Pflicht, sobald es einen gibt. Lesen dürfen sie alle mit dem Recht „Netz“ oder „Racks & Kabel“.",
+    text: "Der Bereich legt fest, wer Netze, VLANs, Racks und Geräte pflegen darf, und ist Pflicht, sobald es einen gibt. Lesen dürfen sie alle mit dem Recht „Netz“ oder „Racks & Kabel“.",
     topic: ["it-bestand", "netz-bereiche"],
+  },
+  "netz.vlan": {
+    term: "VLAN",
+    text: "Ein VLAN trennt mehrere Netze auf denselben Kabeln und Switches, erkannt an einer Nummer von 1 bis 4094. „Überall“ heißt: Es ist an allen Standorten dasselbe.",
+    topic: ["it-bestand", "vlans"],
   },
   "racks.he": {
     term: "Höheneinheit (HE)",
@@ -545,7 +550,7 @@ export const HELP = {
   },
   "racks.raumart": {
     term: "Art des Raums",
-    text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen. Solange dort eins steht, bleibt der Raum so gekennzeichnet.",
+    text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen, und solange eins dort steht, bleibt es dabei. Name und Nutzung solcher Räume sehen alle, die „Standorte“ lesen dürfen.",
     topic: ["it-bestand", "racks"],
   },
   "racks.weg": {
@@ -1511,6 +1516,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/netz/abgleich": [["it-bestand", "dns-abgleich"]],
   "/bestand/netz/ips": [["it-bestand", "oeffentliche-ips"]],
   "/bestand/netz/netze": [["it-bestand", "ip-adressen"]],
+  "/bestand/netz/vlans": [["it-bestand", "vlans"]],
   "/bestand/netz/bereiche": [["it-bestand", "netz-bereiche"]],
   "/bestand/racks": [["it-bestand", "racks"]],
   "/bestand/racks/geraete": [

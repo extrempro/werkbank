@@ -210,7 +210,7 @@ describe("Standorte: Nummer und Nutzung trennen, Plätze ausblenden", () => {
   }
   it("zeigt die Vorschau, ändert erst nach dem Bestätigen und meldet das Ergebnis", async () => {
     const calls = stub();
-    render(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Editor"]} />);
+    render(<LocationsPage floorId={4} roomId={null} roles={["Standorte.Admin"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "Aufteilung ansehen" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText("2.14 · Lager")).toBeInTheDocument();

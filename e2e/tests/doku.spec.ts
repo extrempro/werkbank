@@ -1136,7 +1136,37 @@ test("Doku: Codeblock mit Sprache und Hervorhebung", async ({
   await expect(
     block.getByRole("button", { name: "Code kopieren (PowerShell)" }),
   ).toBeVisible();
+
   await expectNoA11yViolations(page);
+
+  // PHP ohne „<?php“; Text und Wahl bleiben nach dem Neuladen
+  const second = await editor.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, title: `PHP ${stamp}` },
+    headers: HEADERS,
+  });
+  const phpId = ((await second.json()) as { id: string }).id;
+  const php = "$name = 'Ina'; // Dienst <b>";
+  await page.goto(`/doku/seite/${phpId}`);
+  await content.click();
+  await page.keyboard.press("/");
+  await page.getByRole("combobox", { name: "Baustein suchen" }).fill("Code");
+  await page.keyboard.press("Enter");
+  await writing(page);
+  await page.keyboard.type(php);
+  await language.selectOption({ label: "PHP" });
+  await expect(block.locator(".hljs-variable")).toHaveText("$name");
+  await expect(block.locator(".hljs-comment")).toHaveText("// Dienst <b>");
+  await expect
+    .poll(async () => {
+      const saved = await editor.get(`/api/doku/pages/${phpId}`);
+      const text = await saved.text();
+      return text.includes(php) && text.includes('"language":"php"');
+    })
+    .toBe(true);
+  await page.reload();
+  await expect(language).toHaveValue("php");
+  await expect(block.locator("code")).toHaveText(php);
+  await expect(block.locator(".hljs-variable")).toHaveText("$name");
 });
 
 test("Doku: Datum im Text einfügen, ändern und lesen", async ({
@@ -1991,7 +2021,11 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“, „Netz“ und
     ),
   ];
   roles.push("Software.Reader", "Software.Manager");
-  await loginAs(page, [...roles, "Bestand.Reader", "Bestand.Editor"], s.editor);
+  await loginAs(
+    page,
+    [...roles, "Bestand.Reader", "Bestand.Editor", "Standorte.Admin"],
+    s.editor,
+  );
   await cleanUp(page, tag);
   const floor = await ownRoom(page, tag);
   const detail = (await (
@@ -2033,10 +2067,20 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“, „Netz“ und
       headers: HEADERS,
     });
   }
+  const number = 2500 + third;
+  const known = (await (await page.request.get("/api/netz/vlans")).json()) as {
+    vlans: { id: number; number: number }[];
+  };
+  for (const old of known.vlans.filter((entry) => entry.number === number)) {
+    await page.request.delete(`/api/netz/vlans/${old.id}`, {
+      headers: HEADERS,
+    });
+  }
+  const vlan = await create("/api/netz/vlans", { number, name: "Server" });
   const subnet = await create("/api/netz/netze", {
     cidr,
     name: `Netz ${tag}`,
-    vlan: 20,
+    vlan_id: vlan,
   });
   for (const [last, name, purpose] of [
     [1, "gateway", ""],

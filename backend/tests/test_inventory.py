@@ -431,7 +431,7 @@ def build_floor(editor: Any) -> int:
 
 @pytest.mark.db
 def test_locations_rooms_and_plan(db: Session) -> None:
-    editor = client_for(["Bestand.Editor"], "bestand-standorte")
+    editor = client_for(["Bestand.Editor", "Standorte.Admin"], "bestand-standorte")
     reader = client_for(["Bestand.Reader"], "bestand-standorte-leser")
     assert reader.post(f"{BASE}/cities", json={"name": "X"}, headers=HEADERS).status_code == 403
     floor_id = build_floor(editor)
@@ -439,6 +439,18 @@ def test_locations_rooms_and_plan(db: Session) -> None:
         editor.post(f"{BASE}/cities", json={"name": "beispielstadt"}, headers=HEADERS).status_code
         == 409
     )
+
+    # Auch wo Datenbank und Python Groß und Klein verschieden sehen; zu große Nummern sind ungültig
+    for code in (201, 409):
+        street = editor.post(f"{BASE}/cities", json={"name": "Straßenort"}, headers=HEADERS)
+        assert street.status_code == code
+    for level, key in (("sites", "city_id"), ("sections", "site_id"), ("floors", "section_id")):
+        huge = {"name": "X", key: 2**31}
+        assert editor.post(f"{BASE}/{level}", json=huge, headers=HEADERS).status_code == 422
+    [made] = [
+        c for c in editor.get(f"{BASE}/locations").json()["cities"] if c["name"] == "Straßenort"
+    ]
+    assert editor.delete(f"{BASE}/cities/{made['id']}", headers=HEADERS).status_code == 200
 
     url = f"{BASE}/floors/{floor_id}"
     room = {"name": "1.12 Büro", "x": 10, "y": 12, "w": 20, "h": 15}
@@ -544,7 +556,7 @@ def test_locations_rooms_and_plan(db: Session) -> None:
 
 @pytest.mark.db
 def test_workplace_spot_and_whereabouts(db: Session) -> None:
-    editor = client_for(["Bestand.Editor"], "bestand-lageplan")
+    editor = client_for(["Bestand.Editor", "Standorte.Admin"], "bestand-lageplan")
     reader = client_for(["Bestand.Reader"], "bestand-lageplan-leser")
     floor_id = build_floor(editor)
     url = f"{BASE}/floors/{floor_id}"
