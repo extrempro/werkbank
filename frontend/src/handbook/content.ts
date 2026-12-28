@@ -4216,7 +4216,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Bei einem Codeblock wählst du oben am Block die Sprache, zum Beispiel PowerShell, Bash, YAML oder SQL. Dann färbt die Werkbank Befehle, Texte und Kommentare ein. Ohne Auswahl bleibt es „Text“ in einer Farbe, ebenso sehr lange Blöcke (über 20.000 Zeichen). Beim Lesen steht die Sprache oben am Block, mit „Kopieren“ landet der ganze Code in der Zwischenablage.",
+                text: "Bei einem Codeblock wählst du oben am Block die Sprache, zum Beispiel PowerShell, Batch, PHP, YAML oder SQL. Dann färbt die Werkbank Befehle, Texte und Kommentare ein. Ohne Auswahl bleibt es „Text“ in einer Farbe, ebenso sehr lange Blöcke (über 20.000 Zeichen). Beim Lesen steht die Sprache oben am Block, mit „Kopieren“ landet der ganze Code in der Zwischenablage.",
               },
               {
                 kind: "text",

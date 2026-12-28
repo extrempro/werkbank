@@ -30,6 +30,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Beim Einfügen einer Liste, aus der Firewall und beim Import entstehen fehlende VLANs mit, vorher angekündigt.
 - FortiGate-Änderungen nennen das VLAN eines Interfaces.
 
+## [0.386.1] – 2026-12-28
+
+### Hinzugefügt
+
+- **Dokumentation, Codeblock:** Batch, Apache, HTTP, TypeScript, C#, VBScript/VBA und Java als Sprachen (aus dem vorhandenen `highlight.js`). Die Auswahl ist in Gruppen geordnet (`CODE_GROUPS`).
+
+### Behoben
+
+- **Dokumentation, Codeblock:** PHP fehlte in der Auswahl der Sprachen. Code wird auch ohne `<?php` eingefärbt, gemischt mit HTML über die Grammatik `php-template` (`grammarFor` in `doku/CodeBlock.tsx`). Blöcke, die schon als PHP eingefügt waren (z. B. aus VS Code), sind jetzt ebenfalls farbig.
+
 ## [0.386.0] – 2026-12-28
 
 ### Hinzugefügt
