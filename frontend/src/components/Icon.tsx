@@ -104,6 +104,7 @@ const PATHS = {
   import: ["M12 4v11", "M7 10l5 5 5-5", "M4 20h16"],
   projekte: ["M3 8h18v12H3z", "M8 8V5h8v3", "M3 13h18"],
   bestand: ["M4 5h16v11H4z", "M9 20h6", "M12 16v4"],
+  stapel: ["M4 4h16v4H4z", "M4 10h16v4H4z", "M4 16h16v4H4z"],
   rack: ["M6 3h12v18H6z", "M6 9h12", "M6 15h12", "M9 6h3", "M9 12h3", "M9 18h3"],
   stellen: [
     "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z",

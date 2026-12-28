@@ -95,6 +95,8 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - **Schmale Listen neben einem Detail** (M365-Empfehlungen, Rückmeldungen): „Sortieren“ und „Gruppieren“ stehen in der Filterleiste über der Liste, Gruppen als Zwischenüberschrift mit Zahl (`tree-title`), ohne Spaltenköpfe.
 - **Ausnahmen ohne Sortieren und Gruppieren**: Änderungsverläufe, die als Zeitleiste nach Tag oder Abruf gegliedert sind (NetBird- und FortiGate-Änderungen); Abläufe in Schritten (Import der Lizenzliste, Budget-Import mit seinen Vorgängen, Gerätezuordnung); die Rechte-Matrix (Berechtigungen) und „Was ist neu“. Sie bleiben in fester Reihenfolge und bieten Filter und Suche.
 
+- **Zusammengehörige Zeilen als Block** (Stacks in der Liste der Rack-Geräte, seit 0.389.0, `modules/racks/bundles.ts` und `StackHead.tsx`): Der Block steht an der Stelle seines ersten Eintrags, hat einen Kopf mit Name, Zahl und dem Wichtigsten, eine Schiene links und eine Linie unten, am Handy einen Rahmen um die Karten. Die Farbe ist neutral, damit sie nicht wie eine Rollenfarbe wirkt. Weil der Block die Sortierung bricht, lässt er sich abschalten. Lässt eine Suche Mitglieder weg, sagt der Kopf es und bietet den ganzen Block an.
+
 ### Lange Listen
 
 - Tabellen, die länger als eine Bildschirmhöhe werden können, haben einen **angehefteten Kopf**: Die Spaltennamen bleiben beim Scrollen unter der Kopfzeile stehen, auf PC und Tablet. Es scrollt immer die Seite, die Tabelle hat keinen eigenen Scrollrahmen und keinen zweiten Scrollbalken. Am Handy, wo Zeilen als Karten erscheinen, gibt es keinen angehefteten Kopf. Umsetzung nur über die Klasse `table-sticky` am Rahmen (`table-wrap`); der Rahmen bekommt `role="region"` und einen Namen.
@@ -256,6 +258,8 @@ Einheitlich für die ganze App, immer mit Text (nie nur Farbe):
 | Information / Wartend | Neu, Geplant, Rechnung liegt vor, Neue Funktion | Blau (mit feinem Rahmen, damit es auf einer gewählten, blau hinterlegten Zeile sichtbar bleibt) |
 | Neutral | Nicht pflichtig, Idee | Grau |
 | KI-Vorschlag | KI-generiert, ungeprüft | Violett |
+
+- **Farbige Marke** (Rolle der Rack-Geräte, seit 0.389.0, `modules/racks/RoleTag.tsx`): Fläche und Rand leicht in einer der acht festen Farben (`frontend/src/palette.ts`), davor ein Punkt, die Schrift bleibt Textfarbe. Sie ordnet zu und sagt nichts über einen Zustand; der Name steht immer dabei. Gewählt wird die Farbe mit `components/ColorChoice.tsx`, vorgeschlagen ist die am seltensten genutzte.
 
 ## 5. Wiederkehrende Elemente
 

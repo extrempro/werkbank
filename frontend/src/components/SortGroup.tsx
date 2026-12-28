@@ -303,7 +303,7 @@ export function GroupHead({
   onToggle,
 }: {
   colSpan: number;
-  title: string;
+  title: ReactNode;
   /** z. B. „3 Rechnungen · 10.690,90 €“ */
   meta: string;
   open: boolean;

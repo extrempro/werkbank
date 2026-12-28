@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useSelection } from "../../components/Bulk";
 import { FilterBar } from "../../components/FilterBar";
 import { Link } from "../../components/Link";
@@ -7,6 +7,7 @@ import { ShowMore, useShowMore } from "../../components/ShowMore";
 import {
   compareStable,
   GroupHead,
+  groupRuns,
   SortGroupFields,
   SortHeader,
   useClosedGroups,
@@ -15,7 +16,11 @@ import {
   type SortOption,
   type SortState,
 } from "../../components/SortGroup";
-import { navigate, viewParam } from "../../router";
+import { navigate, useSearchParam, viewParam } from "../../router";
+import { replaceParams } from "../monitoring/fortigate/params";
+import type { StackRef } from "./api";
+import { cutWhole, keepTogether } from "./bundles";
+import { StackHead, type StackPart } from "./StackHead";
 
 const STEP = 200;
 const text = (value: string) => value.toLocaleLowerCase("de");
@@ -36,12 +41,130 @@ export interface SortDef<T, S extends string> extends SortOption<S> {
 export interface GroupDef<T, G extends string> extends GroupOption<G> {
   /** Name der Gruppe; danach wird auch sortiert */
   of?: (row: T) => string;
+  /** Kopf der Gruppe statt des Namens, mit einem ihrer Einträge */
+  head?: (row: T) => ReactNode;
+}
+
+/** Stacks als Block zusammen zeigen, statt ihre Mitglieder einzeln einzusortieren */
+export interface StackDef<T, G extends string> {
+  of: (row: T) => StackRef | null;
+  /** Diese Gruppierung geht schon nach Stacks: Der Kopf des Blocks genügt */
+  group: G;
+  /** Zusatz im Kopf, z. B. Master und Racks; alle Mitglieder nach Nummer */
+  facts: (members: readonly T[]) => string;
 }
 
 /** Wohin eine Zeile führt: eigene Seite (`to`) oder Fenster (`open`); keins von beiden: nirgends */
 export interface RowTarget {
   to?: string;
   open?: () => void;
+}
+
+const APART = "einzeln";
+const TOGETHER = "zusammen";
+
+/** „Stacks zusammen zeigen“: in der Adresse (teilbar) und je Person im Browser gemerkt */
+function useTogether(storageKey: string) {
+  const key = `${storageKey}-stacks`;
+  const address = useSearchParam("stacks");
+  const [stored, setStored] = useState(() => {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  });
+  const change = (on: boolean) => {
+    const value = on ? TOGETHER : APART;
+    setStored(value);
+    try {
+      window.localStorage.setItem(key, value);
+    } catch {
+      // ohne Speicher eben nicht gemerkt
+    }
+    replaceParams({ stacks: on ? "" : APART });
+  };
+  return [(address || stored) !== APART, change] as const;
+}
+
+/** Eine Zeile der Liste; im Stack mit Nummer und Verbindung zu den übrigen Mitgliedern */
+function ListRow<T extends { id: number; name: string }, S extends string>({
+  row,
+  target,
+  columns,
+  pick,
+  member,
+  children,
+}: {
+  row: T;
+  target: RowTarget;
+  columns: readonly Column<T, S>[];
+  /** ohne Angabe hat die Liste keine Auswahl; `can`: diese Zeile lässt sich wählen */
+  pick?: { can: boolean; on: boolean; set: (on: boolean) => void };
+  member?: { stack: StackRef; first: boolean; last: boolean };
+  children: ReactNode;
+}) {
+  const { to, open } = target;
+  const act = open ?? (to ? () => navigate(to) : undefined);
+  const link = act ? rowLink({ onOpen: act }) : {};
+  const place = member && [
+    "stack-member",
+    member.first && "stack-member-first",
+    member.last && "stack-member-last",
+  ];
+  return (
+    <tr
+      {...link}
+      className={
+        ["className" in link && link.className, ...(place ?? [])].filter(Boolean).join(" ") ||
+        undefined
+      }
+    >
+      {pick && (
+        <td className="col-pick">
+          {pick.can && (
+            <input
+              type="checkbox"
+              className="check"
+              aria-label={`${row.name} auswählen`}
+              checked={pick.on}
+              onChange={(event) => pick.set(event.target.checked)}
+            />
+          )}
+        </td>
+      )}
+      <th scope="row">
+        {member && (
+          <span className={`stack-place${member.stack.master ? " stack-place-master" : ""}`}>
+            <span className="visually-hidden">Nummer im Stack: </span>
+            {member.stack.number}
+          </span>
+        )}
+        {open ? (
+          <button type="button" className="button-link link-title dns-wrap" onClick={open}>
+            {row.name}
+          </button>
+        ) : to ? (
+          <Link to={to} className="dns-wrap">
+            {row.name}
+          </Link>
+        ) : (
+          <span className="dns-wrap">{row.name}</span>
+        )}
+        {member?.stack.master && <span className="pill stack-master">Master</span>}
+        {children}
+      </th>
+      {columns.map((column) => (
+        <td
+          key={column.label}
+          data-label={column.label}
+          className={column.wide ? "col-wide" : undefined}
+        >
+          {column.cell(row)}
+        </td>
+      ))}
+    </tr>
+  );
 }
 
 /**
@@ -69,6 +192,8 @@ export function GroupedList<
   canPick,
   onExport,
   selectionBar,
+  stacks,
+  more: moreFilter,
 }: {
   rows: readonly T[];
   /** Einzahl und Mehrzahl, z. B. „Rack“, „Racks“ */
@@ -85,13 +210,20 @@ export function GroupedList<
   /** Kopf der ersten Spalte mit ihrer Sortierung */
   title: { label: string; sort: S };
   /** Zeilen unter dem Titel */
-  sub: (row: T) => ReactNode;
+  sub: (row: T, inStack: boolean) => ReactNode;
   target: (row: T) => RowTarget;
   /** ohne Angabe gibt es keine Auswahl */
   canPick?: (row: T) => boolean;
   /** Kennungen der Treffer; null: alle */
   onExport?: (ids: number[] | null) => void;
   selectionBar?: (selection: ReturnType<typeof useSelection<number>>, total: number) => ReactNode;
+  stacks?: StackDef<T, G>;
+  /** Weiterer Filter als Auswahl, leer: alle */
+  more?: {
+    label: string;
+    options: readonly { value: string; label: string }[];
+    test: (row: T, value: string) => boolean;
+  };
 }) {
   const [search, setSearch] = useState("");
   const all = filters[0]?.value ?? "";
@@ -103,47 +235,141 @@ export function GroupedList<
   );
   const sortGroup = useSortGroup<S, G>({ storageKey, sorts, groups, ...start });
   const groupsOpen = useClosedGroups(sortGroup.group);
+  const [extra, setExtra] = useState("");
+  const [together, setTogether] = useTogether(storageKey);
+  // Stacks, die trotz Suche oder Filter ganz zu sehen sind
+  const [whole, setWhole] = useState<ReadonlySet<number>>(new Set());
+  const stackOf = (row: T) => (together ? (stacks?.of(row) ?? null) : null);
 
   const needle = text(search.trim());
   const test = filters.find((entry) => entry.value === filter)?.test ?? (() => true);
   const byName = (left: T, right: T) =>
     left.name.localeCompare(right.name, "de", { numeric: true }) || left.id - right.id;
   const compare = sorts.find((entry) => entry.key === sortGroup.sort.key)?.compare ?? byName;
-  const groupOf = groups.find((entry) => entry.key === sortGroup.group)?.of;
+  const { of: groupOf, head: groupHead } =
+    groups.find((entry) => entry.key === sortGroup.group) ?? {};
+  const byStack = stacks !== undefined && together && sortGroup.group === stacks.group;
+  const hits = rows.filter(
+    (row) =>
+      test(row) &&
+      (extra === "" || !moreFilter || moreFilter.test(row, extra)) &&
+      (needle === "" || searchIn(row).some((value) => value && text(value).includes(needle))),
+  );
+  const hitIds = new Set(hits.map((row) => row.id));
+  const hitStacks = new Set(hits.map((row) => stackOf(row)?.id));
   const shown = rows
-    .filter(
-      (row) =>
-        test(row) &&
-        (needle === "" || searchIn(row).some((value) => value && text(value).includes(needle))),
-    )
+    .filter((row) => {
+      const stack = stackOf(row)?.id;
+      return (
+        hitIds.has(row.id) || (stack !== undefined && whole.has(stack) && hitStacks.has(stack))
+      );
+    })
     .sort(compareStable(compare, sortGroup.sort.up, byName));
   if (groupOf) {
     shown.sort((left, right) => groupOf(left).localeCompare(groupOf(right), "de"));
   }
   const more = useShowMore(STEP, `${needle}|${filter}|${sortGroup.sort.key}|${sortGroup.group}`);
-  const visible = shown.slice(0, more.limit);
+  const groupKey = groupOf ?? (() => "");
   const totals = new Map<string, number>();
   for (const row of shown) {
-    const key = groupOf?.(row) ?? "";
-    totals.set(key, (totals.get(key) ?? 0) + 1);
+    totals.set(groupKey(row), (totals.get(groupKey(row)) ?? 0) + 1);
   }
-  const buckets: { key: string; rows: T[] }[] = [];
-  for (const row of visible) {
-    const key = groupOf?.(row) ?? "";
-    const last = buckets.at(-1);
-    if (last && last.key === key) {
-      last.rows.push(row);
-    } else {
-      buckets.push({ key, rows: [row] });
-    }
-  }
+  const visible = cutWhole(
+    groupRuns(shown, groupKey).flatMap((run) =>
+      keepTogether(run.rows, stackOf).flatMap((block) => block.rows),
+    ),
+    more.limit,
+    (left, right) =>
+      groupKey(left) === groupKey(right) &&
+      stackOf(left) !== null &&
+      stackOf(left)?.id === stackOf(right)?.id,
+  );
   const pickable = (list: readonly T[]) =>
     canPick ? list.filter(canPick).map((row) => row.id) : [];
   const selection = useSelection(pickable(visible), pickable(shown));
   const picks = pickable(rows).length > 0;
-  const filtered = needle !== "" || filter !== all;
+  const filtered = needle !== "" || filter !== all || extra !== "";
   const [one, many] = noun;
   const span = columns.length + (picks ? 2 : 1);
+
+  const rowOf = (row: T, member?: { stack: StackRef; first: boolean; last: boolean }) => (
+    <ListRow
+      key={row.id}
+      row={row}
+      target={target(row)}
+      columns={columns}
+      pick={
+        picks
+          ? {
+              can: canPick?.(row) ?? false,
+              on: selection.has(row.id),
+              set: (on) => selection.toggle(row.id, on),
+            }
+          : undefined
+      }
+      member={member}
+    >
+      {sub(row, member !== undefined)}
+    </ListRow>
+  );
+  const stackBlock = (key: string, stack: StackRef, members: T[]) => {
+    const openKey = `stack ${stack.id} ${key}`;
+    const open = groupsOpen.isOpen(openKey);
+    const all = rows
+      .filter((row) => stackOf(row)?.id === stack.id)
+      .sort((left, right) => (stackOf(left)?.number ?? 0) - (stackOf(right)?.number ?? 0));
+    const hidden = all.some((row) => !hitIds.has(row.id));
+    const ids = pickable(members);
+    const part: StackPart =
+      members.length === all.length ? "ganz" : groupOf && !byStack ? "gruppe" : "treffer";
+    return (
+      <tbody key={openKey} className="stack-block">
+        <StackHead
+          name={stack.name}
+          part={part}
+          here={members.length}
+          count={all.length}
+          facts={stacks?.facts(all) ?? ""}
+          span={span - (picks ? 1 : 0)}
+          open={open}
+          onToggle={() => groupsOpen.toggle(openKey)}
+          pick={
+            picks
+              ? {
+                  can: ids.length > 0,
+                  on: ids.every((id) => selection.has(id)),
+                  set: (on) => ids.forEach((id) => selection.toggle(id, on)),
+                }
+              : undefined
+          }
+          whole={
+            hidden
+              ? {
+                  on: whole.has(stack.id),
+                  set: (on) => {
+                    const next = new Set(whole);
+                    if (on) {
+                      next.add(stack.id);
+                    } else {
+                      next.delete(stack.id);
+                    }
+                    setWhole(next);
+                  },
+                }
+              : undefined
+          }
+        />
+        {open &&
+          members.map((row, index) =>
+            rowOf(row, {
+              stack: stackOf(row) ?? stack,
+              first: index === 0,
+              last: index === members.length - 1,
+            }),
+          )}
+      </tbody>
+    );
+  };
 
   return (
     <>
@@ -164,22 +390,54 @@ export function GroupedList<
             : undefined
         }
         onReset={
-          filtered || sortGroup.changed
+          filtered || sortGroup.changed || !together
             ? () => {
                 setSearch("");
                 setFilter(all);
+                setExtra("");
+                setWhole(new Set());
                 sortGroup.reset();
+                if (!together) {
+                  setTogether(true);
+                }
               }
             : undefined
         }
         extra={<SortGroupFields state={sortGroup} />}
+        moreActive={extra === "" ? 0 : 1}
+        more={
+          moreFilter && moreFilter.options.length > 0 ? (
+            <label className="filter-field">
+              {moreFilter.label}
+              <select value={extra} onChange={(event) => setExtra(event.target.value)}>
+                <option value="">alle</option>
+                {moreFilter.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : undefined
+        }
       />
       <div className="list-head">
         <p role="status" className="small budget-muted">
           {filtered
-            ? `${shown.length} von ${rows.length} ${many}`
+            ? `${hits.length} von ${rows.length} ${many}`
             : `${rows.length} ${rows.length === 1 ? one : many}`}
         </p>
+        {stacks && rows.some((row) => stacks.of(row) !== null) && (
+          <label className="check-label">
+            <input
+              type="checkbox"
+              className="check"
+              checked={together}
+              onChange={(event) => setTogether(event.target.checked)}
+            />
+            Stacks zusammen zeigen
+          </label>
+        )}
         <span className="list-head-actions">
           {picks && (
             <button
@@ -194,7 +452,7 @@ export function GroupedList<
             <button
               type="button"
               className="button button-secondary"
-              onClick={() => onExport(filtered ? shown.map((row) => row.id) : null)}
+              onClick={() => onExport(filtered ? hits.map((row) => row.id) : null)}
             >
               Excel-Export
             </button>
@@ -249,72 +507,41 @@ export function GroupedList<
                 )}
               </tr>
             </thead>
-            {buckets.map((bucket) => {
-              const open = groupsOpen.isOpen(bucket.key);
-              const count = totals.get(bucket.key) ?? bucket.rows.length;
+            {groupRuns(visible, groupKey).map(({ key, rows: run }) => {
+              const open = groupsOpen.isOpen(key);
+              const count = totals.get(key) ?? run.length;
+              const blocks = keepTogether(run, stackOf);
+              const [sample] = run;
+              // Nach Stack gruppiert ist der Kopf des Blocks schon der Kopf der Gruppe
+              const head = groupOf && !(byStack && blocks[0]?.stack) && (
+                <GroupHead
+                  colSpan={span}
+                  title={(sample && groupHead?.(sample)) ?? key}
+                  meta={`${count} ${count === 1 ? one : many}`}
+                  open={open}
+                  onToggle={() => groupsOpen.toggle(key)}
+                />
+              );
+              const loose = blocks[0]?.stack ? null : blocks.shift();
               return (
-                <tbody key={bucket.key || "alle"}>
-                  {groupOf && (
-                    <GroupHead
-                      colSpan={span}
-                      title={bucket.key}
-                      meta={`${count} ${count === 1 ? one : many}`}
-                      open={open}
-                      onToggle={() => groupsOpen.toggle(bucket.key)}
-                    />
+                <Fragment key={key || "alle"}>
+                  {(head || loose) && (
+                    <tbody>
+                      {head}
+                      {open && loose?.rows.map((row) => rowOf(row))}
+                    </tbody>
                   )}
                   {open &&
-                    bucket.rows.map((row) => {
-                      const { to, open: openRow } = target(row);
-                      const act = openRow ?? (to ? () => navigate(to) : undefined);
-                      return (
-                        <tr key={row.id} {...(act ? rowLink({ onOpen: act }) : {})}>
-                          {picks && (
-                            <td className="col-pick">
-                              {canPick?.(row) && (
-                                <input
-                                  type="checkbox"
-                                  className="check"
-                                  aria-label={`${row.name} auswählen`}
-                                  checked={selection.has(row.id)}
-                                  onChange={(event) =>
-                                    selection.toggle(row.id, event.target.checked)
-                                  }
-                                />
-                              )}
-                            </td>
-                          )}
-                          <th scope="row">
-                            {openRow ? (
-                              <button
-                                type="button"
-                                className="button-link link-title dns-wrap"
-                                onClick={openRow}
-                              >
-                                {row.name}
-                              </button>
-                            ) : to ? (
-                              <Link to={to} className="dns-wrap">
-                                {row.name}
-                              </Link>
-                            ) : (
-                              <span className="dns-wrap">{row.name}</span>
-                            )}
-                            {sub(row)}
-                          </th>
-                          {columns.map((column) => (
-                            <td
-                              key={column.label}
-                              data-label={column.label}
-                              className={column.wide ? "col-wide" : undefined}
-                            >
-                              {column.cell(row)}
-                            </td>
-                          ))}
-                        </tr>
-                      );
-                    })}
-                </tbody>
+                    blocks.map((block) =>
+                      block.stack ? (
+                        stackBlock(key, block.stack, block.rows)
+                      ) : (
+                        <tbody key={`ab ${block.rows[0]?.id}`}>
+                          {block.rows.map((row) => rowOf(row))}
+                        </tbody>
+                      ),
+                    )}
+                </Fragment>
               );
             })}
           </table>
