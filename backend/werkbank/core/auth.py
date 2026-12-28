@@ -11,6 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
 
 from werkbank import __version__
 from werkbank.config import Settings
@@ -121,6 +123,23 @@ def _auth_time(claims: dict[str, Any]) -> datetime | None:
     return min(moment, now_utc())
 
 
+def _user_for_login(db: Session, oid: str, name: str, email: str | None) -> User:
+    """Die Person, beim ersten Mal neu angelegt; gesperrt bis zum Ende der Transaktion.
+
+    Gleichzeitige Anmeldungen derselben Person laufen so nacheinander: Die zweite findet den
+    Eintrag der ersten vor, samt übernommener Rechte und Bild.
+    """
+    db.execute(
+        insert(User)
+        .values(entra_oid=oid, display_name=name, email=email)
+        .on_conflict_do_nothing(index_elements=[User.entra_oid])
+    )
+    # NO KEY UPDATE: Einträge, die auf die Person verweisen, müssen darauf nicht warten
+    return db.execute(
+        select(User).where(User.entra_oid == oid).with_for_update(key_share=True)
+    ).scalar_one()
+
+
 def _start_session(
     request: Request,
     db: DbDep,
@@ -148,13 +167,9 @@ def _start_session(
     previous = request.cookies.get(SESSION_COOKIE)
     if previous:
         db.execute(delete(UserSession).where(UserSession.token_hash == hash_token(previous)))
-    user = db.execute(select(User).where(User.entra_oid == oid)).scalar_one_or_none()
-    if user is None:
-        user = User(entra_oid=oid, display_name=name, email=email)
-        db.add(user)
-    else:
-        user.display_name = name
-        user.email = email
+    user = _user_for_login(db, oid, name, email)
+    user.display_name = name
+    user.email = email
     user.last_login_at = now
     user.is_admin = is_admin
     taken_over = False
@@ -327,9 +342,12 @@ def logout(request: Request, db: DbDep) -> RedirectResponse:
     Weiterleitung (GET) darf niemanden abmelden. Eine Front-Channel-Abmeldung von Entra
     wird nicht genutzt (siehe docs/entra-setup.md)."""
     token = request.cookies.get(SESSION_COOKIE)
-    if token:
-        write_audit(db, module="kern", action="abmeldung", ip=_client_ip(request))
-        delete_session(db, token)
+    user_id = delete_session(db, token)
+    # Nur eine Sitzung, die es gab: Ein erfundenes Cookie hinterlässt keinen Eintrag
+    if user_id is not None:
+        write_audit(db, module="kern", action="abmeldung", user_id=user_id, ip=_client_ip(request))
+        db.commit()
+        sessions_ended()
     # Die Anmeldeseite zeigt dann „Du bist abgemeldet“ (nur ein Hinweis, keine Daten)
     response = RedirectResponse("/?abgemeldet=1", status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True)
