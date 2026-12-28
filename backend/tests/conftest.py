@@ -2,6 +2,7 @@ import os
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from alembic import command
@@ -38,6 +39,17 @@ def migrated_db() -> Iterator[None]:
 def db_session(migrated_db: None) -> Iterator[Session]:
     with get_sessionmaker()() as session:
         yield session
+
+
+def token_claims(tenant: str, client_id: str) -> dict[str, Any]:
+    """Pflichtangaben eines gültigen ID-Tokens von Entra."""
+    now = int(time.time())
+    return {
+        "aud": client_id,
+        "iss": f"https://login.microsoftonline.com/{tenant}/v2.0",
+        "exp": now + 3600,
+        "nbf": now,
+    }
 
 
 def wait_until_blocked(db: Session) -> None:

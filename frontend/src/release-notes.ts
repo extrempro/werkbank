@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.395.2",
+    date: "2026-12-28",
+    summary: "Rechte und Profile lassen sich sicher gleichzeitig ändern.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Ändern mehrere Personen gleichzeitig Rechteprofile und Rechte, laufen die Änderungen nacheinander, und jede zählt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.395.1",
     date: "2026-12-28",
     summary: "Die Anmeldung ist robuster, und das Audit-Log ist vollständiger.",
