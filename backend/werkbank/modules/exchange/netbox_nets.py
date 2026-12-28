@@ -428,14 +428,25 @@ class NetSelection:
             return
         gone = {row["id"] for row in alone}
         self.addresses = [row for row in self.addresses if row["id"] not in gone]
-        nets = {net["id"]: net for row in alone if (net := self.prefixes.of(row))}
-        one = len(alone) == 1
-        where = f": {some_names(map(net_name, nets.values()))}" if nets else ""
-        self.notes.append(
-            f"{len(alone)} {'IP-Adresse bleibt' if one else 'IP-Adressen bleiben'} weg, weil "
-            f"{'ihr' if one else 'ihnen'} in der Werkbank das Netz fehlt{where}. Hol zuerst die "
-            "Netze oder beides zusammen."
-        )
+        # Direkt in einem übergeordneten Netz hilft auch dessen Holen nicht
+        if note := homeless_note(self.prefixes, alone):
+            self.notes.append(note)
+        found = [(row, self.prefixes.of(row)) for row in alone]
+        if count := sum(net is None for _, net in found):
+            self.notes.append(
+                f"{count} {'IP-Adresse bleibt' if count == 1 else 'IP-Adressen bleiben'} weg, "
+                f"weil sie auch in NetBox in keinem Netz "
+                f"{'liegt' if count == 1 else 'liegen'}."
+            )
+        nets = [net for _, net in found if net and net["id"] not in self.prefixes.parents]
+        if nets:
+            one = len(nets) == 1
+            names = some_names(net_name(net) for net in {net["id"]: net for net in nets}.values())
+            self.notes.append(
+                f"{len(nets)} {'IP-Adresse bleibt' if one else 'IP-Adressen bleiben'} weg, weil "
+                f"{'ihr' if one else 'ihnen'} in der Werkbank das Netz fehlt: {names}. Hol Netze "
+                "und IP-Adressen zusammen."
+            )
 
     def _choose_parents(self, scope: set[int], kept: NetIndex[bool]) -> set[int]:
         """Übergeordnete Netze der Auswahl. Passt nur der Tenant nicht, kommen sie mit, wenn ein

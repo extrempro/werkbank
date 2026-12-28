@@ -1950,9 +1950,18 @@ def test_nets_vlans_and_addresses_one_by_one(live: Live) -> None:
     live.fetch("alle_netze", parts=[], code=422)
     live.fetch("alle_netze", parts=["kabel"], code=422)
     live.fetch("netze", 2, parts=["ip_adressen"], code=422)
-    # IP-Adressen ohne Netze: ein Hinweis statt eines Fehlers je Zeile
+    # IP-Adressen ohne Netze: ein Hinweis statt eines Fehlers je Zeile, je nachdem, was hilft
+    box.free(21, "192.0.2.9/32")
+    box.prefix(30, "10.9.0.0/16", status="container")
+    box.free(22, "10.9.0.9/16")
     assert lists("ip_adressen") == set()
-    assert any("in der Werkbank das Netz fehlt: 10.0." in note for note in notes)
+    assert any("in der Werkbank das Netz fehlt: 10.0.0.0/24" in note for note in notes)
+    assert any("weil sie auch in NetBox in keinem Netz liegt" in note for note in notes)
+    assert any("direkt in 10.9.0.0/16" in note for note in notes)
+    box.denied = {"vlans"}
+    lists("vlans", "ip_adressen")
+    assert any(note.startswith("VLANs fehlen.") for note in notes)
+    box.denied = set()
     assert lists("vlans") == {vlans}
     # Das VLAN eines Netzes kommt mit, solange es hier fehlt; das ohne Netz nicht
     fetched = live.fetch("alle_netze", parts=["netze"])

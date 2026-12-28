@@ -609,7 +609,8 @@ class Translator:
             count = len(self.vlans.unsure)
             nets.notes.append(
                 f"Bei {count} {'Netz' if count == 1 else 'Netzen'} fehlt das VLAN: Welches mit "
-                "dieser Nummer gemeint ist, lässt sich nicht sicher sagen. Wähl es danach am Netz."
+                "dieser Nummer gemeint ist, lässt sich nicht sicher sagen. Hol die VLANs mit "
+                "oder wähl es danach am Netz."
             )
         # VLANs, die nur am Netz stehen, in keiner eigenen Liste
         vlans = _file(source, VLAN_HEADER)

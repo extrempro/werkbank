@@ -215,13 +215,19 @@ describe("ExchangePage", () => {
   it("verlangt den Bereich, wenn er Einträgen fehlt, und rechnet damit neu", async () => {
     const area = { id: 2, name: "IT" };
     answer = { ...data, own_areas: [...data.own_areas, area] };
-    found = { ...preview, area_missing: 30 };
+    found = {
+      ...preview,
+      area_missing: 30,
+      files: [file, { ...file, name: "b.csv", error: "Die Datei ist nicht lesbar." }],
+    };
     window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
     const { container } = render(<ExchangePage />);
     await screen.findByRole("tab", { name: "Importieren" });
     const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     fireEvent.change(input, { target: { files: [new File(["Name\nA"], "racks.csv")] } });
     expect(await screen.findByText(/Bei 30 Einträgen fehlt der Bereich/)).toBeTruthy();
+    // Was an einer Datei nicht stimmt, steht schon jetzt da
+    expect(screen.getByText("Die Datei ist nicht lesbar.")).toBeTruthy();
     // Ein Hinweis statt eines Fehlers je Zeile
     expect(screen.queryByRole("heading", { name: "Vorschau" })).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
@@ -413,7 +419,7 @@ describe("ExchangePage", () => {
     expect(requests.at(-1)?.body).toMatchObject({ art: "alle_netze", parts: ["vlans"] });
     fireEvent.click(box("VLANs"));
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
-    expect(dialog.getByText(/Wähl mindestens eins davon/)).toBeTruthy();
+    expect(dialog.getByText(/Wähl noch Netze, VLANs oder IP-Adressen/)).toBeTruthy();
     expect(requests).toHaveLength(1);
     // Ein einzelnes Netz kommt mit seinem VLAN, die Adressen darin auf Wunsch
     fireEvent.click(dialog.getByRole("radio", { name: /^Einzelne Netze/ }));
@@ -438,9 +444,19 @@ describe("ExchangePage", () => {
     fireEvent.click(dialog.getByRole("radio", { name: /^Alle Netze/ }));
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
     expect(dialog.getByText(/Wähl den Bereich, zu dem/)).toBeTruthy();
+    // Dazu unten im Fenster, am Handy ist das Feld sonst außer Sicht
+    expect(dialog.getByRole("alert").textContent).toBe("Wähl noch den Bereich für neue Einträge.");
     expect(requests).toHaveLength(0);
-    fireEvent.click(dialog.getByRole("radio", { name: "IT" }));
+    // IP-Adressen allein brauchen keinen, sie gehören zu ihrem Netz
+    fireEvent.click(dialog.getByRole("checkbox", { name: "Netze (Präfixe)" }));
+    fireEvent.click(dialog.getByRole("checkbox", { name: "VLANs" }));
+    expect(dialog.queryByRole("radio", { name: "IT" })).toBeNull();
+    fireEvent.click(dialog.getByRole("checkbox", { name: "VLANs" }));
+    fireEvent.click(dialog.getByRole("radio", { name: "Haustechnik" }));
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    // Während des Holens umentschieden: Es zählt die letzte Wahl
+    fireEvent.click(dialog.getByRole("radio", { name: "IT" }));
+    expect(dialog.getByRole("group", { name: "Was davon?" })).toHaveProperty("disabled", true);
     await screen.findByRole("heading", { name: "Vorschau" });
     expect(requests.at(-1)?.body).toMatchObject({ area_id: 2 });
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "IT" }).checked).toBe(true);

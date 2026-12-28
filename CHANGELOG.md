@@ -8,7 +8,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Hinzugefügt
 
-- **Aus NetBox holen, einzeln wählbar:** Netze (Präfixe), VLANs und IP-Adressen getrennt oder zusammen (`parts` in `POST /api/austausch/netbox/holen`). Fehlt hier das VLAN eines Netzes, kommt es mit. IP-Adressen ohne Netz in der Werkbank bleiben weg, mit einem Hinweis für alle zusammen. Bei einzelnen Netzen sind die IP-Adressen darin abwählbar.
+- **Aus NetBox holen, einzeln wählbar:** Netze (Präfixe), VLANs und IP-Adressen getrennt oder zusammen (`parts` in `POST /api/austausch/netbox/holen`). Fehlt hier das VLAN eines Netzes, kommt es mit. IP-Adressen ohne Netz in der Werkbank bleiben weg, mit einem Hinweis für alle zusammen; für sie allein braucht es keinen Bereich. Bei einzelnen Netzen sind die IP-Adressen darin abwählbar.
 
 ### Geändert
 

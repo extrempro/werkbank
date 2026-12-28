@@ -383,6 +383,9 @@ export function ImportPanel({
   // Ohne Bereich wäre jede neue Zeile ein Fehler, und was auf ihr aufbaut, gleich mit: Erst wählen
   const waiting = missing > 0 && data.own_areas.length > 0;
   const shown = waiting ? null : (result ?? done);
+  const troubled = (result?.files ?? [])
+    .map((file, index) => ({ file, index }))
+    .filter(({ file }) => file.error || file.notes.length > 0 || file.ignored.length > 0);
   return (
     <div className="exchange-import">
       <div className="form-grid">
@@ -454,6 +457,20 @@ export function ImportPanel({
         <p role="status" className="visually-hidden">
           Der Bereich für neue Einträge fehlt noch.
         </p>
+      )}
+      {waiting && result && troubled.length > 0 && (
+        <ul className="plain rows exchange-files" aria-label="Hinweise zu den Dateien">
+          {troubled.map(({ file, index }) => (
+            <FileSummary
+              key={`${file.name}-${index}`}
+              file={file}
+              index={index}
+              // Die Fehlerzeilen fehlen hier, die meisten erledigt der Bereich
+              result={{ ...result, rows: [] }}
+              title={titles.get(file.table ?? "") ?? ""}
+            />
+          ))}
+        </ul>
       )}
       {shown && (
         <section aria-labelledby="exchange-result">

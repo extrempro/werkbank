@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { ComboField } from "../../components/ComboField";
 import { CheckChips, ChoiceCards } from "../../components/Field";
@@ -228,6 +228,8 @@ export function NetboxDialog({
   const [onlyNew, setOnlyNew] = useState(false);
   const [wholeStacks, setWholeStacks] = useState(true);
   const [area, setArea] = useState(startArea);
+  // Das Holen dauert: Es zählt, was am Ende gewählt ist
+  const lastArea = useRef(startArea);
   const [parts, setParts] = useState<NetboxPart[]>(PARTS.map((part) => part.value));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -236,16 +238,21 @@ export function NetboxDialog({
   const words = choice === "alles" || choice === "alle_netze" ? null : WORDS[choice];
   const tenants = { ids: picked.map((item) => Number(item.id)), none: noTenant };
 
-  const noArea = areas.length > 0 && area === "";
+  // IP-Adressen gehören zum Bereich ihres Netzes
+  const needsArea =
+    areas.length > 0 && (choice !== "alle_netze" || parts.some((part) => part !== "ip_adressen"));
+  const noArea = needsArea && area === "";
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if ((words && chosen.length === 0) || noArea) {
+    // Auch unten im Fenster: Das Feld selbst kann am Handy außer Sicht sein
+    const gaps = [
+      words && chosen.length === 0 && "mindestens einen Eintrag aus NetBox",
+      choice === "alle_netze" && parts.length === 0 && "Netze, VLANs oder IP-Adressen",
+      noArea && "den Bereich für neue Einträge",
+    ].filter(Boolean);
+    if (gaps.length > 0) {
       setMissing(true);
-      setFailure(null);
-      return;
-    }
-    if (choice === "alle_netze" && parts.length === 0) {
-      setFailure("Wähl mindestens eins davon: Netze, VLANs oder IP-Adressen.");
+      setFailure(`Wähl noch ${gaps.join(" und ")}.`);
       return;
     }
     setBusy(true);
@@ -260,19 +267,21 @@ export function NetboxDialog({
     })
       .then((fetched) => {
         if (fetched.files.length > 0) {
-          onFetched(fetched, area);
+          onFetched(fetched, lastArea.current);
           return;
         }
         setFailure(
-          [
-            emptyText(
-              choice,
-              choice === "netze" ? ["netze"] : parts,
-              skip,
-              noTenant || picked.length > 0,
-            ),
-            ...fetched.notes,
-          ].join(" "),
+          (choice === "netze" || choice === "alle_netze") && fetched.notes.length > 0
+            ? [`Es kam nichts ${skip ? "Neues " : ""}mit.`, ...fetched.notes].join(" ")
+            : [
+                emptyText(
+                  choice,
+                  choice === "netze" ? ["netze"] : parts,
+                  skip,
+                  noTenant || picked.length > 0,
+                ),
+                ...fetched.notes,
+              ].join(" "),
         );
         setBusy(false);
       })
@@ -305,6 +314,7 @@ export function NetboxDialog({
     >
       <ChoiceCards
         legend="Was soll kommen?"
+        disabled={busy}
         value={choice}
         options={[...(racks ? RACK_CHOICES : []), ...(nets ? NET_CHOICES : [])]}
         onChange={(value) => {
@@ -371,6 +381,7 @@ export function NetboxDialog({
       {choice === "alle_netze" && (
         <CheckChips<NetboxPart>
           legend="Was davon?"
+          disabled={busy}
           value={parts}
           options={PARTS}
           onChange={(next) => {
@@ -396,7 +407,7 @@ export function NetboxDialog({
           IP-Adressen darin mitholen
         </label>
       )}
-      {areas.length > 0 && (
+      {needsArea && (
         <ListChoice
           label="Bereich für neue Einträge"
           id="netbox-bereich"
@@ -407,7 +418,11 @@ export function NetboxDialog({
           hint="NetBox kennt eure Bereiche nicht. Was schon in der Werkbank steht, behält seinen."
           options={areas.map((entry) => ({ id: entry.id, label: entry.name }))}
           value={area}
-          onChange={setArea}
+          onChange={(value) => {
+            lastArea.current = value;
+            setArea(value);
+            setFailure(null);
+          }}
           unit="Bereiche"
         />
       )}

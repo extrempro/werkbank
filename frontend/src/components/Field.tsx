@@ -181,6 +181,7 @@ export function ChoiceCards<T extends string>({
   error = null,
   id,
   wide = true,
+  disabled = false,
 }: {
   legend: ReactNode;
   value: T | null;
@@ -194,12 +195,17 @@ export function ChoiceCards<T extends string>({
   id?: string;
   /** über beide Spalten einer zweispaltigen Maske (Standard) */
   wide?: boolean;
+  disabled?: boolean;
 }) {
   const name = useId();
   const noteId = useId();
   const note = error || hint ? noteId : undefined;
   return (
-    <fieldset className={wide ? "choice-cards field-wide" : "choice-cards"} aria-describedby={note}>
+    <fieldset
+      className={wide ? "choice-cards field-wide" : "choice-cards"}
+      aria-describedby={note}
+      disabled={disabled}
+    >
       <legend className="field-label">
         {legend}
         {required && (
@@ -354,6 +360,7 @@ export function CheckChips<T extends string | number>({
   onChange,
   hint,
   wide = true,
+  disabled = false,
 }: {
   legend: string;
   value: readonly T[];
@@ -362,6 +369,7 @@ export function CheckChips<T extends string | number>({
   hint?: ReactNode;
   /** über beide Spalten einer zweispaltigen Maske (Standard) */
   wide?: boolean;
+  disabled?: boolean;
 }) {
   const noteId = useId();
   const toggle = (entry: T) =>
@@ -374,6 +382,7 @@ export function CheckChips<T extends string | number>({
     <fieldset
       className={wide ? "check-chips field-wide" : "check-chips"}
       aria-describedby={hint ? noteId : undefined}
+      disabled={disabled}
     >
       <legend className="field-label">{legend}</legend>
       <div className="check-chips-row">

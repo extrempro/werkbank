@@ -751,6 +751,22 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.393.0: Netze, VLANs und IP-Adressen einzeln aus NetBox)
+
+Geprüft: `POST /api/austausch/netbox/holen` mit der neuen Auswahl `parts` und das Fenster „Aus NetBox holen“ mit dem Bereich vorab, durch einen unabhängigen Prüfer in eigener Umgebung mit nachgestellter NetBox. Berührte sicherheitskritische Pfade: nur die Versionsangaben (`frontend/package.json`, `backend/pyproject.toml`, Lockfiles). Keine Lücke bei Rechten oder Eingaben.
+
+| # | Fund | Schwere | Bezug | Stand |
+|---|---|---|---|---|
+| P590 | Fehlte der Bereich, stand der Hinweis am Handy außerhalb des sichtbaren Teils und wurde nicht angesagt. | Mittel | WCAG 3.3.1, 4.1.3 | Behoben: zusätzlich unten im Fenster (`role="alert"`), alles Fehlende auf einmal. |
+| P591 | Während des Holens ließ sich der Bereich noch ändern, die Vorschau rechnete mit dem alten. | Mittel | V2.3 | Behoben: Es gilt die letzte Wahl, die übrige Auswahl ist so lange gesperrt. |
+| P592 | „Hol zuerst die Netze“ half nicht bei Adressen direkt in einem übergeordneten Netz oder ohne Netz in NetBox. | Niedrig | – | Behoben: eigener Hinweis je Fall. |
+| P593 | Blieben alle IP-Adressen weg, hieß es, in NetBox gebe es keine. | Niedrig | – | Behoben. |
+| P594 | Ohne Leserecht auf VLANs nannte der Hinweis eine Ersatzlösung, die es ohne Netze nicht gibt. | Niedrig | – | Behoben. |
+| P595 | Kam ein Netz ohne sein VLAN, weil die Nummer hier mehrdeutig ist, fehlte der Weg zur Lösung. | Niedrig | – | Behoben: Der Hinweis nennt ihn. |
+| P596 | Fehlte der Bereich, waren auch unlesbare Dateien nicht zu erkennen. | Niedrig | – | Behoben: Hinweise zu Dateien stehen schon vor der Vorschau. |
+
+Ohne Fund geprüft: Rechte je Rolle und Bereich (nur wer Netze pflegt, holt sie; fremde Bereiche bleiben Fehlerzeilen), `parts` mit falschen, leeren und zu vielen Werten (422), Formeln und Steuerzeichen aus NetBox, falsche Typen, alle sieben Kombinationen mit und ohne Tenant und doppelter VRF, Last (4000 Netze, 6000 Adressen, 3500 VLANs: höchstens 1,4 s), Audit ohne Inhalte. Tests: `backend/tests/test_exchange_netbox_api.py`, `frontend/src/modules/exchange/exchange.test.tsx`.
+
 ## Nachprüfung vom 28.12.2026 (0.392.0: VLANs an Anschlüssen)
 
 Neu: VLANs an den Anschlüssen von Switches (`/api/racks/geraete/{id}/vlans`, Tabelle `rack_port_vlans`), auch in Import, Export und Übernahme aus NetBox. Sehen darf sie nur, wer „Netz“ lesen darf; eintragen, wer außerdem das Gerät pflegt. Keine neuen Rollen, keine neuen Rechte bei anderen Systemen, keine neuen Daten über Personen. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0195_vlans_am_anschluss.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung gegen eine laufende Testinstanz.
