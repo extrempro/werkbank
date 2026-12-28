@@ -23,7 +23,7 @@ const clients: Subnet = {
   cidr: "10.0.0.0/29",
   version: 4,
   name: "Clients",
-  vlan: { id: 41, number: 20, name: "Clients" },
+  vlan_ref: { id: 41, number: 20, name: "Clients" },
   dhcp_from: "10.0.0.5",
   dhcp_to: "10.0.0.6",
   note: "",
@@ -51,7 +51,7 @@ const printers: Subnet = {
   id: 12,
   cidr: "10.0.1.0/24",
   name: "Drucker",
-  vlan: { id: 42, number: 30, name: "VLAN 30" },
+  vlan_ref: { id: 42, number: 30, name: "VLAN 30" },
   area: null,
   site: null,
   responsible: null,
@@ -314,6 +314,10 @@ describe("IP-Adressen", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Neues VLAN anlegen" }));
     const second = await screen.findByRole("dialog", { name: "VLAN anlegen" });
+    // Auch mit leerer Maske für das VLAN: Die Eingaben zum Netz gehen nicht unbemerkt verloren
+    const leave = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(true);
     type(/^Nummer/, "50", second);
     fireEvent.click(within(second).getByRole("button", { name: "VLAN anlegen" }));
     expect(

@@ -172,7 +172,8 @@ def test_one_number_per_site(db: Session, client: TestClient, sites: tuple[int, 
     db.expire_all()
     log = db.scalars(select(AuditLog).where(AuditLog.action == "netz_vlan.geaendert")).all()[-1]
     # Notizen sind Freitext und stehen im Audit-Log nur mit ihrer Länge
-    assert "Hinweis" not in str(log.details) and log.details["nachher"]["Nummer"] == "11"
+    assert log.details is not None and "Hinweis" not in str(log.details)
+    assert log.details["nachher"]["Nummer"] == "11"
 
 
 @pytest.mark.db
@@ -186,15 +187,18 @@ def test_nets_and_their_vlan(db: Session, client: TestClient, sites: tuple[int, 
     subnet = net(client, "10.0.0.0/24", vlan_id=at_a, site_id=a)
     net(client, "10.0.1.0/24", vlan_id=everywhere, site_id=b)
     net(client, "10.0.2.0/24", vlan_id=at_a)
-    shown = {row["cidr"]: row["vlan"] for row in send(client, "get", "/netze")["subnets"]}
+    shown = {row["cidr"]: row["vlan_ref"] for row in send(client, "get", "/netze")["subnets"]}
     assert shown["10.0.0.0/24"] == {"id": at_a, "number": 20, "name": "Clients"}
+    # Eine vor dem Update geöffnete Seite liest weiter die Nummer
+    assert {row["vlan"] for row in send(client, "get", "/netze")["subnets"]} == {10, 20}
     assert [entry["cidr"] for entry in send(client, "get", f"/vlans/{at_a}")["nets"]] == [
         "10.0.0.0/24",
         "10.0.2.0/24",
     ]
     # Das VLAN zieht nicht unter seinem Netz weg, das Netz nicht unter seinem VLAN
     move = {"number": 20, "name": "Clients", "site_id": b}
-    assert "10.0.0.0/24" in send(client, "put", f"/vlans/{at_a}", move, 409)["detail"]
+    detail = send(client, "put", f"/vlans/{at_a}", move, 409)["detail"]
+    assert "10.0.0.0/24" in detail and "erst auf „überall“" in detail
     bulk = {"ids": [subnet], "action": "standort", "value": b}
     preview = send(client, "post", "/netze/bulk/preview", bulk)
     assert preview["groups"][1]["reason"] == "hat ein VLAN eines anderen Standorts"

@@ -28,7 +28,7 @@ export interface Subnet {
   cidr: string;
   version: number;
   name: string;
-  vlan: VlanRef | null;
+  vlan_ref: VlanRef | null;
   dhcp_from: string;
   dhcp_to: string;
   note: string;

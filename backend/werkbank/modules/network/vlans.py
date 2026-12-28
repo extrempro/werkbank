@@ -110,6 +110,12 @@ class Numbers:
         self.rows: dict[int, list[NetVlan]] = {}
         self.added: list[NetVlan] = []
 
+    def load(self) -> None:
+        """Alle auf einmal, statt für jede Zeile einer Liste einzeln zu fragen"""
+        self.rows = {number: [] for number in range(1, VLAN_MAX + 1)}
+        for row in self.db.scalars(select(NetVlan).order_by(NetVlan.id)):
+            self.rows[row.number].append(row)
+
     def _of(self, number: int) -> list[NetVlan]:
         if number not in self.rows:
             query = select(NetVlan).where(NetVlan.number == number).order_by(NetVlan.id)

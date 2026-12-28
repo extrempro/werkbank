@@ -48,6 +48,7 @@ export function VlanForm({
   sub,
   notice = null,
   allowNext = false,
+  guard = false,
   onSaved,
   onCancel,
   onDelete,
@@ -61,6 +62,8 @@ export function VlanForm({
   notice?: string | null;
   /** „Anlegen und nächstes eintragen“ anbieten */
   allowNext?: boolean;
+  /** In der Maske dahinter steht noch Ungespeichertes */
+  guard?: boolean;
   /** next: Die Maske bleibt für das nächste VLAN offen. */
   onSaved: (vlan: VlanChoice, next: boolean) => void;
   onCancel: () => void;
@@ -121,6 +124,7 @@ export function VlanForm({
       title={vlan ? `VLAN ${vlan.number} bearbeiten` : "VLAN anlegen"}
       sub={sub}
       dirty={dirty}
+      guard={guard}
       busy={busy}
       error={failure}
       onClose={onCancel}

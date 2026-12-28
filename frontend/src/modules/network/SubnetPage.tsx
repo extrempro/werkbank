@@ -459,7 +459,11 @@ export function SubnetPage({ id }: { id: number }) {
             VLAN <InfoTip term="netz.vlan" />
           </dt>
           <dd>
-            {subnet.vlan ? <Link to={vlanPath(subnet.vlan.id)}>{vlanText(subnet.vlan)}</Link> : "–"}
+            {subnet.vlan_ref ? (
+              <Link to={vlanPath(subnet.vlan_ref.id)}>{vlanText(subnet.vlan_ref)}</Link>
+            ) : (
+              "–"
+            )}
           </dd>
         </div>
         <div>

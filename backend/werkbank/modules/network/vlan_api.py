@@ -417,7 +417,8 @@ def update_vlan(
         raise HTTPException(
             status_code=409,
             detail=f"Das Netz {net.cidr} mit diesem VLAN liegt an einem anderen Standort: "
-            f"{place_text(db, net.site_id)}.",
+            f"{place_text(db, net.site_id)}. Stell das VLAN erst auf „überall“, dann die Netze "
+            "um und danach das VLAN auf seinen neuen Standort.",
         )
     before = _facts(db, row)
     row.number = body.number

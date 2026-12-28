@@ -1680,6 +1680,20 @@ def test_clashing_vlans_do_not_stop_the_rest(live: Live) -> None:
     box.vlan(31, 40, "Lager", site="Unbekannt")
     box.vlan(32, 50, "Lager", site="Unbekannt")
     box.vlan(33, 50, "Lager", site="Anderswo")
+    box.vlan(34, 60, "Etage", site="Standort A")
+
+    def net(number: int, cidr: str, vid: int, name: str, scope: str) -> None:
+        box.prefix(number, cidr)
+        vlan = {**ref(vid, name), "vid": vid}
+        box.data["prefixes"][-1].update(vlan=vlan, scope=ref(9, scope) if scope else None)
+
+    # Welches VLAN gemeint ist, steht nur bei den beiden letzten fest
+    net(10, "10.0.10.0/24", 20, "Alt", "")
+    net(11, "10.0.11.0/24", 20, "Server", "Unbekannt")
+    net(12, "10.0.12.0/24", 50, "Lager", "Unbekannt")
+    net(13, "10.0.13.0/24", 60, "Anderes", "")
+    net(14, "10.0.14.0/24", 60, "Etage", "")
+    net(15, "10.0.15.0/24", 40, "Lager", "Unbekannt")
     files = [
         {"name": file["name"], "data": file["data"]} for file in live.fetch("alle_netze")["files"]
     ]
@@ -1690,10 +1704,40 @@ def test_clashing_vlans_do_not_stop_the_rest(live: Live) -> None:
     assert any("„Unbekannt“" in reason and "mehrmals" in reason for reason in reasons)
     notes = " ".join(note for file in preview["files"] for note in file["notes"])
     assert "1 VLAN gilt erst einmal überall" in notes
+    assert "Bei 4 Netzen fehlt das VLAN" in notes
     chosen = {row["key"]: row["digest"] for row in preview["rows"] if row["status"] == "neu"}
     live.post("/import/apply", {"files": files, "rooms": {}, "rows": chosen})
     assert set(live.db.execute(select(NetVlan.number, NetVlan.name)).tuples()) == {
         (20, "Server"),
         (40, "Lager"),
+        (60, "Etage"),
     }
-    assert live.count(NetSubnet) == 2
+    linked = select(NetSubnet.cidr, NetVlan.name).outerjoin(NetVlan)
+    assert dict(live.db.execute(linked).tuples().all()) == {
+        "10.0.0.0/24": "Server",
+        "10.0.1.0/24": None,
+        "10.0.10.0/24": None,
+        "10.0.11.0/24": None,
+        "10.0.12.0/24": None,
+        "10.0.13.0/24": None,
+        "10.0.14.0/24": "Etage",
+        "10.0.15.0/24": "Lager",
+    }
+
+
+@pytest.mark.db
+def test_nets_need_their_vlan(live: Live) -> None:
+    """Ohne die Zeile des VLANs kommt auch sein Netz nicht: Sonst entstünde das VLAN trotzdem"""
+    live.login(ALL)
+    live.db.query(NetSubnet).delete()
+    live.db.commit()
+    live.netbox.vlan(20, 20, "Server", site="Standort A")
+    files = [
+        {"name": file["name"], "data": file["data"]} for file in live.fetch("alle_netze")["files"]
+    ]
+    preview = live.post("/import/preview", {"files": files, "rooms": {}})
+    rows = {row["title"]: row for row in preview["rows"]}
+    vlan = next(row for title, row in rows.items() if title.startswith("VLAN 20"))
+    net = next(row for title, row in rows.items() if title.startswith("10.0.0.0/24"))
+    other = next(row for title, row in rows.items() if title.startswith("10.0.1.0/24"))
+    assert vlan["key"] in net["needs"] and vlan["key"] not in other["needs"]

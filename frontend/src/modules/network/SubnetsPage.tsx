@@ -252,7 +252,8 @@ export function SubnetsPage() {
   const compare: Record<Sort, (left: Row, right: Row) => number> = {
     netz: byNet,
     name: (left, right) => left.name.localeCompare(right.name, "de"),
-    vlan: (left, right) => (left.subnet?.vlan?.number ?? 0) - (right.subnet?.vlan?.number ?? 0),
+    vlan: (left, right) =>
+      (left.subnet?.vlan_ref?.number ?? 0) - (right.subnet?.vlan_ref?.number ?? 0),
     belegung: (left, right) => share(left) - share(right),
     eingetragen: (left, right) =>
       (left.subnet?.created_at ?? "").localeCompare(right.subnet?.created_at ?? ""),
@@ -266,7 +267,9 @@ export function SubnetsPage() {
           [
             row.cidr,
             row.name,
-            row.subnet?.vlan ? `vlan ${row.subnet.vlan.number} ${row.subnet.vlan.name}` : "",
+            row.subnet?.vlan_ref
+              ? `vlan ${row.subnet.vlan_ref.number} ${row.subnet.vlan_ref.name}`
+              : "",
             row.subnet?.note ?? "",
             row.subnet?.site?.name ?? "",
             row.subnet?.area?.name ?? "",
@@ -562,8 +565,8 @@ export function SubnetsPage() {
                           </th>
                           <td data-label="VLAN">
                             {subnet ? (
-                              subnet.vlan ? (
-                                <span className="dns-wrap">{vlanText(subnet.vlan)}</span>
+                              subnet.vlan_ref ? (
+                                <span className="dns-wrap">{vlanText(subnet.vlan_ref)}</span>
                               ) : (
                                 <span className="budget-muted">–</span>
                               )

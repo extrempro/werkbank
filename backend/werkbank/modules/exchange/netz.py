@@ -444,6 +444,19 @@ class Subnets(AreaTable):
 
     def prepare(self, ctx: Context, item: Item) -> None:
         default_area(ctx, access_for(ctx), item)
+        # Kommt das VLAN aus einer eigenen Zeile, gehört sie dazu. Ohne sie entstünde es noch
+        # einmal am Netz, ohne seinen Namen
+        values = merged(item)
+        wanted, site = _int(values.get("VLAN", "")), values.get("Standort", "")
+        if wanted is None or not {"VLAN", "Standort"} & item.values.keys():
+            return
+        sites = subnets._site_names(ctx.db)
+        for vlan_id, site_id in ctx.db.execute(
+            select(NetVlan.id, NetVlan.site_id).where(NetVlan.number == wanted)
+        ):
+            row = ctx.written.get((VLANS.key, vlan_id))
+            if row and (site_id is None or not site or sites.get(site_id) == site):
+                ctx.needs.add(row)
 
     def save_one(self, ctx: Context, item: Item) -> int:
         values = merged(item)
@@ -474,7 +487,10 @@ class Subnets(AreaTable):
             subnets.update_subnet(ctx.request, entry_id, body, ctx.user, ctx.db)
         for row in numbers.added:
             # Für die Vorschau: Das VLAN entsteht mit
-            ctx.cache.setdefault("vlan_neu", {})[entry_id] = vlan_text(row)
+            text = vlan_text(row)
+            ctx.cache.setdefault("vlan_neu", {})[entry_id] = (
+                text if text.startswith("VLAN ") else f"VLAN {text}"
+            )
         return entry_id
 
 

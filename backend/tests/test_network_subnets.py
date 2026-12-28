@@ -345,8 +345,6 @@ def test_subnet_rules(db: Session, client: TestClient) -> None:
     base = {"cidr": "10.0.1.0/24", "name": "x"}
     for more in (
         {"name": "  \u0000 "},
-        # Eine vor dem Update geöffnete Seite schickt noch die Nummer
-        {"vlan": 20},
         {"vlan_id": 0},
         {"vlan_id": 2_000_000_000},
         {"dhcp_from": "10.0.1.5"},
@@ -360,6 +358,9 @@ def test_subnet_rules(db: Session, client: TestClient) -> None:
         {"area_id": 99_999_999_999},
     ):
         send(client, "post", "/netze", {**base, **more}, 422)
+    # Eine vor dem Update geöffnete Seite schickt noch die Nummer; den Grund zeigt sie an
+    old = send(client, "post", "/netze", {**base, "vlan": 20}, 409)
+    assert old["detail"] == "Die Werkbank wurde aktualisiert. Bitte lade die Seite neu."
 
     add = f"/netze/{subnet}/adressen"
     host = send(client, "post", add, {"address": "10.0.0.1", "name": "fw", "kind": "gateway"})["id"]

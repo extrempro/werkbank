@@ -587,7 +587,10 @@ class Translator:
             where = row.get("scope") or row.get("site", "")
             site = self._site(where)
             sites += bool(where and not site)
-            number = self.vlans.at_net(int(vlan[1]), vlan_name, site, line) if vlan else ""
+            number = ""
+            if vlan:
+                lost = bool(where and not site)
+                number = self.vlans.at_net(int(vlan[1]), vlan_name, site, line, homeless=lost)
             nets.rows.append((line, [row["prefix"], name[:120], number, site, text]))
         if skipped:
             nets.notes.append(
@@ -602,8 +605,8 @@ class Translator:
         if self.vlans.unsure:
             count = len(self.vlans.unsure)
             nets.notes.append(
-                f"Bei {count} {'Netz' if count == 1 else 'Netzen'} fehlt das VLAN: Die Nummer gibt "
-                "es an mehreren Standorten, und welcher gemeint ist, lässt sich nicht sagen."
+                f"Bei {count} {'Netz' if count == 1 else 'Netzen'} fehlt das VLAN: Welches mit "
+                "dieser Nummer gemeint ist, lässt sich nicht sicher sagen. Wähl es danach am Netz."
             )
         # VLANs, die nur am Netz stehen, in keiner eigenen Liste
         vlans = _file(source, VLAN_HEADER)

@@ -125,13 +125,21 @@ class VlanPlaces:
         self.site = site
         names = _site_names(ctx.db)
         self.places: dict[int, set[str]] = defaultdict(set)
-        for number, site_id in ctx.db.execute(select(NetVlan.number, NetVlan.site_id)):
-            self.places[number].add(names.get(site_id or 0, ""))
+        # Wie das VLAN einer Nummer an einem Ort heißt, klein geschrieben
+        self.names: dict[tuple[int, str], set[str]] = defaultdict(set)
+        for number, site_id, name in ctx.db.execute(
+            select(NetVlan.number, NetVlan.site_id, NetVlan.name)
+        ):
+            place = names.get(site_id or 0, "")
+            self.places[number].add(place)
+            self.names[number, place].add(name.casefold())
         # Nummer → Standorte in der Liste aus NetBox, wie sie dort heißen
         self.listed: dict[int, list[str]] = defaultdict(list)
         # VLANs, deren Standort es hier nicht gibt
         self.homeless = 0
         self.problems: dict[tuple[str, str], tuple[str, str]] = {}
+        # Nummer und Name von VLANs, die aus der Liste nicht mitkommen
+        self.stuck: set[tuple[int, str]] = set()
         # Zeilen von Netzen, bei denen offen ist, welches VLAN gemeint ist
         self.unsure: set[int] = set()
         self.added: list[tuple[int, list[str]]] = []
@@ -142,9 +150,14 @@ class VlanPlaces:
             self.listed[_number(row["vid"])].append(row.get("site", ""))
         # Erst alle beurteilen: `_place` schaut auf das, was vor dem Import galt
         self.problems = {(row["vid"], row.get("site", "")): self._place(row) for row in found}
-        for (vid, _), (place, problem) in self.problems.items():
-            if not problem:
-                self.places[_number(vid)].add(place)
+        for row in found:
+            number, name = _number(row["vid"]), row["name"][:120].casefold()
+            place, problem = self.problems[row["vid"], row.get("site", "")]
+            if problem:
+                self.stuck.add((number, name))
+            else:
+                self.places[number].add(place)
+                self.names[number, place].add(name)
 
     def _place(self, row: Row) -> tuple[str, str]:
         number, name = _number(row["vid"]), row.get("site", "")
@@ -172,19 +185,30 @@ class VlanPlaces:
         self.homeless += bool(row.get("site") and not place and not problem)
         return place, problem
 
-    def at_net(self, number: int, name: str, site: str, line: int) -> str:
-        """VLAN eines Netzes: seine Nummer, oder leer, wenn offen bleibt, welches gemeint ist"""
+    def at_net(self, number: int, name: str, site: str, line: int, *, homeless: bool) -> str:
+        """VLAN eines Netzes: seine Nummer, oder leer, wenn offen bleibt, welches gemeint ist.
+        `homeless`: Den Standort des Netzes gibt es hier nicht."""
         if not 1 <= number <= VLAN_MAX:
             return ""
         places = self.places[number]
         fits = [place for place in places if not place or not site or place == site]
-        if len(fits) > 1:
+        if (
+            len(fits) > 1
+            or (number, name[:120].casefold()) in self.stuck
+            or (not site and fits and not self._meant(number, name, fits[0], homeless))
+        ):
             self.unsure.add(line)
             return ""
         if not fits:
             places.add(site)
+            self.names[number, site].add(name[:120].casefold())
             self.added.append((line, [str(number), name[:120] or f"VLAN {number}", site]))
         return str(number)
+
+    def _meant(self, number: int, name: str, place: str, homeless: bool) -> bool:
+        """Netz ohne Standort und ein einziges VLAN dieser Nummer: Gilt es nur an einem Standort,
+        muss wenigstens der Name passen"""
+        return not place or (not homeless and name[:120].casefold() in self.names[number, place])
 
     def take_added(self) -> list[tuple[int, list[str]]]:
         added, self.added = self.added, []

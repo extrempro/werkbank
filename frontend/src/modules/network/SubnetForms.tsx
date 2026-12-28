@@ -76,7 +76,7 @@ export function SubnetForm({
 }) {
   const [cidr, setCidr] = useState(subnet?.cidr ?? "");
   const [name, setName] = useState(subnet?.name ?? "");
-  const [vlan, setVlan] = useState(String(subnet?.vlan?.id ?? ""));
+  const [vlan, setVlan] = useState(String(subnet?.vlan_ref?.id ?? ""));
   // Hier angelegt: steht noch nicht in der geladenen Liste
   const [added, setAdded] = useState<VlanChoice[]>([]);
   const [creating, setCreating] = useState(false);
@@ -323,6 +323,7 @@ export function SubnetForm({
           vlan={null}
           options={options}
           start={{ ...place, name: name.trim() }}
+          guard={dirty}
           sub="Es wird sofort angelegt und gleich für das Netz gewählt."
           onCancel={() => setCreating(false)}
           onSaved={(entry) => {

@@ -3955,7 +3955,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Lass die Spalte „Kennung“ stehen. Daran erkennt die Werkbank vorhandene Einträge, auch wenn du sie umbenennst. Ohne Kennung zählt der Name.",
                   "Eine leere Zelle leert den Wert, eine fehlende Spalte lässt ihn, wie er ist. Bei Pflichtangaben und Auswahlfeldern bleibt der alte Wert.",
-                  "Unter „Bereich für neue Einträge“ wählst du den Bereich für alle Netze, Racks und Geräte, bei denen in der Datei keiner steht. Fehlt er, sagt dir die Vorschau, bei wie vielen. Was hier schon einen Bereich hat, behält ihn.",
+                  "Unter „Bereich für neue Einträge“ wählst du den Bereich für alle Netze, VLANs, Racks und Geräte, bei denen in der Datei keiner steht. Fehlt er, sagt dir die Vorschau, bei wie vielen. Was hier schon einen Bereich hat, behält ihn.",
                   "Gelöscht wird nie. Kabel und Strecken werden angelegt und umbenannt, aber nicht umgesteckt. Räume müssen unter „Standorte“ schon da sein.",
                   "Einen Stack trägst du bei den Geräten ein: Name, Nummer und beim Master „ja“. Ein leerer Stack nimmt den Switch heraus. Nummern tauschst du besser am Switch selbst, in der Datei geht das nicht.",
                   "Nicht in den Dateien stehen: zuständige Abteilung, Vertrag, Verknüpfung mit der Hardware, eigene Felder und Software. Sie bleiben beim Einlesen unverändert.",

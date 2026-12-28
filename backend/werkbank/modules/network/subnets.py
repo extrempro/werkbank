@@ -287,7 +287,9 @@ class SubnetOut(BaseModel):
     cidr: str
     version: int
     name: str
-    vlan: VlanRef | None
+    # Nur die Nummer, damit eine vor dem Update geöffnete Seite weiter läuft
+    vlan: int | None
+    vlan_ref: VlanRef | None
     dhcp_from: str
     dhcp_to: str
     note: str
@@ -443,12 +445,14 @@ def _subnet_out(
     labels: Labels,
     oids: dict[uuid.UUID, str],
 ) -> SubnetOut:
+    vlan = labels.vlan(row)
     return SubnetOut(
         id=row.id,
         cidr=row.cidr,
         version=row.version,
         name=row.name,
-        vlan=labels.vlan(row),
+        vlan=vlan.number if vlan else None,
+        vlan_ref=vlan,
         dhcp_from=row.dhcp_from,
         dhcp_to=row.dhcp_to,
         note=row.note,
@@ -720,7 +724,11 @@ class SubnetIn(Placement):
         """Eine vor dem Update geöffnete Seite schickt noch die Nummer. Angenommen, nähme das
         Speichern das VLAN unbemerkt heraus."""
         if isinstance(data, dict) and "vlan" in data:
-            raise ValueError("Die Werkbank wurde aktualisiert. Bitte lade die Seite neu.")
+            # Kein ValueError: Den Text daraus zeigt die Oberfläche nicht
+            raise HTTPException(
+                status_code=409,
+                detail="Die Werkbank wurde aktualisiert. Bitte lade die Seite neu.",
+            )
         return data
 
     @field_validator("name")
@@ -742,13 +750,13 @@ def _forbidden() -> HTTPException:
 
 
 def _check_area(access: NetAccess, area_id: int | None) -> None:
-    """Darf die Person ein Netz in diesen Bereich legen?"""
+    """Darf die Person ein Netz oder VLAN in diesen Bereich legen?"""
     if area_id is not None and area_id not in access.areas:
         raise HTTPException(status_code=422, detail="Diesen Bereich gibt es nicht.")
     if not access.may_place(area_id):
         if area_id is None and access.any:
             raise HTTPException(status_code=422, detail="Bitte einen Bereich wählen.")
-        raise _forbidden()
+        raise HTTPException(status_code=403, detail="Diesen Bereich pflegst du nicht.")
 
 
 def _range_problem(access: NetAccess, network: Network) -> str | None:
@@ -1512,6 +1520,8 @@ def subnet_rows(
 ) -> list[ListRow]:
     """Spalten: Netz, Name, VLAN, Notiz. Prüft gegen vorhandene Netze und die Zeilen davor."""
     rows = []
+    if numbers is not None:
+        numbers.load()
     for number, cells in split_lines(text, HEADINGS):
         cells = [*cells, "", "", ""][: max(4, len(cells))]
         value, name, problem, vlan = cells[0], cells[1][:120], None, None
@@ -1826,8 +1836,8 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             [
                 out.cidr,
                 out.name,
-                out.vlan.number if out.vlan else None,
-                out.vlan.name if out.vlan else None,
+                out.vlan,
+                out.vlan_ref.name if out.vlan_ref else None,
                 out.site.name if out.site else None,
                 out.area.name if out.area else None,
                 responsible_cell(out.responsible),

@@ -1841,7 +1841,7 @@ def delete_department(
         db.scalar(select(func.count()).select_from(column.class_).where(column == row.id))
         for column in _responsible_columns()
     ):
-        raise _conflict("Diese Abteilung ist noch bei Netzen, Racks oder Geräten zuständig.")
+        raise _conflict("Diese Abteilung ist noch bei Netzen, VLANs, Racks oder Geräten zuständig.")
     name = row.name
     db.delete(row)
     _audit(db, request, user, "abteilung_geloescht", "abteilung", department_id, {"name": name})
