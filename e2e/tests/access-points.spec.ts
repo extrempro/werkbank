@@ -53,6 +53,14 @@ test("Access Points: setzen, verschieben, tauschen, löschen", async ({
   await clearPoints(page, tag);
   await cleanUp(page, tag);
   const floor = await floorWithPlan(page, tag);
+  // Andere Tests binden eine nachgestellte FortiGate an. Hier geht es um den Weg ohne neue
+  // Geräte, sonst hinge der Knopf von der Reihenfolge der Tests ab (mit neuen: letzter Test).
+  await page.route(`**${API}`, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const body = (await response.json()) as object;
+    return route.fulfill({ response, json: { ...body, new_devices: [] } });
+  });
   await page.goto(`/bestand/standorte/etage/${floor}`);
   const plan = page.getByRole("group", { name: "Grundriss Erdgeschoss" });
   await expect(plan).toBeVisible();
@@ -144,6 +152,7 @@ test("Access Points: setzen, verschieben, tauschen, löschen", async ({
   await expect(
     plan.getByRole("button", { name: new RegExp(`AP-2 ${tag}`) }),
   ).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
   await clearPoints(page, tag);
 });
 
