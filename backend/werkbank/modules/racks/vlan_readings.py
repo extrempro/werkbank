@@ -30,6 +30,8 @@ logger = logging.getLogger(__name__)
 # Älter gilt nicht mehr als aktuell; Zabbix liest alle sechs Stunden
 FRESH_FOR = timedelta(hours=24)
 PORTS_LIMIT = 5_000
+# VLANs in allen verschiedenen Listen eines Switches zusammen
+TAGGED_LIMIT = 200_000
 VLAN_MAX = 4094
 FORMAT = 1
 _SPAN = re.compile(r"([0-9]{1,4})(?:-([0-9]{1,4}))?")
@@ -56,11 +58,12 @@ def _number(value: object) -> int | None:
     return value
 
 
-def spans(text: object) -> list[int]:
-    """„20,30,100-120“ als Nummern"""
+def spans(text: object) -> str:
+    """„30, 20,100-120“ geprüft und zusammengefasst: „20,30,100-120“. Bleibt ein Text, weil aus
+    wenigen Zeichen sonst Tausende Nummern je Anschluss würden."""
     if not isinstance(text, str):
         raise ValueError("Keine Liste von VLANs")
-    out: set[int] = set()
+    found: list[tuple[int, int]] = []
     for part in text.replace(" ", "").split(","):
         if not part:
             continue
@@ -70,8 +73,23 @@ def spans(text: object) -> list[int]:
         first, last = int(match[1]), int(match[2] or match[1])
         if not 1 <= first <= last <= VLAN_MAX:
             raise ValueError("Keine VLAN-Nummer")
-        out.update(range(first, last + 1))
-    return sorted(out)
+        found.append((first, last))
+    merged: list[tuple[int, int]] = []
+    for first, last in sorted(found):
+        if merged and first <= merged[-1][1] + 1:
+            merged[-1] = merged[-1][0], max(last, merged[-1][1])
+        else:
+            merged.append((first, last))
+    return ",".join(str(a) if a == b else f"{a}-{b}" for a, b in merged)
+
+
+def _size(text: str) -> int:
+    """Wie viele VLANs eine zusammengefasste Liste nennt"""
+    total = 0
+    for part in filter(None, text.split(",")):
+        first, _, last = part.partition("-")
+        total += int(last or first) - int(first) + 1
+    return total
 
 
 def _dicts(value: object, limit: int) -> list[dict[str, Any]]:
@@ -113,6 +131,9 @@ def parse_value(text: str) -> tuple[dict[str, Any], bool]:
                 "skip": "",
             }
         )
+    # Gleiche Listen zählen einmal, so werden sie auch gerechnet
+    if sum(_size(text) for text in {str(port["tagged"]) for port in ports}) > TAGGED_LIMIT:
+        raise ValueError("Zu viele VLANs")
     return {"vlans": vlans, "ports": ports}, raw.get("complete") is True
 
 
@@ -126,17 +147,33 @@ def _known(db: Session, kind: str) -> dict[str, RackVlanReading]:
 def _drop(db: Session, rows: Iterable[RackVlanReading], note: str) -> None:
     """Quellen, die nichts mehr melden: Verknüpfte bleiben mit Hinweis, damit eine Zuordnung von
     Hand eine Störung übersteht."""
-    linked = set(
-        db.scalars(select(RackVlanSource.reading_id).where(RackVlanSource.reading_id.is_not(None)))
+    old = {row.id: row for row in rows}
+    if not old:
+        return
+    # Erst sperren, dann nachsehen: Was gerade jemand verknüpft (`hold_reading`), bleibt
+    mine = set(
+        db.scalars(
+            select(RackVlanReading.id)
+            .where(RackVlanReading.id.in_(old))
+            .order_by(RackVlanReading.id)
+            .with_for_update(skip_locked=True)
+        )
     )
-    gone = []
-    for row in rows:
-        if row.id in linked:
+    linked = set(
+        db.scalars(select(RackVlanSource.reading_id).where(RackVlanSource.reading_id.in_(old)))
+    )
+    for reading_id, row in old.items():
+        if reading_id in linked:
             row.note = note
-        else:
-            gone.append(row.id)
-    if gone:
+    if gone := mine - linked:
         db.execute(delete(RackVlanReading).where(RackVlanReading.id.in_(gone)))
+
+
+def hold_reading(db: Session, reading_id: int) -> bool:
+    """Hält eine Quelle bis zum Commit fest, damit sie beim Verknüpfen kein Abruf wegräumt.
+    False: Es gibt sie nicht mehr."""
+    query = select(RackVlanReading.id).where(RackVlanReading.id == reading_id)
+    return db.scalar(query.with_for_update(read=True, key_share=True, skip_locked=True)) is not None
 
 
 def store_items(db: Session, items: list[VlanItem], now: datetime) -> int:
@@ -162,12 +199,14 @@ def store_items(db: Session, items: list[VlanItem], now: datetime) -> int:
             continue
         try:
             data, complete = parse_value(item.value)
-        except ValueError:
+            read_at = datetime.fromtimestamp(item.clock, UTC)
+        except ValueError, OverflowError, OSError:
+            # Betrifft nur diesen Host; die übrigen werden trotzdem übernommen
             row.note = "Die gelesenen Daten haben ein unbekanntes Format."
             continue
         row.data, row.complete, row.note = data, complete, ""
         # Eine Uhr, die vorgeht, darf einen alten Stand nicht länger gelten lassen
-        row.read_at = min(datetime.fromtimestamp(item.clock, UTC), now)
+        row.read_at = min(read_at, now)
     _drop(
         db,
         [row for key, row in known.items() if key not in seen],
@@ -199,7 +238,13 @@ def _apply_switches(db: Session, gate_id: int, found: list[dict[str, Any]], now:
         seen.add(serial)
         row.fortigate_id = gate_id
         row.name, row.serial = str(item.get("name") or ""), serial
-        row.data = {"vlans": item["vlans"], "ports": item["ports"]}
+        row.data = {
+            "vlans": item["vlans"],
+            "ports": [
+                {**port, "tagged": spans(",".join(map(str, port["tagged"])))}
+                for port in item["ports"]
+            ],
+        }
         row.complete, row.note, row.read_at = True, "", now
     _drop(
         db,

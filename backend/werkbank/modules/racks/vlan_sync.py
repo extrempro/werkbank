@@ -6,12 +6,13 @@ Glocke und Aufgaben zeigen, was dieser Auftrag gemerkt hat.
 
 import uuid
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -23,42 +24,107 @@ from werkbank.core.tasks import TaskItem, counted
 from werkbank.modules.network.models import NetArea, NetAreaGrant
 from werkbank.modules.racks.common import NETZ_ROLES, RACK_ROLES, lock_racks, rack_access
 from werkbank.modules.racks.models import RackDevice, RackPort, RackPortGroup
-from werkbank.modules.racks.vlan_compare import Vlans, switch_states
+from werkbank.modules.racks.port_vlans import WITH_VLANS
+from werkbank.modules.racks.vlan_compare import PortState, Vlans, switch_states
 from werkbank.modules.racks.vlan_links import link_by_serial
-from werkbank.modules.racks.vlan_models import RackVlanFinding, RackVlanReading
+from werkbank.modules.racks.vlan_models import RackVlanDecision, RackVlanFinding, RackVlanReading
 
 VLAN_SYNC = "racks.vlan_abgleich"
 VLAN_SYNC_INTERVAL = timedelta(minutes=10)
 LINK = "/bestand/netz/vlans/abgleich"
 LOCK_WAIT_SECONDS = 60
+DEVICES_AT_ONCE = 25
 
 
-def refresh_findings(db: Session, now: datetime) -> int:
-    """Merkt neue Abweichungen und vergisst erledigte. Ist der Stand eines Switches gerade nicht
-    zu gebrauchen, bleibt Bekanntes stehen: Sonst käme dieselbe Abweichung danach noch einmal."""
-    known = {row.port_id: row for row in db.scalars(select(RackVlanFinding))}
-    if not known and db.scalar(select(RackVlanReading.id).limit(1)) is None:
-        return 0
-    waiting: set[int] = set()
-    seen: set[int] = set()
-    for state in switch_states(db, Vlans(db), now):
+@dataclass
+class _Changes:
+    """Was sich an den gemerkten Abweichungen ändern müsste"""
+
+    new: list[PortState] = field(default_factory=list)
+    moved: list[PortState] = field(default_factory=list)
+    # Anschlüsse ohne offene Abweichung
+    gone: set[int] = field(default_factory=set)
+    # „Bewusst so gelassen“, aber eine Seite hat sich seitdem geändert
+    over: set[int] = field(default_factory=set)
+    devices: set[int] = field(default_factory=set)
+
+
+def _changes(db: Session, now: datetime, device_ids: Collection[int] | None = None) -> _Changes:
+    """Ist der Stand eines Switches gerade nicht zu gebrauchen, bleibt Bekanntes stehen: Sonst
+    käme dieselbe Abweichung danach noch einmal."""
+    known = {row.port_id: row.value for row in db.scalars(select(RackVlanFinding))}
+    kept = {
+        row.port_id: row
+        for row in db.scalars(select(RackVlanDecision).where(RackVlanDecision.active.is_(True)))
+    }
+    out = _Changes()
+    for state in switch_states(db, Vlans(db), now, device_ids):
         if state.reading is not None and not state.usable and state.entered:
-            waiting |= {port.id for port in state.own_ports}
             continue
-        for port in state.deviations:
-            if port.kept is not None:
-                continue
-            seen.add(port.port.id)
-            row = known.get(port.port.id)
-            if row is None:
-                db.add(RackVlanFinding(port_id=port.port.id, value=port.value, since=now))
-            elif row.value != port.value:
-                row.value, row.since, row.quiet = port.value, now, False
-    gone = set(known) - seen - waiting
-    if gone:
-        db.execute(delete(RackVlanFinding).where(RackVlanFinding.port_id.in_(gone)))
+        own = {port.id for port in state.own_ports}
+        before = len(out.new), len(out.moved), len(out.gone), len(out.over)
+        open_ports = {port.port.id: port for port in state.deviations if port.kept is None}
+        for port_id, port in open_ports.items():
+            if port_id not in known:
+                out.new.append(port)
+            elif known[port_id] != port.value:
+                out.moved.append(port)
+        out.gone |= (own & set(known)) - set(open_ports)
+        if state.usable:
+            still = {port.port.id for port in state.deviations if port.kept is not None}
+            out.over |= {kept[port_id].id for port_id in (own & set(kept)) - still}
+        if before != (len(out.new), len(out.moved), len(out.gone), len(out.over)):
+            out.devices.add(state.device.id)
+    return out
+
+
+def refresh_findings(db: Session, now: datetime) -> None:
+    """Merkt neue Abweichungen und vergisst erledigte. Gerechnet wird ohne Sperre; geschrieben nur
+    für Switches mit Änderungen, in kleinen Schritten und unter der Sperre neu geprüft: Vielleicht
+    hat inzwischen jemand entschieden oder den Switch gelöscht."""
+    if (
+        db.scalar(select(RackVlanFinding.port_id).limit(1)) is None
+        and db.scalar(select(RackVlanReading.id).limit(1)) is None
+    ):
+        return
+    # Kein Switch mehr: Seine Anschlüsse kommen im Vergleich nicht mehr vor
+    db.execute(
+        delete(RackVlanFinding).where(
+            RackVlanFinding.port_id.in_(
+                select(RackPort.id)
+                .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+                .join(RackDevice, RackDevice.id == RackPortGroup.device_id)
+                .where(RackDevice.kind != WITH_VLANS)
+            )
+        )
+    )
+    devices = sorted(_changes(db, now).devices)
+    db.commit()
+    for start in range(0, len(devices), DEVICES_AT_ONCE):
+        lock_racks(db, LOCK_WAIT_SECONDS)
+        db.expire_all()
+        _write(db, _changes(db, now, devices[start : start + DEVICES_AT_ONCE]), now)
+        db.commit()
+
+
+def _write(db: Session, found: _Changes, now: datetime) -> None:
+    db.add_all(
+        RackVlanFinding(port_id=port.port.id, value=port.value, since=now) for port in found.new
+    )
+    for port in found.moved:
+        db.execute(
+            update(RackVlanFinding)
+            .where(RackVlanFinding.port_id == port.port.id)
+            .values(value=port.value, since=now, quiet=False)
+        )
+    if found.gone:
+        db.execute(delete(RackVlanFinding).where(RackVlanFinding.port_id.in_(found.gone)))
+    if found.over:
+        # Kommt derselbe Stand später wieder, entscheidet neu eine Person
+        db.execute(
+            update(RackVlanDecision).where(RackVlanDecision.id.in_(found.over)).values(active=False)
+        )
     db.flush()
-    return len(seen)
 
 
 def vlan_sync_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
@@ -67,7 +133,6 @@ def vlan_sync_job(db: Session, settings: Settings, payload: dict[str, Any]) -> N
         link_by_serial(db)
         db.commit()
     refresh_findings(db, now_utc())
-    db.commit()
 
 
 # --- Glocke -----------------------------------------------------------------------------------

@@ -15,6 +15,7 @@ from tests.xlsx_util import sheet_rows
 from werkbank.config import get_settings
 from werkbank.core.models import AuditLog, User
 from werkbank.core.sessions import now_utc
+from werkbank.db import get_sessionmaker
 from werkbank.modules.monitoring.fortigate import sample
 from werkbank.modules.monitoring.fortigate.client import (
     DeviceConfig,
@@ -32,6 +33,7 @@ from werkbank.modules.monitoring.zabbix.client import (
 )
 from werkbank.modules.monitoring.zabbix.collector import run_vlans
 from werkbank.modules.monitoring.zabbix.models import ZbxHost, ZbxStatus
+from werkbank.modules.racks import vlan_sync
 from werkbank.modules.racks.models import RackDevice
 from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports
 from werkbank.modules.racks.vlan_models import (
@@ -40,7 +42,13 @@ from werkbank.modules.racks.vlan_models import (
     RackVlanReading,
     RackVlanSource,
 )
-from werkbank.modules.racks.vlan_readings import parse_value, spans, store_items, store_switches
+from werkbank.modules.racks.vlan_readings import (
+    hold_reading,
+    parse_value,
+    spans,
+    store_items,
+    store_switches,
+)
 from werkbank.modules.racks.vlan_sync import (
     refresh_findings,
     vlan_notifications,
@@ -67,13 +75,13 @@ def port(name: str, untagged: int | None = None, tagged: str = "", lag: Any = No
 
 
 def test_values() -> None:
-    assert spans("20,30,100-102") == [20, 30, 100, 101, 102] and spans("") == []
+    assert spans("100-102, 30,20,101-105") == "20,30,100-105" and spans("") == ""
     data, complete = parse_value(value([port("1/1/5", 20, "30, 40-41", "lag1")]))
     assert complete and data["vlans"] == [[20, "V20"], [30, "V30"]]
     assert data["ports"][0] == {
         "port": "1/1/5",
         "untagged": 20,
-        "tagged": [30, 40, 41],
+        "tagged": "30,40-41",
         "all": False,
         "lag": "lag1",
         "skip": "",
@@ -92,6 +100,8 @@ def test_values() -> None:
         json.dumps({**json.loads(value([])), "ports": "x"}),
         json.dumps({**json.loads(value([])), "ports": [1]}),
         value([], vlans=[{"id": "20"}]),
+        # Wenige Zeichen, aber Hunderttausende Nummern
+        value([port(str(n), 20, f"{n}-4094") for n in range(1, 101)]),
     ):
         with pytest.raises(ValueError):
             parse_value(bad)
@@ -119,6 +129,13 @@ def test_ports_are_matched_by_name_and_number() -> None:
     assert pairs(["1/1/1"], twice) == ({}, ["1/1/1"])
     assert pairs(["1/1/1", "port1", "2"], own()) == ({2: "2"}, ["1/1/1", "port1"])
     assert pairs(["1/1/77"], own()) == ({}, ["1/1/77"])
+    # Namen, deren letzte Zahl keinen Anschluss vorn meint
+    for name in ("lag/2", "mgmt/0/2", "1/2/2", "lag2", "vlan2"):
+        assert pairs([name], own()) == ({}, [name])
+    assert pairs(["Gi1/0/2", "Gi0/3"], own()) == ({2: "Gi1/0/2", 3: "Gi0/3"}, [])
+    # Zweimal derselbe Name: Welcher Stand gilt, ist offen, auch bei einer Zuordnung von Hand
+    assert pairs(["1", "1"], own()) == ({}, ["1", "1"])
+    assert pairs(["x", "x"], own(), hand={"x": 1}) == ({}, ["x", "x"])
 
 
 def test_by_hand_goes_first() -> None:
@@ -134,6 +151,8 @@ def test_members_of_a_stack() -> None:
     assert found == ({1: "1/1/1", 101: "2/1/1"}, ["3/1/1", "4"])
     # Meldet eine Quelle zwei Mitglieder, ist das Gerät aber keins, bleibt alles offen
     assert pairs(["1/1/1", "2/1/1"], own()) == ({}, ["1/1/1", "2/1/1"])
+    assert pairs(["Gi1/0/1", "Gi2/0/2"], own()) == ({}, ["Gi1/0/1", "Gi2/0/2"])
+    assert pairs(["Gi1/0/1", "Gi2/0/2"], both, members) == ({1: "Gi1/0/1", 102: "Gi2/0/2"}, [])
 
 
 def test_switch_ports_of_a_fortigate() -> None:
@@ -558,7 +577,7 @@ def test_link_by_hand(net: World) -> None:
     net.send("put", f"{CHECK}/geraete/{first}/quelle", {"choice": "automatisch"})
     assert net.send("get", f"{CHECK}/geraete/{first}")["source"]["auto"]
     # Passt die Seriennummer nicht mehr, löst sich die Verknüpfung wieder
-    net.db.execute(update(RackVlanReading).values(serial=""))
+    net.db.execute(update(RackVlanReading).values(serial="SN-ANDERS"))
     net.db.commit()
     sync(net)
     assert net.send("get", f"{CHECK}/geraete/{first}")["source"] is None
@@ -741,3 +760,224 @@ def test_without_the_method_nothing_breaks(net: World) -> None:
     net.db.flush()
     assert run_vlans(net.db, client, now_utc()) == {"switches": 0} and calls == ["item.get"]
     net.db.rollback()
+
+
+def _log(world: World, action: str) -> list[AuditLog]:
+    world.db.expire_all()
+    query = select(AuditLog).where(AuditLog.action == action).order_by(AuditLog.id)
+    return list(world.db.scalars(query))
+
+
+@pytest.mark.db
+def test_a_second_equal_serial_does_not_unlink(net: World) -> None:
+    device, ports = linked(net)
+    before = len(_log(net, "rack_vlans.quelle_automatisch"))
+    read(net, "9901", [port("1/1/49", 20)])
+    sync(net)
+    path = f"{CHECK}/geraete/{device}"
+    net.send("put", f"{path}/zuordnung", {"read_port": "1/1/49", "port_id": ports[4]})
+
+    def stays() -> None:
+        sync(net)
+        one = net.send("get", path)
+        assert one["source"]["auto"] and one["by_hand"] == {"1/1/49": ports[4]}
+
+    # Ein zweiter Switch und ein zweiter Host mit derselben Nummer; dann meldet der Host keine
+    _switch(net, "SW-2", 2, serial="sn-1")
+    stays()
+    host(net, "9902", "zweiter", "SN-1")
+    store_items(
+        net.db,
+        [
+            VlanItem(key, value([port("1/1/49", 20)]), int(now_utc().timestamp()), False)
+            for key in ("9901", "9902")
+        ],
+        now_utc(),
+    )
+    net.db.commit()
+    stays()
+    net.db.execute(update(RackVlanReading).values(serial=""))
+    net.db.commit()
+    stays()
+    entries = _log(net, "rack_vlans.quelle_automatisch")[before:]
+    assert [row.details["liste"] for row in entries if row.details] == [
+        [f"verknüpft: geraet {device}, zabbix"]
+    ]
+    # Gehört die Nummer eindeutig zu einem anderen Switch, zieht die Quelle um
+    net.db.execute(update(RackDevice).where(RackDevice.id == device).values(serial="SN-7"))
+    net.db.execute(
+        update(RackVlanReading).where(RackVlanReading.key == "9901").values(serial="SN-1")
+    )
+    net.db.commit()
+    sync(net)
+    assert net.send("get", path)["source"] is None
+    last = _log(net, "rack_vlans.quelle_automatisch")[-1].details or {}
+    assert last["anzahl"] == 2 and last["liste"][0] == f"gelöst: geraet {device}, zabbix"
+
+
+@pytest.mark.db
+def test_nothing_differs_after_taking_over(net: World) -> None:
+    device, ports = linked(net)
+    work = _vlan(net, 20)
+    _vlan(net, 30)
+    _set(net, device, ports[2:3], untagged=work)
+    # Dasselbe VLAN zweimal genannt, und das VLAN ab Werk, das hier niemand angelegt hat
+    read(net, "9901", [port("1", 20, "20,30"), port("2", 20, "1,30"), port("3", 20, "1")])
+    sync(net)
+    rows = check(net)["deviations"]
+    assert [row["port"] for row in rows] == ["1", "2"]
+    for row in rows:
+        body = {"action": "uebernehmen", "value": row["value"]}
+        net.send("post", f"{CHECK}/anschluesse/{row['id']}", body)
+    assert check(net)["deviations"] == []
+
+
+@pytest.mark.db
+def test_a_member_does_not_take_ports_of_another(net: World) -> None:
+    mine, other = net.areas()
+    net.login(ALL)
+    (first, second), ports = _stack(net, area_id=mine)
+    for device, area in ((first, mine), (second, other)):
+        net.db.execute(update(RackDevice).where(RackDevice.id == device).values(area_id=area))
+    net.db.commit()
+    net.login([*READER, "Netz.Reader", *SOURCES], "rack-a")
+    path = f"{CHECK}/geraete/{first}/zuordnung"
+    net.send("put", path, {"read_port": "2/1/1", "port_id": ports[0][3]}, 403)
+    net.send("put", path, {"read_port": "1/1/49", "port_id": ports[0][3]})
+    net.send("put", path, {"read_port": "1/1/49"})
+
+
+def _stack(world: World, **more: Any) -> tuple[list[int], list[list[int]]]:
+    first, ports = _switch(world, "SW-1", 1, serial="SN-1", **more)
+    second, others = _switch(world, "SW-2", 2, serial="SN-2", **more)
+    body = {
+        "name": "Stack A",
+        "members": [
+            {"device_id": first, "number": 1, "master": True},
+            {"device_id": second, "number": 2, "master": False},
+        ],
+    }
+    world.send("post", "/stack", body)
+    host(world, "9901", "stack-a", "SN-2")
+    read(world, "9901", [port("1/1/49", 20), port("2/1/1", 30)])
+    sync(world)
+    return [first, second], [ports, others]
+
+
+@pytest.mark.db
+def test_a_member_may_have_its_own_source(net: World) -> None:
+    (first, second), ports = _stack(net)
+    link = {"read_port": "1/1/49", "port_id": ports[0][4]}
+    net.send("put", f"{CHECK}/geraete/{first}/zuordnung", link)
+    gate = RackVlanReading(kind="fortigate", key="S-7", name="switch-07", serial="S-7")
+    net.db.add(gate)
+    net.db.commit()
+    gate_id = gate.id
+    host(net, "9902", "stack-b")
+    store_items(
+        net.db,
+        [
+            VlanItem(key, value([port("1/1/49", 20)]), int(now_utc().timestamp()), False)
+            for key in ("9901", "9902")
+        ],
+        now_utc(),
+    )
+    net.db.commit()
+    # Die eigene Quelle des einen lässt dem anderen die des Stacks samt der Zuordnung
+    path = f"{CHECK}/geraete/{second}/quelle"
+    net.send("put", path, {"choice": "quelle", "reading_id": gate_id})
+    one = net.send("get", f"{CHECK}/geraete/{first}")
+    assert one["source"]["stack"] and one["by_hand"] == {"1/1/49": ports[0][4]}
+    assert net.send("get", f"{CHECK}/geraete/{second}")["source"]["kind"] == "fortigate"
+    sync(net)
+    assert net.send("get", f"{CHECK}/geraete/{first}")["by_hand"]
+    # Eine neue für den ganzen Stack löst auch die des Mitglieds ab: nur, wer beide sehen darf
+    other = net.db.scalar(select(RackVlanReading.id).where(RackVlanReading.key == "9902"))
+    whole = {"choice": "quelle", "reading_id": other}
+    net.login([*ADMIN, *NETZ, "Monitoring.Reader"])
+    net.send("put", f"{CHECK}/geraete/{first}/quelle", whole, 403)
+    net.login(ALL)
+    net.send("put", path, whole)
+    assert [row["source"]["id"] for row in check(net)["switches"]] == [other, other]
+
+
+@pytest.mark.db
+def test_another_kind_of_device_frees_the_source(net: World) -> None:
+    device, _ = _switch(net, "SW-1", 1)
+    host(net, "9901", "eins")
+    read(net, "9901", [port("1", 20)])
+    reading = net.db.scalar(select(RackVlanReading.id))
+    path = f"{CHECK}/geraete/{device}/quelle"
+    net.send("put", path, {"choice": "quelle", "reading_id": reading})
+    net.db.expire_all()
+    row = net.db.get_one(RackDevice, device)
+    body = {"name": "SW-1", "kind": "server", "units": 1, "area_id": row.area_id}
+    net.send("put", f"/geraete/{device}", body)
+    net.db.expire_all()
+    assert net.db.scalar(select(RackVlanSource.id)) is None
+
+
+@pytest.mark.db
+def test_one_broken_time_does_not_stop_the_others(net: World) -> None:
+    now = now_utc()
+    for hostid, clock in (("9901", 10**18), ("9902", -(10**15)), ("9903", int(now.timestamp()))):
+        host(net, hostid, hostid)
+        items = [VlanItem(hostid, value([port("1", 20)]), clock, False)]
+        others = [
+            VlanItem(row.key, "", 0, False) for row in net.db.scalars(select(RackVlanReading))
+        ]
+        store_items(net.db, [*items, *others], now)
+        net.db.commit()
+    rows = {row.key: row for row in net.db.scalars(select(RackVlanReading))}
+    assert rows["9903"].read_at is not None and rows["9901"].read_at is None
+
+
+@pytest.mark.db
+def test_a_decision_during_the_job_counts(net: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    device, ports = linked(net)
+    _set(net, device, ports[:1], untagged=_vlan(net, 20))
+    read(net, "9901", [port("1", 30)])
+    sync(net)
+    net.db.execute(delete(RackVlanFinding))
+    net.db.commit()
+    row = check(net)["deviations"][0]
+    real = vlan_sync._changes
+    calls: list[int] = []
+
+    def between(*args: Any) -> Any:
+        out = real(*args)
+        if not calls:
+            calls.append(1)
+            net.db.rollback()
+            body = {"action": "lassen", "value": row["value"], "reason": "x"}
+            net.send("post", f"{CHECK}/anschluesse/{row['id']}", body)
+        return out
+
+    monkeypatch.setattr(vlan_sync, "_changes", between)
+    refresh_findings(net.db, now_utc())
+    assert calls and net.db.scalar(select(RackVlanFinding.port_id)) is None
+    monkeypatch.setattr(vlan_sync, "_changes", real)
+    # Ändert sich das Gelesene und kommt dann wieder, gilt „bewusst so lassen“ nicht mehr
+    assert check(net)["deviations"][0]["kept"]
+    for vlan in (40, 30):
+        read(net, "9901", [port("1", vlan)])
+        refresh_findings(net.db, now_utc())
+    assert check(net)["deviations"][0]["kept"] is None
+
+
+@pytest.mark.db
+def test_a_source_in_use_is_not_cleaned_up(net: World) -> None:
+    host(net, "9901", "eins")
+    read(net, "9901", [port("1", 20)])
+    reading = net.db.scalar(select(RackVlanReading.id)) or 0
+    net.db.commit()
+    with get_sessionmaker()() as other:
+        assert hold_reading(other, reading)
+        # Zabbix meldet den Host gerade nicht mehr
+        store_items(net.db, [], now_utc())
+        net.db.commit()
+        other.commit()
+    assert net.db.scalar(select(RackVlanReading.id)) == reading
+    store_items(net.db, [], now_utc())
+    net.db.commit()
+    assert not hold_reading(net.db, reading)

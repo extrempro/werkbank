@@ -7,11 +7,11 @@ auf Wunsch, und nur in die Werkbank: Am Switch ändert sich nie etwas.
 
 from collections.abc import Collection, Iterable
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -63,12 +63,14 @@ from werkbank.modules.racks.vlan_compare import (
     taken,
 )
 from werkbank.modules.racks.vlan_links import (
+    LINES_MAX,
     Visible,
     link_by_serial,
     suggestions,
     target_of,
     visible_for,
 )
+from werkbank.modules.racks.vlan_match import member_of
 from werkbank.modules.racks.vlan_models import (
     FORTIGATE,
     RackVlanDecision,
@@ -77,7 +79,7 @@ from werkbank.modules.racks.vlan_models import (
     RackVlanReading,
     RackVlanSource,
 )
-from werkbank.modules.racks.vlan_readings import State
+from werkbank.modules.racks.vlan_readings import State, hold_reading
 
 router = APIRouter(prefix="/api/racks/vlan-abgleich")
 LINK = "/bestand/netz/vlans/abgleich"
@@ -523,10 +525,14 @@ def _decide(
                     RackVlanFinding(port_id=port.port.id, value=port.value, since=now, quiet=True)
                 )
             lines.append(f"{state.device.id}: {port.name}: {entered} / {found}"[:200])
-    details = {"anzahl": len(port_ids), "anschluesse": lines[:200]}
+    details: dict[str, Any] = {"anzahl": len(port_ids)}
     if reason:
         details["grund_zeichen"] = len(reason)
-    audit(db, user, ip, f"rack_vlans.{done}", "rack_geraet", _object_id(chosen), details)
+    parts = [lines[start : start + LINES_MAX] for start in range(0, len(lines), LINES_MAX)]
+    for number, part in enumerate(parts, start=1):
+        extra = {"teil": f"{number} von {len(parts)}"} if len(parts) > 1 else {}
+        values = {**details, **extra, "anschluesse": part}
+        audit(db, user, ip, f"rack_vlans.{done}", "rack_geraet", _object_id(chosen), values)
 
 
 def _object_id(chosen: Chosen) -> str:
@@ -691,23 +697,27 @@ def _mates(db: Session, device: RackDevice) -> list[RackDevice]:
     return list(db.scalars(select(RackDevice).where(RackDevice.stack_id == device.stack_id)))
 
 
-def _may_see(visible: Visible, reading: RackVlanReading | None) -> bool:
-    return reading is None or visible.sees(reading)
-
-
 @router.get("/geraete/{device_id}/quellen")
 def source_choices(device_id: DbId, user: BothReader, db: DbDep) -> list[ReadingOut]:
     """Freie Quellen für diesen Switch, ein Vorschlag zuerst"""
     device = _own_switch(db, user, device_id)
     free = suggestions(db, visible_for(db, user))
     hint = free.match(_mates(db, device))
+    ports = {
+        row_id: count
+        for row_id, count in db.execute(
+            select(
+                RackVlanReading.id, func.jsonb_array_length(RackVlanReading.data["ports"])
+            ).where(RackVlanReading.id.in_({row.id for row in free.free}))
+        ).all()
+    }
     out = [
         ReadingOut(
             id=row.id,
             kind=row.kind,
             name=row.name,
             serial=row.serial,
-            ports=len((row.data or {}).get("ports") or []),
+            ports=ports.get(row.id) or 0,
             reason=hint[1] if hint is not None and hint[0].id == row.id else "",
         )
         for row in free.free
@@ -728,6 +738,7 @@ class SourceIn(BaseModel):
 
 
 def _current(db: Session, device: RackDevice) -> RackVlanSource | None:
+    """Die eigene, sonst die des Stacks"""
     own = db.scalars(select(RackVlanSource).where(RackVlanSource.device_id == device.id)).first()
     if own is not None or device.stack_id is None:
         return own
@@ -766,35 +777,32 @@ def set_source(
             status_code=403, detail="Dafür brauchst du auch Zugriff auf Zabbix oder FortiGate."
         )
     old = _current(db, device)
-    reading = db.get(RackVlanReading, old.reading_id) if old and old.reading_id else None
-    if not _may_see(visible, reading):
-        raise HTTPException(status_code=403, detail="Die jetzige Quelle darfst du nicht sehen.")
     before = _source_text(db, old)
-    chosen = db.get(RackVlanReading, body.reading_id) if body.reading_id is not None else None
-    if body.choice == "quelle" and (chosen is None or not visible.sees(chosen)):
-        raise HTTPException(status_code=404, detail="Diese Quelle gibt es nicht mehr.")
-    whole = old is not None and old.stack_id is not None
+    chosen = _chosen(db, visible, body)
+    kind, key = "geraet", device.id
     if chosen is not None:
-        whole = whole or target_of(device, chosen)[0] == "stack"
+        kind, key = target_of(device, chosen.kind)
+    elif old is not None and old.stack_id is not None:
+        kind, key = "stack", old.stack_id
+    whole = kind == "stack"
     if whole:
         _check_stack(db, user, device)
-    if old is not None:
+    # Eine eigene Quelle geht der des Stacks vor und lässt diese für die übrigen Mitglieder stehen
+    gone = _replaced(db, device, whole, chosen is not None)
+    readings = {row.reading_id for row in [*gone, *([old] if old is not None else [])]}
+    for reading in db.scalars(select(RackVlanReading).where(RackVlanReading.id.in_(readings))):
+        if not visible.sees(reading):
+            raise HTTPException(status_code=403, detail="Die jetzige Quelle darfst du nicht sehen.")
+    if gone:
         # Samt der Anschlüsse, die von Hand zugeordnet waren: Sie gelten nur für diese Quelle
-        db.delete(old)
-        db.flush()
+        db.execute(delete(RackVlanSource).where(RackVlanSource.id.in_({row.id for row in gone})))
     if chosen is not None:
         if db.scalar(select(RackVlanSource.id).where(RackVlanSource.reading_id == chosen.id)):
             db.rollback()
             raise conflict("Diese Quelle gehört schon zu einem anderen Switch.")
-        kind, key = target_of(device, chosen)
-        if kind == "stack":
-            # Eigene Quellen der Mitglieder gingen der des Stacks sonst vor
-            mates = select(RackDevice.id).where(RackDevice.stack_id == key)
-            db.execute(delete(RackVlanSource).where(RackVlanSource.device_id.in_(mates)))
         _add_source(db, kind, key, chosen.id)
     elif body.choice == "keine":
-        kind = "stack" if whole else "geraet"
-        _add_source(db, kind, (device.stack_id if whole else device.id) or 0, None)
+        _add_source(db, kind, key, None)
     else:
         link_by_serial(db)
     after = _source_text(db, _current(db, device))
@@ -803,6 +811,28 @@ def set_source(
     audit(db, user, request_ip(request), "rack_vlans.quelle", "rack_geraet", device.id, details)
     db.commit()
     return {"id": device_id}
+
+
+def _chosen(db: Session, visible: Visible, body: SourceIn) -> RackVlanReading | None:
+    if body.reading_id is None:
+        return None
+    chosen = db.get(RackVlanReading, body.reading_id)
+    if chosen is None or not visible.sees(chosen) or not hold_reading(db, chosen.id):
+        raise HTTPException(status_code=404, detail="Diese Quelle gibt es nicht mehr.")
+    return chosen
+
+
+def _replaced(
+    db: Session, device: RackDevice, whole: bool, with_members: bool
+) -> list[RackVlanSource]:
+    """Was die neue Wahl ablöst: die eigene Quelle oder die des ganzen Stacks. Bekommt der Stack
+    eine neue, gehen auch die eigenen der Mitglieder: Sie gingen ihr sonst vor."""
+    wanted = [RackVlanSource.device_id == device.id]
+    if whole:
+        wanted = [RackVlanSource.stack_id == device.stack_id]
+        if with_members:
+            wanted.append(RackVlanSource.device_id.in_({row.id for row in _mates(db, device)}))
+    return list(db.scalars(select(RackVlanSource).where(or_(*wanted))))
 
 
 def _add_source(db: Session, kind: str, key: int, reading_id: int | None) -> None:
@@ -822,6 +852,35 @@ class PortLinkIn(BaseModel):
     port_id: DbId | None = None
 
 
+def _check_member(
+    db: Session,
+    user: CurrentUser,
+    device: RackDevice,
+    source: RackVlanSource,
+    read_port: str,
+    old: RackVlanPortLink | None,
+) -> None:
+    """In einem Stack gehört ein gelesener Anschluss zum Mitglied, das sein Name nennt, oder zu
+    dem, dem er zugeordnet ist. Wer nur ein anderes pflegt, nimmt ihn nicht weg."""
+    if source.stack_id is None:
+        return
+    number = member_of(read_port)
+    named = next(
+        (row for row in _mates(db, device) if number is not None and row.stack_no == number), None
+    )
+    owners = {named.id: named} if named is not None else {}
+    if old is not None and (named is None or named.id != device.id):
+        owners |= {
+            row.id: row for row in _mates(db, device) if row.id in _devices_of(db, [old.port_id])
+        }
+    access = rack_access(db, user)
+    if any(not access.may_edit(row.area_id) for row in owners.values()):
+        raise HTTPException(
+            status_code=403,
+            detail="Der Anschluss gehört zu einem Switch des Stacks, den du nicht pflegst.",
+        )
+
+
 @router.put("/geraete/{device_id}/zuordnung")
 def set_port_link(
     request: Request, device_id: DbId, body: PortLinkIn, user: BothReader, db: DbDep
@@ -837,9 +896,8 @@ def set_port_link(
     if source is None or body.read_port not in names:
         raise conflict("Diesen Anschluss meldet die Quelle nicht mehr. Bitte neu laden.")
     old = db.get(RackVlanPortLink, (source.id, body.read_port))
+    _check_member(db, user, device, source, body.read_port, old)
     if old is not None:
-        if _devices_of(db, [old.port_id]) != {device.id}:
-            raise conflict("Der Anschluss ist einem anderen Switch des Stacks zugeordnet.")
         db.delete(old)
         db.flush()
     if body.port_id is not None:

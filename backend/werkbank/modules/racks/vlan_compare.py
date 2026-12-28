@@ -7,11 +7,12 @@ VLANs einzutragen ist freiwillig.
 
 import hashlib
 from collections import defaultdict
-from collections.abc import Collection, Iterable
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import cached_property, lru_cache
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.modules.network.models import NetVlan
@@ -43,6 +44,12 @@ KEPT = "gelassen"
 SAID_MAX = 300
 
 
+@lru_cache(maxsize=256)
+def _ranges(numbers: frozenset[int]) -> str:
+    """Dieselbe Liste steht oft an Hunderten Anschlüssen"""
+    return ports_text(numbers)
+
+
 @dataclass(frozen=True)
 class Side:
     """VLANs eines Anschlusses als Nummern"""
@@ -63,7 +70,7 @@ class Side:
         if self.everything:
             parts.append("alle VLANs")
         elif self.tagged:
-            parts.append(f"tagged {ports_text(set(self.tagged))}")
+            parts.append(f"tagged {_ranges(self.tagged)}")
         return ", ".join(parts) or "kein VLAN"
 
 
@@ -83,7 +90,7 @@ class PortState:
     def name(self) -> str:
         return port_name(self.port.prefix, self.port.number)
 
-    @property
+    @cached_property
     def value(self) -> str:
         """Fingerabdruck: Ändert sich eine Seite, zählt die Abweichung als neu"""
         text = f"{self.entered.text()}|{self.found.text()}"
@@ -141,9 +148,10 @@ def _same(entered: Side, found: Side, on_switch: frozenset[int]) -> bool:
         untagged = None
     if entered.untagged != untagged:
         return False
-    return entered.everything == covers(entered, found, on_switch) and (
-        entered.everything or entered.tagged == found.tagged
-    )
+    if entered.everything != covers(entered, found, on_switch):
+        return False
+    # Auch tagged muss niemand das VLAN ab Werk eintragen
+    return entered.everything or entered.tagged in (found.tagged, found.tagged - {DEFAULT_VLAN})
 
 
 def covers(entered: Side, found: Side, on_switch: frozenset[int]) -> bool:
@@ -156,12 +164,18 @@ def covers(entered: Side, found: Side, on_switch: frozenset[int]) -> bool:
 
 
 def _sources(
-    db: Session, devices: Iterable[RackDevice]
+    db: Session, devices: Collection[RackDevice]
 ) -> dict[int, tuple[RackVlanSource, RackVlanReading | None]]:
     """Gerät → Quelle; die eigene geht der des Stacks vor"""
+    stack_ids = {row.stack_id for row in devices if row.stack_id is not None}
     rows = db.execute(
-        select(RackVlanSource, RackVlanReading).outerjoin(
-            RackVlanReading, RackVlanReading.id == RackVlanSource.reading_id
+        select(RackVlanSource, RackVlanReading)
+        .outerjoin(RackVlanReading, RackVlanReading.id == RackVlanSource.reading_id)
+        .where(
+            or_(
+                RackVlanSource.device_id.in_({row.id for row in devices}),
+                RackVlanSource.stack_id.in_(stack_ids),
+            )
         )
     ).all()
     own: dict[int, tuple[RackVlanSource, RackVlanReading | None]] = {}
@@ -212,14 +226,11 @@ def switch_states(
     db: Session, vlans: Vlans, now: datetime, device_ids: Collection[int] | None = None
 ) -> list[SwitchState]:
     """Alle Switches mit ihrem Vergleich, nach Namen. `device_ids`: nur diese."""
-    switches = list(
-        db.scalars(
-            select(RackDevice).where(RackDevice.kind == WITH_VLANS).order_by(RackDevice.name)
-        )
-    )
-    sources = _sources(db, switches)
+    query = select(RackDevice).where(RackDevice.kind == WITH_VLANS)
     if device_ids is not None:
-        switches = [row for row in switches if row.id in device_ids]
+        query = query.where(RackDevice.id.in_(device_ids))
+    switches = list(db.scalars(query.order_by(RackDevice.name)))
+    sources = _sources(db, switches)
     sites = sites_of(db, [row.id for row in switches])
     # Auch die übrigen Mitglieder eines Stacks: Zuordnen lässt er sich nur als Ganzes
     stack_ids = {row.stack_id for row in switches if row.stack_id is not None}

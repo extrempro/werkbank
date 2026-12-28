@@ -5,7 +5,7 @@ zugeordnet“, bis eine Person ihn einmal zuordnet.
 """
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -13,6 +13,8 @@ from typing import Any
 _SPACE = re.compile(r"\s+")
 # „port5“ beim FortiSwitch, „5“ beim eigenen Eintrag
 _PORT = re.compile(r"port([0-9]+)")
+# „2/…“ oder „gi2/0/…“: Nummer des Mitglieds, auch hinter der Art des Anschlusses
+_MEMBER = re.compile(r"[a-z]*([0-9]{1,3})")
 
 
 def norm(name: str) -> str:
@@ -33,18 +35,35 @@ class ReadPort:
     skip: str = ""
 
 
+def _numbers(text: str) -> frozenset[int]:
+    """„20,30,100-120“, geprüft beim Einlesen"""
+    out: set[int] = set()
+    for part in filter(None, text.split(",")):
+        first, _, last = part.partition("-")
+        out.update(range(int(first), int(last or first) + 1))
+    return frozenset(out)
+
+
 def read_ports(data: dict[str, Any]) -> list[ReadPort]:
+    rows = data.get("ports") or []
+    # Viele Anschlüsse haben dieselbe Liste
+    lists = {text: _numbers(text) for text in {str(item.get("tagged") or "") for item in rows}}
     return [
         ReadPort(
             name=item["port"],
             untagged=item.get("untagged"),
-            tagged=frozenset(item.get("tagged") or ()),
+            # Was untagged ankommt, geht nicht zugleich tagged; so wird es auch eingetragen
+            tagged=_without(lists[str(item.get("tagged") or "")], item.get("untagged")),
             everything=bool(item.get("all")),
             lag=str(item.get("lag") or ""),
             skip=str(item.get("skip") or ""),
         )
-        for item in data.get("ports") or []
+        for item in rows
     ]
+
+
+def _without(numbers: frozenset[int], number: int | None) -> frozenset[int]:
+    return numbers - {number} if number in numbers else numbers
 
 
 @dataclass(frozen=True)
@@ -70,9 +89,13 @@ def _parts(name: str) -> list[str]:
 
 
 def member_of(name: str) -> int | None:
-    """„2/1/5“ → 2; None ohne Nummer davor"""
+    """„2/1/5“ und „Gi2/0/5“ → 2; None ohne Nummer davor. Bei „Gi0/5“ ist die Nummer davor kein
+    Mitglied, sondern die Einheit."""
     parts = _parts(name)
-    return int(parts[0]) if len(parts) > 1 and re.fullmatch(r"[0-9]{1,3}", parts[0]) else None
+    if len(parts) < 2 or (len(parts) == 2 and not parts[0].isdecimal()):
+        return None
+    match = _MEMBER.fullmatch(parts[0])
+    return int(match[1]) if match else None
 
 
 def members_of(reads: Iterable[ReadPort]) -> int:
@@ -86,6 +109,12 @@ def _candidates(name: str) -> list[str]:
     out = ["/".join(parts[start:]) for start in range(len(parts))]
     if match := _PORT.fullmatch(out[-1]):
         out.append(match[1])
+    # Die Nummer allein zählt nur bei einem Namen, der einen festen Anschluss meint: nicht bei
+    # „lag/48“ und „mgmt/0/5“ und nicht bei „1/2/30“ (Anschluss 30 im zweiten Einschub)
+    if len(parts) > 1 and (
+        not _MEMBER.fullmatch(parts[0]) or any(part not in ("0", "1") for part in parts[1:-1])
+    ):
+        out = [candidate for candidate in out if not candidate.isdecimal()]
     return out
 
 
@@ -101,6 +130,8 @@ def _find(name: str, ports: list[OwnPort]) -> int | None:
     for candidate in candidates:
         if found := names.get(candidate):
             return next(iter(found)) if len(found) == 1 else None
+    if not candidates[-1].isdecimal():
+        return None
     found = numbers.get(candidates[-1].lstrip("0"), set())
     return next(iter(found)) if len(found) == 1 else None
 
@@ -120,7 +151,12 @@ def match_ports(
     known = {port.id for rows in ports.values() for port in rows}
     wanted: dict[int, list[ReadPort]] = defaultdict(list)
     fixed = {port_id for name, port_id in by_hand.items() if port_id in known}
+    names = Counter(read.name for read in reads)
     for read in reads:
+        if names[read.name] > 1:
+            # Zweimal derselbe Name: Welcher Stand gilt, ist offen
+            out.loose.append(read)
+            continue
         chosen = by_hand.get(read.name)
         if chosen in known and chosen is not None:
             out.pairs[chosen] = read

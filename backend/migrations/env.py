@@ -24,6 +24,7 @@ from werkbank.modules.network import models as network_models  # noqa: F401
 from werkbank.modules.projects import models as projects_models  # noqa: F401
 from werkbank.modules.racks import models as racks_models  # noqa: F401
 from werkbank.modules.racks import plan_models as racks_plan_models  # noqa: F401
+from werkbank.modules.racks import vlan_models as racks_vlan_models  # noqa: F401
 from werkbank.modules.responsibilities import models as responsibilities_models  # noqa: F401
 from werkbank.modules.software import models as software_models  # noqa: F401
 from werkbank.modules.tenant import models as tenant_models  # noqa: F401

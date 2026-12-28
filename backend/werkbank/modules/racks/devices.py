@@ -14,7 +14,7 @@ from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -155,6 +155,7 @@ from werkbank.modules.racks.stack_view import (
     stack_refs,
     stack_text,
 )
+from werkbank.modules.racks.vlan_models import RackVlanSource
 
 router = APIRouter(prefix="/api/racks")
 ROOM_DIFFERS = "Raum weicht vom Rack ab: Im IT-Bestand steht ein anderer oder keiner."
@@ -917,6 +918,9 @@ def update_device(
             # Fehlen danach und stehen so im Verlauf
             before.update(vlans)
             clear_vlans(db, row.id)
+        if row.kind == WITH_VLANS:
+            # Die Quelle ist damit wieder frei für einen anderen Switch
+            db.execute(delete(RackVlanSource).where(RackVlanSource.device_id == row.id))
     linked = row.hardware_id
     role_id = _role_for(db, request, user, body, row)
     with db.no_autoflush:
