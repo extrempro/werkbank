@@ -44,6 +44,7 @@ import { portInput, portProblems, PortRows, portRows } from "./PortRows";
 import { heText } from "./layout";
 import { PoeFields } from "./PoeFields";
 import { canHavePoe, groupPoe } from "./poe";
+import { hasVlans } from "./portVlans";
 
 /** Prüfen, speichern, Fehler zeigen: gleich für alle Fenster zu einem Gerät */
 export function useSave(onSaved: () => void) {
@@ -231,6 +232,11 @@ export function DeviceForm({
           onHalf={setHalf}
         />
       </div>
+      {kind !== "switch" && detail.ports.some((group) => group.ports.some(hasVlans)) && (
+        <p className="hint-box hint-warn field-wide" role="status">
+          VLANs gibt es nur an Switches. Die an den Anschlüssen eingetragenen fallen damit weg.
+        </p>
+      )}
       <RoleField value={role} catalog={catalog} problems={state.problems} onChange={setRole} />
       <div className="field-wide">
         <ComboField<HardwareItem>
@@ -417,6 +423,14 @@ export function PortsForm({ detail, onSaved, onCancel }: EditProps) {
   });
   const lost = gone.filter((port) => port.label !== "").length;
   const cables = gone.filter((port) => port.connected).length;
+  // Weg sind sie auch, wo aus der Gruppe Stromanschlüsse werden
+  const vlans = detail.ports
+    .flatMap((group) =>
+      rows.find((entry) => entry.id === group.id)?.kind === "strom" ? group.ports : [],
+    )
+    .concat(gone)
+    .filter(hasVlans);
+  const without = new Set(vlans.map((port) => port.id)).size;
   return (
     <EditDialog
       title={`Anschlüsse von ${device.name}`}
@@ -435,6 +449,12 @@ export function PortsForm({ detail, onSaved, onCancel }: EditProps) {
           {lost === 1
             ? "Ein beschrifteter Anschluss fällt damit weg."
             : `${lost} beschriftete Anschlüsse fallen damit weg.`}
+        </p>
+      )}
+      {without > 0 && (
+        <p className="hint-box hint-warn field-wide" role="status">
+          Die VLANs an {without === 1 ? "einem Anschluss" : `${without} Anschlüssen`} fallen damit
+          weg.
         </p>
       )}
       {cables > 0 && (

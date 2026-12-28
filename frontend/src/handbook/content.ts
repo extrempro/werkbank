@@ -3568,7 +3568,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Zur Wahl stehen die VLANs am Standort des Switches und die, die überall gelten. Baust du ihn an einem anderen Standort ein, bleiben die alten stehen, und ein Hinweis sagt dir, welche nicht mehr passen.",
-                  "Viele Anschlüsse auf einmal: In der CSV-Liste „Anschlüsse“ gibt es die Spalten „VLAN untagged“ und „VLANs tagged“, z. B. „20“ und „30, 40-42“ oder „alle“.",
+                  "Viele Anschlüsse auf einmal: In der CSV-Liste „Anschlüsse“ gibt es die Spalten „VLAN untagged“ und „VLANs tagged“, z. B. „20“ und „30, 40-42“, „alle“ oder „keine“.",
                 ],
               },
             ],

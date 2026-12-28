@@ -228,4 +228,16 @@ describe("VLANs an Anschlüssen", () => {
     await screen.findByText(/Klick einen Anschluss an/);
     expect(screen.queryByRole("button", { name: "Mehrere wählen" })).toBeNull();
   });
+
+  it("warnt, bevor VLANs mit Anschlüssen oder der Art wegfallen", async () => {
+    serve(detail);
+    render(<DevicePage id={7} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Anschlüsse ändern" }));
+    const dialog = await screen.findByRole("dialog", { name: "Anschlüsse von switch-01" });
+    expect(within(dialog).queryByText(/fallen damit/)).toBeNull();
+    fireEvent.change(within(dialog).getAllByLabelText(/^Anzahl/)[0] as HTMLElement, {
+      target: { value: "1" },
+    });
+    expect(within(dialog).getByText(/VLANs an 2 Anschlüssen fallen damit/)).toBeTruthy();
+  });
 });

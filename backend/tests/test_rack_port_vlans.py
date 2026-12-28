@@ -246,3 +246,66 @@ def test_other_kind_or_fewer_ports(net: World) -> None:
     assert {"feld": "VLANs an Kupfer (RJ45)", "vorher": "untagged 20 an 1-2", "nachher": ""} in (
         changes
     )
+
+
+@pytest.mark.db
+def test_same_number_at_the_new_site(net: World) -> None:
+    """Gefunden vom unabhängigen Prüfer: Der Tausch ging still verloren (P549)"""
+    here, there = _own_site(net), _site(net)
+    device, ports = _switch(net)
+    old, new = _vlan(net, 20, site_id=there), _vlan(net, 20, site_id=here)
+    path = f"/geraete/{device}/vlans"
+    place = {"rack_id": net.rooms["Rack"], "unit": 1}
+    net.send("put", f"/geraete/{device}/platz", {"place": None})
+    net.send("put", path, {"port_ids": ports[:1], "untagged": old})
+    net.send("put", f"/geraete/{device}/platz", {"place": place})
+    net.send("put", path, {"port_ids": ports[:1], "untagged": new})
+    detail = net.send("get", f"/geraete/{device}")
+    assert [row["id"] for row in detail["vlans"]] == [new]
+    change = net.send("get", f"/geraete/{device}/verlauf")[0]["changes"][0]
+    assert "Standort B" in change["vorher"] and "Standort A" in change["nachher"]
+    # Noch einmal dasselbe ändert nichts
+    entries = len(net.send("get", f"/geraete/{device}/verlauf"))
+    net.send("put", path, {"port_ids": ports[:1], "untagged": new})
+    assert len(net.send("get", f"/geraete/{device}/verlauf")) == entries
+
+
+@pytest.mark.db
+def test_label_like_another_kind(net: World) -> None:
+    device, _ = _switch(net)
+    groups = [{"kind": "lwl", "count": 1}, {"kind": "kupfer", "prefix": "LWL", "count": 1}]
+    net.send("put", f"/geraete/{device}/anschluesse", {"groups": groups})
+    detail = net.send("get", f"/geraete/{device}")
+    ports = [port["id"] for group in detail["ports"] for port in group["ports"]]
+    vlan = _vlan(net, 30)
+    for port in ports:
+        net.send("put", f"/geraete/{device}/vlans", {"port_ids": [port], "untagged": vlan})
+    assert _marks(net, device) == [(30, [], False)] * 2
+
+
+@pytest.mark.db
+def test_vlan_stays_editable_after_a_move(net: World) -> None:
+    there = _site(net)
+    device, ports = _switch(net)
+    vlan = _vlan(net, 20, site_id=there)
+    net.send("put", f"/geraete/{device}/platz", {"place": None})
+    net.send("put", f"/geraete/{device}/vlans", {"port_ids": ports[:1], "untagged": vlan})
+    place = {"rack_id": net.rooms["Rack"], "unit": 1}
+    net.send("put", f"/geraete/{device}/platz", {"place": place})
+    body = {"number": 20, "name": "Neu", "site_id": there}
+    net.send("put", f"{VLANS}/{vlan}", body)
+    third = _site(net, "Standort C")
+    # Ohne „Racks & Kabel“ steht der Name des Geräts nicht in der Meldung
+    net.login(NETZ, oid="nur-netz")
+    answer = net.send("put", f"{VLANS}/{vlan}", {**body, "site_id": third}, code=409)
+    assert "eines Switches" in answer["detail"] and "SW-1" not in answer["detail"]
+
+
+@pytest.mark.db
+def test_too_many_at_once(net: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("werkbank.modules.racks.port_vlans_api.ROWS_MAX", 3)
+    device, ports = _switch(net)
+    vlans = [_vlan(net, 20), _vlan(net, 30)]
+    path = f"/geraete/{device}/vlans"
+    net.send("put", path, {"port_ids": ports[:2], "tagged": vlans}, code=422)
+    net.send("put", path, {"port_ids": ports[:1], "tagged": vlans})

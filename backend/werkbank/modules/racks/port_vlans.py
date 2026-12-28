@@ -14,7 +14,7 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel
-from sqlalchemy import delete, insert, or_, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.core.sessions import CurrentUser
@@ -39,6 +39,8 @@ ONLY_SWITCH = "VLANs an Anschlüssen gibt es nur bei Switches."
 # Anfang des Namens im Verlauf eines Geräts; sehen darf ihn nur, wer „Netz“ lesen darf
 HISTORY_PREFIX = "VLANs an "
 TAGGED_MAX = 1000
+# Einträge, die eine Anfrage schreiben darf; so lange sind Netze und Racks für andere gesperrt
+ROWS_MAX = 50_000
 
 
 class VlanRef(BaseModel):
@@ -47,6 +49,15 @@ class VlanRef(BaseModel):
     name: str
     # Gilt am Standort des Geräts nicht (das Gerät ist umgezogen)
     elsewhere: bool = False
+
+
+@dataclass
+class PortVlans:
+    """Was an einem Anschluss gelten soll"""
+
+    untagged: int | None = None
+    tagged: set[int] = field(default_factory=set)
+    everything: bool = False
 
 
 def sites_of(db: Session, device_ids: Collection[int]) -> dict[int, int]:
@@ -107,42 +118,97 @@ def mark_vlans(db: Session, device_id: int, groups: list[PortGroupOut]) -> list[
     ]
 
 
-def port_text(port: PortOut, numbers: dict[int, int]) -> str:
+def _labels(db: Session, vlans: list[VlanRef]) -> dict[int, str]:
+    """VLANs, deren Nummer es an mehreren Standorten gibt, mit ihrem Standort"""
+    if not vlans:
+        return {}
+    twice = select(NetVlan.number).group_by(NetVlan.number).having(func.count() > 1)
+    return {
+        row.id: f"{row.number} ({place_text(db, row.site_id)})"
+        for row in db.scalars(
+            select(NetVlan).where(
+                NetVlan.id.in_({vlan.id for vlan in vlans}), NetVlan.number.in_(twice)
+            )
+        )
+    }
+
+
+def port_text(port: PortOut, numbers: dict[int, int], labels: dict[int, str]) -> str:
     """„untagged 20, tagged 30, 40-42“; leer ohne VLANs"""
-    parts = [f"untagged {numbers[port.vlan]}"] if port.vlan is not None else []
+    parts = []
+    if port.vlan is not None:
+        parts.append(f"untagged {labels.get(port.vlan, numbers[port.vlan])}")
     if port.vlan_all:
         parts.append("alle VLANs")
     elif port.tagged:
-        parts.append(f"tagged {ports_text({numbers[key] for key in port.tagged})}")
+        plain = ports_text({numbers[key] for key in port.tagged if key not in labels})
+        named = [labels[key] for key in port.tagged if key in labels]
+        parts.append(f"tagged {', '.join(filter(None, [plain, *named]))}")
     return ", ".join(parts)
 
 
 def vlan_details(db: Session, device_id: int) -> dict[str, str]:
     """Für den Verlauf, je Gruppe: „untagged 20 an 1-24; untagged 30 an 25“"""
     groups = groups_of(db, device_id)
-    numbers = {row.id: row.number for row in mark_vlans(db, device_id, groups)}
-    out = {}
+    vlans = mark_vlans(db, device_id, groups)
+    numbers, labels = {row.id: row.number for row in vlans}, _labels(db, vlans)
+    out: dict[str, str] = {}
     for group in groups:
         by_text: dict[str, list[int]] = defaultdict(list)
         for port in group.ports:
-            if text := port_text(port, numbers):
+            if text := port_text(port, numbers, labels):
                 by_text[text].append(port.number)
         if by_text:
             name = f"{HISTORY_PREFIX}{group.prefix or group.kind_text}"
-            out[name] = "; ".join(f"{text} an {ports_text(nos)}" for text, nos in by_text.items())
+            # Eine Bezeichnung kann so lauten wie die Art einer anderen Gruppe
+            found = [out[name]] if name in out else []
+            found += [f"{text} an {ports_text(nos)}" for text, nos in by_text.items()]
+            out[name] = "; ".join(found)
+    return out
+
+
+def stored(db: Session, port_ids: Collection[int]) -> dict[int, PortVlans]:
+    """Was an den Anschlüssen eingetragen ist"""
+    out = {
+        port_id: PortVlans(vlan_id, everything=everything)
+        for port_id, vlan_id, everything in db.execute(
+            select(RackPort.id, RackPort.vlan_id, RackPort.vlan_all).where(
+                RackPort.id.in_(port_ids)
+            )
+        ).all()
+    }
+    for port_id, vlan_ids in _tagged(db, port_ids).items():
+        out[port_id].tagged = set(vlan_ids)
+    return out
+
+
+def far_vlans(db: Session) -> dict[int, tuple[int | None, set[int]]]:
+    """Anschluss → Standort des Geräts und die Nummern, deren VLAN dort nicht gilt"""
+    device_of = select(RackPort.id, RackPortGroup.device_id, NetVlan.number, NetVlan.site_id).join(
+        RackPortGroup, RackPortGroup.id == RackPort.group_id
+    )
+    found = [
+        *db.execute(
+            device_of.join(NetVlan, NetVlan.id == RackPort.vlan_id).where(
+                NetVlan.site_id.is_not(None)
+            )
+        ).all(),
+        *db.execute(
+            device_of.join(RackPortVlan, RackPortVlan.port_id == RackPort.id)
+            .join(NetVlan, NetVlan.id == RackPortVlan.vlan_id)
+            .where(NetVlan.site_id.is_not(None))
+        ).all(),
+    ]
+    sites = sites_of(db, {device_id for _, device_id, _, _ in found})
+    out: dict[int, tuple[int | None, set[int]]] = {}
+    for port_id, device_id, number, site_id in found:
+        site = sites.get(device_id)
+        if not same_place(site_id, site):
+            out.setdefault(port_id, (site, set()))[1].add(number)
     return out
 
 
 # --- Eintragen --------------------------------------------------------------------------------
-
-
-@dataclass
-class PortVlans:
-    """Was an einem Anschluss gelten soll"""
-
-    untagged: int | None = None
-    tagged: set[int] = field(default_factory=set)
-    everything: bool = False
 
 
 def check_vlans(db: Session, device: RackDevice, vlan_ids: Collection[int]) -> None:

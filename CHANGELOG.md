@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.391.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **VLANs an den Anschlüssen von Switches** (Rack-Geräte): je Anschluss höchstens eins untagged, dazu einzelne tagged oder „alle“, für mehrere Anschlüsse auf einmal (`rack_ports.vlan_id`, `rack_ports.vlan_all`, `rack_port_vlans`, `modules/racks/port_vlans.py`, `port_vlans_api.py`, Migration 0195). Freiwillig; zu sehen nur mit einem Recht „Netz“. „VLAN hervorheben“ zeigt, wo ein VLAN ankommt.
+- **Seite eines VLANs:** alle Switches mit den Anschlüssen, an denen es liegt; in der Liste und im Excel-Export die Spalte „Anschlüsse“.
+- **Import und Export:** in der Liste „Anschlüsse“ die Spalten „VLAN untagged“ und „VLANs tagged“. **Aus NetBox** kommen die VLANs der Schnittstellen mit, in einem Bündel die des Bündels.
+
+### Geändert
+
+- Beim Löschen eines VLANs nennt die Rückfrage auch die Anschlüsse; es geht nur, wenn man auch diese Geräte pflegt.
+
 ## [0.389.0] – 2026-12-28
 
 ### Hinzugefügt

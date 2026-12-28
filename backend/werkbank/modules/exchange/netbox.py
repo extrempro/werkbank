@@ -23,7 +23,7 @@ from sqlalchemy import select
 
 from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.roles import Role
-from werkbank.modules.exchange.cabling import ALL_VLANS, PORTS, TAGGED, UNTAGGED
+from werkbank.modules.exchange.cabling import ALL_VLANS, NO_VLAN, PORTS, TAGGED, UNTAGGED
 from werkbank.modules.exchange.csvfile import CsvError, CsvFile
 from werkbank.modules.exchange.netbox_client import some_names
 from werkbank.modules.exchange.netbox_vlans import VLAN_HEADER, VlanPlaces, split_label
@@ -1064,6 +1064,11 @@ class Translator:
         with_vlans = "mode" in source.columns and VLANS.may_import(self.ctx)
         names += [UNTAGGED, TAGGED] if with_vlans else []
         out = _file(source, names)
+        if not with_vlans and any(self._may_have_vlans(row) for _, row in source.rows):
+            out.notes.append(
+                "Die VLANs an den Anschlüssen kommen nicht mit: Dafür musst du auch Netze pflegen "
+                "dürfen."
+            )
         skipped = 0
         others = {row["device"] for _, row in source.rows} if self.strangers else set()
         others = {name for name in others if name.casefold() in self.strangers}
@@ -1110,25 +1115,30 @@ class Translator:
 
     def _port_vlans(self, row: Row, port: str) -> list[str]:
         """Untagged und tagged eines Anschlusses, als Nummern; nur an Switches"""
-        mode = row["mode"].casefold()
-        if not mode or self._device_kind(row["device"]) != KINDS[WITH_VLANS]:
+        if not self._may_have_vlans(row):
             return ["", ""]
+        mode = row["mode"].casefold()
         site = self._site_of(row["device"])
 
-        def numbers(text: str) -> list[str]:
-            out = []
-            for vlan in filter(None, map(split_label, text.split(","))):
-                if number := self.vlans.at_port(*vlan, site):
-                    out.append(number)
-                else:
-                    self.ctx.without_vlan.add(f"{row['device']}, {port}")
-            return out
+        def numbers(labels: list[str]) -> str:
+            """Fehlt eins, ist ein leerer Wert keine Aussage; sonst heißt er „keine“"""
+            wanted = list(filter(None, map(split_label, labels)))
+            found = [self.vlans.at_port(*vlan, site) for vlan in wanted]
+            if not all(found):
+                self.ctx.without_vlan.add(f"{row['device']}, {port}")
+            return ", ".join(filter(None, found)) or ("" if wanted else NO_VLAN)
 
-        untagged = numbers(row.get("untagged", "").replace(",", " "))
+        untagged = numbers([row.get("untagged", "")])
         if "all" in mode or "alle" in mode:
-            return ["".join(untagged), ALL_VLANS]
-        tagged = [] if mode in ("access", "zugriff") else numbers(row.get("tagged", ""))
-        return ["".join(untagged), ", ".join(tagged)]
+            return [untagged, ALL_VLANS]
+        if mode in ("access", "zugriff"):
+            # Ohne VLAN ist der Anschluss in NetBox nur halb ausgefüllt
+            return [untagged if untagged != NO_VLAN else "", NO_VLAN]
+        # Namen können Kommas enthalten; ein Eintrag endet mit seiner Nummer in Klammern
+        return [untagged, numbers(re.split(r"(?<=\d\)),", row.get("tagged", "")))]
+
+    def _may_have_vlans(self, row: Row) -> bool:
+        return bool(row.get("mode")) and self._device_kind(row["device"]) == KINDS[WITH_VLANS]
 
     def _device_kind(self, device: str) -> str:
         key = device.casefold()

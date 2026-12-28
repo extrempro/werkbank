@@ -121,6 +121,10 @@ class Table(ABC):
     # Wirkt die Auswahl nach Bereich und Standort?
     scoped = True
 
+    def hidden(self, ctx: Context) -> set[str]:
+        """Spalten, die die Person nicht lesen darf; im Export fehlen sie"""
+        return set()
+
     @cached_property
     def names(self) -> dict[str, Column]:
         return {column.name.casefold(): column for column in self.columns}

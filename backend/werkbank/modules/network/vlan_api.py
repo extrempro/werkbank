@@ -485,10 +485,14 @@ def update_vlan(
             f"{place_text(db, net.site_id)}. Stell das VLAN erst auf „überall“, dann die Netze "
             "um und danach das VLAN auf seinen neuen Standort.",
         )
-    if name := port_vlans.far_port(db, row.id, body.site_id):
+    # Zieht ein Switch um, bleiben seine VLANs stehen; bearbeiten lassen sie sich trotzdem
+    moves = body.site_id != row.site_id
+    if moves and (name := port_vlans.far_port(db, row.id, body.site_id)):
+        # Namen von Geräten sieht nur, wer Racks lesen darf
+        where = f"von „{name}“" if may_read_racks(user) else "eines Switches"
         raise HTTPException(
             status_code=409,
-            detail=f"Das VLAN steht an Anschlüssen von „{name}“, und das Gerät steht an einem "
+            detail=f"Das VLAN steht an Anschlüssen {where}, und das Gerät steht an einem "
             "anderen Standort. Nimm es dort zuerst von den Anschlüssen.",
         )
     before = _facts(db, row)

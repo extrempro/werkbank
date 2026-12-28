@@ -129,6 +129,7 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
                         info=column.info,
                     )
                     for column in table.columns
+                    if column.name not in table.hidden(ctx)
                 ],
                 scoped=table.scoped,
                 can_import=table.may_import(ctx),
@@ -157,7 +158,8 @@ class ExportIn(BaseModel):
 
 
 def _export(ctx: Context, table: Table, scope: Scope, template: bool) -> list[list[str]]:
-    names = [column.name for column in table.columns]
+    hidden = table.hidden(ctx)
+    names = [column.name for column in table.columns if column.name not in hidden]
     rows = [[ID_COLUMN, *names]]
     if template:
         return rows

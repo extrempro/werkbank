@@ -46,7 +46,13 @@ from werkbank.modules.racks.models import (
     RackRun,
 )
 from werkbank.modules.racks.poe import ports_text
-from werkbank.modules.racks.port_vlans import ONLY_SWITCH, WITH_VLANS, PortVlans, sites_of
+from werkbank.modules.racks.port_vlans import (
+    ONLY_SWITCH,
+    WITH_VLANS,
+    PortVlans,
+    far_vlans,
+    sites_of,
+)
 from werkbank.modules.racks.ports import PortGroupIn, PortGroupOut, groups_of, port_name
 from werkbank.modules.racks.supply import FLOWS, POWER, Flow
 
@@ -56,6 +62,8 @@ POE = {"liefert": "liefert", "braucht": "braucht"}
 UNTAGGED = "VLAN untagged"
 TAGGED = "VLANs tagged"
 ALL_VLANS = "alle"
+# Ausdrücklich leer; eine leere Zelle aus NetBox ändert nichts
+NO_VLAN = "keine"
 
 # --- Anschlüsse -------------------------------------------------------------------------------
 
@@ -123,6 +131,10 @@ class Ports(RackTable):
         Column(UNTAGGED, "Nummer; nur bei Switches"),
         Column(TAGGED, "Nummern, z. B. 20, 30-32, oder „alle“; nur bei Switches"),
     )
+
+    def hidden(self, ctx: Context) -> set[str]:
+        # Leere Spalten löschten die VLANs, wenn jemand mit „Netz“ die Datei einliest
+        return set() if _reads_vlans(ctx) else {UNTAGGED, TAGGED}
 
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
         vlans = _vlan_texts(ctx, ids)
@@ -205,17 +217,20 @@ class Ports(RackTable):
         if column == "Stromrichtung":
             return choice(text, FLOWS, column) if text else ""
         if column == UNTAGGED:
-            return number(text, 1, VLAN_MAX, column) if text else ""
+            return (
+                "" if text.casefold() in ("", NO_VLAN) else number(text, 1, VLAN_MAX, column)
+            )  # ""
         if column == TAGGED:
             return _tagged_text(text)
         return line(text, 80, column)
 
     def prepare(self, ctx: Context, item: Item) -> None:
         if not _reads_vlans(ctx):
-            # Im Export stehen sie dann leer; das darf beim Einlesen nichts löschen
+            # Was jemand nicht sieht, löscht er auch nicht mit einer leeren Spalte
             item.values.pop(UNTAGGED, None)
             item.values.pop(TAGGED, None)
         _check_vlans(ctx, item)
+        _replace_far(ctx, item)
         if item.values.get("Stromrichtung") and merged(item).get("Art", "") not in (
             "",
             PORT_TEXT[POWER],
@@ -299,19 +314,19 @@ def _vlan_texts(ctx: Context, ids: Collection[int] | None) -> dict[int, tuple[st
     """Anschluss → untagged und tagged als Text; leer ohne Recht „Netz“"""
     if not _reads_vlans(ctx):
         return {}
-    tagged: dict[int, list[int]] = {}
+    tagged: dict[int, set[int]] = {}
     query = select(RackPortVlan.port_id, NetVlan.number).join(
         NetVlan, NetVlan.id == RackPortVlan.vlan_id
     )
     for port_id, no in ctx.db.execute(_where(query, RackPortVlan.port_id, ids)).all():
-        tagged.setdefault(port_id, []).append(no)
+        tagged.setdefault(port_id, set()).add(no)
     ports = select(RackPort.id, NetVlan.number, RackPort.vlan_all).outerjoin(
         NetVlan, NetVlan.id == RackPort.vlan_id
     )
     return {
         port_id: (
             str(untagged or ""),
-            ALL_VLANS if everything else ports_text(tagged.get(port_id, [])),
+            ALL_VLANS if everything else ports_text(tagged.get(port_id, set())),
         )
         for port_id, untagged, everything in ctx.db.execute(_where(ports, RackPort.id, ids)).all()
         if untagged or everything or port_id in tagged
@@ -336,7 +351,29 @@ def vlan_numbers(text: str) -> set[int]:
 def _tagged_text(text: str) -> str:
     if text.strip().casefold() in (ALL_VLANS, "all"):
         return ALL_VLANS
+    if text.strip().casefold() == NO_VLAN:
+        return ""
     return ports_text(vlan_numbers(text))
+
+
+def _replace_far(ctx: Context, item: Item) -> None:
+    """Der Switch ist umgezogen, und an seinem Standort gibt es dieselbe Nummer: Steht sie in der
+    Datei, ist das VLAN dort gemeint. Sonst sähe die Zeile unverändert aus."""
+    if item.id is None or item.before is None:
+        return
+    if (far := ctx.cache.get("far-vlans")) is None:
+        far = ctx.cache["far-vlans"] = far_vlans(ctx.db)
+    if item.id not in far:
+        return
+    site_id, numbers = far[item.id]
+    known = _vlans_by_number(ctx)
+    wanted = _wanted_numbers(merged(item))
+    if any(sum(same_place(at, site_id) for _, at in known.get(no, [])) != 1 for no in wanted):
+        return
+    for column in (UNTAGGED, TAGGED):
+        old = item.before[column]
+        if item.values.get(column) == old and numbers & _wanted_numbers({column: old}):
+            item.before = {**item.before, column: f"{old} (anderer Standort)"}
 
 
 def _vlans_by_number(ctx: Context) -> dict[int, list[tuple[int, int | None]]]:

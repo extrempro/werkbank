@@ -17,12 +17,14 @@ from werkbank.modules.racks.devices import device_values, own_device, save_devic
 from werkbank.modules.racks.models import PORTS_MAX, RackDevice, RackPort, RackPortGroup
 from werkbank.modules.racks.port_vlans import (
     ONLY_SWITCH,
+    ROWS_MAX,
     TAGGED_MAX,
     WITH_VLANS,
     PortVlans,
     VlanRef,
     check_vlans,
     choices_for,
+    stored,
     vlan_details,
     write_vlans,
 )
@@ -84,13 +86,18 @@ def set_vlans(
         raise conflict("Einen gewählten Anschluss gibt es am Gerät nicht mehr. Bitte neu laden.")
     if POWER in kinds.values():
         raise invalid("An einem Stromanschluss gibt es keine VLANs.")
-    tagged = set(body.tagged)
+    # Was untagged ankommt, geht nicht zugleich tagged
+    tagged = set(body.tagged) - {body.untagged}
+    if len(chosen) * len(tagged) > ROWS_MAX:
+        raise invalid("Das sind zu viele VLANs auf einmal. Wähl weniger Anschlüsse oder „alle“.")
     check_vlans(db, device, tagged | ({body.untagged} if body.untagged is not None else set()))
-    details = vlan_details(db, device.id)
-    before = {**device_values(db, device), **port_details(db, device.id), **details}
     wanted = PortVlans(body.untagged, tagged, body.everything)
-    write_vlans(db, dict.fromkeys(chosen, wanted))
-    if details == vlan_details(db, device.id):
-        db.rollback()
+    if all(state == wanted for state in stored(db, chosen).values()):
         return {"id": device_id}
+    before = {
+        **device_values(db, device),
+        **port_details(db, device.id),
+        **vlan_details(db, device.id),
+    }
+    write_vlans(db, dict.fromkeys(chosen, wanted))
     return save_device(db, request, user, device, before, "vlans_geaendert", ports=True)

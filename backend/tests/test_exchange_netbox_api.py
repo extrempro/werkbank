@@ -1902,11 +1902,23 @@ def test_vlans_of_ports(live: Live) -> None:
     _, preview = _preview(live, "geraete", 1)
     [row] = preview["rows"]
     assert row["held"] and row["changes"][0]["field"] == "VLAN untagged"
+    # „Access“ heißt auch: keine tagged mehr
+    live.apply("Gerät;Anschluss;VLAN untagged;VLANs tagged\nsw-1;eth 1;20;alle\n")
+    _, preview = _preview(live, "geraete", 1)
+    [row] = preview["rows"]
+    [change] = row["changes"]
+    assert (change["field"], change["before"], change["after"]) == ("VLANs tagged", "alle", "")
 
 
 @pytest.mark.db
 def test_vlans_of_ports_need_the_right(live: Live) -> None:
     _mode(live, 100, "access", _vid(20, "Arbeitsplätze"))
+    live.login(ALL)
+    with_vlans, _ = _preview(live, "standorte", 1)
     live.login([*RACKS, "Racks.Admin"], oid="austausch-racks")
+    # Kommt die Datei von jemand anderem, sagt die Vorschau, dass VLANs fehlen
+    preview = live.post("/import/preview", with_vlans)
+    assert any("Netze pflegen" in note for file in preview["files"] for note in file["notes"])
+    assert not [row for row in preview["rows"] if row["table"] == "vlans"]
     live.take(live.fetch("standorte", 1))
     assert live.count(NetVlan) == 0

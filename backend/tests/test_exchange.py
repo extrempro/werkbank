@@ -21,6 +21,7 @@ from werkbank.modules.exchange.csvfile import CsvError, read_csv, unpack, write_
 from werkbank.modules.exchange.importer import excel_hint, table_for
 from werkbank.modules.exchange.racks import groups_text, parse_groups
 from werkbank.modules.exchange.tables import RowError, day, units
+from werkbank.modules.inventory.models import InventorySite
 from werkbank.modules.network.ips import lock_nets
 from werkbank.modules.network.models import (
     NetHost,
@@ -40,6 +41,7 @@ from werkbank.modules.racks.models import (
     RackHistory,
     RackModel,
     RackPort,
+    RackPortGroup,
     RackRun,
 )
 
@@ -701,6 +703,33 @@ def test_addresses_without_racks(ex: Exchange) -> None:
 
 
 @pytest.mark.db
+def test_vlans_after_a_move(ex: Exchange) -> None:
+    """Zog der Switch um, meint dieselbe Nummer das VLAN am neuen Standort (P549)"""
+    ex.login(ALL)
+    home = ex.db.scalars(select(InventorySite).where(InventorySite.name == "Standort A")).first()
+    assert home is not None
+    ex.db.add(InventorySite(city_id=home.city_id, name="Standort Fern"))
+    ex.db.commit()
+    ex.apply(MODELS, RACK_ROWS, DEVICES)
+    ex.apply("Nummer;Name;Standort\n20;Fern;Standort Fern\n")
+    device = ex.db.scalars(select(RackDevice).where(RackDevice.name == "SW-1")).one()
+    ports = select(RackPort).join(RackPortGroup).where(RackPortGroup.device_id == device.id)
+    first = ex.db.scalars(ports.order_by(RackPort.id)).all()[0]
+    first.vlan_id = ex.db.scalars(select(NetVlan.id).where(NetVlan.name == "Fern")).one()
+    ex.db.commit()
+    text = "Gerät;Anschluss;VLAN untagged\nSW-1;1;20\n"
+    # Dort gibt es die Nummer noch nicht: nichts zu tun
+    assert ex.preview(text)["rows"] == []
+    ex.apply(f"Nummer;Name;Standort\n20;Hier;{home.name}\n")
+    [change] = ex.preview(text)["rows"][0]["changes"]
+    assert (change["before"], change["after"]) == ("20 (anderer Standort)", "20")
+    ex.apply(text)
+    ex.db.expire_all()
+    assert ex.db.scalars(select(NetVlan.name).where(NetVlan.id == first.vlan_id)).one() == "Hier"
+    assert ex.preview(text)["rows"] == []
+
+
+@pytest.mark.db
 def test_vlans_at_ports(ex: Exchange) -> None:
     ex.login(ALL)
     ex.apply(MODELS, RACK_ROWS, DEVICES)
@@ -733,11 +762,15 @@ def test_vlans_at_ports(ex: Exchange) -> None:
     assert "So geht es" in reason("SW-1;1;;30-20")
     assert "1 bis 4094" in reason("SW-1;1;4095;")
 
-    # Ohne „Netz“ stehen keine im Export, und das Einlesen löscht sie nicht
+    # Ohne „Netz“ fehlen die Spalten im Export: Leer löschten sie, wenn jemand mit „Netz“ einliest
     ex.login([*RACKS, "Racks.Admin"], oid="austausch-racks")
     data = ex.export("anschluesse")
-    assert b";30;31" not in data and b"alle" not in data
+    assert b"VLAN" not in data and b";30;31" not in data and b"alle" not in data
     assert ex.preview(data)["rows"] == []
     ex.apply("Gerät;Anschluss;Beschriftung;VLAN untagged\nSW-1;1;Drucker;\n")
     ex.login(ALL)
     assert any(line.endswith(";30;31") for line in ex.lines("anschluesse"))
+    [row] = ex.preview(data)["rows"]
+    assert [change["field"] for change in row["changes"]] == ["Beschriftung"]
+    ex.apply("Gerät;Anschluss;VLAN untagged;VLANs tagged\nSW-1;1;keine;keine\n")
+    assert any(";SW-1;1;" in line and line.endswith(";;") for line in ex.lines("anschluesse"))

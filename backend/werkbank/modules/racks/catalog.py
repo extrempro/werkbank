@@ -35,6 +35,7 @@ from werkbank.modules.racks.common import (
 )
 from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_models
+from werkbank.modules.racks.port_vlans import HISTORY_PREFIX
 from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, model_summary
 from werkbank.modules.racks.roles import RoleOut, may_create_roles, may_rename_roles, roles_out
 
@@ -299,6 +300,9 @@ def _looks_secret(name: str) -> bool:
 def _fill_field(db: Session, row: RackField, body: FieldIn) -> None:
     if _looks_secret(body.name):
         raise invalid("Zugangsdaten gehören in den Passwort-Tresor, nicht ans Gerät.")
+    if body.name.lower().startswith(HISTORY_PREFIX.lower()):
+        # Im Verlauf wäre es sonst nicht von den VLANs der Anschlüsse zu unterscheiden
+        raise invalid(f"Mit „{HISTORY_PREFIX.strip()}“ darf der Name nicht anfangen.")
     other = db.scalars(
         select(RackField.id).where(
             func.lower(RackField.name) == body.name.lower(), RackField.id != (row.id or 0)
