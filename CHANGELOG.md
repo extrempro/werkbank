@@ -4,6 +4,8 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.386.0] – 2026-12-28
+
 ### Hinzugefügt
 
 - **Lizenztexte mitgeliefert:** Der Build sammelt die Lizenztexte aller Pakete der Oberfläche, der Schriften und des übernommenen Codes in `lizenzen.txt` (`frontend/licenses/collect.ts`). Verlinkt unter Konto › Werkbank als „Lizenzen“. Fehlt einem Paket der Text, bricht der Build ab.

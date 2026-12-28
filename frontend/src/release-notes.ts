@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.386.0",
+    date: "2026-12-28",
+    summary: "Die Lizenzen der fremden Bausteine in der Werkbank kannst du jetzt nachlesen.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: [
+          "Auf der Seite „Konto“ führt unter „Werkbank“ der neue Link „Lizenzen“ zu einer Liste der fremden Bausteine, die in der Werkbank stecken, mit ihren Urhebern und Lizenztexten.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.383.1",
     date: "2026-12-28",
     summary: "Abmelden löst keinen Serverfehler mehr aus.",
