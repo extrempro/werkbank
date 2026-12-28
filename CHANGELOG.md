@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.403.0] – 2026-12-29
+
+### Geändert
+
+- **Hardware, Liste:** Spalte „Bei wem“ mit Person, Stelle oder Arbeitsplatz, Raum auch über die Zuordnung, Filter mit Anzahl (in Benutzung, frei, verliehen, ausgemustert), „Zu klären“ nach Grund zusammengefasst (`components/TodoGroups.tsx`). Der Server berechnet Stand und Zahlen über den ganzen Bestand (`inventory/hardware_usage.py`).
+- **Hardware, Geräteseite:** Überblick, Technik und Verlauf; Zuordnen in einem eigenen Dialog (`PUT /api/inventory/hardware/{id}/holder`); Verlauf nach Tagen (`components/DayHistory.tsx`).
+- **Verleih:** Beim Anlegen wird vor dem Speichern noch einmal geprüft, ob die Geräte verfügbar sind.
+
 ## [0.402.0] – 2026-12-29
 
 ### Geändert
