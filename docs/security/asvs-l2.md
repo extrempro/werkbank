@@ -751,6 +751,17 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.394.1: Abmeldung im Audit-Log, erste Anmeldung)
+
+Geändert: `delete_session` liefert die Person der beendeten Sitzung; der Eintrag `abmeldung` nennt sie und wird zusammen mit dem Löschen gespeichert. Beim Anmelden wird die Person angelegt, falls sie fehlt, und bis zum Ende der Transaktion gesperrt. Kein neuer Endpunkt, keine Migration, keine neuen Rechte. Personendaten: Der Eintrag zur Abmeldung verweist jetzt auf die Person, wie der zur Anmeldung (gleiche Aufbewahrung). Berührte sicherheitskritische Pfade: `backend/werkbank/core/auth.py`, `backend/werkbank/core/sessions.py`, `backend/werkbank/core/permissions_api.py`, dazu die Versionsangaben. Unabhängiger Prüfer mit mehreren tausend Anfragen gegen die laufende Testinstanz.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E34 | Das Audit-Log nannte beim Abmelden nicht, wer sich abgemeldet hat (V16.2); auch ein erfundenes Cookie ergab einen Eintrag. | niedrig | ✅ behoben: Eintrag mit Person, nur für eine Sitzung, die es gab, genau einmal; `test_logout_ends_session`, `test_logout_without_session_leaves_no_entry`, `test_parallel_logouts_leave_one_entry` |
+| E35 | Meldete sich eine neue Person mehrfach gleichzeitig an, antwortete der Server vereinzelt mit 500 (V15.4). Dasselbe, wenn die Verwaltung sie im selben Moment aufnahm. | niedrig | ✅ behoben: Anmeldungen derselben Person laufen nacheinander, das Aufnehmen antwortet mit 409; `test_parallel_first_logins_create_one_person`, `test_parallel_first_logins_with_photo`, `test_add_person_who_signs_in_meanwhile` |
+
+**An den Korrekturen ohne Fund geprüft:** 4 × 30 gleichzeitige erste Anmeldungen am Testzugang und 30 über den nachgebildeten Entra-Ablauf, Rechte genau einmal übernommen; 30 gleichzeitige Abmeldungen, ein Eintrag; Mischlast mit rund 2.400 Anfragen ohne 500 und ohne Verklemmung, keine abgemeldete Sitzung galt weiter; 105 Runden Aufnehmen gegen erste Anmeldung ohne doppelte Person; Abmelden von fremder Origin (403). **Nicht geprüft:** echte Anmeldung bei Entra, Reverse Proxy.
+
 ## Nachprüfung vom 28.12.2026 (0.394.0: VLANs einlesen und abgleichen)
 
 Neu: gelesene VLANs der Switches aus Zabbix und von der FortiGate, Verknüpfung mit den Switches, Vergleich und Entscheidungen (`/api/racks/vlan-abgleich`, `/api/netz/vlans/switches`, Tabellen `rack_vlan_*`), Hinweise in Glocke und Aufgaben. Lesen darf, wer „Racks & Kabel“ und „Netz“ lesen darf; entscheiden, wer den Switch pflegt; eine Quelle wählen zusätzlich nur, wer sie im IT-Monitoring sieht. Neue Leserechte bei anderen Systemen: `item.get` in Zabbix, WLAN- und Switch-Controller lesend an der FortiGate, beide freiwillig (`docs/berechtigungen.md`). Personenbezogen ist nur, wer entschieden hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0196_vlan_abgleich.py`, `backend/migrations/env.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung gegen eine laufende Testinstanz.
