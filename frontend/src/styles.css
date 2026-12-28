@@ -30740,9 +30740,10 @@ tr[data-art="uebergeordnet"] > th {
 
 .history-who {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   align-self: start;
-  gap: var(--abstand-3);
+  gap: var(--abstand-1) var(--abstand-3);
 }
 
 .history-who time {
