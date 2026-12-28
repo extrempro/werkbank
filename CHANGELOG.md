@@ -8,6 +8,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Sicherheitsnachweis:** Im Repository steht nur noch eine knappe Fassung (`docs/security/asvs-l2.md`): Stand je Kapitel und eine Zeile je Nachprüfung. Einzelheiten zu Funden werden außerhalb des Repositorys geführt. Arbeitsregeln, PR-Vorlage und Verweise sind angepasst, die Prüfung sicherheitskritischer Pfade bleibt unverändert. Der Hinweis zur Größe von Anfragen am Reverse Proxy steht jetzt in `deploy/README.md`.
 
+### Sicherheit
+
+- **Sicherheits-Header:** Die Content Security Policy setzt `base-uri 'none'`, wie von ASVS 5.0 empfohlen.
+
 ## [0.396.2] – 2026-12-28
 
 ### Behoben
