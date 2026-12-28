@@ -56,7 +56,7 @@ from werkbank.modules.racks.models import (
 )
 from werkbank.modules.racks.poe import PoeIn
 from werkbank.modules.racks.ports import PortGroupIn, Side, groups_of, set_groups
-from werkbank.modules.racks.roles import role_names
+from werkbank.modules.racks.roles import role_refs
 from werkbank.modules.racks.supply import FLOWS
 
 NOTE = Column("Notiz")
@@ -395,7 +395,7 @@ def _stacks(ctx: Context) -> dict[int, str]:
 def roles_for(ctx: Context) -> dict[int, str]:
     found = ctx.cache.get("rollen")
     if found is None:
-        found = ctx.cache["rollen"] = role_names(ctx.db)
+        found = ctx.cache["rollen"] = {key: role.name for key, role in role_refs(ctx.db).items()}
     return cast("dict[int, str]", found)
 
 

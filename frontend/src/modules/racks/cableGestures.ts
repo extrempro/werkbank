@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, type KeyboardEvent, type RefObject } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 import type { CameraControl } from "./cableCamera";
 
 /** So weit (Pixel) bewegt sich der Zeiger auch bei einem Klick oder Tipp */
@@ -35,7 +35,7 @@ function useDrag(
 ) {
   const started = useEffectEvent(onStart);
   const isFull = useEffectEvent(() => full);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const box = frame.current;
     if (!box) {
       return;
@@ -164,7 +164,7 @@ function useWheel(
     const factor = Math.exp(-by * (event.ctrlKey ? 0.006 : 0.0025));
     camera()?.zoomBy(factor, { x: event.clientX, y: event.clientY });
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const box = frame.current;
     if (!box) {
       return;
