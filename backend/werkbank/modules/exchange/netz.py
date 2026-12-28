@@ -542,6 +542,11 @@ class Hosts(AreaTable):
         ctx.db.expire_all()
         if (ctx.db.get_one(RackDevice, device_id).host_id == host_id) == wanted:
             return
+        before = ctx.db.get_one(RackDevice, device_id).host_id
+        if wanted and before is not None:
+            # Für die Vorschau: Das Gerät hat schon eine andere
+            old = ctx.db.get_one(NetHost, before).address
+            ctx.cache.setdefault("ersetzt", {})[host_id] = old
         link = device_addresses.AddressLink(port_id=body.rack_port_id, management=wanted)
         device_addresses.link_address(
             ctx.request, device_id, "intern", host_id, link, ctx.user, ctx.db

@@ -242,7 +242,7 @@ export function NetboxMissing({ reason }: { reason: Exchange["netbox_missing"] }
     <p className="small exchange-netbox-missing">
       <strong>Aus NetBox holen</strong> geht hier noch nicht:{" "}
       {reason === "recht"
-        ? "Dafür brauchst du das Recht „Racks & Kabel“ und, wenn es Bereiche gibt, die Freigabe für mindestens einen. Beides vergibt ein Admin."
+        ? "Dafür brauchst du das Recht „Racks & Kabel“ oder „Netz“ und, wenn es Bereiche gibt, die Freigabe für mindestens einen. Beides vergibt ein Admin."
         : "Die Verbindung zu NetBox ist nicht eingerichtet oder nicht vollständig. Adresse und Token prüft ein Admin unter Verwaltung › Verbindungen › NetBox."}
     </p>
   );
@@ -405,7 +405,13 @@ export function ImportPanel({
                 Aus NetBox holen
               </button>
               <p className="small">
-                Racks und Geräte ohne Datei übernehmen, mit Modell, Anschlüssen und Kabeln.
+                {[
+                  data.netbox_racks && "Racks und Geräte mit Modell, Anschlüssen und Kabeln",
+                  data.netbox_nets && "Netze mit IP-Adressen",
+                ]
+                  .filter(Boolean)
+                  .join(" oder ")}{" "}
+                ohne Datei übernehmen.
               </p>
             </div>
           )}
@@ -524,6 +530,8 @@ export function ImportPanel({
       )}
       {picking && (
         <NetboxDialog
+          racks={data.netbox_racks}
+          nets={data.netbox_nets}
           onClose={() => setPicking(false)}
           onFetched={(fetched) => {
             setPicking(false);

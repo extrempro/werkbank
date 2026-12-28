@@ -207,7 +207,7 @@ def test_netbox(
     request: Request, user: AdminUser, db: DbDep, settings: SettingsDep, get: GetterDep
 ) -> NetboxTestOut:
     """Prüft die gespeicherte Anbindung: Version, Plugin, Views, Zonen und fehlende Leserechte."""
-    from werkbank.modules.exchange.netbox_fetch import missing_rights
+    from werkbank.modules.exchange.netbox_client import missing_rights
 
     loaded = netbox_config(db, settings)
     failure: str | None = None
