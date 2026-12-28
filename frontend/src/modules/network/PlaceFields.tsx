@@ -3,7 +3,7 @@ import { problemFor, type Problem } from "../../components/Field";
 import { DepartmentField } from "./Responsible";
 import type { Placement, Ref, SubnetResponsible } from "./subnetsApi";
 
-/** Netz oder VLAN, soweit es um die Zuordnung geht */
+/** Netz, übergeordnetes Netz oder VLAN, soweit es um die Zuordnung geht */
 interface Placed {
   area: Ref | null;
   site: Ref | null;
@@ -21,6 +21,11 @@ const TEXTS = {
     area: "Bestimmt, wer das VLAN pflegen darf. Lesen dürfen es alle mit dem Recht „Netz“.",
     site: "Ohne Standort gilt das VLAN überall. Seine Nummer darf es dann nirgends sonst geben.",
     none: "überall",
+  },
+  uebergeordnet: {
+    area: "Bestimmt, wer dieses übergeordnete Netz pflegen darf. Für die Netze darin zählt weiter ihr eigener Bereich.",
+    site: "Aus dem IT-Bestand.",
+    none: "ohne Standort",
   },
 } as const;
 /** Beide Masken können zugleich offen sein, darum hat jede eigene Kennungen */

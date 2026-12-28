@@ -30014,6 +30014,89 @@ button.net-tile:hover {
   min-width: 0;
 }
 
+/* Übergeordnete Netze: Stufen in der Liste, Weg, Aufteilung */
+.net-tree {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--abstand-1);
+  padding-left: calc(var(--stufe, 0) * var(--abstand-5));
+}
+
+.net-tree > div {
+  min-width: 0;
+}
+
+.net-fold .icon {
+  transition: transform 0.15s;
+}
+
+.net-fold[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .net-fold .icon {
+    transition: none;
+  }
+}
+
+tr[data-art="uebergeordnet"] > th {
+  font-weight: 600;
+}
+
+.net-free > th {
+  font-weight: 400;
+}
+
+.net-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--abstand-1) var(--abstand-3);
+  margin: 0 0 var(--abstand-4);
+}
+
+.net-path ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.net-split h2 {
+  margin: 0;
+}
+
+.net-bar {
+  display: flex;
+  gap: var(--abstand-0);
+  height: 40px;
+  margin-top: var(--abstand-3);
+}
+
+.net-bar > span {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 3px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 4px;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.net-bar > [data-kind="frei"] {
+  border-style: dashed;
+  background: transparent;
+}
+
 .net-note {
   white-space: pre-line;
   overflow-wrap: anywhere;

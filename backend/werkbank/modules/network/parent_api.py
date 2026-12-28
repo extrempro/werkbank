@@ -78,6 +78,8 @@ class ParentDetailOut(BaseModel):
     parts: list[PartOut]
     # Adressen, die in keinem Netz und keinem übergeordneten Netz darin liegen
     free: int
+    # Darf die Person hier ein Netz anlegen?
+    can_create: bool
 
 
 @router.get("/{parent_id}")
@@ -117,6 +119,7 @@ def get_parent(parent_id: ItemId, user: Reader, db: DbDep) -> ParentDetailOut:
         parent=parent_out(row, node, labels, oids),
         parts=[part(first, last, children.get(first)) for first, last in spans],
         free=sum(last - first + 1 for first, last in gaps),
+        can_create=labels.access.any,
     )
 
 

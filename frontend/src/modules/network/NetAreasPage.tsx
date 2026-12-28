@@ -44,18 +44,26 @@ interface Target extends ComboItem {
 
 const racks = (count: number) => (count === 1 ? "1 Rack" : `${count} Racks`);
 const devices = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
+const uebergeordnete = (count: number) =>
+  count === 1 ? "1 übergeordnetes Netz" : `${count} übergeordnete Netze`;
 const accessPoints = (count: number) => (count === 1 ? "1 Access Point" : `${count} Access Points`);
 
 /** Einträge ohne Bereich: Jede Zahl führt zur Liste, die nur sie zeigt. */
 function UnassignedLinks({ data, openRacks }: { data: NetAreasData; openRacks: boolean }) {
   const lists = [
     { path: NETZ_SUBNETS_PATH, count: data.unassigned, text: netze, open: true },
+    {
+      path: NETZ_SUBNETS_PATH,
+      count: data.unassigned_parents,
+      text: uebergeordnete,
+      open: true,
+    },
     { path: NETZ_VLANS_PATH, count: data.unassigned_vlans, text: vlans, open: true },
     { path: RACKS_PATH, count: data.unassigned_racks, text: racks, open: openRacks },
     { path: RACK_DEVICES_PATH, count: data.unassigned_devices, text: devices, open: openRacks },
   ].filter(({ count }) => count > 0);
   return lists.map(({ path, count, text, open }, index) => (
-    <Fragment key={path}>
+    <Fragment key={`${path}-${index}`}>
       {index > 0 && ", "}
       {open ? <Link to={`${path}?ansicht=ohne-bereich`}>{text(count)}</Link> : text(count)}
     </Fragment>
@@ -370,7 +378,11 @@ export function NetAreasPage({
       )}
       {data &&
         data.areas.length > 0 &&
-        data.unassigned + data.unassigned_vlans + data.unassigned_racks + data.unassigned_devices >
+        data.unassigned +
+          data.unassigned_parents +
+          data.unassigned_vlans +
+          data.unassigned_racks +
+          data.unassigned_devices >
           0 && (
           <p className="hint-box hint-warn">
             Zu keinem Bereich gehören: <UnassignedLinks data={data} openRacks={openRacks} />.
@@ -410,6 +422,7 @@ export function NetAreasPage({
                     <td data-label="Darin">
                       {netze(entry.subnets)}, {vlans(entry.vlans)}
                       <div className="cell-sub">
+                        {entry.parents > 0 && `${uebergeordnete(entry.parents)}, `}
                         {racks(entry.racks)}, {devices(entry.devices)}
                         {entry.access_points > 0 && `, ${accessPoints(entry.access_points)}`}
                       </div>

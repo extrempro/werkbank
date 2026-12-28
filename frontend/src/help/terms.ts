@@ -518,6 +518,11 @@ export const HELP = {
     text: "Der Bereich legt fest, wer Netze, VLANs, Racks und Geräte pflegen darf, und ist Pflicht, sobald es einen gibt. Lesen dürfen sie alle mit dem Recht „Netz“ oder „Racks & Kabel“.",
     topic: ["it-bestand", "netz-bereiche"],
   },
+  "netz.uebergeordnet": {
+    term: "Übergeordnetes Netz",
+    text: "Es fasst mehrere Netze zusammen und zeigt, was dazwischen frei ist. Adressen trägst du nur in den Netzen darin ein.",
+    topic: ["it-bestand", "netze-gliedern"],
+  },
   "netz.vlan": {
     term: "VLAN",
     text: "Ein VLAN trennt mehrere Netze auf denselben Kabeln und Switches, erkannt an einer Nummer von 1 bis 4094. „Überall“ heißt: Es ist an allen Standorten dasselbe.",
@@ -1515,7 +1520,10 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/netz/dns": [["it-bestand", "dns-zonen"]],
   "/bestand/netz/abgleich": [["it-bestand", "dns-abgleich"]],
   "/bestand/netz/ips": [["it-bestand", "oeffentliche-ips"]],
-  "/bestand/netz/netze": [["it-bestand", "ip-adressen"]],
+  "/bestand/netz/netze": [
+    ["it-bestand", "ip-adressen"],
+    ["it-bestand", "netze-gliedern"],
+  ],
   "/bestand/netz/vlans": [["it-bestand", "vlans"]],
   "/bestand/netz/bereiche": [["it-bestand", "netz-bereiche"]],
   "/bestand/racks": [["it-bestand", "racks"]],

@@ -30,6 +30,7 @@ import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { DeviceFact } from "./DeviceLinkField";
 import { HistoryList } from "./HistoryList";
+import { ParentPath } from "./ParentPath";
 import { PurposeField } from "./PurposeField";
 import { addressKey, edgeLabel, fetchIpHistory, ipv4Range } from "./ipsApi";
 import { adressen, HostForm, ListImport, SubnetForm } from "./SubnetForms";
@@ -434,6 +435,7 @@ export function SubnetPage({ id }: { id: number }) {
           </div>
         )}
       </header>
+      <ParentPath within={subnet.within} />
       <dl className="facts facts-dense">
         <div>
           <dt>Vergeben</dt>
