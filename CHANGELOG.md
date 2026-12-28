@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.390.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Übergeordnete Netze** (IT-Bestand › Netz › IP-Adressen): fassen Netze zusammen und zeigen, was dazwischen frei ist (`net_parents`, `modules/network/parents.py`, `parent_api.py`, Migration 0194). Sie nehmen keine Adressen auf; was darin liegt, ergibt sich aus den Adressen. Eigene Seite mit Aufteilung und „Netz hier anlegen“, globale Suche, Audit.
+- **Import und Export:** eigene Liste „Übergeordnete Netze“; im Excel-Export der Netze eine Spalte „Liegt in“ und ein drittes Blatt.
+
+### Geändert
+
+- Die Liste der Netze ist nach übergeordneten Netzen gegliedert (Vorgabe, abschaltbar), mit Zuklappen.
+- **Aus NetBox** kommen übergeordnete Netze (Container) jetzt mit; bisher blieben sie weg.
+
 ## [0.388.0] – 2026-12-28
 
 ### Hinzugefügt
