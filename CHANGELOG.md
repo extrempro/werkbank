@@ -7,6 +7,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - **Sicherheitsnachweis:** Im Repository steht nur noch eine knappe Fassung (`docs/security/asvs-l2.md`): Stand je Kapitel und eine Zeile je Nachprüfung. Einzelheiten zu Funden werden außerhalb des Repositorys geführt. Arbeitsregeln, PR-Vorlage und Verweise sind angepasst, die Prüfung sicherheitskritischer Pfade bleibt unverändert. Der Hinweis zur Größe von Anfragen am Reverse Proxy steht jetzt in `deploy/README.md`.
+- **Sicherheitskritische Pfade:** Das Einlesen der Ticket-Mails (`mailread.py`, `mailread_child.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
 
 ## [0.396.2] – 2026-12-28
 
