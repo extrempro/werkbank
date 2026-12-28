@@ -546,7 +546,7 @@ export const HELP = {
   "racks.rolle": {
     term: "Rolle eines Rack-Geräts",
     text: "Welche Aufgabe das Gerät hat, zum Beispiel Core-Switch oder Backup-Server; mit Zugriffsrechten hat das nichts zu tun. Neue Rollen legst du unter „Rack-Modelle“ oder gleich am Gerät an.",
-    topic: ["it-bestand", "rack-geraete"],
+    topic: ["it-bestand", "rack-geraet-pflegen"],
   },
   "racks.bereich": {
     term: "Bereich bei Racks",
@@ -556,7 +556,7 @@ export const HELP = {
   "racks.raumart": {
     term: "Art des Raums",
     text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen, und solange eins dort steht, bleibt es dabei. Name und Nutzung solcher Räume sehen alle, die „Standorte“ lesen dürfen.",
-    topic: ["it-bestand", "racks"],
+    topic: ["it-bestand", "raeume-einzeichnen"],
   },
   "racks.weg": {
     term: "Weg",
@@ -586,7 +586,7 @@ export const HELP = {
   "racks.poe": {
     term: "PoE",
     text: "Strom über das Netzwerkkabel. Am Switch wählst du „liefert“, an Geräten wie Access Points „braucht“; passt es beim Verbinden nicht zusammen, sagt dir die Werkbank Bescheid.",
-    topic: ["it-bestand", "rack-geraete"],
+    topic: ["it-bestand", "rack-geraet-pflegen"],
   },
   "racks.port-vlan": {
     term: "Untagged und tagged",
@@ -626,12 +626,12 @@ export const HELP = {
   "racks.stack": {
     term: "Stack",
     text: "Mehrere Switches, die zusammen wie einer arbeiten und über eine Adresse erreichbar sind. Der Master steuert die anderen; die Nummer ist die, die am Switch eingestellt ist.",
-    topic: ["it-bestand", "rack-geraete"],
+    topic: ["it-bestand", "rack-geraet-pflegen"],
   },
   "racks.adressen": {
     term: "Adressen eines Geräts",
     text: "Die Namen kommen aus den DNS-Zonen und ändern sich mit ihnen, du trägst sie hier nicht ein. Die Verwaltungsadresse ist die, über die du das Gerät einrichtest.",
-    topic: ["it-bestand", "rack-geraete"],
+    topic: ["it-bestand", "rack-geraet-pflegen"],
   },
   "racks.eigene-felder": {
     term: "Eigene Felder",
@@ -797,12 +797,12 @@ export const HELP = {
   "bestand.grundriss_ausrichtung": {
     term: "Ausrichtung des Grundrisses",
     text: "Dreht den Grundriss beim Anzeigen in Vierteldrehungen, etwa wenn er hochkant eingescannt ist. Räume und Plätze drehen mit, das Bild bleibt unverändert.",
-    topic: ["it-bestand", "standorte"],
+    topic: ["it-bestand", "raeume-einzeichnen"],
   },
   "bestand.einrasten": {
     term: "Einrasten",
     text: "Ecken und Seiten eines Raums springen an die Räume daneben, wenn sie nah genug sind. Schalte es aus, wenn du etwas ganz frei setzen willst.",
-    topic: ["it-bestand", "standorte"],
+    topic: ["it-bestand", "raeume-einzeichnen"],
   },
   "bestand.vorgang-ticket": {
     term: "Tickets am Vorgang",
@@ -1550,6 +1550,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/racks": [["it-bestand", "racks"]],
   "/bestand/racks/geraete": [
     ["it-bestand", "rack-geraete"],
+    ["it-bestand", "rack-geraet-pflegen"],
     ["it-bestand", "rack-kabel"],
   ],
   "/bestand/racks/strecken": [["it-bestand", "rack-kabel"]],
@@ -1625,6 +1626,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/arbeitsplaetze": [["it-bestand", "arbeitsplaetze"]],
   "/bestand/standorte": [
     ["it-bestand", "standorte"],
+    ["it-bestand", "raeume-einzeichnen"],
     ["it-bestand", "rack-standorte"],
   ],
   "/bestand/verleih": [["it-bestand", "verleih"]],

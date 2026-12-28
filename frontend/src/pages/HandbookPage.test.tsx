@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { topicsFor } from "../handbook";
 import { HELP } from "../help/terms";
 import { HandbookPage } from "./HandbookPage";
+import { FLOW_BOXES } from "./handbook/HandbookFigures";
 
 afterEach(() => {
   cleanup();
@@ -102,5 +103,74 @@ describe("HandbookPage", () => {
     const menu = /<HandbookMenu[\s\S]*?roles=\{(\w+(?:\.\w+)?)\}/.exec(layout)?.[1];
     expect(page).toBe("navRoles");
     expect(menu).toBe("navRoles");
+  });
+
+  it("zeigt den Ablauf als Grafik, ein Klick springt zum Schritt", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { container } = render(
+      <HandbookPage roles={["Netz.Editor"]} areaId="it-bestand" topicId="schritte" />,
+    );
+    const steps = container.querySelectorAll(".handbook-path > li");
+    expect(steps).toHaveLength(FLOW_BOXES.length);
+    // Breite und schmale Fassung der Grafik; sichtbar ist je nach Platz nur eine
+    const links = screen.getAllByRole("link", { name: "4 VLANs, freiwillig" });
+    expect(links).toHaveLength(2);
+    fireEvent.click(links[0] as HTMLElement);
+    expect(scroll).toHaveBeenCalledWith({ behavior: "auto" });
+    expect(document.activeElement).toBe(steps[3]);
+    expect(within(steps[3] as HTMLElement).getByText("Netz: Pflegen")).toBeVisible();
+    vi.unstubAllGlobals();
+  });
+
+  it("verlinkt nur Themen, die die Person sehen darf", () => {
+    render(<HandbookPage roles={["Netz.Reader"]} areaId="it-bestand" topicId="zusammenhang" />);
+    expect(screen.getByRole("img", { name: /^Übersicht: Ein Standort hat Etagen/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: "VLAN" })).toHaveAttribute(
+      "href",
+      "/handbuch/it-bestand/vlans",
+    );
+    // Racks darf diese Person nicht lesen: der Begriff bleibt, ohne Verweis
+    expect(screen.queryByRole("link", { name: "Rack" })).toBeNull();
+    expect(screen.getByText("Rack", { selector: "dt" })).toBeVisible();
+    // Viele Rechte: nur die Bereiche, nicht jede Stufe
+    expect(screen.getByText("Für: Standorte, Netz, Racks & Kabel, IT-Bestand")).toBeVisible();
+  });
+
+  it("verweist nur auf Seiten, die die Person öffnen darf", () => {
+    const show = (role: string) =>
+      render(<HandbookPage roles={[role]} areaId="it-bestand" topicId="netz-bereiche" />);
+    show("Netz.Admin");
+    expect(screen.getByRole("link", { name: "Zu den Pflegebereichen" })).toHaveAttribute(
+      "href",
+      "/bestand/netz/bereiche",
+    );
+    cleanup();
+    show("Racks.Reader");
+    expect(screen.queryByRole("link", { name: "Zu den Pflegebereichen" })).toBeNull();
+  });
+
+  it("stellt Tabelle und Kabelweg als Tabelle und Liste dar", () => {
+    const { container } = render(
+      <HandbookPage roles={["Racks.Reader"]} areaId="it-bestand" topicId="beispiel" />,
+    );
+    const table = screen.getByRole("table", { name: "Geräte im Beispiel" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Gerät", "Modell", "Rack", "Platz"]);
+    const way = [...container.querySelectorAll(".handbook-way > li")].map((li) => li.textContent);
+    expect(way).toEqual([
+      "sw-02 Anschluss 24 Kabel",
+      "pf-02 Anschluss 1 Strecke S1",
+      "pf-01 Anschluss 1 Kabel",
+      "sw-01 Anschluss 48 ",
+    ]);
   });
 });

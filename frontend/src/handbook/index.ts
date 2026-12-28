@@ -1,7 +1,7 @@
 import { AREAS } from "./content";
-import type { Area, Block, Part, Topic } from "./types";
+import type { Area, Block, PageLink, Part, Topic } from "./types";
 
-export type { Area, Block, PageLink, Part, Topic } from "./types";
+export type { Area, Block, PageLink, Part, PathStep, Topic, TopicTarget, WayStop } from "./types";
 
 export const HANDBOOK_PATH = "/handbuch";
 const ADMIN = "Werkbank.Admin";
@@ -24,6 +24,11 @@ export function parseHandbookPath(
 
 function allowed(wanted: readonly string[] | null | undefined, roles: readonly string[]): boolean {
   return !wanted || roles.includes(ADMIN) || wanted.some((role) => roles.includes(role));
+}
+
+/** Verweise eines Themas auf Seiten, die die Person öffnen darf. */
+export function linksFor(topic: Topic, roles: readonly string[]): readonly PageLink[] {
+  return (topic.links ?? []).filter((link) => allowed(link.roles, roles));
 }
 
 /** Rollen, für die ein Thema gilt (Thema, sonst Teil, sonst Bereich); `null`: alle. */
@@ -75,13 +80,28 @@ export function findTopic(
 function blockText(block: Block): string {
   switch (block.kind) {
     case "text":
+    case "heading":
     case "hint":
       return block.text;
     case "list":
     case "steps":
       return block.items.join(" ");
     case "terms":
+    case "faq":
       return block.items.map(([term, meaning]) => `${term} ${meaning}`).join(" ");
+    case "table":
+      return [block.caption, ...block.head, ...block.rows.flat()].join(" ");
+    case "way":
+      return block.stops.map((stop) => [stop.name, stop.port, stop.next ?? ""].join(" ")).join(" ");
+    case "path":
+      return block.steps
+        .map((step) =>
+          [step.title, step.right, step.text, step.required, step.note ?? ""].join(" "),
+        )
+        .join(" ");
+    case "figure":
+      // Grafiken wiederholen nur, was auf der Seite als Text steht
+      return "";
   }
 }
 

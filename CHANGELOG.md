@@ -4,7 +4,26 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.395.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Handbuch, neuer Teil „Standorte, Netz und Racks“** (IT-Bestand): „So hängt alles zusammen“ mit Übersichtsgrafik, „Vom leeren System zum fertigen Rack“ mit zehn Schritten, dem Recht je Schritt und einer anklickbaren Ablaufgrafik, „Ein Beispiel von Anfang bis Ende“ mit erfundenen Daten.
+- **Neue Bausteine für Themen:** Überschrift, Fragen und Antworten, Tabelle, Kabelweg, Schritte mit Recht, Grafik (SVG, breit und schmal) und Verweise auf andere Themen, die nur erscheinen, wenn die Person sie sehen darf (`handbook/types.ts`, `pages/handbook/`). Die Suche im Handbuch durchsucht sie mit.
+
 ### Geändert
+
+- Die Themen zu Standorten, Netzen, VLANs, Racks, Geräten, Kabeln, Modellen, Access Points, Import und NetBox sind gleich aufgebaut (vorher nötig, anlegen, ändern, häufige Fragen) und kürzer. „Rack-Geräte“ und „Standorte und Räume“ sind je zwei Seiten.
+- „Für:“ über einem Thema nennt ab sieben Rechten nur noch die Bereiche.
+
+### Behoben
+
+- Die Anleitung zu Standorten sahen nur Personen mit „IT-Bestand“, nicht mit „Standorte“.
+- „Listen aus NetBox übernehmen“ beschrieb übergeordnete Netze noch wie vor 0.389.0.
+- In „Rechte im Überblick“ fehlten Standorte, Software, Netz und Racks & Kabel.
+- „Pflegebereiche“ führte zu den IP-Adressen statt zur Seite der Bereiche. Der Verweis erscheint nur mit „Netz: Verwalten“.
+
+### Dokumentation
 
 - Sicherheitsnachweis: Funde zu „Live-Verbindungen der Dokumentation“ (0.384.1) ausführlich beschrieben (`docs/security/asvs-l2.md`).
 
