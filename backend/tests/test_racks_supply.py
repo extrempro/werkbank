@@ -1,6 +1,7 @@
 """Racks & Kabel: Stromweg vom Gerät über Steckdosenleisten bis zur USV."""
 
 import json
+from time import perf_counter
 from typing import Any
 
 import pytest
@@ -13,8 +14,9 @@ from tests.test_racks_cables import Net as World
 from tests.test_racks_cables import net  # noqa: F401
 from werkbank.modules.exchange.netbox import Source, _flows, _ports
 from werkbank.modules.exchange.racks import groups_text, parse_groups
+from werkbank.modules.exchange.tables import RowError
 from werkbank.modules.exchange.templates import template_texts
-from werkbank.modules.racks.supply import MAX_ROUTES, Net, Port
+from werkbank.modules.racks.supply import MAX_ROUTES, Net, Port, safety, worst
 
 # --- Rechnen ohne Datenbank -------------------------------------------------------------------
 
@@ -52,7 +54,7 @@ def test_way_over_strips() -> None:
     assert (route.ports, route.end) == ([1, 2, 3, 4, 6, 5], "usv")
     # Vom Kabel zwischen USV und Leiste aus beginnt der Weg an der Leiste
     assert ends(found, 3) == [(2, "usv")]
-    assert found.loads(number("U1")) == {number("S1"): [number("L1")]}
+    assert found.below(number("U1"))[0] == {number("S1"): {number("L1")}}
 
 
 def test_nothing_guessed() -> None:
@@ -79,31 +81,82 @@ def test_where_it_ends() -> None:
     assert ends(wired("S1-L1", *long))[0][1] == "mehr"
 
 
+def state(found: Net, device: str, ups: str) -> str:
+    return safety(found.inputs(number(device), found.reach()), number(ups))
+
+
+def below(found: Net, device: str) -> dict[int, set[int]]:
+    return found.below(number(device))[0]
+
+
 def test_many_ways_stay_small() -> None:
-    """Jede Leiste hängt zweimal an der nächsten: 2 hoch 9 Wege, gezeigt wird ein Teil"""
+    """Jede Leiste hängt zweimal an der nächsten: 2 hoch 8 Wege, gezeigt wird ein Teil"""
     cables = [f"L{no}:e-L{no + 1}:a" for no in range(1, 9) for _ in range(2)]
     found = wired("S1-L1", *cables, "L9:e-U1:a")
     assert len(found.routes(1)) == MAX_ROUTES
-    assert found.feeds(number("S1")).ups == {number("U1")}
+    assert found.reach()[number("L1")].ups == {number("U1")}
 
 
-def test_feeds_and_loads() -> None:
-    ups, other, strip = number("U1"), number("U2"), number("L1")
+def test_a_full_room_is_fast() -> None:
+    chain = [f"L{no}:e-L{no + 1}:a" for no in range(1, 90) for _ in range(20)]
+    servers = [f"S{no % 99}-L{no % 90 + 1}:a" for no in range(5000)]
+    found = wired(*chain, *servers, "L90:e-U1:a")
+    start = perf_counter()
+    reach = found.reach()
+    loads, _ = found.below(number("U1"))
+    assert all(found.inputs(one, reach) for one in loads) and len(loads) == 99
+    assert perf_counter() - start < 2
+
+
+def test_loads() -> None:
     cables = ["U1:a-L1:e", "L1-S1", "U2:a-S1", "L1-S2", "U1:a-S3", "L2-S3", "U1:a-U2:e", "U2-S4"]
     found = wired(*cables, free="S2")
-    assert found.loads(ups) == {
-        number("S1"): [strip],
-        number("S2"): [strip],
-        number("S3"): [],
-        # Eine USV an der USV: Was dort hängt, gehört zu ihr
-        other: [],
+    strip = number("L1")
+    # Eine USV an der USV: Was dort hängt, gehört zu ihr
+    assert below(found, "U1") == {
+        number("S1"): {strip},
+        number("S2"): {strip},
+        number("S3"): set(),
+        number("U2"): set(),
     }
-    assert set(found.loads(strip)) == {number("S1"), number("S2")}
-    assert found.feeds(number("S1")).ups == {ups, other}
-    assert found.feeds(number("S2")).ups == {ups} and found.free_inputs(number("S2")) == 1
+    assert set(below(found, "L1")) == {number("S1"), number("S2")}
+    assert state(found, "S1", "U1") == state(found, "S1", "U2") == "sicher"
+    assert state(found, "S2", "U1") == "nur" and found.free_inputs(number("S2")) == 1
     # S3 hängt außerdem an einer Leiste, von der niemand weiß, woher sie Strom hat
-    assert found.feeds(number("S3")).ups == {ups} and found.feeds(number("S3")).other
-    assert not found.feeds(number("S2")).other
+    assert state(found, "S3", "U1") == "offen"
+
+
+def test_no_false_safety() -> None:
+    """Ein Gerät gilt nur als doppelt versorgt, wenn ein eigener Anschluss an der anderen hängt"""
+    # Ein Netzteil an einer Leiste mit zwei Eingängen
+    split = wired("U1:a-L1:e", "U2:a-L1:e", "S1-L1")
+    assert state(split, "S1", "U1") == state(split, "S1", "U2") == "geteilt"
+    assert worst(split.inputs(number("S1"), split.reach())) == "geteilt"
+    # Dazu eins direkt an der dritten: Fällt eine von ihnen aus, trägt der andere Anschluss
+    more = wired("U1:a-L1:e", "U2:a-L1:e", "S1-L1", "S1-U3")
+    assert state(more, "S1", "U1") == "sicher"
+    assert state(more, "S1", "U3") == "sicher"
+    # Das zweite Netzteil an einer Leiste ohne Kabel am Eingang oder ohne Angabe
+    for second in ("S1-L2", "L2-S1"):
+        assert state(wired("S1-U1", second, free="L2:e"), "S1", "U1") == "offen"
+    assert state(wired("S1-U1", "S1-L1", "L1-U1"), "S1", "U1") == "offen"
+    # Zwei Netzteile an zwei Leisten derselben USV
+    twice = wired("S1-L1", "S1-L2", "L1:e-U1:a", "L2:e-U1:a")
+    assert state(twice, "S1", "U1") == "nur"
+    # Im Kreis ohne USV
+    ring = wired("L1:e-L2:a", "L2:e-L1:a", "S1-L1")
+    assert worst(ring.inputs(number("S1"), ring.reach())) == ""
+    assert ring.inputs(number("S1"), ring.reach())[0].open
+
+
+def test_missing_direction_further_down() -> None:
+    found = wired("U1:a-L1:e", "L1-L2", "S1-L2")
+    _, passed = found.below(number("U1"))
+    assert below(found, "U1") == {} and found.missing(passed) == {number("L1")}
+    assert found.missing(found.above(number("S1"))) == {number("L2")}
+    # Alles an der Leiste ist als Eingang eingetragen
+    wrong = wired("U1:a-L1:e", "L1:e-S1")
+    assert wrong.missing(wrong.below(number("U1"))[1]) == {number("L1")}
 
 
 # --- Über die Schnittstelle -------------------------------------------------------------------
@@ -141,7 +194,7 @@ def test_from_server_to_ups(net: World) -> None:  # noqa: F811
     # Ohne Angabe: nicht geraten, sondern gesagt
     way = net.way(psu)["supply"]
     assert [route["end"] for route in way["routes"]] == ["unklar"]
-    assert net.send("get", f"/geraete/{pdu}/strom")["unclear"]
+    assert net.send("get", f"/geraete/{pdu}/strom")["unclear"][0]["name"] == "PDU-1"
     groups = net.send("get", f"/geraete/{pdu}")["ports"]
     body = [
         {**{key: group[key] for key in ("id", "kind", "prefix")}, "count": len(group["ports"])}
@@ -171,10 +224,11 @@ def test_from_server_to_ups(net: World) -> None:  # noqa: F811
     # Nur eine USV, ein Netzteil frei; dann auch an der zweiten
     [load] = net.send("get", f"/geraete/{one}/strom")["loads"]
     assert (load["name"], load["via"], load["ups"]) == ("SRV-1", ["PDU-1"], ["USV-1"])
-    assert (load["free_inputs"], load["other"]) == (1, False)
+    assert (load["free_inputs"], load["safety"]) == (1, "nur")
     net.plug(net.pid(two, "Ausgang 1"), net.pid(net.srv, "Netzteil 2"))
     [load] = net.send("get", f"/geraete/{one}/strom")["loads"]
     assert load["ups"] == ["USV-1", "USV-2"] and load["free_inputs"] == 0
+    assert load["safety"] == "sicher"
     own = net.send("get", f"/geraete/{net.srv}/strom")
     assert own["ups"] == ["USV-1", "USV-2"] and own["loads"] == [] and own["fed"]
 
@@ -213,6 +267,8 @@ def test_model_text() -> None:
     groups = parse_groups(line)
     assert [group.flow for group in groups] == ["eingang", "ausgang"]
     assert groups_text([group.model_dump() for group in groups]) == line
+    with pytest.raises(RowError, match="zugleich"):
+        parse_groups("1 Strom [Eingang / Ausgang]")
 
 
 @pytest.mark.db
@@ -243,6 +299,11 @@ def test_csv(ex: Exchange) -> None:  # noqa: F811
     # In einer Gruppe geht nur eins von beiden
     mixed = ex.preview(f"{head}PDU-1;Neu 1;Strom;Eingang\nPDU-1;Neu 2;Strom;Ausgang\n")
     assert "Eingang und Ausgang zugleich" in json.dumps(mixed, ensure_ascii=False)
+    # Eine vorhandene Angabe dreht sich nur, wenn die Datei es für alle sagt
+    one = ex.preview(f"{head}PDU-1;Dose 1;;Eingang\nPDU-1;Dose 2;;Ausgang\n")["rows"][0]
+    assert one["status"] == "fehler" and "auch bei Dose 2" in one["reason"]
+    both = f"{head}PDU-1;Dose 1;;Eingang\nPDU-1;Dose 2;;Eingang\n"
+    assert [row["status"] for row in ex.apply(both)["rows"]] == ["geaendert"] * 2
 
 
 def test_netbox_tells_inlets_from_outlets() -> None:

@@ -345,24 +345,30 @@ export interface Supply {
   cut: boolean;
 }
 
+/** Was ohne eine USV wäre; wie der Server (supply.py), leer: keine USV bekannt */
+export type PowerSafety = "" | "nur" | "geteilt" | "offen" | "sicher";
+
 /** Strom eines Geräts, soweit Kabel eingetragen sind */
 export interface Power {
   ups: string[];
-  other: boolean;
+  /** der ungünstigste Fall über alle seine USVs */
+  safety: PowerSafety;
   fed: boolean;
   free_inputs: number;
-  unclear: boolean;
+  /** Leisten und USVs auf dem Weg, bei denen die Stromrichtung fehlt */
+  unclear: { id: number; name: string }[];
   loads: {
     id: number;
     name: string;
     kind_text: string;
     place: string;
-    /** Leisten dazwischen */
+    /** Leisten, an denen es steckt */
     via: string[];
     /** alle USVs, an denen es hängt */
     ups: string[];
-    /** Ein weiterer Weg endet nicht an einer USV */
-    other: boolean;
+    safety: PowerSafety;
+    /** selbst eine USV, hat eine Batterie */
+    is_ups: boolean;
     free_inputs: number;
   }[];
 }

@@ -41,7 +41,7 @@ from werkbank.modules.racks.models import (
     RackPortGroup,
     RackRun,
 )
-from werkbank.modules.racks.ports import PortGroupIn, groups_of, port_name
+from werkbank.modules.racks.ports import PortGroupIn, PortGroupOut, groups_of, port_name
 from werkbank.modules.racks.supply import FLOWS, POWER, Flow
 
 ONLY_POWER = "„Stromrichtung“ gibt es nur an Stromanschlüssen."
@@ -235,7 +235,7 @@ class Ports(RackTable):
         }
         groups = _grown(ctx, device_id, new) if new or flows else None
         if groups:
-            _set_flows(groups, flows)
+            _set_flows(groups, flows, groups_of(ctx.db, device_id))
         devices.import_ports(ctx.db, ctx.request, ctx.user, device_id, groups, labels)
         by_name = {
             port.name.lower(): port.id
@@ -248,8 +248,11 @@ class Ports(RackTable):
 PORTS = Ports()
 
 
-def _set_flows(groups: list[PortGroupIn], flows: dict[str, str]) -> None:
-    """Eingang oder Ausgang gilt je Gruppe, nicht je Anschluss"""
+def _set_flows(
+    groups: list[PortGroupIn], flows: dict[str, str], existing: list[PortGroupOut]
+) -> None:
+    """Eingang oder Ausgang gilt je Gruppe, nicht je Anschluss. Eine vorhandene Angabe dreht sich
+    nur, wenn alle Zeilen der Gruppe das sagen; sonst widerspräche die Datei sich selbst."""
     by_prefix: dict[str, str] = {}
     for name, flow in flows.items():
         prefix, _ = split_port(name)
@@ -257,6 +260,15 @@ def _set_flows(groups: list[PortGroupIn], flows: dict[str, str]) -> None:
             raise RowError(
                 f"„{prefix or name}“ kann nicht Eingang und Ausgang zugleich sein. Gib beiden eine "
                 "eigene Bezeichnung."
+            )
+    for old in existing:
+        new = by_prefix.get(old.prefix.lower())
+        if new is None or old.flow in ("", key_for(new, FLOWS)):
+            continue
+        if left := [port.name for port in old.ports if port.name not in flows]:
+            raise RowError(
+                f"Die Stromrichtung gilt für alle Anschlüsse von „{old.prefix or old.kind_text}“. "
+                f"Trag „{new}“ auch bei {left[0]} ein oder ändere es am Gerät."
             )
     for group in groups:
         if found := by_prefix.get(group.prefix.lower()):

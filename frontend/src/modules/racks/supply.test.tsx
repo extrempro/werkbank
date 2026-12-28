@@ -61,16 +61,17 @@ const load = (id: number, name: string, more: Partial<Power["loads"][number]> = 
   place: "Rack A1, HE 5",
   via: [],
   ups: ["usv-1"],
-  other: false,
+  safety: "nur" as const,
+  is_ups: false,
   free_inputs: 0,
   ...more,
 });
 const power: Power = {
   ups: [],
-  other: false,
+  safety: "",
   fed: false,
   free_inputs: 0,
-  unclear: false,
+  unclear: [],
   loads: [],
 };
 const detail = (kind: string, name: string, canEdit = true) =>
@@ -157,16 +158,20 @@ describe("Stromweg", () => {
 });
 
 describe("Stromversorgung am Gerät", () => {
-  it("nennt an der USV zuerst, was nur an ihr hängt", async () => {
+  it("nennt an der USV zuerst, was ohne sie aus wäre, dann was unklar ist", async () => {
     await showPower("usv", "usv-1", {
       loads: [
-        load(1, "a-doppelt", { ups: ["usv-1", "usv-2"] }),
-        load(2, "b-leiste", { other: true }),
+        load(1, "a-doppelt", { ups: ["usv-1", "usv-2"], safety: "sicher" }),
+        load(2, "b-offen", { safety: "offen" }),
+        load(5, "b-usv", { is_ups: true }),
+        load(6, "b-zwei", { ups: ["usv-1", "usv-3"], safety: "geteilt" }),
         load(4, "c-allein", { via: ["pdu-a", "pdu-b"], free_inputs: 1 }),
       ],
     });
     expect(
-      screen.getByText(/hängen 3 Geräte, 1 davon nur an ihr\. .* ist dieses Gerät ohne Strom/),
+      screen.getByText(
+        "An dieser USV hängen 5 Geräte. Ist sie aus, ist 1 davon ohne Strom. Bei 2 weiteren ist das unklar.",
+      ),
     ).toBeVisible();
     const rows = within(screen.getByRole("list", { name: "Geräte an usv-1" }))
       .getAllByRole("listitem")
@@ -174,30 +179,44 @@ describe("Stromversorgung am Gerät", () => {
     expect(rows[0]).toContain("c-allein");
     expect(rows[0]).toContain("über pdu-a und pdu-b, ein Stromeingang ohne Kabel");
     expect(rows[0]).toContain("nur an dieser USV");
-    expect(rows[1]).toContain("auch an usv-2");
-    expect(rows[2]).toContain("ein Weg endet ohne USV");
+    expect(rows[1]).toContain("unklar: ein weiterer Weg endet vor einer USV");
+    expect(rows[2]).toContain("unklar: an dieser USV oder an usv-3");
+    expect(rows[3]).toContain("auch an usv-2");
+    expect(rows[4]).toContain("eigene Batterie");
     expect(screen.queryByText(/Woher usv-1 Strom/)).toBeNull();
   });
 
-  it("warnt am Server, wenn alles an einer USV hängt", async () => {
-    await showPower("server", "srv-1", { fed: true, ups: ["usv-1"] });
+  it("warnt am Server, wenn er den Ausfall einer USV vielleicht nicht übersteht", async () => {
+    const show = async (more: Partial<Power>) => {
+      cleanup();
+      await showPower("server", "srv-1", { fed: true, ups: ["usv-1", "usv-2"], ...more });
+    };
+    await show({ ups: ["usv-1"], safety: "nur" });
     expect(screen.getByText(/srv-1 hängt nur an einer USV/)).toBeVisible();
-    cleanup();
-    await showPower("server", "srv-1", { fed: true, ups: ["usv-1", "usv-2"], free_inputs: 2 });
+    await show({ safety: "geteilt" });
+    expect(screen.getByText(/Leiste mit mehreren Eingängen/)).toBeVisible();
+    await show({ safety: "offen" });
+    expect(screen.getByText(/Nicht jeder Weg von srv-1/)).toBeVisible();
+    await show({ safety: "sicher", free_inputs: 2 });
     expect(screen.getByText(/Strom von usv-1 und usv-2\. Dazu 2 Stromeingänge/)).toBeVisible();
-    expect(screen.queryByText(/nur an einer USV/)).toBeNull();
-    cleanup();
-    await showPower("server", "srv-1", { fed: true, other: true });
-    expect(screen.getByText(/von keiner USV/)).toBeVisible();
+    expect(document.querySelector(".hint-warn")).toBeNull();
+    await show({ ups: [] });
+    expect(screen.getByText(/zu keiner USV/)).toBeVisible();
   });
 
-  it("führt zum Eintragen, wenn der Eingang fehlt, nur mit Recht", async () => {
-    const onPorts = await showPower("leiste", "pdu-a", { unclear: true });
-    fireEvent.click(screen.getByRole("button", { name: "Eingang eintragen" }));
+  it("nennt die Leiste, an der die Stromrichtung fehlt, und führt hin", async () => {
+    const own = [{ id: 3, name: "pdu-a" }];
+    const onPorts = await showPower("leiste", "pdu-a", { unclear: own });
+    fireEvent.click(screen.getByRole("button", { name: "Stromrichtung eintragen" }));
     expect(onPorts).toHaveBeenCalled();
     cleanup();
-    await showPower("leiste", "pdu-a", { unclear: true }, false);
-    expect(screen.queryByRole("button", { name: "Eingang eintragen" })).toBeNull();
+    await showPower("leiste", "pdu-a", { unclear: own }, false);
+    expect(screen.queryByRole("button", { name: "Stromrichtung eintragen" })).toBeNull();
+    cleanup();
+    await showPower("usv", "usv-1", { unclear: [{ id: 9, name: "pdu-b" }] });
+    expect(screen.getByText(/lässt sich noch nicht sagen/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "pdu-b" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Stromrichtung eintragen" })).toBeNull();
   });
 });
 

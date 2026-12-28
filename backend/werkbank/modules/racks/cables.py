@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.responsible import Ref
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.racks import supply
 from werkbank.modules.racks.common import (
@@ -442,23 +443,25 @@ class PoweredOut(BaseModel):
     name: str
     kind_text: str
     place: str
-    # Leisten dazwischen
+    # Leisten, an denen es steckt; leer: direkt
     via: list[str]
     # Alle USVs, an denen es hängt, auch diese
     ups: list[str]
-    # Ein weiterer Weg endet nicht an einer USV
-    other: bool
+    # An einer USV: was ohne sie wäre; an einer Leiste der ungünstigste Fall
+    safety: supply.Safety
+    # Selbst eine USV: hat eine Batterie
+    is_ups: bool
     free_inputs: int
 
 
 class PowerOut(BaseModel):
     ups: list[str]
-    other: bool
+    safety: supply.Safety
     # Bekommt es laut den Kabeln überhaupt Strom?
     fed: bool
     free_inputs: int
-    # Ein Kabel hat keine Richtung, oder der Eingang der Leiste fehlt
-    unclear: bool
+    # Geräte auf dem Weg, bei denen die Stromrichtung fehlt; bis dahin ist die Anzeige unvollständig
+    unclear: list[Ref]
     loads: list[PoweredOut]
 
 
@@ -474,10 +477,13 @@ def read_power(device_id: DbId, user: Reader, db: DbDep) -> PowerOut:
         raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht mehr.")
     kind, room_id = found
     net = supply.net_of_room(db, room_id) if room_id is not None else supply.Net([])
-    loads = net.loads(device_id)
-    feeds = {one: net.feeds(one) for one in (device_id, *loads)}
-    shown = {*loads, *(one for via in loads.values() for one in via)}
-    shown.update(one for feed in feeds.values() for one in feed.ups)
+    loads, passed = net.below(device_id)
+    reach = net.reach()
+    inputs = {one: net.inputs(one, reach) for one in (device_id, *loads)}
+    ups = {one: {source for each in feeds for source in each.ups} for one, feeds in inputs.items()}
+    unclear = net.missing(passed | net.above(device_id))
+    shown = {*loads, *unclear, *(one for via in loads.values() for one in via)}
+    shown.update(one for sources in ups.values() for one in sources)
     devices = {
         row.id: (row, rack)
         for row, rack in db.execute(
@@ -490,6 +496,13 @@ def read_power(device_id: DbId, user: Reader, db: DbDep) -> PowerOut:
     def names(ids: Iterable[int]) -> list[str]:
         return sorted((devices[one][0].name for one in ids if one in devices), key=str.lower)
 
+    def safety(one: int) -> supply.Safety:
+        return (
+            supply.safety(inputs[one], device_id)
+            if kind == supply.UPS
+            else supply.worst(inputs[one])
+        )
+
     out = [
         PoweredOut(
             id=row.id,
@@ -497,21 +510,22 @@ def read_power(device_id: DbId, user: Reader, db: DbDep) -> PowerOut:
             kind_text=KINDS.get(row.kind, row.kind),
             place=seat_text(rack, row.unit, row.side, row.edge, facing=False) if rack else "",
             via=names(loads[row.id]),
-            ups=names(feeds[row.id].ups),
-            other=feeds[row.id].other,
+            ups=names(ups[row.id]),
+            safety=safety(row.id),
+            is_ups=row.kind == supply.UPS,
             free_inputs=net.free_inputs(row.id),
         )
         for row, rack in (devices[one] for one in loads if one in devices)
     ]
-    fed = bool(net.into.get(device_id))
-    ways = [port.way for port in net.of_device.get(device_id, [])]
+    # Fehlt die Angabe an einer Leiste, ist sie dort einzutragen, nicht am Gerät daran
+    spreaders = {one for one in unclear if net.kinds[one] in supply.SPREADERS}
+    refs = [devices[one][0] for one in spreaders or unclear if one in devices]
     return PowerOut(
-        ups=names(feeds[device_id].ups),
-        other=feeds[device_id].other,
-        fed=fed,
+        ups=names(ups[device_id]),
+        safety=supply.worst(inputs[device_id]),
+        fed=bool(net.into.get(device_id)),
         free_inputs=net.free_inputs(device_id),
-        unclear=device_id in net.unclear
-        or (kind == "leiste" and bool(ways) and supply.IN not in ways and not fed),
+        unclear=[Ref(id=row.id, name=row.name) for row in sorted(refs, key=lambda r: r.name)],
         loads=sorted(out, key=lambda one: one.name.lower()),
     )
 

@@ -157,6 +157,8 @@ def _option(text: str, values: dict[str, Any]) -> None:
             {"role": found[1], "standard": found[2] or "", "ports": found[3] or ""}
         )
     elif text.casefold() in FLOWS:
+        if "flow" in values:
+            raise RowError("Anschlüsse können nicht Eingang und Ausgang zugleich sein.")
         values["flow"] = text.casefold()
     else:
         raise RowError(

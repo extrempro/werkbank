@@ -7,30 +7,43 @@ const names = new Intl.ListFormat("de", { type: "conjunction" });
 
 type Load = Power["loads"][number];
 
-/** Hat ein Gerät laut den Kabeln nur diese eine USV? */
-const onlyOne = (load: Pick<Load, "ups" | "other">) => load.ups.length === 1 && !load.other;
+/** Ohne diese USV ist das Gerät aus; eine USV dahinter läuft erst einmal auf Batterie. */
+const goesDark = (load: Load) => load.safety === "nur" && !load.is_ups;
+/** Die Kabel sagen nicht sicher, ob es ohne diese USV weiterläuft */
+const isOpen = (load: Load) => load.safety === "offen" || load.safety === "geteilt";
+const rank = (load: Load) => (goesDark(load) ? 0 : isOpen(load) ? 1 : 2);
 
 /** Woran ein Gerät hängt, aus Sicht der USV (`ups`) oder einer Leiste davor */
 function LoadState({ load, ups }: { load: Load; ups: string | null }) {
-  const others = load.ups.filter((name) => name !== ups);
-  if (ups !== null && onlyOne(load)) {
+  if (ups === null) {
     return (
+      <span className="dns-wrap">
+        {load.ups.length > 0 ? `an ${names.format(load.ups)}` : "keine USV eingetragen"}
+      </span>
+    );
+  }
+  const others = names.format(load.ups.filter((name) => name !== ups));
+  if (load.safety === "nur") {
+    return load.is_ups ? (
+      <span>eigene Batterie, sonst nur an dieser USV</span>
+    ) : (
       <span>
         <span className="pill pill-todo">nur an dieser USV</span>
       </span>
     );
   }
-  const parts = [
-    others.length > 0 && `${ups === null ? "" : "auch "}an ${names.format(others)}`,
-    load.other && (load.ups.length > 0 ? "ein Weg endet ohne USV" : "ohne USV"),
-  ].filter(Boolean);
-  return <span className="dns-wrap">{parts.join(", ")}</span>;
+  return (
+    <span className="dns-wrap">
+      {load.safety === "sicher" && `auch an ${others}`}
+      {load.safety === "geteilt" && `unklar: an dieser USV oder an ${others}`}
+      {load.safety === "offen" && "unklar: ein weiterer Weg endet vor einer USV"}
+    </span>
+  );
 }
 
-/** Was an der USV oder Leiste hängt; was nur diese eine USV hat, steht oben */
+/** Was an der USV oder Leiste hängt; was ohne sie aus wäre, steht oben */
 function Loads({ loads, ups, name }: { loads: readonly Load[]; ups: string | null; name: string }) {
-  const sorted =
-    ups === null ? loads : [...loads].sort((a, b) => Number(onlyOne(b)) - Number(onlyOne(a)));
+  const sorted = ups === null ? loads : [...loads].sort((a, b) => rank(a) - rank(b));
   return (
     <ul className="stack-list power-list" aria-label={`Geräte an ${name}`}>
       {sorted.map((load) => (
@@ -58,20 +71,40 @@ function Loads({ loads, ups, name }: { loads: readonly Load[]; ups: string | nul
 const freeText = (count: number) =>
   count === 1 ? "ein Stromeingang ohne Kabel" : `${count} Stromeingänge ohne Kabel`;
 
-/** „An dieser USV hängen 5 Geräte, 2 davon nur an ihr.“ */
-function loadsText(loads: readonly Load[], isUps: boolean): string {
+const devices = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
+
+/** „An dieser USV hängen 5 Geräte. Ist sie aus, sind 2 davon ohne Strom.“ */
+function loadsText(loads: readonly Load[], isUps: boolean, unclear: boolean): string {
   const what = isUps ? "dieser USV" : "dieser Leiste";
   if (loads.length === 0) {
-    return `An ${what} hängt laut den eingetragenen Kabeln kein Gerät.`;
+    return unclear
+      ? `Was an ${what} hängt, lässt sich noch nicht sagen.`
+      : `An ${what} hängt laut den eingetragenen Kabeln kein Gerät.`;
   }
-  const count = loads.length === 1 ? "hängt 1 Gerät" : `hängen ${loads.length} Geräte`;
-  const only = loads.filter(onlyOne).length;
-  if (!isUps || only === 0) {
-    return `An ${what} ${count}.`;
+  const count = `An ${what} ${loads.length === 1 ? "hängt" : "hängen"} ${devices(loads.length)}.`;
+  const dark = loads.filter(goesDark).length;
+  const open = loads.filter(isOpen).length;
+  if (!isUps) {
+    return count;
   }
-  const part = loads.length === 1 ? "und zwar nur an ihr" : `${only} davon nur an ihr`;
-  const dark = only === 1 ? "ist dieses Gerät" : `sind diese ${only} Geräte`;
-  return `An ${what} ${count}, ${part}. Schaltest du die USV ab, ${dark} ohne Strom.`;
+  return [
+    count,
+    dark > 0 && `Ist sie aus, ${dark === 1 ? "ist" : "sind"} ${dark} davon ohne Strom.`,
+    open > 0 && `Bei ${open} ${dark > 0 ? "weiteren " : ""}ist das unklar.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Hinweis am Verbraucher, wenn er den Ausfall einer USV vielleicht nicht übersteht */
+function safetyText(power: Power, name: string): string {
+  if (power.safety === "nur") {
+    return `${name} hängt nur an einer USV. Ist ${power.ups[0]} aus, etwa beim Tausch der Batterie, hat das Gerät keinen Strom.`;
+  }
+  if (power.safety === "geteilt") {
+    return `${name} steckt an einer Leiste mit mehreren Eingängen. Welche Dose an welchem Eingang hängt, weiß die Werkbank nicht. Ist eine der USVs aus, kann das Gerät ohne Strom sein.`;
+  }
+  return `Nicht jeder Weg von ${name} ist bis zu einer USV eingetragen. Ob das Gerät weiterläuft, wenn ${names.format(power.ups)} aus ist, lässt sich nicht sagen.`;
 }
 
 /** Woher das Gerät selbst seinen Strom hat */
@@ -84,15 +117,16 @@ function Fed({ power, name, isUps }: { power: Power; name: string; isUps: boolea
   if (power.ups.length === 0) {
     return (
       <p>
-        Der Strom kommt laut den eingetragenen Kabeln von keiner USV.
+        {power.unclear.length > 0
+          ? "Woher der Strom kommt, lässt sich noch nicht sagen."
+          : "Der Weg führt laut den eingetragenen Kabeln zu keiner USV."}
         {free}
       </p>
     );
   }
   return (
     <p>
-      Strom von {names.format(power.ups)}
-      {power.other ? ", ein Weg endet ohne USV" : ""}.{free}
+      Strom von {names.format(power.ups)}.{free}
     </p>
   );
 }
@@ -141,29 +175,40 @@ export function DevicePower({
       {power !== null && power !== "fehler" && (
         <>
           <Fed power={power} name={device.name} isUps={isUps} />
-          {consumer && onlyOne(power) && (
-            <p className="hint-box hint-warn">
-              {device.name} hängt nur an einer USV. Ist {power.ups[0]} aus, etwa beim Tausch der
-              Batterie, hat das Gerät keinen Strom.
-            </p>
+          {consumer && power.safety !== "" && power.safety !== "sicher" && (
+            <p className="hint-box hint-warn">{safetyText(power, device.name)}</p>
           )}
           {(!consumer || power.loads.length > 0) && (
             <>
-              <p>{consumer ? "Daran hängen weitere Geräte:" : loadsText(power.loads, isUps)}</p>
+              <p>
+                {consumer
+                  ? "Daran hängen weitere Geräte:"
+                  : loadsText(power.loads, isUps, power.unclear.length > 0)}
+              </p>
               {power.loads.length > 0 && (
                 <Loads loads={power.loads} ups={isUps ? device.name : null} name={device.name} />
               )}
             </>
           )}
-          {power.unclear && (
+          {power.unclear.length > 0 && (
             <div className="hint-box hint-warn way-open">
               <span>
-                Bei mindestens einem Stromkabel fehlt, was Eingang und was Ausgang ist. Bis dahin
-                fehlen hier Geräte.
+                Hier fehlt die Stromrichtung oder sie passt nicht:{" "}
+                {power.unclear.map((entry, index) => (
+                  <span key={entry.id}>
+                    {index > 0 && ", "}
+                    {entry.id === device.id ? (
+                      entry.name
+                    ) : (
+                      <Link to={devicePath(entry.id)}>{entry.name}</Link>
+                    )}
+                  </span>
+                ))}
+                . Bis dahin kann in dieser Übersicht etwas fehlen.
               </span>
-              {device.can_edit && (
+              {device.can_edit && power.unclear.some(({ id }) => id === device.id) && (
                 <button type="button" className="button button-secondary" onClick={onPorts}>
-                  Eingang eintragen
+                  Stromrichtung eintragen
                 </button>
               )}
             </div>

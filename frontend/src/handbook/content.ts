@@ -3849,8 +3849,9 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Auf der Seite einer USV steht unter „Stromversorgung“, welche Geräte an ihr hängen, auch über Leisten. „nur an dieser USV“ heißt: Schaltest du sie ab, hat das Gerät keinen Strom. Diese Geräte stehen oben.",
+                  "Auf der Seite einer USV steht unter „Stromversorgung“, welche Geräte an ihr hängen, auch über Leisten. „nur an dieser USV“ heißt: Schaltest du sie ab, hat das Gerät keinen Strom. Diese Geräte stehen oben, danach alle, bei denen es unklar ist.",
                   "Auf der Seite eines Servers siehst du, an welchen USVs er hängt. Hängt er nur an einer, steht dort ein Hinweis, auch wenn beide Netzteile stecken.",
+                  "Hat eine Leiste zwei Eingänge an zwei USVs, versorgt oft jeder Eingang nur einen Teil der Dosen. Welche das sind, weiß die Werkbank nicht. Ein Gerät mit nur einem Netzteil daran gilt darum als unklar, nicht als doppelt versorgt.",
                   "Endet der Weg vorher, steht dabei, was fehlt: ein Kabel am Eingang oder die Angabe, was der Eingang ist. Geraten wird nichts.",
                   "Hängt eine USV an einer anderen USV, endet der Weg an der ersten.",
                   "Geräte aus NetBox bringen Eingang und Ausgang mit. Bei schon geholten Leisten holst du sie noch einmal und übernimmst die Änderung an den Anschlüssen.",
