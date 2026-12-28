@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import {
   fetchRacks,
   fetchRoom,
+  fetchRuns,
   fetchWiring,
   type RacksData,
   type RoomData,
+  type Run,
   type Wiring,
 } from "./api";
 import { wiresOf, type Section, type Wire } from "./cableLayout";
@@ -97,22 +99,25 @@ export function useExtraRooms(ids: readonly number[], round: number) {
   return { rooms: loaded.rooms, missing: ready ? ids.length - loaded.rooms.length : 0 };
 }
 
-/** Räume und Racks für die Auswahl; erst laden, wenn jemand sie öffnet */
-export function useRoomList(open: boolean) {
-  const [lists, setLists] = useState<RacksData | null>(null);
+export interface RoomLists {
+  rooms: RacksData["rooms"];
+  racks: RacksData["racks"];
+  runs: Run[];
+}
+
+/** Räume, Racks und Strecken für die Auswahl; lädt, sobald sie geöffnet ist */
+export function useRoomList() {
+  const [lists, setLists] = useState<RoomLists | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!open) {
-      return;
-    }
     let active = true;
-    fetchRacks().then(
-      (result) => active && setLists(result),
+    Promise.all([fetchRacks(), fetchRuns()]).then(
+      ([{ rooms, racks }, { runs }]) => active && setLists({ rooms, racks, runs }),
       () => active && setFailed(true),
     );
     return () => {
       active = false;
     };
-  }, [open]);
+  }, []);
   return { lists, failed };
 }

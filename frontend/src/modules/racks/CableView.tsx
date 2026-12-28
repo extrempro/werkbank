@@ -31,7 +31,7 @@ import {
 } from "./cableRooms";
 import { CableStage, type Choice } from "./CableStage";
 import { useFullScreen } from "./fullScreen";
-import { RoomChoice } from "./RoomChoice";
+import { RoomChoice } from "./RoomPicker";
 import { roomLabel } from "./parts";
 import { SceneLost } from "./scene/SceneLost";
 import type { SceneProps } from "./scene/SceneStage";

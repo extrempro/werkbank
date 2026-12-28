@@ -132,6 +132,9 @@ const answers: Record<string, unknown> = {
     ],
     rooms: [room, closet, { ...closet, id: 8, name: "ohne Rack" }],
   },
+  "/api/racks/strecken": {
+    runs: [{ id: 9, kind_text: "LWL", a: { room }, b: { room: closet } }],
+  },
   "/api/racks/raum/5": dataOf(room, 1, [mounted(1, "SW-1", 9), mounted(2, "PF-1", 10)]),
   "/api/racks/raum/6": dataOf(closet, 3, [mounted(4, "PF-2", 8)]),
   "/api/racks/raum/5/kabel": wiring,
@@ -521,7 +524,9 @@ describe("Mehrere Räume", () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Räume auswählen" }));
     const list = screen.getByRole("group", { name: "Räume auswählen" });
-    fireEvent.click(await within(list).findByRole("checkbox", { name: /Etagenverteiler 1\.02/ }));
+    // Verbundene Räume stehen ganz oben
+    const linked = await within(list).findByRole("region", { name: "Verbundene Räume" });
+    fireEvent.click(within(linked).getByRole("checkbox", { name: /Etagenverteiler 1\.02/ }));
     expect(await screen.findByText("Rack R3")).toBeInTheDocument();
     expect(new URLSearchParams(window.location.search).get("raeume")).toBe("6");
     expect(screen.getByRole("button", { name: "Räume auswählen (2)" })).toBeInTheDocument();
@@ -533,7 +538,7 @@ describe("Mehrere Räume", () => {
     expect(screen.getByRole("heading", { level: 2, name: "PF-2" })).toBeInTheDocument();
     expect(screen.getByText(/Etagenverteiler 1\.02, R3/)).toBeInTheDocument();
     expect(bright()).toEqual(["k1", "s9-1"]);
-    fireEvent.click(within(list).getByRole("checkbox", { name: /Etagenverteiler 1\.02/ }));
+    fireEvent.click(within(linked).getByRole("checkbox", { name: /Etagenverteiler 1\.02/ }));
     await waitFor(() => expect(screen.queryByText("Rack R3")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
     expect(screen.queryByRole("group", { name: "Räume auswählen" })).toBeNull();

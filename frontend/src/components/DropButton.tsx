@@ -1,4 +1,42 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { PHONE_QUERY, useMediaQuery } from "./FilterBar";
+import { Icon } from "./Icon";
+import { useModal } from "./nav/useModal";
+
+/** Dieselbe Fläche am Handy: ein Blatt von unten, außerhalb der Seite, damit nichts sie abschneidet */
+function DropSheet({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const sheet = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useModal(sheet, true, onClose);
+  return createPortal(
+    <div
+      className="sheet-backdrop drop-button-sheet"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div ref={sheet} className="sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="sheet-head">
+          <h2 id={titleId} className="sheet-title">
+            {title}
+          </h2>
+          <button type="button" className="sheet-close" aria-label="Schließen" onClick={onClose}>
+            <Icon name="schliessen" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
 
 /**
  * Knopf mit einer kleinen Fläche darunter, die über dem Inhalt liegt: Beim Öffnen verschiebt sich
@@ -8,17 +46,25 @@ export function DropButton({
   label,
   name,
   className,
+  sheet,
+  heading = false,
   children,
 }: {
-  /** sichtbarer Text */
-  label: string;
+  /** sichtbarer Inhalt */
+  label: ReactNode;
   /** voller Name für Screenreader, beginnt mit dem sichtbaren Text */
   name: string;
   className?: string;
+  /** Überschrift: Mit ihr öffnet die Fläche am Handy als Blatt von unten (für lange Listen) */
+  sheet?: string;
+  /** Der Knopf ist zugleich die Überschrift der Seite */
+  heading?: boolean;
   /** Inhalt; `close` schließt und gibt den Fokus zurück */
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const phone = useMediaQuery(PHONE_QUERY);
+  const asSheet = phone && sheet !== undefined;
   const wrap = useRef<HTMLDivElement>(null);
   const id = useId();
   const buttonId = useId();
@@ -31,7 +77,8 @@ export function DropButton({
     latest.current = close;
   });
   useEffect(() => {
-    if (!open) {
+    // Das Blatt regelt Fokus, Esc und Klick daneben selbst
+    if (!open || asSheet) {
       return;
     }
     const onPointer = (event: PointerEvent) => {
@@ -53,21 +100,30 @@ export function DropButton({
       document.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [open]);
+  }, [open, asSheet]);
+  const button = (
+    <button
+      id={buttonId}
+      type="button"
+      className="button button-secondary"
+      aria-label={name}
+      aria-expanded={open}
+      aria-haspopup={asSheet ? "dialog" : undefined}
+      aria-controls={open && !asSheet ? id : undefined}
+      onClick={() => setOpen(!open)}
+    >
+      {label}
+    </button>
+  );
   return (
     <div ref={wrap} className={className ? `drop-button ${className}` : "drop-button"}>
-      <button
-        id={buttonId}
-        type="button"
-        className="button button-secondary"
-        aria-label={name}
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        {label}
-      </button>
-      {open && (
+      {heading ? <h1>{button}</h1> : button}
+      {open && asSheet && (
+        <DropSheet title={sheet} onClose={() => setOpen(false)}>
+          {children(() => setOpen(false))}
+        </DropSheet>
+      )}
+      {open && !asSheet && (
         <div id={id} className="drop-button-panel" role="group" aria-label={name}>
           {children(close)}
         </div>

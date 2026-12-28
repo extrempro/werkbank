@@ -309,12 +309,20 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
     )
 
 
+def far_name(own: RoomRef, room: RoomRef) -> str:
+    """Raumnummern gibt es mehrfach: mit Haus, an einem anderen Standort auch mit diesem."""
+    # Ohne die Stadt: Das Schild in der Zeichnung ist schmal
+    site = "" if room.site_id == own.site_id else room.site.rsplit(", ", 1)[0]
+    return ", ".join(part for part in (room.name, site, room.section) if part)
+
+
 @router.get("/raum/{room_id}/kabel")
 def read_wiring(room_id: DbId, user: Reader, db: DbDep) -> WiringOut:
     rooms = room_refs(db)
-    if room_id not in rooms:
+    own = rooms.get(room_id)
+    if own is None:
         raise HTTPException(status_code=404, detail="Diesen Technikraum gibt es nicht.")
-    return wiring_of(db, room_id, {key: room.name for key, room in rooms.items()})
+    return wiring_of(db, room_id, {key: far_name(own, room) for key, room in rooms.items()})
 
 
 # --- Standorte zum Lesen ----------------------------------------------------------------------

@@ -299,7 +299,11 @@ interface Call {
 }
 
 /** Antworten nach „METHODE Pfad“; alles andere liefert eine leere Liste. */
-function serve(answers: Record<string, unknown>): Call[] {
+function serve(given: Record<string, unknown>): Call[] {
+  const answers: Record<string, unknown> = {
+    "GET /api/racks/strecken": { runs: [] },
+    ...given,
+  };
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
@@ -480,7 +484,8 @@ describe("Anschlüsse in der Maske", () => {
 });
 
 describe("Racks", () => {
-  it("ordnet nach Raum, zeigt die Belegung und Räume ohne Rack", async () => {
+  it("ordnet alle Racks nach Raum und zeigt die Belegung", async () => {
+    window.history.replaceState(null, "", "/bestand/racks?liste=racks");
     serve({ "GET /api/racks": racksData });
     render(<RacksPage />);
     expect(await screen.findByRole("link", { name: "A1" })).toHaveAttribute(
@@ -489,10 +494,6 @@ describe("Racks", () => {
     );
     expect(screen.getAllByText("3 von 10 HE")).toHaveLength(2);
     expect(screen.getByText("Du pflegst: Haustechnik.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "1.02" })).toHaveAttribute(
-      "href",
-      "/bestand/racks/raum/6",
-    );
     // Wählen lässt sich nur, was ich pflege
     expect(screen.getByLabelText("A1 auswählen")).toBeInTheDocument();
     expect(screen.queryByLabelText("B2 auswählen")).toBeNull();
@@ -557,7 +558,7 @@ describe("Racks", () => {
   });
 
   it("zeigt ältere Einträge mit ihrer Stelle, bis eine Abteilung gewählt ist", async () => {
-    window.history.replaceState(null, "", "/bestand/racks");
+    window.history.replaceState(null, "", "/bestand/racks?liste=racks");
     const old = {
       department: null,
       position: "4711 Technik",
