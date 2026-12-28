@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.384.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Aus NetBox holen, Netze und IP-Adressen:** einzelne oder alle Netze mit allen Adressen darin, auch ohne Gerät (`exchange/netbox_nets.py`). Der DNS-Name wird der Name der Adresse, ein Hinweis nennt Abweichungen von den DNS-Zonen; virtuelle Maschinen stehen in der Notiz. Höchstens 3000 neue Einträge auf einmal.
+- **Filter nach Tenant** in Suche und Übernahme, mehrere wählbar, auch „ohne Tenant“. Adressen ohne eigenen Tenant richten sich nach Gerät, sonst Netz.
+- Der NetBox-Token braucht dafür zusätzlich „view“ für Prefixes und Tenants.
+
+### Geändert
+
+- Beim Holen von Geräten kommen Netze mit, die für ihre IP-Adressen in der Werkbank fehlen.
+- „Aus NetBox holen“ steht auch Personen offen, die nur Netze pflegen; zur Wahl steht nur, was sie pflegen.
+
+### Behoben
+
+- **Import aus NetBox:** Neue IP-Adressen hingen daran, dass man auch die Änderungen an ihrem vorhandenen Netz übernahm. Eine Adresse, die einem Gerät seine bisherige Verwaltungsadresse nähme, ist nicht mehr vorausgewählt.
+
 ## [0.383.1] – 2026-12-28
 
 ### Behoben

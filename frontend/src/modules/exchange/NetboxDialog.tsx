@@ -36,7 +36,8 @@ const WORDS = {
 const TENANT_HINTS: Record<NetboxChoice, string> = {
   geraete: "Grenzt die Suche ein. Gewählte Geräte kommen immer, mit allen ihren IP-Adressen.",
   racks: "Gilt für die Geräte in den Racks.",
-  standorte: "Gilt für die Geräte in den Standorten. Racks bleiben nur, wenn sie selbst oder Geräte darin passen.",
+  standorte:
+    "Gilt für die Geräte in den Standorten. Racks bleiben nur, wenn sie selbst oder Geräte darin passen.",
   alles: "Gilt für die Geräte. Racks bleiben nur, wenn sie selbst oder Geräte darin passen.",
   netze: "Gewählte Netze kommen immer. Der Tenant gilt für die IP-Adressen darin.",
   alle_netze:

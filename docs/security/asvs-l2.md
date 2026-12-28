@@ -751,6 +751,23 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.384.0: Netze und IP-Adressen aus NetBox)
+
+Neu: „Aus NetBox holen“ liest Netze, ihre Adressen und Tenants (nur lesend) und filtert nach Tenant. Netze holt nur, wer Netze pflegt, Racks und Geräte nur, wer Racks pflegt. Berührte sicherheitskritische Pfade: nur Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit eigenen Angriffstests gegen eine nachgebaute NetBox.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P511 | Eine neue Adresse konnte einem vorhandenen Gerät vorausgewählt und ohne Hinweis seine Verwaltungsadresse nehmen (V2.2). | mittel | ✅ behoben: nicht vorausgewählt, der Hinweis nennt die bisherige; `test_primary_address_does_not_replace_another` |
+| P512 | Überschnitten sich Netze verschiedener VRFs, lagen Adressen der einen danach im Netz der anderen (V2.2). | mittel | ✅ vor dem Merge behoben: Es bleibt eins, das andere fehlt samt Adressen, mit Hinweis; `test_overlapping_vrfs_leave_one_net` |
+| P513 | Große Bestände ließen sich holen, aber die Vorschau brach danach ab (V2.4). | mittel | ✅ vor dem Merge behoben: höchstens 3000 neue Einträge, der Rest beim nächsten Holen; `test_too_much_new_comes_in_parts` |
+| P514 | Der Tenant-Filter überging Adressen direkt in einem übergeordneten Netz (V2.2). | mittel | ✅ vor dem Merge behoben; `test_tenant_of_a_parent_net` |
+| P515 | Mit Tenant brauchte es bei vielen Netzen ein Mehrfaches an Abfragen (V2.4). | niedrig | ✅ vor dem Merge behoben: nur äußere Netze, ab 400 alle Adressen auf einmal |
+| P516 | Bei mehr als 20 000 Netzen half der Rat in der Meldung nicht. | niedrig | ✅ vor dem Merge behoben: eigener Text |
+| P517 | Die Zeilengrenze je Liste verlässt sich auf die Zahl, die NetBox nennt; begrenzt wird dann über Seiten und Zeit (V2.4). | niedrig | Bewusst so: Die Verbindung trägt nur ein Admin ein, 45 Sekunden und 200 Seiten sind die Grenze |
+| P518 | Text zum Tenant bei Racks stimmte nicht mit dem Verhalten überein. | Hinweis | ✅ vor dem Merge behoben |
+
+**Ohne Fund geprüft:** Netze und Adressen in fremden Bereichen; keine Namen verknüpfter Rack-Geräte ohne das Recht dazu; 18 falsche Werte in jedem Feld der Antworten von NetBox; fremde Folgeadressen beim Blättern; Formeln und Steuerzeichen in den Listen; 5.000 Netze mit 15.000 Adressen beim Holen; IPv6. **Nur am Code gelesen:** Suchen und Holen je Rolle, Grenzen der Eingaben. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox, mehrere Prozesse zugleich.
+
 ## Nachprüfung vom 28.12.2026 (0.383.1: Sitzung endet während laufender Anfragen)
 
 Geändert: `load_session` aktualisiert den Zeitpunkt der Nutzung nur, wenn es die Sitzung noch gibt, sonst gilt die Anfrage als nicht angemeldet. Neu: `hold_session`, bevor das Token der zweiten Anmeldung an der Sitzung gespeichert wird. Kein neuer Endpunkt, keine Migration, keine neuen Rechte oder Personendaten. Berührte sicherheitskritische Pfade: `backend/werkbank/core/sessions.py`, `backend/werkbank/modules/devices/admin.py`, dazu die Versionsangaben. Unabhängiger Prüfer mit rund 6.600 Anfragen gegen die laufende Testinstanz.
