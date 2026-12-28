@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.390.0",
+    date: "2026-12-28",
+    summary: "Alle Access Points stehen jetzt in einer Liste, über alle Standorte.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter Racks & Kabel: „Access Points“. Du siehst, wo jeder hängt, ob er läuft, welche Firmware er hat und an welchem Switch er steckt. Ein Klick öffnet den Grundriss, „Access Points“ ganz oben führt zurück.",
+          "Die Liste ist nach Firewall gruppiert. Darfst du FortiGate nicht lesen, ist sie nach Standort gruppiert. Unter „Gruppieren“ stellst du das um.",
+          "Mit den Filtern findest du, was offline ist, noch keinen Anschluss hat oder noch nicht eingezeichnet ist. „Excel-Export“ lädt die Treffer.",
+        ],
+        images: [
+          {
+            file: "0.390.0-access-points.webp",
+            alt: "Liste der Access Points, nach Firewall gruppiert, mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss",
+            label: "Neu",
+            caption: "Racks & Kabel › Access Points",
+          },
+        ],
+      },
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Die Übersicht der FortiGate zeigt, wie viele Access Points es gibt, auch je Firewall, und führt in die Liste. Du brauchst dafür auch das Recht „Racks & Kabel“.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.388.0",
     date: "2026-12-28",
     summary: "Die Liste der Rack-Geräte zeigt Rollen in Farbe und Switch-Stacks als Block.",
