@@ -61,6 +61,30 @@ describe("Doku: Codeblöcke", () => {
     expect(editor.getJSON().content?.[0]?.attrs?.language).toBeNull();
   });
 
+  it.each([
+    ["dos", "@echo off\nREM Gruß", ".hljs-comment"],
+    ["apache", "# Gruß\nServerName www.example.com", ".hljs-comment"],
+    ["http", "GET /index.html HTTP/1.1\nHost: www.example.com", ".hljs-keyword"],
+    ["typescript", "const a: string = 'x'; // Gruß", ".hljs-comment"],
+    ["csharp", 'var a = "x"; // Gruß', ".hljs-comment"],
+    ["vbscript", 'Dim a \' Gruß\nMsgBox "Hallo"', ".hljs-comment"],
+    ["java", "int a = 1; // Gruß", ".hljs-comment"],
+  ])("färbt %s und lässt den Text unverändert", async (language, text, colored) => {
+    expect(codeLanguage(language)).toBe(language);
+    const { container } = setup(code(language, text), false);
+    await waitFor(() => expect(container.querySelector(colored)).not.toBeNull());
+    expect(container.querySelector(".doku-code code")?.textContent).toBe(text);
+  });
+
+  it("bietet jede Sprache genau einmal an, „Text“ zuerst", async () => {
+    setup(code(null, "x"));
+    const select = await screen.findByRole("combobox", { name: "Sprache" });
+    const offered = [...(select as HTMLSelectElement).options].map((option) => option.value);
+    expect(offered).toEqual(CODE_LANGUAGES.map((item) => item.id));
+    expect(new Set(offered).size).toBe(offered.length);
+    expect(offered[0]).toBe("");
+  });
+
   it("färbt PHP mit und ohne „<?php“", async () => {
     expect(CODE_LANGUAGES.map((item) => item.id)).toContain("php");
     for (const start of ["", "<?php\n"]) {

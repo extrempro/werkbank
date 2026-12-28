@@ -42,12 +42,13 @@ export const RELEASES: readonly Release[] = [
   {
     version: "0.386.1",
     date: "2026-12-28",
-    summary: "Codeblöcke in der Dokumentation kennen jetzt auch PHP.",
+    summary: "Codeblöcke in der Dokumentation kennen jetzt PHP und sieben weitere Sprachen.",
     sections: [
       {
         area: "Dokumentation",
         entries: [
           "Oben am Codeblock kannst du jetzt „PHP“ als Sprache wählen. Der Code wird farbig, auch wenn „<?php“ am Anfang fehlt oder HTML dabei ist.",
+          "Neu sind außerdem Batch, Apache, HTTP, TypeScript, C#, VBScript/VBA und Java. Die Auswahl ist jetzt in Gruppen geordnet.",
         ],
       },
     ],
