@@ -381,6 +381,8 @@ class InventoryPosition(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     number: Mapped[str] = mapped_column(String(20), unique=True)
+    # Frühere Nummern nach neuem Präfix, mit Leerzeichen getrennt; nur für die Suche
+    former_numbers: Mapped[str] = mapped_column(Text, default="", server_default="")
     name: Mapped[str] = mapped_column(String(120))
     department_id: Mapped[int | None] = mapped_column(
         ForeignKey("inventory_departments.id", ondelete="RESTRICT"), index=True
@@ -480,6 +482,8 @@ class InventoryWorkplace(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     number: Mapped[str] = mapped_column(String(20), unique=True)
+    # Frühere Nummern nach neuem Präfix, mit Leerzeichen getrennt; nur für die Suche
+    former_numbers: Mapped[str] = mapped_column(Text, default="", server_default="")
     # früher freiwillige Bezeichnung; wird nicht mehr gepflegt oder angezeigt
     name: Mapped[str] = mapped_column(String(80), default="", server_default="")
     room_id: Mapped[int | None] = mapped_column(

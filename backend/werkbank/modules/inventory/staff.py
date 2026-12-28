@@ -18,7 +18,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from werkbank.core.bulk import MAX_DB_ID, BulkId
+from werkbank.core.bulk import MAX_DB_ID, BulkId, BulkPreview
 from werkbank.core.deps import DbDep
 from werkbank.core.listing import GroupCount, GroupQuery, SortQuery, grouped, ordered
 from werkbank.core.models import User
@@ -157,9 +157,11 @@ class NumberRangeOut(BaseModel):
     label: str
     prefix: str
     next_number: str
+    # Vorhandene Einträge mit anderem Präfix, die sich umstellen lassen (Stellen, Arbeitsplätze)
+    outdated: int = 0
 
 
-class NumberRangeIn(BaseModel):
+class NumberRangePreviewIn(BaseModel):
     prefix: str = Field(min_length=1, max_length=10)
 
     @field_validator("prefix")
@@ -169,6 +171,11 @@ class NumberRangeIn(BaseModel):
         if not _PREFIX.match(value):
             raise ValueError("Nur Buchstaben, Ziffern und . _ / -, höchstens 10 Zeichen")
         return value
+
+
+class NumberRangeIn(NumberRangePreviewIn):
+    # Zahl der vorhandenen Einträge aus der Vorschau, die mit umgestellt werden; ohne: nur neue
+    renumber: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
 
 
 class PositionIn(BaseModel):
@@ -226,6 +233,8 @@ class SuccessorOut(BaseModel):
 class PositionSummary(BaseModel):
     id: int
     number: str
+    # Frühere Nummern, mit Leerzeichen getrennt
+    former_numbers: str = ""
     name: str
     department_id: int | None
     department: str
@@ -342,6 +351,8 @@ class Equipment(BaseModel):
 class WorkplaceSummary(BaseModel):
     id: int
     number: str
+    # Frühere Nummern, mit Leerzeichen getrennt
+    former_numbers: str = ""
     name: str
     shared: bool
     pool: bool
@@ -665,6 +676,7 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
             PositionSummary(
                 id=row.id,
                 number=row.number,
+                former_numbers=row.former_numbers,
                 name=row.name,
                 department_id=row.department_id,
                 department=departments.get(row.department_id, "") if row.department_id else "",
@@ -868,6 +880,7 @@ def workplace_summaries(
             WorkplaceSummary(
                 id=row.id,
                 number=row.number,
+                former_numbers=row.former_numbers,
                 name=row.name,
                 shared=row.shared,
                 pool=row.pool,
@@ -948,6 +961,13 @@ def search_people(
 
 
 def number_ranges(db: Session) -> list[NumberRangeOut]:
+    # Spät importiert: renumber.py baut auf diesem Modul auf
+    from werkbank.modules.inventory.renumber import plan_for
+
+    outdated = {
+        "stelle": len(plan_for(db, "stelle").changes),
+        "arbeitsplatz": len(plan_for(db, "arbeitsplatz").changes),
+    }
     rows = {row.key: row for row in db.scalars(select(InventoryNumberRange)).all()}
     result: list[NumberRangeOut] = []
     for key, label in RANGE_LABELS.items():
@@ -956,7 +976,11 @@ def number_ranges(db: Session) -> list[NumberRangeOut]:
         value = row.next_value if row else 1
         result.append(
             NumberRangeOut(
-                key=key, label=label, prefix=prefix, next_number=format_number(prefix, value)
+                key=key,
+                label=label,
+                prefix=prefix,
+                next_number=format_number(prefix, value),
+                outdated=outdated.get(key, 0),
             )
         )
     # Spät importiert: Racks hängen selbst am IT-Bestand
@@ -1004,9 +1028,16 @@ def update_number_range(
     user: Editor,
     db: DbDep,
 ) -> list[NumberRangeOut]:
-    """Neues Präfix; gilt nur für neue Einträge. Die Zahl läuft weiter."""
+    """Neues Präfix für neue Einträge; die Zahl läuft weiter. Mit ``renumber`` bekommen es auch
+    die vorhandenen Stellen bzw. Arbeitsplätze, in derselben Transaktion."""
+    from werkbank.modules.inventory.renumber import apply
     from werkbank.modules.racks.names import access_point_prefix, prefix_clash, rack_prefix
 
+    if body.renumber is not None:
+        if key not in ("stelle", "arbeitsplatz"):
+            raise _invalid("Umstellen lassen sich nur Stellen und Arbeitsplätze.")
+        # Vor jeder anderen Sperre, siehe dort
+        lock_changes(db)
     is_rack = key in RACK_RANGE_LABELS
     if is_rack and body.prefix[-1].isdigit():
         # Sonst wäre nicht klar, wo das Präfix endet und die Nummer beginnt
@@ -1022,6 +1053,9 @@ def update_number_range(
     )
     row = db.get_one(InventoryNumberRange, key, with_for_update=True)
     before = row.prefix
+    details: dict[str, object] = {"kreis": key, "vorher": before, "nachher": body.prefix}
+    if body.renumber is not None and key in ("stelle", "arbeitsplatz"):
+        details["umgestellt"] = apply(db, user, key, body.prefix, body.renumber)
     row.prefix = body.prefix
     _audit(
         db,
@@ -1030,10 +1064,20 @@ def update_number_range(
         "nummernkreis",
         "nummernkreis",
         0,
-        {"kreis": key, "vorher": before, "nachher": body.prefix},
+        details,
     )
     db.commit()
     return number_ranges(db)
+
+
+@router.post("/number-ranges/{key}/renumber/preview")
+def preview_renumbering(
+    key: Literal["stelle", "arbeitsplatz"], body: NumberRangePreviewIn, user: Editor, db: DbDep
+) -> BulkPreview:
+    """Was sich ändert, wenn auch die vorhandenen Einträge das Präfix bekommen."""
+    from werkbank.modules.inventory.renumber import plan_for, preview
+
+    return preview(db, plan_for(db, key, body.prefix))
 
 
 # --- Stellen ----------------------------------------------------------------------------------
@@ -1084,6 +1128,7 @@ def filtered_positions(db: Session, q: str) -> list[PositionSummary]:
             needle,
             [
                 entry.number,
+                entry.former_numbers,
                 entry.name,
                 entry.person.name if entry.person else "",
                 entry.person.upn if entry.person else "",
@@ -1417,6 +1462,7 @@ def filtered_workplaces(db: Session, filter_: str, q: str) -> list[WorkplaceSumm
             needle,
             [
                 entry.number,
+                entry.former_numbers,
                 entry.name,
                 entry.place,
                 entry.kit,
