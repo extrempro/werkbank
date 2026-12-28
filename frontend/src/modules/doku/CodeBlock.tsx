@@ -12,54 +12,110 @@ import { InfoTip } from "../../components/InfoTip";
 import { renderDiagram, type DiagramResult } from "./mermaid";
 // Die Sprachen kommen aus dem highlight.js in package.json, der Kern aus dem, das lowlight selbst
 // mitbringt (lowlight 3.3.0 lässt nur ~11.11.0 zu).
+import apache from "highlight.js/lib/languages/apache";
 import bash from "highlight.js/lib/languages/bash";
+import csharp from "highlight.js/lib/languages/csharp";
 import css from "highlight.js/lib/languages/css";
 import diff from "highlight.js/lib/languages/diff";
 import dockerfile from "highlight.js/lib/languages/dockerfile";
+import dos from "highlight.js/lib/languages/dos";
+import http from "highlight.js/lib/languages/http";
 import ini from "highlight.js/lib/languages/ini";
+import java from "highlight.js/lib/languages/java";
 import javascript from "highlight.js/lib/languages/javascript";
 import json from "highlight.js/lib/languages/json";
 import markdown from "highlight.js/lib/languages/markdown";
 import nginx from "highlight.js/lib/languages/nginx";
+import php from "highlight.js/lib/languages/php";
+import phpTemplate from "highlight.js/lib/languages/php-template";
 import powershell from "highlight.js/lib/languages/powershell";
 import python from "highlight.js/lib/languages/python";
 import sql from "highlight.js/lib/languages/sql";
+import typescript from "highlight.js/lib/languages/typescript";
+import vbscript from "highlight.js/lib/languages/vbscript";
 import xml from "highlight.js/lib/languages/xml";
 import yaml from "highlight.js/lib/languages/yaml";
 
-/** Sprachen zur Auswahl am Codeblock; leer heißt „Text“ ohne Hervorhebung. */
-export const CODE_LANGUAGES: readonly { id: string; label: string }[] = [
+interface CodeLanguage {
+  id: string;
+  label: string;
+}
+
+/** Sprachen zur Auswahl am Codeblock, nach Gruppen. */
+export const CODE_GROUPS: readonly { label: string; items: readonly CodeLanguage[] }[] = [
+  {
+    label: "Skripte und Abfragen",
+    items: [
+      { id: "bash", label: "Bash / Shell" },
+      { id: "dos", label: "Batch (.bat, .cmd)" },
+      { id: "powershell", label: "PowerShell" },
+      { id: "python", label: "Python" },
+      { id: "sql", label: "SQL" },
+      { id: "vbscript", label: "VBScript / VBA" },
+    ],
+  },
+  {
+    label: "Konfiguration und Daten",
+    items: [
+      { id: "apache", label: "Apache" },
+      { id: "dockerfile", label: "Dockerfile" },
+      { id: "http", label: "HTTP" },
+      { id: "ini", label: "INI / Config" },
+      { id: "json", label: "JSON" },
+      { id: "nginx", label: "Nginx" },
+      { id: "xml", label: "XML / HTML" },
+      { id: "yaml", label: "YAML" },
+    ],
+  },
+  {
+    label: "Programmierung",
+    items: [
+      { id: "csharp", label: "C#" },
+      { id: "css", label: "CSS" },
+      { id: "java", label: "Java" },
+      { id: "javascript", label: "JavaScript" },
+      { id: "php", label: "PHP" },
+      { id: "typescript", label: "TypeScript" },
+    ],
+  },
+  {
+    label: "Weitere",
+    items: [
+      { id: "diff", label: "Diff" },
+      { id: "markdown", label: "Markdown" },
+      { id: "mermaid", label: "Mermaid (Diagramm)" },
+    ],
+  },
+];
+
+/** Alle Sprachen; leer heißt „Text“ ohne Hervorhebung. */
+export const CODE_LANGUAGES: readonly CodeLanguage[] = [
   { id: "", label: "Text" },
-  { id: "bash", label: "Bash / Shell" },
-  { id: "powershell", label: "PowerShell" },
-  { id: "python", label: "Python" },
-  { id: "json", label: "JSON" },
-  { id: "yaml", label: "YAML" },
-  { id: "xml", label: "XML / HTML" },
-  { id: "sql", label: "SQL" },
-  { id: "ini", label: "INI / Config" },
-  { id: "dockerfile", label: "Dockerfile" },
-  { id: "nginx", label: "Nginx" },
-  { id: "javascript", label: "JavaScript" },
-  { id: "css", label: "CSS" },
-  { id: "markdown", label: "Markdown" },
-  { id: "diff", label: "Diff" },
-  { id: "mermaid", label: "Mermaid (Diagramm)" },
+  ...CODE_GROUPS.flatMap((group) => group.items),
 ];
 
 const registered = createLowlight({
+  apache,
   bash,
+  csharp,
   css,
   diff,
   dockerfile,
+  dos,
+  http,
   ini,
+  java,
   javascript,
   json,
   markdown,
   nginx,
+  php,
+  "php-template": phpTemplate,
   powershell,
   python,
   sql,
+  typescript,
+  vbscript,
   xml,
   yaml,
 });
@@ -74,13 +130,28 @@ const plain: typeof registered.highlightAuto = (value) => ({
 });
 
 /**
+ * PHP, das mit HTML gemischt ist, braucht eine eigene Grammatik: Die für PHP liest auch den Text
+ * zwischen den Tags als Code (ein Apostroph färbt dann den Rest als Zeichenkette). Umgekehrt
+ * färbt die gemischte nichts ohne „<?php“, deshalb bleibt sie die Ausnahme.
+ */
+export function grammarFor(language: string, value: string): string {
+  if (language !== "php" || !/<\?(?:php|=)/i.test(value)) {
+    return language;
+  }
+  const mixed = !value.trimStart().startsWith("<?") || /\?>\s*\S/.test(value);
+  return mixed ? "php-template" : "php";
+}
+
+/**
  * Ohne gewählte Sprache bleibt der Code einfarbig: kein automatisches Raten. Sehr lange Blöcke
  * ebenso, damit die Seite beim Lesen und Tippen flüssig bleibt.
  */
 const lowlight: typeof registered = {
   ...registered,
   highlight: (language, value, options) =>
-    value.length > HIGHLIGHT_MAX ? plain(value) : registered.highlight(language, value, options),
+    value.length > HIGHLIGHT_MAX
+      ? plain(value)
+      : registered.highlight(grammarFor(language, value), value, options),
   highlightAuto: plain,
 };
 
@@ -229,10 +300,15 @@ function CodeView({ node, editor, getPos, updateAttributes }: ReactNodeViewProps
               value={language}
               onChange={(event) => updateAttributes({ language: event.target.value || null })}
             >
-              {CODE_LANGUAGES.map((item) => (
-                <option key={item.id || "text"} value={item.id}>
-                  {item.label}
-                </option>
+              <option value="">Text</option>
+              {CODE_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </>
