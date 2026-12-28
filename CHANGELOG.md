@@ -17,6 +17,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Die Farben der Rollen und der Ticket-Bereiche kommen aus einer gemeinsamen Palette (`core/palette.py`, `palette.ts`).
 - Rollen speichern ohne Änderung schreibt keinen Eintrag mehr ins Audit-Log.
 
+### Behoben
+
+- **Kabel im Raum:** Ziehen und Zoomen mit Maus oder Fingern wirkt sofort nach dem Anzeigen der Zeichnung, nicht erst kurz danach (`cableGestures.ts`). Auf langsamen Rechnern schlug deshalb ein Test fehl.
+
 ## [0.385.1] – 2026-12-28
 
 ### Behoben
