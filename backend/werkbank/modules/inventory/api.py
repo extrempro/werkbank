@@ -21,9 +21,11 @@ from werkbank.modules.inventory.hardware_usage import (
     HardwareTodo,
     LoanBrief,
     PersonRef,
+    PositionRef,
     TodoSummary,
     Usage,
     Use,
+    holder_positions,
     todo_summary,
     usages,
 )
@@ -437,6 +439,8 @@ class HardwareOut(HardwareSummary):
     loan: LoanRef | None
     purchased_on: date | None
     holder_ref: HolderOut | None
+    # Stellen, bei denen das Gerät ist (auch über den Arbeitsplatz), mit ihren Personen
+    holder_positions: list[PositionRef] = []
     position_id: int | None
     workplace_id: int | None
     model_id: int | None
@@ -833,6 +837,7 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
         loan=loan_ref(open_loan(db, row.id)),
         purchased_on=row.purchased_on,
         holder_ref=holder_ref,
+        holder_positions=holder_positions(db, row),
         position_id=row.position_id,
         workplace_id=row.workplace_id,
         model_id=row.model_id,

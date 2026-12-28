@@ -32,8 +32,12 @@ import { ListChoice } from "../../components/ListChoice";
 import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
 import { Link } from "../../components/Link";
-import { INVENTORY_MASTER_PATH } from "../../navigation";
-import { navigate, setLeaveGuard } from "../../router";
+import { MenuButton } from "../../components/MenuButton";
+import { PersonName } from "../../components/PersonName";
+import { ReasonNote, TodoGroups, type TodoGroupItem } from "../../components/TodoGroups";
+import { INVENTORY_HARDWARE_PATH, INVENTORY_MASTER_PATH } from "../../navigation";
+import { navigate, setLeaveGuard, useSearchParam } from "../../router";
+import { replaceParams } from "../monitoring/fortigate/params";
 import {
   applyHardwareBulk,
   createHardware,
@@ -51,17 +55,18 @@ import {
   type Hardware,
   type HardwareBulk,
   type HardwareBulkField,
+  type HardwareFilter,
   type HardwareList,
   type HardwareSummary,
   type LookupItem,
-  type ListState,
   type MasterData,
   type WarrantyFilter,
   type Whereabouts,
 } from "./api";
-import { WarrantyPill } from "./Warranty";
+import { DEVICE_REASONS, Few, holderFallback, KindSign, RoomLines, UsePill } from "./devices";
+import { WarrantyPill, warrantyState } from "./Warranty";
 import { LookupPicker } from "./LookupPicker";
-import { MoreButton, useDebounced, usePagedList } from "./paged";
+import { MoreButton, rememberList, useDebounced, useLast, usePagedList } from "./paged";
 
 type HardwareSort =
   | "geraet"
@@ -69,6 +74,7 @@ type HardwareSort =
   | "modell"
   | "seriennummer"
   | "inventurnummer"
+  | "bei"
   | "standort"
   | "herkunft"
   | "angelegt"
@@ -81,6 +87,7 @@ const HARDWARE_SORTS: SortOption<HardwareSort>[] = [
   { key: "modell", label: "Hersteller und Modell", up: "A bis Z", down: "Z bis A" },
   { key: "seriennummer", label: "Seriennummer", up: "aufsteigend", down: "absteigend" },
   { key: "inventurnummer", label: "Inventurnummer", up: "aufsteigend", down: "absteigend" },
+  { key: "bei", label: "Bei wem", up: "A bis Z", down: "Z bis A" },
   { key: "standort", label: "Standort", up: "A bis Z", down: "Z bis A" },
   { key: "herkunft", label: "Herkunft", up: "A bis Z", down: "Z bis A" },
   { key: "angelegt", label: "Erfasst", up: "älteste zuerst", down: "neueste zuerst" },
@@ -107,7 +114,7 @@ const HARDWARE_GROUP_OF: Record<
 > = {
   art: (row) => row.kind,
   hersteller: (row) => row.maker ?? "",
-  standort: (row) => row.place ?? "",
+  standort: (row) => row.where ?? "",
   herkunft: (row) => row.source,
 };
 const HARDWARE_GROUP_EMPTY: Record<Exclude<HardwareGroup, "keine">, string> = {
@@ -117,8 +124,11 @@ const HARDWARE_GROUP_EMPTY: Record<Exclude<HardwareGroup, "keine">, string> = {
   herkunft: "",
 };
 
-const STATES: { id: ListState; label: string }[] = [
+const STATES: { id: HardwareFilter; label: string }[] = [
   { id: "aktiv", label: "Im Bestand" },
+  { id: "zugeordnet", label: "In Benutzung" },
+  { id: "frei", label: "Frei" },
+  { id: "verliehen", label: "Verliehen" },
   { id: "ausgemustert", label: "Ausgemustert" },
   { id: "alle", label: "Alle" },
 ];
@@ -446,13 +456,118 @@ function NewDeviceForm({
   );
 }
 
+/** Bei wem ein Gerät ist: Person im Verleih, sonst über Stelle oder Arbeitsplatz, sonst der Stand */
+function HolderCell({ device }: { device: HardwareSummary }) {
+  if (device.lent) {
+    return (
+      <>
+        <PersonName oid={device.lent.person.oid} name={device.lent.person.name} link={false} />
+        <span className="fg-sub">verliehen bis {formatDay(device.lent.due_on)}</span>
+      </>
+    );
+  }
+  if (!device.holder) {
+    return <UsePill use={device.use} />;
+  }
+  return (
+    <>
+      {device.people.length > 0 ? (
+        <span className="person-stack">
+          <Few
+            items={device.people.map((person) => (
+              <PersonName
+                key={person.oid ?? person.name}
+                oid={person.oid}
+                name={person.name}
+                link={false}
+              />
+            ))}
+          />
+        </span>
+      ) : (
+        holderFallback(device)
+      )}
+      <span className="fg-sub">{device.holder.split(" · ")[0]}</span>
+    </>
+  );
+}
+
+/** Eine Zeile der Liste; die ganze Zeile führt zum Gerät */
+function DeviceRow({
+  device,
+  pick,
+}: {
+  device: HardwareSummary;
+  /** Kästchen für die Mehrfachbearbeitung, nur wer bearbeiten darf */
+  pick: { checked: boolean; toggle: (checked: boolean) => void } | null;
+}) {
+  const warranty = warrantyState(device.warranty_end, device.warranty_status);
+  return (
+    <tr
+      role="row"
+      data-klaeren={device.todo.length > 0 ? "" : undefined}
+      {...rowLink({ href: hardwarePath(device.id) })}
+    >
+      {pick && (
+        <td role="cell" className="col-pick">
+          <input
+            type="checkbox"
+            className="check"
+            aria-label={`${device.name} auswählen`}
+            checked={pick.checked}
+            onChange={(event) => pick.toggle(event.target.checked)}
+          />
+        </td>
+      )}
+      <th scope="row" role="rowheader">
+        <span className="with-kind">
+          <KindSign kind={device.kind} />
+          <span>
+            <Link to={hardwarePath(device.id)}>{device.name}</Link>
+            <span className="fg-sub">
+              {[modelLabel(device), device.hostname]
+                .filter((part) => part && part !== "–")
+                .join(" · ") || device.kind}
+            </span>
+            {device.status === "ausgemustert" && <UsePill use="ausgemustert" />}
+            {device.todo.map((entry) => (
+              <span key={entry.reason} className="pill pill-todo">
+                {DEVICE_REASONS[entry.reason].label}
+              </span>
+            ))}
+          </span>
+        </span>
+      </th>
+      <td role="cell" data-label="Bei wem">
+        <HolderCell device={device} />
+      </td>
+      <td role="cell" data-label="Standort">
+        <RoomLines where={device.where} />
+      </td>
+      <td role="cell" data-label="Nummern" className="mono">
+        {device.inventory_no ?? "ohne Inventurnummer"}
+        {device.serial && <span className="fg-sub">SN {device.serial}</span>}
+      </td>
+      <td role="cell" data-label="Garantie bis">
+        {device.warranty_end ? formatDay(device.warranty_end) : null}{" "}
+        {warranty && warranty.tone !== "ok" && (
+          <WarrantyPill end={device.warranty_end} status={device.warranty_status} />
+        )}
+        {!device.warranty_end && !warranty && "–"}
+      </td>
+    </tr>
+  );
+}
+
 /** IT-Bestand › Hardware: alle Geräte mit Suche und Filtern. */
 export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
-  const [state, setState] = useState<ListState>("aktiv");
+  const [state, setState] = useState<HardwareFilter>("aktiv");
   const [master, setMaster] = useState<MasterData | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  // Gewählter Grund aus „Zu klären“; in der Adresse, damit er beim Zurückgehen bleibt
+  const reason = useSearchParam("grund");
   const [kindId, setKindId] = useState<number | null>(null);
   const [warranty, setWarranty] = useState<WarrantyFilter>("");
   // Maske für ein neues Gerät; je Runde eine leere, mit Rückmeldung zum vorigen
@@ -484,7 +599,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
 
   const search = useDebounced(query);
   const columnsRef = useRef<HTMLTableElement>(null);
-  const columns = useColumnResize(columnsRef, "bestand-hardware");
+  const columns = useColumnResize(columnsRef, "bestand-hardware-2");
   const sortGroup = useSortGroup<HardwareSort, HardwareGroup>({
     storageKey: "werkbank-bestand-hardware-ansicht",
     sorts: HARDWARE_SORTS,
@@ -496,18 +611,44 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const view = listView(sortGroup);
   const paged = usePagedList<
     HardwareSummary,
-    { kinds: HardwareList["kinds"]; ids: HardwareList["ids"]; groups: GroupCount[] }
+    Pick<HardwareList, "kinds" | "ids" | "counts" | "todo"> & { groups: GroupCount[] }
   >(
-    `${state}|${kindId ?? ""}|${warranty}|${search}|${view.sort}|${view.group}`,
+    `${state}|${kindId ?? ""}|${warranty}|${reason}|${search}|${view.sort}|${view.group}`,
     round,
     (offset, limit) =>
-      fetchHardwareList(state, search, kindId, offset, limit, view, warranty).then((result) => ({
-        items: result.items,
-        total: result.total,
-        extra: { kinds: result.kinds, ids: result.ids, groups: result.groups ?? [] },
-      })),
+      fetchHardwareList(state, search, kindId, offset, limit, view, warranty, reason).then(
+        (result) => ({
+          items: result.items,
+          total: result.total,
+          extra: {
+            kinds: result.kinds,
+            ids: result.ids,
+            groups: result.groups ?? [],
+            counts: result.counts,
+            todo: result.todo,
+          },
+        }),
+      ),
     "Die Hardware konnte nicht geladen werden.",
   );
+  const last = useLast(paged.extra);
+  const todoGroups: TodoGroupItem[] = (last?.todo.groups ?? []).map((group) => {
+    const device = group.hardware_id;
+    return {
+      reason: group.reason,
+      label: DEVICE_REASONS[group.reason].label,
+      note:
+        group.count === 1
+          ? DEVICE_REASONS[group.reason].since(group.since)
+          : `der älteste Fall seit ${formatDay(group.since)}`,
+      count: group.count,
+      open: device === null ? undefined : () => navigate(hardwarePath(device)),
+    };
+  });
+  useEffect(() => {
+    rememberList(INVENTORY_HARDWARE_PATH, reason ? `?grund=${encodeURIComponent(reason)}` : "");
+  }, [reason]);
+  const setReason = (next: string) => replaceParams({ grund: next });
   const shown = paged.items;
   const kindsInList = paged.extra?.kinds ?? [];
   const listFailed = paged.error;
@@ -533,7 +674,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
     exportHardware(
       ids
         ? { ids }
-        : { state, q: search, kind: kindId, sort: view.sort, group: view.group, warranty },
+        : { state, q: search, kind: kindId, sort: view.sort, group: view.group, warranty, reason },
     ).catch((problem: unknown) =>
       setMessage({
         kind: "alert",
@@ -571,8 +712,14 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
     (bulkValue !== "" || bulkField === "room_id" || bulkField === "purchased_on");
 
   const resetFilters =
-    query !== "" || state !== "aktiv" || kindId !== null || warranty !== "" || sortGroup.changed
+    query !== "" ||
+    state !== "aktiv" ||
+    kindId !== null ||
+    warranty !== "" ||
+    reason !== "" ||
+    sortGroup.changed
       ? () => {
+          setReason("");
           setQuery("");
           setState("aktiv");
           setKindId(null);
@@ -587,10 +734,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
         <div>
           <p className="module-label">IT-Bestand</p>
           <h1>Hardware</h1>
-          <p className="page-sub">
-            Alle Geräte mit Inventurnummer, Seriennummer und Verlauf. Ausgemusterte Geräte bleiben
-            mit ihrem Verlauf erhalten.
-          </p>
+          <p className="page-sub">Welches Gerät ist bei wem, und was ist noch frei?</p>
         </div>
         {canEdit && master && (
           <button
@@ -633,21 +777,41 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
       )}
       <Feedback message={message} onClose={() => setMessage(null)} />
 
+      {last && (
+        <TodoGroups
+          total={last.todo.total}
+          noun={["Gerät", "Geräte"]}
+          groups={todoGroups}
+          reason={reason}
+          onReason={(next) => {
+            // Der Grund gilt für den ganzen Bestand; andere Filter würden Treffer verstecken
+            setQuery("");
+            setState("aktiv");
+            setKindId(null);
+            setWarranty("");
+            setReason(next);
+          }}
+          listId="hardware-liste"
+          hint="Trifft auf ein Gerät mehreres zu, zählt es in jeder Zeile mit."
+        />
+      )}
       <section className="panel" aria-labelledby="hardware-liste">
-        <div className="panel-head">
-          <h2 id="hardware-liste">Geräte</h2>
-        </div>
-        <FilterBar<ListState>
+        <h2 id="hardware-liste" className="visually-hidden">
+          Alle Geräte
+        </h2>
+        <FilterBar<HardwareFilter>
           plain
           search={{
             label: "Suchen",
             value: query,
-            placeholder: "Bezeichnung, Seriennummer, Inventurnummer …",
+            placeholder: "Gerät, Person, Raum, Nummer …",
             onChange: setQuery,
             hits: (shown ?? []).map((device) => ({
               key: device.id,
               title: device.name,
-              extra: [device.kind, device.place].filter(Boolean).join(" · "),
+              extra: [device.kind, device.people[0]?.name, device.where]
+                .filter(Boolean)
+                .join(" · "),
               meta: device.inventory_no ?? device.serial ?? undefined,
               href: hardwarePath(device.id),
             })),
@@ -657,7 +821,11 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             label: "Status",
             value: state,
             onChange: setState,
-            options: STATES.map((entry) => ({ value: entry.id, label: entry.label })),
+            options: STATES.map((entry) => ({
+              value: entry.id,
+              label: entry.label,
+              count: last?.counts[entry.id],
+            })),
           }}
           moreActive={(kindId === null ? 0 : 1) + (warranty === "" ? 0 : 1)}
           onReset={resetFilters}
@@ -706,13 +874,14 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
           {shown && shown.length === 0 && (
             <EmptyList
               noun="Geräte"
-              emptyText={state === "aktiv" ? "Noch keine Geräte im Bestand." : undefined}
+              emptyText={state === "aktiv" && !reason ? "Noch keine Geräte im Bestand." : undefined}
               onReset={resetFilters}
             />
           )}
         </div>
+        <ReasonNote groups={todoGroups} reason={reason} onClear={() => setReason("")} />
         {shown && shown.length > 0 && (
-          <div className="list-head">
+          <div className="list-head asset-list-head">
             <p className="small" role="status">
               {shown.length < paged.total ? `${shown.length} von ${paged.total}` : paged.total}{" "}
               {paged.total === 1 ? "Gerät" : "Geräte"}
@@ -728,13 +897,16 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
                 </button>
               )}
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => void exportRows(null)}
-              >
-                Excel-Export
-              </button>
+              <MenuButton
+                label="Weitere Aktionen zur Liste"
+                actions={[
+                  {
+                    label: "Excel-Export",
+                    icon: "herunterladen",
+                    run: () => void exportRows(null),
+                  },
+                ]}
+              />
             </span>
           </div>
         )}
@@ -745,7 +917,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             aria-label="Liste der Geräte"
             tabIndex={0}
           >
-            <table ref={columnsRef} className="table-cards table-adapt" role="table">
+            <table ref={columnsRef} className="table-cards" role="table">
               <caption className="visually-hidden">Geräte im IT-Bestand</caption>
               <thead role="rowgroup">
                 <tr role="row">
@@ -763,25 +935,16 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   <SortHeader state={sortGroup} sortKey="geraet">
                     Gerät
                   </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="art" className="col-wide">
-                    Art
-                  </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="modell">
-                    Hersteller und Modell
-                  </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="seriennummer">
-                    Seriennummer
-                  </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="inventurnummer">
-                    Inventurnummer
+                  <SortHeader state={sortGroup} sortKey="bei">
+                    Bei wem
                   </SortHeader>
                   <SortHeader state={sortGroup} sortKey="standort">
                     Standort
                   </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="herkunft" className="col-wide">
-                    Herkunft
+                  <SortHeader state={sortGroup} sortKey="inventurnummer">
+                    Nummern
                   </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="garantie" className="col-wide">
+                  <SortHeader state={sortGroup} sortKey="garantie">
                     Garantie bis
                   </SortHeader>
                 </tr>
@@ -792,7 +955,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   <tbody role="rowgroup" key={run.key || "ohne"}>
                     {groupKey && (
                       <GroupHead
-                        colSpan={canEdit ? 9 : 8}
+                        colSpan={canEdit ? 6 : 5}
                         title={groupName(run.key)}
                         meta={noun(groupCounts.get(run.key) ?? run.rows.length)}
                         open={open}
@@ -801,70 +964,18 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                     )}
                     {open &&
                       run.rows.map((device) => (
-                        <tr
+                        <DeviceRow
                           key={device.id}
-                          role="row"
-                          {...rowLink({ href: hardwarePath(device.id) })}
-                        >
-                          {canEdit && (
-                            <td role="cell" className="col-pick">
-                              <input
-                                type="checkbox"
-                                className="check"
-                                aria-label={`${device.name} auswählen`}
-                                checked={selection.has(device.id)}
-                                onChange={(event) =>
-                                  selection.toggle(device.id, event.target.checked)
+                          device={device}
+                          pick={
+                            canEdit
+                              ? {
+                                  checked: selection.has(device.id),
+                                  toggle: (checked) => selection.toggle(device.id, checked),
                                 }
-                              />
-                            </td>
-                          )}
-                          <th scope="row" role="rowheader">
-                            <Link to={hardwarePath(device.id)}>{device.name}</Link>
-                            {device.hostname && (
-                              <span className="small tenant-part mono">{device.hostname}</span>
-                            )}
-                            {device.status === "ausgemustert" && (
-                              <span className="pill pill-neutral">ausgemustert</span>
-                            )}
-                            {/* Bei mittlerer Breite rücken Art, Herkunft und Garantie hierher */}
-                            <span className="when-narrow small cell-sub">
-                              {device.kind} · {SOURCE_LABELS[device.source] ?? device.source}
-                              {device.warranty_end &&
-                                ` · Garantie bis ${formatDay(device.warranty_end)}`}{" "}
-                              <WarrantyPill
-                                end={device.warranty_end}
-                                status={device.warranty_status}
-                              />
-                            </span>
-                          </th>
-                          <td role="cell" data-label="Art" className="col-wide">
-                            {device.kind}
-                          </td>
-                          <td role="cell" data-label="Hersteller und Modell">
-                            {modelLabel(device)}
-                          </td>
-                          <td role="cell" data-label="Seriennummer" className="mono">
-                            {device.serial || "–"}
-                          </td>
-                          <td role="cell" data-label="Inventurnummer" className="mono">
-                            {device.inventory_no ?? "–"}
-                          </td>
-                          <td role="cell" data-label="Standort">
-                            {device.place ?? "–"}
-                          </td>
-                          <td role="cell" data-label="Herkunft" className="col-wide">
-                            {SOURCE_LABELS[device.source] ?? device.source}
-                          </td>
-                          <td role="cell" data-label="Garantie bis" className="col-wide">
-                            {device.warranty_end ? formatDay(device.warranty_end) : null}
-                            <WarrantyPill
-                              end={device.warranty_end}
-                              status={device.warranty_status}
-                            />
-                            {!device.warranty_end && !device.warranty_status && "–"}
-                          </td>
-                        </tr>
+                              : null
+                          }
+                        />
                       ))}
                   </tbody>
                 );

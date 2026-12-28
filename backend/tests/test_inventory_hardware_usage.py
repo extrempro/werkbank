@@ -196,7 +196,7 @@ def test_set_holder_respects_loan_issue_and_retired(db: Session) -> None:
     lend(db, lent, "VL-4", 5)
     issue = InventoryIssue(
         number="AG-1", person_oid=OID, person_name="Ina Beispiel", position_id=target,
-        reason="Eintritt",
+        reason="Eintritt", confirm_method="unterschrift",
         state="vorbereitung",
     )  # fmt: skip
     db.add(issue)

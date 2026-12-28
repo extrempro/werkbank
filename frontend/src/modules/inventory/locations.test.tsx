@@ -655,6 +655,12 @@ describe("Gerät: Standort", () => {
       status: "aktiv",
       place: "Büro 0.12 · Haus Nord, Erdgeschoss",
       holder: null,
+      use: "frei",
+      people: [],
+      where: "Büro 0.12 · Haus Nord, Erdgeschoss",
+      lent: null,
+      todo: [],
+      holder_positions: [],
       holder_ref: null,
       position_id: null,
       workplace_id: null,
@@ -689,7 +695,7 @@ describe("Gerät: Standort", () => {
         floors: [{ floor_id: 4, rooms: [device.location], workplace_ids: [2] }],
       },
     });
-    render(<HardwareDetailPage hardwareId={7} tab="standort" roles={["Bestand.Reader"]} />);
+    render(<HardwareDetailPage hardwareId={7} tab="uebersicht" roles={["Bestand.Reader"]} />);
     expect(await screen.findByText("Raum Büro 0.12")).toBeTruthy();
     expect(await screen.findByText("AP-002", { selector: ".plan-spot-label" })).toBeTruthy();
     const spot = screen.getByRole("button", { name: /^AP-002 · Raum Büro 0\.12 · einzeln/ });
@@ -703,9 +709,7 @@ describe("Gerät: Standort", () => {
     expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
     fireEvent.click(spot);
     expect(vi.mocked(navigate)).toHaveBeenCalledWith("/bestand/arbeitsplaetze/2");
-    expect(
-      screen.getByRole("link", { name: /Raum Büro 0\.12 · Erdgeschoss · Bauteil A/ }),
-    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Büro 0.12 · Haus Nord, Erdgeschoss" })).toBeTruthy();
     const selected = await screen.findByRole("button", { name: "Büro 0.12", pressed: true });
     expect(selected).toBeTruthy();
   });

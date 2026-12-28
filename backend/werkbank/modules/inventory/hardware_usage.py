@@ -39,6 +39,13 @@ class PersonRef(BaseModel):
     oid: str | None = None
 
 
+class PositionRef(BaseModel):
+    id: int
+    number: str
+    name: str
+    person: PersonRef | None
+
+
 class LoanBrief(BaseModel):
     id: int
     person: PersonRef
@@ -122,6 +129,24 @@ def _seats(db: Session) -> _Seats:
         if room is not None:
             room_of_position.setdefault(position_id, room)
     return _Seats(people, positions, rooms, room_of_position)
+
+
+def holder_positions(db: Session, row: InventoryHardware) -> list[PositionRef]:
+    """Stelle des Geräts bzw. alle Stellen an seinem Arbeitsplatz."""
+    query = select(InventoryPosition).order_by(InventoryPosition.number)
+    if row.position_id is not None:
+        query = query.where(InventoryPosition.id == row.position_id)
+    elif row.workplace_id is not None:
+        query = query.join(
+            InventoryWorkplacePosition,
+            InventoryWorkplacePosition.position_id == InventoryPosition.id,
+        ).where(InventoryWorkplacePosition.workplace_id == row.workplace_id)
+    else:
+        return []
+    return [
+        PositionRef(id=entry.id, number=entry.number, name=entry.name, person=_person(entry))
+        for entry in db.scalars(query)
+    ]
 
 
 def _loans(db: Session, today: date) -> dict[int, LoanBrief]:

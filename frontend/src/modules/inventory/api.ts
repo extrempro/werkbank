@@ -33,6 +33,26 @@ export const SOURCE_LABELS: Record<string, string> = {
   ninja: "aus NinjaOne",
 };
 
+/** Stand eines Geräts, vom Server bestimmt; „frei“ heißt wirklich zu vergeben */
+export type DeviceUse =
+  "zugeordnet" | "frei" | "verliehen" | "reserviert" | "rack" | "ungeklaert" | "ausgemustert";
+
+export type DeviceReason = "ueberfaellig" | "weg" | "rueckgabe";
+
+/** Person mit Objekt-ID; ohne Konto in Entra nur der Name */
+export interface PersonRef {
+  name: string;
+  oid: string | null;
+}
+
+/** Offener Punkt an einem Gerät, mit dem Verleih oder Vorgang, in dem man ihn klärt */
+export interface DeviceTodo {
+  reason: DeviceReason;
+  since: string;
+  loan_id: number | null;
+  case_id: number | null;
+}
+
 export interface HardwareSummary {
   id: number;
   name: string;
@@ -55,6 +75,13 @@ export interface HardwareSummary {
   /** Garantie laut Lenovo: spätestes Ende (JJJJ-MM-TT) und Stand des Abrufs */
   warranty_end?: string | null;
   warranty_status?: WarrantyStatus | null;
+  use: DeviceUse;
+  /** Wer das Gerät nutzt: über Stelle oder Arbeitsplatz, bei der Nachfolge diese */
+  people: PersonRef[];
+  /** Wie `place`, aber auch über Arbeitsplatz oder Stelle */
+  where: string | null;
+  lent: { id: number; person: PersonRef; due_on: string; overdue: boolean } | null;
+  todo: DeviceTodo[];
 }
 
 export type WarrantyStatus = "ok" | "nicht_gefunden" | "mehrdeutig" | "fehler";
@@ -122,6 +149,14 @@ export interface HolderRef {
   label: string;
 }
 
+/** Stelle, bei der ein Gerät ist (auch über den Arbeitsplatz), mit ihrer Person */
+export interface HolderPosition {
+  id: number;
+  number: string;
+  name: string;
+  person: PersonRef | null;
+}
+
 export interface Hardware extends HardwareSummary {
   location: DeviceLocation | null;
   /** Kenndaten aus NinjaOne; null bei Geräten ohne Eintrag in NinjaOne */
@@ -139,6 +174,7 @@ export interface Hardware extends HardwareSummary {
   /** Anschaffungsdatum JJJJ-MM-TT */
   purchased_on: string | null;
   holder_ref: HolderRef | null;
+  holder_positions: HolderPosition[];
   position_id: number | null;
   workplace_id: number | null;
   model_id: number | null;
@@ -246,11 +282,10 @@ export interface MasterData {
 }
 
 /** Die Reiter eines Geräts; der erste hat keinen eigenen Pfadteil. */
-export type HardwareTab = "uebersicht" | "standort" | "technik" | "verlauf";
+export type HardwareTab = "uebersicht" | "technik" | "verlauf";
 
 export const HARDWARE_TABS: { id: HardwareTab; label: string }[] = [
-  { id: "uebersicht", label: "Übersicht" },
-  { id: "standort", label: "Standort" },
+  { id: "uebersicht", label: "Überblick" },
   { id: "technik", label: "Technik" },
   { id: "verlauf", label: "Verlauf" },
 ];
@@ -267,10 +302,25 @@ export function parseHardwarePath(path: string): { id: number; tab: HardwareTab 
   if (!match) {
     return null;
   }
-  return { id: Number(match[1]), tab: (match[2] as HardwareTab | undefined) ?? "uebersicht" };
+  // „standort“ war bis 0.402 ein eigener Reiter und steht jetzt im Überblick
+  const tab = HARDWARE_TABS.find((entry) => entry.id === match[2])?.id ?? "uebersicht";
+  return { id: Number(match[1]), tab };
 }
 
 export type ListState = HardwareStatus | "alle";
+
+/** Status-Chips der Hardware-Liste */
+export type HardwareFilter = ListState | "zugeordnet" | "frei" | "verliehen";
+
+/** Gleiche offene Punkte, über den ganzen Bestand gezählt */
+export interface HardwareTodoGroup {
+  reason: DeviceReason;
+  count: number;
+  /** seit wann der älteste offen ist */
+  since: string;
+  /** Gerät, wenn es nur eines ist */
+  hardware_id: number | null;
+}
 
 export interface HardwareList {
   items: HardwareSummary[];
@@ -282,22 +332,26 @@ export interface HardwareList {
   ids: number[];
   /** Gruppen der ganzen Trefferliste (nur beim Gruppieren) */
   groups?: GroupCount[];
+  /** Geräte je Status-Chip, über den ganzen Bestand */
+  counts: Record<HardwareFilter, number>;
+  todo: { total: number; groups: HardwareTodoGroup[] };
 }
 
 export function fetchHardwareList(
-  state: ListState,
+  state: HardwareFilter,
   query = "",
   kindId: number | null = null,
   offset = 0,
   limit = PAGE_SIZE,
   view?: ListView,
   warranty: WarrantyFilter = "",
+  reason = "",
 ): Promise<HardwareList> {
   const params = pageQuery(state, query, offset, limit, view);
   return getJson(
     `${BASE}/hardware?${params}${kindId === null ? "" : `&kind=${kindId}`}${
       warranty ? `&warranty=${warranty}` : ""
-    }`,
+    }${reason ? `&reason=${encodeURIComponent(reason)}` : ""}`,
   );
 }
 
@@ -327,12 +381,13 @@ export function exportHardware(
   filter:
     | { ids: number[] }
     | {
-        state: ListState;
+        state: HardwareFilter;
         q: string;
         kind: number | null;
         sort?: string;
         group?: string;
         warranty?: WarrantyFilter;
+        reason?: string;
       },
 ): Promise<void> {
   return downloadFile(`${BASE}/hardware/export`, filter, "hardware.xlsx");
@@ -350,6 +405,30 @@ export function createHardware(
 
 export function updateHardware(id: number, body: HardwareInput): Promise<Hardware> {
   return putJson(`${BASE}/hardware/${id}`, body, { quiet: true });
+}
+
+/** Ziel einer Zuordnung; beides leer = niemandem */
+export interface HolderTarget {
+  position_id: number | null;
+  workplace_id: number | null;
+  /** Eigener Raum danach; leer = der Ort kommt über Stelle oder Arbeitsplatz */
+  room_id: number | null;
+}
+
+/** Nur die Zuordnung ändern. Hat sie sich seit dem Laden geändert, lehnt der Server ab. */
+export function setHolder(
+  device: Pick<Hardware, "id" | "position_id" | "workplace_id">,
+  target: HolderTarget,
+): Promise<Hardware> {
+  return putJson(
+    `${BASE}/hardware/${device.id}/holder`,
+    {
+      ...target,
+      before_position_id: device.position_id,
+      before_workplace_id: device.workplace_id,
+    },
+    { quiet: true },
+  );
 }
 
 export function setInventoryNo(id: number, inventoryNo: string | null): Promise<Hardware> {

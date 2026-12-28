@@ -7,11 +7,21 @@ import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { FormDialog } from "../../components/FormDialog";
 import { useDirty } from "../../components/useDirty";
-import { setLeaveGuard } from "../../router";
+import { navigate, setLeaveGuard } from "../../router";
+import { CopyButton } from "../../components/CopyButton";
+import { DayHistory } from "../../components/DayHistory";
+import { Icon } from "../../components/Icon";
+import { MenuButton, type MenuAction } from "../../components/MenuButton";
+import { ShowMore, useShowMore } from "../../components/ShowMore";
+import { TodoPanel, type TodoItem } from "../../components/TodoPanel";
+import { DEVICE_REASONS, Few, KindSign, UsePill } from "./devices";
+import { HolderDialog } from "./HolderDialog";
+import { listPath } from "./paged";
 import { Link } from "../../components/Link";
 import { INVENTORY_HARDWARE_PATH, RACK_ROLES } from "../../navigation";
 import { devicePath, fetchRackOfHardware } from "../racks/api";
 import {
+  casePath,
   fetchHardware,
   fetchMasterData,
   formatDate,
@@ -49,11 +59,12 @@ import {
   retireProblems,
   type RetireDraft,
 } from "./RetireFields";
-import { LocationPanel, PlaceLine } from "./PlaceInfo";
-import { WarrantyPanel } from "./Warranty";
-import { Feedback } from "../../components/Feedback";
+import { LocationPanel } from "./PlaceInfo";
+import { WarrantyPanel, WarrantyPill, warrantyState } from "./Warranty";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 
-type Mode = "ansicht" | "bearbeiten" | "inventur" | "ausmustern";
+/** Offenes Fenster, leer = keins */
+type Mode = "" | "zuordnen" | "bearbeiten" | "inventur" | "ausmustern";
 
 function ErrorBox({ text }: { text: string | null }) {
   return text ? (
@@ -155,10 +166,16 @@ function InventoryNoForm({
 
   const save = () => {
     setBusy(true);
-    return setInventoryNo(device.id, next || null).then(onDone, (problem: unknown) => {
-      setError(errorText(problem, "Die Inventurnummer konnte nicht gespeichert werden."));
-      setBusy(false);
-    });
+    return setInventoryNo(device.id, next || null).then(
+      (saved) => {
+        setLeaveGuard(null);
+        onDone(saved);
+      },
+      (problem: unknown) => {
+        setError(errorText(problem, "Die Inventurnummer konnte nicht gespeichert werden."));
+        setBusy(false);
+      },
+    );
   };
 
   const onSubmit = (event: FormEvent) => {
@@ -188,7 +205,21 @@ function InventoryNoForm({
   }
 
   return (
-    <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
+    <FormDialog
+      title="Inventurnummer ändern"
+      sub={device.name}
+      narrow
+      dirty={next !== (device.inventory_no ?? "")}
+      busy={busy}
+      error={error}
+      onClose={() => onDone(null)}
+      onSubmit={onSubmit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          {next ? "Inventurnummer übernehmen" : "Inventurnummer entfernen"}
+        </button>
+      }
+    >
       <Field label="Inventurnummer" hint="Leer lassen, um die Inventurnummer zu entfernen.">
         {(control) => (
           <input
@@ -203,17 +234,8 @@ function InventoryNoForm({
           />
         )}
       </Field>
-      <ErrorBox text={error} />
-      <div className="form-actions">
-        <button type="submit" className="button button-primary" disabled={busy}>
-          {next ? "Inventurnummer übernehmen" : "Inventurnummer entfernen"}
-        </button>
-        <button type="button" className="button button-secondary" onClick={() => onDone(null)}>
-          Abbrechen
-        </button>
-      </div>
       {dialog}
-    </form>
+    </FormDialog>
   );
 }
 
@@ -231,6 +253,7 @@ function RetireForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
+  const dirty = useDirty(draft);
   const problems = tried ? retireProblems(draft, device.has_storage) : [];
 
   const onSubmit = (event: FormEvent) => {
@@ -243,15 +266,34 @@ function RetireForm({
     setError(null);
     ask({ ...retireConfirm(device.name), action: "Ausmustern" }, () => {
       setBusy(true);
-      return retireHardware(device.id, body).then(onDone, (problem: unknown) => {
-        setError(errorText(problem, "Das Gerät konnte nicht ausgemustert werden."));
-        setBusy(false);
-      });
+      return retireHardware(device.id, body).then(
+        (saved) => {
+          setLeaveGuard(null);
+          onDone(saved);
+        },
+        (problem: unknown) => {
+          setError(errorText(problem, "Das Gerät konnte nicht ausgemustert werden."));
+          setBusy(false);
+        },
+      );
     });
   };
 
   return (
-    <form className="detail-body settings-form" onSubmit={onSubmit} noValidate>
+    <FormDialog
+      title={`${device.name} ausmustern`}
+      sub="Das Gerät bleibt mit seinem Verlauf unter „Ausgemustert“."
+      dirty={dirty}
+      busy={busy}
+      error={error}
+      onClose={() => onDone(null)}
+      onSubmit={onSubmit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          Gerät ausmustern
+        </button>
+      }
+    >
       <RequiredNote />
       <ErrorSummary problems={problems} />
       <RetireFields
@@ -262,276 +304,402 @@ function RetireForm({
         problems={problems}
         disabled={busy}
       />
-      <ErrorBox text={error} />
-      <div className="form-actions">
-        <button type="submit" className="button button-primary" disabled={busy}>
-          Gerät ausmustern
-        </button>
-        <button type="button" className="button button-secondary" onClick={() => onDone(null)}>
-          Abbrechen
-        </button>
-      </div>
       {dialog}
-    </form>
+    </FormDialog>
   );
 }
 
-function Overview({
+/** Gerät › Arbeitsplatz › Stelle › Person: so hängt es zusammen */
+function HolderChain({ device }: { device: Hardware }) {
+  const { loan, holder_ref: holder, holder_positions: positions } = device;
+  const people = device.owner
+    ? [{ name: device.owner, oid: device.owner_oid ?? null }]
+    : device.people;
+  if (!holder && !loan) {
+    return (
+      <p className="empty">
+        {device.where
+          ? `Niemandem zugeordnet, steht in ${device.where}.`
+          : "Weder einem Raum noch jemandem zugeordnet."}
+      </p>
+    );
+  }
+  return (
+    <ol className="asset-chain">
+      {holder?.kind === "arbeitsplatz" && (
+        <li>
+          <Icon name="arbeitsplatz" />
+          <div>
+            <span className="asset-chain-name">Arbeitsplatz</span>
+            <Link to={workplacePath(holder.id)}>{holder.label}</Link>
+          </div>
+        </li>
+      )}
+      {positions.length > 0 && (
+        <li>
+          <Icon name="stellen" />
+          <div>
+            <span className="asset-chain-name">{positions.length > 1 ? "Stellen" : "Stelle"}</span>
+            <Few
+              items={positions.map((position) => (
+                <Link key={position.id} to={positionPath(position.id)}>
+                  {position.number} {position.name}
+                </Link>
+              ))}
+            />
+          </div>
+        </li>
+      )}
+      {loan ? (
+        <li>
+          <Icon name="verleih" />
+          <div>
+            <span className="asset-chain-name">
+              Verliehen bis {formatDay(loan.due_on)} ·{" "}
+              <Link to={loanPath(loan.id)}>Verleih {loan.number}</Link>
+            </span>
+            <PersonName oid={loan.person_oid} name={loan.person_name} />
+          </div>
+        </li>
+      ) : (
+        <li>
+          <Icon name="benutzer" />
+          <div>
+            <span className="asset-chain-name">
+              {device.owner ? "Ausgegeben an" : people.length > 1 ? "Personen" : "Person"}
+            </span>
+            {people.length > 0 ? (
+              <Few
+                items={people.map((person) => (
+                  <PersonName key={person.oid ?? person.name} oid={person.oid} name={person.name} />
+                ))}
+              />
+            ) : (
+              "unbesetzt"
+            )}
+          </div>
+        </li>
+      )}
+    </ol>
+  );
+}
+
+/** Ausgemustert: wann, warum und wohin, mit dem Weg zurück */
+function RetiredPanel({
   device,
-  master,
   canEdit,
   onChange,
 }: {
   device: Hardware;
-  master: MasterData | null;
   canEdit: boolean;
-  onChange: (next: Hardware) => void;
+  onChange: (next: Hardware, text: string) => void;
 }) {
-  const [mode, setMode] = useState<Mode>("ansicht");
-  // Beim Bearbeiten im Fenster bleiben die Angaben dahinter stehen
-  const reading = mode === "ansicht" || mode === "bearbeiten";
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const retired = device.status === "ausgemustert";
-
-  const done = (next: Hardware | null) => {
-    if (next) {
-      onChange(next);
-    }
-    setMode("ansicht");
-  };
-
+  const retire = device.retire;
+  if (!retire) {
+    return null;
+  }
   const reactivate = () => {
     setBusy(true);
     setError(null);
     reactivateHardware(device.id)
-      .then(onChange, (problem: unknown) =>
-        setError(errorText(problem, "Das Gerät konnte nicht wieder in Betrieb genommen werden.")),
+      .then(
+        (next) => onChange(next, "Das Gerät ist wieder im Bestand."),
+        (problem: unknown) =>
+          setError(errorText(problem, "Das Gerät konnte nicht wieder in Betrieb genommen werden.")),
       )
       .finally(() => setBusy(false));
   };
-
-  const titles: Record<Mode, string> = {
-    ansicht: "Übersicht",
-    bearbeiten: "Gerät bearbeiten",
-    inventur: "Inventurnummer",
-    ausmustern: "Gerät ausmustern",
-  };
-
   return (
-    <>
-      {device.loan && (
-        <p className="hint-box">
-          Verliehen an <PersonName oid={device.loan.person_oid} name={device.loan.person_name} />{" "}
-          bis {formatDay(device.loan.due_on)} ·{" "}
-          <Link to={loanPath(device.loan.id)}>Verleih {device.loan.number} öffnen</Link>
-        </p>
-      )}
-      {retired && device.retire && (
-        <section className="panel" aria-labelledby="ausgemustert-titel">
-          <div className="panel-head">
-            <h2 id="ausgemustert-titel">Ausgemustert</h2>
-            {canEdit && (
-              <button
-                type="button"
-                className="button button-secondary"
-                disabled={busy}
-                onClick={reactivate}
-              >
-                Wieder in Betrieb nehmen
-              </button>
-            )}
-          </div>
-          <dl className="facts">
-            <div>
-              <dt>Datum</dt>
-              <dd>{formatDay(device.retire.retired_on)}</dd>
-            </div>
-            <div>
-              <dt>Grund</dt>
-              <dd>{device.retire.reason}</dd>
-            </div>
-            <div>
-              <dt>Verbleib</dt>
-              <dd>
-                {device.retire.whereabouts ? WHEREABOUTS_LABELS[device.retire.whereabouts] : "–"}
-              </dd>
-            </div>
-            {device.retire.wiped !== null && (
-              <div>
-                <dt>
-                  Datenträger <InfoTip term="bestand.datentraeger" />
-                </dt>
-                <dd>{device.retire.wiped ? "gelöscht oder vernichtet" : "nicht bestätigt"}</dd>
-              </div>
-            )}
-            {device.retire.note && (
-              <div>
-                <dt>Notiz</dt>
-                <dd>{device.retire.note}</dd>
-              </div>
-            )}
-          </dl>
-          <ErrorBox text={error} />
-        </section>
-      )}
-
-      <section className="panel" aria-labelledby="geraet-daten">
-        <div className="panel-head">
-          <h2 id="geraet-daten">{titles[mode]}</h2>
-          {canEdit && reading && master && (
-            <div className="project-actions">
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => setMode("bearbeiten")}
-              >
-                Bearbeiten
-              </button>
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => setMode("inventur")}
-              >
-                Inventurnummer
-              </button>
-              {!retired && (
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => setMode("ausmustern")}
-                >
-                  Ausmustern
-                </button>
-              )}
-            </div>
-          )}
+    <section className="panel" aria-labelledby="ausgemustert-titel">
+      <div className="panel-head">
+        <h2 id="ausgemustert-titel">Ausgemustert</h2>
+        {canEdit && (
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={busy}
+            onClick={reactivate}
+          >
+            Wieder in Betrieb nehmen
+          </button>
+        )}
+      </div>
+      <dl className="facts">
+        <div>
+          <dt>Datum</dt>
+          <dd>{formatDay(retire.retired_on)}</dd>
         </div>
-        {reading && (
-          <dl className="facts">
-            <div>
-              <dt>Art</dt>
-              <dd>{device.kind}</dd>
-            </div>
-            <div>
-              <dt>Hersteller und Modell</dt>
-              <dd>{modelLabel(device)}</dd>
-            </div>
-            <div>
-              <dt>Seriennummer</dt>
-              <dd className="mono">{device.serial || "–"}</dd>
-            </div>
-            <div>
-              <dt>
-                Inventurnummer <InfoTip term="bestand.inventurnummer" />
-              </dt>
-              <dd className="mono">{device.inventory_no ?? "keine"}</dd>
-            </div>
-            <div>
-              <dt>Standort</dt>
-              <dd>
-                {device.location ? (
-                  <Link to={locationPath(device.location.floor_id, device.location.room_id)}>
-                    {device.place}
-                  </Link>
-                ) : (
-                  "–"
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Zugeordnet zu</dt>
-              <dd>
-                {device.holder_ref ? (
-                  <Link
-                    to={
-                      device.holder_ref.kind === "stelle"
-                        ? positionPath(device.holder_ref.id)
-                        : workplacePath(device.holder_ref.id)
-                    }
-                  >
-                    {device.holder_ref.kind === "stelle" ? "Stelle " : "Arbeitsplatz "}
-                    {device.holder_ref.label}
-                  </Link>
-                ) : (
-                  "–"
-                )}
-                {device.owner && (
-                  <span className="fg-sub">
-                    ausgegeben an <PersonName oid={device.owner_oid} name={device.owner} />
-                  </span>
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Hostname</dt>
-              <dd className="mono">{device.hostname || "–"}</dd>
-            </div>
-            <div>
-              <dt>
-                Herkunft <InfoTip term="bestand.herkunft" />
-              </dt>
-              <dd>{SOURCE_LABELS[device.source] ?? device.source}</dd>
-            </div>
-            <div>
-              <dt>Angeschafft am</dt>
-              <dd>{device.purchased_on ? formatDay(device.purchased_on) : "unbekannt"}</dd>
-            </div>
-            <div>
-              <dt>Erfasst am</dt>
-              <dd>{formatDate(device.created_at)}</dd>
-            </div>
-            {device.note && (
-              <div>
-                <dt>Notiz</dt>
-                <dd>{device.note}</dd>
-              </div>
-            )}
-          </dl>
+        <div>
+          <dt>Grund</dt>
+          <dd>{retire.reason}</dd>
+        </div>
+        <div>
+          <dt>Verbleib</dt>
+          <dd>{retire.whereabouts ? WHEREABOUTS_LABELS[retire.whereabouts] : "–"}</dd>
+        </div>
+        {retire.wiped !== null && (
+          <div>
+            <dt>
+              Datenträger <InfoTip term="bestand.datentraeger" />
+            </dt>
+            <dd>{retire.wiped ? "gelöscht oder vernichtet" : "nicht bestätigt"}</dd>
+          </div>
         )}
-        {mode === "bearbeiten" && master && (
-          <EditForm device={device} master={master} onDone={done} />
+        {retire.note && (
+          <div>
+            <dt>Notiz</dt>
+            <dd>{retire.note}</dd>
+          </div>
         )}
-        {mode === "inventur" && <InventoryNoForm device={device} onDone={done} />}
-        {mode === "ausmustern" && master && (
-          <RetireForm device={device} master={master} onDone={done} />
-        )}
-      </section>
-    </>
+      </dl>
+      <ErrorBox text={error} />
+    </section>
   );
 }
 
-function History({ device }: { device: Hardware }) {
+/** Angeschlossene Geräte laut NinjaOne: der Rechner bzw. seine Monitore */
+function LinkedPanel({ device }: { device: Hardware }) {
+  const linked = device.connected_to ? [device.connected_to] : device.monitors;
+  const paging = useShowMore(10, "");
+  if (linked.length === 0) {
+    return null;
+  }
   return (
-    <section className="panel" aria-labelledby="geraet-verlauf">
+    <section className="panel" aria-labelledby="geraet-angeschlossen">
       <div className="panel-head">
-        <h2 id="geraet-verlauf">Verlauf</h2>
+        <h2 id="geraet-angeschlossen">
+          {device.connected_to ? "Angeschlossen an" : `Angeschlossene Monitore (${linked.length})`}
+        </h2>
+        <span className="small">laut NinjaOne</span>
       </div>
-      <div className="detail-body">
-        {device.events.length === 0 ? (
-          <p className="empty">Noch keine Einträge.</p>
-        ) : (
-          <ol className="timeline">
-            {device.events.map((event, index) => (
-              <li key={`${event.occurred_at}-${index}`}>
-                <div className="timeline-head">
-                  <strong>{formatDate(event.occurred_at)}</strong>
-                  <span className="small">
-                    {event.who_oid ? (
-                      <PersonName oid={event.who_oid} name={event.who} />
-                    ) : (
-                      event.who
-                    )}
-                  </span>
-                </div>
-                <span>{event.text}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+      <ul className="asset-rows">
+        {linked.slice(0, paging.limit).map((entry) => (
+          <li key={entry.id}>
+            <KindSign kind={device.connected_to ? "Rechner" : "Monitor"} />
+            <Link to={hardwarePath(entry.id)}>
+              {(device.connected_to && entry.hostname) || entry.name}
+            </Link>
+            {entry.serial && <span className="small mono">SN {entry.serial}</span>}
+          </li>
+        ))}
+      </ul>
+      <ShowMore
+        shown={Math.min(paging.limit, linked.length)}
+        total={linked.length}
+        onMore={paging.more}
+        onAll={paging.all}
+      />
     </section>
   );
+}
+
+/** Garantie als Balken zwischen Kauf und Ende; Einzelheiten stehen unter „Technik“ */
+function WarrantyBrief({ device }: { device: Hardware }) {
+  const [now] = useState(() => Date.now());
+  const end = device.warranty?.ends_on;
+  const from = device.purchased_on ?? device.warranty?.purchased_on ?? device.warranty?.shipped_on;
+  if (!end) {
+    return null;
+  }
+  const spent = from
+    ? ((now - Date.parse(from)) / (Date.parse(end) - Date.parse(from))) * 100
+    : null;
+  return (
+    <section className="panel" aria-labelledby="geraet-garantie-kurz">
+      <div className="panel-head">
+        <h2 id="geraet-garantie-kurz">
+          Garantie <InfoTip term="bestand.garantie" />
+        </h2>
+        <div className="panel-head-actions">
+          <WarrantyPill end={end} status={device.warranty?.status} />
+          <span>
+            bis <strong>{formatDay(end)}</strong>
+          </span>
+        </div>
+      </div>
+      {from && spent !== null && Number.isFinite(spent) && (
+        <div className="detail-body warranty-bar" data-ton={warrantyState(end, "ok")?.tone}>
+          <span aria-hidden="true">
+            <span style={{ width: `${Math.min(100, Math.max(2, spent))}%` }} />
+          </span>
+          <p className="small">
+            {device.purchased_on ? "Angeschafft" : "Beginn laut Lenovo"} am {formatDay(from)}
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Angaben zum Gerät; die ausführlichen technischen Daten stehen unter „Technik“ */
+function DevicePanel({ device }: { device: Hardware }) {
+  const tech = device.ninja
+    ? ninjaFactRows(device.ninja.facts, { onDevice: true }).slice(0, 4)
+    : [];
+  return (
+    <section className="panel" aria-labelledby="geraet-daten">
+      <div className="panel-head">
+        <h2 id="geraet-daten">Gerät</h2>
+      </div>
+      <dl className="facts">
+        <div>
+          <dt>Art</dt>
+          <dd>{device.kind}</dd>
+        </div>
+        <div>
+          <dt>Hersteller und Modell</dt>
+          <dd>{modelLabel(device)}</dd>
+        </div>
+        {tech.map((row) => (
+          <div key={row.label}>
+            <dt>{row.label}</dt>
+            <dd className={row.mono ? "mono" : undefined}>{row.value}</dd>
+          </div>
+        ))}
+        <div>
+          <dt>Angeschafft am</dt>
+          <dd>{device.purchased_on ? formatDay(device.purchased_on) : "unbekannt"}</dd>
+        </div>
+        <div>
+          <dt>
+            Herkunft <InfoTip term="bestand.herkunft" />
+          </dt>
+          <dd>
+            {SOURCE_LABELS[device.source] ?? device.source}, erfasst am{" "}
+            {formatDate(device.created_at)}
+          </dd>
+        </div>
+        {device.note && (
+          <div>
+            <dt>Notiz</dt>
+            <dd>{device.note}</dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+}
+
+/** Reiter „Überblick“: bei wem, was dranhängt, Angaben, Garantie und Standort auf einer Seite */
+function Overview({
+  device,
+  canEdit,
+  onAssign,
+  onChange,
+}: {
+  device: Hardware;
+  canEdit: boolean;
+  onAssign: () => void;
+  onChange: (next: Hardware, text: string) => void;
+}) {
+  const retired = device.status === "ausgemustert";
+  // Bei Verleih und Reservierung lehnt der Server eine neue Zuordnung ab
+  const assignable = canEdit && !device.loan && device.use !== "reserviert";
+  return (
+    <div className="asset-columns">
+      <div>
+        {retired ? (
+          <RetiredPanel device={device} canEdit={canEdit} onChange={onChange} />
+        ) : (
+          <section className="panel" aria-labelledby="geraet-bei-wem">
+            <div className="panel-head">
+              <h2 id="geraet-bei-wem">Bei wem</h2>
+              {assignable && (
+                <button type="button" className="button button-primary" onClick={onAssign}>
+                  {device.holder_ref ? "Zuordnung ändern" : "Zuordnen"}
+                </button>
+              )}
+            </div>
+            <HolderChain device={device} />
+          </section>
+        )}
+        <LinkedPanel device={device} />
+        <DevicePanel device={device} />
+      </div>
+      <div>
+        <WarrantyBrief device={device} />
+        {!retired && (
+          <LocationPanel
+            key={`${device.location?.room_id}-${device.workplace_id}-${device.position_id}`}
+            id="standort-titel"
+            kind="geraet"
+            objectId={device.id}
+            emptyText="Diesem Gerät ist kein Raum zugeordnet, auch nicht über einen Arbeitsplatz oder eine Stelle."
+          />
+        )}
+        <DokuBacklinks kind="hardware" id={device.id} />
+      </div>
+    </div>
+  );
+}
+
+/** Das Wichtigste auf einen Blick, auf jedem Reiter */
+function DeviceFacts({ device }: { device: Hardware }) {
+  const numbers: [string, string, string][] = [
+    ["Seriennummer", device.serial, "Seriennummer kopieren"],
+    ["Hostname", device.hostname, "Hostname kopieren"],
+  ];
+  return (
+    <dl className="asset-facts">
+      <div>
+        <dt>Stand</dt>
+        <dd>
+          <UsePill use={device.use} />
+        </dd>
+      </div>
+      <div>
+        <dt>
+          Inventurnummer <InfoTip term="bestand.inventurnummer" />
+        </dt>
+        <dd className="mono">
+          {device.inventory_no ?? "keine"}
+          {device.inventory_no && (
+            <CopyButton value={device.inventory_no} label="Inventurnummer kopieren" />
+          )}
+        </dd>
+      </div>
+      {numbers
+        .filter(([, value]) => value)
+        .map(([name, value, label]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd className="mono">
+              {value}
+              <CopyButton value={value} label={label} />
+            </dd>
+          </div>
+        ))}
+      {device.where && (
+        <div>
+          <dt>Standort</dt>
+          <dd>
+            {device.location ? (
+              <Link to={locationPath(device.location.floor_id, device.location.room_id)}>
+                {device.where}
+              </Link>
+            ) : (
+              device.where
+            )}
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+function todoItems(device: Hardware): TodoItem[] {
+  return device.todo.map((entry) => {
+    const { loan_id: loan, case_id: found } = entry;
+    return {
+      key: `${entry.reason}-${loan ?? found}`,
+      what: DEVICE_REASONS[entry.reason].label,
+      text: DEVICE_REASONS[entry.reason].since(entry.since),
+      action: loan !== null ? "Verleih öffnen" : "Vorgang öffnen",
+      run: () => navigate(loan !== null ? loanPath(loan) : casePath(found ?? 0)),
+    };
+  });
 }
 
 /** Technische Daten des Modells aus Lenovo PSREF, mit Link und Abruf auf Zuruf. */
@@ -678,28 +846,6 @@ function TechTab({
         <span className="small">{source}</span>
       </div>
       <div className="detail-body">
-        {device.connected_to && (
-          <p>
-            Angeschlossen an{" "}
-            <Link to={hardwarePath(device.connected_to.id)}>
-              {device.connected_to.hostname || device.connected_to.name}
-            </Link>{" "}
-            <span className="small">· erkannt über das Custom Field in NinjaOne</span>
-          </p>
-        )}
-        {device.monitors.length > 0 && (
-          <div>
-            <h3 className="sub-head">Angeschlossene Monitore</h3>
-            <ul className="link-list">
-              {device.monitors.map((monitor) => (
-                <li key={monitor.id}>
-                  <Link to={hardwarePath(monitor.id)}>{monitor.name}</Link>
-                  {monitor.serial && <span className="small mono">{monitor.serial}</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
         {!ninja ? (
           <p className="empty">
             Für dieses Gerät gibt es keine technischen Daten: Es ist nicht mit NinjaOne verknüpft.
@@ -756,7 +902,7 @@ function RackLink({ hardwareId }: { hardwareId: number }) {
   );
 }
 
-/** IT-Bestand › Hardware › Gerät: Übersicht mit Aktionen und Verlauf. */
+/** IT-Bestand › Hardware › Gerät: Überblick mit Zuordnung, Technik und Verlauf. */
 export function HardwareDetailPage({
   hardwareId,
   tab,
@@ -770,6 +916,8 @@ export function HardwareDetailPage({
   const [device, setDevice] = useState<Hardware | null>(null);
   const [master, setMaster] = useState<MasterData | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("");
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -789,9 +937,21 @@ export function HardwareDetailPage({
     };
   }, [hardwareId, canEdit]);
 
+  const changed = (next: Hardware, text: string) => {
+    setDevice(next);
+    setMessage({ kind: "status", text });
+  };
+  // Ein Fenster schließt: ohne Stand abgebrochen, sonst mit Rückmeldung
+  const done = (text: string) => (next: Hardware | null) => {
+    setMode("");
+    if (next) {
+      changed(next, text);
+    }
+  };
+
   return (
     <div className="page page-wide">
-      <BackLink to={INVENTORY_HARDWARE_PATH}>Alle Geräte</BackLink>
+      <BackLink to={listPath(INVENTORY_HARDWARE_PATH)}>Alle Geräte</BackLink>
       {failed && (
         <p role="alert" className="hint-box hint-bad">
           {failed}
@@ -800,35 +960,21 @@ export function HardwareDetailPage({
       {!failed && !device && <p role="status">Wird geladen …</p>}
       {device && (
         <>
-          <header className="page-head project-head">
-            <div>
+          <header className="page-head asset-head">
+            <KindSign kind={device.kind} large />
+            <div className="asset-title">
               <p className="module-label">IT-Bestand · {device.kind}</p>
               <h1>{device.name}</h1>
-              <p className="page-sub">
-                {[modelLabel(device), device.serial && `SN ${device.serial}`]
-                  .filter((part) => part && part !== "–")
-                  .join(" · ") || "Ohne Modell und Seriennummer"}
-                {device.status === "ausgemustert" && (
-                  <>
-                    {" "}
-                    <span className="pill pill-neutral">ausgemustert</span>
-                  </>
-                )}
-              </p>
-              <PlaceLine
-                kind="geraet"
-                id={device.id}
-                reload={
-                  (device.location?.room_id ?? 0) * 100000 +
-                  (device.workplace_id ?? 0) * 100 +
-                  (device.position_id ?? 0)
-                }
-              />
+              <p className="page-sub">{device.model ? modelLabel(device) : "Ohne Modell"}</p>
               {RACK_ROLES.some((role) => roles.includes(role)) && (
                 <RackLink hardwareId={device.id} />
               )}
             </div>
+            {canEdit && master && <DeviceActions device={device} onMode={setMode} />}
           </header>
+          <Feedback message={message} onClose={() => setMessage(null)} />
+          <DeviceFacts device={device} />
+          <TodoPanel items={todoItems(device)} />
           <nav className="project-tabs" aria-label="Bereiche des Geräts">
             {HARDWARE_TABS.map((entry) => (
               <Link
@@ -842,18 +988,11 @@ export function HardwareDetailPage({
             ))}
           </nav>
           {tab === "uebersicht" && (
-            <>
-              <Overview device={device} master={master} canEdit={canEdit} onChange={setDevice} />
-              <DokuBacklinks kind="hardware" id={device.id} />
-            </>
-          )}
-          {tab === "standort" && (
-            <LocationPanel
-              key={`${device.location?.room_id}-${device.workplace_id}-${device.position_id}`}
-              id="standort-titel"
-              kind="geraet"
-              objectId={device.id}
-              emptyText="Diesem Gerät ist kein Raum zugeordnet, auch nicht über einen Arbeitsplatz oder eine Stelle."
+            <Overview
+              device={device}
+              canEdit={canEdit}
+              onAssign={() => setMode("zuordnen")}
+              onChange={changed}
             />
           )}
           {tab === "technik" && (
@@ -862,9 +1001,62 @@ export function HardwareDetailPage({
               <TechTab device={device} canEdit={canEdit} onChange={setDevice} />
             </>
           )}
-          {tab === "verlauf" && <History device={device} />}
+          {tab === "verlauf" && <DayHistory events={device.events} />}
+          {mode === "zuordnen" && (
+            <HolderDialog
+              device={device}
+              onClose={() => setMode("")}
+              onDone={done("Die Zuordnung ist geändert.")}
+            />
+          )}
+          {mode === "bearbeiten" && master && (
+            <EditForm
+              device={device}
+              master={master}
+              onDone={done("Die Änderungen sind gespeichert.")}
+            />
+          )}
+          {mode === "inventur" && (
+            <InventoryNoForm device={device} onDone={done("Die Inventurnummer ist geändert.")} />
+          )}
+          {mode === "ausmustern" && master && (
+            <RetireForm
+              device={device}
+              master={master}
+              onDone={done("Das Gerät ist ausgemustert.")}
+            />
+          )}
         </>
       )}
+    </div>
+  );
+}
+
+/** Bearbeiten als Knopf, Selteneres hinter „mehr“ */
+function DeviceActions({ device, onMode }: { device: Hardware; onMode: (mode: Mode) => void }) {
+  const actions: MenuAction[] = [
+    { label: "Inventurnummer ändern", icon: "bearbeiten", run: () => onMode("inventur") },
+  ];
+  if (device.use === "frei") {
+    actions.push({
+      label: "Verleihen",
+      icon: "verleih",
+      run: () => navigate(`${loanPath("neu")}?geraet=${device.id}`),
+    });
+  }
+  if (device.status !== "ausgemustert") {
+    actions.push({ label: "Ausmustern", icon: "loeschen", run: () => onMode("ausmustern") });
+  }
+  return (
+    <div className="project-actions">
+      <button
+        type="button"
+        className="button button-secondary"
+        onClick={() => onMode("bearbeiten")}
+      >
+        Bearbeiten
+      </button>
+      <MenuButton actions={actions} />
     </div>
   );
 }
