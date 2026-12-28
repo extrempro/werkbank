@@ -316,6 +316,7 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 
 - **Wofür:** Umschalter und Werkzeuge über einer Zeichnung oder einem Plan (Vorbild: Raum mit Racks, `.rack-bar`). Der Kopf darüber hat eine Zeile, damit die Arbeitsfläche früh beginnt.
 - **Nichts springt:** Die Leiste ist in jeder Darstellung gleich hoch, feste Umschalter behalten ihren Platz. Wird es eng, klappen Werkzeuge in einen Knopf mit Fläche darunter (`components/DropButton.tsx`), sie brechen nicht in eine weitere Zeile um. Mit wenig Platz hat die Leiste von vornherein zwei Zeilen.
+- **Fläche unter einem Knopf** (`DropButton`): bleibt im Inhalt, verdeckt also nie das Menü und ragt nie über den Rand. Lange Listen darin bekommen `sheet` (Überschrift): Am Handy öffnen sie als Blatt von unten. Wechselt man über den Namen der Seite zu einem anderen Eintrag, ist der Knopf mit `heading` zugleich die Überschrift (Vorbild: „Raum wechseln“, `modules/racks/RoomPicker.tsx`).
 - **Seltene Aktionen** stehen unter „…“ (`components/MenuButton.tsx`, „Weitere Aktionen“), die Hauptaktion immer als eigener Knopf daneben.
 - **Was in sich rollt,** ist mit der Tastatur erreichbar (`tabIndex`, `role="region"` mit Namen), und Stehendes verdeckt den Fokus nicht (`scroll-padding`).
 

@@ -751,6 +751,12 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.395.2: Rechteprofile und Anmeldetoken)
+
+Geändert: Änderungen an Rechten und Profilen laufen über eine gemeinsame Sperre nacheinander (`lock_changes`, höchstens 5 Sekunden Wartezeit, sonst 503). Bei beiden Anmeldungen prüft `token_matches` Empfänger, Aussteller und Gültigkeit des ID-Tokens (Uhren dürfen 5 Minuten abweichen). Kein neuer Endpunkt, keine Migration, keine neuen Rechte oder Personendaten. Berührte sicherheitskritische Pfade: `backend/werkbank/core/auth.py`, `backend/werkbank/core/profiles.py`, `backend/werkbank/core/permissions_api.py`, `backend/werkbank/modules/devices/admin.py`, dazu die Versionsangaben. Unabhängiger Prüfer gegen einen Testserver mit nachgebildetem Entra; Angriffstests in `tests/test_permission_profiles.py`, `tests/test_auth.py` und `tests/test_devices_graph.py`. Eine ausführliche Beschreibung folgt.
+
+**Geprüft:** Rechte entziehen, während sich das Profil ändert oder gelöscht wird, mit bis zu 150 Mitgliedern (105 Fälle, keiner verloren); 597 gemischte Anfragen mit 18 gleichzeitig, ohne 500 und ohne Verklemmung; 59 falsche Angaben im Token, alle abgelehnt; Grenzen der Uhrzeit; normale Anmeldung auf beiden Wegen. Kleinere Hinweise dieser Prüfung sind danach mit eigenen Tests behoben, nicht erneut vom Prüfer. **Nicht geprüft:** echte Anmeldung bei Entra, Reverse Proxy.
+
 ## Nachprüfung vom 28.12.2026 (0.395.1: Anmeldung und Audit-Log)
 
 Geändert: Antworten bei der Anmeldung und der zweiten Anmeldung der Gerätezuordnung werden strenger geprüft, Wartezeit auf Entra begrenzt, Rechteänderungen sperren die Person wie die Anmeldung, Sitzungsende beim Personenwechsel im Audit-Log. Kein neuer Endpunkt, keine Migration, keine neuen Rechte. Personendaten: Der Eintrag zum Personenwechsel verweist auf die vorige Person (gleiche Aufbewahrung). Berührte sicherheitskritische Pfade: `backend/werkbank/core/auth.py`, `backend/werkbank/core/account_sessions.py`, `backend/werkbank/core/groups.py`, `backend/werkbank/core/permissions_api.py`, `backend/werkbank/modules/devices/admin.py`, dazu die Versionsangaben. Unabhängiger Prüfer in zwei Runden gegen einen Testserver mit nachgebildetem Entra; Angriffstests in `tests/test_auth.py`, `tests/test_permissions.py`, `tests/test_account_sessions.py` und `tests/test_devices_graph.py`. Eine ausführliche Beschreibung folgt.
@@ -1773,7 +1779,7 @@ Geändert: Zuständigkeiten hängen in der Regel an einer Stelle (`responsibilit
 | V6 Authentifizierung | erfüllt | nur Entra ID, keine Passwörter in der Werkbank, MFA über Conditional Access (Betreiber) |
 | V7 Sitzungen | erfüllt | serverseitig, 256-Bit-Token, Hash in der DB, Leerlauf 30 min, höchstens 8 h, neue Sitzung je Anmeldung, Abmelden nur per POST (P2) |
 | V8 Autorisierung | erfüllt | serverseitig je Anfrage und je Objekt geprüft, Rechte je Projekt (E7); Rechte vergeben nur mit frischer Anmeldung (E2, E9) |
-| V9 Self-contained Tokens | erfüllt | ID-Token nur über MSAL geprüft (Signatur, `iss`, `aud`, `exp`, `nonce`), keine eigenen JWTs, Sitzung ist ein Referenz-Token |
+| V9 Self-contained Tokens | erfüllt | ID-Token direkt vom Token-Endpunkt (TLS), MSAL prüft die `nonce`, die Werkbank `tid`, `iss`, `aud`, `exp` und `nbf` (`token_matches`); die Signatur bleibt nach OpenID Connect Core 3.1.3.7 ungeprüft; keine eigenen JWTs, Sitzung ist ein Referenz-Token |
 | V10 OAuth und OIDC | erfüllt | Authorization Code Flow mit PKCE, vertraulicher Client, `state`/`nonce` einmalig, feste Redirect-URI, Tokens nur serverseitig (Gerätezuordnung verschlüsselt) |
 | V11 Kryptografie | erfüllt | Zufall aus `secrets`, SHA-256 für Sitzungs-Hashes, Fernet für gespeicherte Schlüssel (`settings_key` als Docker-Secret), keine eigene Kryptografie |
 | V12 Sichere Kommunikation | teilweise | TLS und HSTS am Reverse Proxy (Betreiber); ausgehend nur https mit Zertifikatsprüfung |

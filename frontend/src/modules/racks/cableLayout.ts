@@ -17,7 +17,9 @@ const LANE = 48;
 const BUS = 58;
 const HEAD = BUS + 28;
 const FOOT = 14;
-const EXIT = 184;
+/** Schild zu einem anderen Raum: Platz für Nummer und Haus */
+export const SIGN_WIDTH = 260;
+const EXIT = SIGN_WIDTH + 14;
 const DIVIDER = 40;
 /** Breite einer senkrechten Leiste neben dem Rack samt Abstand */
 export const STRIP = 34;

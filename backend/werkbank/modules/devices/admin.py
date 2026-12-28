@@ -31,6 +31,7 @@ from werkbank.core.auth import (
     clean_claim,
     redeem_code,
     take_flow,
+    token_matches,
 )
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import AuthFlow
@@ -173,9 +174,10 @@ def admin_callback(
     ok = (
         "error" not in result
         and isinstance(claims, dict)
-        and claims.get("tid") == settings.entra_tenant_id
+        and token_matches(claims, settings)
         and isinstance(token, str)
         and token
+        and token.isascii()
     )
     if not ok or not isinstance(claims, dict) or not isinstance(token, str):
         write_audit(
@@ -184,7 +186,7 @@ def admin_callback(
             action="admin_konto.abgelehnt",
             user_id=user.user_id,
             result="abgelehnt",
-            details={"grund": result.get("error") or "falscher_mandant_oder_kein_token"},
+            details={"grund": result.get("error") or "token_ungueltig_oder_fehlt"},
         )
         db.commit()
         return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)

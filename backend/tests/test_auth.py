@@ -17,8 +17,9 @@ from requests import Response as HttpAnswer
 from sqlalchemy import delete, event, select, update
 from sqlalchemy.orm import Session
 
+from tests.conftest import token_claims
 from werkbank.config import Settings
-from werkbank.core.auth import AUTH_FLOW_COOKIE, get_entra_client
+from werkbank.core.auth import AUTH_FLOW_COOKIE, get_entra_client, token_matches
 from werkbank.core.avatar import Photo, get_photo_fetcher
 from werkbank.core.deps import require_roles
 from werkbank.core.models import AuditLog, User, UserAvatar, UserSession
@@ -355,6 +356,7 @@ def good_claims(**overrides: Any) -> dict[str, Any]:
         "name": "Max Beispiel",
         "preferred_username": "max@example.com",
         "roles": ["Evergreen.Reader"],
+        **token_claims(TENANT, "00000000-0000-0000-0000-00000000bbbb"),
     }
     claims.update(overrides)
     return claims
@@ -377,6 +379,45 @@ def test_entra_wrong_tenant_is_denied(migrated_db: None) -> None:
     client = entra_app(FakeEntra(good_claims(tid="fremder-mandant")))
     client.get("/auth/login")
     assert client.get("/auth/callback", params={"code": "x"}).status_code == 403
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"aud": "fremde-anwendung"},
+        {"aud": ["00000000-0000-0000-0000-00000000bbbb", "fremd"]},
+        {"iss": "https://login.microsoftonline.com/fremd/v2.0"},
+        {"exp": 1_700_000_000},
+        {"exp": None},
+        {"exp": "4102444800"},
+        {"nbf": 4_102_444_800},
+        {"nbf": "x"},
+    ],
+)
+def test_token_for_others_or_expired_is_denied(
+    migrated_db: None, db_session: Session, changed: dict[str, Any]
+) -> None:
+    client = entra_app(FakeEntra(good_claims(**changed)))
+    client.get("/auth/login")
+    before = _reasons(db_session).count("token_ungueltig")
+    db_session.rollback()
+    assert client.get("/auth/callback", params={"code": "x"}).status_code == 403
+    assert _reasons(db_session).count("token_ungueltig") == before + 1
+
+
+def test_client_id_in_capitals_is_fine() -> None:
+    settings = make_settings(entra_client_id=" 00000000-0000-0000-0000-00000000BBBB ")
+    assert token_matches(good_claims(), settings)
+
+
+@pytest.mark.db
+def test_small_clock_difference_is_fine(migrated_db: None) -> None:
+    now = int(now_utc().timestamp())
+    for changed in ({"exp": now - 60}, {"nbf": now + 60}):
+        client = entra_app(FakeEntra(good_claims(**changed)))
+        client.get("/auth/login")
+        assert client.get("/auth/callback", params={"code": "x"}).status_code == 303
 
 
 @pytest.mark.db
@@ -472,6 +513,7 @@ def test_free_text_as_error_code_is_not_stored(
         (ConnectTimeout("Zeit"), "entra_nicht_erreichbar"),
         (AttributeError("Liste statt Objekt"), "antwort_ungueltig"),
         (IndexError("kein Punkt"), "antwort_ungueltig"),
+        (OverflowError("unendlich"), "antwort_ungueltig"),
     ],
 )
 def test_broken_answer_from_entra_is_denied(

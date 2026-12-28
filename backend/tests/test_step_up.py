@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from tests.conftest import token_claims
 from werkbank.config import Settings
 from werkbank.core.auth import get_entra_client
 from werkbank.core.deps import STEP_UP_HEADER
@@ -15,11 +16,16 @@ from werkbank.main import create_app
 
 ORIGIN = "https://testserver"
 TENANT = "00000000-0000-0000-0000-00000000aaaa"
+CLIENT_ID = "00000000-0000-0000-0000-00000000bbbb"
 
 
 def make_client() -> TestClient:
     settings = Settings(
-        public_url=ORIGIN, environment="test", enable_test_login=True, entra_tenant_id=TENANT
+        public_url=ORIGIN,
+        environment="test",
+        enable_test_login=True,
+        entra_tenant_id=TENANT,
+        entra_client_id=CLIENT_ID,
     )
     return TestClient(create_app(settings), base_url=ORIGIN, follow_redirects=False)
 
@@ -123,6 +129,7 @@ def claims(**overrides: Any) -> dict[str, Any]:
         "oid": "33333333-3333-3333-3333-333333333333",
         "name": "Ada Admin",
         "roles": ["Werkbank.Admin"],
+        **token_claims(TENANT, CLIENT_ID),
     }
     values.update(overrides)
     return values

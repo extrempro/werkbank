@@ -3,6 +3,7 @@ import {
   DEVICE_WIDTH,
   NAME,
   pathOf,
+  SIGN_WIDTH,
   UNIT,
   type PlacedDevice,
   type PlacedPort,
@@ -504,11 +505,11 @@ export function Rooms({ plan, scale }: { plan: Plan; scale: number }) {
         <Sign
           key={exit.id ?? 0}
           room={exit.id}
-          text={cut(exit.name, Math.floor(130 / (exitSize * 0.58)))}
+          text={cut(exit.name, Math.floor((SIGN_WIDTH - 40) / (exitSize * 0.58)))}
           x={exit.x}
           y={exit.y}
           size={exitSize}
-          width={170}
+          width={SIGN_WIDTH}
         />
       ))}
       {plan.dividers.map(({ room, x, y, below, length, whole }) => (
