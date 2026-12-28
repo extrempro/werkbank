@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.394.1] – 2026-12-28
+
+### Behoben
+
+- **Audit-Log, Abmeldung:** Der Eintrag nennt jetzt die Person. Ohne gültige Sitzung (abgelaufenes oder erfundenes Cookie) entsteht keiner mehr, bei gleichzeitigem Abmelden nur einer.
+- **Erste Anmeldung:** Meldet sich eine Person mehrfach gleichzeitig zum ersten Mal an, führt das nicht mehr zu einem Serverfehler; Rechte und Bild werden einmal übernommen. Ebenso, wenn die Verwaltung sie im selben Moment aufnimmt (409).
+
 ### Geändert
 
 - Sicherheitsnachweis: Funde zu „Live-Verbindungen der Dokumentation“ (0.384.1) ausführlich beschrieben (`docs/security/asvs-l2.md`).
