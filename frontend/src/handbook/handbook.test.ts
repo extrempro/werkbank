@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AREAS } from "./content";
 import {
@@ -149,5 +150,32 @@ describe("Handbuch", () => {
     expect(ids("Warum fehlt „Rack anlegen“")).toContain("schritte");
     expect(ids("10.10.20.0/24")).toContain("beispiel");
     expect(ids("Strecke S1")).toContain("beispiel");
+  });
+
+  it("nennt in beiden Übersichten der Rechte jeden Bereich mit allen Stufen", () => {
+    // Quelle ist die Rechteverwaltung auf dem Server; so fällt ein neues Recht hier auf
+    const source = readFileSync("../backend/werkbank/core/permissions.py", "utf-8");
+    const rights = [
+      ...source.matchAll(/^ {4}Area\(\n {8}"\w+",\n {8}"(.+)",\n([\s\S]*?)^ {4}\),/gm),
+    ];
+    expect(rights.length).toBeGreaterThan(15);
+    const texts = (area: string, topic: string) =>
+      (findTopic(["Werkbank.Admin"], area, topic)?.topic.blocks ?? []).flatMap((block) => {
+        if (block.kind === "terms") return block.items.map((item) => `${item[0]} – ${item[1]}`);
+        return block.kind === "list" ? [...block.items] : [];
+      });
+    for (const overview of [texts("grundlagen", "rollen"), texts("verwaltung", "berechtigungen")]) {
+      for (const [, name = "", body = ""] of rights) {
+        const levels = [...body.matchAll(/^ {16}"([^" ]+)",\n {16}\[/gm)].map((match) => match[1]);
+        expect(levels.length, name).toBeGreaterThan(0);
+        const entry = overview.find((text) => text.startsWith(name)) ?? "";
+        for (const level of levels) {
+          expect(entry, `${name}: ${level}`).toContain(`${level}: `);
+        }
+        // Und keine Stufe, die es nicht mehr gibt
+        const named = [...entry.matchAll(/(?:– |\. )(\p{Lu}\p{L}+): /gu)].map((match) => match[1]);
+        expect(named, name).toEqual(levels);
+      }
+    }
   });
 });
