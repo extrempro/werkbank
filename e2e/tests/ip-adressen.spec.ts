@@ -339,7 +339,7 @@ test("VLANs: anlegen, am Netz wählen, mehrere ändern und löschen", async ({
     .getByRole("button", { name: "Löschen" })
     .click();
   const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toContainText("Die Netze bleiben.");
+  await expect(confirm).toContainText("Die Netze und Anschlüsse bleiben.");
   await expectNoA11yViolations(page);
   await confirm.getByRole("button", { name: /löschen/ }).click();
   await expect(page.getByText(/1 VLAN.* gelöscht/)).toBeVisible();
