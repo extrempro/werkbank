@@ -34,8 +34,11 @@ export interface Exchange {
   sites: Ref[];
   /** Bereiche, in die neue Einträge kommen dürfen */
   own_areas: Ref[];
-  /** Verbindung zu NetBox eingerichtet, und du darfst Racks oder Geräte pflegen */
+  /** Verbindung zu NetBox eingerichtet, und du darfst etwas davon pflegen */
   netbox: boolean;
+  /** Racks und Geräte bzw. Netze und IP-Adressen */
+  netbox_racks: boolean;
+  netbox_nets: boolean;
   /** Warum „Aus NetBox holen“ fehlt; leer: geht */
   netbox_missing: "" | "recht" | "verbindung";
 }
@@ -136,7 +139,13 @@ export const applyImport = (
 ) => postJson<ImportResult>("/api/austausch/import/apply", { files, area_id, rooms, rows });
 
 /** Was aus NetBox kommen soll */
-export type NetboxChoice = "geraete" | "racks" | "standorte" | "alles";
+export type NetboxChoice = "geraete" | "racks" | "standorte" | "alles" | "netze" | "alle_netze";
+
+/** Nur, was zu diesen Tenants gehört; `none`: auch, was keinen hat. Beides leer: alles */
+export interface NetboxTenants {
+  ids: number[];
+  none: boolean;
+}
 
 export interface NetboxItem extends ComboItem {
   /** Stack („Virtual Chassis“), zu dem ein Gerät gehört, und wie viele Geräte er hat */
@@ -150,11 +159,19 @@ export interface NetboxFetched {
 }
 
 export const searchNetbox = async (
-  choice: NetboxChoice,
+  choice: NetboxChoice | "tenants",
   query: string,
+  tenants: NetboxTenants = { ids: [], none: false },
 ): Promise<ComboResult<NetboxItem>> => {
+  const params = new URLSearchParams({ art: choice, q: query });
+  for (const id of tenants.ids) {
+    params.append("tenant", String(id));
+  }
+  if (tenants.none) {
+    params.set("ohne_tenant", "true");
+  }
   const found = await getJson<ComboResult<NetboxItem & { taken: boolean }>>(
-    `/api/austausch/netbox/suche?${new URLSearchParams({ art: choice, q: query }).toString()}`,
+    `/api/austausch/netbox/suche?${params.toString()}`,
   );
   return {
     total: found.total,
@@ -170,10 +187,21 @@ export const searchNetbox = async (
 export const fetchFromNetbox = (
   choice: NetboxChoice,
   ids: number[],
-  { onlyNew = false, wholeStacks = false } = {},
+  {
+    onlyNew = false,
+    wholeStacks = false,
+    tenants = { ids: [], none: false } as NetboxTenants,
+  } = {},
 ) =>
   postJson<NetboxFetched>(
     "/api/austausch/netbox/holen",
-    { art: choice, ids, only_new: onlyNew, whole_stacks: wholeStacks },
+    {
+      art: choice,
+      ids,
+      only_new: onlyNew,
+      whole_stacks: wholeStacks,
+      tenants: tenants.ids,
+      no_tenant: tenants.none,
+    },
     { quiet: true },
   );

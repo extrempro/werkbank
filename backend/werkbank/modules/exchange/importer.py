@@ -470,10 +470,12 @@ class Run:
         for (row, item), entry_id in zip(bundle, ids, strict=True):
             keys = ctx.keys[table.key]
             key = table.key_of(after[entry_id])
-            # Ein vorhandenes Rack oder Gerät ist auch ohne seine Änderungen aus NetBox da: Neue
-            # Anschlüsse und Kabel daran sollen nicht an ihnen hängen
+            # Ein vorhandenes Rack, Gerät oder Netz ist auch ohne seine Änderungen aus NetBox da:
+            # Neue Anschlüsse, Kabel und Adressen daran sollen nicht an ihnen hängen
             same = item.before is not None and table.key_of(item.before) == key
-            loose = row.netbox and table.key in MODELS and not self._other_number(row, item)
+            loose = (
+                row.netbox and table.key in (*MODELS, "netze") and not self._other_number(row, item)
+            )
             keys[key] = entry_id
             if table.key in MODELS:
                 self._space(table, row, item, after[entry_id])

@@ -8,7 +8,7 @@ import base64
 from dataclasses import replace
 from threading import BoundedSemaphore, Lock
 from time import monotonic
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, model_validator
@@ -19,14 +19,20 @@ from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.sessions import CurrentUser
-from werkbank.modules.exchange.netbox_fetch import Choice, Fetched, fetch, search
-from werkbank.modules.exchange.numbers import load_known
+from werkbank.modules.exchange.netbox_client import Fetched, Tenants
+from werkbank.modules.exchange.netbox_fetch import Choice, Wanted, fetch, search
+from werkbank.modules.exchange.netbox_nets import Here, fetch_nets, load_here
+from werkbank.modules.exchange.numbers import Known, load_known
 from werkbank.modules.monitoring.admin import GetterDep, netbox_config
 from werkbank.modules.monitoring.netbox import NetboxConfig, NetboxError
+from werkbank.modules.network.areas import access_of
 from werkbank.modules.racks.common import NETZ_ROLES, RACK_ROLES, DbId, rack_access
 
 router = APIRouter(prefix="/api/austausch/netbox")
 IDS_MAX = 50
+# Was sich holen lässt; „alle_netze“ braucht wie „alles“ keine Auswahl
+Fetchable = Choice | Literal["netze", "alle_netze"]
+EVERYTHING = ("alles", "alle_netze")
 # Je Prozess nur einmal zugleich: Jedes Holen belegt bis zu einer Minute lang einen Platz
 RUNNING = Lock()
 # Suchen, die gleichzeitig auf NetBox warten; sonst belegt eine langsame NetBox alle Plätze
@@ -34,18 +40,30 @@ SEARCHES = BoundedSemaphore(4)
 SEARCH_SECONDS = 8.0
 
 
-def _keeper(
-    user: Annotated[CurrentUser, Depends(require_roles(*RACK_ROLES))], db: DbDep
-) -> CurrentUser:
-    """Nur wer Racks oder Geräte pflegt: NetBox zeigt dem Token mehr, als hier jede Person sieht"""
-    if not rack_access(db, user).any:
+Keeper = Annotated[CurrentUser, Depends(require_roles(*RACK_ROLES, *NETZ_ROLES))]
+
+
+def may_fetch_racks(db: Session, user: CurrentUser) -> bool:
+    return user.has_any_role(*RACK_ROLES) and rack_access(db, user).any
+
+
+def may_fetch_nets(db: Session, user: CurrentUser) -> bool:
+    return user.has_any_role(*NETZ_ROLES) and access_of(db, user).any
+
+
+def _check(db: Session, user: CurrentUser, art: Wanted | Fetchable) -> None:
+    """Nur wer dort auch pflegt: NetBox zeigt dem Token mehr, als hier jede Person sieht"""
+    racks, nets = may_fetch_racks(db, user), may_fetch_nets(db, user)
+    if art in ("netze", "alle_netze"):
+        allowed, needed = nets, "„Netz“"
+    elif art == "tenants":
+        allowed, needed = racks or nets, "„Racks & Kabel“ oder „Netz“"
+    else:
+        allowed, needed = racks, "„Racks & Kabel“"
+    if not allowed:
         raise HTTPException(
-            status_code=403, detail="Aus NetBox holen kann nur, wer „Racks & Kabel“ pflegt."
+            status_code=403, detail=f"Das aus NetBox holen kann nur, wer {needed} pflegt."
         )
-    return user
-
-
-Keeper = Annotated[CurrentUser, Depends(_keeper)]
 
 
 def _config(db: Session, settings: Settings) -> NetboxConfig:
@@ -87,22 +105,25 @@ def find(
     db: DbDep,
     settings: SettingsDep,
     get: GetterDep,
-    art: Annotated[Choice, Query()],
+    art: Annotated[Wanted, Query()],
     q: Annotated[str, Query(max_length=100)] = "",
+    tenant: Annotated[list[DbId] | None, Query(max_length=IDS_MAX)] = None,
+    ohne_tenant: Annotated[bool, Query()] = False,
 ) -> HitsOut:
-    """Geräte, Racks oder Standorte aus NetBox zum Auswählen"""
-    if art == "alles":
-        raise HTTPException(status_code=422, detail="Bei „Alles“ gibt es nichts zu suchen.")
+    """Geräte, Racks, Standorte, Netze oder Tenants aus NetBox zum Auswählen"""
+    _check(db, user, art)
     config = _config(db, settings)
     known = load_known(db)
+    nets = {str(net) for net in load_here(db, user).nets.found} if art == "netze" else set[str]()
     # Solange NetBox antwortet, braucht die Anfrage keine Verbindung zur Datenbank
     db.rollback()
     if not SEARCHES.acquire(blocking=False):
         raise HTTPException(
             status_code=503, detail="NetBox antwortet gerade langsam. Bitte gleich noch einmal."
         )
+    tenants = Tenants(frozenset(tenant or []), ohne_tenant)
     try:
-        hits, total = search(get, replace(config, timeout=SEARCH_SECONDS), art, q.strip())
+        hits, total = search(get, replace(config, timeout=SEARCH_SECONDS), art, q.strip(), tenants)
     except NetboxError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
     finally:
@@ -114,7 +135,8 @@ def find(
                 label=hit.label,
                 detail=hit.detail,
                 taken=(art == "geraete" and known.has_device(hit.id, hit.label))
-                or (art == "racks" and hit.id in known.racks),
+                or (art == "racks" and hit.id in known.racks)
+                or (art == "netze" and hit.label in nets),
                 stack=StackHit(id=hit.stack[0], name=hit.stack[1], count=hit.stack[2])
                 if hit.stack
                 else None,
@@ -126,16 +148,19 @@ def find(
 
 
 class FetchIn(BaseModel):
-    art: Choice
+    art: Fetchable
     ids: list[DbId] = Field(default_factory=list, max_length=IDS_MAX)
     # Ohne Geräte und Racks, die ihre Nummer aus NetBox schon haben
     only_new: bool = False
     # Bei Geräten: die übrigen Geräte ihrer Stacks auch
     whole_stacks: bool = False
+    # Nur, was zu diesen Tenants gehört; `no_tenant`: auch, was keinen hat
+    tenants: list[DbId] = Field(default_factory=list, max_length=IDS_MAX)
+    no_tenant: bool = False
 
     @model_validator(mode="after")
     def _chosen(self) -> Self:
-        if (self.art == "alles") == bool(self.ids):
+        if (self.art in EVERYTHING) == bool(self.ids):
             raise ValueError("Wähl aus, was aus NetBox kommen soll.")
         return self
 
@@ -162,9 +187,12 @@ def load(
     settings: SettingsDep,
     get: GetterDep,
 ) -> FetchOut:
-    """Liest die Auswahl mit Modellen, Anschlüssen und Kabeln; ändert nichts."""
+    """Liest die Auswahl mit allem, was dazugehört; ändert nichts."""
+    _check(db, user, body.art)
     config = _config(db, settings)
-    known = load_known(db)
+    # Namen von Geräten kennt nur, wer Racks lesen darf; Adressen nur, wer Netze lesen darf
+    known = load_known(db) if user.has_any_role(*RACK_ROLES) else Known()
+    here = load_here(db, user) if user.has_any_role(*NETZ_ROLES) else None
     db.rollback()
     if not RUNNING.acquire(blocking=False):
         raise HTTPException(
@@ -178,20 +206,28 @@ def load(
         details["nur_neue"] = True
     if body.whole_stacks:
         details["ganze_stacks"] = True
+    tenants = Tenants(frozenset(body.tenants), body.no_tenant)
+    if tenants:
+        details["tenants"] = len(body.tenants)
+        details["ohne_tenant"] = body.no_tenant
+    ids = sorted(set(body.ids))
     try:
-        # Wer in der Werkbank keine Adressen lesen darf, bekommt auch hier keine
-        netz = user.has_any_role(*NETZ_ROLES)
-        ids = sorted(set(body.ids))
-        result = fetch(
-            get,
-            config,
-            body.art,
-            ids,
-            known,
-            addresses=netz,
-            only_new=body.only_new,
-            whole_stacks=body.whole_stacks,
-        )
+        if body.art in ("netze", "alle_netze"):
+            result = fetch_nets(
+                get, config, ids, known, here or Here(), only_new=body.only_new, tenants=tenants
+            )
+        else:
+            result = fetch(
+                get,
+                config,
+                body.art,
+                ids,
+                known,
+                here=here,
+                only_new=body.only_new,
+                whole_stacks=body.whole_stacks,
+                tenants=tenants,
+            )
         details["listen"] = result.counts
     except NetboxError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None

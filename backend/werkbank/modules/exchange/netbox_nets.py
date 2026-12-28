@@ -1,0 +1,427 @@
+"""Netze (Prefixe) und IP-Adressen aus NetBox lesen, auch solche ohne Gerät.
+
+NetBox schachtelt Netze und trennt sie nach VRF, die Werkbank kennt nur Netze, die sich nicht
+überschneiden. Darum zählt je VRF nur das innerste Netz. Bei Adressen steht der Tenant oft nicht an
+ihnen selbst, sondern am Gerät oder am Netz; dann gilt der von dort.
+
+Geprüft gegen den Quelltext von NetBox 3.7 bis 4.7 (`ipam/filtersets.py`, `ipam/api/serializers*`).
+"""
+
+import ipaddress
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from werkbank.core.sessions import CurrentUser
+from werkbank.modules.exchange.netbox_client import (
+    EVERYONE,
+    LISTS,
+    Client,
+    Fetched,
+    Item,
+    Table,
+    Tenants,
+    choice_of,
+    denied,
+    id_of,
+    missing_rights,
+    name_of,
+    pack,
+    some_names,
+    text_of,
+)
+from werkbank.modules.exchange.numbers import Known
+from werkbank.modules.monitoring.netbox import Getter, NetboxConfig, NetboxError
+from werkbank.modules.network.models import NetHost, NetIpAddress, NetIpBlock, NetSubnet
+from werkbank.modules.racks.common import rack_access
+from werkbank.modules.racks.models import RackDevice
+
+Address = ipaddress.IPv4Address | ipaddress.IPv6Address
+Net = ipaddress.IPv4Network | ipaddress.IPv6Network
+SMALLER = "Wähl einzelne Netze oder einen Tenant."
+NET_HEADER = ["ID", "Prefix", "Status", "VLAN", "VRF", "Scope", "Description", "Comments"]
+
+
+class NetIndex[T]:
+    """Netze zum Nachschlagen: das kleinste, in dem eine Adresse liegt"""
+
+    def __init__(self) -> None:
+        self.found: dict[Net, T] = {}
+        self.lengths: dict[int, set[int]] = defaultdict(set)
+
+    def add(self, net: Net, value: T) -> None:
+        self.found.setdefault(net, value)
+        self.lengths[net.version].add(net.prefixlen)
+
+    def around(self, address: Address, shorter_than: int = 129) -> Iterable[Net]:
+        """Alle Netze um eine Adresse, das kleinste zuerst"""
+        for length in sorted(self.lengths[address.version], reverse=True):
+            net = ipaddress.ip_network((address, length), strict=False)
+            if length < shorter_than and net in self.found:
+                yield net
+
+    def of(self, address: Address) -> T | None:
+        net = next(iter(self.around(address)), None)
+        return self.found[net] if net is not None else None
+
+
+@dataclass
+class Here:
+    """Netze und Adressen, die schon in der Werkbank stehen"""
+
+    nets: NetIndex[bool] = field(default_factory=NetIndex)
+    addresses: set[str] = field(default_factory=set)
+    # Nummern aus NetBox von Geräten, die die Person pflegt: Nur dort darf sie die
+    # Verwaltungsadresse setzen
+    own_devices: set[int] = field(default_factory=set)
+
+
+def load_here(db: Session, user: CurrentUser) -> Here:
+    out = Here()
+    for column in (NetSubnet.cidr, NetIpBlock.cidr):
+        for cidr in db.scalars(select(column)):
+            out.nets.add(ipaddress.ip_network(cidr), True)
+    for table in (NetHost, NetIpAddress):
+        out.addresses.update(db.scalars(select(table.address)))
+    access = rack_access(db, user)
+    devices = db.execute(select(RackDevice.netbox_id, RackDevice.area_id))
+    out.own_devices = {
+        number for number, area in devices if number is not None and access.may_edit(area)
+    }
+    return out
+
+
+def _net(row: Item) -> Net | None:
+    try:
+        return ipaddress.ip_network(text_of(row.get("prefix")), strict=False)
+    except ValueError:
+        return None
+
+
+def _address(row: Item) -> Address | None:
+    try:
+        return ipaddress.ip_address(text_of(row.get("address")).split("/")[0])
+    except ValueError:
+        return None
+
+
+class Prefixes:
+    """Alle Prefixe aus NetBox. Gelesen werden immer alle: Nur so ist sicher, in welchem Netz
+    weitere stecken."""
+
+    def __init__(self, client: Client) -> None:
+        self.rows = {row["id"]: (row, net) for row in client.all("prefixes") if (net := _net(row))}
+        self.by_vrf: dict[int | None, NetIndex[Item]] = defaultdict(NetIndex)
+        for row, net in self.rows.values():
+            self.by_vrf[id_of(row.get("vrf"))].add(net, row)
+        self.parents = {
+            number
+            for number, (row, _) in self.rows.items()
+            if choice_of(row.get("status"), "value") == "container"
+        }
+        for row, net in self.rows.values():
+            index = self.by_vrf[id_of(row.get("vrf"))]
+            for around in index.around(net.network_address, net.prefixlen):
+                self.parents.add(index.found[around]["id"])
+
+    def of(self, row: Item) -> Item | None:
+        """Innerstes Netz einer Adresse in ihrer VRF"""
+        address = _address(row)
+        return self.by_vrf[id_of(row.get("vrf"))].of(address) if address else None
+
+    def within(self, ids: list[int]) -> set[int]:
+        """Die gewählten Netze und alle darin"""
+        if any(number not in self.rows for number in ids):
+            raise NetboxError("Eins der gewählten Netze gibt es in NetBox nicht mehr.")
+        chosen: dict[int | None, NetIndex[bool]] = defaultdict(NetIndex)
+        for number in ids:
+            row, net = self.rows[number]
+            chosen[id_of(row.get("vrf"))].add(net, True)
+        return {
+            number
+            for number, (row, net) in self.rows.items()
+            if any(chosen[id_of(row.get("vrf"))].around(net.network_address, net.prefixlen + 1))
+        }
+
+
+def net_detail(row: Item) -> str:
+    vrf = name_of(row.get("vrf"))
+    parts = (
+        text_of(row.get("description")),
+        _vlan(row),
+        f"VRF {vrf}" if vrf else "",
+        name_of(row.get("tenant")),
+    )
+    return " \u00b7 ".join(part for part in parts if part)[:300]
+
+
+def _vlan(row: Item) -> str:
+    """Wie im Export: „Name (Nummer)“"""
+    vlan = row.get("vlan")
+    return f"{name_of(vlan)} ({text_of(vlan.get('vid'))})" if isinstance(vlan, dict) else ""
+
+
+def net_table(rows: Iterable[Item]) -> Table:
+    return [
+        NET_HEADER,
+        *(
+            [
+                text_of(row["id"]),
+                text_of(row.get("prefix")),
+                choice_of(row.get("status")),
+                _vlan(row),
+                name_of(row.get("vrf")),
+                name_of(row.get("scope")) or name_of(row.get("site")),
+                text_of(row.get("description")),
+                text_of(row.get("comments")),
+            ]
+            for row in rows
+        ),
+    ]
+
+
+def missing_nets(client: Client, addresses: list[Item], here: Here) -> tuple[Table, str]:
+    """Netze für Adressen, zu denen es in der Werkbank noch keins gibt; dazu ein Hinweis"""
+    alone = [row for row in addresses if (at := _address(row)) and not here.nets.of(at)]
+    if not alone:
+        return [], ""
+    try:
+        prefixes = Prefixes(client)
+    except NetboxError as error:
+        # Ohne sie ist alles andere trotzdem brauchbar
+        return [], f"Fehlende Netze kommen nicht mit. {error}"
+    found = {
+        row["id"]: row
+        for address in alone
+        if (row := prefixes.of(address)) and row["id"] not in prefixes.parents
+    }
+    count = len(found)
+    note = (
+        f"{count} {'Netz fehlt' if count == 1 else 'Netze fehlen'} in der Werkbank und "
+        f"{'kommt' if count == 1 else 'kommen'} mit: "
+        f"{some_names(text_of(row.get('prefix')) for row in found.values())}."
+        if found
+        else ""
+    )
+    return net_table(found.values()), note
+
+
+# --- Netze mit allen Adressen -----------------------------------------------------------------
+
+
+def _left(count: int, one: str, many: str, why: str) -> list[str]:
+    if count <= 0:
+        return []
+    return [f"{count} {one if count == 1 else many} {why}"]
+
+
+def _device_of(row: Item) -> int | None:
+    port = row.get("assigned_object")
+    if row.get("assigned_object_type") != "dcim.interface" or not isinstance(port, dict):
+        return None
+    return id_of(port.get("device"))
+
+
+class NetSelection:
+    """Gewählte oder alle Netze mit ihren Adressen, nach Tenant gefiltert"""
+
+    def __init__(
+        self, client: Client, ids: list[int], known: Known, here: Here, tenants: Tenants
+    ) -> None:
+        self.client = client
+        self.ids = ids
+        self.known = known
+        self.here = here
+        self.tenants = tenants
+        self.notes: list[str] = []
+        self.prefixes = Prefixes(client)
+        scope = self.prefixes.within(ids) if ids else set(self.prefixes.rows)
+        inner = scope - self.prefixes.parents
+        self.notes += _left(
+            len(scope) - len(inner),
+            "übergeordnetes Netz",
+            "übergeordnete Netze",
+            "ausgelassen: In der Werkbank überschneiden sich Netze nicht.",
+        )
+        # Ein gewähltes Netz bleibt immer
+        self.nets = {
+            number
+            for number in inner
+            if number in ids or tenants.fits(id_of(self._row(number).get("tenant")))
+        }
+        self.left_nets = inner - self.nets
+        rows, total = self._read()
+        self.devices = self._read_devices(rows)
+        self.addresses = [row for row in rows if tenants.fits(self._tenant(row))]
+        self.left = total - len(self.addresses)
+        self._add_nets()
+
+    def _row(self, number: int) -> Item:
+        return self.prefixes.rows[number][0]
+
+    def _read(self) -> tuple[list[Item], int]:
+        """Adressen, die in Frage kommen, und wie viele es in der Auswahl überhaupt gibt"""
+        client = self.client
+        if self.ids:
+            picked = [self.prefixes.rows[number] for number in self.ids]
+            chosen = {(id_of(row.get("vrf")), net) for row, net in picked}
+            cidrs = sorted({str(net) for _, net in chosen})
+            rows = [
+                row
+                for row in client.by("addresses", "parent", cidrs)
+                if (at := _address(row))
+                and any(vrf == id_of(row.get("vrf")) and at in net for vrf, net in chosen)
+            ]
+            return rows, len(rows)
+        if not self.tenants:
+            rows = client.all("addresses")
+            return rows, len(rows)
+        found = {row["id"]: row for row in client.all("addresses", self.tenants.params())}
+        if self.tenants.ids and not self.tenants.none:
+            # Ohne eigenen Tenant: über das Netz oder das Gerät
+            bare = [("tenant_id", "null")]
+            cidrs = sorted({text_of(self._row(number).get("prefix")) for number in self.nets})
+            owners = client.all("devices", self.tenants.params())
+            for name, values in (("parent", cidrs), ("device_id", [row["id"] for row in owners])):
+                rows = client.by("addresses", name, values, more=bare)
+                found.update((row["id"], row) for row in rows)
+        return list(found.values()), client.count("addresses", [])
+
+    def _read_devices(self, rows: list[Item]) -> dict[int, Item]:
+        """Geräte, deren Tenant oder primäre Adresse zählt"""
+        wanted = {
+            number
+            for row in rows
+            if (number := _device_of(row)) is not None
+            and (number in self.known.devices or (self.tenants and not id_of(row.get("tenant"))))
+        }
+        return {row["id"]: row for row in self.client.by("devices", "id", sorted(wanted))}
+
+    def _tenant(self, row: Item) -> int | None:
+        """Tenant einer Adresse: ihr eigener, sonst der des Geräts, sonst der des Netzes"""
+        device = self.devices.get(_device_of(row) or 0, {})
+        net = self.prefixes.of(row) or {}
+        return next(
+            (
+                number
+                for owner in (row, device, net)
+                if (number := id_of(owner.get("tenant"))) is not None
+            ),
+            None,
+        )
+
+    def _add_nets(self) -> None:
+        """Eine Adresse geht nicht ohne ihr Netz, auch wenn es einem anderen Tenant gehört"""
+        more = {
+            net["id"]
+            for row in self.addresses
+            if (net := self.prefixes.of(row))
+            and net["id"] in self.left_nets
+            and (at := _address(row))
+            and not self.here.nets.of(at)
+        }
+        self.nets |= more
+        if more:
+            self.notes.append(
+                f"{len(more)} {'Netz' if len(more) == 1 else 'Netze'} mit anderem oder ohne Tenant "
+                f"{'kommt' if len(more) == 1 else 'kommen'} mit, weil gewählte Adressen darin "
+                "liegen: "
+                f"{some_names(text_of(self._row(number).get('prefix')) for number in more)}."
+            )
+        for count, one, many in (
+            (len(self.left_nets - more), "Netz passt", "Netze passen"),
+            (self.left, "Adresse passt", "Adressen passen"),
+        ):
+            stay = "bleibt weg." if count == 1 else "bleiben weg."
+            self.notes += _left(count, one, many, f"nicht zum gewählten Tenant und {stay}")
+
+    def drop_known(self) -> None:
+        nets = {
+            number
+            for number in self.nets
+            if self.prefixes.rows[number][1] not in self.here.nets.found
+        }
+        addresses = [row for row in self.addresses if str(_address(row)) not in self.here.addresses]
+        for count, one, many in (
+            (len(self.nets) - len(nets), "Netz steht", "Netze stehen"),
+            (len(self.addresses) - len(addresses), "Adresse steht", "Adressen stehen"),
+        ):
+            stay = "bleibt weg." if count == 1 else "bleiben weg."
+            self.notes += _left(count, one, many, f"schon in der Werkbank und {stay}")
+        self.nets, self.addresses = nets, addresses
+
+    def address_table(self) -> Table:
+        """Verknüpft werden nur Geräte, die ihre Nummer aus NetBox schon haben. Der Anschluss
+        bleibt offen: Seinen Namen in der Werkbank kennt erst, wer alle Anschlüsse liest."""
+        out = [
+            [
+                *("ID", "IP Address", "Status", "Role", "DNS Name", "Description", "Comments"),
+                *("Parent", "Interface", "Virtual Machine", "Primary"),
+            ]
+        ]
+        strangers = 0
+        for row in self.addresses:
+            number = _device_of(row)
+            name = self.known.devices.get(number or 0, "")
+            strangers += number is not None and not name
+            device = self.devices.get(number or 0, {})
+            primary = (
+                number in self.here.own_devices and id_of(device.get("primary_ip")) == row["id"]
+            )
+            port = row.get("assigned_object")
+            machine = port.get("virtual_machine") if isinstance(port, dict) else None
+            out.append(
+                [
+                    text_of(row["id"]),
+                    text_of(row.get("address")),
+                    choice_of(row.get("status")),
+                    choice_of(row.get("role")),
+                    text_of(row.get("dns_name")),
+                    text_of(row.get("description")),
+                    text_of(row.get("comments")),
+                    name,
+                    "",
+                    name_of(machine),
+                    "ja" if primary else "",
+                ]
+            )
+        # Wer keine Racks lesen darf, hat keine Geräte zum Verknüpfen
+        if strangers and self.known.devices:
+            self.notes.append(
+                f"{strangers} {'Adresse gehört' if strangers == 1 else 'Adressen gehören'} zu "
+                "Geräten, die noch nicht aus NetBox übernommen sind. Holst du die Geräte, werden "
+                "sie verknüpft, samt Anschluss."
+            )
+        return out
+
+
+def fetch_nets(
+    get: Getter,
+    config: NetboxConfig,
+    ids: list[int],
+    known: Known,
+    here: Here,
+    *,
+    only_new: bool = False,
+    tenants: Tenants = EVERYONE,
+) -> Fetched:
+    """Holt die gewählten Netze mit allem darin, ohne Auswahl alle"""
+    kinds = ("prefixes", "addresses", "devices")
+    if missing := missing_rights(get, config, kinds):
+        raise NetboxError(denied(missing))
+    found = NetSelection(Client(get, config, SMALLER), ids, known, here, tenants)
+    if only_new:
+        found.drop_known()
+    nets = sorted(found.nets, key=lambda number: _order(found.prefixes.rows[number][1]))
+    tables = {
+        LISTS["prefixes"][1]: net_table(found.prefixes.rows[number][0] for number in nets),
+        LISTS["addresses"][1]: found.address_table(),
+    }
+    return pack(tables, found.notes, SMALLER)
+
+
+def _order(net: Net) -> tuple[int, int, int]:
+    return net.version, int(net.network_address), net.prefixlen
