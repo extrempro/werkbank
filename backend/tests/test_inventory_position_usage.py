@@ -17,7 +17,13 @@ from tests.test_inventory_workplace_usage import post, seat
 from tests.test_m365_api import client_for
 from werkbank.core.sessions import now_utc
 from werkbank.db import get_engine
-from werkbank.modules.inventory.models import InventoryEntry, InventoryExit, InventoryPosition
+from werkbank.modules.inventory.models import (
+    InventoryEntry,
+    InventoryExit,
+    InventoryExitPart,
+    InventoryIssue,
+    InventoryPosition,
+)
 
 LEFT = "00000000-0000-4000-8000-0000000000a1"
 
@@ -83,6 +89,7 @@ def test_seats_kinds_and_filters(db: Session) -> None:
         assert found["counts"] == body["counts"]
     # Die Suche findet auch über die Nummer des Arbeitsplatzes
     assert positions(editor, q=rows[first]["seats"][0]["number"])["total"] == 1
+    assert positions(editor, q=f"Raum {rows[first]['seats'][0]['room']}")["total"] == 2
     assert editor.get(f"{BASE}/positions", params={"reason": "quatsch"}).status_code == 422
 
     exported = editor.post(f"{BASE}/positions/export", json={"filter": "besetzt"}, headers=HEADERS)
@@ -99,11 +106,12 @@ def test_todo_reasons(db: Session) -> None:
         post(editor, "positions", name=name)["id"] for name in names
     )
     listed = now_utc()
-    for position_id, name, at in ((gone, "Kim Probe", None), (missing, "Toni Test", None)):
-        row = db.get_one(InventoryPosition, position_id)
-        row.person_text, row.listed_at = name, at
+    # Schon vor dem letzten Abgleich angelegt
+    for position_id in (gone, missing):
+        db.get_one(InventoryPosition, position_id).created_at = listed - timedelta(days=1)
+    db.get_one(InventoryPosition, missing).person_text = "Toni Test"
     row = db.get_one(InventoryPosition, gone)
-    row.person_text, row.person_name, row.person_oid = "", "Kim Probe", LEFT
+    row.person_name, row.person_oid = "Kim Probe", LEFT
     db.get_one(InventoryPosition, ready).listed_at = listed
     leaving = InventoryExit(person_oid=LEFT, reason="deaktiviert", since=listed)
     db.add(leaving)
@@ -133,6 +141,71 @@ def test_todo_reasons(db: Session) -> None:
     assert [(todo["reason"], todo["exit_id"]) for todo in detail] == [("konto", leaving.id)]
     (start,) = editor.get(f"{BASE}/positions/{soon}").json()["todo"]
     assert (start["reason"], start["entry_id"]) == ("start", entry)
+
+
+@pytest.mark.db
+def test_todo_leaves_out_what_is_decided_or_on_its_way(db: Session) -> None:
+    editor = client_for(["Bestand.Editor"], "stelle-entschieden")
+    names = ("Bleibt", "Neu", "Umbesetzt", "Eintritt", "Ausgabe", "Gelistet")
+    stays, fresh, changed, entering, issued, listed = (
+        post(editor, "positions", name=name)["id"] for name in names
+    )
+    last = now_utc() - timedelta(hours=1)
+    for position_id in (stays, changed, entering, issued, listed):
+        db.get_one(InventoryPosition, position_id).created_at = last - timedelta(days=1)
+    for position_id in (fresh, entering):
+        db.get_one(InventoryPosition, position_id).person_text = "Toni Test"
+    db.get_one(InventoryPosition, listed).listed_at = last
+    row = db.get_one(InventoryPosition, stays)
+    row.person_name, row.person_oid = "Kim Probe", LEFT
+    leaving = InventoryExit(person_oid=LEFT, reason="deaktiviert", since=last)
+    leaving.parts = [InventoryExitPart(kind="stelle", kept=[stays], done_at=last)]
+    db.add(leaving)
+    db.add(
+        InventoryIssue(
+            number="A-T1",
+            person_oid=LEFT,
+            person_name="Pia Beispiel",
+            position_id=issued,
+            reason="neu",
+            confirm_method="unterschrift",
+        )
+    )
+    db.commit()
+    try:
+        starts(db, entering, 40)
+        starts(db, issued, 3)
+        # Nach dem Abgleich von Hand besetzt
+        answer = editor.put(
+            f"{BASE}/positions/{changed}",
+            json={"name": "Umbesetzt", "person_text": "Uli Beispiel"},
+            headers=HEADERS,
+        )
+        assert answer.status_code == 200, answer.text
+        assert positions(editor)["todo"] == {"total": 0, "groups": []}
+        # Auch nach dem Abschluss des Austritts bleibt die Entscheidung stehen
+        leaving.state = "abgeschlossen"
+        db.commit()
+        assert positions(editor)["todo"]["total"] == 0
+    finally:
+        db.execute(delete(InventoryIssue).where(InventoryIssue.number == "A-T1"))
+        db.commit()
+
+
+@pytest.mark.db
+def test_counts_follow_the_personnel_list_filter(db: Session) -> None:
+    editor = client_for(["Bestand.Editor"], "stelle-zahlen")
+    listed, first, second = (
+        post(editor, "positions", name=name)["id"] for name in ("Eins", "Zwei", "Drei")
+    )
+    db.get_one(InventoryPosition, listed).listed_at = now_utc()
+    db.commit()
+    body = positions(editor, liste="fehlt", filter="unbesetzt")
+    assert {row["id"] for row in body["items"]} == {first, second}
+    assert body["counts"]["unbesetzt"] == 2
+    # Ohne den Filter bleiben leere Stellen ausgeblendet, die Liste nennt ihre Zahl
+    body = positions(editor, filter="unbesetzt")
+    assert (body["counts"]["unbesetzt"], body["hidden"]) == (0, 3)
 
 
 @pytest.mark.db

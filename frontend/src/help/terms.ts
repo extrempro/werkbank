@@ -993,7 +993,7 @@ export const HELP = {
   },
   "bestand.hardware-direkt": {
     term: "Gehört zur Stelle",
-    text: "Geräte, die genau dieser Stelle zugeordnet sind, zum Beispiel ein Notebook. Zieht die Person um, nimmt sie sie mit.",
+    text: "Geräte, die genau dieser Stelle zugeordnet sind, zum Beispiel ein Notebook. Sie bleiben bei der Stelle, auch wenn sich ihr Arbeitsplatz ändert.",
     topic: ["it-bestand", "stellen"],
   },
   "bestand.pool-stelle": {

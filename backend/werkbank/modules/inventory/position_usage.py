@@ -8,7 +8,7 @@ Eintritt); entschieden wird dort.
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
@@ -19,8 +19,11 @@ from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.hardware_usage import local_day
 from werkbank.modules.inventory.models import (
     InventoryEntry,
+    InventoryEvent,
     InventoryExit,
+    InventoryExitPart,
     InventoryHardware,
+    InventoryIssue,
     InventoryKind,
     InventoryPosition,
     InventoryRoom,
@@ -75,10 +78,47 @@ class PositionUse:
     todo: list[PositionTodo] = field(default_factory=list)
 
 
+def _kept(db: Session) -> set[tuple[str, int]]:
+    """Person und Stelle, die ein Austritt bewusst besetzt lässt (Teil „stelle“)."""
+    return {
+        (oid, position_id)
+        for oid, kept in db.execute(
+            select(InventoryExit.person_oid, InventoryExitPart.kept)
+            .join(InventoryExitPart, InventoryExitPart.exit_id == InventoryExit.id)
+            .where(InventoryExitPart.kind == "stelle")
+        )
+        for position_id in kept
+    }
+
+
+def _new_since(db: Session, rows: list[InventoryPosition], last: datetime | None) -> set[int]:
+    """Stellen, die der letzte Abgleich so noch nicht kennen konnte: seitdem angelegt, seitdem neu
+    besetzt oder mit laufendem Eintritt. Beim nächsten Abgleich klärt es sich."""
+    if last is None:
+        return set()
+    ids = [row.id for row in rows]
+    changed = db.scalars(
+        select(InventoryEvent.position_id).where(
+            InventoryEvent.position_id.in_(ids),
+            InventoryEvent.occurred_at > last,
+            # Text aus `staff.state_changes`
+            InventoryEvent.text.contains("Besetzung: "),
+        )
+    )
+    entries = db.scalars(
+        select(InventoryEntry.position_id).where(
+            InventoryEntry.state == "offen", InventoryEntry.position_id.in_(ids)
+        )
+    )
+    found = {row.id for row in rows if row.created_at > last}
+    return found | {item for item in (*changed, *entries) if item is not None}
+
+
 def _todos(
     db: Session, rows: list[InventoryPosition], equipped: set[int]
 ) -> dict[int, list[PositionTodo]]:
     last = last_list_at(db)
+    kept, new = _kept(db), _new_since(db, rows, last)
     exits = {
         oid: exit_id
         for oid, exit_id in db.execute(
@@ -106,9 +146,13 @@ def _todos(
     found: dict[int, list[PositionTodo]] = {}
     for row in rows:
         todo: list[PositionTodo] = []
-        if row.person_oid in exits:
+        occupied = bool(row.person_oid or row.person_text)
+        if row.person_oid and (row.person_oid, row.id) in kept:
+            # Im Austritt entschieden: Die Stelle bleibt vorerst besetzt
+            pass
+        elif row.person_oid in exits:
             todo.append(PositionTodo(reason="konto", exit_id=exits[row.person_oid]))
-        elif (row.person_oid or row.person_text) and list_status(row, last) == MISSING:
+        elif occupied and row.id not in new and list_status(row, last) == MISSING:
             # Mit Austritt ist klar, warum die Person fehlt
             todo.append(PositionTodo(reason="personalliste"))
         start = starting.get(row.id)
@@ -155,6 +199,15 @@ def position_uses(
             if target in counts:
                 counts[target][kind] += 1
     equipped = {row_id for row_id in ids if uses[row_id].seats or counts[row_id]}
+    # Geräte einer laufenden Ausgabe hängen erst nach der Übergabe an der Stelle
+    equipped.update(
+        db.scalars(
+            select(InventoryIssue.position_id).where(
+                InventoryIssue.state.in_(("vorbereitung", "bereit")),
+                InventoryIssue.position_id.in_(ids),
+            )
+        )
+    )
     todos = _todos(db, rows, equipped)
     for row_id, use in uses.items():
         use.kinds = [

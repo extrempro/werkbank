@@ -352,7 +352,7 @@ const POSITION_REASONS: Record<PositionReason, { label: string; note?: string }>
     note: "ausgeschieden oder dort anders geschrieben?",
   },
   start: {
-    label: "Erster Tag bald, noch nichts da",
+    label: "Zum ersten Tag noch nichts da",
     note: "weder Arbeitsplatz noch Gerät",
   },
 };
@@ -719,21 +719,24 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
           )}
           {!listFailed && !list && <p role="status">Wird geladen …</p>}
           {list && list.length === 0 && <EmptyList noun="Stellen" onReset={resetFilters} />}
-          {list && list.length === 0 && !showHidden && hiddenCount > 0 && (
-            <div className="empty-list">
-              <p>
-                {hiddenCount === 1 ? "Eine Stelle" : `${hiddenCount} Stellen`} ohne Konto,
-                Arbeitsplatz und Gerät {hiddenCount === 1 ? "ist" : "sind"} ausgeblendet.
-              </p>
-              <button
-                type="button"
-                className="button button-secondary button-dense"
-                onClick={() => setShowHidden(true)}
-              >
-                Ausgeblendete zeigen
-              </button>
-            </div>
-          )}
+          {list &&
+            !showHidden &&
+            hiddenCount > 0 &&
+            (list.length === 0 || filling === "unbesetzt") && (
+              <div className="empty-list">
+                <p>
+                  {hiddenCount === 1 ? "Eine Stelle" : `${hiddenCount} Stellen`} ohne Konto,
+                  Arbeitsplatz und Gerät {hiddenCount === 1 ? "ist" : "sind"} ausgeblendet.
+                </p>
+                <button
+                  type="button"
+                  className="button button-secondary button-dense"
+                  onClick={() => setShowHidden(true)}
+                >
+                  Ausgeblendete zeigen
+                </button>
+              </div>
+            )}
         </div>
         {last && <ReasonNote groups={todoGroups} reason={reason} onClear={() => setReason("")} />}
         {list && list.length > 0 && (

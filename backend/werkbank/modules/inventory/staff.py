@@ -1233,7 +1233,11 @@ def filtered_positions(rows: list[PositionSummary], q: str) -> list[PositionSumm
                 entry.staff_group,
                 entry.department,
                 entry.sites,
-                *(text for seat in entry.seats for text in (seat.number, seat.place)),
+                *(
+                    text
+                    for seat in entry.seats
+                    for text in (seat.number, seat.place, seat.room and f"Raum {seat.room}")
+                ),
             ],
         )
     ]
@@ -1271,7 +1275,8 @@ def list_positions(
     hidden_count = sum(1 for entry in found if entry.hidden)
     found = chosen_positions(found, "alle", liste, reason, hidden)
     rows, groups = arranged_positions(found, sort, group)
-    shown = chosen_positions(everything, "alle", "", "", hidden)
+    # Zahlen an den Filtern: ohne Suche und Grund, aber passend zum Filter der Personalliste
+    shown = chosen_positions(everything, "alle", liste, "", hidden)
     return PositionListOut(
         items=rows[offset : offset + limit],
         total=len(rows),

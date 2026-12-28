@@ -3147,11 +3147,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Stellen ohne Konto in Entra, an denen weder ein Arbeitsplatz noch Hardware hängt, sind für den IT-Bestand leer und deshalb ausgeblendet, zum Beispiel freie Stellen oder Stellen von Personen ohne Konto. Mit „Ausgeblendete zeigen“ unter „Weitere Filter“ siehst du sie, und wenn deine Suche sonst nichts findet, auch direkt in der Liste; die Zahl dahinter sagt, wie viele es sind.",
+                text: "Stellen ohne Konto in Entra, an denen weder ein Arbeitsplatz noch Hardware hängt, sind für den IT-Bestand leer und deshalb ausgeblendet, zum Beispiel freie Stellen oder Stellen von Personen ohne Konto. Mit „Ausgeblendete zeigen“ in der Filterleiste (am Handy unter „Weitere Filter“) siehst du sie. Der Filter „Unbesetzt“ und eine Suche ohne Treffer weisen dich darauf hin; die Zahl dahinter sagt, wie viele es sind.",
               },
               {
                 kind: "text",
-                text: "Oben steht, was zu klären ist: Das Konto der Person ist deaktiviert oder gelöscht, die Person steht nicht in der letzten Personalliste, oder in höchstens 14 Tagen beginnt jemand, und die Stelle hat weder Arbeitsplatz noch Gerät. Gleiche Fälle sind zusammengefasst; „12 zeigen“ filtert die Liste darauf. Auf der Seite der Stelle führt der Knopf dorthin, wo du es klärst, etwa zum Austritt oder Eintritt.",
+                text: "Oben steht, was zu klären ist: Das Konto der Person ist deaktiviert oder gelöscht, die Person steht nicht in der letzten Personalliste, oder in höchstens 14 Tagen beginnt jemand, und die Stelle hat weder Arbeitsplatz noch Gerät und auch keine laufende Ausgabe. Neue und gerade erst besetzte Stellen vergleicht erst der nächste Abgleich mit der Personalliste. Gleiche Fälle sind zusammengefasst; „12 zeigen“ filtert die Liste darauf. Auf der Seite der Stelle führt der Knopf dorthin, wo du es klärst, etwa zum Austritt oder Eintritt.",
               },
               {
                 kind: "text",
