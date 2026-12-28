@@ -35,7 +35,7 @@ from werkbank.modules.exchange.netbox_client import (
     some_names,
     text_of,
 )
-from werkbank.modules.exchange.netbox_nets import Here, missing_nets, net_detail
+from werkbank.modules.exchange.netbox_nets import Here, address_text, missing_nets, net_detail
 from werkbank.modules.exchange.numbers import Known
 from werkbank.modules.exchange.templates import template_texts
 from werkbank.modules.monitoring.netbox import (
@@ -208,6 +208,8 @@ class Selection:
         self._drop_racks()
         # Alle, auch was gleich wegfällt: Ob ein Name eindeutig ist, zeigen nur alle zusammen
         self.every = self.devices
+        # Schon übernommen und darum weggelassen
+        self.dropped: dict[int, Item] = {}
         if only_new:
             self._drop_known()
         self.cables, self.neighbours = self._cables()
@@ -283,6 +285,7 @@ class Selection:
                 f"{left} {'Gerät ist' if left == 1 else 'Geräte sind'} schon übernommen und "
                 f"{'bleibt' if left == 1 else 'bleiben'} weg."
             )
+        self.dropped = {row["id"]: row for row in self.devices if row["id"] in self.known.devices}
         self.devices, self.racks = kept, racks
 
     def _twice(self, names: dict[int, str]) -> set[str]:
@@ -591,9 +594,8 @@ def _address(value: object) -> str:
     return text_of(value.get("address")) if isinstance(value, dict) else ""
 
 
-def _own_addresses(found: Selection) -> list[Item]:
-    """Adressen an Schnittstellen der gewählten Geräte, gleich zu welchem Tenant sie gehören"""
-    own = {row["id"] for row in found.devices if _device_name(row)}
+def _own_addresses(found: Selection, own: set[int]) -> list[Item]:
+    """Adressen an Schnittstellen dieser Geräte, gleich zu welchem Tenant sie gehören"""
     if found.everything:
         rows = found.client.all("addresses")
     else:
@@ -607,14 +609,67 @@ def _own_addresses(found: Selection) -> list[Item]:
     ]
 
 
-def _address_table(found: Selection, rows: list[Item]) -> Table:
+def _addresses(found: Selection, here: Here) -> list[Item]:
+    """Adressen der Auswahl. Bei schon übernommenen Geräten nur die, die ihnen hier fehlen."""
+    own = {row["id"] for row in found.devices if _device_name(row)}
+    rows = _own_addresses(found, own | found.dropped.keys())
+    rows = [
+        row
+        for row in rows
+        if _owner(row) not in found.dropped or address_text(row) not in here.linked
+    ]
+    late = {_owner(row) for row in rows if _owner(row) in found.dropped}
+    if late:
+        count = sum(_owner(row) in late for row in rows)
+        found.notes.append(
+            f"{count} IP-{'Adresse' if count == 1 else 'Adressen'} von schon übernommenen Geräten "
+            f"{'fehlt' if count == 1 else 'fehlen'} hier noch und "
+            f"{'kommt' if count == 1 else 'kommen'} mit: "
+            f"{some_names(found.known.devices[number] for number in sorted(late))}."
+        )
+    elif found.dropped:
+        found.notes.append("Von ihren IP-Adressen in NetBox fehlt hier keine.")
+    if found.choice == "geraete":
+        _name_bare(found, {_owner(row) for row in rows})
+    return rows
+
+
+def _owner(row: Item) -> int:
+    return id_of(row["assigned_object"].get("device")) or 0
+
+
+def _name_bare(found: Selection, having: set[int]) -> None:
+    """Sagt, warum ein gewähltes Gerät ohne IP-Adresse kommt"""
+    ports = {id_of(row.get("device")) for row in found.ports["interfaces"]}
+    bare = [row for row in found.devices if row["id"] in ports and row["id"] not in having]
+    if not bare:
+        return
+    stack = any(id_of(row.get("virtual_chassis")) is not None for row in bare)
+    found.notes.append(
+        "In NetBox hängt an keiner Schnittstelle dieser Geräte eine IP-Adresse: "
+        f"{some_names(_device_name(row) or text_of(row.get('display')) for row in bare)}."
+        + (" Bei einem Stack hängt sie oft nur am Master." if stack else "")
+    )
+
+
+def _address_table(found: Selection, rows: list[Item], here: Here) -> Table:
     """Virtuelle Schnittstellen gibt es in der Werkbank nicht als Anschluss, darum bleibt ihr Name
-    leer."""
+    leer. Ebenso bei schon übernommenen Geräten: Ihre Anschlüsse kommen nicht mit."""
     real = {row["id"] for row in found.ports["interfaces"]}
+    dropped = found.dropped
+
+    def primary(row: Item) -> bool:
+        number = _owner(row)
+        return (
+            number in dropped
+            and number in here.own_devices
+            and id_of(dropped[number].get("primary_ip")) == row["id"]
+        )
+
     return [
         [
             *("ID", "IP Address", "Status", "Role", "DNS Name", "Description", "Comments"),
-            *("Parent", "Interface"),
+            *("Parent", "Interface", "Primary"),
         ],
         *(
             [
@@ -625,8 +680,13 @@ def _address_table(found: Selection, rows: list[Item]) -> Table:
                 text_of(row.get("dns_name")),
                 text_of(row.get("description")),
                 text_of(row.get("comments")),
-                _device_name(port.get("device")),
-                text_of(port.get("name")) if port.get("id") in real else "",
+                found.known.devices[_owner(row)]
+                if _owner(row) in dropped
+                else _device_name(port.get("device")),
+                text_of(port.get("name"))
+                if port.get("id") in real and _owner(row) not in dropped
+                else "",
+                "ja" if primary(row) else "",
             ]
             for row in rows
             for port in [row["assigned_object"]]
@@ -674,7 +734,7 @@ def fetch(
     )
     rear = {row["id"]: text_of(row.get("name")) for row in found.ports["rear"]}
     with_addresses = here is not None and LISTS["addresses"][1] not in denied_lists
-    addresses = _own_addresses(found) if with_addresses else []
+    addresses = _addresses(found, here) if here is not None and with_addresses else []
     # Zuletzt, was freiwillig ist: Reicht die Zeit nicht, fehlt nur das
     nets: Table = []
     if here is not None and addresses:
@@ -691,12 +751,14 @@ def fetch(
         **{LISTS[kind][1]: _port_table(kind, found.ports[kind], rear) for kind in PORTS},
         "Kabel": _cable_table(found),
         LISTS["prefixes"][1]: nets,
-        LISTS["addresses"][1]: _address_table(found, addresses),
+        LISTS["addresses"][1]: _address_table(found, addresses, here or Here()),
     }
     if no_templates:
         found.notes.append(
             f"Neue Modelle kommen ohne Anschlüsse, die Geräte mit. {denied(no_templates)}"
         )
+    if here is None and found.every:
+        found.notes.append("IP-Adressen fehlen: Dafür brauchst du das Recht „Netz“.")
     if here is not None and not with_addresses:
         found.notes.append(f"Die IP-Adressen fehlen. {denied([LISTS['addresses'][1]])}")
     return pack(tables, found.notes)

@@ -550,7 +550,7 @@ export const HELP = {
   },
   "racks.raumart": {
     term: "Art des Raums",
-    text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen. Solange dort eins steht, bleibt der Raum so gekennzeichnet.",
+    text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen, und solange eins dort steht, bleibt es dabei. Name und Nutzung solcher Räume sehen alle, die „Standorte“ lesen dürfen.",
     topic: ["it-bestand", "racks"],
   },
   "racks.weg": {

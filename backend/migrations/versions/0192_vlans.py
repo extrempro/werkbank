@@ -6,14 +6,14 @@ Netz, wenn es das einzige ist, sonst heißt das VLAN „VLAN 20“. Bereich und 
 nur, wenn alle seine Netze darin übereinstimmen.
 
 Revision ID: 0192
-Revises: 0190
+Revises: 0191
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0192"
-down_revision = "0190"
+down_revision = "0191"
 branch_labels = None
 depends_on = None
 

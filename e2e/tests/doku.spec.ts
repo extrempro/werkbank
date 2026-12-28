@@ -1991,7 +1991,11 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“, „Netz“ und
     ),
   ];
   roles.push("Software.Reader", "Software.Manager");
-  await loginAs(page, [...roles, "Bestand.Reader", "Bestand.Editor"], s.editor);
+  await loginAs(
+    page,
+    [...roles, "Bestand.Reader", "Bestand.Editor", "Standorte.Admin"],
+    s.editor,
+  );
   await cleanUp(page, tag);
   const floor = await ownRoom(page, tag);
   const detail = (await (

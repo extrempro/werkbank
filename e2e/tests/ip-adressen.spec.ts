@@ -27,7 +27,7 @@ interface Listed {
 }
 
 interface ListedVlans {
-  vlans: { id: number; number: number }[];
+  vlans: { id: number; number: number; area: { name: string } | null }[];
 }
 
 /** VLANs mit diesen Nummern entfernen; ihre Netze bleiben ohne VLAN. */
@@ -49,6 +49,15 @@ async function cleanUp(page: Page, prefix: string, area: string) {
     entry.cidr.startsWith(prefix),
   )) {
     await page.request.delete(`/api/netz/netze/${net.id}`, { headers });
+  }
+  // VLANs, die mit einer Liste entstanden sind: Mit ihnen lässt sich der Bereich nicht löschen
+  const { vlans } = (await (
+    await page.request.get("/api/netz/vlans")
+  ).json()) as ListedVlans;
+  for (const vlan of vlans.filter(
+    (entry) => area && entry.area?.name === area,
+  )) {
+    await page.request.delete(`/api/netz/vlans/${vlan.id}`, { headers });
   }
   const areas = (await (
     await page.request.get("/api/netz/bereiche")

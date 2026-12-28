@@ -264,7 +264,7 @@ describe("Standorte: Seite", () => {
       "GET /api/inventory/floors/4": floor,
       "PUT /api/inventory/rooms/10": floor,
     });
-    render(<LocationsPage floorId={4} roomId={10} roles={["Bestand.Editor"]} />);
+    render(<LocationsPage floorId={4} roomId={10} roles={["Standorte.Admin"]} />);
     expect(await screen.findByRole("heading", { name: "Raum Lager" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Von links"), { target: { value: "95,5" } });
     fireEvent.click(screen.getByRole("button", { name: "Etagenverteiler" }));
@@ -380,6 +380,60 @@ describe("Standorte: Technik und Büro", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: /ra-001/ }));
     expect(vi.mocked(navigate)).toHaveBeenLastCalledWith("/bestand/standorte/etage/4/raum/10");
+  });
+
+  it("öffnet mit „Standorte: Lesen“ nur die Standorte, ohne Racks und Access Points", async () => {
+    const calls = stubFetch(openRoutes);
+    render(<LocationsPage floorId={4} roomId={null} roles={["Standorte.Reader"]} />);
+    expect(await screen.findByRole("group", { name: "Räume dieser Etage" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Räume bearbeiten" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(calls.map((call) => call.url).sort()).toEqual([
+      "/api/racks/etage/4",
+      "/api/racks/standorte",
+    ]);
+  });
+
+  it("lässt mit „Standorte: Verwalten“ Räume ändern, ohne Angaben aus dem Bestand", async () => {
+    const calls = stubFetch({
+      "GET /api/inventory/locations": techTree,
+      "GET /api/inventory/floors/4": {
+        ...techFloor,
+        workplaces: [],
+        rooms: techFloor.rooms.map((room) => ({
+          ...room,
+          description: room.kind ? room.description : "Besprechung",
+          hardware: 0,
+          workplaces: 0,
+          workplaces_free: 0,
+          people: [],
+        })),
+      },
+    });
+    render(
+      <LocationsPage floorId={4} roomId={9} roles={["Standorte.Reader", "Standorte.Admin"]} />,
+    );
+    expect(await screen.findByRole("button", { name: "Räume bearbeiten" })).toBeTruthy();
+    const side = screen.getByRole("region", { name: "Raum Büro 0.12" });
+    expect(within(side).getByText("Besprechung")).toBeTruthy();
+    expect(within(side).getByRole("button", { name: "Raum speichern" })).toBeTruthy();
+    expect(within(side).getByText(/^Arbeitsplätze, Personen und Geräte sieht nur/)).toBeTruthy();
+    expect(within(side).queryByText(/keine Hardware/)).toBeNull();
+    expect(screen.queryByText(/ändert es die IT/)).toBeNull();
+    expect(calls.map((call) => call.url).sort()).toEqual([
+      "/api/inventory/floors/4",
+      "/api/inventory/locations",
+    ]);
+  });
+
+  it("lässt mit „IT-Bestand: Bearbeiten“ allein keine Räume ändern", async () => {
+    stubFetch({ "GET /api/inventory/locations": tree, "GET /api/inventory/floors/4": floor });
+    render(<LocationsPage floorId={4} roomId={10} roles={["Bestand.Editor"]} />);
+    expect(await screen.findByRole("heading", { name: "Raum Lager" })).toBeTruthy();
+    for (const name of ["Räume bearbeiten", "Etage bearbeiten", "Raum speichern"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.queryByText("Neue Stadt")).toBeNull();
   });
 
   it("nennt am Technikraum die Racks und führt von dort wieder zurück", async () => {
@@ -562,7 +616,7 @@ describe("Standorte: Aufbau", () => {
         floorId={null}
         roomId={null}
         node={{ level: "abschnitt", id: 3 }}
-        roles={["Bestand.Editor"]}
+        roles={["Bestand.Reader", "Standorte.Admin"]}
       />,
     );
     expect(await screen.findByRole("heading", { name: "Bauteil A" })).toBeTruthy();

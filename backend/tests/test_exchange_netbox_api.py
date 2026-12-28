@@ -804,7 +804,9 @@ def test_addresses_are_optional(live: Live) -> None:
     live.login(RACKS)
     fetched = live.fetch("alles")
     assert not any("ip-adressen" in file["name"] for file in fetched["files"])
-    assert not any("IP-Adressen" in note for note in fetched["notes"])
+    assert [note for note in fetched["notes"] if "IP-Adressen" in note] == [
+        "IP-Adressen fehlen: Dafür brauchst du das Recht „Netz“."
+    ]
     # Auch an den Geräten steht dann keine Adresse
     assert not any(b"10.0.0." in b64decode(file["data"]) for file in fetched["files"])
 
@@ -1574,6 +1576,41 @@ def test_missing_nets_come_with_devices(live: Live) -> None:
     assert set(_names_of(live)) == {"10.0.0.11", "10.0.0.12"}
     # Steht es schon da, kommt es nicht noch einmal
     assert not any("prefixe" in file["name"] for file in live.fetch("geraete", 2)["files"])
+
+
+@pytest.mark.db
+def test_only_new_brings_missing_addresses(live: Live) -> None:
+    """Ein schon übernommenes Gerät bleibt weg, seine fehlenden Adressen nicht"""
+    live.login(ALL)
+    live.netbox.denied = {"addresses"}
+    live.take(live.fetch("alles"))
+    _device(live, "sw-1").name = "Switch A"
+    # Steht schon da, aber ohne Gerät
+    net = live.db.scalars(select(NetSubnet)).one()
+    live.db.add(NetHost(subnet_id=net.id, address="10.0.0.12", name="VIP", note=""))
+    live.db.commit()
+    live.netbox.denied = set()
+    fetched = live.fetch("racks", 1, 2, only_new=True)
+    assert any("2 IP-Adressen von schon übernommenen Geräten fehlen" in n for n in fetched["notes"])
+    assert [file["name"] for file in fetched["files"]] == ["netbox_ip-adressen.csv"]
+    live.take(fetched)
+    rows = _names_of(live)
+    assert "Switch A" in rows["10.0.0.11"] and "ja" in rows["10.0.0.11"]
+    assert "Switch A" in rows["10.0.0.12"]
+    again = live.fetch("racks", 1, 2, only_new=True)
+    assert again["files"] == [] and "fehlt hier keine" in again["notes"][-1]
+
+
+@pytest.mark.db
+def test_says_why_addresses_are_missing(live: Live) -> None:
+    live.login(ALL)
+    live.netbox.data["addresses"].clear()
+    notes = live.fetch("geraete", 1)["notes"]
+    assert any("an keiner Schnittstelle dieser Geräte eine IP-Adresse: sw-1." in n for n in notes)
+    # Patchfelder haben keine Schnittstellen und nie eine Adresse
+    assert not any("an keiner Schnittstelle" in n for n in live.fetch("geraete", 3)["notes"])
+    live.login([role for role in ALL if not role.startswith("Netz")])
+    assert any("Recht „Netz“" in note for note in live.fetch("geraete", 1)["notes"])
 
 
 @pytest.mark.db

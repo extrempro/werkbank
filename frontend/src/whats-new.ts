@@ -102,7 +102,7 @@ const RACKS: WhatsNewRelease = {
       text: "Wähl in Standorte einen Raum und stell ihn auf Serverraum oder Etagenverteiler. Danach lassen sich dort Racks anlegen.",
       art: "hinweis",
       link: { to: "/bestand/standorte", label: "Zu den Standorten" },
-      roles: ["Bestand.Editor"],
+      roles: ["Standorte.Admin"],
     },
   ],
 };

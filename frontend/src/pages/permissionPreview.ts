@@ -139,7 +139,7 @@ const EXTRAS: Record<string, Extra> = {
 const PARTS: Record<string, readonly string[]> = {
   m365: ["m365", "evergreen", "lizenzen", "geraete"],
   monitoring: ["monitoring", "fortigate", "netbird"],
-  bestand: ["bestand", "software", "netz", "racks"],
+  bestand: ["bestand", "standorte", "software", "netz", "racks"],
   tickets: ["tickets"],
   doku: ["doku"],
   budget: ["budget"],

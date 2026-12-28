@@ -290,7 +290,11 @@ def test_many_at_once(db: Session, client: TestClient, sites: tuple[int, int]) -
     assert len(rows) == 5 and "=1+1" in rows[3] and "10.0.0.0/24" in rows[4]
     assert len(sheet_rows(send(client, "post", "/vlans/export", {"ids": ids[:1]}), 1)) == 2
     # Nichts lässt sich darunter weg löschen
-    login_as(client, ["Bestand.Reader", "Bestand.Editor"], oid="vlan-bestand")
+    login_as(
+        client,
+        ["Standorte.Reader", "Standorte.Admin", "Bestand.Reader", "Bestand.Editor"],
+        oid="vlan-bestand",
+    )
     send_site = client.delete(f"/api/inventory/sites/{b}", headers=HEADERS)
     assert send_site.status_code == 409 and "VLANs" in send_site.text
 

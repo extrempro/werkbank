@@ -2,16 +2,16 @@
 
 from datetime import datetime
 from math import ceil
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_IDS
-from werkbank.core.deps import DbDep
+from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
@@ -38,6 +38,7 @@ from werkbank.modules.network.service import plain_text
 from werkbank.modules.racks.cable_view import WiringOut, wiring_of
 from werkbank.modules.racks.cables import cables_leaving
 from werkbank.modules.racks.common import (
+    RACK_ROLES,
     ROOM_KINDS,
     DbId,
     Labels,
@@ -73,11 +74,13 @@ from werkbank.modules.racks.places import (
     top_units,
     used_units,
 )
-from werkbank.modules.racks.plans import FloorOut, TreeOut, floor_out, tree_out
+from werkbank.modules.racks.plans import LOCATION_ROLES, FloorOut, TreeOut, floor_out, tree_out
 from werkbank.modules.racks.runs import RunOut, list_of
 from werkbank.modules.racks.stack_view import StackRef, stack_refs
 
 router = APIRouter(prefix="/api/racks")
+# Standorte lesen: mit „Racks & Kabel“ oder dem eigenen Recht „Standorte“. Racks zeigt das nicht.
+PlaceReader = Annotated[CurrentUser, Depends(require_roles(*RACK_ROLES, *LOCATION_ROLES))]
 
 
 class RackOut(BaseModel):
@@ -318,17 +321,17 @@ def read_wiring(room_id: DbId, user: Reader, db: DbDep) -> WiringOut:
 
 
 @router.get("/standorte")
-def read_locations(user: Reader, db: DbDep) -> TreeOut:
+def read_locations(user: PlaceReader, db: DbDep) -> TreeOut:
     return tree_out(db)
 
 
 @router.get("/etage/{floor_id}")
-def read_floor(floor_id: DbId, user: Reader, db: DbDep) -> FloorOut:
+def read_floor(floor_id: DbId, user: PlaceReader, db: DbDep) -> FloorOut:
     return floor_out(db, floor_id)
 
 
 @router.get("/etage/{floor_id}/plan")
-def read_floor_plan(floor_id: DbId, user: Reader, db: DbDep) -> Response:
+def read_floor_plan(floor_id: DbId, user: PlaceReader, db: DbDep) -> Response:
     """Das Bild ist ganz zu sehen, auch was darin über Räume steht."""
     return plan_response(db, floor_id)
 
