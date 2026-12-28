@@ -25,6 +25,7 @@
 - [ ] Sicherheitskritische Pfade (`.github/sicherheitskritisch.txt`) berührt? Wenn ja: welche, Nachprüfung mit unabhängigem Prüfer, Angriffstests, Zeile in `docs/security/asvs-l2.md`
 - [ ] Neue Anbindung oder neue Berechtigung bei einem anderen System in `docs/berechtigungen.md`
 - [ ] Neue Daten über Personen oder neue Rechte genannt
+- [ ] Keine unbehobenen oder noch nicht ausgerollten Funde im PR-Text, in Commits oder Doku
 - [ ] Keine Beschreibung von Lücken oder Angriffswegen im PR-Text, in Commits oder Doku, auch nicht nach dem Beheben
 - [ ] Was nicht geprüft wurde, genannt
 

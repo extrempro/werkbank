@@ -92,7 +92,7 @@ def test_test_login_hidden_when_disabled() -> None:
         json={"oid": "x", "name": "x", "roles": ["Werkbank.Admin"]},
         headers={"Origin": ORIGIN},
     )
-    # Der Pfad ist gar nicht eingebunden (Nachprüfung E10); auch falsche Eingaben verraten ihn nicht
+    # Der Pfad ist gar nicht eingebunden; auch falsche Eingaben verraten ihn nicht
     assert response.status_code in (404, 405)
     invalid = client.post("/auth/test-login", json={}, headers={"Origin": ORIGIN})
     assert invalid.status_code == response.status_code

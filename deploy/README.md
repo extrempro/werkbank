@@ -144,7 +144,7 @@ Viele Docker-Verwaltungswerkzeuge können ein Projekt per Git-Sync aus einem Rep
 3. **Secrets** wie oben auf dem Host anlegen.
 4. Projekt **starten**. Das Image wird dabei aus der Registry geholt.
    **Nach einer neuen Version:** Images holen und neu bereitstellen (siehe „Image“). Welche Version läuft, steht in der Werkbank auf der Seite „Konto“.
-5. Im **Reverse Proxy** die öffentliche Adresse der Werkbank auf `BIND_IP:BIND_PORT` des Docker-Hosts leiten.
+5. Im **Reverse Proxy** die öffentliche Adresse der Werkbank auf `BIND_IP:BIND_PORT` des Docker-Hosts leiten. Dort auch die Größe von Anfragen begrenzen, auf die größte erlaubte Datei (50 MB).
 6. In **Entra** die Redirect-URI `${PUBLIC_URL}/auth/callback` eintragen.
 
 Die ganze Reihenfolge mit Prüfschritten steht in [`docs/inbetriebnahme.md`](../docs/inbetriebnahme.md).
