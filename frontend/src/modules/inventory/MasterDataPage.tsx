@@ -1,9 +1,12 @@
 import { Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ColorChoice } from "../../components/ColorChoice";
 import { InfoTip } from "../../components/InfoTip";
+import { PALETTE_OPTIONS, paletteColor, type PaletteColor } from "../../palette";
 import { errorText } from "../../api";
 import { renameNote } from "../racks/roleNote";
+import { RoleTag } from "../racks/RoleTag";
 import { IssueSettingsPanel } from "./IssueSettings";
 import {
   createEntry,
@@ -130,23 +133,29 @@ function EntryRow({
   extra,
   units,
   renameHint,
+  color,
   onRename,
   onDelete,
 }: {
   name: string;
+  /** Einträge mit Farbe: Marke statt Name, beim Bearbeiten mit Farbwahl */
+  color?: string;
   used: number;
   canEdit: boolean;
   extra?: string;
   /** Folgen des Umbenennens, steht beim Bearbeiten unter dem Feld */
   renameHint?: string;
   units?: [string, string];
-  onRename: (next: string) => Promise<unknown>;
+  onRename: (next: string, color: PaletteColor) => Promise<unknown>;
   onDelete: () => Promise<unknown>;
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(name);
+  const [chosen, setChosen] = useState(paletteColor(color));
   const [error, setError] = useState<string | null>(null);
   const inputId = useId();
+  // Mit Farbe lässt sich auch nur sie ändern, dann gibt es zum Namen nichts zu sagen
+  const hint = color === undefined || value.trim() !== name ? renameHint : undefined;
 
   const rename = (event: FormEvent) => {
     event.preventDefault();
@@ -154,7 +163,7 @@ function EntryRow({
       setError("Bitte trag einen Namen ein.");
       return;
     }
-    onRename(value.trim()).then(
+    onRename(value.trim(), chosen).then(
       () => setEditing(false),
       (problem: unknown) => setError(errorText(problem, "Konnte nicht gespeichert werden.")),
     );
@@ -163,20 +172,39 @@ function EntryRow({
   return (
     <li className="master-row">
       {editing ? (
-        <form className="master-edit" onSubmit={rename} noValidate>
-          <label className="visually-hidden" htmlFor={inputId}>
-            Neuer Name für {name}
-          </label>
-          <input
-            id={inputId}
-            type="text"
-            value={value}
-            maxLength={120}
-            aria-describedby={renameHint ? `${inputId}-hinweis` : undefined}
-            onChange={(event) => setValue(event.target.value)}
-          />
+        <form
+          className={`master-edit${color === undefined ? "" : " master-edit-color"}`}
+          onSubmit={rename}
+          noValidate
+        >
+          <Field label={color === undefined ? `Neuer Name für ${name}` : "Name"}>
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={value}
+                maxLength={120}
+                autoComplete="off"
+                aria-describedby={hint ? `${inputId}-hinweis` : undefined}
+                onChange={(event) => setValue(event.target.value)}
+              />
+            )}
+          </Field>
+          {color !== undefined && (
+            <ColorChoice
+              legend="Farbe"
+              value={chosen}
+              options={PALETTE_OPTIONS}
+              onChange={setChosen}
+            />
+          )}
+          {color !== undefined && (
+            <p className="role-preview">
+              So sieht sie aus: <RoleTag role={{ name: value.trim() || name, color: chosen }} />
+            </p>
+          )}
           <button type="submit" className="button button-primary">
-            Umbenennen
+            {color === undefined ? "Umbenennen" : "Speichern"}
           </button>
           <button
             type="button"
@@ -184,6 +212,7 @@ function EntryRow({
             onClick={() => {
               setEditing(false);
               setValue(name);
+              setChosen(paletteColor(color));
               setError(null);
             }}
           >
@@ -192,7 +221,7 @@ function EntryRow({
         </form>
       ) : (
         <span className="master-name">
-          <strong>{name}</strong>
+          {color === undefined ? <strong>{name}</strong> : <RoleTag role={{ name, color }} />}
           <span className="small">
             {[extra, usedText(used, ...(units ?? ["Gerät", "Geräte"]))].filter(Boolean).join(" · ")}
           </span>
@@ -203,9 +232,12 @@ function EntryRow({
           <button
             type="button"
             className="button button-secondary button-dense"
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              setChosen(paletteColor(color));
+              setEditing(true);
+            }}
           >
-            Umbenennen
+            {color === undefined ? "Umbenennen" : "Bearbeiten"}
           </button>
           <ConfirmButton
             className="button button-secondary button-danger button-dense"
@@ -227,9 +259,9 @@ function EntryRow({
           </ConfirmButton>
         </span>
       )}
-      {editing && renameHint && (
+      {editing && hint && (
         <p id={`${inputId}-hinweis`} className="hint-box hint-warn master-error">
-          {renameHint}
+          {hint}
         </p>
       )}
       {error && (
@@ -847,7 +879,8 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
                   Die Rolle sagt, welche Aufgabe ein Gerät im Rack hat, zum Beispiel Core-Switch,
                   Access-Switch oder Backup-Server. Du wählst sie am Rack-Gerät. Wer einen Bereich
                   in „Racks & Kabel“ pflegt, legt unter „Rack-Modelle“ selbst Rollen an. Mit
-                  Zugriffsrechten hat die Rolle nichts zu tun.
+                  Zugriffsrechten hat die Rolle nichts zu tun. Eine neue Rolle bekommt die Farbe,
+                  die am seltensten vorkommt; mit „Bearbeiten“ wählst du eine andere.
                 </p>
                 {canEdit && (
                   <AddForm
@@ -863,10 +896,13 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
                       key={entry.id}
                       name={entry.name}
                       used={entry.used}
+                      color={entry.color}
                       units={["Rack-Gerät", "Rack-Geräte"]}
                       renameHint={renameNote(entry.used)}
                       canEdit={canEdit}
-                      onRename={(name) => apply(updateEntry("rack-roles", entry.id, { name }))}
+                      onRename={(name, color) =>
+                        apply(updateEntry("rack-roles", entry.id, { name, color }))
+                      }
                       onDelete={() => apply(deleteEntry("rack-roles", entry.id))}
                     />
                   ))}

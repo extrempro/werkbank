@@ -28,6 +28,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Die Liste der Netze ist nach übergeordneten Netzen gegliedert (Vorgabe, abschaltbar), mit Zuklappen.
 - **Aus NetBox** kommen übergeordnete Netze (Container) jetzt mit; bisher blieben sie weg.
 
+## [0.388.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Rolle in der Liste der Rack-Geräte:** eigene Spalte „Rolle“ als farbige Marke mit Namen, auch am Gerät und bei der Gruppierung. Jede Rolle hat eine von acht festen Farben (Migration 0193); neue Rollen bekommen die am wenigsten genutzte.
+- **Farbe wählen** in den Stammdaten und in der Verwaltung der Rollen. Bereiche ändern die Farbe ihrer selbst angelegten Rollen, umbenennen weiterhin nur, wer Rollen für alle pflegt.
+- **Stacks als Block** in der Liste der Rack-Geräte: Kopf mit Name, Umfang, Master und Racks, zuklappbar, mit „Ganzen Stack zeigen“ bei Suche und Filter. Der Schalter „Stacks zusammen zeigen“ stellt die einfache Liste wieder her.
+
+### Geändert
+
+- Die Farben der Rollen und der Ticket-Bereiche kommen aus einer gemeinsamen Palette (`core/palette.py`, `palette.ts`).
+- Rollen speichern ohne Änderung schreibt keinen Eintrag mehr ins Audit-Log.
+
+### Behoben
+
+- **Kabel im Raum:** Ziehen und Zoomen mit Maus oder Fingern wirkt sofort nach dem Anzeigen der Zeichnung, nicht erst kurz danach (`cableGestures.ts`). Auf langsamen Rechnern schlug deshalb ein Test fehl.
+
 ## [0.387.0] – 2026-12-28
 
 ### Hinzugefügt
@@ -41,6 +58,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Am Netz** wählt man das VLAN aus der Liste statt eine Zahl einzutragen (`vlan_id` statt `vlan`). Vorhandene Nummern werden beim Update zu Einträgen; dasselbe VLAN lässt sich für mehrere Netze auf einmal setzen.
 - Beim Einfügen einer Liste, aus der Firewall und beim Import entstehen fehlende VLANs mit, vorher angekündigt.
 - FortiGate-Änderungen nennen das VLAN eines Interfaces.
+
+## [0.386.1] – 2026-12-28
+
+### Hinzugefügt
+
+- **Dokumentation, Codeblock:** Batch, Apache, HTTP, TypeScript, C#, VBScript/VBA und Java als Sprachen (aus dem vorhandenen `highlight.js`). Die Auswahl ist in Gruppen geordnet (`CODE_GROUPS`).
+
+### Behoben
+
+- **Dokumentation, Codeblock:** PHP fehlte in der Auswahl der Sprachen. Code wird auch ohne `<?php` eingefärbt, gemischt mit HTML über die Grammatik `php-template` (`grammarFor` in `doku/CodeBlock.tsx`). Blöcke, die schon als PHP eingefügt waren (z. B. aus VS Code), sind jetzt ebenfalls farbig.
 
 ## [0.386.0] – 2026-12-28
 

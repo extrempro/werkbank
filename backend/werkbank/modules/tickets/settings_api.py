@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep, SettingsDep, check_recent_login
+from werkbank.core.palette import PaletteColor, least_used
 from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.people import PeopleError, PeopleFinder, get_people_finder
 from werkbank.modules.tickets.access import (
@@ -30,7 +31,6 @@ from werkbank.modules.tickets.access import (
 from werkbank.modules.tickets.api import Mail, actor
 from werkbank.modules.tickets.models import (
     AREA_ADMIN,
-    AREA_COLORS,
     Ticket,
     TicketArea,
     TicketAreaGrant,
@@ -166,15 +166,12 @@ class GrantIn(BaseModel):
         return value.strip()
 
 
-AreaColor = Literal["blau", "petrol", "violett", "orange", "gruen", "rot", "pink", "grau"]
-
-
 class AreaIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     mailbox: Mail | Literal[""] = ""
     active: bool = True
     # Ohne Angabe: beim Anlegen die am wenigsten genutzte Farbe, beim Ändern unverändert
-    color: AreaColor | None = None
+    color: PaletteColor | None = None
 
     @field_validator("name")
     @classmethod
@@ -192,8 +189,7 @@ class NewAreaIn(AreaIn):
 
 def _free_color(db: Session) -> str:
     """Die am wenigsten genutzte Bereichsfarbe, bei Gleichstand die erste der Auswahl."""
-    used = list(db.scalars(select(TicketArea.color)))
-    return min(AREA_COLORS, key=lambda color: (used.count(color), AREA_COLORS.index(color)))
+    return least_used(db.scalars(select(TicketArea.color)))
 
 
 def _check_grant(body: GrantIn, settings_ok: bool) -> None:
