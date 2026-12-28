@@ -9,7 +9,7 @@ Monitoring (ohne den Namen des Geräts, den sieht nur, wer es im Monitoring sieh
 import ipaddress
 import re
 import uuid
-from bisect import bisect_right, insort
+from bisect import bisect_left, bisect_right, insort
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -85,11 +85,13 @@ from werkbank.modules.network.models import (
     NetHost,
     NetIpAddress,
     NetIpBlock,
+    NetParent,
     NetSubnet,
     NetSubnetHistory,
     NetVlan,
     NetZone,
 )
+from werkbank.modules.network.parents import Node, Tree
 from werkbank.modules.network.responsible import (
     DepartmentIn,
     Ref,
@@ -142,14 +144,20 @@ class Span:
 
 class NetIndex:
     """Überschneidungsfreie Netze, sortiert: findet das Netz zu einer Adresse und ob ein neues
-    Netz auf ein vorhandenes trifft, ohne alle zu vergleichen."""
+    Netz auf ein vorhandenes trifft, ohne alle zu vergleichen. Übergeordnete Netze stehen getrennt
+    davon: Sie nehmen keine Adressen auf und zählen nur in `problem`."""
 
     def __init__(self) -> None:
         self._spans: dict[int, list[Span]] = {4: [], 6: []}
+        self._parents: dict[int, list[Span]] = {4: [], 6: []}
 
     def add(self, network: Network, label: str, subnet_id: int | None = None) -> None:
         span = Span(int(network.network_address), int(network.broadcast_address), label, subnet_id)
         insort(self._spans[network.version], span)
+
+    def add_parent(self, network: Network, label: str) -> None:
+        span = Span(int(network.network_address), int(network.broadcast_address), label)
+        insort(self._parents[network.version], span)
 
     def hit(self, network: Network) -> Span | None:
         spans = self._spans[network.version]
@@ -164,9 +172,63 @@ class NetIndex:
     def of(self, address: Address) -> Span | None:
         return self.hit(ipaddress.ip_network(address))
 
+    def parent_of(self, address: Address) -> str | None:
+        """Das kleinste übergeordnete Netz um eine Adresse"""
+        number = int(address)
+        around = [
+            span for span in self._parents[address.version] if span.start <= number <= span.end
+        ]
+        return min(around, key=lambda span: span.end - span.start).label if around else None
 
-def net_index(db: Session, *, skip: int | None = None, public: bool = True) -> NetIndex:
+    def problem(self, network: Network) -> str | None:
+        """Was einem neuen Netz im Weg steht. In einem übergeordneten Netz darf es liegen, eins
+        enthalten nicht: Es nähme dessen Netzen ihre Adressen."""
+        start, end = int(network.network_address), int(network.broadcast_address)
+        span = self.hit(network)
+        if span is not None:
+            inside = span.start >= start and span.end <= end and span != Span(start, end)
+            if inside and span.subnet_id is not None:
+                return f"Darin liegt schon {span.label}. Leg {network} als übergeordnetes Netz an."
+            return f"Das Netz überschneidet sich mit {span.label}."
+        parents = self._parents[network.version]
+        for parent in parents[bisect_left(parents, Span(start, 0)) :]:
+            if parent.start > end:
+                break
+            if parent.end <= end:
+                if parent == Span(start, end):
+                    return f"Das gibt es schon als übergeordnetes Netz: {parent.label}."
+                return f"Darin liegt schon das übergeordnete Netz {parent.label}."
+        return None
+
+    def parent_problem(self, network: Network) -> str | None:
+        """Was einem neuen übergeordneten Netz im Weg steht"""
+        wanted = Span(int(network.network_address), int(network.broadcast_address))
+        for parent in self._parents[network.version]:
+            if parent == wanted:
+                return f"Das übergeordnete Netz gibt es schon: {parent.label}."
+        for span in self._spans[network.version]:
+            if span.start > wanted.end:
+                break
+            if span.end < wanted.start:
+                continue
+            if span.subnet_id is None:
+                return f"Das übergeordnete Netz überschneidet sich mit {span.label}."
+            if span == wanted:
+                return f"Das gibt es schon als Netz: {span.label}."
+            if span.start <= wanted.start and span.end >= wanted.end:
+                return f"Es läge im Netz {span.label}, und das nimmt selbst Adressen auf."
+        return None
+
+
+def net_index(
+    db: Session, *, skip: int | None = None, skip_parent: int | None = None, public: bool = True
+) -> NetIndex:
     index = NetIndex()
+    for parent_id, cidr, name in db.execute(
+        select(NetParent.id, NetParent.cidr, NetParent.name)
+    ).all():
+        if parent_id != skip_parent:
+            index.add_parent(ipaddress.ip_network(cidr), f"{cidr} ({name})")
     for subnet_id, cidr, name in db.execute(
         select(NetSubnet.id, NetSubnet.cidr, NetSubnet.name)
     ).all():
@@ -282,8 +344,16 @@ class VlanChoice(VlanRef):
     site_id: int | None
 
 
+class ParentRef(BaseModel):
+    id: int
+    cidr: str
+    name: str
+
+
 class SubnetOut(BaseModel):
     id: int
+    # Übergeordnete Netze, in denen es liegt, das größte zuerst
+    within: list[ParentRef]
     cidr: str
     version: int
     name: str
@@ -308,6 +378,28 @@ class SubnetOut(BaseModel):
     updated_by_oid: str | None
 
 
+class ParentOut(BaseModel):
+    """Übergeordnetes Netz: gliedert nur, Adressen stehen in den Netzen darin."""
+
+    id: int
+    within: list[ParentRef]
+    cidr: str
+    version: int
+    name: str
+    note: str
+    area: Ref | None
+    site: Ref | None
+    department: Ref | None
+    # Netze darin, über alle Stufen, und wie viel Prozent der Adressen sie belegen
+    nets: int
+    share: float
+    can_edit: bool
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str
+    updated_by_oid: str | None
+
+
 class PublicOut(BaseModel):
     """Öffentlicher Block in der gemeinsamen Liste; gepflegt wird er unter „Öffentliche IPs“."""
 
@@ -321,6 +413,7 @@ class PublicOut(BaseModel):
 
 class SubnetsOut(BaseModel):
     subnets: list[SubnetOut]
+    parents: list[ParentOut]
     public: list[PublicOut]
     areas: list[Ref]
     # Bereiche, in die die Person Netze legen darf
@@ -444,10 +537,12 @@ def _subnet_out(
     outside: Outside,
     labels: Labels,
     oids: dict[uuid.UUID, str],
+    tree: Tree,
 ) -> SubnetOut:
     vlan = labels.vlan(row)
     return SubnetOut(
         id=row.id,
+        within=path_refs(tree.subnets[row.id]),
         cidr=row.cidr,
         version=row.version,
         name=row.name,
@@ -467,6 +562,38 @@ def _subnet_out(
             len(hints_for(ipaddress.ip_address(host.address), True, outside.dns))
             for host in state.hosts
         ),
+        can_edit=labels.access.may_edit(row.area_id),
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        updated_by=row.updated_by,
+        updated_by_oid=oid_of(oids, row.updated_by_id),
+    )
+
+
+def path_refs(node: Node) -> list[ParentRef]:
+    return [
+        ParentRef(id=above.row.id, cidr=above.row.cidr, name=above.row.name)
+        for above in node.path()
+    ]
+
+
+def net_tree(db: Session) -> Tree:
+    return Tree(db.scalars(select(NetParent)), db.scalars(select(NetSubnet)))
+
+
+def parent_out(row: NetParent, node: Node, labels: Labels, oids: dict[uuid.UUID, str]) -> ParentOut:
+    return ParentOut(
+        id=row.id,
+        within=path_refs(node),
+        cidr=row.cidr,
+        version=row.version,
+        name=row.name,
+        note=row.note,
+        area=labels.ref(labels.access.areas, row.area_id),
+        site=labels.ref(labels.sites, row.site_id),
+        department=labels.ref(labels.departments, row.department_id),
+        nets=node.nets,
+        share=node.share,
         can_edit=labels.access.may_edit(row.area_id),
         created_at=row.created_at,
         updated_at=row.updated_at,
@@ -515,10 +642,19 @@ def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
     outside = outside_view(db)
     states = _states(db, rows, outside)
     labels = _labels(db, user)
-    oids = user_oids(db, [row.updated_by_id for row in rows])
+    parents = list(db.scalars(select(NetParent)))
+    tree = Tree(parents, rows)
+    oids = user_oids(
+        db, [*(row.updated_by_id for row in rows), *(row.updated_by_id for row in parents)]
+    )
     access = labels.access
     return SubnetsOut(
-        subnets=[_subnet_out(row, states[row.id], outside, labels, oids) for row in rows],
+        subnets=[_subnet_out(row, states[row.id], outside, labels, oids, tree) for row in rows],
+        parents=[
+            parent_out(node.row, node, labels, oids)
+            for node in tree.nodes
+            if isinstance(node.row, NetParent)
+        ],
         public=_public(db),
         areas=_refs(access.areas),
         own_areas=_refs(access.choices()),
@@ -815,11 +951,8 @@ def _check_dhcp(network: Network, start: str, end: str) -> tuple[str, str]:
 
 
 def _no_overlap(index: NetIndex, network: Network) -> None:
-    span = index.hit(network)
-    if span is not None:
-        raise HTTPException(
-            status_code=409, detail=f"Das Netz überschneidet sich mit {span.label}."
-        )
+    if problem := index.problem(network):
+        raise HTTPException(status_code=409, detail=problem)
 
 
 def _values(db: Session, row: NetSubnet) -> dict[str, str]:
@@ -1179,7 +1312,7 @@ def get_subnet(subnet_id: ItemId, user: Reader, db: DbDep) -> SubnetDetailOut:
     state = _states(db, [row], outside, only=row.id)[row.id]
     labels = _labels(db, user)
     oids = user_oids(db, [row.updated_by_id, *(host.updated_by_id for host in state.hosts)])
-    subnet = _subnet_out(row, state, outside, labels, oids)
+    subnet = _subnet_out(row, state, outside, labels, oids, net_tree(db))
     devices: dict[int, str] = {}
     if labels.inventory:
         wanted = {host.hardware_id for host in state.hosts if host.hardware_id}
@@ -1536,9 +1669,8 @@ def subnet_rows(
         try:
             network = parse_block(value, "Das Netz")
             value = str(network)
-            span = index.hit(network)
-            if span is not None:
-                problem = f"Überschneidet sich mit {span.label}."
+            if trouble := index.problem(network):
+                problem = trouble
             else:
                 index.add(network, f"{value} (Zeile {number})")
                 problem = _range_problem(access, network) or problem
@@ -1717,12 +1849,7 @@ def _suggestions(db: Session) -> dict[str, SuggestionOut]:
             if cidr in out:
                 continue
             name = plain_text(item.get("name"), 120)
-            span = index.hit(network)
-            problem = None
-            if cidr in existing:
-                problem = "Ist schon eingetragen."
-            elif span is not None:
-                problem = f"Überschneidet sich mit {span.label}."
+            problem = "Ist schon eingetragen." if cidr in existing else index.problem(network)
             out[cidr] = SuggestionOut(
                 cidr=cidr,
                 gateway=str(address.ip) if _addressable(network, address.ip) else "",
@@ -1792,6 +1919,48 @@ class ExportIn(BaseModel):
     ids: list[ItemId] | None = Field(default=None, max_length=MAX_IDS)
 
 
+def _parent_sheet(tree: Tree, labels: Labels, subnets: set[int] | None) -> list[list[Cell]]:
+    """Alle übergeordneten Netze, bei einer Auswahl nur die um ihre Netze herum"""
+    around = (
+        None
+        if subnets is None
+        else {above.row.id for key in subnets for above in tree.subnets[key].path()}
+    )
+    rows: list[list[Cell]] = [
+        [
+            "Übergeordnetes Netz",
+            "Name",
+            "Standort",
+            "Bereich",
+            "Zuständig",
+            "Netze darin",
+            "Verplant in %",
+            "Liegt in",
+            "Notiz",
+        ]
+    ]
+    for node in tree.nodes:
+        if not isinstance(node.row, NetParent):
+            continue
+        if around is not None and node.row.id not in around:
+            continue
+        out = parent_out(node.row, node, labels, {})
+        rows.append(
+            [
+                out.cidr,
+                out.name,
+                out.site.name if out.site else None,
+                out.area.name if out.area else None,
+                out.department.name if out.department else None,
+                out.nets,
+                round(out.share, 1),
+                ", ".join(above.cidr for above in out.within) or None,
+                out.note or None,
+            ]
+        )
+    return rows
+
+
 @router.post("/netze/export")
 def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
     wanted = None if body.ids is None else set(body.ids)
@@ -1800,6 +1969,7 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
     states = _states(db, rows, outside)
     linked = device_refs(db, user, [host for row in rows for host in states[row.id].hosts])
     labels = _labels(db, user)
+    tree = net_tree(db)
     nets: list[list[Cell]] = [
         [
             "Netz",
@@ -1813,6 +1983,7 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "DHCP bis",
             "Vergeben",
             "Frei",
+            "Liegt in",
             "Notiz",
         ]
     ]
@@ -1831,7 +2002,7 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
         ]
     ]
     for row in rows:
-        out = _subnet_out(row, states[row.id], outside, labels, {})
+        out = _subnet_out(row, states[row.id], outside, labels, {}, tree)
         nets.append(
             [
                 out.cidr,
@@ -1846,6 +2017,7 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 out.used,
                 # sehr große Netze (IPv6) sprengen die Zahl in Excel
                 out.free if out.version == 4 else None,
+                ", ".join(above.cidr for above in out.within) or None,
                 out.note or None,
             ]
         )
@@ -1866,11 +2038,21 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                     host.note or None,
                 ]
             )
-    details = {"netze": len(rows), "adressen": len(addresses) - 1}
+    parents = _parent_sheet(tree, labels, None if wanted is None else {row.id for row in rows})
+    details = {
+        "netze": len(rows),
+        "adressen": len(addresses) - 1,
+        "uebergeordnete": len(parents) - 1,
+    }
     _audit(db, user, _ip(request), "netze.exportiert", "netz", "mehrere", details)
     db.commit()
     return download(
-        [Sheet(name="Netze", rows=nets), Sheet(name="Adressen", rows=addresses)], "netze.xlsx"
+        [
+            Sheet(name="Netze", rows=nets),
+            Sheet(name="Adressen", rows=addresses),
+            Sheet(name="Übergeordnete Netze", rows=parents),
+        ],
+        "netze.xlsx",
     )
 
 

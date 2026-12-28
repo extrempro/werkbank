@@ -344,6 +344,39 @@ class NetSubnet(Base):
     )
 
 
+class NetParent(Base):
+    """Ein übergeordnetes Netz, z. B. 10.0.0.0/16: gliedert die Netze darin und nimmt selbst keine
+    Adressen auf (parents.py)."""
+
+    __tablename__ = "net_parents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Netz in einheitlicher Schreibweise (ipaddress), eindeutig
+    cidr: Mapped[str] = mapped_column(String(50), unique=True)
+    version: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(120))
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Wer das übergeordnete Netz pflegt; für die Netze darin zählt ihr eigener Bereich
+    area_id: Mapped[int | None] = mapped_column(
+        ForeignKey("net_areas.id", ondelete="RESTRICT"), index=True
+    )
+    site_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_sites.id", ondelete="RESTRICT"), index=True
+    )
+    # Zuständige Abteilung: reine Angabe, Rechte gibt nur der Bereich
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_departments.id", ondelete="RESTRICT"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    updated_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
 class NetHost(Base):
     """Eine vergebene oder reservierte Adresse eines internen Netzes."""
 

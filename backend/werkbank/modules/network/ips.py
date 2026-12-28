@@ -52,6 +52,7 @@ from werkbank.modules.network.models import (
     NetIpBlock,
     NetIpExternal,
     NetIpHistory,
+    NetParent,
     NetRecord,
     NetSubnet,
     NetZone,
@@ -836,6 +837,13 @@ def _no_overlap(db: Session, network: Network, block_id: int | None) -> None:
             raise HTTPException(
                 status_code=409,
                 detail=f"Der Block überschneidet sich mit dem internen Netz {cidr}.",
+            )
+    for cidr in db.scalars(select(NetParent.cidr).order_by(NetParent.id)):
+        other = ipaddress.ip_network(cidr)
+        if other.version == network.version and other.overlaps(network):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Der Block überschneidet sich mit dem übergeordneten Netz {cidr}.",
             )
 
 

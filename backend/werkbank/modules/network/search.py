@@ -1,4 +1,4 @@
-"""Suche im Netz: Netze, VLANs, Adressen, öffentliche IPs, DNS-Zonen und ihre Einträge."""
+"""Suche im Netz: Netze (auch übergeordnete), VLANs, Adressen, öffentliche IPs und DNS."""
 
 import ipaddress
 from dataclasses import replace
@@ -15,6 +15,7 @@ from werkbank.modules.network.models import (
     NetHost,
     NetIpAddress,
     NetIpBlock,
+    NetParent,
     NetRecord,
     NetSubnet,
     NetVlan,
@@ -35,7 +36,7 @@ def network_search(ctx: SearchContext) -> list[SearchHit]:
         ctx = replace(ctx, text=str(wanted), words=(str(wanted),))
     hits: list[SearchHit] = []
     if ctx.user.has_any_role(*READ_ROLES):
-        hits += [*_vlans(ctx), *_subnets(ctx, wanted), *_hosts(ctx)]
+        hits += [*_vlans(ctx), *_parents(ctx), *_subnets(ctx, wanted), *_hosts(ctx)]
     if ctx.user.has_any_role(*PUBLIC_ROLES):
         hits += [*_public(ctx), *_zones(ctx), *_records(ctx)]
     return hits
@@ -101,6 +102,26 @@ def _vlans(ctx: SearchContext) -> list[SearchHit]:
             title=f"VLAN {row.number} · {row.name}",
             subtitle=site or "überall",
             link=f"/bestand/netz/vlans/{row.id}",
+        )
+        for row, site in rows
+    ]
+
+
+def _parents(ctx: SearchContext) -> list[SearchHit]:
+    rows = ctx.db.execute(
+        select(NetParent, InventorySite.name)
+        .outerjoin(InventorySite, InventorySite.id == NetParent.site_id)
+        .where(ctx.where(NetParent.cidr, NetParent.name, NetParent.note))
+        .order_by(ctx.order(NetParent.name), func.lower(NetParent.name), NetParent.id)
+        .limit(FETCH_PER_KIND)
+    ).all()
+    return [
+        SearchHit(
+            module=MODULE,
+            kind="Übergeordnetes Netz",
+            title=f"{row.name} · {row.cidr}",
+            subtitle=site,
+            link=f"/bestand/netz/netze/uebergeordnet/{row.id}",
         )
         for row, site in rows
     ]

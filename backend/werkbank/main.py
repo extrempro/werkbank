@@ -129,6 +129,7 @@ from werkbank.modules.monitoring.zabbix.reports_api import router as zabbix_repo
 from werkbank.modules.network.admin import router as network_admin_router
 from werkbank.modules.network.api import router as network_router
 from werkbank.modules.network.check_api import router as network_check_router
+from werkbank.modules.network.parent_api import router as network_parent_router
 from werkbank.modules.network.search import network_search
 from werkbank.modules.network.vlan_api import router as network_vlan_router
 from werkbank.modules.people.api import router as people_router
@@ -360,6 +361,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tools_acl_store_router)
     app.include_router(network_router)
     app.include_router(network_vlan_router)
+    app.include_router(network_parent_router)
     app.include_router(network_check_router)
     app.include_router(network_admin_router)
     app.include_router(racks_router)
