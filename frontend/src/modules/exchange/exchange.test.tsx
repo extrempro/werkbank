@@ -114,6 +114,7 @@ it("zählt neu und geändert", () => {
 
 /** Ohne Filter nach Tenant */
 const everyone = { tenants: [], no_tenant: false };
+const all = ["netze", "vlans", "ip_adressen"];
 
 describe("ExchangePage", () => {
   const requests: { url: string; body: Record<string, unknown> }[] = [];
@@ -221,10 +222,15 @@ describe("ExchangePage", () => {
     const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     fireEvent.change(input, { target: { files: [new File(["Name\nA"], "racks.csv")] } });
     expect(await screen.findByText(/Bei 30 Einträgen fehlt der Bereich/)).toBeTruthy();
+    // Ein Hinweis statt eines Fehlers je Zeile
+    expect(screen.queryByRole("heading", { name: "Vorschau" })).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("button", { name: /übernehmen$/ })).toBeNull();
     expect(screen.queryByRole("radio", { name: "Keiner" })).toBeNull();
     found = preview;
     fireEvent.click(screen.getByRole("radio", { name: "IT" }));
     await waitFor(() => expect(requests.at(-1)?.body).toMatchObject({ area_id: 2 }));
+    expect(await screen.findByRole("heading", { name: "Vorschau" })).toBeTruthy();
     expect(screen.queryByText(/fehlt der Bereich/)).toBeNull();
   });
 
@@ -358,14 +364,14 @@ describe("ExchangePage", () => {
     window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
     render(<ExchangePage />);
     fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
-    expect(screen.getByText("Netze mit IP-Adressen ohne Datei übernehmen.")).toBeTruthy();
+    expect(screen.getByText("Netze, VLANs und IP-Adressen ohne Datei übernehmen.")).toBeTruthy();
     const dialog = within(await screen.findByRole("dialog", { name: "Aus NetBox holen" }));
     // Wer keine Racks pflegt, bekommt sie nicht angeboten
-    expect(dialog.getAllByRole("radio")).toHaveLength(2);
+    expect(dialog.queryByRole("radio", { name: /^Racks/ })).toBeNull();
     fireEvent.click(dialog.getByRole("radio", { name: /^Alle Netze/ }));
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
     expect(
-      await dialog.findByText("Hier gibt es in NetBox keine Netze und IP-Adressen."),
+      await dialog.findByText("Hier gibt es in NetBox keine Netze, VLANs und IP-Adressen."),
     ).toBeTruthy();
     fireEvent.click(dialog.getByRole("checkbox", { name: "Nur, was keinen Tenant hat" }));
     fireEvent.focus(dialog.getByRole("combobox", { name: /Nur bestimmte Tenants/ }));
@@ -383,11 +389,61 @@ describe("ExchangePage", () => {
     );
     fireEvent.click(dialog.getByRole("button", { name: "sw-1 entfernen" }));
     expect(dialog.getByRole("checkbox", { name: "Nur, was keinen Tenant hat" })).toBeTruthy();
-    const base = { art: "alle_netze", ids: [], only_new: false, whole_stacks: false };
+    const base = { art: "alle_netze", ids: [], only_new: false, whole_stacks: false, parts: all };
     expect(requests.map((request) => request.body)).toEqual([
       { ...base, ...everyone },
       { ...base, tenants: [4], no_tenant: true },
     ]);
+  });
+
+  it("holt Netze, VLANs und IP-Adressen auch einzeln", async () => {
+    answer = { ...data, netbox: true };
+    fetched = { files: [], notes: [] };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    render(<ExchangePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Aus NetBox holen" }));
+    fireEvent.click(dialog.getByRole("radio", { name: /^Alle Netze/ }));
+    const box = (name: string) => dialog.getByRole<HTMLInputElement>("checkbox", { name });
+    fireEvent.click(box("Netze (Präfixe)"));
+    expect(dialog.getByText(/nur, wenn ihr Netz schon in der Werkbank steht/)).toBeTruthy();
+    fireEvent.click(box("IP-Adressen"));
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    expect(await dialog.findByText("Hier gibt es in NetBox keine VLANs.")).toBeTruthy();
+    expect(requests.at(-1)?.body).toMatchObject({ art: "alle_netze", parts: ["vlans"] });
+    fireEvent.click(box("VLANs"));
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    expect(dialog.getByText(/Wähl mindestens eins davon/)).toBeTruthy();
+    expect(requests).toHaveLength(1);
+    // Ein einzelnes Netz kommt mit seinem VLAN, die Adressen darin auf Wunsch
+    fireEvent.click(dialog.getByRole("radio", { name: /^Einzelne Netze/ }));
+    fireEvent.click(box("IP-Adressen darin mitholen"));
+    fireEvent.focus(dialog.getByRole("combobox", { name: /Netz hinzufügen/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /sw-1/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests.at(-1)?.body).toMatchObject({ art: "netze", parts: ["netze", "vlans"] });
+  });
+
+  it("fragt den Bereich vor dem Holen und nimmt ihn für die Vorschau", async () => {
+    answer = { ...data, netbox: true, own_areas: [...data.own_areas, { id: 2, name: "IT" }] };
+    fetched = {
+      files: [{ name: "netbox_vlans.csv", data: "QQ==", size: 1, rows: 3 }],
+      notes: [],
+    };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    render(<ExchangePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Aus NetBox holen" }));
+    fireEvent.click(dialog.getByRole("radio", { name: /^Alle Netze/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    expect(dialog.getByText(/Wähl den Bereich, zu dem/)).toBeTruthy();
+    expect(requests).toHaveLength(0);
+    fireEvent.click(dialog.getByRole("radio", { name: "IT" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    await screen.findByRole("heading", { name: "Vorschau" });
+    expect(requests.at(-1)?.body).toMatchObject({ area_id: 2 });
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "IT" }).checked).toBe(true);
   });
 
   it("wählt Änderungen an Vorhandenem nicht vor und merkt sich die Nummern", async () => {

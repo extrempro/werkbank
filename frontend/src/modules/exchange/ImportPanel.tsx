@@ -183,14 +183,15 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
   };
 
   /** Neu Geholtes ersetzt das vorher Geholte; hochgeladene Dateien bleiben */
-  const addFetched = (fetched: NetboxFetched) => {
+  const addFetched = (fetched: NetboxFetched, nextArea: string) => {
     const next = [...files.filter((file) => file.rows === undefined), ...fetched.files];
     if (next.reduce((sum, file) => sum + file.size, 0) > MAX_BYTES) {
       setError("Die Dateien sind zusammen größer als 10 MB.");
       return;
     }
     setNotes(fetched.notes);
-    check(next, area);
+    setArea(nextArea);
+    check(next, nextArea);
   };
 
   const toggle = (keys: string[], on: boolean) =>
@@ -379,7 +380,9 @@ export function ImportPanel({
       },
     );
 
-  const shown = result ?? done;
+  // Ohne Bereich wäre jede neue Zeile ein Fehler, und was auf ihr aufbaut, gleich mit: Erst wählen
+  const waiting = missing > 0 && data.own_areas.length > 0;
+  const shown = waiting ? null : (result ?? done);
   return (
     <div className="exchange-import">
       <div className="form-grid">
@@ -407,7 +410,7 @@ export function ImportPanel({
               <p className="small">
                 {[
                   data.netbox_racks && "Racks und Geräte mit Modell, Anschlüssen und Kabeln",
-                  data.netbox_nets && "Netze mit IP-Adressen",
+                  data.netbox_nets && "Netze, VLANs und IP-Adressen",
                 ]
                   .filter(Boolean)
                   .join(" oder ")}{" "}
@@ -432,7 +435,7 @@ export function ImportPanel({
             required={area !== "" || missing > 0}
             error={
               missing > 0
-                ? `Bei ${missing === 1 ? "1 Eintrag" : `${missing} Einträgen`} fehlt der Bereich. Wähl ihn hier.`
+                ? `Bei ${missing === 1 ? "1 Eintrag" : `${missing} Einträgen`} fehlt der Bereich. Wähl ihn hier, dann erscheint die Vorschau.`
                 : null
             }
             hint="Gilt für alle Netze, VLANs, Racks und Geräte, die noch keinen Bereich haben und bei denen in der Datei keiner steht. Wer schon einen hat, behält ihn."
@@ -447,6 +450,11 @@ export function ImportPanel({
         )}
       </div>
       {busy && <p role="status">Wird gerechnet …</p>}
+      {waiting && (
+        <p role="status" className="visually-hidden">
+          Der Bereich für neue Einträge fehlt noch.
+        </p>
+      )}
       {shown && (
         <section aria-labelledby="exchange-result">
           <h2 id="exchange-result">{result ? "Vorschau" : "Ergebnis"}</h2>
@@ -504,7 +512,7 @@ export function ImportPanel({
           )}
         </section>
       )}
-      {result && (links > 0 || result.rows.some((row) => row.status !== "fehler")) && (
+      {result && !waiting && (links > 0 || result.rows.some((row) => row.status !== "fehler")) && (
         <div className="form-actions">
           <button
             type="button"
@@ -533,9 +541,11 @@ export function ImportPanel({
           racks={data.netbox_racks}
           nets={data.netbox_nets}
           onClose={() => setPicking(false)}
-          onFetched={(fetched) => {
+          areas={data.own_areas}
+          area={area}
+          onFetched={(fetched, chosenArea) => {
             setPicking(false);
-            preview.addFetched(fetched);
+            preview.addFetched(fetched, chosenArea);
           }}
         />
       )}

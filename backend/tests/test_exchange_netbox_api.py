@@ -18,7 +18,7 @@ from tests.test_exchange import ALL, NETZ, RACKS, Exchange, _audit, _clean_all
 from tests.test_network import netbox_settings
 from tests.test_racks import PREFIX
 from werkbank.core.app_settings import NETBOX_KEY, NETZ_DNS_KEY
-from werkbank.core.models import AppSetting, User
+from werkbank.core.models import AppSetting, AuditLog, User
 from werkbank.modules.exchange import netbox_api, netbox_client, netbox_nets
 from werkbank.modules.exchange.csvfile import read_csv
 from werkbank.modules.exchange.netbox import kind_of, source_of
@@ -1922,3 +1922,74 @@ def test_vlans_of_ports_need_the_right(live: Live) -> None:
     assert not [row for row in preview["rows"] if row["table"] == "vlans"]
     live.take(live.fetch("standorte", 1))
     assert live.count(NetVlan) == 0
+
+
+def _titles(live: Live, fetched: Any) -> dict[str, tuple[str, str]]:
+    files = [{key: file[key] for key in ("name", "data")} for file in fetched["files"]]
+    rows = live.post("/import/preview", {"files": files, "rooms": {}})["rows"] if files else []
+    return {row["title"]: (row["table"], row["status"]) for row in rows}
+
+
+@pytest.mark.db
+def test_nets_vlans_and_addresses_one_by_one(live: Live) -> None:
+    live.login(ALL)
+    live.db.query(NetSubnet).delete()
+    live.db.commit()
+    box = live.netbox
+    box.vlan(20, 20, "Server", site="Standort A")
+    box.vlan(21, 21, "Telefone")
+    box.free(20, "10.0.0.77/24")
+
+    def lists(*parts: str, art: str = "alle_netze", ids: tuple[int, ...] = ()) -> set[str]:
+        fetched = live.fetch(art, *ids, parts=list(parts))
+        notes[:] = fetched["notes"]
+        return {file["name"] for file in fetched["files"]}
+
+    notes: list[str] = []
+    nets, vlans, ips = "netbox_prefixe.csv", "netbox_vlans.csv", "netbox_ip-adressen.csv"
+    live.fetch("alle_netze", parts=[], code=422)
+    live.fetch("alle_netze", parts=["kabel"], code=422)
+    live.fetch("netze", 2, parts=["ip_adressen"], code=422)
+    # IP-Adressen ohne Netze: ein Hinweis statt eines Fehlers je Zeile
+    assert lists("ip_adressen") == set()
+    assert any("in der Werkbank das Netz fehlt: 10.0." in note for note in notes)
+    assert lists("vlans") == {vlans}
+    # Das VLAN eines Netzes kommt mit, solange es hier fehlt; das ohne Netz nicht
+    fetched = live.fetch("alle_netze", parts=["netze"])
+    assert {row[0] for row in _titles(live, fetched).values()} == {
+        "vlans",
+        "netze",
+        "uebergeordnete-netze",
+    }
+    assert not any("Telefone" in title for title in _titles(live, fetched))
+    live.take(fetched)
+    assert lists("netze") == {nets}
+    assert lists("netze", "vlans") == {nets, vlans}
+    linked = select(NetSubnet.cidr).join(NetVlan, NetVlan.id == NetSubnet.vlan_id)
+    assert live.db.scalars(linked).all() == ["10.0.0.0/24"]
+    # Jetzt gibt es die Netze: Die Adressen kommen allein
+    assert lists("ip_adressen") == {ips}
+    found = _titles(live, live.fetch("alle_netze", parts=["ip_adressen"]))
+    assert any(title.startswith("10.0.0.77") for title in found)
+    assert {status for _, status in found.values()} == {"neu"}
+    assert lists("netze", "vlans", art="netze", ids=(2,)) == {nets, vlans}
+    entry = live.db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "austausch.netbox_geholt")
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert entry is not None and (entry.details or {})["teile"] == ["netze", "vlans"]
+
+
+@pytest.mark.db
+def test_only_the_needed_rights(live: Live) -> None:
+    """Fehlt dem Token ein Recht, das die Wahl nicht braucht, stört das nicht"""
+    live.login(ALL)
+    live.netbox.vlan(20, 20, "Server")
+    live.netbox.denied = {"addresses", "devices"}
+    assert live.fetch("alle_netze", parts=["netze"])["files"]
+    live.fetch("alle_netze", parts=["ip_adressen"], code=502)
+    live.netbox.denied = {"prefixes", "addresses", "devices"}
+    assert live.fetch("alle_netze", parts=["vlans"])["files"]
+    live.netbox.denied = {"vlans"}
+    live.fetch("alle_netze", parts=["vlans"], code=502)
