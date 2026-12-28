@@ -24,7 +24,7 @@
     "@tiptap/y-tiptap": "3.3.2",
     "highlight.js": "11.13.0",
     "lowlight": "3.3.0",
-    "mermaid": "12.4.1",
+    "mermaid": "13.0.0",
     "pdfjs-dist": "6.5.438",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
