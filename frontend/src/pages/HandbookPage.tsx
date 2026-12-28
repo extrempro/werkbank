@@ -8,59 +8,19 @@ import {
   areasFor,
   findTopic,
   HANDBOOK_PATH,
+  linksFor,
   searchHandbook,
   topicPath,
   topicRoles,
   topicsFor,
   type Area,
-  type Block,
   type TopicRef,
 } from "../handbook";
 import { HELP } from "../help/terms";
 import { navigate } from "../router";
 import { roleInfo } from "../user";
 import { ReadingModeButton } from "../components/ReadingMode";
-
-function BlockView({ block }: { block: Block }) {
-  switch (block.kind) {
-    case "text":
-      return <p>{block.text}</p>;
-    case "hint":
-      return (
-        <p className="hint-box">
-          <strong>Hinweis: </strong>
-          {block.text}
-        </p>
-      );
-    case "list":
-      return (
-        <ul>
-          {block.items.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-      );
-    case "steps":
-      return (
-        <ol className="handbook-steps">
-          {block.items.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ol>
-      );
-    case "terms":
-      return (
-        <dl className="handbook-terms">
-          {block.items.map(([term, meaning]) => (
-            <div key={term}>
-              <dt>{term}</dt>
-              <dd>{meaning}</dd>
-            </div>
-          ))}
-        </dl>
-      );
-  }
-}
+import { BlockView, TopicLink } from "./handbook/HandbookBlocks";
 
 /** Blatt „Alle Themen“ am Handy: dasselbe Menü wie am Computer im Seitenmenü. */
 function TopicsSheet({
@@ -135,13 +95,19 @@ function PhoneTopics(props: {
   );
 }
 
+/** Ab so vielen Rechten nennt „Für:“ nur noch die Bereiche. */
+const MANY_ROLES = 6;
+
 function rolesText(roles: readonly string[] | null): string {
   if (!roles) {
     return "alle";
   }
-  const labels = roles
-    .filter((role) => role !== "Werkbank.Admin")
-    .map((role) => roleInfo(role).label);
+  const infos = roles.filter((role) => role !== "Werkbank.Admin").map((role) => roleInfo(role));
+  // Gilt ein Thema für viele Rechte, genügt der Bereich: „Netz“ statt aller seiner Stufen
+  const labels =
+    infos.length > MANY_ROLES
+      ? [...new Set(infos.map((info) => info.label.split(":")[0]))]
+      : infos.map((info) => info.label);
   return labels.length ? labels.join(", ") : roleInfo("Werkbank.Admin").label;
 }
 
@@ -178,7 +144,8 @@ function TopicView({ current, roles }: { current: TopicRef; roles: readonly stri
   const previous = index > 0 ? all[index - 1] : undefined;
   const next = index >= 0 ? all[index + 1] : undefined;
   const siblings = part.topics.filter((entry) => entry.id !== topic.id);
-  const [first, ...rest] = topic.links ?? [];
+  const [first, ...rest] = linksFor(topic, roles);
+  const seeAlso = (topic.topics ?? []).filter(([to, id]) => findTopic(roles, to, id));
 
   return (
     <div className="page handbook">
@@ -207,11 +174,14 @@ function TopicView({ current, roles }: { current: TopicRef; roles: readonly stri
       <section className="panel handbook-section" aria-label={topic.title}>
         <div className="detail-body handbook-body">
           {topic.blocks.map((block, position) => (
-            <BlockView key={position} block={block} />
+            <BlockView key={position} block={block} topic={topic} roles={roles} />
           ))}
           {topic.glossary && <Glossary roles={roles} />}
-          {rest.length > 0 && (
+          {seeAlso.length + rest.length > 0 && (
             <p className="handbook-links">
+              {seeAlso.map((target) => (
+                <TopicLink key={target.join("/")} roles={roles} target={target} />
+              ))}
               {rest.map((link) => (
                 <Link key={link.to} to={link.to}>
                   {link.label}
