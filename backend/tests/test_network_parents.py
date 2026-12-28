@@ -281,7 +281,7 @@ def test_site_department_and_excel(db: Session, client: TestClient) -> None:
     # Bei einer Auswahl nur, was darum herum liegt
     assert len(sheet_rows(send(client, "post", "/netze/export", {"ids": [inside]}), 3)) == 2
     assert len(sheet_rows(send(client, "post", "/netze/export", {"ids": [alone]}), 3)) == 1
-    login_as(client, ["Bestand.Reader", "Bestand.Editor"], oid="ipam-bestand")
+    login_as(client, ["Standorte.Reader", "Standorte.Admin", "Bestand.Editor"], oid="ipam-bestand")
     for path, text in (
         (f"sites/{site.id}", "übergeordnete Netze"),
         (f"departments/{department.id}", "zuständig"),
