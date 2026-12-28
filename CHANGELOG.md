@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Sicherheitsnachweis: Funde zu „Live-Verbindungen der Dokumentation“ (0.384.1) ausführlich beschrieben (`docs/security/asvs-l2.md`).
+
 ## [0.394.0] – 2026-12-28
 
 ### Hinzugefügt
