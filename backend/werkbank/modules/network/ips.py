@@ -52,6 +52,7 @@ from werkbank.modules.network.models import (
     NetIpBlock,
     NetIpExternal,
     NetIpHistory,
+    NetParent,
     NetRecord,
     NetSubnet,
     NetZone,
@@ -91,8 +92,8 @@ def _note(value: str, limit: int) -> str:
 # --- Adressen und Netze prüfen ----------------------------------------------------------------
 
 
-def parse_block(value: str, noun: str = "Der Block") -> Network:
-    """Netz eines Blocks oder internen Netzes; Fehler als 422."""
+def parse_block(value: str, noun: str = "Der Block", largest_v6: int = 16) -> Network:
+    """Netz eines Blocks, internen oder übergeordneten Netzes; Fehler als 422."""
     text = value.strip()
     if "/" not in text or "%" in text or len(text) > 50:
         raise HTTPException(status_code=422, detail="Bitte ein Netz mit Präfix eintragen.")
@@ -108,7 +109,7 @@ def parse_block(value: str, noun: str = "Der Block") -> Network:
         raise HTTPException(status_code=422, detail="Dieses Netz ist hier nicht erlaubt.")
     if isinstance(network, ipaddress.IPv6Network) and network.network_address.ipv4_mapped:
         raise HTTPException(status_code=422, detail="Dieses Netz ist hier nicht erlaubt.")
-    if network.prefixlen < (8 if network.version == 4 else 16):
+    if network.prefixlen < (8 if network.version == 4 else largest_v6):
         raise HTTPException(status_code=422, detail=f"{noun} ist zu groß.")
     return network
 
@@ -836,6 +837,13 @@ def _no_overlap(db: Session, network: Network, block_id: int | None) -> None:
             raise HTTPException(
                 status_code=409,
                 detail=f"Der Block überschneidet sich mit dem internen Netz {cidr}.",
+            )
+    for cidr in db.scalars(select(NetParent.cidr).order_by(NetParent.id)):
+        other = ipaddress.ip_network(cidr)
+        if other.version == network.version and other.overlaps(network):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Der Block überschneidet sich mit dem übergeordneten Netz {cidr}.",
             )
 
 

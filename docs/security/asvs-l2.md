@@ -751,6 +751,22 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.389.0: übergeordnete Netze)
+
+Neu: übergeordnete Netze (`net_parents`, `/api/netz/uebergeordnet`), die interne Netze gliedern, mit Import, Export und Übernahme aus NetBox. Lesen darf, wer Netze lesen darf; ändern nur, wer den Bereich pflegt. Keine neuen Rollen, keine neuen Rechte bei anderen Systemen. Personenbezogen ist nur, wer zuletzt geändert hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0194_uebergeordnete_netze.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung gegen eine laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P544 | Wurde ein Netz gelöscht, während jemand es oder den Export las, antwortete der Server mit einem Fehler 500; der ganze Export scheiterte (V16.5). | niedrig | ✅ vor dem Merge behoben: 404 bzw. vollständige Datei; `test_deleted_while_reading_is_not_found` |
+| P545 | Der Excel-Export einer Suche ließ übergeordnete Netze ohne Netz darin weg. | niedrig | ✅ vor dem Merge behoben; `test_export_includes_empty_hits` |
+| P546 | „Ohne Bereich“ zählte übergeordnete Netze nicht mit, der Link dorthin zeigte je nach Ansicht nichts. | niedrig | ✅ vor dem Merge behoben; Test in `ParentPages.test.tsx` |
+| P547 | Die Sortierung „Eingetragen“ überging übergeordnete Netze. | niedrig | ✅ vor dem Merge behoben |
+| P548 | Private IPv6-Netze wie `fd00::/8` galten als zu groß. | Hinweis | ✅ vor dem Merge behoben: für übergeordnete Netze ab /7; `test_private_ipv6_may_be_large` |
+
+**Bewusst so:** Wer in einem Zug ein Netz verkleinert und an seiner alten Stelle ein übergeordnetes Netz einliest, braucht zwei Durchgänge. 3000 neue Netze mit 500 übergeordneten in einem Import überschreiten die Grenze von 45 Sekunden; dann wird nichts gespeichert.
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich, auch über den Import; CSRF; rund 1.400 gleichzeitige Änderungen an Netzen, übergeordneten Netzen und Blöcken ohne Überschneidung; ungültige und extreme Netze; 3000 Netze mit 500 übergeordneten und 111 Stufen; Formeln und eingeschleuster Code; Suche ohne Recht; Rundreise der CSV; Migration vor und zurück. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox.
+
 ## Nachprüfung vom 28.12.2026 (0.388.0: Farbe der Rollen und Stacks in der Geräteliste)
 
 Neu: Feld `color` je Rolle für Rack-Geräte, nur Werte aus der festen Palette (`core/palette.py`); `PUT` für Rollen steht dem Bereich bei selbst angelegten Rollen offen, aber nur für die Farbe. Kein neuer Endpunkt, keine neuen Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0193_rack_rollen_farbe.py` und Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Anwendung.

@@ -20,6 +20,7 @@ const site = { id: 7, name: "Standort A" };
 
 const clients: Subnet = {
   id: 11,
+  within: [],
   cidr: "10.0.0.0/29",
   version: 4,
   name: "Clients",
@@ -62,6 +63,7 @@ const printers: Subnet = {
 
 const list: SubnetsData = {
   subnets: [printers, clients],
+  parents: [],
   public: [
     {
       id: 5,
@@ -587,6 +589,7 @@ describe("Bereiche", () => {
         name: "Haustechnik",
         note: "",
         subnets: 1,
+        parents: 2,
         vlans: 4,
         racks: 1,
         devices: 12,
@@ -605,6 +608,7 @@ describe("Bereiche", () => {
       },
     ],
     unassigned: 2,
+    unassigned_parents: 0,
     unassigned_vlans: 0,
     unassigned_racks: 3,
     unassigned_devices: 1,
@@ -621,7 +625,7 @@ describe("Bereiche", () => {
     expect(within(hint).getByRole("link", { name: "3 Racks" }).getAttribute("href")).toBe(
       "/bestand/racks?ansicht=ohne-bereich",
     );
-    expect(screen.getByText("1 Rack, 12 Geräte")).toBeTruthy();
+    expect(screen.getByText("2 übergeordnete Netze, 1 Rack, 12 Geräte")).toBeTruthy();
     expect(screen.getByText("ohne Recht „Netz“ oder „Racks & Kabel“, wirkt nicht")).toBeTruthy();
   });
 

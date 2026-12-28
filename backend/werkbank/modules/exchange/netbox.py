@@ -24,12 +24,15 @@ from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.roles import Role
 from werkbank.modules.exchange.cabling import PORTS
 from werkbank.modules.exchange.csvfile import CsvError, CsvFile
+from werkbank.modules.exchange.netbox_client import some_names
 from werkbank.modules.exchange.netbox_vlans import VLAN_HEADER, VlanPlaces
 from werkbank.modules.exchange.netz import (
     BLOCKS,
     DEVICE,
     HOSTS,
     MANAGEMENT,
+    PARENT,
+    PARENTS,
     PORT,
     PUBLIC,
     RECORDS,
@@ -68,6 +71,7 @@ from werkbank.modules.racks.models import KINDS, RackModel
 from werkbank.modules.racks.ports import check_groups
 
 Row = dict[str, str]
+Net = ipaddress.IPv4Network | ipaddress.IPv6Network
 # Spalte → Überschriften in NetBox, klein geschrieben; die erste ist Englisch
 HEADERS: dict[str, tuple[str, ...]] = {
     "a": ("termination a", "abschlusspunkt a"),
@@ -567,20 +571,19 @@ class Translator:
         nets = _file(source, ["Netz", "Name", "VLAN", "Standort", "Notiz"])
         blocks = _file(source, ["Block", "Bezeichnung", "Notiz"])
         parsed = [(line, row, _network(row["prefix"])) for line, row in source.rows]
-        parents = _parents([net for _, _, net in parsed if net is not None])
-        skipped = sites = 0
+        above = _parents([net for _, _, net in parsed if net is not None])
+        above |= {net for _, row, net in parsed if net and row["status"].casefold() == "container"}
+        parents = self._above(source, [(at, row, net) for at, row, net in parsed if net in above])
+        sites = 0
         for line, row, net in parsed:
-            if net in parents or row["status"].casefold() == "container":
-                skipped += 1
+            if net in above:
                 continue
             vlan = re.search(r"\((\d{1,4})\)$", row.get("vlan", ""))
             vlan_name = row.get("vlan", "")[: vlan.start()].strip() if vlan else ""
             description = row.get("description", "")
-            vrf = row.get("vrf", "")
-            vrf = "" if vrf.casefold() in ("", "global", "weltweit") else f"VRF: {vrf}"
             known = net is not None and self.exists(SUBNETS, str(net))
             name = description or vlan_name or ("" if known else row["prefix"])
-            text = _note(description if len(name) > 120 else "", vrf, row.get("comments", ""))
+            text = _note(description if len(name) > 120 else "", _vrf(row), row.get("comments", ""))
             if net is not None and net.is_global:
                 blocks.rows.append((line, [row["prefix"], name[:120], text]))
                 continue
@@ -592,11 +595,6 @@ class Translator:
                 lost = bool(where and not site)
                 number = self.vlans.at_net(int(vlan[1]), vlan_name, site, line, homeless=lost)
             nets.rows.append((line, [row["prefix"], name[:120], number, site, text]))
-        if skipped:
-            nets.notes.append(
-                f"{skipped} {'übergeordnetes Netz' if skipped == 1 else 'übergeordnete Netze'} "
-                "ausgelassen: In der Werkbank überschneiden sich Netze nicht."
-            )
         if sites:
             nets.notes.append(
                 f"Bei {sites} {'Netz' if sites == 1 else 'Netzen'} fehlt der Standort: "
@@ -611,7 +609,63 @@ class Translator:
         # VLANs, die nur am Netz stehen, in keiner eigenen Liste
         vlans = _file(source, VLAN_HEADER)
         vlans.rows = [(line, [*cells, ""]) for line, cells in self.vlans.take_added()]
-        return _filled(nets, blocks, vlans)
+        return _filled(parents, nets, blocks, vlans)
+
+    def _above(self, source: Source, rows: list[tuple[int, Row, Net | None]]) -> CsvFile:
+        """Übergeordnete Netze: gleich große nur einmal, am liebsten das ohne VRF"""
+        out = _file(source, [PARENT, "Name", "Standort", "Notiz"])
+        found: dict[Net, tuple[int, Row]] = {}
+        stay: list[str] = []
+        public: list[str] = []
+        twice = sites = 0
+        for line, row, net in rows:
+            if net is None:
+                continue
+            if self.exists(SUBNETS, str(net)):
+                stay.append(str(net))
+            elif net.is_global:
+                public.append(str(net))
+            elif net in found:
+                twice += 1
+                if _vrf(found[net][1]) and not _vrf(row):
+                    found[net] = line, row
+            else:
+                found[net] = line, row
+        for net, (line, row) in found.items():
+            description, vlan = row.get("description", ""), row.get("vlan", "")
+            name = description or ("" if self.exists(PARENTS, str(net)) else str(net))
+            where = row.get("scope") or row.get("site", "")
+            site = self._site(where)
+            sites += bool(where and not site)
+            text = _note(
+                description if len(name) > 120 else "",
+                _vrf(row),
+                f"VLAN in NetBox: {vlan}" if vlan else "",
+                row.get("comments", ""),
+            )
+            out.rows.append((line, [str(net), name[:120], site, text]))
+        if stay:
+            one = len(set(stay)) == 1
+            out.notes.append(
+                f"{some_names(dict.fromkeys(stay))} {'steht' if one else 'stehen'} hier schon als "
+                f"Netz mit eigenen Adressen und {'bleibt' if one else 'bleiben'} es. Netze darin "
+                "lassen sich so nicht übernehmen."
+            )
+        if public:
+            out.notes.append(
+                f"Übergeordnete Netze mit öffentlichen Adressen kommen nicht mit: "
+                f"{some_names(dict.fromkeys(public))}. Öffentliche Blöcke stehen für sich."
+            )
+        if twice:
+            out.notes.append(
+                "Übergeordnete Netze, die es in NetBox in mehreren VRFs gibt, kommen nur einmal."
+            )
+        if sites:
+            out.notes.append(
+                f"Bei {sites} {'übergeordnetem Netz' if sites == 1 else 'übergeordneten Netzen'} "
+                "fehlt der Standort: Den Namen aus NetBox gibt es unter „Standorte“ nicht."
+            )
+        return out
 
     def _vlans(self, source: Source) -> list[CsvFile]:
         out = _file(source, VLAN_HEADER)
@@ -1394,7 +1448,7 @@ def _joined(
 PORT_LISTS = ("interfaces", "front", "power", "outlets", "console", "consoleserver")
 # Listen, zu denen die Netz-Dateien werden; es genügt, eine davon zu pflegen
 NETZ_KINDS: dict[str, tuple[Table, ...]] = {
-    "prefixes": (SUBNETS, BLOCKS),
+    "prefixes": (SUBNETS, PARENTS, BLOCKS),
     "vlans": (VLANS,),
     "addresses": (HOSTS, PUBLIC),
     "zones": (ZONES,),
@@ -1483,8 +1537,11 @@ def _file(source: Source, header: list[str]) -> CsvFile:
 
 
 def _filled(*files: CsvFile) -> list[CsvFile]:
-    """Ohne die leeren, aber mindestens eine: Jede Datei taucht in der Vorschau auf"""
-    return [file for file in files if file.rows] or [files[0]]
+    """Ohne die leeren, aber mindestens eine: Jede Datei taucht in der Vorschau auf. Hinweise der
+    leeren stehen dann an der ersten."""
+    kept = [file for file in files if file.rows] or [files[0]]
+    kept[0].notes[:0] = [note for file in files if file not in kept for note in file.notes]
+    return kept
 
 
 def _rack_name(row: Row) -> str:
@@ -1510,7 +1567,12 @@ def _height(text: str) -> str:
     return _number(text) or "1"
 
 
-def _network(text: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:
+def _vrf(row: Row) -> str:
+    name = row.get("vrf", "")
+    return "" if name.casefold() in ("", "global", "weltweit") else f"VRF: {name}"
+
+
+def _network(text: str) -> Net | None:
     try:
         return ipaddress.ip_network(text, strict=False)
     except ValueError:
@@ -1524,11 +1586,9 @@ def _is_public(text: str) -> bool:
         return False
 
 
-def _parents(
-    nets: list[ipaddress.IPv4Network | ipaddress.IPv6Network],
-) -> set[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+def _parents(nets: list[Net]) -> set[Net]:
     """Netze, in denen andere aus der Liste liegen"""
-    out: set[ipaddress.IPv4Network | ipaddress.IPv6Network] = set()
+    out: set[Net] = set()
     known = set(nets)
     for net in known:
         # Von eng nach weit: Sobald eines schon als übergeordnet gilt, sind es alle darüber

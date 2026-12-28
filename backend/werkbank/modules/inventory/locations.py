@@ -703,10 +703,14 @@ def delete_site(request: Request, site_id: ObjectId, user: Keeper, db: DbDep) ->
     ):
         raise _conflict("An diesem Standort gibt es noch Gebäudeabschnitte.")
     # Spät importiert: das Netz hängt selbst am Standort
-    from werkbank.modules.network.models import NetSubnet, NetVlan
+    from werkbank.modules.network.models import NetParent, NetSubnet, NetVlan
 
     if db.scalar(select(func.count()).select_from(NetSubnet).where(NetSubnet.site_id == row.id)):
         raise _conflict("Diesem Standort sind noch Netze zugeordnet (im Netz unter IP-Adressen).")
+    if db.scalar(select(func.count()).select_from(NetParent).where(NetParent.site_id == row.id)):
+        raise _conflict(
+            "Diesem Standort sind noch übergeordnete Netze zugeordnet (im Netz unter IP-Adressen)."
+        )
     if db.scalar(select(func.count()).select_from(NetVlan).where(NetVlan.site_id == row.id)):
         raise _conflict("Diesem Standort sind noch VLANs zugeordnet (im Netz unter VLANs).")
     name = row.name

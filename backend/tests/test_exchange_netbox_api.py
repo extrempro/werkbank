@@ -34,7 +34,14 @@ from werkbank.modules.monitoring.netbox import (
     NetboxError,
     http_get,
 )
-from werkbank.modules.network.models import NetArea, NetAreaGrant, NetHost, NetSubnet, NetVlan
+from werkbank.modules.network.models import (
+    NetArea,
+    NetAreaGrant,
+    NetHost,
+    NetParent,
+    NetSubnet,
+    NetVlan,
+)
 from werkbank.modules.racks.models import Rack, RackCable, RackDevice, RackModel, RackRun
 
 CONFIG = NetboxConfig(url="https://netbox.example.com", token="t")  # noqa: S106
@@ -1339,14 +1346,22 @@ def test_poe_at_every_second_port() -> None:
 
 
 def _nets(netbox: Any, *ids: int, **more: Any) -> tuple[set[str], set[str], str]:
-    """Netze, Adressen und Hinweise"""
+    """Netze, Adressen und Hinweise; übergeordnete Netze: `_parents`"""
     found = fetch_nets(netbox, CONFIG, list(ids), nobody, more.pop("here", empty), **more)
 
     def column(title: str) -> set[str]:
         data = found.files.get(f"netbox_{title}.csv")
-        return {cells[1] for _, cells in read_csv(title, data).rows} if data else set()
+        rows = read_csv(title, data).rows if data else []
+        return {cells[1] for _, cells in rows if cells[2] != "Container"}
 
     return column("prefixe"), column("ip-adressen"), " ".join(found.notes)
+
+
+def _parents(netbox: Any, *ids: int, **more: Any) -> list[str]:
+    found = fetch_nets(netbox, CONFIG, list(ids), nobody, more.pop("here", empty), **more)
+    data = found.files.get("netbox_prefixe.csv")
+    rows = read_csv("prefixe", data).rows if data else []
+    return [cells[1] for _, cells in rows if cells[2] == "Container"]
 
 
 def test_all_nets_with_their_addresses() -> None:
@@ -1355,7 +1370,67 @@ def test_all_nets_with_their_addresses() -> None:
     nets, addresses, notes = _nets(netbox)
     assert nets == {"10.0.0.0/24", "10.0.1.0/24"}
     assert addresses == {f"10.0.0.{at}/24" for at in (11, 12, 13, 14)} | {"10.0.1.5/24"}
-    assert "1 übergeordnetes Netz ausgelassen" in notes
+    assert _parents(netbox) == ["10.0.0.0/16"] and "eigenes Netz" not in notes
+
+
+def test_parents_follow_the_choice() -> None:
+    netbox = FakeNetbox()
+    netbox.prefix(4, "10.0.0.0/20", tenant=1)
+    netbox.prefix(5, "10.0.0.0/20", vrf=7)
+    netbox.prefix(6, "10.0.0.0/25", vrf=7)
+    # Einzeln gewählt: nur, was darin liegt, nicht, was darum herum ist
+    assert _parents(netbox, 3) == []
+    assert _parents(netbox, 4) == ["10.0.0.0/20"]
+    # Von der anderen VRF bleibt nur die Gliederung, ihr Netz überschneidet sich
+    assert _parents(netbox) == ["10.0.0.0/16", "10.0.0.0/20", "10.0.0.0/20"]
+    here = Here(parents={ip_network("10.0.0.0/16")})
+    here.nets.add(ip_network("10.0.0.0/20"), True)
+    assert _parents(netbox, here=here, only_new=True) == []
+    notes = _nets(netbox, here=here, only_new=True)[2]
+    assert "3 übergeordnete Netze stehen schon in der Werkbank" in notes
+
+
+def test_parents_of_another_tenant_come_with_their_nets() -> None:
+    netbox = FakeNetbox()
+    netbox.data["prefixes"].clear()
+    netbox.prefix(1, "10.0.0.0/16")
+    netbox.prefix(2, "10.0.1.0/24", tenant=1)
+    netbox.prefix(3, "10.8.0.0/16", tenant=2)
+    netbox.prefix(4, "10.8.1.0/24", tenant=2)
+    netbox.prefix(5, "10.9.0.0/16", tenant=1)
+    netbox.prefix(6, "10.9.1.0/24", tenant=2)
+    netbox.free(20, "10.0.7.7/16", tenant=1)
+    one = Tenants(frozenset({1}))
+    assert _parents(netbox, tenants=one) == ["10.0.0.0/16", "10.9.0.0/16"]
+    notes = _nets(netbox, tenants=one)[2]
+    assert "weil gewählte Netze darin liegen: 10.0.0.0/16." in notes
+    assert "1 IP-Adresse fehlt ein eigenes Netz" in notes and "direkt in 10.0.0.0/16" in notes
+
+
+@pytest.mark.db
+def test_parents_arrive(live: Live) -> None:
+    """Gliederung samt Netzen; eine Adresse direkt darin nennt ihren Grund"""
+    live.login(ALL)
+    live.netbox.free(20, "10.0.7.7/16")
+
+    def look() -> tuple[dict[str, Any], dict[str, Any]]:
+        files = [{key: file[key] for key in ("name", "data")} for file in fetched["files"]]
+        body = {"files": files, "rooms": {}}
+        rows = live.post("/import/preview", body)["rows"]
+        return body, {row["title"]: row for row in rows}
+
+    fetched = live.fetch("alle_netze")
+    body, made = look()
+    row = next(row for title, row in made.items() if title.startswith("10.0.0.0/16"))
+    assert (row["table"], row["status"]) == ("uebergeordnete-netze", "neu")
+    bare = next(row for title, row in made.items() if title.startswith("10.0.7.7"))
+    assert "direkt im übergeordneten Netz 10.0.0.0/16" in bare["reason"]
+    chosen = {row["key"]: row["digest"] for row in made.values() if row["status"] != "fehler"}
+    live.post("/import/apply", {**body, "rows": chosen})
+    assert live.db.scalars(select(NetParent.cidr)).all() == ["10.0.0.0/16"]
+    # Noch einmal: nur die Adresse fehlt weiter
+    fetched = live.fetch("alle_netze")
+    assert set(look()[1]) == {bare["title"]}
 
 
 def test_chosen_net_brings_what_is_inside() -> None:
@@ -1415,10 +1490,14 @@ def test_too_much_new_comes_in_parts(monkeypatch: pytest.MonkeyPatch) -> None:
     netbox = FakeNetbox()
     netbox.free(20, "10.0.1.5/24")
     nets, addresses, notes = _nets(netbox)
-    assert nets == {"10.0.0.0/24"} and len(addresses) == 3
-    assert "mehr als 4 neue Einträge, 3 fehlen hier noch" in notes
+    # Das übergeordnete Netz zählt mit und kommt zuerst
+    assert nets == {"10.0.0.0/24"} and len(addresses) == 2
+    assert "mehr als 4 neue Einträge, 4 fehlen hier noch" in notes
     # Was schon da ist, zählt nicht mit
-    here = Here(addresses={address.split("/")[0] for address in addresses})
+    here = Here(
+        addresses={address.split("/")[0] for address in addresses},
+        parents={ip_network("10.0.0.0/16")},
+    )
     here.nets.add(ip_network("10.0.0.0/24"), True)
     nets, rest, notes = _nets(netbox, here=here, only_new=True)
     assert nets == {"10.0.1.0/24"} and "10.0.1.5/24" in rest and "fehlen" not in notes

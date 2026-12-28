@@ -26,6 +26,7 @@ from werkbank.modules.network.models import (
     NetHost,
     NetIpAddress,
     NetIpBlock,
+    NetParent,
     NetRecord,
     NetSubnet,
     NetSubnetHistory,
@@ -223,6 +224,7 @@ RECORDS = (
     "Zone;Name;Typ;Wert;TTL\nexample.com;@;A;192.0.2.10;\nexample.com;www;cname;example.com.;300\n"
 )
 VLANS = "Nummer;Name;Standort\n10;Server;Standort A\n30;Telefone;überall\n"
+PARENTS = "Übergeordnetes Netz;Name;Standort\n10.0.0.0/16;Haus A;Standort A\n"
 SUBNETS = (
     "Netz;Name;VLAN;DHCP von;DHCP bis;Standort\n"
     "10.0.0.0/24;Server;10;10.0.0.100;10.0.0.200;Standort A\n"
@@ -263,6 +265,7 @@ EVERYTHING = (
     ZONES,
     RECORDS,
     VLANS,
+    PARENTS,
     SUBNETS,
     HOSTS,
     BLOCKS,
@@ -279,6 +282,7 @@ COUNTED = (
     NetZone,
     NetRecord,
     NetVlan,
+    NetParent,
     NetSubnet,
     NetHost,
     NetIpBlock,
@@ -304,7 +308,7 @@ def test_everything_at_once(ex: Exchange) -> None:
 
     result = ex.apply(*EVERYTHING)
     assert [row for row in result["rows"] if row["status"] == "fehler"] == []
-    assert [ex.count(table) for table in COUNTED] == [2, 2, 2, 1, 2, 1, 1, 2, 4, 2, 1]
+    assert [ex.count(table) for table in COUNTED] == [2, 2, 2, 1, 1, 2, 1, 1, 2, 4, 2, 1]
 
     # Dieselben Dateien noch einmal: alles unverändert, ohne Kennung erkannt
     again = ex.preview(*EVERYTHING)
