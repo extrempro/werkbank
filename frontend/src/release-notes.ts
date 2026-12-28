@@ -89,6 +89,37 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.395.2",
+    date: "2026-12-28",
+    summary: "Rechte und Profile lassen sich sicher gleichzeitig ändern.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: [
+          "Ändern mehrere Personen gleichzeitig Rechteprofile und Rechte, laufen die Änderungen nacheinander, und jede zählt.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.395.1",
+    date: "2026-12-28",
+    summary: "Die Anmeldung ist robuster, und das Audit-Log ist vollständiger.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: ["Kleinere Fehler bei der Anmeldung sind behoben."],
+      },
+      {
+        area: "Verwaltung",
+        entries: [
+          "Meldet sich im selben Browser eine andere Person an, steht die Abmeldung der vorigen im Audit-Log.",
+          "Rechte, die du änderst, gelten auch, wenn sich die Person genau in diesem Moment anmeldet.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.395.0",
     date: "2026-12-28",
     summary: "Das Handbuch erklärt Schritt für Schritt, wie du Standorte, Netz und Racks anlegst.",

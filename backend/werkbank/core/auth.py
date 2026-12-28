@@ -4,6 +4,9 @@ Backend-for-Frontend: Tokens von Entra bleiben im Backend, der Browser erhält n
 Session-Cookie. Siehe docs/spec.md, Kapitel 6.1, und docs/entra-setup.md.
 """
 
+import logging
+import re
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Protocol
 
@@ -30,7 +33,7 @@ from werkbank.core.credentials import certificate_credential
 from werkbank.core.deps import CurrentUserDep, DbDep, SettingsDep
 from werkbank.core.groups import GroupCheckerDep, GroupCheckError
 from werkbank.core.hidden_chars import strip_direction
-from werkbank.core.models import AuthFlow, User, UserSession
+from werkbank.core.models import AuthFlow, User
 from werkbank.core.permissions import ADMIN_ROLE, effective_roles, set_permissions
 from werkbank.core.roles import filter_known_roles
 from werkbank.core.sessions import (
@@ -46,6 +49,42 @@ from werkbank.core.user_agent import describe_device
 
 AUTH_FLOW_COOKIE = "__Host-werkbank-auth"
 AUTH_FLOW_MINUTES = 10
+# Höchste Wartezeit je Versuch (MSAL macht zwei); ohne sie wartet MSAL unbegrenzt
+ENTRA_TIMEOUT_SECONDS = 5
+# Fehlercodes nach OAuth 2.0 und OpenID Connect; nur sie kommen ins Audit-Log
+ERROR_CODES = frozenset(
+    {
+        "access_denied",
+        "account_selection_required",
+        "consent_required",
+        "interaction_required",
+        "invalid_client",
+        "invalid_grant",
+        "invalid_request",
+        "invalid_resource",
+        "invalid_scope",
+        "login_required",
+        "server_error",
+        "temporarily_unavailable",
+        "unauthorized_client",
+        "unsupported_grant_type",
+        "unsupported_response_type",
+    }
+)
+# state oder nonce passt nicht, oder die Antwort hat nicht die erwartete Form
+ANSWER_ERRORS = (
+    ValueError,
+    RuntimeError,
+    AttributeError,
+    TypeError,
+    LookupError,
+    ArithmeticError,
+)
+# Erlaubte Abweichung der Uhren bei der Gültigkeit des Tokens
+CLOCK_SKEW_SECONDS = 300
+OBJECT_ID = re.compile(r"[0-9A-Za-z-]{1,64}")
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 # Test-Anmeldung: nur in Testumgebungen eingebunden (main.py), sonst gibt es den Pfad nicht
@@ -78,12 +117,22 @@ def _client_credential(settings: Settings) -> str | dict[str, str]:
 def get_entra_client(settings: SettingsDep) -> EntraClient:
     """Erzeugt den MSAL-Client erst bei Bedarf (in Tests ersetzbar)."""
     import msal
+    from msal.exceptions import MsalError
 
-    client: EntraClient = msal.ConfidentialClientApplication(
-        client_id=settings.entra_client_id,
-        client_credential=_client_credential(settings),
-        authority=f"https://login.microsoftonline.com/{settings.entra_tenant_id}",
-    )
+    credential = _client_credential(settings)
+    try:
+        client: EntraClient = msal.ConfidentialClientApplication(
+            client_id=settings.entra_client_id,
+            client_credential=credential,
+            authority=f"https://login.microsoftonline.com/{settings.entra_tenant_id}",
+            timeout=ENTRA_TIMEOUT_SECONDS,
+        )
+    except (MsalError, OSError, *ANSWER_ERRORS):
+        # Entra nicht erreichbar oder falsch eingerichtet; hier fließt nichts aus der Anfrage ein
+        logger.exception("Die Anmeldung über Entra ist nicht verfügbar.")
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Die Anmeldung ist gerade nicht möglich."
+        ) from None
     return client
 
 
@@ -102,9 +151,85 @@ def _client_ip(request: Request) -> str | None:
 
 def _safe_return_to(value: str | None) -> str:
     """Nur relative Pfade innerhalb der Werkbank (kein offener Redirect)."""
-    if value and value.startswith("/") and not value.startswith("//") and "\\" not in value:
-        return value[:512]
-    return "/"
+    if not value or not value.startswith("/") or value.startswith("//") or "\\" in value:
+        return "/"
+    # Steuerzeichen: Browser überspringen manche davon, die Datenbank lehnt NUL ab
+    if any(unicodedata.category(char) == "Cc" for char in value):
+        return "/"
+    return value[:512]
+
+
+def _error_code(value: object) -> str:
+    """Fehlercode für das Audit-Log. Er kann aus der Adresse stammen, ist also frei wählbar."""
+    return value if isinstance(value, str) and value in ERROR_CODES else "fehler_unbekannt"
+
+
+def redeem_code(entra: EntraClient, flow: dict[str, Any], request: Request) -> dict[str, Any]:
+    """Löst den Code bei Entra ein. Jeder Fehler kommt als fester Code in `error` zurück.
+
+    Der Text der Ausnahmen enthält Werte aus der Adresse und kommt nicht ins Protokoll.
+    """
+    from msal.exceptions import MsalError
+
+    try:
+        result = entra.acquire_token_by_auth_code_flow(flow, dict(request.query_params))
+    except (MsalError, OSError) as exc:
+        # Status 5xx (MSAL), Netzfehler und Zeitüberschreitung (requests)
+        logger.warning("Entra ist beim Einlösen nicht erreichbar: %s", type(exc).__name__)
+        return {"error": "entra_nicht_erreichbar"}
+    except ANSWER_ERRORS as exc:
+        logger.warning("Ungültige Antwort bei der Anmeldung: %s", type(exc).__name__)
+        return {"error": "antwort_ungueltig"}
+    if not isinstance(result, dict):
+        return {"error": "antwort_ungueltig"}
+    if "error" in result:
+        return {"error": _error_code(result["error"])}
+    return result
+
+
+def take_flow(db: Session, flow_id: str | None) -> AuthFlow | None:
+    """Der begonnene Anmeldevorgang; genau einmal einlösbar, auch bei gleichzeitigen Anfragen."""
+    if not flow_id:
+        return None
+    flow = db.scalar(
+        delete(AuthFlow).where(AuthFlow.id_hash == hash_token(flow_id)).returning(AuthFlow)
+    )
+    if flow is not None:
+        db.expunge(flow)
+    db.commit()
+    return flow if flow is not None and flow.expires_at >= now_utc() else None
+
+
+def clean_claim(value: object, limit: int) -> str:
+    """Text aus dem Token ohne Steuerzeichen und Ersatzzeichen (die Datenbank lehnt sie ab)."""
+    kept = (char for char in str(value or "") if unicodedata.category(char) not in {"Cc", "Cs"})
+    return "".join(kept)[:limit]
+
+
+def token_matches(claims: dict[str, Any], settings: Settings) -> bool:
+    """Ob das Token für diese Anwendung, von unserem Mandanten und noch gültig ist.
+
+    MSAL prüft nur noch die nonce, den Rest überlässt es der Anwendung. Die Signatur bleibt
+    ungeprüft: Das Token kommt per TLS direkt vom Token-Endpunkt (OpenID Connect Core 3.1.3.7).
+    """
+    tenant, audience = settings.entra_tenant_id, claims.get("aud")
+    # Die Anwendungs-ID kann in der Konfiguration groß geschrieben sein
+    if not isinstance(audience, str) or (
+        audience.lower() != settings.entra_client_id.strip().lower()
+    ):
+        return False
+    if (
+        claims.get("tid") != tenant
+        or claims.get("iss") != f"https://login.microsoftonline.com/{tenant}/v2.0"
+    ):
+        return False
+    now = now_utc().timestamp()
+    expires, not_before = claims.get("exp"), claims.get("nbf", 0)
+    return (
+        isinstance(expires, int)
+        and isinstance(not_before, int)
+        and not_before - CLOCK_SKEW_SECONDS <= now < expires + CLOCK_SKEW_SECONDS
+    )
 
 
 def _auth_time(claims: dict[str, Any]) -> datetime | None:
@@ -165,8 +290,7 @@ def _start_session(
     now = now_utc()
     # Eine bestehende Sitzung dieses Browsers endet: neue Anmeldung, neues Token.
     previous = request.cookies.get(SESSION_COOKIE)
-    if previous:
-        db.execute(delete(UserSession).where(UserSession.token_hash == hash_token(previous)))
+    previous_user = delete_session(db, previous)
     user = _user_for_login(db, oid, name, email)
     user.display_name = name
     user.email = email
@@ -186,6 +310,15 @@ def _start_session(
     roles = effective_roles(user)
     db.flush()
     store_photo(db, user.id, photo)
+    if previous_user is not None and previous_user != user.id:
+        write_audit(
+            db,
+            module="kern",
+            action="abmeldung",
+            user_id=previous_user,
+            ip=_client_ip(request),
+            details={"grund": "andere_person_angemeldet"},
+        )
     token = create_session(
         db,
         settings,
@@ -208,7 +341,7 @@ def _start_session(
         },
     )
     db.commit()
-    if previous:
+    if previous_user is not None:
         sessions_ended()
     response = RedirectResponse(return_to, status_code=status.HTTP_303_SEE_OTHER)
     _set_cookie(response, SESSION_COOKIE, token, settings.session_max_hours * 3600)
@@ -275,22 +408,20 @@ def callback(
     group_checker: GroupCheckerDep,
 ) -> RedirectResponse:
     """Rückkehr von Entra: Code einlösen, Token prüfen, Gruppen prüfen, Sitzung starten."""
-    flow_id = request.cookies.get(AUTH_FLOW_COOKIE)
-    auth_flow = db.get(AuthFlow, hash_token(flow_id)) if flow_id else None
-    if auth_flow is None or auth_flow.expires_at < now_utc():
+    auth_flow = take_flow(db, request.cookies.get(AUTH_FLOW_COOKIE))
+    if auth_flow is None:
         raise _deny(request, db, "anmeldevorgang_unbekannt_oder_abgelaufen")
-    flow, return_to = auth_flow.flow, auth_flow.return_to
-    db.delete(auth_flow)
-    db.commit()
 
-    result = entra.acquire_token_by_auth_code_flow(flow, dict(request.query_params))
+    result = redeem_code(entra, auth_flow.flow, request)
     claims = result.get("id_token_claims")
     if "error" in result or not isinstance(claims, dict):
-        raise _deny(request, db, str(result.get("error", "kein_id_token")))
+        raise _deny(request, db, result.get("error", "kein_id_token"))
     if claims.get("tid") != settings.entra_tenant_id:
         raise _deny(request, db, "falscher_mandant")
+    if not token_matches(claims, settings):
+        raise _deny(request, db, "token_ungueltig")
     oid = claims.get("oid")
-    if not isinstance(oid, str) or not oid:
+    if not isinstance(oid, str) or not OBJECT_ID.fullmatch(oid):
         raise _deny(request, db, "keine_objekt_id")
     token_roles = filter_known_roles(claims.get("roles"))
     access_token = result.get("access_token")
@@ -312,10 +443,9 @@ def callback(
             raise _deny(request, db, "keine_rolle")
         is_admin = ADMIN_ROLE in token_roles
 
-    name = str(claims.get("name") or claims.get("preferred_username") or "Unbekannt")
-    name = strip_direction(name)[:256]
-    email_claim = claims.get("email") or claims.get("preferred_username")
-    email = str(email_claim)[:320] if email_claim else None
+    name = clean_claim(claims.get("name") or claims.get("preferred_username"), 1024)
+    name = strip_direction(name)[:256] or "Unbekannt"
+    email = clean_claim(claims.get("email") or claims.get("preferred_username"), 320) or None
     # Profilbild im Namen der Person holen. Ein Fehler dabei verhindert die Anmeldung nicht.
     photo: PhotoResult = None
     if settings.entra_profile_photo and isinstance(access_token, str) and access_token:
@@ -330,7 +460,7 @@ def callback(
         token_roles=token_roles,
         is_admin=is_admin,
         method="entra",
-        return_to=return_to,
+        return_to=auth_flow.return_to,
         authenticated_at=_auth_time(claims),
         photo=photo,
     )

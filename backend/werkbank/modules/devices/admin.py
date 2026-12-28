@@ -24,7 +24,15 @@ from werkbank.core.app_settings import (
     secret_key_available,
 )
 from werkbank.core.audit import write_audit
-from werkbank.core.auth import AUTH_FLOW_MINUTES, EntraDep, _set_cookie
+from werkbank.core.auth import (
+    AUTH_FLOW_MINUTES,
+    EntraDep,
+    _set_cookie,
+    clean_claim,
+    redeem_code,
+    take_flow,
+    token_matches,
+)
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import AuthFlow
 from werkbank.core.roles import Role
@@ -152,26 +160,24 @@ def admin_callback(
     request: Request, user: Member, db: DbDep, settings: SettingsDep, entra: EntraDep
 ) -> RedirectResponse:
     """Rückkehr von Microsoft: Code einlösen, nur das Zugriffstoken behalten."""
-    flow_id = request.cookies.get(ADMIN_FLOW_COOKIE)
-    auth_flow = db.get(AuthFlow, hash_token(flow_id)) if flow_id else None
+    auth_flow = take_flow(db, request.cookies.get(ADMIN_FLOW_COOKIE))
     target = f"{PAGE_PATH}?admin=fehler"
-    if auth_flow is None or auth_flow.expires_at < now_utc():
+    if auth_flow is None:
         return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
     flow = dict(auth_flow.flow)
-    db.delete(auth_flow)
-    db.commit()
     if flow.pop("werkbank_session", None) != str(user.session_id):
         return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
 
-    result = entra.acquire_token_by_auth_code_flow(flow, dict(request.query_params))
+    result = redeem_code(entra, flow, request)
     claims = result.get("id_token_claims")
     token = result.get("access_token")
     ok = (
         "error" not in result
         and isinstance(claims, dict)
-        and claims.get("tid") == settings.entra_tenant_id
+        and token_matches(claims, settings)
         and isinstance(token, str)
         and token
+        and token.isascii()
     )
     if not ok or not isinstance(claims, dict) or not isinstance(token, str):
         write_audit(
@@ -180,14 +186,14 @@ def admin_callback(
             action="admin_konto.abgelehnt",
             user_id=user.user_id,
             result="abgelehnt",
-            details={"grund": str(result.get("error") or "falscher_mandant_oder_kein_token")[:100]},
+            details={"grund": result.get("error") or "token_ungueltig_oder_fehlt"},
         )
         db.commit()
         return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
-    upn = str(claims.get("preferred_username") or claims.get("upn") or "")
-    name = str(claims.get("name") or upn)
+    upn = clean_claim(claims.get("preferred_username") or claims.get("upn"), 320)
+    name = clean_claim(claims.get("name"), 256) or upn
     expires_in = result.get("expires_in")
-    minutes = int(expires_in) // 60 if isinstance(expires_in, int | float) else MAX_TOKEN_MINUTES
+    minutes = expires_in // 60 if isinstance(expires_in, int) else MAX_TOKEN_MINUTES
     try:
         _store(db, settings, user, token, upn, name, minutes - 1)
     except SecretKeyMissingError:

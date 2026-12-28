@@ -10,11 +10,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from tests.conftest import token_claims
 from tests.test_devices_api import HEADERS, KEY_FILE, ORIGIN, ROLE
 from werkbank.config import Settings
 from werkbank.core.app_settings import decrypt_secret
 from werkbank.core.auth import get_entra_client
-from werkbank.core.models import UserSession
+from werkbank.core.models import AuditLog, UserSession
 from werkbank.core.sessions import SESSION_COOKIE, hash_token
 from werkbank.main import create_app
 from werkbank.modules.devices.admin import ADMIN_SCOPES
@@ -22,6 +23,8 @@ from werkbank.modules.devices.graph import BETA, DeviceGraph, GraphError, explai
 from werkbank.modules.devices.models import DeviceAdminSession
 
 TENANT = "00000000-0000-0000-0000-00000000aaaa"
+CLIENT_ID = "00000000-0000-0000-0000-00000000bbbb"
+CLAIMS = {"tid": TENANT, **token_claims(TENANT, CLIENT_ID)}
 
 
 def graph(handler: Any) -> tuple[DeviceGraph, list[float]]:
@@ -179,6 +182,7 @@ def admin_client(fake: FakeEntra) -> TestClient:
         enable_test_login=True,
         settings_key_file=KEY_FILE,
         entra_tenant_id=TENANT,
+        entra_client_id=CLIENT_ID,
     )
     app = create_app(settings)
     app.dependency_overrides[get_entra_client] = lambda: fake
@@ -202,7 +206,7 @@ def test_second_login_keeps_only_access_token(db_session: Session) -> None:
             "refresh_token": "nie-speichern",
             "expires_in": 3599,
             "id_token_claims": {
-                "tid": TENANT,
+                **CLAIMS,
                 "preferred_username": "admin@example.com",
                 "name": "Admin",
             },
@@ -229,14 +233,40 @@ def test_second_login_keeps_only_access_token(db_session: Session) -> None:
 def test_second_login_rejects_other_tenant(db_session: Session) -> None:
     db_session.execute(delete(DeviceAdminSession))
     db_session.commit()
-    fake = FakeEntra({"access_token": "t", "id_token_claims": {"tid": "anderer"}})
-    client = admin_client(fake)
-    client.get("/api/devices/admin/login")
-    back = client.get("/auth/geraete/callback?code=x&state=abc")
-    assert back.headers["location"].endswith("admin=fehler")
+    for wrong in ({"tid": "anderer"}, {"aud": "fremde-anwendung"}, {"exp": 1_700_000_000}):
+        fake = FakeEntra({"access_token": "t", "id_token_claims": {**CLAIMS, **wrong}})
+        client = admin_client(fake)
+        client.get("/api/devices/admin/login")
+        back = client.get("/auth/geraete/callback?code=x&state=abc")
+        assert back.headers["location"].endswith("admin=fehler")
     assert db_session.scalars(select(DeviceAdminSession)).all() == []
     # Ohne vorher begonnene Anmeldung ebenfalls nichts
     assert client.get("/auth/geraete/callback").headers["location"].endswith("admin=fehler")
+
+
+@pytest.mark.db
+def test_second_login_with_invalid_answer(db_session: Session) -> None:
+    """Falscher state oder frei gewählter Fehlertext: Hinweis statt Serverfehler, fester Grund."""
+
+    class Raises(FakeEntra):
+        def acquire_token_by_auth_code_flow(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+            raise ValueError("state mismatch")
+
+    for fake, reason in (
+        (Raises({}), "antwort_ungueltig"),
+        (FakeEntra({"error": "Freier Text"}), "fehler_unbekannt"),
+    ):
+        client = admin_client(fake)
+        client.get("/api/devices/admin/login")
+        back = client.get("/auth/geraete/callback?code=x&state=abc")
+        assert back.headers["location"].endswith("admin=fehler")
+        latest = db_session.scalars(
+            select(AuditLog)
+            .where(AuditLog.action == "admin_konto.abgelehnt")
+            .order_by(AuditLog.id.desc())
+        ).first()
+        assert latest is not None and latest.details == {"grund": reason}
+        db_session.rollback()
 
 
 @pytest.mark.db
@@ -252,7 +282,7 @@ def test_session_ended_during_second_login_stores_nothing(db_session: Session) -
             db_session.commit()
             return self.result
 
-    client = admin_client(EndsSession({"access_token": "t", "id_token_claims": {"tid": TENANT}}))
+    client = admin_client(EndsSession({"access_token": "t", "id_token_claims": CLAIMS}))
     client.get("/api/devices/admin/login")
     back = client.get("/auth/geraete/callback?code=x&state=abc")
     assert back.status_code == 401

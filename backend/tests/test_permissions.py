@@ -1,6 +1,7 @@
 """Berechtigungen in der Werkbank: Stufen, Gruppen bei der Anmeldung, Verwaltung."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from tests.conftest import wait_until_blocked
 from tests.test_auth import (
     ORIGIN,
     FakeEntra,
@@ -32,7 +34,9 @@ from werkbank.core.permissions import (
     levels_from_roles,
     normalize,
     roles_from_levels,
+    set_permissions,
 )
+from werkbank.core.sessions import now_utc
 
 ADMIN_GROUP = "aaaaaaaa-0000-0000-0000-000000000001"
 ACCESS_GROUP = "aaaaaaaa-0000-0000-0000-000000000002"
@@ -121,7 +125,11 @@ def test_graph_group_checker() -> None:
     assert result == {ACCESS_GROUP}
     assert seen == [{"groupIds": [ADMIN_GROUP, ACCESS_GROUP]}]
 
-    for response in (httpx.Response(403), httpx.Response(200, json={"value": "x"})):
+    for response in (
+        httpx.Response(403),
+        httpx.Response(200, json={"value": "x"}),
+        httpx.Response(200, json=["x"]),
+    ):
         with pytest.raises(GroupCheckError):
             graph_group_checker(
                 "zugriff", [ADMIN_GROUP], httpx.MockTransport(lambda _r, r=response: r)
@@ -286,6 +294,40 @@ def test_set_by_admin_is_not_overwritten_by_takeover(
     client, code = group_login({ACCESS_GROUP}, roles=["Budget.Manager"], oid=oid)
     assert code == 303
     assert client.get("/api/me").json()["roles"] == ["Doku.Nutzer"]
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    ("path", "body"), [("", {"levels": {}}), ("/profiles", {"profile_ids": []})]
+)
+def test_no_access_wins_over_takeover_at_the_same_time(
+    migrated_db: None, db_session: Session, path: str, body: dict[str, Any]
+) -> None:
+    """Übernimmt eine Anmeldung gerade die App-Rollen, wartet die Verwaltung darauf."""
+    oid = f"22222222-0000-0000-0000-00000000001{len(path) % 10}"
+    db_session.add(User(entra_oid=oid, display_name="Ina Beispiel"))
+    db_session.commit()
+    user = db_session.scalar(
+        select(User).where(User.entra_oid == oid).with_for_update(key_share=True)
+    )
+    assert user is not None
+    url = f"/api/admin/permissions/{user.id}{path}"
+    set_permissions(user, ["Budget.Manager"])
+    user.permission_overrides = None
+    user.permissions_since = now_utc()
+    user.permissions_origin = "app_rollen"
+    db_session.flush()
+    admin = admin_client()
+    with ThreadPoolExecutor(1) as pool:
+        answer = pool.submit(admin.put, url, json=body, headers={"Origin": ORIGIN})
+        wait_until_blocked(db_session)
+        db_session.commit()
+        assert answer.result().status_code == 200, answer.result().text
+    shown = answer.result().json()["levels"]
+    stored = person(db_session, oid).permissions
+    assert levels_from_roles(stored or []) == shown
+    if not path:
+        assert stored == []
 
 
 @pytest.mark.db

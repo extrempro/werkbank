@@ -17,6 +17,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Schilder zu anderen Räumen nennen auch das Haus, an einem anderen Standort auch diesen (`GET /api/racks/raum/{id}/kabel`, Feld `lines[].room`).
 - `DropButton`: bleibt im Inhalt, auch neben dem Menü am Tablet; `sheet` öffnet am Handy ein Blatt, `heading` macht den Knopf zur Überschrift.
 
+## [0.395.2] – 2026-12-28
+
+### Behoben
+
+- **Rechteprofile:** Gleichzeitige Änderungen an Profilen und an den Rechten einzelner Personen laufen nacheinander. Wird es zu viel auf einmal, antwortet der Server mit 503 und der Bitte, es gleich noch einmal zu versuchen.
+- **Anmeldung:** Zusätzliche Prüfung des Anmeldetokens, auch bei der zweiten Anmeldung der Gerätezuordnung.
+
+## [0.395.1] – 2026-12-28
+
+### Behoben
+
+- **Anmeldung:** Ungültige Antworten und Rücksprungziele werden sauber abgelehnt oder ignoriert und im Audit-Log festgehalten.
+- **Rechte:** Änderungen der Verwaltung gelten auch, wenn sich die Person im selben Moment anmeldet.
+- **Audit-Log:** Meldet sich im selben Browser jemand anderes an, steht das Ende der vorigen Sitzung im Audit-Log. Beendete Sitzungen stehen dort genau einmal.
+
 ## [0.395.0] – 2026-12-28
 
 ### Hinzugefügt
