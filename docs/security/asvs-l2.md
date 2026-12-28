@@ -115,41 +115,6 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 - **Header und Fehler:** CSP, `nosniff`, Referrer-, Permissions-Policy, COOP/CORP, `no-store` für `/api` und `/auth`; `/docs` und `/openapi.json` nicht erreichbar; keine Stacktraces.
 - **Abhängigkeiten:** `npm audit` (Oberfläche, E2E) ohne Fund, `pip-audit` ohne Fund.
 
-## Nachprüfung vom 28.12.2026 (0.389.0: übergeordnete Netze)
-
-Neu: übergeordnete Netze (`net_parents`, `/api/netz/uebergeordnet`), die interne Netze gliedern, mit Import, Export und Übernahme aus NetBox. Lesen darf, wer Netze lesen darf; ändern nur, wer den Bereich pflegt. Keine neuen Rollen, keine neuen Rechte bei anderen Systemen. Personenbezogen ist nur, wer zuletzt geändert hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0194_uebergeordnete_netze.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung gegen eine laufende Testinstanz.
-
-| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
-|---|---|---|---|
-| P544 | Wurde ein Netz gelöscht, während jemand es oder den Export las, antwortete der Server mit einem Fehler 500; der ganze Export scheiterte (V16.5). | niedrig | ✅ vor dem Merge behoben: 404 bzw. vollständige Datei; `test_deleted_while_reading_is_not_found` |
-| P545 | Der Excel-Export einer Suche ließ übergeordnete Netze ohne Netz darin weg. | niedrig | ✅ vor dem Merge behoben; `test_export_includes_empty_hits` |
-| P546 | „Ohne Bereich“ zählte übergeordnete Netze nicht mit, der Link dorthin zeigte je nach Ansicht nichts. | niedrig | ✅ vor dem Merge behoben; Test in `ParentPages.test.tsx` |
-| P547 | Die Sortierung „Eingetragen“ überging übergeordnete Netze. | niedrig | ✅ vor dem Merge behoben |
-| P548 | Private IPv6-Netze wie `fd00::/8` galten als zu groß. | Hinweis | ✅ vor dem Merge behoben: für übergeordnete Netze ab /7; `test_private_ipv6_may_be_large` |
-
-**Bewusst so:** Wer in einem Zug ein Netz verkleinert und an seiner alten Stelle ein übergeordnetes Netz einliest, braucht zwei Durchgänge. 3000 neue Netze mit 500 übergeordneten in einem Import überschreiten die Grenze von 45 Sekunden; dann wird nichts gespeichert.
-
-**Ohne Fund geprüft:** Rechte je Rolle und Bereich, auch über den Import; CSRF; rund 1.400 gleichzeitige Änderungen an Netzen, übergeordneten Netzen und Blöcken ohne Überschneidung; ungültige und extreme Netze; 3000 Netze mit 500 übergeordneten und 111 Stufen; Formeln und eingeschleuster Code; Suche ohne Recht; Rundreise der CSV; Migration vor und zurück. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox.
-
-## Nachprüfung vom 28.12.2026 (0.387.0: VLANs als eigene Liste)
-
-Neu: VLANs als Einträge (`net_vlans`, `/api/netz/vlans`), Auswahl am Netz, Übernahme aus Firewall und NetBox, Liste in Import und Export. Lesen darf, wer Netze lesen darf; ändern nur, wer den Bereich des VLANs pflegt. Keine neuen Rollen; der NetBox-Token braucht zusätzlich „view“ für VLANs und VLAN-Gruppen. Personenbezogen ist nur, wer zuletzt geändert hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0192_vlans.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Geprüft gegen eine Testinstanz mit nachgebauter NetBox, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.
-
-| # | Fund | Schwere | Stand |
-|---|---|---|---|
-| E28 | Eine vor dem Update geöffnete Seite schickte noch die Nummer; das Speichern hätte das VLAN unbemerkt vom Netz genommen (V2.2). | mittel | ✅ vor dem Merge behoben: abgelehnt mit der Bitte, neu zu laden |
-| P529 | Unabhängiger Prüfer: Gab es den Standort aus NetBox hier nicht, hing ein Netz danach ohne Hinweis am VLAN eines anderen Standorts (V2.2). | mittel | ✅ vor dem Merge behoben: Das VLAN bleibt leer, die Vorschau nennt die Zahl; `test_clashing_vlans_do_not_stop_the_rest` |
-| P530 | Der Grund zu E28 kam in der Oberfläche nicht an. | niedrig | ✅ vor dem Merge behoben: 409 mit Text; `test_network_subnets.py` |
-| P531 | Eine vor dem Update geöffnete Netzliste zeigte nach dem Neuladen der Daten nichts mehr an. | niedrig | ✅ vor dem Merge behoben: Die Schnittstelle liefert die Nummer weiter |
-| P532 | War in der Maske „Netz“ das Fenster für ein neues VLAN offen, fragte die Werkbank beim Verlassen der Seite nicht nach. | niedrig | ✅ vor dem Merge behoben; Test in `SubnetPages.test.tsx` |
-| P533 | Import: Ein abgewähltes VLAN entstand über sein Netz trotzdem, ohne Namen (V2.2). | niedrig | ✅ vor dem Merge behoben: Das Netz hängt an der Zeile des VLANs; `test_nets_need_their_vlan` |
-| P534 | Ein VLAN und seine Netze lassen sich nicht in einer Datei an einen anderen Standort setzen. | niedrig | Bewusst so: Die Meldung nennt den Weg über „überall“ |
-| P535 | Ungenaue Texte bei fehlendem Recht, beim Löschen einer Abteilung und in der Vorschau. | Hinweis | ✅ vor dem Merge behoben |
-
-**Bewusst so:** Wer ein VLAN pflegt, ändert mit dessen Namen auch, was an Netzen anderer Bereiche steht; am Netz selbst ändert sich nichts, darum steht es dort nicht im Verlauf, aber im Audit-Log. Sehr große Übernahmen brauchen bis zu 45 Sekunden, danach bricht die Werkbank ab, ohne etwas zu ändern.
-
-**Ohne Fund geprüft:** Rechte je Rolle und Bereich, gleichzeitiges Anlegen und Löschen, Regel „eine Nummer je Standort“ auf allen Wegen, Formeln und Steuerzeichen, Suche, Mehrfachbearbeitung im Hintergrund, Migration vor und zurück mit vorhandenen Nummern. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox und echte Firewall.
-
 ## Nachprüfung vom 05.12.2026
 
 **Was geprüft wurde:** Stand 0.236.0. Seit der Erstprüfung (0.125.1) sind rund 250 Routen dazugekommen (jetzt rund 640 und der WebSocket): Lizenzverwaltung mit Abgleich und Excel-Import, FortiGate und NetBird im IT-Monitoring, Ausgabe und Rückgabe im IT-Bestand mit Bestätigungs-Link ohne Anmeldung, Personalliste, Rückmeldungen, Profilseiten und Bilder, Mehrfachaktionen und Excel-Exporte in allen Listen, Anhänge an Antworten in Tickets, Rechte je Projekt mit Nachweisen und Zeitplan, „Was ist passiert?“, Datensicherung, ACL-Simulator mit gespeicherten Szenarien. Geprüft wurde wieder der Produktions-Build mit zwei Instanzen auf eigener Datenbank (eine mit `ENVIRONMENT=production`, eine Testinstanz für die Sitzungen je Rolle), mit Testzugängen für jede Rolle, zwei Ticket-Bereichen, zwei Doku-Arbeitsbereichen und Projekten nur für Mitglieder.
@@ -785,6 +750,41 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 | P187 | Unabhängiger Prüfer: Das Cookie würde auch an fremde Hosts gesendet (schon vorher so). | Info | akzeptiert: Testsitzung, laut CSP lädt die App nichts von fremden Hosts |
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
+
+## Nachprüfung vom 28.12.2026 (0.389.0: übergeordnete Netze)
+
+Neu: übergeordnete Netze (`net_parents`, `/api/netz/uebergeordnet`), die interne Netze gliedern, mit Import, Export und Übernahme aus NetBox. Lesen darf, wer Netze lesen darf; ändern nur, wer den Bereich pflegt. Keine neuen Rollen, keine neuen Rechte bei anderen Systemen. Personenbezogen ist nur, wer zuletzt geändert hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0194_uebergeordnete_netze.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung gegen eine laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P544 | Wurde ein Netz gelöscht, während jemand es oder den Export las, antwortete der Server mit einem Fehler 500; der ganze Export scheiterte (V16.5). | niedrig | ✅ vor dem Merge behoben: 404 bzw. vollständige Datei; `test_deleted_while_reading_is_not_found` |
+| P545 | Der Excel-Export einer Suche ließ übergeordnete Netze ohne Netz darin weg. | niedrig | ✅ vor dem Merge behoben; `test_export_includes_empty_hits` |
+| P546 | „Ohne Bereich“ zählte übergeordnete Netze nicht mit, der Link dorthin zeigte je nach Ansicht nichts. | niedrig | ✅ vor dem Merge behoben; Test in `ParentPages.test.tsx` |
+| P547 | Die Sortierung „Eingetragen“ überging übergeordnete Netze. | niedrig | ✅ vor dem Merge behoben |
+| P548 | Private IPv6-Netze wie `fd00::/8` galten als zu groß. | Hinweis | ✅ vor dem Merge behoben: für übergeordnete Netze ab /7; `test_private_ipv6_may_be_large` |
+
+**Bewusst so:** Wer in einem Zug ein Netz verkleinert und an seiner alten Stelle ein übergeordnetes Netz einliest, braucht zwei Durchgänge. 3000 neue Netze mit 500 übergeordneten in einem Import überschreiten die Grenze von 45 Sekunden; dann wird nichts gespeichert.
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich, auch über den Import; CSRF; rund 1.400 gleichzeitige Änderungen an Netzen, übergeordneten Netzen und Blöcken ohne Überschneidung; ungültige und extreme Netze; 3000 Netze mit 500 übergeordneten und 111 Stufen; Formeln und eingeschleuster Code; Suche ohne Recht; Rundreise der CSV; Migration vor und zurück. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox.
+
+## Nachprüfung vom 28.12.2026 (0.387.0: VLANs als eigene Liste)
+
+Neu: VLANs als Einträge (`net_vlans`, `/api/netz/vlans`), Auswahl am Netz, Übernahme aus Firewall und NetBox, Liste in Import und Export. Lesen darf, wer Netze lesen darf; ändern nur, wer den Bereich des VLANs pflegt. Keine neuen Rollen; der NetBox-Token braucht zusätzlich „view“ für VLANs und VLAN-Gruppen. Personenbezogen ist nur, wer zuletzt geändert hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0192_vlans.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Geprüft gegen eine Testinstanz mit nachgebauter NetBox, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E28 | Eine vor dem Update geöffnete Seite schickte noch die Nummer; das Speichern hätte das VLAN unbemerkt vom Netz genommen (V2.2). | mittel | ✅ vor dem Merge behoben: abgelehnt mit der Bitte, neu zu laden |
+| P529 | Unabhängiger Prüfer: Gab es den Standort aus NetBox hier nicht, hing ein Netz danach ohne Hinweis am VLAN eines anderen Standorts (V2.2). | mittel | ✅ vor dem Merge behoben: Das VLAN bleibt leer, die Vorschau nennt die Zahl; `test_clashing_vlans_do_not_stop_the_rest` |
+| P530 | Der Grund zu E28 kam in der Oberfläche nicht an. | niedrig | ✅ vor dem Merge behoben: 409 mit Text; `test_network_subnets.py` |
+| P531 | Eine vor dem Update geöffnete Netzliste zeigte nach dem Neuladen der Daten nichts mehr an. | niedrig | ✅ vor dem Merge behoben: Die Schnittstelle liefert die Nummer weiter |
+| P532 | War in der Maske „Netz“ das Fenster für ein neues VLAN offen, fragte die Werkbank beim Verlassen der Seite nicht nach. | niedrig | ✅ vor dem Merge behoben; Test in `SubnetPages.test.tsx` |
+| P533 | Import: Ein abgewähltes VLAN entstand über sein Netz trotzdem, ohne Namen (V2.2). | niedrig | ✅ vor dem Merge behoben: Das Netz hängt an der Zeile des VLANs; `test_nets_need_their_vlan` |
+| P534 | Ein VLAN und seine Netze lassen sich nicht in einer Datei an einen anderen Standort setzen. | niedrig | Bewusst so: Die Meldung nennt den Weg über „überall“ |
+| P535 | Ungenaue Texte bei fehlendem Recht, beim Löschen einer Abteilung und in der Vorschau. | Hinweis | ✅ vor dem Merge behoben |
+
+**Bewusst so:** Wer ein VLAN pflegt, ändert mit dessen Namen auch, was an Netzen anderer Bereiche steht; am Netz selbst ändert sich nichts, darum steht es dort nicht im Verlauf, aber im Audit-Log. Sehr große Übernahmen brauchen bis zu 45 Sekunden, danach bricht die Werkbank ab, ohne etwas zu ändern.
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich, gleichzeitiges Anlegen und Löschen, Regel „eine Nummer je Standort“ auf allen Wegen, Formeln und Steuerzeichen, Suche, Mehrfachbearbeitung im Hintergrund, Migration vor und zurück mit vorhandenen Nummern. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox und echte Firewall.
 
 ## Nachprüfung vom 28.12.2026 (0.386.0: Eigenes Recht „Standorte“)
 
