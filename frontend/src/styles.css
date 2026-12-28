@@ -33538,3 +33538,102 @@ body.doku-zieht * {
   align-items: center;
   gap: var(--abstand-1);
 }
+
+/* „N Punkte zu klären“ über einer Liste (components/TodoPanel.tsx, design.md) */
+.todo-panel {
+  display: grid;
+  gap: var(--abstand-2);
+  justify-items: start;
+  margin-bottom: var(--abstand-4);
+  padding: var(--abstand-3) var(--abstand-4);
+  border: 2px solid var(--farbe-warn-streifen);
+  border-radius: var(--radius);
+  background: var(--farbe-warn-flaeche);
+  color: var(--farbe-warn-text);
+}
+
+.todo-panel h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  margin: 0;
+  font-size: 1.125rem;
+  color: inherit;
+}
+
+.todo-panel h2 .icon {
+  flex: none;
+}
+
+.todo-panel p {
+  margin: 0;
+}
+
+.todo-panel ul {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo-panel li {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-4);
+  padding: var(--abstand-2) 0;
+  border-top: 1px solid var(--farbe-warn-rand);
+}
+
+.todo-panel > .button-ghost {
+  color: inherit;
+}
+
+.todo-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--abstand-1) var(--abstand-4);
+  margin: 0;
+}
+
+.todo-compare dt {
+  font-size: 0.8125rem;
+}
+
+.todo-compare dd {
+  margin: 0;
+}
+
+.todo-compare > :last-child dd {
+  font-weight: 600;
+}
+
+/* Betroffene Zeile der Liste: Streifen am Rand, dazu TodoPill in der Hauptzelle */
+tr[data-klaeren] > :first-child {
+  box-shadow: inset 4px 0 var(--farbe-warn-streifen);
+}
+
+@media (max-width: 760px) {
+  .todo-panel li {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--abstand-3) 0;
+  }
+
+  .todo-panel li .button {
+    justify-self: start;
+  }
+
+  .todo-compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 760px) {
+  tr[data-klaeren] > :first-child {
+    box-shadow: none;
+  }
+
+  .table-cards tr[data-klaeren] {
+    border-left: 4px solid var(--farbe-warn-streifen);
+  }
+}
