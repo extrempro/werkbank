@@ -3704,6 +3704,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Ohne Grundriss trägst du den Access Point mit „Access Point eintragen“ auf der Etage ein. Kommt später ein Grundriss dazu, zeichnest du ihn mit „Einzeichnen“ nach.",
+                  "Fehlt der Weg zum Switch, tippe dort auf „Anschluss wählen“. Zur Wahl stehen Patchfelder, die in ein Rack eingebaut sind, und nur Anschlüsse ohne Strecke dahinter. Das Kabel vom Patchfeld zum Switch steckst du am Patchfeld mit „Verbinden“.",
                   "Verschieben geht nur über „Verschieben“: Symbol ziehen, neue Stelle antippen oder die Pfeile nutzen, dann „Hier lassen“.",
                   "„Gerät tauschen“ setzt ein neues Gerät ein oder wechselt die Geräte zweier Plätze. Name, Lage, Anschluss und Verlauf bleiben am Platz.",
                   "„Gerät herausnehmen“ lässt den Platz leer. „Platz löschen“ entfernt ihn samt Verlauf und gibt den Anschluss am Patchfeld frei.",
