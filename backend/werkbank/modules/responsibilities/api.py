@@ -1051,6 +1051,7 @@ def choose_positions(
         select(InventoryPosition)
         .where(
             func.lower(InventoryPosition.number).like(needle, escape="\\")
+            | func.lower(InventoryPosition.former_numbers).like(needle, escape="\\")
             | func.lower(InventoryPosition.name).like(needle, escape="\\")
             | func.lower(InventoryPosition.person_name).like(needle, escape="\\")
             | func.lower(InventoryPosition.person_text).like(needle, escape="\\")

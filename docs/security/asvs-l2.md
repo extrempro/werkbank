@@ -34,7 +34,9 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
-| 28.12.2026 | folgt | Content Security Policy an die Empfehlung von ASVS 5.0 angeglichen | `backend/werkbank/security.py` | unabhängiger Prüfer mit gebautem Frontend; `tests/test_devices_api.py` |
+| 28.12.2026 | 0.399.1 | Content Security Policy an die Empfehlung von ASVS 5.0 angeglichen | `backend/werkbank/security.py`, Versionsangaben | unabhängiger Prüfer mit gebautem Frontend; `tests/test_devices_api.py` |
+| 28.12.2026 | 0.399.0 | Listen IP-Adressen, DNS-Zonen und Öffentliche IPs neu gestaltet, Suche nach DNS-Einträgen | `frontend/package.json`, `frontend/package-lock.json`, `e2e/package.json`, `e2e/package-lock.json`, `backend/pyproject.toml`, `backend/uv.lock` (jeweils nur die Versionsnummer) | unabhängiger Prüfer; `tests/test_network.py`, `tests/test_network_subnets.py`, `tests/test_routes_anonymous.py` |
+| 28.12.2026 | 0.398.0 | Vorhandene Stellen und Arbeitsplätze auf ein neues Präfix umstellen | `backend/migrations/versions/0197_fruehere_nummern.py`, Versionsangaben | unabhängiger Prüfer; `tests/test_inventory_renumber.py` |
 | 28.12.2026 | – | Nachweis im Repository gekürzt, Arbeitsregeln dazu angepasst | `CLAUDE.md`, `.github/sicherheitskritisch.txt` (nur Kommentar), `.github/pull_request_template.md` | unabhängiger Prüfer; Prüfschritt in der CI unverändert (`tests/test_critical_paths.py`) |
 
 > Die Prüfungen ersetzen keinen externen Penetrationstest.

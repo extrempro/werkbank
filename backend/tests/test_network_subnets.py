@@ -617,7 +617,16 @@ def test_dns_and_monitoring(db: Session, client: TestClient) -> None:
     assert [item["address"] for item in out["seen"]] == ["10.0.0.8", "10.0.0.9"]
     assert "geheim" not in str(out)
     assert "alt.intern.example" in out["seen"][1]["hints"][0]
-    assert send(client, "get", "/netze")["subnets"][0]["hints"] == 2
+    listed = send(client, "get", "/netze")
+    assert listed["subnets"][0]["hints"] == 2
+    # Dieselben Punkte über der Liste, dazu die nächste freie Adresse
+    assert [(item["address"], item["registered"]) for item in listed["todo"]] == [
+        ("10.0.0.8", False),
+        ("10.0.0.9", False),
+    ]
+    assert listed["todo_total"] == 2 and listed["todo"][0]["subnet_id"] == subnet
+    assert "geheim" not in str(listed)
+    assert listed["subnets"][0]["next_free"] == out["next_free"] == "10.0.0.1"
     # Suche über Name, DNS-Name und Adresse, auch nicht eingetragen; Platzhalter sind Text
     found = send(client, "get", "/netze/suche?q=drucker")
     assert all(isinstance(hit["item_id"], int) for hit in found)
