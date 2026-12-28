@@ -285,7 +285,7 @@ describe("Ein übergeordnetes Netz", () => {
   it("legt im freien Bereich ein Netz an und bringt Standort und Bereich mit", async () => {
     serve(answers);
     render(<ParentPage id={2} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Netz ab 10.0.5.0 anlegen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Netz hier anlegen, ab 10.0.5.0" }));
     const dialog = await screen.findByRole("dialog", { name: "Netz anlegen" });
     const size = within(dialog).getByRole("combobox", { name: "Größe" });
     expect((size as HTMLSelectElement).value).toBe("10.0.5.0/24");
@@ -316,7 +316,7 @@ describe("Ein übergeordnetes Netz", () => {
       "GET /api/netz/netze": { ...list, own_areas: [areaA, { id: 9, name: "Zweiter" }] },
     });
     render(<ParentPage id={2} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Netz ab 10.0.5.0 anlegen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Netz hier anlegen, ab 10.0.5.0" }));
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
     const dialog = await screen.findByRole("dialog", { name: "Netz anlegen" });
     fireEvent.change(within(dialog).getByRole("textbox", { name: /^Name/ }), {

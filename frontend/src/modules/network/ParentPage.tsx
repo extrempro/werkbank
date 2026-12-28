@@ -100,7 +100,7 @@ function PartRow({
               <button
                 type="button"
                 className="button button-secondary button-dense"
-                aria-label={`Netz ab ${part.first} anlegen`}
+                aria-label={`Netz hier anlegen, ab ${part.first}`}
                 onClick={onCreate}
               >
                 Netz hier anlegen
