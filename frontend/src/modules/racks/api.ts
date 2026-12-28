@@ -565,10 +565,12 @@ export function roomPath(
     from?: typeof FROM_LOCATIONS;
     /** Ansicht mit Kabeln, auf Wunsch gleich mit dem Weg eines Anschlusses */
     cables?: true | { port: number };
+    /** Kabel in 3D statt flach */
+    solid?: boolean;
   } = {},
 ): string {
   const query = [
-    focus.cables ? "ansicht=kabel" : "",
+    focus.cables ? `ansicht=${focus.solid ? "3d" : "kabel"}` : "",
     typeof focus.cables === "object" ? `anschluss=${focus.cables.port}` : "",
     focus.device ? `geraet=${focus.device}` : focus.rack ? `rack=${focus.rack}` : "",
     focus.from ? `von=${focus.from}` : "",

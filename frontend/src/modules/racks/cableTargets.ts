@@ -13,6 +13,8 @@ import { wiresOf, type Section, type Wire } from "./cableLayout";
 /** Was für den Weg eines Anschlusses außerhalb des Raums dazukommt */
 export interface Targets {
   port: number;
+  /** Räume, die dabei schon zu sehen waren */
+  shown: string;
   way: Way;
   sections: Section[];
   wires: Wire[];
@@ -20,13 +22,17 @@ export interface Targets {
   incomplete: boolean;
 }
 
-/** Andere Räume am Weg, die nächsten zuerst */
-export function otherRooms(stops: readonly WayStop[], port: number, room: number): number[] {
+/** Räume am Weg, die noch nicht zu sehen sind, die nächsten zuerst */
+export function otherRooms(
+  stops: readonly WayStop[],
+  port: number,
+  shown: readonly number[],
+): number[] {
   const start = stops.findIndex((stop) => stop.port_id === port);
   const far = stops
     .map((stop, index) => ({ id: stop.room?.id ?? null, steps: Math.abs(index - start) }))
     .sort((one, two) => one.steps - two.steps);
-  return [...new Set(far.flatMap(({ id }) => (id === null || id === room ? [] : [id])))];
+  return [...new Set(far.flatMap(({ id }) => (id === null || shown.includes(id) ? [] : [id])))];
 }
 
 /** Vom Zielraum nur die Racks, durch die der Weg geht, und nur die Kabel dieses Wegs. */
@@ -41,6 +47,7 @@ export function targetOf(
   const shown = new Set(racks.flatMap((view) => view.devices.map((device) => device.id)));
   return {
     section: {
+      part: true,
       room: data.room,
       racks,
       ports: wiring.ports.filter((port) => shown.has(port.device_id)),
@@ -49,10 +56,10 @@ export function targetOf(
   };
 }
 
-async function load(room: number, port: number): Promise<Targets> {
+async function load(shown: readonly number[], port: number): Promise<Targets> {
   const way = await fetchWay(port);
   const found = await Promise.allSettled(
-    otherRooms(way.stops, port, room).map(async (id) => {
+    otherRooms(way.stops, port, shown).map(async (id) => {
       const [data, wiring] = await Promise.all([fetchRoom(id), fetchWiring(id)]);
       return targetOf(data, wiring, way.stops);
     }),
@@ -60,6 +67,7 @@ async function load(room: number, port: number): Promise<Targets> {
   const targets = found.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
   return {
     port,
+    shown: shown.join(),
     way,
     sections: targets.map((target) => target.section),
     wires: targets.flatMap((target) => target.wires),
@@ -68,7 +76,8 @@ async function load(room: number, port: number): Promise<Targets> {
 }
 
 /** Weg des gewählten Anschlusses samt Ziel-Racks; bis er da ist, null. */
-export function useTargets(room: number, port: number | null, round: number) {
+export function useTargets(shown: readonly number[], port: number | null, round: number) {
+  const key = shown.join();
   const [targets, setTargets] = useState<Targets | null>(null);
   useEffect(() => {
     if (port === null) {
@@ -76,13 +85,13 @@ export function useTargets(room: number, port: number | null, round: number) {
     }
     let active = true;
     // Ein Fehler steht schon im Weg unter der Zeichnung (WayPanel)
-    load(room, port).then(
+    load(key.split(",").map(Number), port).then(
       (result) => active && setTargets(result),
       () => active && setTargets(null),
     );
     return () => {
       active = false;
     };
-  }, [room, port, round]);
-  return targets?.port === port ? targets : null;
+  }, [key, port, round]);
+  return targets?.port === port && targets.shown === key ? targets : null;
 }

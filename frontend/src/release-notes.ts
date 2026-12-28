@@ -40,6 +40,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.380.0",
+    date: "2026-12-28",
+    summary:
+      "Racks und ihre Kabel siehst du jetzt auch in 3D, auf Wunsch mehrere Räume nebeneinander.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Wähl in einem Raum unter „Racks“ bei „Darstellung“ den Knopf „3D“. Du drehst die Racks mit der Maus oder dem Finger und siehst sie von vorn, von hinten und schräg.",
+          "Klick auf einen Anschluss, ein Kabel oder ein Gerät, und nur dieser Weg leuchtet. Führt er in einen anderen Raum, steht das Rack dort hinter einer blauen Wand.",
+          "„Zum Gerät“ geht nah an das gewählte Gerät heran.",
+          "Mit „Räume auswählen“ stellst du weitere Räume ganz daneben, in 3D und unter „Kabel“.",
+        ],
+        images: [
+          {
+            file: "0.380.0-kabel-3d.webp",
+            alt: "Vier Racks eines Serverraums in 3D, ein Weg vom Switch leuchtet über die Trasse bis zum Rack im Etagenverteiler hinter einer blauen Wand, daneben der Weg als Liste",
+            caption: "Der Weg eines Anschlusses in 3D",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.379.0",
     date: "2026-12-28",
     summary: "Bei den Access Points siehst du jetzt, von welcher Firewall sie kommen.",

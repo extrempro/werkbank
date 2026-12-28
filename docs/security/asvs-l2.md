@@ -751,6 +751,16 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.380.0: Racks und Kabel in 3D, mehrere Räume)
+
+Neu: 3D-Ansicht eines Raums (`racks/scene/`), Auswahl mehrerer Räume (`?raeume=`) und die Pakete `three` 0.187.0 (MIT, ohne eigene Abhängigkeiten) und `@types/three` (nur Entwicklung). Kein neuer Endpunkt, keine neue Berechtigung, keine Personendaten; gelesen wird jeder Raum über die vorhandenen Wege mit `Racks.*`. `GET /api/racks/raum/{id}/kabel` liest nur noch die nötigen Spalten, die Antwort ist gleich. Berührte sicherheitskritische Pfade: `frontend/package.json`, `frontend/package-lock.json`, dazu die Versionsangaben. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer.
+
+| # | Fund (vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P502 | Die Höchstzahl an Racks in 3D galt nicht für den geöffneten Raum selbst; ein Raum mit sehr vielen Racks belegte viel Speicher im Browser der Person, die ihn öffnet (V2.4). | niedrig | ✅ vor dem Merge behoben: höchstens 20 Racks mit Hinweis, bei vielen Geräten gröbere Bilder; `cableRooms.test.ts` |
+
+**Ohne Fund geprüft:** alle Rollen einzeln, ohne Anmeldung, unbekannte und ungültige Nummern (401, 403, 404, 422), auch über mehrere Räume; HTML und SVG in Namen von Standort, Raum, Rack, Gerät, Modell, Anschluss, Kabel und Strecke, in der flachen und der 3D-Ansicht nur als Text; `raeume`, `anschluss`, `geraet`, `ansicht` und `von` mit Skripten, riesigen Zahlen und tausenden Einträgen (höchstens 19 weitere Räume, keine Weiterleitung); keine Verstöße gegen die unveränderte CSP, keine Anfragen nach außen; fehlender oder falscher Skriptteil und fehlendes WebGL führen zu einer Meldung; keine API-Antworten im Cache. Neue Pakete: Prüfsummen wie in der Registry, alle mindestens 7 Tage alt, `npm audit` ohne Meldung, keine Installationsskripte, im gebauten Teil kein `eval`, `Function`, `fetch` oder Worker. Die Korrektur ist mit einem eigenen Test belegt, nicht erneut vom Prüfer. **Nicht geprüft:** Signaturen der Pakete, echte Grafikkarten und Handys, Safari und Firefox, der vollständige Quelltext von three.js.
+
 ## Nachprüfung vom 27.12.2026 (0.378.0: Reihenfolge der Racks im Raum)
 
 Neu: `PUT /api/racks/raum/{id}/reihenfolge` (`racks/racks.py`), Platz je Rack (`racks.position`), Angaben `position` und `can_order` in den Antworten. Ordnen darf nur, wer alle Racks im Raum pflegt. Keine neue Berechtigungsstufe, keine Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0188_rack_reihenfolge.py`, dazu die Versionsangaben. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer.
