@@ -26,6 +26,13 @@ def escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def former_hint(ctx: SearchContext, former: str) -> str:
+    """„früher AP-017“, wenn der Suchbegriff eine frühere Nummer trifft: erklärt den Treffer."""
+    words = [word.casefold() for word in ctx.words]
+    hits = [number for number in former.split() if any(w in number.casefold() for w in words)]
+    return f"früher {', '.join(hits)}" if hits else ""
+
+
 def inventory_search(ctx: SearchContext) -> list[SearchHit]:
     """Nur für Rollen des IT-Bestands. Jede Art hat ihre eigene Grenze."""
     if not ctx.user.has_any_role(Role.INVENTORY_READER, Role.INVENTORY_EDITOR):
@@ -88,6 +95,7 @@ def _positions(ctx: SearchContext) -> list[SearchHit]:
         .where(
             ctx.where(
                 InventoryPosition.number,
+                InventoryPosition.former_numbers,
                 InventoryPosition.name,
                 InventoryPosition.person_name,
                 InventoryPosition.person_upn,
@@ -106,7 +114,14 @@ def _positions(ctx: SearchContext) -> list[SearchHit]:
             module=MODULE,
             kind="Stelle",
             title=f"{row.number} {row.name}",
-            subtitle=(row.person_name if row.person_oid else row.person_text) or "unbesetzt",
+            subtitle=" · ".join(
+                part
+                for part in (
+                    (row.person_name if row.person_oid else row.person_text) or "unbesetzt",
+                    former_hint(ctx, row.former_numbers),
+                )
+                if part
+            ),
             link=f"/bestand/stellen/{row.id}",
         )
         for row in rows
@@ -122,6 +137,7 @@ def _workplaces(ctx: SearchContext) -> list[SearchHit]:
         .where(
             ctx.where(
                 InventoryWorkplace.number,
+                InventoryWorkplace.former_numbers,
                 InventoryWorkplace.name,
                 InventoryWorkplace.note,
                 InventoryRoom.name,
@@ -142,6 +158,7 @@ def _workplaces(ctx: SearchContext) -> list[SearchHit]:
                 for part in (
                     "Pool" if row.pool else "geteilt" if row.shared else "einzeln",
                     f"Raum {room}" if room else "",
+                    former_hint(ctx, row.former_numbers),
                 )
                 if part
             ),

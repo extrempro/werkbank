@@ -1,4 +1,4 @@
-"""Migration 0197: Farbe je VLAN."""
+"""Migration 0198: Farbe je VLAN."""
 
 import os
 
@@ -22,7 +22,7 @@ def test_existing_vlans_get_colors_by_number(migrated_db: None) -> None:
     try:
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM net_vlans"))
-        command.downgrade(cfg, "0197-1")
+        command.downgrade(cfg, "0198-1")
         with engine.begin() as conn:
             for number in reversed(numbers):
                 conn.execute(

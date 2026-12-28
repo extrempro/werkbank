@@ -174,6 +174,7 @@ export function PositionsPage() {
       (needle === "" ||
         [
           row.number,
+          row.former_numbers ?? "",
           row.title,
           row.staff_group,
           row.department_name,

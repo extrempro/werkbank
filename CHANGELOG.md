@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.400.0] – 2026-12-28
+## [0.401.0] – 2026-12-28
 
 ### Hinzugefügt
 
@@ -14,6 +14,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - **VLANs am Switch:** Kacheln mit VLAN in seiner Farbe und Zahl der tagged, VLANs als Knöpfe zum Hervorheben (`PortNet.tsx`), Liste je Anschluss, je VLAN oder gleiche zusammen mit Suche (`VlanOverview.tsx`). Die Liste der gesteckten Geräte unter den Kacheln steht an Switches mit VLANs jetzt in dieser Tabelle.
+
+## [0.398.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Vorhandene Nummern umstellen:** Beim Ändern des Präfixes für Stellen oder Arbeitsplätze (Stammdaten › Nummernkreise) fragt ein Fenster, ob auch die vorhandenen es bekommen, mit Vorschau und Excel-Liste alt/neu (`modules/inventory/renumber.py`, `NumberRanges.tsx`). Nur das Präfix wechselt; gibt es eine neue Nummer schon, ändert sich nichts. Später nachholbar mit „Vorhandene umstellen“. Belege behalten ihre Nummern.
+- **Frühere Nummern** stehen im Verlauf und an Stelle bzw. Arbeitsplatz (`former_numbers`, Migration 0197); globale Suche, Listen und Auswahlfelder finden den Eintrag darüber.
+
+### Geändert
+
+- Arbeitsplätze anlegen, ändern und löschen läuft nacheinander mit anderen Änderungen am Stellenplan (`lock_changes`).
 - **Sicherheitsnachweis:** Im Repository steht nur noch eine knappe Fassung (`docs/security/asvs-l2.md`): Stand je Kapitel und eine Zeile je Nachprüfung. Einzelheiten zu Funden werden außerhalb des Repositorys geführt. Arbeitsregeln, PR-Vorlage und Verweise sind angepasst, die Prüfung sicherheitskritischer Pfade bleibt unverändert. Der Hinweis zur Größe von Anfragen am Reverse Proxy steht jetzt in `deploy/README.md`.
 
 ## [0.396.2] – 2026-12-28

@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -18,7 +18,7 @@ from werkbank.core.bulk import MAX_IDS
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import download, table
-from werkbank.modules.inventory.api import MODULE, Reader
+from werkbank.modules.inventory.api import MODULE, Editor, Reader
 from werkbank.modules.inventory.cases import CaseKind, CaseState, arranged_cases, filtered_cases
 from werkbank.modules.inventory.issues import (
     REASONS,
@@ -30,7 +30,9 @@ from werkbank.modules.inventory.issues import (
     filtered_returns,
 )
 from werkbank.modules.inventory.loans import LoanState, arranged_loans, filtered_loans
+from werkbank.modules.inventory.renumber import RenumberKey, clash_text, plan_for, titles
 from werkbank.modules.inventory.staff import (
+    NumberRangePreviewIn,
     WorkplaceFilter,
     arranged_positions,
     arranged_workplaces,
@@ -227,6 +229,31 @@ def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Resp
         object_type="arbeitsplatz",
         sheet="Arbeitsplätze",
         filename="arbeitsplaetze.xlsx",
+        rows=rows,
+    )
+
+
+@router.post("/number-ranges/{key}/renumber/export")
+def export_renumbering(
+    key: RenumberKey, body: NumberRangePreviewIn, user: Editor, db: DbDep
+) -> Response:
+    """Alte und neue Nummern als Excel-Datei, z. B. um Schilder zu tauschen."""
+    found = plan_for(db, key, body.prefix)
+    if found.clashes:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=clash_text(found))
+    head = "Stelle" if key == "stelle" else "Ort"
+    rows: list[list[Any]] = [["Bisherige Nummer", "Neue Nummer", head]]
+    rows += [
+        [number, found.changes[number], title]
+        for _, number, title in titles(db, key, found.changes)
+    ]
+    return _send(
+        db,
+        user,
+        action="bestand.nummern_exportiert",
+        object_type=key,
+        sheet="Nummern",
+        filename="neue-nummern.xlsx",
         rows=rows,
     )
 
