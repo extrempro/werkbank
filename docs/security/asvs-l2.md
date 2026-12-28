@@ -751,6 +751,22 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.387.0: Eigenes Recht „Standorte“)
+
+Neu: Rollen `Standorte.Reader` und `Standorte.Admin` als eigener Bereich mit „Lesen“ und „Verwalten“. Alle schreibenden Endpunkte für Städte bis Räume verlangen jetzt `Standorte.Admin` statt `Bestand.Editor`; ohne „IT-Bestand“ fehlen Arbeitsplätze, Personen und Geräte in jeder Antwort (`sees_stock`). Migration 0191 gibt das Recht genau den bisherigen Bearbeitern. Berührte sicherheitskritische Pfade: `core/permissions.py`, `core/roles.py`, `modules/inventory/locations.py`, `backend/migrations/versions/0191_recht_standorte.py`, dazu die Versionsangaben. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P524 | Zu große Nummern im Inhalt einer Anfrage (Stadt, Standort, Abschnitt) führten zu 500, ohne Datenabfluss (V2.2.1; schon vorher so). | niedrig | ✅ vor dem Merge behoben: 422; `test_locations_rooms_and_plan` |
+| P525 | Gleiche Namen gleichzeitig oder mit „ß“ führten zu 500 statt 409; Dubletten entstanden nicht (V15.4; schon vorher so). | niedrig | ✅ vor dem Merge behoben; `test_same_name_at_the_same_time` |
+| P526 | Ablehnungen sagen auch ohne Recht auf Bestand oder Racks, dass etwas im Raum, auf der Etage oder am Standort eingetragen ist (V8.2.3). | Info | akzeptiert: nur der Grund, keine Namen und Zahlen; sonst wüsste niemand, warum es nicht geht |
+| P527 | Als Technikraum gekennzeichnete Räume zeigen Namen und Nutzung allen mit „Standorte“ oder „Racks & Kabel“ (V8.1; Verhalten schon vorher so). | Info | ✅ Hinweis am Feld „Art des Raums“ |
+| P528 | Die Migration schreibt nicht ins Audit-Log (V16.3). | Info | akzeptiert, wie bei früheren Rechte-Migrationen; Abweichungen tragen den Grund „Vom IT-Bestand übernommen“ |
+
+**Bewusst so:** Wer sich seit der Umstellung auf eigene Rechte (0.121.0) noch nie angemeldet hat, bekommt aus der alten App-Rolle `Bestand.Editor` nur „IT-Bestand: Bearbeiten“; „Standorte“ vergibt dann die Verwaltung.
+
+**Ohne Fund geprüft:** alle Routen mit sechs Rollensätzen und Kopplung mit den übrigen Rechten, Antworten nach dem Speichern, Suche, fremder Origin, Eingabegrenzen, Skripte in Namen, Grundriss-Uploads samt Entzug des Rechts währenddessen, Rechteverwaltung, Migration auf und ab in 77 Kombinationen aus Profilen und Abweichungen. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte Anmeldung über Entra, Betrieb hinter dem Proxy, Migration auf echten Daten, Löschen eines Standorts mit Netz durch den Prüfer (eigener Test vorhanden), Service Worker.
+
 ## Nachprüfung vom 28.12.2026 (0.383.0: Stromweg bis zur USV)
 
 Neu: `GET /api/racks/geraete/{id}/strom` (`racks/cables.py`, Berechnung in `racks/supply.py`), Weg bis zur USV in der Antwort des Kabelwegs, Stromrichtung je Anschlussgruppe (`rack_port_groups.flow`), Spalte „Stromrichtung“ in Import und Export. Es gelten die Rechte der Rackansicht, keine Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0190_strom_richtung.py`, dazu die Versionsangaben in den Paketdateien. Geprüft gegen die laufende Testinstanz.

@@ -59,7 +59,8 @@ Reader = Annotated[CurrentUser, Depends(require_roles(*STOCK_ROLES, Role.LOCATIO
 Keeper = Annotated[CurrentUser, Depends(require_roles(Role.LOCATIONS_ADMIN))]
 
 # Obergrenze wie die Spalte (INTEGER), sonst scheitert erst die Datenbank
-ObjectId = Annotated[int, Path(ge=1, le=2_147_483_647)]
+MAX_ID = 2_147_483_647
+ObjectId = Annotated[int, Path(ge=1, le=MAX_ID)]
 # Kleinstes Rechteck eines Raums in Prozent
 ROOM_MIN = 1.0
 
@@ -88,15 +89,15 @@ class NameIn(BaseModel):
 
 
 class SiteIn(NameIn):
-    city_id: int = Field(ge=1)
+    city_id: int = Field(ge=1, le=MAX_ID)
 
 
 class SectionIn(NameIn):
-    site_id: int = Field(ge=1)
+    site_id: int = Field(ge=1, le=MAX_ID)
 
 
 class FloorIn(NameIn):
-    section_id: int = Field(ge=1)
+    section_id: int = Field(ge=1, le=MAX_ID)
     position: int = Field(default=0, ge=-20, le=200)
 
 
@@ -565,17 +566,31 @@ def plan_response(db: Session, floor_id: int) -> Response:
 # --- Struktur pflegen ---------------------------------------------------------------------
 
 
+NAME_TAKEN = "Diesen Namen gibt es hier schon."
+
+
 def _taken(db: Session, query: Select[Any]) -> None:
     if db.scalars(query.limit(1)).first() is not None:
-        raise _conflict("Diesen Namen gibt es hier schon.")
+        raise _conflict(NAME_TAKEN)
+
+
+@contextmanager
+def _name_guard(db: Session, detail: str) -> Iterator[None]:
+    """Gleichzeitig vergebener Name: 409 statt Fehler aus der Datenbank."""
+    try:
+        yield
+    except IntegrityError as exc:
+        db.rollback()
+        raise _conflict(detail) from exc
 
 
 @router.post("/cities", status_code=status.HTTP_201_CREATED)
 def create_city(request: Request, body: NameIn, user: Keeper, db: DbDep) -> LocationsOut:
-    _taken(db, select(InventoryCity).where(func.lower(InventoryCity.name) == body.name.casefold()))
+    _taken(db, select(InventoryCity).where(func.lower(InventoryCity.name) == body.name.lower()))
     row = InventoryCity(name=body.name)
     db.add(row)
-    db.flush()
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(db, request, user, "stadt_angelegt", "stadt", row.id, {"name": row.name})
     db.commit()
     return locations(db, user)
@@ -591,10 +606,12 @@ def update_city(
     _taken(
         db,
         select(InventoryCity).where(
-            func.lower(InventoryCity.name) == body.name.casefold(), InventoryCity.id != row.id
+            func.lower(InventoryCity.name) == body.name.lower(), InventoryCity.id != row.id
         ),
     )
     before, row.name = row.name, body.name
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(
         db,
         request,
@@ -632,12 +649,13 @@ def create_site(request: Request, body: SiteIn, user: Keeper, db: DbDep) -> Loca
         db,
         select(InventorySite).where(
             InventorySite.city_id == body.city_id,
-            func.lower(InventorySite.name) == body.name.casefold(),
+            func.lower(InventorySite.name) == body.name.lower(),
         ),
     )
     row = InventorySite(city_id=body.city_id, name=body.name)
     db.add(row)
-    db.flush()
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(db, request, user, "standort_angelegt", "standort", row.id, {"name": row.name})
     db.commit()
     return locations(db, user)
@@ -654,11 +672,13 @@ def update_site(
         db,
         select(InventorySite).where(
             InventorySite.city_id == row.city_id,
-            func.lower(InventorySite.name) == body.name.casefold(),
+            func.lower(InventorySite.name) == body.name.lower(),
             InventorySite.id != row.id,
         ),
     )
     before, row.name = row.name, body.name
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(
         db,
         request,
@@ -702,12 +722,13 @@ def create_section(request: Request, body: SectionIn, user: Keeper, db: DbDep) -
         db,
         select(InventorySection).where(
             InventorySection.site_id == body.site_id,
-            func.lower(InventorySection.name) == body.name.casefold(),
+            func.lower(InventorySection.name) == body.name.lower(),
         ),
     )
     row = InventorySection(site_id=body.site_id, name=body.name)
     db.add(row)
-    db.flush()
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(db, request, user, "abschnitt_angelegt", "abschnitt", row.id, {"name": row.name})
     db.commit()
     return locations(db, user)
@@ -724,11 +745,13 @@ def update_section(
         db,
         select(InventorySection).where(
             InventorySection.site_id == row.site_id,
-            func.lower(InventorySection.name) == body.name.casefold(),
+            func.lower(InventorySection.name) == body.name.lower(),
             InventorySection.id != row.id,
         ),
     )
     before, row.name = row.name, body.name
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(
         db,
         request,
@@ -766,12 +789,13 @@ def create_floor(request: Request, body: FloorIn, user: Keeper, db: DbDep) -> Fl
         db,
         select(InventoryFloor).where(
             InventoryFloor.section_id == body.section_id,
-            func.lower(InventoryFloor.name) == body.name.casefold(),
+            func.lower(InventoryFloor.name) == body.name.lower(),
         ),
     )
     row = InventoryFloor(section_id=body.section_id, name=body.name, position=body.position)
     db.add(row)
-    db.flush()
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(db, request, user, "etage_angelegt", "etage", row.id, {"name": row.name})
     db.commit()
     return floor_out(db, user, row)
@@ -790,13 +814,15 @@ def update_floor(
         db,
         select(InventoryFloor).where(
             InventoryFloor.section_id == row.section_id,
-            func.lower(InventoryFloor.name) == body.name.casefold(),
+            func.lower(InventoryFloor.name) == body.name.lower(),
             InventoryFloor.id != row.id,
         ),
     )
     before = {"name": row.name, "reihenfolge": row.position}
     row.name = body.name
     row.position = body.position
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(
         db,
         request,
@@ -933,22 +959,12 @@ ROOM_TAKEN = "Diesen Raum gibt es auf dieser Etage schon."
 
 def _room_name_free(db: Session, floor_id: int, name: str, own_id: int | None) -> None:
     query = select(InventoryRoom).where(
-        InventoryRoom.floor_id == floor_id, func.lower(InventoryRoom.name) == name.casefold()
+        InventoryRoom.floor_id == floor_id, func.lower(InventoryRoom.name) == name.lower()
     )
     if own_id is not None:
         query = query.where(InventoryRoom.id != own_id)
     if db.scalars(query.limit(1)).first() is not None:
         raise _conflict(ROOM_TAKEN)
-
-
-@contextmanager
-def _room_name_guard(db: Session, detail: str) -> Iterator[None]:
-    """Gleichzeitig vergebener Raumname: 409 statt Fehler aus der Datenbank."""
-    try:
-        yield
-    except IntegrityError as exc:
-        db.rollback()
-        raise _conflict(detail) from exc
 
 
 def _access_points_on(db: Session, floor_id: int) -> int:
@@ -985,7 +1001,7 @@ def create_room(
         **_rect(body),
     )
     db.add(row)
-    with _room_name_guard(db, ROOM_TAKEN):
+    with _name_guard(db, ROOM_TAKEN):
         db.flush()
     _audit(
         db,
@@ -1036,7 +1052,7 @@ def split_rooms(request: Request, floor_id: ObjectId, user: Keeper, db: DbDep) -
         if pair := split.parts.get(room.id):
             changes.append({"raum": room.id, "vorher": room.name, "nachher": pair[0]})
             room.name, room.description = pair
-    with _room_name_guard(db, "Die Räume wurden gerade geändert. Bitte versuch es noch einmal."):
+    with _name_guard(db, "Die Räume wurden gerade geändert. Bitte versuch es noch einmal."):
         db.flush()
     _audit(
         db,
@@ -1113,7 +1129,7 @@ def update_room(
             ) from exc
         row.corners = [list(corner) for corner in moved]
     _keep_spots(db, row.id, old, new)
-    with _room_name_guard(db, ROOM_TAKEN):
+    with _name_guard(db, ROOM_TAKEN):
         db.flush()
     _audit(
         db,

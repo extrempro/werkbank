@@ -24,7 +24,7 @@ EDITOR = "Bestand.Editor"
 ROLES = ("Standorte.Admin", "Standorte.Reader")
 # Stufen: IT-Bestand „Bearbeiten“, Standorte „Verwalten“
 EDIT = MANAGE = 2
-REASON = "Übernommen aus IT-Bestand: Bearbeiten"
+REASON = "Vom IT-Bestand übernommen"
 
 
 def _with_roles(roles: list[Any] | None) -> list[Any]:
@@ -62,7 +62,7 @@ def upgrade() -> None:
         overrides = user.permission_overrides
         # Ohne gespeicherte Abweichungen (NULL) ergeben sie sich aus den Rollen
         if overrides is not None and level != (MANAGE if user.id in from_profile else 0):
-            overrides = {**overrides, AREA: {"level": level, "reason": REASON if level else ""}}
+            overrides = {**overrides, AREA: {"level": level, "reason": REASON}}
         bind.execute(
             sa.text(
                 "UPDATE users SET permissions = CAST(:permissions AS jsonb), "

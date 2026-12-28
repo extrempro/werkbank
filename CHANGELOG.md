@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.387.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Eigenes Recht „Standorte“:** „Lesen“ (`Standorte.Reader`) zeigt alle Etagen mit Grundriss wie bisher mit „Racks & Kabel“, „Verwalten“ (`Standorte.Admin`) erlaubt, Städte, Standorte, Abschnitte, Etagen, Grundrisse und Räume samt Art zu pflegen, immer an allen Standorten. Ohne „IT-Bestand“ antwortet der Server ohne Arbeitsplätze, Personen und Geräte, auch nach dem Speichern.
+
+### Geändert
+
+- **Standorte ändern** darf nur noch, wer „Standorte: Verwalten“ hat; „IT-Bestand: Bearbeiten“ allein liest. Beim Update (Migration 0191) bekommen genau die Profile und Personen mit „IT-Bestand: Bearbeiten“ diese Stufe dazu. Die übrigen Profile zeigen den neuen Bereich als Aufgabe.
+- Räume in der globalen Suche stehen immer unter „IT-Bestand“.
+
+### Behoben
+
+- Doppelte Namen von Städten, Standorten, Abschnitten und Etagen führten in seltenen Fällen (gleichzeitig angelegt, „ß“ im Namen) zu einem Serverfehler, ebenso zu große Nummern in Anfragen.
+
 ## [0.383.0] – 2026-12-28
 
 ### Hinzugefügt

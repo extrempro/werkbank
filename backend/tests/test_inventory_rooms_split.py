@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from tests.inventory_rooms import room_for_tests
@@ -13,7 +13,7 @@ from tests.test_m365_api import client_for
 from werkbank.config import Settings
 from werkbank.core.models import AuditLog
 from werkbank.main import create_app
-from werkbank.modules.inventory.models import InventoryFloor, InventoryRoom
+from werkbank.modules.inventory.models import InventoryCity, InventoryFloor, InventoryRoom
 from werkbank.modules.inventory.rooms_split import split_name
 
 BASE = "/api/inventory"
@@ -165,3 +165,23 @@ def test_same_room_name_at_the_same_time(db_session: Session) -> None:
         db.flush()
         db.delete(floor)
         db.commit()
+
+
+@pytest.mark.db
+def test_same_name_at_the_same_time(migrated_db: None, db_session: Session) -> None:
+    """Gleichzeitig dieselbe Stadt: eine entsteht, die übrigen bekommen 409 statt eines Fehlers."""
+    editors = [client_for(EDITOR, f"gleicher-name-{index}") for index in range(4)]
+    try:
+        for attempt in range(5):
+            body = {"name": f"Gleichort {attempt}"}
+            with ThreadPoolExecutor(4) as pool:
+                codes = pool.map(
+                    lambda client, body=body: (
+                        client.post(f"{BASE}/cities", json=body, headers=HEADERS).status_code
+                    ),
+                    editors,
+                )
+                assert sorted(codes) == [201, 409, 409, 409]
+    finally:
+        db_session.execute(delete(InventoryCity).where(InventoryCity.name.like("Gleichort %")))
+        db_session.commit()

@@ -440,6 +440,18 @@ def test_locations_rooms_and_plan(db: Session) -> None:
         == 409
     )
 
+    # Auch wo Datenbank und Python Groß und Klein verschieden sehen; zu große Nummern sind ungültig
+    for code in (201, 409):
+        street = editor.post(f"{BASE}/cities", json={"name": "Straßenort"}, headers=HEADERS)
+        assert street.status_code == code
+    for level, key in (("sites", "city_id"), ("sections", "site_id"), ("floors", "section_id")):
+        huge = {"name": "X", key: 2**31}
+        assert editor.post(f"{BASE}/{level}", json=huge, headers=HEADERS).status_code == 422
+    [made] = [
+        c for c in editor.get(f"{BASE}/locations").json()["cities"] if c["name"] == "Straßenort"
+    ]
+    assert editor.delete(f"{BASE}/cities/{made['id']}", headers=HEADERS).status_code == 200
+
     url = f"{BASE}/floors/{floor_id}"
     room = {"name": "1.12 Büro", "x": 10, "y": 12, "w": 20, "h": 15}
     floor = editor.post(f"{url}/rooms", json=room, headers=HEADERS).json()
