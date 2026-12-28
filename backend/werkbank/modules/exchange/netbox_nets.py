@@ -12,6 +12,7 @@ import ipaddress
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -52,6 +53,9 @@ from werkbank.modules.racks.models import RackDevice
 Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 Net = ipaddress.IPv4Network | ipaddress.IPv6Network
 SMALLER = "Wähl einzelne Netze oder einen Tenant."
+# Was sich einzeln holen lässt
+Part = Literal["netze", "vlans", "ip_adressen"]
+ALL_PARTS: frozenset[Part] = frozenset(("netze", "vlans", "ip_adressen"))
 # So viele neue Einträge schafft die Vorschau in ihrer Zeit; der Rest kommt beim nächsten Holen
 NEW_MAX = 3000
 # Ab so vielen Netzen ist es schneller, alle Adressen zu lesen statt Netz für Netz
@@ -279,8 +283,15 @@ class NetSelection:
     """Gewählte oder alle Netze mit ihren Adressen, nach Tenant gefiltert"""
 
     def __init__(
-        self, client: Client, ids: list[int], known: Known, here: Here, tenants: Tenants
+        self,
+        client: Client,
+        ids: list[int],
+        known: Known,
+        here: Here,
+        tenants: Tenants,
+        parts: frozenset[Part] = ALL_PARTS,
     ) -> None:
+        self.with_nets = "netze" in parts
         self.client = client
         self.ids = ids
         self.known = known
@@ -297,13 +308,17 @@ class NetSelection:
             if number in ids or tenants.fits(id_of(self._row(number).get("tenant")))
         }
         self.left_nets = inner - self.nets
-        rows, total = self._read()
+        rows, total = self._read() if "ip_adressen" in parts else ([], 0)
         self.devices = self._read_devices(rows)
         self.addresses = [row for row in rows if tenants.fits(self._tenant(row))]
         self.left = total - len(self.addresses)
         self._add_nets()
         kept = self._drop_twins()
-        self.parents = self._choose_parents(scope & self.prefixes.parents, kept)
+        self.parents = set[int]()
+        if self.with_nets:
+            self.parents = self._choose_parents(scope & self.prefixes.parents, kept)
+        else:
+            self._only_addresses()
 
     def _row(self, number: int) -> Item:
         return self.prefixes.rows[number][0]
@@ -388,7 +403,7 @@ class NetSelection:
             and not self.here.nets.of(at)
         }
         self.nets |= more
-        if more:
+        if more and self.with_nets:
             self.notes.append(
                 f"{len(more)} {'Netz' if len(more) == 1 else 'Netze'} mit anderem oder ohne Tenant "
                 f"{'kommt' if len(more) == 1 else 'kommen'} mit, weil gewählte Adressen darin "
@@ -396,11 +411,42 @@ class NetSelection:
                 f"{some_names(text_of(self._row(number).get('prefix')) for number in more)}."
             )
         for count, one, many in (
-            (len(self.left_nets - more), "Netz passt", "Netze passen"),
+            (len(self.left_nets - more) if self.with_nets else 0, "Netz passt", "Netze passen"),
             (self.left, "Adresse passt", "Adressen passen"),
         ):
             stay = "bleibt weg." if count == 1 else "bleiben weg."
             self.notes += _left(count, one, many, f"nicht zum gewählten Tenant und {stay}")
+
+    def _only_addresses(self) -> None:
+        """Ohne die Netze: Adressen, deren Netz hier fehlt, bleiben weg. Ein Hinweis für alle,
+        sonst stünde an jeder derselbe Fehler."""
+        self.nets = set()
+        alone = [
+            row for row in self.addresses if (at := _address(row)) and not self.here.nets.of(at)
+        ]
+        if not alone:
+            return
+        gone = {row["id"] for row in alone}
+        self.addresses = [row for row in self.addresses if row["id"] not in gone]
+        # Direkt in einem übergeordneten Netz hilft auch dessen Holen nicht
+        if note := homeless_note(self.prefixes, alone):
+            self.notes.append(note)
+        found = [(row, self.prefixes.of(row)) for row in alone]
+        if count := sum(net is None for _, net in found):
+            self.notes.append(
+                f"{count} {'IP-Adresse bleibt' if count == 1 else 'IP-Adressen bleiben'} weg, "
+                f"weil sie auch in NetBox in keinem Netz "
+                f"{'liegt' if count == 1 else 'liegen'}."
+            )
+        nets = [net for _, net in found if net and net["id"] not in self.prefixes.parents]
+        if nets:
+            one = len(nets) == 1
+            names = some_names(net_name(net) for net in {net["id"]: net for net in nets}.values())
+            self.notes.append(
+                f"{len(nets)} {'IP-Adresse bleibt' if one else 'IP-Adressen bleiben'} weg, weil "
+                f"{'ihr' if one else 'ihnen'} in der Werkbank das Netz fehlt: {names}. Hol Netze "
+                "und IP-Adressen zusammen."
+            )
 
     def _choose_parents(self, scope: set[int], kept: NetIndex[bool]) -> set[int]:
         """Übergeordnete Netze der Auswahl. Passt nur der Tenant nicht, kommen sie mit, wenn ein
@@ -454,10 +500,12 @@ class NetSelection:
         ]
         left = len(self.addresses) - len(addresses)
         self.addresses = addresses
+        if not left and not self.with_nets:
+            return kept
+        inside = f"mit {left} {'Adresse' if left == 1 else 'Adressen'} " if left else ""
         self.notes.append(
-            f"{len(twins)} {'Netz bleibt' if len(twins) == 1 else 'Netze bleiben'} mit "
-            f"{left} {'Adresse' if left == 1 else 'Adressen'} weg, weil es sich mit einem Netz "
-            "einer anderen VRF überschneidet: "
+            f"{len(twins)} {'Netz bleibt' if len(twins) == 1 else 'Netze bleiben'} "
+            f"{inside}weg, weil es sich mit einem Netz einer anderen VRF überschneidet: "
             f"{some_names(net_name(self._row(number)) for number in twins)}."
         )
         return kept
@@ -573,12 +621,18 @@ def fetch_nets(
     *,
     only_new: bool = False,
     tenants: Tenants = EVERYONE,
+    parts: frozenset[Part] = ALL_PARTS,
 ) -> Fetched:
-    """Holt die gewählten Netze mit allem darin, ohne Auswahl alle"""
-    kinds = ("prefixes", "addresses", "devices")
+    """Holt die gewählten Netze mit allem darin, ohne Auswahl alle. `parts`: nur diese Listen"""
+    client = Client(get, config, SMALLER)
+    if parts == {"vlans"}:
+        return _fetch_only_vlans(client, here, only_new, tenants)
+    kinds = ["prefixes"]
+    if "ip_adressen" in parts:
+        kinds += ["addresses", "devices"]
     if missing := missing_rights(get, config, kinds):
         raise NetboxError(denied(missing))
-    found = NetSelection(Client(get, config, SMALLER), ids, known, here, tenants)
+    found = NetSelection(client, ids, known, here, tenants, parts)
     if only_new:
         found.drop_known()
     found.limit()
@@ -591,18 +645,31 @@ def fetch_nets(
         [row for row in found.addresses if (at := _address(row)) and not here.nets.of(at)],
     ):
         found.notes.append(note)
-    vlans, notes = fetch_vlans(
-        found.client,
-        missing_rights(get, config, ("vlans", "vlan_groups")),
-        nets,
-        tenants,
-        here.vlans if only_new else None,
-        everything=not ids,
-    )
-    found.notes += notes
+    vlans: Table = []
+    if nets or "vlans" in parts:
+        # VLANs nicht gewählt: Mit ihrem Netz kommen nur die, die hier noch fehlen
+        vlans, notes = fetch_vlans(
+            client,
+            missing_rights(get, config, ("vlans", "vlan_groups")),
+            nets,
+            tenants,
+            here.vlans if only_new or "vlans" not in parts else None,
+            everything=not ids and "vlans" in parts,
+        )
+        found.notes += notes
     tables = {
         LISTS["vlans"][1]: vlans,
         LISTS["prefixes"][1]: net_table(nets, parents),
         LISTS["addresses"][1]: found.address_table(),
     }
     return pack(tables, found.notes, SMALLER)
+
+
+def _fetch_only_vlans(client: Client, here: Here, only_new: bool, tenants: Tenants) -> Fetched:
+    missing = missing_rights(client.get, client.config, ("vlans", "vlan_groups"))
+    if LISTS["vlans"][1] in missing:
+        raise NetboxError(denied([LISTS["vlans"][1]]))
+    vlans, notes = fetch_vlans(
+        client, missing, [], tenants, here.vlans if only_new else None, everything=True
+    )
+    return pack({LISTS["vlans"][1]: vlans}, notes, SMALLER)

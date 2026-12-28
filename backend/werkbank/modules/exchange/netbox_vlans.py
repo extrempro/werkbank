@@ -47,7 +47,7 @@ def fetch_vlans(
     """VLANs der gewählten Netze, mit `everything` alle des Tenants. `here`: Was es schon gibt und
     darum wegbleibt, Nummer → Standorte."""
     if LISTS["vlans"][1] in missing:
-        note = "VLANs kommen nur mit Nummer und Namen vom Netz."
+        note = "VLANs kommen nur mit Nummer und Namen vom Netz." if nets else "VLANs fehlen."
         return [], [f"{note} {denied([LISTS['vlans'][1]])}"] if everything or nets else []
     used = ids_of(nets, "vlan")
     rows = client.all("vlans") if everything else client.by("vlans", "id", used)

@@ -23,7 +23,7 @@ export interface ExchangeTable {
   can_import: boolean;
 }
 
-interface Ref {
+export interface Ref {
   id: number;
   name: string;
 }
@@ -141,6 +141,9 @@ export const applyImport = (
 /** Was aus NetBox kommen soll */
 export type NetboxChoice = "geraete" | "racks" | "standorte" | "alles" | "netze" | "alle_netze";
 
+/** Listen, die sich bei den Netzen einzeln holen lassen */
+export type NetboxPart = "netze" | "vlans" | "ip_adressen";
+
 /** Nur, was zu diesen Tenants gehört; `none`: auch, was keinen hat. Beides leer: alles */
 export interface NetboxTenants {
   ids: number[];
@@ -191,6 +194,7 @@ export const fetchFromNetbox = (
     onlyNew = false,
     wholeStacks = false,
     tenants = { ids: [], none: false } as NetboxTenants,
+    parts = undefined as NetboxPart[] | undefined,
   } = {},
 ) =>
   postJson<NetboxFetched>(
@@ -202,6 +206,7 @@ export const fetchFromNetbox = (
       whole_stacks: wholeStacks,
       tenants: tenants.ids,
       no_tenant: tenants.none,
+      parts,
     },
     { quiet: true },
   );

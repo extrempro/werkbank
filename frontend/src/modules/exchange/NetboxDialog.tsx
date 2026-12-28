@@ -1,15 +1,18 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { ComboField } from "../../components/ComboField";
-import { ChoiceCards } from "../../components/Field";
+import { CheckChips, ChoiceCards } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { IconButton } from "../../components/IconButton";
+import { ListChoice } from "../../components/ListChoice";
 import {
   fetchFromNetbox,
   searchNetbox,
   type NetboxChoice,
   type NetboxFetched,
   type NetboxItem,
+  type NetboxPart,
+  type Ref,
 } from "./api";
 
 const RACK_CHOICES: readonly { value: NetboxChoice; label: string; hint: string }[] = [
@@ -19,13 +22,38 @@ const RACK_CHOICES: readonly { value: NetboxChoice; label: string; hint: string 
   { value: "alles", label: "Alle Racks und Geräte", hint: "Alles aus allen Standorten." },
 ];
 const NET_CHOICES: typeof RACK_CHOICES = [
-  { value: "netze", label: "Einzelne Netze", hint: "Mit ihrem VLAN und allen IP-Adressen darin." },
+  {
+    value: "netze",
+    label: "Einzelne Netze",
+    hint: "Mit ihrem VLAN, auf Wunsch mit den IP-Adressen darin.",
+  },
   {
     value: "alle_netze",
-    label: "Alle Netze und IP-Adressen",
-    hint: "Auch VLANs ohne Netz und Adressen, die zu keinem Gerät gehören.",
+    label: "Alle Netze, VLANs und IP-Adressen",
+    hint: "Zusammen oder nur, was du davon brauchst.",
   },
 ];
+const PARTS: readonly { value: NetboxPart; label: string }[] = [
+  { value: "netze", label: "Netze (Präfixe)" },
+  { value: "vlans", label: "VLANs" },
+  { value: "ip_adressen", label: "IP-Adressen" },
+];
+/** Was mit der Wahl kommt, das man nicht erwartet */
+function partsHint(parts: readonly NetboxPart[]): string {
+  const nets = parts.includes("netze");
+  return [
+    nets &&
+      (parts.includes("vlans")
+        ? "Übergeordnete Netze sind dabei."
+        : "Übergeordnete Netze sind dabei, dazu VLANs der Netze, die hier noch fehlen."),
+    parts.includes("vlans") && "VLANs kommen auch ohne Netz.",
+    parts.includes("ip_adressen") &&
+      !nets &&
+      "IP-Adressen kommen nur, wenn ihr Netz schon in der Werkbank steht.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 const WORDS = {
   geraete: { label: "Gerät hinzufügen", unit: "Geräte", list: "Gewählte Geräte" },
   racks: { label: "Rack hinzufügen", unit: "Racks", list: "Gewählte Racks" },
@@ -63,12 +91,23 @@ function openStacks(chosen: readonly NetboxItem[]): { names: string[]; missing: 
 }
 
 /** Warum nichts kam */
-function emptyText(choice: NetboxChoice, skip: boolean, filtered: boolean): string {
+function emptyText(
+  choice: NetboxChoice,
+  parts: readonly NetboxPart[],
+  skip: boolean,
+  filtered: boolean,
+): string {
   if (skip) {
     return "Hier gibt es in NetBox nichts Neues.";
   }
+  const names = { netze: "Netze", vlans: "VLANs", ip_adressen: "IP-Adressen" };
   const things =
-    choice === "netze" || choice === "alle_netze" ? "Netze und IP-Adressen" : "Racks und Geräte";
+    choice === "netze" || choice === "alle_netze"
+      ? parts
+          .map((part) => names[part])
+          .join(", ")
+          .replace(/, ([^,]*)$/, " und $1")
+      : "Racks und Geräte";
   return filtered
     ? `Zu diesen Tenants gibt es in NetBox keine ${things}.`
     : `Hier gibt es in NetBox keine ${things}.`;
@@ -167,13 +206,19 @@ function TenantFilter({
 export function NetboxDialog({
   racks,
   nets,
+  areas,
+  area: startArea,
   onFetched,
   onClose,
 }: {
   /** Was die Person pflegt: Racks und Geräte bzw. Netze und IP-Adressen */
   racks: boolean;
   nets: boolean;
-  onFetched: (fetched: NetboxFetched) => void;
+  /** Bereiche für neue Einträge; leer: Es gibt keine */
+  areas: readonly Ref[];
+  /** schon gewählter Bereich, sonst leer */
+  area: string;
+  onFetched: (fetched: NetboxFetched, area: string) => void;
   onClose: () => void;
 }) {
   const [choice, setChoice] = useState<NetboxChoice>(racks ? "geraete" : "netze");
@@ -182,6 +227,10 @@ export function NetboxDialog({
   const [noTenant, setNoTenant] = useState(false);
   const [onlyNew, setOnlyNew] = useState(false);
   const [wholeStacks, setWholeStacks] = useState(true);
+  const [area, setArea] = useState(startArea);
+  // Das Holen dauert: Es zählt, was am Ende gewählt ist
+  const lastArea = useRef(startArea);
+  const [parts, setParts] = useState<NetboxPart[]>(PARTS.map((part) => part.value));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
@@ -189,10 +238,21 @@ export function NetboxDialog({
   const words = choice === "alles" || choice === "alle_netze" ? null : WORDS[choice];
   const tenants = { ids: picked.map((item) => Number(item.id)), none: noTenant };
 
+  // IP-Adressen gehören zum Bereich ihres Netzes
+  const needsArea =
+    areas.length > 0 && (choice !== "alle_netze" || parts.some((part) => part !== "ip_adressen"));
+  const noArea = needsArea && area === "";
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (words && chosen.length === 0) {
+    // Auch unten im Fenster: Das Feld selbst kann am Handy außer Sicht sein
+    const gaps = [
+      words && chosen.length === 0 && "mindestens einen Eintrag aus NetBox",
+      choice === "alle_netze" && parts.length === 0 && "Netze, VLANs oder IP-Adressen",
+      noArea && "den Bereich für neue Einträge",
+    ].filter(Boolean);
+    if (gaps.length > 0) {
       setMissing(true);
+      setFailure(`Wähl noch ${gaps.join(" und ")}.`);
       return;
     }
     setBusy(true);
@@ -203,14 +263,25 @@ export function NetboxDialog({
       onlyNew: skip,
       wholeStacks: wholeStacks && stacks.missing > 0,
       tenants,
+      parts: choice === "netze" || choice === "alle_netze" ? parts : undefined,
     })
       .then((fetched) => {
         if (fetched.files.length > 0) {
-          onFetched(fetched);
+          onFetched(fetched, lastArea.current);
           return;
         }
         setFailure(
-          [emptyText(choice, skip, noTenant || picked.length > 0), ...fetched.notes].join(" "),
+          (choice === "netze" || choice === "alle_netze") && fetched.notes.length > 0
+            ? [`Es kam nichts ${skip ? "Neues " : ""}mit.`, ...fetched.notes].join(" ")
+            : [
+                emptyText(
+                  choice,
+                  choice === "netze" ? ["netze"] : parts,
+                  skip,
+                  noTenant || picked.length > 0,
+                ),
+                ...fetched.notes,
+              ].join(" "),
         );
         setBusy(false);
       })
@@ -243,11 +314,13 @@ export function NetboxDialog({
     >
       <ChoiceCards
         legend="Was soll kommen?"
+        disabled={busy}
         value={choice}
         options={[...(racks ? RACK_CHOICES : []), ...(nets ? NET_CHOICES : [])]}
         onChange={(value) => {
           setChoice(value);
           setChosen([]);
+          setParts(PARTS.map((part) => part.value));
           setMissing(false);
           setFailure(null);
         }}
@@ -263,7 +336,6 @@ export function NetboxDialog({
               onChange={(item) => {
                 if (item) {
                   setChosen((current) => [...current, item]);
-                  setMissing(false);
                 }
               }}
               search={(query) => searchNetbox(choice, query, tenants)}
@@ -272,7 +344,9 @@ export function NetboxDialog({
               placeholder="Name …"
               required
               hint={`Höchstens ${MAX} auf einmal.`}
-              error={missing ? "Wähl mindestens einen Eintrag aus NetBox." : null}
+              error={
+                missing && chosen.length === 0 ? "Wähl mindestens einen Eintrag aus NetBox." : null
+              }
               nothingFound={() => "In NetBox nichts gefunden."}
             />
           )}
@@ -303,6 +377,54 @@ export function NetboxDialog({
             </div>
           )}
         </div>
+      )}
+      {choice === "alle_netze" && (
+        <CheckChips<NetboxPart>
+          legend="Was davon?"
+          disabled={busy}
+          value={parts}
+          options={PARTS}
+          onChange={(next) => {
+            setParts(next);
+            setFailure(null);
+          }}
+          hint={partsHint(parts)}
+        />
+      )}
+      {choice === "netze" && (
+        <label className="check-label field-wide">
+          <input
+            type="checkbox"
+            className="check"
+            checked={parts.includes("ip_adressen")}
+            disabled={busy}
+            onChange={(event) =>
+              setParts(
+                event.target.checked ? ["netze", "vlans", "ip_adressen"] : ["netze", "vlans"],
+              )
+            }
+          />
+          IP-Adressen darin mitholen
+        </label>
+      )}
+      {needsArea && (
+        <ListChoice
+          label="Bereich für neue Einträge"
+          id="netbox-bereich"
+          required
+          error={
+            missing && noArea ? "Wähl den Bereich, zu dem neue Einträge gehören sollen." : null
+          }
+          hint="NetBox kennt eure Bereiche nicht. Was schon in der Werkbank steht, behält seinen."
+          options={areas.map((entry) => ({ id: entry.id, label: entry.name }))}
+          value={area}
+          onChange={(value) => {
+            lastArea.current = value;
+            setArea(value);
+            setFailure(null);
+          }}
+          unit="Bereiche"
+        />
       )}
       <TenantFilter
         hint={TENANT_HINTS[choice]}

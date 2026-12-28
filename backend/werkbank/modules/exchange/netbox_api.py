@@ -21,7 +21,7 @@ from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.exchange.netbox_client import Fetched, Tenants
 from werkbank.modules.exchange.netbox_fetch import Choice, Wanted, fetch, search
-from werkbank.modules.exchange.netbox_nets import Here, fetch_nets, load_here
+from werkbank.modules.exchange.netbox_nets import ALL_PARTS, Here, Part, fetch_nets, load_here
 from werkbank.modules.exchange.numbers import Known, load_known
 from werkbank.modules.monitoring.admin import GetterDep, netbox_config
 from werkbank.modules.monitoring.netbox import NetboxConfig, NetboxError
@@ -157,11 +157,15 @@ class FetchIn(BaseModel):
     # Nur, was zu diesen Tenants gehört; `no_tenant`: auch, was keinen hat
     tenants: list[DbId] = Field(default_factory=list, max_length=IDS_MAX)
     no_tenant: bool = False
+    # Bei Netzen: nur diese Listen; ohne Angabe alle
+    parts: list[Part] = Field(default_factory=lambda: sorted(ALL_PARTS), min_length=1, max_length=3)
 
     @model_validator(mode="after")
     def _chosen(self) -> Self:
         if (self.art in EVERYTHING) == bool(self.ids):
             raise ValueError("Wähl aus, was aus NetBox kommen soll.")
+        if self.art == "netze" and "netze" not in self.parts:
+            raise ValueError("Einzelne Netze kommen immer mit dem Netz selbst.")
         return self
 
 
@@ -210,11 +214,20 @@ def load(
     if tenants:
         details["tenants"] = len(body.tenants)
         details["ohne_tenant"] = body.no_tenant
+    if body.art in ("netze", "alle_netze"):
+        details["teile"] = sorted(set(body.parts))
     ids = sorted(set(body.ids))
     try:
         if body.art in ("netze", "alle_netze"):
             result = fetch_nets(
-                get, config, ids, known, here or Here(), only_new=body.only_new, tenants=tenants
+                get,
+                config,
+                ids,
+                known,
+                here or Here(),
+                only_new=body.only_new,
+                tenants=tenants,
+                parts=frozenset(body.parts),
             )
         else:
             result = fetch(

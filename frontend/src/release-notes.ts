@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.393.0",
+    date: "2026-12-28",
+    summary: "Netze, VLANs und IP-Adressen holst du jetzt auch einzeln aus NetBox.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "„Aus NetBox holen“: Bei „Alle Netze, VLANs und IP-Adressen“ wählst du, was davon du brauchst. Bei einzelnen Netzen kannst du die IP-Adressen weglassen.",
+          "Den Bereich für neue Einträge wählst du einmal vor dem Holen. Pflegst du nur einen, ist er schon gewählt.",
+          "Lädst du Dateien hoch und der Bereich fehlt, steht dort ein einziger Hinweis statt eines Fehlers in jeder Zeile.",
+        ],
+        images: [
+          {
+            file: "0.393.0-aus-netbox-holen-vorher.webp",
+            alt: "Fenster „Aus NetBox holen“ mit „Alle Netze und IP-Adressen“, ohne weitere Auswahl",
+            label: "Vorher",
+          },
+          {
+            file: "0.393.0-aus-netbox-holen-nachher.webp",
+            alt: "Dasselbe Fenster mit den Kästchen Netze (Präfixe), VLANs und IP-Adressen und der Auswahl „Bereich für neue Einträge“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.392.0",
     date: "2026-12-28",
     summary: "An Switches siehst du jetzt, welches VLAN an welchem Anschluss liegt.",
