@@ -46,7 +46,7 @@ Nicht jedes Modul hat alle Dateien. In größeren Modulen heißen Schnittstellen
 | `responsibilities` | Zuständigkeiten: wer für Software, Laufwerke und Teams in welcher Rolle zuständig ist. | `models.py`, `service.py`, `api.py` | `budget`, `inventory`, `m365_config`, `projects`, `software`, `tickets` |
 | `software` | Software im IT-Bestand: Pakete, Kontingente, Nutzerlisten und Abgleich mit Entra. | `models.py`, `api.py`, `counting.py`, `reconcile.py` | `budget`, `doku`, `inventory`, `licensing`, `projects`, `responsibilities`, `tenant`, `tickets` |
 | `tenant` | Lizenzen, Benutzerzahlen, Nutzung und Dienststatus des Tenants. | `inventory.py`, `usage.py`, `health.py` | `m365_config` |
-| `tickets` | Ticketsystem mit Postfach je Bereich, Fristen und Mails an Melder. | `access.py`, `service.py`, `inbound.py`, `outbound.py`, `sla.py` | `inventory`, `m365_config`, `responsibilities`, `software` |
+| `tickets` | Ticketsystem mit Postfach je Bereich, Fristen und Mails an Melder. | `access.py`, `service.py`, `inbound.py`, `mailparse.py`, `mailread.py`, `outbound.py`, `sla.py` | `inventory`, `m365_config`, `responsibilities`, `software` |
 | `tools` | IT-Tools: Abfragen ins Internet und gespeicherte Listen; gerechnet wird sonst im Browser. | `net.py`, `api.py` | `inventory` |
 
 Einige Module greifen gegenseitig aufeinander zu, zum Beispiel `inventory` und `licensing` (gemeinsamer Stellenplan) oder `network` und `monitoring` (DNS-Abgleich). Solche Zugriffe stehen teils erst innerhalb einer Funktion, damit sich die Module beim Laden nicht gegenseitig blockieren.

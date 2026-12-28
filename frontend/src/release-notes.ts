@@ -40,6 +40,23 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.396.2",
+    date: "2026-12-28",
+    summary:
+      "Der Mail-Eingang der Tickets ist zuverlässiger und prüft Antworten von außen genauer.",
+    sections: [
+      {
+        area: "Tickets",
+        entries: [
+          "Geändert: Mails von außen landen nur in einem vorhandenen Ticket, wenn der Absender dazugehört, zum Beispiel als Melder oder weil du das Ticket an ihn weitergeleitet hast. Sonst gelten sie als neue Mail.",
+          "Geändert: Neue Adressen von außen, die in einer Antwort in Kopie stehen, werden nicht mehr von selbst Beteiligte. Der Verlauf nennt sie, und du trägst sie bei Bedarf unter „Cc“ ein.",
+          "Geändert: Die Sperrliste eines Bereichs gilt auch für Mails, die über das Postfach eines anderen Bereichs kommen.",
+          "Behoben: Eine nicht lesbare Mail hält die übrigen nicht mehr auf. Du findest sie unter „Letzte Eingänge“ als Fehler.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.396.1",
     date: "2026-12-28",
     summary: "Das Handbuch nennt wieder alle Rechte mit ihren heutigen Stufen.",

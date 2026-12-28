@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.396.2] – 2026-12-28
+
+### Behoben
+
+- **Tickets, Mail-Eingang:** Lässt sich eine Mail nicht verarbeiten, laufen die übrigen Mails und Bereiche weiter; der Fehler steht unter „Letzte Eingänge“ bzw. am Bereich. Umfang und Aufwand je Mail sind begrenzt.
+- **Tickets, Antworten von außen:** Externe Absender kommen nur in ein vorhandenes Ticket, wenn sie dazugehören (Melder, Beteiligte, Empfänger einer Weiterleitung, Antwort auf eine Mail des Tickets). Neue externe Adressen in Kopie werden nicht mehr von selbst Beteiligte. Die Sperrliste gilt für alle Postfächer.
+
 ## [0.396.1] – 2026-12-28
 
 ### Behoben
