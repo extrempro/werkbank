@@ -5,6 +5,7 @@ from sqlalchemy import String, func, select
 from werkbank.core.roles import Role
 from werkbank.core.search import FETCH_PER_KIND, SearchContext, SearchHit
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
+from werkbank.modules.inventory.search import former_hint
 from werkbank.modules.licensing.accounts import READ_ROLES, without_position
 from werkbank.modules.licensing.models import LicPackage, LicPosition, LicQuota, LicQuotaMember
 
@@ -92,6 +93,7 @@ def _positions(ctx: SearchContext) -> list[SearchHit]:
         .where(
             ctx.where(
                 InventoryPosition.number,
+                InventoryPosition.former_numbers,
                 InventoryPosition.name,
                 InventoryPosition.person_name,
                 InventoryPosition.person_upn,
@@ -110,7 +112,11 @@ def _positions(ctx: SearchContext) -> list[SearchHit]:
             title=f"{position.number} · {position.name}",
             subtitle=" · ".join(
                 part
-                for part in (position.person_name or position.person_text or "frei", department)
+                for part in (
+                    position.person_name or position.person_text or "frei",
+                    department,
+                    former_hint(ctx, position.former_numbers),
+                )
                 if part
             ),
             link=f"/m365/lizenzverwaltung/stellen?auswahl={license_id}",

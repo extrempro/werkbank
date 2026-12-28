@@ -128,6 +128,7 @@ def lookup(
                     ),
                     (
                         row.number,
+                        row.former_numbers,
                         row.name,
                         row.person_name,
                         row.person_upn,
@@ -180,7 +181,7 @@ def lookup(
                 LookupItem(
                     id=row.id, label=label, detail=f"{holders} · {path}" if path else holders
                 ),
-                (row.number, room, description, path, holders),
+                (row.number, row.former_numbers, room, description, path, holders),
             )
 
         return _pick(words, (workplace_item(row) for row in workplaces), limit)

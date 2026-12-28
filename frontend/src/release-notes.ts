@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.400.0",
+    version: "0.401.0",
     date: "2026-12-28",
     summary:
       "Am Switch siehst du auf einen Blick, welches VLAN an welchem Anschluss liegt und wo der Switch anders eingestellt ist.",
@@ -56,19 +56,43 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.400.0-vlan-anschluesse-vorher.webp",
+            file: "0.401.0-vlan-anschluesse-vorher.webp",
             label: "Vorher",
             alt: "Anschlüsse eines Switches ohne Farben: Unter jeder Nummer steht klein die Nummer des VLANs, darüber eine Auswahl „VLAN hervorheben“.",
           },
           {
-            file: "0.400.0-vlan-anschluesse-nachher.webp",
+            file: "0.401.0-vlan-anschluesse-nachher.webp",
             label: "Nachher",
             alt: "Dieselben Anschlüsse mit einer Farbe je VLAN, die VLANs als Knöpfe darüber. Anschluss 3 hat einen dicken Rahmen und ein Warnzeichen.",
           },
           {
-            file: "0.400.0-vlan-abweichung.webp",
+            file: "0.401.0-vlan-abweichung.webp",
             alt: "Kasten „An 1 Anschluss ist der Switch anders eingestellt als eingetragen“ mit eingetragenem und gelesenem VLAN und dem Knopf „Klären“.",
             caption: "Steht ganz oben auf der Seite des Switches.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.398.0",
+    date: "2026-12-28",
+    summary: "Vorhandene Stellen und Arbeitsplätze lassen sich auf ein neues Präfix umstellen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: Änderst du in den Stammdaten unter „Nummernkreise“ das Präfix für Stellen oder Arbeitsplätze, fragt die Werkbank, ob es auch für die vorhandenen gelten soll. Vorausgewählt ist „Nur für neue“.",
+          "Neu: Die Vorschau zeigt alte und neue Nummern, die ganze Liste gibt es als Excel, zum Beispiel für neue Schilder. Nur das Präfix wechselt, die Zahl bleibt.",
+          "Neu: Hast du das Präfix schon früher geändert, holst du es mit „Vorhandene umstellen“ nach.",
+          "Neu: Die alte Nummer steht im Verlauf, und die Suche findet den Eintrag auch darüber.",
+        ],
+        images: [
+          {
+            file: "0.398.0-praefix-umstellen.webp",
+            alt: "Fenster „Präfix für Arbeitsplätze ändern“ mit der Auswahl „Nur für neue Arbeitsplätze“ oder „Auch für vorhandene“, darunter die Vorschau mit alten und neuen Nummern",
+            label: "Neu",
+            caption: "Vorhandene Arbeitsplätze mit umstellen",
           },
         ],
       },
