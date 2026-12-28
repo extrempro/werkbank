@@ -1529,7 +1529,8 @@ def test_takes_over_nets_and_addresses(live: Live) -> None:
     assert any("10.0.0.0/24;Netz 2;20;" in line and "Standort A" in line for line in nets)
     rows = _names_of(live)
     assert set(rows) == {"10.0.0.11", "10.0.0.12", "10.0.0.13", "10.0.0.14", "10.0.1.5"}
-    assert "frei.example.com" in rows["10.0.0.13"] and "aus NetBox" in rows["10.0.1.5"]
+    assert rows["10.0.0.13"].count("frei.example.com") == 1
+    assert rows["10.0.1.5"].count("aus NetBox") == 1
     # Eine virtuelle Maschine heißt wie ein Gerät und bleibt trotzdem nur eine Notiz
     assert "Virtuelle Maschine: sw-1" in ";".join(rows["10.0.0.14"])
     assert "sw-1" not in rows["10.0.0.14"]

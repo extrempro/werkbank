@@ -135,8 +135,8 @@ LISTS: dict[str, tuple[str, str, str]] = {
 TEMPLATES = tuple(kind for kind in LISTS if kind.endswith("_template"))
 # Fehlt dem Token nur hier das Recht, kommt der Rest trotzdem
 OPTIONAL = {"addresses", "prefixes", *TEMPLATES}
-# Zeichen, die in keiner Liste stehen dürfen: Steuerzeichen und halbe Zeichen (Surrogate)
-BROKEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]")
+# Steuerzeichen, die in keiner Liste stehen dürfen
+BROKEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 @dataclass
@@ -245,7 +245,9 @@ def is_id(value: object) -> bool:
 def text_of(value: object) -> str:
     if value is None or isinstance(value, (dict, list)):
         return ""
-    return BROKEN.sub("", str(value)[:CELL_MAX])
+    # Halbe Zeichen (Surrogate) lassen sich nicht speichern
+    text = str(value)[:CELL_MAX].encode("utf-8", "ignore").decode("utf-8")
+    return BROKEN.sub("", text)
 
 
 def name_of(value: object) -> str:
