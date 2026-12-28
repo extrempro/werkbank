@@ -1458,7 +1458,9 @@ WORKPLACE_SORTS: dict[str, Callable[[WorkplaceSummary], object]] = {
     "arbeitsplatz": lambda entry: entry.number,
     "typ": _workplace_type,
     "ort": lambda entry: entry.place,
-    "stellen": lambda entry: entry.positions[0].number if entry.positions else None,
+    "stellen": lambda entry: (
+        (entry.positions[0].person_name or entry.positions[0].name) if entry.positions else None
+    ),
     "ausstattung": _equipment_rank,
     "angelegt": lambda entry: entry.created_at,
 }

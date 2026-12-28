@@ -1483,8 +1483,12 @@ describe("Melder und IT-Bestand", () => {
       <RelatedTickets
         title="Tickets der Person"
         load={async () => ({
-          items: [{ number: 1042, subject: "Drucker", status: "new" }],
+          items: [
+            { number: 1042, subject: "Drucker", status: "new", person: "", person_oid: null },
+          ],
           hidden: 2,
+          open: 1,
+          total: 1,
         })}
       />,
     );

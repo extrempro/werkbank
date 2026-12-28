@@ -14,6 +14,8 @@ interface LookupPickerProps {
   placeholder?: string;
   /** nur Notebooks und PCs (Vorgang „Gleiches Gerät“) */
   computers?: boolean;
+  /** nur Geräte, die man jetzt jemandem geben kann */
+  free?: boolean;
   /** Pflichtfeld: Hinweis am Label */
   required?: boolean;
   /** Treffer, die nicht angeboten werden (z. B. schon gewählte Stellen) */
@@ -39,6 +41,7 @@ export function LookupPicker({
   onChange,
   placeholder,
   computers = false,
+  free = false,
   required = false,
   exclude = [],
   error = null,
@@ -47,8 +50,8 @@ export function LookupPicker({
 }: LookupPickerProps) {
   const find = useCallback(
     (query: string): Promise<LookupResult> =>
-      search ? search(query) : lookup(kind, query, { computers }),
-    [search, kind, computers],
+      search ? search(query) : lookup(kind, query, { computers, free }),
+    [search, kind, computers, free],
   );
   return (
     <ComboField<LookupItem>

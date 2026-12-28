@@ -1,5 +1,4 @@
 import { EmptyList } from "../../components/EmptyList";
-import { BackLink } from "../../components/BackLink";
 import { useEffect, useRef, useState } from "react";
 import { rowLink } from "../../components/rowLink";
 import {
@@ -11,9 +10,8 @@ import {
   type Problem,
 } from "../../components/Field";
 import { ListChoice } from "../../components/ListChoice";
-import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { errorText } from "../../api";
-import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { useConfirm } from "../../components/ConfirmDialog";
 import {
   BULK_CLEAR,
   bulkValueOf,
@@ -42,15 +40,19 @@ import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_WORKPLACES_PATH } from "../../navigation";
-import { navigate, setLeaveGuard } from "../../router";
-import { DeviceList, EventPanel } from "./parts";
+import { navigate, setLeaveGuard, useSearchParam } from "../../router";
+import { replaceParams } from "../monitoring/fortigate/params";
+import { Icon } from "../../components/Icon";
+import { MenuButton } from "../../components/MenuButton";
+import { PersonName } from "../../components/PersonName";
+import { ReasonNote, TodoGroups, type TodoGroupItem } from "../../components/TodoGroups";
+import { Few, RoomLines } from "./devices";
+import { KindList } from "./DeviceRows";
 import { LookupPicker } from "./LookupPicker";
 import { PlanView, planSpots } from "./PlanView";
-import { LocationPanel, PlaceLine } from "./PlaceInfo";
 import {
   applyWorkplaceBulk,
   createWorkplace,
-  deleteWorkplace,
   exportWorkplaces,
   previewWorkplaceBulk,
   type WorkplaceBulk,
@@ -59,16 +61,11 @@ import {
   fetchFloor,
   fetchLocations,
   fetchMasterData,
-  fetchWorkplace,
   fetchWorkplaces,
   INVENTORY_EDITOR_ROLE,
-  positionPath,
   roomItem,
   spotInRoom,
-  updateWorkplace,
   WORKPLACE_FILTERS,
-  WORKPLACE_TABS,
-  workplaceInput,
   workplaceKind,
   workplaceName,
   workplacePath,
@@ -82,15 +79,14 @@ import {
   type Workplace,
   type WorkplaceFilter,
   type WorkplaceInput,
+  type WorkplaceList,
   type WorkplaceNew,
   type WorkplaceSummary,
-  type WorkplaceTab,
 } from "./api";
-import { MoreButton, useDebounced, usePagedList } from "./paged";
+import { MoreButton, rememberList, useDebounced, useLast, usePagedList } from "./paged";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import { WorkplacePoolPositions } from "./PoolPanel";
 
-interface Choices {
+export interface Choices {
   assignees: Assignees;
   locations: Locations;
   kits: Kit[];
@@ -98,7 +94,7 @@ interface Choices {
   departments: Department[];
 }
 
-function loadChoices(): Promise<Choices> {
+export function loadChoices(): Promise<Choices> {
   return Promise.all([fetchAssignees(), fetchLocations(), fetchMasterData()]).then(
     ([assignees, locations, master]) => ({
       assignees,
@@ -119,7 +115,7 @@ const WORKPLACE_TYPES: { value: WorkplaceType; label: string }[] = [
 ];
 
 /** Art in Worten, z. B. für die Ansicht. */
-function typeLabel(entry: Pick<WorkplaceSummary, "pool" | "shared">): string {
+export function typeLabel(entry: Pick<WorkplaceSummary, "pool" | "shared">): string {
   return entry.pool
     ? "Pool-Arbeitsplatz"
     : entry.shared
@@ -127,12 +123,11 @@ function typeLabel(entry: Pick<WorkplaceSummary, "pool" | "shared">): string {
       : "Einzelarbeitsplatz";
 }
 
-function equipmentPill(entry: Pick<WorkplaceSummary, "complete" | "missing">) {
+export function equipmentPill(entry: Pick<WorkplaceSummary, "complete" | "missing">) {
   const cls = entry.complete === null ? "pill-neutral" : entry.complete ? "pill-ok" : "pill-todo";
   return <span className={`pill ${cls}`}>{equipmentLabel(entry)}</span>;
 }
 
-/** Formular für einen Arbeitsplatz; beim Anlegen und Bearbeiten gleich. */
 /** Grundriss der Etage beim Anlegen: Ein Klick in den gewählten Raum setzt den Platz (freiwillig). */
 function SpotPicker({
   room,
@@ -231,7 +226,8 @@ function SpotPicker({
   );
 }
 
-function WorkplaceForm({
+/** Formular für einen Arbeitsplatz; beim Anlegen und Bearbeiten gleich. */
+export function WorkplaceForm({
   choices,
   title,
   sub,
@@ -529,13 +525,13 @@ const EMPTY_WORKPLACE: WorkplaceInput = {
 
 /** IT-Bestand › Arbeitsplätze: Liste mit Filtern, neuer Arbeitsplatz. */
 type WorkplaceSort = "arbeitsplatz" | "typ" | "ort" | "stellen" | "ausstattung" | "angelegt";
-type WorkplaceGroup = "keine" | "typ" | "standort" | "vorlage";
+type WorkplaceGroup = "keine" | "typ" | "standort" | "raum" | "vorlage";
 
 const WORKPLACE_SORTS: SortOption<WorkplaceSort>[] = [
   { key: "arbeitsplatz", label: "Arbeitsplatz", up: "aufsteigend", down: "absteigend" },
   { key: "typ", label: "Typ", up: "A bis Z", down: "Z bis A" },
-  { key: "ort", label: "Ort", up: "A bis Z", down: "Z bis A" },
-  { key: "stellen", label: "Stellen", up: "aufsteigend", down: "absteigend" },
+  { key: "ort", label: "Raum", up: "A bis Z", down: "Z bis A" },
+  { key: "stellen", label: "Hier sitzt", up: "A bis Z", down: "Z bis A" },
   {
     key: "ausstattung",
     label: "Ausstattung",
@@ -548,6 +544,7 @@ const WORKPLACE_GROUPS: GroupOption<WorkplaceGroup>[] = [
   { key: "keine", label: "nicht gruppieren" },
   { key: "typ", label: "nach Typ" },
   { key: "standort", label: "nach Standort" },
+  { key: "raum", label: "nach Raum" },
   { key: "vorlage", label: "nach Vorlage" },
 ];
 const WORKPLACE_GROUP_OF: Record<
@@ -556,11 +553,13 @@ const WORKPLACE_GROUP_OF: Record<
 > = {
   typ: (row) => (row.pool ? "Pool" : row.shared ? "geteilt" : "einzeln"),
   standort: (row) => row.site ?? "",
+  raum: (row) => row.place ?? "",
   vorlage: (row) => row.kit ?? "",
 };
 const WORKPLACE_GROUP_EMPTY: Record<Exclude<WorkplaceGroup, "keine">, string> = {
   typ: "",
   standort: "ohne Standort",
+  raum: "ohne Raum",
   vorlage: "ohne Vorlage",
 };
 const TYPE_NAMES: Record<string, string> = {
@@ -569,10 +568,104 @@ const TYPE_NAMES: Record<string, string> = {
   einzeln: "Einzelarbeitsplätze",
 };
 
+/** Wer am Arbeitsplatz sitzt; beim Pool Abteilung und Zweck */
+function SittingCell({ entry }: { entry: WorkplaceSummary }) {
+  if (entry.pool) {
+    return (
+      <>
+        Pool{entry.department ? ` ${entry.department}` : ""}
+        {entry.purpose && <span className="fg-sub">{entry.purpose}</span>}
+      </>
+    );
+  }
+  if (entry.positions.length === 0) {
+    return <span className="pill pill-info">frei</span>;
+  }
+  return (
+    <span className="person-stack">
+      <Few
+        items={entry.positions.map((position) =>
+          position.person_name ? (
+            <PersonName
+              key={position.id}
+              oid={position.person_oid}
+              name={position.person_name}
+              link={false}
+            />
+          ) : (
+            <span key={position.id}>{position.name}, unbesetzt</span>
+          ),
+        )}
+      />
+    </span>
+  );
+}
+
+/** Welche Geräte da sind und was laut Vorlage fehlt */
+function EquipmentCell({ entry }: { entry: WorkplaceSummary }) {
+  return (
+    <>
+      <KindList kinds={entry.kinds} />
+      {entry.lacking.length > 0 && (
+        <span className={entry.todo ? "kind-missing kind-missing-todo" : "kind-missing"}>
+          {entry.todo && <Icon name="warnung" />}
+          fehlt:{" "}
+          {entry.lacking
+            .map(({ label, count }) => (count > 1 ? `${count} x ${label}` : label))
+            .join(", ")}
+        </span>
+      )}
+      {entry.complete === null && <span className="fg-sub">ohne Vorlage</span>}
+    </>
+  );
+}
+
+/** Eine Zeile der Liste; die ganze Zeile führt zum Arbeitsplatz */
+function WorkplaceRow({
+  entry,
+  pick,
+}: {
+  entry: WorkplaceSummary;
+  /** Kästchen für die Mehrfachbearbeitung, nur wer bearbeiten darf */
+  pick: { checked: boolean; toggle: (checked: boolean) => void } | null;
+}) {
+  return (
+    <tr data-klaeren={entry.todo ? "" : undefined} {...rowLink({ href: workplacePath(entry.id) })}>
+      {pick && (
+        <td className="col-pick">
+          <input
+            type="checkbox"
+            className="check"
+            aria-label={`${workplaceName(entry)} auswählen`}
+            checked={pick.checked}
+            onChange={(event) => pick.toggle(event.target.checked)}
+          />
+        </td>
+      )}
+      <th scope="row">
+        <Link to={workplacePath(entry.id)}>{workplaceName(entry)}</Link>
+        <span className="fg-sub">{workplaceKind(entry)}</span>
+      </th>
+      <td data-label="Raum">
+        {entry.place ? <RoomLines where={entry.place} /> : <span className="fg-sub">keiner</span>}
+      </td>
+      <td data-label="Hier sitzt">
+        <SittingCell entry={entry} />
+      </td>
+      <td data-label="Geräte">
+        <EquipmentCell entry={entry} />
+      </td>
+    </tr>
+  );
+}
+
 export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
   const [filter, setFilter] = useState<WorkplaceFilter>("alle");
   const [query, setQuery] = useState("");
+  // Fehlendes Teil aus „Zu klären“; in der Adresse, damit es beim Zurückgehen bleibt
+  const reason = useSearchParam("grund").slice(0, 80);
+  const setReason = (next: string) => replaceParams({ grund: next });
   const [choices, setChoices] = useState<Choices | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Je Runde eine leere Maske, mit Rückmeldung zum vorigen Arbeitsplatz
@@ -589,7 +682,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   const [kits, setKits] = useState<Kit[] | null>(null);
   const [ask, confirmDialog] = useConfirm();
   const columnsRef = useRef<HTMLTableElement>(null);
-  const columns = useColumnResize(columnsRef, "bestand-arbeitsplaetze");
+  const columns = useColumnResize(columnsRef, "bestand-arbeitsplaetze-2");
   const sortGroup = useSortGroup<WorkplaceSort, WorkplaceGroup>({
     storageKey: "werkbank-bestand-arbeitsplaetze-ansicht",
     sorts: WORKPLACE_SORTS,
@@ -601,23 +694,48 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
 
   const search = useDebounced(query);
   const view = listView(sortGroup);
-  const paged = usePagedList<WorkplaceSummary, { ids: number[]; groups: GroupCount[] }>(
-    `${filter}|${search}|${view.sort}|${view.group}`,
+  const paged = usePagedList<
+    WorkplaceSummary,
+    Pick<WorkplaceList, "counts" | "todo"> & { ids: number[]; groups: GroupCount[] }
+  >(
+    `${filter}|${reason}|${search}|${view.sort}|${view.group}`,
     round,
     (offset, limit) =>
-      fetchWorkplaces(filter, search, offset, limit, view).then((result) => ({
+      fetchWorkplaces(filter, search, offset, limit, view, reason).then((result) => ({
         items: result.items,
         total: result.total,
-        extra: { ids: result.ids ?? [], groups: result.groups ?? [] },
+        extra: {
+          ids: result.ids ?? [],
+          groups: result.groups ?? [],
+          counts: result.counts,
+          todo: result.todo,
+        },
       })),
     "Die Arbeitsplätze konnten nicht geladen werden.",
   );
   const list = paged.items;
+  const last = useLast(paged.extra);
+  const todoGroups: TodoGroupItem[] = (last?.todo.groups ?? []).map((group) => {
+    const single = group.workplace_id;
+    return {
+      reason: group.reason,
+      label: `${group.reason} fehlt`,
+      note:
+        group.several > 0 && group.count > 1
+          ? `bei ${group.several} davon fehlen mehrere`
+          : undefined,
+      count: group.count,
+      open: single === null ? undefined : () => navigate(workplacePath(single)),
+    };
+  });
+  useEffect(() => {
+    rememberList(INVENTORY_WORKPLACES_PATH, reason ? `?grund=${encodeURIComponent(reason)}` : "");
+  }, [reason]);
   const failed = paged.error;
   const shownIds = (list ?? []).map((entry) => entry.id);
   const selection = useSelection(shownIds, paged.extra?.ids ?? shownIds);
   const noun = (count: number) => (count === 1 ? "1 Arbeitsplatz" : `${count} Arbeitsplätze`);
-  const filterExport = { filter, q: search, sort: view.sort, group: view.group };
+  const filterExport = { filter, reason, q: search, sort: view.sort, group: view.group };
   const exportRows = (ids?: number[]) =>
     exportWorkplaces(ids ? { ...filterExport, ids } : filterExport).catch((problem: unknown) =>
       setMessage({
@@ -657,7 +775,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   const groupKey = sortGroup.group === "keine" ? null : WORKPLACE_GROUP_OF[sortGroup.group];
   const counts = new Map((paged.extra?.groups ?? []).map((group) => [group.key, group.count]));
   const runs = groupRuns(list ?? [], groupKey);
-  const columnCount = canEdit ? 6 : 5;
+  const columnCount = canEdit ? 5 : 4;
   const groupName = (key: string) => {
     if (sortGroup.group === "keine") {
       return "";
@@ -677,8 +795,9 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   };
 
   const resetFilters =
-    query !== "" || filter !== "alle" || sortGroup.changed
+    query !== "" || filter !== "alle" || reason !== "" || sortGroup.changed
       ? () => {
+          setReason("");
           setQuery("");
           setFilter("alle");
           sortGroup.reset();
@@ -692,8 +811,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
           <p className="module-label">IT-Bestand</p>
           <h1>Arbeitsplätze</h1>
           <p className="page-sub">
-            Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu
-            mehreren, ein Pool-Arbeitsplatz absichtlich keiner.
+            Welcher Arbeitsplatz ist belegt, welcher frei und was fehlt dort noch?
           </p>
         </div>
         {canEdit && (
@@ -739,16 +857,32 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
           {failed}
         </p>
       )}
+      {last && (
+        <TodoGroups
+          total={last.todo.total}
+          noun={["Arbeitsplatz", "Arbeitsplätze"]}
+          groups={todoGroups}
+          reason={reason}
+          onReason={(next) => {
+            // Der Grund gilt für den ganzen Bestand; andere Filter würden Treffer verstecken
+            setQuery("");
+            setFilter("alle");
+            setReason(next);
+          }}
+          listId="plaetze-liste"
+          hint="Fehlt an einem Arbeitsplatz mehreres, zählt er in jeder Zeile mit."
+        />
+      )}
       <section className="panel" aria-labelledby="plaetze-liste">
-        <div className="panel-head">
-          <h2 id="plaetze-liste">Alle Arbeitsplätze</h2>
-        </div>
+        <h2 id="plaetze-liste" className="visually-hidden">
+          Alle Arbeitsplätze
+        </h2>
         <FilterBar
           plain
           search={{
             label: "Suchen",
             value: query,
-            placeholder: "Nummer, Raum, Stelle …",
+            placeholder: "Nummer, Raum, Person, Stelle …",
             onChange: setQuery,
             hits: (list ?? []).map((entry) => ({
               key: entry.id,
@@ -762,7 +896,11 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
             label: "Filter",
             value: filter,
             onChange: setFilter,
-            options: WORKPLACE_FILTERS.map((entry) => ({ value: entry.id, label: entry.label })),
+            options: WORKPLACE_FILTERS.map((entry) => ({
+              value: entry.id,
+              label: entry.label,
+              count: last?.counts[entry.id],
+            })),
           }}
           onReset={resetFilters}
           extra={<SortGroupFields state={sortGroup} />}
@@ -771,8 +909,9 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
           {!failed && !list && <p role="status">Wird geladen …</p>}
           {list && list.length === 0 && <EmptyList noun="Arbeitsplätze" onReset={resetFilters} />}
         </div>
+        <ReasonNote groups={todoGroups} reason={reason} onClear={() => setReason("")} />
         {list && list.length > 0 && (
-          <div className="list-head">
+          <div className="list-head asset-list-head">
             <p className="small" role="status">
               {list.length < paged.total ? `${list.length} von ${paged.total}` : paged.total}{" "}
               {paged.total === 1 ? "Arbeitsplatz" : "Arbeitsplätze"}
@@ -788,13 +927,12 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
                   {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
                 </button>
               )}
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => void exportRows()}
-              >
-                Excel-Export
-              </button>
+              <MenuButton
+                label="Weitere Aktionen zur Liste"
+                actions={[
+                  { label: "Excel-Export", icon: "herunterladen", run: () => void exportRows() },
+                ]}
+              />
             </span>
           </div>
         )}
@@ -824,17 +962,14 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
                     <SortHeader state={sortGroup} sortKey="arbeitsplatz">
                       Arbeitsplatz
                     </SortHeader>
-                    <SortHeader state={sortGroup} sortKey="typ">
-                      Typ
-                    </SortHeader>
                     <SortHeader state={sortGroup} sortKey="ort">
-                      Ort
+                      Raum
                     </SortHeader>
                     <SortHeader state={sortGroup} sortKey="stellen">
-                      Stellen
+                      Hier sitzt
                     </SortHeader>
                     <SortHeader state={sortGroup} sortKey="ausstattung">
-                      Ausstattung
+                      Geräte
                     </SortHeader>
                   </tr>
                 </thead>
@@ -853,41 +988,18 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
                       )}
                       {open &&
                         run.rows.map((entry) => (
-                          <tr key={entry.id} {...rowLink({ href: workplacePath(entry.id) })}>
-                            {canEdit && (
-                              <td className="col-pick">
-                                <input
-                                  type="checkbox"
-                                  className="check"
-                                  aria-label={`${workplaceName(entry)} auswählen`}
-                                  checked={selection.has(entry.id)}
-                                  onChange={(event) =>
-                                    selection.toggle(entry.id, event.target.checked)
+                          <WorkplaceRow
+                            key={entry.id}
+                            entry={entry}
+                            pick={
+                              canEdit
+                                ? {
+                                    checked: selection.has(entry.id),
+                                    toggle: (checked) => selection.toggle(entry.id, checked),
                                   }
-                                />
-                              </td>
-                            )}
-                            <th scope="row">
-                              <Link to={workplacePath(entry.id)}>{workplaceName(entry)}</Link>
-                            </th>
-                            <td data-label="Typ">
-                              {workplaceKind(entry)}
-                              {entry.pool && entry.purpose && (
-                                <span className="small"> · {entry.purpose}</span>
-                              )}
-                            </td>
-                            <td data-label="Ort">{entry.place ?? "–"}</td>
-                            <td data-label="Stellen">
-                              {entry.pool
-                                ? (entry.department ?? "–")
-                                : entry.positions.length === 0
-                                  ? "frei"
-                                  : entry.positions
-                                      .map((position) => position.person_name || position.name)
-                                      .join(", ")}
-                            </td>
-                            <td data-label="Ausstattung">{equipmentPill(entry)}</td>
-                          </tr>
+                                : null
+                            }
+                          />
                         ))}
                     </tbody>
                   );
@@ -1010,300 +1122,6 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
           </BulkDialog>
         )}
       </section>
-    </div>
-  );
-}
-
-function Overview({
-  workplace,
-  canEdit,
-  onChange,
-}: {
-  workplace: Workplace;
-  canEdit: boolean;
-  onChange: (next: Workplace) => void;
-}) {
-  const [choices, setChoices] = useState<Choices | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const hasHardware = workplace.hardware_list.length > 0;
-
-  const edit = () => {
-    setError(null);
-    setStatus(null);
-    loadChoices().then(setChoices, (problem: unknown) =>
-      setError(errorText(problem, "Die Auswahllisten konnten nicht geladen werden.")),
-    );
-  };
-
-  return (
-    <section className="panel" aria-labelledby="platz-daten">
-      <div className="panel-head">
-        <h2 id="platz-daten">Übersicht</h2>
-        {canEdit && (
-          <div className="project-actions">
-            <button type="button" className="button button-secondary" onClick={edit}>
-              Bearbeiten
-            </button>
-            <ConfirmButton
-              className="button button-secondary"
-              disabled={hasHardware}
-              title={hasHardware ? "Am Arbeitsplatz hängt noch Hardware" : undefined}
-              confirm={{
-                title: `Arbeitsplatz ${workplaceName(workplace)} löschen?`,
-                text: "Der Arbeitsplatz wird mit seiner Zuordnung zu Stellen gelöscht.",
-                action: "Arbeitsplatz löschen",
-                danger: true,
-              }}
-              onConfirm={() =>
-                deleteWorkplace(workplace.id).then(
-                  () => navigate(INVENTORY_WORKPLACES_PATH),
-                  (problem: unknown) =>
-                    setError(errorText(problem, "Der Arbeitsplatz konnte nicht gelöscht werden.")),
-                )
-              }
-            >
-              Löschen
-            </ConfirmButton>
-          </div>
-        )}
-      </div>
-      <Feedback
-        message={status ? { kind: "status", text: status } : null}
-        onClose={() => setStatus(null)}
-      />
-      {choices && (
-        <WorkplaceForm
-          title={`Arbeitsplatz ${workplaceName(workplace)} bearbeiten`}
-          choices={choices}
-          initial={workplaceInput(workplace)}
-          save={(body) => updateWorkplace(workplace.id, body)}
-          onSaved={(next) => {
-            onChange(next);
-            setChoices(null);
-            setStatus(`Arbeitsplatz ${workplaceName(next)} ist gespeichert.`);
-          }}
-          onCancel={() => setChoices(null)}
-        />
-      )}
-      <div className="detail-body">
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
-        )}
-        <dl className="facts">
-          <div>
-            <dt>Typ</dt>
-            <dd>{typeLabel(workplace)}</dd>
-          </div>
-          {workplace.pool && (
-            <>
-              <div>
-                <dt>Zweck</dt>
-                <dd>{workplace.purpose ?? "–"}</dd>
-              </div>
-              <div>
-                <dt>Verantwortliche Abteilung</dt>
-                <dd>{workplace.department ?? "keine"}</dd>
-              </div>
-            </>
-          )}
-          <div>
-            <dt>Ort</dt>
-            <dd>{workplace.place ?? "–"}</dd>
-          </div>
-          <div>
-            <dt>Ausstattung</dt>
-            <dd>
-              {workplace.kit ?? "keine Vorlage"} {equipmentPill(workplace)}
-            </dd>
-          </div>
-          {workplace.note && (
-            <div>
-              <dt>Notiz</dt>
-              <dd>{workplace.note}</dd>
-            </div>
-          )}
-        </dl>
-        <h3 className="sub-head">Stellen ({workplace.positions.length})</h3>
-        {workplace.pool ? (
-          <p className="empty">Pool-Arbeitsplatz, absichtlich ohne feste Stelle.</p>
-        ) : workplace.positions.length === 0 ? (
-          <p className="empty">Frei, keine Stelle zugeordnet.</p>
-        ) : (
-          <ul className="link-list">
-            {workplace.positions.map((entry) => (
-              <li key={entry.id}>
-                <Link to={positionPath(entry.id)}>
-                  {entry.number} {entry.name}
-                </Link>
-                <span className="small">{entry.person_name || "unbesetzt"}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function EquipmentPanel({ workplace }: { workplace: Workplace }) {
-  const check = workplace.equipment;
-  return (
-    <section className="panel" aria-labelledby="platz-ausstattung">
-      <div className="panel-head">
-        <h2 id="platz-ausstattung">Ausstattung</h2>
-        {check && <span className="small">Vorlage {check.kit}</span>}
-      </div>
-      <div className="detail-body">
-        {!check ? (
-          <p className="empty">
-            Keine Vorlage gewählt. Vorlagen pflegst du unter Stammdaten › Ausstattung; wählen kannst
-            du sie in der Übersicht unter „Bearbeiten“.
-          </p>
-        ) : (
-          <>
-            <p className={check.complete ? "hint-box" : "hint-box hint-warn"}>
-              {check.complete
-                ? "Alles da, was die Vorlage verlangt."
-                : `Es fehlt noch etwas: ${equipmentLabel(check)}.`}
-            </p>
-            <ul className="equip-list">
-              {check.rows.map((row, index) => {
-                const ok = row.have >= row.need;
-                return (
-                  <li key={`${row.label}-${index}`}>
-                    <span className={ok ? "pill pill-ok" : "pill pill-todo"}>
-                      {row.have} von {row.need}
-                    </span>
-                    <span>
-                      <strong>{row.label}</strong>
-                      <span className="small">
-                        {" "}
-                        · passend: {row.kinds.join(", ")}
-                        {row.devices.length > 0 ? ` · vorhanden: ${row.devices.join(", ")}` : ""}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="small">
-              Gezählt wird Hardware am Arbeitsplatz und Hardware der Stellen, die ihn nutzen. Jedes
-              Gerät zählt nur einmal.
-            </p>
-          </>
-        )}
-      </div>
-    </section>
-  );
-}
-
-/** IT-Bestand › Arbeitsplätze › Arbeitsplatz. */
-export function WorkplaceDetailPage({
-  workplaceId,
-  tab,
-  roles,
-}: {
-  workplaceId: number;
-  tab: WorkplaceTab;
-  roles: readonly string[];
-}) {
-  const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
-  const [workplace, setWorkplace] = useState<Workplace | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetchWorkplace(workplaceId).then(
-      (result) => active && setWorkplace(result),
-      (error: unknown) =>
-        active && setFailed(errorText(error, "Der Arbeitsplatz konnte nicht geladen werden.")),
-    );
-    return () => {
-      active = false;
-    };
-  }, [workplaceId]);
-
-  return (
-    <div className="page page-wide">
-      <BackLink to={INVENTORY_WORKPLACES_PATH}>Alle Arbeitsplätze</BackLink>
-      {failed && (
-        <p role="alert" className="hint-box hint-bad">
-          {failed}
-        </p>
-      )}
-      {!failed && !workplace && <p role="status">Wird geladen …</p>}
-      {workplace && (
-        <>
-          <header className="page-head">
-            <p className="module-label">Arbeitsplatz</p>
-            <h1>{workplaceName(workplace)}</h1>
-            <p className="page-sub">
-              {workplace.pool ? "Pool" : workplace.shared ? "Geteilt" : "Einzeln"}{" "}
-              {equipmentPill(workplace)}
-            </p>
-            <PlaceLine
-              kind="arbeitsplatz"
-              id={workplace.id}
-              reload={(workplace.room_id ?? 0) * 1000 + (workplace.spot_x ?? -1)}
-            />
-          </header>
-          <nav className="project-tabs" aria-label="Bereiche des Arbeitsplatzes">
-            {WORKPLACE_TABS.map((entry) => (
-              <Link
-                key={entry.id}
-                to={workplacePath(workplace.id, entry.id)}
-                className={entry.id === tab ? "project-tab project-tab-on" : "project-tab"}
-                aria-current={entry.id === tab ? "page" : undefined}
-              >
-                {entry.label}
-              </Link>
-            ))}
-          </nav>
-          {tab === "uebersicht" && (
-            <>
-              <Overview workplace={workplace} canEdit={canEdit} onChange={setWorkplace} />
-              {workplace.pool && (
-                <WorkplacePoolPositions
-                  department={workplace.department}
-                  positions={workplace.pool_positions ?? []}
-                />
-              )}
-              <DokuBacklinks kind="arbeitsplatz" id={workplace.id} />
-            </>
-          )}
-          {tab === "ausstattung" && <EquipmentPanel workplace={workplace} />}
-          {tab === "hardware" && (
-            <section className="panel" aria-labelledby="platz-hardware">
-              <div className="panel-head">
-                <h2 id="platz-hardware">
-                  Hardware am Arbeitsplatz ({workplace.hardware_list.length})
-                </h2>
-              </div>
-              <div className="detail-body">
-                <DeviceList
-                  devices={workplace.hardware_list}
-                  empty="Keine Hardware direkt am Arbeitsplatz. Ein Gerät ordnest du beim Gerät unter „Bearbeiten“ zu."
-                />
-              </div>
-            </section>
-          )}
-          {tab === "standort" && (
-            <LocationPanel
-              id="platz-standort"
-              kind="arbeitsplatz"
-              objectId={workplace.id}
-              emptyText="Diesem Arbeitsplatz ist kein Raum zugeordnet. Den Raum wählst du unter „Übersicht“ bei „Bearbeiten“."
-              workplace={workplace}
-              canEdit={canEdit}
-              onWorkplaceChange={setWorkplace}
-            />
-          )}
-          {tab === "verlauf" && <EventPanel id="platz-verlauf" events={workplace.events} />}
-        </>
-      )}
     </div>
   );
 }

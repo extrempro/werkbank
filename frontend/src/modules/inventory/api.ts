@@ -424,7 +424,9 @@ export interface HolderTarget {
 
 /** Nur die Zuordnung ändern. Hat sie sich seit dem Laden geändert, lehnt der Server ab. */
 export function setHolder(
-  device: Pick<Hardware, "id" | "position_id" | "workplace_id" | "location">,
+  device: Pick<Hardware, "id" | "position_id" | "workplace_id"> &
+    // Fehlt der Raum (Auswahl freier Geräte), prüft der Server ihn nicht
+    Partial<Pick<Hardware, "location">>,
   target: HolderTarget,
 ): Promise<Hardware> {
   return putJson(
@@ -433,7 +435,9 @@ export function setHolder(
       ...target,
       before_position_id: device.position_id,
       before_workplace_id: device.workplace_id,
-      before_room_id: device.location?.room_id ?? null,
+      ...(device.location === undefined
+        ? {}
+        : { before_room_id: device.location?.room_id ?? null }),
     },
     { quiet: true },
   );
@@ -1127,7 +1131,10 @@ export interface PositionBrief {
   id: number;
   number: string;
   name: string;
+  /** leer = unbesetzt */
   person_name: string;
+  /** fehlt bei einem Namen ohne Konto in Entra */
+  person_oid?: string | null;
 }
 
 export interface WorkplaceBrief {
@@ -1221,7 +1228,14 @@ export interface EquipmentRow {
   need: number;
   have: number;
   kinds: string[];
-  devices: string[];
+  /** Geräte, die die Zeile erfüllen: am Arbeitsplatz oder an einer seiner Stellen */
+  devices: HardwareSummary[];
+}
+
+/** Geräte einer Art, z. B. zwei Monitore */
+export interface KindCount {
+  kind: string;
+  count: number;
 }
 
 export interface Equipment {
@@ -1229,6 +1243,23 @@ export interface Equipment {
   complete: boolean;
   missing: number;
   rows: EquipmentRow[];
+  /** Geräte am Arbeitsplatz, die die Vorlage nicht verlangt */
+  others: HardwareSummary[];
+}
+
+/** Besetzte Arbeitsplätze, an denen dasselbe Teil der Vorlage fehlt */
+export interface MissingGroup {
+  reason: string;
+  count: number;
+  /** davon fehlt das Teil mehrfach */
+  several: number;
+  workplace_id: number | null;
+}
+
+export interface WorkplaceList extends PageOf<WorkplaceSummary> {
+  /** Über den ganzen Bestand, unabhängig von Filter und Suche */
+  counts: Record<WorkplaceFilter, number>;
+  todo: { total: number; groups: MissingGroup[] };
 }
 
 export interface WorkplaceSummary {
@@ -1250,6 +1281,12 @@ export interface WorkplaceSummary {
   /** null ohne Vorlage */
   complete: boolean | null;
   missing: number;
+  /** Fehlende Teile der Vorlage */
+  lacking: { label: string; count: number }[];
+  /** Fehlt etwas, obwohl hier jemand sitzt */
+  todo: boolean;
+  /** Geräte nach Art, samt denen der Stellen, die die Vorlage erfüllen */
+  kinds: KindCount[];
   /** Standort (Gebäude) des Raums */
   site?: string | null;
 }
@@ -1303,15 +1340,15 @@ export const POSITION_TABS: { id: PositionTab; label: string }[] = [
   { id: "verlauf", label: "Verlauf" },
 ];
 
-export type WorkplaceTab = "uebersicht" | "ausstattung" | "hardware" | "standort" | "verlauf";
+export type WorkplaceTab = "uebersicht" | "verlauf";
 
 export const WORKPLACE_TABS: { id: WorkplaceTab; label: string }[] = [
-  { id: "uebersicht", label: "Übersicht" },
-  { id: "ausstattung", label: "Ausstattung" },
-  { id: "hardware", label: "Hardware" },
-  { id: "standort", label: "Standort" },
+  { id: "uebersicht", label: "Überblick" },
   { id: "verlauf", label: "Verlauf" },
 ];
+
+/** Bis 0.403 eigene Reiter, stehen jetzt im Überblick; alte Links gelten weiter */
+const FORMER_WORKPLACE_TABS = ["ausstattung", "hardware", "standort"];
 
 function detailPath(base: string, id: number, tab: string): string {
   return tab === "uebersicht" ? `${base}/${id}` : `${base}/${id}/${tab}`;
@@ -1321,6 +1358,7 @@ function parseDetailPath<T extends string>(
   base: string,
   path: string,
   tabs: readonly { id: T }[],
+  former: readonly string[] = [],
 ): { id: number; tab: T } | null {
   if (!path.startsWith(`${base}/`)) {
     return null;
@@ -1329,8 +1367,9 @@ function parseDetailPath<T extends string>(
   if (!match) {
     return null;
   }
-  const tab = (match[2] ?? "uebersicht") as T;
-  if (!tabs.some((entry) => entry.id === tab) || (match[2] && tab === "uebersicht")) {
+  const wanted = match[2] ?? "uebersicht";
+  const tab = (former.includes(wanted) ? "uebersicht" : wanted) as T;
+  if (!tabs.some((entry) => entry.id === tab) || match[2] === "uebersicht") {
     return null;
   }
   return { id: Number(match[1]), tab };
@@ -1349,7 +1388,7 @@ export function workplacePath(id: number, tab: WorkplaceTab = "uebersicht"): str
 }
 
 export function parseWorkplacePath(path: string): { id: number; tab: WorkplaceTab } | null {
-  return parseDetailPath(INVENTORY_WORKPLACES_PATH, path, WORKPLACE_TABS);
+  return parseDetailPath(INVENTORY_WORKPLACES_PATH, path, WORKPLACE_TABS, FORMER_WORKPLACE_TABS);
 }
 
 export function searchPeople(query: string): Promise<Person[]> {
@@ -1392,6 +1431,8 @@ export interface ExportFilter {
   state?: string;
   kind?: string;
   filter?: string;
+  /** Grund aus „Zu klären“ */
+  reason?: string;
   /** Verleih, Ausgabe, Rückgabe: „mit“ oder „ohne“ Ticket */
   ticket?: string;
 }
@@ -1479,8 +1520,13 @@ export function fetchWorkplaces(
   offset = 0,
   limit = PAGE_SIZE,
   view?: ListView,
-): Promise<PageOf<WorkplaceSummary>> {
-  const base: Record<string, string> = filter === "alle" ? {} : { filter };
+  /** Fehlendes Teil aus „Zu klären“ */
+  reason = "",
+): Promise<WorkplaceList> {
+  const base: Record<string, string> = {
+    ...(filter === "alle" ? {} : { filter }),
+    ...(reason ? { reason } : {}),
+  };
   return getJson(`${BASE}/workplaces?${listQuery(base, query, offset, limit, view)}`);
 }
 
@@ -2144,7 +2190,7 @@ export interface LookupResult {
 export function lookup(
   kind: LookupKind,
   query: string,
-  options: { computers?: boolean } = {},
+  options: { computers?: boolean; free?: boolean } = {},
 ): Promise<LookupResult> {
   const params = new URLSearchParams({ kind });
   if (query.trim()) {
@@ -2152,6 +2198,9 @@ export function lookup(
   }
   if (options.computers) {
     params.set("computers", "true");
+  }
+  if (options.free) {
+    params.set("free", "true");
   }
   return getJson(`${BASE}/lookup?${params.toString()}`);
 }

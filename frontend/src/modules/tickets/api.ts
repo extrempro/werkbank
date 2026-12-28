@@ -721,10 +721,26 @@ export function mergeTicket(
   return postJson(`${BASE}/${number}/merge`, { target, notify_reporter: notifyReporter });
 }
 
-export interface TicketRefs {
-  items: { number: number; subject: string; status: TicketStatus }[];
-  hidden: number;
+export interface TicketRef {
+  number: number;
+  subject: string;
+  status: TicketStatus;
+  /** Melder, wie er im IT-Bestand heißt */
+  person: string;
+  person_oid: string | null;
 }
+
+/** Tickets der Personen an einer Stelle oder einem Arbeitsplatz, offene zuerst */
+export interface TicketRefs {
+  items: TicketRef[];
+  /** in Bereichen, die man nicht sieht */
+  hidden: number;
+  /** in den eigenen Bereichen, auch über die gezeigten hinaus */
+  open: number;
+  total: number;
+}
+
+export const DONE_STATUSES: readonly TicketStatus[] = ["solved", "closed", "merged"];
 
 export interface Template {
   id: number;
@@ -1094,6 +1110,10 @@ export function auditDetails(details: Record<string, unknown>): string {
 
 export function fetchPositionTickets(positionId: number): Promise<TicketRefs> {
   return getJson(`${BASE}/by-position/${positionId}`);
+}
+
+export function fetchWorkplaceTickets(workplaceId: number): Promise<TicketRefs> {
+  return getJson(`${BASE}/by-workplace/${workplaceId}`);
 }
 
 export interface ReporterHit {

@@ -196,6 +196,7 @@ class TicketRefOut(BaseModel):
     status: str
     # Melder, wie er im Bestand heißt; bei mehreren Personen am Arbeitsplatz nötig
     person: str = ""
+    person_oid: str | None = None
 
 
 class TicketRefsOut(BaseModel):
@@ -217,7 +218,7 @@ def _ticket_refs(
     """Tickets der Personen an diesen Stellen (Melder-Mail = UPN): aus eigenen Bereichen
     einzeln, die übrigen nur als Anzahl."""
     people = {
-        upn: position.person_name
+        upn: (position.person_name, position.person_oid or None)
         for position in positions
         if (upn := position.person_upn.strip().lower())
     }
@@ -242,9 +243,11 @@ def _ticket_refs(
                 number=ticket.number,
                 subject=ticket.subject,
                 status=ticket.status,
-                person=people.get(ticket.reporter_mail.lower(), ""),
+                person=name,
+                person_oid=oid,
             )
             for ticket in rows
+            for name, oid in [people.get(ticket.reporter_mail.lower(), ("", None))]
         ],
         hidden=sum(count for area, _, count in counts if not access.can_read(area)),
         open=sum(count for area, active, count in counts if active and access.can_read(area)),

@@ -179,12 +179,17 @@ describe("Arbeitsplätze: Liste", () => {
       kit: null,
       complete: null,
       missing: 0,
+      lacking: [],
+      todo: false,
+      kinds: [],
     });
     const calls = stubFetch({
       "GET /api/inventory/workplaces": {
         items: [workplace(1), workplace(2)],
         total: 2,
         ids: [1, 2],
+        counts: {},
+        todo: { total: 0, groups: [] },
       },
       "POST /api/inventory/workplaces/bulk/preview": {
         total: 2,
