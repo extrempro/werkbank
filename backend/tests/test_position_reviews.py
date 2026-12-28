@@ -437,7 +437,7 @@ def test_deleting_positions_tidies_reviews(db: Session) -> None:
 
 @pytest.mark.db
 def test_review_findings_cost_center(db: Session) -> None:
-    """Angriffstests aus der Nachprüfung (docs/security/asvs-l2.md, P128 bis P134)."""
+    """Angriffstests aus der Nachprüfung."""
     from concurrent.futures import ThreadPoolExecutor
 
     manual = InventoryDepartment(name="Abt Manuell")

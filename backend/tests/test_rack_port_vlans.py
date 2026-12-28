@@ -250,7 +250,7 @@ def test_other_kind_or_fewer_ports(net: World) -> None:
 
 @pytest.mark.db
 def test_same_number_at_the_new_site(net: World) -> None:
-    """Gefunden vom unabhängigen Prüfer: Der Tausch ging still verloren (P549)"""
+    """Gefunden vom unabhängigen Prüfer: Der Tausch ging still verloren"""
     here, there = _own_site(net), _site(net)
     device, ports = _switch(net)
     old, new = _vlan(net, 20, site_id=there), _vlan(net, 20, site_id=here)

@@ -391,7 +391,7 @@ def test_evidence_upload_preview_and_rights(db: Session, tmp_path: Path) -> None
 
 @pytest.mark.db
 def test_choices_hide_member_only_projects_from_non_members(db: Session) -> None:
-    """Die Auswahl am Budgetposten verrät Projekte nur für Mitglieder nicht (Nachprüfung E7)."""
+    """Die Auswahl am Budgetposten verrät Projekte nur für Mitglieder nicht."""
     lead = client_for(["Projekte.Editor"], "wahl-leitung")
     secret = lead.post(BASE, json=project_body(name="Nur für Mitglieder"), headers=HEADERS).json()
 
@@ -413,7 +413,7 @@ def test_choices_hide_member_only_projects_from_non_members(db: Session) -> None
 
 @pytest.mark.db
 def test_changing_members_needs_recent_login(db: Session) -> None:
-    """Mitglieder und Rechte ändern nur mit frischer Anmeldung, Module ohne (Nachprüfung E9)."""
+    """Mitglieder und Rechte ändern nur mit frischer Anmeldung, Module ohne."""
     lead = client_for(["Projekte.Editor"], "frisch-leitung")
     project = lead.post(BASE, json=project_body(name="Frische Anmeldung"), headers=HEADERS).json()
     url = f"{BASE}/{project['id']}/team"

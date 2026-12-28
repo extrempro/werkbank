@@ -22,7 +22,7 @@ die jeder lesen darf: keine Hostnamen, IP-Adressen, Tenant-IDs, Zugangsdaten, Fi
 
 ## Grundlagen
 
-- Nachweise und Doku in `docs/`: `spec.md` (Spezifikation), `design.md` (Gestaltung), `security/asvs-l2.md` (ASVS 5.0 L2), `a11y-wcag22.md` (WCAG 2.2 AA), `usability-iso9241.md`, `datenschutz.md`, `berechtigungen.md` (Rechte bei anderen Systemen, Schutzbedarf hoch), `inbetriebnahme.md`, `repo-setup.md`, `entscheidungen.md` (technische Entscheidungen, neueste oben), `module.md` (Wegweiser: Module, wichtigste Dateien, Abhängigkeiten; bei neuen Modulen ergänzen).
+- Nachweise und Doku in `docs/`: `spec.md` (Spezifikation), `design.md` (Gestaltung), `security/asvs-l2.md` (ASVS 5.0 L2, bewusst knapp), `a11y-wcag22.md` (WCAG 2.2 AA), `usability-iso9241.md`, `datenschutz.md`, `berechtigungen.md` (Rechte bei anderen Systemen, Schutzbedarf hoch), `inbetriebnahme.md`, `repo-setup.md`, `entscheidungen.md` (technische Entscheidungen, neueste oben), `module.md` (Wegweiser: Module, wichtigste Dateien, Abhängigkeiten; bei neuen Modulen ergänzen).
 - Fachliche Grundlage ist [`docs/spec.md`](docs/spec.md). Weicht eine Anforderung davon ab oder fehlt etwas: fragen und die Spec mit anpassen.
 - Oberfläche und Texte auf Deutsch.
 - Designrichtlinie: [`docs/design.md`](docs/design.md). Gemeinsame Komponenten liegen in `frontend/src/components`, gemeinsame Gestaltung in `frontend/src/styles.css`; dort wiederverwenden oder neu anlegen, nicht je Seite nachbauen.
@@ -48,7 +48,7 @@ die jeder lesen darf: keine Hostnamen, IP-Adressen, Tenant-IDs, Zugangsdaten, Fi
 
 ## Pflichten bei jeder Änderung
 
-- Rechte serverseitig prüfen (Rolle und Objekt), nicht nur in der Oberfläche ausblenden.
+- Rechte serverseitig prüfen (Rolle und Objekt), nicht nur in der Oberfläche ausblenden; bei jedem neuen Modul die Objektberechtigungen eigens prüfen.
 - Eingaben validieren, Ausgaben kodieren, keine HTML-Darstellung von Nutzertexten.
 - Service Worker: niemals API-Antworten oder Anhänge cachen.
 - Push- und Mail-Benachrichtigungen ohne fachliche Inhalte.
@@ -76,8 +76,8 @@ die jeder lesen darf: keine Hostnamen, IP-Adressen, Tenant-IDs, Zugangsdaten, Fi
 - **Info-Symbole:** Fachbegriffe, berechnete Werte (z. B. Ist, Verfügbar, Auslastung) und Felder mit Folgen (z. B. Soll-Wert, Kritikalität, Mitbestimmung, AVV) bekommen ein Info-Symbol „i“ mit einer kurzen Erklärung (höchstens zwei Sätze, einfache Sprache, „du“), die zum passenden Thema im Handbuch führt (Komponente `components/InfoTip.tsx`, Texte in `frontend/src/help/terms.ts`, dort auch die Hilfe je Seite). Nicht neben Selbsterklärendem. Bei jeder Änderung an der Anwendung prüfen, ob Info-Symbole neu dazukommen, angepasst oder entfernt werden müssen, und sie im selben Branch mitpflegen. Das Ergebnis der Prüfung in der Rückmeldung nennen („Info-Symbole angepasst“ oder „keine Anpassung nötig“).
 - **Handbuch:** Das Handbuch steht in der Anwendung unter „Handbuch“; die Inhalte liegen in `frontend/src/handbook/content.ts` (Bereiche, Teile und je Thema eine Seite, je Rolle, nur Text). Bei jeder Änderung an der Anwendung prüfen, ob das Handbuch angepasst werden muss, und es im selben Branch mit anpassen. Das Ergebnis der Prüfung in der Rückmeldung nennen („Handbuch angepasst“ oder „keine Anpassung nötig“). Sprache wie in den Neuigkeiten: einfach, „du“, keine Begriffe aus der Entwicklung, keine internen Namen.
 - Betroffene Nachweise in `docs/` aktualisieren (ASVS, WCAG, Datenschutz), wenn sich etwas ändert.
-- **Sicherheitskritische Pfade** (`.github/sicherheitskritisch.txt`) berührt? Dann vor dem PR eine Nachprüfung mit unabhängigem Prüfer (Skill `sicherheitspruefung-asvs`), Angriffstests ergänzen und einen Abschnitt in `docs/security/asvs-l2.md` schreiben; im PR die berührten Pfade nennen. Der Prüfschritt „Sicherheitskritische Pfade“ in der CI erzwingt den Eintrag.
-- **Funde erst veröffentlichen, wenn behoben und ausgerollt.** Unbehobene Funde nie in Repo, Commits, Branch-Namen, Issues oder PR-Texte; Korrektur mit neutraler Commit-Nachricht, ausführliche Beschreibung erst nach dem Ausrollen.
+- **Sicherheitskritische Pfade** (`.github/sicherheitskritisch.txt`) berührt? Dann vor dem PR eine Nachprüfung mit unabhängigem Prüfer (Skill `sicherheitspruefung-asvs`), Angriffstests ergänzen und eine Zeile in `docs/security/asvs-l2.md` unter „Nachprüfungen“ schreiben (Thema, Pfade, Prüfung, Testdateien; keine Funde und Angriffswege); im PR die berührten Pfade nennen. Der Prüfschritt „Sicherheitskritische Pfade“ in der CI erzwingt den Eintrag.
+- **Funde nie im Detail ins Repo.** Unbehobene und noch nicht ausgerollte Funde dort gar nicht erwähnen, auch nicht knapp; Korrekturen mit neutraler Commit-Nachricht. Beschreibungen von Lücken und Angriffswegen gehören weder in Dateien noch in Commits, Branch-Namen, Issues oder PR-Texte, auch nicht nach dem Beheben. Im `CHANGELOG.md` steht nur knapp und neutral, was behoben wurde. Die ausführliche Beschreibung kommt in den Nachweis außerhalb des Repositorys; ist er in der Sitzung nicht erreichbar, bekommt die Person den Text direkt.
 - **Neue Anbindung an ein anderes System:** Berechtigung so klein wie möglich und in `docs/berechtigungen.md` eintragen.
 - **Sicherheitsereignisse** (Anmeldung, Rechte, Exporte, Abgleiche) ins Audit-Log; wo vorgesehen zusätzlich in Messwerte und Alarm.
 - Neue Daten über Personen oder neue Rechte im PR nennen.

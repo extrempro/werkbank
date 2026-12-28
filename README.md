@@ -27,7 +27,7 @@ Open-Source-Plattform für IT-Abteilungen mit gemeinsamer Anmeldung (Microsoft E
 | [`docs/datenschutz.md`](docs/datenschutz.md) | Datenschutz (DSGVO) |
 | [`docs/a11y-wcag22.md`](docs/a11y-wcag22.md) | Barrierefreiheit nach WCAG 2.2 AA |
 | [`docs/usability-iso9241.md`](docs/usability-iso9241.md) | Gebrauchstauglichkeit nach ISO 9241 |
-| [`docs/security/asvs-l2.md`](docs/security/asvs-l2.md) | Sicherheitsnachweis nach OWASP ASVS Stufe 2 |
+| [`docs/security/asvs-l2.md`](docs/security/asvs-l2.md) | Sicherheitsnachweis nach OWASP ASVS Stufe 2 (knappe Fassung) |
 | [`docs/repo-setup.md`](docs/repo-setup.md) | Einrichtung des GitHub-Repositorys |
 | [`deploy/README.md`](deploy/README.md) | Deployment mit Docker Compose, Secrets, Git-Sync, Updates |
 | [`docs/inbetriebnahme.md`](docs/inbetriebnahme.md) | Erste Inbetriebnahme Schritt für Schritt mit Prüfschritten |
