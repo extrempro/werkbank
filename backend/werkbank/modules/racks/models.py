@@ -121,6 +121,8 @@ class Rack(Base):
     )
     name: Mapped[str] = mapped_column(String(40))
     units: Mapped[int] = mapped_column(Integer)
+    # Platz im Raum von links; None: noch nicht geordnet, steht dann nach Namen am Ende
+    position: Mapped[int | None] = mapped_column(Integer)
     note: Mapped[str] = mapped_column(String(1000), default="", server_default="")
     area_id: Mapped[int | None] = mapped_column(
         ForeignKey("net_areas.id", ondelete="RESTRICT"), index=True

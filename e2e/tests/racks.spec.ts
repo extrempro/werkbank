@@ -1228,3 +1228,118 @@ test("Standorte: andere Abteilung sieht Räume nach Art und Racks, sonst nichts"
   await loginAs(page, ALL, "Rita Rack");
   await cleanUp(page, tag);
 });
+
+test("Racks ordnen: mit Pfeilen und Ziehen, gilt im Raum, in der Übersicht und für alle", async ({
+  page,
+}, testInfo) => {
+  const tag = tagOf(testInfo);
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+  const floor = await ownRoom(page, tag);
+  const detail = (await (
+    await page.request.get(`/api/inventory/floors/${floor}`)
+  ).json()) as { rooms: (Named & Record<string, unknown>)[] };
+  const room = detail.rooms[0];
+  await page.request.put(`/api/inventory/rooms/${room.id}`, {
+    data: { ...room, kind: "serverraum" },
+    headers,
+  });
+  const [a, b, c] = ["A", "B", "C"].map((name) => `${name} ${tag}`);
+  for (const name of [a, b, c]) {
+    await post(page, "/api/racks/rack", { room_id: room.id, name, units: 12 });
+  }
+  const heads = page.getByRole("heading", { level: 2, name: /^Rack / });
+  await page.goto(`/bestand/racks/raum/${room.id}`);
+  await expect(heads).toHaveText([`Rack ${a}`, `Rack ${b}`, `Rack ${c}`]);
+
+  await page.getByRole("button", { name: "Racks ordnen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Racks ordnen" });
+  const tiles = dialog.getByRole("listitem");
+  await expect(tiles).toHaveCount(3);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  // Mit der Tastatur: C nach links, der Fokus bleibt am Knopf
+  const left = dialog.getByRole("button", { name: `Rack ${c} nach links` });
+  await left.focus();
+  await page.keyboard.press("Enter");
+  await expect(left).toBeFocused();
+  await expect(dialog.getByRole("status")).toHaveText(
+    `Rack ${c} steht jetzt auf Platz 2 von 3.`,
+  );
+  await expect(tiles).toContainText([a, c, b]);
+  if (testInfo.project.name === "desktop") {
+    await tiles
+      .filter({ hasText: b })
+      .getByText(b)
+      .dragTo(tiles.filter({ hasText: a }).getByText(a), { steps: 8 });
+    await expect(tiles).toContainText([b, a, c]);
+    // Esc beim Ziehen bricht nur das Ziehen ab
+    const from = (await tiles.nth(0).boundingBox())!;
+    const to = (await tiles.nth(2).boundingBox())!;
+    await page.mouse.move(from.x + 60, from.y + 50);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 60, to.y + 50, { steps: 5 });
+    await expect(tiles).toContainText([a, c, b]);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await expect(tiles).toContainText([b, a, c]);
+  } else {
+    const up = dialog.getByRole("button", { name: `Rack ${b} nach links` });
+    await up.click();
+    await up.click();
+    await expect(tiles).toContainText([b, a, c]);
+  }
+  await dialog.getByRole("button", { name: "Reihenfolge speichern" }).click();
+  await expect(
+    page.getByText("Die Reihenfolge der Racks ist gespeichert."),
+  ).toBeVisible();
+  const ordered = [`Rack ${b}`, `Rack ${a}`, `Rack ${c}`];
+  await expect(heads).toHaveText(ordered);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Inzwischen hat jemand anderes geordnet: Nach der Meldung hilft erneutes Öffnen
+  await page.getByRole("button", { name: "Racks ordnen" }).click();
+  const seen = (await (
+    await page.request.get(`/api/racks/raum/${room.id}`)
+  ).json()) as { racks: { rack: Named }[] };
+  const before = seen.racks.map((entry) => entry.rack.id);
+  await page.request.put(`/api/racks/raum/${room.id}/reihenfolge`, {
+    data: { rack_ids: [before[2], before[1], before[0]], before },
+    headers,
+  });
+  await dialog.getByRole("button", { name: `Rack ${b} nach rechts` }).click();
+  await dialog.getByRole("button", { name: "Reihenfolge speichern" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "inzwischen geändert. Öffne „Racks ordnen“ noch einmal.",
+  );
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await confirmDialog(page, "Verwerfen");
+  await expect(heads).toHaveText([`Rack ${c}`, `Rack ${a}`, `Rack ${b}`]);
+  await page.getByRole("button", { name: "Racks ordnen" }).click();
+  await expect(tiles).toContainText([c, a, b]);
+  for (const name of [b, b, a]) {
+    await dialog
+      .getByRole("button", { name: `Rack ${name} nach links` })
+      .click();
+  }
+  await dialog.getByRole("button", { name: "Reihenfolge speichern" }).click();
+  await expect(heads).toHaveText(ordered);
+
+  // Andere Person, nur lesen: dieselbe Reihenfolge, auch in der Übersicht, aber kein Ordnen
+  await loginAs(page, ["Racks.Reader"], "Lea Liest");
+  await page.goto(`/bestand/racks/raum/${room.id}`);
+  await expect(heads).toHaveText(ordered);
+  await expect(page.getByRole("button", { name: "Racks ordnen" })).toHaveCount(
+    0,
+  );
+  await page.goto("/bestand/racks");
+  await page.getByLabel("Suchen").fill(tag);
+  await expect(
+    page.getByRole("link", { name: /^[ABC] (desktop|tablet|handy)$/ }),
+  ).toHaveText([b, a, c]);
+  await expectNoA11yViolations(page);
+
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+});

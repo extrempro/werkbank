@@ -31069,6 +31069,72 @@ body.rack-zieht * {
   user-select: none;
 }
 
+/* Racks ordnen: gleich breite Kacheln, in Leserichtung von links nach rechts */
+.rack-order {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--abstand-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rack-order li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-1);
+  min-width: 0;
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+  cursor: grab;
+  user-select: none;
+}
+
+.rack-order li[data-gezogen] {
+  outline: 2px solid var(--farbe-primaer);
+  opacity: 0.7;
+}
+
+.rack-order-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+}
+
+.rack-order .rack-grip {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+@media (pointer: coarse) {
+  .rack-order .rack-grip {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.rack-order-place {
+  color: var(--farbe-text-leise);
+  font-variant-numeric: tabular-nums;
+}
+
+.rack-order-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rack-order .row-actions {
+  margin-top: auto;
+  padding-top: var(--abstand-1);
+}
+
+.rack-order-said {
+  min-height: 1.5em;
+}
+
 .rack-free {
   border: 1px dashed var(--farbe-kopf-knopf-rand);
   background: none;

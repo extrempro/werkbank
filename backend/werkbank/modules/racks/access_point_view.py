@@ -2,7 +2,8 @@
 
 Sehen darf sie, wer Standorte sieht („Racks & Kabel“ oder „IT-Bestand“). Wie in plans.py geht von
 Büros nur die Nummer hinaus, wenn das Recht „IT-Bestand“ fehlt. Notiz und Gerät im IT-Bestand sieht
-nur, wer ihn lesen darf, den Anschluss nur, wer „Racks & Kabel“ lesen darf.
+nur, wer ihn lesen darf, den Anschluss nur, wer „Racks & Kabel“ lesen darf, den Namen der Firewall
+nur, wer FortiGate lesen darf.
 """
 
 from collections.abc import Collection, Iterable
@@ -68,6 +69,8 @@ class PlanDeviceOut(BaseModel):
     # online, offline, fehlt, unbekannt; von Hand eingetragen: leer
     state: str
     seen_at: datetime | None
+    # FortiGate, die das Gerät meldet; leer: von Hand, keine mehr oder ohne Recht „FortiGate“
+    firewall: str
 
 
 class NewDeviceOut(PlanDeviceOut):
@@ -186,6 +189,8 @@ class Gates:
     """Namen der FortiGates, die abgefragt werden; andere liefern keinen Stand mehr."""
 
     names: dict[int, str]
+    # Alle Namen, auch abgeschaltete; leer ohne Recht „FortiGate“
+    shown: dict[int, str]
 
     def state(self, row: PlanDevice) -> str:
         if row.source == BY_HAND:
@@ -193,9 +198,13 @@ class Gates:
         return row.state if row.fortigate_id in self.names and row.state else UNKNOWN
 
 
-def gates(db: Session) -> Gates:
-    rows = db.execute(select(FgDevice.id, FgDevice.name).where(FgDevice.enabled.is_(True))).all()
-    return Gates({gate_id: name for gate_id, name in rows})
+def gates(db: Session, user: CurrentUser) -> Gates:
+    rows = db.execute(select(FgDevice.id, FgDevice.name, FgDevice.enabled)).all()
+    may_see = user.has_any_role(Role.FORTIGATE_READER)
+    return Gates(
+        names={gate_id: name for gate_id, name, enabled in rows if enabled},
+        shown={gate_id: name for gate_id, name, _ in rows} if may_see else {},
+    )
 
 
 def device_out(row: PlanDevice, known: Gates) -> PlanDeviceOut:
@@ -208,6 +217,7 @@ def device_out(row: PlanDevice, known: Gates) -> PlanDeviceOut:
         by_hand=row.source == BY_HAND,
         state=known.state(row),
         seen_at=row.seen_at,
+        firewall=known.shown.get(row.fortigate_id or 0, ""),
     )
 
 
@@ -240,7 +250,7 @@ def _new_devices(
 def places_out(
     db: Session, user: CurrentUser, access: NetAccess, rows: list[PlanPlace]
 ) -> list[PlaceOut]:
-    known, stock = gates(db), sees_stock(user)
+    known, stock = gates(db, user), sees_stock(user)
     devices = {
         row.id: row
         for row in db.scalars(
@@ -319,7 +329,7 @@ def access_points_out(db: Session, user: CurrentUser) -> AccessPointsOut:
     )
     return AccessPointsOut(
         places=places,
-        new_devices=_new_devices(fresh, places, gates(db)),
+        new_devices=_new_devices(fresh, places, gates(db, user)),
         sees_new=may_see,
         areas=refs(access.areas),
         own_areas=refs(access.choices()),

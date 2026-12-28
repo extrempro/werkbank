@@ -40,7 +40,12 @@ import type { Floor } from "./api";
 const newOption = (device: NewDevice) => ({
   id: device.id,
   label: device.name || device.serial,
-  detail: [device.model, device.serial, device.state === "offline" ? "offline" : ""]
+  detail: [
+    device.model,
+    device.serial,
+    device.firewall,
+    device.state === "offline" ? "offline" : "",
+  ]
     .filter(Boolean)
     .join(" · "),
 });
@@ -631,7 +636,12 @@ export function SwapForm({
           options={others.map((entry) => ({
             id: entry.id,
             label: entry.name,
-            detail: [entry.device && deviceText(entry.device), entry.site, entry.floor]
+            detail: [
+              entry.device && deviceText(entry.device),
+              entry.device?.firewall,
+              entry.site,
+              entry.floor,
+            ]
               .filter(Boolean)
               .join(" · "),
           }))}

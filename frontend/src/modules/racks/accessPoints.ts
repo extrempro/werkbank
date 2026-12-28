@@ -21,6 +21,8 @@ export interface PlanDevice {
   by_hand: boolean;
   state: DeviceState;
   seen_at: string | null;
+  /** FortiGate, die es meldet; leer: von Hand oder ohne Recht „FortiGate“ */
+  firewall: string;
 }
 
 /** Gerät aus der FortiGate, das noch keinen Platz hat */

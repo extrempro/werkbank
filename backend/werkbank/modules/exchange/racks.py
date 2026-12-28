@@ -39,6 +39,7 @@ from werkbank.modules.racks.common import (
     he_text,
     rack_access,
     room_refs,
+    row_order,
 )
 from werkbank.modules.racks.models import (
     KINDS,
@@ -308,7 +309,7 @@ class Racks(RackTable):
                 "Bereich": areas.get(row.area_id or 0, ""),
                 "Notiz": row.note,
             }
-            for row in sorted(rows, key=lambda row: (order[row.room_id], row.name.lower(), row.id))
+            for row in sorted(rows, key=lambda row: (order[row.room_id], row_order(row)))
         }
 
     def in_scope(self, ctx: Context, scope: Scope) -> set[int] | None:
