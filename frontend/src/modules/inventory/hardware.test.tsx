@@ -85,7 +85,13 @@ const late: HardwareSummary = {
   id: 3,
   name: "Notebook C",
   use: "verliehen",
-  lent: { id: 5, person: person("Paul Exempel"), due_on: "2026-11-01", overdue: true },
+  lent: {
+    id: 5,
+    person: person("Paul Exempel"),
+    due_on: "2026-11-01",
+    overdue: true,
+    starts_on: null,
+  },
   todo: [{ reason: "ueberfaellig", since: "2026-11-01", loan_id: 5, case_id: null }],
 };
 const vacant: HardwareSummary = {
@@ -164,6 +170,30 @@ describe("Hardware-Liste: bei wem", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
     expect(window.location.search).toBe("");
     await waitFor(() => expect(calls.at(-1)?.url).not.toContain("reason="));
+  });
+
+  it("nennt geplante Verleihe reserviert und ausgemusterte Geräte nicht unbesetzt", async () => {
+    const planned: HardwareSummary = {
+      ...late,
+      use: "reserviert",
+      lent: { ...late.lent!, starts_on: "2027-01-10" },
+      todo: [],
+    };
+    const retired: HardwareSummary = { ...vacant, status: "ausgemustert", use: "ausgemustert" };
+    stubFetch({ ...routes, "GET /api/inventory/hardware": { ...list, items: [planned, retired] } });
+    render(<HardwarePage roles={READER} />);
+    await screen.findByRole("link", { name: "Notebook C" });
+    expect(cellOf("Notebook C", "Bei wem")).toHaveTextContent("reserviert ab 10.01.2027");
+    expect(cellOf("Telefon D", "Bei wem")).toHaveTextContent(/^ausgemustert$/);
+  });
+
+  it("übergeht einen unbekannten Grund in der Adresse", async () => {
+    window.history.replaceState(null, "", "/bestand/hardware?grund=quatsch");
+    const calls = stubFetch(routes);
+    render(<HardwarePage roles={READER} />);
+    await screen.findByRole("link", { name: "Notebook A" });
+    expect(calls.some((call) => call.url.includes("reason="))).toBe(false);
+    expect(screen.queryByText("Hier ist alles geklärt.")).toBeNull();
   });
 
   it("öffnet einen einzelnen Fall gleich und zählt an den Filtern", async () => {
@@ -256,7 +286,39 @@ describe("Gerät: bei wem", () => {
       room_id: null,
       before_position_id: null,
       before_workplace_id: 2,
+      before_room_id: null,
     });
+  });
+
+  it("behält bei „Niemandem“ den eigenen Raum und zeigt alle Personen", async () => {
+    const location = {
+      room_id: 9,
+      room: "1.20 Lager",
+      floor_id: 4,
+      floor: "1. OG",
+      section: "Bauteil 1",
+      site: "Gebäude A",
+      city: "Musterstadt",
+    };
+    const people = ["Ina", "Alex", "Kim", "Uli", "Toni", "Paula", "Lou"].map(person);
+    const calls = open({ ...detail, people, location }, EDITOR, {
+      "PUT /api/inventory/hardware/2/holder": detail,
+    });
+    const panel = await screen.findByRole("region", { name: "Bei wem" });
+    expect(within(panel).queryByRole("link", { name: /Lou/ })).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Alle 7 zeigen" }));
+    expect(within(panel).getByRole("link", { name: /Lou/ })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Zuordnung ändern" }));
+    const dialog = screen.getByRole("dialog", { name: "Zuordnung ändern" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Niemandem" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Zuordnung speichern" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+        workplace_id: null,
+        room_id: 9,
+        before_room_id: 9,
+      }),
+    );
   });
 
   it("führt offene Punkte in den Verleih und bietet dann kein Zuordnen an", async () => {

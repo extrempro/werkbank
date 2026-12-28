@@ -1231,6 +1231,15 @@ def _move(
     )
 
 
+def _holder_details(row: InventoryHardware) -> dict[str, object]:
+    return {
+        **_details(row),
+        "stelle": row.position_id,
+        "arbeitsplatz": row.workplace_id,
+        "raum": row.room_id,
+    }
+
+
 class HolderIn(BaseModel):
     """Neue Zuordnung; ohne Stelle und Arbeitsplatz gehört das Gerät danach niemandem."""
 
@@ -1241,6 +1250,8 @@ class HolderIn(BaseModel):
     # Wem es beim Öffnen gehörte: Hat es inzwischen jemand anders vergeben, wird nichts geändert
     before_position_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     before_workplace_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    # Nur geprüft, wenn mitgeschickt: Die Auswahl freier Geräte kennt den Raum nicht
+    before_room_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
 
 
 @router.put("/hardware/{hardware_id}/holder")
@@ -1248,17 +1259,25 @@ def set_holder(
     request: Request, hardware_id: ObjectId, body: HolderIn, user: Editor, db: DbDep
 ) -> HardwareOut:
     """Ordnet ein Gerät zu, ohne die übrigen Angaben anzufassen."""
+    from werkbank.modules.inventory.person_change import lock_changes
+
+    # Wie beim Zusammenführen von Stellen und beim Verleih zuerst die Reihe, dann das Gerät
+    lock_changes(db)
     row = db.get(InventoryHardware, hardware_id, with_for_update=True)
     if row is None:
         raise _not_found()
     if row.status == STATUS_RETIRED:
         raise _conflict("Das Gerät ist ausgemustert.")
-    if (row.position_id, row.workplace_id) != (body.before_position_id, body.before_workplace_id):
+    stale_room = "before_room_id" in body.model_fields_set and row.room_id != body.before_room_id
+    if stale_room or (row.position_id, row.workplace_id) != (
+        body.before_position_id,
+        body.before_workplace_id,
+    ):
         raise _conflict("Das Gerät wurde inzwischen anders zugeordnet. Lade die Seite neu.")
     room = _room(db, body.room_id)
     position, workplace = _holder(db, body.position_id, body.workplace_id)
     _check_assignable(db, row, position, workplace)
-    before = {**_details(row), "stelle": row.position_id, "arbeitsplatz": row.workplace_id}
+    before = _holder_details(row)
     changes = [text for text in (_move(db, user, row, position, workplace),) if text]
     if row.room_id != (room.id if room else None):
         changes.append(
@@ -1268,8 +1287,7 @@ def set_holder(
         row.room_id = room.id if room else None
     if changes:
         add_event(db, row.id, user, "Geändert: " + "; ".join(changes))
-        after = {**_details(row), "stelle": row.position_id, "arbeitsplatz": row.workplace_id}
-        details: dict[str, object] = {"vorher": before, "nachher": after}
+        details: dict[str, object] = {"vorher": before, "nachher": _holder_details(row)}
         _audit(db, request, user, "geraet_zugeordnet", "geraet", row.id, details)
     db.commit()
     db.refresh(row)
@@ -1280,6 +1298,9 @@ def set_holder(
 def update_hardware(
     request: Request, hardware_id: ObjectId, body: HardwareIn, user: Editor, db: DbDep
 ) -> HardwareOut:
+    from werkbank.modules.inventory.person_change import lock_changes
+
+    lock_changes(db)
     row = _hardware(db, hardware_id)
     kind = _kind(db, body.kind_id)
     model = _model(db, body.model_id)

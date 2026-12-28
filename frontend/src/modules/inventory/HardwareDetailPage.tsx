@@ -14,7 +14,7 @@ import { Icon } from "../../components/Icon";
 import { MenuButton, type MenuAction } from "../../components/MenuButton";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import { TodoPanel, type TodoItem } from "../../components/TodoPanel";
-import { DEVICE_REASONS, Few, KindSign, UsePill } from "./devices";
+import { AllOf, DEVICE_REASONS, KindSign, UsePill } from "./devices";
 import { HolderDialog } from "./HolderDialog";
 import { listPath } from "./paged";
 import { Link } from "../../components/Link";
@@ -340,7 +340,7 @@ function HolderChain({ device }: { device: Hardware }) {
           <Icon name="stellen" />
           <div>
             <span className="asset-chain-name">{positions.length > 1 ? "Stellen" : "Stelle"}</span>
-            <Few
+            <AllOf
               items={positions.map((position) => (
                 <Link key={position.id} to={positionPath(position.id)}>
                   {position.number} {position.name}
@@ -355,8 +355,10 @@ function HolderChain({ device }: { device: Hardware }) {
           <Icon name="verleih" />
           <div>
             <span className="asset-chain-name">
-              Verliehen bis {formatDay(loan.due_on)} ·{" "}
-              <Link to={loanPath(loan.id)}>Verleih {loan.number}</Link>
+              {device.lent?.starts_on
+                ? `Reserviert ab ${formatDay(device.lent.starts_on)}`
+                : `Verliehen bis ${formatDay(loan.due_on)}`}{" "}
+              · <Link to={loanPath(loan.id)}>Verleih {loan.number}</Link>
             </span>
             <PersonName oid={loan.person_oid} name={loan.person_name} />
           </div>
@@ -369,7 +371,7 @@ function HolderChain({ device }: { device: Hardware }) {
               {device.owner ? "Ausgegeben an" : people.length > 1 ? "Personen" : "Person"}
             </span>
             {people.length > 0 ? (
-              <Few
+              <AllOf
                 items={people.map((person) => (
                   <PersonName key={person.oid ?? person.name} oid={person.oid} name={person.name} />
                 ))}

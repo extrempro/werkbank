@@ -462,11 +462,16 @@ function HolderCell({ device }: { device: HardwareSummary }) {
     return (
       <>
         <PersonName oid={device.lent.person.oid} name={device.lent.person.name} link={false} />
-        <span className="fg-sub">verliehen bis {formatDay(device.lent.due_on)}</span>
+        <span className="fg-sub">
+          {device.lent.starts_on
+            ? `reserviert ab ${formatDay(device.lent.starts_on)}`
+            : `verliehen bis ${formatDay(device.lent.due_on)}`}
+        </span>
       </>
     );
   }
-  if (!device.holder) {
+  // Ausgemusterte behalten ihre frühere Zuordnung; „unbesetzt“ wäre hier falsch
+  if (!device.holder || device.use === "ausgemustert") {
     return <UsePill use={device.use} />;
   }
   return (
@@ -529,7 +534,6 @@ function DeviceRow({
                 .filter((part) => part && part !== "–")
                 .join(" · ") || device.kind}
             </span>
-            {device.status === "ausgemustert" && <UsePill use="ausgemustert" />}
             {device.todo.map((entry) => (
               <span key={entry.reason} className="pill pill-todo">
                 {DEVICE_REASONS[entry.reason].label}
@@ -567,7 +571,8 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   // Gewählter Grund aus „Zu klären“; in der Adresse, damit er beim Zurückgehen bleibt
-  const reason = useSearchParam("grund");
+  const wanted = useSearchParam("grund");
+  const reason = Object.hasOwn(DEVICE_REASONS, wanted) ? wanted : "";
   const [kindId, setKindId] = useState<number | null>(null);
   const [warranty, setWarranty] = useState<WarrantyFilter>("");
   // Maske für ein neues Gerät; je Runde eine leere, mit Rückmeldung zum vorigen

@@ -3,7 +3,7 @@ import { errorText } from "../../api";
 import { Segmented } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { setLeaveGuard } from "../../router";
-import { setHolder, type Hardware, type HolderRef, type LookupItem } from "./api";
+import { locationItem, setHolder, type Hardware, type HolderRef, type LookupItem } from "./api";
 import { LookupPicker } from "./LookupPicker";
 
 type Goal = HolderRef["kind"] | "";
@@ -24,9 +24,11 @@ export function HolderDialog({
   onDone: (next: Hardware) => void;
   onClose: () => void;
 }) {
+  // Der eigene Raum steht schon da, sonst ginge er bei „Niemandem“ unbemerkt verloren
+  const [before] = useState(() => (device.location ? locationItem(device.location) : null));
   const [goal, setGoal] = useState<Goal>(device.holder_ref?.kind ?? "stelle");
   const [holder, setHolderItem] = useState<LookupItem | null>(null);
-  const [room, setRoom] = useState<LookupItem | null>(null);
+  const [room, setRoom] = useState<LookupItem | null>(before);
   const [tried, setTried] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,7 +63,7 @@ export function HolderDialog({
       title={device.holder_ref ? "Zuordnung ändern" : "Gerät zuordnen"}
       sub={`${device.name}, bisher ${device.holder_ref?.label ?? "niemandem zugeordnet"}`}
       narrow
-      dirty={holder !== null || room !== null || goal !== (device.holder_ref?.kind ?? "stelle")}
+      dirty={holder !== null || room !== before || goal !== (device.holder_ref?.kind ?? "stelle")}
       busy={busy}
       error={error}
       onClose={onClose}
@@ -80,7 +82,7 @@ export function HolderDialog({
         onChange={(next) => {
           setGoal(next);
           setHolderItem(null);
-          setRoom(null);
+          setRoom(before);
           setTried(false);
         }}
       />
@@ -103,7 +105,7 @@ export function HolderDialog({
           kind="room"
           label="Liegt danach in"
           placeholder="Raum, Etage oder Standort …"
-          hint="Freiwillig, zum Beispiel der Lagerraum."
+          hint="Zum Beispiel der Lagerraum. Leer lassen: kein Raum."
           value={room}
           onChange={setRoom}
         />

@@ -403,6 +403,30 @@ def loanable(db: Session, device: InventoryHardware) -> str | None:
     return None
 
 
+def _still_loanable(db: Session, ids: list[int]) -> list[InventoryHardware]:
+    """Prüft nach der Abfrage in Entra noch einmal, jetzt gesperrt: Inzwischen kann ein Gerät
+    zugeordnet, ausgegeben oder verliehen worden sein."""
+    from werkbank.modules.inventory.person_change import lock_changes
+
+    lock_changes(db)
+    found = {
+        hardware_id: db.get(
+            InventoryHardware, hardware_id, with_for_update=True, populate_existing=True
+        )
+        for hardware_id in sorted(ids)
+    }
+    devices = []
+    for hardware_id in ids:
+        device = found[hardware_id]
+        if device is None:
+            raise _invalid("Unbekanntes Gerät")
+        reason = loanable(db, device)
+        if reason:
+            raise _conflict(reason)
+        devices.append(device)
+    return devices
+
+
 def close_overdue_cases(db: Session, loan: InventoryLoan, user: CurrentUser | None) -> None:
     """Alles zurück: offene Vorgänge „überfällig“ und „Person nicht mehr aktiv“ schließen sich."""
     for case in _cases_for(db, loan.id):
@@ -555,7 +579,6 @@ def create_loan(
     if body.due_on < start_on:
         raise _invalid("Das Rückgabedatum darf nicht vor dem Startdatum liegen.")
     ids = list(dict.fromkeys(body.hardware_ids))
-    devices = []
     for hardware_id in ids:
         device = db.get(InventoryHardware, hardware_id)
         if device is None:
@@ -563,7 +586,6 @@ def create_loan(
         reason = loanable(db, device)
         if reason:
             raise _conflict(reason)
-        devices.append(device)
     try:
         person = lookup(body.person.oid.lower())
     except PeopleError as exc:
@@ -575,6 +597,7 @@ def create_loan(
         raise _invalid("Diese Person gibt es in Entra nicht.")
     if not person.enabled:
         raise _conflict("Das Konto dieser Person ist in Entra deaktiviert.")
+    devices = _still_loanable(db, ids)
     loan = InventoryLoan(
         number=next_number(db, "verleih", InventoryLoan),
         person_oid=person.oid,

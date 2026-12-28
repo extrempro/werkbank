@@ -80,7 +80,14 @@ export interface HardwareSummary {
   people: PersonRef[];
   /** Wie `place`, aber auch über Arbeitsplatz oder Stelle */
   where: string | null;
-  lent: { id: number; person: PersonRef; due_on: string; overdue: boolean } | null;
+  lent: {
+    id: number;
+    person: PersonRef;
+    due_on: string;
+    overdue: boolean;
+    /** Vorab geplant: ab wann; bis dahin nur reserviert */
+    starts_on: string | null;
+  } | null;
   todo: DeviceTodo[];
 }
 
@@ -417,7 +424,7 @@ export interface HolderTarget {
 
 /** Nur die Zuordnung ändern. Hat sie sich seit dem Laden geändert, lehnt der Server ab. */
 export function setHolder(
-  device: Pick<Hardware, "id" | "position_id" | "workplace_id">,
+  device: Pick<Hardware, "id" | "position_id" | "workplace_id" | "location">,
   target: HolderTarget,
 ): Promise<Hardware> {
   return putJson(
@@ -426,6 +433,7 @@ export function setHolder(
       ...target,
       before_position_id: device.position_id,
       before_workplace_id: device.workplace_id,
+      before_room_id: device.location?.room_id ?? null,
     },
     { quiet: true },
   );

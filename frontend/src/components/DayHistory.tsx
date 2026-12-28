@@ -36,6 +36,10 @@ export interface HistoryLine {
   after?: string;
 }
 
+/** Angaben, mit denen der Server eine Änderung beginnt; ein „; “ davor trennt zwei Änderungen */
+const FIELDS =
+  /^(Bezeichnung|Art|Modell|Hersteller und Modell|Seriennummer|Hostname|Anschaffung|Angeschafft am|Standort|Raum|Zuordnung|Typ|Zweck|Abteilung|Ausstattung|Vorlage): |^(Notiz|Beschäftigungsgruppe) geändert$|^Stelle (entfernt|hinzugefügt)/;
+
 /**
  * „Geändert: Hostname: a → b; Standort: c → d“ wird zu einer Zeile je Änderung. Andere Texte
  * bleiben unverändert stehen, damit nichts verloren geht.
@@ -48,7 +52,7 @@ export function historyLines(text: string): HistoryLine[] {
   const parts: string[] = [];
   for (const part of (changed[1] ?? "").split("; ")) {
     // Ein Semikolon in einem Wert (z. B. in der Notiz) beginnt keine neue Änderung
-    if (parts.length > 0 && !/^[A-ZÄÖÜ][^:→]{0,40}(: |$)/.test(part)) {
+    if (parts.length > 0 && !FIELDS.test(part)) {
       parts[parts.length - 1] += `; ${part}`;
     } else {
       parts.push(part);

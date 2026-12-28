@@ -1,6 +1,6 @@
 /* Gemeinsames der Seiten Hardware, Arbeitsplätze und Stellen: Symbol je Geräteart, Stand eines
    Geräts, kurze Aufzählung in einer Zelle. */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../../components/Icon";
 import { formatDay, type DeviceReason, type DeviceUse, type HardwareSummary } from "./api";
 
@@ -71,6 +71,26 @@ export function Few({ items, max = 3 }: { items: readonly ReactNode[]; max?: num
     <>
       {items.slice(0, max)}
       {rest > 0 && <span className="small">+ {rest} weitere</span>}
+    </>
+  );
+}
+
+/** Auf der Detailseite: die ersten fünf, die übrigen auf Knopfdruck */
+export function AllOf({ items }: { items: readonly ReactNode[] }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      {all ? items : items.slice(0, 5)}
+      {items.length > 5 && (
+        <button
+          type="button"
+          className="button button-ghost button-dense"
+          aria-expanded={all}
+          onClick={() => setAll(!all)}
+        >
+          {all ? "Weniger zeigen" : `Alle ${items.length} zeigen`}
+        </button>
+      )}
     </>
   );
 }

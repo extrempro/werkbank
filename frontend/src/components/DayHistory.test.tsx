@@ -11,10 +11,10 @@ describe("DayHistory", () => {
       { title: "Standort", before: "1.12", after: "2.14" },
     ]);
     // Semikolon und Doppelpunkt im Wert trennen nichts ab
-    expect(historyLines("Geändert: Notiz: alt; siehe unten → neu: ok")).toEqual([
-      { title: "Notiz", before: "alt; siehe unten", after: "neu: ok" },
+    expect(historyLines("Geändert: Bezeichnung: Dock → Dock; Reserve: A; Notiz geändert")).toEqual([
+      { title: "Bezeichnung", before: "Dock", after: "Dock; Reserve: A" },
+      { title: "Notiz geändert" },
     ]);
-    expect(historyLines("Geändert: Notiz")).toEqual([{ title: "Notiz" }]);
     expect(historyLines("Verliehen: VL-1; bis 3.5.")).toEqual([
       { title: "Verliehen: VL-1; bis 3.5." },
     ]);

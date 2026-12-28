@@ -1,13 +1,16 @@
 """Hardware: bei wem ein Gerät ist, wo es steht, was zu klären ist, und das Zuordnen."""
 
+import threading
 from collections.abc import Iterator
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from fastapi import FastAPI
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from tests.conftest import wait_until_blocked
 from tests.inventory_rooms import room_for_tests
 from tests.test_inventory_lists import position
 from tests.test_inventory_staff import BASE, HEADERS, OID
@@ -16,6 +19,7 @@ from tests.test_inventory_staff import device as new_device
 from tests.test_m365_api import client_for
 from werkbank.core.models import AuditLog
 from werkbank.core.sessions import now_utc
+from werkbank.db import get_sessionmaker
 from werkbank.modules.inventory.models import (
     InventoryCase,
     InventoryHardware,
@@ -23,7 +27,11 @@ from werkbank.modules.inventory.models import (
     InventoryIssueItem,
     InventoryLoan,
     InventoryLoanItem,
+    InventoryPosition,
 )
+from werkbank.modules.inventory.people import Person, get_person_lookup
+from werkbank.modules.inventory.person_change import lock_changes
+from werkbank.modules.racks.models import RackDevice
 
 
 def _clean(db: Session) -> None:
@@ -44,13 +52,13 @@ def device(client: Any, name: str, **extra: Any) -> int:
     return int(new_device(client, "Notebook", name, **extra)["id"])
 
 
-def lend(db: Session, hardware_id: int, number: str, days: int) -> None:
+def lend(db: Session, hardware_id: int, number: str, days: int, start: int = -30) -> None:
     today = now_utc().date()
     loan = InventoryLoan(
         number=number,
         person_oid=OID,
         person_name="Paul Exempel",
-        issued_on=today - timedelta(days=30),
+        issued_on=today + timedelta(days=start),
         due_on=today + timedelta(days=days),
     )
     db.add(loan)
@@ -59,10 +67,26 @@ def lend(db: Session, hardware_id: int, number: str, days: int) -> None:
     db.commit()
 
 
-def case(db: Session, hardware_id: int, number: str, kind: str = "weg", state: str = "neu") -> None:
+def use_of(client: Any, hardware_id: int) -> Any:
+    return client.get(f"{BASE}/hardware/{hardware_id}").json()["use"]
+
+
+def case(
+    db: Session,
+    hardware_id: int,
+    number: str,
+    kind: str = "weg",
+    state: str = "neu",
+    facts: dict[str, Any] | None = None,
+) -> None:
     db.add(
         InventoryCase(
-            number=number, kind=kind, status=state, title="Test", hardware_id=hardware_id, facts={}
+            number=number,
+            kind=kind,
+            status=state,
+            title="Test",
+            hardware_id=hardware_id,
+            facts=facts or {},
         )
     )
     db.commit()
@@ -213,3 +237,110 @@ def test_set_holder_respects_loan_issue_and_retired(db: Session) -> None:
         assert answer.status_code == 409 and word in answer.json()["detail"]
     uses = {entry["id"]: entry["use"] for entry in listed(editor, state="alle")["items"]}
     assert uses == {lent: "verliehen", reserved: "reserviert", retired: "ausgemustert"}
+
+
+@pytest.mark.db
+def test_planned_loan_and_rack_without_place(db: Session) -> None:
+    editor = client_for(["Bestand.Editor"], "nutzung-geplant")
+    planned, spare = device(editor, "Geplant"), device(editor, "Ausgebaut")
+    lend(db, planned, "VL-6", 20, start=5)
+    db.add(RackDevice(name="Pruef-Switch", kind="switch", hardware_id=spare))
+    db.commit()
+    try:
+        row = editor.get(f"{BASE}/hardware/{planned}").json()
+        # Bis zum Start liegt es noch im Lager: reserviert, nicht verliehen
+        assert row["use"] == "reserviert" and row["lent"]["starts_on"] is not None
+        assert listed(editor)["counts"]["verliehen"] == 0
+        # Aus dem Rack genommen: wieder zu vergeben
+        assert use_of(editor, spare) == "frei"
+    finally:
+        db.execute(delete(RackDevice).where(RackDevice.hardware_id == spare))
+        db.commit()
+
+
+@pytest.mark.db
+def test_return_case_covers_all_devices(db: Session) -> None:
+    editor = client_for(["Bestand.Editor"], "nutzung-rueckgabe")
+    first, second = device(editor, "Eins"), device(editor, "Zwei")
+    case(db, first, "V-6", kind="rueckgabe", facts={"hardware_ids": [first, second, "x", True]})
+    body = listed(editor)
+    assert {entry["use"] for entry in body["items"]} == {"ungeklaert"}
+    assert body["todo"]["groups"][0]["count"] == 2
+    choice = editor.get(f"{BASE}/lookup", params={"kind": "hardware", "free": "true"}).json()
+    assert choice["items"] == []
+
+
+@pytest.mark.db
+def test_set_holder_checks_room_and_audits_it(db: Session) -> None:
+    editor = client_for(["Bestand.Editor"], "zuordnen-raum")
+    room = room_for_tests(db)
+    item = device(editor, "Notebook", room_id=room)
+    path = f"{BASE}/hardware/{item}/holder"
+    stale = editor.put(path, json={"before_room_id": None}, headers=HEADERS)
+    assert stale.status_code == 409
+    done = editor.put(path, json={"before_room_id": room}, headers=HEADERS)
+    assert done.status_code == 200 and done.json()["location"] is None
+    entry = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "bestand.geraet_zugeordnet", AuditLog.object_id == str(item))
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert entry is not None and entry.details is not None
+    assert entry.details["vorher"]["raum"] == room and entry.details["nachher"]["raum"] is None
+
+
+@pytest.mark.db
+def test_loan_checks_again_after_person_lookup(db: Session) -> None:
+    editor = client_for(["Bestand.Editor"], "verleih-rennen")
+    other = client_for(["Bestand.Editor"], "verleih-rennen-2")
+    item, target = device(editor, "Notebook"), position(editor, "Einkauf")
+
+    def slow_lookup(oid: str) -> Person:
+        # Während der Abfrage in Entra ordnet jemand anders das Gerät zu
+        done = other.put(
+            f"{BASE}/hardware/{item}/holder", json={"position_id": target}, headers=HEADERS
+        )
+        assert done.status_code == 200
+        return Person(
+            oid=OID, name="Pia Beispiel", upn="pia@example.com", department="", job_title="",
+            enabled=True, mail="pia@example.com",
+        )  # fmt: skip
+
+    cast(FastAPI, editor.app).dependency_overrides[get_person_lookup] = lambda: slow_lookup
+    due = (now_utc().date() + timedelta(days=10)).isoformat()
+    answer = editor.post(
+        f"{BASE}/loans",
+        json={"hardware_ids": [item], "person": {"oid": OID}, "due_on": due},
+        headers=HEADERS,
+    )
+    assert answer.status_code == 409 and "zugeordnet" in answer.json()["detail"]
+    assert db.scalar(select(InventoryLoan.id)) is None
+
+
+@pytest.mark.db
+def test_set_holder_waits_for_merge_before_locking(db: Session) -> None:
+    """Läuft gerade ein Zusammenführen von Stellen, wartet das Zuordnen, ohne etwas zu sperren."""
+    editor = client_for(["Bestand.Editor"], "zuordnen-reihe")
+    old, new = position(editor, "Alt"), position(editor, "Neu")
+    item = device(editor, "Notebook", position_id=old)
+    answers: list[int] = []
+
+    def assign() -> None:
+        body = {"position_id": new, "before_position_id": old}
+        answers.append(
+            editor.put(f"{BASE}/hardware/{item}/holder", json=body, headers=HEADERS).status_code
+        )
+
+    with get_sessionmaker()() as session:
+        lock_changes(session)
+        thread = threading.Thread(target=assign)
+        thread.start()
+        try:
+            wait_until_blocked(session)
+            session.get(InventoryPosition, old, with_for_update=True)
+            # Früher hielt das Zuordnen das Gerät schon fest: gegenseitiges Warten
+            session.get(InventoryHardware, item, with_for_update={"nowait": True})
+        finally:
+            session.rollback()
+            thread.join(20)
+    assert answers == [200]

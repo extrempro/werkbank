@@ -51,6 +51,8 @@ class LoanBrief(BaseModel):
     person: PersonRef
     due_on: date
     overdue: bool
+    # Vorab geplant: ab wann; bis dahin ist das Gerät nur reserviert
+    starts_on: date | None = None
 
 
 class HardwareTodo(BaseModel):
@@ -156,6 +158,7 @@ def _loans(db: Session, today: date) -> dict[int, LoanBrief]:
             person=PersonRef(name=loan.person_name, oid=loan.person_oid or None),
             due_on=loan.due_on,
             overdue=loan.due_on < today,
+            starts_on=loan.issued_on if loan.issued_on > today else None,
         )
         for hardware_id, loan in db.execute(
             select(InventoryLoanItem.hardware_id, InventoryLoan)
@@ -165,19 +168,29 @@ def _loans(db: Session, today: date) -> dict[int, LoanBrief]:
     }
 
 
+def _case_devices(case: InventoryCase) -> list[int]:
+    """Geräte eines Vorgangs. Eine Rückgabe umfasst alle zurückgegebenen; `hardware_id` nennt
+    dort nur das erste."""
+    ids = [case.hardware_id] if case.hardware_id is not None else []
+    if case.kind == "rueckgabe":
+        ids += [
+            entry for entry in (case.facts or {}).get("hardware_ids") or [] if type(entry) is int
+        ]
+    return list(dict.fromkeys(ids))
+
+
 def _cases(db: Session) -> dict[int, list[HardwareTodo]]:
     found: dict[int, list[HardwareTodo]] = {}
     for case in db.scalars(
         select(InventoryCase)
         .where(
-            InventoryCase.hardware_id.is_not(None),
             InventoryCase.kind.in_(CASE_REASONS),
             InventoryCase.status != "fertig",
         )
         .order_by(InventoryCase.id)
     ):
-        if case.hardware_id is not None:
-            found.setdefault(case.hardware_id, []).append(
+        for hardware_id in _case_devices(case):
+            found.setdefault(hardware_id, []).append(
                 HardwareTodo(
                     reason=CASE_REASONS[case.kind],
                     since=local_day(case.created_at),
@@ -194,7 +207,9 @@ def _in_racks(db: Session) -> set[int]:
     return {
         row
         for row in db.scalars(
-            select(RackDevice.hardware_id).where(RackDevice.hardware_id.is_not(None))
+            select(RackDevice.hardware_id).where(
+                RackDevice.hardware_id.is_not(None), RackDevice.rack_id.is_not(None)
+            )
         )
         if row is not None
     }
@@ -214,7 +229,7 @@ def usages(db: Session, rows: list[InventoryHardware]) -> dict[int, Usage]:
         if row.status == "ausgemustert":
             return "ausgemustert"
         if row.id in loans:
-            return "verliehen"
+            return "verliehen" if loans[row.id].starts_on is None else "reserviert"
         if row.position_id is not None or row.workplace_id is not None:
             return "zugeordnet"
         if row.id in reserved:
