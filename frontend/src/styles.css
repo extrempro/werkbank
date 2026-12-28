@@ -30324,6 +30324,15 @@ button.net-tile:hover {
     --rack-breite: calc(var(--rack-he) * 11.4 + 72px + var(--rack-rand));
   }
 
+  /* „Automatisch“: etwas schmaler, wenn dafür alle Racks nebeneinander passen */
+  .rack-row[data-groesse="auto"] {
+    --rack-mindest: max(
+      320px,
+      var(--rack-breite) * 0.75,
+      min(var(--rack-breite), (100% - (var(--rack-zahl) - 1) * 16px) / var(--rack-zahl))
+    );
+  }
+
   .rack-row .rack-frame {
     --rack-zeile: var(--rack-he);
   }
@@ -30348,7 +30357,10 @@ button.net-tile:hover {
   .rack-row:not([data-groesse="kompakt"]) {
     grid-template-rows: max-content;
     grid-template-columns: none;
-    grid-auto-columns: minmax(var(--rack-breite), calc(var(--rack-breite) * 1.25));
+    grid-auto-columns: minmax(
+      var(--rack-mindest, var(--rack-breite)),
+      calc(var(--rack-breite) * 1.25)
+    );
     grid-auto-flow: column;
     align-content: start;
     align-items: stretch;

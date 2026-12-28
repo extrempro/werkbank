@@ -492,6 +492,7 @@ export function RoomPage({ id }: { id: number }) {
                   "--rack-he": `${unit}px`,
                   "--rack-raum": `${height}px`,
                   "--rack-leisten": strips,
+                  "--rack-zahl": data.racks.length,
                 } as CSSProperties
               }
               // Rollt in sich, darum auch mit der Tastatur erreichbar (WCAG 2.1.1)

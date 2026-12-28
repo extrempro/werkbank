@@ -239,7 +239,7 @@ Bedienelemente (Knöpfe, Links in Knopf-Optik, Felder) berühren sich nie. Der A
 
 - **Knopfgruppen nur in einem Behälter mit `gap`:** `.actions` (8 px, bricht um), in Tabellenzellen `.row-actions` als `div` in der Zelle (nie die Zelle selbst flex machen). Eigene Klassen für Kopf, Liste oder Leiste dürfen Lage und Ausrichtung ändern, den Abstand nehmen sie von `.actions` oder haben selbst `gap`.
 - **Nicht:** ein Leerzeichen `{" "}` zwischen Knöpfen, `margin` am Knopf, `.button + .button`. Bricht die Zeile um, fehlt sonst der Abstand nach oben.
-- **Mindestabstand 4 px**, Vorgabe 8 px zwischen Knöpfen. Bewusst verbundene Gruppen bekommen am Behälter `data-abstand="verbunden"` (z. B. Ansicht „Kompakt/Ausführlich“, Schwerebalken, Emoji-Raster); Segmentknöpfe (`.segmented`) gelten von selbst als verbunden.
+- **Mindestabstand 4 px**, Vorgabe 8 px zwischen Knöpfen. Bewusst verbundene Gruppen bekommen am Behälter `data-abstand="verbunden"` (z. B. Ansicht „Kompakt/Ausführlich“, Schwerebalken, Emoji-Raster); Segmentknöpfe (`.segmented`) gelten von selbst als verbunden; in einer Leiste nehmen sie `compact` (ohne Beschriftung darüber, Knöpfe ohne Lücke).
 - **Erste Zeile im Blatt:** Das „×“ haftet oben rechts; die erste Zeile eines Blatts hält 52 px frei (`.detail-sheet > .detail-body > :first-child`). Inhalte im Blatt stehen in `div.detail-body` (Modul-Label, Überschrift, Inhalt).
 - **Was nicht zählt:** Reiter, Einträge von Menüs, Klapplisten und Bäumen, Zeilen einer Liste untereinander, Elemente ineinander (z. B. „Suche leeren“ im Feld) und alles auf einer anderen Ebene (haftende Leisten, Blätter, Klapplisten über dem Inhalt). Beim Info-Symbol zählt der sichtbare Kreis, nicht die größere Tippfläche.
 - **Prüfung:** Der E2E-Helfer `expectNoA11yViolations` (über `expectControlsApart`) meldet auf jeder geprüften Seite Bedienelemente, die sich berühren oder näher als 4 px stehen; `components/Spacing.test.ts` findet Leerzeichen zwischen Knöpfen, Behälter von Aktionen ohne `gap` und Abstände am Knopf.
@@ -267,6 +267,7 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - **Ein Baustein:** Jeder Rücksprung zur übergeordneten Seite oder Liste entsteht nur über `components/BackLink.tsx`. Ein Test (`BackLink.test.tsx`) hält fest, dass es keine eigenen „Zurück zu …“-Links oder `case-back`-Links mehr gibt.
 - **Ort:** ganz oben auf der Seite, über Modul-Label und Überschrift. In Liste und Ansicht nebeneinander steht er oben in der Ansicht, nur schmal sichtbar (Klasse `case-back`).
 - **Aussehen:** Pfeil nach links, dahinter nur das Ziel („Einstellungen“, „Alle Geräte“), Linkfarbe, halbfett, ohne Unterstrich. Beim Darüberfahren und mit Fokus eine blaue Fläche, der Pfeil rückt nach links. Klickfläche mindestens 44 px hoch.
+- **Kompakter Kopf** (`compact`, seit 0.382.0): Auf Arbeitsseiten, deren Inhalt die Höhe braucht (bisher nur der Raum mit Racks), steht der Rücksprung als Pfeilknopf links neben der Überschrift, ohne Modul-Label. Name für Screenreader und Tooltip bleiben „Zurück: <Ziel>“.
 - **Screenreader** hören „Zurück: <Ziel>“. Es bleibt ein echter Link mit Adresse, Strg+Klick öffnet einen neuen Tab. Schließt er nur eine Ansicht auf derselben Seite, übernimmt `onBack` das.
 - **Nicht dafür:** „Zurück“ in Assistenten und Schritt-Abläufen (Knopf neben „Weiter“), Blättern (Vorige, Nächste), das Pfeilsymbol im Ticket-Kopf (`IconButton`-Muster).
 
@@ -305,9 +306,16 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - Nur Screenshots aus der Testumgebung mit erfundenen Daten (`e2e/scripts/neuigkeiten-bild.mjs`), nie aus einer echten Instanz. Hell, 2-fach, auf den betroffenen Ausschnitt zugeschnitten.
 - WebP in `frontend/src/assets/neuigkeiten`, Name `<version>-<thema>-<vorher|nachher>.webp`, höchstens 150 KB, mit Alternativtext (Pflicht) und kurzer Bildunterschrift. Klick zeigt das Bild groß (Esc schließt). Der Test in `NewsPage.test.tsx` prüft Datei, Größe und Alternativtext.
 
+### Leiste über einer Arbeitsfläche
+
+- **Wofür:** Umschalter und Werkzeuge über einer Zeichnung oder einem Plan (Vorbild: Raum mit Racks, `.rack-bar`). Der Kopf darüber hat eine Zeile, damit die Arbeitsfläche früh beginnt.
+- **Nichts springt:** Die Leiste ist in jeder Darstellung gleich hoch, feste Umschalter behalten ihren Platz. Wird es eng, klappen Werkzeuge in einen Knopf mit Fläche darunter (`components/DropButton.tsx`), sie brechen nicht in eine weitere Zeile um. Mit wenig Platz hat die Leiste von vornherein zwei Zeilen.
+- **Seltene Aktionen** stehen unter „…“ (`components/MenuButton.tsx`, „Weitere Aktionen“), die Hauptaktion immer als eigener Knopf daneben.
+- **Was in sich rollt,** ist mit der Tastatur erreichbar (`tabIndex`, `role="region"` mit Namen), und Stehendes verdeckt den Fokus nicht (`scroll-padding`).
+
 ### Breite und Lesemodus
 
-- **Breite:** Unter Konto › Darstellung (und als Schalter im Kontomenü) wählt jede Person „Normal“ oder „Breiter“ (`layoutWidth.ts`, Attribut `data-breite` am Wurzelelement, gilt für diesen Browser). „Breiter“ hebt `.page` auf 1600 px und `.page-wide` auf 1840 px. Fließtext (`.page-sub`, Absätze direkt in Seite, Panel und Detail) behält höchstens 90 Zeichen Zeilenlänge. Neue Seiten bauen auf `.page`/`.page-wide` auf und legen keine eigene feste Höchstbreite für den ganzen Inhalt fest; Tabellen, Matrizen, Raster und Boards nutzen die verfügbare Breite, Text bekommt eine Lesebreite.
+- **Breite:** Unter Konto › Darstellung (und als Schalter im Kontomenü) wählt jede Person „Normal“ oder „Breiter“ (`layoutWidth.ts`, Attribut `data-breite` am Wurzelelement, gilt für diesen Browser). „Breiter“ hebt `.page` auf 1600 px und `.page-wide` auf 1840 px. Fließtext (`.page-sub`, Absätze direkt in Seite, Panel und Detail) behält höchstens 90 Zeichen Zeilenlänge. Neue Seiten bauen auf `.page`/`.page-wide` auf und legen keine eigene feste Höchstbreite für den ganzen Inhalt fest; Tabellen, Matrizen, Raster und Boards nutzen die verfügbare Breite, Text bekommt eine Lesebreite. Die Seite eines Raums mit Racks nutzt in beiden Einstellungen das ganze Fenster, weil sie eine Zeichnung ist und kein Text.
 - **Lesemodus:** Seiten, die man vor allem liest (Doku-Seite in der Ansicht, Handbuch-Thema, Neuigkeiten, Ticket, IT-Projekt auf den Reitern Übersicht und Jour Fixe, Prüfblatt), haben im Kopf den Knopf „Lesemodus“ (`components/ReadingMode.tsx`, Attribut `data-lesemodus`). Er blendet Menü, Bereichsleiste, Schnellzugriff am Handy und Werkzeuge aus und stellt den Inhalt mittig in Lesebreite mit etwas größerer Schrift. Esc oder „Lesemodus beenden“ schaltet zurück (im Prüfblatt schließt Esc das Blatt), beim Verlassen der Seite oder des Reiters endet er von selbst; er wird nicht gespeichert. Was im Lesemodus stört (Werkzeugleisten, Bearbeiten, Seitenspalten), bekommt die Klasse `no-read`. Formulare, Listen und Arbeitsseiten bekommen keinen Lesemodus.
 
 ## 6. Farben und Schrift

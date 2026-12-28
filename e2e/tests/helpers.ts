@@ -151,6 +151,7 @@ export async function expectControlsApart(page: Page) {
           : box;
         // In einer Fläche, die in sich rollt, zählt nur, was darin zu sehen ist
         const visible = clipped(node, shown);
+        if (visible.width <= 0 || visible.height <= 0) continue;
         items.push({ node, box: visible });
       }
     }
