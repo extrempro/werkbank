@@ -115,7 +115,16 @@ describe("areasFor", () => {
     expect(groups(["Racks.Reader"])).toEqual([null]);
     expect(groups(["Bestand.Reader"])).toEqual([null]);
     expect(groups(["Bestand.Editor", "Racks.Admin"])).toEqual([null]);
+    expect(groups(["Standorte.Reader", "Software.Reader"])).toEqual([null]);
     expect(groups(["Netz.Admin", "Software.Reader"])).toEqual([]);
+  });
+
+  it("führt mit „Standorte“ allein direkt zu den Standorten", () => {
+    const area = areasFor(["Standorte.Reader"]).find((entry) => entry.id === "bestand");
+    expect(area?.home).toBe("/bestand/standorte");
+    expect(allNavItems(area?.groups ?? []).map((item) => item.path)).toEqual([
+      "/bestand/standorte",
+    ]);
   });
 
   const all = ["Werkbank.Admin", "Config.Reader", "Evergreen.Editor"];

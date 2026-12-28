@@ -145,8 +145,8 @@ export function RacksPage() {
       {data && data.rooms.length === 0 && (
         <p className="panel panel-empty">
           Racks stehen in Serverräumen und Etagenverteilern, bisher ist kein Raum so gekennzeichnet.
-          Das macht unter <Link to={INVENTORY_LOCATIONS_PATH}>Standorte</Link>, wer den IT-Bestand
-          bearbeiten darf: beim Einzeichnen oder später am Raum unter „Art des Raums“.
+          Das macht unter <Link to={INVENTORY_LOCATIONS_PATH}>Standorte</Link>, wer sie verwalten
+          darf: beim Einzeichnen oder später am Raum unter „Art des Raums“.
         </p>
       )}
       {data && data.rooms.length > 0 && data.racks.length === 0 && (

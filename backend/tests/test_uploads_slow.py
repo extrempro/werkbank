@@ -27,7 +27,7 @@ from werkbank.core.models import UserSession
 from werkbank.modules.inventory.models import InventoryFloorPlan
 
 APP = Path(uploads.__file__).parents[1]
-EDITOR = ["Bestand.Editor"]
+EDITOR = ["Bestand.Editor", "Standorte.Admin"]
 
 
 def test_only_the_shared_way_reads_request_bodies() -> None:

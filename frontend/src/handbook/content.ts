@@ -2925,7 +2925,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Standorte“ sehen auch alle mit dem Recht „Racks & Kabel“, aber nur zum Lesen und ohne Nutzung der Büros, Arbeitsplätze, Personen und Geräte. Das Bild des Grundrisses sehen sie ganz, mit allem, was darin steht. Lade deshalb keins hoch, auf dem Namen von Personen stehen.",
+                text: "„Standorte“ ist ein eigenes Recht und gilt immer für alle Standorte. „Lesen“ zeigt die Etagen mit Grundriss, bei Büros nur mit Nummer; dasselbe sehen alle mit „Racks & Kabel“. „Verwalten“ erlaubt zusätzlich, Standorte, Etagen, Grundrisse und Räume zu ändern; dafür sind Name und Nutzung aller Räume zu sehen. Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf. Das Bild des Grundrisses sehen alle ganz, mit allem, was darin steht. Lade deshalb keins hoch, auf dem Namen von Personen stehen.",
               },
               {
                 kind: "text",
@@ -2937,7 +2937,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Anlegen und ändern dürfen nur Bearbeiterinnen und Bearbeiter des IT-Bestands:",
+                text: "Anlegen und ändern darf nur, wer „Standorte“ verwaltet. „IT-Bestand: Bearbeiten“ allein genügt nicht:",
               },
               {
                 kind: "steps",
@@ -3636,7 +3636,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Racks stehen nur in Räumen, die unter Standorte als Serverraum oder Etagenverteiler gekennzeichnet sind. Das macht, wer den IT-Bestand bearbeiten darf.",
+                  "Racks stehen nur in Räumen, die unter Standorte als Serverraum oder Etagenverteiler gekennzeichnet sind. Das macht, wer „Standorte“ verwalten darf.",
                   "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen. In einem Raum, der schon Racks hat, steht der Knopf unter „…“. Den Namen schlägt die Werkbank vor, sobald der Raum gewählt ist: ein Präfix je Art des Raums und die nächste Nummer über alle Standorte. Du kannst ihn ändern.",
                   "Tipp im Rack auf einen freien Platz, um dort ein Gerät anzulegen.",
                   "Zum Umsetzen ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Mit dem Finger ziehst du am Griff links. Freie Plätze leuchten auf, „Rückgängig“ in der Meldung setzt es zurück.",
@@ -3677,7 +3677,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "hint",
-                text: "Nutzung der Büros, Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf. Hat ein Raum keine Nummer, steht dort „Raum ohne Nummer“. Räume einzeichnen und kennzeichnen darf, wer ihn bearbeitet. Fehlt ein Raum oder stimmt etwas nicht, gib der IT Bescheid.",
+                text: "Arbeitsplätze, Personen und Geräte sieht nur, wer den IT-Bestand lesen darf, die Nutzung der Büros auch, wer „Standorte“ verwaltet. Hat ein Raum keine Nummer, steht dort „Raum ohne Nummer“. Räume einzeichnen und kennzeichnen darf, wer „Standorte“ verwaltet. Fehlt ein Raum oder stimmt etwas nicht, gib der IT Bescheid.",
               },
             ],
             links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
@@ -5344,7 +5344,8 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Tickets – Nutzen: Öffnet den Bereich. Welche Tickets du siehst und bearbeitest, regelt deine Rolle je Ticket-Bereich (Bearbeiten oder Bereichsverwaltung); ohne sie siehst du keine Tickets. Umgekehrt reicht die Rolle allein nicht: Bei „Kein Zugriff“ sind Tickets gesperrt. Gehört ein Ticket jemandem ohne Zugriff, geht die Meldung an den Bereich, und wer dort bearbeitet, darf es übernehmen. Wer sich noch nie angemeldet hat, steht nicht zur Auswahl. Verwalten: Zusätzlich legst du Ticket-Bereiche an, änderst Name und Postfach und vergibst die Bereichsverwaltung. Tickets siehst du dadurch nicht automatisch.",
                   "Dokumentation – Nutzen: Öffnet die Dokumentation. Welche Seiten du siehst und änderst, regeln deine Arbeitsbereiche und die Rechte einzelner Seiten. Verwalten: Zusätzlich legst du Arbeitsbereiche an, ordnest Personen zu, archivierst und leerst den Papierkorb. Inhalte siehst du nur, wo du Mitglied bist.",
-                  "IT-Bestand – Lesen: Du siehst Hardware mit Verlauf, Stammdaten und Vorgänge, änderst aber nichts. Bearbeiten: Zusätzlich erfasst und änderst du Hardware, setzt Inventurnummern, musterst aus und pflegst Stammdaten und Vorgänge.",
+                  "IT-Bestand – Lesen: Du siehst Hardware mit Verlauf, Standorte, Stammdaten und Vorgänge, änderst aber nichts. Bearbeiten: Zusätzlich erfasst und änderst du Hardware, setzt Inventurnummern, musterst aus und pflegst Stammdaten und Vorgänge. Räume und Grundrisse ändert, wer „Standorte“ verwalten darf.",
+                  "Standorte – Lesen: Du siehst alle Standorte mit Grundriss. Bei Büros steht nur die Raumnummer; Nutzung, Arbeitsplätze, Personen und Geräte siehst du nicht. Verwalten: Zusätzlich legst du Städte, Standorte, Etagen, Grundrisse und Räume an, änderst und löschst sie, an allen Standorten. Namen und Nutzung siehst du dafür bei allen Räumen.",
                   "Software – Lesen: Du siehst Software mit Lizenzen, Verträgen, Nutzern und Abgleich, änderst aber nichts. Verwalten: Zusätzlich legst du Software an, änderst sie, pflegst Nutzerlisten und nimmst Software außer Betrieb.",
                   "Netz – Lesen: Du siehst DNS-Zonen und den DNS-Abgleich. Pflegen: Zusätzlich pflegst du Zonen und Einträge, liest Zonendateien ein, startest den Abgleich, lässt Abweichungen bewusst so und übernimmst den Stand aus dem DNS.",
                   "Gerätezuordnung – Nutzen: Du scannst neue Windows-Geräte per QR-Code, schickst sie zur Freigabe oder verwirfst sie. Freigeben kannst du mit einem verbundenen Admin-Konto.",

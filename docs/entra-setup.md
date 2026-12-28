@@ -132,7 +132,7 @@ Wenn alle einmal angemeldet waren und die Gruppen eingetragen sind, können die 
 | Doku Nutzer | `Doku.Nutzer` | Bereich Dokumentation öffnen; welche Seiten, regeln die Arbeitsbereiche in der Werkbank |
 | Doku-Verwaltung | `Doku.Admin` | Arbeitsbereiche anlegen und Personen zuordnen, Versionen und Papierkorb verwalten (Inhalte nur als Mitglied) |
 | Ticket-Verwaltung | `Tickets.Verwaltung` | Ticket-Bereiche anlegen, Postfächer eintragen, Rollen der Bereiche vergeben (kein Zugriff auf Tickets) |
-| IT-Bestand Bearbeiter | `Bestand.Editor` | IT-Bestand pflegen: Hardware erfassen, Inventurnummern setzen, ausmustern, Stellen besetzen (Personensuche in Entra), Arbeitsplätze, Standorte, Stammdaten |
+| IT-Bestand Bearbeiter | `Bestand.Editor` | IT-Bestand pflegen: Hardware erfassen, Inventurnummern setzen, ausmustern, Stellen besetzen (Personensuche in Entra), Arbeitsplätze, Stammdaten; Standorte und Räume nur mit der Stufe „Standorte: Verwalten“ aus der Verwaltung |
 
 Für alle Rollen gilt:
 - **Zulässige Mitgliedstypen:** Benutzer/Gruppen
