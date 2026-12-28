@@ -16,6 +16,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Beim Löschen eines VLANs nennt die Rückfrage auch die Anschlüsse; es geht nur, wenn man auch diese Geräte pflegt.
 
+## [0.391.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Lizenztexte mitgeliefert:** Der Build sammelt die Lizenztexte aller Pakete der Oberfläche, der Schriften und des übernommenen Codes in `lizenzen.txt` (`frontend/licenses/collect.ts`). Verlinkt unter Konto › Werkbank als „Lizenzen“. Fehlt einem Paket der Text, bricht der Build ab.
+
+## [0.390.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks & Kabel › Access Points:** Liste aller Access Points über alle Standorte mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss (`AccessPointsPage.tsx`, `modules/racks/access_point_list.py`, `GET /api/racks/access-points/liste`). Suche, Filter, Sortieren und Gruppieren, Vorgabe nach Firewall, ohne Recht „FortiGate“ nach Standort. Der Switch-Anschluss folgt Kabeln und Strecken. Zeilen führen zum Grundriss und von dort zurück.
+- **Excel-Export** der Liste mit Eintrag im Audit-Log (`access_point.exportiert`); die Spalte „Firewall“ nur mit dem Recht „FortiGate“.
+- **IT-Monitoring › FortiGate › Übersicht:** Zahl der Access Points, gesamt und je Gerät, mit Verweis in die Liste (nur mit dem Recht „Racks & Kabel“).
+
 ## [0.389.0] – 2026-12-28
 
 ### Hinzugefügt

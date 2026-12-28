@@ -7,14 +7,17 @@ FortiGate (access_point_sync.py) und schreibt nie dorthin.
 
 from typing import Annotated, Any, Literal, Self
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS
 from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
+from werkbank.core.xlsx import Sheet, download
 from werkbank.modules.inventory.models import InventoryFloor
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.ips import _note
@@ -26,6 +29,7 @@ from werkbank.modules.racks.access_point_links import (
     log_place,
     place_values,
 )
+from werkbank.modules.racks.access_point_list import ListRow, list_rows, sheet_rows
 from werkbank.modules.racks.access_point_view import (
     AccessPointsOut,
     PlaceDetailOut,
@@ -79,6 +83,34 @@ GONE = "Diesen Access Point gibt es nicht mehr."
 @router.get("")
 def list_access_points(user: PlanReader, db: DbDep) -> AccessPointsOut:
     return access_points_out(db, user)
+
+
+@router.get("/liste")
+def list_everywhere(user: Reader, db: DbDep) -> list[ListRow]:
+    """Über alle Standorte, mit dem Anschluss am Switch."""
+    return list_rows(db, user)
+
+
+class ExportIn(BaseModel):
+    # Wie in der Liste, Geräte ohne Platz mit Minus; None: alle
+    ids: list[Annotated[int, Field(ge=-MAX_DB_ID, le=MAX_DB_ID)]] | None = Field(
+        default=None, max_length=MAX_IDS
+    )
+
+
+@router.post("/export")
+def export_access_points(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
+    rows = list_rows(db, user)
+    if body.ids is not None:
+        wanted = set(body.ids)
+        rows = [row for row in rows if row.id in wanted]
+    sheet = Sheet(
+        name="Access Points", rows=sheet_rows(rows, user.has_any_role(Role.FORTIGATE_READER))
+    )
+    details = {"anzahl": len(rows)}
+    audit(db, user, request_ip(request), "access_point.exportiert", AUDIT_TYPE, "mehrere", details)
+    db.commit()
+    return download([sheet], "access-points.xlsx")
 
 
 @router.get("/anschluesse")

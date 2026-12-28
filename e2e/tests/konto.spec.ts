@@ -41,6 +41,23 @@ test("Konto zeigt Angaben, Rechte, Geräte, Darstellung und Version", async ({
   ).toBeVisible();
 });
 
+test("Konto führt zu den Lizenztexten der mitgelieferten Bausteine", async ({
+  page,
+}) => {
+  await loginAs(page, ["Evergreen.Reader"], "Lina Lizenz");
+  await page.goto("/konto");
+  const link = page.getByRole("link", { name: /^Lizenzen/ });
+  await expect(link).toHaveAttribute("href", "/lizenzen.txt");
+  const response = await page.request.get("/lizenzen.txt");
+  expect(response.headers()["content-type"]).toBe("text/plain; charset=utf-8");
+  const text = await response.text();
+  // Paket, Schrift und übernommener Code
+  expect(text).toContain("three · MIT · https://github.com/mrdoob/three.js");
+  expect(text).toContain("JetBrains Mono (Schrift) · OFL-1.1");
+  expect(text).toContain("AutopilotQR");
+  await expectNoA11yViolations(page);
+});
+
 test("Auf allen anderen Geräten abmelden", async ({ page, browser }) => {
   // Eigener Name je Lauf, damit Sitzungen früherer Läufe nicht mitzählen.
   const name = `Gerd Geräte ${Date.now() % 100_000_000}`;

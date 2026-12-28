@@ -346,7 +346,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Das Kontomenü oben rechts (dein Bild oder deine Initialen) führt zur Seite „Konto“: deine Angaben aus Microsoft, deine Rechte je Bereich mit kurzer Erklärung, die angemeldeten Geräte, die Darstellung (automatisch, hell oder dunkel), die Breite (normal oder breiter: Tabellen und Übersichten bekommen auf großen Bildschirmen mehr Platz, Texte behalten ihre Lesebreite; auch im Kontomenü unter „Breiter“ umschaltbar), die Schriftgröße im Menü (klein, normal, groß, sehr groß) und die Abstände im Menü (kompakt, normal, weiträumig; mit dem Finger bleiben Einträge immer gut antippbar; alles gilt nur für diesen Browser), einen Link zu den Einstellungen der Benachrichtigungen und die Version der Werkbank.",
+                text: "Das Kontomenü oben rechts (dein Bild oder deine Initialen) führt zur Seite „Konto“: deine Angaben aus Microsoft, deine Rechte je Bereich mit kurzer Erklärung, die angemeldeten Geräte, die Darstellung (automatisch, hell oder dunkel), die Breite (normal oder breiter: Tabellen und Übersichten bekommen auf großen Bildschirmen mehr Platz, Texte behalten ihre Lesebreite; auch im Kontomenü unter „Breiter“ umschaltbar), die Schriftgröße im Menü (klein, normal, groß, sehr groß) und die Abstände im Menü (kompakt, normal, weiträumig; mit dem Finger bleiben Einträge immer gut antippbar; alles gilt nur für diesen Browser), einen Link zu den Einstellungen der Benachrichtigungen und die Version der Werkbank. Dort führt „Lizenzen“ zu den Lizenztexten der fremden Bausteine, die in der Werkbank stecken.",
               },
               {
                 kind: "text",
@@ -3814,6 +3814,20 @@ export const AREAS: readonly Area[] = [
                   "Von selbst verschwindet kein Platz. Klappt ein Abruf nicht, wird nur der Status unbekannt.",
                   "Ändern darf einen Access Point, wer „Racks & Kabel“ bearbeiten darf und seinen Bereich pflegt. Alle anderen sehen ihn nur.",
                   "Das Kürzel für neue Namen steht in den Stammdaten unter „Nummernkreise“.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Alle Access Points über alle Standorte stehen unter „Racks & Kabel“ in der Liste „Access Points“: mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss. Du brauchst dafür das Recht „Racks & Kabel“.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Die Liste ist nach Firewall gruppiert. Darfst du FortiGate nicht lesen, fehlt die Firewall, und die Liste ist nach Standort gruppiert. Unter „Gruppieren“ stellst du das um.",
+                  "Mit „Offline oder fehlt“, „Ohne Anschluss“, „Nicht eingezeichnet“ und „Platz ohne Gerät“ findest du, was noch zu tun ist.",
+                  "Ein Klick auf eine Zeile öffnet den Grundriss mit dem Access Point. Geändert wird nur dort, „Access Points“ ganz oben führt zurück zur Liste.",
+                  "Der Switch-Anschluss kommt aus den eingetragenen Kabeln und Strecken. Steht dort „kein Switch“, fehlt noch ein Kabel.",
+                  "„Excel-Export“ lädt alle Treffer. Auch die Übersicht unter IT-Monitoring FortiGate zeigt die Zahl je Firewall und führt in die Liste.",
                 ],
               },
               {

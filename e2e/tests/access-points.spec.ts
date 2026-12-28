@@ -183,3 +183,59 @@ test("Access Points: andere Abteilung ohne Pflegerecht liest nur", async ({
   await loginAs(page, ALL, "Rita Rack");
   await clearPoints(page, tag);
 });
+
+test("Access Points: Liste über alle Standorte, zum Grundriss und zurück", async ({
+  page,
+}, testInfo) => {
+  const tag = tagOf(testInfo);
+  await loginAs(page, ALL, "Rita Rack");
+  await clearPoints(page, tag);
+  await cleanUp(page, tag);
+  const floor = await floorWithPlan(page, tag);
+  const device = {
+    source: "hand",
+    model: "Modell A",
+    serial: `BSP-7-${tag}`,
+  };
+  for (const [number, hung] of [
+    [7, device],
+    [8, { source: "ohne" }],
+  ] as const) {
+    await post(page, API, {
+      name: `AP-${number} ${tag}`,
+      floor_id: floor,
+      position: { x: 10 * number, y: 60 },
+      device: hung,
+    });
+  }
+
+  await loginAs(page, ["Racks.Reader"], "Tom Technik");
+  await page.goto("/bestand/racks/access-points");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("heading", { level: 1, name: /^Access Points/ }),
+  ).toBeVisible();
+  // Ohne das Recht „FortiGate“ gibt es keine Firewall, also auch keine Spalte
+  await expect(main.getByText("Firewall", { exact: true })).toHaveCount(0);
+  await main.getByLabel("Suchen").fill(tag);
+  await expect(main.getByText(/^2 von \d+ Access Points$/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  const row = main.getByRole("row", { name: new RegExp(`AP-7 ${tag}`) });
+  await expect(row).toContainText("kein Anschluss gewählt");
+  await expect(row).toContainText("von Hand gepflegt");
+
+  const download = page.waitForEvent("download");
+  await main.getByRole("button", { name: "Excel-Export" }).click();
+  expect((await download).suggestedFilename()).toBe("access-points.xlsx");
+
+  // Die ganze Zeile führt zum Grundriss, der Link oben zurück
+  await row.getByText(`BSP-7-${tag}`).click();
+  await expect(page.getByRole("region", { name: `AP-7 ${tag}` })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await main.getByRole("link", { name: "Zurück: Access Points" }).click();
+  await expect(page).toHaveURL(/\/bestand\/racks\/access-points/);
+
+  await loginAs(page, ALL, "Rita Rack");
+  await clearPoints(page, tag);
+});

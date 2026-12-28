@@ -278,6 +278,38 @@ describe("FortiGate", () => {
     expect(screen.queryByRole("button", { name: "Jetzt abrufen" })).not.toBeInTheDocument();
   });
 
+  it("führt mit „Racks & Kabel“ zu den Access Points je Gerät", async () => {
+    const [first] = overview.devices;
+    const point = (id: number, state: string, firewall: string) => ({
+      id,
+      device: { state, firewall },
+    });
+    const calls = stub({
+      "GET /api/monitoring/fortigate/overview": overview,
+      "GET /api/racks/access-points/liste": [
+        point(1, "online", first!.name),
+        point(2, "offline", first!.name),
+        point(3, "", ""),
+      ],
+    });
+    render(<FortigateOverviewPage roles={["FortiGate.Reader", "Racks.Reader"]} />);
+    const list = "/bestand/racks/access-points";
+    expect(
+      await screen.findByRole("link", { name: `2 Access Points an ${first!.name} ansehen` }),
+    ).toHaveAttribute("href", `${list}?q=${first!.name}`);
+    expect(screen.getByRole("link", { name: "Liste öffnen" })).toHaveAttribute("href", list);
+    expect(screen.getByRole("link", { name: "1 offline oder fehlt" })).toHaveAttribute(
+      "href",
+      `${list}?ansicht=offline`,
+    );
+    cleanup();
+    calls.length = 0;
+    render(<FortigateOverviewPage roles={["FortiGate.Reader"]} />);
+    await screen.findByRole("table");
+    expect(screen.queryByText("Access Points")).toBeNull();
+    expect(calls.some((call) => call.includes("/racks/"))).toBe(false);
+  });
+
   it("markiert offene Felder und zeigt die Detailansicht", async () => {
     const calls = stub({
       "GET /api/monitoring/fortigate/overview": overview,
