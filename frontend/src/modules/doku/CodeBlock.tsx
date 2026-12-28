@@ -21,6 +21,8 @@ import javascript from "highlight.js/lib/languages/javascript";
 import json from "highlight.js/lib/languages/json";
 import markdown from "highlight.js/lib/languages/markdown";
 import nginx from "highlight.js/lib/languages/nginx";
+import php from "highlight.js/lib/languages/php";
+import phpTemplate from "highlight.js/lib/languages/php-template";
 import powershell from "highlight.js/lib/languages/powershell";
 import python from "highlight.js/lib/languages/python";
 import sql from "highlight.js/lib/languages/sql";
@@ -33,6 +35,7 @@ export const CODE_LANGUAGES: readonly { id: string; label: string }[] = [
   { id: "bash", label: "Bash / Shell" },
   { id: "powershell", label: "PowerShell" },
   { id: "python", label: "Python" },
+  { id: "php", label: "PHP" },
   { id: "json", label: "JSON" },
   { id: "yaml", label: "YAML" },
   { id: "xml", label: "XML / HTML" },
@@ -57,6 +60,8 @@ const registered = createLowlight({
   json,
   markdown,
   nginx,
+  php,
+  "php-template": phpTemplate,
   powershell,
   python,
   sql,
@@ -74,13 +79,28 @@ const plain: typeof registered.highlightAuto = (value) => ({
 });
 
 /**
+ * PHP, das mit HTML gemischt ist, braucht eine eigene Grammatik: Die für PHP liest auch den Text
+ * zwischen den Tags als Code (ein Apostroph färbt dann den Rest als Zeichenkette). Umgekehrt
+ * färbt die gemischte nichts ohne „<?php“, deshalb bleibt sie die Ausnahme.
+ */
+export function grammarFor(language: string, value: string): string {
+  if (language !== "php" || !/<\?(?:php|=)/i.test(value)) {
+    return language;
+  }
+  const mixed = !value.trimStart().startsWith("<?") || /\?>\s*\S/.test(value);
+  return mixed ? "php-template" : "php";
+}
+
+/**
  * Ohne gewählte Sprache bleibt der Code einfarbig: kein automatisches Raten. Sehr lange Blöcke
  * ebenso, damit die Seite beim Lesen und Tippen flüssig bleibt.
  */
 const lowlight: typeof registered = {
   ...registered,
   highlight: (language, value, options) =>
-    value.length > HIGHLIGHT_MAX ? plain(value) : registered.highlight(language, value, options),
+    value.length > HIGHLIGHT_MAX
+      ? plain(value)
+      : registered.highlight(grammarFor(language, value), value, options),
   highlightAuto: plain,
 };
 

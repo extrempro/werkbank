@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.386.1] – 2026-12-28
+
+### Behoben
+
+- **Dokumentation, Codeblock:** PHP fehlte in der Auswahl der Sprachen. Code wird auch ohne `<?php` eingefärbt, gemischt mit HTML über die Grammatik `php-template` (`grammarFor` in `doku/CodeBlock.tsx`). Blöcke, die schon als PHP eingefügt waren (z. B. aus VS Code), sind jetzt ebenfalls farbig.
+
 ## [0.385.0] – 2026-12-28
 
 ### Hinzugefügt
