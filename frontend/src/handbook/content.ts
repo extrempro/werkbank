@@ -4013,7 +4013,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "„VLAN anlegen“: Nummer und Name genügen. Wähl einen Standort, wenn es nur dort gilt; ohne Standort gilt es überall.",
+                  "„VLAN anlegen“: Nummer und Name genügen. Wähl einen Standort, wenn es nur dort gilt; ohne Standort gilt es überall. Die Farbe sucht die Werkbank aus, wenn du keine wählst.",
                   "„Aus der Firewall“ bietet die VLANs aus dem letzten FortiGate-Abruf an, auch solche ohne eigenes Netz. Wähl zuerst den Standort, hak an und prüf die Namen. Den Knopf siehst du, wenn du auch „FortiGate: Lesen“ hast.",
                   "Das Netz dazu trägst du am Netz ein: „Netz bearbeiten“, „VLAN“. Für mehrere: unter IP-Adressen ankreuzen, „Bearbeiten“, „VLAN“.",
                 ],
@@ -4043,8 +4043,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Unter der Nummer des Anschlusses steht sein VLAN untagged, „+“ heißt: weitere tagged. „VLANs an diesem Switch“ fasst gleiche Anschlüsse zusammen.",
-                  "„VLAN hervorheben“ zeigt, wo ein VLAN ankommt. Die Seite des VLANs nennt alle Switches mit ihren Anschlüssen.",
+                  "Unter der Nummer des Anschlusses steht sein VLAN untagged in der Farbe des VLANs. „+3“ heißt: drei weitere tagged. Ein VLAN hat an jedem Switch dieselbe Farbe; ändern kannst du sie am VLAN mit „VLAN bearbeiten“.",
+                  "Klick über den Anschlüssen auf ein VLAN, dann siehst du nur, wo es ankommt: „U“ steht für untagged, „T“ für tagged. Ein zweiter Klick zeigt wieder alles. Die Seite des VLANs nennt alle Switches mit ihren Anschlüssen.",
+                  "„VLANs an diesem Switch“ zeigt dasselbe als Liste mit Suche: je Anschluss samt dem, was dort steckt, je VLAN oder gleiche Anschlüsse zusammen.",
+                  "Ist der Switch anders eingestellt als eingetragen, steht das ganz oben auf seiner Seite. „Klären“ öffnet die Entscheidung gleich dort.",
                   "Viele auf einmal: In der CSV-Liste „Anschlüsse“ gibt es die Spalten „VLAN untagged“ und „VLANs tagged“, z. B. „20“ und „30, 40-42“, „alle“ oder „keine“.",
                 ],
               },
@@ -4113,7 +4115,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Verknüpfen: Bei gleicher Seriennummer geschieht das von selbst. Passt nur Adresse oder Name, steht unter „Switches“ ein Vorschlag, den du mit „Passt“ bestätigst. Sonst wählst du mit „Quelle wählen“ den Zabbix-Host oder FortiSwitch.",
                   "Steht am Switch noch kein VLAN, übernimmst du unter „Noch ohne VLANs“ alles Gelesene auf einmal.",
-                  "Klick auf eine Abweichung und wähl, was gelten soll: das Gelesene, das Eingetragene oder „Bewusst so lassen“ mit einem Grund. Mehrere hakst du an.",
+                  "Klick auf eine Abweichung, hier oder oben auf der Seite des Switches, und wähl, was gelten soll: das Gelesene, das Eingetragene oder „Bewusst so lassen“ mit einem Grund. Mehrere hakst du an.",
                   "Gibt es ein gelesenes VLAN noch nicht, legst du es mit „VLAN anlegen“ an und machst an derselben Stelle weiter.",
                 ],
               },
