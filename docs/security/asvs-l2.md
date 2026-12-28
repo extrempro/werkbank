@@ -35,6 +35,8 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
 | 28.12.2026 | – | Einlesen der Ticket-Mails in die Liste der sicherheitskritischen Pfade aufgenommen | `.github/sicherheitskritisch.txt` (zwei Einträge dazu) | Prüfschritt der CI mit alter und neuer Liste ausgeführt; kein eigener Prüfer, weil nur Einträge dazukommen und kein Code geändert ist. Die beiden Dateien selbst: unabhängiger Prüfer bei 0.396.2, `tests/test_tickets_mail_intake.py` |
+| 28.12.2026 | 0.399.1 | Content Security Policy an die Empfehlung von ASVS 5.0 angeglichen | `backend/werkbank/security.py`, Versionsangaben | unabhängiger Prüfer mit gebautem Frontend; `tests/test_devices_api.py` |
+| 28.12.2026 | 0.399.0 | Listen IP-Adressen, DNS-Zonen und Öffentliche IPs neu gestaltet, Suche nach DNS-Einträgen | `frontend/package.json`, `frontend/package-lock.json`, `e2e/package.json`, `e2e/package-lock.json`, `backend/pyproject.toml`, `backend/uv.lock` (jeweils nur die Versionsnummer) | unabhängiger Prüfer; `tests/test_network.py`, `tests/test_network_subnets.py`, `tests/test_routes_anonymous.py` |
 | 28.12.2026 | 0.398.0 | Vorhandene Stellen und Arbeitsplätze auf ein neues Präfix umstellen | `backend/migrations/versions/0197_fruehere_nummern.py`, Versionsangaben | unabhängiger Prüfer; `tests/test_inventory_renumber.py` |
 | 28.12.2026 | – | Nachweis im Repository gekürzt, Arbeitsregeln dazu angepasst | `CLAUDE.md`, `.github/sicherheitskritisch.txt` (nur Kommentar), `.github/pull_request_template.md` | unabhängiger Prüfer; Prüfschritt in der CI unverändert (`tests/test_critical_paths.py`) |
 

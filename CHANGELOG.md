@@ -8,6 +8,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Sicherheitskritische Pfade:** Das Einlesen der Ticket-Mails (`mailread.py`, `mailread_child.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
 
+## [0.399.1] – 2026-12-28
+
+### Sicherheit
+
+- **Sicherheits-Header:** Die Content Security Policy setzt `base-uri 'none'`, wie von ASVS 5.0 empfohlen.
+
+## [0.399.0] – 2026-12-28
+
+### Geändert
+
+- **IP-Adressen, DNS-Zonen, Öffentliche IPs:** oben „Punkte zu klären“ mit Knopf zur Stelle (`components/TodoPanel.tsx`), betroffene Zeilen sind markiert; die Spalten „Hinweise“ mit „keine“ entfallen.
+- **IP-Adressen:** Belegung als Balken, nächste freie Adresse mit „Vergeben“ in der Liste, Filter „Fast voll“ und Standort. Seltenere Wege zum Anlegen stehen im Menü neben „Netz anlegen“. `GET /api/netz/netze` liefert dazu `next_free`, `todo` und `todo_total`.
+- **DNS-Zonen:** getrennt nach öffentlich, intern und Reverse, Stand je Zone als Balken (`ok`, `differing`, `kept`, `inactive`), Suche auch nach einzelnen Einträgen (`GET /api/netz/records/suche`).
+- **Öffentliche IPs:** je Block eine Tabelle mit Adressen und freien Bereichen statt Kacheln und Liste; fremde Adressen in einem eigenen Reiter. Filter „Mit Hinweis“ und Gruppieren sind entfallen.
+
 ## [0.398.0] – 2026-12-28
 
 ### Hinzugefügt
