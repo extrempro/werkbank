@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from tests.test_tickets import BASE, areas, client_for, db, new_ticket  # noqa: F401
@@ -20,6 +20,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.people import PeopleError, Person, get_people_finder
+from werkbank.modules.tickets.models import Ticket
 
 READER = ["Tickets.Nutzer", "Bestand.Reader"]
 
@@ -106,9 +107,15 @@ def test_reporter_inventory_only_with_inventory_rights(db: Session, areas: dict[
     # Umgekehrt: Tickets zur Stelle
     seen = reader.get(f"{BASE}/by-position/{position_id}").json()
     assert [t["number"] for t in seen["items"]] == [ticket["number"]]
+    assert (seen["open"], seen["total"], seen["hidden"]) == (1, 1, 0)
     # Wer den Bereich nicht sieht, bekommt nur die Anzahl
     hans = client_for("Hans Haus", READER)
-    assert hans.get(f"{BASE}/by-position/{position_id}").json() == {"items": [], "hidden": 1}
+    assert hans.get(f"{BASE}/by-position/{position_id}").json() == {
+        "items": [],
+        "hidden": 1,
+        "open": 0,
+        "total": 0,
+    }
     assert reader.get(f"{BASE}/by-position/999999").status_code == 404
 
 
@@ -160,3 +167,41 @@ def test_reporter_search_from_entra(db: Session, areas: dict[str, int]) -> None:
 
     max_.app.dependency_overrides[get_people_finder] = lambda: broken  # type: ignore[attr-defined]
     assert max_.get(f"{BASE}/people", params={"q": "Bei"}).status_code == 503
+
+
+@pytest.mark.db
+def test_tickets_at_workplace_open_first(db: Session, areas: dict[str, int]) -> None:
+    position_id, _ = _inventory(db)
+    place = db.scalar(select(InventoryWorkplace).where(InventoryWorkplace.number == "TKA-001"))
+    assert place is not None
+    second = InventoryPosition(
+        number="TK-002", name="Empfang", person_name="K. Probe", person_upn="k.probe@example.com"
+    )
+    empty = InventoryWorkplace(number="TKA-002", pool=True)
+    db.add_all([second, empty])
+    db.flush()
+    db.add(InventoryWorkplacePosition(workplace_id=place.id, position_id=second.id))
+    db.commit()
+    path = f"{BASE}/by-workplace/{place.id}"
+    plain = client_for("Max Muster")
+    old = new_ticket(plain, areas["it"], reporter_mail="K.Probe@example.com")
+    assert plain.get(path).status_code == 403
+    reader = client_for("Max Muster", READER)
+    done = new_ticket(reader, areas["it"], reporter_mail="m.muster@example.com")
+    foreign = new_ticket(reader, areas["it"], reporter_mail="niemand@example.com")
+    db.execute(update(Ticket).where(Ticket.number == done["number"]).values(status="closed"))
+    db.commit()
+    seen = reader.get(path).json()
+    # Das offene steht vorn, obwohl das erledigte zuletzt geändert wurde
+    assert [(t["number"], t["person"]) for t in seen["items"]] == [
+        (old["number"], "K. Probe"),
+        (done["number"], "M. Muster"),
+    ]
+    assert foreign["number"] not in {t["number"] for t in seen["items"]}
+    assert (seen["open"], seen["total"], seen["hidden"]) == (1, 2, 0)
+    # Fremde Bereiche: nur die Anzahl, kein Betreff und kein Stand
+    hans = client_for("Hans Haus", READER)
+    assert hans.get(path).json() == {"items": [], "hidden": 2, "open": 0, "total": 0}
+    assert reader.get(f"{BASE}/by-workplace/{empty.id}").json()["items"] == []
+    assert reader.get(f"{BASE}/by-workplace/999999").status_code == 404
+    assert position_id
