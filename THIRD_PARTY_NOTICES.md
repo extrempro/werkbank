@@ -2,7 +2,14 @@
 
 Die Werkbank steht unter der MIT-Lizenz (siehe `LICENSE`). Teile beruhen auf fremdem Code oder
 liefern fremden Code mit aus. Hier stehen die Lizenzhinweise, die dafür mitgegeben werden müssen.
-Abhängigkeiten, die nur als Paket eingebunden sind, bringen ihre Lizenz im jeweiligen Paket mit.
+
+Die vollständigen Lizenztexte aller Pakete der Oberfläche, der Schriften und des übernommenen Codes
+sammelt der Build in `lizenzen.txt` (`frontend/licenses/collect.ts`); die Werkbank liefert die Datei
+mit aus, verlinkt auf der Seite „Konto“. Neue Pakete kommen von selbst dazu; fehlt einem Paket der
+Lizenztext, bricht der Build ab und nennt den Ort, an dem er abzulegen ist. Schriften und
+übernommener Code stehen dort in der Liste `MANUAL` und sind von Hand zu ergänzen. Die Python-Pakete
+bringen ihre Texte im Image selbst mit (`*.dist-info/licenses`), ebenso die Pakete des Systems
+(`/usr/share/doc`).
 
 ## AutopilotQR
 

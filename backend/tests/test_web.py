@@ -39,6 +39,16 @@ def test_assets_served_with_long_cache(tmp_path: Path) -> None:
     assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
 
 
+def test_license_file_served_as_text(tmp_path: Path) -> None:
+    client = make_client(tmp_path)
+    (tmp_path / "lizenzen.txt").write_text("Lizenzen für Werkbank", encoding="utf-8")
+    response = client.get("/lizenzen.txt")
+    assert response.status_code == 200
+    # Mit Zeichensatz, sonst zeigen Browser Umlaute falsch an
+    assert response.headers["content-type"] == "text/plain; charset=utf-8"
+    assert response.text == "Lizenzen für Werkbank"
+
+
 def test_api_paths_not_replaced_by_frontend(tmp_path: Path) -> None:
     client = make_client(tmp_path)
     assert client.get("/api/gibt-es-nicht").status_code == 404
