@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.391.0",
+    version: "0.392.0",
     date: "2026-12-28",
     summary: "An Switches siehst du jetzt, welches VLAN an welchem Anschluss liegt.",
     sections: [
@@ -54,12 +54,12 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.391.0-anschluesse-vorher.webp",
+            file: "0.392.0-anschluesse-vorher.webp",
             alt: "Anschlüsse eines Switches, nur mit ihren Nummern",
             label: "Vorher",
           },
           {
-            file: "0.391.0-anschluesse-nachher.webp",
+            file: "0.392.0-anschluesse-nachher.webp",
             alt: "Anschlüsse eines Switches mit dem VLAN unter der Nummer, ein VLAN ist orange umrandet, darunter eine Tabelle der VLANs je Anschluss",
             label: "Nachher",
           },

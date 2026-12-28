@@ -751,7 +751,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
-## Nachprüfung vom 28.12.2026 (0.391.0: VLANs an Anschlüssen)
+## Nachprüfung vom 28.12.2026 (0.392.0: VLANs an Anschlüssen)
 
 Neu: VLANs an den Anschlüssen von Switches (`/api/racks/geraete/{id}/vlans`, Tabelle `rack_port_vlans`), auch in Import, Export und Übernahme aus NetBox. Sehen darf sie nur, wer „Netz“ lesen darf; eintragen, wer außerdem das Gerät pflegt. Keine neuen Rollen, keine neuen Rechte bei anderen Systemen, keine neuen Daten über Personen. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0195_vlans_am_anschluss.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung gegen eine laufende Testinstanz.
 
