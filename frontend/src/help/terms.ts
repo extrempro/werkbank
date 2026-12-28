@@ -595,7 +595,7 @@ export const HELP = {
   },
   "racks.vlan-abgleich": {
     term: "Eingetragen und gelesen",
-    text: "Eingetragen ist, was in der Werkbank steht, gelesen, was der Switch meldet. Die Werkbank liest alle sechs Stunden; am Switch ändert sie nie etwas.",
+    text: "Eingetragen ist, was in der Werkbank steht, gelesen, was der Switch meldet. Übernommen wird nur, was du auswählst; am Switch ändert die Werkbank nie etwas.",
     topic: ["it-bestand", "vlan-abgleich"],
   },
   "racks.vlan-quelle": {

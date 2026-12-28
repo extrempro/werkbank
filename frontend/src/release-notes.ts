@@ -40,6 +40,37 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.393.0",
+    date: "2026-12-28",
+    summary: "Die Werkbank vergleicht eingetragene VLANs mit dem, was die Switches melden.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter Netz › VLANs: „Abgleich mit den Switches“. Du siehst, wo ein Switch etwas anderes meldet, als eingetragen ist, und übernimmst es mit wenigen Klicks. Von allein ändert sich nichts.",
+          "Ist eine Abweichung gewollt, wähl „Bewusst so lassen“ und nenn den Grund. Sie meldet sich erst wieder, wenn sich etwas ändert.",
+          "Steht an einem Switch noch gar kein VLAN, kannst du alles Gelesene auf einmal übernehmen.",
+          "Am Switch steht jetzt „VLANs lesen aus“. Bei gleicher Seriennummer geschieht die Verknüpfung von selbst, sonst bestätigst du einen Vorschlag oder wählst die Quelle.",
+          "Neue Abweichungen meldet die Glocke, je Switch zusammengefasst, wenn du den Switch pflegst.",
+        ],
+        images: [
+          {
+            file: "0.393.0-vlan-abgleich.webp",
+            alt: "Seite „VLAN-Abgleich“ mit Suche, einem Angebot für einen Switch ohne VLANs und einer Liste der Abweichungen mit Eingetragen und Gelesen",
+            label: "Neu",
+            caption: "Der Abgleich",
+          },
+          {
+            file: "0.393.0-vlan-entscheiden.webp",
+            alt: "Fenster einer Abweichung: links Eingetragen und Gelesen, rechts die Möglichkeiten unter „Was soll gelten?“",
+            label: "Neu",
+            caption: "Eine Abweichung klären",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.392.0",
     date: "2026-12-28",
     summary: "An Switches siehst du jetzt, welches VLAN an welchem Anschluss liegt.",

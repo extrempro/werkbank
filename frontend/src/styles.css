@@ -31379,7 +31379,7 @@ tr[data-art="uebergeordnet"] > th {
   padding: var(--abstand-3) var(--abstand-4);
 }
 
-.vlan-offer p {
+.vlan-offer :is(p, .actions) {
   margin: 0;
 }
 
