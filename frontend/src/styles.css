@@ -30045,7 +30045,31 @@ tr[data-art="uebergeordnet"] > th {
 }
 
 .net-free > th {
+  background: transparent;
+  color: inherit;
   font-weight: 400;
+}
+
+/* Netze ohne Pfeil stehen auf derselben Höhe wie die mit; als Karte rückt der Pfeil nach rechts */
+.net-tree.is-leaf {
+  padding-left: calc(var(--stufe, 0) * var(--abstand-5) + 32px + var(--abstand-1));
+}
+
+@container (max-width: 760px) {
+  .net-tree,
+  .net-tree.is-leaf {
+    justify-content: space-between;
+    width: 100%;
+    padding-left: calc(var(--stufe, 0) * var(--abstand-3));
+  }
+
+  .net-fold {
+    order: 1;
+  }
+
+  .table-cards .net-no-card {
+    display: none;
+  }
 }
 
 .net-path {
@@ -30065,7 +30089,16 @@ tr[data-art="uebergeordnet"] > th {
   list-style: none;
 }
 
+.net-split {
+  margin: var(--abstand-4) 0 var(--abstand-5);
+  padding: var(--abstand-4);
+}
+
 .net-split h2 {
+  margin: 0;
+}
+
+.net-inside > * {
   margin: 0;
 }
 
@@ -30077,10 +30110,7 @@ tr[data-art="uebergeordnet"] > th {
 }
 
 .net-bar > span {
-  display: flex;
   flex: 1 1 0;
-  align-items: center;
-  justify-content: center;
   min-width: 3px;
   overflow: hidden;
   border: 1px solid var(--farbe-rand-stark);
@@ -30088,6 +30118,8 @@ tr[data-art="uebergeordnet"] > th {
   background: var(--farbe-neutral-flaeche);
   color: var(--farbe-text);
   font-size: 0.8125rem;
+  line-height: 38px;
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -94,7 +94,7 @@ function PartRow({
           <span className="budget-muted">–</span>
         </td>
         <td data-label="Größe">{sizeText(part.size)}</td>
-        <td data-label="Vergeben">
+        <td className={canCreate ? undefined : "net-no-card"}>
           {canCreate && part.sizes.length > 0 ? (
             <div className="row-actions">
               <button
@@ -322,12 +322,14 @@ export function ParentPage({ id }: { id: number }) {
         </h2>
         {parts.length <= BAR_MAX && <Bar parts={parts} />}
       </section>
-      <h2>Was darin liegt</h2>
-      <p role="status" className="small budget-muted">
-        {inside === 0
-          ? "Hier liegt noch kein Netz."
-          : `${inside === 1 ? "1 Eintrag" : `${inside} Einträge`} direkt darin, ${netze(parent.nets)} insgesamt`}
-      </p>
+      <div className="net-inside">
+        <h2>Was darin liegt</h2>
+        <p role="status" className="small budget-muted">
+          {inside === 0
+            ? "Hier liegt noch kein Netz."
+            : `${inside === 1 ? "1 Eintrag" : `${inside} Einträge`} direkt darin, ${netze(parent.nets)} insgesamt`}
+        </p>
+      </div>
       <div
         className="table-wrap card-wrap table-sticky table-adapt"
         tabIndex={0}

@@ -97,15 +97,21 @@ function rowPath({ subnet, parent }: Row): string {
 /** Erste Zelle einer Zeile, je Stufe eingerückt; übergeordnete Netze lassen sich zuklappen. */
 function TreeCell({
   depth,
+  tree,
   fold,
   children,
 }: {
   depth: number;
+  /** Gliedert die Liste gerade nach übergeordneten Netzen? */
+  tree: boolean;
   fold: { cidr: string; open: boolean; onToggle: (() => void) | null } | null;
   children: ReactNode;
 }) {
   return (
-    <div className="net-tree" style={{ "--stufe": depth } as CSSProperties}>
+    <div
+      className={tree && !fold?.onToggle ? "net-tree is-leaf" : "net-tree"}
+      style={{ "--stufe": depth } as CSSProperties}
+    >
       {fold?.onToggle && (
         <IconButton
           icon="weiter"
@@ -666,6 +672,7 @@ export function SubnetsPage() {
                           <th scope="row">
                             <TreeCell
                               depth={depths.get(row.key) ?? 0}
+                              tree={tree && parents.length > 0 && !filtered}
                               fold={
                                 parent && {
                                   cidr: row.cidr,
