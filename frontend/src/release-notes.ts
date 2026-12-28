@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.390.0",
+    version: "0.389.0",
     date: "2026-12-28",
     summary: "Übergeordnete Netze gliedern deine Netze und zeigen, was noch frei ist.",
     sections: [
@@ -54,17 +54,17 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.390.0-netze-liste-vorher.webp",
+            file: "0.389.0-netze-liste-vorher.webp",
             alt: "Liste der Netze ohne Gliederung, alle auf einer Stufe",
             label: "Vorher",
           },
           {
-            file: "0.390.0-netze-liste-nachher.webp",
+            file: "0.389.0-netze-liste-nachher.webp",
             alt: "Liste der Netze, eingerückt unter ihren übergeordneten Netzen mit Pfeilen zum Zuklappen",
             label: "Nachher",
           },
           {
-            file: "0.390.0-netze-seite.webp",
+            file: "0.389.0-netze-seite.webp",
             alt: "Seite eines übergeordneten Netzes mit Balken, den Netzen darin und freien Bereichen",
             label: "Neu",
             caption: "Ein übergeordnetes Netz",
