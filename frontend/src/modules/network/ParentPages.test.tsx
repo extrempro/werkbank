@@ -221,6 +221,30 @@ describe("Liste mit übergeordneten Netzen", () => {
     expect(nets()).toEqual(["10.0.0.0/16", "10.0.4.0/22"]);
   });
 
+  it("zählt übergeordnete ohne Bereich mit und exportiert auch leere Treffer", async () => {
+    serve({
+      "GET /api/netz/netze": {
+        ...list,
+        parents: [
+          ...list.parents,
+          { ...building, id: 3, cidr: "10.9.0.0/16", name: "Leer", area: null },
+        ],
+      },
+    });
+    window.history.replaceState(null, "", "/bestand/netz/netze?ansicht=ohne-bereich");
+    render(<SubnetsPage />);
+    await screen.findByRole("link", { name: "10.9.0.0/16" });
+    expect(nets()).toEqual(["10.9.0.0/16"]);
+    expect(screen.getByRole("button", { name: /Ohne Bereich · 1/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Excel-Export" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.path.endsWith("/export"))?.body).toEqual({
+        ids: [],
+        parent_ids: [3],
+      }),
+    );
+  });
+
   it("zeigt ohne Gruppen nur die Netze", async () => {
     window.history.replaceState(null, "", "/bestand/netz/netze?gruppe=keine");
     render(<SubnetsPage />);

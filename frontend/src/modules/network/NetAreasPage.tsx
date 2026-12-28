@@ -54,6 +54,8 @@ function UnassignedLinks({ data, openRacks }: { data: NetAreasData; openRacks: b
     { path: NETZ_SUBNETS_PATH, count: data.unassigned, text: netze, open: true },
     {
       path: NETZ_SUBNETS_PATH,
+      // Nur in dieser Ansicht stehen sie in der Liste
+      view: "&gruppe=uebergeordnet",
       count: data.unassigned_parents,
       text: uebergeordnete,
       open: true,
@@ -62,10 +64,10 @@ function UnassignedLinks({ data, openRacks }: { data: NetAreasData; openRacks: b
     { path: RACKS_PATH, count: data.unassigned_racks, text: racks, open: openRacks },
     { path: RACK_DEVICES_PATH, count: data.unassigned_devices, text: devices, open: openRacks },
   ].filter(({ count }) => count > 0);
-  return lists.map(({ path, count, text, open }, index) => (
+  return lists.map(({ path, view = "", count, text, open }, index) => (
     <Fragment key={`${path}-${index}`}>
       {index > 0 && ", "}
-      {open ? <Link to={`${path}?ansicht=ohne-bereich`}>{text(count)}</Link> : text(count)}
+      {open ? <Link to={`${path}?ansicht=ohne-bereich${view}`}>{text(count)}</Link> : text(count)}
     </Fragment>
   ));
 }

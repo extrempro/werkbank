@@ -50,6 +50,7 @@ from werkbank.modules.network.subnets import (
     parent_out,
 )
 
+GONE = "Dieses übergeordnete Netz gibt es nicht."
 router = APIRouter(prefix="/api/netz/uebergeordnet")
 OBJECT = "netz_uebergeordnet"
 
@@ -86,7 +87,9 @@ class ParentDetailOut(BaseModel):
 def get_parent(parent_id: ItemId, user: Reader, db: DbDep) -> ParentDetailOut:
     row = _parent(db, parent_id)
     tree = net_tree(db)
-    node = tree.parents[row.id]
+    node = tree.parents.get(row.id)
+    if node is None:  # inzwischen gelöscht
+        raise HTTPException(status_code=404, detail=GONE)
     children = {child.first: child for child in node.children}
     subnets = [child.row for child in node.children if isinstance(child.row, NetSubnet)]
     outside = outside_view(db)
@@ -154,7 +157,7 @@ def _forbidden() -> HTTPException:
 def _parent(db: Session, parent_id: int, *, lock: bool = False) -> NetParent:
     row = db.get(NetParent, parent_id, with_for_update=lock or None, populate_existing=lock)
     if row is None:
-        raise HTTPException(status_code=404, detail="Dieses übergeordnete Netz gibt es nicht.")
+        raise HTTPException(status_code=404, detail=GONE)
     return row
 
 
@@ -172,7 +175,7 @@ def _own(db: Session, user: CurrentUser, parent_id: int) -> tuple[NetParent, Net
 
 
 def parent_network(value: str) -> Network:
-    network = parse_block(value, "Das übergeordnete Netz")
+    network = parse_block(value, "Das übergeordnete Netz", largest_v6=7)
     if network.num_addresses < 4:
         raise HTTPException(
             status_code=422, detail="In diesem übergeordneten Netz hätte kein Netz Platz."

@@ -304,8 +304,9 @@ export function applyFirewallNets(
   return postJson(`${BASE}/netze/firewall/apply`, { items, ...place });
 }
 
-export function exportSubnets(ids: number[] | null): Promise<void> {
-  return downloadFile(`${BASE}/netze/export`, { ids }, "netze.xlsx");
+/** `parentIds`: übergeordnete Netze, die auch ohne ein Netz aus `ids` in die Datei sollen */
+export function exportSubnets(ids: number[] | null, parentIds: number[] = []): Promise<void> {
+  return downloadFile(`${BASE}/netze/export`, { ids, parent_ids: parentIds }, "netze.xlsx");
 }
 
 export interface SubnetBulk {

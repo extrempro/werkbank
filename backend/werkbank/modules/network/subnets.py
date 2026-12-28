@@ -1312,7 +1312,10 @@ def get_subnet(subnet_id: ItemId, user: Reader, db: DbDep) -> SubnetDetailOut:
     state = _states(db, [row], outside, only=row.id)[row.id]
     labels = _labels(db, user)
     oids = user_oids(db, [row.updated_by_id, *(host.updated_by_id for host in state.hosts)])
-    subnet = _subnet_out(row, state, outside, labels, oids, net_tree(db))
+    tree = net_tree(db)
+    if row.id not in tree.subnets:  # inzwischen gelöscht
+        raise HTTPException(status_code=404, detail="Dieses Netz gibt es nicht.")
+    subnet = _subnet_out(row, state, outside, labels, oids, tree)
     devices: dict[int, str] = {}
     if labels.inventory:
         wanted = {host.hardware_id for host in state.hosts if host.hardware_id}
@@ -1917,14 +1920,18 @@ def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) 
 class ExportIn(BaseModel):
     # None: alle Netze
     ids: list[ItemId] | None = Field(default=None, max_length=MAX_IDS)
+    # Übergeordnete Netze, die zur Suche passen; die um die Netze herum kommen immer mit
+    parent_ids: list[ItemId] = Field(default=[], max_length=MAX_IDS)
 
 
-def _parent_sheet(tree: Tree, labels: Labels, subnets: set[int] | None) -> list[list[Cell]]:
+def _parent_sheet(
+    tree: Tree, labels: Labels, subnets: set[int] | None, extra: list[int]
+) -> list[list[Cell]]:
     """Alle übergeordneten Netze, bei einer Auswahl nur die um ihre Netze herum"""
     around = (
         None
         if subnets is None
-        else {above.row.id for key in subnets for above in tree.subnets[key].path()}
+        else {above.row.id for key in subnets for above in tree.subnets[key].path()} | set(extra)
     )
     rows: list[list[Cell]] = [
         [
@@ -1964,12 +1971,14 @@ def _parent_sheet(tree: Tree, labels: Labels, subnets: set[int] | None) -> list[
 @router.post("/netze/export")
 def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
     wanted = None if body.ids is None else set(body.ids)
-    rows = [row for row in _all_subnets(db) if wanted is None or row.id in wanted]
+    everything = _all_subnets(db)
+    # Aus denselben Zeilen: Ein inzwischen gelöschtes Netz fehlte sonst im Baum
+    tree = Tree(db.scalars(select(NetParent)), everything)
+    rows = [row for row in everything if wanted is None or row.id in wanted]
     outside = outside_view(db)
     states = _states(db, rows, outside)
     linked = device_refs(db, user, [host for row in rows for host in states[row.id].hosts])
     labels = _labels(db, user)
-    tree = net_tree(db)
     nets: list[list[Cell]] = [
         [
             "Netz",
@@ -2038,7 +2047,8 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                     host.note or None,
                 ]
             )
-    parents = _parent_sheet(tree, labels, None if wanted is None else {row.id for row in rows})
+    chosen = None if wanted is None else {row.id for row in rows}
+    parents = _parent_sheet(tree, labels, chosen, body.parent_ids)
     details = {
         "netze": len(rows),
         "adressen": len(addresses) - 1,

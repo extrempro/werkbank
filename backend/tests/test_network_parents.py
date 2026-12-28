@@ -288,3 +288,40 @@ def test_site_department_and_excel(db: Session, client: TestClient) -> None:
     ):
         gone = client.delete(f"/api/inventory/{path}", headers=HEADERS)
         assert gone.status_code == 409 and text in gone.text, gone.text
+
+
+def test_export_includes_empty_hits(client: TestClient) -> None:
+    login_as(client, ADMIN)
+    empty = parent(client, "10.9.0.0/16", "Leer")
+    parent(client, "10.8.0.0/16", "Anderes")
+    answer = client.post(
+        "/api/netz/netze/export", json={"ids": [], "parent_ids": [empty]}, headers=HEADERS
+    )
+    assert answer.status_code == 200
+    assert [row[1] for row in sheet_rows(answer.content, 3)[1:]] == ["Leer"]
+
+
+def test_deleted_while_reading_is_not_found(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    login_as(client, ADMIN)
+    above = parent(client, "10.0.0.0/16")
+    inside = net(client, "10.0.1.0/24")
+    # Zwischen dem Lesen der Zeile und dem Einsortieren gelöscht
+    for module in ("subnets", "parent_api"):
+        monkeypatch.setattr(f"werkbank.modules.network.{module}.net_tree", lambda _db: Tree([], []))
+    assert client.get(f"/api/netz/uebergeordnet/{above}").status_code == 404
+    assert client.get(f"/api/netz/netze/{inside}").status_code == 404
+    assert client.post("/api/netz/netze/export", json={}, headers=HEADERS).status_code == 200
+
+
+def test_private_ipv6_may_be_large(client: TestClient) -> None:
+    login_as(client, ADMIN)
+    above = parent(client, "fd00::/8", "Privat")
+    net(client, "fd00:1::/64")
+    detail = send(client, "get", f"{BASE}/{above}")
+    assert detail["parent"]["nets"] == 1
+    refused = client.post(
+        "/api/netz/uebergeordnet", json={"cidr": "2000::/3", "name": "Alles"}, headers=HEADERS
+    )
+    assert refused.status_code == 422

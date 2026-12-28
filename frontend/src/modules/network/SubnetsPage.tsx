@@ -170,6 +170,7 @@ function rowsOf(data: SubnetsData): Row[] {
 
 const text = (value: string) => value.toLocaleLowerCase("de");
 /** Eingetragen, bevor es Bereiche gab */
+const createdAt = (row: Row) => (row.subnet ?? row.parent)?.created_at ?? "";
 const withoutArea = (row: Row) => row.subnet !== null && !row.subnet.area;
 const netKey = (row: Row) => {
   const [base = "", prefix = ""] = row.cidr.split("/");
@@ -322,8 +323,7 @@ export function SubnetsPage() {
     vlan: (left, right) =>
       (left.subnet?.vlan_ref?.number ?? 0) - (right.subnet?.vlan_ref?.number ?? 0),
     belegung: (left, right) => share(left) - share(right),
-    eingetragen: (left, right) =>
-      (left.subnet?.created_at ?? "").localeCompare(right.subnet?.created_at ?? ""),
+    eingetragen: (left, right) => createdAt(left).localeCompare(createdAt(right)),
   };
   const matchesSearch = (row: Row) => {
     const { vlan_ref: vlan } = row.subnet ?? { vlan_ref: null };
@@ -396,8 +396,8 @@ export function SubnetsPage() {
   const editable = (rows: Row[]) =>
     rows.flatMap((row) => (row.subnet?.can_edit ? [row.subnet.id] : []));
   const selection = useSelection(editable(visible), editable(shown));
-  const exportRows = (ids: number[] | null) =>
-    void exportSubnets(ids).catch((problem: unknown) =>
+  const exportRows = (ids: number[] | null, parentIds: number[] = []) =>
+    void exportSubnets(ids, parentIds).catch((problem: unknown) =>
       setMessage({
         kind: "alert",
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
@@ -520,14 +520,20 @@ export function SubnetsPage() {
                 ["intern", "Intern"],
                 ["oeffentlich", "Öffentlich"],
                 ["hinweis", "Mit Hinweis"],
-                ...(hasAreas && (filter === "ohne-bereich" || all.some(withoutArea))
+                ...(hasAreas &&
+                (filter === "ohne-bereich" ||
+                  all.some(withoutArea) ||
+                  parents.some((parent) => !parent.area))
                   ? [["ohne-bereich", "Ohne Bereich"] as const]
                   : []),
               ] as const
             ).map(([value, label]) => ({
               value,
               label,
-              count: all.filter((row) => matchesFilter(row, value)).length,
+              // Übergeordnete zählen nur dort mit, wo man sie abarbeitet
+              count:
+                all.filter((row) => matchesFilter(row, value)).length +
+                (value === "ohne-bereich" ? parents.filter((parent) => !parent.area).length : 0),
             })),
           }}
           onReset={
@@ -580,6 +586,7 @@ export function SubnetsPage() {
               onClick={() =>
                 exportRows(
                   filtered ? shown.flatMap((row) => (row.subnet ? [row.subnet.id] : [])) : null,
+                  lines.flatMap((row) => (row.parent ? [row.parent.id] : [])),
                 )
               }
             >
