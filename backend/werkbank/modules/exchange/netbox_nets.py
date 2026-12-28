@@ -42,6 +42,10 @@ from werkbank.modules.racks.models import RackDevice
 Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 Net = ipaddress.IPv4Network | ipaddress.IPv6Network
 SMALLER = "Wähl einzelne Netze oder einen Tenant."
+# So viele neue Einträge schafft die Vorschau in ihrer Zeit; der Rest kommt beim nächsten Holen
+NEW_MAX = 3000
+# Ab so vielen Netzen ist es schneller, alle Adressen zu lesen statt Netz für Netz
+SINGLE_MAX = 400
 NET_HEADER = ["ID", "Prefix", "Status", "VLAN", "VRF", "Scope", "Description", "Comments"]
 
 
@@ -113,7 +117,11 @@ class Prefixes:
     weitere stecken."""
 
     def __init__(self, client: Client) -> None:
-        self.rows = {row["id"]: (row, net) for row in client.all("prefixes") if (net := _net(row))}
+        # Weniger zu wählen hilft hier nicht
+        smaller, client.smaller = client.smaller, "So viele Netze liest die Werkbank nicht."
+        found = client.all("prefixes")
+        client.smaller = smaller
+        self.rows = {row["id"]: (row, net) for row in found if (net := _net(row))}
         self.by_vrf: dict[int | None, NetIndex[Item]] = defaultdict(NetIndex)
         for row, net in self.rows.values():
             self.by_vrf[id_of(row.get("vrf"))].add(net, row)
@@ -156,6 +164,11 @@ def net_detail(row: Item) -> str:
         name_of(row.get("tenant")),
     )
     return " \u00b7 ".join(part for part in parts if part)[:300]
+
+
+def net_name(row: Item) -> str:
+    vrf = name_of(row.get("vrf"))
+    return text_of(row.get("prefix")) + (f" ({vrf})" if vrf else "")
 
 
 def _vlan(row: Item) -> str:
@@ -258,6 +271,7 @@ class NetSelection:
         self.addresses = [row for row in rows if tenants.fits(self._tenant(row))]
         self.left = total - len(self.addresses)
         self._add_nets()
+        self._drop_twins()
 
     def _row(self, number: int) -> Item:
         return self.prefixes.rows[number][0]
@@ -283,12 +297,30 @@ class NetSelection:
         if self.tenants.ids and not self.tenants.none:
             # Ohne eigenen Tenant: über das Netz oder das Gerät
             bare = [("tenant_id", "null")]
-            cidrs = sorted({text_of(self._row(number).get("prefix")) for number in self.nets})
-            owners = client.all("devices", self.tenants.params())
-            for name, values in (("parent", cidrs), ("device_id", [row["id"] for row in owners])):
-                rows = client.by("addresses", name, values, more=bare)
-                found.update((row["id"], row) for row in rows)
+            cidrs = self._outer_nets()
+            if len(cidrs) > SINGLE_MAX:
+                rows = client.all("addresses", bare)
+            else:
+                owners = [row["id"] for row in client.all("devices", self.tenants.params())]
+                rows = [
+                    *client.by("addresses", "parent", cidrs, more=bare),
+                    *client.by("addresses", "device_id", owners, more=bare),
+                ]
+            found.update((row["id"], row) for row in rows)
         return list(found.values()), client.count("addresses", [])
+
+    def _outer_nets(self) -> list[str]:
+        """Netze des Tenants, auch übergeordnete, in denen eine Adresse direkt liegen kann; ohne
+        die, die in einem anderen davon stecken"""
+        index = NetIndex[bool]()
+        for row, net in self.prefixes.rows.values():
+            if self.tenants.fits(id_of(row.get("tenant"))):
+                index.add(net, True)
+        return sorted(
+            str(net)
+            for net in index.found
+            if not any(index.around(net.network_address, net.prefixlen))
+        )
 
     def _read_devices(self, rows: list[Item]) -> dict[int, Item]:
         """Geräte, deren Tenant oder primäre Adresse zählt"""
@@ -337,6 +369,62 @@ class NetSelection:
         ):
             stay = "bleibt weg." if count == 1 else "bleiben weg."
             self.notes += _left(count, one, many, f"nicht zum gewählten Tenant und {stay}")
+
+    def _drop_twins(self) -> None:
+        """Netze verschiedener VRFs dürfen sich in NetBox überschneiden, hier nicht. Es bleibt das
+        ohne VRF. Ohne das hier lägen die Adressen des anderen danach im falschen Netz."""
+        kept, above = NetIndex[bool](), set[Net]()
+        lengths = {net.prefixlen for _, net in self.prefixes.rows.values()}
+        twins = set()
+        rank = {number: id_of(self._row(number).get("vrf")) or 0 for number in self.nets}
+        for number in sorted(self.nets, key=lambda number: (rank[number], number)):
+            net = self.prefixes.rows[number][1]
+            if net in above or any(kept.around(net.network_address, net.prefixlen + 1)):
+                twins.add(number)
+                continue
+            kept.add(net, True)
+            above |= {net.supernet(new_prefix=at) for at in lengths if at <= net.prefixlen}
+        if not twins:
+            return
+        self.nets -= twins
+        addresses = [
+            row for row in self.addresses if (self.prefixes.of(row) or {}).get("id") not in twins
+        ]
+        left = len(self.addresses) - len(addresses)
+        self.addresses = addresses
+        self.notes.append(
+            f"{len(twins)} {'Netz bleibt' if len(twins) == 1 else 'Netze bleiben'} mit "
+            f"{left} {'Adresse' if left == 1 else 'Adressen'} weg, weil es sich mit einem Netz "
+            "einer anderen VRF überschneidet: "
+            f"{some_names(net_name(self._row(number)) for number in twins)}."
+        )
+
+    def limit(self) -> None:
+        """Zu viel Neues auf einmal: Netz für Netz bis zur Grenze, der Rest beim nächsten Holen"""
+        inside: dict[int | None, list[Item]] = defaultdict(list)
+        for row in self.addresses:
+            inside[(self.prefixes.of(row) or {}).get("id")].append(row)
+        nets, addresses, fresh = set[int](), list[Item](), 0
+        order = sorted(self.nets, key=lambda number: _order(self.prefixes.rows[number][1]))
+        for number in [*order, *(key for key in inside if key not in self.nets)]:
+            if number in self.nets:
+                fresh += self.prefixes.rows[number][1] not in self.here.nets.found
+                if fresh > NEW_MAX:
+                    break
+                nets.add(number)
+            for row in inside[number]:
+                fresh += str(_address(row)) not in self.here.addresses
+                if fresh > NEW_MAX:
+                    break
+                addresses.append(row)
+        if fresh <= NEW_MAX:
+            return
+        left = len(self.nets) - len(nets) + len(self.addresses) - len(addresses)
+        self.nets, self.addresses = nets, addresses
+        self.notes.append(
+            f"Es sind mehr als {NEW_MAX} neue Einträge, {left} fehlen hier noch. Übernimm erst "
+            "diese und hol dann noch einmal, mit „Nur, was noch nicht übernommen ist“."
+        )
 
     def drop_known(self) -> None:
         nets = {
@@ -415,6 +503,7 @@ def fetch_nets(
     found = NetSelection(Client(get, config, SMALLER), ids, known, here, tenants)
     if only_new:
         found.drop_known()
+    found.limit()
     nets = sorted(found.nets, key=lambda number: _order(found.prefixes.rows[number][1]))
     tables = {
         LISTS["prefixes"][1]: net_table(found.prefixes.rows[number][0] for number in nets),

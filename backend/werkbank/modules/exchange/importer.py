@@ -103,6 +103,8 @@ class Row:
     doubt: str = ""
     # Ändert Vorhandenes nach dem Stand in NetBox: nur auf ausdrücklichen Wunsch
     held: bool = False
+    # Nimmt einem vorhandenen Gerät seine Verwaltungsadresse
+    replaces: bool = False
     # Fehler, weil der Bereich fehlt
     no_area: bool = False
 
@@ -510,6 +512,13 @@ class Run:
             row.hints.append(row.doubt)
         if self._other_number(row, item):
             row.hints.append(OTHER_NUMBER)
+        if table.key == "ip-adressen" and (
+            old := self.ctx.cache.get("ersetzt", {}).pop(entry_id, "")
+        ):
+            row.replaces = True
+            row.hints.append(
+                f"Das Gerät hat schon die Verwaltungsadresse {old}, diese ersetzt sie."
+            )
         if self.expected is not None and self.expected[row.key] != row.digest:
             raise HTTPException(status_code=409, detail=STALE)
 
@@ -527,7 +536,9 @@ def _hold(rows: list[Row]) -> None:
             continue
         free = row.table is PORTS or (row.table in LINKED and not moved)
         row.held = (
-            row.netbox and row.status == "geaendert" and not (free and new.intersection(row.needs))
+            row.netbox
+            and (row.replaces or row.status == "geaendert")
+            and not (free and new.intersection(row.needs))
         )
 
 

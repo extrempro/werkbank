@@ -19,7 +19,7 @@ from tests.test_network import netbox_settings
 from tests.test_racks import PREFIX
 from werkbank.core.app_settings import NETBOX_KEY, NETZ_DNS_KEY
 from werkbank.core.models import AppSetting, User
-from werkbank.modules.exchange import netbox_api, netbox_client
+from werkbank.modules.exchange import netbox_api, netbox_client, netbox_nets
 from werkbank.modules.exchange.csvfile import read_csv
 from werkbank.modules.exchange.netbox import kind_of, source_of
 from werkbank.modules.exchange.netbox_client import LISTS, Tenants, missing_rights
@@ -1355,6 +1355,76 @@ def test_same_addresses_in_another_vrf_stay_out() -> None:
     # Das kleinere Netz der anderen VRF macht dieses nicht zum übergeordneten
     assert _nets(netbox, 3)[:2] == ({"10.0.1.0/24"}, {"10.0.1.5/24"})
     assert _nets(netbox, 4)[:2] == ({"10.0.1.0/25"}, {"10.0.1.6/24"})
+
+
+def test_overlapping_vrfs_leave_one_net() -> None:
+    """Sonst lägen die Adressen der einen VRF danach im Netz der anderen"""
+    netbox = FakeNetbox()
+    netbox.prefix(4, "10.0.1.0/24", vrf=7)
+    netbox.prefix(5, "10.0.0.0/23", vrf=8)
+    netbox.free(20, "10.0.1.5/24")
+    netbox.free(21, "10.0.1.6/24", vrf=7)
+    netbox.free(22, "10.0.1.7/24", vrf=8)
+    nets, addresses, notes = _nets(netbox)
+    assert nets == {"10.0.0.0/24", "10.0.1.0/24"}
+    assert "10.0.1.5/24" in addresses and not addresses & {"10.0.1.6/24", "10.0.1.7/24"}
+    assert "2 Netze bleiben mit 2 Adressen weg" in notes
+    assert "10.0.0.0/23 (VRF-8), 10.0.1.0/24 (VRF-7)" in notes
+    # Einzeln gewählt geht es
+    assert _nets(netbox, 5)[:2] == ({"10.0.0.0/23"}, {"10.0.1.7/24"})
+
+
+@pytest.mark.parametrize("single_max", [400, 0])
+def test_tenant_of_a_parent_net(single_max: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Eine Adresse kann direkt in einem übergeordneten Netz liegen und hat dann dessen Tenant"""
+    monkeypatch.setattr(netbox_nets, "SINGLE_MAX", single_max)
+    netbox = FakeNetbox()
+    netbox.data["prefixes"].clear()
+    netbox.prefix(1, "10.0.0.0/16", tenant=1)
+    netbox.prefix(2, "10.0.1.0/24", tenant=2)
+    netbox.free(20, "10.0.5.5/16")
+    netbox.free(21, "10.0.1.5/24")
+    addresses = _nets(netbox, tenants=Tenants(frozenset({1})))[1]
+    assert "10.0.5.5/16" in addresses and "10.0.1.5/24" not in addresses
+
+
+def test_too_much_new_comes_in_parts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(netbox_nets, "NEW_MAX", 4)
+    netbox = FakeNetbox()
+    netbox.free(20, "10.0.1.5/24")
+    nets, addresses, notes = _nets(netbox)
+    assert nets == {"10.0.0.0/24"} and len(addresses) == 3
+    assert "mehr als 4 neue Einträge, 3 fehlen hier noch" in notes
+    # Was schon da ist, zählt nicht mit
+    here = Here(addresses={address.split("/")[0] for address in addresses})
+    here.nets.add(ip_network("10.0.0.0/24"), True)
+    nets, rest, notes = _nets(netbox, here=here, only_new=True)
+    assert nets == {"10.0.1.0/24"} and "10.0.1.5/24" in rest and "fehlen" not in notes
+
+
+@pytest.mark.db
+def test_primary_address_does_not_replace_another(live: Live) -> None:
+    """Wer hier eine andere Verwaltungsadresse gewählt hat, behält sie ohne ausdrückliche Wahl"""
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    live.db.expire_all()
+    device = _device(live, "sw-1")
+    old = live.db.get_one(NetHost, device.host_id)
+    old.address = "10.0.0.99"
+    live.db.commit()
+    files = [
+        {"name": file["name"], "data": file["data"]} for file in live.fetch("alle_netze")["files"]
+    ]
+    rows = live.post("/import/preview", {"files": files, "rooms": {}})["rows"]
+    row = next(row for row in rows if row["title"].startswith("10.0.0.11"))
+    assert row["status"] == "neu" and row["held"]
+    assert row["hints"] == [
+        "Das Gerät hat schon die Verwaltungsadresse 10.0.0.99, diese ersetzt sie."
+    ]
+    # Alles andere Neue bleibt vorausgewählt
+    assert [row["title"] for row in rows if row["status"] == "neu" and row["held"]] == [
+        row["title"]
+    ]
 
 
 @pytest.mark.parametrize("ids", [(), (1,)])

@@ -308,7 +308,7 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
 test("Netze aus NetBox holen, nur ein Tenant", async ({ page }, info) => {
   // Je Profil ein eigenes Netz, damit die Läufe sich nicht treffen
   const third = { desktop: 41, tablet: 42 }[info.project.name] ?? 43;
-  await loginAs(page, NETZ, "Nele Netzbox");
+  await loginAs(page, NETZ, "Nora Netzplan");
   await page.route("**/api/austausch", async (route) => {
     const answer = await route.fetch();
     const body = (await answer.json()) as Record<string, unknown>;
