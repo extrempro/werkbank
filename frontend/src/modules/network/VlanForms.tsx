@@ -228,11 +228,12 @@ export function VlanForm({
 
 const ORIGINS: Record<
   VlanOrigin,
-  { title: string; sub: string; failed: string; none: string; all: string }
+  { title: string; sub: string; action: string; failed: string; none: string; all: string }
 > = {
   firewall: {
     title: "VLANs aus der Firewall übernehmen",
     sub: "Aus dem letzten FortiGate-Abruf, auch VLANs ohne eigenes Netz.",
+    action: "übernehmen",
     failed: "Die VLANs der Firewall konnten nicht geladen werden.",
     none: "Der letzte Abruf enthält kein VLAN.",
     all: "Alle VLANs der Firewall sind hier schon eingetragen.",
@@ -240,6 +241,7 @@ const ORIGINS: Record<
   switches: {
     title: "VLANs der Switches anlegen",
     sub: "Gelesen, aber noch nicht in der Liste. Gib ihnen Namen, dann lassen sich die Anschlüsse übernehmen.",
+    action: "anlegen",
     failed: "Die gelesenen VLANs konnten nicht geladen werden.",
     none: "Kein Switch meldet ein VLAN.",
     all: "Alle gelesenen VLANs sind hier schon eingetragen.",
@@ -350,7 +352,9 @@ export function FoundVlans({
           className="button button-primary"
           disabled={chosen.length === 0 || busy}
         >
-          {chosen.length > 0 ? `${vlans(chosen.length)} übernehmen` : "Übernehmen"}
+          {[chosen.length > 0 && vlans(chosen.length), ORIGINS[origin].action]
+            .filter(Boolean)
+            .join(" ")}
         </button>
       }
     >

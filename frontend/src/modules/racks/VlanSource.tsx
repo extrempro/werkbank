@@ -28,7 +28,7 @@ const CHOICES: readonly { value: SourceChoice; label: string; hint: string }[] =
     hint: "Sobald eine Quelle dieselbe Seriennummer meldet.",
   },
   { value: "quelle", label: "Diese Quelle", hint: "Du wählst Zabbix-Host oder FortiSwitch." },
-  { value: "keine", label: "Nichts lesen", hint: "Der Switch erscheint nicht im Abgleich." },
+  { value: "keine", label: "Nichts lesen", hint: "Für diesen Switch gibt es keinen Abgleich." },
 ];
 
 function startChoice(entry: SwitchVlans): SourceChoice {
@@ -249,7 +249,7 @@ export function SourceStatus({ entry }: { entry: SwitchVlans }) {
   return (
     <>
       {sourceText(source)}
-      <span className="cell-sub">
+      <div className="cell-sub">
         {[
           source.auto ? "über die Seriennummer" : "von Hand gewählt",
           source.stack && "gilt für den ganzen Stack",
@@ -257,7 +257,7 @@ export function SourceStatus({ entry }: { entry: SwitchVlans }) {
         ]
           .filter(Boolean)
           .join(" · ")}
-      </span>
+      </div>
     </>
   );
 }
@@ -325,9 +325,9 @@ export function DeviceVlanSource({
           )}
         </div>
       </div>
-      <p>
+      <div>
         <SourceStatus entry={entry} />
-      </p>
+      </div>
       {source && source.state !== "aktuell" && (
         <p className="hint-box hint-warn">
           {source.note ||

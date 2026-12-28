@@ -31376,6 +31376,7 @@ tr[data-art="uebergeordnet"] > th {
   align-items: center;
   justify-content: space-between;
   gap: var(--abstand-2) var(--abstand-4);
+  padding: var(--abstand-3) var(--abstand-4);
 }
 
 .vlan-offer p {

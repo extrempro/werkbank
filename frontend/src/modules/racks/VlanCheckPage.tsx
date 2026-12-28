@@ -560,7 +560,7 @@ function SourceRow({
         {!linked && suggestion ? (
           <>
             Könnte passen: {sourceText(suggestion)}
-            <span className="cell-sub">{suggestion.reason}</span>
+            <div className="cell-sub">{suggestion.reason}</div>
           </>
         ) : (
           <SourceStatus entry={entry} />
@@ -573,7 +573,7 @@ function SourceRow({
               {STATE_NAMES[source.state]}
             </span>
             {entry.loose.length > 0 && (
-              <span className="cell-sub">{portCount(entry.loose.length)} nicht zugeordnet</span>
+              <div className="cell-sub">{portCount(entry.loose.length)} nicht zugeordnet</div>
             )}
           </>
         ) : (
