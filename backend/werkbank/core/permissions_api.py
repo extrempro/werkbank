@@ -11,6 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from werkbank.core import profiles as prof
 from werkbank.core.audit import write_audit
@@ -391,7 +392,13 @@ def add_person(
         permissions_origin="verwaltung",
     )
     db.add(person)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        # Inzwischen selbst angemeldet oder von jemand anderem aufgenommen
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Diese Person steht schon in der Liste."
+        ) from None
     write_audit(
         db,
         module="kern",

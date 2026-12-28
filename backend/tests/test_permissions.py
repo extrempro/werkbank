@@ -329,3 +329,31 @@ def test_add_person_from_entra(migrated_db: None, monkeypatch: pytest.MonkeyPatc
         "/api/admin/permissions/people", json={"oid": oid}, headers={"Origin": ORIGIN}
     )
     assert again.status_code == 409
+
+
+@pytest.mark.db
+def test_add_person_who_signs_in_meanwhile(
+    migrated_db: None, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Meldet sich die Person während der Abfrage in Entra selbst an: 409 statt Serverfehler."""
+    from werkbank.modules.inventory import people
+
+    oid = "22222222-0000-0000-0000-000000000008"
+
+    def lookup(_oid: str) -> people.Person:
+        db_session.add(User(entra_oid=oid, display_name="Tom Beispielmann"))
+        db_session.commit()
+        return people.Person(
+            oid=oid,
+            name="Tom Beispielmann",
+            upn="tom@example.com",
+            department="",
+            job_title="",
+            enabled=True,
+        )
+
+    monkeypatch.setattr(people, "graph_person_lookup", lambda _s: lookup)
+    answer = admin_client().post(
+        "/api/admin/permissions/people", json={"oid": oid}, headers={"Origin": ORIGIN}
+    )
+    assert answer.status_code == 409

@@ -152,10 +152,15 @@ def hold_session(db: Session, session_id: uuid.UUID) -> bool:
     return db.scalar(held.with_for_update(key_share=True)) is not None
 
 
-def delete_session(db: Session, token: str | None) -> None:
-    """Beendet eine Sitzung serverseitig."""
+def delete_session(db: Session, token: str | None) -> uuid.UUID | None:
+    """Beendet eine Sitzung serverseitig und liefert die Person, None ohne Sitzung.
+
+    Der Aufrufer macht das Commit (zusammen mit dem Audit-Eintrag) und ruft dann `sessions_ended`.
+    """
     if not token:
-        return
-    db.execute(delete(UserSession).where(UserSession.token_hash == hash_token(token)))
-    db.commit()
-    sessions_ended()
+        return None
+    return db.scalar(
+        delete(UserSession)
+        .where(UserSession.token_hash == hash_token(token))
+        .returning(UserSession.user_id)
+    )

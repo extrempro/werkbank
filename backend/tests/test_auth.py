@@ -1,5 +1,10 @@
+import threading
+import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from typing import Annotated, Any
+from functools import partial
+from typing import Annotated, Any, cast
 
 import pytest
 from fastapi import Depends, FastAPI
@@ -9,8 +14,9 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.auth import get_entra_client
+from werkbank.core.avatar import Photo, get_photo_fetcher
 from werkbank.core.deps import require_roles
-from werkbank.core.models import AuditLog, UserSession
+from werkbank.core.models import AuditLog, User, UserSession
 from werkbank.core.roles import Role, filter_known_roles
 from werkbank.core.sessions import SESSION_COOKIE, CurrentUser, hash_token, now_utc
 from werkbank.db import get_engine
@@ -163,6 +169,92 @@ def test_logout_ends_session(migrated_db: None, db_session: Session) -> None:
         select(UserSession).where(UserSession.token_hash == hash_token(token))
     ).all()
     assert stored == []
+    # Das Audit-Log nennt die Person
+    me = db_session.scalar(select(User.id).where(User.entra_oid == "test:abmelden"))
+    assert me is not None
+    assert _logouts(db_session, me) == 1
+
+
+def _logouts(db: Session, user_id: uuid.UUID | None) -> int:
+    entries = db.scalars(
+        select(AuditLog.id).where(AuditLog.action == "abmeldung", AuditLog.user_id == user_id)
+    )
+    return len(entries.all())
+
+
+@pytest.mark.db
+def test_logout_without_session_leaves_no_entry(migrated_db: None, db_session: Session) -> None:
+    before = _logouts(db_session, None)
+    for cookie in ({}, {"Cookie": f"{SESSION_COOKIE}=erfunden"}):
+        response = client_for(make_app()).post("/auth/logout", headers={"Origin": ORIGIN, **cookie})
+        assert response.status_code == 303
+    db_session.rollback()
+    assert _logouts(db_session, None) == before
+
+
+@pytest.mark.db
+def test_parallel_logouts_leave_one_entry(migrated_db: None, db_session: Session) -> None:
+    client = client_for(make_app())
+    login_as(client, [Role.CONFIG_READER], oid="doppelt-abmelden")
+    headers = {"Origin": ORIGIN, "Cookie": f"{SESSION_COOKIE}={client.cookies[SESSION_COOKIE]}"}
+    answers = _together(
+        lambda: client_for(cast(FastAPI, client.app)).post("/auth/logout", headers=headers)
+    )
+    assert answers == {303}
+    me = db_session.scalar(select(User.id).where(User.entra_oid == "test:doppelt-abmelden"))
+    assert _logouts(db_session, me) == 1
+
+
+def _together(request: Callable[[], Any], times: int = 8) -> set[int]:
+    """Dieselbe Anfrage gleichzeitig; liefert die vorgekommenen Statuscodes."""
+    start = threading.Barrier(times)
+
+    def run(_: int) -> int:
+        start.wait()
+        return int(request().status_code)
+
+    with ThreadPoolExecutor(times) as pool:
+        return set(pool.map(run, range(times)))
+
+
+@pytest.mark.db
+def test_parallel_first_logins_create_one_person(migrated_db: None, db_session: Session) -> None:
+    app = make_app()
+    for number in range(4):
+        oid = f"neu-{number}"
+        body = {"oid": oid, "name": "Neue Person", "roles": ["Config.Reader"]}
+        headers = {"Origin": ORIGIN}
+        assert _together(
+            partial(client_for(app).post, "/auth/test-login", json=body, headers=headers)
+        ) == {303}
+        people = db_session.scalars(select(User).where(User.entra_oid == f"test:{oid}")).all()
+        assert len(people) == 1
+        sessions = select(UserSession).where(UserSession.user_id == people[0].id)
+        assert len(db_session.scalars(sessions).all()) == 8
+
+
+@pytest.mark.db
+def test_parallel_first_logins_with_photo(migrated_db: None, db_session: Session) -> None:
+    """Rückkehr von Entra: Rechte werden einmal übernommen, das Bild einmal gespeichert."""
+    oid = "33333333-3333-3333-3333-333333333333"
+    app = make_app(make_settings(entra_profile_photo=True))
+    fake = FakeEntra(good_claims(oid=oid), graph="zugriff")
+    app.dependency_overrides[get_entra_client] = lambda: fake
+    app.dependency_overrides[get_photo_fetcher] = lambda: lambda _token: Photo("image/png", b"bild")
+    clients = [client_for(app) for _ in range(8)]
+    for client in clients:
+        assert client.get("/auth/login").status_code == 303
+    waiting = iter(clients)
+    assert _together(lambda: next(waiting).get("/auth/callback", params={"code": "x"})) == {303}
+    person = db_session.scalars(select(User).where(User.entra_oid == oid)).one()
+    assert person.permissions == ["Evergreen.Reader"]
+    entries = db_session.scalars(
+        select(AuditLog).where(
+            AuditLog.action == "anmeldung.erfolgreich", AuditLog.user_id == person.id
+        )
+    ).all()
+    assert len(entries) == 8
+    assert sum("app_rollen_uebernommen" in (entry.details or {}) for entry in entries) == 1
 
 
 @pytest.mark.db
@@ -221,7 +313,10 @@ def test_session_token_not_stored_in_plain_text(migrated_db: None, db_session: S
 class FakeEntra:
     """Ersetzt MSAL im Test."""
 
-    def __init__(self, claims: dict[str, Any] | None = None, error: str | None = None) -> None:
+    def __init__(
+        self, claims: dict[str, Any] | None = None, error: str | None = None, graph: str = ""
+    ) -> None:
+        self.graph = graph
         self.claims = claims
         self.error = error
 
@@ -235,7 +330,8 @@ class FakeEntra:
     ) -> dict[str, Any]:
         if self.error:
             return {"error": self.error}
-        return {"id_token_claims": self.claims}
+        token = {"access_token": self.graph} if self.graph else {}
+        return {"id_token_claims": self.claims, **token}
 
 
 def entra_app(fake: FakeEntra) -> TestClient:

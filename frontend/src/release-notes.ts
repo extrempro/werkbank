@@ -71,6 +71,23 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.394.1",
+    date: "2026-12-28",
+    summary: "Das Audit-Log zeigt, wer sich abgemeldet hat, und die erste Anmeldung ist robuster.",
+    sections: [
+      {
+        area: "Verwaltung",
+        entries: ["Im Audit-Log steht bei „Abmeldung“ jetzt, wer sich abgemeldet hat."],
+      },
+      {
+        area: "Allgemein",
+        entries: [
+          "Meldest du dich zum ersten Mal an und öffnest die Werkbank dabei in mehreren Tabs gleichzeitig, gibt es keinen Serverfehler mehr.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.394.0",
     date: "2026-12-28",
     summary: "Die Werkbank vergleicht eingetragene VLANs mit dem, was die Switches melden.",
