@@ -84,7 +84,7 @@ export function stepUpLoginUrl(returnTo: string): string {
 export type AuthProblem = "abgemeldet" | "anmeldung-zu-alt" | "anmeldung-zu-alt-laden";
 export const AUTH_EVENT = "werkbank:anmeldung";
 
-function reportAuthProblem(problem: AuthProblem): void {
+export function reportAuthProblem(problem: AuthProblem): void {
   window.dispatchEvent(new CustomEvent<AuthProblem>(AUTH_EVENT, { detail: problem }));
 }
 

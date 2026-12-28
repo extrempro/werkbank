@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 from fastapi import HTTPException
 from pydantic import ValidationError
+from sqlalchemy import select
 
 from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.roles import Role
@@ -56,6 +57,8 @@ from werkbank.modules.exchange.racks import (
 )
 from werkbank.modules.exchange.stacks import find_stacks, name_members
 from werkbank.modules.exchange.tables import Context, RowError, Table, key_for
+from werkbank.modules.network.ips import dns_view
+from werkbank.modules.network.models import NetZone
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import _site_names
 from werkbank.modules.racks.common import RACK_ROLES
@@ -122,6 +125,8 @@ HEADERS: dict[str, tuple[str, ...]] = {
     "vc": ("virtual chassis", "virtuelles gehäuse"),
     "vc_position": ("vc position", "vc-position"),
     # Nur bei „Aus NetBox holen“
+    "machine": ("virtual machine",),
+    "primary": ("primary",),
     "vc_id": ("vc id",),
     "vc_master": ("vc master",),
     # Name des Stacks in der Werkbank, wenn dort schon ein Gerät daraus in einem steht
@@ -596,8 +601,13 @@ class Translator:
         for line, row in source.rows:
             address = row["address"].split("/")[0]
             description = row.get("description", "")
-            name = row["dns_name"] or row.get("parent", "") or description
-            text = _note("" if name == description else description, row.get("comments", ""))
+            machine = row.get("machine", "")
+            name = row["dns_name"] or row.get("parent", "") or machine or description
+            text = _note(
+                "" if name == description else description,
+                row.get("comments", ""),
+                f"Virtuelle Maschine: {machine}" if machine and machine != name else "",
+            )
             device, port, sure = self._owner(source, row)
             unsure += not sure
             reserved = row["status"].casefold() in ("reserved", "reserviert")
@@ -611,7 +621,10 @@ class Translator:
                 kind = "reserviert" if reserved else "" if known else "vergeben"
                 name = name or ("" if known else "aus NetBox")
                 role = "" if known else row.get("role", "")
-                main = "ja" if address == self.primary.get(device.casefold()) else ""
+                first = _yes(row.get("primary", "")) or (
+                    address == self.primary.get(device.casefold())
+                )
+                main = "ja" if device and first else ""
                 cells = [address, name[:120], kind, role, device, port, main, text]
                 inside.rows.append((line, cells))
         if outside.rows:
@@ -624,7 +637,34 @@ class Translator:
                 "es ein Rack-Gerät ist, zeigen erst die Schnittstellen. Lies sie zusammen mit den "
                 f"Adressen ein. {ALL_DATA}"
             )
+        if note := self._other_dns_names(source):
+            (inside if inside.rows else outside).notes.append(note)
         return _filled(inside, outside)
+
+    def _other_dns_names(self, source: Source) -> str:
+        """Hinweis, wo der DNS-Name aus NetBox nicht zu den Zonen der Werkbank passt. Ohne passende
+        Zone bleibt offen, was stimmt."""
+        view = dns_view(self.ctx.db, all_zones=True)
+        zones = set(self.ctx.db.scalars(select(NetZone.name)))
+        found = []
+        for _, row in source.rows:
+            name = row["dns_name"].casefold().rstrip(".")
+            if not name:
+                continue
+            address = row["address"].split("/")[0].casefold()
+            here = [*view.names.get(address, []), *view.via_cname.get(address, [])]
+            labels = name.split(".")
+            covered = any(".".join(labels[at:]) in zones for at in range(len(labels)))
+            if name not in here and (here or covered):
+                instead = f"dort {here[0]}" if here else "dort kein Eintrag"
+                found.append(f"{address} ({name[:80]}, {instead})")
+        if not found:
+            return ""
+        more = f" und {len(found) - 10} weitere" if len(found) > 10 else ""
+        return (
+            f"Bei {len(found)} {'Adresse' if len(found) == 1 else 'Adressen'} passt der DNS-Name "
+            f"aus NetBox nicht zu deinen DNS-Zonen: {', '.join(found[:10])}{more}."
+        )
 
     def _owner(self, source: Source, row: Row) -> tuple[str, str, bool]:
         """Gerät und Anschluss einer Adresse; das Letzte: Es bleibt nichts offen. Unter „Parent“

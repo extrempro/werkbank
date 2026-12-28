@@ -206,7 +206,13 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
     const body = (await answer.json()) as Record<string, unknown>;
     await route.fulfill({
       response: answer,
-      json: { ...body, netbox: true, netbox_missing: "" },
+      json: {
+        ...body,
+        netbox: true,
+        netbox_racks: true,
+        netbox_nets: true,
+        netbox_missing: "",
+      },
     });
   });
   await page.route("**/api/austausch/netbox/suche?*", (route) =>
@@ -257,10 +263,14 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
   // Bei Racks, Standorten und allem lässt sich Übernommenes weglassen
   const fresh = dialog.getByRole("checkbox", { name: /noch nicht übernommen/ });
   await expect(fresh).toHaveCount(0);
-  await dialog.getByRole("radio", { name: /Alles/ }).check({ force: true });
+  await dialog
+    .getByRole("radio", { name: /^Alle Racks und Geräte/ })
+    .check({ force: true });
   await expect(fresh).toBeVisible();
   await expectNoA11yViolations(page);
-  await dialog.getByRole("radio", { name: /Einzelne/ }).check({ force: true });
+  await dialog
+    .getByRole("radio", { name: /Einzelne Geräte/ })
+    .check({ force: true });
   for (const name of ["sw-1", "sw-2"]) {
     await dialog.getByRole("combobox", { name: /Gerät hinzufügen/ }).click();
     await page.getByRole("option", { name: new RegExp(name) }).click();
@@ -281,6 +291,8 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
     ids: [1, 2],
     only_new: false,
     whole_stacks: true,
+    tenants: [],
+    no_tenant: false,
   });
   await expect(page.getByRole("heading", { name: "Vorschau" })).toBeVisible();
   await expect(dialog).toBeHidden();
@@ -290,6 +302,80 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
     page.getByRole("heading", { name: "Orte aus NetBox" }),
   ).toBeVisible();
   await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+});
+
+test("Netze aus NetBox holen, nur ein Tenant", async ({ page }, info) => {
+  // Je Profil ein eigenes Netz, damit die Läufe sich nicht treffen
+  const third = { desktop: 41, tablet: 42 }[info.project.name] ?? 43;
+  await loginAs(page, NETZ, "Nora Netzplan");
+  await page.route("**/api/austausch", async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as Record<string, unknown>;
+    expect(body.netbox_racks).toBe(false);
+    await route.fulfill({
+      response: answer,
+      json: { ...body, netbox: true, netbox_missing: "" },
+    });
+  });
+  await page.route("**/api/austausch/netbox/suche?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [{ id: 3, label: "Abteilung A", detail: "", taken: false }],
+        total: 1,
+      },
+    }),
+  );
+  const file = (name: string, text: string) => ({
+    name,
+    data: Buffer.from(text).toString("base64"),
+    size: text.length,
+    rows: 1,
+  });
+  await page.route("**/api/austausch/netbox/holen", (route) =>
+    route.fulfill({
+      json: {
+        files: [
+          file(
+            "netbox_prefixes.csv",
+            `ID,Prefix,Status,Description\r\n1,10.77.${third}.0/24,Active,Testnetz ${third}`,
+          ),
+          file(
+            "netbox_ip_addresses.csv",
+            `ID,IP Address,Status,DNS Name\r\n1,10.77.${third}.5/24,Active,app-${third}.example.com`,
+          ),
+        ],
+        notes: [],
+      },
+    }),
+  );
+  await page.goto("/bestand/import-export?reiter=import");
+  await page.getByRole("button", { name: "Aus NetBox holen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Aus NetBox holen" });
+  await expect(dialog.getByRole("radio")).toHaveCount(2);
+  await dialog
+    .getByRole("radio", { name: /Alle Netze/ })
+    .check({ force: true });
+  await dialog.getByRole("combobox", { name: /Nur bestimmte Tenants/ }).click();
+  await page.getByRole("option", { name: /Abteilung A/ }).click();
+  await dialog
+    .getByRole("checkbox", { name: "Dazu alles ohne Tenant" })
+    .check();
+  await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+  const sent = page.waitForRequest("**/api/austausch/netbox/holen");
+  await dialog.getByRole("button", { name: "Holen", exact: true }).click();
+  expect((await sent).postDataJSON()).toEqual({
+    art: "alle_netze",
+    ids: [],
+    only_new: false,
+    whole_stacks: false,
+    tenants: [3],
+    no_tenant: true,
+  });
+  await expect(page.getByRole("heading", { name: "Vorschau" })).toBeVisible();
+  await expect(page.getByText(`10.77.${third}.0/24`).first()).toBeVisible();
+  await expect(page.getByText(`10.77.${third}.5`).first()).toBeVisible();
   await expectNoA11yViolations(page);
 });
 

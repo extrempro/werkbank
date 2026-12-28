@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.387.0",
+    version: "0.386.0",
     date: "2026-12-28",
     summary: "Standorte und Räume haben jetzt ein eigenes Recht, unabhängig vom IT-Bestand.",
     sections: [
@@ -53,8 +53,53 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.387.0-recht-standorte.webp",
+            file: "0.386.0-recht-standorte.webp",
             alt: "Berechtigungen einer Person: Bereich „Standorte“ mit der Stufe „Verwalten“ und ihrer Erklärung",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.384.1",
+    date: "2026-12-28",
+    summary: "Offene Seiten der Dokumentation reagieren sofort auf das Abmelden.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Meldest du dich ab, auch von einem anderen Gerät aus, erscheint auf einer offenen Seite sofort die Anmeldeseite. Deine letzten Eingaben sind gespeichert.",
+          "Hat jemand auf der Seite eine sehr langsame oder hängende Verbindung, speichert die Werkbank die Änderungen der anderen trotzdem ohne Verzögerung.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.384.0",
+    date: "2026-12-28",
+    summary:
+      "Aus NetBox holst du jetzt auch Netze und IP-Adressen, auf Wunsch nur für bestimmte Tenants.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Import und Export“ bietet „Aus NetBox holen“ jetzt auch „Einzelne Netze“ und „Alle Netze und IP-Adressen“. So kommen auch Adressen mit, die zu keinem Gerät gehören.",
+          "Der DNS-Name aus NetBox wird der Name der Adresse. Passt er nicht zu euren DNS-Zonen, steht das in der Vorschau.",
+          "Mit „Nur bestimmte Tenants“ holst du nur, was ihnen gehört, auf Wunsch auch alles ohne Tenant. Das geht auch bei Racks und Geräten.",
+          "Holst du Geräte und fehlt das Netz zu ihren IP-Adressen, kommt es jetzt mit.",
+          "Neue IP-Adressen kannst du übernehmen, ohne auch das Netz zu ändern, in dem sie liegen.",
+          "Eine IP-Adresse ersetzt die Verwaltungsadresse eines Geräts nur noch, wenn du das in der Vorschau auswählst.",
+        ],
+        images: [
+          {
+            file: "0.384.0-netbox-vorher.webp",
+            alt: "Fenster „Aus NetBox holen“ vorher mit vier Möglichkeiten: Einzelne Geräte, Racks, Standorte und Alles",
+            label: "Vorher",
+          },
+          {
+            file: "0.384.0-netbox-nachher.webp",
+            alt: "Fenster „Aus NetBox holen“ jetzt mit sechs Möglichkeiten, gewählt ist „Alle Netze und IP-Adressen“, darunter das Feld „Nur bestimmte Tenants“ mit einem gewählten Tenant",
+            label: "Nachher",
           },
         ],
       },
