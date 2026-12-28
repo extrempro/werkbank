@@ -23,15 +23,15 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import { NETZ_SUBNETS_PATH } from "../../navigation";
+import { NETZ_SUBNETS_PATH, NETZ_VLANS_CHECK_PATH } from "../../navigation";
 import { navigate, useSearchParam, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
-import type { PlaceOptions } from "./PlaceFields";
-import { FirewallVlans, VlanForm, vlans as vlanCount } from "./VlanForms";
+import { FoundVlans, VlanForm, vlans as vlanCount } from "./VlanForms";
 import {
   applyVlanBulk,
   exportVlans,
   fetchVlans,
+  placeOptions,
   previewVlanBulk,
   vlanPath,
   vlanText,
@@ -248,7 +248,7 @@ function VlanRow({
 }
 
 /** IT-Bestand › Netz › VLANs */
-export function VlansPage() {
+export function VlansPage({ canCheck }: { canCheck: boolean }) {
   const [data, setData] = useState<VlansData | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
@@ -346,12 +346,7 @@ export function VlansPage() {
   };
   const bulk = useBulkRun<VlanBulk>({ ...bulkActions, onExport: exportRows, ask });
 
-  const options: PlaceOptions = {
-    ownAreas: data?.own_areas ?? [],
-    departments: data?.departments ?? [],
-    withoutArea: data?.without_area ?? false,
-    sites: data?.sites ?? [],
-  };
+  const options = placeOptions(data);
   const hasAreas = (data?.areas.length ?? 0) > 0;
   const filters: [Filter, string][] = [
     ["alle", "Alle"],
@@ -376,9 +371,14 @@ export function VlansPage() {
             unter <Link to={NETZ_SUBNETS_PATH}>IP-Adressen</Link> am Netz ein.
           </p>
         </div>
-        {data?.can_create && (
+        {data && (canCheck || data.can_create) && (
           <div className="actions">
-            {data.can_firewall && (
+            {canCheck && (
+              <Link to={NETZ_VLANS_CHECK_PATH} className="button button-secondary">
+                Abgleich mit den Switches
+              </Link>
+            )}
+            {data.can_create && data.can_firewall && (
               <button
                 type="button"
                 className="button button-secondary"
@@ -387,9 +387,11 @@ export function VlansPage() {
                 Aus der Firewall
               </button>
             )}
-            <button type="button" className="button button-primary" onClick={() => open("neu")}>
-              VLAN anlegen
-            </button>
+            {data.can_create && (
+              <button type="button" className="button button-primary" onClick={() => open("neu")}>
+                VLAN anlegen
+              </button>
+            )}
           </div>
         )}
       </header>
@@ -628,7 +630,8 @@ export function VlansPage() {
         />
       )}
       {data?.can_firewall && selected === "firewall" && (
-        <FirewallVlans
+        <FoundVlans
+          origin="firewall"
           options={options}
           onCancel={close}
           onDone={(count) => {

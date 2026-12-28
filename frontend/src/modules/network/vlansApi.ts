@@ -80,8 +80,11 @@ export interface VlanInput extends Placement {
   note: string;
 }
 
-/** VLAN aus dem FortiGate-Abruf */
-export interface FirewallVlan {
+/** Woher sich VLANs übernehmen lassen: aus dem FortiGate-Abruf oder von den Switches gelesen */
+export type VlanOrigin = "firewall" | "switches";
+
+/** VLAN aus einer dieser Quellen */
+export interface FoundVlan {
   number: number;
   name: string;
   /** z. B. „firewall-01: vlan20“ */
@@ -123,6 +126,14 @@ export function parseVlanPath(path: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+/** Was die Masken zur Wahl stellen */
+export const placeOptions = (data: VlansData | null) => ({
+  ownAreas: data?.own_areas ?? [],
+  departments: data?.departments ?? [],
+  withoutArea: data?.without_area ?? false,
+  sites: data?.sites ?? [],
+});
+
 export function fetchVlans(): Promise<VlansData> {
   return getJson(BASE);
 }
@@ -147,15 +158,16 @@ export function exportVlans(ids: number[] | null): Promise<void> {
   return downloadFile(`${BASE}/export`, { ids }, "vlans.xlsx");
 }
 
-export function fetchFirewallVlans(): Promise<FirewallVlan[]> {
-  return getJson(`${BASE}/firewall`);
+export function fetchFoundVlans(origin: VlanOrigin): Promise<FoundVlan[]> {
+  return getJson(`${BASE}/${origin}`);
 }
 
-export function applyFirewallVlans(
+export function applyFoundVlans(
+  origin: VlanOrigin,
   items: { number: number; name: string }[],
   place: Placement,
 ): Promise<{ count: number }> {
-  return postJson(`${BASE}/firewall/apply`, { items, ...place });
+  return postJson(`${BASE}/${origin}/apply`, { items, ...place });
 }
 
 export function previewVlanBulk(body: VlanBulk): Promise<BulkPreview> {

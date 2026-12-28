@@ -1,0 +1,179 @@
+import { downloadFile, getJson, postJson, putJson } from "../../api";
+import type { BulkDone, BulkPreview } from "../../components/Bulk";
+import type { Ref } from "../network/subnetsApi";
+
+const BASE = "/api/racks/vlan-abgleich";
+
+/** VLANs an einem Anschluss, eingetragen oder gelesen */
+export interface VlanSide {
+  /** „20 Clients“; leer: keins */
+  untagged: string;
+  tagged: string[];
+  /** Weitere, die nicht einzeln genannt sind */
+  more: number;
+  everything: boolean;
+}
+
+export interface Deviation {
+  /** Kennung des Anschlusses */
+  id: number;
+  device_id: number;
+  device: string;
+  port: string;
+  entered: VlanSide;
+  found: VlanSide;
+  /** Name des Anschlusses in der Quelle und sein Bündel */
+  read_port: string;
+  lag: string;
+  /** Stand, auf den sich eine Entscheidung bezieht */
+  value: string;
+  since: string | null;
+  /** Warum sich das Gelesene gerade nicht übernehmen lässt; leer: geht */
+  problem: string;
+  /** VLANs, die erst angelegt werden müssen */
+  missing: number[];
+  kept: { reason: string; by: string; by_oid: string | null; at: string } | null;
+  can_edit: boolean;
+}
+
+export type SourceKind = "zabbix" | "fortigate";
+export type SourceState = "aktuell" | "unvollstaendig" | "veraltet" | "keine_daten";
+
+export interface VlanSource {
+  id: number;
+  kind: SourceKind;
+  /** Leer ohne das Recht im IT-Monitoring */
+  name: string;
+  auto: boolean;
+  /** Gilt für den ganzen Stack */
+  stack: boolean;
+  state: SourceState;
+  read_at: string | null;
+  note: string;
+}
+
+export interface SwitchVlans {
+  id: number;
+  name: string;
+  place: string;
+  site: Ref | null;
+  stack: Ref | null;
+  source: VlanSource | null;
+  /** Hier soll nichts gelesen werden */
+  declined: boolean;
+  suggestion: { reading_id: number; kind: SourceKind; name: string; reason: string } | null;
+  /** Gelesen, aber keinem Anschluss zugeordnet */
+  loose: { name: string; text: string; usable: boolean }[];
+  /** Von Hand zugeordnet: gelesener Name → Anschluss */
+  by_hand: Record<string, number>;
+  /** Anschlüsse, die sich eintragen ließen, solange am Switch noch nichts steht */
+  offer: number;
+  offer_blocked: number;
+  missing: number[];
+  open: number;
+  can_edit: boolean;
+  can_link: boolean;
+}
+
+export interface VlanCheck {
+  deviations: Deviation[];
+  switches: SwitchVlans[];
+  has_readings: boolean;
+  can_edit: boolean;
+  can_link: boolean;
+  /** Darf VLANs anlegen */
+  can_create: boolean;
+}
+
+/** Freie Quelle für einen Switch */
+export interface Reading {
+  id: number;
+  kind: SourceKind;
+  name: string;
+  serial: string;
+  ports: number;
+  /** Warum sie passen könnte; leer: kein Vorschlag */
+  reason: string;
+}
+
+export interface VlanDecision {
+  at: string;
+  action: "uebernommen" | "gelassen" | "geoeffnet";
+  entered: string;
+  found: string;
+  reason: string;
+  by: string;
+  by_oid: string | null;
+}
+
+export type DecideAction = "uebernehmen" | "lassen" | "oeffnen";
+
+export interface DecideBulk {
+  ids: number[];
+  /** Je Anschluss der Stand, den die Person gesehen hat */
+  values: string[];
+  action: DecideAction;
+  reason: string;
+}
+
+export type SourceChoice = "quelle" | "keine" | "automatisch";
+
+export const KIND_NAMES: Record<SourceKind, string> = {
+  zabbix: "Zabbix",
+  fortigate: "FortiGate",
+};
+
+export const STATE_NAMES: Record<SourceState, string> = {
+  aktuell: "aktuell",
+  unvollstaendig: "unvollständig gelesen",
+  veraltet: "keine aktuellen Daten",
+  keine_daten: "noch keine Daten",
+};
+
+/** „switch-07 (FortiGate)“; ohne Recht auf die Quelle nur, woher es kommt */
+export const sourceText = (source: { kind: SourceKind; name: string }) =>
+  source.name ? `${source.name} (${KIND_NAMES[source.kind]})` : KIND_NAMES[source.kind];
+
+export const fetchVlanCheck = (): Promise<VlanCheck> => getJson(BASE);
+
+export const fetchSwitchVlans = (device: number): Promise<SwitchVlans> =>
+  getJson(`${BASE}/geraete/${device}`);
+
+export const fetchVlanDecisions = (port: number): Promise<VlanDecision[]> =>
+  getJson(`${BASE}/anschluesse/${port}/verlauf`);
+
+export const decideVlan = (
+  row: Deviation,
+  action: DecideAction,
+  reason = "",
+): Promise<{ id: number }> =>
+  postJson(`${BASE}/anschluesse/${row.id}`, { action, value: row.value, reason });
+
+export const previewVlanDecision = (body: DecideBulk): Promise<BulkPreview> =>
+  postJson(`${BASE}/bulk/preview`, body);
+
+export const applyVlanDecision = (body: DecideBulk): Promise<BulkDone> =>
+  postJson(`${BASE}/bulk/apply`, body);
+
+export const takeSwitchVlans = (device: number): Promise<{ count: number; left: number }> =>
+  postJson(`${BASE}/geraete/${device}/uebernehmen`, {});
+
+export const fetchReadings = (device: number): Promise<Reading[]> =>
+  getJson(`${BASE}/geraete/${device}/quellen`);
+
+export const saveVlanSource = (
+  device: number,
+  choice: SourceChoice,
+  reading: number | null = null,
+): Promise<{ id: number }> =>
+  putJson(`${BASE}/geraete/${device}/quelle`, { choice, reading_id: reading });
+
+export const savePortLink = (
+  device: number,
+  readPort: string,
+  port: number | null,
+): Promise<{ id: number }> =>
+  putJson(`${BASE}/geraete/${device}/zuordnung`, { read_port: readPort, port_id: port });
+
+export const exportVlanCheck = (ids: number[] | null): Promise<void> =>
+  downloadFile(`${BASE}/export`, { ids }, "vlan-abgleich.xlsx");

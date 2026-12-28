@@ -166,6 +166,8 @@ class SuggestionOut(BaseModel):
 class LoosePort(BaseModel):
     name: str
     text: str
+    # Was die Quelle dazu meldet, lässt sich verwenden
+    usable: bool
 
 
 class SwitchOut(BaseModel):
@@ -190,6 +192,8 @@ class SwitchOut(BaseModel):
     # Offene Abweichungen
     open: int
     can_edit: bool
+    # Darf eine Quelle wählen, und es gibt etwas zu wählen
+    can_link: bool
 
 
 class CheckOut(BaseModel):
@@ -321,6 +325,7 @@ def _switches(
                 loose=[
                     LoosePort(
                         name=read.name,
+                        usable=not read.skip,
                         text=read.skip or Side(read.untagged, read.tagged, read.everything).text(),
                     )
                     for read in state.loose
@@ -331,6 +336,9 @@ def _switches(
                 missing=sorted({number for take in takes for number in take.missing}),
                 open=sum(port.kept is None for port in state.deviations),
                 can_edit=access.may_edit(device.area_id),
+                can_link=access.may_edit(device.area_id)
+                and visible.any
+                and (bool(free.free) or state.source is not None),
             )
         )
     return out
