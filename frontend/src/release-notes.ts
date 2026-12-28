@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.393.0",
+    version: "0.394.0",
     date: "2026-12-28",
     summary: "Die Werkbank vergleicht eingetragene VLANs mit dem, was die Switches melden.",
     sections: [
@@ -55,13 +55,13 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.393.0-vlan-abgleich.webp",
+            file: "0.394.0-vlan-abgleich.webp",
             alt: "Seite „VLAN-Abgleich“ mit Suche, einem Angebot für einen Switch ohne VLANs und einer Liste der Abweichungen mit Eingetragen und Gelesen",
             label: "Neu",
             caption: "Der Abgleich",
           },
           {
-            file: "0.393.0-vlan-entscheiden.webp",
+            file: "0.394.0-vlan-entscheiden.webp",
             alt: "Fenster einer Abweichung: links Eingetragen und Gelesen, rechts die Möglichkeiten unter „Was soll gelten?“",
             label: "Neu",
             caption: "Eine Abweichung klären",

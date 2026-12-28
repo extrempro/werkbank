@@ -751,7 +751,7 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
-## Nachprüfung vom 28.12.2026 (0.393.0: VLANs einlesen und abgleichen)
+## Nachprüfung vom 28.12.2026 (0.394.0: VLANs einlesen und abgleichen)
 
 Neu: gelesene VLANs der Switches aus Zabbix und von der FortiGate, Verknüpfung mit den Switches, Vergleich und Entscheidungen (`/api/racks/vlan-abgleich`, `/api/netz/vlans/switches`, Tabellen `rack_vlan_*`), Hinweise in Glocke und Aufgaben. Lesen darf, wer „Racks & Kabel“ und „Netz“ lesen darf; entscheiden, wer den Switch pflegt; eine Quelle wählen zusätzlich nur, wer sie im IT-Monitoring sieht. Neue Leserechte bei anderen Systemen: `item.get` in Zabbix, WLAN- und Switch-Controller lesend an der FortiGate, beide freiwillig (`docs/berechtigungen.md`). Personenbezogen ist nur, wer entschieden hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0196_vlan_abgleich.py`, `backend/migrations/env.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung gegen eine laufende Testinstanz.
 
