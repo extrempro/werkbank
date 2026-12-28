@@ -153,8 +153,8 @@ describe("VLANs", () => {
       "GET /api/racks/vlan-abgleich": {
         deviations: [row, { ...row, id: 6, kept }, { ...row, id: 8, changed: [], missing: [60] }],
         switches: [
-          { id: 7, name: "switch-01", site: siteA, source, missing: [] },
-          { id: 9, name: "switch-02", site: siteA, source, missing: [60] },
+          { id: 7, name: "switch-01", site: siteA, source, unknown: [60] },
+          { id: 9, name: "switch-02", site: siteA, source, unknown: [60] },
         ],
         can_create: true,
       },
@@ -166,7 +166,7 @@ describe("VLANs", () => {
     expect(screen.getByText("an 2 Switches")).toBeTruthy();
     expect(document.querySelector(".page-sub")?.textContent).toContain("Zuletzt gelesen");
     expect(screen.getAllByText("1 zu klären")).toHaveLength(2);
-    fireEvent.click(within(todo).getByRole("button", { name: "Anlegen, VLAN 60" }));
+    fireEvent.click(within(todo).getByRole("button", { name: "Anlegen, VLAN 60, Standort A" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
     fireEvent.click(
       within(todo).getAllByRole("button", {
@@ -176,6 +176,52 @@ describe("VLANs", () => {
     expect(window.location.pathname + window.location.search).toBe(
       "/bestand/netz/vlans/abgleich?auswahl=5",
     );
+  });
+
+  it("meldet, wenn der Abgleich nicht lädt, und zeigt dann keine Zahl dazu", async () => {
+    serve({ "GET /api/netz/vlans": list });
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) =>
+      input === "/api/racks/vlan-abgleich"
+        ? Promise.resolve(new Response("{}", { status: 500 }))
+        : answer(input, init),
+    );
+    render(<VlansPage canCheck />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Abgleich mit den Switches");
+    expect(await screen.findByRole("link", { name: "20 Clients" })).toBeTruthy();
+    expect(screen.queryByText(/^Zu klären/)).toBeNull();
+  });
+
+  it("kürzt viele Punkte, Switches und Netze; Suchtreffer stehen zuerst", async () => {
+    const nets = [1, 2, 3, 4, 5].map((id) => ({
+      id,
+      cidr: `10.0.${id}.0/24`,
+      name: `Netz ${id}`,
+      site: "Standort A",
+    }));
+    const numbers = Array.from({ length: 80 }, (_, index) => 100 + index);
+    const switches = [1, 2, 3, 4, 5].map((id) => ({
+      id,
+      name: `switch-0${id}`,
+      site: siteA,
+      source: null,
+      unknown: numbers,
+    }));
+    serve({
+      "GET /api/netz/vlans": { ...list, vlans: [{ ...clients, nets }] },
+      "GET /api/racks/vlan-abgleich": { deviations: [], switches, can_create: false },
+    });
+    render(<VlansPage canCheck />);
+    const todo = await screen.findByRole("region", { name: "80 Punkte zu klären" });
+    expect(
+      within(todo).getAllByText(/switch-01, switch-02, switch-03 und 2 weiteren/).length,
+    ).toBeGreaterThan(0);
+    fireEvent.click(within(todo).getByRole("button", { name: "Die ersten 50 zeigen" }));
+    expect(within(todo).getAllByRole("listitem")).toHaveLength(50);
+    expect(within(todo).getByText(/Die übrigen stehen im Abgleich/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "10.0.5.0/24" })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "10.0.5" } });
+    expect(screen.getByRole("link", { name: "10.0.5.0/24" })).toBeTruthy();
   });
 
   it("zeigt je Standort auch, was überall gilt, und sucht im Netz", async () => {

@@ -4014,7 +4014,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Darüber steht unter „Punkte zu klären“, wo ein Switch anders eingestellt ist als eingetragen und welche VLANs auf Switches laufen, hier aber fehlen. „Klären“ öffnet den Anschluss im Abgleich, „Anlegen“ trägt das VLAN ein. Dafür brauchst du auch das Recht „Racks & Kabel“.",
+                text: "Darüber steht unter „Punkte zu klären“, wo ein Switch anders eingestellt ist als eingetragen und welche VLANs an Switches gelten, für deren Standort hier aber fehlen. Steht auf einer Seite „alle VLANs“, ist keine einzelne Zeile markiert. „Klären“ öffnet den Anschluss im Abgleich, „Anlegen“ trägt das VLAN ein. Dafür brauchst du auch das Recht „Racks & Kabel“.",
               },
               { kind: "heading", text: "Vorher nötig" },
               {

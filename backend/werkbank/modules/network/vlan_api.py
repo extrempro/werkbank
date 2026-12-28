@@ -376,7 +376,17 @@ def export_vlans(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
     sites = _site_names(db)
     found = [row for row in _sorted(db, sites) if wanted is None or row.id in wanted]
     rows: list[list[Cell]] = [
-        ["VLAN", "Name", "Standort", "Netze", "Anschlüsse", "Bereich", "Zuständig", "Notiz"]
+        [
+            "VLAN",
+            "Name",
+            "Standort",
+            "Netze",
+            "Anschlüsse",
+            "Switches",
+            "Bereich",
+            "Zuständig",
+            "Notiz",
+        ]
     ]
     for out in _outs(db, user, access_of(db, user), found, sites):
         rows.append(
@@ -386,6 +396,7 @@ def export_vlans(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
                 out.site.name if out.site else EVERYWHERE,
                 ", ".join(net.cidr for net in out.nets) or None,
                 out.ports or None,
+                out.switches or None,
                 out.area.name if out.area else None,
                 out.department.name if out.department else None,
                 out.note or None,

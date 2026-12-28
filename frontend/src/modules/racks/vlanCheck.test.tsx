@@ -45,6 +45,7 @@ const entry = (id: number, name: string, more: Partial<SwitchVlans> = {}): Switc
   offer: 0,
   offer_blocked: 0,
   missing: [],
+  unknown: [],
   open: 0,
   can_edit: true,
   can_link: true,

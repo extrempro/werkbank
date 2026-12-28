@@ -103,24 +103,65 @@ function openByVlan(check: VlanCheck | null): Map<number, number> {
   return out;
 }
 
-/** VLANs, die auf Switches laufen, aber an deren Standort nicht eingetragen sind */
+/** VLANs, die an Switches gelten, aber an deren Standort nicht eingetragen sind */
 function unknownVlans(check: VlanCheck | null) {
-  const out = new Map<string, { number: number; site: number | null; names: Set<string> }>();
-  const add = (number: number, site: number | null, name: string) => {
-    const key = `${number}|${site ?? ""}`;
-    const known = out.get(key) ?? { number, site, names: new Set<string>() };
-    out.set(key, { ...known, names: known.names.add(name) });
-  };
-  const sites = new Map(check?.switches.map((entry) => [entry.id, entry.site?.id ?? null]));
-  for (const row of check?.deviations ?? []) {
-    for (const number of row.kept ? [] : row.missing) {
-      add(number, sites.get(row.device_id) ?? null, row.device);
+  const out = new Map<string, { number: number; site: Vlan["site"]; names: string[] }>();
+  for (const entry of check?.switches ?? []) {
+    for (const number of entry.unknown) {
+      const key = `${number}|${entry.site?.id ?? ""}`;
+      const known = out.get(key) ?? { number, site: entry.site, names: [] };
+      known.names.push(entry.name);
+      out.set(key, known);
     }
   }
-  for (const entry of check?.switches ?? []) {
-    entry.missing.forEach((number) => add(number, entry.site?.id ?? null, entry.name));
-  }
   return [...out].sort(([, left], [, right]) => left.number - right.number);
+}
+
+/** Höchstens so viele Punkte stehen im Kasten, die übrigen im Abgleich */
+const TODO_MAX = 50;
+const NAMES_SHOWN = 3;
+
+/** „switch-01, switch-02 und 4 weiteren“ */
+function someNames(names: string[]): string {
+  const rest = names.length - NAMES_SHOWN;
+  const first = names.slice(0, NAMES_SHOWN).join(", ");
+  return rest > 0 ? `${first} und ${rest} weiteren` : first;
+}
+
+/** Die Punkte über der Liste: erst Anschlüsse, die abweichen, dann VLANs, die fehlen. */
+function todoOf(check: VlanCheck | null, create: (missing: Missing) => void) {
+  const deviations = (check?.deviations ?? []).filter((row) => !row.kept);
+  const unknown = unknownVlans(check);
+  const items: TodoItem[] = [
+    ...deviations.slice(0, TODO_MAX).map((row) => ({
+      key: `anschluss-${row.id}`,
+      what: `${row.device}, Anschluss ${row.port}`,
+      text: (
+        <TodoCompare
+          sides={[
+            ["Eingetragen", <Side side={row.entered} />],
+            ["Am Switch", <Side side={row.found} />],
+          ]}
+        />
+      ),
+      action: row.can_edit ? "Klären" : "Ansehen",
+      run: () => navigate(`${NETZ_VLANS_CHECK_PATH}?auswahl=${row.id}`),
+    })),
+    ...unknown.slice(0, TODO_MAX).map(([key, { number, site, names }]) => {
+      const place = site?.name ?? "ohne Standort";
+      return {
+        key: `vlan-${key}`,
+        what: `VLAN ${number}, ${place}`,
+        text: `läuft auf ${someNames(names)}, ist ${site ? `für ${place}` : "hier"} aber nicht eingetragen.`,
+        action: check?.can_create ? "Anlegen" : "Ansehen",
+        run: () =>
+          check?.can_create
+            ? create({ numbers: [number], site: site?.id ?? null })
+            : navigate(NETZ_VLANS_CHECK_PATH),
+      };
+    }),
+  ];
+  return { items: items.slice(0, TODO_MAX), total: deviations.length + unknown.length };
 }
 
 const matchesFilter = (vlan: Vlan, filter: Filter, open: Map<number, number>) =>
@@ -143,6 +184,13 @@ const matchesSearch = (vlan: Vlan, needle: string) =>
     vlan.department?.name ?? "",
     ...vlan.nets.flatMap((net) => [net.cidr, net.name]),
   ].some((value) => text(value).includes(needle));
+
+/** Treffer der Suche zuerst, damit sie in der gekürzten Aufzählung stehen */
+const netsFor = (vlan: Vlan, needle: string) => {
+  const hit = (net: Vlan["nets"][number]) =>
+    needle !== "" && [net.cidr, net.name].some((value) => text(value).includes(needle));
+  return [...vlan.nets.filter(hit), ...vlan.nets.filter((net) => !hit(net))];
+};
 
 type SetField = "bereich" | "standort" | "abteilung";
 /** Entfernen ist eine eigene Möglichkeit, damit ein leeres Feld nie etwas löscht. */
@@ -226,11 +274,14 @@ const NETS_SHOWN = 3;
 function VlanRow({
   vlan,
   open,
+  needle,
   pick,
 }: {
   vlan: Vlan;
   /** Offene Abweichungen */
   open: number;
+  /** Suchtext */
+  needle: string;
   /** Spalte mit Kästchen; null: Die Person pflegt keine VLANs */
   pick: { checked: boolean; onChange: (checked: boolean) => void } | null;
 }) {
@@ -271,16 +322,18 @@ function VlanRow({
       <td data-label="Netze">
         {vlan.nets.length > 0 ? (
           <ul className="vlan-nets">
-            {vlan.nets.slice(0, NETS_SHOWN).map((net) => (
-              <li key={net.id}>
-                <Link to={subnetPath(net.id)} className="mono">
-                  {net.cidr}
-                </Link>
-                {net.name !== vlan.name && (
-                  <span className="small budget-muted dns-wrap">{net.name}</span>
-                )}
-              </li>
-            ))}
+            {netsFor(vlan, needle)
+              .slice(0, NETS_SHOWN)
+              .map((net) => (
+                <li key={net.id}>
+                  <Link to={subnetPath(net.id)} className="mono">
+                    {net.cidr}
+                  </Link>
+                  {net.name !== vlan.name && (
+                    <span className="small budget-muted dns-wrap">{net.name}</span>
+                  )}
+                </li>
+              ))}
             {vlan.nets.length > NETS_SHOWN && (
               <li className="small">+ {vlan.nets.length - NETS_SHOWN} weitere</li>
             )}
@@ -309,13 +362,19 @@ function VlanRow({
   );
 }
 
-/** IT-Bestand › Netz › VLANs */
+/**
+ * IT-Bestand › Netz › VLANs. Lang, weil Filter, Auswahl und Liste denselben Zustand teilen; Zeile,
+ * Punkte und Fenster stehen für sich.
+ */
 export function VlansPage({ canCheck }: { canCheck: boolean }) {
   const [data, setData] = useState<VlansData | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>(() => viewParam(FILTERS, "alle"));
+  const [filter, setFilter] = useState<Filter>(() => {
+    const wanted = viewParam(FILTERS, "alle");
+    return wanted === "klaeren" && !canCheck ? "alle" : wanted;
+  });
   const [site, setSite] = useState("");
   const [message, setMessage] = usePageMessage();
   const [created, setCreated] = useState<{ round: number; notice: string | null }>({
@@ -351,6 +410,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
   }, [round]);
 
   const [check, setCheck] = useState<VlanCheck | null>(null);
+  const [checkFailed, setCheckFailed] = useState(false);
   const [missing, setMissing] = useState<Missing | null>(null);
   useEffect(() => {
     if (!canCheck) {
@@ -359,8 +419,18 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
     let active = true;
     // Ohne den Abgleich bleibt die Liste brauchbar
     fetchVlanCheck().then(
-      (result) => active && setCheck(result),
-      () => {},
+      (result) => {
+        if (active) {
+          setCheck(result);
+          setCheckFailed(false);
+        }
+      },
+      () => {
+        if (active) {
+          setCheck(null);
+          setCheckFailed(true);
+        }
+      },
     );
     return () => {
       active = false;
@@ -376,34 +446,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
 
   const all = data?.vlans ?? [];
   const openCounts = openByVlan(check);
-  const todo: TodoItem[] = [
-    ...(check?.deviations ?? [])
-      .filter((row) => !row.kept)
-      .map((row) => ({
-        key: `anschluss-${row.id}`,
-        what: `${row.device}, Anschluss ${row.port}`,
-        text: (
-          <TodoCompare
-            sides={[
-              ["Eingetragen", <Side side={row.entered} />],
-              ["Am Switch", <Side side={row.found} />],
-            ]}
-          />
-        ),
-        action: row.can_edit ? "Klären" : "Ansehen",
-        run: () => navigate(`${NETZ_VLANS_CHECK_PATH}?auswahl=${row.id}`),
-      })),
-    ...unknownVlans(check).map(([key, { number, site: place, names }]) => ({
-      key: `vlan-${key}`,
-      what: `VLAN ${number}`,
-      text: `läuft auf ${[...names].join(", ")}, ist hier aber nicht eingetragen.`,
-      action: check?.can_create ? "Anlegen" : "Ansehen",
-      run: () =>
-        check?.can_create
-          ? setMissing({ numbers: [number], site: place })
-          : navigate(NETZ_VLANS_CHECK_PATH),
-    })),
-  ];
+  const todo = todoOf(check, setMissing);
   const readAt = (check?.switches ?? [])
     .map((entry) => entry.source?.read_at ?? "")
     .reduce((left, right) => (left > right ? left : right), "");
@@ -466,7 +509,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
     ...(hasAreas && data && data.own_areas.length > 0 && !data.can_manage
       ? [["meine", "Pflege ich"] as [Filter, string]]
       : []),
-    ...(canCheck ? [["klaeren", "Zu klären"] as [Filter, string]] : []),
+    ...(canCheck && check ? [["klaeren", "Zu klären"] as [Filter, string]] : []),
     ["ohne-netz", "Ohne Netz"],
     ...(hasAreas && (filter === "ohne-bereich" || all.some((vlan) => !vlan.area))
       ? [["ohne-bereich", "Ohne Bereich"] as [Filter, string]]
@@ -529,7 +572,16 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
           pflegen.
         </p>
       )}
-      <TodoPanel items={todo} rest="Die übrigen stehen im Abgleich mit den Switches." />
+      {checkFailed && (
+        <p role="alert" className="small">
+          Der Abgleich mit den Switches konnte nicht geladen werden. Was zu klären ist, fehlt hier.
+        </p>
+      )}
+      <TodoPanel
+        items={todo.items}
+        total={todo.total}
+        rest="Die übrigen stehen im Abgleich mit den Switches."
+      />
       {data && all.length > 0 && (
         <FilterBar<Filter>
           search={{
@@ -661,6 +713,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
                         key={vlan.id}
                         vlan={vlan}
                         open={openCounts.get(vlan.id) ?? 0}
+                        needle={needle}
                         pick={
                           canEdit
                             ? {

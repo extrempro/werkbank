@@ -170,7 +170,9 @@ def test_one_number_per_site(db: Session, client: TestClient, sites: tuple[int, 
     assert (out["number"], out["name"], out["note"]) == (11, "Neu", "Hinweis")
     assert out["updated_by"] and out["updated_by_oid"]
     db.expire_all()
-    log = db.scalars(select(AuditLog).where(AuditLog.action == "netz_vlan.geaendert")).all()[-1]
+    log = db.scalars(
+        select(AuditLog).where(AuditLog.action == "netz_vlan.geaendert").order_by(AuditLog.id)
+    ).all()[-1]
     # Notizen sind Freitext und stehen im Audit-Log nur mit ihrer Länge
     assert log.details is not None and "Hinweis" not in str(log.details)
     assert log.details["nachher"]["Nummer"] == "11"

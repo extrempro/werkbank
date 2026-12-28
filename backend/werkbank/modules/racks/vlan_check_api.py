@@ -194,6 +194,8 @@ class SwitchOut(BaseModel):
     # Davon geht erst, wenn das VLAN angelegt ist
     offer_blocked: int
     missing: list[int]
+    # VLANs, die hier an Anschlüssen gelten, aber am Standort nicht eingetragen sind
+    unknown: list[int]
     # Offene Abweichungen
     open: int
     can_edit: bool
@@ -245,17 +247,31 @@ class Labels:
 
 def _changed(port: PortState, site_id: int | None, vlans: Vlans) -> list[int]:
     """Welche eingetragenen VLANs betrifft die Abweichung? Steht auf einer Seite „alle“, sagt der
-    Vergleich der einzelnen nichts."""
-    entered, found = port.entered, port.found
-    numbers = set[int]()
+    Vergleich der einzelnen nichts. Das Eingetragene zählt mit seiner Kennung: Nach einem Umzug
+    gehört es zu einem anderen Standort als der Switch."""
+    entered, found, stored = port.entered, port.found, port.stored
+    ids, read = set[int](), set[int]()
     if entered.untagged != found.untagged:
-        numbers |= {number for number in (entered.untagged, found.untagged) if number is not None}
+        ids |= {vlan_id for vlan_id in (stored.untagged,) if vlan_id is not None}
+        read |= {number for number in (found.untagged,) if number is not None}
     if not entered.everything and not found.everything:
-        numbers |= entered.tagged ^ found.tagged
+        ids |= {
+            vlan_id
+            for vlan_id in stored.tagged
+            if vlan_id in vlans.rows and vlans.rows[vlan_id].number not in found.tagged
+        }
+        read |= found.tagged - entered.tagged
     # Das VLAN ab Werk muss niemand eintragen
-    if entered.untagged != DEFAULT_VLAN and DEFAULT_VLAN not in entered.tagged:
-        numbers.discard(DEFAULT_VLAN)
-    return sorted(vlans.look_up(frozenset(numbers), site_id).ids)
+    read.discard(DEFAULT_VLAN)
+    return sorted(ids | vlans.look_up(frozenset(read), site_id).ids)
+
+
+def _unknown(state: SwitchState, vlans: Vlans) -> list[int]:
+    """VLANs, die an Anschlüssen gelten, aber am Standort nicht eingetragen sind. Nur solche aus
+    der VLAN-Liste des Switches: Ein Anschluss für „1-4094“ hieße sonst tausende fehlende."""
+    ports = [port for port in state.deviations if port.kept is None] + state.offer
+    numbers = {number for port in ports for number in taken(port, state, vlans).missing}
+    return sorted(numbers & state.on_switch)
 
 
 def _deviations(
@@ -365,6 +381,7 @@ def _switches(
                 offer=len(takes),
                 offer_blocked=sum(bool(take.problem) for take in takes),
                 missing=sorted({number for take in takes for number in take.missing}),
+                unknown=_unknown(state, vlans),
                 open=sum(port.kept is None for port in state.deviations),
                 can_edit=access.may_edit(device.area_id),
                 can_link=access.may_edit(device.area_id)

@@ -72,6 +72,8 @@ export interface SwitchVlans {
   offer: number;
   offer_blocked: number;
   missing: number[];
+  /** Gelten hier an Anschlüssen, sind am Standort aber nicht eingetragen */
+  unknown: number[];
   open: number;
   can_edit: boolean;
   can_link: boolean;
