@@ -3516,7 +3516,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein VLAN trennt mehrere Netze auf denselben Kabeln und Switches. Unter Netz › VLANs steht jedes mit Nummer, Name, Standort und den Netzen, die dazugehören. Die Liste ist freiwillig: Netze kannst du auch ohne VLAN pflegen.",
+                text: "Ein VLAN trennt mehrere Netze auf denselben Kabeln und Switches. Unter Netz › VLANs steht jedes mit Nummer, Name, Standort und den Netzen und Anschlüssen, die dazugehören. Alles ist freiwillig: Netze und Switches kannst du auch ohne VLANs pflegen.",
               },
               {
                 kind: "steps",
@@ -3532,15 +3532,49 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Eine Nummer gibt es je Standort nur einmal. An einem anderen Standort darf sie wieder vorkommen. Gilt ein VLAN überall, darf es seine Nummer an keinem Standort noch einmal geben.",
                   "Der Filter „Standort“ zeigt die VLANs dieses Standorts und die, die überall gelten. „Ohne Netz“ zeigt, wo noch kein Netz eingetragen ist.",
-                  "Löschst du ein VLAN, bleiben seine Netze. Dort ist danach kein VLAN mehr eingetragen. Vorher siehst du, wie viele es betrifft.",
+                  "Löschst du ein VLAN, bleiben seine Netze und Anschlüsse. Dort ist es danach nicht mehr eingetragen. Vorher siehst du, wie viele es betrifft.",
                   "Wer ein VLAN pflegen darf, regelt sein Bereich, wie bei den Netzen. Zuständig ist eine Abteilung; das ist nur eine Angabe.",
                   "VLANs, die vorher nur als Nummer an einem Netz standen, wurden beim Update zu Einträgen. Ein Name wie „VLAN 20“ heißt: Es gab keinen eindeutigen, trag ihn bei Gelegenheit nach.",
                   "An den Switches ändert die Werkbank nichts.",
                 ],
               },
+              {
+                kind: "text",
+                text: "An welchen Anschlüssen ein VLAN liegt, trägst du am Switch ein: Racks & Kabel › Rack-Geräte, Switch öffnen. Du brauchst dafür „Racks & Kabel: Pflegen“ für seinen Bereich und das Recht „Netz“. Andere Geräte haben diese Angabe nicht.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Untagged",
+                    "das eine VLAN, in dem ein Gerät ohne eigene VLAN-Einstellung landet, z. B. ein Computer. Höchstens eins je Anschluss.",
+                  ],
+                  [
+                    "Tagged",
+                    "weitere VLANs, die der Anschluss mit ihrer Nummer gekennzeichnet weitergibt, einzeln gewählt oder „alle“. „Alle“ passt für Verbindungen zwischen Switches.",
+                  ],
+                ],
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Einen Anschluss anklicken und „VLANs eintragen“ wählen. Für mehrere zuerst „Mehrere wählen“, dann alle anklicken, die dasselbe bekommen sollen.",
+                  "Untagged und Tagged wählen und speichern. Waren die Anschlüsse vorher verschieden, sind sie danach gleich.",
+                  "Unter der Nummer des Anschlusses steht jetzt sein VLAN untagged, „+“ heißt: weitere tagged. „VLANs an diesem Switch“ fasst gleiche Anschlüsse zusammen, dort änderst du sie auch gemeinsam.",
+                  "„VLAN hervorheben“ zeigt, an welchen Anschlüssen ein VLAN ankommt. Andersherum nennt die Seite des VLANs alle Switches mit ihren Anschlüssen.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Zur Wahl stehen die VLANs am Standort des Switches und die, die überall gelten. Baust du ihn an einem anderen Standort ein, bleiben die alten stehen, und ein Hinweis sagt dir, welche nicht mehr passen.",
+                  "Viele Anschlüsse auf einmal: In der CSV-Liste „Anschlüsse“ gibt es die Spalten „VLAN untagged“ und „VLANs tagged“, z. B. „20“ und „30, 40-42“, „alle“ oder „keine“.",
+                ],
+              },
             ],
             links: [
               { to: "/bestand/netz/vlans", label: "Zu den VLANs" },
+              { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
               { to: "/bestand/netz/netze", label: "Zu den IP-Adressen" },
             ],
           },
@@ -4041,6 +4075,7 @@ export const AREAS: readonly Area[] = [
                   "Mit „Einzelne Netze“ oder „Alle Netze und IP-Adressen“ holst du auch Adressen, die zu keinem Gerät gehören. Die VLANs der Netze kommen mit Nummer, Name und Standort mit; kennt die Werkbank den Standort nicht, gilt das VLAN überall. Der DNS-Name aus NetBox wird der Name der Adresse. Ein DNS-Eintrag entsteht dabei nicht; passt der Name nicht zu euren DNS-Zonen, steht das in der Vorschau. Bei einer virtuellen Maschine steht ihr Name in der Notiz.",
                   "Mit „Nur bestimmte Tenants“ holst du nur, was ihnen gehört, auf Wunsch auch, was keinen hat. Hat eine IP-Adresse keinen eigenen Tenant, zählt der ihres Geräts, sonst der ihres Netzes. Was du einzeln wählst, kommt immer. Der Tenant selbst wird nicht übernommen.",
                   "Die Rolle aus NetBox kommt mit, wenn es in der Werkbank eine mit demselben Namen gibt. Fehlt sie, nennt die Vorschau sie und das Gerät kommt ohne Rolle. Leg sie unter „Rack-Modelle“ an und hol das Gerät noch einmal; bei Geräten, die schon hier sind, wählst du die Zeile dafür selbst aus.",
+                  "Die VLANs an den Anschlüssen von Switches kommen mit, wenn du Netze pflegst. Fehlt ein VLAN hier noch, wird es mit angelegt. Anschlüsse in einem Bündel bekommen die VLANs des Bündels. Ist offen, welches VLAN gemeint ist, kommt der Anschluss ohne, und die Vorschau nennt ihn.",
                   "Switches in einem Stack kommen mit Stack, Nummer und Master. Wählst du nur einen Teil, bietet dir das Fenster die übrigen an. Hat ein Mitglied in NetBox keinen eigenen Namen, heißt es hier nach Stack und Nummer, zum Beispiel „Stack A:2“.",
                   "Switches, die du früher schon ohne Stack geholt hast, holst du dafür noch einmal und wählst in der Vorschau ihre Zeile. Steht nicht fest, welcher Stack gemeint ist, kommt der Switch ohne, mit einem Hinweis. Dann trägst du ihn am Gerät ein.",
                   "DNS-Zonen und ihre Einträge kommen so nicht mit. Dafür nimmst du die Dateien.",

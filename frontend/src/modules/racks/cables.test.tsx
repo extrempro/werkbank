@@ -131,6 +131,9 @@ const group = (ids: number[], used: number[] = [], kind = "LWL"): PortGroup => (
     connected: "",
     run: used.includes(id) ? { id: 1, name: "S9", no: 1 } : null,
     access_point: "",
+    vlan: null,
+    tagged: [],
+    vlan_all: false,
   })),
 });
 

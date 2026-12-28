@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.392.0",
+    date: "2026-12-28",
+    summary: "An Switches siehst du jetzt, welches VLAN an welchem Anschluss liegt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu an Switches unter Rack-Geräte: Je Anschluss trägst du ein, welches VLAN untagged und welche tagged anliegen. Mit „Mehrere wählen“ geht das für viele Anschlüsse auf einmal. Das ist freiwillig, und du brauchst dafür auch das Recht „Netz“.",
+          "„VLAN hervorheben“ zeigt dir, an welchen Anschlüssen ein VLAN ankommt.",
+          "Die Seite eines VLANs nennt alle Switches mit den Anschlüssen, an denen es liegt.",
+          "„Import und Export“ und „Aus NetBox holen“ nehmen die VLANs der Anschlüsse mit.",
+        ],
+        images: [
+          {
+            file: "0.392.0-anschluesse-vorher.webp",
+            alt: "Anschlüsse eines Switches, nur mit ihren Nummern",
+            label: "Vorher",
+          },
+          {
+            file: "0.392.0-anschluesse-nachher.webp",
+            alt: "Anschlüsse eines Switches mit dem VLAN unter der Nummer, ein VLAN ist orange umrandet, darunter eine Tabelle der VLANs je Anschluss",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.391.0",
     date: "2026-12-28",
     summary: "Die Lizenzen der fremden Bausteine in der Werkbank kannst du jetzt nachlesen.",

@@ -36,6 +36,7 @@ from werkbank.modules.exchange.netbox_client import (
     text_of,
 )
 from werkbank.modules.exchange.netbox_nets import Here, address_text, missing_nets, net_detail
+from werkbank.modules.exchange.netbox_vlans import vlan_label
 from werkbank.modules.exchange.numbers import Known
 from werkbank.modules.exchange.templates import template_texts
 from werkbank.modules.monitoring.netbox import (
@@ -533,14 +534,37 @@ def _mappings(row: Item, rear: dict[int, str]) -> str:
     return ", ".join(parts) or ":"
 
 
-def _port_table(kind: str, rows: list[Item], rear: dict[int, str]) -> Table:
+def _vlan_cells(row: Item, bundles: dict[int, Item]) -> list[str]:
+    """Betriebsart und VLANs. An Anschlüssen in einem Bündel stehen sie in NetBox am Bündel, das
+    es hier nicht gibt; darum bekommt sie der Anschluss."""
+    if not choice_of(row.get("mode"), "value"):
+        row = bundles.get(id_of(row.get("lag")) or 0, row)
+    tagged = row.get("tagged_vlans")
+    return [
+        choice_of(row.get("mode"), "value"),
+        vlan_label(row.get("untagged_vlan")),
+        # Ein Komma im Namen trennte beim Übersetzen zwei VLANs
+        ", ".join(
+            vlan_label(vlan).replace(",", " ")
+            for vlan in (tagged if isinstance(tagged, list) else [])
+        ),
+    ]
+
+
+def _port_table(kind: str, rows: list[Item], rear: dict[int, str], *, vlans: bool) -> Table:
+    bundles = {row["id"]: row for row in rows} if vlans else {}
     extra: dict[str, tuple[list[str], Callable[[Item], list[str]]]] = {
         "interfaces": (
-            ["Enabled", "PoE mode", "PoE type"],
+            [
+                *("Enabled", "PoE mode", "PoE type"),
+                # Nur für Personen, die Netze auch hier sehen dürfen
+                *(("Mode", "Untagged VLAN", "Tagged VLANs") if vlans else ()),
+            ],
             lambda row: [
                 text_of(row.get("enabled")),
                 choice_of(row.get("poe_mode"), "value"),
                 choice_of(row.get("poe_type")),
+                *(_vlan_cells(row, bundles) if vlans else []),
             ],
         ),
         "front": (
@@ -748,7 +772,10 @@ def fetch(
         "Racks": _racks(found),
         "Gerätetypen": types,
         "Geräte": _devices(found, here is not None),
-        **{LISTS[kind][1]: _port_table(kind, found.ports[kind], rear) for kind in PORTS},
+        **{
+            LISTS[kind][1]: _port_table(kind, found.ports[kind], rear, vlans=here is not None)
+            for kind in PORTS
+        },
         "Kabel": _cable_table(found),
         LISTS["prefixes"][1]: nets,
         LISTS["addresses"][1]: _address_table(found, addresses, here or Here()),

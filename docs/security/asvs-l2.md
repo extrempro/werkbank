@@ -751,6 +751,25 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.392.0: VLANs an Anschlüssen)
+
+Neu: VLANs an den Anschlüssen von Switches (`/api/racks/geraete/{id}/vlans`, Tabelle `rack_port_vlans`), auch in Import, Export und Übernahme aus NetBox. Sehen darf sie nur, wer „Netz“ lesen darf; eintragen, wer außerdem das Gerät pflegt. Keine neuen Rollen, keine neuen Rechte bei anderen Systemen, keine neuen Daten über Personen. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0195_vlans_am_anschluss.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung gegen eine laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P549 | Der Tausch auf ein VLAN mit derselben Nummer an einem anderen Standort, etwa nach einem Umzug, wurde ohne Hinweis verworfen, auch beim Einlesen einer CSV (V2.2). | mittel | ✅ vor dem Merge behoben: verglichen wird der Eintrag, nicht der Text; `test_same_number_at_the_new_site`, `test_vlans_after_a_move` |
+| P550 | Nach dem Umzug eines Switches ließ sich sein altes VLAN nicht mehr bearbeiten; die Meldung nannte den Namen des Geräts auch ohne „Racks & Kabel“ (V8.2). | mittel | ✅ vor dem Merge behoben; `test_vlan_stays_editable_after_a_move` |
+| P551 | Aus NetBox: Wurde ein Anschluss dort „Access“, blieben seine früheren tagged VLANs stehen, ohne dass die Vorschau es zeigte. | niedrig | ✅ vor dem Merge behoben; `test_vlans_of_ports` |
+| P552 | Ohne Pflegerecht für Netze fehlten die VLANs aus einer NetBox-Datei ohne Hinweis. | niedrig | ✅ vor dem Merge behoben: Hinweis in der Vorschau; `test_vlans_of_ports_need_the_right` |
+| P553 | Der Export einer Person ohne „Netz“ enthielt leere VLAN-Spalten; las jemand mit „Netz“ ihn ein, löschte das die VLANs. | niedrig | ✅ vor dem Merge behoben: Die Spalten fehlen dann; `test_vlans_at_ports` |
+| P554 | Eine Anfrage mit über tausend Anschlüssen und tausend VLANs sperrte Netze und Racks rund 40 Sekunden für andere (V2.4). | niedrig | ✅ vor dem Merge behoben: höchstens 50.000 Einträge je Anfrage; `test_too_many_at_once` |
+
+Aus den Hinweisen behoben: Kommas in VLAN-Namen einer NetBox-Datei, doppelte Nummern im Export, eigene Felder mit einem Namen wie im Verlauf der VLANs, Warnung vor dem Wegfallen von VLANs in den Masken.
+
+**Bewusst so:** Ohne „Netz“ warnen die Masken nicht vor wegfallenden VLANs, weil die Person sie nicht sehen darf; der Verlauf hält sie fest.
+
+**Ohne Fund geprüft:** Lesen und Schreiben je Rolle und Bereich, auch über Import und Mehrfachaktion; fremde Anschlüsse und VLANs; CSRF; ungültige und extreme Eingaben; Formeln und eingeschleuster Code; gleichzeitige Änderungen ohne Deadlock; Folgen von Löschen, Umzug und Wechsel der Art; Migration vor und zurück mit Daten. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox.
+
 ## Nachprüfung vom 28.12.2026 (0.389.0: übergeordnete Netze)
 
 Neu: übergeordnete Netze (`net_parents`, `/api/netz/uebergeordnet`), die interne Netze gliedern, mit Import, Export und Übernahme aus NetBox. Lesen darf, wer Netze lesen darf; ändern nur, wer den Bereich pflegt. Keine neuen Rollen, keine neuen Rechte bei anderen Systemen. Personenbezogen ist nur, wer zuletzt geändert hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0194_uebergeordnete_netze.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung gegen eine laufende Testinstanz.

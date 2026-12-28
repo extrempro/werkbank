@@ -57,7 +57,8 @@ LISTS: dict[str, tuple[str, str, str]] = {
     "interfaces": (
         "dcim/interfaces/",
         "Schnittstellen",
-        "id,name,label,device,type,enabled,poe_mode,poe_type,description,cable",
+        "id,name,label,device,type,enabled,poe_mode,poe_type,description,cable,"
+        "lag,mode,untagged_vlan,tagged_vlans",
     ),
     "front": (
         "dcim/front-ports/",

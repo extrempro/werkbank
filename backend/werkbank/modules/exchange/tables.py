@@ -87,6 +87,8 @@ class Context:
     cache: dict[str, Any] = field(default_factory=dict)
     # Aus NetBox: Geräte (klein geschrieben), die ihre Anschlüsse selbst mitbringen
     own_ports: set[str] = field(default_factory=set)
+    # Aus NetBox: Anschlüsse („sw-1, 5“), denen ein VLAN fehlt, weil offen ist, welches gemeint ist
+    without_vlan: set[str] = field(default_factory=set)
     # Neue Geräte, die darum ohne Anschlüsse angelegt sind → ihr Modell
     emptied: dict[int, int] = field(default_factory=dict)
 
@@ -118,6 +120,10 @@ class Table(ABC):
     writers: tuple[str, ...]
     # Wirkt die Auswahl nach Bereich und Standort?
     scoped = True
+
+    def hidden(self, ctx: Context) -> set[str]:
+        """Spalten, die die Person nicht lesen darf; im Export fehlen sie"""
+        return set()
 
     @cached_property
     def names(self) -> dict[str, Column]:

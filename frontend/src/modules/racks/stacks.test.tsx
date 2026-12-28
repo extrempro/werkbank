@@ -97,6 +97,8 @@ const detailOf = (own: Stack | null): DeviceDetail => ({
   photos: { vorn: null, hinten: null },
   stack: own,
   stackable: true,
+  vlans: [],
+  has_vlans: false,
   syncs_room: false,
 });
 

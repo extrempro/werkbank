@@ -213,7 +213,7 @@ def test_nets_and_their_vlan(db: Session, client: TestClient, sites: tuple[int, 
     done = send(client, "post", "/netze/bulk/apply", {**choose, "value": everywhere})
     assert done["affected"] == 2
     # Löschen: Das Netz bleibt, sein Verlauf nennt das VLAN
-    assert send(client, "delete", f"/vlans/{everywhere}") == {"netze": 3}
+    assert send(client, "delete", f"/vlans/{everywhere}") == {"netze": 3, "anschluesse": 0}
     history = send(client, "get", f"/netze/{subnet}/verlauf")
     assert history[0]["changes"] == [{"feld": "VLAN", "vorher": "10 Verwaltung", "nachher": ""}]
     db.expire_all()

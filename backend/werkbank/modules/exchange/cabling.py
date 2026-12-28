@@ -30,8 +30,11 @@ from werkbank.modules.exchange.tables import (
     merged,
     number,
 )
+from werkbank.modules.network.models import VLAN_MAX, NetVlan
+from werkbank.modules.network.vlans import same_place
 from werkbank.modules.racks import cables, devices, runs
 from werkbank.modules.racks.cables import PortRef, by_cable, port_refs
+from werkbank.modules.racks.common import NETZ_ROLES
 from werkbank.modules.racks.models import (
     PORTS_MAX,
     SIDES,
@@ -39,13 +42,28 @@ from werkbank.modules.racks.models import (
     RackDevice,
     RackPort,
     RackPortGroup,
+    RackPortVlan,
     RackRun,
+)
+from werkbank.modules.racks.poe import ports_text
+from werkbank.modules.racks.port_vlans import (
+    ONLY_SWITCH,
+    WITH_VLANS,
+    PortVlans,
+    far_vlans,
+    sites_of,
 )
 from werkbank.modules.racks.ports import PortGroupIn, PortGroupOut, groups_of, port_name
 from werkbank.modules.racks.supply import FLOWS, POWER, Flow
 
 ONLY_POWER = "„Stromrichtung“ gibt es nur an Stromanschlüssen."
 POE = {"liefert": "liefert", "braucht": "braucht"}
+
+UNTAGGED = "VLAN untagged"
+TAGGED = "VLANs tagged"
+ALL_VLANS = "alle"
+# Ausdrücklich leer; eine leere Zelle aus NetBox ändert nichts
+NO_VLAN = "keine"
 
 # --- Anschlüsse -------------------------------------------------------------------------------
 
@@ -110,9 +128,16 @@ class Ports(RackTable):
             "Eingang oder Ausgang; gilt für alle Anschlüsse mit derselben Bezeichnung",
             keep_empty=True,
         ),
+        Column(UNTAGGED, "Nummer; nur bei Switches"),
+        Column(TAGGED, "Nummern, z. B. 20, 30-32, oder „alle“; nur bei Switches"),
     )
 
+    def hidden(self, ctx: Context) -> set[str]:
+        # Leere Spalten löschten die VLANs, wenn jemand mit „Netz“ die Datei einliest
+        return set() if _reads_vlans(ctx) else {UNTAGGED, TAGGED}
+
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
+        vlans = _vlan_texts(ctx, ids)
         query = (
             select(
                 RackPort.id,
@@ -146,6 +171,8 @@ class Ports(RackTable):
                 "PoE": poe,
                 "PoE-Standard": standard,
                 "Stromrichtung": FLOWS.get(flow, ""),
+                UNTAGGED: vlans.get(port_id, ("", ""))[0],
+                TAGGED: vlans.get(port_id, ("", ""))[1],
             }
             for port_id, device, prefix, no, kind, side, label, poe, standard, flow in (
                 ctx.db.execute(_where(query, RackPort.id, ids)).all()
@@ -189,9 +216,21 @@ class Ports(RackTable):
             return choice(text, {"af": "af", "at": "at", "bt": "bt"}, column) if text else ""
         if column == "Stromrichtung":
             return choice(text, FLOWS, column) if text else ""
+        if column == UNTAGGED:
+            return (
+                "" if text.casefold() in ("", NO_VLAN) else number(text, 1, VLAN_MAX, column)
+            )  # ""
+        if column == TAGGED:
+            return _tagged_text(text)
         return line(text, 80, column)
 
     def prepare(self, ctx: Context, item: Item) -> None:
+        if not _reads_vlans(ctx):
+            # Was jemand nicht sieht, löscht er auch nicht mit einer leeren Spalte
+            item.values.pop(UNTAGGED, None)
+            item.values.pop(TAGGED, None)
+        _check_vlans(ctx, item)
+        _replace_far(ctx, item)
         if item.values.get("Stromrichtung") and merged(item).get("Art", "") not in (
             "",
             PORT_TEXT[POWER],
@@ -236,7 +275,23 @@ class Ports(RackTable):
         groups = _grown(ctx, device_id, new) if new or flows else None
         if groups:
             _set_flows(groups, flows, groups_of(ctx.db, device_id))
-        devices.import_ports(ctx.db, ctx.request, ctx.user, device_id, groups, labels)
+        changed = [
+            (item, values)
+            for item, values in rows
+            if any(
+                key in item.values and item.values[key] != (item.before or {}).get(key, "")
+                for key in (UNTAGGED, TAGGED)
+            )
+        ]
+        devices.import_ports(
+            ctx.db,
+            ctx.request,
+            ctx.user,
+            device_id,
+            groups,
+            labels,
+            (lambda device: _port_vlans(ctx, device, changed)) if changed else None,
+        )
         by_name = {
             port.name.lower(): port.id
             for group in groups_of(ctx.db, device_id)
@@ -246,6 +301,164 @@ class Ports(RackTable):
 
 
 PORTS = Ports()
+
+
+# --- VLANs an Anschlüssen ---
+
+
+def _reads_vlans(ctx: Context) -> bool:
+    return bool(ctx.user.has_any_role(*NETZ_ROLES))
+
+
+def _vlan_texts(ctx: Context, ids: Collection[int] | None) -> dict[int, tuple[str, str]]:
+    """Anschluss → untagged und tagged als Text; leer ohne Recht „Netz“"""
+    if not _reads_vlans(ctx):
+        return {}
+    tagged: dict[int, set[int]] = {}
+    query = select(RackPortVlan.port_id, NetVlan.number).join(
+        NetVlan, NetVlan.id == RackPortVlan.vlan_id
+    )
+    for port_id, no in ctx.db.execute(_where(query, RackPortVlan.port_id, ids)).all():
+        tagged.setdefault(port_id, set()).add(no)
+    ports = select(RackPort.id, NetVlan.number, RackPort.vlan_all).outerjoin(
+        NetVlan, NetVlan.id == RackPort.vlan_id
+    )
+    return {
+        port_id: (
+            str(untagged or ""),
+            ALL_VLANS if everything else ports_text(tagged.get(port_id, set())),
+        )
+        for port_id, untagged, everything in ctx.db.execute(_where(ports, RackPort.id, ids)).all()
+        if untagged or everything or port_id in tagged
+    }
+
+
+def vlan_numbers(text: str) -> set[int]:
+    """Nummern aus „20, 30-32“"""
+    out: set[int] = set()
+    for part in text.split(",") if text.strip() else []:
+        found = re.fullmatch(r"([0-9]{1,4})(?:\s*-\s*([0-9]{1,4}))?", part.strip())
+        first = int(found[1]) if found else 0
+        last = int(found[2] or found[1]) if found else 0
+        if not 1 <= first <= last <= VLAN_MAX:
+            raise RowError(
+                f"Bei „{TAGGED}“ steht „{part.strip()[:40]}“. So geht es: 20, 30-32 oder „alle“."
+            )
+        out.update(range(first, last + 1))
+    return out
+
+
+def _tagged_text(text: str) -> str:
+    if text.strip().casefold() in (ALL_VLANS, "all"):
+        return ALL_VLANS
+    if text.strip().casefold() == NO_VLAN:
+        return ""
+    return ports_text(vlan_numbers(text))
+
+
+def _replace_far(ctx: Context, item: Item) -> None:
+    """Der Switch ist umgezogen, und an seinem Standort gibt es dieselbe Nummer: Steht sie in der
+    Datei, ist das VLAN dort gemeint. Sonst sähe die Zeile unverändert aus."""
+    if item.id is None or item.before is None:
+        return
+    if (far := ctx.cache.get("far-vlans")) is None:
+        far = ctx.cache["far-vlans"] = far_vlans(ctx.db)
+    if item.id not in far:
+        return
+    site_id, numbers = far[item.id]
+    known = _vlans_by_number(ctx)
+    wanted = _wanted_numbers(merged(item))
+    if any(sum(same_place(at, site_id) for _, at in known.get(no, [])) != 1 for no in wanted):
+        return
+    for column in (UNTAGGED, TAGGED):
+        old = item.before[column]
+        if item.values.get(column) == old and numbers & _wanted_numbers({column: old}):
+            item.before = {**item.before, column: f"{old} (anderer Standort)"}
+
+
+def _vlans_by_number(ctx: Context) -> dict[int, list[tuple[int, int | None]]]:
+    """Nummer → Kennung und Standort"""
+    found = ctx.cache.get("vlans")
+    if found is None:
+        found = ctx.cache["vlans"] = {}
+        for vlan_id, no, site_id in ctx.db.execute(
+            select(NetVlan.id, NetVlan.number, NetVlan.site_id).order_by(NetVlan.id)
+        ).all():
+            found.setdefault(no, []).append((vlan_id, site_id))
+    return cast("dict[int, list[tuple[int, int | None]]]", found)
+
+
+def _wanted_numbers(values: Values) -> set[int]:
+    tagged = values.get(TAGGED, "")
+    out = set() if tagged == ALL_VLANS else vlan_numbers(tagged)
+    return out | ({int(values[UNTAGGED])} if values.get(UNTAGGED) else set())
+
+
+def _check_vlans(ctx: Context, item: Item) -> None:
+    values = merged(item)
+    if UNTAGGED in item.values and values.get(TAGGED, "") not in ("", ALL_VLANS):
+        # Was untagged ankommt, geht nicht zugleich tagged
+        rest = vlan_numbers(values[TAGGED]) - _wanted_numbers({UNTAGGED: values[UNTAGGED]})
+        item.values[TAGGED] = ports_text(rest)
+    elif item.values.get(TAGGED) and item.values[TAGGED] != ALL_VLANS:
+        own = _wanted_numbers({UNTAGGED: values.get(UNTAGGED, "")})
+        item.values[TAGGED] = ports_text(vlan_numbers(item.values[TAGGED]) - own)
+    if not (item.values.get(UNTAGGED) or item.values.get(TAGGED)):
+        return
+    if values.get("Art") == PORT_TEXT[POWER]:
+        raise RowError("An einem Stromanschluss gibt es keine VLANs.")
+    # Kommt ein VLAN aus einer eigenen Zeile, gehört sie dazu
+    known = _vlans_by_number(ctx)
+    for no in _wanted_numbers(item.values):
+        for vlan_id, _ in known.get(no, []):
+            if row := ctx.written.get(("vlans", vlan_id)):
+                ctx.needs.add(row)
+
+
+def _port_vlans(
+    ctx: Context, device: RackDevice, rows: list[tuple[Item, Values]]
+) -> dict[str, PortVlans]:
+    """Nummern → VLANs, die am Standort des Geräts gelten. Aus NetBox kommt ein Anschluss auch
+    ohne ein VLAN, das hier nicht passt; in einer eigenen Datei ist das ein Fehler."""
+    lenient = device.name.lower() in ctx.own_ports
+    if device.kind != WITH_VLANS:
+        if lenient or not any(_has_vlans(values) for _, values in rows):
+            return {}
+        raise RowError(ONLY_SWITCH)
+    site_id = sites_of(ctx.db, [device.id]).get(device.id)
+    known = _vlans_by_number(ctx)
+
+    def find(values: Values, no: int) -> list[int]:
+        found = [vlan_id for vlan_id, place in known.get(no, []) if same_place(place, site_id)]
+        if len(found) != 1 and lenient:
+            ctx.without_vlan.add(PORTS.title_of(values))
+            return []
+        if not found:
+            raise RowError(
+                f"Das VLAN {no} gibt es am Standort von „{device.name}“ nicht. Leg es zuerst unter "
+                "„VLANs“ an."
+            )
+        if len(found) > 1:
+            raise RowError(
+                f"Das VLAN {no} gibt es an mehreren Standorten. Bau „{device.name}“ zuerst in ein "
+                "Rack ein."
+            )
+        return found
+
+    out = {}
+    for _, values in rows:
+        untagged = find(values, int(values[UNTAGGED])) if values.get(UNTAGGED) else []
+        numbers = _wanted_numbers({TAGGED: values.get(TAGGED, "")})
+        out[values["Anschluss"]] = PortVlans(
+            untagged=untagged[0] if untagged else None,
+            tagged={vlan_id for no in numbers for vlan_id in find(values, no)},
+            everything=values.get(TAGGED) == ALL_VLANS,
+        )
+    return out
+
+
+def _has_vlans(values: Values) -> bool:
+    return bool(values.get(UNTAGGED) or values.get(TAGGED))
 
 
 def _set_flows(

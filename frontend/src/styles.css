@@ -32037,6 +32037,73 @@ button.rack-free:hover {
 }
 
 /* PoE: gefüllter Blitz liefert, nur Umriss braucht; der Text steht über den Kacheln */
+/* Zweite Zeile mit dem VLAN; vierstellige Nummern mit „+“ passen in die Breite */
+.port-tile-vlan {
+  flex-direction: column;
+  width: 48px;
+  height: 44px;
+  line-height: 1.15;
+}
+
+.port-tile-number {
+  display: inline-flex;
+  align-items: center;
+}
+
+.port-tile-net {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.15em;
+  font-size: 0.75rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.vlan-ports tbody th {
+  background: none;
+  color: inherit;
+  font-weight: 500;
+}
+
+.vlan-through {
+  margin: 0;
+}
+
+.vlan-highlight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+.vlan-highlight .field {
+  max-width: 100%;
+}
+
+.vlan-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vlan-picks {
+  display: grid;
+  gap: var(--abstand-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.vlan-picks-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 0 var(--abstand-4);
+}
+
 .port-tile .icon {
   flex: none;
   width: 11px;
@@ -32055,6 +32122,11 @@ button.rack-free:hover {
 
 .port-tile[data-art="lwl"] {
   border: 3px double var(--farbe-rand-kontrast);
+}
+
+/* Nach der Art, damit das Hervorheben auch bei LWL zu sehen ist */
+.port-tile[data-vlan] {
+  border: 3px solid var(--farbe-akzent);
 }
 
 .port-tile[data-art="strom"] {

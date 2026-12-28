@@ -42,13 +42,14 @@ import {
 
 const FILTERS = ["alle", "meine", "ohne-netz", "ohne-bereich"] as const;
 type Filter = (typeof FILTERS)[number];
-type Sort = "nummer" | "name" | "netze" | "eingetragen";
+type Sort = "nummer" | "name" | "netze" | "anschluesse" | "eingetragen";
 type Group = "keine" | "standort" | "bereich" | "zustaendig";
 
 const SORTS: SortOption<Sort>[] = [
   { key: "nummer", label: "Nummer", up: "kleinste zuerst", down: "größte zuerst" },
   { key: "name", label: "Name", up: "A bis Z", down: "Z bis A" },
   { key: "netze", label: "Netze", up: "wenige zuerst", down: "viele zuerst" },
+  { key: "anschluesse", label: "Anschlüsse", up: "wenige zuerst", down: "viele zuerst" },
   { key: "eingetragen", label: "Eingetragen", up: "älteste zuerst", down: "neueste zuerst" },
 ];
 const GROUPS: GroupOption<Group>[] = [
@@ -82,6 +83,7 @@ const COMPARE: Record<Sort, (left: Vlan, right: Vlan) => number> = {
   nummer: byNumber,
   name: (left, right) => left.name.localeCompare(right.name, "de"),
   netze: (left, right) => left.nets.length - right.nets.length,
+  anschluesse: (left, right) => left.ports - right.ports,
   eingetragen: (left, right) => left.created_at.localeCompare(right.created_at),
 };
 
@@ -233,6 +235,9 @@ function VlanRow({
         ) : (
           <span className="budget-muted">kein Netz</span>
         )}
+      </td>
+      <td data-label="Anschlüsse">
+        {vlan.ports > 0 ? vlan.ports : <span className="budget-muted">–</span>}
       </td>
       <td data-label="Bereich" className="col-wide">
         {area ?? <span className="budget-muted">–</span>}
@@ -512,6 +517,9 @@ export function VlansPage() {
                 <SortHeader state={sortGroup} sortKey="netze">
                   Netze
                 </SortHeader>
+                <SortHeader state={sortGroup} sortKey="anschluesse">
+                  Anschlüsse
+                </SortHeader>
                 <th scope="col" className="col-wide">
                   Bereich
                 </th>
@@ -523,7 +531,7 @@ export function VlansPage() {
                 <tbody key={key || "alle"}>
                   {group !== "keine" && (
                     <GroupHead
-                      colSpan={canEdit ? 5 : 4}
+                      colSpan={canEdit ? 6 : 5}
                       title={key}
                       meta={vlanCount(totals.get(key) ?? rows.length)}
                       open={groupOpen}
