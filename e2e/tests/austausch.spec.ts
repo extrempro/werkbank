@@ -357,6 +357,8 @@ test("Netze aus NetBox holen, nur ein Tenant", async ({ page }, info) => {
   await dialog
     .getByRole("radio", { name: /Alle Netze/ })
     .check({ force: true });
+  await expect(dialog.getByRole("checkbox", { name: "VLANs" })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: "VLANs" }).uncheck();
   await dialog.getByRole("combobox", { name: /Nur bestimmte Tenants/ }).click();
   await page.getByRole("option", { name: /Abteilung A/ }).click();
   await dialog
@@ -373,6 +375,7 @@ test("Netze aus NetBox holen, nur ein Tenant", async ({ page }, info) => {
     whole_stacks: false,
     tenants: [3],
     no_tenant: true,
+    parts: ["netze", "ip_adressen"],
   });
   await expect(page.getByRole("heading", { name: "Vorschau" })).toBeVisible();
   await expect(page.getByText(`10.77.${third}.0/24`).first()).toBeVisible();

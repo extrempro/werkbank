@@ -16,6 +16,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Die Rolle des Dienstkontos in Zabbix darf zusätzlich `item.get` erlauben, ohne dass die Werkbank warnt; nötig nur für den Abgleich.
 
+## [0.393.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Aus NetBox holen, einzeln wählbar:** Netze (Präfixe), VLANs und IP-Adressen getrennt oder zusammen (`parts` in `POST /api/austausch/netbox/holen`). Fehlt hier das VLAN eines Netzes, kommt es mit. IP-Adressen ohne Netz in der Werkbank bleiben weg, mit einem Hinweis für alle zusammen; für sie allein braucht es keinen Bereich. Bei einzelnen Netzen sind die IP-Adressen darin abwählbar.
+
+### Geändert
+
+- **Bereich für neue Einträge vorab:** Beim Holen aus NetBox wird er im Fenster gewählt, bei nur einem ist er vorbelegt. Fehlt er bei hochgeladenen Dateien, steht statt eines Fehlers je Zeile ein einziger Hinweis mit der Auswahl; die Vorschau erscheint danach.
+- NetBox wird nur noch nach den Listen gefragt, die die Wahl braucht; ein fehlendes Leserecht für die anderen stört nicht mehr.
+
 ## [0.392.0] – 2026-12-28
 
 ### Hinzugefügt
@@ -27,6 +38,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - Beim Löschen eines VLANs nennt die Rückfrage auch die Anschlüsse; es geht nur, wenn man auch diese Geräte pflegt.
+
+## [0.391.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Lizenztexte mitgeliefert:** Der Build sammelt die Lizenztexte aller Pakete der Oberfläche, der Schriften und des übernommenen Codes in `lizenzen.txt` (`frontend/licenses/collect.ts`). Verlinkt unter Konto › Werkbank als „Lizenzen“. Fehlt einem Paket der Text, bricht der Build ab.
+
+## [0.390.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks & Kabel › Access Points:** Liste aller Access Points über alle Standorte mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss (`AccessPointsPage.tsx`, `modules/racks/access_point_list.py`, `GET /api/racks/access-points/liste`). Suche, Filter, Sortieren und Gruppieren, Vorgabe nach Firewall, ohne Recht „FortiGate“ nach Standort. Der Switch-Anschluss folgt Kabeln und Strecken. Zeilen führen zum Grundriss und von dort zurück.
+- **Excel-Export** der Liste mit Eintrag im Audit-Log (`access_point.exportiert`); die Spalte „Firewall“ nur mit dem Recht „FortiGate“.
+- **IT-Monitoring › FortiGate › Übersicht:** Zahl der Access Points, gesamt und je Gerät, mit Verweis in die Liste (nur mit dem Recht „Racks & Kabel“).
 
 ## [0.389.0] – 2026-12-28
 

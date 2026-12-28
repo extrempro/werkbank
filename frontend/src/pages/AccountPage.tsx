@@ -114,6 +114,10 @@ export function AccountPage({ me, tickets = false }: { me: Me; tickets?: boolean
           <p className="handbook-links">
             <Link to={NEWS_PATH}>Neuigkeiten ansehen</Link>
             <Link to={HANDBOOK_PATH}>Handbuch öffnen</Link>
+            {/* Textdatei aus dem Build (licenses/collect.ts), keine Seite der Oberfläche */}
+            <a href="/lizenzen.txt" target="_blank" rel="noopener noreferrer">
+              Lizenzen<span className="visually-hidden"> (öffnet in neuem Tab)</span>
+            </a>
           </p>
         </div>
       </section>

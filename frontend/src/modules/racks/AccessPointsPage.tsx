@@ -1,0 +1,297 @@
+import { useEffect, useState } from "react";
+import { errorText } from "../../api";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
+import { INVENTORY_LOCATIONS_PATH } from "../../navigation";
+import { StateBadge } from "../inventory/AccessPointPins";
+import {
+  accessPointPath,
+  exportAccessPoints,
+  fetchAccessPointList,
+  FROM_LIST,
+  STATE_TEXT,
+  stateOf,
+  type ListedPoint,
+  type PinState,
+} from "./accessPoints";
+import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
+
+type Sort = "name" | "ort" | "geraet" | "firmware" | "status" | "firewall";
+type Group = "keine" | "firewall" | "standort" | "etage" | "firmware";
+
+const UNPLACED = "Noch nicht eingezeichnet";
+const siteOf = (point: ListedPoint) => [point.site, point.section].filter(Boolean).join(", ");
+const floorOf = (point: ListedPoint) => `${siteOf(point)}, ${point.floor}`;
+const firewallOf = (point: ListedPoint) => point.device?.firewall ?? "";
+const firmwareOf = (point: ListedPoint) => point.device?.firmware ?? "";
+const placed = (point: ListedPoint) => point.floor_id !== null;
+/** Probleme zuerst */
+const RANK: Record<PinState, number> = {
+  fehlt: 0,
+  offline: 1,
+  unbekannt: 2,
+  leer: 3,
+  "": 4,
+  online: 5,
+};
+
+/** Vergleicht Texte; wer keinen hat, steht hinten */
+const byText = (textOf: (point: ListedPoint) => string) => (a: ListedPoint, b: ListedPoint) => {
+  const [left, right] = [textOf(a), textOf(b)];
+  return left && right
+    ? left.localeCompare(right, "de", { numeric: true })
+    : Number(!left) - Number(!right);
+};
+const letters = { up: "A bis Z", down: "Z bis A" };
+const SORTS: SortDef<ListedPoint, Sort>[] = [
+  { key: "name", label: "Name", ...letters, compare: byText((point) => point.name) },
+  {
+    key: "ort",
+    label: "Ort",
+    ...letters,
+    compare: byText((point) =>
+      placed(point) ? `${floorOf(point)}, ${point.room?.name ?? ""}` : "",
+    ),
+  },
+  {
+    key: "geraet",
+    label: "Gerät",
+    ...letters,
+    compare: byText((point) => point.device?.model ?? ""),
+  },
+  {
+    key: "firmware",
+    label: "Firmware",
+    up: "älteste zuerst",
+    down: "neueste zuerst",
+    compare: byText(firmwareOf),
+  },
+  {
+    key: "status",
+    label: "Status",
+    up: "Probleme zuerst",
+    down: "Probleme zuletzt",
+    compare: (left, right) => RANK[stateOf(left)] - RANK[stateOf(right)],
+  },
+  { key: "firewall", label: "Firewall", ...letters, compare: byText(firewallOf) },
+];
+const GROUPS: GroupDef<ListedPoint, Group>[] = [
+  { key: "firewall", label: "nach Firewall", of: (point) => firewallOf(point) || "Ohne Firewall" },
+  { key: "standort", label: "nach Standort", of: (point) => siteOf(point) || UNPLACED },
+  {
+    key: "etage",
+    label: "nach Etage",
+    of: (point) => (placed(point) ? floorOf(point) : UNPLACED),
+  },
+  {
+    key: "firmware",
+    label: "nach Firmware",
+    of: (point) => firmwareOf(point) || "Ohne Firmware",
+  },
+  { key: "keine", label: "nicht gruppieren" },
+];
+const FILTERS = [
+  { value: "alle", label: "Alle", test: () => true },
+  {
+    value: "offline",
+    label: "Offline oder fehlt",
+    test: (point: ListedPoint) => ["offline", "fehlt"].includes(stateOf(point)),
+  },
+  {
+    value: "ohne-anschluss",
+    label: "Ohne Anschluss",
+    test: (point: ListedPoint) => placed(point) && !point.port,
+  },
+  { value: "neu", label: "Nicht eingezeichnet", test: (point: ListedPoint) => !placed(point) },
+  {
+    value: "ohne-geraet",
+    label: "Platz ohne Gerät",
+    test: (point: ListedPoint) => !point.device,
+  },
+];
+
+function Place({ point }: { point: ListedPoint }) {
+  if (!placed(point)) {
+    return <span className="budget-muted">noch nicht eingezeichnet</span>;
+  }
+  return (
+    <>
+      {floorOf(point)}
+      <div className="cell-sub">
+        {point.room ? `Raum ${point.room.name}` : "außerhalb der Räume"}
+      </div>
+    </>
+  );
+}
+
+/** Bleibt in einer Zeile; nur von Hand eingetragene können so lang sein, dass sie umbrechen */
+const Serial = ({ text }: { text: string }) => (
+  <div className={`cell-sub mono${text.length <= 20 ? " nowrap" : ""}`}>{text}</div>
+);
+
+function Uplink({ point }: { point: ListedPoint }) {
+  if (!point.port) {
+    return placed(point) ? <span className="budget-muted">kein Anschluss gewählt</span> : "–";
+  }
+  return (
+    <>
+      {point.uplink?.title ?? <span className="budget-muted">kein Switch</span>}
+      <div className="cell-sub">
+        {point.uplink ? "über" : "aufgelegt an"} {point.port.title}
+      </div>
+    </>
+  );
+}
+
+/** Alle Access Points über alle Standorte. Nur zum Ansehen, geändert wird am Grundriss. */
+export function AccessPointsPage() {
+  const [points, setPoints] = useState<ListedPoint[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchAccessPointList().then(
+      (found) => active && setPoints(found),
+      () => active && setFailed(true),
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Ohne das Recht „FortiGate“ nennt der Server keine Firewall; dann gibt es auch nichts zu zeigen
+  const firewalls = points?.some((point) => firewallOf(point) !== "") ?? false;
+  const unplaced = points?.some((point) => !placed(point)) ?? false;
+  const known = <T extends { key: string }>(entry: T) => firewalls || entry.key !== "firewall";
+  const side = (point: ListedPoint) =>
+    [
+      firmwareOf(point) && `Firmware ${firmwareOf(point)}`,
+      firewallOf(point) && `Firewall ${firewallOf(point)}`,
+    ].filter(Boolean);
+
+  return (
+    <div className="page page-wide">
+      <header className="page-head">
+        <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
+        <h1>Access Points</h1>
+        <p className="page-sub">
+          Alle Access Points an allen Standorten: wo sie hängen, ob sie laufen und an welchem Switch
+          sie stecken. Ein Klick öffnet den Grundriss, dort änderst du sie auch.
+        </p>
+      </header>
+      {failed && (
+        <p role="alert" className="panel panel-empty">
+          Die Access Points konnten nicht geladen werden.
+        </p>
+      )}
+      {!failed && !points && <p role="status">Wird geladen …</p>}
+      {points?.length === 0 && (
+        <p className="panel panel-empty">
+          Es ist noch kein Access Point eingetragen. Du zeichnest sie unter{" "}
+          <Link to={INVENTORY_LOCATIONS_PATH}>Standorte</Link> auf dem Grundriss einer Etage ein.
+        </p>
+      )}
+      {points && points.length > 0 && (
+        <GroupedList<ListedPoint, Sort, Group>
+          rows={points}
+          noun={["Access Point", "Access Points"]}
+          storageKey="werkbank-access-points-ansicht"
+          placeholder="Name, Ort, Modell, Switch …"
+          searchIn={(point) => [
+            point.name,
+            point.site,
+            point.section,
+            point.floor,
+            point.room?.name,
+            point.area?.name,
+            point.device?.name,
+            point.device?.model,
+            point.device?.serial,
+            firmwareOf(point),
+            firewallOf(point),
+            STATE_TEXT[stateOf(point)],
+            point.port?.title,
+            point.uplink?.title,
+          ]}
+          filters={FILTERS.filter((entry) => unplaced || entry.value !== "neu")}
+          sorts={SORTS.filter(known)}
+          groups={GROUPS.filter(known)}
+          start={{
+            sort: { key: "name", up: true },
+            group: firewalls ? "firewall" : "standort",
+          }}
+          title={{ label: "Name", sort: "name" }}
+          sub={(point) =>
+            side(point).length > 0 && (
+              <div className="when-narrow cell-sub">{side(point).join(" · ")}</div>
+            )
+          }
+          target={(point) => ({
+            to:
+              point.floor_id === null
+                ? `${INVENTORY_LOCATIONS_PATH}?${FROM_LIST}`
+                : `${accessPointPath({ id: point.id, floor_id: point.floor_id })}&${FROM_LIST}`,
+          })}
+          columns={[
+            { label: "Ort", sort: "ort", cell: (point) => <Place point={point} /> },
+            {
+              label: "Gerät",
+              sort: "geraet",
+              cell: ({ device }) =>
+                device ? (
+                  <>
+                    {device.model || "Modell unbekannt"}
+                    <Serial text={device.serial} />
+                  </>
+                ) : (
+                  "–"
+                ),
+            },
+            {
+              label: "Firmware",
+              sort: "firmware",
+              wide: true,
+              cell: (point) => firmwareOf(point) || "–",
+            },
+            {
+              label: "Status",
+              sort: "status",
+              cell: (point) => (
+                <span className="ap-state">
+                  <StateBadge state={stateOf(point)} />
+                  {STATE_TEXT[stateOf(point)]}
+                </span>
+              ),
+            },
+            ...(firewalls
+              ? [
+                  {
+                    label: "Firewall",
+                    sort: "firewall" as const,
+                    wide: true,
+                    cell: (point: ListedPoint) => firewallOf(point) || "–",
+                  },
+                ]
+              : []),
+            {
+              label: "Switch-Anschluss",
+              info: <InfoTip term="racks.ap-switch" />,
+              cell: (point) => <Uplink point={point} />,
+            },
+          ]}
+          onExport={(ids) =>
+            void exportAccessPoints(ids).catch((problem: unknown) =>
+              setMessage({
+                kind: "alert",
+                text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+              }),
+            )
+          }
+        />
+      )}
+      <Feedback message={message} onClose={() => setMessage(null)} />
+    </div>
+  );
+}

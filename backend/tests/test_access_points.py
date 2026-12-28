@@ -9,7 +9,9 @@ from sqlalchemy import select
 from tests.test_admin_settings import settings_with_key
 from tests.test_racks import ADMIN, EDITOR, PREFIX, READER, STOCK, World
 from tests.test_racks import world as world
+from tests.xlsx_util import sheet_rows
 from werkbank.core.app_settings import encrypt_secret
+from werkbank.core.models import AuditLog
 from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.models import InventoryNumberRange, InventoryRoom
 from werkbank.modules.monitoring.fortigate import collector, sample
@@ -694,3 +696,87 @@ def test_same_serial_in_odd_letters(world: World) -> None:
     world.login(ADMIN)
     place(world, "AP-1", device={"source": "hand", "serial": "İX"})
     place(world, "AP-2", 409, device={"source": "hand", "serial": "İx"})
+
+
+# --- Liste über alle Standorte ----------------------------------------------------------------
+
+
+def everywhere(world: World) -> dict[str, dict[str, Any]]:
+    return {entry["name"]: entry for entry in world.send("get", f"{AP}/liste")}
+
+
+@pytest.mark.db
+def test_list_follows_the_way_to_the_switch(world: World, fg: int) -> None:
+    ports = panel_ports(world)
+    rack = world.send("get", "")["racks"][0]["id"]
+    far = panel(world, "PP-2", world.rack("V1", "Verteiler"))
+    near = panel(world, "PP-3", rack, 30)
+    switch = world.device("SW-1", "switch", place={"rack_id": rack, "unit": 20})
+    copper = [port["id"] for port in world.send("get", f"/geraete/{switch}")["ports"][0]["ports"]]
+    # Direkt zum Switch, durch eine Strecke in den anderen Raum, Strecke ohne Kabel am Ende
+    world.send("post", "/kabel", {"port_id": ports[1], "other_id": copper[0]})
+    run = {"name": "S1", "a_port_id": near[1], "b_port_id": far[1], "count": 2}
+    world.send("post", "/strecken", run)
+    world.send("post", "/kabel", {"port_id": ports[2], "other_id": near[1]})
+    world.send("post", "/kabel", {"port_id": ports[3], "other_id": near[2]})
+    core = world.device(
+        "SW-2", "switch", place={"rack_id": world.rack("V2", "Verteiler"), "unit": 5}
+    )
+    core_port = world.send("get", f"/geraete/{core}")["ports"][0]["ports"][4]["id"]
+    world.send("post", "/kabel", {"port_id": far[1], "other_id": core_port})
+    for number in (1, 2, 3, 4):
+        place(world, f"AP-{number}", port_id=ports[number])
+    place(world, "AP-5")
+    rows = everywhere(world)
+    ends = [(rows[f"AP-{n}"]["uplink"] or {}).get("title") for n in (1, 2, 3, 4, 5)]
+    assert ends == ["SW-1, Anschluss 1", "SW-2, Anschluss 5", None, None, None]
+    assert rows["AP-3"]["port"]["title"] == "PP-1, Anschluss 3" and rows["AP-5"]["port"] is None
+    # Der einzige Abschnitt des Standorts steht nicht dabei
+    assert rows["AP-1"]["site"] and rows["AP-1"]["section"] == ""
+
+
+@pytest.mark.db
+def test_list_rights_and_export(world: World, fg: int) -> None:
+    world.db.get_one(InventoryRoom, world.rooms["Büro"]).name = "2.14 Personalrat"
+    for name, x in (("Server", 20), ("Verteiler", 40)):
+        world.db.get_one(InventoryRoom, world.rooms[name]).x = x
+    world.db.commit()
+    world.login([*ADMIN, *STOCK, "FortiGate.Reader"], "admin")
+    sync(world, fg, seen("FP1", "AP-1"), seen("FP2", "AP-9", online=False))
+    devices = {serial: entry["id"] for serial, entry in listing(world)[1].items()}
+    source = {"source": "fortigate", "device_id": devices["FP1"]}
+    first = place(world, "AP-1", device=source, note="geheim")
+    place(world, "AP-2")
+    rows = everywhere(world)
+    assert (rows["AP-9"]["id"], rows["AP-9"]["floor_id"]) == (-devices["FP2"], None)
+    assert rows["AP-1"]["device"]["firewall"] == "fw-core" and "geheim" not in str(rows)
+
+    def export(ids: list[int] | None) -> list[list[str]]:
+        return sheet_rows(world.send("post", f"{AP}/export", {"ids": ids}))
+
+    head, *found = export(None)
+    assert "Firewall" in head and [row[0] for row in found] == ["AP-1", "AP-2", "AP-9"]
+    assert "fw-core" in found[0] and "2.14 Personalrat" in found[0] and "offline" in found[2]
+    assert "kein Gerät" in found[1] and "geheim" not in str(found)
+    # Platz und Gerät mit derselben Nummer bleiben auseinander
+    assert [row[0] for row in export([first])[1:]] == ["AP-1"]
+    assert [row[0] for row in export([-devices["FP2"]])[1:]] == ["AP-9"]
+    assert len(export([])) == 1
+    query = select(AuditLog).where(AuditLog.action == "access_point.exportiert")
+    log = world.db.scalars(query.order_by(AuditLog.id.desc()).limit(4)).all()
+    assert [entry.details for entry in log] == [{"anzahl": n} for n in (0, 1, 1, 3)]
+    for wrong in ({"ids": ["x"]}, {"ids": [2**40]}):
+        world.send("post", f"{AP}/export", wrong, 422)
+    # Nur „Racks & Kabel“: ohne Firewall, ohne Nutzung des Büros, ohne neue Geräte
+    world.login(READER, "leser")
+    rows = everywhere(world)
+    assert set(rows) == {"AP-1", "AP-2"} and rows["AP-1"]["device"]["firewall"] == ""
+    sheet = export([first, -devices["FP2"]])
+    assert "Firewall" not in sheet[0] and len(sheet) == 2
+    for shown in (str(rows), str(sheet)):
+        assert not any(word in shown for word in ("fw-core", "Personalrat", "geheim"))
+    # Der Bestand allein sieht keine Patchfelder und Switches, also auch diese Liste nicht
+    for roles in (STOCK, ["Netz.Reader"], ["FortiGate.Reader"], ["Standorte.Admin"]):
+        world.login(roles, "anders")
+        world.send("get", f"{AP}/liste", None, 403)
+        world.send("post", f"{AP}/export", {"ids": None}, 403)

@@ -71,6 +71,33 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.393.0",
+    date: "2026-12-28",
+    summary: "Netze, VLANs und IP-Adressen holst du jetzt auch einzeln aus NetBox.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "„Aus NetBox holen“: Bei „Alle Netze, VLANs und IP-Adressen“ wählst du, was davon du brauchst. Bei einzelnen Netzen kannst du die IP-Adressen weglassen.",
+          "Den Bereich für neue Einträge wählst du einmal vor dem Holen. Pflegst du nur einen, ist er schon gewählt.",
+          "Lädst du Dateien hoch und der Bereich fehlt, steht dort ein einziger Hinweis statt eines Fehlers in jeder Zeile.",
+        ],
+        images: [
+          {
+            file: "0.393.0-aus-netbox-holen-vorher.webp",
+            alt: "Fenster „Aus NetBox holen“ mit „Alle Netze und IP-Adressen“, ohne weitere Auswahl",
+            label: "Vorher",
+          },
+          {
+            file: "0.393.0-aus-netbox-holen-nachher.webp",
+            alt: "Dasselbe Fenster mit den Kästchen Netze (Präfixe), VLANs und IP-Adressen und der Auswahl „Bereich für neue Einträge“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.392.0",
     date: "2026-12-28",
     summary: "An Switches siehst du jetzt, welches VLAN an welchem Anschluss liegt.",
@@ -94,6 +121,48 @@ export const RELEASES: readonly Release[] = [
             alt: "Anschlüsse eines Switches mit dem VLAN unter der Nummer, ein VLAN ist orange umrandet, darunter eine Tabelle der VLANs je Anschluss",
             label: "Nachher",
           },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.391.0",
+    date: "2026-12-28",
+    summary: "Die Lizenzen der fremden Bausteine in der Werkbank kannst du jetzt nachlesen.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: [
+          "Auf der Seite „Konto“ führt unter „Werkbank“ der neue Link „Lizenzen“ zu einer Liste der fremden Bausteine, die in der Werkbank stecken, mit ihren Urhebern und Lizenztexten.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.390.0",
+    date: "2026-12-28",
+    summary: "Alle Access Points stehen jetzt in einer Liste, über alle Standorte.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter Racks & Kabel: „Access Points“. Du siehst, wo jeder hängt, ob er läuft, welche Firmware er hat und an welchem Switch er steckt. Ein Klick öffnet den Grundriss, „Access Points“ ganz oben führt zurück.",
+          "Die Liste ist nach Firewall gruppiert. Darfst du FortiGate nicht lesen, ist sie nach Standort gruppiert. Unter „Gruppieren“ stellst du das um.",
+          "Mit den Filtern findest du, was offline ist, noch keinen Anschluss hat oder noch nicht eingezeichnet ist. „Excel-Export“ lädt die Treffer.",
+        ],
+        images: [
+          {
+            file: "0.390.0-access-points.webp",
+            alt: "Liste der Access Points, nach Firewall gruppiert, mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss",
+            label: "Neu",
+            caption: "Racks & Kabel › Access Points",
+          },
+        ],
+      },
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Die Übersicht der FortiGate zeigt, wie viele Access Points es gibt, auch je Firewall, und führt in die Liste. Du brauchst dafür auch das Recht „Racks & Kabel“.",
         ],
       },
     ],
