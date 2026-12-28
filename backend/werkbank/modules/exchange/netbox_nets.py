@@ -33,9 +33,11 @@ from werkbank.modules.exchange.netbox_client import (
     some_names,
     text_of,
 )
+from werkbank.modules.exchange.netbox_vlans import fetch_vlans
 from werkbank.modules.exchange.numbers import Known
 from werkbank.modules.monitoring.netbox import Getter, NetboxConfig, NetboxError
-from werkbank.modules.network.models import NetHost, NetIpAddress, NetIpBlock, NetSubnet
+from werkbank.modules.network.models import NetHost, NetIpAddress, NetIpBlock, NetSubnet, NetVlan
+from werkbank.modules.network.subnets import _site_names
 from werkbank.modules.racks.common import rack_access
 from werkbank.modules.racks.models import RackDevice
 
@@ -78,6 +80,8 @@ class Here:
 
     nets: NetIndex[bool] = field(default_factory=NetIndex)
     addresses: set[str] = field(default_factory=set)
+    # Nummer → Standorte (klein, ohne Stadt), an denen es das VLAN gibt; „“: überall
+    vlans: dict[int, set[str]] = field(default_factory=dict)
     # Nummern aus NetBox von Geräten, die die Person pflegt: Nur dort darf sie die
     # Verwaltungsadresse setzen
     own_devices: set[int] = field(default_factory=set)
@@ -90,6 +94,10 @@ def load_here(db: Session, user: CurrentUser) -> Here:
             out.nets.add(ipaddress.ip_network(cidr), True)
     for table in (NetHost, NetIpAddress):
         out.addresses.update(db.scalars(select(table.address)))
+    sites = _site_names(db)
+    for number, site_id in db.execute(select(NetVlan.number, NetVlan.site_id)):
+        site = sites.get(site_id or 0, "").rsplit(", ", 1)[0].casefold()
+        out.vlans.setdefault(number, set()).add(site)
     access = rack_access(db, user)
     devices = db.execute(select(RackDevice.netbox_id, RackDevice.area_id))
     out.own_devices = {
@@ -504,9 +512,20 @@ def fetch_nets(
     if only_new:
         found.drop_known()
     found.limit()
-    nets = sorted(found.nets, key=lambda number: _order(found.prefixes.rows[number][1]))
+    order = sorted(found.nets, key=lambda number: _order(found.prefixes.rows[number][1]))
+    nets = [found.prefixes.rows[number][0] for number in order]
+    vlans, notes = fetch_vlans(
+        found.client,
+        missing_rights(get, config, ("vlans", "vlan_groups")),
+        nets,
+        tenants,
+        here.vlans if only_new else None,
+        everything=not ids,
+    )
+    found.notes += notes
     tables = {
-        LISTS["prefixes"][1]: net_table(found.prefixes.rows[number][0] for number in nets),
+        LISTS["vlans"][1]: vlans,
+        LISTS["prefixes"][1]: net_table(nets),
         LISTS["addresses"][1]: found.address_table(),
     }
     return pack(tables, found.notes, SMALLER)

@@ -24,6 +24,7 @@ from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.roles import Role
 from werkbank.modules.exchange.cabling import PORTS
 from werkbank.modules.exchange.csvfile import CsvError, CsvFile
+from werkbank.modules.exchange.netbox_vlans import VLAN_HEADER, VlanPlaces
 from werkbank.modules.exchange.netz import (
     BLOCKS,
     DEVICE,
@@ -33,6 +34,7 @@ from werkbank.modules.exchange.netz import (
     PUBLIC,
     RECORDS,
     SUBNETS,
+    VLANS,
     ZONES,
 )
 from werkbank.modules.exchange.numbers import (
@@ -131,6 +133,7 @@ HEADERS: dict[str, tuple[str, ...]] = {
     "vc_master": ("vc master",),
     # Name des Stacks in der Werkbank, wenn dort schon ein Gerät daraus in einem steht
     "vc_here": ("vc werkbank",),
+    "vid": ("vid",),
     "vlan": ("vlan",),
     "vrf": ("vrf",),
 }
@@ -140,6 +143,7 @@ LISTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("cables", ("a", "b"), ()),
     ("addresses", ("address", "dns_name", "status"), ()),
     ("prefixes", ("prefix", "status"), ()),
+    ("vlans", ("vid", "name", "status"), ()),
     ("records", ("zone", "type", "name", "value"), ("id", "tags", "fqdn", "view")),
     ("zones", ("name", "view", "status"), ()),
     ("device_types", ("device_type", "manufacturer"), ("full_depth", "height")),
@@ -158,6 +162,7 @@ TITLES = {
     "cables": "Kabel",
     "addresses": "IP-Adressen",
     "prefixes": "Prefixe",
+    "vlans": "VLANs",
     "records": "DNS-Einträge",
     "zones": "DNS-Zonen",
     "device_types": "Gerätetypen",
@@ -352,6 +357,8 @@ class Translator:
         self._same_look()
         self.contents = self._find_contents()
         self.sites = self._find_sites()
+        self.vlans = VlanPlaces(ctx, self._site)
+        self.vlans.read(self.rows("vlans"))
         self.rack_places = self._find_racks()
         self.rack_twice = self._same_racks()
 
@@ -374,6 +381,7 @@ class Translator:
     def translate(self, source: Source) -> list[CsvFile]:
         work: dict[str, Callable[[Source], list[CsvFile]]] = {
             "prefixes": self._prefixes,
+            "vlans": self._vlans,
             "addresses": self._addresses,
             "zones": self._zones,
             "records": self._records,
@@ -579,7 +587,7 @@ class Translator:
             where = row.get("scope") or row.get("site", "")
             site = self._site(where)
             sites += bool(where and not site)
-            number = vlan[1] if vlan else ""
+            number = self.vlans.at_net(int(vlan[1]), vlan_name, site, line) if vlan else ""
             nets.rows.append((line, [row["prefix"], name[:120], number, site, text]))
         if skipped:
             nets.notes.append(
@@ -591,7 +599,37 @@ class Translator:
                 f"Bei {sites} {'Netz' if sites == 1 else 'Netzen'} fehlt der Standort: "
                 "Den Namen aus NetBox gibt es unter „Standorte“ nicht."
             )
-        return _filled(nets, blocks)
+        if self.vlans.unsure:
+            count = len(self.vlans.unsure)
+            nets.notes.append(
+                f"Bei {count} {'Netz' if count == 1 else 'Netzen'} fehlt das VLAN: Die Nummer gibt "
+                "es an mehreren Standorten, und welcher gemeint ist, lässt sich nicht sagen."
+            )
+        # VLANs, die nur am Netz stehen, in keiner eigenen Liste
+        vlans = _file(source, VLAN_HEADER)
+        vlans.rows = [(line, [*cells, ""]) for line, cells in self.vlans.take_added()]
+        return _filled(nets, blocks, vlans)
+
+    def _vlans(self, source: Source) -> list[CsvFile]:
+        out = _file(source, VLAN_HEADER)
+        for line, row in source.rows:
+            status = row["status"]
+            text = _note(
+                row.get("description", ""),
+                row.get("comments", ""),
+                "" if status.casefold() in ("", "active", "aktiv") else f"In NetBox: {status}",
+            )
+            site, problem = self.vlans.at_list(row)
+            if problem:
+                out.problems[line] = problem
+            out.rows.append((line, [row["vid"], row["name"][:120], site, text]))
+        if self.vlans.homeless:
+            count = self.vlans.homeless
+            out.notes.append(
+                f"{count} {'VLAN gilt' if count == 1 else 'VLANs gelten'} erst einmal überall: Den "
+                "Standort aus NetBox gibt es unter „Standorte“ nicht."
+            )
+        return [out]
 
     def _addresses(self, source: Source) -> list[CsvFile]:
         link = [DEVICE, PORT]
@@ -1354,6 +1392,7 @@ PORT_LISTS = ("interfaces", "front", "power", "outlets", "console", "consoleserv
 # Listen, zu denen die Netz-Dateien werden; es genügt, eine davon zu pflegen
 NETZ_KINDS: dict[str, tuple[Table, ...]] = {
     "prefixes": (SUBNETS, BLOCKS),
+    "vlans": (VLANS,),
     "addresses": (HOSTS, PUBLIC),
     "zones": (ZONES,),
     "records": (RECORDS,),

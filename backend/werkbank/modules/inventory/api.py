@@ -1312,12 +1312,17 @@ def reactivate_hardware(
 
 
 def _responsible_columns() -> list[InstrumentedAttribute[int | None]]:
-    """Wo eine Abteilung für Netze, Racks und Geräte zuständig ist"""
+    """Wo eine Abteilung für Netze, VLANs, Racks und Geräte zuständig ist"""
     # Spät importiert: Netz und Racks hängen selbst am IT-Bestand
-    from werkbank.modules.network.models import NetSubnet
+    from werkbank.modules.network.models import NetSubnet, NetVlan
     from werkbank.modules.racks.models import Rack, RackDevice
 
-    return [NetSubnet.department_id, Rack.department_id, RackDevice.department_id]
+    return [
+        NetSubnet.department_id,
+        NetVlan.department_id,
+        Rack.department_id,
+        RackDevice.department_id,
+    ]
 
 
 def _rack_role_column() -> InstrumentedAttribute[int | None]:

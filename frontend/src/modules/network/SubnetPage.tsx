@@ -52,6 +52,7 @@ import {
   type SubnetDetail,
   type SubnetsData,
 } from "./subnetsApi";
+import { vlanPath, vlanText } from "./vlansApi";
 
 type Filter = "alle" | "hinweis";
 type Sort = "adresse" | "name" | "eingetragen";
@@ -417,10 +418,7 @@ export function SubnetPage({ id }: { id: number }) {
         <div>
           <p className="module-label">IT-Bestand · Netz</p>
           <h1 className="mono dns-wrap">{subnet.cidr}</h1>
-          <p className="page-sub dns-wrap">
-            {subnet.name}
-            {subnet.vlan !== null && ` · VLAN ${subnet.vlan}`}
-          </p>
+          <p className="page-sub dns-wrap">{subnet.name}</p>
         </div>
         {canEdit && (
           <div className="actions">
@@ -454,6 +452,14 @@ export function SubnetPage({ id }: { id: number }) {
           </dt>
           <dd className="mono">
             {subnet.dhcp_from ? `${subnet.dhcp_from} bis ${subnet.dhcp_to}` : "–"}
+          </dd>
+        </div>
+        <div>
+          <dt>
+            VLAN <InfoTip term="netz.vlan" />
+          </dt>
+          <dd>
+            {subnet.vlan ? <Link to={vlanPath(subnet.vlan.id)}>{vlanText(subnet.vlan)}</Link> : "–"}
           </dd>
         </div>
         <div>
@@ -776,6 +782,7 @@ export function SubnetPage({ id }: { id: number }) {
             withoutArea: lists.without_area,
             sites: lists.sites,
           }}
+          vlans={lists.vlans}
           onCancel={close}
           onDelete={removeNet}
           onSaved={() => {

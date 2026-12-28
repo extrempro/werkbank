@@ -34,7 +34,7 @@ from werkbank.modules.monitoring.netbox import (
     NetboxError,
     http_get,
 )
-from werkbank.modules.network.models import NetArea, NetAreaGrant, NetHost, NetSubnet
+from werkbank.modules.network.models import NetArea, NetAreaGrant, NetHost, NetSubnet, NetVlan
 from werkbank.modules.racks.models import Rack, RackCable, RackDevice, RackModel, RackRun
 
 CONFIG = NetboxConfig(url="https://netbox.example.com", token="t")  # noqa: S106
@@ -164,6 +164,23 @@ class FakeNetbox:
                 "vlan": {**ref(vlan, "Server"), "vid": vlan} if vlan else None,
                 "status": {"value": status, "label": status.title()},
                 "description": f"Netz {number}",
+                "comments": "",
+            }
+        )
+
+    def vlan(
+        self, number: int, vid: int, name: str, *, site: str = "", group: int = 0, tenant: int = 0
+    ) -> None:
+        self.data["vlans"].append(
+            {
+                "id": number,
+                "vid": vid,
+                "name": name,
+                "site": ref(1, site) if site else None,
+                "group": ref(group, f"Gruppe {group}") if group else None,
+                "tenant": ref(tenant, f"T{tenant}") if tenant else None,
+                "status": {"value": "active", "label": "Active"},
+                "description": "",
                 "comments": "",
             }
         )
@@ -374,7 +391,10 @@ def test_devices_bring_only_their_own() -> None:
     assert "1 virtuelle Schnittstelle" in notes
     # Kein Zugriff auf etwas anderes als die genannten Listen
     assert {path for path, _ in netbox.calls} == {
-        path for kind, (path, _, _) in LISTS.items() if kind != "tenants"
+        path
+        for kind, (path, _, _) in LISTS.items()
+        # VLANs liest nur, wer Netze holt
+        if kind not in ("tenants", "vlans", "vlan_groups")
     }
 
 
@@ -1514,7 +1534,8 @@ def test_addresses_do_not_wait_for_changes_of_their_net(live: Live) -> None:
     done = live.post("/import/apply", {**body, "rows": chosen})
     assert {row["status"] for row in done["rows"]} == {"neu"}
     assert live.db.scalars(select(NetSubnet.name)).all() == ["Server"]
-    assert live.count(NetHost) == len(chosen)
+    # Dazu das VLAN des Netzes, das es hier noch nicht gibt
+    assert live.count(NetHost) == len(chosen) - live.count(NetVlan)
 
 
 @pytest.mark.db
@@ -1590,3 +1611,89 @@ def test_names_that_do_not_fit_the_zones(live: Live) -> None:
     assert "10.0.0.12 (a2.example.com, dort anders.example.com)" in notes
     assert "10.0.0.13 (frei.example.com, dort kein Eintrag)" in notes
     assert "10.0.0.11 (" not in notes
+
+
+# --- VLANs ------------------------------------------------------------------------------------
+
+
+@pytest.mark.db
+def test_vlans_come_with_their_nets(live: Live) -> None:
+    live.login(ALL)
+    live.db.query(NetSubnet).delete()
+    live.db.commit()
+    box = live.netbox
+    box.vlan(20, 20, "Server", site="Standort A", tenant=1)
+    box.vlan(21, 21, "Telefone", tenant=2)
+    box.data["vlan_groups"] = [
+        {**ref(5, "Haus"), "scope_type": "dcim.site", "scope": ref(1, "Standort A")},
+        {**ref(6, "Region"), "scope_type": "dcim.region", "scope": ref(1, "Nord")},
+    ]
+    box.vlan(22, 22, "Drucker", group=5, tenant=1)
+    box.vlan(23, 23, "Gäste", group=6, tenant=1)
+    # Einzelne Netze bringen nur ihr eigenes VLAN mit
+    one = live.fetch("netze", 2)
+    assert [file["rows"] for file in one["files"] if "vlan" in file["name"]] == [1]
+    # Mit Filter: die VLANs des Tenants
+    some = live.fetch("alle_netze", tenants=[1])
+    assert [file["rows"] for file in some["files"] if "vlan" in file["name"]] == [3]
+    fetched = live.fetch("alle_netze")
+    assert any("Region oder Lokation" in note for note in fetched["notes"])
+    live.take(fetched)
+    vlans = {
+        (row.number, row.name): row.site_id is not None for row in live.db.scalars(select(NetVlan))
+    }
+    assert vlans == {
+        (20, "Server"): True,
+        (21, "Telefone"): False,
+        (22, "Drucker"): True,
+        (23, "Gäste"): False,
+    }
+    linked = select(NetSubnet.cidr).join(NetVlan, NetVlan.id == NetSubnet.vlan_id)
+    assert live.db.scalars(linked).all() == ["10.0.0.0/24"]
+    # Noch einmal: nichts Neues, auch nicht mit dem Filter dafür
+    assert live.take(live.fetch("alle_netze"))["rows"] == []
+    assert live.fetch("alle_netze", only_new=True)["files"] == []
+
+
+@pytest.mark.db
+def test_vlans_without_the_right(live: Live) -> None:
+    """Ohne Leserecht auf VLANs in NetBox kommen Nummer und Name vom Netz."""
+    live.login(ALL)
+    live.db.query(NetSubnet).delete()
+    live.db.commit()
+    live.netbox.denied = {"vlans", "vlan_groups"}
+    fetched = live.fetch("alle_netze")
+    assert any("VLANs kommen nur mit Nummer und Namen vom Netz" in n for n in fetched["notes"])
+    live.take(fetched)
+    made = live.db.scalars(select(NetVlan)).one()
+    assert (made.number, made.name, made.site_id is not None) == (20, "Server", True)
+
+
+@pytest.mark.db
+def test_clashing_vlans_do_not_stop_the_rest(live: Live) -> None:
+    live.login(ALL)
+    live.db.query(NetSubnet).delete()
+    live.db.commit()
+    box = live.netbox
+    box.vlan(20, 20, "Server", site="Standort A")
+    box.vlan(30, 20, "Alt")
+    box.vlan(31, 40, "Lager", site="Unbekannt")
+    box.vlan(32, 50, "Lager", site="Unbekannt")
+    box.vlan(33, 50, "Lager", site="Anderswo")
+    files = [
+        {"name": file["name"], "data": file["data"]} for file in live.fetch("alle_netze")["files"]
+    ]
+    preview = live.post("/import/preview", {"files": files, "rooms": {}})
+    reasons = [row["reason"] for row in preview["rows"] if row["status"] == "fehler"]
+    assert len(reasons) == 3
+    assert any("auch mit Standort" in reason for reason in reasons)
+    assert any("„Unbekannt“" in reason and "mehrmals" in reason for reason in reasons)
+    notes = " ".join(note for file in preview["files"] for note in file["notes"])
+    assert "1 VLAN gilt erst einmal überall" in notes
+    chosen = {row["key"]: row["digest"] for row in preview["rows"] if row["status"] == "neu"}
+    live.post("/import/apply", {"files": files, "rooms": {}, "rows": chosen})
+    assert set(live.db.execute(select(NetVlan.number, NetVlan.name)).tuples()) == {
+        (20, "Server"),
+        (40, "Lager"),
+    }
+    assert live.count(NetSubnet) == 2

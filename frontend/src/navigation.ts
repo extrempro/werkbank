@@ -99,6 +99,7 @@ export const NETZ_DNS_PATH = "/bestand/netz/dns";
 export const NETZ_CHECK_PATH = "/bestand/netz/abgleich";
 export const NETZ_IPS_PATH = "/bestand/netz/ips";
 export const NETZ_SUBNETS_PATH = "/bestand/netz/netze";
+export const NETZ_VLANS_PATH = "/bestand/netz/vlans";
 export const NETZ_AREAS_PATH = "/bestand/netz/bereiche";
 export const RACKS_PATH = "/bestand/racks";
 export const RACK_ROOMS_PATH = "/bestand/racks/raum";
@@ -353,6 +354,7 @@ function inventoryArea(roles: readonly string[], personItems: NavItem[]): NavAre
         { path: NETZ_DNS_PATH, label: "DNS-Zonen", icon: "netzwerk" },
         { path: NETZ_CHECK_PATH, label: "DNS-Abgleich", icon: "aenderungen" },
         { path: NETZ_SUBNETS_PATH, label: "IP-Adressen", icon: "netzwerk" },
+        { path: NETZ_VLANS_PATH, label: "VLANs", icon: "netzwerk" },
         { path: NETZ_IPS_PATH, label: "Öffentliche IPs", icon: "netzwerk" },
       ],
     });

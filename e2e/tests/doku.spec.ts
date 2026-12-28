@@ -2033,10 +2033,20 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“, „Netz“ und
       headers: HEADERS,
     });
   }
+  const number = 2500 + third;
+  const known = (await (await page.request.get("/api/netz/vlans")).json()) as {
+    vlans: { id: number; number: number }[];
+  };
+  for (const old of known.vlans.filter((entry) => entry.number === number)) {
+    await page.request.delete(`/api/netz/vlans/${old.id}`, {
+      headers: HEADERS,
+    });
+  }
+  const vlan = await create("/api/netz/vlans", { number, name: "Server" });
   const subnet = await create("/api/netz/netze", {
     cidr,
     name: `Netz ${tag}`,
-    vlan: 20,
+    vlan_id: vlan,
   });
   for (const [last, name, purpose] of [
     [1, "gateway", ""],

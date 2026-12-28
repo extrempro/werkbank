@@ -519,6 +519,8 @@ class Run:
             row.hints.append(
                 f"Das Gerät hat schon die Verwaltungsadresse {old}, diese ersetzt sie."
             )
+        if added := self.ctx.cache.get("vlan_neu", {}).pop(entry_id, ""):
+            row.hints.append(f"Das VLAN {added} gibt es hier noch nicht, es wird mit angelegt.")
         if self.expected is not None and self.expected[row.key] != row.digest:
             raise HTTPException(status_code=409, detail=STALE)
 

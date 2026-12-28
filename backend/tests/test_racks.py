@@ -33,7 +33,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
 )
 from werkbank.modules.inventory.personnel_list import usage
-from werkbank.modules.network.models import NetArea, NetHost, NetSubnet
+from werkbank.modules.network.models import NetArea, NetHost, NetSubnet, NetVlan
 from werkbank.modules.racks.bulk_api import move_position
 from werkbank.modules.racks.common import he_text, lock_racks
 from werkbank.modules.racks.devices import ROOM_DIFFERS
@@ -121,6 +121,7 @@ def _clean(db: Session) -> None:
         RackField,
         NetHost,
         NetSubnet,
+        NetVlan,
         NetArea,
     ):
         db.execute(delete(table))

@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.388.0",
+    date: "2026-12-28",
+    summary: "VLANs haben eine eigene Liste, und am Netz wählst du sie daraus aus.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter Netz: „VLANs“. Jedes VLAN steht dort mit Nummer, Name, Standort oder „überall“ und den Netzen, die dazugehören. Auch VLANs ohne Netz kannst du eintragen. Die Liste ist freiwillig.",
+          "Am Netz wählst du das VLAN jetzt aus der Liste, statt eine Zahl einzutragen. Fehlt es, legst du es gleich dort an. Für mehrere Netze auf einmal: ankreuzen, „Bearbeiten“, „VLAN“.",
+          "Nummern, die schon an Netzen standen, sind jetzt Einträge in der Liste. Heißt einer nur „VLAN 20“, trag bei Gelegenheit einen Namen nach.",
+          "„Aus der Firewall“ gibt es auch für VLANs, und „Aus NetBox holen“ bringt sie mit Namen mit. Dafür braucht der Zugang zu NetBox zusätzlich das Leserecht für VLANs und VLAN-Gruppen.",
+        ],
+        images: [
+          {
+            file: "0.388.0-vlans.webp",
+            alt: "Liste der VLANs mit Nummer, Name, Standort, Netzen und Bereich",
+            label: "Neu",
+            caption: "Netz › VLANs",
+          },
+          {
+            file: "0.388.0-netz-vorher.webp",
+            alt: "Maske „Netz anlegen“ mit einem Feld für die Nummer des VLANs",
+            label: "Vorher",
+          },
+          {
+            file: "0.388.0-netz-nachher.webp",
+            alt: "Maske „Netz anlegen“ mit der Auswahl eines VLANs und dem Knopf „Neues VLAN anlegen“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.384.1",
     date: "2026-12-28",
     summary: "Offene Seiten der Dokumentation reagieren sofort auf das Abmelden.",

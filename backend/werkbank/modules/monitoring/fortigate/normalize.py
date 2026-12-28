@@ -195,6 +195,11 @@ def ippool(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _vlan(value: object) -> int:
+    text = _text(value)
+    return int(text) if re.fullmatch(r"[0-9]{1,4}", text) and int(text) <= 4094 else 0
+
+
 def interface(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "name": _text(item.get("name")),
@@ -203,6 +208,8 @@ def interface(item: dict[str, Any]) -> dict[str, Any]:
         "type": _text(item.get("type")),
         "role": _text(item.get("role")),
         "parent": _text(item.get("interface")),
+        # 0: kein VLAN
+        "vlan": _vlan(item.get("vlanid")),
         "status": item.get("status") != "down",
     }
 

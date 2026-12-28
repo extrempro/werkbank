@@ -27,17 +27,8 @@ import { NETZ_AREAS_PATH, NETZ_DNS_PATH, NETZ_IPS_PATH } from "../../navigation"
 import { navigate, useSearchParam, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { addressKey } from "./ipsApi";
-import {
-  adressen,
-  FirewallImport,
-  ListImport,
-  netze,
-  PlaceFields,
-  placementOf,
-  placeOf,
-  SubnetForm,
-  type PlaceOptions,
-} from "./SubnetForms";
+import { adressen, FirewallImport, ListImport, netze, SubnetForm } from "./SubnetForms";
+import { PlaceFields, placementOf, placeOf, type PlaceOptions } from "./PlaceFields";
 import {
   applySubnetBulk,
   applySubnetList,
@@ -54,6 +45,7 @@ import {
   type SubnetBulk,
   type SubnetsData,
 } from "./subnetsApi";
+import { vlanText } from "./vlansApi";
 
 const FILTERS = ["alle", "meine", "intern", "oeffentlich", "hinweis", "ohne-bereich"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -151,7 +143,7 @@ function AddressHits({ hits }: { hits: AddressHit[] }) {
 
 /** Entfernen ist eine eigene Möglichkeit, damit ein leeres Feld nie etwas löscht. */
 type BulkField = "" | SetField | `${Exclude<SetField, "bereich">}-leer`;
-type SetField = "bereich" | "standort" | "abteilung";
+type SetField = "bereich" | "standort" | "abteilung" | "vlan";
 
 /** IT-Bestand › Netz › IP-Adressen: interne Netze und öffentliche Blöcke in einer Liste. */
 export function SubnetsPage() {
@@ -260,7 +252,7 @@ export function SubnetsPage() {
   const compare: Record<Sort, (left: Row, right: Row) => number> = {
     netz: byNet,
     name: (left, right) => left.name.localeCompare(right.name, "de"),
-    vlan: (left, right) => (left.subnet?.vlan ?? 0) - (right.subnet?.vlan ?? 0),
+    vlan: (left, right) => (left.subnet?.vlan?.number ?? 0) - (right.subnet?.vlan?.number ?? 0),
     belegung: (left, right) => share(left) - share(right),
     eingetragen: (left, right) =>
       (left.subnet?.created_at ?? "").localeCompare(right.subnet?.created_at ?? ""),
@@ -274,7 +266,7 @@ export function SubnetsPage() {
           [
             row.cidr,
             row.name,
-            row.subnet?.vlan ? `vlan ${row.subnet.vlan}` : "",
+            row.subnet?.vlan ? `vlan ${row.subnet.vlan.number} ${row.subnet.vlan.name}` : "",
             row.subnet?.note ?? "",
             row.subnet?.site?.name ?? "",
             row.subnet?.area?.name ?? "",
@@ -570,7 +562,11 @@ export function SubnetsPage() {
                           </th>
                           <td data-label="VLAN">
                             {subnet ? (
-                              (subnet.vlan ?? <span className="budget-muted">–</span>)
+                              subnet.vlan ? (
+                                <span className="dns-wrap">{vlanText(subnet.vlan)}</span>
+                              ) : (
+                                <span className="budget-muted">–</span>
+                              )
                             ) : (
                               <span className="pill pill-neutral">öffentlich</span>
                             )}
@@ -664,8 +660,10 @@ export function SubnetsPage() {
                 {data.departments.length > 0 && (
                   <option value="abteilung">Zuständige Abteilung</option>
                 )}
+                {data.vlans.length > 0 && <option value="vlan">VLAN</option>}
                 <option value="standort-leer">Standort entfernen</option>
                 <option value="abteilung-leer">Zuständige austragen</option>
+                <option value="vlan-leer">VLAN entfernen</option>
               </select>
             )}
           </Field>
@@ -696,6 +694,23 @@ export function SubnetsPage() {
               onChange={setBulkValue}
             />
           )}
+          {bulkField === "vlan" && (
+            <ListChoice
+              label="Neues VLAN"
+              unit="VLANs"
+              placeholder="Nummer oder Name …"
+              options={data.vlans.map((entry) => ({
+                id: entry.id,
+                label: vlanText(entry),
+                detail:
+                  entry.site_id === null
+                    ? "überall"
+                    : (data.sites.find((site) => site.id === entry.site_id)?.name ?? ""),
+              }))}
+              value={bulkValue}
+              onChange={setBulkValue}
+            />
+          )}
         </BulkDialog>
       )}
       {data?.can_manage && !hasAreas && data.subnets.length > 0 && (
@@ -709,6 +724,7 @@ export function SubnetsPage() {
           key={created.round}
           subnet={null}
           options={options}
+          vlans={data.vlans}
           notice={created.notice}
           onCancel={close}
           onSaved={(id, cidr, next) => {

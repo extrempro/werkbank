@@ -76,11 +76,12 @@ FIELD_LABELS = {
     "comment": "Kommentar",
     "members": "Mitglieder",
     "value": "Wert",
+    "vlan": "VLAN",
     "position": "Position",
 }
 # Felder, die eine neuere Werkbank zusätzlich liest. Fehlen sie im älteren Stand, hat sich am
 # Gerät nichts geändert.
-LATER_FIELDS = frozenset({"label"})
+LATER_FIELDS = frozenset({"label", "vlan"})
 VALUE_MAX = 300
 # Anzeige für „kein Wert“ (Gedankenstrich)
 EMPTY = "\u2013"

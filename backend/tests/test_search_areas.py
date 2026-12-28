@@ -231,7 +231,7 @@ def test_rights_per_area(net: dict[str, int], space: int) -> None:
     assert modules("Netz.Reader") == {"Netz"}
     admin = client_for("Ina Beispiel", ["Netz.Admin"])
     kinds = {hit["kind"] for query in queries for hit in ask(admin, query)["hits"]}
-    assert kinds == {"Netz", "IP-Adresse"}
+    assert kinds == {"Netz", "VLAN", "IP-Adresse"}
 
 
 @pytest.mark.db

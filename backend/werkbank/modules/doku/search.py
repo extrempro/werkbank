@@ -24,7 +24,7 @@ from werkbank.modules.doku.access import (
 from werkbank.modules.doku.live_racks import may_see
 from werkbank.modules.doku.models import ROLE_READ, DokuPage, DokuSpace
 from werkbank.modules.doku.refs import Rights, int_or_none, resolve
-from werkbank.modules.network.models import NetHost, NetSubnet
+from werkbank.modules.network.models import NetHost, NetSubnet, NetVlan
 from werkbank.modules.racks.models import Rack, RackDevice
 
 MODULE = "Dokumentation"
@@ -222,10 +222,11 @@ def _names(rights: Rights, targets: set[Target]) -> dict[Target, list[str]]:
                 NetSubnet.id,
                 NetSubnet.name,
                 NetSubnet.cidr,
-                NetSubnet.vlan,
+                NetVlan.number,
                 NetHost.address,
                 NetHost.name,
             )
+            .outerjoin(NetVlan, NetVlan.id == NetSubnet.vlan_id)
             .outerjoin(NetHost, NetHost.subnet_id == NetSubnet.id)
             .where(NetSubnet.id.in_(live["netz"]))
             .order_by(NetSubnet.id, NetHost.id)
