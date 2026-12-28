@@ -173,7 +173,7 @@ export function RoomList({
             value={text}
             maxLength={100}
             autoComplete="off"
-            placeholder={stock ? "Raum oder Person" : "Nummer oder Art"}
+            placeholder={stock ? "Raum oder Person" : "Raum oder Art"}
             onChange={(event) => setText(event.target.value)}
           />
         </div>

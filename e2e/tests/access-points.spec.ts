@@ -19,6 +19,7 @@ const ALL = [
   "Racks.Admin",
   "Bestand.Reader",
   "Bestand.Editor",
+  "Standorte.Admin",
 ];
 const API = "/api/racks/access-points";
 const tagOf = (testInfo: TestInfo) => testInfo.project.name;

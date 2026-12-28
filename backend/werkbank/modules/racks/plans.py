@@ -1,4 +1,4 @@
-"""Standorte für „Racks & Kabel“: Baum, Etagen und Grundrisse zum Lesen, ohne Bestand.
+"""Standorte für „Racks & Kabel“ und „Standorte: Lesen“: Baum, Etagen und Grundrisse, ohne Bestand.
 
 Die Antworten zählen ihre Felder selbst auf, statt die des IT-Bestands zu kürzen: Kommt dort eins
 dazu, steht es hier nicht von allein. Von Räumen, die kein Technikraum sind, gibt es nur Nummer,
@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from werkbank.core.roles import Role
 from werkbank.modules.inventory.models import (
     InventoryCity,
     InventoryFloor,
@@ -22,6 +23,8 @@ from werkbank.modules.inventory.models import (
     InventorySection,
     InventorySite,
 )
+
+LOCATION_ROLES = (Role.LOCATIONS_READER, Role.LOCATIONS_ADMIN)
 
 
 class TreeRoomOut(BaseModel):
@@ -112,8 +115,11 @@ def open_name(name: str) -> str:
     return found.group(0) if found else NO_NUMBER
 
 
-def tree_room(room_id: int, name: str, description: str, kind: str) -> TreeRoomOut:
-    if not kind:
+def tree_room(
+    room_id: int, name: str, description: str, kind: str, *, full: bool = False
+) -> TreeRoomOut:
+    """``full``: nur für „Standorte: Verwalten“, dort sind Name und Nutzung zu sehen."""
+    if not kind and not full:
         name, description = open_name(name), ""
     return TreeRoomOut(id=room_id, name=name, description=description, kind=kind)
 

@@ -431,7 +431,7 @@ def build_floor(editor: Any) -> int:
 
 @pytest.mark.db
 def test_locations_rooms_and_plan(db: Session) -> None:
-    editor = client_for(["Bestand.Editor"], "bestand-standorte")
+    editor = client_for(["Bestand.Editor", "Standorte.Admin"], "bestand-standorte")
     reader = client_for(["Bestand.Reader"], "bestand-standorte-leser")
     assert reader.post(f"{BASE}/cities", json={"name": "X"}, headers=HEADERS).status_code == 403
     floor_id = build_floor(editor)
@@ -544,7 +544,7 @@ def test_locations_rooms_and_plan(db: Session) -> None:
 
 @pytest.mark.db
 def test_workplace_spot_and_whereabouts(db: Session) -> None:
-    editor = client_for(["Bestand.Editor"], "bestand-lageplan")
+    editor = client_for(["Bestand.Editor", "Standorte.Admin"], "bestand-lageplan")
     reader = client_for(["Bestand.Reader"], "bestand-lageplan-leser")
     floor_id = build_floor(editor)
     url = f"{BASE}/floors/{floor_id}"

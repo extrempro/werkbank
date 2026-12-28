@@ -40,6 +40,9 @@ class Role(StrEnum):
     PROJECTS_ADMIN = "Projekte.Admin"
     INVENTORY_READER = "Bestand.Reader"
     INVENTORY_EDITOR = "Bestand.Editor"
+    # Standorte im IT-Bestand (Städte bis Räume samt Grundriss): lesen bzw. verwalten
+    LOCATIONS_READER = "Standorte.Reader"
+    LOCATIONS_ADMIN = "Standorte.Admin"
     # Software im IT-Bestand: lesen bzw. verwalten (eigene Rechte, unabhängig von der Hardware)
     SOFTWARE_READER = "Software.Reader"
     SOFTWARE_MANAGER = "Software.Manager"

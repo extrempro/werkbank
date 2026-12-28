@@ -17,6 +17,7 @@ from werkbank.modules.inventory.models import InventoryFloor, InventoryRoom
 from werkbank.modules.inventory.rooms_split import split_name
 
 BASE = "/api/inventory"
+EDITOR = ["Bestand.Editor", "Standorte.Admin"]
 
 
 @pytest.mark.parametrize(
@@ -74,7 +75,7 @@ def test_split_rooms_of_a_floor(db_session: Session) -> None:
         )
     db.commit()
     url = f"{BASE}/floors/{floor.id}/rooms/split"
-    editor = client_for(["Bestand.Editor"], "trennen-bearbeiter")
+    editor = client_for(EDITOR, "trennen-bearbeiter")
     reader = client_for(["Bestand.Reader"], "trennen-leser")
     try:
         assert reader.get(url).status_code == 403
@@ -143,7 +144,7 @@ def test_same_room_name_at_the_same_time(db_session: Session) -> None:
     db.add(floor)
     db.commit()
     url = f"{BASE}/floors/{floor.id}/rooms"
-    editors = [client_for(["Bestand.Editor"], f"gleichzeitig-{index}") for index in range(4)]
+    editors = [client_for(EDITOR, f"gleichzeitig-{index}") for index in range(4)]
     try:
         for attempt in range(5):
             body = {"name": f"4.0{attempt}", "x": 1, "y": 1, "w": 5, "h": 5}
