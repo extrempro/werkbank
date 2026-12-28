@@ -56,3 +56,17 @@ export function cutWhole<T>(
   }
   return rows.slice(0, end);
 }
+
+/**
+ * Umfang im Kopf eines Stacks: „3 Switches“, „2 von 3 hier“ (die übrigen stehen in einer anderen
+ * Gruppe), „1 von 3 passt“ (Suche oder Filter lassen welche weg) oder beides.
+ */
+export function stackSize(shown: number, inGroup: number, count: number): string {
+  const parts = [
+    inGroup < count && `${inGroup} von ${count} hier`,
+    shown < inGroup && `${shown} von ${inGroup} ${shown === 1 ? "passt" : "passen"}`,
+  ].filter(Boolean);
+  return parts.length > 0
+    ? parts.join(", davon ")
+    : `${count} ${count === 1 ? "Switch" : "Switches"}`;
+}

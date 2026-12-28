@@ -1,21 +1,8 @@
 import { Icon } from "../../components/Icon";
 
-/** Was der Block zeigt: den ganzen Stack, nur Treffer oder nur, was zur Gruppe gehört */
-export type StackPart = "ganz" | "treffer" | "gruppe";
-
-const partText = (part: StackPart, here: number, count: number) =>
-  part === "ganz"
-    ? `${count} ${count === 1 ? "Switch" : "Switches"}`
-    : part === "gruppe"
-      ? `${here} von ${count} hier`
-      : `${here} von ${count} ${here === 1 ? "passt" : "passen"}`;
-
 /** Kopf eines Stacks in der Liste der Rack-Geräte: Name, Umfang und Master, zuklappbar */
 export function StackHead({
   name,
-  part,
-  here,
-  count,
   facts,
   span,
   open,
@@ -24,10 +11,8 @@ export function StackHead({
   whole,
 }: {
   name: string;
-  part: StackPart;
-  here: number;
-  count: number;
-  facts: string;
+  /** z. B. Umfang, Master und Racks; Leeres fällt weg */
+  facts: readonly (string | undefined)[];
   span: number;
   open: boolean;
   onToggle: () => void;
@@ -56,9 +41,7 @@ export function StackHead({
           <button type="button" className="group-toggle" aria-expanded={open} onClick={onToggle}>
             <Icon name="stapel" />
             <span className="group-toggle-name">{name}</span>
-            <span className="small">
-              {["Stack", partText(part, here, count), facts].filter(Boolean).join(" · ")}
-            </span>
+            <span className="small">{["Stack", ...facts].filter(Boolean).join(" · ")}</span>
           </button>
           {whole && (
             <button

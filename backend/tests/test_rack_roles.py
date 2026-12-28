@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS, settings_with_key
@@ -286,6 +286,13 @@ def test_color(nb: NetBox) -> None:
         .order_by(AuditLog.id.desc())
     ).first()
     assert log is not None and (log["farbe_vorher"], log["farbe_nachher"]) == ("blau", "pink")
+
+    # Ohne Änderung kein Eintrag
+    count = select(func.count()).where(AuditLog.object_type == "rackrolle")
+    before = nb.db.scalar(count)
+    for body in ({}, {"name": None, "color": None}, {"color": "pink"}):
+        nb.send("put", f"/rollen/{core}", body)
+    assert nb.db.scalar(count) == before
 
     nb.login(["Netz.Reader", "Netz.Editor", "Netz.Admin"], "rack-netz")
     grants = [{"user_id": nb.user("rack-b")}]

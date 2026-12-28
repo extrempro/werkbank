@@ -68,7 +68,12 @@ def free_role_color(db: Session) -> PaletteColor:
 
 
 def change_role(row: InventoryRackRole, name: str, color: PaletteColor | None) -> dict[str, object]:
-    """Name und Farbe übernehmen (ohne Farbe: unverändert); Einzelheiten fürs Audit-Log."""
+    """Name und Farbe übernehmen (ohne Farbe: unverändert).
+
+    Liefert die Einzelheiten fürs Audit-Log, leer ohne Änderung.
+    """
+    if name == row.name and color in (None, row.color):
+        return {}
     details: dict[str, object] = {"vorher": row.name, "nachher": name}
     if color is not None and color != row.color:
         details |= {"farbe_vorher": row.color, "farbe_nachher": color}

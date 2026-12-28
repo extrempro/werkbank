@@ -83,12 +83,12 @@ export interface RacksData extends Rights {
   rooms: TechRoom[];
 }
 
-/** Switch-Stack an einem Gerät, mit seiner Nummer darin */
 /** Rolle mit ihrer Farbe (Schlüssel aus palette.ts) */
 export interface RoleRef extends Ref {
   color: string;
 }
 
+/** Switch-Stack an einem Gerät, mit seiner Nummer darin */
 export interface StackRef {
   id: number;
   name: string;

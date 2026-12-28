@@ -19,8 +19,8 @@ import {
 import { navigate, useSearchParam, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import type { StackRef } from "./api";
-import { cutWhole, keepTogether } from "./bundles";
-import { StackHead, type StackPart } from "./StackHead";
+import { cutWhole, keepTogether, stackSize } from "./bundles";
+import { StackHead } from "./StackHead";
 
 const STEP = 200;
 const text = (value: string) => value.toLocaleLowerCase("de");
@@ -235,10 +235,14 @@ export function GroupedList<
   );
   const sortGroup = useSortGroup<S, G>({ storageKey, sorts, groups, ...start });
   const groupsOpen = useClosedGroups(sortGroup.group);
-  const [extra, setExtra] = useState("");
+  const [picked, setPicked] = useState("");
+  // Gibt es die gewählte Möglichkeit nicht mehr (z. B. trägt kein Gerät die Rolle), gilt „alle“
+  const extra = moreFilter?.options.some(({ value }) => value === picked) ? picked : "";
   const [together, setTogether] = useTogether(storageKey);
-  // Stacks, die trotz Suche oder Filter ganz zu sehen sind
-  const [whole, setWhole] = useState<ReadonlySet<number>>(new Set());
+  // Stacks, die trotz Suche oder Filter ganz zu sehen sind; gilt nur für diese Suche
+  const [wholeFor, setWholeFor] = useState({ view: "", ids: new Set<number>() });
+  const view = JSON.stringify([search, filter, extra]);
+  const whole: ReadonlySet<number> = wholeFor.view === view ? wholeFor.ids : new Set<number>();
   const stackOf = (row: T) => (together ? (stacks?.of(row) ?? null) : null);
 
   const needle = text(search.trim());
@@ -286,7 +290,7 @@ export function GroupedList<
   );
   const pickable = (list: readonly T[]) =>
     canPick ? list.filter(canPick).map((row) => row.id) : [];
-  const selection = useSelection(pickable(visible), pickable(shown));
+  const selection = useSelection(pickable(visible), pickable(shown), pickable(hits));
   const picks = pickable(rows).length > 0;
   const filtered = needle !== "" || filter !== all || extra !== "";
   const [one, many] = noun;
@@ -320,16 +324,12 @@ export function GroupedList<
       .sort((left, right) => (stackOf(left)?.number ?? 0) - (stackOf(right)?.number ?? 0));
     const hidden = all.some((row) => !hitIds.has(row.id));
     const ids = pickable(members);
-    const part: StackPart =
-      members.length === all.length ? "ganz" : groupOf && !byStack ? "gruppe" : "treffer";
+    const inGroup = byStack ? all.length : all.filter((row) => groupKey(row) === key).length;
     return (
       <tbody key={openKey} className="stack-block">
         <StackHead
           name={stack.name}
-          part={part}
-          here={members.length}
-          count={all.length}
-          facts={stacks?.facts(all) ?? ""}
+          facts={[stackSize(members.length, inGroup, all.length), stacks?.facts(all)]}
           span={span - (picks ? 1 : 0)}
           open={open}
           onToggle={() => groupsOpen.toggle(openKey)}
@@ -353,7 +353,7 @@ export function GroupedList<
                     } else {
                       next.delete(stack.id);
                     }
-                    setWhole(next);
+                    setWholeFor({ view, ids: next });
                   },
                 }
               : undefined
@@ -390,12 +390,11 @@ export function GroupedList<
             : undefined
         }
         onReset={
-          filtered || sortGroup.changed || !together
+          filtered || sortGroup.changed || (stacks && !together)
             ? () => {
                 setSearch("");
                 setFilter(all);
-                setExtra("");
-                setWhole(new Set());
+                setPicked("");
                 sortGroup.reset();
                 if (!together) {
                   setTogether(true);
@@ -409,7 +408,7 @@ export function GroupedList<
           moreFilter && moreFilter.options.length > 0 ? (
             <label className="filter-field">
               {moreFilter.label}
-              <select value={extra} onChange={(event) => setExtra(event.target.value)}>
+              <select value={extra} onChange={(event) => setPicked(event.target.value)}>
                 <option value="">alle</option>
                 {moreFilter.options.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -548,7 +547,7 @@ export function GroupedList<
         </div>
       )}
       <ShowMore shown={visible.length} total={shown.length} onMore={more.more} onAll={more.all} />
-      {picks && selectionBar?.(selection, pickable(shown).length)}
+      {picks && selectionBar?.(selection, pickable(hits).length)}
     </>
   );
 }

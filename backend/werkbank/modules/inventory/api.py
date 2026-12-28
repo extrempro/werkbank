@@ -1939,7 +1939,8 @@ def update_rack_role(
         raise _not_found()
     rack_role_free(db, body.name, row.id)
     details = change_role(row, body.name, body.color)
-    _audit(db, request, user, "rackrolle_geaendert", "rackrolle", row.id, details)
+    if details:
+        _audit(db, request, user, "rackrolle_geaendert", "rackrolle", row.id, details)
     db.commit()
     return master_data(db)
 

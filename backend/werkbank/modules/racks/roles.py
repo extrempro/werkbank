@@ -210,7 +210,8 @@ def update_role(
     if body.name is not None:
         rack_role_free(db, body.name, row.id)
     details = change_role(row, body.name or row.name, body.color)
-    audit(db, user, request_ip(request), "rack_rolle.geaendert", "rackrolle", row.id, details)
+    if details:
+        audit(db, user, request_ip(request), "rack_rolle.geaendert", "rackrolle", row.id, details)
     db.commit()
     return {"id": row.id}
 

@@ -404,6 +404,9 @@ describe("Stack in Rack und Liste", () => {
     expect(screen.getByText(/2 von 3 hier/)).toBeTruthy();
     expect(screen.getByText(/1 von 3 hier/)).toBeTruthy();
     expect(listed()).toEqual(["sw-4", "sw-1", "sw-2", "sw-5"]);
+    // Suche und Gruppe zusammen: beides steht dabei
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sw-1" } });
+    expect(screen.getByText(/2 von 3 hier, davon 1 von 2 passt/)).toBeTruthy();
   });
 
   it("merkt sich, wenn Stacks nicht zusammenstehen sollen", async () => {
@@ -420,6 +423,31 @@ describe("Stack in Rack und Liste", () => {
     expect(box.checked).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
     expect(listed()).toEqual(["sw-3", "sw-1", "sw-2"]);
+  });
+});
+
+describe("Auswahl bei „Ganzen Stack zeigen“", () => {
+  it("wählt mit „Alle Treffer“ nur Treffer und vergisst den ganzen Stack bei neuer Suche", async () => {
+    // 210 Treffer, der letzte im Stack mit einem Mitglied, das nicht passt
+    const many = Array.from({ length: 209 }, (_, index) => ({
+      ...device(100 + index, null),
+      name: `hit-${String(index).padStart(3, "0")}`,
+    }));
+    const last = { ...device(1, refOf(1, true)), name: "hit-999" };
+    const other = { ...device(2, refOf(2)), name: "anders" };
+    serve({ "GET /api/racks/geraete": listOf([...many, last, other]) });
+    render(<DevicesPage />);
+    const box = await screen.findByRole("searchbox");
+    fireEvent.change(box, { target: { value: "hit" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Alle anzeigen/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Ganzen Stack zeigen/ }));
+    expect(screen.getByRole("link", { name: "anders" })).toBeTruthy();
+    fireEvent.change(box, { target: { value: "hit-" } });
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Alle 210 Treffer wählen" }));
+    expect(screen.getByText("210 Geräte ausgewählt")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Alle anzeigen/ }));
+    expect(screen.queryByRole("link", { name: "anders" })).toBeNull();
   });
 });
 
