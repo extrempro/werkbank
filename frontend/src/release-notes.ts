@@ -41,7 +41,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.400.0",
-    date: "2026-12-28",
+    date: "2026-12-29",
     summary: "Access Points zeichnest du jetzt mit zwei Klicks ein, ohne lange Liste.",
     sections: [
       {
@@ -66,6 +66,17 @@ export const RELEASES: readonly Release[] = [
             caption: "Access Points einzeichnen",
           },
         ],
+      },
+    ],
+  },
+  {
+    version: "0.399.1",
+    date: "2026-12-28",
+    summary: "Die Werkbank ist im Browser noch etwas besser abgesichert.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: ["Strengere Vorgaben für den Browser. An der Bedienung ändert sich nichts."],
       },
     ],
   },

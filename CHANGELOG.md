@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.400.0] – 2026-12-28
+## [0.400.0] – 2026-12-29
 
 ### Hinzugefügt
 
@@ -14,6 +14,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - **Standorte:** Statt aller Access Points ohne Platz stehen dort nur ihre Zahl und der Weg zum Einzeichnen, ohne gewählte Etage die Etagen zur Wahl. Von Hand oder ohne Gerät geht es über „Ohne FortiGate eintragen“.
+
+## [0.399.1] – 2026-12-28
+
+### Sicherheit
+
+- **Sicherheits-Header:** Die Content Security Policy setzt `base-uri 'none'`, wie von ASVS 5.0 empfohlen.
 
 ## [0.399.0] – 2026-12-28
 
