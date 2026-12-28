@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from werkbank.core.deps import DbDep
 from werkbank.modules.inventory.api import STATUS_RETIRED, Reader
+from werkbank.modules.inventory.hardware_usage import usages
 from werkbank.modules.inventory.models import (
     InventoryCity,
     InventoryDepartment,
@@ -101,9 +102,13 @@ def lookup(
     kind: LookupKind,
     q: Annotated[str, Query(max_length=100)] = "",
     computers: bool = False,
+    free: bool = False,
     limit: Annotated[int, Query(ge=1, le=LOOKUP_MAX)] = LOOKUP_MAX,
 ) -> LookupOut:
-    """Treffer für ein Auswahlfeld; ohne Suchbegriff die ersten Einträge."""
+    """Treffer für ein Auswahlfeld; ohne Suchbegriff die ersten Einträge.
+
+    ``free``: nur Geräte, die man jetzt jemandem geben kann (nicht verliehen, reserviert, im Rack).
+    """
     words = fold(q).split()
     if kind == "position":
         departments = dict(
@@ -207,4 +212,8 @@ def lookup(
             (row.name, row.hostname, row.serial, row.inventory_no or "", kind_name),
         )
 
-    return _pick(words, (hardware_item(row, name) for row, name in db.execute(query)), limit)
+    devices = [(row, name) for row, name in db.execute(query)]
+    if free:
+        found = usages(db, [row for row, _name in devices])
+        devices = [(row, name) for row, name in devices if found[row.id].use == "frei"]
+    return _pick(words, (hardware_item(row, name) for row, name in devices), limit)
