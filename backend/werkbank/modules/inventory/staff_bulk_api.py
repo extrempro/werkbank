@@ -45,6 +45,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
     InventoryWorkplacePosition,
 )
+from werkbank.modules.inventory.person_change import lock_changes
 from werkbank.modules.inventory.personnel_list import usage
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.staff import add_staff_event
@@ -333,6 +334,8 @@ def workplaces_apply(
 def _apply_workplaces(
     db: Session, settings: Settings, user: CurrentUser, body: WorkplaceBulk, ip: str | None
 ) -> BulkResult:
+    # Erst die Reihe: Sonst hielten sich dies und das Umstellen der Nummern gegenseitig auf
+    lock_changes(db)
     rows = _workplaces(db, body.ids)
     plan, target = _workplace_plan(db, body, rows)
     chosen = set(plan.change)

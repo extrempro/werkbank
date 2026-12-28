@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   BASE_URL,
   chooseView,
+  expectControlsApart,
   expectNoA11yViolations,
   loginAs,
   openPage,
@@ -99,6 +100,18 @@ test("Netz: Zone anlegen, Zonendatei einlesen und Eintrag ändern", async ({
     .click();
   await expect(add).toHaveCount(0);
   await expect(page.getByText("9 Einträge", { exact: true })).toBeVisible();
+
+  // Die Suche in der Liste der Zonen findet auch einzelne Einträge
+  await page.goto("/bestand/netz/dns");
+  await page.getByLabel("Suchen").fill(`zwei.${name}`);
+  const hits = page.getByRole("region", { name: "Einträge zur Suche" });
+  await expect(hits.getByRole("link", { name: `zwei.${name}` })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await hits.getByRole("link", { name: `zwei.${name}` }).click();
+  await expect(
+    page.getByRole("dialog", { name: `Eintrag zwei.${name}` }),
+  ).toBeVisible();
 });
 
 test("Netz: Lesende sehen Zonen, ändern aber nichts", async ({ page }) => {
@@ -282,7 +295,7 @@ test("DNS-Abgleich: interner Eintrag zeigt die DNS-Server und den zweiten Server
   await expectNoA11yViolations(page);
 });
 
-test("Öffentliche IPs: Block, Kacheln, Adresse eintragen und freigeben", async ({
+test("Öffentliche IPs: Block, freie Bereiche, Adresse eintragen und freigeben", async ({
   page,
 }, testInfo) => {
   await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
@@ -302,7 +315,17 @@ test("Öffentliche IPs: Block, Kacheln, Adresse eintragen und freigeben", async 
   await page.goto("/");
   await openPage(page, "IT-Bestand", "Öffentliche IPs");
   await expect(page).toHaveURL(/\/bestand\/netz\/ips$/);
-  await page.getByRole("button", { name: "Block anlegen" }).click();
+  // Gibt es schon einen Block, steht „Block anlegen“ im Menü
+  await expect(
+    page.getByRole("button", { name: /^(Block anlegen|Adresse eintragen)$/ }),
+  ).toBeVisible();
+  const menu = page.getByRole("button", { name: "Weitere Aktionen" });
+  if (await menu.isVisible()) {
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Block anlegen" }).click();
+  } else {
+    await page.getByRole("button", { name: "Block anlegen" }).click();
+  }
   const create = page.getByRole("dialog", { name: "Block anlegen" });
   await create.getByLabel(/^Netz/).fill(cidr);
   await create.getByLabel(/Bezeichnung/).fill("Leitung Test");
@@ -310,12 +333,17 @@ test("Öffentliche IPs: Block, Kacheln, Adresse eintragen und freigeben", async 
   await create.getByRole("button", { name: "Block anlegen" }).click();
   await expect(page.getByText("Der Block ist angelegt.")).toBeVisible();
 
-  const tiles = page.getByRole("list", { name: `Adressen von ${cidr}` });
-  await expect(tiles.getByRole("listitem")).toHaveCount(8);
-  await tiles.getByRole("button", { name: `${used} frei` }).click();
+  // Alles frei: eine Zeile, sie beginnt mit der ersten freien Adresse
+  const table = page.getByRole("region", { name: `Adressen in ${cidr}` });
+  const first = `198.51.100.${base + 1}`;
+  await expect(table.getByText("6 Adressen frei")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await table.getByRole("button", { name: `Eintragen, ${first}` }).click();
   const sheet = page.getByRole("dialog", {
-    name: `Adresse ${used} eintragen`,
+    name: `Adresse ${first} eintragen`,
   });
+  await sheet.getByLabel(/^Adresse/).fill(used);
   await sheet.getByLabel(/Zweck/).selectOption("vpn");
   await sheet.getByLabel(/Dienst/).fill("VPN-Zugang");
   await expectNoA11yViolations(page);
@@ -323,7 +351,8 @@ test("Öffentliche IPs: Block, Kacheln, Adresse eintragen und freigeben", async 
   await expect(
     page.getByText(`Die Adresse ${used} ist eingetragen.`),
   ).toBeVisible();
-  await tiles.getByRole("button", { name: `${used} VPN-Zugang` }).click();
+  await expect(table.getByText("4 Adressen frei")).toBeVisible();
+  await table.getByRole("button", { name: used, exact: true }).click();
   const verlauf = page
     .getByRole("dialog", { name: `Adresse ${used}` })
     .getByRole("region", { name: "Verlauf" });
@@ -331,17 +360,22 @@ test("Öffentliche IPs: Block, Kacheln, Adresse eintragen und freigeben", async 
   await expect(verlauf).toContainText("Nele Netz");
   await page.getByRole("button", { name: "Detail schließen" }).click();
   await expect(
-    tiles.getByRole("button", { name: `${used} VPN-Zugang` }),
+    table.getByRole("button", { name: used, exact: true }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // Fremde Adressen haben einen eigenen Reiter
+  await page.getByRole("tab", { name: /^Fremde Adressen/ }).click();
+  await expect(
+    page.getByRole("heading", { name: /^Außerhalb eurer Blöcke/ }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("tab", { name: "Blöcke und Adressen" }).click();
 
   // In der Liste wiederfinden, öffnen und freigeben
   await page.getByLabel("Suchen").fill(used);
   await expect(page.getByText(/^1 von \d+ Adressen$/)).toBeVisible();
-  await page
-    .getByRole("region", { name: "Eingetragene Adressen" })
-    .getByRole("button", { name: used })
-    .click();
+  await table.getByRole("button", { name: used, exact: true }).click();
   const detail = page.getByRole("dialog", {
     name: `Adresse ${used}`,
     exact: true,

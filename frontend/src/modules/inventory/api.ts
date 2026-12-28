@@ -1202,6 +1202,8 @@ export interface NumberRange {
   label: string;
   prefix: string;
   next_number: string;
+  /** Vorhandene Stellen bzw. Arbeitsplätze mit anderem Präfix */
+  outdated: number;
 }
 
 export type PositionTab = "uebersicht" | "arbeitsplaetze" | "standort" | "hardware" | "verlauf";
@@ -1477,8 +1479,29 @@ export function fetchNumberRanges(): Promise<NumberRange[]> {
   return getJson(`${BASE}/number-ranges`);
 }
 
-export function updateNumberRange(key: NumberRange["key"], prefix: string): Promise<NumberRange[]> {
-  return putJson(`${BASE}/number-ranges/${key}`, { prefix }, { quiet: true });
+/** Neues Präfix; mit `renumber` (Zahl aus der Vorschau) auch für die vorhandenen Einträge. */
+export function updateNumberRange(
+  key: NumberRange["key"],
+  prefix: string,
+  renumber?: number,
+): Promise<NumberRange[]> {
+  return putJson(`${BASE}/number-ranges/${key}`, { prefix, renumber }, { quiet: true });
+}
+
+/** Nur Stellen und Arbeitsplätze lassen sich umstellen, Belege behalten ihre Nummern. */
+export type RenumberKey = "stelle" | "arbeitsplatz";
+
+export function previewRenumbering(key: RenumberKey, prefix: string): Promise<BulkPreview> {
+  return postJson(`${BASE}/number-ranges/${key}/renumber/preview`, { prefix }, { quiet: true });
+}
+
+/** Alte und neue Nummern als Excel-Datei. */
+export function exportRenumbering(key: RenumberKey, prefix: string): Promise<void> {
+  return downloadFile(
+    `${BASE}/number-ranges/${key}/renumber/export`,
+    { prefix },
+    "neue-nummern.xlsx",
+  );
 }
 
 /** Eingaben eines Arbeitsplatzes aus seinem aktuellen Stand, z. B. vor einer Änderung. */
