@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.396.1] – 2026-12-28
+
+### Behoben
+
+- **Handbuch, „Rechte im Überblick“ und „Berechtigungen“:** alle Bereiche mit ihren heutigen Stufen. Es fehlten FortiGate und NetBird bzw. Racks & Kabel; die Stufen bei IT-Monitoring, IT-Projekte, M365-Lizenzen und Netz waren veraltet oder unvollständig. Ein Test vergleicht beide Seiten mit `core/permissions.py`.
+
 ## [0.396.0] – 2026-12-28
 
 ### Hinzugefügt
