@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.386.0",
+    version: "0.391.0",
     date: "2026-12-28",
     summary: "Die Lizenzen der fremden Bausteine in der Werkbank kannst du jetzt nachlesen.",
     sections: [
@@ -48,6 +48,245 @@ export const RELEASES: readonly Release[] = [
         area: "Allgemein",
         entries: [
           "Auf der Seite „Konto“ führt unter „Werkbank“ der neue Link „Lizenzen“ zu einer Liste der fremden Bausteine, die in der Werkbank stecken, mit ihren Urhebern und Lizenztexten.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.390.0",
+    date: "2026-12-28",
+    summary: "Alle Access Points stehen jetzt in einer Liste, über alle Standorte.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter Racks & Kabel: „Access Points“. Du siehst, wo jeder hängt, ob er läuft, welche Firmware er hat und an welchem Switch er steckt. Ein Klick öffnet den Grundriss, „Access Points“ ganz oben führt zurück.",
+          "Die Liste ist nach Firewall gruppiert. Darfst du FortiGate nicht lesen, ist sie nach Standort gruppiert. Unter „Gruppieren“ stellst du das um.",
+          "Mit den Filtern findest du, was offline ist, noch keinen Anschluss hat oder noch nicht eingezeichnet ist. „Excel-Export“ lädt die Treffer.",
+        ],
+        images: [
+          {
+            file: "0.390.0-access-points.webp",
+            alt: "Liste der Access Points, nach Firewall gruppiert, mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss",
+            label: "Neu",
+            caption: "Racks & Kabel › Access Points",
+          },
+        ],
+      },
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Die Übersicht der FortiGate zeigt, wie viele Access Points es gibt, auch je Firewall, und führt in die Liste. Du brauchst dafür auch das Recht „Racks & Kabel“.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.389.0",
+    date: "2026-12-28",
+    summary: "Übergeordnete Netze gliedern deine Netze und zeigen, was noch frei ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter Netz › IP-Adressen: „Übergeordnetes Netz anlegen“. Es fasst Netze zusammen, zum Beispiel alle eines Gebäudes. Netze, die darin liegen, ordnen sich von selbst ein.",
+          "Die Liste zeigt die Netze eingerückt darunter, zum Zuklappen. Willst du sie wie bisher sehen, wähl bei „Gruppieren“ „nicht gruppieren“.",
+          "Ein übergeordnetes Netz zeigt, was darin liegt und welche Bereiche noch frei sind. Mit „Netz hier anlegen“ entsteht dort gleich ein neues Netz in der Größe, die du wählst.",
+          "„Aus NetBox holen“ und „Import und Export“ kennen übergeordnete Netze jetzt auch.",
+        ],
+        images: [
+          {
+            file: "0.389.0-netze-liste-vorher.webp",
+            alt: "Liste der Netze ohne Gliederung, alle auf einer Stufe",
+            label: "Vorher",
+          },
+          {
+            file: "0.389.0-netze-liste-nachher.webp",
+            alt: "Liste der Netze, eingerückt unter ihren übergeordneten Netzen mit Pfeilen zum Zuklappen",
+            label: "Nachher",
+          },
+          {
+            file: "0.389.0-netze-seite.webp",
+            alt: "Seite eines übergeordneten Netzes mit Balken, den Netzen darin und freien Bereichen",
+            label: "Neu",
+            caption: "Ein übergeordnetes Netz",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.388.0",
+    date: "2026-12-28",
+    summary: "Die Liste der Rack-Geräte zeigt Rollen in Farbe und Switch-Stacks als Block.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "In der Liste der Rack-Geräte steht jetzt die Rolle, farbig und mit Namen. So siehst du auf einen Blick, was ein Gerät macht.",
+          "Die Farbe einer Rolle wählst du dort, wo du die Rollen pflegst.",
+          "Die Switches eines Stacks stehen als Block zusammen. Der Kopf nennt den Stack, wie viele Switches er hat, den Master und die Racks. Du kannst den Block zuklappen.",
+          "Zeigt eine Suche nur einen Teil des Stacks, holst du mit „Ganzen Stack zeigen“ die übrigen dazu. Mit „Stacks zusammen zeigen“ schaltest du die Blöcke aus.",
+        ],
+        images: [
+          {
+            file: "0.388.0-geraeteliste-vorher.webp",
+            alt: "Liste der Rack-Geräte vorher: ohne Rolle, die Switches eines Stacks stehen als einzelne Zeilen",
+            label: "Vorher",
+          },
+          {
+            file: "0.388.0-geraeteliste-nachher.webp",
+            alt: "Liste der Rack-Geräte jetzt: farbige Rollen in einer eigenen Spalte, die Switches eines Stacks stehen als Block unter einem gemeinsamen Kopf",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.387.0",
+    date: "2026-12-28",
+    summary: "VLANs haben eine eigene Liste, und am Netz wählst du sie daraus aus.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter Netz: „VLANs“. Jedes VLAN steht dort mit Nummer, Name, Standort oder „überall“ und den Netzen, die dazugehören. Auch VLANs ohne Netz kannst du eintragen. Die Liste ist freiwillig.",
+          "Am Netz wählst du das VLAN jetzt aus der Liste, statt eine Zahl einzutragen. Fehlt es, legst du es gleich dort an. Für mehrere Netze auf einmal: ankreuzen, „Bearbeiten“, „VLAN“.",
+          "Nummern, die schon an Netzen standen, sind jetzt Einträge in der Liste. Heißt einer nur „VLAN 20“, trag bei Gelegenheit einen Namen nach.",
+          "„Aus der Firewall“ gibt es auch für VLANs, und „Aus NetBox holen“ bringt sie mit Namen mit. Dafür braucht der Zugang zu NetBox zusätzlich das Leserecht für VLANs und VLAN-Gruppen.",
+        ],
+        images: [
+          {
+            file: "0.387.0-vlans.webp",
+            alt: "Liste der VLANs mit Nummer, Name, Standort, Netzen und Bereich",
+            label: "Neu",
+            caption: "Netz › VLANs",
+          },
+          {
+            file: "0.387.0-netz-vorher.webp",
+            alt: "Maske „Netz anlegen“ mit einem Feld für die Nummer des VLANs",
+            label: "Vorher",
+          },
+          {
+            file: "0.387.0-netz-nachher.webp",
+            alt: "Maske „Netz anlegen“ mit der Auswahl eines VLANs und dem Knopf „Neues VLAN anlegen“",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.386.1",
+    date: "2026-12-28",
+    summary: "Codeblöcke in der Dokumentation kennen jetzt PHP und sieben weitere Sprachen.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Oben am Codeblock kannst du jetzt „PHP“ als Sprache wählen. Der Code wird farbig, auch wenn „<?php“ am Anfang fehlt oder HTML dabei ist.",
+          "Neu sind außerdem Batch, Apache, HTTP, TypeScript, C#, VBScript/VBA und Java. Die Auswahl ist jetzt in Gruppen geordnet.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.386.0",
+    date: "2026-12-28",
+    summary: "Standorte und Räume haben jetzt ein eigenes Recht, unabhängig vom IT-Bestand.",
+    sections: [
+      {
+        area: "Berechtigungen",
+        entries: [
+          "Neu ist der Bereich „Standorte“. „Lesen“ zeigt alle Etagen mit Grundriss, bei Büros nur mit Nummer. „Verwalten“ erlaubt, Standorte, Etagen, Grundrisse und Räume anzulegen und zu ändern.",
+          "Das Recht gilt immer für alle Standorte. Arbeitsplätze, Personen und Geräte sieht weiterhin nur, wer den IT-Bestand lesen darf.",
+          "Wer bisher den IT-Bestand bearbeiten durfte, hat „Standorte: Verwalten“ automatisch bekommen. Vergibst du „IT-Bestand: Bearbeiten“ neu, gehören Räume nicht mehr dazu: Stell dann auch „Standorte“ ein.",
+        ],
+        images: [
+          {
+            file: "0.386.0-recht-standorte.webp",
+            alt: "Berechtigungen einer Person: Bereich „Standorte“ mit der Stufe „Verwalten“ und ihrer Erklärung",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.385.1",
+    date: "2026-12-28",
+    summary: "Aus NetBox kommen auch IP-Adressen, die Geräten in der Werkbank noch fehlen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Holst du etwas aus NetBox mit „Nur, was noch nicht übernommen ist“, kommen jetzt auch IP-Adressen mit, die deinen schon übernommenen Geräten noch fehlen.",
+          "Kommt keine IP-Adresse mit, steht jetzt der Grund da, zum Beispiel ein fehlendes Recht oder dass in NetBox keine am Gerät hängt.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.385.0",
+    date: "2026-12-28",
+    summary: "Den Anschluss am Patchfeld trägst du beim Access Point jetzt direkt beim Weg ein.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Fehlt bei einem Access Point der Weg zum Switch, tippst du dort auf „Anschluss wählen“. Das Fenster springt gleich zum Patchfeld.",
+          "Gibt es kein passendes Patchfeld, steht jetzt dort, woran es liegt und wo du eins anlegst.",
+        ],
+        images: [
+          {
+            file: "0.385.0-anschluss-waehlen.webp",
+            alt: "Access Point neben dem Grundriss, unter „Weg zum Switch“ steht „Noch kein Anschluss am Patchfeld eingetragen“ und darunter der Knopf „Anschluss wählen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.384.1",
+    date: "2026-12-28",
+    summary: "Offene Seiten der Dokumentation reagieren sofort auf das Abmelden.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Meldest du dich ab, auch von einem anderen Gerät aus, erscheint auf einer offenen Seite sofort die Anmeldeseite. Deine letzten Eingaben sind gespeichert.",
+          "Hat jemand auf der Seite eine sehr langsame oder hängende Verbindung, speichert die Werkbank die Änderungen der anderen trotzdem ohne Verzögerung.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.384.0",
+    date: "2026-12-28",
+    summary:
+      "Aus NetBox holst du jetzt auch Netze und IP-Adressen, auf Wunsch nur für bestimmte Tenants.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Import und Export“ bietet „Aus NetBox holen“ jetzt auch „Einzelne Netze“ und „Alle Netze und IP-Adressen“. So kommen auch Adressen mit, die zu keinem Gerät gehören.",
+          "Der DNS-Name aus NetBox wird der Name der Adresse. Passt er nicht zu euren DNS-Zonen, steht das in der Vorschau.",
+          "Mit „Nur bestimmte Tenants“ holst du nur, was ihnen gehört, auf Wunsch auch alles ohne Tenant. Das geht auch bei Racks und Geräten.",
+          "Holst du Geräte und fehlt das Netz zu ihren IP-Adressen, kommt es jetzt mit.",
+          "Neue IP-Adressen kannst du übernehmen, ohne auch das Netz zu ändern, in dem sie liegen.",
+          "Eine IP-Adresse ersetzt die Verwaltungsadresse eines Geräts nur noch, wenn du das in der Vorschau auswählst.",
+        ],
+        images: [
+          {
+            file: "0.384.0-netbox-vorher.webp",
+            alt: "Fenster „Aus NetBox holen“ vorher mit vier Möglichkeiten: Einzelne Geräte, Racks, Standorte und Alles",
+            label: "Vorher",
+          },
+          {
+            file: "0.384.0-netbox-nachher.webp",
+            alt: "Fenster „Aus NetBox holen“ jetzt mit sechs Möglichkeiten, gewählt ist „Alle Netze und IP-Adressen“, darunter das Feld „Nur bestimmte Tenants“ mit einem gewählten Tenant",
+            label: "Nachher",
+          },
         ],
       },
     ],

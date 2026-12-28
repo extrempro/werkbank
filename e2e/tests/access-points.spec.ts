@@ -19,6 +19,7 @@ const ALL = [
   "Racks.Admin",
   "Bestand.Reader",
   "Bestand.Editor",
+  "Standorte.Admin",
 ];
 const API = "/api/racks/access-points";
 const tagOf = (testInfo: TestInfo) => testInfo.project.name;
@@ -86,6 +87,15 @@ test("Access Points: setzen, verschieben, tauschen, löschen", async ({
   ).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
+
+  // „Anschluss wählen“ springt im Fenster zum Patchfeld oder sagt, warum keins da ist
+  await second.getByRole("button", { name: "Anschluss wählen" }).click();
+  const edit = page.getByRole("dialog", { name: `AP-2 ${tag} bearbeiten` });
+  await expect(edit.locator("#ap-patchfeld")).toBeFocused();
+  await expect(edit.locator("#ap-patchfeld")).toBeInViewport();
+  await expectNoA11yViolations(page);
+  await edit.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(edit).toHaveCount(0);
 
   // Verschieben mit den Pfeilen und durch Tippen
   await second.getByRole("button", { name: "Verschieben" }).click();
@@ -169,6 +179,62 @@ test("Access Points: andere Abteilung ohne Pflegerecht liest nur", async ({
   ).toHaveCount(0);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
+
+  await loginAs(page, ALL, "Rita Rack");
+  await clearPoints(page, tag);
+});
+
+test("Access Points: Liste über alle Standorte, zum Grundriss und zurück", async ({
+  page,
+}, testInfo) => {
+  const tag = tagOf(testInfo);
+  await loginAs(page, ALL, "Rita Rack");
+  await clearPoints(page, tag);
+  await cleanUp(page, tag);
+  const floor = await floorWithPlan(page, tag);
+  const device = {
+    source: "hand",
+    model: "Modell A",
+    serial: `BSP-7-${tag}`,
+  };
+  for (const [number, hung] of [
+    [7, device],
+    [8, { source: "ohne" }],
+  ] as const) {
+    await post(page, API, {
+      name: `AP-${number} ${tag}`,
+      floor_id: floor,
+      position: { x: 10 * number, y: 60 },
+      device: hung,
+    });
+  }
+
+  await loginAs(page, ["Racks.Reader"], "Tom Technik");
+  await page.goto("/bestand/racks/access-points");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("heading", { level: 1, name: /^Access Points/ }),
+  ).toBeVisible();
+  // Ohne das Recht „FortiGate“ gibt es keine Firewall, also auch keine Spalte
+  await expect(main.getByText("Firewall", { exact: true })).toHaveCount(0);
+  await main.getByLabel("Suchen").fill(tag);
+  await expect(main.getByText(/^2 von \d+ Access Points$/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  const row = main.getByRole("row", { name: new RegExp(`AP-7 ${tag}`) });
+  await expect(row).toContainText("kein Anschluss gewählt");
+  await expect(row).toContainText("von Hand gepflegt");
+
+  const download = page.waitForEvent("download");
+  await main.getByRole("button", { name: "Excel-Export" }).click();
+  expect((await download).suggestedFilename()).toBe("access-points.xlsx");
+
+  // Die ganze Zeile führt zum Grundriss, der Link oben zurück
+  await row.getByText(`BSP-7-${tag}`).click();
+  await expect(page.getByRole("region", { name: `AP-7 ${tag}` })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await main.getByRole("link", { name: "Zurück: Access Points" }).click();
+  await expect(page).toHaveURL(/\/bestand\/racks\/access-points/);
 
   await loginAs(page, ALL, "Rita Rack");
   await clearPoints(page, tag);

@@ -18,10 +18,16 @@ import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { useDirty } from "../../components/useDirty";
-import { NETZ_SUBNETS_PATH, RACK_DEVICES_PATH, RACKS_PATH } from "../../navigation";
+import {
+  NETZ_SUBNETS_PATH,
+  NETZ_VLANS_PATH,
+  RACK_DEVICES_PATH,
+  RACKS_PATH,
+} from "../../navigation";
 import { setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { netze } from "./SubnetForms";
+import { vlans } from "./VlanForms";
 import {
   createNetArea,
   deleteNetArea,
@@ -38,19 +44,30 @@ interface Target extends ComboItem {
 
 const racks = (count: number) => (count === 1 ? "1 Rack" : `${count} Racks`);
 const devices = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
+const uebergeordnete = (count: number) =>
+  count === 1 ? "1 übergeordnetes Netz" : `${count} übergeordnete Netze`;
 const accessPoints = (count: number) => (count === 1 ? "1 Access Point" : `${count} Access Points`);
 
 /** Einträge ohne Bereich: Jede Zahl führt zur Liste, die nur sie zeigt. */
 function UnassignedLinks({ data, openRacks }: { data: NetAreasData; openRacks: boolean }) {
   const lists = [
     { path: NETZ_SUBNETS_PATH, count: data.unassigned, text: netze, open: true },
+    {
+      path: NETZ_SUBNETS_PATH,
+      // Nur in dieser Ansicht stehen sie in der Liste
+      view: "&gruppe=uebergeordnet",
+      count: data.unassigned_parents,
+      text: uebergeordnete,
+      open: true,
+    },
+    { path: NETZ_VLANS_PATH, count: data.unassigned_vlans, text: vlans, open: true },
     { path: RACKS_PATH, count: data.unassigned_racks, text: racks, open: openRacks },
     { path: RACK_DEVICES_PATH, count: data.unassigned_devices, text: devices, open: openRacks },
   ].filter(({ count }) => count > 0);
-  return lists.map(({ path, count, text, open }, index) => (
-    <Fragment key={path}>
+  return lists.map(({ path, view = "", count, text, open }, index) => (
+    <Fragment key={`${path}-${index}`}>
       {index > 0 && ", "}
-      {open ? <Link to={`${path}?ansicht=ohne-bereich`}>{text(count)}</Link> : text(count)}
+      {open ? <Link to={`${path}?ansicht=ohne-bereich${view}`}>{text(count)}</Link> : text(count)}
     </Fragment>
   ));
 }
@@ -194,10 +211,10 @@ function AreaForm({
     >
       {first && (
         <p className="hint-box hint-warn field-wide">
-          Das ist der erste Bereich. Danach ändert jemand mit „Pflegen“ interne Netze, Racks und
-          Geräte nur noch in Bereichen, die für ihn oder sie freigegeben sind. Einträge ohne Bereich
-          pflegt dann nur, wer „Verwalten“ hat, und beim Anlegen und Bearbeiten ist der Bereich
-          Pflicht.
+          Das ist der erste Bereich. Danach ändert jemand mit „Pflegen“ interne Netze, VLANs, Racks
+          und Geräte nur noch in Bereichen, die für ihn oder sie freigegeben sind. Einträge ohne
+          Bereich pflegt dann nur, wer „Verwalten“ hat, und beim Anlegen und Bearbeiten ist der
+          Bereich Pflicht.
         </p>
       )}
       <RequiredNote />
@@ -307,7 +324,7 @@ export function NetAreasPage({
         title: `Bereich „${entry.name}“ löschen?`,
         text:
           data?.areas.length === 1
-            ? "Es ist der letzte Bereich. Danach pflegt wieder jede Person mit „Pflegen“ alle internen Netze, Racks und Geräte."
+            ? "Es ist der letzte Bereich. Danach pflegt wieder jede Person mit „Pflegen“ alle internen Netze, VLANs, Racks und Geräte."
             : "Wer nur darüber etwas pflegen durfte, kann es danach nicht mehr.",
         action: "Löschen",
         danger: true,
@@ -333,8 +350,8 @@ export function NetAreasPage({
           <p className="module-label">IT-Bestand · Verwaltung</p>
           <h1>Pflegebereiche</h1>
           <p className="page-sub">
-            Wer welche internen Netze, Racks und Geräte pflegt. Lesen dürfen alle mit dem Recht
-            „Netz“ jedes Netz und mit „Racks &amp; Kabel“ jedes Rack.{" "}
+            Wer welche internen Netze, VLANs, Racks und Geräte pflegt. Lesen dürfen alle mit dem
+            Recht „Netz“ jedes Netz und VLAN und mit „Racks &amp; Kabel“ jedes Rack.{" "}
             <InfoTip term="netz.bereich" />
           </p>
         </div>
@@ -358,12 +375,17 @@ export function NetAreasPage({
       {data && data.areas.length === 0 && (
         <p className="panel panel-empty">
           Noch kein Bereich. Solange das so ist, pflegt jede Person mit „Pflegen“ alle internen
-          Netze, Racks und Geräte.
+          Netze, VLANs, Racks und Geräte.
         </p>
       )}
       {data &&
         data.areas.length > 0 &&
-        data.unassigned + data.unassigned_racks + data.unassigned_devices > 0 && (
+        data.unassigned +
+          data.unassigned_parents +
+          data.unassigned_vlans +
+          data.unassigned_racks +
+          data.unassigned_devices >
+          0 && (
           <p className="hint-box hint-warn">
             Zu keinem Bereich gehören: <UnassignedLinks data={data} openRacks={openRacks} />.
             Pflegen kann sie nur, wer „Verwalten“ hat, und beim nächsten Bearbeiten ist der Bereich
@@ -400,8 +422,9 @@ export function NetAreasPage({
                       {entry.note && <div className="cell-sub">{entry.note}</div>}
                     </th>
                     <td data-label="Darin">
-                      {netze(entry.subnets)}
+                      {netze(entry.subnets)}, {vlans(entry.vlans)}
                       <div className="cell-sub">
+                        {entry.parents > 0 && `${uebergeordnete(entry.parents)}, `}
                         {racks(entry.racks)}, {devices(entry.devices)}
                         {entry.access_points > 0 && `, ${accessPoints(entry.access_points)}`}
                       </div>

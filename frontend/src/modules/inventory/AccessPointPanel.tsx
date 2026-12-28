@@ -177,7 +177,8 @@ export function AccessPointPanel({
   wires: boolean;
   hasPlan: boolean;
   onBack: () => void;
-  onEdit: (detail: AccessPointDetail) => void;
+  /** `toPort`: gleich zum Patchfeld springen */
+  onEdit: (detail: AccessPointDetail, toPort?: boolean) => void;
   onMove: () => void;
   onSwap: () => void;
   onChanged: (message: string, gone?: boolean) => void;
@@ -383,7 +384,22 @@ export function AccessPointPanel({
           {point.port ? (
             <WayToSwitch portId={point.port.id} round={round} />
           ) : (
-            <p className="small">Noch kein Anschluss am Patchfeld eingetragen.</p>
+            <>
+              <p className="small">Noch kein Anschluss am Patchfeld eingetragen.</p>
+              {point.can_edit && (
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    aria-haspopup="dialog"
+                    disabled={!detail}
+                    onClick={() => detail && onEdit(detail, true)}
+                  >
+                    Anschluss wählen
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </>
       )}

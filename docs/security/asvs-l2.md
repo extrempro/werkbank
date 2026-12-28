@@ -13,7 +13,7 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 | **Authentifizierung** | Nur Microsoft Entra ID, OIDC Authorization Code Flow mit PKCE über MSAL, vertraulicher Client mit Zertifikat (bevorzugt) oder Secret aus Docker-Secrets; Prüfung von Mandant (`tid`), Objekt-ID und Gruppen (Zugang, Admin); „Zuweisung erforderlich“ in Entra; MFA über Conditional Access (`backend/werkbank/core/auth.py`, `docs/entra-setup.md`) | `tests/test_auth.py`: Entra-Ablauf, falscher Mandant, ohne Rolle, Fehlerantwort, fehlender Anmeldevorgang | ✅ (MFA: Entra-Konfiguration) |
 | **Kein eigener Passwortspeicher** | Keine lokalen Konten, keine Passwörter in der Werkbank | – | ✅ |
 | **Test-Zugang** | Test-Login nur bei `ENVIRONMENT=test/development`, sonst Startabbruch; in Produktion nicht eingebunden (`config.py`, `auth.py`, `main.py`) | `test_test_login_not_allowed_in_production`, `test_test_login_hidden_when_disabled` | ✅ |
-| **Sitzungen** | Serverseitig; Zufallstoken (256 Bit) im Cookie `__Host-werkbank` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`); in der Datenbank nur SHA-256-Hash; Leerlauf 30 min, höchstens 8 h; Abmelden löscht serverseitig (`core/sessions.py`) | `test_session_token_not_stored_in_plain_text`, `test_idle_timeout`, `test_logout_ends_session`, `test_session_ended_during_request_is_401` | ✅ |
+| **Sitzungen** | Serverseitig; Zufallstoken (256 Bit) im Cookie `__Host-werkbank` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`); in der Datenbank nur SHA-256-Hash; Leerlauf 30 min, höchstens 8 h; Abmelden löscht serverseitig (`core/sessions.py`) | `test_session_token_not_stored_in_plain_text`, `test_idle_timeout`, `test_logout_ends_session`, `test_session_ended_during_request_is_401`, `test_doku_sitzung.py` | ✅ |
 | **Erneute Anmeldung für Verwaltung (Step-up)** | Verwaltung nur, wenn die Anmeldung höchstens `STEP_UP_MINUTES` alt ist (`require_recent_login` in `core/deps.py`); sonst 403 mit Hinweis, die Oberfläche bietet die erneute Anmeldung an (`prompt=login`). Der Claim `auth_time` von Entra wird ausgewertet, wenn vorhanden | `tests/test_step_up.py`, `AdminPage.test.tsx` | ✅ (`auth_time`: Entra-Konfiguration) |
 | **Sitzungswechsel bei Anmeldung** | Jede Anmeldung beendet die vorherige Sitzung des Browsers und vergibt ein neues Token (`core/auth.py`) | `test_new_login_replaces_old_session` | ✅ |
 | **Sitzungen verwalten** | Konto › Angemeldete Geräte: nur eigene Sitzungen sichtbar und beendbar (Objekt-Prüfung `user_id`), die laufende nur über „Abmelden“; „Auf allen anderen Geräten abmelden“ löscht alle übrigen Sitzungen serverseitig samt daran hängender Daten (z. B. Admin-Token der Gerätezuordnung); CSRF-Schutz über die Origin-Prüfung; Audit (`core/account_sessions.py`) | `test_account_sessions.py`, E2E `konto.spec.ts` | ✅ |
@@ -750,6 +750,107 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 | P187 | Unabhängiger Prüfer: Das Cookie würde auch an fremde Hosts gesendet (schon vorher so). | Info | akzeptiert: Testsitzung, laut CSP lädt die App nichts von fremden Hosts |
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
+
+## Nachprüfung vom 28.12.2026 (0.389.0: übergeordnete Netze)
+
+Neu: übergeordnete Netze (`net_parents`, `/api/netz/uebergeordnet`), die interne Netze gliedern, mit Import, Export und Übernahme aus NetBox. Lesen darf, wer Netze lesen darf; ändern nur, wer den Bereich pflegt. Keine neuen Rollen, keine neuen Rechte bei anderen Systemen. Personenbezogen ist nur, wer zuletzt geändert hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0194_uebergeordnete_netze.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung gegen eine laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P544 | Wurde ein Netz gelöscht, während jemand es oder den Export las, antwortete der Server mit einem Fehler 500; der ganze Export scheiterte (V16.5). | niedrig | ✅ vor dem Merge behoben: 404 bzw. vollständige Datei; `test_deleted_while_reading_is_not_found` |
+| P545 | Der Excel-Export einer Suche ließ übergeordnete Netze ohne Netz darin weg. | niedrig | ✅ vor dem Merge behoben; `test_export_includes_empty_hits` |
+| P546 | „Ohne Bereich“ zählte übergeordnete Netze nicht mit, der Link dorthin zeigte je nach Ansicht nichts. | niedrig | ✅ vor dem Merge behoben; Test in `ParentPages.test.tsx` |
+| P547 | Die Sortierung „Eingetragen“ überging übergeordnete Netze. | niedrig | ✅ vor dem Merge behoben |
+| P548 | Private IPv6-Netze wie `fd00::/8` galten als zu groß. | Hinweis | ✅ vor dem Merge behoben: für übergeordnete Netze ab /7; `test_private_ipv6_may_be_large` |
+
+**Bewusst so:** Wer in einem Zug ein Netz verkleinert und an seiner alten Stelle ein übergeordnetes Netz einliest, braucht zwei Durchgänge. 3000 neue Netze mit 500 übergeordneten in einem Import überschreiten die Grenze von 45 Sekunden; dann wird nichts gespeichert.
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich, auch über den Import; CSRF; rund 1.400 gleichzeitige Änderungen an Netzen, übergeordneten Netzen und Blöcken ohne Überschneidung; ungültige und extreme Netze; 3000 Netze mit 500 übergeordneten und 111 Stufen; Formeln und eingeschleuster Code; Suche ohne Recht; Rundreise der CSV; Migration vor und zurück. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox.
+
+## Nachprüfung vom 28.12.2026 (0.388.0: Farbe der Rollen und Stacks in der Geräteliste)
+
+Neu: Feld `color` je Rolle für Rack-Geräte, nur Werte aus der festen Palette (`core/palette.py`); `PUT` für Rollen steht dem Bereich bei selbst angelegten Rollen offen, aber nur für die Farbe. Kein neuer Endpunkt, keine neuen Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0193_rack_rollen_farbe.py` und Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Anwendung.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P536 | „Alle N Treffer wählen“ nahm über „Ganzen Stack zeigen“ auch Geräte mit, die nicht zur Suche passen und bei langen Listen nicht zu sehen waren; das blieb bei neuer Suche so (V2.2). | mittel | ✅ vor dem Merge behoben: nur Treffer, „Ganzen Stack zeigen“ gilt für die laufende Suche; Test in `stacks.test.tsx` |
+| P537 | Der Umfang im Kopf („1 von 3 hier“) stimmte nicht, wenn Suche und Gruppierung zusammenkamen. | niedrig | ✅ vor dem Merge behoben: nennt beides; Test in `stacks.test.tsx` |
+| P538 | Trug kein Gerät mehr die gewählte Rolle, filterte die Liste weiter, die Auswahl zeigte aber „alle“. | niedrig | ✅ vor dem Merge behoben: dann gilt „alle“ |
+| P539 | Solange es keine Bereiche gibt, darf jeder mit `Racks.Editor` die Farbe aller Rollen ändern (V8.2). | niedrig | Bewusst so, wie schon beim Löschen; in `docs/spec.md` festgehalten |
+| P540 | Speichern ohne Änderung schrieb einen leeren Eintrag ins Audit-Log (V16.2). | Hinweis | ✅ vor dem Merge behoben; `test_color` |
+| P541 | „Angezeigte wählen“ nimmt auch Geräte in zugeklappten Stacks. | Hinweis | Bewusst so: Der Kopf zeigt Zahl und Haken, das Handbuch nennt es |
+| P542 | Ein Wert in der Adresse zeigte in Listen ohne Stacks „Filter aufheben“. | Hinweis | ✅ vor dem Merge behoben |
+| P543 | Die Migration verwies noch auf einen vorläufigen Vorgänger; mit anderen Änderungen zusammen gäbe es zwei Enden. | mittel | ✅ vor dem Merge behoben: folgt auf 0192 |
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich beim Umbenennen, Färben und Löschen; falsche Werte für die Farbe; HTML in Namen; Anfragen von fremder Herkunft; gleichzeitige Änderungen; Migration vor und zurück. **Nur mit eigenen Tests geprüft:** Rolle beim Speichern eines Geräts neu anlegen. Die Korrekturen sind mit eigenen Tests geprüft, nicht noch einmal vom unabhängigen Prüfer.
+
+## Nachprüfung vom 28.12.2026 (0.387.0: VLANs als eigene Liste)
+
+Neu: VLANs als Einträge (`net_vlans`, `/api/netz/vlans`), Auswahl am Netz, Übernahme aus Firewall und NetBox, Liste in Import und Export. Lesen darf, wer Netze lesen darf; ändern nur, wer den Bereich des VLANs pflegt. Keine neuen Rollen; der NetBox-Token braucht zusätzlich „view“ für VLANs und VLAN-Gruppen. Personenbezogen ist nur, wer zuletzt geändert hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0192_vlans.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Geprüft gegen eine Testinstanz mit nachgebauter NetBox, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E28 | Eine vor dem Update geöffnete Seite schickte noch die Nummer; das Speichern hätte das VLAN unbemerkt vom Netz genommen (V2.2). | mittel | ✅ vor dem Merge behoben: abgelehnt mit der Bitte, neu zu laden |
+| P529 | Unabhängiger Prüfer: Gab es den Standort aus NetBox hier nicht, hing ein Netz danach ohne Hinweis am VLAN eines anderen Standorts (V2.2). | mittel | ✅ vor dem Merge behoben: Das VLAN bleibt leer, die Vorschau nennt die Zahl; `test_clashing_vlans_do_not_stop_the_rest` |
+| P530 | Der Grund zu E28 kam in der Oberfläche nicht an. | niedrig | ✅ vor dem Merge behoben: 409 mit Text; `test_network_subnets.py` |
+| P531 | Eine vor dem Update geöffnete Netzliste zeigte nach dem Neuladen der Daten nichts mehr an. | niedrig | ✅ vor dem Merge behoben: Die Schnittstelle liefert die Nummer weiter |
+| P532 | War in der Maske „Netz“ das Fenster für ein neues VLAN offen, fragte die Werkbank beim Verlassen der Seite nicht nach. | niedrig | ✅ vor dem Merge behoben; Test in `SubnetPages.test.tsx` |
+| P533 | Import: Ein abgewähltes VLAN entstand über sein Netz trotzdem, ohne Namen (V2.2). | niedrig | ✅ vor dem Merge behoben: Das Netz hängt an der Zeile des VLANs; `test_nets_need_their_vlan` |
+| P534 | Ein VLAN und seine Netze lassen sich nicht in einer Datei an einen anderen Standort setzen. | niedrig | Bewusst so: Die Meldung nennt den Weg über „überall“ |
+| P535 | Ungenaue Texte bei fehlendem Recht, beim Löschen einer Abteilung und in der Vorschau. | Hinweis | ✅ vor dem Merge behoben |
+
+**Bewusst so:** Wer ein VLAN pflegt, ändert mit dessen Namen auch, was an Netzen anderer Bereiche steht; am Netz selbst ändert sich nichts, darum steht es dort nicht im Verlauf, aber im Audit-Log. Sehr große Übernahmen brauchen bis zu 45 Sekunden, danach bricht die Werkbank ab, ohne etwas zu ändern.
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich, gleichzeitiges Anlegen und Löschen, Regel „eine Nummer je Standort“ auf allen Wegen, Formeln und Steuerzeichen, Suche, Mehrfachbearbeitung im Hintergrund, Migration vor und zurück mit vorhandenen Nummern. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox und echte Firewall.
+
+## Nachprüfung vom 28.12.2026 (0.386.0: Eigenes Recht „Standorte“)
+
+Neu: Rollen `Standorte.Reader` und `Standorte.Admin` als eigener Bereich mit „Lesen“ und „Verwalten“. Alle schreibenden Endpunkte für Städte bis Räume verlangen jetzt `Standorte.Admin` statt `Bestand.Editor`; ohne „IT-Bestand“ fehlen Arbeitsplätze, Personen und Geräte in jeder Antwort (`sees_stock`). Migration 0191 gibt das Recht genau den bisherigen Bearbeitern. Berührte sicherheitskritische Pfade: `core/permissions.py`, `core/roles.py`, `modules/inventory/locations.py`, `backend/migrations/versions/0191_recht_standorte.py`, dazu die Versionsangaben. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P524 | Zu große Nummern im Inhalt einer Anfrage (Stadt, Standort, Abschnitt) führten zu 500, ohne Datenabfluss (V2.2.1; schon vorher so). | niedrig | ✅ vor dem Merge behoben: 422; `test_locations_rooms_and_plan` |
+| P525 | Gleiche Namen gleichzeitig oder mit „ß“ führten zu 500 statt 409; Dubletten entstanden nicht (V15.4; schon vorher so). | niedrig | ✅ vor dem Merge behoben; `test_same_name_at_the_same_time` |
+| P526 | Ablehnungen sagen auch ohne Recht auf Bestand oder Racks, dass etwas im Raum, auf der Etage oder am Standort eingetragen ist (V8.2.3). | Info | akzeptiert: nur der Grund, keine Namen und Zahlen; sonst wüsste niemand, warum es nicht geht |
+| P527 | Als Technikraum gekennzeichnete Räume zeigen Namen und Nutzung allen mit „Standorte“ oder „Racks & Kabel“ (V8.1; Verhalten schon vorher so). | Info | ✅ Hinweis am Feld „Art des Raums“ |
+| P528 | Die Migration schreibt nicht ins Audit-Log (V16.3). | Info | akzeptiert, wie bei früheren Rechte-Migrationen; Abweichungen tragen den Grund „Vom IT-Bestand übernommen“ |
+
+**Bewusst so:** Wer sich seit der Umstellung auf eigene Rechte (0.121.0) noch nie angemeldet hat, bekommt aus der alten App-Rolle `Bestand.Editor` nur „IT-Bestand: Bearbeiten“; „Standorte“ vergibt dann die Verwaltung.
+
+**Ohne Fund geprüft:** alle Routen mit sechs Rollensätzen und Kopplung mit den übrigen Rechten, Antworten nach dem Speichern, Suche, fremder Origin, Eingabegrenzen, Skripte in Namen, Grundriss-Uploads samt Entzug des Rechts währenddessen, Rechteverwaltung, Migration auf und ab in 77 Kombinationen aus Profilen und Abweichungen. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte Anmeldung über Entra, Betrieb hinter dem Proxy, Migration auf echten Daten, Löschen eines Standorts mit Netz durch den Prüfer (eigener Test vorhanden), Service Worker.
+
+## Nachprüfung vom 28.12.2026 (0.385.1: fehlende IP-Adressen aus NetBox)
+
+Geändert: „Nur, was noch nicht übernommen ist“ bringt IP-Adressen mit, die schon übernommenen Geräten hier fehlen; Hinweise nennen den Grund, wenn keine kommen. Kein neuer Endpunkt, keine Migration, keine neuen Rechte oder Personendaten. Berührte sicherheitskritische Pfade: nur Versionsangaben. Eigene Prüfung mit Tests, kein unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E27 | Fehlende IP-Adressen übernommener Geräte blieben ohne Hinweis weg (V2.3). | niedrig | ✅ behoben; `test_only_new_brings_missing_addresses`, `test_says_why_addresses_are_missing` |
+
+**Ohne Fund geprüft:** Ohne „Netz“ kommen weiter keine Adressen, nur der Hinweis auf das Recht; die Verwaltungsadresse setzt nur, wer das Gerät pflegt; Geräte ohne eigenes Recht bleiben unerwähnt.
+
+## Nachprüfung vom 28.12.2026 (0.384.1: Live-Verbindungen der Dokumentation und Sitzungen)
+
+Geändert: Live-Verbindungen der Dokumentation sind an die Sitzung gebunden (`sessions_ended`, Prüfung alle 10 Sekunden), Zeitgrenze beim Senden, höchstens 10 Verbindungen je Person und Seite. Kein neuer Endpunkt, keine Migration, keine neuen Rechte oder Personendaten. Berührte sicherheitskritische Pfade: `backend/werkbank/core/sessions.py`, `backend/werkbank/core/auth.py`, `backend/werkbank/core/account_sessions.py`, `backend/werkbank/modules/doku/collab.py`, dazu die Versionsangaben. Unabhängiger Prüfer in zwei Runden mit rund 2.000 Anfragen und 1.700 Verbindungen gegen die laufende Testinstanz; Angriffstests in `tests/test_doku_sitzung.py`. Einzelheiten folgen nach dem Ausrollen.
+
+**Geprüft:** Ende der Sitzung auf sechs Wegen und entzogene Rolle, auch mit Browsern, die das Trennen ignorieren; 50-mal Verbinden genau beim Ende der Sitzung; je 30 Abmeldungen zugleich mit 60 Verbindungen; letzte Eingaben vor dem Abmelden gespeichert; acht Personen gleichzeitig beim Bearbeiten, Inhalt überall gleich. **Nicht geprüft:** Reverse Proxy, Ausfall der Datenbank über längere Zeit, sehr große Seiten über langsame Leitungen.
+
+## Nachprüfung vom 28.12.2026 (0.384.0: Netze und IP-Adressen aus NetBox)
+
+Neu: „Aus NetBox holen“ liest Netze, ihre Adressen und Tenants (nur lesend) und filtert nach Tenant. Netze holt nur, wer Netze pflegt, Racks und Geräte nur, wer Racks pflegt. Berührte sicherheitskritische Pfade: nur Versionsangaben. Geprüft durch einen unabhängigen Prüfer mit eigenen Angriffstests gegen eine nachgebaute NetBox.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P511 | Eine neue Adresse konnte einem vorhandenen Gerät vorausgewählt und ohne Hinweis seine Verwaltungsadresse nehmen (V2.2). | mittel | ✅ behoben: nicht vorausgewählt, der Hinweis nennt die bisherige; `test_primary_address_does_not_replace_another` |
+| P512 | Überschnitten sich Netze verschiedener VRFs, lagen Adressen der einen danach im Netz der anderen (V2.2). | mittel | ✅ vor dem Merge behoben: Es bleibt eins, das andere fehlt samt Adressen, mit Hinweis; `test_overlapping_vrfs_leave_one_net` |
+| P513 | Große Bestände ließen sich holen, aber die Vorschau brach danach ab (V2.4). | mittel | ✅ vor dem Merge behoben: höchstens 3000 neue Einträge, der Rest beim nächsten Holen; `test_too_much_new_comes_in_parts` |
+| P514 | Der Tenant-Filter überging Adressen direkt in einem übergeordneten Netz (V2.2). | mittel | ✅ vor dem Merge behoben; `test_tenant_of_a_parent_net` |
+| P515 | Mit Tenant brauchte es bei vielen Netzen ein Mehrfaches an Abfragen (V2.4). | niedrig | ✅ vor dem Merge behoben: nur äußere Netze, ab 400 alle Adressen auf einmal |
+| P516 | Bei mehr als 20 000 Netzen half der Rat in der Meldung nicht. | niedrig | ✅ vor dem Merge behoben: eigener Text |
+| P517 | Die Zeilengrenze je Liste verlässt sich auf die Zahl, die NetBox nennt; begrenzt wird dann über Seiten und Zeit (V2.4). | niedrig | Bewusst so: Die Verbindung trägt nur ein Admin ein, 45 Sekunden und 200 Seiten sind die Grenze |
+| P518 | Text zum Tenant bei Racks stimmte nicht mit dem Verhalten überein. | Hinweis | ✅ vor dem Merge behoben |
+
+**Ohne Fund geprüft:** Netze und Adressen in fremden Bereichen; keine Namen verknüpfter Rack-Geräte ohne das Recht dazu; 18 falsche Werte in jedem Feld der Antworten von NetBox; fremde Folgeadressen beim Blättern; Formeln und Steuerzeichen in den Listen; 5.000 Netze mit 15.000 Adressen beim Holen; IPv6. **Nur am Code gelesen:** Suchen und Holen je Rolle, Grenzen der Eingaben. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox, mehrere Prozesse zugleich.
 
 ## Nachprüfung vom 28.12.2026 (0.383.1: Sitzung endet während laufender Anfragen)
 

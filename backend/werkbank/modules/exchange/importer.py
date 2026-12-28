@@ -103,6 +103,8 @@ class Row:
     doubt: str = ""
     # Ändert Vorhandenes nach dem Stand in NetBox: nur auf ausdrücklichen Wunsch
     held: bool = False
+    # Nimmt einem vorhandenen Gerät seine Verwaltungsadresse
+    replaces: bool = False
     # Fehler, weil der Bereich fehlt
     no_area: bool = False
 
@@ -470,10 +472,14 @@ class Run:
         for (row, item), entry_id in zip(bundle, ids, strict=True):
             keys = ctx.keys[table.key]
             key = table.key_of(after[entry_id])
-            # Ein vorhandenes Rack oder Gerät ist auch ohne seine Änderungen aus NetBox da: Neue
-            # Anschlüsse und Kabel daran sollen nicht an ihnen hängen
+            # Ein vorhandenes Rack, Gerät oder Netz ist auch ohne seine Änderungen aus NetBox da:
+            # Neue Anschlüsse, Kabel und Adressen daran sollen nicht an ihnen hängen
             same = item.before is not None and table.key_of(item.before) == key
-            loose = row.netbox and table.key in MODELS and not self._other_number(row, item)
+            loose = (
+                row.netbox
+                and table.key in (*MODELS, "netze", "uebergeordnete-netze")
+                and not self._other_number(row, item)
+            )
             keys[key] = entry_id
             if table.key in MODELS:
                 self._space(table, row, item, after[entry_id])
@@ -508,6 +514,15 @@ class Run:
             row.hints.append(row.doubt)
         if self._other_number(row, item):
             row.hints.append(OTHER_NUMBER)
+        if table.key == "ip-adressen" and (
+            old := self.ctx.cache.get("ersetzt", {}).pop(entry_id, "")
+        ):
+            row.replaces = True
+            row.hints.append(
+                f"Das Gerät hat schon die Verwaltungsadresse {old}, diese ersetzt sie."
+            )
+        if added := self.ctx.cache.get("vlan_neu", {}).pop(entry_id, ""):
+            row.hints.append(f"{added} gibt es hier noch nicht, es wird mit angelegt.")
         if self.expected is not None and self.expected[row.key] != row.digest:
             raise HTTPException(status_code=409, detail=STALE)
 
@@ -525,7 +540,9 @@ def _hold(rows: list[Row]) -> None:
             continue
         free = row.table is PORTS or (row.table in LINKED and not moved)
         row.held = (
-            row.netbox and row.status == "geaendert" and not (free and new.intersection(row.needs))
+            row.netbox
+            and (row.replaces or row.status == "geaendert")
+            and not (free and new.intersection(row.needs))
         )
 
 

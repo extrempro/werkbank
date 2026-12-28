@@ -34,6 +34,7 @@ SOFTWARE = (Role.SOFTWARE_READER, Role.SOFTWARE_MANAGER)
 LICENSES = (Role.LICENSE_READER, Role.LICENSE_MANAGER)
 NETZ = (Role.NETZ_READER, Role.NETZ_EDITOR)
 RACKS = (Role.RACKS_READER, Role.RACKS_EDITOR, Role.RACKS_ADMIN)
+LOCATIONS = (Role.LOCATIONS_READER, Role.LOCATIONS_ADMIN)
 EVERYONE: tuple[str, ...] = ()
 
 # Seite → Rollen (eine davon genügt; leer = alle Angemeldeten). Wie areasFor im Frontend.
@@ -88,17 +89,19 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/bestand/netz/dns": NETZ,
     "/bestand/netz/ips": NETZ,
     "/bestand/netz/netze": NETZ,
+    "/bestand/netz/vlans": NETZ,
     "/bestand/netz/bereiche": (Role.NETZ_ADMIN,),
     "/bestand/netz/abgleich": NETZ,
     "/bestand/racks": RACKS,
     "/bestand/racks/geraete": RACKS,
     "/bestand/racks/strecken": RACKS,
+    "/bestand/racks/access-points": RACKS,
     "/bestand/racks/modelle": RACKS,
     "/bestand/import-export": NETZ + RACKS,
     "/bestand/stellen": INVENTORY,
     "/bestand/stellen/zusammenfuehrung": (Role.INVENTORY_EDITOR,),
     "/bestand/arbeitsplaetze": INVENTORY,
-    "/bestand/standorte": INVENTORY + RACKS,
+    "/bestand/standorte": INVENTORY + RACKS + LOCATIONS,
     "/bestand/ausgaben": INVENTORY,
     "/bestand/rueckgaben": INVENTORY,
     "/bestand/verleih": INVENTORY,

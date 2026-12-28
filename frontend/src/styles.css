@@ -8833,8 +8833,19 @@ td > .budget-row-actions {
   gap: var(--abstand-2);
 }
 
-.master-edit input {
+.master-edit {
+  align-items: flex-end;
+}
+
+.master-edit input[type="text"] {
   min-width: min(260px, 100%);
+}
+
+/* Einträge mit Farbe: alles untereinander, die Farben über die ganze Breite */
+.master-edit-color,
+.master-edit-color > .color-choice,
+.master-edit-color > .role-preview {
+  flex: 1 1 100%;
 }
 
 .master-error {
@@ -22632,6 +22643,28 @@ textarea.field-control {
   font-weight: 600;
 }
 
+/* Rolle eines Rack-Geräts (modules/racks/RoleTag.tsx): Fläche und Rand in ihrer Farbe, die
+   Schrift bleibt Textfarbe und damit in beiden Darstellungen gut lesbar */
+.role-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  max-width: 100%;
+  padding: 3px 10px 3px var(--abstand-2);
+  border: 1px solid color-mix(in srgb, var(--bereich) 55%, var(--farbe-flaeche));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bereich) 14%, var(--farbe-flaeche));
+  color: var(--farbe-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.role-preview {
+  margin: 0;
+}
+
 /* Eigener Name: „.area-dot“ gehört dem Aufgaben-Punkt der Navigation (absolut positioniert). */
 .bereich-punkt,
 .color-choice-dot {
@@ -22653,6 +22686,10 @@ textarea.field-control {
 .color-choice > legend {
   padding: 0;
   margin-bottom: 6px;
+}
+
+.color-choice > .field-hint {
+  margin: var(--abstand-1) 0 0;
 }
 
 .color-choice-grid {
@@ -30014,6 +30051,121 @@ button.net-tile:hover {
   min-width: 0;
 }
 
+/* Übergeordnete Netze: Stufen in der Liste, Weg, Aufteilung */
+.net-tree {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--abstand-1);
+  padding-left: calc(var(--stufe, 0) * var(--abstand-5));
+}
+
+.net-tree > div {
+  min-width: 0;
+}
+
+.net-fold .icon {
+  transition: transform 0.15s;
+}
+
+.net-fold[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .net-fold .icon {
+    transition: none;
+  }
+}
+
+tr[data-art="uebergeordnet"] > th {
+  font-weight: 600;
+}
+
+.net-free > th {
+  background: transparent;
+  color: inherit;
+  font-weight: 400;
+}
+
+/* Netze ohne Pfeil stehen auf derselben Höhe wie die mit; als Karte rückt der Pfeil nach rechts */
+.net-tree.is-leaf {
+  padding-left: calc(var(--stufe, 0) * var(--abstand-5) + 32px + var(--abstand-1));
+}
+
+@container (max-width: 760px) {
+  .net-tree,
+  .net-tree.is-leaf {
+    justify-content: space-between;
+    width: 100%;
+    padding-left: calc(var(--stufe, 0) * var(--abstand-3));
+  }
+
+  .net-fold {
+    order: 1;
+  }
+
+  .table-cards .net-no-card {
+    display: none;
+  }
+}
+
+.net-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--abstand-1) var(--abstand-3);
+  margin: 0 0 var(--abstand-4);
+}
+
+.net-path ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.net-split {
+  margin: var(--abstand-4) 0 var(--abstand-5);
+  padding: var(--abstand-4);
+}
+
+.net-split h2 {
+  margin: 0;
+}
+
+.net-inside > * {
+  margin: 0;
+}
+
+.net-bar {
+  display: flex;
+  gap: var(--abstand-0);
+  height: 40px;
+  margin-top: var(--abstand-3);
+}
+
+.net-bar > span {
+  flex: 1 1 0;
+  min-width: 3px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 4px;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text);
+  font-size: 0.8125rem;
+  line-height: 38px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.net-bar > [data-kind="frei"] {
+  border-style: dashed;
+  background: transparent;
+}
+
 .net-note {
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -31300,6 +31452,181 @@ button.net-tile:hover {
 
 .exchange-netbox-pick .hint-box {
   margin-top: var(--abstand-3);
+}
+
+/* Rack-Geräte: Stack als Block in der Liste. Rahmen und Schiene sind neutral, damit sie nicht wie
+   die Farbe einer Rolle wirken. */
+.stack-block {
+  --schiene: var(--farbe-text-leise);
+}
+
+.stack-block > tr > :first-child {
+  box-shadow: inset 4px 0 0 var(--schiene);
+}
+
+.table-wrap .stack-block > tr:last-child > :is(td, th[scope]) {
+  border-bottom: 2px solid var(--schiene);
+}
+
+.stack-head > :is(td, th) {
+  background: var(--farbe-neutral-flaeche);
+}
+
+.stack-head > th {
+  padding: 0;
+  text-align: left;
+}
+
+.stack-head-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-3);
+}
+
+.stack-head .group-toggle {
+  flex: 0 1 auto;
+  width: auto;
+}
+
+.stack-head .small {
+  font-weight: 400;
+}
+
+.table-wrap .stack-member > th[scope="row"] {
+  position: relative;
+  padding-left: 60px;
+}
+
+.stack-place {
+  position: absolute;
+  top: 10px;
+  left: 18px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  border: 2px solid var(--schiene);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stack-place-master {
+  background: var(--schiene);
+  color: var(--farbe-flaeche);
+}
+
+.stack-master {
+  margin-left: var(--abstand-2);
+  border: 1px solid var(--farbe-text-leise);
+  color: var(--farbe-text);
+}
+
+/* Verbindung zwischen den Nummern */
+.stack-member > th::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 31px;
+  width: 2px;
+  background: var(--schiene);
+}
+
+.stack-member-first > th::before {
+  top: 14px;
+}
+
+.stack-member-last > th::before {
+  bottom: auto;
+  height: 14px;
+}
+
+.stack-member-first.stack-member-last > th::before {
+  display: none;
+}
+
+.stack-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  margin-top: var(--abstand-1);
+  padding: 2px var(--abstand-2);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 6px;
+  color: var(--farbe-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+@container (max-width: 760px) {
+  .table-cards td > .role-tag {
+    align-self: flex-start;
+  }
+
+  /* Als Karten: ein Rahmen um alle Mitglieder statt Schiene und Linien */
+  .table-cards .stack-block {
+    margin: var(--abstand-2);
+    border: 2px solid var(--schiene);
+    border-left-width: 6px;
+    border-radius: 12px;
+    background: var(--farbe-neutral-flaeche);
+  }
+
+  .stack-block > tr > :first-child {
+    box-shadow: none;
+  }
+
+  .table-wrap .stack-block > tr:last-child > :is(td, th[scope]) {
+    border-bottom-width: 0;
+  }
+
+  .table-cards .stack-head {
+    display: flex;
+    align-items: center;
+    gap: var(--abstand-1);
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .table-cards .stack-head > :is(td, th) {
+    flex: 0 1 auto;
+    background: none;
+  }
+
+  .table-cards .stack-head > .col-pick {
+    flex: none;
+    width: auto;
+  }
+
+  .table-cards .stack-member {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+
+  .table-cards .rack-jump {
+    align-self: flex-start;
+  }
+
+  .table-cards .stack-member > th[scope="row"] {
+    min-height: 40px;
+    padding-left: 40px;
+  }
+
+  .stack-place {
+    top: 0;
+    left: 0;
+  }
+
+  .stack-member > th::before {
+    display: none;
+  }
 }
 
 .stack-form {

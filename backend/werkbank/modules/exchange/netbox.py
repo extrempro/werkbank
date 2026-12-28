@@ -18,20 +18,26 @@ from dataclasses import dataclass, field
 
 from fastapi import HTTPException
 from pydantic import ValidationError
+from sqlalchemy import select
 
 from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.roles import Role
 from werkbank.modules.exchange.cabling import PORTS
 from werkbank.modules.exchange.csvfile import CsvError, CsvFile
+from werkbank.modules.exchange.netbox_client import some_names
+from werkbank.modules.exchange.netbox_vlans import VLAN_HEADER, VlanPlaces
 from werkbank.modules.exchange.netz import (
     BLOCKS,
     DEVICE,
     HOSTS,
     MANAGEMENT,
+    PARENT,
+    PARENTS,
     PORT,
     PUBLIC,
     RECORDS,
     SUBNETS,
+    VLANS,
     ZONES,
 )
 from werkbank.modules.exchange.numbers import (
@@ -56,6 +62,8 @@ from werkbank.modules.exchange.racks import (
 )
 from werkbank.modules.exchange.stacks import find_stacks, name_members
 from werkbank.modules.exchange.tables import Context, RowError, Table, key_for
+from werkbank.modules.network.ips import dns_view
+from werkbank.modules.network.models import NetZone
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import _site_names
 from werkbank.modules.racks.common import RACK_ROLES
@@ -63,6 +71,7 @@ from werkbank.modules.racks.models import KINDS, RackModel
 from werkbank.modules.racks.ports import check_groups
 
 Row = dict[str, str]
+Net = ipaddress.IPv4Network | ipaddress.IPv6Network
 # Spalte → Überschriften in NetBox, klein geschrieben; die erste ist Englisch
 HEADERS: dict[str, tuple[str, ...]] = {
     "a": ("termination a", "abschlusspunkt a"),
@@ -122,10 +131,13 @@ HEADERS: dict[str, tuple[str, ...]] = {
     "vc": ("virtual chassis", "virtuelles gehäuse"),
     "vc_position": ("vc position", "vc-position"),
     # Nur bei „Aus NetBox holen“
+    "machine": ("virtual machine",),
+    "primary": ("primary",),
     "vc_id": ("vc id",),
     "vc_master": ("vc master",),
     # Name des Stacks in der Werkbank, wenn dort schon ein Gerät daraus in einem steht
     "vc_here": ("vc werkbank",),
+    "vid": ("vid",),
     "vlan": ("vlan",),
     "vrf": ("vrf",),
 }
@@ -135,6 +147,7 @@ LISTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("cables", ("a", "b"), ()),
     ("addresses", ("address", "dns_name", "status"), ()),
     ("prefixes", ("prefix", "status"), ()),
+    ("vlans", ("vid", "name", "status"), ()),
     ("records", ("zone", "type", "name", "value"), ("id", "tags", "fqdn", "view")),
     ("zones", ("name", "view", "status"), ()),
     ("device_types", ("device_type", "manufacturer"), ("full_depth", "height")),
@@ -153,6 +166,7 @@ TITLES = {
     "cables": "Kabel",
     "addresses": "IP-Adressen",
     "prefixes": "Prefixe",
+    "vlans": "VLANs",
     "records": "DNS-Einträge",
     "zones": "DNS-Zonen",
     "device_types": "Gerätetypen",
@@ -347,6 +361,8 @@ class Translator:
         self._same_look()
         self.contents = self._find_contents()
         self.sites = self._find_sites()
+        self.vlans = VlanPlaces(ctx, self._site)
+        self.vlans.read(self.rows("vlans"))
         self.rack_places = self._find_racks()
         self.rack_twice = self._same_racks()
 
@@ -369,6 +385,7 @@ class Translator:
     def translate(self, source: Source) -> list[CsvFile]:
         work: dict[str, Callable[[Source], list[CsvFile]]] = {
             "prefixes": self._prefixes,
+            "vlans": self._vlans,
             "addresses": self._addresses,
             "zones": self._zones,
             "records": self._records,
@@ -554,39 +571,122 @@ class Translator:
         nets = _file(source, ["Netz", "Name", "VLAN", "Standort", "Notiz"])
         blocks = _file(source, ["Block", "Bezeichnung", "Notiz"])
         parsed = [(line, row, _network(row["prefix"])) for line, row in source.rows]
-        parents = _parents([net for _, _, net in parsed if net is not None])
-        skipped = sites = 0
+        above = _parents([net for _, _, net in parsed if net is not None])
+        above |= {net for _, row, net in parsed if net and row["status"].casefold() == "container"}
+        parents = self._above(source, [(at, row, net) for at, row, net in parsed if net in above])
+        sites = 0
         for line, row, net in parsed:
-            if net in parents or row["status"].casefold() == "container":
-                skipped += 1
+            if net in above:
                 continue
             vlan = re.search(r"\((\d{1,4})\)$", row.get("vlan", ""))
             vlan_name = row.get("vlan", "")[: vlan.start()].strip() if vlan else ""
             description = row.get("description", "")
-            vrf = row.get("vrf", "")
-            vrf = "" if vrf.casefold() in ("", "global", "weltweit") else f"VRF: {vrf}"
             known = net is not None and self.exists(SUBNETS, str(net))
             name = description or vlan_name or ("" if known else row["prefix"])
-            text = _note(description if len(name) > 120 else "", vrf, row.get("comments", ""))
+            text = _note(description if len(name) > 120 else "", _vrf(row), row.get("comments", ""))
             if net is not None and net.is_global:
                 blocks.rows.append((line, [row["prefix"], name[:120], text]))
                 continue
             where = row.get("scope") or row.get("site", "")
             site = self._site(where)
             sites += bool(where and not site)
-            number = vlan[1] if vlan else ""
+            number = ""
+            if vlan:
+                lost = bool(where and not site)
+                number = self.vlans.at_net(int(vlan[1]), vlan_name, site, line, homeless=lost)
             nets.rows.append((line, [row["prefix"], name[:120], number, site, text]))
-        if skipped:
-            nets.notes.append(
-                f"{skipped} {'übergeordnetes Netz' if skipped == 1 else 'übergeordnete Netze'} "
-                "ausgelassen: In der Werkbank überschneiden sich Netze nicht."
-            )
         if sites:
             nets.notes.append(
                 f"Bei {sites} {'Netz' if sites == 1 else 'Netzen'} fehlt der Standort: "
                 "Den Namen aus NetBox gibt es unter „Standorte“ nicht."
             )
-        return _filled(nets, blocks)
+        if self.vlans.unsure:
+            count = len(self.vlans.unsure)
+            nets.notes.append(
+                f"Bei {count} {'Netz' if count == 1 else 'Netzen'} fehlt das VLAN: Welches mit "
+                "dieser Nummer gemeint ist, lässt sich nicht sicher sagen. Wähl es danach am Netz."
+            )
+        # VLANs, die nur am Netz stehen, in keiner eigenen Liste
+        vlans = _file(source, VLAN_HEADER)
+        vlans.rows = [(line, [*cells, ""]) for line, cells in self.vlans.take_added()]
+        return _filled(parents, nets, blocks, vlans)
+
+    def _above(self, source: Source, rows: list[tuple[int, Row, Net | None]]) -> CsvFile:
+        """Übergeordnete Netze: gleich große nur einmal, am liebsten das ohne VRF"""
+        out = _file(source, [PARENT, "Name", "Standort", "Notiz"])
+        found: dict[Net, tuple[int, Row]] = {}
+        stay: list[str] = []
+        public: list[str] = []
+        twice = sites = 0
+        for line, row, net in rows:
+            if net is None:
+                continue
+            if self.exists(SUBNETS, str(net)):
+                stay.append(str(net))
+            elif net.is_global:
+                public.append(str(net))
+            elif net in found:
+                twice += 1
+                if _vrf(found[net][1]) and not _vrf(row):
+                    found[net] = line, row
+            else:
+                found[net] = line, row
+        for net, (line, row) in found.items():
+            description, vlan = row.get("description", ""), row.get("vlan", "")
+            name = description or ("" if self.exists(PARENTS, str(net)) else str(net))
+            where = row.get("scope") or row.get("site", "")
+            site = self._site(where)
+            sites += bool(where and not site)
+            text = _note(
+                description if len(name) > 120 else "",
+                _vrf(row),
+                f"VLAN in NetBox: {vlan}" if vlan else "",
+                row.get("comments", ""),
+            )
+            out.rows.append((line, [str(net), name[:120], site, text]))
+        if stay:
+            one = len(set(stay)) == 1
+            out.notes.append(
+                f"{some_names(dict.fromkeys(stay))} {'steht' if one else 'stehen'} hier schon als "
+                f"Netz mit eigenen Adressen und {'bleibt' if one else 'bleiben'} es. Netze darin "
+                "lassen sich so nicht übernehmen."
+            )
+        if public:
+            out.notes.append(
+                f"Übergeordnete Netze mit öffentlichen Adressen kommen nicht mit: "
+                f"{some_names(dict.fromkeys(public))}. Öffentliche Blöcke stehen für sich."
+            )
+        if twice:
+            out.notes.append(
+                "Übergeordnete Netze, die es in NetBox in mehreren VRFs gibt, kommen nur einmal."
+            )
+        if sites:
+            out.notes.append(
+                f"Bei {sites} {'übergeordnetem Netz' if sites == 1 else 'übergeordneten Netzen'} "
+                "fehlt der Standort: Den Namen aus NetBox gibt es unter „Standorte“ nicht."
+            )
+        return out
+
+    def _vlans(self, source: Source) -> list[CsvFile]:
+        out = _file(source, VLAN_HEADER)
+        for line, row in source.rows:
+            status = row["status"]
+            text = _note(
+                row.get("description", ""),
+                row.get("comments", ""),
+                "" if status.casefold() in ("", "active", "aktiv") else f"In NetBox: {status}",
+            )
+            site, problem = self.vlans.at_list(row)
+            if problem:
+                out.problems[line] = problem
+            out.rows.append((line, [row["vid"], row["name"][:120], site, text]))
+        if self.vlans.homeless:
+            count = self.vlans.homeless
+            out.notes.append(
+                f"{count} {'VLAN gilt' if count == 1 else 'VLANs gelten'} erst einmal überall: Den "
+                "Standort aus NetBox gibt es unter „Standorte“ nicht."
+            )
+        return [out]
 
     def _addresses(self, source: Source) -> list[CsvFile]:
         link = [DEVICE, PORT]
@@ -596,8 +696,13 @@ class Translator:
         for line, row in source.rows:
             address = row["address"].split("/")[0]
             description = row.get("description", "")
-            name = row["dns_name"] or row.get("parent", "") or description
-            text = _note("" if name == description else description, row.get("comments", ""))
+            machine = row.get("machine", "")
+            name = row["dns_name"] or row.get("parent", "") or machine or description
+            text = _note(
+                "" if name == description else description,
+                row.get("comments", ""),
+                f"Virtuelle Maschine: {machine}" if machine and machine != name else "",
+            )
             device, port, sure = self._owner(source, row)
             unsure += not sure
             reserved = row["status"].casefold() in ("reserved", "reserviert")
@@ -611,7 +716,10 @@ class Translator:
                 kind = "reserviert" if reserved else "" if known else "vergeben"
                 name = name or ("" if known else "aus NetBox")
                 role = "" if known else row.get("role", "")
-                main = "ja" if address == self.primary.get(device.casefold()) else ""
+                first = _yes(row.get("primary", "")) or (
+                    address == self.primary.get(device.casefold())
+                )
+                main = "ja" if device and first else ""
                 cells = [address, name[:120], kind, role, device, port, main, text]
                 inside.rows.append((line, cells))
         if outside.rows:
@@ -624,7 +732,34 @@ class Translator:
                 "es ein Rack-Gerät ist, zeigen erst die Schnittstellen. Lies sie zusammen mit den "
                 f"Adressen ein. {ALL_DATA}"
             )
+        if note := self._other_dns_names(source):
+            (inside if inside.rows else outside).notes.append(note)
         return _filled(inside, outside)
+
+    def _other_dns_names(self, source: Source) -> str:
+        """Hinweis, wo der DNS-Name aus NetBox nicht zu den Zonen der Werkbank passt. Ohne passende
+        Zone bleibt offen, was stimmt."""
+        view = dns_view(self.ctx.db, all_zones=True)
+        zones = set(self.ctx.db.scalars(select(NetZone.name)))
+        found = []
+        for _, row in source.rows:
+            name = row["dns_name"].casefold().rstrip(".")
+            if not name:
+                continue
+            address = row["address"].split("/")[0].casefold()
+            here = [*view.names.get(address, []), *view.via_cname.get(address, [])]
+            labels = name.split(".")
+            covered = any(".".join(labels[at:]) in zones for at in range(len(labels)))
+            if name not in here and (here or covered):
+                instead = f"dort {here[0]}" if here else "dort kein Eintrag"
+                found.append(f"{address} ({name[:80]}, {instead})")
+        if not found:
+            return ""
+        more = f" und {len(found) - 10} weitere" if len(found) > 10 else ""
+        return (
+            f"Bei {len(found)} {'Adresse' if len(found) == 1 else 'Adressen'} passt der DNS-Name "
+            f"aus NetBox nicht zu deinen DNS-Zonen: {', '.join(found[:10])}{more}."
+        )
 
     def _owner(self, source: Source, row: Row) -> tuple[str, str, bool]:
         """Gerät und Anschluss einer Adresse; das Letzte: Es bleibt nichts offen. Unter „Parent“
@@ -1313,7 +1448,8 @@ def _joined(
 PORT_LISTS = ("interfaces", "front", "power", "outlets", "console", "consoleserver")
 # Listen, zu denen die Netz-Dateien werden; es genügt, eine davon zu pflegen
 NETZ_KINDS: dict[str, tuple[Table, ...]] = {
-    "prefixes": (SUBNETS, BLOCKS),
+    "prefixes": (SUBNETS, PARENTS, BLOCKS),
+    "vlans": (VLANS,),
     "addresses": (HOSTS, PUBLIC),
     "zones": (ZONES,),
     "records": (RECORDS,),
@@ -1401,8 +1537,11 @@ def _file(source: Source, header: list[str]) -> CsvFile:
 
 
 def _filled(*files: CsvFile) -> list[CsvFile]:
-    """Ohne die leeren, aber mindestens eine: Jede Datei taucht in der Vorschau auf"""
-    return [file for file in files if file.rows] or [files[0]]
+    """Ohne die leeren, aber mindestens eine: Jede Datei taucht in der Vorschau auf. Hinweise der
+    leeren stehen dann an der ersten."""
+    kept = [file for file in files if file.rows] or [files[0]]
+    kept[0].notes[:0] = [note for file in files if file not in kept for note in file.notes]
+    return kept
 
 
 def _rack_name(row: Row) -> str:
@@ -1428,7 +1567,12 @@ def _height(text: str) -> str:
     return _number(text) or "1"
 
 
-def _network(text: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:
+def _vrf(row: Row) -> str:
+    name = row.get("vrf", "")
+    return "" if name.casefold() in ("", "global", "weltweit") else f"VRF: {name}"
+
+
+def _network(text: str) -> Net | None:
     try:
         return ipaddress.ip_network(text, strict=False)
     except ValueError:
@@ -1442,11 +1586,9 @@ def _is_public(text: str) -> bool:
         return False
 
 
-def _parents(
-    nets: list[ipaddress.IPv4Network | ipaddress.IPv6Network],
-) -> set[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+def _parents(nets: list[Net]) -> set[Net]:
     """Netze, in denen andere aus der Liste liegen"""
-    out: set[ipaddress.IPv4Network | ipaddress.IPv6Network] = set()
+    out: set[Net] = set()
     known = set(nets)
     for net in known:
         # Von eng nach weit: Sobald eines schon als übergeordnet gilt, sind es alle darüber

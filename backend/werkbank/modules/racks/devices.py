@@ -129,10 +129,11 @@ from werkbank.modules.racks.ports import (
     text_of,
 )
 from werkbank.modules.racks.roles import (
+    RoleRef,
     check_role,
     new_role,
     role_name,
-    role_names,
+    role_refs,
 )
 from werkbank.modules.racks.stack_view import (
     STACKABLE,
@@ -172,7 +173,7 @@ class DeviceOut(BaseModel):
     kind_text: str
     model: str
     # Aufgabe aus den Stammdaten, z. B. „Core-Switch“
-    role: Ref | None
+    role: RoleRef | None
     units: float
     half_depth: bool
     place: PlaceOut | None
@@ -200,7 +201,7 @@ class DevicesOut(BaseModel):
     own_areas: list[Ref]
     # Zur Auswahl für „Zuständig“
     departments: list[Ref]
-    roles: list[Ref]
+    roles: list[RoleRef]
     without_area: bool
     can_create: bool
     can_manage: bool
@@ -276,7 +277,7 @@ def _devices_out(
     view = _hardware_view(db, {row.hardware_id for row in rows if row.hardware_id})
     counts = _poe_counts(db, [row.id for row in rows])
     stacks = stack_refs(db, rows)
-    roles = role_names(db)
+    roles = role_refs(db)
     out = []
     for row in rows:
         rack = racks.get(row.rack_id or 0)
@@ -299,9 +300,7 @@ def _devices_out(
                 kind=row.kind,
                 kind_text=KINDS.get(row.kind, row.kind),
                 model=row.model,
-                role=Ref(id=row.role_id, name=roles[row.role_id])
-                if row.role_id is not None and row.role_id in roles
-                else None,
+                role=roles.get(row.role_id or 0),
                 units=row.units,
                 half_depth=row.half_depth,
                 place=place,
@@ -334,7 +333,7 @@ def list_devices(user: Reader, db: DbDep) -> DevicesOut:
         areas=refs(access.areas),
         own_areas=refs(access.choices()),
         departments=refs(labels.departments),
-        roles=refs(role_names(db)),
+        roles=list(role_refs(db).values()),
         without_area=access.may_place(None),
         can_create=access.any,
         can_manage=access.admin,

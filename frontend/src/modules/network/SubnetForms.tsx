@@ -15,10 +15,18 @@ import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import { DeviceLinkField, linkInput, linkOf } from "./DeviceLinkField";
+import {
+  PlaceFields,
+  placementOf,
+  placeOf,
+  placeProblems,
+  type PlaceOptions,
+  type PlaceState,
+} from "./PlaceFields";
 import { PurposeField } from "./PurposeField";
-import { DepartmentField } from "./Responsible";
 import {
   applyFirewallNets,
+  CIDR_RE,
   createHost,
   createSubnet,
   fetchFirewallNets,
@@ -31,143 +39,76 @@ import {
   type Host,
   type HostKind,
   type ListPreview,
-  type Placement,
   type Ref,
   type Subnet,
-  type SubnetResponsible,
   type SubnetDetail,
 } from "./subnetsApi";
+import { VlanForm } from "./VlanForms";
+import { vlanOf, vlanText, type VlanChoice } from "./vlansApi";
 
-const CIDR_RE = /^[0-9a-fA-F:.]+\/\d{1,3}$/;
 const ADDRESS_RE = /^[0-9a-fA-F:.]+$/;
-const VLAN_MAX = 4094;
 /** So lange wartet die Prüfung einer Liste nach der letzten Eingabe. */
 const CHECK_DELAY = 400;
 const ROWS_SHOWN = 20;
 
 export const netze = (count: number) => (count === 1 ? "1 Netz" : `${count} Netze`);
+/** „Die VLANs 20, 30 und 5 weitere“ */
+function newVlansText(numbers: readonly number[]): string {
+  const shown = numbers.slice(0, ROWS_SHOWN).join(", ");
+  const rest = numbers.length - ROWS_SHOWN;
+  return `${numbers.length === 1 ? "Das VLAN" : "Die VLANs"} ${shown}${rest > 0 ? ` und ${rest} weitere` : ""}`;
+}
 export const adressen = (count: number) => (count === 1 ? "1 Adresse" : `${count} Adressen`);
 
-/** VLAN aus dem Feld; undefined, wenn es keine Zahl von 1 bis 4094 ist. */
-export function vlanOf(text: string): number | null | undefined {
-  const clean = text.trim();
-  if (clean === "") {
-    return null;
-  }
-  const value = Number(clean);
-  return /^\d{1,4}$/.test(clean) && value >= 1 && value <= VLAN_MAX ? value : undefined;
-}
-
-// --- Wozu ein Netz gehört -------------------------------------------------------------------
-
-export interface PlaceOptions {
-  ownAreas: Ref[];
-  /** Netz ohne Bereich erlaubt: nur, solange es keinen Bereich gibt */
-  withoutArea: boolean;
-  sites: Ref[];
-  departments: Ref[];
-}
-
-export interface PlaceState {
-  area: string;
-  site: string;
-  department: string;
-  /** Bisher Zuständige (ältere Einträge: eine Stelle) */
-  former: SubnetResponsible | null;
-}
-
-export function placeOf(subnet: Subnet | null, options: PlaceOptions): PlaceState {
-  const [only, ...others] = options.ownAreas;
-  return {
-    area: subnet
-      ? String(subnet.area?.id ?? "")
-      : only && others.length === 0
-        ? String(only.id)
-        : "",
-    site: subnet?.site ? String(subnet.site.id) : "",
-    department: String(subnet?.responsible?.department?.id ?? ""),
-    former: subnet?.responsible ?? null,
-  };
-}
-
-export function placementOf(place: PlaceState): Placement {
-  return {
-    area_id: place.area ? Number(place.area) : null,
-    site_id: place.site ? Number(place.site) : null,
-    department_id: place.department ? Number(place.department) : null,
-  };
-}
-
-/** Fehlt der Bereich, obwohl er nötig ist? */
-export function placeProblems(place: PlaceState, options: PlaceOptions): Problem[] {
-  return !place.area && !options.withoutArea
-    ? [{ id: "netz-bereich", label: "Bereich", text: "Wähl einen deiner Bereiche." }]
-    : [];
-}
-
-/** Bereich, Standort und Zuständige; bei einer Liste gelten sie für alle Zeilen. */
-export function PlaceFields({
-  place,
-  options,
-  problems,
-  onChange,
-}: {
-  place: PlaceState;
-  options: PlaceOptions;
-  problems: Problem[];
-  onChange: (place: PlaceState) => void;
-}) {
-  return (
-    <>
-      {options.ownAreas.length > 0 && (
-        <ListChoice
-          id="netz-bereich"
-          label="Bereich"
-          required
-          error={problemFor(problems, "netz-bereich")}
-          hint="Bestimmt, wer das Netz pflegen darf. Lesen dürfen es alle mit dem Recht „Netz“."
-          unit="Bereiche"
-          placeholder="Name des Bereichs …"
-          options={options.ownAreas.map((area) => ({ id: area.id, label: area.name }))}
-          value={place.area}
-          onChange={(area) => onChange({ ...place, area })}
-        />
-      )}
-      {options.sites.length > 0 && (
-        <ListChoice
-          label="Standort (freiwillig)"
-          hint="Aus dem IT-Bestand."
-          none="ohne Standort"
-          unit="Standorte"
-          placeholder="Name des Standorts …"
-          options={options.sites.map((site) => ({ id: site.id, label: site.name }))}
-          value={place.site}
-          onChange={(site) => onChange({ ...place, site })}
-        />
-      )}
-      <DepartmentField
-        value={place.department}
-        departments={options.departments}
-        former={place.former}
-        onChange={(department) => onChange({ ...place, department })}
-      />
-    </>
-  );
-}
-
 // --- Ein Netz -------------------------------------------------------------------------------
+
+/** Vorgabe für ein Netz in einem freien Bereich eines übergeordneten Netzes */
+export interface SubnetStart {
+  cidr: string;
+  /** Je Größe das erste Netz, das hineinpasst */
+  sizes: readonly string[];
+  sub: string;
+  area: Ref | null;
+  site: Ref | null;
+  department: Ref | null;
+}
+
+/** Standort, Bereich und Abteilung des übergeordneten Netzes; einen fremden Bereich nicht */
+function startPlace(start: SubnetStart, options: PlaceOptions): PlaceState {
+  const own = options.ownAreas.some((area) => area.id === start.area?.id);
+  const place = placeOf(null, options);
+  return {
+    ...place,
+    area: own ? String(start.area?.id) : place.area,
+    site: String(start.site?.id ?? ""),
+    department: String(start.department?.id ?? ""),
+  };
+}
+
+/** Wie viele Adressen ein Netz dieser Größe hergibt, z. B. „/24, 254 zum Vergeben“ */
+function sizeLabel(cidr: string): string {
+  const prefix = Number(cidr.split("/")[1]);
+  return cidr.includes(":")
+    ? `/${prefix}`
+    : `/${prefix}, ${(2 ** (32 - prefix) - 2).toLocaleString("de")} zum Vergeben`;
+}
 
 /** Netz anlegen oder ändern (im Fenster). */
 export function SubnetForm({
   subnet,
+  start,
   options,
+  vlans,
   notice = null,
   onSaved,
   onCancel,
   onDelete,
 }: {
   subnet: Subnet | null;
+  /** Beim Anlegen in einem freien Bereich */
+  start?: SubnetStart;
   options: PlaceOptions;
+  vlans: readonly VlanChoice[];
   /** Rückmeldung zum eben angelegten Netz */
   notice?: string | null;
   /** next: Die Maske bleibt für das nächste Netz offen. */
@@ -175,21 +116,32 @@ export function SubnetForm({
   onCancel: () => void;
   onDelete?: () => void;
 }) {
-  const [cidr, setCidr] = useState(subnet?.cidr ?? "");
+  const [cidr, setCidr] = useState(subnet?.cidr ?? start?.cidr ?? "");
   const [name, setName] = useState(subnet?.name ?? "");
-  const [vlan, setVlan] = useState(subnet?.vlan ? String(subnet.vlan) : "");
+  const [vlan, setVlan] = useState(String(subnet?.vlan_ref?.id ?? ""));
+  // Hier angelegt: steht noch nicht in der geladenen Liste
+  const [added, setAdded] = useState<VlanChoice[]>([]);
+  const [creating, setCreating] = useState(false);
   const [dhcpFrom, setDhcpFrom] = useState(subnet?.dhcp_from ?? "");
   const [dhcpTo, setDhcpTo] = useState(subnet?.dhcp_to ?? "");
   const [note, setNote] = useState(subnet?.note ?? "");
-  const [place, setPlace] = useState(() => placeOf(subnet, options));
+  const [place, setPlace] = useState(() =>
+    start ? startPlace(start, options) : placeOf(subnet, options),
+  );
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const siteName = (id: number) => options.sites.find((site) => site.id === id)?.name ?? "";
+  // Zur Wahl stehen die VLANs des Standorts und die, die überall gelten
+  const allVlans = [...vlans, ...added];
+  const fitting = allVlans.filter(
+    (entry) => !place.site || entry.site_id === null || String(entry.site_id) === place.site,
+  );
+  const vlanGone = vlan !== "" && !fitting.some((entry) => String(entry.id) === vlan);
   const dirty = useDirty([cidr, name, vlan, dhcpFrom, dhcpTo, note, JSON.stringify(place)]);
 
   const save = (next: boolean) => {
     const clean = cidr.trim();
-    const number = vlanOf(vlan);
     const found: Problem[] = [];
     if (!CIDR_RE.test(clean)) {
       found.push({
@@ -201,8 +153,12 @@ export function SubnetForm({
     if (name.trim() === "") {
       found.push({ id: "netz-name", label: "Name", text: "Gib dem Netz einen Namen." });
     }
-    if (number === undefined) {
-      found.push({ id: "netz-vlan", label: "VLAN", text: "Trag eine Zahl von 1 bis 4094 ein." });
+    if (vlanGone) {
+      found.push({
+        id: "netz-vlan",
+        label: "VLAN",
+        text: "Das bisherige VLAN gehört zu einem anderen Standort. Wähl ein anderes oder keins.",
+      });
     }
     if ((dhcpFrom.trim() === "") !== (dhcpTo.trim() === "")) {
       found.push({
@@ -219,7 +175,7 @@ export function SubnetForm({
     const input = {
       cidr: clean,
       name: name.trim(),
-      vlan: number ?? null,
+      vlan_id: vlan ? Number(vlan) : null,
       dhcp_from: dhcpFrom.trim(),
       dhcp_to: dhcpTo.trim(),
       note,
@@ -239,150 +195,216 @@ export function SubnetForm({
   };
 
   return (
-    <FormDialog
-      title={subnet ? `Netz ${subnet.cidr} bearbeiten` : "Netz anlegen"}
-      dirty={dirty}
-      busy={busy}
-      error={failure}
-      onClose={onCancel}
-      onSubmit={(event) => {
-        event.preventDefault();
-        save(false);
-      }}
-      actions={
-        subnet ? (
-          <>
-            <button type="submit" className="button button-primary" disabled={busy}>
-              Änderungen speichern
-            </button>
-            {onDelete && (
-              <button
-                type="button"
-                className="button button-secondary button-danger"
-                disabled={busy}
-                onClick={onDelete}
-              >
-                Netz löschen
+    <>
+      {/* Das zweite Fenster steht daneben, nicht darin: sonst löst sein Speichern auch hier aus. */}
+      <FormDialog
+        title={subnet ? `Netz ${subnet.cidr} bearbeiten` : "Netz anlegen"}
+        sub={start?.sub}
+        dirty={dirty && !creating}
+        busy={busy}
+        error={failure}
+        onClose={onCancel}
+        onSubmit={(event) => {
+          event.preventDefault();
+          save(false);
+        }}
+        actions={
+          subnet ? (
+            <>
+              <button type="submit" className="button button-primary" disabled={busy}>
+                Änderungen speichern
               </button>
+              {onDelete && (
+                <button
+                  type="button"
+                  className="button button-secondary button-danger"
+                  disabled={busy}
+                  onClick={onDelete}
+                >
+                  Netz löschen
+                </button>
+              )}
+            </>
+          ) : start ? (
+            <button type="submit" className="button button-primary" disabled={busy}>
+              Netz anlegen
+            </button>
+          ) : (
+            <CreateActions
+              label="Netz anlegen"
+              nextLabel="Anlegen und nächstes eintragen"
+              busy={busy}
+              onNext={() => save(true)}
+            />
+          )
+        }
+      >
+        <CreatedNote text={notice} />
+        <RequiredNote />
+        <ErrorSummary problems={problems} />
+        {start && (
+          <Field
+            label="Größe"
+            hint="Vorgeschlagen wird der erste freie Platz in dieser Größe."
+            wide
+          >
+            {(control) => (
+              <select
+                {...control}
+                value={start.sizes.includes(cidr) ? cidr : ""}
+                onChange={(event) => setCidr(event.target.value)}
+              >
+                {!start.sizes.includes(cidr) && <option value="">von Hand eingetragen</option>}
+                {start.sizes.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {sizeLabel(entry)}
+                  </option>
+                ))}
+              </select>
             )}
-          </>
-        ) : (
-          <CreateActions
-            label="Netz anlegen"
-            nextLabel="Anlegen und nächstes eintragen"
-            busy={busy}
-            onNext={() => save(true)}
-          />
-        )
-      }
-    >
-      <CreatedNote text={notice} />
-      <RequiredNote />
-      <ErrorSummary problems={problems} />
-      <div className="form-grid">
-        {" "}
-        <Field
-          label="Netz"
-          id="netz-cidr"
-          required
-          hint="Adresse und Präfix, z. B. 10.0.0.0/24."
-          error={problemFor(problems, "netz-cidr")}
-        >
-          {(control) => (
-            <input
-              {...control}
-              className={`${control.className} mono`}
-              type="text"
-              value={cidr}
-              maxLength={50}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setCidr(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field
-          label="Name"
-          id="netz-name"
-          required
-          hint="Wofür das Netz da ist, z. B. „Clients Etage 1“."
-          error={problemFor(problems, "netz-name")}
-        >
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              value={name}
-              maxLength={120}
-              autoComplete="off"
-              onChange={(event) => setName(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="VLAN (freiwillig)" id="netz-vlan" error={problemFor(problems, "netz-vlan")}>
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              inputMode="numeric"
-              value={vlan}
-              maxLength={4}
-              autoComplete="off"
-              onChange={(event) => setVlan(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field
-          label="DHCP-Bereich von (freiwillig)"
-          id="netz-dhcp-von"
-          info={<InfoTip term="netz.dhcp" />}
-          error={problemFor(problems, "netz-dhcp-von")}
-        >
-          {(control) => (
-            <input
-              {...control}
-              className={`${control.className} mono`}
-              type="text"
-              value={dhcpFrom}
-              maxLength={45}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setDhcpFrom(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field
-          label="bis (freiwillig)"
-          id="netz-dhcp-bis"
-          error={problemFor(problems, "netz-dhcp-bis")}
-        >
-          {(control) => (
-            <input
-              {...control}
-              className={`${control.className} mono`}
-              type="text"
-              value={dhcpTo}
-              maxLength={45}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setDhcpTo(event.target.value)}
-            />
-          )}
-        </Field>
-      </div>{" "}
-      <PlaceFields place={place} options={options} problems={problems} onChange={setPlace} />
-      <Field label="Notiz (freiwillig)" wide>
-        {(control) => (
-          <textarea
-            {...control}
-            rows={3}
-            value={note}
-            maxLength={2000}
-            onChange={(event) => setNote(event.target.value)}
-          />
+          </Field>
         )}
-      </Field>
-    </FormDialog>
+        <div className="form-grid">
+          <Field
+            label="Netz"
+            id="netz-cidr"
+            required
+            hint="Adresse und Präfix, z. B. 10.0.0.0/24."
+            error={problemFor(problems, "netz-cidr")}
+          >
+            {(control) => (
+              <input
+                {...control}
+                className={`${control.className} mono`}
+                type="text"
+                value={cidr}
+                maxLength={50}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => setCidr(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label="Name"
+            id="netz-name"
+            required
+            hint="Wofür das Netz da ist, z. B. „Clients Etage 1“."
+            error={problemFor(problems, "netz-name")}
+          >
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={name}
+                maxLength={120}
+                autoComplete="off"
+                onChange={(event) => setName(event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="form-grid">
+          <Field
+            label="DHCP-Bereich von (freiwillig)"
+            id="netz-dhcp-von"
+            info={<InfoTip term="netz.dhcp" />}
+            error={problemFor(problems, "netz-dhcp-von")}
+          >
+            {(control) => (
+              <input
+                {...control}
+                className={`${control.className} mono`}
+                type="text"
+                value={dhcpFrom}
+                maxLength={45}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => setDhcpFrom(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label="bis (freiwillig)"
+            id="netz-dhcp-bis"
+            error={problemFor(problems, "netz-dhcp-bis")}
+          >
+            {(control) => (
+              <input
+                {...control}
+                className={`${control.className} mono`}
+                type="text"
+                value={dhcpTo}
+                maxLength={45}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => setDhcpTo(event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+        <PlaceFields place={place} options={options} problems={problems} onChange={setPlace} />
+        <ListChoice
+          id="netz-vlan"
+          label="VLAN (freiwillig)"
+          hint={
+            place.site
+              ? "Zur Wahl stehen die VLANs dieses Standorts und die, die überall gelten."
+              : "Mit einem Standort stehen nur seine VLANs zur Wahl und die, die überall gelten."
+          }
+          error={
+            problemFor(problems, "netz-vlan") ??
+            (vlanGone ? "Das bisherige VLAN gehört zu einem anderen Standort." : null)
+          }
+          none="kein VLAN"
+          unit="VLANs"
+          placeholder="Nummer oder Name …"
+          options={fitting.map((entry) => ({
+            id: entry.id,
+            label: vlanText(entry),
+            detail: entry.site_id === null ? "überall" : siteName(entry.site_id),
+          }))}
+          value={vlan}
+          onChange={setVlan}
+        />
+        <div className="field-wide">
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={busy}
+            onClick={() => setCreating(true)}
+          >
+            Neues VLAN anlegen
+          </button>
+        </div>
+        <Field label="Notiz (freiwillig)" wide>
+          {(control) => (
+            <textarea
+              {...control}
+              rows={3}
+              value={note}
+              maxLength={2000}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          )}
+        </Field>
+      </FormDialog>
+      {creating && (
+        <VlanForm
+          vlan={null}
+          options={options}
+          start={{ ...place, name: name.trim() }}
+          guard={dirty}
+          sub="Es wird sofort angelegt und gleich für das Netz gewählt."
+          onCancel={() => setCreating(false)}
+          onSaved={(entry) => {
+            setAdded((current) => [...current, entry]);
+            setVlan(String(entry.id));
+            setCreating(false);
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -816,6 +838,12 @@ export function ListImport({
                     ? `${preview.problems} von ${preview.rows.length} Zeilen stimmen noch nicht. Übernommen wird erst, wenn alle passen.`
                     : `${noun(preview.rows.length)}, alle Zeilen passen.`}
         </p>
+        {preview && (preview.new_vlans?.length ?? 0) > 0 && (
+          <p className="small">
+            {newVlansText(preview.new_vlans ?? [])} gibt es hier noch nicht und{" "}
+            {preview.new_vlans?.length === 1 ? "wird" : "werden"} mit angelegt.
+          </p>
+        )}
         {rows.length > 0 && (
           <ul className="net-list-check" aria-label="Zeilen der Liste">
             {rows.slice(0, ROWS_SHOWN).map((row) => (
@@ -931,7 +959,7 @@ export function FirewallImport({
   return (
     <FormDialog
       title="Netze aus der Firewall übernehmen"
-      sub="Aus dem letzten FortiGate-Abruf. Die Adresse der Firewall wird als Gateway eingetragen."
+      sub="Aus dem letzten FortiGate-Abruf. Die Adresse der Firewall wird als Gateway eingetragen, fehlende VLANs werden mit angelegt."
       wide
       dirty={chosen.length > 0}
       busy={busy}

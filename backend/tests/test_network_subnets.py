@@ -46,9 +46,11 @@ from werkbank.modules.network.models import (
     NetIpAddress,
     NetIpBlock,
     NetIpHistory,
+    NetParent,
     NetRecord,
     NetSubnet,
     NetSubnetHistory,
+    NetVlan,
     NetZone,
 )
 from werkbank.modules.network.subnets import (
@@ -185,6 +187,8 @@ def _clean(db: Session) -> None:
         NetIpHistory,
         NetHost,
         NetSubnet,
+        NetParent,
+        NetVlan,
         NetArea,
         NetIpAddress,
         NetIpBlock,
@@ -235,6 +239,11 @@ def send(client: TestClient, method: str, path: str, body: Any = None, code: int
 
 def net(client: TestClient, cidr: str, name: str = "Netz A", **more: Any) -> int:
     return int(send(client, "post", "/netze", {"cidr": cidr, "name": name, **more})["id"])
+
+
+def vlan(client: TestClient, number: int, name: str = "", **more: Any) -> int:
+    body = {"number": number, "name": name or f"VLAN {number}", **more}
+    return int(send(client, "post", "/vlans", body)["id"])
 
 
 def user_id(db: Session, oid: str) -> str:
@@ -316,7 +325,10 @@ def test_reader_changes_nothing(db: Session, client: TestClient) -> None:
 @pytest.mark.db
 def test_subnet_rules(db: Session, client: TestClient) -> None:
     login_as(client, EDITOR, oid="ipam-pflege")
-    subnet = net(client, "10.0.0.0/24", vlan=20, dhcp_from="10.0.0.100", dhcp_to="10.0.0.199")
+    twenty, thirty = vlan(client, 20), vlan(client, 30)
+    subnet = net(
+        client, "10.0.0.0/24", vlan_id=twenty, dhcp_from="10.0.0.100", dhcp_to="10.0.0.199"
+    )
     send(client, "post", "/ip-blocks", {"cidr": "203.0.113.8/29"})
     for cidr, code in (
         ("10.0.0.0/24", 409),
@@ -335,8 +347,8 @@ def test_subnet_rules(db: Session, client: TestClient) -> None:
     base = {"cidr": "10.0.1.0/24", "name": "x"}
     for more in (
         {"name": "  \u0000 "},
-        {"vlan": 0},
-        {"vlan": 4095},
+        {"vlan_id": 0},
+        {"vlan_id": 2_000_000_000},
         {"dhcp_from": "10.0.1.5"},
         {"dhcp_from": "10.0.1.9", "dhcp_to": "10.0.1.5"},
         {"dhcp_from": "10.0.1.0", "dhcp_to": "10.0.1.5"},
@@ -348,6 +360,9 @@ def test_subnet_rules(db: Session, client: TestClient) -> None:
         {"area_id": 99_999_999_999},
     ):
         send(client, "post", "/netze", {**base, **more}, 422)
+    # Eine vor dem Update geöffnete Seite schickt noch die Nummer; den Grund zeigt sie an
+    old = send(client, "post", "/netze", {**base, "vlan": 20}, 409)
+    assert old["detail"] == "Die Werkbank wurde aktualisiert. Bitte lade die Seite neu."
 
     add = f"/netze/{subnet}/adressen"
     host = send(client, "post", add, {"address": "10.0.0.1", "name": "fw", "kind": "gateway"})["id"]
@@ -381,15 +396,15 @@ def test_subnet_rules(db: Session, client: TestClient) -> None:
     same = {
         "cidr": "10.0.0.0/24",
         "name": "Netz A",
-        "vlan": 20,
+        "vlan_id": twenty,
         "dhcp_from": "10.0.0.100",
         "dhcp_to": "10.0.0.199",
     }
     send(client, "put", f"/netze/{subnet}", same)
-    send(client, "put", f"/netze/{subnet}", {**same, "vlan": 30})
+    send(client, "put", f"/netze/{subnet}", {**same, "vlan_id": thirty})
     history = send(client, "get", f"/netze/{subnet}/verlauf")
     assert [row["action"] for row in history] == ["geaendert", "angelegt"]
-    assert history[0]["changes"] == [{"feld": "VLAN", "vorher": "20", "nachher": "30"}]
+    assert history[0]["changes"] == [{"feld": "VLAN", "vorher": "VLAN 20", "nachher": "VLAN 30"}]
     # Löschen nimmt Adressen und ihren Verlauf mit, der öffentliche Block bleibt
     send(client, "post", "/ips", {"address": "203.0.113.10", "purpose": "nat"})
     assert send(client, "delete", f"/netze/{subnet}") == {"adressen": 2}
@@ -676,7 +691,7 @@ def test_inventory_links(db: Session, client: TestClient) -> None:
 
     # Der Standort lässt sich nicht unter dem Netz weg löschen
     db.rollback()
-    login_as(client, ["Bestand.Reader", "Bestand.Editor"], oid="ipam-bestandspflege")
+    login_as(client, ["Standorte.Reader", "Standorte.Admin"], oid="ipam-standortpflege")
     gone = client.delete(f"/api/inventory/sites/{site.id}", headers=HEADERS)
     assert gone.status_code == 409, gone.text
 
@@ -687,9 +702,11 @@ def test_lists_are_all_or_nothing(db: Session, client: TestClient) -> None:
     bad = {"text": "10.0.0.0/24;A;20\n10.0.0.0/25;B"}
     preview = send(client, "post", "/netze/liste/preview", bad)
     assert preview["problems"] == 1 and preview["rows"][0]["vlan"] == 20
+    assert preview["new_vlans"] == [20]
     assert "Zeile 2" in send(client, "post", "/netze/liste/apply", bad, 409)["detail"]
     db.expire_all()
     assert db.scalars(select(NetSubnet.id)).all() == []
+    assert db.scalars(select(NetVlan.id)).all() == []
     good = {"text": "Netz;Name;VLAN;Notiz\n10.0.0.0/24;A;20;=1+1\n10.0.1.0/24;B"}
     assert send(client, "post", "/netze/liste/apply", good) == {"count": 2}
     ids = {row["cidr"]: row["id"] for row in send(client, "get", "/netze")["subnets"]}
@@ -763,6 +780,10 @@ def test_firewall_takeover(db: Session, client: TestClient, tmp_path: Path) -> N
     db.expire_all()
     host = db.scalars(select(NetHost)).one()
     assert (host.address, host.kind) == ("10.0.20.1", "gateway")
+    # Das VLAN dazu ist mit entstanden
+    made = db.scalars(select(NetVlan)).one()
+    assert (made.number, made.name) == (20, "Clients")
+    assert db.scalars(select(NetSubnet.vlan_id).where(NetSubnet.version == 4)).all().count(made.id)
     again = {row["cidr"]: row for row in send(client, "get", "/netze/firewall")}
     assert again["10.0.20.0/24"]["problem"] == "Ist schon eingetragen."
 

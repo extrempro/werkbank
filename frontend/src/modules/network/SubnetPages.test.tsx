@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NetAreasPage } from "./NetAreasPage";
-import { dnsName, vlanOf } from "./SubnetForms";
+import { dnsName } from "./SubnetForms";
 import { SubnetPage } from "./SubnetPage";
 import { SubnetsPage } from "./SubnetsPage";
 import {
@@ -13,16 +13,18 @@ import {
   type SubnetDetail,
   type SubnetsData,
 } from "./subnetsApi";
+import { vlanOf } from "./vlansApi";
 
 const areaA = { id: 1, name: "Haustechnik" };
 const site = { id: 7, name: "Standort A" };
 
 const clients: Subnet = {
   id: 11,
+  within: [],
   cidr: "10.0.0.0/29",
   version: 4,
   name: "Clients",
-  vlan: 20,
+  vlan_ref: { id: 41, number: 20, name: "Clients" },
   dhcp_from: "10.0.0.5",
   dhcp_to: "10.0.0.6",
   note: "",
@@ -50,7 +52,7 @@ const printers: Subnet = {
   id: 12,
   cidr: "10.0.1.0/24",
   name: "Drucker",
-  vlan: 30,
+  vlan_ref: { id: 42, number: 30, name: "VLAN 30" },
   area: null,
   site: null,
   responsible: null,
@@ -61,6 +63,7 @@ const printers: Subnet = {
 
 const list: SubnetsData = {
   subnets: [printers, clients],
+  parents: [],
   public: [
     {
       id: 5,
@@ -78,6 +81,11 @@ const list: SubnetsData = {
     { id: 4, name: "Abteilung B" },
   ],
   sites: [site],
+  vlans: [
+    { id: 41, number: 20, name: "Clients", site_id: 7 },
+    { id: 42, number: 30, name: "VLAN 30", site_id: null },
+    { id: 43, number: 20, name: "Clients B", site_id: 8 },
+  ],
   without_area: false,
   can_create: true,
   can_manage: false,
@@ -281,6 +289,77 @@ describe("IP-Adressen", () => {
     expect(summary?.textContent).toContain("Gib dem Netz einen Namen");
     expect(summary?.textContent).toContain("Wähl einen deiner Bereiche");
     expect(calls.some((call) => call.method === "POST")).toBe(false);
+  });
+
+  it("bietet am Netz nur VLANs an, die zum Standort passen, und legt ein neues an", async () => {
+    window.history.replaceState(null, "", "/?auswahl=neu");
+    const calls = serve({
+      "GET /api/netz/netze": { ...list, sites: [site, { id: 8, name: "Standort B" }] },
+      "POST /api/netz/vlans": { id: 44 },
+      "POST /api/netz/netze": { id: 13 },
+    });
+    render(<SubnetsPage />);
+    const dialog = await screen.findByRole("dialog", { name: "Netz anlegen" });
+    const type = (label: RegExp, value: string, inside = dialog) =>
+      fireEvent.change(within(inside).getByRole("textbox", { name: label }), { target: { value } });
+    type(/^Netz/, "10.0.5.0/24");
+    type(/^Name/, "Telefone");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /20 Clients B/ }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Standort A" }));
+    // Das gewählte VLAN gehört zu Standort B: Es steht nicht mehr zur Wahl
+    expect(within(dialog).queryByRole("radio", { name: /20 Clients B/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Netz anlegen" }));
+    expect(
+      (await within(dialog).findAllByText(/gehört zu einem anderen Standort/)).length,
+    ).toBeGreaterThan(0);
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Neues VLAN anlegen" }));
+    const second = await screen.findByRole("dialog", { name: "VLAN anlegen" });
+    // Auch mit leerer Maske für das VLAN: Die Eingaben zum Netz gehen nicht unbemerkt verloren
+    const leave = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(true);
+    type(/^Nummer/, "50", second);
+    fireEvent.click(within(second).getByRole("button", { name: "VLAN anlegen" }));
+    expect(
+      (await within(dialog).findByRole<HTMLInputElement>("radio", { name: /50 Telefone/ })).checked,
+    ).toBe(true);
+    // Anlegen des VLANs speichert das Netz nicht mit
+    expect(calls.filter((call) => call.method === "POST")).toEqual([
+      {
+        method: "POST",
+        path: "/api/netz/vlans",
+        body: {
+          number: 50,
+          name: "Telefone",
+          note: "",
+          area_id: 1,
+          site_id: 7,
+          department_id: null,
+        },
+      },
+    ]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Netz anlegen" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/bestand/netz/netze/13"));
+    expect(calls.at(-1)?.body).toMatchObject({ vlan_id: 44, site_id: 7 });
+  });
+
+  it("nennt VLANs, die mit einer Liste entstehen", async () => {
+    window.history.replaceState(null, "", "/?auswahl=liste");
+    const row = { line: 1, value: "10.0.2.0/24", name: "Labor", vlan: 40, note: "", problem: null };
+    serve({
+      "GET /api/netz/netze": list,
+      "POST /api/netz/netze/liste/preview": { rows: [row], problems: 0, new_vlans: [40] },
+    });
+    render(<SubnetsPage />);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /^Liste/ }), {
+      target: { value: "10.0.2.0/24;Labor;40" },
+    });
+    expect(
+      await within(dialog).findByText("Das VLAN 40 gibt es hier noch nicht und wird mit angelegt."),
+    ).toBeTruthy();
   });
 
   it("übernimmt eine Liste erst, wenn alle Zeilen passen", async () => {
@@ -510,6 +589,8 @@ describe("Bereiche", () => {
         name: "Haustechnik",
         note: "",
         subnets: 1,
+        parents: 2,
+        vlans: 4,
         racks: 1,
         devices: 12,
         access_points: 0,
@@ -527,6 +608,8 @@ describe("Bereiche", () => {
       },
     ],
     unassigned: 2,
+    unassigned_parents: 0,
+    unassigned_vlans: 0,
     unassigned_racks: 3,
     unassigned_devices: 1,
     people: [{ id: "u1", oid: "test:tom", name: "Tom Muster" }],
@@ -542,7 +625,7 @@ describe("Bereiche", () => {
     expect(within(hint).getByRole("link", { name: "3 Racks" }).getAttribute("href")).toBe(
       "/bestand/racks?ansicht=ohne-bereich",
     );
-    expect(screen.getByText("1 Rack, 12 Geräte")).toBeTruthy();
+    expect(screen.getByText("2 übergeordnete Netze, 1 Rack, 12 Geräte")).toBeTruthy();
     expect(screen.getByText("ohne Recht „Netz“ oder „Racks & Kabel“, wirkt nicht")).toBeTruthy();
   });
 

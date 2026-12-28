@@ -515,8 +515,18 @@ export const HELP = {
   },
   "netz.bereich": {
     term: "Pflegebereich",
-    text: "Der Bereich legt fest, wer Netze, Racks und Geräte pflegen darf, und ist Pflicht, sobald es einen gibt. Lesen dürfen sie alle mit dem Recht „Netz“ oder „Racks & Kabel“.",
+    text: "Der Bereich legt fest, wer Netze, VLANs, Racks und Geräte pflegen darf, und ist Pflicht, sobald es einen gibt. Lesen dürfen sie alle mit dem Recht „Netz“ oder „Racks & Kabel“.",
     topic: ["it-bestand", "netz-bereiche"],
+  },
+  "netz.uebergeordnet": {
+    term: "Übergeordnetes Netz",
+    text: "Es fasst mehrere Netze zusammen und zeigt, was dazwischen frei ist. Adressen trägst du nur in den Netzen darin ein.",
+    topic: ["it-bestand", "netze-gliedern"],
+  },
+  "netz.vlan": {
+    term: "VLAN",
+    text: "Ein VLAN trennt mehrere Netze auf denselben Kabeln und Switches, erkannt an einer Nummer von 1 bis 4094. „Überall“ heißt: Es ist an allen Standorten dasselbe.",
+    topic: ["it-bestand", "vlans"],
   },
   "racks.he": {
     term: "Höheneinheit (HE)",
@@ -545,7 +555,7 @@ export const HELP = {
   },
   "racks.raumart": {
     term: "Art des Raums",
-    text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen. Solange dort eins steht, bleibt der Raum so gekennzeichnet.",
+    text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen, und solange eins dort steht, bleibt es dabei. Name und Nutzung solcher Räume sehen alle, die „Standorte“ lesen dürfen.",
     topic: ["it-bestand", "racks"],
   },
   "racks.weg": {
@@ -591,6 +601,11 @@ export const HELP = {
   "racks.ap-neu": {
     term: "Noch nicht eingezeichnet",
     text: "Access Points, die eine FortiGate meldet und die noch keinen Platz haben. Die Werkbank liest nur, in der FortiGate ändert sich nichts.",
+    topic: ["it-bestand", "access-points"],
+  },
+  "racks.ap-switch": {
+    term: "Switch-Anschluss",
+    text: "Kommt aus den eingetragenen Kabeln und Strecken, nicht aus der FortiGate. „kein Switch“ heißt: Ab dem Patchfeld fehlt noch ein Kabel.",
     topic: ["it-bestand", "access-points"],
   },
   "racks.stack": {
@@ -1510,7 +1525,11 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/netz/dns": [["it-bestand", "dns-zonen"]],
   "/bestand/netz/abgleich": [["it-bestand", "dns-abgleich"]],
   "/bestand/netz/ips": [["it-bestand", "oeffentliche-ips"]],
-  "/bestand/netz/netze": [["it-bestand", "ip-adressen"]],
+  "/bestand/netz/netze": [
+    ["it-bestand", "ip-adressen"],
+    ["it-bestand", "netze-gliedern"],
+  ],
+  "/bestand/netz/vlans": [["it-bestand", "vlans"]],
   "/bestand/netz/bereiche": [["it-bestand", "netz-bereiche"]],
   "/bestand/racks": [["it-bestand", "racks"]],
   "/bestand/racks/geraete": [
@@ -1518,6 +1537,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
     ["it-bestand", "rack-kabel"],
   ],
   "/bestand/racks/strecken": [["it-bestand", "rack-kabel"]],
+  "/bestand/racks/access-points": [["it-bestand", "access-points"]],
   "/bestand/racks/modelle": [["it-bestand", "rack-modelle"]],
   "/bestand/import-export": [["it-bestand", "import-export"]],
   "/verwaltung/zabbix": [

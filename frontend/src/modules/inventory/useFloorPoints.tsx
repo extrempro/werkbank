@@ -21,7 +21,7 @@ import { locationPath, type Floor, type FloorHit } from "./api";
 
 type Open =
   | { kind: "neu"; position: Position | null; device: NewDevice | null }
-  | { kind: "bearbeiten"; detail: AccessPointDetail }
+  | { kind: "bearbeiten"; detail: AccessPointDetail; toPort: boolean }
   | { kind: "tauschen"; place: AccessPoint };
 
 const CENTER: Position = { x: 50, y: 50 };
@@ -54,12 +54,15 @@ export function accessPointHits(places: AccessPoint[], query: string): FloorHit[
  */
 export function useFloorPoints({
   floor,
+  allowed,
   shown,
   stock,
   wires,
   onMessage,
 }: {
   floor: Floor | null;
+  /** Mit „Standorte“ allein sind Access Points nicht zu sehen */
+  allowed: boolean;
   /** „Access Points zeigen“ */
   shown: boolean;
   stock: boolean;
@@ -79,6 +82,9 @@ export function useFloorPoints({
   const wanted = Number(useSearchParam("ap")) || null;
 
   useEffect(() => {
+    if (!allowed) {
+      return;
+    }
     let active = true;
     fetchAccessPoints().then(
       (found) => {
@@ -92,7 +98,7 @@ export function useFloorPoints({
     return () => {
       active = false;
     };
-  }, [round]);
+  }, [allowed, round]);
 
   const points = data && floor ? data.places.filter((entry) => entry.floor_id === floor.id) : [];
   const selected = points.find((entry) => entry.id === wanted) ?? null;
@@ -236,7 +242,7 @@ export function useFloorPoints({
         wires={wires}
         hasPlan={hasPlan}
         onBack={() => void back()}
-        onEdit={(detail) => setOpen({ kind: "bearbeiten", detail })}
+        onEdit={(detail, toPort = false) => setOpen({ kind: "bearbeiten", detail, toPort })}
         onMove={() => {
           onMessage(null);
           setSetting(null);
@@ -272,6 +278,7 @@ export function useFloorPoints({
           data={data}
           stock={stock}
           place={open.kind === "bearbeiten" ? open.detail : null}
+          toPort={open.kind === "bearbeiten" && open.toPort}
           position={open.kind === "neu" ? open.position : null}
           device={open.kind === "neu" ? open.device : null}
           onCancel={() => setOpen(null)}

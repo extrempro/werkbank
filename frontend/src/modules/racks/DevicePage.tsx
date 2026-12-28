@@ -36,6 +36,7 @@ import { placeText } from "./DevicesPage";
 import { Responsible } from "../network/Responsible";
 import { SIDE_NAMES } from "./ModelPhotos";
 import { Hints, roomLabel, roomPlace } from "./parts";
+import { RoleTag } from "./RoleTag";
 import { WayPanel } from "./WayPanel";
 import { heText } from "./layout";
 import { poeSummary, poeText } from "./poe";
@@ -415,7 +416,7 @@ export function DevicePage({ id }: { id: number }) {
             {place ? `${roomLabel(place.room)}, ${roomPlace(place.room)}` : "–"}
           </Fact>
           <Fact label="Rolle" info={<InfoTip term="racks.rolle" />}>
-            {device.role?.name ?? "–"}
+            {device.role ? <RoleTag role={device.role} /> : "–"}
           </Fact>
           <Fact label="Größe" info={<InfoTip term="racks.he" />}>
             {place?.edge

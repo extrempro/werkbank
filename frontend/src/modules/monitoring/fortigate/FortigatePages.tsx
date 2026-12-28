@@ -12,10 +12,13 @@ import {
   MONITORING_FORTIGATE_OBJECTS_PATH,
   MONITORING_FORTIGATE_POLICIES_PATH,
   MONITORING_FORTIGATE_UNUSED_PATH,
+  RACK_ACCESS_POINTS_PATH,
+  RACK_ROLES,
 } from "../../../navigation";
 import { useSearchParam } from "../../../router";
 import { replaceParams } from "./params";
 import { useDebounced } from "../../inventory/paged";
+import { fetchAccessPointList, stateOf, type ListedPoint } from "../../racks/accessPoints";
 import { closeDetail, DetailPane, detailLayout } from "../../../components/DetailPane";
 import {
   FG_EDITOR,
@@ -190,12 +193,32 @@ export function SyncBar({ devices }: { devices: FgSyncDevice[] }) {
 
 // --- Übersicht ----------------------------------------------------------------------------
 
+/** Zahl der Access Points einer FortiGate; führt in die Liste, dort nach ihr gesucht */
+function DevicePoints({ name, count }: { name: string; count: number }) {
+  return count === 0 ? (
+    "0"
+  ) : (
+    <Link to={`${RACK_ACCESS_POINTS_PATH}?q=${encodeURIComponent(name)}`}>
+      {count} <span className="visually-hidden">Access Points an {name}</span> ansehen
+    </Link>
+  );
+}
+
 export function FortigateOverviewPage({ roles }: { roles: readonly string[] }) {
   const { data, error } = useLoaded<FgOverview>(
     fetchFgOverview,
     "Die Übersicht konnte nicht geladen werden.",
     [],
   );
+  // Die Liste gehört zu „Racks & Kabel“; ohne das Recht bleibt die Übersicht, wie sie war
+  const racks = RACK_ROLES.some((role) => roles.includes(role));
+  const listed = useLoaded<ListedPoint[] | null>(
+    () => (racks ? fetchAccessPointList() : Promise.resolve(null)),
+    "",
+    [racks],
+  ).data;
+  const points = listed?.filter((point) => point.device?.firewall) ?? [];
+  const away = points.filter((point) => ["offline", "fehlt"].includes(stateOf(point))).length;
   return (
     <div className="page page-wide">
       <FgHead
@@ -249,6 +272,25 @@ export function FortigateOverviewPage({ roles }: { roles: readonly string[] }) {
                 {data.findings.excepted > 0 && ` · ${data.findings.excepted} Ausnahmen`}
               </dd>
             </div>
+            {points.length > 0 && (
+              <div className="kpi">
+                <dt>Access Points</dt>
+                <dd className="kpi-number">{points.length}</dd>
+                <dd className="small">
+                  <span>
+                    <Link to={RACK_ACCESS_POINTS_PATH}>Liste öffnen</Link>
+                    {away > 0 && (
+                      <>
+                        {" · "}
+                        <Link to={`${RACK_ACCESS_POINTS_PATH}?ansicht=offline`}>
+                          {away} offline oder fehlt
+                        </Link>
+                      </>
+                    )}
+                  </span>
+                </dd>
+              </div>
+            )}
           </dl>
           <SyncBar devices={data.sync} />
           <section className="panel" aria-labelledby="fg-geraete">
@@ -264,6 +306,7 @@ export function FortigateOverviewPage({ roles }: { roles: readonly string[] }) {
                     <th scope="col">HA</th>
                     <th scope="col">FortiOS</th>
                     <th scope="col">Policies</th>
+                    {points.length > 0 && <th scope="col">Access Points</th>}
                     <th scope="col">Letzter Abruf</th>
                   </tr>
                 </thead>
@@ -278,6 +321,17 @@ export function FortigateOverviewPage({ roles }: { roles: readonly string[] }) {
                       <td data-label="HA">{device.ha}</td>
                       <td data-label="FortiOS">{device.version || "–"}</td>
                       <td data-label="Policies">{device.policies}</td>
+                      {points.length > 0 && (
+                        <td data-label="Access Points">
+                          <DevicePoints
+                            name={device.name}
+                            count={
+                              points.filter((point) => point.device?.firewall === device.name)
+                                .length
+                            }
+                          />
+                        </td>
+                      )}
                       <td data-label="Letzter Abruf">
                         {device.last_ok === null ? (
                           "noch keiner"

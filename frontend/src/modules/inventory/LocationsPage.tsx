@@ -2,14 +2,15 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Segmented, Field } from "../../components/Field";
 import { errorText } from "../../api";
 import { BulkSummary } from "../../components/Bulk";
+import { BackLink } from "../../components/BackLink";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { FileDrop } from "../../components/FileDrop";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
-import { INVENTORY_ROLES, RACK_ROLES } from "../../navigation";
-import { navigate } from "../../router";
+import { INVENTORY_ROLES, RACK_ACCESS_POINTS_PATH, RACK_ROLES } from "../../navigation";
+import { navigate, useSearchParam } from "../../router";
 import {
   fetchOpenFloor,
   fetchOpenLocations,
@@ -40,7 +41,7 @@ import {
   firstFloorId,
   lastLocationPath,
   rememberLocation,
-  INVENTORY_EDITOR_ROLE,
+  LOCATIONS_ADMIN_ROLE,
   levelPath,
   locationPath,
   PLAN_ROTATIONS,
@@ -94,8 +95,8 @@ const rooms = (count: number, show: RoomShow) =>
     : plural(count, "Raum", "Räume");
 
 /** Art und Nutzung in einer Zeile; ohne Art „Büro & übrige“, wenn sonst nichts bekannt ist. */
-const roomLine = (room: Room, stock: boolean) =>
-  [roomKindText(room.kind) || (stock ? "" : "Büro & übrige"), room.description]
+const roomLine = (room: Room, full: boolean) =>
+  [roomKindText(room.kind) || (full ? "" : "Büro & übrige"), room.description]
     .filter(Boolean)
     .join(" · ");
 
@@ -930,11 +931,14 @@ function RoomPanel({
         Alle Räume
       </button>
       <h3 id="raum-titel">Raum {room.name}</h3>
-      {roomLine(room, stock) && <p className="room-description">{roomLine(room, stock)}</p>}
+      {roomLine(room, stock || canEdit) && (
+        <p className="room-description">{roomLine(room, stock || canEdit)}</p>
+      )}
       {room.kind && showRacks && <RoomRacks room={room} racks={racks} />}
-      {!stock && !room.kind && (
+      {!stock && (canEdit || !room.kind) && (
         <p className="small">
-          Nutzung, Arbeitsplätze, Personen und Geräte sieht nur, wer „IT-Bestand“ lesen darf.
+          {canEdit ? "Arbeitsplätze" : "Nutzung, Arbeitsplätze"}, Personen und Geräte sieht nur, wer
+          „IT-Bestand“ lesen darf.
         </p>
       )}
       {stock && (
@@ -1098,10 +1102,13 @@ export function LocationsPage({
   node?: { level: LocationLevel; id: number } | null;
   roles: readonly string[];
 }) {
-  const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
-  // Andere Abteilungen lesen Standorte über „Racks & Kabel“, dann ohne alles aus dem Bestand
+  const canEdit = roles.includes(LOCATIONS_ADMIN_ROLE);
+  // Ohne „IT-Bestand“ fehlen Arbeitsplätze, Personen und Geräte
   const stock = INVENTORY_ROLES.some((role) => roles.includes(role));
+  // Namen und Nutzung aller Räume; sonst steht bei Büros nur die Nummer
+  const full = stock || canEdit;
   const showRacks = RACK_ROLES.some((role) => roles.includes(role));
+  const from = useSearchParam("von");
   const [tree, setTree] = useState<Locations | null>(null);
   const [racks, setRacks] = useState<Rack[] | null>(null);
   const [show, setShow] = useState<RoomShow>("alle");
@@ -1126,7 +1133,7 @@ export function LocationsPage({
 
   useEffect(() => {
     let active = true;
-    (stock ? fetchLocations() : fetchOpenLocations()).then(
+    (full ? fetchLocations() : fetchOpenLocations()).then(
       (result) => {
         if (!active) {
           return;
@@ -1151,7 +1158,7 @@ export function LocationsPage({
     return () => {
       active = false;
     };
-  }, [floorId, nodeKey, stock]);
+  }, [floorId, nodeKey, full]);
 
   useEffect(() => {
     if (!showRacks) {
@@ -1173,7 +1180,7 @@ export function LocationsPage({
       return;
     }
     let active = true;
-    (stock ? fetchFloor(floorId) : fetchOpenFloor(floorId)).then(
+    (full ? fetchFloor(floorId) : fetchOpenFloor(floorId)).then(
       (result) => active && setFloor(result),
       (error: unknown) =>
         active && setFailed(errorText(error, "Die Etage konnte nicht geladen werden.")),
@@ -1181,7 +1188,7 @@ export function LocationsPage({
     return () => {
       active = false;
     };
-  }, [floorId, stock]);
+  }, [floorId, full]);
 
   // Gewählten Standort merken, damit die Seite beim nächsten Mal dort öffnet
   useEffect(() => {
@@ -1198,6 +1205,7 @@ export function LocationsPage({
   const room = shownFloor?.rooms.find((entry) => entry.id === roomId) ?? null;
   const access = useFloorPoints({
     floor: shownFloor,
+    allowed: stock || showRacks,
     shown: pointsShown,
     stock,
     wires: showRacks,
@@ -1341,12 +1349,15 @@ export function LocationsPage({
 
   return (
     <div className="page page-wide">
+      {showRacks && from === "access-points" && (
+        <BackLink to={RACK_ACCESS_POINTS_PATH}>Access Points</BackLink>
+      )}
       <header className="page-head">
         <p className="module-label">IT-Bestand</p>
         <h1>Standorte</h1>
         <p className="page-sub">
           Städte, Standorte, Gebäudeabschnitte und Etagen mit Grundriss und Räumen.
-          {!stock && " Fehlt ein Raum oder stimmt etwas nicht, ändert es die IT."}
+          {!full && " Fehlt ein Raum oder stimmt etwas nicht, ändert es die IT."}
         </p>
       </header>
       {!tree && <p role="status">Wird geladen …</p>}
@@ -1675,7 +1686,7 @@ export function LocationsPage({
                     {access.tools}
                     <div className="plan-area">
                       <div className="plan-with-list">
-                        {shownFloor.plan || stock ? (
+                        {shownFloor.plan || full ? (
                           <div className="plan-main">
                             {(shownFloor.workplaces.length > 0 ||
                               shownFloor.rooms.length > 0 ||

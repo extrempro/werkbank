@@ -64,7 +64,7 @@ describe("areasFor", () => {
     expect(areasFor(["Werkbank.Admin"]).some((area) => area.id === "monitoring")).toBe(false);
   });
 
-  it("führt DNS-Zonen, DNS-Abgleich, IP-Adressen und öffentliche IPs unter IT-Bestand › Netz", () => {
+  it("führt DNS-Zonen, DNS-Abgleich, IP-Adressen, VLANs und öffentliche IPs unter IT-Bestand › Netz", () => {
     const area = areasFor(["Netz.Reader"]).find((entry) => entry.id === "bestand");
     expect(area?.home).toBe("/bestand/netz/dns");
     const netz = area?.groups.find((group) => group.title === "Netz");
@@ -72,6 +72,7 @@ describe("areasFor", () => {
       "/bestand/netz/dns",
       "/bestand/netz/abgleich",
       "/bestand/netz/netze",
+      "/bestand/netz/vlans",
       "/bestand/netz/ips",
     ]);
     expect(areasFor(["Monitoring.Reader"]).find((entry) => entry.id === "bestand")).toBeUndefined();
@@ -94,6 +95,7 @@ describe("areasFor", () => {
       "/bestand/racks",
       "/bestand/racks/geraete",
       "/bestand/racks/strecken",
+      "/bestand/racks/access-points",
       "/bestand/racks/modelle",
       "/bestand/import-export",
     ]);
@@ -115,7 +117,16 @@ describe("areasFor", () => {
     expect(groups(["Racks.Reader"])).toEqual([null]);
     expect(groups(["Bestand.Reader"])).toEqual([null]);
     expect(groups(["Bestand.Editor", "Racks.Admin"])).toEqual([null]);
+    expect(groups(["Standorte.Reader", "Software.Reader"])).toEqual([null]);
     expect(groups(["Netz.Admin", "Software.Reader"])).toEqual([]);
+  });
+
+  it("führt mit „Standorte“ allein direkt zu den Standorten", () => {
+    const area = areasFor(["Standorte.Reader"]).find((entry) => entry.id === "bestand");
+    expect(area?.home).toBe("/bestand/standorte");
+    expect(allNavItems(area?.groups ?? []).map((item) => item.path)).toEqual([
+      "/bestand/standorte",
+    ]);
   });
 
   const all = ["Werkbank.Admin", "Config.Reader", "Evergreen.Editor"];

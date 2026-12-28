@@ -4,11 +4,124 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.386.0] – 2026-12-28
+## [0.391.0] – 2026-12-28
 
 ### Hinzugefügt
 
 - **Lizenztexte mitgeliefert:** Der Build sammelt die Lizenztexte aller Pakete der Oberfläche, der Schriften und des übernommenen Codes in `lizenzen.txt` (`frontend/licenses/collect.ts`). Verlinkt unter Konto › Werkbank als „Lizenzen“. Fehlt einem Paket der Text, bricht der Build ab.
+
+## [0.390.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **IT-Bestand › Racks & Kabel › Access Points:** Liste aller Access Points über alle Standorte mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss (`AccessPointsPage.tsx`, `modules/racks/access_point_list.py`, `GET /api/racks/access-points/liste`). Suche, Filter, Sortieren und Gruppieren, Vorgabe nach Firewall, ohne Recht „FortiGate“ nach Standort. Der Switch-Anschluss folgt Kabeln und Strecken. Zeilen führen zum Grundriss und von dort zurück.
+- **Excel-Export** der Liste mit Eintrag im Audit-Log (`access_point.exportiert`); die Spalte „Firewall“ nur mit dem Recht „FortiGate“.
+- **IT-Monitoring › FortiGate › Übersicht:** Zahl der Access Points, gesamt und je Gerät, mit Verweis in die Liste (nur mit dem Recht „Racks & Kabel“).
+
+## [0.389.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Übergeordnete Netze** (IT-Bestand › Netz › IP-Adressen): fassen Netze zusammen und zeigen, was dazwischen frei ist (`net_parents`, `modules/network/parents.py`, `parent_api.py`, Migration 0194). Sie nehmen keine Adressen auf; was darin liegt, ergibt sich aus den Adressen. Eigene Seite mit Aufteilung und „Netz hier anlegen“, globale Suche, Audit.
+- **Import und Export:** eigene Liste „Übergeordnete Netze“; im Excel-Export der Netze eine Spalte „Liegt in“ und ein drittes Blatt.
+
+### Geändert
+
+- Die Liste der Netze ist nach übergeordneten Netzen gegliedert (Vorgabe, abschaltbar), mit Zuklappen.
+- **Aus NetBox** kommen übergeordnete Netze (Container) jetzt mit; bisher blieben sie weg.
+
+## [0.388.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Rolle in der Liste der Rack-Geräte:** eigene Spalte „Rolle“ als farbige Marke mit Namen, auch am Gerät und bei der Gruppierung. Jede Rolle hat eine von acht festen Farben (Migration 0193); neue Rollen bekommen die am wenigsten genutzte.
+- **Farbe wählen** in den Stammdaten und in der Verwaltung der Rollen. Bereiche ändern die Farbe ihrer selbst angelegten Rollen, umbenennen weiterhin nur, wer Rollen für alle pflegt.
+- **Stacks als Block** in der Liste der Rack-Geräte: Kopf mit Name, Umfang, Master und Racks, zuklappbar, mit „Ganzen Stack zeigen“ bei Suche und Filter. Der Schalter „Stacks zusammen zeigen“ stellt die einfache Liste wieder her.
+
+### Geändert
+
+- Die Farben der Rollen und der Ticket-Bereiche kommen aus einer gemeinsamen Palette (`core/palette.py`, `palette.ts`).
+- Rollen speichern ohne Änderung schreibt keinen Eintrag mehr ins Audit-Log.
+
+### Behoben
+
+- **Kabel im Raum:** Ziehen und Zoomen mit Maus oder Fingern wirkt sofort nach dem Anzeigen der Zeichnung, nicht erst kurz danach (`cableGestures.ts`). Auf langsamen Rechnern schlug deshalb ein Test fehl.
+
+## [0.387.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **IT-Bestand › Netz › VLANs:** VLANs als eigene Einträge mit Nummer, Name, Standort oder „überall“, Bereich, zuständiger Abteilung und Notiz (`net_vlans`, `modules/network/vlan_api.py`, Migration 0192). Eine Nummer gibt es je Standort einmal. Mit Suche, Filter, Mehrfachbearbeitung, Excel-Export, globaler Suche und Audit.
+- **VLANs aus der Firewall** übernehmen, auch solche ohne eigenes Netz.
+- **Import und Export:** eigene Liste „VLANs“. **Aus NetBox** kommen VLANs mit Name und Standort mit. Der NetBox-Token braucht dafür zusätzlich „view“ für VLANs und VLAN-Gruppen.
+
+### Geändert
+
+- **Am Netz** wählt man das VLAN aus der Liste statt eine Zahl einzutragen (`vlan_id` statt `vlan`). Vorhandene Nummern werden beim Update zu Einträgen; dasselbe VLAN lässt sich für mehrere Netze auf einmal setzen.
+- Beim Einfügen einer Liste, aus der Firewall und beim Import entstehen fehlende VLANs mit, vorher angekündigt.
+- FortiGate-Änderungen nennen das VLAN eines Interfaces.
+
+## [0.386.1] – 2026-12-28
+
+### Hinzugefügt
+
+- **Dokumentation, Codeblock:** Batch, Apache, HTTP, TypeScript, C#, VBScript/VBA und Java als Sprachen (aus dem vorhandenen `highlight.js`). Die Auswahl ist in Gruppen geordnet (`CODE_GROUPS`).
+
+### Behoben
+
+- **Dokumentation, Codeblock:** PHP fehlte in der Auswahl der Sprachen. Code wird auch ohne `<?php` eingefärbt, gemischt mit HTML über die Grammatik `php-template` (`grammarFor` in `doku/CodeBlock.tsx`). Blöcke, die schon als PHP eingefügt waren (z. B. aus VS Code), sind jetzt ebenfalls farbig.
+
+## [0.386.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Eigenes Recht „Standorte“:** „Lesen“ (`Standorte.Reader`) zeigt alle Etagen mit Grundriss wie bisher mit „Racks & Kabel“, „Verwalten“ (`Standorte.Admin`) erlaubt, Städte, Standorte, Abschnitte, Etagen, Grundrisse und Räume samt Art zu pflegen, immer an allen Standorten. Ohne „IT-Bestand“ antwortet der Server ohne Arbeitsplätze, Personen und Geräte, auch nach dem Speichern.
+
+### Geändert
+
+- **Standorte ändern** darf nur noch, wer „Standorte: Verwalten“ hat; „IT-Bestand: Bearbeiten“ allein liest. Beim Update (Migration 0191) bekommen genau die Profile und Personen mit „IT-Bestand: Bearbeiten“ diese Stufe dazu. Die übrigen Profile zeigen den neuen Bereich als Aufgabe.
+- Räume in der globalen Suche stehen immer unter „IT-Bestand“.
+
+### Behoben
+
+- Doppelte Namen von Städten, Standorten, Abschnitten und Etagen führten in seltenen Fällen (gleichzeitig angelegt, „ß“ im Namen) zu einem Serverfehler, ebenso zu große Nummern in Anfragen.
+
+## [0.385.1] – 2026-12-28
+
+### Behoben
+
+- **Aus NetBox holen:** „Nur, was noch nicht übernommen ist“ ließ schon übernommene Geräte samt der IP-Adressen weg, die ihnen hier noch fehlen. Diese kommen jetzt mit, auch wenn die Adresse schon ohne Gerät eingetragen ist (`exchange/netbox_fetch.py`).
+- Kommen keine IP-Adressen, nennt ein Hinweis den Grund: fehlendes Recht „Netz“, keine Adresse an einer Schnittstelle des Geräts in NetBox, oder es fehlt hier keine.
+
+## [0.385.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Access Points:** „Anschluss wählen“ beim Weg zum Switch öffnet die Angaben gleich beim Patchfeld. Gibt es kein passendes, steht dort, woran es liegt, statt dass das Feld fehlt.
+
+## [0.384.1] – 2026-12-28
+
+### Geändert
+
+- **Doku, gemeinsames Bearbeiten:** Verbindungen offener Seiten sind an die Sitzung gebunden (`collab.py`, `sessions_ended` in `core/sessions.py`); endet sie, erscheint sofort die Anmeldeseite (Code 4401). Bearbeiten zählt als Nutzung der Sitzung. Höchstens 10 Verbindungen je Person und Seite.
+- **Doku, Speichern:** Das Speichern wartet nicht mehr auf Browser mit langsamer oder hängender Verbindung; wer 10 Sekunden nichts abnimmt, wird getrennt und verbindet sich neu.
+
+## [0.384.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Aus NetBox holen, Netze und IP-Adressen:** einzelne oder alle Netze mit allen Adressen darin, auch ohne Gerät (`exchange/netbox_nets.py`). Der DNS-Name wird der Name der Adresse, ein Hinweis nennt Abweichungen von den DNS-Zonen; virtuelle Maschinen stehen in der Notiz. Höchstens 3000 neue Einträge auf einmal.
+- **Filter nach Tenant** in Suche und Übernahme, mehrere wählbar, auch „ohne Tenant“. Adressen ohne eigenen Tenant richten sich nach Gerät, sonst Netz.
+- Der NetBox-Token braucht dafür zusätzlich „view“ für Prefixes und Tenants.
+
+### Geändert
+
+- Beim Holen von Geräten kommen Netze mit, die für ihre IP-Adressen in der Werkbank fehlen.
+- „Aus NetBox holen“ steht auch Personen offen, die nur Netze pflegen; zur Wahl steht nur, was sie pflegen.
+
+### Behoben
+
+- **Import aus NetBox:** Neue IP-Adressen hingen daran, dass man auch die Änderungen an ihrem vorhandenen Netz übernahm. Eine Adresse, die einem Gerät seine bisherige Verwaltungsadresse nähme, ist nicht mehr vorausgewählt.
 
 ## [0.383.1] – 2026-12-28
 

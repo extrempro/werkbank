@@ -291,6 +291,9 @@ export function useClosedGroups(resetKey: string) {
       }
       setState({ key: resetKey, closed: next });
     },
+    /** Alle auf- oder zuklappen: `groups` sind danach zu */
+    close: (groups: readonly string[]) => setState({ key: resetKey, closed: new Set(groups) }),
+    anyClosed: closed.size > 0,
   };
 }
 
@@ -303,7 +306,7 @@ export function GroupHead({
   onToggle,
 }: {
   colSpan: number;
-  title: string;
+  title: ReactNode;
   /** z. B. „3 Rechnungen · 10.690,90 €“ */
   meta: string;
   open: boolean;

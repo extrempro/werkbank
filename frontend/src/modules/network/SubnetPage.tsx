@@ -30,6 +30,7 @@ import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { DeviceFact } from "./DeviceLinkField";
 import { HistoryList } from "./HistoryList";
+import { ParentPath } from "./ParentPath";
 import { PurposeField } from "./PurposeField";
 import { addressKey, edgeLabel, fetchIpHistory, ipv4Range } from "./ipsApi";
 import { adressen, HostForm, ListImport, SubnetForm } from "./SubnetForms";
@@ -52,6 +53,7 @@ import {
   type SubnetDetail,
   type SubnetsData,
 } from "./subnetsApi";
+import { vlanPath, vlanText } from "./vlansApi";
 
 type Filter = "alle" | "hinweis";
 type Sort = "adresse" | "name" | "eingetragen";
@@ -417,10 +419,7 @@ export function SubnetPage({ id }: { id: number }) {
         <div>
           <p className="module-label">IT-Bestand · Netz</p>
           <h1 className="mono dns-wrap">{subnet.cidr}</h1>
-          <p className="page-sub dns-wrap">
-            {subnet.name}
-            {subnet.vlan !== null && ` · VLAN ${subnet.vlan}`}
-          </p>
+          <p className="page-sub dns-wrap">{subnet.name}</p>
         </div>
         {canEdit && (
           <div className="actions">
@@ -436,6 +435,7 @@ export function SubnetPage({ id }: { id: number }) {
           </div>
         )}
       </header>
+      <ParentPath within={subnet.within} />
       <dl className="facts facts-dense">
         <div>
           <dt>Vergeben</dt>
@@ -454,6 +454,18 @@ export function SubnetPage({ id }: { id: number }) {
           </dt>
           <dd className="mono">
             {subnet.dhcp_from ? `${subnet.dhcp_from} bis ${subnet.dhcp_to}` : "–"}
+          </dd>
+        </div>
+        <div>
+          <dt>
+            VLAN <InfoTip term="netz.vlan" />
+          </dt>
+          <dd>
+            {subnet.vlan_ref ? (
+              <Link to={vlanPath(subnet.vlan_ref.id)}>{vlanText(subnet.vlan_ref)}</Link>
+            ) : (
+              "–"
+            )}
           </dd>
         </div>
         <div>
@@ -776,6 +788,7 @@ export function SubnetPage({ id }: { id: number }) {
             withoutArea: lists.without_area,
             sites: lists.sites,
           }}
+          vlans={lists.vlans}
           onCancel={close}
           onDelete={removeNet}
           onSaved={() => {

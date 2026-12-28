@@ -1,8 +1,10 @@
 """Serverseitige Sitzungen (spec.md, Kapitel 6.1)."""
 
 import hashlib
+import logging
 import secrets
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -13,7 +15,26 @@ from werkbank.config import Settings
 from werkbank.core.models import User, UserSession
 from werkbank.core.permissions import effective_roles
 
+logger = logging.getLogger(__name__)
+
 SESSION_COOKIE = "__Host-werkbank"
+
+# Module mit dauerhaft offenen Verbindungen: Sie prüfen ihre Sitzungen, sobald eine endet
+_end_listeners: list[Callable[[], None]] = []
+
+
+def on_sessions_ended(listener: Callable[[], None]) -> None:
+    """Meldet eine Funktion an, die nach jedem Ende einer Sitzung läuft."""
+    _end_listeners.append(listener)
+
+
+def sessions_ended() -> None:
+    """Nach dem Commit aufrufen, wenn Sitzungen beendet wurden: offene Verbindungen trennen."""
+    for listener in _end_listeners:
+        try:
+            listener()
+        except Exception as exc:  # Das Abmelden selbst ist schon gelungen und bleibt es
+            logger.error("Verbindungen nicht getrennt (%s)", type(exc).__name__)
 
 
 def hash_token(token: str) -> str:
@@ -90,6 +111,7 @@ def load_session(db: Session, settings: Settings, token: str | None) -> CurrentU
     if now >= user_session.expires_at or now >= idle_limit:
         db.execute(delete(UserSession).where(UserSession.id == user_session.id))
         db.commit()
+        sessions_ended()
         return None
     # Endet die Sitzung in diesem Moment (abgemeldet, auf anderem Gerät beendet), trifft das
     # UPDATE keine Zeile mehr: Dann gilt die Anfrage als nicht angemeldet.
@@ -136,3 +158,4 @@ def delete_session(db: Session, token: str | None) -> None:
         return
     db.execute(delete(UserSession).where(UserSession.token_hash == hash_token(token)))
     db.commit()
+    sessions_ended()

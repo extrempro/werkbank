@@ -3,11 +3,20 @@ import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
 import { NETZ_SUBNETS_PATH } from "../../navigation";
 import { ipPath, type IpDns } from "./ipsApi";
+import type { ParentNet } from "./parentsApi";
+import type { VlanChoice, VlanRef } from "./vlansApi";
 
 const BASE = "/api/netz";
 
 export interface Ref {
   id: number;
+  name: string;
+}
+
+/** Übergeordnetes Netz, soweit es am Netz darin steht */
+export interface ParentRef {
+  id: number;
+  cidr: string;
   name: string;
 }
 
@@ -24,10 +33,12 @@ export interface SubnetResponsible {
 
 export interface Subnet {
   id: number;
+  /** Übergeordnete Netze, in denen es liegt, das größte zuerst */
+  within: ParentRef[];
   cidr: string;
   version: number;
   name: string;
-  vlan: number | null;
+  vlan_ref: VlanRef | null;
   dhcp_from: string;
   dhcp_to: string;
   note: string;
@@ -57,6 +68,7 @@ export interface PublicBlock {
 
 export interface SubnetsData {
   subnets: Subnet[];
+  parents: ParentNet[];
   public: PublicBlock[];
   areas: Ref[];
   /** Bereiche, in die ich Netze legen darf */
@@ -64,6 +76,8 @@ export interface SubnetsData {
   sites: Ref[];
   /** Zur Auswahl für „Zuständig“ */
   departments: Ref[];
+  /** Zur Auswahl am Netz */
+  vlans: VlanChoice[];
   without_area: boolean;
   can_create: boolean;
   can_manage: boolean;
@@ -143,7 +157,7 @@ export interface Placement {
 export interface SubnetInput extends Placement {
   cidr: string;
   name: string;
-  vlan: number | null;
+  vlan_id: number | null;
   dhcp_from: string;
   dhcp_to: string;
   note: string;
@@ -183,6 +197,8 @@ export interface ListRow {
 export interface ListPreview {
   rows: ListRow[];
   problems: number;
+  /** Nur bei Netzen: VLANs, die es noch nicht gibt und die mit entstehen */
+  new_vlans?: number[];
 }
 
 export interface FirewallNet {
@@ -193,6 +209,16 @@ export interface FirewallNet {
   device: string;
   interface: string;
   problem: string | null;
+}
+
+export const CIDR_RE = /^[0-9a-fA-F:.]+\/\d{1,3}$/;
+
+/** Belegung in Worten: „12 von 254“; große IPv6-Netze ohne Gesamtzahl. */
+export function usageText(used: number, usable: number): string {
+  if (usable > 1_000_000_000) {
+    return used === 1 ? "1 Adresse" : `${used} Adressen`;
+  }
+  return `${used} von ${usable.toLocaleString("de")}`;
 }
 
 export function subnetPath(id: number, address?: string): string {
@@ -278,13 +304,14 @@ export function applyFirewallNets(
   return postJson(`${BASE}/netze/firewall/apply`, { items, ...place });
 }
 
-export function exportSubnets(ids: number[] | null): Promise<void> {
-  return downloadFile(`${BASE}/netze/export`, { ids }, "netze.xlsx");
+/** `parentIds`: übergeordnete Netze, die auch ohne ein Netz aus `ids` in die Datei sollen */
+export function exportSubnets(ids: number[] | null, parentIds: number[] = []): Promise<void> {
+  return downloadFile(`${BASE}/netze/export`, { ids, parent_ids: parentIds }, "netze.xlsx");
 }
 
 export interface SubnetBulk {
   ids: number[];
-  action: "bereich" | "standort" | "abteilung" | "loeschen";
+  action: "bereich" | "standort" | "abteilung" | "vlan" | "loeschen";
   value: number | null;
 }
 
@@ -344,6 +371,8 @@ export interface NetArea {
   name: string;
   note: string;
   subnets: number;
+  parents: number;
+  vlans: number;
   racks: number;
   access_points: number;
   /** Rack-Geräte, auch nicht eingebaute */
@@ -356,6 +385,8 @@ export interface NetAreasData {
   areas: NetArea[];
   /** Netze ohne Bereich */
   unassigned: number;
+  unassigned_parents: number;
+  unassigned_vlans: number;
   unassigned_racks: number;
   unassigned_devices: number;
   people: { id: string; oid: string; name: string }[];

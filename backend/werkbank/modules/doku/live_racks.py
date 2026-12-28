@@ -13,7 +13,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.modules.doku.refs import LIVE_ROWS, SEP, LiveOut, Rights, int_or_none
 from werkbank.modules.inventory.models import InventoryRoom
 from werkbank.modules.network.ips import usable
-from werkbank.modules.network.models import NetHost, NetSubnet
+from werkbank.modules.network.models import NetHost, NetSubnet, NetVlan
 from werkbank.modules.network.responsible import ResponsibleOut
 from werkbank.modules.network.subnets import KIND_TEXT, READ_ROLES, Dhcp, free_count
 from werkbank.modules.racks.common import RACK_ROLES, RoomRef, room_refs
@@ -166,8 +166,8 @@ def live_subnet(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
     purpose = str(attrs.get("purpose") or "").strip()
     shown = [host for host in hosts if not purpose or host.purpose == purpose]
     title = [subnet.name]
-    if subnet.vlan is not None:
-        title.append(f"VLAN {subnet.vlan}")
+    if vlan := db.get(NetVlan, subnet.vlan_id) if subnet.vlan_id else None:
+        title.append(f"VLAN {vlan.number}")
     if purpose:
         title.append(f"Zweck „{purpose}“")
     href = f"/bestand/netz/netze/{subnet.id}"

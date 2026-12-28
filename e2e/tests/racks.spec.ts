@@ -23,7 +23,7 @@ test.use({ shared: "netz-bereiche" });
 /** Stufe „Verwalten“: pflegt auch dann alles, wenn es schon Bereiche gibt */
 const MANAGE = ["Racks.Reader", "Racks.Editor", "Racks.Admin"];
 /** Dazu der Bestand, um Räume zu kennzeichnen */
-const ALL = [...MANAGE, "Bestand.Reader", "Bestand.Editor"];
+const ALL = [...MANAGE, "Bestand.Reader", "Bestand.Editor", "Standorte.Admin"];
 
 const tagOf = (testInfo: TestInfo) => testInfo.project.name;
 
@@ -259,6 +259,14 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
     await list.getByRole("button", { name: "Hinzufügen" }).click();
     await expect(list.getByText(name)).toBeVisible();
   }
+  const row = (name: string) =>
+    list.getByRole("listitem").filter({ hasText: name });
+  await row(core).getByRole("button", { name: "Bearbeiten" }).click();
+  await list.getByRole("radio", { name: "Violett" }).check();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await list.getByRole("button", { name: "Speichern" }).click();
+  await expect(list.getByText(core)).toHaveClass(/bereich-violett/);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
@@ -297,6 +305,9 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
   await expect(page.getByRole("link", { name: `switch-b-${tag}` })).toHaveCount(
     0,
   );
+  await expect(
+    page.getByRole("cell").filter({ hasText: core }).locator(".role-tag"),
+  ).toHaveClass(/bereich-violett/);
   await page.getByLabel("Suchen").fill(tag);
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
@@ -315,8 +326,6 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
   // Verwendet: löschen gesperrt; unbenutzt: löschen geht
   await page.goto("/bestand/stammdaten");
   await openRoles();
-  const row = (name: string) =>
-    list.getByRole("listitem").filter({ hasText: name });
   await expect(
     row(access).getByRole("button", { name: "Löschen" }),
   ).toBeDisabled();
@@ -344,7 +353,7 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
     page.getByRole("definition").filter({ hasText: fresh }),
   ).toBeVisible();
 
-  // Rack-Modelle: anlegen, umbenennen mit Hinweis, löschen
+  // Rack-Modelle: anlegen mit Farbe, umbenennen mit Hinweis, löschen
   await page.goto("/bestand/racks/modelle");
   const roles = page.getByRole("region", { name: /^Rollen/ });
   await expect(
@@ -352,6 +361,7 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
   ).toBeDisabled();
   await roles.getByRole("button", { name: "Rolle anlegen" }).click();
   await form.getByRole("textbox", { name: /^Name/ }).fill(core);
+  await form.getByRole("radio", { name: "Pink" }).check();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await form.getByRole("button", { name: "Rolle anlegen" }).click();
@@ -359,12 +369,12 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
     page.getByText(`Die Rolle „${core}“ ist angelegt.`),
   ).toBeVisible();
   await roles
-    .getByRole("button", { name: `Rolle ${fresh} umbenennen` })
+    .getByRole("button", { name: `Rolle ${fresh} bearbeiten` })
     .click();
+  await form.getByRole("textbox", { name: /^Name/ }).fill(`Gateway ${tag}`);
   await expect(
     form.getByText(/NetBox kennt nur den alten Namen/),
   ).toBeVisible();
-  await form.getByRole("textbox", { name: /^Name/ }).fill(`Gateway ${tag}`);
   await expectNoA11yViolations(page);
   await form.getByRole("button", { name: "Änderungen speichern" }).click();
   await expect(roles.getByText(`Gateway ${tag}`)).toBeVisible();
@@ -1130,13 +1140,29 @@ test("Switch-Stack: anlegen über zwei Räume, im Rack und in der Liste sehen, a
   await expect(page.getByText(`${stack} · 2`)).toBeVisible();
   await expectNoA11yViolations(page);
 
-  // In der Liste suchen und nach Stack gruppieren
+  // In der Liste stehen sie als Block zusammen, einzeln mit Marke; nach Stack gruppiert
   await page.goto("/bestand/racks/geraete");
   await chooseStatus(page, "Anzeigen", "Im Stack");
   await page.getByRole("searchbox").fill(stack);
   await expect(
+    page.getByRole("button", { name: new RegExp(`${stack}.*3 Switches`) }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("searchbox").fill(`sw-3-${tag}`);
+  await page
+    .getByRole("button", { name: `Ganzen Stack zeigen: ${stack}` })
+    .click();
+  await expect(page.getByRole("link", { name: /^sw-/ })).toHaveCount(3);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("searchbox").fill(stack);
+  await page.getByLabel("Stacks zusammen zeigen").uncheck();
+  await expect(
     page.getByText(`${stack}, Mitglied 2 von 3 (Master)`),
   ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByLabel("Stacks zusammen zeigen").check();
   await chooseView(page, "Gruppieren", "stack");
   await expect(
     page.getByRole("button", { name: new RegExp(stack) }).first(),

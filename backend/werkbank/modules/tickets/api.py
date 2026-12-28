@@ -128,7 +128,7 @@ class AreaRef(BaseModel):
     id: int
     name: str
     role: str | None = None
-    # Farbe des Bereichs (Schlüssel aus AREA_COLORS); in /me und am einzelnen Ticket gefüllt
+    # Farbe des Bereichs (Schlüssel aus core/palette.py); in /me und am einzelnen Ticket gefüllt
     color: str = ""
 
 

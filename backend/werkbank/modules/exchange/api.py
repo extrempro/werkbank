@@ -35,6 +35,7 @@ from werkbank.modules.exchange.csvfile import (
 )
 from werkbank.modules.exchange.importer import TABLES, Outcome, Source, run_import
 from werkbank.modules.exchange.netbox import PLACES_MAX
+from werkbank.modules.exchange.netbox_api import may_fetch_nets, may_fetch_racks
 from werkbank.modules.exchange.racks import room_path
 from werkbank.modules.exchange.tables import ID_COLUMN, Context, Scope, Table
 from werkbank.modules.monitoring.admin import netbox_config
@@ -82,8 +83,11 @@ class ExchangeOut(BaseModel):
     sites: list[Ref]
     # Bereiche, in die neue Einträge kommen dürfen
     own_areas: list[Ref]
-    # Verbindung zu NetBox eingerichtet und die Person darf Racks oder Geräte pflegen
+    # Verbindung zu NetBox eingerichtet und die Person darf etwas davon pflegen
     netbox: bool
+    # Racks und Geräte bzw. Netze und IP-Adressen
+    netbox_racks: bool
+    netbox_nets: bool
     # Warum „Aus NetBox holen“ fehlt; leer, wenn es geht. Ohne Recht steht nie etwas über die
     # Verbindung da
     netbox_missing: Literal["", "recht", "verbindung"]
@@ -105,7 +109,8 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
         **(netz.choices() if user.has_any_role(*READ_ROLES) else {}),
         **(racks.choices() if user.has_any_role(*RACK_ROLES) else {}),
     }
-    may_fetch = user.has_any_role(*RACK_ROLES) and racks.any
+    fetch_racks, fetch_nets = may_fetch_racks(db, user), may_fetch_nets(db, user)
+    may_fetch = fetch_racks or fetch_nets
     connected = netbox_config(db, settings) is not None
     missing: Literal["", "recht", "verbindung"] = "" if connected else "verbindung"
     if not may_fetch:
@@ -134,6 +139,8 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
         sites=_refs(_site_names(db)),
         own_areas=_refs({key: name for key, name in netz.areas.items() if key in may}),
         netbox=may_fetch and connected,
+        netbox_racks=fetch_racks,
+        netbox_nets=fetch_nets,
         netbox_missing=missing,
     )
 

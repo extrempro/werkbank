@@ -10,8 +10,10 @@ import {
 } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
 import { useDirty } from "../../components/useDirty";
+import { RACK_DEVICES_PATH } from "../../navigation";
 import { setLeaveGuard } from "../../router";
 import {
   createAccessPoint,
@@ -154,7 +156,13 @@ function WireFields({
   const free = chosen?.ports.filter((entry) => !taken?.includes(entry)) ?? [];
   return (
     <>
-      {panels.length > 0 && (
+      {panels.length === 0 ? (
+        <div className="hint-box field-wide" id="ap-patchfeld" tabIndex={-1}>
+          <strong>Kein passendes Patchfeld.</strong> Zur Wahl steht nur eins, das in ein Rack
+          eingebaut ist und einen Netzwerkanschluss ohne Strecke dahinter hat. Anlegen und einbauen
+          kannst du es unter <Link to={RACK_DEVICES_PATH}>Rack-Geräte</Link>.
+        </div>
+      ) : (
         <ListChoice
           id="ap-patchfeld"
           label="Patchfeld (freiwillig)"
@@ -208,10 +216,12 @@ function WireFields({
         <InfoTip term="racks.poe" />
       </div>
       <div role="status">
-        <WireHint
-          port={free.find((entry) => String(entry.id) === port) ?? null}
-          needsPoe={needsPoe}
-        />
+        {panels.length > 0 && (
+          <WireHint
+            port={free.find((entry) => String(entry.id) === port) ?? null}
+            needsPoe={needsPoe}
+          />
+        )}
       </div>
     </>
   );
@@ -227,6 +237,7 @@ export function AccessPointForm({
   position = null,
   device: preset = null,
   stock,
+  toPort = false,
   onSaved,
   onCancel,
 }: {
@@ -240,6 +251,8 @@ export function AccessPointForm({
   device?: NewDevice | null;
   /** Recht „IT-Bestand“: Die Notiz ist zu sehen */
   stock: boolean;
+  /** „Anschluss wählen“: gleich zum Patchfeld springen */
+  toPort?: boolean;
   onSaved: (saved: { id: number; name: string }, next: boolean) => void;
   onCancel: () => void;
 }) {
@@ -292,6 +305,15 @@ export function AccessPointForm({
       active = false;
     };
   }, [floor.id, ownPort]);
+
+  const loaded = panels !== null;
+  useEffect(() => {
+    if (toPort && loaded) {
+      const field = document.getElementById("ap-patchfeld");
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView?.({ block: "center" });
+    }
+  }, [toPort, loaded]);
 
   const pickDevice = (value: string) => {
     setDevice(value);

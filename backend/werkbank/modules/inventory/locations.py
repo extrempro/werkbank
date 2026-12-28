@@ -2,6 +2,10 @@
 
 Grundrisse sind Bilder (PNG, JPEG, WebP) je Etage. Räume liegen als Rechteck in Prozent des
 Grundrisses darauf, damit sie bei jeder Bildgröße passen.
+
+Ändern darf nur, wer „Standorte“ verwaltet; der IT-Bestand liest hier mit. Arbeitsplätze, Personen
+und Geräte gehören zum Bestand: Ohne dessen Rechte fehlen sie in jeder Antwort, auch nach dem
+Speichern (``sees_stock``).
 """
 
 import hashlib
@@ -9,7 +13,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Path, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -18,11 +22,12 @@ from sqlalchemy.orm import Session
 from werkbank.core.blobs import blob_response
 from werkbank.core.branding import ImageError
 from werkbank.core.bulk import BulkPreview, BulkResult
-from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.locks import named_lock
-from werkbank.core.sessions import now_utc
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.uploads import receive_file
-from werkbank.modules.inventory.api import STATUS_ACTIVE, Editor, Reader, _audit, single_line
+from werkbank.modules.inventory.api import STATUS_ACTIVE, _audit, single_line
 from werkbank.modules.inventory.models import (
     InventoryCity,
     InventoryFloor,
@@ -49,8 +54,13 @@ from werkbank.modules.inventory.rooms_split import SplitPlan, split_plan
 
 router = APIRouter(prefix="/api/inventory")
 
+STOCK_ROLES = (Role.INVENTORY_READER, Role.INVENTORY_EDITOR)
+Reader = Annotated[CurrentUser, Depends(require_roles(*STOCK_ROLES, Role.LOCATIONS_ADMIN))]
+Keeper = Annotated[CurrentUser, Depends(require_roles(Role.LOCATIONS_ADMIN))]
+
 # Obergrenze wie die Spalte (INTEGER), sonst scheitert erst die Datenbank
-ObjectId = Annotated[int, Path(ge=1, le=2_147_483_647)]
+MAX_ID = 2_147_483_647
+ObjectId = Annotated[int, Path(ge=1, le=MAX_ID)]
 # Kleinstes Rechteck eines Raums in Prozent
 ROOM_MIN = 1.0
 
@@ -79,15 +89,15 @@ class NameIn(BaseModel):
 
 
 class SiteIn(NameIn):
-    city_id: int = Field(ge=1)
+    city_id: int = Field(ge=1, le=MAX_ID)
 
 
 class SectionIn(NameIn):
-    site_id: int = Field(ge=1)
+    site_id: int = Field(ge=1, le=MAX_ID)
 
 
 class FloorIn(NameIn):
-    section_id: int = Field(ge=1)
+    section_id: int = Field(ge=1, le=MAX_ID)
     position: int = Field(default=0, ge=-20, le=200)
 
 
@@ -257,14 +267,19 @@ def plan_url(floor_id: int, etag: str) -> str:
     return f"/api/inventory/floors/{floor_id}/plan?v={etag}"
 
 
-def locations(db: Session) -> LocationsOut:
+def sees_stock(user: CurrentUser) -> bool:
+    """Arbeitsplätze, Personen und Geräte an den Räumen zeigt nur das Recht „IT-Bestand“."""
+    return user.has_any_role(*STOCK_ROLES)
+
+
+def locations(db: Session, user: CurrentUser) -> LocationsOut:
     """Der ganze Baum mit Räumen (Name und Beschreibung), sortiert nach Name bzw. Reihenfolge."""
     rooms: dict[int, list[RoomBrief]] = {}
     all_rooms = db.scalars(
         select(InventoryRoom).order_by(func.lower(InventoryRoom.name), InventoryRoom.id)
     ).all()
     free: dict[int, int] = {}
-    occupancy = room_occupancy(db, [room.id for room in all_rooms])
+    occupancy = room_occupancy(db, [room.id for room in all_rooms]) if sees_stock(user) else {}
     for room in all_rooms:
         rooms.setdefault(room.floor_id, []).append(
             RoomBrief(id=room.id, name=room.name, description=room.description, kind=room.kind)
@@ -311,7 +326,7 @@ def locations(db: Session) -> LocationsOut:
     )
 
 
-def floor_out(db: Session, floor: InventoryFloor) -> FloorOut:
+def floor_out(db: Session, user: CurrentUser, floor: InventoryFloor) -> FloorOut:
     section = db.get(InventorySection, floor.section_id)
     site = db.get(InventorySite, section.site_id) if section else None
     city = db.get(InventoryCity, site.city_id) if site else None
@@ -325,20 +340,22 @@ def floor_out(db: Session, floor: InventoryFloor) -> FloorOut:
             InventoryFloorPlan.rotation,
         ).where(InventoryFloorPlan.floor_id == floor.id)
     ).first()
-    counts = dict(
-        db.execute(
+    stock = sees_stock(user)
+    counts: dict[int | None, int] = {}
+    if stock:
+        rows = db.execute(
             select(InventoryHardware.room_id, func.count())
             .join(InventoryRoom, InventoryRoom.id == InventoryHardware.room_id)
             .where(InventoryRoom.floor_id == floor.id)
             .group_by(InventoryHardware.room_id)
         ).all()
-    )
+        counts = {room_id: count for room_id, count in rows}
     rooms = db.scalars(
         select(InventoryRoom)
         .where(InventoryRoom.floor_id == floor.id)
         .order_by(func.lower(InventoryRoom.name), InventoryRoom.id)
     ).all()
-    occupancy = room_occupancy(db, [room.id for room in rooms])
+    occupancy = room_occupancy(db, [room.id for room in rooms]) if stock else {}
     return FloorOut(
         id=floor.id,
         name=floor.name,
@@ -372,7 +389,7 @@ def floor_out(db: Session, floor: InventoryFloor) -> FloorOut:
             )
             for room in rooms
         ],
-        workplaces=floor_spots(db, list(rooms)),
+        workplaces=floor_spots(db, list(rooms)) if stock else [],
     )
 
 
@@ -500,7 +517,7 @@ def floor_spots(db: Session, rooms: list[InventoryRoom]) -> list[SpotOut]:
 
 @router.get("/locations")
 def read_locations(user: Reader, db: DbDep) -> LocationsOut:
-    return locations(db)
+    return locations(db, user)
 
 
 def _floor(db: Session, floor_id: int) -> InventoryFloor:
@@ -512,7 +529,7 @@ def _floor(db: Session, floor_id: int) -> InventoryFloor:
 
 @router.get("/floors/{floor_id}")
 def read_floor(floor_id: ObjectId, user: Reader, db: DbDep) -> FloorOut:
-    return floor_out(db, _floor(db, floor_id))
+    return floor_out(db, user, _floor(db, floor_id))
 
 
 @router.get("/floors/{floor_id}/plan")
@@ -521,7 +538,7 @@ def read_plan(floor_id: ObjectId, user: Reader, db: DbDep) -> Response:
 
 
 def plan_response(db: Session, floor_id: int) -> Response:
-    """Das Bild des Grundrisses. Das Recht prüft der Aufrufer (IT-Bestand, Racks & Kabel)."""
+    """Das Bild des Grundrisses. Das Recht prüft der Aufrufer."""
     plan = db.execute(
         select(InventoryFloorPlan.content_type, InventoryFloorPlan.etag).where(
             InventoryFloorPlan.floor_id == floor_id
@@ -549,25 +566,39 @@ def plan_response(db: Session, floor_id: int) -> Response:
 # --- Struktur pflegen ---------------------------------------------------------------------
 
 
+NAME_TAKEN = "Diesen Namen gibt es hier schon."
+
+
 def _taken(db: Session, query: Select[Any]) -> None:
     if db.scalars(query.limit(1)).first() is not None:
-        raise _conflict("Diesen Namen gibt es hier schon.")
+        raise _conflict(NAME_TAKEN)
+
+
+@contextmanager
+def _name_guard(db: Session, detail: str) -> Iterator[None]:
+    """Gleichzeitig vergebener Name: 409 statt Fehler aus der Datenbank."""
+    try:
+        yield
+    except IntegrityError as exc:
+        db.rollback()
+        raise _conflict(detail) from exc
 
 
 @router.post("/cities", status_code=status.HTTP_201_CREATED)
-def create_city(request: Request, body: NameIn, user: Editor, db: DbDep) -> LocationsOut:
-    _taken(db, select(InventoryCity).where(func.lower(InventoryCity.name) == body.name.casefold()))
+def create_city(request: Request, body: NameIn, user: Keeper, db: DbDep) -> LocationsOut:
+    _taken(db, select(InventoryCity).where(func.lower(InventoryCity.name) == body.name.lower()))
     row = InventoryCity(name=body.name)
     db.add(row)
-    db.flush()
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(db, request, user, "stadt_angelegt", "stadt", row.id, {"name": row.name})
     db.commit()
-    return locations(db)
+    return locations(db, user)
 
 
 @router.put("/cities/{city_id}")
 def update_city(
-    request: Request, city_id: ObjectId, body: NameIn, user: Editor, db: DbDep
+    request: Request, city_id: ObjectId, body: NameIn, user: Keeper, db: DbDep
 ) -> LocationsOut:
     row = db.get(InventoryCity, city_id)
     if row is None:
@@ -575,10 +606,12 @@ def update_city(
     _taken(
         db,
         select(InventoryCity).where(
-            func.lower(InventoryCity.name) == body.name.casefold(), InventoryCity.id != row.id
+            func.lower(InventoryCity.name) == body.name.lower(), InventoryCity.id != row.id
         ),
     )
     before, row.name = row.name, body.name
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(
         db,
         request,
@@ -589,11 +622,11 @@ def update_city(
         {"vorher": before, "nachher": row.name},
     )
     db.commit()
-    return locations(db)
+    return locations(db, user)
 
 
 @router.delete("/cities/{city_id}")
-def delete_city(request: Request, city_id: ObjectId, user: Editor, db: DbDep) -> LocationsOut:
+def delete_city(request: Request, city_id: ObjectId, user: Keeper, db: DbDep) -> LocationsOut:
     row = db.get(InventoryCity, city_id)
     if row is None:
         raise _not_found()
@@ -605,31 +638,32 @@ def delete_city(request: Request, city_id: ObjectId, user: Editor, db: DbDep) ->
     db.delete(row)
     _audit(db, request, user, "stadt_geloescht", "stadt", city_id, {"name": name})
     db.commit()
-    return locations(db)
+    return locations(db, user)
 
 
 @router.post("/sites", status_code=status.HTTP_201_CREATED)
-def create_site(request: Request, body: SiteIn, user: Editor, db: DbDep) -> LocationsOut:
+def create_site(request: Request, body: SiteIn, user: Keeper, db: DbDep) -> LocationsOut:
     if db.get(InventoryCity, body.city_id) is None:
         raise _not_found()
     _taken(
         db,
         select(InventorySite).where(
             InventorySite.city_id == body.city_id,
-            func.lower(InventorySite.name) == body.name.casefold(),
+            func.lower(InventorySite.name) == body.name.lower(),
         ),
     )
     row = InventorySite(city_id=body.city_id, name=body.name)
     db.add(row)
-    db.flush()
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(db, request, user, "standort_angelegt", "standort", row.id, {"name": row.name})
     db.commit()
-    return locations(db)
+    return locations(db, user)
 
 
 @router.put("/sites/{site_id}")
 def update_site(
-    request: Request, site_id: ObjectId, body: NameIn, user: Editor, db: DbDep
+    request: Request, site_id: ObjectId, body: NameIn, user: Keeper, db: DbDep
 ) -> LocationsOut:
     row = db.get(InventorySite, site_id)
     if row is None:
@@ -638,11 +672,13 @@ def update_site(
         db,
         select(InventorySite).where(
             InventorySite.city_id == row.city_id,
-            func.lower(InventorySite.name) == body.name.casefold(),
+            func.lower(InventorySite.name) == body.name.lower(),
             InventorySite.id != row.id,
         ),
     )
     before, row.name = row.name, body.name
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(
         db,
         request,
@@ -653,11 +689,11 @@ def update_site(
         {"vorher": before, "nachher": row.name},
     )
     db.commit()
-    return locations(db)
+    return locations(db, user)
 
 
 @router.delete("/sites/{site_id}")
-def delete_site(request: Request, site_id: ObjectId, user: Editor, db: DbDep) -> LocationsOut:
+def delete_site(request: Request, site_id: ObjectId, user: Keeper, db: DbDep) -> LocationsOut:
     # Gesperrt, damit nicht gleichzeitig ein Netz dem Standort zugeordnet wird
     row = db.get(InventorySite, site_id, with_for_update=True)
     if row is None:
@@ -667,39 +703,46 @@ def delete_site(request: Request, site_id: ObjectId, user: Editor, db: DbDep) ->
     ):
         raise _conflict("An diesem Standort gibt es noch Gebäudeabschnitte.")
     # Spät importiert: das Netz hängt selbst am Standort
-    from werkbank.modules.network.models import NetSubnet
+    from werkbank.modules.network.models import NetParent, NetSubnet, NetVlan
 
     if db.scalar(select(func.count()).select_from(NetSubnet).where(NetSubnet.site_id == row.id)):
         raise _conflict("Diesem Standort sind noch Netze zugeordnet (im Netz unter IP-Adressen).")
+    if db.scalar(select(func.count()).select_from(NetParent).where(NetParent.site_id == row.id)):
+        raise _conflict(
+            "Diesem Standort sind noch übergeordnete Netze zugeordnet (im Netz unter IP-Adressen)."
+        )
+    if db.scalar(select(func.count()).select_from(NetVlan).where(NetVlan.site_id == row.id)):
+        raise _conflict("Diesem Standort sind noch VLANs zugeordnet (im Netz unter VLANs).")
     name = row.name
     db.delete(row)
     _audit(db, request, user, "standort_geloescht", "standort", site_id, {"name": name})
     db.commit()
-    return locations(db)
+    return locations(db, user)
 
 
 @router.post("/sections", status_code=status.HTTP_201_CREATED)
-def create_section(request: Request, body: SectionIn, user: Editor, db: DbDep) -> LocationsOut:
+def create_section(request: Request, body: SectionIn, user: Keeper, db: DbDep) -> LocationsOut:
     if db.get(InventorySite, body.site_id) is None:
         raise _not_found()
     _taken(
         db,
         select(InventorySection).where(
             InventorySection.site_id == body.site_id,
-            func.lower(InventorySection.name) == body.name.casefold(),
+            func.lower(InventorySection.name) == body.name.lower(),
         ),
     )
     row = InventorySection(site_id=body.site_id, name=body.name)
     db.add(row)
-    db.flush()
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(db, request, user, "abschnitt_angelegt", "abschnitt", row.id, {"name": row.name})
     db.commit()
-    return locations(db)
+    return locations(db, user)
 
 
 @router.put("/sections/{section_id}")
 def update_section(
-    request: Request, section_id: ObjectId, body: NameIn, user: Editor, db: DbDep
+    request: Request, section_id: ObjectId, body: NameIn, user: Keeper, db: DbDep
 ) -> LocationsOut:
     row = db.get(InventorySection, section_id)
     if row is None:
@@ -708,11 +751,13 @@ def update_section(
         db,
         select(InventorySection).where(
             InventorySection.site_id == row.site_id,
-            func.lower(InventorySection.name) == body.name.casefold(),
+            func.lower(InventorySection.name) == body.name.lower(),
             InventorySection.id != row.id,
         ),
     )
     before, row.name = row.name, body.name
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(
         db,
         request,
@@ -723,11 +768,11 @@ def update_section(
         {"vorher": before, "nachher": row.name},
     )
     db.commit()
-    return locations(db)
+    return locations(db, user)
 
 
 @router.delete("/sections/{section_id}")
-def delete_section(request: Request, section_id: ObjectId, user: Editor, db: DbDep) -> LocationsOut:
+def delete_section(request: Request, section_id: ObjectId, user: Keeper, db: DbDep) -> LocationsOut:
     row = db.get(InventorySection, section_id)
     if row is None:
         raise _not_found()
@@ -739,26 +784,27 @@ def delete_section(request: Request, section_id: ObjectId, user: Editor, db: DbD
     db.delete(row)
     _audit(db, request, user, "abschnitt_geloescht", "abschnitt", section_id, {"name": name})
     db.commit()
-    return locations(db)
+    return locations(db, user)
 
 
 @router.post("/floors", status_code=status.HTTP_201_CREATED)
-def create_floor(request: Request, body: FloorIn, user: Editor, db: DbDep) -> FloorOut:
+def create_floor(request: Request, body: FloorIn, user: Keeper, db: DbDep) -> FloorOut:
     if db.get(InventorySection, body.section_id) is None:
         raise _not_found()
     _taken(
         db,
         select(InventoryFloor).where(
             InventoryFloor.section_id == body.section_id,
-            func.lower(InventoryFloor.name) == body.name.casefold(),
+            func.lower(InventoryFloor.name) == body.name.lower(),
         ),
     )
     row = InventoryFloor(section_id=body.section_id, name=body.name, position=body.position)
     db.add(row)
-    db.flush()
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(db, request, user, "etage_angelegt", "etage", row.id, {"name": row.name})
     db.commit()
-    return floor_out(db, row)
+    return floor_out(db, user, row)
 
 
 class FloorUpdate(NameIn):
@@ -767,20 +813,22 @@ class FloorUpdate(NameIn):
 
 @router.put("/floors/{floor_id}")
 def update_floor(
-    request: Request, floor_id: ObjectId, body: FloorUpdate, user: Editor, db: DbDep
+    request: Request, floor_id: ObjectId, body: FloorUpdate, user: Keeper, db: DbDep
 ) -> FloorOut:
     row = _floor(db, floor_id)
     _taken(
         db,
         select(InventoryFloor).where(
             InventoryFloor.section_id == row.section_id,
-            func.lower(InventoryFloor.name) == body.name.casefold(),
+            func.lower(InventoryFloor.name) == body.name.lower(),
             InventoryFloor.id != row.id,
         ),
     )
     before = {"name": row.name, "reihenfolge": row.position}
     row.name = body.name
     row.position = body.position
+    with _name_guard(db, NAME_TAKEN):
+        db.flush()
     _audit(
         db,
         request,
@@ -791,11 +839,11 @@ def update_floor(
         {"vorher": before, "nachher": {"name": row.name, "reihenfolge": row.position}},
     )
     db.commit()
-    return floor_out(db, row)
+    return floor_out(db, user, row)
 
 
 @router.delete("/floors/{floor_id}")
-def delete_floor(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) -> LocationsOut:
+def delete_floor(request: Request, floor_id: ObjectId, user: Keeper, db: DbDep) -> LocationsOut:
     """Löscht eine Etage samt Grundriss, solange sie keine Räume mehr hat."""
     # Festhalten: Sonst entsteht zwischen Prüfen und Löschen noch ein Access Point
     row = db.get(InventoryFloor, floor_id, with_for_update=True)
@@ -811,7 +859,7 @@ def delete_floor(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) 
     db.delete(row)
     _audit(db, request, user, "etage_geloescht", "etage", floor_id, {"name": name})
     db.commit()
-    return locations(db)
+    return locations(db, user)
 
 
 # --- Grundriss ----------------------------------------------------------------------------
@@ -819,7 +867,7 @@ def delete_floor(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) 
 
 @router.put("/floors/{floor_id}/plan")
 async def upload_plan(
-    request: Request, floor_id: ObjectId, user: Editor, db: DbDep, settings: SettingsDep
+    request: Request, floor_id: ObjectId, user: Keeper, db: DbDep, settings: SettingsDep
 ) -> FloorOut:
     """Nimmt den Grundriss an. Der Inhalt der Anfrage ist das Bild selbst."""
 
@@ -858,7 +906,7 @@ async def upload_plan(
             },
         )
         db.commit()
-        return floor_out(db, row)
+        return floor_out(db, user, row)
 
     return await receive_file(
         request,
@@ -872,7 +920,7 @@ async def upload_plan(
 
 @router.put("/floors/{floor_id}/plan/rotation")
 def rotate_plan(
-    request: Request, floor_id: ObjectId, body: RotationIn, user: Editor, db: DbDep
+    request: Request, floor_id: ObjectId, body: RotationIn, user: Keeper, db: DbDep
 ) -> FloorOut:
     """Dreht den Grundriss beim Anzeigen; Bild, Räume und Plätze bleiben gespeichert."""
     row = _floor(db, floor_id)
@@ -894,11 +942,11 @@ def rotate_plan(
             {"vorher": before, "nachher": body.rotation},
         )
         db.commit()
-    return floor_out(db, row)
+    return floor_out(db, user, row)
 
 
 @router.delete("/floors/{floor_id}/plan")
-def delete_plan(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) -> FloorOut:
+def delete_plan(request: Request, floor_id: ObjectId, user: Keeper, db: DbDep) -> FloorOut:
     """Entfernt den Grundriss; die Räume bleiben mit ihrer Lage erhalten."""
     row = _floor(db, floor_id)
     plan = db.get(InventoryFloorPlan, row.id)
@@ -906,7 +954,7 @@ def delete_plan(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) -
         db.delete(plan)
         _audit(db, request, user, "grundriss_entfernt", "etage", row.id)
         db.commit()
-    return floor_out(db, row)
+    return floor_out(db, user, row)
 
 
 # --- Räume --------------------------------------------------------------------------------
@@ -917,22 +965,12 @@ ROOM_TAKEN = "Diesen Raum gibt es auf dieser Etage schon."
 
 def _room_name_free(db: Session, floor_id: int, name: str, own_id: int | None) -> None:
     query = select(InventoryRoom).where(
-        InventoryRoom.floor_id == floor_id, func.lower(InventoryRoom.name) == name.casefold()
+        InventoryRoom.floor_id == floor_id, func.lower(InventoryRoom.name) == name.lower()
     )
     if own_id is not None:
         query = query.where(InventoryRoom.id != own_id)
     if db.scalars(query.limit(1)).first() is not None:
         raise _conflict(ROOM_TAKEN)
-
-
-@contextmanager
-def _room_name_guard(db: Session, detail: str) -> Iterator[None]:
-    """Gleichzeitig vergebener Raumname: 409 statt Fehler aus der Datenbank."""
-    try:
-        yield
-    except IntegrityError as exc:
-        db.rollback()
-        raise _conflict(detail) from exc
 
 
 def _access_points_on(db: Session, floor_id: int) -> int:
@@ -956,7 +994,7 @@ def _rect(body: RoomIn) -> dict[str, float]:
 
 @router.post("/floors/{floor_id}/rooms", status_code=status.HTTP_201_CREATED)
 def create_room(
-    request: Request, floor_id: ObjectId, body: RoomIn, user: Editor, db: DbDep
+    request: Request, floor_id: ObjectId, body: RoomIn, user: Keeper, db: DbDep
 ) -> FloorOut:
     floor = _floor(db, floor_id)
     _room_name_free(db, floor.id, body.name, None)
@@ -969,7 +1007,7 @@ def create_room(
         **_rect(body),
     )
     db.add(row)
-    with _room_name_guard(db, ROOM_TAKEN):
+    with _name_guard(db, ROOM_TAKEN):
         db.flush()
     _audit(
         db,
@@ -987,7 +1025,7 @@ def create_room(
         },
     )
     db.commit()
-    return floor_out(db, floor)
+    return floor_out(db, user, floor)
 
 
 def _split(db: Session, floor_id: int, *, lock: bool) -> tuple[list[InventoryRoom], SplitPlan]:
@@ -1001,14 +1039,14 @@ def _split(db: Session, floor_id: int, *, lock: bool) -> tuple[list[InventoryRoo
 
 
 @router.get("/floors/{floor_id}/rooms/split")
-def preview_split(floor_id: ObjectId, user: Editor, db: DbDep) -> BulkPreview:
+def preview_split(floor_id: ObjectId, user: Keeper, db: DbDep) -> BulkPreview:
     """Vorschau: Welche Räume bekämen die Nummer als Namen und den Rest als Beschreibung?"""
     rooms, split = _split(db, _floor(db, floor_id).id, lock=False)
     return split.plan.preview(len(rooms))
 
 
 @router.post("/floors/{floor_id}/rooms/split")
-def split_rooms(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) -> BulkResult:
+def split_rooms(request: Request, floor_id: ObjectId, user: Keeper, db: DbDep) -> BulkResult:
     """Trennt Nummer und Nutzung bei allen Räumen der Etage, bei denen es eindeutig geht."""
     floor = _floor(db, floor_id)
     rooms, split = _split(db, floor.id, lock=True)
@@ -1020,7 +1058,7 @@ def split_rooms(request: Request, floor_id: ObjectId, user: Editor, db: DbDep) -
         if pair := split.parts.get(room.id):
             changes.append({"raum": room.id, "vorher": room.name, "nachher": pair[0]})
             room.name, room.description = pair
-    with _room_name_guard(db, "Die Räume wurden gerade geändert. Bitte versuch es noch einmal."):
+    with _name_guard(db, "Die Räume wurden gerade geändert. Bitte versuch es noch einmal."):
         db.flush()
     _audit(
         db,
@@ -1053,7 +1091,7 @@ def _keep_spots(db: Session, room_id: int, old: Rect, new: Rect) -> None:
 
 @router.put("/rooms/{room_id}")
 def update_room(
-    request: Request, room_id: ObjectId, body: RoomIn, user: Editor, db: DbDep
+    request: Request, room_id: ObjectId, body: RoomIn, user: Keeper, db: DbDep
 ) -> FloorOut:
     # Gesperrt lesen: Form und Plätze werden aus dem alten Stand berechnet
     row = db.get(InventoryRoom, room_id, with_for_update=True, populate_existing=True)
@@ -1097,7 +1135,7 @@ def update_room(
             ) from exc
         row.corners = [list(corner) for corner in moved]
     _keep_spots(db, row.id, old, new)
-    with _room_name_guard(db, ROOM_TAKEN):
+    with _name_guard(db, ROOM_TAKEN):
         db.flush()
     _audit(
         db,
@@ -1118,11 +1156,11 @@ def update_room(
         },
     )
     db.commit()
-    return floor_out(db, _floor(db, row.floor_id))
+    return floor_out(db, user, _floor(db, row.floor_id))
 
 
 @router.delete("/rooms/{room_id}")
-def delete_room(request: Request, room_id: ObjectId, user: Editor, db: DbDep) -> FloorOut:
+def delete_room(request: Request, room_id: ObjectId, user: Keeper, db: DbDep) -> FloorOut:
     # Gesperrt, damit nicht gleichzeitig ein Rack in den Raum kommt
     row = db.get(InventoryRoom, room_id, with_for_update=True)
     if row is None:
@@ -1154,4 +1192,4 @@ def delete_room(request: Request, room_id: ObjectId, user: Editor, db: DbDep) ->
     db.delete(row)
     _audit(db, request, user, "raum_geloescht", "raum", room_id, details)
     db.commit()
-    return floor_out(db, _floor(db, floor_id))
+    return floor_out(db, user, _floor(db, floor_id))

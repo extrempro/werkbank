@@ -15,6 +15,8 @@ import {
 const BASE = "/api/inventory";
 
 export const INVENTORY_EDITOR_ROLE = "Bestand.Editor";
+/** Städte bis Räume samt Grundriss ändern, an allen Standorten */
+export const LOCATIONS_ADMIN_ROLE = "Standorte.Admin";
 
 export type HardwareStatus = "aktiv" | "ausgemustert";
 export type Whereabouts = "entsorgt" | "abgegeben" | "leasing" | "hersteller";
@@ -228,6 +230,8 @@ export interface Purpose {
 export interface RackRole {
   id: number;
   name: string;
+  /** Schlüssel aus palette.ts */
+  color: string;
   used: number;
 }
 
@@ -372,7 +376,7 @@ export type MasterKind = "kinds" | "makers" | "reasons" | "departments" | "purpo
 
 export function createEntry(
   kind: MasterKind,
-  body: { name: string; has_storage?: boolean },
+  body: { name: string; has_storage?: boolean; color?: string },
 ): Promise<MasterData> {
   return postJson(`${BASE}/${kind}`, body, { quiet: true });
 }
@@ -380,7 +384,7 @@ export function createEntry(
 export function updateEntry(
   kind: MasterKind,
   id: number,
-  body: { name: string; has_storage?: boolean },
+  body: { name: string; has_storage?: boolean; color?: string },
 ): Promise<MasterData> {
   return putJson(`${BASE}/${kind}/${id}`, body, { quiet: true });
 }

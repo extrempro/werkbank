@@ -234,7 +234,7 @@ test("IT-Bestand: Standorte anlegen und Etage öffnen", async ({
   page,
 }, testInfo) => {
   const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
-  await loginAs(page, ["Bestand.Editor"], "Bernd Bestand");
+  await loginAs(page, ["Bestand.Editor", "Standorte.Admin"], "Bernd Bestand");
   await page.goto("/bestand/standorte");
   await expect(
     page.getByRole("heading", { level: 1, name: "Standorte" }),
@@ -360,7 +360,7 @@ test("IT-Bestand: Grundriss mit Raumnummern und anklickbaren Arbeitsplätzen", a
   page,
 }, testInfo) => {
   const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
-  await loginAs(page, ["Bestand.Editor"], "Bernd Bestand");
+  await loginAs(page, ["Bestand.Editor", "Standorte.Admin"], "Bernd Bestand");
   const send = async <T>(
     method: "post" | "put",
     path: string,
@@ -543,7 +543,7 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
   page,
 }, testInfo) => {
   const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
-  await loginAs(page, ["Bestand.Editor"], "Bernd Bestand");
+  await loginAs(page, ["Bestand.Editor", "Standorte.Admin"], "Bernd Bestand");
 
   // Abteilung in den Stammdaten
   await page.goto("/bestand/stammdaten");

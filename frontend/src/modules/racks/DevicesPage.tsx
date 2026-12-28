@@ -22,6 +22,7 @@ import { DeviceCreateForm } from "./DeviceCreateForm";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { Responsible, responsibleGroup, responsibleWords } from "../network/Responsible";
 import { roomPlace } from "./parts";
+import { RoleTag } from "./RoleTag";
 import { edgeText, heText } from "./layout";
 
 const hasPoe = (device: Device) => device.poe_gives + device.poe_needs > 0;
@@ -34,7 +35,7 @@ const poeCount = ({ poe_gives: gives, poe_needs: needs }: Device) =>
     .filter(Boolean)
     .join(", ");
 
-type Sort = "name" | "ort" | "wartung" | "eingetragen";
+type Sort = "name" | "rolle" | "ort" | "wartung" | "eingetragen";
 type Group = "keine" | "art" | "rolle" | "stack" | "raum" | "rack" | "bereich" | "zustaendig";
 
 const placeKey = (device: Device) =>
@@ -48,6 +49,14 @@ const SORTS: SortDef<Device, Sort>[] = [
     up: "A bis Z",
     down: "Z bis A",
     compare: (left, right) => left.name.localeCompare(right.name, "de", { numeric: true }),
+  },
+  {
+    key: "rolle",
+    label: "Rolle",
+    up: "A bis Z",
+    down: "Z bis A",
+    compare: (left, right) =>
+      (left.role?.name ?? "\uffff").localeCompare(right.role?.name ?? "\uffff", "de"),
   },
   {
     key: "ort",
@@ -76,7 +85,12 @@ const SORTS: SortDef<Device, Sort>[] = [
 const GROUPS: GroupDef<Device, Group>[] = [
   { key: "keine", label: "nicht gruppieren" },
   { key: "art", label: "nach Art", of: (device) => device.kind_text },
-  { key: "rolle", label: "nach Rolle", of: (device) => device.role?.name ?? "Ohne Rolle" },
+  {
+    key: "rolle",
+    label: "nach Rolle",
+    of: (device) => device.role?.name ?? "Ohne Rolle",
+    head: ({ role }) => role && <RoleTag role={role} />,
+  },
   { key: "stack", label: "nach Stack", of: (device) => device.stack?.name ?? "Ohne Stack" },
   {
     key: "raum",
@@ -104,11 +118,26 @@ export function placeText(place: NonNullable<Device["place"]>): string {
   return `Rack ${place.rack}, HE ${heText(place.unit)}${place.side === "hinten" ? " hinten" : ""}`;
 }
 
-/** IT-Bestand › Racks › Rack-Geräte: Liste, eine Zeile öffnet das Gerät selbst. */
+/** „Master sw-1 · verteilt auf Rack A1 und A2“ */
+function stackFacts(members: readonly Device[]): string {
+  const master = members.find((device) => device.stack?.master);
+  const racks = [...new Set(members.flatMap(({ place }) => (place ? [place.rack] : [])))];
+  const last = racks.at(-1);
+  return [
+    master ? `Master ${master.name}` : "kein Master",
+    racks.length > 1
+      ? `verteilt auf Rack ${racks.slice(0, -1).join(", ")} und ${last}`
+      : last && `Rack ${last}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** Art und Modell; steckt die Art schon im Namen des Modells, nur dieses. */
 const kindAndModel = ({ kind_text: kind, model }: Device) =>
   model.startsWith(kind) ? model : [kind, model].filter(Boolean).join(" · ");
 
+/** IT-Bestand › Racks › Rack-Geräte: Liste, eine Zeile öffnet das Gerät selbst. */
 export function DevicesPage() {
   const [data, setData] = useState<DevicesData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -230,14 +259,16 @@ export function DevicesPage() {
           groups={GROUPS}
           start={{ sort: { key: "name", up: true }, group: "keine" }}
           title={{ label: "Gerät", sort: "name" }}
-          sub={(device) => (
+          sub={(device, inStack) => (
             <>
-              {device.role && <div className="cell-sub dns-wrap">{device.role.name}</div>}
               <div className="cell-sub dns-wrap">{kindAndModel(device)}</div>
-              {device.stack && (
-                <div className="cell-sub dns-wrap">
-                  {device.stack.name}, Mitglied {device.stack.number} von {device.stack.count}
-                  {device.stack.master && " (Master)"}
+              {device.stack && !inStack && (
+                <div className="stack-tag">
+                  <Icon name="stapel" small />
+                  <span>
+                    {device.stack.name}, Mitglied {device.stack.number} von {device.stack.count}
+                    {device.stack.master && " (Master)"}
+                  </span>
                 </div>
               )}
               {hasPoe(device) && (
@@ -254,7 +285,25 @@ export function DevicesPage() {
             </>
           )}
           target={(device) => ({ to: devicePath(device.id) })}
+          stacks={{ of: (device) => device.stack, group: "stack", facts: stackFacts }}
+          more={{
+            label: "Rolle",
+            options: data.roles
+              .filter((role) => data.devices.some((device) => device.role?.id === role.id))
+              .map((role) => ({ value: String(role.id), label: role.name })),
+            test: (device, value) => String(device.role?.id) === value,
+          }}
           columns={[
+            ...(data.roles.length > 0
+              ? [
+                  {
+                    label: "Rolle",
+                    sort: "rolle" as const,
+                    cell: ({ role }: Device) =>
+                      role ? <RoleTag role={role} /> : <span className="budget-muted">–</span>,
+                  },
+                ]
+              : []),
             {
               label: "Platz",
               sort: "ort",
