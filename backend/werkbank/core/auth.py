@@ -72,7 +72,16 @@ ERROR_CODES = frozenset(
     }
 )
 # state oder nonce passt nicht, oder die Antwort hat nicht die erwartete Form
-ANSWER_ERRORS = (ValueError, RuntimeError, AttributeError, TypeError, LookupError)
+ANSWER_ERRORS = (
+    ValueError,
+    RuntimeError,
+    AttributeError,
+    TypeError,
+    LookupError,
+    ArithmeticError,
+)
+# Erlaubte Abweichung der Uhren bei der Gültigkeit des Tokens
+CLOCK_SKEW_SECONDS = 300
 OBJECT_ID = re.compile(r"[0-9A-Za-z-]{1,64}")
 
 logger = logging.getLogger(__name__)
@@ -195,6 +204,32 @@ def clean_claim(value: object, limit: int) -> str:
     """Text aus dem Token ohne Steuerzeichen und Ersatzzeichen (die Datenbank lehnt sie ab)."""
     kept = (char for char in str(value or "") if unicodedata.category(char) not in {"Cc", "Cs"})
     return "".join(kept)[:limit]
+
+
+def token_matches(claims: dict[str, Any], settings: Settings) -> bool:
+    """Ob das Token für diese Anwendung, von unserem Mandanten und noch gültig ist.
+
+    MSAL prüft nur noch die nonce, den Rest überlässt es der Anwendung. Die Signatur bleibt
+    ungeprüft: Das Token kommt per TLS direkt vom Token-Endpunkt (OpenID Connect Core 3.1.3.7).
+    """
+    tenant, audience = settings.entra_tenant_id, claims.get("aud")
+    # Die Anwendungs-ID kann in der Konfiguration groß geschrieben sein
+    if not isinstance(audience, str) or (
+        audience.lower() != settings.entra_client_id.strip().lower()
+    ):
+        return False
+    if (
+        claims.get("tid") != tenant
+        or claims.get("iss") != f"https://login.microsoftonline.com/{tenant}/v2.0"
+    ):
+        return False
+    now = now_utc().timestamp()
+    expires, not_before = claims.get("exp"), claims.get("nbf", 0)
+    return (
+        isinstance(expires, int)
+        and isinstance(not_before, int)
+        and not_before - CLOCK_SKEW_SECONDS <= now < expires + CLOCK_SKEW_SECONDS
+    )
 
 
 def _auth_time(claims: dict[str, Any]) -> datetime | None:
@@ -383,6 +418,8 @@ def callback(
         raise _deny(request, db, result.get("error", "kein_id_token"))
     if claims.get("tid") != settings.entra_tenant_id:
         raise _deny(request, db, "falscher_mandant")
+    if not token_matches(claims, settings):
+        raise _deny(request, db, "token_ungueltig")
     oid = claims.get("oid")
     if not isinstance(oid, str) or not OBJECT_ID.fullmatch(oid):
         raise _deny(request, db, "keine_objekt_id")

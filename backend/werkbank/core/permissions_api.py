@@ -237,6 +237,7 @@ def update(
 ) -> PersonOut:
     """Setzt die gewünschten Stufen einer Person; was von ihren Profilen abweicht, wird
     Abweichung. Fehlende Bereiche heißen „Kein Zugriff“. Wirkt sofort."""
+    prof.lock_changes(db)
     person = _get_person_locked(db, user_id)
     _check_levels(body.levels)
     before = levels_from_roles(person.permissions or [])
@@ -275,6 +276,7 @@ def set_person_profiles(
     user_id: uuid.UUID, body: ProfilesIn, user: AdminUser, db: DbDep, request: Request
 ) -> PersonOut:
     """Profile einer Person setzen. Abweichungen, die nun den Profilen gleichen, fallen weg."""
+    prof.lock_changes(db)
     person = _get_person_locked(db, user_id)
     wanted = sorted(set(body.profile_ids))
     found = db.scalars(select(PermissionProfile).where(PermissionProfile.id.in_(wanted))).all()
@@ -540,6 +542,7 @@ def preview_profile(body: ProfilePreviewIn, _: AdminUser, db: DbDep) -> list[Cha
 @router.post("/profiles", status_code=status.HTTP_201_CREATED)
 def create_profile(body: ProfileIn, user: AdminUser, db: DbDep, request: Request) -> ProfileOut:
     _check_levels(body.levels)
+    prof.lock_changes(db)
     profile = PermissionProfile(
         name=_unique_name(db, body.name, None),
         description=body.description.strip(),
@@ -568,6 +571,7 @@ def update_profile(
 ) -> ProfileOut:
     """Profil ändern; wirkt sofort für alle Personen mit diesem Profil."""
     _check_levels(body.levels)
+    prof.lock_changes(db)
     profile = _get_profile(db, profile_id)
     before = {"name": profile.name, "stufen": _audit_levels(dict(profile.levels or {}))}
     changes = prof.preview(db, profile, body.levels)
@@ -576,7 +580,7 @@ def update_profile(
     profile.levels = prof.clean_levels(body.levels)
     profile.known_areas = [area.key for area in AREAS]
     db.flush()
-    for person in prof.members(db, profile.id):
+    for person in prof.locked_members(db, profile.id):
         prof.refresh(db, person)
     write_audit(
         db,
@@ -601,6 +605,7 @@ def delete_profile(
     profile_id: ProfilePath, user: AdminUser, db: DbDep, request: Request
 ) -> dict[str, int]:
     """Profil löschen. Was es den Personen gab, bleibt bei ihnen als Abweichung."""
+    prof.lock_changes(db)
     profile = _get_profile(db, profile_id)
     name = profile.name
     count = prof.remove_profile(db, profile)

@@ -1,6 +1,7 @@
 """Berechtigungsprofile: Profile, Abweichungen, Überschneidungen, Löschen, Vorschau, Export."""
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from tests.conftest import wait_until_blocked
 from tests.test_auth import ORIGIN, client_for, login_as, make_app, make_settings
 from werkbank.core import profiles as prof
 from werkbank.core.models import AuditLog, PermissionProfile, User
@@ -454,3 +456,87 @@ def test_grants_name_unavailable_groups(
     monkeypatch.setattr(access, "group_source", lambda db, settings: Down())
     tickets = person_grants(db_session, make_settings(), user)["tickets"]
     assert (tickets.count, tickets.groups_missing) == (0, True)
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("removal", ["Kein Zugriff", "Profile entfernen"])
+def test_removed_rights_stay_removed_while_profile_changes(
+    migrated_db: None, db_session: Session, removal: str
+) -> None:
+    """Ein Profil und die Rechte seiner Mitglieder gleichzeitig ändern: Entzogen bleibt entzogen."""
+    app = make_app(make_settings(step_up_minutes=15))
+    first, second = client_for(app), client_for(app)
+    login_as(first, ["Werkbank.Admin"], oid="gleichzeitig-1")
+    login_as(second, ["Werkbank.Admin"], oid="gleichzeitig-2")
+    created = first.post(
+        "/api/admin/permissions/profiles",
+        json={"name": f"Gleichzeitig {removal}", "levels": {"budget": 1, "tools": 1}},
+        headers=H,
+    ).json()
+    people = [User(entra_oid=str(uuid.uuid4()), display_name=f"Person {n}") for n in range(6)]
+    db_session.add_all(people)
+    db_session.commit()
+    ids = [str(person.id) for person in people]
+    profile = f"/api/admin/permissions/profiles/{created['id']}"
+    body: dict[str, Any] = {"levels": {}} if removal == "Kein Zugriff" else {"profile_ids": []}
+    path = "" if removal == "Kein Zugriff" else "/profiles"
+
+    for level in (3, 2, 1, 3, 2, 1):
+        for person in ids:
+            url = f"/api/admin/permissions/{person}/profiles"
+            assert first.put(url, json={"profile_ids": [created["id"]]}, headers=H).is_success
+        change = {"name": created["name"], "levels": {"budget": level, "tools": 1}}
+        with ThreadPoolExecutor(2) as pool:
+            changed = pool.submit(first.put, profile, json=change, headers=H)
+            for person in ids:
+                url = f"/api/admin/permissions/{person}{path}"
+                assert second.put(url, json=body, headers=H).json()["levels"] == {}
+            assert changed.result().status_code == 200
+        db_session.expire_all()
+        assert [db_session.get_one(User, uuid.UUID(p)).permissions for p in ids] == [[]] * 6
+
+
+@pytest.mark.db
+def test_changes_to_rights_run_one_after_another(migrated_db: None, db_session: Session) -> None:
+    """Zuordnen wartet auf das Löschen des Profils und meldet dann 404 statt Serverfehler."""
+    app = make_app(make_settings(step_up_minutes=15))
+    admin = client_for(app)
+    login_as(admin, ["Werkbank.Admin"], oid="nacheinander")
+    profile = PermissionProfile(name="Wird gelöscht", levels={"budget": 1}, known_areas=[])
+    person = User(entra_oid=str(uuid.uuid4()), display_name="Ina Beispiel")
+    db_session.add_all([profile, person])
+    db_session.commit()
+    url = f"/api/admin/permissions/{person.id}/profiles"
+    body: dict[str, Any] = {"profile_ids": [profile.id]}
+    prof.lock_changes(db_session)
+    db_session.delete(db_session.get_one(PermissionProfile, profile.id))
+    db_session.flush()
+    with ThreadPoolExecutor(1) as pool:
+        answer = pool.submit(admin.put, url, json=body, headers=H)
+        wait_until_blocked(db_session)
+        db_session.commit()
+        assert answer.result().status_code == 404
+
+
+@pytest.mark.db
+def test_profile_change_waits_for_a_login(migrated_db: None, db_session: Session) -> None:
+    """Wird ein Mitglied bei der Anmeldung gerade Verwaltung, bleibt das in den letzten Rollen."""
+    admin = client_for(make_app(make_settings(step_up_minutes=15)))
+    login_as(admin, ["Werkbank.Admin"], oid="wartet")
+    profile = PermissionProfile(name="Wartet", levels={"budget": 1}, known_areas=[])
+    person = User(entra_oid=str(uuid.uuid4()), display_name="Ina Beispiel")
+    db_session.add_all([profile, person])
+    db_session.flush()
+    prof.set_profiles(db_session, person, [profile.id])
+    db_session.commit()
+    person.is_admin = True
+    db_session.flush()
+    change = {"name": "Wartet", "levels": {"budget": 2}}
+    url = f"/api/admin/permissions/profiles/{profile.id}"
+    with ThreadPoolExecutor(1) as pool:
+        answer = pool.submit(admin.put, url, json=change, headers=H)
+        wait_until_blocked(db_session)
+        db_session.commit()
+        assert answer.result().status_code == 200
+    db_session.refresh(person)
+    assert "Werkbank.Admin" in person.last_roles

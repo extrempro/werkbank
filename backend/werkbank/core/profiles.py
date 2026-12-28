@@ -13,9 +13,10 @@ ihre bisherigen Rechte als Abweichungen ohne Profil (entschieden), niemand verli
 from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import Select, delete, select
 from sqlalchemy.orm import Session
 
+from werkbank.core.locks import advisory_lock
 from werkbank.core.models import PermissionProfile, User, UserPermissionProfile
 from werkbank.core.permissions import (
     AREA_BY_KEY,
@@ -26,7 +27,21 @@ from werkbank.core.permissions import (
 )
 
 REASON_MAX = 200
+# Schlüssel der Sperre für Änderungen an Rechten und Profilen
+RIGHTS_LOCK = 715_401
 Override = dict[str, Any]
+
+
+def lock_changes(db: Session) -> None:
+    """Änderungen an Rechten und Profilen laufen nacheinander.
+
+    Die Rechte einer Person hängen von ihren Profilen ab. Ändern zwei Personen in der Verwaltung
+    gleichzeitig ein Profil und ein Mitglied, würde sonst die eine mit dem alten Stand der anderen
+    rechnen, und entzogene Rechte kämen zurück.
+    """
+    advisory_lock(db, RIGHTS_LOCK)
+    # Vor dem Warten Gelesenes kann veraltet sein
+    db.expire_all()
 
 
 def _valid_level(key: str, value: object) -> bool:
@@ -124,12 +139,24 @@ def set_profiles(db: Session, user: User, profile_ids: list[int]) -> None:
 
 
 def members(db: Session, profile_id: int) -> list[User]:
+    return list(db.scalars(_members_query(profile_id).order_by(User.display_name)))
+
+
+def _members_query(profile_id: int) -> Select[User]:
+    return (
+        select(User)
+        .join(UserPermissionProfile, UserPermissionProfile.user_id == User.id)
+        .where(UserPermissionProfile.profile_id == profile_id)
+    )
+
+
+def locked_members(db: Session, profile_id: int) -> list[User]:
+    """Zum Ändern: gesperrt wie bei der Anmeldung, die den Stand der Verwaltung ändern kann."""
+    query = _members_query(profile_id).order_by(User.id)
     return list(
         db.scalars(
-            select(User)
-            .join(UserPermissionProfile, UserPermissionProfile.user_id == User.id)
-            .where(UserPermissionProfile.profile_id == profile_id)
-            .order_by(User.display_name)
+            query.with_for_update(key_share=True, of=User),
+            execution_options={"populate_existing": True},
         )
     )
 
@@ -167,7 +194,7 @@ def preview(
 
 def remove_profile(db: Session, profile: PermissionProfile) -> int:
     """Profil löschen; was es den Personen gab, bleibt als Abweichung (entschieden)."""
-    people = members(db, profile.id)
+    people = locked_members(db, profile.id)
     for person in people:
         overrides = overrides_of(person)
         before = effective(baseline(profiles_of(db, person.id)), overrides)
