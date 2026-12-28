@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- **Access Points:** „Anschluss wählen“ beim Weg zum Switch öffnet die Angaben gleich beim Patchfeld. Gibt es kein passendes, steht dort, woran es liegt, statt dass das Feld fehlt.
+
 ## [0.383.0] – 2026-12-28
 
 ### Hinzugefügt
