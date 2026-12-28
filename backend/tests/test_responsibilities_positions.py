@@ -265,7 +265,7 @@ def test_merge_moves_responsibilities(db: Session, positions: dict[str, int]) ->
 
 
 def test_review_findings(db: Session, positions: dict[str, int]) -> None:
-    """Angriffstests aus der Nachprüfung (docs/security/asvs-l2.md, P118 bis P122)."""
+    """Angriffstests aus der Nachprüfung."""
     editor = inventory_editor()
     role = roles(editor)
     # Rollen zusammenlegen: Stellen in beiden Rollen bleiben erhalten

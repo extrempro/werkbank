@@ -327,7 +327,7 @@ def test_export(db: Session) -> None:
 
 
 def test_attacks_from_review(db: Session) -> None:
-    """Angriffstests aus der Nachprüfung (docs/security/asvs-l2.md, P89 bis P95)."""
+    """Angriffstests aus der Nachprüfung."""
     editor = inventory_editor()
     drive_id = drive(editor)
     role = roles(editor)
@@ -520,7 +520,7 @@ def test_team_sync_marks_gone_and_errors(db: Session, teams_clean: None) -> None
 
 
 def test_team_attacks_from_review(db: Session, teams_clean: None) -> None:
-    """Angriffstests der Nachprüfung zu Teams (docs/security/asvs-l2.md, P100 bis P105)."""
+    """Angriffstests der Nachprüfung zu Teams."""
     from concurrent.futures import ThreadPoolExecutor
 
     editor = inventory_editor()
