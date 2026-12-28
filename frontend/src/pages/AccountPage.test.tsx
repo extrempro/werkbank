@@ -92,6 +92,10 @@ describe("AccountPage", () => {
     expect(screen.getByText("Dieses Gerät")).toBeVisible();
     expect(screen.getByText(/läuft spätestens .* ab/)).toBeVisible();
     expect(screen.getByText("0.3.0")).toBeVisible();
+    expect(screen.getByRole("link", { name: /^Lizenzen/ })).toHaveAttribute(
+      "href",
+      "/lizenzen.txt",
+    );
     expect(screen.getByRole("link", { name: "Neuigkeiten ansehen" })).toHaveAttribute(
       "href",
       "/neuigkeiten",

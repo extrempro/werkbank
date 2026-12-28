@@ -3,6 +3,7 @@ import { extname, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { licenseNotices } from "./licenses/collect.ts";
 
 // Schreibt eine eindeutige Build-Kennung in den Service Worker, damit Browser jede neue
 // Version erkennen und den Update-Hinweis anzeigen.
@@ -68,7 +69,12 @@ const APP_VERSION = (
 ).version;
 
 export default defineConfig({
-  plugins: [react(), serviceWorkerVersion(), pdfjsAssets()],
+  plugins: [
+    react(),
+    serviceWorkerVersion(),
+    pdfjsAssets(),
+    licenseNotices({ "pdfjs-dist": PDFJS_DIRS }),
+  ],
   define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   build: {
     outDir: "dist",
