@@ -36,7 +36,7 @@ SEARCHED = _names("""
     inventory_workplaces
     lic_account_kinds lic_accounts lic_packages lic_positions lic_quota_members lic_quotas
     mon_fg_devices mon_fg_snapshots mon_nb_state mon_zbx_hosts
-    net_hosts net_ip_addresses net_ip_blocks net_records net_subnets net_zones
+    net_hosts net_ip_addresses net_ip_blocks net_records net_subnets net_vlans net_zones
     plan_devices plan_places
     project_meetings project_tasks projects
     rack_devices rack_fields rack_models rack_runs rack_stacks racks

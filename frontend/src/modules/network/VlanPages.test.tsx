@@ -1,0 +1,244 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { VlanPage } from "./VlanPage";
+import { VlansPage } from "./VlansPage";
+import { parseVlanPath, vlanText, type Vlan, type VlansData } from "./vlansApi";
+
+const area = { id: 1, name: "Haustechnik" };
+const siteA = { id: 7, name: "Standort A" };
+const siteB = { id: 8, name: "Standort B" };
+
+const clients: Vlan = {
+  id: 41,
+  number: 20,
+  name: "Clients",
+  note: "",
+  site: siteA,
+  area,
+  department: { id: 3, name: "Abteilung A" },
+  nets: [{ id: 11, cidr: "10.0.20.0/24", name: "Clients A", site: "Standort A" }],
+  can_edit: true,
+  foreign_nets: false,
+  created_at: "2026-12-01T08:00:00Z",
+  updated_at: "2026-12-01T08:00:00Z",
+  updated_by: "Ina Beispiel",
+  updated_by_oid: null,
+};
+const other: Vlan = { ...clients, id: 42, name: "Clients B", site: siteB, nets: [] };
+const phones: Vlan = {
+  ...clients,
+  id: 43,
+  number: 10,
+  name: "VLAN 10",
+  site: null,
+  area: null,
+  department: null,
+  nets: [],
+  can_edit: false,
+};
+
+const list: VlansData = {
+  vlans: [clients, other, phones],
+  areas: [area],
+  own_areas: [area],
+  sites: [siteA, siteB],
+  departments: [{ id: 3, name: "Abteilung A" }],
+  without_area: false,
+  can_create: true,
+  can_manage: false,
+  can_firewall: true,
+};
+
+interface Call {
+  method: string;
+  path: string;
+  body: unknown;
+}
+
+function serve(answers: Record<string, unknown>): Call[] {
+  const calls: Call[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push({
+        method,
+        path: input,
+        body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null,
+      });
+      return Promise.resolve(
+        new Response(JSON.stringify(answers[`${method} ${input}`] ?? []), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }),
+  );
+  return calls;
+}
+
+const posted = (calls: Call[]) => calls.filter((call) => call.method !== "GET");
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("VLANs", () => {
+  it("liest die Adresse und nennt ein VLAN ohne eigenen Namen nur einmal", () => {
+    expect(parseVlanPath("/bestand/netz/vlans/41")).toBe(41);
+    expect(parseVlanPath("/bestand/netz/vlans")).toBeNull();
+    expect(vlanText(clients)).toBe("20 Clients");
+    expect(vlanText(phones)).toBe("VLAN 10");
+  });
+
+  it("zeigt die Liste nach Nummer, wählbar ist nur, was man pflegt", async () => {
+    serve({ "GET /api/netz/vlans": list });
+    render(<VlansPage />);
+    await screen.findByRole("link", { name: "20 Clients" });
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual([
+      "VLAN 10",
+      "20 Clients",
+      "20 Clients B",
+    ]);
+    expect(rows[0]?.textContent).toContain("überall");
+    expect(rows[1]?.textContent).toContain("10.0.20.0/24");
+    expect(within(rows[0] as HTMLElement).queryByRole("checkbox")).toBeNull();
+    fireEvent.click(rows[1] as HTMLElement);
+    expect(window.location.pathname).toBe("/bestand/netz/vlans/41");
+  });
+
+  it("zeigt je Standort auch, was überall gilt, und sucht im Netz", async () => {
+    serve({ "GET /api/netz/vlans": list });
+    render(<VlansPage />);
+    await screen.findByRole("link", { name: "20 Clients" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Standort" }), {
+      target: { value: "8" },
+    });
+    expect(screen.getByText("2 von 3 VLANs")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "20 Clients" })).toBeNull();
+    expect(screen.getByRole("link", { name: "VLAN 10" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Filter aufheben/ }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "10.0.20" } });
+    expect(screen.getByText("1 von 3 VLANs")).toBeTruthy();
+  });
+
+  it("legt ein VLAN an und lässt das Fenster für das nächste offen", async () => {
+    window.history.replaceState(null, "", "/?auswahl=neu");
+    const calls = serve({ "GET /api/netz/vlans": list, "POST /api/netz/vlans": { id: 50 } });
+    render(<VlansPage />);
+    const dialog = await screen.findByRole("dialog", { name: "VLAN anlegen" });
+    const type = (name: RegExp, value: string) =>
+      fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
+    type(/^Nummer/, "4095");
+    fireEvent.click(within(dialog).getByRole("button", { name: "VLAN anlegen" }));
+    expect((await within(dialog).findAllByText(/Zahl von 1 bis 4094/)).length).toBeGreaterThan(0);
+    expect(posted(calls)).toEqual([]);
+    type(/^Nummer/, "30");
+    type(/^Name/, "Telefone");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen und nächstes eintragen" }));
+    expect(await screen.findByText("30 Telefone ist angelegt.")).toBeTruthy();
+    expect(posted(calls)[0]?.body).toEqual({
+      number: 30,
+      name: "Telefone",
+      note: "",
+      area_id: 1,
+      site_id: null,
+      department_id: null,
+    });
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Nummer/ }).value).toBe("");
+  });
+
+  it("bietet aus der Firewall an, was am gewählten Standort noch fehlt", async () => {
+    window.history.replaceState(null, "", "/?auswahl=firewall");
+    const vlan = { sources: ["firewall-01: vlan20"], everywhere: false, sites: [7] };
+    const calls = serve({
+      "GET /api/netz/vlans": list,
+      "GET /api/netz/vlans/firewall": [
+        { ...vlan, number: 10, name: "vlan10", everywhere: true, sites: [] },
+        { ...vlan, number: 20, name: "vlan20" },
+      ],
+      "POST /api/netz/vlans/firewall/apply": { count: 1 },
+    });
+    render(<VlansPage />);
+    // Überall gültig machen geht nicht: 20 steht schon an Standort A
+    expect(await screen.findByText(/schon eingetragen: 10, 20\./)).toBeTruthy();
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Standort B" }));
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /VLAN 20/ }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /^Name/ }), {
+      target: { value: "Clients" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "1 VLAN übernehmen" }));
+    await screen.findByText("1 VLAN ist übernommen.");
+    expect(posted(calls)[0]?.body).toEqual({
+      items: [{ number: 20, name: "Clients" }],
+      area_id: 1,
+      site_id: 8,
+      department_id: null,
+    });
+  });
+
+  it("macht mehrere auf einmal überall gültig", async () => {
+    const calls = serve({
+      "GET /api/netz/vlans": list,
+      "POST /api/netz/vlans/bulk/preview": {
+        total: 1,
+        affected: 1,
+        groups: [],
+        samples: [{ id: 42, title: "20 Clients B", before: "Standort B", after: "überall" }],
+      },
+    });
+    render(<VlansPage />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: /20 Clients B/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    fireEvent.change(await screen.findByRole("combobox", { name: /Was ändern/ }), {
+      target: { value: "standort-leer" },
+    });
+    await waitFor(() =>
+      expect(posted(calls)[0]?.body).toEqual({ ids: [42], action: "standort", value: null }),
+    );
+  });
+});
+
+describe("Ein VLAN", () => {
+  it("zeigt die Netze und nennt vor dem Löschen, was passiert", async () => {
+    const calls = serve({
+      "GET /api/netz/vlans/41": clients,
+      "DELETE /api/netz/vlans/41": { netze: 1 },
+    });
+    render(<VlanPage id={41} />);
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("20 Clients");
+    expect(screen.getByRole("link", { name: "10.0.20.0/24" }).getAttribute("href")).toBe(
+      "/bestand/netz/netze/11",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "VLAN löschen" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Es steht noch an einem Netz.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Löschen" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/bestand/netz/vlans"));
+    expect(posted(calls)).toHaveLength(1);
+  });
+
+  it("bietet das Löschen nicht an, wenn fremde Netze daran hängen", async () => {
+    serve({ "GET /api/netz/vlans/41": { ...clients, foreign_nets: true } });
+    render(<VlanPage id={41} />);
+    expect(await screen.findByRole("button", { name: "VLAN bearbeiten" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "VLAN löschen" })).toBeNull();
+    expect(screen.getByText(/nicht zu deinen Bereichen gehören/)).toBeTruthy();
+  });
+});

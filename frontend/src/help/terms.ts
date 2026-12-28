@@ -515,8 +515,13 @@ export const HELP = {
   },
   "netz.bereich": {
     term: "Pflegebereich",
-    text: "Der Bereich legt fest, wer Netze, Racks und Geräte pflegen darf, und ist Pflicht, sobald es einen gibt. Lesen dürfen sie alle mit dem Recht „Netz“ oder „Racks & Kabel“.",
+    text: "Der Bereich legt fest, wer Netze, VLANs, Racks und Geräte pflegen darf, und ist Pflicht, sobald es einen gibt. Lesen dürfen sie alle mit dem Recht „Netz“ oder „Racks & Kabel“.",
     topic: ["it-bestand", "netz-bereiche"],
+  },
+  "netz.vlan": {
+    term: "VLAN",
+    text: "Ein VLAN trennt mehrere Netze auf denselben Kabeln und Switches, erkannt an einer Nummer von 1 bis 4094. „Überall“ heißt: Es ist an allen Standorten dasselbe.",
+    topic: ["it-bestand", "vlans"],
   },
   "racks.he": {
     term: "Höheneinheit (HE)",
@@ -1511,6 +1516,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/netz/abgleich": [["it-bestand", "dns-abgleich"]],
   "/bestand/netz/ips": [["it-bestand", "oeffentliche-ips"]],
   "/bestand/netz/netze": [["it-bestand", "ip-adressen"]],
+  "/bestand/netz/vlans": [["it-bestand", "vlans"]],
   "/bestand/netz/bereiche": [["it-bestand", "netz-bereiche"]],
   "/bestand/racks": [["it-bestand", "racks"]],
   "/bestand/racks/geraete": [

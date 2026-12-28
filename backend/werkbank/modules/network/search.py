@@ -1,12 +1,13 @@
-"""Suche im Netz: Netze, Adressen, öffentliche IPs, DNS-Zonen und ihre Einträge."""
+"""Suche im Netz: Netze, VLANs, Adressen, öffentliche IPs, DNS-Zonen und ihre Einträge."""
 
 import ipaddress
 from dataclasses import replace
 
-from sqlalchemy import case, func, select
+from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.types import String
 
 from werkbank.core.search import FETCH_PER_KIND, SearchContext, SearchHit
+from werkbank.modules.inventory.models import InventorySite
 from werkbank.modules.network.ips import READ_ROLES as PUBLIC_ROLES
 from werkbank.modules.network.models import (
     KIND_INTERNAL,
@@ -16,6 +17,7 @@ from werkbank.modules.network.models import (
     NetIpBlock,
     NetRecord,
     NetSubnet,
+    NetVlan,
     NetZone,
 )
 from werkbank.modules.network.service import fqdn_of
@@ -33,7 +35,7 @@ def network_search(ctx: SearchContext) -> list[SearchHit]:
         ctx = replace(ctx, text=str(wanted), words=(str(wanted),))
     hits: list[SearchHit] = []
     if ctx.user.has_any_role(*READ_ROLES):
-        hits += [*_subnets(ctx, wanted), *_hosts(ctx)]
+        hits += [*_vlans(ctx), *_subnets(ctx, wanted), *_hosts(ctx)]
     if ctx.user.has_any_role(*PUBLIC_ROLES):
         hits += [*_public(ctx), *_zones(ctx), *_records(ctx)]
     return hits
@@ -55,17 +57,15 @@ def _subnets(
         NetSubnet.cidr,
         NetSubnet.name,
         NetSubnet.note,
-        case(
-            (NetSubnet.vlan.is_not(None), func.concat("VLAN ", NetSubnet.vlan, type_=String)),
-            else_="",
-        ),
+        case((NetVlan.id.is_not(None), _vlan_text()), else_=""),
     )
     if wanted is not None:
         span = net_index(ctx.db, public=False).of(wanted)
         if span is not None and span.subnet_id is not None:
             condition = condition | (NetSubnet.id == span.subnet_id)
-    rows = ctx.db.scalars(
-        select(NetSubnet)
+    rows = ctx.db.execute(
+        select(NetSubnet, NetVlan.number)
+        .outerjoin(NetVlan, NetVlan.id == NetSubnet.vlan_id)
         .where(condition)
         .order_by(ctx.order(NetSubnet.name), func.lower(NetSubnet.name), NetSubnet.id)
         .limit(FETCH_PER_KIND)
@@ -75,10 +75,34 @@ def _subnets(
             module=MODULE,
             kind="Netz",
             title=f"{row.name} · {row.cidr}" if row.name else row.cidr,
-            subtitle=f"VLAN {row.vlan}" if row.vlan is not None else None,
+            subtitle=f"VLAN {number}" if number is not None else None,
             link=f"/bestand/netz/netze/{row.id}",
         )
-        for row in rows
+        for row, number in rows
+    ]
+
+
+def _vlan_text() -> ColumnElement[str]:
+    return func.concat("VLAN ", NetVlan.number, " ", NetVlan.name, type_=String)
+
+
+def _vlans(ctx: SearchContext) -> list[SearchHit]:
+    rows = ctx.db.execute(
+        select(NetVlan, InventorySite.name)
+        .outerjoin(InventorySite, InventorySite.id == NetVlan.site_id)
+        .where(ctx.where(_vlan_text(), NetVlan.note))
+        .order_by(ctx.order(NetVlan.name), NetVlan.number, NetVlan.id)
+        .limit(FETCH_PER_KIND)
+    ).all()
+    return [
+        SearchHit(
+            module=MODULE,
+            kind="VLAN",
+            title=f"VLAN {row.number} · {row.name}",
+            subtitle=site or "überall",
+            link=f"/bestand/netz/vlans/{row.id}",
+        )
+        for row, site in rows
     ]
 
 

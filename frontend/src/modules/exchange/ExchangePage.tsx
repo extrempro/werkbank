@@ -49,8 +49,8 @@ export function ExchangePage() {
           Import und Export <InfoTip term="austausch.kennung" />
         </h1>
         <p className="page-sub">
-          Netze, DNS-Zonen, Racks und Kabel als CSV-Dateien herunterladen, bearbeiten und wieder
-          einlesen.
+          Netze, VLANs, DNS-Zonen, Racks und Kabel als CSV-Dateien herunterladen, bearbeiten und
+          wieder einlesen.
         </p>
       </header>
       {failed && (

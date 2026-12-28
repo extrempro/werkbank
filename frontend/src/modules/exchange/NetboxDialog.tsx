@@ -19,11 +19,11 @@ const RACK_CHOICES: readonly { value: NetboxChoice; label: string; hint: string 
   { value: "alles", label: "Alle Racks und Geräte", hint: "Alles aus allen Standorten." },
 ];
 const NET_CHOICES: typeof RACK_CHOICES = [
-  { value: "netze", label: "Einzelne Netze", hint: "Mit allen IP-Adressen darin." },
+  { value: "netze", label: "Einzelne Netze", hint: "Mit ihrem VLAN und allen IP-Adressen darin." },
   {
     value: "alle_netze",
     label: "Alle Netze und IP-Adressen",
-    hint: "Auch Adressen, die zu keinem Gerät gehören.",
+    hint: "Auch VLANs ohne Netz und Adressen, die zu keinem Gerät gehören.",
   },
 ];
 const WORDS = {

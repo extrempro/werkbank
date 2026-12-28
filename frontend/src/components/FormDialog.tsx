@@ -20,6 +20,7 @@ export function FormDialog({
   wide = false,
   narrow = false,
   dirty,
+  guard = false,
   busy = false,
   actions,
   summary,
@@ -37,6 +38,8 @@ export function FormDialog({
   narrow?: boolean;
   /** Etwas eingetragen oder geändert, noch nicht gespeichert */
   dirty: boolean;
+  /** Beim Wechsel der Seite auch ohne eigene Eingaben fragen, z. B. für die Maske dahinter */
+  guard?: boolean;
   /** Speichern läuft: Der Dialog bleibt offen. */
   busy?: boolean;
   /** Hauptaktion und weitere Knöpfe; „Abbrechen“ steht immer dahinter. */
@@ -53,7 +56,7 @@ export function FormDialog({
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const [ask, confirmDialog] = useConfirm();
-  const leaveDialog = useLeaveGuard(dirty);
+  const leaveDialog = useLeaveGuard(dirty || guard);
 
   const close = useCallback(() => {
     // Esc schließt zuerst eine offene Erklärung (InfoTip), nicht gleich die ganze Maske.

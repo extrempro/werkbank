@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -87,6 +87,7 @@ from werkbank.modules.network.models import (
     NetIpBlock,
     NetSubnet,
     NetSubnetHistory,
+    NetVlan,
     NetZone,
 )
 from werkbank.modules.network.responsible import (
@@ -102,6 +103,13 @@ from werkbank.modules.network.responsible import (
     responsible_text,
 )
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.vlans import (
+    Numbers,
+    check_choice,
+    interface_vlan,
+    same_place,
+    vlan_text,
+)
 
 router = APIRouter(prefix="/api/netz")
 READ_ROLES = (Role.NETZ_READER, Role.NETZ_EDITOR, Role.NETZ_ADMIN)
@@ -261,12 +269,27 @@ def next_free(network: Network, dhcp: Dhcp, taken: set[int]) -> str | None:
 # --- Lesen ------------------------------------------------------------------------------------
 
 
+class VlanRef(BaseModel):
+    id: int
+    number: int
+    name: str
+
+
+class VlanChoice(VlanRef):
+    """Zur Auswahl am Netz"""
+
+    # None: überall
+    site_id: int | None
+
+
 class SubnetOut(BaseModel):
     id: int
     cidr: str
     version: int
     name: str
+    # Nur die Nummer, damit eine vor dem Update geöffnete Seite weiter läuft
     vlan: int | None
+    vlan_ref: VlanRef | None
     dhcp_from: str
     dhcp_to: str
     note: str
@@ -305,6 +328,7 @@ class SubnetsOut(BaseModel):
     sites: list[Ref]
     # Zur Auswahl für „Zuständig“
     departments: list[Ref]
+    vlans: list[VlanChoice]
     # Darf die Person ein Netz ohne Bereich anlegen?
     without_area: bool
     can_create: bool
@@ -333,6 +357,11 @@ class Labels:
     departments: dict[int, str]
     # Nur für ältere Einträge ohne Abteilung
     positions: dict[int, InventoryPosition]
+    vlans: dict[int, NetVlan]
+
+    def vlan(self, row: NetSubnet) -> VlanRef | None:
+        found = self.vlans.get(row.vlan_id or 0)
+        return VlanRef(id=found.id, number=found.number, name=found.name) if found else None
 
     def responsible(self, row: NetSubnet) -> ResponsibleOut | None:
         return responsible_out(row, self.departments, self.positions, self.inventory)
@@ -353,6 +382,9 @@ def _labels(db: Session, user: CurrentUser) -> Labels:
         positions={
             row.id: row
             for row in db.scalars(select(InventoryPosition).where(InventoryPosition.id.in_(used)))
+        },
+        vlans={
+            row.id: row for row in db.scalars(select(NetVlan).order_by(NetVlan.number, NetVlan.id))
         },
     )
 
@@ -413,12 +445,14 @@ def _subnet_out(
     labels: Labels,
     oids: dict[uuid.UUID, str],
 ) -> SubnetOut:
+    vlan = labels.vlan(row)
     return SubnetOut(
         id=row.id,
         cidr=row.cidr,
         version=row.version,
         name=row.name,
-        vlan=row.vlan,
+        vlan=vlan.number if vlan else None,
+        vlan_ref=vlan,
         dhcp_from=row.dhcp_from,
         dhcp_to=row.dhcp_to,
         note=row.note,
@@ -490,6 +524,10 @@ def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
         own_areas=_refs(access.choices()),
         sites=_refs(labels.sites),
         departments=_refs(labels.departments),
+        vlans=[
+            VlanChoice(id=row.id, number=row.number, name=row.name, site_id=row.site_id)
+            for row in labels.vlans.values()
+        ],
         without_area=access.may_place(None),
         can_create=access.any,
         can_manage=access.admin,
@@ -675,10 +713,23 @@ class Placement(DepartmentIn):
 class SubnetIn(Placement):
     cidr: str = Field(min_length=1, max_length=60)
     name: str = Field(min_length=1, max_length=120)
-    vlan: int | None = Field(default=None, ge=1, le=VLAN_MAX)
+    vlan_id: DbId | None = None
     dhcp_from: str = Field(default="", max_length=60)
     dhcp_to: str = Field(default="", max_length=60)
     note: str = Field(default="", max_length=2000)
+
+    @model_validator(mode="before")
+    @classmethod
+    def no_number(cls, data: Any) -> Any:
+        """Eine vor dem Update geöffnete Seite schickt noch die Nummer. Angenommen, nähme das
+        Speichern das VLAN unbemerkt heraus."""
+        if isinstance(data, dict) and "vlan" in data:
+            # Kein ValueError: Den Text daraus zeigt die Oberfläche nicht
+            raise HTTPException(
+                status_code=409,
+                detail="Die Werkbank wurde aktualisiert. Bitte lade die Seite neu.",
+            )
+        return data
 
     @field_validator("name")
     @classmethod
@@ -699,13 +750,13 @@ def _forbidden() -> HTTPException:
 
 
 def _check_area(access: NetAccess, area_id: int | None) -> None:
-    """Darf die Person ein Netz in diesen Bereich legen?"""
+    """Darf die Person ein Netz oder VLAN in diesen Bereich legen?"""
     if area_id is not None and area_id not in access.areas:
         raise HTTPException(status_code=422, detail="Diesen Bereich gibt es nicht.")
     if not access.may_place(area_id):
         if area_id is None and access.any:
             raise HTTPException(status_code=422, detail="Bitte einen Bereich wählen.")
-        raise _forbidden()
+        raise HTTPException(status_code=403, detail="Diesen Bereich pflegst du nicht.")
 
 
 def _range_problem(access: NetAccess, network: Network) -> str | None:
@@ -776,10 +827,11 @@ def _values(db: Session, row: NetSubnet) -> dict[str, str]:
 
     area = db.get(NetArea, row.area_id) if row.area_id else None
     site = db.get(InventorySite, row.site_id) if row.site_id else None
+    vlan = db.get(NetVlan, row.vlan_id) if row.vlan_id else None
     return {
         "Netz": row.cidr,
         "Name": row.name,
-        "VLAN": str(row.vlan) if row.vlan else "",
+        "VLAN": vlan_text(vlan) if vlan else "",
         "DHCP-Bereich": f"{row.dhcp_from} bis {row.dhcp_to}" if row.dhcp_from else "",
         "Bereich": area.name if area else "",
         "Standort": site.name if site else "",
@@ -852,6 +904,13 @@ def _audit_many(
         _audit(db, user, ip, action, object_type, "mehrere", values)
 
 
+def _audit_vlans(db: Session, user: CurrentUser, ip: str | None, numbers: Numbers) -> None:
+    """VLANs, die mit neuen Netzen entstanden sind"""
+    if numbers.added:
+        lines = [f"{row.id}: {vlan_text(row)}" for row in numbers.added]
+        _audit_many(db, user, ip, "netz_vlan.mit_netz_angelegt", "netz_vlan", {}, lines)
+
+
 def _audit_values(values: dict[str, str]) -> dict[str, Any]:
     """Werte fürs Audit-Log: Notizen sind Freitext und stehen dort nur mit ihrer Länge."""
     out: dict[str, Any] = {key: value for key, value in values.items() if key != "Notiz"}
@@ -869,7 +928,7 @@ def _new_subnet(
     user: CurrentUser,
     network: Network,
     name: str,
-    vlan: int | None,
+    vlan_id: int | None,
     place: Placement,
     note: str = "",
     dhcp: tuple[str, str] = ("", ""),
@@ -878,7 +937,7 @@ def _new_subnet(
         cidr=str(network),
         version=network.version,
         name=name,
-        vlan=vlan,
+        vlan_id=vlan_id,
         dhcp_from=dhcp[0],
         dhcp_to=dhcp[1],
         note=note,
@@ -904,7 +963,8 @@ def create_subnet(request: Request, body: SubnetIn, user: Reader, db: DbDep) -> 
     dhcp = _check_dhcp(network, body.dhcp_from, body.dhcp_to)
     _no_overlap(net_index(db), network)
     _check_placement(db, body)
-    row = _new_subnet(db, user, network, body.name, body.vlan, body, body.note, dhcp)
+    check_choice(db, body.vlan_id, body.site_id)
+    row = _new_subnet(db, user, network, body.name, body.vlan_id, body, body.note, dhcp)
     _audit(
         db,
         user,
@@ -963,11 +1023,12 @@ def update_subnet(
                 detail=f"{len(lost)} eingetragene Adressen passten nicht mehr, z. B. {lost[0]}.",
             )
     _check_placement(db, body)
+    check_choice(db, body.vlan_id, body.site_id)
     before = _values(db, row)
     row.cidr = str(network)
     row.version = network.version
     row.name = body.name
-    row.vlan = body.vlan
+    row.vlan_id = body.vlan_id
     row.dhcp_from, row.dhcp_to = dhcp
     row.note = body.note
     row.area_id = body.area_id
@@ -1413,6 +1474,8 @@ class ListRow(BaseModel):
 class ListPreview(BaseModel):
     rows: list[ListRow]
     problems: int
+    # Nummern, die es am Standort noch nicht gibt: Diese VLANs entstehen mit
+    new_vlans: list[int] = []
 
 
 HEADINGS = {"netz", "subnetz", "subnet", "cidr", "prefix", "präfix", "network"}
@@ -1448,14 +1511,26 @@ def _vlan(value: str) -> int | None:
     return int(text)
 
 
-def subnet_rows(index: NetIndex, text: str, access: NetAccess) -> list[ListRow]:
+def subnet_rows(
+    index: NetIndex,
+    text: str,
+    access: NetAccess,
+    numbers: Numbers | None = None,
+    site_id: int | None = None,
+) -> list[ListRow]:
     """Spalten: Netz, Name, VLAN, Notiz. Prüft gegen vorhandene Netze und die Zeilen davor."""
     rows = []
+    if numbers is not None:
+        numbers.load()
     for number, cells in split_lines(text, HEADINGS):
         cells = [*cells, "", "", ""][: max(4, len(cells))]
         value, name, problem, vlan = cells[0], cells[1][:120], None, None
         try:
             vlan = _vlan(cells[2])
+            if numbers is not None and vlan is not None:
+                numbers.find(vlan, site_id)
+        except HTTPException as exc:
+            problem = str(exc.detail)
         except ValueError:
             problem = "Das VLAN ist keine Zahl von 1 bis 4094."
         try:
@@ -1503,7 +1578,11 @@ def _all_good(rows: list[ListRow]) -> None:
 def subnet_list_preview(body: SubnetListIn, user: Reader, db: DbDep) -> ListPreview:
     access = access_of(db, user)
     _check_area(access, body.area_id)
-    return _preview(subnet_rows(net_index(db), body.text, access))
+    numbers = Numbers(db, user)
+    out = _preview(subnet_rows(net_index(db), body.text, access, numbers, body.site_id))
+    wanted = {row.vlan for row in out.rows if row.vlan is not None and row.problem is None}
+    out.new_vlans = [nr for nr in sorted(wanted) if numbers.find(nr, body.site_id) is None]
+    return out
 
 
 @router.post("/netze/liste/apply")
@@ -1514,14 +1593,17 @@ def subnet_list_apply(
     lock_nets(db)
     access = access_of(db, user)
     _check_area(access, body.area_id)
-    rows = subnet_rows(net_index(db), body.text, access)
+    numbers = Numbers(db, user)
+    rows = subnet_rows(net_index(db), body.text, access, numbers, body.site_id)
     _all_good(rows)
     _check_placement(db, body)
     lines = []
     for row in rows:
         network = ipaddress.ip_network(row.value)
-        new = _new_subnet(db, user, network, row.name, row.vlan, body, note=row.note)
+        vlan_id = numbers.get(row.vlan, body.site_id, body.area_id, body.department_id)
+        new = _new_subnet(db, user, network, row.name, vlan_id, body, note=row.note)
         lines.append(f"{new.id}: {new.cidr} {new.name}")
+    _audit_vlans(db, user, _ip(request), numbers)
     _audit_many(db, user, _ip(request), "netz.liste_eingefuegt", "netz", {}, lines)
     db.commit()
     return {"count": len(rows)}
@@ -1635,8 +1717,6 @@ def _suggestions(db: Session) -> dict[str, SuggestionOut]:
             if cidr in out:
                 continue
             name = plain_text(item.get("name"), 120)
-            match = re.fullmatch(r"vlan[-_. ]?([0-9]{1,4})", name, flags=re.IGNORECASE)
-            vlan = int(match.group(1)) if match and 1 <= int(match.group(1)) <= VLAN_MAX else None
             span = index.hit(network)
             problem = None
             if cidr in existing:
@@ -1647,7 +1727,7 @@ def _suggestions(db: Session) -> dict[str, SuggestionOut]:
                 cidr=cidr,
                 gateway=str(address.ip) if _addressable(network, address.ip) else "",
                 name=plain_text(item.get("alias"), 120) or name or cidr,
-                vlan=vlan,
+                vlan=interface_vlan(item),
                 device=device.name,
                 interface=name,
                 problem=problem,
@@ -1674,6 +1754,7 @@ def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) 
     known = _suggestions(db)
     index = net_index(db)
     _check_placement(db, body)
+    numbers = Numbers(db, user)
     lines = []
     for pick in body.items:
         found = known.get(pick.cidr)
@@ -1685,7 +1766,9 @@ def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) 
         _no_overlap(index, network)
         index.add(network, found.cidr)
         name = plain_text(pick.name, 120) or found.name
-        row = _new_subnet(db, user, network, name, pick.vlan, body)
+        # Ein neues VLAN heißt wie sein Interface
+        vlan_id = numbers.get(pick.vlan, body.site_id, body.area_id, body.department_id, found.name)
+        row = _new_subnet(db, user, network, name, vlan_id, body)
         lines.append(f"{row.id}: {row.cidr} {row.name}")
         if found.gateway:
             host = NetHost(
@@ -1695,6 +1778,7 @@ def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) 
             db.add(host)
             _add_history(db, user, host.address, "eingetragen", None, _host_values(db, host))
     _flush(db, "Eine Gateway-Adresse ist schon eingetragen.")
+    _audit_vlans(db, user, _ip(request), numbers)
     _audit_many(db, user, _ip(request), "netz.aus_firewall", "netz", {}, lines)
     db.commit()
     return {"count": len(body.items)}
@@ -1721,6 +1805,7 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "Netz",
             "Name",
             "VLAN",
+            "VLAN-Name",
             "Standort",
             "Bereich",
             "Zuständig",
@@ -1752,6 +1837,7 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 out.cidr,
                 out.name,
                 out.vlan,
+                out.vlan_ref.name if out.vlan_ref else None,
                 out.site.name if out.site else None,
                 out.area.name if out.area else None,
                 responsible_cell(out.responsible),
@@ -1793,8 +1879,8 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
 
 class SubnetBulk(BaseModel):
     ids: list[ItemId] = Field(min_length=1, max_length=MAX_IDS)
-    action: Literal["bereich", "standort", "abteilung", "loeschen"]
-    # Neuer Bereich, Standort oder neue Abteilung; None: keiner
+    action: Literal["bereich", "standort", "abteilung", "vlan", "loeschen"]
+    # Neuer Bereich, Standort, neue Abteilung oder neues VLAN; None: keins
     value: DbId | None = None
 
 
@@ -1812,6 +1898,9 @@ def _bulk_target(db: Session, access: NetAccess, body: SubnetBulk) -> str:
     if body.action == "abteilung" and body.value is not None:
         check_department(db, body.value)
         return department_names(db)[body.value]
+    if body.action == "vlan" and body.value is not None:
+        check_choice(db, body.value, None)
+        return vlan_text(db.get_one(NetVlan, body.value))
     return "ohne"
 
 
@@ -1838,10 +1927,17 @@ def _subnet_plan(db: Session, access: NetAccess, body: SubnetBulk) -> tuple[Plan
             plan.add_blocked(missing, "gibt es nicht mehr")
     counts = _host_counts(db, known)
     sites = _site_names(db)
+    vlans = {row.id: row for row in db.scalars(select(NetVlan))}
     for row in found:
         title = f"{row.cidr} {row.name}"
+        vlan = vlans.get(row.vlan_id or 0)
+        wanted = vlans.get(body.value or 0) if body.action == "vlan" else None
         if not access.may_edit(row.area_id):
             plan.add_blocked(row.id, FOREIGN)
+        elif body.action == "standort" and vlan and not same_place(vlan.site_id, body.value):
+            plan.add_blocked(row.id, "hat ein VLAN eines anderen Standorts")
+        elif wanted and not same_place(wanted.site_id, row.site_id):
+            plan.add_blocked(row.id, "liegt an einem anderen Standort als das VLAN")
         elif body.action == "loeschen":
             number = counts.get(row.id, 0)
             text = "1 Adresse" if number == 1 else f"{number} Adressen"
@@ -1851,6 +1947,7 @@ def _subnet_plan(db: Session, access: NetAccess, body: SubnetBulk) -> tuple[Plan
                 "bereich": (row.area_id, access.areas.get(row.area_id or 0, "ohne Bereich")),
                 "standort": (row.site_id, sites.get(row.site_id or 0, "ohne")),
                 "abteilung": (row.department_id, responsible_text(db, row) or "ohne"),
+                "vlan": (row.vlan_id, vlan_text(vlan) if vlan else "ohne"),
             }[body.action]
             # Eine ältere Stelle ist noch eingetragen: „ohne“ ändert dann etwas
             old = body.action == "abteilung" and body.value is None and row.position_id is not None
@@ -1910,6 +2007,8 @@ def _apply_subnets(
                 row.area_id = body.value
             elif body.action == "standort":
                 row.site_id = body.value
+            elif body.action == "vlan":
+                row.vlan_id = body.value
             elif body.value is None:
                 clear_responsible(row)
             else:

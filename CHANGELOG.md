@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.387.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **IT-Bestand › Netz › VLANs:** VLANs als eigene Einträge mit Nummer, Name, Standort oder „überall“, Bereich, zuständiger Abteilung und Notiz (`net_vlans`, `modules/network/vlan_api.py`, Migration 0192). Eine Nummer gibt es je Standort einmal. Mit Suche, Filter, Mehrfachbearbeitung, Excel-Export, globaler Suche und Audit.
+- **VLANs aus der Firewall** übernehmen, auch solche ohne eigenes Netz.
+- **Import und Export:** eigene Liste „VLANs“. **Aus NetBox** kommen VLANs mit Name und Standort mit. Der NetBox-Token braucht dafür zusätzlich „view“ für VLANs und VLAN-Gruppen.
+
+### Geändert
+
+- **Am Netz** wählt man das VLAN aus der Liste statt eine Zahl einzutragen (`vlan_id` statt `vlan`). Vorhandene Nummern werden beim Update zu Einträgen; dasselbe VLAN lässt sich für mehrere Netze auf einmal setzen.
+- Beim Einfügen einer Liste, aus der Firewall und beim Import entstehen fehlende VLANs mit, vorher angekündigt.
+- FortiGate-Änderungen nennen das VLAN eines Interfaces.
+
 ## [0.386.1] – 2026-12-28
 
 ### Hinzugefügt

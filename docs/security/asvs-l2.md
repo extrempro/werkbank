@@ -751,6 +751,25 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.387.0: VLANs als eigene Liste)
+
+Neu: VLANs als Einträge (`net_vlans`, `/api/netz/vlans`), Auswahl am Netz, Übernahme aus Firewall und NetBox, Liste in Import und Export. Lesen darf, wer Netze lesen darf; ändern nur, wer den Bereich des VLANs pflegt. Keine neuen Rollen; der NetBox-Token braucht zusätzlich „view“ für VLANs und VLAN-Gruppen. Personenbezogen ist nur, wer zuletzt geändert hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0192_vlans.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Geprüft gegen eine Testinstanz mit nachgebauter NetBox, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E28 | Eine vor dem Update geöffnete Seite schickte noch die Nummer; das Speichern hätte das VLAN unbemerkt vom Netz genommen (V2.2). | mittel | ✅ vor dem Merge behoben: abgelehnt mit der Bitte, neu zu laden |
+| P529 | Unabhängiger Prüfer: Gab es den Standort aus NetBox hier nicht, hing ein Netz danach ohne Hinweis am VLAN eines anderen Standorts (V2.2). | mittel | ✅ vor dem Merge behoben: Das VLAN bleibt leer, die Vorschau nennt die Zahl; `test_clashing_vlans_do_not_stop_the_rest` |
+| P530 | Der Grund zu E28 kam in der Oberfläche nicht an. | niedrig | ✅ vor dem Merge behoben: 409 mit Text; `test_network_subnets.py` |
+| P531 | Eine vor dem Update geöffnete Netzliste zeigte nach dem Neuladen der Daten nichts mehr an. | niedrig | ✅ vor dem Merge behoben: Die Schnittstelle liefert die Nummer weiter |
+| P532 | War in der Maske „Netz“ das Fenster für ein neues VLAN offen, fragte die Werkbank beim Verlassen der Seite nicht nach. | niedrig | ✅ vor dem Merge behoben; Test in `SubnetPages.test.tsx` |
+| P533 | Import: Ein abgewähltes VLAN entstand über sein Netz trotzdem, ohne Namen (V2.2). | niedrig | ✅ vor dem Merge behoben: Das Netz hängt an der Zeile des VLANs; `test_nets_need_their_vlan` |
+| P534 | Ein VLAN und seine Netze lassen sich nicht in einer Datei an einen anderen Standort setzen. | niedrig | Bewusst so: Die Meldung nennt den Weg über „überall“ |
+| P535 | Ungenaue Texte bei fehlendem Recht, beim Löschen einer Abteilung und in der Vorschau. | Hinweis | ✅ vor dem Merge behoben |
+
+**Bewusst so:** Wer ein VLAN pflegt, ändert mit dessen Namen auch, was an Netzen anderer Bereiche steht; am Netz selbst ändert sich nichts, darum steht es dort nicht im Verlauf, aber im Audit-Log. Sehr große Übernahmen brauchen bis zu 45 Sekunden, danach bricht die Werkbank ab, ohne etwas zu ändern.
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich, gleichzeitiges Anlegen und Löschen, Regel „eine Nummer je Standort“ auf allen Wegen, Formeln und Steuerzeichen, Suche, Mehrfachbearbeitung im Hintergrund, Migration vor und zurück mit vorhandenen Nummern. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox und echte Firewall.
+
 ## Nachprüfung vom 28.12.2026 (0.386.0: Eigenes Recht „Standorte“)
 
 Neu: Rollen `Standorte.Reader` und `Standorte.Admin` als eigener Bereich mit „Lesen“ und „Verwalten“. Alle schreibenden Endpunkte für Städte bis Räume verlangen jetzt `Standorte.Admin` statt `Bestand.Editor`; ohne „IT-Bestand“ fehlen Arbeitsplätze, Personen und Geräte in jeder Antwort (`sees_stock`). Migration 0191 gibt das Recht genau den bisherigen Bearbeitern. Berührte sicherheitskritische Pfade: `core/permissions.py`, `core/roles.py`, `modules/inventory/locations.py`, `backend/migrations/versions/0191_recht_standorte.py`, dazu die Versionsangaben. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.

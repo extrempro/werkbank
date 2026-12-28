@@ -30,7 +30,7 @@ from werkbank.modules.exchange.tables import (
     yes_no,
 )
 from werkbank.modules.network import api as dns
-from werkbank.modules.network import ips, subnets
+from werkbank.modules.network import ips, subnets, vlan_api
 from werkbank.modules.network.areas import NetAccess, access_of
 from werkbank.modules.network.device_links import PURPOSE_MAX, device_refs, may_read_racks
 from werkbank.modules.network.ips import parse_address, parse_block
@@ -42,9 +42,11 @@ from werkbank.modules.network.models import (
     NetIpBlock,
     NetRecord,
     NetSubnet,
+    NetVlan,
     NetZone,
 )
 from werkbank.modules.network.service import relative_record_name, zone_kind_for, zone_name
+from werkbank.modules.network.vlans import Numbers, same_place, vlan_text
 from werkbank.modules.network.zonefile import TTL_MAX
 from werkbank.modules.racks import addresses as device_addresses
 from werkbank.modules.racks.models import RackDevice
@@ -304,6 +306,79 @@ class AreaTable(Table):
         return super().may_import(ctx) and access_of(ctx.db, ctx.user).any
 
 
+class Vlans(AreaTable):
+    key = "vlans"
+    title = "VLANs"
+    prefix = "V"
+    columns = (
+        Column("Nummer", "1 bis 4094, je Standort nur einmal", required=True),
+        Column("Name", "", required=True),
+        Column("Standort", "Name wie unter „Standorte“; leer: überall"),
+        AREA,
+        NOTE,
+    )
+
+    def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
+        sites = subnets._site_names(ctx.db)
+        areas = access_of(ctx.db, ctx.user).areas
+        query = select(NetVlan).order_by(NetVlan.number, NetVlan.id)
+        return {
+            row.id: {
+                "Nummer": str(row.number),
+                "Name": row.name,
+                "Standort": sites.get(row.site_id or 0, ""),
+                "Bereich": areas.get(row.area_id or 0, ""),
+                "Notiz": row.note,
+            }
+            for row in ctx.db.scalars(_where(query, NetVlan.id, ids))
+        }
+
+    def in_scope(self, ctx: Context, scope: Scope) -> set[int] | None:
+        if scope.all:
+            return None
+        query = select(NetVlan.id)
+        if scope.area_id is not None:
+            query = query.where(NetVlan.area_id == scope.area_id)
+        if scope.site_id is not None:
+            query = query.where(NetVlan.site_id == scope.site_id)
+        return set(ctx.db.scalars(query))
+
+    def key_of(self, values: Values) -> Hashable:
+        return values["Nummer"], values.get("Standort", "")
+
+    def title_of(self, values: Values) -> str:
+        return f"VLAN {values['Nummer']} {values.get('Name', '')}".strip()
+
+    def clean(self, ctx: Context, column: str, text: str) -> str:
+        if column == "Nummer":
+            return number(text, 1, VLAN_MAX, column)
+        if column == "Bereich":
+            return clean_area(access_for(ctx), text) if text else ""
+        if column == "Standort":
+            everywhere = text.casefold() in ("", "überall")
+            return "" if everywhere else site_name(ctx, text)
+        return note(text, 2000) if column == "Notiz" else line(text, 120, column)
+
+    def prepare(self, ctx: Context, item: Item) -> None:
+        default_area(ctx, access_for(ctx), item)
+
+    def save_one(self, ctx: Context, item: Item) -> int:
+        values = merged(item)
+        current = ctx.db.get(NetVlan, item.id) if item.id is not None else None
+        body = vlan_api.VlanIn(
+            number=int(values["Nummer"]),
+            name=values["Name"],
+            note=values.get("Notiz", ""),
+            area_id=area_id_of(access_for(ctx), item, current),
+            site_id=_site_id(ctx, item, current),
+            department_id=current.department_id if current else None,
+        )
+        if item.id is None:
+            return vlan_api.create_vlan(ctx.request, body, ctx.user, ctx.db)["id"]
+        vlan_api.update_vlan(ctx.request, item.id, body, ctx.user, ctx.db)
+        return item.id
+
+
 class Subnets(AreaTable):
     key = "netze"
     title = "Interne Netze"
@@ -311,7 +386,7 @@ class Subnets(AreaTable):
     columns = (
         Column("Netz", "mit Präfix, z. B. 10.0.0.0/24", required=True),
         Column("Name", "", required=True),
-        Column("VLAN", "Nummer von 1 bis 4094"),
+        Column("VLAN", "Nummer; fehlt es am Standort noch, wird es angelegt"),
         Column("DHCP von", "erste Adresse"),
         Column("DHCP bis", "letzte Adresse"),
         Column("Standort", "Name wie unter „Standorte“"),
@@ -322,12 +397,13 @@ class Subnets(AreaTable):
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
         sites = subnets._site_names(ctx.db)
         areas = access_of(ctx.db, ctx.user).areas
+        vlans = {key: nr for key, nr in ctx.db.execute(select(NetVlan.id, NetVlan.number)).all()}
         rows = ctx.db.scalars(_where(select(NetSubnet), NetSubnet.id, ids)).all()
         return {
             row.id: {
                 "Netz": row.cidr,
                 "Name": row.name,
-                "VLAN": _text(row.vlan),
+                "VLAN": _text(vlans.get(row.vlan_id or 0)),
                 "DHCP von": row.dhcp_from,
                 "DHCP bis": row.dhcp_to,
                 "Standort": sites.get(row.site_id or 0, ""),
@@ -368,26 +444,54 @@ class Subnets(AreaTable):
 
     def prepare(self, ctx: Context, item: Item) -> None:
         default_area(ctx, access_for(ctx), item)
+        # Kommt das VLAN aus einer eigenen Zeile, gehört sie dazu. Ohne sie entstünde es noch
+        # einmal am Netz, ohne seinen Namen
+        values = merged(item)
+        wanted, site = _int(values.get("VLAN", "")), values.get("Standort", "")
+        if wanted is None or not {"VLAN", "Standort"} & item.values.keys():
+            return
+        sites = subnets._site_names(ctx.db)
+        for vlan_id, site_id in ctx.db.execute(
+            select(NetVlan.id, NetVlan.site_id).where(NetVlan.number == wanted)
+        ):
+            row = ctx.written.get((VLANS.key, vlan_id))
+            if row and (site_id is None or not site or sites.get(site_id) == site):
+                ctx.needs.add(row)
 
     def save_one(self, ctx: Context, item: Item) -> int:
         values = merged(item)
         current = ctx.db.get(NetSubnet, item.id) if item.id is not None else None
-        access = access_for(ctx)
+        area_id = area_id_of(access_for(ctx), item, current)
+        site_id = _site_id(ctx, item, current)
+        numbers = Numbers(ctx.db, ctx.user)
+        wanted = _int(values.get("VLAN", ""))
+        vlan = ctx.db.get(NetVlan, current.vlan_id) if current and current.vlan_id else None
+        keep = vlan and vlan.number == wanted and same_place(vlan.site_id, site_id)
+        vlan_id = vlan.id if vlan and keep else numbers.get(wanted, site_id, area_id)
+        subnets._audit_vlans(ctx.db, ctx.user, ips._ip(ctx.request), numbers)
         body = subnets.SubnetIn(
             cidr=values["Netz"],
             name=values["Name"],
-            vlan=_int(values.get("VLAN", "")),
+            vlan_id=vlan_id,
             dhcp_from=values.get("DHCP von", ""),
             dhcp_to=values.get("DHCP bis", ""),
             note=values.get("Notiz", ""),
-            area_id=area_id_of(access, item, current),
-            site_id=_site_id(ctx, item, current),
+            area_id=area_id,
+            site_id=site_id,
             department_id=current.department_id if current else None,
         )
-        if item.id is None:
-            return subnets.create_subnet(ctx.request, body, ctx.user, ctx.db)["id"]
-        subnets.update_subnet(ctx.request, item.id, body, ctx.user, ctx.db)
-        return item.id
+        entry_id = item.id
+        if entry_id is None:
+            entry_id = subnets.create_subnet(ctx.request, body, ctx.user, ctx.db)["id"]
+        else:
+            subnets.update_subnet(ctx.request, entry_id, body, ctx.user, ctx.db)
+        for row in numbers.added:
+            # Für die Vorschau: Das VLAN entsteht mit
+            text = vlan_text(row)
+            ctx.cache.setdefault("vlan_neu", {})[entry_id] = (
+                text if text.startswith("VLAN ") else f"VLAN {text}"
+            )
+        return entry_id
 
 
 def access_for(ctx: Context) -> NetAccess:
@@ -398,7 +502,7 @@ def access_for(ctx: Context) -> NetAccess:
     return cast("NetAccess", found)
 
 
-def _site_id(ctx: Context, item: Item, current: NetSubnet | None) -> int | None:
+def _site_id(ctx: Context, item: Item, current: NetSubnet | NetVlan | None) -> int | None:
     if "Standort" not in item.values:
         return current.site_id if current else None
     site = item.values["Standort"]
@@ -561,6 +665,7 @@ def _clean_management(ctx: Context, text: str) -> str:
 
 
 RECORDS = Records()
+VLANS = Vlans()
 SUBNETS = Subnets()
 HOSTS = Hosts()
 
@@ -699,4 +804,4 @@ class Addresses(Table):
 
 
 PUBLIC = Addresses()
-NETZ_TABLES: tuple[Table, ...] = (ZONES, RECORDS, SUBNETS, HOSTS, BLOCKS, PUBLIC)
+NETZ_TABLES: tuple[Table, ...] = (ZONES, RECORDS, VLANS, SUBNETS, HOSTS, BLOCKS, PUBLIC)

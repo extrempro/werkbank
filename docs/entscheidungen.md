@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 28.12.2026 | VLANs sind eigene Einträge mit Standort oder „überall“ (`net_vlans`), am Netz steht ein Verweis statt einer Zahl; „überall“ schließt dieselbe Nummer an jedem Standort aus | Nummern wiederholen sich an Standorten mit anderer Bedeutung. Ohne die Regel wäre bei einer Nummer nicht mehr eindeutig, welches VLAN gemeint ist, etwa beim Import oder beim Einlesen von Switches |
 | 28.12.2026 | Der Tenant aus NetBox ist nur ein Filter beim Holen und wird nicht gespeichert | Wer zuständig ist, sagen in der Werkbank Bereich und Abteilung; ein drittes Merkmal daneben liefe auseinander |
 | 27.12.2026 | Racks: Eingang und Ausgang stehen an der Gruppe von Stromanschlüssen (`rack_port_groups.flow`), nicht am Kabel; der Stromweg wird bei jedem Lesen berechnet (`modules/racks/supply.py`) | Einmal je Leiste oder Modell eintragen statt an jedem Kabel, und nichts Gespeichertes kann veralten. Aus Bezeichnungen wie „Input“ zu raten, ergäbe vor einer Wartung falsche Sicherheit |
 | 27.12.2026 | 3D-Ansicht der Racks mit three.js (`three` 0.187, MIT, ohne eigene Abhängigkeiten), geladen erst beim Öffnen (`modules/racks/scene`) | Drehen, Treffen von Anschlüssen und Zeichnen auf der Grafikkarte selbst zu bauen, wäre viel eigener Code. three.js wird breit gepflegt, braucht kein `eval` und keine Lockerung der CSP. Nicht 0.188, weil jünger als 7 Tage. Die flache Ansicht zeigt dasselbe ohne das Paket |
