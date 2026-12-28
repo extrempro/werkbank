@@ -6,6 +6,8 @@ interface LinkProps {
   children: ReactNode;
   className?: string;
   "aria-current"?: "page" | "true";
+  /** Ganzer Name, wo nur ein Kürzel steht; enthält den sichtbaren Text */
+  "aria-label"?: string;
   /** Tooltip, z. B. der ganze Name, wenn er gekürzt angezeigt wird */
   title?: string;
 }
@@ -20,7 +22,7 @@ export function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
 }
 
 /** Verweis innerhalb der Werkbank ohne Neuladen der Seite. */
-export function Link({ to, children, className, title, "aria-current": ariaCurrent }: LinkProps) {
+export function Link({ to, children, className, title, ...aria }: LinkProps) {
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!isPlainClick(event)) {
       return;
@@ -30,7 +32,14 @@ export function Link({ to, children, className, title, "aria-current": ariaCurre
     document.getElementById("inhalt")?.focus();
   };
   return (
-    <a href={to} className={className} title={title} aria-current={ariaCurrent} onClick={onClick}>
+    <a
+      href={to}
+      className={className}
+      title={title}
+      aria-current={aria["aria-current"]}
+      aria-label={aria["aria-label"]}
+      onClick={onClick}
+    >
       {children}
     </a>
   );

@@ -78,11 +78,10 @@ export function DeviceHead({ detail, read }: { detail: DeviceDetail; read: Switc
                 to={devicePath(member.device_id)}
                 className="stack-chip"
                 aria-current={member.device_id === device.id ? "page" : undefined}
+                aria-label={`Mitglied ${member.number}, ${member.name}`}
                 title={`${member.name}${member.master ? " (Master)" : ""}`}
               >
-                <span className="visually-hidden">Mitglied </span>
                 {member.number}
-                <span className="visually-hidden">, {member.name}</span>
               </Link>
             ))}
           </dd>

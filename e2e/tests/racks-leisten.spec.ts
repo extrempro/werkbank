@@ -198,6 +198,7 @@ test("Senkrechte Steckdosenleiste: einbauen, ansehen, Stromweg bis zur USV", asy
   await expect(way.getByRole("link", { name: /pdu-a/ })).toContainText(
     "Strom über Eingang 1",
   );
+  await page.getByRole("tab", { name: "Geräteinfos" }).click();
   const supply = page.getByRole("region", { name: /Stromversorgung/ });
   await expect(supply.getByText(/hängt nur an einer USV/)).toBeVisible();
   await expectNoA11yViolations(page);

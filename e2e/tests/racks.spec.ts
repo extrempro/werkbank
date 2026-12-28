@@ -569,6 +569,7 @@ test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
   await page.goto("/bestand/racks/geraete");
   await page.getByLabel("Suchen").fill(tag);
   await page.getByRole("link", { name: `switch-${tag}` }).click();
+  await page.getByRole("tab", { name: "Geräteinfos" }).click();
   const table = page.getByRole("table", { name: /^IP-Adressen von/ });
   await expect(table.getByText(`Backup ${tag}`)).toBeVisible();
   await page.getByRole("button", { name: "Adresse zuordnen" }).click();
@@ -1322,6 +1323,7 @@ test("Switch-Stack: anlegen über zwei Räume, im Rack und in der Liste sehen, a
   await page.goto("/bestand/racks/geraete");
   await page.getByRole("searchbox").fill(`sw-1-${tag}`);
   await page.getByRole("link", { name: `sw-1-${tag}` }).click();
+  await page.getByRole("tab", { name: "Geräteinfos" }).click();
   await expect(page.getByText("gehört zu keinem Stack")).toBeVisible();
   await page.getByRole("button", { name: "Stack zuordnen" }).click();
   const dialog = page.getByRole("dialog");
@@ -1344,6 +1346,17 @@ test("Switch-Stack: anlegen über zwei Räume, im Rack und in der Liste sehen, a
   await expect(members.getByRole("listitem").nth(2)).toContainText(
     `Raum ${rooms[1]}`,
   );
+  // Der Streifen führt zu den anderen Mitgliedern
+  await expect(page.getByRole("link", { name: /^Mitglied / })).toHaveCount(3);
+  await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+
+  // Verlauf nach Tagen, gefiltert
+  await page.getByRole("tab", { name: "Verlauf" }).click();
+  await expect(page).toHaveURL(/reiter=verlauf/);
+  const history = page.getByRole("tabpanel", { name: "Verlauf" });
+  await expect(history.getByText("Gerät angelegt")).toBeVisible();
+  await expect(history.getByText(new RegExp(`${stack}.*1`))).toBeVisible();
   await expectControlsApart(page);
   await expectNoA11yViolations(page);
 
@@ -1383,6 +1396,7 @@ test("Switch-Stack: anlegen über zwei Räume, im Rack und in der Liste sehen, a
   await expectNoA11yViolations(page);
 
   await page.getByRole("link", { name: `sw-3-${tag}` }).click();
+  await page.getByRole("tab", { name: "Geräteinfos" }).click();
   await page.getByRole("button", { name: "Stack bearbeiten" }).click();
   await page
     .getByRole("dialog")
