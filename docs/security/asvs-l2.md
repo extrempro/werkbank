@@ -767,6 +767,16 @@ Neu: Rollen `Standorte.Reader` und `Standorte.Admin` als eigener Bereich mit „
 
 **Ohne Fund geprüft:** alle Routen mit sechs Rollensätzen und Kopplung mit den übrigen Rechten, Antworten nach dem Speichern, Suche, fremder Origin, Eingabegrenzen, Skripte in Namen, Grundriss-Uploads samt Entzug des Rechts währenddessen, Rechteverwaltung, Migration auf und ab in 77 Kombinationen aus Profilen und Abweichungen. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte Anmeldung über Entra, Betrieb hinter dem Proxy, Migration auf echten Daten, Löschen eines Standorts mit Netz durch den Prüfer (eigener Test vorhanden), Service Worker.
 
+## Nachprüfung vom 28.12.2026 (0.385.1: fehlende IP-Adressen aus NetBox)
+
+Geändert: „Nur, was noch nicht übernommen ist“ bringt IP-Adressen mit, die schon übernommenen Geräten hier fehlen; Hinweise nennen den Grund, wenn keine kommen. Kein neuer Endpunkt, keine Migration, keine neuen Rechte oder Personendaten. Berührte sicherheitskritische Pfade: nur Versionsangaben. Eigene Prüfung mit Tests, kein unabhängiger Prüfer.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E27 | Fehlende IP-Adressen übernommener Geräte blieben ohne Hinweis weg (V2.3). | niedrig | ✅ behoben; `test_only_new_brings_missing_addresses`, `test_says_why_addresses_are_missing` |
+
+**Ohne Fund geprüft:** Ohne „Netz“ kommen weiter keine Adressen, nur der Hinweis auf das Recht; die Verwaltungsadresse setzt nur, wer das Gerät pflegt; Geräte ohne eigenes Recht bleiben unerwähnt.
+
 ## Nachprüfung vom 28.12.2026 (0.384.1: Live-Verbindungen der Dokumentation und Sitzungen)
 
 Geändert: Live-Verbindungen der Dokumentation sind an die Sitzung gebunden (`sessions_ended`, Prüfung alle 10 Sekunden), Zeitgrenze beim Senden, höchstens 10 Verbindungen je Person und Seite. Kein neuer Endpunkt, keine Migration, keine neuen Rechte oder Personendaten. Berührte sicherheitskritische Pfade: `backend/werkbank/core/sessions.py`, `backend/werkbank/core/auth.py`, `backend/werkbank/core/account_sessions.py`, `backend/werkbank/modules/doku/collab.py`, dazu die Versionsangaben. Unabhängiger Prüfer in zwei Runden mit rund 2.000 Anfragen und 1.700 Verbindungen gegen die laufende Testinstanz; Angriffstests in `tests/test_doku_sitzung.py`. Einzelheiten folgen nach dem Ausrollen.

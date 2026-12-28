@@ -61,6 +61,20 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.385.1",
+    date: "2026-12-28",
+    summary: "Aus NetBox kommen auch IP-Adressen, die Geräten in der Werkbank noch fehlen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Holst du etwas aus NetBox mit „Nur, was noch nicht übernommen ist“, kommen jetzt auch IP-Adressen mit, die deinen schon übernommenen Geräten noch fehlen.",
+          "Kommt keine IP-Adresse mit, steht jetzt der Grund da, zum Beispiel ein fehlendes Recht oder dass in NetBox keine am Gerät hängt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.385.0",
     date: "2026-12-28",
     summary: "Den Anschluss am Patchfeld trägst du beim Access Point jetzt direkt beim Weg ein.",
