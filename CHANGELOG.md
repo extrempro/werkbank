@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.395.1] – 2026-12-28
+
+### Behoben
+
+- **Anmeldung:** Ungültige Antworten und Rücksprungziele werden sauber abgelehnt oder ignoriert und im Audit-Log festgehalten.
+- **Rechte:** Änderungen der Verwaltung gelten auch, wenn sich die Person im selben Moment anmeldet.
+- **Audit-Log:** Meldet sich im selben Browser jemand anderes an, steht das Ende der vorigen Sitzung im Audit-Log. Beendete Sitzungen stehen dort genau einmal.
+
 ## [0.395.0] – 2026-12-28
 
 ### Hinzugefügt

@@ -1,10 +1,12 @@
 import os
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from werkbank.db import get_sessionmaker
@@ -36,3 +38,19 @@ def migrated_db() -> Iterator[None]:
 def db_session(migrated_db: None) -> Iterator[Session]:
     with get_sessionmaker()() as session:
         yield session
+
+
+def wait_until_blocked(db: Session) -> None:
+    """Wartet, bis eine andere Verbindung auf eine Sperre dieser Transaktion wartet."""
+    # pg_locks statt pg_stat_activity: Letztere bleibt in einer Transaktion auf dem ersten Stand
+    waiting = text(
+        "SELECT count(*) FROM pg_locks"
+        " WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+    )
+    deadline = time.monotonic() + 10
+    while not db.scalar(waiting):
+        if time.monotonic() > deadline:
+            # Sperre lösen, sonst wartet der andere Thread für immer
+            db.rollback()
+            raise AssertionError("Niemand wartet auf die Sperre.")
+        time.sleep(0.02)
