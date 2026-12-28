@@ -12,6 +12,7 @@ const clients: Vlan = {
   id: 41,
   number: 20,
   name: "Clients",
+  color: "blau",
   note: "",
   site: siteA,
   area,
@@ -163,6 +164,7 @@ describe("VLANs", () => {
     expect(posted(calls)[0]?.body).toEqual({
       number: 30,
       name: "Telefone",
+      color: null,
       note: "",
       area_id: 1,
       site_id: null,

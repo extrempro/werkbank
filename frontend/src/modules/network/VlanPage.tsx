@@ -14,6 +14,7 @@ import { replaceParams } from "../monitoring/fortigate/params";
 import { deviceVlanPath } from "../racks/api";
 import { subnetPath } from "./subnetsApi";
 import { VlanForm } from "./VlanForms";
+import { VlanMark } from "./VlanTag";
 import {
   deleteVlan,
   fetchVlan,
@@ -260,7 +261,9 @@ export function VlanPage({ id }: { id: number }) {
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand · Netz</p>
-          <h1 className="dns-wrap">{vlanText(vlan)}</h1>
+          <h1 className="dns-wrap vlan-tag">
+            <VlanMark vlan={vlan} />
+          </h1>
         </div>
         {canEdit && (
           <div className="actions">

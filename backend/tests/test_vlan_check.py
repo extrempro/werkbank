@@ -339,6 +339,14 @@ def test_take_over_and_leave(net: World) -> None:
         "everything": False,
     }
     assert first["since"] and first["kept"] is None and first["can_edit"]
+    # Auf der Seite des Switches stehen dieselben, an einem anderen keine
+    alone = net.send("get", f"{CHECK}/geraete/{device}")
+    assert alone["deviations"] == found["deviations"] and alone["can_create"]
+    # Anschluss 1 passt; an den übrigen gelesenen steht nur das VLAN ab Werk
+    assert alone["matching"][0] == ports[0] and not set(ports[1:3]) & set(alone["matching"])
+    assert {key: alone[key] for key in switch} == switch
+    other_device, _ = _switch(net, "SW-2", 2)
+    assert net.send("get", f"{CHECK}/geraete/{other_device}")["deviations"] == []
 
     path = f"{CHECK}/anschluesse/{first['id']}"
     net.send("post", path, {"action": "uebernehmen", "value": "alt"}, 409)

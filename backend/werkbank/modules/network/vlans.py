@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.core.palette import PaletteColor, least_used
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.models import InventorySite
 from werkbank.modules.network.ips import _flush
@@ -82,6 +83,11 @@ def far_net(db: Session, vlan_id: int, site_id: int | None) -> NetSubnet | None:
     ).first()
 
 
+def free_color(db: Session) -> PaletteColor:
+    """Farbe für ein neues VLAN: die, die am seltensten vorkommt"""
+    return least_used(db.scalars(select(NetVlan.color)))
+
+
 def touch(row: NetVlan, user: CurrentUser) -> None:
     row.updated_by = user.display_name[:200]
     row.updated_by_id = user.user_id
@@ -109,6 +115,8 @@ class Numbers:
         self.user = user
         self.rows: dict[int, list[NetVlan]] = {}
         self.added: list[NetVlan] = []
+        # Farben aller VLANs, erst beim ersten neuen gelesen
+        self.colors: list[str] | None = None
 
     def load(self) -> None:
         """Alle auf einmal, statt für jede Zeile einer Liste einzeln zu fragen"""
@@ -125,6 +133,14 @@ class Numbers:
     def find(self, number: int, site_id: int | None) -> NetVlan | None:
         return of_number(self._of(number), site_id)
 
+    def _color(self) -> PaletteColor:
+        """Nächste Farbe, ohne für jede Zeile einer Liste erneut zu fragen"""
+        if self.colors is None:
+            self.colors = list(self.db.scalars(select(NetVlan.color)))
+        color = least_used(self.colors)
+        self.colors.append(color)
+        return color
+
     def get(
         self,
         number: int | None,
@@ -140,6 +156,7 @@ class Numbers:
         row = NetVlan(
             number=number,
             name=plain_text(name, NAME_MAX) or f"VLAN {number}",
+            color=self._color(),
             note="",
             site_id=site_id,
             area_id=area_id,

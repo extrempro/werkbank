@@ -2,12 +2,15 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Device, DeviceDetail, Port, PortVlan } from "./api";
 import { DevicePage } from "./DevicePage";
-import { portSpan, sameVlans, tileText, tileWords, vlanUses, vlanWords } from "./portVlans";
+import { PortNet } from "./PortNet";
+import { portSpan, sameVlans, tileParts, vlanUses, vlanWords } from "./portVlans";
+import type { SwitchVlansDetail } from "./vlanCheckApi";
 
 const vlan = (id: number, number: number, name: string): PortVlan => ({
   id,
   number,
   name,
+  color: "petrol",
   elsewhere: false,
 });
 const vlans = [vlan(1, 20, "Clients"), vlan(2, 30, "Telefone"), vlan(3, 40, "Gäste")];
@@ -146,15 +149,12 @@ describe("VLANs an Anschlüssen", () => {
     const ports = detail.ports[0]?.ports ?? [];
     expect(vlanUses(ports).map((use) => portSpan(use.ports))).toEqual(["1-2", "4"]);
     expect(portSpan([port(1), port(2), port(1, { name: "SFP 1" })])).toBe("1-2, SFP 1");
-    expect(ports.map((entry) => tileText(entry, vlans))).toEqual(["20", "20", "", "alle"]);
-    expect(vlanWords(ports[0] as Port, vlans)).toBe("VLAN 20 untagged, tagged 30");
-    expect(vlanWords(ports[3] as Port, vlans)).toBe("alle VLANs");
-    // Der Vorlesetext beginnt mit dem, was auf der Kachel steht
-    expect(tileWords(ports[0] as Port, vlans)).toBe("20 als VLAN untagged, tagged 30");
-    expect(tileWords(port(5, { vlan: 1, vlan_all: true }), vlans)).toBe(
-      "alle VLANs, VLAN 20 untagged",
-    );
-    expect(tileWords(port(6, { tagged: [2] }), vlans)).toBe("tagged 30");
+    expect(vlanWords(ports[0] as Port, vlans)).toBe("20 Clients untagged, tagged 30 Telefone");
+    expect(vlanWords(ports[3] as Port, vlans)).toBe("alle VLANs tagged");
+    expect(vlanWords(port(5), vlans)).toBe("");
+    expect(tileParts(port(5, { vlan: 1, vlan_all: true }), vlans, null)).toEqual(["20", "alle"]);
+    expect(tileParts(ports[0] as Port, vlans, 1)).toEqual(["U", ""]);
+    expect(tileParts(ports[0] as Port, vlans, 3)).toEqual(["", ""]);
     expect(sameVlans(ports)).toBe(false);
     expect(sameVlans(ports.slice(0, 2))).toBe(true);
   });
@@ -197,14 +197,56 @@ describe("VLANs an Anschlüssen", () => {
     serve(detail);
     window.history.replaceState(null, "", "/bestand/racks/geraete/7?vlan=2");
     render(<DevicePage id={7} />);
-    expect(await screen.findByText("An Anschluss 1-2, 4")).toBeTruthy();
-    const marked = screen
-      .getAllByRole("button", { name: /Weg zeigen$/ })
-      .filter((tile) => tile.dataset.vlan);
-    expect(marked).toHaveLength(3);
-    const table = screen.getByRole("table", { name: "VLANs je Anschluss" });
-    expect(within(table).getAllByRole("row")).toHaveLength(3);
-    expect(within(table).getAllByRole("link", { name: "20 Clients" })).toHaveLength(1);
+    expect(await screen.findByText(/^tagged \(T\) an 1-2, 4$/)).toBeTruthy();
+    const tiles = () => screen.getAllByRole("button", { name: /Weg zeigen$/ });
+    expect(tiles().filter((tile) => tile.dataset.vlan)).toHaveLength(3);
+    expect(tiles().map((tile) => tile.textContent)).toEqual(["1 T", "2 T", "3 ", "4 T", "1 "]);
+    // Die Liste zeigt nur seine Anschlüsse, bis man es wieder abwählt
+    const table = screen.getByRole("table", { name: /^Liste der VLANs/ });
+    expect(within(table).getAllByRole("row")).toHaveLength(4);
+    expect(screen.getByText("3 von 4 Anschlüssen mit 30 Telefone")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "30 Telefone", pressed: true }));
+    expect(tiles().map((tile) => tile.textContent)).toEqual([
+      "1 20 +1",
+      "2 20 +1",
+      "3 ",
+      "4 alle",
+      "1 ",
+    ]);
+    expect(within(table).getAllByRole("row")).toHaveLength(5);
+  });
+
+  it("zeigt die VLANs je Anschluss, je VLAN oder gleiche zusammen, mit Suche", async () => {
+    const [first, ...others] = detail.ports[0]?.ports ?? [];
+    const plugged = { ...(first as Port), connected: "switch-02, 24", label: "Verbindung" };
+    serve({ ...detail, ports: [group(1, "kupfer", "", [plugged, ...others])] });
+    render(<DevicePage id={7} />);
+    const rows = () =>
+      within(screen.getByRole("table", { name: /^Liste der VLANs/ })).getAllByRole("row");
+    await screen.findByRole("table", { name: /^Liste der VLANs/ });
+    expect(rows()).toHaveLength(5);
+    expect(rows()[1]?.textContent).toContain("switch-02, 24");
+    const search = screen.getByRole("searchbox", { name: "Suchen" });
+    fireEvent.change(search, { target: { value: "verbindung" } });
+    expect(rows()).toHaveLength(2);
+    fireEvent.change(search, { target: { value: "telefone" } });
+    expect(screen.getByText("2 von 4 Anschlüssen")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "gibt es nicht" } });
+    expect(screen.getByText("Nichts gefunden.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Je VLAN" }));
+    expect(rows().map((row) => row.textContent)).toEqual([
+      "VLANUntagged anTagged an",
+      "20 Clients1-24",
+      "30 Telefone–1-2, 4",
+      "40 Gäste–4",
+    ]);
+    expect(window.location.search).toContain("ansicht=vlan");
+    fireEvent.click(screen.getByRole("button", { name: "Gleiche zusammen" }));
+    expect(rows()).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Ändern, Anschluss 1-2" }));
+    expect(await screen.findByRole("dialog", { name: "VLANs an 2 Anschlüssen" })).toBeTruthy();
   });
 
   it("zeigt ohne VLANs nichts dazu und ohne Recht auch keinen Knopf", async () => {
@@ -217,7 +259,7 @@ describe("VLANs an Anschlüssen", () => {
     const view = render(<DevicePage id={7} />);
     fireEvent.click(await screen.findByRole("button", { name: "Mehrere wählen" }));
     expect(screen.queryByText("VLANs an diesem Switch")).toBeNull();
-    expect(screen.queryByRole("combobox", { name: "VLAN hervorheben" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "VLAN hervorheben" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Kupfer 1\b.*wählen$/ }));
     fireEvent.click(screen.getByRole("button", { name: "VLANs eintragen" }));
     const dialog = await screen.findByRole("dialog", { name: "VLANs an Anschluss 1" });
@@ -274,6 +316,9 @@ describe("VLANs lesen aus", () => {
     open: 0,
     can_edit: true,
     can_link: true,
+    deviations: [],
+    matching: [],
+    can_create: true,
   };
 
   it("nennt Quelle und Stand und ordnet gelesene Anschlüsse von Hand zu", async () => {
@@ -308,5 +353,88 @@ describe("VLANs lesen aus", () => {
     render(<DevicePage id={7} />);
     await screen.findByText("VLANs an diesem Switch");
     expect(screen.queryByText("VLANs lesen aus")).toBeNull();
+  });
+
+  const side = (untagged: string) => ({ untagged, tagged: [], more: 0, everything: false });
+  const deviation = (id: number, more = {}) => ({
+    id: 100 + id,
+    device_id: 7,
+    device: "switch-01",
+    port: String(id),
+    entered: side("20 Clients"),
+    found: side("40 Gäste"),
+    read_port: `1/1/${id}`,
+    lag: "",
+    value: `stand-${id}`,
+    since: null,
+    problem: "",
+    missing: [],
+    kept: null,
+    can_edit: true,
+    ...more,
+  });
+  const fresh = {
+    ...source,
+    source: { ...source.source, state: "aktuell", read_at: "2026-12-28T08:00:00Z" },
+    deviations: [
+      deviation(1),
+      deviation(2, {
+        kept: { reason: "Umbau", by: "Ina Beispiel", by_oid: null, at: "2026-12-27T08:00:00Z" },
+      }),
+    ],
+    matching: [103],
+  };
+
+  it("stellt offene Abweichungen ganz nach oben und klärt sie gleich dort", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/7");
+    serve(detail, vlans, fresh);
+    render(<DevicePage id={7} />);
+    const panel = await screen.findByRole("region", {
+      name: "An 1 Anschluss ist der Switch anders eingestellt als eingetragen",
+    });
+    expect(panel.textContent).toContain("Untagged: 40 Gäste");
+    // Kachel und Zeile sind markiert, bewusst Gelassenes nicht
+    const tiles = screen.getAllByRole("button", { name: /Weg zeigen$/ });
+    expect(tiles.filter((tile) => tile.dataset.abweichung)).toHaveLength(1);
+    expect(tiles[0]?.getAttribute("aria-label")).toContain("am Switch anders gelesen");
+    const table = screen.getByRole("table", { name: /^Liste der VLANs/ });
+    expect(within(table).getAllByText("1 zu klären")).toHaveLength(1);
+    fireEvent.click(within(panel).getByRole("button", { name: "Klären, Anschluss 1" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Abweichung: switch-01, Anschluss 1",
+    });
+    expect(within(dialog).getByRole("radio", { name: /Das Gelesene/ })).toBeTruthy();
+    expect(within(dialog).getByText("1 von 1")).toBeTruthy();
+  });
+
+  it("sagt am Anschluss, ob der Switch dazu passt", () => {
+    const show = (id: number) => {
+      const decide = vi.fn();
+      const entry = detail.ports[0]?.ports.find((found) => found.id === id) as Port;
+      const view = render(
+        <PortNet
+          port={entry}
+          vlans={vlans}
+          read={fresh as unknown as SwitchVlansDetail}
+          onDecide={decide}
+        />,
+      );
+      return { text: view.container.textContent, decide, view };
+    };
+    const open = show(101);
+    expect(open.text).toContain("Am Switch ist es anders: Untagged: 40 Gäste");
+    fireEvent.click(screen.getByRole("button", { name: "Klären" }));
+    expect(open.decide).toHaveBeenCalledWith(fresh.deviations[0]);
+    open.view.unmount();
+    const kept = show(102);
+    expect(kept.text).toContain("Bewusst so gelassen: Umbau");
+    expect(screen.getByRole("button", { name: "Ansehen" })).toBeTruthy();
+    kept.view.unmount();
+    const same = show(103);
+    expect(same.text).toContain("stimmt überein");
+    same.view.unmount();
+    // Nichts zugeordnet gelesen: dann steht auch nicht da, dass es stimmt
+    const unread = show(104);
+    expect(unread.text).toBe("UntaggedkeinsTaggedalle VLANs");
   });
 });

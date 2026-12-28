@@ -27,6 +27,7 @@ import { NETZ_SUBNETS_PATH, NETZ_VLANS_CHECK_PATH } from "../../navigation";
 import { navigate, useSearchParam, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { FoundVlans, VlanForm, vlans as vlanCount } from "./VlanForms";
+import { VlanMark } from "./VlanTag";
 import {
   applyVlanBulk,
   exportVlans,
@@ -213,7 +214,7 @@ function VlanRow({
       )}
       <th scope="row">
         <Link to={to} className="dns-wrap">
-          {vlanText(vlan)}
+          <VlanMark vlan={vlan} />
         </Link>
         {vlan.note && <div className="cell-sub dns-wrap">{vlan.note}</div>}
         {(area || vlan.department) && (

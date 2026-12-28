@@ -75,6 +75,16 @@ export interface SwitchVlans {
   can_link: boolean;
 }
 
+/** Ein Switch für seine eigene Seite */
+export interface SwitchVlansDetail extends SwitchVlans {
+  /** Auch die bewusst so gelassenen */
+  deviations: Deviation[];
+  /** Anschlüsse, an denen das Gelesene zum Eintrag passt */
+  matching: number[];
+  /** Darf VLANs anlegen */
+  can_create: boolean;
+}
+
 export interface VlanCheck {
   deviations: Deviation[];
   switches: SwitchVlans[];
@@ -136,7 +146,7 @@ export const sourceText = (source: { kind: SourceKind; name: string }) =>
 
 export const fetchVlanCheck = (): Promise<VlanCheck> => getJson(BASE);
 
-export const fetchSwitchVlans = (device: number): Promise<SwitchVlans> =>
+export const fetchSwitchVlans = (device: number): Promise<SwitchVlansDetail> =>
   getJson(`${BASE}/geraete/${device}`);
 
 export const fetchVlanDecisions = (port: number): Promise<VlanDecision[]> =>

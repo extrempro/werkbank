@@ -32709,11 +32709,14 @@ button.rack-free:hover {
 }
 
 /* PoE: gefüllter Blitz liefert, nur Umriss braucht; der Text steht über den Kacheln */
-/* Zweite Zeile mit dem VLAN; vierstellige Nummern mit „+“ passen in die Breite */
+/* Unten das VLAN auf seiner Farbe; vierstellige Nummern mit „+12“ passen in die Breite */
 .port-tile-vlan {
   flex-direction: column;
-  width: 48px;
-  height: 44px;
+  align-items: stretch;
+  justify-content: stretch;
+  width: 58px;
+  height: 46px;
+  overflow: hidden;
   line-height: 1.15;
 }
 
@@ -32722,13 +32725,215 @@ button.rack-free:hover {
   align-items: center;
 }
 
+.port-tile-vlan .port-tile-number {
+  flex: 1;
+  justify-content: center;
+}
+
 .port-tile-net {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--abstand-1);
+  height: 20px;
+  border-top: 1px solid var(--farbe-rand);
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.port-tile-net small {
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+/* Farbe des VLANs (palette.ts); die Nummer steht immer dabei (design.md, „VLANs anzeigen“) */
+.port-tile-net[class*="bereich-"],
+.vlan-number {
+  background: color-mix(in srgb, var(--bereich) 30%, var(--farbe-flaeche));
+  color: var(--farbe-text);
+}
+
+.port-tile-net[data-alle] {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--farbe-neutral-flaeche) 0 5px,
+    transparent 5px 10px
+  );
+}
+
+.vlan-number {
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: 28px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.vlan-tag {
   display: inline-flex;
   align-items: center;
-  min-height: 1.15em;
-  font-size: 0.75rem;
-  font-weight: 400;
+  gap: var(--abstand-2);
+  min-width: 0;
+}
+
+a.vlan-tag {
+  text-decoration: none;
+}
+
+/* Ohne eigenen Namen ist die Nummer selbst der Link */
+a.vlan-tag .vlan-name,
+a.vlan-tag .vlan-number:last-child {
+  text-decoration: underline;
+}
+
+.vlan-tags,
+.vlan-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vlan-legend {
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.vlan-legend ul {
+  gap: var(--abstand-2);
+}
+
+.vlan-legend p {
+  margin: 0;
+}
+
+.vlan-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: 36px;
+  padding: 0 12px 0 6px;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vlan-toggle:hover {
+  background: var(--farbe-hover);
+}
+
+.vlan-toggle[aria-pressed="true"] {
+  border-color: var(--farbe-akzent);
+  box-shadow: inset 0 0 0 1px var(--farbe-akzent);
+  font-weight: 600;
+}
+
+.port-net {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-3) var(--abstand-6);
+  margin: var(--abstand-4) 0;
+}
+
+.port-net dt {
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+}
+
+.port-net dd {
+  margin: var(--abstand-1) 0 0;
+}
+
+.port-net-ok {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  color: var(--farbe-ok-text);
+}
+
+.vlan-differs {
+  display: flex;
+  gap: var(--abstand-2);
+  color: var(--farbe-warn-text);
+}
+
+.port-net-ok .icon,
+.vlan-differs .icon {
+  flex: none;
+}
+
+.vlan-bar,
+.vlan-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--abstand-3) var(--abstand-4);
+}
+
+.vlan-bar > :first-child {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+
+/* Am Handy teilen sich die drei Knöpfe die Breite, statt die Seite breiter zu machen */
+.vlan-bar .segmented {
+  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  .vlan-bar .segmented {
+    display: flex;
+    width: 100%;
+  }
+
+  .vlan-bar .segmented button {
+    flex: 1 1 0;
+    padding-inline: var(--abstand-2);
+    white-space: normal;
+  }
+}
+
+.vlan-count {
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 36px;
+  margin: var(--abstand-2) 0;
+}
+
+.vlan-count p {
+  margin: 0;
+}
+
+.vlan-ports thead th {
   white-space: nowrap;
+}
+
+.vlan-ports tr[data-klaeren] > * {
+  background: var(--farbe-warn-flaeche);
+}
+
+@media (pointer: coarse), (max-width: 760px) {
+  .vlan-toggle {
+    min-height: 44px;
+  }
 }
 
 .vlan-ports tbody th {
@@ -32739,26 +32944,6 @@ button.rack-free:hover {
 
 .vlan-through {
   margin: 0;
-}
-
-.vlan-highlight {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--abstand-2) var(--abstand-4);
-}
-
-.vlan-highlight .field {
-  max-width: 100%;
-}
-
-.vlan-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--abstand-1) var(--abstand-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .vlan-picks {
@@ -32816,6 +33001,31 @@ button.rack-free:hover {
   text-decoration: underline;
 }
 
+.port-tile-vlan[data-beschriftet] {
+  text-decoration: none;
+}
+
+.port-tile-vlan[data-beschriftet] .port-tile-number {
+  text-decoration: underline;
+}
+
+/* Am Switch anders eingestellt als eingetragen: ganzer Rahmen und Warnzeichen */
+.port-tile[data-abweichung] {
+  border: 3px solid var(--farbe-warn-streifen);
+}
+
+.port-tile[data-abweichung] .port-tile-number {
+  gap: var(--abstand-1);
+  background: var(--farbe-warn-flaeche);
+  color: var(--farbe-warn-text);
+  font-weight: 700;
+}
+
+.port-tile[data-abweichung] .icon {
+  width: 14px;
+  height: 14px;
+}
+
 .port-tile[aria-pressed="true"] {
   outline: 3px solid var(--farbe-akzent);
   outline-offset: 1px;
@@ -32838,6 +33048,11 @@ button.port-tile:hover {
   .port-tile {
     width: 44px;
     height: 44px;
+  }
+
+  .port-tile-vlan {
+    width: 56px;
+    height: 48px;
   }
 }
 

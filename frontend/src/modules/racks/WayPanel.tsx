@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, errorText } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -22,7 +22,7 @@ export function WayPanel({
   onClose,
   onLabel,
   onVlans,
-  vlans = "",
+  net = null,
   onChanged,
   stopPath = (stop) => devicePath(stop.device_id, stop.port_id),
   quiet = false,
@@ -36,8 +36,8 @@ export function WayPanel({
   onLabel?: () => void;
   /** ohne Angabe gibt es „VLANs eintragen“ nicht */
   onVlans?: () => void;
-  /** VLANs am Anschluss in Worten; leer: keine */
-  vlans?: string;
+  /** VLANs am Anschluss; stehen vor dem Weg */
+  net?: ReactNode;
   onChanged: (message: string) => void;
   /** Wohin eine Station führt; ohne Angabe zum Gerät */
   stopPath?: (stop: WayStop) => string;
@@ -129,7 +129,13 @@ export function WayPanel({
     <section className="panel rack-section way" aria-labelledby="weg-titel">
       <div className="rack-head">
         <h2 id="weg-titel" ref={heading} tabIndex={-1} className="dns-wrap">
-          Weg ab {title} <InfoTip term="racks.weg" />
+          {net ? (
+            title
+          ) : (
+            <>
+              Weg ab {title} <InfoTip term="racks.weg" />
+            </>
+          )}
         </h2>
         <div className="actions">
           {!cable && way.can_connect && mounted && start && (
@@ -170,7 +176,12 @@ export function WayPanel({
           </button>
         </div>
       </div>
-      {vlans && <p>{vlans}</p>}
+      {net}
+      {net && (
+        <h3>
+          Kabel und Weg <InfoTip term="racks.weg" />
+        </h3>
+      )}
       {routes.length > 0 ? (
         <SupplyWays routes={routes} current={way.port_id} stopPath={stopPath} />
       ) : stops.length > 1 && first && last ? (

@@ -333,6 +333,7 @@ describe("IP-Adressen", () => {
         body: {
           number: 50,
           name: "Telefone",
+          color: null,
           note: "",
           area_id: 1,
           site_id: 7,

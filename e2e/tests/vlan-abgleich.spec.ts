@@ -128,8 +128,37 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
   await expect(second).toBeHidden();
   await expect(table).toBeHidden();
 
-  // Auf der Seite des Switches steht die Quelle
+  // Auf der Seite des Switches: Bewusst Gelassenes zählt dort nicht, eine neue Abweichung schon
   await page.goto(`/bestand/racks/geraete/${device}`);
+  const alert = page.getByRole("region", {
+    name: /ist der Switch anders eingestellt/,
+  });
+  await expect(page.getByText("VLANs an diesem Switch")).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  await page.request.put(`/api/racks/geraete/${device}/vlans`, {
+    headers,
+    data: {
+      port_ids: [detail.ports[0].ports[2].id],
+      untagged: phones.id,
+      tagged: [],
+      everything: false,
+    },
+  });
+  await page.reload();
+  await expect(alert).toContainText("An 1 Anschluss");
+  await expect(page.locator(".port-tile[data-abweichung]")).toHaveCount(1);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await alert.getByRole("button", { name: "Klären, Anschluss 3" }).click();
+  const third = page.getByRole("dialog", {
+    name: `Abweichung: ${name}, Anschluss 3`,
+  });
+  await third.getByRole("radio", { name: /^Das Gelesene/ }).check();
+  await third.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(third).toBeHidden();
+  await expect(alert).toHaveCount(0);
+
+  // Dort steht auch die Quelle
   await expect(
     page.getByRole("heading", { name: /^VLANs lesen aus/ }),
   ).toBeVisible();

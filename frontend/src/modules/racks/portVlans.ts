@@ -1,4 +1,5 @@
 import type { Port, PortGroup, PortVlan } from "./api";
+import { vlanText } from "../network/vlansApi";
 import { numbersText } from "./poe";
 
 /** Anschlüsse mit denselben VLANs, für die Übersicht am Switch */
@@ -42,31 +43,32 @@ export function portSpan(ports: readonly Pick<Port, "name" | "number">[]): strin
 
 export const portCount = (count: number) => (count === 1 ? "1 Anschluss" : `${count} Anschlüsse`);
 
-/** Unter der Nummer des Anschlusses: „20“ oder „alle“; weitere tagged zeigt ein Plus daneben */
-export function tileText(port: Port, vlans: readonly PortVlan[]): string {
-  if (port.vlan_all) {
-    return "alle";
+export const untaggedOf = <T extends { id: number }>(port: Port, vlans: readonly T[]) =>
+  vlans.find((vlan) => vlan.id === port.vlan);
+
+export const taggedOf = <T extends { id: number }>(port: Port, vlans: readonly T[]) =>
+  vlans.filter((vlan) => port.tagged.includes(vlan.id));
+
+/** Text unter der Nummer: „20“ und „+3“ bzw. „alle“; beim Hervorheben „U“ (untagged) oder „T“ */
+export function tileParts(
+  port: Port,
+  vlans: readonly PortVlan[],
+  highlight: number | null,
+): [string, string] {
+  if (highlight !== null) {
+    return [carries(port, highlight) ? (port.vlan === highlight ? "U" : "T") : "", ""];
   }
-  return String(vlans.find((vlan) => vlan.id === port.vlan)?.number ?? "");
+  const more = port.vlan_all ? "alle" : port.tagged.length > 0 ? `+${port.tagged.length}` : "";
+  return [String(untaggedOf(port, vlans)?.number ?? ""), more];
 }
 
-/** Zum Vorlesen direkt hinter der Nummer: beginnt mit dem Text der Kachel (WCAG 2.5.3) */
-export function tileWords(port: Port, vlans: readonly PortVlan[]): string {
-  const text = tileText(port, vlans);
-  const words = vlanWords(port, vlans);
-  if (port.vlan_all) {
-    return ["alle VLANs", ...words.split(", ").filter((word) => word !== "alle VLANs")].join(", ");
-  }
-  return text ? words.replace(`VLAN ${text}`, `${text} als VLAN`) : words;
-}
-
-/** Ganzer Satz für Tooltip und Weg; leer ohne VLANs */
+/** Zum Vorlesen und als Tooltip: „20 Clients untagged, tagged 30 Telefone“; leer ohne VLANs */
 export function vlanWords(port: Port, vlans: readonly PortVlan[]): string {
-  const numbers = vlans.filter((vlan) => port.tagged.includes(vlan.id)).map((vlan) => vlan.number);
-  const untagged = vlans.find((vlan) => vlan.id === port.vlan)?.number;
+  const untagged = untaggedOf(port, vlans);
+  const tagged = taggedOf(port, vlans).map(vlanText).join(", ");
   return [
-    untagged !== undefined && `VLAN ${untagged} untagged`,
-    port.vlan_all ? "alle VLANs" : numbers.length > 0 && `tagged ${numbersText(numbers)}`,
+    untagged && `${vlanText(untagged)} untagged`,
+    port.vlan_all ? "alle VLANs tagged" : tagged && `tagged ${tagged}`,
   ]
     .filter(Boolean)
     .join(", ");

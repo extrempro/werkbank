@@ -304,6 +304,8 @@ export interface PortVlan {
   id: number;
   number: number;
   name: string;
+  /** Schlüssel aus palette.ts */
+  color: string;
   /** Gilt am Standort des Geräts nicht */
   elsewhere: boolean;
 }
