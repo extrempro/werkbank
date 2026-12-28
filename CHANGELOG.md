@@ -4,13 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.381.0] – 2026-12-27
+## [0.381.0] – 2026-12-28
 
 ### Hinzugefügt
 
 - **Senkrechte Steckdosenleisten:** Geräte der Art „Steckdosenleiste“ lassen sich seitlich ins Rack einbauen, links oder rechts, vorn oder hinten, bis zu vier je Seite und Rand (`rack_devices.edge`, Migration 0189). Sie belegen keine Höheneinheit. Zu sehen in der Rackansicht (`RackView.upright`), in „Kabel“ und „3D“ samt Anschlüssen, im Live-Baustein der Doku, in Listen, Suche, Verlauf und Excel-Export; Import und Export haben dafür die Spalte „Seitlich“.
 
-## [0.380.0] – 2026-12-27
+## [0.380.0] – 2026-12-28
 
 ### Hinzugefügt
 
@@ -18,11 +18,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Mehrere Räume nebeneinander:** „Räume auswählen“ in „Kabel“ und „3D“ (`?raeume=`, `RoomChoice.tsx`, `cableRooms.ts`), höchstens 20 Räume, in 3D höchstens 20 Racks.
 - Neue Abhängigkeit im Frontend: `three` (MIT) samt Typen, als eigener Teil erst beim Öffnen von „3D“ geladen (rund 150 KB gepackt). Bewusst 0.187, weil 0.188 beim Einbau jünger als 7 Tage war.
 
+## [0.379.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Access Points:** zeigen, welche FortiGate das Gerät meldet (am Gerät, in den Listen, bei der Auswahl), nur mit dem Recht „FortiGate“ (`firewall` in `/api/racks/access-points`).
+
 ## [0.378.0] – 2026-12-27
 
 ### Hinzugefügt
 
 - **Racks ordnen:** Auf der Seite eines Raums legt „Racks ordnen“ fest, in welcher Folge die Racks von links nach rechts stehen, durch Ziehen oder mit Pfeilknöpfen (`RackOrderDialog.tsx`, `PUT /api/racks/raum/{id}/reihenfolge`, `racks.position`, Migration 0188). Sie gilt für alle, überall wo Racks eines Raums zusammen stehen. Ordnen darf, wer alle Racks im Raum pflegt. Die Übersicht der Racks sortiert jetzt nach „Platz im Raum“.
+
+### Tests
+
+- Tests zu den Mails bei Eintritten rechnen „heute“ in der Zeit vor Ort; vorher schlugen sie kurz nach Mitternacht fehl. Die Anwendung selbst war nicht betroffen.
 
 ## [0.377.0] – 2026-12-27
 

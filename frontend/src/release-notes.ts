@@ -41,7 +41,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.381.0",
-    date: "2026-12-27",
+    date: "2026-12-28",
     summary: "Senkrechte Steckdosenleisten haben jetzt ihren Platz seitlich im Rack.",
     sections: [
       {
@@ -69,7 +69,7 @@ export const RELEASES: readonly Release[] = [
   },
   {
     version: "0.380.0",
-    date: "2026-12-27",
+    date: "2026-12-28",
     summary:
       "Racks und ihre Kabel siehst du jetzt auch in 3D, auf Wunsch mehrere Räume nebeneinander.",
     sections: [
@@ -87,6 +87,21 @@ export const RELEASES: readonly Release[] = [
             alt: "Vier Racks eines Serverraums in 3D, ein Weg vom Switch leuchtet über die Trasse bis zum Rack im Etagenverteiler hinter einer blauen Wand, daneben der Weg als Liste",
             caption: "Der Weg eines Anschlusses in 3D",
           },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.379.0",
+    date: "2026-12-28",
+    summary: "Bei den Access Points siehst du jetzt, von welcher Firewall sie kommen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Standorte“ steht am Access Point und in den Listen der Name der Firewall, die ihn meldet.",
+          "Auch beim Setzen und Tauschen steht sie dabei. So unterscheidest du gleichnamige Geräte an verschiedenen Firewalls.",
+          "Den Namen siehst du, wenn du unter IT-Monitoring FortiGate lesen darfst.",
         ],
       },
     ],
