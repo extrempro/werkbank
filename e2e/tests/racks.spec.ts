@@ -1012,6 +1012,77 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   await cleanUp(page, tag);
 });
 
+test("Viele Räume: auf der Seite „Racks“ finden, über den Titel wechseln, verbundene dazu", async ({
+  page,
+}, testInfo) => {
+  const phone = tagOf(testInfo) === "handy";
+  const tag = `w-${tagOf(testInfo)}`;
+  const rooms = [`Server ${tag}`, `Etage ${tag}`] as const;
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+  const { devices } = await twoRooms(page, tag, [...rooms]);
+  const firstPort = async (device: number) => {
+    const { ports } = (await (
+      await page.request.get(`/api/racks/geraete/${device}`)
+    ).json()) as { ports: { ports: { id: number }[] }[] };
+    return ports[0].ports[0].id;
+  };
+  await post(page, "/api/racks/strecken", {
+    name: `S ${tag}`,
+    a_port_id: await firstPort(devices.feld0),
+    b_port_id: await firstPort(devices.feld1),
+    count: 24,
+  });
+
+  // Die Seite beginnt mit den Räumen; „Alle Racks“ ist die zweite Ansicht
+  await loginAs(page, ["Racks.Reader"], "Lea Liest");
+  await page.goto("/bestand/racks");
+  await page.getByLabel("Suchen").fill(tag);
+  const cards = page.locator(".room-card");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText("1 Rack · 1 Strecke");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await cards.filter({ hasText: rooms[0] }).click();
+
+  // Der Titel öffnet die Auswahl, verbundene Räume stehen oben
+  const title = (name: string) =>
+    page.getByRole("button", { name: `Serverraum ${name}, Raum wechseln` });
+  await page.getByRole("button", { name: "Kabel", exact: true }).click();
+  await title(rooms[0]).click();
+  const picker = phone
+    ? page.getByRole("dialog", { name: "Raum wechseln" })
+    : page.getByRole("group", { name: /Raum wechseln$/ });
+  const linked = picker.getByRole("region", { name: "Verbundene Räume" });
+  await expect(linked.getByRole("link")).toHaveCount(1);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(title(rooms[0])).toBeFocused();
+  await title(rooms[0]).click();
+  await linked.getByRole("link", { name: new RegExp(rooms[1]) }).click();
+  await expect(title(rooms[1])).toBeVisible();
+  await expect(picker).toHaveCount(0);
+  // Die Darstellung bleibt
+  await expect(page).toHaveURL(/ansicht=kabel/);
+
+  // Alle verbundenen Räume auf einmal daneben stellen
+  await page.getByRole("button", { name: "Räume auswählen" }).click();
+  const others = page.getByRole(phone ? "dialog" : "group", {
+    name: "Räume auswählen",
+  });
+  await others.getByRole("button", { name: "Alle dazu" }).click();
+  await expect(others.getByText("2 von höchstens 20 Räumen")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await others.getByRole("button", { name: "Fertig" }).click();
+  await expect(page.getByRole("heading", { name: "2 Räume" })).toBeVisible();
+
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+});
+
 test("Kabel in 3D: Räume daneben stellen, Gerät wählen", async ({
   page,
 }, testInfo) => {
@@ -1025,7 +1096,11 @@ test("Kabel in 3D: Räume daneben stellen, Gerät wählen", async ({
   const drawing = page.getByRole("img", { name: /Racks nebeneinander/ });
   // Den zweiten Raum ganz daneben zeigen, dann beide in 3D
   await page.getByRole("button", { name: "Räume auswählen" }).click();
-  const others = page.getByRole("group", { name: "Räume auswählen" });
+  // Am Handy ein Blatt von unten statt einer Fläche am Knopf
+  const others = page.getByRole(
+    testInfo.project.name === "handy" ? "dialog" : "group",
+    { name: "Räume auswählen" },
+  );
   await others.getByRole("checkbox", { name: new RegExp(rooms[1]) }).check();
   await expect(page.getByRole("heading", { name: "2 Räume" })).toBeVisible();
   // Klein gezeichnet steht der Name noch einmal größer über dem Rack
@@ -1474,7 +1549,7 @@ test("Racks ordnen: mit Pfeilen und Ziehen, gilt im Raum, in der Übersicht und 
   await expect(
     page.getByRole("button", { name: "Weitere Aktionen" }),
   ).toHaveCount(0);
-  await page.goto("/bestand/racks");
+  await page.goto("/bestand/racks?liste=racks");
   await page.getByLabel("Suchen").fill(tag);
   await expect(
     page.getByRole("link", { name: /^[ABC] (desktop|tablet|handy)$/ }),

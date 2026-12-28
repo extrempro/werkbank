@@ -30832,6 +30832,11 @@ tr[data-art="uebergeordnet"] > th {
   border-top: 1px solid var(--farbe-rand);
 }
 
+/* Köpfe der Standorte untereinander */
+.room-picker-list section > div + div {
+  margin-top: var(--abstand-1);
+}
+
 .room-picker-group {
   position: sticky;
   z-index: 1;

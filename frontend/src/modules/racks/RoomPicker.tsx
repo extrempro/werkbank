@@ -287,7 +287,11 @@ function PickerList({
     <>
       <div className="room-picker-list">
         <p role="status" className={hits.length > 0 ? "visually-hidden" : "room-picker-note"}>
-          {hits.length > 0 ? roomCount(hits.length) : "Kein Raum passt dazu."}
+          {hits.length > 0
+            ? roomCount(hits.length)
+            : possible.length > 0
+              ? "Kein Raum passt dazu."
+              : "In keinem anderen Raum steht ein Rack."}
         </p>
         {linked.length > 0 && (
           <LinkedRooms
@@ -310,7 +314,7 @@ function PickerList({
             }
           />
         )}
-        {links.size === 0 && search === "" && (
+        {links.size === 0 && search === "" && hits.length > 0 && (
           <p className="room-picker-note">
             Von {roomLabel(own)} führt keine Strecke in einen anderen Raum.
           </p>

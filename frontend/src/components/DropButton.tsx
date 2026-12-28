@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { PHONE_QUERY, useMediaQuery } from "./FilterBar";
 import { Icon } from "./Icon";
@@ -38,6 +38,45 @@ function DropSheet({
   );
 }
 
+/** Freier Rand neben der Fläche */
+const EDGE = 16;
+
+/**
+ * Hält die Fläche im Inhalt: Neben dem Menü ist am Tablet wenig Platz, dort wird sie schmaler und
+ * rückt nach links. Im Vollbild gilt der ganze Bildschirm.
+ */
+function useWithinContent(open: boolean) {
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open) {
+      return;
+    }
+    const place = () => {
+      const box = panel.current;
+      if (!box) {
+        return;
+      }
+      box.style.left = "";
+      box.style.maxWidth = "";
+      const area = (
+        (document.fullscreenElement ? null : box.closest("main")) ?? document.documentElement
+      ).getBoundingClientRect();
+      if (box.offsetWidth > area.width - 2 * EDGE) {
+        box.style.maxWidth = `${area.width - 2 * EDGE}px`;
+      }
+      const { left, right } = box.getBoundingClientRect();
+      const move = Math.min(0, area.right - EDGE - right) || Math.max(0, area.left + EDGE - left);
+      if (move !== 0) {
+        box.style.left = `${box.offsetLeft + move}px`;
+      }
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
+  return panel;
+}
+
 /**
  * Knopf mit einer kleinen Fläche darunter, die über dem Inhalt liegt: Beim Öffnen verschiebt sich
  * nichts. Esc, ein Klick daneben oder ein zweiter Klick schließt sie.
@@ -66,6 +105,7 @@ export function DropButton({
   const phone = useMediaQuery(PHONE_QUERY);
   const asSheet = phone && sheet !== undefined;
   const wrap = useRef<HTMLDivElement>(null);
+  const panel = useWithinContent(open && !asSheet);
   const id = useId();
   const buttonId = useId();
   const close = () => {
@@ -124,7 +164,7 @@ export function DropButton({
         </DropSheet>
       )}
       {open && !asSheet && (
-        <div id={id} className="drop-button-panel" role="group" aria-label={name}>
+        <div ref={panel} id={id} className="drop-button-panel" role="group" aria-label={name}>
           {children(close)}
         </div>
       )}

@@ -81,4 +81,26 @@ describe("DropButton", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(button).toHaveFocus();
   });
+
+  it("bleibt im Inhalt: rückt nach links und wird neben dem Menü schmaler", () => {
+    const place = { left: 700, width: 400 };
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => place.width);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this === document.documentElement
+        ? new DOMRect(0, 0, 1000, 800)
+        : new DOMRect(place.left, 0, place.width, 100);
+    });
+    show();
+    expect(panel()?.style.left).toBe("-116px");
+    expect(panel()?.style.maxWidth).toBe("");
+    Object.assign(place, { left: 100, width: 980 });
+    fireEvent(window, new Event("resize"));
+    expect(panel()?.style.maxWidth).toBe("968px");
+    place.width = 400;
+    fireEvent(window, new Event("resize"));
+    expect(panel()?.style.left).toBe("");
+    vi.restoreAllMocks();
+  });
 });
