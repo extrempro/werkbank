@@ -14,6 +14,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Dokumentation, Codeblock:** PHP fehlte in der Auswahl der Sprachen. Code wird auch ohne `<?php` eingefärbt, gemischt mit HTML über die Grammatik `php-template` (`grammarFor` in `doku/CodeBlock.tsx`). Blöcke, die schon als PHP eingefügt waren (z. B. aus VS Code), sind jetzt ebenfalls farbig.
 
+## [0.385.1] – 2026-12-28
+
+### Behoben
+
+- **Aus NetBox holen:** „Nur, was noch nicht übernommen ist“ ließ schon übernommene Geräte samt der IP-Adressen weg, die ihnen hier noch fehlen. Diese kommen jetzt mit, auch wenn die Adresse schon ohne Gerät eingetragen ist (`exchange/netbox_fetch.py`).
+- Kommen keine IP-Adressen, nennt ein Hinweis den Grund: fehlendes Recht „Netz“, keine Adresse an einer Schnittstelle des Geräts in NetBox, oder es fehlt hier keine.
+
 ## [0.385.0] – 2026-12-28
 
 ### Hinzugefügt
