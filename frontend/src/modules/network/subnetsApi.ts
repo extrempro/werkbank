@@ -3,12 +3,20 @@ import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
 import { NETZ_SUBNETS_PATH } from "../../navigation";
 import { ipPath, type IpDns } from "./ipsApi";
+import type { ParentNet } from "./parentsApi";
 import type { VlanChoice, VlanRef } from "./vlansApi";
 
 const BASE = "/api/netz";
 
 export interface Ref {
   id: number;
+  name: string;
+}
+
+/** Übergeordnetes Netz, soweit es am Netz darin steht */
+export interface ParentRef {
+  id: number;
+  cidr: string;
   name: string;
 }
 
@@ -25,6 +33,8 @@ export interface SubnetResponsible {
 
 export interface Subnet {
   id: number;
+  /** Übergeordnete Netze, in denen es liegt, das größte zuerst */
+  within: ParentRef[];
   cidr: string;
   version: number;
   name: string;
@@ -58,6 +68,7 @@ export interface PublicBlock {
 
 export interface SubnetsData {
   subnets: Subnet[];
+  parents: ParentNet[];
   public: PublicBlock[];
   areas: Ref[];
   /** Bereiche, in die ich Netze legen darf */
@@ -200,6 +211,16 @@ export interface FirewallNet {
   problem: string | null;
 }
 
+export const CIDR_RE = /^[0-9a-fA-F:.]+\/\d{1,3}$/;
+
+/** Belegung in Worten: „12 von 254“; große IPv6-Netze ohne Gesamtzahl. */
+export function usageText(used: number, usable: number): string {
+  if (usable > 1_000_000_000) {
+    return used === 1 ? "1 Adresse" : `${used} Adressen`;
+  }
+  return `${used} von ${usable.toLocaleString("de")}`;
+}
+
 export function subnetPath(id: number, address?: string): string {
   const query = address ? `?auswahl=${encodeURIComponent(address)}` : "";
   return `${NETZ_SUBNETS_PATH}/${id}${query}`;
@@ -283,8 +304,9 @@ export function applyFirewallNets(
   return postJson(`${BASE}/netze/firewall/apply`, { items, ...place });
 }
 
-export function exportSubnets(ids: number[] | null): Promise<void> {
-  return downloadFile(`${BASE}/netze/export`, { ids }, "netze.xlsx");
+/** `parentIds`: übergeordnete Netze, die auch ohne ein Netz aus `ids` in die Datei sollen */
+export function exportSubnets(ids: number[] | null, parentIds: number[] = []): Promise<void> {
+  return downloadFile(`${BASE}/netze/export`, { ids, parent_ids: parentIds }, "netze.xlsx");
 }
 
 export interface SubnetBulk {
@@ -349,6 +371,7 @@ export interface NetArea {
   name: string;
   note: string;
   subnets: number;
+  parents: number;
   vlans: number;
   racks: number;
   access_points: number;
@@ -362,6 +385,7 @@ export interface NetAreasData {
   areas: NetArea[];
   /** Netze ohne Bereich */
   unassigned: number;
+  unassigned_parents: number;
   unassigned_vlans: number;
   unassigned_racks: number;
   unassigned_devices: number;

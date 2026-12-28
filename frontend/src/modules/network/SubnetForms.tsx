@@ -15,10 +15,18 @@ import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import { DeviceLinkField, linkInput, linkOf } from "./DeviceLinkField";
-import { PlaceFields, placementOf, placeOf, placeProblems, type PlaceOptions } from "./PlaceFields";
+import {
+  PlaceFields,
+  placementOf,
+  placeOf,
+  placeProblems,
+  type PlaceOptions,
+  type PlaceState,
+} from "./PlaceFields";
 import { PurposeField } from "./PurposeField";
 import {
   applyFirewallNets,
+  CIDR_RE,
   createHost,
   createSubnet,
   fetchFirewallNets,
@@ -31,13 +39,13 @@ import {
   type Host,
   type HostKind,
   type ListPreview,
+  type Ref,
   type Subnet,
   type SubnetDetail,
 } from "./subnetsApi";
 import { VlanForm } from "./VlanForms";
 import { vlanOf, vlanText, type VlanChoice } from "./vlansApi";
 
-const CIDR_RE = /^[0-9a-fA-F:.]+\/\d{1,3}$/;
 const ADDRESS_RE = /^[0-9a-fA-F:.]+$/;
 /** So lange wartet die Prüfung einer Liste nach der letzten Eingabe. */
 const CHECK_DELAY = 400;
@@ -54,9 +62,41 @@ export const adressen = (count: number) => (count === 1 ? "1 Adresse" : `${count
 
 // --- Ein Netz -------------------------------------------------------------------------------
 
+/** Vorgabe für ein Netz in einem freien Bereich eines übergeordneten Netzes */
+export interface SubnetStart {
+  cidr: string;
+  /** Je Größe das erste Netz, das hineinpasst */
+  sizes: readonly string[];
+  sub: string;
+  area: Ref | null;
+  site: Ref | null;
+  department: Ref | null;
+}
+
+/** Standort, Bereich und Abteilung des übergeordneten Netzes; einen fremden Bereich nicht */
+function startPlace(start: SubnetStart, options: PlaceOptions): PlaceState {
+  const own = options.ownAreas.some((area) => area.id === start.area?.id);
+  const place = placeOf(null, options);
+  return {
+    ...place,
+    area: own ? String(start.area?.id) : place.area,
+    site: String(start.site?.id ?? ""),
+    department: String(start.department?.id ?? ""),
+  };
+}
+
+/** Wie viele Adressen ein Netz dieser Größe hergibt, z. B. „/24, 254 zum Vergeben“ */
+function sizeLabel(cidr: string): string {
+  const prefix = Number(cidr.split("/")[1]);
+  return cidr.includes(":")
+    ? `/${prefix}`
+    : `/${prefix}, ${(2 ** (32 - prefix) - 2).toLocaleString("de")} zum Vergeben`;
+}
+
 /** Netz anlegen oder ändern (im Fenster). */
 export function SubnetForm({
   subnet,
+  start,
   options,
   vlans,
   notice = null,
@@ -65,6 +105,8 @@ export function SubnetForm({
   onDelete,
 }: {
   subnet: Subnet | null;
+  /** Beim Anlegen in einem freien Bereich */
+  start?: SubnetStart;
   options: PlaceOptions;
   vlans: readonly VlanChoice[];
   /** Rückmeldung zum eben angelegten Netz */
@@ -74,7 +116,7 @@ export function SubnetForm({
   onCancel: () => void;
   onDelete?: () => void;
 }) {
-  const [cidr, setCidr] = useState(subnet?.cidr ?? "");
+  const [cidr, setCidr] = useState(subnet?.cidr ?? start?.cidr ?? "");
   const [name, setName] = useState(subnet?.name ?? "");
   const [vlan, setVlan] = useState(String(subnet?.vlan_ref?.id ?? ""));
   // Hier angelegt: steht noch nicht in der geladenen Liste
@@ -83,7 +125,9 @@ export function SubnetForm({
   const [dhcpFrom, setDhcpFrom] = useState(subnet?.dhcp_from ?? "");
   const [dhcpTo, setDhcpTo] = useState(subnet?.dhcp_to ?? "");
   const [note, setNote] = useState(subnet?.note ?? "");
-  const [place, setPlace] = useState(() => placeOf(subnet, options));
+  const [place, setPlace] = useState(() =>
+    start ? startPlace(start, options) : placeOf(subnet, options),
+  );
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -155,6 +199,7 @@ export function SubnetForm({
       {/* Das zweite Fenster steht daneben, nicht darin: sonst löst sein Speichern auch hier aus. */}
       <FormDialog
         title={subnet ? `Netz ${subnet.cidr} bearbeiten` : "Netz anlegen"}
+        sub={start?.sub}
         dirty={dirty && !creating}
         busy={busy}
         error={failure}
@@ -180,6 +225,10 @@ export function SubnetForm({
                 </button>
               )}
             </>
+          ) : start ? (
+            <button type="submit" className="button button-primary" disabled={busy}>
+              Netz anlegen
+            </button>
           ) : (
             <CreateActions
               label="Netz anlegen"
@@ -193,6 +242,28 @@ export function SubnetForm({
         <CreatedNote text={notice} />
         <RequiredNote />
         <ErrorSummary problems={problems} />
+        {start && (
+          <Field
+            label="Größe"
+            hint="Vorgeschlagen wird der erste freie Platz in dieser Größe."
+            wide
+          >
+            {(control) => (
+              <select
+                {...control}
+                value={start.sizes.includes(cidr) ? cidr : ""}
+                onChange={(event) => setCidr(event.target.value)}
+              >
+                {!start.sizes.includes(cidr) && <option value="">von Hand eingetragen</option>}
+                {start.sizes.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {sizeLabel(entry)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        )}
         <div className="form-grid">
           <Field
             label="Netz"

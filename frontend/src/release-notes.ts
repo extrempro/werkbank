@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.389.0",
+    date: "2026-12-28",
+    summary: "Übergeordnete Netze gliedern deine Netze und zeigen, was noch frei ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu unter Netz › IP-Adressen: „Übergeordnetes Netz anlegen“. Es fasst Netze zusammen, zum Beispiel alle eines Gebäudes. Netze, die darin liegen, ordnen sich von selbst ein.",
+          "Die Liste zeigt die Netze eingerückt darunter, zum Zuklappen. Willst du sie wie bisher sehen, wähl bei „Gruppieren“ „nicht gruppieren“.",
+          "Ein übergeordnetes Netz zeigt, was darin liegt und welche Bereiche noch frei sind. Mit „Netz hier anlegen“ entsteht dort gleich ein neues Netz in der Größe, die du wählst.",
+          "„Aus NetBox holen“ und „Import und Export“ kennen übergeordnete Netze jetzt auch.",
+        ],
+        images: [
+          {
+            file: "0.389.0-netze-liste-vorher.webp",
+            alt: "Liste der Netze ohne Gliederung, alle auf einer Stufe",
+            label: "Vorher",
+          },
+          {
+            file: "0.389.0-netze-liste-nachher.webp",
+            alt: "Liste der Netze, eingerückt unter ihren übergeordneten Netzen mit Pfeilen zum Zuklappen",
+            label: "Nachher",
+          },
+          {
+            file: "0.389.0-netze-seite.webp",
+            alt: "Seite eines übergeordneten Netzes mit Balken, den Netzen darin und freien Bereichen",
+            label: "Neu",
+            caption: "Ein übergeordnetes Netz",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.388.0",
     date: "2026-12-28",
     summary: "Die Liste der Rack-Geräte zeigt Rollen in Farbe und Switch-Stacks als Block.",

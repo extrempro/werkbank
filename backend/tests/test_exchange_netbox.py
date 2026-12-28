@@ -301,7 +301,12 @@ def test_notes_and_missing_columns(nb: NetBox) -> None:
     nb.login(ALL)
     result = nb.preview(PREFIXES, "Termination A,Termination B,Label\n1,2,x\n", REAR)
     notes = " ".join(note for file in result["files"] for note in file["notes"])
-    assert "2 übergeordnete Netze ausgelassen" in notes and "Bei 1 Netz fehlt der Standort" in notes
+    assert "Bei 1 Netz fehlt der Standort" in notes
+    above = [row for row in result["rows"] if row["table"] == "uebergeordnete-netze"]
+    assert [(row["title"], row["status"]) for row in above] == [
+        ("10.0.0.0/8 Alles", "neu"),
+        ("10.0.0.0/16 Übergeordnet", "neu"),
+    ]
     assert "All Data" in next(f["error"] for f in result["files"] if f["origin"] == "Kabel")
     file = {**nb.files("Name,Slug\nx,y\n")[0], "name": "netbox_sites.csv"}
     other = nb.post("/import/preview", {"files": [file]})["files"][0]

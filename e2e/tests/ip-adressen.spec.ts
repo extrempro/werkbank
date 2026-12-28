@@ -24,6 +24,7 @@ function second(testInfo: TestInfo): number {
 
 interface Listed {
   subnets: { id: number; cidr: string }[];
+  parents: { id: number; cidr: string }[];
 }
 
 interface ListedVlans {
@@ -49,6 +50,13 @@ async function cleanUp(page: Page, prefix: string, area: string) {
     entry.cidr.startsWith(prefix),
   )) {
     await page.request.delete(`/api/netz/netze/${net.id}`, { headers });
+  }
+  for (const parent of nets.parents.filter((entry) =>
+    entry.cidr.startsWith(prefix),
+  )) {
+    await page.request.delete(`/api/netz/uebergeordnet/${parent.id}`, {
+      headers,
+    });
   }
   // VLANs, die mit einer Liste entstanden sind: Mit ihnen lässt sich der Bereich nicht löschen
   const { vlans } = (await (
@@ -82,7 +90,7 @@ test("IP-Adressen: Netz anlegen, Adresse vergeben, finden und freigeben", async 
   await page.goto("/");
   await openPage(page, "IT-Bestand", "IP-Adressen");
   await expect(page).toHaveURL(/\/bestand\/netz\/netze$/);
-  await page.getByRole("button", { name: "Netz anlegen" }).click();
+  await page.getByRole("button", { name: "Netz anlegen", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Netz anlegen" });
   await form.getByLabel(/^Netz/).fill(cidr);
   await form.getByLabel(/^Name/).fill("Clients Etage 1");
@@ -155,6 +163,97 @@ test("IP-Adressen: Netz anlegen, Adresse vergeben, finden und freigeben", async 
   await expect(page.getByText(`${prefix}0.2 ist freigegeben.`)).toBeVisible();
   await cleanUp(page, prefix, "");
   await cleanVlans(page, [number]);
+});
+
+test("Übergeordnete Netze: anlegen, freie Stelle füllen, zuklappen und löschen", async ({
+  page,
+}, testInfo) => {
+  const prefix = `10.${second(testInfo) + 60}.`;
+  await loginAs(page, MANAGE, "Gerd Gliederung");
+  await cleanUp(page, prefix, "");
+  const net = await page.request.post("/api/netz/netze", {
+    headers,
+    data: { cidr: `${prefix}4.0/24`, name: "Clients" },
+  });
+  expect(net.ok()).toBe(true);
+  const floor = await page.request.post("/api/netz/uebergeordnet", {
+    headers,
+    data: { cidr: `${prefix}4.0/22`, name: "Etage 1" },
+  });
+  expect(floor.ok()).toBe(true);
+
+  await page.goto("/bestand/netz/netze");
+  await page
+    .getByRole("button", { name: "Übergeordnetes Netz anlegen" })
+    .click();
+  const form = page.getByRole("dialog", {
+    name: "Übergeordnetes Netz anlegen",
+  });
+  await form.getByLabel(/^Netz/).fill(`${prefix}0.0/16`);
+  await form.getByLabel(/^Name/).fill("Gebäude A");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await form
+    .getByRole("button", { name: "Übergeordnetes Netz anlegen" })
+    .click();
+
+  // Seine Seite: Etage 1 liegt von selbst darin, davor und danach ist frei
+  await expect(
+    page.getByRole("heading", { level: 1, name: `${prefix}0.0/16` }),
+  ).toBeVisible();
+  const parts = page.getByRole("region", { name: "Netze und freie Bereiche" });
+  await expect(
+    parts.getByRole("link", { name: `${prefix}4.0/22` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await parts
+    .getByRole("button", { name: `Netz hier anlegen, ab ${prefix}0.0` })
+    .click();
+  const create = page.getByRole("dialog", { name: "Netz anlegen" });
+  await expect(create.getByLabel(/^Netz/)).toHaveValue(`${prefix}0.0/24`);
+  await create.getByLabel("Größe").selectOption(`${prefix}0.0/23`);
+  await create.getByLabel(/^Name/).fill("Server");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await create.getByRole("button", { name: "Netz anlegen" }).click();
+  await expect(
+    page.getByText(`Das Netz ${prefix}0.0/23 ist angelegt.`),
+  ).toBeVisible();
+  await expect(
+    parts.getByRole("link", { name: `${prefix}0.0/23` }),
+  ).toBeVisible();
+
+  // Liste: zugeklappt fehlt das Netz darin, die Suche findet es trotzdem
+  await page.goto("/bestand/netz/netze");
+  const list = page.getByRole("region", { name: "Netze", exact: true });
+  const clients = list.getByRole("link", { name: `${prefix}4.0/24` });
+  await expect(clients).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await list.getByRole("button", { name: `Netze in ${prefix}4.0/22` }).click();
+  await expect(clients).toBeHidden();
+  await page.getByLabel("Suchen").fill(`${prefix}4.0/24`);
+  await clients.click();
+
+  // Vom Netz über den Weg zurück; löschen lässt die Netze stehen
+  await page
+    .getByRole("navigation", { name: "Liegt in" })
+    .getByRole("link", { name: "Gebäude A" })
+    .click();
+  await page.getByRole("button", { name: "Löschen" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Nur die Gliederung verschwindet.");
+  await expectNoA11yViolations(page);
+  await confirm.getByRole("button", { name: "Löschen" }).click();
+  await expect(page).toHaveURL(/\/bestand\/netz\/netze$/);
+  await expect(
+    list.getByRole("link", { name: `${prefix}0.0/23` }),
+  ).toBeVisible();
+  await expect(list.getByRole("link", { name: `${prefix}0.0/16` })).toHaveCount(
+    0,
+  );
+  await cleanUp(page, prefix, "");
 });
 
 test("VLANs: anlegen, am Netz wählen, mehrere ändern und löschen", async ({

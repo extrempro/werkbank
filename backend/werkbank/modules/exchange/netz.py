@@ -30,7 +30,7 @@ from werkbank.modules.exchange.tables import (
     yes_no,
 )
 from werkbank.modules.network import api as dns
-from werkbank.modules.network import ips, subnets, vlan_api
+from werkbank.modules.network import ips, parent_api, subnets, vlan_api
 from werkbank.modules.network.areas import NetAccess, access_of
 from werkbank.modules.network.device_links import PURPOSE_MAX, device_refs, may_read_racks
 from werkbank.modules.network.ips import parse_address, parse_block
@@ -40,6 +40,7 @@ from werkbank.modules.network.models import (
     NetHost,
     NetIpAddress,
     NetIpBlock,
+    NetParent,
     NetRecord,
     NetSubnet,
     NetVlan,
@@ -58,6 +59,7 @@ AREA = Column(
     "Name des Bereichs, der den Eintrag pflegt; leer: bleibt, neue nach der Auswahl beim Import",
     keep_empty=True,
 )
+PARENT = "Übergeordnetes Netz"
 KIND = {"oeffentlich": "öffentlich", "intern": "intern"}
 CHECK = {**KIND, "keine": "keine"}
 READERS = tuple(subnets.READ_ROLES)
@@ -379,6 +381,78 @@ class Vlans(AreaTable):
         return item.id
 
 
+class Parents(AreaTable):
+    key = "uebergeordnete-netze"
+    title = "Übergeordnete Netze"
+    prefix = "U"
+    columns = (
+        Column(PARENT, "mit Präfix, z. B. 10.0.0.0/16; gliedert die Netze darin", required=True),
+        Column("Name", "", required=True),
+        Column("Standort", "Name wie unter „Standorte“"),
+        AREA,
+        NOTE,
+    )
+
+    def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
+        sites = subnets._site_names(ctx.db)
+        areas = access_of(ctx.db, ctx.user).areas
+        rows = ctx.db.scalars(_where(select(NetParent), NetParent.id, ids)).all()
+        return {
+            row.id: {
+                PARENT: row.cidr,
+                "Name": row.name,
+                "Standort": sites.get(row.site_id or 0, ""),
+                "Bereich": areas.get(row.area_id or 0, ""),
+                "Notiz": row.note,
+            }
+            for row in sorted(rows, key=lambda row: ips._sort_key(row.cidr.split("/")[0]))
+        }
+
+    def in_scope(self, ctx: Context, scope: Scope) -> set[int] | None:
+        if scope.all:
+            return None
+        query = select(NetParent.id)
+        if scope.area_id is not None:
+            query = query.where(NetParent.area_id == scope.area_id)
+        if scope.site_id is not None:
+            query = query.where(NetParent.site_id == scope.site_id)
+        return set(ctx.db.scalars(query))
+
+    def key_of(self, values: Values) -> Hashable:
+        return values[PARENT]
+
+    def title_of(self, values: Values) -> str:
+        return f"{values[PARENT]} {values.get('Name', '')}".strip()
+
+    def clean(self, ctx: Context, column: str, text: str) -> str:
+        if column == PARENT:
+            return str(parent_api.parent_network(text))
+        if column == "Bereich":
+            return clean_area(access_for(ctx), text) if text else ""
+        if column == "Standort":
+            return site_name(ctx, text) if text else ""
+        return note(text, 2000) if column == "Notiz" else line(text, 120, column)
+
+    def prepare(self, ctx: Context, item: Item) -> None:
+        default_area(ctx, access_for(ctx), item)
+
+    def save_one(self, ctx: Context, item: Item) -> int:
+        values = merged(item)
+        current = ctx.db.get(NetParent, item.id) if item.id is not None else None
+        body = parent_api.ParentIn(
+            cidr=values[PARENT],
+            name=values["Name"],
+            note=values.get("Notiz", ""),
+            area_id=area_id_of(access_for(ctx), item, current),
+            site_id=_site_id(ctx, item, current),
+            department_id=current.department_id if current else None,
+        )
+        if item.id is None:
+            return parent_api.create_parent(ctx.request, body, ctx.user, ctx.db)["id"]
+        parent_api.update_parent(ctx.request, item.id, body, ctx.user, ctx.db)
+        return item.id
+
+
 class Subnets(AreaTable):
     key = "netze"
     title = "Interne Netze"
@@ -502,7 +576,9 @@ def access_for(ctx: Context) -> NetAccess:
     return cast("NetAccess", found)
 
 
-def _site_id(ctx: Context, item: Item, current: NetSubnet | NetVlan | None) -> int | None:
+def _site_id(
+    ctx: Context, item: Item, current: NetSubnet | NetParent | NetVlan | None
+) -> int | None:
     if "Standort" not in item.values:
         return current.site_id if current else None
     site = item.values["Standort"]
@@ -593,6 +669,11 @@ class Hosts(AreaTable):
             found = ctx.cache["netze"] = subnets.net_index(ctx.db, public=False)
         span = found.of(ipaddress.ip_address(address))
         if span is None or span.subnet_id is None:
+            if above := found.parent_of(ipaddress.ip_address(address)):
+                raise RowError(
+                    f"Liegt direkt im übergeordneten Netz {above}, und das nimmt keine Adressen "
+                    "auf. Leg darin ein Netz für sie an."
+                )
             raise RowError("Für diese Adresse ist kein Netz eingetragen.")
         if row := ctx.written.get((SUBNETS.key, span.subnet_id)):
             ctx.needs.add(row)
@@ -666,6 +747,7 @@ def _clean_management(ctx: Context, text: str) -> str:
 
 RECORDS = Records()
 VLANS = Vlans()
+PARENTS = Parents()
 SUBNETS = Subnets()
 HOSTS = Hosts()
 
@@ -804,4 +886,13 @@ class Addresses(Table):
 
 
 PUBLIC = Addresses()
-NETZ_TABLES: tuple[Table, ...] = (ZONES, RECORDS, VLANS, SUBNETS, HOSTS, BLOCKS, PUBLIC)
+NETZ_TABLES: tuple[Table, ...] = (
+    ZONES,
+    RECORDS,
+    VLANS,
+    PARENTS,
+    SUBNETS,
+    HOSTS,
+    BLOCKS,
+    PUBLIC,
+)

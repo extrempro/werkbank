@@ -476,7 +476,9 @@ class Run:
             # Neue Anschlüsse, Kabel und Adressen daran sollen nicht an ihnen hängen
             same = item.before is not None and table.key_of(item.before) == key
             loose = (
-                row.netbox and table.key in (*MODELS, "netze") and not self._other_number(row, item)
+                row.netbox
+                and table.key in (*MODELS, "netze", "uebergeordnete-netze")
+                and not self._other_number(row, item)
             )
             keys[key] = entry_id
             if table.key in MODELS:

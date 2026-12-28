@@ -32,7 +32,7 @@ from werkbank.core.models import PermissionProfile, User, UserPermissionProfile
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.network.ips import ID_MAX, MODULE, ItemId, lock_nets
-from werkbank.modules.network.models import NetArea, NetAreaGrant, NetSubnet, NetVlan
+from werkbank.modules.network.models import NetArea, NetAreaGrant, NetParent, NetSubnet, NetVlan
 from werkbank.modules.network.service import plain_text
 
 router = APIRouter(prefix="/api/netz")
@@ -130,6 +130,7 @@ class AreaOut(BaseModel):
     name: str
     note: str
     subnets: int
+    parents: int
     vlans: int
     racks: int
     # Rack-Geräte, auch nicht eingebaute
@@ -154,6 +155,7 @@ class AreasOut(BaseModel):
     areas: list[AreaOut]
     # Netze ohne Bereich: pflegt nur, wer verwalten darf
     unassigned: int
+    unassigned_parents: int
     unassigned_vlans: int
     unassigned_racks: int
     unassigned_devices: int
@@ -188,6 +190,7 @@ def _overview(db: Session) -> AreasOut:
     from werkbank.modules.racks.plan_models import PlanPlace
 
     subnets = _counts(db, NetSubnet.area_id)
+    parents = _counts(db, NetParent.area_id)
     vlans = _counts(db, NetVlan.area_id)
     racks = _counts(db, Rack.area_id)
     devices = _counts(db, RackDevice.area_id)
@@ -222,6 +225,7 @@ def _overview(db: Session) -> AreasOut:
                 name=area.name,
                 note=area.note,
                 subnets=subnets.get(area.id, 0),
+                parents=parents.get(area.id, 0),
                 vlans=vlans.get(area.id, 0),
                 racks=racks.get(area.id, 0),
                 devices=devices.get(area.id, 0),
@@ -232,6 +236,7 @@ def _overview(db: Session) -> AreasOut:
             for area in db.scalars(select(NetArea).order_by(func.lower(NetArea.name)))
         ],
         unassigned=subnets.get(None, 0),
+        unassigned_parents=parents.get(None, 0),
         unassigned_vlans=vlans.get(None, 0),
         unassigned_racks=racks.get(None, 0),
         unassigned_devices=devices.get(None, 0),
@@ -368,6 +373,7 @@ def _used(db: Session, area_id: int) -> str:
     parts = []
     for name, column in (
         ("Netze", NetSubnet.area_id),
+        ("Übergeordnete Netze", NetParent.area_id),
         ("VLANs", NetVlan.area_id),
         ("Racks", Rack.area_id),
         ("Geräte in Racks", RackDevice.area_id),

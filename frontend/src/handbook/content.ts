@@ -3465,7 +3465,7 @@ export const AREAS: readonly Area[] = [
                   "Unter „Rack-Gerät“ ordnest du die Adresse einem Gerät im Rack zu, auf Wunsch mit dem Anschluss. Sie steht dann auch dort. Dafür brauchst du das Recht „Racks & Kabel“.",
                   "Zuständig ist eine Abteilung aus den Stammdaten des IT-Bestands. Das ist nur eine Angabe: Wer das Netz ändern darf, regelt der Bereich.",
                   "Steht bei einem älteren Netz noch eine Stelle, hatte sie keine Abteilung. Sie bleibt stehen, bis du eine Abteilung wählst; ganz austragen kannst du sie über die Kästchen.",
-                  "Netze dürfen sich nicht überschneiden, auch nicht mit einem öffentlichen Block.",
+                  "Netze dürfen sich nicht überschneiden, auch nicht mit einem öffentlichen Block. Willst du mehrere zusammenfassen, legst du ein übergeordnetes Netz an, siehe „Netze gliedern“.",
                   "Über die Kästchen änderst du Bereich, Standort, VLAN oder zuständige Abteilung für mehrere Netze oder Art und Zweck mehrerer Adressen. „Excel-Export“ enthält ein Blatt mit den Netzen und eins mit den Adressen.",
                   "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Einträge im DNS bleiben stehen. Der Verlauf der Adresse bleibt erhalten, bis das Netz gelöscht wird.",
                 ],
@@ -3473,6 +3473,38 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "text",
                 text: "Lesen dürfen alle, die für Netz „Lesen“ haben. Wer pflegen darf, regeln die Bereiche. Gibt es noch keinen Bereich, pflegt jede Person mit „Pflegen“ alle Netze.",
+              },
+            ],
+            links: [{ to: "/bestand/netz/netze", label: "Zu den IP-Adressen" }],
+          },
+          {
+            id: "netze-gliedern",
+            title: "Netze gliedern: übergeordnete Netze",
+            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN],
+            blocks: [
+              {
+                kind: "text",
+                text: "Ein übergeordnetes Netz fasst Netze zusammen, die zueinander gehören, zum Beispiel alle eines Gebäudes. Du siehst, welche Netze darin liegen und was dazwischen frei ist. Es ist freiwillig und nimmt selbst keine Adressen auf.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Unter Netz › IP-Adressen „Übergeordnetes Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/16) und Name genügen.",
+                  "Netze, die darin liegen, ordnen sich von selbst ein. Das ergibt sich aus ihren Adressen, du musst nichts zuordnen.",
+                  "Ein neues Netz an einer freien Stelle: übergeordnetes Netz öffnen und beim freien Bereich „Netz hier anlegen“. Du wählst die Größe, Standort, Bereich und Abteilung sind schon ausgefüllt.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "In der Liste stehen die Netze eingerückt darunter. Mit dem Pfeil klappst du sie zu, mit „Alle zuklappen“ alle auf einmal. Die Suche zeigt jeden Treffer mit allem, worin er liegt.",
+                  "Willst du nur die Netze sehen, wähl bei „Gruppieren“ „nicht gruppieren“.",
+                  "„31 % verplant“ heißt: So viel davon liegt schon in Netzen. Wie viele Adressen in den Netzen vergeben sind, steht dort.",
+                  "Ein übergeordnetes Netz kann weitere enthalten, zum Beispiel ein Gebäude seine Etagen. In einem normalen Netz kann keins liegen.",
+                  "Sein Bereich regelt nur, wer das übergeordnete Netz selbst ändert. Für die Netze darin zählt weiter ihr eigener Bereich.",
+                  "Löschst du es, verschwindet nur die Gliederung. Die Netze darin bleiben mit allen Adressen.",
+                  "Aus NetBox kommen sie mit, wenn du Netze holst. Dort heißen sie meist „Container“.",
+                ],
               },
             ],
             links: [{ to: "/bestand/netz/netze", label: "Zu den IP-Adressen" }],
@@ -3519,7 +3551,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Damit mehrere Abteilungen dieselbe Liste nutzen können, gehören interne Netze, VLANs, Racks und Geräte zu einem Bereich. Lesen dürfen alle mit dem Recht „Netz“ jedes Netz und VLAN und alle mit „Racks & Kabel“ jedes Rack und Gerät; ändern darf einen Eintrag nur, wem sein Bereich freigegeben ist.",
+                text: "Damit mehrere Abteilungen dieselbe Liste nutzen können, gehören interne Netze, übergeordnete Netze, VLANs, Racks und Geräte zu einem Bereich. Lesen dürfen alle mit dem Recht „Netz“ jedes Netz und VLAN und alle mit „Racks & Kabel“ jedes Rack und Gerät; ändern darf einen Eintrag nur, wem sein Bereich freigegeben ist.",
               },
               {
                 kind: "terms",

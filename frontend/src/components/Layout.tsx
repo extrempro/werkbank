@@ -165,6 +165,8 @@ import { parseZonePath } from "../modules/network/api";
 import { NetAreasPage } from "../modules/network/NetAreasPage";
 import { SubnetPage } from "../modules/network/SubnetPage";
 import { SubnetsPage } from "../modules/network/SubnetsPage";
+import { ParentPage } from "../modules/network/ParentPage";
+import { parseParentPath } from "../modules/network/parentsApi";
 import { parseSubnetPath } from "../modules/network/subnetsApi";
 import { VlanPage } from "../modules/network/VlanPage";
 import { VlansPage } from "../modules/network/VlansPage";
@@ -546,6 +548,7 @@ export function Layout({ me }: LayoutProps) {
   }, [path]);
   const zoneId = parseZonePath(path);
   const subnetId = parseSubnetPath(path);
+  const parentNetId = parseParentPath(path);
   const vlanId = parseVlanPath(path);
   const rackRoomId = parseRoomPath(path);
   const rackDeviceId = parseDevicePath(path);
@@ -839,6 +842,8 @@ export function Layout({ me }: LayoutProps) {
     page = <SubnetsPage />;
   } else if (subnetId !== null && items.some((item) => item.path === NETZ_SUBNETS_PATH)) {
     page = <SubnetPage key={subnetId} id={subnetId} />;
+  } else if (parentNetId !== null && items.some((item) => item.path === NETZ_SUBNETS_PATH)) {
+    page = <ParentPage key={parentNetId} id={parentNetId} />;
   } else if (path === NETZ_VLANS_PATH && current) {
     page = <VlansPage />;
   } else if (vlanId !== null && items.some((item) => item.path === NETZ_VLANS_PATH)) {
