@@ -16,11 +16,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_DB_ID, BulkId, BulkPreview
 from werkbank.core.deps import DbDep
 from werkbank.core.listing import GroupCount, GroupQuery, SortQuery, grouped, ordered
+from werkbank.core.locks import DEADLOCK, WAIT_SECONDS
 from werkbank.core.models import User
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.api import (
@@ -1055,7 +1057,17 @@ def update_number_range(
     before = row.prefix
     details: dict[str, object] = {"kreis": key, "vorher": before, "nachher": body.prefix}
     if body.renumber is not None and key in ("stelle", "arbeitsplatz"):
-        details["umgestellt"] = apply(db, user, key, body.prefix, body.renumber)
+        try:
+            details["umgestellt"] = apply(db, user, key, body.prefix, body.renumber)
+        except OperationalError as exc:
+            db.rollback()
+            if getattr(exc.orig, "sqlstate", None) != DEADLOCK:
+                raise
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Gerade wird dort viel geändert. Bitte gleich noch einmal versuchen.",
+                headers={"Retry-After": str(WAIT_SECONDS)},
+            ) from None
     row.prefix = body.prefix
     _audit(
         db,
@@ -1075,9 +1087,9 @@ def preview_renumbering(
     key: Literal["stelle", "arbeitsplatz"], body: NumberRangePreviewIn, user: Editor, db: DbDep
 ) -> BulkPreview:
     """Was sich ändert, wenn auch die vorhandenen Einträge das Präfix bekommen."""
-    from werkbank.modules.inventory.renumber import plan_for, preview
+    from werkbank.modules.inventory.renumber import preview
 
-    return preview(db, plan_for(db, key, body.prefix))
+    return preview(db, key, body.prefix)
 
 
 # --- Stellen ----------------------------------------------------------------------------------
@@ -1534,6 +1546,8 @@ def read_assignees(user: Reader, db: DbDep) -> AssigneesOut:
 
 @router.post("/workplaces", status_code=status.HTTP_201_CREATED)
 def create_workplace(request: Request, body: WorkplaceNew, user: Editor, db: DbDep) -> WorkplaceOut:
+    # Erst die Reihe: Sonst hielten sich dies und das Umstellen der Nummern gegenseitig auf
+    lock_changes(db)
     # Beim Anlegen ist der Raum Pflicht; bestehende Arbeitsplätze dürfen (noch) ohne sein.
     if body.room_id is None:
         raise HTTPException(
@@ -1593,6 +1607,8 @@ def read_workplace(workplace_id: ObjectId, user: Reader, db: DbDep) -> Workplace
 def update_workplace(
     request: Request, workplace_id: ObjectId, body: WorkplaceIn, user: Editor, db: DbDep
 ) -> WorkplaceOut:
+    # Erst die Reihe: Sonst hielten sich dies und das Umstellen der Nummern gegenseitig auf
+    lock_changes(db)
     row = _workplace(db, workplace_id)
     positions, room_id, kit_id = _check_workplace(db, body)
     purpose_id, department_id = _check_pool(db, body)
@@ -1697,6 +1713,8 @@ def set_workplace_spot(
 def delete_workplace(
     request: Request, workplace_id: ObjectId, user: Editor, db: DbDep
 ) -> DeletedOut:
+    # Erst die Reihe: Sonst hielten sich dies und das Umstellen der Nummern gegenseitig auf
+    lock_changes(db)
     row = _workplace(db, workplace_id)
     devices = db.scalar(
         select(func.count())

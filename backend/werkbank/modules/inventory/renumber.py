@@ -19,13 +19,12 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import SAMPLES, BulkGroup, BulkPreview, BulkSample
 from werkbank.core.sessions import CurrentUser
-from werkbank.modules.inventory.api import place_label
+from werkbank.modules.inventory.api import _places
 from werkbank.modules.inventory.models import (
     InventoryNumberRange,
     InventoryPosition,
     InventoryWorkplace,
 )
-from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.staff import add_staff_event, format_number
 
 RenumberKey = Literal["stelle", "arbeitsplatz"]
@@ -40,15 +39,14 @@ CLASHES_SHOWN = 3
 
 
 def split_value(number: str, prefixes: Iterable[str], next_value: int) -> int | None:
-    """Die laufende Zahl einer Nummer; ``None``, wenn sie keine hat.
+    """Die laufende Zahl einer Nummer; ``None``, wenn sie nicht eindeutig aus dem Kreis stammt.
 
-    Ein Präfix darf mit einer Ziffer enden („R2“ und 17 → „R2017“). Darum zählen zuerst die
-    bekannten Präfixe, sonst die längste Zahl am Ende, die der Kreis schon vergeben haben kann.
+    Zuerst zählen die bekannten Präfixe, denn eins darf mit einer Ziffer enden („R2“ und 17 →
+    „R2017“). Sonst gilt die ganze Zahl am Ende, wenn der Kreis sie schon vergeben haben kann.
     """
     rests = [number[len(prefix) :] for prefix in prefixes if number.startswith(prefix)]
     if tail := _DIGITS.search(number):
-        digits = tail.group()
-        rests += [digits[start:] for start in range(len(digits) - 2)]
+        rests.append(tail.group())
     for rest in rests:
         if rest.isascii() and rest.isdigit():
             value = int(rest)
@@ -59,66 +57,68 @@ def split_value(number: str, prefixes: Iterable[str], next_value: int) -> int | 
 
 @dataclass
 class Renumbering:
-    """Was sich ändern würde: Eintrag und neue Nummer."""
+    """Was sich ändern würde, jeweils bisherige → neue Nummer."""
 
     total: int
-    changes: list[tuple[Entry, str]] = field(default_factory=list)
-    # Einträge, deren neue Nummer es schon gibt
-    clashes: list[tuple[Entry, str]] = field(default_factory=list)
+    changes: dict[str, str] = field(default_factory=dict)
+    # Die neue Nummer gibt es schon
+    clashes: dict[str, str] = field(default_factory=dict)
     # Einträge ohne erkennbare laufende Zahl bleiben, wie sie sind
     unknown: int = 0
 
 
-def plan(rows: Iterable[Entry], before: str, prefix: str, next_value: int) -> Renumbering:
-    """Neue Nummern für alle Einträge, die das Präfix noch nicht haben."""
-    entries = list(rows)
-    result = Renumbering(total=len(entries))
-    taken = {row.number for row in entries}
-    for row in entries:
-        value = split_value(row.number, (before, prefix), next_value)
+def plan(numbers: Iterable[str], before: str, prefix: str, next_value: int) -> Renumbering:
+    """Neue Nummern für alle, die das Präfix noch nicht haben."""
+    present = sorted(numbers)
+    result = Renumbering(total=len(present))
+    taken = set(present)
+    for old in present:
+        value = split_value(old, (before, prefix), next_value)
         if value is None:
             result.unknown += 1
             continue
-        number = format_number(prefix, value)
-        if number == row.number:
+        new = format_number(prefix, value)
+        if new == old:
             continue
-        if number in taken:
-            result.clashes.append((row, number))
+        if new in taken:
+            result.clashes[old] = new
         else:
-            taken.add(number)
-            result.changes.append((row, number))
+            taken.add(new)
+            result.changes[old] = new
     return result
 
 
-def _range(db: Session, key: str) -> tuple[str, int]:
-    row = db.get(InventoryNumberRange, key)
-    return (row.prefix, row.next_value) if row else ("", 1)
-
-
-def plan_for(
-    db: Session, key: RenumberKey, prefix: str | None = None, *, lock: bool = False
-) -> Renumbering:
+def plan_for(db: Session, key: RenumberKey, prefix: str | None = None) -> Renumbering:
     """Plan für den Nummernkreis; ohne ``prefix`` für das geltende."""
-    before, next_value = _range(db, key)
+    row = db.get(InventoryNumberRange, key)
+    before, next_value = (row.prefix, row.next_value) if row else ("", 1)
+    numbers = db.scalars(select(TABLES[key].number)).all()
+    return plan(numbers, before, before if prefix is None else prefix, next_value)
+
+
+def _entries(db: Session, key: RenumberKey, numbers: Iterable[str]) -> list[Entry]:
     table = TABLES[key]
-    query = select(table).order_by(table.id)
-    if lock:
-        query = query.with_for_update()
-    rows: list[Entry] = list(db.scalars(query))
-    found = plan(rows, before, before if prefix is None else prefix, next_value)
-    found.changes.sort(key=lambda change: change[0].number)
-    return found
+    query = select(table).where(table.number.in_(list(numbers))).order_by(table.number)
+    return list(db.scalars(query))
 
 
-def title(db: Session, row: Entry) -> str:
-    """Woran man den Eintrag außer an der Nummer erkennt."""
-    if isinstance(row, InventoryPosition):
-        return row.name
-    return place_label(room_place(db, row.room_id)) if row.room_id else "ohne Raum"
+def titles(db: Session, key: RenumberKey, numbers: Iterable[str]) -> list[tuple[int, str, str]]:
+    """Kennung, Nummer und woran man den Eintrag sonst erkennt: Stelle bzw. Ort."""
+    places = _places(db) if key == "arbeitsplatz" else {}
+    return [
+        (
+            row.id,
+            row.number,
+            row.name
+            if isinstance(row, InventoryPosition)
+            else places.get(row.room_id or 0, "ohne Raum"),
+        )
+        for row in _entries(db, key, numbers)
+    ]
 
 
 def clash_text(found: Renumbering) -> str:
-    numbers = [number for _, number in found.clashes]
+    numbers = list(found.clashes.values())
     more = f" und {len(numbers) - CLASHES_SHOWN} weitere" if len(numbers) > CLASHES_SHOWN else ""
     names = ", ".join(f"„{number}“" for number in numbers[:CLASHES_SHOWN])
     return (
@@ -127,8 +127,9 @@ def clash_text(found: Renumbering) -> str:
     )
 
 
-def preview(db: Session, found: Renumbering) -> BulkPreview:
+def preview(db: Session, key: RenumberKey, prefix: str) -> BulkPreview:
     """Folgen für den Dialog; mit doppelten Nummern ändert sich nichts (``affected`` 0)."""
+    found = plan_for(db, key, prefix)
     shown = found.clashes or found.changes
     same = found.total - len(found.changes) - len(found.clashes) - found.unknown
     if found.clashes:
@@ -152,8 +153,8 @@ def preview(db: Session, found: Renumbering) -> BulkPreview:
         affected=0 if found.clashes else len(found.changes),
         groups=groups,
         samples=[
-            BulkSample(id=row.id, title=title(db, row), before=row.number, after=number)
-            for row, number in shown[:SAMPLES]
+            BulkSample(id=item_id, title=title, before=number, after=shown[number])
+            for item_id, number, title in titles(db, key, list(shown)[:SAMPLES])
         ],
         warning=clash_text(found) if found.clashes else "",
     )
@@ -176,7 +177,10 @@ def apply(db: Session, user: CurrentUser, key: RenumberKey, prefix: str, expecte
     # Spät importiert: Die Lizenzverwaltung hängt selbst am IT-Bestand
     from werkbank.modules.licensing.deviations import renumber_accepted
 
-    found = plan_for(db, key, prefix, lock=True)
+    # Alle Zeilen festhalten, auch die unveränderten: Der Plan gilt bis zum Speichern
+    table = TABLES[key]
+    rows: list[Entry] = list(db.scalars(select(table).order_by(table.id).with_for_update()))
+    found = plan_for(db, key, prefix)
     if found.clashes:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=clash_text(found))
     if len(found.changes) != expected:
@@ -184,9 +188,10 @@ def apply(db: Session, user: CurrentUser, key: RenumberKey, prefix: str, expecte
             status_code=status.HTTP_409_CONFLICT,
             detail="Inzwischen hat sich etwas geändert. Bitte sieh dir die Vorschau erneut an.",
         )
-    renamed: dict[str, str] = {}
-    for row, number in found.changes:
-        renamed[row.number] = number
+    for row in rows:
+        number = found.changes.get(row.number)
+        if number is None:
+            continue
         text = f"Nummer geändert: {row.number} → {number}"
         row.former_numbers = former_with(row, number)
         row.number = number
@@ -195,5 +200,6 @@ def apply(db: Session, user: CurrentUser, key: RenumberKey, prefix: str, expecte
         else:
             add_staff_event(db, user, text, workplace_id=row.id)
     if key == "stelle":
-        renumber_accepted(db, renamed)
-    return len(renamed)
+        renumber_accepted(db, found.changes)
+    db.flush()
+    return len(found.changes)

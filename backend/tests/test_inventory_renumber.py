@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 import pytest
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from tests.conftest import wait_until_blocked
@@ -19,6 +20,7 @@ from werkbank.modules.inventory.models import (
     InventoryNumberRange,
     InventoryPosition,
     InventoryWorkplace,
+    InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.renumber import plan, split_value
 from werkbank.modules.licensing.models import LicDeviationSeen
@@ -99,8 +101,9 @@ def numbers(db: Session, table: Any = InventoryWorkplace) -> list[str]:
         ("AP-1234", ["AP-"], 2000, 1234),
         # Präfix endet mit einer Ziffer
         ("R2017", ["R2"], 43, 17),
-        ("R2017", ["AP-"], 43, 17),
-        # Keine Nummer aus diesem Kreis
+        # Keine (eindeutige) Nummer aus diesem Kreis
+        ("R2017", ["AP-"], 43, None),
+        ("HR-2031", ["AP-"], 43, None),
         ("AP-17", ["AP-"], 43, None),
         ("AP-099", ["AP-"], 43, None),
         ("Fenster", ["AP-"], 43, None),
@@ -112,15 +115,9 @@ def test_split_value(number: str, prefixes: list[str], following: int, value: in
 
 
 def test_plan_changes_only_the_prefix() -> None:
-    rows = [
-        InventoryWorkplace(number=number) for number in ("AP-001", "ALT-002", "P-003", "Fenster")
-    ]
-    found = plan(rows, "AP-", "P-", 10)
-    assert [(row.number, new) for row, new in found.changes] == [
-        ("AP-001", "P-001"),
-        ("ALT-002", "P-002"),
-    ]
-    assert (found.total, found.unknown, found.clashes) == (4, 1, [])
+    found = plan(["AP-001", "ALT-002", "P-003", "Fenster"], "AP-", "P-", 10)
+    assert found.changes == {"AP-001": "P-001", "ALT-002": "P-002"}
+    assert (found.total, found.unknown, found.clashes) == (4, 1, {})
 
 
 # --- mit Datenbank --------------------------------------------------------------------
@@ -208,6 +205,12 @@ def test_existing_number_stops_everything(db: Session) -> None:
     assert [row["before"] for row in seen["samples"]] == ["AP-002"]
     failed = put(editor, "arbeitsplatz", "PLATZ-", 1, status=409)
     assert "„PLATZ-002“" in failed["detail"]
+    refused = editor.post(
+        f"{BASE}/number-ranges/arbeitsplatz/renumber/export",
+        json={"prefix": "PLATZ-"},
+        headers=HEADERS,
+    )
+    assert refused.status_code == 409
     assert numbers(db) == ["AP-001", "AP-002", "PLATZ-002"]
     # Auch das Präfix ist nicht gespeichert
     assert db.get_one(InventoryNumberRange, "arbeitsplatz").prefix == "AP-"
@@ -321,3 +324,56 @@ def test_new_entry_waits_for_the_renumbering(db: Session) -> None:
     creating.join()
     assert answers["neu"]["number"] == "PL-020"
     assert numbers(db, InventoryPosition) == ["PL-004", "PL-020"]
+
+
+@pytest.mark.db
+def test_editing_a_workplace_waits_for_its_turn(db: Session) -> None:
+    """Umhängen auf eine andere Stelle und Umstellen warten nacheinander statt aufeinander."""
+    editor = client_for(["Bestand.Editor"], "nummern-reihe")
+    other = client_for(["Bestand.Editor"], "nummern-reihe-umhaengen")
+    first = InventoryPosition(number="ST-001", name="Einkauf")
+    second = InventoryPosition(number="ST-002", name="Lager")
+    db.add_all([first, second])
+    (place,) = workplaces(db, "AP-001")
+    db.add(InventoryWorkplacePosition(workplace_id=place, position_id=first.id))
+    db.commit()
+    target = second.id
+    # Hält das Umhängen an, nachdem es die neue Stelle schon gesperrt hat
+    db.scalars(select(InventoryWorkplace).with_for_update()).all()
+    status: dict[str, int] = {}
+
+    def move() -> None:
+        body = {"position_ids": [target], "shared": False}
+        response = other.put(f"{BASE}/workplaces/{place}", json=body, headers=HEADERS)
+        status["umhaengen"] = response.status_code
+
+    moving = threading.Thread(target=move)
+    renaming = threading.Thread(target=put, args=(editor, "stelle", "PL-", 2))
+    moving.start()
+    wait_until_blocked(db)
+    renaming.start()
+    renaming.join(timeout=1)
+    assert renaming.is_alive()
+    db.commit()
+    moving.join()
+    renaming.join()
+    assert status == {"umhaengen": 200}
+    assert numbers(db, InventoryPosition) == ["PL-001", "PL-002"]
+
+
+@pytest.mark.db
+def test_deadlock_asks_to_try_again(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bricht die Datenbank ab, weil zwei aufeinander warten: 503 statt Serverfehler."""
+    editor = client_for(["Bestand.Editor"], "nummern-abbruch")
+    workplaces(db, "AP-001")
+
+    class AbortedError(Exception):
+        sqlstate = "40P01"
+
+    def abort(*_: Any) -> None:
+        raise OperationalError("", {}, AbortedError())
+
+    monkeypatch.setattr("werkbank.modules.inventory.renumber.former_with", abort)
+    failed = put(editor, "arbeitsplatz", "PLATZ-", 1, status=503)
+    assert "noch einmal" in failed["detail"]
+    assert numbers(db) == ["AP-001"]

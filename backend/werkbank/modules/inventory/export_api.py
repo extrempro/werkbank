@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -30,7 +30,7 @@ from werkbank.modules.inventory.issues import (
     filtered_returns,
 )
 from werkbank.modules.inventory.loans import LoanState, arranged_loans, filtered_loans
-from werkbank.modules.inventory.renumber import RenumberKey, plan_for, title
+from werkbank.modules.inventory.renumber import RenumberKey, clash_text, plan_for, titles
 from werkbank.modules.inventory.staff import (
     NumberRangePreviewIn,
     WorkplaceFilter,
@@ -239,9 +239,14 @@ def export_renumbering(
 ) -> Response:
     """Alte und neue Nummern als Excel-Datei, z. B. um Schilder zu tauschen."""
     found = plan_for(db, key, body.prefix)
+    if found.clashes:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=clash_text(found))
     head = "Stelle" if key == "stelle" else "Ort"
     rows: list[list[Any]] = [["Bisherige Nummer", "Neue Nummer", head]]
-    rows += [[row.number, number, title(db, row)] for row, number in found.changes]
+    rows += [
+        [number, found.changes[number], title]
+        for _, number, title in titles(db, key, found.changes)
+    ]
     return _send(
         db,
         user,

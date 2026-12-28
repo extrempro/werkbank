@@ -3569,13 +3569,17 @@ export const AREAS: readonly Area[] = [
                   "Zwecke für Pool-Arbeitsplätze: Auswahl beim Pool-Arbeitsplatz, zum Beispiel Desk-Sharing, Gast oder Schulung.",
                   "Rollen für Rack-Geräte: welche Aufgabe ein Gerät im Rack hat, zum Beispiel Core-Switch, Access-Switch oder Backup-Server. Jede hat eine Farbe, die du mit „Bearbeiten“ änderst. Du wählst die Rolle am Rack-Gerät. Bereiche legen unter „Rack-Modelle“ selbst Rollen an.",
                   "Ausstattung Arbeitsplatz: Vorlagen mit Zeilen, zum Beispiel „1 Rechner (Notebook oder PC)“ und „2 Monitore“.",
-                  "Nummernkreise: Präfix für die Nummern von Stellen, Arbeitsplätzen, Vorgängen, Verleihen, Ausgaben und Rückgaben und für vorgeschlagene Racknamen. Ein neues Präfix gilt nur für neue Einträge.",
+                  "Nummernkreise: Präfix für die Nummern von Stellen, Arbeitsplätzen, Vorgängen, Verleihen, Ausgaben und Rückgaben und für vorgeschlagene Racknamen. Ein neues Präfix gilt für neue Einträge, die Zahl läuft weiter. Bei Stellen und Arbeitsplätzen fragt die Werkbank beim Speichern, ob auch die vorhandenen es bekommen sollen.",
                   "Ausgabe: Zubehör je Hardware-Art (zum Ankreuzen bei der Ausgabe), Vorlagen der Checkliste je Anlass und je Hardware-Art sowie der Text der Nutzungsregeln.",
                 ],
               },
               {
                 kind: "text",
                 text: "Einträge, die noch von Geräten verwendet werden, lassen sich umbenennen, aber nicht löschen. Pflegen dürfen sie nur Bearbeiterinnen und Bearbeiter des IT-Bestands.",
+              },
+              {
+                kind: "text",
+                text: "Vorhandene Nummern umstellen: Wähl beim Speichern des Präfixes „Auch für vorhandene“. Die Vorschau zeigt alte und neue Nummern, die ganze Liste gibt es als Excel, zum Beispiel für neue Schilder. Nur das Präfix wechselt: Aus AP-017 wird PLATZ-017. Gibt es eine der neuen Nummern schon, ändert sich nichts. Die alte Nummer steht danach im Verlauf, und die Suche findet den Eintrag auch darüber. Hast du das Präfix schon früher geändert, holst du es mit „Vorhandene umstellen“ nach. Vorgänge, Verleihe, Ausgaben und Rückgaben behalten ihre Nummern, weil sie schon in Mails und Belegen stehen können.",
               },
             ],
             links: [{ to: "/bestand/stammdaten", label: "Zu den Stammdaten" }],
