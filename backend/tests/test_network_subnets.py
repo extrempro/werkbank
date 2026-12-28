@@ -691,7 +691,7 @@ def test_inventory_links(db: Session, client: TestClient) -> None:
 
     # Der Standort lässt sich nicht unter dem Netz weg löschen
     db.rollback()
-    login_as(client, ["Bestand.Reader", "Bestand.Editor"], oid="ipam-bestandspflege")
+    login_as(client, ["Standorte.Reader", "Standorte.Admin"], oid="ipam-standortpflege")
     gone = client.delete(f"/api/inventory/sites/{site.id}", headers=HEADERS)
     assert gone.status_code == 409, gone.text
 

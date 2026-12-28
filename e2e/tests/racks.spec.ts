@@ -23,7 +23,7 @@ test.use({ shared: "netz-bereiche" });
 /** Stufe „Verwalten“: pflegt auch dann alles, wenn es schon Bereiche gibt */
 const MANAGE = ["Racks.Reader", "Racks.Editor", "Racks.Admin"];
 /** Dazu der Bestand, um Räume zu kennzeichnen */
-const ALL = [...MANAGE, "Bestand.Reader", "Bestand.Editor"];
+const ALL = [...MANAGE, "Bestand.Reader", "Bestand.Editor", "Standorte.Admin"];
 
 const tagOf = (testInfo: TestInfo) => testInfo.project.name;
 

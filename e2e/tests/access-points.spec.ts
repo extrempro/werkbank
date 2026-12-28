@@ -19,6 +19,7 @@ const ALL = [
   "Racks.Admin",
   "Bestand.Reader",
   "Bestand.Editor",
+  "Standorte.Admin",
 ];
 const API = "/api/racks/access-points";
 const tagOf = (testInfo: TestInfo) => testInfo.project.name;
@@ -86,6 +87,15 @@ test("Access Points: setzen, verschieben, tauschen, löschen", async ({
   ).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
+
+  // „Anschluss wählen“ springt im Fenster zum Patchfeld oder sagt, warum keins da ist
+  await second.getByRole("button", { name: "Anschluss wählen" }).click();
+  const edit = page.getByRole("dialog", { name: `AP-2 ${tag} bearbeiten` });
+  await expect(edit.locator("#ap-patchfeld")).toBeFocused();
+  await expect(edit.locator("#ap-patchfeld")).toBeInViewport();
+  await expectNoA11yViolations(page);
+  await edit.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(edit).toHaveCount(0);
 
   // Verschieben mit den Pfeilen und durch Tippen
   await second.getByRole("button", { name: "Verschieben" }).click();

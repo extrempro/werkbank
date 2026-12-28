@@ -17,6 +17,7 @@ const ROLES = [
   "Racks.Admin",
   "Bestand.Reader",
   "Bestand.Editor",
+  "Standorte.Admin",
 ];
 
 async function send(

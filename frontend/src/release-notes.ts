@@ -108,6 +108,61 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.386.0",
+    date: "2026-12-28",
+    summary: "Standorte und Räume haben jetzt ein eigenes Recht, unabhängig vom IT-Bestand.",
+    sections: [
+      {
+        area: "Berechtigungen",
+        entries: [
+          "Neu ist der Bereich „Standorte“. „Lesen“ zeigt alle Etagen mit Grundriss, bei Büros nur mit Nummer. „Verwalten“ erlaubt, Standorte, Etagen, Grundrisse und Räume anzulegen und zu ändern.",
+          "Das Recht gilt immer für alle Standorte. Arbeitsplätze, Personen und Geräte sieht weiterhin nur, wer den IT-Bestand lesen darf.",
+          "Wer bisher den IT-Bestand bearbeiten durfte, hat „Standorte: Verwalten“ automatisch bekommen. Vergibst du „IT-Bestand: Bearbeiten“ neu, gehören Räume nicht mehr dazu: Stell dann auch „Standorte“ ein.",
+        ],
+        images: [
+          {
+            file: "0.386.0-recht-standorte.webp",
+            alt: "Berechtigungen einer Person: Bereich „Standorte“ mit der Stufe „Verwalten“ und ihrer Erklärung",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.385.1",
+    date: "2026-12-28",
+    summary: "Aus NetBox kommen auch IP-Adressen, die Geräten in der Werkbank noch fehlen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Holst du etwas aus NetBox mit „Nur, was noch nicht übernommen ist“, kommen jetzt auch IP-Adressen mit, die deinen schon übernommenen Geräten noch fehlen.",
+          "Kommt keine IP-Adresse mit, steht jetzt der Grund da, zum Beispiel ein fehlendes Recht oder dass in NetBox keine am Gerät hängt.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.385.0",
+    date: "2026-12-28",
+    summary: "Den Anschluss am Patchfeld trägst du beim Access Point jetzt direkt beim Weg ein.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Fehlt bei einem Access Point der Weg zum Switch, tippst du dort auf „Anschluss wählen“. Das Fenster springt gleich zum Patchfeld.",
+          "Gibt es kein passendes Patchfeld, steht jetzt dort, woran es liegt und wo du eins anlegst.",
+        ],
+        images: [
+          {
+            file: "0.385.0-anschluss-waehlen.webp",
+            alt: "Access Point neben dem Grundriss, unter „Weg zum Switch“ steht „Noch kein Anschluss am Patchfeld eingetragen“ und darunter der Knopf „Anschluss wählen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.384.1",
     date: "2026-12-28",
     summary: "Offene Seiten der Dokumentation reagieren sofort auf das Abmelden.",

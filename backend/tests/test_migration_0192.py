@@ -29,7 +29,7 @@ def test_numbers_become_entries(migrated_db: None) -> None:
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     engine = create_engine(os.environ["DATABASE_URL"])
     try:
-        command.downgrade(cfg, "0190")
+        command.downgrade(cfg, "0191")
         assert "net_vlans" not in inspect(engine).get_table_names()
         with engine.begin() as conn:
             city = conn.scalar(
@@ -88,7 +88,7 @@ def test_numbers_become_entries(migrated_db: None) -> None:
                 *("VLAN 20", "VLAN 20", "Clients B", "VLAN 30", "VLAN 30"),
                 None,
             ]
-        command.downgrade(cfg, "0190")
+        command.downgrade(cfg, "0191")
         with engine.begin() as conn:
             back = conn.scalars(text("SELECT vlan FROM net_subnets ORDER BY cidr")).all()
             assert back == [entry[2] for entry in NETS]

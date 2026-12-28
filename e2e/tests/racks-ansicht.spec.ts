@@ -16,6 +16,7 @@ const ALL = [
   "Racks.Admin",
   "Bestand.Reader",
   "Bestand.Editor",
+  "Standorte.Admin",
 ];
 
 /** Raum mit drei Racks (zwei hohe, ein niedriges); liefert seine Nummer */

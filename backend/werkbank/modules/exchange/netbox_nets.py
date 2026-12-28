@@ -91,6 +91,8 @@ class Here:
     addresses: set[str] = field(default_factory=set)
     # Nummer → Standorte (klein, ohne Stadt), an denen es das VLAN gibt; „“: überall
     vlans: dict[int, set[str]] = field(default_factory=dict)
+    # Davon die, zu denen ein Rack-Gerät eingetragen ist
+    linked: set[str] = field(default_factory=set)
     # Nummern aus NetBox von Geräten, die die Person pflegt: Nur dort darf sie die
     # Verwaltungsadresse setzen
     own_devices: set[int] = field(default_factory=set)
@@ -103,7 +105,10 @@ def load_here(db: Session, user: CurrentUser) -> Here:
             out.nets.add(ipaddress.ip_network(cidr), True)
     out.parents = {ipaddress.ip_network(cidr) for cidr in db.scalars(select(NetParent.cidr))}
     for table in (NetHost, NetIpAddress):
-        out.addresses.update(db.scalars(select(table.address)))
+        for address, device_id in db.execute(select(table.address, table.rack_device_id)):
+            out.addresses.add(address)
+            if device_id is not None:
+                out.linked.add(address)
     sites = _site_names(db)
     for number, site_id in db.execute(select(NetVlan.number, NetVlan.site_id)):
         site = sites.get(site_id or 0, "").rsplit(", ", 1)[0].casefold()
@@ -128,6 +133,10 @@ def _address(row: Item) -> Address | None:
         return ipaddress.ip_address(text_of(row.get("address")).split("/")[0])
     except ValueError:
         return None
+
+
+def address_text(row: Item) -> str:
+    return str(_address(row) or "")
 
 
 class Prefixes:

@@ -30,6 +30,34 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Beim Einfügen einer Liste, aus der Firewall und beim Import entstehen fehlende VLANs mit, vorher angekündigt.
 - FortiGate-Änderungen nennen das VLAN eines Interfaces.
 
+## [0.386.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Eigenes Recht „Standorte“:** „Lesen“ (`Standorte.Reader`) zeigt alle Etagen mit Grundriss wie bisher mit „Racks & Kabel“, „Verwalten“ (`Standorte.Admin`) erlaubt, Städte, Standorte, Abschnitte, Etagen, Grundrisse und Räume samt Art zu pflegen, immer an allen Standorten. Ohne „IT-Bestand“ antwortet der Server ohne Arbeitsplätze, Personen und Geräte, auch nach dem Speichern.
+
+### Geändert
+
+- **Standorte ändern** darf nur noch, wer „Standorte: Verwalten“ hat; „IT-Bestand: Bearbeiten“ allein liest. Beim Update (Migration 0191) bekommen genau die Profile und Personen mit „IT-Bestand: Bearbeiten“ diese Stufe dazu. Die übrigen Profile zeigen den neuen Bereich als Aufgabe.
+- Räume in der globalen Suche stehen immer unter „IT-Bestand“.
+
+### Behoben
+
+- Doppelte Namen von Städten, Standorten, Abschnitten und Etagen führten in seltenen Fällen (gleichzeitig angelegt, „ß“ im Namen) zu einem Serverfehler, ebenso zu große Nummern in Anfragen.
+
+## [0.385.1] – 2026-12-28
+
+### Behoben
+
+- **Aus NetBox holen:** „Nur, was noch nicht übernommen ist“ ließ schon übernommene Geräte samt der IP-Adressen weg, die ihnen hier noch fehlen. Diese kommen jetzt mit, auch wenn die Adresse schon ohne Gerät eingetragen ist (`exchange/netbox_fetch.py`).
+- Kommen keine IP-Adressen, nennt ein Hinweis den Grund: fehlendes Recht „Netz“, keine Adresse an einer Schnittstelle des Geräts in NetBox, oder es fehlt hier keine.
+
+## [0.385.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Access Points:** „Anschluss wählen“ beim Weg zum Switch öffnet die Angaben gleich beim Patchfeld. Gibt es kein passendes, steht dort, woran es liegt, statt dass das Feld fehlt.
+
 ## [0.384.1] – 2026-12-28
 
 ### Geändert

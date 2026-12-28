@@ -15,6 +15,8 @@ import {
 const BASE = "/api/inventory";
 
 export const INVENTORY_EDITOR_ROLE = "Bestand.Editor";
+/** Städte bis Räume samt Grundriss ändern, an allen Standorten */
+export const LOCATIONS_ADMIN_ROLE = "Standorte.Admin";
 
 export type HardwareStatus = "aktiv" | "ausgemustert";
 export type Whereabouts = "entsorgt" | "abgegeben" | "leasing" | "hersteller";

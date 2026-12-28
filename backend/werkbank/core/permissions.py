@@ -92,13 +92,36 @@ AREAS: tuple[Area, ...] = (
             (
                 "Lesen",
                 [Role.INVENTORY_READER],
-                "Du siehst Hardware mit Verlauf, Stammdaten und Vorgänge, änderst aber nichts.",
+                "Du siehst Hardware mit Verlauf, Standorte, Stammdaten und Vorgänge, änderst aber "
+                "nichts.",
             ),
             (
                 "Bearbeiten",
                 [Role.INVENTORY_READER, Role.INVENTORY_EDITOR],
                 "Zusätzlich erfasst und änderst du Hardware, setzt Inventurnummern, musterst "
-                "aus und pflegst Stammdaten und Vorgänge.",
+                "aus und pflegst Stammdaten und Vorgänge. Räume und Grundrisse ändert, wer "
+                "„Standorte“ verwalten darf.",
+            ),
+        ),
+    ),
+    Area(
+        "standorte",
+        "Standorte",
+        "Lesen: alle Etagen mit Grundriss, ohne Arbeitsplätze, Personen und Geräte. Verwalten: "
+        "zusätzlich Standorte, Etagen, Grundrisse und Räume pflegen. Gilt für alle Standorte.",
+        _levels(
+            (
+                "Lesen",
+                [Role.LOCATIONS_READER],
+                "Du siehst alle Standorte mit Grundriss. Bei Büros steht nur die Raumnummer; "
+                "Nutzung, Arbeitsplätze, Personen und Geräte siehst du nicht.",
+            ),
+            (
+                "Verwalten",
+                [Role.LOCATIONS_READER, Role.LOCATIONS_ADMIN],
+                "Zusätzlich legst du Städte, Standorte, Etagen, Grundrisse und Räume an, änderst "
+                "und löschst sie, an allen Standorten. Namen und Nutzung siehst du dafür bei "
+                "allen Räumen.",
             ),
         ),
     ),
@@ -381,7 +404,7 @@ AREA_BY_KEY: dict[str, Area] = {area.key: area for area in AREAS}
 # stehen. Jeder Bereich gehört zu genau einem Abschnitt.
 SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Betrieb", ("tickets", "doku", "projekte", "tools")),
-    ("Bestand", ("bestand", "software", "netz", "racks", "geraete")),
+    ("Bestand", ("bestand", "standorte", "software", "netz", "racks", "geraete")),
     ("Netz und Monitoring", ("monitoring", "fortigate", "netbird")),
     ("Microsoft 365", ("m365", "lizenzen", "evergreen")),
     ("Finanzen", ("budget",)),
