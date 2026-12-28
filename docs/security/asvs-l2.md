@@ -13,7 +13,7 @@ Status: ✅ umgesetzt und getestet · ⚠️ teilweise · ❌ offen · n/a nicht
 | **Authentifizierung** | Nur Microsoft Entra ID, OIDC Authorization Code Flow mit PKCE über MSAL, vertraulicher Client mit Zertifikat (bevorzugt) oder Secret aus Docker-Secrets; Prüfung von Mandant (`tid`), Objekt-ID und Gruppen (Zugang, Admin); „Zuweisung erforderlich“ in Entra; MFA über Conditional Access (`backend/werkbank/core/auth.py`, `docs/entra-setup.md`) | `tests/test_auth.py`: Entra-Ablauf, falscher Mandant, ohne Rolle, Fehlerantwort, fehlender Anmeldevorgang | ✅ (MFA: Entra-Konfiguration) |
 | **Kein eigener Passwortspeicher** | Keine lokalen Konten, keine Passwörter in der Werkbank | – | ✅ |
 | **Test-Zugang** | Test-Login nur bei `ENVIRONMENT=test/development`, sonst Startabbruch; in Produktion nicht eingebunden (`config.py`, `auth.py`, `main.py`) | `test_test_login_not_allowed_in_production`, `test_test_login_hidden_when_disabled` | ✅ |
-| **Sitzungen** | Serverseitig; Zufallstoken (256 Bit) im Cookie `__Host-werkbank` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`); in der Datenbank nur SHA-256-Hash; Leerlauf 30 min, höchstens 8 h; Abmelden löscht serverseitig (`core/sessions.py`) | `test_session_token_not_stored_in_plain_text`, `test_idle_timeout`, `test_logout_ends_session` | ✅ |
+| **Sitzungen** | Serverseitig; Zufallstoken (256 Bit) im Cookie `__Host-werkbank` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`); in der Datenbank nur SHA-256-Hash; Leerlauf 30 min, höchstens 8 h; Abmelden löscht serverseitig (`core/sessions.py`) | `test_session_token_not_stored_in_plain_text`, `test_idle_timeout`, `test_logout_ends_session`, `test_session_ended_during_request_is_401` | ✅ |
 | **Erneute Anmeldung für Verwaltung (Step-up)** | Verwaltung nur, wenn die Anmeldung höchstens `STEP_UP_MINUTES` alt ist (`require_recent_login` in `core/deps.py`); sonst 403 mit Hinweis, die Oberfläche bietet die erneute Anmeldung an (`prompt=login`). Der Claim `auth_time` von Entra wird ausgewertet, wenn vorhanden | `tests/test_step_up.py`, `AdminPage.test.tsx` | ✅ (`auth_time`: Entra-Konfiguration) |
 | **Sitzungswechsel bei Anmeldung** | Jede Anmeldung beendet die vorherige Sitzung des Browsers und vergibt ein neues Token (`core/auth.py`) | `test_new_login_replaces_old_session` | ✅ |
 | **Sitzungen verwalten** | Konto › Angemeldete Geräte: nur eigene Sitzungen sichtbar und beendbar (Objekt-Prüfung `user_id`), die laufende nur über „Abmelden“; „Auf allen anderen Geräten abmelden“ löscht alle übrigen Sitzungen serverseitig samt daran hängender Daten (z. B. Admin-Token der Gerätezuordnung); CSRF-Schutz über die Origin-Prüfung; Audit (`core/account_sessions.py`) | `test_account_sessions.py`, E2E `konto.spec.ts` | ✅ |
@@ -750,6 +750,18 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 | P187 | Unabhängiger Prüfer: Das Cookie würde auch an fremde Hosts gesendet (schon vorher so). | Info | akzeptiert: Testsitzung, laut CSP lädt die App nichts von fremden Hosts |
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
+
+## Nachprüfung vom 28.12.2026 (0.383.1: Sitzung endet während laufender Anfragen)
+
+Geändert: `load_session` aktualisiert den Zeitpunkt der Nutzung nur, wenn es die Sitzung noch gibt, sonst gilt die Anfrage als nicht angemeldet. Neu: `hold_session`, bevor das Token der zweiten Anmeldung an der Sitzung gespeichert wird. Kein neuer Endpunkt, keine Migration, keine neuen Rechte oder Personendaten. Berührte sicherheitskritische Pfade: `backend/werkbank/core/sessions.py`, `backend/werkbank/modules/devices/admin.py`, dazu die Versionsangaben. Unabhängiger Prüfer mit rund 6.600 Anfragen gegen die laufende Testinstanz.
+
+| # | Fund | Schwere | Stand |
+|---|---|---|---|
+| E24 | Endete die Sitzung zwischen Lesen und Aktualisieren, antwortete der Server mit 500 statt 401 (`StaleDataError`). Zugriff gab es dabei nicht. | niedrig | ✅ behoben; `test_session_ended_during_request_is_401` |
+| E25 | Endete die Sitzung, während Microsoft bei der zweiten Anmeldung antwortete, scheiterte das Speichern des Tokens mit 500. Gespeichert wurde nichts. | niedrig | ✅ behoben: 401; `test_session_ended_during_second_login_stores_nothing` |
+| P510 | Unabhängiger Prüfer: Zwei gleichzeitige zweite Anmeldungen derselben Sitzung ergaben vereinzelt 500 (V15.4). | niedrig | ✅ vor dem Merge behoben: nacheinander, die letzte gilt; `test_parallel_admin_logins_replace_each_other` |
+
+**Ohne Fund geprüft:** HTTP-Anfragen nach dem Ende der Sitzung durch Abmelden, anderes Gerät, „alle anderen“, neue Anmeldung und Höchstdauer (2.892 Anfragen, keine erfolgreich); 60-mal Verbinden und Abmelden zugleich ohne verwaistes Admin-Token; Leerlauf- und Höchstdauer an der Grenze; fremde Sitzungen (404), fremde Origin (403); keine Verklemmung, keine Anfrage über zwei Sekunden; keine Tokens im Protokoll (Stichprobe). Die Korrektur zu P510 ist mit einem eigenen Test belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte Anmeldung bei Entra, Aufräumen durch den Worker, Begrenzung der Anfragen.
 
 ## Nachprüfung vom 28.12.2026 (0.383.0: Stromweg bis zur USV)
 

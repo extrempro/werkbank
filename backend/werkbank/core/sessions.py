@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -88,11 +88,20 @@ def load_session(db: Session, settings: Settings, token: str | None) -> CurrentU
     now = now_utc()
     idle_limit = user_session.last_seen_at + timedelta(minutes=settings.session_idle_minutes)
     if now >= user_session.expires_at or now >= idle_limit:
-        db.delete(user_session)
+        db.execute(delete(UserSession).where(UserSession.id == user_session.id))
         db.commit()
         return None
-    user_session.last_seen_at = now
+    # Endet die Sitzung in diesem Moment (abgemeldet, auf anderem Gerät beendet), trifft das
+    # UPDATE keine Zeile mehr: Dann gilt die Anfrage als nicht angemeldet.
+    still_there = db.scalar(
+        update(UserSession)
+        .where(UserSession.id == user_session.id)
+        .values(last_seen_at=now)
+        .returning(UserSession.id)
+    )
     db.commit()
+    if still_there is None:
+        return None
     return CurrentUser(
         user_id=user.id,
         session_id=user_session.id,
@@ -109,6 +118,16 @@ def is_active(user_session: UserSession, settings: Settings, now: datetime) -> b
     """Ob die Sitzung noch gilt: weder Höchstdauer noch Leerlaufzeit überschritten."""
     idle_limit = user_session.last_seen_at + timedelta(minutes=settings.session_idle_minutes)
     return now < user_session.expires_at and now < idle_limit
+
+
+def hold_session(db: Session, session_id: uuid.UUID) -> bool:
+    """Ob es die Sitzung noch gibt; hält sie dann bis zum Ende der Transaktion fest.
+
+    Nötig, bevor etwas an der Sitzung gespeichert wird: Sie kann enden, während die Anfrage läuft.
+    Gleichzeitige Anfragen derselben Sitzung warten hier aufeinander.
+    """
+    held = select(UserSession.id).where(UserSession.id == session_id)
+    return db.scalar(held.with_for_update(key_share=True)) is not None
 
 
 def delete_session(db: Session, token: str | None) -> None:

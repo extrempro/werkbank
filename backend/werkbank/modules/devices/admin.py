@@ -28,7 +28,7 @@ from werkbank.core.auth import AUTH_FLOW_MINUTES, EntraDep, _set_cookie
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import AuthFlow
 from werkbank.core.roles import Role
-from werkbank.core.sessions import CurrentUser, hash_token, new_token, now_utc
+from werkbank.core.sessions import CurrentUser, hash_token, hold_session, new_token, now_utc
 from werkbank.modules.devices.models import DeviceAdminSession
 
 MODULE = "geraete"
@@ -100,6 +100,9 @@ def _store(
 ) -> None:
     if not secret_key_available(settings):
         raise SecretKeyMissingError
+    # Die Anmeldung bei Microsoft dauert; endet die Sitzung solange, wird kein Token gespeichert
+    if not hold_session(db, user.session_id):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Nicht angemeldet")
     db.execute(delete(DeviceAdminSession).where(DeviceAdminSession.session_id == user.session_id))
     db.add(
         DeviceAdminSession(
