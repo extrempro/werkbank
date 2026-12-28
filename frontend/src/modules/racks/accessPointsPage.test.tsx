@@ -140,7 +140,7 @@ describe("Liste der Access Points", () => {
       expect(names()).toEqual(expected);
     }
     fireEvent.click(screen.getByRole("button", { name: "Excel-Export" }));
-    await waitFor(() => expect(bodies).toEqual([{ ids: null }, { ids: [-1, 2] }]));
+    await waitFor(() => expect(bodies).toEqual([{ ids: null }, { ids: [2, -1] }]));
     expect((await screen.findAllByRole("alert"))[0]).toBeInTheDocument();
   });
 
