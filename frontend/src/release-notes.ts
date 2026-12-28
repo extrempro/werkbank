@@ -40,6 +40,17 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.399.1",
+    date: "2026-12-28",
+    summary: "Die Werkbank ist im Browser noch etwas besser abgesichert.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: ["Strengere Vorgaben für den Browser. An der Bedienung ändert sich nichts."],
+      },
+    ],
+  },
+  {
     version: "0.399.0",
     date: "2026-12-28",
     summary: "IP-Adressen, DNS-Zonen und öffentliche IPs zeigen zuerst, was zu klären ist.",

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.399.1] – 2026-12-28
+
+### Sicherheit
+
+- **Sicherheits-Header:** Die Content Security Policy setzt `base-uri 'none'`, wie von ASVS 5.0 empfohlen.
+
 ## [0.399.0] – 2026-12-28
 
 ### Geändert
