@@ -18,6 +18,9 @@ export const PURPOSES: Purpose[] = [
   "sonstiges",
 ];
 
+/** Sortierung der eingetragenen Adressen */
+export type IpSort = "adresse" | "zweck" | "eingetragen";
+
 export interface IpDns {
   names: string[];
   via_cname: string[];
@@ -98,7 +101,7 @@ export interface IpBlock {
   usable: number;
   used: number;
   hints: number;
-  /** Kacheln zeigen (IPv4 bis 256 Adressen) */
+  /** Freie Bereiche zeigen (IPv4 bis 256 Adressen) */
   tiles: boolean;
   /** nicht eingetragene Adressen, die das DNS oder die Firewall nutzt */
   free_used: FreeUse[];
@@ -224,7 +227,7 @@ export function reopenExternal(key: string): Promise<{ accepted: boolean }> {
   return postJson(`${BASE}/ips/extern/reopen`, { key });
 }
 
-/** Alle Adressen eines IPv4-Blocks (nur für Kacheln, bis 256). */
+/** Alle Adressen eines IPv4-Blocks (nur für die freien Bereiche, bis 256). */
 export function ipv4Range(cidr: string): string[] {
   const [base, prefixText] = cidr.split("/");
   const prefix = Number(prefixText);

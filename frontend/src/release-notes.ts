@@ -40,6 +40,49 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.399.0",
+    date: "2026-12-28",
+    summary: "IP-Adressen, DNS-Zonen und öffentliche IPs zeigen zuerst, was zu klären ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Auf allen drei Seiten steht oben, was nicht zusammenpasst, mit einem Knopf direkt dorthin. Die betroffene Zeile ist markiert.",
+          "IP-Adressen: Ein Balken zeigt, wie voll ein Netz ist. Die nächste freie Adresse steht in der Liste und lässt sich dort gleich vergeben. Neu sind die Filter „Fast voll“ und Standort.",
+          "IP-Adressen: „Liste einfügen“, „Übergeordnetes Netz anlegen“ und „Aus der Firewall übernehmen“ findest du jetzt im Menü neben „Netz anlegen“.",
+          "DNS-Zonen: Öffentliche, interne und Reverse-Zonen stehen getrennt. Die Suche findet auch einzelne Einträge, zum Beispiel nach einer IP-Adresse.",
+          "Öffentliche IPs: Jeder Block hat eine Tabelle mit seinen Adressen und den freien Bereichen, die Kacheln entfallen. Namen, die auf fremde Adressen zeigen, stehen in einem eigenen Reiter.",
+        ],
+        images: [
+          {
+            file: "0.399.0-ip-adressen-vorher.webp",
+            alt: "Liste der Netze mit den Spalten Vergeben und Hinweise als Zahlen",
+            label: "Vorher",
+            caption: "IP-Adressen",
+          },
+          {
+            file: "0.399.0-ip-adressen-nachher.webp",
+            alt: "Liste der Netze mit „Punkte zu klären“ darüber, Balken für die Belegung und der nächsten freien Adresse mit „Vergeben“",
+            label: "Nachher",
+            caption: "IP-Adressen",
+          },
+          {
+            file: "0.399.0-oeffentliche-ips-vorher.webp",
+            alt: "Öffentlicher Block mit einer Kachel je Adresse",
+            label: "Vorher",
+            caption: "Öffentliche IPs",
+          },
+          {
+            file: "0.399.0-oeffentliche-ips-nachher.webp",
+            alt: "Öffentlicher Block als Tabelle mit Adressen, freien Bereichen und „Eintragen“",
+            label: "Nachher",
+            caption: "Öffentliche IPs",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.398.0",
     date: "2026-12-28",
     summary: "Vorhandene Stellen und Arbeitsplätze lassen sich auf ein neues Präfix umstellen.",
