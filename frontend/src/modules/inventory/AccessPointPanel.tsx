@@ -25,7 +25,7 @@ import {
 } from "../racks/accessPoints";
 import { fetchWay, type Way } from "../racks/api";
 import { POE_WAY_OUT } from "../racks/poe";
-import { StopLink, Via } from "../racks/WayPanel";
+import { StopLink, Via } from "../racks/WayStations";
 import { afterwards } from "./AccessPointForms";
 import { AccessPointKey, nudge, StateBadge } from "./AccessPointPins";
 import type { Floor } from "./api";

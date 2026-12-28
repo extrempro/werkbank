@@ -135,13 +135,15 @@ function useShown(rooms: readonly ShownRoom[], targets: Targets | null, choice: 
   }, [sections]);
   const trace = useMemo(() => {
     if (choice.port !== null) {
-      return traceOf(all, [choice.port]);
+      // Bei Strom leuchtet der ganze Weg bis zur USV, auch durch die Leisten hindurch
+      const supply = targets?.way.supply?.routes.flatMap(({ stops }) => stops) ?? [];
+      return traceOf(all, [choice.port, ...supply.map((stop) => stop.port_id)]);
     }
     const starts = rooms.flatMap(({ wiring }) =>
       wiring.ports.filter((port) => port.device_id === choice.device).map((port) => port.id),
     );
     return choice.device === null ? null : traceOf(all, starts);
-  }, [choice.port, choice.device, rooms, all]);
+  }, [choice.port, choice.device, rooms, all, targets]);
   return { own, all, sections, exits, names, trace };
 }
 

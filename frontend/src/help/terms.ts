@@ -553,6 +553,16 @@ export const HELP = {
     text: "Alle Stationen vom einen Ende bis zum anderen, auch durch Patchfelder und Strecken in andere Räume. An einem Switch oder Server endet der Weg.",
     topic: ["it-bestand", "rack-kabel"],
   },
+  "racks.stromweg": {
+    term: "Stromversorgung",
+    text: "Welche Geräte an einer USV hängen, auch über Steckdosenleisten. Die Werkbank liest das aus den eingetragenen Stromkabeln.",
+    topic: ["it-bestand", "rack-strom"],
+  },
+  "racks.stromrichtung": {
+    term: "Stromrichtung",
+    text: "Über den Eingang bekommt eine Steckdosenleiste oder USV Strom, über den Ausgang gibt sie ihn weiter. Damit findet die Werkbank den Weg bis zur USV.",
+    topic: ["it-bestand", "rack-strom"],
+  },
   "racks.kabelverlauf": {
     term: "Kabel in der Zeichnung",
     text: "Wie die Kabel im Rack wirklich liegen, weiß die Werkbank nicht, der Verlauf ist nur schematisch. Verlässlich sind die beiden Enden.",

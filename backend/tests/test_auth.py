@@ -4,7 +4,7 @@ from typing import Annotated, Any
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import delete, event, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -13,6 +13,7 @@ from werkbank.core.deps import require_roles
 from werkbank.core.models import AuditLog, UserSession
 from werkbank.core.roles import Role, filter_known_roles
 from werkbank.core.sessions import SESSION_COOKIE, CurrentUser, hash_token, now_utc
+from werkbank.db import get_engine
 from werkbank.main import create_app
 
 ORIGIN = "https://testserver"
@@ -162,6 +163,41 @@ def test_logout_ends_session(migrated_db: None, db_session: Session) -> None:
         select(UserSession).where(UserSession.token_hash == hash_token(token))
     ).all()
     assert stored == []
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("idle", [False, True])
+def test_session_ended_during_request_is_401(
+    migrated_db: None, db_session: Session, idle: bool
+) -> None:
+    """Endet die Sitzung zwischen Lesen und Aktualisieren, gilt die Anfrage als nicht angemeldet."""
+    app = make_app()
+    client = client_for(app)
+    login_as(client, [Role.CONFIG_READER], oid="person-gleichzeitig")
+    token_hash = hash_token(client.cookies[SESSION_COOKIE])
+    if idle:
+        db_session.execute(
+            update(UserSession)
+            .where(UserSession.token_hash == token_hash)
+            .values(last_seen_at=now_utc() - timedelta(minutes=31))
+        )
+        db_session.commit()
+    ended: list[bool] = []
+
+    def end_after_read(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        if not ended and statement.startswith("SELECT") and "user_sessions.token_hash" in statement:
+            ended.append(True)
+            db_session.execute(delete(UserSession).where(UserSession.token_hash == token_hash))
+            db_session.commit()
+
+    event.listen(get_engine(), "after_cursor_execute", end_after_read)
+    try:
+        response = client.get("/api/me")
+    finally:
+        event.remove(get_engine(), "after_cursor_execute", end_after_read)
+    assert ended
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Nicht angemeldet"}
 
 
 @pytest.mark.db

@@ -2,6 +2,7 @@
 andere Person, Verwerfen, Ablauf nach 24 Stunden, Status. Graph ist nachgestellt."""
 
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 from tests.test_devices_devicelink import SAMPLE, changed, make_qr
 from werkbank.config import Settings
 from werkbank.core.models import AuditLog
-from werkbank.core.sessions import now_utc
+from werkbank.core.sessions import SESSION_COOKIE, now_utc
 from werkbank.main import create_app
 from werkbank.modules.devices.api import get_app_graph
 from werkbank.modules.devices.graph import AssociatedDevice, ManagedDevice
@@ -286,6 +287,22 @@ def test_admin_logout_removes_token(db: Session) -> None:
         "expires_at": None,
     }
     assert db.scalars(select(DeviceAdminSession)).all() == []
+
+
+@pytest.mark.db
+def test_parallel_admin_logins_replace_each_other(db: Session) -> None:
+    ina = client_for([ROLE], "geraete-ina")
+    cookies = {"Cookie": f"{SESSION_COOKIE}={ina.cookies[SESSION_COOKIE]}"}
+
+    def connect(number: int) -> int:
+        client = TestClient(ina.app, base_url=ORIGIN, headers={**HEADERS, **cookies})
+        body = {"upn": f"admin{number}@example.com"}
+        response = client.post(f"{BASE}/admin/test-login", json=body)
+        return int(response.status_code)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        assert set(pool.map(connect, range(40))) == {200}
+    assert len(db.scalars(select(DeviceAdminSession)).all()) == 1
 
 
 def test_security_headers_allow_camera_and_wasm_only() -> None:

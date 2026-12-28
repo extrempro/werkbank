@@ -2,10 +2,12 @@ import { useRef } from "react";
 import { Field, type Problem } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
+import { InfoTip } from "../../components/InfoTip";
 import {
   GROUPS_MAX,
   PORT_KINDS,
   PORTS_MAX,
+  type Flow,
   type PoeStandard,
   type PortGroupInput,
   type Side,
@@ -15,6 +17,8 @@ import { canHavePoe, numbersValid, PATCH, type PoeChoice } from "./poe";
 import { countOf, TextField } from "./parts";
 
 const OWN = "eigene";
+/** Verteilen Strom, wie der Server */
+const SPREADERS = ["leiste", "usv"];
 
 /** Eine Gruppe gleicher Anschlüsse in der Maske; Zahlen als Text, bis gespeichert wird */
 export interface PortRow {
@@ -31,6 +35,7 @@ export interface PortRow {
   poeStandard: PoeStandard;
   /** „1-24, 40“; leer: alle */
   poePorts: string;
+  flow: Flow;
 }
 
 type Group = Omit<PortGroupInput, "poe"> & {
@@ -50,6 +55,7 @@ export const portRows = (groups: readonly Group[]): PortRow[] =>
     poe: group.poe?.role ?? "",
     poeStandard: group.poe?.standard ?? "",
     poePorts: group.poe?.ports ?? "",
+    flow: group.flow ?? "",
   }));
 
 /** Nach einem Wechsel zum Patchfeld gibt es „liefert“ nicht mehr. */
@@ -75,6 +81,7 @@ export const portInput = (rows: readonly PortRow[], deviceKind: string): PortGro
     side: row.side,
     rows: row.rows,
     poe: poeInput(row, deviceKind),
+    flow: row.kind === "strom" ? row.flow : "",
   }));
 
 export function portProblems(rows: readonly PortRow[], deviceKind: string): Problem[] {
@@ -115,6 +122,37 @@ export function portProblems(rows: readonly PortRow[], deviceKind: string): Prob
   });
 }
 
+/** Nur Leiste und USV haben beides; bei allen anderen ist ein Stromanschluss sonst ein Eingang. */
+function FlowField({
+  value,
+  deviceKind,
+  info,
+  onChange,
+}: {
+  value: Flow;
+  deviceKind: string;
+  /** Info-Symbol nur an der ersten Stromgruppe */
+  info: boolean;
+  onChange: (flow: Flow) => void;
+}) {
+  const open = SPREADERS.includes(deviceKind);
+  return (
+    <Field label="Stromrichtung" info={info && <InfoTip term="racks.stromrichtung" />}>
+      {(control) => (
+        <select
+          {...control}
+          value={open || value === "ausgang" ? value : ""}
+          onChange={(event) => onChange(event.target.value as Flow)}
+        >
+          <option value="">{open ? "ohne Angabe" : "Eingang"}</option>
+          {open && <option value="eingang">Eingang</option>}
+          <option value="ausgang">Ausgang</option>
+        </select>
+      )}
+    </Field>
+  );
+}
+
 /** Anschlüsse eines Modells oder Geräts: je Gruppe Art, Bezeichnung, Anzahl, Seite, Reihen. */
 export function PortRows({
   rows,
@@ -147,6 +185,7 @@ export function PortRows({
         poe: "",
         poeStandard: "",
         poePorts: "",
+        flow: "",
       },
     ]);
   };
@@ -232,6 +271,14 @@ export function PortRows({
                 </select>
               )}
             </Field>
+            {row.kind === "strom" && (
+              <FlowField
+                value={row.flow}
+                deviceKind={deviceKind}
+                info={rows.findIndex((entry) => entry.kind === "strom") === index}
+                onChange={(flow) => change(row.key, { flow })}
+              />
+            )}
             {canHavePoe(row.kind) && (
               <PoeFields
                 role={roleOf(row, deviceKind)}

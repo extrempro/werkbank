@@ -17,7 +17,9 @@ from sqlalchemy.orm import Session
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.responsible import Ref
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.racks import supply
 from werkbank.modules.racks.common import (
     CABLES,
     DbId,
@@ -228,6 +230,21 @@ class CableOut(BaseModel):
     can_edit: bool
 
 
+class RouteOut(BaseModel):
+    """Vom Verbraucher zur Quelle. `via` leer: weiter durch dasselbe Gerät, z. B. von der Dose zum
+    Eingang der Leiste."""
+
+    stops: list[StopOut]
+    end: supply.End
+
+
+class SupplyOut(BaseModel):
+    """Stromweg über Steckdosenleisten bis zur USV; ohne Weg ist die Richtung des Kabels offen."""
+
+    routes: list[RouteOut]
+    cut: bool
+
+
 class WayOut(BaseModel):
     port_id: int
     port: str
@@ -247,6 +264,8 @@ class WayOut(BaseModel):
     cut: bool
     # An den Enden passen Bedarf und Angebot an PoE nicht zusammen; leer: alles in Ordnung
     poe_hint: str
+    # Nur, wenn an einem Stromanschluss ein Kabel steckt
+    supply: SupplyOut | None
 
 
 @dataclass
@@ -337,6 +356,37 @@ def _poe_hint(chain: list[PortRef]) -> str:
     return mismatch(end(need), known[0])
 
 
+def _supply(db: Session, start: PortRef, rooms: dict[int, RoomRef]) -> SupplyOut | None:
+    if start.kind != supply.POWER or start.cable_id is None or start.room_id is None:
+        return None
+    routes = supply.net_of_room(db, start.room_id).routes(start.cable_id)
+    ports = {port_id for route in routes for port_id in route.ports}
+    refs = {ref.id: ref for ref in port_refs(db, RackPort.id.in_(ports))} if ports else {}
+    ids = {ref.cable_id for ref in refs.values()}
+    cables = {row.id: row for row in db.scalars(select(RackCable).where(RackCable.id.in_(ids)))}
+
+    def stops(route: supply.Route) -> list[StopOut]:
+        out = []
+        for index, port_id in enumerate(route.ports):
+            ref = refs[port_id]
+            # Erst der Eingang, dann über das Kabel der Ausgang davor
+            cable = cables.get(ref.cable_id or 0) if index % 2 else None
+            via = (
+                ViaOut(type="kabel", id=cable.id, name=cable.label, no=None, kind=ref.kind)
+                if cable
+                else None
+            )
+            out.append(_stop(ref, via, rooms))
+        return out
+
+    # Zwischen zwei Abfragen kann ein Gerät gelöscht worden sein
+    whole = [route for route in routes if all(port_id in refs for port_id in route.ports)]
+    return SupplyOut(
+        routes=[RouteOut(stops=stops(route), end=route.end) for route in whole],
+        cut=len(routes) >= supply.MAX_ROUTES,
+    )
+
+
 @router.get("/anschluesse/{port_id}")
 def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
     """Wohin führt der Anschluss? Alle Stationen, durch Patchfelder und Strecken hindurch."""
@@ -379,6 +429,104 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
         can_connect=access.any,
         cut=(right.cut or left.cut) and not left.ring,
         poe_hint="" if len(chain) == 1 or right.ring or right.cut or left.cut else _poe_hint(chain),
+        supply=_supply(db, start, rooms),
+    )
+
+
+# --- Strom eines Geräts -----------------------------------------------------------------------
+
+
+class PoweredOut(BaseModel):
+    """Ein Gerät, das an einer USV oder Leiste hängt."""
+
+    id: int
+    name: str
+    kind_text: str
+    place: str
+    # Leisten, an denen es steckt; leer: direkt
+    via: list[str]
+    # Alle USVs, an denen es hängt, auch diese
+    ups: list[str]
+    # An einer USV: was ohne sie wäre; an einer Leiste der ungünstigste Fall
+    safety: supply.Safety
+    # Selbst eine USV: hat eine Batterie
+    is_ups: bool
+    free_inputs: int
+
+
+class PowerOut(BaseModel):
+    ups: list[str]
+    safety: supply.Safety
+    # Bekommt es laut den Kabeln überhaupt Strom?
+    fed: bool
+    free_inputs: int
+    # Geräte auf dem Weg, bei denen die Stromrichtung fehlt; bis dahin ist die Anzeige unvollständig
+    unclear: list[Ref]
+    loads: list[PoweredOut]
+
+
+@router.get("/geraete/{device_id}/strom")
+def read_power(device_id: DbId, user: Reader, db: DbDep) -> PowerOut:
+    """Woher ein Gerät seinen Strom hat und was an ihm hängt, soweit Kabel eingetragen sind."""
+    found = db.execute(
+        select(RackDevice.kind, Rack.room_id)
+        .outerjoin(Rack, Rack.id == RackDevice.rack_id)
+        .where(RackDevice.id == device_id)
+    ).first()
+    if found is None:
+        raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht mehr.")
+    kind, room_id = found
+    net = supply.net_of_room(db, room_id) if room_id is not None else supply.Net([])
+    loads, passed = net.below(device_id)
+    reach = net.reach()
+    inputs = {one: net.inputs(one, reach) for one in (device_id, *loads)}
+    ups = {one: {source for each in feeds for source in each.ups} for one, feeds in inputs.items()}
+    unclear = net.missing(passed | net.above(device_id))
+    shown = {*loads, *unclear, *(one for via in loads.values() for one in via)}
+    shown.update(one for sources in ups.values() for one in sources)
+    devices = {
+        row.id: (row, rack)
+        for row, rack in db.execute(
+            select(RackDevice, Rack.name)
+            .outerjoin(Rack, Rack.id == RackDevice.rack_id)
+            .where(RackDevice.id.in_(shown))
+        ).all()
+    }
+
+    def names(ids: Iterable[int]) -> list[str]:
+        return sorted((devices[one][0].name for one in ids if one in devices), key=str.lower)
+
+    def safety(one: int) -> supply.Safety:
+        return (
+            supply.safety(inputs[one], device_id)
+            if kind == supply.UPS
+            else supply.worst(inputs[one])
+        )
+
+    out = [
+        PoweredOut(
+            id=row.id,
+            name=row.name,
+            kind_text=KINDS.get(row.kind, row.kind),
+            place=seat_text(rack, row.unit, row.side, row.edge, facing=False) if rack else "",
+            via=names(loads[row.id]),
+            ups=names(ups[row.id]),
+            safety=safety(row.id),
+            is_ups=row.kind == supply.UPS,
+            free_inputs=net.free_inputs(row.id),
+        )
+        for row, rack in (devices[one] for one in loads if one in devices)
+    ]
+    # Fehlt die Angabe an einer Leiste, ist sie dort einzutragen, nicht am Gerät daran
+    spreaders = {one for one in unclear if net.kinds[one] in supply.SPREADERS}
+    refs = [devices[one][0] for one in spreaders or unclear if one in devices]
+    return PowerOut(
+        ups=names(ups[device_id]),
+        safety=supply.worst(inputs[device_id]),
+        fed=bool(net.into.get(device_id)),
+        free_inputs=net.free_inputs(device_id),
+        unclear=[Ref(id=row.id, name=row.name) for row in sorted(refs, key=lambda r: r.name)],
+        loads=sorted(out, key=lambda one: one.name.lower()),
     )
 
 
