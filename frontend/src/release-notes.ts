@@ -41,7 +41,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.402.0",
-    date: "2026-12-28",
+    date: "2026-12-29",
     summary:
       "Die Seite eines Rack-Geräts ist aufgeräumt, und im Verlauf siehst du nur, was sich geändert hat.",
     sections: [
@@ -69,7 +69,7 @@ export const RELEASES: readonly Release[] = [
   },
   {
     version: "0.401.0",
-    date: "2026-12-28",
+    date: "2026-12-29",
     summary:
       "Am Switch siehst du auf einen Blick, welches VLAN an welchem Anschluss liegt und wo der Switch anders eingestellt ist.",
     sections: [
@@ -97,6 +97,90 @@ export const RELEASES: readonly Release[] = [
             file: "0.401.0-vlan-abweichung.webp",
             alt: "Kasten „An 1 Anschluss ist der Switch anders eingestellt als eingetragen“ mit eingetragenem und gelesenem VLAN und dem Knopf „Klären“.",
             caption: "Steht ganz oben auf der Seite des Switches.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.400.0",
+    date: "2026-12-29",
+    summary: "Access Points zeichnest du jetzt mit zwei Klicks ein, ohne lange Liste.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: „Access Points einzeichnen“ öffnet neben dem Grundriss eine Auswahl mit Suche, nach Firewall gruppiert. Du wählst einen aus und tippst auf die Stelle, dann ist er gespeichert. „Rückgängig“ nimmt ihn zurück.",
+          "Neu: In der Liste „Access Points“ steht bei allen ohne Ort „Platz wählen“. Du wählst die Etage und landest direkt beim Einzeichnen.",
+          "Geändert: Unter „Standorte“ steht statt der langen Liste nur noch, wie viele Access Points keinen Platz haben. Am Gebäude wählst du gleich die Etage.",
+          "Geändert: Den Bereich wählst du einmal für alle, die du einzeichnest. Name und Anschluss änderst du danach am Access Point.",
+        ],
+        images: [
+          {
+            file: "0.400.0-access-points-einzeichnen-vorher.webp",
+            alt: "Grundriss einer Etage, rechts daneben eine lange Liste aller Access Points ohne Platz, jeder mit eigenem Knopf „Einzeichnen“",
+            label: "Vorher",
+            caption: "Access Points einzeichnen",
+          },
+          {
+            file: "0.400.0-access-points-einzeichnen-nachher.webp",
+            alt: "Grundriss einer Etage, rechts daneben die Auswahl mit Suche und Gruppen je Firewall, ein Access Point ist gewählt",
+            label: "Nachher",
+            caption: "Access Points einzeichnen",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.399.1",
+    date: "2026-12-28",
+    summary: "Die Werkbank ist im Browser noch etwas besser abgesichert.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: ["Strengere Vorgaben für den Browser. An der Bedienung ändert sich nichts."],
+      },
+    ],
+  },
+  {
+    version: "0.399.0",
+    date: "2026-12-28",
+    summary: "IP-Adressen, DNS-Zonen und öffentliche IPs zeigen zuerst, was zu klären ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Auf allen drei Seiten steht oben, was nicht zusammenpasst, mit einem Knopf direkt dorthin. Die betroffene Zeile ist markiert.",
+          "IP-Adressen: Ein Balken zeigt, wie voll ein Netz ist. Die nächste freie Adresse steht in der Liste und lässt sich dort gleich vergeben. Neu sind die Filter „Fast voll“ und Standort.",
+          "IP-Adressen: „Liste einfügen“, „Übergeordnetes Netz anlegen“ und „Aus der Firewall übernehmen“ findest du jetzt im Menü neben „Netz anlegen“.",
+          "DNS-Zonen: Öffentliche, interne und Reverse-Zonen stehen getrennt. Die Suche findet auch einzelne Einträge, zum Beispiel nach einer IP-Adresse.",
+          "Öffentliche IPs: Jeder Block hat eine Tabelle mit seinen Adressen und den freien Bereichen, die Kacheln entfallen. Namen, die auf fremde Adressen zeigen, stehen in einem eigenen Reiter.",
+        ],
+        images: [
+          {
+            file: "0.399.0-ip-adressen-vorher.webp",
+            alt: "Liste der Netze mit den Spalten Vergeben und Hinweise als Zahlen",
+            label: "Vorher",
+            caption: "IP-Adressen",
+          },
+          {
+            file: "0.399.0-ip-adressen-nachher.webp",
+            alt: "Liste der Netze mit „Punkte zu klären“ darüber, Balken für die Belegung und der nächsten freien Adresse mit „Vergeben“",
+            label: "Nachher",
+            caption: "IP-Adressen",
+          },
+          {
+            file: "0.399.0-oeffentliche-ips-vorher.webp",
+            alt: "Öffentlicher Block mit einer Kachel je Adresse",
+            label: "Vorher",
+            caption: "Öffentliche IPs",
+          },
+          {
+            file: "0.399.0-oeffentliche-ips-nachher.webp",
+            alt: "Öffentlicher Block als Tabelle mit Adressen, freien Bereichen und „Eintragen“",
+            label: "Nachher",
+            caption: "Öffentliche IPs",
           },
         ],
       },

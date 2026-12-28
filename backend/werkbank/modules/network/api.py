@@ -5,12 +5,13 @@ wer auch im Budget lesen darf; sonst steht dort „Vertrag (kein Zugriff)“.
 """
 
 import uuid
+from collections import Counter
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -41,6 +42,7 @@ from werkbank.modules.network.service import (
     Incoming,
     MergePlan,
     apply_plan,
+    fqdn_of,
     key_of,
     merge_plan,
     plain_text,
@@ -56,6 +58,8 @@ READ_ROLES = (Role.NETZ_READER, Role.NETZ_EDITOR)
 BUDGET_ROLES = (Role.BUDGET_READER, Role.BUDGET_EDITOR, Role.BUDGET_MANAGER)
 ZONEFILE_MAX = 2_000_000
 ID_MAX = 2_147_483_647
+HITS_MAX = 20
+WORDS_MAX = 8
 
 Reader = Annotated[CurrentUser, Depends(require_roles(*READ_ROLES))]
 Editor = Annotated[CurrentUser, Depends(require_roles(Role.NETZ_EDITOR))]
@@ -97,6 +101,11 @@ class ZoneOut(BaseModel):
     problems: int
     accepted: int
     unchecked: int
+    # Dieselbe Zählung je Eintrag statt je Name und Typ; der Rest ist nicht geprüft
+    ok: int
+    differing: int
+    kept: int
+    inactive: int
     created_at: datetime
     updated_at: datetime
     updated_by: str
@@ -131,21 +140,26 @@ def _zone_out(
     oids: dict[uuid.UUID, str] | None = None,
 ) -> ZoneOut:
     problems = accepted = unchecked = 0
+    states: Counter[str] = Counter()
     seen: set[str] = set()
     for record in records:
         if not record.checked or record.type.upper() not in CHECKED_TYPES:
             unchecked += 1
             continue
         key = key_of(record, zone.name)
+        state = status.get(key)
+        if state:
+            states["kept" if state[0] in PROBLEMS and state[1] else state[0]] += 1
         if key in seen:
             continue
         seen.add(key)
-        state = status.get(key)
         if state and state[0] in PROBLEMS:
             if state[1]:
                 accepted += 1
             else:
                 problems += 1
+    if zone.check == CHECK_NONE:
+        states.clear()
     return ZoneOut(
         id=zone.id,
         name=zone.name,
@@ -159,6 +173,10 @@ def _zone_out(
         problems=problems if zone.check != CHECK_NONE else 0,
         accepted=accepted if zone.check != CHECK_NONE else 0,
         unchecked=unchecked,
+        ok=states["ok"],
+        differing=sum(states[state] for state in PROBLEMS),
+        kept=states["kept"],
+        inactive=states["inaktiv"],
         created_at=zone.created_at,
         updated_at=zone.updated_at,
         updated_by=zone.updated_by,
@@ -426,8 +444,6 @@ def _record_out(
     status: dict[str, tuple[str, bool]],
     oids: dict[uuid.UUID, str],
 ) -> RecordOut:
-    from werkbank.modules.network.service import fqdn_of
-
     key = key_of(record, zone.name)
     if zone.check == CHECK_NONE or not record.checked or record.type not in CHECKED_TYPES:
         state, accepted = "ohne_pruefung", False
@@ -467,6 +483,78 @@ def get_zone(zone_id: ZoneId, user: Reader, db: DbDep) -> ZoneDetailOut:
         types=list(TYPES),
         checked_types=list(CHECKED_TYPES),
         can_pick_contract=user.has_any_role(*BUDGET_ROLES),
+    )
+
+
+class RecordHit(BaseModel):
+    id: int
+    zone_id: int
+    fqdn: str
+    type: str
+    value: str
+    active: bool
+
+
+class RecordHits(BaseModel):
+    hits: list[RecordHit]
+    # Weitere Treffer, die hier fehlen
+    more: bool
+
+
+@router.get("/records/suche")
+def search_records(
+    user: Reader, db: DbDep, q: Annotated[str, Query(min_length=1, max_length=120)]
+) -> RecordHits:
+    """Einzelne Einträge nach Name, Typ, Wert oder Notiz; jedes Wort muss vorkommen.
+
+    Neben anderen Wörtern steht ein Typ wie „A“ nur für den Typ.
+    """
+    text = plain_text(q, 120)
+    # Namen dürfen wie in Zonendateien mit Punkt enden
+    words = [word for word in dict.fromkeys(w.rstrip(".") for w in text.split()) if word]
+    words = words[:WORDS_MAX]
+    if len("".join(words)) < 2:
+        return RecordHits(hits=[], more=False)
+    # Wie fqdn_of: „www“ in example.com ist als „www.example.com“ zu finden
+    full = case(
+        (NetRecord.name.in_(("", "@")), NetZone.name),
+        else_=NetRecord.name + "." + NetZone.name,
+    )
+
+    def has(word: str) -> ColumnElement[bool]:
+        of_type = NetRecord.type == word.upper()
+        if len(words) > 1 and word.upper() in TYPES:
+            return of_type
+        texts = (full, NetRecord.value, NetRecord.note)
+        return or_(of_type, *(field.icontains(word, autoescape=True) for field in texts))
+
+    rows = db.execute(
+        select(NetRecord, NetZone.name)
+        .join(NetZone, NetZone.id == NetRecord.zone_id)
+        .where(and_(*(has(word) for word in words)))
+        # Der genaue Name zuerst
+        .order_by(
+            func.lower(full).in_([word.lower() for word in words]).desc(),
+            NetRecord.active.desc(),
+            full,
+            NetRecord.type,
+            NetRecord.id,
+        )
+        .limit(HITS_MAX + 1)
+    ).all()
+    return RecordHits(
+        hits=[
+            RecordHit(
+                id=record.id,
+                zone_id=record.zone_id,
+                fqdn=fqdn_of(record.name, zone),
+                type=record.type,
+                value=record.value,
+                active=record.active,
+            )
+            for record, zone in rows[:HITS_MAX]
+        ],
+        more=len(rows) > HITS_MAX,
     )
 
 

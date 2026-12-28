@@ -88,6 +88,8 @@ export interface ListedPoint {
   needs_poe: boolean;
   device: PlanDevice | null;
   port: { id: number; title: string } | null;
+  /** Noch nicht eingezeichnet, und die Person darf es einzeichnen */
+  can_place: boolean;
   /** Anschluss am Switch; null: Der Weg endet vorher */
   uplink: { id: number; title: string } | null;
 }

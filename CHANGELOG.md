@@ -4,14 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.402.0] – 2026-12-28
+## [0.402.0] – 2026-12-29
 
 ### Geändert
 
 - **Seite der Rack-Geräte:** Streifen mit dem Wichtigsten (`modules/racks/DeviceHead.tsx`), darunter die Reiter „Anschlüsse“, „Geräteinfos“ und „Verlauf“ (`?reiter=`). Adressen, Stack, Stromversorgung und die Quelle der VLANs stehen bei den Geräteinfos, bei USV und Leiste die Stromversorgung bei den Anschlüssen.
 - **Verlauf der Rack-Geräte:** nach Tagen, mit Filter, zusammengefasst je Person; bei VLANs nur die geänderten Anschlüsse (`DeviceHistory.tsx`, `deviceHistory.ts`). Schnittstelle unverändert.
 
-## [0.401.0] – 2026-12-28
+## [0.401.0] – 2026-12-29
 
 ### Hinzugefügt
 
@@ -21,6 +21,32 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - **VLANs am Switch:** Kacheln mit VLAN in seiner Farbe und Zahl der tagged, VLANs als Knöpfe zum Hervorheben (`PortNet.tsx`), Liste je Anschluss, je VLAN oder gleiche zusammen mit Suche (`VlanOverview.tsx`). Die Liste der gesteckten Geräte unter den Kacheln steht an Switches mit VLANs jetzt in dieser Tabelle.
+
+## [0.400.0] – 2026-12-29
+
+### Hinzugefügt
+
+- **Access Points einzeichnen:** Auswahl neben dem Grundriss mit Suche und Gruppen (vermutlicher Ersatz, dann je Firewall, an diesem Standort genutzte zuerst); ein Tipp auf den Grundriss speichert ohne Fenster, mit „Rückgängig“ (`modules/inventory/DrawAccessPoints.tsx`, Adresse `?einzeichnen=`).
+- **Liste „Access Points“:** „Platz wählen“ bei Geräten ohne Platz führt über die Etage zum Einzeichnen (`GET /api/racks/access-points/liste`, Feld `can_place`).
+
+### Geändert
+
+- **Standorte:** Statt aller Access Points ohne Platz stehen dort nur ihre Zahl und der Weg zum Einzeichnen, ohne gewählte Etage die Etagen zur Wahl. Von Hand oder ohne Gerät geht es über „Ohne FortiGate eintragen“.
+
+## [0.399.1] – 2026-12-28
+
+### Sicherheit
+
+- **Sicherheits-Header:** Die Content Security Policy setzt `base-uri 'none'`, wie von ASVS 5.0 empfohlen.
+
+## [0.399.0] – 2026-12-28
+
+### Geändert
+
+- **IP-Adressen, DNS-Zonen, Öffentliche IPs:** oben „Punkte zu klären“ mit Knopf zur Stelle (`components/TodoPanel.tsx`), betroffene Zeilen sind markiert; die Spalten „Hinweise“ mit „keine“ entfallen.
+- **IP-Adressen:** Belegung als Balken, nächste freie Adresse mit „Vergeben“ in der Liste, Filter „Fast voll“ und Standort. Seltenere Wege zum Anlegen stehen im Menü neben „Netz anlegen“. `GET /api/netz/netze` liefert dazu `next_free`, `todo` und `todo_total`.
+- **DNS-Zonen:** getrennt nach öffentlich, intern und Reverse, Stand je Zone als Balken (`ok`, `differing`, `kept`, `inactive`), Suche auch nach einzelnen Einträgen (`GET /api/netz/records/suche`).
+- **Öffentliche IPs:** je Block eine Tabelle mit Adressen und freien Bereichen statt Kacheln und Liste; fremde Adressen in einem eigenen Reiter. Filter „Mit Hinweis“ und Gruppieren sind entfallen.
 
 ## [0.398.0] – 2026-12-28
 

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { blockLines } from "./IpBlockSection";
 import { IpsPage } from "./IpsPage";
 import { addressKey, edgeLabel, ipv4Range, type IpAddress, type IpsData } from "./ipsApi";
 
@@ -145,23 +146,74 @@ describe("Adressen rechnen", () => {
   });
 });
 
+describe("blockLines", () => {
+  const block = data.blocks[0]!;
+
+  it("fasst freie Adressen zusammen und lässt die Ränder weg", () => {
+    const lines = blockLines({ ...block, free_used: [] }, [web]);
+    expect(lines.map((line) => line.item?.address ?? line.range?.count)).toEqual([
+      1,
+      "203.0.113.10",
+      4,
+    ]);
+    expect(lines[2]?.range).toMatchObject({ from: "203.0.113.11", to: "203.0.113.14" });
+  });
+
+  it("zeigt eine genutzte Randadresse trotzdem", () => {
+    const use = { ...block.free_used[0]!, address: "203.0.113.15" };
+    expect(blockLines({ ...block, free_used: [use] }, []).at(-1)?.range?.use).toBe(use);
+  });
+});
+
 describe("IpsPage", () => {
-  it("zeigt Kacheln, Hinweise, Liste und fremde Adressen", async () => {
+  it("zeigt je Block Adressen und freie Bereiche, oben was zu klären ist", async () => {
     stub({ "GET /api/netz/ips": data });
     render(<IpsPage />);
-    const tiles = await screen.findByRole("list", { name: "Adressen von 203.0.113.8/29" });
-    expect(within(tiles).getAllByRole("listitem")).toHaveLength(8);
+    const table = await screen.findByRole("region", { name: "Adressen in 203.0.113.8/29" });
     expect(
-      within(tiles).getByRole("button", { name: /203\.0\.113\.10\s?Webauftritt/ }),
-    ).toBeVisible();
-    expect(
-      within(tiles).getByRole("button", { name: /203\.0\.113\.14\s?frei, genutzt/ }),
-    ).toBeVisible();
-    expect(screen.getByText(/203\.0\.113\.14: Hier als frei eingetragen/)).toBeVisible();
-    expect(screen.getByText("2 Adressen")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Mit Hinweis · 1" }));
-    expect(screen.getByText("1 von 2 Adressen")).toBeVisible();
+      within(table)
+        .getAllByRole("rowheader")
+        .map((cell) => cell.textContent?.trim()),
+    ).toEqual([
+      "203.0.113.9",
+      "203.0.113.10",
+      "203.0.113.11",
+      "203.0.113.121 zu klären",
+      "203.0.113.13",
+      "203.0.113.14 1 zu klären",
+    ]);
+    expect(within(table).getByText("frei, aber genutzt")).toBeVisible();
+    const todo = screen.getByRole("region", { name: "3 Punkte zu klären" });
+    expect(within(todo).getByRole("button", { name: "Eintragen, 203.0.113.14" })).toBeVisible();
+    expect(within(todo).getByRole("button", { name: "Prüfen, shop.example.com" })).toBeVisible();
+
+    // Die Suche lässt freie Bereiche weg, findet aber genutzte Adressen über ihren Namen
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "alt.example" } });
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "gibt es nicht" } });
+    expect(screen.getByText("Keine Adresse passt zu Suche und Filter.")).toBeVisible();
+  });
+
+  it("hat fremde Adressen in einem eigenen Reiter", async () => {
+    stub({ "GET /api/netz/ips": data });
+    render(<IpsPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Fremde Adressen (1 offen)" }));
     expect(screen.getByRole("cell", { name: "unbekannt" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: /^Adressen in/ })).toBeNull();
+  });
+
+  it("wählt die Adressen eines Blocks über den Kopf", async () => {
+    stub({ "GET /api/netz/ips": data });
+    render(<IpsPage />);
+    fireEvent.click(
+      await screen.findByRole("checkbox", {
+        name: "Alle angezeigten Adressen in 203.0.113.8/29 auswählen",
+      }),
+    );
+    expect(screen.getByText("2 Adressen ausgewählt")).toBeVisible();
+    // Im anderen Reiter wäre die Auswahl nicht zu sehen
+    fireEvent.click(screen.getByRole("tab", { name: /^Fremde Adressen/ }));
+    expect(screen.queryByRole("button", { name: "Freigeben" })).toBeNull();
   });
 
   it("öffnet eine Adresse mit DNS und trägt eine freie ein", async () => {
@@ -194,7 +246,7 @@ describe("IpsPage", () => {
       "/monitoring/fortigate/objekte?art=vips&q=web-https&auswahl=web-https",
     );
     fireEvent.click(within(sheet).getByRole("button", { name: "Detail schließen" }));
-    fireEvent.click(screen.getByRole("button", { name: /203\.0\.113\.11\s?frei/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Eintragen, 203.0.113.11" }));
     const add = screen.getByRole("dialog", { name: "Adresse 203.0.113.11 eintragen" });
     expect(within(add).getByLabelText(/^Adresse/)).toHaveValue("203.0.113.11");
     fireEvent.change(within(add).getByLabelText(/Zweck/), { target: { value: "vpn" } });
@@ -222,9 +274,9 @@ describe("IpsPage", () => {
   it("zeigt Lesenden keine Knöpfe zum Pflegen", async () => {
     stub({ "GET /api/netz/ips": { ...data, can_edit: false } });
     render(<IpsPage />);
-    await screen.findByRole("list", { name: "Adressen von 203.0.113.8/29" });
+    await screen.findByRole("region", { name: "Adressen in 203.0.113.8/29" });
     expect(screen.queryByRole("button", { name: "Block anlegen" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /203\.0\.113\.11\s?frei/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Eintragen/ })).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });

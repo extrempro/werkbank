@@ -66,6 +66,7 @@ function net(id: number, cidr: string, name: string, parents: ParentNet[]): Subn
     used: 3,
     free: 251,
     hints: 0,
+    next_free: null,
     can_edit: true,
     ...stamps,
   };
@@ -76,6 +77,8 @@ const other = net(13, "192.168.1.0/24", "Labor", []);
 
 const list: SubnetsData = {
   subnets: [servers, clients, other],
+  todo: [],
+  todo_total: 0,
   parents: [building, floor],
   public: [],
   areas: [areaA, areaB],
@@ -258,7 +261,8 @@ describe("Liste mit übergeordneten Netzen", () => {
       "POST /api/netz/uebergeordnet": { id: 5 },
     });
     render(<SubnetsPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Übergeordnetes Netz anlegen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Weitere Wege, Netze anzulegen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Übergeordnetes Netz anlegen" }));
     const dialog = screen.getByRole("dialog", { name: "Übergeordnetes Netz anlegen" });
     const submit = within(dialog).getByRole("button", { name: "Übergeordnetes Netz anlegen" });
     fireEvent.click(submit);

@@ -3797,7 +3797,9 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Die Liste der Zonen zeigt je Zone die Zahl der Einträge und der offenen Abweichungen. Ein Klick auf eine Zeile öffnet die Zone.",
+                  "Oben steht unter „Punkte zu klären“, wo das DNS anders antwortet, als es die Zone vorsieht. „Klären“ öffnet die Abweichung im DNS-Abgleich.",
+                  "Die Zonen stehen nach öffentlich, intern und Reverse getrennt. Der Balken zeigt, wie viele Einträge stimmen, abweichen oder nicht geprüft werden. Ein Klick auf eine Zeile öffnet die Zone.",
+                  "Das Suchfeld findet Zonen und einzelne Einträge, auch nach ihrem Wert, z. B. einer IP-Adresse.",
                   "In der Zone filterst du nach „Mit Abweichung“, „Ohne Prüfung“ und „Nicht aktiv“, sortierst und gruppierst nach Typ oder Stand. Ein Klick auf einen Eintrag öffnet ihn als Blatt von rechts; mit „Bearbeiten“ änderst du ihn in einem Fenster.",
                   "Mehrere Einträge hintereinander: „Anlegen und nächsten eintragen“ lässt das Fenster offen. Alles, was du hier änderst, gilt nur in der Werkbank und für den Abgleich, im DNS selbst ändert sich nichts.",
                   "„Zonendatei einlesen“ liest eine Datei im BIND-Format, wie sie DNS-Anbieter zum Herunterladen anbieten. Du siehst vorher, was neu dazukommt und was wegfällt. „Ergänzen“ behält vorhandene Einträge, „Ersetzen“ macht die Zone gleich der Datei. Zeilen, die sich nicht lesen lassen, werden übersprungen und genannt.",
@@ -3877,8 +3879,12 @@ export const AREAS: readonly Area[] = [
                     "diese Adressen verteilt der DHCP-Server; sie werden nicht als nächste freie vorgeschlagen",
                   ],
                   [
-                    "Hinweis",
-                    "eine Adresse steht im DNS oder im Monitoring, ist aber nicht eingetragen",
+                    "zu klären",
+                    "etwas passt nicht zusammen, z. B. steht eine Adresse im DNS oder im Monitoring, ist aber nicht eingetragen",
+                  ],
+                  [
+                    "fast voll",
+                    "weniger als ein Zehntel der Adressen, die ihr selbst vergebt, ist noch frei",
                   ],
                 ],
               },
@@ -3895,15 +3901,15 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Einzeln: „Netz anlegen“, Netz mit Präfix (z. B. 10.0.0.0/24) und Name genügen. Fehlt das VLAN in der Auswahl, legst du es mit „Neues VLAN anlegen“ gleich dort an.",
-                  "Mehrere: „Liste einfügen“ nimmt Zeilen aus Excel mit Netz, Name, VLAN und Notiz. Übernommen wird erst, wenn alle Zeilen stimmen. Fehlende VLANs werden mit angelegt; vorher siehst du, welche.",
-                  "„Aus der Firewall“ bietet die Netze aus dem letzten FortiGate-Abruf an. Prüf Name und VLAN, beides ist nur aus dem Interface abgeleitet. Den Knopf siehst du, wenn du auch „FortiGate: Lesen“ hast.",
+                  "Die beiden anderen Wege stehen im Menü neben „Netz anlegen“. „Liste einfügen“ nimmt Zeilen aus Excel mit Netz, Name, VLAN und Notiz. Übernommen wird erst, wenn alle Zeilen stimmen. Fehlende VLANs werden mit angelegt; vorher siehst du, welche.",
+                  "„Aus der Firewall übernehmen“ bietet die Netze aus dem letzten FortiGate-Abruf an. Prüf Name und VLAN, beides ist nur aus dem Interface abgeleitet. Den Eintrag siehst du, wenn du auch „FortiGate: Lesen“ hast.",
                 ],
               },
               { kind: "heading", text: "Adresse vergeben" },
               {
                 kind: "steps",
                 items: [
-                  "Öffne das Netz und wähl „Adresse vergeben“. Vorgeschlagen ist die nächste freie. In kleinen Netzen (bis 256 Adressen) tippst du auch direkt auf eine freie Kachel.",
+                  "In der Liste steht an jedem Netz die nächste freie Adresse, daneben „Vergeben“. Oder du öffnest das Netz und wählst „Adresse vergeben“. In kleinen Netzen (bis 256 Adressen) tippst du auch direkt auf eine freie Kachel.",
                   "Trag den Namen ein und auf Wunsch den Zweck, z. B. „Verwaltung“ oder „Backup“.",
                   "Unter „Rack-Gerät“ ordnest du sie einem Gerät im Rack zu, auf Wunsch mit Anschluss. Dafür brauchst du „Racks & Kabel“. Ein Gerät aus der Hardware verknüpfst du, wenn du den IT-Bestand lesen darfst.",
                   "„Vergeben und nächste eintragen“ lässt das Fenster offen. Viele auf einmal nimmt „Liste einfügen“ mit Adresse, Name und Notiz.",
@@ -3913,7 +3919,8 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Das Suchfeld findet Netze und einzelne Adressen, auch nach dem Namen im DNS.",
+                  "Oben steht unter „Punkte zu klären“, was nicht zusammenpasst, mit einem Knopf direkt zur Adresse.",
+                  "Das Suchfeld findet Netze und einzelne Adressen, auch nach dem Namen im DNS. Dazu filterst du nach Standort, „Zu klären“ und „Fast voll“.",
                   "Über die Kästchen änderst du Bereich, Standort, VLAN oder Abteilung mehrerer Netze oder Art und Zweck mehrerer Adressen. „Excel-Export“ enthält Netze und Adressen.",
                   "Zu jeder Adresse stehen die Namen aus den DNS-Zonen. Wer DNS pflegt, legt beim Vergeben gleich einen Eintrag in einer internen Zone an. Auf dem DNS-Server ändert sich nichts.",
                   "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Einträge im DNS bleiben stehen, der Verlauf bleibt, bis das Netz gelöscht wird.",
@@ -3957,7 +3964,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Unter Netz › IP-Adressen „Übergeordnetes Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/16) und Name genügen.",
+                  "Unter Netz › IP-Adressen im Menü neben „Netz anlegen“ „Übergeordnetes Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/16) und Name genügen.",
                   "Netze, die darin liegen, ordnen sich nach ihren Adressen von selbst ein.",
                   "Ein neues Netz an einer freien Stelle: übergeordnetes Netz öffnen und beim freien Bereich „Netz hier anlegen“. Du wählst die Größe, Standort, Bereich und Abteilung sind schon ausgefüllt.",
                 ],
@@ -4240,7 +4247,7 @@ export const AREAS: readonly Area[] = [
                     "die erste und letzte Adresse eines IPv4-Blocks; sie lassen sich nicht vergeben",
                   ],
                   [
-                    "Hinweis",
+                    "zu klären",
                     "etwas passt nicht zusammen, z. B. eine freie Adresse, auf die ein Name zeigt, oder ein fehlender Reverse-Eintrag",
                   ],
                 ],
@@ -4248,13 +4255,14 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Kleine IPv4-Blöcke (bis 256 Adressen) zeigen jede Adresse als Kachel. Ein Klick auf eine Kachel öffnet die Adresse als Blatt von rechts; bei einer freien Kachel trägst du sie in einem Fenster ein. Größere Blöcke und IPv6 stehen nur in der Liste.",
+                  "Oben steht unter „Punkte zu klären“, was nicht zusammenpasst, mit einem Knopf direkt zur Adresse.",
+                  "Jeder Block hat seine eigene Tabelle. Ein Klick auf eine Adresse öffnet sie als Blatt von rechts. Kleine IPv4-Blöcke (bis 256 Adressen) zeigen auch die freien Bereiche; „Eintragen“ beginnt mit der ersten freien Adresse.",
                   "Mehrere Adressen hintereinander: „Adresse eintragen“ und dann „Eintragen und nächste erfassen“.",
                   "Im Blatt siehst du, welche Namen mit A oder AAAA hierher zeigen, welche per CNAME dazukommen und was der Reverse-Eintrag (PTR) sagt. Den PTR liest die Werkbank nur, wenn du die passende Reverse-Zone unter DNS-Zonen pflegst.",
-                  "Die Liste „Eingetragene Adressen“ filterst du nach „Mit Hinweis“, sortierst und gruppierst nach Block oder Zweck. Über die Kästchen änderst du den Zweck mehrerer Adressen, exportierst sie nach Excel oder gibst sie frei.",
-                  "„Außerhalb eurer Blöcke“ zeigt Namen deiner öffentlichen Zonen, die auf fremde Adressen zeigen, etwa beim Hoster. Öffne einen Eintrag und bestätige ihn mit Grund; ändern sich Name oder Adresse, ist er wieder offen.",
+                  "Mit Suche oder anderer Sortierung stehen nur die eingetragenen und die genutzten Adressen da. Über die Kästchen änderst du den Zweck mehrerer Adressen, exportierst sie nach Excel oder gibst sie frei.",
+                  "Der Reiter „Fremde Adressen“ zeigt Namen deiner öffentlichen Zonen, die auf fremde Adressen zeigen, etwa beim Hoster. Öffne einen Eintrag und bestätige ihn mit Grund; ändern sich Name oder Adresse, ist er wieder offen.",
                   "Unter „Firewall“ steht, wo die FortiGates die Adresse nutzen: als VIP mit dem Ziel im eigenen Netz, im IP-Pool für ausgehende Verbindungen oder als eigene Adresse eines Interfaces. Das kommt aus dem jüngsten FortiGate-Abruf und ist nur zur Anzeige. Einzelheiten siehst du, wenn du „FortiGate lesen“ hast; sonst nur, dass die Firewall die Adresse nutzt.",
-                  "Ist eine Adresse als frei eingetragen, wird aber im DNS oder auf der Firewall genutzt, ist ihre Kachel gelb und es steht ein Hinweis dabei.",
+                  "Ist eine Adresse als frei eingetragen, wird aber im DNS oder auf der Firewall genutzt, steht sie mit „frei, aber genutzt“ in einer eigenen Zeile und oben unter „Punkte zu klären“.",
                   "Wählst du bei einer Adresse eine Software, steht im Blatt unter „Zuständig“, wer laut den Zuständigkeiten dieser Software zuständig ist. Die Personen siehst du, wenn du den IT-Bestand oder die Software lesen darfst; sonst nur den Namen der Software.",
                   "Unter „Verlauf“ steht, wer eine Adresse wann eingetragen, geändert oder freigegeben hat, mit den geänderten Angaben. Der Verlauf bleibt nach dem Freigeben erhalten und gehört zur Adresse, bis du ihren Block löschst.",
                   "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Im DNS und auf der Firewall ändert sich nichts.",
@@ -4431,18 +4439,26 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Du darfst „Racks & Kabel“ bearbeiten und pflegst den Bereich. Alle anderen sehen die Access Points nur.",
-                  "Die Etage gibt es schon. Ohne Grundriss trägst du ihn mit „Access Point eintragen“ ein und zeichnest ihn später mit „Einzeichnen“ nach.",
+                  "Die Etage gibt es schon. Hat sie keinen Grundriss, trägst du ihn mit „Hier eintragen“ ohne Stelle ein und zeichnest ihn später mit „Einzeichnen“ nach.",
                 ],
               },
               { kind: "heading", text: "Einzeichnen" },
               {
                 kind: "steps",
                 items: [
-                  "Öffne die Etage und tippe auf „Access Point setzen“.",
-                  "Tippe auf die Stelle im Grundriss oder auf „In die Mitte setzen“. Mit „+“, zwei Fingern oder Strg und Mausrad vergrößerst du ihn vorher.",
-                  "Wähl das Gerät aus der FortiGate, trag es von Hand ein oder lass den Platz erst einmal leer.",
-                  "Prüf Name und Bereich. Wähl auf Wunsch Patchfeld und Anschluss, dann zeigt die Werkbank den Weg bis zum Switch.",
-                  "„Eintragen und nächsten setzen“ bleibt beim Setzen, „Setzen beenden“ hört auf.",
+                  "Öffne die Etage und tippe auf „Access Points einzeichnen“. Aus der Liste „Access Points“ führt „Platz wählen“ dorthin.",
+                  "Pflegst du mehrere Bereiche, wähl einmal, zu welchem sie gehören.",
+                  "Wähl den Access Point. Oben stehen die von Firewalls, die an diesem Standort schon im Einsatz sind.",
+                  "Tippe auf die Stelle im Grundriss. Damit ist er gespeichert, und sein Ort ist diese Etage. Mit „+“, zwei Fingern oder Strg und Mausrad vergrößerst du den Grundriss vorher.",
+                  "Mach mit dem nächsten weiter oder tippe auf „Fertig“. „Rückgängig“ in der Meldung nimmt den letzten zurück.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Der Name kommt aus der FortiGate. Name, Bereich und Anschluss änderst du danach am Access Point.",
+                  "„Vermutlich Ersatz“: Ein neues Gerät heißt wie ein Platz, dessen Gerät weg oder offline ist. „Bei … tauschen“ setzt es dort ein.",
+                  "„Ohne FortiGate eintragen“ legt ein anderes Modell oder einen leeren Platz an. Gibt es kein neues Gerät, heißt der Knopf „Access Point setzen“.",
                 ],
               },
               { kind: "heading", text: "Ändern und löschen" },
@@ -4469,7 +4485,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Sie ist nach Firewall gruppiert, ohne das Recht „FortiGate“ nach Standort; dann fehlt auch die Firewall.",
                   "Mit „Offline oder fehlt“, „Ohne Anschluss“, „Nicht eingezeichnet“ und „Platz ohne Gerät“ findest du, was noch zu tun ist.",
-                  "Ein Klick auf eine Zeile öffnet den Grundriss, geändert wird nur dort. „Excel-Export“ lädt alle Treffer.",
+                  "Ein Klick auf eine Zeile öffnet den Grundriss, geändert wird nur dort. „Platz wählen“ steht bei allen, die noch keinen haben. „Excel-Export“ lädt alle Treffer.",
                 ],
               },
               { kind: "heading", text: "Häufige Fragen" },
@@ -4481,8 +4497,8 @@ export const AREAS: readonly Area[] = [
                     "Tippe dort auf „Anschluss wählen“. Zur Wahl stehen eingebaute Patchfelder und nur Anschlüsse ohne Strecke dahinter. Steht in der Liste „kein Switch“, fehlt noch das Kabel vom Patchfeld zum Switch; das steckst du am Patchfeld mit „Verbinden“.",
                   ],
                   [
-                    "Warum fehlt „Noch nicht eingezeichnet“?",
-                    "Diese Liste und die Notiz am Platz sieht nur die IT. Fehlt sie auch dort, darf der API-Benutzer der FortiGate vielleicht noch kein WLAN lesen.",
+                    "Warum fehlt „Access Points einzeichnen“?",
+                    "Entweder haben schon alle einen Platz, oder du pflegst keinen Bereich. Neue Geräte aus der FortiGate und die Notiz am Platz sieht nur die IT. Fehlen sie auch dort, darf der API-Benutzer der FortiGate vielleicht noch kein WLAN lesen.",
                   ],
                   ["Woher kommt das Kürzel im Namen?", "Aus den Stammdaten unter „Nummernkreise“."],
                 ],
