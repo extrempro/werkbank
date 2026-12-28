@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.382.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Racks, Größe wählbar:** „Automatisch“ (Vorgabe, füllt die Fensterhöhe), „Groß“ (füllt die Breite) und „Kompakt“, dazu „Vollbild“ (`rackSize.ts`). Die Racks stehen in einer Reihe, die in sich rollt, auch beim Ziehen eines Geräts; die Seite nutzt die ganze Fensterbreite.
+- Bausteine `MenuButton` (seltene Aktionen hinter „…“) und `DropButton` (Fläche unter einem Knopf); `BackLink` und `Segmented` mit `compact`.
+
+### Geändert
+
+- **Racks, Kopf der Raumseite:** zwei Zeilen statt fünf. „Rack anlegen“ und „Racks ordnen“ stehen unter „…“, „mit Fotos/nur Schema“ ist ein Schalter „Fotos“, der Hinweis zum Ziehen steht im Info-Symbol. Die Leiste bleibt in „Racks“, „Kabel“ und „3D“ gleich hoch.
+
+### Behoben
+
+- **Kabel und 3D auf schmalen Tablets:** Die Knöpfe unter der Zeichnung ragen nicht mehr aus dem Bild.
+
 ## [0.381.0] – 2026-12-28
 
 ### Hinzugefügt

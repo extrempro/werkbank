@@ -11,6 +11,8 @@ interface BackLinkProps {
   onBack?: () => void;
   /** Zusatzklasse, z. B. `case-back` (nur am Handy und Tablet sichtbar) */
   className?: string;
+  /** Nur der Pfeil, neben der Überschrift einer Seite mit kompaktem Kopf (design.md) */
+  compact?: boolean;
 }
 
 /**
@@ -18,7 +20,7 @@ interface BackLinkProps {
  * Steht ganz oben über Bereichszeile und Überschrift (Regeln in docs/design.md,
  * Abschnitt „Zurück-Links“). Screenreader hören „Zurück: <Ziel>“.
  */
-export function BackLink({ to, children, onBack, className }: BackLinkProps) {
+export function BackLink({ to, children, onBack, className, compact = false }: BackLinkProps) {
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
     if (event.defaultPrevented || event.button !== 0 || modified) {
@@ -32,6 +34,19 @@ export function BackLink({ to, children, onBack, className }: BackLinkProps) {
     navigate(to);
     document.getElementById("inhalt")?.focus();
   };
+  if (compact) {
+    return (
+      <a
+        href={to}
+        className="button button-secondary icon-button"
+        title={typeof children === "string" ? `Zurück: ${children}` : undefined}
+        onClick={onClick}
+      >
+        <Icon name="zurueck" />
+        <span className="visually-hidden">Zurück: {children}</span>
+      </a>
+    );
+  }
   return (
     <a href={to} className={className ? `back-link ${className}` : "back-link"} onClick={onClick}>
       <Icon name="zurueck" />

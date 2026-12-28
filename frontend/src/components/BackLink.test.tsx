@@ -19,6 +19,18 @@ describe("BackLink", () => {
     expect(window.location.pathname).toBe("/tickets/einstellungen");
   });
 
+  it("zeigt im kompakten Kopf nur den Pfeil, mit gleichem Namen", () => {
+    render(
+      <BackLink compact to="/bestand/racks">
+        Racks
+      </BackLink>,
+    );
+    const link = screen.getByRole("link", { name: "Zurück: Racks" });
+    expect(link).toHaveAttribute("title", "Zurück: Racks");
+    fireEvent.click(link);
+    expect(window.location.pathname).toBe("/bestand/racks");
+  });
+
   it("schließt auf derselben Seite statt zu navigieren und behält Strg+Klick", () => {
     const onBack = vi.fn();
     render(

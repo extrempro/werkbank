@@ -40,6 +40,36 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.382.0",
+    date: "2026-12-28",
+    summary: "Racks nutzen jetzt den ganzen Bildschirm, der Kopf darüber ist viel kürzer.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Raum beginnen die Racks weiter oben: Name, Ort und Knöpfe stehen in einer Zeile, darunter eine Leiste. Beim Wechsel zwischen „Racks“, „Kabel“ und „3D“ springt nichts mehr.",
+          "Mit „Größe“ wählst du, wie groß die Racks sind: „Automatisch“ füllt die Höhe des Fensters, „Groß“ die Breite, „Kompakt“ ist klein wie bisher. Deine Wahl merkt sich der Browser.",
+          "„Vollbild“ zeigt nur die Racks, Esc führt zurück.",
+          "Passen nicht alle Racks nebeneinander, scrollst du zur Seite. Beim Ziehen eines Geräts geht das am Rand von selbst.",
+          "„Rack anlegen“ und „Racks ordnen“ findest du jetzt oben rechts unter „…“. Statt „mit Fotos“ und „nur Schema“ gibt es den Knopf „Fotos“.",
+          "Auf schmalen Tablets ragen die Knöpfe unter „Kabel“ und „3D“ nicht mehr aus dem Bild.",
+        ],
+        images: [
+          {
+            file: "0.382.0-rack-kopf-vorher.webp",
+            alt: "Raum mit Racks vorher: Überschrift, Beschreibung, Knöpfe, zwei Auswahlen und ein Hinweis untereinander, die Racks beginnen erst weit unten",
+            label: "Vorher",
+          },
+          {
+            file: "0.382.0-rack-kopf-nachher.webp",
+            alt: "Raum mit Racks nachher: eine Zeile mit Name und Knöpfen, eine Leiste mit Darstellung, Größe und Vollbild, darunter gleich die Racks",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.381.0",
     date: "2026-12-28",
     summary: "Senkrechte Steckdosenleisten haben jetzt ihren Platz seitlich im Rack.",
