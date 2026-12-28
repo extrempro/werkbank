@@ -70,7 +70,7 @@ export interface AreaRef {
   id: number;
   name: string;
   role: AreaRole | null;
-  /** Farbe des Bereichs (nur in der eigenen Sicht `/me`), siehe areaColors.ts */
+  /** Farbe des Bereichs (nur in der eigenen Sicht `/me`), siehe palette.ts */
   color?: string;
 }
 

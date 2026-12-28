@@ -1,3 +1,4 @@
+import type { PaletteColor } from "../../palette";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
@@ -80,6 +81,11 @@ export interface Rights {
 export interface RacksData extends Rights {
   racks: Rack[];
   rooms: TechRoom[];
+}
+
+/** Rolle mit ihrer Farbe (Schlüssel aus palette.ts) */
+export interface RoleRef extends Ref {
+  color: string;
 }
 
 /** Switch-Stack an einem Gerät, mit seiner Nummer darin */
@@ -228,7 +234,7 @@ export interface Device extends Entry {
   kind_text: string;
   model: string;
   /** Aufgabe aus den Stammdaten, z. B. „Core-Switch“; kein Zugriffsrecht */
-  role: Ref | null;
+  role: RoleRef | null;
   units: number;
   half_depth: boolean;
   /** `unit` ist null, wenn es seitlich sitzt (`edge`) */
@@ -250,7 +256,7 @@ export interface Device extends Entry {
 }
 
 export interface DevicesData extends Rights {
-  roles: Ref[];
+  roles: RoleRef[];
   devices: Device[];
 }
 
@@ -563,15 +569,13 @@ export interface RackField {
 }
 
 /** Rolle der Rack-Geräte, eine Liste für alle Bereiche */
-export interface RackRole {
-  id: number;
-  name: string;
+export interface RackRole extends RoleRef {
   used: number;
   /** Bereich, der sie angelegt hat */
   area: Ref | null;
   can_rename: boolean;
-  /** das Recht dazu; verwendete lassen sich trotzdem nicht löschen */
-  can_delete: boolean;
+  /** Farbe ändern und löschen; verwendete lassen sich trotzdem nicht löschen */
+  can_edit: boolean;
 }
 
 export interface Catalog {
@@ -882,10 +886,14 @@ export interface FieldInput {
 export const createField = (input: FieldInput): Saved => postJson(`${BASE}/felder`, input);
 export const updateField = (id: number, input: FieldInput): Saved =>
   putJson(`${BASE}/felder/${id}`, input);
-export const createRole = (input: { name: string; area_id: number | null }): Saved =>
-  postJson(`${BASE}/rollen`, input);
-export const renameRole = (id: number, name: string): Saved =>
-  putJson(`${BASE}/rollen/${id}`, { name });
+export const createRole = (input: {
+  name: string;
+  color: PaletteColor;
+  area_id: number | null;
+}): Saved => postJson(`${BASE}/rollen`, input);
+/** Ohne `name` bleibt er, wie er ist: Umbenennen braucht ein weiteres Recht */
+export const updateRole = (id: number, input: { name?: string; color: PaletteColor }): Saved =>
+  putJson(`${BASE}/rollen/${id}`, input);
 export const deleteRole = (id: number): Deleted => deleteJson(`${BASE}/rollen/${id}`);
 export const deleteField = (id: number): Deleted => deleteJson(`${BASE}/felder/${id}`);
 

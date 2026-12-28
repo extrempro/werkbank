@@ -1,4 +1,4 @@
-"""Namen der Rollen für Rack-Geräte, gleich für Stammdaten und „Rack-Modelle“.
+"""Namen und Farben der Rollen für Rack-Geräte, gleich für Stammdaten und „Rack-Modelle“.
 
 Die Liste gilt für alle Bereiche, und Auswahl wie Import gehen nach dem Namen. Darum fallen
 unsichtbare Zeichen weg, und Namen, die gleich aussehen, gelten als derselbe. Ähnliche Buchstaben
@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from werkbank.core.palette import PaletteColor, least_used
 from werkbank.modules.inventory.models import InventoryRackRole
 
 NAME_MAX = 80
@@ -59,3 +60,23 @@ def rack_role_free(db: Session, name: str, own_id: int | None) -> None:
         raise HTTPException(status_code=409, detail="Diesen Namen gibt es schon.")
     if own_id is None and len(rows) >= ROLES_MAX:
         raise HTTPException(status_code=409, detail=f"Es gibt schon {ROLES_MAX} Rollen.")
+
+
+def free_role_color(db: Session) -> PaletteColor:
+    """Farbe für eine neue Rolle: die, die am seltensten vorkommt."""
+    return least_used(db.scalars(select(InventoryRackRole.color)))
+
+
+def change_role(row: InventoryRackRole, name: str, color: PaletteColor | None) -> dict[str, object]:
+    """Name und Farbe übernehmen (ohne Farbe: unverändert).
+
+    Liefert die Einzelheiten fürs Audit-Log, leer ohne Änderung.
+    """
+    if name == row.name and color in (None, row.color):
+        return {}
+    details: dict[str, object] = {"vorher": row.name, "nachher": name}
+    if color is not None and color != row.color:
+        details |= {"farbe_vorher": row.color, "farbe_nachher": color}
+        row.color = color
+    row.name = name
+    return details

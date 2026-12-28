@@ -13,7 +13,9 @@ import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
+import { ColorChoice } from "../../components/ColorChoice";
 import { useDirty } from "../../components/useDirty";
+import { freeColor, PALETTE_OPTIONS, paletteColor, type PaletteColor } from "../../palette";
 import { RACK_DEVICES_PATH } from "../../navigation";
 import { setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
@@ -25,9 +27,9 @@ import {
   deleteModel,
   deleteRole,
   fetchCatalog,
-  renameRole,
   updateField,
   updateModel,
+  updateRole,
   type Catalog,
   type RackField,
   type RackModel,
@@ -45,6 +47,7 @@ import {
 } from "./ModelFields";
 import { ModelPhotos, sendPhotos, SIDES, type PhotoDraft } from "./ModelPhotos";
 import { geraete, TextField } from "./parts";
+import { RoleTag } from "./RoleTag";
 import { heText } from "./layout";
 import { renameNote } from "./roleNote";
 
@@ -321,20 +324,24 @@ function RoleForm({
 }: FormProps & { role: RackRole | null; catalog: Catalog }) {
   const areas = catalog.role_areas;
   const [name, setName] = useState(role?.name ?? "");
+  const [color, setColor] = useState<PaletteColor>(() =>
+    role ? paletteColor(role.color) : freeColor(catalog.roles),
+  );
   const [area, setArea] = useState(areas.length === 1 ? String(areas[0]?.id) : "");
-  const dirty = useDirty([name, area]);
+  const dirty = useDirty([name, color, area]);
   const others = catalog.roles.filter((entry) => entry.id !== role?.id);
   const clean = name.trim();
+  const canRename = role === null || role.can_rename;
   return (
     <CatalogDialog
       {...rest}
-      title={role ? `Rolle „${role.name}“ umbenennen` : "Rolle anlegen"}
+      title={role ? `Rolle „${role.name}“ bearbeiten` : "Rolle anlegen"}
       narrow
       isNew={role === null}
       noun="Rolle"
       dirty={dirty}
       check={() => [
-        ...(clean === ""
+        ...(canRename && clean === ""
           ? [{ id: "neue-rolle", label: "Name", text: "Gib der Rolle einen Namen." }]
           : roleProblems({ id: "", fresh: name }, others)),
         ...(!role && areas.length > 1 && !area
@@ -343,23 +350,43 @@ function RoleForm({
       ]}
       send={() =>
         role
-          ? renameRole(role.id, clean)
-          : createRole({ name: clean, area_id: area ? Number(area) : null })
+          ? updateRole(role.id, { color, ...(canRename ? { name: clean } : {}) })
+          : createRole({ name: clean, color, area_id: area ? Number(area) : null })
       }
       done={`Die Rolle „${clean}“ ist ${role ? "gespeichert" : "angelegt"}.`}
     >
       {(problems) => (
         <>
-          {role && <p className="hint-box hint-warn field-wide">{renameNote(role.used)}</p>}
-          <RoleNameField
-            label="Name"
-            required
-            hint="z. B. „Core-Switch“ oder „Backup-Server“. Alle Bereiche nutzen dieselbe Liste."
-            value={name}
-            roles={others}
-            problems={problems}
-            onChange={setName}
+          {role && canRename && clean !== role.name && (
+            <p className="hint-box hint-warn field-wide" role="status">
+              {renameNote(role.used)}
+            </p>
+          )}
+          {canRename && (
+            <RoleNameField
+              label="Name"
+              required
+              hint="z. B. „Core-Switch“ oder „Backup-Server“. Alle Bereiche nutzen dieselbe Liste."
+              value={name}
+              roles={others}
+              problems={problems}
+              onChange={setName}
+            />
+          )}
+          <ColorChoice
+            legend="Farbe"
+            value={color}
+            options={PALETTE_OPTIONS}
+            onChange={setColor}
+            hint={
+              role
+                ? "Gilt für alle Geräte mit dieser Rolle, in allen Bereichen."
+                : "Vorgeschlagen ist die Farbe, die am wenigsten genutzt wird."
+            }
           />
+          <p className="role-preview field-wide">
+            So sieht sie aus: <RoleTag role={{ name: clean || "Neue Rolle", color }} />
+          </p>
           {!role && areas.length > 1 && (
             <ListChoice
               id="rolle-bereich"
@@ -380,16 +407,16 @@ function RoleForm({
   );
 }
 
-/** Rollen der Geräte: anlegen je Bereich, umbenennen nur mit weiterem Recht. */
+/** Rollen der Geräte: anlegen und umfärben je Bereich, umbenennen nur mit weiterem Recht. */
 function RoleSection({
   catalog,
   onNew,
-  onRename,
+  onEdit,
   onDelete,
 }: {
   catalog: Catalog;
   onNew: () => void;
-  onRename: (role: RackRole) => void;
+  onEdit: (role: RackRole) => void;
   onDelete: (role: RackRole) => void;
 }) {
   return (
@@ -411,7 +438,7 @@ function RoleSection({
           {catalog.roles.map((role) => (
             <li key={role.id}>
               <div>
-                <strong>{role.name}</strong>
+                <RoleTag role={role} />
                 <div className="small">
                   {role.used === 0
                     ? "nicht verwendet"
@@ -419,30 +446,26 @@ function RoleSection({
                   {role.area && ` · angelegt von ${role.area.name}`}
                 </div>
               </div>
-              {(role.can_rename || role.can_delete) && (
+              {role.can_edit && (
                 <div className="row-actions">
-                  {role.can_rename && (
-                    <button
-                      type="button"
-                      className="button button-secondary button-dense"
-                      aria-label={`Rolle ${role.name} umbenennen`}
-                      onClick={() => onRename(role)}
-                    >
-                      Umbenennen
-                    </button>
-                  )}
-                  {role.can_delete && (
-                    <button
-                      type="button"
-                      className="button button-secondary button-danger button-dense"
-                      aria-label={`Rolle ${role.name} löschen`}
-                      disabled={role.used > 0}
-                      title={role.used > 0 ? "Wird noch verwendet" : undefined}
-                      onClick={() => onDelete(role)}
-                    >
-                      Löschen
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="button button-secondary button-dense"
+                    aria-label={`Rolle ${role.name} bearbeiten`}
+                    onClick={() => onEdit(role)}
+                  >
+                    Bearbeiten
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary button-danger button-dense"
+                    aria-label={`Rolle ${role.name} löschen`}
+                    disabled={role.used > 0}
+                    title={role.used > 0 ? "Wird noch verwendet" : undefined}
+                    onClick={() => onDelete(role)}
+                  >
+                    Löschen
+                  </button>
                 </div>
               )}
             </li>
@@ -575,7 +598,7 @@ export function ModelsPage() {
         <RoleSection
           catalog={data}
           onNew={() => open("rolle-neu")}
-          onRename={(entry) => open(`rolle-${entry.id}`)}
+          onEdit={(entry) => open(`rolle-${entry.id}`)}
           onDelete={(entry) =>
             remove(entry.name, "Die Rolle verschwindet aus der Liste aller Bereiche.", () =>
               deleteRole(entry.id),
@@ -653,7 +676,7 @@ export function ModelsPage() {
       {data?.can_create_roles && selected === "rolle-neu" && (
         <RoleForm {...formProps} role={null} catalog={data} />
       )}
-      {data && role?.can_rename && (
+      {data && role?.can_edit && (
         <RoleForm key={role.id} {...formProps} role={role} catalog={data} />
       )}
       {data && manage && selected === "feld-neu" && (

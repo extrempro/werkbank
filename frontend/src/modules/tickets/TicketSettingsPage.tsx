@@ -25,7 +25,7 @@ import {
   type GrantInput,
   type TicketSettings,
 } from "./api";
-import { AREA_COLOR_LABELS, AREA_COLORS, areaColorClass, type AreaColor } from "./areaColors";
+import { PALETTE_OPTIONS, paletteColor, type PaletteColor } from "../../palette";
 import { AreaTag } from "./AreaTag";
 import {
   BlocksSection,
@@ -147,9 +147,7 @@ function AreaPanel({
   const [name, setName] = useState(area.name);
   const [mailbox, setMailbox] = useState(area.mailbox);
   const [active, setActive] = useState(area.active);
-  const [color, setColor] = useState<AreaColor>(
-    AREA_COLORS.find((c) => c === area.color) ?? "grau",
-  );
+  const [color, setColor] = useState<PaletteColor>(paletteColor(area.color));
   const headingId = useId();
   const assignmentId = useId();
   const changed =
@@ -247,11 +245,7 @@ function AreaPanel({
             <ColorChoice
               legend="Farbe in Listen"
               value={color}
-              options={AREA_COLORS.map((c) => ({
-                value: c,
-                label: AREA_COLOR_LABELS[c],
-                className: areaColorClass(c),
-              }))}
+              options={PALETTE_OPTIONS}
               onChange={setColor}
               hint={
                 <>

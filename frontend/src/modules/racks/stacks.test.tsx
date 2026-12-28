@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Device, DeviceDetail, Mounted, RackView, Stack, StackMember, TechRoom } from "./api";
 import { DevicePage } from "./DevicePage";
+import { cutWhole, keepTogether } from "./bundles";
 import { DevicesPage } from "./DevicesPage";
 import { RackDrawing } from "./RackDrawing";
 
@@ -62,6 +63,16 @@ const device = (id: number, own: Device["stack"]): Device => ({
   updated_at: "2026-12-01T08:00:00Z",
   updated_by: "",
   updated_by_oid: null,
+});
+const listOf = (devices: Device[]) => ({
+  areas: [],
+  own_areas: [],
+  roles: [],
+  departments: [],
+  without_area: true,
+  can_create: true,
+  can_manage: true,
+  devices,
 });
 const refOf = (number: number, master = false) => ({
   id: 9,
@@ -335,7 +346,10 @@ describe("Stack in Rack und Liste", () => {
       },
     });
     render(<DevicesPage />);
-    expect(await screen.findByText(/Stack A, Mitglied 1 von 3 \(Master\)/)).toBeTruthy();
+    expect(await screen.findByText(/Master sw-1 · Rack A1/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Stacks zusammen zeigen"));
+    expect(screen.getByText(/Stack A, Mitglied 1 von 3 \(Master\)/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Stacks zusammen zeigen"));
     fireEvent.click(screen.getByRole("button", { name: /Im Stack/ }));
     expect(screen.queryByRole("link", { name: "sw-4" })).toBeNull();
     fireEvent.change(screen.getByLabelText(/Gruppieren/), { target: { value: "stack" } });
@@ -344,5 +358,118 @@ describe("Stack in Rack und Liste", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "stack a" } });
     expect(screen.queryByRole("link", { name: "sw-4" })).toBeNull();
     expect(screen.getByRole("link", { name: "sw-2" })).toBeTruthy();
+  });
+
+  const listed = () =>
+    screen.getAllByRole("link", { name: /^sw-/ }).map((link) => link.textContent);
+
+  it("hält Stacks in der Liste zusammen, nach ihrer Nummer", async () => {
+    // sw-1 ist Mitglied 3; sw-2 (ohne Stack) stünde nach Namen dazwischen
+    const other = { ...device(5, refOf(2)), place: { ...device(5, null).place!, rack: "B1" } };
+    serve({
+      "GET /api/racks/geraete": listOf([
+        device(1, refOf(3)),
+        device(2, null),
+        device(4, refOf(1, true)),
+        other,
+      ]),
+    });
+    render(<DevicesPage />);
+    const head = await screen.findByRole("button", { name: /^Stack A/ });
+    expect(head.textContent).toContain(
+      "Stack · 3 Switches · Master sw-4 · verteilt auf Rack A1 und B1",
+    );
+    expect(listed()).toEqual(["sw-4", "sw-5", "sw-1", "sw-2"]);
+    expect(within(screen.getByRole("link", { name: "sw-4" }).closest("th")!).getByText("Master"));
+
+    // Alle Mitglieder auf einmal wählen, zuklappen
+    fireEvent.click(screen.getByLabelText("Stack Stack A auswählen"));
+    expect(screen.getByText("3 Geräte ausgewählt")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("sw-2 auswählen").checked).toBe(false);
+    fireEvent.click(head);
+    expect(listed()).toEqual(["sw-2"]);
+    fireEvent.click(head);
+
+    // Suche: nur Treffer, auf Wunsch der ganze Stack
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sw-5" } });
+    expect(listed()).toEqual(["sw-5"]);
+    expect(screen.getByText(/1 von 3 passt/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Ganzen Stack zeigen/ }));
+    expect(listed()).toEqual(["sw-4", "sw-5", "sw-1"]);
+    expect(screen.getByText("1 von 4 Geräte")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Nur Treffer zeigen/ }));
+    expect(listed()).toEqual(["sw-5"]);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+
+    // Nach Rack gruppiert steht je Rack nur, was dort eingebaut ist
+    fireEvent.change(screen.getByLabelText(/Gruppieren/), { target: { value: "rack" } });
+    expect(screen.getByText(/2 von 3 hier/)).toBeTruthy();
+    expect(screen.getByText(/1 von 3 hier/)).toBeTruthy();
+    expect(listed()).toEqual(["sw-4", "sw-1", "sw-2", "sw-5"]);
+    // Suche und Gruppe zusammen: beides steht dabei
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sw-1" } });
+    expect(screen.getByText(/2 von 3 hier, davon 1 von 2 passt/)).toBeTruthy();
+  });
+
+  it("merkt sich, wenn Stacks nicht zusammenstehen sollen", async () => {
+    const rows = [device(1, refOf(2)), device(2, null), device(3, refOf(1, true))];
+    serve({ "GET /api/racks/geraete": listOf(rows) });
+    const { unmount } = render(<DevicesPage />);
+    fireEvent.click(await screen.findByLabelText("Stacks zusammen zeigen"));
+    expect(listed()).toEqual(["sw-1", "sw-2", "sw-3"]);
+    expect(window.location.search).toContain("stacks=einzeln");
+    unmount();
+    window.history.replaceState(null, "", "/");
+    render(<DevicesPage />);
+    const box = await screen.findByLabelText<HTMLInputElement>("Stacks zusammen zeigen");
+    expect(box.checked).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
+    expect(listed()).toEqual(["sw-3", "sw-1", "sw-2"]);
+  });
+});
+
+describe("Auswahl bei „Ganzen Stack zeigen“", () => {
+  it("wählt mit „Alle Treffer“ nur Treffer und vergisst den ganzen Stack bei neuer Suche", async () => {
+    // 210 Treffer, der letzte im Stack mit einem Mitglied, das nicht passt
+    const many = Array.from({ length: 209 }, (_, index) => ({
+      ...device(100 + index, null),
+      name: `hit-${String(index).padStart(3, "0")}`,
+    }));
+    const last = { ...device(1, refOf(1, true)), name: "hit-999" };
+    const other = { ...device(2, refOf(2)), name: "anders" };
+    serve({ "GET /api/racks/geraete": listOf([...many, last, other]) });
+    render(<DevicesPage />);
+    const box = await screen.findByRole("searchbox");
+    fireEvent.change(box, { target: { value: "hit" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Alle anzeigen/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Ganzen Stack zeigen/ }));
+    expect(screen.getByRole("link", { name: "anders" })).toBeTruthy();
+    fireEvent.change(box, { target: { value: "hit-" } });
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Alle 210 Treffer wählen" }));
+    expect(screen.getByText("210 Geräte ausgewählt")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Alle anzeigen/ }));
+    expect(screen.queryByRole("link", { name: "anders" })).toBeNull();
+  });
+});
+
+describe("Stacks in Blöcken", () => {
+  const row = (id: number, number?: number) => ({ id, number });
+  const stackOf = ({ number }: { number?: number }) =>
+    number ? { ...refOf(number), id: 9 } : null;
+
+  it("schneidet beim Nachladen keinen Stack durch", () => {
+    const rows = [row(1), row(2, 1), row(3, 2), row(4)];
+    const same = (left: { number?: number }, right: { number?: number }) =>
+      Boolean(left.number && right.number);
+    expect(cutWhole(rows, 2, same).map(({ id }) => id)).toEqual([1, 2, 3]);
+    expect(cutWhole(rows, 1, same).map(({ id }) => id)).toEqual([1]);
+    expect(cutWhole(rows, 9, same)).toHaveLength(4);
+    expect(cutWhole([], 9, same)).toEqual([]);
+  });
+
+  it("rückt Mitglieder an die Stelle des ersten", () => {
+    const blocks = keepTogether([row(1), row(2, 3), row(3), row(4, 1)], stackOf);
+    expect(blocks.map((block) => block.rows.map(({ id }) => id))).toEqual([[1], [4, 2], [3]]);
   });
 });

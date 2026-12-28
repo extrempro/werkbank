@@ -41,6 +41,7 @@ import { Hints, roomLabel, roomPlace } from "./parts";
 import { PortVlansForm, PortVlanTable, VlanHighlight } from "./PortVlans";
 import { carries, portSpan, tileText, tileWords, vlanPorts, vlanWords } from "./portVlans";
 import { DeviceVlanSource } from "./VlanSource";
+import { RoleTag } from "./RoleTag";
 import { WayPanel } from "./WayPanel";
 import { heText } from "./layout";
 import { poeSummary, poeText } from "./poe";
@@ -533,7 +534,7 @@ export function DevicePage({ id }: { id: number }) {
             {place ? `${roomLabel(place.room)}, ${roomPlace(place.room)}` : "–"}
           </Fact>
           <Fact label="Rolle" info={<InfoTip term="racks.rolle" />}>
-            {device.role?.name ?? "–"}
+            {device.role ? <RoleTag role={device.role} /> : "–"}
           </Fact>
           <Fact label="Größe" info={<InfoTip term="racks.he" />}>
             {place?.edge

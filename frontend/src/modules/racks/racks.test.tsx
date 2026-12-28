@@ -130,7 +130,7 @@ const device: Device = {
   kind: "server",
   kind_text: "Server",
   model: "Server 2 HE",
-  role: { id: 71, name: "Backup-Server" },
+  role: { id: 71, name: "Backup-Server", color: "gruen" },
   units: 2,
   half_depth: false,
   place: { rack_id: 11, rack: "A1", unit: 2, side: "vorn", edge: "", room },
@@ -144,8 +144,8 @@ const device: Device = {
 const devicesData: DevicesData = {
   ...rights,
   roles: [
-    { id: 71, name: "Backup-Server" },
-    { id: 72, name: "Core-Switch" },
+    { id: 71, name: "Backup-Server", color: "gruen" },
+    { id: 72, name: "Core-Switch", color: "violett" },
   ],
   devices: [device, { ...device, id: 23, name: "alt-01", place: null, hints: [], can_edit: false }],
 };
@@ -1044,10 +1044,11 @@ describe("Rolle der Rack-Geräte", () => {
   const role = (id: number, name: string, more: Partial<RackRole> = {}): RackRole => ({
     id,
     name,
+    color: "blau",
     used: 0,
     area: null,
     can_rename: false,
-    can_delete: false,
+    can_edit: false,
     ...more,
   });
   const withRoles: Catalog = {
@@ -1111,7 +1112,7 @@ describe("Rolle der Rack-Geräte", () => {
   });
 
   it("legt für den eigenen Bereich an und löscht nur eigene, unbenutzte", async () => {
-    const own = { area: { id: 5, name: "Bereich A" }, can_delete: true };
+    const own = { area: { id: 5, name: "Bereich A" }, can_edit: true };
     const calls = serve({
       "GET /api/racks/modelle": {
         ...withRoles,
@@ -1135,8 +1136,18 @@ describe("Rolle der Rack-Geräte", () => {
     // Nur ein Bereich: keine Auswahl
     expect(within(dialog).queryByText(/^Bereich$/)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "Router" } });
+    // Vorgeschlagen ist die am wenigsten genutzte Farbe
+    expect(within(dialog).getByRole("radio", { name: "Petrol" })).toBeChecked();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Rot" }));
+    expect(within(dialog).getByText("Router")).toHaveClass("bereich-rot");
     fireEvent.click(within(dialog).getByRole("button", { name: "Rolle anlegen" }));
-    await waitFor(() => expect(sent(calls, "POST")?.body).toEqual({ name: "Router", area_id: 5 }));
+    await waitFor(() =>
+      expect(sent(calls, "POST")?.body).toEqual({
+        name: "Router",
+        color: "rot",
+        area_id: 5,
+      }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Rolle Firewall löschen" }));
     const ask = await screen.findByRole("alertdialog");
     fireEvent.click(within(ask).getByRole("button", { name: /öschen/ }));
@@ -1163,26 +1174,79 @@ describe("Rolle der Rack-Geräte", () => {
     expect(within(dialog).getAllByText("Wähl einen Bereich.").length).toBeGreaterThan(0);
     fireEvent.click(within(dialog).getByRole("radio", { name: "Bereich B" }));
     fireEvent.click(save);
-    await waitFor(() => expect(sent(calls, "POST")?.body).toEqual({ name: "Router", area_id: 6 }));
+    await waitFor(() =>
+      expect(sent(calls, "POST")?.body).toEqual({
+        name: "Router",
+        color: "petrol",
+        area_id: 6,
+      }),
+    );
   });
 
   it("nennt beim Umbenennen die Folgen", async () => {
     const calls = serve({
       "GET /api/racks/modelle": {
         ...withRoles,
-        roles: [role(72, "Core-Switch", { used: 3, can_rename: true, can_delete: true })],
+        roles: [role(72, "Core-Switch", { used: 3, can_rename: true, can_edit: true })],
       },
       "PUT /api/racks/rollen/72": { id: 72 },
     });
     render(<ModelsPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Rolle Core-Switch umbenennen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Rolle Core-Switch bearbeiten" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/die 3 Geräte .* NetBox kennt nur/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/NetBox kennt nur/)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/^Name/), {
       target: { value: "core-switch" },
     });
+    expect(within(dialog).getByText(/die 3 Geräte .* NetBox kennt nur/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Änderungen speichern" }));
-    await waitFor(() => expect(sent(calls, "PUT")?.body).toEqual({ name: "core-switch" }));
+    await waitFor(() =>
+      expect(sent(calls, "PUT")?.body).toEqual({ name: "core-switch", color: "blau" }),
+    );
+  });
+
+  it("ändert ohne das Recht zum Umbenennen nur die Farbe", async () => {
+    const calls = serve({
+      "GET /api/racks/modelle": {
+        ...withRoles,
+        roles: [role(72, "Core-Switch", { used: 3, can_edit: true })],
+      },
+      "PUT /api/racks/rollen/72": { id: 72 },
+    });
+    render(<ModelsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Rolle Core-Switch bearbeiten" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByLabelText(/^Name/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Pink" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Änderungen speichern" }));
+    await waitFor(() => expect(sent(calls, "PUT")?.body).toEqual({ color: "pink" }));
+  });
+
+  it("zeigt die Rolle als farbige Spalte, sortiert und filtert danach", async () => {
+    const other = {
+      ...device,
+      id: 22,
+      name: "a-switch",
+      role: { id: 72, name: "Core-Switch", color: "violett" },
+    };
+    serve({ "GET /api/racks/geraete": { ...devicesData, devices: [device, other] } });
+    render(<DevicesPage />);
+    const row = (await screen.findByRole("link", { name: "a-switch" })).closest("tr")!;
+    expect(within(row).getByText("Core-Switch")).toHaveClass("role-tag", "bereich-violett");
+    const names = () =>
+      screen
+        .getAllByRole("link", { name: /^(a-switch|server-01)$/ })
+        .map((link) => link.textContent);
+    expect(names()).toEqual(["a-switch", "server-01"]);
+    fireEvent.click(
+      within(screen.getByRole("columnheader", { name: "Rolle" })).getByRole("button"),
+    );
+    expect(names()).toEqual(["server-01", "a-switch"]);
+    fireEvent.change(screen.getByLabelText("Rolle"), { target: { value: "72" } });
+    expect(names()).toEqual(["a-switch"]);
+    expect(screen.getByText("1 von 2 Geräte")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
+    expect(names()).toEqual(["a-switch", "server-01"]);
   });
 
   it("zeigt ohne Rollen und ohne Recht dazu kein Feld", async () => {

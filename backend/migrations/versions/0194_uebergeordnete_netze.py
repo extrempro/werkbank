@@ -4,14 +4,14 @@ Eigene Tabelle: Sie gliedern nur und nehmen keine Adressen auf. Vorhandene Netze
 sind; was worin liegt, ergibt sich aus den Adressen.
 
 Revision ID: 0194
-Revises: 0192
+Revises: 0193
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0194"
-down_revision = "0192"
+down_revision = "0193"
 branch_labels = None
 depends_on = None
 

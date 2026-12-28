@@ -809,6 +809,23 @@ Neu: übergeordnete Netze (`net_parents`, `/api/netz/uebergeordnet`), die intern
 
 **Ohne Fund geprüft:** Rechte je Rolle und Bereich, auch über den Import; CSRF; rund 1.400 gleichzeitige Änderungen an Netzen, übergeordneten Netzen und Blöcken ohne Überschneidung; ungültige und extreme Netze; 3000 Netze mit 500 übergeordneten und 111 Stufen; Formeln und eingeschleuster Code; Suche ohne Recht; Rundreise der CSV; Migration vor und zurück. Die Korrekturen sind mit eigenen Tests belegt, nicht erneut vom Prüfer. **Nicht geprüft:** echte NetBox.
 
+## Nachprüfung vom 28.12.2026 (0.388.0: Farbe der Rollen und Stacks in der Geräteliste)
+
+Neu: Feld `color` je Rolle für Rack-Geräte, nur Werte aus der festen Palette (`core/palette.py`); `PUT` für Rollen steht dem Bereich bei selbst angelegten Rollen offen, aber nur für die Farbe. Kein neuer Endpunkt, keine neuen Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0193_rack_rollen_farbe.py` und Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Anwendung.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P536 | „Alle N Treffer wählen“ nahm über „Ganzen Stack zeigen“ auch Geräte mit, die nicht zur Suche passen und bei langen Listen nicht zu sehen waren; das blieb bei neuer Suche so (V2.2). | mittel | ✅ vor dem Merge behoben: nur Treffer, „Ganzen Stack zeigen“ gilt für die laufende Suche; Test in `stacks.test.tsx` |
+| P537 | Der Umfang im Kopf („1 von 3 hier“) stimmte nicht, wenn Suche und Gruppierung zusammenkamen. | niedrig | ✅ vor dem Merge behoben: nennt beides; Test in `stacks.test.tsx` |
+| P538 | Trug kein Gerät mehr die gewählte Rolle, filterte die Liste weiter, die Auswahl zeigte aber „alle“. | niedrig | ✅ vor dem Merge behoben: dann gilt „alle“ |
+| P539 | Solange es keine Bereiche gibt, darf jeder mit `Racks.Editor` die Farbe aller Rollen ändern (V8.2). | niedrig | Bewusst so, wie schon beim Löschen; in `docs/spec.md` festgehalten |
+| P540 | Speichern ohne Änderung schrieb einen leeren Eintrag ins Audit-Log (V16.2). | Hinweis | ✅ vor dem Merge behoben; `test_color` |
+| P541 | „Angezeigte wählen“ nimmt auch Geräte in zugeklappten Stacks. | Hinweis | Bewusst so: Der Kopf zeigt Zahl und Haken, das Handbuch nennt es |
+| P542 | Ein Wert in der Adresse zeigte in Listen ohne Stacks „Filter aufheben“. | Hinweis | ✅ vor dem Merge behoben |
+| P543 | Die Migration verwies noch auf einen vorläufigen Vorgänger; mit anderen Änderungen zusammen gäbe es zwei Enden. | mittel | ✅ vor dem Merge behoben: folgt auf 0192 |
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich beim Umbenennen, Färben und Löschen; falsche Werte für die Farbe; HTML in Namen; Anfragen von fremder Herkunft; gleichzeitige Änderungen; Migration vor und zurück. **Nur mit eigenen Tests geprüft:** Rolle beim Speichern eines Geräts neu anlegen. Die Korrekturen sind mit eigenen Tests geprüft, nicht noch einmal vom unabhängigen Prüfer.
+
 ## Nachprüfung vom 28.12.2026 (0.387.0: VLANs als eigene Liste)
 
 Neu: VLANs als Einträge (`net_vlans`, `/api/netz/vlans`), Auswahl am Netz, Übernahme aus Firewall und NetBox, Liste in Import und Export. Lesen darf, wer Netze lesen darf; ändern nur, wer den Bereich des VLANs pflegt. Keine neuen Rollen; der NetBox-Token braucht zusätzlich „view“ für VLANs und VLAN-Gruppen. Personenbezogen ist nur, wer zuletzt geändert hat. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0192_vlans.py`, `backend/werkbank/main.py`, dazu die Versionsangaben. Geprüft gegen eine Testinstanz mit nachgebauter NetBox, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.

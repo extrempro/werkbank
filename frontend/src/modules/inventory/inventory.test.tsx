@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   formatDay,
@@ -570,10 +570,14 @@ describe("Stammdaten", () => {
   });
 
   it("pflegt die Rollen für Rack-Geräte", async () => {
-    const filled = { ...master, rack_roles: [{ id: 71, name: "Core-Switch", used: 2 }] };
+    const filled = {
+      ...master,
+      rack_roles: [{ id: 71, name: "Core-Switch", color: "rot", used: 2 }],
+    };
     const calls = stubFetch({
       "GET /api/inventory/master-data": master,
       "POST /api/inventory/rack-roles": filled,
+      "PUT /api/inventory/rack-roles/71": filled,
     });
     render(<MasterDataPage roles={["Bestand.Editor"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "Rollen für Rack-Geräte" }));
@@ -584,6 +588,19 @@ describe("Stammdaten", () => {
     expect(screen.getByText(/2 Rack-Geräte/)).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Löschen" }).disabled).toBe(true);
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ name: "Core-Switch" });
+    // Farbe ändern; der Hinweis zum Namen kommt erst mit einem neuen Namen
+    expect(screen.getByText("Core-Switch")).toHaveClass("bereich-rot");
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getByRole("radio", { name: "Rot" })).toBeChecked();
+    expect(screen.queryByText(/NetBox kennt nur/)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Blau" }));
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
+        name: "Core-Switch",
+        color: "blau",
+      }),
+    );
   });
 
   it("speichert die Nutzungsdauer einer Art", async () => {
