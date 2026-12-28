@@ -42,6 +42,7 @@ import { useDeviceMove } from "./deviceMove";
 import { useFullScreen } from "./fullScreen";
 import { SIZES, storedSize, storeSize, useRackSize, type Size } from "./rackSize";
 import { RackForm } from "./RackForm";
+import { RoomSwitch, type Display } from "./RoomPicker";
 import { RackOrderDialog } from "./RackOrderDialog";
 
 /** Grundriss der Etage nur mit den Technikräumen; ein Raum darin führt zu seinen Racks. */
@@ -103,16 +104,20 @@ const storeLook = (value: Look) => {
   }
 };
 
-type Display = "racks" | "kabel" | "3d";
-
-/** Kopf in einer Zeile, damit die Racks früh beginnen; seltene Aktionen hinter „mehr“ */
+/**
+ * Kopf in einer Zeile, damit die Racks früh beginnen; seltene Aktionen hinter „mehr“. Der Name des
+ * Raums öffnet die Auswahl der anderen Räume.
+ */
 function RoomHead({
   data,
   from,
+  display,
   onOpen,
 }: {
   data: RoomData;
   from?: typeof FROM_LOCATIONS;
+  /** bleibt beim Wechsel des Raums */
+  display: Display;
   onOpen: (value: string) => void;
 }) {
   const { room } = data;
@@ -126,7 +131,7 @@ function RoomHead({
         {from ? "Standorte" : "Racks"}
       </BackLink>
       <div className="rack-title">
-        <h1>{roomLabel(room)}</h1>
+        <RoomSwitch own={room} from={from} display={display} />
         <p className="page-sub" title={place}>
           {place}
         </p>
@@ -368,7 +373,7 @@ export function RoomPage({ id }: { id: number }) {
 
   return (
     <div className="page page-wide rack-room">
-      <RoomHead data={data} from={from} onOpen={open} />
+      <RoomHead data={data} from={from} display={display} onOpen={open} />
       {data.racks.length === 0 ? (
         <p className="panel panel-empty">In diesem Raum steht noch kein Rack.</p>
       ) : (

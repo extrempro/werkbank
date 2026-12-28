@@ -16,7 +16,9 @@ from tests.test_racks import ADMIN, EDITOR, READER, World, _clean
 from tests.xlsx_util import sheet_rows
 from werkbank.core.models import AuditLog
 from werkbank.modules.racks import cables, common
+from werkbank.modules.racks.common import RoomRef
 from werkbank.modules.racks.models import RackCable, RackDevice, RackPort, RackRun
+from werkbank.modules.racks.racks import far_name
 
 pytestmark = pytest.mark.db
 
@@ -517,8 +519,8 @@ def test_wiring_of_a_room(net: Net) -> None:
     ]
     other = net.pid(net.pf[1], "1")
     assert [(line["run"], line["no"], line["room"]) for line in seen["lines"]] == [
-        ("S1", 1, "Verteiler"),
-        ("S1", 2, "Verteiler"),
+        ("S1", 1, "Verteiler, Gebäude A"),
+        ("S1", 2, "Verteiler, Gebäude A"),
     ]
     first = seen["lines"][0]
     assert (first["run_id"], first["a"], first["b"], first["room_id"]) == (run, front, other, far)
@@ -526,6 +528,25 @@ def test_wiring_of_a_room(net: Net) -> None:
     back = net.send("get", f"/raum/{far}/kabel")
     assert back["cables"] == [] and (back["lines"][0]["a"], back["lines"][0]["b"]) == (other, front)
     net.send("get", "/raum/999999/kabel", None, 404)
+
+
+def test_name_of_the_other_room() -> None:
+    own = RoomRef(
+        id=1,
+        name="0.01",
+        description="",
+        kind="serverraum",
+        floor_id=1,
+        floor="EG",
+        section="Haus A",
+        site_id=1,
+        site="Standort A, Beispielstadt",
+    )
+    near = own.model_copy(update={"id": 2, "name": "1.09", "section": "Haus B"})
+    assert far_name(own, near) == "1.09, Haus B"
+    # An einem anderen Standort steht auch dieser dabei, ohne die Stadt
+    far = near.model_copy(update={"site_id": 2, "site": "Lager, Halle 2, Beispielstadt"})
+    assert far_name(own, far) == "1.09, Lager, Halle 2, Haus B"
 
 
 def test_wiring_with_a_run_inside_the_room(net: Net) -> None:

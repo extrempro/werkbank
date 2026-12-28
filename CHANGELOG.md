@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.396.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Raum wechseln:** Der Name des Raums über seinen Racks öffnet eine Auswahl mit Suche, die Darstellung (Racks, Kabel, 3D) bleibt. Ganz oben stehen die Räume, zu denen eine Strecke führt, darunter alle je Standort (`modules/racks/RoomPicker.tsx`, `roomList.ts`).
+- **Seite „Racks“:** beginnt mit den Räumen je Standort, auch ohne Rack, mit Suche und Filter (`RoomsOverview.tsx`); die Liste der Racks ist „Alle Racks“ (`?liste=racks`), die Wahl merkt sich der Browser.
+
+### Geändert
+
+- **„Räume“ bei Kabel und 3D:** dieselbe Auswahl mit Suche statt aller Räume als Kästchen (bisher `RoomChoice.tsx`); „Alle dazu“ nimmt alle verbundenen Räume, höchstens 20.
+- Schilder zu anderen Räumen nennen auch das Haus, an einem anderen Standort auch diesen (`GET /api/racks/raum/{id}/kabel`, Feld `lines[].room`).
+- `DropButton`: bleibt im Inhalt, auch neben dem Menü am Tablet; `sheet` öffnet am Handy ein Blatt, `heading` macht den Knopf zur Überschrift.
+
 ## [0.395.2] – 2026-12-28
 
 ### Behoben

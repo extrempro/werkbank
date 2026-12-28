@@ -40,6 +40,55 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.396.0",
+    date: "2026-12-28",
+    summary:
+      "Bei vielen Serverräumen und Etagenverteilern findest du den richtigen Raum schneller.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Racks: Klick auf den Namen des Raums, und du wechselst direkt in einen anderen. Ganz oben stehen die Räume, zu denen eine Strecke führt, darunter alle nach Standort. Die Suche findet Raum, Haus, Etage und Standort.",
+          "Bei „Kabel“ und „3D“ öffnet „Räume“ dieselbe Auswahl. „Alle dazu“ stellt alle verbundenen Räume auf einmal daneben.",
+          "Die Seite „Racks“ beginnt jetzt mit den Räumen nach Standort, auch mit denen ohne Rack. Die bisherige Liste findest du unter „Alle Racks“, deine Wahl bleibt gemerkt.",
+          "In der Zeichnung der Kabel steht am Ziel jetzt auch das Haus.",
+        ],
+        images: [
+          {
+            file: "0.396.0-raum-wechseln.webp",
+            alt: "Raum mit Racks, unter dem Namen des Raums eine offene Auswahl mit Suche, fünf verbundenen Räumen und darunter allen Räumen nach Standort",
+            label: "Neu",
+            caption: "Raum wechseln über den Namen",
+          },
+          {
+            file: "0.396.0-raeume-dazu-vorher.webp",
+            alt: "Ansicht „Kabel“ mit einer langen Liste aller Räume als Kästchen, ohne Suche",
+            label: "Vorher",
+            caption: "Räume daneben stellen",
+          },
+          {
+            file: "0.396.0-raeume-dazu-nachher.webp",
+            alt: "Ansicht „Kabel“ mit Suche, den verbundenen Räumen oben und dem Knopf „Alle dazu“",
+            label: "Nachher",
+            caption: "Räume daneben stellen",
+          },
+          {
+            file: "0.396.0-racks-raeume-vorher.webp",
+            alt: "Seite „Racks“ mit einer Tabelle aller Racks, nach Raum gruppiert",
+            label: "Vorher",
+            caption: "Seite „Racks“",
+          },
+          {
+            file: "0.396.0-racks-raeume-nachher.webp",
+            alt: "Seite „Racks“ mit Karten der Räume je Standort, Suche und Filter, daneben „Alle Racks“",
+            label: "Nachher",
+            caption: "Seite „Racks“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.395.2",
     date: "2026-12-28",
     summary: "Rechte und Profile lassen sich sicher gleichzeitig ändern.",

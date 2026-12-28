@@ -4278,7 +4278,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Racks“ stehen alle Racks nach Raum geordnet, mit Belegung und zuständiger Abteilung. Ein Klick öffnet den Raum mit seinen Racks von vorn oder von hinten.",
+                text: "Unter „Racks“ stehen alle Serverräume und Etagenverteiler nach Standort. Ein Klick öffnet den Raum mit seinen Racks von vorn oder von hinten. „Alle Racks“ zeigt die Racks als Liste, mit Belegung und zuständiger Abteilung.",
               },
               {
                 kind: "terms",
@@ -4324,8 +4324,16 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Zum Umsetzen ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Mit dem Finger ziehst du am Griff links. „Rückgängig“ in der Meldung setzt es zurück.",
                   "„Racks ordnen“ unter „…“ legt fest, wie die Racks von links nach rechts stehen: ziehen oder die Pfeile nehmen, dann speichern. Das gilt für alle. Du siehst es ab zwei Racks und nur, wenn du alle im Raum pflegst.",
-                  "Über die Kästchen änderst du Bereich oder Abteilung mehrerer Racks. „Excel-Export“ gibt es für alle oder die Auswahl.",
+                  "In „Alle Racks“ änderst du über die Kästchen Bereich oder Abteilung mehrerer Racks. „Excel-Export“ gibt es für alle oder die Auswahl.",
                   "Löschen lässt sich ein Rack erst, wenn es leer ist. Niedriger wird es nur, wenn oben nichts mehr sitzt.",
+                ],
+              },
+              { kind: "heading", text: "Raum finden und wechseln" },
+              {
+                kind: "list",
+                items: [
+                  "Such auf der Seite „Racks“ nach Raum, Haus, Etage oder Standort, z. B. „haus b 1.09“. „Ohne Rack“ zeigt Räume, in denen noch keins steht.",
+                  "Bist du schon in einem Raum, klick auf seinen Namen. Ganz oben stehen die Räume, zu denen eine Strecke führt, darunter alle nach Standort. „Racks“, „Kabel“ oder „3D“ bleibt beim Wechsel eingestellt.",
                 ],
               },
               { kind: "heading", text: "Ansicht im Raum" },
@@ -4668,8 +4676,8 @@ export const AREAS: readonly Area[] = [
                   "„Auswahl aufheben“ oder Esc zeigt wieder alles. Liegen mehrere Kabel übereinander, fragt die Werkbank, welches du meinst.",
                   "Ein Klick auf ein Gerät listet alle belegten Anschlüsse mit ihrem Ziel.",
                   "Verschieben: mit gedrückter Maustaste, am Handy mit zwei Fingern. Zoomen: Mausrad nach einem Klick in die Zeichnung, zwei Finger, Plus und Minus. Auf der Tastatur gehen Pfeile, Plus, Minus und 0 für alles. „Alles zeigen“ holt den ganzen Raum zurück.",
-                  "Gestrichelte Kabel stecken auf der anderen Seite des Racks, „Hinten“ dreht um. Hinter einer gestrichelten Linie steht das Rack in einem anderen Raum.",
-                  "Mit den Knöpfen je Kabelart blendest du eine Art aus, bei wenig Platz stehen sie unter „Arten“. „Räume“ stellt weitere Räume daneben.",
+                  "Gestrichelte Kabel stecken auf der anderen Seite des Racks, „Hinten“ dreht um. Hinter einer gestrichelten Linie steht das Rack in einem anderen Raum. Ein Schild nennt Raum und Haus am anderen Ende, ein Klick darauf öffnet ihn.",
+                  "Mit den Knöpfen je Kabelart blendest du eine Art aus, bei wenig Platz stehen sie unter „Arten“. „Räume“ stellt weitere Räume daneben, verbundene stehen oben. „Alle dazu“ nimmt sie alle, höchstens 20 Räume passen.",
                   "„3D“ zeigt dieselben Racks als Raum, höchstens 20 auf einmal: Ziehen dreht, die rechte Maustaste oder zwei Finger verschieben, „Zum Gerät“ geht nah heran.",
                 ],
               },

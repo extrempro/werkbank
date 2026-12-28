@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { leaveMessage } from "../../components/nextMessage";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Segmented } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_LOCATIONS_PATH, RACK_DEVICES_PATH } from "../../navigation";
@@ -13,6 +14,7 @@ import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { Responsible, responsibleGroup, responsibleWords } from "../network/Responsible";
 import { roomPlace } from "./parts";
 import { RackForm } from "./RackForm";
+import { RoomsOverview } from "./RoomsOverview";
 import { byPlace } from "./rackOrder";
 import { heText } from "./layout";
 
@@ -62,7 +64,41 @@ const GROUPS: GroupDef<Rack, Group>[] = [
   { key: "keine", label: "nicht gruppieren" },
 ];
 
-/** IT-Bestand › Racks: alle Racks mit Raum, Belegung und Zuständigen. */
+type PageView = "raeume" | "racks";
+const VIEW_KEY = "werkbank-racks-seite";
+const viewOf = (value: string | null): PageView | null =>
+  value === "racks" || value === "raeume" ? value : null;
+
+/**
+ * Räume oder alle Racks: in der Adresse (`?liste=racks`) und je Person im Browser gemerkt. Suche
+ * und Filter in der Adresse gehören zur Liste der Racks, z. B. „ohne Bereich“ aus den Bereichen.
+ */
+function usePageView() {
+  const address = viewOf(useSearchParam("liste"));
+  const [forRacks] = useState(() => {
+    const query = new URLSearchParams(window.location.search);
+    return query.has("ansicht") || query.has("q");
+  });
+  const [stored, setStored] = useState<PageView | null>(() => {
+    try {
+      return viewOf(window.localStorage.getItem(VIEW_KEY));
+    } catch {
+      return null;
+    }
+  });
+  const change = (value: PageView) => {
+    setStored(value);
+    try {
+      window.localStorage.setItem(VIEW_KEY, value);
+    } catch {
+      // ohne Speicher eben nicht gemerkt
+    }
+    replaceParams({ liste: value });
+  };
+  return [address ?? (forRacks ? "racks" : (stored ?? "raeume")), change] as const;
+}
+
+/** IT-Bestand › Racks: die Technikräume, auf Wunsch alle Racks mit Belegung und Zuständigen. */
 export function RacksPage() {
   const [data, setData] = useState<RacksData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -73,6 +109,7 @@ export function RacksPage() {
     notice: null,
   });
   const selected = useSearchParam("auswahl");
+  const [view, setView] = usePageView();
 
   useEffect(() => {
     let active = true;
@@ -102,8 +139,6 @@ export function RacksPage() {
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
       }),
     );
-  const used = new Set(data?.racks.map((rack) => rack.room.id));
-  const empty = data?.rooms.filter((room) => !used.has(room.id)) ?? [];
   const canCreate = (data?.can_create ?? false) && (data?.rooms.length ?? 0) > 0;
   const own = data !== null && data.own_areas.length > 0 && !data.can_manage;
 
@@ -154,7 +189,22 @@ export function RacksPage() {
           Es ist noch kein Rack eingetragen.{canCreate && " Leg das erste an."}
         </p>
       )}
-      {data && data.racks.length > 0 && (
+      {data && data.rooms.length > 0 && data.racks.length > 0 && (
+        <Segmented<PageView>
+          compact
+          label="Ansicht"
+          value={view}
+          options={[
+            { value: "raeume", label: "Räume" },
+            { value: "racks", label: "Alle Racks" },
+          ]}
+          onChange={setView}
+        />
+      )}
+      {data && data.rooms.length > 0 && (view === "raeume" || data.racks.length === 0) && (
+        <RoomsOverview data={data} />
+      )}
+      {data && view === "racks" && data.racks.length > 0 && (
         <GroupedList<Rack, Sort, Group>
           rows={data.racks}
           noun={["Rack", "Racks"]}
@@ -248,21 +298,6 @@ export function RacksPage() {
             />
           )}
         />
-      )}
-      {data && empty.length > 0 && (
-        <section className="panel rack-empty-rooms" aria-labelledby="racks-ohne">
-          <h2 id="racks-ohne">Räume ohne Rack</h2>
-          <ul className="rack-room-list">
-            {empty.map((room) => (
-              <li key={room.id}>
-                <Link to={roomPath(room.id)}>{room.name}</Link>
-                <span className="small">
-                  {ROOM_KINDS[room.kind]}, {roomPlace(room)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
       )}
       {data && canCreate && selected === "neu" && (
         <RackForm
