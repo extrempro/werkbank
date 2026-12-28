@@ -95,6 +95,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/bestand/racks": RACKS,
     "/bestand/racks/geraete": RACKS,
     "/bestand/racks/strecken": RACKS,
+    "/bestand/racks/access-points": RACKS,
     "/bestand/racks/modelle": RACKS,
     "/bestand/import-export": NETZ + RACKS,
     "/bestand/stellen": INVENTORY,

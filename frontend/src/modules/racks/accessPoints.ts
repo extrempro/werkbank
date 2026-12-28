@@ -1,4 +1,4 @@
-import { deleteJson, getJson, postJson, putJson } from "../../api";
+import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { Floor } from "../inventory/api";
 import { INVENTORY_LOCATIONS_PATH } from "../../navigation";
 import type { NetHistory, Ref } from "../network/subnetsApi";
@@ -72,6 +72,26 @@ export interface AccessPointDetail extends AccessPoint {
   updated_by_oid: string | null;
 }
 
+/** Zeile der Liste über alle Standorte */
+export interface ListedPoint {
+  /** Platz; ein Gerät ohne Platz trägt seine Nummer mit Minus */
+  id: number;
+  name: string;
+  /** null: noch nicht eingezeichnet */
+  floor_id: number | null;
+  floor: string;
+  site: string;
+  /** leer: Der Standort hat nur einen Abschnitt */
+  section: string;
+  room: Ref | null;
+  area: Ref | null;
+  needs_poe: boolean;
+  device: PlanDevice | null;
+  port: { id: number; title: string } | null;
+  /** Anschluss am Switch; null: Der Weg endet vorher */
+  uplink: { id: number; title: string } | null;
+}
+
 export interface Socket {
   id: number;
   name: string;
@@ -119,6 +139,9 @@ export type PlaceCreate = PlaceInput & {
 type Saved = Promise<{ id: number }>;
 
 export const fetchAccessPoints = () => getJson<AccessPoints>(BASE);
+export const fetchAccessPointList = () => getJson<ListedPoint[]>(`${BASE}/liste`);
+export const exportAccessPoints = (ids: number[] | null) =>
+  downloadFile(`${BASE}/export`, { ids }, "access-points.xlsx");
 export const fetchAccessPoint = (id: number) => getJson<AccessPointDetail>(`${BASE}/${id}`);
 export const fetchSockets = (floorId: number) =>
   getJson<SocketPanel[]>(`${BASE}/anschluesse?floor_id=${floorId}`);
@@ -136,8 +159,11 @@ export const deleteAccessPoint = (id: number): Promise<{ deleted: boolean }> =>
 export const accessPointPath = (point: { id: number; floor_id: number }) =>
   `${INVENTORY_LOCATIONS_PATH}/etage/${point.floor_id}?ap=${point.id}`;
 
+/** Hängt an der Adresse der Etage, wenn man aus der Liste kommt: Dann führt ein Link zurück */
+export const FROM_LIST = "von=access-points";
+
 export type PinState = DeviceState | "leer";
-export const stateOf = (point: AccessPoint): PinState =>
+export const stateOf = (point: Pick<AccessPoint, "device">): PinState =>
   point.device ? point.device.state : "leer";
 
 export const STATE_TEXT: Record<PinState, string> = {

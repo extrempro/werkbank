@@ -3783,6 +3783,20 @@ export const AREAS: readonly Area[] = [
                 ],
               },
               {
+                kind: "text",
+                text: "Alle Access Points über alle Standorte stehen unter „Racks & Kabel“ in der Liste „Access Points“: mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss. Du brauchst dafür das Recht „Racks & Kabel“.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Die Liste ist nach Firewall gruppiert. Darfst du FortiGate nicht lesen, fehlt die Firewall, und die Liste ist nach Standort gruppiert. Unter „Gruppieren“ stellst du das um.",
+                  "Mit „Offline oder fehlt“, „Ohne Anschluss“, „Nicht eingezeichnet“ und „Platz ohne Gerät“ findest du, was noch zu tun ist.",
+                  "Ein Klick auf eine Zeile öffnet den Grundriss mit dem Access Point. Geändert wird nur dort, „Access Points“ ganz oben führt zurück zur Liste.",
+                  "Der Switch-Anschluss kommt aus den eingetragenen Kabeln und Strecken. Steht dort „kein Switch“, fehlt noch ein Kabel.",
+                  "„Excel-Export“ lädt alle Treffer. Auch die Übersicht unter IT-Monitoring FortiGate zeigt die Zahl je Firewall und führt in die Liste.",
+                ],
+              },
+              {
                 kind: "hint",
                 text: "„Noch nicht eingezeichnet“ mit den Geräten aus der FortiGate sieht nur die IT, ebenso die Notiz am Platz. Fehlt die Liste, darf der API-Benutzer der FortiGate vielleicht noch kein WLAN lesen.",
               },

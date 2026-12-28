@@ -95,6 +95,7 @@ describe("areasFor", () => {
       "/bestand/racks",
       "/bestand/racks/geraete",
       "/bestand/racks/strecken",
+      "/bestand/racks/access-points",
       "/bestand/racks/modelle",
       "/bestand/import-export",
     ]);

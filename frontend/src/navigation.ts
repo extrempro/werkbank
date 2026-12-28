@@ -107,6 +107,7 @@ export const RACKS_PATH = "/bestand/racks";
 export const RACK_ROOMS_PATH = "/bestand/racks/raum";
 export const RACK_DEVICES_PATH = "/bestand/racks/geraete";
 export const RACK_RUNS_PATH = "/bestand/racks/strecken";
+export const RACK_ACCESS_POINTS_PATH = "/bestand/racks/access-points";
 export const RACK_MODELS_PATH = "/bestand/racks/modelle";
 export const EXCHANGE_PATH = "/bestand/import-export";
 export const MONITORING_ZABBIX_PATH = "/monitoring/zabbix";
@@ -371,6 +372,7 @@ function inventoryArea(roles: readonly string[], personItems: NavItem[]): NavAre
         { path: RACKS_PATH, label: "Racks", icon: "rack" },
         { path: RACK_DEVICES_PATH, label: "Rack-Geräte", icon: "geraet" },
         { path: RACK_RUNS_PATH, label: "Strecken", icon: "link" },
+        { path: RACK_ACCESS_POINTS_PATH, label: "Access Points", icon: "wlan" },
       ],
     });
   }

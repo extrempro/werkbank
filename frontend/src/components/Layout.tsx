@@ -75,6 +75,7 @@ import {
   RACK_DEVICES_PATH,
   RACK_MODELS_PATH,
   EXCHANGE_PATH,
+  RACK_ACCESS_POINTS_PATH,
   RACK_RUNS_PATH,
   RACKS_PATH,
   NETZ_DNS_PATH,
@@ -178,6 +179,7 @@ import { ExchangePage } from "../modules/exchange/ExchangePage";
 import { ModelsPage } from "../modules/racks/ModelsPage";
 import { RacksPage } from "../modules/racks/RacksPage";
 import { RunPage } from "../modules/racks/RunPage";
+import { AccessPointsPage } from "../modules/racks/AccessPointsPage";
 import { RunsPage } from "../modules/racks/RunsPage";
 import { RoomPage } from "../modules/racks/RoomPage";
 import { CheckPage as NetzCheckPage } from "../modules/network/CheckPage";
@@ -856,6 +858,8 @@ export function Layout({ me }: LayoutProps) {
     page = <DevicesPage />;
   } else if (rackDeviceId !== null && items.some((item) => item.path === RACK_DEVICES_PATH)) {
     page = <DevicePage key={rackDeviceId} id={rackDeviceId} />;
+  } else if (path === RACK_ACCESS_POINTS_PATH && current) {
+    page = <AccessPointsPage />;
   } else if (path === RACK_RUNS_PATH && current) {
     page = <RunsPage />;
   } else if (rackRunId !== null && items.some((item) => item.path === RACK_RUNS_PATH)) {
