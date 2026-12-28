@@ -339,6 +339,9 @@ def test_take_over_and_leave(net: World) -> None:
         "everything": False,
     }
     assert first["since"] and first["kept"] is None and first["can_edit"]
+    # Um diese VLANs geht es: beide stehen anders als eingetragen; VLAN 1 zählt nicht mit
+    assert first["changed"] == sorted([work, phones])
+    assert found["deviations"][1]["changed"] == [work]
     # Auf der Seite des Switches stehen dieselben, an einem anderen keine
     alone = net.send("get", f"{CHECK}/geraete/{device}")
     assert alone["deviations"] == found["deviations"] and alone["can_create"]

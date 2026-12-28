@@ -53,6 +53,7 @@ from werkbank.modules.racks.port_vlans import (
     write_vlans,
 )
 from werkbank.modules.racks.vlan_compare import (
+    DEFAULT_VLAN,
     KEPT,
     SAID_MAX,
     PortState,
@@ -140,6 +141,8 @@ class DeviationOut(BaseModel):
     # Warum sich das Gelesene gerade nicht übernehmen lässt; leer: geht
     problem: str
     missing: list[int]
+    # Kennungen der VLANs, die nur auf einer Seite stehen oder anders
+    changed: list[int]
     kept: KeptOut | None
     can_edit: bool
 
@@ -240,6 +243,21 @@ class Labels:
         )
 
 
+def _changed(port: PortState, site_id: int | None, vlans: Vlans) -> list[int]:
+    """Welche eingetragenen VLANs betrifft die Abweichung? Steht auf einer Seite „alle“, sagt der
+    Vergleich der einzelnen nichts."""
+    entered, found = port.entered, port.found
+    numbers = set[int]()
+    if entered.untagged != found.untagged:
+        numbers |= {number for number in (entered.untagged, found.untagged) if number is not None}
+    if not entered.everything and not found.everything:
+        numbers |= entered.tagged ^ found.tagged
+    # Das VLAN ab Werk muss niemand eintragen
+    if entered.untagged != DEFAULT_VLAN and DEFAULT_VLAN not in entered.tagged:
+        numbers.discard(DEFAULT_VLAN)
+    return sorted(vlans.look_up(frozenset(numbers), site_id).ids)
+
+
 def _deviations(
     db: Session, states: Iterable[SwitchState], vlans: Vlans, access: NetAccess
 ) -> list[DeviationOut]:
@@ -264,6 +282,7 @@ def _deviations(
                 since=known.since if known is not None and known.value == port.value else None,
                 problem=take.problem,
                 missing=take.missing,
+                changed=_changed(port, state.site_id, vlans),
                 kept=KeptOut(
                     reason=kept.reason, by=kept.by, by_oid=oid_of(oids, kept.by_id), at=kept.at
                 )

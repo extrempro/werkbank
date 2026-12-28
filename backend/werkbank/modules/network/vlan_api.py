@@ -101,9 +101,10 @@ class VlanOut(BaseModel):
     can_edit: bool
     # Das VLAN steht an Netzen in Bereichen, die die Person nicht pflegt
     foreign_nets: bool
-    # Anschlüsse, an denen es einzeln eingetragen ist, und ob darunter welche an Geräten sind, die
-    # die Person nicht pflegt
+    # Anschlüsse, an denen es einzeln eingetragen ist, an wie vielen Switches, und ob darunter
+    # welche an Geräten sind, die die Person nicht pflegt
     ports: int
+    switches: int
     foreign_ports: bool
     created_at: datetime
     updated_at: datetime
@@ -186,6 +187,7 @@ def _outs(
             can_edit=access.may_edit(row.area_id),
             foreign_nets=any(not access.may_edit(net.area_id) for net in nets[row.id]),
             ports=len(ports[row.id]),
+            switches=len({port.device_id for port in ports[row.id]}),
             foreign_ports=any(port.device_id in foreign for port in ports[row.id]),
             created_at=row.created_at,
             updated_at=row.updated_at,

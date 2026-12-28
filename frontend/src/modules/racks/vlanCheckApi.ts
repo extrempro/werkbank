@@ -32,6 +32,8 @@ export interface Deviation {
   problem: string;
   /** VLANs, die erst angelegt werden müssen */
   missing: number[];
+  /** Kennungen der eingetragenen VLANs, um die es geht */
+  changed: number[];
   kept: { reason: string; by: string; by_oid: string | null; at: string } | null;
   can_edit: boolean;
 }

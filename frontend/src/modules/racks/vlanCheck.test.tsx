@@ -25,6 +25,7 @@ const deviation = (id: number, more: Partial<Deviation> = {}): Deviation => ({
   since: "2026-12-28T08:00:00Z",
   problem: "",
   missing: [],
+  changed: [],
   kept: null,
   can_edit: true,
   ...more,

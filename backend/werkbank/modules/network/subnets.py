@@ -337,6 +337,7 @@ class VlanRef(BaseModel):
     id: int
     number: int
     name: str
+    color: str
 
 
 class VlanChoice(VlanRef):
@@ -473,7 +474,9 @@ class Labels:
 
     def vlan(self, row: NetSubnet) -> VlanRef | None:
         found = self.vlans.get(row.vlan_id or 0)
-        return VlanRef(id=found.id, number=found.number, name=found.name) if found else None
+        if found is None:
+            return None
+        return VlanRef(id=found.id, number=found.number, name=found.name, color=found.color)
 
     def responsible(self, row: NetSubnet) -> ResponsibleOut | None:
         return responsible_out(row, self.departments, self.positions, self.inventory)
@@ -721,7 +724,9 @@ def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
         sites=_refs(labels.sites),
         departments=_refs(labels.departments),
         vlans=[
-            VlanChoice(id=row.id, number=row.number, name=row.name, site_id=row.site_id)
+            VlanChoice(
+                id=row.id, number=row.number, name=row.name, color=row.color, site_id=row.site_id
+            )
             for row in labels.vlans.values()
         ],
         without_area=access.may_place(None),

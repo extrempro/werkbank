@@ -21,6 +21,7 @@ const clients: Vlan = {
   can_edit: true,
   foreign_nets: false,
   ports: 0,
+  switches: 0,
   foreign_ports: false,
   created_at: "2026-12-01T08:00:00Z",
   updated_at: "2026-12-01T08:00:00Z",
@@ -119,7 +120,7 @@ describe("VLANs", () => {
     render(<VlansPage canCheck={false} />);
     await screen.findByRole("link", { name: "20 Clients" });
     const rows = screen.getAllByRole("row").slice(1);
-    expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual([
+    expect(rows.map((row) => within(row).getAllByRole("link")[0]?.textContent)).toEqual([
       "VLAN 10",
       "20 Clients",
       "20 Clients B",
@@ -129,6 +130,52 @@ describe("VLANs", () => {
     expect(within(rows[0] as HTMLElement).queryByRole("checkbox")).toBeNull();
     fireEvent.click(rows[1] as HTMLElement);
     expect(window.location.pathname).toBe("/bestand/netz/vlans/41");
+  });
+
+  it("zeigt oben Abweichungen und nicht eingetragene VLANs, markiert die Zeile", async () => {
+    const side = (untagged: string) => ({ untagged, tagged: [], more: 0, everything: false });
+    const row = {
+      id: 5,
+      device_id: 7,
+      device: "switch-01",
+      port: "12",
+      entered: side("20 Clients"),
+      found: side("VLAN 10"),
+      missing: [],
+      changed: [41, 43],
+      kept: null,
+      can_edit: true,
+    };
+    const kept = { reason: "Umbau", by: "Ina Beispiel", by_oid: null, at: "2026-12-01T08:00:00Z" };
+    const source = { read_at: "2026-12-28T08:00:00Z" };
+    serve({
+      "GET /api/netz/vlans": { ...list, vlans: [{ ...clients, ports: 9, switches: 2 }, phones] },
+      "GET /api/racks/vlan-abgleich": {
+        deviations: [row, { ...row, id: 6, kept }, { ...row, id: 8, changed: [], missing: [60] }],
+        switches: [
+          { id: 7, name: "switch-01", site: siteA, source, missing: [] },
+          { id: 9, name: "switch-02", site: siteA, source, missing: [60] },
+        ],
+        can_create: true,
+      },
+    });
+    render(<VlansPage canCheck />);
+    const todo = await screen.findByRole("region", { name: "3 Punkte zu klären" });
+    // Dieselbe Nummer auf zwei Switches eines Standorts ist ein Punkt
+    expect(within(todo).getByText(/läuft auf switch-01, switch-02/)).toBeTruthy();
+    expect(screen.getByText("an 2 Switches")).toBeTruthy();
+    expect(document.querySelector(".page-sub")?.textContent).toContain("Zuletzt gelesen");
+    expect(screen.getAllByText("1 zu klären")).toHaveLength(2);
+    fireEvent.click(within(todo).getByRole("button", { name: "Anlegen, VLAN 60" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    fireEvent.click(
+      within(todo).getAllByRole("button", {
+        name: "Klären, switch-01, Anschluss 12",
+      })[0] as HTMLElement,
+    );
+    expect(window.location.pathname + window.location.search).toBe(
+      "/bestand/netz/vlans/abgleich?auswahl=5",
+    );
   });
 
   it("zeigt je Standort auch, was überall gilt, und sucht im Netz", async () => {
