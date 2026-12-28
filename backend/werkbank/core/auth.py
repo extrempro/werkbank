@@ -38,6 +38,7 @@ from werkbank.core.sessions import (
     hash_token,
     new_token,
     now_utc,
+    sessions_ended,
 )
 from werkbank.core.user_agent import describe_device
 
@@ -192,6 +193,8 @@ def _start_session(
         },
     )
     db.commit()
+    if previous:
+        sessions_ended()
     response = RedirectResponse(return_to, status_code=status.HTTP_303_SEE_OTHER)
     _set_cookie(response, SESSION_COOKIE, token, settings.session_max_hours * 3600)
     response.delete_cookie(AUTH_FLOW_COOKIE, path="/", secure=True, httponly=True)

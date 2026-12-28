@@ -40,6 +40,20 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.384.1",
+    date: "2026-12-28",
+    summary: "Offene Seiten der Dokumentation reagieren sofort auf das Abmelden.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Meldest du dich ab, auch von einem anderen Gerät aus, erscheint auf einer offenen Seite sofort die Anmeldeseite. Deine letzten Eingaben sind gespeichert.",
+          "Hat jemand auf der Seite eine sehr langsame oder hängende Verbindung, speichert die Werkbank die Änderungen der anderen trotzdem ohne Verzögerung.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.384.0",
     date: "2026-12-28",
     summary:

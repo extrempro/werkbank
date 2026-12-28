@@ -11,7 +11,7 @@ from sqlalchemy import delete, select
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import CurrentUserDep, DbDep, SettingsDep
 from werkbank.core.models import UserSession
-from werkbank.core.sessions import is_active, now_utc
+from werkbank.core.sessions import is_active, now_utc, sessions_ended
 from werkbank.core.user_agent import UNKNOWN
 
 router = APIRouter(prefix="/api/account/sessions", tags=["konto"])
@@ -80,6 +80,7 @@ def end_session(
     )
     db.delete(row)
     db.commit()
+    sessions_ended()
     return EndedOut(ended=1)
 
 
@@ -101,4 +102,5 @@ def end_other_sessions(request: Request, user: CurrentUserDep, db: DbDep) -> End
         details={"anzahl": ended},
     )
     db.commit()
+    sessions_ended()
     return EndedOut(ended=ended)
