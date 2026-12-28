@@ -74,7 +74,7 @@ describe("Was ist neu", () => {
     expect(slidesFor(austritte, ["Bestand.Editor", "Werkbank.Admin"])).toHaveLength(3);
     // Racks, dazu ein Hinweis für alle, die Standorte pflegen
     const racks = highlightsFor("0.331.0")!;
-    expect(slidesFor(racks, ["Bestand.Editor"])).toHaveLength(1);
+    expect(slidesFor(racks, ["Standorte.Admin"])).toHaveLength(1);
     expect(slidesFor(racks, ["Racks.Reader"])).toHaveLength(2);
     const kabel = highlightsFor("0.332.0")!;
     expect(slidesFor(kabel, ["Netz.Reader"])).toHaveLength(0);
