@@ -12,7 +12,15 @@ import { replaceParams } from "../monitoring/fortigate/params";
 import { VlanTag, VlanTags } from "../network/VlanTag";
 import { vlanText } from "../network/vlansApi";
 import type { DeviceDetail, Port, PortVlan } from "./api";
-import { carries, portSpan, taggedOf, untaggedOf, vlanPorts, vlanUses } from "./portVlans";
+import {
+  carries,
+  hasVlans,
+  portSpan,
+  taggedOf,
+  untaggedOf,
+  vlanPorts,
+  vlanUses,
+} from "./portVlans";
 import type { Deviation } from "./vlanCheckApi";
 import { sideText } from "./vlanSide";
 
@@ -105,7 +113,8 @@ export function VlanOverview({
   const { vlans } = detail;
   const canEdit = detail.device.can_edit;
   const ports = vlanPorts(detail.ports);
-  if (vlans.length === 0) {
+  // Nicht an `vlans` festmachen: „alle“ nennt kein einzelnes VLAN
+  if (!ports.some(hasVlans)) {
     return null;
   }
   const needle = lower(search.trim());

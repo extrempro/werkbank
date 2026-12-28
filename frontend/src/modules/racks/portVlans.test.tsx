@@ -147,7 +147,7 @@ afterEach(() => {
 describe("VLANs an Anschlüssen", () => {
   it("fasst gleiche Anschlüsse zusammen und benennt sie kurz", () => {
     const ports = detail.ports[0]?.ports ?? [];
-    expect(vlanUses(ports).map((use) => portSpan(use.ports))).toEqual(["1-2", "4"]);
+    expect(vlanUses(ports).map((use) => portSpan(use.ports))).toEqual(["1-2", "3", "4"]);
     expect(portSpan([port(1), port(2), port(1, { name: "SFP 1" })])).toBe("1-2, SFP 1");
     expect(vlanWords(ports[0] as Port, vlans)).toBe("20 Clients untagged, tagged 30 Telefone");
     expect(vlanWords(ports[3] as Port, vlans)).toBe("alle VLANs tagged");
@@ -244,9 +244,35 @@ describe("VLANs an Anschlüssen", () => {
     ]);
     expect(window.location.search).toContain("ansicht=vlan");
     fireEvent.click(screen.getByRole("button", { name: "Gleiche zusammen" }));
-    expect(rows()).toHaveLength(3);
+    // Auch der Anschluss ohne VLAN: Zahl und Zeilen passen zusammen
+    expect(rows()).toHaveLength(4);
     fireEvent.click(screen.getByRole("button", { name: "Ändern, Anschluss 1-2" }));
     expect(await screen.findByRole("dialog", { name: "VLANs an 2 Anschlüssen" })).toBeTruthy();
+  });
+
+  it("zeigt die Liste auch, wenn nur „alle“ eingetragen ist", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/7");
+    serve({
+      ...detail,
+      vlans: [],
+      ports: [group(1, "kupfer", "", [port(1, { vlan_all: true }), port(2)])],
+    });
+    render(<DevicePage id={7} />);
+    await screen.findByText("VLANs an diesem Switch");
+    expect(screen.getByRole("button", { name: "Ändern, Anschluss 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Kupfer 1 alle, alle VLANs/ })).toBeTruthy();
+  });
+
+  it("wählt bei „Mehrere wählen“ auch über die Zeile der Liste", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/7");
+    serve(detail);
+    render(<DevicePage id={7} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mehrere wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Anschluss 3" }));
+    expect(window.location.search).not.toContain("anschluss");
+    expect(screen.getByRole("region", { name: "Auswahl" }).textContent).toContain(
+      "1 Anschluss ausgewählt",
+    );
   });
 
   it("zeigt ohne VLANs nichts dazu und ohne Recht auch keinen Knopf", async () => {
@@ -405,6 +431,21 @@ describe("VLANs lesen aus", () => {
     });
     expect(within(dialog).getByRole("radio", { name: /Das Gelesene/ })).toBeTruthy();
     expect(within(dialog).getByText("1 von 1")).toBeTruthy();
+  });
+
+  it("vergisst die Abweichungen, wenn das Gerät kein Switch mehr ist", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/7");
+    const shown = { ...detail };
+    serve(shown, vlans, fresh);
+    render(<DevicePage id={7} />);
+    const title = /ist der Switch anders eingestellt/;
+    await screen.findByRole("region", { name: title });
+    Object.assign(shown, { device: { ...device, kind: "server" }, has_vlans: false });
+    fireEvent.click(screen.getByRole("button", { name: "Ändern, Anschluss 3" }));
+    const dialog = await screen.findByRole("dialog", { name: "VLANs an Anschluss 3" });
+    await within(dialog).findByRole("combobox", { name: "Untagged" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: title })).toBeNull());
   });
 
   it("sagt am Anschluss, ob der Switch dazu passt", () => {

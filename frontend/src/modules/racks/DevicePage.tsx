@@ -4,6 +4,7 @@ import { BackLink } from "../../components/BackLink";
 import { SelectionBar, useSelection } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
@@ -42,7 +43,7 @@ import { SIDE_NAMES } from "./ModelPhotos";
 import { Hints, roomLabel, roomPlace } from "./parts";
 import { DeviationPanel, PortNet, TileNet, VlanLegend } from "./PortNet";
 import { PortVlansForm } from "./PortVlans";
-import { carries, portSpan, tileParts, vlanPorts, vlanWords } from "./portVlans";
+import { carries, hasVlans, portSpan, tileParts, vlanPorts, vlanWords } from "./portVlans";
 import { fetchSwitchVlans, type Deviation, type SwitchVlansDetail } from "./vlanCheckApi";
 import { DeviationDialog, MissingVlans } from "./VlanDeviation";
 import { VlanOverview } from "./VlanOverview";
@@ -72,6 +73,7 @@ function PortPanel({
   device,
   groups,
   selected,
+  withVlans,
   vlans,
   highlight,
   picks,
@@ -86,7 +88,9 @@ function PortPanel({
   groups: PortGroup[];
   /** Anschluss, dessen Weg gerade zu sehen ist */
   selected: number | null;
-  /** VLANs, die am Gerät vorkommen; leer: Die Kacheln zeigen nichts dazu */
+  /** An mindestens einem Anschluss ist ein VLAN eingetragen; sonst zeigen die Kacheln nichts dazu */
+  withVlans: boolean;
+  /** VLANs, die am Gerät einzeln vorkommen; „alle“ zählt hier nicht */
   vlans: readonly PortVlan[];
   /** VLAN, dessen Anschlüsse hervorgehoben sind */
   highlight: number | null;
@@ -96,6 +100,7 @@ function PortPanel({
   differs: ReadonlySet<number>;
   onPort: (port: Port) => void;
 }) {
+  const phone = useMediaQuery(PHONE_QUERY);
   if (groups.length === 0 && !photo) {
     return null;
   }
@@ -119,8 +124,8 @@ function PortPanel({
         const named = group.ports.filter(
           (port) => port.label || port.connected || port.access_point,
         );
-        // Mit VLANs steht das in der Tabelle darunter, samt Anschluss und Gerät
-        const listed = vlans.length === 0 || group.kind === "strom";
+        // Mit VLANs steht das in der Liste darunter; am Handy beginnt die ohne „Steckt an“
+        const listed = !withVlans || phone || group.kind === "strom";
         return (
           <div key={group.id} className="port-group">
             <p className="small">
@@ -158,9 +163,7 @@ function PortPanel({
                       <button
                         key={port.id}
                         type="button"
-                        className={
-                          vlans.length > 0 && !strom ? "port-tile port-tile-vlan" : "port-tile"
-                        }
+                        className={withVlans && !strom ? "port-tile port-tile-vlan" : "port-tile"}
                         data-art={group.kind}
                         data-belegt={port.connected ? true : undefined}
                         data-beschriftet={port.label || port.access_point ? true : undefined}
@@ -181,7 +184,7 @@ function PortPanel({
                           {port.poe && <Icon name="blitz" small filled={port.poe === "liefert"} />}
                           {off && <Icon name="warnung" small />}
                         </span>{" "}
-                        {vlans.length > 0 && !strom && (
+                        {withVlans && !strom && (
                           <TileNet port={port} vlans={vlans} highlight={highlight} />
                         )}
                       </button>
@@ -270,7 +273,7 @@ export function DevicePage({ id }: { id: number }) {
   }, [id, round]);
 
   /** Was am Switch gelesen wurde, samt Abweichungen; null: nichts, oder es fehlt das Recht */
-  const [read, setRead] = useState<SwitchVlansDetail | null>(null);
+  const [loaded, setLoaded] = useState<SwitchVlansDetail | null>(null);
   const [missing, setMissing] = useState<number[] | null>(null);
   const readable = detail?.device.kind === "switch" && detail.has_vlans;
   useEffect(() => {
@@ -280,13 +283,15 @@ export function DevicePage({ id }: { id: number }) {
     let active = true;
     // Nur eine Zugabe: Klappt es nicht, bleibt der Rest der Seite, wie er ist
     fetchSwitchVlans(id).then(
-      (result) => active && setRead(result),
-      () => active && setRead(null),
+      (result) => active && setLoaded(result),
+      () => active && setLoaded(null),
     );
     return () => {
       active = false;
     };
   }, [id, round, readable]);
+  // Nach einem Wechsel der Art oder ohne Recht zählt der alte Stand nicht mehr
+  const read = readable ? loaded : null;
   const deviations = read?.deviations ?? [];
   const openDeviations = deviations.filter((row) => row.kept === null);
   // Bewusst Gelassenes öffnet sich nur vom Anschluss aus und zählt beim Blättern nicht mit
@@ -382,7 +387,12 @@ export function DevicePage({ id }: { id: number }) {
   const highlight = detail.vlans.some((vlan) => vlan.id === wantedVlan) ? wantedVlan : null;
   const setHighlight = (vlan: number | null) =>
     replaceParams({ vlan: vlan === null ? "" : String(vlan) });
-  const showPort = (entry: Port) => replaceParams({ anschluss: String(entry.id) });
+  const withVlans = vlanPorts(detail.ports).some(hasVlans);
+  /** Klick auf Kachel oder Zeile: den Weg zeigen, bei „Mehrere wählen“ an- und abwählen */
+  const onPort = (entry: Port) =>
+    picking
+      ? selection.toggle(entry.id, !selection.has(entry.id))
+      : replaceParams({ anschluss: String(entry.id) });
   const decide = (row: Deviation) => review.open(deviationKey(row));
   const refresh = (text: string) => {
     setMessage({ kind: "status", text });
@@ -500,13 +510,12 @@ export function DevicePage({ id }: { id: number }) {
             device={device.name}
             groups={detail.ports.filter((group) => group.side === side)}
             selected={shownPort}
+            withVlans={withVlans}
             vlans={detail.vlans}
             highlight={highlight}
             differs={new Set(openDeviations.map((row) => row.id))}
             picks={picking ? new Set(selection.ids) : null}
-            onPort={(entry) =>
-              picking ? selection.toggle(entry.id, !selection.has(entry.id)) : showPort(entry)
-            }
+            onPort={onPort}
           />
         ))}
         {picking && (
@@ -540,7 +549,7 @@ export function DevicePage({ id }: { id: number }) {
           onVlans={canSetVlans && shownEntry ? () => editVlans([shownEntry]) : undefined}
           net={
             shownEntry &&
-            (detail.vlans.length > 0 || deviations.length > 0) && (
+            (withVlans || deviations.length > 0) && (
               <PortNet port={shownEntry} vlans={detail.vlans} read={read} onDecide={decide} />
             )
           }
@@ -551,7 +560,7 @@ export function DevicePage({ id }: { id: number }) {
         detail={detail}
         highlight={highlight}
         deviations={openDeviations}
-        onPort={showPort}
+        onPort={onPort}
         onEdit={editVlans}
         onHighlight={setHighlight}
       />

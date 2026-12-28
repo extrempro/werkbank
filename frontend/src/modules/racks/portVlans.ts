@@ -14,10 +14,10 @@ export const hasVlans = (port: Port) =>
 const keyOf = (port: Port) =>
   `${port.vlan ?? ""}|${port.vlan_all ? "alle" : port.tagged.join(",")}`;
 
-/** Gleich eingetragene Anschlüsse zusammen, in der Reihenfolge am Gerät; ohne VLANs fehlen sie. */
+/** Gleich eingetragene Anschlüsse zusammen, auch die ohne VLAN, in der Reihenfolge am Gerät. */
 export function vlanUses(ports: readonly Port[]): VlanUse[] {
   const found = new Map<string, Port[]>();
-  for (const port of ports.filter(hasVlans)) {
+  for (const port of ports) {
     found.set(keyOf(port), [...(found.get(keyOf(port)) ?? []), port]);
   }
   return [...found].map(([key, entries]) => ({ key, ports: entries }));

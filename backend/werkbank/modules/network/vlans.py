@@ -8,14 +8,15 @@ Wer hier schreibt, hält `lock_nets`.
 """
 
 import re
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from werkbank.core.palette import PaletteColor, least_used
+from werkbank.core.palette import PALETTE, PaletteColor
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.models import InventorySite
 from werkbank.modules.network.ips import _flush
@@ -83,9 +84,19 @@ def far_net(db: Session, vlan_id: int, site_id: int | None) -> NetSubnet | None:
     ).first()
 
 
+def _color_counts(db: Session) -> Counter[str]:
+    query = select(NetVlan.color, func.count()).group_by(NetVlan.color)
+    return Counter({color: count for color, count in db.execute(query)})
+
+
+def _rarest(counts: Counter[str]) -> PaletteColor:
+    """Bei Gleichstand die erste der Auswahl"""
+    return min(PALETTE, key=lambda color: counts[color])
+
+
 def free_color(db: Session) -> PaletteColor:
     """Farbe für ein neues VLAN: die, die am seltensten vorkommt"""
-    return least_used(db.scalars(select(NetVlan.color)))
+    return _rarest(_color_counts(db))
 
 
 def touch(row: NetVlan, user: CurrentUser) -> None:
@@ -115,8 +126,8 @@ class Numbers:
         self.user = user
         self.rows: dict[int, list[NetVlan]] = {}
         self.added: list[NetVlan] = []
-        # Farben aller VLANs, erst beim ersten neuen gelesen
-        self.colors: list[str] | None = None
+        # Wie oft jede Farbe vorkommt, erst beim ersten neuen gelesen
+        self.colors: Counter[str] | None = None
 
     def load(self) -> None:
         """Alle auf einmal, statt für jede Zeile einer Liste einzeln zu fragen"""
@@ -136,9 +147,9 @@ class Numbers:
     def _color(self) -> PaletteColor:
         """Nächste Farbe, ohne für jede Zeile einer Liste erneut zu fragen"""
         if self.colors is None:
-            self.colors = list(self.db.scalars(select(NetVlan.color)))
-        color = least_used(self.colors)
-        self.colors.append(color)
+            self.colors = _color_counts(self.db)
+        color = _rarest(self.colors)
+        self.colors[color] += 1
         return color
 
     def get(
