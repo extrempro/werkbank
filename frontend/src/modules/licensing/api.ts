@@ -106,6 +106,8 @@ export interface Position {
   /** Gemeinsame Stelle (IT-Bestand) und ihre Nummer */
   stelle_id: number;
   number: string;
+  /** Frühere Nummern, mit Leerzeichen getrennt (für die Suche) */
+  former_numbers?: string;
   title: string;
   department_id: number | null;
   department_name: string;

@@ -4,10 +4,6 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-### Geändert
-
-- **Sicherheitsnachweis:** Im Repository steht nur noch eine knappe Fassung (`docs/security/asvs-l2.md`): Stand je Kapitel und eine Zeile je Nachprüfung. Einzelheiten zu Funden werden außerhalb des Repositorys geführt. Arbeitsregeln, PR-Vorlage und Verweise sind angepasst, die Prüfung sicherheitskritischer Pfade bleibt unverändert. Der Hinweis zur Größe von Anfragen am Reverse Proxy steht jetzt in `deploy/README.md`.
-
 ## [0.399.0] – 2026-12-28
 
 ### Geändert
@@ -16,6 +12,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **IP-Adressen:** Belegung als Balken, nächste freie Adresse mit „Vergeben“ in der Liste, Filter „Fast voll“ und Standort. Seltenere Wege zum Anlegen stehen im Menü neben „Netz anlegen“. `GET /api/netz/netze` liefert dazu `next_free`, `todo` und `todo_total`.
 - **DNS-Zonen:** getrennt nach öffentlich, intern und Reverse, Stand je Zone als Balken (`ok`, `differing`, `kept`, `inactive`), Suche auch nach einzelnen Einträgen (`GET /api/netz/records/suche`).
 - **Öffentliche IPs:** je Block eine Tabelle mit Adressen und freien Bereichen statt Kacheln und Liste; fremde Adressen in einem eigenen Reiter. Filter „Mit Hinweis“ und Gruppieren sind entfallen.
+
+## [0.398.0] – 2026-12-28
+
+### Hinzugefügt
+
+- **Vorhandene Nummern umstellen:** Beim Ändern des Präfixes für Stellen oder Arbeitsplätze (Stammdaten › Nummernkreise) fragt ein Fenster, ob auch die vorhandenen es bekommen, mit Vorschau und Excel-Liste alt/neu (`modules/inventory/renumber.py`, `NumberRanges.tsx`). Nur das Präfix wechselt; gibt es eine neue Nummer schon, ändert sich nichts. Später nachholbar mit „Vorhandene umstellen“. Belege behalten ihre Nummern.
+- **Frühere Nummern** stehen im Verlauf und an Stelle bzw. Arbeitsplatz (`former_numbers`, Migration 0197); globale Suche, Listen und Auswahlfelder finden den Eintrag darüber.
+
+### Geändert
+
+- Arbeitsplätze anlegen, ändern und löschen läuft nacheinander mit anderen Änderungen am Stellenplan (`lock_changes`).
+- **Sicherheitsnachweis:** Im Repository steht nur noch eine knappe Fassung (`docs/security/asvs-l2.md`): Stand je Kapitel und eine Zeile je Nachprüfung. Einzelheiten zu Funden werden außerhalb des Repositorys geführt. Arbeitsregeln, PR-Vorlage und Verweise sind angepasst, die Prüfung sicherheitskritischer Pfade bleibt unverändert. Der Hinweis zur Größe von Anfragen am Reverse Proxy steht jetzt in `deploy/README.md`.
 
 ## [0.396.2] – 2026-12-28
 
