@@ -325,6 +325,7 @@ export function AccessPointPanel({
               ["Modell", device.model],
               ["Seriennummer", device.serial],
               ["Firmware", device.firmware],
+              ["Firewall", device.firewall],
               ["Name dort", device.name !== point.name ? device.name : ""],
               ["Zuletzt gelesen", device.seen_at ? formatDateTime(device.seen_at) : ""],
               [
@@ -345,7 +346,7 @@ export function AccessPointPanel({
         <div className="hint-box ap-hint">
           <span>
             Die FortiGate kennt ein neues Gerät mit demselben Namen:{" "}
-            {[heir.model, heir.serial].filter(Boolean).join(", ")}.
+            {[heir.model, heir.serial, heir.firewall].filter(Boolean).join(", ")}.
           </span>
           <button
             type="button"
@@ -434,6 +435,7 @@ export function AccessPointList({
                           ? ""
                           : "außerhalb der Räume",
                       point.device?.model,
+                      point.device?.firewall,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -493,7 +495,12 @@ export function NewDevices({
               <span>
                 <strong>{device.name || device.serial}</strong>
                 <span className="small">
-                  {[device.model, device.name && device.serial, STATE_TEXT[device.state]]
+                  {[
+                    device.model,
+                    device.name && device.serial,
+                    device.firewall,
+                    STATE_TEXT[device.state],
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>

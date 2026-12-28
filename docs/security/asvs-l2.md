@@ -751,19 +751,45 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
-## Nachprüfung vom 27.12.2026 (0.381.0: Senkrechte Steckdosenleisten)
+## Nachprüfung vom 28.12.2026 (0.383.0: Stromweg bis zur USV)
+
+Neu: `GET /api/racks/geraete/{id}/strom` (`racks/cables.py`, Berechnung in `racks/supply.py`), Weg bis zur USV in der Antwort des Kabelwegs, Stromrichtung je Anschlussgruppe (`rack_port_groups.flow`), Spalte „Stromrichtung“ in Import und Export. Es gelten die Rechte der Rackansicht, keine Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0190_strom_richtung.py`, dazu die Versionsangaben in den Paketdateien. Geprüft gegen die laufende Testinstanz.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P505 | Fehlte die Stromrichtung weiter hinten, fehlten Geräte in der Liste an der USV ohne Hinweis (V2.3). | mittel | ✅ vor dem Merge behoben: Die Seite nennt die Geräte, bei denen Angaben fehlen; `test_racks_supply.py` |
+| P506 | Eine Leiste mit zwei Eingängen galt als doppelte Versorgung, obwohl alle Geräte daran an derselben Leiste hängen (V2.3). | mittel | ✅ vor dem Merge behoben: eigene Einstufung mit Hinweis |
+| P507 | Ein Import mit widersprüchlicher Stromrichtung änderte ohne Hinweis die ganze Gruppe (V2.2). | mittel | ✅ vor dem Merge behoben: Die Vorschau meldet den Widerspruch als Fehler |
+| P508 | Der Aufwand stieg bei sehr vielen Geräten in einem Raum überproportional (V2.4). | niedrig | ✅ vor dem Merge behoben: ein Durchlauf ab der USV; `test_a_full_room_is_fast` |
+| P509 | Ungenaue Texte bei USV hinter USV, fehlender Angabe und Kabeln im Kreis (nur Anzeige). | niedrig | ✅ vor dem Merge behoben |
+
+**Bewusst so:** Die Anzeige ist nur so vollständig wie die eingetragenen Kabel, das steht auch auf der Seite. Hinter einer weiteren USV endet der Weg.
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich, ohne Anmeldung, unbekannte und ungültige Angaben, gleichzeitige Änderungen, Kreise in der Verkabelung, Migration auf und ab. **Nicht geprüft:** fremder Origin (kein neuer schreibender Endpunkt), sehr große Nummern in der Adresse.
+
+## Nachprüfung vom 28.12.2026 (0.381.0: Senkrechte Steckdosenleisten)
 
 Neu: seitlicher Platz für Steckdosenleisten (`rack_devices.edge`), Liste `upright` in der Rackansicht, Spalte „Seitlich“ in Import und Export. Keine neuen Endpunkte und Rechte, keine Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0189_leisten_seitlich.py`, dazu die Versionsangaben in den Paketdateien. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer ohne Kenntnis der eigenen Bewertung.
 
 | # | Fund | Schwere | Stand |
 |---|---|---|---|
 | E23 | Die Migration ließ sich außerhalb von Alembic nicht laden; Sicherung und Wiederherstellung brachen damit ab (V15.4, eigener Test). | mittel | ✅ vor dem Merge behoben; `test_backup_and_restore_roundtrip` |
-| P502 | Unabhängiger Prüfer: Ein Import, der Art und Platz in einer Zeile änderte, wurde mit falscher Begründung abgelehnt (V2.3, nur Bedienung). | niedrig | ✅ vor dem Merge behoben; `test_csv_changes_kind_and_place_in_one_row` |
-| P503 | Unabhängiger Prüfer: Bei sehr niedrigen Racks mit vielen Dosen wurden Dosen nicht gezeichnet (nur Darstellung). | niedrig | ✅ vor dem Merge behoben; Test in `upright.test.tsx` |
+| P503 | Unabhängiger Prüfer: Ein Import, der Art und Platz in einer Zeile änderte, wurde mit falscher Begründung abgelehnt (V2.3, nur Bedienung). | niedrig | ✅ vor dem Merge behoben; `test_csv_changes_kind_and_place_in_one_row` |
+| P504 | Unabhängiger Prüfer: Bei sehr niedrigen Racks mit vielen Dosen wurden Dosen nicht gezeichnet (nur Darstellung). | niedrig | ✅ vor dem Merge behoben; Test in `upright.test.tsx` |
 
 **Bewusst so:** Vier Leisten je Seite und Rand sind die Grenze; zwei volle Ränder lassen sich nicht in einem Import tauschen. Beim Zurücksetzen der Migration sind seitliche Leisten ausgebaut, ihre Kabel bleiben eingetragen.
 
 **Ohne Fund geprüft:** Rechte je Rolle und Bereich an Einbauen, Anlegen, Mehrfachbearbeitung und Import (401, 403), fehlender Origin, ungültige und widersprüchliche Plätze (422 bzw. 409, kein 500), gleichzeitige Einbauten an der Grenze von vier, veraltete Vorschau, vor dem Update geöffnete Seiten, Formeln in CSV und Excel, Live-Bausteine und Suche ohne Recht, Migration auf und ab mit rund 50.000 Geräten. **Nur gelesen:** Export als PDF und Word, Import aus NetBox.
+
+## Nachprüfung vom 28.12.2026 (0.380.0: Racks und Kabel in 3D, mehrere Räume)
+
+Neu: 3D-Ansicht eines Raums (`racks/scene/`), Auswahl mehrerer Räume (`?raeume=`) und die Pakete `three` 0.187.0 (MIT, ohne eigene Abhängigkeiten) und `@types/three` (nur Entwicklung). Kein neuer Endpunkt, keine neue Berechtigung, keine Personendaten; gelesen wird jeder Raum über die vorhandenen Wege mit `Racks.*`. `GET /api/racks/raum/{id}/kabel` liest nur noch die nötigen Spalten, die Antwort ist gleich. Berührte sicherheitskritische Pfade: `frontend/package.json`, `frontend/package-lock.json`, dazu die Versionsangaben. Geprüft gegen die laufende Testinstanz, unabhängiger Prüfer.
+
+| # | Fund (vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P502 | Die Höchstzahl an Racks in 3D galt nicht für den geöffneten Raum selbst; ein Raum mit sehr vielen Racks belegte viel Speicher im Browser der Person, die ihn öffnet (V2.4). | niedrig | ✅ vor dem Merge behoben: höchstens 20 Racks mit Hinweis, bei vielen Geräten gröbere Bilder; `cableRooms.test.ts` |
+
+**Ohne Fund geprüft:** alle Rollen einzeln, ohne Anmeldung, unbekannte und ungültige Nummern (401, 403, 404, 422), auch über mehrere Räume; HTML und SVG in Namen von Standort, Raum, Rack, Gerät, Modell, Anschluss, Kabel und Strecke, in der flachen und der 3D-Ansicht nur als Text; `raeume`, `anschluss`, `geraet`, `ansicht` und `von` mit Skripten, riesigen Zahlen und tausenden Einträgen (höchstens 19 weitere Räume, keine Weiterleitung); keine Verstöße gegen die unveränderte CSP, keine Anfragen nach außen; fehlender oder falscher Skriptteil und fehlendes WebGL führen zu einer Meldung; keine API-Antworten im Cache. Neue Pakete: Prüfsummen wie in der Registry, alle mindestens 7 Tage alt, `npm audit` ohne Meldung, keine Installationsskripte, im gebauten Teil kein `eval`, `Function`, `fetch` oder Worker. Die Korrektur ist mit einem eigenen Test belegt, nicht erneut vom Prüfer. **Nicht geprüft:** Signaturen der Pakete, echte Grafikkarten und Handys, Safari und Firefox, der vollständige Quelltext von three.js.
 
 ## Nachprüfung vom 27.12.2026 (0.378.0: Reihenfolge der Racks im Raum)
 
