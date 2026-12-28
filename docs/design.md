@@ -198,7 +198,7 @@ Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter 
 - Der Filter dazu heißt „Zu klären“. Bewusst so Gelassenes zählt nicht mit.
 - Wo sich genauer sagen lässt, was nicht stimmt, ersetzt `title` die Überschrift (z. B. „An 2 Anschlüssen ist der Switch anders eingestellt als eingetragen“).
 - Liefert der Server nur die ersten Punkte, nennt der Titel trotzdem alle (`total`).
-- Können es viele gleiche Fälle werden (Hardware, Arbeitsplätze), fasst `TodoGroups` (`components/TodoGroups.tsx`) sie nach Grund in einer Zeile zusammen. „29 zeigen“ filtert die Liste darunter und setzt andere Filter zurück; der Grund steht in der Adresse (`?grund=`), über der Liste nennt ihn `ReasonNote`. Bei nur einem Fall führt „Ansehen“ gleich dorthin. Gezählt wird auf dem Server über den ganzen Bestand.
+- Können es viele gleiche Fälle werden (Hardware, Arbeitsplätze, Stellen), fasst `TodoGroups` (`components/TodoGroups.tsx`) sie nach Grund in einer Zeile zusammen. „29 zeigen“ filtert die Liste darunter und setzt andere Filter zurück; der Grund steht in der Adresse (`?grund=`), über der Liste nennt ihn `ReasonNote`. Bei nur einem Fall führt „Ansehen“ gleich dorthin. Gezählt wird auf dem Server über den ganzen Bestand.
 
 ### Detailseiten im IT-Bestand
 

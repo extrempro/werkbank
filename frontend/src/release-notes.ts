@@ -40,6 +40,47 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.405.0",
+    date: "2026-12-29",
+    summary: "Stellen zeigen auf einen Blick, wer wo sitzt und womit.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Stellen: Die Liste nennt die Person, ihren Arbeitsplatz mit Raum und die Arten ihrer Geräte. Neue Filter zeigen besetzte und unbesetzte Stellen und solche, an denen ein Wechsel ansteht.",
+          "Stellen: Oben steht, was zu klären ist, zum Beispiel ein deaktiviertes Konto oder ein erster Tag, für den noch nichts vorbereitet ist. Gleiche Fälle sind zusammengefasst; ein Knopf zeigt sie in der Liste.",
+          "Neue Seite je Stelle: Geräte, Lizenz und Standort stehen zusammen im Überblick. Die Reiter „Arbeitsplätze“, „Standort“ und „Hardware“ entfallen.",
+          "Mit „Gerät zuordnen“ gibst du ein freies Gerät direkt der Stelle oder ihrem Arbeitsplatz.",
+          "Tickets der Person: offene stehen oben, ihre Zahl siehst du schon im Kopf der Seite.",
+          "Geändert: „Excel-Export“ findest du im Menü „…“ über der Liste, „Löschen“ im Menü „…“ auf der Seite der Stelle. Der Export übernimmt jetzt alle Filter.",
+          "Behoben: Die Angaben im Block „Lizenz“ waren schlecht lesbar.",
+        ],
+        images: [
+          {
+            file: "0.405.0-stellen-liste-vorher.webp",
+            alt: "Liste der Stellen mit Zahlen für Arbeitsplätze und Hardware",
+            label: "Vorher",
+          },
+          {
+            file: "0.405.0-stellen-liste-nachher.webp",
+            alt: "Liste der Stellen mit Person, Raum und Symbolen der Geräte",
+            label: "Nachher",
+          },
+          {
+            file: "0.405.0-stelle-vorher.webp",
+            alt: "Seite einer Stelle mit den Reitern Übersicht, Arbeitsplätze, Standort, Hardware und Verlauf",
+            label: "Vorher",
+          },
+          {
+            file: "0.405.0-stelle-nachher.webp",
+            alt: "Seite einer Stelle mit Person, Arbeitsplatz, Geräten, Lizenz und Grundriss im Überblick",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.404.0",
     date: "2026-12-29",
     summary: "Arbeitsplätze zeigen, wer dort sitzt, was da ist und was noch fehlt.",

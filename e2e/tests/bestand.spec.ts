@@ -273,7 +273,10 @@ test("IT-Bestand: Stellen sortieren, gruppieren, mehrfach ändern und löschen",
 
   // Export der Treffer
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Excel-Export" }).click();
+  await page
+    .getByRole("button", { name: "Weitere Aktionen zur Liste" })
+    .click();
+  await page.getByRole("menuitem", { name: "Excel-Export" }).click();
   expect((await download).suggestedFilename()).toBe("stellen.xlsx");
 
   // Löschen
@@ -281,7 +284,9 @@ test("IT-Bestand: Stellen sortieren, gruppieren, mehrfach ändern und löschen",
   await page.getByRole("button", { name: "Löschen", exact: true }).click();
   await confirmDialog(page, "2 Stellen löschen", true);
   await expect(page.getByText("2 Stellen gelöscht.")).toBeVisible();
-  await expect(page.getByText("Keine Stellen für diese Suche.")).toBeVisible();
+  await expect(
+    page.getByText("Keine Stellen für diese Auswahl."),
+  ).toBeVisible();
 });
 
 test("IT-Bestand: Lesende ändern nichts, ohne Rolle gibt es den Bereich nicht", async ({
@@ -728,7 +733,7 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
     page.getByText(/Dem Arbeitsplatz ist noch kein Gerät zugeordnet/),
   ).toBeVisible();
 
-  // Ein freier Monitor lässt sich direkt zuordnen; er steht bei der Stelle unter „Über Arbeitsplätze“
+  // Ein freier Monitor lässt sich direkt zuordnen; er steht dann auch bei der Stelle
   const master = await (
     await page.request.get("/api/inventory/master-data")
   ).json();
@@ -755,23 +760,32 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
   ).toBeVisible();
   await expectNoA11yViolations(page);
   await page.goto(positionUrl);
-  await page
-    .getByRole("navigation", { name: "Bereiche der Stelle" })
-    .getByRole("link", { name: "Hardware", exact: true })
-    .click();
+  await expect(page.getByRole("heading", { name: "Geräte (1)" })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: /Direkt an der Stelle \(0\)/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: /Über Arbeitsplätze \(1\)/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("über Arbeitsplatz", { exact: true }),
+    page.getByRole("heading", { name: /Steht am Arbeitsplatz/ }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: `Monitor ${stamp}` }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // Ein zweites Gerät gehört der Stelle selbst
+  await post("hardware", { kind_id: kind.id, name: `Zweitgerät ${stamp}` });
+  await page.getByRole("button", { name: "Gerät zuordnen" }).click();
+  const own = page.getByRole("dialog", { name: "Gerät zuordnen" });
+  await own
+    .getByRole("combobox", { name: "Freies Gerät" })
+    .fill(`Zweitgerät ${stamp}`);
+  await own
+    .getByRole("option", { name: new RegExp(`Zweitgerät ${stamp}`) })
+    .click();
+  await expectNoA11yViolations(page);
+  await own.getByRole("button", { name: "Zuordnen", exact: true }).click();
+  await expect(
+    page
+      .getByRole("list", { name: "Gehört zur Stelle" })
+      .getByRole("link", { name: `Zweitgerät ${stamp}` }),
+  ).toBeVisible();
 
   // Pool-Arbeitsplatz im selben Raum: Zweck Pflicht, keine Stellen
   await page.goto("/bestand/arbeitsplaetze");
@@ -809,12 +823,8 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
 
   // Die Stelle zeigt den Pool ihrer Abteilung als möglichen Arbeitsplatz
   await page.goto(positionUrl);
-  const tabs = page.getByRole("navigation", { name: "Bereiche der Stelle" });
-  await tabs.getByRole("link", { name: "Arbeitsplätze", exact: true }).click();
   const pool = page.getByRole("region", { name: /Pool der Abteilung \(1\)/ });
   await expect(pool.getByText("Desk-Sharing")).toBeVisible();
-  await expectNoA11yViolations(page);
-  await tabs.getByRole("link", { name: "Standort", exact: true }).click();
   await expect(page.getByText("möglich über den Pool")).toBeVisible();
   await expectNoA11yViolations(page);
 });

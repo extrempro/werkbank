@@ -1,5 +1,3 @@
-import { BackLink } from "../../components/BackLink";
-import { InventoryLicenseBlock } from "../licensing/InventoryLicenseBlock";
 import { PersonName } from "../../components/PersonName";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
@@ -11,11 +9,14 @@ import {
   type Problem,
 } from "../../components/Field";
 import { ListChoice } from "../../components/ListChoice";
-import { DokuBacklinks } from "../doku/DokuBacklinks";
-import { fetchPositionTickets } from "../tickets/api";
-import { RelatedTickets } from "../tickets/RelatedTickets";
+import { EmptyList } from "../../components/EmptyList";
+import { MenuButton } from "../../components/MenuButton";
+import { ReasonNote, TodoGroups, type TodoGroupItem } from "../../components/TodoGroups";
+import { replaceParams } from "../monitoring/fortigate/params";
+import { Few } from "./devices";
+import { KindList } from "./DeviceRows";
 import { errorText } from "../../api";
-import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { useConfirm } from "../../components/ConfirmDialog";
 import {
   BULK_CLEAR,
   bulkValueOf,
@@ -43,8 +44,8 @@ import {
 } from "../../components/SortGroup";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { ENTRIES_PATH, INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
-import { navigate, setLeaveGuard } from "../../router";
+import { INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
+import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import {
   deviceProblems,
   DevicesError,
@@ -53,38 +54,31 @@ import {
   useLeavingDevices,
 } from "./PersonDevices";
 import { PersonPicker } from "./PersonPicker";
-import { LocationPanel, PlaceLine } from "./PlaceInfo";
-import { successionText } from "./entriesApi";
-import { DeviceList, EventPanel } from "./parts";
 import {
   applyPositionBulk,
   createPosition,
-  deletePosition,
   exportPositions,
   previewPositionBulk,
   type PositionBulk,
   fetchMasterData,
-  fetchPosition,
   fetchPositions,
-  formatDate,
+  formatDay,
   INVENTORY_EDITOR_ROLE,
-  POSITION_TABS,
+  POSITION_FILTERS,
   positionPath,
-  updatePosition,
-  workplaceName,
-  workplacePath,
   type Department,
   type Person,
   type Position,
+  type PositionFilter,
   type PositionInput,
+  type PositionList,
+  type PositionReason,
   type PositionSummary,
-  type PositionTab,
 } from "./api";
-import { MoreButton, useDebounced, usePagedList } from "./paged";
-import { PositionPoolPanel } from "./PoolPanel";
+import { MoreButton, rememberList, useDebounced, useLast, usePagedList } from "./paged";
 
 /** Maske für eine Stelle; beim Anlegen und Bearbeiten gleich. */
-function PositionForm({
+export function PositionForm({
   departments,
   positionId = null,
   title,
@@ -314,8 +308,8 @@ const POSITION_SORTS: SortOption<PositionSort>[] = [
   { key: "nummer", label: "Nummer", up: "aufsteigend", down: "absteigend" },
   { key: "person", label: "Besetzt durch", up: "A bis Z", down: "Z bis A" },
   { key: "abteilung", label: "Abteilung", up: "A bis Z", down: "Z bis A" },
-  { key: "arbeitsplaetze", label: "Arbeitsplätze", up: "wenigste zuerst", down: "meiste zuerst" },
-  { key: "hardware", label: "Hardware", up: "wenigste zuerst", down: "meiste zuerst" },
+  { key: "arbeitsplaetze", label: "Arbeitsplatz", up: "wenigste zuerst", down: "meiste zuerst" },
+  { key: "hardware", label: "Geräte", up: "wenigste zuerst", down: "meiste zuerst" },
   { key: "standorte", label: "Standorte", up: "A bis Z", down: "Z bis A" },
   { key: "angelegt", label: "Angelegt", up: "älteste zuerst", down: "neueste zuerst" },
 ];
@@ -348,6 +342,122 @@ const EMPTY_POSITION: PositionInput = {
   note: "",
 };
 
+const POSITION_REASONS: Record<PositionReason, { label: string; note?: string }> = {
+  konto: {
+    label: "Konto deaktiviert oder gelöscht",
+    note: "was noch an der Person hängt, steht im Austritt",
+  },
+  personalliste: {
+    label: "Nicht in der letzten Personalliste",
+    note: "ausgeschieden oder dort anders geschrieben?",
+  },
+  start: {
+    label: "Erster Tag bald, noch nichts da",
+    note: "weder Arbeitsplatz noch Gerät",
+  },
+};
+
+/** Wer die Stelle besetzt, und bei einem Wechsel, wer folgt */
+function PersonCell({ entry }: { entry: PositionSummary }) {
+  return (
+    <>
+      {entry.person ? (
+        <PersonName oid={entry.person.oid} name={entry.person.name} link={false} />
+      ) : entry.person_text ? (
+        <>
+          <PersonName name={entry.person_text} link={false} />
+          <span className="fg-sub">ohne Konto in Entra</span>
+        </>
+      ) : (
+        <span className="pill pill-neutral">unbesetzt</span>
+      )}
+      {entry.successor && (
+        <span className="fg-sub">
+          ab {formatDay(entry.successor.first_day)}:{" "}
+          <PersonName oid={entry.successor.person_oid} name={entry.successor.name} link={false} />
+        </span>
+      )}
+      {entry.hidden && <span className="fg-sub">sonst ausgeblendet</span>}
+    </>
+  );
+}
+
+function SeatCell({ entry }: { entry: PositionSummary }) {
+  const seats = entry.seats ?? [];
+  if (seats.length === 0) {
+    return (entry.pool_workplaces ?? 0) > 0 ? (
+      <>Pool der Abteilung</>
+    ) : (
+      <span className="fg-sub">keiner</span>
+    );
+  }
+  return (
+    <Few
+      items={seats.map((seat) => (
+        <span key={seat.id} className="seat-line">
+          {seat.room ? `Raum ${seat.room}` : "ohne Raum"}
+          <span className="fg-sub">
+            {[seat.number, seat.shared && "geteilt", seat.place?.split(" · ")[1]]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </span>
+      ))}
+    />
+  );
+}
+
+/** Eine Zeile der Liste; die ganze Zeile führt zur Stelle */
+function PositionRow({
+  entry,
+  pick,
+}: {
+  entry: PositionSummary;
+  /** Kästchen für die Mehrfachbearbeitung, nur wer bearbeiten darf */
+  pick: { checked: boolean; toggle: (checked: boolean) => void } | null;
+}) {
+  const todo = entry.todo ?? [];
+  return (
+    <tr
+      data-klaeren={todo.length > 0 ? "" : undefined}
+      {...rowLink({ href: positionPath(entry.id) })}
+    >
+      {pick && (
+        <td className="col-pick">
+          <input
+            type="checkbox"
+            className="check"
+            aria-label={`${entry.name} auswählen`}
+            checked={pick.checked}
+            onChange={(event) => pick.toggle(event.target.checked)}
+          />
+        </td>
+      )}
+      <th scope="row">
+        <Link to={positionPath(entry.id)}>{entry.name}</Link>
+        <span className="fg-sub">
+          <span className="mono">{entry.number}</span>
+          {entry.department && ` · ${entry.department}`}
+        </span>
+        {todo.map(({ reason }) => (
+          <span key={reason} className="pill pill-todo">
+            {POSITION_REASONS[reason].label}
+          </span>
+        ))}
+      </th>
+      <td data-label="Besetzt durch">
+        <PersonCell entry={entry} />
+      </td>
+      <td data-label="Arbeitsplatz">
+        <SeatCell entry={entry} />
+      </td>
+      <td data-label="Geräte">
+        <KindList kinds={entry.kinds ?? []} />
+      </td>
+    </tr>
+  );
+}
+
 /** IT-Bestand › Stellen: Liste mit Suche, Sortierung, Auswahl und Export, neue Stelle. */
 export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
@@ -361,6 +471,11 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const [ask, confirmDialog] = useConfirm();
   const [showHidden, setShowHidden] = useState(false);
   const [listFilter, setListFilter] = useState("");
+  const [filling, setFilling] = useState<PositionFilter>("alle");
+  // Der Grund aus „Zu klären“ steht in der Adresse, damit Zurück ihn behält
+  const wanted = useSearchParam("grund");
+  const reason = Object.hasOwn(POSITION_REASONS, wanted) ? (wanted as PositionReason) : "";
+  const setReason = (next: string) => replaceParams({ grund: next });
   const columnsRef = useRef<HTMLTableElement>(null);
   const columns = useColumnResize(columnsRef, "bestand-stellen");
   const sortGroup = useSortGroup<PositionSort, PositionGroup>({
@@ -389,24 +504,62 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const view = listView(sortGroup);
   const paged = usePagedList<
     PositionSummary,
-    { ids: number[]; groups: GroupCount[]; hidden: number }
+    {
+      ids: number[];
+      groups: GroupCount[];
+      hidden: number;
+      counts: PositionList["counts"];
+      todo: PositionList["todo"];
+    }
   >(
-    `${search}|${view.sort}|${view.group}|${showHidden}|${listFilter}`,
+    `${search}|${view.sort}|${view.group}|${showHidden}|${listFilter}|${filling}|${reason}`,
     round,
     (offset, limit) =>
-      fetchPositions(search, offset, limit, view, showHidden, listFilter).then((result) => ({
+      fetchPositions(search, offset, limit, view, {
+        hidden: showHidden,
+        liste: listFilter,
+        filter: filling,
+        reason,
+      }).then((result) => ({
         items: result.items,
         total: result.total,
-        extra: { ids: result.ids ?? [], groups: result.groups ?? [], hidden: result.hidden ?? 0 },
+        extra: {
+          ids: result.ids ?? [],
+          groups: result.groups ?? [],
+          hidden: result.hidden ?? 0,
+          counts: result.counts,
+          todo: result.todo,
+        },
       })),
     "Die Stellen konnten nicht geladen werden.",
   );
   const list = paged.items;
+  const last = useLast(paged.extra);
+  const todoGroups: TodoGroupItem[] = (last?.todo.groups ?? []).map((group) => {
+    const single = group.position_id;
+    return {
+      reason: group.reason,
+      ...POSITION_REASONS[group.reason],
+      count: group.count,
+      open: single === null ? undefined : () => navigate(positionPath(single)),
+    };
+  });
+  useEffect(() => {
+    rememberList(INVENTORY_POSITIONS_PATH, reason ? `?grund=${reason}` : "");
+  }, [reason]);
   const listFailed = paged.error;
   const shownIds = (list ?? []).map((entry) => entry.id);
   const selection = useSelection(shownIds, paged.extra?.ids ?? shownIds);
   const noun = (count: number) => (count === 1 ? "1 Stelle" : `${count} Stellen`);
-  const filterExport = { q: search, sort: view.sort, group: view.group };
+  const filterExport = {
+    q: search,
+    sort: view.sort,
+    group: view.group,
+    hidden: showHidden,
+    liste: listFilter,
+    filter: filling,
+    reason,
+  };
   const exportRows = (ids?: number[]) =>
     exportPositions(ids ? { ...filterExport, ids } : filterExport).catch((problem: unknown) =>
       setMessage({
@@ -435,7 +588,25 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const groupKey = sortGroup.group === "keine" ? null : POSITION_GROUP_OF[sortGroup.group];
   const counts = new Map((paged.extra?.groups ?? []).map((group) => [group.key, group.count]));
   const runs = groupRuns(list ?? [], groupKey);
-  const columnCount = canEdit ? 7 : 6;
+  const columnCount = canEdit ? 5 : 4;
+  const hiddenCount = paged.extra?.hidden ?? 0;
+
+  const resetFilters =
+    query !== "" ||
+    filling !== "alle" ||
+    reason !== "" ||
+    sortGroup.changed ||
+    showHidden ||
+    listFilter !== ""
+      ? () => {
+          setQuery("");
+          setFilling("alle");
+          setReason("");
+          setShowHidden(false);
+          setListFilter("");
+          sortGroup.reset();
+        }
+      : undefined;
 
   return (
     <div className="page page-wide">
@@ -444,9 +615,8 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
           <p className="module-label">IT-Bestand</p>
           <h1>Stellen</h1>
           <p className="page-sub">
-            Wer eine Stelle besetzt, legst du hier fest; die Person wählst du aus Entra. Hardware
-            und Arbeitsplätze hängen an der Stelle, nicht an der Person. Die Stellen teilt sich der
-            IT-Bestand mit der Lizenzverwaltung <InfoTip term="stellenplan.gemeinsam" />
+            Wer sitzt wo und womit? Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung{" "}
+            <InfoTip term="stellenplan.gemeinsam" />
           </p>
         </div>
         {canEdit && departments && (
@@ -471,31 +641,54 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
         />
       )}
 
+      {last && (
+        <TodoGroups
+          total={last.todo.total}
+          noun={["Stelle", "Stellen"]}
+          groups={todoGroups}
+          reason={reason}
+          onReason={(next) => {
+            // Der Grund gilt für den ganzen Bestand; andere Filter würden Treffer verstecken
+            setQuery("");
+            setFilling("alle");
+            setListFilter("");
+            setReason(next);
+          }}
+          listId="stellen-liste"
+          hint="Trifft auf eine Stelle mehreres zu, zählt sie in jeder Zeile mit."
+        />
+      )}
       <section className="panel" aria-labelledby="stellen-liste">
-        <div className="panel-head">
-          <h2 id="stellen-liste">Alle Stellen</h2>
-        </div>
+        <h2 id="stellen-liste" className="visually-hidden">
+          Alle Stellen
+        </h2>
         <FilterBar
           plain
           search={{
             label: "Stellen durchsuchen",
             value: query,
-            placeholder: "Stelle, Person, Abteilung …",
+            placeholder: "Stelle, Person, Abteilung, Raum …",
             onChange: setQuery,
           }}
-          onReset={
-            query !== "" || sortGroup.changed || showHidden || listFilter !== ""
-              ? () => {
-                  setQuery("");
-                  setShowHidden(false);
-                  setListFilter("");
-                  sortGroup.reset();
-                }
-              : undefined
-          }
-          extra={
+          status={{
+            label: "Filter",
+            value: filling,
+            // Die Zahl am Filter gilt ohne den Grund aus „Zu klären“
+            onChange: (next) => {
+              setFilling(next);
+              setReason("");
+            },
+            options: POSITION_FILTERS.map((entry) => ({
+              value: entry.id,
+              label: entry.label,
+              count: last?.counts[entry.id],
+            })),
+          }}
+          moreActive={(listFilter === "" ? 0 : 1) + (showHidden ? 1 : 0)}
+          onReset={resetFilters}
+          extra={<SortGroupFields state={sortGroup} />}
+          more={
             <>
-              <SortGroupFields state={sortGroup} />
               <label className="filter-field">
                 Personalliste
                 <select value={listFilter} onChange={(event) => setListFilter(event.target.value)}>
@@ -512,7 +705,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                   onChange={(event) => setShowHidden(event.target.checked)}
                 />
                 Ausgeblendete zeigen
-                {(paged.extra?.hidden ?? 0) > 0 && ` (${paged.extra?.hidden ?? 0})`}
+                {hiddenCount > 0 && ` (${hiddenCount})`}
                 <InfoTip term="stellenplan.ausgeblendet" />
               </label>
             </>
@@ -525,14 +718,26 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
             </p>
           )}
           {!listFailed && !list && <p role="status">Wird geladen …</p>}
-          {list && list.length === 0 && (
-            <p className="small" role="status">
-              {search.trim() ? "Keine Stellen für diese Suche." : "Noch keine Stellen angelegt."}
-            </p>
+          {list && list.length === 0 && <EmptyList noun="Stellen" onReset={resetFilters} />}
+          {list && list.length === 0 && !showHidden && hiddenCount > 0 && (
+            <div className="empty-list">
+              <p>
+                {hiddenCount === 1 ? "Eine Stelle" : `${hiddenCount} Stellen`} ohne Konto,
+                Arbeitsplatz und Gerät {hiddenCount === 1 ? "ist" : "sind"} ausgeblendet.
+              </p>
+              <button
+                type="button"
+                className="button button-secondary button-dense"
+                onClick={() => setShowHidden(true)}
+              >
+                Ausgeblendete zeigen
+              </button>
+            </div>
           )}
         </div>
+        {last && <ReasonNote groups={todoGroups} reason={reason} onClear={() => setReason("")} />}
         {list && list.length > 0 && (
-          <div className="list-head">
+          <div className="list-head asset-list-head">
             <p className="small" role="status">
               {list.length < paged.total ? `${list.length} von ${paged.total}` : paged.total}{" "}
               {paged.total === 1 ? "Stelle" : "Stellen"}
@@ -548,13 +753,12 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                   {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
                 </button>
               )}
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => void exportRows()}
-              >
-                Excel-Export
-              </button>
+              <MenuButton
+                label="Weitere Aktionen zur Liste"
+                actions={[
+                  { label: "Excel-Export", icon: "herunterladen", run: () => void exportRows() },
+                ]}
+              />
             </span>
           </div>
         )}
@@ -587,17 +791,11 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                     <SortHeader state={sortGroup} sortKey="person">
                       Besetzt durch
                     </SortHeader>
-                    <SortHeader state={sortGroup} sortKey="abteilung">
-                      Abteilung
-                    </SortHeader>
                     <SortHeader state={sortGroup} sortKey="arbeitsplaetze">
-                      Arbeitsplätze
+                      Arbeitsplatz
                     </SortHeader>
                     <SortHeader state={sortGroup} sortKey="hardware">
-                      Hardware
-                    </SortHeader>
-                    <SortHeader state={sortGroup} sortKey="standorte">
-                      Standorte
+                      Geräte
                     </SortHeader>
                   </tr>
                 </thead>
@@ -620,61 +818,18 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                       )}
                       {open &&
                         run.rows.map((entry) => (
-                          <tr key={entry.id} {...rowLink({ href: positionPath(entry.id) })}>
-                            {canEdit && (
-                              <td className="col-pick">
-                                <input
-                                  type="checkbox"
-                                  className="check"
-                                  aria-label={`${entry.name} auswählen`}
-                                  checked={selection.has(entry.id)}
-                                  onChange={(event) =>
-                                    selection.toggle(entry.id, event.target.checked)
+                          <PositionRow
+                            key={entry.id}
+                            entry={entry}
+                            pick={
+                              canEdit
+                                ? {
+                                    checked: selection.has(entry.id),
+                                    toggle: (checked) => selection.toggle(entry.id, checked),
                                   }
-                                />
-                              </td>
-                            )}
-                            <th scope="row">
-                              <Link to={positionPath(entry.id)}>{entry.name}</Link>
-                              <span className="small mono tenant-part">{entry.number}</span>
-                            </th>
-                            <td data-label="Besetzt durch">
-                              {entry.person ? (
-                                <PersonName
-                                  oid={entry.person.oid}
-                                  name={entry.person.name}
-                                  link={false}
-                                />
-                              ) : entry.person_text ? (
-                                <>
-                                  {entry.person_text}
-                                  <span className="fg-sub">ohne Konto in Entra</span>
-                                </>
-                              ) : (
-                                <span className="pill pill-neutral">unbesetzt</span>
-                              )}
-                              {entry.successor && (
-                                <span className="fg-sub">
-                                  Nachfolge:{" "}
-                                  <PersonName
-                                    oid={entry.successor.person_oid}
-                                    name={entry.successor.name}
-                                    link={false}
-                                  />
-                                </span>
-                              )}
-                              {entry.hidden && <span className="fg-sub">ausgeblendet</span>}
-                            </td>
-                            <td data-label="Abteilung">{entry.department || "–"}</td>
-                            <td data-label="Arbeitsplätze">
-                              {entry.workplaces}
-                              {(entry.pool_workplaces ?? 0) > 0 && (
-                                <span className="fg-sub">+ {entry.pool_workplaces} Pool</span>
-                              )}
-                            </td>
-                            <td data-label="Hardware">{entry.hardware}</td>
-                            <td data-label="Standorte">{entry.sites || "–"}</td>
-                          </tr>
+                                : null
+                            }
+                          />
                         ))}
                     </tbody>
                   );
@@ -766,367 +921,6 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
           </BulkDialog>
         )}
       </section>
-    </div>
-  );
-}
-
-function Overview({
-  position,
-  canEdit,
-  onChange,
-}: {
-  position: Position;
-  canEdit: boolean;
-  onChange: (next: Position) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
-  const [departments, setDepartments] = useState<Department[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const edit = () => {
-    setError(null);
-    setStatus(null);
-    fetchMasterData().then(
-      (result) => {
-        setDepartments(result.departments);
-        setEditing(true);
-      },
-      (problem: unknown) =>
-        setError(errorText(problem, "Die Abteilungen konnten nicht geladen werden.")),
-    );
-  };
-
-  return (
-    <section className="panel" aria-labelledby="stelle-daten">
-      <div className="panel-head">
-        <h2 id="stelle-daten">Übersicht</h2>
-        {canEdit && (
-          <div className="project-actions">
-            <button type="button" className="button button-secondary" onClick={edit}>
-              Bearbeiten
-            </button>
-            <ConfirmButton
-              className="button button-secondary"
-              disabled={position.hardware > 0 || position.workplaces > 0}
-              title={
-                position.hardware > 0
-                  ? "An der Stelle hängt noch Hardware"
-                  : position.workplaces > 0
-                    ? "Die Stelle ist noch mit einem Arbeitsplatz verknüpft"
-                    : undefined
-              }
-              confirm={{
-                title: `Stelle ${position.name} löschen?`,
-                text: "Die Stelle verschwindet aus dem ganzen Stellenplan, also auch aus der Lizenzverwaltung, samt Verlauf. Das geht nur, wenn nichts mehr an ihr hängt: keine Hardware, kein Arbeitsplatz, keine Ausgabe, kein Lizenzpaket und keine Zuständigkeit.",
-                action: "Stelle löschen",
-                danger: true,
-              }}
-              onConfirm={() =>
-                deletePosition(position.id).then(
-                  () => navigate(INVENTORY_POSITIONS_PATH),
-                  (problem: unknown) =>
-                    setError(errorText(problem, "Die Stelle konnte nicht gelöscht werden.")),
-                )
-              }
-            >
-              Löschen
-            </ConfirmButton>
-          </div>
-        )}
-      </div>
-      <Feedback
-        message={status ? { kind: "status", text: status } : null}
-        onClose={() => setStatus(null)}
-      />
-      {editing && departments && (
-        <PositionForm
-          title={`${position.name} bearbeiten`}
-          sub={`Stelle ${position.number}`}
-          departments={departments}
-          positionId={position.id}
-          initial={{
-            name: position.name,
-            department_id: position.department_id,
-            staff_group: position.staff_group ?? "",
-            person: position.person,
-            person_text: position.person_text ?? "",
-            note: position.note,
-            outside_list: position.list_status === "ausserhalb",
-          }}
-          submitLabel="Änderungen speichern"
-          save={(body) => updatePosition(position.id, body)}
-          onSaved={(next) => {
-            onChange(next);
-            setEditing(false);
-            setStatus(`${next.name} ist gespeichert.`);
-          }}
-          onCancel={() => setEditing(false)}
-        />
-      )}
-      <div className="detail-body">
-        {error && (
-          <p role="alert" className="hint-box hint-bad">
-            {error}
-          </p>
-        )}
-        <dl className="facts">
-          <div>
-            <dt>Besetzt durch</dt>
-            <dd>
-              {position.person ? (
-                <>
-                  <PersonName oid={position.person.oid} name={position.person.name} />
-                  {position.person.upn && <span className="small"> · {position.person.upn}</span>}
-                </>
-              ) : position.person_text ? (
-                <>
-                  {position.person_text}
-                  <span className="small"> · ohne Konto in Entra</span>
-                </>
-              ) : (
-                "unbesetzt"
-              )}
-            </dd>
-          </div>
-          {position.successor && (
-            <div>
-              <dt>
-                Nachfolge <InfoTip term="bestand.nachfolge" />
-              </dt>
-              <dd>
-                <PersonName oid={position.successor.person_oid} name={position.successor.name} />
-                <span className="fg-sub">
-                  {successionText(position.successor.first_day, position.successor.leave_on)}
-                  {" · "}
-                  <Link to={`${ENTRIES_PATH}?auswahl=${position.successor.entry_id}`}>
-                    Eintritt öffnen
-                  </Link>
-                </span>
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt>Abteilung</dt>
-            <dd>{position.department || "–"}</dd>
-          </div>
-          {position.staff_group && (
-            <div>
-              <dt>Beschäftigungsgruppe</dt>
-              <dd>{position.staff_group}</dd>
-            </div>
-          )}
-          <div>
-            <dt>Arbeitet an</dt>
-            <dd>{position.sites || "–"}</dd>
-          </div>
-          <div>
-            <dt>Arbeitsplätze</dt>
-            <dd>
-              {position.workplaces}
-              {(position.pool_workplaces ?? 0) > 0 &&
-                ` · dazu ${position.pool_workplaces} im Pool der Abteilung`}
-            </dd>
-          </div>
-          <div>
-            <dt>Hardware</dt>
-            <dd>{position.hardware} direkt an der Stelle</dd>
-          </div>
-          <div>
-            <dt>Angelegt am</dt>
-            <dd>{formatDate(position.created_at)}</dd>
-          </div>
-          {position.note && (
-            <div>
-              <dt>Notiz</dt>
-              <dd>{position.note}</dd>
-            </div>
-          )}
-        </dl>
-      </div>
-    </section>
-  );
-}
-
-/** IT-Bestand › Stellen › Stelle: Übersicht, Arbeitsplätze, Hardware, Verlauf. */
-export function PositionDetailPage({
-  positionId,
-  tab,
-  roles,
-}: {
-  positionId: number;
-  tab: PositionTab;
-  roles: readonly string[];
-}) {
-  const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
-  const [position, setPosition] = useState<Position | null>(null);
-  const viaCount = position
-    ? position.workplace_hardware.reduce((sum, entry) => sum + entry.devices.length, 0)
-    : 0;
-  const [failed, setFailed] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetchPosition(positionId).then(
-      (result) => active && setPosition(result),
-      (error: unknown) =>
-        active && setFailed(errorText(error, "Die Stelle konnte nicht geladen werden.")),
-    );
-    return () => {
-      active = false;
-    };
-  }, [positionId]);
-
-  return (
-    <div className="page page-wide">
-      <BackLink to={INVENTORY_POSITIONS_PATH}>Alle Stellen</BackLink>
-      {failed && (
-        <p role="alert" className="hint-box hint-bad">
-          {failed}
-        </p>
-      )}
-      {!failed && !position && <p role="status">Wird geladen …</p>}
-      {position && (
-        <>
-          <header className="page-head">
-            <p className="module-label">
-              Stelle{position.department ? ` · ${position.department}` : ""}
-            </p>
-            <h1>{position.name}</h1>
-            <p className="page-sub">
-              {position.person ? `Besetzt durch ${position.person.name}` : "Unbesetzt"} ·{" "}
-              <span className="mono">{position.number}</span>
-            </p>
-            <PlaceLine kind="stelle" id={position.id} />
-          </header>
-          <nav className="project-tabs" aria-label="Bereiche der Stelle">
-            {POSITION_TABS.map((entry) => (
-              <Link
-                key={entry.id}
-                to={positionPath(position.id, entry.id)}
-                className={entry.id === tab ? "project-tab project-tab-on" : "project-tab"}
-                aria-current={entry.id === tab ? "page" : undefined}
-              >
-                {entry.label}
-              </Link>
-            ))}
-          </nav>
-          {tab === "uebersicht" && (
-            <>
-              <Overview position={position} canEdit={canEdit} onChange={setPosition} />
-              <InventoryLicenseBlock
-                key={`lizenz-${position.id}-${position.person?.oid ?? ""}`}
-                positionId={position.id}
-              />
-              <RelatedTickets
-                key={position.id}
-                title="Tickets der Person"
-                load={() => fetchPositionTickets(position.id)}
-              />
-              <DokuBacklinks kind="stelle" id={position.id} />
-            </>
-          )}
-          {tab === "arbeitsplaetze" && (
-            <section className="panel" aria-labelledby="stelle-plaetze">
-              <div className="panel-head">
-                <h2 id="stelle-plaetze">Arbeitsplätze ({position.workplace_list.length})</h2>
-              </div>
-              <div className="detail-body">
-                {position.workplace_list.length === 0 ? (
-                  <p className="empty">
-                    {(position.pool_list?.length ?? 0) > 0
-                      ? `Kein fester Arbeitsplatz. Die Stelle kann ${
-                          position.pool_list?.length === 1
-                            ? "den Pool-Arbeitsplatz"
-                            : `die ${position.pool_list?.length} Pool-Arbeitsplätze`
-                        } ihrer Abteilung nutzen (unten). Einen festen Platz ordnest du im Arbeitsplatz zu.`
-                      : "Noch kein Arbeitsplatz. Die Stelle ordnest du im Arbeitsplatz zu."}
-                  </p>
-                ) : (
-                  <ul className="link-list">
-                    {position.workplace_list.map((entry) => (
-                      <li key={entry.id}>
-                        <Link to={workplacePath(entry.id)}>{workplaceName(entry)}</Link>
-                        <span className="small">
-                          {[entry.shared ? "geteilt" : "einzeln", entry.place ?? "ohne Raum"].join(
-                            " · ",
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>
-          )}
-          {tab === "arbeitsplaetze" && (
-            <PositionPoolPanel
-              department={position.department}
-              pool={position.pool_list ?? []}
-              positions={position.pool_positions ?? 0}
-            />
-          )}
-          {tab === "hardware" && (
-            <section className="panel" aria-labelledby="stelle-hardware">
-              <div className="panel-head">
-                <h2 id="stelle-hardware">Hardware ({position.hardware_list.length + viaCount})</h2>
-              </div>
-              <div className="detail-body">
-                <h3 className="sub-head">
-                  Direkt an der Stelle ({position.hardware_list.length}){" "}
-                  <InfoTip term="bestand.hardware-direkt" />
-                </h3>
-                <DeviceList
-                  devices={position.hardware_list}
-                  empty="Keine Hardware direkt an der Stelle. Ein Gerät ordnest du beim Gerät unter „Bearbeiten“ zu."
-                />
-                <h3 className="sub-head">
-                  Über Arbeitsplätze ({viaCount}) <InfoTip term="bestand.hardware-arbeitsplatz" />
-                </h3>
-                {position.workplace_hardware.length === 0 ? (
-                  <p className="empty">
-                    {position.workplace_list.length === 0
-                      ? "Die Stelle hat keinen Arbeitsplatz."
-                      : "An den Arbeitsplätzen der Stelle hängt keine Hardware."}
-                  </p>
-                ) : (
-                  position.workplace_hardware.map((entry) => (
-                    <div key={entry.workplace.id} className="via-workplace">
-                      <p className="via-workplace-head">
-                        <span className="pill pill-neutral">über Arbeitsplatz</span>{" "}
-                        <Link to={workplacePath(entry.workplace.id)}>
-                          {workplaceName(entry.workplace)}
-                        </Link>
-                        <span className="small">
-                          {" · "}
-                          {[
-                            entry.workplace.place ?? "ohne Raum",
-                            entry.positions > 1
-                              ? `geteilt mit ${entry.positions - 1} ${entry.positions === 2 ? "weiteren Stelle" : "weiteren Stellen"}`
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                      </p>
-                      <DeviceList devices={entry.devices} empty="" />
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
-          )}
-          {tab === "standort" && (
-            <LocationPanel
-              id="stelle-standort"
-              kind="stelle"
-              objectId={position.id}
-              emptyText="Die Arbeitsplätze dieser Stelle haben noch keinen Raum."
-            />
-          )}
-          {tab === "verlauf" && <EventPanel id="stelle-verlauf" events={position.events} />}
-        </>
-      )}
     </div>
   );
 }

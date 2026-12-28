@@ -3139,7 +3139,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter „Stellen“ steht jede Stelle mit Nummer, Abteilung und der Person, die sie besetzt. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person. Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung (gemeinsamer Stellenplan); Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen.",
+                text: "Unter „Stellen“ siehst du je Stelle die Person, ihren Arbeitsplatz mit Raum und die Arten ihrer Geräte. Geräte an geteilten Arbeitsplätzen zählen in der Liste nicht mit. Mit den Filtern „Besetzt“, „Unbesetzt“ und „Wechsel steht an“ grenzt du die Liste ein. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person. Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung (gemeinsamer Stellenplan); Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen.",
               },
               {
                 kind: "text",
@@ -3147,7 +3147,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Stellen ohne Konto in Entra, an denen weder ein Arbeitsplatz noch Hardware hängt, sind für den IT-Bestand leer und deshalb ausgeblendet, zum Beispiel freie Stellen oder Stellen von Personen ohne Konto. Mit „Ausgeblendete zeigen“ neben der Suche siehst du sie; die Zahl dahinter sagt, wie viele es sind.",
+                text: "Stellen ohne Konto in Entra, an denen weder ein Arbeitsplatz noch Hardware hängt, sind für den IT-Bestand leer und deshalb ausgeblendet, zum Beispiel freie Stellen oder Stellen von Personen ohne Konto. Mit „Ausgeblendete zeigen“ unter „Weitere Filter“ siehst du sie, und wenn deine Suche sonst nichts findet, auch direkt in der Liste; die Zahl dahinter sagt, wie viele es sind.",
+              },
+              {
+                kind: "text",
+                text: "Oben steht, was zu klären ist: Das Konto der Person ist deaktiviert oder gelöscht, die Person steht nicht in der letzten Personalliste, oder in höchstens 14 Tagen beginnt jemand, und die Stelle hat weder Arbeitsplatz noch Gerät. Gleiche Fälle sind zusammengefasst; „12 zeigen“ filtert die Liste darauf. Auf der Seite der Stelle führt der Knopf dorthin, wo du es klärst, etwa zum Austritt oder Eintritt.",
               },
               {
                 kind: "text",
@@ -3155,11 +3159,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Im Reiter „Hardware“ einer Stelle stehen zwei Teile: „Direkt an der Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Über Arbeitsplätze“ sind Geräte an den Arbeitsplätzen der Stelle, je Arbeitsplatz mit dem Hinweis „über Arbeitsplatz“ und, bei geteilten Plätzen, mit wie vielen weiteren Stellen er geteilt ist. Die Zahl in der Liste der Stellen zählt nur die direkt zugeordnete Hardware.",
+                text: "Die Seite einer Stelle zeigt im „Überblick“ alles zusammen. Unter „Geräte“ stehen zwei Teile: „Gehört zur Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Steht am Arbeitsplatz“ sind Geräte an ihren Arbeitsplätzen, bei geteilten mit dem Hinweis, mit wie vielen weiteren Stellen. Mit „Gerät zuordnen“ gibst du ein freies Gerät der Stelle oder einem ihrer Arbeitsplätze; das sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Hast du Zugang zu den Tickets, siehst du auch die Tickets der Person, offene zuerst.",
               },
               {
                 kind: "text",
-                text: "In der Übersicht einer Stelle steht der Block „Lizenz“: welches Microsoft-365-Paket für die Stelle geplant ist, in welcher Lizenzgruppe die Person in Entra ist, welche Dienste das Paket hat und ob Planung und Entra zusammenpassen. Es ist dieselbe Stelle wie in der Lizenzverwaltung; plant sie nichts und steht die Person in einem Kontingent, zeigt der Block das Kontingent. Den Block siehst du, wenn du den IT-Bestand lesen darfst; den Verweis in die Lizenzverwaltung nur als Lizenz-Verwalter.",
+                text: "Im „Überblick“ einer Stelle steht auch der Block „Lizenz“: welches Microsoft-365-Paket für die Stelle geplant ist, in welcher Lizenzgruppe die Person in Entra ist, welche Dienste das Paket hat und ob Planung und Entra zusammenpassen. Es ist dieselbe Stelle wie in der Lizenzverwaltung; plant sie nichts und steht die Person in einem Kontingent, zeigt der Block das Kontingent. Den Block siehst du, wenn du den IT-Bestand lesen darfst; den Verweis in die Lizenzverwaltung nur als Lizenz-Verwalter.",
               },
               {
                 kind: "steps",
@@ -3239,7 +3243,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Die Liste zeigt, wer dort sitzt, welche Arten von Geräten dort stehen und was laut Vorlage fehlt. Mit einer Vorlage zählen auch passende Geräte der Stelle mit, ohne Vorlage nur die Geräte, die dem Arbeitsplatz selbst zugeordnet sind. Du suchst nach Nummer, Raum, Person, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze oder Plätze, an denen Ausstattung fehlt. Hat ein Pool-Arbeitsplatz eine Abteilung, steht er bei jeder Stelle dieser Abteilung unter „Arbeitsplätze“ als „Pool der Abteilung“ und im Standort als möglicher Platz (Ring im Grundriss); in der Stellenliste steht „+ N Pool“ unter der Zahl. Der Pool-Arbeitsplatz selbst zeigt unter „Wer ihn nutzen kann“ die Stellen seiner Abteilung. Fest zugeordnet wird dabei nichts, und Geräte an Pool-Arbeitsplätzen zählen nicht zur Hardware der Stelle.",
+                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Die Liste zeigt, wer dort sitzt, welche Arten von Geräten dort stehen und was laut Vorlage fehlt. Mit einer Vorlage zählen auch passende Geräte der Stelle mit, ohne Vorlage nur die Geräte, die dem Arbeitsplatz selbst zugeordnet sind. Du suchst nach Nummer, Raum, Person, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze oder Plätze, an denen Ausstattung fehlt. Hat ein Pool-Arbeitsplatz eine Abteilung, steht er bei jeder Stelle dieser Abteilung als „Pool der Abteilung“ und im Standort als möglicher Platz (Ring im Grundriss); in der Stellenliste steht „Pool der Abteilung“, wenn die Stelle keinen festen Arbeitsplatz hat. Der Pool-Arbeitsplatz selbst zeigt unter „Wer ihn nutzen kann“ die Stellen seiner Abteilung. Fest zugeordnet wird dabei nichts, und Geräte an Pool-Arbeitsplätzen zählen nicht zur Hardware der Stelle.",
               },
               {
                 kind: "text",
@@ -3270,7 +3274,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Oben auf der Seite von Stelle, Arbeitsplatz und Gerät steht, wo sie sich befinden. Im Reiter „Standort“ der Stelle, bei Gerät und Arbeitsplatz im „Überblick“, siehst du den Grundriss: Der Raum ist hervorgehoben, der Platz des Arbeitsplatzes als Punkt markiert. Bei einer Stelle sind es die Räume ihrer Arbeitsplätze; liegen sie auf mehreren Etagen, wählst du die Etage oben. Hat ein Gerät keinen eigenen Raum, zeigt die Werkbank den Ort über seinen Arbeitsplatz oder seine Stelle.",
+                text: "Oben auf der Seite von Stelle, Arbeitsplatz und Gerät steht, wo sie sich befinden. Im „Überblick“ siehst du den Grundriss: Der Raum ist hervorgehoben, der Platz des Arbeitsplatzes als Punkt markiert. Bei einer Stelle sind es die Räume ihrer Arbeitsplätze; liegen sie auf mehreren Etagen, wählst du die Etage oben. Hat ein Gerät keinen eigenen Raum, zeigt die Werkbank den Ort über seinen Arbeitsplatz oder seine Stelle.",
               },
               {
                 kind: "steps",

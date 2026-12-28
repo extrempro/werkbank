@@ -15,9 +15,11 @@ import {
   type Workplace,
   type WorkplaceSummary,
 } from "./api";
-import { PositionDetailPage, PositionsPage } from "./PositionsPage";
+import { PositionDetailPage } from "./PositionDetailPage";
+import { PositionsPage } from "./PositionsPage";
 import { WorkplaceDetailPage } from "./WorkplaceDetailPage";
 import { WorkplacesPage } from "./WorkplacesPage";
+import { navigate } from "../../router";
 
 vi.mock("../../router", () => ({
   navigate: vi.fn(),
@@ -65,6 +67,13 @@ const summary: PositionSummary = {
   workplaces: 1,
   hardware: 1,
   sites: "Haus Nord",
+  seats: [{ id: 2, number: "AP-002", room: "0.12", place: "0.12 · Haus Nord, EG", shared: false }],
+  kinds: [{ kind: "Notebook", count: 1 }],
+};
+
+const bestand = {
+  counts: { alle: 2, besetzt: 1, unbesetzt: 1, wechsel: 0 },
+  todo: { total: 0, groups: [] },
 };
 
 const position: Position = {
@@ -169,7 +178,10 @@ describe("Stellen und Arbeitsplätze: Hilfsfunktionen", () => {
   it("baut und liest die Pfade", () => {
     expect(positionPath(4)).toBe("/bestand/stellen/4");
     expect(positionPath(4, "verlauf")).toBe("/bestand/stellen/4/verlauf");
-    expect(parsePositionPath("/bestand/stellen/4/hardware")).toEqual({ id: 4, tab: "hardware" });
+    expect(parsePositionPath("/bestand/stellen/4/hardware")).toEqual({
+      id: 4,
+      tab: "uebersicht",
+    });
     expect(parsePositionPath("/bestand/stellen/4/uebersicht")).toBeNull();
     expect(parsePositionPath("/bestand/stellen/4/unbekannt")).toBeNull();
     expect(parsePositionPath("/bestand/stellen")).toBeNull();
@@ -204,7 +216,7 @@ describe("Stellen und Arbeitsplätze: Hilfsfunktionen", () => {
 
 describe("Stellen: Seiten", () => {
   it("zeigt die Liste ohne Anlegen für Lesende", async () => {
-    stubFetch({ "GET /api/inventory/positions": { items: [summary], total: 1 } });
+    stubFetch({ "GET /api/inventory/positions": { items: [summary], total: 1, ...bestand } });
     render(<PositionsPage roles={["Bestand.Reader"]} />);
     expect(await screen.findByRole("link", { name: "Sachbearbeitung Einkauf" })).toBeTruthy();
     expect(screen.getByText("Alex Beispiel")).toBeTruthy();
@@ -214,8 +226,8 @@ describe("Stellen: Seiten", () => {
   it("lädt weitere Stellen nach", async () => {
     const second = { ...summary, id: 5, number: "ST-005", name: "Lager" };
     const calls = stubFetch({
-      "GET /api/inventory/positions": { items: [summary], total: 2 },
-      "GET /api/inventory/positions?offset=1": { items: [second], total: 2 },
+      "GET /api/inventory/positions": { items: [summary], total: 2, ...bestand },
+      "GET /api/inventory/positions?offset=1": { items: [second], total: 2, ...bestand },
     });
     render(<PositionsPage roles={["Bestand.Reader"]} />);
     expect(await screen.findByText("1 von 2")).toBeTruthy();
@@ -228,7 +240,7 @@ describe("Stellen: Seiten", () => {
 
   it("sucht eine Person in Entra und legt die Stelle an", async () => {
     const calls = stubFetch({
-      "GET /api/inventory/positions": { items: [], total: 0 },
+      "GET /api/inventory/positions": { items: [], total: 0, ...bestand },
       "GET /api/inventory/master-data": {
         kinds: [],
         makers: [],
@@ -276,32 +288,128 @@ describe("Stellen: Seiten", () => {
     });
   });
 
-  it("zeigt Übersicht, Arbeitsplätze und Verlauf einer Stelle", async () => {
-    stubFetch({ "GET /api/inventory/positions/4": position });
-    const { unmount } = render(
-      <PositionDetailPage positionId={4} tab="arbeitsplaetze" roles={["Bestand.Reader"]} />,
+  it("zeigt in der Liste Person, Raum und Geräte", async () => {
+    const next = {
+      ...summary,
+      successor: {
+        entry_id: 9,
+        name: "Kim Probe",
+        first_day: "2027-02-01",
+        leave_on: null,
+        confirmed: false,
+        person_oid: null,
+      },
+    };
+    const calls = stubFetch({
+      "GET /api/inventory/positions": { items: [next], total: 1, ...bestand },
+      "GET /api/inventory/positions?filter=wechsel": { items: [next], total: 1, ...bestand },
+    });
+    render(<PositionsPage roles={["Bestand.Reader"]} />);
+    const row = (await screen.findByRole("link", { name: "Sachbearbeitung Einkauf" })).closest(
+      "tr",
+    )!;
+    expect(row.textContent).toContain("Raum 0.12");
+    expect(row.textContent).toContain("AP-002 · Haus Nord, EG");
+    expect(row.textContent).toContain("ab 01.02.2027");
+    expect(within(row).getByTitle("Notebook")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Wechsel steht an · 0" }));
+    await vi.waitFor(() =>
+      expect(calls.some((call) => call.url.includes("filter=wechsel"))).toBe(true),
     );
-    expect(await screen.findByRole("link", { name: "AP-002" })).toBeTruthy();
-    unmount();
-    render(<PositionDetailPage positionId={4} tab="verlauf" roles={["Bestand.Reader"]} />);
-    expect(await screen.findByText("Stelle angelegt")).toBeTruthy();
   });
 
-  it("trennt Hardware direkt an der Stelle von Hardware über Arbeitsplätze", async () => {
+  it("fasst offene Punkte zusammen und führt zum einzigen Fall", async () => {
+    stubFetch({
+      "GET /api/inventory/positions": {
+        items: [
+          {
+            ...summary,
+            todo: [{ reason: "personalliste", exit_id: null, entry_id: null, first_day: null }],
+          },
+        ],
+        total: 1,
+        counts: bestand.counts,
+        todo: { total: 1, groups: [{ reason: "personalliste", count: 1, position_id: 4 }] },
+      },
+    });
+    render(<PositionsPage roles={["Bestand.Reader"]} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Ansehen, Nicht in der letzten Personalliste/ }),
+    );
+    expect(navigate).toHaveBeenCalledWith("/bestand/stellen/4");
+  });
+
+  it("zeigt im Überblick Geräte getrennt nach Stelle und Arbeitsplatz", async () => {
     stubFetch({ "GET /api/inventory/positions/4": position });
-    render(<PositionDetailPage positionId={4} tab="hardware" roles={["Bestand.Reader"]} />);
-    expect(await screen.findByRole("heading", { name: "Hardware (2)" })).toBeTruthy();
-    const direct = screen.getByRole("heading", { name: /Direkt an der Stelle \(1\)/ });
-    const via = screen.getByRole("heading", { name: /Über Arbeitsplätze \(1\)/ });
-    expect(direct.compareDocumentPosition(screen.getByRole("link", { name: "Notebook 1" }))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    expect(via.compareDocumentPosition(screen.getByRole("link", { name: "Monitor links" }))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    expect(screen.getByText("über Arbeitsplatz")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "AP-003" })).toBeTruthy();
+    render(<PositionDetailPage positionId={4} tab="uebersicht" roles={["Bestand.Reader"]} />);
+    expect(await screen.findByRole("heading", { name: "Geräte (2)" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "AP-002" })).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Gehört zur Stelle" })).getByRole("link", {
+        name: "Notebook 1",
+      }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Am Arbeitsplatz AP-003" })).getByRole("link", {
+        name: "Monitor links",
+      }),
+    ).toBeTruthy();
     expect(screen.getByText(/geteilt mit 2 weiteren Stellen/)).toBeTruthy();
+    // Lesende ordnen nichts zu und sehen ohne Rechte im Ticketsystem keine Tickets
+    expect(screen.queryByRole("button", { name: "Gerät zuordnen" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /Tickets/ })).toBeNull();
+  });
+
+  it("führt vom offenen Punkt dorthin, wo er geklärt wird", async () => {
+    stubFetch({
+      "GET /api/inventory/positions/4": {
+        ...position,
+        todo: [{ reason: "konto", exit_id: 7, entry_id: null, first_day: null }],
+        workplace_list: [
+          { ...position.workplace_list[0], lacking: [{ label: "Monitor", count: 2 }] },
+        ],
+      },
+    });
+    render(<PositionDetailPage positionId={4} tab="uebersicht" roles={["Bestand.Reader"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Austritt öffnen/ }));
+    expect(navigate).toHaveBeenCalledWith("/bestand/austritte?auswahl=7");
+    expect(screen.getByText(/2 x Monitor/)).toBeTruthy();
+  });
+
+  it("ordnet ein Gerät der Stelle oder ihrem Arbeitsplatz zu", async () => {
+    const calls = stubFetch({
+      "GET /api/inventory/positions/4": position,
+      "GET /api/inventory/lookup": {
+        items: [{ id: 8, label: "Monitor B", detail: "Monitor" }],
+        total: 1,
+      },
+      "PUT /api/inventory/hardware/8/holder": {},
+    });
+    render(<PositionDetailPage positionId={4} tab="uebersicht" roles={["Bestand.Editor"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Gerät zuordnen" }));
+    const dialog = screen.getByRole("dialog", { name: "Gerät zuordnen" });
+    fireEvent.change(within(dialog).getByRole("combobox", { name: /Freies Gerät/ }), {
+      target: { value: "Moni" },
+    });
+    fireEvent.click(await within(dialog).findByRole("option", { name: /Monitor B/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Arbeitsplatz AP-002" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Zuordnen" }));
+    await vi.waitFor(() =>
+      expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+        position_id: null,
+        workplace_id: 2,
+      }),
+    );
+    expect(await screen.findByText(/Monitor B ist zugeordnet: Arbeitsplatz AP-002/)).toBeTruthy();
+  });
+
+  it("zeigt den Verlauf und löscht nicht, solange etwas an der Stelle hängt", async () => {
+    stubFetch({ "GET /api/inventory/positions/4": position });
+    render(<PositionDetailPage positionId={4} tab="verlauf" roles={["Bestand.Editor"]} />);
+    expect(await screen.findByText("Stelle angelegt")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Aktionen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Stelle löschen" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("hängt noch Hardware");
   });
 });
 

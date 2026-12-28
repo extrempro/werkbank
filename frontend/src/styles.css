@@ -12711,19 +12711,6 @@ td > .budget-row-actions {
   box-shadow: none;
 }
 
-.place-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--abstand-1);
-  margin: var(--abstand-1) 0 0;
-}
-
-.place-line .icon {
-  width: 16px;
-  height: 16px;
-}
-
 .place-list {
   display: grid;
   gap: var(--abstand-1);
@@ -34437,6 +34424,14 @@ tr[data-klaeren] > :first-child {
   display: inline-flex;
   align-items: center;
   gap: var(--abstand-1);
+}
+
+.seat-line {
+  display: block;
+}
+
+.seat-line + .seat-line {
+  margin-top: var(--abstand-1);
 }
 
 .kind-missing {

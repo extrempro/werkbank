@@ -57,6 +57,11 @@ function position(id: number, name: string, department: string): PositionSummary
   };
 }
 
+const STOCK = {
+  counts: { alle: 2, besetzt: 0, unbesetzt: 2, wechsel: 0 },
+  todo: { total: 0, groups: [] },
+};
+
 const PREVIEW = {
   total: 2,
   affected: 2,
@@ -92,6 +97,7 @@ describe("Stellen: Liste", () => {
         { key: "Einkauf", count: 1 },
         { key: "", count: 1 },
       ],
+      ...STOCK,
     };
     const calls = stubFetch({ "GET /api/inventory/positions": list });
     render(<PositionsPage roles={["Bestand.Reader"]} />);
@@ -101,9 +107,9 @@ describe("Stellen: Liste", () => {
     );
     expect(screen.getByText("2 Stellen")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Abteilung/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Besetzt durch/ }));
     await waitFor(() =>
-      expect(calls.some((call) => call.url.includes("sort=abteilung-auf"))).toBe(true),
+      expect(calls.some((call) => call.url.includes("sort=person-auf"))).toBe(true),
     );
     fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "abteilung" } });
     expect(await screen.findByRole("button", { name: /ohne Abteilung/ })).toBeTruthy();
@@ -120,6 +126,7 @@ describe("Stellen: Liste", () => {
         items: [position(1, "Anna", ""), position(2, "Berta", "")],
         total: 2,
         ids: [1, 2],
+        ...STOCK,
       },
       "GET /api/inventory/master-data": {
         departments: [{ id: 7, name: "Einkauf", used: 0 }],
@@ -149,9 +156,14 @@ describe("Stellen: Liste", () => {
     const apply = calls.find((call) => call.url.endsWith("/positions/bulk/apply"));
     expect(apply?.body).toEqual({ ids: [1, 2], action: "setzen", value: "7" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Excel-Export" }));
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Aktionen zur Liste" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Excel-Export" }));
     await waitFor(() =>
       expect(calls.find((call) => call.url.endsWith("/positions/export"))?.body).toEqual({
+        filter: "alle",
+        liste: "",
+        reason: "",
+        hidden: false,
         q: "",
         sort: "",
         group: "",
