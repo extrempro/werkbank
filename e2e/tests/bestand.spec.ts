@@ -814,6 +814,50 @@ test("IT-Bestand: Ausgabe und Rückgabe ansehen, neue Ausgabe öffnen", async ({
   await expectNoA11yViolations(page);
 });
 
+test("IT-Bestand: Präfix ändern fragt nach vorhandenen Arbeitsplätzen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Bestand.Editor", "Standorte.Admin"], "Bernd Bestand");
+  await page.goto("/bestand/stammdaten");
+  // Nur bis zur Vorschau: Umgestellt gälte es für die Arbeitsplätze aller Tests
+  const preview = {
+    total: 12,
+    affected: 12,
+    groups: [{ kind: "aendern", count: 12, reason: "" }],
+    samples: [1, 2, 3, 4, 5].map((id) => ({
+      id,
+      title: `2.1${id} · Gebäude A, 2. OG`,
+      before: `AP-00${id}`,
+      after: `PLATZ-00${id}`,
+    })),
+    note: "",
+    warning: "",
+  };
+  await page.route("**/arbeitsplatz/renumber/preview", (route) =>
+    route.fulfill({ json: preview }),
+  );
+  await page.getByRole("button", { name: "Nummernkreise" }).click();
+  await page.getByLabel("Präfix für Arbeitsplätze").fill("PLATZ-");
+  await page
+    .getByRole("button", { name: "Präfix speichern", disabled: false })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Präfix für Arbeitsplätze ändern",
+  });
+  await expect(
+    dialog.getByRole("radio", { name: /Nur für neue/ }),
+  ).toBeChecked();
+  await expectNoA11yViolations(page);
+  await dialog.getByText("Auch für vorhandene").click();
+  await expect(dialog.getByText("PLATZ-001")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "12 Arbeitsplätze umstellen" }),
+  ).toBeEnabled();
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toBeHidden();
+});
+
 test("IT-Bestand: Stammdaten der Ausgabe pflegen", async ({ page }) => {
   await loginAs(page, ["Bestand.Editor"], "Bernd Bestand");
   await page.goto("/bestand/stammdaten");

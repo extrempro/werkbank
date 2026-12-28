@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 28.12.2026 | 0.398.0 | Vorhandene Stellen und Arbeitsplätze auf ein neues Präfix umstellen | `backend/migrations/versions/0197_fruehere_nummern.py`, Versionsangaben | unabhängiger Prüfer; `tests/test_inventory_renumber.py` |
 | 28.12.2026 | – | Nachweis im Repository gekürzt, Arbeitsregeln dazu angepasst | `CLAUDE.md`, `.github/sicherheitskritisch.txt` (nur Kommentar), `.github/pull_request_template.md` | unabhängiger Prüfer; Prüfschritt in der CI unverändert (`tests/test_critical_paths.py`) |
 
 > Die Prüfungen ersetzen keinen externen Penetrationstest.

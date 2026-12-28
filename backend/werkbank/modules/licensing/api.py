@@ -603,6 +603,8 @@ class PositionOut(BaseModel):
     # Gemeinsame Stelle (IT-Bestand) und ihre Nummer
     stelle_id: int
     number: str
+    # Frühere Nummern, mit Leerzeichen getrennt
+    former_numbers: str = ""
     title: str
     department_id: int | None
     department_name: str
@@ -670,6 +672,7 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
                 id=row.id,
                 stelle_id=row.inventory_position_id,
                 number=row.number,
+                former_numbers=row.stelle.former_numbers,
                 title=row.title,
                 department_id=row.department_id,
                 department_name=dept_names.get(row.department_id, "") if row.department_id else "",

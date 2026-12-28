@@ -727,6 +727,7 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
                 .where(
                     or_(
                         InventoryPosition.number.ilike(like),
+                        InventoryPosition.former_numbers.ilike(like),
                         InventoryPosition.name.ilike(like),
                         InventoryPosition.person_name.ilike(like),
                     )
@@ -739,7 +740,12 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
         ids = list(
             db.scalars(
                 select(InventoryWorkplace.id)
-                .where(InventoryWorkplace.number.ilike(like))
+                .where(
+                    or_(
+                        InventoryWorkplace.number.ilike(like),
+                        InventoryWorkplace.former_numbers.ilike(like),
+                    )
+                )
                 .order_by(InventoryWorkplace.number)
                 .limit(SEARCH_HITS)
             )

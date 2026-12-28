@@ -130,6 +130,27 @@ def is_accepted(item: Deviation, rows: dict[str, LicDeviationSeen]) -> bool:
     return row is not None and row.accepted_detail == item.detail[:500]
 
 
+def renumber_accepted(db: Session, renamed: dict[str, str]) -> None:
+    """Neue Stellennummern (alt → neu) in „bewusst so gelassen“ nachziehen.
+
+    Die Einzelheiten beginnen dort mit „Stelle <Nummer> “. Ohne das gälten alle als geändert und
+    kämen wieder als offen, obwohl sich nur die Nummer geändert hat.
+    """
+    lead = "Stelle "
+    for row in db.scalars(
+        select(LicDeviationSeen)
+        .where(
+            LicDeviationSeen.accepted_at.is_not(None),
+            LicDeviationSeen.accepted_detail.startswith(lead),
+        )
+        .order_by(LicDeviationSeen.key)
+        .with_for_update()
+    ):
+        number, _, rest = row.accepted_detail.removeprefix(lead).partition(" ")
+        if number in renamed:
+            row.accepted_detail = f"{lead}{renamed[number]} {rest}"[:500]
+
+
 def compute(db: Session, include_accepted: bool = False) -> list[Deviation]:
     """Abweichungen; nur Pakete, deren Mitglieder schon einmal gelesen wurden. Bewusst so
     gelassene (und seitdem unveränderte) fehlen, außer mit `include_accepted`. Zu Personen mit

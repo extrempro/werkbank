@@ -40,6 +40,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.398.0",
+    date: "2026-12-28",
+    summary: "Vorhandene Stellen und Arbeitsplätze lassen sich auf ein neues Präfix umstellen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: Änderst du in den Stammdaten unter „Nummernkreise“ das Präfix für Stellen oder Arbeitsplätze, fragt die Werkbank, ob es auch für die vorhandenen gelten soll. Vorausgewählt ist „Nur für neue“.",
+          "Neu: Die Vorschau zeigt alte und neue Nummern, die ganze Liste gibt es als Excel, zum Beispiel für neue Schilder. Nur das Präfix wechselt, die Zahl bleibt.",
+          "Neu: Hast du das Präfix schon früher geändert, holst du es mit „Vorhandene umstellen“ nach.",
+          "Neu: Die alte Nummer steht im Verlauf, und die Suche findet den Eintrag auch darüber.",
+        ],
+        images: [
+          {
+            file: "0.398.0-praefix-umstellen.webp",
+            alt: "Fenster „Präfix für Arbeitsplätze ändern“ mit der Auswahl „Nur für neue Arbeitsplätze“ oder „Auch für vorhandene“, darunter die Vorschau mit alten und neuen Nummern",
+            label: "Neu",
+            caption: "Vorhandene Arbeitsplätze mit umstellen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.396.2",
     date: "2026-12-28",
     summary:
