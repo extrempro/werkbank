@@ -35,6 +35,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
 | 28.12.2026 | – | Einlesen der Ticket-Mails in die Liste der sicherheitskritischen Pfade aufgenommen | `.github/sicherheitskritisch.txt` (zwei Einträge dazu) | Prüfschritt der CI mit alter und neuer Liste ausgeführt; kein eigener Prüfer, weil nur Einträge dazukommen und kein Code geändert ist. Die beiden Dateien selbst: unabhängiger Prüfer bei 0.396.2, `tests/test_tickets_mail_intake.py` |
+| 28.12.2026 | 0.398.0 | Vorhandene Stellen und Arbeitsplätze auf ein neues Präfix umstellen | `backend/migrations/versions/0197_fruehere_nummern.py`, Versionsangaben | unabhängiger Prüfer; `tests/test_inventory_renumber.py` |
 | 28.12.2026 | – | Nachweis im Repository gekürzt, Arbeitsregeln dazu angepasst | `CLAUDE.md`, `.github/sicherheitskritisch.txt` (nur Kommentar), `.github/pull_request_template.md` | unabhängiger Prüfer; Prüfschritt in der CI unverändert (`tests/test_critical_paths.py`) |
 
 > Die Prüfungen ersetzen keinen externen Penetrationstest.

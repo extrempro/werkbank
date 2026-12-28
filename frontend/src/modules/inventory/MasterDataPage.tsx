@@ -8,6 +8,7 @@ import { errorText } from "../../api";
 import { renameNote } from "../racks/roleNote";
 import { RoleTag } from "../racks/RoleTag";
 import { IssueSettingsPanel } from "./IssueSettings";
+import { NumberRangesPanel } from "./NumberRanges";
 import {
   createEntry,
   createModel,
@@ -19,7 +20,6 @@ import {
   setKindLifetime,
   updateEntry,
   updateModel,
-  updateNumberRange,
   type Kind,
   type Kit,
   type MasterData,
@@ -487,68 +487,6 @@ function KitEditor({
   );
 }
 
-/** Präfix eines Nummernkreises ändern. */
-function NumberRangeForm({
-  entry,
-  canEdit,
-  onSaved,
-}: {
-  entry: NumberRange;
-  canEdit: boolean;
-  onSaved: (next: NumberRange[]) => void;
-}) {
-  const [prefix, setPrefix] = useState(entry.prefix);
-  const [error, setError] = useState<string | null>(null);
-  const inputId = useId();
-
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,9}$/.test(prefix.trim())) {
-      setError("Erlaubt sind Buchstaben, Ziffern und . _ / -, höchstens 10 Zeichen.");
-      return;
-    }
-    setError(null);
-    updateNumberRange(entry.key, prefix.trim()).then(onSaved, (problem: unknown) =>
-      setError(errorText(problem, "Das Präfix konnte nicht gespeichert werden.")),
-    );
-  };
-
-  return (
-    <form className="settings-form form-stack" onSubmit={onSubmit} noValidate>
-      <label htmlFor={inputId}>Präfix für {entry.label}</label>
-      <div className="tool-row">
-        <input
-          id={inputId}
-          type="text"
-          value={prefix}
-          maxLength={10}
-          disabled={!canEdit}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => setPrefix(event.target.value)}
-        />
-        {canEdit && (
-          <button
-            type="submit"
-            className="button button-secondary"
-            disabled={prefix.trim() === entry.prefix}
-          >
-            Präfix speichern
-          </button>
-        )}
-      </div>
-      <p className="small">
-        Nächste Nummer: <span className="mono">{entry.next_number}</span>
-      </p>
-      {error && (
-        <p role="alert" className="hint-box hint-bad">
-          {error}
-        </p>
-      )}
-    </form>
-  );
-}
-
 /** IT-Bestand › Stammdaten: Arten, Hersteller, Gründe, Abteilungen, Rack-Rollen, Vorlagen, Nummernkreise. */
 export function MasterDataPage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
@@ -962,30 +900,7 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
           {section === "ausgabe" && <IssueSettingsPanel kinds={data.kinds} canEdit={canEdit} />}
 
           {section === "nummern" && (
-            <section className="panel" aria-labelledby="stamm-nummern">
-              <div className="panel-head">
-                <h2 id="stamm-nummern">Nummernkreise</h2>
-              </div>
-              <div className="detail-body">
-                <p className="small">
-                  Beim Anlegen vergibt die Werkbank die nächste freie Nummer: Präfix und eine
-                  dreistellige Zahl. Ein neues Präfix gilt nur für neue Einträge.
-                </p>
-                {!ranges && <p role="status">Wird geladen …</p>}
-                {ranges && (
-                  <div className="number-ranges">
-                    {ranges.map((entry) => (
-                      <NumberRangeForm
-                        key={`${entry.key}-${entry.prefix}`}
-                        entry={entry}
-                        canEdit={canEdit}
-                        onSaved={setRanges}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </section>
+            <NumberRangesPanel ranges={ranges} canEdit={canEdit} onSaved={setRanges} />
           )}
         </>
       )}
