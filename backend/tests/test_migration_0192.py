@@ -1,4 +1,4 @@
-"""Migration 0191: Aus den Nummern an den Netzen werden VLANs."""
+"""Migration 0192: Aus den Nummern an den Netzen werden VLANs."""
 
 import os
 
@@ -11,7 +11,7 @@ from tests.conftest import BACKEND_DIR
 
 pytestmark = pytest.mark.db
 
-NAME = "Test 0191"
+NAME = "Test 0192"
 # Netz, Name, Nummer, Standort, Bereich
 NETS = (
     ("10.91.0.0/24", "Clients A", 20, "a", "eins"),
@@ -97,7 +97,7 @@ def test_numbers_become_entries(migrated_db: None) -> None:
             conn.execute(text("DELETE FROM net_subnets WHERE cidr LIKE '10.91.%'"))
         command.upgrade(cfg, "head")
         with engine.begin() as conn:
-            conn.execute(text("DELETE FROM net_areas WHERE name LIKE 'Test 0191%'"))
-            conn.execute(text("DELETE FROM inventory_sites WHERE name LIKE 'Test 0191%'"))
-            conn.execute(text("DELETE FROM inventory_cities WHERE name LIKE 'Test 0191%'"))
+            conn.execute(text("DELETE FROM net_areas WHERE name LIKE 'Test 0192%'"))
+            conn.execute(text("DELETE FROM inventory_sites WHERE name LIKE 'Test 0192%'"))
+            conn.execute(text("DELETE FROM inventory_cities WHERE name LIKE 'Test 0192%'"))
         engine.dispose()

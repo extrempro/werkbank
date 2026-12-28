@@ -5,14 +5,14 @@ Bisher stand am Netz nur eine Nummer. Aus jeder wird ein Eintrag: je Standort ei
 Netz, wenn es das einzige ist, sonst heißt das VLAN „VLAN 20“. Bereich und Abteilung stehen dort
 nur, wenn alle seine Netze darin übereinstimmen.
 
-Revision ID: 0191
+Revision ID: 0192
 Revises: 0190
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0191"
+revision = "0192"
 down_revision = "0190"
 branch_labels = None
 depends_on = None

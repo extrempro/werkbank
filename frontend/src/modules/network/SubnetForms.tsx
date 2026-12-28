@@ -194,7 +194,6 @@ export function SubnetForm({
         <RequiredNote />
         <ErrorSummary problems={problems} />
         <div className="form-grid">
-          {" "}
           <Field
             label="Netz"
             id="netz-cidr"
@@ -233,6 +232,8 @@ export function SubnetForm({
               />
             )}
           </Field>
+        </div>
+        <div className="form-grid">
           <Field
             label="DHCP-Bereich von (freiwillig)"
             id="netz-dhcp-von"
@@ -270,7 +271,7 @@ export function SubnetForm({
               />
             )}
           </Field>
-        </div>{" "}
+        </div>
         <PlaceFields place={place} options={options} problems={problems} onChange={setPlace} />
         <ListChoice
           id="netz-vlan"
