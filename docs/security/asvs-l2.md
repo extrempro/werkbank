@@ -751,6 +751,22 @@ Geändert: `GET/POST /api/inventory/floors/{id}/rooms/split` (`modules/inventory
 
 **Ohne Fund geprüft:** Dauer, Regeln und Ziel des Scans unverändert; FAIL-Treffer, abgeschnittener Bericht, dreimal kein Bericht und kaum benutzte Sitzung lassen den Job weiter scheitern; kein Artefakt aus dem angemeldeten Scan; Rechte des Workflows unverändert (`contents: read`).
 
+## Nachprüfung vom 28.12.2026 (0.389.0: Farbe der Rollen und Stacks in der Geräteliste)
+
+Neu: Feld `color` je Rolle für Rack-Geräte, nur Werte aus der festen Palette (`core/palette.py`); `PUT` für Rollen steht dem Bereich bei selbst angelegten Rollen offen, aber nur für die Farbe. Kein neuer Endpunkt, keine neuen Personendaten. Berührte sicherheitskritische Pfade: `backend/migrations/versions/0193_rack_rollen_farbe.py` und Versionsangaben. Geprüft durch einen unabhängigen Prüfer gegen die laufende Anwendung.
+
+| # | Fund (alle vom unabhängigen Prüfer) | Schwere | Stand |
+|---|---|---|---|
+| P536 | „Alle N Treffer wählen“ nahm über „Ganzen Stack zeigen“ auch Geräte mit, die nicht zur Suche passen und bei langen Listen nicht zu sehen waren; das blieb bei neuer Suche so (V2.2). | mittel | ✅ vor dem Merge behoben: nur Treffer, „Ganzen Stack zeigen“ gilt für die laufende Suche; Test in `stacks.test.tsx` |
+| P537 | Der Umfang im Kopf („1 von 3 hier“) stimmte nicht, wenn Suche und Gruppierung zusammenkamen. | niedrig | ✅ vor dem Merge behoben: nennt beides; Test in `stacks.test.tsx` |
+| P538 | Trug kein Gerät mehr die gewählte Rolle, filterte die Liste weiter, die Auswahl zeigte aber „alle“. | niedrig | ✅ vor dem Merge behoben: dann gilt „alle“ |
+| P539 | Solange es keine Bereiche gibt, darf jeder mit `Racks.Editor` die Farbe aller Rollen ändern (V8.2). | niedrig | Bewusst so, wie schon beim Löschen; in `docs/spec.md` festgehalten |
+| P540 | Speichern ohne Änderung schrieb einen leeren Eintrag ins Audit-Log (V16.2). | Hinweis | ✅ vor dem Merge behoben; `test_color` |
+| P541 | „Angezeigte wählen“ nimmt auch Geräte in zugeklappten Stacks. | Hinweis | Bewusst so: Der Kopf zeigt Zahl und Haken, das Handbuch nennt es |
+| P542 | Ein Wert in der Adresse zeigte in Listen ohne Stacks „Filter aufheben“. | Hinweis | ✅ vor dem Merge behoben |
+
+**Ohne Fund geprüft:** Rechte je Rolle und Bereich beim Umbenennen, Färben und Löschen; falsche Werte für die Farbe; HTML in Namen; Anfragen von fremder Herkunft; gleichzeitige Änderungen; Migration vor und zurück. **Nur mit eigenen Tests geprüft:** Rolle beim Speichern eines Geräts neu anlegen. Die Korrekturen sind mit eigenen Tests geprüft, nicht noch einmal vom unabhängigen Prüfer.
+
 ## Nachprüfung vom 28.12.2026 (0.385.1: fehlende IP-Adressen aus NetBox)
 
 Geändert: „Nur, was noch nicht übernommen ist“ bringt IP-Adressen mit, die schon übernommenen Geräten hier fehlen; Hinweise nennen den Grund, wenn keine kommen. Kein neuer Endpunkt, keine Migration, keine neuen Rechte oder Personendaten. Berührte sicherheitskritische Pfade: nur Versionsangaben. Eigene Prüfung mit Tests, kein unabhängiger Prüfer.
