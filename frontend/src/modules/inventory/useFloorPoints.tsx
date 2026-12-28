@@ -1,12 +1,16 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import type { FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { navigate, useSearchParam } from "../../router";
+import { replaceParams } from "../monitoring/fortigate/params";
 import {
   accessPointPath,
+  createAccessPoint,
+  deleteAccessPoint,
   fetchAccessPoints,
   moveAccessPoint,
+  roomAt,
   swapDevice,
   type AccessPoint,
   type AccessPointDetail,
@@ -14,17 +18,36 @@ import {
   type NewDevice,
   type Position,
 } from "../racks/accessPoints";
-import { AccessPointForm, SwapForm } from "./AccessPointForms";
-import { AccessPointList, AccessPointPanel, MovePanel, NewDevices } from "./AccessPointPanel";
+import { AccessPointForm, nameFrom, SwapForm } from "./AccessPointForms";
+import { AccessPointList, AccessPointPanel, MovePanel } from "./AccessPointPanel";
 import { AccessPointLegend, AccessPointPins } from "./AccessPointPins";
-import { locationPath, type Floor, type FloorHit } from "./api";
+import { locationPath, type Floor, type FloorHit, type Locations } from "./api";
+import { DRAW_ANY, DRAW_PARAM, DrawBox, DrawPanel } from "./DrawAccessPoints";
 
 type Open =
-  | { kind: "neu"; position: Position | null; device: NewDevice | null }
+  | { kind: "neu"; position: Position | null }
   | { kind: "bearbeiten"; detail: AccessPointDetail; toPort: boolean }
   | { kind: "tauschen"; place: AccessPoint };
 
 const CENTER: Position = { x: 50, y: 50 };
+const AREA_KEY = "werkbank-access-point-bereich";
+
+/** Zuletzt gewählter Bereich, damit man ihn nicht auf jeder Etage neu wählt */
+function readArea(): string {
+  try {
+    return window.localStorage.getItem(AREA_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function saveArea(area: string) {
+  try {
+    window.localStorage.setItem(AREA_KEY, area);
+  } catch {
+    // ohne Speicher eben nicht gemerkt
+  }
+}
 
 /** Treffer der Suche im Standortbaum */
 export function accessPointHits(places: AccessPoint[], query: string): FloorHit[] {
@@ -58,6 +81,7 @@ export function useFloorPoints({
   shown,
   stock,
   wires,
+  roomOpen = false,
   onMessage,
 }: {
   floor: Floor | null;
@@ -67,19 +91,25 @@ export function useFloorPoints({
   shown: boolean;
   stock: boolean;
   wires: boolean;
+  /** Neben dem Grundriss steht ein Raum, dort fehlt der Hinweis auf neue Geräte */
+  roomOpen?: boolean;
   onMessage: (message: FeedbackMessage | null) => void;
 }) {
   const [data, setData] = useState<AccessPoints | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   // Setzen gilt für eine Etage; beim Wechsel der Etage ist es von selbst vorbei
-  const [setting, setSetting] = useState<{ floorId: number; device: NewDevice | null } | null>(
-    null,
-  );
+  const [setting, setSetting] = useState<number | null>(null);
+  // Beim Einzeichnen auf dieser Etage gewähltes Gerät; ohne Angabe das aus der Adresse
+  const [picked, setPicked] = useState<{ floorId: number; id: number | null } | null>(null);
+  const [area, setArea] = useState(readArea);
+  const [areaMissing, setAreaMissing] = useState(false);
   const [move, setMove] = useState<{ id: number; at: Position } | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   const wanted = Number(useSearchParam("ap")) || null;
+  const drawParam = useSearchParam(DRAW_PARAM);
 
   useEffect(() => {
     if (!allowed) {
@@ -102,7 +132,17 @@ export function useFloorPoints({
 
   const points = data && floor ? data.places.filter((entry) => entry.floor_id === floor.id) : [];
   const selected = points.find((entry) => entry.id === wanted) ?? null;
-  const placing = setting !== null && setting.floorId === floor?.id ? setting : null;
+  const drawing = Boolean(drawParam && data?.can_create && floor && !selected);
+  const placing = setting !== null && setting === floor?.id;
+  const chosenId = picked && picked.floorId === floor?.id ? picked.id : Number(drawParam);
+  const chosen = (drawing && data?.new_devices.find((device) => device.id === chosenId)) || null;
+  const ownAreas = data?.own_areas ?? [];
+  const areaId =
+    ownAreas.length === 1
+      ? String(ownAreas[0]?.id)
+      : ownAreas.some((entry) => String(entry.id) === area)
+        ? area
+        : "";
   const moving = move && move.id === selected?.id ? move : null;
   const hasPlan = Boolean(floor?.plan);
 
@@ -112,27 +152,124 @@ export function useFloorPoints({
     setRound((current) => current + 1);
     onMessage({ kind: "status", text });
   };
+  const pick = (id: number | null) => floor && setPicked({ floorId: floor.id, id });
   const back = () => floor && navigate(locationPath(floor.id));
-  const begin = (device: NewDevice | null) => {
+  /** Von Hand oder ohne Gerät: Stelle antippen, dann das Fenster */
+  const begin = () => {
     if (!floor) {
       return;
     }
     onMessage(null);
     setMove(null);
-    if (!hasPlan) {
-      setOpen({ kind: "neu", position: null, device });
-      return;
-    }
     if (selected) {
       back();
+    } else if (drawParam) {
+      stopDrawing();
     }
-    setSetting({ floorId: floor.id, device });
+    if (hasPlan) {
+      setSetting(floor.id);
+    } else {
+      setOpen({ kind: "neu", position: null });
+    }
+  };
+  const startDrawing = () => {
+    onMessage(null);
+    setSetting(null);
+    setMove(null);
+    pick(null);
+    if (floor) {
+      navigate(`${locationPath(floor.id)}?${DRAW_PARAM}=${DRAW_ANY}`);
+    }
+  };
+  const stopDrawing = () => {
+    setPicked(null);
+    setAreaMissing(false);
+    replaceParams({ [DRAW_PARAM]: "" });
+  };
+  const fail = (problem: unknown, text: string) => {
+    onMessage({ kind: "alert", text: errorText(problem, text) });
+    // Vielleicht hat es inzwischen jemand anders eingezeichnet
+    setRound((current) => current + 1);
+  };
+  /** Erst nach dem Neuladen geht es weiter: Sonst wäre der nächste freie Name noch der alte */
+  const reload = () => fetchAccessPoints().then(setData, () => setFailed(true));
+  const run = (step: () => Promise<void>) => {
+    if (saving.current) {
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
+    void step().finally(() => {
+      saving.current = false;
+      setBusy(false);
+    });
+  };
+  const undo = (id: number, name: string, device: NewDevice) =>
+    run(async () => {
+      try {
+        await deleteAccessPoint(id);
+      } catch (problem) {
+        fail(problem, "Das ließ sich nicht zurücknehmen.");
+        return;
+      }
+      await reload();
+      pick(device.id);
+      onMessage({ kind: "status", text: `${name} ist wieder ohne Platz.` });
+    });
+  const draw = (at: Position | null) => {
+    if (!floor || !data) {
+      return;
+    }
+    if (!chosen) {
+      onMessage({ kind: "status", text: "Wähl zuerst einen Access Point aus der Liste." });
+      return;
+    }
+    if (!areaId && data.areas.length > 0) {
+      setAreaMissing(true);
+      onMessage({ kind: "alert", text: "Wähl zuerst den Bereich." });
+      document.getElementById("ap-einzeichnen-bereich")?.focus();
+      return;
+    }
+    const name = nameFrom(chosen, data);
+    const room = at && roomAt(floor, at);
+    const where = [
+      room ? `Raum ${room.name}` : at && "außerhalb der Räume",
+      floor.site,
+      floor.name,
+    ].filter(Boolean);
+    run(async () => {
+      let saved: { id: number };
+      try {
+        saved = await createAccessPoint({
+          name,
+          area_id: areaId ? Number(areaId) : null,
+          port_id: null,
+          needs_poe: true,
+          note: null,
+          floor_id: floor.id,
+          position: at,
+          device: { source: "fortigate", device_id: chosen.id },
+        });
+      } catch (problem) {
+        fail(problem, "Der Access Point ließ sich nicht speichern.");
+        return;
+      }
+      await reload();
+      pick(null);
+      onMessage({
+        kind: "status",
+        text: `${name} ist eingezeichnet: ${where.join(", ")}.`,
+        action: { label: "Rückgängig", onClick: () => undo(saved.id, name, chosen) },
+      });
+    });
   };
   const onPoint = (at: Position) => {
     if (moving) {
       setMove({ ...moving, at });
+    } else if (drawing) {
+      draw(at);
     } else if (placing) {
-      setOpen({ kind: "neu", position: at, device: placing.device });
+      setOpen({ kind: "neu", position: at });
     }
   };
   const saveMove = () => {
@@ -153,7 +290,10 @@ export function useFloorPoints({
   };
   const take = (device: NewDevice, place: AccessPoint) =>
     void swapDevice(place.id, { source: "fortigate", device_id: device.id }).then(
-      () => changed(`${device.serial} hängt jetzt bei ${place.name}.`),
+      () => {
+        pick(null);
+        changed(`${device.serial} hängt jetzt bei ${place.name}.`);
+      },
       (problem: unknown) =>
         onMessage({
           kind: "alert",
@@ -163,7 +303,7 @@ export function useFloorPoints({
 
   const pinned = points
     .filter((entry) => hasPlan && (entry.x !== null || entry.id === moving?.id))
-    .filter((entry) => shown || placing !== null || entry.id === selected?.id);
+    .filter((entry) => shown || placing || drawing || entry.id === selected?.id);
 
   const pins = floor && hasPlan && (
     <AccessPointPins
@@ -171,7 +311,7 @@ export function useFloorPoints({
       points={pinned}
       selectedId={selected?.id ?? null}
       moving={moving?.at ?? null}
-      catching={placing !== null || moving !== null}
+      catching={placing || drawing || moving !== null}
       onSelect={(point) =>
         navigate(point.id === selected?.id ? locationPath(floor.id) : accessPointPath(point))
       }
@@ -179,50 +319,82 @@ export function useFloorPoints({
     />
   );
 
-  const tools: ReactNode = data?.can_create && floor && !moving && (
-    <div className="ap-tools">
-      {placing ? (
-        <>
-          <p role="status">
-            {placing.device
-              ? `Tipp auf die Stelle, an der ${placing.device.name || placing.device.serial} hängt.`
-              : "Tipp auf die Stelle, an der der Access Point hängt, auch außerhalb der Räume."}
-          </p>
-          <div className="actions">
+  const fresh = (data?.new_devices.length ?? 0) > 0;
+  // Den Knopf zum Einzeichnen hat sonst der Hinweis neben dem Grundriss
+  const boxShown = fresh && !selected && !roomOpen;
+  const tools: ReactNode = data?.can_create &&
+    floor &&
+    !moving &&
+    !drawing &&
+    (placing || !boxShown) && (
+      <div className="ap-tools">
+        {placing ? (
+          <>
+            <p role="status">
+              Tipp auf die Stelle, an der der Access Point hängt, auch außerhalb der Räume.
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                aria-haspopup="dialog"
+                onClick={() => onPoint(CENTER)}
+              >
+                In die Mitte setzen
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setSetting(null)}
+              >
+                Setzen beenden
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
             <button
               type="button"
               className="button button-secondary"
-              aria-haspopup="dialog"
-              onClick={() => onPoint(CENTER)}
+              aria-haspopup={hasPlan || fresh ? undefined : "dialog"}
+              onClick={fresh ? startDrawing : begin}
             >
-              In die Mitte setzen
+              {fresh
+                ? "Access Points einzeichnen"
+                : hasPlan
+                  ? "Access Point setzen"
+                  : "Access Point eintragen"}
             </button>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => setSetting(null)}
-            >
-              Setzen beenden
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <button
-            type="button"
-            className="button button-secondary"
-            aria-haspopup={hasPlan ? undefined : "dialog"}
-            onClick={() => begin(null)}
-          >
-            {hasPlan ? "Access Point setzen" : "Access Point eintragen"}
-          </button>
-          <InfoTip term="racks.ap-platz" />
-        </>
-      )}
-    </div>
-  );
+            <InfoTip term="racks.ap-platz" />
+          </>
+        )}
+      </div>
+    );
 
-  const side = !selected ? null : moving && floor ? (
+  const side = !selected ? (
+    drawing &&
+    data &&
+    floor && (
+      <DrawPanel
+        key={floor.id}
+        data={data}
+        floor={floor}
+        chosen={chosen}
+        area={areaId}
+        areaMissing={areaMissing}
+        busy={busy}
+        onChoose={pick}
+        onArea={(value) => {
+          setArea(value);
+          saveArea(value);
+        }}
+        onPlace={() => draw(hasPlan ? CENTER : null)}
+        onTake={(device, place) => void take(device, place)}
+        onOther={begin}
+        onDone={stopDrawing}
+      />
+    )
+  ) : moving && floor ? (
     <MovePanel
       point={selected}
       floor={floor}
@@ -263,9 +435,9 @@ export function useFloorPoints({
     )
   );
 
-  const news = data && (
-    <NewDevices data={data} hasPlan={floor && hasPlan} onDraw={begin} onTake={take} />
-  );
+  /** `tree`: keine Etage gewählt, dann stehen ihre Etagen zur Wahl */
+  const news = (tree: Locations | null = null) =>
+    data && <DrawBox data={data} tree={tree} onStart={tree ? undefined : startDrawing} />;
 
   const dialogs = data && open && (
     <>
@@ -280,13 +452,12 @@ export function useFloorPoints({
           place={open.kind === "bearbeiten" ? open.detail : null}
           toPort={open.kind === "bearbeiten" && open.toPort}
           position={open.kind === "neu" ? open.position : null}
-          device={open.kind === "neu" ? open.device : null}
           onCancel={() => setOpen(null)}
           onSaved={(saved, next) => {
             const added = open.kind === "neu";
             changed(`${saved.name} ist ${added ? "eingetragen" : "gespeichert"}.`);
             if (added) {
-              setSetting(next ? { floorId: floor.id, device: null } : null);
+              setSetting(next ? floor.id : null);
               if (!next) {
                 navigate(accessPointPath({ id: saved.id, floor_id: floor.id }));
               }
@@ -314,6 +485,6 @@ export function useFloorPoints({
       </p>
     ),
     /** Setzen oder Verschieben läuft: Der Grundriss nimmt nur die Stelle entgegen */
-    active: placing !== null || moving !== null,
+    active: placing || drawing || moving !== null,
   };
 }

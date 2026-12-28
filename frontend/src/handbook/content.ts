@@ -4437,18 +4437,26 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Du darfst „Racks & Kabel“ bearbeiten und pflegst den Bereich. Alle anderen sehen die Access Points nur.",
-                  "Die Etage gibt es schon. Ohne Grundriss trägst du ihn mit „Access Point eintragen“ ein und zeichnest ihn später mit „Einzeichnen“ nach.",
+                  "Die Etage gibt es schon. Hat sie keinen Grundriss, trägst du ihn mit „Hier eintragen“ ohne Stelle ein und zeichnest ihn später mit „Einzeichnen“ nach.",
                 ],
               },
               { kind: "heading", text: "Einzeichnen" },
               {
                 kind: "steps",
                 items: [
-                  "Öffne die Etage und tippe auf „Access Point setzen“.",
-                  "Tippe auf die Stelle im Grundriss oder auf „In die Mitte setzen“. Mit „+“, zwei Fingern oder Strg und Mausrad vergrößerst du ihn vorher.",
-                  "Wähl das Gerät aus der FortiGate, trag es von Hand ein oder lass den Platz erst einmal leer.",
-                  "Prüf Name und Bereich. Wähl auf Wunsch Patchfeld und Anschluss, dann zeigt die Werkbank den Weg bis zum Switch.",
-                  "„Eintragen und nächsten setzen“ bleibt beim Setzen, „Setzen beenden“ hört auf.",
+                  "Öffne die Etage und tippe auf „Access Points einzeichnen“. Aus der Liste „Access Points“ führt „Platz wählen“ dorthin.",
+                  "Pflegst du mehrere Bereiche, wähl einmal, zu welchem sie gehören.",
+                  "Wähl den Access Point. Oben stehen die von Firewalls, die an diesem Standort schon im Einsatz sind.",
+                  "Tippe auf die Stelle im Grundriss. Damit ist er gespeichert, und sein Ort ist diese Etage. Mit „+“, zwei Fingern oder Strg und Mausrad vergrößerst du den Grundriss vorher.",
+                  "Mach mit dem nächsten weiter oder tippe auf „Fertig“. „Rückgängig“ in der Meldung nimmt den letzten zurück.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Der Name kommt aus der FortiGate. Name, Bereich und Anschluss änderst du danach am Access Point.",
+                  "„Vermutlich Ersatz“: Ein neues Gerät heißt wie ein Platz, dessen Gerät weg oder offline ist. „Bei … tauschen“ setzt es dort ein.",
+                  "„Ohne FortiGate eintragen“ legt ein anderes Modell oder einen leeren Platz an. Gibt es kein neues Gerät, heißt der Knopf „Access Point setzen“.",
                 ],
               },
               { kind: "heading", text: "Ändern und löschen" },
@@ -4475,7 +4483,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Sie ist nach Firewall gruppiert, ohne das Recht „FortiGate“ nach Standort; dann fehlt auch die Firewall.",
                   "Mit „Offline oder fehlt“, „Ohne Anschluss“, „Nicht eingezeichnet“ und „Platz ohne Gerät“ findest du, was noch zu tun ist.",
-                  "Ein Klick auf eine Zeile öffnet den Grundriss, geändert wird nur dort. „Excel-Export“ lädt alle Treffer.",
+                  "Ein Klick auf eine Zeile öffnet den Grundriss, geändert wird nur dort. „Platz wählen“ steht bei allen, die noch keinen haben. „Excel-Export“ lädt alle Treffer.",
                 ],
               },
               { kind: "heading", text: "Häufige Fragen" },
@@ -4487,8 +4495,8 @@ export const AREAS: readonly Area[] = [
                     "Tippe dort auf „Anschluss wählen“. Zur Wahl stehen eingebaute Patchfelder und nur Anschlüsse ohne Strecke dahinter. Steht in der Liste „kein Switch“, fehlt noch das Kabel vom Patchfeld zum Switch; das steckst du am Patchfeld mit „Verbinden“.",
                   ],
                   [
-                    "Warum fehlt „Noch nicht eingezeichnet“?",
-                    "Diese Liste und die Notiz am Platz sieht nur die IT. Fehlt sie auch dort, darf der API-Benutzer der FortiGate vielleicht noch kein WLAN lesen.",
+                    "Warum fehlt „Access Points einzeichnen“?",
+                    "Entweder haben schon alle einen Platz, oder du pflegst keinen Bereich. Neue Geräte aus der FortiGate und die Notiz am Platz sieht nur die IT. Fehlen sie auch dort, darf der API-Benutzer der FortiGate vielleicht noch kein WLAN lesen.",
                   ],
                   ["Woher kommt das Kürzel im Namen?", "Aus den Stammdaten unter „Nummernkreise“."],
                 ],

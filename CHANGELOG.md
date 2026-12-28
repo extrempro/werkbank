@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.400.0] – 2026-12-29
+
+### Hinzugefügt
+
+- **Access Points einzeichnen:** Auswahl neben dem Grundriss mit Suche und Gruppen (vermutlicher Ersatz, dann je Firewall, an diesem Standort genutzte zuerst); ein Tipp auf den Grundriss speichert ohne Fenster, mit „Rückgängig“ (`modules/inventory/DrawAccessPoints.tsx`, Adresse `?einzeichnen=`).
+- **Liste „Access Points“:** „Platz wählen“ bei Geräten ohne Platz führt über die Etage zum Einzeichnen (`GET /api/racks/access-points/liste`, Feld `can_place`).
+
+### Geändert
+
+- **Standorte:** Statt aller Access Points ohne Platz stehen dort nur ihre Zahl und der Weg zum Einzeichnen, ohne gewählte Etage die Etagen zur Wahl. Von Hand oder ohne Gerät geht es über „Ohne FortiGate eintragen“.
+
 ## [0.399.1] – 2026-12-28
 
 ### Sicherheit

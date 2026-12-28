@@ -749,6 +749,7 @@ def test_list_rights_and_export(world: World, fg: int) -> None:
     place(world, "AP-2")
     rows = everywhere(world)
     assert (rows["AP-9"]["id"], rows["AP-9"]["floor_id"]) == (-devices["FP2"], None)
+    assert rows["AP-9"]["can_place"] and not rows["AP-1"]["can_place"]
     assert rows["AP-1"]["device"]["firewall"] == "fw-core" and "geheim" not in str(rows)
 
     def export(ids: list[int] | None) -> list[list[str]]:
@@ -767,6 +768,9 @@ def test_list_rights_and_export(world: World, fg: int) -> None:
     assert [entry.details for entry in log] == [{"anzahl": n} for n in (0, 1, 1, 3)]
     for wrong in ({"ids": ["x"]}, {"ids": [2**40]}):
         world.send("post", f"{AP}/export", wrong, 422)
+    # Neue Geräte sehen, aber keinen Bereich pflegen: kein „Platz wählen“
+    world.login([*READER, *STOCK], "sieht")
+    assert not everywhere(world)["AP-9"]["can_place"]
     # Nur „Racks & Kabel“: ohne Firewall, ohne Nutzung des Büros, ohne neue Geräte
     world.login(READER, "leser")
     rows = everywhere(world)
