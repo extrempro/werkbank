@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.401.0] – 2026-12-28
+## [0.401.0] – 2026-12-29
 
 ### Hinzugefügt
 
@@ -14,6 +14,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - **VLANs am Switch:** Kacheln mit VLAN in seiner Farbe und Zahl der tagged, VLANs als Knöpfe zum Hervorheben (`PortNet.tsx`), Liste je Anschluss, je VLAN oder gleiche zusammen mit Suche (`VlanOverview.tsx`). Die Liste der gesteckten Geräte unter den Kacheln steht an Switches mit VLANs jetzt in dieser Tabelle.
+
+## [0.400.0] – 2026-12-29
+
+### Hinzugefügt
+
+- **Access Points einzeichnen:** Auswahl neben dem Grundriss mit Suche und Gruppen (vermutlicher Ersatz, dann je Firewall, an diesem Standort genutzte zuerst); ein Tipp auf den Grundriss speichert ohne Fenster, mit „Rückgängig“ (`modules/inventory/DrawAccessPoints.tsx`, Adresse `?einzeichnen=`).
+- **Liste „Access Points“:** „Platz wählen“ bei Geräten ohne Platz führt über die Etage zum Einzeichnen (`GET /api/racks/access-points/liste`, Feld `can_place`).
+
+### Geändert
+
+- **Standorte:** Statt aller Access Points ohne Platz stehen dort nur ihre Zahl und der Weg zum Einzeichnen, ohne gewählte Etage die Etagen zur Wahl. Von Hand oder ohne Gerät geht es über „Ohne FortiGate eintragen“.
+
+## [0.399.1] – 2026-12-28
+
+### Sicherheit
+
+- **Sicherheits-Header:** Die Content Security Policy setzt `base-uri 'none'`, wie von ASVS 5.0 empfohlen.
 
 ## [0.399.0] – 2026-12-28
 

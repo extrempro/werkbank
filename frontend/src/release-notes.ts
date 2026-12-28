@@ -41,7 +41,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.401.0",
-    date: "2026-12-28",
+    date: "2026-12-29",
     summary:
       "Am Switch siehst du auf einen Blick, welches VLAN an welchem Anschluss liegt und wo der Switch anders eingestellt ist.",
     sections: [
@@ -71,6 +71,47 @@ export const RELEASES: readonly Release[] = [
             caption: "Steht ganz oben auf der Seite des Switches.",
           },
         ],
+      },
+    ],
+  },
+  {
+    version: "0.400.0",
+    date: "2026-12-29",
+    summary: "Access Points zeichnest du jetzt mit zwei Klicks ein, ohne lange Liste.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: „Access Points einzeichnen“ öffnet neben dem Grundriss eine Auswahl mit Suche, nach Firewall gruppiert. Du wählst einen aus und tippst auf die Stelle, dann ist er gespeichert. „Rückgängig“ nimmt ihn zurück.",
+          "Neu: In der Liste „Access Points“ steht bei allen ohne Ort „Platz wählen“. Du wählst die Etage und landest direkt beim Einzeichnen.",
+          "Geändert: Unter „Standorte“ steht statt der langen Liste nur noch, wie viele Access Points keinen Platz haben. Am Gebäude wählst du gleich die Etage.",
+          "Geändert: Den Bereich wählst du einmal für alle, die du einzeichnest. Name und Anschluss änderst du danach am Access Point.",
+        ],
+        images: [
+          {
+            file: "0.400.0-access-points-einzeichnen-vorher.webp",
+            alt: "Grundriss einer Etage, rechts daneben eine lange Liste aller Access Points ohne Platz, jeder mit eigenem Knopf „Einzeichnen“",
+            label: "Vorher",
+            caption: "Access Points einzeichnen",
+          },
+          {
+            file: "0.400.0-access-points-einzeichnen-nachher.webp",
+            alt: "Grundriss einer Etage, rechts daneben die Auswahl mit Suche und Gruppen je Firewall, ein Access Point ist gewählt",
+            label: "Nachher",
+            caption: "Access Points einzeichnen",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.399.1",
+    date: "2026-12-28",
+    summary: "Die Werkbank ist im Browser noch etwas besser abgesichert.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: ["Strengere Vorgaben für den Browser. An der Bedienung ändert sich nichts."],
       },
     ],
   },

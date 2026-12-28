@@ -5,6 +5,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_LOCATIONS_PATH } from "../../navigation";
 import { StateBadge } from "../inventory/AccessPointPins";
+import { FloorDialog } from "../inventory/DrawAccessPoints";
 import {
   accessPointPath,
   exportAccessPoints,
@@ -111,7 +112,20 @@ const FILTERS = [
   },
 ];
 
-function Place({ point }: { point: ListedPoint }) {
+function Place({ point, onPlace }: { point: ListedPoint; onPlace: () => void }) {
+  if (point.can_place) {
+    return (
+      <button
+        type="button"
+        className="button button-secondary button-dense"
+        aria-haspopup="dialog"
+        aria-label={`Platz für ${point.name} wählen`}
+        onClick={onPlace}
+      >
+        Platz wählen
+      </button>
+    );
+  }
   if (!placed(point)) {
     return <span className="budget-muted">noch nicht eingezeichnet</span>;
   }
@@ -148,6 +162,7 @@ function Uplink({ point }: { point: ListedPoint }) {
 export function AccessPointsPage() {
   const [points, setPoints] = useState<ListedPoint[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [placing, setPlacing] = useState<ListedPoint | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
 
   useEffect(() => {
@@ -178,7 +193,8 @@ export function AccessPointsPage() {
         <h1>Access Points</h1>
         <p className="page-sub">
           Alle Access Points an allen Standorten: wo sie hängen, ob sie laufen und an welchem Switch
-          sie stecken. Ein Klick öffnet den Grundriss, dort änderst du sie auch.
+          sie stecken. Ein Klick öffnet den Grundriss, dort änderst du sie auch. Wer noch keinen
+          Platz hat, bekommt ihn über „Platz wählen“.
         </p>
       </header>
       {failed && (
@@ -228,14 +244,22 @@ export function AccessPointsPage() {
               <div className="when-narrow cell-sub">{side(point).join(" · ")}</div>
             )
           }
-          target={(point) => ({
-            to:
-              point.floor_id === null
-                ? `${INVENTORY_LOCATIONS_PATH}?${FROM_LIST}`
-                : `${accessPointPath({ id: point.id, floor_id: point.floor_id })}&${FROM_LIST}`,
-          })}
+          target={(point) =>
+            point.can_place
+              ? { open: () => setPlacing(point) }
+              : {
+                  to:
+                    point.floor_id === null
+                      ? `${INVENTORY_LOCATIONS_PATH}?${FROM_LIST}`
+                      : `${accessPointPath({ id: point.id, floor_id: point.floor_id })}&${FROM_LIST}`,
+                }
+          }
           columns={[
-            { label: "Ort", sort: "ort", cell: (point) => <Place point={point} /> },
+            {
+              label: "Ort",
+              sort: "ort",
+              cell: (point) => <Place point={point} onPlace={() => setPlacing(point)} />,
+            },
             {
               label: "Gerät",
               sort: "geraet",
@@ -289,6 +313,24 @@ export function AccessPointsPage() {
               }),
             )
           }
+        />
+      )}
+      {placing && (
+        <FloorDialog
+          name={placing.name}
+          deviceId={-placing.id}
+          firewall={firewallOf(placing)}
+          nearFloors={
+            new Set(
+              points
+                ?.filter(
+                  (point) => firewallOf(placing) && firewallOf(point) === firewallOf(placing),
+                )
+                .flatMap((point) => point.floor_id ?? []),
+            )
+          }
+          fromList
+          onClose={() => setPlacing(null)}
         />
       )}
       <Feedback message={message} onClose={() => setMessage(null)} />
