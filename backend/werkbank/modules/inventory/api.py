@@ -14,6 +14,7 @@ from werkbank.core.bulk import MAX_DB_ID
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.listing import GroupCount, GroupQuery, SortQuery, grouped, ordered
 from werkbank.core.models import User
+from werkbank.core.palette import PaletteColor
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.models import (
@@ -42,7 +43,12 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplacePurpose,
 )
 from werkbank.modules.inventory.places import RoomPlace, room_place
-from werkbank.modules.inventory.rack_roles import clean_role_name, rack_role_free
+from werkbank.modules.inventory.rack_roles import (
+    change_role,
+    clean_role_name,
+    free_role_color,
+    rack_role_free,
+)
 from werkbank.modules.licensing.models import LicQuota
 
 router = APIRouter(prefix="/api/inventory")
@@ -184,6 +190,7 @@ class KitOut(BaseModel):
 class RackRoleOut(BaseModel):
     id: int
     name: str
+    color: str
     # So viele Rack-Geräte haben sie
     used: int
 
@@ -1435,7 +1442,7 @@ def master_data(db: Session) -> MasterDataOut:
             ).all()
         ],
         rack_roles=[
-            RackRoleOut(id=row.id, name=row.name, used=role_use.get(row.id, 0))
+            RackRoleOut(id=row.id, name=row.name, color=row.color, used=role_use.get(row.id, 0))
             for row in db.scalars(
                 select(InventoryRackRole).order_by(
                     func.lower(InventoryRackRole.name), InventoryRackRole.id
@@ -1910,16 +1917,20 @@ def delete_purpose(
 
 
 class RackRoleIn(NameIn):
+    # Ohne Angabe: beim Anlegen die am seltensten genutzte Farbe, beim Ändern unverändert
+    color: PaletteColor | None = None
+
     _role_name = field_validator("name")(clean_role_name)
 
 
 @router.post("/rack-roles", status_code=status.HTTP_201_CREATED)
 def create_rack_role(request: Request, body: RackRoleIn, user: Editor, db: DbDep) -> MasterDataOut:
     rack_role_free(db, body.name, None)
-    row = InventoryRackRole(name=body.name)
+    row = InventoryRackRole(name=body.name, color=body.color or free_role_color(db))
     db.add(row)
     db.flush()
-    _audit(db, request, user, "rackrolle_angelegt", "rackrolle", row.id, {"name": row.name})
+    details: dict[str, object] = {"name": row.name, "farbe": row.color}
+    _audit(db, request, user, "rackrolle_angelegt", "rackrolle", row.id, details)
     db.commit()
     return master_data(db)
 
@@ -1932,10 +1943,9 @@ def update_rack_role(
     if row is None:
         raise _not_found()
     rack_role_free(db, body.name, row.id)
-    before = row.name
-    row.name = body.name
-    details: dict[str, object] = {"vorher": before, "nachher": row.name}
-    _audit(db, request, user, "rackrolle_geaendert", "rackrolle", row.id, details)
+    details = change_role(row, body.name, body.color)
+    if details:
+        _audit(db, request, user, "rackrolle_geaendert", "rackrolle", row.id, details)
     db.commit()
     return master_data(db)
 

@@ -30,7 +30,8 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { AreaTag } from "./AreaTag";
-import { areaColorClass, colorsOf } from "./areaColors";
+import { paletteClass } from "../../palette";
+import { colorsOf } from "./areaColors";
 import {
   applyTicketBulk,
   exportTickets,
@@ -719,7 +720,7 @@ export function TicketTable({
                   run.rows.map((ticket) => {
                     const mine = Boolean(meOid) && ticket.assignee_oid === meOid;
                     const classes = [
-                      colors ? areaColorClass(colors[ticket.area.id]) : "",
+                      colors ? paletteClass(colors[ticket.area.id]) : "",
                       mine ? "ticket-row-mine" : "",
                     ]
                       .filter(Boolean)

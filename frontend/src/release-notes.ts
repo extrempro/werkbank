@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.388.0",
+    date: "2026-12-28",
+    summary: "Die Liste der Rack-Geräte zeigt Rollen in Farbe und Switch-Stacks als Block.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "In der Liste der Rack-Geräte steht jetzt die Rolle, farbig und mit Namen. So siehst du auf einen Blick, was ein Gerät macht.",
+          "Die Farbe einer Rolle wählst du dort, wo du die Rollen pflegst.",
+          "Die Switches eines Stacks stehen als Block zusammen. Der Kopf nennt den Stack, wie viele Switches er hat, den Master und die Racks. Du kannst den Block zuklappen.",
+          "Zeigt eine Suche nur einen Teil des Stacks, holst du mit „Ganzen Stack zeigen“ die übrigen dazu. Mit „Stacks zusammen zeigen“ schaltest du die Blöcke aus.",
+        ],
+        images: [
+          {
+            file: "0.388.0-geraeteliste-vorher.webp",
+            alt: "Liste der Rack-Geräte vorher: ohne Rolle, die Switches eines Stacks stehen als einzelne Zeilen",
+            label: "Vorher",
+          },
+          {
+            file: "0.388.0-geraeteliste-nachher.webp",
+            alt: "Liste der Rack-Geräte jetzt: farbige Rollen in einer eigenen Spalte, die Switches eines Stacks stehen als Block unter einem gemeinsamen Kopf",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.387.0",
     date: "2026-12-28",
     summary: "VLANs haben eine eigene Liste, und am Netz wählst du sie daraus aus.",

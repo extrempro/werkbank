@@ -42,6 +42,8 @@ export interface Selection<K extends RowId = number> {
 export function useSelection<K extends RowId = number>(
   visible: readonly K[],
   matching: readonly K[],
+  /** Treffer für „Alle N Treffer wählen“, wenn die Liste daneben noch weitere Zeilen zeigt */
+  hits: readonly K[] = matching,
 ): Selection<K> {
   const [picked, setPicked] = useState<ReadonlySet<K>>(new Set());
   const ids = useMemo(() => matching.filter((id) => picked.has(id)), [matching, picked]);
@@ -80,8 +82,8 @@ export function useSelection<K extends RowId = number>(
         }
         return next;
       }),
-    canSelectAll: allVisible && ids.length < matching.length,
-    selectAll: () => setPicked(new Set(matching)),
+    canSelectAll: allVisible && hits.some((id) => !picked.has(id)),
+    selectAll: () => setPicked(new Set([...ids, ...hits])),
     clear: () => setPicked(new Set()),
   };
 }
