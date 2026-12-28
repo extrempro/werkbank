@@ -825,7 +825,11 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
           status={{
             label: "Status",
             value: state,
-            onChange: setState,
+            // Die Zahl am Filter gilt ohne den Grund aus „Zu klären“
+            onChange: (next) => {
+              setState(next);
+              setReason("");
+            },
             options: STATES.map((entry) => ({
               value: entry.id,
               label: entry.label,
@@ -884,7 +888,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             />
           )}
         </div>
-        <ReasonNote groups={todoGroups} reason={reason} onClear={() => setReason("")} />
+        {last && <ReasonNote groups={todoGroups} reason={reason} onClear={() => setReason("")} />}
         {shown && shown.length > 0 && (
           <div className="list-head asset-list-head">
             <p className="small" role="status">
