@@ -154,6 +154,7 @@ describe("Feld „Art“", () => {
 describe("Liste der Rack-Geräte", () => {
   const data = {
     ...rights,
+    found_devices: 0,
     roles: [],
     kinds,
     devices: [device(1, "server-01"), blank],

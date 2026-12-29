@@ -201,7 +201,11 @@ def test_fetch_reads_switches() -> None:
         return fetch(FortiGateClient(config, transport))
 
     found = run(sample.sample_transport).runtime["switches"]
-    assert [(row["serial"], row["name"]) for row in found] == [("S124FP0000000007", "switch-07")]
+    assert [(row["serial"], row["name"]) for row in found] == [
+        ("S124FP0000000007", "switch-07"),
+        ("S148FP0000000011", "switch-11"),
+        ("S148FP0000000012", "switch-12"),
+    ]
     assert found[0]["vlans"] == [[20, "clients"], [30, "telefone"]]
     # Ohne Switch-Controller fehlt nichts, ohne Leserecht steht es als Hinweis am Abruf
     none = run(_switch_answers(NotAvailableError("404")))

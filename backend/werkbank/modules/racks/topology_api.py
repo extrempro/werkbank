@@ -11,7 +11,8 @@ from werkbank.core.bulk import MAX_IDS
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import now_utc
 from werkbank.core.xlsx import Cell, Sheet, download
-from werkbank.modules.racks.common import Reader, audit, request_ip
+from werkbank.modules.racks.common import Reader, audit, rack_access, request_ip
+from werkbank.modules.racks.found_devices import may_see_found, open_count
 from werkbank.modules.racks.models import KINDS
 from werkbank.modules.racks.topology import LinkOut, TopologyOut, UnitOut, topology
 from werkbank.modules.racks.topology_decide import UnitId
@@ -19,9 +20,16 @@ from werkbank.modules.racks.topology_decide import UnitId
 router = APIRouter(prefix="/api/racks/topologie")
 
 
+class PlanOut(TopologyOut):
+    # Switches und Firewalls aus dem IT-Monitoring ohne Rack-Gerät; 0, wer sie nicht anlegen darf
+    missing: int
+
+
 @router.get("")
-def read_topology(user: Reader, db: DbDep) -> TopologyOut:
-    return topology(db, user, now_utc())
+def read_topology(user: Reader, db: DbDep) -> PlanOut:
+    data = topology(db, user, now_utc())
+    missing = open_count(db) if rack_access(db, user).any and may_see_found(user) else 0
+    return PlanOut(**data.__dict__, missing=missing)
 
 
 class ExportIn(BaseModel):

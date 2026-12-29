@@ -25,7 +25,7 @@ function Known({ row }: { row: TunnelRow }) {
   const text = {
     erkannt: `verbunden mit ${row.peer}`,
     zugeordnet: `zugeordnet: ${row.peer}`,
-    fehlt: `führt zu ${row.peer}. Diese FortiGate steht nur im IT-Monitoring, nicht unter „Rack-Geräte“.`,
+    fehlt: `führt zu ${row.peer}. Diese FortiGate steht bisher nur im IT-Monitoring. Leg sie unter „Gefundene Geräte“ an, dann erscheint der Tunnel im Plan.`,
     fremd: "gehört nicht zu uns",
     offen: "Gegenseite unbekannt",
   }[row.state];

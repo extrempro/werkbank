@@ -11,6 +11,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Topologie, VPN-Tunnel:** IPsec-Tunnel zwischen den eingetragenen Firewalls, gestrichelt in Netzplan und 3D, dazu in Karte, Liste und Excel (`modules/racks/tunnels.py`). Grundlage ist der gespeicherte Stand der FortiGates; ob ein Tunnel steht, wird nicht gelesen. Sie zählen nicht als Kabel und nicht beim Ausfall.
 - **Topologie, „VPN zuordnen“:** Gegenseite von Hand wählen, wo sie sich nicht erkennen lässt (`TopologyTunnels.tsx`, Tabelle `rack_tunnel_peers`, Migration 0203).
 
+## [0.416.0] – 2026-12-29
+
+### Neu
+
+- **Gefundene Geräte (`/bestand/racks/geraete/gefunden`):** FortiGates und verwaltete FortiSwitches aus dem IT-Monitoring, für die ein Rack-Gerät fehlt, auswählen und gesammelt anlegen, mit oder ohne Rack, dazu Excel-Export (`modules/racks/found_devices.py`, `found_devices_api.py`, `GET` und `POST /api/racks/gefunden`). Das Modell wird je Typ einmal gewählt oder aus den gelesenen Anschlüssen neu angelegt.
+- **Topologie und Rack-Geräte:** Hinweis, wie viele Geräte aus dem IT-Monitoring noch fehlen (`missing`, `found_devices`).
+- **Handbuch:** Thema „Switches und FortiGates gesammelt anlegen“.
+
+### Geändert
+
+- **FortiGate, verwaltete Switches:** Der Abruf merkt sich je Anschluss, ob er für LWL ist und PoE liefern kann.
+
 ## [0.415.0] – 2026-12-29
 
 ### Neu

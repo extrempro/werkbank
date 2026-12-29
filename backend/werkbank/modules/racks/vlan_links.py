@@ -261,8 +261,10 @@ class Suggestions:
         """Der eine Vorschlag für ein Gerät oder die Mitglieder seines Stacks, mit dem Grund"""
         rows = list(devices)
         own = {address for row in rows if (address := self.device_addresses.get(row.id))}
-        names = {_short(row.name) for row in rows}
-        names |= {_short(self.stacks[row.stack_id]) for row in rows if row.stack_id in self.stacks}
+        names = {short_name(row.name) for row in rows}
+        names |= {
+            short_name(self.stacks[row.stack_id]) for row in rows if row.stack_id in self.stacks
+        }
         for reason, wanted, found in (
             (SAME_ADDRESS, own, self.addresses),
             (SAME_NAME, names, self.names),
@@ -273,7 +275,7 @@ class Suggestions:
         return None
 
 
-def _short(name: str) -> str:
+def short_name(name: str) -> str:
     """Ohne Domäne, Groß- und Kleinschreibung egal"""
     return name.strip().split(".")[0].casefold()
 
@@ -296,10 +298,10 @@ def suggestions(db: Session, visible: Visible) -> Suggestions:
         return out
     hosts = {row.hostid: row for row in db.scalars(select(ZbxHost))}
     for row in out.free:
-        out.names[row.id].add(_short(row.name))
+        out.names[row.id].add(short_name(row.name))
         host = hosts.get(row.key) if row.kind == ZABBIX else None
         if host is not None:
-            out.names[row.id].add(_short(host.host))
+            out.names[row.id].add(short_name(host.host))
             out.addresses[row.id] = {
                 str(item["address"])
                 for item in host.interfaces or []

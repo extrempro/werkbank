@@ -496,6 +496,7 @@ describe("VPN-Tunnel", () => {
     row(1, "vpn-b", { state: "erkannt", peer: "fw-2", peer_id: 8 }),
     row(1, "einwahl"),
     row(8, "vpn-a", { state: "erkannt", peer: "fw-1", peer_id: 1 }),
+    row(8, "vpn-c", { state: "fehlt", peer: "fg-c" }),
   ];
 
   it("zeichnet Tunnel gestrichelt und nennt sie auf der Karte, nicht als Leitung", async () => {
@@ -533,6 +534,7 @@ describe("VPN-Tunnel", () => {
         .map((entry) => entry.textContent),
     ).toEqual(["Gegenseite unbekannt", "fw-2, Gebäude B", "Gehört nicht zu uns"]);
     expect(dialog.getAllByText(/^verbunden mit/)).toHaveLength(2);
+    expect(dialog.getByText(/^führt zu fg-c\./)).toHaveTextContent("„Gefundene Geräte“");
     expect(dialog.getByRole("button", { name: "Speichern" })).toBeDisabled();
     fireEvent.change(choice, { target: { value: "8" } });
     fireEvent.click(dialog.getByRole("button", { name: "Speichern" }));

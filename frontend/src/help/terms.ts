@@ -648,6 +648,11 @@ export const HELP = {
     text: "Bei der Anmeldung kann der RADIUS-Server jedem Gerät ein eigenes VLAN zuweisen. Was er vergibt, kann die Werkbank nicht lesen, deshalb hinterlegst du es hier.",
     topic: ["it-bestand", "access-points-wlan"],
   },
+  "racks.gefunden": {
+    term: "Gefundene Geräte",
+    text: "FortiGates und Switches, die das IT-Monitoring kennt, die aber noch kein Rack-Gerät sind. Erkannt werden sie an der Seriennummer.",
+    topic: ["it-bestand", "gefundene-geraete"],
+  },
   "racks.netzplan": {
     term: "Topologie",
     text: "Eine Verbindung ist eingetragen (als Kabel), gelesen (der Switch meldet seinen Nachbarn) oder beides. Gelesenes ändert deine Einträge nie von selbst.",
@@ -1590,9 +1595,11 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   "/bestand/racks": [["it-bestand", "racks"]],
   "/bestand/racks/geraete": [
     ["it-bestand", "rack-geraete"],
+    ["it-bestand", "gefundene-geraete"],
     ["it-bestand", "rack-geraet-pflegen"],
     ["it-bestand", "rack-kabel"],
   ],
+  "/bestand/racks/geraete/gefunden": [["it-bestand", "gefundene-geraete"]],
   "/bestand/racks/kabel": [["it-bestand", "rack-kabel"]],
   "/bestand/racks/access-points": [["it-bestand", "access-points"]],
   "/bestand/racks/topologie": [["it-bestand", "topologie"]],

@@ -501,6 +501,9 @@ def switch_ports(item: dict[str, Any], numbers: dict[str, int]) -> list[dict[str
                 "all": source.get("allowed-vlans-all") == "enable",
                 "lag": _ap_text(trunk.get("port-name")) if trunk else "",
                 "skip": skip,
+                # Für das Modell, wenn der Switch als Rack-Gerät angelegt wird
+                "fiber": _is_on(row.get("fiber-port")),
+                "poe": _is_on(row.get("poe-capable")),
             }
         )
     return out
@@ -533,8 +536,12 @@ def switch_neighbors(item: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def _is_on(value: object) -> bool:
+    return value in (1, "1", "enable")
+
+
 def _is_uplink(row: dict[str, Any]) -> bool:
-    return row.get("fortilink-port") in (1, "1", "enable") or bool(
+    return _is_on(row.get("fortilink-port")) or bool(
         _text(row.get("isl-local-trunk-name")) or _text(row.get("isl-peer-port-name"))
     )
 

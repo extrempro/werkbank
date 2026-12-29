@@ -74,6 +74,7 @@ import {
   NETZ_VLANS_CHECK_PATH,
   NETZ_VLANS_PATH,
   RACK_DEVICES_PATH,
+  RACK_FOUND_PATH,
   RACK_MODELS_PATH,
   EXCHANGE_PATH,
   RACK_ACCESS_POINTS_PATH,
@@ -178,6 +179,7 @@ import { parseVlanPath } from "../modules/network/vlansApi";
 import { movedRunPath, parseDevicePath, parseRoomPath, parseRunPath } from "../modules/racks/api";
 import { DevicePage } from "../modules/racks/DevicePage";
 import { DevicesPage } from "../modules/racks/DevicesPage";
+import { FoundDevicesPage } from "../modules/racks/FoundDevicesPage";
 import { ExchangePage } from "../modules/exchange/ExchangePage";
 import { ModelsPage } from "../modules/racks/ModelsPage";
 import { RacksPage } from "../modules/racks/RacksPage";
@@ -876,6 +878,8 @@ export function Layout({ me }: LayoutProps) {
     page = <RoomPage key={rackRoomId} id={rackRoomId} />;
   } else if (path === RACK_DEVICES_PATH && current) {
     page = <DevicesPage />;
+  } else if (path === RACK_FOUND_PATH && items.some((item) => item.path === RACK_DEVICES_PATH)) {
+    page = <FoundDevicesPage />;
   } else if (rackDeviceId !== null && items.some((item) => item.path === RACK_DEVICES_PATH)) {
     page = <DevicePage key={rackDeviceId} id={rackDeviceId} />;
   } else if (path === RACK_ACCESS_POINTS_PATH && current) {

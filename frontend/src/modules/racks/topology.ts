@@ -162,6 +162,8 @@ export interface Topology {
   has_readings: boolean;
   /** Switches, die Nachbarn melden, aber zu keinem Rack-Gerät gehören */
   unplaced: number;
+  /** Switches und Firewalls aus dem IT-Monitoring ohne Rack-Gerät; 0 ohne die Rechte dafür */
+  missing: number;
   /** gelesene Verbindungen ohne eingetragenes Kabel */
   without_cable: number;
   /** nur mit Leserecht für die FortiGates */

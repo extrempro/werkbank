@@ -14,7 +14,9 @@ def _n(*names: str) -> list[dict[str, str]]:
     return [{"name": name} for name in names]
 
 
-def _switch_port(number: int, native: str, *tagged: str, trunk: str = "") -> dict[str, Any]:
+def _switch_port(
+    number: int, native: str, *tagged: str, trunk: str = "", fiber: bool = False
+) -> dict[str, Any]:
     return {
         "port-name": f"port{number}",
         "type": "physical",
@@ -24,6 +26,22 @@ def _switch_port(number: int, native: str, *tagged: str, trunk: str = "") -> dic
         "access-mode": "static",
         "isl-local-trunk-name": trunk,
         "fortilink-port": 0,
+        "fiber-port": int(fiber),
+        "poe-capable": int(not fiber),
+    }
+
+
+def _switch_48(name: str, serial: str) -> dict[str, Any]:
+    """Switch mit 48 Kupferanschlüssen (PoE) und vier für LWL"""
+    return {
+        "switch-id": serial,
+        "sn": serial,
+        "name": name,
+        "ports": [
+            *(_switch_port(number, "clients", "telefone") for number in range(1, 49)),
+            *(_switch_port(number, "clients", fiber=True) for number in range(49, 53)),
+            {"port-name": "internal", "type": "physical", "vlan": "clients"},
+        ],
     }
 
 
@@ -379,7 +397,9 @@ DEVICES: dict[str, dict[str, Any]] = {
                     _switch_port(23, "clients", trunk="uplink-07"),
                     _switch_port(24, "clients", trunk="uplink-07"),
                 ],
-            }
+            },
+            _switch_48("switch-11", "S148FP0000000011"),
+            _switch_48("switch-12", "S148FP0000000012"),
         ],
         "router/static": [
             {"seq-num": 1, "dst": "0.0.0.0 0.0.0.0", "gateway": "10.20.0.1", "device": "uplink"},

@@ -5,7 +5,7 @@ import { usePageMessage } from "../../components/nextMessage";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { RACKS_PATH } from "../../navigation";
+import { RACK_FOUND_PATH, RACKS_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
 import { formatDay } from "../inventory/api";
 import { replaceParams } from "../monitoring/fortigate/params";
@@ -197,14 +197,23 @@ export function DevicesPage() {
             <Link to={RACKS_PATH}>Racks</Link>.
           </p>
         </div>
-        {data?.can_create && (
-          <button
-            type="button"
-            className="button button-primary"
-            onClick={() => replaceParams({ auswahl: "neu" })}
-          >
-            Gerät anlegen
-          </button>
+        {data && (data.can_create || data.found_devices > 0) && (
+          <div className="actions">
+            {data.found_devices > 0 && (
+              <Link to={RACK_FOUND_PATH} className="button button-secondary">
+                Gefundene Geräte ({data.found_devices})
+              </Link>
+            )}
+            {data.can_create && (
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => replaceParams({ auswahl: "neu" })}
+              >
+                Gerät anlegen
+              </button>
+            )}
+          </div>
         )}
       </header>
       {failed && (

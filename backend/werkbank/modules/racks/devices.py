@@ -76,9 +76,8 @@ from werkbank.modules.racks.catalog import (
     KindOut,
     ModelIn,
     fields_for,
-    fill_model,
     kinds_out,
-    model_audit,
+    new_model,
 )
 from werkbank.modules.racks.common import (
     NETZ_ROLES,
@@ -108,6 +107,7 @@ from werkbank.modules.racks.common import (
     room_refs,
     touch,
 )
+from werkbank.modules.racks.found_devices import may_see_found, open_count
 from werkbank.modules.racks.kind_change import (
     change_kind,
     chosen_passive,
@@ -238,6 +238,8 @@ class DevicesOut(BaseModel):
     without_area: bool
     can_create: bool
     can_manage: bool
+    # Aus dem IT-Monitoring, was hier noch als Gerät fehlt; 0 ohne die Rechte dafür
+    found_devices: int
 
 
 @dataclass
@@ -373,6 +375,7 @@ def list_devices(user: Reader, db: DbDep) -> DevicesOut:
         without_area=access.may_place(None),
         can_create=access.any,
         can_manage=access.admin,
+        found_devices=open_count(db) if access.any and may_see_found(user) else 0,
     )
 
 
@@ -794,7 +797,7 @@ class DeviceCreate(DeviceBase):
         return self
 
 
-def _link(db: Session, row: RackDevice, hardware_id: int | None, serial: str) -> None:
+def link_hardware(db: Session, row: RackDevice, hardware_id: int | None, serial: str) -> None:
     """Verknüpfung zum IT-Bestand; ohne gilt die eigene Seriennummer."""
     if hardware_id is not None and hardware_id != row.hardware_id:
         # Dieselbe Antwort für „gibt es nicht“ und „ist vergeben“: kein Ausfragen des Bestands
@@ -829,6 +832,46 @@ def _put(
     sync_hardware_room(db, user, ip, row, rack)
 
 
+def device_of(
+    model: RackModel, name: str, area_id: int | None, department_id: int | None
+) -> RackDevice:
+    """Neues Gerät mit den Angaben seines Modells"""
+    return RackDevice(
+        name=name,
+        kind=model.kind,
+        passive=model.passive,
+        model=model.name,
+        units=model.units,
+        half_depth=model.half_depth,
+        side="vorn",
+        fields={},
+        area_id=area_id,
+        department_id=department_id,
+    )
+
+
+def add_device(
+    db: Session,
+    user: CurrentUser,
+    ip: str | None,
+    row: RackDevice,
+    model: RackModel,
+    place: PlaceIn | None,
+) -> None:
+    """Einbauen und eintragen, mit Anschlüssen, Verlauf und Audit, ohne Commit. Rechte prüft und
+    `lock_racks` hält der Aufrufer."""
+    touch(row, user)
+    with db.no_autoflush:
+        _put(db, user, ip, row, place)
+    db.add(row)
+    _flush(db)
+    set_groups(db, row.id, [PortGroupIn(**item) for item in model.ports])
+    values = device_values(db, row)
+    log(db, user, row, None, values)
+    details = audit_values(values)
+    audit(db, user, ip, "rack_geraet.angelegt", "rack_geraet", row.id, details)
+
+
 @router.post("/geraete")
 def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep) -> dict[str, int]:
     maintainer(db, user)
@@ -837,29 +880,14 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
     check_department(db, body.department_id)
     role_id = _role_for(db, request, user, body, None)
     if body.new_model is not None:
-        model = RackModel()
-        fill_model(db, model, body.new_model)
-        ip = request_ip(request)
-        details = model_audit(model)
-        audit(db, user, ip, "rack_modell.angelegt", "rack_modell", model.id, details)
+        model = new_model(db, user, request_ip(request), body.new_model)
     else:
         found = db.get(RackModel, body.model_id)
         if found is None:
             raise conflict("Dieses Modell gibt es nicht mehr.")
         model = found
-    row = RackDevice(
-        name=body.name,
-        kind=model.kind,
-        passive=model.passive,
-        model=model.name,
-        units=model.units,
-        half_depth=model.half_depth,
-        side="vorn",
-        fields={},
-        area_id=body.area_id,
-        department_id=body.department_id,
-        role_id=role_id,
-    )
+    row = device_of(model, body.name, body.area_id, body.department_id)
+    row.role_id = role_id
     if body.inventory is not None:
         if not user.has_any_role(Role.INVENTORY_EDITOR):
             raise HTTPException(
@@ -880,17 +908,8 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
         row.hardware_id = hardware.id
         row.serial = ""
     else:
-        _link(db, row, body.hardware_id, body.serial)
-    touch(row, user)
-    with db.no_autoflush:
-        _put(db, user, request_ip(request), row, body.place)
-    db.add(row)
-    _flush(db)
-    set_groups(db, row.id, [PortGroupIn(**item) for item in model.ports])
-    values = device_values(db, row)
-    log(db, user, row, None, values)
-    values_out = audit_values(values)
-    audit(db, user, request_ip(request), "rack_geraet.angelegt", "rack_geraet", row.id, values_out)
+        link_hardware(db, row, body.hardware_id, body.serial)
+    add_device(db, user, request_ip(request), row, model, body.place)
     db.commit()
     return {"id": row.id}
 
@@ -938,7 +957,7 @@ def update_device(
     linked = row.hardware_id
     role_id = _role_for(db, request, user, body, row)
     with db.no_autoflush:
-        _link(db, row, body.hardware_id, body.serial)
+        link_hardware(db, row, body.hardware_id, body.serial)
         row.name = body.name
         before.update(change_kind(db, row, body.kind, passive))
         row.model = body.model
