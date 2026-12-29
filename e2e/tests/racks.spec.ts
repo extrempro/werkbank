@@ -976,8 +976,13 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
     const box = (await port.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await expect(drawing.locator("[data-weg]")).not.toHaveCount(0);
+    // Der Weg führt in einen anderen Raum: Dessen Racks kommen nach und ändern die Zeichnung
+    const otherRoom = page.waitForResponse((response) =>
+      /\/api\/racks\/raum\/\d+\/kabel$/.test(response.url()),
+    );
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page).toHaveURL(/anschluss=\d+/);
+    await (await otherRoom).finished();
     // Mit der rechten Maustaste verschieben, auch über den Rand hinaus; ein Klick ist das nicht
     const frame = page.getByRole("region", {
       name: "Zeichnung der Racks mit Kabeln",
@@ -988,6 +993,18 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
     await all.click();
     await expect(all).toHaveAttribute("aria-pressed", "true");
     await frame.scrollIntoViewIfNeeded();
+    let last = "";
+    await expect
+      .poll(
+        async () => {
+          const now = JSON.stringify(await drawing.boundingBox());
+          const still = now === last;
+          last = now;
+          return still;
+        },
+        { intervals: [150] },
+      )
+      .toBe(true);
     const area = (await frame.boundingBox())!;
     const before = (await drawing.boundingBox())!;
     await page.mouse.move(area.x + 100, area.y + 200);
