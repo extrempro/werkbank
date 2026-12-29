@@ -34,7 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
-| 29.12.2026 | 0.425.0 | Rack im Fenster beim Einbauen und Umsetzen | nur Versionsdateien | unabhängiger Prüfer; `racks.test.tsx`, `upright.test.tsx`, `racks.spec.ts` |
+| 29.12.2026 | 0.426.0 | Rack im Fenster beim Einbauen und Umsetzen | nur Versionsdateien | unabhängiger Prüfer; `racks.test.tsx`, `upright.test.tsx`, `racks.spec.ts` |
 | 29.12.2026 | 0.424.0 | Vorhandene Rack-Geräte aus der Rackansicht einbauen | nur Versionsdateien | unabhängiger Prüfer; `tests/test_racks.py`, `racks.test.tsx`, `racks.spec.ts` |
 | 29.12.2026 | 0.422.0 | Topologie in 3D: Gebäude und Abschnitte abgrenzen | nur Versionsdateien | unabhängiger Prüfer; `topologySpace.test.ts`, `scene/NetStage.test.tsx` |
 | 29.12.2026 | 0.421.0 | DNS-Zonen: Details eines Eintrags, SPF, DMARC und DKIM zerlegt, Abruf fremder SPF-Einträge über den Server | Versionsdateien | unabhängiger Prüfer; `tests/test_network_spf.py`, `records.test.ts`, `recordText.test.ts`, `ZonePages.test.tsx` |

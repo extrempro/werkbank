@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.425.0",
+    version: "0.426.0",
     date: "2026-12-29",
     summary: "Beim Einbauen eines Geräts siehst du das Rack und klickst auf den Platz.",
     sections: [
@@ -52,12 +52,12 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.425.0-rack-im-fenster-vorher.webp",
+            file: "0.426.0-rack-im-fenster-vorher.webp",
             alt: "Bisher: Fenster zum Einbauen nur mit Feldern für Rack, Höheneinheit und Seite",
             label: "Vorher",
           },
           {
-            file: "0.425.0-rack-im-fenster-nachher.webp",
+            file: "0.426.0-rack-im-fenster-nachher.webp",
             alt: "Neu: Neben den Feldern steht das Rack mit seinen Geräten, den freien Plätzen und dem neuen Gerät",
             label: "Nachher",
           },
