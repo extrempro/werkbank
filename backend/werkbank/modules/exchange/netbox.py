@@ -25,7 +25,7 @@ from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.roles import Role
 from werkbank.modules.exchange.cabling import ALL_VLANS, NO_VLAN, PORTS, TAGGED, UNTAGGED
 from werkbank.modules.exchange.csvfile import CsvError, CsvFile
-from werkbank.modules.exchange.dns_match import coming_names, other_values, zone_of
+from werkbank.modules.exchange.dns_match import coming_names, compare_records, zone_of
 from werkbank.modules.exchange.netbox_client import some_names
 from werkbank.modules.exchange.netbox_vlans import VLAN_HEADER, VlanPlaces, split_label
 from werkbank.modules.exchange.netz import (
@@ -68,6 +68,7 @@ from werkbank.modules.network.ips import dns_view
 from werkbank.modules.network.models import NetZone
 from werkbank.modules.network.service import plain_text, zone_name
 from werkbank.modules.network.subnets import _site_names
+from werkbank.modules.network.zonefile import TTL_MAX
 from werkbank.modules.racks.common import RACK_ROLES
 from werkbank.modules.racks.models import KINDS, RackDevice, RackModel
 from werkbank.modules.racks.port_vlans import WITH_VLANS, sites_of
@@ -797,23 +798,28 @@ class Translator:
     def _zones(self, source: Source) -> list[CsvFile]:
         out = _file(source, ["Zone", "Prüfung", "Standard-TTL", "Notiz"])
         for line, row in source.rows:
-            text = _note(row.get("description", ""), row.get("comments", ""))
+            text = self._cut(out, row, 2000)
             name = row["name"].rstrip(".")
+            ttl = row.get("default_ttl", "")
+            if ttl and not (ttl.isascii() and ttl.isdigit() and int(ttl[:20]) <= TTL_MAX):
+                out.notes.append(f"Die Standard-TTL von „{name[:80]}“ ist ungültig und fehlt.")
+                ttl = ""
             # Was in NetBox nicht aktiv ist, fände der Abgleich im DNS auch nicht
-            idle = row["status"].casefold() not in ("", "active", "aktiv")
+            idle = row["status"].casefold() not in ("", "active", "aktiv", "dynamic")
             check = "keine" if idle and not self.exists(ZONES, zone_name(name) or "") else ""
-            out.rows.append((line, [name, check, row.get("default_ttl", ""), text]))
+            out.rows.append((line, [name, check, ttl, text]))
         return [out]
 
     def _records(self, source: Source) -> list[CsvFile]:
         out = _file(source, [ID_COLUMN, "Zone", "Name", "Typ", "Wert", "TTL", "Aktiv", "Notiz"])
         skipped = 0
-        idents, out.doubts = other_values(self.ctx, source.rows)
+        match = compare_records(self.ctx, source.rows)
+        out.doubts = match.doubts
         for line, row in source.rows:
             if row["type"].upper() == "SOA":
                 skipped += 1
                 continue
-            value = row["value"]
+            value = match.values.get(line, row["value"])
             if value.endswith(CUT):
                 out.problems[line] = (
                     "NetBox kürzt lange Werte beim Export. Lies für diese Zone die Zonendatei ein "
@@ -823,7 +829,7 @@ class Translator:
             active = row.get("active", "").casefold()
             active = "nein" if active in ("false", "nein") else "ja" if active else ""
             text = " ".join(row.get("description", "").split())[:300]
-            ident = idents.get(line, "")
+            ident = match.idents.get(line, "")
             cells = [ident, zone, row["name"], row["type"], value, row.get("ttl", ""), active, text]
             out.rows.append((line, cells))
         if skipped:

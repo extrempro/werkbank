@@ -109,6 +109,8 @@ class Row:
     # Fehler, weil der Bereich bzw. die zuständige Abteilung fehlt
     no_area: bool = False
     no_department: bool = False
+    # Gewählte Abteilung, wenn dabei etwas Neues entsteht
+    department: int | None = None
 
     def fail(self, reason: str) -> None:
         self.status, self.reason, self.changes = "fehler", reason, []
@@ -116,7 +118,8 @@ class Row:
     @property
     def digest(self) -> str:
         changes = [[change.field, change.before, change.after] for change in self.changes]
-        text = json.dumps([self.table.key, self.line, self.status, self.target, changes])
+        state = [self.table.key, self.line, self.status, self.target, changes, self.department]
+        text = json.dumps(state)
         return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
@@ -255,6 +258,12 @@ def _reason(exc: Exception) -> str:
     return "Ein Wert passt nicht zu den vorhandenen Einträgen."
 
 
+def _refuse(row: Row, exc: Exception) -> None:
+    row.fail(_reason(exc))
+    if isinstance(exc, ChoiceMissingError):
+        row.no_area, row.no_department = exc.area, exc.department
+
+
 Failure = (HTTPException, ValidationError, RowError, IntegrityError, DataError)
 
 
@@ -389,9 +398,7 @@ class Run:
                         f"{numbers[row.number]}."
                     )
             except Failure as exc:
-                row.fail(_reason(exc))
-                if isinstance(exc, ChoiceMissingError):
-                    row.no_area, row.no_department = exc.area, exc.department
+                _refuse(row, exc)
                 continue
             finally:
                 row.needs = sorted(self.ctx.needs)
@@ -467,7 +474,7 @@ class Run:
             # Einträge, die es nach dem Zurücknehmen nicht mehr gibt, vergessen
             ctx.db.expunge_all()
             for row, item in bundle:
-                row.fail(_reason(exc))
+                _refuse(row, exc)
                 if row.doubt and item.id is None:
                     # Meist stört genau der Eintrag, der dasselbe ist
                     row.reason += f" {row.doubt}"
@@ -480,7 +487,7 @@ class Run:
             same = item.before is not None and table.key_of(item.before) == key
             loose = (
                 row.netbox
-                and table.key in (*MODELS, "netze", "uebergeordnete-netze")
+                and table.key in (*MODELS, "netze", "uebergeordnete-netze", "zonen")
                 and not self._other_number(row, item)
             )
             keys[key] = entry_id
@@ -511,7 +518,9 @@ class Run:
         row.hints = [
             text
             for change in row.changes
-            if (text := excel_hint(change.field, change.before, change.after))
+            # „10 mail“ ist ein gewöhnlicher MX-Eintrag
+            if (table.key, change.field) != ("dns-eintraege", "Wert")
+            and (text := excel_hint(change.field, change.before, change.after))
         ]
         if row.doubt and item.id is None:
             row.hints.append(row.doubt)
@@ -526,6 +535,7 @@ class Run:
             )
         if added := self.ctx.cache.get("vlan_neu", {}).pop(entry_id, ""):
             row.hints.append(f"{added} gibt es hier noch nicht, es wird mit angelegt.")
+        row.department = self.ctx.department_id if item.id is None or added else None
         if self.expected is not None and self.expected[row.key] != row.digest:
             raise HTTPException(status_code=409, detail=STALE)
 

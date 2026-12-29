@@ -12,6 +12,7 @@ from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -36,6 +37,7 @@ from werkbank.modules.exchange.numbers import Known, load_known
 from werkbank.modules.monitoring.admin import GetterDep, netbox_config
 from werkbank.modules.monitoring.netbox import NetboxConfig, NetboxError
 from werkbank.modules.network.areas import access_of
+from werkbank.modules.network.models import NetZone
 from werkbank.modules.network.service import zone_name
 from werkbank.modules.racks.common import NETZ_ROLES, RACK_ROLES, DbId, rack_access
 
@@ -139,7 +141,7 @@ def find(
     _check(db, user, art)
     config, view_id = _config(db, settings)
     known = load_known(db)
-    zones = set(load_zones_here(db)) if art == "dns_zonen" else set[str]()
+    zones = set(db.scalars(select(NetZone.name))) if art == "dns_zonen" else set[str]()
     nets = {str(net) for net in load_here(db, user).nets.found} if art == "netze" else set[str]()
     # Solange NetBox antwortet, braucht die Anfrage keine Verbindung zur Datenbank
     db.rollback()

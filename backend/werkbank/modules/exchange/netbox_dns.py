@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from werkbank.modules.exchange.csvfile import CELL_MAX
-from werkbank.modules.exchange.dns_match import same_value
+from werkbank.modules.exchange.dns_match import value_key
 from werkbank.modules.exchange.netbox_client import (
     DNS_LISTS,
     EVERYONE,
@@ -27,7 +27,6 @@ from werkbank.modules.exchange.netbox_client import (
     choice_of,
     denied,
     id_of,
-    missing_rights,
     name_of,
     pack,
     some_names,
@@ -36,8 +35,10 @@ from werkbank.modules.exchange.netbox_client import (
 from werkbank.modules.monitoring.netbox import NetboxError
 from werkbank.modules.network.models import NetRecord, NetZone
 from werkbank.modules.network.service import zone_name
-from werkbank.modules.network.zonefile import relative_name
+from werkbank.modules.network.zonefile import TYPES, relative_name
 
+# So behandelt sie auch das Plugin; „dynamic“: Server tragen selbst dort ein
+ZONE_ACTIVE = ("", "active", "dynamic")
 SMALLER = "Wähl einzelne DNS-Zonen."
 ZONE_HEADER = ["ID", "Name", "View", "Status", "Default TTL", "Description", "Comments"]
 RECORD_HEADER = ["ID", "Zone", "Type", "Name", "Value", "TTL", "Active", "Description"]
@@ -53,7 +54,7 @@ def load_zones_here(db: Session) -> ZonesHere:
     out = ZonesHere({name: set() for name in db.scalars(select(NetZone.name))})
     query = select(NetZone.name, NetRecord.name, NetRecord.type, NetRecord.value)
     for zone, name, kind, value in db.execute(query.join(NetZone, NetZone.id == NetRecord.zone_id)):
-        out.setdefault(zone, set()).add((name.lower(), kind, same_value(value)))
+        out.setdefault(zone, set()).add((name.lower(), kind, value_key(kind, value, zone)))
     return out
 
 
@@ -66,7 +67,7 @@ def zone_detail(row: Item) -> str:
     parts = (
         text_of(row.get("description")),
         f"View {view}" if (view := name_of(row.get("view"))) else "",
-        "" if status in ("", "active") else "nicht aktiv",
+        "" if status in ZONE_ACTIVE else "nicht aktiv",
         name_of(row.get("tenant")),
     )
     return " \u00b7 ".join(part for part in parts if part)[:300]
@@ -124,7 +125,8 @@ def _read_zones(
 
 def _read_records(client: Client, zones: list[Zone], notes: list[str]) -> None:
     by_id = {zone.row["id"]: zone for zone in zones}
-    long = []
+    long: list[str] = []
+    other: set[str] = set()
     for row in client.by("dns_records", "zone_id", sorted(by_id)):
         zone = by_id.get(id_of(row.get("zone")) or 0)
         if zone is None:
@@ -134,14 +136,19 @@ def _read_records(client: Client, zones: list[Zone], notes: list[str]) -> None:
         if kind == "SOA":
             # Gehört zum DNS-Server
             continue
+        if kind not in TYPES:
+            other.add(kind[:20])
+            continue
         # Gekürzt wäre der Wert falsch, ohne dass es auffällt
         if len(html.escape(str(row.get("value") or ""), quote=False)) >= CELL_MAX:
             long.append(f"{name} ({kind}, {zone.name})")
             continue
-        identity = (name, kind, same_value(text_of(row.get("value"))))
+        identity = (name, kind, value_key(kind, text_of(row.get("value")), zone.name))
         known = zone.records.get(identity)
         if known is None or (_active(row) and not _active(known)):
             zone.records[identity] = row
+    if other:
+        notes.append(f"Diese Typen kennt die Werkbank nicht: {some_names(other)}.")
     if long:
         notes.append(f"Zu lang für die Werkbank und darum nicht dabei: {some_names(long)}.")
 
@@ -159,31 +166,41 @@ def _only_missing(zones: list[Zone], here: ZonesHere, notes: list[str]) -> list[
     return kept
 
 
-def _limit(zones: list[Zone], here: ZonesHere, limit: int, notes: list[str]) -> tuple[int, int]:
-    """Lässt weg, was über die Grenze geht: Zahl der neuen und der weggelassenen Einträge. Was
+def _limit(
+    zones: list[Zone], here: ZonesHere, limit: int, notes: list[str]
+) -> tuple[list[Zone], int]:
+    """Lässt weg, was über die Grenze geht: die übrigen Zonen und die Zahl des Neuen darin. Was
     unter einem Namen und Typ steht, bleibt zusammen, sonst sähe der Rest nach Abweichung aus."""
+    kept: list[Zone] = []
     fresh = left = 0
     for zone in zones:
-        known = here.get(zone.name, set())
+        known = here.get(zone.name)
         groups: dict[tuple[str, str], list[Identity]] = defaultdict(list)
         for key in sorted(zone.records):
-            if key not in known:
+            if key not in (known or ()):
                 groups[key[:2]].append(key)
-        fresh += zone.name not in here
+        # Eine neue Zone zählt selbst mit
+        count = int(known is None)
         for keys in groups.values():
-            if left or fresh + len(keys) > limit:
+            if fresh + count + len(keys) > limit:
                 left += len(keys)
                 for key in keys:
                     del zone.records[key]
             else:
-                fresh += len(keys)
+                count += len(keys)
+        # Neue Zonen kommen erst mit ihren Einträgen
+        if known is None and (fresh + count > limit or (groups and not zone.records)):
+            left += 1
+            continue
+        fresh += count
+        kept.append(zone)
     if left:
         notes.append(
-            f"Mehr neue Einträge gehen nicht auf einmal, {left} aus den DNS-Zonen fehlen noch. "
+            f"Mehr Neues geht nicht auf einmal, {left} DNS-Zonen und Einträge fehlen noch. "
             "Übernimm erst diese und hol dann noch einmal, mit „Nur, was noch nicht übernommen "
             "ist“."
         )
-    return fresh, left
+    return kept, fresh
 
 
 def fetch_zones(
@@ -198,17 +215,14 @@ def fetch_zones(
 ) -> Fetched:
     """Holt die gewählten Zonen mit allen Einträgen, ohne Auswahl alle. In vorhandenen Zonen
     ergänzt der Import, was fehlt. `limit`: So viele neue Einträge schafft die Vorschau noch."""
-    if missing := missing_rights(client.get, client.config, DNS_LISTS):
+    if missing := client.missing(DNS_LISTS):
         raise NetboxError(denied(missing))
     notes: list[str] = []
     zones = _read_zones(client, ids, view_id, tenants, notes)
     _read_records(client, zones, notes)
     if only_new:
         zones = _only_missing(zones, here, notes)
-    fresh, left = _limit(zones, here, limit, notes)
-    if left:
-        # Leere neue Zonen kommen erst mit ihren Einträgen
-        zones = [zone for zone in zones if zone.records or zone.name in here]
+    zones, fresh = _limit(zones, here, limit, notes)
     zone_rows: Table = [ZONE_HEADER]
     record_rows: Table = [RECORD_HEADER]
     for zone in zones:

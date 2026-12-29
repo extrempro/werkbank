@@ -10,6 +10,7 @@ from werkbank.core.roles import Role
 from werkbank.modules.exchange.cabling import find_port, split_port
 from werkbank.modules.exchange.racks import DEVICES
 from werkbank.modules.exchange.tables import (
+    ChoiceMissingError,
     Column,
     Context,
     Item,
@@ -545,8 +546,10 @@ class Subnets(AreaTable):
         vlan_id = (
             vlan.id
             if vlan and keep
-            else numbers.get(wanted, site_id, area_id, department_of(ctx, current))
+            else numbers.get(wanted, site_id, area_id, department_of(ctx, None))
         )
+        if numbers.added and ctx.departments and department_of(ctx, None) is None:
+            raise ChoiceMissingError(area=False, department=True)
         subnets._audit_vlans(ctx.db, ctx.user, ips._ip(ctx.request), numbers)
         body = subnets.SubnetIn(
             cidr=values["Netz"],

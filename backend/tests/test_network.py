@@ -151,7 +151,7 @@ def import_netbox(db: Session, settings: Settings) -> dict[str, Any]:
     rows = {row["key"]: row["digest"] for row in preview["rows"] if row["status"] == "neu"}
     if rows:
         post("/import/apply", {**files, "rows": rows})
-    return preview
+    return {**preview, "notes": fetched["notes"]}
 
 
 def run(db: Session, settings: Settings) -> MonDnsRun | None:
@@ -169,7 +169,9 @@ def test_netbox_import_then_remove(db: Session, tmp_path: Path) -> None:
 
     preview = import_netbox(db, settings)
     failed = [row["reason"] for row in preview["rows"] if row["status"] == "fehler"]
-    assert failed == ["Diesen Typ führt die Werkbank nicht."]
+    assert failed == []
+    # Einen Typ, den die Werkbank nicht führt, nennt schon das Holen
+    assert any("Diese Typen kennt die Werkbank nicht" in note for note in preview["notes"])
     zones = {zone.name: zone for zone in db.scalars(select(NetZone))}
     assert set(zones) == {"example.com", "168.192.in-addr.arpa", "alt.example.org"}
     assert zones["168.192.in-addr.arpa"].kind == "intern"
@@ -182,8 +184,8 @@ def test_netbox_import_then_remove(db: Session, tmp_path: Path) -> None:
     assert len(records) == 6
     alt = next(record for record in records if record.name == "alt")
     assert alt.active is False
-    # Zweites Mal: Es bleibt nur, was nicht geht
-    assert [row["status"] for row in import_netbox(db, settings)["rows"]] == ["fehler"]
+    # Zweites Mal: Es bleibt nichts
+    assert import_netbox(db, settings)["rows"] == []
 
     # Anbindung entfernen: Token und Adresse sind weg
     removed = client.delete(NETBOX_API, headers=HEADERS)

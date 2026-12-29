@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 from time import monotonic
 from typing import Any
 
+from werkbank.core.hidden_chars import strip_direction
 from werkbank.modules.exchange.csvfile import (
     CELL_MAX,
     FILE_MAX_BYTES,
@@ -219,6 +220,16 @@ class Client:
         count = page.get("count") if isinstance(page, dict) else None
         return count if isinstance(count, int) else 0
 
+    def missing(self, kinds: Iterable[str]) -> list[str]:
+        """Listen, die der Token nicht lesen darf; alle auf einmal statt eine nach der anderen"""
+        out = []
+        for path, title, _ in (ALL_LISTS[kind] for kind in kinds):
+            try:
+                self.once(self.config, path, [("limit", "1"), ("fields", "id")])
+            except NetboxDeniedError:
+                out.append(title)
+        return out
+
     def by(
         self,
         kind: str,
@@ -250,15 +261,7 @@ def denied(titles: list[str]) -> str:
 def missing_rights(
     get: Getter, config: NetboxConfig, kinds: Iterable[str] = tuple(LISTS)
 ) -> list[str]:
-    """Listen, die der Token nicht lesen darf; alle auf einmal statt eine nach der anderen"""
-    client = Client(get, config)
-    out = []
-    for path, title, _ in (ALL_LISTS[kind] for kind in kinds):
-        try:
-            client.once(config, path, [("limit", "1"), ("fields", "id")])
-        except NetboxDeniedError:
-            out.append(title)
-    return out
+    return Client(get, config).missing(kinds)
 
 
 # --- Werte aus NetBox lesen -------------------------------------------------------------------
@@ -296,7 +299,7 @@ def choice_of(value: object, part: str = "label") -> str:
 
 
 def some_names(names: Iterable[str]) -> str:
-    found = sorted(set(names), key=str.casefold)
+    found = sorted({strip_direction(name) for name in names}, key=str.casefold)
     more = len(found) - NAMES_MAX
     return ", ".join(found[:NAMES_MAX]) + (f" und {more} weitere" if more > 0 else "")
 
