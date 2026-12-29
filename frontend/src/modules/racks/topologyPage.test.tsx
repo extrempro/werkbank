@@ -46,6 +46,7 @@ const open = async (query = "", data: Topology = NET) => {
 const node = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name},`) });
 const tone = (name: string) => node(name).getAttribute("data-ton");
 const place = (name: string) => node(name).getAttribute("transform");
+const unlock = () => fireEvent.click(screen.getByRole("button", { name: "Anordnung ändern" }));
 
 beforeEach(() => {
   bodies = [];
@@ -165,6 +166,7 @@ describe("Netzplan", () => {
 
     expect(screen.queryByRole("button", { name: "Automatisch anordnen" })).toBeNull();
     const before = place("sw-1");
+    unlock();
     fireEvent.keyDown(node("sw-1"), { key: "ArrowRight", shiftKey: true });
     fireEvent.keyDown(node("sw-1"), { key: "ArrowRight", shiftKey: true });
     expect(place("sw-1")).not.toBe(before);
@@ -183,6 +185,7 @@ describe("Netzplan", () => {
     await open();
     const before = place("sw-1");
     refuse = 403;
+    unlock();
     fireEvent.keyDown(node("sw-1"), { key: "ArrowRight", shiftKey: true });
     expect(await screen.findByRole("alert")).toHaveTextContent("Nicht erlaubt.");
     expect(place("sw-1")).toBe(before);
@@ -202,7 +205,12 @@ describe("Netzplan", () => {
     expect(shared).not.toBe(before);
     fireEvent.keyDown(node("sw-1"), { key: "ArrowRight", shiftKey: true });
     expect(place("sw-1")).toBe(shared);
-    for (const name of ["Verschieben", "Automatisch anordnen", "Als Kabel übernehmen"]) {
+    for (const name of [
+      "Anordnung ändern",
+      "Verschieben",
+      "Automatisch anordnen",
+      "Als Kabel übernehmen",
+    ]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(sent).toHaveLength(0);
@@ -217,6 +225,7 @@ describe("Netzplan", () => {
     });
     await open("?auswahl=4");
     const before = place("sw-1");
+    unlock();
     fireEvent.click(screen.getByRole("button", { name: "Verschieben" }));
     expect(screen.getByText(/Klicke auf die Stelle/)).toHaveTextContent("sw-1");
     fireEvent.keyDown(screen.getByRole("button", { name: "Abbrechen" }), { key: "Escape" });
@@ -226,6 +235,82 @@ describe("Netzplan", () => {
     fireEvent.click(plan, { clientX: 5, clientY: 5 });
     expect(place("sw-1")).not.toBe(before);
     expect(screen.getByRole("region", { name: "sw-1" })).toBeVisible();
+  });
+
+  it("sperrt das Verschieben, bis man „Anordnung ändern“ wählt", async () => {
+    const units = NET.units.map((one) => ({ ...one, x: one.id === 5 ? 60 : 0 }));
+    await open("?auswahl=4", { ...NET, units });
+    const before = place("sw-1");
+    const drag = () => {
+      const [from, to] = [
+        { clientX: 10, clientY: 10, button: 0, pointerType: "mouse" },
+        { clientX: 80, clientY: 60, pointerType: "mouse" },
+      ];
+      fireEvent.pointerDown(node("sw-1"), from);
+      fireEvent.pointerMove(window, to);
+      fireEvent.pointerUp(window, to);
+    };
+    const locked = () => {
+      drag();
+      fireEvent.keyDown(node("sw-1"), { key: "ArrowRight", shiftKey: true });
+      expect(sent).toHaveLength(0);
+      for (const name of ["Verschieben", "Automatisch anordnen"]) {
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      }
+    };
+    locked();
+    expect(place("sw-1")).toBe(before);
+
+    unlock();
+    expect(screen.getByRole("button", { name: "Verschieben" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Automatisch anordnen" })).toBeVisible();
+    expect(screen.getByText(/gilt sofort für alle/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
+    locked();
+
+    // Esc beim Ziehen bricht nur das Ziehen ab, das Loslassen speichert nichts
+    unlock();
+    const at = (x: number, y: number) => ({
+      clientX: x,
+      clientY: y,
+      button: 0,
+      pointerType: "mouse",
+    });
+    fireEvent.pointerDown(node("sw-1"), at(10, 10));
+    fireEvent.pointerMove(window, at(90, 60));
+    expect(place("sw-1")).not.toBe(before);
+    fireEvent.keyDown(node("sw-1"), { key: "Escape" });
+    expect(place("sw-1")).toBe(before);
+    fireEvent.pointerUp(window, at(90, 60));
+    // Ebenso, wenn der Plan währenddessen gesperrt wird
+    fireEvent.pointerDown(node("sw-1"), at(10, 10));
+    fireEvent.pointerMove(window, at(90, 60));
+    fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
+    fireEvent.pointerUp(window, at(90, 60));
+    expect(place("sw-1")).toBe(before);
+    expect(sent).toHaveLength(0);
+
+    // Esc schließt erst die Karte, dann sperrt es wieder
+    unlock();
+    fireEvent.keyDown(node("sw-1"), { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Fertig" })).toBeVisible();
+    fireEvent.keyDown(node("sw-1"), { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Fertig" })).toBeNull();
+    unlock();
+    drag();
+    await waitFor(() => expect(sent).toHaveLength(1));
+  });
+
+  it("hebt die Leitung unter der Maus hervor und nennt beide Enden", async () => {
+    await open();
+    const line = [...document.querySelectorAll(".topo-reach")].find(
+      (path) => path.textContent === "core-1 – sw-1",
+    )!;
+    expect(document.querySelector(".topo-over")).toBeNull();
+    fireEvent.pointerEnter(line);
+    expect(document.querySelectorAll(".topo-over")).toHaveLength(1);
+    fireEvent.pointerLeave(line);
+    expect(document.querySelector(".topo-over")).toBeNull();
   });
 
   it("erklärt Lücken, statt sie zu verschweigen", async () => {

@@ -32079,16 +32079,17 @@ tr[data-art="uebergeordnet"] > th {
 
 .topo .topo-section {
   fill: var(--farbe-text-mittel);
+  font-size: 18px;
 }
 
 .topo .topo-room {
   fill: var(--farbe-text-mittel);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
 }
 
 .topo .topo-under {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
 }
 
@@ -32096,16 +32097,16 @@ tr[data-art="uebergeordnet"] > th {
   font-size: 20px;
 }
 
+.topo[data-klein] .topo-section {
+  font-size: 24px;
+}
+
 .topo[data-klein] .topo-room {
-  font-size: 18px;
+  font-size: 19px;
 }
 
 .topo[data-klein] .topo-under {
-  font-size: 14px;
-}
-
-.topo[data-klein] .topo-tight {
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .topo-link {
@@ -32234,9 +32235,52 @@ tr[data-art="uebergeordnet"] > th {
   opacity: 0.2;
 }
 
+/* Leitung unter der Maus: Sie bleibt kräftig, die übrigen treten zurück */
+.topo-wires[data-zeigt] .topo-lines {
+  opacity: 0.25;
+}
+
+.topo-link.topo-over {
+  stroke-width: 4;
+  pointer-events: none;
+}
+
+.topo[data-klein] .topo-link.topo-over {
+  stroke-width: 6;
+}
+
+/* Breiter als die Linie, damit die Maus sie trifft */
+.topo-reach {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 11;
+  pointer-events: stroke;
+}
+
 .topo-unit {
   outline: 0;
   cursor: pointer;
+}
+
+.topo .topo-unit text {
+  font-size: 17px;
+}
+
+.topo[data-klein] .topo-unit text {
+  font-size: 22px;
+}
+
+/* „Anordnung ändern“: Was sich ziehen lässt, ist gestrichelt umrandet */
+.topo[data-ordnen] .topo-unit {
+  cursor: move;
+}
+
+.topo[data-ordnen] .topo-unit:not([data-fest]) .topo-box {
+  stroke-dasharray: 6 4;
+}
+
+.topo[data-ordnen] .topo-unit[data-fest] {
+  cursor: not-allowed;
 }
 
 .topo[data-setzt],
@@ -32263,13 +32307,13 @@ tr[data-art="uebergeordnet"] > th {
   stroke-width: 2.5;
 }
 
-.topo .topo-big {
+.topo .topo-unit .topo-big {
   font-size: 18px;
   font-weight: 700;
 }
 
-.topo .topo-kind {
-  font-size: 13px;
+.topo .topo-unit .topo-kind {
+  font-size: 14px;
   font-weight: 500;
 }
 

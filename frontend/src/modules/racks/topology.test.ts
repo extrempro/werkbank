@@ -13,6 +13,7 @@ import {
 } from "./topology";
 import {
   drawingOf,
+  fittedName,
   gateWay,
   haWay,
   hubsOf,
@@ -20,6 +21,7 @@ import {
   isRow,
   laneOf,
   neighborOf,
+  rounded,
   shortName,
   tunnelWay,
   wayOf,
@@ -215,6 +217,26 @@ describe("Netzplan: Anordnung", () => {
     ];
     return { ...NET, units, links: [], tunnels: [], issues: [] };
   };
+  /** Eine Firewall, daran einzeln alle Switches aus vielen Abschnitten */
+  const coreless = (sections: number, each: number): Topology => {
+    const at = (index: number) =>
+      room(index + 1, `Raum ${index + 1}`, { section: `Abschnitt ${index + 1}` });
+    const switches = Array.from({ length: sections * each }, (_, index) =>
+      unit(index + 2, `sw-${index + 1}`, {
+        depth: 1,
+        up: [index + 1],
+        room: at(Math.floor(index / each)),
+      }),
+    );
+    return {
+      ...NET,
+      units: [unit(1, "fw", { kind: "firewall", depth: 0, room: at(0) }), ...switches],
+      links: switches.map(({ id }) => link(id - 1, 1, id)),
+      tunnels: [],
+      issues: [],
+      rooms: [],
+    };
+  };
   const waysIn = (data: Topology, drawing = drawingOf(data)) => {
     const lanes = hubsOf(data.tunnels);
     return [
@@ -250,6 +272,8 @@ describe("Netzplan: Anordnung", () => {
   it("führt jede Leitung rechtwinklig um fremde Standorte und Geräte herum", () => {
     const nets = [
       ...[farNet(3, 4, 20), farNet(12, 1, 8), flatNet(farNet(5, 6, 30))],
+      // Ohne Core-Switch und mit vielen Abschnitten: Die Leitungen laufen zwischen den Hälften
+      ...[2, 4].map((each) => coreless(6, each)),
       ...[haNet(true), pairNet(["1", "2"], []), pairNet(["1", "3"], ["1", "2", "3"])],
       ...[pairNet(["2", "3"], ["1"]), pairNet(["1", "1"], ["1", "2"])],
     ];
@@ -292,6 +316,87 @@ describe("Netzplan: Anordnung", () => {
       }
       expect(bad).toEqual([]);
     }
+  });
+
+  it("lässt zwischen fremden Leitungen Platz und deckt keine mit einer anderen", () => {
+    for (const data of [bigNet(1, 1, 3), farNet(3, 4, 20), farNet(12, 1, 8), farNet(5, 6, 50)]) {
+      const drawing = drawingOf(data);
+      const lanes = hubsOf(data.tunnels);
+      const depth = (id: number) => drawing.boxes.get(id)!.unit.depth ?? 99;
+      // Was am selben Gerät hängt, darf gebündelt laufen
+      const trunk = ({ a, b, id }: (typeof data.links)[number]) => {
+        const [one, two] = [drawing.boxes.get(a)!, drawing.boxes.get(b)!];
+        if (one.block !== two.block || (one.head && two.head)) {
+          return `kabel-${id}`;
+        }
+        return `an-${one.head ? a : two.head ? b : depth(a) <= depth(b) ? a : b}`;
+      };
+      const ways = [
+        ...data.links.map((one) => ({ of: trunk(one), way: wayOf(drawing, one) })),
+        ...data.tunnels.map((one) => ({
+          of: `vpn-${lanes.get(one)}`,
+          way: tunnelWay(drawing, one, lanes.get(one)!),
+        })),
+        ...data.units.filter(isGate).map(({ id }) => ({
+          of: "internet",
+          way: gateWay(drawing, drawing.boxes.get(id)!),
+        })),
+      ];
+      const boxes = [...drawing.boxes.values()];
+      // Strecken ohne das, was unter einem Gerät liegt, als [Lage, von, bis]
+      const lines = new Map<string, [number, number, number, string]>();
+      for (const { of, way } of ways) {
+        const points = corners(way);
+        points.slice(1).forEach(([x, y], index) => {
+          const [px, py] = points[index]!;
+          const down = x === px;
+          let parts = [
+            down ? [Math.min(y, py), Math.max(y, py)] : [Math.min(x, px), Math.max(x, px)],
+          ];
+          for (const box of boxes) {
+            const [side, half, middle, long] = down
+              ? [box.x, box.w / 2, box.y, box.h / 2]
+              : [box.y, box.h / 2, box.x, box.w / 2];
+            if (Math.abs((down ? x : y) - side) < half) {
+              parts = parts
+                .flatMap(([from, to]) => [
+                  [from!, Math.min(to!, middle - long)],
+                  [Math.max(from!, middle + long), to!],
+                ])
+                .filter(([from, to]) => to! > from!);
+            }
+          }
+          for (const [from, to] of parts) {
+            const at = down ? x : y;
+            lines.set([of, down, at, from, to].join(), [
+              at,
+              from!,
+              to!,
+              `${down ? "|" : "-"}${of}`,
+            ]);
+          }
+        });
+      }
+      const sorted = [...lines.values()].sort((a, b) => a[0] - b[0]);
+      const tight: string[] = [];
+      sorted.forEach(([at, from, to, name], index) => {
+        for (let next = index + 1; next < sorted.length && sorted[next]![0] - at < 9.9; next += 1) {
+          const [, start, end, other] = sorted[next]!;
+          const along = Math.min(to, end) - Math.max(from, start);
+          if (name[0] === other[0] && name !== other && along > 6) {
+            tight.push(`${name} neben ${other}`);
+          }
+        }
+      });
+      expect(tight).toEqual([]);
+    }
+  });
+
+  it("rundet Ecken ab, ohne ein Stück der Leitung zu verlieren", () => {
+    expect(rounded("M0 0L40 0L40 40")).toBe("M0 0L32 0Q40 0 40 8L40 40");
+    // Doppelte Punkte und Punkte auf gerader Strecke fallen weg, das Ende bleibt
+    expect(rounded("M0 0L0 20L60 20L90 20L90 20")).toBe("M0 0L0 12Q0 20 8 20L90 20");
+    expect(rounded("M0 0L50 0")).toBe("M0 0L50 0");
   });
 
   it("zieht einen VPN-Tunnel von Firewall zu Firewall", () => {
@@ -424,6 +529,14 @@ describe("Netzplan: Anordnung", () => {
   it("kürzt Namen in der Mitte", () => {
     expect(shortName("sw-1", 10)).toBe("sw-1");
     expect(shortName("sw-gebaeude-a-17", 10)).toBe("sw-g…-a-17");
+  });
+
+  it("kürzt nach der Breite: Großbuchstaben brauchen mehr Platz", () => {
+    expect(fittedName("sw-verwaltung-eg-01", 240, 17)).toBe("sw-verwaltung-eg-01");
+    const upper = fittedName("SW-VERWALTUNG-EG-MITTE-01", 240, 17);
+    expect(upper).toContain("…");
+    expect(upper.length).toBeLessThan(fittedName("sw-verwaltung-eg-mitte-01", 240, 17).length);
+    expect(fittedName("MMMMMMMMMM", 10, 17)).toHaveLength(5);
   });
 
   it("stellt die Mitglieder eines HA-Verbunds nebeneinander und verbindet sie", () => {

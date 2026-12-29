@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.427.0",
+    date: "2026-12-29",
+    summary: "Im Netzplan sind Leitungen und Namen besser zu erkennen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: Zwischen den Leitungen ist mehr Platz, sie liegen kaum noch aufeinander. Zeig mit der Maus auf eine Leitung, dann siehst du ihren Weg und beide Enden.",
+          "Die Geräte sind breiter, der Name steht meist ganz da. Der Plan wird dadurch breiter: Zoom hinein, um Namen zu lesen.",
+          "Verschieben ist gesperrt, bis du unten auf „Anordnung ändern“ klickst. So verrutscht nichts aus Versehen.",
+        ],
+        images: [
+          {
+            file: "0.427.0-netzplan-vorher.webp",
+            alt: "Bisher: Netzplan mit gekürzten Namen und dicht nebeneinander laufenden Leitungen",
+            label: "Vorher",
+          },
+          {
+            file: "0.427.0-netzplan-nachher.webp",
+            alt: "Jetzt: Netzplan mit breiteren Geräten, ganzen Namen und Abstand zwischen den Leitungen",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.426.0",
     date: "2026-12-29",
     summary: "Beim Einbauen eines Geräts siehst du das Rack und klickst auf den Platz.",
