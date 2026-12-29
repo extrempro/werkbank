@@ -1,5 +1,6 @@
 """API des DNS-Abgleichs der Zonen im IT-Bestand (Netz): Ergebnis, Verlauf, Entscheidungen."""
 
+import re
 from datetime import datetime, timedelta
 from typing import Annotated, Any
 
@@ -180,8 +181,7 @@ def dns_overview(user: Reader, db: DbDep) -> DnsOut:
             decision = kept.get(row.key)
             open_diff = row.status in (DIFF, MISSING)
             blocked = _adopt_blocked(row) if open_diff else None
-            measured = data.get("public_ttl")
-            public_ttl = measured if isinstance(measured, int) else None
+            public_ttl, zone_ttl = _ttl_difference(row) or (None, None)
             rows.append(
                 RowOut(
                     key=row.key,
@@ -200,7 +200,7 @@ def dns_overview(user: Reader, db: DbDep) -> DnsOut:
                     source="intern" if data.get("source") == "intern" else "oeffentlich",
                     second=_strings(data.get("second")) if data.get("second") is not None else None,
                     public_ttl=public_ttl,
-                    zone_ttl=data.get("zone_ttl"),
+                    zone_ttl=zone_ttl,
                     suggested_ttl=suggested_ttl(public_ttl) if public_ttl is not None else None,
                     cname=data.get("cname"),
                     can_adopt=open_diff and blocked is None,
@@ -401,7 +401,8 @@ def reopen_row(request: Request, body: KeyIn, user: Editor, db: DbDep) -> dict[s
 
 
 class AdoptIn(KeyIn):
-    # Neue TTL der Einträge; Pflicht, wenn die TTL im DNS größer ist als in der Zone
+    # Neue TTL der Einträge, wenn die TTL im DNS größer ist als in der Zone; ohne Angabe der
+    # Vorschlag
     ttl: int | None = Field(default=None, ge=0, le=TTL_MAX)
 
 
@@ -420,18 +421,33 @@ class AdoptOut(BaseModel):
     recheck: bool = False
 
 
+# Läufe vor 0.412.0 nennen die TTL nur in diesem Hinweis (compare.build_row)
+TTL_NOTE = re.compile(r"TTL .* ([0-9]+) s, in der Zone ([0-9]+) s\.")
+
+
+def _ttl_difference(row: MonDnsRow) -> tuple[int, int] | None:
+    """TTL im DNS (gemessen) und in der Zone, wenn sie abweicht."""
+    data = row.data if isinstance(row.data, dict) else {}
+    if row.status != DIFF:
+        return None
+    measured, own = data.get("public_ttl"), data.get("zone_ttl")
+    if isinstance(measured, int) and isinstance(own, int):
+        return measured, own
+    if "public_ttl" in data:
+        return None
+    found = next((m for m in map(TTL_NOTE.fullmatch, _strings(data.get("notes"))) if m), None)
+    return (int(found[1]), int(found[2])) if found else None
+
+
 def _adopt_blocked(row: MonDnsRow) -> str | None:
     """Warum sich bei dieser Abweichung nichts übernehmen lässt; None, wenn es geht."""
     data = row.data if isinstance(row.data, dict) else {}
-    if row.status == MISSING or data.get("missing") or data.get("extra") or data.get("public_ttl"):
+    if row.status == MISSING or data.get("missing") or data.get("extra") or _ttl_difference(row):
         return None
-    if data.get("second") is not None:
-        return (
-            "Hier gibt es nichts zu übernehmen: Das Soll stimmt mit dem ersten DNS-Server überein, "
-            "nur der zweite antwortet anders."
-        )
-    # Zeile aus einem Lauf vor 0.412.0: Die TTL steht dort nur im Hinweis
-    return "Starte zuerst „Jetzt prüfen“. Danach lässt sich die TTL übernehmen."
+    return (
+        "Hier gibt es nichts zu übernehmen: Das Soll stimmt mit dem ersten DNS-Server überein, "
+        "nur der zweite antwortet anders."
+    )
 
 
 @router.post("/adopt")
@@ -522,10 +538,14 @@ def _new_record(
 
 def _wanted_ttl(row: MonDnsRow, ttl: int | None) -> int | None:
     """Die neue TTL, wenn sie abweicht; sonst None (die TTL bleibt, wie sie ist)."""
-    measured = row.data.get("public_ttl")
-    if not isinstance(measured, int):
+    difference = _ttl_difference(row)
+    if difference is None:
         return None
-    if ttl is None or ttl < measured:
+    measured, _ = difference
+    if ttl is None:
+        # Eine Oberfläche von vor 0.412.0 (noch offener Tab) kennt das Feld nicht
+        return suggested_ttl(measured)
+    if ttl < measured:
         raise HTTPException(
             status_code=422,
             detail=f"Gib eine TTL von mindestens {measured} Sekunden an, sonst bleibt der Eintrag "
