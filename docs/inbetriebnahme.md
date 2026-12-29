@@ -23,6 +23,7 @@ Notieren: Verzeichnis-ID, Anwendungs-ID „Werkbank“, Anwendungs-ID „Werkban
 - [ ] Secrets liegen in `/opt/werkbank/secrets` (sieben Dateien, siehe [`deploy/README.md`](../deploy/README.md))
 - [ ] Kopien von `settings_key` und `backup_key` liegen getrennt vom Host, z. B. im Passwortmanager
 - [ ] Ausgehend erreichbar: `login.microsoftonline.com`, `graph.microsoft.com`, `ghcr.io` (Image holen); mit `TENANT_USAGE_ENABLED` auch `reports*.office.com` (z. B. `reports.office.com` oder regionale Hosts)
+- [ ] Für genaue TTLs im DNS-Abgleich (freiwillig): ausgehend DNS (Port 53, UDP und TCP) ins Internet
 
 ## 3. Projekt anlegen (Compose oder Git-Sync)
 

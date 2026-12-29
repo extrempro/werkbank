@@ -325,6 +325,86 @@ describe("ZonePage", () => {
     });
   });
 
+  it("zerlegt einen SPF-Eintrag und nennt, was die Dienste kosten", async () => {
+    const spf = {
+      ...detail.records[0],
+      id: 7,
+      type: "TXT",
+      fqdn: "example.com",
+      value: '"v=spf1 mx include:mail.example.net ~all"',
+      active: true,
+    };
+    const calls = stub({
+      "GET /api/netz/zones/1": { ...detail, records: [...detail.records, spf] },
+      "GET /api/netz/records/7/spf": {
+        available: true,
+        texts: { "mail.example.net": ["v=spf1 a ip4:192.0.2.0/27 -all"] },
+      },
+    });
+    window.history.replaceState(null, "", "/bestand/netz/dns/1?auswahl=7");
+    render(<ZonePage id={1} canCheckMail />);
+    const sheet = await screen.findByRole("dialog", { name: "Eintrag example.com" });
+    expect(
+      await within(sheet).findByText(/1 eigene Angabe und 1 eingebundener Dienst/),
+    ).toBeVisible();
+    expect(within(sheet).getByText("2 Abfragen")).toBeVisible();
+    fireEvent.click(within(sheet).getByText("2 Bestandteile darin ansehen"));
+    expect(await within(sheet).findByText(/192\.0\.2\.0 bis 192\.0\.2\.31/)).toBeVisible();
+    expect(
+      within(sheet).getByRole("link", { name: "example.com im Mail-Check prüfen" }),
+    ).toHaveAttribute("href", expect.stringMatching(/mail-check\?domain=example\.com$/));
+    expect(calls.filter((call) => call.url.endsWith("/spf"))).toHaveLength(1);
+  });
+
+  it("nennt eine Mindestzahl, wenn die Dienste nicht abrufbar sind", async () => {
+    const spf = {
+      ...detail.records[0],
+      id: 7,
+      type: "TXT",
+      fqdn: "example.com",
+      value: "v=spf1 include:mail.example.net include:constructor -all mx",
+      active: true,
+    };
+    stub({
+      "GET /api/netz/zones/1": { ...detail, records: [spf] },
+      "GET /api/netz/records/7/spf": { available: false, texts: {} },
+    });
+    window.history.replaceState(null, "", "/bestand/netz/dns/1?auswahl=7");
+    render(<ZonePage id={1} />);
+    expect(await screen.findByText("Nicht alle Dienste abgerufen")).toBeVisible();
+    expect(screen.getByText(/mindestens/)).toBeVisible();
+    expect(screen.getByText(/Steht hinter „all“/)).toBeVisible();
+    expect(screen.queryByRole("link", { name: /im Mail-Check prüfen/ })).toBeNull();
+  });
+
+  it("zeigt sehr lange Einträge nur zum Teil", async () => {
+    const terms = Array.from({ length: 130 }, (_, index) => `falsch${index}: ip4:192.0.2.1`);
+    const spf = {
+      ...detail.records[0],
+      id: 7,
+      type: "TXT",
+      fqdn: "example.com",
+      value: `v=spf1 ${terms.join(" ")} -all`,
+      active: true,
+    };
+    stub({ "GET /api/netz/zones/1": { ...detail, records: [spf] } });
+    window.history.replaceState(null, "", "/bestand/netz/dns/1?auswahl=7");
+    render(<ZonePage id={1} />);
+    expect(await screen.findByText("+ 31 weitere Bestandteile")).toBeVisible();
+    expect(screen.getByText("+ 110 weitere Hinweise")).toBeVisible();
+  });
+
+  it("blättert im Blatt durch die gezeigten Einträge", async () => {
+    stub({ "GET /api/netz/zones/1": detail });
+    render(<ZonePage id={1} />);
+    fireEvent.click(await screen.findByRole("button", { name: "www" }));
+    const before = window.location.search;
+    fireEvent.click(screen.getByRole("button", { name: /Vorige/ }));
+    expect(window.location.search).not.toBe(before);
+    fireEvent.click(screen.getByRole("button", { name: /Nächste/ }));
+    expect(window.location.search).toBe(before);
+  });
+
   it("meldet eine Zone, die es nicht mehr gibt", async () => {
     stub({});
     render(<ZonePage id={9} />);

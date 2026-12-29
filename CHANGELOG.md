@@ -11,6 +11,35 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Topologie in 3D, Gebäude und Abschnitte:** Jedes Gebäude steht auf einer Grundplatte mit Namen, jeder Abschnitt ist ein eigener Block mit Lücke, Umriss und gedämpftem Ton, nach Namen sortiert (`topologySpace.ts`, `scene/NetScene.ts`). Klick auf Gebäude, Abschnitt oder Schild und die Auswahl „Ort“ (nach Gebäuden gegliedert) heben hervor; der Rest bleibt blass stehen.
 - **Topologie in 3D, Internet und VPN:** laufen am Boden um fremde Gebäude herum, alle Firewalls an einer gemeinsamen Linie „Internet“, VPN-Tunnel gestrichelt daneben, ebenso die Linie „HA“. Die Bögen durch die Luft entfallen.
 
+## [0.421.0] – 2026-12-29
+
+### Neu
+
+- **DNS-Zonen, Detail eines Eintrags:** Blatt mit „Vorige“ und „Nächste“, oben steht je Typ, was der Eintrag bewirkt (`modules/network/RecordSheet.tsx`, `recordText.ts`).
+- **SPF, DMARC und DKIM zerlegt:** jeder Bestandteil mit Erklärung, dazu Warnungen (`RecordMail.tsx`). Bei SPF die Zahl der DNS-Abfragen gegen die Grenze von 10 und eingebundene Dienste zum Aufklappen; deren Einträge holt der Server (`GET /api/netz/records/{id}/spf`, `modules/network/spf.py`).
+
+### Behoben
+
+- **Mail-Check, SPF:** Binden zwei Dienste denselben dritten ein, gilt das nicht mehr als Schleife. „redirect“ neben „all“ und alles hinter „all“ zählen nicht mehr als Abfrage, „+all“ in einem eingebundenen Dienst wird gemeldet.
+
+## [0.420.0] – 2026-12-29
+
+### Neu
+
+- **DNS-Abgleich, TTL vom zuständigen Nameserver:** Öffentliche Zonen fragt der Abgleich für die TTL direkt bei ihren Nameservern (`modules/monitoring/dns_authority.py`, UDP und TCP Port 53). Die TTL ist damit genau, auch eine zu hohe in der Zone gilt als Abweichung. Antwortet keiner, bleibt es bei der bisherigen Schätzung, als „geschätzt“ gekennzeichnet. Interne DNS-Server liefern die genaue TTL, wenn sie für die Zone zuständig sind.
+- **DNS-Abgleich, mehrere auf einmal:** Einträge gesammelt übernehmen oder bewusst so lassen, mit Vorschau (`POST /api/netz/abgleich/adopt/bulk`, `/accept/bulk`, höchstens 500), dazu Excel-Export (`/export`).
+- **DNS-Abgleich, Entschiedenes:** steht 24 Stunden mit dem Ergebnis der Prüfung über der Liste.
+
+### Geändert
+
+- **DNS-Abgleich:** Liste nach Zone mit „In der Zone“ und „Im DNS“ nebeneinander, Filter nach Art der Abweichung, lange Werte über die ganze Breite mit markierter Stelle. Entschieden wird im Fenster (`ReviewDialog`) statt im Blatt; nach dem Übernehmen bleibt es offen und zeigt das Ergebnis der Prüfung. Kacheln und doppelte Filter entfallen.
+- **DNS-Abgleich:** Hat sich ein Eintrag seit dem Öffnen geändert, lehnt der Server die Entscheidung mit 409 ab. Das gilt auch, wenn seit dem letzten Lauf jemand den Eintrag in der Zone geändert hat.
+- **DNS-Abgleich:** Übernehmen lässt nicht geprüfte und nicht aktive Einträge stehen, die im Vergleich nicht vorkamen. Ändert sich bei „Bewusst so gelassen“ das Ziel eines CNAME oder die Antwort des zweiten Servers, ist der Eintrag wieder offen.
+
+### Behoben
+
+- **DNS-Abgleich:** DNS-Antworten werden strenger geprüft; unvollständige gelten als Fehler, nicht als „fehlt“. Ein unlesbarer CAA-Wert bricht den Lauf nicht mehr ab. Gleichzeitige Entscheidungen und Anstöße laufen nacheinander.
+
 ## [0.419.0] – 2026-12-29
 
 ### Neu

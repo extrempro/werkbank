@@ -35,6 +35,8 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
 | 29.12.2026 | 0.422.0 | Topologie in 3D: Gebäude und Abschnitte abgrenzen | nur Versionsdateien | unabhängiger Prüfer; `topologySpace.test.ts`, `scene/NetStage.test.tsx` |
+| 29.12.2026 | 0.421.0 | DNS-Zonen: Details eines Eintrags, SPF, DMARC und DKIM zerlegt, Abruf fremder SPF-Einträge über den Server | Versionsdateien | unabhängiger Prüfer; `tests/test_network_spf.py`, `records.test.ts`, `recordText.test.ts`, `ZonePages.test.tsx` |
+| 29.12.2026 | 0.420.0 | DNS-Abgleich: TTL vom zuständigen Nameserver, mehrere Einträge entscheiden, Export | nur Versionsdateien | unabhängiger Prüfer; `tests/test_dns_authority.py`, `tests/test_dnswire.py`, `tests/test_network_check.py`, `CheckPage.test.tsx` |
 | 29.12.2026 | 0.419.0 | Topologie: HA-Verbund, Ausfall eines Raums | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_ha.py`, `topologyPage.test.tsx` |
 | 29.12.2026 | 0.418.0 | Standorte der Firewalls für neue Access Points | `backend/migrations/versions/0204_firewall_standorte.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_access_point_sites.py`, `accessPointsPage.test.tsx` |
 | 29.12.2026 | 0.417.0 | Topologie: VPN-Tunnel zwischen Firewalls, Gegenseite zuordnen | `backend/migrations/versions/0203_vpn_tunnel.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_tunnels.py`, `topologyPage.test.tsx` |

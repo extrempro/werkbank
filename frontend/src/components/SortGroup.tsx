@@ -304,6 +304,7 @@ export function GroupHead({
   meta,
   open,
   onToggle,
+  action,
 }: {
   colSpan: number;
   title: ReactNode;
@@ -311,14 +312,26 @@ export function GroupHead({
   meta: string;
   open: boolean;
   onToggle: () => void;
+  /** Leiser Knopf rechts, z. B. „Alle 12 wählen“ */
+  action?: ReactNode;
 }) {
+  const toggle = (
+    <button type="button" className="group-toggle" aria-expanded={open} onClick={onToggle}>
+      <span className="group-toggle-name">{title}</span>
+      <span className="small">{meta}</span>
+    </button>
+  );
   return (
     <tr className="card-group group-head">
       <th scope="rowgroup" colSpan={colSpan}>
-        <button type="button" className="group-toggle" aria-expanded={open} onClick={onToggle}>
-          <span className="group-toggle-name">{title}</span>
-          <span className="small">{meta}</span>
-        </button>
+        {action ? (
+          <div className="group-head-line">
+            {toggle}
+            {action}
+          </div>
+        ) : (
+          toggle
+        )}
       </th>
     </tr>
   );

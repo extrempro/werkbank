@@ -708,10 +708,20 @@ export const HELP = {
     text: "Ein Name im DNS oder ein Gerät im Monitoring nutzt die Adresse, sie ist aber nicht vergeben. Trag sie ein oder räum den alten Eintrag dort auf.",
     topic: ["it-bestand", "ip-adressen"],
   },
+  "netz.spf_abfragen": {
+    term: "DNS-Abfragen im SPF",
+    text: "So viele Namen muss ein Empfänger nachschlagen, um den SPF-Eintrag zu prüfen. Bei mehr als 10 gilt der ganze Eintrag als fehlerhaft.",
+    topic: ["it-bestand", "dns-zonen"],
+  },
   "netz.ttl": {
     term: "TTL",
     text: "Wie lange andere eine Antwort zwischenspeichern dürfen, in Sekunden. Einträge ohne eigene TTL nutzen die der Zone.",
     topic: ["it-bestand", "dns-zonen"],
+  },
+  "netz.ttl_geschaetzt": {
+    term: "Geschätzte TTL",
+    text: "Der zuständige Nameserver hat die TTL nicht genannt. Der Wert kommt aus einem Zwischenspeicher und kann nur die Restzeit sein, die echte TTL ist dann höher.",
+    topic: ["it-bestand", "dns-abgleich"],
   },
   "netbird.pruefung": {
     term: "Prüfung der Richtlinien",

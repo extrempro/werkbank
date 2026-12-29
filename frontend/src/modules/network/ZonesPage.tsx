@@ -32,7 +32,8 @@ import {
   type Zone,
   type ZoneList,
 } from "./api";
-import { fetchDnsOverview, filterRows, type DnsOverview } from "./checkApi";
+import { fetchDnsOverview, type DnsOverview } from "./checkApi";
+import { isOpen } from "./checkRows";
 import { ShareBar, type BarPart } from "./UsageBar";
 import { ZoneForm } from "./ZoneForm";
 
@@ -285,7 +286,7 @@ export function ZonesPage() {
   };
   // Der letzte Abgleich kennt auch Zonen, die es nicht mehr gibt oder die niemand mehr prüft
   const checked = new Set(all.filter((zone) => zone.check !== "keine").map((zone) => zone.name));
-  const open = filterRows(check?.rows ?? [], "probleme", "").filter((row) => checked.has(row.zone));
+  const open = (check?.rows ?? []).filter((row) => isOpen(row) && checked.has(row.zone));
   const todo: TodoItem[] = open.map((row) => ({
     key: row.key,
     what: `${row.fqdn} ${row.type}`,

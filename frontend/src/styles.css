@@ -8857,146 +8857,383 @@ td > .budget-row-actions {
   font-size: 1rem;
 }
 
-/* IT-Monitoring › DNS-Abgleich */
+/* IT-Bestand › Netz › DNS-Abgleich */
 
-.dns-meta {
+.dns-panel {
+  background: var(--farbe-flaeche);
+}
+
+.dns-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.dns-table .col-pick {
+  width: 44px;
+}
+
+.dns-table .dns-col-name {
+  width: 22%;
+}
+
+.dns-table .dns-col-diff {
+  width: 23%;
+}
+
+.dns-table .dns-col-action {
+  width: 140px;
+}
+
+.dns-table thead th {
+  vertical-align: middle;
+}
+
+.dns-table tbody :is(td, th[scope="row"]) {
+  vertical-align: top;
+  font-weight: 400;
+}
+
+/* Aufklappbares: Pfeil nach rechts, aufgeklappt nach unten */
+.dns-more > summary {
+  gap: var(--abstand-3);
+}
+
+.dns-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.dns-more > summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.dns-more[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.dns-type {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--abstand-2) var(--abstand-4);
+  gap: var(--abstand-2);
+  font-size: 0.875rem;
+  color: var(--farbe-text-leise);
 }
 
-.dns-meta p {
-  margin: 0;
-}
-
-.dns-kpis {
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-}
-
-/* Kachel als Filter: ganze Fläche klickbar, gewählte deutlich markiert */
-.kpi-button {
+.dns-side {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--abstand-1);
+  min-width: 0;
+}
+
+.dns-side code,
+.dns-compare code,
+.dns-bulk code,
+.dns-decided code,
+.dns-table th code {
+  overflow-wrap: anywhere;
+}
+
+/* Nur in der Zone bzw. fällt weg, nur im DNS bzw. kommt dazu; steht immer auch in Worten da */
+.dns-added,
+.dns-gone {
+  padding: 0 var(--abstand-1);
+  border-radius: 4px;
+}
+
+.dns-added {
+  background: var(--farbe-ok-flaeche);
+  color: var(--farbe-ok-text);
+}
+
+.dns-gone {
+  background: var(--farbe-bad-flaeche);
+  color: var(--farbe-bad-text);
+}
+
+.dns-added code,
+.dns-gone code {
+  background: none;
+  color: inherit;
+}
+
+.dns-side small,
+.dns-compare small,
+.dns-lines small {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* Lange Werte: über die volle Breite, nur die abweichende Stelle ist markiert */
+.dns-text {
+  padding: 0;
+  background: none;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.dns-text mark {
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: var(--farbe-ok-flaeche);
+  color: var(--farbe-ok-text);
+  font-weight: 600;
+  white-space: pre-wrap;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+[data-seite="zone"] .dns-text mark {
+  background: var(--farbe-bad-flaeche);
+  color: var(--farbe-bad-text);
+}
+
+.dns-gap {
+  padding: 0 var(--abstand-1);
+  color: var(--farbe-text-leise);
+}
+
+.dns-lines {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-1);
   width: 100%;
-  font: inherit;
-  text-align: left;
-  color: var(--farbe-text);
-  cursor: pointer;
 }
 
-.kpi-button:hover {
-  border-color: var(--farbe-rand-stark);
+.dns-lines dl {
+  display: grid;
+  gap: var(--abstand-2);
+  width: 100%;
+  margin: 0;
 }
 
-.kpi-button[aria-pressed="true"] {
-  border-color: var(--farbe-primaer);
-  box-shadow: inset 0 0 0 1px var(--farbe-primaer);
+.dns-lines dl > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--abstand-2);
 }
 
-.kpi-button:focus-visible {
-  outline: 3px solid var(--farbe-fokus);
-  outline-offset: 2px;
+.dns-lines-narrow dl > div {
+  grid-template-columns: 40px minmax(0, 1fr);
 }
 
-.kpi-label {
+.dns-lines dt {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--farbe-text-leise);
 }
 
-.dns-search {
-  display: flex;
-  flex-direction: column;
-  gap: var(--abstand-1);
-  max-width: 28rem;
-  font-size: 0.875rem;
-  font-weight: 600;
+.dns-lines dd {
+  margin: 0;
 }
 
-.dns-search input {
-  min-height: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--farbe-rand-stark);
+.dns-lines dd[data-ganz] {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 var(--abstand-1);
+  border-radius: 4px;
+}
+
+.dns-lines [data-seite="zone"] dd[data-ganz] {
+  background: var(--farbe-bad-flaeche);
+  color: var(--farbe-bad-text);
+}
+
+.dns-lines [data-seite="dns"] dd[data-ganz] {
+  background: var(--farbe-ok-flaeche);
+  color: var(--farbe-ok-text);
+}
+
+.dns-lines dd[data-ganz] code {
+  color: inherit;
+}
+
+.dns-wide > p {
+  margin: 0 0 var(--abstand-2);
+}
+
+.dns-wide > .dns-ttl {
+  margin: var(--abstand-2) 0 0;
+}
+
+/* Fenster: Vergleich je Wert, bei langen Werten der Wert über den Spalten */
+.dns-compare {
+  display: grid;
+  border: 1px solid var(--farbe-rand);
   border-radius: 8px;
-  background: var(--farbe-flaeche);
-  color: var(--farbe-text);
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 400;
+  overflow: hidden;
 }
 
-.dns-zone + .dns-zone {
+.dns-compare > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) repeat(2, minmax(0, 1fr));
+  gap: var(--abstand-2);
+  padding: var(--abstand-2) var(--abstand-3);
+}
+
+.dns-compare[data-danach] > div {
+  grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr));
+}
+
+.dns-compare > div + div {
   border-top: 1px solid var(--farbe-rand);
 }
 
-.dns-zone-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--abstand-1) var(--abstand-3);
+.dns-compare-head {
+  background: var(--farbe-hover);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.dns-compare[data-lang] .dns-compare-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.dns-compare[data-lang] > div {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dns-compare[data-lang] > div > :first-child {
+  grid-column: 1 / -1;
+}
+
+.dns-compare[data-lang] [data-label]::before {
+  content: attr(data-label);
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--farbe-text-leise);
+}
+
+.dns-settled {
+  display: grid;
+  gap: var(--abstand-3);
+}
+
+.dns-settled p {
   margin: 0;
-  padding: 14px 18px var(--abstand-2);
-  font-size: 0.9375rem;
 }
 
-.dns-zone .table-wrap {
-  border: 0;
-  border-radius: 0;
-}
-
-.dns-table th:nth-child(1) {
-  width: 24%;
-}
-
-.dns-table th:nth-child(2) {
-  width: 6%;
-}
-
-.dns-table th:nth-child(3) {
-  width: 12%;
-}
-
-.dns-table tbody th {
-  background: none;
-  font-weight: 500;
-  vertical-align: top;
-}
-
-.dns-table td {
-  vertical-align: top;
-}
-
-.dns-name code,
-.dns-values code {
-  overflow-wrap: anywhere;
-}
-
-.dns-new {
-  margin-left: 6px;
-}
-
-.dns-values {
-  display: flex;
-  flex-direction: column;
-  gap: var(--abstand-0);
+/* Zuletzt entschieden */
+.dns-decided,
+.dns-bulk,
+.dns-bulk-names {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.dns-marked code {
-  padding: 0 var(--abstand-1);
-  border-radius: 4px;
-  background: var(--farbe-bad-flaeche);
-  color: var(--farbe-bad-text);
+.dns-decided li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-4);
+  padding: var(--abstand-2) 0;
+  border-top: 1px solid var(--farbe-rand);
 }
 
-.dns-note {
-  margin: 0 0 var(--abstand-1);
+/* Mehrere übernehmen */
+.dns-bulk {
+  display: grid;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+.dns-bulk li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: var(--abstand-2) var(--abstand-4);
+  padding: var(--abstand-3);
+}
+
+.dns-bulk li + li {
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.dns-bulk li[data-aus] .dns-side {
+  text-decoration: line-through;
+}
+
+.dns-bulk li .dns-bulk-name {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--abstand-2);
+  font-weight: 600;
+}
+
+/* Gruppenkopf mit Knopf (components/SortGroup.tsx) */
+.group-head-line {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  padding-right: var(--abstand-3);
+}
+
+.group-head-line .group-toggle {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.group-head-line > .button {
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .dns-compare .dns-compare-head {
+    display: none;
+  }
+
+  .dns-compare > div,
+  .dns-compare[data-danach] > div {
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  }
+
+  .dns-compare > div > :first-child {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+
+  .dns-compare [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.8125rem;
+    color: var(--farbe-text-leise);
+  }
+
+  .dns-bulk li,
+  .dns-decided li {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .dns-lines dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+/* Als Karte: lange Werte über die ganze Breite statt in einer halben Spalte */
+@container (max-width: 760px) {
+  .dns-table .dns-wide {
+    grid-column: 1 / -1;
+  }
+
+  .dns-table .dns-lines dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }
 
 /* Konto: Push auf den eigenen Geräten */
@@ -30446,6 +30683,194 @@ path.wn-warn-stroke {
 .dns-wrap {
   overflow-wrap: anywhere;
   min-width: 0;
+}
+
+/* Blatt zu einem DNS-Eintrag (network/RecordSheet.tsx), Abschnitte wie bei `.ap-sheet` */
+.record-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.record-type {
+  padding: 2px 10px;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 6px;
+  font-family: var(--schrift-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.record-type-mail {
+  border-color: transparent;
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.record-sheet h4 {
+  margin: var(--abstand-2) 0 0;
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.record-sheet .link-title {
+  padding: 0;
+  text-align: left;
+}
+
+.record-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+  min-width: 0;
+  padding: var(--abstand-3) var(--abstand-4);
+  border-radius: 8px;
+  background: var(--farbe-neutral-flaeche);
+}
+
+.record-value code,
+.record-servers code,
+.mail-parts code {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.record-note,
+.mail-parts p {
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.record-raw .record-value {
+  align-items: flex-start;
+  margin: 0 var(--abstand-4) var(--abstand-4);
+}
+
+.record-raw code {
+  font-size: 0.8125rem;
+}
+
+.record-same,
+.record-servers,
+.mail-parts {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.record-same {
+  gap: var(--abstand-1);
+}
+
+.record-servers li {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--abstand-3);
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-trenner);
+}
+
+.record-servers li + li {
+  border-top: 0;
+}
+
+.record-servers li:first-child {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+}
+
+.record-servers li:last-child {
+  border-bottom-right-radius: 8px;
+  border-bottom-left-radius: 8px;
+}
+
+.record-servers li[aria-current] {
+  background: var(--farbe-neutral-flaeche);
+}
+
+.record-rank {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* SPF, DMARC und DKIM in Bestandteilen (network/RecordMail.tsx) */
+.mail-parts {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.mail-parts > li {
+  display: grid;
+  gap: var(--abstand-1);
+  min-width: 0;
+  padding: var(--abstand-3) 0;
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.mail-part-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--abstand-3);
+}
+
+.mail-part-head .small {
+  flex: none;
+}
+
+.mail-inside .mail-parts {
+  margin-left: var(--abstand-2);
+  padding: 0 var(--abstand-3) 0 var(--abstand-4);
+  border-top: 0;
+  border-left: 2px solid var(--farbe-rand);
+}
+
+.mail-inside .mail-parts > li:last-child {
+  border-bottom: 0;
+}
+
+.spf-meter {
+  display: grid;
+  gap: var(--abstand-1);
+  font-size: 0.875rem;
+}
+
+.spf-meter-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  height: 14px;
+}
+
+.spf-meter-bar i {
+  flex: 1;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--farbe-rand);
+}
+
+.spf-meter-bar i[data-an] {
+  background: var(--farbe-ok-streifen);
+}
+
+.spf-meter-bar[data-stand="knapp"] i[data-an] {
+  background: var(--farbe-warn-streifen);
+}
+
+.spf-meter-bar[data-stand="zu-viel"] i[data-an] {
+  background: var(--farbe-bad-streifen);
+}
+
+/* Über der Grenze: höher, damit es nicht nur an der Farbe hängt */
+.spf-meter-bar i[data-ueber] {
+  height: 14px;
 }
 
 /* Kurzer Text neben Spalten mit langen Namen: Wörter bleiben ganz, solange die Tabelle
