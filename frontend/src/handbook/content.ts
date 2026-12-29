@@ -4674,6 +4674,20 @@ export const AREAS: readonly Area[] = [
                   "Zwischen zwei Räumen legt die Werkbank kein Kabel an, weil dort Patchfelder dazwischen liegen. Öffne den Anschluss und trag den Weg dort ein.",
                 ],
               },
+              { kind: "heading", text: "VPN zwischen Standorten" },
+              {
+                kind: "text",
+                text: "Gestrichelte Bögen zwischen zwei Firewalls sind IPsec-Tunnel. Du siehst sie, wenn du die FortiGates im IT-Monitoring ansehen darfst.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Die Tunnel stammen aus der Konfiguration der FortiGates. Ob ein Tunnel gerade steht, zeigt der Plan nicht.",
+                  "Klick auf eine Firewall nennt ihre Tunnel und die andere Seite. „VPN-Tunnel“ in der Karte zeigt alle, auch die zu fremden Firmen. Fehlt eine Firewall im Plan, leg sie zuerst unter „Gefundene Geräte“ an.",
+                  "„VPN zuordnen“ erscheint, wenn die Werkbank eine Gegenseite nicht erkennt, zum Beispiel bei Einwahl oder wechselnder Adresse. Wähl dort die Firewall oder „Gehört nicht zu uns“. Das musst du je Tunnel nur einmal tun.",
+                  "Ein Tunnel zählt nicht als Kabel und nicht beim Ausfall.",
+                ],
+              },
               { kind: "heading", text: "In 3D" },
               {
                 kind: "list",

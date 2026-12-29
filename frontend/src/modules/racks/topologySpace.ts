@@ -4,7 +4,7 @@
  */
 import type { TechRoom } from "./api";
 import type { P3 } from "./scene/space";
-import type { Net, NetLink, NetUnit } from "./topology";
+import type { Net, NetLink, NetTunnel, NetUnit } from "./topology";
 import { drawingOf, isGate, laneOf } from "./topologyLayout";
 
 /** Gerät in 3D; `at` ist seine Mitte */
@@ -54,6 +54,8 @@ export interface Way3 {
   rooms: Room3[];
   /** Weg dieser Firewall ins Internet */
   gate?: NetUnit;
+  /** Ein Strich dieses VPN-Tunnels */
+  tunnel?: NetTunnel;
 }
 export interface NetSpace {
   zones: Zone3[];
@@ -330,6 +332,38 @@ function gatesOf(net: Net, units: ReadonlyMap<number, Unit3>, right: number) {
   return { internet, ways };
 }
 
+/** Striche je Tunnel */
+const DASHES = 22;
+
+/** VPN-Tunnel als gestrichelter Bogen über den Dächern */
+function tunnelsOf(net: Net, units: ReadonlyMap<number, Unit3>, roof: number): Way3[] {
+  return net.data.tunnels.flatMap((tunnel, index) => {
+    const [a, b] = [units.get(tunnel.a), units.get(tunnel.b)];
+    if (!a || !b) {
+      return [];
+    }
+    // Scheitel über dem höchsten Dach, jeder Tunnel etwas höher
+    const top = 2 * (roof + 3 + (index % 5) * 1.2) - (a.at[1] + b.at[1]) / 2;
+    const at = (share: number): P3 => {
+      const bend = (from: number, over: number, to: number) =>
+        (1 - share) ** 2 * from + 2 * share * (1 - share) * over + share ** 2 * to;
+      return [
+        bend(a.at[0], (a.at[0] + b.at[0]) / 2, b.at[0]),
+        bend(a.at[1], top, b.at[1]),
+        bend(a.at[2], (a.at[2] + b.at[2]) / 2, b.at[2]),
+      ];
+    };
+    return Array.from({ length: DASHES }, (_, dash): Way3 => ({
+      key: `vpn-${tunnel.a}-${tunnel.b}-${dash}`,
+      route: [0, 0.3, 0.6].map((step) => at((dash + step + 0.2) / DASHES)),
+      links: [],
+      lane: null,
+      rooms: [a.room, b.room],
+      tunnel,
+    }));
+  });
+}
+
 /** Etagen mit dem Namen, der dort am häufigsten steht */
 function levelsOf(units: readonly NetUnit[]): NetSpace["levels"] {
   const byLevel = groups(
@@ -424,11 +458,12 @@ export function netSpaceOf(net: Net): NetSpace {
   }
   const { ways, leaders } = waysOf(net, units, zones, storey);
   const gates = gatesOf(net, units, right);
+  const roof = Math.max(...zones.map(({ highest }) => highest + 1)) * storey;
   return {
     zones,
     rooms,
     units,
-    ways: [...ways, ...gates.ways],
+    ways: [...ways, ...gates.ways, ...tunnelsOf(net, units, roof)],
     internet: gates.internet,
     storey,
     levels: levelsOf(all),

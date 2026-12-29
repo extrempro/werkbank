@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.417.0] – 2026-12-29
+
+### Neu
+
+- **Topologie, VPN-Tunnel:** IPsec-Tunnel zwischen den eingetragenen Firewalls, gestrichelt in Netzplan und 3D, dazu in Karte, Liste und Excel (`modules/racks/tunnels.py`). Grundlage ist der gespeicherte Stand der FortiGates; ob ein Tunnel steht, wird nicht gelesen. Sie zählen nicht als Kabel und nicht beim Ausfall.
+- **Topologie, „VPN zuordnen“:** Gegenseite von Hand wählen, wo sie sich nicht erkennen lässt (`TopologyTunnels.tsx`, Tabelle `rack_tunnel_peers`, Migration 0203).
+
 ## [0.416.0] – 2026-12-29
 
 ### Neu

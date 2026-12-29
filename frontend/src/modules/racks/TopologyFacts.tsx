@@ -41,6 +41,7 @@ const ISSUES = 5;
 export function TopologyFacts({ net, unit }: { net: Net; unit: NetUnit }) {
   const issues = net.issues(unit);
   const links = net.all(unit);
+  const tunnels = net.tunnels(unit);
   return (
     <>
       {issues.length > 0 && (
@@ -69,6 +70,26 @@ export function TopologyFacts({ net, unit }: { net: Net; unit: NetUnit }) {
         </details>
       )}
       <dl className="topo-facts">
+        {tunnels.length > 0 && (
+          <>
+            <dt>VPN zu</dt>
+            <dd>
+              {tunnels.map(({ other, own, far }) => (
+                <div key={other.id} className="dns-wrap">
+                  {other.name}
+                  <div className="cell-sub">
+                    {[
+                      own.length > 0 && `Tunnel ${own.join(", ")}`,
+                      far.length > 0 && `dort ${far.join(", ")}`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </div>
+                </div>
+              ))}
+            </dd>
+          </>
+        )}
         {unit.model && (
           <>
             <dt>Modell</dt>

@@ -27,6 +27,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from werkbank.db import Base
 
+# So lang liest das IT-Monitoring einen Namen höchstens ein
+TUNNEL_NAME = 255
+
 
 class RackNeighborReading(Base):
     """Was eine Quelle zuletzt zu den Nachbarn eines Switches gemeldet hat"""
@@ -108,6 +111,28 @@ class RackPlanOffset(Base):
     )
     x: Mapped[int] = mapped_column(Integer)
     y: Mapped[int] = mapped_column(Integer)
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class RackTunnelPeer(Base):
+    """Gegenseite eines IPsec-Tunnels, die sich aus der Konfiguration nicht ergibt. Ohne `peer_id`:
+    gehört nicht zu uns, z. B. ein Dienstleister."""
+
+    __tablename__ = "rack_tunnel_peers"
+    __table_args__ = (
+        UniqueConstraint("fortigate_id", "tunnel", name="uq_rack_tunnel_peers_tunnel"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fortigate_id: Mapped[int] = mapped_column(ForeignKey("mon_fg_devices.id", ondelete="CASCADE"))
+    tunnel: Mapped[str] = mapped_column(String(TUNNEL_NAME))
+    peer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_devices.id", ondelete="CASCADE"), index=True
+    )
     at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

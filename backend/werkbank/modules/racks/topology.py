@@ -45,6 +45,7 @@ from werkbank.modules.racks.neighbor_readings import CARRIES
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.port_vlans import WITH_VLANS, stored
 from werkbank.modules.racks.supply import POWER
+from werkbank.modules.racks.tunnels import TunnelOut, Tunnels, read_tunnels, sees_tunnels
 from werkbank.modules.racks.vlan_compare import Vlans, own_ports
 from werkbank.modules.racks.vlan_links import visible_for
 from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports, members_of
@@ -157,6 +158,8 @@ class UnitOut(BaseModel):
     x: int
     y: int
     can_move: bool
+    # VPN-Tunnel dieser Firewall; ohne Leserecht für die FortiGates 0
+    tunnels: int
 
 
 class VlanRef(BaseModel):
@@ -175,6 +178,10 @@ class TopologyOut(BaseModel):
     unplaced: int
     # Gelesene Verbindungen, für die kein Kabel eingetragen ist
     without_cable: int
+    # IPsec-Tunnel zwischen Firewalls, nur mit Leserecht für die FortiGates
+    tunnels: list[TunnelOut]
+    # Tunnel, deren Gegenseite niemand kennt
+    tunnels_open: int
     # Pflegt die Person überhaupt etwas unter „Racks & Kabel“?
     can_edit: bool
 
@@ -220,6 +227,25 @@ def units_of(db: Session) -> dict[int, Unit]:
         if own := norm_serial(serial if device.hardware_id is not None else device.serial):
             unit.serials.add(own)
     return out
+
+
+def unit_by_serial(units: Iterable[Unit]) -> dict[str, int]:
+    """Nur eindeutige Nummern: Eine doppelt eingetragene sagt nicht, welches Gerät gemeint ist"""
+    found: dict[str, set[int]] = defaultdict(set)
+    for unit in units:
+        for serial in unit.serials:
+            found[serial].add(unit.id)
+    return {serial: next(iter(ids)) for serial, ids in found.items() if len(ids) == 1}
+
+
+def tunnels_of(db: Session, units: dict[int, Unit]) -> Tunnels:
+    """Nur Firewalls und Router können ein Ende sein"""
+    walls = [unit for unit in units.values() if unit.kind in (graphs.FIREWALL, graphs.ROUTER)]
+    ends = {unit.id for unit in walls}
+    # Doppelt zählt über alle Geräte, auch über Switches
+    serials = {key: id_ for key, id_ in unit_by_serial(units.values()).items() if id_ in ends}
+    unit_of = {device.id: unit.id for unit in walls for device in unit.devices}
+    return read_tunnels(db, serials, unit_of)
 
 
 # --- Verbindungen aus Kabeln ------------------------------------------------------------------
@@ -401,9 +427,9 @@ class _Lookup:
         for unit in units.values():
             for name in (unit.name, *(device.name for device in unit.devices)):
                 self._add(name, unit.id)
-        serials = {serial: unit.id for unit in units.values() for serial in unit.serials}
+        serials = unit_by_serial(units.values())
         for name, runtime in db.execute(select(FgDevice.name, FgDevice.runtime)).all():
-            known = runtime or {}
+            known = runtime if isinstance(runtime, dict) else {}
             found = serials.get(norm_serial(str(known.get("serial") or "")))
             if found is not None:
                 for own_name in (name, str(known.get("hostname") or name)):
@@ -779,6 +805,7 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
             read_at[item.unit.id] = max(
                 item.row.read_at, read_at.get(item.unit.id, item.row.read_at)
             )
+    tunnels = tunnels_of(db, units) if sees_tunnels(user) else Tunnels()
     rows = [
         UnitOut(
             id=unit.id,
@@ -801,6 +828,7 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
             x=offsets.get(unit.id, (0, 0))[0],
             y=offsets.get(unit.id, (0, 0))[1],
             can_move=may_move(access, unit),
+            tunnels=sum(row.gate.unit == unit.id for row in tunnels.rows),
         )
         for unit in units.values()
     ]
@@ -819,5 +847,7 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
         has_readings=bool(reported),
         unplaced=state.unplaced,
         without_cable=len(state.without_cable),
+        tunnels=tunnels.links(),
+        tunnels_open=tunnels.open(),
         can_edit=access.any,
     )

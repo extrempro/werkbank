@@ -31571,6 +31571,7 @@ tr[data-art="uebergeordnet"] > th {
   --netz-drei: #b8437f;
   --netz-grau: #5b6b84;
   --netz-internet: #8a4fc9;
+  --netz-vpn: #0e7490;
   --netz-aus: #b42318;
   --netz-aus-flaeche: #fde4e2;
   --netz-rahmen: #e2e9f5;
@@ -31586,6 +31587,7 @@ tr[data-art="uebergeordnet"] > th {
   --netz-drei: #f08fc0;
   --netz-grau: #94a3b8;
   --netz-internet: #c39bf5;
+  --netz-vpn: #67d5ea;
   --netz-aus: #ff8f86;
   --netz-aus-flaeche: #4d1d1d;
   --netz-rahmen: #1a2437;
@@ -31656,12 +31658,20 @@ tr[data-art="uebergeordnet"] > th {
   --leitung: var(--netz-internet);
 }
 
+:is(.topo-link, .topo-legend i)[data-farbe="vpn"] {
+  --leitung: var(--netz-vpn);
+}
+
 :is(.topo-link, .topo-legend i)[data-stand="anders"] {
   --leitung: var(--farbe-warn-streifen);
 }
 
 .topo-link[data-stand="unbestaetigt"] {
   stroke-dasharray: 6 5;
+}
+
+.topo-link[data-stand="vpn"] {
+  stroke-dasharray: 14 8;
 }
 
 .topo .topo-link[data-ton="weg"] {
@@ -31817,7 +31827,7 @@ tr[data-art="uebergeordnet"] > th {
   border-top: 4px solid var(--leitung);
 }
 
-.topo-legend i[data-stand="unbestaetigt"] {
+.topo-legend i:is([data-stand="unbestaetigt"], [data-stand="vpn"]) {
   border-top-style: dashed;
 }
 

@@ -34,6 +34,7 @@ export const unit = (id: number, name: string, more: Partial<NetUnit> = {}): Net
   x: 0,
   y: 0,
   can_move: true,
+  tunnels: 0,
   ...more,
 });
 export const link = (
@@ -98,6 +99,8 @@ export const NET: Topology = {
   missing: 0,
   unplaced: 0,
   without_cable: 0,
+  tunnels: [],
+  tunnels_open: 0,
   can_edit: true,
 };
 

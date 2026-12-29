@@ -1,5 +1,5 @@
 import type { Area } from "./cableCamera";
-import { type NetLink, type NetUnit, type Topology } from "./topology";
+import { type NetLink, type NetTunnel, type NetUnit, type Topology } from "./topology";
 
 /*
  * Anordnung des Netzplans, reine Rechnung ohne DOM. Je Standort ein Block: in der Mitte Core-Switches
@@ -572,6 +572,24 @@ export function gateWay(drawing: NetDrawing, gate: Box): string {
     [x, gate.y - 9],
     [x, y],
   ]);
+}
+
+/** VPN-Tunnel als Bogen neben den Leitungen, damit er nicht wie ein Kabel aussieht */
+export function tunnelWay(drawing: NetDrawing, { a, b }: NetTunnel): string {
+  const [from, to] = [drawing.boxes.get(a), drawing.boxes.get(b)];
+  if (!from || !to) {
+    return "";
+  }
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const length = Math.hypot(dx, dy) || 1;
+  const out = Math.max(90, Math.min(length * 0.3, 420));
+  // Immer nach unten, bei Geräten untereinander nach rechts
+  const side = dx < 0 || (dx === 0 && dy > 0) ? -1 : 1;
+  const x = (from.x + to.x) / 2 - (side * dy * out) / length;
+  const low = (from.y + to.y) / 2 + (side * dx * out) / length;
+  // Der Scheitel liegt auf halber Höhe: Er bleibt in der Zeichnung
+  const y = Math.min(low, 2 * (drawing.height - 12) - (from.y + to.y) / 2);
+  return `M${from.x} ${from.y}Q${x} ${y} ${to.x} ${to.y}`;
 }
 
 /** Farbe einer Leitung: der Core-Switch, an dem sie hängt; null: keiner */
