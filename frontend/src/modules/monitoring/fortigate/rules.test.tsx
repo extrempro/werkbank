@@ -237,6 +237,8 @@ describe("Regelwerk: Offene Punkte", () => {
     fireEvent.click(within(dialog).getByRole("radio", { name: /Am Gerät beheben/ }));
     const save = within(dialog).getByRole("button", { name: "Speichern" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
+    // Die Personen lädt die Seite nach; vorher lässt sich niemand wählen
+    await within(dialog).findByRole("option", { name: "Max Muster" });
     fireEvent.change(within(dialog).getByLabelText("Zuständig"), { target: { value: "oid-max" } });
     fireEvent.change(within(dialog).getByLabelText("Frist"), { target: { value: "2027-01-31" } });
     fireEvent.click(save);
