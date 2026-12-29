@@ -4,7 +4,7 @@ import { Field } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { PersonName } from "../../components/PersonName";
 import { setLeaveGuard } from "../../router";
-import { fetchTunnels, savePeer, type Net, type TunnelRow } from "./topology";
+import { anchorOf, fetchTunnels, savePeer, type Net, type TunnelRow } from "./topology";
 
 const keyOf = (row: TunnelRow) => `${row.gate_id}-${row.name}`;
 const NOT_OURS = "fremd";
@@ -60,11 +60,14 @@ export function TunnelsDialog({
       active = false;
     };
   }, []);
+  const nameOf = (id: number) => net.units.get(id)?.ha?.name ?? net.units.get(id)?.name ?? "";
+  const chosen = unitId === null ? undefined : net.units.get(unitId);
+  // Bei HA gehören die Tunnel dem ganzen Verbund
+  const gate = chosen ? anchorOf(chosen) : unitId;
   // Offene zuerst: Ihretwegen öffnet man das Fenster meist
   const shown = (rows ?? [])
-    .filter((row) => unitId === null || row.unit_id === unitId)
+    .filter((row) => gate === null || row.unit_id === gate)
     .sort((a, b) => Number(b.state === "offen") - Number(a.state === "offen"));
-  const nameOf = (id: number) => net.units.get(id)?.name ?? "";
   const changed = shown.filter((row) => (draft[keyOf(row)] ?? chosenIn(row)) !== chosenIn(row));
   const editable = shown.some((row) => row.can_edit && !["erkannt", "fehlt"].includes(row.state));
 
@@ -147,10 +150,16 @@ export function TunnelsDialog({
               >
                 <option value="">Gegenseite unbekannt</option>
                 {net.data.units
-                  .filter(({ id, kind }) => kind !== "switch" && id !== row.unit_id)
-                  .map(({ id, name, room }) => (
+                  .filter(
+                    (unit) =>
+                      unit.kind !== "switch" &&
+                      unit.id !== row.unit_id &&
+                      // Vom Verbund steht ein Mitglied zur Wahl, es gilt für alle
+                      unit.id === anchorOf(unit),
+                  )
+                  .map(({ id, room }) => (
                     <option key={id} value={id}>
-                      {[name, room?.site].filter(Boolean).join(", ")}
+                      {[nameOf(id), room?.site].filter(Boolean).join(", ")}
                     </option>
                   ))}
                 <option value={NOT_OURS}>Gehört nicht zu uns</option>

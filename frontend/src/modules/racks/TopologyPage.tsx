@@ -11,12 +11,11 @@ import { TodoPanel } from "../../components/TodoPanel";
 import { RACK_DEVICES_PATH, RACK_FOUND_PATH } from "../../navigation";
 import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
-import { devicePath } from "./api";
 import { DeviceCreateForm } from "./DeviceCreateForm";
 import type { NetStageProps } from "./scene/NetStage";
 import { SceneLost } from "./scene/SceneLost";
 import { CablesDialog } from "./TopologyCables";
-import { TopologyFacts } from "./TopologyFacts";
+import { DeviceLinks, RoomFacts, TopologyFacts } from "./TopologyFacts";
 import { TopologyList } from "./TopologyList";
 import { TopologyPlan } from "./TopologyPlan";
 import { PointDialog } from "./TopologyPoint";
@@ -29,7 +28,9 @@ import {
   issueText,
   kindText,
   Net,
+  placeText,
   type NetIssue,
+  type NetRoom,
   type NetUnit,
   type Topology,
 } from "./topology";
@@ -195,7 +196,10 @@ export function TopologyPage() {
   const view = shown === "liste" || shown === "3d" ? shown : "plan";
   const list = view === "liste";
   const chosen = Number(useSearchParam("auswahl"));
-  const selected = net?.units.get(chosen) ?? null;
+  // Eine gemerkte Adresse kann ein Mitglied nennen, das inzwischen im Verbund aufgeht
+  const selected = net?.units.get(chosen) ?? net?.merged(chosen) ?? null;
+  const roomId = Number(useSearchParam("raum"));
+  const room = selected ? null : (net?.rooms.get(roomId) ?? null);
   const vlanText = useSearchParam("vlan");
   const vlan = data?.vlans.some(({ number }) => String(number) === vlanText)
     ? Number(vlanText)
@@ -213,7 +217,11 @@ export function TopologyPage() {
   const places = useMoves(data, fail);
   const select = (id: number | null) => {
     setTodo(false);
-    replaceParams({ auswahl: id === null ? "" : String(id) });
+    replaceParams({ auswahl: id === null ? "" : String(id), raum: "" });
+  };
+  const selectRoom = (id: number) => {
+    setTodo(false);
+    replaceParams({ raum: String(id), auswahl: "" });
   };
   const withVlan = useMemo(
     () =>
@@ -231,6 +239,9 @@ export function TopologyPage() {
         ),
       )
     : [];
+  const roomHits = needle
+    ? [...(net?.rooms.values() ?? [])].filter((entry) => text(entry.room.name).includes(needle))
+    : [];
   const issues = net?.open ?? [];
   const kept = (data?.issues ?? []).filter((issue) => issue.kept);
   const wanted = useSearchParam("klaeren");
@@ -243,7 +254,7 @@ export function TopologyPage() {
 
   const unitCard = (unit: NetUnit, move: ReactNode) => (
     <Card key={unit.id} title={unit.name} kind={kindText(unit)} onClose={() => select(null)}>
-      {net && <TopologyFacts net={net} unit={unit} />}
+      {net && <TopologyFacts net={net} unit={unit} onRoom={selectRoom} />}
       <div className="actions">
         {net && net.issues(unit)[0] && (
           <button
@@ -254,9 +265,7 @@ export function TopologyPage() {
             Klären
           </button>
         )}
-        <Link to={devicePath(unit.device_id)} className="button button-secondary">
-          Gerät öffnen
-        </Link>
+        <DeviceLinks unit={unit} />
         {unit.tunnels > 0 && (
           <button
             type="button"
@@ -271,6 +280,18 @@ export function TopologyPage() {
       </div>
     </Card>
   );
+  const roomCard = (entry: NetRoom) => (
+    <Card
+      key={`raum-${entry.id}`}
+      title={entry.room.name}
+      kind={`Raum, ${placeText(entry.room)}`}
+      onClose={() => select(null)}
+    >
+      {net && <RoomFacts net={net} room={entry} onUnit={select} />}
+    </Card>
+  );
+  const cardOf = (move: ReactNode) =>
+    selected ? unitCard(selected, move) : room ? roomCard(room) : todo ? todoCard : null;
   const todoCard = (
     <Card key="klaeren" title="Zu klären" onClose={() => setTodo(false)}>
       {issues.length === 0 && <p>Nichts offen.</p>}
@@ -321,20 +342,31 @@ export function TopologyPage() {
             />
             {!list && (
               <SearchField
-                label="Gerät suchen"
+                label="Gerät oder Raum suchen"
                 value={search}
                 onChange={setSearch}
                 placeholder="Name, Raum, Modell …"
-                total={hits.length}
-                hits={hits.map((unit) => ({
-                  key: unit.id,
-                  title: unit.name,
-                  extra: [kindText(unit), unit.room?.name].filter(Boolean).join(", "),
-                  onOpen: () => {
-                    setSearch("");
-                    select(unit.id);
-                  },
-                }))}
+                total={hits.length + roomHits.length}
+                hits={[
+                  ...roomHits.map((entry) => ({
+                    key: `raum-${entry.id}`,
+                    title: entry.room.name,
+                    extra: `Raum, ${placeText(entry.room)}`,
+                    onOpen: () => {
+                      setSearch("");
+                      selectRoom(entry.id);
+                    },
+                  })),
+                  ...hits.map((unit) => ({
+                    key: unit.id,
+                    title: unit.name,
+                    extra: [kindText(unit), unit.room?.name].filter(Boolean).join(", "),
+                    onOpen: () => {
+                      setSearch("");
+                      select(unit.id);
+                    },
+                  })),
+                ]}
               />
             )}
             {data.vlans.length > 0 && (
@@ -342,7 +374,9 @@ export function TopologyPage() {
                 VLAN
                 <select
                   value={vlan ?? ""}
-                  onChange={(event) => replaceParams({ vlan: event.target.value, auswahl: "" })}
+                  onChange={(event) =>
+                    replaceParams({ vlan: event.target.value, auswahl: "", raum: "" })
+                  }
                 >
                   <option value="">alle</option>
                   {data.vlans.map(({ number, name }) => (
@@ -405,7 +439,9 @@ export function TopologyPage() {
                 net={net}
                 vlan={withVlan}
                 selected={selected}
+                room={room}
                 onSelect={select}
+                onRoom={selectRoom}
                 onPlan={() => replaceParams({ darstellung: "" })}
                 onExport={(ids) =>
                   void exportTopology(ids).catch((problem: unknown) =>
@@ -422,9 +458,11 @@ export function TopologyPage() {
               <NetStage
                 net={net}
                 selected={selected}
+                room={room}
                 vlan={vlan}
                 onSelect={select}
-                card={selected ? unitCard(selected, null) : todo ? todoCard : null}
+                onRoom={selectRoom}
+                card={cardOf(null)}
                 onFlat={() => replaceParams({ darstellung: "" })}
               />
             </Suspense>
@@ -432,11 +470,13 @@ export function TopologyPage() {
             <TopologyPlan
               net={net}
               selected={selected}
+              room={room}
               vlan={vlan}
               onSelect={select}
+              onRoom={selectRoom}
               places={places}
               onError={fail}
-              card={(move) => (selected ? unitCard(selected, move) : todo ? todoCard : null)}
+              card={cardOf}
             />
           )}
         </>
