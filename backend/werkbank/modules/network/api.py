@@ -22,11 +22,18 @@ from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
 from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.people import oid_of, user_oids
+from werkbank.core.ratelimit import RateLimiter
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContract
-from werkbank.modules.monitoring.compare import CHECKED_TYPES, PROBLEMS
+from werkbank.modules.monitoring.compare import (
+    CHECKED_TYPES,
+    PROBLEMS,
+    strip_dot,
+    txt_content,
+)
+from werkbank.modules.monitoring.dns_check import load_config
 from werkbank.modules.network.models import (
     CHECK_INTERNAL,
     CHECK_NONE,
@@ -50,7 +57,9 @@ from werkbank.modules.network.service import (
     status_by_key,
     zone_name,
 )
+from werkbank.modules.network.spf import collect, is_spf
 from werkbank.modules.network.zonefile import TTL_MAX, TYPES, export_zone, parse_zone
+from werkbank.modules.tools.api import FetcherDep
 
 router = APIRouter(prefix="/api/netz")
 MODULE = "netz"
@@ -674,6 +683,58 @@ def _record(db: Session, record_id: int, *, lock: bool = False) -> tuple[NetReco
     if zone is None:
         raise HTTPException(status_code=404, detail="Diesen Eintrag gibt es nicht.")
     return record, zone
+
+
+class SpfOut(BaseModel):
+    # Darf die Werkbank das öffentliche DNS fragen (Abgleich eingeschaltet, öffentliche Zone)?
+    available: bool
+    # SPF-Texte je Name; None: ließ sich nicht abrufen
+    texts: dict[str, list[str] | None]
+
+
+_spf_limiter = RateLimiter()
+SPF_PER_MINUTE = 60
+
+
+def _own_spf(db: Session) -> dict[str, list[str]]:
+    """Aktive SPF-Einträge der öffentlichen Zonen; geplante Werte gelten so schon hier."""
+    rows = db.execute(
+        select(NetRecord.name, NetRecord.value, NetZone.name)
+        .join(NetZone, NetZone.id == NetRecord.zone_id)
+        .where(
+            NetZone.kind != KIND_INTERNAL,
+            NetRecord.active.is_(True),
+            NetRecord.type == "TXT",
+            NetRecord.value.icontains("v=spf1", autoescape=True),
+        )
+        .order_by(NetRecord.id)
+    )
+    out: dict[str, list[str]] = {}
+    for name, value, zone in rows:
+        if is_spf(text := txt_content(value)):
+            out.setdefault(strip_dot(fqdn_of(name, zone)), []).append(text)
+    return out
+
+
+@router.get("/records/{record_id}/spf")
+def record_spf(
+    record_id: ZoneId, user: Reader, db: DbDep, settings: SettingsDep, fetch: FetcherDep
+) -> SpfOut:
+    """Fremde SPF-Einträge, auf die dieser Eintrag verweist. Schreibt nichts."""
+    record, zone = _record(db, record_id)
+    text = txt_content(record.value)
+    if record.type.upper() != "TXT" or not is_spf(text):
+        raise HTTPException(status_code=422, detail="Das ist kein SPF-Eintrag.")
+    config = load_config(db, settings)
+    if config is None or zone.kind == KIND_INTERNAL:
+        return SpfOut(available=False, texts={})
+    if not _spf_limiter.hit(str(user.user_id), SPF_PER_MINUTE).allowed:
+        raise HTTPException(status_code=429, detail="Das waren viele Abfragen. Warte kurz.")
+    own = _own_spf(db)
+    internal = list(db.scalars(select(NetZone.name).where(NetZone.kind == KIND_INTERNAL)))
+    # Die Abfragen dauern; so lange keine Verbindung zur Datenbank halten
+    db.rollback()
+    return SpfOut(available=True, texts=collect(fetch, config.resolver, text, own, internal))
 
 
 @router.put("/records/{record_id}")

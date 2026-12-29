@@ -35,6 +35,58 @@ for (let i = 0; i < 11; i++) zone[`s${i}.example`] = ["v=spf1 ip4:192.0.2.1 -all
 const lookup: TxtLookup = async (n) => zone[n] ?? null;
 
 describe("SPF", () => {
+  it("erkennt nur echte Schleifen, nicht denselben Dienst über zwei Wege", async () => {
+    const twice: TxtLookup = async (n) =>
+      ({
+        "a.example": ["v=spf1 include:b.example include:c.example -all"],
+        "b.example": ["v=spf1 include:d.example -all"],
+        "c.example": ["v=spf1 include:d.example -all"],
+        "d.example": ["v=spf1 ip4:192.0.2.1 -all"],
+        "loop.example": ["v=spf1 include:loop.example -all"],
+      })[n] ?? null;
+    const shared = await analyzeSpf("a.example", twice);
+    expect(shared.lookups).toBe(4);
+    expect(shared.findings.some((f) => f.level === "error")).toBe(false);
+    const loop = await analyzeSpf("loop.example", twice);
+    expect(loop.findings.some((f) => f.title.startsWith("Schleife"))).toBe(true);
+  });
+
+  it("bleibt bei verschachtelten Mehrfach-includes klein", async () => {
+    let asked = 0;
+    const wide: TxtLookup = async (n) => {
+      asked++;
+      const level = Number(n[1]);
+      return [`v=spf1 ${`include:n${level + 1}.example `.repeat(9)}-all`];
+    };
+    const r = await analyzeSpf("n0.example", wide);
+    expect(asked).toBeLessThan(80);
+    expect(r.findings.some((f) => f.level === "error" && /erlaubt sind 10/.test(f.title))).toBe(
+      true,
+    );
+  });
+
+  it("meldet +all in einem include und zählt redirect neben all nicht", async () => {
+    const r = await analyzeSpf("a.example", async (n) =>
+      n === "a.example"
+        ? ["v=spf1 include:offen.example redirect=x.example -all"]
+        : ["v=spf1 +all"],
+    );
+    expect(r.lookups).toBe(1);
+    expect(r.findings.map((f) => f.title)).toContain(
+      "offen.example erlaubt jedem Server zu senden",
+    );
+  });
+
+  it("nennt bei nicht abrufbaren includes eine Mindestzahl statt eines Fehlers", async () => {
+    const r = await analyzeSpf("a.example", async (n) =>
+      n === "a.example" ? ["v=spf1 include:weg.example -all"] : undefined,
+    );
+    expect(r.incomplete).toBe(true);
+    expect(r.lookups).toBe(1);
+    expect(r.findings.some((f) => f.level === "error")).toBe(false);
+    expect(r.tree!.children[0]!.unknown).toBe(true);
+  });
+
   it("zählt Lookups über includes", async () => {
     const r = await analyzeSpf("example.com", lookup);
     expect(r.lookups).toBe(5);
