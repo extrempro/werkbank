@@ -24,6 +24,7 @@ from werkbank.config import Settings
 from werkbank.core.app_settings import NETZ_DNS_KEY, get_setting
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.compare import (
+    ADOPTED,
     CHECKED_TYPES,
     PROBLEMS,
     PublicAnswer,
@@ -406,7 +407,23 @@ def record_run(
         }
         db.add(run)
         db.flush()
+        meanwhile = _adopted_since(db, run.id, started)
         for row in result.rows:
+            if row.key in meanwhile:
+                # Während dieses Laufs übernommen: Er kennt den neuen Stand noch nicht
+                kept = meanwhile[row.key]
+                db.add(
+                    MonDnsRow(
+                        run_id=run.id,
+                        key=kept.key,
+                        fqdn=kept.fqdn,
+                        type=kept.type,
+                        zone=kept.zone,
+                        status=ADOPTED,
+                        data=dict(kept.data),
+                    )
+                )
+                continue
             db.add(
                 MonDnsRow(
                     run_id=run.id,
@@ -425,6 +442,9 @@ def record_run(
                         "netbox_url": row.netbox_url,
                         "source": row.source,
                         "second": row.second,
+                        "cname": row.cname,
+                        "public_ttl": row.public_ttl,
+                        "zone_ttl": row.zone_ttl,
                     },
                 )
             )
@@ -434,6 +454,25 @@ def record_run(
     purge(db, now=started)
     db.commit()
     return run
+
+
+def _adopted_since(db: Session, run_id: int, started: datetime) -> dict[str, MonDnsRow]:
+    """Zeilen des vorigen Laufs, deren Stand nach `started` übernommen wurde. Der vorgezogene
+    nächste Lauf prüft sie; bis dahin gelten sie weiter als übernommen."""
+    previous = db.scalar(
+        select(MonDnsRun.id)
+        .where(MonDnsRun.status == STATUS_OK, MonDnsRun.id < run_id)
+        .order_by(MonDnsRun.id.desc())
+        .limit(1)
+    )
+    rows = db.scalars(
+        select(MonDnsRow).where(MonDnsRow.run_id == previous, MonDnsRow.status == ADOPTED)
+    )
+    return {
+        row.key: row
+        for row in rows
+        if datetime.fromisoformat(str(row.data["adopted_at"])) >= started
+    }
 
 
 def purge(db: Session, *, now: datetime) -> None:

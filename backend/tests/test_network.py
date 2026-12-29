@@ -17,6 +17,7 @@ from werkbank.core.app_settings import NETBOX_KEY, NETZ_DNS_KEY, encrypt_secret,
 from werkbank.core.models import AppSetting, AuditLog, Job, JobStatus
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.admin import get_netbox_getter
+from werkbank.modules.monitoring.compare import PublicAnswer, suggested_ttl
 from werkbank.modules.monitoring.dns_check import (
     DNS_CHECK,
     CheckError,
@@ -285,7 +286,22 @@ def test_check_api_rights_decisions_and_adopt(db: Session, tmp_path: Path) -> No
     )
     adopted = client.post(f"{CHECK_API}/adopt", json={"key": key}, headers=HEADERS)
     assert adopted.status_code == 200, adopted.text
-    assert adopted.json() == {"added": 1, "removed": 1, "deactivated": 0}
+    assert adopted.json() == {
+        "added": 1,
+        "removed": 1,
+        "deactivated": 0,
+        "rechecked": 0,
+        "ttl": None,
+        "cname": None,
+        "recheck": True,
+    }
+    # Bis zum neuen Lauf: übernommen, mit neuem Soll, keine Abweichung und nicht noch einmal
+    marked = next(row for row in client.get(CHECK_API).json()["rows"] if row["key"] == key)
+    assert marked["status"] == "uebernommen" and marked["expected"] == ["192.0.2.6"]
+    assert marked["can_adopt"] is False and marked["missing"] == marked["extra"] == []
+    assert client.get(f"{CHECK_API}/summary").json()["deviations"] == 1
+    for path, payload in (("adopt", {"key": key}), ("accept", {"key": key, "reason": "x"})):
+        assert client.post(f"{CHECK_API}/{path}", json=payload, headers=HEADERS).status_code == 422
     values = [
         record.value
         for record in db.scalars(
@@ -301,6 +317,181 @@ def test_check_api_rights_decisions_and_adopt(db: Session, tmp_path: Path) -> No
     assert run(db, settings) is not None
     assert client.get(CHECK_API).json()["result_run"]["counts"].get("abweichend", 0) == 0
     assert "abgleich.oeffentlich_uebernommen" in set(db.scalars(select(AuditLog.action)))
+
+
+def adopt_setup(
+    db: Session, tmp_path: Path, records: list[dict[str, Any]]
+) -> tuple[Any, NetZone, Settings]:
+    settings = settings_with_key(tmp_path)
+    netbox_settings(db, settings)
+    zone = NetZone(name="example.com", kind="oeffentlich", check="oeffentlich", default_ttl=3600)
+    db.add(zone)
+    db.flush()
+    db.add_all(NetRecord(zone_id=zone.id, **record) for record in records)
+    db.commit()
+    client = client_for(make_app(settings))
+    login_as(client, ["Netz.Reader", "Netz.Editor"], oid="netz-pflege")
+    return client, zone, settings
+
+
+def check_with(db: Session, settings: Settings, answers: dict[str, PublicAnswer]) -> None:
+    """Ein Lauf mit festen Antworten je „Name|Typ“ statt des Resolvers."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            "werkbank.modules.monitoring.dns_check.resolve",
+            lambda _fetch, _resolver, fqdn, kind: answers.get(f"{fqdn}|{kind}", PublicAnswer()),
+        )
+        assert record_run(db, settings) is not None
+
+
+def status_of(client: Any, key: str) -> dict[str, Any]:
+    rows = client.get(CHECK_API).json()["rows"]
+    found: dict[str, Any] = next(row for row in rows if row["key"] == key)
+    return found
+
+
+NS = [f"ns{number}.example.net." for number in (1, 2)]
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("old", [["ns1.example.net", "ns2.example.net."], ["ns1.alt.example."]])
+def test_adopt_takes_ttl_and_ends_in_order(db: Session, tmp_path: Path, old: list[str]) -> None:
+    client, zone, settings = adopt_setup(
+        db, tmp_path, [{"name": "@", "type": "NS", "value": value, "note": "x"} for value in old]
+    )
+    answers = {"example.com|NS": PublicAnswer(values=NS, ttl=85012)}
+    check_with(db, settings, answers)
+    row = status_of(client, "example.com|NS")
+    assert (row["public_ttl"], row["zone_ttl"], row["suggested_ttl"]) == (85012, 3600, 86400)
+    assert row["can_adopt"] is True
+    body: dict[str, Any] = {"key": "example.com|NS"}
+    for ttl in (None, 3600, -1, 2**31):
+        answer = client.post(f"{CHECK_API}/adopt", json={**body, "ttl": ttl}, headers=HEADERS)
+        assert answer.status_code == 422
+    done = client.post(f"{CHECK_API}/adopt", json={**body, "ttl": 86400}, headers=HEADERS)
+    assert done.status_code == 200 and done.json()["ttl"] == 86400
+    records = list(db.scalars(select(NetRecord).where(NetRecord.zone_id == zone.id)))
+    assert len(records) == 2 and {record.ttl for record in records} == {86400}
+    if len(old) == 2:
+        # Gleiche Werte bleiben samt Notiz stehen, auch ohne Punkt am Ende geschrieben
+        assert done.json()["added"] == done.json()["removed"] == 0
+        assert {record.note for record in records} == {"x"}
+    check_with(db, settings, answers)
+    assert status_of(client, "example.com|NS")["status"] == "ok"
+
+
+@pytest.mark.db
+def test_adopt_switches_check_and_inactive_back_on(db: Session, tmp_path: Path) -> None:
+    client, _, settings = adopt_setup(
+        db,
+        tmp_path,
+        [
+            {"name": "@", "type": "NS", "value": NS[0]},
+            {"name": "@", "type": "NS", "value": NS[1], "checked": False},
+            {"name": "www", "type": "A", "value": "192.0.2.1", "active": False, "note": "x"},
+        ],
+    )
+    answers = {
+        "example.com|NS": PublicAnswer(values=NS, ttl=300),
+        "www.example.com|A": PublicAnswer(values=["192.0.2.1"], ttl=7000),
+    }
+    check_with(db, settings, answers)
+    first = client.post(f"{CHECK_API}/adopt", json={"key": "example.com|NS"}, headers=HEADERS)
+    assert first.json()["rechecked"] == 1 and first.json()["added"] == 0
+    second = client.post(
+        f"{CHECK_API}/adopt", json={"key": "www.example.com|A", "ttl": 7200}, headers=HEADERS
+    )
+    assert second.json()["added"] == 1 and second.json()["removed"] == 0
+    assert db.scalars(select(NetRecord.note).where(NetRecord.name == "www")).all() == ["x"]
+    check_with(db, settings, answers)
+    assert {row["status"] for row in client.get(CHECK_API).json()["rows"]} == {"ok"}
+
+
+@pytest.mark.db
+def test_adopt_brings_cname_once(db: Session, tmp_path: Path) -> None:
+    client, _, settings = adopt_setup(
+        db,
+        tmp_path,
+        [
+            {"name": "www", "type": "A", "value": "192.0.2.1"},
+            {"name": "www", "type": "AAAA", "value": "2001:db8::1"},
+            {"name": "@", "type": "A", "value": "192.0.2.1"},
+        ],
+    )
+    target = PublicAnswer(cname="ziel.example.net")
+    answers = {
+        "www.example.com|A": target,
+        "www.example.com|AAAA": target,
+        "example.com|A": target,
+        "www.example.com|CNAME": PublicAnswer(values=["ziel.example.net."], ttl=300),
+    }
+    check_with(db, settings, answers)
+
+    def adopt(key: str) -> Any:
+        return client.post(f"{CHECK_API}/adopt", json={"key": key}, headers=HEADERS).json()
+
+    assert adopt("www.example.com|A")["cname"] == "ziel.example.net."
+    assert adopt("www.example.com|AAAA")["cname"] is None
+    assert adopt("example.com|A")["cname"] is None  # an der Spitze der Zone nicht erlaubt
+    cnames = db.scalars(select(NetRecord.value).where(NetRecord.type == "CNAME")).all()
+    assert cnames == ["ziel.example.net."]
+    check_with(db, settings, answers)
+    assert status_of(client, "www.example.com|CNAME")["status"] == "ok"
+    assert status_of(client, "www.example.com|A")["status"] == "inaktiv"
+
+
+@pytest.mark.db
+def test_adopt_during_a_run_stays_marked(db: Session, tmp_path: Path) -> None:
+    client, _, settings = adopt_setup(
+        db, tmp_path, [{"name": "www", "type": "A", "value": "192.0.2.1"}]
+    )
+    key = "www.example.com|A"
+    answers = {key: PublicAnswer(values=["192.0.2.2"], ttl=300)}
+    check_with(db, settings, answers)
+    config = load_config(db, settings)
+    assert config is not None
+
+    def adopted_meanwhile(config: DnsCheckConfig, soll: Soll) -> Any:
+        done = client.post(f"{CHECK_API}/adopt", json={"key": key}, headers=HEADERS)
+        assert done.status_code == 200
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(
+                "werkbank.modules.monitoring.dns_check.resolve", lambda *_args: answers[key]
+            )
+            return run_check(config, soll)
+
+    assert record_run(db, settings, checker=adopted_meanwhile) is not None
+    assert status_of(client, key)["status"] == "uebernommen"
+    check_with(db, settings, answers)
+    assert status_of(client, key)["status"] == "ok"
+
+
+@pytest.mark.db
+def test_adopt_names_the_reason_when_nothing_can_be_taken(db: Session, tmp_path: Path) -> None:
+    client, _, settings = adopt_setup(
+        db, tmp_path, [{"name": "www", "type": "A", "value": "192.0.2.1"}]
+    )
+    key = "www.example.com|A"
+    check_with(db, settings, {key: PublicAnswer(values=["192.0.2.1"], ttl=7200)})
+    row = db.scalars(select(MonDnsRow).where(MonDnsRow.key == key)).one()
+    data = {name: value for name, value in row.data.items() if name != "public_ttl"}
+    for second, text in ((None, "Jetzt prüfen"), ([], "nur der zweite")):
+        row.data = {**data, "second": second}
+        db.commit()
+        shown = status_of(client, key)
+        assert shown["can_adopt"] is False and text in shown["adopt_blocked"]
+        answer = client.post(f"{CHECK_API}/adopt", json={"key": key}, headers=HEADERS)
+        assert answer.status_code == 409 and text in answer.json()["detail"]
+
+
+def test_suggested_ttl_rounds_up_to_common_values() -> None:
+    assert [suggested_ttl(value) for value in (0, 300, 6912, 85012, 172801)] == [
+        60,
+        300,
+        7200,
+        86400,
+        172801,
+    ]
 
 
 @pytest.mark.db
