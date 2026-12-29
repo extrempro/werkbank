@@ -852,9 +852,12 @@ export const fetchPower = (id: number) => getJson<Power>(`${DEVICES}/${id}/strom
 export const createDevice = (input: DeviceCreate): Saved => postJson(DEVICES, input);
 export const updateDevice = (id: number, input: DeviceInput): Saved =>
   putJson(`${DEVICES}/${id}`, input);
-/** Mit `before` lehnt der Server ab, wenn das Gerät dort inzwischen nicht mehr sitzt. */
-export const moveDevice = (id: number, place: PlaceInput | null, before?: PlaceInput): Saved =>
-  putJson(`${DEVICES}/${id}/platz`, { place, before });
+/** Mit `before` lehnt der Server ab, wenn das Gerät dort nicht mehr sitzt; null: nirgends. */
+export const moveDevice = (
+  id: number,
+  place: PlaceInput | null,
+  before?: PlaceInput | null,
+): Saved => putJson(`${DEVICES}/${id}/platz`, { place, before });
 export const updateInfo = (id: number, input: InfoInput): Saved =>
   putJson(`${DEVICES}/${id}/infos`, input);
 export const updatePorts = (id: number, groups: PortGroupInput[]): Saved =>

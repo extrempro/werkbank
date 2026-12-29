@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { ComboField } from "../../components/ComboField";
 import { CreateActions, CreatedNote } from "../../components/CreateActions";
@@ -66,6 +66,8 @@ interface FormProps {
   /** Vorgeschlagener Name, z. B. wie sich das Gerät meldet */
   name?: string;
   notice?: string | null;
+  /** Steht vor den Feldern, z. B. die Frage nach „vorhanden“ oder „neu“ */
+  lead?: ReactNode;
   /** next: Die Maske bleibt für das nächste Gerät offen. */
   onSaved: (id: number, name: string, next: boolean) => void;
   onCancel: () => void;
@@ -108,6 +110,7 @@ function LoadedForm({
   preset = null,
   name: proposedName = "",
   notice = null,
+  lead = null,
   onSaved,
   onCancel,
 }: FormProps & { lists: Lists }) {
@@ -242,6 +245,7 @@ function LoadedForm({
       <CreatedNote text={notice} />
       <RequiredNote />
       <ErrorSummary problems={problems} />
+      {lead}
       <FixedChoice<Source>
         label="IT-Bestand"
         wide
@@ -273,7 +277,9 @@ function LoadedForm({
             minLength={2}
             placeholder="Hostname, Modell oder Seriennummer …"
             hint="Zur Wahl stehen aktive Geräte, die niemandem zugeordnet sind."
-            nothingFound={() => "Kein freies Gerät gefunden."}
+            nothingFound={() =>
+              "Kein freies Gerät gefunden. Was schon ein Rack-Gerät ist, steht hier nicht."
+            }
           />
         </div>
       )}

@@ -60,6 +60,32 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.424.0",
+    date: "2026-12-29",
+    summary: "Vorhandene Geräte lassen sich direkt aus der Rackansicht einbauen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Tippst du im Rack auf einen freien Platz, wählst du zuerst „vorhandenes Gerät“ oder „neues Gerät“. Bisher ließ sich dort nur ein neues anlegen, und die Suche nach vorhandenen blieb leer.",
+          "Zur Wahl stehen alle Rack-Geräte, die noch nirgends eingebaut sind und die du bearbeiten darfst. Was nicht mehr ins Rack passt, ist gekennzeichnet.",
+        ],
+        images: [
+          {
+            file: "0.424.0-rack-einbauen-vorher.webp",
+            alt: "Bisher: Nach dem Tippen auf einen freien Platz öffnet sich „Gerät anlegen“, die Suche im IT-Bestand findet kein Gerät",
+            label: "Vorher",
+          },
+          {
+            file: "0.424.0-rack-einbauen-nachher.webp",
+            alt: "Neu: Fenster „Gerät einbauen“ mit der Frage nach vorhandenem oder neuem Gerät und der Auswahl der Geräte ohne Rack",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.423.0",
     date: "2026-12-29",
     summary: "Im Netzplan stehen Firewalls und Core-Switches in ihrem Raum.",
