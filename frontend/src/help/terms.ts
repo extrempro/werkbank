@@ -992,13 +992,8 @@ export const HELP = {
     topic: ["it-bestand", "ausmustern"],
   },
   "bestand.hardware-direkt": {
-    term: "Direkt an der Stelle",
-    text: "Geräte, die beim Gerät unter „Zugeordnet zu“ genau dieser Stelle zugeordnet sind, zum Beispiel ein Notebook.",
-    topic: ["it-bestand", "stellen"],
-  },
-  "bestand.hardware-arbeitsplatz": {
-    term: "Über Arbeitsplätze",
-    text: "Geräte, die an einem Arbeitsplatz der Stelle hängen, zum Beispiel Monitor oder Dockingstation. Bei einem geteilten Arbeitsplatz nutzen auch andere Stellen diese Geräte.",
+    term: "Gehört zur Stelle",
+    text: "Geräte, die genau dieser Stelle zugeordnet sind, zum Beispiel ein Notebook. Beim Wechsel des Arbeitsplatzes bleiben sie bei der Stelle.",
     topic: ["it-bestand", "stellen"],
   },
   "bestand.pool-stelle": {

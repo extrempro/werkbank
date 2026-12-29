@@ -1,12 +1,10 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
-import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import {
   fetchFloor,
   fetchPlaceInfo,
   locationPath,
-  placeLine,
   positionPath,
   setWorkplaceSpot,
   spotInRoom,
@@ -40,40 +38,6 @@ function usePlaceInfo(kind: PlaceKind, id: number, reload: number) {
     };
   }, [kind, id, reload]);
   return { data: state && state.key === key ? state.data : null, failed };
-}
-
-/**
- * Ortszeile unter dem Titel einer Detailseite: „Raum 2.14 · 1. OG · …“ mit Link zu
- * „Standorte“. Bei mehreren Räumen der erste und die Zahl der übrigen.
- */
-export function PlaceLine({
-  kind,
-  id,
-  reload = 0,
-}: {
-  kind: PlaceKind;
-  id: number;
-  reload?: number;
-}) {
-  const { data } = usePlaceInfo(kind, id, reload);
-  if (!data) {
-    return null;
-  }
-  const rooms = data.floors.flatMap((floor) => floor.rooms);
-  const first = rooms[0];
-  if (!first) {
-    return <p className="place-line small">Kein Raum zugeordnet</p>;
-  }
-  return (
-    <p className="place-line small">
-      <Icon name="standort" />
-      <Link to={locationPath(first.floor_id, first.room_id)}>{placeLine(first)}</Link>
-      {rooms.length === 2 && " und 1 weiterer Raum"}
-      {rooms.length > 2 && ` und ${rooms.length - 1} weitere Räume`}
-      {data.via &&
-        ` (über ${data.via.kind === "stelle" ? "Stelle" : "Arbeitsplatz"} ${data.via.label})`}
-    </p>
-  );
 }
 
 /** Platz im Raum setzen: Klick in den Raum oder Zahlen eingeben. */
@@ -369,9 +333,7 @@ export function LocationPanel({
             Kein eigener Raum. Der Ort kommt über{" "}
             <Link
               to={
-                data.via.kind === "stelle"
-                  ? positionPath(data.via.id, "standort")
-                  : workplacePath(data.via.id)
+                data.via.kind === "stelle" ? positionPath(data.via.id) : workplacePath(data.via.id)
               }
             >
               {data.via.kind === "stelle" ? "Stelle" : "Arbeitsplatz"} {data.via.label}

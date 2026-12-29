@@ -13,7 +13,7 @@ import {
   type Ticket,
 } from "./api";
 import { NewTicketPage, parseMails } from "./NewTicketPage";
-import { RelatedTickets } from "./RelatedTickets";
+import { PersonTickets } from "./PersonTickets";
 import { parseSettingsPath, settingsPath, TicketSettingsPage } from "./TicketSettingsPage";
 import {
   changeSummary,
@@ -1480,19 +1480,21 @@ describe("Melder und IT-Bestand", () => {
 
   it("zeigt Tickets zur Stelle, fremde nur als Anzahl", async () => {
     render(
-      <RelatedTickets
+      <PersonTickets
         title="Tickets der Person"
-        load={async () => ({
+        named={false}
+        empty="Keine Tickets."
+        data={{
           items: [
             { number: 1042, subject: "Drucker", status: "new", person: "", person_oid: null },
           ],
           hidden: 2,
           open: 1,
           total: 1,
-        })}
+        }}
       />,
     );
-    expect(await screen.findByRole("link", { name: "T-1042 Drucker" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /Drucker/ })).toBeTruthy();
     expect(
       screen.getByText("2 weitere Tickets liegen in Bereichen, die du nicht siehst."),
     ).toBeTruthy();

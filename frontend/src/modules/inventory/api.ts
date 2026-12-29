@@ -1168,6 +1168,47 @@ export interface PositionSummary {
   pool_workplaces?: number;
   /** Wer die Stelle nach einer Übergabezeit übernimmt */
   successor?: PositionSuccessor | null;
+  /** Arbeitsplätze mit Raum */
+  seats?: PositionSeat[];
+  /** Geräte nach Art, ohne die an geteilten Arbeitsplätzen */
+  kinds?: KindCount[];
+  /** Was an der Stelle zu klären ist */
+  todo?: PositionTodo[];
+}
+
+export interface PositionSeat {
+  id: number;
+  number: string;
+  room: string;
+  place: string | null;
+  shared: boolean;
+}
+
+export type PositionReason = "konto" | "personalliste" | "start";
+
+export interface PositionTodo {
+  reason: PositionReason;
+  exit_id: number | null;
+  entry_id: number | null;
+  first_day: string | null;
+}
+
+export type PositionFilter = "alle" | "besetzt" | "unbesetzt" | "wechsel";
+
+export const POSITION_FILTERS: { id: PositionFilter; label: string }[] = [
+  { id: "alle", label: "Alle" },
+  { id: "besetzt", label: "Besetzt" },
+  { id: "unbesetzt", label: "Unbesetzt" },
+  { id: "wechsel", label: "Wechsel steht an" },
+];
+
+export interface PositionList extends PageOf<PositionSummary> {
+  /** Über den ganzen Bestand, unabhängig von Filter und Suche */
+  counts: Record<PositionFilter, number>;
+  todo: {
+    total: number;
+    groups: { reason: PositionReason; count: number; position_id: number | null }[];
+  };
 }
 
 export interface PositionSuccessor {
@@ -1198,7 +1239,8 @@ export interface PoolWorkplace extends WorkplaceBrief {
 export interface Position extends PositionSummary {
   note: string;
   created_at: string;
-  workplace_list: WorkplaceBrief[];
+  /** `lacking`: was laut Vorlage am Arbeitsplatz fehlt */
+  workplace_list: (WorkplaceBrief & { lacking?: { label: string; count: number }[] })[];
   /** Pool-Arbeitsplätze der Abteilung, die die Stelle nutzen kann */
   pool_list?: PoolWorkplace[];
   /** Stellen der Abteilung, die sich den Pool teilen */
@@ -1330,15 +1372,15 @@ export interface NumberRange {
   outdated: number;
 }
 
-export type PositionTab = "uebersicht" | "arbeitsplaetze" | "standort" | "hardware" | "verlauf";
+export type PositionTab = "uebersicht" | "verlauf";
 
 export const POSITION_TABS: { id: PositionTab; label: string }[] = [
-  { id: "uebersicht", label: "Übersicht" },
-  { id: "arbeitsplaetze", label: "Arbeitsplätze" },
-  { id: "standort", label: "Standort" },
-  { id: "hardware", label: "Hardware" },
+  { id: "uebersicht", label: "Überblick" },
   { id: "verlauf", label: "Verlauf" },
 ];
+
+/** Bis 0.404 eigene Reiter, stehen jetzt im Überblick; alte Links gelten weiter */
+const FORMER_POSITION_TABS = ["arbeitsplaetze", "standort", "hardware"];
 
 export type WorkplaceTab = "uebersicht" | "verlauf";
 
@@ -1380,7 +1422,7 @@ export function positionPath(id: number, tab: PositionTab = "uebersicht"): strin
 }
 
 export function parsePositionPath(path: string): { id: number; tab: PositionTab } | null {
-  return parseDetailPath(INVENTORY_POSITIONS_PATH, path, POSITION_TABS);
+  return parseDetailPath(INVENTORY_POSITIONS_PATH, path, POSITION_TABS, FORMER_POSITION_TABS);
 }
 
 export function workplacePath(id: number, tab: WorkplaceTab = "uebersicht"): string {
@@ -1411,13 +1453,21 @@ export function fetchPositions(
   offset = 0,
   limit = PAGE_SIZE,
   view?: ListView,
-  showHidden = false,
-  /** Personalliste: „fehlt“ (nicht in der letzten) oder „ausserhalb“ (absichtlich nicht) */
-  liste = "",
-): Promise<PageOf<PositionSummary>> {
+  options: {
+    hidden?: boolean;
+    /** Personalliste: „fehlt“ (nicht in der letzten) oder „ausserhalb“ (absichtlich nicht) */
+    liste?: string;
+    filter?: PositionFilter;
+    /** Grund aus „Zu klären“ */
+    reason?: string;
+  } = {},
+): Promise<PositionList> {
+  const { hidden, liste, filter, reason } = options;
   const base: Record<string, string> = {
-    ...(showHidden ? { hidden: "true" } : {}),
+    ...(hidden ? { hidden: "true" } : {}),
     ...(liste ? { liste } : {}),
+    ...(filter && filter !== "alle" ? { filter } : {}),
+    ...(reason ? { reason } : {}),
   };
   return getJson(`${BASE}/positions?${listQuery(base, query, offset, limit, view)}`);
 }
@@ -1433,6 +1483,9 @@ export interface ExportFilter {
   filter?: string;
   /** Grund aus „Zu klären“ */
   reason?: string;
+  /** Stellen: auch ausgeblendete, Personalliste */
+  hidden?: boolean;
+  liste?: string;
   /** Verleih, Ausgabe, Rückgabe: „mit“ oder „ohne“ Ticket */
   ticket?: string;
 }

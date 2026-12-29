@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.405.0] – 2026-12-29
+
+### Geändert
+
+- **Stellen, Liste:** Person, Arbeitsplatz mit Raum und Arten der Geräte statt Zahlen; Filter besetzt, unbesetzt und Wechsel mit Anzahl; „Zu klären“ nach Grund zusammengefasst (Austritt, Personalliste, bevorstehender Eintritt). Der Server rechnet über den ganzen Bestand (`inventory/position_usage.py`). Suche auch nach Arbeitsplatz und Raum. Der Excel-Export übernimmt alle Filter und nennt Namen ohne Konto, Nachfolge, Arbeitsplätze und Geräte.
+- **Stellen, Seite:** Überblick mit Geräten, Lizenz, Tickets, Pool und Standort, dazu der Verlauf nach Tagen; freie Geräte lassen sich direkt der Stelle oder ihrem Arbeitsplatz zuordnen (`PositionDetailPage.tsx`).
+
+### Behoben
+
+- **Stellen, Block „Lizenz“:** Die Angaben standen ohne Gestaltung da.
+
 ## [0.404.0] – 2026-12-29
 
 ### Geändert
