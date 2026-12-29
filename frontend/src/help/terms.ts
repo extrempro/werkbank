@@ -966,6 +966,11 @@ export const HELP = {
     text: "Die Nummer des Geräts aus der Inventur. Setzen, ändern und entfernen geht nur mit Rückfrage.",
     topic: ["it-bestand", "hardware"],
   },
+  "bestand.geraet-stand": {
+    term: "Stand",
+    text: "„Frei“ heißt, du kannst das Gerät vergeben. Verliehene, reservierte und eingebaute Geräte sind es nicht, auch wenn sie niemandem zugeordnet sind.",
+    topic: ["it-bestand", "hardware"],
+  },
   "bestand.garantie": {
     term: "Garantie",
     text: "Die Garantie holt die Werkbank einmal pro Woche bei Lenovo, nur über die Seriennummer. „Endet bald“ heißt: in den nächsten 90 Tagen.",

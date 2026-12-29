@@ -40,6 +40,50 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.403.0",
+    date: "2026-12-29",
+    summary: "Hardware zeigt auf einen Blick, bei wem ein Gerät ist und was noch frei ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Hardware: Die Liste nennt zu jedem Gerät die Person, die Stelle oder den Arbeitsplatz und den Raum. Filter mit Anzahl zeigen, was in Benutzung, frei, verliehen oder ausgemustert ist.",
+          "Hardware: Oben steht, was zu klären ist, zum Beispiel überfällige Rückgaben. Gleiche Fälle sind zusammengefasst; ein Knopf zeigt sie in der Liste.",
+          "Neue Geräteseite: Der Überblick zeigt, bei wem das Gerät ist, und die wichtigsten Angaben, die du mit einem Klick kopierst. Der Standort hat keinen eigenen Reiter mehr, er steht im Überblick.",
+          "Mit „Zuordnen“ oder „Zuordnung ändern“ gibst du ein Gerät direkt einer Stelle oder einem Arbeitsplatz, ohne die ganze Maske zu öffnen.",
+          "Der Verlauf eines Geräts ist nach Tagen geordnet, mit Uhrzeit und den Werten vorher und nachher.",
+          "Geändert: „Excel-Export“ findest du bei der Hardware im Menü „…“ über der Liste, „Ausmustern“ im Menü „…“ auf der Geräteseite.",
+        ],
+        images: [
+          {
+            file: "0.403.0-hardware-liste-vorher.webp",
+            alt: "Geräteliste mit Modell, Seriennummer und leerer Spalte Standort",
+            label: "Vorher",
+            caption: "Liste der Geräte",
+          },
+          {
+            file: "0.403.0-hardware-liste-nachher.webp",
+            alt: "Geräteliste mit „Geräte zu klären“ darüber, Filtern mit Anzahl und der Spalte „Bei wem“",
+            label: "Nachher",
+            caption: "Liste der Geräte",
+          },
+          {
+            file: "0.403.0-hardware-geraet-vorher.webp",
+            alt: "Seite eines Geräts mit vier Reitern und einer Tabelle mit Angaben",
+            label: "Vorher",
+            caption: "Seite eines Geräts",
+          },
+          {
+            file: "0.403.0-hardware-geraet-nachher.webp",
+            alt: "Seite eines Geräts mit Stand und Nummern oben, darunter „Bei wem“ mit Stelle und Person und der Standort",
+            label: "Nachher",
+            caption: "Seite eines Geräts",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.402.0",
     date: "2026-12-29",
     summary:

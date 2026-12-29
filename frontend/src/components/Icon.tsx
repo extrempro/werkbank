@@ -155,6 +155,15 @@ const PATHS = {
   lautsprecher: ["M11 5L6 9H2v6h4l5 4V5z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"],
   evergreen: ["M12 3l6 8h-4l5 7H5l5-7H6z", "M12 18v3"],
   geraet: ["M5 5h14v10H5z", "M3 19h18", "M9 15l-1 4", "M15 15l1 4"],
+  // Geräteart im IT-Bestand (modules/inventory/devices.tsx)
+  notebook: ["M5 5h14v10H5z", "M2 19h20"],
+  pc: ["M7 3h10v18H7z", "M10 7h4", "M10 10h4", "M12 17h.01"],
+  monitor: ["M3 4h18v12H3z", "M12 16v4", "M8 20h8"],
+  dockingstation: ["M3 10h18v7H3z", "M7 13.5h2", "M12 13.5h2", "M17 13.5h.01", "M12 10V6"],
+  telefon: ["M7 3h10v18H7z", "M11 18h2"],
+  headset: ["M4 14v-2a8 8 0 0 1 16 0v2", "M4 14h3v5H4z", "M17 14h3v5h-3z"],
+  drucker: ["M7 9V3h10v6", "M4 9h16v8H4z", "M7 14h10v7H7z"],
+  tablet: ["M5 3h14v18H5z", "M11 18h2"],
   // Software: Fenster mit Code-Klammern
   software: ["M4 5h16v14H4z", "M4 9h16", "M10 12l-2 2 2 2", "M14 12l2 2-2 2"],
   stern: ["M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"],

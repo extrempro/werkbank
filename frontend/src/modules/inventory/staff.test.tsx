@@ -99,6 +99,11 @@ function device(id: number, name: string, kind: string): HardwareSummary {
     status: "aktiv",
     place: null,
     holder: null,
+    use: "frei",
+    people: [],
+    where: null,
+    lent: null,
+    todo: [],
   };
 }
 
