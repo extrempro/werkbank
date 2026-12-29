@@ -70,6 +70,52 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.411.0",
+    date: "2026-12-29",
+    summary: "Die Topologie gibt es jetzt auch in 3D.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: „3D“ zeigt die Etagen übereinander, darauf die Räume mit ihren Switches und den Leitungen dazwischen.",
+          "Klick auf einen Raum geht heran, Klick auf ein Gerät zeigt seinen Weg zur Firewall und was mit ihm ausfällt.",
+          "Mit „Etage“ und „Ort“ siehst du nur einen Teil des Hauses.",
+        ],
+        images: [
+          {
+            file: "0.411.0-topologie-3d.webp",
+            alt: "Zwei Gebäudeteile mit mehreren Etagen in 3D, darauf Räume mit Switches; der Weg eines Switches zur Firewall ist hervorgehoben",
+            caption: "Topologie in 3D",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.410.0",
+    date: "2026-12-29",
+    summary: "Ein Netzplan zeigt, wie Switches und Firewalls zusammenhängen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neue Seite „Topologie“ unter „Racks & Kabel“: ein Netzplan mit allen Switches, Routern und Firewalls und ihren Leitungen.",
+          "Klick auf ein Gerät zeigt seinen Weg zur Firewall und was ohne Netz ist, wenn es ausfällt. Mit dem Recht „Netz“ siehst du auch, wo ein VLAN ankommt.",
+          "Die Verbindungen kommen aus den eingetragenen Kabeln und von den Switches selbst, über Zabbix oder die FortiGate. Passt beides nicht zusammen, steht es bei „Punkte zu klären“. Deine Einträge ändert das nicht.",
+          "Geräte lassen sich im Plan verschieben, dein Browser merkt sich ihren Platz.",
+          "Dieselben Angaben gibt es als Liste mit Filtern für Switches mit nur einer Leitung oder in Reihe und als Excel-Export.",
+        ],
+        images: [
+          {
+            file: "0.410.0-topologie.webp",
+            alt: "Netzplan mit Firewall, zwei Core-Switches und Switches in zwei Gebäudeteilen; ein Switch ist gewählt, sein Weg zur Firewall ist hervorgehoben, drei Geräte dahinter sind rot",
+            caption: "Topologie",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.409.0",
     date: "2026-12-29",
     summary: "Access Points zeigen ihre SSIDs und ob am Switch die passenden VLANs anliegen.",

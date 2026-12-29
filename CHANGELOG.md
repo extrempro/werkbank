@@ -16,6 +16,24 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **DNS-Abgleich, Einträge ohne Prüfung:** Steht ein Wert schon in der Zone, aber mit ausgeschaltetem „Im Abgleich prüfen“, schaltet das Übernehmen es ein. Vorher änderte sich nichts.
 - **DNS-Abgleich, CNAME:** Ist ein Name öffentlich ein CNAME geworden, kommt er beim Übernehmen in die Zone. Gleiche Werte bleiben samt Notiz stehen, auch ohne Punkt am Ende geschrieben.
 
+## [0.411.0] – 2026-12-29
+
+### Neu
+
+- **Topologie in 3D (`?darstellung=3d`):** Etagen übereinander, darauf die Technikräume mit ihren Geräten und den Leitungen dazwischen, mit Auswahl nach Etage und Ort, VLAN, Suche und derselben Karte wie im Netzplan (`racks/topologySpace.ts`, `racks/scene/NetScene.ts`, `NetStage.tsx`). `GET /api/racks/topologie` nennt dafür die Lage der Etage (`level`).
+
+### Geändert
+
+- **3D-Ansichten:** Bild, Kamera, Tastatur und Mausrad stehen einmal für Racks und Topologie (`racks/scene/BaseScene.ts`, `SceneFrame.tsx`).
+
+## [0.410.0] – 2026-12-29
+
+### Neu
+
+- **Topologie (`/bestand/racks/topologie`):** Netzplan und Liste aller Switches, Router und Firewalls mit ihren Verbindungen, Weg zur Firewall, Ausfall, VLANs (mit Recht „Netz“) und Excel-Export. Verbindungen aus Kabeln und gemeldeten Nachbarn (`modules/racks/topology*.py`, `GET /api/racks/topologie`, `POST /api/racks/topologie/export`).
+- **Nachbarn der Switches:** gelesen aus Zabbix (Item `werkbank.nachbarn`) und aus den verwalteten FortiSwitches, Tabelle `rack_neighbor_readings`. Telefone, PCs und Geräte ohne Angabe ihrer Art werden nur gezählt.
+- **Handbuch:** Thema „Topologie“. **Highlights:** eine Folie dazu.
+
 ## [0.409.0] – 2026-12-29
 
 ### Hinzugefügt

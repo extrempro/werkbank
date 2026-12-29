@@ -1,0 +1,225 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PHONE_QUERY, useMediaQuery } from "../../../components/FilterBar";
+import { useFullScreen } from "../fullScreen";
+import { counted, kindText, type Net, type NetUnit } from "../topology";
+import { marksOf } from "../topologyMarks";
+import { netSpaceOf, type NetSpace } from "../topologySpace";
+import { NetScene, type NetHit } from "./NetScene";
+import { SceneFrame } from "./SceneFrame";
+import { SceneLost } from "./SceneLost";
+import { useTheme } from "./useTheme";
+
+export interface NetStageProps {
+  net: Net;
+  selected: NetUnit | null;
+  vlan: number | null;
+  onSelect: (id: number | null) => void;
+  /** Karte über der Fläche */
+  card: ReactNode;
+  /** zurück zum Netzplan */
+  onFlat: () => void;
+}
+
+/** Text neben dem Zeiger */
+function hitText({ unit, room, zone }: NetHit, space: NetSpace): string {
+  if (unit) {
+    return `${unit.name}, ${kindText(unit)}`;
+  }
+  const found = space.rooms.find(({ key }) => key === room);
+  if (found) {
+    return `${found.name}: ${counted(found.units.length, "Gerät", "Geräte")}`;
+  }
+  return zone === undefined ? "" : "Nur diesen Ort zeigen";
+}
+
+function Legend({ net, space }: { net: Net; space: NetSpace }) {
+  return (
+    <ul className="topo-legend">
+      {space.leaders.slice(0, 3).map((unit, index) => (
+        <li key={unit.id}>
+          <i data-farbe={index} />
+          an {unit.name}
+        </li>
+      ))}
+      {space.ways.some(({ lane, gate }) => lane === null && !gate) && (
+        <li>
+          <i /> andere Verbindung
+        </li>
+      )}
+      {space.internet && (
+        <li>
+          <i data-farbe="internet" /> Internet (angenommen)
+        </li>
+      )}
+      {net.data.links.some(({ status }) => status === "anders") && (
+        <li>
+          <i data-stand="anders" /> anders als eingetragen
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/** Netzplan in 3D: Etagen übereinander, darauf die Räume. Wird erst beim Öffnen geladen. */
+export default function NetStage({ net, selected, vlan, onSelect, card, onFlat }: NetStageProps) {
+  const scene = useRef<NetScene | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [full, setFull] = useFullScreen();
+  const [level, setLevel] = useState<number | null>(null);
+  const [zone, setZone] = useState<string | null>(null);
+  const [near, setNear] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+  const phone = useMediaQuery(PHONE_QUERY);
+  const theme = useTheme();
+  const space = useMemo(() => netSpaceOf(net), [net]);
+  const marks = useMemo(() => marksOf(net, selected, vlan), [net, selected, vlan]);
+  const open = useMemo(() => new Set(net.data.issues.map(({ unit_id }) => unit_id)), [net]);
+  const room = selected ? (space.units.get(selected.id)?.room.key ?? null) : near;
+  const hasCard = Boolean(card);
+  const covered = useMemo(
+    () => ({ right: hasCard && !phone ? 380 : 0, bottom: hasCard && phone ? 280 : 0 }),
+    [hasCard, phone],
+  );
+
+  useEffect(() => {
+    scene.current?.update({
+      space,
+      marks,
+      selected: selected?.id ?? null,
+      open,
+      room,
+      level,
+      zone,
+      round,
+      covered,
+      theme,
+    });
+  }, [space, marks, selected, open, room, level, zone, round, covered, theme]);
+  useEffect(() => {
+    void document.fonts?.ready.then(() => scene.current?.measureSigns());
+  }, []);
+
+  // Nur Orte, die es auf der gewählten Etage gibt, und umgekehrt
+  const floors = space.levels.filter(({ level: at }) =>
+    space.rooms.some((entry) => entry.level === at && (zone === null || entry.zone.key === zone)),
+  );
+  const zones = space.zones.filter(({ key }) =>
+    space.rooms.some(
+      (entry) => entry.zone.key === key && (level === null || entry.level === level),
+    ),
+  );
+  const show = (next: { level?: number | null; zone?: string | null }) => {
+    if (next.level !== undefined) {
+      setLevel(next.level);
+    }
+    if (next.zone !== undefined) {
+      setZone(next.zone);
+    }
+    setNear(null);
+    onSelect(null);
+  };
+  const onHit = (clientX: number, clientY: number) => {
+    const hit = scene.current?.hitAt(clientX, clientY);
+    if (hit?.unit) {
+      setNear(null);
+      onSelect(hit.unit.id);
+    } else if (hit?.zone !== undefined) {
+      show({ zone: hit.zone === zone ? null : hit.zone });
+    } else {
+      setNear(hit?.room ?? null);
+      onSelect(null);
+    }
+  };
+  const textAt = (clientX: number, clientY: number) => {
+    const hit = scene.current?.hitAt(clientX, clientY);
+    return hit ? hitText(hit, space) : "";
+  };
+
+  if (failed) {
+    return (
+      <SceneLost button="Netzplan ansehen" onFlat={onFlat}>
+        Dieser Browser kann die 3D-Ansicht nicht zeigen.
+      </SceneLost>
+    );
+  }
+  return (
+    <section
+      className="panel cable-view topo-view topo-space"
+      data-voll={full || undefined}
+      aria-label="Netzplan in 3D"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          setNear(null);
+          onSelect(null);
+        }
+      }}
+    >
+      <div className="cable-stage">
+        {(space.levels.length > 1 || space.zones.length > 1) && (
+          <div className="topo-pick">
+            {space.levels.length > 1 && (
+              <label className="filter-field">
+                Etage
+                <select
+                  value={level ?? ""}
+                  onChange={(event) =>
+                    show({ level: event.target.value === "" ? null : Number(event.target.value) })
+                  }
+                >
+                  <option value="">alle</option>
+                  {floors.map(({ level: at, name }) => (
+                    <option key={at} value={at}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {space.zones.length > 1 && (
+              <label className="filter-field">
+                Ort
+                <select
+                  value={zone ?? ""}
+                  onChange={(event) => show({ zone: event.target.value || null })}
+                >
+                  <option value="">alle</option>
+                  {zones.map(({ key, title }) => (
+                    <option key={key} value={key}>
+                      {title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
+        <SceneFrame
+          sceneRef={scene}
+          make={(box) => new NetScene(box)}
+          label="3D-Ansicht der Räume mit ihren Switches und Leitungen"
+          what="einen Raum, ein zweiter ein Gerät"
+          full={full}
+          onFull={() => setFull(!full)}
+          onFailed={() => setFailed(true)}
+          onHit={onHit}
+          textAt={textAt}
+          legend={<Legend net={net} space={space} />}
+          buttons={
+            <button
+              type="button"
+              className="chip chip-filter"
+              onClick={() => {
+                show({ level: null, zone: null });
+                setRound(round + 1);
+              }}
+            >
+              Alles zeigen
+            </button>
+          }
+        >
+          {card}
+        </SceneFrame>
+      </div>
+    </section>
+  );
+}

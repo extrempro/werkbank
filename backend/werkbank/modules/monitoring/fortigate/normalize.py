@@ -506,6 +506,33 @@ def switch_ports(item: dict[str, Any], numbers: dict[str, int]) -> list[dict[str
     return out
 
 
+def switch_neighbors(item: dict[str, Any]) -> list[dict[str, Any]]:
+    """Andere Switches und die FortiGate, die der Switch-Controller je Anschluss nennt. Gleiche
+    Form wie die Nachbarn aus Zabbix (racks/neighbor_readings.py)."""
+    raw = item.get("ports")
+    rows = [row for row in raw if isinstance(row, dict)] if isinstance(raw, list) else []
+    out = []
+    for row in rows[:SWITCH_PORTS_MAX]:
+        port = _ap_text(row.get("port-name"))
+        if not port or row.get("type") == "trunk":
+            continue
+        for prefix, cap in (("isl", "bridge"), ("fgt", "router")):
+            name = _ap_text(row.get(f"{prefix}-peer-device-name"))
+            if name:
+                peer = _ap_text(row.get(f"{prefix}-peer-port-name"))
+                out.append(
+                    {
+                        "port": port,
+                        "chassis": "",
+                        "port_id": peer,
+                        "port_desc": "",
+                        "name": name,
+                        "caps": [cap],
+                    }
+                )
+    return out
+
+
 def _is_uplink(row: dict[str, Any]) -> bool:
     return row.get("fortilink-port") in (1, "1", "enable") or bool(
         _text(row.get("isl-local-trunk-name")) or _text(row.get("isl-peer-port-name"))
@@ -536,6 +563,7 @@ def switches(
                 "serial": serial,
                 "name": _ap_text(row.get("name")) or _ap_text(row.get("switch-id")),
                 "ports": ports,
+                "neighbors": switch_neighbors(row),
                 "vlans": [
                     [number, name] for name, number in sorted(numbers.items()) if number in used
                 ],
