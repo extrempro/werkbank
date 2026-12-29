@@ -122,6 +122,7 @@ describe("DMARC und DKIM in Worten", () => {
       "in den Spam-Ordner legen, aber nur bei 50 % davon",
     );
     expect(dmarcSummary("example.com", {})).toContain("fehlt");
+    expect(dmarcMeaning("p", "constructor")).toContain("nach „constructor“ behandeln");
     expect(dkimMeaning("p", "abc", 2048)).toContain("2048 Bit");
     expect(dkimMeaning("p", "", undefined)).toContain("zurückgezogen");
     expect(dkimMeaning("t", "y:s", undefined)).toContain("Testbetrieb");

@@ -349,7 +349,7 @@ describe("ZonePage", () => {
     ).toBeVisible();
     expect(within(sheet).getByText("2 Abfragen")).toBeVisible();
     fireEvent.click(within(sheet).getByText("2 Bestandteile darin ansehen"));
-    expect(within(sheet).getByText(/192\.0\.2\.0 bis 192\.0\.2\.31/)).toBeVisible();
+    expect(await within(sheet).findByText(/192\.0\.2\.0 bis 192\.0\.2\.31/)).toBeVisible();
     expect(
       within(sheet).getByRole("link", { name: "example.com im Mail-Check prüfen" }),
     ).toHaveAttribute("href", expect.stringMatching(/mail-check\?domain=example\.com$/));
@@ -362,7 +362,7 @@ describe("ZonePage", () => {
       id: 7,
       type: "TXT",
       fqdn: "example.com",
-      value: "v=spf1 include:mail.example.net -all",
+      value: "v=spf1 include:mail.example.net include:constructor -all mx",
       active: true,
     };
     stub({
@@ -373,6 +373,7 @@ describe("ZonePage", () => {
     render(<ZonePage id={1} />);
     expect(await screen.findByText("Nicht alle Dienste abgerufen")).toBeVisible();
     expect(screen.getByText(/mindestens/)).toBeVisible();
+    expect(screen.getByText(/Steht hinter „all“/)).toBeVisible();
     expect(screen.queryByRole("link", { name: /im Mail-Check prüfen/ })).toBeNull();
   });
 

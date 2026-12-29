@@ -112,6 +112,12 @@ export function parseSpf(record: string): { terms: SpfTerm[]; findings: Finding[
   return { terms, findings };
 }
 
+/** Bestandteile, die gelten: Was hinter „all“ steht, beachtet niemand (RFC 7208 5.1) */
+export function activeTerms(terms: readonly SpfTerm[]): readonly SpfTerm[] {
+  const all = terms.findIndex((t) => t.kind === "all");
+  return all < 0 ? terms : terms.slice(0, all + 1);
+}
+
 /** Ziel eines include oder redirect, wie es im Baum steht */
 export const spfTarget = (value: string) => value.toLowerCase().replace(/\.$/, "");
 
@@ -162,14 +168,16 @@ export async function analyzeSpf(domain: string, lookupTxt: TxtLookup): Promise<
     const parsed = parseSpf(node.record);
     node.terms = parsed.terms;
     node.findings.push(...parsed.findings);
-    const hasAll = parsed.terms.some((t) => t.kind === "all");
-    if (depth > 0 && parsed.terms.some((t) => t.kind === "all" && t.qualifier === "+"))
+    const active = activeTerms(parsed.terms);
+    const last = active.at(-1);
+    const hasAll = last?.kind === "all";
+    if (depth > 0 && hasAll && last.qualifier === "+")
       node.findings.push({
         level: "error",
         title: `${name} erlaubt jedem Server zu senden`,
         detail: "Dort steht „+all“. Über das include gilt das auch für diese Domain.",
       });
-    for (const t of parsed.terms) {
+    for (const t of active) {
       if (!LOOKUP_KINDS.has(t.kind)) continue;
       // Neben „all“ gilt redirect nicht (RFC 7208 6.1)
       if (t.kind === "redirect" && hasAll) continue;

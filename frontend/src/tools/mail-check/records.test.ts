@@ -34,6 +34,18 @@ const zone: Record<string, string[]> = {
 for (let i = 0; i < 11; i++) zone[`s${i}.example`] = ["v=spf1 ip4:192.0.2.1 -all"];
 const lookup: TxtLookup = async (n) => zone[n] ?? null;
 
+describe("SPF hinter all", () => {
+  it("zählt nicht, was hinter „all“ steht", async () => {
+    const asked: string[] = [];
+    const result = await analyzeSpf("example.com", async (name) => {
+      asked.push(name);
+      return ["v=spf1 a -all mx include:x.example"];
+    });
+    expect(result.lookups).toBe(1);
+    expect(new Set(asked)).toEqual(new Set(["example.com"]));
+  });
+});
+
 describe("SPF", () => {
   it("erkennt nur echte Schleifen, nicht denselben Dienst über zwei Wege", async () => {
     const twice: TxtLookup = async (n) =>

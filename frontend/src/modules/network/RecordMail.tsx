@@ -18,6 +18,7 @@ import {
   dkimMeaning,
   dmarcMeaning,
   dmarcSummary,
+  isIgnored,
   mailDomain,
   nodeLookups,
   plainFindings,
@@ -31,6 +32,10 @@ import {
 } from "./recordText";
 
 /* SPF, DMARC und DKIM in ihre Bestandteile zerlegt, jeder mit einer Erklärung. */
+
+/** Fremde Einträge können beliebig lang sein; so viel zeigt das Blatt davon */
+const MAX_PARTS = 100;
+const MAX_NOTES = 20;
 
 function Part({
   code,
@@ -57,15 +62,23 @@ function Part({
 }
 
 function Notes({ findings }: { findings: readonly Finding[] }) {
-  return plainFindings(findings).map((finding) => (
-    <div
-      key={finding.title}
-      className={`hint-box ${finding.level === "error" ? "hint-bad" : "hint-warn"}`}
-    >
-      <p className="hint-title">{finding.title}</p>
-      {finding.detail && <p>{finding.detail}</p>}
-    </div>
-  ));
+  const plain = plainFindings(findings);
+  return (
+    <>
+      {plain.slice(0, MAX_NOTES).map((finding) => (
+        <div
+          key={finding.title}
+          className={`hint-box ${finding.level === "error" ? "hint-bad" : "hint-warn"}`}
+        >
+          <p className="hint-title">{finding.title}</p>
+          {finding.detail && <p>{finding.detail}</p>}
+        </div>
+      ))}
+      {plain.length > MAX_NOTES && (
+        <p className="small">+ {plain.length - MAX_NOTES} weitere Hinweise</p>
+      )}
+    </>
+  );
 }
 
 function childOf(node: SpfNode, term: SpfTerm): SpfNode | undefined {
@@ -74,32 +87,44 @@ function childOf(node: SpfNode, term: SpfTerm): SpfNode | undefined {
     : undefined;
 }
 
+/** Inhalt eines eingebundenen Dienstes; entsteht erst beim Aufklappen */
+function Inside({ node }: { node: SpfNode }) {
+  const [open, setOpen] = useState(false);
+  const count = node.terms.filter((entry) => entry.kind !== "all").length;
+  return (
+    <details
+      className="budget-more mail-inside"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{plural(count, "Bestandteil", "Bestandteile")} darin ansehen</summary>
+      {open && <SpfParts node={node} nested />}
+    </details>
+  );
+}
+
 function SpfParts({ node, nested = false }: { node: SpfNode; nested?: boolean }) {
   return (
     <ul className="mail-parts">
-      {node.terms.map((term, index) => {
+      {node.terms.slice(0, MAX_PARTS).map((term, index) => {
         const child = childOf(node, term);
-        const inner = child?.terms.filter((entry) => entry.kind !== "all").length ?? 0;
         const queries = costsLookup(term, node.terms) ? 1 + (child ? nodeLookups(child) : 0) : 0;
         return (
           <Part
             key={index}
             code={term.raw}
             queries={queries}
-            inside={
-              child?.record && (
-                <details className="budget-more mail-inside">
-                  <summary>{plural(inner, "Bestandteil", "Bestandteile")} darin ansehen</summary>
-                  <SpfParts node={child} nested />
-                </details>
-              )
-            }
+            inside={child?.record && <Inside node={child} />}
           >
-            {spfMeaning(term, node.domain, nested)}
+            {isIgnored(term, node.terms)
+              ? "Steht hinter „all“ und wird deshalb nie beachtet."
+              : spfMeaning(term, node.domain, nested)}
             {child?.unknown && " Der Inhalt ließ sich gerade nicht abrufen."}
           </Part>
         );
       })}
+      {node.terms.length > MAX_PARTS && (
+        <li className="small">+ {node.terms.length - MAX_PARTS} weitere Bestandteile</li>
+      )}
     </ul>
   );
 }
@@ -149,7 +174,12 @@ async function readSpf(record: DnsRecord, all: readonly DnsRecord[]) {
   const found = remote ? await fetchSpf(record.id).catch(() => NO_TEXTS) : NO_TEXTS;
   const own = record.fqdn;
   const spf = await analyzeSpf(own, (name) =>
-    Promise.resolve(name === own ? [text, ...others] : (found.texts[name] ?? undefined)),
+    Promise.resolve(
+      name === own
+        ? [text, ...others]
+        : // Object.hasOwn: Der Name stammt aus dem Eintrag und kann auch „constructor“ lauten
+          ((Object.hasOwn(found.texts, name) ? found.texts[name] : undefined) ?? undefined),
+    ),
   );
   return { spf, available: found.available };
 }
@@ -177,7 +207,7 @@ function Spf({ record, all }: { record: DnsRecord; all: readonly DnsRecord[] }) 
           <p>
             {available
               ? "Mindestens ein eingebundener Dienst hat nicht geantwortet."
-              : "Die Werkbank fragt dafür gerade nicht das öffentliche DNS, etwa weil der DNS-Abgleich ausgeschaltet oder die Zone intern ist."}{" "}
+              : "Die Werkbank fragt dafür gerade nicht das öffentliche DNS, etwa weil der DNS-Abgleich ausgeschaltet ist oder die Zone intern oder ohne Prüfung ist."}{" "}
             Die Zahl der Abfragen ist wahrscheinlich höher.
           </p>
         </div>

@@ -686,14 +686,15 @@ def _record(db: Session, record_id: int, *, lock: bool = False) -> tuple[NetReco
 
 
 class SpfOut(BaseModel):
-    # Darf die Werkbank das öffentliche DNS fragen (Abgleich eingeschaltet, öffentliche Zone)?
+    # Darf die Werkbank das öffentliche DNS fragen? Abgleich eingeschaltet, öffentliche Zone
+    # mit Prüfung
     available: bool
     # SPF-Texte je Name; None: ließ sich nicht abrufen
     texts: dict[str, list[str] | None]
 
 
 _spf_limiter = RateLimiter()
-SPF_PER_MINUTE = 60
+SPF_PER_MINUTE = 30
 
 
 def _own_spf(db: Session) -> dict[str, list[str]]:
@@ -726,7 +727,7 @@ def record_spf(
     if record.type.upper() != "TXT" or not is_spf(text):
         raise HTTPException(status_code=422, detail="Das ist kein SPF-Eintrag.")
     config = load_config(db, settings)
-    if config is None or zone.kind == KIND_INTERNAL:
+    if config is None or zone.check != CHECK_PUBLIC:
         return SpfOut(available=False, texts={})
     if not _spf_limiter.hit(str(user.user_id), SPF_PER_MINUTE).allowed:
         raise HTTPException(status_code=429, detail="Das waren viele Abfragen. Warte kurz.")

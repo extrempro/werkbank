@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from pathlib import Path
+from time import monotonic, sleep
 
 import pytest
 from sqlalchemy import delete
@@ -16,6 +17,11 @@ from werkbank.modules.network import spf
 from werkbank.modules.network.models import NetRecord, NetZone
 from werkbank.modules.tools.api import get_fetcher
 from werkbank.modules.tools.net import Fetched, NetError
+
+
+@pytest.fixture(autouse=True)
+def fresh_cache() -> None:
+    spf.clear_cache()
 
 
 class Dns:
@@ -45,6 +51,10 @@ def test_targets_follow_the_rules() -> None:
     assert spf.targets("v=spf1 redirect=b.example.net") == ["b.example.net"]
     # Neben „all“ gilt redirect nicht
     assert spf.targets("v=spf1 redirect=b.example.net -all") == []
+    # Was hinter „all“ steht, gilt nicht
+    assert spf.targets("v=spf1 include:a.example.net -all include:b.example.net") == [
+        "a.example.net"
+    ]
     assert spf.targets("v=spf1 include:http://x/ include:a..b include:") == []
 
 
@@ -97,6 +107,51 @@ def test_collect_starts_no_new_level_after_the_time(monkeypatch: pytest.MonkeyPa
     dns = Dns({})
     assert spf.collect(dns, "cloudflare", "v=spf1 include:a.example.net", {}, []) == {}
     assert dns.asked == []
+
+
+def test_names_without_public_meaning_stay_inside() -> None:
+    names = ("srv1", "srv1.local", "x.internal", "192.0.2.1", "a.home.arpa", "b.corp")
+    dns = Dns({})
+    text = "v=spf1 " + " ".join(f"include:{name}" for name in names)
+    assert set(spf.collect(dns, "cloudflare", text, {}, []).values()) == {None}
+    assert dns.asked == []
+
+
+def test_slow_answers_do_not_hold_the_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(spf, "BUDGET_SECONDS", 0.2)
+    timeouts: list[float] = []
+
+    def slow(*args: object) -> Fetched:
+        timeouts.append(float(str(args[4])))
+        sleep(1)
+        raise NetError("zu spät")
+
+    start = monotonic()
+    text = "v=spf1 " + " ".join(f"include:w{i}.example.net" for i in range(20))
+    out = spf.collect(slow, "cloudflare", text, {}, [])
+    assert monotonic() - start < 0.8
+    assert len(out) == 20 and set(out.values()) == {None}
+    assert max(timeouts) <= spf.ASK_SECONDS
+
+
+def test_only_a_few_requests_at_once() -> None:
+    taken = [spf._slots.acquire(blocking=False) for _ in range(spf.SLOTS)]
+    try:
+        assert all(taken)
+        dns = Dns({})
+        assert spf.collect(dns, "cloudflare", "v=spf1 include:a.example.net", {}, []) == {}
+        assert dns.asked == []
+    finally:
+        for _ in taken:
+            spf._slots.release()
+    assert spf.collect(dns, "cloudflare", "v=spf1 include:a.example.net", {}, []) != {}
+
+
+def test_answers_are_kept_for_a_while() -> None:
+    dns = Dns({"a.example.net": "v=spf1 -all"})
+    for _ in range(3):
+        spf.collect(dns, "cloudflare", "v=spf1 include:a.example.net", {}, [])
+    assert dns.asked == ["a.example.net"]
 
 
 @pytest.fixture

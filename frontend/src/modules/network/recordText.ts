@@ -2,6 +2,7 @@
    DKIM zerlegt der Mail-Check der IT-Tools (tools/mail-check/records.ts). */
 import { stripDot, txtContent } from "../../tools/dns-lookup/normalize";
 import {
+  activeTerms,
   analyzeDkim,
   LOOKUP_KINDS,
   validIp4,
@@ -138,8 +139,9 @@ const OWN_KINDS = new Set(["ip4", "ip6", "a", "mx", "ptr", "exists"]);
 
 /** Der ganze SPF-Eintrag in ein, zwei Sätzen */
 export function spfSummary(node: SpfNode): string {
-  const allowed = node.terms.filter((term) => term.qualifier === "+");
-  const all = node.terms.find((term) => term.kind === "all")?.qualifier;
+  const terms = activeTerms(node.terms);
+  const allowed = terms.filter((term) => term.qualifier === "+");
+  const all = terms.find((term) => term.kind === "all")?.qualifier;
   if (all === "+") {
     return `Für ${node.domain} darf jeder Server Mails senden.`;
   }
@@ -172,20 +174,25 @@ export function nodeLookups(node: SpfNode): number {
   return node.lookups + node.children.reduce((sum, child) => sum + nodeLookups(child), 0);
 }
 
+/** Steht der Bestandteil hinter „all“? Dann beachtet ihn niemand. */
+export const isIgnored = (term: SpfTerm, terms: readonly SpfTerm[]) =>
+  term.kind !== "exp" && term.kind !== "redirect" && !activeTerms(terms).includes(term);
+
 /** Kostet dieser Bestandteil eine Abfrage? redirect nur ohne „all“ */
 export function costsLookup(term: SpfTerm, terms: readonly SpfTerm[]): boolean {
   return (
     LOOKUP_KINDS.has(term.kind) &&
+    !isIgnored(term, terms) &&
     !(term.kind === "redirect" && terms.some((entry) => entry.kind === "all"))
   );
 }
 
-const POLICY: Record<string, string> = {
-  none: "trotzdem zustellen und nur berichten",
-  quarantine: "in den Spam-Ordner legen",
-  reject: "ablehnen",
-};
-const policy = (value: string) => POLICY[value.toLowerCase()] ?? `nach „${value}“ behandeln`;
+const POLICY = new Map([
+  ["none", "trotzdem zustellen und nur berichten"],
+  ["quarantine", "in den Spam-Ordner legen"],
+  ["reject", "ablehnen"],
+]);
+const policy = (value: string) => POLICY.get(value.toLowerCase()) ?? `nach „${value}“ behandeln`;
 const addresses = (value: string) =>
   value
     .split(",")
