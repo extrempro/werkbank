@@ -25,6 +25,7 @@ import {
   laneOf,
   neighborOf,
   shortName,
+  tunnelWay,
   wayOf,
   type Box,
   type NetDrawing,
@@ -73,6 +74,14 @@ function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: 
             reihe: false,
           }))
       : []),
+    ...net.data.tunnels.map((tunnel) => ({
+      key: `vpn-${tunnel.a}-${tunnel.b}`,
+      d: tunnelWay(drawing, tunnel),
+      tone: marks.tunnel(tunnel),
+      farbe: "vpn",
+      stand: "vpn" as string | undefined,
+      reihe: false,
+    })),
   ];
   const draw = (tone: Tone) =>
     rows
@@ -246,6 +255,11 @@ function Legend({ net, drawing }: { net: Net; drawing: NetDrawing }) {
       {drawing.internet && (
         <li>
           <i data-farbe="internet" /> Internet (angenommen)
+        </li>
+      )}
+      {net.data.tunnels.length > 0 && (
+        <li>
+          <i data-farbe="vpn" data-stand="vpn" /> VPN-Tunnel
         </li>
       )}
       {has("unbestaetigt") && (

@@ -41,7 +41,7 @@ function Legend({ net, space }: { net: Net; space: NetSpace }) {
           an {unit.name}
         </li>
       ))}
-      {space.ways.some(({ lane, gate }) => lane === null && !gate) && (
+      {space.ways.some(({ lane, gate, tunnel }) => lane === null && !gate && !tunnel) && (
         <li>
           <i /> andere Verbindung
         </li>
@@ -49,6 +49,11 @@ function Legend({ net, space }: { net: Net; space: NetSpace }) {
       {space.internet && (
         <li>
           <i data-farbe="internet" /> Internet (angenommen)
+        </li>
+      )}
+      {net.data.tunnels.length > 0 && (
+        <li>
+          <i data-farbe="vpn" data-stand="vpn" /> VPN-Tunnel
         </li>
       )}
       {net.data.links.some(({ status }) => status === "anders") && (

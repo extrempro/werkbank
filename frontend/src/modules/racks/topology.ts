@@ -52,6 +52,32 @@ export interface NetIssue {
   can_edit: boolean;
 }
 
+/** Alle VPN-Tunnel zwischen zwei Firewalls */
+export interface NetTunnel {
+  a: number;
+  b: number;
+  /** Namen der Tunnel auf beiden Seiten */
+  names_a: string[];
+  names_b: string[];
+}
+
+export interface TunnelRow {
+  gate_id: number;
+  unit_id: number;
+  name: string;
+  interface: string;
+  /** leer: Einwahl */
+  remote: string;
+  /** fehlt: erkannt, aber nicht unter „Rack-Geräte“ */
+  state: "erkannt" | "zugeordnet" | "fehlt" | "fremd" | "offen";
+  peer_id: number | null;
+  peer: string;
+  by: string;
+  by_oid: string | null;
+  at: string | null;
+  can_edit: boolean;
+}
+
 export interface PortLink {
   device_id: number;
   port_id: number;
@@ -124,6 +150,8 @@ export interface NetUnit {
   x: number;
   y: number;
   can_move: boolean;
+  /** Zahl der VPN-Tunnel dieser Firewall */
+  tunnels: number;
 }
 
 export interface Topology {
@@ -136,6 +164,10 @@ export interface Topology {
   unplaced: number;
   /** gelesene Verbindungen ohne eingetragenes Kabel */
   without_cable: number;
+  /** nur mit Leserecht für die FortiGates */
+  tunnels: NetTunnel[];
+  /** Tunnel, deren Gegenseite niemand kennt */
+  tunnels_open: number;
   /** pflegt unter „Racks & Kabel“ etwas */
   can_edit: boolean;
 }
@@ -164,6 +196,15 @@ export const takeOffers = (offers: readonly CableOffer[]) =>
   });
 export const offerKey = ({ a, b, a_link, b_link }: CableOffer) =>
   a_link && b_link ? `${a_link.port_id}-${b_link.port_id}` : `${a}-${b}`;
+export const fetchTunnels = () => getJson<TunnelRow[]>(`${BASE}/tunnel`);
+/** `peer`: Kennung der Gegenseite, „fremd“ oder leer für „unbekannt“ */
+export const savePeer = ({ gate_id, name }: TunnelRow, peer: string) =>
+  putJson(`${BASE}/tunnel`, {
+    gate_id,
+    tunnel: name,
+    state: peer === "" ? "offen" : peer === "fremd" ? "fremd" : "zugeordnet",
+    peer_id: peer === "" || peer === "fremd" ? null : Number(peer),
+  });
 export const moveUnit = (id: number, [x, y]: readonly [number, number]) =>
   putJson(`${BASE}/lage`, { id, x, y });
 export const arrangeTopology = () => postJson(`${BASE}/lage/automatisch`, {});
@@ -261,6 +302,15 @@ export class Net {
     return this.data.units.filter(
       (entry) => seen.has(entry.id) && entry.kind === "firewall" && entry.depth === 0,
     );
+  }
+
+  /** VPN-Tunnel von diesem Gerät aus gesehen */
+  tunnels(unit: NetUnit): { other: NetUnit; own: string[]; far: string[] }[] {
+    return this.data.tunnels.flatMap(({ a, b, names_a, names_b }) => {
+      const other = this.units.get(a === unit.id ? b : b === unit.id ? a : 0);
+      const [own, far] = a === unit.id ? [names_a, names_b] : [names_b, names_a];
+      return other ? [{ other, own, far }] : [];
+    });
   }
 
   /** Offen zu klären, ohne bewusst so Gelassenes */

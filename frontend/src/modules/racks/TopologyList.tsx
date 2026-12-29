@@ -140,6 +140,7 @@ export function TopologyList({
         unit.room?.name,
         unit.room && placeText(unit.room),
         ...net.up(unit).map(({ other }) => other.name),
+        ...net.tunnels(unit).flatMap(({ other, own }) => [other.name, ...own]),
       ]}
       filters={[
         { value: "alle", label: "Alle", test: () => true },
@@ -227,10 +228,17 @@ export function TopologyList({
             if (first) {
               return <Way seen={first} note={net.inRow(unit) ? "in Reihe" : undefined} />;
             }
-            return unit.depth === null ? (
+            return unit.depth === null && net.tunnels(unit).length === 0 ? (
               <span className="budget-muted">nicht bekannt</span>
             ) : (
-              "oben im Plan"
+              <>
+                {unit.depth === null ? "keine Leitung bekannt" : "oben im Plan"}
+                {net.tunnels(unit).map(({ other }) => (
+                  <div key={other.id} className="cell-sub">
+                    VPN zu {other.name}
+                  </div>
+                ))}
+              </>
             );
           },
         },

@@ -20,6 +20,7 @@ import { TopologyFacts } from "./TopologyFacts";
 import { TopologyList } from "./TopologyList";
 import { TopologyPlan } from "./TopologyPlan";
 import { PointDialog } from "./TopologyPoint";
+import { TunnelsDialog } from "./TopologyTunnels";
 import {
   carries,
   counted,
@@ -187,6 +188,8 @@ export function TopologyPage() {
   const [todo, setTodo] = useState(false);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [cables, setCables] = useState(false);
+  /** VPN-Tunnel ansehen: einer Firewall oder alle */
+  const [tunnels, setTunnels] = useState<number | "alle" | null>(null);
   /** Name des Geräts, das gerade angelegt wird */
   const [creating, setCreating] = useState<string | null>(null);
   const fail = (problem: unknown) =>
@@ -238,6 +241,16 @@ export function TopologyPage() {
         <Link to={devicePath(unit.device_id)} className="button button-secondary">
           Gerät öffnen
         </Link>
+        {unit.tunnels > 0 && (
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-haspopup="dialog"
+            onClick={() => setTunnels(unit.id)}
+          >
+            VPN-Tunnel
+          </button>
+        )}
         {move}
       </div>
     </Card>
@@ -338,6 +351,16 @@ export function TopologyPage() {
                   : "Bewusst so gelassen"}
               </button>
             )}
+            {data.can_edit && data.tunnels_open > 0 && (
+              <button
+                type="button"
+                className="button button-secondary"
+                aria-haspopup="dialog"
+                onClick={() => setTunnels("alle")}
+              >
+                VPN zuordnen
+              </button>
+            )}
             {data.can_edit && data.without_cable > 0 && (
               <button
                 type="button"
@@ -428,6 +451,18 @@ export function TopologyPage() {
               kind: "status",
               text: `${count.toLocaleString("de")} Kabel eingetragen.${skipped > 0 ? ` ${skipped.toLocaleString("de")} gingen nicht mehr, dort hat sich etwas geändert.` : ""}`,
             });
+            reload();
+          }}
+        />
+      )}
+      {net && tunnels !== null && (
+        <TunnelsDialog
+          net={net}
+          unitId={tunnels === "alle" ? null : tunnels}
+          onClose={() => setTunnels(null)}
+          onDone={() => {
+            setTunnels(null);
+            setMessage({ kind: "status", text: "Die Gegenseiten sind gespeichert." });
             reload();
           }}
         />

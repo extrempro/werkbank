@@ -158,6 +158,8 @@ class UnitOut(BaseModel):
     x: int
     y: int
     can_move: bool
+    # VPN-Tunnel dieser Firewall; ohne Leserecht für die FortiGates 0
+    tunnels: int
 
 
 class VlanRef(BaseModel):
@@ -792,6 +794,7 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
             read_at[item.unit.id] = max(
                 item.row.read_at, read_at.get(item.unit.id, item.row.read_at)
             )
+    tunnels = tunnels_of(db, units) if visible_for(db, user).fortigate else Tunnels()
     rows = [
         UnitOut(
             id=unit.id,
@@ -814,6 +817,7 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
             x=offsets.get(unit.id, (0, 0))[0],
             y=offsets.get(unit.id, (0, 0))[1],
             can_move=may_move(access, unit),
+            tunnels=sum(row.gate.unit == unit.id for row in tunnels.rows),
         )
         for unit in units.values()
     ]
@@ -824,7 +828,6 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
             _name_order(row.name),
         )
     )
-    tunnels = tunnels_of(db, units) if visible_for(db, user).fortigate else Tunnels()
     return TopologyOut(
         units=rows,
         links=links,
