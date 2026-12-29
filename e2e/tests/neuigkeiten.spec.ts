@@ -151,8 +151,6 @@ test("„Was ist neu“ nach der Anmeldung, einmal je großem Release", async ({
   test.skip(!shown, "Die Version mit den Folien läuft hier noch nicht.");
   await expect(dialog.getByRole("heading", { level: 3 }).first()).toBeVisible();
   await expectNoA11yViolations(page);
-  await dialog.getByRole("button", { name: "Weiter" }).click();
-  await dialog.getByRole("button", { name: "Zurück" }).click();
   await dialog.getByRole("button", { name: "Schließen" }).click();
   await expect(dialog).toBeHidden();
   await page.reload();
@@ -178,4 +176,7 @@ test("„Was ist neu“ nach der Anmeldung, einmal je großem Release", async ({
     .getByRole("button", { name: "Highlights ansehen: Version 0.244.0" })
     .click();
   await expect(dialog).toBeVisible();
+  // Blättern hier: Das neueste große Release hat manchmal nur eine Folie
+  await dialog.getByRole("button", { name: "Weiter" }).click();
+  await dialog.getByRole("button", { name: "Zurück" }).click();
 });

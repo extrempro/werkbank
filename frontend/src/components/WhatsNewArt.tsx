@@ -272,6 +272,47 @@ function Hinweis() {
   );
 }
 
+function Netzplan() {
+  const switches = [40, 144, 248, 352];
+  return (
+    <>
+      <path
+        d="M240 58V96M84 158V132H396V158M188 132V158M292 132V158M240 126V132"
+        className="wn-line"
+      />
+      <path d="M240 58V96M240 126V132H292V158" className="wn-line wn-line-on" />
+      <rect x="180" y="26" width="120" height="32" rx="8" className="wn-primary-fill" />
+      <text x="240" y="46" textAnchor="middle" className="wn-text wn-small wn-strong wn-on-primary">
+        Firewall
+      </text>
+      <rect x="180" y="94" width="120" height="32" rx="8" className="wn-card" />
+      <text x="240" y="114" textAnchor="middle" className="wn-text wn-small wn-strong">
+        Core-Switch
+      </text>
+      {switches.map((x, index) => (
+        <g key={x}>
+          <rect x={x} y="158" width="88" height="30" rx="8" className="wn-card" />
+          <text x={x + 44} y="177" textAnchor="middle" className="wn-text wn-small">
+            Switch {index + 1}
+          </text>
+        </g>
+      ))}
+      <g className="wn-fade" style={d(0.6)}>
+        <path d="M292 188V214" className="wn-line" />
+        <rect x="248" y="214" width="88" height="30" rx="8" className="wn-warn-soft" />
+        <text
+          x="292"
+          y="233"
+          textAnchor="middle"
+          className="wn-text wn-small wn-strong wn-warn-text"
+        >
+          ohne Netz
+        </text>
+      </g>
+    </>
+  );
+}
+
 const ART: Record<ArtKey, () => ReactNode> = {
   bestand: Bestand,
   abgleich: Abgleich,
@@ -279,6 +320,7 @@ const ART: Record<ArtKey, () => ReactNode> = {
   projekt: Projekt,
   inhalt: Inhalt,
   hinweis: Hinweis,
+  netzplan: Netzplan,
 };
 
 /** Grafik einer Folie; `label` beschreibt sie für Screenreader. */

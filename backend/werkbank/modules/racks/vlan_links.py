@@ -23,6 +23,7 @@ from werkbank.modules.monitoring.zabbix.models import ZbxHost
 from werkbank.modules.network.models import NetHost
 from werkbank.modules.racks.common import MODULE
 from werkbank.modules.racks.models import RackDevice, RackPort, RackPortGroup, RackStack
+from werkbank.modules.racks.neighbor_models import RackNeighborReading
 from werkbank.modules.racks.port_vlans import WITH_VLANS
 from werkbank.modules.racks.vlan_models import (
     FORTIGATE,
@@ -53,7 +54,7 @@ class Visible:
     def any(self) -> bool:
         return self.fortigate or self.zabbix is not None
 
-    def sees(self, reading: RackVlanReading) -> bool:
+    def sees(self, reading: RackVlanReading | RackNeighborReading) -> bool:
         if reading.kind == FORTIGATE:
             return self.fortigate
         return self.zabbix is not None and self.zabbix.has(reading.key)

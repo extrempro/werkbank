@@ -315,6 +315,7 @@ def test_collect_stores_state(db: Session, tmp_path: Path, name: str) -> None:
         "wartungen",
         "schnell",
         "vlans",
+        "nachbarn",
         "berichte",
     ]
     assert all(run.ok for run in runs)
@@ -338,7 +339,7 @@ def test_collect_stores_state(db: Session, tmp_path: Path, name: str) -> None:
     db.commit()
     fake.fail = "Zabbix ist nicht erreichbar. Bitte prüf die Adresse."
     # Ohne `item.get` in der Rolle fragt der Lauf für die VLANs gar nicht erst an
-    skipped = ("berichte", "vlans")
+    skipped = ("berichte", "vlans", "nachbarn")
     failed = [run for run in collector.collect(db, settings, fake) if run.task not in skipped]
     assert failed and not any(run.ok for run in failed)
     assert db.scalar(select(ZbxProblem).where(ZbxProblem.eventid == "5001")) is not None
@@ -531,6 +532,7 @@ def test_admin_settings_and_mapping(db: Session, tmp_path: Path) -> None:
         "stammdaten",
         "berichte",
         "vlans",
+        "nachbarn",
     ]
     assert all(task["ok"] for task in page["tasks"])
     saved_options = client.put(

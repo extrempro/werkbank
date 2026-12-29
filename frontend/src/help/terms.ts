@@ -638,6 +638,16 @@ export const HELP = {
     text: "Bei der Anmeldung kann der RADIUS-Server jedem Gerät ein eigenes VLAN zuweisen. Was er vergibt, kann die Werkbank nicht lesen, deshalb hinterlegst du es hier.",
     topic: ["it-bestand", "access-points-wlan"],
   },
+  "racks.netzplan": {
+    term: "Topologie",
+    text: "Eine Verbindung ist eingetragen (als Kabel), gelesen (der Switch meldet seinen Nachbarn) oder beides. Gelesenes ändert deine Einträge nie.",
+    topic: ["it-bestand", "topologie"],
+  },
+  "racks.netzplan-ausfall": {
+    term: "Fällt es aus",
+    text: "Berechnet aus den bekannten Verbindungen: wer keinen Weg mehr zur Firewall hat. Die Angabe ist nur so gut wie die Leitungen im Plan.",
+    topic: ["it-bestand", "topologie"],
+  },
   "racks.stack": {
     term: "Stack",
     text: "Mehrere Switches, die zusammen wie einer arbeiten und über eine Adresse erreichbar sind. Der Master steuert die anderen; die Nummer ist die, die am Switch eingestellt ist.",
@@ -1575,6 +1585,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
   ],
   "/bestand/racks/strecken": [["it-bestand", "rack-kabel"]],
   "/bestand/racks/access-points": [["it-bestand", "access-points"]],
+  "/bestand/racks/topologie": [["it-bestand", "topologie"]],
   "/bestand/racks/modelle": [["it-bestand", "rack-modelle"]],
   "/bestand/import-export": [["it-bestand", "import-export"]],
   "/verwaltung/zabbix": [

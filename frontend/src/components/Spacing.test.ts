@@ -58,6 +58,7 @@ describe("Abstände", () => {
       "../modules/doku/DokuTable.tsx",
       "../modules/inventory/LocationsPage.tsx",
       "../modules/monitoring/zabbix/ZabbixPages.tsx",
+      "../modules/racks/TopologyPlan.tsx",
       "./EmojiPicker.tsx",
       "./Field.tsx",
     ];
