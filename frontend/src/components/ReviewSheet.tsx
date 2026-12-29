@@ -29,6 +29,17 @@ export function useReviewSelection<T>(
     const item = items[position];
     return item === undefined ? null : () => open(keyOf(item));
   };
+  const leave = (gone: (item: T) => boolean) => {
+    // Die Eingaben sind gerade gespeichert, der Wächter soll nicht mehr fragen
+    setLeaveGuard(null);
+    const before = items.slice(0, Math.max(index, 0)).filter((item) => !gone(item));
+    const following = items.slice(index + 1).find((item) => !gone(item)) ?? before.at(-1);
+    if (following === undefined) {
+      close();
+    } else {
+      open(keyOf(following));
+    }
+  };
   return {
     key,
     current,
@@ -40,16 +51,9 @@ export function useReviewSelection<T>(
     next: index >= 0 && index < items.length - 1 ? at(index + 1) : null,
     /** Nach einer Entscheidung: der Eintrag fällt aus der Liste, weiter mit dem nächsten
         (sonst dem vorigen, sonst schließen). Vor dem Neuladen aufrufen. */
-    advance: () => {
-      // Die Eingaben sind gerade gespeichert, der Wächter soll nicht mehr fragen
-      setLeaveGuard(null);
-      const following = items[index + 1] ?? items[index - 1];
-      if (following === undefined) {
-        close();
-      } else {
-        open(keyOf(following));
-      }
-    },
+    advance: () => leave(() => false),
+    /** Wie `advance`, überspringt aber, was mit derselben Entscheidung ebenfalls wegfällt */
+    advancePast: leave,
   };
 }
 
@@ -58,6 +62,8 @@ export type ReviewSelection<T> = ReturnType<typeof useReviewSelection<T>>;
 export interface ReviewKeep {
   /** Schon bewusst so gelassen */
   accepted: boolean;
+  /** Was entschieden ist, wenn es nicht „Bewusst so gelassen“ heißt */
+  title?: string;
   reason: string;
   /** Wer (Name oder `PersonName`) */
   by: ReactNode;
@@ -161,7 +167,9 @@ export function ReviewSheet({
         {(badges || keep?.accepted) && (
           <p className="small review-badges">
             {badges}
-            {keep?.accepted && <span className="pill pill-neutral">bewusst so gelassen</span>}
+            {keep?.accepted && (
+              <span className="pill pill-neutral">{keep.title ?? "bewusst so gelassen"}</span>
+            )}
           </p>
         )}
         <h2>{title}</h2>
@@ -264,7 +272,7 @@ function KeepSection({ keep }: { keep: ReviewKeep }) {
 export function KeptSection({ keep }: { keep: ReviewKeep }) {
   return (
     <section aria-labelledby="review-kept">
-      <h3 id="review-kept">Bewusst so gelassen</h3>
+      <h3 id="review-kept">{keep.title ?? "Bewusst so gelassen"}</h3>
       <p>
         {keep.reason}
         <span className="fg-sub">

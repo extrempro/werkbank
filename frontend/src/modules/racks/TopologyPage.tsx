@@ -155,13 +155,26 @@ function Missing({ count }: { count: number }) {
   );
 }
 
-/** Ausnahmen, zugeklappt: Dort steht der Grund, und sie lassen sich wieder öffnen */
-function Kept(props: Parameters<typeof Issues>[0]) {
-  return props.issues.length === 0 ? null : (
-    <details className="topo-links">
-      <summary>Bewusst so gelassen ({props.issues.length})</summary>
-      <Issues {...props} />
-    </details>
+const DIRECT = "Direkte Leitungen";
+const LEFT = "Bewusst so gelassen";
+
+/** Entschiedenes, zugeklappt: Dort steht der Grund, und es lässt sich wieder öffnen */
+function Kept({ issues, ...props }: Parameters<typeof Issues>[0]) {
+  const direct = issues.filter((issue) => issue.kept?.direct);
+  const left = issues.filter((issue) => !issue.kept?.direct);
+  return [
+    { title: DIRECT, rows: direct },
+    { title: LEFT, rows: left },
+  ].map(
+    ({ title, rows }) =>
+      rows.length > 0 && (
+        <details key={title} className="topo-links">
+          <summary>
+            {title} ({rows.length})
+          </summary>
+          <Issues issues={rows} {...props} />
+        </details>
+      ),
   );
 }
 
@@ -399,7 +412,9 @@ export function TopologyPage() {
               >
                 {issues.length > 0
                   ? `${counted(issues.length, "Punkt", "Punkte")} zu klären`
-                  : "Bewusst so gelassen"}
+                  : kept.every((issue) => issue.kept?.direct)
+                    ? DIRECT
+                    : LEFT}
               </button>
             )}
             {data.can_edit && data.tunnels_open > 0 && (
@@ -491,8 +506,9 @@ export function TopologyPage() {
             review.close();
             setCreating(name);
           }}
-          onDone={(done) => {
-            review.advance();
+          onDone={(done, both) => {
+            const { unit_id: here, found_id: there } = review.current ?? {};
+            review.advancePast((next) => both && next.unit_id === there && next.found_id === here);
             setMessage({ kind: "status", text: done });
             reload();
           }}

@@ -430,6 +430,80 @@ test("Topologie: Punkt klären und Verbindungen als Kabel übernehmen", async ({
   await cleanUp(page, tag);
 });
 
+test("Topologie: Nachbar an einem anderen Standort klären", async ({
+  page,
+}, testInfo) => {
+  test.slow();
+  const tag = `Fern ${testInfo.project.name}`;
+  await loginAs(page, ROLES, "Rita Rack");
+  await smallNet(page, tag);
+  // Nachbarn liefert das IT-Monitoring; hier ist die Meldung erfunden
+  const key = "b".repeat(32);
+  const sent: unknown[] = [];
+  await page.route("**/api/racks/topologie", async (route) => {
+    const answer = await route.fetch();
+    const data = (await answer.json()) as {
+      units: { id: number; name: string; device_id: number }[];
+    };
+    const own = data.units.find(({ name }) => name === `sw-1 ${tag}`)!;
+    const issue = {
+      key,
+      kind: "entfernt",
+      unit_id: own.id,
+      device_id: own.device_id,
+      port: "4",
+      entered: "",
+      found: `fern ${tag}, 1`,
+      found_id: null,
+      source: "zabbix",
+      read_at: null,
+      kept: null,
+      can_edit: true,
+    };
+    await route.fulfill({
+      json: { ...data, issues: sent.length > 0 ? [] : [issue] },
+    });
+  });
+  await page.route(`**/api/racks/topologie/klaeren/${key}`, async (route) => {
+    if (route.request().method() === "POST") {
+      sent.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ok: true } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        can_take: false,
+        problem: "",
+        cable: "",
+        removes: [],
+        ends: [],
+        gates: [{ port_id: 11, title: `fw ${tag}, Anschluss 3` }],
+        gate_problem: "",
+        direct_problem: "",
+        history: [],
+      },
+    });
+  });
+
+  await page.goto(`/bestand/racks/topologie?klaeren=${key}`);
+  const point = page.getByRole("dialog", { name: /^Zu klären: sw-1/ });
+  await expect(point).toContainText("von einem anderen Standort");
+  await point.getByRole("radio", { name: /^Direkte Leitung/ }).check();
+  await expectNoA11yViolations(page);
+  await point.getByRole("radio", { name: /^Geht über die Firewall/ }).check();
+  await point
+    .getByLabel(/^Anschluss an der Firewall/)
+    .selectOption({ label: `fw ${tag}, Anschluss 3` });
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await point.getByRole("button", { name: "Kabel eintragen" }).click();
+  await expect(
+    page.getByText(/Das Kabel zur Firewall ist eingetragen\.$/),
+  ).toBeInViewport();
+  expect(sent[0]).toMatchObject({ action: "firewall", gate_port_id: 11 });
+  await cleanUp(page, tag);
+});
+
 test("Topologie: VPN-Tunnel ansehen und Gegenseite zuordnen", async ({
   page,
 }, testInfo) => {
