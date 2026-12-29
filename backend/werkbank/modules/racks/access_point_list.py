@@ -16,6 +16,7 @@ from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import Cell
 from werkbank.modules.inventory.models import InventorySection
 from werkbank.modules.network.responsible import Ref
+from werkbank.modules.racks.access_point_sites import site_names
 from werkbank.modules.racks.access_point_view import (
     AccessPointsOut,
     PlaceOut,
@@ -40,6 +41,9 @@ STATES = {
 }
 
 
+# So viele vermutliche Standorte nennt der Export, der Rest steht als Zahl da
+SITES_SHOWN = 10
+
 CHECKS: dict[str, str] = {
     "liegt_an": "liegen an",
     "teilweise": "teilweise nicht prüfbar",
@@ -62,6 +66,8 @@ class ListRow(BaseModel):
     floor_id: int | None
     floor: str
     site: str
+    # Standort des Platzes; ohne Platz die, die seine Firewall versorgt (leer: nicht bekannt)
+    sites: list[Ref]
     # Nur, wenn der Standort mehrere Abschnitte hat
     section: str
     room: Ref | None
@@ -201,7 +207,7 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
     data = access_points_out(db, user)
     ends = _ends(db, data)
     checked = _vlan_states(db, user, data, ends)
-    sections = _sections(db, data.places)
+    sections, names = _sections(db, data.places), site_names(db)
     rows = []
     for place in data.places:
         end = ends.get(place.port.id) if place.port else None
@@ -212,6 +218,7 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
                 floor_id=place.floor_id,
                 floor=place.floor,
                 site=place.site,
+                sites=[Ref(id=place.site_id, name=names.get(place.site_id, place.site))],
                 section=sections.get(place.section_id, ""),
                 room=place.room,
                 area=place.area,
@@ -230,11 +237,12 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
             floor_id=None,
             floor="",
             site="",
+            sites=[Ref(id=site, name=names[site]) for site in device.site_ids if site in names],
             section="",
             room=None,
             area=None,
             needs_poe=True,
-            device=PlanDeviceOut(**device.model_dump(exclude={"swap_place_id"})),
+            device=PlanDeviceOut(**device.model_dump(exclude={"swap_place_id", "site_ids"})),
             can_place=data.can_create,
             port=None,
             uplink=None,
@@ -253,6 +261,12 @@ def _vlan_text(state: VlanState | None) -> str | None:
     return f"{text}: {state.reason}" if state.reason else text
 
 
+def _unplaced_text(row: ListRow) -> str:
+    names, more = [site.name for site in row.sites[:SITES_SHOWN]], len(row.sites) - SITES_SHOWN
+    sites = ", ".join(names) + (f" + {more} weitere" if more > 0 else "")
+    return "noch nicht eingezeichnet" + (f", vermutlich {sites}" if sites else "")
+
+
 def sheet_rows(
     rows: list[ListRow], sees_firewall: bool, sees_vlans: bool = False
 ) -> list[list[Cell]]:
@@ -267,7 +281,7 @@ def sheet_rows(
         device, placed = row.device, row.floor_id is not None
         line: list[Cell] = [
             row.name,
-            row.site or "noch nicht eingezeichnet",
+            row.site or _unplaced_text(row),
             row.section or None,
             row.floor or None,
             row.room.name if row.room else None,

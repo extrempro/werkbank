@@ -22,7 +22,7 @@ import { AccessPointForm, nameFrom, SwapForm } from "./AccessPointForms";
 import { AccessPointList, AccessPointPanel, MovePanel } from "./AccessPointPanel";
 import { AccessPointLegend, AccessPointPins } from "./AccessPointPins";
 import { locationPath, type Floor, type FloorHit, type Locations } from "./api";
-import { DRAW_ANY, DRAW_PARAM, DrawBox, DrawPanel } from "./DrawAccessPoints";
+import { DRAW_ANY, DRAW_PARAM, DrawBox, DrawPanel, hasOpen } from "./DrawAccessPoints";
 
 type Open =
   | { kind: "neu"; position: Position | null }
@@ -70,6 +70,9 @@ export function accessPointHits(places: AccessPoint[], query: string): FloorHit[
           href: accessPointPath(place),
         }));
 }
+
+const sitesOf = (tree: Locations) =>
+  tree.cities.flatMap((city) => city.sites.map((site) => site.id));
 
 /**
  * Access Points auf der Seite „Standorte“: lädt die Plätze und führt durch Setzen, Verschieben,
@@ -321,7 +324,8 @@ export function useFloorPoints({
 
   const fresh = (data?.new_devices.length ?? 0) > 0;
   // Den Knopf zum Einzeichnen hat sonst der Hinweis neben dem Grundriss
-  const boxShown = fresh && !selected && !roomOpen;
+  const boxShown =
+    data !== null && floor && hasOpen(data, [floor.site_id]) && !selected && !roomOpen;
   const tools: ReactNode = data?.can_create &&
     floor &&
     !moving &&
@@ -391,6 +395,7 @@ export function useFloorPoints({
         onPlace={() => draw(hasPlan ? CENTER : null)}
         onTake={(device, place) => void take(device, place)}
         onOther={begin}
+        onAssigned={changed}
         onDone={stopDrawing}
       />
     )
@@ -437,7 +442,15 @@ export function useFloorPoints({
 
   /** `tree`: keine Etage gewählt, dann stehen ihre Etagen zur Wahl */
   const news = (tree: Locations | null = null) =>
-    data && <DrawBox data={data} tree={tree} onStart={tree ? undefined : startDrawing} />;
+    data && (
+      <DrawBox
+        data={data}
+        siteIds={tree ? sitesOf(tree) : floor ? [floor.site_id] : []}
+        tree={tree}
+        onStart={tree ? undefined : startDrawing}
+        onAssigned={changed}
+      />
+    );
 
   const dialogs = data && open && (
     <>
