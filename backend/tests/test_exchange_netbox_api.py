@@ -2075,7 +2075,8 @@ def test_takes_over_dns_zones(zones: Live) -> None:
         "netbox_dns-zonen.csv",
         "netbox_dns-eintraege.csv",
     }
-    assert any("Mehrmals in NetBox" in note and "example.com" in note for note in fetched["notes"])
+    twice = "Mehrmals in NetBox, etwa in verschiedenen Views: example.com. "
+    assert any(note.startswith(twice) for note in fetched["notes"])
     zones.take(fetched)
     assert _records(zones) == {
         ("www", "A"): ["192.0.2.10"],
