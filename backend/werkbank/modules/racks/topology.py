@@ -45,6 +45,7 @@ from werkbank.modules.racks.neighbor_readings import CARRIES
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.port_vlans import WITH_VLANS, stored
 from werkbank.modules.racks.supply import POWER
+from werkbank.modules.racks.tunnels import TunnelOut, Tunnels, read_tunnels
 from werkbank.modules.racks.vlan_compare import Vlans, own_ports
 from werkbank.modules.racks.vlan_links import visible_for
 from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports, members_of
@@ -175,6 +176,10 @@ class TopologyOut(BaseModel):
     unplaced: int
     # Gelesene Verbindungen, für die kein Kabel eingetragen ist
     without_cable: int
+    # IPsec-Tunnel zwischen Firewalls, nur mit Leserecht für die FortiGates
+    tunnels: list[TunnelOut]
+    # Tunnel, deren Gegenseite niemand kennt
+    tunnels_open: int
     # Pflegt die Person überhaupt etwas unter „Racks & Kabel“?
     can_edit: bool
 
@@ -220,6 +225,14 @@ def units_of(db: Session) -> dict[int, Unit]:
         if own := norm_serial(serial if device.hardware_id is not None else device.serial):
             unit.serials.add(own)
     return out
+
+
+def tunnels_of(db: Session, units: dict[int, Unit]) -> Tunnels:
+    """Nur Firewalls und Router können ein Ende sein"""
+    walls = [unit for unit in units.values() if unit.kind in (graphs.FIREWALL, graphs.ROUTER)]
+    serials = {serial: unit.id for unit in walls for serial in unit.serials}
+    unit_of = {device.id: unit.id for unit in walls for device in unit.devices}
+    return read_tunnels(db, serials, unit_of)
 
 
 # --- Verbindungen aus Kabeln ------------------------------------------------------------------
@@ -811,6 +824,7 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
             _name_order(row.name),
         )
     )
+    tunnels = tunnels_of(db, units) if visible_for(db, user).fortigate else Tunnels()
     return TopologyOut(
         units=rows,
         links=links,
@@ -819,5 +833,7 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
         has_readings=bool(reported),
         unplaced=state.unplaced,
         without_cable=len(state.without_cable),
+        tunnels=tunnels.links(),
+        tunnels_open=tunnels.open(),
         can_edit=access.any,
     )
