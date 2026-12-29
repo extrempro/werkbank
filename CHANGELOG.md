@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **Sicherheitskritische Pfade:** Die DNS-Abfrage beim Nameserver (`dns_authority.py`, `dnswire.py`, `internal_dns.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
+
 ## [0.429.0] – 2026-12-29
 
 ### Geändert
