@@ -4679,7 +4679,7 @@ export const AREAS: readonly Area[] = [
                   "Klick auf ein Gerät: Sein Weg zur Firewall ist hervorgehoben, was bei einem Ausfall ohne Netz ist, wird rot. Die Karte nennt Anschlüsse, Ort und Modell.",
                   "„Gerät oder Raum suchen“ springt zum Gerät. Mit „VLAN“ siehst du nur, wo ein VLAN ankommt; dafür brauchst du das Recht „Netz“.",
                   "Zoomen: Plan anklicken und das Mausrad nutzen, am Handy zwei Finger, oder „+“ und „−“. „Alles zeigen“ holt den ganzen Plan zurück, „Vollbild“ macht ihn groß.",
-                  "Leitungen: Jede hat eine eigene Spur. Was am selben Core-Switch hängt, läuft gebündelt. Zeig mit der Maus auf eine Leitung: Sie wird kräftig, die übrigen treten zurück, und beide Enden werden genannt.",
+                  "Leitungen: Sie laufen mit Abstand nebeneinander. Was am selben Core-Switch hängt, läuft gebündelt. Zeig mit der Maus auf eine Leitung: Sie wird kräftig, die übrigen treten zurück, und beide Enden werden genannt.",
                   "Verschieben: Die Geräte sind gesperrt, bis du unten auf „Anordnung ändern“ klickst. Danach ziehst du ein Gerät mit der Maus oder wählst in der Karte „Verschieben“ und klickst auf die neue Stelle. Die Anordnung gilt sofort für alle. Verschieben kannst du nur Geräte, die du pflegst. „Automatisch anordnen“ stellt sie zurück, „Fertig“ sperrt wieder.",
                   "Tastatur: Pfeiltasten gehen von Gerät zu Gerät, Enter öffnet die Karte. Nach „Anordnung ändern“ verschieben Umschalt und Pfeiltaste das Gerät.",
                 ],

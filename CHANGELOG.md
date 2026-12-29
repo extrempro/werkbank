@@ -12,7 +12,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Geändert
 
-- **Topologie, Netzplan:** Jede Leitung bekommt eine eigene Spur mit mehr Abstand, Ecken sind abgerundet (`topologyLayout.ts`). Gassen und Lücken wachsen mit der Zahl der Leitungen, die Anordnung der Geräte bleibt.
+- **Topologie, Netzplan:** Leitungen laufen in eigenen Spuren mit mehr Abstand, Ecken sind abgerundet (`topologyLayout.ts`). Gassen und Lücken wachsen mit der Zahl der Leitungen, die Anordnung der Geräte bleibt.
 - **Topologie, Netzplan:** Die Geräte sind breiter, der Name steht in einer Zeile. Am Rand bleibt nur noch so viel Platz, wie Leitungen dort laufen.
 - **Topologie, Netzplan:** Geräte lassen sich erst nach „Anordnung ändern“ verschieben. „Automatisch anordnen“ steht jetzt ebenfalls dort.
 

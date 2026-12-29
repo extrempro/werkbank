@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 29.12.2026 | 0.427.0 | Netzplan: Abstand der Leitungen, breitere Geräte, Verschieben nach „Anordnung ändern“ | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `topology.test.ts`, `topologyPage.test.tsx`, `topologie.spec.ts` |
 | 29.12.2026 | 0.426.0 | Rack im Fenster beim Einbauen und Umsetzen | nur Versionsdateien | unabhängiger Prüfer; `racks.test.tsx`, `upright.test.tsx`, `racks.spec.ts` |
 | 29.12.2026 | 0.425.0 | Topologie: Meldungen von anderen Standorten klären, Kabel zur Firewall eintragen | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_decide.py`, `topologyPage.test.tsx` |
 | 29.12.2026 | 0.424.0 | Vorhandene Rack-Geräte aus der Rackansicht einbauen | nur Versionsdateien | unabhängiger Prüfer; `tests/test_racks.py`, `racks.test.tsx`, `racks.spec.ts` |

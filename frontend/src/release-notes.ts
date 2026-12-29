@@ -47,7 +47,7 @@ export const RELEASES: readonly Release[] = [
       {
         area: "IT-Bestand",
         entries: [
-          "Topologie: Zwischen den Leitungen ist mehr Platz, und keine liegt mehr auf einer anderen. Zeig mit der Maus auf eine Leitung, dann siehst du ihren Weg und beide Enden.",
+          "Topologie: Zwischen den Leitungen ist mehr Platz, sie liegen kaum noch aufeinander. Zeig mit der Maus auf eine Leitung, dann siehst du ihren Weg und beide Enden.",
           "Die Geräte sind breiter, der Name steht meist ganz da. Der Plan wird dadurch breiter: Zoom hinein, um Namen zu lesen.",
           "Verschieben ist gesperrt, bis du unten auf „Anordnung ändern“ klickst. So verrutscht nichts aus Versehen.",
         ],

@@ -13,6 +13,7 @@ import {
 } from "./topology";
 import {
   drawingOf,
+  fittedName,
   gateWay,
   haWay,
   hubsOf,
@@ -216,6 +217,26 @@ describe("Netzplan: Anordnung", () => {
     ];
     return { ...NET, units, links: [], tunnels: [], issues: [] };
   };
+  /** Eine Firewall, daran einzeln alle Switches aus vielen Abschnitten */
+  const coreless = (sections: number, each: number): Topology => {
+    const at = (index: number) =>
+      room(index + 1, `Raum ${index + 1}`, { section: `Abschnitt ${index + 1}` });
+    const switches = Array.from({ length: sections * each }, (_, index) =>
+      unit(index + 2, `sw-${index + 1}`, {
+        depth: 1,
+        up: [index + 1],
+        room: at(Math.floor(index / each)),
+      }),
+    );
+    return {
+      ...NET,
+      units: [unit(1, "fw", { kind: "firewall", depth: 0, room: at(0) }), ...switches],
+      links: switches.map(({ id }) => link(id - 1, 1, id)),
+      tunnels: [],
+      issues: [],
+      rooms: [],
+    };
+  };
   const waysIn = (data: Topology, drawing = drawingOf(data)) => {
     const lanes = hubsOf(data.tunnels);
     return [
@@ -251,6 +272,8 @@ describe("Netzplan: Anordnung", () => {
   it("führt jede Leitung rechtwinklig um fremde Standorte und Geräte herum", () => {
     const nets = [
       ...[farNet(3, 4, 20), farNet(12, 1, 8), flatNet(farNet(5, 6, 30))],
+      // Ohne Core-Switch und mit vielen Abschnitten: Die Leitungen laufen zwischen den Hälften
+      ...[2, 4].map((each) => coreless(6, each)),
       ...[haNet(true), pairNet(["1", "2"], []), pairNet(["1", "3"], ["1", "2", "3"])],
       ...[pairNet(["2", "3"], ["1"]), pairNet(["1", "1"], ["1", "2"])],
     ];
@@ -506,6 +529,14 @@ describe("Netzplan: Anordnung", () => {
   it("kürzt Namen in der Mitte", () => {
     expect(shortName("sw-1", 10)).toBe("sw-1");
     expect(shortName("sw-gebaeude-a-17", 10)).toBe("sw-g…-a-17");
+  });
+
+  it("kürzt nach der Breite: Großbuchstaben brauchen mehr Platz", () => {
+    expect(fittedName("sw-verwaltung-eg-01", 240, 17)).toBe("sw-verwaltung-eg-01");
+    const upper = fittedName("SW-VERWALTUNG-EG-MITTE-01", 240, 17);
+    expect(upper).toContain("…");
+    expect(upper.length).toBeLessThan(fittedName("sw-verwaltung-eg-mitte-01", 240, 17).length);
+    expect(fittedName("MMMMMMMMMM", 10, 17)).toHaveLength(5);
   });
 
   it("stellt die Mitglieder eines HA-Verbunds nebeneinander und verbindet sie", () => {

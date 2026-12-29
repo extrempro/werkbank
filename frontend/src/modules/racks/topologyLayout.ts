@@ -52,6 +52,8 @@ export interface Alley {
   spine: number;
   /** ohne Core-Switch: Firewalls stehen in den Spalten */
   flat: boolean;
+  /** ohne Core-Switch, aber mit zwei Hälften: Die Sammelspuren laufen dazwischen */
+  split: boolean;
   rails: Rails;
 }
 /** Spuren eines Standorts: Jede Leitung hat ihre eigene, was am selben Gerät hängt, teilt sie sich */
@@ -253,6 +255,7 @@ const paired = (walls: readonly NetUnit[]) =>
 interface Block {
   rails: Rails;
   flat: boolean;
+  split: boolean;
   spine: number;
   boxes: Box[];
   frames: Frame[];
@@ -482,6 +485,8 @@ const rankIn = (order: readonly string[], key: string) => {
   const at = order.indexOf(key);
   return at < 0 ? order.length : at;
 };
+/** Ohne Mitte: alle Sammelspuren eines Standorts */
+const busesOf = ({ up, down }: Rails) => [...new Set([...up, ...down])];
 /** Platz neben einer Spalte */
 const roomLeft = (rails: Rails, col: string) =>
   30 + Math.max(0, (rails.left.get(col)?.length ?? 0) - 1) * TRACK;
@@ -509,6 +514,7 @@ function blockOf(
   const rest = units.filter((unit) => !heads.includes(unit)).sort((a, b) => rank(a) - rank(b));
   const sections = sectionsOf(rest, parent, flat ? 9 : 6);
   const halves = halvesOf(sections);
+  const split = flat && halves[0].length > 0;
   const boxes: Box[] = [];
   const frames: Frame[] = [];
   const labels: Label[] = [];
@@ -595,7 +601,12 @@ function blockOf(
   halves.forEach((half, index) => {
     const down = index === 1;
     const lanes = (down ? rails.down : rails.up).length;
-    const edge = flat ? (halves[0].length > 0 ? 16 : 0) : busAt(gasse) + 2 + lanes * LANE;
+    // Ohne Mitte teilen sich beide Hälften eine Gasse, ohne obere Hälfte liegen die Spuren darüber
+    const edge = !flat
+      ? busAt(gasse) + 2 + lanes * LANE
+      : split
+        ? 16 + (Math.max(0, busesOf(rails).length - 1) * LANE) / 2
+        : 0;
     let x = (width - widthOf(half)) / 2;
     const rows = Math.max(
       0,
@@ -640,7 +651,7 @@ function blockOf(
     ...frames.flatMap(({ y, h }) => [y, y + h]),
     ...labels.map(({ y }) => y - 14),
     // Ohne Mitte laufen die Sammelspuren über dem Standort
-    ...(flat ? [-8 - (rails.up.length + rails.down.length) * LANE] : []),
+    ...(flat && !split ? [-8 - busesOf(rails).length * LANE] : []),
   ];
   return {
     rails,
@@ -648,6 +659,7 @@ function blockOf(
     frames,
     labels,
     flat,
+    split,
     spine: 0,
     left: 0,
     right: width,
@@ -668,6 +680,7 @@ const moved = ({ boxes, frames, labels, ...rest }: Block, dx: number, dy: number
     labels: labels.map(by),
     rails: rest.rails,
     flat: rest.flat,
+    split: rest.split,
     spine: rest.spine + dy,
     left: rest.left + dx,
     right: rest.right + dx,
@@ -890,6 +903,7 @@ function planOf({ units, links, tunnels }: Topology, moves: Moves, ways?: Area):
       bottom: block.bottom - top,
       spine: block.spine - top,
       flat: block.flat,
+      split: block.split,
       rails: block.rails,
     })),
     outer,
@@ -910,10 +924,11 @@ function spread(rows: readonly string[] | undefined, key: string, most: number, 
 }
 
 /** Sammelspur über oder unter der Mitte, je Gerät dort eine eigene */
-function busOf({ spine, flat, rails }: Alley, col: string, key: string) {
+function busOf({ spine, flat, split, rails }: Alley, col: string, key: string) {
   const down = halfNo(col) === 1;
   if (flat) {
-    return spine - 12 - slot([...rails.up, ...rails.down], key) * LANE;
+    const buses = busesOf(rails);
+    return split ? spine + spread(buses, key, LANE, 1e6) : spine - 12 - slot(buses, key) * LANE;
   }
   const lane = slot(down ? rails.down : rails.up, key);
   return spine + (down ? 1 : -1) * (busAt(rails.half) + lane * LANE);
@@ -987,7 +1002,7 @@ export function rounded(d: string, most = 8): string {
 function sideways(a: Box, b: Box, site: Alley): Point[] {
   const key = trunkOf(a.unit, b.unit);
   if (a.col === b.col) {
-    const near = Math.abs(a.y - b.y) <= (a.h + b.h) / 2 + ROW * HEADING + 14;
+    const near = Math.abs(a.y - b.y) <= (a.h + b.h) / 2 + ROW * HEADING + 24;
     if (near && Math.abs(a.x - b.x) < 30) {
       const x = Math.min(a.x, b.x);
       return [
@@ -1292,6 +1307,34 @@ export const areaOf = (box: Box): Area => ({
   top: box.y - box.h / 2 - 30,
   bottom: box.y + box.h / 2 + 30,
 });
+
+/** Geschätzte Breite in Schriftgrößen: Großbuchstaben brauchen mehr Platz als kleine */
+const broad = (text: string) =>
+  [...text].reduce(
+    (sum, sign) =>
+      sum +
+      (/[MWmw@%]/.test(sign)
+        ? 0.92
+        : /[A-ZÄÖÜ]/.test(sign)
+          ? 0.7
+          : /[.,:;|!'iIjl ]/.test(sign)
+            ? 0.32
+            : /[-ftr()/]/.test(sign)
+              ? 0.42
+              : 0.6),
+    0,
+  );
+
+/** Name in der Mitte so weit gekürzt, dass er bei Schriftgröße `size` in `room` passt */
+export function fittedName(name: string, room: number, size: number): string {
+  for (let most = name.length; most > 5; most -= 1) {
+    const text = shortName(name, most);
+    if (broad(text) * size <= room) {
+      return text;
+    }
+  }
+  return shortName(name, 5);
+}
 
 /** Name, der in das Kästchen passt; Anfang und Ende bleiben, sie unterscheiden die Geräte */
 export function shortName(name: string, most: number): string {

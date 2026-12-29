@@ -27,6 +27,7 @@ import {
 import {
   areaOf,
   drawingOf,
+  fittedName,
   gateWay,
   haWay,
   hubsOf,
@@ -211,13 +212,10 @@ function wallText(unit: NetUnit): string {
   return active ? "HA, aktiv" : members.some((member) => member.active) ? "HA, wartet" : "HA";
 }
 
-/** So viele Zeichen eines Mitglieds passen in das gemeinsame Kästchen */
-const HA_NAME = 12;
-
 /** Zwei Zeilen im gemeinsamen Kästchen; bei mehr als zwei Mitgliedern das aktive und die Zahl */
 function haLines(unit: NetUnit): { text: string; member?: HaMember }[] {
   const members = membersIn(unit);
-  const named = (member: HaMember) => ({ text: shortName(member.name, HA_NAME), member });
+  const named = (member: HaMember) => ({ text: fittedName(member.name, NODE.w - 76, 17), member });
   if (members.length <= 2) {
     return members.map(named);
   }
@@ -260,7 +258,9 @@ const nameIn = (unit: NetUnit, small: boolean) =>
       : haLines(unit)
           .map(({ text }) => text)
           .join(" ")
-    : shortName(unit.name, unit.kind === "switch" ? (small ? 20 : 25) : small ? 16 : 19);
+    : unit.kind === "switch"
+      ? fittedName(unit.name, NODE.w - 20, small ? 22 : unit.core ? 18 : 17)
+      : fittedName(unit.name, NODE.w - (small ? 45 : 54), small ? 22 : 18);
 
 function Face({ box: { unit, w, h }, small }: { box: Box; small: boolean }) {
   const [left, top] = [-w / 2, -h / 2];
@@ -304,24 +304,28 @@ function useUnitDrag(
     onStart,
     onMove,
     onDrop,
+    onCancel,
   }: {
     canMove: (id: number) => boolean;
     onStart: () => void;
     onMove: (id: number, by: Point) => void;
     onDrop: (id: number, by: Point) => void;
+    /** Esc oder inzwischen gesperrt: Das Gerät bleibt, wo es war */
+    onCancel: () => void;
   },
 ) {
   const allowed = useEffectEvent(canMove);
   const start = useEffectEvent(onStart);
   const move = useEffectEvent(onMove);
   const drop = useEffectEvent(onDrop);
+  const cancel = useEffectEvent(onCancel);
   const ratio = useEffectEvent(ratioOf);
   useLayoutEffect(() => {
     const box = svg.current;
     if (!box) {
       return;
     }
-    let held: { id: number; x: number; y: number; by: Point | null } | null = null;
+    let held: { id: number; x: number; y: number; by: Point | null; off: boolean } | null = null;
     const onDown = (event: PointerEvent) => {
       const id = Number(
         event.target instanceof Element &&
@@ -330,11 +334,16 @@ function useUnitDrag(
       if (id && allowed(id) && event.pointerType === "mouse" && event.button === 0) {
         // Sonst zöge die Fläche mit
         event.stopPropagation();
-        held = { id, x: event.clientX, y: event.clientY, by: null };
+        held = { id, x: event.clientX, y: event.clientY, by: null, off: false };
       }
     };
     const onPointerMove = (event: PointerEvent) => {
-      if (!held) {
+      if (!held || held.off) {
+        return;
+      }
+      if (!allowed(held.id)) {
+        held.off = true;
+        cancel();
         return;
       }
       const [dx, dy] = [event.clientX - held.x, event.clientY - held.y];
@@ -349,7 +358,11 @@ function useUnitDrag(
     };
     const onUp = () => {
       if (held?.by) {
-        drop(held.id, held.by);
+        if (!held.off && allowed(held.id)) {
+          drop(held.id, held.by);
+        } else {
+          cancel();
+        }
         // Das Loslassen ist kein Klick auf das Gerät
         const stop = (event: Event) => event.stopPropagation();
         box.addEventListener("click", stop, { capture: true, once: true });
@@ -357,12 +370,23 @@ function useUnitDrag(
       }
       held = null;
     };
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape" && held?.by && !held.off) {
+        // Esc bricht nur das Ziehen ab, Karte und „Anordnung ändern“ bleiben
+        event.stopPropagation();
+        event.preventDefault();
+        held.off = true;
+        cancel();
+      }
+    };
     box.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey, { capture: true });
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     return () => {
       box.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey, { capture: true });
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
@@ -509,6 +533,7 @@ export function TopologyPlan({
       setDrag(null);
       moveBy(id, by);
     },
+    onCancel: () => setDrag(null),
   });
 
   const choose = (id: number | null) => {

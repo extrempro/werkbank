@@ -268,6 +268,28 @@ describe("Netzplan", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
     locked();
 
+    // Esc beim Ziehen bricht nur das Ziehen ab, das Loslassen speichert nichts
+    unlock();
+    const at = (x: number, y: number) => ({
+      clientX: x,
+      clientY: y,
+      button: 0,
+      pointerType: "mouse",
+    });
+    fireEvent.pointerDown(node("sw-1"), at(10, 10));
+    fireEvent.pointerMove(window, at(90, 60));
+    expect(place("sw-1")).not.toBe(before);
+    fireEvent.keyDown(node("sw-1"), { key: "Escape" });
+    expect(place("sw-1")).toBe(before);
+    fireEvent.pointerUp(window, at(90, 60));
+    // Ebenso, wenn der Plan währenddessen gesperrt wird
+    fireEvent.pointerDown(node("sw-1"), at(10, 10));
+    fireEvent.pointerMove(window, at(90, 60));
+    fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
+    fireEvent.pointerUp(window, at(90, 60));
+    expect(place("sw-1")).toBe(before);
+    expect(sent).toHaveLength(0);
+
     // Esc schließt erst die Karte, dann sperrt es wieder
     unlock();
     fireEvent.keyDown(node("sw-1"), { key: "Escape" });
