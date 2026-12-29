@@ -1,9 +1,11 @@
 """Standorte der FortiGates: von selbst erkannt, von Hand gewählt, Rechte und Prüfung."""
 
+import os
+import threading
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import create_engine, select, update
 
 from tests.test_access_points import AP, everywhere, listing, place, seen, sync
 from tests.test_access_points import fg as fg
@@ -170,6 +172,56 @@ def test_deleted_site_and_disabled_gate(world: World, fg: int) -> None:
     world.db.commit()
     # Ihre Geräte stehen nicht mehr zur Wahl, also gehört sie auch zu keinem Standort
     assert world.send("get", AP)["gate_sites"] == [] and world.send("get", URL)["gates"] == []
+
+
+def test_only_gates_with_access_points_count(world: World, fg: int) -> None:
+    world.login(ALL, "admin")
+    here = own_site(world)
+    runtime(world, fg, serial="FGT60F0000000001", hostname="fw-core")
+    spot = {"rack_id": world.rack(), "unit": 3}
+    firewall(world, "FW", serial="FGT60F0000000001", place=spot)
+    assert world.send("get", AP)["gate_sites"] == []
+    assert world.send("get", URL)["gates"] == []
+    save(world, fg, here, code=422)
+    sync(world, fg, seen("FP1", "AP-1"))
+    assert world.send("get", AP)["gate_sites"] == [here]
+
+
+def test_running_fetch_does_not_block(world: World, fg: int) -> None:
+    """Ein Abruf schreibt die Zeile der Firewall und kann danach lange dauern"""
+    world.login(ALL, "admin")
+    sync(world, fg, seen("FP1", "AP-1"))
+    engine = create_engine(os.environ["DATABASE_URL"])
+    try:
+        with engine.connect() as other:
+            other.execute(update(FgDevice).where(FgDevice.id == fg).values(position=9))
+            # Säße das Speichern fest, gäbe der Abruf nach drei Sekunden auf
+            waited = threading.Event()
+
+            def give_up() -> None:
+                waited.set()
+                other.rollback()
+
+            timer = threading.Timer(3, give_up)
+            timer.start()
+            assert save(world, fg, own_site(world)) == {"changed": 1}
+            timer.cancel()
+            assert not waited.is_set()
+            other.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_limits(world: World, fg: int) -> None:
+    world.login(ALL, "admin")
+    sync(world, fg, seen("FP1", "AP-1"))
+    save(world, fg, *range(1, 52), code=422)
+    many = [{"id": key, "site_ids": list(range(1, 51))} for key in range(1, 42)]
+    world.send("put", URL, {"gates": many}, 422)
+    sites = [second_site(world, f"Haus {number:02}") for number in range(12)]
+    save(world, fg, *sites)
+    sheet = str(sheet_rows(world.send("post", f"{AP}/export", {"ids": None})))
+    assert "Haus 09 + 2 weitere" in sheet and "Haus 10" not in sheet
 
 
 def test_same_name_in_two_cities(world: World, fg: int) -> None:

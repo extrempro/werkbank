@@ -113,7 +113,7 @@ class AccessPointsOut(BaseModel):
     # Nur für die IT: Neue Geräte haben noch keinen Bereich
     new_devices: list[NewDeviceOut]
     sees_new: bool
-    # Standorte, zu denen eine Firewall gehört, auch wenn dort nichts mehr offen ist
+    # Standorte, zu denen eine Firewall mit Access Points gehört, auch wenn nichts mehr offen ist
     gate_sites: list[int]
     areas: list[Ref]
     own_areas: list[Ref]
@@ -338,7 +338,9 @@ def access_points_out(db: Session, user: CurrentUser) -> AccessPointsOut:
     )
     known = gates(db, user)
     found = sites_by_gate(db) if may_see else {}
-    sites = {key: ids for key, ids in found.items() if key in known.names}
+    # Eine Firewall ohne Access Points sagt hier nichts
+    useful = {row.fortigate_id for row in fresh} & known.names.keys()
+    sites = {key: ids for key, ids in found.items() if key in useful}
     return AccessPointsOut(
         places=places,
         new_devices=_new_devices(fresh, places, known, sites),

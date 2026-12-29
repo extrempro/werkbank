@@ -34,7 +34,9 @@ from werkbank.modules.racks.common import (
 from werkbank.modules.racks.plan_models import PlanDevice, PlanGateSite
 
 GATES_MAX = 500
-SITES_MAX = 500
+SITES_MAX = 50
+# Zuordnungen je Speichern; solange wartet, wer sonst etwas an den Racks ändert
+TOTAL_MAX = 2000
 
 
 class GateSites(BaseModel):
@@ -61,22 +63,28 @@ def _check(db: Session, user: CurrentUser) -> None:
         raise HTTPException(status_code=403, detail="Keine Berechtigung.")
 
 
+def _open_gates(db: Session, chosen: dict[int, list[PlanGateSite]]) -> dict[int, str]:
+    """Firewalls, um die es hier geht: Sie melden Access Points oder haben schon eine Wahl."""
+    with_points = db.scalars(
+        select(PlanDevice.fortigate_id).where(PlanDevice.fortigate_id.is_not(None))
+    )
+    rows = db.execute(
+        select(FgDevice.id, FgDevice.name)
+        .where(FgDevice.enabled, FgDevice.id.in_({*with_points, *chosen}))
+        .order_by(FgDevice.position, FgDevice.id)
+    ).all()
+    return {gate_id: name for gate_id, name in rows}
+
+
 @router.get("/standorte")
 def gate_sites(user: GateReader, db: DbDep) -> GateSitesOut:
     _check(db, user)
     chosen, detected = chosen_sites(db), detected_sites(db)
-    with_points = set(
-        db.scalars(select(PlanDevice.fortigate_id).where(PlanDevice.fortigate_id.is_not(None)))
-    )
     new = [device.id for device in access_points_out(db, user).new_devices]
     waiting = Counter(db.scalars(select(PlanDevice.fortigate_id).where(PlanDevice.id.in_(new))))
     oids = user_oids(db, [row.by_id for rows in chosen.values() for row in rows])
     out = []
-    for gate_id, name in db.execute(
-        select(FgDevice.id, FgDevice.name)
-        .where(FgDevice.enabled, FgDevice.id.in_(with_points | chosen.keys()))
-        .order_by(FgDevice.position, FgDevice.id)
-    ).all():
+    for gate_id, name in _open_gates(db, chosen).items():
         rows = chosen.get(gate_id, [])
         last = max(rows, key=lambda row: row.at, default=None)
         out.append(
@@ -115,6 +123,8 @@ class GateSitesIn(BaseModel):
     def each_once(cls, value: list[GateChoice]) -> list[GateChoice]:
         if len({choice.id for choice in value}) != len(value):
             raise ValueError("Jede Firewall darf nur einmal vorkommen.")
+        if sum(len(choice.site_ids) for choice in value) > TOTAL_MAX:
+            raise ValueError("Das ist zu viel auf einmal. Bitte in mehreren Schritten speichern.")
         return value
 
 
@@ -127,26 +137,31 @@ def set_gate_sites(
     lock_racks(db)
     db.expire_all()
     _check(db, user)
-    gates = {
-        row.id: row.name
-        for row in db.execute(
-            select(FgDevice.id, FgDevice.name)
-            .where(FgDevice.id.in_({choice.id for choice in body.gates}))
-            .with_for_update(read=True)
-        )
-    }
-    if len(gates) != len(body.gates):
+    wanted_gates = {choice.id for choice in body.gates}
+    # Festhalten, damit nichts gelöscht wird, solange gespeichert wird. Nur der Schlüssel
+    # (`key_share`): Ein Abruf der FortiGate, der gerade läuft, hält das Speichern nicht auf
+    held = db.scalars(
+        select(FgDevice.id)
+        .where(FgDevice.id.in_(wanted_gates))
+        .order_by(FgDevice.id)
+        .with_for_update(read=True, key_share=True)
+    ).all()
+    before = chosen_sites(db)
+    gates = _open_gates(db, before)
+    if len(held) != len(wanted_gates) or not wanted_gates <= gates.keys():
         raise invalid("Eine dieser Firewalls gibt es nicht mehr. Bitte neu laden.")
     wanted = {site_id for choice in body.gates for site_id in choice.site_ids}
-    # Festhalten: Die Standorte bleiben, solange gespeichert wird
     known = set(
         db.scalars(
-            select(InventorySite.id).where(InventorySite.id.in_(wanted)).with_for_update(read=True)
+            select(InventorySite.id)
+            .where(InventorySite.id.in_(wanted))
+            .order_by(InventorySite.id)
+            .with_for_update(read=True, key_share=True)
         )
     )
     if known != wanted:
         raise invalid("Einen dieser Standorte gibt es nicht mehr. Bitte neu laden.")
-    before, names, changed = chosen_sites(db), site_names(db), 0
+    names, changed = site_names(db), 0
     for choice in body.gates:
         old = sorted(row.site_id for row in before.get(choice.id, []))
         if old == choice.site_ids:
@@ -163,7 +178,7 @@ def set_gate_sites(
         )
         details = {
             "firewall": gates[choice.id],
-            "vorher": [names[key] for key in old],
+            "vorher": [names.get(key, "gelöschter Standort") for key in old],
             "nachher": [names[key] for key in choice.site_ids],
         }
         ip = request_ip(request)

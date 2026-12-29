@@ -41,6 +41,9 @@ STATES = {
 }
 
 
+# So viele vermutliche Standorte nennt der Export, der Rest steht als Zahl da
+SITES_SHOWN = 10
+
 CHECKS: dict[str, str] = {
     "liegt_an": "liegen an",
     "teilweise": "teilweise nicht prüfbar",
@@ -259,7 +262,8 @@ def _vlan_text(state: VlanState | None) -> str | None:
 
 
 def _unplaced_text(row: ListRow) -> str:
-    sites = ", ".join(site.name for site in row.sites)
+    names, more = [site.name for site in row.sites[:SITES_SHOWN]], len(row.sites) - SITES_SHOWN
+    sites = ", ".join(names) + (f" + {more} weitere" if more > 0 else "")
     return "noch nicht eingezeichnet" + (f", vermutlich {sites}" if sites else "")
 
 
