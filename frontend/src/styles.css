@@ -31885,6 +31885,15 @@ tr[data-art="uebergeordnet"] > th {
   margin: 0;
 }
 
+.topo-offers legend {
+  padding: 0;
+}
+
+.topo-offer-sub {
+  display: block;
+  color: var(--farbe-text-leise);
+}
+
 .topo-facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

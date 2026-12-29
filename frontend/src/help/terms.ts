@@ -640,7 +640,7 @@ export const HELP = {
   },
   "racks.netzplan": {
     term: "Topologie",
-    text: "Eine Verbindung ist eingetragen (als Kabel), gelesen (der Switch meldet seinen Nachbarn) oder beides. Gelesenes ändert deine Einträge nie.",
+    text: "Eine Verbindung ist eingetragen (als Kabel), gelesen (der Switch meldet seinen Nachbarn) oder beides. Gelesenes ändert deine Einträge nie von selbst.",
     topic: ["it-bestand", "topologie"],
   },
   "racks.netzplan-ausfall": {

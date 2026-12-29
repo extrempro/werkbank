@@ -65,7 +65,7 @@ function Rows({
                 />
                 <span className="dns-wrap">
                   {row.a} und {row.b}
-                  <span className="cell-sub">{row.rooms[0]}</span>
+                  <span className="topo-offer-sub small">{row.rooms[0]}</span>
                 </span>
               </label>
             ) : (
@@ -74,7 +74,7 @@ function Rows({
                 {[!row.a_link && row.a, !row.b_link && row.b].filter(Boolean).map((end) => (
                   <div key={String(end)}>{end}</div>
                 ))}
-                <div className="cell-sub">
+                <div className="topo-offer-sub small">
                   {row.state === "raum" ? row.rooms.join(" und ") : row.problem}
                 </div>
               </div>
