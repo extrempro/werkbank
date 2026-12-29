@@ -1,6 +1,7 @@
 """DNS-Abgleich: zuletzt Entschiedenes, mehrere auf einmal, Stand beim Ansehen, Export."""
 
 import json
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -177,18 +178,19 @@ def test_export_and_rights(db: Session, tmp_path: Path) -> None:
     client, _, settings = adopt_setup(db, tmp_path, RECORDS)
     check_with(db, settings, ANSWERS)
 
-    def sheet(body: dict[str, Any]) -> str:
+    names = {row["fqdn"] for row in client.get(CHECK_API).json()["rows"]}
+    first = min(names)
+
+    def exported(body: dict[str, Any]) -> set[str]:
+        """Namen der Einträge, die in der Datei stehen."""
         answer = post(client, "export", body)
         assert answer.status_code == 200
         with ZipFile(BytesIO(answer.content)) as file:
-            return "".join(
-                file.read(name).decode() for name in file.namelist() if name.endswith(".xml")
-            )
+            parts = [file.read(name).decode() for name in file.namelist() if name.endswith(".xml")]
+        return names & set(re.findall(r">([^<>]+)<", "".join(parts)))
 
-    everything = sheet({})
-    assert "a.example.com" in everything and "c.example.com" in everything
-    chosen = sheet({"keys": [A]})
-    assert "a.example.com" in chosen and "c.example.com" not in chosen
+    assert len(names) == 3 and exported({}) == names
+    assert exported({"keys": [f"{first}|A"]}) == {first}
     assert "abgleich.exportiert" in set(db.scalars(select(AuditLog.action)))
 
     login_as(client, ["Netz.Reader"], oid="netz-leser")
