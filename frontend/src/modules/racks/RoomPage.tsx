@@ -34,6 +34,7 @@ import {
 } from "./api";
 import { CableView } from "./CableView";
 import { DeviceCreateForm, type Preset } from "./DeviceCreateForm";
+import { PlaceForm } from "./PlaceForm";
 import { fittedIn, heText, seenFrom } from "./layout";
 import { Responsible } from "../network/Responsible";
 import { racks, roomLabel, roomPlace } from "./parts";
@@ -344,6 +345,21 @@ export function RoomPage({ id }: { id: number }) {
     setCreated({ round: 0, notice: null });
     replaceParams({ auswahl: "" });
   };
+  /** Im Raum bleiben und das Gerät an seinem Platz zeigen */
+  const showDevice = (shownId: number, text: string) => {
+    close();
+    setPicked(null);
+    replaceParams({ geraet: String(shownId), rack: "" });
+    setMessage({ kind: "status", text });
+  };
+  const deviceCreated = (saved: number, name: string, next: boolean) => {
+    reload();
+    if (next) {
+      setCreated({ round: created.round + 1, notice: `${name} ist angelegt.` });
+      return;
+    }
+    showDevice(saved, `${name} ist angelegt.`);
+  };
   const edited =
     data.racks.find((entry) => `rack-${entry.rack.id}` === selected && entry.rack.can_edit)?.rack ??
     null;
@@ -622,32 +638,34 @@ export function RoomPage({ id }: { id: number }) {
           }}
         />
       )}
-      {data.can_create && selected === "geraet" && (
-        <DeviceCreateForm
-          key={`geraet-${created.round}`}
-          preset={
-            preset
-              ? created.round > 0
-                ? { ...preset, unit: undefined }
-                : preset
-              : data.racks[0]
-                ? { rack: data.racks[0].rack.id, side }
-                : null
-          }
+      {data.can_create && selected === "geraet" && preset && (
+        <PlaceForm
+          key={`platz-${created.round}`}
+          preset={created.round > 0 ? { ...preset, unit: undefined } : preset}
+          view={data.racks.find((entry) => entry.rack.id === preset.rack) ?? null}
           notice={created.notice}
           onCancel={close}
-          onSaved={(saved, name, next) => {
-            reload();
-            if (next) {
-              setCreated({ round: created.round + 1, notice: `${name} ist angelegt.` });
-              return;
+          onCreated={deviceCreated}
+          onMounted={(mounted, target) => {
+            const seat = data.racks.find((entry) => entry.rack.id === target);
+            if (seat) {
+              showDevice(mounted.id, `${mounted.name} ist in Rack ${seat.rack.name} eingebaut.`);
+            } else {
+              // Im Fenster ein Rack in einem anderen Raum gewählt
+              close();
+              setMessage({ kind: "status", text: `${mounted.name} ist eingebaut.` });
             }
-            // Im Raum bleiben und das neue Gerät an seinem Platz zeigen
-            close();
-            setPicked(null);
-            replaceParams({ geraet: String(saved), rack: "" });
-            setMessage({ kind: "status", text: `${name} ist angelegt.` });
+            reload();
           }}
+        />
+      )}
+      {data.can_create && selected === "geraet" && !preset && (
+        <DeviceCreateForm
+          key={`geraet-${created.round}`}
+          preset={data.racks[0] ? { rack: data.racks[0].rack.id, side } : null}
+          notice={created.notice}
+          onCancel={close}
+          onSaved={deviceCreated}
         />
       )}
       {drag && <DragLabel drag={drag} racks={data.racks} />}

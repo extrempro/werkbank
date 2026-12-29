@@ -124,6 +124,14 @@ export function nearest(free: readonly number[], wanted: number): number | null 
   return best;
 }
 
+/** Freier Platz, der dem gewünschten am nächsten liegt; ganze Höheneinheiten gehen vor */
+export const closest = (free: readonly number[], wanted: number): number | null =>
+  suggested(free).reduce<number | null>(
+    (best, unit) =>
+      best === null || Math.abs(unit - wanted) < Math.abs(best - wanted) ? unit : best,
+    null,
+  );
+
 /** „12“ oder „12,5“ */
 export const heText = (value: number) => String(value).replace(".", ",");
 
