@@ -7,6 +7,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - **Sicherheitskritische Pfade:** Das Einlesen der Ticket-Mails (`mailread.py`, `mailread_child.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
+- **Code:** Zwei Muster für Steuerzeichen (`exchange/netbox_client.py`, `tickets/mailbox_setup.py`) stehen als Raw-String im Code. Die Wirkung ist gleich, CodeQL meldet die Schreibweise damit nicht mehr; Tests halten fest, welche Zeichen wegfallen.
 
 ## [0.406.0] – 2026-12-29
 
