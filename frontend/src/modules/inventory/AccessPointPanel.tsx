@@ -21,6 +21,7 @@ import {
   type AccessPointDetail,
   type AccessPoints,
   type NewDevice,
+  type PlanDevice,
   type Position,
 } from "../racks/accessPoints";
 import { fetchWay, type Way } from "../racks/api";
@@ -53,8 +54,48 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
+/** Was die FortiGate über das Gerät sagt und wo es im Bestand steht */
+export function DeviceFacts({
+  device,
+  place,
+  hardware,
+}: {
+  device: PlanDevice | null;
+  /** Name des Platzes; heißt das Gerät in der FortiGate anders, steht das dabei */
+  place: string;
+  hardware: AccessPointDetail["hardware"];
+}) {
+  if (!device) {
+    return <p className="small">An diesem Platz ist gerade kein Gerät.</p>;
+  }
+  return (
+    <>
+      <p className="ap-state">
+        <StateBadge state={device.state} />
+        <span>{HINTS[device.state]}</span>
+      </p>
+      <Facts
+        rows={[
+          ["Modell", device.model],
+          ["Seriennummer", device.serial],
+          ["Firmware", device.firmware],
+          ["Firewall", device.firewall],
+          ["Name dort", device.name !== place ? device.name : ""],
+          ["Zuletzt gelesen", device.seen_at ? formatDateTime(device.seen_at) : ""],
+          [
+            "Im IT-Bestand",
+            hardware && (
+              <Link to={`${INVENTORY_HARDWARE_PATH}/${hardware.id}`}>{hardware.label}</Link>
+            ),
+          ],
+        ]}
+      />
+    </>
+  );
+}
+
 /** Vom Anschluss am Patchfeld bis zum Switch, von oben nach unten */
-function WayToSwitch({ portId, round }: { portId: number; round: number }) {
+export function WayToSwitch({ portId, round }: { portId: number; round: number }) {
   const [way, setWay] = useState<Way | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -213,7 +254,6 @@ export function AccessPointPanel({
   }, []);
 
   const { device } = point;
-  const state = stateOf(point);
   const heir = point.can_edit ? heirOf(data, point.id) : null;
   const fail = (text: string) => (problem: unknown) =>
     onMessage({ kind: "alert", text: errorText(problem, text) });
@@ -315,34 +355,7 @@ export function AccessPointPanel({
       <h4>
         Gerät <InfoTip term="racks.ap-geraet" />
       </h4>
-      {device ? (
-        <>
-          <p className="ap-state">
-            <StateBadge state={state} />
-            <span>{HINTS[state]}</span>
-          </p>
-          <Facts
-            rows={[
-              ["Modell", device.model],
-              ["Seriennummer", device.serial],
-              ["Firmware", device.firmware],
-              ["Firewall", device.firewall],
-              ["Name dort", device.name !== point.name ? device.name : ""],
-              ["Zuletzt gelesen", device.seen_at ? formatDateTime(device.seen_at) : ""],
-              [
-                "Im IT-Bestand",
-                detail?.hardware && (
-                  <Link to={`${INVENTORY_HARDWARE_PATH}/${detail.hardware.id}`}>
-                    {detail.hardware.label}
-                  </Link>
-                ),
-              ],
-            ]}
-          />
-        </>
-      ) : (
-        <p className="small">An diesem Platz ist gerade kein Gerät.</p>
-      )}
+      <DeviceFacts device={device} place={point.name} hardware={detail?.hardware ?? null} />
       {heir && (
         <div className="hint-box ap-hint">
           <span>

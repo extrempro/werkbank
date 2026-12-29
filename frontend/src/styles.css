@@ -12501,6 +12501,65 @@ td > .budget-row-actions {
   text-decoration: none;
 }
 
+/* Titel einer Zeile, der ein Blatt öffnet: bündig und so groß wie ein Link an dieser Stelle */
+.row-title.link-title {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: left;
+}
+
+/* Ausschnitt des Grundrisses im Blatt eines Access Points (inventory/PlanCutout.tsx) */
+.plan-cutout {
+  position: relative;
+  aspect-ratio: 16 / 7;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-stark);
+  border-radius: 8px;
+  background: var(--farbe-neutral-flaeche);
+  cursor: pointer;
+}
+
+.plan-cutout-plan {
+  position: absolute;
+  pointer-events: none;
+}
+
+.plan-cutout .plan-box {
+  border: 0;
+  border-radius: 0;
+}
+
+.ap-place {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+}
+
+/* Den Abstand zum Rand gibt schon das Blatt, den zwischen den Abschnitten `gap` */
+.ap-sheet {
+  gap: var(--abstand-5);
+  padding: 0;
+}
+
+.ap-sheet h2,
+.ap-sheet h3,
+.ap-sheet p,
+.ap-sheet section {
+  margin: 0;
+}
+
+.ap-sheet section {
+  display: grid;
+  gap: var(--abstand-2);
+  min-width: 0;
+}
+
+.ap-sheet h3 {
+  font-size: 1rem;
+}
+
 .plan-lists {
   display: grid;
   gap: var(--abstand-4);

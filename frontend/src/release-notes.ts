@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.407.0",
+    date: "2026-12-29",
+    summary: "Einzelheiten eines Access Points stehen jetzt neben der Liste.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Access Points: Ein Klick in der Liste zeigt rechts alle Angaben, statt zum Standort zu springen: Ort mit kleinem Grundriss, Gerät, Weg zum Switch und Verlauf.",
+          "Mit „Vorige“ und „Nächste“ gehst du die Liste durch. Bearbeiten und Gerät tauschen kannst du gleich dort.",
+          "Zum Grundriss kommst du mit dem Symbol beim Ort oder „Im Grundriss zeigen“, und von dort zurück zum selben Access Point.",
+        ],
+        images: [
+          {
+            file: "0.407.0-access-points-vorher.webp",
+            alt: "Seite „Standorte“ mit dem Grundriss einer Etage, rechts die Angaben zum Access Point",
+            label: "Vorher",
+            caption: "Der Klick in der Liste führte zum Standort",
+          },
+          {
+            file: "0.407.0-access-points-nachher.webp",
+            alt: "Liste der Access Points, rechts ein Blatt mit kleinem Grundriss und den Angaben zum Gerät",
+            label: "Nachher",
+            caption: "Die Angaben stehen neben der Liste",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.406.0",
     date: "2026-12-29",
     summary: "Die Übersicht der VLANs zeigt zuerst, was zu klären ist.",

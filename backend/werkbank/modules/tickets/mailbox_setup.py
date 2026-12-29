@@ -49,7 +49,7 @@ GROUP_PLACEHOLDER = "<Name der Gruppe der Ticket-Postfächer>"
 APP_PLACEHOLDER = "<Anwendungs-ID der App „Werkbank Tickets“>"
 # PowerShell liest neben ' auch die typografischen einfachen Anführungszeichen U+2018 bis U+201B
 _PS_QUOTES = ("'", "\u2018", "\u2019", "\u201a", "\u201b")
-_CONTROL = re.compile("[\x00-\x1f\x7f\u2028\u2029]")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
 _EMAIL = re.compile(r"^[^@\s/?#]{1,64}@[A-Za-z0-9.-]{1,253}$")
 
 
