@@ -27,7 +27,7 @@ from werkbank.modules.monitoring.fortigate.client import (
 from werkbank.modules.monitoring.fortigate.normalize import fetch, switch_ports
 from werkbank.modules.monitoring.zabbix.client import (
     RoleCheck,
-    VlanItem,
+    TextItem,
     ZabbixClient,
     ZabbixConfig,
     role_findings,
@@ -233,8 +233,8 @@ def test_items_of_zabbix() -> None:
         }
     )
     assert client.vlan_items() == [
-        VlanItem("10", "{}", 1790000000, broken=False),
-        VlanItem("11", "", 0, broken=True),
+        TextItem("10", "{}", 1790000000, broken=False),
+        TextItem("11", "", 0, broken=True),
     ]
 
 
@@ -287,10 +287,10 @@ def read(
     now = now_utc()
     clock = int((now - ago).timestamp())
     others = [
-        VlanItem(row.key, "", 0, False)
+        TextItem(row.key, "", 0, False)
         for row in world.db.scalars(select(RackVlanReading).where(RackVlanReading.key != hostid))
     ]
-    store_items(world.db, [VlanItem(hostid, value(ports, **more), clock, False), *others], now)
+    store_items(world.db, [TextItem(hostid, value(ports, **more), clock, False), *others], now)
     world.db.commit()
     return now
 
@@ -405,9 +405,9 @@ def test_only_a_fresh_and_complete_state_counts(net: World) -> None:
     # Kein Wert oder ein unlesbarer lässt den alten Stand stehen
     read(net, "9901", rows)
     for item in (
-        VlanItem("9901", "", 0, False),
-        VlanItem("9901", "x", 1, False),
-        VlanItem("9901", "", 0, True),
+        TextItem("9901", "", 0, False),
+        TextItem("9901", "x", 1, False),
+        TextItem("9901", "", 0, True),
     ):
         store_items(net.db, [item], now_utc())
         net.db.commit()
@@ -590,7 +590,7 @@ def test_link_by_hand(net: World) -> None:
     host(net, "9902", "andere")
     now = now_utc()
     items = [
-        VlanItem(key, value([port("1/1/49", 20)]), int(now.timestamp()), False)
+        TextItem(key, value([port("1/1/49", 20)]), int(now.timestamp()), False)
         for key in ("9901", "9902")
     ]
     store_items(net.db, items, now)
@@ -766,7 +766,7 @@ def test_only_in_own_areas(net: World) -> None:
     _set(net, own_device, own_ports[:1], untagged=vlan)
     now = now_utc()
     text = value([port("1", 30)])
-    items = [VlanItem(key, text, int(now.timestamp()), False) for key in ("9901", "9902")]
+    items = [TextItem(key, text, int(now.timestamp()), False) for key in ("9901", "9902")]
     store_items(net.db, items, now)
     net.db.commit()
     sync(net)
@@ -840,7 +840,7 @@ def test_a_second_equal_serial_does_not_unlink(net: World) -> None:
     store_items(
         net.db,
         [
-            VlanItem(key, value([port("1/1/49", 20)]), int(now_utc().timestamp()), False)
+            TextItem(key, value([port("1/1/49", 20)]), int(now_utc().timestamp()), False)
             for key in ("9901", "9902")
         ],
         now_utc(),
@@ -928,7 +928,7 @@ def test_a_member_may_have_its_own_source(net: World) -> None:
     store_items(
         net.db,
         [
-            VlanItem(key, value([port("1/1/49", 20)]), int(now_utc().timestamp()), False)
+            TextItem(key, value([port("1/1/49", 20)]), int(now_utc().timestamp()), False)
             for key in ("9901", "9902")
         ],
         now_utc(),
@@ -973,9 +973,9 @@ def test_one_broken_time_does_not_stop_the_others(net: World) -> None:
     now = now_utc()
     for hostid, clock in (("9901", 10**18), ("9902", -(10**15)), ("9903", int(now.timestamp()))):
         host(net, hostid, hostid)
-        items = [VlanItem(hostid, value([port("1", 20)]), clock, False)]
+        items = [TextItem(hostid, value([port("1", 20)]), clock, False)]
         others = [
-            VlanItem(row.key, "", 0, False) for row in net.db.scalars(select(RackVlanReading))
+            TextItem(row.key, "", 0, False) for row in net.db.scalars(select(RackVlanReading))
         ]
         store_items(net.db, [*items, *others], now)
         net.db.commit()
