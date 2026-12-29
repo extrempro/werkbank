@@ -22,6 +22,7 @@ export const unit = (id: number, name: string, more: Partial<NetUnit> = {}): Net
   device_id: id,
   members: 0,
   room: room(1, "Verteiler 1"),
+  level: 0,
   core: false,
   depth: 2,
   up: [],
@@ -104,13 +105,18 @@ export function bigNet(sites: number, sections: number, each: number): Topology 
       for (let index = 0; index < (site === 0 ? each : 7); index += 1) {
         const last = units.at(-1)!;
         const row = index % 5 === 4;
+        const floor = Math.floor(index / 5);
         add(`sw-${site}-${section}-${index}`, row ? [last.id] : cores, {
           depth: row ? 3 : 2,
-          room: at(
-            1 + section * 100 + Math.floor(index / 5),
-            `Verteiler ${section}.${Math.floor(index / 5)}`,
-            site === 0 ? `Abschnitt ${section}` : "",
-          ),
+          room: {
+            ...at(
+              1 + section * 100 + floor,
+              `Verteiler ${section}.${floor}`,
+              site === 0 ? `Abschnitt ${section}` : "",
+            ),
+            floor: `Etage ${floor}`,
+          },
+          level: floor,
         });
       }
     }

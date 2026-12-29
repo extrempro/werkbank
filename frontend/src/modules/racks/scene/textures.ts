@@ -17,7 +17,7 @@ const FONT = "Inter, sans-serif";
 /** Bildpunkte je Einheit der flachen Zeichnung; bei vielen Geräten gröber, das spart Speicher */
 export const sharpFor = (devices: number) => (devices > 150 ? 2 : 4);
 
-function canvasOf(width: number, height: number) {
+export function canvasOf(width: number, height: number) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(width);
   canvas.height = Math.ceil(height);

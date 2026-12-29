@@ -54,6 +54,8 @@ export interface NetUnit {
   /** Mitglieder eines Stacks, sonst 0 */
   members: number;
   room: TechRoom | null;
+  /** Lage der Etage im Haus, z. B. -1 für den Keller; null: ohne Raum */
+  level: number | null;
   /** Verteiler: Viele andere hängen daran */
   core: boolean;
   /** Schritte bis zur Firewall; null: keine Verbindung bekannt */

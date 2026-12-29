@@ -1,25 +1,17 @@
 /** 3D-Ansicht der Racks: Bild, Kamera, Zeiger. Kennt React nicht; `SceneStage.tsx` steuert sie. */
 import {
   Color,
-  DirectionalLight,
   Group,
-  HemisphereLight,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  PerspectiveCamera,
   Raycaster,
-  Scene,
   SphereGeometry,
-  Spherical,
-  Vector2,
   Vector3,
-  WebGLRenderer,
   type BufferGeometry,
   type CurvePath,
   type Sprite,
 } from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   DEVICE_WIDTH,
@@ -31,6 +23,7 @@ import {
   type Wire,
 } from "../cableLayout";
 import { isUpright } from "../layout";
+import { BaseScene, calm } from "./BaseScene";
 import {
   ACCENT,
   backOf,
@@ -71,29 +64,14 @@ interface Cable {
   /** dicker als gezeichnet, nur zum Treffen */
   target: Mesh;
 }
-interface Flight {
-  part: number;
-  from: readonly [Vector3, Vector3];
-  to: readonly [Vector3, Vector3];
-}
-
-const NEAREST = 0.45;
-const FARTHEST = 40;
 /** Näher heran blendet ein Schild aus, in Metern */
 const SIGN_NEAR = 1.4;
 const thin = (art: string) => (art === "strom" ? 0.0036 : 0.0024);
 const sameWires = (one: readonly Wire[], two: readonly Wire[]) =>
   one.length === two.length && one.every((wire, index) => wire === two[index]);
-const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export class RackScene {
-  readonly canvas: HTMLCanvasElement;
-  private readonly renderer = new WebGLRenderer({ antialias: true });
-  private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(42, 1, 0.05, 90);
-  private readonly controls: OrbitControls;
+export class RackScene extends BaseScene {
   private readonly ray = new Raycaster();
-  private readonly observer: ResizeObserver;
   private group = new Group();
   private marks = new Group();
   private state: SceneState | null = null;
@@ -102,79 +80,28 @@ export class RackScene {
   private pale: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
   private signs: { sprite: Sprite; target: SignTarget | null }[] = [];
   private runners: { dot: Mesh; path: CurvePath<Vector3>; length: number }[] = [];
-  private flight: Flight | null = null;
-  private dirty = true;
-  private last = 0;
-  private placed = false;
 
   constructor(
-    private readonly box: HTMLElement,
+    box: HTMLElement,
     private readonly artOf: (kind: string) => string,
   ) {
-    this.canvas = this.renderer.domElement;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.canvas.setAttribute("role", "img");
-    this.canvas.setAttribute(
-      "aria-label",
-      "Racks in 3D mit ihren Kabeln. Dieselben Wege findest du über die Auswahl „Gerät“. Pfeiltasten drehen, Plus und Minus zoomen.",
-    );
-    box.append(this.canvas);
-    this.controls = new OrbitControls(this.camera, this.canvas);
-    Object.assign(this.controls, {
-      enableDamping: !calm(),
-      dampingFactor: 0.12,
-      minDistance: NEAREST,
-      maxDistance: FARTHEST,
-      minPolarAngle: 0.25,
-      maxPolarAngle: 1.62,
-      zoomToCursor: true,
+    super(box, {
+      label:
+        "Racks in 3D mit ihren Kabeln. Dieselben Wege findest du über die Auswahl „Gerät“. Pfeiltasten drehen, Plus und Minus zoomen.",
+      angle: 42,
+      nearest: 0.45,
+      farthest: 40,
     });
-    this.controls.addEventListener("change", () => (this.dirty = true));
-    this.controls.addEventListener("start", () => (this.flight = null));
-    this.scene.add(new HemisphereLight(0xffffff, 0x8c96a8, 2.1));
-    for (const [strength, x, y, z] of [
-      [1.5, 2, 5, 5],
-      [0.9, -3, 4, -5],
-    ] as const) {
-      const light = new DirectionalLight(0xffffff, strength);
-      light.position.set(x, y, z);
-      this.scene.add(light);
-    }
-    this.observer = new ResizeObserver(() => this.measure());
-    this.observer.observe(box);
-    this.renderer.setAnimationLoop((time) => this.frame(time));
   }
 
-  destroy() {
-    this.renderer.setAnimationLoop(null);
-    this.observer.disconnect();
-    this.controls.dispose();
+  override destroy() {
     release(this.marks);
     release(this.group);
-    this.renderer.dispose();
-    // Browser erlauben nur wenige gleichzeitig; ohne das zählte jede geöffnete Ansicht weiter
-    this.renderer.forceContextLoss();
-    this.canvas.remove();
+    super.destroy();
   }
 
-  /** Mausrad: nur wenn erlaubt, sonst scrollt die Seite */
-  allowWheel(allowed: boolean) {
-    this.controls.enableZoom = allowed;
-  }
-
-  private measure() {
-    const { clientWidth: width, clientHeight: height } = this.box;
-    if (width === 0 || height === 0) {
-      return;
-    }
-    this.renderer.setSize(width, height);
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    this.dirty = true;
-    if (!this.placed && this.state) {
-      this.placed = true;
-      this.overview(true);
-    }
+  protected ready() {
+    return this.state !== null;
   }
 
   update(next: SceneState) {
@@ -309,45 +236,17 @@ export class RackScene {
     }
   }
 
-  private frame(time: number) {
-    const passed = Math.min(0.05, (time - this.last) / 1000);
-    this.last = time;
-    if (this.flight) {
-      const { from, to } = this.flight;
-      this.flight.part = Math.min(1, this.flight.part + passed / 0.7);
-      const eased = 1 - (1 - this.flight.part) ** 3;
-      this.controls.target.lerpVectors(from[0], to[0], eased);
-      this.camera.position.lerpVectors(from[1], to[1], eased);
-      if (this.flight.part === 1) {
-        this.flight = null;
-      }
-      this.dirty = true;
-    }
-    this.controls.update();
+  protected animate(time: number) {
     for (const { dot, path, length } of this.runners) {
       dot.position.copy(path.getPointAt((((time / 1000) * 0.45) / length) % 1));
       this.dirty = true;
     }
-    // Nur zeichnen, wenn sich etwas bewegt: schont Akku und Lüfter
-    if (this.dirty && this.state) {
-      this.dirty = false;
-      // Aus der Nähe verdeckt ein Schild nur noch, was man ansehen will
-      for (const { sprite } of this.signs) {
-        sprite.visible = sprite.position.distanceTo(this.camera.position) > SIGN_NEAR;
-      }
-      this.renderer.render(this.scene, this.camera);
-    }
   }
 
-  private flyTo(target: Vector3, eye: Vector3, now = false) {
-    if (now || calm()) {
-      this.flight = null;
-      this.controls.target.copy(target);
-      this.camera.position.copy(eye);
-      this.dirty = true;
-    } else {
-      const from = [this.controls.target.clone(), this.camera.position.clone()] as const;
-      this.flight = { part: 0, from, to: [target, eye] };
+  protected beforeDraw() {
+    // Aus der Nähe verdeckt ein Schild nur noch, was man ansehen will
+    for (const { sprite } of this.signs) {
+      sprite.visible = sprite.position.distanceTo(this.camera.position) > SIGN_NEAR;
     }
   }
 
@@ -373,6 +272,10 @@ export class RackScene {
     const away = this.distance(right - left + 1.5, state.space.height * 0.8) + 0.55;
     const target = new Vector3((left + right) / 2, state.space.height * 0.66, 0);
     this.flyTo(target, target.clone().add(new Vector3(-away * 0.3, away * 0.16, away * 0.94)), now);
+  }
+
+  override home() {
+    this.look("schraeg");
   }
 
   look(look: Look, now = false) {
@@ -424,30 +327,9 @@ export class RackScene {
     );
   }
 
-  zoomBy(factor: number) {
-    const offset = this.camera.position.clone().sub(this.controls.target);
-    offset.setLength(Math.min(FARTHEST, Math.max(NEAREST, offset.length() / factor)));
-    this.flyTo(this.controls.target.clone(), this.controls.target.clone().add(offset));
-  }
-
-  turnBy(around: number, up: number) {
-    this.flight = null;
-    const offset = this.camera.position.clone().sub(this.controls.target);
-    const angle = new Spherical().setFromVector3(offset);
-    angle.theta += around;
-    angle.phi = Math.min(1.6, Math.max(0.3, angle.phi + up));
-    this.camera.position.copy(this.controls.target).add(offset.setFromSpherical(angle));
-    this.dirty = true;
-  }
-
   /** Was liegt an dieser Stelle des Fensters? Ein Anschluss zählt vor den Kabeln davor. */
   hitAt(clientX: number, clientY: number): Hit3 | null {
-    const frame = this.canvas.getBoundingClientRect();
-    const at = new Vector2(
-      ((clientX - frame.left) / frame.width) * 2 - 1,
-      1 - ((clientY - frame.top) / frame.height) * 2,
-    );
-    this.ray.setFromCamera(at, this.camera);
+    this.ray.setFromCamera(this.pointAt(clientX, clientY), this.camera);
     const [sign] = this.ray.intersectObjects(
       this.signs.map(({ sprite }) => sprite).filter((sprite) => sprite.visible),
     );

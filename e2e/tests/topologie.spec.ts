@@ -136,6 +136,27 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   await page.keyboard.press("Escape");
   await expect(wall).toHaveCount(0);
 
+  // 3D: gewähltes Gerät mit derselben Karte, dreht mit der Tastatur
+  await page.getByRole("button", { name: "3D", exact: true }).click();
+  const space = page.getByRole("region", { name: /^3D-Ansicht der Räume/ });
+  await expect(space.locator("canvas")).toBeVisible();
+  await page.getByLabel("Gerät suchen").fill(`sw-1 ${tag}`);
+  await page.getByRole("option", { name: new RegExp(`^sw-1 ${tag}`) }).click();
+  await expect(card).toContainText("ist 1 weiteres Gerät ohne Netz");
+  const sign = page.locator('.topo-sign[data-ton="wahl"]');
+  await expect(sign).toBeVisible();
+  const [still, turned] = [
+    await sign.getAttribute("style"),
+    async () => sign.getAttribute("style"),
+  ];
+  await space.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(turned).not.toBe(still);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+
   // Liste: dieselben Angaben, mit Blatt und Export
   await page.getByRole("button", { name: "Liste", exact: true }).click();
   await page.getByLabel("Suchen", { exact: true }).fill(tag);

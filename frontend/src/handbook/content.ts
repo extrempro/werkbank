@@ -4540,7 +4540,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Topologie“ unter „Racks & Kabel“ zeigt alle Switches, Router und Firewalls mit ihren Leitungen, als Netzplan oder als Liste. Du siehst, woran ein Gerät hängt und was ohne Netz ist, wenn es ausfällt.",
+                text: "„Topologie“ unter „Racks & Kabel“ zeigt alle Switches, Router und Firewalls mit ihren Leitungen, als Netzplan, in 3D oder als Liste. Du siehst, woran ein Gerät hängt und was ohne Netz ist, wenn es ausfällt.",
               },
               { kind: "heading", text: "Woher die Verbindungen kommen" },
               {
@@ -4565,6 +4565,17 @@ export const AREAS: readonly Area[] = [
                   "Zoomen: Plan anklicken und das Mausrad nutzen, am Handy zwei Finger, oder „+“ und „−“. „Alles zeigen“ holt den ganzen Plan zurück, „Vollbild“ macht ihn groß.",
                   "Verschieben: Gerät mit der Maus ziehen oder in der Karte „Verschieben“ wählen und auf die neue Stelle klicken. Das merkt sich nur dein Browser. „Automatisch anordnen“ stellt alles zurück.",
                   "Tastatur: Pfeiltasten gehen von Gerät zu Gerät, Enter öffnet die Karte, Umschalt und Pfeiltaste verschieben das Gerät.",
+                ],
+              },
+              { kind: "heading", text: "In 3D" },
+              {
+                kind: "list",
+                items: [
+                  "Die Etagen liegen übereinander, darauf stehen die Räume mit ihren Geräten. So siehst du, welche Leitung durch welche Etage läuft.",
+                  "Klick auf einen Raum geht heran. Klick auf ein Gerät darin zeigt seinen Weg, was mit ihm ausfällt und die Karte wie im Netzplan.",
+                  "„Etage“ und „Ort“ zeigen nur einen Teil, „Alles zeigen“ holt den Rest zurück.",
+                  "Ziehen dreht, mit der rechten Maustaste verschiebst du. Mit der Tastatur: Pfeiltasten drehen, „+“ und „−“ zoomen, „0“ stellt zurück.",
+                  "Wo ein Raum auf seiner Etage steht, ist nur angedeutet. Den genauen Platz siehst du unter „Standorte“.",
                 ],
               },
               { kind: "heading", text: "In der Liste" },
