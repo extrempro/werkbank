@@ -7,7 +7,7 @@ FortiGate (access_point_sync.py) und schreibt nie dorthin.
 
 from typing import Annotated, Any, Literal, Self
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -41,7 +41,7 @@ from werkbank.modules.racks.access_point_view import (
     sees_stock,
     sockets_out,
 )
-from werkbank.modules.racks.access_point_wlan_api import router as wlan_router
+from werkbank.modules.racks.access_point_wlan_api import router as router
 from werkbank.modules.racks.cables import port_refs
 from werkbank.modules.racks.common import (
     RACK_ROLES,
@@ -68,8 +68,6 @@ from werkbank.modules.racks.plan_models import (
     PlanPlace,
 )
 
-router = APIRouter(prefix="/api/racks/access-points")
-router.include_router(wlan_router)
 # Lesen darf, wer Standorte sieht: mit „Racks & Kabel“ oder über den IT-Bestand. Alles andere
 # verlangt „Racks & Kabel“ (`Reader`) und den Bereich.
 PlanReader = Annotated[CurrentUser, Depends(require_roles(*RACK_ROLES, *INVENTORY_ROLES))]

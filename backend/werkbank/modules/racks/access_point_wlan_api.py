@@ -44,7 +44,9 @@ from werkbank.modules.racks.plan_models import ONLINE, PlanSsid
 from werkbank.modules.racks.vlan_check_api import Labels
 from werkbank.modules.racks.vlan_compare import Vlans
 
-router = APIRouter()
+# access_points.py hängt seine Routen an denselben Router: Ein verschachtelter fiele aus der
+# Prüfung aller Routen ohne Anmeldung (tests/test_routes_anonymous.py)
+router = APIRouter(prefix="/api/racks/access-points")
 GONE = "Diesen Access Point gibt es nicht mehr."
 # So viele zusätzliche VLANs stehen einzeln da, der Rest als Zahl
 MORE_MAX = 12
