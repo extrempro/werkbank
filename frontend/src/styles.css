@@ -31629,6 +31629,10 @@ tr[data-art="uebergeordnet"] > th {
   font-size: 18px;
 }
 
+.topo[data-klein] .topo-tight {
+  font-size: 18px;
+}
+
 .topo-link {
   --leitung: var(--netz-grau);
 
@@ -31672,6 +31676,60 @@ tr[data-art="uebergeordnet"] > th {
 
 .topo-link[data-stand="vpn"] {
   stroke-dasharray: 14 8;
+}
+
+.topo-ha path {
+  fill: none;
+  stroke: var(--farbe-text);
+  stroke-width: 7;
+}
+
+.topo-ha path + path {
+  stroke: var(--farbe-flaeche);
+  stroke-width: 2.5;
+}
+
+:is(.topo-ha, .topo-ha-sign)[data-ton="blass"] {
+  opacity: 0.25;
+}
+
+.topo-ha-sign rect {
+  fill: var(--farbe-flaeche);
+  stroke: var(--farbe-text);
+  stroke-width: 2;
+}
+
+.topo .topo-ha-sign text {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.topo-dot {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+
+.topo-dot[data-an] {
+  fill: #fff;
+}
+
+.topo-hit {
+  fill: transparent;
+}
+
+.topo [data-raum] {
+  cursor: pointer;
+}
+
+.topo[data-setzt] [data-raum] {
+  cursor: crosshair;
+}
+
+.topo [data-raum]:hover .topo-room,
+.topo [data-raum][data-ton="wahl"] .topo-room {
+  fill: var(--farbe-text);
+  text-decoration: underline;
 }
 
 .topo .topo-link[data-ton="weg"] {
@@ -31831,6 +31889,12 @@ tr[data-art="uebergeordnet"] > th {
   border-top-style: dashed;
 }
 
+.topo-legend i[data-stand="ha"] {
+  --leitung: var(--farbe-text);
+
+  border-top: 6px double var(--leitung);
+}
+
 .topo-card {
   position: absolute;
   top: var(--abstand-3);
@@ -31886,6 +31950,12 @@ tr[data-art="uebergeordnet"] > th {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+:is(.topo-links, .topo-todo) .link-title {
+  padding: 0;
+  font: inherit;
+  text-align: left;
 }
 
 .topo-links .topo-todo {

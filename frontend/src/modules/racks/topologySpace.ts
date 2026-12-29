@@ -4,7 +4,7 @@
  */
 import type { TechRoom } from "./api";
 import type { P3 } from "./scene/space";
-import type { Net, NetLink, NetTunnel, NetUnit } from "./topology";
+import type { HaPair, Net, NetLink, NetTunnel, NetUnit } from "./topology";
 import { drawingOf, isGate, laneOf } from "./topologyLayout";
 
 /** Gerät in 3D; `at` ist seine Mitte */
@@ -56,6 +56,8 @@ export interface Way3 {
   gate?: NetUnit;
   /** Ein Strich dieses VPN-Tunnels */
   tunnel?: NetTunnel;
+  /** Linie zwischen zwei Mitgliedern eines HA-Verbunds */
+  ha?: HaPair;
 }
 export interface NetSpace {
   zones: Zone3[];
@@ -335,6 +337,28 @@ function gatesOf(net: Net, units: ReadonlyMap<number, Unit3>, right: number) {
 /** Striche je Tunnel */
 const DASHES = 22;
 
+/** HA-Verbund in zwei Räumen: ein Bogen vor den Geräten, damit er nicht wie ein Kabel aussieht */
+function pairsOf(net: Net, units: ReadonlyMap<number, Unit3>): Way3[] {
+  return net.pairs.flatMap((pair) => {
+    const [a, b] = [units.get(pair.a), units.get(pair.b)];
+    if (!a || !b) {
+      return [];
+    }
+    const out = Math.max(a.at[2], b.at[2]) + DEPTH / 2 + 1.4;
+    const front = ({ at }: Unit3): P3 => [at[0], at[1], at[2] + DEPTH / 2];
+    return [
+      {
+        key: `ha-${pair.a}-${pair.b}`,
+        route: [front(a), [a.at[0], a.at[1], out], [b.at[0], b.at[1], out], front(b)],
+        links: [],
+        lane: null,
+        rooms: [a.room, b.room],
+        ha: pair,
+      },
+    ];
+  });
+}
+
 /** VPN-Tunnel als gestrichelter Bogen über den Dächern */
 function tunnelsOf(net: Net, units: ReadonlyMap<number, Unit3>, roof: number): Way3[] {
   return net.data.tunnels.flatMap((tunnel, index) => {
@@ -463,7 +487,7 @@ export function netSpaceOf(net: Net): NetSpace {
     zones,
     rooms,
     units,
-    ways: [...ways, ...gates.ways, ...tunnelsOf(net, units, roof)],
+    ways: [...ways, ...gates.ways, ...tunnelsOf(net, units, roof), ...pairsOf(net, units)],
     internet: gates.internet,
     storey,
     levels: levelsOf(all),

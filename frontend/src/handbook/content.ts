@@ -4645,11 +4645,31 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Klick auf ein Gerät: Sein Weg zur Firewall ist hervorgehoben, was bei einem Ausfall ohne Netz ist, wird rot. Die Karte nennt Anschlüsse, Ort und Modell.",
-                  "„Gerät suchen“ springt zum Gerät. Mit „VLAN“ siehst du nur, wo ein VLAN ankommt; dafür brauchst du das Recht „Netz“.",
+                  "„Gerät oder Raum suchen“ springt zum Gerät. Mit „VLAN“ siehst du nur, wo ein VLAN ankommt; dafür brauchst du das Recht „Netz“.",
                   "Zoomen: Plan anklicken und das Mausrad nutzen, am Handy zwei Finger, oder „+“ und „−“. „Alles zeigen“ holt den ganzen Plan zurück, „Vollbild“ macht ihn groß.",
                   "Verschieben: Gerät mit der Maus ziehen oder in der Karte „Verschieben“ wählen und auf die neue Stelle klicken. Die Anordnung gilt für alle. Verschieben kannst du nur Geräte, die du pflegst. „Automatisch anordnen“ stellt sie zurück.",
                   "Tastatur: Pfeiltasten gehen von Gerät zu Gerät, Enter öffnet die Karte, Umschalt und Pfeiltaste verschieben das Gerät.",
                 ],
+              },
+              { kind: "heading", text: "Zwei Firewalls im HA-Verbund" },
+              {
+                kind: "text",
+                text: "Ersetzen sich zwei FortiGates gegenseitig, erkennt die Werkbank das aus dem IT-Monitoring. Beide müssen mit ihrer Seriennummer als Rack-Gerät angelegt sein, mehr ist nicht einzutragen.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Stehen beide im selben Raum, sind sie im Plan ein Gerät. In den Racks bleiben es zwei.",
+                  "Stehen sie in verschiedenen Räumen, siehst du beide, verbunden mit einer doppelten Linie „HA“. Die Linie ist kein Kabel.",
+                  "Der gefüllte Punkt oder „aktiv“ zeigt, welche beim letzten Abruf gearbeitet hat. Dafür brauchst du das Recht, die FortiGates anzusehen.",
+                  "Die Karte sagt, was passiert, wenn nur eine ausfällt und wenn beide ausfallen. Geräte, die nur an einer hängen, nennt sie mit Namen: Dort fehlt eine zweite Leitung.",
+                  "VPN-Tunnel gelten für beide zusammen.",
+                ],
+              },
+              { kind: "heading", text: "Wenn ein ganzer Raum ausfällt" },
+              {
+                kind: "text",
+                text: "Klick im Netzplan oder in 3D auf einen Raum, such ihn unter „Gerät oder Raum suchen“ oder wähl in der Karte eines Geräts „Ausfall des Raums zeigen“. Blau ist, was im Raum steht, rot, was dadurch in anderen Räumen ohne Netz ist. Gerechnet ist, dass alle Switches und Firewalls darin zugleich ausfallen. Feste Leitungen, die nur durch den Raum führen, zählen weiter.",
               },
               { kind: "heading", text: "Punkte klären" },
               {
@@ -4693,7 +4713,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Die Etagen liegen übereinander, darauf stehen die Räume mit ihren Geräten. So siehst du, welche Leitung durch welche Etage läuft.",
-                  "Klick auf einen Raum geht heran. Klick auf ein Gerät darin zeigt seinen Weg, was mit ihm ausfällt und die Karte wie im Netzplan.",
+                  "Klick auf einen Raum geht heran und zeigt, was mit ihm ausfällt. Klick auf ein Gerät darin zeigt seinen Weg, was mit ihm ausfällt und die Karte wie im Netzplan.",
                   "„Etage“ und „Ort“ zeigen nur einen Teil, „Alles zeigen“ holt den Rest zurück.",
                   "Ziehen dreht, mit der rechten Maustaste verschiebst du. Mit der Tastatur: Pfeiltasten drehen, „+“ und „−“ zoomen, „0“ stellt zurück.",
                   "Wo ein Raum auf seiner Etage steht, ist nur angedeutet. Den genauen Platz siehst du unter „Standorte“.",
@@ -4723,6 +4743,14 @@ export const AREAS: readonly Area[] = [
                   [
                     "Wie verlässlich ist die Angabe zum Ausfall?",
                     "Sie ist aus den bekannten Leitungen berechnet. Fehlt eine im Plan, sieht ein Ausfall schlimmer aus, als er ist. Hängen mehrere Firewalls im selben Netz, rechnet die Werkbank mit jeder als Weg ins Internet und nennt sie. Führt eine davon nicht dorthin, trifft ein Ausfall mehr Geräte als angegeben.",
+                  ],
+                  [
+                    "Meine Firewalls laufen im HA-Verbund, stehen aber einzeln im Plan. Warum?",
+                    "Prüf, ob beide als Rack-Gerät mit ihrer Seriennummer angelegt sind und ob keine Nummer doppelt vorkommt. Die Werkbank braucht außerdem einen Abruf der FortiGate, bei dem beide Mitglieder erreichbar waren.",
+                  ],
+                  [
+                    "Eine Firewall des Verbunds hat keine Leitungen. Stimmt das?",
+                    "Meist fehlt nur der Eintrag. Trag ihre Kabel ein, sonst sieht der Ausfall der anderen schlimmer aus, als er ist.",
                   ],
                   [
                     "Was mache ich mit „Punkte zu klären“?",

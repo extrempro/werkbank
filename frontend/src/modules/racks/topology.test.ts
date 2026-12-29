@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { carries, directText, issueText, lostText, Net, upText, type Topology } from "./topology";
+import {
+  carries,
+  directText,
+  issueText,
+  lostText,
+  lostTexts,
+  Net,
+  upText,
+  type Topology,
+} from "./topology";
 import {
   drawingOf,
   gateWay,
+  haWay,
   isRow,
   laneOf,
   neighborOf,
@@ -10,7 +20,7 @@ import {
   tunnelWay,
   wayOf,
 } from "./topologyLayout";
-import { issue, bigNet, link, NET, room, unit } from "./topologyFixture";
+import { issue, bigNet, haNet, link, NET, room, unit } from "./topologyFixture";
 
 const net = new Net(NET);
 const named = (name: string) => NET.units.find((entry) => entry.name === name)!;
@@ -241,5 +251,27 @@ describe("Netzplan: Anordnung", () => {
   it("kürzt Namen in der Mitte", () => {
     expect(shortName("sw-1", 10)).toBe("sw-1");
     expect(shortName("sw-gebaeude-a-17", 10)).toBe("sw-g…-a-17");
+  });
+
+  it("stellt die Mitglieder eines HA-Verbunds nebeneinander und verbindet sie", () => {
+    const data = haNet(true);
+    const other = unit(9, "fw-x", { kind: "firewall", depth: 0, room: room(1, "Technik 1") });
+    const [first, ...rest] = data.units;
+    const drawing = drawingOf({ ...data, units: [first!, other, ...rest] });
+    const [a, b] = [drawing.boxes.get(1)!, drawing.boxes.get(2)!];
+    expect(a.x).toBe(b.x);
+    expect(haWay(drawing, { a: 1, b: 2 })?.label).toEqual([a.x + 50, (a.y + b.y) / 2]);
+    expect(haWay(drawing, { a: 1, b: 99 })).toBeNull();
+  });
+
+  it("nennt mit einem unbekannten Mitglied die Lücke statt nur die Folge", () => {
+    const data = haNet(true);
+    data.units[0]!.ha!.members[0]!.linked = false;
+    const net = new Net(data);
+    expect(lostTexts(net, data.units[0]!).join(" ")).toContain(
+      "Für fw-a ist keine Leitung bekannt.",
+    );
+    // Beide Mitglieder sind ein Weg ins Internet, nicht zwei
+    expect(net.gates(data.units[2]!)).toEqual(["fw-a / fw-b"]);
   });
 });

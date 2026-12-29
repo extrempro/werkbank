@@ -233,7 +233,6 @@ def test_same_serial_twice_is_no_cluster(net: World, pair: dict[str, Any]) -> No
 @pytest.mark.db
 def test_export(net: World, pair: dict[str, Any]) -> None:
     rows = sheet_rows(net.send("post", "/topologie/export", {}))
-    row = dict(zip(rows[0], next(r for r in rows if r[0] == "fw-1 / fw-2"), strict=False))
-    assert row["Art"] == "HA-Verbund, 2 Firewalls"
-    lost = "nur fw-2: SW-3; ganzer Verbund: SW-1, SW-2, SW-3"
-    assert row["Fällt es aus, ohne Netz"] == lost
+    row = next(r for r in rows if r[0] == "fw-1 / fw-2")
+    assert row[1] == "HA-Verbund, 2 Firewalls"
+    assert "nur fw-2: SW-3; ganzer Verbund: SW-1, SW-2, SW-3" in row

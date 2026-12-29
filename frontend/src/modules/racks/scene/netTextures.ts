@@ -1,6 +1,6 @@
 /** Front eines Geräts mit Namen und angedeuteten Anschlüssen */
 import { CanvasTexture, SRGBColorSpace } from "three";
-import { kindText, type NetUnit } from "../topology";
+import { isMerged, kindText, type NetUnit } from "../topology";
 import { shortName } from "../topologyLayout";
 import { canvasOf } from "./textures";
 
@@ -20,10 +20,15 @@ export function unitTexture(unit: NetUnit, w: number, h: number): CanvasTexture 
   pen.fillStyle = "#10182a";
   pen.textBaseline = "middle";
   pen.font = `700 ${big ? 46 : 38}px Inter, sans-serif`;
-  pen.fillText(shortName(unit.name, big ? 15 : 17), 18, big ? middle - 14 : middle + 2, 330);
+  pen.fillText(
+    shortName(unit.name, isMerged(unit) ? 19 : big ? 15 : 17),
+    18,
+    big ? middle - 14 : middle + 2,
+    330,
+  );
   if (big) {
     pen.font = "500 26px Inter, sans-serif";
-    pen.fillText(kindText(unit), 18, middle + 27, 330);
+    pen.fillText(isMerged(unit) ? "HA-Verbund" : kindText(unit), 18, middle + 27, 330);
   }
   pen.fillStyle = PORT[unit.kind];
   for (let index = 0; index < 10; index += 1) {

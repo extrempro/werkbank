@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.419.0] – 2026-12-29
+
+### Neu
+
+- **Topologie, HA-Verbund:** FortiGates, die laut IT-Monitoring ein HA-Verbund sind, gehören im Netzplan zusammen (`modules/racks/clusters.py`, ohne Migration): im selben Raum als ein Gerät, sonst mit einer Linie „HA“, in Netzplan, 3D, Liste und Excel. Der Ausfall steht je Mitglied und für den ganzen Verbund da, mit den Geräten, die nur an einem Mitglied hängen.
+- **Topologie, Ausfall eines Raums:** Klick auf einen Raum, in Netzplan und 3D, zeigt, was ohne Netz ist, wenn alles darin ausfällt (`?raum=`). Die Suche findet auch Räume.
+
+### Geändert
+
+- **Topologie, VPN-Tunnel:** hängen am HA-Verbund statt am gerade aktiven Mitglied; ein Failover ändert den Plan nicht mehr.
+
+### Behoben
+
+- **Topologie:** Heißt der Eintrag im IT-Monitoring wie ein Mitglied des HA-Verbunds, meldeten Switches die Firewall nach einem Failover als unbekannt.
+
 ## [0.417.0] – 2026-12-29
 
 ### Neu

@@ -1,6 +1,6 @@
 /** Erfundene Netze für die Tests des Netzplans */
 import type { TechRoom } from "./api";
-import type { NetIssue, NetLink, NetUnit, Topology } from "./topology";
+import type { HaCluster, HaMember, NetIssue, NetLink, NetUnit, Topology } from "./topology";
 
 export const room = (id: number, name: string, more: Partial<TechRoom> = {}): TechRoom => ({
   id,
@@ -35,6 +35,7 @@ export const unit = (id: number, name: string, more: Partial<NetUnit> = {}): Net
   y: 0,
   can_move: true,
   tunnels: 0,
+  ha: null,
   ...more,
 });
 export const link = (
@@ -91,6 +92,10 @@ export const NET: Topology = {
     link(7, 5, 6, { ends: ["48", "49"], vlans: [20] }),
   ],
   issues: [issue({ entered: "core-1", found: "core-2", found_id: 3 })],
+  rooms: [
+    { id: 1, lost: [6] },
+    { id: 2, lost: [] },
+  ],
   vlans: [
     { number: 10, name: "Büro" },
     { number: 20, name: "Telefone" },
@@ -144,5 +149,55 @@ export function bigNet(sites: number, sections: number, each: number): Topology 
       }
     }
   }
-  return { ...NET, units, links, issues: [] };
+  return { ...NET, units, links, issues: [], rooms: [] };
+}
+
+/** Zwei Firewalls im HA-Verbund: `sw-a` hängt an beiden, `sw-b` nur an der zweiten */
+export function haNet(apart: boolean, active = true): Topology {
+  const [here, there] = [room(1, "Technik 1"), room(2, "Technik 2")];
+  const [one, two] = apart ? [1, 2] : [1, 1];
+  const member = (id: number, name: string, unitId: number, more: Partial<HaMember>) => ({
+    device_id: id,
+    unit_id: unitId,
+    name,
+    room: unitId === 2 ? there.name : here.name,
+    active: false,
+    linked: true,
+    lost: [],
+    ...more,
+  });
+  const ha: HaCluster = {
+    unit_id: 1,
+    name: "fw-a / fw-b",
+    members: [member(1, "fw-a", one!, { active }), member(2, "fw-b", two!, { lost: [4] })],
+    lost: [3, 4],
+  };
+  const wall = { kind: "firewall" as const, depth: 0, tunnels: 1, ha };
+  const units = apart
+    ? [
+        unit(1, "fw-a", { ...wall, room: here }),
+        unit(2, "fw-b", { ...wall, room: there, lost: [4] }),
+      ]
+    : [unit(1, ha.name, { ...wall, room: here, lost: [3, 4] })];
+  return {
+    ...NET,
+    units: [
+      ...units,
+      unit(3, "sw-a", { depth: 1, up: apart ? [1, 2] : [1], room: here }),
+      unit(4, "sw-b", { depth: 1, up: [3], room: room(3, "Verteiler 3") }),
+      unit(5, "fw-fern", { kind: "firewall", depth: null, room: null, tunnels: 1 }),
+    ],
+    links: [
+      link(1, one!, 3),
+      ...(apart ? [link(2, two!, 3)] : []),
+      link(3, two!, 4, { ends: ["2", "49"] }),
+    ],
+    issues: [],
+    rooms: [
+      { id: 1, lost: apart ? [] : [4] },
+      ...(apart ? [{ id: 2, lost: [4] }] : []),
+      { id: 3, lost: [] },
+    ],
+    tunnels: [{ a: 1, b: 5, names_a: ["fern"], names_b: ["hq"] }],
+  };
 }
