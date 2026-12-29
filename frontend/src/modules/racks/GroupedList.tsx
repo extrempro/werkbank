@@ -25,6 +25,13 @@ import { StackHead } from "./StackHead";
 const STEP = 200;
 const text = (value: string) => value.toLocaleLowerCase("de");
 
+/** Prüft, ob einer der Texte einer Zeile den Suchtext enthält; leere Suche findet alles */
+export function textMatch(search: string) {
+  const needle = text(search.trim());
+  return (values: readonly (string | null | undefined)[]) =>
+    needle === "" || values.some((value) => value && text(value).includes(needle));
+}
+
 export interface Column<T, S extends string> {
   label: string;
   /** Info-Symbol neben dem Spaltennamen, nur ohne `sort` */
@@ -190,6 +197,7 @@ export function GroupedList<
   noun,
   storageKey,
   placeholder,
+  search: shared,
   searchIn,
   filters,
   sorts,
@@ -211,6 +219,8 @@ export function GroupedList<
   noun: readonly [string, string];
   storageKey: string;
   placeholder: string;
+  /** Suche der Seite, wenn mehrere Listen sie teilen; ohne Angabe hat die Liste ihre eigene */
+  search?: readonly [string, (value: string) => void];
   searchIn: (row: T) => (string | null | undefined)[];
   /** der erste zeigt alles */
   filters: readonly { value: string; label: string; test: (row: T) => boolean }[];
@@ -238,9 +248,8 @@ export function GroupedList<
   /** Blatt neben der Liste; bekommt die Treffer in ihrer Reihenfolge, ohne zugeklappte Gruppen */
   sheet?: (rows: readonly T[]) => ReactNode;
 }) {
-  const [search, setSearch] = useState(
-    () => new URLSearchParams(window.location.search).get("q") ?? "",
-  );
+  const own = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
+  const [search, setSearch] = shared ?? own;
   const all = filters[0]?.value ?? "";
   const [filter, setFilter] = useState(() =>
     viewParam(
@@ -260,7 +269,8 @@ export function GroupedList<
   const whole: ReadonlySet<number> = wholeFor.view === view ? wholeFor.ids : new Set<number>();
   const stackOf = (row: T) => (together ? (stacks?.of(row) ?? null) : null);
 
-  const needle = text(search.trim());
+  const found = textMatch(search);
+  const needle = search.trim();
   const test = filters.find((entry) => entry.value === filter)?.test ?? (() => true);
   const byName = (left: T, right: T) =>
     left.name.localeCompare(right.name, "de", { numeric: true }) || left.id - right.id;
@@ -272,7 +282,7 @@ export function GroupedList<
     (row) =>
       test(row) &&
       (extra === "" || !moreFilter || moreFilter.test(row, extra)) &&
-      (needle === "" || searchIn(row).some((value) => value && text(value).includes(needle))),
+      found(searchIn(row)),
   );
   const hitIds = new Set(hits.map((row) => row.id));
   const hitStacks = new Set(hits.map((row) => stackOf(row)?.id));

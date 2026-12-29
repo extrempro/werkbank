@@ -94,7 +94,7 @@ describe("areasFor", () => {
       "/bestand/standorte",
       "/bestand/racks",
       "/bestand/racks/geraete",
-      "/bestand/racks/strecken",
+      "/bestand/racks/kabel",
       "/bestand/racks/access-points",
       "/bestand/racks/modelle",
       "/bestand/import-export",

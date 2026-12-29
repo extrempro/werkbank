@@ -1,6 +1,6 @@
 import { ROOM_KINDS, type Rack, type RacksData, type Run, type TechRoom } from "./api";
 
-/** Strecken, die zwei Räume direkt verbinden */
+/** Feste Leitungen, die zwei Räume direkt verbinden */
 export interface RoomLink {
   runs: number;
   /** z. B. „LWL“ */
@@ -8,8 +8,8 @@ export interface RoomLink {
 }
 
 /**
- * Räume, zu denen von `own` aus eine Strecke führt; ohne `own` alle Räume mit Strecken in andere.
- * Kabel bleiben immer in einem Raum, darum zählen nur Strecken.
+ * Räume, zu denen von `own` aus eine feste Leitung führt; ohne `own` alle Räume mit festen Leitungen in andere.
+ * Kabel bleiben immer in einem Raum, darum zählen nur feste Leitungen.
  */
 export function linkedRooms(runs: readonly Run[], own: number | null): Map<number, RoomLink> {
   const links = new Map<number, RoomLink>();
@@ -30,7 +30,8 @@ export function linkedRooms(runs: readonly Run[], own: number | null): Map<numbe
   return links;
 }
 
-export const runCount = (count: number) => (count === 1 ? "1 Strecke" : `${count} Strecken`);
+export const runCount = (count: number) =>
+  count === 1 ? "1 feste Leitung" : `${count} feste Leitungen`;
 
 /** Zahl der Racks je Raum */
 export function rackCounts(racks: readonly Rack[]): Map<number, number> {

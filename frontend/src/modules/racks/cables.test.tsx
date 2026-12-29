@@ -2,7 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   devicePath,
+  movedRunPath,
   parseRunPath,
+  type Cable,
+  type CableEnd,
   type FreePorts,
   type Panel,
   type PortGroup,
@@ -16,7 +19,8 @@ import { firstFree, freeRuns, lineOf } from "./layout";
 import { portTitle } from "./parts";
 import { POE_WAY_OUT } from "./poe";
 import { RunPage } from "./RunPage";
-import { nextName, RunsPage } from "./RunsPage";
+import { CablesPage } from "./CablesPage";
+import { nextName } from "./RunsTab";
 import { WayPanel } from "./WayPanel";
 import { byRoom } from "./WayStations";
 
@@ -196,7 +200,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-describe("Wege und Strecken berechnen", () => {
+describe("Wege und feste Leitungen berechnen", () => {
   it("fasst Stationen im selben Raum zusammen", () => {
     expect(byRoom(stops).map((entry) => entry.map((item) => item.device))).toEqual([
       ["SW-1", "PF-1"],
@@ -219,13 +223,22 @@ describe("Wege und Strecken berechnen", () => {
     expect(portTitle("SW-1", "5")).toBe("SW-1, Anschluss 5");
     expect(portTitle("", "SFP 1")).toBe("SFP 1");
     expect(devicePath(21, 5)).toBe("/bestand/racks/geraete/21?anschluss=5");
-    expect(parseRunPath("/bestand/racks/strecken/9")).toBe(9);
+    expect(parseRunPath("/bestand/racks/kabel/fest/9")).toBe(9);
     expect(nextName([run, { ...run, name: "s2" }])).toBe("S3");
+  });
+
+  it("führt alte Links auf Strecken weiter", () => {
+    const old = "/bestand/racks/strecken";
+    expect(movedRunPath(old, "")).toBe("/bestand/racks/kabel?reiter=fest");
+    expect(movedRunPath(old, "?auswahl=neu")).toBe("/bestand/racks/kabel?auswahl=neu&reiter=fest");
+    expect(movedRunPath(`${old}/9`, "")).toBe("/bestand/racks/kabel/fest/9");
+    expect(movedRunPath(`${old}/9x`, "")).toBeNull();
+    expect(movedRunPath("/bestand/racks/kabel", "")).toBeNull();
   });
 });
 
 describe("Weg eines Anschlusses", () => {
-  it("zeigt alle Stationen mit Kabel und Strecke und verbindet am offenen Ende weiter", async () => {
+  it("zeigt alle Stationen mit Kabel und fester Leitung und verbindet am offenen Ende weiter", async () => {
     const calls = serve({
       "GET /api/racks/anschluesse/1": way,
       "GET /api/racks/anschluesse/3/freie": free,
@@ -238,7 +251,7 @@ describe("Weg eines Anschlusses", () => {
     expect(screen.getByText("Kabel L-001")).toBeVisible();
     expect(screen.getByRole("link", { name: "S1" })).toHaveAttribute(
       "href",
-      "/bestand/racks/strecken/9",
+      "/bestand/racks/kabel/fest/9",
     );
     expect(screen.getByRole("link", { name: /^PF-2/ })).toHaveAttribute(
       "href",
@@ -334,7 +347,126 @@ describe("Weg eines Anschlusses", () => {
   });
 });
 
-describe("Strecken", () => {
+describe("Alle Kabel", () => {
+  const end = (id: number, device: string, port: string, more: Partial<CableEnd> = {}) => ({
+    port_id: id,
+    port,
+    label: "",
+    device_id: id * 10,
+    device,
+    patch: device.startsWith("PF"),
+    place: "Rack A1, HE 5",
+    ...more,
+  });
+  const entry = (id: number, label: string, more: Partial<Cable> = {}): Cable => ({
+    id,
+    label,
+    kind: "lwl",
+    kind_text: "LWL",
+    room_id: 5,
+    a: end(1, "SW-1", "SFP 1"),
+    b: end(2, "PF-1", "4"),
+    next: null,
+    access_point: "",
+    can_edit: true,
+    created_at: "2026-12-01T08:00:00Z",
+    created_by: "Ina Beispiel",
+    created_by_oid: null,
+    ...more,
+  });
+  const cables = [
+    entry(1, "L-001", { next: { end: end(3, "SW-9", "SFP 2"), room_id: 6, runs: ["S1"] } }),
+    entry(2, "", {
+      kind: "kupfer",
+      kind_text: "Kupfer (RJ45)",
+      a: end(5, "SRV-1", "1"),
+      b: end(6, "PF-K", "7", { label: "Dose 1.07" }),
+      can_edit: false,
+    }),
+    entry(3, "L-003", { next: { end: end(8, "PF-2", "9"), room_id: 6, runs: ["S1"] } }),
+  ];
+  const answers = {
+    "GET /api/racks/kabel": { cables, rooms: [room, closet] },
+    "GET /api/racks/strecken": { runs: [run], can_create: true },
+    "GET /api/racks/anschluesse/1": way,
+  };
+  const open = async (address = "/bestand/racks/kabel") => {
+    window.history.replaceState(null, "", address);
+    render(<CablesPage />);
+    return screen.findByRole("tab", { name: /^Patchkabel/ });
+  };
+  const texts = () =>
+    screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.textContent);
+
+  it("nennt beide Enden und wohin es weitergeht", async () => {
+    serve(answers);
+    expect(await open()).toHaveAttribute("aria-selected", "true");
+    const [server, first, third] = texts();
+    expect(server).toContain("Dose 1.07");
+    expect(first).toContain("SW-9, SFP 2");
+    expect(first).toContain("über S1, Etagenverteiler 1.02");
+    expect(third).toContain("dort steckt noch nichts");
+    fireEvent.click(screen.getByRole("button", { name: /^Kupfer/ }));
+    expect(texts()).toHaveLength(1);
+  });
+
+  it("sucht in beiden Reitern und zeigt die Treffer am Reiter", async () => {
+    serve(answers);
+    const tab = await open();
+    expect(tab).toHaveTextContent("Patchkabel (3)");
+    const fixed = screen.getByRole("tab", { name: "Feste Leitungen (1)" });
+    const type = (value: string) =>
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value } });
+    // Auch über das Gerät hinter der festen Leitung
+    type("sw-9");
+    expect(tab).toHaveTextContent("Patchkabel (1)");
+    expect(fixed).toHaveTextContent("Feste Leitungen (0)");
+    type("pf-2");
+    expect(tab).toHaveTextContent("Patchkabel (1)");
+    fireEvent.click(fixed);
+    expect(screen.getByRole("searchbox")).toHaveValue("pf-2");
+    expect(await screen.findByRole("link", { name: "S1" })).toBeVisible();
+    expect(window.location.search).toBe("?reiter=fest");
+  });
+
+  it("zeigt den ganzen Weg im Blatt und ändert die Bezeichnung", async () => {
+    const calls = serve({ ...answers, "PUT /api/racks/kabel/1": { id: 1 } });
+    await open("/bestand/racks/kabel?auswahl=1");
+    const sheet = await screen.findByRole("dialog", { name: "Patchkabel L-001" });
+    expect(await within(sheet).findByRole("link", { name: /^PF-2/ })).toBeVisible();
+    expect(within(sheet).getByRole("link", { name: "Am Gerät öffnen" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/geraete/10?anschluss=1",
+    );
+    fireEvent.click(within(sheet).getByRole("button", { name: "Bezeichnung ändern" }));
+    const form = await screen.findByRole("dialog", { name: "Kabel bezeichnen" });
+    fireEvent.change(within(form).getByLabelText(/Bezeichnung/), { target: { value: "L-009" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(sent(calls, "PUT")?.body).toEqual({ label: "L-009" }));
+    expect(await screen.findByText("Die Bezeichnung ist gespeichert.")).toBeVisible();
+  });
+
+  it("bietet ohne Rechte nichts zum Ändern an und nennt ein fehlendes Kabel", async () => {
+    serve({ ...answers, "GET /api/racks/anschluesse/5": { ...way, port_id: 5 } });
+    await open("/bestand/racks/kabel?auswahl=2");
+    const sheet = await screen.findByRole("dialog", { name: /^Patchkabel SRV-1/ });
+    expect(within(sheet).queryByRole("button", { name: "Bezeichnung ändern" })).toBeNull();
+    cleanup();
+    await open("/bestand/racks/kabel?auswahl=77");
+    expect(screen.getByText("Dieses Kabel gibt es nicht mehr.")).toBeVisible();
+  });
+
+  it("sagt ohne Kabel, wo man sie steckt", async () => {
+    serve({ ...answers, "GET /api/racks/kabel": { cables: [], rooms: [] } });
+    await open();
+    expect(screen.getByText(/noch kein Patchkabel eingetragen/)).toBeVisible();
+  });
+});
+
+describe("Feste Leitungen", () => {
   const panel = (id: number, name: string, where: TechRoom): Panel => ({
     id,
     name,
@@ -345,17 +477,19 @@ describe("Strecken", () => {
     can_edit: true,
   });
 
-  it("legt eine Strecke zwischen zwei Patchfeldern an", async () => {
+  it("legt eine feste Leitung zwischen zwei Patchfeldern an", async () => {
     const calls = serve({
+      "GET /api/racks/kabel": { cables: [], rooms: [] },
       "GET /api/racks/strecken": { runs: [run], can_create: true },
       "GET /api/racks/strecken/patchfelder": [panel(20, "PF-1", room), panel(30, "PF-2", closet)],
       "GET /api/racks/geraete/20": { ports: [group([1, 2, 3, 4], [1])] },
       "GET /api/racks/geraete/30": { ports: [group([11, 12, 13, 14, 15])] },
       "POST /api/racks/strecken": { id: 10 },
     });
-    render(<RunsPage />);
+    window.history.replaceState(null, "", "/bestand/racks/kabel?reiter=fest");
+    render(<CablesPage />);
     expect(await screen.findByRole("link", { name: "S1" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Strecke anlegen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Feste Leitung anlegen" }));
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByLabelText(/^Name/)).toHaveValue("S2");
     fireEvent.click(within(dialog).getAllByRole("radio", { name: /PF-1/ })[0] as HTMLElement);
@@ -368,10 +502,10 @@ describe("Strecken", () => {
       ),
     ).toBeVisible();
     fireEvent.change(within(dialog).getByLabelText(/^Anzahl/), { target: { value: "9" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Strecke anlegen" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Feste Leitung anlegen" }));
     expect(within(dialog).getAllByText(/Trag eine Zahl von 1 bis 3 ein/).length).toBeGreaterThan(0);
     fireEvent.change(within(dialog).getByLabelText(/^Anzahl/), { target: { value: "2" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Strecke anlegen" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Feste Leitung anlegen" }));
     await waitFor(() =>
       expect(sent(calls, "POST")?.body).toEqual({
         name: "S2",
@@ -380,7 +514,7 @@ describe("Strecken", () => {
         count: 2,
       }),
     );
-    expect(await screen.findByText("Die Strecke ist angelegt.")).toBeVisible();
+    expect(await screen.findByText("Die feste Leitung ist angelegt.")).toBeVisible();
   });
 
   it("zeigt je Nummer, was auf beiden Seiten steckt", async () => {

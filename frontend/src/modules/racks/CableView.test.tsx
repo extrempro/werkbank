@@ -265,7 +265,7 @@ describe("Kabel wählen", () => {
       clientX: number("x") + 280,
       clientY: number("y") + number("height"),
     });
-    fireEvent.click(screen.getByRole("button", { name: /^Strecke S1, Nr\. 1: PF-1/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Feste Leitung S1, Nr\. 1: PF-1/ }));
     await screen.findByText(/^Weg von SW-1/);
     expect(window.location.search).toContain("anschluss=21");
   });
@@ -490,7 +490,7 @@ describe("Seitenleiste", () => {
   it("zeigt den Raum, dann Gerät und Weg, und geht zurück zu allen Wegen", async () => {
     await open();
     expect(screen.getByRole("heading", { level: 2, name: "Serverraum 0.01" })).toBeInTheDocument();
-    expect(screen.getByText("1 Rack, 4 Kabel und Strecken")).toBeInTheDocument();
+    expect(screen.getByText("1 Rack, 4 Kabel und feste Leitungen")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Belegung von R1" })).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Gerät" }), { target: { value: "1" } });
     expect(screen.getByRole("link", { name: "Gerät öffnen" })).toBeInTheDocument();

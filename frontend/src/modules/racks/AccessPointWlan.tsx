@@ -194,7 +194,7 @@ function PortVlans({ check, portId }: { check: VlanCheck; portId: number | undef
       )}
       <p className="small">
         Gelesen an {check.port}, {formatDateTime(check.read_at)}. Geprüft wird nur dieser Anschluss,
-        nicht die Strecke dahinter.
+        nicht der Weg dahinter.
       </p>
       {check.state === "fehlt" && check.device_id !== null && (
         <div className="actions">

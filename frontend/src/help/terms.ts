@@ -560,7 +560,7 @@ export const HELP = {
   },
   "racks.weg": {
     term: "Weg",
-    text: "Alle Stationen vom einen Ende bis zum anderen, auch durch Patchfelder und Strecken in andere Räume. An einem Switch oder Server endet der Weg.",
+    text: "Alle Stationen vom einen Ende bis zum anderen, auch durch Patchfelder und feste Leitungen in andere Räume. An einem Switch oder Server endet der Weg.",
     topic: ["it-bestand", "rack-kabel"],
   },
   "racks.stromweg": {
@@ -578,9 +578,14 @@ export const HELP = {
     text: "Wie die Kabel im Rack wirklich liegen, weiß die Werkbank nicht, der Verlauf ist nur schematisch. Verlässlich sind die beiden Enden.",
     topic: ["it-bestand", "rack-kabel"],
   },
+  "racks.weiter-nach": {
+    term: "Weiter nach",
+    text: "Wohin es hinter dem Patchfeld geht: das Gerät am anderen Ende der festen Leitung, ein Access Point oder die Beschriftung der Dose. Steht dort nichts, ist am Patchfeld nichts eingetragen.",
+    topic: ["it-bestand", "rack-kabel"],
+  },
   "racks.strecke": {
-    term: "Strecke",
-    text: "Fest verlegte Leitung zwischen zwei Patchfeldern, meist in verschiedenen Räumen. Du trägst sie einmal ein, danach steckst du nur noch vorn am Patchfeld.",
+    term: "Feste Leitung",
+    text: "Verlegt zwischen zwei Patchfeldern, meist in verschiedenen Räumen. Du trägst sie einmal ein, danach steckst du nur noch vorn am Patchfeld.",
     topic: ["it-bestand", "rack-kabel"],
   },
   "racks.poe": {
@@ -620,7 +625,7 @@ export const HELP = {
   },
   "racks.ap-switch": {
     term: "Switch-Anschluss",
-    text: "Kommt aus den eingetragenen Kabeln und Strecken, nicht aus der FortiGate. „kein Switch“ heißt: Ab dem Patchfeld fehlt noch ein Kabel.",
+    text: "Kommt aus den eingetragenen Kabeln und festen Leitungen, nicht aus der FortiGate. „kein Switch“ heißt: Ab dem Patchfeld fehlt noch ein Kabel.",
     topic: ["it-bestand", "access-points"],
   },
   "racks.ap-ssid": {
@@ -630,7 +635,7 @@ export const HELP = {
   },
   "racks.ap-vlans": {
     term: "VLANs am Anschluss",
-    text: "Vergleicht, welche VLANs der Access Point braucht, mit dem, was zuletzt am Switch gelesen wurde. Geprüft wird nur dieser Anschluss, nicht die Strecke dahinter.",
+    text: "Vergleicht, welche VLANs der Access Point braucht, mit dem, was zuletzt am Switch gelesen wurde. Geprüft wird nur dieser Anschluss, nicht der Weg dahinter.",
     topic: ["it-bestand", "access-points-wlan"],
   },
   "racks.ap-radius": {
@@ -1573,7 +1578,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
     ["it-bestand", "rack-geraet-pflegen"],
     ["it-bestand", "rack-kabel"],
   ],
-  "/bestand/racks/strecken": [["it-bestand", "rack-kabel"]],
+  "/bestand/racks/kabel": [["it-bestand", "rack-kabel"]],
   "/bestand/racks/access-points": [["it-bestand", "access-points"]],
   "/bestand/racks/modelle": [["it-bestand", "rack-modelle"]],
   "/bestand/import-export": [["it-bestand", "import-export"]],

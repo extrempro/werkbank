@@ -1,0 +1,242 @@
+import { errorText } from "../../api";
+import type { FeedbackMessage } from "../../components/Feedback";
+import { InfoTip } from "../../components/InfoTip";
+import { Link } from "../../components/Link";
+import { RACK_DEVICES_PATH } from "../../navigation";
+import { replaceParams } from "../monitoring/fortigate/params";
+import { exportCables, type Cable, type CableEnd, type Cables, type TechRoom } from "./api";
+import { CableSheet } from "./CableSheet";
+import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
+import { portTitle, roomLabel, roomPlace } from "./parts";
+
+type Sort = "von" | "nach" | "bezeichnung" | "eingetragen";
+type Group = "keine" | "raum" | "geraet" | "art";
+/** Die Liste zeigt je Zeile einen Namen: das vordere Ende */
+type Row = Cable & { name: string };
+
+export const endTitle = (end: CableEnd) => portTitle(end.device, end.port);
+const text = (left: string, right: string) => left.localeCompare(right, "de", { numeric: true });
+const letters = { up: "A bis Z", down: "Z bis A" };
+const SORTS: SortDef<Row, Sort>[] = [
+  { key: "von", label: "Von", ...letters, compare: (left, right) => text(left.name, right.name) },
+  {
+    key: "nach",
+    label: "Nach",
+    ...letters,
+    compare: (left, right) => text(endTitle(left.b), endTitle(right.b)),
+  },
+  {
+    key: "bezeichnung",
+    label: "Bezeichnung",
+    ...letters,
+    // Ohne Bezeichnung hinten
+    compare: (left, right) =>
+      left.label && right.label
+        ? text(left.label, right.label)
+        : Number(!left.label) - Number(!right.label),
+  },
+  {
+    key: "eingetragen",
+    label: "Eingetragen",
+    up: "älteste zuerst",
+    down: "neueste zuerst",
+    compare: (left, right) => left.created_at.localeCompare(right.created_at),
+  },
+];
+const KINDS = [
+  { value: "kupfer", label: "Kupfer" },
+  { value: "lwl", label: "LWL" },
+  { value: "strom", label: "Strom" },
+];
+const other = (cable: Cable) => !KINDS.some(({ value }) => value === cable.kind);
+
+const roomOf = (rooms: readonly TechRoom[], id: number | null) =>
+  rooms.find((room) => room.id === id);
+
+/** Womit die Suche ein Patchkabel findet, auch über das Gerät hinter der festen Leitung */
+export function cableTexts(cable: Cable, rooms: readonly TechRoom[]) {
+  const room = roomOf(rooms, cable.room_id);
+  const far = cable.next && roomOf(rooms, cable.next.room_id);
+  return [
+    cable.label,
+    cable.kind_text,
+    room && roomLabel(room),
+    room && roomPlace(room),
+    ...[cable.a, cable.b, ...(cable.next ? [cable.next.end] : [])].flatMap((end) => [
+      endTitle(end),
+      end.label,
+      end.place,
+    ]),
+    far && roomLabel(far),
+    ...(cable.next?.runs ?? []),
+    cable.access_point,
+  ];
+}
+
+/** Hinter dem Patchfeld: Gerät am anderen Ende der festen Leitung, Access Point oder Dose */
+function Next({ cable, rooms }: { cable: Cable; rooms: readonly TechRoom[] }) {
+  const { next, b } = cable;
+  if (!next) {
+    return cable.access_point ? (
+      <>Access Point {cable.access_point}</>
+    ) : (
+      <>{(b.patch && b.label) || "–"}</>
+    );
+  }
+  const room = roomOf(rooms, next.room_id);
+  const via = [...new Set(next.runs)].join(", ");
+  return (
+    <>
+      {endTitle(next.end)}
+      <div className="cell-sub">
+        {[
+          `über ${via}`,
+          room && roomLabel(room),
+          next.end.patch && (next.end.label || "dort steckt noch nichts"),
+        ]
+          .filter(Boolean)
+          .join(", ")}
+      </div>
+    </>
+  );
+}
+
+/** Reiter „Patchkabel“ der Seite „Kabel“; ein Klick zeigt den ganzen Weg im Blatt von rechts. */
+export function CablesTab({
+  data: { cables, rooms },
+  round,
+  search,
+  selected,
+  onMessage,
+  onReload,
+}: {
+  data: Cables;
+  /** zählt hoch, wenn sich etwas geändert hat */
+  round: number;
+  search: readonly [string, (value: string) => void];
+  /** Kennung des Kabels im Blatt; 0: keins */
+  selected: number;
+  onMessage: (message: FeedbackMessage) => void;
+  onReload: () => void;
+}) {
+  if (cables.length === 0) {
+    return (
+      <p className="panel panel-empty">
+        Es ist noch kein Patchkabel eingetragen. Öffne ein Gerät unter{" "}
+        <Link to={RACK_DEVICES_PATH}>Rack-Geräte</Link>, klick auf einen Anschluss und verbinde ihn.
+      </p>
+    );
+  }
+  const rows = cables.map((cable): Row => ({ ...cable, name: endTitle(cable.a) }));
+  const labels = new Map(rooms.map((room) => [room.id, roomLabel(room)]));
+  const roomText = (row: Cable) => labels.get(row.room_id ?? 0) ?? "Ohne Raum";
+  const groups: GroupDef<Row, Group>[] = [
+    { key: "keine", label: "nicht gruppieren" },
+    { key: "raum", label: "nach Raum", of: roomText },
+    { key: "geraet", label: "nach Gerät", of: (row) => row.a.device },
+    { key: "art", label: "nach Art", of: (row) => row.kind_text },
+  ];
+  const used = new Set(rows.map((row) => row.room_id));
+  const current = rows.find((row) => row.id === selected);
+  const select = (id: number) => replaceParams({ auswahl: String(id) });
+  const sheet = (shown: readonly Row[]) => {
+    if (!current) {
+      return null;
+    }
+    const at = shown.findIndex((row) => row.id === current.id);
+    const stepTo = (index: number) => {
+      const next = at < 0 ? undefined : shown[index];
+      return next ? () => select(next.id) : null;
+    };
+    return (
+      <CableSheet
+        cable={current}
+        room={roomText(current)}
+        round={round}
+        paging={{
+          position: at + 1,
+          total: shown.length,
+          onPrev: stepTo(at - 1),
+          onNext: stepTo(at + 1),
+        }}
+        onChanged={(message) => {
+          onMessage({ kind: "status", text: message });
+          onReload();
+        }}
+        onClose={() => replaceParams({ auswahl: "" })}
+      />
+    );
+  };
+
+  return (
+    <>
+      {selected > 0 && !current && (
+        <p role="alert" className="panel panel-empty">
+          Dieses Kabel gibt es nicht mehr.
+        </p>
+      )}
+      <GroupedList<Row, Sort, Group>
+        rows={rows}
+        noun={["Patchkabel", "Patchkabel"]}
+        storageKey="werkbank-patchkabel-ansicht"
+        placeholder="Gerät, Anschluss, Bezeichnung …"
+        search={search}
+        searchIn={(row) => cableTexts(row, rooms)}
+        filters={[
+          { value: "alle", label: "Alle", test: () => true },
+          ...KINDS.map(({ value, label }) => ({
+            value,
+            label,
+            test: (row: Row) => row.kind === value,
+          })),
+          ...(rows.some(other) ? [{ value: "andere", label: "Andere", test: other }] : []),
+        ]}
+        more={{
+          label: "Raum",
+          options: rooms
+            .filter((room) => used.has(room.id))
+            .map((room) => ({ value: String(room.id), label: roomLabel(room) })),
+          test: (row, value) => String(row.room_id) === value,
+        }}
+        sorts={SORTS}
+        groups={groups}
+        start={{ sort: { key: "von", up: true }, group: "keine" }}
+        title={{ label: "Von", sort: "von" }}
+        sub={(row) => (
+          <div className="cell-sub">
+            {roomText(row)}, {row.a.place}
+          </div>
+        )}
+        target={(row) => ({ open: () => select(row.id), current: row.id === selected })}
+        columns={[
+          {
+            label: "Nach",
+            sort: "nach",
+            cell: (row) => (
+              <>
+                {endTitle(row.b)}
+                <div className="cell-sub">{row.b.place}</div>
+              </>
+            ),
+          },
+          {
+            label: "Weiter nach",
+            info: <InfoTip term="racks.weiter-nach" />,
+            cell: (row) => <Next cable={row} rooms={rooms} />,
+          },
+          { label: "Art", wide: true, cell: (row) => row.kind_text },
+          { label: "Bezeichnung", sort: "bezeichnung", cell: (row) => row.label || "–" },
+        ]}
+        onExport={(ids) =>
+          void exportCables(ids).catch((problem: unknown) =>
+            onMessage({
+              kind: "alert",
+              text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
+            }),
+          )
+        }
+        sheet={sheet}
+      />
+    </>
+  );
+}

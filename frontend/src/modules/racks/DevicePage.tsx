@@ -143,7 +143,7 @@ function PortPanel({
                       port.access_point && `Access Point ${port.access_point}`,
                       poeText(port),
                       port.connected ? `verbunden mit ${port.connected}` : "frei",
-                      port.run && `hinten Strecke ${port.run.name}`,
+                      port.run && `hinten feste Leitung ${port.run.name}`,
                       picks ? "wählen" : "Weg zeigen",
                     ].filter(Boolean);
                     const strom = group.kind === "strom";

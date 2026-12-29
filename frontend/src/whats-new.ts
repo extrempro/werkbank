@@ -70,7 +70,7 @@ const KABEL: WhatsNewRelease = {
       title: "Strecken zwischen den Räumen",
       text: "Fest verlegte Leitungen zwischen zwei Patchfeldern trägst du einmal ein. Danach steckst du nur noch vorn, und der Weg führt in den anderen Raum.",
       art: "inhalt",
-      link: { to: "/bestand/racks/strecken", label: "Zu den Strecken" },
+      link: { to: "/bestand/racks/kabel?reiter=fest", label: "Zu den festen Leitungen" },
       roles: ["Racks."],
     },
   ],
