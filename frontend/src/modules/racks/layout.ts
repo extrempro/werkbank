@@ -76,7 +76,7 @@ export interface Size {
 /** Unterste Höheneinheiten, an denen das Gerät passt; das Gerät selbst (`own`) stört nicht. */
 export function freeUnits(
   units: number,
-  devices: readonly Mounted[],
+  devices: readonly (Placed & { id: number })[],
   size: Size,
   side: Side,
   own?: number,

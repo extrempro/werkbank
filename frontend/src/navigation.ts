@@ -109,6 +109,8 @@ export const RACKS_PATH = "/bestand/racks";
 export const RACK_TOPOLOGY_PATH = "/bestand/racks/topologie";
 export const RACK_ROOMS_PATH = "/bestand/racks/raum";
 export const RACK_DEVICES_PATH = "/bestand/racks/geraete";
+/** Teil der Seite „Rack-Geräte“, ohne eigenen Punkt im Menü */
+export const RACK_FOUND_PATH = "/bestand/racks/geraete/gefunden";
 export const RACK_RUNS_PATH = "/bestand/racks/strecken";
 export const RACK_ACCESS_POINTS_PATH = "/bestand/racks/access-points";
 export const RACK_MODELS_PATH = "/bestand/racks/modelle";

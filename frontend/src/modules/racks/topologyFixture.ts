@@ -78,6 +78,7 @@ export const NET: Topology = {
     { number: 20, name: "Telefone" },
   ],
   has_readings: true,
+  missing: 0,
   unplaced: 0,
 };
 

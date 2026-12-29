@@ -34007,6 +34007,12 @@ button.port-tile:hover {
   border-radius: 8px;
 }
 
+/* Gefundene Geräte: Name breit, Höheneinheit daneben, am Handy darunter */
+.found-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  align-items: start;
+}
+
 /* Weg eines Anschlusses: je Raum ein Kasten, darin die Stationen, dazwischen Kabel und Strecken.
    Am PC von links nach rechts, auf schmalen Flächen von oben nach unten */
 .way {
