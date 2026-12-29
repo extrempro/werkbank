@@ -1,11 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DnsOverview, DnsRow } from "./checkApi";
+import { adoptSummary, type AdoptResult, type DnsOverview, type DnsRow } from "./checkApi";
 import { CheckPage } from "./CheckPage";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   window.history.replaceState(null, "", "/");
 });
 
@@ -27,6 +28,16 @@ function row(fqdn: string, status: DnsRow["status"], extra: Partial<DnsRow> = {}
     ...extra,
   };
 }
+
+const adopted: AdoptResult = {
+  added: 0,
+  removed: 0,
+  deactivated: 0,
+  rechecked: 0,
+  ttl: null,
+  cname: null,
+  recheck: true,
+};
 
 const run = {
   id: 2,
@@ -53,6 +64,7 @@ const overview: DnsOverview = {
     row("mail.example.com", "abweichend", {
       new: true,
       link: "/bestand/netz/dns/1?auswahl=4",
+      can_adopt: true,
     }),
   ],
   history: [
@@ -214,18 +226,22 @@ describe("CheckPage", () => {
     expect(await screen.findByText(/Der Abgleich ist ausgeschaltet/)).toBeVisible();
   });
 
-  it("übernimmt den öffentlichen Stand erst nach Bestätigung", async () => {
+  it("übernimmt den öffentlichen Stand erst nach Bestätigung und lädt nach dem neuen Lauf nach", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const calls: string[] = [];
+    let state: DnsRow["status"] = "abweichend";
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         if (init?.method === "POST") {
           calls.push(url);
-          return new Response(JSON.stringify({ added: 1, removed: 1, deactivated: 0 }), {
+          state = "uebernommen";
+          return new Response(JSON.stringify({ ...adopted, added: 1, removed: 1 }), {
             status: 200,
           });
         }
-        return new Response(JSON.stringify(overview), { status: 200 });
+        const rows = [overview.rows[0], row("mail.example.com", state, { can_adopt: true })];
+        return new Response(JSON.stringify({ ...overview, rows }), { status: 200 });
       }),
     );
     render(<CheckPage canEdit isAdmin={false} />);
@@ -235,8 +251,93 @@ describe("CheckPage", () => {
     const dialog = await screen.findByRole("alertdialog");
     expect(calls).toEqual([]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
-    expect(await screen.findByText("Der öffentliche Stand ist übernommen.")).toBeVisible();
+    expect(
+      await screen.findByText(
+        "Übernommen: 1 Wert neu, 1 Wert entfernt. Der Eintrag wird neu geprüft.",
+      ),
+    ).toBeVisible();
     expect(calls).toEqual(["/api/netz/abgleich/adopt"]);
+    // Zählt nicht mehr als Problem, bis der neue Lauf fertig ist; dann verschwindet der Hinweis
+    expect(await screen.findByText(/1 Eintrag ist übernommen und noch nicht/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Probleme · 0" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Alle · 2" }));
+    expect(screen.getByText("wird neu geprüft")).toBeVisible();
+    state = "ok";
+    await act(() => vi.advanceTimersByTimeAsync(5100));
+    await waitFor(() => expect(screen.queryByText(/noch nicht neu geprüft/)).toBeNull());
+    expect(screen.getByRole("button", { name: "In Ordnung · 2" })).toBeVisible();
+  });
+
+  it("übernimmt eine abweichende TTL mit Vorschlag und lässt zu kleine Werte nicht zu", async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          bodies.push(JSON.parse(String(init.body)));
+          return new Response(JSON.stringify({ ...adopted, ttl: 86400, recheck: false }), {
+            status: 200,
+          });
+        }
+        const rows = [
+          row("example.com", "abweichend", {
+            can_adopt: true,
+            missing: [],
+            extra: [],
+            public_ttl: 85012,
+            zone_ttl: 3600,
+            suggested_ttl: 86400,
+          }),
+        ];
+        return new Response(JSON.stringify({ ...overview, rows }), { status: 200 });
+      }),
+    );
+    render(<CheckPage canEdit isAdmin={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "example.com" }));
+    const sheet = screen.getByRole("dialog", { name: "DNS-Eintrag: example.com (A)" });
+    const field = within(sheet).getByLabelText(/Neue TTL in Sekunden/);
+    const button = within(sheet).getByRole("button", { name: "Öffentlichen Stand übernehmen" });
+    expect(field).toHaveValue(86400);
+    fireEvent.change(field, { target: { value: "3600" } });
+    expect(within(sheet).getByText("Gib eine ganze Zahl ab 85012 an.")).toBeVisible();
+    expect(button).toBeDisabled();
+    fireEvent.change(field, { target: { value: "86400" } });
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Die TTL dieser Einträge wird 86400 Sekunden.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
+    expect(
+      await screen.findByText(/^Übernommen: TTL jetzt 86400 s\. Der Abgleich ist ausgeschaltet/),
+    ).toBeVisible();
+    expect(bodies).toEqual([{ key: "example.com|A", ttl: 86400 }]);
+  });
+
+  it("nennt in der Rückmeldung nur, was sich geändert hat", () => {
+    expect(adoptSummary(adopted)).toBe(
+      "In der Zone stand schon alles so wie im DNS. Der Eintrag wird neu geprüft.",
+    );
+    expect(
+      adoptSummary({ ...adopted, deactivated: 1, rechecked: 2, cname: "ziel.example.net." }),
+    ).toBe(
+      "Übernommen: 1 Eintrag jetzt nicht aktiv, CNAME auf ziel.example.net. eingetragen, „Im Abgleich prüfen“ bei 2 Einträgen wieder eingeschaltet. Der Eintrag wird neu geprüft.",
+    );
+  });
+
+  it("bietet das Übernehmen nicht an, wenn der Server einen Grund nennt", async () => {
+    stubFetch({
+      ...overview,
+      rows: [
+        row("mail.example.com", "abweichend", {
+          can_adopt: false,
+          adopt_blocked: "Starte zuerst „Jetzt prüfen“.",
+        }),
+      ],
+    });
+    render(<CheckPage canEdit isAdmin={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "mail.example.com" }));
+    const sheet = screen.getByRole("dialog", { name: "DNS-Eintrag: mail.example.com (A)" });
+    expect(within(sheet).getByText("Starte zuerst „Jetzt prüfen“.")).toBeVisible();
+    expect(within(sheet).queryByRole("button", { name: /übernehmen/ })).toBeNull();
   });
 
   it("zeigt bei internen Zonen die DNS-Server und den zweiten Server", async () => {
@@ -251,6 +352,8 @@ describe("CheckPage", () => {
           missing: [],
           extra: [],
           second: [],
+          can_adopt: false,
+          adopt_blocked: "Hier gibt es nichts zu übernehmen: nur der zweite antwortet anders.",
           notes: ["Die DNS-Server antworten unterschiedlich: 10.0.0.10 und 10.0.0.11."],
         }),
       ],
@@ -261,8 +364,10 @@ describe("CheckPage", () => {
     expect(within(sheet).getByRole("region", { name: "DNS-Server (intern)" })).toHaveTextContent(
       "Zweiter Server: kein Eintrag",
     );
+    // Soll und erster Server sind gleich: Übernehmen würde nichts ändern
+    expect(within(sheet).getByText(/nur der zweite antwortet anders/)).toBeVisible();
     expect(
-      within(sheet).getByRole("button", { name: "Stand der DNS-Server übernehmen" }),
-    ).toBeVisible();
+      within(sheet).queryByRole("button", { name: "Stand der DNS-Server übernehmen" }),
+    ).toBeNull();
   });
 });
