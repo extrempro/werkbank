@@ -10,8 +10,9 @@ export interface Finding {
   detail?: string;
 }
 
-/** liefert TXT-Inhalte (bereits ohne Anführungszeichen) oder null bei NXDOMAIN/keinen Daten */
-export type TxtLookup = (name: string) => Promise<string[] | null>;
+/** liefert TXT-Inhalte (bereits ohne Anführungszeichen), null bei NXDOMAIN/keinen Daten oder
+ *  undefined, wenn sich der Name gerade nicht abfragen lässt */
+export type TxtLookup = (name: string) => Promise<string[] | null | undefined>;
 
 // ---------- SPF ----------
 
@@ -30,6 +31,8 @@ export interface SpfNode {
   lookups: number;
   children: SpfNode[];
   findings: Finding[];
+  /** ließ sich nicht abfragen, der Inhalt ist unbekannt */
+  unknown?: boolean;
 }
 
 export interface SpfResult {
@@ -39,12 +42,26 @@ export interface SpfResult {
   lookups: number;
   voidLookups: number;
   findings: Finding[];
+  /** Mindestens ein include ließ sich nicht abfragen: `lookups` ist eine Mindestzahl */
+  incomplete: boolean;
 }
 
 const MECHANISMS = new Set(["all", "include", "a", "mx", "ptr", "ip4", "ip6", "exists"]);
-const LOOKUP_KINDS = new Set(["include", "a", "mx", "ptr", "exists", "redirect"]);
+/** Bestandteile, die beim Empfänger eine DNS-Abfrage kosten */
+export const LOOKUP_KINDS: ReadonlySet<string> = new Set([
+  "include",
+  "a",
+  "mx",
+  "ptr",
+  "exists",
+  "redirect",
+]);
 
-function validIp4(value: string): boolean {
+/** Darüber wird nicht weiter aufgelöst: Die Grenze ist längst gerissen, und zwei Dienste, die
+ *  sich gegenseitig mehrfach einbinden, ließen den Baum sonst ausufern. */
+const MAX_LOOKUPS = 50;
+
+export function validIp4(value: string): boolean {
   const m = value.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/);
   return (
     !!m &&
@@ -95,24 +112,40 @@ export function parseSpf(record: string): { terms: SpfTerm[]; findings: Finding[
   return { terms, findings };
 }
 
+/** Bestandteile, die gelten: Was hinter „all“ steht, beachtet niemand (RFC 7208 5.1) */
+export function activeTerms(terms: readonly SpfTerm[]): readonly SpfTerm[] {
+  const all = terms.findIndex((t) => t.kind === "all");
+  return all < 0 ? terms : terms.slice(0, all + 1);
+}
+
+/** Ziel eines include oder redirect, wie es im Baum steht */
+export const spfTarget = (value: string) => value.toLowerCase().replace(/\.$/, "");
+
 /** SPF einer Domain auswerten, inklusive aller include/redirect */
 export async function analyzeSpf(domain: string, lookupTxt: TxtLookup): Promise<SpfResult> {
   let total = 0;
   let voids = 0;
   const findings: Finding[] = [];
-  const seen = new Set<string>();
+  let incomplete = false;
 
-  const visit = async (name: string, depth: number): Promise<SpfNode> => {
+  // `above`: Namen auf dem Weg hierher. Nur sie ergeben eine Schleife; dass zwei Dienste
+  // denselben dritten einbinden, ist erlaubt (er zählt dann doppelt).
+  const visit = async (name: string, above: readonly string[]): Promise<SpfNode> => {
+    const depth = above.length;
     const node: SpfNode = { domain: name, terms: [], lookups: 0, children: [], findings: [] };
-    if (depth > 10 || seen.has(name)) {
+    if (depth > 10 || above.includes(name)) {
       node.findings.push({
         level: "error",
         title: "Schleife oder zu tiefe Verschachtelung in SPF-includes",
       });
       return node;
     }
-    seen.add(name);
     const txt = await lookupTxt(name);
+    if (txt === undefined) {
+      incomplete = true;
+      node.unknown = true;
+      return node;
+    }
     const spf = (txt ?? []).filter((t) => /^v=spf1(\s|$)/i.test(t));
     if (spf.length === 0) {
       if (depth > 0) {
@@ -135,8 +168,19 @@ export async function analyzeSpf(domain: string, lookupTxt: TxtLookup): Promise<
     const parsed = parseSpf(node.record);
     node.terms = parsed.terms;
     node.findings.push(...parsed.findings);
-    for (const t of parsed.terms) {
+    const active = activeTerms(parsed.terms);
+    const last = active.at(-1);
+    const hasAll = last?.kind === "all";
+    if (depth > 0 && hasAll && last.qualifier === "+")
+      node.findings.push({
+        level: "error",
+        title: `${name} erlaubt jedem Server zu senden`,
+        detail: "Dort steht „+all“. Über das include gilt das auch für diese Domain.",
+      });
+    for (const t of active) {
       if (!LOOKUP_KINDS.has(t.kind)) continue;
+      // Neben „all“ gilt redirect nicht (RFC 7208 6.1)
+      if (t.kind === "redirect" && hasAll) continue;
       node.lookups++;
       total++;
       if (t.kind === "ptr")
@@ -145,8 +189,13 @@ export async function analyzeSpf(domain: string, lookupTxt: TxtLookup): Promise<
           title: "„ptr“ ist veraltet",
           detail: "RFC 7208 rät davon ab; manche Empfänger ignorieren es.",
         });
-      if ((t.kind === "include" || t.kind === "redirect") && t.value && !t.value.includes("%")) {
-        node.children.push(await visit(t.value.toLowerCase().replace(/\.$/, ""), depth + 1));
+      if (
+        (t.kind === "include" || t.kind === "redirect") &&
+        t.value &&
+        !t.value.includes("%") &&
+        total <= MAX_LOOKUPS
+      ) {
+        node.children.push(await visit(spfTarget(t.value), [...above, name]));
       }
     }
     return node;
@@ -161,14 +210,18 @@ export async function analyzeSpf(domain: string, lookupTxt: TxtLookup): Promise<
       detail:
         "Ohne SPF kann jeder im Namen der Domain senden. Domains ohne Mailversand: „v=spf1 -all“.",
     });
-    return { records, lookups: 0, voidLookups: 0, findings };
+    return { records, lookups: 0, voidLookups: 0, findings, incomplete: all === undefined };
   }
-  const tree = await visit(domain, 0);
+  const tree = await visit(domain, []);
   const collect = (n: SpfNode) => {
     findings.push(...n.findings);
     n.children.forEach(collect);
   };
   collect(tree);
+  // Kommt derselbe Dienst mehrfach vor, genügt eine Meldung
+  const titles = new Set<string>();
+  const once = findings.filter((f) => !titles.has(f.title) && titles.add(f.title));
+  findings.splice(0, findings.length, ...once);
 
   if (total > 10)
     findings.push({
@@ -222,7 +275,7 @@ export async function analyzeSpf(domain: string, lookupTxt: TxtLookup): Promise<
       detail: "Dann gilt „?all“ (neutral). Üblich ist „~all“ oder „-all“.",
     });
   }
-  return { records, tree, lookups: total, voidLookups: voids, findings };
+  return { records, tree, lookups: total, voidLookups: voids, findings, incomplete };
 }
 
 // ---------- DMARC ----------

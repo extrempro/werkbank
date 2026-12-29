@@ -41,8 +41,8 @@ function SpfTree({ node, depth = 0 }: { node: SpfNode; depth?: number }) {
       {node.record && depth > 0 && <span className="small mono tool-break"> {node.record}</span>}
       {node.children.length > 0 && (
         <ul className="tool-list">
-          {node.children.map((child) => (
-            <SpfTree key={child.domain} node={child} depth={depth + 1} />
+          {node.children.map((child, index) => (
+            <SpfTree key={`${child.domain}-${index}`} node={child} depth={depth + 1} />
           ))}
         </ul>
       )}

@@ -11,19 +11,7 @@ import { CreateActions, CreatedNote } from "../../components/CreateActions";
 import { FormDialog } from "../../components/FormDialog";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
-import { InfoTip } from "../../components/InfoTip";
-import { NETZ_CHECK_PATH } from "../../navigation";
-import { Link } from "../../components/Link";
-import { PersonName } from "../../components/PersonName";
-import {
-  createRecord,
-  RECORD_STATUS_LABELS,
-  RECORD_STATUS_PILL,
-  updateRecord,
-  type DnsRecord,
-  type RecordInput,
-  type Zone,
-} from "./api";
+import { createRecord, updateRecord, type DnsRecord, type RecordInput, type Zone } from "./api";
 
 /** Beispiele für den Wert je Typ (nur Hinweis, keine Prüfung). */
 const VALUE_HINTS: Record<string, string> = {
@@ -263,71 +251,5 @@ export function RecordForm({
         <strong>Wirkt auf:</strong> den Abgleich dieser Zone. Im DNS selbst ändert sich nichts.
       </p>
     </FormDialog>
-  );
-}
-
-/** Ein Eintrag zum Lesen (im Blatt von rechts). */
-export function RecordFacts({ zone, record }: { zone: Zone; record: DnsRecord }) {
-  return (
-    <dl className="facts">
-      <div>
-        <dt>Ganzer Name</dt>
-        <dd className="mono dns-wrap">{record.fqdn}</dd>
-      </div>
-      <div>
-        <dt>
-          Stand im Abgleich <InfoTip term="netz.stand" />
-        </dt>
-        <dd>
-          <span className={RECORD_STATUS_PILL[record.status]}>
-            {RECORD_STATUS_LABELS[record.status]}
-          </span>
-          {record.accepted && <span className="small budget-muted"> · bewusst so gelassen</span>}
-          {(record.status === "abweichend" ||
-            record.status === "fehlt" ||
-            record.status === "fehler") && (
-            <>
-              {" "}
-              <Link to={`${NETZ_CHECK_PATH}?auswahl=${encodeURIComponent(record.key)}`}>
-                Im Abgleich ansehen
-              </Link>
-            </>
-          )}
-        </dd>
-      </div>
-      <div>
-        <dt>Typ</dt>
-        <dd>{record.type}</dd>
-      </div>
-      <div>
-        <dt>Wert</dt>
-        <dd className="mono dns-wrap">{record.value}</dd>
-      </div>
-      <div>
-        <dt>TTL</dt>
-        <dd>{record.ttl ?? (zone.default_ttl === null ? "–" : `${zone.default_ttl} (Zone)`)}</dd>
-      </div>
-      <div>
-        <dt>Einstellungen</dt>
-        <dd>
-          {record.active ? "aktiv, soll im DNS stehen" : "nicht aktiv"} ·{" "}
-          {record.checked ? "wird im Abgleich geprüft" : "ohne Prüfung im Abgleich"}
-        </dd>
-      </div>
-      {record.note && (
-        <div>
-          <dt>Notiz</dt>
-          <dd>{record.note}</dd>
-        </div>
-      )}
-      {record.updated_by && (
-        <div>
-          <dt>Zuletzt geändert</dt>
-          <dd>
-            <PersonName name={record.updated_by} oid={record.updated_by_oid} />
-          </dd>
-        </div>
-      )}
-    </dl>
   );
 }

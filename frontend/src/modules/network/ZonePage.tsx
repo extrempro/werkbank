@@ -44,7 +44,8 @@ import {
   type RecordStatus,
   type ZoneDetail,
 } from "./api";
-import { RecordFacts, RecordForm } from "./RecordForm";
+import { RecordForm } from "./RecordForm";
+import { RecordSheet } from "./RecordSheet";
 import { ZoneFileImport } from "./ZoneFileImport";
 import { ZoneForm } from "./ZoneForm";
 
@@ -108,7 +109,14 @@ function groupOf(record: DnsRecord, group: Group): string {
 }
 
 /** IT-Bestand › Netz › DNS-Zonen › eine Zone mit ihren Einträgen. */
-export function ZonePage({ id }: { id: number }) {
+export function ZonePage({
+  id,
+  canCheckMail = false,
+}: {
+  id: number;
+  /** Darf die IT-Tools nutzen (Mail-Check) */
+  canCheckMail?: boolean;
+}) {
   const [data, setData] = useState<ZoneDetail | null>(null);
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
   const [round, setRound] = useState(0);
@@ -691,41 +699,21 @@ export function ZonePage({ id }: { id: number }) {
         </BulkDialog>
       )}
       {selectedRecord && (
-        <DetailSheet label={`Eintrag ${selectedRecord.fqdn}`} onClose={close}>
-          <div className="detail-body">
-            <p className="module-label">{zone.name}</p>
-            <h2 className="mono dns-wrap">
-              {selectedRecord.name} {selectedRecord.type}
-            </h2>
-            <RecordFacts zone={zone} record={selectedRecord} />
-            {canEdit && (
-              <div className="actions">
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => {
-                    setMessage(null);
-                    setEditing(true);
-                  }}
-                >
-                  Bearbeiten
-                </button>
-                <button
-                  type="button"
-                  className="button button-secondary button-danger"
-                  onClick={() => removeRecord(selectedRecord)}
-                >
-                  Löschen
-                </button>
-              </div>
-            )}
-            <DokuBacklinks
-              key={`doku-${selectedRecord.id}`}
-              kind="dnseintrag"
-              id={selectedRecord.id}
-            />
-          </div>
-        </DetailSheet>
+        <RecordSheet
+          zone={zone}
+          record={selectedRecord}
+          all={records}
+          list={shown}
+          canEdit={canEdit}
+          canCheckMail={canCheckMail}
+          onOpen={open}
+          onClose={close}
+          onEdit={() => {
+            setMessage(null);
+            setEditing(true);
+          }}
+          onDelete={() => removeRecord(selectedRecord)}
+        />
       )}
       {canEdit && selectedRecord && editing && (
         <RecordForm

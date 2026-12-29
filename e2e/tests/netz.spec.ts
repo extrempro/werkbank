@@ -114,6 +114,69 @@ test("Netz: Zone anlegen, Zonendatei einlesen und Eintrag ändern", async ({
   ).toBeVisible();
 });
 
+test("Netz: Ein Eintrag zeigt, was er bewirkt, SPF in Teilen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
+  await page.goto("/bestand/netz/dns");
+  const headers = { Origin: ORIGIN };
+  const name = `spf-${Date.now()}.example.org`;
+  const zone = await page.request.post("/api/netz/zones", {
+    headers,
+    data: { name },
+  });
+  const { id } = (await zone.json()) as { id: number };
+  const ids: Record<string, number> = {};
+  for (const [type, value] of [
+    ["TXT", '"v=spf1 mx ip4:192.0.2.0/27 include:mail.example.net ~all"'],
+    ["MX", "10 mail"],
+    ["MX", "20 reserve.example.net."],
+  ] as const) {
+    const answer = await page.request.post(`/api/netz/zones/${id}/records`, {
+      headers,
+      data: { name: "@", type, value },
+    });
+    expect(answer.ok()).toBe(true);
+    ids[value] = ((await answer.json()) as { id: number }).id;
+  }
+  // Fremde SPF-Einträge kommen im Test nie aus dem echten DNS
+  await page.route("**/api/netz/records/*/spf", (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        texts: { "mail.example.net": ["v=spf1 a a:b.example.net -all"] },
+      },
+    }),
+  );
+  await page.goto(`/bestand/netz/dns/${id}?auswahl=${Object.values(ids)[0]}`);
+  const sheet = page.getByRole("dialog", { name: `Eintrag ${name}` });
+  await expect(
+    sheet.getByRole("heading", { name: "Wer Mails senden darf" }),
+  ).toBeVisible();
+  await expect(
+    sheet.getByText(/4 von 10 erlaubten DNS-Abfragen/),
+  ).toBeVisible();
+  await expect(sheet.getByText("3 Abfragen")).toBeVisible();
+  await expect(sheet.getByText(/192\.0\.2\.0 bis 192\.0\.2\.31/)).toBeVisible();
+  await sheet.getByText("2 Bestandteile darin ansehen").click();
+  await expect(sheet.getByText("a:b.example.net")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  await page.goto(`/bestand/netz/dns/${id}?auswahl=${ids["10 mail"]}`);
+  await expect(
+    sheet.getByRole("heading", { name: "Mailserver, in dieser Reihenfolge" }),
+  ).toBeVisible();
+  await sheet
+    .getByRole("button", { name: "reserve.example.net öffnen" })
+    .click();
+  await expect(sheet.locator('[aria-current="true"]')).toContainText(
+    "reserve.example.net",
+  );
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+});
+
 test("Netz: Lesende sehen Zonen, ändern aber nichts", async ({ page }) => {
   await loginAs(page, ["Netz.Reader"], "Lea Lesen");
   await page.goto("/bestand/netz/dns");

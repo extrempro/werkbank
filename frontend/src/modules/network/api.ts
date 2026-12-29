@@ -194,6 +194,17 @@ export function updateRecord(id: number, input: RecordInput): Promise<DnsRecord>
   return putJson(`${BASE}/records/${id}`, input);
 }
 
+/** Fremde SPF-Einträge, auf die ein Eintrag verweist: Texte je Name, null ohne Antwort */
+export interface SpfTexts {
+  /** false: Der Server fragt für diesen Eintrag kein öffentliches DNS */
+  available: boolean;
+  texts: Record<string, string[] | null>;
+}
+
+export function fetchSpf(id: number): Promise<SpfTexts> {
+  return getJson(`${BASE}/records/${id}/spf`);
+}
+
 export function deleteRecord(id: number): Promise<{ deleted: boolean }> {
   return deleteJson(`${BASE}/records/${id}`);
 }

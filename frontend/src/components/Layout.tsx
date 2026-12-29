@@ -855,7 +855,7 @@ export function Layout({ me }: LayoutProps) {
   } else if (path === NETZ_DNS_PATH && current) {
     page = <ZonesPage />;
   } else if (zoneId !== null && items.some((item) => item.path === NETZ_DNS_PATH)) {
-    page = <ZonePage key={zoneId} id={zoneId} />;
+    page = <ZonePage key={zoneId} id={zoneId} canCheckMail={me.roles.includes("Tools.User")} />;
   } else if (path === NETZ_SUBNETS_PATH && current) {
     page = <SubnetsPage />;
   } else if (subnetId !== null && items.some((item) => item.path === NETZ_SUBNETS_PATH)) {
