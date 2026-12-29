@@ -25,7 +25,7 @@ export function fillsPlace(photo: Photo, units: number) {
   return off > 0.7 && off < 1.4;
 }
 
-type Strip = Pick<Upright, "id" | "name" | "side" | "edge">;
+type Strip = Pick<Upright, "id" | "name" | "side" | "edge" | "active">;
 
 /** Senkrechte Leisten am linken oder rechten Rand der Zeichnung; ohne Leisten nichts. */
 export function Strips({
@@ -49,7 +49,12 @@ export function Strips({
       {(at === "links" ? here : [...here].reverse()).map((strip) => {
         const back = strip.side !== side;
         return (
-          <li key={strip.id} data-geraet={strip.id} data-rueckseite={back || undefined}>
+          <li
+            key={strip.id}
+            data-geraet={strip.id}
+            data-passiv={!strip.active || undefined}
+            data-rueckseite={back || undefined}
+          >
             <Link
               to={devicePath(strip.id)}
               className="rack-strip"
@@ -154,7 +159,7 @@ export function RackDrawing({
                   key={`g${device.id}`}
                   style={style}
                   data-geraet={device.id}
-                  data-passiv={device.kind === "patchfeld" || device.kind === "leiste" || undefined}
+                  data-passiv={!device.active || undefined}
                   data-rueckseite={back || undefined}
                   data-foto={photo ? true : undefined}
                   data-stack={(stack !== null && device.stack?.id === stack) || undefined}

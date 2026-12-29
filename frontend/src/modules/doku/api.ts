@@ -718,6 +718,7 @@ export interface LiveRackDevice {
   name: string;
   kind: string;
   kind_text: string;
+  active: boolean;
   /** Unterste Höheneinheit, in halben Schritten */
   unit: number;
   units: number;
@@ -732,6 +733,7 @@ export interface LiveRackStrip {
   id: number;
   name: string;
   kind_text: string;
+  active: boolean;
   side: LiveSide;
   edge: "links" | "rechts";
 }

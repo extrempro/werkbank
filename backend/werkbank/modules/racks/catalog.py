@@ -72,6 +72,10 @@ class KindOut(BaseModel):
     rule: Rule
 
 
+def kinds_out() -> list[KindOut]:
+    return [KindOut(key=key, name=name, rule=rule_of(key)) for key, name in KINDS.items()]
+
+
 class ModelOut(BaseModel):
     id: int
     name: str
@@ -167,7 +171,7 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
             )
             for row in fields_for(db)
         ],
-        kinds=[KindOut(key=key, name=name, rule=rule_of(key)) for key, name in KINDS.items()],
+        kinds=kinds_out(),
         inventory_models=refs(names),
         roles=roles_out(db, user, access),
         can_create_roles=may_create_roles(user, access),

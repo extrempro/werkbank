@@ -32360,7 +32360,7 @@ tr[data-art="uebergeordnet"] > th {
   box-sizing: border-box;
   border: 1px solid transparent;
   border-radius: 4px;
-  background: #b9c4d6;
+  background: #dfe5ee;
   color: #171a1f;
   font-size: 0.85rem;
   font-weight: 700;
@@ -32434,13 +32434,26 @@ tr[data-art="uebergeordnet"] > th {
   font-size: 0.75rem;
 }
 
-.rack-slots li[data-passiv] .rack-device {
-  background: #b9c4d6;
+/* Passive Geräte treten zurück; auf einem Foto und hervorgehoben gelten dessen Farben */
+.rack-slots li[data-passiv]:not([data-foto]) .rack-device:not([aria-current]),
+.rack-strips li[data-passiv] .rack-strip:not([aria-current]) {
+  background: #3a4a6c;
+  color: #e9eef7;
+  font-weight: 500;
+}
+
+.rack-slots li[data-passiv]:not([data-foto]) .rack-device:not([aria-current]) .rack-device-kind {
+  color: #d5dcea;
 }
 
 .rack-slots li[data-rueckseite] .rack-device {
   border-style: dashed;
   border-color: #171a1f;
+}
+
+.rack-slots li[data-passiv][data-rueckseite]:not([data-foto]) .rack-device:not([aria-current]),
+.rack-strips li[data-passiv][data-rueckseite] .rack-strip:not([aria-current]) {
+  border-color: #d5dcea;
 }
 
 .rack-device:hover .rack-device-name {

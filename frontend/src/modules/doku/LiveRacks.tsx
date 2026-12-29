@@ -166,7 +166,7 @@ export function LiveRack({ rack, first }: { rack: LiveRackData; first: LiveSide 
             return (
               <li
                 key={slot.from}
-                data-passiv={device.kind === "patchfeld" || device.kind === "leiste" || undefined}
+                data-passiv={!device.active || undefined}
                 data-rueckseite={back || undefined}
               >
                 <Link to={devicePath(device.id)} className="rack-device">

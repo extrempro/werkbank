@@ -71,7 +71,15 @@ from werkbank.modules.racks.cables import (
     cut_ports,
     mark_connections,
 )
-from werkbank.modules.racks.catalog import Kind, ModelIn, fields_for, fill_model, model_audit
+from werkbank.modules.racks.catalog import (
+    Kind,
+    KindOut,
+    ModelIn,
+    fields_for,
+    fill_model,
+    kinds_out,
+    model_audit,
+)
 from werkbank.modules.racks.common import (
     NETZ_ROLES,
     ROOM_KINDS,
@@ -225,6 +233,8 @@ class DevicesOut(BaseModel):
     # Zur Auswahl für „Zuständig“
     departments: list[Ref]
     roles: list[RoleRef]
+    # Arten zur Auswahl, mit der Regel für aktiv und passiv
+    kinds: list[KindOut]
     without_area: bool
     can_create: bool
     can_manage: bool
@@ -359,6 +369,7 @@ def list_devices(user: Reader, db: DbDep) -> DevicesOut:
         own_areas=refs(access.choices()),
         departments=refs(labels.departments),
         roles=list(role_refs(db).values()),
+        kinds=kinds_out(),
         without_area=access.may_place(None),
         can_create=access.any,
         can_manage=access.admin,

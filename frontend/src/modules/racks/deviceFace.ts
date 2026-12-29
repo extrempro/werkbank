@@ -9,6 +9,9 @@ export type Shape =
 
 const COLORS: Record<string, string> = {
   patchfeld: "#c8ced8",
+  kabelfuehrung: "#4a5160",
+  fachboden: "#6b7280",
+  blende: "#565d6b",
   firewall: "#dfe3ea",
   switch: "#333c4a",
   router: "#28303c",
