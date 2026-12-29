@@ -204,7 +204,7 @@ Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter 
 
 - Kopf mit Symbol der Art, „Bearbeiten“ als Knopf, Selteneres hinter „…“. Darunter das Wichtigste auf einen Blick (`.asset-facts`), dann „Zu klären“, dann wenige Reiter: „Überblick“ zeigt Zusammengehöriges auf einer Seite in zwei Spalten (`.asset-columns`), am Tablet und Handy untereinander.
 - Zusammenhänge (Arbeitsplatz, Stelle, Person) stehen als Kette (`.asset-chain`).
-- **Verlauf** nach Tagen mit Uhrzeit und Person, je Änderung vorher und nachher (`components/DayHistory.tsx`), zuerst 20 Einträge.
+- **Verlauf** nach Tagen mit Uhrzeit und Person, je Änderung vorher und nachher (`components/DayHistory.tsx`), zuerst 20 Einträge. Gleiche Klassen wie bei den Rack-Geräten (`history-day`, `history-who`, `history-values`).
 
 ## 3. Buttons und Aktionen
 

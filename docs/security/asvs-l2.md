@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 29.12.2026 | 0.403.0 | Hardware: neue Liste und Geräteseite, direkt zuordnen | nur Versionsdateien | unabhängiger Prüfer; `tests/test_inventory_hardware_usage.py`, `tests/test_inventory.py` |
 | 29.12.2026 | 0.402.0 | Seite der Rack-Geräte mit Reitern und neuem Verlauf | nur Versionsdateien | unabhängiger Prüfer; `frontend/src/modules/racks/deviceHistory.test.tsx`, `racks.test.tsx`, `portVlans.test.tsx` |
 | 29.12.2026 | 0.401.0 | Farbe je VLAN, Abweichungen auf der Seite des Switches | `backend/migrations/versions/0198_vlan_farbe.py`, Versionsdateien | unabhängiger Prüfer; `tests/test_network_vlans.py`, `tests/test_vlan_check.py`, `tests/test_migration_0198.py` |
 | 28.12.2026 | 0.399.1 | Content Security Policy an die Empfehlung von ASVS 5.0 angeglichen | `backend/werkbank/security.py`, Versionsangaben | unabhängiger Prüfer mit gebautem Frontend; `tests/test_devices_api.py` |

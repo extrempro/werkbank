@@ -34275,94 +34275,6 @@ tr[data-klaeren] > :first-child {
   gap: var(--abstand-1);
 }
 
-/* Verlauf nach Tagen (components/DayHistory.tsx) */
-.day-history {
-  display: grid;
-  gap: var(--abstand-5);
-}
-
-.day-history h2 {
-  margin: 0 0 var(--abstand-2);
-  font-size: 0.9375rem;
-  color: var(--farbe-text-mittel);
-}
-
-.day-history ol,
-.day-history ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.day-history ol {
-  border: 1px solid var(--farbe-rand);
-  border-radius: var(--radius);
-  background: var(--farbe-flaeche);
-}
-
-.day-history ol > li {
-  display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
-  gap: var(--abstand-2) var(--abstand-4);
-  padding: var(--abstand-3) var(--abstand-4);
-}
-
-.day-history ol > li + li {
-  border-top: 1px solid var(--farbe-trenner);
-}
-
-.day-history-who {
-  display: flex;
-  align-items: center;
-  align-self: start;
-  gap: var(--abstand-3);
-}
-
-.day-history-who time {
-  color: var(--farbe-text-leise);
-  font-variant-numeric: tabular-nums;
-}
-
-.day-history ul {
-  display: grid;
-  gap: var(--abstand-2);
-}
-
-.day-history ul li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--abstand-1) var(--abstand-3);
-  min-height: 28px;
-  overflow-wrap: anywhere;
-}
-
-.day-history-change {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--abstand-1) var(--abstand-2);
-  font-size: 0.9rem;
-}
-
-.day-history-change del,
-.day-history-change ins {
-  padding: 1px 8px;
-  border-radius: 6px;
-  overflow-wrap: anywhere;
-}
-
-.day-history-change del {
-  background: var(--farbe-diff-alt-flaeche);
-  color: var(--farbe-diff-alt-text);
-  text-decoration: line-through;
-}
-
-.day-history-change ins {
-  background: var(--farbe-diff-neu-flaeche);
-  color: var(--farbe-diff-neu-text);
-  text-decoration: none;
-}
-
 /* Detailseiten im IT-Bestand: Kopf mit Symbol, das Wichtigste auf einen Blick, zwei Spalten */
 .asset-head {
   display: flex;
@@ -34520,10 +34432,6 @@ tr[data-klaeren] > :first-child {
 @media (max-width: 760px) {
   .todo-group .button {
     justify-self: start;
-  }
-
-  .day-history ol > li {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .asset-chain {

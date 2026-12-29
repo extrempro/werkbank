@@ -73,16 +73,16 @@ export function DayHistory({ events: every }: { events: readonly HistoryEvent[] 
   const events = every.slice(0, paging.limit);
   const days = [...new Set(events.map((entry) => dayOf(entry.occurred_at)))];
   return (
-    <div className="day-history">
+    <>
       {days.map((day) => (
-        <section key={day}>
+        <section key={day} className="history-day">
           <h2>{day}</h2>
           <ol>
             {events
               .filter((entry) => dayOf(entry.occurred_at) === day)
               .map((entry, index) => (
                 <li key={`${entry.occurred_at}-${index}`}>
-                  <div className="day-history-who">
+                  <div className="history-who">
                     <time dateTime={entry.occurred_at}>{timeOf(entry.occurred_at)}</time>
                     {entry.who_oid ? (
                       <PersonName oid={entry.who_oid} name={entry.who} />
@@ -98,7 +98,7 @@ export function DayHistory({ events: every }: { events: readonly HistoryEvent[] 
                         ) : (
                           <>
                             <strong>{line.title}</strong>
-                            <span className="day-history-change">
+                            <span className="history-values">
                               <del>
                                 <span className="visually-hidden">vorher </span>
                                 {line.before}
@@ -124,6 +124,6 @@ export function DayHistory({ events: every }: { events: readonly HistoryEvent[] 
         onMore={paging.more}
         onAll={paging.all}
       />
-    </div>
+    </>
   );
 }
