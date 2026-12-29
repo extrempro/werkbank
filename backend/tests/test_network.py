@@ -474,7 +474,7 @@ def test_adopt_ttl_of_older_runs_and_without_a_given_value(db: Session, tmp_path
         db, tmp_path, [{"name": "www", "type": "A", "value": "192.0.2.1"}]
     )
     key = "www.example.com|A"
-    answers = {key: PublicAnswer(values=["192.0.2.1"], ttl=7000)}
+    answers = {key: PublicAnswer(values=["192.0.2.1"], ttl=7001)}
     check_with(db, settings, answers)
     row = db.scalars(select(MonDnsRow).where(MonDnsRow.key == key)).one()
     new = ("public_ttl", "zone_ttl", "cname")
@@ -482,7 +482,7 @@ def test_adopt_ttl_of_older_runs_and_without_a_given_value(db: Session, tmp_path
     db.commit()
     shown = status_of(client, key)
     assert shown["can_adopt"] is True and shown["adopt_blocked"] is None
-    assert (shown["public_ttl"], shown["zone_ttl"], shown["suggested_ttl"]) == (7000, 3600, 7200)
+    assert (shown["public_ttl"], shown["zone_ttl"], shown["suggested_ttl"]) == (7001, 3600, 7200)
     done = client.post(f"{CHECK_API}/adopt", json={"key": key}, headers=HEADERS)
     assert done.status_code == 200 and done.json()["ttl"] == 7200
     db.expire_all()  # die Übernahme lief in einer anderen Sitzung
@@ -508,14 +508,11 @@ def test_adopt_names_the_reason_when_only_the_second_server_differs(
     assert answer.status_code == 409 and "nur der zweite" in answer.json()["detail"]
 
 
-def test_suggested_ttl_rounds_up_to_common_values() -> None:
-    assert [suggested_ttl(value) for value in (0, 300, 6912, 85012, 172801)] == [
-        60,
-        300,
-        7200,
-        86400,
-        172801,
-    ]
+def test_suggested_ttl_keeps_full_minutes_and_rounds_up_the_rest() -> None:
+    for kept in (60, 300, 1500, 5400, 86400, 1209600):
+        assert suggested_ttl(kept) == kept
+    for measured, wanted in ((0, 60), (299, 300), (6912, 7200), (85012, 86400), (999999, 999999)):
+        assert suggested_ttl(measured) == wanted
 
 
 @pytest.mark.db

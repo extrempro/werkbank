@@ -312,7 +312,12 @@ function DnsSheet({
               label="Neue TTL in Sekunden"
               info={<InfoTip term="netz.ttl" />}
               className="narrow"
-              hint={`Im DNS gemessen: ${minTtl}, in der Zone: ${row.zone_ttl ?? "keine"}. Oft ist das nur die Restzeit; der Vorschlag ist auf einen üblichen Wert aufgerundet.`}
+              hint={
+                `Im DNS gemessen: ${minTtl}, in der Zone: ${row.zone_ttl ?? "keine"}.` +
+                (row.suggested_ttl && row.suggested_ttl !== minTtl
+                  ? ` ${minTtl} ist vermutlich nur die Restzeit aus einem Zwischenspeicher. Deshalb ist der nächste übliche Wert vorgeschlagen: ${row.suggested_ttl}. Weißt du die genaue TTL vom Anbieter, trag sie ein.`
+                  : "")
+              }
               error={ttlValid ? undefined : `Gib eine ganze Zahl ab ${minTtl} an.`}
             >
               {(control) => (

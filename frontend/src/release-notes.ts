@@ -49,7 +49,8 @@ export const RELEASES: readonly Release[] = [
         area: "IT-Bestand",
         entries: [
           "DNS-Abgleich: Wich nur die TTL ab, fehlte „Öffentlichen Stand übernehmen“ nach dem Update bis zum nächsten Abgleich. Jetzt ist der Knopf gleich da.",
-          "Kommt ein neues Ergebnis, während ein Eintrag offen ist, bleibt das Feld für die neue TTL nicht mehr leer.",
+          "Der Vorschlag für die neue TTL entspricht dem gemessenen Wert, wenn der volle Minuten hat. Ist er krumm, zum Beispiel 85012, siehst du am Feld, warum ein anderer Wert vorgeschlagen ist.",
+          "Kommt ein neues Ergebnis, während ein Eintrag offen ist, passt sich das Feld für die neue TTL an. Bisher blieb dort der alte Vorschlag stehen oder es war leer.",
         ],
       },
     ],

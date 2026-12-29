@@ -298,6 +298,10 @@ describe("CheckPage", () => {
     const field = within(sheet).getByLabelText(/Neue TTL in Sekunden/);
     const button = within(sheet).getByRole("button", { name: "Öffentlichen Stand übernehmen" });
     expect(field).toHaveValue(86400);
+    // Weicht der Vorschlag vom gemessenen Wert ab, steht dabei, warum
+    expect(field).toHaveAccessibleDescription(
+      /85012 ist vermutlich nur die Restzeit .* Wert vorgeschlagen: 86400\./,
+    );
     fireEvent.change(field, { target: { value: "3600" } });
     expect(within(sheet).getByText("Gib eine ganze Zahl ab 85012 an.")).toBeVisible();
     expect(button).toBeDisabled();
@@ -339,6 +343,56 @@ describe("CheckPage", () => {
     expect(
       within(sheet).getByRole("button", { name: "Öffentlichen Stand übernehmen" }),
     ).toBeEnabled();
+  });
+
+  it("nimmt nach dem Sprung zum nächsten Eintrag nichts mit und folgt dort dem neuen Lauf", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const bodies: unknown[] = [];
+    let state: DnsRow["status"] = "abweichend";
+    let next = { public_ttl: 80001, zone_ttl: 3600, suggested_ttl: 86400 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          bodies.push(JSON.parse(String(init.body)));
+          state = "uebernommen";
+          return new Response(JSON.stringify({ ...adopted, ttl: 90000 }), { status: 200 });
+        }
+        const ttlOnly = { can_adopt: true, missing: [], extra: [] };
+        const rows = [
+          row("a.example.com", state, {
+            ...ttlOnly,
+            public_ttl: 85012,
+            zone_ttl: 3600,
+            suggested_ttl: 86400,
+          }),
+          row("b.example.com", "abweichend", {
+            ...ttlOnly,
+            ...next,
+            notes: [`TTL öffentlich ${next.public_ttl} s, in der Zone 3600 s.`],
+          }),
+        ];
+        return new Response(JSON.stringify({ ...overview, rows }), { status: 200 });
+      }),
+    );
+    render(<CheckPage canEdit isAdmin={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "a.example.com" }));
+    const first = screen.getByRole("dialog", { name: "DNS-Eintrag: a.example.com (A)" });
+    fireEvent.change(within(first).getByLabelText(/Neue TTL in Sekunden/), {
+      target: { value: "90000" },
+    });
+    fireEvent.click(within(first).getByRole("button", { name: "Öffentlichen Stand übernehmen" }));
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Übernehmen" }),
+    );
+    const second = await screen.findByRole("dialog", { name: "DNS-Eintrag: b.example.com (A)" });
+    expect(within(second).getByLabelText(/Neue TTL in Sekunden/)).toHaveValue(86400);
+    // Das Übernehmen hat einen neuen Lauf ausgelöst: Hinweis und Feld zeigen beide dessen Stand
+    next = { public_ttl: 6912, zone_ttl: 3600, suggested_ttl: 7200 };
+    await act(() => vi.advanceTimersByTimeAsync(5100));
+    expect(await within(second).findByText(/TTL öffentlich 6912 s/)).toBeVisible();
+    expect(within(second).getByLabelText(/Neue TTL in Sekunden/)).toHaveValue(7200);
+    expect(bodies).toEqual([{ key: "a.example.com|A", ttl: 90000 }]);
   });
 
   it("nennt in der Rückmeldung nur, was sich geändert hat", () => {
