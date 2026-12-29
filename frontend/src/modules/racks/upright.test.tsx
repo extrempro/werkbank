@@ -22,6 +22,7 @@ const strip = (id: number, edge: Upright["edge"], side: Upright["side"] = "hinte
   name: `PDU-${id}`,
   kind: "leiste",
   kind_text: "Steckdosenleiste",
+  active: false,
   model: "",
   side,
   edge,

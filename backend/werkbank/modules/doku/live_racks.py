@@ -16,6 +16,7 @@ from werkbank.modules.network.ips import usable
 from werkbank.modules.network.models import NetHost, NetSubnet, NetVlan
 from werkbank.modules.network.responsible import ResponsibleOut
 from werkbank.modules.network.subnets import KIND_TEXT, READ_ROLES, Dhcp, free_count
+from werkbank.modules.racks.activity import passive_ids
 from werkbank.modules.racks.common import RACK_ROLES, RoomRef, room_refs
 from werkbank.modules.racks.devices import read_device
 from werkbank.modules.racks.models import KINDS, Rack, RackDevice
@@ -108,6 +109,7 @@ def live_rack(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
         )
     )
     stacks = stack_refs(db, devices)
+    passive = passive_ids(db, [device.id for device in devices])
     return LiveOut(
         "rack",
         True,
@@ -122,6 +124,7 @@ def live_rack(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
                     "name": device.name,
                     "kind": device.kind,
                     "kind_text": KINDS.get(device.kind, device.kind),
+                    "active": device.id not in passive,
                     "unit": device.unit,
                     "units": device.units,
                     "side": device.side,
@@ -138,6 +141,7 @@ def live_rack(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
                     "id": device.id,
                     "name": device.name,
                     "kind_text": KINDS.get(device.kind, device.kind),
+                    "active": device.id not in passive,
                     "side": device.side,
                     "edge": device.edge,
                 }

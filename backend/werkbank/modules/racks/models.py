@@ -39,10 +39,11 @@ KINDS: dict[str, str] = {
     "usv": "USV",
     "leiste": "Steckdosenleiste",
     "patchfeld": "Patchfeld",
+    "kabelfuehrung": "Kabelführung",
+    "fachboden": "Fachboden",
+    "blende": "Blende",
     "sonstiges": "Sonstiges",
 }
-# Ohne eigene Technik: weder Firmware noch Wartung
-PASSIVE = frozenset({"leiste", "patchfeld"})
 # Art eines Anschlusses; jede andere Bezeichnung ist eine eigene Art
 PORT_KINDS: dict[str, str] = {"kupfer": "Kupfer (RJ45)", "lwl": "LWL", "strom": "Strom"}
 SIDES: dict[str, str] = {"vorn": "vorn", "hinten": "hinten"}
@@ -74,6 +75,8 @@ class RackModel(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(80), unique=True)
     kind: Mapped[str] = mapped_column(String(20))
+    # Nur bei „Sonstiges“ von Bedeutung: ohne eigene Technik (activity.py)
+    passive: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
     # In halben Höheneinheiten, z. B. 1,5
     units: Mapped[float] = mapped_column(Half, default=1, server_default="1")
     # Halbe Tiefe: die andere Seite des Racks bleibt frei
@@ -188,6 +191,8 @@ class RackDevice(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(80))
     kind: Mapped[str] = mapped_column(String(20), index=True)
+    # Nur bei „Sonstiges“ von Bedeutung: ohne eigene Technik (activity.py)
+    passive: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
     # Bezeichnung des Modells; bei verknüpften Geräten steht zusätzlich das aus dem Bestand
     model: Mapped[str] = mapped_column(String(120), default="", server_default="")
     # Aufgabe des Geräts aus den Stammdaten des IT-Bestands (roles.py)

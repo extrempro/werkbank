@@ -135,6 +135,7 @@ export interface Mounted {
   name: string;
   kind: string;
   kind_text: string;
+  active: boolean;
   model: string;
   /** unterste Höheneinheit, in halben Schritten */
   unit: number;
@@ -152,6 +153,7 @@ export interface Upright {
   name: string;
   kind: string;
   kind_text: string;
+  active: boolean;
   model: string;
   /** Seite des Racks */
   side: Side;
@@ -237,6 +239,8 @@ interface OpenFloor {
 export interface Device extends Entry {
   kind: string;
   kind_text: string;
+  /** false: passiv, also ohne Firmware, Wartung und IP-Adressen */
+  active: boolean;
   model: string;
   /** Aufgabe aus den Stammdaten, z. B. „Core-Switch“; kein Zugriffsrecht */
   role: RoleRef | null;
@@ -260,8 +264,17 @@ export interface Device extends Entry {
   stack: StackRef | null;
 }
 
+/** Art der Geräte */
+export interface Kind {
+  key: string;
+  name: string;
+  /** Aktiv oder passiv: immer gleich, aus den Anschlüssen oder zur Wahl */
+  rule: "aktiv" | "passiv" | "anschluss" | "wahl";
+}
+
 export interface DevicesData extends Rights {
   roles: RoleRef[];
+  kinds: Kind[];
   devices: Device[];
 }
 
@@ -552,7 +565,7 @@ export interface FieldValue {
 
 export interface DeviceDetail {
   device: Device;
-  /** false: passiv, also ohne Firmware und Wartung */
+  /** wie an `device` */
   active: boolean;
   serial: string;
   hardware: {
@@ -572,7 +585,7 @@ export interface DeviceDetail {
   firmware_on: string | null;
   addresses: DeviceAddress[];
   can_see_addresses: boolean;
-  /** false: Patchfeld, bekommt keine */
+  /** false: passiv, bekommt keine neuen */
   has_addresses: boolean;
   fields: FieldValue[];
   ports: PortGroup[];
@@ -606,6 +619,8 @@ export interface RackModel {
   name: string;
   kind: string;
   kind_text: string;
+  /** gewählt bei „Sonstiges“, Vorgabe für neue Geräte */
+  passive: boolean;
   units: number;
   half_depth: boolean;
   ports: PortGroupInput[];
@@ -635,7 +650,7 @@ export interface RackRole extends RoleRef {
 export interface Catalog {
   models: RackModel[];
   fields: RackField[];
-  kinds: { key: string; name: string }[];
+  kinds: Kind[];
   inventory_models: Ref[];
   roles: RackRole[];
   can_create_roles: boolean;
@@ -669,6 +684,7 @@ export interface PlaceInput {
 export interface ModelInput {
   name: string;
   kind: string;
+  passive: boolean;
   units: number;
   half_depth: boolean;
   ports: PortGroupInput[];
@@ -695,6 +711,7 @@ export interface DeviceCreate extends DeviceBase {
 
 export interface DeviceInput extends DeviceBase {
   kind: string;
+  passive: boolean;
   model: string;
   units: number;
   half_depth: boolean;
@@ -867,9 +884,11 @@ export const fetchRackOfHardware = (id: number) =>
 
 export interface DeviceBulk {
   ids: number[];
-  action: "bereich" | "abteilung" | "rolle" | "wartung" | "ausbauen" | "loeschen";
+  action: "bereich" | "abteilung" | "rolle" | "wartung" | "art" | "ausbauen" | "loeschen";
   value?: number | null;
   until?: string | null;
+  kind?: string;
+  passive?: boolean;
 }
 
 export const previewDeviceBulk = (body: DeviceBulk) =>

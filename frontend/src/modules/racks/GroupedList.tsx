@@ -1,5 +1,6 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { useSelection } from "../../components/Bulk";
+import { Segmented } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
 import { Link } from "../../components/Link";
 import { rowLink } from "../../components/rowLink";
@@ -61,6 +62,13 @@ export interface StackDef<T, G extends string> {
   group: G;
   /** Zusatz im Kopf, z. B. Master und Racks; alle Mitglieder nach Nummer */
   facts: (members: readonly T[]) => string;
+}
+
+/** Knopfleiste „Alle / A / B“ mit Zahlen; davor steht immer „Alle“ */
+export interface SplitDef<T> {
+  label: string;
+  info?: ReactNode;
+  options: readonly { value: string; label: string; test: (row: T) => boolean }[];
 }
 
 /** Wohin eine Zeile führt: eigene Seite (`to`) oder Fenster (`open`); keins von beiden: nirgends */
@@ -212,6 +220,7 @@ export function GroupedList<
   selectionBar,
   stacks,
   more: moreFilter,
+  split,
   sheet,
 }: {
   rows: readonly T[];
@@ -246,6 +255,8 @@ export function GroupedList<
     options: readonly { value: string; label: string }[];
     test: (row: T, value: string) => boolean;
   };
+  /** Zweite Einteilung aller Einträge, zusätzlich zu `filters` */
+  split?: SplitDef<T>;
   /** Blatt neben der Liste; bekommt die Treffer in ihrer Reihenfolge, ohne zugeklappte Gruppen */
   sheet?: (rows: readonly T[]) => ReactNode;
 }) {
@@ -263,10 +274,12 @@ export function GroupedList<
   const [picked, setPicked] = useState("");
   // Gibt es die gewählte Möglichkeit nicht mehr (z. B. trägt kein Gerät die Rolle), gilt „alle“
   const extra = moreFilter?.options.some(({ value }) => value === picked) ? picked : "";
+  const [part, setPart] = useState("");
+  const inPart = split?.options.find(({ value }) => value === part)?.test ?? (() => true);
   const [together, setTogether] = useTogether(storageKey);
   // Stacks, die trotz Suche oder Filter ganz zu sehen sind; gilt nur für diese Suche
   const [wholeFor, setWholeFor] = useState({ view: "", ids: new Set<number>() });
-  const view = JSON.stringify([search, filter, extra]);
+  const view = JSON.stringify([search, filter, extra, part]);
   const whole: ReadonlySet<number> = wholeFor.view === view ? wholeFor.ids : new Set<number>();
   const stackOf = (row: T) => (together ? (stacks?.of(row) ?? null) : null);
 
@@ -282,6 +295,7 @@ export function GroupedList<
   const hits = rows.filter(
     (row) =>
       test(row) &&
+      inPart(row) &&
       (extra === "" || !moreFilter || moreFilter.test(row, extra)) &&
       found(searchIn(row)),
   );
@@ -298,7 +312,10 @@ export function GroupedList<
   if (groupOf) {
     shown.sort((left, right) => groupOf(left).localeCompare(groupOf(right), "de"));
   }
-  const more = useShowMore(STEP, `${needle}|${filter}|${sortGroup.sort.key}|${sortGroup.group}`);
+  const more = useShowMore(
+    STEP,
+    `${needle}|${filter}|${part}|${sortGroup.sort.key}|${sortGroup.group}`,
+  );
   const groupKey = groupOf ?? (() => "");
   const totals = new Map<string, number>();
   for (const row of shown) {
@@ -318,7 +335,7 @@ export function GroupedList<
     canPick ? list.filter(canPick).map((row) => row.id) : [];
   const selection = useSelection(pickable(visible), pickable(shown), pickable(hits));
   const picks = pickable(rows).length > 0;
-  const filtered = needle !== "" || filter !== all || extra !== "";
+  const filtered = needle !== "" || filter !== all || extra !== "" || part !== "";
   const [one, many, ofMany = many] = noun;
   const span = columns.length + (picks ? 2 : 1);
 
@@ -421,6 +438,7 @@ export function GroupedList<
                 setSearch("");
                 setFilter(all);
                 setPicked("");
+                setPart("");
                 sortGroup.reset();
                 if (!together) {
                   setTogether(true);
@@ -429,20 +447,38 @@ export function GroupedList<
             : undefined
         }
         extra={<SortGroupFields state={sortGroup} />}
-        moreActive={extra === "" ? 0 : 1}
+        moreActive={(extra === "" ? 0 : 1) + (part === "" ? 0 : 1)}
         more={
-          moreFilter && moreFilter.options.length > 0 ? (
-            <label className="filter-field">
-              {moreFilter.label}
-              <select value={extra} onChange={(event) => setPicked(event.target.value)}>
-                <option value="">alle</option>
-                {moreFilter.options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+          split || (moreFilter && moreFilter.options.length > 0) ? (
+            <>
+              {split && (
+                <Segmented<string>
+                  label={split.label}
+                  info={split.info}
+                  value={part}
+                  options={[{ value: "", label: "Alle", test: () => true }, ...split.options].map(
+                    (option) => ({
+                      value: option.value,
+                      label: `${option.label} · ${rows.filter(option.test).length}`,
+                    }),
+                  )}
+                  onChange={setPart}
+                />
+              )}
+              {moreFilter && moreFilter.options.length > 0 && (
+                <label className="filter-field">
+                  {moreFilter.label}
+                  <select value={extra} onChange={(event) => setPicked(event.target.value)}>
+                    <option value="">alle</option>
+                    {moreFilter.options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </>
           ) : undefined
         }
       />

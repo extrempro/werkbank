@@ -1,9 +1,10 @@
 import { type Problem } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
-import { Field } from "../../components/Field";
 import type { Ref } from "../network/subnetsApi";
 import { UNITS_MAX, type Catalog, type ModelInput, type RackModel, type RackRole } from "./api";
+import { hasNetwork } from "./activity";
+import { KindField } from "./KindField";
 import { heText } from "./layout";
 import { heOf, TextField } from "./parts";
 import { portInput, portProblems, PortRows, portRows, type PortRow } from "./PortRows";
@@ -11,6 +12,8 @@ import { portInput, portProblems, PortRows, portRows, type PortRow } from "./Por
 export interface ModelDraft {
   name: string;
   kind: string;
+  /** Wahl bei „Sonstiges“ */
+  passive: boolean;
   units: string;
   half: boolean;
   ports: PortRow[];
@@ -22,6 +25,7 @@ export const HEIGHT_ERROR = `Trag die Höhe von 0,5 bis ${UNITS_MAX} ein, in hal
 export const modelDraft = (model: RackModel | null): ModelDraft => ({
   name: model?.name ?? "",
   kind: model?.kind ?? "server",
+  passive: model?.passive ?? false,
   units: heText(model?.units ?? 1),
   half: model?.half_depth ?? false,
   ports: portRows(model?.ports ?? []),
@@ -46,6 +50,7 @@ export function modelProblems(draft: ModelDraft): Problem[] {
 export const modelInput = (draft: ModelDraft): ModelInput => ({
   name: draft.name.trim(),
   kind: draft.kind,
+  passive: draft.passive,
   units: heOf(draft.units, 0.5) ?? 0,
   half_depth: draft.half,
   ports: portInput(draft.ports, draft.kind).map((group) => ({ ...group, id: null })),
@@ -256,30 +261,6 @@ export function RoleField({
   );
 }
 
-export function KindField({
-  value,
-  catalog,
-  onChange,
-}: {
-  value: string;
-  catalog: Catalog;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <Field label="Art">
-      {(control) => (
-        <select {...control} value={value} onChange={(event) => onChange(event.target.value)}>
-          {catalog.kinds.map((kind) => (
-            <option key={kind.key} value={kind.key}>
-              {kind.name}
-            </option>
-          ))}
-        </select>
-      )}
-    </Field>
-  );
-}
-
 /** Felder eines Modells: im Fenster „Modell“ und beim Anlegen eines Geräts mit neuem Modell. */
 export function ModelFields({
   draft,
@@ -306,7 +287,12 @@ export function ModelFields({
           onChange={(name) => set({ name })}
           problems={problems}
         />
-        <KindField value={draft.kind} catalog={catalog} onChange={(kind) => set({ kind })} />
+        <KindField
+          value={draft}
+          kinds={catalog.kinds}
+          network={hasNetwork(draft.ports)}
+          onChange={set}
+        />
         <SizeFields
           units={draft.units}
           half={draft.half}

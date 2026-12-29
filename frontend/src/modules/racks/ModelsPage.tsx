@@ -256,7 +256,7 @@ function FieldForm({
   const [kinds, setKinds] = useState<string[]>(
     field?.kinds ??
       catalog.kinds
-        .filter((kind) => kind.key !== "patchfeld" && kind.key !== "leiste")
+        .filter((kind) => kind.rule === "aktiv" || kind.rule === "wahl")
         .map((kind) => kind.key),
   );
   const dirty = useDirty([name, type, kinds]);
@@ -580,7 +580,10 @@ export function ModelsPage() {
           )}
           target={(entry) => (manage ? { open: () => open(`modell-${entry.id}`) } : {})}
           columns={[
-            { label: "Art", cell: (entry) => entry.kind_text },
+            {
+              label: "Art",
+              cell: (entry) => `${entry.kind_text}${entry.passive ? " · passiv" : ""}`,
+            },
             {
               label: "Größe",
               sort: "hoehe",

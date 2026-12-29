@@ -416,7 +416,10 @@ export function DevicePage({ id }: { id: number }) {
       <BackLink to={RACK_DEVICES_PATH}>Rack-Geräte</BackLink>
       <header className="page-head project-head">
         <div>
-          <p className="module-label">IT-Bestand · {device.kind_text}</p>
+          <p className="module-label">
+            IT-Bestand · {device.kind_text}
+            {!device.active && " · passiv"}
+          </p>
           <h1 className="dns-wrap">{device.name}</h1>
           <p className="page-sub">
             {[device.model, place ? placeText(place) : "nicht eingebaut"]

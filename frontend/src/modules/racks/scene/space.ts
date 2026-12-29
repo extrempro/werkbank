@@ -34,6 +34,9 @@ const STRIP_ROOM = 0.085;
 const DEPTH: Record<string, number> = {
   patchfeld: 0.12,
   leiste: 0.08,
+  kabelfuehrung: 0.1,
+  fachboden: 0.4,
+  blende: 0.03,
   switch: 0.4,
   router: 0.4,
   firewall: 0.4,
