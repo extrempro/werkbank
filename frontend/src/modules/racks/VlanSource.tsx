@@ -11,7 +11,6 @@ import { EditDialog, useSave } from "./DeviceForms";
 import { portCount, vlanPorts } from "./portVlans";
 import {
   fetchReadings,
-  fetchSwitchVlans,
   KIND_NAMES,
   savePortLink,
   saveVlanSource,
@@ -265,34 +264,20 @@ export function SourceStatus({ entry }: { entry: SwitchVlans }) {
 /** Auf der Seite des Switches: woher die VLANs gelesen werden. Ohne Quellen nichts zu sehen. */
 export function DeviceVlanSource({
   detail,
-  round,
+  entry,
   selected,
   onOpen,
   onClose,
   onSaved,
 }: {
   detail: DeviceDetail;
-  /** Zählt hoch, wenn sich am Gerät etwas geändert hat */
-  round: number;
+  /** null: noch nicht geladen oder ohne Recht */
+  entry: SwitchVlans | null;
   selected: string;
   onOpen: (key: string) => void;
   onClose: () => void;
   onSaved: (text: string) => void;
 }) {
-  const [entry, setEntry] = useState<SwitchVlans | null>(null);
-  const id = detail.device.id;
-  useEffect(() => {
-    let active = true;
-    // Nur eine Zugabe: Klappt es nicht, bleibt der Rest der Seite, wie er ist
-    fetchSwitchVlans(id).then(
-      (result) => active && setEntry(result),
-      () => active && setEntry(null),
-    );
-    return () => {
-      active = false;
-    };
-  }, [id, round]);
-
   if (!entry || !(entry.source || entry.declined || entry.suggestion || entry.can_link)) {
     return null;
   }

@@ -725,16 +725,30 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
     page.getByText("Die VLANs an 2 Anschlüssen sind gespeichert."),
   ).toBeVisible();
 
-  // Übersicht am Switch und Hervorheben
-  const table = page.getByRole("table", { name: "VLANs je Anschluss" });
+  // Übersicht am Switch: am Handy gleiche zusammen, sonst je Anschluss
+  const table = page.getByRole("table", { name: /^Liste der VLANs/ });
+  await page.getByRole("button", { name: "Gleiche zusammen" }).click();
   await expect(table.getByRole("row", { name: /1-2/ })).toContainText(
     `${first} Clients`,
   );
+  await page.getByRole("button", { name: "Je Anschluss" }).click();
+  await expect(page).toHaveURL(/ansicht=anschluss/);
+  await expect(table.getByRole("row", { name: /Clients/ })).toHaveCount(2);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Hervorheben: nur die Anschlüsse dieses VLANs
   await page
-    .getByRole("combobox", { name: "VLAN hervorheben" })
-    .selectOption({ label: `${first + 1} Telefone` });
-  await expect(page).toHaveURL(/\?vlan=\d+$/);
+    .getByRole("list", { name: "VLAN hervorheben" })
+    .getByRole("button", { name: `${first + 1} Telefone` })
+    .click();
+  await expect(page).toHaveURL(/[?&]vlan=\d+/);
+  await expect(page.getByText("tagged (T) an 1-2")).toBeVisible();
   await expect(page.locator(".port-tile[data-vlan]")).toHaveCount(2);
+  await page.getByRole("button", { name: "Je VLAN" }).click();
+  await expect(table.getByRole("row", { name: /Telefone/ })).toContainText(
+    "1-2",
+  );
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
@@ -747,6 +761,18 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
   await single.getByRole("radio", { name: /^alle/ }).check();
   await single.getByRole("button", { name: "Speichern" }).click();
   await expect(single).toBeHidden();
+  await expect(page.getByText("alle VLANs", { exact: true })).toBeVisible();
+
+  // Farbe des VLANs ändern, sie gilt auch am Anschluss
+  await page.goto(`/bestand/netz/vlans/${(await listed())[0].id}`);
+  await page.getByRole("button", { name: "VLAN bearbeiten" }).click();
+  const edit = page.getByRole("dialog", { name: `VLAN ${first} bearbeiten` });
+  await edit.getByText("Violett", { exact: true }).click();
+  await expect(edit.getByRole("radio", { name: "Violett" })).toBeChecked();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await edit.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.locator("h1 .bereich-violett")).toBeVisible();
 
   // Vom VLAN zum Switch
   await page.goto("/bestand/netz/vlans");

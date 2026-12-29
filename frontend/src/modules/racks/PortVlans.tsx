@@ -1,164 +1,18 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { ChoiceCards, Field, problemFor, type Problem } from "../../components/Field";
-import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { SearchField } from "../../components/SearchField";
 import { useDirty } from "../../components/useDirty";
 import { NETZ_VLANS_PATH } from "../../navigation";
-import { vlanPath, vlanText } from "../network/vlansApi";
+import { vlanText } from "../network/vlansApi";
 import { fetchPortVlans, savePortVlans, type Port, type PortVlan } from "./api";
 import { EditDialog, useSave } from "./DeviceForms";
-import {
-  carries,
-  hasVlans,
-  portCount,
-  portSpan,
-  sameVlans,
-  vlanPorts,
-  vlanUses,
-} from "./portVlans";
+import { hasVlans, portCount, portSpan, sameVlans } from "./portVlans";
 import type { DeviceDetail } from "./api";
 
 /** Ab so vielen VLANs hilft eine Suche über den Kästchen */
 const SEARCH_FROM = 12;
-
-function VlanLinks({ ids, vlans }: { ids: readonly number[]; vlans: readonly PortVlan[] }) {
-  const found = vlans.filter((vlan) => ids.includes(vlan.id));
-  if (found.length === 0) {
-    return <span className="budget-muted">–</span>;
-  }
-  return (
-    <ul className="vlan-list">
-      {found.map((vlan) => (
-        <li key={vlan.id}>
-          <Link to={vlanPath(vlan.id)} className="dns-wrap">
-            {vlanText(vlan)}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Auswahl „VLAN hervorheben“ über den Anschlüssen; darunter, wo es ankommt. */
-export function VlanHighlight({
-  detail,
-  value,
-  onChange,
-}: {
-  detail: DeviceDetail;
-  value: number | null;
-  onChange: (vlan: number | null) => void;
-}) {
-  const ports = vlanPorts(detail.ports).filter((port) => value !== null && carries(port, value));
-  return (
-    <div className="vlan-highlight">
-      <Field label="VLAN hervorheben">
-        {(control) => (
-          <select
-            {...control}
-            value={value ?? ""}
-            onChange={(event) => onChange(Number(event.target.value) || null)}
-          >
-            <option value="">keins</option>
-            {detail.vlans.map((vlan) => (
-              <option key={vlan.id} value={vlan.id}>
-                {vlanText(vlan)}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-      <p className="small" role="status">
-        {value !== null &&
-          (ports.length > 0 ? `An Anschluss ${portSpan(ports)}` : "An keinem Anschluss")}
-      </p>
-    </div>
-  );
-}
-
-/** VLANs an diesem Switch: gleich eingetragene Anschlüsse in einer Zeile. */
-export function PortVlanTable({
-  detail,
-  onEdit,
-}: {
-  detail: DeviceDetail;
-  onEdit: (ports: Port[]) => void;
-}) {
-  const uses = vlanUses(vlanPorts(detail.ports));
-  const canEdit = detail.device.can_edit;
-  const elsewhere = detail.vlans.filter((vlan) => vlan.elsewhere);
-  if (uses.length === 0) {
-    return null;
-  }
-  return (
-    <section aria-labelledby="geraet-vlans">
-      <h2 id="geraet-vlans">
-        VLANs an diesem Switch <InfoTip term="racks.port-vlan" />
-      </h2>
-      {elsewhere.length > 0 && (
-        <p className="hint-box hint-warn">
-          {elsewhere.map(vlanText).join(", ")}: {elsewhere.length === 1 ? "gilt" : "gelten"} am
-          Standort des Switches nicht. Trag dort die passenden VLANs ein.
-        </p>
-      )}
-      <div className="table-wrap card-wrap table-adapt">
-        <table className="table-cards vlan-ports">
-          <caption className="visually-hidden">VLANs je Anschluss</caption>
-          <thead>
-            <tr>
-              <th scope="col">Anschlüsse</th>
-              <th scope="col">Untagged</th>
-              <th scope="col">Tagged</th>
-              {canEdit && <th scope="col">Aktionen</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {uses.map(({ key, ports }) => {
-              const [first] = ports;
-              const span = portSpan(ports);
-              return (
-                first && (
-                  <tr key={key}>
-                    <th scope="row">{span}</th>
-                    <td data-label="Untagged">
-                      <VlanLinks
-                        ids={first.vlan === null ? [] : [first.vlan]}
-                        vlans={detail.vlans}
-                      />
-                    </td>
-                    <td data-label="Tagged">
-                      {first.vlan_all ? (
-                        "alle"
-                      ) : (
-                        <VlanLinks ids={first.tagged} vlans={detail.vlans} />
-                      )}
-                    </td>
-                    {canEdit && (
-                      <td data-label="Aktionen">
-                        <div className="row-actions">
-                          <button
-                            type="button"
-                            className="button button-secondary button-dense"
-                            aria-label={`Ändern, Anschluss ${span}`}
-                            onClick={() => onEdit(ports)}
-                          >
-                            Ändern
-                          </button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                )
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
 
 type Tagged = "keine" | "einzeln" | "alle";
 const TAGGED: { value: Tagged; label: string; hint: string }[] = [

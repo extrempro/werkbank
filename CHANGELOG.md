@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.401.0] – 2026-12-29
+
+### Hinzugefügt
+
+- **Farbe je VLAN:** `net_vlans.color` aus der festen Auswahl (Migration 0198, vorhandene der Reihe nach Nummer); neue bekommen die am seltensten genutzte, auch aus Listen, Firewall und Import. Auswahl im VLAN, Anzeige über `modules/network/VlanTag.tsx`.
+- **Abweichungen am Switch:** `GET /api/racks/vlan-abgleich/geraete/{id}` liefert dazu `deviations`, `matching` und `can_create`. Die Seite des Switches zeigt sie ganz oben (`components/TodoPanel.tsx`), an Kachel, Anschluss und Liste; „Klären“ öffnet das Fenster des Abgleichs (`modules/racks/VlanDeviation.tsx`).
+
+### Geändert
+
+- **VLANs am Switch:** Kacheln mit VLAN in seiner Farbe und Zahl der tagged, VLANs als Knöpfe zum Hervorheben (`PortNet.tsx`), Liste je Anschluss, je VLAN oder gleiche zusammen mit Suche (`VlanOverview.tsx`). Die Liste der gesteckten Geräte unter den Kacheln steht an Switches mit VLANs jetzt in dieser Tabelle.
+
 ## [0.400.0] – 2026-12-29
 
 ### Hinzugefügt

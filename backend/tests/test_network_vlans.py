@@ -375,3 +375,40 @@ def test_from_the_firewall(
         (50, "gast"),
         (50, "Gäste"),
     }
+
+
+@pytest.mark.db
+def test_color_per_vlan(db: Session, client: TestClient) -> None:
+    """Neue VLANs bekommen die seltenste Farbe; ändern geht nur auf eine aus der Auswahl."""
+
+    def colors() -> dict[int, str]:
+        return {row["number"]: row["color"] for row in listed(client)}
+
+    login_as(client, EDITOR, oid="ipam-pflege")
+    first = vlan(client, 10)
+    vlan(client, 20)
+    vlan(client, 30, color="petrol")
+    assert colors() == {10: "blau", 20: "petrol", 30: "petrol"}
+    # Aus einer Liste angelegt: auch dort der Reihe nach
+    text = {"text": "10.0.1.0/24;A;40\n10.0.2.0/24;B;50"}
+    send(client, "post", "/netze/liste/apply", text)
+    assert (colors()[40], colors()[50]) == ("violett", "orange")
+
+    body: dict[str, Any] = {"number": 10, "name": "VLAN 10"}
+    send(client, "put", f"/vlans/{first}", {**body, "color": "rot"})
+    assert colors()[10] == "rot"
+    log = db.scalars(
+        select(AuditLog).where(AuditLog.action == "netz_vlan.geaendert").order_by(AuditLog.id)
+    ).all()[-1]
+    details = log.details or {}
+    assert details["vorher"]["Farbe"] == "blau" and details["nachher"]["Farbe"] == "rot"
+    # Ohne Angabe (etwa beim Import) bleibt sie
+    send(client, "put", f"/vlans/{first}", {**body, "note": "neu"})
+    assert colors()[10] == "rot"
+    for wrong in ("Rot", "red; background: url(x)", "", 3):
+        send(client, "put", f"/vlans/{first}", {**body, "color": wrong}, 422)
+        send(client, "post", "/vlans", {"number": 60, "name": "x", "color": wrong}, 422)
+    # Lesen reicht nicht
+    login_as(client, READER, oid="ipam-leser")
+    send(client, "put", f"/vlans/{first}", {**body, "color": "blau"}, 403)
+    assert colors()[10] == "rot"

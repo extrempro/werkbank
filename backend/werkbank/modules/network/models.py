@@ -279,6 +279,8 @@ class NetVlan(Base):
     number: Mapped[int] = mapped_column(Integer)
     # z. B. „Arbeitsplätze“
     name: Mapped[str] = mapped_column(String(120))
+    # Schlüssel aus core/palette.py; daran findet man das VLAN an den Anschlüssen wieder
+    color: Mapped[str] = mapped_column(String(12), default="blau", server_default="blau")
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Leer: überall
     site_id: Mapped[int | None] = mapped_column(

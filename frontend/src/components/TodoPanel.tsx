@@ -24,10 +24,13 @@ const SHOWN_PHONE = 1;
  */
 export function TodoPanel({
   items,
+  title,
   total = items.length,
   rest = "Die übrigen stehen in der Liste.",
 }: {
   items: readonly TodoItem[];
+  /** Statt „N Punkte zu klären“, wo sich genauer sagen lässt, was nicht stimmt */
+  title?: string;
   /** Alle offenen Punkte, wenn der Server nur die ersten liefert */
   total?: number;
   /** Wo die Punkte stehen, die der Server nicht mitliefert */
@@ -43,7 +46,8 @@ export function TodoPanel({
     <section className="todo-panel" aria-labelledby={id}>
       <h2 id={id}>
         <Icon name="warnung" />
-        {total === 1 ? "1 Punkt zu klären" : `${total.toLocaleString("de")} Punkte zu klären`}
+        {title ??
+          (total === 1 ? "1 Punkt zu klären" : `${total.toLocaleString("de")} Punkte zu klären`)}
       </h2>
       <ul>
         {(all ? items : items.slice(0, limit)).map((item) => (

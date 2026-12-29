@@ -210,6 +210,16 @@ class CheckOut(BaseModel):
     can_create: bool
 
 
+class SwitchDetailOut(SwitchOut):
+    """Für die Seite des Switches: dazu seine Abweichungen, auch die bewusst gelassenen"""
+
+    deviations: list[DeviationOut]
+    # Anschlüsse, an denen das Gelesene zum Eintrag passt; nur bei aktuellem Stand
+    matching: list[int]
+    # Darf VLANs anlegen
+    can_create: bool
+
+
 class Labels:
     """VLANs als Text; ohne Eintrag am Standort steht nur die Nummer da"""
 
@@ -361,13 +371,23 @@ def read_check(user: BothReader, db: DbDep) -> CheckOut:
 
 
 @router.get("/geraete/{device_id}")
-def read_switch(device_id: DbId, user: BothReader, db: DbDep) -> SwitchOut:
+def read_switch(device_id: DbId, user: BothReader, db: DbDep) -> SwitchDetailOut:
     """Für die Seite des Switches"""
     access, vlans = rack_access(db, user), Vlans(db)
     states = switch_states(db, vlans, now_utc(), [device_id])
     if not states:
         raise HTTPException(status_code=404, detail="Diesen Switch gibt es nicht.")
-    return _switches(db, user, states, vlans, access)[0]
+    switch = _switches(db, user, states, vlans, access)[0]
+    return SwitchDetailOut(
+        **switch.model_dump(),
+        deviations=_deviations(db, states, vlans, access),
+        matching=[
+            port.port.id
+            for port in states[0].ports
+            if states[0].usable and not port.differs and not port.read.skip
+        ],
+        can_create=net_access(db, user).any,
+    )
 
 
 class DecisionOut(BaseModel):

@@ -40,6 +40,41 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.401.0",
+    date: "2026-12-29",
+    summary:
+      "Am Switch siehst du auf einen Blick, welches VLAN an welchem Anschluss liegt und wo der Switch anders eingestellt ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: Jedes VLAN hat eine Farbe, an jedem Switch dieselbe. Die Werkbank sucht sie aus, ändern kannst du sie am VLAN mit „VLAN bearbeiten“.",
+          "Neu: Ist ein Switch anders eingestellt als eingetragen, steht das ganz oben auf seiner Seite, mit beiden Ständen. „Klären“ öffnet die Entscheidung gleich dort. Der Anschluss ist dazu deutlich markiert.",
+          "Geändert: Die VLANs des Switches stehen als Knöpfe über den Anschlüssen. Klick eins an, dann siehst du nur seine Anschlüsse: „U“ steht für untagged, „T“ für tagged.",
+          "Geändert: „VLANs an diesem Switch“ zeigt dir jeden Anschluss mit Gerät, jedes VLAN mit seinen Anschlüssen oder gleiche Anschlüsse zusammen, mit Suche.",
+          "Geändert: Klickst du auf einen Anschluss, stehen seine VLANs mit Namen vor dem Weg des Kabels. Dort siehst du auch, ob der Switch genauso eingestellt ist.",
+        ],
+        images: [
+          {
+            file: "0.401.0-vlan-anschluesse-vorher.webp",
+            label: "Vorher",
+            alt: "Anschlüsse eines Switches ohne Farben: Unter jeder Nummer steht klein die Nummer des VLANs, darüber eine Auswahl „VLAN hervorheben“.",
+          },
+          {
+            file: "0.401.0-vlan-anschluesse-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselben Anschlüsse mit einer Farbe je VLAN, die VLANs als Knöpfe darüber. Anschluss 3 hat einen dicken Rahmen und ein Warnzeichen.",
+          },
+          {
+            file: "0.401.0-vlan-abweichung.webp",
+            alt: "Kasten „An 1 Anschluss ist der Switch anders eingestellt als eingetragen“ mit eingetragenem und gelesenem VLAN und dem Knopf „Klären“.",
+            caption: "Steht ganz oben auf der Seite des Switches.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.400.0",
     date: "2026-12-29",
     summary: "Access Points zeichnest du jetzt mit zwei Klicks ein, ohne lange Liste.",
