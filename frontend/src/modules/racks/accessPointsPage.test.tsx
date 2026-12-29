@@ -28,6 +28,7 @@ const point = (id: number, more: Partial<ListedPoint> = {}): ListedPoint => ({
   device: device(id),
   port: { id: 50 + id, title: `PP-1, Anschluss ${id}` },
   uplink: { id: 90 + id, title: `SW-1, Anschluss ${id}` },
+  vlans: null,
   can_place: false,
   ...more,
 });
@@ -56,6 +57,7 @@ function serve(points: ListedPoint[] | null) {
         bodies.push(JSON.parse(String(init?.body)));
         return new Response("{}", { status: 500 });
       }
+      if (url.includes("/wlan/")) return new Response("null", { status: 200 });
       return points
         ? new Response(JSON.stringify(points), { status: 200 })
         : new Response("{}", { status: 500 });
@@ -195,6 +197,27 @@ describe("Liste der Access Points", () => {
     const sheet = within(await screen.findByRole("dialog", { name: "Access Point neu-9" }));
     fireEvent.click(sheet.getByRole("button", { name: "Platz wählen" }));
     expect(await screen.findByRole("dialog", { name: "Wo hängt neu-9?" })).toBeInTheDocument();
+  });
+
+  it("zeigt und filtert fehlende VLANs, wenn der Server sie prüft", async () => {
+    serve(POINTS);
+    render(<AccessPointsPage />);
+    await screen.findByText("4 Access Points");
+    expect(screen.queryByText("VLAN fehlt")).toBeNull();
+    cleanup();
+    const missing = (...texts: string[]) =>
+      ({ state: "fehlt", missing: texts, reason: "" }) as const;
+    serve([
+      point(1, { vlans: { state: "liegt_an", missing: [], reason: "" } }),
+      point(2, { vlans: missing("30 Geräte") }),
+      point(3, { vlans: missing("untagged", "20", "30 Geräte", "40", "50") }),
+    ]);
+    window.history.replaceState(null, "", "/bestand/racks/access-points?ansicht=vlan-fehlt");
+    render(<AccessPointsPage />);
+    await screen.findByText("2 von 3 Access Points");
+    expect(names()).toEqual(["AP-2", "AP-3"]);
+    expect(screen.getByText("VLAN 30 fehlt")).toBeInTheDocument();
+    expect(screen.getByText("VLAN untagged, 20, 30 und 2 weitere fehlen")).toBeInTheDocument();
   });
 
   it("öffnet mit Suche und Filter aus der Adresse", async () => {

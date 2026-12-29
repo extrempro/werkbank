@@ -8,20 +8,27 @@ from collections.abc import Collection
 
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
-from werkbank.core.sessions import CurrentUser
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import Cell
 from werkbank.modules.inventory.models import InventorySection
 from werkbank.modules.network.responsible import Ref
 from werkbank.modules.racks.access_point_view import (
+    AccessPointsOut,
     PlaceOut,
     PlacePort,
     PlanDeviceOut,
     access_points_out,
 )
+from werkbank.modules.racks.access_point_wlan import Check, CheckState, Seat, check_all
 from werkbank.modules.racks.cables import MAX_STOPS, PATCH, PortRef, cable_ends, port_refs
+from werkbank.modules.racks.common import NETZ_ROLES, RACK_ROLES
 from werkbank.modules.racks.models import RackPort
+from werkbank.modules.racks.plan_models import PlanDevice
+from werkbank.modules.racks.vlan_check_api import Labels
+from werkbank.modules.racks.vlan_compare import Vlans
 
 STATES = {
     "online": "online",
@@ -30,6 +37,20 @@ STATES = {
     "unbekannt": "Status unbekannt",
     "": "von Hand gepflegt",
 }
+
+
+CHECKS: dict[str, str] = {
+    "liegt_an": "liegen an",
+    "teilweise": "teilweise nicht prüfbar",
+    "nicht_pruefbar": "nicht prüfbar",
+}
+
+
+class VlanState(BaseModel):
+    state: CheckState
+    # Fehlende VLANs, z. B. „30 Geräte“; „untagged“, wenn das ohne Kennzeichnung fehlt
+    missing: list[str]
+    reason: str
 
 
 class ListRow(BaseModel):
@@ -52,6 +73,17 @@ class ListRow(BaseModel):
     port: PlacePort | None
     # Anschluss, an dem der Weg ankommt, meist am Switch; None: Er endet vorher
     uplink: PlacePort | None
+    # Liegen dort die nötigen VLANs an? None: kein Recht dazu oder nichts zu prüfen
+    vlans: VlanState | None = None
+
+
+def may_check(user: CurrentUser) -> bool:
+    """SSIDs kommen aus der FortiGate, gelesene VLANs verlangen „Racks & Kabel“ und „Netz“."""
+    return (
+        user.has_any_role(Role.FORTIGATE_READER)
+        and user.has_any_role(*RACK_ROLES)
+        and user.has_any_role(*NETZ_ROLES)
+    )
 
 
 def uplinks(db: Session, port_ids: Collection[int]) -> dict[int, PortRef]:
@@ -110,9 +142,64 @@ def _sections(db: Session, places: list[PlaceOut]) -> dict[int, str]:
     }
 
 
+def _ends(db: Session, data: AccessPointsOut) -> dict[int, PortRef]:
+    return uplinks(db, {place.port.id for place in data.places if place.port})
+
+
+def seats_of(
+    db: Session, data: AccessPointsOut, ends: dict[int, PortRef] | None = None
+) -> dict[int, Seat]:
+    """Nummer der Zeile → Gerät mit seinem Weg. Nur, was die Person in `data` sieht."""
+    if ends is None:
+        ends = _ends(db, data)
+    shown = {device.id for device in data.new_devices} | {
+        place.device.id for place in data.places if place.device
+    }
+    devices = {
+        row.id: row
+        for row in db.scalars(
+            select(PlanDevice).where(PlanDevice.id.in_(shown)).options(undefer(PlanDevice.wlan))
+        )
+    }
+    out = {}
+    for place in data.places:
+        if place.device and place.device.id in devices:
+            out[place.id] = Seat(
+                device=devices[place.device.id],
+                state=place.device.state,
+                placed=True,
+                patched=place.port is not None,
+                end=ends.get(place.port.id) if place.port else None,
+            )
+    for device in data.new_devices:
+        if device.id in devices:
+            out[-device.id] = Seat(devices[device.id], device.state, False, False, None)
+    return out
+
+
+def _vlan_states(
+    db: Session, user: CurrentUser, data: AccessPointsOut, ends: dict[int, PortRef]
+) -> dict[int, VlanState]:
+    if not may_check(user):
+        return {}
+    vlans, seats = Vlans(db), seats_of(db, data, ends)
+    labels, checks = Labels(vlans), check_all(db, vlans, seats.values(), now_utc())
+
+    def out(check: Check) -> VlanState:
+        missing = [labels.one(n, check.site_id) if n else "untagged" for n in check.missing]
+        return VlanState(state=check.state, missing=missing, reason=check.reason)
+
+    return {
+        row_id: out(check)
+        for row_id, seat in seats.items()
+        if (check := checks[seat.device.id]).state
+    }
+
+
 def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
     data = access_points_out(db, user)
-    ends = uplinks(db, {place.port.id for place in data.places if place.port})
+    ends = _ends(db, data)
+    checked = _vlan_states(db, user, data, ends)
     sections = _sections(db, data.places)
     rows = []
     for place in data.places:
@@ -132,6 +219,7 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
                 can_place=False,
                 port=place.port,
                 uplink=PlacePort(id=end.id, title=end.title) if end else None,
+                vlans=checked.get(place.id),
             )
         )
     return rows + [
@@ -149,17 +237,31 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
             can_place=data.can_create,
             port=None,
             uplink=None,
+            vlans=checked.get(-device.id),
         )
         for device in data.new_devices
     ]
 
 
-def sheet_rows(rows: list[ListRow], sees_firewall: bool) -> list[list[Cell]]:
-    """Ohne Recht „FortiGate“ fehlt die Spalte „Firewall“, statt leer zu sein."""
+def _vlan_text(state: VlanState | None) -> str | None:
+    if state is None:
+        return None
+    if state.missing:
+        return f"fehlt: {', '.join(state.missing)}"
+    text = CHECKS.get(state.state, "")
+    return f"{text}: {state.reason}" if state.reason else text
+
+
+def sheet_rows(
+    rows: list[ListRow], sees_firewall: bool, sees_vlans: bool = False
+) -> list[list[Cell]]:
+    """Ohne Recht „FortiGate“ fehlt die Spalte „Firewall“, statt leer zu sein; ebenso „Nötige
+    VLANs“ ohne die Rechte dafür."""
     head = ["Name", "Standort", "Abschnitt", "Etage", "Raum", "Bereich"]
     head += ["Modell", "Seriennummer", "Firmware", "Status"]
     head += ["Firewall"] if sees_firewall else []
-    out: list[list[Cell]] = [[*head, "Braucht PoE", "Patchfeld", "Switch-Anschluss"]]
+    head += ["Braucht PoE", "Patchfeld", "Switch-Anschluss"]
+    out: list[list[Cell]] = [[*head, "Nötige VLANs"] if sees_vlans else [*head]]
     for row in rows:
         device, placed = row.device, row.floor_id is not None
         line: list[Cell] = [
@@ -181,5 +283,7 @@ def sheet_rows(rows: list[ListRow], sees_firewall: bool) -> list[list[Cell]]:
             row.port.title if row.port else None,
             row.uplink.title if row.uplink else None,
         ]
+        if sees_vlans:
+            line.append(_vlan_text(row.vlans))
         out.append(line)
     return out

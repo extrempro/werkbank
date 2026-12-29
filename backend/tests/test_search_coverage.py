@@ -109,7 +109,7 @@ EXCEPTIONS: dict[str, set[str]] = {
         inventory_workplace_positions lic_position_packages mon_zbx_host_links project_contacts
         project_evidence project_links project_meeting_files project_schedule_items rack_cables
         rack_model_photos rack_port_groups rack_port_vlans rack_ports rack_vlan_decisions
-        rack_vlan_findings rack_vlan_port_links rack_vlan_readings rack_vlan_sources
+        plan_ssids rack_vlan_findings rack_vlan_port_links rack_vlan_readings rack_vlan_sources
         responsibility_team_owners
         responsibility_ticket_links software_decisions software_evidence software_groups
         software_project_links software_quotas software_ticket_links software_users

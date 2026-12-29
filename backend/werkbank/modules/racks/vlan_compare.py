@@ -223,7 +223,7 @@ def _sources(
     return out
 
 
-def _own_ports(db: Session, device_ids: Collection[int]) -> dict[int, list[OwnPort]]:
+def own_ports(db: Session, device_ids: Collection[int]) -> dict[int, list[OwnPort]]:
     out: dict[int, list[OwnPort]] = defaultdict(list)
     for port_id, device_id, prefix, number, label in db.execute(
         select(
@@ -272,7 +272,7 @@ def switch_states(
         )
     )
     shown = {row.id for row in switches} | {row.id for row in mates}
-    ports = _own_ports(db, shown)
+    ports = own_ports(db, shown)
     entered = stored(db, {port.id for rows in ports.values() for port in rows})
     by_hand: dict[int, dict[str, int]] = defaultdict(dict)
     for link in db.scalars(select(RackVlanPortLink)):

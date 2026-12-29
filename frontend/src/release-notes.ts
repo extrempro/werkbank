@@ -40,6 +40,36 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.409.0",
+    date: "2026-12-29",
+    summary: "Access Points zeigen ihre SSIDs und ob am Switch die passenden VLANs anliegen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Access Points: Im Blatt siehst du, welche WLANs (SSIDs) ein Access Point ausstrahlt und ob sie über den Switch oder die Firewall laufen. Dafür brauchst du das Recht „FortiGate“.",
+          "Mit dem Recht „Netz“ prüft die Werkbank dazu, ob am Switch-Anschluss alle nötigen VLANs anliegen. Fehlt eins, steht es auch in der Liste, mit eigenem Filter „VLAN fehlt“.",
+          "Vergibt RADIUS die VLANs, hinterlegst du sie einmal je SSID. Dann werden sie überall mitgeprüft.",
+          "Unter „Betrieb“ stehen letzter Neustart, Geschwindigkeit der Leitung, Funkkanäle und ob der Access Point dort steckt, wo er eingetragen ist.",
+        ],
+        images: [
+          {
+            file: "0.409.0-access-points-ssids-vorher.webp",
+            alt: "Blatt eines Access Points mit Ort, Gerät und Weg zum Switch",
+            label: "Vorher",
+            caption: "Das Blatt endete beim Weg und Verlauf",
+          },
+          {
+            file: "0.409.0-access-points-ssids-nachher.webp",
+            alt: "Blatt eines Access Points mit „VLANs am Anschluss“: drei liegen an, VLAN 30 fehlt, darunter der Betrieb",
+            label: "Nachher",
+            caption: "Abgleich der VLANs und Betrieb",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.408.0",
     date: "2026-12-29",
     summary: "DNS-Zonen kommen jetzt auch direkt aus NetBox.",

@@ -8,10 +8,12 @@ import { DeviceFacts, WayToSwitch } from "../inventory/AccessPointPanel";
 import { fetchFloor, type Floor } from "../inventory/api";
 import { PlanCutout } from "../inventory/PlanCutout";
 import { HistoryList } from "../network/HistoryList";
+import { AccessPointWlan } from "./AccessPointWlan";
 import {
   fetchAccessPoint,
   fetchAccessPoints,
   floorOf,
+  missingText,
   planPath,
   roomText,
   type AccessPointDetail,
@@ -163,6 +165,13 @@ export function AccessPointSheet({
             <h2 ref={heading} tabIndex={-1} className="dns-wrap">
               {point.name}
             </h2>
+            {missingText(point) && (
+              <p>
+                <span className="pill pill-bad pill-wrap">
+                  {missingText(point)} am Switch-Anschluss
+                </span>
+              </p>
+            )}
           </header>
           {failure?.id === point.id && <p role="alert">{failure.text}</p>}
           {detail?.note && <p className="ap-note">{detail.note}</p>}
@@ -216,6 +225,16 @@ export function AccessPointSheet({
                 </div>
               )}
             </section>
+          )}
+          {/* Den Namen der Firewall gibt es nur mit dem Recht „FortiGate“ */}
+          {point.device?.firewall && (
+            <AccessPointWlan
+              key={point.id}
+              point={point}
+              round={round}
+              onSaved={onChanged}
+              onFailed={onFailed}
+            />
           )}
           {detail && !canEdit && (
             <p className="small">
