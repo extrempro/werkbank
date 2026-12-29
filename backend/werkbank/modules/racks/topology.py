@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from werkbank.core.sessions import CurrentUser
-from werkbank.modules.inventory.models import InventoryHardware
+from werkbank.modules.inventory.models import InventoryFloor, InventoryHardware
 from werkbank.modules.monitoring.fortigate.models import FgDevice
 from werkbank.modules.monitoring.zabbix.inventory import norm_serial
 from werkbank.modules.racks import topology_graph as graphs
@@ -113,6 +113,8 @@ class UnitOut(BaseModel):
     # Mitglieder eines Stacks, sonst 0
     members: int
     room: RoomRef | None
+    # Lage der Etage im Haus, z. B. -1 für den Keller; None: ohne Raum
+    level: int | None
     core: bool
     # Schritte bis zur Firewall; None: keine Verbindung bekannt
     depth: int | None
@@ -614,6 +616,8 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
     links = _links(graph, plugs, vlans)
     by_pair = {frozenset({link.a, link.b}): link.id for link in links}
     rooms = room_refs(db)
+    floors = select(InventoryFloor.id, InventoryFloor.position)
+    levels = {floor: position for floor, position in db.execute(floors)}
     ends: dict[int, int] = defaultdict(int)
     read_at: dict[int, datetime] = {}
     for item in reported:
@@ -630,7 +634,8 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
             model=unit.main.model,
             device_id=unit.main.id,
             members=len(unit.devices) if unit.id < 0 else 0,
-            room=rooms.get(unit.room_id or 0),
+            room=(room := rooms.get(unit.room_id or 0)),
+            level=levels.get(room.floor_id) if room else None,
             core=unit.id in graph.cores,
             depth=graph.depth.get(unit.id),
             up=[by_pair[frozenset({unit.id, other})] for other in graph.above(unit.id)],

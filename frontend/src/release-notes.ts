@@ -40,6 +40,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.411.0",
+    date: "2026-12-29",
+    summary: "Die Topologie gibt es jetzt auch in 3D.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: „3D“ zeigt die Etagen übereinander, darauf die Räume mit ihren Switches und den Leitungen dazwischen.",
+          "Klick auf einen Raum geht heran, Klick auf ein Gerät zeigt seinen Weg zur Firewall und was mit ihm ausfällt.",
+          "Mit „Etage“ und „Ort“ siehst du nur einen Teil des Hauses.",
+        ],
+        images: [
+          {
+            file: "0.411.0-topologie-3d.webp",
+            alt: "Zwei Gebäudeteile mit mehreren Etagen in 3D, darauf Räume mit Switches; der Weg eines Switches zur Firewall ist hervorgehoben",
+            caption: "Topologie in 3D",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.410.0",
     date: "2026-12-29",
     summary: "Ein Netzplan zeigt, wie Switches und Firewalls zusammenhängen.",

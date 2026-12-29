@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.411.0] – 2026-12-29
+
+### Neu
+
+- **Topologie in 3D (`?darstellung=3d`):** Etagen übereinander, darauf die Technikräume mit ihren Geräten und den Leitungen dazwischen, mit Auswahl nach Etage und Ort, VLAN, Suche und derselben Karte wie im Netzplan (`racks/topologySpace.ts`, `racks/scene/NetScene.ts`, `NetStage.tsx`). `GET /api/racks/topologie` nennt dafür die Lage der Etage (`level`).
+
+### Geändert
+
+- **3D-Ansichten:** Bild, Kamera, Tastatur und Mausrad stehen einmal für Racks und Topologie (`racks/scene/BaseScene.ts`, `SceneFrame.tsx`).
+
 ## [0.410.0] – 2026-12-29
 
 ### Neu
