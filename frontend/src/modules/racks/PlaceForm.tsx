@@ -55,7 +55,12 @@ function KindChoice({ value, onChange }: { value: Kind; onChange: (value: Kind) 
         { value: "vorhanden", label: "vorhandenes Gerät" },
         { value: "neu", label: "neues Gerät" },
       ]}
-      onChange={onChange}
+      onChange={(next) => {
+        // Eingetragenes geht nicht ohne Nachfrage verloren
+        if (next !== value) {
+          withLeaveGuard(() => onChange(next));
+        }
+      }}
     />
   );
 }
@@ -102,12 +107,7 @@ export function PlaceForm({ preset, view, notice, onCreated, onMounted, onCancel
       <DeviceCreateForm
         preset={preset}
         notice={notice}
-        lead={
-          none ? null : (
-            // Eingetragenes geht nicht ohne Nachfrage verloren
-            <KindChoice value="neu" onChange={(next) => withLeaveGuard(() => setKind(next))} />
-          )
-        }
+        lead={none ? null : <KindChoice value="neu" onChange={setKind} />}
         onSaved={onCreated}
         onCancel={onCancel}
       />
@@ -161,14 +161,16 @@ function ExistingForm({
   const tooBig = (entry: Device) =>
     view !== null &&
     entry.kind !== "leiste" &&
-    freeUnits(view.rack.units, view.devices, entry, wanted.side).length === 0;
+    (["vorn", "hinten"] as const).every(
+      (side) => freeUnits(view.rack.units, view.devices, entry, side).length === 0,
+    );
 
   const submit = () =>
     state.save(
       device
         ? mountProblems(mount, free, true)
         : [{ id: "einbau-geraet", label: "Gerät", text: "Wähl ein Gerät." }],
-      () => (device ? moveDevice(device.id, mountInput(mount, free)) : Promise.resolve()),
+      () => (device ? moveDevice(device.id, mountInput(mount, free), null) : Promise.resolve()),
     );
   return (
     <EditDialog
@@ -214,7 +216,12 @@ function ExistingForm({
           racks={racks.racks}
           free={free}
           problems={state.problems}
-          onChange={setWanted}
+          onChange={(next) =>
+            // Der Vorschlag gilt nicht als eingetragen: Mit der Seite oder dem Rack ändert er sich
+            setWanted(
+              own.unit === null && next.unit === mount.unit ? { ...next, unit: null } : next,
+            )
+          }
         />
       )}
     </EditDialog>

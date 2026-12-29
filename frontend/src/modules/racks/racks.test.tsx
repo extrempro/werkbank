@@ -891,7 +891,20 @@ describe("Raum mit Racks", () => {
       expect(sent(calls, "PUT")?.path).toBe("/api/racks/geraete/30/platz");
       expect(sent(calls, "PUT")?.body).toMatchObject({
         place: { rack_id: 11, unit: 4, side: "vorn", edge: "" },
+        // Hat es inzwischen jemand eingebaut, lehnt der Server ab
+        before: null,
       });
+    });
+
+    it("schlägt nach dem Wechsel der Seite neu vor und fragt nicht grundlos nach", async () => {
+      const { dialog } = await start([{ ...loose, half_depth: true }], /HE 10 frei, hinten PF-1/);
+      const unit = () => within(dialog).getByLabelText(/Unterste Höheneinheit/);
+      fireEvent.click(within(dialog).getByRole("radio", { name: /switch-05/ }));
+      await waitFor(() => expect(unit()).toHaveValue("10"));
+      fireEvent.click(within(dialog).getByRole("button", { name: "vorhandenes Gerät" }));
+      expect(screen.queryByRole("button", { name: "Verlassen" })).toBeNull();
+      fireEvent.click(within(dialog).getByRole("button", { name: "hinten" }));
+      await waitFor(() => expect(unit()).toHaveValue("9"));
     });
 
     it("nimmt den nächsten Platz, wenn es am angetippten zu eng ist", async () => {
@@ -928,6 +941,7 @@ describe("closest", () => {
   it("nimmt den nächsten freien Platz, ganze Höheneinheiten zuerst", () => {
     expect(closest([1, 4, 4.5, 5, 9], 7)).toBe(5);
     expect(closest([2.5, 6.5], 6)).toBe(6.5);
+    expect(closest([12.5, 14], 12.5)).toBe(12.5);
     expect(closest([], 3)).toBeNull();
   });
 });

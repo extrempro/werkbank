@@ -12,7 +12,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Behoben
 
-- **Rackansicht:** Rack-Geräte ohne Rack ließen sich über einen freien Platz nicht einbauen, die Auswahl blieb leer.
+- **Rackansicht:** Rack-Geräte ohne Rack ließen sich über einen freien Platz nicht einbauen, die Auswahl blieb leer. Baut inzwischen jemand anderes das Gerät ein, lehnt der Server mit 409 ab (`before: null`).
 
 ## [0.422.0] – 2026-12-29
 
