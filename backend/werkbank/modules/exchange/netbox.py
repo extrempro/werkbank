@@ -1015,7 +1015,9 @@ class Translator:
         if stacks.cells:
             out.header += STACK_COLUMNS
         out.notes += stacks.notes
-        loose = 0
+        # Neu oder hier noch ohne Rack: Nur dort fehlt mit der Höheneinheit etwas
+        no_unit: set[str] = set()
+        unplaced = self.known.unplaced
         for line, row in source.rows:
             model = self._model_of(row)
             if model not in typed and not self._known(model):
@@ -1035,7 +1037,9 @@ class Translator:
                 place = [rack, room, unit, "hinten" if rear else "vorn"]
                 if problem:
                     out.problems.setdefault(line, problem)
-            loose += bool(row["rack"] and not unit)
+            here = row["name"].casefold()
+            if row["rack"] and not unit and (here not in self.known.kinds or here in unplaced):
+                no_unit.add(row["name"] or "Gerät ohne Namen")
             text = self._cut(out, row, 4000)
             serial = row.get("serial", "")
             stack = stacks.cells.get(line, [])
@@ -1059,12 +1063,8 @@ class Translator:
                 "Die Spalte „Position“ fehlt, neue Geräte kommen ohne Platz in die Liste. "
                 f"{ALL_DATA}"
             )
-        elif loose:
-            out.notes.append(
-                f"{loose} {'Gerät steht' if loose == 1 else 'Geräte stehen'} in NetBox im Rack, "
-                "aber ohne Höheneinheit. Neue kommen ohne Platz in die Liste. Senkrechte "
-                "Steckdosenleisten baust du danach am Gerät seitlich ein."
-            )
+        elif no_unit:
+            out.notes.append(no_unit_note(no_unit))
         return _filled(models, out)
 
     # --- Anschlüsse ---
@@ -1709,6 +1709,15 @@ def _number(text: str) -> str:
     """„12,0“ und „12.0“ → „12“; 0 heißt in NetBox „keine Angabe“"""
     clean = re.sub(r"[.,]0+$", "", text)
     return "" if clean == "0" else clean
+
+
+def no_unit_note(names: Iterable[str]) -> str:
+    """Im Rack, aber ohne Position: Wo es dort steckt, lässt sich nicht sagen"""
+    return (
+        f"In NetBox im Rack, aber ohne Höheneinheit („Position“): {some_names(names)}. Der Platz "
+        "kommt deshalb nicht mit. Trag die Position in NetBox ein und hol das Gerät noch einmal, "
+        "oder bau es hier selbst ein. Senkrechte Steckdosenleisten baust du seitlich ein."
+    )
 
 
 def _height(text: str) -> str:

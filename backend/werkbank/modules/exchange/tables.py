@@ -110,6 +110,8 @@ class Context:
     own_ports: set[str] = field(default_factory=set)
     # Aus NetBox: Anschlüsse („sw-1, 5“), denen ein VLAN fehlt, weil offen ist, welches gemeint ist
     without_vlan: set[str] = field(default_factory=set)
+    # Geräte, die in diesem Import erst in ihr Rack kommen → Zeile; ohne Rack gibt es kein Kabel
+    seated: dict[int, str] = field(default_factory=dict)
     # Neue Geräte, die darum ohne Anschlüsse angelegt sind → ihr Modell
     emptied: dict[int, int] = field(default_factory=dict)
 

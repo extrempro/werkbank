@@ -549,7 +549,9 @@ export function ImportPanel({
           )}
           {shown.rows.length === 0 && shown.files.every((file) => !file.error) && (
             <p className="panel panel-empty">
-              Es ändert sich nichts: Alles steht schon so in der Werkbank.
+              {shown.files.some((file) => file.notes.length > 0)
+                ? "Es ändert sich nichts. Fehlt dir etwas, steht der Grund in den Hinweisen zu den Dateien."
+                : "Es ändert sich nichts: Alles steht schon so in der Werkbank."}
             </p>
           )}
           {shown.rows.length > 0 && (
