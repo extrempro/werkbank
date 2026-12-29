@@ -107,8 +107,8 @@ describe("Regel für aktiv und passiv", () => {
     expect(isActive(kinds, "sonstiges", off)).toBe(true);
     expect(isActive(kinds, "sonstiges", { ...off, passive: true })).toBe(false);
     expect(ruleOf(kinds, "unbekannt")).toBe("aktiv");
-    expect(hasNetwork([{ kind: "strom" }])).toBe(false);
-    expect(hasNetwork([{ kind: "strom" }, { kind: "Konsole" }])).toBe(true);
+    expect(hasNetwork([{ kind: "strom" }, { kind: "C13" }])).toBe(false);
+    expect(hasNetwork([{ kind: "strom" }, { kind: "lwl" }])).toBe(true);
     expect([activityText(blank), activityText(device(1, "a"))]).toEqual(["passiv", "aktiv"]);
   });
 });

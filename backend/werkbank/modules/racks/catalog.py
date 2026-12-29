@@ -247,7 +247,7 @@ def model_audit(row: RackModel) -> dict[str, object]:
     return {
         "name": row.name,
         "art": row.kind,
-        **({"passiv": True} if row.passive else {}),
+        **({"passiv": row.passive} if row.kind == CHOICE else {}),
         "hoehe": row.units,
         "anschluesse": ports,
     }

@@ -4730,7 +4730,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Steckdosenleiste",
-                    "passiv, bis sie einen Netzwerkanschluss hat, z. B. für die Fernsteuerung",
+                    "passiv, bis sie einen Netzwerkanschluss (Kupfer oder LWL) hat, z. B. für die Fernsteuerung",
                   ],
                   ["Sonstiges", "hier wählst du selbst. Das Modell schlägt es für neue Geräte vor"],
                 ],

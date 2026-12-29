@@ -22,8 +22,8 @@ export function isActive(
   }
 }
 
-/** Jede Anschlussart außer Strom ist ein Netzwerkanschluss */
+/** Kupfer und LWL; eigene Anschlussarten (z. B. „C13“) können auch Steckdosen sein */
 export const hasNetwork = (groups: readonly { kind: string }[]) =>
-  groups.some((group) => group.kind !== "strom");
+  groups.some((group) => group.kind === "kupfer" || group.kind === "lwl");
 
 export const activityText = ({ active }: Pick<Device, "active">) => (active ? "aktiv" : "passiv");

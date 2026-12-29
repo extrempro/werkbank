@@ -3,9 +3,9 @@
 from typing import Any
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import delete, text
 
-from tests.test_exchange import Exchange, ex
+from tests.test_exchange import ALL, Exchange, ex
 from tests.test_racks import ADMIN, EDITOR, PREFIX, World, world
 from tests.xlsx_util import sheet_rows
 from werkbank.core.models import AuditLog
@@ -50,10 +50,20 @@ def test_rule() -> None:
         ("Rack Shelf", "Fachboden"),
         ("Shelf", "Fachboden"),
         ("Disk Shelf Storage", "NAS oder Speicher"),
+        ("NetApp Rack Shelf", "NAS oder Speicher"),
+        # Hier ist die Blende oder Kabelführung nur Beiwerk
+        ("Server mit Blende", "Server"),
+        ("PowerEdge (blank bezel)", "Server"),
+        ("Patch Panel 24-Port with Cable Management", "Patchfeld"),
     ],
 )
 def test_netbox_guess(name: str, kind: str) -> None:
     assert _guess_kind(name) == kind
+
+
+def test_netbox_guess_with_interfaces() -> None:
+    """Ein Gerät mit Schnittstellen ist keine Blende, auch wenn es so heißt"""
+    assert _guess_kind("Blende") == "Blende" and _guess_kind("Blende", bare=False) == "Sonstiges"
 
 
 # --- mit Datenbank --------------------------------------------------------------------------
@@ -200,6 +210,9 @@ def test_power_strip_by_port(world: World) -> None:
     ports = f"/geraete/{strip}/anschluesse"
     link = f"/geraete/{strip}/adressen/intern/{address}"
     world.send("put", link, {}, 422)
+    # Eigene Anschlussarten sind kein Netzwerkanschluss
+    world.send("put", ports, {"groups": [POWER, {**LAN, "kind": "C13", "prefix": "Dose"}]})
+    assert not listed(world)["PDU"]
     world.send("put", ports, {"groups": [POWER, LAN]})
     assert listed(world)["PDU"]
     world.send("put", f"/geraete/{strip}/infos", {"firmware": "1"})
@@ -265,6 +278,7 @@ def test_bulk_kind(world: World) -> None:
     query = world.db.query(AuditLog).filter(AuditLog.action == "rack_geraet.mehrfach_art")
     entry = query.order_by(AuditLog.id.desc()).first()
     assert entry is not None and (entry.details or {})["art"] == "Fachboden"
+    assert all("(vorher Sonstiges)" in line for line in (entry.details or {})["liste"])
     # „Sonstiges“ mit Wahl, und ohne Angabe der Art geht nichts
     bulk(world, [first], "apply", kind="sonstiges", passive=True)
     assert not listed(world)["Boden 1"]
@@ -278,15 +292,35 @@ def test_bulk_kind(world: World) -> None:
 def test_bulk_switch_loses_vlans(world: World) -> None:
     world.login(ADMIN)
     switch = world.device("SW-1", "switch")
-    assert bulk(world, [switch], "preview", kind="router")["warning"] == ""
+    # Ob VLANs eingetragen sind, verrät der Hinweis nicht: Er steht bei jedem Switch
+    before = bulk(world, [switch], "preview", kind="router")["warning"]
     world.db.execute(text("UPDATE rack_ports SET vlan_all = true"))
     world.db.commit()
-    assert "VLANs" in bulk(world, [switch], "preview", kind="router")["warning"]
+    assert "VLANs" in before
+    assert bulk(world, [switch], "preview", kind="router")["warning"] == before
     bulk(world, [switch], "apply", kind="router")
     assert not world.db.scalar(text("SELECT count(*) FROM rack_ports WHERE vlan_all"))
     assert "VLANs an" in str(
         [row.changes for row in world.db.execute(text("SELECT changes FROM rack_history")).all()]
     )
+    server = world.device("SRV-1", "server")
+    assert bulk(world, [server], "preview", kind="router")["warning"] == ""
+
+
+@pytest.mark.db
+def test_bulk_warnings(world: World) -> None:
+    """PoE fällt am Patchfeld weg; mit Netzwerkanschluss bleibt eine Leiste aktiv"""
+    world.login(ADMIN)
+    lan = device(world, "Mit LAN", model(world, "LAN", "server", [POWER, LAN]))
+    plain = device(world, "Ohne LAN", model(world, "Strom", "server", [POWER]))
+    for row in (lan, plain):
+        world.send("put", f"/geraete/{row}/infos", {"firmware": "3"})
+    assert bulk(world, [lan], "preview", kind="leiste")["warning"] == ""
+    assert "Firmware" in bulk(world, [lan, plain], "preview", kind="leiste")["warning"]
+    assert "PoE" not in bulk(world, [lan], "preview", kind="patchfeld")["warning"]
+    world.db.execute(text("UPDATE rack_ports SET poe = 'liefert'"))
+    world.db.commit()
+    assert "PoE" in bulk(world, [lan], "preview", kind="patchfeld")["warning"]
 
 
 @pytest.mark.db
@@ -332,3 +366,52 @@ def test_csv(ex: Exchange) -> None:
     assert ";Blende;;1;" in next(line for line in ex.lines("geraete") if ";Tablett;" in line)
     ex.apply("Gerät;Passiv\nKiste;ja\n")
     assert ";Sonstiges;ja;" in next(line for line in ex.lines("geraete") if ";Kiste;" in line)
+
+
+@pytest.mark.db
+def test_export_brings_back_deleted(ex: Exchange) -> None:
+    """Gelöscht und wieder eingelesen: Firmware bleibt, auch verborgene an passiven Geräten und an
+    einer Leiste, deren Netzwerkanschluss erst nach dem Gerät kommt"""
+    ex.login([*EDITOR, "Racks.Admin"])
+    ex.apply(
+        f"Modell;Art;Höhe (HE)\n{PREFIX} PDU;Steckdosenleiste;1\n{PREFIX} Server;Server;1\n",
+        f"Gerät;Modell;Firmware;Wartung bis\nLeiste;{PREFIX} PDU;7.1;01.01.2031\n"
+        f"Boden;{PREFIX} Server;3;01.01.2031\n",
+        "Gerät;Anschluss;Art\nLeiste;LAN 1;Kupfer\n",
+    )
+    ex.apply("Gerät;Art\nBoden;Fachboden\n")
+    # Ohne Kennung heißt: neu anlegen
+    files = [
+        "\n".join(
+            [lines[0], *(";" + line.split(";", 1)[1] for line in lines[1:])],
+        )
+        for lines in (ex.lines("geraete"), ex.lines("anschluesse"))
+    ]
+    before = [line.split(";")[1:] for line in ex.lines("geraete")[1:]]
+    ex.db.execute(delete(RackDevice).where(RackDevice.name.in_(("Leiste", "Boden"))))
+    ex.db.commit()
+    result = ex.apply(*files)
+    assert {row["status"] for row in result["rows"]} == {"neu"}, result["rows"]
+    assert [line.split(";")[1:] for line in ex.lines("geraete")[1:]] == before
+
+
+@pytest.mark.db
+def test_netbox_address_of_passive_device(ex: Exchange) -> None:
+    """Die Adresse geht nicht verloren: Sie kommt ohne Gerät, mit Hinweis"""
+    ex.login(ALL)
+    files = (
+        "Netz;Name\n10.0.1.0/24;Server\n",
+        "ID,Device Type,Manufacturer,U Height,Full Depth\n1,PDU 8,Muster,1.0,True\n",
+        "ID,Name,Status,Site,Location,Rack,Role,Manufacturer,Type,Position,Rack face,U Height,"
+        "Serial number\n1,pdu-1,Active,Standort A,Server,,PDU,Muster,PDU 8,,,1.0,\n",
+        "ID,Name,Device,Label,Enabled,Type,PoE mode,PoE type,Description\n"
+        "1,mgmt,pdu-1,,True,Virtual,,,\n",
+        "ID,IP Address,Status,Role,DNS Name,Description,Parent,Interface\n"
+        "1,10.0.1.10/24,Active,,,,pdu-1,mgmt\n",
+    )
+    preview = ex.preview(*files)
+    assert not [row for row in preview["rows"] if row["status"] == "fehler"], preview["rows"]
+    assert "kommen ohne Gerät: pdu-1" in str([file["notes"] for file in preview["files"]])
+    # Mit echtem Netzwerkanschluss gehört sie zum Gerät
+    wired = [text.replace("Virtual", "1000BASE-T (1GE)") for text in files]
+    assert "kommen ohne Gerät" not in str(ex.preview(*wired)["files"])

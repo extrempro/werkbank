@@ -6,7 +6,7 @@ from typing import Any, Literal, Self
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -24,8 +24,8 @@ from werkbank.modules.network.responsible import (
     responsible_text,
 )
 from werkbank.modules.racks.access_point_links import release_devices
-from werkbank.modules.racks.activity import is_active, kind_label, passive_ids
-from werkbank.modules.racks.cables import cable_counts, cut_devices, run_names
+from werkbank.modules.racks.activity import has_network, is_active, kind_label, passive_ids
+from werkbank.modules.racks.cables import PATCH, cable_counts, cut_devices, run_names
 from werkbank.modules.racks.catalog import Kind
 from werkbank.modules.racks.common import (
     FOREIGN,
@@ -45,7 +45,8 @@ from werkbank.modules.racks.devices import device_values
 from werkbank.modules.racks.kind_change import change_kind, chosen_passive, kind_problem
 from werkbank.modules.racks.models import Rack, RackDevice
 from werkbank.modules.racks.places import place_text, take_out
-from werkbank.modules.racks.port_vlans import WITH_VLANS, has_port_vlans
+from werkbank.modules.racks.port_vlans import WITH_VLANS
+from werkbank.modules.racks.ports import gives_supply
 from werkbank.modules.racks.racks import rack_values
 from werkbank.modules.racks.roles import check_role, role_name
 from werkbank.modules.racks.stack_view import drop_empty_stacks, stack_text
@@ -206,16 +207,23 @@ def _plan_kind(plan: Plan, db: Session, row: RackDevice, kind: Kind, passive: bo
         plan.add_change(row.id, row.name, before, after)
 
 
-def _kind_warning(db: Session, ids: list[int], kind: Kind, passive: bool) -> str:
+def _kind_warning(db: Session, rows: list[RackDevice], kind: Kind, passive: bool) -> str:
     """Was mit der neuen Art wegfällt oder nicht mehr zu sehen ist"""
     out = []
-    if kind != WITH_VLANS and has_port_vlans(db, ids):
-        out.append("VLANs gibt es nur an Switches. Die an den Anschlüssen fallen weg.")
-    noted = select(RackDevice.id).where(
-        RackDevice.id.in_(set(ids) - passive_ids(db, ids)),
-        or_(RackDevice.firmware != "", RackDevice.maintenance_until.is_not(None)),
-    )
-    if not is_active(kind, passive=passive, network=False) and db.scalars(noted).first():
+    # Ob dort VLANs stehen, sieht nur, wer „Netz“ lesen darf; der Hinweis gilt daher allgemein
+    if kind != WITH_VLANS and any(row.kind == WITH_VLANS for row in rows):
+        out.append(
+            "VLANs gibt es nur an Switches. Was dazu an den Anschlüssen eingetragen oder "
+            "verknüpft ist, fällt weg."
+        )
+    ids = [row.id for row in rows]
+    if kind == PATCH and gives_supply(db, ids):
+        out.append("Patchfelder liefern kein PoE. Diese Angabe an den Anschlüssen fällt weg.")
+    noted = {row.id for row in rows if row.firmware or row.maintenance_until}
+    if any(
+        not is_active(kind, passive=passive, network=has_network(db, device_id))
+        for device_id in noted - passive_ids(db, ids)
+    ):
         out.append(
             "Passive Geräte zeigen weder Firmware noch Wartung. Was eingetragen ist, bleibt "
             "gespeichert."
@@ -259,7 +267,7 @@ def _run[T: (Rack, RackDevice)](
     for row in rows:
         if row.id not in chosen:
             continue
-        lines.append(f"{row.id}: {row.name}")
+        lines.append(_audit_line(row, body))
         before = values(db, row)
         if body.action == "bereich":
             row.area_id = body.value
@@ -297,6 +305,14 @@ def _run[T: (Rack, RackDevice)](
     return result
 
 
+def _audit_line(row: Rack | RackDevice, body: RackBulk | DeviceBulk) -> str:
+    """Bei „Art“ mit der bisherigen: Der Verlauf verschwindet, wenn das Gerät gelöscht wird"""
+    text = f"{row.id}: {row.name}"
+    if isinstance(row, RackDevice) and body.action == "art":
+        return f"{text} (vorher {kind_label(row.kind, row.passive)})"
+    return text
+
+
 def _kind_audit(body: RackBulk | DeviceBulk) -> dict[str, str]:
     if isinstance(body, RackBulk) or body.kind is None:
         return {}
@@ -331,7 +347,7 @@ def _apply_racks(
 
 @router.post("/geraete/bulk/preview")
 def device_bulk_preview(body: DeviceBulk, user: Reader, db: DbDep) -> BulkPreview:
-    plan, _ = _device_plan(db, maintainer(db, user), body)
+    plan, rows = _device_plan(db, maintainer(db, user), body)
     preview = plan.preview(len(set(body.ids)))
     if body.action == "loeschen" and plan.change:
         preview.warning = (
@@ -341,7 +357,9 @@ def device_bulk_preview(body: DeviceBulk, user: Reader, db: DbDep) -> BulkPrevie
     elif body.action == "ausbauen" and cable_counts(db, plan.change):
         preview.warning = "Kabel an diesen Geräten werden dabei getrennt."
     elif body.kind is not None:
-        preview.warning = _kind_warning(db, plan.change, body.kind, body.passive)
+        preview.warning = _kind_warning(
+            db, [row for row in rows if row.id in set(plan.change)], body.kind, body.passive
+        )
     return preview
 
 

@@ -20,6 +20,8 @@ BY_PORT = "leiste"
 # Hier wählt es die Person
 CHOICE = "sonstiges"
 POWER = "strom"
+# Eigene Anschlussarten (z. B. „C13“, „USB“) zählen nicht: Sie können auch Steckdosen sein
+NETWORK = ("kupfer", "lwl")
 ACTIVITY_TEXT = {True: "aktiv", False: "passiv"}
 NO_ADDRESS_TEXT = (
     "Passive Geräte wie Patchfelder haben keine IP-Adressen. Eine Steckdosenleiste ist aktiv, "
@@ -49,7 +51,7 @@ def is_active(kind: str, *, passive: bool, network: bool) -> bool:
 def _network_port() -> ColumnElement[bool]:
     return (
         select(RackPortGroup.id)
-        .where(RackPortGroup.device_id == RackDevice.id, RackPortGroup.kind != POWER)
+        .where(RackPortGroup.device_id == RackDevice.id, RackPortGroup.kind.in_(NETWORK))
         .correlate(RackDevice)
         .exists()
     )

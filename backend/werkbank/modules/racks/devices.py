@@ -58,7 +58,7 @@ from werkbank.modules.racks import poe as power
 from werkbank.modules.racks.access_point_links import release_devices, release_ports
 from werkbank.modules.racks.activity import (
     ACTIVITY_TEXT,
-    POWER,
+    NETWORK,
     device_active,
     kind_label,
     passive_ids,
@@ -1021,10 +1021,11 @@ def _field_value(item: RackField, value: str) -> str:
     return text
 
 
-def _set_care(db: Session, row: RackDevice, body: InfoIn) -> None:
+def _set_care(db: Session, row: RackDevice, body: InfoIn, from_file: bool) -> None:
     """Firmware und Wartung. An passiven Geräten bleibt gespeichert, was von früher da steht; neu
-    eintragen lässt sich dort nichts."""
-    if not device_active(db, row.id):
+    eintragen lässt sich dort nichts. Eine Datei darf es: Der Export enthält das Gespeicherte, und
+    der Netzwerkanschluss einer Steckdosenleiste folgt erst in einer späteren Liste."""
+    if not from_file and not device_active(db, row.id):
         if body.firmware not in ("", row.firmware) or body.maintenance_until not in (
             None,
             row.maintenance_until,
@@ -1041,9 +1042,21 @@ def _set_care(db: Session, row: RackDevice, body: InfoIn) -> None:
 def update_info(
     request: Request, device_id: DbId, body: InfoIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
+    return save_info(request, device_id, body, user, db)
+
+
+def save_info(
+    request: Request,
+    device_id: int,
+    body: InfoIn,
+    user: CurrentUser,
+    db: Session,
+    *,
+    from_file: bool = False,
+) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
     before = device_values(db, row)
-    _set_care(db, row, body)
+    _set_care(db, row, body, from_file)
     known = {item.id: item for item in fields_for(db, row.kind)}
     if unknown := set(body.fields) - set(known):
         raise conflict(f"Ein eigenes Feld gibt es nicht mehr (Nr. {min(unknown)}). Neu laden.")
@@ -1060,7 +1073,7 @@ class PortsIn(BaseModel):
 
 
 def _check_groups(db: Session, row: RackDevice, groups: list[PortGroupIn]) -> None:
-    if problem := loses_ports(db, row, any(group.kind != POWER for group in groups)):
+    if problem := loses_ports(db, row, any(group.kind in NETWORK for group in groups)):
         raise conflict(problem.text)
 
 

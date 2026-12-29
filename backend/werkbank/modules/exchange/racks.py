@@ -745,7 +745,7 @@ class Devices(RackTable):
             maintenance_until=day_value(values.get("Wartung bis", "")),
             note=values.get("Notiz", ""),
         )
-        devices.update_info(ctx.request, device_id, body, ctx.user, ctx.db)
+        devices.save_info(ctx.request, device_id, body, ctx.user, ctx.db, from_file=True)
 
 
 DEVICES = Devices()
