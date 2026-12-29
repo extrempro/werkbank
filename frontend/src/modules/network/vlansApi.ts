@@ -43,6 +43,8 @@ export interface Vlan extends VlanColored {
   foreign_nets: boolean;
   /** Zahl der Anschlüsse, an denen es einzeln eingetragen ist */
   ports: number;
+  /** An so vielen Switches */
+  switches: number;
   /** Darunter sind Anschlüsse an Geräten, die ich nicht pflege */
   foreign_ports: boolean;
   created_at: string;

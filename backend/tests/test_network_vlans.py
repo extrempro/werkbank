@@ -170,7 +170,9 @@ def test_one_number_per_site(db: Session, client: TestClient, sites: tuple[int, 
     assert (out["number"], out["name"], out["note"]) == (11, "Neu", "Hinweis")
     assert out["updated_by"] and out["updated_by_oid"]
     db.expire_all()
-    log = db.scalars(select(AuditLog).where(AuditLog.action == "netz_vlan.geaendert")).all()[-1]
+    log = db.scalars(
+        select(AuditLog).where(AuditLog.action == "netz_vlan.geaendert").order_by(AuditLog.id)
+    ).all()[-1]
     # Notizen sind Freitext und stehen im Audit-Log nur mit ihrer Länge
     assert log.details is not None and "Hinweis" not in str(log.details)
     assert log.details["nachher"]["Nummer"] == "11"
@@ -188,7 +190,7 @@ def test_nets_and_their_vlan(db: Session, client: TestClient, sites: tuple[int, 
     net(client, "10.0.1.0/24", vlan_id=everywhere, site_id=b)
     net(client, "10.0.2.0/24", vlan_id=at_a)
     shown = {row["cidr"]: row["vlan_ref"] for row in send(client, "get", "/netze")["subnets"]}
-    assert shown["10.0.0.0/24"] == {"id": at_a, "number": 20, "name": "Clients"}
+    assert shown["10.0.0.0/24"] == {"id": at_a, "number": 20, "name": "Clients", "color": "blau"}
     # Eine vor dem Update geöffnete Seite liest weiter die Nummer
     assert {row["vlan"] for row in send(client, "get", "/netze")["subnets"]} == {10, 20}
     assert [entry["cidr"] for entry in send(client, "get", f"/vlans/{at_a}")["nets"]] == [

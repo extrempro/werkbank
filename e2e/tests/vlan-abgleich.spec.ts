@@ -102,6 +102,31 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
     },
   });
   expect(changed.ok()).toBe(true);
+
+  // Über der Liste der VLANs stehen sie mit Eingetragen und Am Switch
+  await page.goto("/bestand/netz/vlans");
+  const todo = page.getByRole("region", { name: /zu klären$/ });
+  await expect(todo).toBeVisible();
+  const everything = todo.getByRole("button", { name: /^Alle \d+ zeigen$/ });
+  if (await everything.isVisible()) {
+    await everything.click();
+  }
+  await expect(
+    todo.getByRole("button", { name: `Klären, ${name}, Anschluss 2` }),
+  ).toBeVisible();
+  await page.getByLabel("Suchen").fill(`vlan ${PHONES}`);
+  await expect(page.getByRole("region", { name: "VLANs" })).toContainText(
+    "zu klären",
+  );
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await todo
+    .getByRole("button", { name: `Klären, ${name}, Anschluss 2` })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: `Abweichung: ${name}, Anschluss 2` }),
+  ).toBeVisible();
+
   await page.goto(`/bestand/netz/vlans/abgleich?suche=${name}`);
   const table = page.getByRole("table", { name: "Abweichungen" });
   await expect(

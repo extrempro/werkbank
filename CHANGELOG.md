@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.406.0] – 2026-12-29
+
+### Geändert
+
+- **VLANs:** oben „Punkte zu klären“ mit offenen Abweichungen (eingetragen, am Switch) und VLANs, die auf Switches laufen, aber nicht eingetragen sind; betroffene Zeilen sind markiert, Filter „Zu klären“. Netze als Links, Anschlüsse mit Zahl der Switches (`switches`). „Aus der Firewall übernehmen“ steht im Menü neben „VLAN anlegen“, der Abgleich als Link unter der Überschrift.
+- **IP-Adressen:** VLANs stehen in ihrer Farbe in der Liste.
+- `GET /api/racks/vlan-abgleich` nennt je Abweichung die betroffenen VLANs (`changed`) und je Switch die nicht eingetragenen (`unknown`).
+
 ## [0.405.0] – 2026-12-29
 
 ### Geändert

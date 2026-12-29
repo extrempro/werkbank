@@ -339,6 +339,7 @@ describe("VLANs lesen aus", () => {
     offer: 0,
     offer_blocked: 0,
     missing: [],
+    unknown: [],
     open: 0,
     can_edit: true,
     can_link: true,

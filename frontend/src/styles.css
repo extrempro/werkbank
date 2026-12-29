@@ -34174,6 +34174,23 @@ tr[data-klaeren] > :first-child {
   }
 }
 
+/* Netze eines VLANs in der Liste (modules/network/VlansPage.tsx) */
+.vlan-nets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vlan-nets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--abstand-2);
+}
+
 /* Die Seite hat schon einen Abstand zwischen ihren Teilen */
 .page > .todo-panel + .panel {
   margin-top: 0;

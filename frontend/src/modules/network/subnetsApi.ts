@@ -4,7 +4,7 @@ import type { ComboItem, ComboResult } from "../../components/ComboField";
 import { NETZ_SUBNETS_PATH } from "../../navigation";
 import { ipPath, type IpDns } from "./ipsApi";
 import type { ParentNet } from "./parentsApi";
-import type { VlanChoice, VlanRef } from "./vlansApi";
+import type { VlanChoice, VlanColored } from "./vlansApi";
 
 const BASE = "/api/netz";
 
@@ -38,7 +38,7 @@ export interface Subnet {
   cidr: string;
   version: number;
   name: string;
-  vlan_ref: VlanRef | null;
+  vlan_ref: VlanColored | null;
   dhcp_from: string;
   dhcp_to: string;
   note: string;

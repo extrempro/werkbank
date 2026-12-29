@@ -185,7 +185,7 @@ def test_page_of_the_vlan_and_deleting(net: World) -> None:
     all_of_it = {"port_ids": [trunk_ports[4]], "everything": True}
     net.send("put", f"/geraete/{trunk}/vlans", all_of_it)
     out = net.send("get", f"{VLANS}/{first}")
-    assert out["ports"] == 4 and out["foreign_ports"] is False
+    assert out["ports"] == 4 and out["switches"] == 1 and out["foreign_ports"] is False
     assert out["devices"] == [{"id": device, "name": "SW-1", "untagged": "1-3", "tagged": "SFP 1"}]
     assert out["through"] == [{"id": trunk, "name": "SW-2", "untagged": "", "tagged": "SFP 1"}]
     # An einem anderen Standort läuft es dort nicht durch

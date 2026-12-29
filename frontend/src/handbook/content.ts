@@ -4032,6 +4032,10 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Ein VLAN trennt mehrere Netze auf denselben Kabeln und Switches. Unter Netz › VLANs steht jedes mit Nummer, Name, Standort und den Netzen und Anschlüssen, die dazugehören. Alles ist freiwillig.",
               },
+              {
+                kind: "text",
+                text: "Darüber steht unter „Punkte zu klären“, wo ein Switch anders eingestellt ist als eingetragen und welche VLANs an Switches gelten, für deren Standort hier aber fehlen. Steht auf einer Seite „alle VLANs“, ist keine einzelne Zeile markiert. „Klären“ öffnet den Anschluss im Abgleich, „Anlegen“ trägt das VLAN ein. Dafür brauchst du auch das Recht „Racks & Kabel“.",
+              },
               { kind: "heading", text: "Vorher nötig" },
               {
                 kind: "list",
@@ -4045,7 +4049,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "„VLAN anlegen“: Nummer und Name genügen. Wähl einen Standort, wenn es nur dort gilt; ohne Standort gilt es überall. Die Farbe sucht die Werkbank aus, wenn du keine wählst.",
-                  "„Aus der Firewall“ bietet die VLANs aus dem letzten FortiGate-Abruf an, auch solche ohne eigenes Netz. Wähl zuerst den Standort, hak an und prüf die Namen. Den Knopf siehst du, wenn du auch „FortiGate: Lesen“ hast.",
+                  "„Aus der Firewall übernehmen“ im Menü daneben bietet die VLANs aus dem letzten FortiGate-Abruf an, auch solche ohne eigenes Netz. Wähl zuerst den Standort, hak an und prüf die Namen. Den Eintrag siehst du, wenn du auch „FortiGate: Lesen“ hast.",
                   "Das Netz dazu trägst du am Netz ein: „Netz bearbeiten“, „VLAN“. Für mehrere: unter IP-Adressen ankreuzen, „Bearbeiten“, „VLAN“.",
                 ],
               },

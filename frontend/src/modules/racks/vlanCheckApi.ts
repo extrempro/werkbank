@@ -32,6 +32,8 @@ export interface Deviation {
   problem: string;
   /** VLANs, die erst angelegt werden müssen */
   missing: number[];
+  /** Kennungen der eingetragenen VLANs, um die es geht */
+  changed: number[];
   kept: { reason: string; by: string; by_oid: string | null; at: string } | null;
   can_edit: boolean;
 }
@@ -70,6 +72,8 @@ export interface SwitchVlans {
   offer: number;
   offer_blocked: number;
   missing: number[];
+  /** Gelten hier an Anschlüssen, sind am Standort aber nicht eingetragen */
+  unknown: number[];
   open: number;
   can_edit: boolean;
   can_link: boolean;

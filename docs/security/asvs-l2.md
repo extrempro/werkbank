@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 29.12.2026 | 0.406.0 | Übersicht der VLANs mit offenen Abweichungen | `frontend/package.json`, `frontend/package-lock.json`, `e2e/package.json`, `e2e/package-lock.json`, `backend/pyproject.toml`, `backend/uv.lock` (jeweils nur die Versionsnummer) | unabhängiger Prüfer; `tests/test_vlan_check.py`, `tests/test_rack_port_vlans.py`, `tests/test_network_vlans.py` |
 | 29.12.2026 | 0.405.0 | Stellen: neue Liste und Seite, Filter, Export | nur Versionsdateien | unabhängiger Prüfer; `tests/test_inventory_position_usage.py`, `tests/test_inventory_staff.py` |
 | 29.12.2026 | 0.404.0 | Arbeitsplätze: neue Liste und Seite, Geräte zuordnen, Tickets am Arbeitsplatz | nur Versionsdateien | unabhängiger Prüfer; `tests/test_inventory_workplace_usage.py`, `tests/test_tickets_inventory.py` |
 | 29.12.2026 | 0.403.0 | Hardware: neue Liste und Geräteseite, direkt zuordnen | nur Versionsdateien | unabhängiger Prüfer; `tests/test_inventory_hardware_usage.py`, `tests/test_inventory.py` |

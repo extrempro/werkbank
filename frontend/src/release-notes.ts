@@ -40,6 +40,36 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.406.0",
+    date: "2026-12-29",
+    summary: "Die Übersicht der VLANs zeigt zuerst, was zu klären ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "VLANs: Oben steht, wo ein Switch anders eingestellt ist als eingetragen, mit „Klären“ direkt dorthin. Die betroffenen VLANs sind markiert.",
+          "VLANs, die auf Switches laufen, hier aber fehlen, stehen auch dort und lassen sich gleich anlegen. Beides siehst du mit dem Recht „Racks & Kabel“.",
+          "Die Netze eines VLANs sind jetzt Links, bei den Anschlüssen steht, an wie vielen Switches sie sind. „Aus der Firewall übernehmen“ findest du im Menü neben „VLAN anlegen“.",
+          "IP-Adressen: VLANs stehen in ihrer Farbe in der Liste.",
+        ],
+        images: [
+          {
+            file: "0.406.0-vlans-vorher.webp",
+            alt: "Liste der VLANs mit Standort, Netzen und Zahl der Anschlüsse",
+            label: "Vorher",
+            caption: "VLANs",
+          },
+          {
+            file: "0.406.0-vlans-nachher.webp",
+            alt: "Liste der VLANs mit „Punkte zu klären“ darüber: zwei Anschlüsse mit eingetragenem und gelesenem Stand und ein fehlendes VLAN, betroffene Zeilen markiert",
+            label: "Nachher",
+            caption: "VLANs",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.405.0",
     date: "2026-12-29",
     summary: "Stellen zeigen auf einen Blick, wer wo sitzt und womit.",
