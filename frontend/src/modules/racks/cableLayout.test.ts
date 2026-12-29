@@ -77,8 +77,12 @@ const [cable, across, line] = wires as [
 ];
 
 describe("Kabel im Raum", () => {
-  it("benennt Kabel und Strecken", () => {
-    expect(wires.map((wire) => wire.name)).toEqual(["Kabel K1", "Kabel", "Strecke S1, Nr. 4"]);
+  it("benennt Kabel und feste Leitungen", () => {
+    expect(wires.map((wire) => wire.name)).toEqual([
+      "Kabel K1",
+      "Kabel",
+      "Feste Leitung S1, Nr. 4",
+    ]);
     expect(line.room).toEqual({ id: 6, name: "1.02" });
     expect(cable.kind).toBe("kupfer");
   });

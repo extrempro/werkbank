@@ -330,10 +330,12 @@ test("IT-Bestand: „Verwaltung“ sammelt, was Netz und Racks gemeinsam betriff
 
   if (!isPhone(page)) {
     // Diese Seite kannte der Server früher nicht und lehnte das Anheften ab
+    // Der alte Link auf die Strecken führt zum Reiter „Feste Leitungen“
     await page.goto("/bestand/racks/strecken");
+    await expect(page).toHaveURL(/\/bestand\/racks\/kabel\?reiter=fest$/);
     const star = page
       .getByRole("main")
-      .getByRole("button", { name: "Strecken anheften" });
+      .getByRole("button", { name: "Kabel anheften" });
     // Der Stern wechselt sofort; neu laden erst, wenn der Server gespeichert hat
     const saved = page.waitForResponse(
       (response) =>

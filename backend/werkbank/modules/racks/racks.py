@@ -233,7 +233,7 @@ class RoomViewOut(BaseModel):
     can_create: bool
     # „Racks ordnen“: nur, wer alle Racks hier pflegt
     can_order: bool
-    # Strecken, die hier enden
+    # Feste Leitungen, die hier enden
     runs: list[RunOut]
 
 

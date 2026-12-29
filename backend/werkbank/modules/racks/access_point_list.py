@@ -1,7 +1,8 @@
 """Alle Access Points über alle Standorte als Liste und als Excel.
 
 Rechte wie in access_point_view.py, von dort kommen die Angaben. Dazu der Anschluss am Switch: Vom
-Patchfeld geht es über Kabel und Strecken weiter bis zum ersten Gerät, das kein Patchfeld ist.
+Patchfeld geht es über Kabel und feste Leitungen weiter bis zum ersten Gerät, das kein
+Patchfeld ist.
 """
 
 from collections.abc import Collection
@@ -109,7 +110,7 @@ def uplinks(db: Session, port_ids: Collection[int]) -> dict[int, PortRef]:
 
 
 def _through_runs(db: Session, at: dict[int, PortRef]) -> dict[int, PortRef]:
-    """Durch das Patchfeld und die Strecke dahinter zum anderen Patchfeld."""
+    """Durch das Patchfeld und die feste Leitung dahinter zum anderen Patchfeld."""
     run_ids = {ref.run_id for ref in at.values() if ref.run_id is not None}
     if not run_ids:
         return {}

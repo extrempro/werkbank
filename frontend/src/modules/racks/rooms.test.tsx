@@ -112,7 +112,7 @@ describe("Raum wechseln", () => {
 
   it("zeigt verbundene Räume zuerst und behält die Darstellung", async () => {
     const linked = await open();
-    expect(within(linked).getByRole("link", { name: /1\.09.*2 Strecken/ })).toHaveAttribute(
+    expect(within(linked).getByRole("link", { name: /1\.09.*2 feste Leitungen/ })).toHaveAttribute(
       "href",
       "/bestand/racks/raum/2?ansicht=kabel",
     );
@@ -198,7 +198,7 @@ describe("Seite „Racks“", () => {
       "Etagenverteiler 3.01",
       "Etagenverteiler 4.01",
     ]);
-    expect(await within(site).findByText("1 Rack · 2 Strecken")).toBeInTheDocument();
+    expect(await within(site).findByText("1 Rack · 2 feste Leitungen")).toBeInTheDocument();
     expect(within(site).getByText("noch kein Rack")).toBeInTheDocument();
     fireEvent.click(within(site).getByRole("button", { name: /Standort A/ }));
     expect(within(site).queryByRole("link")).toBeNull();

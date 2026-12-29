@@ -1,8 +1,11 @@
-"""Strecken: fest verlegte Leitungen zwischen zwei Patchfeldern, einmal eingetragen.
+"""Feste Leitungen: fest verlegt zwischen zwei Patchfeldern, einmal eingetragen.
 
-Eine Strecke belegt an beiden Patchfeldern gleich viele Anschlüsse nacheinander; der erste gehört
-zum ersten, der zweite zum zweiten. Danach steckt man nur noch vorn. Pflegen darf eine Strecke,
+Eine feste Leitung belegt an beiden Patchfeldern gleich viele Anschlüsse nacheinander; der erste
+gehört zum ersten, der zweite zum zweiten. Danach steckt man nur noch vorn. Pflegen darf sie,
 wer mindestens eins der beiden Patchfelder pflegt.
+
+Bis 0.413 hießen sie „Strecken“; Adressen der Schnittstelle, Schlüssel im Audit-Log und die
+Kennung der Liste beim Import heißen weiter so.
 """
 
 from collections.abc import Collection
@@ -56,7 +59,7 @@ from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.ports import kind_text
 
 router = APIRouter(prefix="/api/racks/strecken")
-NAME_TAKEN = "Eine Strecke mit diesem Namen gibt es schon."
+NAME_TAKEN = "Eine feste Leitung mit diesem Namen gibt es schon."
 # Wie in bulk_api.py: im Hintergrund länger auf die Reihe warten
 BULK_WAIT_SECONDS = 30
 END_COLUMNS = ("Standort", "Raum", "Patchfeld", "Platz")
@@ -190,14 +193,14 @@ class PanelOut(BaseModel):
     place: str
     room: str
     site: str
-    # Anschlüsse, hinter denen noch keine Strecke liegt
+    # Anschlüsse, hinter denen noch keine feste Leitung liegt
     free: int
     can_edit: bool
 
 
 @router.get("/patchfelder")
 def list_panels(user: Reader, db: DbDep) -> list[PanelOut]:
-    """Eingebaute Patchfelder mit freien Anschlüssen für eine neue Strecke."""
+    """Eingebaute Patchfelder mit freien Anschlüssen für eine neue feste Leitung."""
     access = maintainer(db, user)
     rooms = room_refs(db)
     rows = db.execute(
@@ -232,7 +235,7 @@ def list_panels(user: Reader, db: DbDep) -> list[PanelOut]:
 def read_run(run_id: DbId, user: Reader, db: DbDep) -> RunDetailOut:
     found = list_of(db, user, [run_id])
     if not found:
-        raise HTTPException(status_code=404, detail="Diese Strecke gibt es nicht mehr.")
+        raise HTTPException(status_code=404, detail="Diese feste Leitung gibt es nicht mehr.")
     run = found[0]
     refs = port_refs(db, RackPort.run_id == run_id)
     ends = cable_ends(db, {ref.cable_id for ref in refs if ref.cable_id is not None})
@@ -296,7 +299,9 @@ def _device_of(db: Session, port_id: int) -> RackDevice:
 def _slice(db: Session, device: RackDevice, port_id: int, count: int) -> list[PortRef]:
     """`count` Anschlüsse ab dem ersten, alle gleicher Art und hinten noch frei."""
     if device.kind != PATCH:
-        raise conflict(f"{device.name} ist kein Patchfeld. Strecken enden nur an Patchfeldern.")
+        raise conflict(
+            f"{device.name} ist kein Patchfeld. Feste Leitungen enden nur an Patchfeldern."
+        )
     if device.rack_id is None:
         raise conflict(f"{device.name} ist nicht eingebaut. Bau es zuerst in ein Rack ein.")
     refs = port_refs(db, RackDevice.id == device.id)
@@ -336,10 +341,10 @@ def _log_run(
     old: str | None,
     new: str | None,
 ) -> None:
-    """Verlauf an beiden Patchfeldern; `old` und `new` sind der Name der Strecke, None: keine."""
+    """Verlauf an beiden Patchfeldern; `old` und `new` sind der Name der Leitung, None: keine."""
     for device, far in (devices, devices[::-1]):
-        before = {} if old is None else {"Strecke": f"{old}, {_text(run, far)}"}
-        after = {} if new is None else {"Strecke": f"{new}, {_text(run, far)}"}
+        before = {} if old is None else {"Feste Leitung": f"{old}, {_text(run, far)}"}
+        after = {} if new is None else {"Feste Leitung": f"{new}, {_text(run, far)}"}
         log(db, user, device, before, after, CABLES)
 
 
@@ -377,7 +382,7 @@ def create_run(request: Request, body: RunIn, user: Reader, db: DbDep) -> dict[s
     lock_racks(db)
     a_device, b_device = checked()
     if a_device.id == b_device.id:
-        raise invalid("Eine Strecke braucht zwei verschiedene Patchfelder.")
+        raise invalid("Eine feste Leitung braucht zwei verschiedene Patchfelder.")
     a_ports = _slice(db, a_device, body.a_port_id, body.count)
     b_ports = _slice(db, b_device, body.b_port_id, body.count)
     if a_ports[0].kind.lower() != b_ports[0].kind.lower():
@@ -420,7 +425,7 @@ def _own_run(
 ) -> tuple[RackRun, tuple[RackDevice, RackDevice]]:
     def checked(row: RackRun | None) -> tuple[RackRun, tuple[RackDevice, RackDevice]]:
         if row is None:
-            raise HTTPException(status_code=404, detail="Diese Strecke gibt es nicht mehr.")
+            raise HTTPException(status_code=404, detail="Diese feste Leitung gibt es nicht mehr.")
         devices = _devices(db, row)
         if not _mine(rack_access(db, user), devices):
             raise none_own("Patchfelder")
@@ -449,7 +454,7 @@ def rename_run(
 
 
 def _remove(db: Session, user: CurrentUser, run: RackRun) -> None:
-    """Nimmt die Strecke hinten von den Patchfeldern; Kabel vorn bleiben stecken."""
+    """Nimmt die Leitung hinten von den Patchfeldern; Kabel vorn bleiben stecken."""
     _log_run(db, user, run, _devices(db, run), run.name, None)
     db.execute(update(RackPort).where(RackPort.run_id == run.id).values(run_id=None, run_no=None))
     db.delete(run)
@@ -494,7 +499,7 @@ def run_bulk_preview(body: RunBulk, user: Reader, db: DbDep) -> BulkPreview:
     plan, _ = _plan(db, user, body)
     preview = plan.preview(len(set(body.ids)))
     if plan.change:
-        preview.warning = "Wege über diese Strecken enden danach am Patchfeld."
+        preview.warning = "Wege über diese festen Leitungen enden danach am Patchfeld."
     return preview
 
 
@@ -509,7 +514,11 @@ def run_bulk_apply(
 
 
 @register_bulk(
-    "racks.strecke", RunBulk, ("Strecke", "Strecken"), "/bestand/racks/strecken", RACK_ROLES
+    "racks.strecke",
+    RunBulk,
+    ("feste Leitung", "feste Leitungen"),
+    "/bestand/racks/kabel?reiter=fest",
+    RACK_ROLES,
 )
 def _apply_runs(
     db: Session, settings: Settings, user: CurrentUser, body: RunBulk, ip: str | None
@@ -544,7 +553,7 @@ def export_runs(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Re
     runs = list_of(db, user, set(body.ids) if body.ids is not None else None)
     rows: list[list[Cell]] = [
         [
-            "Strecke",
+            "Feste Leitung",
             "Art",
             "Anzahl",
             "Belegt",
@@ -566,4 +575,4 @@ def export_runs(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Re
         db, user, ip, "rack_strecken.exportiert", "rack_strecke", "mehrere", {"anzahl": len(runs)}
     )
     db.commit()
-    return download([Sheet(name="Strecken", rows=rows)], "strecken.xlsx")
+    return download([Sheet(name="Feste Leitungen", rows=rows)], "feste-leitungen.xlsx")
