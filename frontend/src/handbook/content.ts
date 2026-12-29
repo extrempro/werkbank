@@ -4715,6 +4715,8 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "„Das Gelesene“ trägt das gemeldete Kabel ein. Muss dafür ein anderes weg, steht das vorher da.",
                   "„Das Eingetragene“: Die Werkbank stimmt, du steckst das Kabel um. Nach dem nächsten Lesen ist der Punkt weg.",
+                  "Meldet sich ein Switch von einem anderen Standort, zeichnet der Plan noch keine Leitung: Über manche Strecken sehen sich Switches, die kein Kabel verbindet. „Geht über die Firewall“ trägt das Kabel zum gewählten Anschluss der Firewall ein. „Direkte Leitung“ nimmst du, wenn es sie wirklich gibt, zum Beispiel über eigene Glasfaser. Geht es über ein Gerät des Anbieters, nimm „Bewusst so lassen“.",
+                  "Steht die Firewall in einem anderen Raum als der Switch, trag den Weg über die Patchfelder am Anschluss ein. Der Punkt verschwindet dann von selbst.",
                   "„Gerät anlegen“ öffnet die Maske für ein neues Gerät mit dem gemeldeten Namen.",
                   "„Bewusst so lassen“ mit Grund, zum Beispiel beim Gerät eines Anbieters. Der Punkt steht dann unter „Bewusst so gelassen“ und lässt sich dort wieder öffnen. Ändert sich dort etwas, ist er wieder offen.",
                 ],

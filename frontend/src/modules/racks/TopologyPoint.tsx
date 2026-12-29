@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
+import { Field } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
@@ -23,10 +24,13 @@ const DECISIONS: Record<PointDecision["action"], string> = {
   uebernommen: "als Kabel übernommen",
   gelassen: "bewusst so gelassen",
   geoeffnet: "wieder geöffnet",
+  direkt: "als direkte Leitung bestätigt",
+  firewall: "Kabel zur Firewall eingetragen",
 };
 const KINDS: Record<NetIssue["kind"], string> = {
   anders: "anders als eingetragen",
   einseitig: "nur eine Seite meldet es",
+  entfernt: "anderer Standort",
   unbekannt: "unbekanntes Gerät",
 };
 const SOURCES: Record<string, string> = { zabbix: "Zabbix", fortigate: "FortiGate" };
@@ -65,6 +69,60 @@ export function PortLinks({ ends }: { ends: readonly PortLink[] }) {
   ));
 }
 
+/** Die Meldung kommt über die Firewall: das Kabel dorthin eintragen */
+function ThroughFirewall({
+  detail,
+  own,
+  busy,
+  onSave,
+}: {
+  detail: PointDetail;
+  /** Gerät, das es meldet */
+  own: number;
+  busy: boolean;
+  onSave: (port: number) => void;
+}) {
+  const [port, setPort] = useState("");
+  if (detail.gate_problem) {
+    return (
+      <div className="hint-box hint-warn">
+        <p>{detail.gate_problem}</p>
+        <PortLinks ends={detail.ends.filter((end) => end.device_id === own)} />
+      </div>
+    );
+  }
+  return (
+    <>
+      <Field label="Anschluss an der Firewall" required hint="Freie Anschlüsse im selben Raum.">
+        {(control) => (
+          <select {...control} value={port} onChange={(event) => setPort(event.target.value)}>
+            <option value="">Bitte wählen …</option>
+            {detail.gates.map((gate) => (
+              <option key={gate.port_id} value={gate.port_id}>
+                {gate.title}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <p className="form-effect">
+        Eingetragen wird ein Kabel zu diesem Anschluss. Die Meldung vom anderen Standort zeichnet
+        der Plan an diesem Ende nicht mehr. An den Geräten selbst ändert sich nichts.
+      </p>
+      <WindowActions>
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={busy || !port}
+          onClick={() => onSave(Number(port))}
+        >
+          Kabel eintragen
+        </button>
+      </WindowActions>
+    </>
+  );
+}
+
 /** Fenster zu einem Punkt: links, was der Switch meldet, rechts „Was soll gelten?“ */
 export function PointDialog({
   issue,
@@ -100,7 +158,7 @@ export function PointDialog({
   const unit = net.units.get(issue.unit_id);
   const found = net.units.get(issue.found_id ?? 0);
   const name = `${unit?.name ?? ""}, ${portTitle("", issue.port)}`;
-  const decide = (action: PointAction, reason: string, done: string) => {
+  const decide = (action: PointAction, reason: string, done: string, gate?: number) => {
     setBusy(true);
     decidePoint(issue.key, {
       action,
@@ -108,6 +166,7 @@ export function PointDialog({
       read_at: issue.read_at,
       cable: detail?.cable ?? "",
       removes: detail?.removes ?? [],
+      ...(gate && { gate_port_id: gate }),
     }).then(
       () => onDone(done),
       (problem: unknown) => {
@@ -165,42 +224,86 @@ export function PointDialog({
       </WindowActions>
     </>
   );
+  const between: ReviewChoice[] = detail
+    ? [
+        {
+          value: "firewall",
+          label: "Geht über die Firewall",
+          hint: "Der Switch steckt an der Firewall, die Meldung kommt nur über die Strecke.",
+          body: (
+            <ThroughFirewall
+              detail={detail}
+              own={issue.device_id}
+              busy={busy}
+              onSave={(port) =>
+                decide("firewall", "", `${name}: Das Kabel zur Firewall ist eingetragen.`, port)
+              }
+            />
+          ),
+        },
+        {
+          value: "direkt",
+          label: "Direkte Leitung",
+          hint: "Die beiden Switches sind wirklich verbunden, zum Beispiel über eigene Glasfaser.",
+          body: (
+            <>
+              <p className="form-effect">
+                Der Plan zeichnet die Leitung zwischen beiden und rechnet beim Ausfall mit ihr. Das
+                gilt auch für das andere Ende. „Wieder öffnen“ nimmt es zurück.
+              </p>
+              <WindowActions>
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={busy}
+                  onClick={() => decide("direkt", "", `${name}: Die Leitung steht jetzt im Plan.`)}
+                >
+                  Leitung bestätigen
+                </button>
+              </WindowActions>
+            </>
+          ),
+        },
+      ]
+    : [];
   const choices: ReviewChoice[] =
-    issue.kind === "unbekannt"
-      ? [
-          {
-            value: "anlegen",
-            label: "Gerät anlegen",
-            hint: "Es gehört zu euch und fehlt in der Werkbank.",
-            body: create,
-          },
-        ]
-      : [
-          {
-            value: "gelesen",
-            label: issue.kind === "anders" ? "Das Gelesene" : "Als Kabel eintragen",
-            hint:
-              issue.kind === "anders"
-                ? "Das Kabel steckt richtig, die Werkbank wird angepasst."
-                : "Die Verbindung gibt es, nur die Gegenseite meldet sie nicht.",
-            body: take,
-          },
-          ...(issue.kind === "anders"
-            ? [
-                {
-                  value: "eingetragen",
-                  label: "Das Eingetragene",
-                  hint: "Die Werkbank stimmt, das Kabel muss umgesteckt werden.",
-                  body: (
-                    <p className="form-effect">
-                      Hier ist nichts zu speichern. Steck das Kabel um; nach dem nächsten Lesen ist
-                      der Punkt weg.
-                    </p>
-                  ),
-                },
-              ]
-            : []),
-        ];
+    issue.kind === "entfernt"
+      ? between
+      : issue.kind === "unbekannt"
+        ? [
+            {
+              value: "anlegen",
+              label: "Gerät anlegen",
+              hint: "Es gehört zu euch und fehlt in der Werkbank.",
+              body: create,
+            },
+          ]
+        : [
+            {
+              value: "gelesen",
+              label: issue.kind === "anders" ? "Das Gelesene" : "Als Kabel eintragen",
+              hint:
+                issue.kind === "anders"
+                  ? "Das Kabel steckt richtig, die Werkbank wird angepasst."
+                  : "Die Verbindung gibt es, nur die Gegenseite meldet sie nicht.",
+              body: take,
+            },
+            ...(issue.kind === "anders"
+              ? [
+                  {
+                    value: "eingetragen",
+                    label: "Das Eingetragene",
+                    hint: "Die Werkbank stimmt, das Kabel muss umgesteckt werden.",
+                    body: (
+                      <p className="form-effect">
+                        Hier ist nichts zu speichern. Steck das Kabel um; nach dem nächsten Lesen
+                        ist der Punkt weg.
+                      </p>
+                    ),
+                  },
+                ]
+              : []),
+          ];
 
   return (
     <ReviewDialog
@@ -246,14 +349,17 @@ export function PointDialog({
       choices={issue.can_edit && !issue.kept && detail ? choices : []}
       keep={{
         accepted: issue.kept !== null,
-        reason: issue.kept?.reason ?? "",
+        title: issue.kept?.direct ? "Direkte Leitung" : undefined,
+        reason: issue.kept?.direct ? "Als direkte Leitung bestätigt." : (issue.kept?.reason ?? ""),
         by: issue.kept ? <PersonName oid={issue.kept.by_oid} name={issue.kept.by} /> : "",
         at: issue.kept ? formatDateTime(issue.kept.at) : "",
         canEdit: issue.can_edit && detail !== null,
         busy,
-        hint: "Zum Beispiel: Gerät des Anbieters, gehört nicht zu uns. Den Grund sehen alle mit dem Recht „Racks & Kabel“.",
+        hint: `Zum Beispiel: ${issue.kind === "entfernt" ? "Strecke des Anbieters" : "Gerät des Anbieters, gehört nicht zu uns"}. Den Grund sehen alle mit dem Recht „Racks & Kabel“.`,
         effect:
-          "Der Punkt ist nicht mehr offen, bis dort etwas anderes eingetragen oder gemeldet wird.",
+          issue.kind === "entfernt"
+            ? "Der Plan zeichnet keine Leitung. Der Punkt ist nicht mehr offen, bis dort etwas anderes eingetragen oder gemeldet wird."
+            : "Der Punkt ist nicht mehr offen, bis dort etwas anderes eingetragen oder gemeldet wird.",
         onAccept: (reason) => decide("lassen", reason, `${name} ist bewusst so gelassen.`),
         onReopen: () => decide("oeffnen", "", `${name} ist wieder offen.`),
       }}

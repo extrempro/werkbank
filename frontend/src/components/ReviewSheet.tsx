@@ -58,6 +58,8 @@ export type ReviewSelection<T> = ReturnType<typeof useReviewSelection<T>>;
 export interface ReviewKeep {
   /** Schon bewusst so gelassen */
   accepted: boolean;
+  /** Was entschieden ist, wenn es nicht „Bewusst so gelassen“ heißt */
+  title?: string;
   reason: string;
   /** Wer (Name oder `PersonName`) */
   by: ReactNode;
@@ -161,7 +163,9 @@ export function ReviewSheet({
         {(badges || keep?.accepted) && (
           <p className="small review-badges">
             {badges}
-            {keep?.accepted && <span className="pill pill-neutral">bewusst so gelassen</span>}
+            {keep?.accepted && (
+              <span className="pill pill-neutral">{keep.title ?? "bewusst so gelassen"}</span>
+            )}
           </p>
         )}
         <h2>{title}</h2>
@@ -264,7 +268,7 @@ function KeepSection({ keep }: { keep: ReviewKeep }) {
 export function KeptSection({ keep }: { keep: ReviewKeep }) {
   return (
     <section aria-labelledby="review-kept">
-      <h3 id="review-kept">Bewusst so gelassen</h3>
+      <h3 id="review-kept">{keep.title ?? "Bewusst so gelassen"}</h3>
       <p>
         {keep.reason}
         <span className="fg-sub">

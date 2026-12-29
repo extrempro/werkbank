@@ -58,6 +58,7 @@ from werkbank.modules.racks.vlan_models import (
 from werkbank.modules.racks.vlan_readings import FRESH_FOR
 
 NODES = (WITH_VLANS, graphs.ROUTER, graphs.FIREWALL)
+GATES = (graphs.ROUTER, graphs.FIREWALL)
 # So heißen Anschlüsse: „24“, „1/1/3“, „port24“. Alles andere kann Freitext sein
 _PORT_NAME = re.compile(r"[A-Za-z]{0,24}[ -]?\d[\d/.:]*")
 # „sw-1.example.com“: Rechnername mit Domain, kein Raum „1.OG“ und keine IP-Adresse
@@ -66,7 +67,9 @@ _HOST_NAME = re.compile(r"(?=[^.]*[a-z])([a-z0-9_-]+)(\.[a-z0-9-]+)+")
 # eingetragen: nur Kabel; gelesen: nur gemeldet; beide: passt zusammen; unbestaetigt: Kabel, aber
 # der Switch meldet dort niemanden; anders: gemeldet wird etwas anderes als eingetragen
 Status = Literal["eingetragen", "gelesen", "beide", "unbestaetigt", "anders"]
-IssueKind = Literal["anders", "unbekannt", "einseitig"]
+IssueKind = Literal["anders", "unbekannt", "einseitig", "entfernt"]
+# Entscheidung: Die Leitung zwischen zwei Standorten ist direkt
+DIRECT = "direkt"
 RANK: tuple[Status, ...] = ("anders", "unbestaetigt", "gelesen", "eingetragen", "beide")
 
 
@@ -96,8 +99,9 @@ class LinkOut(BaseModel):
 
 
 class KeptOut(BaseModel):
-    """Bewusst so gelassen"""
+    """Bewusst so gelassen; `direct`: als direkte Leitung zwischen zwei Standorten bestätigt"""
 
+    direct: bool = False
     reason: str
     by: str
     by_oid: str | None
@@ -106,7 +110,8 @@ class KeptOut(BaseModel):
 
 class IssueOut(BaseModel):
     """Zu klären: gemeldet wird etwas anderes als eingetragen, ein unbekanntes Gerät oder eins, das
-    selbst nichts davon weiß (einseitig)"""
+    selbst nichts davon weiß (einseitig). entfernt: Es steht an einem anderen Standort, ob die
+    Leitung direkt ist, muss jemand sagen."""
 
     # Aus dem, was die Person sieht; ändert es sich, ist es ein anderer Punkt
     key: str
@@ -300,7 +305,7 @@ def ha_of(db: Session, units: dict[int, Unit]) -> Clusters:
 
 def tunnels_of(db: Session, units: dict[int, Unit], ha: Clusters) -> Tunnels:
     """Nur Firewalls und Router können ein Ende sein"""
-    walls = [unit for unit in units.values() if unit.kind in (graphs.FIREWALL, graphs.ROUTER)]
+    walls = [unit for unit in units.values() if unit.kind in GATES]
     ends = {unit.id for unit in walls}
     # Doppelt zählt über alle Geräte, auch über Switches
     serials = {key: id_ for key, id_ in unit_by_serial(units.values()).items() if id_ in ends}
@@ -544,7 +549,7 @@ class _Read:
     wrong: set[int] = field(default_factory=set)
     # Anschlüsse, deren Kabel ein Switch bestätigt
     right: set[int] = field(default_factory=set)
-    # Anschlüsse, an denen sich jemand meldet, den die Werkbank nicht zuordnen kann
+    # Anschlüsse, an denen sich jemand meldet, der nicht direkt daran stecken muss
     unsure: set[int] = field(default_factory=set)
 
 
@@ -588,14 +593,53 @@ def _once(found: dict[int, list[Plug]]) -> list[Plug]:
     return merged if len(merged) == len(best) else best
 
 
+@dataclass
+class _Sites:
+    """Meldungen von Standort zu Standort. Über eine Strecke des Anbieters oder ein Netz, das die
+    Firewalls verlängern, sehen sich Switches als Nachbarn, die kein Kabel verbindet."""
+
+    # Raum → Standort
+    of: dict[int, int]
+    # Als direkt bestätigt: Gerät, Anschluss und Fingerabdruck
+    direct: set[tuple[int, str, str]]
+
+    def far(self, a: Unit, b: Unit) -> bool:
+        """Beide Standorte sind bekannt und verschieden"""
+        one, two = ({self.of.get(room or 0) for room in unit.rooms} - {None} for unit in (a, b))
+        return bool(one and two) and not one & two
+
+
+@dataclass
+class _Distant:
+    """Meldung von einem anderen Standort"""
+
+    plug: Plug
+    point: Point
+    direct: bool
+
+
+def _settle(rows: list[_Distant]) -> tuple[list[Plug], list[Point]]:
+    """Bestätigte Leitungen und was noch zu klären ist. Ein Ende zu bestätigen genügt."""
+
+    def ends(plug: Plug) -> frozenset[tuple[int, str]]:
+        return frozenset({(plug.a.unit, plug.a.port), (plug.b.unit, plug.b.port)})
+
+    done = {ends(row.plug): row.plug for row in rows if row.direct}
+    points = [row.point for row in rows if row.direct or ends(row.plug) not in done]
+    return list(done.values()), points
+
+
 def _read(
     reported: list[_Reported],
     lookup: _Lookup,
     cabled: _Cabled,
     units: dict[int, Unit],
     sees: Callable[[RackNeighborReading], bool],
+    sites: _Sites,
 ) -> _Read:
+    """Bleibt trotz der Länge zusammen: Jede Meldung geht genau einen der Wege."""
     out = _Read()
+    distant: list[_Distant] = []
     by_unit: dict[int, list[_Reported]] = defaultdict(list)
     for item in reported:
         by_unit[item.unit.id].append(item)
@@ -626,10 +670,21 @@ def _read(
             if other == item.unit.id:
                 continue
             far = _far_end(neighbor, other, by_unit[other], sees(item.row))
+            fits = cabled.far_unit.get(near.port_id or 0) == other
+            if not fits and sites.far(item.unit, units[other]):
+                out.unsure.add(near.port_id or 0)
+                # Steckt dort laut Kabel die Firewall, ist geklärt, worüber die Meldung kommt
+                through = units.get(cabled.far_unit.get(near.port_id or 0, 0))
+                if through is None or through.kind not in GATES:
+                    text = ", ".join(filter(None, (units[other].name, far.port)))
+                    point = _point("entfernt", item, near, far, entered, text, neighbor)
+                    key_ = (point.out.device_id, point.out.port, point.value)
+                    plug = Plug(near, far, "gelesen")
+                    distant.append(_Distant(plug, point, key_ in sites.direct))
+                continue
             status: Status = "gelesen"
             denied = False
             if near.port_id is not None and entered:
-                fits = cabled.far_unit.get(near.port_id) == other
                 status = "beide" if fits else "anders"
                 (out.right if fits else out.wrong).add(near.port_id)
                 if not fits:
@@ -644,7 +699,9 @@ def _read(
                 plug.status = status
             plug.denied |= denied
             said[frozenset({near.unit, other})][near.unit].append(plug)
-    out.plugs = [plug for found in said.values() for plug in _once(found)]
+    direct, points = _settle(distant)
+    out.plugs = [plug for found in said.values() for plug in _once(found)] + direct
+    out.points += points
     return out
 
 
@@ -809,10 +866,20 @@ def read_state(db: Session, user: CurrentUser, now: datetime) -> State:
     cabled = _cabled(db, unit_of)
     reported, unplaced = _reported(db, units, unit_of, now)
     visible = visible_for(db, user)
-    read = _read(reported, _Lookup(db, units, reported), cabled, units, visible.sees)
+    sites = _Sites({key: room.site_id for key, room in room_refs(db).items()}, _direct(db))
+    read = _read(reported, _Lookup(db, units, reported), cabled, units, visible.sees, sites)
     _with_keys(read.points)
     _mark(db, read.points, units, rack_access(db, user))
     return State(units, cabled, reported, unplaced, read, _plugs(cabled, read, reported))
+
+
+def _direct(db: Session) -> set[tuple[int, str, str]]:
+    rows = db.scalars(
+        select(RackNeighborDecision).where(
+            RackNeighborDecision.active.is_(True), RackNeighborDecision.action == DIRECT
+        )
+    )
+    return {(row.device_id, row.port, row.value) for row in rows}
 
 
 def _mark(db: Session, points: list[Point], units: dict[int, Unit], access: NetAccess) -> None:
@@ -833,7 +900,9 @@ def _mark(db: Session, points: list[Point], units: dict[int, Unit], access: NetA
         row = kept.get((out.device_id, out.port, point.value))
         if row is not None:
             oid = oid_of(oids, row.by_id)
-            out.kept = KeptOut(reason=row.reason, by=row.by, by_oid=oid, at=row.at)
+            out.kept = KeptOut(
+                direct=row.action == DIRECT, reason=row.reason, by=row.by, by_oid=oid, at=row.at
+            )
 
 
 def _offsets(db: Session) -> dict[int, tuple[int, int]]:

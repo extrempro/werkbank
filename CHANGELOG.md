@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.424.0] – 2026-12-29
+
+### Neu
+
+- **Topologie, Standorte:** Meldet ein Switch einen Nachbarn an einem anderen Standort, steht das unter „Punkte zu klären“ (Art `entfernt`, `topology.py`, `topology_decide.py`). „Geht über die Firewall“ trägt das Kabel zum gewählten freien Anschluss der Firewall ein, „Direkte Leitung“ nimmt die Verbindung in den Plan.
+
+### Geändert
+
+- **Topologie:** Gelesene Verbindungen zwischen zwei Standorten stehen erst nach dieser Entscheidung im Netzplan, in 3D und in der Liste und zählen bis dahin nicht beim Ausfall. Ein eingetragenes Kabel gilt dort vor der Meldung.
+
 ## [0.423.0] – 2026-12-29
 
 ### Geändert

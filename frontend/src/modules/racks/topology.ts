@@ -33,8 +33,11 @@ export interface NetLink {
 export interface NetIssue {
   /** Kennung; meldet oder steht dort etwas anderes, ist es ein neuer Punkt */
   key: string;
-  /** einseitig: Das gemeldete Gerät meldet die Verbindung selbst nicht */
-  kind: "anders" | "unbekannt" | "einseitig";
+  /**
+   * einseitig: Das gemeldete Gerät meldet die Verbindung selbst nicht; entfernt: Es steht an einem
+   * anderen Standort, die Leitung steht erst nach einer Entscheidung im Plan
+   */
+  kind: "anders" | "unbekannt" | "einseitig" | "entfernt";
   unit_id: number;
   device_id: number;
   port: string;
@@ -47,8 +50,8 @@ export interface NetIssue {
   /** zabbix oder fortigate */
   source: string;
   read_at: string | null;
-  /** bewusst so gelassen */
-  kept: { reason: string; by: string; by_oid: string | null; at: string } | null;
+  /** bewusst so gelassen; `direct`: als direkte Leitung zwischen zwei Standorten bestätigt */
+  kept: { direct: boolean; reason: string; by: string; by_oid: string | null; at: string } | null;
   can_edit: boolean;
 }
 
@@ -86,7 +89,7 @@ export interface PortLink {
 
 export interface PointDecision {
   at: string;
-  action: "uebernommen" | "gelassen" | "geoeffnet";
+  action: "uebernommen" | "gelassen" | "geoeffnet" | "direkt" | "firewall";
   entered: string;
   found: string;
   reason: string;
@@ -102,10 +105,14 @@ export interface PointDetail {
   /** Kabel, die dafür getrennt werden */
   removes: string[];
   ends: PortLink[];
+  /** Anderer Standort: freie Anschlüsse der Firewall im selben Raum */
+  gates: { port_id: number; title: string }[];
+  /** warum sich dort kein Kabel eintragen lässt */
+  gate_problem: string;
   history: PointDecision[];
 }
 
-export type PointAction = "uebernehmen" | "lassen" | "oeffnen";
+export type PointAction = "uebernehmen" | "lassen" | "oeffnen" | "direkt" | "firewall";
 
 /** Gelesene Verbindung ohne Kabel */
 export interface CableOffer {
@@ -229,6 +236,7 @@ export const decidePoint = (
     read_at: string | null;
     cable: string;
     removes: string[];
+    gate_port_id?: number;
   },
 ) => postJson(`${BASE}/klaeren/${key}`, body);
 /** So viele Kabel, die gehen, nennt der Server auf einmal */
@@ -501,6 +509,9 @@ export function issueText(issue: NetIssue): string {
   }
   if (issue.kind === "einseitig") {
     return `${at}: Hier meldet sich ${issue.found}, dort ist die Verbindung aber nicht bekannt.`;
+  }
+  if (issue.kind === "entfernt") {
+    return `${at}: Hier meldet sich ${issue.found} von einem anderen Standort. Ob dazwischen eine direkte Leitung liegt, ist offen.`;
   }
   return issue.found
     ? `${at}: Hier meldet sich ${issue.found}. Dieses Gerät ist nicht eingetragen.`

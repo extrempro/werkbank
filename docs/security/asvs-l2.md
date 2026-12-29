@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 29.12.2026 | 0.424.0 | Topologie: Meldungen von anderen Standorten klären, Kabel zur Firewall eintragen | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_decide.py`, `topologyPage.test.tsx` |
 | 29.12.2026 | 0.423.0 | Topologie, Netzplan: Firewalls und Core-Switches im Raum, Leitungen um fremde Standorte herum | nur Versionsdateien | unabhängiger Prüfer; `topology.test.ts`, `topologySpace.test.ts`, `topologyPage.test.tsx` |
 | 29.12.2026 | 0.422.0 | Topologie in 3D: Gebäude und Abschnitte abgrenzen | nur Versionsdateien | unabhängiger Prüfer; `topologySpace.test.ts`, `scene/NetStage.test.tsx` |
 | 29.12.2026 | 0.421.0 | DNS-Zonen: Details eines Eintrags, SPF, DMARC und DKIM zerlegt, Abruf fremder SPF-Einträge über den Server | Versionsdateien | unabhängiger Prüfer; `tests/test_network_spf.py`, `records.test.ts`, `recordText.test.ts`, `ZonePages.test.tsx` |

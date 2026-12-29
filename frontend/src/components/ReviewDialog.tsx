@@ -190,7 +190,9 @@ export function ReviewDialog({
                   <p className="small review-badges">
                     {badges}
                     {keep?.accepted && (
-                      <span className="pill pill-neutral">bewusst so gelassen</span>
+                      <span className="pill pill-neutral">
+                        {keep.title ?? "bewusst so gelassen"}
+                      </span>
                     )}
                   </p>
                 )}

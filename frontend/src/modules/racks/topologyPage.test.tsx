@@ -121,6 +121,8 @@ describe("Netzplan", () => {
       cable: "",
       removes: [],
       ends: [],
+      gates: [],
+      gate_problem: "",
       history: [],
     } satisfies PointDetail;
     await open();
@@ -311,6 +313,8 @@ describe("Zu klären entscheiden", () => {
       { device_id: 5, port_id: 51, title: "sw-2 (49)" },
       { device_id: 3, port_id: 32, title: "core-2 (2)" },
     ],
+    gates: [],
+    gate_problem: "",
     history: [],
   };
   const openPoint = async (more: Partial<PointDetail> = {}, data: Topology = NET) => {
@@ -361,6 +365,7 @@ describe("Zu klären entscheiden", () => {
 
   it("lässt bewusst so und öffnet wieder", async () => {
     const kept = {
+      direct: false,
       reason: "Gerät des Anbieters",
       by: "Ina Beispiel",
       by_oid: null,
@@ -421,6 +426,46 @@ describe("Zu klären entscheiden", () => {
     });
     fireEvent.click(dialog.getByRole("button", { name: "Gerät anlegen" }));
     expect(await screen.findByDisplayValue("sw-neu")).toBeVisible();
+  });
+
+  const far = { ...NET, issues: [issue({ kind: "entfernt", found: "core-2, 2", found_id: 3 })] };
+
+  it("trägt bei einem anderen Standort das Kabel zur Firewall ein", async () => {
+    const dialog = await openPoint({ gates: [{ port_id: 11, title: "fw-1, Anschluss 3" }] }, far);
+    expect(dialog.getByText(/von einem anderen Standort/)).toBeVisible();
+    fireEvent.click(dialog.getByRole("radio", { name: /^Geht über die Firewall/ }));
+    const save = dialog.getByRole("button", { name: "Kabel eintragen" });
+    expect(save).toBeDisabled();
+    fireEvent.change(dialog.getByRole("combobox"), { target: { value: "11" } });
+    fireEvent.click(save);
+    expect(await screen.findByText(/Das Kabel zur Firewall ist eingetragen/)).toBeVisible();
+    expect(sent[0]?.body).toMatchObject({ action: "firewall", gate_port_id: 11 });
+  });
+
+  it("führt ohne freien Anschluss der Firewall zum eigenen Anschluss", async () => {
+    const dialog = await openPoint({ gate_problem: "Hier steht keine Firewall." }, far);
+    fireEvent.click(dialog.getByRole("radio", { name: /^Geht über die Firewall/ }));
+    expect(dialog.getByText("Hier steht keine Firewall.")).toBeVisible();
+    expect(dialog.getByRole("link", { name: "sw-2 (49)" })).toBeVisible();
+    expect(dialog.queryByRole("button", { name: "Kabel eintragen" })).toBeNull();
+  });
+
+  it("bestätigt eine direkte Leitung und nennt sie danach so", async () => {
+    const dialog = await openPoint({}, far);
+    fireEvent.click(dialog.getByRole("radio", { name: /^Direkte Leitung/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Leitung bestätigen" }));
+    expect(await screen.findByText(/Die Leitung steht jetzt im Plan/)).toBeVisible();
+    expect(sent[0]?.body).toMatchObject({ action: "direkt" });
+  });
+
+  it("zeigt eine bestätigte Leitung mit „Wieder öffnen“", async () => {
+    const kept = { direct: true, reason: "", by: "Ina", by_oid: null, at: "2026-12-01T10:00:00Z" };
+    answers[URL] = detail;
+    await open(`?klaeren=${KEY}`, { ...far, issues: [{ ...far.issues[0]!, kept }] });
+    const dialog = within(await screen.findByRole("dialog", { name: /^Zu klären: sw-2/ }));
+    expect(await dialog.findByText(/Als direkte Leitung bestätigt/)).toBeVisible();
+    expect(dialog.queryByText(/bewusst so gelassen/i)).toBeNull();
+    expect(dialog.getByRole("button", { name: "Wieder öffnen" })).toBeVisible();
   });
 
   it("zeigt ohne Pflegerecht nur an", async () => {
