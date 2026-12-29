@@ -59,12 +59,14 @@ const place = (id: number, more: Partial<AccessPoint> = {}): AccessPoint => ({
 const fresh = (id: number, more: Partial<NewDevice> = {}): NewDevice => ({
   ...device(id),
   swap_place_id: null,
+  site_ids: [2],
   ...more,
 });
 const data = (more: Partial<AccessPoints> = {}): AccessPoints => ({
   places: [place(1), place(2, { x: 60, device: device(2, { state: "offline" }) })],
   new_devices: [fresh(9)],
   sees_new: true,
+  gate_sites: [2],
   areas: [{ id: 7, name: "Netzwerk" }],
   own_areas: [{ id: 7, name: "Netzwerk" }],
   can_create: true,
@@ -289,14 +291,16 @@ describe("Access Points auf dem Grundriss", () => {
     expect(((await screen.findByLabelText(/^Bereich/)) as HTMLSelectElement).value).toBe("8");
   });
 
-  it("ordnet nach Firewall, hier genutzte zuerst, sucht und zeigt lange Gruppen stückweise", () => {
-    const far = Array.from({ length: 9 }, (_, index) => fresh(20 + index, { firewall: "fw-a" }));
+  it("ordnet nach Firewall, die von diesem Standort zuerst, sucht und zeigt lange Gruppen stückweise", () => {
+    const far = Array.from({ length: 9 }, (_, index) =>
+      fresh(20 + index, { firewall: "fw-a", site_ids: [] }),
+    );
     const found = data({
       places: [place(1, { device: device(1, { firewall: "fw-b" }) }), place(2, { device: null })],
       new_devices: [
         ...far,
         fresh(40, { firewall: "fw-b" }),
-        fresh(41, { name: "AP-2", firewall: "fw-a", swap_place_id: 2 }),
+        fresh(41, { name: "AP-2", firewall: "fw-a", swap_place_id: 2, site_ids: [] }),
       ],
     });
     const groups = drawGroups(found, 2, "");
@@ -305,12 +309,70 @@ describe("Access Points auf dem Grundriss", () => {
       ["fw-b", true, 1],
       ["fw-a", false, 9],
     ]);
-    expect(groups[1]?.hint).toBe("hier schon im Einsatz");
+    expect(groups[1]?.hint).toBe("gehört zu diesem Standort");
     expect(drawGroups(found, 2, "bsp-2").map((group) => [group.name, group.open])).toEqual([
       ["fw-a", true],
     ]);
     // Ohne das Recht „FortiGate“ steht keine Firewall da
     expect(drawGroups(data(), 2, "").map((group) => group.name)).toEqual(["Noch ohne Platz"]);
+  });
+
+  it("zeigt am Standort nur die Access Points seiner Firewall, alle auf Wunsch", async () => {
+    address.einzeichnen = "ja";
+    serve(
+      data({
+        new_devices: [
+          fresh(20, { firewall: "fw-a" }),
+          fresh(21, { firewall: "fw-b", site_ids: [9] }),
+          fresh(22, { firewall: "fw-c", site_ids: [] }),
+        ],
+      }),
+    );
+    render(<Harness />);
+    expect(await screen.findByRole("button", { name: /^AP-20/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^fw-b/ })).toBeNull();
+    expect(screen.getAllByText(/1 Access Point hängt an einer Firewall/).length).toBe(2);
+    click("Alle 3 anzeigen");
+    fireEvent.click(screen.getByRole("button", { name: /^fw-b/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^AP-21/ }));
+    click("Nur die von diesem Standort");
+    // Das gewählte Gerät bleibt zu sehen, auch wenn es woanders hingehört
+    expect(screen.getByRole("button", { name: /^AP-21/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Alle 3 anzeigen" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^AP-21/ }));
+    expect(screen.queryByRole("button", { name: /^AP-21/ })).toBeNull();
+  });
+
+  it("nennt neben dem Grundriss nur, was an diesem Standort offen ist", () => {
+    const box = (more: Partial<AccessPoints>) => {
+      cleanup();
+      return render(
+        <DrawBox siteIds={[2]} data={data(more)} onStart={() => {}} onAssigned={() => {}} />,
+      ).container;
+    };
+    const mine = fresh(20, { firewall: "fw-a" });
+    const other = fresh(21, { firewall: "fw-b", site_ids: [9] });
+    const loose = fresh(22, { firewall: "fw-c", site_ids: [] });
+    expect(box({ new_devices: [mine, other, loose] }).textContent).toMatch(
+      /1 Access Point ohne Platz.*einer Firewall dieses Standorts.*noch keinen Standort hat/,
+    );
+    expect(screen.getByRole("button", { name: "Standorte der Firewalls" })).toBeTruthy();
+    // Alles zugeordnet: nichts zuzuordnen
+    box({ new_devices: [mine, other] });
+    expect(screen.queryByRole("button", { name: "Standorte der Firewalls" })).toBeNull();
+    // Hier nichts offen: kein Hinweis auf die von anderen Standorten
+    expect(box({ new_devices: [other] }).textContent).toBe("");
+    expect(box({ new_devices: [other], gate_sites: [9] }).textContent).toBe("");
+    expect(box({ new_devices: [loose] }).textContent).toContain("Hier ist keiner mehr offen");
+    // Noch keine Firewall für diesen Standort: die ohne Standort
+    expect(box({ new_devices: [other, loose], gate_sites: [9] }).textContent).toMatch(
+      /1 Access Point ohne Platz.*noch nicht bekannt/,
+    );
+    // Ohne Recht „FortiGate“ oder ohne eigenen Bereich ordnet man nichts zu
+    box({ new_devices: [fresh(22, { site_ids: [] })] });
+    expect(screen.queryByRole("button", { name: "Standorte der Firewalls" })).toBeNull();
+    box({ new_devices: [loose], can_create: false });
+    expect(screen.queryByRole("button", { name: "Standorte der Firewalls" })).toBeNull();
   });
 
   it("zeigt sechs Geräte je Gruppe und auf Wunsch die weiteren", async () => {
@@ -363,18 +425,27 @@ describe("Access Points auf dem Grundriss", () => {
       ],
     });
     expect(floorsBelow(tree(2), { level: "standort", id: 9 }).cities[0]?.sites).toEqual([]);
-    const { rerender } = render(<DrawBox data={data()} tree={tree(2)} />);
+    const { rerender } = render(
+      <DrawBox siteIds={[2]} data={data()} tree={tree(2)} onAssigned={() => {}} />,
+    );
     expect(screen.getByRole("link", { name: "Etage 1" })).toHaveAttribute(
       "href",
       "/bestand/standorte/etage/1?einzeichnen=ja",
     );
-    rerender(<DrawBox data={data()} tree={tree(20)} />);
+    rerender(<DrawBox siteIds={[2]} data={data()} tree={tree(20)} onAssigned={() => {}} />);
     click("Etage wählen");
     fireEvent.change(screen.getByLabelText("Etage suchen"), { target: { value: "etage 19" } });
     expect(screen.getAllByRole("link")).toHaveLength(1);
     // Ohne Pflegerecht nur der Hinweis
     cleanup();
-    render(<DrawBox data={data({ can_create: false })} tree={tree(2)} />);
+    render(
+      <DrawBox
+        siteIds={[2]}
+        data={data({ can_create: false })}
+        tree={tree(2)}
+        onAssigned={() => {}}
+      />,
+    );
     expect(screen.queryByRole("link", { name: "Etage 1" })).toBeNull();
   });
 
@@ -468,7 +539,7 @@ describe("Access Points auf dem Grundriss", () => {
     address.ap = "";
     render(<Harness />);
     fireEvent.click(await screen.findByRole("button", { name: "Access Points einzeichnen" }));
-    expect(screen.getByRole("button", { name: /^fw-core hier schon im Einsatz/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^fw-core/ })).toBeTruthy();
     cleanup();
     address.ap = "1";
     serve(data());

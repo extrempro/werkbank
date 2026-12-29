@@ -150,6 +150,12 @@ class HaOut(BaseModel):
     members: list[MemberOut]
     # Geräte ohne Netz, wenn alle Mitglieder zugleich ausfallen
     lost: list[int]
+    # Die Mitglieder hängen an verschiedenen Geräten: Dann zählt, ob der Verbund umschaltet
+    uneven: bool
+    # Von wann die Angaben sind; None: unbekannt oder nicht mehr abgerufen
+    read_at: datetime | None
+    # So alt, dass der Verbund inzwischen anders laufen kann
+    old: bool
 
 
 class RoomLoss(BaseModel):
@@ -157,6 +163,8 @@ class RoomLoss(BaseModel):
 
     id: int
     lost: list[int]
+    # Stacks, von denen nur ein Teil hier steht; gerechnet sind sie als ganz ausgefallen
+    parts: list[int]
 
 
 class UnitOut(BaseModel):
@@ -233,6 +241,8 @@ class Unit:
     main: RackDevice
     room_id: int | None
     serials: set[str] = field(default_factory=set)
+    # Ein Stack kann sich über mehrere Räume verteilen
+    rooms: set[int | None] = field(default_factory=set)
 
 
 def may_move(access: NetAccess, unit: Unit) -> bool:
@@ -259,6 +269,7 @@ def units_of(db: Session) -> dict[int, Unit]:
             name = device.name if stack is None else stack
             unit = out[key] = Unit(key, name, device.kind, [], device, room_id)
         unit.devices.append(device)
+        unit.rooms.add(room_id)
         if own := norm_serial(serial if device.hardware_id is not None else device.serial):
             unit.serials.add(own)
     return out
@@ -276,7 +287,12 @@ def unit_by_serial(units: Iterable[Unit]) -> dict[str, int]:
 def ha_of(db: Session, units: dict[int, Unit]) -> Clusters:
     """Firewalls, die im HA-Verbund laufen. Dass sie zusammengehören, sieht jede Person: Ohne das
     wäre der Ausfall falsch gerechnet."""
-    walls = {unit.id: unit.room_id for unit in units.values() if unit.kind == graphs.FIREWALL}
+    # Verschiedene Bereiche bleiben getrennte Geräte: Sonst verschöbe jemand ein fremdes mit
+    walls = {
+        unit.id: None if unit.room_id is None else (unit.room_id, unit.main.area_id)
+        for unit in units.values()
+        if unit.kind == graphs.FIREWALL
+    }
     # Doppelt zählt über alle Geräte
     serials = {key: id_ for key, id_ in unit_by_serial(units.values()).items() if id_ in walls}
     return clusters_of((found for _, found in read_members(db)), serials, walls)
@@ -289,7 +305,7 @@ def tunnels_of(db: Session, units: dict[int, Unit], ha: Clusters) -> Tunnels:
     # Doppelt zählt über alle Geräte, auch über Switches
     serials = {key: id_ for key, id_ in unit_by_serial(units.values()).items() if id_ in ends}
     unit_of = {device.id: unit.id for unit in walls for device in unit.devices}
-    return read_tunnels(db, serials, unit_of, ha.anchors)
+    return read_tunnels(db, serials, unit_of, ha)
 
 
 # --- Verbindungen aus Kabeln ------------------------------------------------------------------
@@ -840,12 +856,19 @@ class _Fold:
             for plug in plugs
             if self.of(plug.a.unit) != self.of(plug.b.unit)
         ]
-        self.linked = {end.unit for plug in plugs for end in (plug.a, plug.b)}
+        # Gerät → woran es steckt; das Kabel zwischen zwei Mitgliedern führt nirgendwohin
+        self.beside: dict[int, set[int]] = defaultdict(set)
+        anchors = ha.anchors
+        for plug in plugs:
+            a, b = plug.a.unit, plug.b.unit
+            if anchors.get(a, a) != anchors.get(b, b):
+                self.beside[a].add(b)
+                self.beside[b].add(a)
         # Beide halten einander am Netz, sobald von einem eine Leitung weggeht
         pairs = {
             (row.anchor, unit)
             for row in ha.rows
-            if self.linked.intersection(row.units)
+            if self.beside.keys() & set(row.units)
             for unit in row.units[1:]
         }
         self.groups: dict[int, list[Unit]] = defaultdict(list)
@@ -879,9 +902,12 @@ class _Fold:
     def name(self, unit: int) -> str:
         return " / ".join(member.name for member in self.groups[unit])
 
-    def ha_out(self, rooms: dict[int, RoomRef], show_active: bool) -> dict[int, HaOut]:
+    def ha_out(
+        self, rooms: dict[int, RoomRef], show_active: bool, now: datetime
+    ) -> dict[int, HaOut]:
         out: dict[int, HaOut] = {}
         for row in self.ha.rows:
+            old = row.read_at is None or now - row.read_at > FRESH_FOR
             members = []
             for key in row.units:
                 unit = self.units[key]
@@ -893,8 +919,8 @@ class _Fold:
                         unit_id=self.of(key),
                         name=unit.name,
                         room=room.name if room else "",
-                        active=show_active and row.active == key,
-                        linked=key in self.linked,
+                        active=show_active and not old and row.active == key,
+                        linked=key in self.beside,
                         lost=sorted(lost - {self.of(key)}),
                     )
                 )
@@ -904,6 +930,9 @@ class _Fold:
                 name=" / ".join(member.name for member in members),
                 members=members,
                 lost=sorted(self.graph.lost_with(shown)),
+                uneven=len({frozenset(self.beside[k]) for k in row.units if k in self.beside}) > 1,
+                read_at=row.read_at,
+                old=old,
             )
             out |= dict.fromkeys(shown, whole)
         return out
@@ -911,21 +940,28 @@ class _Fold:
     def room_losses(self) -> list[RoomLoss]:
         inside: dict[int, set[int]] = defaultdict(set)
         for key, group in self.groups.items():
-            if group[0].room_id is not None:
-                inside[group[0].room_id].add(key)
+            for room in group[0].rooms:
+                if room is not None:
+                    inside[room].add(key)
         return [
-            RoomLoss(id=room, lost=sorted(self.graph.lost_with(units)))
+            RoomLoss(
+                id=room,
+                lost=sorted(self.graph.lost_with(units)),
+                parts=sorted(key for key in units if len(self.groups[key][0].rooms) > 1),
+            )
             for room, units in sorted(inside.items())
         ]
 
 
-def _unit_rows(db: Session, user: CurrentUser, state: State, fold: _Fold) -> list[UnitOut]:
+def _unit_rows(
+    db: Session, user: CurrentUser, state: State, fold: _Fold, now: datetime
+) -> list[UnitOut]:
     """Geräte ohne Verbindungen nach oben und Tunnel; beides trägt `topology` ein"""
     access, offsets, graph = rack_access(db, user), _offsets(db), fold.graph
     rooms = room_refs(db)
     floors = select(InventoryFloor.id, InventoryFloor.position)
     levels = {floor: position for floor, position in db.execute(floors)}
-    ha = fold.ha_out(rooms, sees_tunnels(user))
+    ha = fold.ha_out(rooms, sees_tunnels(user), now)
     ends: dict[int, int] = defaultdict(int)
     read_at: dict[int, datetime] = {}
     for item in state.reported:
@@ -985,7 +1021,7 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
     links = _links(fold.graph, fold.plugs, vlans)
     by_pair = {frozenset({link.a, link.b}): link.id for link in links}
     tunnels = tunnels_of(db, state.units, ha) if sees_tunnels(user) else Tunnels()
-    rows = _unit_rows(db, user, state, fold)
+    rows = _unit_rows(db, user, state, fold, now)
     for row in rows:
         ways = (frozenset({row.id, other}) for other in fold.graph.above(row.id))
         row.up = [by_pair[way] for way in ways if way in by_pair]

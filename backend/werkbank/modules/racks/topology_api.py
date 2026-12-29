@@ -49,6 +49,10 @@ def export_topology(request: Request, body: ExportIn, user: Reader, db: DbDep) -
     return download([sheet], "netzplan.xlsx")
 
 
+# Mehr Namen passen nicht sicher in eine Zelle (Excel: 32.767 Zeichen)
+LOST_MAX = 100
+
+
 def _over(unit: UnitOut, link: LinkOut, names: dict[int, str]) -> str:
     """„core-01 (Anschluss 49, dort 1/1/3)“, von diesem Gerät aus gesehen"""
     down = link.b == unit.id
@@ -83,7 +87,9 @@ def _lost(unit: UnitOut, names: dict[int, str]) -> str | None:
     """Im HA-Verbund erst, was ohne ein Mitglied fehlt, dann, was ohne den ganzen Verbund fehlt"""
 
     def text(lost: list[int]) -> str:
-        return ", ".join(names[other] for other in lost)
+        found = [names[other] for other in lost[:LOST_MAX]]
+        more = len(lost) - len(found)
+        return ", ".join([*found, *([f"+ {more} weitere"] if more else [])])
 
     if unit.ha is None:
         return text(unit.lost) or None

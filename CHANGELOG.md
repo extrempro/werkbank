@@ -26,6 +26,24 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Topologie:** Heißt der Eintrag im IT-Monitoring wie ein Mitglied des HA-Verbunds, meldeten Switches die Firewall nach einem Failover als unbekannt.
 
+## [0.418.0] – 2026-12-29
+
+### Neu
+
+- **Standorte der Firewalls:** Welche Standorte eine FortiGate mit Access Points versorgt, erkennt die Werkbank am Rack und an schon eingezeichneten Access Points oder jemand wählt es (`modules/racks/access_point_sites.py`, `GateSites.tsx`, Tabelle `plan_gate_sites`, Migration 0204, Audit `access_point.firewall_standorte`).
+- **Access Points, Liste:** Zahl der noch einzuzeichnenden je Standort und Filter „Standort“; der Excel-Export nennt den vermutlichen Standort.
+
+### Geändert
+
+- **Access Points einzeichnen:** Auswahl und Zahl am Grundriss zeigen zuerst nur die Geräte, deren Firewall zum Standort gehört; „Alle anzeigen“ holt die übrigen. „Platz wählen“ und der Gerätetausch zeigen passende zuerst.
+
+## [0.417.1] – 2026-12-29
+
+### Behoben
+
+- **DNS-Abgleich, TTL übernehmen:** geht auch bei Ergebnissen aus Läufen vor 0.412.0, bisher fehlte dort der Knopf. Kommt ein neuer Lauf, während das Blatt offen ist, folgt das Feld für die TTL dem neuen Ergebnis; bisher blieb der alte Vorschlag stehen oder das Feld leer. Ohne Angabe (ältere Oberfläche im offenen Tab) nimmt der Server den Vorschlag.
+- **DNS-Abgleich, Vorschlag für die TTL:** Volle Minuten bleiben, wie sie gemessen sind (bisher wurde z. B. 5400 zu 7200). Nur krumme Werte werden auf den nächsten üblichen aufgerundet, und das steht mit Grund am Feld.
+
 ## [0.417.0] – 2026-12-29
 
 ### Neu

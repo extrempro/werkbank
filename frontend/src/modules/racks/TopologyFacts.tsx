@@ -170,14 +170,22 @@ export function TopologyFacts({
 }
 
 /** Was passiert, wenn ein ganzer Raum ausfällt */
-export function RoomFacts({ room, onUnit }: { room: NetRoom; onUnit: (id: number) => void }) {
+export function RoomFacts({
+  net,
+  room,
+  onUnit,
+}: {
+  net: Net;
+  room: NetRoom;
+  onUnit: (id: number) => void;
+}) {
   const lists = [
     { title: "Geräte in diesem Raum", units: room.units, open: true },
     { title: "Außerdem ohne Netz", units: room.lost, open: false },
   ].filter(({ units }) => units.length > 0);
   return (
     <>
-      {roomTexts(room).map((sentence, index) => (
+      {roomTexts(net, room).map((sentence, index) => (
         <p key={index}>
           {sentence}
           {index === 0 && (

@@ -144,12 +144,20 @@ export interface HaCluster {
   members: HaMember[];
   /** Geräte ohne Netz, wenn alle zugleich ausfallen */
   lost: number[];
+  /** Mitglieder hängen an verschiedenen Geräten: Es zählt, ob der Verbund umschaltet */
+  uneven: boolean;
+  /** von wann die Angaben sind; null: unbekannt oder nicht mehr abgerufen */
+  read_at: string | null;
+  /** so alt, dass der Verbund inzwischen anders laufen kann */
+  old: boolean;
 }
 
 /** Was außerhalb eines Raums ohne Netz ist, wenn alle Geräte darin ausfallen */
 export interface RoomLoss {
   id: number;
   lost: number[];
+  /** Stacks, von denen nur ein Teil hier steht; gerechnet als ganz ausgefallen */
+  parts: number[];
 }
 
 /** Switch, Router oder Firewall; ein Stack ist eins und trägt seine Nummer mit Minus */
@@ -302,6 +310,8 @@ export interface NetRoom {
   units: NetUnit[];
   /** in anderen Räumen */
   lost: NetUnit[];
+  /** Stacks, von denen nur ein Teil hier steht */
+  parts: NetUnit[];
 }
 
 /** Der Plan mit allem, was sich daraus nachschlagen lässt */
@@ -314,16 +324,19 @@ export class Net {
   constructor(readonly data: Topology) {
     this.units = new Map(data.units.map((unit) => [unit.id, unit]));
     this.links = new Map(data.links.map((link) => [link.id, link]));
-    const lost = new Map(data.rooms.map((entry) => [entry.id, entry.lost]));
+    const lost = new Map(data.rooms.map((entry) => [entry.id, entry]));
     const rooms = new Map<number, NetRoom>();
     for (const unit of data.units) {
       if (unit.room) {
         const { id } = unit.room;
-        const found = rooms.get(id) ?? { id, room: unit.room, units: [], lost: [] };
+        const found = rooms.get(id) ?? { id, room: unit.room, units: [], lost: [], parts: [] };
         found.units.push(unit);
-        found.lost = this.named(lost.get(id) ?? []);
         rooms.set(id, found);
       }
+    }
+    for (const room of rooms.values()) {
+      room.lost = this.named(lost.get(room.id)?.lost ?? []);
+      room.parts = this.named(lost.get(room.id)?.parts ?? []);
     }
     this.rooms = rooms;
     this.pairs = data.units.flatMap((unit) => {
@@ -386,9 +399,8 @@ export class Net {
     return this.all(unit).filter(({ link }) => link.across && !unit.up.includes(link.id));
   }
 
-  /** Namen der Firewalls oben im Plan, die über Leitungen zum selben Netz gehören; ein
-   * HA-Verbund zählt als eine */
-  gates(unit: NetUnit): string[] {
+  /** Firewalls oben im Plan, die über Leitungen zum selben Netz gehören */
+  private walls(unit: NetUnit): NetUnit[] {
     const seen = new Set([unit.id]);
     const open = [unit];
     for (let next = open.pop(); next; next = open.pop()) {
@@ -399,10 +411,19 @@ export class Net {
         }
       }
     }
-    const found = this.data.units.filter(
+    return this.data.units.filter(
       (entry) => seen.has(entry.id) && entry.kind === "firewall" && entry.depth === 0,
     );
-    return [...new Set(found.map(({ name, ha }) => ha?.name ?? name))];
+  }
+
+  /** Ihre Namen; ein HA-Verbund zählt als eine */
+  gates(unit: NetUnit): string[] {
+    return [...new Set(this.walls(unit).map(({ name, ha }) => ha?.name ?? name))];
+  }
+
+  /** Verbünde im selben Netz, deren Mitglieder an verschiedenen Geräten hängen */
+  uneven(unit: NetUnit): string[] {
+    return [...new Set(this.walls(unit).flatMap(({ ha }) => (ha?.uneven ? ha.name : [])))];
   }
 
   /** VPN-Tunnel von diesem Gerät aus gesehen; bei HA gehören sie dem ganzen Verbund */
@@ -568,6 +589,10 @@ function haLostTexts(net: Net, ha: HaCluster): string[] {
   ];
 }
 
+/** Der Verbund kann sich geändert haben, seit die FortiGate zuletzt geantwortet hat */
+const oldText = ({ read_at }: HaCluster) =>
+  `${read_at ? `Die Angaben zum HA-Verbund sind vom ${new Date(read_at).toLocaleDateString("de")}.` : "Diese FortiGates werden nicht mehr abgerufen."} Ob sie sich noch gegenseitig ersetzen, ist offen; dann trifft ein Ausfall mehr Geräte.`;
+
 /** Wenn es ausfällt, je Fall ein Satz */
 export function lostTexts(net: Net, unit: NetUnit): string[] {
   if (!unit.ha || unit.depth === null) {
@@ -575,6 +600,7 @@ export function lostTexts(net: Net, unit: NetUnit): string[] {
   }
   const direct = directText(unit);
   return [
+    ...(unit.ha.old ? [oldText(unit.ha)] : []),
     ...haLostTexts(net, unit.ha),
     ...(direct ? [`Direkt daran: ${direct}.`] : []),
     ...(assumedText(net, unit) ? [assumedText(net, unit)] : []),
@@ -582,31 +608,59 @@ export function lostTexts(net: Net, unit: NetUnit): string[] {
 }
 
 /** Was passiert, wenn ein ganzer Raum ausfällt */
-export function roomTexts({ units, lost }: NetRoom): string[] {
+export function roomTexts(net: Net, { units, lost, parts }: NetRoom): string[] {
   const start = `Fällt der ganze Raum aus, ${units.length === 1 ? "fehlt sein Gerät" : `fehlen seine ${units.length} Geräte`}.`;
   const inside = new Set(units.map(({ id }) => id));
   const members = units.flatMap(({ ha }) => ha?.members ?? []);
   const outside = new Map(
     members.filter(({ unit_id }) => !inside.has(unit_id)).map((one) => [one.device_id, one]),
   );
-  return [
+  // Ohne bekannte Leitung gibt es keine Entwarnung
+  const unknown = units.filter(({ depth }) => depth === null);
+  const rest =
     lost.length > 0
-      ? `${start} Außerdem ${withoutNet(lost)}.`
-      : `${start} In anderen Räumen verliert kein Switch das Netz.`,
+      ? `Außerdem ${withoutNet(lost)}.`
+      : unknown.length === 0
+        ? "In anderen Räumen verliert kein Switch das Netz."
+        : unknown.length < units.length
+          ? "Von den bekannten Leitungen hängt in anderen Räumen kein Switch daran."
+          : "";
+  return [
+    [start, rest].filter(Boolean).join(" "),
+    ...(unknown.length > 0
+      ? [
+          `Für ${namesText(unknown)} ist keine Leitung bekannt. Was ohne ${unknown.length === 1 ? "dieses Gerät" : "diese Geräte"} fehlt, lässt sich nicht sagen.`,
+        ]
+      : []),
+    ...parts.map(
+      ({ name }) =>
+        `Vom Stack ${name} steht nur ein Teil hier. Gerechnet ist, dass er ganz ausfällt.`,
+    ),
     ...[...outside.values()].map(({ name, room: place }) =>
       place
         ? `${name} aus dem HA-Verbund steht in „${place}“ und läuft weiter.`
         : `${name} aus dem HA-Verbund steht in keinem Raum und zählt als weiter in Betrieb.`,
     ),
+    ...new Set(units.map((unit) => assumedText(net, unit)).filter(Boolean)),
   ];
 }
 
-/** Eine Firewall nur für innen gälte sonst still als zweiter Weg ins Internet */
+/** Was die Rechnung annimmt: Eine Firewall nur für innen gälte sonst still als zweiter Weg ins
+ * Internet, ein wartendes Mitglied still als eins, das schon arbeitet */
 function assumedText(net: Net, unit: NetUnit): string {
   const gates = net.gates(unit);
-  return gates.length > 1
-    ? `Gerechnet ist mit ${gates.slice(0, -1).join(", ")} und ${gates.at(-1)} als Weg ins Internet; führt nicht jede dorthin, trifft es mehr Geräte.`
-    : "";
+  return [
+    gates.length > 1 &&
+      `Gerechnet ist mit ${gates.slice(0, -1).join(", ")} und ${gates.at(-1)} als Weg ins Internet; führt nicht jede dorthin, trifft es mehr Geräte.`,
+    ...net
+      .uneven(unit)
+      .map(
+        (name) =>
+          `Die Mitglieder des HA-Verbunds ${name} hängen nicht an denselben Geräten. Gerechnet ist, dass er umschaltet, wenn das aktive keinen Weg mehr hat. Was nur am wartenden hängt, hat bis dahin womöglich kein Netz.`,
+      ),
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Was passiert, wenn es ausfällt, in Worten */

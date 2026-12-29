@@ -101,6 +101,23 @@ class PlanSsid(Base):
     )
 
 
+class PlanGateSite(Base):
+    """Standort, den eine FortiGate mit Access Points versorgt, von Hand gewählt. Ohne Zeile gilt,
+    was die Werkbank selbst erkennt (access_point_sites.py)."""
+
+    __tablename__ = "plan_gate_sites"
+    __table_args__ = (UniqueConstraint("fortigate_id", "site_id", name="uq_plan_gate_sites_site"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fortigate_id: Mapped[int] = mapped_column(ForeignKey("mon_fg_devices.id", ondelete="CASCADE"))
+    site_id: Mapped[int] = mapped_column(
+        ForeignKey("inventory_sites.id", ondelete="CASCADE"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
 class PlanPlace(Base):
     """Ein Platz auf einer Etage. Die Lage steht in Prozent des ungedrehten Grundrisses; ohne
     Grundriss fehlt sie."""

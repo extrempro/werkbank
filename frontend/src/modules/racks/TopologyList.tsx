@@ -195,7 +195,7 @@ export function TopologyList({
                   <p className="module-label">Raum, {placeText(room.room)}</p>
                   <h2 className="dns-wrap">{room.room.name}</h2>
                 </header>
-                <RoomFacts room={room} onUnit={onSelect} />
+                <RoomFacts net={net} room={room} onUnit={onSelect} />
                 <div className="actions">
                   <button type="button" className="button button-primary" onClick={onPlan}>
                     Im Netzplan zeigen

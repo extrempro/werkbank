@@ -93,8 +93,8 @@ export const NET: Topology = {
   ],
   issues: [issue({ entered: "core-1", found: "core-2", found_id: 3 })],
   rooms: [
-    { id: 1, lost: [6] },
-    { id: 2, lost: [] },
+    { id: 1, lost: [6], parts: [] },
+    { id: 2, lost: [], parts: [] },
   ],
   vlans: [
     { number: 10, name: "Büro" },
@@ -171,6 +171,9 @@ export function haNet(apart: boolean, active = true): Topology {
     name: "fw-a / fw-b",
     members: [member(1, "fw-a", one!, { active }), member(2, "fw-b", two!, { lost: [4] })],
     lost: [3, 4],
+    uneven: true,
+    read_at: "2026-12-29T08:00:00Z",
+    old: false,
   };
   const wall = { kind: "firewall" as const, depth: 0, tunnels: 1, ha };
   const units = apart
@@ -194,9 +197,9 @@ export function haNet(apart: boolean, active = true): Topology {
     ],
     issues: [],
     rooms: [
-      { id: 1, lost: apart ? [] : [4] },
-      ...(apart ? [{ id: 2, lost: [4] }] : []),
-      { id: 3, lost: [] },
+      { id: 1, lost: apart ? [] : [4], parts: [] },
+      ...(apart ? [{ id: 2, lost: [4], parts: [] }] : []),
+      { id: 3, lost: [], parts: [] },
     ],
     tunnels: [{ a: 1, b: 5, names_a: ["fern"], names_b: ["hq"] }],
   };

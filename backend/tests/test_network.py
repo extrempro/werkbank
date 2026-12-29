@@ -365,7 +365,7 @@ def test_adopt_takes_ttl_and_ends_in_order(db: Session, tmp_path: Path, old: lis
     assert (row["public_ttl"], row["zone_ttl"], row["suggested_ttl"]) == (85012, 3600, 86400)
     assert row["can_adopt"] is True
     body: dict[str, Any] = {"key": "example.com|NS"}
-    for ttl in (None, 3600, -1, 2**31):
+    for ttl in (3600, -1, 2**31):
         answer = client.post(f"{CHECK_API}/adopt", json={**body, "ttl": ttl}, headers=HEADERS)
         assert answer.status_code == 422
     done = client.post(f"{CHECK_API}/adopt", json={**body, "ttl": 86400}, headers=HEADERS)
@@ -467,31 +467,52 @@ def test_adopt_during_a_run_stays_marked(db: Session, tmp_path: Path) -> None:
 
 
 @pytest.mark.db
-def test_adopt_names_the_reason_when_nothing_can_be_taken(db: Session, tmp_path: Path) -> None:
+def test_adopt_ttl_of_older_runs_and_without_a_given_value(db: Session, tmp_path: Path) -> None:
+    """Zeilen aus Läufen vor 0.412.0 nennen die TTL nur im Hinweis; eine ältere Oberfläche schickt
+    keine TTL mit. Beides lässt sich trotzdem übernehmen."""
     client, _, settings = adopt_setup(
         db, tmp_path, [{"name": "www", "type": "A", "value": "192.0.2.1"}]
     )
     key = "www.example.com|A"
-    check_with(db, settings, {key: PublicAnswer(values=["192.0.2.1"], ttl=7200)})
+    answers = {key: PublicAnswer(values=["192.0.2.1"], ttl=7001)}
+    check_with(db, settings, answers)
     row = db.scalars(select(MonDnsRow).where(MonDnsRow.key == key)).one()
-    data = {name: value for name, value in row.data.items() if name != "public_ttl"}
-    for second, text in ((None, "Jetzt prüfen"), ([], "nur der zweite")):
-        row.data = {**data, "second": second}
-        db.commit()
-        shown = status_of(client, key)
-        assert shown["can_adopt"] is False and text in shown["adopt_blocked"]
-        answer = client.post(f"{CHECK_API}/adopt", json={"key": key}, headers=HEADERS)
-        assert answer.status_code == 409 and text in answer.json()["detail"]
+    new = ("public_ttl", "zone_ttl", "cname")
+    row.data = {name: value for name, value in row.data.items() if name not in new}
+    db.commit()
+    shown = status_of(client, key)
+    assert shown["can_adopt"] is True and shown["adopt_blocked"] is None
+    assert (shown["public_ttl"], shown["zone_ttl"], shown["suggested_ttl"]) == (7001, 3600, 7200)
+    done = client.post(f"{CHECK_API}/adopt", json={"key": key}, headers=HEADERS)
+    assert done.status_code == 200 and done.json()["ttl"] == 7200
+    db.expire_all()  # die Übernahme lief in einer anderen Sitzung
+    check_with(db, settings, answers)
+    assert status_of(client, key)["status"] == "ok"
 
 
-def test_suggested_ttl_rounds_up_to_common_values() -> None:
-    assert [suggested_ttl(value) for value in (0, 300, 6912, 85012, 172801)] == [
-        60,
-        300,
-        7200,
-        86400,
-        172801,
-    ]
+@pytest.mark.db
+def test_adopt_names_the_reason_when_only_the_second_server_differs(
+    db: Session, tmp_path: Path
+) -> None:
+    client, _, settings = adopt_setup(
+        db, tmp_path, [{"name": "www", "type": "A", "value": "192.0.2.1"}]
+    )
+    key = "www.example.com|A"
+    check_with(db, settings, {key: PublicAnswer(values=["192.0.2.1"], ttl=300)})
+    row = db.scalars(select(MonDnsRow).where(MonDnsRow.key == key)).one()
+    row.status, row.data = "abweichend", {**row.data, "second": []}
+    db.commit()
+    shown = status_of(client, key)
+    assert shown["can_adopt"] is False and "nur der zweite" in shown["adopt_blocked"]
+    answer = client.post(f"{CHECK_API}/adopt", json={"key": key}, headers=HEADERS)
+    assert answer.status_code == 409 and "nur der zweite" in answer.json()["detail"]
+
+
+def test_suggested_ttl_keeps_full_minutes_and_rounds_up_the_rest() -> None:
+    for kept in (60, 300, 1500, 5400, 86400, 1209600):
+        assert suggested_ttl(kept) == kept
+    for measured, wanted in ((0, 60), (299, 300), (6912, 7200), (85012, 86400), (999999, 999999)):
+        assert suggested_ttl(measured) == wanted
 
 
 @pytest.mark.db

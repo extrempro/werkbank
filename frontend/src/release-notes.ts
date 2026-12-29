@@ -91,6 +91,51 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.418.0",
+    date: "2026-12-29",
+    summary: "Beim Einzeichnen siehst du nur die Access Points, die zum Standort gehören.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Standorte: Beim Einzeichnen stehen zuerst nur die Access Points zur Wahl, deren Firewall zu diesem Standort gehört. „Alle anzeigen“ holt die übrigen dazu.",
+          "Zu welchem Standort eine Firewall gehört, erkennt die Werkbank an ihrem Rack und an schon eingezeichneten Access Points. Sonst wählst du es einmal unter „Standorte der Firewalls“, auch mehrere.",
+          "Access Points: Über der Liste steht je Standort, wie viele noch einzuzeichnen sind. Mit dem neuen Filter „Standort“ siehst du nur diese.",
+        ],
+        images: [
+          {
+            file: "0.418.0-access-points-standort-vorher.webp",
+            alt: "Liste der Access Points mit Suche und Filtern, ohne Angabe je Standort",
+            label: "Vorher",
+            caption: "Offen war nur, wie viele insgesamt fehlen",
+          },
+          {
+            file: "0.418.0-access-points-standort-nachher.webp",
+            alt: "Über der Liste steht „16 noch einzuzeichnen“ mit der Zahl je Standort und dem Knopf „Standorte der Firewalls“, dazu der Filter „Standort“",
+            label: "Nachher",
+            caption: "Zahl je Standort und Filter",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.417.1",
+    date: "2026-12-29",
+    summary:
+      "Im DNS-Abgleich lässt sich der öffentliche Stand auch nach einem Update gleich übernehmen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "DNS-Abgleich: Wich nur die TTL ab, fehlte „Öffentlichen Stand übernehmen“ nach dem Update bis zum nächsten Abgleich. Jetzt ist der Knopf gleich da.",
+          "Der Vorschlag für die neue TTL entspricht dem gemessenen Wert, wenn der volle Minuten hat. Ist er krumm, zum Beispiel 85012, siehst du am Feld, warum ein anderer Wert vorgeschlagen ist.",
+          "Kommt ein neues Ergebnis, während ein Eintrag offen ist, passt sich das Feld für die neue TTL an. Bisher blieb dort der alte Vorschlag stehen oder es war leer.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.417.0",
     date: "2026-12-29",
     summary: "Der Netzplan zeigt die VPN-Tunnel zwischen den Standorten.",

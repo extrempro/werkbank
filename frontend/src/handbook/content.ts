@@ -3872,7 +3872,7 @@ export const AREAS: readonly Area[] = [
                   "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Neu“ nur die, die beim letzten Lauf dazukamen, „Bewusst so gelassen“ die bewusst so gelassenen, „Alle“ alles. Das Suchfeld filtert nach Name, Zone, Typ und Wert.",
                   "Ein Klick auf einen Eintrag öffnet ein Blatt von rechts: Soll (Werkbank) und öffentlich nebeneinander, Name und Werte zum Kopieren und „Zum Eintrag in der Zone“. Mit den Pfeiltasten blätterst du, Esc oder Zurück im Browser schließt das Blatt.",
                   "Wer „Pflegen“ hat, kann eine Abweichung auf zwei Arten auflösen: Ist der Eintrag beim Anbieter falsch, korrigierst du ihn dort; ist die Zone in der Werkbank veraltet, übernimmt „Öffentlichen Stand übernehmen“ (intern: „Stand der DNS-Server übernehmen“) die Werte aus dem DNS in die Zone. Fehlt ein Eintrag im DNS, setzt diese Aktion ihn auf „nicht aktiv“. Steht dort stattdessen ein CNAME, kommt er dafür in die Zone.",
-                  "Weicht die TTL ab, gibst du beim Übernehmen die neue an. Gemessen wird oft nur die Restzeit, deshalb schlägt die Werkbank den nächsten üblichen Wert vor, z. B. 86400 statt 85012.",
+                  "Weicht die TTL ab, gibst du beim Übernehmen die neue an. Volle Minuten übernimmt die Werkbank so, wie sie gemessen sind. Krumme Werte sind meist nur die Restzeit aus einem Zwischenspeicher, dann schlägt sie den nächsten üblichen Wert vor, z. B. 86400 statt 85012. Die genaue TTL steht beim Anbieter.",
                   "War bei einem der Werte „Im Abgleich prüfen“ ausgeschaltet, schaltet das Übernehmen es wieder ein. Die Rückmeldung nennt alles, was sich geändert hat.",
                   "Übernommene Einträge zählen nicht mehr als Problem und stehen unter „Alle“ als „wird neu geprüft“. Der nächste Abgleich startet gleich, und die Seite zeigt das Ergebnis von selbst. Ist der Abgleich ausgeschaltet, bleibt es dabei, bis er wieder läuft.",
                   "„Bewusst so lassen“ mit einem Grund lässt eine gewollte Abweichung stehen. Sie zählt dann nicht mehr als Problem und meldet sich nicht in der Glocke, bis sich Stand oder Werte ändern. „Wieder öffnen“ hebt das auf.",
@@ -4480,7 +4480,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne die Etage und tippe auf „Access Points einzeichnen“. Aus der Liste „Access Points“ führt „Platz wählen“ dorthin.",
                   "Pflegst du mehrere Bereiche, wähl einmal, zu welchem sie gehören.",
-                  "Wähl den Access Point. Oben stehen die von Firewalls, die an diesem Standort schon im Einsatz sind.",
+                  "Wähl den Access Point. Du siehst zuerst nur die, deren Firewall zu diesem Standort gehört. „Alle anzeigen“ holt die übrigen dazu.",
                   "Tippe auf die Stelle im Grundriss. Damit ist er gespeichert, und sein Ort ist diese Etage. Mit „+“, zwei Fingern oder Strg und Mausrad vergrößerst du den Grundriss vorher.",
                   "Mach mit dem nächsten weiter oder tippe auf „Fertig“. „Rückgängig“ in der Meldung nimmt den letzten zurück.",
                 ],
@@ -4491,6 +4491,20 @@ export const AREAS: readonly Area[] = [
                   "Der Name kommt aus der FortiGate. Name, Bereich und Anschluss änderst du danach am Access Point.",
                   "„Vermutlich Ersatz“: Ein neues Gerät heißt wie ein Platz, dessen Gerät weg oder offline ist. „Bei … tauschen“ setzt es dort ein.",
                   "„Ohne FortiGate eintragen“ legt ein anderes Modell oder einen leeren Platz an. Gibt es kein neues Gerät, heißt der Knopf „Access Point setzen“.",
+                ],
+              },
+              { kind: "heading", text: "Standorte der Firewalls" },
+              {
+                kind: "text",
+                text: "Eine FortiGate meldet nicht, wo ihre Access Points hängen. Die Werkbank schließt es aus dem Standort der Firewall.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Von selbst erkannt: Die Firewall steht als Rack-Gerät in einem Rack an diesem Standort, oder dort ist schon ein Access Point von ihr eingezeichnet.",
+                  "Sonst öffnest du unter „Access Points“ den Knopf „Standorte der Firewalls“ und kreuzt die Standorte an. Dafür brauchst du auch das Recht „FortiGate“ und einen eigenen Bereich.",
+                  "Was du ankreuzt, gilt statt des Erkannten. Nimmst du alle Kreuze weg, gilt wieder, was die Werkbank erkennt.",
+                  "Versorgt eine Firewall mehrere Standorte, stehen ihre Access Points an jedem davon zur Wahl, bis sie eingezeichnet sind.",
                 ],
               },
               { kind: "heading", text: "Ändern und löschen" },
@@ -4517,6 +4531,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Sie ist nach Firewall gruppiert, ohne das Recht „FortiGate“ nach Standort; dann fehlt auch die Firewall.",
                   "Mit „Offline oder fehlt“, „Ohne Anschluss“, „Nicht eingezeichnet“ und „Platz ohne Gerät“ findest du, was noch zu tun ist.",
+                  "Über der Liste steht je Standort, wie viele noch einzuzeichnen sind. Der Filter „Standort“ zeigt nur diese und die schon eingezeichneten dort.",
                   "Ein Klick auf eine Zeile öffnet rechts ein Blatt mit Ort, Gerät, Weg zum Switch und Verlauf, mit dem Recht „FortiGate“ auch mit den SSIDs. „Vorige“ und „Nächste“ blättern durch die Liste, auch die Pfeiltasten.",
                   "Im Blatt kannst du bearbeiten und das Gerät tauschen, wenn du den Bereich pflegst. Verschieben und löschen geht am Grundriss.",
                   "Zum Grundriss kommst du über das Symbol beim Ort oder „Im Grundriss zeigen“. „Access Points“ oben führt von dort zurück ins Blatt.",
@@ -4660,16 +4675,18 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Stehen beide im selben Raum, sind sie im Plan ein Gerät. In den Racks bleiben es zwei.",
-                  "Stehen sie in verschiedenen Räumen, siehst du beide, verbunden mit einer doppelten Linie „HA“. Die Linie ist kein Kabel.",
+                  "Stehen sie in verschiedenen Räumen oder gehören sie zu verschiedenen Bereichen, siehst du beide, verbunden mit einer doppelten Linie „HA“. Die Linie ist kein Kabel.",
                   "Der gefüllte Punkt oder „aktiv“ zeigt, welche beim letzten Abruf gearbeitet hat. Dafür brauchst du das Recht, die FortiGates anzusehen.",
                   "Die Karte sagt, was passiert, wenn nur eine ausfällt und wenn beide ausfallen. Geräte, die nur an einer hängen, nennt sie mit Namen: Dort fehlt eine zweite Leitung.",
+                  "Hängen die beiden an verschiedenen Switches, rechnet die Werkbank damit, dass der Verbund umschaltet, sobald die aktive keinen Weg mehr hat. Ob das bei euch so eingestellt ist, weiß sie nicht; die Karte weist darauf hin.",
+                  "Antwortet die FortiGate länger als einen Tag nicht, steht in der Karte, von wann die Angaben sind.",
                   "VPN-Tunnel gelten für beide zusammen.",
                 ],
               },
               { kind: "heading", text: "Wenn ein ganzer Raum ausfällt" },
               {
                 kind: "text",
-                text: "Klick im Netzplan oder in 3D auf einen Raum, such ihn unter „Gerät oder Raum suchen“ oder wähl in der Karte eines Geräts „Ausfall des Raums zeigen“. Blau ist, was im Raum steht, rot, was dadurch in anderen Räumen ohne Netz ist. Gerechnet ist, dass alle Switches und Firewalls darin zugleich ausfallen. Feste Leitungen, die nur durch den Raum führen, zählen weiter.",
+                text: "Klick im Netzplan oder in 3D auf einen Raum, such ihn unter „Gerät oder Raum suchen“ oder wähl in der Karte eines Geräts „Ausfall des Raums zeigen“. Blau ist, was im Raum steht, rot, was dadurch in anderen Räumen ohne Netz ist. Gerechnet ist, dass alle Switches und Firewalls darin zugleich ausfallen. Feste Leitungen, die nur durch den Raum führen, zählen weiter. Steht nur ein Teil eines Stacks im Raum, zählt der ganze Stack als ausgefallen. Für Geräte ohne bekannte Leitung lässt sich nichts sagen; das steht dann dabei.",
               },
               { kind: "heading", text: "Punkte klären" },
               {

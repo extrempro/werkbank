@@ -287,7 +287,7 @@ export function TopologyPage() {
       kind={`Raum, ${placeText(entry.room)}`}
       onClose={() => select(null)}
     >
-      <RoomFacts room={entry} onUnit={select} />
+      {net && <RoomFacts net={net} room={entry} onUnit={select} />}
     </Card>
   );
   const cardOf = (move: ReactNode) =>
