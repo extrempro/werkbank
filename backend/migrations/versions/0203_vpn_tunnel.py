@@ -1,13 +1,13 @@
 """Netzplan: Gegenseite von VPN-Tunneln, von Hand zugeordnet
 
-Revision ID: 0204
+Revision ID: 0203
 Revises: 0202
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0204"
+revision = "0203"
 down_revision = "0202"
 branch_labels = None
 depends_on = None
