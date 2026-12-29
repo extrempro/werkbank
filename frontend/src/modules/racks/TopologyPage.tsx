@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Segmented } from "../../components/Field";
@@ -11,6 +11,8 @@ import { RACK_DEVICES_PATH } from "../../navigation";
 import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { devicePath } from "./api";
+import type { NetStageProps } from "./scene/NetStage";
+import { SceneLost } from "./scene/SceneLost";
 import { TopologyFacts } from "./TopologyFacts";
 import { TopologyList } from "./TopologyList";
 import { TopologyPlan } from "./TopologyPlan";
@@ -26,6 +28,17 @@ import {
   type NetUnit,
   type Topology,
 } from "./topology";
+
+function SceneMissing({ onFlat }: NetStageProps) {
+  return (
+    <SceneLost button="Netzplan ansehen" onFlat={onFlat}>
+      Die 3D-Ansicht konnte nicht geladen werden. Lade die Seite neu und versuch es noch einmal.
+    </SceneLost>
+  );
+}
+
+// three.js ist groß und wird erst geladen, wenn jemand 3D öffnet
+const NetStage = lazy(() => import("./scene/NetStage").catch(() => ({ default: SceneMissing })));
 
 const text = (value: string) => value.toLocaleLowerCase("de");
 
@@ -145,7 +158,9 @@ function Gaps({ data }: { data: Topology }) {
 export function TopologyPage() {
   const { data, failed } = useTopology();
   const net = useMemo(() => data && new Net(data), [data]);
-  const list = useSearchParam("darstellung") === "liste";
+  const shown = useSearchParam("darstellung");
+  const view = shown === "liste" || shown === "3d" ? shown : "plan";
+  const list = view === "liste";
   const chosen = Number(useSearchParam("auswahl"));
   const selected = net?.units.get(chosen) ?? null;
   const vlanText = useSearchParam("vlan");
@@ -226,12 +241,13 @@ export function TopologyPage() {
             <Segmented
               compact
               label="Darstellung"
-              value={list ? "liste" : "plan"}
+              value={view}
               options={[
                 { value: "plan", label: "Netzplan" },
+                { value: "3d", label: "3D" },
                 { value: "liste", label: "Liste" },
               ]}
-              onChange={(value) => replaceParams({ darstellung: value === "liste" ? value : "" })}
+              onChange={(value) => replaceParams({ darstellung: value === "plan" ? "" : value })}
             />
             {!list && (
               <SearchField
@@ -308,6 +324,17 @@ export function TopologyPage() {
                 }
               />
             </>
+          ) : view === "3d" ? (
+            <Suspense fallback={<p role="status">3D-Ansicht wird geladen …</p>}>
+              <NetStage
+                net={net}
+                selected={selected}
+                vlan={vlan}
+                onSelect={select}
+                card={selected ? unitCard(selected, null) : todo ? todoCard : null}
+                onFlat={() => replaceParams({ darstellung: "" })}
+              />
+            </Suspense>
           ) : (
             <TopologyPlan
               net={net}

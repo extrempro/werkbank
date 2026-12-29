@@ -15,6 +15,7 @@ from tests.test_vlan_check import ALL, NETZ, _stack, _wipe, host, port, read, sy
 from tests.xlsx_util import sheet_rows
 from werkbank.core.models import AuditLog
 from werkbank.core.sessions import now_utc
+from werkbank.modules.inventory.models import InventoryFloor
 from werkbank.modules.monitoring.zabbix.client import TextItem
 from werkbank.modules.racks.neighbor_models import RackNeighborReading
 from werkbank.modules.racks.neighbor_readings import store_neighbor_items
@@ -188,6 +189,21 @@ def test_only_cables(net: World) -> None:
     assert last["depth"] == 2 and last["devices"] == 1 and last["end_devices"] is None
     assert unit(data, "SW-1")["lost"] == [last["id"]]
     assert last["room"]["name"] == "Server"
+
+
+@pytest.mark.db
+def test_floors_stand_above_each_other(net: World) -> None:
+    _switch(net)
+    floor = net.db.get_one(InventoryFloor, net.floor)
+    before = floor.position
+    floor.position = -1
+    net.db.commit()
+    try:
+        [unit] = net.send("get", "/topologie")["units"]
+        assert (unit["level"], unit["room"]["floor"]) == (-1, "UG")
+    finally:
+        floor.position = before
+        net.db.commit()
 
 
 @pytest.mark.db

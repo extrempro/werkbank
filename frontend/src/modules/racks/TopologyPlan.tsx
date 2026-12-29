@@ -14,7 +14,7 @@ import { IconButton } from "../../components/IconButton";
 import { useCamera } from "./cableCamera";
 import { useGestures } from "./cableGestures";
 import { useFullScreen } from "./fullScreen";
-import { carries, kindText, type Net, type NetLink, type NetUnit } from "./topology";
+import { kindText, type Net, type NetUnit } from "./topology";
 import {
   areaOf,
   drawingOf,
@@ -29,6 +29,7 @@ import {
   type NetDrawing,
   type Point,
 } from "./topologyLayout";
+import { marksOf, type Marks, type Tone } from "./topologyMarks";
 import { useMoves } from "./topologyMoves";
 
 /** Darunter ist die übliche Schrift nicht mehr zu lesen: größere Namen, dafür ohne Anschlüsse */
@@ -45,45 +46,6 @@ const ARROWS: Partial<Record<string, Point>> = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 };
-
-type Tone = "wahl" | "weg" | "aus" | "blass" | "";
-
-/** Was hervorgehoben ist: das gewählte Gerät mit Weg und Folgen, sonst das gewählte VLAN */
-interface Marks {
-  unit: (unit: NetUnit) => Tone;
-  link: (link: NetLink) => Tone;
-  gate: (unit: NetUnit) => Tone;
-}
-
-function marksOf(net: Net, selected: NetUnit | null, vlan: number | null): Marks {
-  if (selected) {
-    const way = net.way(selected);
-    const lost = new Set(selected.lost);
-    return {
-      unit: ({ id }) =>
-        id === selected.id ? "wahl" : way.units.has(id) ? "weg" : lost.has(id) ? "aus" : "blass",
-      link: ({ id, a, b }) => {
-        const inside = (end: number) => end === selected.id || lost.has(end);
-        return way.links.has(id)
-          ? "weg"
-          : lost.size > 0 && inside(a) && inside(b)
-            ? "aus"
-            : "blass";
-      },
-      gate: ({ id }) => (way.units.has(id) ? "weg" : "blass"),
-    };
-  }
-  if (vlan !== null) {
-    const links = net.data.links.filter((link) => carries(link, vlan));
-    const units = new Set(links.flatMap(({ a, b }) => [a, b]));
-    return {
-      unit: ({ id }) => (units.has(id) ? "" : "blass"),
-      link: (link) => (carries(link, vlan) ? "" : "blass"),
-      gate: () => "blass",
-    };
-  }
-  return { unit: () => "", link: () => "", gate: () => "" };
-}
 
 function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: Marks }) {
   const rows = [
