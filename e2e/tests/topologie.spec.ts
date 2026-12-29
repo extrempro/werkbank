@@ -52,7 +52,7 @@ async function device(
 }
 
 /** Firewall, daran ein Switch, dahinter ein zweiter */
-async function smallNet(page: Page, tag: string) {
+async function smallNet(page: Page, tag: string): Promise<string> {
   await cleanUp(page, tag);
   const floor = await ownRoom(page, tag);
   const { rooms } = (await (
@@ -87,6 +87,7 @@ async function smallNet(page: Page, tag: string) {
       label: "",
     });
   }
+  return room.name;
 }
 
 test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
@@ -103,7 +104,7 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   await expect(node("sw-1")).toBeAttached();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await page.getByLabel("Gerät suchen").fill(`sw-1 ${tag}`);
+  await page.getByLabel("Gerät oder Raum suchen").fill(`sw-1 ${tag}`);
   await page.getByRole("option", { name: new RegExp(`^sw-1 ${tag}`) }).click();
   const card = page.getByRole("region", { name: `sw-1 ${tag}` });
   await expect(card).toContainText(
@@ -149,7 +150,7 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   await page.getByRole("button", { name: "3D", exact: true }).click();
   const space = page.getByRole("region", { name: /^3D-Ansicht der Räume/ });
   await expect(space.locator("canvas")).toBeVisible();
-  await page.getByLabel("Gerät suchen").fill(`sw-1 ${tag}`);
+  await page.getByLabel("Gerät oder Raum suchen").fill(`sw-1 ${tag}`);
   await page.getByRole("option", { name: new RegExp(`^sw-1 ${tag}`) }).click();
   await expect(card).toContainText("ist 1 weiteres Gerät ohne Netz");
   const sign = page.locator('.topo-sign[data-ton="wahl"]');
@@ -197,7 +198,7 @@ test("Topologie: Gerät mit der Maus ziehen, dunkel lesbar", async ({
   await loginAs(page, ROLES, "Rita Rack");
   await smallNet(page, tag);
   await page.goto("/bestand/racks/topologie");
-  await page.getByLabel("Gerät suchen").fill(`sw-2 ${tag}`);
+  await page.getByLabel("Gerät oder Raum suchen").fill(`sw-2 ${tag}`);
   await page.getByRole("option", { name: new RegExp(`^sw-2 ${tag}`) }).click();
   const card = page.getByRole("region", { name: `sw-2 ${tag}` });
   await expect(card).toBeVisible();
@@ -433,7 +434,7 @@ test("Topologie: VPN-Tunnel ansehen und Gegenseite zuordnen", async ({
   });
 
   await page.goto("/bestand/racks/topologie");
-  await page.getByLabel("Gerät suchen").fill(`fw ${tag}`);
+  await page.getByLabel("Gerät oder Raum suchen").fill(`fw ${tag}`);
   await page.getByRole("option", { name: new RegExp(`^fw ${tag}`) }).click();
   const card = page.getByRole("region", { name: `fw ${tag}`, exact: true });
   await expect(card).toContainText("Tunnel vpn-b, dort vpn-a");
@@ -457,4 +458,104 @@ test("Topologie: VPN-Tunnel ansehen und Gegenseite zuordnen", async ({
   await expect(page.getByRole("button", { name: "VPN zuordnen" })).toHaveCount(
     0,
   );
+});
+
+test("Topologie: HA-Verbund und Ausfall eines Raums", async ({
+  page,
+}, testInfo) => {
+  test.slow();
+  const tag = `Ha ${testInfo.project.name}`;
+  await loginAs(page, ROLES, "Rita Rack");
+  const room = await smallNet(page, tag);
+  let together = false;
+  // Ob FortiGates ein Verbund sind, sagt das IT-Monitoring; hier ist es erfunden
+  await page.route("**/api/racks/topologie", async (route) => {
+    const answer = await route.fetch();
+    const data = (await answer.json()) as {
+      units: { id: number; name: string; room: { name: string } | null }[];
+    };
+    const wall = data.units.find(({ name }) => name === `fw ${tag}`)!;
+    const first = data.units.find(({ name }) => name === `sw-1 ${tag}`)!;
+    const far = 987654;
+    const member = (id: number, name: string, place: string) => ({
+      device_id: id,
+      unit_id: together ? wall.id : id,
+      name,
+      room: place,
+      active: id === wall.id,
+      linked: id === wall.id,
+      lost: id === wall.id ? [first.id] : [],
+    });
+    const ha = {
+      unit_id: wall.id,
+      name: `fw ${tag} / fw-b ${tag}`,
+      members: [
+        member(wall.id, `fw ${tag}`, room),
+        member(far, `fw-b ${tag}`, "Technik B"),
+      ],
+      lost: [first.id],
+    };
+    const units = [
+      ...data.units.map((unit) => (unit === wall ? { ...unit, ha } : unit)),
+      {
+        ...wall,
+        id: far,
+        name: `fw-b ${tag}`,
+        ha,
+        lost: [],
+        room: { ...wall.room, id: far, name: "Technik B" },
+      },
+    ];
+    await route.fulfill({
+      json: { ...data, units: together ? units.slice(0, -1) : units },
+    });
+  });
+
+  await page.goto("/bestand/racks/topologie");
+  const search = page.getByLabel("Gerät oder Raum suchen");
+  await search.fill(`fw-b ${tag}`);
+  await page.getByRole("option", { name: new RegExp(`^fw-b ${tag}`) }).click();
+  const card = page.getByRole("region", { name: `fw-b ${tag}`, exact: true });
+  await expect(card).toContainText("Firewall im HA-Verbund");
+  await expect(card).toContainText(`Fällt nur fw-b ${tag} aus, geht es über`);
+  await expect(card).toContainText("ist keine Leitung bekannt");
+  await expect(page.locator(".topo-ha-sign")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Vom Gerät zu seinem Raum, dort steht, wer weiterläuft
+  await card.getByRole("button", { name: "Ausfall des Raums zeigen" }).click();
+  const outage = page.getByRole("region", { name: "Technik B" });
+  await expect(outage).toContainText("aus dem HA-Verbund steht in");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Der andere Raum über die Suche; dieser Ausfall ist gerechnet, nicht erfunden
+  await search.fill(room);
+  await page
+    .getByRole("option", { name: new RegExp(`^${room}.*Raum`) })
+    .click();
+  const own = page.getByRole("region", { name: room, exact: true });
+  await expect(own).toContainText("Fällt der ganze Raum aus, fehlen seine 3");
+  await page.getByRole("button", { name: "Liste", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: room });
+  await expect(sheet).toContainText("Geräte in diesem Raum (3)");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await sheet.getByRole("button", { name: "Im Netzplan zeigen" }).click();
+  await expect(own).toBeVisible();
+
+  // Im selben Raum ein Gerät mit beiden Mitgliedern
+  together = true;
+  await page.goto("/bestand/racks/topologie");
+  await search.fill(`fw ${tag}`);
+  await page.getByRole("option", { name: new RegExp(`^fw ${tag}`) }).click();
+  await expect(
+    page.getByRole("link", { name: `fw-b ${tag} öffnen` }),
+  ).toBeVisible();
+  await expect(page.locator(".topo-ha-sign")).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await cleanUp(page, tag);
 });

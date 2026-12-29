@@ -40,6 +40,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.419.0",
+    date: "2026-12-29",
+    summary:
+      "Der Netzplan kennt Firewalls im HA-Verbund und zeigt, was mit einem ganzen Raum ausfällt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: Zwei FortiGates, die sich gegenseitig ersetzen (HA-Verbund), gehören jetzt zusammen. Stehen sie im selben Raum, sind sie ein Gerät, sonst verbindet sie eine Linie „HA“. Eintragen musst du dafür nichts.",
+          "Ein Klick auf den Verbund zeigt, was passiert, wenn eine der beiden oder beide ausfallen, und welche Switches nur an einer hängen.",
+          "Ein Klick auf einen Raum zeigt, was ohne Netz ist, wenn der ganze Raum ausfällt. Du findest Räume auch über die Suche und über die Karte eines Geräts.",
+          "VPN-Tunnel hängen am Verbund. Übernimmt die andere Firewall, bleibt der Plan gleich.",
+        ],
+        images: [
+          {
+            file: "0.419.0-topologie-ha.webp",
+            alt: "Netzplan mit einem HA-Verbund aus zwei Firewalls; die Karte nennt, was ohne eine und ohne beide ausfällt",
+            caption: "HA-Verbund im Netzplan",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.418.0",
     date: "2026-12-29",
     summary: "Beim Einzeichnen siehst du nur die Access Points, die zum Standort gehören.",

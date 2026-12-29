@@ -1,19 +1,20 @@
 import { TodoPill } from "../../components/TodoPanel";
 import { DetailSheet } from "../../components/DetailSheet";
-import { Link } from "../../components/Link";
-import { devicePath } from "./api";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import {
   counted,
   endsText,
+  isMerged,
   kindText,
+  membersIn,
   placeText,
   sectionText,
   type Net,
+  type NetRoom,
   type NetUnit,
   type Seen,
 } from "./topology";
-import { TopologyFacts } from "./TopologyFacts";
+import { DeviceLinks, RoomFacts, TopologyFacts } from "./TopologyFacts";
 
 type Sort = "ort" | "name" | "an" | "zweit" | "daran" | "aus";
 type Group = "raum" | "abschnitt" | "an" | "keine";
@@ -45,12 +46,27 @@ function Lost({ unit }: { unit: NetUnit }) {
   if (unit.depth === null) {
     return <span className="budget-muted">nicht bekannt</span>;
   }
-  return unit.lost.length > 0 ? (
-    <strong className="topo-lost">
-      {counted(unit.lost.length, "weiteres Gerät", "weitere Geräte")} ohne Netz
-    </strong>
-  ) : (
-    "nur was direkt daran hängt"
+  const text = (count: number) =>
+    count > 0 ? (
+      <strong className="topo-lost">
+        {counted(count, "weiteres Gerät", "weitere Geräte")} ohne Netz
+      </strong>
+    ) : (
+      "nur was direkt daran hängt"
+    );
+  if (!unit.ha) {
+    return text(unit.lost.length);
+  }
+  return (
+    <>
+      {membersIn(unit).map(({ device_id, name, lost }) => (
+        <div key={device_id}>
+          {isMerged(unit) ? `nur ${name}: ` : "allein: "}
+          {lost.length > 0 ? text(lost.length) : "der Verbund läuft weiter"}
+        </div>
+      ))}
+      <div>ganzer Verbund: {text(unit.ha.lost.length)}</div>
+    </>
   );
 }
 
@@ -59,14 +75,19 @@ export function TopologyList({
   net,
   vlan,
   selected,
+  room,
   onSelect,
+  onRoom,
   onPlan,
   onExport,
 }: {
   net: Net;
   vlan: ReadonlySet<number> | null;
   selected: NetUnit | null;
+  /** Raum, dessen Ausfall zu sehen ist */
+  room: NetRoom | null;
   onSelect: (id: number | null) => void;
+  onRoom: (id: number) => void;
   /** Gerät im Netzplan zeigen */
   onPlan: () => void;
   onExport: (ids: number[] | null) => void;
@@ -140,7 +161,7 @@ export function TopologyList({
         unit.room?.name,
         unit.room && placeText(unit.room),
         ...net.up(unit).map(({ other }) => other.name),
-        ...net.tunnels(unit).flatMap(({ other, own }) => [other.name, ...own]),
+        ...net.tunnels(unit).flatMap(({ name, own }) => [name, ...own]),
       ]}
       filters={[
         { value: "alle", label: "Alle", test: () => true },
@@ -166,6 +187,24 @@ export function TopologyList({
       )}
       target={(unit) => ({ open: () => onSelect(unit.id), current: unit.id === selected?.id })}
       sheet={(shown) => {
+        if (room) {
+          return (
+            <DetailSheet label={room.room.name} onClose={() => onSelect(null)}>
+              <div className="detail-body topo-sheet">
+                <header>
+                  <p className="module-label">Raum, {placeText(room.room)}</p>
+                  <h2 className="dns-wrap">{room.room.name}</h2>
+                </header>
+                <RoomFacts net={net} room={room} onUnit={onSelect} />
+                <div className="actions">
+                  <button type="button" className="button button-primary" onClick={onPlan}>
+                    Im Netzplan zeigen
+                  </button>
+                </div>
+              </div>
+            </DetailSheet>
+          );
+        }
         if (!selected) {
           return null;
         }
@@ -189,9 +228,7 @@ export function TopologyList({
                 <button type="button" className="button button-primary" onClick={onPlan}>
                   Im Netzplan zeigen
                 </button>
-                <Link to={devicePath(selected.device_id)} className="button button-secondary">
-                  Gerät öffnen
-                </Link>
+                <DeviceLinks unit={selected} />
               </>
             }
           >
@@ -200,7 +237,7 @@ export function TopologyList({
                 <p className="module-label">{kindText(selected)}</p>
                 <h2 className="dns-wrap">{selected.name}</h2>
               </header>
-              <TopologyFacts net={net} unit={selected} />
+              <TopologyFacts net={net} unit={selected} onRoom={onRoom} />
             </div>
           </DetailSheet>
         );
@@ -233,9 +270,9 @@ export function TopologyList({
             ) : (
               <>
                 {unit.depth === null ? "keine Leitung bekannt" : "oben im Plan"}
-                {net.tunnels(unit).map(({ other }) => (
+                {net.tunnels(unit).map(({ other, name }) => (
                   <div key={other.id} className="cell-sub">
-                    VPN zu {other.name}
+                    VPN zu {name}
                   </div>
                 ))}
               </>

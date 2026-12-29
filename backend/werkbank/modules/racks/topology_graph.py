@@ -38,16 +38,22 @@ class Graph:
         """Wer ohne dieses Gerät keinen Weg mehr nach oben hat"""
         if unit not in self.depth or (len(self.near[unit]) < 2 and unit not in self.roots):
             return set()
-        kept = _reach(self.near, self.roots - {unit}, unit)
-        return {other for other in self.depth if other != unit and other not in kept}
+        return self.lost_with({unit})
+
+    def lost_with(self, gone: Collection[int]) -> set[int]:
+        """Wer keinen Weg mehr nach oben hat, wenn alle diese Geräte zugleich ausfallen"""
+        kept = _reach(self.near, self.roots.difference(gone), gone)
+        return {other for other in self.depth if other not in gone and other not in kept}
 
 
-def _reach(near: dict[int, set[int]], start: Iterable[int], without: int | None = None) -> set[int]:
+def _reach(
+    near: dict[int, set[int]], start: Iterable[int], without: Collection[int] = ()
+) -> set[int]:
     seen = set(start)
     todo = list(seen)
     while todo:
         for other in near[todo.pop()]:
-            if other != without and other not in seen:
+            if other not in without and other not in seen:
                 seen.add(other)
                 todo.append(other)
     return seen

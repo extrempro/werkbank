@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Net, type Topology } from "./topology";
-import { bigNet, link, NET, room, unit } from "./topologyFixture";
+import { bigNet, haNet, link, NET, room, unit } from "./topologyFixture";
 import { DEPTH, netSpaceOf, type NetSpace, type Room3 } from "./topologySpace";
 
 const spaceOf = (data: Topology) => netSpaceOf(new Net(data));
@@ -126,5 +126,14 @@ describe("Netzplan in 3D", () => {
     expect(space.units.get(7)?.room).toMatchObject({ name: "Ohne Raum", level: null });
     expect(space.zones.map(({ title }) => title)).toEqual(["Gebäude A", "Ohne Raum"]);
     expect(spaceOf({ ...NET, units: [], links: [], issues: [] }).ways).toEqual([]);
+  });
+
+  it("verbindet einen HA-Verbund in zwei Räumen, aber nicht wie eine Leitung", () => {
+    const space = spaceOf(haNet(true));
+    const [line, ...more] = space.ways.filter(({ ha }) => ha);
+    expect(more).toEqual([]);
+    expect(line?.rooms.map(({ name }) => name)).toEqual(["Technik 1", "Technik 2"]);
+    expectConnected(space);
+    expect(spaceOf(haNet(false)).ways.some(({ ha }) => ha)).toBe(false);
   });
 });

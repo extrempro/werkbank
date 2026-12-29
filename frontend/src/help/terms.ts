@@ -668,6 +668,16 @@ export const HELP = {
     text: "Berechnet aus den bekannten Verbindungen: wer keinen Weg mehr zur Firewall hat. Die Angabe ist nur so gut wie die Leitungen im Plan.",
     topic: ["it-bestand", "topologie"],
   },
+  "racks.netzplan-ha": {
+    term: "HA-Verbund",
+    text: "Mehrere FortiGates, die sich ersetzen. Fällt eine aus, übernimmt die andere, wenn alles auch an ihr hängt.",
+    topic: ["it-bestand", "topologie"],
+  },
+  "racks.netzplan-raum": {
+    term: "Ausfall eines Raums",
+    text: "Gerechnet ist, dass alle Switches und Firewalls darin zugleich ausfallen, zum Beispiel ohne Strom. Feste Leitungen, die nur hindurchführen, zählen als heil.",
+    topic: ["it-bestand", "topologie"],
+  },
   "racks.stack": {
     term: "Stack",
     text: "Mehrere Switches, die zusammen wie einer arbeiten und über eine Adresse erreichbar sind. Der Master steuert die anderen; die Nummer ist die, die am Switch eingestellt ist.",

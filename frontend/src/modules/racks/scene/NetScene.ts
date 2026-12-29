@@ -43,6 +43,7 @@ const TONES = {
     grey: 0x5b6b84,
     internet: 0x8a4fc9,
     vpn: 0x0e7490,
+    ha: 0x1f2937,
     wrong: 0xb86a00,
     lost: 0xb42318,
     chosen: 0x2563eb,
@@ -57,6 +58,7 @@ const TONES = {
     grey: 0x94a3b8,
     internet: 0xc39bf5,
     vpn: 0x67d5ea,
+    ha: 0xf4f6fb,
     wrong: 0xfbbf24,
     lost: 0xff8f86,
     chosen: 0x8fb8ff,
@@ -283,7 +285,8 @@ export class NetScene extends BaseScene {
     });
 
     this.tubes = space.ways.map((way) => {
-      const thick = way.gate || way.tunnel ? 0.1 : Math.min(0.14, 0.04 + way.links.length * 0.008);
+      const thick =
+        way.gate || way.tunnel || way.ha ? 0.1 : Math.min(0.14, 0.04 + way.links.length * 0.008);
       const mesh = new Mesh(
         tubeOf(curveOf(way.route, 0.4), thick, 7),
         new MeshBasicMaterial({ transparent: true }),
@@ -344,7 +347,9 @@ export class NetScene extends BaseScene {
         ? [marks.gate(way.gate)]
         : way.tunnel
           ? [marks.tunnel(way.tunnel)]
-          : way.links.map((link) => marks.link(link));
+          : way.ha
+            ? [marks.ha(way.ha)]
+            : way.links.map((link) => marks.link(link));
       const best = (["weg", "aus", "", "blass"] as const).find((one) => tones.includes(one)) ?? "";
       const here = way.gate
         ? whole
@@ -359,9 +364,11 @@ export class NetScene extends BaseScene {
             ? tone.internet
             : way.tunnel
               ? tone.vpn
-              : wrong
-                ? tone.wrong
-                : lane,
+              : way.ha
+                ? tone.ha
+                : wrong
+                  ? tone.wrong
+                  : lane,
       );
       mesh.material.opacity = best === "blass" ? 0.07 : 1;
       mesh.material.depthWrite = best !== "blass";

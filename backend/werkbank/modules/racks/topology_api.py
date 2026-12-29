@@ -49,6 +49,10 @@ def export_topology(request: Request, body: ExportIn, user: Reader, db: DbDep) -
     return download([sheet], "netzplan.xlsx")
 
 
+# Mehr Namen passen nicht sicher in eine Zelle (Excel: 32.767 Zeichen)
+LOST_MAX = 100
+
+
 def _over(unit: UnitOut, link: LinkOut, names: dict[int, str]) -> str:
     """„core-01 (Anschluss 49, dort 1/1/3)“, von diesem Gerät aus gesehen"""
     down = link.b == unit.id
@@ -70,13 +74,41 @@ def _vpn(data: TopologyOut, names: dict[int, str]) -> dict[int, list[str]]:
     return out
 
 
+def _kind(unit: UnitOut) -> str:
+    if unit.ha:
+        shown = [member for member in unit.ha.members if member.unit_id == unit.id]
+        return (
+            "Firewall im HA-Verbund" if len(shown) == 1 else f"HA-Verbund, {len(shown)} Firewalls"
+        )
+    return f"Stack, {unit.members} Switches" if unit.members else KINDS[unit.kind]
+
+
+def _lost(unit: UnitOut, names: dict[int, str]) -> str | None:
+    """Im HA-Verbund erst, was ohne ein Mitglied fehlt, dann, was ohne den ganzen Verbund fehlt"""
+
+    def text(lost: list[int]) -> str:
+        found = [names[other] for other in lost[:LOST_MAX]]
+        more = len(lost) - len(found)
+        return ", ".join([*found, *([f"+ {more} weitere"] if more else [])])
+
+    if unit.ha is None:
+        return text(unit.lost) or None
+    parts = [
+        f"nur {member.name}: {text(member.lost)}"
+        for member in unit.ha.members
+        if member.unit_id == unit.id and member.lost
+    ]
+    parts += [f"ganzer Verbund: {text(unit.ha.lost)}"] if unit.ha.lost else []
+    return "; ".join(parts) or None
+
+
 def sheet_rows(data: TopologyOut, units: list[UnitOut]) -> list[list[Cell]]:
     names = {unit.id: unit.name for unit in data.units}
     links = {link.id: link for link in data.links}
     head = ["Gerät", "Art", "Modell", "Standort", "Abschnitt", "Etage", "Raum"]
     head += ["Hängt an", "Weitere Leitung", "Access Points", "Weitere Rack-Geräte", "Endgeräte"]
     # Ohne Leserecht für die FortiGates fehlt die Spalte nicht, sie bleibt leer
-    vpn = _vpn(data, names)
+    vpn = _vpn(data, names | {unit.id: unit.ha.name for unit in data.units if unit.ha})
     out: list[list[Cell]] = [[*head, "Fällt es aus, ohne Netz", "VPN zu"]]
     for unit in units:
         up = [_over(unit, links[number], names) for number in unit.up]
@@ -84,7 +116,7 @@ def sheet_rows(data: TopologyOut, units: list[UnitOut]) -> list[list[Cell]]:
         out.append(
             [
                 unit.name,
-                f"Stack, {unit.members} Switches" if unit.members else KINDS[unit.kind],
+                _kind(unit),
                 unit.model or None,
                 room.site if room else None,
                 room.section if room else None,
@@ -95,8 +127,8 @@ def sheet_rows(data: TopologyOut, units: list[UnitOut]) -> list[list[Cell]]:
                 unit.access_points,
                 unit.devices,
                 unit.end_devices,
-                ", ".join(names[other] for other in unit.lost) or None,
-                "; ".join(vpn.get(unit.id, [])) or None,
+                _lost(unit, names),
+                "; ".join(vpn.get(unit.ha.unit_id if unit.ha else unit.id, [])) or None,
             ]
         )
     return out

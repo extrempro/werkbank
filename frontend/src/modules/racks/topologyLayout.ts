@@ -1,5 +1,12 @@
 import type { Area } from "./cableCamera";
-import { type NetLink, type NetTunnel, type NetUnit, type Topology } from "./topology";
+import {
+  anchorOf,
+  type HaPair,
+  type NetLink,
+  type NetTunnel,
+  type NetUnit,
+  type Topology,
+} from "./topology";
 
 /*
  * Anordnung des Netzplans, reine Rechnung ohne DOM. Je Standort ein Block: in der Mitte Core-Switches
@@ -37,6 +44,8 @@ export interface Label {
   text: string;
   /** Name des Standorts statt eines Raums */
   site?: boolean;
+  /** Raum, dessen Ausfall ein Klick zeigt */
+  room?: number;
 }
 export interface NetDrawing {
   width: number;
@@ -71,6 +80,7 @@ const MARGIN = 24;
 const outside = (unit: NetUnit) => unit.kind !== "switch";
 
 interface Room {
+  id: number;
   name: string;
   units: NetUnit[];
 }
@@ -100,14 +110,14 @@ function chained(units: readonly NetUnit[], parent: ReadonlyMap<number, number>)
 function columnsOf(rooms: readonly Room[], rows: number): Room[][] {
   const columns: Room[][] = [];
   let used = Infinity;
-  for (const { name, units } of rooms) {
+  for (const { id, name, units } of rooms) {
     for (let at = 0; at < units.length; at += rows) {
       const part = units.slice(at, at + rows);
       if (used + part.length + HEADING > rows + HEADING) {
         columns.push([]);
         used = 0;
       }
-      columns.at(-1)?.push({ name: at === 0 ? name : `${name}, weiter`, units: part });
+      columns.at(-1)?.push({ id, name: at === 0 ? name : `${name}, weiter`, units: part });
       used += part.length + HEADING;
     }
   }
@@ -120,6 +130,7 @@ function sectionsOf(units: readonly NetUnit[], parent: ReadonlyMap<number, numbe
     const name = unit.room?.section ?? "";
     const rooms = sections.get(name) ?? new Map<number, Room>();
     const room = rooms.get(unit.room?.id ?? 0) ?? {
+      id: unit.room?.id ?? 0,
       name: unit.room?.name ?? "Ohne Raum",
       units: [],
     };
@@ -178,6 +189,13 @@ function headsOf(units: readonly NetUnit[], parent: ReadonlyMap<number, number>)
   return first ? [first, ...heads] : heads;
 }
 
+/** Mitglieder eines HA-Verbunds stehen beieinander */
+const paired = (walls: readonly NetUnit[]) =>
+  walls.flatMap((unit, index) => {
+    const same = walls.filter((other) => anchorOf(other) === anchorOf(unit));
+    return walls.indexOf(same[0]!) === index ? same : [];
+  });
+
 interface Block {
   boxes: Box[];
   frames: Frame[];
@@ -203,7 +221,7 @@ function blockOf(
 ): Block {
   const heads = headsOf(units, parent);
   const cores = heads.filter((unit) => !outside(unit));
-  const walls = heads.filter(outside);
+  const walls = paired(heads.filter(outside));
   const rest = units.filter((unit) => !heads.includes(unit));
   const sections = sectionsOf(rest, parent);
   const halves = halvesOf(sections);
@@ -261,7 +279,12 @@ function blockOf(
         const used = column.reduce((sum, room) => sum + room.units.length + HEADING, 0);
         let cy = down ? edge + 10 : -edge - 8 - used * ROW;
         for (const room of column) {
-          labels.push({ x: cx - NODE.w / 2, y: cy + HEADING * ROW - 6, text: room.name });
+          labels.push({
+            x: cx - NODE.w / 2,
+            y: cy + HEADING * ROW - 6,
+            text: room.name,
+            room: room.id || undefined,
+          });
           cy += HEADING * ROW;
           for (const unit of room.units) {
             boxes.push({ unit, x: cx, y: cy + ROW / 2, ...NODE, head: null, block: number });
@@ -592,6 +615,21 @@ export function tunnelWay(drawing: NetDrawing, { a, b }: NetTunnel): string {
   return `M${from.x} ${from.y}Q${x} ${y} ${to.x} ${to.y}`;
 }
 
+/** Zwischen zwei Mitgliedern eines HA-Verbunds; `label`: Platz für das Schild „HA“ */
+export function haWay(drawing: NetDrawing, { a, b }: HaPair): { d: string; label: Point } | null {
+  const [from, to] = [drawing.boxes.get(a), drawing.boxes.get(b)];
+  return from && to
+    ? {
+        d: pathOf([
+          [from.x, from.y],
+          [to.x, to.y],
+        ]),
+        // Untereinander liegt das Schild auf beiden Kästchen: rechts neben der Schrift
+        label: [(from.x + to.x) / 2 + (Math.abs(from.x - to.x) < 30 ? 50 : 0), (from.y + to.y) / 2],
+      }
+    : null;
+}
+
 /** Farbe einer Leitung: der Core-Switch, an dem sie hängt; null: keiner */
 export function laneOf(drawing: NetDrawing, link: NetLink): number | null {
   const ends = [drawing.boxes.get(link.a), drawing.boxes.get(link.b)];
@@ -606,6 +644,22 @@ export function laneOf(drawing: NetDrawing, link: NetLink): number | null {
 export function isRow(drawing: NetDrawing, link: NetLink): boolean {
   const [a, b] = [drawing.boxes.get(link.a), drawing.boxes.get(link.b)];
   return a?.head === null && b?.head === null && a.block === b.block;
+}
+
+/** Ausschnitt, in dem alle Geräte eines Raums stehen */
+export function roomArea(drawing: NetDrawing, units: readonly NetUnit[]): Area | null {
+  const areas = units.flatMap(({ id }) => {
+    const box = drawing.boxes.get(id);
+    return box ? [areaOf(box)] : [];
+  });
+  return areas.length > 0
+    ? {
+        left: Math.min(...areas.map(({ left }) => left)),
+        right: Math.max(...areas.map(({ right }) => right)),
+        top: Math.min(...areas.map(({ top }) => top)),
+        bottom: Math.max(...areas.map(({ bottom }) => bottom)),
+      }
+    : null;
 }
 
 export const areaOf = (box: Box): Area => ({
