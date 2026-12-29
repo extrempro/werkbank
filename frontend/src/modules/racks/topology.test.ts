@@ -197,6 +197,24 @@ describe("Netzplan: Anordnung", () => {
     ...data,
     units: data.units.map((one) => (one.room!.site_id > 1 ? { ...one, core: false } : one)),
   });
+  /** Ein Standort: HA-Paar und Core-Switches in den genannten Räumen, je Raum zwei Switches */
+  const pairNet = (walls: string[], cores: string[]): Topology => {
+    const at = (name: string) => room(Number(name), `Technik ${name}`);
+    const [ha] = haNet(true).units.map((one) => one.ha);
+    const wall = { kind: "firewall" as const, depth: 0, ha };
+    const units = [
+      ...walls.map((name, index) =>
+        unit(index + 1, `fw-${index + 1}`, { ...wall, room: at(name) }),
+      ),
+      ...cores.map((name, index) =>
+        unit(index + 3, `core-${index + 1}`, { core: true, room: at(name) }),
+      ),
+      ...["1", "2", "3"].flatMap((name, index) =>
+        [0, 1].map((part) => unit(10 + index * 2 + part, `sw-${name}-${part}`, { room: at(name) })),
+      ),
+    ];
+    return { ...NET, units, links: [], tunnels: [], issues: [] };
+  };
   const waysIn = (data: Topology, drawing = drawingOf(data)) => {
     const lanes = hubsOf(data.tunnels);
     return [
@@ -210,6 +228,17 @@ describe("Netzplan: Anordnung", () => {
         way: tunnelWay(drawing, one, lanes.get(one)!),
         own: [one.a, one.b],
       })),
+      ...data.units
+        .filter(({ ha }) => ha && ha.members.length > 1)
+        .flatMap(({ id, ha }) =>
+          ha!.members
+            .filter((member) => member.unit_id > id)
+            .map(({ unit_id: other }) => ({
+              name: `HA ${id} ${other}`,
+              way: haWay(drawing, { a: id, b: other })!.d,
+              own: [id, other],
+            })),
+        ),
       ...data.units.filter(isGate).map(({ id }) => ({
         name: `Internet ${id}`,
         way: gateWay(drawing, drawing.boxes.get(id)!),
@@ -219,7 +248,12 @@ describe("Netzplan: Anordnung", () => {
   };
 
   it("führt jede Leitung rechtwinklig um fremde Standorte und Geräte herum", () => {
-    for (const data of [farNet(3, 4, 20), farNet(12, 1, 8), flatNet(farNet(5, 6, 30))]) {
+    const nets = [
+      ...[farNet(3, 4, 20), farNet(12, 1, 8), flatNet(farNet(5, 6, 30))],
+      ...[haNet(true), pairNet(["1", "2"], []), pairNet(["1", "3"], ["1", "2", "3"])],
+      ...[pairNet(["2", "3"], ["1"]), pairNet(["1", "1"], ["1", "2"])],
+    ];
+    for (const data of nets) {
       const drawing = drawingOf(data);
       const boxes = [...drawing.boxes.values()];
       const areas = [
@@ -312,6 +346,24 @@ describe("Netzplan: Anordnung", () => {
     }
   });
 
+  it("lässt Raumkästen nebeneinander frei und nennt in der Legende den nächsten Core-Switch", () => {
+    const { frames } = drawingOf(pairNet(["1", "3"], ["1", "2", "3"]));
+    frames.forEach((a, index) =>
+      frames.slice(index + 1).forEach((b) => {
+        const free = a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y;
+        expect(free).toBe(true);
+      }),
+    );
+    const data = bigNet(2, 3, 20);
+    const units = data.units.map((one) =>
+      one.room!.site_id === 1 ? { ...one, core: false } : one,
+    );
+    expect(drawingOf({ ...data, units }).leaders.map(({ name }) => name)).toEqual([
+      "core-1-1",
+      "core-1-2",
+    ]);
+  });
+
   it("färbt nach Core-Switch und kennt Leitungen in Reihe", () => {
     const drawing = drawingOf(NET);
     const between = (a: string, b: string) =>
@@ -381,7 +433,13 @@ describe("Netzplan: Anordnung", () => {
     const drawing = drawingOf({ ...data, units: [first!, other, ...rest] });
     const [a, b] = [drawing.boxes.get(1)!, drawing.boxes.get(2)!];
     expect(a.x).toBe(b.x);
-    expect(haWay(drawing, { a: 1, b: 2 })?.label).toEqual([a.x + 50, (a.y + b.y) / 2]);
+    const label = haWay(drawing, { a: 1, b: 2 })!.label;
+    // Dazwischen steht ein Switch: Linie und Schild laufen neben ihm
+    const between = drawing.boxes.get(3)!;
+    expect(label[0]).toBeGreaterThan(between.x + between.w / 2);
+    const near = drawingOf(pairNet(["1", "1"], []));
+    const [c, e] = [near.boxes.get(1)!, near.boxes.get(2)!];
+    expect(haWay(near, { a: 1, b: 2 })?.label).toEqual([c.x + 50, (c.y + e.y) / 2]);
     expect(haWay(drawing, { a: 1, b: 99 })).toBeNull();
   });
 

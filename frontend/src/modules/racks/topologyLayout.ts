@@ -76,7 +76,7 @@ export interface NetDrawing {
   internet: Point | null;
   /** in der Reihenfolge von `Box.block` */
   sites: Alley[];
-  /** Core-Switches des größten Blocks in der Reihenfolge ihrer Farben */
+  /** Core-Switches des größten Blocks, der welche hat, in der Reihenfolge ihrer Farben */
   leaders: NetUnit[];
 }
 
@@ -94,7 +94,7 @@ const MARGIN = 24;
 /** Halbe Höhe der Gasse zwischen den beiden Reihen in der Mitte */
 const HALF = 22;
 /** Raum in der Mitte: Rand neben den Geräten und Platz für seinen Namen */
-const HOME = { side: 24, name: 42, edge: 12 };
+const HOME = { side: 20, name: 42, edge: 12 };
 /** Sammelspuren beginnen hinter den Räumen in der Mitte */
 const BUS = HALF + WALL.h + HOME.name + 10;
 const heightIn = (unit: NetUnit) => (unit.kind === "switch" ? ROW : WALL.h + 10);
@@ -568,8 +568,10 @@ export function drawingOf({ units, links }: Topology, moves: Moves = {}): NetDra
     y: entry.y - top,
   });
   const shifted = boxes.map(shift);
-  const leaders = shifted.filter(({ block, head, unit }) => block === 0 && head && !outside(unit));
-  const middle = leaders[0] ?? shifted[0];
+  const cores = shifted.filter(({ head, unit }) => head && !outside(unit));
+  // Hat der größte Standort keinen Core-Switch, erklärt die Legende die Farben des nächsten
+  const leaders = cores.filter(({ block }) => block === cores[0]?.block);
+  const middle = leaders.find(({ block }) => block === 0) ?? shifted[0];
   return {
     width: Math.max(1, ...spots.map((spot) => spot.right)) - left + MARGIN,
     height: Math.max(1, ...spots.map((spot) => spot.bottom)) - top + MARGIN,
@@ -837,19 +839,50 @@ export function tunnelWay(drawing: NetDrawing, tunnel: NetTunnel, hub: number): 
   );
 }
 
+/** Steht zwischen zwei Geräten ein anderes, oder stehen sie versetzt? */
+function apart(drawing: NetDrawing, a: Box, b: Box): boolean {
+  if (Math.abs(a.x - b.x) > 1 && Math.abs(a.y - b.y) > 1) {
+    return true;
+  }
+  return [...drawing.boxes.values()].some(
+    (box) =>
+      box !== a &&
+      box !== b &&
+      box.x + box.w / 2 > Math.min(a.x, b.x) &&
+      box.x - box.w / 2 < Math.max(a.x, b.x) &&
+      box.y + box.h / 2 > Math.min(a.y, b.y) &&
+      box.y - box.h / 2 < Math.max(a.y, b.y),
+  );
+}
+
 /** Zwischen zwei Mitgliedern eines HA-Verbunds; `label`: Platz für das Schild „HA“ */
 export function haWay(drawing: NetDrawing, { a, b }: HaPair): { d: string; label: Point } | null {
   const [from, to] = [drawing.boxes.get(a), drawing.boxes.get(b)];
-  return from && to
-    ? {
-        d: pathOf([
-          [from.x, from.y],
-          [to.x, to.y],
-        ]),
-        // In den Spalten ist zwischen beiden kaum Platz: dort rechts neben der Schrift
-        label: [(from.x + to.x) / 2 + (from.head ? 0 : 50), (from.y + to.y) / 2],
-      }
-    : null;
+  if (!from || !to) {
+    return null;
+  }
+  if (!apart(drawing, from, to)) {
+    return {
+      d: pathOf([
+        [from.x, from.y],
+        [to.x, to.y],
+      ]),
+      // In den Spalten ist zwischen beiden kaum Platz: dort rechts neben der Schrift
+      label: [(from.x + to.x) / 2 + (from.head ? 0 : 50), (from.y + to.y) / 2],
+    };
+  }
+  const points =
+    from.block !== to.block
+      ? across(drawing, from, to, { y: LANES.cable + 12, aside: 0, out: 12 })
+      : from.head && to.head
+        ? betweenHeads(drawing, from, to)
+        : sideways(from, to, drawing.sites[from.block]!);
+  // Schild auf der längsten Strecke, sie liegt neben den Geräten
+  const parts = points.slice(1).map((end, index) => [points[index]!, end] as const);
+  const long = ([[x1, y1], [x2, y2]]: readonly [Point, Point]) =>
+    Math.abs(x1 - x2) + Math.abs(y1 - y2);
+  const [one, two] = parts.reduce((best, part) => (long(part) > long(best) ? part : best));
+  return { d: pathOf(points), label: [(one[0] + two[0]) / 2, (one[1] + two[1]) / 2] };
 }
 
 /** Farbe einer Leitung im Netzplan: der Core-Switch, an dem sie hängt; null: keiner */
