@@ -31481,6 +31481,397 @@ tr[data-art="uebergeordnet"] > th {
   cursor: pointer;
 }
 
+/* Netzplan (modules/racks/TopologyPlan.tsx): Fläche und Leiste wie bei den Kabeln, die Angaben
+   zum gewählten Gerät als Karte darüber */
+.topo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--abstand-3) var(--abstand-4);
+  margin-bottom: var(--abstand-4);
+}
+
+.topo-bar .search-field {
+  flex: 0 1 320px;
+}
+
+.topo-bar .filter-field select {
+  max-width: 260px;
+}
+
+.topo-view {
+  --netz-eins: #2563eb;
+  --netz-zwei: #0d8a6a;
+  --netz-drei: #b8437f;
+  --netz-grau: #5b6b84;
+  --netz-internet: #8a4fc9;
+  --netz-aus: #b42318;
+  --netz-aus-flaeche: #fde4e2;
+  --netz-rahmen: #e2e9f5;
+
+  --kabel-hoehe: max(460px, calc(100vh - 340px));
+
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root[data-theme="dunkel"] .topo-view {
+  --netz-eins: #6ea3ff;
+  --netz-zwei: #3fd0a4;
+  --netz-drei: #f08fc0;
+  --netz-grau: #94a3b8;
+  --netz-internet: #c39bf5;
+  --netz-aus: #ff8f86;
+  --netz-aus-flaeche: #4d1d1d;
+  --netz-rahmen: #1a2437;
+}
+
+.topo-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.topo text {
+  fill: var(--farbe-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.topo-frame {
+  fill: var(--netz-rahmen);
+  stroke: var(--farbe-rand);
+}
+
+.topo .topo-section {
+  fill: var(--farbe-text-mittel);
+}
+
+.topo .topo-room {
+  fill: var(--farbe-text-mittel);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.topo[data-klein] text {
+  font-size: 20px;
+}
+
+.topo[data-klein] .topo-room {
+  font-size: 18px;
+}
+
+.topo-link {
+  --leitung: var(--netz-grau);
+
+  fill: none;
+  stroke: var(--leitung);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.topo[data-klein] .topo-link {
+  stroke-width: 3;
+}
+
+:is(.topo-link, .topo-legend i)[data-farbe="0"] {
+  --leitung: var(--netz-eins);
+}
+
+:is(.topo-link, .topo-legend i)[data-farbe="1"] {
+  --leitung: var(--netz-zwei);
+}
+
+:is(.topo-link, .topo-legend i)[data-farbe="2"] {
+  --leitung: var(--netz-drei);
+}
+
+:is(.topo-link, .topo-legend i)[data-farbe="internet"] {
+  --leitung: var(--netz-internet);
+}
+
+:is(.topo-link, .topo-legend i)[data-stand="anders"] {
+  --leitung: var(--farbe-warn-streifen);
+}
+
+.topo-link[data-stand="unbestaetigt"] {
+  stroke-dasharray: 6 5;
+}
+
+.topo .topo-link[data-ton="weg"] {
+  stroke-width: 5;
+}
+
+.topo .topo-link[data-ton="aus"] {
+  --leitung: var(--netz-aus);
+
+  stroke-width: 3.5;
+  stroke-dasharray: 7 5;
+}
+
+.topo-link[data-reihe] {
+  stroke-width: 5;
+}
+
+.topo-pale {
+  opacity: 0.2;
+}
+
+.topo-unit {
+  outline: 0;
+  cursor: pointer;
+}
+
+.topo[data-setzt],
+.topo[data-setzt] .topo-unit {
+  cursor: crosshair;
+}
+
+.topo-box,
+.topo-behind {
+  fill: var(--farbe-flaeche);
+  stroke: var(--farbe-rand-kontrast);
+  stroke-width: 1.5;
+}
+
+.topo-ports {
+  fill: none;
+  stroke: var(--netz-eins);
+  stroke-width: 5;
+  opacity: 0.6;
+}
+
+.topo-unit[data-art="core"] :is(.topo-box, .topo-behind) {
+  stroke: var(--farbe-text);
+  stroke-width: 2.5;
+}
+
+.topo .topo-big {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.topo .topo-kind {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.topo-unit:is([data-art="firewall"], [data-art="router"]) :is(.topo-box, .topo-behind) {
+  fill: #a83a1c;
+  stroke: #a83a1c;
+}
+
+.topo-unit:is([data-art="firewall"], [data-art="router"]) text {
+  fill: #fff;
+}
+
+.topo-wall {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+
+.topo-unit:hover .topo-box,
+.topo-unit:focus-visible .topo-box,
+.topo-unit[data-ton="weg"] .topo-box {
+  stroke: var(--netz-eins);
+  stroke-width: 3.5;
+}
+
+.topo .topo-unit:focus-visible .topo-box,
+.topo .topo-unit[data-ton="wahl"] .topo-box {
+  stroke: var(--netz-eins);
+  stroke-width: 6;
+}
+
+.topo-unit[data-klaeren] .topo-box {
+  stroke: var(--farbe-warn-streifen);
+  stroke-width: 3;
+}
+
+.topo-unit[data-ton="aus"] .topo-box {
+  fill: var(--netz-aus-flaeche);
+  stroke: var(--netz-aus);
+  stroke-width: 3;
+}
+
+.topo .topo-unit[data-ton="aus"] text {
+  fill: var(--farbe-text);
+}
+
+/* Das Kästchen bleibt deckend, sonst liefen die Leitungen durch den Namen */
+.topo-unit[data-ton="blass"] :is(text, .topo-ports, .topo-wall, .topo-mark) {
+  opacity: 0.4;
+}
+
+.topo .topo-unit[data-ton="blass"] :is(.topo-box, .topo-behind) {
+  stroke: var(--farbe-rand);
+}
+
+.topo .topo-unit[data-ton="blass"]:is([data-art="firewall"], [data-art="router"]) .topo-box {
+  fill: color-mix(in srgb, #a83a1c 40%, var(--farbe-flaeche));
+}
+
+.topo-mark circle {
+  fill: var(--farbe-zaehler);
+}
+
+.topo .topo-unit .topo-mark text {
+  fill: #fff;
+  font-size: 14px;
+}
+
+.topo-internet path {
+  fill: var(--farbe-flaeche);
+  stroke: var(--netz-internet);
+  stroke-width: 2.5;
+}
+
+.topo-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-4);
+  margin: 0;
+  padding: var(--abstand-2) var(--abstand-3);
+  border-top: 1px solid var(--farbe-rand);
+  font-size: 0.875rem;
+  list-style: none;
+}
+
+.topo-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.topo-legend i {
+  --leitung: var(--netz-grau);
+
+  width: 26px;
+  border-top: 4px solid var(--leitung);
+}
+
+.topo-legend i[data-stand="unbestaetigt"] {
+  border-top-style: dashed;
+}
+
+.topo-card {
+  position: absolute;
+  top: var(--abstand-3);
+  right: var(--abstand-3);
+  display: grid;
+  gap: var(--abstand-3);
+  width: min(360px, calc(100% - 2 * var(--abstand-3)));
+  max-height: calc(100% - 2 * var(--abstand-3));
+  padding: var(--abstand-3) var(--abstand-4) var(--abstand-4);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 10px;
+  background: var(--farbe-flaeche);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+  box-sizing: border-box;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.topo-card header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+  margin: 0;
+}
+
+.topo-card :is(h2, p) {
+  margin: 0;
+}
+
+.topo-card h2 {
+  font-size: 1.25rem;
+}
+
+.topo-card h2:focus {
+  outline: 0;
+}
+
+.topo-card .actions {
+  margin: 0;
+}
+
+.topo-links summary {
+  min-height: 32px;
+  color: var(--farbe-link);
+  cursor: pointer;
+}
+
+.topo-links ul,
+.topo-todo {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topo-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--abstand-1) var(--abstand-4);
+  margin: 0;
+}
+
+.topo-facts dt {
+  color: var(--farbe-text-mittel);
+}
+
+.topo-facts dd {
+  margin: 0;
+}
+
+.topo-sheet {
+  display: grid;
+  gap: var(--abstand-4);
+  align-content: start;
+}
+
+.topo-sheet p {
+  margin: 0;
+}
+
+.topo-lost {
+  color: var(--farbe-bad-text);
+}
+
+@media (max-width: 760px) {
+  .topo-bar > * {
+    flex: 1 1 100%;
+  }
+
+  .topo-bar > :is(.filter-field, .button) {
+    flex: 1 1 40%;
+    align-self: end;
+  }
+
+  .topo-bar .filter-field select {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .topo-bar .search-field {
+    flex: 1 1 100%;
+  }
+
+  .topo-bar .button {
+    padding-inline: var(--abstand-2);
+  }
+
+  .topo-card {
+    top: auto;
+    bottom: var(--abstand-2);
+    max-height: 62%;
+  }
+}
+
 /* 3D: scene/RackScene.ts setzt die Zeichenfläche hinein */
 .cable-scene {
   position: relative;

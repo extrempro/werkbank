@@ -1,0 +1,281 @@
+import { downloadFile, getJson } from "../../api";
+import { portTitle } from "./parts";
+import type { TechRoom } from "./api";
+
+const BASE = "/api/racks/topologie";
+
+/**
+ * eingetragen: nur Kabel; gelesen: nur vom Switch gemeldet; beide: passt zusammen;
+ * unbestaetigt: Kabel, aber der Switch meldet dort niemanden; anders: er meldet etwas anderes
+ */
+export type LinkStatus = "eingetragen" | "gelesen" | "beide" | "unbestaetigt" | "anders";
+
+export interface Plug {
+  a: string;
+  b: string;
+  status: LinkStatus;
+}
+
+/** Verbindung zwischen zwei Geräten; `a` ist näher an der Firewall */
+export interface NetLink {
+  id: number;
+  a: number;
+  b: number;
+  /** beide gleich weit von der Firewall */
+  across: boolean;
+  plugs: Plug[];
+  status: LinkStatus;
+  /** Nummern; leer ohne Recht „Netz“ */
+  vlans: number[];
+  all_vlans: boolean;
+}
+
+export interface NetIssue {
+  kind: "anders" | "unbekannt";
+  unit_id: number;
+  device_id: number;
+  port: string;
+  /** leer: nichts eingetragen */
+  entered: string;
+  /** leer: Der Name steht im IT-Monitoring, das diese Person nicht sieht */
+  found: string;
+}
+
+export type UnitKind = "switch" | "router" | "firewall";
+
+/** Switch, Router oder Firewall; ein Stack ist eins und trägt seine Nummer mit Minus */
+export interface NetUnit {
+  id: number;
+  name: string;
+  kind: UnitKind;
+  model: string;
+  device_id: number;
+  /** Mitglieder eines Stacks, sonst 0 */
+  members: number;
+  room: TechRoom | null;
+  /** Verteiler: Viele andere hängen daran */
+  core: boolean;
+  /** Schritte bis zur Firewall; null: keine Verbindung bekannt */
+  depth: number | null;
+  /** Verbindungen nach oben, wichtigste zuerst */
+  up: number[];
+  /** Geräte ohne Netz, wenn dieses ausfällt */
+  lost: number[];
+  access_points: number;
+  devices: number;
+  /** null: nicht gelesen */
+  end_devices: number | null;
+  read_at: string | null;
+}
+
+export interface Topology {
+  units: NetUnit[];
+  links: NetLink[];
+  issues: NetIssue[];
+  vlans: { number: number; name: string }[];
+  has_readings: boolean;
+  /** Switches, die Nachbarn melden, aber zu keinem Rack-Gerät gehören */
+  unplaced: number;
+}
+
+export const fetchTopology = () => getJson<Topology>(BASE);
+export const exportTopology = (ids: number[] | null) =>
+  downloadFile(`${BASE}/export`, { ids }, "netzplan.xlsx");
+
+export const STATUS_TEXT: Record<LinkStatus, string> = {
+  eingetragen: "eingetragen",
+  gelesen: "gelesen, kein Kabel eingetragen",
+  beide: "eingetragen und so gelesen",
+  unbestaetigt: "eingetragen, nicht bestätigt",
+  anders: "gelesen weicht vom Eingetragenen ab",
+};
+
+const KIND_TEXT: Record<UnitKind, string> = {
+  switch: "Switch",
+  router: "Router",
+  firewall: "Firewall",
+};
+export const kindText = (unit: NetUnit) =>
+  unit.members > 0
+    ? `Stack aus ${unit.members} Switches`
+    : unit.core
+      ? "Core-Switch"
+      : KIND_TEXT[unit.kind];
+
+export const counted = (count: number, one: string, many: string) =>
+  `${count.toLocaleString("de")} ${count === 1 ? one : many}`;
+
+export const sectionText = (room: TechRoom) => [room.site, room.section].filter(Boolean).join(", ");
+export const placeText = (room: TechRoom) => `${sectionText(room)}, ${room.floor}`;
+
+/** Eine Verbindung, von einem ihrer Geräte aus gesehen */
+export interface Seen {
+  link: NetLink;
+  other: NetUnit;
+  ends: { own: string; far: string; status: LinkStatus }[];
+}
+
+/** Der Plan mit allem, was sich daraus nachschlagen lässt */
+export class Net {
+  readonly units: ReadonlyMap<number, NetUnit>;
+  private readonly links: ReadonlyMap<number, NetLink>;
+
+  constructor(readonly data: Topology) {
+    this.units = new Map(data.units.map((unit) => [unit.id, unit]));
+    this.links = new Map(data.links.map((link) => [link.id, link]));
+  }
+
+  private seen(link: NetLink, unit: NetUnit): Seen | null {
+    const down = link.b === unit.id;
+    const other = this.units.get(down ? link.a : link.b);
+    return other
+      ? {
+          link,
+          other,
+          ends: link.plugs.map((plug) => ({
+            own: down ? plug.b : plug.a,
+            far: down ? plug.a : plug.b,
+            status: plug.status,
+          })),
+        }
+      : null;
+  }
+
+  /** Wege nach oben, der wichtigste zuerst */
+  up(unit: NetUnit): Seen[] {
+    return unit.up.flatMap((id) => {
+      const link = this.links.get(id);
+      return (link && this.seen(link, unit)) ?? [];
+    });
+  }
+
+  all(unit: NetUnit): Seen[] {
+    return this.data.links
+      .filter((link) => link.a === unit.id || link.b === unit.id)
+      .flatMap((link) => this.seen(link, unit) ?? []);
+  }
+
+  /** Gleich weit oben und direkt verbunden, z. B. der zweite Core-Switch: auch darüber geht es */
+  peers(unit: NetUnit): Seen[] {
+    return this.all(unit).filter(({ link }) => link.across && !unit.up.includes(link.id));
+  }
+
+  issues(unit: NetUnit): NetIssue[] {
+    return this.data.issues.filter((issue) => issue.unit_id === unit.id);
+  }
+
+  /** Alles auf dem Weg nach oben: Geräte und Verbindungen */
+  way(unit: NetUnit): { units: Set<number>; links: Set<number> } {
+    const units = new Set([unit.id]);
+    const links = new Set<number>();
+    const open = [unit];
+    for (let next = open.pop(); next; next = open.pop()) {
+      for (const { link, other } of this.up(next)) {
+        links.add(link.id);
+        if (!units.has(other.id)) {
+          units.add(other.id);
+          open.push(other);
+        }
+      }
+    }
+    return { units, links };
+  }
+
+  /** Hängt hinter einem anderen Switch statt am Verteiler oder an der Firewall */
+  inRow(unit: NetUnit): boolean {
+    const [first] = this.up(unit);
+    if (!first || unit.core || unit.kind !== "switch") {
+      return false;
+    }
+    const { other } = first;
+    const above = this.up(other)[0]?.other;
+    return (
+      other.kind === "switch" &&
+      !other.core &&
+      other.depth !== 0 &&
+      !(above && above.kind !== "switch")
+    );
+  }
+}
+
+/** Liegt das VLAN auf der Verbindung? */
+export const carries = (link: NetLink, vlan: number) => link.all_vlans || link.vlans.includes(vlan);
+
+/** „Anschluss 49, dort 1/1/3“; mehrere Kabel nacheinander */
+export const endsText = ({ ends }: Seen) =>
+  ends
+    .map(({ own, far }) => {
+      const near = own ? `Anschluss ${own}` : "Anschluss unbekannt";
+      return far ? `${near}, dort ${far}` : near;
+    })
+    .join("; ");
+
+export function issueText(issue: NetIssue): string {
+  const at = portTitle("", issue.port);
+  if (issue.kind === "anders") {
+    return `${at}: Eingetragen ist ${issue.entered}, der Switch meldet dort ${issue.found}.`;
+  }
+  return issue.found
+    ? `${at}: Hier meldet sich ${issue.found}. Dieses Gerät ist nicht eingetragen.`
+    : `${at}: Hier meldet sich ein Gerät, das nicht eingetragen ist.`;
+}
+
+/** Woran das Gerät hängt, in Worten */
+export function upText(net: Net, unit: NetUnit): string {
+  if (unit.depth === null) {
+    return `Woran ${unit.name} hängt, ist nicht bekannt.`;
+  }
+  const [first, ...others] = net.up(unit);
+  if (!first) {
+    return unit.kind === "firewall"
+      ? `${unit.name} steht oben im Plan. Dass es hier ins Internet geht, nimmt die Werkbank an.`
+      : `${unit.name} steht oben im Plan, weil keine Firewall mit Verbindungen eingetragen ist.`;
+  }
+  const peers = net.peers(unit);
+  const more = others.map((seen) => `Weiterer Weg: ${seen.other.name} (${endsText(seen)}).`);
+  return [
+    `${unit.name} hängt an ${first.other.name} (${endsText(first)}).`,
+    ...more,
+    ...peers.map((seen) => `Direkt verbunden mit ${seen.other.name} (${endsText(seen)}).`),
+    more.length + peers.length === 0 && "Einen zweiten Weg gibt es nicht.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Was direkt daran hängt, z. B. „24 Endgeräte und 2 Access Points“; leer: nichts bekannt */
+export function directText(unit: NetUnit): string {
+  const parts = [
+    unit.end_devices ? counted(unit.end_devices, "Endgerät", "Endgeräte") : "",
+    unit.access_points ? counted(unit.access_points, "Access Point", "Access Points") : "",
+    unit.devices ? counted(unit.devices, "weiteres Rack-Gerät", "weitere Rack-Geräte") : "",
+  ].filter(Boolean);
+  const last = parts.pop();
+  return parts.length > 0 ? `${parts.join(", ")} und ${last}` : (last ?? "");
+}
+
+/** Was passiert, wenn es ausfällt, in Worten */
+export function lostText(net: Net, unit: NetUnit): string {
+  if (unit.depth === null) {
+    return "Was bei einem Ausfall passiert, lässt sich ohne Verbindungen nicht sagen.";
+  }
+  const lost = unit.lost.flatMap((id) => net.units.get(id) ?? []);
+  const rooms = [...new Set(lost.flatMap(({ room }) => room?.name ?? []))];
+  const where =
+    rooms.length > 3
+      ? `${rooms.slice(0, 3).join(", ")} und ${counted(rooms.length - 3, "weiterer Raum", "weitere Räume")}`
+      : rooms.join(", ");
+  const direct = directText(unit);
+  const start = `Fällt ${unit.members > 0 ? "der ganze Stack" : unit.name} aus,`;
+  if (lost.length > 0) {
+    return [
+      `${start} ${lost.length === 1 ? "ist" : "sind"} ${counted(lost.length, "weiteres Gerät", "weitere Geräte")} ohne Netz${where && ` (${where})`}.`,
+      direct && `Direkt daran: ${direct}.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  return direct
+    ? `${start} trifft es nur, was direkt daran hängt: ${direct}.`
+    : `${start} verliert kein anderer Switch das Netz.`;
+}

@@ -623,6 +623,16 @@ export const HELP = {
     text: "Kommt aus den eingetragenen Kabeln und Strecken, nicht aus der FortiGate. „kein Switch“ heißt: Ab dem Patchfeld fehlt noch ein Kabel.",
     topic: ["it-bestand", "access-points"],
   },
+  "racks.netzplan": {
+    term: "Topologie",
+    text: "Eine Verbindung ist eingetragen (als Kabel), gelesen (der Switch meldet seinen Nachbarn) oder beides. Gelesenes ändert deine Einträge nie.",
+    topic: ["it-bestand", "topologie"],
+  },
+  "racks.netzplan-ausfall": {
+    term: "Fällt es aus",
+    text: "Berechnet aus den bekannten Verbindungen: wer keinen Weg mehr zur Firewall hat. Fehlt eine Leitung im Plan, kann es in Wirklichkeit weniger treffen.",
+    topic: ["it-bestand", "topologie"],
+  },
   "racks.stack": {
     term: "Stack",
     text: "Mehrere Switches, die zusammen wie einer arbeiten und über eine Adresse erreichbar sind. Der Master steuert die anderen; die Nummer ist die, die am Switch eingestellt ist.",
