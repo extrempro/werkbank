@@ -146,6 +146,7 @@ const device: Device = {
 };
 const devicesData: DevicesData = {
   ...rights,
+  found_devices: 0,
   roles: [
     { id: 71, name: "Backup-Server", color: "gruen" },
     { id: 72, name: "Core-Switch", color: "violett" },

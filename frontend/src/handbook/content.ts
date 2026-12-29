@@ -4720,6 +4720,65 @@ export const AREAS: readonly Area[] = [
             links: [{ to: "/bestand/racks/topologie", label: "Zur Topologie" }],
           },
           {
+            id: "gefundene-geraete",
+            title: "Switches und FortiGates gesammelt anlegen",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "FortiGates und die Switches, die an ihnen hängen, kennt die Werkbank schon aus dem IT-Monitoring. Du musst sie deshalb nicht einzeln abtippen: „Gefundene Geräte“ zeigt alle, die noch kein Rack-Gerät sind.",
+              },
+              { kind: "heading", text: "Vorher nötig" },
+              {
+                kind: "list",
+                items: [
+                  "Das Recht „Racks & Kabel: Pflegen“ oder ein Bereich, der dir freigegeben ist, dazu das Recht „FortiGate“. Ohne beide siehst du den Knopf nicht.",
+                  "Die FortiGate ist im IT-Monitoring eingerichtet und wurde schon abgerufen.",
+                ],
+              },
+              { kind: "heading", text: "Anlegen" },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne „Rack-Geräte“ und wähl oben „Gefundene Geräte“. Auch die Topologie weist darauf hin, wenn etwas fehlt.",
+                  "Kreuz an, was zusammen angelegt werden soll, am besten alles aus einem Rack. Dann „Anlegen“.",
+                  "Wähl je Typ ein Modell. Die FortiGate nennt bei Switches nur die Seriennummer; ihre ersten sechs Zeichen sind je Modell gleich. Deshalb wählst du es einmal, beim nächsten Mal ist es vorgewählt.",
+                  "Gibt es das Modell noch nicht, nimm „neues Modell“. Die Anschlüsse sind schon ausgefüllt, prüf Höhe und Zahl der LWL-Anschlüsse.",
+                  "Wähl das Rack. Die freien Höheneinheiten sind vorgeschlagen, du kannst jede ändern.",
+                ],
+              },
+              { kind: "heading", text: "Wenn Raum oder Rack noch fehlt" },
+              {
+                kind: "text",
+                text: "Lass „Rack“ frei. Die Geräte sind dann „nicht eingebaut“, stehen aber schon in der Topologie. Einbauen kannst du sie später auf ihrer Seite, sobald es Raum und Rack gibt.",
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Was heißt „Vermutlich schon …“?",
+                    "Ein Gerät mit demselben Namen, aber ohne Seriennummer gibt es bereits. Trag sie dort ein, dann verschwindet der Eintrag hier. Einen Switch kannst du dort auch unter „VLANs lesen aus“ wählen.",
+                  ],
+                  [
+                    "Warum steht eine FortiGate zweimal da?",
+                    "Arbeiten zwei FortiGates als Verbund, ist jede ein eigenes Rack-Gerät.",
+                  ],
+                  [
+                    "Warum fehlt ein Switch?",
+                    "Gezeigt werden nur Switches, die eine FortiGate verwaltet. Andere legst du mit „Gerät anlegen“ an.",
+                  ],
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/racks/geraete/gefunden", label: "Zu den gefundenen Geräten" }],
+            topics: [
+              ["it-bestand", "rack-geraete"],
+              ["it-bestand", "topologie"],
+              ["it-monitoring", "fortigate-uebersicht"],
+            ],
+          },
+          {
             id: "rack-geraete",
             title: "Rack-Gerät anlegen und einbauen",
             roles: RACKS,

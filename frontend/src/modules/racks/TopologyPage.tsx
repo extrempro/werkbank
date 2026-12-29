@@ -8,7 +8,7 @@ import { Link } from "../../components/Link";
 import { useReviewSelection } from "../../components/ReviewSheet";
 import { SearchField } from "../../components/SearchField";
 import { TodoPanel } from "../../components/TodoPanel";
-import { RACK_DEVICES_PATH } from "../../navigation";
+import { RACK_DEVICES_PATH, RACK_FOUND_PATH } from "../../navigation";
 import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { devicePath } from "./api";
@@ -137,6 +137,22 @@ function Issues({
   );
 }
 
+/** Was das IT-Monitoring kennt, der Plan aber nicht */
+function Missing({ count }: { count: number }) {
+  return (
+    <div className="hint-box">
+      <p>
+        {count === 1
+          ? "1 Gerät aus dem IT-Monitoring fehlt im Plan, weil es noch kein Rack-Gerät ist."
+          : `${count} Geräte aus dem IT-Monitoring fehlen im Plan, weil sie noch keine Rack-Geräte sind.`}
+      </p>
+      <Link to={RACK_FOUND_PATH} className="button button-secondary">
+        Gefundene Geräte ansehen
+      </Link>
+    </div>
+  );
+}
+
 /** Ausnahmen, zugeklappt: Dort steht der Grund, und sie lassen sich wieder öffnen */
 function Kept(props: Parameters<typeof Issues>[0]) {
   return props.issues.length === 0 ? null : (
@@ -157,7 +173,7 @@ function Gaps({ data }: { data: Topology }) {
           Switches selbst, wenn Zabbix oder die FortiGate ihre Nachbarn liest.
         </p>
       )}
-      {data.unplaced > 0 && (
+      {data.missing === 0 && data.unplaced > 0 && (
         <p className="hint-box">
           {data.unplaced === 1
             ? "1 Switch meldet Nachbarn, gehört aber zu keinem Rack-Gerät."
@@ -268,6 +284,7 @@ export function TopologyPage() {
         </p>
       )}
       {!failed && !data && <p role="status">Wird geladen …</p>}
+      {data && data.missing > 0 && <Missing count={data.missing} />}
       {data?.units.length === 0 && (
         <p className="panel panel-empty">
           Es ist noch kein Switch und keine Firewall eingetragen. Du legst sie unter{" "}

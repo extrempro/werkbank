@@ -276,6 +276,8 @@ export interface DevicesData extends Rights {
   roles: RoleRef[];
   kinds: Kind[];
   devices: Device[];
+  /** Im IT-Monitoring gefunden und noch nicht eingetragen; 0 ohne die Rechte dafür */
+  found_devices: number;
 }
 
 export interface PortGroup {

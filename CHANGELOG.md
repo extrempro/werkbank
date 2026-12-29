@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.416.0] – 2026-12-29
+
+### Neu
+
+- **Gefundene Geräte (`/bestand/racks/geraete/gefunden`):** FortiGates und verwaltete FortiSwitches aus dem IT-Monitoring, für die ein Rack-Gerät fehlt, auswählen und gesammelt anlegen, mit oder ohne Rack, dazu Excel-Export (`modules/racks/found_devices.py`, `found_devices_api.py`, `GET` und `POST /api/racks/gefunden`). Das Modell wird je Typ einmal gewählt oder aus den gelesenen Anschlüssen neu angelegt.
+- **Topologie und Rack-Geräte:** Hinweis, wie viele Geräte aus dem IT-Monitoring noch fehlen (`missing`, `found_devices`).
+- **Handbuch:** Thema „Switches und FortiGates gesammelt anlegen“.
+
+### Geändert
+
+- **FortiGate, verwaltete Switches:** Der Abruf merkt sich je Anschluss, ob er für LWL ist und PoE liefern kann.
+
 ## [0.415.0] – 2026-12-29
 
 ### Neu

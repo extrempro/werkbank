@@ -40,6 +40,29 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.416.0",
+    date: "2026-12-29",
+    summary: "Switches und FortiGates aus dem IT-Monitoring legst du jetzt gesammelt an.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Rack-Geräte: „Gefundene Geräte“ zeigt FortiGates und ihre Switches, die das IT-Monitoring kennt, die aber noch kein Rack-Gerät sind. Du kreuzt sie an und legst sie zusammen an, Name und Seriennummer sind schon da.",
+          "Das Modell wählst du je Typ nur einmal, beim nächsten Gerät ist es vorgewählt. Gibt es noch keins, sind die Anschlüsse für das neue schon ausgefüllt.",
+          "Ein Rack ist nicht nötig: Geräte an Standorten ohne Technikraum legst du so an und baust sie später ein.",
+          "Topologie: Fehlen Geräte aus dem IT-Monitoring im Plan, steht es darüber.",
+        ],
+        images: [
+          {
+            file: "0.416.0-gefundene-geraete.webp",
+            alt: "Liste „Gefundene Geräte“ mit Firewalls und Switches, zwei Switches sind angekreuzt, darunter die Leiste mit „Anlegen“",
+            caption: "Gefundene Geräte auswählen und anlegen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.415.0",
     date: "2026-12-29",
     summary: "Im Netzplan lässt sich jetzt klären, was nicht zusammenpasst.",

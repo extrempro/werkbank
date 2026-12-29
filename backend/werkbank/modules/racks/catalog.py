@@ -242,6 +242,14 @@ def fill_model(db: Session, row: RackModel, body: ModelIn) -> None:
         raise conflict(MODEL_TAKEN) from None
 
 
+def new_model(db: Session, user: CurrentUser, ip: str | None, body: ModelIn) -> RackModel:
+    """Legt ein Modell an, ohne Commit. `lock_racks` hält der Aufrufer."""
+    row = RackModel()
+    fill_model(db, row, body)
+    audit(db, user, ip, "rack_modell.angelegt", "rack_modell", row.id, model_audit(row))
+    return row
+
+
 def model_audit(row: RackModel) -> dict[str, object]:
     ports = model_summary(row.ports)
     return {
@@ -257,10 +265,7 @@ def model_audit(row: RackModel) -> dict[str, object]:
 def create_model(request: Request, body: ModelIn, user: Reader, db: DbDep) -> dict[str, int]:
     maintainer(db, user)
     lock_racks(db)
-    row = RackModel()
-    fill_model(db, row, body)
-    details = model_audit(row)
-    audit(db, user, request_ip(request), "rack_modell.angelegt", "rack_modell", row.id, details)
+    row = new_model(db, user, request_ip(request), body)
     db.commit()
     return {"id": row.id}
 

@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 29.12.2026 | Gefundene Switches: Das Modell wählt eine Person einmal je Typ (erste sechs Zeichen der Seriennummer), keine eingebaute Liste der Modelle | Die FortiGate meldet das Modell verwalteter Switches nicht. Eine Liste müsste mit jedem neuen Modell gepflegt werden; die eigene Wahl gilt ab dem zweiten Gerät von selbst |
 | 29.12.2026 | Netzplan speichert den Abstand zum berechneten Platz, nicht den Platz selbst (`rack_plan_offsets`) | Kommt ein Gerät dazu, rückt der berechnete Plan nach und Verschobenes wandert mit. Feste Plätze lägen danach übereinander |
 | 29.12.2026 | Gelesene Verbindungen werden nur im selben Raum als Kabel angeboten | Zwischen Räumen liegen Patchfelder, die kein Switch meldet; ein direktes Kabel wäre dort falsch |
 | 29.12.2026 | „Strecke“ heißt überall sichtbar „Feste Leitung“, daneben „Patchkabel“, beides auf der Seite „Kabel“; innen (Schnittstelle, Tabellen, Audit-Log) bleiben die alten Namen | Auch eine Strecke ist für alle ein Kabel; zwei Listen ohne Hinweis aufeinander führten dazu, dass man Kabel nicht fand. Innen umzubenennen brächte nur Risiko für vorhandene Dateien, Links und Auswertungen |
