@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 from time import monotonic
 from typing import Any
 
+from werkbank.core.hidden_chars import strip_direction
 from werkbank.modules.exchange.csvfile import (
     CELL_MAX,
     FILE_MAX_BYTES,
@@ -18,6 +19,7 @@ from werkbank.modules.exchange.csvfile import (
     write_csv,
 )
 from werkbank.modules.monitoring.netbox import (
+    API,
     Getter,
     NetboxConfig,
     NetboxDeniedError,
@@ -139,6 +141,20 @@ LISTS: dict[str, tuple[str, str, str]] = {
         "id,name,device_type,type",
     ),
 }
+# Listen des Plugins netbox-dns; ohne das Plugin kennt NetBox sie nicht
+DNS_LISTS: dict[str, tuple[str, str, str]] = {
+    "dns_zones": (
+        f"{API}/zones/",
+        "DNS-Zonen",
+        "id,name,display,view,status,default_ttl,tenant,description,comments",
+    ),
+    "dns_records": (
+        f"{API}/records/",
+        "DNS-Einträge",
+        "id,zone,type,name,value,status,ttl,description",
+    ),
+}
+ALL_LISTS = {**LISTS, **DNS_LISTS}
 TEMPLATES = tuple(kind for kind in LISTS if kind.endswith("_template"))
 # Fehlt dem Token nur hier das Recht, kommt der Rest trotzdem
 OPTIONAL = {"addresses", "prefixes", "vlans", "vlan_groups", *TEMPLATES}
@@ -153,6 +169,8 @@ class Fetched:
     files: dict[str, bytes] = field(default_factory=dict)
     counts: dict[str, int] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    # Wie viel davon in der Werkbank noch fehlt; für die Grenze der Vorschau
+    fresh: int = 0
 
 
 class Client:
@@ -182,7 +200,7 @@ class Client:
         return self.get(replace(config, timeout=min(config.timeout, max(left, 1))), path, params)
 
     def all(self, kind: str, params: Params | None = None) -> list[Item]:
-        path, title, fields = LISTS[kind]
+        path, title, fields = ALL_LISTS[kind]
         # Die Konfiguration je Gerät zu berechnen, macht ältere NetBox sehr langsam
         slow = [("exclude", "config_context")] if kind == "devices" else []
         try:
@@ -196,9 +214,21 @@ class Client:
 
     def count(self, kind: str, params: Params) -> int:
         """Zahl der Einträge, ohne sie zu lesen"""
-        page = self.once(self.config, LISTS[kind][0], [*params, ("limit", "1"), ("fields", "id")])
+        page = self.once(
+            self.config, ALL_LISTS[kind][0], [*params, ("limit", "1"), ("fields", "id")]
+        )
         count = page.get("count") if isinstance(page, dict) else None
         return count if isinstance(count, int) else 0
+
+    def missing(self, kinds: Iterable[str]) -> list[str]:
+        """Listen, die der Token nicht lesen darf; alle auf einmal statt eine nach der anderen"""
+        out = []
+        for path, title, _ in (ALL_LISTS[kind] for kind in kinds):
+            try:
+                self.once(self.config, path, [("limit", "1"), ("fields", "id")])
+            except NetboxDeniedError:
+                out.append(title)
+        return out
 
     def by(
         self,
@@ -231,15 +261,7 @@ def denied(titles: list[str]) -> str:
 def missing_rights(
     get: Getter, config: NetboxConfig, kinds: Iterable[str] = tuple(LISTS)
 ) -> list[str]:
-    """Listen, die der Token nicht lesen darf; alle auf einmal statt eine nach der anderen"""
-    client = Client(get, config)
-    out = []
-    for path, title, _ in (LISTS[kind] for kind in kinds):
-        try:
-            client.once(config, path, [("limit", "1"), ("fields", "id")])
-        except NetboxDeniedError:
-            out.append(title)
-    return out
+    return Client(get, config).missing(kinds)
 
 
 # --- Werte aus NetBox lesen -------------------------------------------------------------------
@@ -277,7 +299,7 @@ def choice_of(value: object, part: str = "label") -> str:
 
 
 def some_names(names: Iterable[str]) -> str:
-    found = sorted(set(names), key=str.casefold)
+    found = sorted({strip_direction(name) for name in names}, key=str.casefold)
     more = len(found) - NAMES_MAX
     return ", ".join(found[:NAMES_MAX]) + (f" und {more} weitere" if more > 0 else "")
 
@@ -317,6 +339,23 @@ def pack(tables: dict[str, Table], notes: list[str], smaller: str = SMALLER) -> 
         if len(rows) > 1:
             out.files[f"netbox_{_file_name(title)}.csv"] = write_csv(map(_escaped, rows))
             out.counts[title] = len(rows) - 1
+    _check_size(out, smaller)
+    return out
+
+
+def combine(first: Fetched, second: Fetched, smaller: str) -> Fetched:
+    """Beides zusammen; zu viel ist es erst in der Summe"""
+    out = Fetched(
+        files={**first.files, **second.files},
+        counts={**first.counts, **second.counts},
+        notes=[*first.notes, *second.notes],
+        fresh=first.fresh + second.fresh,
+    )
+    _check_size(out, smaller)
+    return out
+
+
+def _check_size(out: Fetched, smaller: str) -> None:
     total = sum(out.counts.values())
     size = max((len(data) for data in out.files.values()), default=0)
     if (
@@ -325,7 +364,6 @@ def pack(tables: dict[str, Table], notes: list[str], smaller: str = SMALLER) -> 
         or sum(map(len, out.files.values())) > TOTAL_MAX_BYTES
     ):
         raise NetboxError(f"Das sind {total} Einträge, zu viele auf einmal. {smaller}")
-    return out
 
 
 def _escaped(cells: list[str]) -> list[str]:

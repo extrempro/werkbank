@@ -1,12 +1,11 @@
 """Verwaltung: Anbindung an NetBox für die Übernahme in den IT-Bestand (nur Admins, frische
-Anmeldung): DNS-Zonen hier, Racks und Geräte unter „Import und Export“ (exchange/netbox_api.py).
-Danach wird die Anbindung entfernt."""
+Anmeldung). Geholt wird unter „Import und Export“ (exchange/netbox_api.py); danach wird die
+Anbindung entfernt."""
 
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -23,13 +22,11 @@ from werkbank.core.app_settings import (
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.models import AppSetting
-from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.netbox import (
     Getter,
     NetboxConfig,
     NetboxError,
     http_get,
-    load_records,
     load_views,
     load_zones,
     netbox_status,
@@ -58,8 +55,6 @@ class NetboxOut(BaseModel):
     # None: alle Views
     view_id: int | None
     ca_set: bool
-    # Wann zuletzt Zonen übernommen wurden
-    imported_at: str | None
 
 
 class NetboxIn(BaseModel):
@@ -79,7 +74,6 @@ def _stored(db: Session) -> dict[str, Any]:
 def _out(db: Session, key_available: bool) -> NetboxOut:
     data = _stored(db)
     view_id = data.get("view_id")
-    imported = data.get("imported_at")
     return NetboxOut(
         configured=bool(data.get("url") or data.get("token_encrypted")),
         url=str(data.get("url") or ""),
@@ -87,7 +81,6 @@ def _out(db: Session, key_available: bool) -> NetboxOut:
         token_storage_available=key_available,
         view_id=view_id if isinstance(view_id, int) else None,
         ca_set=bool(data.get("ca_pem")),
-        imported_at=imported if isinstance(imported, str) else None,
     )
 
 
@@ -167,7 +160,6 @@ def put_netbox(
             "token_encrypted": token,
             "view_id": body.view_id,
             "ca_pem": ca_pem,
-            "imported_at": previous.get("imported_at"),
         },
         user.user_id,
     )
@@ -207,7 +199,7 @@ def test_netbox(
     request: Request, user: AdminUser, db: DbDep, settings: SettingsDep, get: GetterDep
 ) -> NetboxTestOut:
     """Prüft die gespeicherte Anbindung: Version, Plugin, Views, Zonen und fehlende Leserechte."""
-    from werkbank.modules.exchange.netbox_client import missing_rights
+    from werkbank.modules.exchange.netbox_client import DNS_LISTS, LISTS, missing_rights
 
     loaded = netbox_config(db, settings)
     failure: str | None = None
@@ -230,7 +222,7 @@ def test_netbox(
                 dns_plugin=plugin,
                 views=views,
                 zones=len(zones),
-                missing=missing_rights(get, config),
+                missing=missing_rights(get, config, (*LISTS, *(DNS_LISTS if plugin else ()))),
             )
         except NetboxError as error:
             failure = str(error)
@@ -249,173 +241,6 @@ def test_netbox(
     if failure is not None or result is None:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=failure)
     return result
-
-
-# --- Übernahme in den IT-Bestand ------------------------------------------------------------
-
-
-class ImportZoneOut(BaseModel):
-    name: str
-    records: int
-    # schon in der Werkbank: wird übersprungen
-    exists: bool
-    # nicht öffentlich geprüft (private Reverse-Zone oder in NetBox nicht aktiv)
-    unchecked: bool
-
-
-class ImportPreviewOut(BaseModel):
-    zones: list[ImportZoneOut]
-    records: int
-    inactive: int
-    skipped: list[str]
-    accepted: int
-
-
-def _netbox_data(
-    db: Session, settings: Settings, get: Getter
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    loaded = netbox_config(db, settings)
-    if loaded is None:
-        raise HTTPException(status_code=409, detail="Bitte speichere zuerst Adresse und Token.")
-    config, view_id = loaded
-    try:
-        zones = load_zones(get, config, view_id)
-        ids = [zone["id"] for zone in zones if isinstance(zone.get("id"), int)]
-        records = load_records(get, config, ids)
-    except NetboxError as error:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error)) from error
-    return zones, records
-
-
-def _import_plan(
-    db: Session, zones: list[dict[str, Any]], records: list[dict[str, Any]]
-) -> tuple[ImportPreviewOut, list[tuple[str, str, str, list[Any]]]]:
-    """Vorschau und je neue Zone (Name, Art, Prüfung, Einträge als Incoming)."""
-    from sqlalchemy import select
-
-    from werkbank.modules.monitoring.compare import strip_dot
-    from werkbank.modules.monitoring.models import MonDnsAccepted
-    from werkbank.modules.network.models import CHECK_NONE, NetZone
-    from werkbank.modules.network.service import (
-        Incoming,
-        record_problem,
-        zone_kind_for,
-        zone_name,
-    )
-    from werkbank.modules.network.zonefile import relative_name
-
-    existing = set(db.scalars(select(NetZone.name)))
-    by_zone: dict[int, list[dict[str, Any]]] = {}
-    for record in records:
-        zone_ref = record.get("zone")
-        if isinstance(zone_ref, dict) and isinstance(zone_ref.get("id"), int):
-            by_zone.setdefault(zone_ref["id"], []).append(record)
-    out: list[ImportZoneOut] = []
-    plans: list[tuple[str, str, str, list[Any]]] = []
-    skipped: list[str] = []
-    total = inactive = 0
-    seen_zones: set[str] = set()
-    for zone in sorted(zones, key=lambda item: str(item.get("name", ""))):
-        name = zone_name(str(zone.get("name", "")))
-        if name is None or not isinstance(zone.get("id"), int):
-            skipped.append(f"Zone „{str(zone.get('name', ''))[:60]}“: Name nicht gültig.")
-            continue
-        if name in seen_zones:
-            skipped.append(f"Zone „{name[:60]}“: mehrfach in NetBox, nur die erste übernommen.")
-            continue
-        seen_zones.add(name)
-        kind, check = zone_kind_for(name)
-        if zone.get("status", "active") != "active":
-            check = CHECK_NONE
-        incoming: list[Any] = []
-        seen: set[tuple[str, str, str]] = set()
-        for record in by_zone.get(zone["id"], []):
-            type_name = str(record.get("type", "")).upper()
-            raw_name = str(record.get("name", "")).strip().lower() or "@"
-            rel = relative_name(raw_name, name)
-            value = str(record.get("value", "")).strip()
-            raw_ttl = record.get("ttl")
-            ttl = raw_ttl if isinstance(raw_ttl, int) and not isinstance(raw_ttl, bool) else None
-            problem = record_problem(rel, type_name, value, ttl, name)
-            if problem:
-                skipped.append(f"{rel}.{strip_dot(name)} {type_name}: {problem}"[:200])
-                continue
-            identity = (rel, type_name, " ".join(value.split()))
-            if identity in seen:
-                continue
-            seen.add(identity)
-            active = record.get("status", "active") == "active"
-            inactive += 0 if active else 1
-            incoming.append(Incoming(name=rel, type=type_name, value=value, ttl=ttl, active=active))
-        exists = name in existing
-        out.append(
-            ImportZoneOut(
-                name=name, records=len(incoming), exists=exists, unchecked=check == CHECK_NONE
-            )
-        )
-        if not exists:
-            total += len(incoming)
-            plans.append((name, kind, check, incoming))
-    accepted = db.scalar(select(func.count()).select_from(MonDnsAccepted)) or 0
-    return (
-        ImportPreviewOut(
-            zones=out, records=total, inactive=inactive, skipped=skipped[:50], accepted=accepted
-        ),
-        plans,
-    )
-
-
-@router.post("/import/preview")
-def import_preview(
-    user: AdminUser, db: DbDep, settings: SettingsDep, get: GetterDep
-) -> ImportPreviewOut:
-    """Was die Übernahme anlegen würde; ändert nichts."""
-    zones, records = _netbox_data(db, settings, get)
-    preview, _ = _import_plan(db, zones, records)
-    return preview
-
-
-@router.post("/import/apply")
-def import_apply(
-    request: Request, user: AdminUser, db: DbDep, settings: SettingsDep, get: GetterDep
-) -> ImportPreviewOut:
-    """Legt die Zonen aus NetBox im IT-Bestand an. Zonen, die es dort schon gibt, bleiben
-    unverändert. Bestätigte Abweichungen des Abgleichs gelten weiter (gleiche Schlüssel)."""
-    from werkbank.modules.network.models import NetZone
-    from werkbank.modules.network.service import MergePlan, apply_plan
-
-    zones, records = _netbox_data(db, settings, get)
-    preview, plans = _import_plan(db, zones, records)
-    for name, kind, check, incoming in plans:
-        zone = NetZone(
-            name=name,
-            kind=kind,
-            check=check,
-            updated_by=user.display_name[:200],
-            updated_by_id=user.user_id,
-        )
-        db.add(zone)
-        db.flush()
-        apply_plan(db, zone, MergePlan(new=incoming), user)
-    stored = _stored(db)
-    stored["imported_at"] = now_utc().isoformat()
-    set_setting(db, NETBOX_KEY, stored, user.user_id)
-    write_audit(
-        db,
-        module=MODULE,
-        action="einstellungen.netbox_uebernommen",
-        user_id=user.user_id,
-        object_type="einstellung",
-        object_id=NETBOX_KEY,
-        ip=client_ip(request),
-        details={
-            "zonen": len(plans),
-            "eintraege": preview.records,
-            "uebersprungen": len([zone for zone in preview.zones if zone.exists]),
-        },
-    )
-    db.commit()
-    return preview
 
 
 @router.delete("")

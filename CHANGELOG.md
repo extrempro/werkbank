@@ -12,9 +12,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **VLANs am Anschluss:** Abgleich der nötigen VLANs (Verwaltung und SSIDs im Bridge-Modus) mit dem, was am Switch-Anschluss gelesen wurde (`modules/racks/access_point_wlan.py`), im Blatt, in der Liste mit Filter „VLAN fehlt“ und als Spalte im Excel-Export. Braucht „Racks & Kabel“, „FortiGate“ und „Netz“.
 - **VLANs aus RADIUS:** je SSID und FortiGate von Hand hinterlegt, mit Eintrag im Audit-Log. Migration 0199.
 
+## [0.408.0] – 2026-12-29
+
+### Hinzugefügt
+
+- **Aus NetBox holen, DNS-Zonen:** einzeln (`dns_zonen`) oder als Kästchen neben Netzen, VLANs und IP-Adressen, über das Plugin netbox-dns mit vollen Werten. In vorhandenen Zonen kommen fehlende Einträge dazu; abweichende sind nicht vorausgewählt, gelöscht wird nie (`exchange/netbox_dns.py`, `dns_match.py`).
+- **Import, zuständige Abteilung:** wird einmal für alle neuen Netze, übergeordneten Netze, VLANs, Racks und Geräte gewählt und ist Pflicht, auch bei CSV-Dateien (`department_id`, `department_missing`). Vorhandene behalten ihre.
+
 ### Geändert
 
+- **Verwaltung › Verbindungen › NetBox:** nur noch die Verbindung. Die eigene Übernahme der DNS-Zonen (`/api/admin/settings/netbox/import/*`) entfällt. „Verbindung prüfen“ nennt auch fehlende Leserechte für DNS.
 - **Code:** Zwei Muster für Steuerzeichen (`exchange/netbox_client.py`, `tickets/mailbox_setup.py`) stehen als Raw-String im Code. Die Wirkung ist gleich, CodeQL meldet die Schreibweise damit nicht mehr; Tests halten fest, welche Zeichen wegfallen.
+- **Abhängigkeiten (Dependabot):** `fastapi` 0.168.4, `ruff` 0.17.8; im Frontend Tiptap 3.35.3, `three` 0.188.0, `vite` 8.4.5, `typescript-eslint` 8.77.0; für die Tests Playwright 1.66.1 und `@lhci/cli` 0.18.0 (Lighthouse 13.9.0); Basis-Images `node` 26.15.1 und `postgres` 18.7 mit neuerem Alpine. Mit `three` 0.188 wirkt „3D“ bei den Racks etwas heller. Nachprüfung der Lieferkette in docs/security/asvs-l2.md.
 
 ## [0.407.0] – 2026-12-29
 

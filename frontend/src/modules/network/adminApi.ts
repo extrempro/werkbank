@@ -34,7 +34,7 @@ export function saveNetzDnsSettings(update: NetzDnsUpdate): Promise<NetzDnsSetti
   return putJson("/api/admin/settings/netz-dns", update);
 }
 
-/** Verwaltung › Verbindungen › NetBox (nur noch für die Übernahme der Zonen) */
+/** Verwaltung › Verbindungen › NetBox (für „Aus NetBox holen“) */
 export interface NetboxSettings {
   configured: boolean;
   url: string;
@@ -42,7 +42,6 @@ export interface NetboxSettings {
   token_storage_available: boolean;
   view_id: number | null;
   ca_set: boolean;
-  imported_at: string | null;
 }
 
 export interface NetboxUpdate {
@@ -62,21 +61,6 @@ export interface NetboxTest {
   missing: string[];
 }
 
-export interface NetboxImportZone {
-  name: string;
-  records: number;
-  exists: boolean;
-  unchecked: boolean;
-}
-
-export interface NetboxImport {
-  zones: NetboxImportZone[];
-  records: number;
-  inactive: number;
-  skipped: string[];
-  accepted: number;
-}
-
 const NETBOX = "/api/admin/settings/netbox";
 
 export function fetchNetboxSettings(): Promise<NetboxSettings> {
@@ -89,14 +73,6 @@ export function saveNetboxSettings(update: NetboxUpdate): Promise<NetboxSettings
 
 export function testNetbox(): Promise<NetboxTest> {
   return postJson(`${NETBOX}/test`);
-}
-
-export function previewNetboxImport(): Promise<NetboxImport> {
-  return postJson(`${NETBOX}/import/preview`);
-}
-
-export function applyNetboxImport(): Promise<NetboxImport> {
-  return postJson(`${NETBOX}/import/apply`);
 }
 
 export function removeNetbox(): Promise<NetboxSettings> {

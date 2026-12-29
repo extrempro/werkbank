@@ -15,7 +15,6 @@ const netbox: Settings = {
   token_storage_available: true,
   view_id: null,
   ca_set: false,
-  imported_at: null,
 };
 
 const dns: NetzDnsSettings = {
@@ -78,35 +77,12 @@ describe("NetboxSettings", () => {
     });
   });
 
-  it("zeigt die Übernahme und übernimmt erst nach Bestätigung", async () => {
-    const calls = stubFetch({
-      "POST /api/admin/settings/netbox/import/preview": {
-        zones: [
-          { name: "example.com", records: 12, exists: false, unchecked: false },
-          { name: "example.org", records: 3, exists: true, unchecked: false },
-        ],
-        records: 12,
-        inactive: 1,
-        skipped: [],
-        accepted: 0,
-      },
-      "POST /api/admin/settings/netbox/import/apply": {
-        zones: [{ name: "example.com", records: 12, exists: false, unchecked: false }],
-        records: 12,
-        inactive: 1,
-        skipped: [],
-        accepted: 0,
-      },
-    });
+  it("führt zum Holen und übernimmt hier nichts mehr", async () => {
+    stubFetch({});
     render(<NetboxSettings />);
-    fireEvent.click(await screen.findByRole("button", { name: "Übernahme ansehen" }));
-    expect(await screen.findByText(/1 Zone mit 12 Einträgen kämen dazu/)).toBeVisible();
-    expect(screen.getByText(/schon vorhanden, bleibt unverändert/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Übernehmen" }));
-    const dialog = await screen.findByRole("alertdialog");
-    expect(calls.some((call) => call.url.endsWith("/import/apply"))).toBe(false);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
-    expect(await screen.findByText(/Übernommen: 1 Zonen mit 12 Einträgen/)).toBeVisible();
+    const link = await screen.findByRole("link", { name: "Import und Export" });
+    expect(link).toHaveAttribute("href", "/bestand/import-export?reiter=import");
+    expect(screen.queryByRole("button", { name: "Übernahme ansehen" })).toBeNull();
   });
 
   it("prüft die Verbindung und bietet danach die Views an", async () => {

@@ -2649,7 +2649,7 @@ export const AREAS: readonly Area[] = [
               { kind: "heading", text: "Wenn du NetBox hast" },
               {
                 kind: "text",
-                text: "Mach die Schritte 1 bis 3 von Hand, denn Räume und Bereiche legt die Werkbank beim Holen nicht an. Netze, VLANs, Racks, Geräte, Anschlüsse, Kabel und IP-Adressen holst du danach unter „Import und Export“ und prüfst sie in der Vorschau.",
+                text: "Mach die Schritte 1 bis 3 von Hand, denn Räume und Bereiche legt die Werkbank beim Holen nicht an. Netze, VLANs, Racks, Geräte, Anschlüsse, Kabel, IP-Adressen und DNS-Zonen holst du danach unter „Import und Export“ und prüfst sie in der Vorschau.",
               },
               { kind: "heading", text: "Häufige Fragen" },
               {
@@ -4311,8 +4311,8 @@ export const AREAS: readonly Area[] = [
                   "Öffne Verwaltung › Verbindungen › DNS-Abgleich. Wähle den öffentlichen Resolver, lege fest, ob die TTL verglichen wird, hake „DNS-Abgleich einschalten“ an und speichere.",
                   "Für interne Zonen trag bis zu zwei interne DNS-Server als IP-Adresse ein, z. B. die Domänencontroller. Die Werkbank muss sie auf Port 53 (UDP und TCP) erreichen; gib dafür nur diesen Port frei. Leg die Zone als „intern“ mit Prüfung „interne DNS-Server“ an und wähle „DNS-Server prüfen“.",
                   "Lege die Zonen unter IT-Bestand › Netz › DNS-Zonen an und lies je Zone die Zonendatei deines Anbieters ein.",
-                  "Hast du die Einträge bisher in NetBox gepflegt: Unter Verwaltung › Verbindungen › NetBox (Übernahme) siehst du, welche Zonen und Einträge übernommen würden. „Übernehmen“ legt fehlende Zonen an; vorhandene Zonen bleiben unverändert.",
-                  "Racks, Geräte, Anschlüsse und Kabel holst du über dieselbe Verbindung unter „Import und Export“. „Verbindung prüfen“ sagt dir, ob dem Token dafür Leserechte fehlen.",
+                  "Hast du bisher NetBox genutzt: Trag die Verbindung unter Verwaltung › Verbindungen › NetBox ein. „Verbindung prüfen“ sagt dir, ob dem Token Leserechte fehlen. Unter „View“ legst du auf Wunsch fest, aus welcher View die DNS-Zonen kommen.",
+                  "DNS-Zonen, Netze, Racks und Geräte holt danach unter „Import und Export“, wer sie pflegt.",
                   "Prüfe danach die Zonen, den DNS-Abgleich und die Racks. Passt alles, entfernst du die Verbindung zu NetBox mit „Verbindung entfernen“; der Token wird dabei gelöscht.",
                 ],
               },
@@ -5003,6 +5003,7 @@ export const AREAS: readonly Area[] = [
                   "Lass die Spalte „Kennung“ stehen. Daran erkennt die Werkbank vorhandene Einträge, auch wenn du sie umbenennst. Ohne Kennung zählt der Name.",
                   "Eine leere Zelle leert den Wert, eine fehlende Spalte lässt ihn, wie er ist. Bei Pflichtangaben und Auswahlfeldern bleibt der alte Wert.",
                   "„Bereich für neue Einträge“ gilt für alles Neue, bei dem in der Datei keiner steht. Fehlt er, kommt die Vorschau erst, wenn du gewählt hast.",
+                  "„Zuständige Abteilung für neue Einträge“ gilt für alle neuen Netze, VLANs, Racks und Geräte. Vorhandene behalten ihre. Sind mehrere Abteilungen zuständig, lies nacheinander ein, was zu welcher gehört.",
                   "Kabel und Strecken werden angelegt und umbenannt, aber nicht umgesteckt.",
                   "Einen Stack trägst du bei den Geräten ein: Name, Nummer und beim Master „ja“. Ein leerer Stack nimmt den Switch heraus. Nummern tauschst du nur am Switch selbst.",
                   "Nicht in den Dateien stehen: zuständige Abteilung, Vertrag, Verknüpfung mit der Hardware, eigene Felder und Software. Sie bleiben unverändert.",
@@ -5039,7 +5040,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Ein Admin hat unter Verwaltung › Verbindungen die Verbindung zu NetBox eingerichtet, und du pflegst Racks und Geräte oder Netze. Fehlt eins davon, steht statt des Knopfs, woran es liegt.",
+                  "Ein Admin hat unter Verwaltung › Verbindungen die Verbindung zu NetBox eingerichtet, und du pflegst Racks und Geräte, Netze oder DNS-Zonen. Fehlt eins davon, steht statt des Knopfs, woran es liegt.",
                   "Die Räume mit Racks sind unter „Standorte“ als Serverraum oder Etagenverteiler gekennzeichnet. Räume legt die Werkbank nicht an.",
                   "Was du schon von Hand angelegt hast, heißt vor dem ersten Holen genauso wie in NetBox, Racks stehen im selben Raum. Danach kannst du es umbenennen.",
                 ],
@@ -5048,8 +5049,8 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Unter „Importieren“ „Aus NetBox holen“ wählen, dann Geräte, Racks oder Standorte, oder Netze mit ihren IP-Adressen. Modelle, Anschlüsse und Kabel kommen von selbst mit.",
-                  "Den Bereich für alles Neue wählen. Sollen Einträge zu verschiedenen Bereichen gehören, hol sie nacheinander.",
+                  "Unter „Importieren“ „Aus NetBox holen“ wählen, dann Geräte, Racks oder Standorte, oder Netze, VLANs, IP-Adressen und DNS-Zonen. Modelle, Anschlüsse und Kabel kommen von selbst mit.",
+                  "Den Bereich und die zuständige Abteilung für alles Neue wählen. Sollen Einträge zu verschiedenen gehören, hol sie nacheinander. DNS-Zonen haben keins von beiden.",
                   "Mit „Nur bestimmte Tenants“ holst du auf Wunsch nur, was ihnen gehört. Der Tenant selbst wird nicht übernommen.",
                   "Unter „Orte aus NetBox“ je Ort den Raum wählen, die Vorschau prüfen und übernehmen.",
                 ],
@@ -5060,7 +5061,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Netze",
-                    "Bei „Alle Netze, VLANs und IP-Adressen“ wählst du, was davon kommt. Netze, in denen andere liegen, werden zu übergeordneten Netzen, außer bei öffentlichen Adressen. Steht so ein Netz hier schon als normales, bleibt es eins.",
+                    "Bei „Alle Netze, VLANs, IP-Adressen und DNS-Zonen“ wählst du, was davon kommt. Netze, in denen andere liegen, werden zu übergeordneten Netzen, außer bei öffentlichen Adressen. Steht so ein Netz hier schon als normales, bleibt es eins.",
                   ],
                   [
                     "VLANs",
@@ -5082,7 +5083,10 @@ export const AREAS: readonly Area[] = [
                     "Stacks",
                     "mit Nummer und Master. Fehlen Mitglieder in deiner Wahl, bietet das Fenster sie an. Steht nicht fest, welcher Stack gemeint ist, trägst du ihn am Gerät ein.",
                   ],
-                  ["DNS-Zonen", "nur über die Dateien"],
+                  [
+                    "DNS-Zonen",
+                    "einzeln oder alle, mit ihren Einträgen und voller Länge. In Zonen, die es hier schon gibt, kommt dazu, was fehlt. Steht hier ein anderer Wert, siehst du beide; gewählt ist die Zeile nicht. Zonen, die in NetBox nicht aktiv sind, prüft der DNS-Abgleich nicht.",
+                  ],
                 ],
               },
               { kind: "heading", text: "Noch einmal holen" },
@@ -5119,7 +5123,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Es dauert zu lange oder ist zu viel auf einmal. Was tun?",
-                    "Hol die Standorte oder Racks nacheinander. Bei Netzen und IP-Adressen kommen höchstens 3000 neue Einträge auf einmal; den Rest holst du danach mit „Nur, was noch nicht übernommen ist“.",
+                    "Hol die Standorte oder Racks nacheinander. Bei Netzen, IP-Adressen und DNS-Einträgen kommen höchstens 3000 neue Einträge auf einmal; den Rest holst du danach mit „Nur, was noch nicht übernommen ist“.",
                   ],
                   [
                     "Warum hat ein Modell keine Anschlüsse?",
@@ -5139,7 +5143,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Warum sind lange DNS-Einträge abgeschnitten?",
-                    "NetBox kürzt sie in der Datei, zum Beispiel DKIM. Lies für solche Zonen die Zonendatei ein oder nutz die Übernahme aus NetBox unter Verwaltung › Verbindungen.",
+                    "NetBox kürzt sie in der Datei, zum Beispiel DKIM. Lies für solche Zonen die Zonendatei ein oder hol sie mit „Aus NetBox holen“, dort kommen sie ganz.",
                   ],
                 ],
               },
