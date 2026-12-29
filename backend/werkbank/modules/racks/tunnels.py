@@ -22,6 +22,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgSnapshot
 from werkbank.modules.monitoring.fortigate.path import interface_nets
 from werkbank.modules.monitoring.zabbix.inventory import norm_serial
+from werkbank.modules.racks.clusters import dicts
 from werkbank.modules.racks.neighbor_models import RackTunnelPeer
 
 # erkannt: über die Adresse; zugeordnet: von Hand; fehlt: erkannt, aber nicht im Plan;
@@ -95,16 +96,11 @@ class Tunnels:
         return sum(row.state == "offen" and row.gate.unit is not None for row in self.rows)
 
 
-def _dicts(value: object) -> list[dict[str, Any]]:
-    """Gespeichertes ist nicht geprüft: Was keine Liste von Objekten ist, fällt weg"""
-    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
-
-
 def _serials(row: FgDevice) -> Iterable[str]:
     """Seriennummer des Geräts, bei HA danach die der Mitglieder"""
     runtime = row.runtime if isinstance(row.runtime, dict) else {}
     yield str(runtime.get("serial") or "")
-    for peer in _dicts(runtime.get("ha_peers")):
+    for peer in dicts(runtime.get("ha_peers")):
         yield str(peer.get("serial") or "")
 
 
@@ -130,14 +126,14 @@ def read_gates(db: Session, serials: dict[str, int]) -> list[Gate]:
         if part is None:
             continue
         keys = (norm_serial(serial) for serial in _serials(row) if serial)
-        nets = interface_nets({"interfaces": _dicts(part.interfaces)})
+        nets = interface_nets({"interfaces": dicts(part.interfaces)})
         out.append(
             Gate(
                 id=row.id,
                 name=row.name,
                 units=list(dict.fromkeys(serials[key] for key in keys if key in serials)),
                 addresses=[(name, str(own)) for name, own, _ in nets],
-                tunnels=[item for item in _dicts(part.tunnels) if item.get("name")],
+                tunnels=[item for item in dicts(part.tunnels) if item.get("name")],
             )
         )
     return out
@@ -194,9 +190,16 @@ def _dial_in(rows: list[Tunnel], callers: dict[tuple[int, str], list[Gate]]) -> 
             fixed[key[0]].add(peer)
 
 
-def read_tunnels(db: Session, serials: dict[str, int], unit_of: dict[int, int]) -> Tunnels:
-    """`unit_of`: Rack-Gerät → Gerät im Plan. Von Hand Zugeordnetes geht vor."""
-    rows = match(read_gates(db, serials))
+def read_tunnels(
+    db: Session, serials: dict[str, int], unit_of: dict[int, int], anchors: dict[int, int]
+) -> Tunnels:
+    """`unit_of`: Rack-Gerät → Gerät im Plan, `anchors`: HA-Mitglied → Gerät, das für seinen
+    Verbund steht. Von Hand Zugeordnetes geht vor."""
+    gates = read_gates(db, serials)
+    for gate in gates:
+        # Das Gerät, das für den Verbund steht, nach vorn: Es wechselt bei einem Failover nicht
+        gate.units.sort(key=lambda unit: anchors.get(unit, unit) != unit)
+    rows = match(gates)
     chosen = {(row.fortigate_id, row.tunnel): row for row in db.scalars(select(RackTunnelPeer))}
     for tunnel in rows:
         own = chosen.get((tunnel.gate.id, tunnel.name))
@@ -206,6 +209,7 @@ def read_tunnels(db: Session, serials: dict[str, int], unit_of: dict[int, int]) 
         if own.peer_id is not None and unit is None:
             # Das Gerät ist keine Firewall mehr: Die Zuordnung gilt nicht
             continue
+        unit = anchors.get(unit, unit) if unit is not None else None
         tunnel.by, tunnel.unit, tunnel.peer = own, unit, None
         tunnel.state = "fremd" if unit is None else "zugeordnet"
     return Tunnels(rows)

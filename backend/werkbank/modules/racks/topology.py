@@ -22,12 +22,12 @@ from sqlalchemy.orm import Session
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.models import InventoryFloor, InventoryHardware
-from werkbank.modules.monitoring.fortigate.models import FgDevice
 from werkbank.modules.monitoring.zabbix.inventory import norm_serial
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.racks import topology_graph as graphs
 from werkbank.modules.racks.access_point_list import uplinks
 from werkbank.modules.racks.cables import PATCH, PortRef, port_refs
+from werkbank.modules.racks.clusters import Clusters, clusters_of, read_members
 from werkbank.modules.racks.common import NETZ_ROLES, RoomRef, _name_order, rack_access, room_refs
 from werkbank.modules.racks.models import (
     Rack,
@@ -127,8 +127,41 @@ class IssueOut(BaseModel):
     can_edit: bool = False
 
 
+class MemberOut(BaseModel):
+    """Eine Firewall im HA-Verbund"""
+
+    device_id: int
+    # Gerät im Plan: im selben Raum für alle Mitglieder dasselbe
+    unit_id: int
+    name: str
+    room: str
+    # Beim letzten Abruf; ohne Leserecht für die FortiGates immer falsch
+    active: bool
+    # Mindestens eine Verbindung ist bekannt
+    linked: bool
+    # Geräte ohne Netz, wenn nur dieses Mitglied ausfällt
+    lost: list[int]
+
+
+class HaOut(BaseModel):
+    # Das Gerät, an dem die VPN-Tunnel des Verbunds hängen
+    unit_id: int
+    name: str
+    members: list[MemberOut]
+    # Geräte ohne Netz, wenn alle Mitglieder zugleich ausfallen
+    lost: list[int]
+
+
+class RoomLoss(BaseModel):
+    """Was außerhalb eines Raums ohne Netz ist, wenn alle Geräte darin ausfallen"""
+
+    id: int
+    lost: list[int]
+
+
 class UnitOut(BaseModel):
-    """Gerät im Plan; ein Stack trägt seine Nummer mit Minus, damit sich beide nie gleichen"""
+    """Gerät im Plan; ein Stack trägt seine Nummer mit Minus, damit sich beide nie gleichen. Ein
+    HA-Verbund in einem Raum ist ein Gerät, in zwei Räumen bleibt jedes Mitglied eins."""
 
     id: int
     name: str
@@ -158,8 +191,9 @@ class UnitOut(BaseModel):
     x: int
     y: int
     can_move: bool
-    # VPN-Tunnel dieser Firewall; ohne Leserecht für die FortiGates 0
+    # VPN-Tunnel dieser Firewall oder ihres Verbunds; ohne Leserecht für die FortiGates 0
     tunnels: int
+    ha: HaOut | None
 
 
 class VlanRef(BaseModel):
@@ -171,6 +205,7 @@ class TopologyOut(BaseModel):
     units: list[UnitOut]
     links: list[LinkOut]
     issues: list[IssueOut]
+    rooms: list[RoomLoss]
     vlans: list[VlanRef]
     # Mindestens ein Switch hat seine Nachbarn gemeldet
     has_readings: bool
@@ -238,14 +273,23 @@ def unit_by_serial(units: Iterable[Unit]) -> dict[str, int]:
     return {serial: next(iter(ids)) for serial, ids in found.items() if len(ids) == 1}
 
 
-def tunnels_of(db: Session, units: dict[int, Unit]) -> Tunnels:
+def ha_of(db: Session, units: dict[int, Unit]) -> Clusters:
+    """Firewalls, die im HA-Verbund laufen. Dass sie zusammengehören, sieht jede Person: Ohne das
+    wäre der Ausfall falsch gerechnet."""
+    walls = {unit.id: unit.room_id for unit in units.values() if unit.kind == graphs.FIREWALL}
+    # Doppelt zählt über alle Geräte
+    serials = {key: id_ for key, id_ in unit_by_serial(units.values()).items() if id_ in walls}
+    return clusters_of((found for _, found in read_members(db)), serials, walls)
+
+
+def tunnels_of(db: Session, units: dict[int, Unit], ha: Clusters) -> Tunnels:
     """Nur Firewalls und Router können ein Ende sein"""
     walls = [unit for unit in units.values() if unit.kind in (graphs.FIREWALL, graphs.ROUTER)]
     ends = {unit.id for unit in walls}
     # Doppelt zählt über alle Geräte, auch über Switches
     serials = {key: id_ for key, id_ in unit_by_serial(units.values()).items() if id_ in ends}
     unit_of = {device.id: unit.id for unit in walls for device in unit.devices}
-    return read_tunnels(db, serials, unit_of)
+    return read_tunnels(db, serials, unit_of, ha.anchors)
 
 
 # --- Verbindungen aus Kabeln ------------------------------------------------------------------
@@ -428,12 +472,14 @@ class _Lookup:
             for name in (unit.name, *(device.name for device in unit.devices)):
                 self._add(name, unit.id)
         serials = unit_by_serial(units.values())
-        for name, runtime in db.execute(select(FgDevice.name, FgDevice.runtime)).all():
-            known = runtime if isinstance(runtime, dict) else {}
-            found = serials.get(norm_serial(str(known.get("serial") or "")))
-            if found is not None:
-                for own_name in (name, str(known.get("hostname") or name)):
-                    self._add(own_name, found)
+        for name, found in read_members(db):
+            for serial, host in found.hosts.items():
+                if serial in serials:
+                    self._add(host, serials[serial])
+            # Trägt der Verbund den Namen eines Mitglieds, meint der Name nur dieses
+            known = {_full(host) for host in found.hosts.values()} | self.names.keys()
+            if found.active in serials and (len(found.serials) < 2 or _full(name) not in known):
+                self._add(name, serials[found.active])
         for item in reported:
             own = (item.row.data or {}).get("self") or {}
             if own.get("chassis"):
@@ -782,56 +828,145 @@ def _offsets(db: Session) -> dict[int, tuple[int, int]]:
     }
 
 
-def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
-    state = read_state(db, user, now)
-    units, cabled, read, plugs = state.units, state.cabled, state.read, state.plugs
-    reported = state.reported
-    access, offsets = rack_access(db, user), _offsets(db)
-    graph = graphs.build(
-        {unit.id: unit.kind for unit in units.values()},
-        {(plug.a.unit, plug.b.unit) for plug in plugs},
-    )
-    vlans = _PortVlans(db, plugs, user.has_any_role(*NETZ_ROLES))
-    links = _links(graph, plugs, vlans)
-    by_pair = {frozenset({link.a, link.b}): link.id for link in links}
+class _Fold:
+    """Fasst die Mitglieder eines HA-Verbunds in einem Raum zu einem Gerät zusammen. Verglichen und
+    entschieden wird je Rack-Gerät, erst die Ausgabe zeigt sie als eins."""
+
+    def __init__(self, units: dict[int, Unit], ha: Clusters, plugs: list[Plug]) -> None:
+        self.units, self.ha = units, ha
+        self.merged = ha.merged
+        self.plugs = [
+            Plug(self._end(plug.a), self._end(plug.b), plug.status)
+            for plug in plugs
+            if self.of(plug.a.unit) != self.of(plug.b.unit)
+        ]
+        self.linked = {end.unit for plug in plugs for end in (plug.a, plug.b)}
+        # Beide halten einander am Netz, sobald von einem eine Leitung weggeht
+        pairs = {
+            (row.anchor, unit)
+            for row in ha.rows
+            if self.linked.intersection(row.units)
+            for unit in row.units[1:]
+        }
+        self.groups: dict[int, list[Unit]] = defaultdict(list)
+        for unit in units.values():
+            self.groups[self.of(unit.id)].append(unit)
+        self.graph = graphs.build(
+            {key: units[key].kind for key in self.groups},
+            {(plug.a.unit, plug.b.unit) for plug in self.plugs}
+            | {(self.of(a), self.of(b)) for a, b in pairs},
+        )
+        # Fällt nur ein Mitglied aus, zählt, was am anderen steckt
+        self.single = (
+            graphs.build(
+                {unit.id: unit.kind for unit in units.values()},
+                {(plug.a.unit, plug.b.unit) for plug in plugs} | pairs,
+            )
+            if self.merged
+            else self.graph
+        )
+
+    def of(self, unit: int) -> int:
+        return self.merged.get(unit, unit)
+
+    def _end(self, end: End) -> End:
+        if end.unit not in self.merged:
+            return end
+        # Beide Mitglieder haben dieselben Anschlüsse: Es muss dabeistehen, welches gemeint ist
+        port = f"{end.port or 'unbekannt'} ({self.units[end.unit].name})"
+        return End(self.of(end.unit), end.port_id, port)
+
+    def name(self, unit: int) -> str:
+        return " / ".join(member.name for member in self.groups[unit])
+
+    def ha_out(self, rooms: dict[int, RoomRef], show_active: bool) -> dict[int, HaOut]:
+        out: dict[int, HaOut] = {}
+        for row in self.ha.rows:
+            members = []
+            for key in row.units:
+                unit = self.units[key]
+                room = rooms.get(unit.room_id or 0)
+                lost = {self.of(other) for other in self.single.lost(key)}
+                members.append(
+                    MemberOut(
+                        device_id=unit.main.id,
+                        unit_id=self.of(key),
+                        name=unit.name,
+                        room=room.name if room else "",
+                        active=show_active and row.active == key,
+                        linked=key in self.linked,
+                        lost=sorted(lost - {self.of(key)}),
+                    )
+                )
+            shown = {self.of(key) for key in row.units}
+            whole = HaOut(
+                unit_id=row.anchor,
+                name=" / ".join(member.name for member in members),
+                members=members,
+                lost=sorted(self.graph.lost_with(shown)),
+            )
+            out |= dict.fromkeys(shown, whole)
+        return out
+
+    def room_losses(self) -> list[RoomLoss]:
+        inside: dict[int, set[int]] = defaultdict(set)
+        for key, group in self.groups.items():
+            if group[0].room_id is not None:
+                inside[group[0].room_id].add(key)
+        return [
+            RoomLoss(id=room, lost=sorted(self.graph.lost_with(units)))
+            for room, units in sorted(inside.items())
+        ]
+
+
+def _unit_rows(db: Session, user: CurrentUser, state: State, fold: _Fold) -> list[UnitOut]:
+    """Geräte ohne Verbindungen nach oben und Tunnel; beides trägt `topology` ein"""
+    access, offsets, graph = rack_access(db, user), _offsets(db), fold.graph
     rooms = room_refs(db)
     floors = select(InventoryFloor.id, InventoryFloor.position)
     levels = {floor: position for floor, position in db.execute(floors)}
+    ha = fold.ha_out(rooms, sees_tunnels(user))
     ends: dict[int, int] = defaultdict(int)
     read_at: dict[int, datetime] = {}
-    for item in reported:
-        ends[item.unit.id] += int((item.row.data or {}).get("omitted") or 0)
+    for item in state.reported:
+        key = fold.of(item.unit.id)
+        ends[key] += int((item.row.data or {}).get("omitted") or 0)
         if item.row.read_at is not None:
-            read_at[item.unit.id] = max(
-                item.row.read_at, read_at.get(item.unit.id, item.row.read_at)
+            read_at[key] = max(item.row.read_at, read_at.get(key, item.row.read_at))
+    rows = []
+    for key, group in fold.groups.items():
+        unit = state.units[key]
+        room = rooms.get(unit.room_id or 0)
+        x, y = offsets.get(key, (0, 0))
+        rows.append(
+            UnitOut(
+                id=key,
+                name=fold.name(key),
+                kind=unit.kind,
+                model=unit.main.model,
+                device_id=unit.main.id,
+                members=len(unit.devices) if key < 0 else 0,
+                room=room,
+                level=levels.get(room.floor_id) if room else None,
+                core=key in graph.cores,
+                depth=graph.depth.get(key),
+                up=[],
+                lost=sorted(graph.lost(key)),
+                # Gemeldet und verkabelt sind oft dieselben: Die größere Zahl zählt
+                access_points=sum(
+                    max(state.cabled.points[one.id], state.read.access_points[one.id])
+                    for one in group
+                ),
+                devices=len(set().union(*(state.cabled.devices[one.id] for one in group))),
+                end_devices=ends.get(key) if key in read_at else None,
+                read_at=read_at.get(key),
+                x=x,
+                y=y,
+                can_move=may_move(access, unit),
+                tunnels=0,
+                ha=ha.get(key),
             )
-    tunnels = tunnels_of(db, units) if sees_tunnels(user) else Tunnels()
-    rows = [
-        UnitOut(
-            id=unit.id,
-            name=unit.name,
-            kind=unit.kind,
-            model=unit.main.model,
-            device_id=unit.main.id,
-            members=len(unit.devices) if unit.id < 0 else 0,
-            room=(room := rooms.get(unit.room_id or 0)),
-            level=levels.get(room.floor_id) if room else None,
-            core=unit.id in graph.cores,
-            depth=graph.depth.get(unit.id),
-            up=[by_pair[frozenset({unit.id, other})] for other in graph.above(unit.id)],
-            lost=sorted(graph.lost(unit.id)),
-            # Gemeldet und verkabelt sind oft dieselben: Die größere Zahl zählt
-            access_points=max(cabled.points[unit.id], read.access_points[unit.id]),
-            devices=len(cabled.devices[unit.id]),
-            end_devices=ends.get(unit.id) if unit.id in read_at else None,
-            read_at=read_at.get(unit.id),
-            x=offsets.get(unit.id, (0, 0))[0],
-            y=offsets.get(unit.id, (0, 0))[1],
-            can_move=may_move(access, unit),
-            tunnels=sum(row.gate.unit == unit.id for row in tunnels.rows),
         )
-        for unit in units.values()
-    ]
     order = {room_id: place for place, room_id in enumerate(rooms)}
     rows.sort(
         key=lambda row: (
@@ -839,15 +974,37 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
             _name_order(row.name),
         )
     )
+    return rows
+
+
+def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
+    state = read_state(db, user, now)
+    ha = ha_of(db, state.units)
+    fold = _Fold(state.units, ha, state.plugs)
+    vlans = _PortVlans(db, fold.plugs, user.has_any_role(*NETZ_ROLES))
+    links = _links(fold.graph, fold.plugs, vlans)
+    by_pair = {frozenset({link.a, link.b}): link.id for link in links}
+    tunnels = tunnels_of(db, state.units, ha) if sees_tunnels(user) else Tunnels()
+    rows = _unit_rows(db, user, state, fold)
+    for row in rows:
+        ways = (frozenset({row.id, other}) for other in fold.graph.above(row.id))
+        row.up = [by_pair[way] for way in ways if way in by_pair]
+        anchor = row.ha.unit_id if row.ha else row.id
+        row.tunnels = sum(tunnel.gate.unit == anchor for tunnel in tunnels.rows)
+    for point in state.points:
+        point.out.unit_id = fold.of(point.out.unit_id)
+        if point.out.found_id is not None:
+            point.out.found_id = fold.of(point.out.found_id)
     return TopologyOut(
         units=rows,
         links=links,
         issues=[point.out for point in state.points],
+        rooms=fold.room_losses(),
         vlans=vlans.refs(links),
-        has_readings=bool(reported),
+        has_readings=bool(state.reported),
         unplaced=state.unplaced,
         without_cable=len(state.without_cable),
         tunnels=tunnels.links(),
         tunnels_open=tunnels.open(),
-        can_edit=access.any,
+        can_edit=rack_access(db, user).any,
     )
