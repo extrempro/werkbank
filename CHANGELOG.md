@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **Code:** Zwei Muster für Steuerzeichen (`exchange/netbox_client.py`, `tickets/mailbox_setup.py`) stehen als Raw-String im Code. Die Wirkung ist gleich, CodeQL meldet die Schreibweise damit nicht mehr; Tests halten fest, welche Zeichen wegfallen.
+
 ## [0.407.0] – 2026-12-29
 
 ### Geändert
@@ -12,7 +16,6 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Gemeinsame Liste (`GroupedList`):** kann ein Blatt neben der Liste zeigen und gibt ihm die Treffer in ihrer Reihenfolge.
 - **„Platz wählen“ in der Liste:** Die Beschriftung für Vorleseprogramme beginnt jetzt mit dem sichtbaren Text (WCAG 2.5.3).
 - **Sicherheitskritische Pfade:** Das Einlesen der Ticket-Mails (`mailread.py`, `mailread_child.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
-- **Code:** Zwei Muster für Steuerzeichen (`exchange/netbox_client.py`, `tickets/mailbox_setup.py`) stehen als Raw-String im Code. Die Wirkung ist gleich, CodeQL meldet die Schreibweise damit nicht mehr; Tests halten fest, welche Zeichen wegfallen.
 
 ## [0.406.0] – 2026-12-29
 
