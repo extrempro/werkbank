@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.417.1] – 2026-12-29
+
+### Behoben
+
+- **DNS-Abgleich, TTL übernehmen:** geht auch bei Ergebnissen aus Läufen vor 0.412.0, bisher fehlte dort der Knopf. Kommt ein neuer Lauf, während das Blatt offen ist, bleibt das Feld für die TTL nicht mehr leer. Ohne Angabe (ältere Oberfläche im offenen Tab) nimmt der Server den Vorschlag.
+
 ## [0.417.0] – 2026-12-29
 
 ### Neu

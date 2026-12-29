@@ -187,7 +187,9 @@ function DnsSheet({
   const problem = PROBLEM_STATUSES.includes(row.status);
   // Gemessen ist nur die Restzeit aus dem Cache des Resolvers, deshalb änderbar
   const minTtl = row.public_ttl ?? null;
-  const [ttl, setTtl] = useState(String(row.suggested_ttl ?? minTtl ?? ""));
+  // Nur die eigene Eingabe merken: Kommt bei offenem Blatt ein neuer Lauf, gilt dessen Vorschlag
+  const [typedTtl, setTypedTtl] = useState<string | null>(null);
+  const ttl = typedTtl ?? String(row.suggested_ttl ?? minTtl ?? "");
   const ttlValid =
     minTtl === null || (/^[0-9]+$/.test(ttl) && Number(ttl) >= minTtl && Number(ttl) <= TTL_MAX);
   const run = <T,>(call: () => Promise<T>, text: string | ((r: T) => string), failText: string) => {
@@ -320,7 +322,7 @@ function DnsSheet({
                   inputMode="numeric"
                   min={minTtl}
                   value={ttl}
-                  onChange={(event) => setTtl(event.target.value)}
+                  onChange={(event) => setTypedTtl(event.target.value)}
                 />
               )}
             </Field>

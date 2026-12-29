@@ -312,6 +312,35 @@ describe("CheckPage", () => {
     expect(bodies).toEqual([{ key: "example.com|A", ttl: 86400 }]);
   });
 
+  it("füllt die TTL auch, wenn der neue Lauf erst bei offenem Blatt kommt", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let fresh = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        const rows = [
+          row("mail.example.com", fresh ? "ok" : "uebernommen"),
+          row("example.com", "abweichend", {
+            missing: [],
+            extra: [],
+            can_adopt: true,
+            ...(fresh ? { public_ttl: 85012, zone_ttl: 3600, suggested_ttl: 86400 } : {}),
+          }),
+        ];
+        return new Response(JSON.stringify({ ...overview, rows }), { status: 200 });
+      }),
+    );
+    render(<CheckPage canEdit isAdmin={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "example.com" }));
+    const sheet = screen.getByRole("dialog", { name: "DNS-Eintrag: example.com (A)" });
+    fresh = true;
+    await act(() => vi.advanceTimersByTimeAsync(5100));
+    expect(await within(sheet).findByLabelText(/Neue TTL in Sekunden/)).toHaveValue(86400);
+    expect(
+      within(sheet).getByRole("button", { name: "Öffentlichen Stand übernehmen" }),
+    ).toBeEnabled();
+  });
+
   it("nennt in der Rückmeldung nur, was sich geändert hat", () => {
     expect(adoptSummary(adopted)).toBe(
       "In der Zone stand schon alles so wie im DNS. Der Eintrag wird neu geprüft.",

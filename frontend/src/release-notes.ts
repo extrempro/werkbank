@@ -40,6 +40,21 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.417.1",
+    date: "2026-12-29",
+    summary:
+      "Im DNS-Abgleich lässt sich der öffentliche Stand auch nach einem Update gleich übernehmen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "DNS-Abgleich: Wich nur die TTL ab, fehlte „Öffentlichen Stand übernehmen“ nach dem Update bis zum nächsten Abgleich. Jetzt ist der Knopf gleich da.",
+          "Kommt ein neues Ergebnis, während ein Eintrag offen ist, bleibt das Feld für die neue TTL nicht mehr leer.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.417.0",
     date: "2026-12-29",
     summary: "Der Netzplan zeigt die VPN-Tunnel zwischen den Standorten.",
