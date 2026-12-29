@@ -28,6 +28,7 @@ import {
   nearest,
   rangesText,
   slotsOf,
+  startAt,
   startIn,
   suggested,
   unitText,
@@ -915,6 +916,27 @@ describe("Raum mit Racks", () => {
       );
     });
 
+    it("zeigt das Rack daneben und nimmt den angeklickten Platz", async () => {
+      const { calls, dialog } = await start([{ ...loose, units: 2 }]);
+      const pick = await within(dialog).findByRole("region", { name: "Rack A1" });
+      expect(within(pick).getByRole("list")).toHaveTextContent("server-01");
+      expect(pick.querySelector("[data-platz]")).toBeNull();
+      fireEvent.click(within(dialog).getByRole("radio", { name: /switch-05/ }));
+      // HE 2 und 3 sind belegt, HE 1 allein ist zu niedrig
+      await waitFor(() => expect(pick.querySelectorAll("[data-platz]")).toHaveLength(6));
+      expect(pick.querySelector('[data-platz="1"]')).toBeNull();
+      const top = pick.querySelector('[data-platz="9"]')!;
+      fireEvent.mouseEnter(top);
+      expect(pick.querySelector(".rack-pick-hover")).toHaveTextContent("HE 8 bis 9");
+      fireEvent.click(top);
+      expect(within(dialog).getByLabelText(/Unterste Höheneinheit/)).toHaveValue("8");
+      expect(pick.querySelector(".rack-target")).toHaveTextContent("switch-05HE 8 bis 9");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Einbauen" }));
+      await waitFor(() =>
+        expect(sent(calls, "PUT")?.body).toMatchObject({ place: { rack_id: 11, unit: 8 } }),
+      );
+    });
+
     it("kennzeichnet, was nicht mehr ins Rack passt", async () => {
       const { dialog } = await start([loose, { ...loose, id: 32, name: "gross-01", units: 8 }]);
       const fits = within(dialog).getByRole("radio", { name: /switch-05/ });
@@ -934,6 +956,17 @@ describe("Raum mit Racks", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Verlassen" }));
       expect(await screen.findByRole("dialog", { name: "Gerät einbauen" })).toBeInTheDocument();
     });
+  });
+});
+
+describe("startAt", () => {
+  it("setzt ein Gerät so, dass es die angeklickte Höheneinheit belegt", () => {
+    expect(startAt([4, 5, 6, 7, 8], 5, 2)).toBe(5);
+    expect(startAt([4, 5, 6, 7, 8], 9, 2)).toBe(8);
+    expect(startAt([4, 5], 9, 2)).toBeNull();
+    // Nur halbe Plätze frei
+    expect(startAt([12.5], 12, 0.5)).toBe(12.5);
+    expect(startAt([12.5], 13, 1)).toBe(12.5);
   });
 });
 

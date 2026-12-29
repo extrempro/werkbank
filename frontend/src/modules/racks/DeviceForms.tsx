@@ -28,7 +28,14 @@ import {
   roleProblems,
   SizeFields,
 } from "./ModelFields";
-import { MountFields, mountInput, mountProblems, useFreeUnits, type Mount } from "./MountFields";
+import {
+  MountFields,
+  freeIn,
+  mountInput,
+  mountProblems,
+  useRackView,
+  type Mount,
+} from "./MountFields";
 import {
   countOf,
   heOf,
@@ -298,11 +305,11 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
   const cables = pluggedPorts(detail);
   const state = useSave(onSaved);
   const dirty = useDirty([JSON.stringify(mount)]);
-  const free = useFreeUnits(mount, racks.racks, device, device.id);
+  const view = useRackView(mount, racks.racks);
+  const free = freeIn(view, mount, device, device.id);
   return (
     <EditDialog
       title={place ? `${device.name} umsetzen` : `${device.name} einbauen`}
-      narrow
       dirty={dirty}
       state={state}
       action={place ? "Umsetzen" : "Einbauen"}
@@ -344,6 +351,10 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
         kind={device.kind}
         racks={racks.racks}
         free={free}
+        view={view}
+        size={device}
+        own={device.id}
+        name={device.name}
         problems={state.problems}
         onChange={setMount}
       />

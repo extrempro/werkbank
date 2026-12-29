@@ -145,7 +145,22 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
       .getByRole("option", { name: new RegExp(`frei-${tag}`) })
       .click();
   }
-  await expect(existing.getByLabel(/^Unterste Höheneinheit/)).toHaveValue("3");
+  const height = existing.getByLabel(/^Unterste Höheneinheit/);
+  await expect(height).toHaveValue("3");
+  // Das Rack steht daneben: anderen Platz anklicken und zurück
+  await existing.locator('[data-platz="7"]').click();
+  await expect(height).toHaveValue("7");
+  await expect(existing.locator(".rack-target")).toContainText("HE 7");
+  // Die Vorschau sitzt genau neben ihrer Zahl
+  const middle = async (selector: string) => {
+    const box = (await existing.locator(selector).boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  expect(
+    Math.abs((await middle(".rack-target")) - (await middle('[data-he="7"]'))),
+  ).toBeLessThan(3);
+  await existing.locator('[data-platz="3"]').click();
+  await expect(height).toHaveValue("3");
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await existing.getByRole("button", { name: "Einbauen" }).click();
@@ -1297,6 +1312,8 @@ test("Halbe Höheneinheiten eintragen und Geräte im Rack ziehen", async ({
   const form = page.getByRole("dialog", { name: `${names[1]} umsetzen` });
   const unit = form.getByLabel(/Unterste Höheneinheit/);
   await expect(form.getByText("Frei für diese Größe: 1 bis 11.")).toBeVisible();
+  await expect(form.locator(".rack-pick-old")).toHaveText("bisher hier");
+  await expectNoA11yViolations(page);
   await unit.fill("4,3");
   await form.getByRole("button", { name: "Umsetzen" }).click();
   await expect(unit).toHaveAttribute("aria-invalid", "true");

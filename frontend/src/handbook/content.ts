@@ -4881,7 +4881,7 @@ export const AREAS: readonly Area[] = [
                   "Entscheide, ob das Gerät nur hier geführt wird, schon im IT-Bestand steht oder dort auch angelegt werden soll. Für Patchfelder, Steckdosenleisten, Fachböden und Blenden genügt „nur hier“.",
                   "Wähl ein Modell oder leg ein neues an. Von ihm kommen Größe und Anschlüsse.",
                   "Gib dem Gerät einen Namen, meist den Hostnamen.",
-                  "Wähl das Rack. Vorgeschlagen ist der unterste freie Platz, der passt.",
+                  "Wähl das Rack. Es erscheint daneben, am Handy darunter. Grün umrandet ist, wo das Gerät passt; klick auf einen Platz oder trag die Höheneinheit ein.",
                 ],
               },
               { kind: "heading", text: "Ein vorhandenes Gerät einbauen" },
@@ -4890,7 +4890,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Tipp im Rack auf einen freien Platz und wähl „vorhandenes Gerät“. Oder öffne das Gerät unter „Rack-Geräte“ und wähl „Einbauen“.",
                   "Wähl das Gerät. Zur Wahl stehen alle, die noch nirgends eingebaut sind und die du bearbeiten darfst. Was nicht mehr ins Rack passt, ist gekennzeichnet.",
-                  "Prüf die Höheneinheit. Ist es am angetippten Platz zu eng, steht dort der nächste passende.",
+                  "Prüf den Platz im Rack daneben und klick bei Bedarf auf einen anderen. Ist es am angetippten Platz zu eng, ist der nächste passende gewählt.",
                 ],
               },
               { kind: "heading", text: "Aktiv oder passiv" },
@@ -4922,7 +4922,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Im Rack ziehst du ein Gerät an einen anderen Platz. Es rastet auf ganzen Höheneinheiten ein.",
-                  "„Umsetzen“ am Gerät geht ohne Ziehen: auch in einen anderen Raum, auf halbe Höheneinheiten und für senkrechte Leisten.",
+                  "„Umsetzen“ am Gerät geht ohne Ziehen, das Rack siehst du dabei neben den Feldern: auch in einen anderen Raum, auf halbe Höheneinheiten und für senkrechte Leisten.",
                   "Kommt das Gerät in einen anderen Raum, wird es ausgebaut oder gelöscht, trennt die Werkbank seine Kabel. Das steht im Verlauf beider Geräte.",
                   "Beim Löschen bleiben der Eintrag im IT-Bestand und die IP-Adressen erhalten.",
                 ],

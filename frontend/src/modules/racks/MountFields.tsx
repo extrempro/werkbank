@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { problemFor, type Problem } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { fetchRoom, type Edge, type PlaceInput, type Rack, type RackView, type Side } from "./api";
 import { freeUnits, heText, rangesText, suggested, type Size } from "./layout";
 import { heOf, TextField } from "./parts";
+import { RackPick } from "./RackPick";
 
 export interface Mount {
   rack: string;
@@ -31,13 +32,8 @@ export const SIDE_OPTIONS = [
   { value: "hinten", label: "hinten" },
 ] as const;
 
-/** Freie Plätze im gewählten Rack; null, solange sie nicht bekannt sind. */
-export function useFreeUnits(
-  mount: Mount,
-  racks: readonly Rack[],
-  size: Size | null,
-  own?: number,
-): number[] | null {
+/** Das gewählte Rack mit allem, was darin sitzt; null, solange es nicht bekannt ist. */
+export function useRackView(mount: Mount, racks: readonly Rack[]): RackView | null {
   const rack = racks.find((entry) => String(entry.id) === mount.rack);
   const roomId = rack?.room.id;
   const [views, setViews] = useState<{ room: number; racks: RackView[] } | null>(null);
@@ -55,8 +51,17 @@ export function useFreeUnits(
     };
   }, [roomId]);
   const view = views?.room === roomId ? views?.racks.find((e) => e.rack.id === rack?.id) : null;
-  return view && size ? freeUnits(view.rack.units, view.devices, size, mount.side, own) : null;
+  return view ?? null;
 }
+
+/** Freie Plätze auf der gewählten Seite; null, solange Rack oder Größe nicht bekannt sind. */
+export const freeIn = (
+  view: RackView | null,
+  mount: Mount,
+  size: Size | null,
+  own?: number,
+): number[] | null =>
+  view && size ? freeUnits(view.rack.units, view.devices, size, mount.side, own) : null;
 
 /** Eingetragene oder vorgeschlagene Höheneinheit */
 export const unitOf = (mount: Mount, free: number[] | null) =>
@@ -96,7 +101,7 @@ export function mountInput(mount: Mount, free: number[] | null): PlaceInput | nu
   return { rack_id: Number(mount.rack), unit, side, edge };
 }
 
-/** Rack, Platz darin und Seite; nennt die freien Plätze für die Größe des Geräts. */
+/** Rack, Platz darin und Seite, daneben das Rack selbst mit den freien Plätzen für das Gerät. */
 export function MountFields({
   mount,
   kind,
@@ -104,6 +109,11 @@ export function MountFields({
   free,
   problems,
   optional = false,
+  view,
+  size,
+  own,
+  name,
+  lead,
   onChange,
 }: {
   mount: Mount;
@@ -114,71 +124,95 @@ export function MountFields({
   problems: Problem[];
   /** „noch nicht einbauen“ anbieten */
   optional?: boolean;
+  /** aus `useRackView` */
+  view: RackView | null;
+  size: Size | null;
+  /** Das Gerät selbst, wenn es umgesetzt wird */
+  own?: number;
+  /** Steht im Rack am gewählten Platz */
+  name: string;
+  /** Felder davor, die mit neben dem Rack stehen */
+  lead?: ReactNode;
   onChange: (mount: Mount) => void;
 }) {
   return (
-    <>
-      <ListChoice
-        id="platz-rack"
-        label={optional ? "Rack (freiwillig)" : "Rack"}
-        required={!optional}
-        none={optional ? "noch nicht einbauen" : undefined}
-        error={problemFor(problems, "platz-rack")}
-        unit="Racks"
-        placeholder="Rack, Raum oder Standort …"
-        options={racks.map((rack) => ({
-          id: rack.id,
-          label: `Rack ${rack.name}`,
-          detail: `${rack.room.name}, ${rack.room.site}`,
-        }))}
-        value={mount.rack}
-        onChange={(rack) => onChange({ ...mount, rack, unit: null })}
-      />
-      {mount.rack && kind === UPRIGHT_KIND && (
-        <FixedChoice<Edge | "">
-          label="Platz im Rack"
-          wide
-          hint={
-            mount.edge
-              ? "Links und rechts gelten so, wie du vor der gewählten Seite des Racks stehst. Höheneinheiten belegt die Leiste keine."
-              : "Senkrecht hängt die Leiste neben den Höheneinheiten und belegt keine."
-          }
-          value={mount.edge}
-          options={SEATS}
-          onChange={(edge) => onChange({ ...mount, edge })}
+    <div className="mount field-wide" data-rack={mount.rack ? "" : undefined}>
+      <div className="mount-fields">
+        {lead}
+        <ListChoice
+          id="platz-rack"
+          label={optional ? "Rack (freiwillig)" : "Rack"}
+          required={!optional}
+          none={optional ? "noch nicht einbauen" : undefined}
+          error={problemFor(problems, "platz-rack")}
+          unit="Racks"
+          placeholder="Rack, Raum oder Standort …"
+          options={racks.map((rack) => ({
+            id: rack.id,
+            label: `Rack ${rack.name}`,
+            detail: `${rack.room.name}, ${rack.room.site}`,
+          }))}
+          value={mount.rack}
+          onChange={(rack) => onChange({ ...mount, rack, unit: null })}
+        />
+        {mount.rack && kind === UPRIGHT_KIND && (
+          <FixedChoice<Edge | "">
+            label="Platz im Rack"
+            wide
+            hint={
+              mount.edge
+                ? "Links und rechts gelten so, wie du vor der gewählten Seite des Racks stehst. Höheneinheiten belegt die Leiste keine."
+                : "Senkrecht hängt die Leiste neben den Höheneinheiten und belegt keine."
+            }
+            value={mount.edge}
+            options={SEATS}
+            onChange={(edge) => onChange({ ...mount, edge })}
+          />
+        )}
+        {mount.rack && (
+          <div className="form-grid">
+            {!mount.edge && (
+              <TextField
+                label="Unterste Höheneinheit"
+                id="platz-he"
+                required
+                decimal
+                max={4}
+                info={<InfoTip term="racks.he" />}
+                hint={
+                  free === null
+                    ? "Gezählt wird von unten."
+                    : free.length === 0
+                      ? "Für diese Größe ist kein Platz frei."
+                      : `Frei für diese Größe: ${rangesText(suggested(free))}.`
+                }
+                value={unitOf(mount, free)}
+                onChange={(unit) => onChange({ ...mount, unit })}
+                problems={problems}
+              />
+            )}
+            <FixedChoice<Side>
+              label="Eingebaut"
+              hint={`Seite, an der ${mount.edge ? "die Leiste" : "das Gerät"} festgeschraubt ist.`}
+              value={mount.side}
+              options={SIDE_OPTIONS}
+              onChange={(side) => onChange({ ...mount, side })}
+            />
+          </div>
+        )}
+      </div>
+      {mount.rack && view && (
+        <RackPick
+          view={view}
+          mount={mount}
+          unit={mount.edge ? null : (heOf(unitOf(mount, free), 1) ?? null)}
+          free={free}
+          size={size}
+          own={own}
+          name={name}
+          onPick={(unit) => onChange({ ...mount, unit: heText(unit) })}
         />
       )}
-      {mount.rack && (
-        <div className="form-grid">
-          {!mount.edge && (
-            <TextField
-              label="Unterste Höheneinheit"
-              id="platz-he"
-              required
-              decimal
-              max={4}
-              info={<InfoTip term="racks.he" />}
-              hint={
-                free === null
-                  ? "Gezählt wird von unten."
-                  : free.length === 0
-                    ? "Für diese Größe ist kein Platz frei."
-                    : `Frei für diese Größe: ${rangesText(suggested(free))}.`
-              }
-              value={unitOf(mount, free)}
-              onChange={(unit) => onChange({ ...mount, unit })}
-              problems={problems}
-            />
-          )}
-          <FixedChoice<Side>
-            label="Eingebaut"
-            hint={`Seite, an der ${mount.edge ? "die Leiste" : "das Gerät"} festgeschraubt ist.`}
-            value={mount.side}
-            options={SIDE_OPTIONS}
-            onChange={(side) => onChange({ ...mount, side })}
-          />
-        </div>
-      )}
-    </>
+    </div>
   );
 }

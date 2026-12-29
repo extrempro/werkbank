@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveRack } from "../doku/LiveRacks";
 import type { Mounted, Rack, RackView, TechRoom, Upright, WiredPort } from "./api";
 import { croppedTo, deviceAt, planOf, routeOf, type Section, type Wire } from "./cableLayout";
@@ -52,6 +52,8 @@ const names = (list: HTMLElement) =>
     .getAllByRole("link")
     .map((link) => link.getAttribute("title"));
 
+afterEach(cleanup);
+
 describe("Senkrechte Steckdosenleisten", () => {
   it("tauschen links und rechts, wenn man von der anderen Seite schaut", () => {
     expect(edgeFrom(strip(7, "links"), "hinten")).toBe("links");
@@ -98,6 +100,9 @@ describe("Senkrechte Steckdosenleisten", () => {
           kind={kind}
           racks={[rack]}
           free={null}
+          view={view}
+          size={null}
+          name="PDU-9"
           problems={[]}
           onChange={setMount}
         />
@@ -106,6 +111,9 @@ describe("Senkrechte Steckdosenleisten", () => {
     const { rerender } = render(<Form kind="leiste" />);
     fireEvent.click(screen.getByRole("button", { name: "senkrecht links" }));
     expect(screen.queryByLabelText(/Unterste Höheneinheit/)).toBeNull();
+    // Neben den Feldern hängt sie im Rack schon an ihrem Platz
+    const edge = screen.getByRole("list", { name: "Seitlich links, senkrecht" });
+    expect(edge).toHaveTextContent("PDU-9");
     const chosen = seen.at(-1)!;
     expect(mountProblems(chosen, null)).toEqual([]);
     expect(mountInput(chosen, null)).toEqual({

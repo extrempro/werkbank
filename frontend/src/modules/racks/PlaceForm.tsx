@@ -21,7 +21,8 @@ import {
   mountFor,
   mountInput,
   mountProblems,
-  useFreeUnits,
+  freeIn,
+  useRackView,
   type Mount,
 } from "./MountFields";
 
@@ -147,7 +148,8 @@ function ExistingForm({
   });
   const device = devices.find((entry) => String(entry.id) === chosen) ?? null;
   const own = mountFor(wanted, device?.kind ?? "");
-  const free = useFreeUnits(own, racks.racks, device);
+  const seen = useRackView(own, racks.racks);
+  const free = freeIn(seen, own, device);
   // Bis jemand das Feld ändert: der Platz, der dem angetippten am nächsten liegt
   const near =
     preset.unit !== undefined && own.rack === String(preset.rack)
@@ -175,7 +177,6 @@ function ExistingForm({
   return (
     <EditDialog
       title="Gerät einbauen"
-      narrow
       dirty={dirty}
       state={state}
       action="Einbauen"
@@ -183,47 +184,50 @@ function ExistingForm({
       onCancel={onCancel}
     >
       <RequiredNote />
-      <KindChoice value="vorhanden" onChange={onKind} />
-      <ListChoice
-        id="einbau-geraet"
-        label="Welches Gerät?"
-        required
-        error={problemFor(state.problems, "einbau-geraet")}
-        unit="Geräte"
-        placeholder="Name, Art oder Modell …"
-        options={devices.map((entry) => ({
-          id: entry.id,
-          label: entry.name,
-          detail: [
-            `${entry.kind_text}, ${heText(entry.units)} HE`,
-            entry.model,
-            tooBig(entry) && `passt nicht in Rack ${view?.rack.name}`,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        }))}
-        value={chosen}
-        onChange={(id) => {
-          setChosen(id);
-          // Der Platz richtet sich nach der Größe des neuen Geräts
-          setWanted((current) => ({ ...current, unit: null }));
-        }}
+      <MountFields
+        lead={
+          <>
+            <KindChoice value="vorhanden" onChange={onKind} />
+            <ListChoice
+              id="einbau-geraet"
+              label="Welches Gerät?"
+              required
+              error={problemFor(state.problems, "einbau-geraet")}
+              unit="Geräte"
+              placeholder="Name, Art oder Modell …"
+              options={devices.map((entry) => ({
+                id: entry.id,
+                label: entry.name,
+                detail: [
+                  `${entry.kind_text}, ${heText(entry.units)} HE`,
+                  entry.model,
+                  tooBig(entry) && `passt nicht in Rack ${view?.rack.name}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              }))}
+              value={chosen}
+              onChange={(id) => {
+                setChosen(id);
+                // Der Platz richtet sich nach der Größe des neuen Geräts
+                setWanted((current) => ({ ...current, unit: null }));
+              }}
+            />
+          </>
+        }
+        mount={mount}
+        kind={device?.kind ?? ""}
+        racks={racks.racks}
+        free={free}
+        view={seen}
+        size={device}
+        name={device?.name ?? ""}
+        problems={state.problems}
+        onChange={(next) =>
+          // Der Vorschlag gilt nicht als eingetragen: Mit der Seite oder dem Rack ändert er sich
+          setWanted(own.unit === null && next.unit === mount.unit ? { ...next, unit: null } : next)
+        }
       />
-      {device && (
-        <MountFields
-          mount={mount}
-          kind={device.kind}
-          racks={racks.racks}
-          free={free}
-          problems={state.problems}
-          onChange={(next) =>
-            // Der Vorschlag gilt nicht als eingetragen: Mit der Seite oder dem Rack ändert er sich
-            setWanted(
-              own.unit === null && next.unit === mount.unit ? { ...next, unit: null } : next,
-            )
-          }
-        />
-      )}
     </EditDialog>
   );
 }

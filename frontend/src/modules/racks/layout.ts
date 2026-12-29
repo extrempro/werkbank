@@ -134,6 +134,13 @@ export const closest = (free: readonly number[], wanted: number): number | null 
         null,
       );
 
+/** Unterste Höheneinheit für ein Gerät, das die angeklickte (`cell`) belegt; null: passt nicht */
+export function startAt(free: readonly number[], cell: number, units: number): number | null {
+  const hits = suggested(free).filter((start) => start < cell + 1 && start + units > cell);
+  const below = hits.filter((start) => start <= cell);
+  return below.length > 0 ? Math.max(...below) : (hits[0] ?? null);
+}
+
 /** „12“ oder „12,5“ */
 export const heText = (value: number) => String(value).replace(".", ",");
 

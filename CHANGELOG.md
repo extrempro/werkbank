@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.425.0] – 2026-12-29
+
+### Geändert
+
+- **Rack-Geräte, Rack im Fenster:** Beim Einbauen, Umsetzen und Anlegen steht das gewählte Rack neben den Feldern (`modules/racks/RackPick.tsx`), am Handy darunter. Zu sehen ist, was darin sitzt und wo das Gerät passt; ein Klick auf einen Platz trägt die Höheneinheit ein. Senkrechte Leisten erscheinen am Rand. Die Fenster „Einbauen“ und „Umsetzen“ sind dafür breiter.
+
 ## [0.424.0] – 2026-12-29
 
 ### Neu
