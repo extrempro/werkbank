@@ -4732,10 +4732,7 @@ export const AREAS: readonly Area[] = [
                     "Steckdosenleiste",
                     "passiv, bis sie einen Netzwerkanschluss hat, z. B. für die Fernsteuerung",
                   ],
-                  [
-                    "Sonstiges",
-                    "hier wählst du selbst. Das Modell schlägt es für neue Geräte vor",
-                  ],
+                  ["Sonstiges", "hier wählst du selbst. Das Modell schlägt es für neue Geräte vor"],
                 ],
               },
               { kind: "heading", text: "Senkrechte Steckdosenleisten" },
