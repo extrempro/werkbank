@@ -4590,11 +4590,11 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Wie verlässlich ist die Angabe zum Ausfall?",
-                    "Sie ist aus den bekannten Leitungen berechnet. Fehlt eine im Plan, sieht ein Ausfall schlimmer aus, als er ist.",
+                    "Sie ist aus den bekannten Leitungen berechnet. Fehlt eine im Plan, sieht ein Ausfall schlimmer aus, als er ist. Hängen mehrere Firewalls im selben Netz, rechnet die Werkbank mit jeder als Weg ins Internet und nennt sie. Führt eine davon nicht dorthin, trifft ein Ausfall mehr Geräte als angegeben.",
                   ],
                   [
                     "Was mache ich mit „Punkte zu klären“?",
-                    "Dort passt ein Kabel nicht zu dem, was der Switch meldet, oder es meldet sich ein Gerät, das nicht eingetragen ist. Sieh nach und berichtige das Kabel am Gerät oder leg das Gerät an.",
+                    "Dort passt ein Kabel nicht zu dem, was der Switch meldet, oder es meldet sich ein Gerät, das nicht eingetragen ist. Es kann auch sein, dass nur eine Seite die Verbindung meldet; dann prüf, was dort wirklich steckt. Sieh nach und berichtige das Kabel am Gerät oder leg das Gerät an.",
                   ],
                 ],
               },

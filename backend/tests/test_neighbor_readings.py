@@ -63,13 +63,27 @@ def test_end_devices_are_only_counted() -> None:
         value(
             neighbor(caps=["station"], name="pc-beispiel"),
             neighbor(caps=["bridge", "telephone"], name="telefon-beispiel"),
-            neighbor(caps=["bridge", "station"], name="sw-03"),
+            neighbor(caps=["bridge", "station"], name="pc-mit-bruecke"),
+            neighbor(caps=["bridge", "wlan", "router", "station"], name="notebook-beispiel"),
+            neighbor(caps=["bridge", "router"], name="sw-03"),
             neighbor(caps=[], name="pc-ohne-angabe"),
             omitted=5,
         )
     )
-    assert data["omitted"] == 8
+    assert data["omitted"] == 10
     assert [row["name"] for row in data["neighbors"]] == ["sw-03"]
+
+
+def test_names_only_of_devices_in_the_plan() -> None:
+    data, _ = parse_neighbors(
+        value(
+            neighbor(caps=["bridge", "wlan"], name="ap-beispiel", chassis="02:00:00:00:00:09"),
+            neighbor(caps=["other"], name="kasten-beispiel"),
+        )
+    )
+    point, other = data["neighbors"]
+    assert point["name"] == point["chassis"] == "" and point["port"] and point["caps"]
+    assert other["name"] == other["port_desc"] == ""
 
 
 def test_neighbors_without_port_are_left_out() -> None:
@@ -101,6 +115,11 @@ def test_neighbors_without_port_are_left_out() -> None:
 def test_refuses_anything_unexpected(text: str) -> None:
     with pytest.raises(ValueError):
         parse_neighbors(text)
+
+
+def test_too_long_is_not_read() -> None:
+    with pytest.raises(ValueError):
+        parse_neighbors(value(neighbor()) + " " * 65_535)
 
 
 def test_control_characters_and_long_names() -> None:

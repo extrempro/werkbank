@@ -6,10 +6,12 @@ einem Anschluss etwas anderes, als eingetragen ist, zeigt der Plan das Gelesene 
 Geändert wird hier nichts.
 """
 
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import cached_property
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -32,6 +34,7 @@ from werkbank.modules.racks.models import (
     RackStack,
 )
 from werkbank.modules.racks.neighbor_models import RackNeighborReading
+from werkbank.modules.racks.neighbor_readings import CARRIES
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.port_vlans import WITH_VLANS, stored
 from werkbank.modules.racks.supply import POWER
@@ -39,6 +42,7 @@ from werkbank.modules.racks.vlan_compare import Vlans, own_ports
 from werkbank.modules.racks.vlan_links import visible_for
 from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports, members_of
 from werkbank.modules.racks.vlan_models import (
+    ZABBIX,
     RackVlanPortLink,
     RackVlanReading,
     RackVlanSource,
@@ -46,12 +50,15 @@ from werkbank.modules.racks.vlan_models import (
 from werkbank.modules.racks.vlan_readings import FRESH_FOR
 
 NODES = (WITH_VLANS, graphs.ROUTER, graphs.FIREWALL)
-# Fähigkeiten, die ein unbekanntes Gerät zu einem Teil des Netzes machen
-CARRIES = {"bridge", "router"}
+# So heißen Anschlüsse: „24“, „1/1/3“, „port24“. Alles andere kann Freitext sein
+_PORT_NAME = re.compile(r"[A-Za-z]{0,24}[ -]?\d[\d/.:]*")
+# „sw-1.example.com“: Rechnername mit Domain, kein Raum „1.OG“ und keine IP-Adresse
+_HOST_NAME = re.compile(r"(?=[^.]*[a-z])([a-z0-9_-]+)(\.[a-z0-9-]+)+")
 
 # eingetragen: nur Kabel; gelesen: nur gemeldet; beide: passt zusammen; unbestaetigt: Kabel, aber
 # der Switch meldet dort niemanden; anders: gemeldet wird etwas anderes als eingetragen
 Status = Literal["eingetragen", "gelesen", "beide", "unbestaetigt", "anders"]
+IssueKind = Literal["anders", "unbekannt", "einseitig"]
 RANK: tuple[Status, ...] = ("anders", "unbestaetigt", "gelesen", "eingetragen", "beide")
 
 
@@ -81,9 +88,10 @@ class LinkOut(BaseModel):
 
 
 class IssueOut(BaseModel):
-    """Zu klären: gemeldet wird etwas anderes als eingetragen, oder ein unbekanntes Gerät"""
+    """Zu klären: gemeldet wird etwas anderes als eingetragen, ein unbekanntes Gerät oder eins, das
+    selbst nichts davon weiß (einseitig)"""
 
-    kind: Literal["anders", "unbekannt"]
+    kind: IssueKind
     unit_id: int
     device_id: int
     port: str
@@ -257,6 +265,17 @@ class _Reported:
     # Name des Anschlusses in der Quelle → Anschluss in der Werkbank
     ports: dict[str, OwnPort]
 
+    @cached_property
+    def port_ids(self) -> dict[str, str]:
+        """Kennung eines Anschlusses → sein Name"""
+        rows = (self.row.data or {}).get("ports") or []
+        return {port_id: name for name, port_id in reversed(rows) if port_id}
+
+    @cached_property
+    def numbered(self) -> bool:
+        """Kennungen und Namen unterscheiden sich"""
+        return any(port_id != name for port_id, name in self.port_ids.items())
+
     def end(self, name: str) -> _End:
         port = self.ports.get(name)
         return _End(self.unit.id, port.id if port else None, name)
@@ -317,8 +336,14 @@ def _reported(
     return out, len(rows)
 
 
-def _short(name: str) -> str:
-    return name.strip().split(".")[0].casefold()
+def _full(name: str) -> str:
+    return name.strip().casefold()
+
+
+def _host(name: str) -> str:
+    """Name ohne Domain; leer, wenn keine dran ist"""
+    found = _HOST_NAME.fullmatch(_full(name))
+    return found[1] if found else ""
 
 
 class _Lookup:
@@ -328,27 +353,39 @@ class _Lookup:
     def __init__(self, db: Session, units: dict[int, _Unit], reported: list[_Reported]) -> None:
         self.chassis: dict[str, set[int]] = defaultdict(set)
         self.names: dict[str, set[int]] = defaultdict(set)
+        self.hosts: dict[str, set[int]] = defaultdict(set)
         for unit in units.values():
             for name in (unit.name, *(device.name for device in unit.devices)):
-                self.names[_short(name)].add(unit.id)
+                self._add(name, unit.id)
         serials = {serial: unit.id for unit in units.values() for serial in unit.serials}
         for name, runtime in db.execute(select(FgDevice.name, FgDevice.runtime)).all():
             known = runtime or {}
             found = serials.get(norm_serial(str(known.get("serial") or "")))
             if found is not None:
                 for own_name in (name, str(known.get("hostname") or name)):
-                    self.names[_short(own_name)].add(found)
+                    self._add(own_name, found)
         for item in reported:
             own = (item.row.data or {}).get("self") or {}
             if own.get("chassis"):
                 self.chassis[own["chassis"]].add(item.unit.id)
             if own.get("name"):
-                self.names[_short(own["name"])].add(item.unit.id)
+                self._add(own["name"], item.unit.id)
+
+    def _add(self, name: str, unit: int) -> None:
+        self.names[_full(name)].add(unit)
+        if host := _host(name):
+            self.hosts[host].add(unit)
 
     def find(self, neighbor: dict[str, Any]) -> int | None:
         found = self.chassis.get(neighbor["chassis"]) if neighbor["chassis"] else None
         if not found and neighbor["name"]:
-            found = self.names.get(_short(neighbor["name"]))
+            # Die Domain darf auf einer Seite fehlen, aber nicht eine andere sein
+            name = neighbor["name"]
+            found = (
+                self.names.get(_full(name))
+                or self.names.get(_host(name))
+                or self.hosts.get(_full(name))
+            )
         return next(iter(found)) if found and len(found) == 1 else None
 
 
@@ -365,24 +402,36 @@ class _Read:
     unsure: set[int] = field(default_factory=set)
 
 
-def _far_end(neighbor: dict[str, Any], other: int, by_unit: dict[int, list[_Reported]]) -> _End:
+def _far_end(neighbor: dict[str, Any], other: int, reads: list[_Reported], free: bool) -> _End:
     """Anschluss am anderen Ende. Das Gegenüber nennt ihn mit seiner Kennung; meldet es selbst
-    auch, steht dort, wie der Anschluss heißt."""
+    auch, steht dort, wie der Anschluss heißt. `free`: Die Person darf auch Freitext sehen."""
     said = [neighbor["port_id"], neighbor["port_desc"]]
     if said[0].isdigit() or ":" in said[0]:
         # Manche Switches nennen als Kennung nur eine laufende Nummer oder eine MAC-Adresse
         said.reverse()
-    for item in by_unit.get(other, []):
-        known = (item.row.data or {}).get("ports") or []
-        for name, port_id in known:
-            if port_id and port_id == neighbor["port_id"]:
-                return item.end(name)
+    for item in reads:
+        if name := item.port_ids.get(neighbor["port_id"]):
+            return item.end(name)
         # Kennt das Gegenüber seine Kennungen, ist eine laufende Nummer kein Name: 55 kann A1 sein
-        numbered = any(port_id and port_id != name for name, port_id in known)
         for name in said:
-            if name in item.ports and not (numbered and name == neighbor["port_id"]):
+            if name in item.ports and not (item.numbered and name == neighbor["port_id"]):
                 return item.end(name)
-    return _End(other, None, next(filter(None, said), ""))
+    shown = (text for text in said if text and (free or _PORT_NAME.fullmatch(text)))
+    return _End(other, None, next(shown, ""))
+
+
+def _denied(item: _Reported, reads: list[_Reported], named: dict[int, set[int]]) -> bool:
+    """Das Gegenüber hat seitdem alle seine Nachbarn gemeldet, dieses Gerät ist nicht dabei"""
+    since = item.row.read_at
+    return bool(reads) and all(
+        read.row.kind == ZABBIX
+        and read.row.complete
+        and since is not None
+        and read.row.read_at is not None
+        and read.row.read_at >= since
+        and item.unit.id not in named[read.unit.id]
+        for read in reads
+    )
 
 
 def _once(found: dict[int, list[_Plug]]) -> list[_Plug]:
@@ -404,6 +453,11 @@ def _read(
     by_unit: dict[int, list[_Reported]] = defaultdict(list)
     for item in reported:
         by_unit[item.unit.id].append(item)
+    named: dict[int, set[int]] = defaultdict(set)
+    for item in reported:
+        for neighbor in (item.row.data or {}).get("neighbors") or []:
+            if (known := lookup.find(neighbor)) is not None:
+                named[item.unit.id].add(known)
     pairs: dict[frozenset[tuple[int, str]], _Plug] = {}
     said: dict[frozenset[int], dict[int, list[_Plug]]] = defaultdict(lambda: defaultdict(list))
     for item in reported:
@@ -425,7 +479,7 @@ def _read(
                 continue
             if other == item.unit.id:
                 continue
-            far = _far_end(neighbor, other, by_unit)
+            far = _far_end(neighbor, other, by_unit[other], sees(item.row))
             status: Status = "gelesen"
             if near.port_id is not None and entered:
                 fits = cabled.far_unit.get(near.port_id) == other
@@ -434,6 +488,8 @@ def _read(
                 if not fits:
                     text = ", ".join(filter(None, (units[other].name, far.port)))
                     out.issues.append(_issue("anders", item, near, entered, text))
+            elif _denied(item, by_unit[other], named):
+                out.issues.append(_issue("einseitig", item, near, "", units[other].name))
             key = frozenset({(near.unit, near.port), (far.unit, far.port)})
             plug = pairs.setdefault(key, _Plug(near, far, status))
             if plug.status == "gelesen":
@@ -443,9 +499,7 @@ def _read(
     return out
 
 
-def _issue(
-    kind: Literal["anders", "unbekannt"], item: _Reported, near: _End, entered: str, found: str
-) -> IssueOut:
+def _issue(kind: IssueKind, item: _Reported, near: _End, entered: str, found: str) -> IssueOut:
     return IssueOut(
         kind=kind,
         unit_id=item.unit.id,

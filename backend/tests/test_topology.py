@@ -18,6 +18,7 @@ from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.zabbix.client import TextItem
 from werkbank.modules.racks.neighbor_models import RackNeighborReading
 from werkbank.modules.racks.neighbor_readings import store_neighbor_items
+from werkbank.modules.racks.topology import _host
 from werkbank.modules.racks.topology_graph import FIREWALL, build
 
 PLAN = "/topologie"
@@ -67,6 +68,12 @@ def test_a_ring_has_no_single_way() -> None:
     graph = build(kinds, {(1, 2), (2, 3), (3, 4), (4, 1)})
     assert graph.above(3) == [2, 4]
     assert all(graph.lost(unit) == set() for unit in (2, 3, 4))
+
+
+def test_only_a_domain_may_be_missing() -> None:
+    assert _host("SW-1.example.com") == "sw-1"
+    # Kein Rechnername mit Domain: Kürzen würfe Verschiedenes zusammen
+    assert [_host(name) for name in ("Switch 1.OG", "192.0.2.10", "1.OG", "sw-1")] == [""] * 4
 
 
 # --- mit Datenbank --------------------------------------------------------------------------
@@ -251,6 +258,35 @@ def test_cables_and_neighbors_compared(net: World) -> None:
     tells(net, ("9901", mac(1), [seen("1/1/2", "", mac(2)), seen("1/1/3")]))
     data = plan(net)
     assert {line[2] for line in lines(data)} == {"eingetragen"} and data["issues"] == []
+
+
+@pytest.mark.db
+def test_only_one_end_knows_the_link(net: World) -> None:
+    three(net)
+    claim = ("9901", mac(1), [seen("1/1/2", "sw-2", "", "1/1/1")])
+    tells(net, claim, ("9902", mac(2), []))
+    data = plan(net)
+    assert [line[:3] for line in lines(data)] == [("SW-1", "SW-2", "gelesen")]
+    (issue,) = data["issues"]
+    assert (issue["kind"], issue["port"], issue["found"]) == ("einseitig", "1/1/2", "SW-2")
+    # Nur wer alles gemeldet hat, spricht dagegen
+    tells(net, claim, ("9902", mac(2), []), complete=False)
+    assert plan(net)["issues"] == []
+    tells(net, claim)
+    assert plan(net)["issues"] == []
+
+
+@pytest.mark.db
+def test_free_text_of_a_port_needs_the_right(net: World) -> None:
+    three(net)
+    tells(net, ("9901", mac(1), [seen("1/1/1", "fw-1", far="Kabel zu Ina Beispiel")]))
+    assert lines(plan(net))[0][3] == [("Kabel zu Ina Beispiel", "1/1/1")]
+    net.login(READER, "rack-lesend")
+    assert lines(plan(net))[0][3] == [("", "1/1/1")]
+    net.login(ALL)
+    tells(net, ("9901", mac(1), [seen("1/1/1", "fw-1", far="port24")]))
+    net.login(READER, "rack-lesend")
+    assert lines(plan(net))[0][3] == [("port24", "1/1/1")]
 
 
 @pytest.mark.db

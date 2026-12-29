@@ -31,7 +31,8 @@ export interface NetLink {
 }
 
 export interface NetIssue {
-  kind: "anders" | "unbekannt";
+  /** einseitig: Das gemeldete Gerät meldet die Verbindung selbst nicht */
+  kind: "anders" | "unbekannt" | "einseitig";
   unit_id: number;
   device_id: number;
   port: string;
@@ -160,6 +161,23 @@ export class Net {
     return this.all(unit).filter(({ link }) => link.across && !unit.up.includes(link.id));
   }
 
+  /** Firewalls oben im Plan, die über Leitungen zum selben Netz gehören */
+  gates(unit: NetUnit): NetUnit[] {
+    const seen = new Set([unit.id]);
+    const open = [unit];
+    for (let next = open.pop(); next; next = open.pop()) {
+      for (const { other } of this.all(next)) {
+        if (!seen.has(other.id)) {
+          seen.add(other.id);
+          open.push(other);
+        }
+      }
+    }
+    return this.data.units.filter(
+      (entry) => seen.has(entry.id) && entry.kind === "firewall" && entry.depth === 0,
+    );
+  }
+
   issues(unit: NetUnit): NetIssue[] {
     return this.data.issues.filter((issue) => issue.unit_id === unit.id);
   }
@@ -215,6 +233,9 @@ export function issueText(issue: NetIssue): string {
   if (issue.kind === "anders") {
     return `${at}: Eingetragen ist ${issue.entered}, der Switch meldet dort ${issue.found}.`;
   }
+  if (issue.kind === "einseitig") {
+    return `${at}: Hier meldet sich ${issue.found}, dort ist die Verbindung aber nicht bekannt.`;
+  }
   return issue.found
     ? `${at}: Hier meldet sich ${issue.found}. Dieses Gerät ist nicht eingetragen.`
     : `${at}: Hier meldet sich ein Gerät, das nicht eingetragen ist.`;
@@ -266,16 +287,27 @@ export function lostText(net: Net, unit: NetUnit): string {
       ? `${rooms.slice(0, 3).join(", ")} und ${counted(rooms.length - 3, "weiterer Raum", "weitere Räume")}`
       : rooms.join(", ");
   const direct = directText(unit);
+  // Eine Firewall nur für innen gälte sonst still als zweiter Weg ins Internet
+  const gates = net.gates(unit).map(({ name }) => name);
+  const assumed =
+    gates.length > 1 &&
+    `Gerechnet ist mit ${gates.slice(0, -1).join(", ")} und ${gates.at(-1)} als Weg ins Internet; führt nicht jede dorthin, trifft es mehr Geräte.`;
   const start = `Fällt ${unit.members > 0 ? "der ganze Stack" : unit.name} aus,`;
   if (lost.length > 0) {
     return [
       `${start} ${lost.length === 1 ? "ist" : "sind"} ${counted(lost.length, "weiteres Gerät", "weitere Geräte")} ohne Netz${where && ` (${where})`}.`,
       direct && `Direkt daran: ${direct}.`,
+      assumed,
     ]
       .filter(Boolean)
       .join(" ");
   }
-  return direct
-    ? `${start} trifft es nur, was direkt daran hängt: ${direct}.`
-    : `${start} verliert kein anderer Switch das Netz.`;
+  return [
+    direct
+      ? `${start} trifft es nur, was direkt daran hängt: ${direct}.`
+      : `${start} verliert kein anderer Switch das Netz.`,
+    assumed,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

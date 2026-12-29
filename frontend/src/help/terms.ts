@@ -630,7 +630,7 @@ export const HELP = {
   },
   "racks.netzplan-ausfall": {
     term: "Fällt es aus",
-    text: "Berechnet aus den bekannten Verbindungen: wer keinen Weg mehr zur Firewall hat. Fehlt eine Leitung im Plan, kann es in Wirklichkeit weniger treffen.",
+    text: "Berechnet aus den bekannten Verbindungen: wer keinen Weg mehr zur Firewall hat. Die Angabe ist nur so gut wie die Leitungen im Plan.",
     topic: ["it-bestand", "topologie"],
   },
   "racks.stack": {

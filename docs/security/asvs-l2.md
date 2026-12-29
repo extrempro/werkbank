@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 29.12.2026 | 0.410.0 | Topologie: Nachbarn der Switches einlesen, Netzplan und Liste | `backend/werkbank/main.py`, `backend/migrations/env.py`, `backend/migrations/versions/0200_nachbarn.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology.py`, `tests/test_neighbor_readings.py`, `tests/test_navigation.py`, `topologyPage.test.tsx` |
 | 28.12.2026 | – | Einlesen der Ticket-Mails in die Liste der sicherheitskritischen Pfade aufgenommen | `.github/sicherheitskritisch.txt` (zwei Einträge dazu) | Prüfschritt der CI mit alter und neuer Liste ausgeführt; kein eigener Prüfer, weil nur Einträge dazukommen und kein Code geändert ist. Die beiden Dateien selbst: unabhängiger Prüfer bei 0.396.2, `tests/test_tickets_mail_intake.py` |
 | 29.12.2026 | 0.406.0 | Übersicht der VLANs mit offenen Abweichungen | `frontend/package.json`, `frontend/package-lock.json`, `e2e/package.json`, `e2e/package-lock.json`, `backend/pyproject.toml`, `backend/uv.lock` (jeweils nur die Versionsnummer) | unabhängiger Prüfer; `tests/test_vlan_check.py`, `tests/test_rack_port_vlans.py`, `tests/test_network_vlans.py` |
 | 29.12.2026 | 0.405.0 | Stellen: neue Liste und Seite, Filter, Export | nur Versionsdateien | unabhängiger Prüfer; `tests/test_inventory_position_usage.py`, `tests/test_inventory_staff.py` |

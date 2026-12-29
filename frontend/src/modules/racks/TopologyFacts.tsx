@@ -34,6 +34,9 @@ function Connection({ seen: { link, other, ends } }: { seen: Seen }) {
   );
 }
 
+/** So viele Punkte zu klären stehen beim Gerät */
+const ISSUES = 5;
+
 /** Angaben zu einem Gerät in Worten, in der Karte am Netzplan und im Blatt der Liste */
 export function TopologyFacts({ net, unit }: { net: Net; unit: NetUnit }) {
   const issues = net.issues(unit);
@@ -42,9 +45,10 @@ export function TopologyFacts({ net, unit }: { net: Net; unit: NetUnit }) {
     <>
       {issues.length > 0 && (
         <div className="hint-box hint-warn">
-          {issues.map((issue) => (
-            <p key={`${issue.kind}-${issue.port}`}>{issueText(issue)}</p>
+          {issues.slice(0, ISSUES).map((issue, index) => (
+            <p key={index}>{issueText(issue)}</p>
           ))}
+          {issues.length > ISSUES && <p>+ {issues.length - ISSUES} weitere</p>}
         </div>
       )}
       <p>{upText(net, unit)}</p>

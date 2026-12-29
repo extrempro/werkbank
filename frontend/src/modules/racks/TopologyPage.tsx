@@ -22,6 +22,7 @@ import {
   issueText,
   kindText,
   Net,
+  type NetIssue,
   type NetUnit,
   type Topology,
 } from "./topology";
@@ -71,6 +72,49 @@ function Card({
       </header>
       {children}
     </section>
+  );
+}
+
+/** So viele Punkte auf einmal */
+const ISSUES = 20;
+
+function Issues({
+  issues,
+  nameOf,
+  onSelect,
+}: {
+  issues: readonly NetIssue[];
+  nameOf: (id: number) => string;
+  onSelect: (id: number) => void;
+}) {
+  const [shown, setShown] = useState(ISSUES);
+  const more = Math.min(ISSUES, issues.length - shown);
+  return (
+    <>
+      <ul className="topo-todo">
+        {issues.slice(0, shown).map((issue, index) => (
+          <li key={index}>
+            <button
+              type="button"
+              className="button-link link-title dns-wrap"
+              onClick={() => onSelect(issue.unit_id)}
+            >
+              {nameOf(issue.unit_id)}
+            </button>
+            <p className="small">{issueText(issue)}</p>
+          </li>
+        ))}
+      </ul>
+      {more > 0 && (
+        <button
+          type="button"
+          className="button button-ghost"
+          onClick={() => setShown(shown + ISSUES)}
+        >
+          Weitere {more} anzeigen
+        </button>
+      )}
+    </>
   );
 }
 
@@ -147,20 +191,7 @@ export function TopologyPage() {
   );
   const todoCard = (
     <Card key="klaeren" title="Zu klären" onClose={() => setTodo(false)}>
-      <ul className="topo-todo">
-        {issues.map((issue) => (
-          <li key={`${issue.device_id}-${issue.port}-${issue.kind}`}>
-            <button
-              type="button"
-              className="button-link link-title dns-wrap"
-              onClick={() => select(issue.unit_id)}
-            >
-              {nameOf(issue.unit_id)}
-            </button>
-            <p className="small">{issueText(issue)}</p>
-          </li>
-        ))}
-      </ul>
+      <Issues issues={issues} nameOf={nameOf} onSelect={select} />
     </Card>
   );
 

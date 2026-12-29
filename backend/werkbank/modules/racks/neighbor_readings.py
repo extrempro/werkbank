@@ -28,6 +28,10 @@ FORMAT = 1
 NEIGHBORS_LIMIT = 1_000
 OMITTED_MAX = 1_000_000
 TEXT_LIMIT = 80
+# Zabbix schneidet Texte bei 65.535 Zeichen ab; mehr kommt nie von der Vorlage
+VALUE_LIMIT = 65_535
+# Nur wer Netze verbindet, kann im Netzplan stehen
+CARRIES = {"bridge", "router"}
 CAPS = ("other", "repeater", "bridge", "wlan", "router", "telephone", "docsis", "station")
 _MAC = re.compile(r"[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}")
 
@@ -50,12 +54,23 @@ def _caps(value: object) -> list[str]:
 
 
 def _is_end_device(caps: list[str]) -> bool:
-    """Telefone, PCs und wer nicht sagt, was er ist"""
-    return not caps or "telephone" in caps or caps == ["station"]
+    """Telefone, PCs und wer nicht sagt, was er ist. Auch ein PC kann nebenbei Brücke oder Router
+    sein, z. B. mit virtuellen Maschinen; er meldet dann zusätzlich „station“."""
+    return not caps or "telephone" in caps or "station" in caps
+
+
+def _sparse(found: dict[str, str], caps: list[str]) -> dict[str, str]:
+    """Namen nur von Geräten, die im Netzplan stehen können. Bei Access Points zählt nur, dass sie
+    da sind."""
+    if "wlan" in caps:
+        return {**dict.fromkeys(found, ""), "port": found["port"]}
+    return found if CARRIES & set(caps) else {**found, "name": "", "port_desc": ""}
 
 
 def parse_neighbors(text: str) -> tuple[dict[str, Any], bool]:
     """Wert des Items → Stand und ob er vollständig ist. ValueError bei allem Unerwarteten."""
+    if len(text) > VALUE_LIMIT:
+        raise ValueError("Zu lang")
     try:
         raw = json.loads(text)
     except RecursionError as error:
@@ -81,7 +96,7 @@ def parse_neighbors(text: str) -> tuple[dict[str, Any], bool]:
         # Ohne Kennung und Namen, z. B. wenn die Vorlage eine IP-Adresse weglässt, bleibt immerhin,
         # dass sich an dem Anschluss jemand meldet
         elif found["port"]:
-            neighbors.append({**found, "caps": caps})
+            neighbors.append({**_sparse(found, caps), "caps": caps})
     own = {"chassis": _word(raw["self"].get("chassis")), "name": _word(raw["self"].get("name"))}
     data = {"self": own, "ports": ports, "neighbors": neighbors, "omitted": omitted}
     return data, raw.get("complete") is True

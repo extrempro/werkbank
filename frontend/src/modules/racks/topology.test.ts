@@ -48,6 +48,17 @@ describe("Netzplan: Texte", () => {
     expect(lostText(many, { ...named("sw-2"), lost })).toContain("und 4 weitere Räume");
   });
 
+  it("nennt mehrere Firewalls im selben Netz als Annahme", () => {
+    const inner = unit(8, "fw-innen", { kind: "firewall", depth: 0 });
+    const alone = new Net({ ...NET, units: [...NET.units, inner] });
+    expect(lostText(alone, named("sw-2"))).not.toContain("Gerechnet");
+    const both = new Net({ ...alone.data, links: [...NET.links, link(8, 8, 4)] });
+    expect(lostText(both, named("sw-2"))).toContain(
+      "Gerechnet ist mit fw-1 und fw-innen als Weg ins Internet; führt nicht jede dorthin, trifft es mehr Geräte.",
+    );
+    expect(lostText(both, named("sw-1"))).toContain("Gerechnet ist mit");
+  });
+
   it("nennt, was direkt daran hängt, und schweigt ohne Angaben", () => {
     expect(directText(unit(1, "a", { end_devices: 3, access_points: 2, devices: 1 }))).toBe(
       "3 Endgeräte, 2 Access Points und 1 weiteres Rack-Gerät",
@@ -62,6 +73,9 @@ describe("Netzplan: Texte", () => {
     );
     expect(issueText({ ...base, kind: "unbekannt", entered: "", found: "sw-9" })).toContain(
       "Hier meldet sich sw-9.",
+    );
+    expect(issueText({ ...base, kind: "einseitig", entered: "", found: "sw-9" })).toBe(
+      "Anschluss 7: Hier meldet sich sw-9, dort ist die Verbindung aber nicht bekannt.",
     );
     expect(issueText({ ...base, kind: "unbekannt", entered: "", found: "" })).toBe(
       "Anschluss 7: Hier meldet sich ein Gerät, das nicht eingetragen ist.",

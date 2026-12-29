@@ -98,6 +98,22 @@ describe("Netzplan", () => {
     expect(screen.queryByRole("region", { name: "Zu klären" })).toBeNull();
   });
 
+  it("zeigt viele Punkte in Schritten", async () => {
+    const issues = Array.from({ length: 45 }, (_, index) => ({
+      ...NET.issues[0]!,
+      port: String(index),
+    }));
+    await open("?auswahl=5", { ...NET, issues });
+    expect(screen.getByRole("region", { name: "sw-2" })).toHaveTextContent("+ 40 weitere");
+    fireEvent.click(screen.getByRole("button", { name: "45 Punkte zu klären" }));
+    const rows = () =>
+      within(screen.getByRole("region", { name: "Zu klären" })).getAllByRole("listitem");
+    expect(rows()).toHaveLength(20);
+    fireEvent.click(screen.getByRole("button", { name: "Weitere 20 anzeigen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Weitere 5 anzeigen" }));
+    expect(rows()).toHaveLength(45);
+  });
+
   it("lässt sich ohne Maus bedienen und merkt sich verschobene Geräte", async () => {
     await open();
     // Ein Tabulatorschritt für alle Geräte
@@ -143,6 +159,10 @@ describe("Netzplan", () => {
 
   it("kommt mit kaputten gemerkten Plätzen zurecht", async () => {
     window.localStorage.setItem("werkbank-netzplan-lage", '{"4":["x",1],"5":3}');
+    await open();
+    expect(screen.queryByRole("button", { name: "Automatisch anordnen" })).toBeNull();
+    cleanup();
+    window.localStorage.setItem("werkbank-netzplan-lage", '{"4":[1e308,0]}');
     await open();
     expect(screen.queryByRole("button", { name: "Automatisch anordnen" })).toBeNull();
     cleanup();
