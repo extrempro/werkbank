@@ -4509,7 +4509,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Sie ist nach Firewall gruppiert, ohne das Recht „FortiGate“ nach Standort; dann fehlt auch die Firewall.",
                   "Mit „Offline oder fehlt“, „Ohne Anschluss“, „Nicht eingezeichnet“ und „Platz ohne Gerät“ findest du, was noch zu tun ist.",
-                  "Ein Klick auf eine Zeile öffnet rechts ein Blatt mit Ort, Gerät, Weg zum Switch und Verlauf. „Vorige“ und „Nächste“ blättern durch die Liste, auch die Pfeiltasten.",
+                  "Ein Klick auf eine Zeile öffnet rechts ein Blatt mit Ort, Gerät, Weg zum Switch und Verlauf, mit dem Recht „FortiGate“ auch mit den SSIDs. „Vorige“ und „Nächste“ blättern durch die Liste, auch die Pfeiltasten.",
                   "Im Blatt kannst du bearbeiten und das Gerät tauschen, wenn du den Bereich pflegst. Verschieben und löschen geht am Grundriss.",
                   "Zum Grundriss kommst du über das Symbol beim Ort oder „Im Grundriss zeigen“. „Access Points“ oben führt von dort zurück ins Blatt.",
                   "„Platz wählen“ steht bei allen, die noch keinen haben. „Excel-Export“ lädt alle Treffer.",
@@ -4532,6 +4532,82 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
+          },
+          {
+            id: "access-points-wlan",
+            title: "SSIDs und VLANs der Access Points",
+            blocks: [
+              {
+                kind: "text",
+                text: "Im Blatt eines Access Points siehst du, welche WLANs er laut FortiGate ausstrahlt und ob an seinem Switch-Anschluss die VLANs anliegen, die er dafür braucht. Die Werkbank liest nur, sie ändert weder FortiGate noch Switch noch RADIUS-Server.",
+              },
+              { kind: "heading", text: "Vorher nötig" },
+              {
+                kind: "list",
+                items: [
+                  "Rechte: „Racks & Kabel“ und „FortiGate“ für die SSIDs, dazu „Netz“ für den Abgleich der VLANs.",
+                  "Der API-Benutzer der FortiGate darf WLAN lesen.",
+                  "Der Access Point hat einen Platz und einen Weg bis zum Switch, und die VLANs dieses Switches werden gelesen.",
+                ],
+              },
+              { kind: "heading", text: "Ansehen" },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne „Racks & Kabel“ › „Access Points“ und tippe auf eine Zeile.",
+                  "„WLANs (SSIDs)“ zeigt je SSID die Funkbänder und den Weg ins Netz.",
+                  "„VLANs am Anschluss“ zeigt jedes nötige VLAN mit „liegt an“ oder „fehlt“ und wofür es gebraucht wird.",
+                  "Fehlt eins, führt „VLANs am Switch ansehen“ zum Anschluss. Umstellen musst du es am Switch selbst.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Bridge: Die Geräte gehen direkt am Switch-Anschluss ins Netz, ihr VLAN muss dort tagged anliegen.",
+                  "Tunnel: Die Geräte laufen über die FortiGate, dafür braucht der Anschluss kein eigenes VLAN.",
+                  "Untagged liegt das Netz an, über das der Access Point selbst verwaltet wird, wenn in der FortiGate kein anderes eingestellt ist.",
+                  "„Liegt zusätzlich an“ ist nur ein Hinweis. Mehr VLANs als nötig sind kein Fehler.",
+                  "In der Liste steht unter dem Switch-Anschluss „VLAN 30 fehlt“. Der Filter „VLAN fehlt“ zeigt alle, bei denen etwas fehlt; der Excel-Export hat dafür eine Spalte.",
+                ],
+              },
+              { kind: "heading", text: "VLANs, die RADIUS vergibt" },
+              {
+                kind: "text",
+                text: "Vergibt ein RADIUS-Server die VLANs bei der Anmeldung, kann die Werkbank sie nicht lesen. Bis du sie hinterlegst, steht dort „teilweise nicht prüfbar“.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Tippe bei der SSID auf „RADIUS-VLANs hinterlegen“. Dafür musst du in „Racks & Kabel“ einen Bereich pflegen.",
+                  "Wähl die VLANs aus, die RADIUS vergeben kann, oder „keine“.",
+                  "Speichere. Das gilt für alle Access Points dieser FortiGate, die die SSID ausstrahlen.",
+                ],
+              },
+              { kind: "heading", text: "Betrieb" },
+              {
+                kind: "text",
+                text: "Hier steht, seit wann er angemeldet ist, wann er zuletzt neu gestartet hat, wie schnell die Leitung ist und wie stark die Funkkanäle belegt sind. „Meldet sich an“ nennt den Switch, den der Access Point selbst sieht. „weicht ab“ heißt: Er steckt woanders als eingetragen.",
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Warum steht dort „nicht prüfbar“?",
+                    "Der Grund steht dabei: Es fehlt der Weg zum Switch, die VLANs des Switches sind älter als ein Tag oder unvollständig, oder der Access Point steckt an einem anderen Anschluss.",
+                  ],
+                  [
+                    "Alles liegt an, trotzdem geht das WLAN nicht. Warum?",
+                    "Geprüft wird nur der Anschluss des Access Points. Ob das VLAN auch zwischen den Switches und bis zur Firewall durchgeht, musst du dort nachsehen.",
+                  ],
+                  [
+                    "Wie viele Geräte sind im WLAN angemeldet?",
+                    "Das liest die Werkbank bewusst nicht.",
+                  ],
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/racks/access-points", label: "Zu den Access Points" }],
           },
           {
             id: "rack-geraete",

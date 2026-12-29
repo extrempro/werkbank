@@ -11,7 +11,8 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, undefer
 
 from werkbank.modules.monitoring.fortigate.models import FgDevice
 from werkbank.modules.racks.common import lock_racks
@@ -25,6 +26,7 @@ from werkbank.modules.racks.plan_models import (
     UNKNOWN,
     PlanDevice,
     PlanPlace,
+    PlanSsid,
 )
 
 logger = logging.getLogger(__name__)
@@ -48,6 +50,7 @@ def _take(
     gate_id: int,
     running: set[int],
     now: datetime,
+    wlan: dict[str, Any] | None,
 ) -> None:
     online = bool(item.get("online"))
     if row is None:
@@ -64,10 +67,38 @@ def _take(
     row.firmware = str(item.get("firmware") or "")
     row.state = ONLINE if online else OFFLINE
     row.seen_at = now
+    if wlan is not None:
+        # Ließen sich nur die SSIDs nicht lesen, gelten die bisherigen weiter
+        ssids = wlan["ssids"] if wlan["ssids"] is not None else (row.wlan or {}).get("ssids")
+        row.wlan = {**wlan, "ssids": ssids}
 
 
-def apply(db: Session, gate_id: int, found: list[dict[str, Any]] | None, now: datetime) -> None:
-    """`found`: gelesene Access Points; None, wenn sie sich nicht lesen ließen."""
+def _take_ssids(db: Session, gate_id: int, found: list[dict[str, Any]]) -> None:
+    """Was RADIUS vergibt, haben Menschen hinterlegt: Das bleibt, solange es die SSID gibt."""
+    known = {
+        row.name: row
+        for row in db.scalars(select(PlanSsid).where(PlanSsid.fortigate_id == gate_id))
+    }
+    for item in found:
+        row = known.pop(item["name"], None)
+        if row is None:
+            row = PlanSsid(fortigate_id=gate_id, name=item["name"])
+            db.add(row)
+        for key in ("ssid", "bridge", "vlan", "pool", "radius", "named", "schedule"):
+            setattr(row, key, item[key])
+    for row in known.values():
+        db.delete(row)
+
+
+def apply(
+    db: Session,
+    gate_id: int,
+    found: list[dict[str, Any]] | None,
+    now: datetime,
+    wlan: dict[str, Any] | None = None,
+) -> None:
+    """`found`: gelesene Access Points; None, wenn sie sich nicht lesen ließen. `wlan`: ihre SSIDs
+    und ihr Betrieb."""
     lock_racks(db, SYNC_WAIT_SECONDS)
     own = list(db.scalars(select(PlanDevice).where(PlanDevice.fortigate_id == gate_id)))
     if not found:
@@ -85,19 +116,38 @@ def apply(db: Session, gate_id: int, found: list[dict[str, Any]] | None, now: da
     running = set(db.scalars(select(FgDevice.id).where(FgDevice.enabled.is_(True))))
     known = {
         row.serial.lower(): row
-        for row in db.scalars(select(PlanDevice).where(func.lower(PlanDevice.serial).in_(serials)))
+        for row in db.scalars(
+            select(PlanDevice)
+            .where(func.lower(PlanDevice.serial).in_(serials))
+            .options(undefer(PlanDevice.wlan))
+        )
     }
+    points = wlan["points"] if wlan is not None else {}
     for serial, item in serials.items():
-        _take(db, known.get(serial), item, gate_id, running, now)
+        _take(db, known.get(serial), item, gate_id, running, now, points.get(serial))
+    # Eine leere Liste kann auch fehlendes Leserecht heißen, dann bleibt alles, wie es ist
+    if wlan is not None and wlan["ssids"]:
+        try:
+            with db.begin_nested():
+                _take_ssids(db, gate_id, wlan["ssids"])
+        except SQLAlchemyError as error:
+            # Die Access Points selbst gelten trotzdem
+            logger.warning(
+                "FortiGate %s: SSIDs nicht übernommen (%s)", gate_id, type(error).__name__
+            )
     _drop_undrawn(db, [row for row in own if row.serial.lower() not in serials])
 
 
 def sync_access_points(
-    db: Session, gate_id: int, found: list[dict[str, Any]] | None, now: datetime
+    db: Session,
+    gate_id: int,
+    found: list[dict[str, Any]] | None,
+    now: datetime,
+    wlan: dict[str, Any] | None = None,
 ) -> None:
     """In eigener Transaktion nach dem Abruf: Ein Fehler hier darf ihn nicht ungültig machen."""
     try:
-        apply(db, gate_id, found, now)
+        apply(db, gate_id, found, now, wlan)
         db.commit()
     except Exception:
         db.rollback()

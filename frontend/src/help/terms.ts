@@ -623,6 +623,21 @@ export const HELP = {
     text: "Kommt aus den eingetragenen Kabeln und Strecken, nicht aus der FortiGate. „kein Switch“ heißt: Ab dem Patchfeld fehlt noch ein Kabel.",
     topic: ["it-bestand", "access-points"],
   },
+  "racks.ap-ssid": {
+    term: "SSID, Bridge und Tunnel",
+    text: "Eine SSID ist der Name eines WLANs. Bei „Bridge“ gehen die Geräte direkt am Switch-Anschluss ins Netz, dort muss das VLAN anliegen; bei „Tunnel“ laufen sie über die FortiGate.",
+    topic: ["it-bestand", "access-points-wlan"],
+  },
+  "racks.ap-vlans": {
+    term: "VLANs am Anschluss",
+    text: "Vergleicht, welche VLANs der Access Point braucht, mit dem, was zuletzt am Switch gelesen wurde. Geprüft wird nur dieser Anschluss, nicht die Strecke dahinter.",
+    topic: ["it-bestand", "access-points-wlan"],
+  },
+  "racks.ap-radius": {
+    term: "VLANs über RADIUS",
+    text: "Bei der Anmeldung kann der RADIUS-Server jedem Gerät ein eigenes VLAN zuweisen. Was er vergibt, kann die Werkbank nicht lesen, deshalb hinterlegst du es hier.",
+    topic: ["it-bestand", "access-points-wlan"],
+  },
   "racks.stack": {
     term: "Stack",
     text: "Mehrere Switches, die zusammen wie einer arbeiten und über eine Adresse erreichbar sind. Der Master steuert die anderen; die Nummer ist die, die am Switch eingestellt ist.",

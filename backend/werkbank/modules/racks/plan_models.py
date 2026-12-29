@@ -6,6 +6,7 @@ Beim Tausch bleibt der Platz mit seinem Verlauf, nur das Gerät wechselt.
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -16,6 +17,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy import text as sql_text
@@ -61,9 +63,42 @@ class PlanDevice(Base):
         ForeignKey("mon_fg_devices.id", ondelete="SET NULL"), index=True
     )
     state: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    # Betrieb und SSIDs laut FortiGate (monitoring/fortigate/wlan.py); None: nie gelesen.
+    # Nur auf Verlangen (`undefer`), die meisten Seiten brauchen es nicht
+    wlan: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), deferred=True)
     # Zuletzt in der FortiGate gesehen
     seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PlanSsid(Base):
+    """Eine SSID, die eine FortiGate ihren Access Points vorgibt; ohne Zugangsdaten."""
+
+    __tablename__ = "plan_ssids"
+    __table_args__ = (UniqueConstraint("fortigate_id", "name", name="uq_plan_ssids_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fortigate_id: Mapped[int] = mapped_column(ForeignKey("mon_fg_devices.id", ondelete="CASCADE"))
+    # Name des Eintrags in der FortiGate; `ssid` ist, was die Geräte sehen
+    name: Mapped[str] = mapped_column(String(80))
+    ssid: Mapped[str] = mapped_column(String(80))
+    # Der Access Point gibt sie selbst ins Netz; sonst Tunnel zur FortiGate
+    bridge: Mapped[bool] = mapped_column(Boolean)
+    # 0: ohne Kennzeichnung
+    vlan: Mapped[int] = mapped_column(Integer)
+    pool: Mapped[list[int]] = mapped_column(JSONB, default=list)
+    # RADIUS kann bei der Anmeldung ein anderes VLAN vergeben
+    radius: Mapped[bool] = mapped_column(Boolean)
+    # VLANs, die dafür schon in der FortiGate einen Namen haben
+    named: Mapped[list[int]] = mapped_column(JSONB, default=list)
+    schedule: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    # Von Hand hinterlegt: diese VLANs vergibt RADIUS. None: noch nicht hinterlegt
+    radius_vlans: Mapped[list[int] | None] = mapped_column(JSONB(none_as_null=True))
+    radius_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    radius_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    radius_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
 
 
 class PlanPlace(Base):

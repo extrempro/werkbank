@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.409.0] – 2026-12-29
+
+### Hinzugefügt
+
+- **Access Points, SSIDs und Betrieb:** Das Blatt zeigt je Access Point die SSIDs laut FortiGate mit Funkbändern, Bridge oder Tunnel, VLAN und Zeitplan, dazu Anmeldung, Neustart, Leitung, gemeldeten Switch-Anschluss und Funkkanäle. Der Abruf liest dafür zusätzlich `wireless-controller/vap`, `vap-group`, `wtp-profile` und `wtp`, nur benannte Felder und keine Schlüssel.
+- **VLANs am Anschluss:** Abgleich der nötigen VLANs (Verwaltung und SSIDs im Bridge-Modus) mit dem, was am Switch-Anschluss gelesen wurde (`modules/racks/access_point_wlan.py`), im Blatt, in der Liste mit Filter „VLAN fehlt“ und als Spalte im Excel-Export. Braucht „Racks & Kabel“, „FortiGate“ und „Netz“.
+- **VLANs aus RADIUS:** je SSID und FortiGate von Hand hinterlegt, mit Eintrag im Audit-Log. Migration 0199.
+
 ## [0.407.0] – 2026-12-29
 
 ### Geändert

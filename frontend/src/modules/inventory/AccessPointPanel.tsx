@@ -39,7 +39,7 @@ const HINTS: Partial<Record<ReturnType<typeof stateOf>, string>> = {
   "": "Von Hand gepflegt, die FortiGate kennt es nicht.",
 };
 
-function Facts({ rows }: { rows: [string, ReactNode][] }) {
+export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <dl className="ap-facts">
       {rows
