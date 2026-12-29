@@ -164,8 +164,8 @@ function LoadedForm({
       ? null
       : { units: height, half_depth: draft.half }
     : (chosen ?? null);
-  const view = useRackView(mount, data.racks);
-  const free = freeIn(view, mount, size);
+  const sight = useRackView(mount, data.racks);
+  const free = freeIn(sight, mount, size);
 
   const pickHardware = (item: HardwareItem | null) => {
     setHardware(item);
@@ -365,7 +365,7 @@ function LoadedForm({
           kind={deviceKind}
           racks={data.racks}
           free={free}
-          view={view}
+          sight={sight}
           size={size}
           name={name.trim() || "Neues Gerät"}
           problems={problems}

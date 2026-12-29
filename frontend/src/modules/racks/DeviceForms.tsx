@@ -305,8 +305,8 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
   const cables = pluggedPorts(detail);
   const state = useSave(onSaved);
   const dirty = useDirty([JSON.stringify(mount)]);
-  const view = useRackView(mount, racks.racks);
-  const free = freeIn(view, mount, device, device.id);
+  const sight = useRackView(mount, racks.racks);
+  const free = freeIn(sight, mount, device, device.id);
   return (
     <EditDialog
       title={place ? `${device.name} umsetzen` : `${device.name} einbauen`}
@@ -351,7 +351,7 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
         kind={device.kind}
         racks={racks.racks}
         free={free}
-        view={view}
+        sight={sight}
         size={device}
         own={device.id}
         name={device.name}

@@ -148,12 +148,14 @@ function ExistingForm({
   });
   const device = devices.find((entry) => String(entry.id) === chosen) ?? null;
   const own = mountFor(wanted, device?.kind ?? "");
-  const seen = useRackView(own, racks.racks);
-  const free = freeIn(seen, own, device);
+  const sight = useRackView(own, racks.racks);
+  const free = freeIn(sight, own, device);
   // Bis jemand das Feld ändert: der Platz, der dem angetippten am nächsten liegt
   const near =
     preset.unit !== undefined && own.rack === String(preset.rack)
-      ? closest(free ?? [], preset.unit)
+      ? free
+        ? closest(free, preset.unit)
+        : preset.unit
       : null;
   const mount = { ...own, unit: own.unit ?? (near === null ? null : heText(near)) };
   const state = useSave(() => device && onMounted(device, Number(mount.rack)));
@@ -209,8 +211,8 @@ function ExistingForm({
               value={chosen}
               onChange={(id) => {
                 setChosen(id);
-                // Der Platz richtet sich nach der Größe des neuen Geräts
-                setWanted((current) => ({ ...current, unit: null }));
+                // Ein anderes Gerät ist anders groß; was vor der ersten Wahl eingetragen ist, bleibt
+                setWanted((current) => ({ ...current, unit: chosen ? null : current.unit }));
               }}
             />
           </>
@@ -219,7 +221,7 @@ function ExistingForm({
         kind={device?.kind ?? ""}
         racks={racks.racks}
         free={free}
-        view={seen}
+        sight={sight}
         size={device}
         name={device?.name ?? ""}
         problems={state.problems}

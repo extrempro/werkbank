@@ -34156,6 +34156,7 @@ tr[data-art="uebergeordnet"] > th {
 
 .rack-pick-old {
   border: 1px dashed var(--farbe-kopf-leise);
+  background: var(--farbe-kopf);
 }
 
 .rack-pick .rack-target {

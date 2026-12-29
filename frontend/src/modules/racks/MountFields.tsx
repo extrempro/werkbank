@@ -32,10 +32,16 @@ export const SIDE_OPTIONS = [
   { value: "hinten", label: "hinten" },
 ] as const;
 
-/** Das gewählte Rack mit allem, was darin sitzt; null, solange es nicht bekannt ist. */
-export function useRackView(mount: Mount, racks: readonly Rack[]): RackView | null {
+export interface RackSight {
+  /** Das gewählte Rack mit allem, was darin sitzt; null, solange es nicht bekannt ist */
+  view: RackView | null;
+  failed: boolean;
+}
+
+export function useRackView(mount: Mount, racks: readonly Rack[]): RackSight {
   const rack = racks.find((entry) => String(entry.id) === mount.rack);
   const roomId = rack?.room.id;
+  // Ohne Racks: Der Raum ließ sich nicht laden
   const [views, setViews] = useState<{ room: number; racks: RackView[] } | null>(null);
   useEffect(() => {
     if (roomId === undefined) {
@@ -44,19 +50,20 @@ export function useRackView(mount: Mount, racks: readonly Rack[]): RackView | nu
     let active = true;
     fetchRoom(roomId).then(
       (room) => active && setViews({ room: roomId, racks: room.racks }),
-      () => active && setViews(null),
+      () => active && setViews({ room: roomId, racks: [] }),
     );
     return () => {
       active = false;
     };
   }, [roomId]);
-  const view = views?.room === roomId ? views?.racks.find((e) => e.rack.id === rack?.id) : null;
-  return view ?? null;
+  const loaded = roomId !== undefined && views?.room === roomId;
+  const view = (loaded && views.racks.find((entry) => entry.rack.id === rack?.id)) || null;
+  return { view, failed: loaded && !view };
 }
 
 /** Freie Plätze auf der gewählten Seite; null, solange Rack oder Größe nicht bekannt sind. */
 export const freeIn = (
-  view: RackView | null,
+  { view }: RackSight,
   mount: Mount,
   size: Size | null,
   own?: number,
@@ -109,7 +116,7 @@ export function MountFields({
   free,
   problems,
   optional = false,
-  view,
+  sight,
   size,
   own,
   name,
@@ -125,7 +132,7 @@ export function MountFields({
   /** „noch nicht einbauen“ anbieten */
   optional?: boolean;
   /** aus `useRackView` */
-  view: RackView | null;
+  sight: RackSight;
   size: Size | null;
   /** Das Gerät selbst, wenn es umgesetzt wird */
   own?: number;
@@ -201,9 +208,16 @@ export function MountFields({
           </div>
         )}
       </div>
-      {mount.rack && view && (
+      {mount.rack && !sight.view && (
+        <p className="small" role={sight.failed ? "alert" : "status"}>
+          {sight.failed
+            ? "Das Rack konnte nicht geladen werden. Den Platz kannst du trotzdem eintragen."
+            : "Rack wird geladen …"}
+        </p>
+      )}
+      {mount.rack && sight.view && (
         <RackPick
-          view={view}
+          view={sight.view}
           mount={mount}
           unit={mount.edge ? null : (heOf(unitOf(mount, free), 1) ?? null)}
           free={free}

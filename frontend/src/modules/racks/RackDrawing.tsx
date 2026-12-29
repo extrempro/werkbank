@@ -11,7 +11,7 @@ import {
   type Side,
   type Upright,
 } from "./api";
-import { edgeFrom, slotsOf, startIn, unitText } from "./layout";
+import { edgeFrom, rackRows, slotsOf, splitUnits, startIn, unitText } from "./layout";
 import { dropUnits, type Drag } from "./rackDrag";
 
 /** 19 Zoll breit, 1,75 Zoll je Höheneinheit */
@@ -106,14 +106,7 @@ export function RackDrawing({
   // Mit einem Mitglied fallen auch die übrigen seines Stacks auf
   const stack = devices.find((device) => device.id === highlighted)?.stack?.id ?? null;
   const slots = slotsOf(rack.units, devices, side);
-  const split = new Set(slots.filter((slot) => slot.units === 0.5).map((s) => Math.floor(s.from)));
-  const rows = {
-    gridTemplateRows: Array.from({ length: rack.units }, (_, index) =>
-      split.has(rack.units - index)
-        ? "repeat(2, var(--rack-zeile))"
-        : "repeat(2, calc(var(--rack-zeile) / 2))",
-    ).join(" "),
-  };
+  const rows = { gridTemplateRows: rackRows(rack.units, splitUnits(slots)) };
   const place = (from: number, units: number) => ({
     gridRow: `${(rack.units + 1 - from - units) * 2 + 1} / span ${units * 2}`,
   });
