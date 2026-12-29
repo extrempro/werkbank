@@ -40,6 +40,8 @@ class Answer:
 class Response:
     rcode: int
     answers: list[Answer]
+    # AA-Bit: Der Server ist selbst für die Zone zuständig
+    authoritative: bool = False
 
 
 class _Reader:
@@ -203,4 +205,4 @@ def parse_response(buf: bytes) -> Response:
                 name=name.lower(), type=type_name, ttl=ttl, data=_rdata(reader, type_name, length)
             )
         )
-    return Response(rcode=flags & 0x0F, answers=out)
+    return Response(rcode=flags & 0x0F, answers=out, authoritative=bool(flags & 0x0400))

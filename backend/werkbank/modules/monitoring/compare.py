@@ -249,6 +249,8 @@ class PublicAnswer:
     # Öffentlich ist der Name ein CNAME (bei Abfrage eines anderen Typs)
     cname: str | None = None
     error: str | None = None
+    # Eingestellte TTL laut diesem Server, nicht die Restzeit aus einem Zwischenspeicher
+    ttl_server: str | None = None
 
 
 @dataclass
@@ -271,9 +273,11 @@ class Row:
     second: list[str] | None = None
     # Der Name ist im DNS ein CNAME auf dieses Ziel (bei Abfrage eines anderen Typs)
     cname: str | None = None
-    # Nur wenn die TTL im DNS größer ist als in der Zone und verglichen wird
+    # Nur wenn die TTL abweicht und verglichen wird
     public_ttl: int | None = None
     zone_ttl: int | None = None
+    # Server, der die TTL genau nennt; None: aus der Restzeit geschätzt
+    ttl_server: str | None = None
 
     @property
     def key(self) -> str:
@@ -316,17 +320,23 @@ def build_row(
         row.status = ERROR
         row.notes.append(answer.error)
         return row
-    # Resolver liefern die Rest-TTL aus dem Cache; nur „größer als in der Zone“ weicht ab. Auch
-    # neben anderen Werten merken, sonst bliebe sie nach dem Übernehmen übrig
+    # Die TTL des zuständigen Servers ist genau, jeder Unterschied zählt. Resolver liefern nur die
+    # Restzeit aus dem Cache; dann weicht nur „größer als in der Zone“ ab. Auch neben anderen
+    # Werten merken, sonst bliebe sie nach dem Übernehmen übrig
     ttl_differs = (
         compare_ttl
         and answer.values
         and answer.ttl is not None
         and configured_ttl is not None
-        and answer.ttl > configured_ttl
+        and (
+            answer.ttl != configured_ttl
+            if answer.ttl_server is not None
+            else answer.ttl > configured_ttl
+        )
     )
     if ttl_differs:
         row.public_ttl, row.zone_ttl = answer.ttl, configured_ttl
+        row.ttl_server = answer.ttl_server
     if not expected:
         if answer.values:
             row.status = DIFF

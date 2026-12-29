@@ -110,10 +110,17 @@ def _udp(server: str, family: int, query: bytes, deadline: float) -> bytes:
 
 
 def udp_tcp_transport(server: str, query: bytes) -> bytes:
-    """Fragt den Server über UDP, bei gesetztem TC-Bit über TCP; höchstens TIMEOUT je Weg."""
+    """Fragt einen internen DNS-Server; andere Adressen sind nicht erlaubt."""
     problem = server_problem(server)
     if problem:
         raise NetError(problem)
+    return exchange(server, query)
+
+
+def exchange(server: str, query: bytes) -> bytes:
+    """Fragt den Server über UDP, bei gesetztem TC-Bit über TCP; höchstens TIMEOUT je Weg.
+    Prüft die Adresse nicht: Das macht, wer aufruft (hier für interne Server,
+    `monitoring/dns_authority.py` für öffentliche)."""
     family = socket.AF_INET6 if ":" in server else socket.AF_INET
     try:
         answer = _udp(server, family, query, time.monotonic() + TIMEOUT)
