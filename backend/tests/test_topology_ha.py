@@ -1,6 +1,7 @@
 """HA-Verbund im Netzplan: erkennen, ein oder zwei Räume, Failover, Ausfall."""
 
 from collections.abc import Iterator
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -14,9 +15,12 @@ from tests.test_topology import plan, plug, seen, tells, unit
 from tests.test_topology_tunnels import HQ, SITE, TUNNEL, fortigate, tunnel, wall
 from tests.test_vlan_check import ALL, host, port, read, sync
 from tests.xlsx_util import sheet_rows
+from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.fortigate.models import FgDevice
-from werkbank.modules.racks.clusters import clusters_of, members_of
-from werkbank.modules.racks.models import RackDevice, RackPort
+from werkbank.modules.racks.clusters import MEMBERS_MAX, clusters_of, members_of
+from werkbank.modules.racks.models import RackDevice, RackPort, RackStack
+from werkbank.modules.racks.topology import UnitOut
+from werkbank.modules.racks.topology_api import LOST_MAX, _lost
 from werkbank.modules.racks.topology_graph import FIREWALL, build
 
 SWITCH = "switch"
@@ -55,6 +59,8 @@ def test_members_come_from_the_serials() -> None:
     assert found.hosts == {"A": "eins", "B": "zwei"}
     assert members_of("a", "", [{"serial": "b"}]).active == "A"
     assert members_of(None, None, "kaputt").serials == []
+    many = members_of("a", "", [{"serial": f"S{i}"} for i in range(20_000)])
+    assert len(many.serials) == MEMBERS_MAX + 1
 
 
 def test_only_clear_clusters() -> None:
@@ -69,6 +75,12 @@ def test_only_clear_clusters() -> None:
     assert not clusters_of([two], serials, {7: None, 3: None}).rows[0].together
     assert not clusters_of([two], serials, {7: 1, 3: 2}).rows[0].together
     assert clusters_of([members_of("a", "", [{"serial": "z"}])], serials, {}).rows == []
+
+
+def test_long_lists_fit_into_a_cell() -> None:
+    row = UnitOut.model_construct(ha=None, lost=list(range(LOST_MAX + 5)))
+    text = _lost(row, dict.fromkeys(range(LOST_MAX + 5), "x" * 200)) or ""
+    assert text.endswith(", + 5 weitere") and len(text) < 32_767
 
 
 # --- mit Datenbank --------------------------------------------------------------------------
@@ -215,9 +227,12 @@ def test_foreign_member_cannot_be_moved(net: World, pair: dict[str, Any]) -> Non
     net.db.execute(update(RackDevice).where(RackDevice.id == pair["fw-2-id"]).values(area_id=a))
     net.db.commit()
     net.login([*READER, "FortiGate.Reader"], "rack-a")
-    both = unit(plan(net), "fw-1 / fw-2")
-    assert both["can_move"] is False
-    net.send("put", "/topologie/lage", {"id": both["id"], "x": 6, "y": 6}, 403)
+    # Verschiedene Bereiche bleiben zwei Geräte, auch im selben Raum
+    data = plan(net)
+    one, two = unit(data, "fw-1"), unit(data, "fw-2")
+    assert one["ha"] == two["ha"] and one["ha"]["name"] == "fw-1 / fw-2"
+    assert (one["can_move"], two["can_move"]) == (False, True)
+    net.send("put", "/topologie/lage", {"id": one["id"], "x": 6, "y": 6}, 403)
     # Alle Mitglieder pflegen, sonst keine Zuordnung
     assert not any(row["can_edit"] for row in net.send("get", TUNNEL))
 
@@ -228,6 +243,79 @@ def test_same_serial_twice_is_no_cluster(net: World, pair: dict[str, Any]) -> No
     data = plan(net)
     assert all(row["ha"] is None for row in data["units"])
     assert net.db.scalar(select(FgDevice.id)) == pair["gate"]
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("apart", [False, True])
+def test_second_entry_that_names_only_itself(net: World, pair: dict[str, Any], apart: bool) -> None:
+    """Auch dessen Tunnel gehören dem Verbund, und zuordnen darf nur, wer beide pflegt"""
+    if apart:
+        far = net.rack("B1", "Verteiler")
+        where = RackDevice.id == pair["fw-2-id"]
+        net.db.execute(update(RackDevice).where(where).values(rack_id=far, unit=1))
+        net.db.commit()
+    other = wall(net, "aussen", 14, "S-1")
+    fortigate(net, "aussen", {"serial": "S-1"}, SITE)
+    alone = {"serial": "HA-2", "hostname": "fw-2", "ha_peers": []}
+    fortigate(net, "fw-2", alone, "192.0.2.99", tunnel("zwei", SITE))
+    data = plan(net)
+    (link,) = data["tunnels"]
+    assert {link["a"], link["b"]} == {pair["fw-1-id"], other}
+    assert unit(data, "fw-1" if apart else "fw-1 / fw-2")["tunnels"] == 3
+    assert sheet_rows(net.send("post", "/topologie/export", {}))
+    a, b = net.areas()
+    net.db.execute(update(RackDevice).values(area_id=b))
+    net.db.execute(update(RackDevice).where(RackDevice.id == pair["fw-2-id"]).values(area_id=a))
+    net.db.commit()
+    net.login([*READER, "FortiGate.Reader"], "rack-a")
+    assert not any(row["can_edit"] for row in net.send("get", TUNNEL))
+
+
+@pytest.mark.db
+def test_old_data_is_said(net: World, pair: dict[str, Any]) -> None:
+    ha = unit(plan(net), "fw-1 / fw-2")["ha"]
+    assert (ha["old"], ha["uneven"]) == (False, True)
+    for change in ({"runtime_at": now_utc() - timedelta(days=2)}, {"enabled": False}):
+        net.db.execute(update(FgDevice).values({"runtime_at": now_utc(), "enabled": True}))
+        net.db.execute(update(FgDevice).values(change))
+        net.db.commit()
+        ha = unit(plan(net), "fw-1 / fw-2")["ha"]
+        assert ha["old"] and not any(member["active"] for member in ha["members"])
+        assert (ha["read_at"] is None) == ("enabled" in change)
+
+
+@pytest.mark.db
+def test_the_cable_between_members_leads_nowhere(net: World, pair: dict[str, Any]) -> None:
+    """Steckt am zweiten nur das HA-Kabel, ist für ihn kein Weg bekannt"""
+    for name, index in (("SW-1", 1), ("SW-3", 0)):
+        net.send("delete", f"/kabel/{net.db.get_one(RackPort, pair[name][index]).cable_id}")
+    plug(net, pair["fw-1"][1], pair["fw-2"][0])
+    ha = unit(plan(net), "fw-1 / fw-2")["ha"]
+    assert [row["linked"] for row in ha["members"]] == [True, False] and not ha["uneven"]
+
+
+@pytest.mark.db
+def test_a_stack_fails_with_each_of_its_rooms(net: World, pair: dict[str, Any]) -> None:
+    """SW-1 steckt an den Firewalls und steht im anderen Raum, der Master ohne Kabel hier"""
+    far = net.rack("B1", "Verteiler")
+    _switch(net, "SW-M", 8)
+    stack = RackStack(name="Stack")
+    net.db.add(stack)
+    net.db.flush()
+    for name, values in (
+        ("SW-M", {"stack_no": 1, "stack_master": True}),
+        ("SW-1", {"stack_no": 2, "rack_id": far, "unit": 1}),
+    ):
+        where = RackDevice.name == name
+        net.db.execute(update(RackDevice).where(where).values(stack_id=stack.id, **values))
+    net.db.commit()
+    data = plan(net)
+    rooms = {row["id"]: row for row in data["rooms"]}
+    there = rooms[net.rooms["Verteiler"]]
+    assert names(data, there["lost"]) == ["SW-2"] and there["parts"] == [-stack.id]
+    assert rooms[net.rooms["Server"]]["parts"] == [-stack.id]
+    net.db.execute(update(RackDevice).values(stack_id=None, stack_no=None, stack_master=False))
+    net.db.commit()
 
 
 @pytest.mark.db

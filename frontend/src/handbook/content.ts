@@ -4660,16 +4660,18 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Stehen beide im selben Raum, sind sie im Plan ein Gerät. In den Racks bleiben es zwei.",
-                  "Stehen sie in verschiedenen Räumen, siehst du beide, verbunden mit einer doppelten Linie „HA“. Die Linie ist kein Kabel.",
+                  "Stehen sie in verschiedenen Räumen oder gehören sie zu verschiedenen Bereichen, siehst du beide, verbunden mit einer doppelten Linie „HA“. Die Linie ist kein Kabel.",
                   "Der gefüllte Punkt oder „aktiv“ zeigt, welche beim letzten Abruf gearbeitet hat. Dafür brauchst du das Recht, die FortiGates anzusehen.",
                   "Die Karte sagt, was passiert, wenn nur eine ausfällt und wenn beide ausfallen. Geräte, die nur an einer hängen, nennt sie mit Namen: Dort fehlt eine zweite Leitung.",
+                  "Hängen die beiden an verschiedenen Switches, rechnet die Werkbank damit, dass der Verbund umschaltet, sobald die aktive keinen Weg mehr hat. Ob das bei euch so eingestellt ist, weiß sie nicht; die Karte weist darauf hin.",
+                  "Antwortet die FortiGate länger als einen Tag nicht, steht in der Karte, von wann die Angaben sind.",
                   "VPN-Tunnel gelten für beide zusammen.",
                 ],
               },
               { kind: "heading", text: "Wenn ein ganzer Raum ausfällt" },
               {
                 kind: "text",
-                text: "Klick im Netzplan oder in 3D auf einen Raum, such ihn unter „Gerät oder Raum suchen“ oder wähl in der Karte eines Geräts „Ausfall des Raums zeigen“. Blau ist, was im Raum steht, rot, was dadurch in anderen Räumen ohne Netz ist. Gerechnet ist, dass alle Switches und Firewalls darin zugleich ausfallen. Feste Leitungen, die nur durch den Raum führen, zählen weiter.",
+                text: "Klick im Netzplan oder in 3D auf einen Raum, such ihn unter „Gerät oder Raum suchen“ oder wähl in der Karte eines Geräts „Ausfall des Raums zeigen“. Blau ist, was im Raum steht, rot, was dadurch in anderen Räumen ohne Netz ist. Gerechnet ist, dass alle Switches und Firewalls darin zugleich ausfallen. Feste Leitungen, die nur durch den Raum führen, zählen weiter. Steht nur ein Teil eines Stacks im Raum, zählt der ganze Stack als ausgefallen. Für Geräte ohne bekannte Leitung lässt sich nichts sagen; das steht dann dabei.",
               },
               { kind: "heading", text: "Punkte klären" },
               {

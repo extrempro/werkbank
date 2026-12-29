@@ -81,10 +81,10 @@ def wall(world: World, name: str, place: int, serial: str) -> int:
 
 def fortigate(world: World, name: str, runtime: dict[str, Any], address: str, *own: Any) -> int:
     url = f"https://{name}.example.com"
-    row = FgDevice(name=name, url=url, token_encrypted="", runtime=runtime)
+    now = now_utc()
+    row = FgDevice(name=name, url=url, token_encrypted="", runtime=runtime, runtime_at=now)
     world.db.add(row)
     world.db.flush()
-    now = now_utc()
     data = {"interfaces": [{"name": "wan1", "ip": f"{address}/24"}], "vpn_tunnels": list(own)}
     # Es zählt der jüngste Stand
     for age, content in enumerate(({"interfaces": [], "vpn_tunnels": [tunnel("alt")]}, data)):

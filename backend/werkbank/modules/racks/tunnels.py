@@ -22,7 +22,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgSnapshot
 from werkbank.modules.monitoring.fortigate.path import interface_nets
 from werkbank.modules.monitoring.zabbix.inventory import norm_serial
-from werkbank.modules.racks.clusters import dicts
+from werkbank.modules.racks.clusters import Clusters, dicts
 from werkbank.modules.racks.neighbor_models import RackTunnelPeer
 
 # erkannt: über die Adresse; zugeordnet: von Hand; fehlt: erkannt, aber nicht im Plan;
@@ -191,14 +191,17 @@ def _dial_in(rows: list[Tunnel], callers: dict[tuple[int, str], list[Gate]]) -> 
 
 
 def read_tunnels(
-    db: Session, serials: dict[str, int], unit_of: dict[int, int], anchors: dict[int, int]
+    db: Session, serials: dict[str, int], unit_of: dict[int, int], ha: Clusters
 ) -> Tunnels:
-    """`unit_of`: Rack-Gerät → Gerät im Plan, `anchors`: HA-Mitglied → Gerät, das für seinen
-    Verbund steht. Von Hand Zugeordnetes geht vor."""
+    """`unit_of`: Rack-Gerät → Gerät im Plan, `ha`: Ein Tunnel gehört dem ganzen
+    Verbund. Von Hand Zugeordnetes geht vor."""
     gates = read_gates(db, serials)
+    clusters, anchors = ha.of, ha.anchors
     for gate in gates:
-        # Das Gerät, das für den Verbund steht, nach vorn: Es wechselt bei einem Failover nicht
-        gate.units.sort(key=lambda unit: anchors.get(unit, unit) != unit)
+        # Immer alle Mitglieder, auch wenn dieser Eintrag nur eins nennt; vorn das Gerät, das für
+        # den Verbund steht: Es wechselt bei einem Failover nicht
+        every = [clusters[unit].units if unit in clusters else (unit,) for unit in gate.units]
+        gate.units = list(dict.fromkeys(unit for units in every for unit in units))
     rows = match(gates)
     chosen = {(row.fortigate_id, row.tunnel): row for row in db.scalars(select(RackTunnelPeer))}
     for tunnel in rows:

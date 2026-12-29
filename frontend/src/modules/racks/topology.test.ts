@@ -6,6 +6,7 @@ import {
   lostText,
   lostTexts,
   Net,
+  roomTexts,
   upText,
   type Topology,
 } from "./topology";
@@ -273,5 +274,43 @@ describe("Netzplan: Anordnung", () => {
     );
     // Beide Mitglieder sind ein Weg ins Internet, nicht zwei
     expect(net.gates(data.units[2]!)).toEqual(["fw-a / fw-b"]);
+  });
+
+  it("nennt beim Ausfall, worauf die Rechnung beruht, statt zu entwarnen", () => {
+    const data = haNet(true);
+    const net = new Net(data);
+    const text = (from: Net, id: number) => roomTexts(from, from.rooms.get(id)!).join(" ");
+    // Umschalten ist angenommen, beim Switch und beim Raum
+    expect(lostText(net, data.units[2]!)).toContain("Gerechnet ist, dass er umschaltet");
+    expect(text(net, 1)).toContain("Gerechnet ist, dass er umschaltet");
+    const ha = data.units[0]!.ha!;
+    const even = new Net({
+      ...data,
+      units: data.units.map((one) => (one.ha ? { ...one, ha: { ...ha, uneven: false } } : one)),
+    });
+    expect(text(even, 1)).not.toContain("umschaltet");
+    expect(text(even, 1)).toContain("verliert kein Switch das Netz");
+    // Ohne bekannte Leitung bleibt offen, was ausfällt
+    const lone = unit(9, "sw-x", { depth: null, room: room(9, "Technik 9") });
+    const more = new Net({ ...data, units: [...data.units, lone] });
+    expect(text(more, 9)).toBe(
+      "Fällt der ganze Raum aus, fehlt sein Gerät. Für sw-x ist keine Leitung bekannt. Was ohne dieses Gerät fehlt, lässt sich nicht sagen.",
+    );
+    const beside = { ...lone, room: room(1, "Technik 1") };
+    const mixed = new Net({ ...data, units: [...data.units, beside] });
+    expect(text(mixed, 1)).toContain("Von den bekannten Leitungen");
+    expect(text(mixed, 1)).not.toContain("verliert kein Switch das Netz");
+  });
+
+  it("sagt, wenn ein Stack nur zum Teil im Raum steht und wenn der Verbund alt ist", () => {
+    const data = haNet(false);
+    data.rooms = [{ id: 1, lost: [], parts: [4] }];
+    const net = new Net(data);
+    expect(roomTexts(net, net.rooms.get(1)!).join(" ")).toContain("Vom Stack sw-b steht nur");
+    const [wall] = data.units;
+    wall!.ha!.old = true;
+    expect(lostTexts(net, wall!)[0]).toMatch(/^Die Angaben zum HA-Verbund sind vom 29\.12\.2026\./);
+    wall!.ha!.read_at = null;
+    expect(lostTexts(net, wall!)[0]).toMatch(/^Diese FortiGates werden nicht mehr abgerufen\./);
   });
 });
