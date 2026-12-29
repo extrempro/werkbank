@@ -309,7 +309,7 @@ class RackCable(Base):
 
 
 class RackRun(Base):
-    """Eine Strecke: fest verlegt zwischen zwei Patchfeldern, meist in verschiedenen Räumen.
+    """Eine feste Leitung: verlegt zwischen zwei Patchfeldern, meist in verschiedenen Räumen.
     Welche Anschlüsse zusammengehören, sagen `run_id` und `run_no` an den Anschlüssen."""
 
     __tablename__ = "rack_runs"
@@ -369,7 +369,7 @@ class RackPort(Base):
     cable_id: Mapped[int | None] = mapped_column(
         ForeignKey("rack_cables.id", ondelete="SET NULL"), index=True
     )
-    # Hinten fest aufgelegt (nur Patchfelder): Strecke und Nummer darin, ab 1
+    # Hinten fest aufgelegt (nur Patchfelder): feste Leitung und Nummer darin, ab 1
     run_id: Mapped[int | None] = mapped_column(ForeignKey("rack_runs.id", ondelete="RESTRICT"))
     run_no: Mapped[int | None] = mapped_column(Integer)
     # VLANs, nur an Switches (port_vlans.py): das eine ohne Kennzeichnung (untagged) und ob der
@@ -423,7 +423,7 @@ class RackHistory(Base):
         ForeignKey("rack_devices.id", ondelete="CASCADE"), index=True
     )
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    # „angelegt“, „geaendert“, „kabel“ (Kabel und Strecken)
+    # „angelegt“, „geaendert“, „kabel“ (Kabel und feste Leitungen)
     action: Mapped[str] = mapped_column(String(20))
     # [{"feld": "Platz", "vorher": "…", "nachher": "…"}]
     changes: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)

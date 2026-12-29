@@ -220,7 +220,9 @@ def _check_port(db: Session, row: PlanPlace, port_id: int | None) -> None:
         raise invalid("Diesen Anschluss gibt es nicht mehr.")
     ref = found[0]
     if not fits(ref):
-        raise invalid("Wähl einen Netzwerkanschluss am Patchfeld, hinter dem keine Strecke liegt.")
+        raise invalid(
+            "Wähl einen Netzwerkanschluss am Patchfeld, hinter dem keine feste Leitung liegt."
+        )
     if ref.room_id is None:
         raise invalid("Dieses Patchfeld ist nicht eingebaut. Bau es zuerst in ein Rack ein.")
     if ref.plan_place_id is not None:

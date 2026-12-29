@@ -424,7 +424,7 @@ class SocketPanel(BaseModel):
 
 
 def fits(ref: PortRef) -> bool:
-    """Am Patchfeld, für Netzwerkkabel, und hinten liegt keine Strecke."""
+    """Am Patchfeld, für Netzwerkkabel, und hinten liegt keine feste Leitung."""
     return ref.device_kind == PATCH and can_have(ref.kind) and ref.run_id is None
 
 

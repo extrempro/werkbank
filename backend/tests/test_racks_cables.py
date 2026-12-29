@@ -84,7 +84,7 @@ class Net(World):
             f"{c['feld']}: {c['vorher']} → {c['nachher']}"
             for item in self.send("get", f"/geraete/{device}/verlauf")
             for c in item["changes"]
-            if c["feld"].startswith(("Kabel", "Strecke"))
+            if c["feld"].startswith(("Kabel", "Feste Leitung"))
         ]
 
 
@@ -228,7 +228,53 @@ def test_runs(net: Net) -> None:
     assert net.count(RackCable) == 1
     way = net.way(net.pid(net.sw[0], "SFP 1"))
     assert [stop["device"] for stop in way["stops"]] == ["SW-1", "PF-1"]
-    assert [text.split(":")[0] for text in net.history(net.pf[1])] == ["Strecke"] * 4
+    assert [text.split(":")[0] for text in net.history(net.pf[1])] == ["Feste Leitung"] * 4
+
+
+def test_list_of_cables(net: Net) -> None:
+    """Alle Patchkabel mit dem Gerät am anderen Ende der festen Leitung"""
+    assert net.send("get", "/kabel") == {"cables": [], "rooms": []}
+    net.run()
+    ports = [net.pid(net.pf[n], "3") for n in (0, 1)]
+    # Zuerst das Patchfeld genannt: In der Liste steht es trotzdem hinten
+    first = net.plug(ports[0], net.pid(net.sw[0], "SFP 1"), "L-001")
+    row = net.send("get", "/kabel")["cables"][0]
+    assert (row["a"]["device"], row["a"]["port"]) == ("SW-1", "SFP 1")
+    assert (row["b"]["device"], row["b"]["patch"]) == ("PF-1", True)
+    # Drüben steckt noch nichts: Der Weg endet am Patchfeld
+    assert (row["next"]["end"]["device"], row["next"]["end"]["port"]) == ("PF-2", "3")
+    second = net.plug(net.pid(net.sw[1], "SFP 1"), ports[1])
+    copper = net.plug(net.pid(net.sw[0], "1"), net.pid(net.srv, "NIC 1"), "K-001")
+    dead_end = net.plug(net.pid(net.sw[0], "SFP 2"), net.pid(net.pf[0], "20"))
+    data = net.send("get", "/kabel")
+    rooms = {room["id"]: room["name"] for room in data["rooms"]}
+    assert set(rooms.values()) == {"Server", "Verteiler"}
+    rows = {row["id"]: row for row in data["cables"]}
+    assert list(rows) == [first, second, copper, dead_end]
+    far = rows[first]["next"]
+    assert (far["end"]["device"], far["end"]["port"], far["runs"]) == ("SW-2", "SFP 1", ["S1"])
+    assert rooms[rows[first]["room_id"]] == "Server" and rooms[far["room_id"]] == "Verteiler"
+    assert rows[second]["next"]["end"]["device"] == "SW-1"
+    assert rows[copper]["next"] is None and rows[dead_end]["next"] is None
+    assert rows[copper]["kind"] == "kupfer" and rows[copper]["can_edit"]
+    # Export: alles oder die Treffer, mit Eintrag im Audit-Log
+    sheet = sheet_rows(net.send("post", "/kabel/export", {"ids": [first, 2_000_000_000]}))
+    assert len(sheet) == 2 and sheet[1][:2] == ["L-001", "LWL"]
+    assert {"SW-1", "PF-1", "SW-2", "S1", "Verteiler"} <= set(sheet[1])
+    assert len(sheet_rows(net.send("post", "/kabel/export", {"ids": None}))) == 5
+    net.send("post", "/kabel/export", {"ids": [0]}, 422)
+    net.db.rollback()
+    logged = net.db.scalars(select(AuditLog).where(AuditLog.action == "rack_kabel.exportiert"))
+    assert [entry.details for entry in logged][-2:] == [{"anzahl": 1}, {"anzahl": 4}]
+
+
+def test_list_ends_in_a_ring(net: Net) -> None:
+    """Im Kreis gesteckt endet „Weiter nach“ trotzdem."""
+    net.run("S1", 2)
+    for panel in net.pf:
+        net.plug(net.pid(panel, "1"), net.pid(panel, "2"))
+    rows = net.send("get", "/kabel")["cables"]
+    assert len(rows) == 2 and all(row["next"]["runs"] == ["S1", "S1"] for row in rows)
 
 
 def test_ring_and_long_ways(net: Net, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -356,7 +402,7 @@ def test_deleting_devices(net: Net) -> None:
     ids = [net.srv, net.pf[0]]
     preview = net.send("post", "/geraete/bulk/preview", {"ids": ids, "action": "ausbauen"})
     assert preview["affected"] == 1 and "2 Kabel" in preview["samples"][0]["before"]
-    assert preview["groups"][1]["reason"] == "eine Strecke ist noch aufgelegt"
+    assert preview["groups"][1]["reason"] == "eine feste Leitung ist noch aufgelegt"
     net.send("delete", f"/geraete/{net.srv}")
     assert net.count(RackCable) == 1
     assert net.port(net.sw[0], "1")["connected"] == ""
@@ -415,6 +461,8 @@ def test_who_may_what(net: Net) -> None:
         ("get", "/strecken", None),
         ("get", f"/strecken/{run}", None),
         ("post", "/strecken/export", {"ids": None}),
+        ("get", "/kabel", None),
+        ("post", "/kabel/export", {"ids": None}),
     ]
     net.login(READER, "kabel-leser")
     for method, path, body in writes:
@@ -449,6 +497,7 @@ def test_areas(net: Net) -> None:
     foreign = net.plug(sfp, front)
     run = net.run()
     net.login(READER, "rack-a")
+    assert [row["can_edit"] for row in net.send("get", "/kabel")["cables"]] == [False]
     # Fremd zu fremd: weder verbinden noch trennen, und nichts davon steht zur Wahl
     net.plug(net.pid(net.sw[0], "SFP 2"), net.pid(net.pf[0], "2"), code=403)
     net.send("delete", f"/kabel/{foreign}", None, 403)

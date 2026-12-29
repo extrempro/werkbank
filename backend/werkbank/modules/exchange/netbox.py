@@ -409,7 +409,7 @@ class Translator:
             out = _file(source, ["Gerät", "Anschluss"])
             out.notes.append(
                 "Rückanschlüsse sind in der Werkbank keine eigenen Anschlüsse. Sie dienen hier "
-                "dazu, Kabel zwischen Patchfeldern als Strecken zu erkennen."
+                "dazu, Kabel zwischen Patchfeldern als feste Leitungen zu erkennen."
             )
             return [out]
         return work.get(source.kind, self._device_ports)(source)
@@ -1218,7 +1218,8 @@ class Translator:
             elif not problem and "rear" in kinds:
                 problem = (
                     "Das Kabel steckt hinten an einem Patchfeld. In der Werkbank verbindet hinten "
-                    "eine Strecke zwei Patchfelder; trag sie unter „Strecken“ ein."
+                    "eine feste Leitung zwei Patchfelder; trag sie auf der Seite „Kabel“ "
+                    "unter „Feste Leitungen“ ein."
                 )
             if problem:
                 cables.problems[line] = problem
@@ -1229,7 +1230,7 @@ class Translator:
         runs = _file(
             source,
             [
-                "Strecke",
+                "Feste Leitung",
                 "Von Patchfeld",
                 "Von Anschluss",
                 "Nach Patchfeld",
@@ -1240,7 +1241,7 @@ class Translator:
         runs.rows = _runs(pairs)
         if runs.rows:
             runs.notes.append(
-                "Kabel zwischen den Rückseiten zweier Patchfelder sind hier Strecken; "
+                "Kabel zwischen den Rückseiten zweier Patchfelder sind hier feste Leitungen; "
                 "nebeneinander liegende sind zusammengefasst."
             )
         return _filled(cables, runs)

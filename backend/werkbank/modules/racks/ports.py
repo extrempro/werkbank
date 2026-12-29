@@ -22,7 +22,7 @@ from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.supply import FLOWS, POWER, Flow
 
 GROUPS_MAX = 12
-RUN_BEHIND = "Hinter einem Anschluss, der wegfiele, liegt eine Strecke. Lösch sie zuerst."
+RUN_BEHIND = "Hinter einem Anschluss, der wegfiele, liegt eine feste Leitung. Lösch sie zuerst."
 Side = Literal["vorn", "hinten"]
 PATCH = "patchfeld"
 NOT_AT_PATCH = "Ein Patchfeld liefert kein PoE. Trag es am Switch oder Injektor ein."
@@ -116,7 +116,7 @@ def model_summary(items: list[dict[str, Any]]) -> str:
 
 
 class RunRef(BaseModel):
-    """Strecke, die hinten am Anschluss aufgelegt ist, mit der Nummer darin."""
+    """Feste Leitung, die hinten am Anschluss aufgelegt ist, mit der Nummer darin."""
 
     id: int
     name: str
@@ -250,7 +250,7 @@ def _check_change(
     if name := db.scalars(on_plan.order_by(PlanPlace.name)).first():
         raise conflict(f"Die Art lässt sich nicht ändern, solange dort {name} hängt.")
     if any(port.cable_id or port.run_id for port in ports):
-        raise conflict("Die Art lässt sich nicht ändern, solange dort Kabel oder Strecken hängen.")
+        raise conflict("Die Art lässt sich nicht ändern, solange dort Kabel hängen.")
 
 
 def set_groups(

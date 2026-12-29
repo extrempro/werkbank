@@ -1,0 +1,246 @@
+"""Liste aller Patchkabel über alle Räume, mit Excel-Export.
+
+Zu jedem Kabel steht dabei, wohin es hinter dem Patchfeld weitergeht: durch die feste Leitung
+(runs.py) bis zum letzten Gerät des Wegs. Verbinden und trennen geht am Gerät (cables.py).
+"""
+
+from collections.abc import Collection
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from werkbank.core.deps import DbDep
+from werkbank.core.people import oid_of, user_oids
+from werkbank.core.sessions import CurrentUser
+from werkbank.core.xlsx import Cell, Sheet, download
+from werkbank.modules.racks.cables import MAX_STOPS, PATCH, PortRef, port_refs
+from werkbank.modules.racks.common import (
+    DbId,
+    Reader,
+    RoomRef,
+    audit,
+    rack_access,
+    request_ip,
+    room_refs,
+)
+from werkbank.modules.racks.models import RackCable, RackPort, RackRun
+from werkbank.modules.racks.ports import kind_text
+
+router = APIRouter(prefix="/api/racks/kabel")
+# Mehr als bei Mehrfachaktionen: Es gibt viel mehr Kabel als Geräte
+EXPORT_MAX = 20_000
+
+
+class CableEnd(BaseModel):
+    port_id: int
+    # Name des Anschlusses, z. B. „SFP 1“ oder „5“
+    port: str
+    # Beschriftung, z. B. die Nummer der Dose
+    label: str
+    device_id: int
+    device: str
+    patch: bool
+    place: str
+
+
+class CableNext(BaseModel):
+    """Letzte Station hinter dem Patchfeld"""
+
+    end: CableEnd
+    room_id: int | None
+    # Namen der festen Leitungen auf dem Weg dorthin
+    runs: list[str]
+
+
+class CableRow(BaseModel):
+    id: int
+    label: str
+    kind: str
+    kind_text: str
+    # Ein Kabel bleibt immer in einem Raum
+    room_id: int | None
+    # Steckt nur ein Ende am Patchfeld, ist es `b`
+    a: CableEnd
+    b: CableEnd
+    next: CableNext | None
+    # Access Point auf dem Grundriss, dessen Dose hinter `b` aufgelegt ist
+    access_point: str
+    can_edit: bool
+    created_at: datetime
+    created_by: str
+    created_by_oid: str | None
+
+
+class CablesOut(BaseModel):
+    cables: list[CableRow]
+    # Räume, die in der Liste vorkommen
+    rooms: list[RoomRef]
+
+
+# --- Weiter hinter dem Patchfeld --------------------------------------------------------------
+
+
+@dataclass
+class _Net:
+    """Alle Anschlüsse mit Kabel oder fester Leitung, einmal gelesen. Der Weg jedes einzelnen
+    Kabels aus der Datenbank (cables.py) wären bei einer ganzen Liste zu viele Abfragen."""
+
+    cables: dict[int, list[PortRef]] = field(default_factory=dict)
+    runs: dict[tuple[int, int], list[PortRef]] = field(default_factory=dict)
+    names: dict[int, str] = field(default_factory=dict)
+
+    def beyond(self, start: PortRef) -> tuple[PortRef, list[str]] | None:
+        """Ab der Rückseite von `start` bis zum letzten Anschluss des Wegs"""
+        ref, front, seen, passed = start, False, {start.id}, list[str]()
+        while len(seen) <= MAX_STOPS:
+            ends = (
+                self.cables.get(ref.cable_id or 0, [])
+                if front
+                else self.runs.get((ref.run_id or 0, ref.run_no or 0), [])
+            )
+            far = next((end for end in ends if end.id != ref.id), None)
+            # Im Kreis gesteckt: beim ersten bekannten Anschluss ist Schluss
+            if far is None or far.id in seen:
+                break
+            if not front:
+                passed.append(self.names.get(ref.run_id or 0, ""))
+            seen.add(far.id)
+            ref, front = far, not front
+        return (ref, passed) if ref is not start else None
+
+
+def _net(db: Session) -> _Net:
+    net = _Net(
+        names={run_id: name for run_id, name in db.execute(select(RackRun.id, RackRun.name))}
+    )
+    linked = or_(RackPort.cable_id.is_not(None), RackPort.run_id.is_not(None))
+    for ref in port_refs(db, linked):
+        if ref.cable_id is not None:
+            net.cables.setdefault(ref.cable_id, []).append(ref)
+        if ref.run_id is not None:
+            net.runs.setdefault((ref.run_id, ref.run_no or 0), []).append(ref)
+    return net
+
+
+# --- Lesen ------------------------------------------------------------------------------------
+
+
+def _end(ref: PortRef) -> CableEnd:
+    return CableEnd(
+        port_id=ref.id,
+        port=ref.name,
+        label=ref.label,
+        device_id=ref.device_id,
+        device=ref.device,
+        patch=ref.device_kind == PATCH,
+        place=ref.place,
+    )
+
+
+def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) -> CablesOut:
+    query = select(RackCable).order_by(RackCable.id)
+    if ids is not None:
+        query = query.where(RackCable.id.in_(ids))
+    cables = list(db.scalars(query))
+    if not cables:
+        return CablesOut(cables=[], rooms=[])
+    access = rack_access(db, user)
+    net = _net(db)
+    oids = user_oids(db, [cable.created_by_id for cable in cables])
+    rows = []
+    for cable in cables:
+        ends = net.cables.get(cable.id, [])
+        # Zwischen den Abfragen getrennt: Der nächste Abruf zeigt es nicht mehr
+        if len(ends) != 2:
+            continue
+        # Das Patchfeld nach hinten; zwischen zweien das, hinter dem es weitergeht
+        a, b = sorted(ends, key=lambda ref: (ref.device_kind == PATCH, ref.run_id is not None))
+        far = net.beyond(b)
+        rows.append(
+            CableRow(
+                id=cable.id,
+                label=cable.label,
+                kind=a.kind,
+                kind_text=kind_text(a.kind),
+                room_id=a.room_id,
+                a=_end(a),
+                b=_end(b),
+                next=CableNext(end=_end(far[0]), room_id=far[0].room_id, runs=far[1])
+                if far
+                else None,
+                access_point=b.plan_place or "",
+                can_edit=any(access.may_edit(ref.area_id) for ref in ends),
+                created_at=cable.created_at,
+                created_by=cable.created_by,
+                created_by_oid=oid_of(oids, cable.created_by_id),
+            )
+        )
+    used = {row.room_id for row in rows} | {row.next.room_id for row in rows if row.next}
+    return CablesOut(
+        cables=rows, rooms=[room for room_id, room in room_refs(db).items() if room_id in used]
+    )
+
+
+@router.get("")
+def list_cables(user: Reader, db: DbDep) -> CablesOut:
+    return list_of(db, user)
+
+
+# --- Export -----------------------------------------------------------------------------------
+
+
+class ExportIn(BaseModel):
+    # None: alle
+    ids: list[DbId] | None = Field(default=None, max_length=EXPORT_MAX)
+
+
+HEAD = (
+    "Bezeichnung",
+    "Art",
+    "Standort",
+    "Raum",
+    *(f"{side}: {part}" for side in ("Von", "Nach") for part in ("Gerät", "Anschluss", "Platz")),
+    "Dose",
+    *(f"Weiter nach: {part}" for part in ("Gerät", "Anschluss", "Raum")),
+    "Feste Leitungen",
+    "Eingetragen am",
+    "Eingetragen von",
+)
+
+
+@router.post("/export")
+def export_cables(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
+    data = list_of(db, user, set(body.ids) if body.ids is not None else None)
+    rooms = {room.id: room for room in data.rooms}
+    rows: list[list[Cell]] = [list(HEAD)]
+    for row in data.cables:
+        room = rooms.get(row.room_id or 0)
+        line: list[Cell] = [
+            row.label or None,
+            row.kind_text,
+            room.site if room else None,
+            room.name if room else None,
+        ]
+        for end in (row.a, row.b):
+            line += [end.device, end.port, end.place]
+        far = row.next
+        far_room = rooms.get(far.room_id or 0) if far else None
+        line += [
+            (row.b.label if row.b.patch else "") or row.access_point or None,
+            far.end.device if far else None,
+            far.end.port if far else None,
+            far_room.name if far_room else None,
+            ", ".join(far.runs) if far else None,
+            row.created_at.date(),
+            row.created_by or None,
+        ]
+        rows.append(line)
+    count = len(data.cables)
+    ip = request_ip(request)
+    audit(db, user, ip, "rack_kabel.exportiert", "rack_kabel", "mehrere", {"anzahl": count})
+    db.commit()
+    return download([Sheet(name="Patchkabel", rows=rows)], "patchkabel.xlsx")

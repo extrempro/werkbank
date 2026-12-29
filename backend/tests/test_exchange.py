@@ -260,7 +260,7 @@ CABLES = (
     "SW-1;25;SW-2;1;\n"
 )
 RUNS = (
-    "Strecke;Von Patchfeld;Von Anschluss;Nach Patchfeld;Nach Anschluss;Anzahl\n"
+    "Feste Leitung;Von Patchfeld;Von Anschluss;Nach Patchfeld;Nach Anschluss;Anzahl\n"
     "S-1;PF-1;1;PF-2;1;12\n"
 )
 EVERYTHING = (
@@ -446,6 +446,26 @@ def test_never_moves_connections(ex: Exchange) -> None:
     row = ex.apply(turned)["rows"][0]
     assert row["changes"] == [{"field": "Bezeichnung", "before": "L-1", "after": "L-9"}]
     assert ex.count(RackCable) == 2
+
+
+@pytest.mark.db
+def test_files_from_before_the_new_name(ex: Exchange) -> None:
+    """Bis 0.413 hieß die Spalte „Strecke“ und die Datei strecken.csv; beides geht weiter."""
+    ex.login(ALL)
+    ex.apply(*[text for text in EVERYTHING if text != RUNS])
+    old = RUNS.replace("Feste Leitung;", "Strecke;")
+    assert old != RUNS
+    result = ex.apply(old)
+    assert [row["status"] for row in result["rows"]] == ["neu"] and ex.count(RackRun) == 1
+    head, line = ex.lines("strecken")[:2]
+    assert head.startswith("Kennung;Feste Leitung;")
+    # Umbenennen über die Kennung, mit dem alten Spaltennamen
+    renamed = line.replace(";S-1;", ";S-9;")
+    row = ex.apply(head.replace("Feste Leitung", "strecke") + "\n" + renamed)["rows"][0]
+    assert row["changes"] == [{"field": "Feste Leitung", "before": "S-1", "after": "S-9"}]
+    # Beide Namen in einer Datei: Welcher gilt, wäre geraten
+    both = ex.preview(RUNS.replace("Anzahl\n", "Anzahl;Strecke\n").replace(";12\n", ";12;S-2\n"))
+    assert "doppelt" in both["files"][0]["error"]
 
 
 @pytest.mark.db

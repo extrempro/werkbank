@@ -4,7 +4,7 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from tests.test_evergreen_api import HEADERS, ORIGIN, client_for
@@ -54,8 +54,8 @@ def test_allowed_follows_roles() -> None:
     assert not allowed(user("Werkbank.Admin"), "/monitoring/zabbix/berichte")
     assert allowed(user("Werkbank.Admin", "Netz.Reader"), "/bestand/netz/dns")
     assert allowed(user("Werkbank.Admin"), "/verwaltung/zabbix")
-    assert allowed(user("Racks.Reader"), "/bestand/racks/strecken")
-    assert not allowed(user("Netz.Reader"), "/bestand/racks/strecken")
+    assert allowed(user("Racks.Reader"), "/bestand/racks/kabel")
+    assert not allowed(user("Netz.Reader"), "/bestand/racks/kabel")
     assert allowed(user("Racks.Reader"), "/bestand/racks/access-points")
     assert not allowed(user("Bestand.Reader"), "/bestand/racks/access-points")
     assert allowed(user("Racks.Reader"), "/bestand/standorte")
@@ -115,6 +115,23 @@ def test_pins_are_validated_and_own(db_session: Session) -> None:
     assert ada_without.get(BASE).json()["pinned"] == ["/"]
     ada_again = client_for(["Budget.Reader"], "nav-ada", "Ada")
     assert ada_again.get(BASE).json()["pinned"] == ["/budget/rechnungen", "/"]
+
+
+@pytest.mark.db
+def test_renamed_page_stays_pinned(db_session: Session) -> None:
+    """Angeheftet unter der alten Adresse: führt auf die neue, aber nur einmal und mit Recht."""
+    db_session.execute(delete(NavEntry))
+    db_session.commit()
+    old, new = "/bestand/racks/strecken", "/bestand/racks/kabel"
+    ina = client_for(["Racks.Reader"], "nav-kabel", "Ina")
+    saved = ina.put(f"{BASE}/pins", json={"paths": [old, "/", new]}, headers=HEADERS)
+    assert saved.json()["pinned"] == [new, "/"]
+    for entry in db_session.scalars(select(NavEntry).where(NavEntry.path == new)):
+        entry.path = old
+    db_session.commit()
+    assert ina.get(BASE).json()["pinned"] == [new, "/"]
+    without = client_for(["Netz.Reader"], "nav-kabel", "Ina")
+    assert without.get(BASE).json()["pinned"] == ["/"]
 
 
 @pytest.mark.db
