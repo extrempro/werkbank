@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { Net, type Topology } from "./topology";
+import { describe, expect, it, vi } from "vitest";
+import type { P3 } from "./scene/space";
+import { Net, type HaPair, type Topology } from "./topology";
 import { bigNet, haNet, link, NET, room, unit } from "./topologyFixture";
 import { DEPTH, netSpaceOf, type NetSpace, type Room3 } from "./topologySpace";
 
@@ -14,6 +15,29 @@ function expectConnected(space: NetSpace) {
       expect(Number.isFinite(value), key).toBe(true);
     }
   }
+}
+
+/** Abschnitte, durch die ein Weg läuft; aus den eigenen geht es nur am Anfang und Ende hinaus */
+function crossed(space: NetSpace, route: readonly P3[], own: ReadonlySet<string>): string[] {
+  const found = new Set<string>();
+  route.slice(1).forEach((to, index) => {
+    const from = route[index]!;
+    const edge = index === 0 || index === route.length - 2;
+    for (let step = 0; step <= 100; step += 1) {
+      const [x, y, z] = from.map((value, axis) => value + ((to[axis]! - value) * step) / 100);
+      for (const zone of space.zones) {
+        const inside =
+          Math.abs(x! - zone.x) < zone.w / 2 &&
+          Math.abs(z! - zone.z) < zone.d / 2 &&
+          y! > (zone.foot - 1) * space.storey &&
+          y! < (zone.highest + 1) * space.storey;
+        if (inside && !(edge && own.has(zone.key))) {
+          found.add(zone.key);
+        }
+      }
+    }
+  });
+  return [...found];
 }
 
 describe("Netzplan in 3D", () => {
@@ -106,19 +130,82 @@ describe("Netzplan in 3D", () => {
     expect(none.internet).toBeNull();
   });
 
-  it("führt VPN-Tunnel gestrichelt über die Dächer", () => {
+  it("legt VPN-Tunnel gestrichelt neben die Leitung ins Internet", () => {
     const data = bigNet(4, 2, 10);
     const [a, b] = data.units.filter(({ kind }) => kind === "firewall").map(({ id }) => id);
     const space = spaceOf({
       ...data,
       tunnels: [{ a: a!, b: b!, names_a: ["hq"], names_b: ["aussen"] }],
     });
-    const dashes = space.ways.filter(({ tunnel }) => tunnel);
-    expect(dashes.length).toBeGreaterThan(10);
+    const [tunnel, ...more] = space.ways.filter((way) => way.tunnel);
+    expect(more).toEqual([]);
+    expect(tunnel?.dashes?.length).toBeGreaterThan(10);
+    expect(tunnel?.dashes?.[0]?.[0]).toEqual(tunnel?.route[0]);
     expect(new Set(space.ways.map(({ key }) => key)).size).toBe(space.ways.length);
     expectConnected(space);
-    const top = Math.max(...dashes.flatMap(({ route }) => route.map((at) => at[1])));
-    expect(top).toBeGreaterThan(Math.max(...[...space.units.values()].map(({ at }) => at[1])));
+    // Am Boden, nicht durch die Luft
+    const top = Math.max(...tunnel!.route.map((at) => at[1]));
+    expect(top).toBe(Math.max(space.units.get(a!)!.at[1], space.units.get(b!)!.at[1]));
+  });
+
+  it.each([
+    [2, 1, 12],
+    [3, 4, 40],
+    [8, 3, 12],
+    [12, 6, 3],
+  ])(
+    "führt bei %i Gebäuden mit %i Abschnitten nichts durch fremde Gebäude",
+    (sites, sections, each) => {
+      const data = bigNet(sites, sections, each);
+      const gates = data.units.filter(({ kind }) => kind === "firewall").map(({ id }) => id);
+      const space = spaceOf({
+        ...data,
+        tunnels: gates.flatMap((a, index) =>
+          gates.slice(index + 1).map((b) => ({ a, b, names_a: ["a"], names_b: ["b"] })),
+        ),
+      });
+      const outside = space.ways.filter(({ gate, tunnel }) => gate ?? tunnel);
+      expect(outside).toHaveLength(gates.length + (gates.length * (gates.length - 1)) / 2);
+      for (const { key, route, rooms } of outside) {
+        expect(crossed(space, route, new Set(rooms.map(({ zone }) => zone.key))), key).toEqual([]);
+      }
+    },
+  );
+
+  it("führt auch die Linie eines HA-Verbunds nicht durch andere Abschnitte", () => {
+    const at = (id: number, section: string) =>
+      unit(id, `fw-${id}`, { kind: "firewall", depth: 0, room: room(id, `R${id}`, { section }) });
+    const net = new Net({ ...NET, units: [at(1, "A"), at(2, "B"), at(3, "C")], links: [] });
+    vi.spyOn(net, "pairs", "get").mockReturnValue([{ a: 1, b: 3 } as HaPair]);
+    const space = netSpaceOf(net);
+    const line = space.ways.find(({ ha }) => ha)!;
+    expect(crossed(space, line.route, new Set(["1-A", "1-C"]))).toEqual([]);
+  });
+
+  it("trennt Gebäude und Abschnitte: Grundplatte, Lücke, nach Namen sortiert", () => {
+    const at = (id: number, site_id: number, section: string) =>
+      unit(id, `sw-${id}`, {
+        room: room(id, `Raum ${id}`, { site_id, site: `Gebäude ${site_id}`, section }),
+      });
+    const { sites } = spaceOf({
+      ...NET,
+      units: [at(1, 1, "Teil 10"), at(2, 1, "Teil 2"), at(3, 1, "Teil 1"), at(4, 2, "")],
+      links: [],
+      issues: [],
+    });
+    expect(sites.map(({ name, units }) => [name, units])).toEqual([
+      ["Gebäude 1", 3],
+      ["Gebäude 2", 1],
+    ]);
+    const [first, second] = sites;
+    expect(first!.zones.map(({ short }) => short)).toEqual(["Teil 1", "Teil 2", "Teil 10"]);
+    expect(first!.zones.map(({ tone }) => tone)).toEqual([0, 1, 2]);
+    expect(second!.zones.map(({ short, tone }) => [short, tone])).toEqual([["Gebäude 2", null]]);
+    first!.zones.slice(1).forEach((zone, index) => {
+      const before = first!.zones[index]!;
+      expect(zone.x - zone.w / 2 - (before.x + before.w / 2)).toBeGreaterThan(3);
+    });
+    expect(second!.x - second!.w / 2).toBeGreaterThan(first!.x + first!.w / 2 + 3);
   });
 
   it("zeigt Geräte ohne Raum eigens und kommt mit einem leeren Plan zurecht", () => {

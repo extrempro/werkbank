@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 29.12.2026 | Topologie in 3D: Internet, VPN-Tunnel und HA-Linie laufen am Boden vor und zwischen den Gebäuden, nicht als Bögen | Bögen durch die Luft kreuzten fremde Gebäude; am Boden ist zu sehen, was zusammenhängt, auch bei vielen Gebäuden. Der Netzplan ist flach und behält seine Bögen |
 | 29.12.2026 | DNS-Abgleich: Die TTL kommt vom zuständigen Nameserver, die Werte weiter vom eingestellten Resolver | Ein Resolver meldet nur die Restzeit, eine zu hohe TTL in der Zone blieb unbemerkt. Die Werte sollen so verglichen werden, wie andere sie sehen. Fällt die direkte Abfrage aus, läuft der Abgleich wie bisher weiter |
 | 29.12.2026 | DNS-Abgleich: Nach dem Übernehmen bleibt das Fenster offen, statt zum nächsten Eintrag zu springen | Ob die Übernahme gewirkt hat, zeigt erst der nächste Lauf; der Sprung verdeckte das Ergebnis und war verwirrend. „Weiter zu …“ hat den Fokus, Enter genügt |
 | 29.12.2026 | Einen HA-Verbund erkennt der Netzplan bei jedem Aufruf an den Seriennummern der Mitglieder (`modules/racks/clusters.py`), gespeichert wird er nicht. Er hängt am Mitglied mit der kleinsten Kennung, nicht am aktiven | Es gibt keinen zweiten Stand neben dem letzten Abruf der FortiGate; ist der alt, steht es dabei. Bei einem Failover bleiben Platz, Tunnel und Zuordnungen, wo sie sind |

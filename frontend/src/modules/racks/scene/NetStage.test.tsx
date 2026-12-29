@@ -24,6 +24,7 @@ vi.mock("./NetScene", () => ({
       fake.states.push(state);
     }
     hitAt = () => fake.hit;
+    hover = () => undefined;
     destroy = () => undefined;
     allowTouch = () => undefined;
     allowWheel = () => undefined;
@@ -104,17 +105,48 @@ describe("Topologie in 3D", () => {
     show(bigNet(2, 2, 20));
     const level = screen.getByLabelText("Etage");
     const place = screen.getByLabelText("Ort");
-    expect(place.querySelectorAll("option")).toHaveLength(5);
+    // „alle“, das erste Gebäude ganz und seine drei Teile, das zweite
+    expect(place.querySelectorAll("option")).toHaveLength(6);
+    expect(place.querySelector("optgroup")).toHaveAttribute("label", "Gebäude 1");
     fireEvent.change(level, { target: { value: "3" } });
     expect(last().level).toBe(3);
     // Das zweite Gebäude hat keine dritte Etage
-    expect(place.querySelectorAll("option")).toHaveLength(3);
+    expect(place.querySelectorAll("option")).toHaveLength(4);
     fireEvent.click(screen.getByRole("button", { name: "Alles zeigen" }));
     expect([last().level, last().zone, last().round]).toEqual([null, null, 1]);
-    click({ zone: "2-" });
-    expect(place).toHaveValue("2-");
-    click({ zone: "2-" });
-    expect(place).toHaveValue("");
+    click({ zone: "1-Abschnitt 1" });
+    expect(place).toHaveDisplayValue("Abschnitt 1");
+    expect([last().zone, last().site]).toEqual(["1-Abschnitt 1", null]);
+    click({ site: "1" });
+    expect(place).toHaveDisplayValue("Gebäude 1, ganz");
+    expect([last().zone, last().site]).toEqual([null, "1"]);
+    click({ site: "1" });
+    expect(place).toHaveDisplayValue("alle");
+    fireEvent.change(place, { target: { value: "g2" } });
+    expect(last().site).toBe("2");
+  });
+
+  it("zeigt nie eine leere Ansicht: andere Etage, Ort nach dem Neuladen weg", () => {
+    const { rerender } = show(bigNet(2, 2, 20));
+    fireEvent.change(screen.getByLabelText("Etage"), { target: { value: "3" } });
+    click({ site: "1" });
+    expect([last().level, last().site]).toEqual([3, "1"]);
+    // Das zweite Gebäude hat keine dritte Etage
+    click({ site: "2" });
+    expect([last().level, last().site]).toEqual([null, "2"]);
+    rerender(
+      <NetStage
+        net={new Net(NET)}
+        selected={null}
+        room={null}
+        vlan={null}
+        onSelect={onSelect}
+        onRoom={onRoom}
+        card={null}
+        onFlat={onFlat}
+      />,
+    );
+    expect(last().site).toBeNull();
   });
 
   it("führt ohne WebGL zum Netzplan", async () => {

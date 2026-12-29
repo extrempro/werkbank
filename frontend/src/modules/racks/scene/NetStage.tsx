@@ -24,7 +24,7 @@ export interface NetStageProps {
 }
 
 /** Text neben dem Zeiger */
-function hitText({ unit, room, zone }: NetHit, space: NetSpace): string {
+function hitText({ unit, room, zone, site }: NetHit, space: NetSpace): string {
   if (unit) {
     return `${unit.name}, ${kindText(unit)}`;
   }
@@ -32,7 +32,10 @@ function hitText({ unit, room, zone }: NetHit, space: NetSpace): string {
   if (found) {
     return `${found.name}: ${counted(found.units.length, "Gerät", "Geräte")}`;
   }
-  return zone === undefined ? "" : "Nur diesen Ort zeigen";
+  const place =
+    space.zones.find(({ key }) => key === zone)?.title ??
+    space.sites.find(({ key }) => key === site)?.name;
+  return place ? `${place} hervorheben` : "";
 }
 
 function Legend({ net, space }: { net: Net; space: NetSpace }) {
@@ -44,7 +47,9 @@ function Legend({ net, space }: { net: Net; space: NetSpace }) {
           an {unit.name}
         </li>
       ))}
-      {space.ways.some(({ lane, gate, tunnel }) => lane === null && !gate && !tunnel) && (
+      {space.ways.some(
+        ({ lane, gate, tunnel, ha }) => lane === null && !gate && !tunnel && !ha,
+      ) && (
         <li>
           <i /> andere Verbindung
         </li>
@@ -88,12 +93,16 @@ export default function NetStage({
   const [failed, setFailed] = useState(false);
   const [full, setFull] = useFullScreen();
   const [level, setLevel] = useState<number | null>(null);
-  const [zone, setZone] = useState<string | null>(null);
+  const [pickedZone, setZone] = useState<string | null>(null);
+  const [pickedSite, setSite] = useState<string | null>(null);
   const [near, setNear] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const phone = useMediaQuery(PHONE_QUERY);
   const theme = useTheme();
   const space = useMemo(() => netSpaceOf(net), [net]);
+  // Nach dem Neuladen kann der gewählte Ort fehlen: dann wieder alles zeigen
+  const zone = space.zones.some(({ key }) => key === pickedZone) ? pickedZone : null;
+  const site = space.sites.some(({ key }) => key === pickedSite) ? pickedSite : null;
   const marks = useMemo(
     () => marksOf(net, selected, vlan, failing),
     [net, selected, vlan, failing],
@@ -119,41 +128,62 @@ export default function NetStage({
       room,
       level,
       zone,
+      site,
       round,
       covered,
       theme,
     });
-  }, [space, marks, selected, open, room, level, zone, round, covered, theme]);
+  }, [space, marks, selected, open, room, level, zone, site, round, covered, theme]);
   useEffect(() => {
     void document.fonts?.ready.then(() => scene.current?.measureSigns());
   }, []);
 
   // Nur Orte, die es auf der gewählten Etage gibt, und umgekehrt
   const floors = space.levels.filter(({ level: at }) =>
-    space.rooms.some((entry) => entry.level === at && (zone === null || entry.zone.key === zone)),
+    space.rooms.some(
+      (entry) =>
+        entry.level === at &&
+        (zone === null || entry.zone.key === zone) &&
+        (site === null || entry.zone.site === site),
+    ),
   );
   const zones = space.zones.filter(({ key }) =>
     space.rooms.some(
       (entry) => entry.zone.key === key && (level === null || entry.level === level),
     ),
   );
-  const show = (next: { level?: number | null; zone?: string | null }) => {
+  const show = (next: { level?: number | null; zone?: string | null; site?: string | null }) => {
     if (next.level !== undefined) {
       setLevel(next.level);
     }
-    if (next.zone !== undefined) {
-      setZone(next.zone);
+    if (next.zone !== undefined || next.site !== undefined) {
+      setZone(next.zone ?? null);
+      setSite(next.site ?? null);
     }
     setNear(null);
     onSelect(null);
   };
+  /** Klick auf einen Ort; hat er die gewählte Etage nicht, gelten wieder alle Etagen */
+  const pick = (next: { zone: string | null } | { site: string | null }) => {
+    const here = space.rooms.some(
+      (entry) =>
+        entry.level === level &&
+        ("zone" in next
+          ? next.zone === null || entry.zone.key === next.zone
+          : next.site === null || entry.zone.site === next.site),
+    );
+    show(level === null || here ? next : { ...next, level: null });
+  };
   const onHit = (clientX: number, clientY: number) => {
     const hit = scene.current?.hitAt(clientX, clientY);
+    scene.current?.hover(null);
     if (hit?.unit) {
       setNear(null);
       onSelect(hit.unit.id);
     } else if (hit?.zone !== undefined) {
-      show({ zone: hit.zone === zone ? null : hit.zone });
+      pick({ zone: hit.zone === zone ? null : hit.zone });
+    } else if (hit?.site !== undefined) {
+      pick({ site: hit.site === site ? null : hit.site });
     } else if (net.rooms.has(Number(hit?.room))) {
       onRoom(Number(hit?.room));
     } else {
@@ -163,6 +193,7 @@ export default function NetStage({
   };
   const textAt = (clientX: number, clientY: number) => {
     const hit = scene.current?.hitAt(clientX, clientY);
+    scene.current?.hover(hit ?? null);
     return hit ? hitText(hit, space) : "";
   };
 
@@ -210,15 +241,33 @@ export default function NetStage({
               <label className="filter-field">
                 Ort
                 <select
-                  value={zone ?? ""}
-                  onChange={(event) => show({ zone: event.target.value || null })}
+                  value={zone !== null ? `z${zone}` : site !== null ? `g${site}` : ""}
+                  onChange={({ target: { value } }) =>
+                    show(
+                      value.startsWith("z")
+                        ? { zone: value.slice(1) }
+                        : { site: value.slice(1) || null },
+                    )
+                  }
                 >
                   <option value="">alle</option>
-                  {zones.map(({ key, title }) => (
-                    <option key={key} value={key}>
-                      {title}
-                    </option>
-                  ))}
+                  {space.sites.map((entry) => {
+                    const own = zones.filter((one) => one.site === entry.key);
+                    return own.length === 0 ? null : entry.zones.length === 1 ? (
+                      <option key={entry.key} value={`g${entry.key}`}>
+                        {entry.name}
+                      </option>
+                    ) : (
+                      <optgroup key={entry.key} label={entry.name}>
+                        <option value={`g${entry.key}`}>{entry.name}, ganz</option>
+                        {own.map(({ key, short }) => (
+                          <option key={key} value={`z${key}`}>
+                            {short}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
                 </select>
               </label>
             )}
@@ -228,7 +277,7 @@ export default function NetStage({
           sceneRef={scene}
           make={(box) => new NetScene(box)}
           label="3D-Ansicht der Räume mit ihren Switches und Leitungen"
-          what="einen Raum, ein zweiter ein Gerät"
+          what="ein Gebäude, einen Abschnitt oder einen Raum, im Raum ein Gerät"
           full={full}
           onFull={() => setFull(!full)}
           onFailed={() => setFailed(true)}

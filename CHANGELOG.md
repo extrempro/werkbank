@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.422.0] – 2026-12-29
+
+### Geändert
+
+- **Topologie in 3D, Gebäude und Abschnitte:** Jedes Gebäude steht auf einer Grundplatte mit Namen, jeder Abschnitt ist ein eigener Block mit Lücke, Umriss und gedämpftem Ton, nach Namen sortiert (`topologySpace.ts`, `scene/NetScene.ts`). Klick auf Gebäude, Abschnitt oder Schild und die Auswahl „Ort“ (nach Gebäuden gegliedert) heben hervor; der Rest bleibt blass stehen.
+- **Topologie in 3D, Internet und VPN:** laufen am Boden um fremde Gebäude herum, alle Firewalls an einer gemeinsamen Linie „Internet“, VPN-Tunnel gestrichelt daneben, ebenso die Linie „HA“. Die Bögen durch die Luft entfallen.
+
 ## [0.421.0] – 2026-12-29
 
 ### Neu
