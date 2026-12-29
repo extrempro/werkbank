@@ -966,6 +966,11 @@ export const HELP = {
     text: "Die Nummer des Geräts aus der Inventur. Setzen, ändern und entfernen geht nur mit Rückfrage.",
     topic: ["it-bestand", "hardware"],
   },
+  "bestand.ausstattung": {
+    term: "Ausstattung",
+    text: "Die Vorlage sagt, welche Geräte an den Arbeitsplatz gehören. Gezählt werden Geräte am Arbeitsplatz und Geräte der Stellen, die hier sitzen, jedes nur einmal.",
+    topic: ["it-bestand", "arbeitsplaetze"],
+  },
   "bestand.geraet-stand": {
     term: "Stand",
     text: "„Frei“ heißt, du kannst das Gerät vergeben. Verliehene, reservierte und eingebaute Geräte sind es nicht, auch wenn sie niemandem zugeordnet sind.",

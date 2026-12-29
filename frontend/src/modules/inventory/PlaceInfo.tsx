@@ -371,7 +371,7 @@ export function LocationPanel({
               to={
                 data.via.kind === "stelle"
                   ? positionPath(data.via.id, "standort")
-                  : workplacePath(data.via.id, "standort")
+                  : workplacePath(data.via.id)
               }
             >
               {data.via.kind === "stelle" ? "Stelle" : "Arbeitsplatz"} {data.via.label}

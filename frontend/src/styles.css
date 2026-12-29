@@ -34396,6 +34396,67 @@ tr[data-klaeren] > :first-child {
   border-top: 1px solid var(--farbe-trenner);
 }
 
+.asset-row-name {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.asset-row-missing {
+  background: var(--farbe-warn-flaeche);
+}
+
+.asset-note {
+  margin: 0;
+  padding: var(--abstand-3) 18px;
+}
+
+.asset-group {
+  margin: 0;
+  padding: var(--abstand-4) 18px var(--abstand-1);
+  border-top: 1px solid var(--farbe-trenner);
+  font-size: 0.9375rem;
+}
+
+.asset-fact-note {
+  font-weight: 400;
+}
+
+.asset-kind-filter {
+  padding: var(--abstand-3) 18px 0;
+}
+
+/* Geräte eines Arbeitsplatzes oder einer Stelle als Symbole mit Anzahl (DeviceRows.tsx) */
+.kind-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-3);
+}
+
+.kind-list > span:not(.visually-hidden) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.kind-missing {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  font-size: 0.875rem;
+  color: var(--farbe-text-mittel);
+}
+
+.kind-missing-todo {
+  color: var(--farbe-warn-text);
+}
+
+.kind-missing .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
 .warranty-bar {
   display: grid;
   gap: var(--abstand-2);

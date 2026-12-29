@@ -16,7 +16,8 @@ import {
   type WorkplaceSummary,
 } from "./api";
 import { PositionDetailPage, PositionsPage } from "./PositionsPage";
-import { WorkplaceDetailPage, WorkplacesPage } from "./WorkplacesPage";
+import { WorkplaceDetailPage } from "./WorkplaceDetailPage";
+import { WorkplacesPage } from "./WorkplacesPage";
 
 vi.mock("../../router", () => ({
   navigate: vi.fn(),
@@ -126,6 +127,9 @@ const workplaceSummary: WorkplaceSummary = {
   kit: "Büro Standard",
   complete: false,
   missing: 1,
+  lacking: [{ label: "Monitor", count: 1 }],
+  todo: true,
+  kinds: [{ kind: "Notebook", count: 1 }],
 };
 
 const workplace: Workplace = {
@@ -141,9 +145,22 @@ const workplace: Workplace = {
     complete: false,
     missing: 1,
     rows: [
-      { label: "Rechner", need: 1, have: 1, kinds: ["Notebook"], devices: ["Notebook A"] },
-      { label: "Monitor", need: 2, have: 1, kinds: ["Monitor"], devices: ["Monitor 1"] },
+      {
+        label: "Rechner",
+        need: 1,
+        have: 1,
+        kinds: ["Notebook"],
+        devices: [device(1, "Notebook A", "Notebook")],
+      },
+      {
+        label: "Monitor",
+        need: 2,
+        have: 1,
+        kinds: ["Monitor"],
+        devices: [device(2, "Monitor 1", "Monitor")],
+      },
     ],
+    others: [device(3, "Telefon 1", "Telefon")],
   },
   events: [],
 };
@@ -156,7 +173,12 @@ describe("Stellen und Arbeitsplätze: Hilfsfunktionen", () => {
     expect(parsePositionPath("/bestand/stellen/4/uebersicht")).toBeNull();
     expect(parsePositionPath("/bestand/stellen/4/unbekannt")).toBeNull();
     expect(parsePositionPath("/bestand/stellen")).toBeNull();
-    expect(workplacePath(2, "ausstattung")).toBe("/bestand/arbeitsplaetze/2/ausstattung");
+    expect(workplacePath(2, "verlauf")).toBe("/bestand/arbeitsplaetze/2/verlauf");
+    // Frühere Reiter stehen im Überblick, alte Links gelten weiter
+    expect(parseWorkplacePath("/bestand/arbeitsplaetze/2/ausstattung")).toEqual({
+      id: 2,
+      tab: "uebersicht",
+    });
     expect(parseWorkplacePath("/bestand/arbeitsplaetze/2")).toEqual({ id: 2, tab: "uebersicht" });
   });
 
@@ -283,16 +305,6 @@ describe("Stellen: Seiten", () => {
   });
 });
 
-describe("Arbeitsplätze: Ausstattung", () => {
-  it("zeigt, was laut Vorlage fehlt", async () => {
-    stubFetch({ "GET /api/inventory/workplaces/2": workplace });
-    render(<WorkplaceDetailPage workplaceId={2} tab="ausstattung" roles={["Bestand.Reader"]} />);
-    expect(await screen.findByText("Es fehlt noch etwas: 1 fehlt.")).toBeTruthy();
-    expect(screen.getByText("1 von 2")).toBeTruthy();
-    expect(screen.getAllByText("1 von 1")).toHaveLength(1);
-  });
-});
-
 describe("Arbeitsplätze: Platz im Raum", () => {
   const location = {
     room_id: 9,
@@ -334,10 +346,8 @@ describe("Arbeitsplätze: Platz im Raum", () => {
       "GET /api/inventory/floors/4": floor,
       "PUT /api/inventory/workplaces/2/spot": placed,
     });
-    render(<WorkplaceDetailPage workplaceId={2} tab="standort" roles={["Bestand.Editor"]} />);
-    expect(
-      await screen.findByRole("link", { name: /Raum 0\.12 · Erdgeschoss · Bauteil A/ }),
-    ).toBeTruthy();
+    render(<WorkplaceDetailPage workplaceId={2} tab="uebersicht" roles={["Bestand.Editor"]} />);
+    expect(await screen.findByRole("link", { name: "0.12 · Haus Nord, EG" })).toBeTruthy();
     expect(await screen.findByText("Der Platz im Raum ist noch nicht gesetzt.")).toBeTruthy();
     expect(screen.queryByLabelText("Bezeichnung")).toBeNull();
     fireEvent.click(screen.getByText("Platz mit Zahlen eingeben"));
@@ -368,7 +378,12 @@ describe("Arbeitsplätze: anlegen", () => {
 
   it("verlangt einen Raum, zeigt den Grundriss und sucht Stellen", async () => {
     const calls = stubFetch({
-      "GET /api/inventory/workplaces": { items: [], total: 0 },
+      "GET /api/inventory/workplaces": {
+        items: [],
+        total: 0,
+        counts: {},
+        todo: { total: 0, groups: [] },
+      },
       "GET /api/inventory/assignees": { positions: [], workplaces: [] },
       "GET /api/inventory/locations": { cities: [] },
       "GET /api/inventory/master-data": {
@@ -430,7 +445,12 @@ describe("Arbeitsplätze: anlegen", () => {
 
   it("legt einen Pool-Arbeitsplatz mit Zweck und Abteilung an, ohne Stellen", async () => {
     const calls = stubFetch({
-      "GET /api/inventory/workplaces": { items: [], total: 0 },
+      "GET /api/inventory/workplaces": {
+        items: [],
+        total: 0,
+        counts: {},
+        todo: { total: 0, groups: [] },
+      },
       "GET /api/inventory/assignees": { positions: [], workplaces: [] },
       "GET /api/inventory/locations": { cities: [] },
       "GET /api/inventory/master-data": {

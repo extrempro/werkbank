@@ -38,6 +38,7 @@ from werkbank.modules.inventory.staff import (
     arranged_workplaces,
     filtered_positions,
     filtered_workplaces,
+    workplace_summaries,
 )
 
 router = APIRouter(prefix="/api/inventory")
@@ -74,6 +75,8 @@ class PositionsExportIn(ExportBase):
 
 class WorkplacesExportIn(ExportBase):
     filter: WorkplaceFilter = "alle"
+    # Fehlendes Teil aus „Zu klären“
+    reason: str = Field(default="", max_length=80)
 
 
 class CasesExportIn(ExportBase):
@@ -181,7 +184,9 @@ def export_positions(body: PositionsExportIn, user: Reader, db: DbDep) -> Respon
 def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Response:
     """Arbeitsplätze als Excel-Datei."""
     entries, _ = arranged_workplaces(
-        filtered_workplaces(db, body.filter, body.q), body.sort, body.group
+        filtered_workplaces(workplace_summaries(db), body.filter, body.q, body.reason),
+        body.sort,
+        body.group,
     )
     entries = _pick(entries, body.ids, lambda entry: entry.id)
     rows: list[list[Any]] = [
@@ -194,6 +199,8 @@ def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Resp
             "Standort",
             "Ort",
             "Stellen",
+            "Hier sitzt",
+            "Geräte",
             "Vorlage",
             "Ausstattung",
             "Angelegt",
@@ -206,7 +213,10 @@ def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Resp
         elif entry.complete:
             equipment = "vollständig"
         else:
-            equipment = f"{entry.missing} fehlen"
+            equipment = "fehlt: " + ", ".join(
+                part.label if part.count == 1 else f"{part.count} x {part.label}"
+                for part in entry.lacking
+            )
         rows.append(
             [
                 entry.number,
@@ -217,6 +227,11 @@ def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Resp
                 entry.site,
                 entry.place,
                 ", ".join(f"{brief.number} {brief.name}".strip() for brief in entry.positions),
+                ", ".join(brief.person_name for brief in entry.positions if brief.person_name),
+                ", ".join(
+                    part.kind if part.count == 1 else f"{part.count} x {part.kind}"
+                    for part in entry.kinds
+                ),
                 entry.kit,
                 equipment,
                 _local(entry.created_at),
