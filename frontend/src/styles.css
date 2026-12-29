@@ -31860,6 +31860,31 @@ tr[data-art="uebergeordnet"] > th {
   list-style: none;
 }
 
+.topo-links .topo-todo {
+  margin-top: var(--abstand-2);
+}
+
+.topo-offers {
+  display: grid;
+  gap: var(--abstand-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.topo-offers ul {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topo-offers :is(p, .actions) {
+  margin: 0;
+}
+
 .topo-facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

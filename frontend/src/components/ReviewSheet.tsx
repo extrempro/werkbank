@@ -13,13 +13,18 @@ import { ReadingModeButton } from "./ReadingMode";
    „Was du tun kannst“, „Bewusst so lassen“, Verlauf. Die Auswahl steht in der Adresse
    (`?auswahl=`), Zurück und Esc schließen. */
 
-/** Auswahl einer Arbeitsliste in der Adresse, mit Blättern und „weiter zum nächsten“. */
-export function useReviewSelection<T>(items: readonly T[], keyOf: (item: T) => string) {
-  const key = useSearchParam("auswahl");
+/** Auswahl einer Arbeitsliste in der Adresse, mit Blättern und „weiter zum nächsten“. `param`: wo
+    `?auswahl=` auf der Seite schon etwas anderes meint. */
+export function useReviewSelection<T>(
+  items: readonly T[],
+  keyOf: (item: T) => string,
+  param = "auswahl",
+) {
+  const key = useSearchParam(param);
   const index = items.findIndex((item) => keyOf(item) === key);
   const current = index >= 0 ? (items[index] ?? null) : null;
-  const open = (value: string) => replaceParams({ auswahl: value });
-  const close = () => replaceParams({ auswahl: "" });
+  const open = (value: string) => replaceParams({ [param]: value });
+  const close = () => replaceParams({ [param]: "" });
   const at = (position: number) => {
     const item = items[position];
     return item === undefined ? null : () => open(keyOf(item));

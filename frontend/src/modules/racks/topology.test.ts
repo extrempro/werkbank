@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { carries, directText, issueText, lostText, Net, upText, type Topology } from "./topology";
 import { drawingOf, gateWay, isRow, laneOf, neighborOf, shortName, wayOf } from "./topologyLayout";
-import { bigNet, link, NET, room, unit } from "./topologyFixture";
+import { issue, bigNet, link, NET, room, unit } from "./topologyFixture";
 
 const net = new Net(NET);
 const named = (name: string) => NET.units.find((entry) => entry.name === name)!;
@@ -67,7 +67,7 @@ describe("Netzplan: Texte", () => {
   });
 
   it("erklärt Abweichungen, ohne fremde Namen zu verraten", () => {
-    const base = { unit_id: 4, device_id: 4, port: "7" };
+    const base = issue({ unit_id: 4, device_id: 4, port: "7" });
     expect(issueText({ ...base, kind: "anders", entered: "sw-1", found: "sw-2" })).toBe(
       "Anschluss 7: Eingetragen ist sw-1, der Switch meldet dort sw-2.",
     );

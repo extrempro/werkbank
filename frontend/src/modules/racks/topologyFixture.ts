@@ -1,6 +1,6 @@
 /** Erfundene Netze für die Tests des Netzplans */
 import type { TechRoom } from "./api";
-import type { NetLink, NetUnit, Topology } from "./topology";
+import type { NetIssue, NetLink, NetUnit, Topology } from "./topology";
 
 export const room = (id: number, name: string, more: Partial<TechRoom> = {}): TechRoom => ({
   id,
@@ -31,6 +31,9 @@ export const unit = (id: number, name: string, more: Partial<NetUnit> = {}): Net
   devices: 0,
   end_devices: null,
   read_at: null,
+  x: 0,
+  y: 0,
+  can_move: true,
   ...more,
 });
 export const link = (
@@ -47,6 +50,22 @@ export const link = (
   status: "eingetragen",
   vlans: [],
   all_vlans: false,
+  ...more,
+});
+
+export const issue = (more: Partial<NetIssue> = {}): NetIssue => ({
+  key: "a".repeat(32),
+  kind: "anders",
+  unit_id: 5,
+  device_id: 5,
+  port: "49",
+  entered: "",
+  found: "",
+  found_id: null,
+  source: "zabbix",
+  read_at: null,
+  kept: null,
+  can_edit: true,
   ...more,
 });
 
@@ -70,15 +89,15 @@ export const NET: Topology = {
     link(6, 3, 5, { ends: ["2", "50"], vlans: [10], status: "gelesen" }),
     link(7, 5, 6, { ends: ["48", "49"], vlans: [20] }),
   ],
-  issues: [
-    { kind: "anders", unit_id: 5, device_id: 5, port: "49", entered: "core-1", found: "core-2" },
-  ],
+  issues: [issue({ entered: "core-1", found: "core-2", found_id: 3 })],
   vlans: [
     { number: 10, name: "Büro" },
     { number: 20, name: "Telefone" },
   ],
   has_readings: true,
   unplaced: 0,
+  without_cable: 0,
+  can_edit: true,
 };
 
 /** Beliebig großes Netz: das erste Gebäude mit Abschnitten, die übrigen ohne */

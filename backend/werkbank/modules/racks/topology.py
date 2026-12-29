@@ -3,9 +3,10 @@
 Verbindungen kommen aus zwei Quellen: aus eingetragenen Kabeln, durch Patchfelder und Strecken
 hindurch, und aus den Nachbarn, die ein Switch selbst meldet (neighbor_readings.py). Meldet er an
 einem Anschluss etwas anderes, als eingetragen ist, zeigt der Plan das Gelesene und nennt beides.
-Geändert wird hier nichts.
+Geändert wird hier nichts; entschieden wird in topology_decide.py.
 """
 
+import hashlib
 import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable
@@ -18,14 +19,16 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.models import InventoryFloor, InventoryHardware
 from werkbank.modules.monitoring.fortigate.models import FgDevice
 from werkbank.modules.monitoring.zabbix.inventory import norm_serial
+from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.racks import topology_graph as graphs
 from werkbank.modules.racks.access_point_list import uplinks
 from werkbank.modules.racks.cables import PATCH, PortRef, port_refs
-from werkbank.modules.racks.common import NETZ_ROLES, RoomRef, _name_order, room_refs
+from werkbank.modules.racks.common import NETZ_ROLES, RoomRef, _name_order, rack_access, room_refs
 from werkbank.modules.racks.models import (
     Rack,
     RackDevice,
@@ -33,7 +36,11 @@ from werkbank.modules.racks.models import (
     RackPortGroup,
     RackStack,
 )
-from werkbank.modules.racks.neighbor_models import RackNeighborReading
+from werkbank.modules.racks.neighbor_models import (
+    RackNeighborDecision,
+    RackNeighborReading,
+    RackPlanOffset,
+)
 from werkbank.modules.racks.neighbor_readings import CARRIES
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.port_vlans import WITH_VLANS, stored
@@ -87,10 +94,21 @@ class LinkOut(BaseModel):
     all_vlans: bool
 
 
+class KeptOut(BaseModel):
+    """Bewusst so gelassen"""
+
+    reason: str
+    by: str
+    by_oid: str | None
+    at: datetime
+
+
 class IssueOut(BaseModel):
     """Zu klären: gemeldet wird etwas anderes als eingetragen, ein unbekanntes Gerät oder eins, das
     selbst nichts davon weiß (einseitig)"""
 
+    # Aus dem, was die Person sieht; ändert es sich, ist es ein anderer Punkt
+    key: str
     kind: IssueKind
     unit_id: int
     device_id: int
@@ -99,6 +117,13 @@ class IssueOut(BaseModel):
     entered: str
     # Was der Switch dort meldet; der Name eines unbekannten Geräts nur mit Recht im Monitoring
     found: str
+    # Das gemeldete Gerät, wenn es im Plan steht
+    found_id: int | None
+    # Woraus gelesen und wann: zabbix oder fortigate
+    source: str
+    read_at: datetime | None
+    kept: KeptOut | None = None
+    can_edit: bool = False
 
 
 class UnitOut(BaseModel):
@@ -128,6 +153,10 @@ class UnitOut(BaseModel):
     # Telefone und PCs, die sich am Switch melden; None: nicht gelesen
     end_devices: int | None
     read_at: datetime | None
+    # Von Hand verschoben, gegenüber der automatischen Anordnung; gilt für alle
+    x: int
+    y: int
+    can_move: bool
 
 
 class VlanRef(BaseModel):
@@ -144,13 +173,17 @@ class TopologyOut(BaseModel):
     has_readings: bool
     # Gemeldete Nachbarn von Switches, die zu keinem Rack-Gerät gehören
     unplaced: int
+    # Gelesene Verbindungen, für die kein Kabel eingetragen ist
+    without_cable: int
+    # Pflegt die Person überhaupt etwas unter „Racks & Kabel“?
+    can_edit: bool
 
 
 # --- Geräte -----------------------------------------------------------------------------------
 
 
 @dataclass
-class _Unit:
+class Unit:
     id: int
     name: str
     kind: str
@@ -160,8 +193,13 @@ class _Unit:
     serials: set[str] = field(default_factory=set)
 
 
-def _units(db: Session) -> dict[int, _Unit]:
-    out: dict[int, _Unit] = {}
+def may_move(access: NetAccess, unit: Unit) -> bool:
+    """Beim Stack genügt ein Mitglied: Er ist im Plan ein Gerät"""
+    return any(access.may_edit(device.area_id) for device in unit.devices)
+
+
+def units_of(db: Session) -> dict[int, Unit]:
+    out: dict[int, Unit] = {}
     stacks = {row.id: row.name for row in db.scalars(select(RackStack))}
     rows = db.execute(
         select(RackDevice, Rack.room_id, InventoryHardware.serial)
@@ -177,7 +215,7 @@ def _units(db: Session) -> dict[int, _Unit]:
         unit = out.get(key)
         if unit is None:
             name = device.name if stack is None else stack
-            unit = out[key] = _Unit(key, name, device.kind, [], device, room_id)
+            unit = out[key] = Unit(key, name, device.kind, [], device, room_id)
         unit.devices.append(device)
         if own := norm_serial(serial if device.hardware_id is not None else device.serial):
             unit.serials.add(own)
@@ -188,7 +226,9 @@ def _units(db: Session) -> dict[int, _Unit]:
 
 
 @dataclass(frozen=True)
-class _End:
+class End:
+    """Ein Ende einer Verbindung"""
+
     unit: int
     # Kennung des Anschlusses in der Werkbank; None: nur aus der Quelle bekannt
     port_id: int | None
@@ -196,17 +236,19 @@ class _End:
 
 
 @dataclass
-class _Plug:
-    a: _End
-    b: _End
+class Plug:
+    a: End
+    b: End
     status: Status
+    # Das Gegenüber weiß nichts davon: erst zu klären
+    denied: bool = False
 
 
 @dataclass
 class _Cabled:
     """Was laut Kabeln wohin führt"""
 
-    plugs: list[_Plug] = field(default_factory=list)
+    plugs: list[Plug] = field(default_factory=list)
     # Anschluss → Bezeichnung des anderen Endes
     far: dict[int, str] = field(default_factory=dict)
     # Anschluss → Gerät im Plan am anderen Ende
@@ -247,12 +289,12 @@ def _cabled(db: Session, unit_of: dict[int, int]) -> _Cabled:
         out.far_unit[port_id] = other
         # Jede Verbindung kommt von beiden Enden, sie zählt einmal
         if other != unit and port_id < far.id:
-            out.plugs.append(_Plug(_end(unit, near), _end(other, far), "eingetragen"))
+            out.plugs.append(Plug(_end(unit, near), _end(other, far), "eingetragen"))
     return out
 
 
-def _end(unit: int, ref: PortRef) -> _End:
-    return _End(unit, ref.id, ref.name)
+def _end(unit: int, ref: PortRef) -> End:
+    return End(unit, ref.id, ref.name)
 
 
 # --- Gemeldete Nachbarn -----------------------------------------------------------------------
@@ -262,7 +304,7 @@ def _end(unit: int, ref: PortRef) -> _End:
 class _Reported:
     """Der gültige Stand eines Geräts, seine Anschlüsse schon zugeordnet"""
 
-    unit: _Unit
+    unit: Unit
     row: RackNeighborReading
     # Name des Anschlusses in der Quelle → Anschluss in der Werkbank
     ports: dict[str, OwnPort]
@@ -278,9 +320,9 @@ class _Reported:
         """Kennungen und Namen unterscheiden sich"""
         return any(port_id != name for port_id, name in self.port_ids.items())
 
-    def end(self, name: str) -> _End:
+    def end(self, name: str) -> End:
         port = self.ports.get(name)
-        return _End(self.unit.id, port.id if port else None, name)
+        return End(self.unit.id, port.id if port else None, name)
 
     def device(self, name: str) -> int:
         port = self.ports.get(name)
@@ -295,7 +337,7 @@ def _names(row: RackNeighborReading) -> list[str]:
 
 
 def _reported(
-    db: Session, units: dict[int, _Unit], unit_of: dict[int, int], now: datetime
+    db: Session, units: dict[int, Unit], unit_of: dict[int, int], now: datetime
 ) -> tuple[list[_Reported], int]:
     """Gültige Stände und wie viele davon zu keinem Rack-Gerät gehören"""
     rows = {
@@ -352,7 +394,7 @@ class _Lookup:
     """Findet zu einem gemeldeten Nachbarn das Gerät: über die Kennung, sonst über den Namen,
     beides nur, wenn es genau eins gibt."""
 
-    def __init__(self, db: Session, units: dict[int, _Unit], reported: list[_Reported]) -> None:
+    def __init__(self, db: Session, units: dict[int, Unit], reported: list[_Reported]) -> None:
         self.chassis: dict[str, set[int]] = defaultdict(set)
         self.names: dict[str, set[int]] = defaultdict(set)
         self.hosts: dict[str, set[int]] = defaultdict(set)
@@ -392,10 +434,24 @@ class _Lookup:
 
 
 @dataclass
+class Point:
+    """Ein Punkt zu klären, mit allem, was eine Entscheidung braucht"""
+
+    out: IssueOut
+    near: End
+    # None: unbekanntes Gerät
+    far: End | None
+    row: RackNeighborReading
+    # Fingerabdruck aus allem, auch was die Person nicht sieht
+    value: str
+
+
+@dataclass
 class _Read:
-    plugs: list[_Plug] = field(default_factory=list)
-    issues: list[IssueOut] = field(default_factory=list)
-    points: dict[int, int] = field(default_factory=lambda: defaultdict(int))
+    plugs: list[Plug] = field(default_factory=list)
+    points: list[Point] = field(default_factory=list)
+    # Access Points je Gerät
+    access_points: dict[int, int] = field(default_factory=lambda: defaultdict(int))
     # Anschlüsse, an denen etwas anderes gemeldet wird als eingetragen
     wrong: set[int] = field(default_factory=set)
     # Anschlüsse, deren Kabel ein Switch bestätigt
@@ -404,7 +460,7 @@ class _Read:
     unsure: set[int] = field(default_factory=set)
 
 
-def _far_end(neighbor: dict[str, Any], other: int, reads: list[_Reported], free: bool) -> _End:
+def _far_end(neighbor: dict[str, Any], other: int, reads: list[_Reported], free: bool) -> End:
     """Anschluss am anderen Ende. Das Gegenüber nennt ihn mit seiner Kennung; meldet es selbst
     auch, steht dort, wie der Anschluss heißt. `free`: Die Person darf auch Freitext sehen."""
     said = [neighbor["port_id"], neighbor["port_desc"]]
@@ -419,7 +475,7 @@ def _far_end(neighbor: dict[str, Any], other: int, reads: list[_Reported], free:
             if name in item.ports and not (item.numbered and name == neighbor["port_id"]):
                 return item.end(name)
     shown = (text for text in said if text and (free or _PORT_NAME.fullmatch(text)))
-    return _End(other, None, next(shown, ""))
+    return End(other, None, next(shown, ""))
 
 
 def _denied(item: _Reported, reads: list[_Reported], named: dict[int, set[int]]) -> bool:
@@ -436,7 +492,7 @@ def _denied(item: _Reported, reads: list[_Reported], named: dict[int, set[int]])
     )
 
 
-def _once(found: dict[int, list[_Plug]]) -> list[_Plug]:
+def _once(found: dict[int, list[Plug]]) -> list[Plug]:
     """Verbindungen zwischen zwei Geräten, je Gerät, das sie meldet. Nennen beide Enden dasselbe
     Kabel verschieden, stünde es doppelt da: Dann gilt, wer mehr gemeldet hat."""
     merged = list({id(plug): plug for plugs in found.values() for plug in plugs}.values())
@@ -448,7 +504,7 @@ def _read(
     reported: list[_Reported],
     lookup: _Lookup,
     cabled: _Cabled,
-    units: dict[int, _Unit],
+    units: dict[int, Unit],
     sees: Callable[[RackNeighborReading], bool],
 ) -> _Read:
     out = _Read()
@@ -460,14 +516,14 @@ def _read(
         for neighbor in (item.row.data or {}).get("neighbors") or []:
             if (known := lookup.find(neighbor)) is not None:
                 named[item.unit.id].add(known)
-    pairs: dict[frozenset[tuple[int, str]], _Plug] = {}
-    said: dict[frozenset[int], dict[int, list[_Plug]]] = defaultdict(lambda: defaultdict(list))
+    pairs: dict[frozenset[tuple[int, str]], Plug] = {}
+    said: dict[frozenset[int], dict[int, list[Plug]]] = defaultdict(lambda: defaultdict(list))
     for item in reported:
         for neighbor in (item.row.data or {}).get("neighbors") or []:
             near = item.end(neighbor["port"])
             caps = set(neighbor["caps"])
             if "wlan" in caps:
-                out.points[item.unit.id] += 1
+                out.access_points[item.unit.id] += 1
                 continue
             other = lookup.find(neighbor)
             entered = cabled.far.get(near.port_id or 0, "")
@@ -477,42 +533,80 @@ def _read(
                 if caps & CARRIES and not entered:
                     name = neighbor["name"] or neighbor["chassis"]
                     found = name if sees(item.row) else ""
-                    out.issues.append(_issue("unbekannt", item, near, "", found))
+                    out.points.append(_point("unbekannt", item, near, None, "", found, neighbor))
                 continue
             if other == item.unit.id:
                 continue
             far = _far_end(neighbor, other, by_unit[other], sees(item.row))
             status: Status = "gelesen"
+            denied = False
             if near.port_id is not None and entered:
                 fits = cabled.far_unit.get(near.port_id) == other
                 status = "beide" if fits else "anders"
                 (out.right if fits else out.wrong).add(near.port_id)
                 if not fits:
                     text = ", ".join(filter(None, (units[other].name, far.port)))
-                    out.issues.append(_issue("anders", item, near, entered, text))
+                    out.points.append(_point("anders", item, near, far, entered, text, neighbor))
             elif _denied(item, by_unit[other], named):
-                out.issues.append(_issue("einseitig", item, near, "", units[other].name))
+                denied, name = True, units[other].name
+                out.points.append(_point("einseitig", item, near, far, "", name, neighbor))
             key = frozenset({(near.unit, near.port), (far.unit, far.port)})
-            plug = pairs.setdefault(key, _Plug(near, far, status))
+            plug = pairs.setdefault(key, Plug(near, far, status))
             if plug.status == "gelesen":
                 plug.status = status
+            plug.denied |= denied
             said[frozenset({near.unit, other})][near.unit].append(plug)
     out.plugs = [plug for found in said.values() for plug in _once(found)]
     return out
 
 
-def _issue(kind: IssueKind, item: _Reported, near: _End, entered: str, found: str) -> IssueOut:
-    return IssueOut(
-        kind=kind,
-        unit_id=item.unit.id,
-        device_id=item.device(near.port),
-        port=near.port,
-        entered=entered,
-        found=found,
+def digest(*parts: object) -> str:
+    return hashlib.sha256("\n".join(str(part) for part in parts).encode()).hexdigest()
+
+
+def _point(
+    kind: IssueKind,
+    item: _Reported,
+    near: End,
+    far: End | None,
+    entered: str,
+    found: str,
+    neighbor: dict[str, Any],
+) -> Point:
+    device_id = item.device(near.port)
+    other = far.unit if far else neighbor["chassis"] or neighbor["name"]
+    return Point(
+        out=IssueOut(
+            key="",
+            kind=kind,
+            unit_id=item.unit.id,
+            device_id=device_id,
+            port=near.port,
+            entered=entered,
+            found=found,
+            found_id=far.unit if far else None,
+            source=item.row.kind,
+            read_at=item.row.read_at,
+        ),
+        near=near,
+        far=far,
+        row=item.row,
+        value=digest(kind, device_id, near.port, entered, other, neighbor["port_id"]),
     )
 
 
-def _plugs(cabled: _Cabled, read: _Read, reported: list[_Reported]) -> list[_Plug]:
+def _with_keys(points: list[Point]) -> list[Point]:
+    """Zwei unbekannte Geräte am selben Anschluss sehen ohne Namen gleich aus: Sie zählen durch"""
+    seen: dict[str, int] = defaultdict(int)
+    for point in points:
+        out = point.out
+        base = digest(out.kind, out.device_id, out.port, out.entered, out.found)
+        seen[base] += 1
+        out.key = digest(base, seen[base])[:32]
+    return points
+
+
+def _plugs(cabled: _Cabled, read: _Read, reported: list[_Reported]) -> list[Plug]:
     """Gemeldetes und Kabel zusammen. Ein bestätigtes Kabel steht einmal da, ein widerlegtes
     nur noch als Hinweis."""
     complete = {port.id for item in reported if item.row.complete for port in item.ports.values()}
@@ -520,10 +614,10 @@ def _plugs(cabled: _Cabled, read: _Read, reported: list[_Reported]) -> list[_Plu
     for plug in cabled.plugs:
         ports = {plug.a.port_id or 0, plug.b.port_id or 0}
         if ports & read.right:
-            out.append(_Plug(plug.a, plug.b, "beide"))
+            out.append(Plug(plug.a, plug.b, "beide"))
         elif not ports & read.wrong:
             silent = bool(ports & complete) and not ports & read.unsure
-            out.append(_Plug(plug.a, plug.b, "unbestaetigt" if silent else "eingetragen"))
+            out.append(Plug(plug.a, plug.b, "unbestaetigt" if silent else "eingetragen"))
     return out
 
 
@@ -533,12 +627,12 @@ def _plugs(cabled: _Cabled, read: _Read, reported: list[_Reported]) -> list[_Plu
 class _PortVlans:
     """Eingetragene VLANs an den Anschlüssen der Verbindungen"""
 
-    def __init__(self, db: Session, plugs: Iterable[_Plug], allowed: bool) -> None:
+    def __init__(self, db: Session, plugs: Iterable[Plug], allowed: bool) -> None:
         ids = {end.port_id for plug in plugs for end in (plug.a, plug.b) if end.port_id is not None}
         self.vlans = Vlans(db) if allowed else None
         self.ports = stored(db, ids) if allowed and ids else {}
 
-    def of(self, plugs: Iterable[_Plug]) -> tuple[list[int], bool]:
+    def of(self, plugs: Iterable[Plug]) -> tuple[list[int], bool]:
         numbers: set[int] = set()
         everything = False
         for plug in plugs:
@@ -574,13 +668,13 @@ class _PortVlans:
 # --- Zusammen ---------------------------------------------------------------------------------
 
 
-def _links(graph: graphs.Graph, plugs: list[_Plug], vlans: _PortVlans) -> list[LinkOut]:
+def _links(graph: graphs.Graph, plugs: list[Plug], vlans: _PortVlans) -> list[LinkOut]:
     """Alle Kabel zwischen denselben zwei Geräten sind eine Verbindung"""
-    groups: dict[tuple[int, int], list[_Plug]] = defaultdict(list)
+    groups: dict[tuple[int, int], list[Plug]] = defaultdict(list)
     for plug in plugs:
         pair = (plug.a.unit, plug.b.unit)
         low, high = sorted(pair, key=lambda unit: (graph.depth.get(unit, 0), -unit))
-        turned = plug if pair == (low, high) else _Plug(plug.b, plug.a, plug.status)
+        turned = plug if pair == (low, high) else Plug(plug.b, plug.a, plug.status)
         groups[low, high].append(turned)
     out = []
     for number, ((a, b), rows) in enumerate(sorted(groups.items()), start=1):
@@ -600,14 +694,73 @@ def _links(graph: graphs.Graph, plugs: list[_Plug], vlans: _PortVlans) -> list[L
     return out
 
 
-def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
-    units = _units(db)
+@dataclass
+class State:
+    """Alle Geräte, Verbindungen und Punkte zu klären, so wie die Person sie sieht"""
+
+    units: dict[int, Unit]
+    cabled: _Cabled
+    reported: list[_Reported]
+    unplaced: int
+    read: _Read
+    plugs: list[Plug]
+
+    @property
+    def points(self) -> list[Point]:
+        return self.read.points
+
+    @property
+    def without_cable(self) -> list[Plug]:
+        """Was selbst noch zu klären ist, steht nur dort"""
+        return [plug for plug in self.plugs if plug.status == "gelesen" and not plug.denied]
+
+
+def read_state(db: Session, user: CurrentUser, now: datetime) -> State:
+    units = units_of(db)
     unit_of = {device.id: unit.id for unit in units.values() for device in unit.devices}
     cabled = _cabled(db, unit_of)
     reported, unplaced = _reported(db, units, unit_of, now)
     visible = visible_for(db, user)
     read = _read(reported, _Lookup(db, units, reported), cabled, units, visible.sees)
-    plugs = _plugs(cabled, read, reported)
+    _with_keys(read.points)
+    _mark(db, read.points, units, rack_access(db, user))
+    return State(units, cabled, reported, unplaced, read, _plugs(cabled, read, reported))
+
+
+def _mark(db: Session, points: list[Point], units: dict[int, Unit], access: NetAccess) -> None:
+    """Was schon entschieden ist und was die Person entscheiden darf"""
+    if not points:
+        return
+    kept = {
+        (row.device_id, row.port, row.value): row
+        for row in db.scalars(
+            select(RackNeighborDecision).where(RackNeighborDecision.active.is_(True))
+        )
+    }
+    oids = user_oids(db, [row.by_id for row in kept.values()])
+    areas = {device.id: device.area_id for unit in units.values() for device in unit.devices}
+    for point in points:
+        out = point.out
+        out.can_edit = access.may_edit(areas[out.device_id])
+        row = kept.get((out.device_id, out.port, point.value))
+        if row is not None:
+            oid = oid_of(oids, row.by_id)
+            out.kept = KeptOut(reason=row.reason, by=row.by, by_oid=oid, at=row.at)
+
+
+def _offsets(db: Session) -> dict[int, tuple[int, int]]:
+    """Von Hand verschobene Geräte, ein Stack mit Minus"""
+    return {
+        row.device_id or -(row.stack_id or 0): (row.x, row.y)
+        for row in db.scalars(select(RackPlanOffset))
+    }
+
+
+def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
+    state = read_state(db, user, now)
+    units, cabled, read, plugs = state.units, state.cabled, state.read, state.plugs
+    reported = state.reported
+    access, offsets = rack_access(db, user), _offsets(db)
     graph = graphs.build(
         {unit.id: unit.kind for unit in units.values()},
         {(plug.a.unit, plug.b.unit) for plug in plugs},
@@ -641,10 +794,13 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
             up=[by_pair[frozenset({unit.id, other})] for other in graph.above(unit.id)],
             lost=sorted(graph.lost(unit.id)),
             # Gemeldet und verkabelt sind oft dieselben: Die größere Zahl zählt
-            access_points=max(cabled.points[unit.id], read.points[unit.id]),
+            access_points=max(cabled.points[unit.id], read.access_points[unit.id]),
             devices=len(cabled.devices[unit.id]),
             end_devices=ends.get(unit.id) if unit.id in read_at else None,
             read_at=read_at.get(unit.id),
+            x=offsets.get(unit.id, (0, 0))[0],
+            y=offsets.get(unit.id, (0, 0))[1],
+            can_move=may_move(access, unit),
         )
         for unit in units.values()
     ]
@@ -658,8 +814,10 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
     return TopologyOut(
         units=rows,
         links=links,
-        issues=read.issues,
+        issues=[point.out for point in state.points],
         vlans=vlans.refs(links),
         has_readings=bool(reported),
-        unplaced=unplaced,
+        unplaced=state.unplaced,
+        without_cable=len(state.without_cable),
+        can_edit=access.any,
     )
