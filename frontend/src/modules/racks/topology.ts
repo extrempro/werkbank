@@ -147,8 +147,16 @@ export const exportTopology = (ids: number[] | null) =>
 export const fetchPoint = (key: string) => getJson<PointDetail>(`${BASE}/klaeren/${key}`);
 export const decidePoint = (
   key: string,
-  body: { action: PointAction; reason: string; removes: string[] },
+  body: {
+    action: PointAction;
+    reason: string;
+    read_at: string | null;
+    cable: string;
+    removes: string[];
+  },
 ) => postJson(`${BASE}/klaeren/${key}`, body);
+/** So viele Kabel, die gehen, nennt der Server auf einmal */
+export const OFFERS_MAX = 500;
 export const fetchOffers = () => getJson<CableOffer[]>(`${BASE}/kabel`);
 export const takeOffers = (offers: readonly CableOffer[]) =>
   postJson<{ affected: number; skipped: number }>(`${BASE}/kabel`, {

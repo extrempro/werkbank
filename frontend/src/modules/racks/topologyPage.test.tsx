@@ -324,7 +324,16 @@ describe("Zu klären entscheiden", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Kabel ändern" }));
     expect(await screen.findByText(/Das Kabel ist eingetragen/)).toBeVisible();
     expect(sent).toEqual([
-      { url: URL, body: { action: "uebernehmen", reason: "", removes: detail.removes } },
+      {
+        url: URL,
+        body: {
+          action: "uebernehmen",
+          reason: "",
+          read_at: null,
+          cable: detail.cable,
+          removes: detail.removes,
+        },
+      },
     ]);
     expect(screen.queryByRole("dialog")).toBeNull();
   });

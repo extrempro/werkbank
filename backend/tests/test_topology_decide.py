@@ -24,6 +24,11 @@ def issue(world: World) -> dict[str, Any]:
 
 
 def decide(world: World, key: str, action: str, code: int = 200, **more: Any) -> Any:
+    """Wie die Oberfläche: mit dem, was gerade zu sehen ist"""
+    shown = next((row for row in plan(world)["issues"] if row["key"] == key), None)
+    if shown and action == "uebernehmen":
+        more = {"cable": world.send("get", f"{POINT}/{key}")["cable"], **more}
+    more = {"read_at": shown and shown["read_at"], **more}
     return world.send("post", f"{POINT}/{key}", {"action": action, **more}, code)
 
 
@@ -201,3 +206,30 @@ def test_one_order_for_everyone(net: World) -> None:
     net.login(ALL)
     assert net.send("post", f"{PLACE}/automatisch", {})["count"] == 1
     assert unit(plan(net), "SW-1")["x"] == 0
+
+
+@pytest.mark.db
+def test_only_what_was_shown_counts(net: World) -> None:
+    three(net)
+    silent: tuple[str, str, list[Any]] = ("9902", mac(2), [])
+    tells(net, ("9901", mac(1), [seen("1/1/2", "sw-2", "", "1/1/1")]), silent)
+    found = issue(net)
+    shown = net.send("get", f"{POINT}/{found['key']}")["cable"]
+    assert shown.endswith("SW-2, Anschluss 1")
+    # Neue Meldung, derselbe Punkt, anderer Anschluss gegenüber
+    tells(net, ("9901", mac(1), [seen("1/1/2", "sw-2", "", "1/1/4")]), silent)
+    assert issue(net)["key"] == found["key"]
+    decide(net, found["key"], "uebernehmen", 409, cable=shown)
+    decide(net, found["key"], "uebernehmen")
+
+
+@pytest.mark.db
+def test_nameless_points_need_the_same_reading(net: World) -> None:
+    three(net)
+    tells(net, ("9901", mac(1), [seen("1/1/1", "fremd-1", mac(98))]))
+    net.login([role for role in ALL if "Monitoring" not in role and "Zabbix" not in role], "r")
+    found = issue(net)
+    assert found["found"] == "" and found["can_edit"]
+    old = "2026-01-01T00:00:00Z"
+    decide(net, found["key"], "lassen", 409, reason="ohne Namen", read_at=old)
+    decide(net, found["key"], "lassen", reason="ohne Namen")

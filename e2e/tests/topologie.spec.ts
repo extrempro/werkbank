@@ -340,7 +340,7 @@ test("Topologie: Punkt klären und Verbindungen als Kabel übernehmen", async ({
   await point.getByRole("button", { name: "So lassen" }).click();
   await expect(page.getByText(/ist bewusst so gelassen\.$/)).toBeVisible();
   await expect(point).toHaveCount(0);
-  expect(sent[0]).toEqual({
+  expect(sent[0]).toMatchObject({
     action: "lassen",
     reason: "Gerät des Anbieters",
     removes: [],

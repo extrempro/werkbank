@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { FormDialog } from "../../components/FormDialog";
 import { setLeaveGuard } from "../../router";
-import { fetchOffers, offerKey, takeOffers, type CableOffer } from "./topology";
+import { fetchOffers, OFFERS_MAX, offerKey, takeOffers, type CableOffer } from "./topology";
 import { PortLinks } from "./TopologyPoint";
 
 /** So viele Zeilen je Abschnitt auf einmal */
@@ -179,6 +179,11 @@ export function CablesDialog({
           setPicked(next);
         }}
       />
+      {rows("geht").length >= OFFERS_MAX && (
+        <p className="small">
+          Es gibt noch mehr. Der Rest steht hier, sobald diese eingetragen sind.
+        </p>
+      )}
       <Rows
         title="Zwischen zwei Räumen"
         text="Dazwischen liegen Patchfelder, die kein Switch sieht. Öffne einen Anschluss und trag den Weg dort ein."

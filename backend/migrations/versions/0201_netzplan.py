@@ -4,6 +4,8 @@ Revision ID: 0201
 Revises: 0200
 """
 
+from typing import Any
+
 import sqlalchemy as sa
 from alembic import op
 
@@ -13,7 +15,7 @@ branch_labels = None
 depends_on = None
 
 
-def _who() -> list[sa.Column]:
+def _who() -> list[sa.Column[Any]]:
     return [
         sa.Column("at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("by", sa.String(200), server_default="", nullable=False),

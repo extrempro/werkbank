@@ -102,7 +102,13 @@ export function PointDialog({
   const name = `${unit?.name ?? ""}, ${portTitle("", issue.port)}`;
   const decide = (action: PointAction, reason: string, done: string) => {
     setBusy(true);
-    decidePoint(issue.key, { action, reason, removes: detail?.removes ?? [] }).then(
+    decidePoint(issue.key, {
+      action,
+      reason,
+      read_at: issue.read_at,
+      cable: detail?.cable ?? "",
+      removes: detail?.removes ?? [],
+    }).then(
       () => onDone(done),
       (problem: unknown) => {
         setBusy(false);
@@ -245,7 +251,7 @@ export function PointDialog({
         at: issue.kept ? formatDateTime(issue.kept.at) : "",
         canEdit: issue.can_edit && detail !== null,
         busy,
-        hint: "Zum Beispiel: Gerät des Anbieters, gehört nicht zu uns.",
+        hint: "Zum Beispiel: Gerät des Anbieters, gehört nicht zu uns. Den Grund sehen alle mit dem Recht „Racks & Kabel“.",
         effect:
           "Der Punkt ist nicht mehr offen, bis dort etwas anderes eingetragen oder gemeldet wird.",
         onAccept: (reason) => decide("lassen", reason, `${name} ist bewusst so gelassen.`),

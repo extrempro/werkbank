@@ -7,6 +7,7 @@ verlässt nie den Raum (cables.py); zwischen Räumen bleibt der Weg über Patchf
 """
 
 from collections.abc import Collection, Iterable
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated, Literal, Self
@@ -141,7 +142,7 @@ def _join(
             out.problem = f"An welchem Anschluss von „{ports.title(end)}“ es steckt, ist offen."
         return out
     if not any_own(access, [a, b]):
-        out.problem = f"Keins der beiden Geräte {FOREIGN}."
+        out.problem = "Beide Geräte gehören zu Bereichen, die du nicht pflegst."
         return out
     if replace:
         out.removes = cable_ends(db, {ref.cable_id for ref in (a, b) if ref.cable_id is not None})
@@ -272,6 +273,9 @@ def read_point(key: Key, user: Reader, db: DbDep) -> PointOut:
 class DecideIn(BaseModel):
     action: Literal["uebernehmen", "lassen", "oeffnen"]
     reason: str = Field(default="", max_length=REASON_MAX)
+    # Stand der Meldung und Kabel danach, wie die Person sie gesehen hat
+    read_at: datetime | None = None
+    cable: str = Field(default="", max_length=400)
     # Kabel, von denen die Person gesehen hat, dass sie getrennt werden
     removes: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=2)
 
@@ -299,6 +303,9 @@ def decide(request: Request, key: Key, body: DecideIn, user: Reader, db: DbDep) 
         raise HTTPException(status_code=403, detail=f"Der Switch {FOREIGN}.")
     if (out.kept is not None) != (body.action == "oeffnen"):
         raise conflict("Das hat inzwischen schon jemand entschieden. Bitte neu laden.")
+    # Wer den Namen nicht sieht, erkennt nicht, ob sich dort inzwischen ein anderes Gerät meldet
+    if body.read_at != out.read_at and not visible_for(db, user).sees(point.row):
+        raise conflict("Der Switch hat inzwischen neu gemeldet. Bitte neu laden.")
     ip = request_ip(request)
     if body.action == "uebernehmen":
         join = _take(db, access, state, point)
@@ -306,7 +313,8 @@ def decide(request: Request, key: Key, body: DecideIn, user: Reader, db: DbDep) 
             raise conflict("Leg das Gerät zuerst an, dann lässt sich ein Kabel eintragen.")
         if join.problem or join.a is None or join.b is None:
             raise conflict(join.problem)
-        if sorted(_pair(refs) for refs in join.removes.values()) != sorted(body.removes):
+        removes = sorted(_pair(refs) for refs in join.removes.values())
+        if removes != sorted(body.removes) or _pair([join.a, join.b]) != body.cable:
             raise conflict("Die Kabel haben sich inzwischen geändert. Bitte neu laden.")
         _plug_in(db, user, ip, [(join.a, join.b)], join.removes)
     _note(db, user, point, body)
@@ -394,16 +402,33 @@ class OfferOut(BaseModel):
     rooms: list[str]
 
 
-def _offers(db: Session, access: NetAccess, state: State) -> list[tuple[OfferOut, _Join]]:
+def _offers(
+    db: Session,
+    access: NetAccess,
+    state: State,
+    wanted: AbstractSet[frozenset[int]] | None = None,
+) -> list[tuple[OfferOut, _Join]]:
+    """`wanted`: nur diese Paare von Anschlüssen. Höchstens `CABLES_MAX`, die gehen; der Rest
+    kommt, sobald sie eingetragen sind."""
     plugs = state.without_cable
     ports = _Ports(db, state, [end for plug in plugs for end in (plug.a, plug.b)])
+    if wanted is not None:
+        plugs = [p for p in plugs if {ports.ids.get(p.a, 0), ports.ids.get(p.b, 0)} in wanted]
     rooms = room_refs(db)
     out = []
+    good = 0
     for plug in plugs:
+        if good == CABLES_MAX:
+            break
         join = _join(db, access, ports, plug.a, plug.b, replace=False)
+        good += not join.problem
+        # Beim Stack zählt das Mitglied mit dem Anschluss
         places = [
             rooms[room_id].name if room_id in rooms else "ohne Raum"
-            for room_id in dict.fromkeys(state.units[end.unit].room_id for end in (plug.a, plug.b))
+            for room_id in dict.fromkeys(
+                ref.room_id if ref else state.units[end.unit].room_id
+                for end, ref in ((plug.a, join.a), (plug.b, join.b))
+            )
         ]
         offer = OfferOut(
             a=ports.title(plug.a),
@@ -442,17 +467,17 @@ def take_offers(request: Request, body: TakeIn, user: Reader, db: DbDep) -> Bulk
     lock_racks(db)
     access = rack_access(db, user)
     state = read_state(db, user, now_utc())
+    wanted = {frozenset(pair) for pair in body.pairs}
     found = {
         frozenset({join.a.id, join.b.id}): (join.a, join.b)
-        for offer, join in _offers(db, access, state)
+        for offer, join in _offers(db, access, state, wanted)
         if offer.state == "geht" and join.a is not None and join.b is not None
     }
-    wanted = {frozenset(pair) for pair in body.pairs}
     used: set[int] = set()
     chosen = []
     # Zwei Verbindungen am selben Anschluss: Nur eine kann ein Kabel sein
     for ids, pair in found.items():
-        if ids in wanted and not ids & used:
+        if not ids & used:
             used |= ids
             chosen.append(pair)
     if not chosen:
