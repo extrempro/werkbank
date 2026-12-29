@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from werkbank.modules.exchange.netbox import Row, _port_kind
+from werkbank.modules.exchange.netbox import Row, _number, _port_kind, no_unit_note
 from werkbank.modules.exchange.netbox_client import (
     ALL_LISTS,
     EVERYONE,
@@ -286,8 +286,18 @@ class Selection:
 
     def _drop_known(self) -> None:
         """Lässt weg, was seine Nummer schon hat. Was die Werkbank nur am Namen erkennt, bleibt
-        dabei: Beim Übernehmen merkt sie sich dann die Nummer."""
-        kept = [row for row in self.devices if row["id"] not in self.known.devices]
+        dabei: Beim Übernehmen merkt sie sich dann die Nummer. Dabei bleibt auch, was hier noch in
+        keinem Rack steht, in NetBox aber schon."""
+        unplaced = {
+            row["id"]
+            for row in self.devices
+            if id_of(row.get("rack")) is not None and self.known.is_unplaced(row["id"])
+        }
+        no_unit = {row["id"] for row in self.devices if not _number(text_of(row.get("position")))}
+        stays = unplaced - no_unit
+        kept = [
+            row for row in self.devices if row["id"] not in self.known.devices or row["id"] in stays
+        ]
         used = set(ids_of(kept, "rack"))
         # Ein übernommenes Rack bleibt, wenn ein neues Gerät darin steckt
         racks = [
@@ -298,7 +308,10 @@ class Selection:
                 f"{left} {'Gerät ist' if left == 1 else 'Geräte sind'} schon übernommen und "
                 f"{'bleibt' if left == 1 else 'bleiben'} weg."
             )
-        self.dropped = {row["id"]: row for row in self.devices if row["id"] in self.known.devices}
+        if missing := unplaced & no_unit:
+            self.notes.append(no_unit_note(self.known.devices[number] for number in missing))
+        own = {row["id"] for row in kept}
+        self.dropped = {row["id"]: row for row in self.devices if row["id"] not in own}
         self.devices, self.racks = kept, racks
 
     def _twice(self, names: dict[int, str]) -> set[str]:
