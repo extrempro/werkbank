@@ -1912,8 +1912,8 @@ def test_tenant_of_devices_and_racks() -> None:
     assert found.counts == {"Racks": 1}
     # Einzeln gewählte Geräte sind ausdrücklich gewählt
     assert fetch(netbox, CONFIG, "geraete", [2], nobody, tenants=chosen).counts["Geräte"] == 1
-    found = search(netbox, CONFIG, "geraete", "", chosen)
-    assert found.total == 1 and found.hits[0].label == "sw-1"
+    hits = search(netbox, CONFIG, "geraete", "", chosen)
+    assert hits.total == 1 and hits.hits[0].label == "sw-1"
     assert search_missing(netbox, CONFIG, "", chosen, nobody).total == 1
     assert search(netbox, CONFIG, "racks", "", chosen).total == 2
 
