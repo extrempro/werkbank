@@ -51,7 +51,7 @@ function After({ row, line }: { row: DnsRow; line: Line }) {
     return <b className="dns-gone">nicht aktiv</b>;
   }
   if (line.side === "zone") {
-    return <b className="dns-gone">fällt weg</b>;
+    return isIdle(row) ? <>bleibt nicht aktiv</> : <b className="dns-gone">fällt weg</b>;
   }
   if (line.side === "dns") {
     return <b className="dns-added">kommt dazu</b>;

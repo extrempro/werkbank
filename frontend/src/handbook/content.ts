@@ -4495,7 +4495,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne die Etage und tippe auf „Access Points einzeichnen“. Aus der Liste „Access Points“ führt „Platz wählen“ dorthin.",
                   "Pflegst du mehrere Bereiche, wähl einmal, zu welchem sie gehören.",
-                  "Wähl den Access Point. Oben stehen die von Firewalls, die an diesem Standort schon im Einsatz sind.",
+                  "Wähl den Access Point. Du siehst zuerst nur die, deren Firewall zu diesem Standort gehört. „Alle anzeigen“ holt die übrigen dazu.",
                   "Tippe auf die Stelle im Grundriss. Damit ist er gespeichert, und sein Ort ist diese Etage. Mit „+“, zwei Fingern oder Strg und Mausrad vergrößerst du den Grundriss vorher.",
                   "Mach mit dem nächsten weiter oder tippe auf „Fertig“. „Rückgängig“ in der Meldung nimmt den letzten zurück.",
                 ],
@@ -4506,6 +4506,20 @@ export const AREAS: readonly Area[] = [
                   "Der Name kommt aus der FortiGate. Name, Bereich und Anschluss änderst du danach am Access Point.",
                   "„Vermutlich Ersatz“: Ein neues Gerät heißt wie ein Platz, dessen Gerät weg oder offline ist. „Bei … tauschen“ setzt es dort ein.",
                   "„Ohne FortiGate eintragen“ legt ein anderes Modell oder einen leeren Platz an. Gibt es kein neues Gerät, heißt der Knopf „Access Point setzen“.",
+                ],
+              },
+              { kind: "heading", text: "Standorte der Firewalls" },
+              {
+                kind: "text",
+                text: "Eine FortiGate meldet nicht, wo ihre Access Points hängen. Die Werkbank schließt es aus dem Standort der Firewall.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Von selbst erkannt: Die Firewall steht als Rack-Gerät in einem Rack an diesem Standort, oder dort ist schon ein Access Point von ihr eingezeichnet.",
+                  "Sonst öffnest du unter „Access Points“ den Knopf „Standorte der Firewalls“ und kreuzt die Standorte an. Dafür brauchst du auch das Recht „FortiGate“ und einen eigenen Bereich.",
+                  "Was du ankreuzt, gilt statt des Erkannten. Nimmst du alle Kreuze weg, gilt wieder, was die Werkbank erkennt.",
+                  "Versorgt eine Firewall mehrere Standorte, stehen ihre Access Points an jedem davon zur Wahl, bis sie eingezeichnet sind.",
                 ],
               },
               { kind: "heading", text: "Ändern und löschen" },
@@ -4532,6 +4546,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Sie ist nach Firewall gruppiert, ohne das Recht „FortiGate“ nach Standort; dann fehlt auch die Firewall.",
                   "Mit „Offline oder fehlt“, „Ohne Anschluss“, „Nicht eingezeichnet“ und „Platz ohne Gerät“ findest du, was noch zu tun ist.",
+                  "Über der Liste steht je Standort, wie viele noch einzuzeichnen sind. Der Filter „Standort“ zeigt nur diese und die schon eingezeichneten dort.",
                   "Ein Klick auf eine Zeile öffnet rechts ein Blatt mit Ort, Gerät, Weg zum Switch und Verlauf, mit dem Recht „FortiGate“ auch mit den SSIDs. „Vorige“ und „Nächste“ blättern durch die Liste, auch die Pfeiltasten.",
                   "Im Blatt kannst du bearbeiten und das Gerät tauschen, wenn du den Bereich pflegst. Verschieben und löschen geht am Grundriss.",
                   "Zum Grundriss kommst du über das Symbol beim Ort oder „Im Grundriss zeigen“. „Access Points“ oben führt von dort zurück ins Blatt.",

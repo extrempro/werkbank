@@ -11,7 +11,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from werkbank.core.admin_settings import client_ip
@@ -617,6 +617,21 @@ def _adopt_blocked(row: MonDnsRow) -> str | None:
     )
 
 
+def _as_in_dns(row: MonDnsRow, zone: NetZone, active: list[NetRecord]) -> bool:
+    """Steht in der Zone schon genau, was übernommen werden soll (z. B. weil der CNAME gerade mit
+    dem A-Eintrag kam)? Dann ändert das Übernehmen nichts und ist einfach erledigt."""
+    public = _strings(row.data.get("public"))
+    matches = value_matcher(row.type, zone.name, public)
+    found = [set(matches(record.value)) for record in active]
+    difference = _ttl_difference(row)
+    ttls = {zone.default_ttl if record.ttl is None else record.ttl for record in active}
+    return (
+        all(found)
+        and set().union(*found) == set(public)
+        and (difference is None or ttls <= {difference.suggested})
+    )
+
+
 def _check_zone(row: MonDnsRow, zone: NetZone, checked: list[NetRecord]) -> None:
     """Steht in der Zone noch, was der letzte Lauf verglichen hat? Sonst ersetzte das Übernehmen
     Werte, die niemand im Vergleich gesehen hat."""
@@ -631,7 +646,7 @@ def _check_zone(row: MonDnsRow, zone: NetZone, checked: list[NetRecord]) -> None
         first = min(active or idle, key=lambda record: record.id, default=None)
         own = first.ttl if first is not None and first.ttl is not None else zone.default_ttl
         same = own == difference.own
-    if not same:
+    if not same and not _as_in_dns(row, zone, active):
         raise HTTPException(
             status_code=409,
             detail="Der Eintrag wurde seit dem letzten Abgleich in der Zone geändert. Wähl „Jetzt "
@@ -642,7 +657,8 @@ def _check_zone(row: MonDnsRow, zone: NetZone, checked: list[NetRecord]) -> None
 def _adopt(db: Session, user: CurrentUser, body: AdoptIn) -> tuple[AdoptOut, dict[str, Any]]:
     """Übernimmt eine Zeile; liefert das Ergebnis und die Angaben für das Audit-Log."""
     row = _current_row(db, body.key)
-    zone = db.scalars(select(NetZone).where(NetZone.name == row.zone).with_for_update()).first()
+    _lock_zones(db, [body.key])
+    zone = db.scalars(select(NetZone).where(NetZone.name == row.zone)).first()
     # Erst nach der Sperre prüfen: Jemand könnte denselben Eintrag gerade übernommen haben
     _lock_row(db, row)
     if row.status not in (DIFF, MISSING):
@@ -750,14 +766,33 @@ def _each[T: SeenIn](
 
 
 def _lock_zones(db: Session, keys: list[str]) -> None:
-    """Alle betroffenen Zonen vorab in fester Reihenfolge sperren, damit sich zwei Personen mit
-    Mehrfachaktionen nicht gegenseitig aufhalten."""
+    """Betroffene Zonen und ihre Einträge zu diesen Namen vorab sperren, damit niemand sie
+    währenddessen ändert. Immer nach ID, wie die Mehrfachbearbeitung der Zone: So halten sich zwei
+    Personen nicht gegenseitig auf."""
     runs = latest_ok_runs(db, 1)
     if not runs:
         return
-    names = select(MonDnsRow.zone).where(MonDnsRow.run_id == runs[0].id, MonDnsRow.key.in_(keys))
-    zones = select(NetZone.id).where(NetZone.name.in_(names)).order_by(NetZone.id)
-    db.execute(zones.with_for_update())
+    places = db.execute(
+        select(MonDnsRow.zone, MonDnsRow.fqdn).where(
+            MonDnsRow.run_id == runs[0].id, MonDnsRow.key.in_(keys)
+        )
+    ).all()
+    query = select(NetZone).where(NetZone.name.in_({zone for zone, _ in places}))
+    zones = db.scalars(
+        query.order_by(NetZone.id).with_for_update().execution_options(populate_existing=True)
+    ).all()
+    wanted = [
+        (zone.id, relative_record_name(fqdn, name))
+        for zone in zones
+        for name, fqdn in places
+        if name == zone.name
+    ]
+    db.execute(
+        select(NetRecord.id)
+        .where(tuple_(NetRecord.zone_id, func.lower(NetRecord.name)).in_(wanted))
+        .order_by(NetRecord.id)
+        .with_for_update()
+    )
 
 
 def _shortened(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -902,7 +937,9 @@ def _records_named(db: Session, zone: NetZone, name: str, type_name: str) -> lis
         func.lower(NetRecord.name) == name,
     )
     # Aktive zuerst: Steht ein Wert doppelt da, bleibt der aktive Eintrag
-    return list(db.scalars(query.order_by(NetRecord.active.desc(), NetRecord.id)))
+    query = query.order_by(NetRecord.active.desc(), NetRecord.id)
+    # Neu lesen: Vor der Sperre könnte jemand die Einträge geändert haben
+    return list(db.scalars(query.execution_options(populate_existing=True)))
 
 
 def _touch(record: NetRecord, user: CurrentUser) -> None:

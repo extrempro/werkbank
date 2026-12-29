@@ -285,7 +285,7 @@ def test_decisions_at_the_same_time(db: Session, tmp_path: Path) -> None:
 
 def test_bulk_stays_quick_and_the_audit_log_small(db: Session, tmp_path: Path) -> None:
     text = "x" * 180
-    records = [
+    records: list[dict[str, Any]] = [
         {"name": f"n{number}", "type": "TXT", "value": f'"{text}{index}"'}
         for number in range(150)
         for index in range(10)
@@ -312,3 +312,38 @@ def test_export_fits_into_excel_cells() -> None:
     assert _cell(["a", "b"]) == "a\nb"
     long = _cell(["x" * 40_000])
     assert len(long) == 32_767 and long.endswith("(gekürzt)")
+
+
+def test_cname_and_its_address_records_together(db: Session, tmp_path: Path) -> None:
+    """Der A-Eintrag bringt den CNAME schon mit; dessen eigene Zeile ist dann einfach erledigt."""
+    records: list[dict[str, Any]] = [
+        {"name": "a", "type": "A", "value": "192.0.2.1"},
+        {"name": "a", "type": "CNAME", "value": "web.example.net.", "active": False},
+    ]
+    client, _, settings = adopt_setup(db, tmp_path, records)
+    cname = "a.example.com|CNAME"
+    answers = {
+        A: PublicAnswer(cname="web.example.net"),
+        cname: PublicAnswer(values=["web.example.net."], ttl=300),
+    }
+    check_with(db, settings, answers)
+    out = post(client, "adopt/bulk", {"items": [seen(client, A), seen(client, cname)]}).json()
+    assert out["done"] == [A, cname] and out["skipped"] == []
+    check_with(db, settings, answers)
+    assert status_of(client, cname)["status"] == "ok"
+
+
+def test_change_in_progress_is_not_overwritten(db: Session, tmp_path: Path) -> None:
+    client, _, settings = adopt_setup(db, tmp_path, RECORDS)
+    check_with(db, settings, ANSWERS)
+    item = seen(client, A)
+    record = db.scalars(select(NetRecord).where(NetRecord.name == "a").with_for_update()).one()
+    record.value = "203.0.113.5"
+    db.flush()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        waiting = pool.submit(post, client, "adopt/bulk", {"items": [item]})
+        time.sleep(0.5)
+        assert not waiting.done()
+        db.commit()
+        assert waiting.result(timeout=10).json()["done"] == []
+    assert values_of(db, "a") == {"203.0.113.5"}

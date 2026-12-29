@@ -628,6 +628,11 @@ export const HELP = {
     text: "Access Points, die eine FortiGate meldet und die noch auf keinem Grundriss stehen. Der Ort ist die Etage, auf der du sie einzeichnest.",
     topic: ["it-bestand", "access-points"],
   },
+  "racks.ap-standort": {
+    term: "Standort einer Firewall",
+    text: "Sagt, an welchen Standorten die Access Points einer Firewall hängen: nach ihrem Rack, nach schon eingezeichneten Access Points oder von dir gewählt. Einzeichnen kannst du trotzdem überall.",
+    topic: ["it-bestand", "access-points"],
+  },
   "racks.ap-switch": {
     term: "Switch-Anschluss",
     text: "Kommt aus den eingetragenen Kabeln und festen Leitungen, nicht aus der FortiGate. „kein Switch“ heißt: Ab dem Patchfeld fehlt noch ein Kabel.",

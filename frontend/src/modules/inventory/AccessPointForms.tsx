@@ -544,10 +544,10 @@ export function SwapForm({
   const [busy, setBusy] = useState(false);
   const dirty = useDirty([source, device, other, model, serial]);
   const partner = others.find((entry) => String(entry.id) === other) ?? null;
-  // Das neue Gerät mit gleichem Namen steht oben
-  const fresh = [...data.new_devices].sort(
-    (a, b) => Number(b.id === heir?.id) - Number(a.id === heir?.id),
-  );
+  // Das neue Gerät mit gleichem Namen steht oben, danach die von Firewalls dieses Standorts
+  const rank = (entry: NewDevice) =>
+    entry.id === heir?.id ? 2 : Number(entry.site_ids.includes(place.site_id));
+  const fresh = [...data.new_devices].sort((a, b) => rank(b) - rank(a));
 
   const summary = (() => {
     if (source === "platz") {

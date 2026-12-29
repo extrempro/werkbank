@@ -23,6 +23,7 @@ import {
   type ListedPoint,
   type PinState,
 } from "./accessPoints";
+import { GateSitesDialog } from "./GateSites";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 
 type Sort = "name" | "ort" | "geraet" | "firmware" | "status" | "firewall";
@@ -97,6 +98,78 @@ const GROUPS: GroupDef<ListedPoint, Group>[] = [
   },
   { key: "keine", label: "nicht gruppieren" },
 ];
+/** Die ersten drei, der Rest als Zahl */
+const namesText = (names: readonly string[]) =>
+  names.slice(0, 3).join(", ") + (names.length > 3 ? ` + ${names.length - 3} weitere` : "");
+
+const NO_SITE = "ohne";
+interface SiteCount {
+  id: number;
+  name: string;
+  open: number;
+}
+
+/** Alle Standorte der Liste mit der Zahl der Access Points, die dort noch einzuzeichnen sind */
+export function openBySite(points: readonly ListedPoint[]): SiteCount[] {
+  const found = new Map<number, SiteCount>();
+  for (const point of points) {
+    for (const { id, name } of point.sites) {
+      const entry = found.get(id) ?? { id, name, open: 0 };
+      found.set(id, { ...entry, open: entry.open + Number(!placed(point)) });
+    }
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
+}
+
+/** Was noch einzuzeichnen ist, je Standort, und der Weg zur Zuordnung der Firewalls */
+function OpenBox({
+  points,
+  sites,
+  onAssign,
+}: {
+  points: readonly ListedPoint[];
+  sites: readonly SiteCount[];
+  /** ohne Angabe darf die Person die Firewalls nicht zuordnen */
+  onAssign?: () => void;
+}) {
+  const open = points.filter((point) => !placed(point));
+  if (open.length === 0) {
+    return null;
+  }
+  const loose = open.filter((point) => point.sites.length === 0).length;
+  const parts = [
+    ...sites.filter((site) => site.open > 0).map((site) => `${site.name}: ${site.open}`),
+    ...(loose > 0 ? [`ohne Standort: ${loose}`] : []),
+  ];
+  return (
+    <section className="hint-box ap-open-box" aria-labelledby="ap-offen">
+      <h2 id="ap-offen">
+        {open.length} noch einzuzeichnen <InfoTip term="racks.ap-standort" />
+      </h2>
+      <ul className="ap-open-sites">
+        {parts.map((part) => (
+          <li key={part}>{part}</li>
+        ))}
+      </ul>
+      {open.some((point) => point.sites.length > 1) && (
+        <p className="small">
+          Versorgt eine Firewall mehrere Standorte, zählen ihre Access Points bei jedem mit.
+        </p>
+      )}
+      {onAssign && (
+        <button
+          type="button"
+          className="button button-secondary"
+          aria-haspopup="dialog"
+          onClick={onAssign}
+        >
+          Standorte der Firewalls
+        </button>
+      )}
+    </section>
+  );
+}
+
 const FILTERS = [
   { value: "alle", label: "Alle", test: () => true },
   {
@@ -122,9 +195,18 @@ const FILTERS = [
   },
 ];
 
+/** Ohne Platz: wo er vermutlich hängt, weil seine Firewall dort steht */
+function NearSites({ point }: { point: ListedPoint }) {
+  return (
+    point.sites.length > 0 && (
+      <div className="cell-sub">vermutlich {namesText(point.sites.map((site) => site.name))}</div>
+    )
+  );
+}
+
 function Place({ point, onPlace }: { point: ListedPoint; onPlace: () => void }) {
   if (point.can_place) {
-    return (
+    const button = (
       <button
         type="button"
         className="button button-secondary button-dense"
@@ -135,9 +217,22 @@ function Place({ point, onPlace }: { point: ListedPoint; onPlace: () => void }) 
         Platz wählen
       </button>
     );
+    return point.sites.length > 0 ? (
+      <div className="ap-unplaced">
+        {button}
+        <NearSites point={point} />
+      </div>
+    ) : (
+      button
+    );
   }
   if (!placed(point)) {
-    return <span className="budget-muted">noch nicht eingezeichnet</span>;
+    return (
+      <>
+        <span className="budget-muted">noch nicht eingezeichnet</span>
+        <NearSites point={point} />
+      </>
+    );
   }
   return (
     <div className="ap-place">
@@ -181,6 +276,7 @@ function Uplink({ point }: { point: ListedPoint }) {
 export function AccessPointsPage() {
   const [points, setPoints] = useState<ListedPoint[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [assigning, setAssigning] = useState(false);
   const [placing, setPlacing] = useState<ListedPoint | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   // Zählt hoch, wenn sich etwas geändert hat
@@ -233,6 +329,8 @@ export function AccessPointsPage() {
   // Ohne das Recht „FortiGate“ nennt der Server keine Firewall; dann gibt es auch nichts zu zeigen
   const firewalls = points?.some((point) => firewallOf(point) !== "") ?? false;
   const unplaced = points?.some((point) => !placed(point)) ?? false;
+  const sites = openBySite(points ?? []);
+  const mayAssign = points?.some((point) => point.can_place && firewallOf(point) !== "") ?? false;
   const checksVlans = points?.some((point) => point.vlans !== null) ?? false;
   const known = <T extends { key: string }>(entry: T) => firewalls || entry.key !== "firewall";
   const side = (point: ListedPoint) =>
@@ -268,6 +366,13 @@ export function AccessPointsPage() {
           Diesen Access Point gibt es nicht mehr, oder du darfst ihn nicht sehen.
         </p>
       )}
+      {points && (
+        <OpenBox
+          points={points}
+          sites={sites}
+          onAssign={mayAssign ? () => setAssigning(true) : undefined}
+        />
+      )}
       {points && points.length > 0 && (
         <GroupedList<ListedPoint, Sort, Group>
           rows={points}
@@ -277,6 +382,7 @@ export function AccessPointsPage() {
           searchIn={(point) => [
             point.name,
             point.site,
+            ...point.sites.map((site) => site.name),
             point.section,
             point.floor,
             point.room?.name,
@@ -293,6 +399,22 @@ export function AccessPointsPage() {
           filters={FILTERS.filter(
             ({ value }) => (unplaced || value !== "neu") && (checksVlans || value !== "vlan-fehlt"),
           )}
+          more={{
+            label: "Standort",
+            options: [
+              ...sites.map(({ id, name, open }) => ({
+                value: String(id),
+                label: open > 0 ? `${name} (${open} ohne Platz)` : name,
+              })),
+              ...(points.some((point) => point.sites.length === 0)
+                ? [{ value: NO_SITE, label: "Ohne Standort" }]
+                : []),
+            ],
+            test: (point, value) =>
+              value === NO_SITE
+                ? point.sites.length === 0
+                : point.sites.some((site) => String(site.id) === value),
+          }}
           sorts={SORTS.filter(known)}
           groups={GROUPS.filter(known)}
           start={{
@@ -376,17 +498,19 @@ export function AccessPointsPage() {
           name={placing.name}
           deviceId={-placing.id}
           firewall={firewallOf(placing)}
-          nearFloors={
-            new Set(
-              points
-                ?.filter(
-                  (point) => firewallOf(placing) && firewallOf(point) === firewallOf(placing),
-                )
-                .flatMap((point) => point.floor_id ?? []),
-            )
-          }
+          nearSites={placing.sites.map((site) => site.id)}
           fromList
           onClose={() => setPlacing(null)}
+        />
+      )}
+      {assigning && (
+        <GateSitesDialog
+          onSaved={(text) => {
+            setAssigning(false);
+            setMessage({ kind: "status", text });
+            setRound((value) => value + 1);
+          }}
+          onClose={() => setAssigning(false)}
         />
       )}
       <Feedback message={message} onClose={() => setMessage(null)} />

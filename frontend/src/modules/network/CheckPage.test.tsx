@@ -116,6 +116,21 @@ const openRow = async (name: string) => {
 const choose = (dialog: HTMLElement, name: RegExp) =>
   fireEvent.click(within(dialog).getByRole("radio", { name }));
 
+/** Bis die Seite das nächste Mal nachgesehen hat; der Zeitgeber dafür entsteht erst nach dem
+    Neuzeichnen, darum mehrmals vorspulen */
+async function lookAgain(check: () => void) {
+  for (let round = 0; round < 5; round += 1) {
+    await act(() => vi.advanceTimersByTimeAsync(5100));
+    try {
+      check();
+      return;
+    } catch {
+      // noch nicht da
+    }
+  }
+  check();
+}
+
 describe("CheckPage", () => {
   it("zeigt beide Seiten in der Liste und im Fenster, ohne Pflegerecht nur zum Lesen", async () => {
     server(() => ({}));
@@ -175,8 +190,7 @@ describe("CheckPage", () => {
     expect(await within(same).findByText("übernommen, wird geprüft")).toBeVisible();
     expect(within(same).getByText("fällt weg")).toBeVisible();
     first = "ok";
-    await act(() => vi.advanceTimersByTimeAsync(5100));
-    expect(await within(same).findByText("geprüft, stimmt")).toBeVisible();
+    await lookAgain(() => expect(within(same).getByText("geprüft, stimmt")).toBeVisible());
     const go = within(same).getByRole("button", { name: "Weiter zu b.example.com A" });
     expect(go).toHaveFocus();
     fireEvent.click(go);
@@ -220,8 +234,7 @@ describe("CheckPage", () => {
     expect(field).toHaveValue(86400);
     expect(field).toHaveAccessibleDescription(/Gemessen sind 85\.012 s.*Restzeit/);
     ttl = { ...guessed, public_ttl: 6912, suggested_ttl: 7200 };
-    await act(() => vi.advanceTimersByTimeAsync(5100));
-    await waitFor(() => expect(field).toHaveValue(7200));
+    await lookAgain(() => expect(field).toHaveValue(7200));
     fireEvent.change(field, { target: { value: "3600" } });
     expect(within(dialog).getByText("Gib eine ganze Zahl ab 6912 an.")).toBeVisible();
     expect(button).toBeDisabled();
@@ -358,6 +371,31 @@ describe("CheckPage", () => {
       },
     });
     expect(screen.queryByText(/ausgewählt/)).toBeNull();
+  });
+
+  it("sagt bei nicht aktiven Einträgen, was wirklich passiert", async () => {
+    const idle = { expected: [], inactive: ["192.0.2.1"], missing: [] };
+    server(() => ({
+      rows: [
+        row("a.example.com", "abweichend", idle),
+        row("b.example.com", "abweichend", {
+          ...idle,
+          public: ["192.0.2.1"],
+          extra: ["192.0.2.1"],
+        }),
+      ],
+    }));
+    render(<CheckPage canEdit isAdmin={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Alle 2 wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stand aus dem DNS übernehmen" }));
+    const bulk = screen.getByRole("dialog", { name: "Stand aus dem DNS übernehmen" });
+    expect(within(bulk).getByText("192.0.2.6")).toBeVisible();
+    expect(within(bulk).getAllByText("Wird wieder aktiv")).toHaveLength(1);
+    fireEvent.click(within(bulk).getByRole("button", { name: "Abbrechen" }));
+    fireEvent.click(screen.getByRole("button", { name: "a.example.com" }));
+    const dialog = await screen.findByRole("dialog", { name: "DNS-Eintrag: a.example.com (A)" });
+    expect(within(dialog).getByText("bleibt nicht aktiv")).toBeVisible();
+    expect(within(dialog).queryByText("fällt weg")).toBeNull();
   });
 
   it("lässt mehrere mit einem gemeinsamen Grund so", async () => {

@@ -12901,12 +12901,53 @@ td > .budget-row-actions {
 }
 
 .ap-draw-list > .button-ghost,
+.ap-draw-list > .button-secondary,
 .ap-draw-group > .button-ghost {
   justify-self: start;
 }
 
 .ap-draw-group {
   display: grid;
+  gap: var(--abstand-1);
+}
+
+/* Firewalls im Fenster „Standorte der Firewalls“ und was je Standort noch offen ist */
+.ap-gates,
+.ap-open-box {
+  display: grid;
+  gap: var(--abstand-3);
+}
+
+.ap-gate-sites {
+  padding: 0 var(--abstand-3) var(--abstand-2);
+}
+
+.ap-open-box {
+  justify-items: start;
+}
+
+.ap-open-box h2,
+.ap-open-box p,
+.ap-gate-sites p {
+  margin: 0;
+}
+
+.ap-open-box h2 {
+  font-size: 1rem;
+}
+
+.ap-open-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-unplaced {
+  display: grid;
+  justify-items: start;
   gap: var(--abstand-1);
 }
 

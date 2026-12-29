@@ -52,6 +52,7 @@ export const RELEASES: readonly Release[] = [
           "Mehrere Einträge übernimmst du auf einmal oder lässt sie bewusst so. Vorher siehst du, was sich ändert.",
           "Was entschieden ist, steht 24 Stunden lang über der Liste, mit dem Ergebnis der Prüfung.",
           "Die TTL kommt jetzt direkt vom zuständigen Nameserver und ist damit genau. Deshalb können am Anfang mehr Abweichungen erscheinen: Auch zu hohe TTLs in der Zone fallen jetzt auf.",
+          "Einzelne Einträge, die du bewusst so gelassen hast, können einmal wieder offen sein: wenn im DNS ein CNAME steht oder der zweite DNS-Server anders antwortet.",
           "Die Liste gibt es als Excel-Datei, alle Treffer oder deine Auswahl.",
         ],
         images: [
@@ -71,6 +72,35 @@ export const RELEASES: readonly Release[] = [
             file: "0.420.0-dns-abgleich-fenster.webp",
             alt: "Fenster zu einem Eintrag: links der Vergleich mit Zone, DNS und dem Stand danach, rechts „Was soll gelten?“ mit „Der öffentliche Stand gilt“ und „Bewusst so lassen“",
             caption: "Einen Eintrag entscheiden",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.418.0",
+    date: "2026-12-29",
+    summary: "Beim Einzeichnen siehst du nur die Access Points, die zum Standort gehören.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Standorte: Beim Einzeichnen stehen zuerst nur die Access Points zur Wahl, deren Firewall zu diesem Standort gehört. „Alle anzeigen“ holt die übrigen dazu.",
+          "Zu welchem Standort eine Firewall gehört, erkennt die Werkbank an ihrem Rack und an schon eingezeichneten Access Points. Sonst wählst du es einmal unter „Standorte der Firewalls“, auch mehrere.",
+          "Access Points: Über der Liste steht je Standort, wie viele noch einzuzeichnen sind. Mit dem neuen Filter „Standort“ siehst du nur diese.",
+        ],
+        images: [
+          {
+            file: "0.418.0-access-points-standort-vorher.webp",
+            alt: "Liste der Access Points mit Suche und Filtern, ohne Angabe je Standort",
+            label: "Vorher",
+            caption: "Offen war nur, wie viele insgesamt fehlen",
+          },
+          {
+            file: "0.418.0-access-points-standort-nachher.webp",
+            alt: "Über der Liste steht „16 noch einzuzeichnen“ mit der Zahl je Standort und dem Knopf „Standorte der Firewalls“, dazu der Filter „Standort“",
+            label: "Nachher",
+            caption: "Zahl je Standort und Filter",
           },
         ],
       },

@@ -7,12 +7,14 @@ import { Link } from "../../components/Link";
 import { SearchField } from "../../components/SearchField";
 import {
   FROM_LIST,
+  shareOf,
   STATE_TEXT,
   stateOf,
   type AccessPoint,
   type AccessPoints,
   type NewDevice,
 } from "../racks/accessPoints";
+import { GateSitesDialog } from "../racks/GateSites";
 import { nameFrom } from "./AccessPointForms";
 import { StateBadge } from "./AccessPointPins";
 import {
@@ -125,7 +127,7 @@ export function FloorDialog({
   name = "",
   deviceId,
   tree: given = null,
-  nearFloors,
+  nearSites,
   firewall = "",
   fromList = false,
   onClose,
@@ -135,8 +137,8 @@ export function FloorDialog({
   deviceId?: number;
   /** ohne Angabe lädt das Fenster alle Standorte */
   tree?: Locations | null;
-  /** Etagen, auf denen schon Access Points derselben Firewall hängen; ihr Standort steht oben */
-  nearFloors?: ReadonlySet<number>;
+  /** Standorte, die seine Firewall versorgt; sie stehen oben */
+  nearSites?: readonly number[];
   firewall?: string;
   fromList?: boolean;
   onClose: () => void;
@@ -160,7 +162,7 @@ export function FloorDialog({
   }, [given]);
 
   const all = tree ? floorsBySite(tree) : [];
-  const near = (site: SiteFloors) => site.floors.some((floor) => nearFloors?.has(floor.id));
+  const near = (site: SiteFloors) => nearSites?.includes(site.id) ?? false;
   const needle = lower(search.trim());
   const sites = all
     .map((site) => ({
@@ -202,7 +204,7 @@ export function FloorDialog({
       <FloorLinks
         sites={sites}
         hrefOf={(id) => drawPath(id, deviceId) + (fromList ? `&${FROM_LIST}` : "")}
-        hintOf={(site) => (firewall && near(site) ? `hier ist ${firewall} schon im Einsatz` : "")}
+        hintOf={(site) => (near(site) ? `${firewall || "Seine Firewall"} gehört hierher` : "")}
       />
     </FormDialog>
   );
@@ -210,32 +212,90 @@ export function FloorDialog({
 
 // --- Hinweis statt der langen Liste ---------------------------------------------------------------
 
+/** Gibt es an diesen Standorten etwas einzuzeichnen, oder etwas, das zu keinem gehört? */
+export const hasOpen = (data: AccessPoints, siteIds: readonly number[]) => {
+  const { here, loose } = shareOf(data, siteIds);
+  return here.length + loose.length > 0;
+};
+
+const looseText = (devices: number) =>
+  devices === 1
+    ? "1 Access Point hängt an einer Firewall, die noch keinen Standort hat."
+    : `${devices} Access Points hängen an Firewalls, die noch keinen Standort haben.`;
+
+/** Knopf mit Fenster; nur für Personen, die Firewalls sehen und Access Points einzeichnen dürfen */
+export function AssignSites({
+  data,
+  onAssigned,
+}: {
+  data: AccessPoints;
+  onAssigned: (message: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!data.can_create || !data.new_devices.some((device) => device.firewall)) {
+    return null;
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="button button-secondary"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        Standorte der Firewalls
+      </button>
+      {open && (
+        <GateSitesDialog
+          onSaved={(text) => {
+            setOpen(false);
+            onAssigned(text);
+          }}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
 /** Neue Geräte aus der FortiGate: nur die Zahl und der Weg zum Einzeichnen */
 export function DrawBox({
   data,
+  siteIds,
   tree = null,
   onStart,
+  onAssigned,
 }: {
   data: AccessPoints;
+  /** Standorte, um die es gerade geht */
+  siteIds: readonly number[];
   /** Keine Etage gewählt: die Etagen, die zur Wahl stehen */
   tree?: Locations | null;
   /** Etage ist gewählt */
   onStart?: () => void;
+  /** Die Standorte der Firewalls haben sich geändert */
+  onAssigned: (message: string) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
-  if (data.new_devices.length === 0) {
+  if (!hasOpen(data, siteIds)) {
     return null;
   }
-  const heirs = data.new_devices.filter((device) => swapPlace(data, device)).length;
+  const { here, loose, unknown } = shareOf(data, siteIds);
+  const one = siteIds.length === 1;
+  const heirs = here.filter((device) => swapPlace(data, device)).length;
   const sites = tree ? floorsBySite(tree) : [];
   const few = sites.reduce((sum, site) => sum + site.floors.length, 0) <= MANY_FLOORS;
   return (
     <section className="hint-box ap-draw-box" aria-labelledby="ap-neu">
       <h3 id="ap-neu">
-        {count(data.new_devices.length)} <InfoTip term="racks.ap-neu" />
+        {here.length > 0 ? count(here.length) : "Hier ist keiner mehr offen"}{" "}
+        <InfoTip term="racks.ap-neu" />
       </h3>
       <p className="small">
-        Die FortiGate kennt sie, eingezeichnet sind sie noch nicht.
+        {unknown
+          ? `Die FortiGate kennt sie, eingezeichnet sind sie noch nicht. Welche Firewall ${one ? "zu diesem Standort" : "hierher"} gehört, ist noch nicht bekannt.`
+          : here.length > 0 &&
+            `Sie hängen an einer Firewall ${one ? "dieses Standorts" : "dieser Standorte"} und sind noch nicht eingezeichnet.`}
         {heirs > 0 &&
           ` ${heirs === 1 ? "Einer ist" : `${heirs} sind`} vermutlich Ersatz für ein Gerät, das schon einen Platz hat.`}
       </p>
@@ -244,6 +304,8 @@ export function DrawBox({
           Access Points einzeichnen
         </button>
       )}
+      {!unknown && loose.length > 0 && <p className="small">{looseText(loose.length)}</p>}
+      {loose.length > 0 && <AssignSites data={data} onAssigned={onAssigned} />}
       {data.can_create && !onStart && sites.length > 0 && (
         <>
           <p>Auf welcher Etage willst du einzeichnen?</p>
@@ -277,16 +339,23 @@ interface Group {
   devices: NewDevice[];
 }
 
-/** Vermutlicher Ersatz zuerst, dann je Firewall; oben die, die an diesem Standort schon laufen */
-export function drawGroups(data: AccessPoints, siteId: number, search: string): Group[] {
+/** Vermutlicher Ersatz zuerst, dann je Firewall; oben die, die zu diesem Standort gehören */
+export function drawGroups(
+  data: AccessPoints,
+  siteId: number,
+  search: string,
+  devices: readonly NewDevice[] = data.new_devices,
+): Group[] {
   const needle = lower(search.trim());
-  const hits = data.new_devices.filter((device) =>
+  const hits = devices.filter((device) =>
     [device.name, device.model, device.serial, device.firewall].some((value) =>
       lower(value).includes(needle),
     ),
   );
   const here = new Set(
-    data.places.filter((place) => place.site_id === siteId).map((place) => place.device?.firewall),
+    data.new_devices
+      .filter((device) => device.site_ids.includes(siteId))
+      .map((device) => device.firewall),
   );
   const heirs = hits.filter((device) => swapPlace(data, device));
   const rest = hits.filter((device) => !heirs.includes(device));
@@ -295,6 +364,7 @@ export function drawGroups(data: AccessPoints, siteId: number, search: string): 
       Number(here.has(b)) - Number(here.has(a)) || a.localeCompare(b, "de", { numeric: true }),
   );
   const alone = gates.length === 1;
+  const mixed = gates.some((gate) => !here.has(gate));
   return [
     ...(heirs.length > 0
       ? [{ key: HEIRS, name: HEIRS, hint: "", open: true, devices: heirs }]
@@ -303,7 +373,7 @@ export function drawGroups(data: AccessPoints, siteId: number, search: string): 
       key: `fw ${gate}`,
       // Ohne das Recht „FortiGate“ nennt der Server keine Firewall
       name: gate || (alone ? "Noch ohne Platz" : "Ohne Firewall"),
-      hint: gate && here.has(gate) ? "hier schon im Einsatz" : "",
+      hint: mixed && gate && here.has(gate) ? "gehört zu diesem Standort" : "",
       open: alone || needle !== "" || here.has(gate),
       devices: rest.filter((device) => device.firewall === gate),
     })),
@@ -390,6 +460,7 @@ export function DrawPanel({
   onPlace,
   onTake,
   onOther,
+  onAssigned,
   onDone,
 }: {
   data: AccessPoints;
@@ -405,9 +476,11 @@ export function DrawPanel({
   onPlace: () => void;
   onTake: (device: NewDevice, place: AccessPoint) => void;
   onOther: () => void;
+  onAssigned: (message: string) => void;
   onDone: () => void;
 }) {
   const [search, setSearch] = useState("");
+  const [all, setAll] = useState(false);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const heading = useRef<HTMLHeadingElement>(null);
   const picked = useRef<HTMLDivElement>(null);
@@ -430,7 +503,11 @@ export function DrawPanel({
 
   const place = chosen && swapPlace(data, chosen);
   const name = chosen ? nameFrom(chosen, data) : "";
-  const groups = drawGroups(data, floor.site_id, search);
+  const { here, loose, unknown } = shareOf(data, [floor.site_id]);
+  // Aus der Liste kann auch eins kommen, das zu einem anderen Standort gehört
+  const showAll = all || (chosen !== null && !here.includes(chosen));
+  const shown = showAll ? data.new_devices : here;
+  const groups = drawGroups(data, floor.site_id, search, shown);
   return (
     <section
       className="room-side ap-draw"
@@ -513,14 +590,26 @@ export function DrawPanel({
         </div>
       )}
       <div className="ap-draw-list">
-        {!chosen && left > 0 && (
+        {!chosen && shown.length > 0 && (
           <p>
             Wähl einen Access Point
             {hasPlan ? ", dann tippst du auf seine Stelle im Grundriss." : "."}
           </p>
         )}
         {left === 0 && <p>Alle Access Points aus der FortiGate haben einen Platz.</p>}
-        {left > FIRST && (
+        {left > 0 && shown.length === 0 && (
+          <p>
+            {unknown
+              ? "Zu diesem Standort gehört noch keine Firewall."
+              : "Für diesen Standort ist kein Access Point mehr offen."}
+          </p>
+        )}
+        {unknown && loose.length > 0 && (
+          <p className="small">
+            Welche Firewall zu diesem Standort gehört, ist noch nicht bekannt.
+          </p>
+        )}
+        {shown.length > FIRST && (
           <SearchField
             noPanel
             placeholder="Name, Modell, Seriennummer …"
@@ -528,7 +617,9 @@ export function DrawPanel({
             onChange={setSearch}
           />
         )}
-        {left > 0 && groups.length === 0 && <p>Kein Access Point ohne Platz passt zur Suche.</p>}
+        {shown.length > 0 && groups.length === 0 && (
+          <p>Kein Access Point ohne Platz passt zur Suche.</p>
+        )}
         {groups.map((group) => {
           const mine = group.devices.some((device) => device.id === chosenId);
           const open = toggled[group.key] ?? (group.open || mine);
@@ -552,6 +643,15 @@ export function DrawPanel({
             </div>
           );
         })}
+        {!unknown && !showAll && loose.length > 0 && (
+          <p className="small">{looseText(loose.length)}</p>
+        )}
+        {loose.length > 0 && <AssignSites data={data} onAssigned={onAssigned} />}
+        {here.length < left && !(showAll && !all) && (
+          <button type="button" className="button button-ghost" onClick={() => setAll(!all)}>
+            {all ? "Nur die von diesem Standort" : `Alle ${left} anzeigen`}
+          </button>
+        )}
         <button type="button" className="button button-ghost" onClick={onOther}>
           Ohne FortiGate eintragen
         </button>

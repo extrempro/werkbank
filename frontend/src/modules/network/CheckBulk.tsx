@@ -4,7 +4,7 @@ import { FormDialog } from "../../components/FormDialog";
 import { BULK_MAX, type AdoptJob, type DnsRow } from "./checkApi";
 import { careText, isExact, isIdle, seconds, sentence, ttlValid } from "./checkRows";
 import { LongLines } from "./LongValue";
-import { isLong } from "./valueDiff";
+import { isLong, linesOf } from "./valueDiff";
 
 /* DNS-Abgleich: mehrere Einträge auf einmal. Das Fenster ist die Vorschau: Es zeigt je Eintrag,
    was der Server zum Übernehmen anbietet, und schickt dessen Kennzeichen (`stamp`) zurück. Hat sich
@@ -20,7 +20,10 @@ function changeOf(row: DnsRow): string {
       ? `Wird „nicht aktiv“, dafür kommt der CNAME auf ${row.cname}`
       : "Wird „nicht aktiv“";
   }
-  return isIdle(row) ? "Wird wieder aktiv" : "";
+  // Steht im DNS etwas anderes als der nicht aktive Wert, kommt das dazu; der alte bleibt, wie er ist
+  return isIdle(row) && linesOf(row).every((line) => line.side !== "dns")
+    ? "Wird wieder aktiv"
+    : "";
 }
 
 function ValueChange({ row }: { row: DnsRow }) {
@@ -28,7 +31,7 @@ function ValueChange({ row }: { row: DnsRow }) {
   if (text) {
     return <span>{text}</span>;
   }
-  if (isLong(row)) {
+  if (isLong(row) && !isIdle(row)) {
     return <LongLines row={row} changedOnly />;
   }
   return (

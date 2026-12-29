@@ -150,7 +150,7 @@ def _switches(db: Session, own: _Own, gates: dict[int, str]) -> list[Found]:
     ]
 
 
-def _all_firewalls(db: Session) -> list[tuple[Found, list[str]]]:
+def all_firewalls(db: Session) -> list[tuple[Found, list[str]]]:
     """Jede FortiGate, bei HA jedes Mitglied des Clusters: Es sind zwei Geräte im Rack. Dazu alle
     Namen, unter denen es bekannt ist."""
     out = []
@@ -185,6 +185,24 @@ def _all_firewalls(db: Session) -> list[tuple[Found, list[str]]]:
     return out
 
 
+def firewall_devices(db: Session) -> dict[int, set[int]]:
+    """FortiGate im IT-Monitoring → ihre Rack-Geräte, nach Seriennummer, sonst nach Namen"""
+    rows = [(device, serial) for device, serial in _serials(db) if device.kind == FIREWALL]
+    by_serial: dict[str, set[int]] = defaultdict(set)
+    for device, serial in rows:
+        if serial:
+            by_serial[serial].add(device.id)
+    own = _own(rows, set())
+    out: dict[int, set[int]] = defaultdict(set)
+    for row, names in all_firewalls(db):
+        if row.gate_id is None:
+            continue
+        found = by_serial.get(row.key)
+        known = None if found else own.match(FIREWALL, names)
+        out[row.gate_id] |= found or ({known.id} if known else set())
+    return dict(out)
+
+
 def found_devices(db: Session) -> list[Found]:
     """Alle, für die ein Rack-Gerät fehlt, nach Namen: Mit derselben Seriennummer ist es schon
     eingetragen. Heißt nur eins gleich, steht es dabei: Dann fehlt dort wahrscheinlich nur die
@@ -193,7 +211,7 @@ def found_devices(db: Session) -> list[Found]:
     own = _own(_serials(db), linked)
     gates = {gate_id: name for gate_id, name in db.execute(select(FgDevice.id, FgDevice.name))}
     rows = {row.key: row for row in _switches(db, own, gates)}
-    for row, names in _all_firewalls(db):
+    for row, names in all_firewalls(db):
         rows.setdefault(row.key, replace(row, known=own.match(FIREWALL, names)))
     for serial in own.serials:
         rows.pop(serial, None)
@@ -221,7 +239,7 @@ def models_by_type(db: Session) -> dict[tuple[Kind, str], RackModel]:
     """Typ → Modell, das die meisten vorhandenen Geräte dieses Typs haben. Am Gerät steht nur der
     Name des Modells; wurde es umbenannt oder gelöscht, gibt es keinen Vorschlag."""
     models = {(row.kind, row.name): row for row in db.scalars(select(RackModel))}
-    firewalls = {row.key: row.type for row, _ in _all_firewalls(db)}
+    firewalls = {row.key: row.type for row, _ in all_firewalls(db)}
     counts: dict[tuple[Kind, str], Counter[str]] = defaultdict(Counter)
     for device, serial in _serials(db):
         if not serial or (device.kind, device.model) not in models:
