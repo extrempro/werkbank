@@ -15,6 +15,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Access Points einzeichnen:** Auswahl und Zahl am Grundriss zeigen zuerst nur die Geräte, deren Firewall zum Standort gehört; „Alle anzeigen“ holt die übrigen. „Platz wählen“ und der Gerätetausch zeigen passende zuerst.
 
+## [0.417.1] – 2026-12-29
+
+### Behoben
+
+- **DNS-Abgleich, TTL übernehmen:** geht auch bei Ergebnissen aus Läufen vor 0.412.0, bisher fehlte dort der Knopf. Kommt ein neuer Lauf, während das Blatt offen ist, folgt das Feld für die TTL dem neuen Ergebnis; bisher blieb der alte Vorschlag stehen oder das Feld leer. Ohne Angabe (ältere Oberfläche im offenen Tab) nimmt der Server den Vorschlag.
+- **DNS-Abgleich, Vorschlag für die TTL:** Volle Minuten bleiben, wie sie gemessen sind (bisher wurde z. B. 5400 zu 7200). Nur krumme Werte werden auf den nächsten üblichen aufgerundet, und das steht mit Grund am Feld.
+
 ## [0.417.0] – 2026-12-29
 
 ### Neu
