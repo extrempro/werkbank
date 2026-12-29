@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.414.0] – 2026-12-29
+
+### Hinzugefügt
+
+- **Seite „Kabel“:** Alle Patchkabel über alle Räume (`GET /api/racks/kabel`, `modules/racks/cable_list.py`) neben den festen Leitungen, je ein Reiter mit gemeinsamer Suche und Trefferzahl. Dazu, wohin es hinter dem Patchfeld weitergeht, Filter nach Art und Raum, Sortieren, Gruppieren und Excel-Export (Audit `rack_kabel.exportiert`). Ein Blatt zeigt den ganzen Weg und ändert die Bezeichnung.
+- **Globale Suche:** findet Patchkabel an ihrer Bezeichnung.
+
+### Geändert
+
+- **„Strecke“ heißt „Feste Leitung“:** in Oberfläche, Meldungen, Handbuch, Exporten und Import. Die Seite ist umgezogen (`/bestand/racks/kabel?reiter=fest`); alte Adressen, Angeheftetes und CSV-Dateien mit der Spalte „Strecke“ gehen weiter. Schnittstelle, Tabellen und Schlüssel im Audit-Log behalten ihre Namen.
+
 ## [0.409.0] – 2026-12-29
 
 ### Hinzugefügt

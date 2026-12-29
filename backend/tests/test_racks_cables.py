@@ -267,7 +267,11 @@ def test_list_of_cables(net: Net) -> None:
     assert len(sheet_rows(net.send("post", "/kabel/export", {"ids": None}))) == 5
     net.send("post", "/kabel/export", {"ids": [0]}, 422)
     net.db.rollback()
-    logged = net.db.scalars(select(AuditLog).where(AuditLog.action == "rack_kabel.exportiert"))
+    logged = net.db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "rack_kabel.exportiert")
+        .order_by(AuditLog.occurred_at)
+    )
     assert [entry.details for entry in logged][-2:] == [{"anzahl": 1}, {"anzahl": 4}]
 
 
