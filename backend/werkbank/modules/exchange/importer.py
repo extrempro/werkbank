@@ -28,6 +28,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.modules.exchange.cabling import PORTS, RACK_TABLES
 from werkbank.modules.exchange.csvfile import ROWS_MAX, CsvError, CsvFile
 from werkbank.modules.exchange.netbox import Place, translate
+from werkbank.modules.exchange.netbox_client import some_names
 from werkbank.modules.exchange.netz import DEVICE, HOSTS, NETZ_TABLES, PUBLIC
 from werkbank.modules.exchange.numbers import (
     FIELD,
@@ -36,7 +37,7 @@ from werkbank.modules.exchange.numbers import (
     numbers_of,
     remember,
 )
-from werkbank.modules.exchange.racks import restore_ports
+from werkbank.modules.exchange.racks import PLACE, restore_ports
 from werkbank.modules.exchange.tables import (
     ID_COLUMN,
     ChoiceMissingError,
@@ -104,6 +105,10 @@ class Row:
     doubt: str = ""
     # Ändert Vorhandenes nach dem Stand in NetBox: nur auf ausdrücklichen Wunsch
     held: bool = False
+    # Ein vorhandenes Gerät ohne Rack bekommt seinen Platz aus NetBox; `waits`: Dort weicht noch
+    # mehr ab, das kommt erst beim nächsten Holen
+    seated: bool = False
+    waits: bool = False
     # Nimmt einem vorhandenen Gerät seine Verwaltungsadresse
     replaces: bool = False
     # Fehler, weil der Bereich bzw. die zuständige Abteilung fehlt
@@ -448,8 +453,25 @@ class Run:
         if item.before is not None:
             old = item.before
             item.values = {key: text for key, text in item.values.items() if old[key] != text}
+            self._seat_only(table, row, item, old)
         row.title = table.title_of({**dict.fromkeys(table_names(table), ""), **merged(item)})
         return item
+
+    def _seat_only(self, table: Table, row: Row, item: Item, before: Values) -> None:
+        """Steht das Gerät hier in keinem Rack, füllt der Platz aus NetBox nur eine Lücke und ist
+        vorausgewählt. Was sonst abweicht, würde mit derselben Zeile überschrieben: Es wartet.
+        Der gewählte Bereich gilt wie bei jeder Änderung, wenn es noch keinen hat."""
+        if (
+            table.key != "geraete"
+            or not row.netbox
+            or before["Rack"]
+            or not item.values.get("Rack")
+            or self._other_number(row, item)
+        ):
+            return
+        place = {key: text for key, text in item.values.items() if key in (*PLACE, "Bereich")}
+        row.seated, row.waits = True, len(place) < len(item.values)
+        item.values = place
 
     def _save(self, table: Table, bundle: list[tuple[Row, Item]]) -> bool:
         """Speichert ein Bündel ganz oder gar nicht. True: später noch einmal versuchen"""
@@ -498,6 +520,8 @@ class Run:
             keys[key] = entry_id
             if table.key in MODELS:
                 self._space(table, row, item, after[entry_id])
+            if row.seated:
+                ctx.seated[entry_id] = row.key
             if same and loose:
                 continue
             ctx.written[(table.key, entry_id)] = row.key
@@ -555,6 +579,8 @@ def _hold(rows: list[Row]) -> None:
             change.field == "Anschlüsse" and not change.before for change in row.changes
         ):
             # Ergänzt nur, was dem Modell fehlt
+            continue
+        if row.seated:
             continue
         free = row.table is PORTS or (row.table in LINKED and not moved)
         row.held = (
@@ -634,6 +660,7 @@ def run_import(
                 if table is PORTS:
                     restore_ports(ctx)
             _note_vlans(ctx, used)
+            _note_waiting(used)
             outcome.links = run.links
             _hold([row for source in used for row in source.rows])
         if expected is None:
@@ -659,6 +686,17 @@ def _note_vlans(ctx: Context, sources: list[Source]) -> None:
         f"Ein VLAN fehlt bei: {'; '.join(names[:10])}{more}. Welches gemeint ist, lässt sich nicht "
         "sicher sagen, oder am Standort des Geräts gilt es nicht. Trag es danach am Gerät ein."
     )
+
+
+def _note_waiting(sources: list[Source]) -> None:
+    for source in sources:
+        names = [row.title for row in source.rows if row.waits and row.status == "geaendert"]
+        if names:
+            source.notes.append(
+                f"Hier kommt erst nur der Platz im Rack: {some_names(names)}. Was dort sonst noch "
+                "anders ist als in NetBox, siehst du, wenn du es danach noch einmal ohne „Nur, was "
+                "noch nicht übernommen ist“ holst."
+            )
 
 
 def _lock(db: Session, tables: set[str]) -> None:

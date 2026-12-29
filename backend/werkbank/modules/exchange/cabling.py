@@ -104,6 +104,8 @@ def find_port(ctx: Context, device: str, port: str) -> PortRef:
         raise RowError(f"„{name}“ hat keinen Anschluss „{port[:40]}“.")
     if row := ctx.written.get((PORTS.key, ref.id)):
         ctx.needs.add(row)
+    if row := ctx.seated.get(device_id):
+        ctx.needs.add(row)
     return ref
 
 
