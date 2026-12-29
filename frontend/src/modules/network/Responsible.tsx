@@ -48,12 +48,15 @@ export function DepartmentField({
   value,
   departments,
   former = null,
+  note = null,
   onChange,
 }: {
   value: string;
   departments: readonly Ref[];
   /** Bisher Zuständige des Eintrags */
   former?: SubnetResponsible | null;
+  /** Woher die Vorauswahl kommt */
+  note?: string | null;
   onChange: (value: string) => void;
 }) {
   if (departments.length === 0) {
@@ -67,7 +70,7 @@ export function DepartmentField({
       hint={
         position
           ? `Bisher ist die Stelle ${position} eingetragen. Eine Abteilung löst sie ab.`
-          : "Nur eine Angabe: Rechte entstehen daraus nicht."
+          : (note ?? "Nur eine Angabe: Rechte entstehen daraus nicht.")
       }
       unit="Abteilungen"
       placeholder="Name der Abteilung …"

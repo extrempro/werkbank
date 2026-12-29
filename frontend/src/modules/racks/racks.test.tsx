@@ -113,7 +113,7 @@ const panel: Mounted = {
 };
 const rights = {
   areas: [area],
-  own_areas: [area],
+  own_areas: [{ ...area, member: true, department_id: null }],
   departments: [
     { id: 3, name: "Abteilung A" },
     { id: 4, name: "Abteilung B" },
@@ -1019,7 +1019,10 @@ describe("Pflicht zum Bereich", () => {
   const other = { id: 2, name: "IT" };
   const more: RacksData = {
     ...racksData,
-    own_areas: [area, other],
+    own_areas: [
+      { ...area, member: true, department_id: 3 },
+      { ...other, member: true, department_id: 4 },
+    ],
     racks: [rack, { ...rack, id: 12, name: "B2", area: other }],
   };
 
@@ -1035,14 +1038,17 @@ describe("Pflicht zum Bereich", () => {
     const pick = (name: RegExp | string) => screen.getByRole<HTMLInputElement>("radio", { name });
     await screen.findByRole("radio", { name: /Rack A1/ });
     expect(pick("Haustechnik").checked || pick("IT").checked).toBe(false);
+    // Die Abteilung geht mit, solange sie niemand selbst wählt
+    const [first, second] = racksData.departments.map((entry) => entry.name) as [string, string];
     fireEvent.click(pick(/Rack B2/));
-    expect(pick("IT").checked).toBe(true);
+    expect(pick("IT").checked && pick(second).checked).toBe(true);
     fireEvent.click(pick(/Rack A1/));
-    expect(pick("Haustechnik").checked).toBe(true);
+    expect(pick("Haustechnik").checked && pick(first).checked).toBe(true);
+    fireEvent.click(pick(second));
     fireEvent.click(pick("IT"));
     fireEvent.click(pick(/noch nicht einbauen/));
     fireEvent.click(pick(/Rack A1/));
-    expect(pick("IT").checked).toBe(true);
+    expect(pick("IT").checked && pick(second).checked).toBe(true);
   });
 
   it("öffnet die Liste mit dem Filter „Ohne Bereich“ aus der Adresse", async () => {

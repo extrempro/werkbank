@@ -1,6 +1,7 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { Floor } from "../inventory/api";
 import { INVENTORY_LOCATIONS_PATH, RACK_ACCESS_POINTS_PATH } from "../../navigation";
+import type { OwnArea } from "../network/ownArea";
 import type { NetHistory, Ref } from "../network/subnetsApi";
 import { contains, type Pt } from "../inventory/planGeometry";
 
@@ -61,7 +62,7 @@ export interface AccessPoints {
   /** Standorte, zu denen eine Firewall gehört, auch wenn dort nichts mehr offen ist */
   gate_sites: number[];
   areas: Ref[];
-  own_areas: Ref[];
+  own_areas: OwnArea[];
   can_create: boolean;
   next_name: string;
 }

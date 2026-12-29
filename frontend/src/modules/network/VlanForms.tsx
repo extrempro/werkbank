@@ -38,7 +38,7 @@ export const vlans = (count: number) => (count === 1 ? "1 VLAN" : `${count} VLAN
 /** Ein VLAN trägt nur eine Abteilung, keine Stelle wie manche älteren Netze. */
 function vlanPlace(vlan: Vlan | null, options: PlaceOptions): PlaceState {
   const place = placeOf(vlan && { ...vlan, responsible: null }, options);
-  return { ...place, department: String(vlan?.department?.id ?? "") };
+  return vlan ? { ...place, department: String(vlan.department?.id ?? "") } : place;
 }
 
 // --- Ein VLAN -------------------------------------------------------------------------------
@@ -88,6 +88,7 @@ export function VlanForm({
           area: start.area,
           site: start.site,
           department: start.department,
+          ownDepartment: start.ownDepartment,
           former: null,
         }
       : vlanPlace(vlan, options),

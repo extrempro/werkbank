@@ -9,6 +9,7 @@ import {
   RACK_RUNS_OLD_PATH,
 } from "../../navigation";
 import type { Floor, Locations, PlanRotation } from "../inventory/api";
+import type { OwnArea } from "../network/ownArea";
 import type { ChoiceItem, NetHistory, Ref, SubnetResponsible } from "../network/subnetsApi";
 
 const BASE = "/api/racks";
@@ -75,7 +76,7 @@ export interface Rack extends Entry {
 /** Bereiche, in die ich etwas legen darf, und was ich sonst darf */
 export interface Rights {
   areas: Ref[];
-  own_areas: Ref[];
+  own_areas: OwnArea[];
   /** Zur Auswahl für „Zuständig“ */
   departments: Ref[];
   without_area: boolean;

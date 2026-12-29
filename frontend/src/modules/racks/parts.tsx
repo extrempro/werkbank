@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ListChoice } from "../../components/ListChoice";
 import { Field, problemFor, type Problem } from "../../components/Field";
+import { areaOptions, departmentNote, proposedArea, withDepartment } from "../network/ownArea";
 import { DepartmentField } from "../network/Responsible";
 import type { Ref, SubnetResponsible } from "../network/subnetsApi";
 import { ROOM_KINDS, UNITS_MAX, type Rights, type TechRoom } from "./api";
@@ -31,18 +32,28 @@ export interface Owner {
   department: string;
   /** Bisher Zuständige (ältere Einträge: eine Stelle) */
   former: SubnetResponsible | null;
+  /** Von Hand gewählt oder schon am Eintrag: Der Bereich ändert die Abteilung nicht mehr */
+  ownDepartment?: boolean;
 }
+
+const choicesOf = ({ own_areas, departments }: Rights) => ({ areas: own_areas, departments });
+
+/** Neuer Bereich, z. B. der des Racks: Die Abteilung geht mit, solange sie niemand wählt */
+export const ownerIn = (owner: Owner, area: string, rights: Rights): Owner =>
+  withDepartment({ ...owner, area }, choicesOf(rights));
 
 export function ownerOf(
   entry: { area: Ref | null; responsible: SubnetResponsible | null } | null,
   rights: Rights,
 ): Owner {
-  const [only, ...others] = rights.own_areas;
-  return {
-    area: entry ? String(entry.area?.id ?? "") : only && others.length === 0 ? String(only.id) : "",
+  const area = entry ? String(entry.area?.id ?? "") : proposedArea(rights.own_areas);
+  const owner = {
+    area,
     department: String(entry?.responsible?.department?.id ?? ""),
     former: entry?.responsible ?? null,
+    ownDepartment: entry !== null,
   };
+  return ownerIn(owner, area, rights);
 }
 
 export const ownerInput = (owner: Owner) => ({
@@ -79,16 +90,17 @@ export function OwnerFields({
           hint="Bestimmt, wer den Eintrag pflegen darf. Lesen dürfen ihn alle mit dem Recht „Racks & Kabel“."
           unit="Bereiche"
           placeholder="Name des Bereichs …"
-          options={rights.own_areas.map((area) => ({ id: area.id, label: area.name }))}
+          options={areaOptions(rights.own_areas)}
           value={owner.area}
-          onChange={(area) => onChange({ ...owner, area })}
+          onChange={(area) => onChange(ownerIn(owner, area, rights))}
         />
       )}
       <DepartmentField
         value={owner.department}
         departments={rights.departments}
         former={owner.former}
-        onChange={(department) => onChange({ ...owner, department })}
+        note={departmentNote(owner, choicesOf(rights))}
+        onChange={(department) => onChange({ ...owner, department, ownDepartment: true })}
       />
     </>
   );

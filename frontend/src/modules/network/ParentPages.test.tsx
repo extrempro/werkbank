@@ -82,7 +82,7 @@ const list: SubnetsData = {
   parents: [building, floor],
   public: [],
   areas: [areaA, areaB],
-  own_areas: [areaA],
+  own_areas: [{ ...areaA, member: true, department_id: null }],
   departments: [{ id: 3, name: "Abteilung A" }],
   sites: [site],
   vlans: [],
@@ -334,6 +334,39 @@ describe("Ein übergeordnetes Netz", () => {
     });
   });
 
+  it("wählt ohne Abteilung am übergeordneten Netz die seines Bereichs", async () => {
+    serve({
+      ...answers,
+      "GET /api/netz/uebergeordnet/2": {
+        ...detail,
+        parent: { ...floor, area: { id: 2, name: "Zweiter" }, department: null },
+      },
+      "GET /api/netz/netze": {
+        ...list,
+        own_areas: [
+          { id: 1, name: "Erster", member: true, department_id: 3 },
+          { id: 2, name: "Zweiter", member: false, department_id: 4 },
+        ],
+        departments: [
+          { id: 3, name: "Abteilung A" },
+          { id: 4, name: "Abteilung B" },
+        ],
+      },
+    });
+    render(<ParentPage id={2} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Netz hier anlegen, ab 10.0.5.0" }));
+    const dialog = await screen.findByRole("dialog", { name: "Netz anlegen" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /^Name/ }), {
+      target: { value: "Drucker" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Netz anlegen" }));
+    await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
+    expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
+      area_id: 2,
+      department_id: 4,
+    });
+  });
+
   it("übernimmt keinen Bereich, den man nicht pflegt", async () => {
     serve({
       ...answers,
@@ -341,7 +374,13 @@ describe("Ein übergeordnetes Netz", () => {
         ...detail,
         parent: { ...floor, area: areaB, can_edit: false },
       },
-      "GET /api/netz/netze": { ...list, own_areas: [areaA, { id: 9, name: "Zweiter" }] },
+      "GET /api/netz/netze": {
+        ...list,
+        own_areas: [
+          ...list.own_areas,
+          { id: 9, name: "Zweiter", member: true, department_id: null },
+        ],
+      },
     });
     render(<ParentPage id={2} />);
     fireEvent.click(await screen.findByRole("button", { name: "Netz hier anlegen, ab 10.0.5.0" }));

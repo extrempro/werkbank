@@ -5,6 +5,7 @@ import { CheckChips, ChoiceCards } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { IconButton } from "../../components/IconButton";
 import { ListChoice } from "../../components/ListChoice";
+import { areaOptions, departmentNote, type OwnArea } from "../network/ownArea";
 import {
   fetchFromNetbox,
   searchNetbox,
@@ -15,6 +16,7 @@ import {
   type NetboxPart,
   type Ref,
 } from "./api";
+import { inArea } from "./defaults";
 
 const RACK_CHOICES: readonly { value: NetboxChoice; label: string; hint: string }[] = [
   { value: "geraete", label: "Einzelne Geräte", hint: "Mit dem Rack, in dem sie stecken." },
@@ -247,7 +249,7 @@ export function NetboxDialog({
   nets: boolean;
   dns: boolean;
   /** Bereiche und Abteilungen für neue Einträge; leer: Es gibt keine */
-  areas: readonly Ref[];
+  areas: readonly OwnArea[];
   departments: readonly Ref[];
   /** Was davon schon gewählt ist */
   defaults: ImportDefaults;
@@ -464,9 +466,9 @@ export function NetboxDialog({
             missing && noArea ? "Wähl den Bereich, zu dem neue Einträge gehören sollen." : null
           }
           hint="NetBox kennt eure Bereiche nicht. Was schon in der Werkbank steht, behält seinen."
-          options={areas.map((entry) => ({ id: entry.id, label: entry.name }))}
+          options={areaOptions(areas)}
           value={defaults.area}
-          onChange={(value) => choose({ area: value })}
+          onChange={(value) => choose(inArea(last.current, value, { areas, departments }))}
           unit="Bereiche"
         />
       )}
@@ -480,10 +482,13 @@ export function NetboxDialog({
               ? "Wähl die Abteilung, die für neue Einträge zuständig ist."
               : null
           }
-          hint="Gilt für alles Neue. Was schon in der Werkbank steht, behält seine."
+          hint={
+            departmentNote(defaults, { areas, departments }) ??
+            "Gilt für alles Neue. Was schon in der Werkbank steht, behält seine."
+          }
           options={departments.map((entry) => ({ id: entry.id, label: entry.name }))}
           value={defaults.department}
-          onChange={(value) => choose({ department: value })}
+          onChange={(value) => choose({ department: value, ownDepartment: value !== "" })}
           unit="Abteilungen"
         />
       )}

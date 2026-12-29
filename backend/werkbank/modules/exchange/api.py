@@ -39,7 +39,7 @@ from werkbank.modules.exchange.netbox_api import may_fetch_nets, may_fetch_racks
 from werkbank.modules.exchange.racks import room_path
 from werkbank.modules.exchange.tables import ID_COLUMN, Context, Scope, Table
 from werkbank.modules.monitoring.admin import netbox_config
-from werkbank.modules.network.areas import access_of
+from werkbank.modules.network.areas import OwnAreaRef, access_of
 from werkbank.modules.network.ips import ID_MAX
 from werkbank.modules.network.responsible import Ref, department_names
 from werkbank.modules.network.subnets import READ_ROLES, _site_names
@@ -82,7 +82,7 @@ class ExchangeOut(BaseModel):
     areas: list[Ref]
     sites: list[Ref]
     # Bereiche, in die neue Einträge kommen dürfen
-    own_areas: list[Ref]
+    own_areas: list[OwnAreaRef]
     # Abteilungen, die für neue Einträge zuständig sein können
     departments: list[Ref]
     # Verbindung zu NetBox eingerichtet und die Person darf etwas davon pflegen
@@ -142,7 +142,7 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
         ],
         areas=_refs(netz.areas),
         sites=_refs(_site_names(db)),
-        own_areas=_refs({key: name for key, name in netz.areas.items() if key in may}),
+        own_areas=netz.own_areas({key: name for key, name in netz.areas.items() if key in may}),
         departments=_refs(department_names(db)),
         netbox=may_fetch and connected,
         netbox_racks=fetch_racks,
