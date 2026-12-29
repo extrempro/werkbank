@@ -7,6 +7,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - **Code:** Zwei Muster für Steuerzeichen (`exchange/netbox_client.py`, `tickets/mailbox_setup.py`) stehen als Raw-String im Code. Die Wirkung ist gleich, CodeQL meldet die Schreibweise damit nicht mehr; Tests halten fest, welche Zeichen wegfallen.
+- **Abhängigkeiten (Dependabot):** `fastapi` 0.168.4, `ruff` 0.17.8; im Frontend Tiptap 3.35.3, `three` 0.188.0, `vite` 8.4.5, `typescript-eslint` 8.77.0; für die Tests Playwright 1.66.1 und `@lhci/cli` 0.18.0 (Lighthouse 13.9.0); Basis-Images `node` 26.15.1 und `postgres` 18.7 mit neuerem Alpine. Mit `three` 0.188 wirkt „3D“ bei den Racks etwas heller. Nachprüfung der Lieferkette in docs/security/asvs-l2.md.
 
 ## [0.407.0] – 2026-12-29
 
@@ -16,7 +17,6 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Gemeinsame Liste (`GroupedList`):** kann ein Blatt neben der Liste zeigen und gibt ihm die Treffer in ihrer Reihenfolge.
 - **„Platz wählen“ in der Liste:** Die Beschriftung für Vorleseprogramme beginnt jetzt mit dem sichtbaren Text (WCAG 2.5.3).
 - **Sicherheitskritische Pfade:** Das Einlesen der Ticket-Mails (`mailread.py`, `mailread_child.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
-- **Abhängigkeiten (Dependabot):** `fastapi` 0.168.4, `ruff` 0.17.8; im Frontend Tiptap 3.35.3, `three` 0.188.0, `vite` 8.4.5, `typescript-eslint` 8.77.0; für die Tests Playwright 1.66.1 und `@lhci/cli` 0.18.0 (Lighthouse 13.9.0); Basis-Images `node` 26.15.1 und `postgres` 18.7 mit neuerem Alpine. Mit `three` 0.188 wirkt „3D“ bei den Racks etwas heller. Nachprüfung der Lieferkette in docs/security/asvs-l2.md.
 
 ## [0.406.0] – 2026-12-29
 
