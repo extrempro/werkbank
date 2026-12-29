@@ -40,7 +40,8 @@ import {
   mountFor,
   mountInput,
   mountProblems,
-  useFreeUnits,
+  freeIn,
+  useRackView,
   type Mount,
 } from "./MountFields";
 import { heOf, OwnerFields, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
@@ -163,7 +164,8 @@ function LoadedForm({
       ? null
       : { units: height, half_depth: draft.half }
     : (chosen ?? null);
-  const free = useFreeUnits(mount, data.racks, size);
+  const sight = useRackView(mount, data.racks);
+  const free = freeIn(sight, mount, size);
 
   const pickHardware = (item: HardwareItem | null) => {
     setHardware(item);
@@ -363,6 +365,9 @@ function LoadedForm({
           kind={deviceKind}
           racks={data.racks}
           free={free}
+          sight={sight}
+          size={size}
+          name={name.trim() || "Neues Gerät"}
           problems={problems}
           onChange={setMount}
         />

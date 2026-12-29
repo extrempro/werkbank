@@ -34094,6 +34094,119 @@ tr[data-art="uebergeordnet"] > th {
   line-height: 1;
 }
 
+/* Rack neben den Feldern beim Einbauen (MountFields, RackPick) */
+.mount,
+.mount-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--abstand-4);
+  align-items: start;
+}
+
+.rack-pick p {
+  margin: 0;
+}
+
+.rack-pick .rack-frame {
+  margin: var(--abstand-2) 0;
+}
+
+.rack-pick :is(.rack-device, .rack-free, .rack-target) {
+  overflow: hidden;
+  line-height: 1;
+}
+
+.rack-pick .rack-device:hover .rack-device-name,
+.rack-pick .rack-strip:hover > span:first-child {
+  text-decoration: none;
+}
+
+.rack-pick .rack-free {
+  border: 0;
+  background: none;
+  color: var(--farbe-kopf-leise);
+}
+
+.rack-pick-places {
+  position: absolute;
+  inset: 0;
+}
+
+.rack-pick-places > * {
+  grid-column: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 1px 0;
+  border-radius: 4px;
+}
+
+.rack-pick-free {
+  border: 1px solid #8fd3a6;
+  background: rgb(143 211 166 / 18%);
+  cursor: pointer;
+}
+
+.rack-pick-hover,
+.rack-pick-old {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--abstand-2);
+  font-size: 0.75rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.rack-pick-hover {
+  justify-content: flex-end;
+  border: 2px dashed #8fd3a6;
+  background: #1f4a38;
+  color: #fff;
+}
+
+.rack-pick-old {
+  border: 1px dashed var(--farbe-kopf-leise);
+  background: var(--farbe-kopf);
+}
+
+.rack-pick .rack-target {
+  justify-content: space-between;
+  gap: var(--abstand-2);
+  border-width: 1px;
+  pointer-events: none;
+}
+
+.rack-pick .rack-target > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rack-pick .rack-target > span:last-child {
+  flex: none;
+  font-size: 0.75rem;
+}
+
+.rack-pick-strip {
+  border: 2px solid #171a1f;
+  background: #8fd3a6;
+}
+
+@media (min-width: 761px) {
+  .mount[data-rack] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+    gap: var(--abstand-5);
+  }
+
+  /* Hohe Racks passen so auf einen üblichen Bildschirm; genau geht es über das Eingabefeld */
+  .rack-pick .rack-frame[data-hoch] {
+    --rack-zeile: 15px;
+  }
+
+  .rack-pick .rack-frame[data-hoch] :is(.rack-device, .rack-free, .rack-target) {
+    font-size: 0.75rem;
+  }
+}
+
 .rack-ghost {
   position: fixed;
   top: 0;

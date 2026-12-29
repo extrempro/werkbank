@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.426.0",
+    date: "2026-12-29",
+    summary: "Beim Einbauen eines Geräts siehst du das Rack und klickst auf den Platz.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Beim Einbauen, Umsetzen und Anlegen eines Rack-Geräts steht das gewählte Rack neben den Feldern, am Handy darunter.",
+          "Grün umrandet ist, wo das Gerät passt. Ein Klick setzt es dorthin; halbe Höheneinheiten trägst du weiter im Feld ein.",
+        ],
+        images: [
+          {
+            file: "0.426.0-rack-im-fenster-vorher.webp",
+            alt: "Bisher: Fenster zum Einbauen nur mit Feldern für Rack, Höheneinheit und Seite",
+            label: "Vorher",
+          },
+          {
+            file: "0.426.0-rack-im-fenster-nachher.webp",
+            alt: "Neu: Neben den Feldern steht das Rack mit seinen Geräten, den freien Plätzen und dem neuen Gerät",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.425.0",
     date: "2026-12-29",
     summary: "Der Netzplan zeichnet zwischen Standorten nur noch bestätigte Leitungen.",

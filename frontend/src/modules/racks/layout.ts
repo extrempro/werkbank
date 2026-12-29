@@ -67,6 +67,21 @@ export function slotsOf<D extends Placed>(
   return slots;
 }
 
+/**
+ * Zeilen der Zeichnung, je halbe Höheneinheit eine, von oben nach unten. Wo etwas nur auf einer
+ * halben sitzt (`split`), ist jede so hoch wie sonst eine ganze: So lässt es sich lesen und treffen.
+ */
+export const rackRows = (units: number, split: ReadonlySet<number>) =>
+  Array.from({ length: units }, (_, index) =>
+    split.has(units - index)
+      ? "repeat(2, var(--rack-zeile))"
+      : "repeat(2, calc(var(--rack-zeile) / 2))",
+  ).join(" ");
+
+/** Höheneinheiten, in denen etwas nur eine halbe belegt oder frei lässt */
+export const splitUnits = (slots: readonly Pick<Slot, "from" | "units">[]): Set<number> =>
+  new Set(slots.filter((slot) => slot.units === 0.5).map((slot) => Math.floor(slot.from)));
+
 /** Größe eines Geräts, das einen Platz sucht */
 export interface Size {
   units: number;
@@ -133,6 +148,13 @@ export const closest = (free: readonly number[], wanted: number): number | null 
           best === null || Math.abs(unit - wanted) < Math.abs(best - wanted) ? unit : best,
         null,
       );
+
+/** Unterste Höheneinheit für ein Gerät, das die angeklickte (`cell`) belegt; null: passt nicht */
+export function startAt(free: readonly number[], cell: number, units: number): number | null {
+  const hits = suggested(free).filter((start) => start < cell + 1 && start + units > cell);
+  const below = hits.filter((start) => start <= cell);
+  return below.length > 0 ? Math.max(...below) : (hits[0] ?? null);
+}
 
 /** „12“ oder „12,5“ */
 export const heText = (value: number) => String(value).replace(".", ",");

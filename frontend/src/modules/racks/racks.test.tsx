@@ -28,6 +28,7 @@ import {
   nearest,
   rangesText,
   slotsOf,
+  startAt,
   startIn,
   suggested,
   unitText,
@@ -915,6 +916,63 @@ describe("Raum mit Racks", () => {
       );
     });
 
+    it("zeigt das Rack daneben und nimmt den angeklickten Platz", async () => {
+      const { calls, dialog } = await start([{ ...loose, units: 2 }]);
+      const pick = await within(dialog).findByRole("region", { name: "Rack A1" });
+      expect(within(pick).getByRole("list")).toHaveTextContent("server-01");
+      expect(pick.querySelector("[data-platz]")).toBeNull();
+      fireEvent.click(within(dialog).getByRole("radio", { name: /switch-05/ }));
+      // HE 2 und 3 sind belegt, HE 1 allein ist zu niedrig
+      await waitFor(() => expect(pick.querySelectorAll("[data-platz]")).toHaveLength(6));
+      expect(pick.querySelector('[data-platz="1"]')).toBeNull();
+      const top = pick.querySelector('[data-platz="9"]')!;
+      fireEvent.mouseEnter(top);
+      expect(pick.querySelector(".rack-pick-hover")).toHaveTextContent("HE 8 bis 9");
+      fireEvent.click(top);
+      expect(within(dialog).getByLabelText(/Unterste Höheneinheit/)).toHaveValue("8");
+      expect(pick.querySelector(".rack-target")).toHaveTextContent("switch-05HE 8 bis 9");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Einbauen" }));
+      await waitFor(() =>
+        expect(sent(calls, "PUT")?.body).toMatchObject({ place: { rack_id: 11, unit: 8 } }),
+      );
+    });
+
+    it("behält den Platz, der vor der Wahl des Geräts eingetragen ist", async () => {
+      const { dialog } = await start([loose]);
+      const unit = within(dialog).getByLabelText(/Unterste Höheneinheit/);
+      expect(unit).toHaveValue("4");
+      fireEvent.change(unit, { target: { value: "7" } });
+      fireEvent.click(within(dialog).getByRole("radio", { name: /switch-05/ }));
+      expect(within(dialog).getByLabelText(/Unterste Höheneinheit/)).toHaveValue("7");
+    });
+
+    it("macht Platz für halbe Höheneinheiten", async () => {
+      const { dialog } = await start([{ ...loose, units: 0.5 }]);
+      fireEvent.click(within(dialog).getByRole("radio", { name: /switch-05/ }));
+      const pick = await within(dialog).findByRole("region", { name: "Rack A1" });
+      await waitFor(() => expect(pick.querySelector(".rack-target")).not.toBeNull());
+      const rows = [...pick.querySelectorAll<HTMLElement>(".rack-units, .rack-slots")].map(
+        (part) => part.style.gridTemplateRows,
+      );
+      expect(rows).toHaveLength(3);
+      expect(new Set(rows).size).toBe(1);
+      expect(rows[0]).toContain("repeat(2, var(--rack-zeile))");
+    });
+
+    it("sagt, wenn sich das Rack nicht laden lässt", async () => {
+      serve({
+        "GET /api/racks": racksData,
+        "GET /api/racks/geraete/21": { ...detail, device: { ...loose, id: 21 } },
+        "GET /api/racks/modelle": catalog,
+        "GET /api/racks/raum/5": { ...roomData, racks: [] },
+      });
+      render(<DevicePage id={21} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Einbauen" }));
+      fireEvent.click(await screen.findByRole("radio", { name: /Rack A1/ }));
+      expect(await screen.findByText(/Das Rack konnte nicht geladen werden/)).toBeVisible();
+      expect(screen.getByLabelText(/Unterste Höheneinheit/)).toBeVisible();
+    });
+
     it("kennzeichnet, was nicht mehr ins Rack passt", async () => {
       const { dialog } = await start([loose, { ...loose, id: 32, name: "gross-01", units: 8 }]);
       const fits = within(dialog).getByRole("radio", { name: /switch-05/ });
@@ -934,6 +992,17 @@ describe("Raum mit Racks", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Verlassen" }));
       expect(await screen.findByRole("dialog", { name: "Gerät einbauen" })).toBeInTheDocument();
     });
+  });
+});
+
+describe("startAt", () => {
+  it("setzt ein Gerät so, dass es die angeklickte Höheneinheit belegt", () => {
+    expect(startAt([4, 5, 6, 7, 8], 5, 2)).toBe(5);
+    expect(startAt([4, 5, 6, 7, 8], 9, 2)).toBe(8);
+    expect(startAt([4, 5], 9, 2)).toBeNull();
+    // Nur halbe Plätze frei
+    expect(startAt([12.5], 12, 0.5)).toBe(12.5);
+    expect(startAt([12.5], 13, 1)).toBe(12.5);
   });
 });
 
