@@ -12,7 +12,8 @@
 
 import { TICKETS_MEMBER } from "./navigation";
 
-export type WhatsNewArt = "bestand" | "abgleich" | "ticket" | "projekt" | "inhalt" | "hinweis";
+export type WhatsNewArt =
+  "bestand" | "abgleich" | "ticket" | "projekt" | "inhalt" | "hinweis" | "netzplan";
 
 export interface WhatsNewSlide {
   area: string;
@@ -29,6 +30,21 @@ export interface WhatsNewRelease {
   date: string;
   slides: readonly WhatsNewSlide[];
 }
+
+const TOPOLOGIE: WhatsNewRelease = {
+  version: "0.410.0",
+  date: "2026-12-29",
+  slides: [
+    {
+      area: "IT-Bestand",
+      title: "Das Netz auf einen Blick",
+      text: "Die neue Seite „Topologie“ zeigt, wie Switches und Firewalls zusammenhängen. Klick auf ein Gerät: Du siehst seinen Weg zur Firewall und was ohne Netz ist, wenn es ausfällt.",
+      art: "netzplan",
+      link: { to: "/bestand/racks/topologie", label: "Zur Topologie" },
+      roles: ["Racks."],
+    },
+  ],
+};
 
 const EINTRITTE: WhatsNewRelease = {
   version: "0.369.0",
@@ -370,6 +386,7 @@ const SOFTWARE: WhatsNewRelease = {
 
 /** Alle großen Releases mit Folien, neueste zuerst. */
 export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
+  TOPOLOGIE,
   EINTRITTE,
   KABEL,
   RACKS,
@@ -384,7 +401,7 @@ export const HIGHLIGHTS: readonly WhatsNewRelease[] = [
 ];
 
 /** Das neueste große Release: seine Folien erscheinen nach der Anmeldung. */
-export const WHATS_NEW: WhatsNewRelease = EINTRITTE;
+export const WHATS_NEW: WhatsNewRelease = TOPOLOGIE;
 
 /** Folien eines Releases, falls es ein großes Release ist. */
 export function highlightsFor(version: string): WhatsNewRelease | null {

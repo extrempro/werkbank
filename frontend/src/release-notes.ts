@@ -40,6 +40,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.410.0",
+    date: "2026-12-29",
+    summary: "Ein Netzplan zeigt, wie Switches und Firewalls zusammenhängen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neue Seite „Topologie“ unter „Racks & Kabel“: ein Netzplan mit allen Switches, Routern und Firewalls und ihren Leitungen.",
+          "Klick auf ein Gerät zeigt seinen Weg zur Firewall und was ohne Netz ist, wenn es ausfällt. Mit dem Recht „Netz“ siehst du auch, wo ein VLAN ankommt.",
+          "Die Verbindungen kommen aus den eingetragenen Kabeln und von den Switches selbst, über Zabbix oder die FortiGate. Passt beides nicht zusammen, steht es bei „Punkte zu klären“. Deine Einträge ändert das nicht.",
+          "Geräte lassen sich im Plan verschieben, dein Browser merkt sich ihren Platz.",
+          "Dieselben Angaben gibt es als Liste mit Filtern für Switches mit nur einer Leitung oder in Reihe und als Excel-Export.",
+        ],
+        images: [
+          {
+            file: "0.410.0-topologie.webp",
+            alt: "Netzplan mit Firewall, zwei Core-Switches und Switches in zwei Gebäudeteilen; ein Switch ist gewählt, sein Weg zur Firewall ist hervorgehoben, drei Geräte dahinter sind rot",
+            caption: "Topologie",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.407.0",
     date: "2026-12-29",
     summary: "Einzelheiten eines Access Points stehen jetzt neben der Liste.",

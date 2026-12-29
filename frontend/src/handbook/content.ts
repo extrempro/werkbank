@@ -4534,6 +4534,74 @@ export const AREAS: readonly Area[] = [
             links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
           },
           {
+            id: "topologie",
+            title: "Topologie: wie Switches und Firewalls zusammenhängen",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "„Topologie“ unter „Racks & Kabel“ zeigt alle Switches, Router und Firewalls mit ihren Leitungen, als Netzplan oder als Liste. Du siehst, woran ein Gerät hängt und was ohne Netz ist, wenn es ausfällt.",
+              },
+              { kind: "heading", text: "Woher die Verbindungen kommen" },
+              {
+                kind: "list",
+                items: [
+                  "„eingetragen“: aus den Kabeln, die in der Werkbank stehen, auch über Patchfelder und Strecken.",
+                  "„gelesen“: Der Switch meldet selbst, welches Gerät an welchem Anschluss hängt. Das holt die Werkbank aus Zabbix oder von der FortiGate.",
+                  "„nicht bestätigt“ (gestrichelt): Ein Kabel ist eingetragen, der Switch meldet dort aber niemanden.",
+                  "„anders als eingetragen“ (orange): Der Switch meldet dort ein anderes Gerät als das eingetragene.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Gelesenes ändert deine Einträge nie. Es gilt 24 Stunden, danach zeigt der Plan wieder nur die Kabel.",
+              },
+              { kind: "heading", text: "Im Netzplan" },
+              {
+                kind: "list",
+                items: [
+                  "Klick auf ein Gerät: Sein Weg zur Firewall ist hervorgehoben, was bei einem Ausfall ohne Netz ist, wird rot. Die Karte nennt Anschlüsse, Ort und Modell.",
+                  "„Gerät suchen“ springt zum Gerät. Mit „VLAN“ siehst du nur, wo ein VLAN ankommt; dafür brauchst du das Recht „Netz“.",
+                  "Zoomen: Plan anklicken und das Mausrad nutzen, am Handy zwei Finger, oder „+“ und „−“. „Alles zeigen“ holt den ganzen Plan zurück, „Vollbild“ macht ihn groß.",
+                  "Verschieben: Gerät mit der Maus ziehen oder in der Karte „Verschieben“ wählen und auf die neue Stelle klicken. Das merkt sich nur dein Browser. „Automatisch anordnen“ stellt alles zurück.",
+                  "Tastatur: Pfeiltasten gehen von Gerät zu Gerät, Enter öffnet die Karte, Umschalt und Pfeiltaste verschieben das Gerät.",
+                ],
+              },
+              { kind: "heading", text: "In der Liste" },
+              {
+                kind: "list",
+                items: [
+                  "Je Gerät steht dort, woran es hängt, ob es eine zweite Leitung hat, was direkt daran hängt und was mit ihm ausfällt.",
+                  "Filter: „Nur eine Leitung“ zeigt Switches ohne zweiten Weg, „In Reihe“ solche, die hinter einem anderen Switch hängen.",
+                  "Ein Klick auf die Zeile öffnet die Einzelheiten, von dort führt „Im Netzplan zeigen“ in den Plan. „Excel-Export“ lädt alle Treffer.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Ein Switch steht ohne Verbindung da. Warum?",
+                    "Es ist kein Kabel eingetragen, und es ist nichts gelesen. Trag das Kabel ein oder verknüpfe den Switch auf seiner Seite bei „VLANs lesen aus“ mit seinem Eintrag in Zabbix oder der FortiGate. Ist beides da, kann es einige Stunden dauern, bis der Switch seine Nachbarn meldet.",
+                  ],
+                  [
+                    "Was heißt „Internet (angenommen)“?",
+                    "Die Leitung zum Anbieter kennt die Werkbank nicht. Sie nimmt an, dass es bei der Firewall ganz oben ins Internet geht.",
+                  ],
+                  [
+                    "Wie verlässlich ist die Angabe zum Ausfall?",
+                    "Sie ist aus den bekannten Leitungen berechnet. Fehlt eine im Plan, sieht ein Ausfall schlimmer aus, als er ist.",
+                  ],
+                  [
+                    "Was mache ich mit „Punkte zu klären“?",
+                    "Dort passt ein Kabel nicht zu dem, was der Switch meldet, oder es meldet sich ein Gerät, das nicht eingetragen ist. Sieh nach und berichtige das Kabel am Gerät oder leg das Gerät an.",
+                  ],
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/racks/topologie", label: "Zur Topologie" }],
+          },
+          {
             id: "rack-geraete",
             title: "Rack-Gerät anlegen und einbauen",
             roles: RACKS,

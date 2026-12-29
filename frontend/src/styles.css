@@ -29566,9 +29566,14 @@ path.wn-warn-stroke {
 }
 
 .wn-line {
+  fill: none;
   stroke: var(--farbe-trenner);
   stroke-width: 4;
   stroke-linecap: round;
+}
+
+.wn-line-on {
+  stroke: var(--farbe-primaer);
 }
 
 .wn-arrow {

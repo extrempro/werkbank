@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.410.0] – 2026-12-29
+
+### Neu
+
+- **Topologie (`/bestand/racks/topologie`):** Netzplan und Liste aller Switches, Router und Firewalls mit ihren Verbindungen, Weg zur Firewall, Ausfall, VLANs (mit Recht „Netz“) und Excel-Export. Verbindungen aus Kabeln und gemeldeten Nachbarn (`modules/racks/topology*.py`, `GET /api/racks/topologie`, `POST /api/racks/topologie/export`).
+- **Nachbarn der Switches:** gelesen aus Zabbix (Item `werkbank.nachbarn`) und aus den verwalteten FortiSwitches, Tabelle `rack_neighbor_readings`. Telefone, PCs und Geräte ohne Angabe ihrer Art werden nur gezählt.
+- **Handbuch:** Thema „Topologie“. **Highlights:** eine Folie dazu.
+
 ## [0.407.0] – 2026-12-29
 
 ### Geändert
