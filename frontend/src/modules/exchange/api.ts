@@ -34,11 +34,14 @@ export interface Exchange {
   sites: Ref[];
   /** Bereiche, in die neue Einträge kommen dürfen */
   own_areas: Ref[];
+  /** Abteilungen, die für neue Einträge zuständig sein können; leer: Es gibt keine */
+  departments: Ref[];
   /** Verbindung zu NetBox eingerichtet, und du darfst etwas davon pflegen */
   netbox: boolean;
-  /** Racks und Geräte bzw. Netze und IP-Adressen */
+  /** Racks und Geräte, Netze und IP-Adressen, DNS-Zonen */
   netbox_racks: boolean;
   netbox_nets: boolean;
+  netbox_dns: boolean;
   /** Warum „Aus NetBox holen“ fehlt; leer: geht */
   netbox_missing: "" | "recht" | "verbindung";
 }
@@ -108,6 +111,8 @@ export interface ImportResult {
   links: number;
   /** Zeilen, denen nur der Bereich fehlt */
   area_missing: number;
+  /** Zeilen, denen die zuständige Abteilung fehlt */
+  department_missing: number;
 }
 
 export interface UploadFile {
@@ -124,25 +129,43 @@ export const exportTables = (body: ExportRequest, filename: string) =>
 /** Gewählter Technikraum je Ort aus NetBox; 0: bewusst keiner */
 export type RoomChoice = Record<string, number>;
 
-export const previewImport = (files: UploadFile[], area_id: number | null, rooms: RoomChoice) =>
+/** Einmal gewählt für alles Neue, Kennung als Text wie im Auswahlfeld; leer: nicht gewählt */
+export interface ImportDefaults {
+  area: string;
+  department: string;
+}
+
+const defaultsBody = ({ area, department }: ImportDefaults) => ({
+  area_id: area ? Number(area) : null,
+  department_id: department ? Number(department) : null,
+});
+
+export const previewImport = (files: UploadFile[], defaults: ImportDefaults, rooms: RoomChoice) =>
   postJson<ImportResult>(
     "/api/austausch/import/preview",
-    { files, area_id, rooms },
+    { files, ...defaultsBody(defaults), rooms },
     { quiet: true },
   );
 
 export const applyImport = (
   files: UploadFile[],
-  area_id: number | null,
+  defaults: ImportDefaults,
   rooms: RoomChoice,
   rows: Record<string, string>,
-) => postJson<ImportResult>("/api/austausch/import/apply", { files, area_id, rooms, rows });
+) =>
+  postJson<ImportResult>("/api/austausch/import/apply", {
+    files,
+    ...defaultsBody(defaults),
+    rooms,
+    rows,
+  });
 
 /** Was aus NetBox kommen soll */
-export type NetboxChoice = "geraete" | "racks" | "standorte" | "alles" | "netze" | "alle_netze";
+export type NetboxChoice =
+  "geraete" | "racks" | "standorte" | "alles" | "netze" | "dns_zonen" | "alle_netze";
 
 /** Listen, die sich bei den Netzen einzeln holen lassen */
-export type NetboxPart = "netze" | "vlans" | "ip_adressen";
+export type NetboxPart = "netze" | "vlans" | "ip_adressen" | "dns_zonen";
 
 /** Nur, was zu diesen Tenants gehört; `none`: auch, was keinen hat. Beides leer: alles */
 export interface NetboxTenants {

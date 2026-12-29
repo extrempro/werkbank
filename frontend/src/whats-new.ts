@@ -204,7 +204,7 @@ const NETZ: WhatsNewRelease = {
     {
       area: "Verwaltung",
       title: "Ohne NetBox",
-      text: "Unter Verwaltung › Verbindungen übernimmst du die Zonen einmal aus NetBox und entfernst danach die Verbindung. Der Abgleich hat dort einen eigenen Abschnitt.",
+      text: "Die Zonen holst du einmal unter „Import und Export“ aus NetBox und entfernst danach die Verbindung unter Verwaltung › Verbindungen. Der Abgleich hat dort einen eigenen Abschnitt.",
       art: "hinweis",
       roles: ["Werkbank.Admin"],
     },

@@ -31,8 +31,24 @@ class RowError(ValueError):
     """Grund, warum eine Zeile nicht übernommen wird."""
 
 
-class AreaMissingError(RowError):
-    """Der Bereich fehlt; er lässt sich für den ganzen Import wählen."""
+class ChoiceMissingError(RowError):
+    """Bereich oder Abteilung fehlen; beides lässt sich für den ganzen Import wählen."""
+
+    def __init__(self, *, area: bool, department: bool) -> None:
+        self.area = area
+        self.department = department
+        reasons = []
+        if area:
+            reasons.append(
+                "Der Bereich fehlt. Wähl ihn unter „Bereich für neue Einträge“ oder trag ihn in "
+                "der Datei ein."
+            )
+        if department:
+            reasons.append(
+                "Die zuständige Abteilung fehlt. Wähl sie unter „Zuständige Abteilung für neue "
+                "Einträge“."
+            )
+        super().__init__(" ".join(reasons))
 
 
 @dataclass(frozen=True)
@@ -77,6 +93,9 @@ class Context:
     user: CurrentUser
     # Bereich für Einträge, die noch keinen haben und bei denen keiner angegeben ist
     area_id: int | None = None
+    # Zuständige Abteilung für alles Neue und die Abteilungen zur Auswahl; ohne sie geht es auch so
+    department_id: int | None = None
+    departments: dict[int, str] = field(default_factory=dict)
     # Einträge je Liste nach ihrem Schlüssel; `former` kennt auch Namen von vor dem Import
     keys: dict[str, dict[Hashable, int]] = field(default_factory=dict)
     former: dict[str, dict[Hashable, int]] = field(default_factory=dict)
@@ -294,20 +313,29 @@ def area_id_of(access: NetAccess, item: Item, current: Any) -> int | None:
     return unique(access.areas.items(), text, "Den Bereich") if text else None
 
 
-def default_area(ctx: Context, access: NetAccess, item: Item) -> None:
-    """Einträge ohne Bereich kommen in den, der beim Import gewählt ist: neue immer, vorhandene
-    nur, wenn sich an ihnen ohnehin etwas ändert. Wer schon einen Bereich hat, behält ihn."""
-    if access.legacy or merged(item).get("Bereich"):
-        return
+def default_choices(ctx: Context, access: NetAccess, item: Item) -> None:
+    """Was für den ganzen Import gewählt ist. Einträge ohne Bereich kommen in den gewählten: neue
+    immer, vorhandene nur, wenn sich an ihnen ohnehin etwas ändert. Wer schon einen Bereich hat,
+    behält ihn. Neue brauchen dazu eine zuständige Abteilung, vorhandene behalten ihre."""
     before = item.before
-    if before is not None and all(before[key] == text for key, text in item.values.items()):
-        return
-    if ctx.area_id not in access.areas:
-        raise AreaMissingError(
-            "Der Bereich fehlt. Wähl ihn unter „Bereich für neue Einträge“ oder trag ihn in der "
-            "Datei ein."
-        )
-    item.values["Bereich"] = access.areas[ctx.area_id]
+    changes = before is None or any(before[key] != text for key, text in item.values.items())
+    needs_area = changes and not access.legacy and not merged(item).get("Bereich")
+    no_area = needs_area and ctx.area_id not in access.areas
+    no_department = (
+        before is None and bool(ctx.departments) and ctx.department_id not in ctx.departments
+    )
+    if no_area or no_department:
+        raise ChoiceMissingError(area=no_area, department=no_department)
+    if needs_area and ctx.area_id is not None:
+        item.values["Bereich"] = access.areas[ctx.area_id]
+
+
+def department_of(ctx: Context, current: Any) -> int | None:
+    """Neue Einträge bekommen die gewählte Abteilung, vorhandene behalten ihre"""
+    if current is not None:
+        found: int | None = current.department_id
+        return found
+    return ctx.department_id if ctx.department_id in ctx.departments else None
 
 
 def merged(item: Item) -> Values:

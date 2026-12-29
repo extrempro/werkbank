@@ -414,3 +414,164 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
   await page.unrouteAll({ behavior: "wait" });
   await clearPoints(page, tag);
 });
+
+test("Access Points: SSIDs, VLANs am Anschluss und RADIUS-VLANs im Blatt", async ({
+  page,
+}, testInfo) => {
+  const tag = tagOf(testInfo);
+  await loginAs(page, ALL, "Rita Rack");
+  await clearPoints(page, tag);
+  await cleanUp(page, tag);
+  const floor = await floorWithPlan(page, tag);
+  await post(page, API, {
+    name: `AP-9 ${tag}`,
+    floor_id: floor,
+    position: { x: 40, y: 60 },
+    device: { source: "hand", model: "Modell A", serial: `BSP-9-${tag}` },
+  });
+  // In der Testumgebung gibt es weder FortiGate noch gelesene Switches: Was sie melden, kommt
+  // aus dem Test. Die Berechnung selbst prüfen die Tests am Server.
+  let stored: number[] | null = null;
+  const label = (number: number) => ({ number, text: `${number} Projekt` });
+  await page.route(`**${API}/liste`, async (route) => {
+    const response = await route.fetch();
+    const rows = (await response.json()) as (Named & { device: object })[];
+    const json = rows.map((row) =>
+      row.name === `AP-9 ${tag}`
+        ? {
+            ...row,
+            device: { ...row.device, firewall: "fw-a", by_hand: false },
+            port: { id: 1, title: "PP-1, Anschluss 1" },
+            uplink: { id: 2, title: "SW-1, Anschluss 1" },
+            vlans: { state: "fehlt", missing: ["30 Geräte"], reason: "" },
+          }
+        : row,
+    );
+    return route.fulfill({ response, json });
+  });
+  await page.route(`**${API}/wlan/*`, (route) => {
+    const ssid = {
+      name: "",
+      bands: ["2,4 GHz", "5 GHz"],
+      bridge: true,
+      vlans: [{ number: 30, text: "30 Geräte" }],
+      pool: false,
+      schedule: "",
+      radius: null,
+    };
+    const radius = {
+      vlans: stored?.map(label) ?? null,
+      at: stored && "2026-01-02T08:00:00Z",
+      by: stored ? "Ina Beispiel" : "",
+      by_oid: null,
+    };
+    const need = (
+      vlan: number,
+      text: string,
+      why: string,
+      present: string,
+    ) => ({
+      vlan,
+      text,
+      why: [why],
+      present,
+    });
+    return route.fulfill({
+      json: {
+        online: true,
+        ssids: [
+          { ...ssid, id: 1, ssid: "geraete", schedule: "Betriebszeit" },
+          { ...ssid, id: 2, ssid: "projekt", vlans: [label(40)], radius },
+          { ...ssid, id: 3, ssid: "gaeste", bridge: false, vlans: [] },
+        ],
+        check: {
+          state: "fehlt",
+          reason: "",
+          needs: [
+            need(
+              0,
+              "10 Verwaltung",
+              "Verwaltung des Access Points",
+              "liegt_an",
+            ),
+            need(30, "30 Geräte", "SSID geraete", "fehlt"),
+            need(40, "40 Projekt", "SSID projekt", "nur_untagged"),
+          ],
+          more: ["42 Projekt"],
+          more_count: 1,
+          unclear: stored ? [] : ["projekt"],
+          read_at: "2026-01-02T06:40:00Z",
+          port: "SW-1, Anschluss 1",
+          device_id: 1,
+        },
+        run: {
+          joined: "2026-01-01T05:00:00Z",
+          restarted: "2026-01-01T04:59:00Z",
+          failure: "",
+          speed: 100,
+          neighbour: "sw-1, port1",
+          neighbour_state: "passt",
+          radios: [{ band: "5 GHz", channel: 48, load: 9 }],
+        },
+        can_edit: true,
+      },
+    });
+  });
+  await page.route(`**${API}/ssids/2/radius`, (route) => {
+    if (route.request().method() === "PUT") {
+      stored = (route.request().postDataJSON() as { vlans: number[] }).vlans;
+      return route.fulfill({ json: { id: 2 } });
+    }
+    const choices = Array.from({ length: 14 }, (_, index) => ({
+      ...label(41 + index),
+      hint: index === 0 ? "hat in der FortiGate einen Namen für RADIUS" : "",
+    }));
+    return route.fulfill({
+      json: { ssid: "projekt", firewall: "fw-a", picked: [41], choices },
+    });
+  });
+
+  await page.goto("/bestand/racks/access-points");
+  const main = page.getByRole("main");
+  await main.getByLabel("Suchen").fill(`AP-9 ${tag}`);
+  const row = main.getByRole("row", { name: new RegExp(`AP-9 ${tag}`) });
+  await expect(row).toContainText("VLAN 30 fehlt");
+  await expectNoA11yViolations(page);
+  await row.getByText(`BSP-9-${tag}`).click();
+  const sheet = page.getByRole("dialog", { name: `Access Point AP-9 ${tag}` });
+  await expect(
+    sheet.getByText("VLAN 30 fehlt am Switch-Anschluss"),
+  ).toBeVisible();
+  const port = sheet.getByRole("region", { name: /^VLANs am Anschluss/ });
+  await expect(port.getByText("teilweise nicht prüfbar")).toBeVisible();
+  await expect(port.getByRole("listitem")).toHaveCount(3);
+  await expect(
+    port.getByRole("link", { name: "VLANs am Switch ansehen" }),
+  ).toBeVisible();
+  await expect(sheet.getByText("üblich sind 1000 Mbit/s")).toBeAttached();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  await sheet
+    .getByRole("button", { name: "RADIUS-VLANs hinterlegen für projekt" })
+    .click();
+  const form = page.getByRole("dialog", { name: "RADIUS-VLANs für projekt" });
+  await form.getByLabel("Suchen").fill("42");
+  await form.getByRole("checkbox", { name: "42 Projekt" }).check();
+  await expect(form.getByText("Diese VLANs (2 gewählt)")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await form.getByRole("button", { name: "Speichern" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(
+    page.getByText("Die RADIUS-VLANs für projekt sind gespeichert."),
+  ).toBeVisible();
+  await expect(
+    sheet.getByText("Hinterlegt: 41 Projekt, 42 Projekt."),
+  ).toBeVisible();
+  await expect(sheet.getByText("teilweise nicht prüfbar")).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  await page.unrouteAll({ behavior: "wait" });
+  await clearPoints(page, tag);
+});

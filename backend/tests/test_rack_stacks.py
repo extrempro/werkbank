@@ -89,6 +89,7 @@ def test_create_change_dissolve(world: Stacks) -> None:
     for device, place, unit in ((a, rack, 40), (b, rack, 12), (c, far, 3)):
         body = {"place": {"rack_id": place, "unit": unit, "side": "vorn"}}
         world.send("put", f"/geraete/{device}/platz", body)
+    before = world.db.scalar(select(func.max(AuditLog.id))) or 0
     stack = world.stack("Stack A", a, b)["id"]
     assert world.shown(b) == [("sw-1", 1, True), ("sw-2", 2, False)]
     # Nummern und Master tauschen, eins kommt dazu; ab 0 zählen geht auch
@@ -117,7 +118,12 @@ def test_create_change_dissolve(world: Stacks) -> None:
     actions = list(
         world.db.scalars(
             select(AuditLog.action)
-            .where(AuditLog.object_type == "rack_stack", AuditLog.object_id == str(stack))
+            .where(
+                AuditLog.object_type == "rack_stack",
+                AuditLog.object_id == str(stack),
+                # Migrationstests legen die Tabelle neu an, dann beginnen die Nummern von vorn
+                AuditLog.id > before,
+            )
             .order_by(AuditLog.id)
         )
     )

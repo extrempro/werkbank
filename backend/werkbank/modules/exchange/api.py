@@ -35,13 +35,13 @@ from werkbank.modules.exchange.csvfile import (
 )
 from werkbank.modules.exchange.importer import TABLES, Outcome, Source, run_import
 from werkbank.modules.exchange.netbox import PLACES_MAX
-from werkbank.modules.exchange.netbox_api import may_fetch_nets, may_fetch_racks
+from werkbank.modules.exchange.netbox_api import may_fetch_nets, may_fetch_racks, may_fetch_zones
 from werkbank.modules.exchange.racks import room_path
 from werkbank.modules.exchange.tables import ID_COLUMN, Context, Scope, Table
 from werkbank.modules.monitoring.admin import netbox_config
 from werkbank.modules.network.areas import access_of
 from werkbank.modules.network.ips import ID_MAX
-from werkbank.modules.network.responsible import Ref
+from werkbank.modules.network.responsible import Ref, department_names
 from werkbank.modules.network.subnets import READ_ROLES, _site_names
 from werkbank.modules.racks.common import RACK_ROLES, DbId, rack_access, room_refs
 
@@ -83,11 +83,14 @@ class ExchangeOut(BaseModel):
     sites: list[Ref]
     # Bereiche, in die neue Einträge kommen dürfen
     own_areas: list[Ref]
+    # Abteilungen, die für neue Einträge zuständig sein können
+    departments: list[Ref]
     # Verbindung zu NetBox eingerichtet und die Person darf etwas davon pflegen
     netbox: bool
     # Racks und Geräte bzw. Netze und IP-Adressen
     netbox_racks: bool
     netbox_nets: bool
+    netbox_dns: bool
     # Warum „Aus NetBox holen“ fehlt; leer, wenn es geht. Ohne Recht steht nie etwas über die
     # Verbindung da
     netbox_missing: Literal["", "recht", "verbindung"]
@@ -110,7 +113,8 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
         **(racks.choices() if user.has_any_role(*RACK_ROLES) else {}),
     }
     fetch_racks, fetch_nets = may_fetch_racks(db, user), may_fetch_nets(db, user)
-    may_fetch = fetch_racks or fetch_nets
+    fetch_zones = may_fetch_zones(user)
+    may_fetch = fetch_racks or fetch_nets or fetch_zones
     connected = netbox_config(db, settings) is not None
     missing: Literal["", "recht", "verbindung"] = "" if connected else "verbindung"
     if not may_fetch:
@@ -139,9 +143,11 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
         areas=_refs(netz.areas),
         sites=_refs(_site_names(db)),
         own_areas=_refs({key: name for key, name in netz.areas.items() if key in may}),
+        departments=_refs(department_names(db)),
         netbox=may_fetch and connected,
         netbox_racks=fetch_racks,
         netbox_nets=fetch_nets,
+        netbox_dns=fetch_zones,
         netbox_missing=missing,
     )
 
@@ -236,6 +242,8 @@ class ImportIn(BaseModel):
     files: list[FileIn] = Field(min_length=1, max_length=FILES_MAX)
     # Bereich für Einträge, die noch keinen haben
     area_id: DbId | None = None
+    # Zuständige Abteilung für neue Einträge
+    department_id: DbId | None = None
     # Orte aus NetBox mit ihrem Technikraum; 0: bewusst keiner
     rooms: dict[Annotated[str, Field(max_length=300)], Annotated[int, Field(ge=0, le=ID_MAX)]] = (
         Field(default_factory=dict, max_length=PLACES_MAX)
@@ -308,6 +316,8 @@ class ImportOut(BaseModel):
     links: int
     # Zeilen, denen nur der Bereich fehlt
     area_missing: int
+    # Zeilen, denen die zuständige Abteilung fehlt
+    department_missing: int
 
 
 def _import_out(outcome: Outcome, db: Session) -> ImportOut:
@@ -360,6 +370,7 @@ def _import_out(outcome: Outcome, db: Session) -> ImportOut:
         else [],
         links=outcome.links,
         area_missing=sum(row.no_area for source in sources for row in source.rows),
+        department_missing=sum(row.no_department for source in sources for row in source.rows),
     )
 
 
@@ -436,7 +447,15 @@ def _run(request: Request, user: CurrentUser, db: Session, body: ImportIn) -> Im
     started = monotonic()
     try:
         outcome = run_import(
-            engine, request, user, _files(body), body.area_id, body.rooms, expected, record
+            engine,
+            request,
+            user,
+            _files(body),
+            body.area_id,
+            body.department_id,
+            body.rooms,
+            expected,
+            record,
         )
     except CsvError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None

@@ -10,6 +10,7 @@ from werkbank.core.roles import Role
 from werkbank.modules.exchange.cabling import find_port, split_port
 from werkbank.modules.exchange.racks import DEVICES
 from werkbank.modules.exchange.tables import (
+    ChoiceMissingError,
     Column,
     Context,
     Item,
@@ -20,7 +21,8 @@ from werkbank.modules.exchange.tables import (
     area_id_of,
     choice,
     clean_area,
-    default_area,
+    default_choices,
+    department_of,
     key_for,
     line,
     merged,
@@ -362,7 +364,7 @@ class Vlans(AreaTable):
         return note(text, 2000) if column == "Notiz" else line(text, 120, column)
 
     def prepare(self, ctx: Context, item: Item) -> None:
-        default_area(ctx, access_for(ctx), item)
+        default_choices(ctx, access_for(ctx), item)
 
     def save_one(self, ctx: Context, item: Item) -> int:
         values = merged(item)
@@ -373,7 +375,7 @@ class Vlans(AreaTable):
             note=values.get("Notiz", ""),
             area_id=area_id_of(access_for(ctx), item, current),
             site_id=_site_id(ctx, item, current),
-            department_id=current.department_id if current else None,
+            department_id=department_of(ctx, current),
         )
         if item.id is None:
             return vlan_api.create_vlan(ctx.request, body, ctx.user, ctx.db)["id"]
@@ -434,7 +436,7 @@ class Parents(AreaTable):
         return note(text, 2000) if column == "Notiz" else line(text, 120, column)
 
     def prepare(self, ctx: Context, item: Item) -> None:
-        default_area(ctx, access_for(ctx), item)
+        default_choices(ctx, access_for(ctx), item)
 
     def save_one(self, ctx: Context, item: Item) -> int:
         values = merged(item)
@@ -445,7 +447,7 @@ class Parents(AreaTable):
             note=values.get("Notiz", ""),
             area_id=area_id_of(access_for(ctx), item, current),
             site_id=_site_id(ctx, item, current),
-            department_id=current.department_id if current else None,
+            department_id=department_of(ctx, current),
         )
         if item.id is None:
             return parent_api.create_parent(ctx.request, body, ctx.user, ctx.db)["id"]
@@ -517,7 +519,7 @@ class Subnets(AreaTable):
         return note(text, 2000) if column == "Notiz" else line(text, 120, column)
 
     def prepare(self, ctx: Context, item: Item) -> None:
-        default_area(ctx, access_for(ctx), item)
+        default_choices(ctx, access_for(ctx), item)
         # Kommt das VLAN aus einer eigenen Zeile, gehört sie dazu. Ohne sie entstünde es noch
         # einmal am Netz, ohne seinen Namen
         values = merged(item)
@@ -541,7 +543,13 @@ class Subnets(AreaTable):
         wanted = _int(values.get("VLAN", ""))
         vlan = ctx.db.get(NetVlan, current.vlan_id) if current and current.vlan_id else None
         keep = vlan and vlan.number == wanted and same_place(vlan.site_id, site_id)
-        vlan_id = vlan.id if vlan and keep else numbers.get(wanted, site_id, area_id)
+        vlan_id = (
+            vlan.id
+            if vlan and keep
+            else numbers.get(wanted, site_id, area_id, department_of(ctx, None))
+        )
+        if numbers.added and ctx.departments and department_of(ctx, None) is None:
+            raise ChoiceMissingError(area=False, department=True)
         subnets._audit_vlans(ctx.db, ctx.user, ips._ip(ctx.request), numbers)
         body = subnets.SubnetIn(
             cidr=values["Netz"],
@@ -552,7 +560,7 @@ class Subnets(AreaTable):
             note=values.get("Notiz", ""),
             area_id=area_id,
             site_id=site_id,
-            department_id=current.department_id if current else None,
+            department_id=department_of(ctx, current),
         )
         entry_id = item.id
         if entry_id is None:

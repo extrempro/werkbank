@@ -21,7 +21,7 @@ from werkbank.modules.exchange.csvfile import CsvError, read_csv, unpack, write_
 from werkbank.modules.exchange.importer import excel_hint, table_for
 from werkbank.modules.exchange.racks import groups_text, parse_groups
 from werkbank.modules.exchange.tables import RowError, day, units
-from werkbank.modules.inventory.models import InventorySite
+from werkbank.modules.inventory.models import InventoryDepartment, InventorySite
 from werkbank.modules.network.ips import lock_nets
 from werkbank.modules.network.models import (
     NetHost,
@@ -774,3 +774,27 @@ def test_vlans_at_ports(ex: Exchange) -> None:
     assert [change["field"] for change in row["changes"]] == ["Beschriftung"]
     ex.apply("Gerät;Anschluss;VLAN untagged;VLANs tagged\nSW-1;1;keine;keine\n")
     assert any(";SW-1;1;" in line and line.endswith(";;") for line in ex.lines("anschluesse"))
+
+
+@pytest.mark.db
+def test_department_is_required(ex: Exchange) -> None:
+    """Auch bei eigenen Dateien, zusammen mit dem Bereich und nur für Neues"""
+    ex.login(ALL)
+    ex.apply(MODELS, "Rack;Raum;Höhe (HE)\nALT;Server;42\n")
+    a, _ = ex.areas()
+    ex.login(ALL)
+    department = InventoryDepartment(name=f"{PREFIX} Technik")
+    ex.db.add(department)
+    ex.db.commit()
+    text = "Rack;Raum;Höhe (HE);Notiz\nALT;Server;42;neu\nNEU;Server;42;\n"
+    result = ex.preview(text)
+    assert (result["area_missing"], result["department_missing"]) == (2, 1)
+    result = ex.preview(text, area_id=a)
+    assert (result["area_missing"], result["department_missing"]) == (0, 1)
+    reasons = {row["title"].split(" ")[0]: row["reason"] for row in result["rows"]}
+    assert reasons["ALT"] == "" and "zuständige Abteilung fehlt" in reasons["NEU"]
+    # DNS-Zonen haben keine Abteilung
+    assert ex.preview("Zone\nexample.com\n")["department_missing"] == 0
+    ex.apply(text, area_id=a, department_id=department.id)
+    found = {name: number for name, number in ex.db.execute(select(Rack.name, Rack.department_id))}
+    assert found == {"ALT": None, "NEU": department.id}

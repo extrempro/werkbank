@@ -16,6 +16,7 @@ from werkbank.modules.monitoring.fortigate.client import (
     FortiGateError,
     NotAvailableError,
 )
+from werkbank.modules.monitoring.fortigate.wlan import wlan
 
 TEXT_MAX = 255
 COMMENT_MAX = 1023
@@ -378,6 +379,7 @@ LABELS = {
     "hits": "Trefferzähler",
     "ha_peers": "HA-Mitglieder",
     "access_points": "Access Points",
+    "wlan": "SSIDs",
     "switches": "Verwaltete Switches",
 }
 
@@ -424,8 +426,8 @@ def access_point(row: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def access_points(client: FortiGateClient) -> list[dict[str, Any]] | None:
-    """None: Diese FortiGate verwaltet kein WLAN (HTTP 404)."""
+def managed_aps(client: FortiGateClient) -> list[dict[str, Any]] | None:
+    """Rohe Zeilen. None: Diese FortiGate verwaltet kein WLAN (HTTP 404)."""
     try:
         rows = client.monitor("wifi/managed_ap").results
     except NotAvailableError:
@@ -434,8 +436,25 @@ def access_points(client: FortiGateClient) -> list[dict[str, Any]] | None:
         return None
     if len(rows) > AP_LIMIT:
         raise FortiGateError(f"Mehr als {AP_LIMIT} Einträge, nicht übernommen.")
-    shaped = [access_point(row) for row in rows if isinstance(row, dict)]
-    return [item for item in shaped if item is not None]
+    return [row for row in rows if isinstance(row, dict) and access_point(row) is not None]
+
+
+def _read_access_points(client: FortiGateClient, runtime: dict[str, Any], notes: list[str]) -> None:
+    """Access Points und, wenn es welche gibt, ihre SSIDs und ihr Betrieb (wlan.py)"""
+    runtime["access_points"] = runtime["wlan"] = None
+    try:
+        rows = managed_aps(client)
+    except FortiGateError as error:
+        notes.append(f"{LABELS['access_points']}: {error}")
+        return
+    if rows is None:
+        return
+    shaped = [access_point(row) for row in rows]
+    runtime["access_points"] = [item for item in shaped if item is not None]
+    if rows:
+        runtime["wlan"], note = wlan(client, rows)
+        if note:
+            notes.append(f"{LABELS['wlan']}: {note}")
 
 
 # Mehr verwaltet auch die größte FortiGate nicht
@@ -664,11 +683,7 @@ def fetch(client: FortiGateClient) -> Fetched:
         except FortiGateError as error:
             notes.append(f"{LABELS['ha_peers']}: {error}")
     runtime["ha_peers"] = peers
-    try:
-        runtime["access_points"] = access_points(client)
-    except FortiGateError as error:
-        runtime["access_points"] = None
-        notes.append(f"{LABELS['access_points']}: {error}")
+    _read_access_points(client, runtime, notes)
     try:
         runtime["switches"] = switches(client, config.get("interfaces") or [])
     except FortiGateError as error:

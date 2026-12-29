@@ -54,9 +54,11 @@ const data: Exchange = {
   areas: [{ id: 1, name: "Haustechnik" }],
   sites: [{ id: 7, name: "Standort A" }],
   own_areas: [{ id: 1, name: "Haustechnik" }],
+  departments: [],
   netbox: false,
   netbox_racks: true,
   netbox_nets: true,
+  netbox_dns: true,
   netbox_missing: "",
 };
 const preview: ImportResult = {
@@ -76,6 +78,7 @@ const preview: ImportResult = {
   rooms: [],
   links: 0,
   area_missing: 0,
+  department_missing: 0,
 };
 
 describe("chosenRows", () => {
@@ -114,7 +117,7 @@ it("zählt neu und geändert", () => {
 
 /** Ohne Filter nach Tenant */
 const everyone = { tenants: [], no_tenant: false };
-const all = ["netze", "vlans", "ip_adressen"];
+const all = ["netze", "vlans", "ip_adressen", "dns_zonen"];
 
 describe("ExchangePage", () => {
   const requests: { url: string; body: Record<string, unknown> }[] = [];
@@ -192,6 +195,7 @@ describe("ExchangePage", () => {
     expect(requests[0]?.body).toEqual({
       files: [{ name: "racks.csv", data: btoa("Name\nA") }],
       area_id: 1,
+      department_id: null,
       rooms: {},
     });
     expect(screen.getByText(/liest die Werkbank nicht: Farbe/)).toBeTruthy();
@@ -250,6 +254,7 @@ describe("ExchangePage", () => {
       ],
       links: 0,
       area_missing: 0,
+      department_missing: 0,
       rooms: [
         { id: 4, name: "Gebäude A > Keller" },
         { id: 5, name: "Gebäude A > Server" },
@@ -341,6 +346,7 @@ describe("ExchangePage", () => {
           { name: "netbox_kabel.csv", data: "Qg==" },
         ],
         area_id: 1,
+        department_id: null,
         rooms: {},
       },
     ]);
@@ -370,14 +376,18 @@ describe("ExchangePage", () => {
     window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
     render(<ExchangePage />);
     fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
-    expect(screen.getByText("Netze, VLANs und IP-Adressen ohne Datei übernehmen.")).toBeTruthy();
+    expect(
+      screen.getByText("Netze, VLANs, IP-Adressen und DNS-Zonen ohne Datei übernehmen."),
+    ).toBeTruthy();
     const dialog = within(await screen.findByRole("dialog", { name: "Aus NetBox holen" }));
     // Wer keine Racks pflegt, bekommt sie nicht angeboten
     expect(dialog.queryByRole("radio", { name: /^Racks/ })).toBeNull();
     fireEvent.click(dialog.getByRole("radio", { name: /^Alle Netze/ }));
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
     expect(
-      await dialog.findByText("Hier gibt es in NetBox keine Netze, VLANs und IP-Adressen."),
+      await dialog.findByText(
+        "Hier gibt es in NetBox keine Netze, VLANs, IP-Adressen und DNS-Zonen.",
+      ),
     ).toBeTruthy();
     fireEvent.click(dialog.getByRole("checkbox", { name: "Nur, was keinen Tenant hat" }));
     fireEvent.focus(dialog.getByRole("combobox", { name: /Nur bestimmte Tenants/ }));
@@ -414,12 +424,13 @@ describe("ExchangePage", () => {
     fireEvent.click(box("Netze (Präfixe)"));
     expect(dialog.getByText(/nur, wenn ihr Netz schon in der Werkbank steht/)).toBeTruthy();
     fireEvent.click(box("IP-Adressen"));
+    fireEvent.click(box("DNS-Zonen"));
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
     expect(await dialog.findByText("Hier gibt es in NetBox keine VLANs.")).toBeTruthy();
     expect(requests.at(-1)?.body).toMatchObject({ art: "alle_netze", parts: ["vlans"] });
     fireEvent.click(box("VLANs"));
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
-    expect(dialog.getByText(/Wähl noch Netze, VLANs oder IP-Adressen/)).toBeTruthy();
+    expect(dialog.getByText(/Wähl noch Netze, VLANs, IP-Adressen oder DNS-Zonen/)).toBeTruthy();
     expect(requests).toHaveLength(1);
     // Ein einzelnes Netz kommt mit seinem VLAN, die Adressen darin auf Wunsch
     fireEvent.click(dialog.getByRole("radio", { name: /^Einzelne Netze/ }));
@@ -460,6 +471,89 @@ describe("ExchangePage", () => {
     await screen.findByRole("heading", { name: "Vorschau" });
     expect(requests.at(-1)?.body).toMatchObject({ area_id: 2 });
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "IT" }).checked).toBe(true);
+  });
+
+  it("holt DNS-Zonen einzeln oder alle, ohne Bereich und Abteilung", async () => {
+    answer = {
+      ...data,
+      netbox: true,
+      netbox_racks: false,
+      netbox_nets: false,
+      own_areas: [...data.own_areas, { id: 2, name: "IT" }],
+      departments: [{ id: 5, name: "Technik" }],
+    };
+    fetched = { files: [], notes: [] };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    render(<ExchangePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
+    expect(screen.getByText("DNS-Zonen ohne Datei übernehmen.")).toBeTruthy();
+    const dialog = within(await screen.findByRole("dialog", { name: "Aus NetBox holen" }));
+    expect(dialog.queryByRole("radio", { name: /Netze/ })).toBeNull();
+    expect(dialog.queryByRole("radio", { name: "Technik" })).toBeNull();
+    fireEvent.focus(dialog.getByRole("combobox", { name: /DNS-Zone hinzufügen/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /sw-1/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]?.body).toMatchObject({ art: "dns_zonen", ids: [4] });
+    expect(await dialog.findByText("Hier gibt es in NetBox keine DNS-Zonen.")).toBeTruthy();
+    fireEvent.click(dialog.getByRole("radio", { name: /^Alle DNS-Zonen/ }));
+    expect(dialog.queryByRole("group", { name: "Was davon?" })).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]?.body).toMatchObject({ art: "alle_netze", parts: ["dns_zonen"] });
+  });
+
+  it("fragt die zuständige Abteilung vor dem Holen und nimmt sie für die Vorschau", async () => {
+    const departments = [
+      { id: 5, name: "Technik" },
+      { id: 6, name: "Verwaltung" },
+    ];
+    answer = { ...data, netbox: true, departments };
+    fetched = {
+      files: [{ name: "netbox_vlans.csv", data: "QQ==", size: 1, rows: 3 }],
+      notes: [],
+    };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    render(<ExchangePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Aus NetBox holen" }));
+    fireEvent.click(dialog.getByRole("radio", { name: /^Alle Racks/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    expect(dialog.getByText(/Wähl die Abteilung, die für neue/)).toBeTruthy();
+    expect(dialog.getByRole("alert").textContent).toBe("Wähl noch die zuständige Abteilung.");
+    expect(requests).toHaveLength(0);
+    fireEvent.click(dialog.getByRole("radio", { name: "Verwaltung" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    await screen.findByRole("heading", { name: "Vorschau" });
+    expect(requests.at(-1)?.body).toMatchObject({ area_id: 1, department_id: 6 });
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Verwaltung" }).checked).toBe(true);
+  });
+
+  it("verlangt die Abteilung auch bei Dateien", async () => {
+    const departments = [
+      { id: 5, name: "Technik" },
+      { id: 6, name: "Verwaltung" },
+    ];
+    answer = { ...data, own_areas: [...data.own_areas, { id: 2, name: "IT" }], departments };
+    found = { ...preview, area_missing: 2, department_missing: 1 };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    const { container } = render(<ExchangePage />);
+    await screen.findByRole("tab", { name: "Importieren" });
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File(["Name\nA"], "racks.csv")] } });
+    expect(await screen.findByText(/Bei 1 Eintrag fehlt die zuständige Abteilung/)).toBeTruthy();
+    expect(
+      screen.getByText(/Der Bereich und die zuständige Abteilung .* fehlen noch/),
+    ).toBeTruthy();
+    found = { ...preview, department_missing: 1 };
+    fireEvent.click(screen.getByRole("radio", { name: "IT" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(await screen.findByText(/Bei 1 Eintrag fehlt die zuständige Abteilung/)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Vorschau" })).toBeNull();
+    found = preview;
+    fireEvent.click(screen.getByRole("radio", { name: "Technik" }));
+    expect(await screen.findByRole("heading", { name: "Vorschau" })).toBeTruthy();
+    expect(requests.at(-1)?.body).toMatchObject({ area_id: 2, department_id: 5 });
   });
 
   it("wählt Änderungen an Vorhandenem nicht vor und merkt sich die Nummern", async () => {

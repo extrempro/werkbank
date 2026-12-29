@@ -186,14 +186,3 @@ def load_views(get: Getter, config: NetboxConfig) -> list[dict[str, Any]]:
 def load_zones(get: Getter, config: NetboxConfig, view_id: int | None) -> list[dict[str, Any]]:
     params = [] if view_id is None else [("view_id", str(view_id))]
     return list_all(get, config, f"{API}/zones/", params)
-
-
-def load_records(get: Getter, config: NetboxConfig, zone_ids: list[int]) -> list[dict[str, Any]]:
-    records: list[dict[str, Any]] = []
-    # mehrere Zonen je Anfrage, die Adresse bleibt kurz
-    for start in range(0, len(zone_ids), 40):
-        chunk = zone_ids[start : start + 40]
-        records.extend(
-            list_all(get, config, f"{API}/records/", [("zone_id", str(zone)) for zone in chunk])
-        )
-    return records
