@@ -138,6 +138,8 @@ function Face({ box: { unit, w, h }, small }: { box: Box; small: boolean }) {
           <text x={left + 45} y={small ? 7 : -1} className="topo-big">
             {name}
           </text>
+          {/* Trennt Name und Art, sonst gälten sie für Vorleseprogramme als ein Wort */}
+          {!small && " "}
           {!small && (
             <text x={left + 45} y={16} className="topo-kind">
               {kindText(unit)}
