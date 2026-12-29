@@ -459,7 +459,8 @@ class Run:
 
     def _seat_only(self, table: Table, row: Row, item: Item, before: Values) -> None:
         """Steht das Gerät hier in keinem Rack, füllt der Platz aus NetBox nur eine Lücke und ist
-        vorausgewählt. Was sonst abweicht, würde mit derselben Zeile überschrieben: Es wartet."""
+        vorausgewählt. Was sonst abweicht, würde mit derselben Zeile überschrieben: Es wartet.
+        Der gewählte Bereich gilt wie bei jeder Änderung, wenn es noch keinen hat."""
         if (
             table.key != "geraete"
             or not row.netbox
@@ -468,7 +469,7 @@ class Run:
             or self._other_number(row, item)
         ):
             return
-        place = {key: text for key, text in item.values.items() if key in PLACE}
+        place = {key: text for key, text in item.values.items() if key in (*PLACE, "Bereich")}
         row.seated, row.waits = True, len(place) < len(item.values)
         item.values = place
 
@@ -519,6 +520,8 @@ class Run:
             keys[key] = entry_id
             if table.key in MODELS:
                 self._space(table, row, item, after[entry_id])
+            if row.seated:
+                ctx.seated[entry_id] = row.key
             if same and loose:
                 continue
             ctx.written[(table.key, entry_id)] = row.key
@@ -691,7 +694,8 @@ def _note_waiting(sources: list[Source]) -> None:
         if names:
             source.notes.append(
                 f"Hier kommt erst nur der Platz im Rack: {some_names(names)}. Was dort sonst noch "
-                "anders ist als in NetBox, siehst du beim nächsten Holen."
+                "anders ist als in NetBox, siehst du, wenn du es danach noch einmal ohne „Nur, was "
+                "noch nicht übernommen ist“ holst."
             )
 
 

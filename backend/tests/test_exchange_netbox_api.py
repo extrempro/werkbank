@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import settings_with_key
@@ -977,6 +977,42 @@ def test_known_device_gets_its_place(live: Live, only_new: bool, numbered: bool)
     _, preview = _preview(live, "racks", 1)
     assert [row["held"] for row in preview["rows"]] == [True]
     assert not live.fetch("racks", 1, only_new=True)["files"]
+
+
+@pytest.mark.db
+def test_only_the_place_comes_along(live: Live) -> None:
+    """Mit dem Haken kommen hier entfernte Kabel und neue Anschlüsse bekannter Geräte nicht"""
+    live.login(ALL)
+    live.take(live.fetch("racks", 1))
+    live.db.execute(delete(RackCable))
+    _take_out(live, "sw-1")
+    live.netbox.port("interfaces", 150, 1, "eth7", COPPER)
+    _, preview = _preview(live, "racks", 1, choice={"only_new": True})
+    assert [(row["table"], row["title"]) for row in preview["rows"]] == [("geraete", "sw-1")]
+    # Sonst schon, und das Kabel hängt am Platz: Ohne Rack gibt es keins
+    body, preview = _preview(live, "racks", 1)
+    seat = next(row for row in preview["rows"] if row["table"] == "geraete")
+    cables = [row for row in preview["rows"] if row["table"] == "kabel"]
+    assert cables and all(seat["key"] in row["needs"] for row in cables)
+    _apply(live, body, preview)
+    assert _device(live, "sw-1").unit == 40 and live.count(RackCable) == 1
+
+
+@pytest.mark.db
+def test_place_brings_the_chosen_area(live: Live) -> None:
+    """Der gewählte Bereich gilt auch hier, sonst bliebe das Gerät ohne"""
+    live.login(ALL)
+    live.take(live.fetch("racks", 1))
+    _take_out(live, "sw-1")
+    area = NetArea(name="Bereich A")
+    live.db.add(area)
+    live.db.commit()
+    body, preview = _preview(live, "racks", 1, choice={"only_new": True}, area_id=area.id)
+    row = next(row for row in preview["rows"] if row["table"] == "geraete")
+    assert "Bereich" in {change["field"] for change in row["changes"]}
+    assert not any("erst nur" in note for file in preview["files"] for note in file["notes"])
+    _apply(live, body, preview)
+    assert _device(live, "sw-1").area_id == area.id
 
 
 @pytest.mark.db

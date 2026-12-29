@@ -223,6 +223,8 @@ class Selection:
         self.every = self.devices
         # Schon übernommen und darum weggelassen
         self.dropped: dict[int, Item] = {}
+        # Davon hier noch in keinem Rack: Von ihnen kommt nur der Platz
+        self.seats: list[Item] = []
         if only_new:
             self._drop_known()
         self.cables, self.neighbours = self._cables()
@@ -286,33 +288,38 @@ class Selection:
 
     def _drop_known(self) -> None:
         """Lässt weg, was seine Nummer schon hat. Was die Werkbank nur am Namen erkennt, bleibt
-        dabei: Beim Übernehmen merkt sie sich dann die Nummer. Dabei bleibt auch, was hier noch in
-        keinem Rack steht, in NetBox aber schon."""
-        unplaced = {
-            row["id"]
-            for row in self.devices
-            if id_of(row.get("rack")) is not None and self.known.is_unplaced(row["id"])
-        }
-        no_unit = {row["id"] for row in self.devices if not _number(text_of(row.get("position")))}
-        stays = unplaced - no_unit
-        kept = [
-            row for row in self.devices if row["id"] not in self.known.devices or row["id"] in stays
-        ]
-        used = set(ids_of(kept, "rack"))
-        # Ein übernommenes Rack bleibt, wenn ein neues Gerät darin steckt
+        dabei: Beim Übernehmen merkt sie sich dann die Nummer."""
+        kept = [row for row in self.devices if row["id"] not in self.known.devices]
+        self._find_seats()
+        used = set(ids_of([*kept, *self.seats], "rack"))
+        # Ein übernommenes Rack bleibt, wenn ein Gerät dort seinen Platz bekommt
         racks = [
             row for row in self.racks if row["id"] in used or row["id"] not in self.known.racks
         ]
-        if left := len(self.devices) - len(kept):
+        if left := len(self.devices) - len(kept) - len(self.seats):
             self.notes.append(
                 f"{left} {'Gerät ist' if left == 1 else 'Geräte sind'} schon übernommen und "
                 f"{'bleibt' if left == 1 else 'bleiben'} weg."
             )
-        if missing := unplaced & no_unit:
-            self.notes.append(no_unit_note(self.known.devices[number] for number in missing))
-        own = {row["id"] for row in kept}
-        self.dropped = {row["id"]: row for row in self.devices if row["id"] not in own}
+        self.dropped = {row["id"]: row for row in self.devices if row["id"] in self.known.devices}
         self.devices, self.racks = kept, racks
+
+    def _find_seats(self) -> None:
+        """Übernommene Geräte, die in NetBox im Rack stehen und hier in keinem"""
+        rows = [
+            row
+            for row in self.devices
+            if id_of(row.get("rack")) is not None and self.known.is_unplaced(row["id"])
+        ]
+        self.seats = [row for row in rows if _number(text_of(row.get("position")))]
+        if self.seats:
+            self.notes.append(
+                "Schon übernommen, aber hier noch in keinem Rack: "
+                f"{some_names(self.known.devices[row['id']] for row in self.seats)}. "
+                "Der Platz aus NetBox kommt mit."
+            )
+        if no_unit := [self.known.devices[row["id"]] for row in rows if row not in self.seats]:
+            self.notes.append(no_unit_note(no_unit))
 
     def _twice(self, names: dict[int, str]) -> set[str]:
         """Namen, die in NetBox mehrere Geräte tragen, auch außerhalb der Auswahl. In der Werkbank
@@ -498,7 +505,7 @@ def _devices(found: Selection, addresses: bool) -> Table:
             *("Virtual Chassis", "VC Position", "VC ID", "VC Master", "VC Werkbank"),
         ]
     ]
-    for row in found.devices:
+    for row in [*found.devices, *found.seats]:
         kind = row.get("device_type")
         kind = kind if isinstance(kind, dict) else {}
         rack = id_of(row.get("rack"))

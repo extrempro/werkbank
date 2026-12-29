@@ -8,7 +8,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Behoben
 
-- **Aus NetBox holen, Platz im Rack:** Vorhandene Geräte ohne Rack bekommen ihn vorausgewählt (`seated` in `modules/exchange/importer.py`); andere Abweichungen am Gerät warten bis zum nächsten Holen. Mit „Nur, was noch nicht übernommen ist“ bleiben diese Geräte dabei.
+- **Aus NetBox holen, Platz im Rack:** Vorhandene Geräte ohne Rack bekommen ihn vorausgewählt (`seated` in `modules/exchange/importer.py`); andere Abweichungen am Gerät warten bis zum nächsten Holen. Mit „Nur, was noch nicht übernommen ist“ kommt der Platz dieser Geräte mit (`seats` in `netbox_fetch.py`).
 - **Geräte ohne Höheneinheit in NetBox:** Der Hinweis nennt sie mit Namen, auch mit dem Haken. Ändert sich nichts, verweist die Vorschau auf die Hinweise.
 
 ## [0.422.0] – 2026-12-29
