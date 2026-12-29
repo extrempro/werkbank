@@ -231,6 +231,9 @@ def test_api_rights_and_answers(db: Session, tmp_path: Path) -> None:
     }
     assert dns.asked == ["a.example.net"]
     assert client.get(f"/api/netz/records/{intern_id}/spf").json()["available"] is False
+    public.check = "keine"
+    db.commit()
+    assert client.get(url).json() == {"available": False, "texts": {}}
     assert client.get(f"/api/netz/records/{a_id}/spf").status_code == 422
     assert client.get("/api/netz/records/999999/spf").status_code == 404
     assert dns.asked == ["a.example.net"]

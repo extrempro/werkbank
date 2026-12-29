@@ -377,6 +377,23 @@ describe("ZonePage", () => {
     expect(screen.queryByRole("link", { name: /im Mail-Check prüfen/ })).toBeNull();
   });
 
+  it("zeigt sehr lange Einträge nur zum Teil", async () => {
+    const terms = Array.from({ length: 130 }, (_, index) => `falsch${index}: ip4:192.0.2.1`);
+    const spf = {
+      ...detail.records[0],
+      id: 7,
+      type: "TXT",
+      fqdn: "example.com",
+      value: `v=spf1 ${terms.join(" ")} -all`,
+      active: true,
+    };
+    stub({ "GET /api/netz/zones/1": { ...detail, records: [spf] } });
+    window.history.replaceState(null, "", "/bestand/netz/dns/1?auswahl=7");
+    render(<ZonePage id={1} />);
+    expect(await screen.findByText("+ 31 weitere Bestandteile")).toBeVisible();
+    expect(screen.getByText("+ 110 weitere Hinweise")).toBeVisible();
+  });
+
   it("blättert im Blatt durch die gezeigten Einträge", async () => {
     stub({ "GET /api/netz/zones/1": detail });
     render(<ZonePage id={1} />);
