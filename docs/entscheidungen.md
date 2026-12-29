@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 29.12.2026 | Gefundene Switches: Das Modell wählt eine Person einmal je Typ (erste sechs Zeichen der Seriennummer), keine eingebaute Liste der Modelle | Die FortiGate meldet das Modell verwalteter Switches nicht. Eine Liste müsste mit jedem neuen Modell gepflegt werden; die eigene Wahl gilt ab dem zweiten Gerät von selbst |
 | 29.12.2026 | Topologie in 3D mit three.js, Lage aus Standort, Abschnitt, Etage und Raum gerechnet, nicht aus dem Grundriss | Grundrisse gibt es nicht für jede Etage und ihre Maßstäbe sind verschieden; gezeigt werden soll, welche Leitung wohin führt, nicht der genaue Platz |
 | 29.12.2026 | Netzplan als SVG mit eigener Anordnung (`modules/racks/topologyLayout.ts`), kein Paket für Graphen | Die Anordnung folgt Gebäude und Raum, das kann keine allgemeine Bibliothek. Geräte bleiben echte Knöpfe für Tastatur und Screenreader; Zoom und Verschieben gab es schon für die Kabel |
 | 29.12.2026 | Gemeldete Nachbarn erscheinen im Netzplan neben den Kabeln und legen keine Kabel an | Eine Meldung ist eine Beobachtung und nur 24 Stunden gültig; was gilt, entscheidet eine Person |

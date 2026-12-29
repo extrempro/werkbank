@@ -161,9 +161,7 @@ export function FoundDevicesPage() {
               </div>
               {row.known && (
                 <div>
-                  <span className="pill pill-todo">
-                    Vermutlich schon „{row.known.name}“ ({row.known.reason})
-                  </span>
+                  <span className="pill pill-todo">Vermutlich schon „{row.known.name}“</span>
                 </div>
               )}
             </>

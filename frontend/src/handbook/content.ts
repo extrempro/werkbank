@@ -4734,7 +4734,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Was heißt „Vermutlich schon …“?",
-                    "Ein Gerät mit demselben Namen gibt es bereits. Trag dort die Seriennummer ein, dann verschwindet der Eintrag hier. Einen Switch kannst du dort auch unter „VLANs lesen aus“ wählen.",
+                    "Ein Gerät mit demselben Namen, aber ohne Seriennummer gibt es bereits. Trag sie dort ein, dann verschwindet der Eintrag hier. Einen Switch kannst du dort auch unter „VLANs lesen aus“ wählen.",
                   ],
                   [
                     "Warum steht eine FortiGate zweimal da?",

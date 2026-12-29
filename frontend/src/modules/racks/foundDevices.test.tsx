@@ -34,7 +34,7 @@ const DATA: FoundData = {
       serial: "S124FP0000000007",
       name: "switch-07",
       type: "S124FP",
-      known: { id: 21, name: "sw-7", reason: "gleicher Name" },
+      known: { id: 21, name: "sw-7" },
     }),
   ],
   types: [
@@ -189,7 +189,7 @@ describe("Gefundene Geräte", () => {
       "href",
       "/bestand/racks/geraete/21",
     );
-    expect(screen.getByText("Vermutlich schon „sw-7“ (gleicher Name)")).toBeVisible();
+    expect(screen.getByText("Vermutlich schon „sw-7“")).toBeVisible();
     expect(screen.getByText(/^1 Gerät gibt es vermutlich schon/)).toBeVisible();
     expect(screen.getByRole("link", { name: /Rack-Geräte/ })).toHaveAttribute(
       "href",

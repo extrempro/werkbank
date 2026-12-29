@@ -464,7 +464,7 @@ function ModelStep({
               onChange={(units) => onChange({ units })}
               problems={problems}
             />
-            {type.ports > 0 && (
+            {type.kind === "switch" && type.ports > 0 && (
               <TextField
                 label="Davon LWL-Anschlüsse"
                 id={`typ-lwl-${index}`}

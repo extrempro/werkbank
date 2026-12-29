@@ -9,7 +9,7 @@ Modell der Werkbank wählt eine Person einmal je Typ, danach wird dasselbe vorge
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal
 
@@ -33,8 +33,6 @@ FORTIGATE_ROLES = (Role.FORTIGATE_READER, Role.FORTIGATE_EDITOR)
 Kind = Literal["switch", "firewall"]
 SWITCH: Kind = "switch"
 FIREWALL: Kind = "firewall"
-SAME_SERIAL = "gleiche Seriennummer"
-SAME_NAME = "gleicher Name"
 TYPE_LENGTH = 6
 NAME_MAX = 80
 FIBER_PREFIX = "SFP"
@@ -44,6 +42,7 @@ _SOCKET = re.compile(r"port([0-9]{1,3})")
 _INTERFACE = re.compile(r"([a-z]{1,12})([0-9]{0,3})")
 # „x1“ und „sfp1“ sind an FortiGates Steckplätze für LWL
 _LIGHT = re.compile(r"x|sfp[a-z]*")
+_SERIAL = re.compile(r"[A-Za-z0-9._-]{1,80}")
 
 
 @dataclass(frozen=True)
@@ -52,7 +51,6 @@ class Known:
 
     id: int
     name: str
-    reason: str
 
 
 @dataclass(frozen=True)
@@ -80,17 +78,28 @@ class Found:
 class _Own:
     """Vorhandene Rack-Geräte, zum Nachschlagen"""
 
-    serials: dict[str, RackDevice] = field(default_factory=dict)
-    # Art und Name ohne Domain → Gerät
+    serials: set[str] = field(default_factory=set)
+    # Art und Name → Gerät, ganz und (nur mit Domain) ohne sie
     names: dict[tuple[str, str], RackDevice] = field(default_factory=dict)
+    shorts: dict[tuple[str, str], RackDevice] = field(default_factory=dict)
 
-    def match(self, kind: Kind, serial: str, names: Iterable[str]) -> Known | None:
-        if device := self.serials.get(norm_serial(serial)):
-            return Known(device.id, device.name, SAME_SERIAL)
+    def match(self, kind: Kind, names: Iterable[str]) -> Known | None:
+        """Gleicher Name. Die Domain darf auf einer Seite fehlen, aber nicht verschieden sein:
+        „fw.standort-a“ und „fw.standort-b“ sind zwei Geräte."""
         for name in names:
-            if name and (device := self.names.get((kind, short_name(name)))):
-                return Known(device.id, device.name, SAME_NAME)
+            full = _full_name(name)
+            found = self.names.get((kind, full))
+            if found is None and "." in full:
+                found = self.names.get((kind, short_name(full)))
+            elif found is None:
+                found = self.shorts.get((kind, full))
+            if full and found is not None:
+                return Known(found.id, found.name)
         return None
+
+
+def _full_name(name: str) -> str:
+    return name.strip().casefold()
 
 
 def _serials(db: Session) -> list[tuple[RackDevice, str]]:
@@ -108,11 +117,15 @@ def _serials(db: Session) -> list[tuple[RackDevice, str]]:
 def _own(rows: list[tuple[RackDevice, str]], linked: set[int | None]) -> _Own:
     out = _Own()
     for device, serial in rows:
+        # Mit eigener Seriennummer oder anderer Quelle ist es ein anderes Gerät, auch wenn es
+        # gleich heißt
         if serial:
-            out.serials.setdefault(serial, device)
-        # Ein verknüpfter Switch liest schon aus einer anderen Quelle, ist also ein anderer
-        if device.id not in linked:
-            out.names.setdefault((device.kind, short_name(device.name)), device)
+            out.serials.add(serial)
+        elif device.id not in linked:
+            name = _full_name(device.name)
+            out.names.setdefault((device.kind, name), device)
+            if "." in name:
+                out.shorts.setdefault((device.kind, short_name(name)), device)
     return out
 
 
@@ -126,7 +139,7 @@ def _switches(db: Session, own: _Own, gates: dict[int, str]) -> list[Found]:
             type=norm_serial(row.serial)[:TYPE_LENGTH],
             read_at=row.read_at,
             gate=gates.get(row.fortigate_id or 0, ""),
-            known=own.match(SWITCH, row.serial, [row.name]),
+            known=own.match(SWITCH, [row.name]),
             reading_id=row.id,
         )
         for row in db.scalars(
@@ -148,13 +161,15 @@ def _all_firewalls(db: Session) -> list[tuple[Found, list[str]]]:
     ).all():
         members = {
             str(peer.get("serial")): str(peer.get("hostname") or "")
-            for peer in peers or []
-            if peer.get("serial")
+            for peer in (peers if isinstance(peers, list) else [])
+            if isinstance(peer, dict) and peer.get("serial")
         }
         cluster = len(members) > 1
-        if serial and serial not in members:
+        if serial and str(serial) not in members:
             members[str(serial)] = str(hostname or gate)
         for own_serial, own_name in members.items():
+            if not _SERIAL.fullmatch(own_serial):
+                continue
             name = plain_text(own_name or own_serial, NAME_MAX)
             found = Found(
                 kind=FIREWALL,
@@ -171,18 +186,17 @@ def _all_firewalls(db: Session) -> list[tuple[Found, list[str]]]:
 
 
 def found_devices(db: Session) -> list[Found]:
-    """Alle, für die ein Rack-Gerät fehlt, nach Namen. Gibt es wahrscheinlich schon eins, steht es
-    dabei: Dann fehlt dort nur die Seriennummer, und ein zweiter Eintrag wäre falsch."""
+    """Alle, für die ein Rack-Gerät fehlt, nach Namen: Mit derselben Seriennummer ist es schon
+    eingetragen. Heißt nur eins gleich, steht es dabei: Dann fehlt dort wahrscheinlich nur die
+    Seriennummer, und ein zweiter Eintrag wäre falsch."""
     linked = set(db.scalars(select(RackVlanSource.device_id)))
     own = _own(_serials(db), linked)
     gates = {gate_id: name for gate_id, name in db.execute(select(FgDevice.id, FgDevice.name))}
     rows = {row.key: row for row in _switches(db, own, gates)}
     for row, names in _all_firewalls(db):
-        # Mit der Seriennummer ist sie schon richtig eingetragen, mehr ist nicht zu tun
-        if row.key in own.serials or row.key in rows:
-            continue
-        known = own.match(FIREWALL, row.serial, names)
-        rows[row.key] = Found(**{**row.__dict__, "known": known})
+        rows.setdefault(row.key, replace(row, known=own.match(FIREWALL, names)))
+    for serial in own.serials:
+        rows.pop(serial, None)
     return sorted(rows.values(), key=lambda row: (row.name.casefold(), row.key))
 
 
@@ -306,7 +320,7 @@ def fits_model(rows: list[Socket]) -> bool:
 
 
 def port_labels(rows: list[Socket], own: list[tuple[int, str, str, int]]) -> dict[int, str]:
-    """Anschluss eines Switches → Name an der FortiGate, wo er sich nicht schon aus Bezeichnung und
+    """Anschluss → Name an der FortiGate, wo er sich nicht schon aus Bezeichnung und
     Nummer ergibt: „SFP 1“ heißt dort „port49“, ohne Beschriftung fände der Abgleich ihn nicht.
     Nur wenn Zahl und Art genau passen, sonst bliebe es geraten.
     `own`: (Kennung, Art, Bezeichnung, Nummer) in der Reihenfolge am Gerät."""

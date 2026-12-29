@@ -18,6 +18,7 @@ from werkbank.modules.monitoring.fortigate.models import FgDevice, FgSnapshot
 from werkbank.modules.monitoring.fortigate.normalize import fetch
 from werkbank.modules.racks.found_devices import (
     Socket,
+    _Own,
     firewall_sockets,
     fits_model,
     groups_from,
@@ -28,6 +29,7 @@ from werkbank.modules.racks.found_devices import (
 from werkbank.modules.racks.models import RackDevice, RackModel, RackPort, RackPortGroup
 from werkbank.modules.racks.neighbor_models import RackNeighborReading
 from werkbank.modules.racks.neighbor_readings import store_switch_neighbors
+from werkbank.modules.racks.vlan_links import short_name
 from werkbank.modules.racks.vlan_models import RackVlanReading, RackVlanSource
 from werkbank.modules.racks.vlan_readings import store_switches
 
@@ -254,15 +256,81 @@ def test_probably_there_already(found: World) -> None:
     found.db.commit()
     found.device("fw-standort-b", model_id=model.id)
     rows = names(found)
-    assert rows["switch-11"]["known"]["reason"] == "gleicher Name"
+    assert rows["switch-11"]["known"]["name"] == "switch-11.example.com"
     assert rows["fw-standort-b"]["known"]["name"] == "fw-standort-b"
     assert found.send("get", "/geraete")["found_devices"] == 4
     assert "wahrscheinlich schon" in str(_refused(found, body(S11), 409))
-    # Mit der Seriennummer ist die Firewall erledigt; der Switch wartet nur auf seine Verknüpfung
-    firewall = device(found, "fw-standort-b")
-    firewall.serial = FW.lower()
+    # Mit der Seriennummer sind sie erledigt
+    device(found, "fw-standort-b").serial = FW.lower()
     found.db.commit()
-    assert "fw-standort-b" not in names(found)
+    device(found, "switch-11.example.com").serial = S11
+    found.db.commit()
+    assert not {"fw-standort-b", "switch-11"} & set(names(found))
+    # Mit einer anderen ist es ein anderes Gerät, das nur gleich heißt
+    device(found, "switch-11.example.com").serial = "ANDERS-1"
+    found.db.commit()
+    assert names(found)["switch-11"]["known"] is None
+    found.send("post", FOUND, body(S11))
+
+
+def test_same_name_with_and_without_domain() -> None:
+    own = _Own()
+    for place, name in enumerate(("fw.standort-a", "1. OG", "sw-1"), start=1):
+        row = RackDevice(id=place, name=name)
+        own.names["firewall", name.casefold()] = row
+        if "." in name:
+            own.shorts["firewall", short_name(name)] = row
+    hits = {
+        name: match.id if (match := own.match("firewall", [name])) else None
+        for name in ("fw", "FW.standort-a", "fw.standort-b", "1. UG", "sw-1.example.com", "")
+    }
+    assert list(hits.values()) == [1, 1, None, None, 3, None]
+
+
+@pytest.mark.db
+def test_model_as_shown(found: World) -> None:
+    """Meldet ein Gerät weniger Anschlüsse als ein anderes desselben Typs, gilt das vollständige"""
+    reading = found.db.scalars(select(RackVlanReading).where(RackVlanReading.serial == S11)).one()
+    reading.data = {**reading.data, "ports": reading.data["ports"][:20]}
+    found.db.commit()
+    found.send("post", FOUND, body(S11))
+    model = found.db.scalars(select(RackModel).where(RackModel.name == NEW["name"])).one()
+    assert sum(group["count"] for group in model.ports) == 52
+
+
+@pytest.mark.db
+def test_strange_answers_of_a_firewall(found: World) -> None:
+    gate = found.db.scalars(select(FgDevice).where(FgDevice.name == "fw-standort-b")).one()
+    for runtime in (
+        {"ha_peers": "abc", "serial": "x" * 200},
+        {"ha_peers": [1, {"serial": "=1+1"}], "serial": " "},
+        {"serial": {"a": 1}},
+    ):
+        gate.runtime = runtime
+        found.db.commit()
+        assert "FortiGate 70G" not in {row["type"] for row in names(found).values()}
+        assert found.send("get", "/geraete")["found_devices"] == 5
+
+
+@pytest.mark.db
+def test_ports_of_a_firewall(found: World) -> None:
+    gate = found.db.scalars(select(FgDevice).where(FgDevice.name == "fw-standort-b")).one()
+    snapshot = found.db.scalars(select(FgSnapshot).where(FgSnapshot.device_id == gate.id)).one()
+    kinds = [{"name": name, "type": "physical"} for name in ("port1", "port3", "x1", "x2")]
+    snapshot.data = {**snapshot.data, "interfaces": kinds}
+    found.db.commit()
+    model = {"name": f"{PREFIX} FW", "units": 1, "light": 1}
+    found.send(
+        "post",
+        FOUND,
+        {
+            "types": [{"kind": "firewall", "key": "FortiGate 70G", "new_model": model}],
+            "devices": [{"serial": FW, "name": "fw-b"}],
+        },
+    )
+    detail = found.send("get", f"/geraete/{device(found, 'fw-b').id}")
+    groups = [(row["kind"], [port["label"] for port in row["ports"]]) for row in detail["ports"]]
+    assert groups == [("kupfer", ["", "port3"]), ("lwl", ["", ""])]
 
 
 def _refused(world: World, data: dict[str, Any], code: int) -> Any:

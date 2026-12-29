@@ -37,6 +37,7 @@ from werkbank.modules.racks.common import (
 from werkbank.modules.racks.devices import PlaceIn, add_device, device_of, link_hardware
 from werkbank.modules.racks.found_devices import (
     NAME_MAX,
+    SWITCH,
     Found,
     Kind,
     Socket,
@@ -86,7 +87,6 @@ Finder = Annotated[CurrentUser, Depends(_with_fortigate)]
 class KnownOut(BaseModel):
     id: int
     name: str
-    reason: str
 
 
 class FoundOut(BaseModel):
@@ -147,9 +147,7 @@ def _rows_out(rows: list[Found]) -> list[FoundOut]:
             gate=row.gate,
             read_at=row.read_at,
             old=row.read_at is None or now - row.read_at > FRESH_FOR,
-            known=KnownOut(id=row.known.id, name=row.known.name, reason=row.known.reason)
-            if row.known is not None
-            else None,
+            known=KnownOut(id=row.known.id, name=row.known.name) if row.known else None,
         )
         for row in rows
     ]
@@ -186,7 +184,7 @@ def export_found(request: Request, body: ExportIn, user: Finder, db: DbDep) -> R
     wanted = None if body.serials is None else set(body.serials)
     found = [row for row in _rows_out(found_devices(db)) if wanted is None or row.serial in wanted]
     rows: list[list[Cell]] = [
-        ["Gerät", "Art", "Seriennummer", "Typ", "FortiGate", "Schon eingetragen als"]
+        ["Gerät", "Art", "Seriennummer", "Typ", "FortiGate", "Vermutlich schon"]
     ]
     rows += [
         [
@@ -195,7 +193,7 @@ def export_found(request: Request, body: ExportIn, user: Finder, db: DbDep) -> R
             row.serial,
             row.type,
             row.gate or None,
-            f"{row.known.name} ({row.known.reason})" if row.known else None,
+            row.known.name if row.known else None,
         ]
         for row in found
     ]
@@ -279,9 +277,9 @@ class CreatedOut(BaseModel):
     ids: list[int]
 
 
-def _wanted(db: Session, body: CreateIn) -> list[tuple[ItemIn, Found]]:
+def _wanted(db: Session, body: CreateIn, rows: list[Found]) -> list[tuple[ItemIn, Found]]:
     """Die gewählten Geräte, wenn es sie noch gibt und sie noch niemand angelegt hat"""
-    found = {row.serial: row for row in found_devices(db)}
+    found = {row.serial: row for row in rows}
     out = []
     for item in body.devices:
         row = found.get(item.serial)
@@ -318,9 +316,11 @@ def _models(
             out[kind, key] = model
             continue
         rows, new = types[kind, key], choice.new_model
-        if new.light > len(rows):
+        # Eine FortiGate nennt ihre Steckplätze selbst
+        light = new.light if kind == SWITCH else sum(row.light for row in rows)
+        if light > len(rows):
             raise invalid(f"{key} hat nur {len(rows)} Anschlüsse.")
-        ports = groups_from(light_from(rows, new.light))
+        ports = groups_from(light_from(rows, light))
         wanted = ModelIn(name=new.name, kind=kind, units=new.units, ports=ports)
         out[kind, key] = new_model(db, user, ip, wanted)
     return out
@@ -355,8 +355,13 @@ def create_found(request: Request, body: CreateIn, user: Finder, db: DbDep) -> C
     lock_racks(db)
     check_area(db, rack_access(db, user), body.area_id)
     check_department(db, body.department_id)
-    wanted = _wanted(db, body)
-    models = _models(db, user, ip, body, _sockets_by_type(db, [row for _, row in wanted]))
+    rows = found_devices(db)
+    wanted = _wanted(db, body, rows)
+    # Aus allen dieses Typs wie in der Liste: Sonst entstünde ein anderes Modell als gezeigt
+    chosen = {(row.kind, row.type) for _, row in wanted}
+    sockets = _sockets_by_type(db, [row for row in rows if (row.kind, row.type) in chosen])
+    models = _models(db, user, ip, body, sockets)
+    fresh = {(row.kind, row.key) for row in body.types if row.new_model is not None}
     ids = []
     for item, found in wanted:
         model = models[found.kind, found.type]
@@ -371,7 +376,9 @@ def create_found(request: Request, body: CreateIn, user: Finder, db: DbDep) -> C
             add_device(db, user, ip, row, model, place)
         except HTTPException as problem:
             raise HTTPException(problem.status_code, f"{item.name}: {problem.detail}") from None
-        if found.reading_id is not None:
+        # Bei einer Firewall nur am Modell aus ihren Buchsen: An einem anderen ist die Reihenfolge
+        # nicht bekannt
+        if found.kind == SWITCH or (found.kind, found.type) in fresh:
             _label_ports(db, row.id, sockets_of(db, found))
         ids.append(row.id)
     db.flush()

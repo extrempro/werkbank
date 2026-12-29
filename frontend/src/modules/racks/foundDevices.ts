@@ -20,7 +20,7 @@ export interface FoundDevice {
   /** Seit über einem Tag nicht mehr gelesen */
   old: boolean;
   /** Rack-Gerät, das wahrscheinlich schon dieses ist */
-  known: { id: number; name: string; reason: string } | null;
+  known: { id: number; name: string } | null;
 }
 
 export interface FoundType {
@@ -30,7 +30,7 @@ export interface FoundType {
   model_id: number | null;
   /** Vorschlag für ein neues Modell */
   name: string;
-  /** Gelesene Anschlüsse, davon LWL */
+  /** Gelesene Anschlüsse, davon LWL (bei einer FortiGate steht die Zahl fest) */
   ports: number;
   light: number;
   ports_text: string;
