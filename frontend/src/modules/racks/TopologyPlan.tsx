@@ -18,6 +18,7 @@ import { useFullScreen } from "./fullScreen";
 import {
   isMerged,
   kindText,
+  membersIn,
   type HaMember,
   type Net,
   type NetRoom,
@@ -178,46 +179,55 @@ function wallText(unit: NetUnit): string {
   return active ? "HA, aktiv" : members.some((member) => member.active) ? "HA, wartet" : "HA";
 }
 
+/** So viele Zeichen eines Mitglieds passen in das gemeinsame Kästchen */
+const HA_NAME = 12;
+
+/** Zwei Zeilen im gemeinsamen Kästchen; bei mehr als zwei Mitgliedern das aktive und die Zahl */
+function haLines(unit: NetUnit): { text: string; member?: HaMember }[] {
+  const members = membersIn(unit);
+  const named = (member: HaMember) => ({ text: shortName(member.name, HA_NAME), member });
+  if (members.length <= 2) {
+    return members.map(named);
+  }
+  const first = members.find(({ active }) => active) ?? members[0]!;
+  return [named(first), { text: `+ ${members.length - 1} weitere` }];
+}
+
 /** Ein HA-Verbund in einem Raum: beide Mitglieder in einem Kästchen, das aktive ausgefüllt */
-function HaFace({ members, left }: { members: readonly HaMember[]; left: number }) {
-  const known = members.some(({ active }) => active);
-  const lines =
-    members.length > 2
-      ? [...members].sort((a, b) => Number(b.active) - Number(a.active)).slice(0, 1)
-      : members;
+function HaFace({ unit, left }: { unit: NetUnit; left: number }) {
+  const known = membersIn(unit).some(({ active }) => active);
   return (
     <>
       <Wall x={left + 11} y={-21} />
+      {haLines(unit).map(({ text, member }, index) => (
+        <g key={index} transform={`translate(${left + 45} ${index === 0 ? -5 : 17})`}>
+          {known && member && (
+            <circle
+              className="topo-dot"
+              data-an={member.active || undefined}
+              cx={5}
+              cy={-5}
+              r={4}
+            />
+          )}
+          <text x={known && member ? 15 : 0}>{text}</text>{" "}
+        </g>
+      ))}
       <text x={left + 23} y={20} textAnchor="middle" className="topo-kind">
         HA
       </text>
-      {lines.map(({ device_id, name, active }, index) => (
-        <g key={device_id} transform={`translate(${left + 45} ${index === 0 ? -5 : 17})`}>
-          {known && (
-            <circle className="topo-dot" data-an={active || undefined} cx={5} cy={-5} r={4} />
-          )}{" "}
-          <text x={known ? 15 : 0}>{shortName(name, HA_NAME)}</text>
-        </g>
-      ))}
-      {members.length > 2 && (
-        <text x={left + 45} y={17} className="topo-kind">
-          {" "}
-          {`+ ${members.length - 1} weitere`}
-        </text>
-      )}
     </>
   );
 }
-
-/** So viele Zeichen eines Mitglieds passen in das gemeinsame Kästchen */
-const HA_NAME = 12;
 
 /** Name im Kästchen; verkleinert ist die Schrift größer, dann passt weniger hinein */
 const nameIn = (unit: NetUnit, small: boolean) =>
   isMerged(unit)
     ? small
       ? "HA-Verbund"
-      : (unit.ha?.members ?? []).map(({ name }) => shortName(name, HA_NAME)).join(" / ")
+      : haLines(unit)
+          .map(({ text }) => text)
+          .join(" ")
     : shortName(unit.name, small ? 10 : unit.kind !== "switch" ? 12 : unit.core ? 15 : 13);
 
 function Face({ box: { unit, w, h }, small }: { box: Box; small: boolean }) {
@@ -231,7 +241,7 @@ function Face({ box: { unit, w, h }, small }: { box: Box; small: boolean }) {
       )}
       <rect className="topo-box" x={left} y={top} width={w} height={h} rx={7} />
       {isMerged(unit) && !small ? (
-        <HaFace members={unit.ha?.members ?? []} left={left} />
+        <HaFace unit={unit} left={left} />
       ) : unit.kind === "switch" ? (
         <>
           <text x={left + 10} y={small ? 7 : big ? 0 : 2} className={big ? "topo-big" : undefined}>
@@ -634,10 +644,10 @@ export function TopologyPlan({
                     aria-pressed={unit.id === selected?.id}
                     aria-label={[
                       unit.name,
-                      // Was zu sehen ist, muss in der Beschriftung stehen (WCAG 2.5.3)
+                      // Was zu sehen ist, muss in der Beschriftung stehen, am Stück (WCAG 2.5.3)
                       short !== unit.name && `kurz ${short}`,
-                      kindText(unit),
                       unit.kind === "firewall" && unit.ha && !isMerged(unit) && wallText(unit),
+                      kindText(unit),
                       isMerged(unit) && activeText(unit),
                       unit.room?.name,
                       open > 0 && "zu klären",

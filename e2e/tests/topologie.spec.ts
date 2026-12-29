@@ -467,6 +467,7 @@ test("Topologie: HA-Verbund und Ausfall eines Raums", async ({
   const tag = `Ha ${testInfo.project.name}`;
   await loginAs(page, ROLES, "Rita Rack");
   const room = await smallNet(page, tag);
+  let together = false;
   // Ob FortiGates ein Verbund sind, sagt das IT-Monitoring; hier ist es erfunden
   await page.route("**/api/racks/topologie", async (route) => {
     const answer = await route.fetch();
@@ -478,7 +479,7 @@ test("Topologie: HA-Verbund und Ausfall eines Raums", async ({
     const far = 987654;
     const member = (id: number, name: string, place: string) => ({
       device_id: id,
-      unit_id: id,
+      unit_id: together ? wall.id : id,
       name,
       room: place,
       active: id === wall.id,
@@ -505,7 +506,9 @@ test("Topologie: HA-Verbund und Ausfall eines Raums", async ({
         room: { ...wall.room, id: far, name: "Technik B" },
       },
     ];
-    await route.fulfill({ json: { ...data, units } });
+    await route.fulfill({
+      json: { ...data, units: together ? units.slice(0, -1) : units },
+    });
   });
 
   await page.goto("/bestand/racks/topologie");
@@ -541,6 +544,18 @@ test("Topologie: HA-Verbund und Ausfall eines Raums", async ({
   await expectControlsApart(page);
   await sheet.getByRole("button", { name: "Im Netzplan zeigen" }).click();
   await expect(own).toBeVisible();
+
+  // Im selben Raum ein Gerät mit beiden Mitgliedern
+  together = true;
+  await page.goto("/bestand/racks/topologie");
+  await search.fill(`fw ${tag}`);
+  await page.getByRole("option", { name: new RegExp(`^fw ${tag}`) }).click();
+  await expect(
+    page.getByRole("link", { name: `fw-b ${tag} öffnen` }),
+  ).toBeVisible();
+  await expect(page.locator(".topo-ha-sign")).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await cleanUp(page, tag);
 });

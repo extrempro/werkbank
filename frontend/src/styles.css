@@ -31714,6 +31714,14 @@ tr[data-art="uebergeordnet"] > th {
   fill: #fff;
 }
 
+.topo-unit[data-ton="aus"] :is(.topo-dot, .topo-wall) {
+  stroke: var(--farbe-text);
+}
+
+.topo-unit[data-ton="aus"] .topo-dot[data-an] {
+  fill: var(--farbe-text);
+}
+
 .topo-hit {
   fill: transparent;
 }
