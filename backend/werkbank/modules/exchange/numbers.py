@@ -70,6 +70,12 @@ class Known:
     def is_unplaced(self, number: int) -> bool:
         return self.devices.get(number, "").casefold() in self.unplaced
 
+    def has_no_rack(self, number: int, name: str) -> bool:
+        """Gibt es hier, aber in keinem Rack; ohne Nummer aus NetBox zählt der Name"""
+        if number in self.devices:
+            return self.is_unplaced(number)
+        return name.casefold() in self.unnumbered & self.unplaced
+
 
 def load_known(db: Session) -> Known:
     out = Known()

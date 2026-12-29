@@ -188,6 +188,8 @@ export const searchNetbox = async (
   choice: NetboxChoice | "tenants",
   query: string,
   tenants: NetboxTenants = { ids: [], none: false },
+  /** Nur bei Geräten: ohne die, die es hier schon mit ihrem Platz gibt */
+  onlyNew = false,
 ): Promise<ComboResult<NetboxItem>> => {
   const params = new URLSearchParams({ art: choice, q: query });
   for (const id of tenants.ids) {
@@ -196,19 +198,59 @@ export const searchNetbox = async (
   if (tenants.none) {
     params.set("ohne_tenant", "true");
   }
-  const found = await getJson<ComboResult<NetboxItem & { taken: boolean }>>(
-    `/api/austausch/netbox/suche?${params.toString()}`,
-  );
+  if (onlyNew) {
+    params.set("nur_neue", "true");
+  }
+  const found = await getJson<NetboxHits>(`/api/austausch/netbox/suche?${params.toString()}`);
   return {
     total: found.total,
-    items: found.items.map(({ id, label, detail, taken, stack }) => ({
+    items: found.items.map(({ id, label, detail, taken, by_name, unplaced, stack }) => ({
       id,
       label,
-      detail: [taken ? "schon übernommen" : "", detail].filter(Boolean).join(" · "),
+      detail: [
+        by_name ? "gibt es hier schon, noch nicht verknüpft" : taken ? "schon übernommen" : "",
+        unplaced ? "hier noch in keinem Rack" : "",
+        detail,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       stack,
     })),
+    status: onlyNew ? hiddenStatus(found) : undefined,
   };
 };
+
+interface NetboxHits {
+  items: (NetboxItem & { taken: boolean; by_name: boolean; unplaced: boolean })[];
+  total: number;
+  /** Schon übernommene Geräte, die in der Liste fehlen */
+  hidden: number;
+  /** Falsch: Weiter hinten in NetBox kann noch mehr stehen */
+  complete: boolean;
+}
+
+/** Zählzeile, wenn schon übernommene Geräte ausgeblendet sind; leer: die übliche */
+export function hiddenStatus({ items, total, hidden, complete }: NetboxHits): string | undefined {
+  if (hidden === 0) {
+    return undefined;
+  }
+  const gone = `${hidden} schon ${hidden === 1 ? "übernommenes" : "übernommene"} ausgeblendet`;
+  if (!complete) {
+    const shown =
+      items.length === 0
+        ? "Noch nichts Neues gefunden"
+        : total > items.length || items.length >= 20
+          ? `Die ersten ${items.length} Treffer`
+          : `Bisher ${items.length} Treffer`;
+    return `${shown}, bisher ${gone} · tippe zum Eingrenzen`;
+  }
+  if (items.length === 0) {
+    return `Nichts Neues, ${gone}.`;
+  }
+  return total > items.length
+    ? `${items.length} von ${total} Treffern, ${gone} · tippe zum Eingrenzen`
+    : `${total} Treffer, ${gone}`;
+}
 
 export const fetchFromNetbox = (
   choice: NetboxChoice,

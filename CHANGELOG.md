@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.430.0] – 2026-12-29
+
+### Geändert
+
+- **Aus NetBox holen, einzelne Geräte:** Schon übernommene Geräte fehlen in den Treffern, die Zählzeile nennt ihre Zahl. „Schon übernommene Geräte anzeigen“ blendet sie ein. Sichtbar bleiben Geräte, die hier noch in keinem Rack stehen oder nur am Namen erkannt sind, mit einem Hinweis am Treffer. Die Suche liest dafür in NetBox über die ersten Treffer hinaus (`nur_neue`, `search_missing` in `modules/exchange/netbox_fetch.py`).
+- **Auswahl mit Suche (`ComboField`):** eigene Zählzeile (`status`) und Eingrenzung außerhalb der Eingabe (`scope`).
+
 ## [0.427.0] – 2026-12-29
 
 ### Neu

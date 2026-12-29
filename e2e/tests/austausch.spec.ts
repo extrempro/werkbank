@@ -229,23 +229,30 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
       },
     });
   });
-  await page.route("**/api/austausch/netbox/suche?*", (route) =>
-    route.fulfill({
+  await page.route("**/api/austausch/netbox/suche?*", (route) => {
+    const known = {
+      id: 1,
+      label: "sw-1",
+      detail: "Standort A · R1",
+      taken: true,
+    };
+    const fresh = {
+      id: 2,
+      label: "sw-2",
+      detail: "Standort A · R1",
+      taken: false,
+      stack: { id: 7, name: "Stack A", count: 2 },
+    };
+    const onlyNew = route.request().url().includes("nur_neue=true");
+    return route.fulfill({
       json: {
-        items: [
-          { id: 1, label: "sw-1", detail: "Standort A · R1", taken: true },
-          {
-            id: 2,
-            label: "sw-2",
-            detail: "Standort A · R1",
-            taken: false,
-            stack: { id: 7, name: "Stack A", count: 2 },
-          },
-        ],
-        total: 2,
+        items: onlyNew ? [fresh] : [known, fresh],
+        total: onlyNew ? 1 : 2,
+        hidden: onlyNew ? 1 : 0,
+        complete: true,
       },
-    }),
-  );
+    });
+  });
   const racks = `ID;Name;Site;Location;Height\r\n1;R1-${tag};Standort A;Server-${tag};42`;
   await page.route("**/api/austausch/netbox/holen", (route) =>
     route.fulfill({
@@ -265,6 +272,16 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
   await page.goto("/bestand/import-export?reiter=import");
   await page.getByRole("button", { name: "Aus NetBox holen" }).click();
   const dialog = page.getByRole("dialog", { name: "Aus NetBox holen" });
+  // Schon Übernommenes ist ausgeblendet, bis man es einblendet
+  await dialog.getByRole("combobox", { name: /Gerät hinzufügen/ }).click();
+  await expect(page.getByRole("option", { name: /sw-2/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /sw-1/ })).toHaveCount(0);
+  await expect(
+    dialog.getByText("1 Treffer, 1 schon übernommenes ausgeblendet"),
+  ).toBeVisible();
+  await dialog
+    .getByRole("checkbox", { name: "Schon übernommene Geräte anzeigen" })
+    .check();
   await dialog.getByRole("combobox", { name: /Gerät hinzufügen/ }).click();
   await expect(page.getByRole("option", { name: /sw-1/ })).toContainText(
     "schon übernommen",

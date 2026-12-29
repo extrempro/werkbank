@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.430.0",
+    date: "2026-12-29",
+    summary: "Beim Holen aus NetBox siehst du nur noch Geräte, die hier fehlen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Aus NetBox holen: Suchst du einzelne Geräte, sind die schon übernommenen ausgeblendet. Über der Liste steht, wie viele es sind.",
+          "„Schon übernommene Geräte anzeigen“ blendet sie wieder ein, zum Beispiel um neue Anschlüsse nachzuholen.",
+          "Geräte, die hier noch in keinem Rack stehen, siehst du immer. Am Treffer steht, was fehlt.",
+        ],
+        images: [
+          {
+            file: "0.430.0-netbox-suche-vorher.webp",
+            alt: "Bisher: Die Trefferliste zeigt neue und schon übernommene Geräte gemischt",
+            label: "Vorher",
+          },
+          {
+            file: "0.430.0-netbox-suche-nachher.webp",
+            alt: "Jetzt: Die Trefferliste zeigt nur Geräte, die noch fehlen, und nennt die Zahl der ausgeblendeten",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.427.0",
     date: "2026-12-29",
     summary: "Im Netzplan sind Leitungen und Namen besser zu erkennen.",

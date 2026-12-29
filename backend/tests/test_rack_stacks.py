@@ -438,7 +438,7 @@ def test_fetch_whole_stack() -> None:
     # Ein Rack bringt nur, was darin steht
     rack = fetch(netbox, CONFIG, "racks", [1], nobody, whole_stacks=True)
     assert rack.counts["Geräte"] == 2 and any("Nicht dabei" in note for note in rack.notes)
-    hits, _ = search(netbox, CONFIG, "geraete", "")
+    hits = search(netbox, CONFIG, "geraete", "").hits
     assert hits[0].stack == (7, "Stack A", 2) and hits[1].label == "Stack A:2"
     assert hits[2].stack is None
     # In der Werkbank heißt der Stack anders
