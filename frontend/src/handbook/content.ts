@@ -4509,7 +4509,10 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Sie ist nach Firewall gruppiert, ohne das Recht „FortiGate“ nach Standort; dann fehlt auch die Firewall.",
                   "Mit „Offline oder fehlt“, „Ohne Anschluss“, „Nicht eingezeichnet“ und „Platz ohne Gerät“ findest du, was noch zu tun ist.",
-                  "Ein Klick auf eine Zeile öffnet den Grundriss, geändert wird nur dort. „Platz wählen“ steht bei allen, die noch keinen haben. „Excel-Export“ lädt alle Treffer.",
+                  "Ein Klick auf eine Zeile öffnet rechts ein Blatt mit Ort, Gerät, Weg zum Switch und Verlauf. „Vorige“ und „Nächste“ blättern durch die Liste, auch die Pfeiltasten.",
+                  "Im Blatt kannst du bearbeiten und das Gerät tauschen, wenn du den Bereich pflegst. Verschieben und löschen geht am Grundriss.",
+                  "Zum Grundriss kommst du über das Symbol beim Ort oder „Im Grundriss zeigen“. „Access Points“ oben führt von dort zurück ins Blatt.",
+                  "„Platz wählen“ steht bei allen, die noch keinen haben. „Excel-Export“ lädt alle Treffer.",
                 ],
               },
               { kind: "heading", text: "Häufige Fragen" },

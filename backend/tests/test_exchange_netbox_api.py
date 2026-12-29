@@ -2395,3 +2395,9 @@ def test_new_entries_need_a_department(live: Live) -> None:
     db.expire_all()
     assert {row.department_id for row in db.scalars(select(Rack))} == {first.id}
     assert {row.department_id for row in db.scalars(select(RackDevice))} == {first.id}
+
+
+def test_text_of_removes_only_control_characters() -> None:
+    # Tabulator und Zeilenumbrüche bleiben, alle anderen Steuerzeichen fallen weg
+    kept = {code for code in range(0x100) if netbox_client.text_of(chr(code))}
+    assert kept == {0x09, 0x0A, 0x0D, *range(0x20, 0x7F), *range(0x80, 0x100)}

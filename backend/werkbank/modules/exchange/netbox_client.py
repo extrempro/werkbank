@@ -159,7 +159,7 @@ TEMPLATES = tuple(kind for kind in LISTS if kind.endswith("_template"))
 # Fehlt dem Token nur hier das Recht, kommt der Rest trotzdem
 OPTIONAL = {"addresses", "prefixes", "vlans", "vlan_groups", *TEMPLATES}
 # Steuerzeichen, die in keiner Liste stehen dürfen
-BROKEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+BROKEN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 @dataclass
