@@ -13,7 +13,7 @@ import logging
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -27,6 +27,7 @@ from werkbank.modules.monitoring.compare import (
     ADOPTED,
     CHECKED_TYPES,
     PROBLEMS,
+    TTL_LIMIT,
     PublicAnswer,
     Row,
     build_row,
@@ -36,7 +37,8 @@ from werkbank.modules.monitoring.compare import (
     record_fqdn,
     strip_dot,
 )
-from werkbank.modules.monitoring.dnswire import WireError, parse_response
+from werkbank.modules.monitoring.dns_authority import Authority
+from werkbank.modules.monitoring.dnswire import Answer, WireError, parse_response
 from werkbank.modules.monitoring.models import MonDnsAccepted, MonDnsRow, MonDnsRun
 from werkbank.modules.network.internal_dns import Transport
 from werkbank.modules.tools.net import RESOLVERS, Fetcher, NetError, dns_query, http_fetch
@@ -51,6 +53,8 @@ RETRIES = 2
 # Zeilen behalten nur die letzten Läufe (für „neu seit dem letzten Lauf“), Zahlen 90 Tage
 KEEP_ROW_RUNS = 2
 KEEP_RUNS_DAYS = 90
+# So lange zeigt die Seite, was zuletzt entschieden wurde
+DECIDED_FOR = timedelta(hours=24)
 STATUS_OK = "ok"
 STATUS_FAILED = "fehlgeschlagen"
 RCODE_NAMES = {2: "SERVFAIL", 5: "REFUSED"}
@@ -167,10 +171,16 @@ def resolve(fetch: Fetcher, resolver: str, fqdn: str, type_name: str) -> PublicA
         cname = next((answer.data for answer in own if answer.type == "CNAME"), None)
         return PublicAnswer(
             values=[answer.data for answer in matching],
-            ttl=matching[0].ttl if matching else None,
+            ttl=_answer_ttl(matching),
             cname=strip_dot(cname) if cname and type_name != "CNAME" else None,
         )
     return PublicAnswer(error="Keine Antwort.")
+
+
+def _answer_ttl(matching: list[Answer]) -> int | None:
+    """TTL der Antwort; unmögliche Werte zählen nicht."""
+    ttl = matching[0].ttl if matching else None
+    return ttl if ttl is not None and ttl <= TTL_LIMIT else None
 
 
 def resolve_internal(transport: Transport, server: str, fqdn: str, type_name: str) -> PublicAnswer:
@@ -190,13 +200,17 @@ def resolve_internal(transport: Transport, server: str, fqdn: str, type_name: st
             return PublicAnswer(error=f"{server} meldet {RCODE_NAMES[response.rcode]}.")
         if response.rcode not in (0, NXDOMAIN):
             return PublicAnswer(error=f"{server} meldet Fehler {response.rcode}.")
+        if not (response.answers or response.authoritative or response.recursive):
+            # Nur ein Verweis auf andere Server: Ob es den Eintrag gibt, sagt das nicht
+            return PublicAnswer(error=f"{server} ist für {fqdn} nicht zuständig.")
         own = [answer for answer in response.answers if strip_dot(answer.name) == fqdn]
         matching = [answer for answer in own if answer.type == type_name]
         cname = next((answer.data for answer in own if answer.type == "CNAME"), None)
         return PublicAnswer(
             values=[answer.data for answer in matching],
-            ttl=matching[0].ttl if matching else None,
+            ttl=_answer_ttl(matching),
             cname=strip_dot(cname) if cname and type_name != "CNAME" else None,
+            ttl_server=server if response.authoritative else None,
         )
     return PublicAnswer(error="Keine Antwort.")
 
@@ -237,6 +251,8 @@ class CheckResult:
     queries: int
     delegations: list[str]
     skipped_types: dict[str, int]
+    # Kein zuständiger Nameserver hat geantwortet: Alle TTLs sind geschätzt
+    ttl_estimated: bool = False
 
 
 def _ttl(record: dict[str, Any], zone: dict[str, Any] | None) -> int | None:
@@ -262,9 +278,11 @@ def run_check(
     *,
     fetch: Fetcher = http_fetch,
     transport: Transport | None = None,
+    authority: Transport | None = None,
 ) -> CheckResult:
     """Ein Abgleich der Einträge aus `soll`. Öffentliche Zonen fragt der Resolver, interne Zonen
-    die internen DNS-Server; Reverse-Zonen privater Adressen nur intern."""
+    die internen DNS-Server; Reverse-Zonen privater Adressen nur intern. Die TTL öffentlicher
+    Einträge nennt der zuständige Nameserver (`authority`)."""
     from werkbank.modules.network.internal_dns import udp_tcp_transport
 
     send = transport or udp_tcp_transport
@@ -311,11 +329,39 @@ def run_check(
 
     keys = sorted(places)
 
+    def configured(key: str) -> int | None:
+        first = (expected.get(key) or inactive.get(key) or [{}])[0]
+        return _ttl(first, places[key][2])
+
+    nameservers = Authority(
+        lambda name, kind: resolve(fetch, config.resolver, name, kind), authority
+    )
+    if config.compare_ttl:
+        nameservers.prepare(
+            strip_dot(str(zone.get("name", "")))
+            for _, _, zone in places.values()
+            if zone.get("source") != "intern"
+        )
+
+    def public_answer(key: str) -> PublicAnswer:
+        fqdn, type_name, zone = places[key]
+        answer = resolve(fetch, config.resolver, fqdn, type_name)
+        ttl = configured(key)
+        zone_name = strip_dot(str(zone.get("name", "")))
+        # NS unter der Zonenspitze gehören der Unterzone; deren TTL sagt nichts über diese Zone
+        delegated = type_name == "NS" and fqdn != zone_name
+        if not config.compare_ttl or not answer.values or ttl is None or delegated:
+            return answer
+        exact = nameservers.ttl(zone_name, fqdn, type_name, ttl)
+        if exact is None:
+            return answer
+        return replace(answer, ttl=exact.ttl, ttl_server=exact.server)
+
     def ask(key: str) -> tuple[str, tuple[PublicAnswer, list[str] | None, str | None]]:
         fqdn, type_name, zone = places[key]
         if zone.get("source") == "intern":
             return key, ask_internal(send, config.internal_servers, fqdn, type_name)
-        return key, (resolve(fetch, config.resolver, fqdn, type_name), None, None)
+        return key, (public_answer(key), None, None)
 
     answers: dict[str, tuple[PublicAnswer, list[str] | None, str | None]] = {}
     if keys:
@@ -336,7 +382,7 @@ def run_check(
             expected=[str(record.get("value", "")) for record in mine],
             inactive=[str(record.get("value", "")) for record in inactive.get(key, [])],
             answer=answer,
-            configured_ttl=_ttl(first, zone),
+            configured_ttl=configured(key),
             compare_ttl=config.compare_ttl,
             netbox_url=url if isinstance(url, str) and url.startswith("/bestand/") else None,
             source="intern" if zone.get("source") == "intern" else "oeffentlich",
@@ -356,6 +402,7 @@ def run_check(
         queries=len(keys),
         delegations=[delegation.fqdn for delegation in delegations],
         skipped_types=skipped,
+        ttl_estimated=nameservers.blocked,
     )
 
 
@@ -404,10 +451,12 @@ def record_run(
             "delegations": result.delegations,
             "skipped_types": result.skipped_types,
             "resolver": config.resolver,
+            "ttl_estimated": result.ttl_estimated,
         }
         db.add(run)
         db.flush()
         meanwhile = _adopted_since(db, run.id, started)
+        decided = _recently_decided(db, run.id, started)
         for row in result.rows:
             if row.key in meanwhile:
                 # Während dieses Laufs übernommen: Er kennt den neuen Stand noch nicht
@@ -445,6 +494,8 @@ def record_run(
                         "cname": row.cname,
                         "public_ttl": row.public_ttl,
                         "zone_ttl": row.zone_ttl,
+                        "ttl_server": row.ttl_server,
+                        "decided": decided.get(row.key),
                     },
                 )
             )
@@ -456,15 +507,19 @@ def record_run(
     return run
 
 
-def _adopted_since(db: Session, run_id: int, started: datetime) -> dict[str, MonDnsRow]:
-    """Zeilen des vorigen Laufs, deren Stand nach `started` übernommen wurde. Der vorgezogene
-    nächste Lauf prüft sie; bis dahin gelten sie weiter als übernommen."""
-    previous = db.scalar(
+def _previous_run(db: Session, run_id: int) -> int | None:
+    return db.scalar(
         select(MonDnsRun.id)
         .where(MonDnsRun.status == STATUS_OK, MonDnsRun.id < run_id)
         .order_by(MonDnsRun.id.desc())
         .limit(1)
     )
+
+
+def _adopted_since(db: Session, run_id: int, started: datetime) -> dict[str, MonDnsRow]:
+    """Zeilen des vorigen Laufs, deren Stand nach `started` übernommen wurde. Der vorgezogene
+    nächste Lauf prüft sie; bis dahin gelten sie weiter als übernommen."""
+    previous = _previous_run(db, run_id)
     rows = db.scalars(
         select(MonDnsRow).where(MonDnsRow.run_id == previous, MonDnsRow.status == ADOPTED)
     )
@@ -473,6 +528,24 @@ def _adopted_since(db: Session, run_id: int, started: datetime) -> dict[str, Mon
         for row in rows
         if datetime.fromisoformat(str(row.data["adopted_at"])) >= started
     }
+
+
+def _recently_decided(db: Session, run_id: int, now: datetime) -> dict[str, dict[str, Any]]:
+    """Was zuletzt übernommen wurde und von wem, aus den Zeilen des vorigen Laufs. So zeigt die
+    Seite nach dem nächsten Lauf, ob der Eintrag jetzt stimmt."""
+    previous = _previous_run(db, run_id)
+    rows = db.scalars(select(MonDnsRow).where(MonDnsRow.run_id == previous))
+    return {
+        row.key: row.data["decided"]
+        for row in rows
+        if (at := decided_at(row)) is not None and at >= now - DECIDED_FOR
+    }
+
+
+def decided_at(row: MonDnsRow) -> datetime | None:
+    """Zeitpunkt der letzten Übernahme dieser Zeile, wenn sie noch gemerkt ist."""
+    decided = row.data.get("decided") if isinstance(row.data, dict) else None
+    return datetime.fromisoformat(str(decided["at"])) if isinstance(decided, dict) else None
 
 
 def purge(db: Session, *, now: datetime) -> None:
@@ -509,7 +582,9 @@ def problem_keys(db: Session, run_id: int) -> set[str]:
 
 
 def fingerprint(status: str, data: dict[str, Any] | None) -> str:
-    """Fingerabdruck einer Zeile für „bewusst so lassen“: Status und Werte aus NetBox und DNS."""
+    """Fingerabdruck einer Zeile für „bewusst so lassen“: Status und Werte aus NetBox und DNS.
+    CNAME und die Antwort des zweiten Servers zählen nur mit, wenn es sie gibt: So gelten
+    Entscheidungen aus der Zeit davor weiter."""
     values = data if isinstance(data, dict) else {}
     content = {
         "status": status,
@@ -517,6 +592,12 @@ def fingerprint(status: str, data: dict[str, Any] | None) -> str:
             name: sorted(str(item) for item in values.get(name) or [])
             for name in ("netbox", "inactive", "public")
         },
+        **({"cname": values["cname"]} if values.get("cname") else {}),
+        **(
+            {"second": sorted(str(item) for item in values["second"])}
+            if values.get("second") is not None
+            else {}
+        ),
     }
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 

@@ -21,7 +21,10 @@ TYPE_NAMES: dict[int, str] = {
     99: "SPF",
     257: "CAA",
 }
-MAX_JUMPS = 64
+# Länge eines Namens in der Antwort, mit Längenbytes (RFC 1035)
+MAX_NAME = 255
+# So viele Einträge hat keine ehrliche Antwort; Schutz vor Antworten, die nur Arbeit machen
+MAX_ANSWERS = 2000
 
 
 class WireError(Exception):
@@ -40,6 +43,10 @@ class Answer:
 class Response:
     rcode: int
     answers: list[Answer]
+    # AA-Bit: Der Server ist selbst für die Zone zuständig
+    authoritative: bool = False
+    # RA-Bit: Der Server fragt für andere weiter
+    recursive: bool = False
 
 
 class _Reader:
@@ -80,7 +87,9 @@ class _Reader:
         labels: list[str] = []
         pos = self.pos
         jumped = False
-        jumps = 0
+        # Zeiger führen nur zurück (RFC 1035, „prior occurrence“): so gibt es keine Schleifen
+        limit = self.pos
+        size = 1
         while True:
             self.need(1, pos)
             length = self.buf[pos]
@@ -93,14 +102,16 @@ class _Reader:
                 if not jumped:
                     self.pos = pos + 2
                 jumped = True
-                jumps += 1
-                if jumps > MAX_JUMPS or target >= len(self.buf):
+                if target >= limit:
                     raise WireError("Fehlerhafte Namenskompression.")
-                pos = target
+                pos = limit = target
                 continue
             if length > 63:
                 raise WireError("Ungültige Label-Länge.")
             self.need(length + 1, pos)
+            size += length + 1
+            if size > MAX_NAME:
+                raise WireError("Ein Name in der DNS-Antwort ist zu lang.")
             labels.append(_escape_label(self.buf[pos + 1 : pos + 1 + length]))
             pos += length + 1
         if not jumped:
@@ -183,7 +194,11 @@ def parse_response(buf: bytes) -> Response:
     reader = _Reader(buf)
     reader.u16()
     flags = reader.u16()
+    if flags & 0x0200:
+        raise WireError("DNS-Antwort ist abgeschnitten.")
     questions, answers = reader.u16(), reader.u16()
+    if answers > MAX_ANSWERS:
+        raise WireError("Die DNS-Antwort hat zu viele Einträge.")
     reader.u16()
     reader.u16()
     for _ in range(questions):
@@ -203,4 +218,9 @@ def parse_response(buf: bytes) -> Response:
                 name=name.lower(), type=type_name, ttl=ttl, data=_rdata(reader, type_name, length)
             )
         )
-    return Response(rcode=flags & 0x0F, answers=out)
+    return Response(
+        rcode=flags & 0x0F,
+        answers=out,
+        authoritative=bool(flags & 0x0400),
+        recursive=bool(flags & 0x0080),
+    )

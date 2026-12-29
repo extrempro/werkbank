@@ -828,7 +828,7 @@ def test_adopt_rejects_values_that_would_break_the_zone(db: Session, tmp_path: P
         select(MonDnsRow).where(MonDnsRow.run_id == latest.id, MonDnsRow.status == "abweichend")
     ).first()
     assert row is not None
-    row.data = {**row.data, "public": ['"x (']}
+    row.data = {**row.data, "netbox": [], "public": ['"x (']}
     row.type = "TXT"
     row.key = row.key.replace("|A", "|TXT")
     db.commit()
