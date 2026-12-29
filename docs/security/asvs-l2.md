@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 29.12.2026 | 0.420.0 | DNS-Abgleich: TTL vom zuständigen Nameserver, mehrere Einträge entscheiden, Export | nur Versionsdateien | unabhängiger Prüfer; `tests/test_dns_authority.py`, `tests/test_network_check.py`, `CheckPage.test.tsx` |
 | 29.12.2026 | 0.417.0 | Topologie: VPN-Tunnel zwischen Firewalls, Gegenseite zuordnen | `backend/migrations/versions/0203_vpn_tunnel.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_tunnels.py`, `topologyPage.test.tsx` |
 | 29.12.2026 | 0.416.0 | Gefundene Switches und Firewalls gesammelt als Rack-Geräte anlegen | `backend/werkbank/main.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_racks_found.py`, `foundDevices.test.tsx` |
 | 29.12.2026 | 0.415.0 | Topologie: gemeinsame Anordnung, Punkte klären, Verbindungen als Kabel übernehmen | `backend/werkbank/main.py`, `backend/migrations/versions/0202_netzplan.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_decide.py`, `tests/test_topology.py`, `topologyPage.test.tsx` |

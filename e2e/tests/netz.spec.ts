@@ -298,9 +298,7 @@ test("DNS-Abgleich: Nameserver mit TTL übernehmen, das Fenster zeigt das Ergebn
   const dialog = page.getByRole("dialog", {
     name: "DNS-Eintrag: example.com (NS)",
   });
-  await dialog
-    .getByText("Der öffentliche Stand gilt", { exact: true })
-    .click();
+  await dialog.getByText("Der öffentliche Stand gilt", { exact: true }).click();
   await expect(dialog.getByLabel(/Neue TTL in Sekunden/)).toHaveValue("86400");
   await expectNoA11yViolations(page);
   await dialog.getByRole("button", { name: "In die Zone übernehmen" }).click();
@@ -409,16 +407,16 @@ test("DNS-Abgleich: mehrere übernehmen, lange Werte passen auf den Bildschirm",
   const dialog = page.getByRole("dialog", {
     name: "Stand aus dem DNS übernehmen",
   });
-  await expect(
-    dialog.getByText("1 Eintrag bleibt, wie er ist:"),
-  ).toBeVisible();
+  await expect(dialog.getByText("1 Eintrag bleibt, wie er ist:")).toBeVisible();
   await dialog.getByRole("button", { name: "Ganz zeigen" }).click();
   await expectNoA11yViolations(page);
   await dialog.getByRole("button", { name: "2 Einträge übernehmen" }).click();
   await expect(page.getByText("2 Einträge übernommen.")).toBeVisible();
   expect(sent!.items.map((item) => item.ttl)).toEqual([300, 300]);
   await page.getByText(/1 Eintrag in den letzten 24 Stunden/).click();
-  await expect(page.getByText("geprüft, stimmt", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("geprüft, stimmt", { exact: true }),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
 });
 

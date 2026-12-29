@@ -209,7 +209,7 @@ function AdoptForm({
       {measured != null && !isExact(row) && (
         <Field
           label="Neue TTL in Sekunden"
-          info={<InfoTip term="netz.ttl" />}
+          info={<InfoTip term="netz.ttl_geschaetzt" />}
           hint={`Geschätzt, denn der zuständige Nameserver hat sie nicht genannt. Gemessen sind ${seconds(measured)}, das kann die Restzeit aus einem Zwischenspeicher sein. Vorgeschlagen ist ${ttlText(row.suggested_ttl ?? measured)}. Vergleich ihn mit dem Anbieter.`}
           error={valid ? undefined : `Gib eine ganze Zahl ab ${measured} an.`}
         >
@@ -226,8 +226,8 @@ function AdoptForm({
         </Field>
       )}
       <p className="form-effect">
-        Was sich ändert, steht im Vergleich unter „Nach dem Übernehmen“. Danach prüft der Abgleich
-        den Eintrag neu. {careText(row)}
+        Was sich ändert, zeigt der Vergleich. Nach dem Übernehmen prüft der Abgleich den Eintrag
+        neu. {careText(row)}
       </p>
       <WindowActions>
         <button

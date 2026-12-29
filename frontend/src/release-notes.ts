@@ -40,6 +40,43 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.420.0",
+    date: "2026-12-29",
+    summary: "Der DNS-Abgleich ist neu aufgebaut: Du siehst sofort, was abweicht.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "DNS-Abgleich: Je Eintrag steht jetzt nebeneinander, was in der Zone und was im DNS steht. Bei langen Werten wie SPF oder DKIM ist nur die Stelle markiert, die abweicht.",
+          "Ein Klick öffnet ein Fenster. Es zeigt vorher, was nach dem Übernehmen in der Zone steht, und danach, ob der neue Abgleich den Eintrag bestätigt. Zum nächsten Eintrag kommst du mit „Weiter zu …“, es springt nichts mehr von selbst.",
+          "Mehrere Einträge übernimmst du auf einmal oder lässt sie bewusst so. Vorher siehst du, was sich ändert.",
+          "Was entschieden ist, steht 24 Stunden lang über der Liste, mit dem Ergebnis der Prüfung.",
+          "Die TTL kommt jetzt direkt vom zuständigen Nameserver und ist damit genau. Deshalb können am Anfang mehr Abweichungen erscheinen: Auch zu hohe TTLs in der Zone fallen jetzt auf.",
+          "Die Liste gibt es als Excel-Datei, alle Treffer oder deine Auswahl.",
+        ],
+        images: [
+          {
+            file: "0.420.0-dns-abgleich-vorher.webp",
+            alt: "DNS-Abgleich mit sechs Kacheln und einer Reihe von Filtern, die Einträge beginnen erst darunter",
+            label: "Vorher",
+            caption: "Viele Zahlen, die Einträge erst weiter unten",
+          },
+          {
+            file: "0.420.0-dns-abgleich-nachher.webp",
+            alt: "DNS-Abgleich mit Einträgen nach Zone; je Eintrag stehen die Werte aus der Zone und aus dem DNS nebeneinander, Unterschiede sind markiert",
+            label: "Nachher",
+            caption: "Zone und DNS nebeneinander",
+          },
+          {
+            file: "0.420.0-dns-abgleich-fenster.webp",
+            alt: "Fenster zu einem Eintrag: links der Vergleich mit Zone, DNS und dem Stand danach, rechts „Was soll gelten?“ mit „Der öffentliche Stand gilt“ und „Bewusst so lassen“",
+            caption: "Einen Eintrag entscheiden",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.417.1",
     date: "2026-12-29",
     summary:

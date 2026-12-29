@@ -698,6 +698,11 @@ export const HELP = {
     text: "Wie lange andere eine Antwort zwischenspeichern dürfen, in Sekunden. Einträge ohne eigene TTL nutzen die der Zone.",
     topic: ["it-bestand", "dns-zonen"],
   },
+  "netz.ttl_geschaetzt": {
+    term: "Geschätzte TTL",
+    text: "Der zuständige Nameserver hat die TTL nicht genannt. Der Wert kommt aus einem Zwischenspeicher und kann nur die Restzeit sein, die echte TTL ist dann höher.",
+    topic: ["it-bestand", "dns-abgleich"],
+  },
   "netbird.pruefung": {
     term: "Prüfung der Richtlinien",
     text: "Die Werkbank sucht in den Richtlinien nach zu weiten Freigaben, leeren Gruppen und lange ausgeschalteten Regeln. Kritisch ist „All“ zu „All“ auf allen Ports.",
