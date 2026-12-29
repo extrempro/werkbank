@@ -22,7 +22,6 @@ import {
 } from "./api";
 import {
   HEIGHT_ERROR,
-  KindField,
   roleDraft,
   RoleField,
   roleInput,
@@ -41,6 +40,8 @@ import {
   TextField,
 } from "./parts";
 import { portInput, portProblems, PortRows, portRows } from "./PortRows";
+import { hasNetwork, isActive } from "./activity";
+import { KindField } from "./KindField";
 import { heText } from "./layout";
 import { PoeFields } from "./PoeFields";
 import { canHavePoe, groupPoe } from "./poe";
@@ -145,7 +146,11 @@ export function DeviceForm({
 }: EditProps & { catalog: Catalog; racks: RacksData; onDelete: () => void }) {
   const { device } = detail;
   const [name, setName] = useState(device.name);
-  const [kind, setKind] = useState(device.kind);
+  const [choice, setChoice] = useState({
+    kind: device.kind,
+    passive: device.kind === "sonstiges" && !device.active,
+  });
+  const { kind, passive } = choice;
   const [model, setModel] = useState(device.model);
   const [role, setRole] = useState(() => roleDraft(device.role, catalog.roles));
   const [units, setUnits] = useState(heText(device.units));
@@ -161,6 +166,7 @@ export function DeviceForm({
   const dirty = useDirty([
     name,
     kind,
+    passive,
     model,
     JSON.stringify(role),
     units,
@@ -169,6 +175,8 @@ export function DeviceForm({
     serial,
     JSON.stringify(owner),
   ]);
+  const network = hasNetwork(detail.ports);
+  const turnsPassive = device.active && !isActive(catalog.kinds, kind, { passive, network });
   const submit = () => {
     const height = heOf(units, 0.5);
     const found: Problem[] = [];
@@ -183,6 +191,7 @@ export function DeviceForm({
       updateDevice(device.id, {
         name: name.trim(),
         kind,
+        passive,
         model: model.trim(),
         units: height ?? 0,
         half_depth: half,
@@ -222,7 +231,7 @@ export function DeviceForm({
           onChange={setName}
           problems={state.problems}
         />
-        <KindField value={kind} catalog={catalog} onChange={setKind} />
+        <KindField value={choice} kinds={catalog.kinds} network={network} onChange={setChoice} />
         <TextField label="Modell (freiwillig)" max={120} value={model} onChange={setModel} />
         <SizeFields
           units={units}
@@ -232,6 +241,18 @@ export function DeviceForm({
           onHalf={setHalf}
         />
       </div>
+      {turnsPassive && detail.addresses.length > 0 && (
+        <p className="hint-box hint-warn field-wide" role="status">
+          An dem Gerät hängen noch IP-Adressen. Löse sie zuerst unter „Geräteinfos“, dann kann es
+          passiv werden.
+        </p>
+      )}
+      {turnsPassive && (detail.firmware || device.maintenance_until) && (
+        <p className="hint-box field-wide" role="status">
+          Firmware und Wartung bleiben gespeichert, sind aber nicht mehr zu sehen, solange das Gerät
+          passiv ist.
+        </p>
+      )}
       {kind !== "switch" && detail.ports.some((group) => group.ports.some(hasVlans)) && (
         <p className="hint-box hint-warn field-wide" role="status">
           VLANs gibt es nur an Switches. Die an den Anschlüssen eingetragenen fallen damit weg.

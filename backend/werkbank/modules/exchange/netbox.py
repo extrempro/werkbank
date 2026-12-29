@@ -69,6 +69,7 @@ from werkbank.modules.network.models import NetZone
 from werkbank.modules.network.service import plain_text, zone_name
 from werkbank.modules.network.subnets import _site_names
 from werkbank.modules.network.zonefile import TTL_MAX
+from werkbank.modules.racks.activity import device_active, is_active
 from werkbank.modules.racks.common import RACK_ROLES
 from werkbank.modules.racks.models import KINDS, RackDevice, RackModel
 from werkbank.modules.racks.port_vlans import WITH_VLANS, sites_of
@@ -352,6 +353,14 @@ class Translator:
         self.interfaces = {
             (row["device"].casefold(), row["name"]) for _, row in self.rows("interfaces")
         }
+        # Für Adressen an passiven Geräten: Netzwerkanschlüsse und Arten, die mitkommen
+        self.networked = {
+            row["device"].casefold()
+            for _, row in self.rows("interfaces")
+            if _port_kind("interfaces", row["type"])
+        }
+        self.passive: dict[str, bool] = {}
+        self.bare_owners: set[str] = set()
         # Gerät → seine primäre Adresse
         self.primary = {
             row["name"].casefold(): (
@@ -376,6 +385,11 @@ class Translator:
         self.vlans.read(self.rows("vlans"))
         self.rack_places = self._find_racks()
         self.rack_twice = self._same_racks()
+        model_kinds = self._model_kinds()
+        self.coming_kinds = {
+            row["name"].casefold(): self._kind_here(row, model_kinds)
+            for _, row in self.rows("devices")
+        }
 
     def rows(self, kind: str) -> Iterable[tuple[int, Row]]:
         return (row for source in self.sources if source.kind == kind for row in source.rows)
@@ -744,6 +758,11 @@ class Translator:
                 "es ein Rack-Gerät ist, zeigen erst die Schnittstellen. Lies sie zusammen mit den "
                 f"Adressen ein. {ALL_DATA}"
             )
+        if self.bare_owners:
+            (inside if inside.rows else outside).notes.append(
+                "Diese Geräte sind hier passiv, ihre Adressen kommen ohne Gerät: "
+                f"{', '.join(sorted(self.bare_owners)[:10])}."
+            )
         if note := self._other_dns_names(source):
             (inside if inside.rows else outside).notes.append(note)
         return _filled(inside, outside)
@@ -788,7 +807,28 @@ class Translator:
         if "interface" not in source.columns or (name and (key, name) not in self.interfaces):
             return "", "", False
         port = self.ports.get(("interfaces", key, name))
+        if self._is_passive(device):
+            self.bare_owners.add(device)
+            return "", "", True
         return device, port.name if port and not self._unsure(device) else "", True
+
+    def _is_passive(self, name: str) -> bool:
+        """Hat das Gerät hier keine IP-Adressen? Eine Leiste, deren Netzwerkanschluss gerade
+        mitkommt, hat welche."""
+        key = name.casefold()
+        if key not in self.passive:
+            network = key in self.networked
+            found = self.ctx.find(DEVICES, name.lower())
+            if found is not None:
+                kind = self.ctx.db.get_one(RackDevice, found).kind
+                active = device_active(self.ctx.db, found) or is_active(
+                    kind, passive=True, network=network
+                )
+            else:
+                kind = key_for(self.coming_kinds.get(key, "Sonstiges"), KINDS)
+                active = is_active(kind, passive=False, network=network)
+            self.passive[key] = not active
+        return self.passive[key]
 
     def _has_device(self, name: str) -> bool:
         if not self.reads_racks:
@@ -1563,24 +1603,42 @@ TWICE = (
 
 # Reihenfolge zählt: „Core-Switch“ ist ein Switch, „Storage-Server“ ein Speicher
 KIND_WORDS: tuple[tuple[str, str], ...] = (
+    # Vor dem Patchfeld: „Blanking Panel“ ist eine Blende, „Rangierpanel“ eine Kabelführung
+    ("Blende", r"\bblenden?\b|blind(platte|panel|abdeckung)|\bblank(ing)?\b|filler.?panel"),
+    ("Kabelführung", r"kabel.?(führung|manage)|cable.?(manage|organi)|rangier(panel|bügel)"),
+    # „Disk Shelf“ ist ein Speicher
+    ("Fachboden", r"fachboden|einlegeboden|^\W*shelf\W*$|(rack|cantilever|sliding|fixed).?shelf"),
     ("Patchfeld", r"patch|panel|rangier"),
     ("Steckdosenleiste", r"\bpdu\b|steckdose|leiste|power dist"),
     ("USV", r"\busv\b|\bups\b"),
     ("Sonstiges", r"access.?point|\bap\b|wlan|kvm|kamera|camera"),
     ("Firewall", r"firewall|\bfw\b|fortigate"),
-    ("NAS oder Speicher", r"\bnas\b|\bsan\b|storage|speicher|synology|qnap"),
+    ("NAS oder Speicher", r"\bnas\b|\bsan\b|netapp|storage|speicher|synology|qnap"),
     ("Switch", r"switch|\bsw\b|\bcore\b|\baccess\b|distribution|\bleaf\b|\bspine\b"),
     ("Router", r"router|gateway"),
     ("Server", r"server|\bsrv\b|host|esx|hyper|poweredge|proliant|\bnode\b"),
 )
 
 
-def _guess_kind(*texts: str) -> str:
-    for text in texts:
-        for kind, words in KIND_WORDS:
-            if re.search(words, text.replace("_", " "), re.IGNORECASE):
-                return kind
-    return "Sonstiges"
+# Diese Arten haben keine Anschlüsse. „Server mit Blende“ und „Patch Panel mit Kabelführung“ sind
+# keine: Geschätzt werden sie nur, wenn kein Wort für etwas anderes spricht
+BARE_KINDS = ("Blende", "Kabelführung", "Fachboden")
+
+
+def _kind_of_text(text: str, bare: bool) -> str:
+    found = [kind for kind, words in KIND_WORDS if re.search(words, text, re.IGNORECASE)]
+    other = [kind for kind in found if kind not in BARE_KINDS]
+    # „Panel“ und „Rangier…“ stehen auch in „Blanking Panel“ und „Rangierpanel“
+    doubt = [kind for kind in other if kind != "Patchfeld" or re.search("patch", text, re.I)]
+    if bare and not doubt and len(found) > len(other):
+        return found[0]
+    return other[0] if other else ""
+
+
+def _guess_kind(*texts: str, bare: bool = True) -> str:
+    """`bare`: Kommen Blende, Kabelführung und Fachboden infrage?"""
+    kinds = (_kind_of_text(text.replace("_", " "), bare) for text in texts)
+    return next((kind for kind in kinds if kind), "Sonstiges")
 
 
 def _device_kinds(sources: list[Source]) -> dict[str, str]:
@@ -1596,7 +1654,7 @@ def _device_kinds(sources: list[Source]) -> dict[str, str]:
     for source in sources:
         for _, row in source.rows if source.kind == "devices" else ():
             name = row["name"].casefold()
-            guessed = _guess_kind(row["role"], row["type"], row["name"])
+            guessed = _guess_kind(row["role"], row["type"], row["name"], bare=name not in active)
             if guessed == "Sonstiges" and row.get("vc"):
                 guessed = "Switch"
             out[name] = "Patchfeld" if name in fronts - active else guessed

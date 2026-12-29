@@ -152,6 +152,11 @@ def test_patch_panel_has_none(nets: Nets) -> None:
     assert "Patchfeld" in nets.link(panel, 5, 422)["detail"]
     nets.host(5, 422, rack_device_id=panel)
     assert nets.send("get", f"/geraete/{panel}")["has_addresses"] is False
+    # Eine Steckdosenleiste erst, wenn sie einen Netzwerkanschluss hat
+    assert nets.send("get", "/auswahl/geraete?q=-1") == []
+    nets.link(power, 5, 422)
+    network = {"kind": "kupfer", "prefix": "LAN", "count": 1}
+    nets.send("put", f"/geraete/{power}/anschluesse", {"groups": [network]})
     names = {item["label"] for item in nets.send("get", "/auswahl/geraete?q=-1")}
     assert names == {"PDU-1"}
     nets.link(power, 5, management=True)

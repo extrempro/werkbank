@@ -543,6 +543,11 @@ export const HELP = {
     text: "Die Werkbank schlägt das Präfix für die Art des Raums und die nächste Nummer über alle Standorte vor. Das Präfix änderst du in den Stammdaten des IT-Bestands unter „Nummernkreise“.",
     topic: ["it-bestand", "racks"],
   },
+  "racks.aktiv": {
+    term: "Aktiv oder passiv",
+    text: "Aktive Geräte haben eigene Technik mit Firmware, Wartung und IP-Adressen, passive nicht. Es ergibt sich aus der Art, bei Steckdosenleisten aus dem Netzwerkanschluss; nur bei „Sonstiges“ wählst du es selbst.",
+    topic: ["it-bestand", "rack-geraet-pflegen"],
+  },
   "racks.rolle": {
     term: "Rolle eines Rack-Geräts",
     text: "Welche Aufgabe das Gerät hat, zum Beispiel Core-Switch oder Backup-Server; mit Zugriffsrechten hat das nichts zu tun. Neue Rollen legst du unter „Rack-Modelle“ oder gleich am Gerät an.",

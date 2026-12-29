@@ -35,6 +35,7 @@ from werkbank.modules.network.responsible import (
     responsible_text,
 )
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.racks.activity import passive_ids
 from werkbank.modules.racks.cable_view import WiringOut, wiring_of
 from werkbank.modules.racks.cables import cables_leaving
 from werkbank.modules.racks.common import (
@@ -189,6 +190,8 @@ class UprightOut(BaseModel):
     name: str
     kind: str
     kind_text: str
+    # Eine Leiste mit Netzwerkanschluss ist aktiv (activity.py)
+    active: bool
     model: str
     # Seite des Racks und dort links oder rechts, wie man davorsteht
     side: str
@@ -203,6 +206,7 @@ class MountedOut(BaseModel):
     name: str
     kind: str
     kind_text: str
+    active: bool
     model: str
     unit: float
     units: float
@@ -254,6 +258,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
     mounted = [device for entries in devices.values() for device in entries]
     photos = photos_of_devices(db, mounted)
     stacks = stack_refs(db, mounted)
+    passive = passive_ids(db, [device.id for device in mounted])
     return RoomViewOut(
         room=room,
         racks=[
@@ -265,6 +270,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
                         name=device.name,
                         kind=device.kind,
                         kind_text=KINDS.get(device.kind, device.kind),
+                        active=device.id not in passive,
                         model=device.model,
                         unit=device.unit or 1,
                         units=device.units,
@@ -283,6 +289,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
                         name=device.name,
                         kind=device.kind,
                         kind_text=KINDS.get(device.kind, device.kind),
+                        active=device.id not in passive,
                         model=device.model,
                         side=device.side,
                         edge=device.edge,

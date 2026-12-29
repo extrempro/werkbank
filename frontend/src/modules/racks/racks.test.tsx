@@ -79,6 +79,7 @@ const server: Mounted = {
   name: "server-01",
   kind: "server",
   kind_text: "Server",
+  active: true,
   unit: 2,
   units: 2,
   side: "vorn",
@@ -93,6 +94,7 @@ const panel: Mounted = {
   name: "PF-1",
   kind: "patchfeld",
   kind_text: "Patchfeld",
+  active: false,
   unit: 10,
   units: 1,
   side: "hinten",
@@ -129,6 +131,7 @@ const device: Device = {
   name: "server-01",
   kind: "server",
   kind_text: "Server",
+  active: true,
   model: "Server 2 HE",
   role: { id: 71, name: "Backup-Server", color: "gruen" },
   units: 2,
@@ -147,6 +150,7 @@ const devicesData: DevicesData = {
     { id: 71, name: "Backup-Server", color: "gruen" },
     { id: 72, name: "Core-Switch", color: "violett" },
   ],
+  kinds: [{ key: "server", name: "Server", rule: "aktiv" }],
   devices: [device, { ...device, id: 23, name: "alt-01", place: null, hints: [], can_edit: false }],
 };
 const detail: DeviceDetail = {
@@ -260,6 +264,7 @@ const catalog: Catalog = {
       name: "Switch 24",
       kind: "switch",
       kind_text: "Switch",
+      passive: false,
       units: 1,
       half_depth: false,
       ports: [
@@ -281,8 +286,8 @@ const catalog: Catalog = {
   ],
   fields: [{ id: 8, name: "Support-Nummer", type: "text", kinds: ["server"], used: 2 }],
   kinds: [
-    { key: "server", name: "Server" },
-    { key: "switch", name: "Switch" },
+    { key: "server", name: "Server", rule: "aktiv" },
+    { key: "switch", name: "Switch", rule: "aktiv" },
   ],
   inventory_models: [],
   roles: [],
