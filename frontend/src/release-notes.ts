@@ -73,6 +73,35 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.418.0",
+    date: "2026-12-29",
+    summary: "Beim Einzeichnen siehst du nur die Access Points, die zum Standort gehören.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Standorte: Beim Einzeichnen stehen zuerst nur die Access Points zur Wahl, deren Firewall zu diesem Standort gehört. „Alle anzeigen“ holt die übrigen dazu.",
+          "Zu welchem Standort eine Firewall gehört, erkennt die Werkbank an ihrem Rack und an schon eingezeichneten Access Points. Sonst wählst du es einmal unter „Standorte der Firewalls“, auch mehrere.",
+          "Access Points: Über der Liste steht je Standort, wie viele noch einzuzeichnen sind. Mit dem neuen Filter „Standort“ siehst du nur diese.",
+        ],
+        images: [
+          {
+            file: "0.418.0-access-points-standort-vorher.webp",
+            alt: "Liste der Access Points mit Suche und Filtern, ohne Angabe je Standort",
+            label: "Vorher",
+            caption: "Offen war nur, wie viele insgesamt fehlen",
+          },
+          {
+            file: "0.418.0-access-points-standort-nachher.webp",
+            alt: "Über der Liste steht „16 noch einzuzeichnen“ mit der Zahl je Standort und dem Knopf „Standorte der Firewalls“, dazu der Filter „Standort“",
+            label: "Nachher",
+            caption: "Zahl je Standort und Filter",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.417.1",
     date: "2026-12-29",
     summary:

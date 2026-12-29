@@ -15,6 +15,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Mail-Check, SPF:** Binden zwei Dienste denselben dritten ein, gilt das nicht mehr als Schleife. „redirect“ neben „all“ und alles hinter „all“ zählen nicht mehr als Abfrage, „+all“ in einem eingebundenen Dienst wird gemeldet.
 
+## [0.418.0] – 2026-12-29
+
+### Neu
+
+- **Standorte der Firewalls:** Welche Standorte eine FortiGate mit Access Points versorgt, erkennt die Werkbank am Rack und an schon eingezeichneten Access Points oder jemand wählt es (`modules/racks/access_point_sites.py`, `GateSites.tsx`, Tabelle `plan_gate_sites`, Migration 0204, Audit `access_point.firewall_standorte`).
+- **Access Points, Liste:** Zahl der noch einzuzeichnenden je Standort und Filter „Standort“; der Excel-Export nennt den vermutlichen Standort.
+
+### Geändert
+
+- **Access Points einzeichnen:** Auswahl und Zahl am Grundriss zeigen zuerst nur die Geräte, deren Firewall zum Standort gehört; „Alle anzeigen“ holt die übrigen. „Platz wählen“ und der Gerätetausch zeigen passende zuerst.
+
 ## [0.417.1] – 2026-12-29
 
 ### Behoben

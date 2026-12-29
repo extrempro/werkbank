@@ -29,6 +29,8 @@ export interface PlanDevice {
 export interface NewDevice extends PlanDevice {
   /** gleichnamiger Platz, dessen Gerät weg ist */
   swap_place_id: number | null;
+  /** Standorte, die seine Firewall versorgt; leer: nicht bekannt */
+  site_ids: number[];
 }
 
 /** Ein Platz für einen Access Point; das Gerät darauf kann wechseln */
@@ -56,6 +58,8 @@ export interface AccessPoints {
   places: AccessPoint[];
   new_devices: NewDevice[];
   sees_new: boolean;
+  /** Standorte, zu denen eine Firewall gehört, auch wenn dort nichts mehr offen ist */
+  gate_sites: number[];
   areas: Ref[];
   own_areas: Ref[];
   can_create: boolean;
@@ -81,6 +85,8 @@ export interface ListedPoint {
   floor_id: number | null;
   floor: string;
   site: string;
+  /** Standort des Platzes; ohne Platz die, die seine Firewall versorgt (leer: nicht bekannt) */
+  sites: Ref[];
   /** leer: Der Standort hat nur einen Abschnitt */
   section: string;
   room: Ref | null;
@@ -230,6 +236,27 @@ export const exportAccessPoints = (ids: number[] | null) =>
 export const fetchAccessPoint = (id: number) => getJson<AccessPointDetail>(`${BASE}/${id}`);
 /** Zeile der Liste; null: Die FortiGate hat dazu noch nichts gemeldet */
 export const fetchWlan = (rowId: number) => getJson<Wlan | null>(`${BASE}/wlan/${rowId}`);
+/** Eine Firewall und die Standorte, an denen ihre Access Points hängen */
+export interface GateSites {
+  id: number;
+  name: string;
+  /** von Hand gewählt; leer: Es gilt `detected` */
+  chosen: number[];
+  /** von selbst erkannt: Rack der Firewall, schon eingezeichnete Access Points */
+  detected: number[];
+  /** Access Points ohne Platz */
+  open: number;
+  at: string | null;
+  by: string;
+  by_oid: string | null;
+}
+
+export const fetchGateSites = () =>
+  getJson<{ gates: GateSites[]; sites: Ref[] }>(`${BASE}/standorte`);
+
+export const saveGateSites = (gates: { id: number; site_ids: number[] }[]) =>
+  putJson<{ changed: number }>(`${BASE}/standorte`, { gates });
+
 export const fetchRadiusVlans = (ssidId: number) =>
   getJson<RadiusChoices>(`${BASE}/ssids/${ssidId}/radius`);
 /** null: wieder offen; leer: RADIUS vergibt hier keine */
@@ -290,6 +317,26 @@ export function roomAt(floor: Floor, at: Position): Floor["rooms"][number] | nul
 
 export const deviceText = (device: PlanDevice) =>
   [device.model, device.serial].filter(Boolean).join(", ") || device.name;
+
+/** Was an diesen Standorten noch einzuzeichnen ist */
+export interface Share {
+  here: NewDevice[];
+  /** Ihre Firewall gehört noch zu keinem Standort */
+  loose: NewDevice[];
+  /** Zu diesen Standorten gehört noch keine Firewall; `here` sind dann die aus `loose` */
+  unknown: boolean;
+}
+
+export function shareOf(data: AccessPoints, siteIds: readonly number[]): Share {
+  const loose = data.new_devices.filter((device) => device.site_ids.length === 0);
+  if (!siteIds.some((id) => data.gate_sites.includes(id))) {
+    return { here: loose, loose, unknown: true };
+  }
+  const here = data.new_devices.filter((device) =>
+    device.site_ids.some((id) => siteIds.includes(id)),
+  );
+  return { here, loose, unknown: false };
+}
 
 /** Neues Gerät, das den Namen dieses Platzes trägt, während dessen altes Gerät weg ist */
 export const heirOf = (data: AccessPoints, placeId: number): NewDevice | null =>
