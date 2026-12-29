@@ -470,6 +470,33 @@ describe("Zu klären entscheiden", () => {
     expect(dialog.getByRole("button", { name: "Wieder öffnen" })).toBeVisible();
   });
 
+  it("bestätigt keine Leitung, der ein Kabel widerspricht", async () => {
+    const dialog = await openPoint({ direct_problem: "Dort steckt ein Kabel zu „srv-1“." }, far);
+    fireEvent.click(dialog.getByRole("radio", { name: /^Direkte Leitung/ }));
+    expect(dialog.getByText(/Kabel zu „srv-1“\. Ändere oder trenne es zuerst/)).toBeVisible();
+    expect(dialog.queryByRole("button", { name: "Leitung bestätigen" })).toBeNull();
+  });
+
+  it("überspringt nach dem Bestätigen das andere Ende derselben Leitung", async () => {
+    const [here] = far.issues;
+    const back = { ...here!, key: "e".repeat(32), unit_id: 3, found_id: here!.unit_id };
+    const other = { ...here!, key: "f".repeat(32), port: "7", found_id: 1 };
+    const dialog = await openPoint({}, { ...far, issues: [here!, back, other] });
+    fireEvent.click(dialog.getByRole("radio", { name: /^Direkte Leitung/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Leitung bestätigen" }));
+    await waitFor(() => expect(window.location.search).toBe(`?klaeren=${other.key}`));
+  });
+
+  it("listet bestätigte Leitungen getrennt von Ausnahmen", async () => {
+    const kept = { direct: true, reason: "", by: "Ina", by_oid: null, at: "2026-12-01T10:00:00Z" };
+    await open("", { ...far, issues: [{ ...far.issues[0]!, kept }] });
+    fireEvent.click(screen.getByRole("button", { name: "Direkte Leitungen" }));
+    const card = screen.getByRole("region", { name: "Zu klären" });
+    expect(card).toHaveTextContent("Direkte Leitungen (1)");
+    expect(card).toHaveTextContent("Direkte Leitung zu core-2, 2, von Hand bestätigt.");
+    expect(card).not.toHaveTextContent("Bewusst so gelassen");
+  });
+
   it("zeigt ohne Pflegerecht nur an", async () => {
     const dialog = await openPoint({}, { ...NET, issues: [issue({ can_edit: false })] });
     expect(dialog.queryByRole("radio")).toBeNull();

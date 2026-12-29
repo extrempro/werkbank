@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.424.0",
+    version: "0.425.0",
     date: "2026-12-29",
     summary: "Der Netzplan zeichnet zwischen Standorten nur noch bestätigte Leitungen.",
     sections: [
@@ -52,7 +52,7 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.424.0-netzplan-standorte.webp",
+            file: "0.425.0-netzplan-standorte.webp",
             alt: "Fenster „Zu klären“ zu einem Nachbarn an einem anderen Standort, gewählt ist „Geht über die Firewall“ mit einem Anschluss der Firewall",
           },
         ],

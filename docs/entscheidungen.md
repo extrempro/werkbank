@@ -4,7 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
-| 29.12.2026 | Gelesene Nachbarn an einem anderen Standort zeichnet der Netzplan erst, wenn jemand sie bestätigt; ein Kabel geht dort vor (0.424) | Nachbarmeldungen (LLDP) können über die Strecke zwischen zwei Standorten laufen. Dann sah es aus, als hingen die Switches direkt aneinander, und der Ausfall war falsch gerechnet. Im selben Gebäude bleibt es dabei, dass Gemeldetes ohne Zutun im Plan steht |
+| 29.12.2026 | Gelesene Nachbarn an einem anderen Standort zeichnet der Netzplan erst, wenn jemand sie bestätigt; ein Kabel geht dort vor (0.425) | Nachbarmeldungen (LLDP) können über die Strecke zwischen zwei Standorten laufen. Dann sah es aus, als hingen die Switches direkt aneinander, und der Ausfall war falsch gerechnet. Im selben Gebäude bleibt es dabei, dass Gemeldetes ohne Zutun im Plan steht |
 | 29.12.2026 | Netzplan: VPN-Tunnel, Internet und Kabel zwischen Standorten laufen rechtwinklig außen um fremde Standorte herum, Bögen gibt es nicht mehr (0.423) | Bögen liefen quer über andere Standorte. Ein Test prüft für Netze mit bis zu zwölf Standorten, dass keine Leitung einen fremden Standort kreuzt |
 | 29.12.2026 | Die Farben der Leitungen in 3D rechnet `topologySpace.ts` selbst statt aus der Anordnung des Netzplans (0.423) | Der Netzplan stellt an Standorten ohne Core-Switch keinen Switch mehr in die Mitte; 3D soll davon unberührt bleiben |
 | 29.12.2026 | Topologie in 3D: Internet, VPN-Tunnel und HA-Linie laufen am Boden vor und zwischen den Gebäuden, nicht als Bögen | Bögen durch die Luft kreuzten fremde Gebäude; am Boden ist zu sehen, was zusammenhängt, auch bei vielen Gebäuden. |

@@ -17,7 +17,7 @@ from werkbank.modules.inventory.models import (
     InventorySection,
     InventorySite,
 )
-from werkbank.modules.racks.models import RackCable
+from werkbank.modules.racks.models import RackCable, RackPort
 from werkbank.modules.racks.neighbor_models import RackNeighborReading
 
 POINT = "/topologie/klaeren"
@@ -355,9 +355,12 @@ def test_a_cable_beats_the_direct_line(net: World, away: dict[str, list[int]]) -
 
 @pytest.mark.db
 def test_a_cable_elsewhere_blocks_the_direct_line(net: World, away: dict[str, list[int]]) -> None:
-    plug(net, away["SW-1"][0], away["SW-3"][0])
+    server = net.device("SRV-1", place={"rack_id": net.rooms["Rack"], "unit": 25})
+    groups = net.send("get", f"/geraete/{server}")["ports"]
+    copper = next(group for group in groups if group["kind"] == "kupfer")["ports"]
+    plug(net, away["SW-1"][0], copper[0]["id"])
     for row in points(net).values():
-        assert "SW-3" in net.send("get", f"{POINT}/{row['key']}")["direct_problem"]
+        assert "SRV-1" in net.send("get", f"{POINT}/{row['key']}")["direct_problem"]
         decide(net, row["key"], "direkt", 409)
 
 
@@ -381,6 +384,9 @@ def test_one_line_with_an_unknown_far_port(net: World, away: dict[str, list[int]
 def test_the_direct_line_stays_when_one_end_is_silent(
     net: World, away: dict[str, list[int]]
 ) -> None:
+    # Ohne die Meldung von SW-2 erkennt ihn die Werkbank nur am Namen
+    said = [seen("1/1/1", "SW-2", mac(2), "1/1/2")]
+    tells(net, ("9901", mac(1), said), ("9902", mac(2), [seen("1/1/2", "", mac(1), "1/1/1")]))
     decide(net, points(net)["SW-2"]["key"], "direkt")
     net.db.execute(delete(RackNeighborReading).where(RackNeighborReading.key == "9902"))
     net.db.commit()
@@ -389,6 +395,26 @@ def test_the_direct_line_stays_when_one_end_is_silent(
     decide(net, points(net)["SW-1"]["key"], "oeffnen")
     report(net)
     assert lines(plan(net)) == [] and len(points(net)) == 2
+
+
+@pytest.mark.db
+def test_a_known_way_needs_no_answer(net: World, away: dict[str, list[int]]) -> None:
+    """SW-2 nennt seinen Anschluss so, dass ihn die Werkbank nicht findet; den Weg kennt sie"""
+    cable = RackCable(label="")
+    net.db.add(cable)
+    net.db.flush()
+    for port_id in (away["SW-1"][0], away["SW-2"][1]):
+        net.db.get_one(RackPort, port_id).cable_id = cable.id
+    net.db.commit()
+    tells(
+        net,
+        ("9901", mac(1), [seen("1/1/1", "", mac(2), "1/1/2")]),
+        ("9902", mac(2), [seen("lag-uplink", "", mac(1), "1/1/1")]),
+    )
+    data = plan(net)
+    assert data["issues"] == [] and [line[:3] for line in lines(data)] == [
+        ("SW-1", "SW-2", "beide")
+    ]
 
 
 @pytest.mark.db
