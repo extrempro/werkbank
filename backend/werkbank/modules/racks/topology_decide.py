@@ -14,7 +14,7 @@ from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_DB_ID, BulkResult
@@ -29,6 +29,7 @@ from werkbank.modules.racks.cables import (
     PortRef,
     any_own,
     cable_ends,
+    free_for,
     join_problem,
     lay_cable,
     log_ends,
@@ -47,7 +48,7 @@ from werkbank.modules.racks.common import (
     request_ip,
     room_refs,
 )
-from werkbank.modules.racks.models import RackCable, RackPort
+from werkbank.modules.racks.models import RackCable, RackDevice, RackPort
 from werkbank.modules.racks.neighbor_models import (
     TUNNEL_NAME,
     RackNeighborDecision,
@@ -56,6 +57,8 @@ from werkbank.modules.racks.neighbor_models import (
     RackTunnelPeer,
 )
 from werkbank.modules.racks.topology import (
+    DIRECT,
+    GATES,
     End,
     Point,
     State,
@@ -66,7 +69,6 @@ from werkbank.modules.racks.topology import (
     tunnels_of,
     units_of,
 )
-from werkbank.modules.racks.topology_graph import FIREWALL, ROUTER
 from werkbank.modules.racks.tunnels import ANY, Gate, TunnelRow, sees_tunnels
 from werkbank.modules.racks.vlan_compare import own_ports
 from werkbank.modules.racks.vlan_links import visible_for
@@ -83,8 +85,13 @@ REASON_MAX = 500
 SAID_MAX = 300
 # Weiter weg wäre die Zeichnung nicht mehr zu überblicken
 FAR = 20_000
-TAKEN, KEPT, REOPENED = "uebernommen", "gelassen", "geoeffnet"
+TAKEN, KEPT, REOPENED, THROUGH = "uebernommen", "gelassen", "geoeffnet", "firewall"
 GONE = "Diesen Punkt gibt es so nicht mehr. Bitte neu laden."
+NO_GATE = (
+    "In diesem Raum hat keine Firewall einen freien Anschluss derselben Art, den du verbinden "
+    "darfst. Steht sie in einem anderen Raum, trag den Weg über die Patchfelder am Anschluss ein. "
+    "Der Punkt verschwindet dann von selbst."
+)
 OTHER_ROOM = (
     "Die Geräte stehen in verschiedenen Räumen. Dort trägst du den Weg über die Patchfelder ein."
 )
@@ -192,9 +199,16 @@ class PortLink(BaseModel):
     title: str
 
 
+class GatePort(BaseModel):
+    """Freier Anschluss an einer Firewall oder einem Router im selben Raum"""
+
+    port_id: int
+    title: str
+
+
 class DecisionOut(BaseModel):
     at: datetime
-    # uebernommen, gelassen oder geoeffnet
+    # uebernommen, gelassen, geoeffnet, direkt oder firewall
     action: str
     entered: str
     found: str
@@ -208,6 +222,12 @@ class PointOut(BaseModel):
 
     # Lässt sich das Gelesene als Kabel eintragen? Bei einem unbekannten Gerät nie
     can_take: bool
+    # Anderer Standort: freie Anschlüsse der Firewall, über die es geht
+    gates: list[GatePort]
+    # Warum sich dort nichts eintragen lässt
+    gate_problem: str
+    # Warum sie sich nicht als direkte Leitung bestätigen lässt; leer: geht
+    direct_problem: str
     # Warum nicht; leer: geht oder kommt nicht in Frage
     problem: str
     # Das Kabel danach, z. B. „SW-1, Anschluss 3 und SW-2, Anschluss 1“
@@ -230,6 +250,25 @@ def _take(db: Session, access: NetAccess, state: State, point: Point) -> _Join |
         return None
     ports = _Ports(db, state, [point.near, point.far])
     return _join(db, access, ports, point.near, point.far, replace=True)
+
+
+def _gates(
+    db: Session, access: NetAccess, state: State, point: Point
+) -> tuple[PortRef | None, list[PortRef], str]:
+    """Der eigene Anschluss, die freien der Firewall dazu und sonst, warum es nicht geht"""
+    if point.out.kind != "entfernt":
+        return None, [], ""
+    ports = _Ports(db, state, [point.near])
+    near = ports.ref(point.near)
+    if near is None:
+        title = ports.title(point.near)
+        return None, [], f"„{title}“ gibt es in der Werkbank nicht als Anschluss."
+    if near.cable_id is not None:
+        text = f"An „{near.title}“ steckt laut Werkbank schon ein Kabel. Ändere es am Anschluss."
+        return near, [], text
+    free = free_for(db, near, RackDevice.kind.in_(GATES)) if near.room_id is not None else []
+    found = [ref for ref in free if any_own(access, [near, ref])]
+    return near, found, "" if found else NO_GATE
 
 
 def _pair(ends: Iterable[PortRef]) -> str:
@@ -273,11 +312,16 @@ Key = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 def read_point(key: Key, user: Reader, db: DbDep) -> PointOut:
     state = read_state(db, user, now_utc())
     point = _point(state, key)
-    join = _take(db, rack_access(db, user), state, point)
+    access = rack_access(db, user)
+    join = _take(db, access, state, point)
     ends = [ref for ref in (join.a, join.b) if ref is not None] if join else []
+    _, gates, gate_problem = _gates(db, access, state, point)
     return PointOut(
         can_take=join is not None and not join.problem,
         problem=join.problem if join else "",
+        gates=[GatePort(port_id=ref.id, title=ref.title) for ref in gates],
+        gate_problem=gate_problem,
+        direct_problem=point.clash,
         cable=_pair(ends) if len(ends) == 2 else "",
         removes=[_pair(refs) for refs in join.removes.values()] if join else [],
         ends=[PortLink(device_id=ref.device_id, port_id=ref.id, title=ref.title) for ref in ends],
@@ -286,7 +330,10 @@ def read_point(key: Key, user: Reader, db: DbDep) -> PointOut:
 
 
 class DecideIn(BaseModel):
-    action: Literal["uebernehmen", "lassen", "oeffnen"]
+    # direkt und firewall nur bei einer Meldung von einem anderen Standort
+    action: Literal["uebernehmen", "lassen", "oeffnen", "direkt", "firewall"]
+    # firewall: ihr Anschluss, aus `gates`
+    gate_port_id: DbId | None = None
     reason: str = Field(default="", max_length=REASON_MAX)
     # Stand der Meldung und Kabel danach, wie die Person sie gesehen hat
     read_at: datetime | None = None
@@ -303,6 +350,8 @@ class DecideIn(BaseModel):
     def needs_reason(self) -> Self:
         if self.action == "lassen" and not self.reason:
             raise ValueError("Bitte einen Grund eintragen.")
+        if (self.action == "firewall") != (self.gate_port_id is not None):
+            raise ValueError("Bitte den Anschluss der Firewall wählen.")
         return self
 
 
@@ -322,6 +371,18 @@ def decide(request: Request, key: Key, body: DecideIn, user: Reader, db: DbDep) 
     if body.read_at != out.read_at and not visible_for(db, user).sees(point.row):
         raise conflict("Der Switch hat inzwischen neu gemeldet. Bitte neu laden.")
     ip = request_ip(request)
+    if body.action in ("direkt", "firewall") and out.kind != "entfernt":
+        raise conflict(GONE)
+    if body.action == "direkt" and point.clash:
+        raise conflict(f"{point.clash} Ändere oder trenne es zuerst.")
+    if body.action == "firewall":
+        near, gates, problem = _gates(db, access, state, point)
+        gate = next((ref for ref in gates if ref.id == body.gate_port_id), None)
+        if near is None or gate is None:
+            raise conflict(problem or "Dieser Anschluss ist inzwischen belegt. Bitte neu laden.")
+        if problem := join_problem(db, near, gate):
+            raise conflict(problem)
+        _plug_in(db, user, ip, [(near, gate)], {})
     if body.action == "uebernehmen":
         join = _take(db, access, state, point)
         if join is None:
@@ -333,6 +394,13 @@ def decide(request: Request, key: Key, body: DecideIn, user: Reader, db: DbDep) 
             raise conflict("Die Kabel haben sich inzwischen geändert. Bitte neu laden.")
         _plug_in(db, user, ip, [(join.a, join.b)], join.removes)
     _note(db, user, point, body)
+    if body.action == "direkt":
+        # Gilt für beide Enden, auch wenn später nur noch das andere meldet
+        for twin in point.twins:
+            if twin.out.kept is None:
+                _note(db, user, twin, body)
+    if body.action == "oeffnen" and out.kept is not None and out.kept.direct:
+        _reopen_twins(db, state, point)
     details = {"anschluss": out.port, "art": out.kind, "grund_zeichen": len(body.reason)}
     done = _done(body)
     audit(db, user, ip, f"netzplan.{done}", "rack_geraet", out.device_id, details)
@@ -341,7 +409,29 @@ def decide(request: Request, key: Key, body: DecideIn, user: Reader, db: DbDep) 
 
 
 def _done(body: DecideIn) -> str:
-    return {"uebernehmen": TAKEN, "lassen": KEPT, "oeffnen": REOPENED}[body.action]
+    return {
+        "uebernehmen": TAKEN,
+        "lassen": KEPT,
+        "oeffnen": REOPENED,
+        "direkt": DIRECT,
+        "firewall": THROUGH,
+    }[body.action]
+
+
+def _reopen_twins(db: Session, state: State, point: Point) -> None:
+    """Nimmt die Bestätigung auch am anderen Ende zurück, selbst wenn es gerade nichts meldet"""
+    ends = {(twin.out.device_id, twin.out.port) for twin in point.twins}
+    if point.far is not None:
+        ends |= {(row.id, point.far.port) for row in state.units[point.far.unit].devices}
+    db.execute(
+        update(RackNeighborDecision)
+        .where(
+            tuple_(RackNeighborDecision.device_id, RackNeighborDecision.port).in_(ends),
+            RackNeighborDecision.action == DIRECT,
+            RackNeighborDecision.active.is_(True),
+        )
+        .values(active=False)
+    )
 
 
 def _note(db: Session, user: CurrentUser, point: Point, body: DecideIn) -> None:
@@ -367,7 +457,7 @@ def _note(db: Session, user: CurrentUser, point: Point, body: DecideIn) -> None:
             source=point.row.kind,
             source_key=point.row.key,
             reason=body.reason,
-            active=body.action == "lassen",
+            active=body.action in ("lassen", "direkt"),
             at=now_utc(),
             by=user.display_name[:200],
             by_id=user.user_id,
@@ -585,7 +675,7 @@ def set_peer(request: Request, body: PeerIn, user: Reader, db: DbDep) -> dict[st
         raise HTTPException(status_code=403, detail=f"Die Firewall {FOREIGN}.")
     peer = units.get(body.peer_id) if body.peer_id is not None else None
     if body.state == "zugeordnet":
-        if peer is None or peer.kind not in (FIREWALL, ROUTER):
+        if peer is None or peer.kind not in GATES:
             raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht mehr.")
         if ha.anchors.get(peer.id, peer.id) == ha.anchors.get(unit.id, unit.id):
             raise HTTPException(status_code=422, detail="Die Gegenseite ist ein anderes Gerät.")

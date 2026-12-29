@@ -605,6 +605,11 @@ def _goes_with(start: PortRef) -> list[ColumnElement[bool]]:
     ]
 
 
+def free_for(db: Session, start: PortRef, *where: ColumnElement[bool]) -> list[PortRef]:
+    """Freie Anschlüsse, die zu diesem passen: gleiche Art, gleicher Raum"""
+    return port_refs(db, RackPort.cable_id.is_(None), *_goes_with(start), *where)
+
+
 @router.get("/anschluesse/{port_id}/freie")
 def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
     """Freie Anschlüsse, die zu diesem passen und die die Person verbinden darf."""
@@ -614,11 +619,7 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
         raise conflict(NOT_MOUNTED)
     rooms = room_refs(db)
     own = access.may_edit(start.area_id)
-    refs = [
-        ref
-        for ref in port_refs(db, RackPort.cable_id.is_(None), *_goes_with(start))
-        if own or access.may_edit(ref.area_id)
-    ]
+    refs = [ref for ref in free_for(db, start) if own or access.may_edit(ref.area_id)]
     leads = leads_to(db, refs, rooms)
     devices: dict[int, FreeDevice] = {}
     for ref in refs:

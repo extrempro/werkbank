@@ -35,6 +35,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
 | 29.12.2026 | 0.426.0 | Rack im Fenster beim Einbauen und Umsetzen | nur Versionsdateien | unabhängiger Prüfer; `racks.test.tsx`, `upright.test.tsx`, `racks.spec.ts` |
+| 29.12.2026 | 0.425.0 | Topologie: Meldungen von anderen Standorten klären, Kabel zur Firewall eintragen | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_decide.py`, `topologyPage.test.tsx` |
 | 29.12.2026 | 0.424.0 | Vorhandene Rack-Geräte aus der Rackansicht einbauen | nur Versionsdateien | unabhängiger Prüfer; `tests/test_racks.py`, `racks.test.tsx`, `racks.spec.ts` |
 | 29.12.2026 | 0.423.0 | Topologie, Netzplan: Firewalls und Core-Switches im Raum, Leitungen um fremde Standorte herum | nur Versionsdateien | unabhängiger Prüfer; `topology.test.ts`, `topologySpace.test.ts`, `topologyPage.test.tsx` |
 | 29.12.2026 | 0.422.1 | Aus NetBox holen: Platz im Rack für vorhandene Geräte | nur Versionsdateien | unabhängiger Prüfer; `tests/test_exchange_netbox_api.py` |

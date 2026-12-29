@@ -10,6 +10,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Rack-Geräte, Rack im Fenster:** Beim Einbauen, Umsetzen und Anlegen steht das gewählte Rack neben den Feldern (`modules/racks/RackPick.tsx`), am Handy darunter. Zu sehen ist, was darin sitzt und wo das Gerät passt; ein Klick auf einen Platz trägt die Höheneinheit ein. Senkrechte Leisten erscheinen am Rand. Die Fenster „Einbauen“ und „Umsetzen“ sind dafür breiter.
 
+## [0.425.0] – 2026-12-29
+
+### Neu
+
+- **Topologie, Standorte:** Meldet ein Switch einen Nachbarn an einem anderen Standort, steht das unter „Punkte zu klären“ (Art `entfernt`, `topology.py`, `topology_decide.py`). „Geht über die Firewall“ trägt das Kabel zum gewählten freien Anschluss der Firewall ein, „Direkte Leitung“ nimmt die Verbindung in den Plan.
+
+### Geändert
+
+- **Topologie:** Gelesene Verbindungen zwischen zwei Standorten stehen erst nach dieser Entscheidung im Netzplan, in 3D und in der Liste und zählen bis dahin nicht beim Ausfall. Ein eingetragenes Kabel gilt dort vor der Meldung.
+
 ## [0.424.0] – 2026-12-29
 
 ### Neu

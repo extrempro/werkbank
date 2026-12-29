@@ -66,6 +66,26 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.425.0",
+    date: "2026-12-29",
+    summary: "Der Netzplan zeichnet zwischen Standorten nur noch bestätigte Leitungen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: Manche Switches melden Nachbarn an einem anderen Standort, obwohl dazwischen die Firewalls stehen. Solche Leitungen zeichnet der Plan nicht mehr von selbst, sie stehen unter „Punkte zu klären“.",
+          "Dort wählst du „Geht über die Firewall“ und den Anschluss, dann ist das Kabel zur Firewall eingetragen. Gibt es die Leitung wirklich, wählst du „Direkte Leitung“.",
+        ],
+        images: [
+          {
+            file: "0.425.0-netzplan-standorte.webp",
+            alt: "Fenster „Zu klären“ zu einem Nachbarn an einem anderen Standort, gewählt ist „Geht über die Firewall“ mit einem Anschluss der Firewall",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.424.0",
     date: "2026-12-29",
     summary: "Vorhandene Geräte lassen sich direkt aus der Rackansicht einbauen.",

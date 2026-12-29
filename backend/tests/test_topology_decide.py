@@ -3,7 +3,7 @@
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from tests.test_racks import READER, World
 from tests.test_racks import world as world
@@ -11,7 +11,14 @@ from tests.test_topology import lines, mac, plan, plug, seen, tells, three, unit
 from tests.test_topology import net as net
 from tests.test_vlan_check import ALL
 from werkbank.core.models import AuditLog
-from werkbank.modules.racks.models import RackCable
+from werkbank.modules.inventory.models import (
+    InventoryFloor,
+    InventoryRoom,
+    InventorySection,
+    InventorySite,
+)
+from werkbank.modules.racks.models import RackCable, RackPort
+from werkbank.modules.racks.neighbor_models import RackNeighborReading
 
 POINT = "/topologie/klaeren"
 OFFERS = "/topologie/kabel"
@@ -233,3 +240,214 @@ def test_nameless_points_need_the_same_reading(net: World) -> None:
     old = "2026-01-01T00:00:00Z"
     decide(net, found["key"], "lassen", 409, reason="ohne Namen", read_at=old)
     decide(net, found["key"], "lassen", reason="ohne Namen")
+
+
+# --- Meldungen von einem anderen Standort -----------------------------------------------------
+
+
+@pytest.fixture
+def away(net: World) -> dict[str, list[int]]:
+    """SW-2 steht an einem anderen Standort, beide Switches melden sich gegenseitig"""
+    ports = three(net)
+    db = net.db
+    home = db.get_one(InventoryRoom, net.rooms["Server"])
+    floor = db.get_one(InventoryFloor, home.floor_id)
+    here = db.get_one(InventorySite, db.get_one(InventorySection, floor.section_id).site_id)
+    site = InventorySite(city_id=here.city_id, name="RackTest Lager")
+    db.add(site)
+    db.flush()
+    section = InventorySection(site_id=site.id, name="Halle")
+    db.add(section)
+    db.flush()
+    level = InventoryFloor(section_id=section.id, name="EG")
+    db.add(level)
+    db.flush()
+    room = InventoryRoom(floor_id=level.id, name="Technik", kind="verteiler", x=1, y=1, w=9, h=9)
+    db.add(room)
+    db.commit()
+    net.rooms["Lager"] = room.id
+    place = {"rack_id": net.rack("L1", "Lager"), "unit": 1, "side": "vorn"}
+    device = unit(plan(net), "SW-2")["device_id"]
+    net.send("put", f"/geraete/{device}/platz", {"place": place})
+    report(net)
+    return ports
+
+
+def report(net: World, other: str = "1/1/2") -> None:
+    tells(
+        net,
+        ("9901", mac(1), [seen("1/1/1", "", mac(2), other)]),
+        ("9902", mac(2), [seen(other, "", mac(1), "1/1/1")]),
+    )
+
+
+def points(net: World) -> dict[str, dict[str, Any]]:
+    data = plan(net)
+    names = {row["id"]: row["name"] for row in data["units"]}
+    return {names[row["unit_id"]]: row for row in data["issues"]}
+
+
+@pytest.mark.db
+def test_neighbors_of_another_site_draw_no_line(net: World, away: dict[str, list[int]]) -> None:
+    found = points(net)
+    assert set(found) == {"SW-1", "SW-2"}
+    assert {row["kind"] for row in found.values()} == {"entfernt"}
+    assert found["SW-1"]["found"] == "SW-2, 1/1/2" and lines(plan(net)) == []
+    # Auch kein Angebot für ein Kabel, und beim Ausfall zählt es nicht
+    assert net.send("get", OFFERS) == [] and unit(plan(net), "SW-1")["lost"] == []
+
+
+@pytest.mark.db
+def test_the_way_leads_through_the_firewall(net: World, away: dict[str, list[int]]) -> None:
+    key = points(net)["SW-1"]["key"]
+    detail = net.send("get", f"{POINT}/{key}")
+    assert {row["port_id"] for row in detail["gates"]} == set(away["FW-1"])
+    assert detail["gates"][0]["title"].startswith("FW-1") and detail["gate_problem"] == ""
+    # Nur Anschlüsse, die der Server anbietet
+    for wrong in (away["SW-1"][3], away["SW-2"][2], 987654):
+        decide(net, key, "firewall", 409, gate_port_id=wrong)
+    decide(net, key, "firewall", 422)
+    decide(net, key, "lassen", 422, reason="x", gate_port_id=away["FW-1"][0])
+    decide(net, key, "firewall", gate_port_id=away["FW-1"][0])
+    data = plan(net)
+    assert [line[:3] for line in lines(data)] == [("FW-1", "SW-1", "eingetragen")]
+    # Das andere Ende bleibt zu klären, dort steht keine Firewall
+    left = points(net)
+    assert set(left) == {"SW-2"}
+    other = net.send("get", f"{POINT}/{left['SW-2']['key']}")
+    assert other["gates"] == [] and "Patchfelder" in other["gate_problem"]
+    decide(net, key, "firewall", 404, gate_port_id=away["FW-1"][1])
+    actions = set(net.db.scalars(select(AuditLog.action).where(AuditLog.module == "racks")))
+    assert {"rack_kabel.uebernommen", "netzplan.firewall"} <= actions
+
+
+@pytest.mark.db
+def test_a_direct_line_is_confirmed_once(net: World, away: dict[str, list[int]]) -> None:
+    key = points(net)["SW-2"]["key"]
+    decide(net, key, "direkt")
+    ((*_, status, [ends]),) = lines(plan(net))
+    assert status == "gelesen" and set(ends) == {"1/1/1", "1/1/2"}
+    # Das andere Ende fragt nicht noch einmal
+    found = points(net)
+    assert len(found) == 2 and all(row["kept"]["direct"] for row in found.values())
+    decide(net, key, "direkt", 409)
+    # Meldet sich dort ein anderer Anschluss, ist es wieder offen
+    report(net, "1/1/3")
+    assert lines(plan(net)) == [] and len(points(net)) == 2
+    report(net)
+    decide(net, key, "oeffnen")
+    assert lines(plan(net)) == [] and len(points(net)) == 2
+
+
+@pytest.mark.db
+def test_a_cable_beats_the_direct_line(net: World, away: dict[str, list[int]]) -> None:
+    decide(net, points(net)["SW-2"]["key"], "direkt")
+    plug(net, away["SW-1"][0], away["FW-1"][0])
+    # Die Leitung ist weg, das Ende ohne Kabel ist wieder offen
+    assert [line[:3] for line in lines(plan(net))] == [("FW-1", "SW-1", "eingetragen")]
+    found = points(net)
+    assert set(found) == {"SW-2"} and found["SW-2"]["kept"] is None
+    key = found["SW-2"]["key"]
+    assert "FW-1" in net.send("get", f"{POINT}/{key}")["direct_problem"]
+    decide(net, key, "direkt", 409)
+    decide(net, key, "lassen", reason="Strecke des Anbieters")
+
+
+@pytest.mark.db
+def test_a_cable_elsewhere_blocks_the_direct_line(net: World, away: dict[str, list[int]]) -> None:
+    server = net.device("SRV-1", place={"rack_id": net.rooms["Rack"], "unit": 25})
+    groups = net.send("get", f"/geraete/{server}")["ports"]
+    copper = next(group for group in groups if group["kind"] == "kupfer")["ports"]
+    plug(net, away["SW-1"][0], copper[0]["id"])
+    for row in points(net).values():
+        assert "SRV-1" in net.send("get", f"{POINT}/{row['key']}")["direct_problem"]
+        decide(net, row["key"], "direkt", 409)
+
+
+@pytest.mark.db
+def test_one_line_with_an_unknown_far_port(net: World, away: dict[str, list[int]]) -> None:
+    tells(
+        net,
+        ("9901", mac(1), [seen("1/1/1", "", mac(2), "uplink")]),
+        ("9902", mac(2), [seen("1/1/2", "", mac(1), "1/1/1")]),
+    )
+    key = points(net)["SW-1"]["key"]
+    decide(net, key, "direkt")
+    assert all(row["kept"] for row in points(net).values())
+    ((*_, [ends]),) = lines(plan(net))
+    assert "1/1/1" in ends
+    decide(net, key, "oeffnen")
+    assert not any(row["kept"] for row in points(net).values()) and lines(plan(net)) == []
+
+
+@pytest.mark.db
+def test_the_direct_line_stays_when_one_end_is_silent(
+    net: World, away: dict[str, list[int]]
+) -> None:
+    # Ohne die Meldung von SW-2 erkennt ihn die Werkbank nur am Namen
+    said = [seen("1/1/1", "SW-2", mac(2), "1/1/2")]
+    tells(net, ("9901", mac(1), said), ("9902", mac(2), [seen("1/1/2", "", mac(1), "1/1/1")]))
+    decide(net, points(net)["SW-2"]["key"], "direkt")
+    net.db.execute(delete(RackNeighborReading).where(RackNeighborReading.key == "9902"))
+    net.db.commit()
+    assert len(lines(plan(net))) == 1
+    # Wieder geöffnet gilt auch für das Ende, das gerade nichts meldet
+    decide(net, points(net)["SW-1"]["key"], "oeffnen")
+    report(net)
+    assert lines(plan(net)) == [] and len(points(net)) == 2
+
+
+@pytest.mark.db
+def test_a_known_way_needs_no_answer(net: World, away: dict[str, list[int]]) -> None:
+    """SW-2 nennt seinen Anschluss so, dass ihn die Werkbank nicht findet; den Weg kennt sie"""
+    cable = RackCable(label="")
+    net.db.add(cable)
+    net.db.flush()
+    for port_id in (away["SW-1"][0], away["SW-2"][1]):
+        net.db.get_one(RackPort, port_id).cable_id = cable.id
+    net.db.commit()
+    tells(
+        net,
+        ("9901", mac(1), [seen("1/1/1", "", mac(2), "1/1/2")]),
+        ("9902", mac(2), [seen("lag-uplink", "", mac(1), "1/1/1")]),
+    )
+    data = plan(net)
+    assert data["issues"] == [] and [line[:3] for line in lines(data)] == [
+        ("SW-1", "SW-2", "beide")
+    ]
+
+
+@pytest.mark.db
+def test_left_by_one_and_confirmed_by_the_other(net: World, away: dict[str, list[int]]) -> None:
+    found = points(net)
+    decide(net, found["SW-1"]["key"], "lassen", reason="Strecke des Anbieters")
+    decide(net, found["SW-2"]["key"], "direkt")
+    found = points(net)
+    assert found["SW-1"]["kept"]["reason"] == "Strecke des Anbieters"
+    assert found["SW-2"]["kept"]["direct"] and len(lines(plan(net))) == 1
+
+
+@pytest.mark.db
+def test_left_as_it_is_draws_no_line(net: World, away: dict[str, list[int]]) -> None:
+    key = points(net)["SW-1"]["key"]
+    decide(net, key, "lassen", reason="Strecke des Anbieters")
+    kept = points(net)["SW-1"]["kept"]
+    assert kept["reason"] == "Strecke des Anbieters" and not kept["direct"]
+    assert lines(plan(net)) == []
+
+
+@pytest.mark.db
+def test_direct_only_between_sites(net: World) -> None:
+    ports = moved(net)
+    key = issue(net)["key"]
+    decide(net, key, "direkt", 409)
+    decide(net, key, "firewall", 409, gate_port_id=ports["FW-1"][1])
+
+
+@pytest.mark.db
+def test_only_the_keeper_decides_about_sites(net: World, away: dict[str, list[int]]) -> None:
+    key = points(net)["SW-1"]["key"]
+    net.login(READER)
+    assert not points(net)["SW-1"]["can_edit"]
+    decide(net, key, "direkt", 403)
+    decide(net, key, "firewall", 403, gate_port_id=away["FW-1"][0])

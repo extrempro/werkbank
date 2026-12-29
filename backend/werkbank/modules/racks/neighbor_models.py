@@ -58,7 +58,8 @@ class RackNeighborReading(Base):
 
 class RackNeighborDecision(Base):
     """Was jemand zu einem Punkt „zu klären“ im Netzplan entschieden hat. `active`: gilt als
-    „bewusst so gelassen“, solange der Fingerabdruck derselbe ist."""
+    „bewusst so gelassen“ bzw. bei „direkt“ als direkte Leitung, solange der Fingerabdruck
+    derselbe ist."""
 
     __tablename__ = "rack_neighbor_decisions"
     __table_args__ = (
@@ -78,7 +79,7 @@ class RackNeighborDecision(Base):
     )
     # Anschluss, wie der Switch ihn nennt; er muss in der Werkbank nicht eingetragen sein
     port: Mapped[str] = mapped_column(String(80))
-    # uebernommen, gelassen oder geoeffnet
+    # uebernommen, gelassen, geoeffnet, direkt oder firewall
     action: Mapped[str] = mapped_column(String(12))
     value: Mapped[str] = mapped_column(String(64))
     entered: Mapped[str] = mapped_column(String(300), default="", server_default="")
