@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import settings_with_key
@@ -944,6 +944,129 @@ def test_changes_here_are_held(live: Live) -> None:
     rows = {row["key"]: row["digest"] for row in preview["rows"]}
     live.post("/import/apply", {**body, "rows": rows})
     assert _device(live, "sw-1").unit == 40
+
+
+def _take_out(live: Live, name: str, **more: Any) -> None:
+    device = _device(live, name)
+    device.rack_id = device.unit = None
+    for key, value in more.items():
+        setattr(device, key, value)
+    live.db.commit()
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("only_new", [True, False])
+@pytest.mark.parametrize("numbered", [True, False])
+def test_known_device_gets_its_place(live: Live, only_new: bool, numbered: bool) -> None:
+    """Steht das Gerät hier in keinem Rack, kommt der Platz vorausgewählt; der Rest wartet"""
+    live.login(ALL)
+    live.take(live.fetch("racks", 1))
+    _take_out(live, "sw-1", serial="HIER", **({} if numbered else {"netbox_id": None}))
+    body, preview = _preview(live, "racks", 1, choice={"only_new": only_new})
+    rows = [row for row in preview["rows"] if row["table"] == "geraete"]
+    assert [(row["title"], row["status"], row["held"]) for row in rows] == [
+        ("sw-1", "geaendert", False)
+    ]
+    assert {change["field"] for change in rows[0]["changes"]} == {"Rack", "Raum", "Unterste HE"}
+    notes = [note for file in preview["files"] for note in file["notes"]]
+    assert any("erst nur der Platz im Rack: sw-1" in note for note in notes)
+    _apply(live, body, preview)
+    device = _device(live, "sw-1")
+    assert device.unit == 40 and device.rack_id and device.serial == "HIER"
+    # Danach ist die Abweichung wieder eine Frage, und mit dem Haken kommt nichts mehr
+    _, preview = _preview(live, "racks", 1)
+    assert [row["held"] for row in preview["rows"]] == [True]
+    assert not live.fetch("racks", 1, only_new=True)["files"]
+
+
+@pytest.mark.db
+def test_only_the_place_comes_along(live: Live) -> None:
+    """Mit dem Haken kommen hier entfernte Kabel und neue Anschlüsse bekannter Geräte nicht"""
+    live.login(ALL)
+    live.take(live.fetch("racks", 1))
+    live.db.execute(delete(RackCable))
+    _take_out(live, "sw-1")
+    live.netbox.port("interfaces", 150, 1, "eth7", COPPER)
+    _, preview = _preview(live, "racks", 1, choice={"only_new": True})
+    assert [(row["table"], row["title"]) for row in preview["rows"]] == [("geraete", "sw-1")]
+    # Sonst schon, und das Kabel hängt am Platz: Ohne Rack gibt es keins
+    body, preview = _preview(live, "racks", 1)
+    seat = next(row for row in preview["rows"] if row["table"] == "geraete")
+    cables = [row for row in preview["rows"] if row["table"] == "kabel"]
+    assert cables and all(seat["key"] in row["needs"] for row in cables)
+    _apply(live, body, preview)
+    assert _device(live, "sw-1").unit == 40 and live.count(RackCable) == 1
+
+
+@pytest.mark.db
+def test_place_brings_the_chosen_area(live: Live) -> None:
+    """Der gewählte Bereich gilt auch hier, sonst bliebe das Gerät ohne"""
+    live.login(ALL)
+    live.take(live.fetch("racks", 1))
+    _take_out(live, "sw-1")
+    area = NetArea(name="Bereich A")
+    live.db.add(area)
+    live.db.commit()
+    body, preview = _preview(live, "racks", 1, choice={"only_new": True}, area_id=area.id)
+    row = next(row for row in preview["rows"] if row["table"] == "geraete")
+    assert "Bereich" in {change["field"] for change in row["changes"]}
+    assert not any("erst nur" in note for file in preview["files"] for note in file["notes"])
+    _apply(live, body, preview)
+    assert _device(live, "sw-1").area_id == area.id
+
+
+@pytest.mark.db
+def test_place_without_a_unit_is_named(live: Live) -> None:
+    """Ohne Höheneinheit in NetBox gibt es keinen Platz; das steht dabei, mit dem Namen"""
+    live.login(ALL)
+    live.take(live.fetch("racks", 1))
+    _take_out(live, "sw-1")
+    live.netbox.data["devices"][0]["position"] = None
+    # Steht hier schon im Rack: Da fehlt nichts
+    live.netbox.data["devices"][2]["position"] = None
+    fetched = live.fetch("racks", 1, only_new=True)
+    assert not fetched["files"]
+    assert any("ohne Höheneinheit („Position“): sw-1." in note for note in fetched["notes"])
+    _, preview = _preview(live, "racks", 1)
+    assert preview["rows"] == []
+    notes = [note for file in preview["files"] for note in file["notes"]]
+    assert any("ohne Höheneinheit („Position“): sw-1." in note for note in notes)
+
+
+@pytest.mark.db
+def test_taken_place_is_refused(live: Live) -> None:
+    """Auf dem Platz steht hier schon etwas: ein Fehler mit Grund, nichts wird verdrängt"""
+    live.login(ALL)
+    live.take(live.fetch("racks", 1))
+    _take_out(live, "sw-1")
+    device = _device(live, "pf-1")
+    device.unit = 40
+    live.db.commit()
+    _, preview = _preview(live, "geraete", 1)
+    row = next(row for row in preview["rows"] if row["title"] == "sw-1")
+    assert row["status"] == "fehler" and "pf-1" in row["reason"]
+
+
+@pytest.mark.db
+def test_place_only_in_the_own_area(live: Live) -> None:
+    """Ein Gerät eines anderen Bereichs bekommt auch keinen fehlenden Platz"""
+    live.login(ALL)
+    live.take(live.fetch("racks", 1))
+    _take_out(live, "sw-1")
+    areas = [NetArea(name="Bereich A"), NetArea(name="Bereich B")]
+    live.db.add_all(areas)
+    live.db.flush()
+    live.db.execute(update(RackDevice).values(area_id=areas[0].id))
+    live.db.commit()
+    live.login(["Racks.Reader"], "bereich-b")
+    person = live.db.scalars(select(User.id).order_by(User.last_login_at.desc())).first()
+    live.db.add(NetAreaGrant(area_id=areas[1].id, user_id=person))
+    live.db.commit()
+    _, preview = _preview(live, "geraete", 1)
+    row = next(
+        row for row in preview["rows"] if row["title"] == "sw-1" and row["table"] == "geraete"
+    )
+    assert row["status"] == "fehler" and "nicht zu deinen Bereichen" in row["reason"]
 
 
 @pytest.mark.db

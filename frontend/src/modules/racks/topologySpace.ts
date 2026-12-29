@@ -4,8 +4,8 @@
  */
 import type { TechRoom } from "./api";
 import type { P3 } from "./scene/space";
-import type { HaPair, Net, NetLink, NetTunnel, NetUnit } from "./topology";
-import { drawingOf, isGate, laneOf } from "./topologyLayout";
+import type { HaPair, Net, NetLink, NetTunnel, NetUnit, Topology } from "./topology";
+import { isGate } from "./topologyLayout";
 
 /** Gerät in 3D; `at` ist seine Mitte */
 export interface Unit3 {
@@ -258,9 +258,50 @@ function insideWay(a: Unit3, b: Unit3, link: NetLink, lane: number | null): Way3
   };
 }
 
+const isSwitch = (unit: NetUnit) => unit.kind === "switch";
+
+/**
+ * Farben der Leitungen: je Standort die Core-Switches, sonst der Switch, an dem die meisten hängen.
+ * Eigens gerechnet und nicht aus dem Netzplan, damit eine andere Anordnung dort 3D nicht umfärbt.
+ */
+function lanesOf({ units, links }: Topology) {
+  const site = (unit: NetUnit) => unit.room?.site_id ?? 0;
+  const byId = new Map(units.map((unit) => [unit.id, unit]));
+  const above = new Map(links.map((link) => [link.id, link]));
+  const below = new Map<number, number>();
+  for (const unit of units) {
+    const link = above.get(unit.up[0] ?? 0);
+    const parent = link && byId.get(link.a === unit.id ? link.b : link.a);
+    if (parent && site(parent) === site(unit)) {
+      below.set(parent.id, (below.get(parent.id) ?? 0) + 1);
+    }
+  }
+  const under = (unit: NetUnit) => below.get(unit.id) ?? 0;
+  const sites = [...new Set(units.map(site))]
+    .map((id) => units.filter((unit) => site(unit) === id))
+    .sort((a, b) => b.length - a.length);
+  const leads = sites.map((own) => {
+    const cores = own.filter((unit) => unit.core && isSwitch(unit));
+    return cores.length > 0
+      ? cores
+      : own
+          .filter((unit) => isSwitch(unit) && under(unit) > 1)
+          .sort((a, b) => (a.depth ?? 99) - (b.depth ?? 99) || under(b) - under(a))
+          .slice(0, 1);
+  });
+  const lanes = new Map(leads.flatMap((own) => own.map((unit, index) => [unit.id, index % 3])));
+  const laneOf = (link: NetLink): number | null => {
+    const [a, b] = [byId.get(link.a), byId.get(link.b)];
+    return link.across || !a || !b || site(a) !== site(b)
+      ? null
+      : (lanes.get(link.a) ?? lanes.get(link.b) ?? null);
+  };
+  return { laneOf, leaders: leads[0] ?? [] };
+}
+
 /** Leitungen im selben Raum laufen rechts neben den Geräten, sonst durch den Schacht */
 function waysOf(net: Net, units: ReadonlyMap<number, Unit3>, storey: number) {
-  const drawing = drawingOf(net.data);
+  const { laneOf, leaders } = lanesOf(net.data);
   const ways: Way3[] = [];
   const bundles = new Map<string, Way3>();
   /** Linke Seite des Geräts, der Weg daneben hinab und hinaus zum Schacht seines Abschnitts */
@@ -279,7 +320,7 @@ function waysOf(net: Net, units: ReadonlyMap<number, Unit3>, storey: number) {
     if (!a || !b) {
       continue;
     }
-    const lane = laneOf(drawing, link);
+    const lane = laneOf(link);
     if (a.room === b.room) {
       ways.push(insideWay(a, b, link, lane));
       continue;
@@ -330,7 +371,7 @@ function waysOf(net: Net, units: ReadonlyMap<number, Unit3>, storey: number) {
       rooms,
     });
   }
-  return { ways, leaders: drawing.leaders };
+  return { ways, leaders };
 }
 
 /** Abstand der gemeinsamen Leitung „Internet“ vor den Gebäuden */

@@ -586,6 +586,24 @@ describe("ExchangePage", () => {
     expect(requests.at(-1)?.body).toMatchObject({ rows: {} });
   });
 
+  it("verweist auf die Hinweise, wenn sich nichts ändert", async () => {
+    answer = { ...data, netbox: true };
+    fetched = {
+      files: [{ name: "netbox_geraete.csv", data: "QQ==", size: 1, rows: 1 }],
+      notes: [],
+    };
+    const note = "In NetBox im Rack, aber ohne Höheneinheit („Position“): sw-1.";
+    found = { ...preview, files: [{ ...file, notes: [note] }], rows: [] };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    render(<ExchangePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /^Alle Racks/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Holen" }));
+    expect(await screen.findByText(/steht der Grund in den Hinweisen/)).toBeTruthy();
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.queryByText(/Alles steht schon so/)).toBeNull();
+  });
+
   it("wählt nach der Raumwahl nicht vor, was erst jetzt etwas überschriebe", async () => {
     answer = { ...data, netbox: true };
     fetched = {

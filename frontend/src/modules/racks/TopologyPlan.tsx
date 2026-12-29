@@ -29,6 +29,7 @@ import {
   drawingOf,
   gateWay,
   haWay,
+  hubsOf,
   isGate,
   isRow,
   laneOf,
@@ -61,6 +62,7 @@ const ARROWS: Partial<Record<string, Point>> = {
 };
 
 function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: Marks }) {
+  const lanes = hubsOf(net.data.tunnels);
   const rows = [
     ...net.data.links.map((link) => {
       const lane = laneOf(drawing, link);
@@ -87,7 +89,7 @@ function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: 
       : []),
     ...net.data.tunnels.map((tunnel) => ({
       key: `vpn-${tunnel.a}-${tunnel.b}`,
-      d: tunnelWay(drawing, tunnel),
+      d: tunnelWay(drawing, tunnel, lanes.get(tunnel) ?? 0),
       tone: marks.tunnel(tunnel),
       farbe: "vpn",
       stand: "vpn" as string | undefined,
@@ -595,7 +597,7 @@ export function TopologyPlan({
                   </g>
                 ))}
                 {/* Mit der Tastatur geht es über die Suche und die Karte eines Geräts */}
-                {drawing.labels.map(({ x, y, text, site, room: id }) => (
+                {drawing.labels.map(({ x, y, text, site, room: id, small: under }) => (
                   <g
                     key={`${x}-${y}`}
                     data-raum={id}
@@ -606,7 +608,13 @@ export function TopologyPlan({
                         <title>{text}: Ausfall des Raums zeigen</title>
                       </rect>
                     )}
-                    <text className={site ? "topo-section" : "topo-room"} x={x} y={y}>
+                    <text
+                      className={
+                        site ? "topo-section" : under ? "topo-room topo-under" : "topo-room"
+                      }
+                      x={x}
+                      y={y}
+                    >
                       {site ? text : shortName(text, small ? 16 : 22)}
                     </text>
                   </g>

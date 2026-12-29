@@ -56,6 +56,20 @@ describe("Netzplan in 3D", () => {
     expectConnected(space);
   });
 
+  it("färbt Leitungen nach Core-Switch, ohne ihn nach dem Switch mit den meisten daran", () => {
+    const lanes = (data: Topology) =>
+      new Map(spaceOf(data).ways.flatMap(({ links, lane }) => links.map(({ id }) => [id, lane])));
+    const own = lanes(NET);
+    expect([own.get(3), own.get(4)]).toEqual([0, 1]);
+    // Zwischen den Core-Switches und in Reihe: keine Farbe
+    expect([own.get(2), own.get(7)]).toEqual([null, null]);
+    expect(spaceOf(NET).leaders.map(({ name }) => name)).toEqual(["core-1", "core-2"]);
+    const plain = { ...NET, units: NET.units.map((one) => ({ ...one, core: false })) };
+    expect(spaceOf(plain).leaders.map(({ name }) => name)).toEqual(["core-1"]);
+    expect(lanes(plain).get(3)).toBe(0);
+    expect(lanes(plain).get(4)).toBeNull();
+  });
+
   it("lässt weder Räume noch Geräte ineinanderstehen", () => {
     const { rooms, units } = spaceOf(bigNet(5, 3, 45));
     rooms.forEach((one, index) => {

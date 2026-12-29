@@ -36,6 +36,8 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 |---|---|---|---|---|
 | 29.12.2026 | 0.426.0 | Rack im Fenster beim Einbauen und Umsetzen | nur Versionsdateien | unabhängiger Prüfer; `racks.test.tsx`, `upright.test.tsx`, `racks.spec.ts` |
 | 29.12.2026 | 0.424.0 | Vorhandene Rack-Geräte aus der Rackansicht einbauen | nur Versionsdateien | unabhängiger Prüfer; `tests/test_racks.py`, `racks.test.tsx`, `racks.spec.ts` |
+| 29.12.2026 | 0.423.0 | Topologie, Netzplan: Firewalls und Core-Switches im Raum, Leitungen um fremde Standorte herum | nur Versionsdateien | unabhängiger Prüfer; `topology.test.ts`, `topologySpace.test.ts`, `topologyPage.test.tsx` |
+| 29.12.2026 | 0.422.1 | Aus NetBox holen: Platz im Rack für vorhandene Geräte | nur Versionsdateien | unabhängiger Prüfer; `tests/test_exchange_netbox_api.py` |
 | 29.12.2026 | 0.422.0 | Topologie in 3D: Gebäude und Abschnitte abgrenzen | nur Versionsdateien | unabhängiger Prüfer; `topologySpace.test.ts`, `scene/NetStage.test.tsx` |
 | 29.12.2026 | 0.421.0 | DNS-Zonen: Details eines Eintrags, SPF, DMARC und DKIM zerlegt, Abruf fremder SPF-Einträge über den Server | Versionsdateien | unabhängiger Prüfer; `tests/test_network_spf.py`, `records.test.ts`, `recordText.test.ts`, `ZonePages.test.tsx` |
 | 29.12.2026 | 0.420.0 | DNS-Abgleich: TTL vom zuständigen Nameserver, mehrere Einträge entscheiden, Export | nur Versionsdateien | unabhängiger Prüfer; `tests/test_dns_authority.py`, `tests/test_dnswire.py`, `tests/test_network_check.py`, `CheckPage.test.tsx` |

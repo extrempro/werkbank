@@ -54,6 +54,8 @@ class Known:
     serials: dict[str, str] = field(default_factory=dict)
     # Name (klein geschrieben) → Rack ohne Nummer, in dem das Gerät steht
     inside: dict[str, tuple[str, int]] = field(default_factory=dict)
+    # Namen (klein geschrieben) der Geräte, die in keinem Rack stehen
+    unplaced: set[str] = field(default_factory=set)
     # Name (klein geschrieben) → Art des Geräts, wie sie in der Werkbank heißt
     kinds: dict[str, str] = field(default_factory=dict)
     # Stacks nach Namen (klein geschrieben); dazu der Stack eines Geräts nach seinem Namen und
@@ -65,6 +67,9 @@ class Known:
     def has_device(self, number: int, name: str) -> bool:
         return number in self.devices or name.casefold() in self.unnumbered
 
+    def is_unplaced(self, number: int) -> bool:
+        return self.devices.get(number, "").casefold() in self.unplaced
+
 
 def load_known(db: Session) -> Known:
     out = Known()
@@ -73,6 +78,8 @@ def load_known(db: Session) -> Known:
         select(RackDevice.netbox_id, RackDevice.name, RackDevice.serial, RackDevice.rack_id)
     ):
         rack = racks.get(rack_id or 0)
+        if rack is None:
+            out.unplaced.add(name.casefold())
         if rack is not None and rack.netbox_id is None:
             out.inside[name.casefold()] = (rack.name, rack.room_id)
         if number is None and serial:

@@ -92,6 +92,47 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.423.0",
+    date: "2026-12-29",
+    summary: "Im Netzplan stehen Firewalls und Core-Switches in ihrem Raum.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Netzplan der Topologie: Firewalls und Core-Switches stehen im Kasten ihres Raums, mit Raumname und Abschnitt.",
+          "VPN, Internet und Kabel zwischen Standorten laufen gerade um andere Standorte herum statt quer hindurch.",
+          "Der Plan ist dadurch etwas höher. Von Hand verschobene Geräte können leicht versetzt stehen; „Automatisch anordnen“ stellt sie zurück.",
+        ],
+        images: [
+          {
+            file: "0.423.0-netzplan-raeume-vorher.webp",
+            alt: "Bisheriger Netzplan: Firewalls und Core-Switches ohne Kasten, VPN als gestrichelte Bögen quer über andere Standorte",
+            label: "Vorher",
+          },
+          {
+            file: "0.423.0-netzplan-raeume-nachher.webp",
+            alt: "Neuer Netzplan: Firewalls und Core-Switches im Kasten ihres Raums, VPN als gerade gestrichelte Linien neben den Standorten",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.422.1",
+    date: "2026-12-29",
+    summary: "Aus NetBox kommt der Platz im Rack jetzt auch für Geräte, die es hier schon gibt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Aus NetBox holen: Steht ein Gerät hier noch in keinem Rack, ist sein Platz aus NetBox jetzt vorausgewählt, auch mit „Nur, was noch nicht übernommen ist“. Einen Platz, den du eingetragen hast, überschreibt nichts ungefragt.",
+          "Fehlt in NetBox die Höheneinheit, steht das jetzt mit dem Namen des Geräts dabei.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.422.0",
     date: "2026-12-29",
     summary: "In der 3D-Ansicht der Topologie sind Gebäude und Abschnitte klar getrennt.",

@@ -4675,6 +4675,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
+                  "Core-Switches und Firewalls stehen im Kasten ihres Raums in der Mitte ihres Standorts, die übrigen Switches nach Abschnitt und Raum darum herum. An Standorten ohne Core-Switch stehen die Firewalls oben in ihrem Raum. Den Raum nimmt der Plan vom Rack: Steht „Ohne Raum“ da, setz das Gerät in ein Rack.",
                   "Klick auf ein Gerät: Sein Weg zur Firewall ist hervorgehoben, was bei einem Ausfall ohne Netz ist, wird rot. Die Karte nennt Anschlüsse, Ort und Modell.",
                   "„Gerät oder Raum suchen“ springt zum Gerät. Mit „VLAN“ siehst du nur, wo ein VLAN ankommt; dafür brauchst du das Recht „Netz“.",
                   "Zoomen: Plan anklicken und das Mausrad nutzen, am Handy zwei Finger, oder „+“ und „−“. „Alles zeigen“ holt den ganzen Plan zurück, „Vollbild“ macht ihn groß.",
@@ -4730,7 +4731,7 @@ export const AREAS: readonly Area[] = [
               { kind: "heading", text: "VPN zwischen Standorten" },
               {
                 kind: "text",
-                text: "Gestrichelte Bögen zwischen zwei Firewalls sind IPsec-Tunnel. In 3D laufen sie gestrichelt am Boden, neben der Linie „Internet“. Du siehst sie, wenn du die FortiGates im IT-Monitoring ansehen darfst.",
+                text: "Gestrichelte Linien zwischen zwei Firewalls sind IPsec-Tunnel. Sie laufen neben der Linie „Internet“ her und um andere Standorte herum, in 3D am Boden. Du siehst sie, wenn du die FortiGates im IT-Monitoring ansehen darfst.",
               },
               {
                 kind: "list",
@@ -5389,7 +5390,8 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Racks und Geräte erkennt die Werkbank an ihrer Nummer aus NetBox wieder, auch nach dem Umbenennen. Name und Raum aus der Werkbank bleiben.",
-                  "„Nur, was noch nicht übernommen ist“ lässt weg, was es hier gibt. IP-Adressen, die diesen Geräten noch fehlen, kommen trotzdem mit.",
+                  "„Nur, was noch nicht übernommen ist“ lässt weg, was es hier gibt. IP-Adressen, die diesen Geräten noch fehlen, kommen trotzdem mit, ebenso der Platz im Rack, wenn sie hier noch in keinem stehen.",
+                  "Steht ein Gerät hier in keinem Rack, in NetBox aber schon, ist sein Platz vorausgewählt. Hast du es bewusst ausgebaut, nimm die Zeile heraus. Weicht sonst noch etwas ab, siehst du das, wenn du es danach noch einmal ohne „Nur, was noch nicht übernommen ist“ holst.",
                   "Steht hier etwas anderes als in NetBox, ist die Zeile nicht vorausgewählt. Nur wenn du sie wählst, gilt wieder der Stand aus NetBox.",
                 ],
               },
@@ -5423,6 +5425,10 @@ export const AREAS: readonly Area[] = [
                   [
                     "Warum hat ein Modell keine Anschlüsse?",
                     "Sie kommen aus den Vorlagen in NetBox, meist fehlt dort ein Leserecht. Hol danach seine Geräte noch einmal, ohne „Nur, was noch nicht übernommen ist“. Ergänzen kann sie, wer „Racks & Kabel“ verwaltet.",
+                  ],
+                  [
+                    "Warum fehlt einem Gerät der Platz im Rack?",
+                    "In NetBox fehlt dann meist die „Position“, also die Höheneinheit. Trag sie dort ein und hol das Gerät noch einmal, oder bau es hier selbst ein.",
                   ],
                   [
                     "Warum fehlen IP-Adressen eines Geräts?",
