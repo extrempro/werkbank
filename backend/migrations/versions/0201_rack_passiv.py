@@ -6,14 +6,14 @@ anderen Arten ergibt es sich von selbst. Zurück (downgrade) geht nur diese Anga
 und Modelle der neuen Arten heißen dann „Sonstiges“, und eigene Felder verlieren diese Arten.
 
 Revision ID: 0201
-Revises: 0199
+Revises: 0200
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0201"
-down_revision = "0199"
+down_revision = "0200"
 branch_labels = None
 depends_on = None
 

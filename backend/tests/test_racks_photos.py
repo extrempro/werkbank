@@ -60,6 +60,8 @@ def world(migrated_db: None, db_session: Session, tmp_path: Path) -> Iterator[Pi
 
 def test_upload_show_replace_and_remove(world: Pictures) -> None:
     world.login(ADMIN)
+    # Migrationstests setzen die Nummern der Modelle zurück; ältere Einträge zählen hier nicht
+    before = world.db.scalar(select(func.max(AuditLog.id))) or 0
     model = world.new_model()
     device = world.device("SW-1", model_id=model, place={"rack_id": world.rack(), "unit": 3})
     assert world.of_model(model) == world.of_device(device) == NONE
@@ -88,7 +90,11 @@ def test_upload_show_replace_and_remove(world: Pictures) -> None:
 
     actions = world.db.scalars(
         select(AuditLog.action)
-        .where(AuditLog.object_type == "rack_modell", AuditLog.object_id == str(model))
+        .where(
+            AuditLog.object_type == "rack_modell",
+            AuditLog.object_id == str(model),
+            AuditLog.id > before,
+        )
         .order_by(AuditLog.id)
     ).all()
     assert [action.removeprefix("rack_modell.") for action in actions] == [

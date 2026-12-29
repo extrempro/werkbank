@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 29.12.2026 | Racks: Aktiv oder passiv ergibt sich aus der Art (`modules/racks/activity.py`), gespeichert wird nur die Wahl bei „Sonstiges“ (`passive`) | Ein eigenes Feld an jedem Gerät könnte der Art widersprechen. Bei Steckdosenleisten entscheidet der Netzwerkanschluss, der ohnehin eingetragen ist |
 | 29.12.2026 | Netzplan als SVG mit eigener Anordnung (`modules/racks/topologyLayout.ts`), kein Paket für Graphen | Die Anordnung folgt Gebäude und Raum, das kann keine allgemeine Bibliothek. Geräte bleiben echte Knöpfe für Tastatur und Screenreader; Zoom und Verschieben gab es schon für die Kabel |
 | 29.12.2026 | Gemeldete Nachbarn erscheinen im Netzplan neben den Kabeln und legen keine Kabel an | Eine Meldung ist eine Beobachtung und nur 24 Stunden gültig; was gilt, entscheidet eine Person |
 | 28.12.2026 | Der ausführliche Sicherheitsnachweis liegt nicht mehr im Repository, nur eine knappe Fassung unter demselben Pfad; der Prüfschritt „Sicherheitskritische Pfade“ bleibt unverändert | Das Repository ist öffentlich; Einzelheiten zu Funden braucht dort niemand. Tests zu den Korrekturen und Regeln für kritische Pfade bleiben im Repository |
