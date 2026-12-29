@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.402.0] – 2026-12-29
+
+### Geändert
+
+- **Seite der Rack-Geräte:** Streifen mit dem Wichtigsten (`modules/racks/DeviceHead.tsx`), darunter die Reiter „Anschlüsse“, „Geräteinfos“ und „Verlauf“ (`?reiter=`). Adressen, Stack, Stromversorgung und die Quelle der VLANs stehen bei den Geräteinfos, bei USV und Leiste die Stromversorgung bei den Anschlüssen.
+- **Verlauf der Rack-Geräte:** nach Tagen, mit Filter, zusammengefasst je Person; bei VLANs nur die geänderten Anschlüsse (`DeviceHistory.tsx`, `deviceHistory.ts`). Schnittstelle unverändert.
+
 ## [0.401.0] – 2026-12-29
 
 ### Hinzugefügt

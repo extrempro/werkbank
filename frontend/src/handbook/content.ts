@@ -4149,7 +4149,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Was heißt „nicht zugeordnet“?",
-                    "Nummer und Beschriftung des Anschlusses waren nicht eindeutig. Ordne ihn auf der Seite des Switches unter „VLANs lesen aus“ einmal von Hand zu.",
+                    "Nummer und Beschriftung des Anschlusses waren nicht eindeutig. Ordne ihn auf der Seite des Switches bei den „Geräteinfos“ unter „VLANs lesen aus“ einmal von Hand zu.",
                   ],
                   ["Wie nehme ich einen Switch ganz aus?", "Wähl als Quelle „Nichts lesen“."],
                 ],
@@ -4585,7 +4585,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Klick in der Liste öffnet das Gerät. „Im Rack zeigen“ springt zu seinem Platz.",
+                text: "Ein Klick in der Liste öffnet das Gerät. „Im Rack zeigen“ springt zu seinem Platz. Oben steht das Wichtigste, bei Stacks auch die Nummern der Mitglieder; ein Klick wechselt zu diesem Switch. Darunter teilen drei Reiter die Seite: „Anschlüsse“, „Geräteinfos“ und „Verlauf“.",
               },
               { kind: "heading", text: "Anschlüsse und PoE" },
               {
@@ -4602,7 +4602,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Unter „Geräteinfos“ stehen Firmware, Wartung, Notiz und die eigenen Felder.",
+                  "Unter „Geräteinfos“ stehen Firmware, Wartung, Notiz und die eigenen Felder, dazu IP-Adressen, Stack und Stromversorgung. Bei USV und Steckdosenleiste steht der Strom gleich bei den Anschlüssen.",
                   "Modell, Seriennummer, Garantie und Betriebssystem kommen bei verknüpften Geräten aus dem IT-Bestand.",
                   "Die Rolle sagt, welche Aufgabe das Gerät hat, z. B. „Core-Switch“. Sie ist freiwillig und ändert keine Rechte. Fehlt eine, wählst du beim Bearbeiten „neue Rolle“.",
                 ],
@@ -4610,6 +4610,15 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "hint",
                 text: "Trag keine Kennwörter oder andere Zugangsdaten ein. Alle mit dem Recht „Racks & Kabel“ können die Angaben lesen.",
+              },
+              { kind: "heading", text: "Verlauf" },
+              {
+                kind: "list",
+                items: [
+                  "Der Verlauf steht nach Tagen, das Neueste zuerst: wer wann was geändert hat. Durchgestrichen ist der alte Wert, daneben der neue.",
+                  "Was jemand kurz nacheinander ändert, steht zusammen. Bei VLANs siehst du nur die Anschlüsse, an denen sich etwas geändert hat.",
+                  "Mit „VLANs“, „Kabel und Anschlüsse“ oder „Gerät und Platz“ grenzt du ihn ein. VLANs und Adressen siehst du nur mit dem Recht „Netz“.",
+                ],
               },
               { kind: "heading", text: "IP-Adressen" },
               {
@@ -4765,7 +4774,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Auf der Seite einer USV steht unter „Stromversorgung“, welche Geräte an ihr hängen, auch über Leisten. „nur an dieser USV“ heißt: Schaltest du sie ab, hat das Gerät keinen Strom. Diese Geräte stehen oben, danach alle, bei denen es unklar ist.",
-                  "Auf der Seite eines Servers siehst du, an welchen USVs er hängt. Hängt er nur an einer, steht dort ein Hinweis, auch wenn beide Netzteile stecken.",
+                  "Auf der Seite eines Servers siehst du unter „Geräteinfos“, an welchen USVs er hängt. Hängt er nur an einer, steht dort ein Hinweis, auch wenn beide Netzteile stecken.",
                   "Hat eine Leiste zwei Eingänge an zwei USVs, versorgt oft jeder Eingang nur einen Teil der Dosen. Welche das sind, weiß die Werkbank nicht. Ein Gerät mit nur einem Netzteil daran gilt darum als unklar, nicht als doppelt versorgt.",
                   "Endet der Weg vorher, steht dabei, was fehlt: ein Kabel am Eingang oder die Angabe, was der Eingang ist. Geraten wird nichts.",
                   "Hängt eine USV an einer anderen USV, endet der Weg an der ersten.",

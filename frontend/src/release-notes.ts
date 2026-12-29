@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.402.0",
+    date: "2026-12-29",
+    summary:
+      "Die Seite eines Rack-Geräts ist aufgeräumt, und im Verlauf siehst du nur, was sich geändert hat.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: Oben auf der Seite eines Rack-Geräts steht das Wichtigste: Verwaltungsadresse, Rolle, Zuständige, belegte und freie Anschlüsse und bei Stacks die Nummern der Mitglieder. Ein Klick auf eine Nummer öffnet diesen Switch.",
+          "Geändert: Drei Reiter teilen die Seite: „Anschlüsse“, „Geräteinfos“ und „Verlauf“. IP-Adressen, Stack und Stromversorgung findest du unter „Geräteinfos“, bei USV und Steckdosenleiste steht der Strom gleich bei den Anschlüssen.",
+          "Geändert: Der Verlauf ist nach Tagen geordnet und lässt sich eingrenzen. Durchgestrichen ist der alte Wert, daneben steht der neue. Bei VLANs siehst du nur die Anschlüsse, an denen sich etwas geändert hat.",
+        ],
+        images: [
+          {
+            file: "0.402.0-verlauf-vorher.webp",
+            label: "Vorher",
+            alt: "Verlauf als einfache Liste: Jede Änderung steht einzeln mit Zeit, Person und einem Satz mit altem und neuem Wert.",
+          },
+          {
+            file: "0.402.0-verlauf-nachher.webp",
+            label: "Nachher",
+            alt: "Streifen mit Verwaltungsadresse, Anschlüssen und Stack, darunter der Reiter „Verlauf“: ein Tag, eine Person, je Zeile die Anschlüsse mit altem Wert durchgestrichen und neuem daneben.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.401.0",
     date: "2026-12-29",
     summary:
