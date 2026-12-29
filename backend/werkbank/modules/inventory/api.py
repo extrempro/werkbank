@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
@@ -17,6 +17,18 @@ from werkbank.core.models import User
 from werkbank.core.palette import PaletteColor
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.inventory.hardware_usage import (
+    HardwareTodo,
+    LoanBrief,
+    PersonRef,
+    PositionRef,
+    TodoSummary,
+    Usage,
+    Use,
+    holder_positions,
+    todo_summary,
+    usages,
+)
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryEvent,
@@ -302,6 +314,13 @@ class HardwareSummary(BaseModel):
     # Garantie laut Lenovo: spätestes Ende und Stand des Abrufs (ok, nicht_gefunden, …)
     warranty_end: date | None = None
     warranty_status: str | None = None
+    # Verwendung (hardware_usage.py): Stand, Personen, tatsächlicher Raum, Verleih, offene Punkte
+    use: Use = "frei"
+    people: list[PersonRef] = []
+    # wie `place`, aber auch über Arbeitsplatz oder Stelle
+    where: str | None = None
+    lent: LoanBrief | None = None
+    todo: list[HardwareTodo] = []
 
 
 class RetireOut(BaseModel):
@@ -420,6 +439,8 @@ class HardwareOut(HardwareSummary):
     loan: LoanRef | None
     purchased_on: date | None
     holder_ref: HolderOut | None
+    # Stellen, bei denen das Gerät ist (auch über den Arbeitsplatz), mit ihren Personen
+    holder_positions: list[PositionRef] = []
     position_id: int | None
     workplace_id: int | None
     model_id: int | None
@@ -616,9 +637,11 @@ def _summary(
     places: dict[int, str] | None = None,
     known: Holders | None = None,
     guarantees: Warranties | None = None,
+    usage: Usage | None = None,
 ) -> HardwareSummary:
     maker, model = models.get(row.model_id, (None, None)) if row.model_id else (None, None)
     state, ends = (guarantees or {}).get(row.id, (None, None))
+    usage = usage or Usage(room_id=row.room_id)
     return HardwareSummary(
         id=row.id,
         name=row.name,
@@ -638,6 +661,11 @@ def _summary(
         created_at=row.created_at,
         warranty_end=ends,
         warranty_status=state,
+        use=usage.use,
+        people=usage.people,
+        where=(places or {}).get(usage.room_id) if usage.room_id else None,
+        lent=usage.loan,
+        todo=usage.todo,
     )
 
 
@@ -746,9 +774,10 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
         row,
         kinds,
         models,
-        _places(db) if row.room_id else None,
+        _places(db),
         known,
         {row.id: (guarantee.status, guarantee.ends_on)} if guarantee else None,
+        usages(db, [row])[row.id],
     )
     kind = db.get(InventoryKind, row.kind_id)
     model = db.get(InventoryModel, row.model_id) if row.model_id else None
@@ -808,6 +837,7 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
         loan=loan_ref(open_loan(db, row.id)),
         purchased_on=row.purchased_on,
         holder_ref=holder_ref,
+        holder_positions=holder_positions(db, row),
         position_id=row.position_id,
         workplace_id=row.workplace_id,
         model_id=row.model_id,
@@ -916,13 +946,17 @@ class HardwareListOut(BaseModel):
     ids: list[int] = []
     # Gruppen der ganzen Trefferliste mit Anzahl (nur beim Gruppieren)
     groups: list[GroupCount] = []
+    # Zahl je Status und offene Punkte, beides über den ganzen Bestand ohne Suche und Filter
+    counts: dict[str, int] = {}
+    todo: TodoSummary = TodoSummary()
 
 
 def _matches(needle: str, values: list[str | None]) -> bool:
     return any(needle in (value or "").casefold() for value in values)
 
 
-HardwareState = Literal["aktiv", "ausgemustert", "alle"]
+HardwareState = Literal["aktiv", "zugeordnet", "frei", "verliehen", "ausgemustert", "alle"]
+ReasonFilter = Literal["", "ueberfaellig", "weg", "rueckgabe"]
 
 # Sortieren und Gruppieren der Liste (Schlüssel wie in der Oberfläche)
 HARDWARE_SORTS: dict[str, Callable[[HardwareSummary], object]] = {
@@ -931,7 +965,10 @@ HARDWARE_SORTS: dict[str, Callable[[HardwareSummary], object]] = {
     "modell": lambda entry: " ".join(part for part in (entry.maker, entry.model) if part),
     "seriennummer": lambda entry: entry.serial,
     "inventurnummer": lambda entry: entry.inventory_no,
-    "standort": lambda entry: entry.place,
+    "standort": lambda entry: entry.where,
+    "bei": lambda entry: (
+        entry.lent.person.name if entry.lent else ", ".join(person.name for person in entry.people)
+    ),
     "herkunft": lambda entry: entry.source,
     "angelegt": lambda entry: entry.created_at,
     "garantie": lambda entry: entry.warranty_end,
@@ -939,7 +976,7 @@ HARDWARE_SORTS: dict[str, Callable[[HardwareSummary], object]] = {
 HARDWARE_GROUPS: dict[str, Callable[[HardwareSummary], str]] = {
     "art": lambda entry: entry.kind,
     "hersteller": lambda entry: entry.maker or "",
-    "standort": lambda entry: entry.place or "",
+    "standort": lambda entry: entry.where or "",
     "herkunft": lambda entry: entry.source,
 }
 
@@ -971,31 +1008,53 @@ def warranty_matches(entry: HardwareSummary, wanted: str, today: date) -> bool:
     return True
 
 
-def filtered_hardware(
-    db: Session,
-    state: HardwareState,
-    q: str,
-    kind: int | None,
-    warranty: WarrantyFilter = "",
-) -> tuple[list[HardwareSummary], dict[int, str]]:
-    """Treffer nach Status, Art, Garantie und Suche; zweiter Wert: Arten mit diesem Status."""
-    query = select(InventoryHardware)
-    if state != "alle":
-        query = query.where(InventoryHardware.status == state)
-    rows = db.scalars(
-        query.order_by(func.lower(InventoryHardware.name), InventoryHardware.id)
-    ).all()
+def state_matches(entry: HardwareSummary, state: HardwareState) -> bool:
+    """Status der Liste: im Bestand, ausgemustert oder nach Verwendung."""
+    if state == "alle":
+        return True
+    if state in (STATUS_ACTIVE, STATUS_RETIRED):
+        return entry.status == state
+    return entry.use == state
+
+
+def all_hardware(db: Session) -> list[HardwareSummary]:
+    """Der ganze Bestand mit Verwendung, sortiert nach Bezeichnung."""
+    rows = list(
+        db.scalars(
+            select(InventoryHardware).order_by(
+                func.lower(InventoryHardware.name), InventoryHardware.id
+            )
+        )
+    )
     kinds, models = _names(db)
     places = _places(db)
     known = holders(db)
     guarantees = warranties(db)
-    summaries = [_summary(row, kinds, models, places, known, guarantees) for row in rows]
+    found = usages(db, rows)
+    return [_summary(row, kinds, models, places, known, guarantees, found[row.id]) for row in rows]
+
+
+def filtered_hardware(
+    everything: list[HardwareSummary],
+    state: HardwareState,
+    q: str,
+    kind: int | None,
+    warranty: WarrantyFilter = "",
+    reason: ReasonFilter = "",
+) -> tuple[list[HardwareSummary], dict[int, str]]:
+    """Treffer nach Status, Art, Garantie, offenem Punkt und Suche; zweiter Wert: Arten mit
+    diesem Status."""
+    summaries = [entry for entry in everything if state_matches(entry, state)]
     present = {entry.kind_id: entry.kind for entry in summaries}
     if kind is not None:
         summaries = [entry for entry in summaries if entry.kind_id == kind]
     if warranty:
         today = now_utc().date()
         summaries = [entry for entry in summaries if warranty_matches(entry, warranty, today)]
+    if reason:
+        summaries = [
+            entry for entry in summaries if any(todo.reason == reason for todo in entry.todo)
+        ]
     needle = q.strip().casefold()
     if needle:
         summaries = [
@@ -1012,7 +1071,10 @@ def filtered_hardware(
                     entry.inventory_no,
                     entry.hostname,
                     entry.place,
+                    entry.where,
                     entry.holder,
+                    entry.lent.person.name if entry.lent else None,
+                    *(person.name for person in entry.people),
                 ],
             )
         ]
@@ -1031,10 +1093,12 @@ def list_hardware(
     sort: SortQuery = "",
     group: GroupQuery = "",
     warranty: Annotated[WarrantyFilter, Query()] = "",
+    reason: Annotated[ReasonFilter, Query()] = "",
 ) -> HardwareListOut:
     """Geräte seitenweise nach Status; ``q`` sucht in Bezeichnung, Art, Hersteller, Modell,
-    Serien- und Inventurnummer, Hostname, Standort und Zuordnung."""
-    summaries, present = filtered_hardware(db, state, q, kind, warranty)
+    Serien- und Inventurnummer, Hostname, Standort, Zuordnung und Personen."""
+    everything = all_hardware(db)
+    summaries, present = filtered_hardware(everything, state, q, kind, warranty, reason)
     summaries, groups = arranged_hardware(summaries, sort, group)
     return HardwareListOut(
         items=summaries[offset : offset + limit],
@@ -1045,6 +1109,11 @@ def list_hardware(
         ],
         ids=[entry.id for entry in summaries],
         groups=groups,
+        counts={
+            key: sum(state_matches(entry, key) for entry in everything)
+            for key in get_args(HardwareState)
+        },
+        todo=todo_summary({entry.id: entry.todo for entry in everything}),
     )
 
 
@@ -1100,10 +1169,138 @@ def read_hardware(hardware_id: ObjectId, user: Reader, db: DbDep) -> HardwareOut
     return hardware_out(db, _hardware(db, hardware_id))
 
 
+def _check_assignable(
+    db: Session,
+    row: InventoryHardware,
+    position: InventoryPosition | None,
+    workplace: InventoryWorkplace | None,
+) -> None:
+    """Verliehene und für eine Ausgabe reservierte Geräte bekommt sonst niemand."""
+    if position is None and workplace is None:
+        return
+    if open_loan(db, row.id) is not None:
+        raise _conflict(
+            "Das Gerät ist verliehen. Trag zuerst die Rückgabe ein, dann kannst du es zuordnen."
+        )
+    issue = active_issue(db, row.id)
+    if issue is not None and (row.position_id, row.workplace_id) != (
+        position.id if position else None,
+        workplace.id if workplace else None,
+    ):
+        raise _conflict(
+            f"Das Gerät ist für die Ausgabe {issue.number} reserviert. Es wird mit der Übergabe "
+            "zugeordnet."
+        )
+
+
+def _move(
+    db: Session,
+    user: CurrentUser,
+    row: InventoryHardware,
+    position: InventoryPosition | None,
+    workplace: InventoryWorkplace | None,
+) -> str | None:
+    """Trägt die neue Zuordnung ein, auch im Verlauf beider Seiten; Text für das Gerät."""
+    target = (position.id if position else None, workplace.id if workplace else None)
+    if (row.position_id, row.workplace_id) == target:
+        return None
+    old_position = db.get(InventoryPosition, row.position_id) if row.position_id else None
+    old_workplace = db.get(InventoryWorkplace, row.workplace_id) if row.workplace_id else None
+    label = ", ".join(part for part in (row.name, row.inventory_no or row.serial) if part)
+    for text, owners in (
+        (f"Gerät entfernt: {label}", (old_position, old_workplace)),
+        (f"Gerät zugeordnet: {label}", (position, workplace)),
+    ):
+        for owner in owners:
+            if owner is not None:
+                db.add(
+                    InventoryEvent(
+                        position_id=owner.id if isinstance(owner, InventoryPosition) else None,
+                        workplace_id=owner.id if isinstance(owner, InventoryWorkplace) else None,
+                        user_id=user.user_id,
+                        occurred_at=now_utc(),
+                        text=text,
+                    )
+                )
+    row.position_id, row.workplace_id = target
+    # Der Vermerk „gehört der Nachfolge“ galt nur für die bisherige Stelle
+    row.owner_oid, row.owner_name = None, ""
+    return (
+        f"Zuordnung: {holder_label(old_position, old_workplace)} → "
+        f"{holder_label(position, workplace)}"
+    )
+
+
+def _holder_details(row: InventoryHardware) -> dict[str, object]:
+    return {
+        **_details(row),
+        "stelle": row.position_id,
+        "arbeitsplatz": row.workplace_id,
+        "raum": row.room_id,
+    }
+
+
+class HolderIn(BaseModel):
+    """Neue Zuordnung; ohne Stelle und Arbeitsplatz gehört das Gerät danach niemandem."""
+
+    position_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    workplace_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    # Eigener Raum danach; leer: Der Ort kommt über Stelle oder Arbeitsplatz
+    room_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    # Wem es beim Öffnen gehörte: Hat es inzwischen jemand anders vergeben, wird nichts geändert
+    before_position_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    before_workplace_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    # Nur geprüft, wenn mitgeschickt: Die Auswahl freier Geräte kennt den Raum nicht
+    before_room_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+
+
+@router.put("/hardware/{hardware_id}/holder")
+def set_holder(
+    request: Request, hardware_id: ObjectId, body: HolderIn, user: Editor, db: DbDep
+) -> HardwareOut:
+    """Ordnet ein Gerät zu, ohne die übrigen Angaben anzufassen."""
+    from werkbank.modules.inventory.person_change import lock_changes
+
+    # Wie beim Zusammenführen von Stellen und beim Verleih zuerst die Reihe, dann das Gerät
+    lock_changes(db)
+    row = db.get(InventoryHardware, hardware_id, with_for_update=True)
+    if row is None:
+        raise _not_found()
+    if row.status == STATUS_RETIRED:
+        raise _conflict("Das Gerät ist ausgemustert.")
+    stale_room = "before_room_id" in body.model_fields_set and row.room_id != body.before_room_id
+    if stale_room or (row.position_id, row.workplace_id) != (
+        body.before_position_id,
+        body.before_workplace_id,
+    ):
+        raise _conflict("Das Gerät wurde inzwischen anders zugeordnet. Lade die Seite neu.")
+    room = _room(db, body.room_id)
+    position, workplace = _holder(db, body.position_id, body.workplace_id)
+    _check_assignable(db, row, position, workplace)
+    before = _holder_details(row)
+    changes = [text for text in (_move(db, user, row, position, workplace),) if text]
+    if row.room_id != (room.id if room else None):
+        changes.append(
+            f"Standort: {place_label(room_place(db, row.room_id))} → "
+            f"{place_label(room_place(db, room.id if room else None))}"
+        )
+        row.room_id = room.id if room else None
+    if changes:
+        add_event(db, row.id, user, "Geändert: " + "; ".join(changes))
+        details: dict[str, object] = {"vorher": before, "nachher": _holder_details(row)}
+        _audit(db, request, user, "geraet_zugeordnet", "geraet", row.id, details)
+    db.commit()
+    db.refresh(row)
+    return hardware_out(db, row)
+
+
 @router.put("/hardware/{hardware_id}")
 def update_hardware(
     request: Request, hardware_id: ObjectId, body: HardwareIn, user: Editor, db: DbDep
 ) -> HardwareOut:
+    from werkbank.modules.inventory.person_change import lock_changes
+
+    lock_changes(db)
     row = _hardware(db, hardware_id)
     kind = _kind(db, body.kind_id)
     model = _model(db, body.model_id)
@@ -1117,20 +1314,7 @@ def update_hardware(
             detail="Hostname und Seriennummer kommen aus NinjaOne und sind hier nicht änderbar.",
         )
     _check_serial(db, body.serial, row.id)
-    if (position is not None or workplace is not None) and open_loan(db, row.id) is not None:
-        raise _conflict(
-            "Das Gerät ist verliehen. Trag zuerst die Rückgabe ein, dann kannst du es zuordnen."
-        )
-    issue = active_issue(db, row.id)
-    if (
-        (position is not None or workplace is not None)
-        and issue is not None
-        and (row.position_id, row.workplace_id) != (body.position_id, body.workplace_id)
-    ):
-        raise _conflict(
-            f"Das Gerät ist für die Ausgabe {issue.number} reserviert. Es wird mit der Übergabe "
-            "zugeordnet."
-        )
+    _check_assignable(db, row, position, workplace)
     before = _details(row)
     changes: list[str] = []
     if row.name != body.name:
@@ -1153,17 +1337,8 @@ def update_hardware(
         before_place = place_label(room_place(db, row.room_id))
         after_place = place_label(room_place(db, room.id if room else None))
         changes.append(f"Standort: {before_place} → {after_place}")
-    new_position = position.id if position else None
-    new_workplace = workplace.id if workplace else None
-    if (row.position_id, row.workplace_id) != (new_position, new_workplace):
-        old_position = db.get(InventoryPosition, row.position_id) if row.position_id else None
-        old_workplace = db.get(InventoryWorkplace, row.workplace_id) if row.workplace_id else None
-        changes.append(
-            f"Zuordnung: {holder_label(old_position, old_workplace)} → "
-            f"{holder_label(position, workplace)}"
-        )
-    row.position_id = new_position
-    row.workplace_id = new_workplace
+    if moved := _move(db, user, row, position, workplace):
+        changes.append(moved)
     row.kind_id = kind.id
     row.model_id = model.id if model else None
     row.name = body.name

@@ -154,6 +154,7 @@ describe("Stack am Gerät", () => {
   it("zeigt die Mitglieder, den abweichenden Raum und die Adresse des Masters", async () => {
     serve({ "GET /api/racks/geraete/2": detailOf(stack) });
     render(<DevicePage id={2} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Geräteinfos" }));
     const list = within(await screen.findByRole("list", { name: "Mitglieder von Stack A" }));
     const rows = list.getAllByRole("listitem").map((row) => row.textContent);
     expect(rows[0]).toContain("Nummer 1sw-1 MasterRack A1, HE 3910.0.0.5");
@@ -166,7 +167,8 @@ describe("Stack am Gerät", () => {
     expect(screen.getByText(/Die gemeinsame Adresse des Stacks/).textContent).toContain(
       "sw-1: 10.0.0.5.",
     );
-    expect(screen.getByText(/Stack A, Mitglied 2/)).toBeTruthy();
+    const chips = screen.getAllByRole("link", { name: /^Mitglied / });
+    expect(chips.map((chip) => chip.getAttribute("aria-current"))).toEqual([null, "page", null]);
   });
 
   it("ändert Nummern und Master, prüft doppelte und löst auf", async () => {
@@ -258,6 +260,7 @@ describe("Stack am Gerät", () => {
       "POST /api/racks/stack": { id: 10 },
     });
     render(<DevicePage id={2} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Geräteinfos" }));
     expect(await screen.findByText("Der Switch gehört zu keinem Stack.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stack zuordnen" }));
     fireEvent.click(await screen.findByRole("button", { name: "Stack anlegen" }));

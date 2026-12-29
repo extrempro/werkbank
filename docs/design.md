@@ -198,6 +198,14 @@ Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter 
 - Der Filter dazu heißt „Zu klären“. Bewusst so Gelassenes zählt nicht mit.
 - Wo sich genauer sagen lässt, was nicht stimmt, ersetzt `title` die Überschrift (z. B. „An 2 Anschlüssen ist der Switch anders eingestellt als eingetragen“).
 - Liefert der Server nur die ersten Punkte, nennt der Titel trotzdem alle (`total`).
+- Können es viele gleiche Fälle werden (Hardware, Arbeitsplätze, Stellen), fasst `TodoGroups` (`components/TodoGroups.tsx`) sie nach Grund in einer Zeile zusammen. „29 zeigen“ filtert die Liste darunter und setzt andere Filter zurück; der Grund steht in der Adresse (`?grund=`), über der Liste nennt ihn `ReasonNote`. Bei nur einem Fall führt „Ansehen“ gleich dorthin. Gezählt wird auf dem Server über den ganzen Bestand.
+
+### Detailseiten im IT-Bestand
+
+- Kopf mit Symbol der Art, „Bearbeiten“ als Knopf, Selteneres hinter „…“. Darunter das Wichtigste auf einen Blick (`.asset-facts`), dann „Zu klären“, dann wenige Reiter: „Überblick“ zeigt Zusammengehöriges auf einer Seite in zwei Spalten (`.asset-columns`), am Tablet und Handy untereinander.
+- Zusammenhänge (Arbeitsplatz, Stelle, Person) stehen als Kette (`.asset-chain`).
+- Was laut Vorlage fehlt, steht als eigene Zeile über den vorhandenen Geräten, mit „Zuordnen“ (`DeviceRows.tsx`). Tickets haben eine Zahl im Kopf („2 offen“), die zum Block springt.
+- **Verlauf** nach Tagen mit Uhrzeit und Person, je Änderung vorher und nachher (`components/DayHistory.tsx`), zuerst 20 Einträge. Gleiche Klassen wie bei den Rack-Geräten (`history-day`, `history-who`, `history-values`).
 
 ## 3. Buttons und Aktionen
 

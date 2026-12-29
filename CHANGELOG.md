@@ -12,6 +12,43 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **IP-Adressen:** VLANs stehen in ihrer Farbe in der Liste.
 - `GET /api/racks/vlan-abgleich` nennt je Abweichung die betroffenen VLANs (`changed`) und je Switch die nicht eingetragenen (`unknown`).
 
+## [0.405.0] – 2026-12-29
+
+### Geändert
+
+- **Stellen, Liste:** Person, Arbeitsplatz mit Raum und Arten der Geräte statt Zahlen; Filter besetzt, unbesetzt und Wechsel mit Anzahl; „Zu klären“ nach Grund zusammengefasst (Austritt, Personalliste, bevorstehender Eintritt). Der Server rechnet über den ganzen Bestand (`inventory/position_usage.py`). Suche auch nach Arbeitsplatz und Raum. Der Excel-Export übernimmt alle Filter und nennt Namen ohne Konto, Nachfolge, Arbeitsplätze und Geräte.
+- **Stellen, Seite:** Überblick mit Geräten, Lizenz, Tickets, Pool und Standort, dazu der Verlauf nach Tagen; freie Geräte lassen sich direkt der Stelle oder ihrem Arbeitsplatz zuordnen (`PositionDetailPage.tsx`).
+
+### Behoben
+
+- **Stellen, Block „Lizenz“:** Die Angaben standen ohne Gestaltung da.
+
+## [0.404.0] – 2026-12-29
+
+### Geändert
+
+- **Arbeitsplätze, Liste:** Personen, Arten der Geräte und fehlende Teile der Vorlage statt Zahlen; Filter mit Anzahl, Gruppieren nach Raum, „Zu klären“ nach fehlender Ausstattung zusammengefasst. Der Server rechnet über den ganzen Bestand (`inventory/workplace_usage.py`); der Excel-Export nennt Personen, Geräte und was fehlt.
+- **Arbeitsplätze, Seite:** Überblick mit Geräten, Stellen, Tickets und Standort, dazu der Verlauf nach Tagen. Freie Geräte lassen sich direkt zuordnen, auch zu einer offenen Zeile der Vorlage (`AssignDeviceDialog.tsx`).
+
+### Hinzugefügt
+
+- **Tickets am Arbeitsplatz:** `GET /api/tickets/by-workplace/{id}` liefert die Tickets der Personen, die dort sitzen, offene zuerst. Wer keinen Bereich der Tickets sieht, bekommt auch keine Anzahl.
+
+## [0.403.0] – 2026-12-29
+
+### Geändert
+
+- **Hardware, Liste:** Spalte „Bei wem“ mit Person, Stelle oder Arbeitsplatz, Raum auch über die Zuordnung, Filter mit Anzahl (in Benutzung, frei, verliehen, ausgemustert), „Zu klären“ nach Grund zusammengefasst (`components/TodoGroups.tsx`). Der Server berechnet Stand und Zahlen über den ganzen Bestand (`inventory/hardware_usage.py`).
+- **Hardware, Geräteseite:** Überblick, Technik und Verlauf; Zuordnen in einem eigenen Dialog (`PUT /api/inventory/hardware/{id}/holder`); Verlauf nach Tagen (`components/DayHistory.tsx`).
+- **Verleih:** Beim Anlegen wird vor dem Speichern noch einmal geprüft, ob die Geräte verfügbar sind.
+
+## [0.402.0] – 2026-12-29
+
+### Geändert
+
+- **Seite der Rack-Geräte:** Streifen mit dem Wichtigsten (`modules/racks/DeviceHead.tsx`), darunter die Reiter „Anschlüsse“, „Geräteinfos“ und „Verlauf“ (`?reiter=`). Adressen, Stack, Stromversorgung und die Quelle der VLANs stehen bei den Geräteinfos, bei USV und Leiste die Stromversorgung bei den Anschlüssen.
+- **Verlauf der Rack-Geräte:** nach Tagen, mit Filter, zusammengefasst je Person; bei VLANs nur die geänderten Anschlüsse (`DeviceHistory.tsx`, `deviceHistory.ts`). Schnittstelle unverändert.
+
 ## [0.401.0] – 2026-12-29
 
 ### Hinzugefügt

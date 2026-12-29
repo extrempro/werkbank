@@ -30,15 +30,22 @@ from werkbank.modules.inventory.issues import (
     filtered_returns,
 )
 from werkbank.modules.inventory.loans import LoanState, arranged_loans, filtered_loans
+from werkbank.modules.inventory.position_usage import PositionReason
 from werkbank.modules.inventory.renumber import RenumberKey, clash_text, plan_for, titles
 from werkbank.modules.inventory.staff import (
+    ListFilter,
     NumberRangePreviewIn,
+    PositionFilter,
     WorkplaceFilter,
     arranged_positions,
     arranged_workplaces,
+    chosen_positions,
     filtered_positions,
     filtered_workplaces,
+    position_summaries,
+    workplace_summaries,
 )
+from werkbank.modules.inventory.workplace_usage import KindCount
 
 router = APIRouter(prefix="/api/inventory")
 
@@ -70,10 +77,15 @@ class ExportBase(BaseModel):
 class PositionsExportIn(ExportBase):
     # Auch die ausgeblendeten Stellen (ohne Konto, ohne Arbeitsplatz und Hardware)
     hidden: bool = False
+    filter: PositionFilter = "alle"
+    liste: ListFilter = ""
+    reason: PositionReason | Literal[""] = ""
 
 
 class WorkplacesExportIn(ExportBase):
     filter: WorkplaceFilter = "alle"
+    # Fehlendes Teil aus „Zu klären“
+    reason: str = Field(default="", max_length=80)
 
 
 class CasesExportIn(ExportBase):
@@ -94,6 +106,13 @@ class LoansExportIn(ExportBase):
 class ReturnsExportIn(ExportBase):
     state: ReturnState = "offen"
     ticket: Literal["", "mit", "ohne"] = ""
+
+
+def kinds_text(kinds: list[KindCount]) -> str:
+    """z. B. „2 x Monitor, Notebook“."""
+    return ", ".join(
+        part.kind if part.count == 1 else f"{part.count} x {part.kind}" for part in kinds
+    )
 
 
 def _pick[T](rows: list[T], ids: list[int] | None, key: Callable[[T], int]) -> list[T]:
@@ -134,9 +153,9 @@ def _send(
 @router.post("/positions/export")
 def export_positions(body: PositionsExportIn, user: Reader, db: DbDep) -> Response:
     """Stellen als Excel-Datei."""
-    found = filtered_positions(db, body.q)
-    if not body.hidden and body.ids is None:
-        found = [entry for entry in found if not entry.hidden]
+    found = filtered_positions(position_summaries(db), body.q)
+    if body.ids is None:
+        found = chosen_positions(found, body.filter, body.liste, body.reason, body.hidden)
     entries, _ = arranged_positions(found, body.sort, body.group)
     entries = _pick(entries, body.ids, lambda entry: entry.id)
     rows: list[list[Any]] = [
@@ -146,8 +165,11 @@ def export_positions(body: PositionsExportIn, user: Reader, db: DbDep) -> Respon
             "Besetzt durch",
             "Benutzername",
             "Abteilung",
+            "Nachfolge",
             "Arbeitsplätze",
-            "Hardware",
+            "Ort",
+            "Geräte",
+            "Hardware direkt an der Stelle",
             "Standorte",
             "Angelegt",
         ]
@@ -157,10 +179,13 @@ def export_positions(body: PositionsExportIn, user: Reader, db: DbDep) -> Respon
             [
                 entry.number,
                 entry.name,
-                entry.person.name if entry.person else None,
+                entry.person.name if entry.person else entry.person_text or None,
                 entry.person.upn if entry.person else None,
                 entry.department,
-                entry.workplaces,
+                entry.successor.name if entry.successor else None,
+                ", ".join(seat.number for seat in entry.seats),
+                ", ".join(dict.fromkeys(seat.place for seat in entry.seats if seat.place)),
+                kinds_text(entry.kinds),
                 entry.hardware,
                 entry.sites,
                 _local(entry.created_at),
@@ -181,7 +206,9 @@ def export_positions(body: PositionsExportIn, user: Reader, db: DbDep) -> Respon
 def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Response:
     """Arbeitsplätze als Excel-Datei."""
     entries, _ = arranged_workplaces(
-        filtered_workplaces(db, body.filter, body.q), body.sort, body.group
+        filtered_workplaces(workplace_summaries(db), body.filter, body.q, body.reason),
+        body.sort,
+        body.group,
     )
     entries = _pick(entries, body.ids, lambda entry: entry.id)
     rows: list[list[Any]] = [
@@ -194,6 +221,8 @@ def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Resp
             "Standort",
             "Ort",
             "Stellen",
+            "Hier sitzt",
+            "Geräte",
             "Vorlage",
             "Ausstattung",
             "Angelegt",
@@ -206,7 +235,10 @@ def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Resp
         elif entry.complete:
             equipment = "vollständig"
         else:
-            equipment = f"{entry.missing} fehlen"
+            equipment = "fehlt: " + ", ".join(
+                part.label if part.count == 1 else f"{part.count} x {part.label}"
+                for part in entry.lacking
+            )
         rows.append(
             [
                 entry.number,
@@ -217,6 +249,8 @@ def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Resp
                 entry.site,
                 entry.place,
                 ", ".join(f"{brief.number} {brief.name}".strip() for brief in entry.positions),
+                ", ".join(brief.person_name for brief in entry.positions if brief.person_name),
+                kinds_text(entry.kinds),
                 entry.kit,
                 equipment,
                 _local(entry.created_at),

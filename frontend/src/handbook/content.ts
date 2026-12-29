@@ -3050,11 +3050,19 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Hardware“ stehen alle Geräte mit Art, Hersteller und Modell, Seriennummer, Inventurnummer und Herkunft. Die Suche findet Geräte über Bezeichnung, Seriennummer, Inventurnummer, Hostname, Art und Modell; daneben filterst du nach Art. Vorgabe ist die Ansicht „Im Bestand“; ausgemusterte Geräte findest du unter „Ausgemustert“ oder „Alle“. Es werden zuerst 50 Geräte gezeigt, mit „Mehr anzeigen“ kommen weitere dazu; die Suche durchsucht immer den ganzen Bestand. Genauso sind die Listen „Stellen“ und „Arbeitsplätze“ aufgebaut.",
+                text: "Unter „Hardware“ steht zu jedem Gerät, bei wem es ist, wo es steht und bis wann die Garantie läuft. Ein Symbol zeigt die Art. Die Suche findet Geräte über Bezeichnung, Person, Stelle, Arbeitsplatz, Raum, Seriennummer, Inventurnummer, Hostname, Art und Modell. Neben der Suche filterst du nach Garantie und Art. Es werden zuerst 50 Geräte gezeigt, darunter kommst du mit „Weitere anzeigen“ zu den nächsten; die Suche durchsucht immer den ganzen Bestand.",
               },
               {
                 kind: "text",
-                text: "Ein Gerät hat die Reiter Übersicht und Verlauf. Im Verlauf steht jede Änderung mit Datum und Person, zum Beispiel eine neue Inventurnummer oder das Ausmustern.",
+                text: "Über der Liste wählst du, welche Geräte du siehst, mit der Anzahl daneben: „Im Bestand“, „In Benutzung“, „Frei“, „Verliehen“, „Ausgemustert“ oder „Alle“. „Frei“ sind nur Geräte, die du wirklich vergeben kannst: niemandem zugeordnet, nicht verliehen, nicht für eine Ausgabe reserviert, in keinem Rack und ohne offenen Punkt.",
+              },
+              {
+                kind: "text",
+                text: "Ist etwas offen, steht es ganz oben unter „zu klären“: Rückgaben, die überfällig sind, Geräte, die NinjaOne nicht mehr meldet, und Rückgaben, die noch zu prüfen sind. Gleiche Fälle stehen in einer Zeile. Mit „29 zeigen“ siehst du in der Liste nur diese Geräte, mit „Filter aufheben“ wieder alle. Geklärt wird ein Punkt wie bisher im Verleih oder im Vorgang; auf der Seite des Geräts führt ein Knopf dorthin.",
+              },
+              {
+                kind: "text",
+                text: "Die Seite eines Geräts beginnt mit dem Wichtigsten: Stand, Nummern zum Kopieren und Standort. Im Reiter „Überblick“ siehst du, bei wem es ist (Arbeitsplatz, Stelle, Person), was daran angeschlossen ist, die Garantie und den Raum auf dem Grundriss. Der Reiter „Technik“ zeigt die Daten aus NinjaOne und von Lenovo. Im „Verlauf“ steht nach Tagen, wer wann was geändert hat, mit dem Wert vorher und nachher.",
               },
               {
                 kind: "text",
@@ -3062,7 +3070,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Excel-Export“ über der Liste lädt alle Geräte, die zu Suche und Filter passen, in der Reihenfolge der Liste; „Auswahl exportieren“ nur die angehakten. Unter „Sortieren“ und „Gruppieren“ neben der Suche ordnest du die Liste, zum Beispiel nach Art oder Standort gruppiert. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, und die Spaltenbreiten ziehst du am Rand der Überschrift. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt.",
+                text: "„Excel-Export“ im Menü „…“ über der Liste lädt alle Geräte, die zu Suche und Filter passen, in der Reihenfolge der Liste; „Auswahl exportieren“ nur die angehakten. Unter „Sortieren“ und „Gruppieren“ neben der Suche ordnest du die Liste, zum Beispiel nach Art oder Standort gruppiert. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, und die Spaltenbreiten ziehst du am Rand der Überschrift. Deine Wahl steht in der Adresse und bleibt in diesem Browser gemerkt.",
               },
               {
                 kind: "hint",
@@ -3092,7 +3100,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "In der Übersicht eines Geräts änderst du mit „Bearbeiten“ die Angaben. Die Inventurnummer hat einen eigenen Knopf: Nach „Weiter“ fragt die Werkbank nach, bevor sie die Nummer setzt, ändert oder – bei leerem Feld – entfernt.",
+                text: "Auf der Seite eines Geräts änderst du mit „Bearbeiten“ die Angaben. Wem es gehört, änderst du schneller mit „Zuordnen“ oder „Zuordnung ändern“ unter „Bei wem“: Wähle Stelle, Arbeitsplatz oder „Niemandem“. Ist das Gerät verliehen oder für eine Ausgabe reserviert, geht das erst danach. „Inventurnummer ändern“ steht im Menü „…“ neben „Bearbeiten“: Die Werkbank fragt nach, bevor sie die Nummer setzt, ändert oder – bei leerem Feld – entfernt.",
               },
             ],
           },
@@ -3108,11 +3116,11 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Tippe im Gerät auf „Ausmustern“.",
+                  "Öffne im Gerät das Menü „…“ neben „Bearbeiten“ und wähle „Ausmustern“.",
                   "Wähle Grund, Verbleib und Datum. Verbleib ist entsorgt, verkauft oder abgegeben, an Leasing zurück oder beim Hersteller.",
                   "Bestätige bei Geräten mit Datenträger (zum Beispiel Notebook und PC), dass er gelöscht oder vernichtet ist. Ohne diesen Haken geht es nicht weiter.",
                   "Trag auf Wunsch eine Notiz ein, etwa die Nummer des Entsorgungsnachweises.",
-                  "Tippe auf „Weiter“ und dann auf „Ja, ausmustern“.",
+                  "Tippe auf „Gerät ausmustern“ und bestätige.",
                 ],
               },
               {
@@ -3131,7 +3139,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter „Stellen“ steht jede Stelle mit Nummer, Abteilung und der Person, die sie besetzt. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person. Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung (gemeinsamer Stellenplan); Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen.",
+                text: "Unter „Stellen“ siehst du je Stelle die Person, ihren Arbeitsplatz mit Raum und die Arten ihrer Geräte. Geräte an geteilten Arbeitsplätzen zählen in der Liste nicht mit. Mit den Filtern „Besetzt“, „Unbesetzt“ und „Wechsel steht an“ grenzt du die Liste ein. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person. Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung (gemeinsamer Stellenplan); Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen.",
               },
               {
                 kind: "text",
@@ -3139,7 +3147,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Stellen ohne Konto in Entra, an denen weder ein Arbeitsplatz noch Hardware hängt, sind für den IT-Bestand leer und deshalb ausgeblendet, zum Beispiel freie Stellen oder Stellen von Personen ohne Konto. Mit „Ausgeblendete zeigen“ neben der Suche siehst du sie; die Zahl dahinter sagt, wie viele es sind.",
+                text: "Stellen ohne Konto in Entra, an denen weder ein Arbeitsplatz noch Hardware hängt, sind für den IT-Bestand leer und deshalb ausgeblendet, zum Beispiel freie Stellen oder Stellen von Personen ohne Konto. Mit „Ausgeblendete zeigen“ in der Filterleiste (am Handy unter „Weitere Filter“) siehst du sie. Der Filter „Unbesetzt“ und eine Suche ohne Treffer weisen dich darauf hin; die Zahl dahinter sagt, wie viele es sind.",
+              },
+              {
+                kind: "text",
+                text: "Oben steht, was zu klären ist: Das Konto der Person ist deaktiviert oder gelöscht, die Person steht nicht in der letzten Personalliste, oder in höchstens 14 Tagen beginnt jemand, und die Stelle hat weder Arbeitsplatz noch Gerät und auch keine laufende Ausgabe. Neue und gerade erst besetzte Stellen vergleicht erst der nächste Abgleich mit der Personalliste. Gleiche Fälle sind zusammengefasst; „12 zeigen“ filtert die Liste darauf. Auf der Seite der Stelle führt der Knopf dorthin, wo du es klärst, etwa zum Austritt oder Eintritt.",
               },
               {
                 kind: "text",
@@ -3147,11 +3159,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Im Reiter „Hardware“ einer Stelle stehen zwei Teile: „Direkt an der Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Über Arbeitsplätze“ sind Geräte an den Arbeitsplätzen der Stelle, je Arbeitsplatz mit dem Hinweis „über Arbeitsplatz“ und, bei geteilten Plätzen, mit wie vielen weiteren Stellen er geteilt ist. Die Zahl in der Liste der Stellen zählt nur die direkt zugeordnete Hardware.",
+                text: "Die Seite einer Stelle zeigt im „Überblick“ alles zusammen. Unter „Geräte“ stehen zwei Teile: „Gehört zur Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Steht am Arbeitsplatz“ sind Geräte an ihren Arbeitsplätzen, bei geteilten mit dem Hinweis, mit wie vielen weiteren Stellen. Mit „Gerät zuordnen“ gibst du ein freies Gerät der Stelle oder einem ihrer Arbeitsplätze; das sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Hast du Zugang zu den Tickets, siehst du auch die Tickets der Person, offene zuerst.",
               },
               {
                 kind: "text",
-                text: "In der Übersicht einer Stelle steht der Block „Lizenz“: welches Microsoft-365-Paket für die Stelle geplant ist, in welcher Lizenzgruppe die Person in Entra ist, welche Dienste das Paket hat und ob Planung und Entra zusammenpassen. Es ist dieselbe Stelle wie in der Lizenzverwaltung; plant sie nichts und steht die Person in einem Kontingent, zeigt der Block das Kontingent. Den Block siehst du, wenn du den IT-Bestand lesen darfst; den Verweis in die Lizenzverwaltung nur als Lizenz-Verwalter.",
+                text: "Im „Überblick“ einer Stelle steht auch der Block „Lizenz“: welches Microsoft-365-Paket für die Stelle geplant ist, in welcher Lizenzgruppe die Person in Entra ist, welche Dienste das Paket hat und ob Planung und Entra zusammenpassen. Es ist dieselbe Stelle wie in der Lizenzverwaltung; plant sie nichts und steht die Person in einem Kontingent, zeigt der Block das Kontingent. Den Block siehst du, wenn du den IT-Bestand lesen darfst; den Verweis in die Lizenzverwaltung nur als Lizenz-Verwalter.",
               },
               {
                 kind: "steps",
@@ -3231,11 +3243,15 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Über der Liste suchst du nach Nummer, Raum, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze oder Plätze, an denen Ausstattung fehlt. Hat ein Pool-Arbeitsplatz eine Abteilung, steht er bei jeder Stelle dieser Abteilung unter „Arbeitsplätze“ als „Pool der Abteilung“ und im Standort als möglicher Platz (Ring im Grundriss); in der Stellenliste steht „+ N Pool“ unter der Zahl. Der Pool-Arbeitsplatz selbst zeigt unter „Wer ihn nutzen kann“ die Stellen seiner Abteilung. Fest zugeordnet wird dabei nichts, und Geräte an Pool-Arbeitsplätzen zählen nicht zur Hardware der Stelle.",
+                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Die Liste zeigt, wer dort sitzt, welche Arten von Geräten dort stehen und was laut Vorlage fehlt. Mit einer Vorlage zählen auch passende Geräte der Stelle mit, ohne Vorlage nur die Geräte, die dem Arbeitsplatz selbst zugeordnet sind. Du suchst nach Nummer, Raum, Person, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze oder Plätze, an denen Ausstattung fehlt. Hat ein Pool-Arbeitsplatz eine Abteilung, steht er bei jeder Stelle dieser Abteilung als „Pool der Abteilung“ und im Standort als möglicher Platz (Ring im Grundriss); in der Stellenliste steht „Pool der Abteilung“, wenn die Stelle keinen festen Arbeitsplatz hat. Der Pool-Arbeitsplatz selbst zeigt unter „Wer ihn nutzen kann“ die Stellen seiner Abteilung. Fest zugeordnet wird dabei nichts, und Geräte an Pool-Arbeitsplätzen zählen nicht zur Hardware der Stelle.",
               },
               {
                 kind: "text",
-                text: "Neben der Suche sortierst du die Liste und gruppierst sie nach Typ, Standort oder Vorlage. Mehrere Arbeitsplätze hakst du an: „Bearbeiten“ setzt für alle denselben Raum (der Platz im Grundriss entfällt dabei) oder dieselbe Vorlage, „Löschen“ entfernt sie. Plätze, an denen noch Hardware hängt, werden übersprungen. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die angehakten.",
+                text: "Oben steht unter „zu klären“, an welchen besetzten Arbeitsplätzen etwas fehlt, zusammengefasst nach dem, was fehlt. „12 zeigen“ filtert die Liste darauf. Freie Plätze und Pool-Arbeitsplätze zählen dort nicht mit; du findest sie mit dem Filter „Ausstattung fehlt“.",
+              },
+              {
+                kind: "text",
+                text: "Neben der Suche sortierst du die Liste und gruppierst sie nach Typ, Standort, Raum oder Vorlage. Mehrere Arbeitsplätze hakst du an: „Bearbeiten“ setzt für alle denselben Raum (der Platz im Grundriss entfällt dabei) oder dieselbe Vorlage, „Löschen“ entfernt sie. Plätze, an denen noch Hardware hängt, werden übersprungen. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ nur die angehakten.",
               },
               {
                 kind: "steps",
@@ -3250,16 +3266,20 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Im Reiter „Ausstattung“ vergleicht die Werkbank die Vorlage mit der Hardware am Arbeitsplatz und an seinen Stellen. Jedes Gerät zählt nur einmal. Ein Gerät ordnest du beim Gerät unter „Bearbeiten“ bei „Zugeordnet zu“ einer Stelle oder einem Arbeitsplatz zu.",
+                text: "Die Seite eines Arbeitsplatzes zeigt im „Überblick“ alles zusammen: Geräte, Stellen und Standort. Unter „Geräte und Ausstattung“ vergleicht die Werkbank die Vorlage mit der Hardware am Arbeitsplatz und an seinen Stellen; jedes Gerät zählt nur einmal. Was fehlt, steht oben mit „Zuordnen“: Dort wählst du ein freies Gerät. „Gerät zuordnen“ geht auch ohne Vorlage. Beides sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Umgekehrt ordnest du auf der Geräteseite mit „Zuordnen“ oder „Zuordnung ändern“ zu.",
               },
               {
                 kind: "text",
-                text: "Unter dem Titel von Stelle, Arbeitsplatz und Gerät steht, wo sie sich befinden. Im Reiter „Standort“ siehst du den Grundriss: Der Raum ist hervorgehoben, der Platz des Arbeitsplatzes als Punkt markiert. Bei einer Stelle sind es die Räume ihrer Arbeitsplätze; liegen sie auf mehreren Etagen, wählst du die Etage oben. Hat ein Gerät keinen eigenen Raum, zeigt die Werkbank den Ort über seinen Arbeitsplatz oder seine Stelle.",
+                text: "Hast du Zugang zu den Tickets, stehen im „Überblick“ auch die Tickets der Personen, die dort sitzen: offene zuerst, erledigte eingeklappt. Aus Bereichen, die du nicht sehen darfst, nennt die Werkbank nur die Zahl.",
+              },
+              {
+                kind: "text",
+                text: "Oben auf der Seite von Stelle, Arbeitsplatz und Gerät steht, wo sie sich befinden. Im „Überblick“ siehst du den Grundriss: Der Raum ist hervorgehoben, der Platz des Arbeitsplatzes als Punkt markiert. Bei einer Stelle sind es die Räume ihrer Arbeitsplätze; liegen sie auf mehreren Etagen, wählst du die Etage oben. Hat ein Gerät keinen eigenen Raum, zeigt die Werkbank den Ort über seinen Arbeitsplatz oder seine Stelle.",
               },
               {
                 kind: "steps",
                 items: [
-                  "Öffne den Arbeitsplatz und wechsle zum Reiter „Standort“.",
+                  "Öffne den Arbeitsplatz. Der Grundriss steht im „Überblick“ unter „Standort“.",
                   "Tippe auf „Platz im Grundriss setzen“ und klick im hervorgehobenen Raum auf die Stelle, an der der Arbeitsplatz steht.",
                   "Ohne Maus: Öffne „Platz mit Zahlen eingeben“ und trag ein, wie weit von links und von oben im Raum der Platz liegt (in Prozent).",
                 ],
@@ -3393,7 +3413,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Wie kommt ein Gerät in einen Raum?",
-                    "Wähl den Raum beim Erfassen oder unter „Bearbeiten“ am Gerät. Der Reiter „Standort“ zeigt ihn dort auf dem Grundriss.",
+                    "Wähl den Raum beim Erfassen oder unter „Bearbeiten“ am Gerät. Der „Überblick“ zeigt ihn dort auf dem Grundriss.",
                   ],
                 ],
               },
@@ -4153,7 +4173,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Was heißt „nicht zugeordnet“?",
-                    "Nummer und Beschriftung des Anschlusses waren nicht eindeutig. Ordne ihn auf der Seite des Switches unter „VLANs lesen aus“ einmal von Hand zu.",
+                    "Nummer und Beschriftung des Anschlusses waren nicht eindeutig. Ordne ihn auf der Seite des Switches bei den „Geräteinfos“ unter „VLANs lesen aus“ einmal von Hand zu.",
                   ],
                   ["Wie nehme ich einen Switch ganz aus?", "Wähl als Quelle „Nichts lesen“."],
                 ],
@@ -4589,7 +4609,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Klick in der Liste öffnet das Gerät. „Im Rack zeigen“ springt zu seinem Platz.",
+                text: "Ein Klick in der Liste öffnet das Gerät. „Im Rack zeigen“ springt zu seinem Platz. Oben steht das Wichtigste, bei Stacks auch die Nummern der Mitglieder; ein Klick wechselt zu diesem Switch. Darunter teilen drei Reiter die Seite: „Anschlüsse“, „Geräteinfos“ und „Verlauf“.",
               },
               { kind: "heading", text: "Anschlüsse und PoE" },
               {
@@ -4606,7 +4626,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Unter „Geräteinfos“ stehen Firmware, Wartung, Notiz und die eigenen Felder.",
+                  "Unter „Geräteinfos“ stehen Firmware, Wartung, Notiz und die eigenen Felder, dazu IP-Adressen, Stack und Stromversorgung. Bei USV und Steckdosenleiste steht der Strom gleich bei den Anschlüssen.",
                   "Modell, Seriennummer, Garantie und Betriebssystem kommen bei verknüpften Geräten aus dem IT-Bestand.",
                   "Die Rolle sagt, welche Aufgabe das Gerät hat, z. B. „Core-Switch“. Sie ist freiwillig und ändert keine Rechte. Fehlt eine, wählst du beim Bearbeiten „neue Rolle“.",
                 ],
@@ -4614,6 +4634,15 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "hint",
                 text: "Trag keine Kennwörter oder andere Zugangsdaten ein. Alle mit dem Recht „Racks & Kabel“ können die Angaben lesen.",
+              },
+              { kind: "heading", text: "Verlauf" },
+              {
+                kind: "list",
+                items: [
+                  "Der Verlauf steht nach Tagen, das Neueste zuerst: wer wann was geändert hat. Durchgestrichen ist der alte Wert, daneben der neue.",
+                  "Was jemand kurz nacheinander ändert, steht zusammen. Bei VLANs siehst du nur die Anschlüsse, an denen sich etwas geändert hat.",
+                  "Mit „VLANs“, „Kabel und Anschlüsse“ oder „Gerät und Platz“ grenzt du ihn ein. VLANs und Adressen siehst du nur mit dem Recht „Netz“.",
+                ],
               },
               { kind: "heading", text: "IP-Adressen" },
               {
@@ -4769,7 +4798,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Auf der Seite einer USV steht unter „Stromversorgung“, welche Geräte an ihr hängen, auch über Leisten. „nur an dieser USV“ heißt: Schaltest du sie ab, hat das Gerät keinen Strom. Diese Geräte stehen oben, danach alle, bei denen es unklar ist.",
-                  "Auf der Seite eines Servers siehst du, an welchen USVs er hängt. Hängt er nur an einer, steht dort ein Hinweis, auch wenn beide Netzteile stecken.",
+                  "Auf der Seite eines Servers siehst du unter „Geräteinfos“, an welchen USVs er hängt. Hängt er nur an einer, steht dort ein Hinweis, auch wenn beide Netzteile stecken.",
                   "Hat eine Leiste zwei Eingänge an zwei USVs, versorgt oft jeder Eingang nur einen Teil der Dosen. Welche das sind, weiß die Werkbank nicht. Ein Gerät mit nur einem Netzteil daran gilt darum als unklar, nicht als doppelt versorgt.",
                   "Endet der Weg vorher, steht dabei, was fehlt: ein Kabel am Eingang oder die Angabe, was der Eingang ist. Geraten wird nichts.",
                   "Hängt eine USV an einer anderen USV, endet der Weg an der ersten.",

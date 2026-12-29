@@ -183,7 +183,8 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
   await expect(third).toBeHidden();
   await expect(alert).toHaveCount(0);
 
-  // Dort steht auch die Quelle
+  // Bei den Geräteinfos steht auch die Quelle
+  await page.getByRole("tab", { name: "Geräteinfos" }).click();
   await expect(
     page.getByRole("heading", { name: /^VLANs lesen aus/ }),
   ).toBeVisible();

@@ -1,0 +1,108 @@
+import { formatDateTime } from "../../api";
+import { CopyButton } from "../../components/CopyButton";
+import { Link } from "../../components/Link";
+import { Responsible } from "../network/Responsible";
+import { devicePath, type DeviceDetail } from "./api";
+import { vlanPorts } from "./portVlans";
+import { RoleTag } from "./RoleTag";
+import { STATE_NAMES, type SwitchVlansDetail } from "./vlanCheckApi";
+
+/** „23 belegt, 25 frei“; Steckdosen zählen nur, wo es nichts anderes gibt (Leiste, USV) */
+function PortUse({ detail }: { detail: DeviceDetail }) {
+  const network = vlanPorts(detail.ports);
+  const ports = network.length > 0 ? network : detail.ports.flatMap((group) => group.ports);
+  const used = ports.filter((port) => port.connected).length;
+  return ports.length === 0 ? (
+    <span className="budget-muted">–</span>
+  ) : (
+    <>
+      {used} belegt, {ports.length - used} frei
+    </>
+  );
+}
+
+/** Stand des Gelesenen; „stimmt überein“ nur, wenn wirklich etwas verglichen ist und nichts abweicht */
+function ReadState({ read }: { read: SwitchVlansDetail }) {
+  const state = read.source?.state ?? "aktuell";
+  if (state !== "aktuell") {
+    return <span className="pill pill-warn">{STATE_NAMES[state]}</span>;
+  }
+  const same = read.matching.length > 0 && read.deviations.length === 0 && read.offer === 0;
+  return same ? <span className="pill pill-ok">stimmt überein</span> : null;
+}
+
+/** Das Wichtigste zum Gerät, über den Reitern und damit auf jedem zu sehen. */
+export function DeviceHead({
+  detail,
+  read,
+}: {
+  detail: DeviceDetail;
+  read: SwitchVlansDetail | null;
+}) {
+  const { device, stack, addresses } = detail;
+  const main = addresses.find((entry) => entry.management) ?? addresses[0];
+  const source = read?.source;
+  const master = stack?.members.find((member) => member.master);
+  return (
+    <dl className="device-head">
+      {main && (
+        <div>
+          <dt>{main.management ? "Verwaltungsadresse" : "IP-Adresse"}</dt>
+          <dd>
+            <span className="mono dns-wrap">{main.address}</span>
+            <CopyButton value={main.address} label={`${main.address} kopieren`} />
+          </dd>
+        </div>
+      )}
+      {device.role && (
+        <div>
+          <dt>Rolle</dt>
+          <dd>
+            <RoleTag role={device.role} />
+          </dd>
+        </div>
+      )}
+      <div>
+        <dt>Zuständig</dt>
+        <dd>
+          <Responsible value={device.responsible} links />
+        </dd>
+      </div>
+      <div>
+        <dt>Anschlüsse</dt>
+        <dd>
+          <PortUse detail={detail} />
+        </dd>
+      </div>
+      {read && source?.read_at && (
+        <div>
+          <dt>VLANs am Switch gelesen</dt>
+          <dd>
+            {formatDateTime(source.read_at)}
+            <ReadState read={read} />
+          </dd>
+        </div>
+      )}
+      {stack && (
+        <div>
+          <dt className="dns-wrap">{stack.name}</dt>
+          <dd>
+            {stack.members.map((member) => (
+              <Link
+                key={member.device_id}
+                to={devicePath(member.device_id)}
+                className="stack-chip"
+                aria-current={member.device_id === device.id ? "page" : undefined}
+                aria-label={`Mitglied ${member.number}, ${member.name}${member.master ? " (Master)" : ""}`}
+                title={`${member.name}${member.master ? " (Master)" : ""}`}
+              >
+                {member.number}
+              </Link>
+            ))}
+            {master && <span className="small">Master: {master.number}</span>}
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}

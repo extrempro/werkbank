@@ -12711,19 +12711,6 @@ td > .budget-row-actions {
   box-shadow: none;
 }
 
-.place-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--abstand-1);
-  margin: var(--abstand-1) 0 0;
-}
-
-.place-line .icon {
-  width: 16px;
-  height: 16px;
-}
-
 .place-list {
   display: grid;
   gap: var(--abstand-1);
@@ -30817,6 +30804,157 @@ tr[data-art="uebergeordnet"] > th {
   padding: var(--abstand-4);
 }
 
+/* Seite eines Geräts: das Wichtigste in einem Streifen, darunter Reiter */
+.device-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-3) var(--abstand-6);
+  margin: 0;
+  padding: var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+}
+
+.device-head > div {
+  min-width: 0;
+}
+
+.device-head dt {
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+}
+
+.device-head dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  min-height: 32px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.device-tab > .rack-section:first-child,
+.device-tab .rack-head .actions {
+  margin-top: 0;
+}
+
+.stack-chip {
+  display: inline-grid;
+  place-content: center;
+  box-sizing: border-box;
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.stack-chip[aria-current] {
+  border-color: var(--farbe-primaer);
+  background: var(--farbe-primaer);
+  color: var(--farbe-auf-primaer);
+}
+
+.device-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: var(--abstand-4);
+  margin-top: var(--abstand-4);
+}
+
+.device-pair > .rack-section {
+  margin: 0;
+}
+
+/* Verlauf nach Tagen: links wann und wer, rechts was sich geändert hat */
+.history-day h2 {
+  margin: var(--abstand-5) 0 var(--abstand-2);
+  color: var(--farbe-text-mittel);
+  font-size: 0.9375rem;
+}
+
+.history-day ol,
+.history-day ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-day ol {
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+}
+
+.history-day ol > li {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: var(--abstand-2) var(--abstand-4);
+  padding: var(--abstand-3) var(--abstand-4);
+}
+
+.history-day ol > li + li {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.history-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: start;
+  gap: var(--abstand-1) var(--abstand-3);
+}
+
+.history-who time {
+  color: var(--farbe-text-leise);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-day ul {
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.history-day ul > li,
+.history-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--abstand-1) var(--abstand-3);
+  min-width: 0;
+}
+
+.history-values del,
+.history-values ins {
+  padding: 1px 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.history-values del {
+  background: var(--farbe-diff-alt-flaeche);
+  color: var(--farbe-diff-alt-text);
+}
+
+.history-values ins {
+  background: var(--farbe-diff-neu-flaeche);
+  color: var(--farbe-diff-neu-text);
+  text-decoration: none;
+}
+
+@media (max-width: 760px) {
+  .history-day ol > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .device-head > div {
+    flex: 1 1 130px;
+  }
+}
+
 .rack-row {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
@@ -34051,4 +34189,333 @@ tr[data-klaeren] > :first-child {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--abstand-2);
+}
+
+/* Die Seite hat schon einen Abstand zwischen ihren Teilen */
+.page > .todo-panel + .panel {
+  margin-top: 0;
+}
+
+/* Gleiche Gründe in einer Zeile (components/TodoGroups.tsx) */
+.todo-panel li.todo-group {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.todo-group-note {
+  display: block;
+  font-size: 0.875rem;
+}
+
+.todo-group .button {
+  min-width: 116px;
+  font-variant-numeric: tabular-nums;
+}
+
+.todo-group .button[aria-pressed="true"] {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.reason-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  margin: 0 18px var(--abstand-3);
+  padding: var(--abstand-2) var(--abstand-3);
+  border-radius: var(--radius);
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.reason-note p {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+}
+
+.reason-note .icon {
+  flex: none;
+}
+
+/* IT-Bestand: Symbol der Geräteart neben dem Namen (modules/inventory/devices.tsx) */
+.kind-sign {
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-mittel);
+}
+
+.kind-sign-large {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.kind-sign-large .icon {
+  width: 28px;
+  height: 28px;
+}
+
+.with-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+}
+
+.with-kind > span:last-child {
+  min-width: 0;
+}
+
+.person-stack {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-1);
+}
+
+/* Detailseiten im IT-Bestand: Kopf mit Symbol, das Wichtigste auf einen Blick, zwei Spalten */
+.asset-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--abstand-3) var(--abstand-4);
+}
+
+.asset-head > .asset-title {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.asset-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-3) var(--abstand-6);
+  margin: 0;
+  padding: var(--abstand-4) 18px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+}
+
+.asset-facts dt {
+  font-size: 0.8125rem;
+  color: var(--farbe-text-leise);
+}
+
+.asset-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  min-height: 28px;
+  margin: 2px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.asset-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--abstand-4);
+}
+
+.asset-columns > div {
+  display: grid;
+  min-width: 0;
+  gap: var(--abstand-4);
+}
+
+.asset-columns .panel {
+  min-width: 0;
+  margin: 0;
+}
+
+.asset-chain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-3) var(--abstand-6);
+  margin: 0;
+  padding: var(--abstand-4) 18px;
+  list-style: none;
+}
+
+.asset-chain > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  font-weight: 600;
+}
+
+.asset-chain > li > div {
+  display: grid;
+  justify-items: start;
+}
+
+.asset-chain > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  right: -20px;
+  width: 9px;
+  height: 9px;
+  border: solid var(--farbe-text-leise);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+
+.asset-chain-name {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--farbe-text-leise);
+}
+
+.asset-list-head {
+  padding: 0 18px;
+}
+
+.asset-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.asset-rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  min-height: 60px;
+  padding: var(--abstand-2) 18px;
+}
+
+.asset-rows > li + li {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.asset-row-name {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.asset-row-missing {
+  background: var(--farbe-warn-flaeche);
+}
+
+.asset-note {
+  margin: 0;
+  padding: var(--abstand-3) 18px;
+}
+
+.asset-group {
+  margin: 0;
+  padding: var(--abstand-4) 18px var(--abstand-1);
+  border-top: 1px solid var(--farbe-trenner);
+  font-size: 0.9375rem;
+}
+
+.asset-fact-note {
+  font-weight: 400;
+}
+
+.asset-kind-filter {
+  padding: var(--abstand-3) 18px 0;
+}
+
+/* Geräte eines Arbeitsplatzes oder einer Stelle als Symbole mit Anzahl (DeviceRows.tsx) */
+.kind-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-3);
+}
+
+.kind-list > span:not(.visually-hidden) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.seat-line {
+  display: block;
+}
+
+.seat-line + .seat-line {
+  margin-top: var(--abstand-1);
+}
+
+.kind-missing {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  font-size: 0.875rem;
+  color: var(--farbe-text-mittel);
+}
+
+.kind-missing-todo {
+  color: var(--farbe-warn-text);
+}
+
+.kind-missing .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.warranty-bar {
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.warranty-bar > span {
+  display: block;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 5px;
+}
+
+.warranty-bar > span > span {
+  display: block;
+  height: 100%;
+  background: var(--farbe-ok-streifen);
+}
+
+.warranty-bar[data-ton="todo"] > span > span {
+  background: var(--farbe-warn-streifen);
+}
+
+.warranty-bar[data-ton="neutral"] > span > span {
+  background: var(--farbe-rand-kontrast);
+}
+
+@media (max-width: 1000px) {
+  .asset-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .todo-group .button {
+    justify-self: start;
+  }
+
+  .asset-chain {
+    flex-direction: column;
+    gap: var(--abstand-5);
+  }
+
+  .asset-chain > li:not(:last-child)::after {
+    right: auto;
+    bottom: -14px;
+    left: 5px;
+    transform: rotate(135deg);
+  }
 }

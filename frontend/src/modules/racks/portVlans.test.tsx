@@ -352,6 +352,7 @@ describe("VLANs lesen aus", () => {
     window.history.replaceState(null, "", "/bestand/racks/geraete/7");
     const sent = serve(detail, vlans, source);
     render(<DevicePage id={7} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Geräteinfos" }));
     expect(await screen.findByText(/sw-1 \(FortiGate\)/)).toBeTruthy();
     expect(screen.getByText(/nur ein Teil gelesen/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Anschlüsse zuordnen" }));
@@ -432,6 +433,26 @@ describe("VLANs lesen aus", () => {
     });
     expect(within(dialog).getByRole("radio", { name: /Das Gelesene/ })).toBeTruthy();
     expect(within(dialog).getByText("1 von 1")).toBeTruthy();
+  });
+
+  it("sagt „stimmt überein“ oben nur, wenn etwas verglichen ist und nichts abweicht", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/7");
+    const same = { ...fresh, deviations: [], open: 0, offer: 0, matching: [103] };
+    const old = { ...same, source: { ...fresh.source, state: "veraltet" } };
+    for (const [answer, texts] of [
+      [same, ["stimmt überein"]],
+      [{ ...same, matching: [], offer: 1 }, []],
+      [{ ...same, deviations: [fresh.deviations[1]] }, []],
+      [old, ["keine aktuellen Daten"]],
+    ] as const) {
+      serve(detail, vlans, answer);
+      const view = render(<DevicePage id={7} />);
+      const head = (await screen.findByText("VLANs am Switch gelesen")).parentElement;
+      expect([...(head?.querySelectorAll(".pill") ?? [])].map((pill) => pill.textContent)).toEqual(
+        texts,
+      );
+      view.unmount();
+    }
   });
 
   it("vergisst die Abweichungen, wenn das Gerät kein Switch mehr ist", async () => {

@@ -85,7 +85,17 @@ function NewLoanForm({ onCreated }: { onCreated: (loan: Loan) => void }) {
   useEffect(() => {
     let active = true;
     fetchLoanable().then(
-      (result) => active && setDevices(result),
+      (result) => {
+        if (!active) {
+          return;
+        }
+        setDevices(result);
+        // Von der Seite des Geräts aus („Verleihen“) ist es schon gewählt, wenn es frei ist
+        const wanted = Number(new URLSearchParams(window.location.search).get("geraet"));
+        if (result.some((item) => item.id === wanted)) {
+          setPicked([wanted]);
+        }
+      },
       (problem: unknown) =>
         active && setError(errorText(problem, "Die Geräte konnten nicht geladen werden.")),
     );

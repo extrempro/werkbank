@@ -70,6 +70,159 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.405.0",
+    date: "2026-12-29",
+    summary: "Stellen zeigen auf einen Blick, wer wo sitzt und womit.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Stellen: Die Liste nennt die Person, ihren Arbeitsplatz mit Raum und die Arten ihrer Geräte. Neue Filter zeigen besetzte und unbesetzte Stellen und solche, an denen ein Wechsel ansteht.",
+          "Stellen: Oben steht, was zu klären ist, zum Beispiel ein deaktiviertes Konto oder ein erster Tag, für den noch nichts vorbereitet ist. Gleiche Fälle sind zusammengefasst; ein Knopf zeigt sie in der Liste.",
+          "Neue Seite je Stelle: Geräte, Lizenz und Standort stehen zusammen im Überblick. Die Reiter „Arbeitsplätze“, „Standort“ und „Hardware“ entfallen.",
+          "Mit „Gerät zuordnen“ gibst du ein freies Gerät direkt der Stelle oder ihrem Arbeitsplatz.",
+          "Tickets der Person: offene stehen oben, ihre Zahl siehst du schon im Kopf der Seite.",
+          "Geändert: „Excel-Export“ findest du im Menü „…“ über der Liste, „Löschen“ im Menü „…“ auf der Seite der Stelle. Der Export übernimmt jetzt alle Filter.",
+          "Behoben: Die Angaben im Block „Lizenz“ waren schlecht lesbar.",
+        ],
+        images: [
+          {
+            file: "0.405.0-stellen-liste-vorher.webp",
+            alt: "Liste der Stellen mit Zahlen für Arbeitsplätze und Hardware",
+            label: "Vorher",
+          },
+          {
+            file: "0.405.0-stellen-liste-nachher.webp",
+            alt: "Liste der Stellen mit Person, Raum und Symbolen der Geräte",
+            label: "Nachher",
+          },
+          {
+            file: "0.405.0-stelle-vorher.webp",
+            alt: "Seite einer Stelle mit den Reitern Übersicht, Arbeitsplätze, Standort, Hardware und Verlauf",
+            label: "Vorher",
+          },
+          {
+            file: "0.405.0-stelle-nachher.webp",
+            alt: "Seite einer Stelle mit Person, Arbeitsplatz, Geräten, Lizenz und Grundriss im Überblick",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.404.0",
+    date: "2026-12-29",
+    summary: "Arbeitsplätze zeigen, wer dort sitzt, was da ist und was noch fehlt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Arbeitsplätze: Die Liste nennt die Personen, die Arten der Geräte und was laut Vorlage fehlt. Neu ist das Gruppieren nach Raum.",
+          "Arbeitsplätze: Oben steht, an welchen besetzten Plätzen etwas fehlt, zusammengefasst nach dem, was fehlt. Ein Knopf zeigt sie in der Liste.",
+          "Neue Seite je Arbeitsplatz: Geräte, Stellen und Standort stehen zusammen im Überblick. Die Reiter „Ausstattung“, „Hardware“ und „Standort“ entfallen.",
+          "Mit „Gerät zuordnen“ gibst du dem Arbeitsplatz direkt ein freies Gerät. Fehlt etwas laut Vorlage, steht „Zuordnen“ gleich daneben.",
+          "Hast du Zugang zu den Tickets, siehst du am Arbeitsplatz die Tickets der Personen, die dort sitzen, offene zuerst.",
+          "Geändert: „Excel-Export“ findest du im Menü „…“ über der Liste, „Löschen“ im Menü „…“ auf der Seite des Arbeitsplatzes.",
+        ],
+        images: [
+          {
+            file: "0.404.0-arbeitsplaetze-liste-vorher.webp",
+            alt: "Liste der Arbeitsplätze mit Typ, Ort und der Angabe, wie viele Teile fehlen",
+            label: "Vorher",
+          },
+          {
+            file: "0.404.0-arbeitsplaetze-liste-nachher.webp",
+            alt: "Liste der Arbeitsplätze mit Personen, Symbolen der Geräte und fehlender Ausstattung, darüber der Kasten „zu klären“",
+            label: "Nachher",
+          },
+          {
+            file: "0.404.0-arbeitsplatz-vorher.webp",
+            alt: "Seite eines Arbeitsplatzes mit den Reitern Übersicht, Ausstattung, Hardware, Standort und Verlauf",
+            label: "Vorher",
+          },
+          {
+            file: "0.404.0-arbeitsplatz-nachher.webp",
+            alt: "Seite eines Arbeitsplatzes mit Personen, Geräten, fehlender Dockingstation und Grundriss im Überblick",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.403.0",
+    date: "2026-12-29",
+    summary: "Hardware zeigt auf einen Blick, bei wem ein Gerät ist und was noch frei ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Hardware: Die Liste nennt zu jedem Gerät die Person, die Stelle oder den Arbeitsplatz und den Raum. Filter mit Anzahl zeigen, was in Benutzung, frei, verliehen oder ausgemustert ist.",
+          "Hardware: Oben steht, was zu klären ist, zum Beispiel überfällige Rückgaben. Gleiche Fälle sind zusammengefasst; ein Knopf zeigt sie in der Liste.",
+          "Neue Geräteseite: Der Überblick zeigt, bei wem das Gerät ist, und die wichtigsten Angaben, die du mit einem Klick kopierst. Der Standort hat keinen eigenen Reiter mehr, er steht im Überblick.",
+          "Mit „Zuordnen“ oder „Zuordnung ändern“ gibst du ein Gerät direkt einer Stelle oder einem Arbeitsplatz, ohne die ganze Maske zu öffnen.",
+          "Der Verlauf eines Geräts ist nach Tagen geordnet, mit Uhrzeit und den Werten vorher und nachher.",
+          "Geändert: „Excel-Export“ findest du bei der Hardware im Menü „…“ über der Liste, „Ausmustern“ im Menü „…“ auf der Geräteseite.",
+        ],
+        images: [
+          {
+            file: "0.403.0-hardware-liste-vorher.webp",
+            alt: "Geräteliste mit Modell, Seriennummer und leerer Spalte Standort",
+            label: "Vorher",
+            caption: "Liste der Geräte",
+          },
+          {
+            file: "0.403.0-hardware-liste-nachher.webp",
+            alt: "Geräteliste mit „Geräte zu klären“ darüber, Filtern mit Anzahl und der Spalte „Bei wem“",
+            label: "Nachher",
+            caption: "Liste der Geräte",
+          },
+          {
+            file: "0.403.0-hardware-geraet-vorher.webp",
+            alt: "Seite eines Geräts mit vier Reitern und einer Tabelle mit Angaben",
+            label: "Vorher",
+            caption: "Seite eines Geräts",
+          },
+          {
+            file: "0.403.0-hardware-geraet-nachher.webp",
+            alt: "Seite eines Geräts mit Stand und Nummern oben, darunter „Bei wem“ mit Stelle und Person und der Standort",
+            label: "Nachher",
+            caption: "Seite eines Geräts",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.402.0",
+    date: "2026-12-29",
+    summary:
+      "Die Seite eines Rack-Geräts ist aufgeräumt, und im Verlauf siehst du nur, was sich geändert hat.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: Oben auf der Seite eines Rack-Geräts steht das Wichtigste: Verwaltungsadresse, Rolle, Zuständige, belegte und freie Anschlüsse und bei Stacks die Nummern der Mitglieder. Ein Klick auf eine Nummer öffnet diesen Switch.",
+          "Geändert: Drei Reiter teilen die Seite: „Anschlüsse“, „Geräteinfos“ und „Verlauf“. IP-Adressen, Stack und Stromversorgung findest du unter „Geräteinfos“, bei USV und Steckdosenleiste steht der Strom gleich bei den Anschlüssen.",
+          "Geändert: Der Verlauf ist nach Tagen geordnet und lässt sich eingrenzen. Durchgestrichen ist der alte Wert, daneben steht der neue. Bei VLANs siehst du nur die Anschlüsse, an denen sich etwas geändert hat.",
+        ],
+        images: [
+          {
+            file: "0.402.0-verlauf-vorher.webp",
+            label: "Vorher",
+            alt: "Verlauf als einfache Liste: Jede Änderung steht einzeln mit Zeit, Person und einem Satz mit altem und neuem Wert.",
+          },
+          {
+            file: "0.402.0-verlauf-nachher.webp",
+            label: "Nachher",
+            alt: "Streifen mit Verwaltungsadresse, Anschlüssen und Stack, darunter der Reiter „Verlauf“: ein Tag, eine Person, je Zeile die Anschlüsse mit altem Wert durchgestrichen und neuem daneben.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.401.0",
     date: "2026-12-29",
     summary:
