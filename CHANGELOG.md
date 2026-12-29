@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **Sicherheitskritische Pfade:** Das Einlesen der Ticket-Mails (`mailread.py`, `mailread_child.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
+
 ## [0.406.0] – 2026-12-29
 
 ### Geändert

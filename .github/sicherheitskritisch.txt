@@ -66,6 +66,8 @@ backend/werkbank/modules/tickets/uploads*.py
 backend/werkbank/modules/tickets/files.py
 backend/werkbank/modules/tickets/inbound.py
 backend/werkbank/modules/tickets/mailparse.py
+backend/werkbank/modules/tickets/mailread.py
+backend/werkbank/modules/tickets/mailread_child.py
 backend/werkbank/modules/projects/evidence_api.py
 backend/werkbank/modules/software/evidence_api.py
 backend/werkbank/modules/budget/imports.py
