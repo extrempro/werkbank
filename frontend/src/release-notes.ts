@@ -43,12 +43,12 @@ export const RELEASES: readonly Release[] = [
     version: "0.429.0",
     date: "2026-12-29",
     summary:
-      "Im Netzplan steht jeder Raum nur noch einmal, mit mehr Platz um Geräte und Leitungen.",
+      "Im Netzplan stehen Räume mit Core-Switch nur noch einmal, mit mehr Platz um Geräte und Leitungen.",
     sections: [
       {
         area: "IT-Bestand",
         entries: [
-          "Topologie: Alle Geräte eines Raums stehen in einem Kasten, auch neben Core-Switch und Firewall. Der Raum liegt im Feld seines Abschnitts.",
+          "Topologie: Steht in einem Raum ein Core-Switch, stehen alle Geräte dieses Raums zusammen in einem Kasten. Er liegt meist im Feld seines Abschnitts.",
           "Zwischen den Leitungen und den Geräten, Räumen und Gebäuden ist mehr Platz.",
           "Der Plan ordnet sich dadurch neu. Hast du Geräte von Hand verschoben und sie stehen jetzt ungünstig, stellt „Anordnung ändern“ und dann „Automatisch anordnen“ sie zurück.",
         ],

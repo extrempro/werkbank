@@ -283,6 +283,15 @@ describe("Netzplan: Anordnung", () => {
     const tunnels = walls.map((a) => ({ a, b: other, names_a: [], names_b: [] }));
     return { ...NET, units, links, tunnels, issues: [], rooms: [] };
   };
+  /** Der zweite Switch hängt am ersten statt an den Core-Switches */
+  const inRow = (data: Topology, above: string, below: string): Topology => {
+    const [a, b] = [above, below].map((name) => data.units.find((one) => one.name === name)!.id);
+    return {
+      ...data,
+      units: data.units.map((one) => (one.id === b ? { ...one, depth: 3 } : one)),
+      links: [...data.links.filter((one) => one.b !== b), link(9000, a!, b!)],
+    };
+  };
   const homeNets = () => [
     homeNet(["A", "D"], [4, 2], { A: 4, B: 3, C: 2, D: 4 }),
     // Beide Räume im selben Abschnitt, auch wenn er sonst nur einen hat
@@ -295,6 +304,13 @@ describe("Netzplan: Anordnung", () => {
     // Nur ein Raum und drei Räume, zwischen denen weitere Switches stehen
     homeNet(["A"], [6], { A: 2, B: 3 }),
     homeNet(["A", "A", "B"], [5, 2, 3], { A: 2, B: 3, C: 2 }),
+    // Nur ein Abschnitt hat weitere Räume
+    homeNet(["A", "D"], [2, 2], { B: 1 }),
+    homeNet(["A", "D"], [2, 2], { A: 1 }),
+    // Switches in Reihe über Räume, Abschnitte und Hälften hinweg
+    inRow(homeNet(["A", "D"], [4, 2], { A: 2, B: 2, D: 3 }), "sw-technik-1-0", "sw-D1-2"),
+    inRow(homeNet(["A", "A"], [2, 2], { A: 2, D: 2 }), "sw-technik-1-0", "sw-A1-2"),
+    inRow(homeNet(["A", "D"], [0, 2], { A: 3, B: 2, D: 3 }), "sw-A0-0", "sw-D2-3"),
     // Ein Raum nutzt beide Reihen, seine Switches hängen aneinander
     { ...pairNet(["1", "1"], ["1", "1"]), links: [link(1, 3, 10), link(2, 10, 11)] },
   ];
@@ -557,6 +573,27 @@ describe("Netzplan: Anordnung", () => {
         }
       }
     }
+  });
+
+  it("nennt jeden Abschnitt, auch wenn er nur aus dem Raum in der Mitte besteht", () => {
+    for (const data of homeNets()) {
+      const { frames, labels } = drawingOf(data);
+      const texts = [...frames.map(({ title }) => title), ...labels.map(({ text }) => text)];
+      const sections = new Set(
+        data.units.filter(({ room: at }) => at!.site_id === 1).map(({ room: at }) => at!.section),
+      );
+      if (sections.size > 1) {
+        expect(texts).toEqual(expect.arrayContaining([...sections]));
+      }
+    }
+  });
+
+  it("stellt Core-Switch und übrige Geräte ohne Raum zusammen", () => {
+    const core = unit(1, "core", { core: true, depth: 1, room: null });
+    const units = [core, unit(2, "sw-1", { room: null }), unit(3, "sw-2", { room: null })];
+    const { frames, boxes } = drawingOf({ ...NET, units, links: [], issues: [], rooms: [] });
+    expect(boxes.size).toBe(3);
+    expect(frames).toHaveLength(1);
   });
 
   it("führt keine Leitung am Rand eines Raums, Abschnitts oder Geräts entlang", () => {
