@@ -4,8 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.408.0] – 2026-12-29
+
+### Neu
+
+- **Aus NetBox holen, DNS-Zonen:** einzeln (`dns_zonen`) oder als Kästchen neben Netzen, VLANs und IP-Adressen, über das Plugin netbox-dns mit vollen Werten. In vorhandenen Zonen kommen fehlende Einträge dazu; abweichende sind nicht vorausgewählt, gelöscht wird nie (`exchange/netbox_dns.py`, `dns_match.py`).
+- **Import, zuständige Abteilung:** wird einmal für alle neuen Netze, übergeordneten Netze, VLANs, Racks und Geräte gewählt und ist Pflicht, auch bei CSV-Dateien (`department_id`, `department_missing`). Vorhandene behalten ihre.
+
 ### Geändert
 
+- **Verwaltung › Verbindungen › NetBox:** nur noch die Verbindung. Die eigene Übernahme der DNS-Zonen (`/api/admin/settings/netbox/import/*`) entfällt. „Verbindung prüfen“ nennt auch fehlende Leserechte für DNS.
 - **Sicherheitskritische Pfade:** Das Einlesen der Ticket-Mails (`mailread.py`, `mailread_child.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
 
 ## [0.406.0] – 2026-12-29

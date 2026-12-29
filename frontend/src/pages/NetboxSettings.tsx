@@ -6,16 +6,13 @@ import { Field } from "../components/Field";
 import { Link } from "../components/Link";
 import { FixedChoice, ListChoice } from "../components/ListChoice";
 import {
-  applyNetboxImport,
   fetchNetboxSettings,
   fetchNetzDnsSettings,
-  previewNetboxImport,
   removeNetbox,
   saveNetboxSettings,
   saveNetzDnsSettings,
   testInternalServers,
   testNetbox,
-  type NetboxImport,
   type NetboxSettings as Settings,
   type NetboxTest,
   type NetboxUpdate,
@@ -25,7 +22,7 @@ import { EXCHANGE_PATH, NETZ_DNS_PATH } from "../navigation";
 
 type Message = { kind: "status" | "alert"; text: string };
 
-/** Verwaltung › Verbindungen: DNS-Abgleich und die Übernahme aus NetBox. */
+/** Verwaltung › Verbindungen: DNS-Abgleich und die Verbindung zu NetBox. */
 export function NetboxSettings() {
   return (
     <>
@@ -226,7 +223,7 @@ function NetzDnsPanel() {
   );
 }
 
-/** NetBox: nur noch, um die Zonen einmalig in die Werkbank zu übernehmen. */
+/** NetBox: die Verbindung für „Aus NetBox holen“. */
 function NetboxPanel() {
   const [stored, setStored] = useState<{ settings: Settings; version: number } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -283,7 +280,6 @@ function NetboxForm({
   const [removeCa, setRemoveCa] = useState(false);
   const [viewId, setViewId] = useState<number | null>(stored.view_id);
   const [tested, setTested] = useState<NetboxTest | null>(null);
-  const [preview, setPreview] = useState<NetboxImport | null>(null);
   const [message, setMessage] = useState<Message | null>(initialMessage);
   const [busy, setBusy] = useState(false);
   const [ask, confirmDialog] = useConfirm();
@@ -332,7 +328,7 @@ function NetboxForm({
         setMessage({
           kind: result.missing.length > 0 ? "alert" : "status",
           text:
-            `Verbindung in Ordnung: NetBox ${result.version}, ${result.dns_plugin ? `Plugin netbox-dns ${result.dns_plugin}, ${result.zones} ${result.zones === 1 ? "Zone" : "Zonen"}` : "ohne das Plugin netbox-dns, DNS-Zonen lassen sich nicht übernehmen"}.` +
+            `Verbindung in Ordnung: NetBox ${result.version}, ${result.dns_plugin ? `Plugin netbox-dns ${result.dns_plugin}, ${result.zones} ${result.zones === 1 ? "Zone" : "Zonen"}` : "ohne das Plugin netbox-dns, DNS-Zonen lassen sich nicht holen"}.` +
             (result.missing.length > 0
               ? ` Für „Aus NetBox holen“ darf der Token diese Listen nicht lesen: ${result.missing.join(", ")}.`
               : ""),
@@ -341,39 +337,11 @@ function NetboxForm({
       "NetBox ist nicht erreichbar",
     );
 
-  const onPreview = () =>
-    run(previewNetboxImport, setPreview, "Die Zonen ließen sich nicht aus NetBox lesen");
-
-  const newZones = preview?.zones.filter((zone) => !zone.exists) ?? [];
-  const onApply = () =>
-    ask(
-      {
-        title: "Zonen aus NetBox übernehmen?",
-        text: `${newZones.length === 1 ? "1 Zone" : `${newZones.length} Zonen`} mit ${preview?.records ?? 0} Einträgen kommen in die Werkbank. Zonen, die es schon gibt, bleiben unverändert.`,
-        action: "Übernehmen",
-      },
-      () =>
-        applyNetboxImport()
-          .then((result) => {
-            setPreview(null);
-            setMessage({
-              kind: "status",
-              text: `Übernommen: ${result.zones.filter((zone) => !zone.exists).length} Zonen mit ${result.records} Einträgen.`,
-            });
-          })
-          .catch((error: unknown) =>
-            setMessage({
-              kind: "alert",
-              text: errorText(error, "Die Zonen ließen sich nicht übernehmen."),
-            }),
-          ),
-    );
-
   const onRemove = () =>
     ask(
       {
         title: "Verbindung zu NetBox entfernen?",
-        text: "Adresse, Token und CA-Zertifikat werden gelöscht. Die übernommenen Zonen bleiben in der Werkbank.",
+        text: "Adresse, Token und CA-Zertifikat werden gelöscht. Was übernommen ist, bleibt in der Werkbank.",
         action: "Entfernen",
         danger: true,
       },
@@ -400,13 +368,10 @@ function NetboxForm({
       </div>
       <form className="detail-body settings-form" onSubmit={onSave}>
         <p className="small">
-          Die DNS-Zonen pflegst du jetzt in der Werkbank. Hast du sie bisher in NetBox (Plugin
-          netbox-dns) gepflegt, übernimmst du sie hier einmalig. Racks, Geräte, Anschlüsse und Kabel
-          holst du über dieselbe Verbindung unter IT-Bestand ›{" "}
-          <Link to={`${EXCHANGE_PATH}?reiter=import`}>Import und Export</Link>. Der Token braucht
-          nur Leserecht. Ist alles übernommen, entfernst du die Verbindung.
-          {stored.imported_at &&
-            ` Zuletzt übernommen am ${new Date(stored.imported_at).toLocaleString("de-DE")}.`}
+          Über diese Verbindung holst du unter IT-Bestand ›{" "}
+          <Link to={`${EXCHANGE_PATH}?reiter=import`}>Import und Export</Link> Racks, Geräte, Netze,
+          VLANs, IP-Adressen und DNS-Zonen aus NetBox. Der Token braucht nur Leserecht. Ist alles
+          übernommen, entfernst du die Verbindung.
         </p>
         <Field label="Adresse von NetBox">
           {(control) => (
@@ -484,7 +449,7 @@ function NetboxForm({
           none="Alle Views"
           unit="Views"
           placeholder="Name der View …"
-          hint="Die Liste der Views füllt „Verbindung prüfen“."
+          hint="Gilt nur für DNS-Zonen: Aus dieser View kommen sie. Die Liste füllt „Verbindung prüfen“."
           options={[
             ...(viewId !== null && !views.some((view) => view.id === viewId)
               ? [{ id: viewId, label: `View ${viewId}` }]
@@ -506,14 +471,6 @@ function NetboxForm({
           >
             Verbindung prüfen
           </button>
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={busy || !ready}
-            onClick={onPreview}
-          >
-            Übernahme ansehen
-          </button>
           {stored.configured && (
             <button
               type="button"
@@ -525,48 +482,6 @@ function NetboxForm({
             </button>
           )}
         </div>
-        {preview && (
-          <div className="hint-box" role="status">
-            <p>
-              {newZones.length === 0
-                ? "Alle Zonen aus NetBox gibt es schon in der Werkbank."
-                : `${newZones.length === 1 ? "1 Zone" : `${newZones.length} Zonen`} mit ${preview.records} Einträgen kämen dazu${preview.inactive > 0 ? `, davon ${preview.inactive} nicht aktiv` : ""}.`}
-              {preview.accepted > 0 &&
-                ` ${preview.accepted} bewusst so gelassene Abweichungen bleiben erhalten.`}
-            </p>
-            <ul className="plain small">
-              {preview.zones.map((zone) => (
-                <li key={zone.name}>
-                  <span className="mono">{zone.name}</span> · {zone.records} Einträge
-                  {zone.exists && " · schon vorhanden, bleibt unverändert"}
-                  {zone.unchecked && " · ohne Prüfung"}
-                </li>
-              ))}
-            </ul>
-            {preview.skipped.length > 0 && (
-              <>
-                <p className="small">Nicht übernommen:</p>
-                <ul className="plain small">
-                  {preview.skipped.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {newZones.length > 0 && (
-              <div className="actions">
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={busy}
-                  onClick={onApply}
-                >
-                  Übernehmen
-                </button>
-              </div>
-            )}
-          </div>
-        )}
         <Feedback message={message} onClose={() => setMessage(null)} />
       </form>
       {confirmDialog}

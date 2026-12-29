@@ -20,7 +20,8 @@ from werkbank.modules.exchange.tables import (
     clean_area,
     day,
     day_value,
-    default_area,
+    default_choices,
+    department_of,
     key_for,
     line,
     merged,
@@ -353,7 +354,7 @@ class Racks(RackTable):
     def prepare(self, ctx: Context, item: Item) -> None:
         if item.id is None and not item.values.get("Höhe (HE)"):
             raise RowError("Die Höhe des Racks fehlt.")
-        default_area(ctx, access_for(ctx), item)
+        default_choices(ctx, access_for(ctx), item)
 
     def save_one(self, ctx: Context, item: Item) -> int:
         values = merged(item)
@@ -367,7 +368,7 @@ class Racks(RackTable):
             units=int(values["Höhe (HE)"]),
             note=values.get("Notiz", ""),
             area_id=area_id_of(access_for(ctx), item, current),
-            department_id=current.department_id if current else None,
+            department_id=department_of(ctx, current),
         )
         if item.id is None:
             return racks.create_rack(ctx.request, body, ctx.user, ctx.db)["id"]
@@ -585,7 +586,7 @@ class Devices(RackTable):
 
     def prepare(self, ctx: Context, item: Item) -> None:
         if item.id is None:
-            default_area(ctx, access_for(ctx), item)
+            default_choices(ctx, access_for(ctx), item)
         self._prepare_stack(item)
         if self._rack(ctx, item) is None:
             if item.values.get("Raum") and "Rack" in item.values:
@@ -595,7 +596,7 @@ class Devices(RackTable):
             self._prepare_seat(item)
         if item.id is not None:
             # Erst jetzt steht fest, ob sich an dem Gerät etwas ändert
-            default_area(ctx, access_for(ctx), item)
+            default_choices(ctx, access_for(ctx), item)
             return
         model_id = ctx.find(MODELS, item.values.get("Modell", "").lower())
         if model_id is None:
@@ -639,6 +640,7 @@ class Devices(RackTable):
                 name=values["Gerät"],
                 model_id=model_id,
                 area_id=area_id_of(access_for(ctx), item, None),
+                department_id=department_of(ctx, None),
                 serial=values.get("Seriennummer", ""),
                 role_id=_role_id(ctx, values.get(ROLE, "")),
                 place=place if same_size else None,

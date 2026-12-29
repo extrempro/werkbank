@@ -39,7 +39,7 @@ from werkbank.modules.exchange.numbers import (
 from werkbank.modules.exchange.racks import restore_ports
 from werkbank.modules.exchange.tables import (
     ID_COLUMN,
-    AreaMissingError,
+    ChoiceMissingError,
     Column,
     Context,
     Item,
@@ -50,6 +50,7 @@ from werkbank.modules.exchange.tables import (
     units_value,
 )
 from werkbank.modules.network.ips import lock_nets
+from werkbank.modules.network.responsible import department_names
 from werkbank.modules.racks.common import lock_racks, rack_access
 
 # Reihenfolge beim Import: Eine Liste nutzt nur, was vor ihr steht
@@ -105,8 +106,9 @@ class Row:
     held: bool = False
     # Nimmt einem vorhandenen Gerät seine Verwaltungsadresse
     replaces: bool = False
-    # Fehler, weil der Bereich fehlt
+    # Fehler, weil der Bereich bzw. die zuständige Abteilung fehlt
     no_area: bool = False
+    no_department: bool = False
 
     def fail(self, reason: str) -> None:
         self.status, self.reason, self.changes = "fehler", reason, []
@@ -388,7 +390,8 @@ class Run:
                     )
             except Failure as exc:
                 row.fail(_reason(exc))
-                row.no_area = isinstance(exc, AreaMissingError)
+                if isinstance(exc, ChoiceMissingError):
+                    row.no_area, row.no_department = exc.area, exc.department
                 continue
             finally:
                 row.needs = sorted(self.ctx.needs)
@@ -564,6 +567,7 @@ def run_import(
     user: CurrentUser,
     files: list[CsvFile],
     area_id: int | None,
+    department_id: int | None,
     rooms: dict[str, int],
     expected: dict[str, str] | None,
     record: Callable[[Session, Outcome], None],
@@ -582,7 +586,14 @@ def run_import(
         conn.begin() as outer,
         Session(bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False) as db,
     ):
-        ctx = Context(db=db, request=request, user=writer, area_id=area_id)
+        ctx = Context(
+            db=db,
+            request=request,
+            user=writer,
+            area_id=area_id,
+            department_id=department_id,
+            departments=department_names(db),
+        )
         found = translate(ctx, files, rooms)
         if sum(len(file.rows) for file in found.files) > ROWS_MAX:
             raise CsvError(f"Daraus werden mehr als {ROWS_MAX} Zeilen. Teil die Dateien auf.")

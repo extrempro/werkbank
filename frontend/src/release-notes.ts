@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.408.0",
+    date: "2026-12-29",
+    summary: "DNS-Zonen kommen jetzt auch direkt aus NetBox.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Aus NetBox holen: DNS-Zonen gibt es jetzt als eigenes Kästchen oder einzeln zum Auswählen, mit allen Einträgen. In Zonen, die schon da sind, kommt dazu, was fehlt. Weicht ein Wert ab, zeigt es die Vorschau; du entscheidest.",
+          "Import: Du wählst einmal vorher, welche Abteilung für alles Neue zuständig ist, beim Holen aus NetBox und bei Dateien. Was schon in der Werkbank steht, behält seine.",
+        ],
+        images: [
+          {
+            file: "0.408.0-aus-netbox-holen-vorher.webp",
+            alt: "Fenster „Aus NetBox holen“ mit Kästchen für Netze, VLANs und IP-Adressen und der Auswahl des Bereichs",
+            label: "Vorher",
+            caption: "Aus NetBox holen",
+          },
+          {
+            file: "0.408.0-aus-netbox-holen-nachher.webp",
+            alt: "Dasselbe Fenster mit dem Kästchen „DNS-Zonen“ und der Auswahl der zuständigen Abteilung unter dem Bereich",
+            label: "Nachher",
+            caption: "Aus NetBox holen",
+          },
+        ],
+      },
+      {
+        area: "Verwaltung",
+        entries: [
+          "Verbindungen › NetBox: Die Übernahme der DNS-Zonen ist umgezogen, du findest sie unter IT-Bestand › Import und Export › Aus NetBox holen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.406.0",
     date: "2026-12-29",
     summary: "Die Übersicht der VLANs zeigt zuerst, was zu klären ist.",

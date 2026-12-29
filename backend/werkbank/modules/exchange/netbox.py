@@ -25,6 +25,7 @@ from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.roles import Role
 from werkbank.modules.exchange.cabling import ALL_VLANS, NO_VLAN, PORTS, TAGGED, UNTAGGED
 from werkbank.modules.exchange.csvfile import CsvError, CsvFile
+from werkbank.modules.exchange.dns_match import coming_names, other_values, zone_of
 from werkbank.modules.exchange.netbox_client import some_names
 from werkbank.modules.exchange.netbox_vlans import VLAN_HEADER, VlanPlaces, split_label
 from werkbank.modules.exchange.netz import (
@@ -62,10 +63,10 @@ from werkbank.modules.exchange.racks import (
     room_path,
 )
 from werkbank.modules.exchange.stacks import find_stacks, name_members
-from werkbank.modules.exchange.tables import Context, RowError, Table, key_for
+from werkbank.modules.exchange.tables import ID_COLUMN, Context, RowError, Table, key_for
 from werkbank.modules.network.ips import dns_view
 from werkbank.modules.network.models import NetZone
-from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.service import plain_text, zone_name
 from werkbank.modules.network.subnets import _site_names
 from werkbank.modules.racks.common import RACK_ROLES
 from werkbank.modules.racks.models import KINDS, RackDevice, RackModel
@@ -188,6 +189,8 @@ TITLES = {
 ALL_DATA = "Wähle in NetBox beim Export „Alle Daten“ („All Data“)."
 # Spalten mit Zeilenumbrüchen; überall sonst zählt nur eine Zeile
 LONG = {"description", "comments"}
+# In einem DNS-Eintrag zählt jedes Leerzeichen
+EXACT = {"value"}
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 EMPTY = {"\u2014", "-", "None"}
 YES = {"true", "yes", "ja", "\u2714"}
@@ -295,7 +298,9 @@ def _text(cell: str, column: str) -> str:
     with contextlib.suppress(ValueError):
         cell = html.unescape(cell)
     text = CONTROL.sub("", strip_direction(cell))
-    return text.strip() if column in LONG else " ".join(text.split())
+    if column in LONG:
+        return text.strip()
+    return text.replace("\n", " ").strip() if column in EXACT else " ".join(text.split())
 
 
 def _yes(text: str) -> bool:
@@ -747,12 +752,14 @@ class Translator:
         Zone bleibt offen, was stimmt."""
         view = dns_view(self.ctx.db, all_zones=True)
         zones = set(self.ctx.db.scalars(select(NetZone.name)))
+        # Zonen, die gerade mitkommen, stehen noch nicht in der Werkbank
+        coming = coming_names(row for _, row in self.rows("records"))
         found = []
         for _, row in source.rows:
             name = row["dns_name"].casefold().rstrip(".")
-            if not name:
-                continue
             address = row["address"].split("/")[0].casefold()
+            if not name or coming.get(name, set()) & {address, ""}:
+                continue
             here = [*view.names.get(address, []), *view.via_cname.get(address, [])]
             labels = name.split(".")
             covered = any(".".join(labels[at:]) in zones for at in range(len(labels)))
@@ -788,15 +795,20 @@ class Translator:
         return name.casefold() in self.device_names or self.exists(DEVICES, name.lower())
 
     def _zones(self, source: Source) -> list[CsvFile]:
-        out = _file(source, ["Zone", "Standard-TTL", "Notiz"])
+        out = _file(source, ["Zone", "Prüfung", "Standard-TTL", "Notiz"])
         for line, row in source.rows:
             text = _note(row.get("description", ""), row.get("comments", ""))
-            out.rows.append((line, [row["name"].rstrip("."), row.get("default_ttl", ""), text]))
+            name = row["name"].rstrip(".")
+            # Was in NetBox nicht aktiv ist, fände der Abgleich im DNS auch nicht
+            idle = row["status"].casefold() not in ("", "active", "aktiv")
+            check = "keine" if idle and not self.exists(ZONES, zone_name(name) or "") else ""
+            out.rows.append((line, [name, check, row.get("default_ttl", ""), text]))
         return [out]
 
     def _records(self, source: Source) -> list[CsvFile]:
-        out = _file(source, ["Zone", "Name", "Typ", "Wert", "TTL", "Aktiv", "Notiz"])
+        out = _file(source, [ID_COLUMN, "Zone", "Name", "Typ", "Wert", "TTL", "Aktiv", "Notiz"])
         skipped = 0
+        idents, out.doubts = other_values(self.ctx, source.rows)
         for line, row in source.rows:
             if row["type"].upper() == "SOA":
                 skipped += 1
@@ -807,12 +819,12 @@ class Translator:
                     "NetBox kürzt lange Werte beim Export. Lies für diese Zone die Zonendatei ein "
                     "oder trag den Eintrag von Hand ein."
                 )
-            # Andere Ansichten stehen als „[Ansicht] Zone“ in der Spalte
-            zone = re.sub(r"^\[[^\]]*\] ", "", row["zone"]).rstrip(".")
+            zone = zone_of(row)
             active = row.get("active", "").casefold()
             active = "nein" if active in ("false", "nein") else "ja" if active else ""
             text = " ".join(row.get("description", "").split())[:300]
-            cells = [zone, row["name"], row["type"], value, row.get("ttl", ""), active, text]
+            ident = idents.get(line, "")
+            cells = [ident, zone, row["name"], row["type"], value, row.get("ttl", ""), active, text]
             out.rows.append((line, cells))
         if skipped:
             out.notes.append(f"{skipped} SOA-Einträge ausgelassen: Sie gehören zum DNS-Server.")

@@ -54,7 +54,8 @@ Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 Net = ipaddress.IPv4Network | ipaddress.IPv6Network
 SMALLER = "Wähl einzelne Netze oder einen Tenant."
 # Was sich einzeln holen lässt
-Part = Literal["netze", "vlans", "ip_adressen"]
+Part = Literal["netze", "vlans", "ip_adressen", "dns_zonen"]
+# Ohne die DNS-Zonen: Die liest netbox_dns.py
 ALL_PARTS: frozenset[Part] = frozenset(("netze", "vlans", "ip_adressen"))
 # So viele neue Einträge schafft die Vorschau in ihrer Zeit; der Rest kommt beim nächsten Holen
 NEW_MAX = 3000
@@ -298,6 +299,8 @@ class NetSelection:
         self.here = here
         self.tenants = tenants
         self.notes: list[str] = []
+        # Was davon in der Werkbank noch fehlt
+        self.fresh = 0
         self.prefixes = Prefixes(client)
         scope = self.prefixes.within(ids) if ids else set(self.prefixes.rows)
         inner = scope - self.prefixes.parents
@@ -536,6 +539,7 @@ class NetSelection:
                 if fresh > NEW_MAX:
                     break
                 addresses.append(row)
+        self.fresh = min(fresh, NEW_MAX)
         if fresh <= NEW_MAX:
             return
         left = len(self.nets) - len(nets) + len(self.addresses) - len(addresses)
@@ -662,7 +666,9 @@ def fetch_nets(
         LISTS["prefixes"][1]: net_table(nets, parents),
         LISTS["addresses"][1]: found.address_table(),
     }
-    return pack(tables, found.notes, SMALLER)
+    out = pack(tables, found.notes, SMALLER)
+    out.fresh = found.fresh
+    return out
 
 
 def _fetch_only_vlans(client: Client, here: Here, only_new: bool, tenants: Tenants) -> Fetched:

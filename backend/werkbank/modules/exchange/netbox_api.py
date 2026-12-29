@@ -19,19 +19,31 @@ from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.sessions import CurrentUser
-from werkbank.modules.exchange.netbox_client import Fetched, Tenants
+from werkbank.modules.exchange.netbox_client import Client, Fetched, Tenants, combine
+from werkbank.modules.exchange.netbox_dns import SMALLER as FEWER_ZONES
+from werkbank.modules.exchange.netbox_dns import ZonesHere, fetch_zones, load_zones_here
 from werkbank.modules.exchange.netbox_fetch import Choice, Wanted, fetch, search
-from werkbank.modules.exchange.netbox_nets import ALL_PARTS, Here, Part, fetch_nets, load_here
+from werkbank.modules.exchange.netbox_nets import (
+    ALL_PARTS,
+    NEW_MAX,
+    Here,
+    Part,
+    fetch_nets,
+    load_here,
+)
+from werkbank.modules.exchange.netz import ZONES as DNS_ZONES
 from werkbank.modules.exchange.numbers import Known, load_known
 from werkbank.modules.monitoring.admin import GetterDep, netbox_config
 from werkbank.modules.monitoring.netbox import NetboxConfig, NetboxError
 from werkbank.modules.network.areas import access_of
+from werkbank.modules.network.service import zone_name
 from werkbank.modules.racks.common import NETZ_ROLES, RACK_ROLES, DbId, rack_access
 
 router = APIRouter(prefix="/api/austausch/netbox")
 IDS_MAX = 50
 # Was sich holen lässt; „alle_netze“ braucht wie „alles“ keine Auswahl
-Fetchable = Choice | Literal["netze", "alle_netze"]
+Fetchable = Choice | Literal["netze", "alle_netze", "dns_zonen"]
+ZONES: Part = "dns_zonen"
 EVERYTHING = ("alles", "alle_netze")
 # Je Prozess nur einmal zugleich: Jedes Holen belegt bis zu einer Minute lang einen Platz
 RUNNING = Lock()
@@ -51,13 +63,25 @@ def may_fetch_nets(db: Session, user: CurrentUser) -> bool:
     return user.has_any_role(*NETZ_ROLES) and access_of(db, user).any
 
 
-def _check(db: Session, user: CurrentUser, art: Wanted | Fetchable) -> None:
+def may_fetch_zones(user: CurrentUser) -> bool:
+    """DNS-Zonen gehören zu keinem Bereich"""
+    return user.has_any_role(*DNS_ZONES.writers)
+
+
+def _check(
+    db: Session, user: CurrentUser, art: Wanted | Fetchable, parts: frozenset[Part] = ALL_PARTS
+) -> None:
     """Nur wer dort auch pflegt: NetBox zeigt dem Token mehr, als hier jede Person sieht"""
-    racks, nets = may_fetch_racks(db, user), may_fetch_nets(db, user)
-    if art in ("netze", "alle_netze"):
+    racks, nets, zones = may_fetch_racks(db, user), may_fetch_nets(db, user), may_fetch_zones(user)
+    if art == "alle_netze":
+        allowed = (zones or ZONES not in parts) and (nets or parts == {ZONES})
+        needed = "„Netz“"
+    elif art == "dns_zonen":
+        allowed, needed = zones, "„Netz“"
+    elif art == "netze":
         allowed, needed = nets, "„Netz“"
     elif art == "tenants":
-        allowed, needed = racks or nets, "„Racks & Kabel“ oder „Netz“"
+        allowed, needed = racks or nets or zones, "„Racks & Kabel“ oder „Netz“"
     else:
         allowed, needed = racks, "„Racks & Kabel“"
     if not allowed:
@@ -66,14 +90,15 @@ def _check(db: Session, user: CurrentUser, art: Wanted | Fetchable) -> None:
         )
 
 
-def _config(db: Session, settings: Settings) -> NetboxConfig:
+def _config(db: Session, settings: Settings) -> tuple[NetboxConfig, int | None]:
+    """Verbindung und die View der DNS-Zonen; None: alle Views"""
     loaded = netbox_config(db, settings)
     if loaded is None:
         raise HTTPException(
             status_code=409,
             detail="Zu NetBox ist keine Verbindung eingerichtet, das macht ein Admin.",
         )
-    return loaded[0]
+    return loaded
 
 
 class StackHit(BaseModel):
@@ -110,10 +135,11 @@ def find(
     tenant: Annotated[list[DbId] | None, Query(max_length=IDS_MAX)] = None,
     ohne_tenant: Annotated[bool, Query()] = False,
 ) -> HitsOut:
-    """Geräte, Racks, Standorte, Netze oder Tenants aus NetBox zum Auswählen"""
+    """Geräte, Racks, Standorte, Netze, DNS-Zonen oder Tenants aus NetBox zum Auswählen"""
     _check(db, user, art)
-    config = _config(db, settings)
+    config, view_id = _config(db, settings)
     known = load_known(db)
+    zones = set(load_zones_here(db)) if art == "dns_zonen" else set[str]()
     nets = {str(net) for net in load_here(db, user).nets.found} if art == "netze" else set[str]()
     # Solange NetBox antwortet, braucht die Anfrage keine Verbindung zur Datenbank
     db.rollback()
@@ -123,7 +149,9 @@ def find(
         )
     tenants = Tenants(frozenset(tenant or []), ohne_tenant)
     try:
-        hits, total = search(get, replace(config, timeout=SEARCH_SECONDS), art, q.strip(), tenants)
+        hits, total = search(
+            get, replace(config, timeout=SEARCH_SECONDS), art, q.strip(), tenants, view_id
+        )
     except NetboxError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
     finally:
@@ -136,7 +164,8 @@ def find(
                 detail=hit.detail,
                 taken=(art == "geraete" and known.has_device(hit.id, hit.label))
                 or (art == "racks" and hit.id in known.racks)
-                or (art == "netze" and hit.label in nets),
+                or (art == "netze" and hit.label in nets)
+                or (art == "dns_zonen" and zone_name(hit.label) in zones),
                 stack=StackHit(id=hit.stack[0], name=hit.stack[1], count=hit.stack[2])
                 if hit.stack
                 else None,
@@ -158,7 +187,7 @@ class FetchIn(BaseModel):
     tenants: list[DbId] = Field(default_factory=list, max_length=IDS_MAX)
     no_tenant: bool = False
     # Bei Netzen: nur diese Listen; ohne Angabe alle
-    parts: list[Part] = Field(default_factory=lambda: sorted(ALL_PARTS), min_length=1, max_length=3)
+    parts: list[Part] = Field(default_factory=lambda: sorted(ALL_PARTS), min_length=1, max_length=4)
 
     @model_validator(mode="after")
     def _chosen(self) -> Self:
@@ -166,6 +195,8 @@ class FetchIn(BaseModel):
             raise ValueError("Wähl aus, was aus NetBox kommen soll.")
         if self.art == "netze" and "netze" not in self.parts:
             raise ValueError("Einzelne Netze kommen immer mit dem Netz selbst.")
+        if self.art == "netze" and ZONES in self.parts:
+            raise ValueError("DNS-Zonen gehören zu keinem Netz. Hol sie für sich.")
         return self
 
 
@@ -182,6 +213,36 @@ class FetchOut(BaseModel):
     notes: list[str]
 
 
+def _add_zones(
+    client: Client,
+    nets: Fetched | None,
+    ids: list[int],
+    here: ZonesHere,
+    view_id: int | None,
+    *,
+    only_new: bool,
+    tenants: Tenants,
+) -> Fetched:
+    """DNS-Zonen für sich oder zu den Netzen dazu. Fehlt das Plugin oder das Recht, bleiben die
+    Netze brauchbar."""
+    try:
+        found = fetch_zones(
+            client,
+            ids,
+            here,
+            view_id,
+            only_new=only_new,
+            tenants=tenants,
+            limit=NEW_MAX - (nets.fresh if nets else 0),
+        )
+        return combine(nets, found, FEWER_ZONES) if nets else found
+    except NetboxError as error:
+        if nets is None:
+            raise
+        nets.notes.append(f"DNS-Zonen kommen nicht mit. {error}")
+        return nets
+
+
 @router.post("/holen")
 def load(
     request: Request,
@@ -192,11 +253,13 @@ def load(
     get: GetterDep,
 ) -> FetchOut:
     """Liest die Auswahl mit allem, was dazugehört; ändert nichts."""
-    _check(db, user, body.art)
-    config = _config(db, settings)
+    parts = frozenset(body.parts)
+    _check(db, user, body.art, parts)
+    config, view_id = _config(db, settings)
     # Namen von Geräten kennt nur, wer Racks lesen darf; Adressen nur, wer Netze lesen darf
     known = load_known(db) if user.has_any_role(*RACK_ROLES) else Known()
     here = load_here(db, user) if user.has_any_role(*NETZ_ROLES) else None
+    zones = load_zones_here(db) if may_fetch_zones(user) else ZonesHere()
     db.rollback()
     if not RUNNING.acquire(blocking=False):
         raise HTTPException(
@@ -215,20 +278,28 @@ def load(
         details["tenants"] = len(body.tenants)
         details["ohne_tenant"] = body.no_tenant
     if body.art in ("netze", "alle_netze"):
-        details["teile"] = sorted(set(body.parts))
+        details["teile"] = sorted(parts)
     ids = sorted(set(body.ids))
     try:
-        if body.art in ("netze", "alle_netze"):
-            result = fetch_nets(
-                get,
-                config,
-                ids,
-                known,
-                here or Here(),
-                only_new=body.only_new,
-                tenants=tenants,
-                parts=frozenset(body.parts),
-            )
+        if body.art in ("netze", "alle_netze", "dns_zonen"):
+            wanted = parts - {ZONES} if body.art != "dns_zonen" else frozenset[Part]()
+            # Eine Frist für beides zusammen
+            client = Client(get, config, FEWER_ZONES)
+            if wanted:
+                result = fetch_nets(
+                    get,
+                    config,
+                    ids,
+                    known,
+                    here or Here(),
+                    only_new=body.only_new,
+                    tenants=tenants,
+                    parts=wanted,
+                )
+            if body.art == "dns_zonen" or ZONES in parts:
+                result = _add_zones(
+                    client, result, ids, zones, view_id, only_new=body.only_new, tenants=tenants
+                )
         else:
             result = fetch(
                 get,
@@ -241,7 +312,7 @@ def load(
                 whole_stacks=body.whole_stacks,
                 tenants=tenants,
             )
-        details["listen"] = result.counts
+        details["listen"] = result.counts if result else {}
     except NetboxError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
     finally:
@@ -259,6 +330,8 @@ def load(
             details={**details, "sekunden": round(monotonic() - started, 1)},
         )
         db.commit()
+    if result is None:
+        raise RuntimeError("Aus NetBox kam kein Ergebnis.")
     counts = list(result.counts.values())
     return FetchOut(
         files=[
