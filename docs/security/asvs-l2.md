@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 29.12.2026 | – | DNS-Abfrage beim Nameserver in die Liste der sicherheitskritischen Pfade aufgenommen | `.github/sicherheitskritisch.txt` (drei Einträge dazu) | Prüfschritt der CI mit alter und neuer Liste ausgeführt; kein eigener Prüfer, weil nur Einträge dazukommen und kein Code geändert ist. Die drei Dateien selbst: unabhängiger Prüfer bei 0.420.0, `tests/test_dns_authority.py`, `tests/test_dnswire.py` |
 | 29.12.2026 | 0.427.0 | Netzplan: Abstand der Leitungen, breitere Geräte, Verschieben nach „Anordnung ändern“ | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `topology.test.ts`, `topologyPage.test.tsx`, `topologie.spec.ts` |
 | 29.12.2026 | 0.426.0 | Rack im Fenster beim Einbauen und Umsetzen | nur Versionsdateien | unabhängiger Prüfer; `racks.test.tsx`, `upright.test.tsx`, `racks.spec.ts` |
 | 29.12.2026 | 0.425.0 | Topologie: Meldungen von anderen Standorten klären, Kabel zur Firewall eintragen | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_decide.py`, `topologyPage.test.tsx` |
