@@ -144,6 +144,8 @@ interface Hull {
   zone: Zone3;
   beams: Solid;
   wall: Solid;
+  /** der ganze Block, zum Anklicken */
+  box: Box3;
 }
 /** Grundplatte eines Gebäudes */
 interface Base {
@@ -360,6 +362,7 @@ export class NetScene extends BaseScene {
       zone,
       beams: this.beams([w, h, d], at, block.line, BEAM),
       wall: this.solid([w, h, 0.06], back, block.fill, { depthWrite: false, order: -2 }),
+      box: new Box3().setFromCenterAndSize(at, new Vector3(w, h, d)),
     };
   }
 
@@ -856,7 +859,19 @@ export class NetScene extends BaseScene {
     if (room) {
       return { room: room.key };
     }
-    // Auf eine Etage: ihr Abschnitt oder das Gebäude, auf die Grundplatte: das Gebäude
+    const placeOf = ({ key, site, tone }: Zone3) => (tone === null ? { site } : { zone: key });
+    // In einen Block: der vorderste gewinnt, ohne eigenen Namen steht er für das Gebäude
+    const from = this.ray.ray.origin;
+    const [block] = this.hulls
+      .flatMap(({ zone, box }) => {
+        const at = this.ray.ray.intersectBox(box, new Vector3());
+        return at ? [{ zone, far: at.distanceTo(from) }] : [];
+      })
+      .sort((one, two) => one.far - two.far);
+    if (block) {
+      return placeOf(block.zone);
+    }
+    // Daneben: Rand einer Etage oder die Grundplatte
     const grounds = [...this.plates, ...this.bases];
     const [ground] = this.ray.intersectObjects(
       grounds.map(({ mesh }) => mesh),
@@ -869,6 +884,6 @@ export class NetScene extends BaseScene {
     if ("site" in found) {
       return { site: found.site.key };
     }
-    return found.zone.tone === null ? { site: found.zone.site } : { zone: found.zone.key };
+    return placeOf(found.zone);
   }
 }

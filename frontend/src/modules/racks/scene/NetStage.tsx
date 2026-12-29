@@ -47,7 +47,9 @@ function Legend({ net, space }: { net: Net; space: NetSpace }) {
           an {unit.name}
         </li>
       ))}
-      {space.ways.some(({ lane, gate, tunnel }) => lane === null && !gate && !tunnel) && (
+      {space.ways.some(
+        ({ lane, gate, tunnel, ha }) => lane === null && !gate && !tunnel && !ha,
+      ) && (
         <li>
           <i /> andere Verbindung
         </li>
@@ -91,13 +93,16 @@ export default function NetStage({
   const [failed, setFailed] = useState(false);
   const [full, setFull] = useFullScreen();
   const [level, setLevel] = useState<number | null>(null);
-  const [zone, setZone] = useState<string | null>(null);
-  const [site, setSite] = useState<string | null>(null);
+  const [pickedZone, setZone] = useState<string | null>(null);
+  const [pickedSite, setSite] = useState<string | null>(null);
   const [near, setNear] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const phone = useMediaQuery(PHONE_QUERY);
   const theme = useTheme();
   const space = useMemo(() => netSpaceOf(net), [net]);
+  // Nach dem Neuladen kann der gewählte Ort fehlen: dann wieder alles zeigen
+  const zone = space.zones.some(({ key }) => key === pickedZone) ? pickedZone : null;
+  const site = space.sites.some(({ key }) => key === pickedSite) ? pickedSite : null;
   const marks = useMemo(
     () => marksOf(net, selected, vlan, failing),
     [net, selected, vlan, failing],
@@ -158,6 +163,17 @@ export default function NetStage({
     setNear(null);
     onSelect(null);
   };
+  /** Klick auf einen Ort; hat er die gewählte Etage nicht, gelten wieder alle Etagen */
+  const pick = (next: { zone: string | null } | { site: string | null }) => {
+    const here = space.rooms.some(
+      (entry) =>
+        entry.level === level &&
+        ("zone" in next
+          ? next.zone === null || entry.zone.key === next.zone
+          : next.site === null || entry.zone.site === next.site),
+    );
+    show(level === null || here ? next : { ...next, level: null });
+  };
   const onHit = (clientX: number, clientY: number) => {
     const hit = scene.current?.hitAt(clientX, clientY);
     scene.current?.hover(null);
@@ -165,9 +181,9 @@ export default function NetStage({
       setNear(null);
       onSelect(hit.unit.id);
     } else if (hit?.zone !== undefined) {
-      show({ zone: hit.zone === zone ? null : hit.zone });
+      pick({ zone: hit.zone === zone ? null : hit.zone });
     } else if (hit?.site !== undefined) {
-      show({ site: hit.site === site ? null : hit.site });
+      pick({ site: hit.site === site ? null : hit.site });
     } else if (net.rooms.has(Number(hit?.room))) {
       onRoom(Number(hit?.room));
     } else {

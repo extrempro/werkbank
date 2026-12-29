@@ -126,6 +126,29 @@ describe("Topologie in 3D", () => {
     expect(last().site).toBe("2");
   });
 
+  it("zeigt nie eine leere Ansicht: andere Etage, Ort nach dem Neuladen weg", () => {
+    const { rerender } = show(bigNet(2, 2, 20));
+    fireEvent.change(screen.getByLabelText("Etage"), { target: { value: "3" } });
+    click({ site: "1" });
+    expect([last().level, last().site]).toEqual([3, "1"]);
+    // Das zweite Gebäude hat keine dritte Etage
+    click({ site: "2" });
+    expect([last().level, last().site]).toEqual([null, "2"]);
+    rerender(
+      <NetStage
+        net={new Net(NET)}
+        selected={null}
+        room={null}
+        vlan={null}
+        onSelect={onSelect}
+        onRoom={onRoom}
+        card={null}
+        onFlat={onFlat}
+      />,
+    );
+    expect(last().site).toBeNull();
+  });
+
   it("führt ohne WebGL zum Netzplan", async () => {
     fake.broken = true;
     show();
