@@ -273,10 +273,10 @@ def test_takes_over_everything(nb: NetBox) -> None:
     assert len(records) == 2 and any(";TXT;" in line and ";300;nein;" in line for line in records)
 
     devices = {line.split(";")[1]: line for line in nb.lines("geraete")[1:]}
-    assert ";Switch;1;nein;R1;" in devices["sw-1"] and ";40;vorn;;ABC1;" in devices["sw-1"]
+    assert ";Switch;;1;nein;R1;" in devices["sw-1"] and ";40;vorn;;ABC1;" in devices["sw-1"]
     assert ";39;hinten;" in devices["sw-2"]
-    assert ";Patchfeld;1;ja;R2;" in devices["pf-2"] and "> Verteiler;20;" in devices["pf-2"]
-    assert ";Server;2;nein;;;;" in devices["lose"]
+    assert ";Patchfeld;;1;ja;R2;" in devices["pf-2"] and "> Verteiler;20;" in devices["pf-2"]
+    assert ";Server;;2;nein;;;;" in devices["lose"]
 
     ports = nb.lines("anschluesse")[1:]
     assert any(";sw-1;GigabitEthernet1/0/ 4;Kupfer;vorn;;liefert;at" in line for line in ports)

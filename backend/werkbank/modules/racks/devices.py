@@ -14,7 +14,7 @@ from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -39,9 +39,7 @@ from werkbank.modules.inventory.rack_roles import NAME_MAX, clean_role_name
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.device_links import (
     HISTORY_FIELD,
-    NO_ADDRESS,
     addresses_text,
-    has_addresses,
     links_logged,
 )
 from werkbank.modules.network.ips import HistoryOut, _note
@@ -58,10 +56,16 @@ from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import Choice, _like
 from werkbank.modules.racks import poe as power
 from werkbank.modules.racks.access_point_links import release_devices, release_ports
+from werkbank.modules.racks.activity import (
+    ACTIVITY_TEXT,
+    POWER,
+    device_active,
+    kind_label,
+    passive_ids,
+)
 from werkbank.modules.racks.address_view import AddressOut, addresses_out
 from werkbank.modules.racks.cables import (
     check_no_run,
-    check_patch_only,
     cut_devices,
     cut_other_rooms,
     cut_ports,
@@ -96,9 +100,14 @@ from werkbank.modules.racks.common import (
     room_refs,
     touch,
 )
+from werkbank.modules.racks.kind_change import (
+    change_kind,
+    chosen_passive,
+    kind_problem,
+    loses_ports,
+)
 from werkbank.modules.racks.models import (
     KINDS,
-    PASSIVE,
     Rack,
     RackDevice,
     RackField,
@@ -133,7 +142,6 @@ from werkbank.modules.racks.ports import (
     PortGroupIn,
     PortGroupOut,
     Side,
-    drop_supply,
     groups_of,
     port_details,
     port_name,
@@ -156,7 +164,6 @@ from werkbank.modules.racks.stack_view import (
     stack_refs,
     stack_text,
 )
-from werkbank.modules.racks.vlan_models import RackVlanSource
 
 router = APIRouter(prefix="/api/racks")
 ROOM_DIFFERS = "Raum weicht vom Rack ab: Im IT-Bestand steht ein anderer oder keiner."
@@ -184,6 +191,8 @@ class DeviceOut(BaseModel):
     name: str
     kind: str
     kind_text: str
+    # Falsch bei passiven Geräten: weder Firmware noch Wartung noch IP-Adressen (activity.py)
+    active: bool
     model: str
     # Aufgabe aus den Stammdaten, z. B. „Core-Switch“
     role: RoleRef | None
@@ -192,6 +201,7 @@ class DeviceOut(BaseModel):
     place: PlaceOut | None
     area: Ref | None
     responsible: ResponsibleOut | None
+    # Bei passiven leer, auch wenn von früher noch etwas eingetragen ist
     maintenance_until: date | None
     # Steht auch im IT-Bestand
     linked: bool
@@ -291,6 +301,7 @@ def _devices_out(
     counts = _poe_counts(db, [row.id for row in rows])
     stacks = stack_refs(db, rows)
     roles = role_refs(db)
+    passive = passive_ids(db, [row.id for row in rows])
     out = []
     for row in rows:
         rack = racks.get(row.rack_id or 0)
@@ -312,6 +323,7 @@ def _devices_out(
                 name=row.name,
                 kind=row.kind,
                 kind_text=KINDS.get(row.kind, row.kind),
+                active=row.id not in passive,
                 model=row.model,
                 role=roles.get(row.role_id or 0),
                 units=row.units,
@@ -319,7 +331,7 @@ def _devices_out(
                 place=place,
                 area=labels.area(row.area_id),
                 responsible=labels.responsible(row),
-                maintenance_until=row.maintenance_until,
+                maintenance_until=None if row.id in passive else row.maintenance_until,
                 linked=row.hardware_id is not None,
                 hints=view.hints(row, rack.room_id if rack else None),
                 poe_gives=counts.get((row.id, power.GIVES), 0),
@@ -378,7 +390,7 @@ class FieldValue(BaseModel):
 
 class DeviceDetailOut(BaseModel):
     device: DeviceOut
-    # Falsch bei passiven Geräten: weder Firmware noch Wartung
+    # Wie an `device`; ältere geöffnete Seiten lesen es hier
     active: bool
     serial: str
     hardware: HardwareOut | None
@@ -388,7 +400,7 @@ class DeviceDetailOut(BaseModel):
     # Alle Adressen des Geräts samt DNS-Namen (nur mit „Netz“)
     addresses: list[AddressOut]
     can_see_addresses: bool
-    # Patchfelder haben keine
+    # Passive Geräte bekommen keine neuen; was von früher daran hängt, steht in `addresses`
     has_addresses: bool
     fields: list[FieldValue]
     ports: list[PortGroupOut]
@@ -457,18 +469,19 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
     netz = user.has_any_role(*NETZ_ROLES)
     ports = groups_of(db, row.id)
     mark_connections(db, ports)
+    active = device_active(db, row.id)
     has_vlans = netz and row.kind == WITH_VLANS
     return DeviceDetailOut(
         device=_devices_out(db, [row], labels, user_oids(db, [row.updated_by_id]))[0],
-        active=row.kind not in PASSIVE,
+        active=active,
         serial=row.serial,
         hardware=_hardware_out(db, row.hardware_id, labels.inventory),
         note=row.note,
-        firmware=row.firmware,
-        firmware_on=row.firmware_on,
+        firmware=row.firmware if active else "",
+        firmware_on=row.firmware_on if active else None,
         addresses=addresses_out(db, row) if netz else [],
         can_see_addresses=netz,
-        has_addresses=row.kind not in NO_ADDRESS,
+        has_addresses=active,
         fields=[
             FieldValue(
                 id=item.id, name=item.name, type=item.type, value=row.fields.get(str(item.id), "")
@@ -613,7 +626,7 @@ def _port_values(db: Session, device_id: int) -> dict[str, str]:
 def device_values(db: Session, row: RackDevice) -> dict[str, str]:
     values = {
         "Name": row.name,
-        "Art": KINDS.get(row.kind, row.kind),
+        "Art": kind_label(row.kind, row.passive),
         "Modell": row.model,
         "Rolle": role_name(db, row.role_id),
         "Größe": f"{he_text(row.units)} HE, {'halbe' if row.half_depth else 'ganze'} Tiefe",
@@ -826,6 +839,7 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
     row = RackDevice(
         name=body.name,
         kind=model.kind,
+        passive=model.passive,
         model=model.name,
         units=model.units,
         half_depth=model.half_depth,
@@ -886,6 +900,8 @@ def _role_for(
 
 class DeviceIn(DeviceBase):
     kind: Kind
+    # Nur bei „Sonstiges“; fehlt es (vor dem Update geöffnete Seite), bleibt es
+    passive: bool | None = None
     model: str = Field(default="", max_length=120)
     units: HalfUnits
     half_depth: bool = False
@@ -905,27 +921,15 @@ def update_device(
         check_area(db, access, body.area_id)
     check_department(db, body.department_id)
     before = device_values(db, row)
-    if body.kind != row.kind:
-        if row.stack_id is not None:
-            raise conflict("Das Gerät gehört zu einem Stack. Nimm es dort zuerst heraus.")
-        check_patch_only(db, row.id)
-        if body.kind == PATCH:
-            if has_addresses(db, row):
-                raise conflict("Ein Patchfeld hat keine IP-Adressen. Löse sie zuerst vom Gerät.")
-            drop_supply(db, row.id)
-        if row.kind == WITH_VLANS and (vlans := vlan_details(db, row.id)):
-            # Fehlen danach und stehen so im Verlauf
-            before.update(vlans)
-            clear_vlans(db, row.id)
-        if row.kind == WITH_VLANS:
-            # Die Quelle ist damit wieder frei für einen anderen Switch
-            db.execute(delete(RackVlanSource).where(RackVlanSource.device_id == row.id))
+    passive = chosen_passive(row, body.kind, body.passive)
+    if problem := kind_problem(db, row, body.kind, passive):
+        raise conflict(problem.text)
     linked = row.hardware_id
     role_id = _role_for(db, request, user, body, row)
     with db.no_autoflush:
         _link(db, row, body.hardware_id, body.serial)
         row.name = body.name
-        row.kind = body.kind
+        before.update(change_kind(db, row, body.kind, passive))
         row.model = body.model
         row.units = body.units
         row.half_depth = body.half_depth
@@ -1006,22 +1010,32 @@ def _field_value(item: RackField, value: str) -> str:
     return text
 
 
+def _set_care(db: Session, row: RackDevice, body: InfoIn) -> None:
+    """Firmware und Wartung. An passiven Geräten bleibt gespeichert, was von früher da steht; neu
+    eintragen lässt sich dort nichts."""
+    if not device_active(db, row.id):
+        if body.firmware not in ("", row.firmware) or body.maintenance_until not in (
+            None,
+            row.maintenance_until,
+        ):
+            raise invalid("Passive Geräte haben weder Firmware noch Wartung.")
+        return
+    if body.firmware != row.firmware:
+        row.firmware = body.firmware
+        row.firmware_on = now_utc().date() if body.firmware else None
+    row.maintenance_until = body.maintenance_until
+
+
 @router.put("/geraete/{device_id}/infos")
 def update_info(
     request: Request, device_id: DbId, body: InfoIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
     before = device_values(db, row)
-    active = row.kind not in PASSIVE
-    if not active and (body.firmware or body.maintenance_until):
-        raise invalid("Dieses Gerät hat weder Firmware noch Wartung.")
+    _set_care(db, row, body)
     known = {item.id: item for item in fields_for(db, row.kind)}
     if unknown := set(body.fields) - set(known):
         raise conflict(f"Ein eigenes Feld gibt es nicht mehr (Nr. {min(unknown)}). Neu laden.")
-    if body.firmware != row.firmware:
-        row.firmware = body.firmware
-        row.firmware_on = now_utc().date() if body.firmware else None
-    row.maintenance_until = body.maintenance_until
     row.note = body.note
     values = dict(row.fields)
     for key, value in body.fields.items():
@@ -1034,11 +1048,17 @@ class PortsIn(BaseModel):
     groups: list[PortGroupIn] = Field(max_length=GROUPS_MAX)
 
 
+def _check_groups(db: Session, row: RackDevice, groups: list[PortGroupIn]) -> None:
+    if problem := loses_ports(db, row, any(group.kind != POWER for group in groups)):
+        raise conflict(problem.text)
+
+
 @router.put("/geraete/{device_id}/anschluesse")
 def update_ports(
     request: Request, device_id: DbId, body: PortsIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
+    _check_groups(db, row, body.groups)
     before = {**device_values(db, row), **_port_values(db, row.id)}
 
     def cut(port_ids: list[int]) -> None:
@@ -1067,6 +1087,7 @@ def import_ports(
     row, _ = own_device(db, user, device_id)
     before = {**device_values(db, row), **_port_values(db, row.id)}
     if groups is not None:
+        _check_groups(db, row, groups)
         with links_logged(db, user, [row.id]):
             set_groups(db, row.id, groups)
     ports = {
@@ -1188,6 +1209,7 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
         [
             "Gerät",
             "Art",
+            "Aktiv oder passiv",
             "Rolle",
             "Modell",
             "Standort",
@@ -1223,6 +1245,7 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             [
                 item.name,
                 item.kind_text,
+                ACTIVITY_TEXT[item.active],
                 item.role.name if item.role else None,
                 item.model or None,
                 place.room.site if place else None,
@@ -1241,8 +1264,8 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 item.area.name if item.area else None,
                 responsible_cell(item.responsible),
                 (hardware.serial if hardware else row.serial) or None,
-                row.firmware or None,
-                row.maintenance_until,
+                (row.firmware or None) if item.active else None,
+                item.maintenance_until,
                 " ".join(item.hints) or None,
                 row.note or None,
             ]

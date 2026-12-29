@@ -34,6 +34,7 @@ from werkbank.modules.exchange.tables import (
 )
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.racks import catalog, devices, racks, stacks
+from werkbank.modules.racks.activity import CHOICE
 from werkbank.modules.racks.common import (
     RACK_ROLES,
     RoomRef,
@@ -216,6 +217,29 @@ class RackTable(Table):
         return super().may_import(ctx) and rack_access(ctx.db, ctx.user).any
 
 
+PASSIVE = "Passiv"
+PASSIVE_COLUMN = Column(
+    PASSIVE,
+    "ja oder nein, nur bei der Art „Sonstiges“; sonst ergibt es sich von selbst",
+    keep_empty=True,
+)
+
+
+def _passive_text(row: RackModel | RackDevice) -> str:
+    return ("ja" if row.passive else "nein") if row.kind == CHOICE else ""
+
+
+def _prepare_passive(item: Item) -> None:
+    """Zur Wahl steht es nur bei „Sonstiges“; dort ist die Vorgabe aktiv."""
+    if merged(item).get("Art") == KINDS[CHOICE]:
+        if not merged(item).get(PASSIVE):
+            item.values[PASSIVE] = "nein"
+        return
+    if item.values.get(PASSIVE) and item.values[PASSIVE] != (item.before or {}).get(PASSIVE):
+        raise RowError(f"„{PASSIVE}“ gibt es nur bei der Art „{KINDS[CHOICE]}“.")
+    item.values[PASSIVE] = ""
+
+
 class Models(RackTable):
     key = "modelle"
     title = "Modelle"
@@ -224,6 +248,7 @@ class Models(RackTable):
     columns = (
         Column("Modell", "Name der Vorlage", required=True),
         Column("Art", ", ".join(KINDS.values()), required=True),
+        PASSIVE_COLUMN,
         Column("Höhe (HE)", "z. B. 1 oder 1,5", keep_empty=True),
         Column("Halbe Tiefe", "ja oder nein", keep_empty=True),
         Column("Anschlüsse", "z. B. 24 Kupfer; 4 LWL (SFP); 1 Strom"),
@@ -235,6 +260,7 @@ class Models(RackTable):
             row.id: {
                 "Modell": row.name,
                 "Art": KINDS.get(row.kind, row.kind),
+                PASSIVE: _passive_text(row),
                 "Höhe (HE)": he_text(row.units),
                 "Halbe Tiefe": "ja" if row.half_depth else "nein",
                 "Anschlüsse": groups_text(row.ports),
@@ -253,11 +279,14 @@ class Models(RackTable):
             return choice(text, KINDS, column)
         if column == "Höhe (HE)":
             return units(text, column)
-        if column == "Halbe Tiefe":
+        if column in ("Halbe Tiefe", PASSIVE):
             return yes_no(text, column)
         if column == "Anschlüsse":
             return groups_text([group.model_dump() for group in parse_groups(text)])
         return line(text, 80, column)
+
+    def prepare(self, ctx: Context, item: Item) -> None:
+        _prepare_passive(item)
 
     def save_one(self, ctx: Context, item: Item) -> int:
         values = merged(item)
@@ -270,6 +299,7 @@ class Models(RackTable):
             {
                 "name": values["Modell"],
                 "kind": key_for(values["Art"], KINDS),
+                "passive": values.get(PASSIVE) == "ja",
                 "units": units_value(values.get("Höhe (HE)") or "1"),
                 "half_depth": values.get("Halbe Tiefe") == "ja",
                 "ports": groups,
@@ -381,7 +411,7 @@ RACKS = Racks()
 
 EDGE = "Seitlich"
 PLACE = ("Rack", "Raum", "Unterste HE", "Seite", EDGE)
-SIZE = ("Art", "Höhe (HE)", "Halbe Tiefe")
+SIZE = ("Art", PASSIVE, "Höhe (HE)", "Halbe Tiefe")
 ROLE = "Rolle"
 STACK = "Stack"
 STACK_NUMBER = "Stack-Nummer"
@@ -428,6 +458,7 @@ class Devices(RackTable):
         ),
         Column(ROLE, "Eine vorhandene Rolle, z. B. Core-Switch; leer: keine"),
         Column("Art", ", ".join(KINDS.values()), keep_empty=True),
+        PASSIVE_COLUMN,
         Column("Höhe (HE)", "z. B. 1 oder 1,5", keep_empty=True),
         Column("Halbe Tiefe", "ja oder nein", keep_empty=True),
         Column("Rack", "Name; leer: nicht eingebaut"),
@@ -466,6 +497,7 @@ class Devices(RackTable):
                 "Modell": row.model,
                 ROLE: roles.get(row.role_id or 0, ""),
                 "Art": KINDS.get(row.kind, row.kind),
+                PASSIVE: _passive_text(row),
                 "Höhe (HE)": he_text(row.units),
                 "Halbe Tiefe": "ja" if row.half_depth else "nein",
                 "Rack": rack.name if rack else "",
@@ -511,7 +543,7 @@ class Devices(RackTable):
             return roles_for(ctx)[role_id] if role_id is not None else ""
         if column == "Unterste HE":
             return units(text, column, low=1)
-        if column == "Halbe Tiefe":
+        if column in ("Halbe Tiefe", PASSIVE):
             return yes_no(text, column)
         if column == "Raum":
             return room_path(find_room(ctx, text))
@@ -595,6 +627,7 @@ class Devices(RackTable):
         else:
             self._prepare_seat(item)
         if item.id is not None:
+            _prepare_passive(item)
             # Erst jetzt steht fest, ob sich an dem Gerät etwas ändert
             default_choices(ctx, access_for(ctx), item)
             return
@@ -608,8 +641,12 @@ class Devices(RackTable):
             )
         model = MODELS.load(ctx, [model_id])[model_id]
         item.values["Modell"] = model["Modell"]
+        if item.values.setdefault("Art", model["Art"]) != model["Art"]:
+            # Andere Art als das Modell: Dessen Wahl gilt dann nicht
+            item.values.setdefault(PASSIVE, "")
         for column in SIZE:
             item.values.setdefault(column, model[column])
+        _prepare_passive(item)
 
     def _place(self, ctx: Context, item: Item, values: Values) -> devices.PlaceIn | None:
         rack_id = (
@@ -694,6 +731,7 @@ class Devices(RackTable):
                 "role_id": _role_id(ctx, values[ROLE]) if ROLE in item.values else current.role_id,
                 "serial": values.get("Seriennummer", ""),
                 "kind": key_for(values["Art"], KINDS),
+                "passive": values.get(PASSIVE) == "ja",
                 "model": values.get("Modell", ""),
                 "units": units_value(values["Höhe (HE)"]),
                 "half_depth": values["Halbe Tiefe"] == "ja",

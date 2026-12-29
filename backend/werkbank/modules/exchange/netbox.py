@@ -1563,6 +1563,11 @@ TWICE = (
 
 # Reihenfolge zählt: „Core-Switch“ ist ein Switch, „Storage-Server“ ein Speicher
 KIND_WORDS: tuple[tuple[str, str], ...] = (
+    # Vor dem Patchfeld: „Blanking Panel“ ist eine Blende, „Rangierpanel“ eine Kabelführung
+    ("Blende", r"\bblenden?\b|blind(platte|panel|abdeckung)|\bblank(ing)?\b|filler.?panel"),
+    ("Kabelführung", r"kabel.?(führung|manage)|cable.?(manage|organi)|rangier(panel|bügel)"),
+    # „Disk Shelf“ ist ein Speicher
+    ("Fachboden", r"fachboden|einlegeboden|^\W*shelf\W*$|(rack|cantilever|sliding|fixed).?shelf"),
     ("Patchfeld", r"patch|panel|rangier"),
     ("Steckdosenleiste", r"\bpdu\b|steckdose|leiste|power dist"),
     ("USV", r"\busv\b|\bups\b"),

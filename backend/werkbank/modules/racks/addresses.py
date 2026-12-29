@@ -16,8 +16,6 @@ from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.network import ips, subnets
 from werkbank.modules.network.device_links import (
-    NO_ADDRESS,
-    NO_ADDRESS_TEXT,
     PURPOSE_MAX,
     check_port,
     clean_purpose,
@@ -28,6 +26,7 @@ from werkbank.modules.network.ips import lock_nets
 from werkbank.modules.network.models import NetHost, NetIpAddress, NetIpBlock, NetSubnet
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import Choice, _like
+from werkbank.modules.racks.activity import NO_ADDRESS_TEXT, device_active, is_passive
 from werkbank.modules.racks.address_view import AddressKind
 from werkbank.modules.racks.common import (
     NETZ_ROLES,
@@ -127,7 +126,7 @@ def device_choices(user: Reader, db: DbDep, q: Search = "") -> list[Choice]:
     """Geräte, denen sich eine Adresse zuordnen lässt; lesen dürfen sie alle mit dem Recht
     „Racks & Kabel“, ändern lässt sich darüber nichts."""
     text = plain_text(q, 120)
-    query = select(RackDevice).where(RackDevice.kind.not_in(NO_ADDRESS))
+    query = select(RackDevice).where(~is_passive())
     if text:
         query = query.where(RackDevice.name.ilike(_like(text), escape="\\"))
     rows = db.scalars(query.order_by(func.lower(RackDevice.name)).limit(CHOICES_MAX))
@@ -213,7 +212,9 @@ def link_address(
 ) -> dict[str, int]:
     """Ordnet eine Adresse zu oder ändert Anschluss, Zweck und Verwaltungsadresse"""
     device, row = _open(db, user, device_id, kind, address_id)
-    if device.kind in NO_ADDRESS:
+    # Was von früher schon daran hängt, lässt sich weiter ändern
+    mine = row.rack_device_id == device.id or device.host_id == row.id
+    if not mine and not device_active(db, device.id):
         raise invalid(NO_ADDRESS_TEXT)
     if row.rack_device_id not in (None, device.id):
         owner = db.get(RackDevice, row.rack_device_id)

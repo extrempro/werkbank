@@ -6,7 +6,7 @@ from typing import Any, Literal, Self
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -24,7 +24,9 @@ from werkbank.modules.network.responsible import (
     responsible_text,
 )
 from werkbank.modules.racks.access_point_links import release_devices
+from werkbank.modules.racks.activity import is_active, kind_label, passive_ids
 from werkbank.modules.racks.cables import cable_counts, cut_devices, run_names
+from werkbank.modules.racks.catalog import Kind
 from werkbank.modules.racks.common import (
     FOREIGN,
     RACK_ROLES,
@@ -40,8 +42,10 @@ from werkbank.modules.racks.common import (
     touch,
 )
 from werkbank.modules.racks.devices import device_values
-from werkbank.modules.racks.models import PASSIVE, Rack, RackDevice
+from werkbank.modules.racks.kind_change import change_kind, chosen_passive, kind_problem
+from werkbank.modules.racks.models import Rack, RackDevice
 from werkbank.modules.racks.places import place_text, take_out
+from werkbank.modules.racks.port_vlans import WITH_VLANS, has_port_vlans
 from werkbank.modules.racks.racks import rack_values
 from werkbank.modules.racks.roles import check_role, role_name
 from werkbank.modules.racks.stack_view import drop_empty_stacks, stack_text
@@ -61,16 +65,21 @@ class RackBulk(BaseModel):
 
 class DeviceBulk(BaseModel):
     ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
-    action: Literal["bereich", "abteilung", "rolle", "wartung", "ausbauen", "loeschen"]
+    action: Literal["bereich", "abteilung", "rolle", "wartung", "art", "ausbauen", "loeschen"]
     value: DbId | None = None
     # Bei „wartung“; None: leeren
     until: date | None = None
+    # Bei „art“; `passive` zählt nur bei „Sonstiges“
+    kind: Kind | None = None
+    passive: bool = False
 
     @model_validator(mode="after")
-    def role_named(self) -> Self:
+    def value_named(self) -> Self:
         # Entfernen nur ausdrücklich (null), nicht durch eine vergessene Angabe
         if self.action == "rolle" and "value" not in self.model_fields_set:
             raise ValueError("Bitte die Rolle angeben.")
+        if (self.action == "art") != (self.kind is not None):
+            raise ValueError("Bitte die Art angeben.")
         return self
 
 
@@ -91,6 +100,8 @@ def _target(db: Session, access: NetAccess, body: RackBulk | DeviceBulk) -> str:
         return role_name(db, body.value) or "ohne"
     if isinstance(body, DeviceBulk) and body.action == "wartung":
         return _day(body.until)
+    if isinstance(body, DeviceBulk) and body.kind is not None:
+        return kind_label(body.kind, body.passive)
     return "nicht eingebaut" if body.action == "ausbauen" else "gelöscht"
 
 
@@ -150,6 +161,7 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
     ids = {row.id for row in rows}
     runs = run_names(db, ids) if removes else {}
     cables = cable_counts(db, ids) if removes else {}
+    passive = passive_ids(db, ids) if body.action == "wartung" else set()
     for row in rows:
         if not access.may_edit(row.area_id):
             plan.add_blocked(row.id, FOREIGN)
@@ -163,12 +175,14 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
             else:
                 plan.add_change(row.id, row.name, role_name(db, row.role_id) or "ohne", target)
         elif body.action == "wartung":
-            if row.kind in PASSIVE:
-                plan.add_blocked(row.id, "hat keine Wartung")
+            if row.id in passive:
+                plan.add_blocked(row.id, "ist passiv, hat keine Wartung")
             elif row.maintenance_until == body.until:
                 plan.same.append(row.id)
             else:
                 plan.add_change(row.id, row.name, _day(row.maintenance_until), target)
+        elif body.kind is not None:
+            _plan_kind(plan, db, row, body.kind, body.passive)
         elif body.action == "ausbauen" and row.rack_id is None:
             plan.same.append(row.id)
         else:
@@ -178,6 +192,35 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
                 place = f"{place}, {stack}"
             plan.add_change(row.id, row.name, place, target)
     return plan, rows
+
+
+def _plan_kind(plan: Plan, db: Session, row: RackDevice, kind: Kind, passive: bool) -> None:
+    """Dieselben Regeln wie beim Bearbeiten eines einzelnen Geräts"""
+    passive = chosen_passive(row, kind, passive)
+    if (kind, passive) == (row.kind, row.passive):
+        plan.same.append(row.id)
+    elif problem := kind_problem(db, row, kind, passive):
+        plan.add_blocked(row.id, problem.short)
+    else:
+        before, after = kind_label(row.kind, row.passive), kind_label(kind, passive)
+        plan.add_change(row.id, row.name, before, after)
+
+
+def _kind_warning(db: Session, ids: list[int], kind: Kind, passive: bool) -> str:
+    """Was mit der neuen Art wegfällt oder nicht mehr zu sehen ist"""
+    out = []
+    if kind != WITH_VLANS and has_port_vlans(db, ids):
+        out.append("VLANs gibt es nur an Switches. Die an den Anschlüssen fallen weg.")
+    noted = select(RackDevice.id).where(
+        RackDevice.id.in_(set(ids) - passive_ids(db, ids)),
+        or_(RackDevice.firmware != "", RackDevice.maintenance_until.is_not(None)),
+    )
+    if not is_active(kind, passive=passive, network=False) and db.scalars(noted).first():
+        out.append(
+            "Passive Geräte zeigen weder Firmware noch Wartung. Was eingetragen ist, bleibt "
+            "gespeichert."
+        )
+    return " ".join(out)
 
 
 def _run[T: (Rack, RackDevice)](
@@ -230,6 +273,9 @@ def _run[T: (Rack, RackDevice)](
                 row.maintenance_until = body.until
             elif body.action == "rolle":
                 row.role_id = body.value
+            elif body.kind is not None:
+                passive = chosen_passive(row, body.kind, body.passive)
+                before.update(change_kind(db, row, body.kind, passive))
             else:
                 take_out(row)
         touch(row, user)
@@ -239,6 +285,7 @@ def _run[T: (Rack, RackDevice)](
     for number, part in enumerate(parts, start=1):
         details: dict[str, Any] = {
             "wert": body.value,
+            **_kind_audit(body),
             "anzahl": len(lines),
             "gleich": result.unchanged,
             "teil": f"{number} von {len(parts)}",
@@ -248,6 +295,12 @@ def _run[T: (Rack, RackDevice)](
         audit(db, user, ip, action, object_type, "mehrere", details)
     db.commit()
     return result
+
+
+def _kind_audit(body: RackBulk | DeviceBulk) -> dict[str, str]:
+    if isinstance(body, RackBulk) or body.kind is None:
+        return {}
+    return {"art": kind_label(body.kind, body.passive)}
 
 
 @router.post("/bulk/preview")
@@ -287,6 +340,8 @@ def device_bulk_preview(body: DeviceBulk, user: Reader, db: DbDep) -> BulkPrevie
         )
     elif body.action == "ausbauen" and cable_counts(db, plan.change):
         preview.warning = "Kabel an diesen Geräten werden dabei getrennt."
+    elif body.kind is not None:
+        preview.warning = _kind_warning(db, plan.change, body.kind, body.passive)
     return preview
 
 

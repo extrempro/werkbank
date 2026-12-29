@@ -267,6 +267,22 @@ def clear_vlans(db: Session, device_id: int, *, only_power: bool = False) -> Non
     write_vlans(db, {port_id: PortVlans() for port_id in db.scalars(ports)})
 
 
+def has_port_vlans(db: Session, device_ids: Collection[int]) -> bool:
+    """Ist an einem Anschluss dieser Geräte ein VLAN eingetragen?"""
+    tagged = select(RackPortVlan.port_id).where(RackPortVlan.port_id == RackPort.id).exists()
+    return bool(
+        db.scalar(
+            select(RackPort.id)
+            .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+            .where(
+                RackPortGroup.device_id.in_(device_ids),
+                or_(RackPort.vlan_id.is_not(None), RackPort.vlan_all, tagged),
+            )
+            .limit(1)
+        )
+    )
+
+
 # --- Von der Seite der VLANs ------------------------------------------------------------------
 
 

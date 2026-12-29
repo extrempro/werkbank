@@ -23,16 +23,12 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.network.models import PURPOSE_TEXT, NetHost, NetIpAddress
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.racks.activity import NO_ADDRESS_TEXT, POWER, device_active
 from werkbank.modules.racks.models import RackDevice, RackPort, RackPortGroup
 
 RACK_ROLES = (Role.RACKS_READER, Role.RACKS_EDITOR, Role.RACKS_ADMIN)
 PURPOSE_MAX = 60
 PURPOSES_MAX = 200
-# Patchfelder leiten nur weiter
-NO_ADDRESS = frozenset({"patchfeld"})
-NO_ADDRESS_TEXT = "Ein Patchfeld hat keine IP-Adressen."
-# Hier liegt keine Adresse an
-POWER = "strom"
 # Name im Verlauf eines Geräts; sehen darf ihn nur, wer „Netz“ lesen darf
 HISTORY_FIELD = "IP-Adressen"
 # Name im Verlauf einer Adresse
@@ -158,10 +154,9 @@ def set_link(db: Session, user: CurrentUser, row: NetHost | NetIpAddress, body: 
         if port_id is not None:
             raise HTTPException(status_code=422, detail="Zum Anschluss fehlt das Gerät.")
     else:
-        kind = db.scalar(select(RackDevice.kind).where(RackDevice.id == device_id))
-        if kind is None:
+        if db.scalar(select(RackDevice.id).where(RackDevice.id == device_id)) is None:
             raise HTTPException(status_code=422, detail="Dieses Rack-Gerät gibt es nicht.")
-        if kind in NO_ADDRESS and device_id != row.rack_device_id:
+        if device_id != row.rack_device_id and not device_active(db, device_id):
             raise HTTPException(status_code=422, detail=NO_ADDRESS_TEXT)
         check_port(db, device_id, port_id)
     if row.rack_device_id != device_id:
