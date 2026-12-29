@@ -5,7 +5,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.admin_settings import client_ip
@@ -15,7 +15,14 @@ from werkbank.core.models import Job, JobStatus
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
-from werkbank.modules.monitoring.compare import PROBLEMS
+from werkbank.modules.monitoring.compare import (
+    ADOPTED,
+    DIFF,
+    MISSING,
+    PROBLEMS,
+    matched_values,
+    suggested_ttl,
+)
 from werkbank.modules.monitoring.dns_check import (
     DNS_CHECK,
     DNS_CHECK_INTERVAL,
@@ -28,6 +35,9 @@ from werkbank.modules.monitoring.dns_check import (
     stored_config,
 )
 from werkbank.modules.monitoring.models import MonDnsAccepted, MonDnsRow, MonDnsRun
+from werkbank.modules.network.models import NetRecord, NetZone
+from werkbank.modules.network.service import absolute_value, record_problem, relative_record_name
+from werkbank.modules.network.zonefile import TTL_MAX
 from werkbank.worker.jobs import enqueue
 
 router = APIRouter(prefix="/api/netz/abgleich")
@@ -72,6 +82,16 @@ class RowOut(BaseModel):
     source: str = "oeffentlich"
     # Intern mit zwei Servern: abweichende Antwort des zweiten
     second: list[str] | None = None
+    # TTL im DNS (gemessen) und in der Zone, nur wenn sie abweicht; dazu ein Vorschlag, weil
+    # Resolver nur die Restzeit aus dem Cache melden
+    public_ttl: int | None = None
+    zone_ttl: int | None = None
+    suggested_ttl: int | None = None
+    # Ziel, wenn der Name im DNS ein CNAME ist
+    cname: str | None = None
+    # Lässt sich der Stand aus dem DNS übernehmen? Wenn nicht, der Grund
+    can_adopt: bool = False
+    adopt_blocked: str | None = None
     # „Bewusst so lassen“ (nur bei Problemen, solange sich Status und Werte nicht ändern)
     accepted: bool = False
     accepted_reason: str = ""
@@ -158,6 +178,10 @@ def dns_overview(user: Reader, db: DbDep) -> DnsOut:
             data = row.data if isinstance(row.data, dict) else {}
             url = data.get("netbox_url")
             decision = kept.get(row.key)
+            open_diff = row.status in (DIFF, MISSING)
+            blocked = _adopt_blocked(row) if open_diff else None
+            measured = data.get("public_ttl")
+            public_ttl = measured if isinstance(measured, int) else None
             rows.append(
                 RowOut(
                     key=row.key,
@@ -175,6 +199,12 @@ def dns_overview(user: Reader, db: DbDep) -> DnsOut:
                     link=url if isinstance(url, str) and url.startswith("/bestand/") else None,
                     source="intern" if data.get("source") == "intern" else "oeffentlich",
                     second=_strings(data.get("second")) if data.get("second") is not None else None,
+                    public_ttl=public_ttl,
+                    zone_ttl=data.get("zone_ttl"),
+                    suggested_ttl=suggested_ttl(public_ttl) if public_ttl is not None else None,
+                    cname=data.get("cname"),
+                    can_adopt=open_diff and blocked is None,
+                    adopt_blocked=blocked,
                     accepted=decision is not None,
                     accepted_reason=decision.reason if decision else "",
                     accepted_by=decision.accepted_by if decision else "",
@@ -229,10 +259,23 @@ def dns_summary(user: Reader, db: DbDep) -> DnsSummaryOut:
         result_at=result.finished_at or result.started_at if result else None,
         deviations=max(
             sum(int(v) for k, v in counts.items() if k != "ok" and isinstance(v, int))
-            - (len(accepted_keys(db, result.id)) if result is not None else 0),
+            - (len(accepted_keys(db, result.id)) if result is not None else 0)
+            - (_adopted_count(db, result.id) if result is not None else 0),
             0,
         ),
         next_run_at=_next_run(db),
+    )
+
+
+def _adopted_count(db: Session, run_id: int) -> int:
+    """Schon übernommen und noch nicht neu geprüft: zählt nicht mehr als Abweichung."""
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(MonDnsRow)
+            .where(MonDnsRow.run_id == run_id, MonDnsRow.status == ADOPTED)
+        )
+        or 0
     )
 
 
@@ -357,89 +400,63 @@ def reopen_row(request: Request, body: KeyIn, user: Editor, db: DbDep) -> dict[s
     return {"accepted": False}
 
 
+class AdoptIn(KeyIn):
+    # Neue TTL der Einträge; Pflicht, wenn die TTL im DNS größer ist als in der Zone
+    ttl: int | None = Field(default=None, ge=0, le=TTL_MAX)
+
+
 class AdoptOut(BaseModel):
-    # Einträge danach (aktiv) bzw. auf „nicht aktiv“ gesetzt
-    added: int
-    removed: int
-    deactivated: int
+    # Einträge neu (oder wieder aktiv), entfernt bzw. auf „nicht aktiv“ gesetzt
+    added: int = 0
+    removed: int = 0
+    deactivated: int = 0
+    # Einträge, bei denen „Im Abgleich prüfen“ wieder eingeschaltet wurde
+    rechecked: int = 0
+    # Neue TTL, wenn sie sich geändert hat
+    ttl: int | None = None
+    # Ziel des CNAME, der dafür in die Zone kam
+    cname: str | None = None
+    # Der nächste Abgleich ist vorgezogen (nein, wenn er ausgeschaltet ist)
+    recheck: bool = False
+
+
+def _adopt_blocked(row: MonDnsRow) -> str | None:
+    """Warum sich bei dieser Abweichung nichts übernehmen lässt; None, wenn es geht."""
+    data = row.data if isinstance(row.data, dict) else {}
+    if row.status == MISSING or data.get("missing") or data.get("extra") or data.get("public_ttl"):
+        return None
+    if data.get("second") is not None:
+        return (
+            "Hier gibt es nichts zu übernehmen: Das Soll stimmt mit dem ersten DNS-Server überein, "
+            "nur der zweite antwortet anders."
+        )
+    # Zeile aus einem Lauf vor 0.412.0: Die TTL steht dort nur im Hinweis
+    return "Starte zuerst „Jetzt prüfen“. Danach lässt sich die TTL übernehmen."
 
 
 @router.post("/adopt")
-def adopt_public(request: Request, body: KeyIn, user: Editor, db: DbDep) -> AdoptOut:
-    """Öffentlichen Stand als Soll übernehmen: Die Werte aus dem DNS ersetzen die aktiven
-    Einträge mit diesem Namen und Typ. Fehlt der Eintrag öffentlich, werden sie „nicht aktiv“.
-    Danach wird der nächste Abgleich vorgezogen."""
-    from werkbank.modules.network.models import NetRecord, NetZone
-    from werkbank.modules.network.service import (
-        absolute_value,
-        record_problem,
-        relative_record_name,
-    )
-
+def adopt_public(request: Request, body: AdoptIn, user: Editor, db: DbDep) -> AdoptOut:
+    """Stand aus dem DNS als Soll übernehmen: Werte und TTL ersetzen die aktiven Einträge mit
+    diesem Namen und Typ. Fehlt der Eintrag im DNS, werden sie „nicht aktiv“; steht dort ein
+    CNAME, kommt er dafür in die Zone. Danach wird der nächste Abgleich vorgezogen."""
     row = _current_row(db, body.key)
-    if row.status not in ("abweichend", "fehlt"):
+    if row.status not in (DIFF, MISSING):
         raise HTTPException(status_code=422, detail="Hier gibt es nichts zu übernehmen.")
+    blocked = _adopt_blocked(row)
+    if blocked:
+        raise HTTPException(status_code=409, detail=blocked)
     zone = db.scalars(select(NetZone).where(NetZone.name == row.zone).with_for_update()).first()
     name = relative_record_name(row.fqdn, row.zone) if zone is not None else None
     if zone is None or name is None:
         raise HTTPException(status_code=404, detail="Die Zone gibt es in der Werkbank nicht mehr.")
-    data = row.data if isinstance(row.data, dict) else {}
-    public = [str(value) for value in data.get("public") or [] if str(value).strip()]
-    mine = [
-        record
-        for record in db.scalars(
-            select(NetRecord).where(NetRecord.zone_id == zone.id, NetRecord.type == row.type)
-        )
-        if record.name.lower() == name
-    ]
+    public = _strings(row.data.get("public"))
+    mine = _records_named(db, zone, name, row.type)
     before = [record.value[:200] for record in mine if record.active][:20]
-    added = removed = deactivated = 0
-    if not public:
-        for record in mine:
-            if record.active:
-                record.active = False
-                record.updated_by = user.display_name[:200]
-                record.updated_by_id = user.user_id
-                deactivated += 1
+    if public:
+        result = _adopt_values(db, user, zone, name, row, mine, _wanted_ttl(row, body.ttl))
     else:
-        ttl = next((record.ttl for record in mine if record.ttl is not None), None)
-        wanted = [absolute_value(row.type, value) for value in public]
-        for value in wanted:
-            # Öffentliche Antworten sind fremde Daten: dieselbe Prüfung wie bei der Eingabe
-            problem = record_problem(name, row.type, value, ttl, zone.name)
-            if problem:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"Der öffentliche Wert lässt sich nicht übernehmen: {problem}",
-                )
-        keep = {" ".join(value.split()) for value in wanted}
-        present: set[str] = set()
-        for record in mine:
-            identity = " ".join(record.value.split())
-            if identity in keep and record.active:
-                present.add(identity)
-                continue
-            db.delete(record)
-            removed += 1
-        for value in wanted:
-            identity = " ".join(value.split())
-            if identity in present:
-                continue
-            present.add(identity)
-            db.add(
-                NetRecord(
-                    zone_id=zone.id,
-                    name=name,
-                    type=row.type,
-                    value=value,
-                    ttl=ttl,
-                    active=True,
-                    checked=True,
-                    updated_by=user.display_name[:200],
-                    updated_by_id=user.user_id,
-                )
-            )
-            added += 1
+        result = _adopt_missing(db, user, zone, name, row, mine)
+    result.recheck = _enabled(db)
     write_audit(
         db,
         module=MODULE,
@@ -449,16 +466,170 @@ def adopt_public(request: Request, body: KeyIn, user: Editor, db: DbDep) -> Adop
         object_id=row.key,
         ip=client_ip(request),
         details={
-            "neu": added,
-            "entfernt": removed,
-            "nicht_aktiv": deactivated,
+            "neu": result.added,
+            "entfernt": result.removed,
+            "nicht_aktiv": result.deactivated,
+            "pruefung_an": result.rechecked,
+            "ttl": result.ttl,
+            "cname": result.cname[:200] if result.cname else None,
             "vorher": before,
             "nachher": [value[:200] for value in public][:20],
         },
     )
+    _mark_adopted(db, row, zone, name)
     _pull_forward(db)
     db.commit()
-    return AdoptOut(added=added, removed=removed, deactivated=deactivated)
+    return result
+
+
+def _records_named(db: Session, zone: NetZone, name: str, type_name: str) -> list[NetRecord]:
+    query = select(NetRecord).where(NetRecord.zone_id == zone.id, NetRecord.type == type_name)
+    # Aktive zuerst: Steht ein Wert doppelt da, bleibt der aktive Eintrag
+    return [
+        record
+        for record in db.scalars(query.order_by(NetRecord.active.desc(), NetRecord.id))
+        if record.name.lower() == name
+    ]
+
+
+def _touch(record: NetRecord, user: CurrentUser) -> None:
+    record.updated_by = user.display_name[:200]
+    record.updated_by_id = user.user_id
+
+
+def _new_record(
+    user: CurrentUser, zone: NetZone, name: str, type_name: str, value: str, ttl: int | None
+) -> NetRecord:
+    """Öffentliche Antworten sind fremde Daten: dieselbe Prüfung wie bei der Eingabe."""
+    problem = record_problem(name, type_name, value, ttl, zone.name)
+    if problem:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Der öffentliche Wert lässt sich nicht übernehmen: {problem}",
+        )
+    record = NetRecord(
+        zone_id=zone.id,
+        name=name,
+        type=type_name,
+        value=value,
+        ttl=ttl,
+        active=True,
+        checked=True,
+    )
+    _touch(record, user)
+    return record
+
+
+def _wanted_ttl(row: MonDnsRow, ttl: int | None) -> int | None:
+    """Die neue TTL, wenn sie abweicht; sonst None (die TTL bleibt, wie sie ist)."""
+    measured = row.data.get("public_ttl")
+    if not isinstance(measured, int):
+        return None
+    if ttl is None or ttl < measured:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Gib eine TTL von mindestens {measured} Sekunden an, sonst bleibt der Eintrag "
+            "abweichend.",
+        )
+    return ttl
+
+
+def _adopt_values(
+    db: Session,
+    user: CurrentUser,
+    zone: NetZone,
+    name: str,
+    row: MonDnsRow,
+    mine: list[NetRecord],
+    new_ttl: int | None,
+) -> AdoptOut:
+    result = AdoptOut(ttl=new_ttl)
+    ttl = new_ttl
+    if ttl is None:
+        ttl = next((record.ttl for record in mine if record.ttl is not None), None)
+    public = list(dict.fromkeys(_strings(row.data.get("public"))))
+    present: set[str] = set()
+    for record in mine:
+        matched = set(matched_values(row.type, zone.name, record.value, public))
+        if not matched or (not record.active and matched <= present):
+            db.delete(record)
+            result.removed += 1
+            continue
+        present |= matched
+        changed = False
+        if not record.active:
+            record.active = changed = True
+            result.added += 1
+        if not record.checked:
+            # Ohne Prüfung zählt der Wert im Abgleich als fehlend und bliebe abweichend
+            record.checked = changed = True
+            result.rechecked += 1
+        if new_ttl is not None and record.ttl != new_ttl:
+            record.ttl = new_ttl
+            changed = True
+        if changed:
+            _touch(record, user)
+    for value in public:
+        if value not in present:
+            absolute = absolute_value(row.type, value)
+            db.add(_new_record(user, zone, name, row.type, absolute, ttl))
+            result.added += 1
+    return result
+
+
+def _adopt_missing(
+    db: Session,
+    user: CurrentUser,
+    zone: NetZone,
+    name: str,
+    row: MonDnsRow,
+    mine: list[NetRecord],
+) -> AdoptOut:
+    result = AdoptOut()
+    for record in mine:
+        if record.active:
+            record.active = False
+            _touch(record, user)
+            result.deactivated += 1
+    target = row.data.get("cname")
+    # An der Spitze der Zone ist kein CNAME erlaubt
+    if not isinstance(target, str) or not target or name == "@":
+        return result
+    cnames = _records_named(db, zone, name, "CNAME")
+    if any(record.active for record in cnames):
+        # Schon eingetragen (z. B. mit A übernommen, jetzt AAAA); ein anderes Ziel zeigt der
+        # Abgleich beim CNAME selbst
+        return result
+    value = absolute_value("CNAME", target)
+    known = next(
+        (r for r in cnames if matched_values("CNAME", zone.name, r.value, [value])),
+        None,
+    )
+    if known is None:
+        db.add(_new_record(user, zone, name, "CNAME", value, None))
+    else:
+        known.active = known.checked = True
+        _touch(known, user)
+    result.cname = value
+    return result
+
+
+def _mark_adopted(db: Session, row: MonDnsRow, zone: NetZone, name: str) -> None:
+    """Zeile bis zum nächsten Lauf als übernommen führen, mit dem Soll, das jetzt gilt."""
+    db.flush()
+    records = [r for r in _records_named(db, zone, name, row.type) if r.checked]
+    row.status = ADOPTED
+    row.data = {
+        **row.data,
+        "netbox": [record.value for record in records if record.active],
+        "inactive": [record.value for record in records if not record.active],
+        "missing": [],
+        "extra": [],
+        "notes": [],
+        "public_ttl": None,
+        "zone_ttl": None,
+        "adopted_at": now_utc().isoformat(),
+    }
 
 
 def _pull_forward(db: Session) -> None:

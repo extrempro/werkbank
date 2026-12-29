@@ -509,6 +509,7 @@ DNS_STATUS = {
     "fehler": "Fehler bei der Abfrage",
     "inaktiv": "nicht aktiv",
     "ohne_pruefung": "ohne Prüfung",
+    "uebernommen": "übernommen, noch nicht neu geprüft",
     "offen": "noch nicht geprüft",
 }
 

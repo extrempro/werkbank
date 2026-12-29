@@ -3859,6 +3859,10 @@ export const AREAS: readonly Area[] = [
                     "die Abfrage ging nicht, z. B. keine Antwort des Resolvers oder der DNS-Server",
                   ],
                   ["inaktiv", "in der Zone nicht aktiv; öffentlich wie erwartet nicht vorhanden"],
+                  [
+                    "wird neu geprüft",
+                    "der Stand aus dem DNS steht schon in der Zone, der nächste Abgleich fehlt noch",
+                  ],
                 ],
               },
               {
@@ -3866,7 +3870,10 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Neu“ nur die, die beim letzten Lauf dazukamen, „Bewusst so gelassen“ die bewusst so gelassenen, „Alle“ alles. Das Suchfeld filtert nach Name, Zone, Typ und Wert.",
                   "Ein Klick auf einen Eintrag öffnet ein Blatt von rechts: Soll (Werkbank) und öffentlich nebeneinander, Name und Werte zum Kopieren und „Zum Eintrag in der Zone“. Mit den Pfeiltasten blätterst du, Esc oder Zurück im Browser schließt das Blatt.",
-                  "Wer „Pflegen“ hat, kann eine Abweichung auf zwei Arten auflösen: Ist der Eintrag beim Anbieter falsch, korrigierst du ihn dort; ist die Zone in der Werkbank veraltet, übernimmt „Öffentlichen Stand übernehmen“ (intern: „Stand der DNS-Server übernehmen“) die Werte aus dem DNS in die Zone. Fehlt ein Eintrag im DNS, setzt diese Aktion ihn auf „nicht aktiv“.",
+                  "Wer „Pflegen“ hat, kann eine Abweichung auf zwei Arten auflösen: Ist der Eintrag beim Anbieter falsch, korrigierst du ihn dort; ist die Zone in der Werkbank veraltet, übernimmt „Öffentlichen Stand übernehmen“ (intern: „Stand der DNS-Server übernehmen“) die Werte aus dem DNS in die Zone. Fehlt ein Eintrag im DNS, setzt diese Aktion ihn auf „nicht aktiv“. Steht dort stattdessen ein CNAME, kommt er dafür in die Zone.",
+                  "Weicht die TTL ab, gibst du beim Übernehmen die neue an. Gemessen wird oft nur die Restzeit, deshalb schlägt die Werkbank den nächsten üblichen Wert vor, z. B. 86400 statt 85012.",
+                  "War bei einem der Werte „Im Abgleich prüfen“ ausgeschaltet, schaltet das Übernehmen es wieder ein. Die Rückmeldung nennt alles, was sich geändert hat.",
+                  "Übernommene Einträge zählen nicht mehr als Problem und stehen unter „Alle“ als „wird neu geprüft“. Der nächste Abgleich startet gleich, und die Seite zeigt das Ergebnis von selbst. Ist der Abgleich ausgeschaltet, bleibt es dabei, bis er wieder läuft.",
                   "„Bewusst so lassen“ mit einem Grund lässt eine gewollte Abweichung stehen. Sie zählt dann nicht mehr als Problem und meldet sich nicht in der Glocke, bis sich Stand oder Werte ändern. „Wieder öffnen“ hebt das auf.",
                   "Interne Zonen mit zwei DNS-Servern: Antworten die beiden unterschiedlich, zählt der Eintrag als abweichend, und im Blatt steht die Antwort des zweiten Servers. Oft ist dann nur die Replikation noch nicht durch. Antwortet ein Server nicht, vergleicht die Werkbank mit dem anderen und sagt das im Hinweis.",
                   "Nicht geprüft werden Zonen ohne Prüfung, Reverse-Zonen privater Adressen über den öffentlichen Resolver (intern schon), Einträge mit ausgeschaltetem „Im Abgleich prüfen“ und Typen, die der Abgleich nicht kennt.",

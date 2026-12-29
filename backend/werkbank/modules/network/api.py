@@ -418,8 +418,9 @@ class RecordOut(BaseModel):
     active: bool
     checked: bool
     note: str
-    # Stand aus dem letzten Abgleich: ok, abweichend, fehlt, fehler, inaktiv; „ohne_pruefung“,
-    # wenn der Eintrag (oder die Zone) nicht geprüft wird; „offen“ vor dem ersten Abgleich
+    # Stand aus dem letzten Abgleich: ok, abweichend, fehlt, fehler, inaktiv, uebernommen;
+    # „ohne_pruefung“, wenn der Eintrag (oder die Zone) nicht geprüft wird; „offen“ vor dem
+    # ersten Abgleich
     status: str
     accepted: bool
     key: str
@@ -924,6 +925,7 @@ STATUS_TEXT = {
     "fehler": "Fehler bei der Abfrage",
     "inaktiv": "nicht aktiv",
     "ohne_pruefung": "ohne Prüfung",
+    "uebernommen": "übernommen, noch nicht neu geprüft",
     "offen": "noch nicht geprüft",
 }
 

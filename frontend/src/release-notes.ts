@@ -40,6 +40,36 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.412.0",
+    date: "2026-12-29",
+    summary: "Im DNS-Abgleich wirkt das Übernehmen jetzt vollständig und sofort sichtbar.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "DNS-Abgleich: Übernimmst du den öffentlichen Stand, kommt eine abweichende TTL jetzt mit. Du siehst einen Vorschlag und kannst ihn ändern. Bisher blieben solche Einträge, oft Nameserver, trotz Erfolgsmeldung abweichend.",
+          "Steht ein Wert schon in der Zone, wird aber nicht geprüft, schaltet das Übernehmen „Im Abgleich prüfen“ wieder ein. Ist ein Name öffentlich ein CNAME geworden, kommt der CNAME in die Zone.",
+          "Übernommene Einträge zählen gleich nicht mehr als Problem und stehen als „wird neu geprüft“ da. Das neue Ergebnis erscheint von selbst, auch nach „Jetzt prüfen“.",
+          "Die Meldung nennt, was sich in der Zone wirklich geändert hat.",
+        ],
+        images: [
+          {
+            file: "0.412.0-dns-uebernehmen-vorher.webp",
+            alt: "Blatt eines Nameserver-Eintrags mit dem Knopf „Öffentlichen Stand übernehmen“, ohne Angabe zur TTL",
+            label: "Vorher",
+            caption: "Die abweichende TTL blieb stehen",
+          },
+          {
+            file: "0.412.0-dns-uebernehmen-nachher.webp",
+            alt: "Dasselbe Blatt mit dem Feld „Neue TTL in Sekunden“ und dem Vorschlag 86400 über dem Knopf",
+            label: "Nachher",
+            caption: "Die TTL kommt mit",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.411.0",
     date: "2026-12-29",
     summary: "Die Topologie gibt es jetzt auch in 3D.",

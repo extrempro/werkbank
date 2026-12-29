@@ -1,6 +1,7 @@
 import { getJson, postJson } from "../../api";
 
-export type DnsStatus = "ok" | "abweichend" | "fehlt" | "inaktiv" | "fehler";
+/** „uebernommen“: Stand aus dem DNS übernommen, der nächste Lauf prüft neu */
+export type DnsStatus = "ok" | "abweichend" | "fehlt" | "inaktiv" | "fehler" | "uebernommen";
 
 export interface DnsRun {
   id: number;
@@ -40,6 +41,15 @@ export interface DnsRow {
   source?: "oeffentlich" | "intern";
   /** Intern mit zwei Servern: abweichende Antwort des zweiten */
   second?: string[] | null;
+  /** TTL im DNS (gemessen) und in der Zone, nur wenn sie abweicht, dazu ein Vorschlag */
+  public_ttl?: number | null;
+  zone_ttl?: number | null;
+  suggested_ttl?: number | null;
+  /** Ziel, wenn der Name im DNS ein CNAME ist */
+  cname?: string | null;
+  /** Lässt sich der Stand aus dem DNS übernehmen? Wenn nicht, der Grund */
+  can_adopt?: boolean;
+  adopt_blocked?: string | null;
   /** Bewusst so gelassen (gilt, solange sich Status und Werte nicht ändern) */
   accepted?: boolean;
   accepted_reason?: string;
@@ -87,11 +97,43 @@ export interface AdoptResult {
   added: number;
   removed: number;
   deactivated: number;
+  /** Einträge, bei denen „Im Abgleich prüfen“ wieder eingeschaltet wurde */
+  rechecked: number;
+  /** Neue TTL, wenn sie abwich */
+  ttl: number | null;
+  /** Ziel des CNAME, der dafür in die Zone kam */
+  cname: string | null;
+  /** Der nächste Abgleich ist vorgezogen (nein, wenn er ausgeschaltet ist) */
+  recheck: boolean;
 }
 
 /** Öffentlichen Stand als Soll übernehmen (Netz pflegen). */
-export function adoptPublic(key: string): Promise<AdoptResult> {
-  return postJson(`${BASE}/adopt`, { key });
+export function adoptPublic(key: string, ttl: number | null): Promise<AdoptResult> {
+  return postJson(`${BASE}/adopt`, { key, ttl });
+}
+
+const count = (value: number, one: string, many: string) => `${value} ${value === 1 ? one : many}`;
+
+/** Rückmeldung nach dem Übernehmen: was sich in der Zone wirklich geändert hat. */
+export function adoptSummary(result: AdoptResult): string {
+  const parts = [
+    result.added > 0 && `${count(result.added, "Wert", "Werte")} neu`,
+    result.removed > 0 && `${count(result.removed, "Wert", "Werte")} entfernt`,
+    result.deactivated > 0 &&
+      `${count(result.deactivated, "Eintrag", "Einträge")} jetzt nicht aktiv`,
+    result.cname && `CNAME auf ${result.cname} eingetragen`,
+    result.ttl !== null && `TTL jetzt ${result.ttl} s`,
+    result.rechecked > 0 &&
+      `„Im Abgleich prüfen“ bei ${count(result.rechecked, "Eintrag", "Einträgen")} wieder eingeschaltet`,
+  ].filter(Boolean);
+  const changed =
+    parts.length > 0
+      ? `Übernommen: ${parts.join(", ")}.`
+      : "In der Zone stand schon alles so wie im DNS.";
+  const next = result.recheck
+    ? "Der Eintrag wird neu geprüft."
+    : "Der Abgleich ist ausgeschaltet; geprüft wird erst, wenn er wieder läuft.";
+  return `${changed} ${next}`;
 }
 
 export const PROBLEM_STATUSES: readonly DnsStatus[] = ["abweichend", "fehlt", "fehler"];
@@ -102,6 +144,7 @@ export const STATUS_LABELS: Record<DnsStatus, string> = {
   fehlt: "fehlt öffentlich",
   inaktiv: "inaktiv",
   fehler: "Fehler",
+  uebernommen: "wird neu geprüft",
 };
 
 /** Ansicht der Einträge: Gruppen oder ein einzelner Status. */

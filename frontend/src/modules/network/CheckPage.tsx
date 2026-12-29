@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Field } from "../../components/Field";
+import { InfoTip } from "../../components/InfoTip";
 import { FilterBar } from "../../components/FilterBar";
 import { errorText, formatDateTime } from "../../api";
 import { LineChart } from "../../components/LineChart";
@@ -8,6 +10,7 @@ import { ADMIN_CONNECTIONS_PATH, NETZ_DNS_PATH } from "../../navigation";
 import {
   acceptDnsRow,
   adoptPublic,
+  adoptSummary,
   dailyHistory,
   fetchDnsOverview,
   filterRows,
@@ -57,7 +60,7 @@ const DNS_GROUPS: GroupOption<DnsGroup>[] = [
   { key: "typ", label: "nach Typ" },
   { key: "keine", label: "nicht gruppieren" },
 ];
-const STATUS_ORDER: DnsStatus[] = ["abweichend", "fehlt", "fehler", "inaktiv", "ok"];
+const STATUS_ORDER: DnsStatus[] = ["abweichend", "fehlt", "fehler", "uebernommen", "inaktiv", "ok"];
 
 const PILL: Record<DnsStatus, string> = {
   ok: "pill pill-ok",
@@ -65,7 +68,14 @@ const PILL: Record<DnsStatus, string> = {
   fehlt: "pill pill-bad",
   fehler: "pill pill-todo",
   inaktiv: "pill pill-neutral",
+  uebernommen: "pill pill-neutral",
 };
+
+/** Nach dem Übernehmen und „Jetzt prüfen“: so oft und in diesem Abstand nach dem neuen Lauf sehen. */
+const POLL_MS = 5000;
+const POLL_MAX = 60;
+/** Größte erlaubte TTL (wie beim Eintrag in der Zone) */
+const TTL_MAX = 2_147_483_647;
 
 const VIEWS: { id: DnsView; label: string }[] = [
   { id: "probleme", label: "Probleme" },
@@ -154,6 +164,8 @@ const SUMMARY: Record<DnsStatus, string> = {
   fehlt: "Den eingetragenen Eintrag gibt es im DNS nicht.",
   fehler: "Die Abfrage ist fehlgeschlagen.",
   inaktiv: "Der Eintrag ist als nicht aktiv eingetragen und steht wie erwartet nicht im DNS.",
+  uebernommen:
+    "Der Stand aus dem DNS ist in die Zone übernommen. Der nächste Abgleich prüft den Eintrag neu.",
 };
 
 /** Prüfblatt eines DNS-Eintrags: Soll gegen DNS; dessen Stand übernehmen, Angaben
@@ -173,11 +185,16 @@ function DnsSheet({
 }) {
   const [busy, setBusy] = useState(false);
   const problem = PROBLEM_STATUSES.includes(row.status);
-  const run = (call: () => Promise<unknown>, text: string, failText: string) => {
+  // Gemessen ist nur die Restzeit aus dem Cache des Resolvers, deshalb änderbar
+  const minTtl = row.public_ttl ?? null;
+  const [ttl, setTtl] = useState(String(row.suggested_ttl ?? minTtl ?? ""));
+  const ttlValid =
+    minTtl === null || (/^[0-9]+$/.test(ttl) && Number(ttl) >= minTtl && Number(ttl) <= TTL_MAX);
+  const run = <T,>(call: () => Promise<T>, text: string | ((r: T) => string), failText: string) => {
     setBusy(true);
     call()
       .then(
-        () => onDone(text),
+        (result) => onDone(typeof text === "string" ? text : text(result)),
         (error: unknown) => onError(errorText(error, failText)),
       )
       .finally(() => setBusy(false));
@@ -186,8 +203,14 @@ function DnsSheet({
   const internal = row.source === "intern";
   const adoptText =
     row.status === "fehlt"
-      ? "Die Einträge mit diesem Namen und Typ werden „nicht aktiv“. Der nächste Abgleich startet gleich."
-      : "Die Werte aus dem DNS ersetzen die eingetragenen Werte mit diesem Namen und Typ. Der nächste Abgleich startet gleich.";
+      ? `Die Einträge mit diesem Namen und Typ werden „nicht aktiv“.${
+          row.cname && row.fqdn !== row.zone
+            ? ` Dafür kommt der CNAME auf ${row.cname} in die Zone, falls dort noch keiner steht.`
+            : ""
+        } Danach prüft der nächste Abgleich den Eintrag neu.`
+      : `Werte, die nur in der Zone stehen, fallen weg, Werte aus dem DNS kommen dazu.${
+          minTtl === null ? "" : ` Die TTL dieser Einträge wird ${ttl} Sekunden.`
+        } Ist „Im Abgleich prüfen“ bei einem der Werte ausgeschaltet, wird es wieder eingeschaltet. Danach prüft der nächste Abgleich den Eintrag neu.`;
   return (
     <ReviewSheet
       label={`DNS-Eintrag: ${row.fqdn} (${row.type})`}
@@ -281,11 +304,32 @@ function DnsSheet({
               </ul>
             </>
           )}
+          {canEdit && row.adopt_blocked && <p className="small">{row.adopt_blocked}</p>}
+          {canEdit && row.can_adopt && minTtl !== null && (
+            <Field
+              label="Neue TTL in Sekunden"
+              info={<InfoTip term="netz.ttl" />}
+              className="narrow"
+              hint={`Im DNS gemessen: ${minTtl}, in der Zone: ${row.zone_ttl ?? "keine"}. Oft ist das nur die Restzeit; der Vorschlag ist auf einen üblichen Wert aufgerundet.`}
+              error={ttlValid ? undefined : `Gib eine ganze Zahl ab ${minTtl} an.`}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  inputMode="numeric"
+                  min={minTtl}
+                  value={ttl}
+                  onChange={(event) => setTtl(event.target.value)}
+                />
+              )}
+            </Field>
+          )}
           <div className="actions">
-            {problem && canEdit && row.status !== "fehler" && (
+            {canEdit && row.can_adopt && (
               <ConfirmButton
                 className="button button-secondary"
-                disabled={busy}
+                disabled={busy || !ttlValid}
                 confirm={{
                   title: internal
                     ? "Stand der DNS-Server übernehmen?"
@@ -295,12 +339,8 @@ function DnsSheet({
                 }}
                 onConfirm={() =>
                   run(
-                    () => adoptPublic(row.key),
-                    row.status === "fehlt"
-                      ? "Die Einträge sind jetzt nicht aktiv."
-                      : internal
-                        ? "Der Stand der DNS-Server ist übernommen."
-                        : "Der öffentliche Stand ist übernommen.",
+                    () => adoptPublic(row.key, minTtl === null ? null : Number(ttl)),
+                    adoptSummary,
                     "Das ließ sich nicht übernehmen.",
                   )
                 }
@@ -361,18 +401,44 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
   const [busy, setBusy] = useState(false);
 
   const [reload, setReload] = useState(0);
+  // „Jetzt prüfen“: wartet, bis es einen neueren Lauf als diesen gibt
+  const [waitingAfter, setWaitingAfter] = useState<number | null>(null);
+  const [polls, setPolls] = useState(0);
 
   useEffect(() => {
     let active = true;
     fetchDnsOverview().then(
       (result) => active && setData(result),
       (error: unknown) =>
-        active && setFailed(errorText(error, "Der DNS-Abgleich konnte nicht geladen werden.")),
+        // Beim Nachsehen im Hintergrund bleibt die Seite stehen, der nächste Versuch folgt
+        active &&
+        setFailed(
+          polls > 0 ? null : errorText(error, "Der DNS-Abgleich konnte nicht geladen werden."),
+        ),
     );
     return () => {
       active = false;
     };
-  }, [reload]);
+    // Ein neuer Zählerstand beim Nachsehen (polls) lädt neu
+  }, [reload, polls]);
+
+  const pending = data?.rows.filter((row) => row.status === "uebernommen").length ?? 0;
+  const waiting =
+    data !== null &&
+    data.enabled &&
+    (pending > 0 || (waitingAfter !== null && (data.last_run?.id ?? 0) <= waitingAfter));
+  useEffect(() => {
+    if (!waiting || polls >= POLL_MAX) {
+      return;
+    }
+    const timer = window.setTimeout(() => setPolls((value) => value + 1), POLL_MS);
+    return () => window.clearTimeout(timer);
+  }, [waiting, polls]);
+  /** Neu laden und danach (wieder) nach dem nächsten Lauf sehen. */
+  const refresh = () => {
+    setPolls(0);
+    setReload((value) => value + 1);
+  };
 
   const sortGroup = useSortGroup<DnsSort, DnsGroup>({
     storageKey: "werkbank-dns-ansicht",
@@ -420,12 +486,14 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
     setBusy(true);
     setMessage(null);
     runDnsCheckNow()
-      .then(() =>
+      .then(() => {
+        setWaitingAfter(data?.last_run?.id ?? 0);
+        setPolls(0);
         setMessage({
           kind: "status",
-          text: "Der Abgleich ist vorgezogen und startet in den nächsten Minuten. Lade die Seite danach neu.",
-        }),
-      )
+          text: "Der Abgleich ist vorgezogen und startet gleich. Das neue Ergebnis erscheint hier von selbst.",
+        });
+      })
       .catch((error: unknown) =>
         setMessage({
           kind: "alert",
@@ -518,6 +586,18 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
           </button>
         )}
       </div>
+      {pending > 0 && (
+        <p className="hint-box" role="status">
+          {pending === 1
+            ? "1 Eintrag ist übernommen und noch nicht neu geprüft. Du findest ihn unter „Alle“."
+            : `${numbers.format(pending)} Einträge sind übernommen und noch nicht neu geprüft. Du findest sie unter „Alle“.`}{" "}
+          {!data.enabled
+            ? "Geprüft wird erst, wenn der Abgleich wieder eingeschaltet ist."
+            : polls < POLL_MAX
+              ? "Das Ergebnis erscheint hier von selbst."
+              : "Das dauert länger als sonst. Lade die Seite später neu."}
+        </p>
+      )}
       <Feedback message={message} onClose={() => setMessage(null)} />
 
       {run && (
@@ -703,7 +783,7 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
             setMessage({ kind: "status", text });
             // Entschieden: der Eintrag fällt aus der Ansicht, weiter zum nächsten
             review.advance();
-            setReload((value) => value + 1);
+            refresh();
           }}
           onError={(text) => setMessage({ kind: "alert", text })}
         />
