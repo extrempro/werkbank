@@ -172,6 +172,9 @@ const homeOf = ({ zones }: NetSpace, zone: string | null, site: string | null) =
   site ?? zones.find(({ key }) => key === zone)?.site ?? null;
 const vector = ([x, y, z]: readonly [number, number, number]) => new Vector3(x, y, z);
 
+/** Wohin ein Gebäudename ausweicht, in Schildhöhen, das Nächste zuerst */
+const AROUND = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, 3, 3.6];
+
 export class NetScene extends BaseScene {
   private readonly ray = new Raycaster();
   private readonly layer = document.createElement("div");
@@ -649,16 +652,24 @@ export class NetScene extends BaseScene {
         const { art } = sign.element.dataset;
         const building = art === "gebaeude" || art === "ort";
         const middle = ((x + 1) / 2) * width;
-        // Namen der Etagen enden vor dem Gebäude, die der Gebäude bleiben ganz im Bild
+        // Namen der Etagen enden vor dem Gebäude; sie und die der Gebäude bleiben ganz im Bild
         const left = building
           ? Math.max(4, Math.min(width - w - 4, middle - w / 2))
-          : middle - (art === "etage" ? w : w / 2);
-        const own = { left, top: ((1 - y) / 2) * height - h / 2, right: left + w, bottom: 0 };
-        // Gebäude weichen nach unten aus, Abschnitte nach oben, statt zu fehlen
-        const step = (art === "ort" ? -0.6 : 0.6) * h;
+          : art === "etage"
+            ? Math.max(4, middle - w)
+            : middle - w / 2;
+        const top = ((1 - y) / 2) * height - h / 2;
+        const own = { left, top, right: left + w, bottom: 0 };
+        // Statt zu fehlen, weichen Gebäude abwechselnd nach unten und oben aus, Abschnitte nach oben
+        const shifts = art === "gebaeude" ? AROUND : art === "ort" ? [0, -0.6, -1.2, -1.8] : [0];
+        // Ein Etagenname, der weit über das Gebäude rutschen müsste, wäre dort nicht zu lesen
+        const lost = art === "etage" && left > middle - w * 0.7;
         visible = false;
-        for (let round = 0; round < (building ? 4 : 1) && !visible; round += 1) {
-          own.top += round === 0 ? 0 : step;
+        for (const shift of lost ? [] : shifts) {
+          if (visible) {
+            break;
+          }
+          own.top = top + shift * h;
           own.bottom = own.top + h;
           visible = !taken.some(
             (other) =>

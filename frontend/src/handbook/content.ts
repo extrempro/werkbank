@@ -4697,7 +4697,7 @@ export const AREAS: readonly Area[] = [
               { kind: "heading", text: "VPN zwischen Standorten" },
               {
                 kind: "text",
-                text: "Gestrichelte Bögen zwischen zwei Firewalls sind IPsec-Tunnel. Du siehst sie, wenn du die FortiGates im IT-Monitoring ansehen darfst.",
+                text: "Gestrichelte Bögen zwischen zwei Firewalls sind IPsec-Tunnel. In 3D laufen sie gestrichelt am Boden, neben der Linie „Internet“. Du siehst sie, wenn du die FortiGates im IT-Monitoring ansehen darfst.",
               },
               {
                 kind: "list",
@@ -4714,7 +4714,10 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Die Etagen liegen übereinander, darauf stehen die Räume mit ihren Geräten. So siehst du, welche Leitung durch welche Etage läuft.",
                   "Klick auf einen Raum geht heran und zeigt, was mit ihm ausfällt. Klick auf ein Gerät darin zeigt seinen Weg, was mit ihm ausfällt und die Karte wie im Netzplan.",
-                  "„Etage“ und „Ort“ zeigen nur einen Teil, „Alles zeigen“ holt den Rest zurück.",
+                  "Jedes Gebäude steht auf einer eigenen Platte mit seinem Namen. Seine Abschnitte sind Blöcke mit eigenem Umriss und einer Lücke dazwischen.",
+                  "Klick auf eine Platte, einen Block oder ein Namensschild hebt das Gebäude oder den Abschnitt hervor. Der Rest bleibt blass stehen. Dasselbe geht über die Auswahl „Ort“.",
+                  "Vor den Gebäuden liegt am Boden die Linie „Internet“. Daran hängen alle Firewalls, bei denen es ins Internet geht.",
+                  "„Etage“ zeigt nur eine Ebene. „Alles zeigen“ holt den Rest zurück.",
                   "Ziehen dreht, mit der rechten Maustaste verschiebst du. Mit der Tastatur: Pfeiltasten drehen, „+“ und „−“ zoomen, „0“ stellt zurück.",
                   "Wo ein Raum auf seiner Etage steht, ist nur angedeutet. Den genauen Platz siehst du unter „Standorte“.",
                 ],

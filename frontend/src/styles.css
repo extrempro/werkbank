@@ -32114,6 +32114,7 @@ tr[data-art="uebergeordnet"] > th {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  container-type: inline-size;
   pointer-events: none;
 }
 
@@ -32156,7 +32157,8 @@ tr[data-art="uebergeordnet"] > th {
   box-shadow: 0 0 0 3px var(--netz-eins);
 }
 
-@media (max-width: 760px) {
+/* Nach der Breite der Ansicht: neben dem Menü ist sie auch am Tablet schmal */
+@container (max-width: 820px) {
   .topo-sign[data-art="gebaeude"] {
     padding: var(--abstand-1) var(--abstand-2);
     font-size: 0.8125rem;

@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.422.0",
+    date: "2026-12-29",
+    summary: "In der 3D-Ansicht der Topologie sind Gebäude und Abschnitte klar getrennt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie in 3D: Jedes Gebäude steht auf einer eigenen Platte mit seinem Namen. Seine Abschnitte sind einzelne Blöcke mit Lücke und Umriss.",
+          "Ein Klick auf ein Gebäude oder einen Abschnitt hebt ihn hervor, der Rest bleibt blass stehen. Das geht auch über „Ort“, jetzt nach Gebäuden geordnet.",
+          "Internet und VPN laufen am Boden vor den Gebäuden entlang statt als Bögen durch die Luft.",
+        ],
+        images: [
+          {
+            file: "0.422.0-topologie-gebaeude-vorher.webp",
+            alt: "Bisherige 3D-Ansicht: Etagen aller Gebäude ohne klare Trennung nebeneinander, VPN als Bögen in der Luft",
+            label: "Vorher",
+          },
+          {
+            file: "0.422.0-topologie-gebaeude-nachher.webp",
+            alt: "Neue 3D-Ansicht: Gebäude auf eigenen Platten mit Namen, Abschnitte als getrennte Blöcke, Internet und VPN als Linien am Boden",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.419.0",
     date: "2026-12-29",
     summary:

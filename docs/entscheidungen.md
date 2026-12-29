@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 29.12.2026 | Topologie in 3D: Internet, VPN-Tunnel und HA-Linie laufen am Boden vor und zwischen den Gebäuden, nicht als Bögen | Bögen durch die Luft kreuzten fremde Gebäude; am Boden ist zu sehen, was zusammenhängt, auch bei vielen Gebäuden. Der Netzplan ist flach und behält seine Bögen |
 | 29.12.2026 | Einen HA-Verbund erkennt der Netzplan bei jedem Aufruf an den Seriennummern der Mitglieder (`modules/racks/clusters.py`), gespeichert wird er nicht. Er hängt am Mitglied mit der kleinsten Kennung, nicht am aktiven | Nichts Gespeichertes kann veralten, wenn ein Verbund aufgelöst wird. Bei einem Failover bleiben Platz, Tunnel und Zuordnungen, wo sie sind |
 | 29.12.2026 | VPN-Tunnel im Netzplan sind eine eigene Angabe, keine Verbindung wie ein Kabel | Weg und Ausfall rechnen mit Leitungen. Ob ein Tunnel gerade steht, ist nicht bekannt; zählte er mit, sähe ein Ausfall harmloser aus, als er ist |
 | 29.12.2026 | Gefundene Switches: Das Modell wählt eine Person einmal je Typ (erste sechs Zeichen der Seriennummer), keine eingebaute Liste der Modelle | Die FortiGate meldet das Modell verwalteter Switches nicht. Eine Liste müsste mit jedem neuen Modell gepflegt werden; die eigene Wahl gilt ab dem zweiten Gerät von selbst |

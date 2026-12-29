@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 29.12.2026 | 0.422.0 | Topologie in 3D: Gebäude und Abschnitte abgrenzen | nur Versionsdateien | unabhängiger Prüfer; `topologySpace.test.ts`, `scene/NetStage.test.tsx` |
 | 29.12.2026 | 0.419.0 | Topologie: HA-Verbund, Ausfall eines Raums | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_ha.py`, `topologyPage.test.tsx` |
 | 29.12.2026 | 0.417.0 | Topologie: VPN-Tunnel zwischen Firewalls, Gegenseite zuordnen | `backend/migrations/versions/0203_vpn_tunnel.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_tunnels.py`, `topologyPage.test.tsx` |
 | 29.12.2026 | 0.416.0 | Gefundene Switches und Firewalls gesammelt als Rack-Geräte anlegen | `backend/werkbank/main.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_racks_found.py`, `foundDevices.test.tsx` |

@@ -189,6 +189,73 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   await cleanUp(page, tag);
 });
 
+test("Topologie in 3D: Gebäude und Abschnitt hervorheben", async ({
+  page,
+}, testInfo) => {
+  test.slow();
+  const tag = `Ort ${testInfo.project.name}`;
+  await loginAs(page, ROLES, "Rita Rack");
+  await smallNet(page, tag);
+  // Drei Orte aus einem Raum: beide Switches stehen in anderen Abschnitten bzw. Gebäuden
+  await page.route("**/api/racks/topologie", async (route) => {
+    const answer = await route.fetch();
+    const data = (await answer.json()) as {
+      units: { name: string; room: Record<string, unknown> | null }[];
+    };
+    const other: Record<string, Record<string, unknown>> = {
+      [`fw ${tag}`]: { site: "Hauptgebäude", site_id: 987001, section: "A" },
+      [`sw-1 ${tag}`]: {
+        site: "Hauptgebäude",
+        site_id: 987001,
+        section: "B",
+        id: 987002,
+        floor_id: 987002,
+      },
+      [`sw-2 ${tag}`]: {
+        site: "Werkstatt",
+        site_id: 987003,
+        section: "Halle",
+        id: 987003,
+        floor_id: 987003,
+      },
+    };
+    const units = data.units
+      .filter(({ name }) => name in other)
+      .map((unit) => ({
+        ...unit,
+        room: { ...unit.room, ...other[unit.name] },
+      }));
+    await route.fulfill({ json: { ...data, units } });
+  });
+  await page.goto("/bestand/racks/topologie?darstellung=3d");
+  const space = page.getByRole("region", { name: /^3D-Ansicht der Räume/ });
+  await expect(space.locator("canvas")).toBeVisible();
+  const signs = page.locator('.topo-sign[data-art="gebaeude"]');
+  await expect(signs.filter({ hasText: "Hauptgebäude" })).toBeVisible();
+  await expect(signs.filter({ hasText: "Werkstatt" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Nach Gebäuden geordnet; das andere Gebäude bleibt mit Namen stehen, aber blass
+  const spot = page.getByRole("combobox", { name: "Ort", exact: true });
+  await expect(
+    spot.locator('optgroup[label="Hauptgebäude"] option'),
+  ).toHaveCount(3);
+  await spot.selectOption({ label: "Hauptgebäude, ganz" });
+  const faint = signs.filter({ hasText: "Werkstatt" });
+  await expect(faint).toHaveAttribute("data-ton", "blass");
+  await expect(signs.filter({ hasText: "Hauptgebäude" })).not.toHaveAttribute(
+    "data-ton",
+    "blass",
+  );
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("button", { name: "Alles zeigen" }).click();
+  await expect(spot).toHaveValue("");
+  await expect(faint).not.toHaveAttribute("data-ton", "blass");
+
+  await cleanUp(page, tag);
+});
+
 test("Topologie: Gerät mit der Maus ziehen, dunkel lesbar", async ({
   page,
 }, testInfo) => {
