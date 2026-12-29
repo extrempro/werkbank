@@ -76,7 +76,9 @@ def parse_neighbors(text: str) -> tuple[dict[str, Any], bool]:
         # Die Vorlage lässt sie schon weg; hier zählt es unabhängig davon
         if _is_end_device(caps):
             omitted += 1
-        elif found["port"] and (found["chassis"] or found["name"]):
+        # Ohne Kennung und Namen, z. B. wenn die Vorlage eine IP-Adresse weglässt, bleibt immerhin,
+        # dass sich an dem Anschluss jemand meldet
+        elif found["port"]:
             neighbors.append({**found, "caps": caps})
     own = {"chassis": _word(raw["self"].get("chassis")), "name": _word(raw["self"].get("name"))}
     data = {"self": own, "ports": ports, "neighbors": neighbors, "omitted": omitted}

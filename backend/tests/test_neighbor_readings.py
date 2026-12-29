@@ -72,9 +72,11 @@ def test_end_devices_are_only_counted() -> None:
     assert [row["name"] for row in data["neighbors"]] == ["sw-03", "unbekannt"]
 
 
-def test_neighbors_without_port_or_identity_are_left_out() -> None:
+def test_neighbors_without_port_are_left_out() -> None:
+    # Ohne Kennung und Namen bleibt, dass sich an dem Anschluss jemand meldet
     nobody = neighbor(chassis=None, name=None)
-    assert parse_neighbors(value(neighbor(port=""), nobody))[0]["neighbors"] == []
+    (kept,) = parse_neighbors(value(neighbor(port=""), nobody))[0]["neighbors"]
+    assert kept["port"] == nobody["port"] and kept["chassis"] == kept["name"] == ""
 
 
 @pytest.mark.parametrize(
