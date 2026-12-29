@@ -87,6 +87,20 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.422.1",
+    date: "2026-12-29",
+    summary: "Aus NetBox kommt der Platz im Rack jetzt auch für Geräte, die es hier schon gibt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Aus NetBox holen: Steht ein Gerät hier noch in keinem Rack, ist sein Platz aus NetBox jetzt vorausgewählt, auch mit „Nur, was noch nicht übernommen ist“. Einen Platz, den du eingetragen hast, überschreibt nichts ungefragt.",
+          "Fehlt in NetBox die Höheneinheit, steht das jetzt mit dem Namen des Geräts dabei.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.422.0",
     date: "2026-12-29",
     summary: "In der 3D-Ansicht der Topologie sind Gebäude und Abschnitte klar getrennt.",
