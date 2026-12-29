@@ -174,6 +174,7 @@ test("DNS-Abgleich: alte Adresse führt zu Netz, Prüfblatt mit Soll", async ({
     missing: ["192.0.2.5"],
     extra: ["192.0.2.6"],
     notes: [],
+    can_adopt: true,
     link: "/bestand/netz/dns/1?auswahl=1",
   });
   let reason = "";
@@ -225,6 +226,107 @@ test("DNS-Abgleich: alte Adresse führt zu Netz, Prüfblatt mit Soll", async ({
   expect(reason).toBe("Umzug geplant");
 });
 
+test("DNS-Abgleich: Nameserver mit TTL übernehmen, das neue Ergebnis erscheint von selbst", async ({
+  page,
+}) => {
+  await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
+  let state: "abweichend" | "uebernommen" | "ok" = "abweichend";
+  let sent: unknown = null;
+  const run = {
+    id: 3,
+    started_at: "2026-12-01T08:00:00Z",
+    finished_at: "2026-12-01T08:01:00Z",
+    status: "ok",
+    error: null,
+    zones: 1,
+    records: 1,
+    queries: 1,
+    counts: { abweichend: 1 },
+    delegations: [],
+    skipped_types: {},
+  };
+  await page.route("**/api/netz/abgleich", (route) => {
+    const open = state === "abweichend";
+    return route.fulfill({
+      json: {
+        enabled: true,
+        interval_hours: 4,
+        last_run: run,
+        result_run: run,
+        next_run_at: null,
+        rows: [
+          {
+            key: "example.com|NS",
+            fqdn: "example.com",
+            type: "NS",
+            zone: "example.com",
+            status: state,
+            new: false,
+            expected: [open ? "ns1.alt.example." : "ns1.example.net."],
+            inactive: [],
+            public: ["ns1.example.net."],
+            missing: open ? ["ns1.alt.example."] : [],
+            extra: open ? ["ns1.example.net."] : [],
+            notes: open ? ["TTL öffentlich 85012 s, in der Zone 3600 s."] : [],
+            public_ttl: open ? 85012 : null,
+            zone_ttl: open ? 3600 : null,
+            suggested_ttl: open ? 86400 : null,
+            can_adopt: open,
+            link: "/bestand/netz/dns/1?auswahl=1",
+          },
+        ],
+        history: [],
+      },
+    });
+  });
+  await page.route("**/api/netz/abgleich/adopt", (route) => {
+    sent = route.request().postDataJSON();
+    state = "uebernommen";
+    return route.fulfill({
+      json: {
+        added: 1,
+        removed: 1,
+        deactivated: 0,
+        rechecked: 0,
+        ttl: 86400,
+        cname: null,
+        recheck: true,
+      },
+    });
+  });
+  await page.goto("/bestand/netz/abgleich");
+  await page.getByRole("button", { name: "example.com", exact: true }).click();
+  const sheet = page.getByRole("dialog", {
+    name: "DNS-Eintrag: example.com (NS)",
+  });
+  await expect(sheet.getByLabel(/Neue TTL in Sekunden/)).toHaveValue("86400");
+  await expectNoA11yViolations(page);
+  await sheet
+    .getByRole("button", { name: "Öffentlichen Stand übernehmen" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Übernehmen" })
+    .click();
+  await expect(
+    page.getByText(/^Übernommen: 1 Wert neu, 1 Wert entfernt, TTL jetzt 86400/),
+  ).toBeVisible();
+  expect(sent).toEqual({ key: "example.com|NS", ttl: 86400 });
+  // Kacheln statt Filterknöpfe: Am Handy sind die Filter eine Auswahl
+  await page.getByRole("button", { name: /^Geprüft 1/ }).click();
+  await expect(
+    page.getByText("wird neu geprüft", { exact: true }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  state = "ok";
+  await expect(page.getByText(/noch nicht neu geprüft/)).toHaveCount(0, {
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByRole("button", { name: /^In Ordnung 1$/ }),
+  ).toBeVisible();
+});
+
 test("DNS-Abgleich: interner Eintrag zeigt die DNS-Server und den zweiten Server", async ({
   page,
 }) => {
@@ -268,6 +370,7 @@ test("DNS-Abgleich: interner Eintrag zeigt die DNS-Server und den zweiten Server
             ],
             source: "intern",
             second: [],
+            can_adopt: true,
             link: "/bestand/netz/dns/3?auswahl=7",
           },
         ],

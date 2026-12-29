@@ -35,6 +35,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
 | 29.12.2026 | 0.415.0 | Topologie: gemeinsame Anordnung, Punkte klären, Verbindungen als Kabel übernehmen | `backend/werkbank/main.py`, `backend/migrations/versions/0202_netzplan.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_decide.py`, `tests/test_topology.py`, `topologyPage.test.tsx` |
+| 29.12.2026 | 0.413.0 | Aktive und passive Rack-Geräte, Art für mehrere Geräte setzen | `backend/migrations/versions/0201_rack_passiv.py`, Versionsangaben | unabhängiger Prüfer; `tests/test_rack_activity.py`, `tests/test_migration_0201.py` |
 | 29.12.2026 | 0.411.0 | Topologie in 3D | nur Versionsdateien | unabhängiger Prüfer; `tests/test_topology.py`, `topologyPage.test.tsx`, `topologySpace.test.ts` |
 | 29.12.2026 | 0.410.0 | Topologie: Nachbarn der Switches einlesen, Netzplan und Liste | `backend/werkbank/main.py`, `backend/migrations/env.py`, `backend/migrations/versions/0200_nachbarn.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology.py`, `tests/test_neighbor_readings.py`, `tests/test_navigation.py`, `topologyPage.test.tsx` |
 | 29.12.2026 | 0.409.0 | SSIDs der Access Points und Abgleich der VLANs am Switch-Anschluss | `backend/migrations/versions/0199_access_point_wlan.py`, Versionsangaben | unabhängiger Prüfer; `tests/test_access_point_wlan.py`, `tests/test_migration_0199.py` |

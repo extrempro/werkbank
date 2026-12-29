@@ -1,6 +1,6 @@
 """Anschlüsse eines Geräts oder Modells: Gruppen gleicher Anschlüsse mit Nummern."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -219,6 +219,16 @@ def drop_supply(db: Session, device_id: int) -> None:
         .where(RackPort.group_id.in_(groups), RackPort.poe == power.GIVES)
         .values(poe="", poe_standard="")
     )
+
+
+def gives_supply(db: Session, device_ids: Collection[int]) -> bool:
+    """Liefert ein Anschluss dieser Geräte PoE?"""
+    ports = (
+        select(RackPort.id)
+        .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+        .where(RackPortGroup.device_id.in_(device_ids), RackPort.poe == power.GIVES)
+    )
+    return db.scalar(ports.limit(1)) is not None
 
 
 def port_details(db: Session, device_id: int) -> dict[str, str]:

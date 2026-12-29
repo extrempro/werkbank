@@ -2494,7 +2494,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Rack-Gerät",
-                    "Server, Switch, Patchfeld, Steckdosenleiste und so weiter. Größe und Anschlüsse bringt das Modell mit.",
+                    "Server, Switch, Patchfeld, Fachboden und so weiter, aktiv oder passiv. Größe und Anschlüsse bringt das Modell mit.",
                     ["it-bestand", "rack-geraete"],
                   ],
                   [
@@ -3859,6 +3859,10 @@ export const AREAS: readonly Area[] = [
                     "die Abfrage ging nicht, z. B. keine Antwort des Resolvers oder der DNS-Server",
                   ],
                   ["inaktiv", "in der Zone nicht aktiv; öffentlich wie erwartet nicht vorhanden"],
+                  [
+                    "wird neu geprüft",
+                    "der Stand aus dem DNS steht schon in der Zone, der nächste Abgleich fehlt noch",
+                  ],
                 ],
               },
               {
@@ -3866,7 +3870,10 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Die Filter über der Liste: „Probleme“ zeigt abweichende, fehlende und fehlerhafte Einträge, „Neu“ nur die, die beim letzten Lauf dazukamen, „Bewusst so gelassen“ die bewusst so gelassenen, „Alle“ alles. Das Suchfeld filtert nach Name, Zone, Typ und Wert.",
                   "Ein Klick auf einen Eintrag öffnet ein Blatt von rechts: Soll (Werkbank) und öffentlich nebeneinander, Name und Werte zum Kopieren und „Zum Eintrag in der Zone“. Mit den Pfeiltasten blätterst du, Esc oder Zurück im Browser schließt das Blatt.",
-                  "Wer „Pflegen“ hat, kann eine Abweichung auf zwei Arten auflösen: Ist der Eintrag beim Anbieter falsch, korrigierst du ihn dort; ist die Zone in der Werkbank veraltet, übernimmt „Öffentlichen Stand übernehmen“ (intern: „Stand der DNS-Server übernehmen“) die Werte aus dem DNS in die Zone. Fehlt ein Eintrag im DNS, setzt diese Aktion ihn auf „nicht aktiv“.",
+                  "Wer „Pflegen“ hat, kann eine Abweichung auf zwei Arten auflösen: Ist der Eintrag beim Anbieter falsch, korrigierst du ihn dort; ist die Zone in der Werkbank veraltet, übernimmt „Öffentlichen Stand übernehmen“ (intern: „Stand der DNS-Server übernehmen“) die Werte aus dem DNS in die Zone. Fehlt ein Eintrag im DNS, setzt diese Aktion ihn auf „nicht aktiv“. Steht dort stattdessen ein CNAME, kommt er dafür in die Zone.",
+                  "Weicht die TTL ab, gibst du beim Übernehmen die neue an. Gemessen wird oft nur die Restzeit, deshalb schlägt die Werkbank den nächsten üblichen Wert vor, z. B. 86400 statt 85012.",
+                  "War bei einem der Werte „Im Abgleich prüfen“ ausgeschaltet, schaltet das Übernehmen es wieder ein. Die Rückmeldung nennt alles, was sich geändert hat.",
+                  "Übernommene Einträge zählen nicht mehr als Problem und stehen unter „Alle“ als „wird neu geprüft“. Der nächste Abgleich startet gleich, und die Seite zeigt das Ergebnis von selbst. Ist der Abgleich ausgeschaltet, bleibt es dabei, bis er wieder läuft.",
                   "„Bewusst so lassen“ mit einem Grund lässt eine gewollte Abweichung stehen. Sie zählt dann nicht mehr als Problem und meldet sich nicht in der Glocke, bis sich Stand oder Werte ändern. „Wieder öffnen“ hebt das auf.",
                   "Interne Zonen mit zwei DNS-Servern: Antworten die beiden unterschiedlich, zählt der Eintrag als abweichend, und im Blatt steht die Antwort des zweiten Servers. Oft ist dann nur die Replikation noch nicht durch. Antwortet ein Server nicht, vergleicht die Werkbank mit dem anderen und sagt das im Hinweis.",
                   "Nicht geprüft werden Zonen ohne Prüfung, Reverse-Zonen privater Adressen über den öffentlichen Resolver (intern schon), Einträge mit ausgeschaltetem „Im Abgleich prüfen“ und Typen, die der Abgleich nicht kennt.",
@@ -4718,7 +4725,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Rack-Gerät ist alles, was in einem Rack sitzt oder sitzen soll: Server, Switches, Speicher, Patchfelder, Steckdosenleisten.",
+                text: "Ein Rack-Gerät ist alles, was in einem Rack sitzt oder sitzen soll: Server, Switches, Speicher, Patchfelder, Steckdosenleisten, auch Kabelführungen, Fachböden und Blenden.",
               },
               { kind: "heading", text: "Vorher nötig" },
               {
@@ -4733,10 +4740,29 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Wähl unter „Rack-Geräte“ „Gerät anlegen“ oder tipp im Rack auf einen freien Platz.",
-                  "Entscheide, ob das Gerät nur hier geführt wird, schon im IT-Bestand steht oder dort auch angelegt werden soll. Für Patchfelder und Steckdosenleisten genügt „nur hier“.",
+                  "Entscheide, ob das Gerät nur hier geführt wird, schon im IT-Bestand steht oder dort auch angelegt werden soll. Für Patchfelder, Steckdosenleisten, Fachböden und Blenden genügt „nur hier“.",
                   "Wähl ein Modell oder leg ein neues an. Von ihm kommen Größe und Anschlüsse.",
                   "Gib dem Gerät einen Namen, meist den Hostnamen.",
                   "Wähl das Rack. Vorgeschlagen ist der unterste freie Platz, der passt.",
+                ],
+              },
+              { kind: "heading", text: "Aktiv oder passiv" },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "aktiv",
+                    "hat eigene Technik, z. B. Server, Switch, Firewall, Speicher und USV. Dort stehen Firmware, Wartung und IP-Adressen",
+                  ],
+                  [
+                    "passiv",
+                    "Patchfeld, Kabelführung, Fachboden und Blende. Diese Angaben fehlen dort, und im Rack treten sie farblich zurück",
+                  ],
+                  [
+                    "Steckdosenleiste",
+                    "passiv, bis sie einen Netzwerkanschluss (Kupfer oder LWL) hat, z. B. für die Fernsteuerung",
+                  ],
+                  ["Sonstiges", "hier wählst du selbst. Das Modell schlägt es für neue Geräte vor"],
                 ],
               },
               { kind: "heading", text: "Senkrechte Steckdosenleisten" },
@@ -4765,6 +4791,10 @@ export const AREAS: readonly Area[] = [
                   [
                     "Was heißt „Raum weicht vom Rack ab“?",
                     "Im IT-Bestand steht ein anderer Raum. Den passt dort an, wer den IT-Bestand bearbeiten darf. Hast du dieses Recht, setzt die Werkbank den Raum beim Einbauen selbst.",
+                  ],
+                  [
+                    "Meine Fachböden stehen noch als „Sonstiges“ da. Wie ändere ich das?",
+                    "Hake sie in der Liste an und wähl „Bearbeiten“ und „Art“. Vor dem Speichern siehst du, was sich ändert. Von selbst stellt die Werkbank nichts um.",
                   ],
                   [
                     "Darf mein Gerät in ein fremdes Rack?",
@@ -4807,6 +4837,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
+                  "Passive Geräte haben weder Firmware und Wartung noch IP-Adressen. Wird ein Gerät passiv, sind Firmware und Wartung nur ausgeblendet und kommen zurück, wenn es wieder aktiv ist. IP-Adressen löst du vorher.",
                   "Unter „Geräteinfos“ stehen Firmware, Wartung, Notiz und die eigenen Felder, dazu IP-Adressen, Stack und Stromversorgung. Bei USV und Steckdosenleiste steht der Strom gleich bei den Anschlüssen.",
                   "Modell, Seriennummer, Garantie und Betriebssystem kommen bei verknüpften Geräten aus dem IT-Bestand.",
                   "Die Rolle sagt, welche Aufgabe das Gerät hat, z. B. „Core-Switch“. Sie ist freiwillig und ändert keine Rechte. Fehlt eine, wählst du beim Bearbeiten „neue Rolle“.",
@@ -4847,7 +4878,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Du filterst und gruppierst nach Rolle, PoE und Stack. Mehrere Geräte hakst du an und änderst sie mit „Bearbeiten“ zusammen.",
+                  "Du filterst und gruppierst nach Rolle, PoE, Stack und nach aktiv oder passiv. Mehrere Geräte hakst du an und änderst sie mit „Bearbeiten“ zusammen, auch ihre Art.",
                   "Switches eines Stacks stehen als Block zusammen. „Stacks zusammen zeigen“ schaltet das aus, „Ganzen Stack zeigen“ holt Mitglieder dazu, die die Suche nicht getroffen hat.",
                 ],
               },
@@ -4857,7 +4888,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Warum sehe ich keine IP-Adressen?",
-                    "Dafür brauchst du das Recht „Netz: Lesen“.",
+                    "Dafür brauchst du das Recht „Netz: Lesen“. Passive Geräte haben keine.",
                   ],
                   [
                     "Warum fehlt eine Adresse beim Zuordnen?",
@@ -5022,6 +5053,7 @@ export const AREAS: readonly Area[] = [
                   "Jede Gruppe von Anschlüssen hat Art, Anzahl, Bezeichnung und Seite. Mit der Bezeichnung „SFP“ heißen sie „SFP 1“, „SFP 2“ und so weiter.",
                   "Für PoE legst du je Gruppe fest, welche Anschlüsse Strom liefern oder brauchen.",
                   "Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind. An ihnen stellst du es einmal unter „Anschlüsse ändern“ ein.",
+                  "Aus der Art ergibt sich, ob Geräte aktiv oder passiv sind. Nur bei „Sonstiges“ wählst du es; das gilt als Vorschlag für neue Geräte.",
                   "Verknüpfst du es mit einem Modell im IT-Bestand, wird es beim Eintragen eines solchen Geräts vorgeschlagen.",
                 ],
               },

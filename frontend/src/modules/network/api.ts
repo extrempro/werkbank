@@ -6,7 +6,7 @@ export type ZoneKind = "oeffentlich" | "intern";
 export type ZoneCheck = "oeffentlich" | "intern" | "keine";
 /** Stand eines Eintrags aus dem letzten Abgleich; „ohne_pruefung“ und „offen“ von der Werkbank */
 export type RecordStatus =
-  "ok" | "abweichend" | "fehlt" | "fehler" | "inaktiv" | "ohne_pruefung" | "offen";
+  "ok" | "abweichend" | "fehlt" | "fehler" | "inaktiv" | "ohne_pruefung" | "uebernommen" | "offen";
 
 export interface ZoneContract {
   id: number;
@@ -110,6 +110,7 @@ export const RECORD_STATUS_LABELS: Record<RecordStatus, string> = {
   fehler: "Fehler",
   inaktiv: "nicht aktiv",
   ohne_pruefung: "ohne Prüfung",
+  uebernommen: "wird neu geprüft",
   offen: "noch nicht geprüft",
 };
 
@@ -120,6 +121,7 @@ export const RECORD_STATUS_PILL: Record<RecordStatus, string> = {
   fehler: "pill pill-todo",
   inaktiv: "pill pill-neutral",
   ohne_pruefung: "pill pill-neutral",
+  uebernommen: "pill pill-neutral",
   offen: "pill pill-neutral",
 };
 

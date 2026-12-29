@@ -40,6 +40,67 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.413.0",
+    date: "2026-12-29",
+    summary: "Racks unterscheiden aktive und passive Geräte.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Rack treten passive Geräte wie Patchfelder und Blenden zurück. Server, Switches und andere aktive Geräte fallen so schneller auf.",
+          "Es gibt drei neue Arten: Kabelführung, Fachboden und Blende. Sie sind passiv wie das Patchfeld. Eine Steckdosenleiste ist aktiv, sobald sie einen Netzwerkanschluss hat. Bei „Sonstiges“ wählst du selbst.",
+          "Passive Geräte fragen nicht mehr nach Firmware, Wartung und IP-Adressen. Was dort schon eingetragen war, bleibt gespeichert und kommt zurück, wenn das Gerät wieder aktiv ist.",
+          "In der Liste der Rack-Geräte filterst, gruppierst und suchst du nach aktiv oder passiv. Der Excel-Export hat dafür eine Spalte.",
+          "Stehen Fachböden oder Blenden bei dir noch unter „Sonstiges“? Hake sie in der Liste an und stell unter „Bearbeiten“ die Art für alle zusammen um.",
+        ],
+        images: [
+          {
+            file: "0.413.0-rack-aktiv-passiv-vorher.webp",
+            alt: "Rack mit Switch, Kabelführung, Patchfeld, Firewall, Blende, Servern, Fachboden und USV, fast alle gleich hell",
+            label: "Vorher",
+            caption: "Fast alle Geräte sahen gleich aus",
+          },
+          {
+            file: "0.413.0-rack-aktiv-passiv-nachher.webp",
+            alt: "Dasselbe Rack: Kabelführung, Patchfeld, Blende und Fachboden sind dunkel, Switch, Firewall, Server und USV hell",
+            label: "Nachher",
+            caption: "Passive Geräte treten zurück",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.412.0",
+    date: "2026-12-29",
+    summary: "Im DNS-Abgleich wirkt das Übernehmen jetzt vollständig und sofort sichtbar.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "DNS-Abgleich: Übernimmst du den öffentlichen Stand, kommt eine abweichende TTL jetzt mit. Du siehst einen Vorschlag und kannst ihn ändern. Bisher blieben solche Einträge, oft Nameserver, trotz Erfolgsmeldung abweichend.",
+          "Steht ein Wert schon in der Zone, wird aber nicht geprüft, schaltet das Übernehmen „Im Abgleich prüfen“ wieder ein. Ist ein Name öffentlich ein CNAME geworden, kommt der CNAME in die Zone.",
+          "Übernommene Einträge zählen gleich nicht mehr als Problem und stehen als „wird neu geprüft“ da. Das neue Ergebnis erscheint von selbst, auch nach „Jetzt prüfen“.",
+          "Die Meldung nennt, was sich in der Zone wirklich geändert hat.",
+        ],
+        images: [
+          {
+            file: "0.412.0-dns-uebernehmen-vorher.webp",
+            alt: "Blatt eines Nameserver-Eintrags mit dem Knopf „Öffentlichen Stand übernehmen“, ohne Angabe zur TTL",
+            label: "Vorher",
+            caption: "Die abweichende TTL blieb stehen",
+          },
+          {
+            file: "0.412.0-dns-uebernehmen-nachher.webp",
+            alt: "Dasselbe Blatt mit dem Feld „Neue TTL in Sekunden“ und dem Vorschlag 86400 über dem Knopf",
+            label: "Nachher",
+            caption: "Die TTL kommt mit",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.411.0",
     date: "2026-12-29",
     summary: "Die Topologie gibt es jetzt auch in 3D.",

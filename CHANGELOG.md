@@ -4,6 +4,31 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.413.0] – 2026-12-29
+
+### Hinzugefügt
+
+- **Rack-Geräte, aktiv oder passiv:** ergibt sich aus der Art (`modules/racks/activity.py`), bei Steckdosenleisten aus dem Netzwerkanschluss, nur bei „Sonstiges“ aus der Wahl am Modell oder Gerät (`passive`, Migration 0201). Neue Arten Kabelführung, Fachboden und Blende. Filter, Gruppieren, Suche und Spalte im Excel-Export; in CSV-Dateien die Spalte „Passiv“ bei Modellen und Geräten. Beim Holen aus NetBox werden die neuen Arten bei neuen Modellen am Namen erkannt.
+- **Mehrere Rack-Geräte bearbeiten:** „Art“ setzen, mit Vorschau (`modules/racks/kind_change.py`, dieselben Prüfungen wie am einzelnen Gerät).
+- **Gemeinsame Liste (`GroupedList`):** zweite Einteilung als Knopfleiste (`split`).
+
+### Geändert
+
+- **Passive Rack-Geräte:** ohne Firmware, Wartung und IP-Adressen. Vorhandene Angaben zu Firmware und Wartung bleiben gespeichert; mit zugeordneten IP-Adressen lässt sich ein Gerät nicht passiv machen (409). Bisher galt das nur für Patchfelder und IP-Adressen. Eine Steckdosenleiste nimmt neue IP-Adressen erst mit einem Netzwerkanschluss an.
+- **Rackansicht, auch in der Doku:** passive Geräte sind zurückhaltender gezeichnet.
+
+## [0.412.0] – 2026-12-29
+
+### Geändert
+
+- **DNS-Abgleich, Stand aus dem DNS übernehmen:** Übernommene Einträge haben bis zum nächsten Lauf den Status `uebernommen`, zählen nicht als Abweichung und zeigen das neue Soll. Die Seite sieht danach und nach „Jetzt prüfen“ selbst nach dem neuen Lauf. Die Rückmeldung nennt, was sich geändert hat; ob sich etwas übernehmen lässt, sagt der Server je Zeile (`can_adopt`, `adopt_blocked`).
+
+### Behoben
+
+- **DNS-Abgleich, TTL:** Das Übernehmen ließ eine abweichende TTL stehen, der Eintrag blieb abweichend. Die neue TTL gehört jetzt dazu, mit einem Vorschlag, weil Resolver oft nur die Restzeit melden.
+- **DNS-Abgleich, Einträge ohne Prüfung:** Steht ein Wert schon in der Zone, aber mit ausgeschaltetem „Im Abgleich prüfen“, schaltet das Übernehmen es ein. Vorher änderte sich nichts.
+- **DNS-Abgleich, CNAME:** Ist ein Name öffentlich ein CNAME geworden, kommt er beim Übernehmen in die Zone. Gleiche Werte bleiben samt Notiz stehen, auch ohne Punkt am Ende geschrieben.
+
 ## [0.411.0] – 2026-12-29
 
 ### Neu
