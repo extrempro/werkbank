@@ -40,6 +40,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.421.0",
+    date: "2026-12-29",
+    summary: "DNS-Einträge zeigen jetzt, was sie bewirken, SPF, DMARC und DKIM in Teilen erklärt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "DNS-Zonen: Ein Klick auf einen Eintrag zeigt oben, was er bewirkt, z. B. bei MX alle Mailserver in ihrer Reihenfolge oder bei einer Adresse, welche Namen sie noch haben. Mit „Vorige“ und „Nächste“ blätterst du durch die Zone.",
+          "SPF, DMARC und DKIM sind in ihre Teile zerlegt, jeder mit einer Erklärung. Fehler und Schwächen stehen als Hinweis dabei.",
+          "Bei SPF siehst du, welche Server ein eingebundener Dienst freigibt und wie viele der 10 erlaubten DNS-Abfragen verbraucht sind.",
+        ],
+        images: [
+          {
+            file: "0.421.0-dns-eintrag-vorher.webp",
+            alt: "Blatt zu einem SPF-Eintrag: Name, Stand, Typ und Wert als Text untereinander",
+            label: "Vorher",
+          },
+          {
+            file: "0.421.0-dns-eintrag-nachher.webp",
+            alt: "Blatt zu einem SPF-Eintrag: oben ein Satz, wer Mails senden darf, ein Balken mit 9 von 10 DNS-Abfragen, darunter jeder Bestandteil mit Erklärung",
+            label: "Nachher",
+          },
+        ],
+      },
+      {
+        area: "IT-Tools",
+        entries: [
+          "Mail-Check: Nutzen zwei Dienste im SPF denselben dritten, meldet er das nicht mehr fälschlich als Schleife. Erlaubt ein eingebundener Dienst jedem das Senden, warnt er jetzt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.417.1",
     date: "2026-12-29",
     summary:

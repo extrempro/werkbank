@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.421.0] – 2026-12-29
+
+### Neu
+
+- **DNS-Zonen, Detail eines Eintrags:** Blatt mit „Vorige“ und „Nächste“, oben steht je Typ, was der Eintrag bewirkt (`modules/network/RecordSheet.tsx`, `recordText.ts`).
+- **SPF, DMARC und DKIM zerlegt:** jeder Bestandteil mit Erklärung, dazu Warnungen (`RecordMail.tsx`). Bei SPF die Zahl der DNS-Abfragen gegen die Grenze von 10 und eingebundene Dienste zum Aufklappen; deren Einträge holt der Server (`GET /api/netz/records/{id}/spf`, `modules/network/spf.py`).
+
+### Behoben
+
+- **Mail-Check, SPF:** Binden zwei Dienste denselben dritten ein, gilt das nicht mehr als Schleife. „redirect“ neben „all“ und alles hinter „all“ zählen nicht mehr als Abfrage, „+all“ in einem eingebundenen Dienst wird gemeldet.
+
 ## [0.417.1] – 2026-12-29
 
 ### Behoben
