@@ -250,7 +250,9 @@ def _check_change(
     if name := db.scalars(on_plan.order_by(PlanPlace.name)).first():
         raise conflict(f"Die Art lässt sich nicht ändern, solange dort {name} hängt.")
     if any(port.cable_id or port.run_id for port in ports):
-        raise conflict("Die Art lässt sich nicht ändern, solange dort Kabel hängen.")
+        raise conflict(
+            "Die Art lässt sich nicht ändern, solange dort Kabel oder feste Leitungen hängen."
+        )
 
 
 def set_groups(

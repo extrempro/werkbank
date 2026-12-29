@@ -48,12 +48,17 @@ class CableEnd(BaseModel):
 
 
 class CableNext(BaseModel):
-    """Letzte Station hinter dem Patchfeld"""
+    """Wohin es hinter einem Patchfeld weitergeht"""
 
-    end: CableEnd
+    # Letzte Station des Wegs; None: Gleich hinter dem Anschluss liegt der Access Point
+    end: CableEnd | None
     room_id: int | None
-    # Namen der festen Leitungen auf dem Weg dorthin
+    # Namen der festen Leitungen auf dem Weg dorthin, jede einmal
     runs: list[str]
+    # Access Point auf dem Grundriss, der dort aufgelegt ist
+    access_point: str
+    # An der letzten Station steckt vorn ein Kabel
+    plugged: bool
 
 
 class CableRow(BaseModel):
@@ -63,12 +68,12 @@ class CableRow(BaseModel):
     kind_text: str
     # Ein Kabel bleibt immer in einem Raum
     room_id: int | None
-    # Steckt nur ein Ende am Patchfeld, ist es `b`
+    # Geht es nur an einem Ende weiter, ist es `b`
     a: CableEnd
     b: CableEnd
     next: CableNext | None
-    # Access Point auf dem Grundriss, dessen Dose hinter `b` aufgelegt ist
-    access_point: str
+    # Hinter `a`; nur zwischen zwei Patchfeldern, die beide weiterführen
+    back: CableNext | None
     can_edit: bool
     created_at: datetime
     created_by: str
@@ -96,7 +101,7 @@ class _Net:
     def beyond(self, start: PortRef) -> tuple[PortRef, list[str]] | None:
         """Ab der Rückseite von `start` bis zum letzten Anschluss des Wegs"""
         ref, front, seen, passed = start, False, {start.id}, list[str]()
-        while len(seen) <= MAX_STOPS:
+        while len(seen) < MAX_STOPS:
             ends = (
                 self.cables.get(ref.cable_id or 0, [])
                 if front
@@ -141,6 +146,24 @@ def _end(ref: PortRef) -> CableEnd:
     )
 
 
+def _next(net: _Net, ref: PortRef) -> CableNext | None:
+    far = net.beyond(ref)
+    last, runs = far or (ref, [])
+    if far is None and not ref.plan_place:
+        return None
+    return CableNext(
+        end=_end(last) if far else None,
+        room_id=last.room_id,
+        runs=list(dict.fromkeys(runs)),
+        access_point=last.plan_place or "",
+        plugged=last.cable_id is not None,
+    )
+
+
+def _onward(ref: PortRef) -> tuple[bool, bool]:
+    return ref.device_kind == PATCH, ref.run_id is not None or ref.plan_place is not None
+
+
 def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) -> CablesOut:
     query = select(RackCable).order_by(RackCable.id)
     if ids is not None:
@@ -158,8 +181,7 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
         if len(ends) != 2:
             continue
         # Das Patchfeld nach hinten; zwischen zweien das, hinter dem es weitergeht
-        a, b = sorted(ends, key=lambda ref: (ref.device_kind == PATCH, ref.run_id is not None))
-        far = net.beyond(b)
+        a, b = sorted(ends, key=_onward)
         rows.append(
             CableRow(
                 id=cable.id,
@@ -169,17 +191,16 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
                 room_id=a.room_id,
                 a=_end(a),
                 b=_end(b),
-                next=CableNext(end=_end(far[0]), room_id=far[0].room_id, runs=far[1])
-                if far
-                else None,
-                access_point=b.plan_place or "",
+                next=_next(net, b),
+                back=_next(net, a),
                 can_edit=any(access.may_edit(ref.area_id) for ref in ends),
                 created_at=cable.created_at,
                 created_by=cable.created_by,
                 created_by_oid=oid_of(oids, cable.created_by_id),
             )
         )
-    used = {row.room_id for row in rows} | {row.next.room_id for row in rows if row.next}
+    used = {row.room_id for row in rows}
+    used |= {far.room_id for row in rows for far in (row.next, row.back) if far}
     return CablesOut(
         cables=rows, rooms=[room for room_id, room in room_refs(db).items() if room_id in used]
     )
@@ -198,6 +219,7 @@ class ExportIn(BaseModel):
     ids: list[DbId] | None = Field(default=None, max_length=EXPORT_MAX)
 
 
+NEXT_HEAD = ("Gerät", "Anschluss", "Raum", "Feste Leitungen", "Access Point")
 HEAD = (
     "Bezeichnung",
     "Art",
@@ -205,11 +227,23 @@ HEAD = (
     "Raum",
     *(f"{side}: {part}" for side in ("Von", "Nach") for part in ("Gerät", "Anschluss", "Platz")),
     "Dose",
-    *(f"Weiter nach: {part}" for part in ("Gerät", "Anschluss", "Raum")),
-    "Feste Leitungen",
+    *(f"{side}: {part}" for side in ("Weiter nach", "Davor") for part in NEXT_HEAD),
     "Eingetragen am",
     "Eingetragen von",
 )
+
+
+def _next_cells(far: CableNext | None, rooms: dict[int, RoomRef]) -> list[Cell]:
+    if far is None:
+        return [None] * len(NEXT_HEAD)
+    room = rooms.get(far.room_id or 0) if far.end else None
+    return [
+        far.end.device if far.end else None,
+        far.end.port if far.end else None,
+        room.name if room else None,
+        ", ".join(far.runs) or None,
+        far.access_point or None,
+    ]
 
 
 @router.post("/export")
@@ -227,17 +261,10 @@ def export_cables(request: Request, body: ExportIn, user: Reader, db: DbDep) -> 
         ]
         for end in (row.a, row.b):
             line += [end.device, end.port, end.place]
-        far = row.next
-        far_room = rooms.get(far.room_id or 0) if far else None
-        line += [
-            (row.b.label if row.b.patch else "") or row.access_point or None,
-            far.end.device if far else None,
-            far.end.port if far else None,
-            far_room.name if far_room else None,
-            ", ".join(far.runs) if far else None,
-            row.created_at.date(),
-            row.created_by or None,
-        ]
+        line.append((row.b.label or None) if row.b.patch else None)
+        for far in (row.next, row.back):
+            line += _next_cells(far, rooms)
+        line += [row.created_at.date(), row.created_by or None]
         rows.append(line)
     count = len(data.cables)
     ip = request_ip(request)

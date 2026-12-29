@@ -299,7 +299,9 @@ def _device_of(db: Session, port_id: int) -> RackDevice:
 def _slice(db: Session, device: RackDevice, port_id: int, count: int) -> list[PortRef]:
     """`count` Anschlüsse ab dem ersten, alle gleicher Art und hinten noch frei."""
     if device.kind != PATCH:
-        raise conflict(f"{device.name} ist kein Patchfeld. Feste Leitungen enden nur dort.")
+        raise conflict(
+            f"{device.name} ist kein Patchfeld. Feste Leitungen enden nur an Patchfeldern."
+        )
     if device.rack_id is None:
         raise conflict(f"{device.name} ist nicht eingebaut. Bau es zuerst in ein Rack ein.")
     refs = port_refs(db, RackDevice.id == device.id)

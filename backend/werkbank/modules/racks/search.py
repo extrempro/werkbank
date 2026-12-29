@@ -15,7 +15,7 @@ from werkbank.modules.inventory.models import (
 )
 from werkbank.modules.monitoring.fortigate.models import FgDevice
 from werkbank.modules.racks.access_point_view import sees_new, sees_stock
-from werkbank.modules.racks.cables import cable_ends
+from werkbank.modules.racks.cables import PATCH, cable_ends
 from werkbank.modules.racks.common import RACK_ROLES, he_text
 from werkbank.modules.racks.models import (
     KINDS,
@@ -233,7 +233,10 @@ def _cables(ctx: SearchContext) -> list[SearchHit]:
             module=MODULE,
             kind="Patchkabel",
             title=row.label,
-            subtitle=" nach ".join(ref.title for ref in ends.get(row.id, [])),
+            subtitle=" nach ".join(
+                ref.title
+                for ref in sorted(ends.get(row.id, []), key=lambda ref: ref.device_kind == PATCH)
+            ),
             link=f"/bestand/racks/kabel?auswahl={row.id}",
         )
         for row in rows

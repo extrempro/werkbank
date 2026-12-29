@@ -172,7 +172,7 @@ export function RunsTab({
   return (
     <GroupedList<Run, Sort, Group>
       rows={runs}
-      noun={["feste Leitung", "feste Leitungen"]}
+      noun={["feste Leitung", "feste Leitungen", "festen Leitungen"]}
       storageKey="werkbank-strecken-ansicht"
       placeholder="Name, Raum, Patchfeld …"
       search={search}

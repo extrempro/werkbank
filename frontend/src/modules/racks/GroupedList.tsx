@@ -215,8 +215,9 @@ export function GroupedList<
   sheet,
 }: {
   rows: readonly T[];
-  /** Einzahl und Mehrzahl, z. B. „Rack“, „Racks“ */
-  noun: readonly [string, string];
+  /** Einzahl und Mehrzahl, z. B. „Rack“, „Racks“; dazu, wo sie sich beugt, die Mehrzahl nach
+   *  „von 5 …“ und „Alle angezeigten …“ */
+  noun: readonly [string, string, string?];
   storageKey: string;
   placeholder: string;
   /** Suche der Seite, wenn mehrere Listen sie teilen; ohne Angabe hat die Liste ihre eigene */
@@ -318,7 +319,7 @@ export function GroupedList<
   const selection = useSelection(pickable(visible), pickable(shown), pickable(hits));
   const picks = pickable(rows).length > 0;
   const filtered = needle !== "" || filter !== all || extra !== "";
-  const [one, many] = noun;
+  const [one, many, ofMany = many] = noun;
   const span = columns.length + (picks ? 2 : 1);
 
   const rowOf = (row: T, member?: { stack: StackRef; first: boolean; last: boolean }) => (
@@ -448,7 +449,7 @@ export function GroupedList<
       <div className="list-head">
         <p role="status" className="small budget-muted">
           {filtered
-            ? `${hits.length} von ${rows.length} ${many}`
+            ? `${hits.length} von ${rows.length} ${ofMany}`
             : `${rows.length} ${rows.length === 1 ? one : many}`}
         </p>
         {stacks && rows.some((row) => stacks.of(row) !== null) && (
@@ -500,7 +501,7 @@ export function GroupedList<
                     <input
                       type="checkbox"
                       className="check"
-                      aria-label={`Alle angezeigten ${many} auswählen`}
+                      aria-label={`Alle angezeigten ${ofMany} auswählen`}
                       checked={selection.allVisible}
                       onChange={(event) => selection.toggleVisible(event.target.checked)}
                     />

@@ -4,7 +4,14 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { RACK_DEVICES_PATH } from "../../navigation";
 import { replaceParams } from "../monitoring/fortigate/params";
-import { exportCables, type Cable, type CableEnd, type Cables, type TechRoom } from "./api";
+import {
+  exportCables,
+  type Cable,
+  type CableEnd,
+  type CableNext,
+  type Cables,
+  type TechRoom,
+} from "./api";
 import { CableSheet } from "./CableSheet";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { portTitle, roomLabel, roomPlace } from "./parts";
@@ -53,50 +60,59 @@ const other = (cable: Cable) => !KINDS.some(({ value }) => value === cable.kind)
 const roomOf = (rooms: readonly TechRoom[], id: number | null) =>
   rooms.find((room) => room.id === id);
 
-/** Womit die Suche ein Patchkabel findet, auch über das Gerät hinter der festen Leitung */
+/** Womit die Suche ein Patchkabel findet, auch über das, was hinter den Patchfeldern liegt */
 export function cableTexts(cable: Cable, rooms: readonly TechRoom[]) {
-  const room = roomOf(rooms, cable.room_id);
-  const far = cable.next && roomOf(rooms, cable.next.room_id);
+  const onward = [cable.next, cable.back].filter((next) => next !== null);
   return [
     cable.label,
     cable.kind_text,
-    room && roomLabel(room),
-    room && roomPlace(room),
-    ...[cable.a, cable.b, ...(cable.next ? [cable.next.end] : [])].flatMap((end) => [
-      endTitle(end),
-      end.label,
-      end.place,
-    ]),
-    far && roomLabel(far),
-    ...(cable.next?.runs ?? []),
-    cable.access_point,
+    ...[cable, ...onward].flatMap(({ room_id: id }) => {
+      const room = roomOf(rooms, id);
+      return room ? [roomLabel(room), roomPlace(room)] : [];
+    }),
+    ...[cable.a, cable.b, ...onward.map((next) => next.end)].flatMap((end) =>
+      end ? [endTitle(end), end.label, end.place] : [],
+    ),
+    ...onward.flatMap((next) => [...next.runs, next.access_point]),
   ];
 }
 
-/** Hinter dem Patchfeld: Gerät am anderen Ende der festen Leitung, Access Point oder Dose */
-function Next({ cable, rooms }: { cable: Cable; rooms: readonly TechRoom[] }) {
-  const { next, b } = cable;
-  if (!next) {
-    return cable.access_point ? (
-      <>Access Point {cable.access_point}</>
-    ) : (
-      <>{(b.patch && b.label) || "–"}</>
-    );
+/** Hinter einem Patchfeld: Gerät am anderen Ende der festen Leitung oder Access Point */
+function Onward({ next, rooms }: { next: CableNext; rooms: readonly TechRoom[] }) {
+  const { end, access_point: point } = next;
+  if (!end) {
+    return <>Access Point {point}</>;
   }
   const room = roomOf(rooms, next.room_id);
-  const via = [...new Set(next.runs)].join(", ");
   return (
     <>
-      {endTitle(next.end)}
+      {endTitle(end)}
       <div className="cell-sub">
         {[
-          `über ${via}`,
+          `über ${next.runs.join(", ")}`,
           room && roomLabel(room),
-          next.end.patch && (next.end.label || "dort steckt noch nichts"),
+          point && `Access Point ${point}`,
+          end.patch && end.label,
+          end.patch && !end.label && !point && !next.plugged && "dort steckt noch nichts",
         ]
           .filter(Boolean)
           .join(", ")}
       </div>
+    </>
+  );
+}
+
+function Next({ cable, rooms }: { cable: Cable; rooms: readonly TechRoom[] }) {
+  const { next, back, a, b } = cable;
+  return (
+    <>
+      {next ? <Onward next={next} rooms={rooms} /> : (b.patch && b.label) || (!back && "–")}
+      {back && (
+        <div>
+          <span className="cell-sub">Hinter {endTitle(a)}: </span>
+          <Onward next={back} rooms={rooms} />
+        </div>
+      )}
     </>
   );
 }

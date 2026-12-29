@@ -28,7 +28,10 @@ export function CablesPage() {
   const [round, setRound] = useState(0);
   const [message, setMessage] = usePageMessage();
   // Beide Reiter teilen sich die Suche: Man muss nicht wissen, wo etwas steht
-  const search = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
+  const [text, setText] = useState(
+    () => new URLSearchParams(window.location.search).get("q") ?? "",
+  );
+  const search = [text, setText] as const;
   const tab: Tab = useSearchParam("reiter") === "fest" ? "fest" : "patch";
   const selected = useSearchParam("auswahl");
 
@@ -48,6 +51,24 @@ export function CablesPage() {
     };
   }, [round]);
 
+  // In die Adresse, damit die Suche nach dem Weg zum Gerät und zurück noch dasteht; erst nach
+  // einer Pause, denn Safari erlaubt nur wenige Änderungen der Adresse kurz nacheinander
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      if (text) {
+        url.searchParams.set("q", text);
+      } else {
+        url.searchParams.delete("q");
+      }
+      if (url.href !== window.location.href) {
+        // Kein eigener Schritt für „Zurück“
+        window.history.replaceState(null, "", url);
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [text]);
+
   const reload = () => setRound((current) => current + 1);
   const close = () => replaceParams({ auswahl: "" });
   // Auswahl, Sortierung und Gruppen gelten nur für den Reiter, in dem sie gewählt sind
@@ -59,9 +80,9 @@ export function CablesPage() {
       sortierung: "",
       gruppe: "",
     });
-  const found = textMatch(search[0]);
+  const found = textMatch(text);
   const count = <T,>(rows: readonly T[], textsOf: (row: T) => Parameters<typeof found>[0]) =>
-    search[0].trim() ? rows.filter((row) => found(textsOf(row))).length : rows.length;
+    text.trim() ? rows.filter((row) => found(textsOf(row))).length : rows.length;
   const panel = (id: Tab, note: ReactNode, content: ReactNode) => (
     <div
       id={tabIds("kabel", id).panel}

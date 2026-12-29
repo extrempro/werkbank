@@ -438,7 +438,19 @@ export interface CableEnd {
   place: string;
 }
 
-/** Patchkabel in der Liste; steckt nur ein Ende am Patchfeld, ist es `b` */
+/** Wohin es hinter einem Patchfeld weitergeht */
+export interface CableNext {
+  /** Letzte Station; null: gleich dahinter liegt der Access Point */
+  end: CableEnd | null;
+  room_id: number | null;
+  /** Namen der festen Leitungen dorthin */
+  runs: string[];
+  access_point: string;
+  /** An der letzten Station steckt vorn ein Kabel */
+  plugged: boolean;
+}
+
+/** Patchkabel in der Liste; geht es nur an einem Ende weiter, ist es `b` */
 export interface Cable {
   id: number;
   label: string;
@@ -447,10 +459,9 @@ export interface Cable {
   room_id: number | null;
   a: CableEnd;
   b: CableEnd;
-  /** Letzte Station hinter dem Patchfeld, mit den festen Leitungen dorthin */
-  next: { end: CableEnd; room_id: number | null; runs: string[] } | null;
-  /** Access Point, dessen Dose hinter `b` aufgelegt ist */
-  access_point: string;
+  next: CableNext | null;
+  /** Hinter `a`; nur zwischen zwei Patchfeldern */
+  back: CableNext | null;
   can_edit: boolean;
   created_at: string;
   created_by: string;

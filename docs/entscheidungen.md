@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 29.12.2026 | „Strecke“ heißt überall sichtbar „Feste Leitung“, daneben „Patchkabel“, beides auf der Seite „Kabel“; innen (Schnittstelle, Tabellen, Audit-Log) bleiben die alten Namen | Auch eine Strecke ist für alle ein Kabel; zwei Listen ohne Hinweis aufeinander führten dazu, dass man Kabel nicht fand. Innen umzubenennen brächte nur Risiko für vorhandene Dateien, Links und Auswertungen |
 | 28.12.2026 | Der ausführliche Sicherheitsnachweis liegt nicht mehr im Repository, nur eine knappe Fassung unter demselben Pfad; der Prüfschritt „Sicherheitskritische Pfade“ bleibt unverändert | Das Repository ist öffentlich; Einzelheiten zu Funden braucht dort niemand. Tests zu den Korrekturen und Regeln für kritische Pfade bleiben im Repository |
 | 28.12.2026 | Switches werden nicht direkt abgefragt: VLANs kommen aus Zabbix oder der FortiGate, und verknüpft wird nur bei gleicher Seriennummer von selbst | Kein weiterer Zugang zu den Switches nötig. Eine falsche Verknüpfung nach Name oder Adresse würde falsche VLANs vorschlagen; sie bestätigt deshalb eine Person |
 | 28.12.2026 | Lizenztexte sammelt ein kleines eigenes Vite-Plugin (`frontend/licenses/collect.ts`) in eine Textdatei, kein Paket | Grundlage sind die wirklich gebündelten Module, so sind mittelbare Pakete dabei und Werkzeuge nicht. Fehlt ein Text, bricht der Build ab, statt einen Baustein ohne Hinweis auszuliefern. Ohne Versionsnummern, weil die Datei wie die übrige Oberfläche ohne Anmeldung abrufbar ist |
@@ -40,8 +41,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 | 26.12.2026 | Racks: Passt PoE nicht, gibt es einen Hinweis statt einer Sperre | ein Injektor dazwischen ist erlaubt und steht nicht in der Werkbank |
 | 26.12.2026 | Racks: Höheneinheiten in halben Schritten als Zahl mit einer Nachkommastelle, nicht als Zahl der Hälften | in Datenbank, Schnittstelle und Excel steht derselbe Wert wie auf dem Bildschirm; 0,5 ist als Gleitkommazahl genau |
 | 26.12.2026 | Racks: Ziehen mit Pointer Events selbst umgesetzt, kein Paket; mit Finger und Stift nur am Griff | wenig Code, und die Seite lässt sich weiter mit dem Finger rollen |
-| 26.12.2026 | Kabel: Ein Kabel ist nur die gemeinsame Nummer an zwei Anschlüssen; Strecken sind eigene Einträge zwischen Patchfeldern. Der Weg wird beim Lesen ermittelt, nicht gespeichert | Ein Anschluss kann so nie zwei Kabel tragen, und der Weg stimmt nach jeder Änderung |
-| 26.12.2026 | Kabel: im selben Raum, in andere Räume nur über eine Strecke | So ist es gebaut; die Auswahl beim Verbinden bleibt kurz |
+| 26.12.2026 | Kabel: Ein Kabel ist nur die gemeinsame Nummer an zwei Anschlüssen; feste Leitungen sind eigene Einträge zwischen Patchfeldern. Der Weg wird beim Lesen ermittelt, nicht gespeichert | Ein Anschluss kann so nie zwei Kabel tragen, und der Weg stimmt nach jeder Änderung |
+| 26.12.2026 | Kabel: im selben Raum, in andere Räume nur über eine feste Leitung | So ist es gebaut; die Auswahl beim Verbinden bleibt kurz |
 | 26.12.2026 | Kabel: Ein gepflegtes Ende genügt zum Verbinden und Trennen | Abteilungen stecken ihre Geräte an fremde Switches; der Verlauf steht an beiden |
 | 26.12.2026 | Racks: Der Raum im IT-Bestand ändert sich nur mit dem Recht, den Bestand zu bearbeiten; sonst ein Hinweis | Rechte im Bestand sollen nicht über Racks umgangen werden |
 | 26.12.2026 | Racks: Ein Gerät im Rack ist ein eigener Eintrag, freiwillig mit Hardware aus dem IT-Bestand verknüpft | Patchfelder und Steckdosenleisten gehören nicht in den Bestand; wer Racks pflegt, braucht kein Recht dort. Angaben wie Seriennummer stehen nur an einer Stelle |

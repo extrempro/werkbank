@@ -367,15 +367,16 @@ describe("Alle Kabel", () => {
     a: end(1, "SW-1", "SFP 1"),
     b: end(2, "PF-1", "4"),
     next: null,
-    access_point: "",
+    back: null,
     can_edit: true,
     created_at: "2026-12-01T08:00:00Z",
     created_by: "Ina Beispiel",
     created_by_oid: null,
     ...more,
   });
+  const beyond = { room_id: 6, runs: ["S1"], access_point: "", plugged: true };
   const cables = [
-    entry(1, "L-001", { next: { end: end(3, "SW-9", "SFP 2"), room_id: 6, runs: ["S1"] } }),
+    entry(1, "L-001", { next: { ...beyond, end: end(3, "SW-9", "SFP 2") } }),
     entry(2, "", {
       kind: "kupfer",
       kind_text: "Kupfer (RJ45)",
@@ -383,7 +384,7 @@ describe("Alle Kabel", () => {
       b: end(6, "PF-K", "7", { label: "Dose 1.07" }),
       can_edit: false,
     }),
-    entry(3, "L-003", { next: { end: end(8, "PF-2", "9"), room_id: 6, runs: ["S1"] } }),
+    entry(3, "L-003", { next: { ...beyond, end: end(8, "PF-2", "9"), plugged: false } }),
   ];
   const answers = {
     "GET /api/racks/kabel": { cables, rooms: [room, closet] },
@@ -413,6 +414,22 @@ describe("Alle Kabel", () => {
     expect(texts()).toHaveLength(1);
   });
 
+  it("zeigt zwischen zwei Patchfeldern beide Seiten", async () => {
+    const both = entry(4, "", {
+      a: end(9, "PF-D", "1"),
+      next: { ...beyond, end: end(8, "PF-9", "9") },
+      back: { ...beyond, end: null, runs: [], access_point: "AP-7" },
+    });
+    serve({ ...answers, "GET /api/racks/kabel": { cables: [both], rooms: [room, closet] } });
+    const tab = await open();
+    const [line] = texts();
+    expect(line).toContain("Hinter PF-D, Anschluss 1: Access Point AP-7");
+    // Dort steckt ein Kabel, der Weg endet nur hier
+    expect(line).not.toContain("steckt noch nichts");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ap-7" } });
+    expect(tab).toHaveTextContent("Patchkabel (1)");
+  });
+
   it("sucht in beiden Reitern und zeigt die Treffer am Reiter", async () => {
     serve(answers);
     const tab = await open();
@@ -429,7 +446,8 @@ describe("Alle Kabel", () => {
     fireEvent.click(fixed);
     expect(screen.getByRole("searchbox")).toHaveValue("pf-2");
     expect(await screen.findByRole("link", { name: "S1" })).toBeVisible();
-    expect(window.location.search).toBe("?reiter=fest");
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get("q")).toBe("pf-2"));
+    expect(new URLSearchParams(window.location.search).get("reiter")).toBe("fest");
   });
 
   it("zeigt den ganzen Weg im Blatt und ändert die Bezeichnung", async () => {

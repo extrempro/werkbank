@@ -15,9 +15,11 @@ from tests.test_auth import client_for, login_as, make_app
 from tests.test_racks import ADMIN, EDITOR, READER, World, _clean
 from tests.xlsx_util import sheet_rows
 from werkbank.core.models import AuditLog
+from werkbank.modules.inventory.models import InventoryRoom
 from werkbank.modules.racks import cables, common
 from werkbank.modules.racks.common import RoomRef
 from werkbank.modules.racks.models import RackCable, RackDevice, RackPort, RackRun
+from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.racks import far_name
 
 pytestmark = pytest.mark.db
@@ -243,6 +245,7 @@ def test_list_of_cables(net: Net) -> None:
     assert (row["b"]["device"], row["b"]["patch"]) == ("PF-1", True)
     # Drüben steckt noch nichts: Der Weg endet am Patchfeld
     assert (row["next"]["end"]["device"], row["next"]["end"]["port"]) == ("PF-2", "3")
+    assert not row["next"]["plugged"] and row["back"] is None
     second = net.plug(net.pid(net.sw[1], "SFP 1"), ports[1])
     copper = net.plug(net.pid(net.sw[0], "1"), net.pid(net.srv, "NIC 1"), "K-001")
     dead_end = net.plug(net.pid(net.sw[0], "SFP 2"), net.pid(net.pf[0], "20"))
@@ -268,13 +271,42 @@ def test_list_of_cables(net: Net) -> None:
     assert [entry.details for entry in logged][-2:] == [{"anzahl": 1}, {"anzahl": 4}]
 
 
+def test_list_between_two_panels(net: Net) -> None:
+    """Dosenfeld an Verteilerfeld: Beide Enden können weiterführen, auch zu einem Access Point."""
+    net.run("S1", 2)
+    sockets = net.panel("PF-D", 0)
+    place = PlanPlace(
+        floor_id=net.db.scalars(select(InventoryRoom.floor_id)).first(),
+        name="AP-7",
+        x=0.5,
+        y=0.5,
+        port_id=net.pid(sockets, "1"),
+    )
+    net.db.add(place)
+    net.db.commit()
+    joined = net.plug(net.pid(sockets, "1"), net.pid(net.pf[0], "1"))
+    alone = net.plug(net.pid(sockets, "2"), net.pid(net.pf[0], "20"))
+    far = net.plug(net.pid(net.sw[1], "SFP 1"), net.pid(net.pf[1], "1"))
+    rows = {row["id"]: row for row in net.send("get", "/kabel")["cables"]}
+    row = rows[joined]
+    assert row["back"]["access_point"] == "AP-7" or row["next"]["access_point"] == "AP-7"
+    ways = [row["next"], row["back"]]
+    assert [way["end"]["device"] for way in ways if way["end"]] == ["SW-2"]
+    assert rows[alone]["next"] is None and rows[alone]["back"] is None
+    # Von drüben endet der Weg am Dosenfeld: Dort steckt etwas, und dahinter ist der Access Point
+    end = rows[far]["next"]
+    assert (end["end"]["device"], end["access_point"], end["plugged"]) == ("PF-D", "AP-7", True)
+    sheet = sheet_rows(net.send("post", "/kabel/export", {"ids": [joined, far]}))
+    assert all("AP-7" in line for line in sheet[1:])
+
+
 def test_list_ends_in_a_ring(net: Net) -> None:
     """Im Kreis gesteckt endet „Weiter nach“ trotzdem."""
     net.run("S1", 2)
     for panel in net.pf:
         net.plug(net.pid(panel, "1"), net.pid(panel, "2"))
     rows = net.send("get", "/kabel")["cables"]
-    assert len(rows) == 2 and all(row["next"]["runs"] == ["S1", "S1"] for row in rows)
+    assert len(rows) == 2 and all(row["next"]["runs"] == ["S1"] for row in rows)
 
 
 def test_ring_and_long_ways(net: Net, monkeypatch: pytest.MonkeyPatch) -> None:
