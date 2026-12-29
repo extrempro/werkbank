@@ -163,11 +163,18 @@ def matched_values(type_name: str, zone: str, value: str, public: list[str]) -> 
     return [item for item in public if item not in extra]
 
 
-# Übliche TTLs; auf die nächste wird aufgerundet, weil Resolver nur die Restzeit melden
-COMMON_TTLS = (60, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 28800, 43200, 86400, 172800)
+# Übliche TTLs in Sekunden
+COMMON_TTLS = (
+    *(60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200),
+    *(86400, 172800, 259200, 604800),
+)
 
 
 def suggested_ttl(measured: int) -> int:
+    """Volle Minuten sind fast immer die eingestellte TTL und bleiben. Krumme Werte sind die
+    Restzeit aus dem Cache des Resolvers; dafür der nächste übliche Wert."""
+    if measured > 0 and measured % 60 == 0:
+        return measured
     return next((ttl for ttl in COMMON_TTLS if ttl >= measured), measured)
 
 
