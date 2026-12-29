@@ -13,6 +13,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - **Bereich für neue Einträge:** Ist man in genau einem Bereich Mitglied, ist er vorausgewählt, auch wenn mit „Verwalten“ alle zur Wahl stehen. Eigene Bereiche stehen oben und sind gekennzeichnet. Die Listen liefern dafür je Bereich `member` und `department_id`.
+- **Sicherheitskritische Pfade:** Die DNS-Abfrage beim Nameserver (`dns_authority.py`, `dnswire.py`, `internal_dns.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
 
 ## [0.427.0] – 2026-12-29
 

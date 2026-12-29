@@ -84,6 +84,9 @@ backend/werkbank/modules/devices/**
 backend/werkbank/modules/tools/net.py
 backend/werkbank/modules/inventory/lenovo.py
 backend/werkbank/modules/tools/html_preview.py
+backend/werkbank/modules/monitoring/dns_authority.py
+backend/werkbank/modules/monitoring/dnswire.py
+backend/werkbank/modules/network/internal_dns.py
 frontend/src/modules/doku/mermaid.ts
 frontend/public/sw.js
 
