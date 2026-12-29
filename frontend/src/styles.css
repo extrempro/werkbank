@@ -32087,12 +32087,21 @@ tr[data-art="uebergeordnet"] > th {
   font-weight: 500;
 }
 
+.topo .topo-under {
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .topo[data-klein] text {
   font-size: 20px;
 }
 
 .topo[data-klein] .topo-room {
   font-size: 18px;
+}
+
+.topo[data-klein] .topo-under {
+  font-size: 14px;
 }
 
 .topo[data-klein] .topo-tight {

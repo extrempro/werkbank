@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.423.0] – 2026-12-29
+
+### Geändert
+
+- **Topologie, Netzplan:** Core-Switches und Firewalls stehen im Kasten ihres Raums mit Raumname und Abschnitt (`topologyLayout.ts`). An Standorten ohne Core-Switch stehen die Firewalls in ihrem Raum über den Switches, auch der erste Switch steht jetzt im Raum; die Leitungen dort sind grau.
+- **Topologie, Netzplan:** VPN-Tunnel, Internet und Kabel zwischen Standorten laufen rechtwinklig um fremde Standorte herum. Die Bögen entfallen.
+- **Topologie in 3D:** unverändert; die Farben der Leitungen rechnet `topologySpace.ts` jetzt unabhängig vom Netzplan.
+
 ## [0.422.1] – 2026-12-29
 
 ### Behoben
@@ -2370,6 +2378,7 @@ Funde der Usability-Prüfung, erster Teil:
 ### Tests
 
 - E2E `tickets-bereich-assistent`: mehr Zeit (`test.slow()`), weil die Seite „Bereiche verwalten“ nach den übrigen Ticket-Tests viele Bereiche enthält und die axe-Prüfung länger braucht.
+
 ## [0.249.0] – 2026-12-07
 
 ### Neu

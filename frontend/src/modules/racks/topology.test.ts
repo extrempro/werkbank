@@ -8,12 +8,15 @@ import {
   Net,
   roomTexts,
   upText,
+  type NetUnit,
   type Topology,
 } from "./topology";
 import {
   drawingOf,
   gateWay,
   haWay,
+  hubsOf,
+  isGate,
   isRow,
   laneOf,
   neighborOf,
@@ -175,21 +178,190 @@ describe("Netzplan: Anordnung", () => {
     }
   });
 
-  it("zeichnet VPN-Tunnel als Bogen von Firewall zu Firewall, ohne die Zeichnung zu verlassen", () => {
-    const data = bigNet(5, 2, 10);
+  /** Netz mit VPN von der ersten und der zweiten Firewall zu allen übrigen und einem Kabel hinüber */
+  const farNet = (sites: number, sections: number, each: number): Topology => {
+    const data = bigNet(sites, sections, each);
+    const [first, second, ...others] = data.units.filter(({ kind }) => kind === "firewall");
+    const tunnel = (a: NetUnit, b: NetUnit) => ({ a: a.id, b: b.id, names_a: [], names_b: [] });
+    return {
+      ...data,
+      tunnels: [
+        ...[second!, ...others].map((other) => tunnel(first!, other)),
+        ...others.map((other) => tunnel(second!, other)),
+      ],
+      links: [...data.links, link(99999, first!.id + 1, (others.at(-1) ?? second!).id + 1)],
+    };
+  };
+  /** Dieselben Geräte, in den kleinen Gebäuden ohne Core-Switch und mit zwei Räumen */
+  const flatNet = (data: Topology): Topology => ({
+    ...data,
+    units: data.units.map((one) => (one.room!.site_id > 1 ? { ...one, core: false } : one)),
+  });
+  /** Ein Standort: HA-Paar und Core-Switches in den genannten Räumen, je Raum zwei Switches */
+  const pairNet = (walls: string[], cores: string[]): Topology => {
+    const at = (name: string) => room(Number(name), `Technik ${name}`);
+    const [ha] = haNet(true).units.map((one) => one.ha);
+    const wall = { kind: "firewall" as const, depth: 0, ha };
+    const units = [
+      ...walls.map((name, index) =>
+        unit(index + 1, `fw-${index + 1}`, { ...wall, room: at(name) }),
+      ),
+      ...cores.map((name, index) =>
+        unit(index + 3, `core-${index + 1}`, { core: true, room: at(name) }),
+      ),
+      ...["1", "2", "3"].flatMap((name, index) =>
+        [0, 1].map((part) => unit(10 + index * 2 + part, `sw-${name}-${part}`, { room: at(name) })),
+      ),
+    ];
+    return { ...NET, units, links: [], tunnels: [], issues: [] };
+  };
+  const waysIn = (data: Topology, drawing = drawingOf(data)) => {
+    const lanes = hubsOf(data.tunnels);
+    return [
+      ...data.links.map((one) => ({
+        name: `Leitung ${one.id}`,
+        way: wayOf(drawing, one),
+        own: [one.a, one.b],
+      })),
+      ...data.tunnels.map((one) => ({
+        name: `VPN ${one.a} ${one.b}`,
+        way: tunnelWay(drawing, one, lanes.get(one)!),
+        own: [one.a, one.b],
+      })),
+      ...data.units
+        .filter(({ ha }) => ha && ha.members.length > 1)
+        .flatMap(({ id, ha }) =>
+          ha!.members
+            .filter((member) => member.unit_id > id)
+            .map(({ unit_id: other }) => ({
+              name: `HA ${id} ${other}`,
+              way: haWay(drawing, { a: id, b: other })!.d,
+              own: [id, other],
+            })),
+        ),
+      ...data.units.filter(isGate).map(({ id }) => ({
+        name: `Internet ${id}`,
+        way: gateWay(drawing, drawing.boxes.get(id)!),
+        own: [id],
+      })),
+    ];
+  };
+
+  it("führt jede Leitung rechtwinklig um fremde Standorte und Geräte herum", () => {
+    const nets = [
+      ...[farNet(3, 4, 20), farNet(12, 1, 8), flatNet(farNet(5, 6, 30))],
+      ...[haNet(true), pairNet(["1", "2"], []), pairNet(["1", "3"], ["1", "2", "3"])],
+      ...[pairNet(["2", "3"], ["1"]), pairNet(["1", "1"], ["1", "2"])],
+    ];
+    for (const data of nets) {
+      const drawing = drawingOf(data);
+      const boxes = [...drawing.boxes.values()];
+      const areas = [
+        ...drawing.sites.map((site, index) => ({ ...site, name: `Standort ${index}`, index })),
+        ...boxes.map(({ unit: one, x, y, w, h }) => ({
+          ...{ left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 },
+          ...{ name: one.name, id: one.id },
+        })),
+      ];
+      const bad: string[] = [];
+      for (const { name, way, own } of waysIn(data, drawing)) {
+        const blocks = own.map((id) => drawing.boxes.get(id)!.block);
+        const others = areas.filter((area) =>
+          "id" in area ? !own.includes(area.id) : !blocks.includes(area.index),
+        );
+        const points = corners(way);
+        points.slice(1).forEach(([x, y], index) => {
+          const [px, py] = points[index]!;
+          if (Math.min(Math.abs(x - px), Math.abs(y - py)) > 0.01) {
+            bad.push(`${name} schräg`);
+          }
+          const hit = others.find(
+            ({ left, right, top, bottom }) =>
+              Math.max(x, px) > left + 1 &&
+              Math.min(x, px) < right - 1 &&
+              Math.max(y, py) > top + 1 &&
+              Math.min(y, py) < bottom - 1,
+          );
+          if (hit) {
+            bad.push(`${name} durch ${hit.name}`);
+          }
+          if (Math.min(x, y) < 0 || x > drawing.width || y > drawing.height) {
+            bad.push(`${name} verlässt die Zeichnung`);
+          }
+        });
+      }
+      expect(bad).toEqual([]);
+    }
+  });
+
+  it("zieht einen VPN-Tunnel von Firewall zu Firewall", () => {
+    const data = farNet(3, 2, 10);
     const drawing = drawingOf(data);
-    const walls = data.units.filter(({ kind }) => kind === "firewall").map(({ id }) => id);
-    expect(walls).toHaveLength(5);
-    for (const a of walls) {
-      for (const b of walls.filter((id) => id !== a)) {
-        const way = tunnelWay(drawing, { a, b, names_a: [], names_b: [] });
-        const [x1, y1, , y, x2, y2] = way.match(/-?[\d.]+/g)!.map(Number) as number[];
-        const [from, to] = [drawing.boxes.get(a)!, drawing.boxes.get(b)!];
-        expect([x1, y1, x2, y2]).toEqual([from.x, from.y, to.x, to.y]);
-        expect((y1! + 2 * y! + y2!) / 4).toBeLessThanOrEqual(drawing.height);
+    for (const tunnel of data.tunnels) {
+      const points = corners(tunnelWay(drawing, tunnel, 0));
+      [tunnel.a, tunnel.b].forEach((id, index) => {
+        const { x, y, w, h } = drawing.boxes.get(id)!;
+        const [ex, ey] = points.at(index === 0 ? 0 : -1)!;
+        expect(Math.abs(ex - x)).toBeLessThanOrEqual(w / 2);
+        expect(Math.abs(ey - y)).toBeLessThanOrEqual(h / 2);
+      });
+    }
+    const [tunnel] = data.tunnels;
+    expect(tunnelWay(drawing, { ...tunnel!, b: 9999 }, 0)).toBe("");
+    // Tunnel derselben Firewall teilen sich eine Spur
+    expect(new Set(hubsOf(data.tunnels).values()).size).toBe(2);
+  });
+
+  it("stellt Firewalls und Core-Switches in den Kasten ihres Raums", () => {
+    const two = haNet(true);
+    const cores: Topology = {
+      ...two,
+      units: two.units.map((one) => (one.kind === "switch" ? { ...one, core: true } : one)),
+    };
+    for (const data of [NET, cores, two, farNet(3, 4, 20), flatNet(farNet(3, 2, 20))]) {
+      const drawing = drawingOf(data);
+      const heads = [...drawing.boxes.values()].filter(
+        ({ unit: one }) => one.core || one.kind !== "switch",
+      );
+      expect(heads.length).toBeGreaterThan(0);
+      for (const { unit: one, x, y, w, h } of heads) {
+        const frame = drawing.frames.find(
+          (entry) =>
+            x - w / 2 >= entry.x &&
+            x + w / 2 <= entry.x + entry.w &&
+            y - h / 2 >= entry.y &&
+            y + h / 2 <= entry.y + entry.h,
+        );
+        expect(frame, one.name).toBeDefined();
+        const names = drawing.labels.filter(
+          (label) =>
+            label.room === one.room?.id &&
+            label.x >= frame!.x &&
+            label.x <= frame!.x + frame!.w &&
+            label.y >= frame!.y &&
+            label.y <= frame!.y + frame!.h,
+        );
+        expect(names.map(({ text }) => text)).toContain(one.room?.name ?? "Ohne Raum");
       }
     }
-    expect(tunnelWay(drawing, { a: walls[0]!, b: 9999, names_a: [], names_b: [] })).toBe("");
+  });
+
+  it("lässt Raumkästen nebeneinander frei und nennt in der Legende den nächsten Core-Switch", () => {
+    const { frames } = drawingOf(pairNet(["1", "3"], ["1", "2", "3"]));
+    frames.forEach((a, index) =>
+      frames.slice(index + 1).forEach((b) => {
+        const free = a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y;
+        expect(free).toBe(true);
+      }),
+    );
+    const data = bigNet(2, 3, 20);
+    const units = data.units.map((one) =>
+      one.room!.site_id === 1 ? { ...one, core: false } : one,
+    );
+    expect(drawingOf({ ...data, units }).leaders.map(({ name }) => name)).toEqual([
+      "core-1-1",
+      "core-1-2",
+    ]);
   });
 
   it("färbt nach Core-Switch und kennt Leitungen in Reihe", () => {
@@ -261,7 +433,13 @@ describe("Netzplan: Anordnung", () => {
     const drawing = drawingOf({ ...data, units: [first!, other, ...rest] });
     const [a, b] = [drawing.boxes.get(1)!, drawing.boxes.get(2)!];
     expect(a.x).toBe(b.x);
-    expect(haWay(drawing, { a: 1, b: 2 })?.label).toEqual([a.x + 50, (a.y + b.y) / 2]);
+    const label = haWay(drawing, { a: 1, b: 2 })!.label;
+    // Dazwischen steht ein Switch: Linie und Schild laufen neben ihm
+    const between = drawing.boxes.get(3)!;
+    expect(label[0]).toBeGreaterThan(between.x + between.w / 2);
+    const near = drawingOf(pairNet(["1", "1"], []));
+    const [c, e] = [near.boxes.get(1)!, near.boxes.get(2)!];
+    expect(haWay(near, { a: 1, b: 2 })?.label).toEqual([c.x + 50, (c.y + e.y) / 2]);
     expect(haWay(drawing, { a: 1, b: 99 })).toBeNull();
   });
 
