@@ -29,7 +29,16 @@ import {
 import { heText } from "./layout";
 import { HEIGHT_ERROR } from "./ModelFields";
 import { SIDE_OPTIONS } from "./MountFields";
-import { geraete, heOf, OwnerFields, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
+import {
+  geraete,
+  heOf,
+  OwnerFields,
+  ownerIn,
+  ownerInput,
+  ownerOf,
+  ownerProblems,
+  TextField,
+} from "./parts";
 
 /** Modell eines Typs: vorhandenes oder neues aus den gelesenen Anschlüssen */
 interface ModelChoice {
@@ -156,10 +165,10 @@ function LoadedForm({ devices, types, racks: data, models, onSaved, onCancel }: 
   // Bis jemand den Bereich selbst wählt, folgt er dem Rack
   const [ownArea, setOwnArea] = useState(false);
   const rackArea = data.racks.find((entry) => String(entry.id) === rack)?.area?.id;
-  const placed =
-    !ownArea && data.own_areas.some((area) => area.id === rackArea)
-      ? { ...owner, area: String(rackArea) }
-      : owner;
+  const proposed = data.own_areas.some((area) => area.id === rackArea)
+    ? String(rackArea)
+    : ownerOf(null, data).area;
+  const placed = ownArea ? owner : ownerIn(owner, proposed, data);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

@@ -1,5 +1,6 @@
 import { ListChoice } from "../../components/ListChoice";
 import { problemFor, type Problem } from "../../components/Field";
+import { areaOptions, departmentNote, proposedArea, withDepartment, type OwnArea } from "./ownArea";
 import { DepartmentField } from "./Responsible";
 import type { Placement, Ref, SubnetResponsible } from "./subnetsApi";
 
@@ -32,7 +33,7 @@ const TEXTS = {
 type PlaceKind = keyof typeof TEXTS;
 
 export interface PlaceOptions {
-  ownAreas: Ref[];
+  ownAreas: OwnArea[];
   /** Netz ohne Bereich erlaubt: nur, solange es keinen Bereich gibt */
   withoutArea: boolean;
   sites: Ref[];
@@ -45,16 +46,28 @@ export interface PlaceState {
   department: string;
   /** Bisher Zuständige (ältere Einträge: eine Stelle) */
   former: SubnetResponsible | null;
+  /** Von Hand gewählt oder schon am Eintrag: Der Bereich ändert die Abteilung nicht mehr */
+  ownDepartment?: boolean;
 }
 
+/** Zur Wahl für die Vorauswahl der Abteilung */
+const choicesOf = ({ ownAreas, departments }: PlaceOptions) => ({ areas: ownAreas, departments });
+
+/** Anderer Bereich: Die Abteilung geht mit, solange sie niemand wählt */
+export const placeIn = (place: PlaceState, area: string, options: PlaceOptions): PlaceState =>
+  withDepartment({ ...place, area }, choicesOf(options));
+
 export function placeOf(entry: Placed | null, options: PlaceOptions): PlaceState {
-  const [only, ...others] = options.ownAreas;
-  return {
-    area: entry ? String(entry.area?.id ?? "") : only && others.length === 0 ? String(only.id) : "",
-    site: entry?.site ? String(entry.site.id) : "",
-    department: String(entry?.responsible?.department?.id ?? ""),
-    former: entry?.responsible ?? null,
-  };
+  return withDepartment(
+    {
+      area: entry ? String(entry.area?.id ?? "") : proposedArea(options.ownAreas),
+      site: entry?.site ? String(entry.site.id) : "",
+      department: String(entry?.responsible?.department?.id ?? ""),
+      former: entry?.responsible ?? null,
+      ownDepartment: entry !== null,
+    },
+    choicesOf(options),
+  );
 }
 
 export function placementOf(place: PlaceState): Placement {
@@ -102,9 +115,9 @@ export function PlaceFields({
           hint={texts.area}
           unit="Bereiche"
           placeholder="Name des Bereichs …"
-          options={options.ownAreas.map((area) => ({ id: area.id, label: area.name }))}
+          options={areaOptions(options.ownAreas)}
           value={place.area}
-          onChange={(area) => onChange({ ...place, area })}
+          onChange={(area) => onChange(placeIn(place, area, options))}
         />
       )}
       {options.sites.length > 0 && (
@@ -123,7 +136,8 @@ export function PlaceFields({
         value={place.department}
         departments={options.departments}
         former={place.former}
-        onChange={(department) => onChange({ ...place, department })}
+        note={departmentNote(place, choicesOf(options))}
+        onChange={(department) => onChange({ ...place, department, ownDepartment: true })}
       />
     </>
   );

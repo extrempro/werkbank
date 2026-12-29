@@ -1,4 +1,5 @@
 import { downloadFile, getJson, postJson } from "../../api";
+import type { OwnArea } from "../network/ownArea";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
 
 /* Import und Export (Server: modules/exchange). Die Dateien liegen nur im Browser: Beim
@@ -33,7 +34,7 @@ export interface Exchange {
   areas: Ref[];
   sites: Ref[];
   /** Bereiche, in die neue Einträge kommen dürfen */
-  own_areas: Ref[];
+  own_areas: OwnArea[];
   /** Abteilungen, die für neue Einträge zuständig sein können; leer: Es gibt keine */
   departments: Ref[];
   /** Verbindung zu NetBox eingerichtet, und du darfst etwas davon pflegen */
@@ -133,6 +134,8 @@ export type RoomChoice = Record<string, number>;
 export interface ImportDefaults {
   area: string;
   department: string;
+  /** Von Hand gewählt: Der Bereich ändert die Abteilung nicht mehr */
+  ownDepartment?: boolean;
 }
 
 const defaultsBody = ({ area, department }: ImportDefaults) => ({

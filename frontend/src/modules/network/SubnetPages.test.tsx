@@ -89,7 +89,7 @@ const list: SubnetsData = {
     },
   ],
   areas: [areaA],
-  own_areas: [areaA],
+  own_areas: [{ ...areaA, member: true, department_id: null }],
   departments: [
     { id: 3, name: "Abteilung A" },
     { id: 4, name: "Abteilung B" },
@@ -340,7 +340,10 @@ describe("IP-Adressen", () => {
   it("verlangt beim Anlegen Netz, Name und Bereich", async () => {
     window.history.replaceState(null, "", "/?auswahl=neu");
     const calls = serve({
-      "GET /api/netz/netze": { ...list, own_areas: [areaA, { id: 2, name: "Labor" }] },
+      "GET /api/netz/netze": {
+        ...list,
+        own_areas: [...list.own_areas, { id: 2, name: "Labor", member: true, department_id: null }],
+      },
     });
     render(<SubnetsPage />);
     const dialog = await screen.findByRole("dialog", { name: "Netz anlegen" });
@@ -650,6 +653,7 @@ describe("Bereiche", () => {
         id: 1,
         name: "Haustechnik",
         note: "",
+        department: { id: 5, name: "Gebäudetechnik" },
         subnets: 1,
         parents: 2,
         vlans: 4,
@@ -676,6 +680,10 @@ describe("Bereiche", () => {
     unassigned_devices: 1,
     people: [{ id: "u1", oid: "test:tom", name: "Tom Muster" }],
     profiles: [{ id: 3, name: "Technik" }],
+    departments: [
+      { id: 5, name: "Gebäudetechnik" },
+      { id: 6, name: "Verwaltung" },
+    ],
   };
 
   it("warnt vor Netzen ohne Bereich und Freigaben ohne Recht", async () => {
@@ -711,6 +719,7 @@ describe("Bereiche", () => {
     fireEvent.change(within(dialog).getByRole("textbox", { name: /^Name/ }), {
       target: { value: "Haustechnik" },
     });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Verwaltung" }));
     const box = within(dialog).getByRole("combobox");
     fireEvent.focus(box);
     fireEvent.change(box, { target: { value: "Tech" } });
@@ -720,7 +729,32 @@ describe("Bereiche", () => {
       expect(calls.find((call) => call.method === "POST")?.body).toEqual({
         name: "Haustechnik",
         note: "",
+        department_id: 6,
         grants: [{ user_id: null, profile_id: 3 }],
+      }),
+    );
+  });
+
+  it("zeigt die Abteilung am Bereich und sagt, dass Vorhandenes bleibt", async () => {
+    window.history.replaceState(null, "", "/");
+    const calls = serve({
+      "GET /api/netz/bereiche": areas,
+      "PUT /api/netz/bereiche/1": areas,
+    });
+    render(<NetAreasPage />);
+    expect(await screen.findByRole("cell", { name: "Gebäudetechnik" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Haustechnik" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole<HTMLInputElement>("radio", { name: "Gebäudetechnik" }).checked).toBe(
+      true,
+    );
+    expect(dialog.queryByText(/behält seine Abteilung/)).toBeNull();
+    fireEvent.click(dialog.getByRole("radio", { name: "keine Abteilung" }));
+    expect(dialog.getByText(/Was schon im Bereich steht, behält seine Abteilung/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Änderungen speichern" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+        department_id: null,
       }),
     );
   });

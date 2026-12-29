@@ -4,6 +4,7 @@ import type { FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { navigate, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
+import { proposedArea } from "../network/ownArea";
 import {
   accessPointPath,
   createAccessPoint,
@@ -141,11 +142,9 @@ export function useFloorPoints({
   const chosen = (drawing && data?.new_devices.find((device) => device.id === chosenId)) || null;
   const ownAreas = data?.own_areas ?? [];
   const areaId =
-    ownAreas.length === 1
-      ? String(ownAreas[0]?.id)
-      : ownAreas.some((entry) => String(entry.id) === area)
-        ? area
-        : "";
+    ownAreas.length > 1 && ownAreas.some((entry) => String(entry.id) === area)
+      ? area
+      : proposedArea(ownAreas);
   const moving = move && move.id === selected?.id ? move : null;
   const hasPlan = Boolean(floor?.plan);
 

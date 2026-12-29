@@ -15,6 +15,7 @@ import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { ListChoice } from "../../components/ListChoice";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { useDirty } from "../../components/useDirty";
@@ -106,10 +107,12 @@ function AreaForm({
   const [name, setName] = useState(area?.name ?? "");
   const [note, setNote] = useState(area?.note ?? "");
   const [grants, setGrants] = useState<NetAreaGrant[]>(area?.grants ?? []);
+  const before = String(area?.department?.id ?? "");
+  const [department, setDepartment] = useState(before);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const dirty = useDirty([name, note, grants.map(keyOf)]);
+  const dirty = useDirty([name, note, department, grants.map(keyOf)]);
   const first = !area && data.areas.length === 0;
 
   const search = useCallback(
@@ -166,6 +169,7 @@ function AreaForm({
     const input = {
       name: name.trim(),
       note: note.trim(),
+      department_id: department ? Number(department) : null,
       grants: grants.map((grant) => ({ user_id: grant.user_id, profile_id: grant.profile_id })),
     };
     setBusy(true);
@@ -248,6 +252,23 @@ function AreaForm({
           />
         )}
       </Field>
+      {data.departments.length > 0 && (
+        <ListChoice
+          id="bereich-abteilung"
+          label="Zuständige Abteilung (freiwillig)"
+          none="keine Abteilung"
+          hint={
+            area && department !== before
+              ? "Gilt für neue Einträge. Was schon im Bereich steht, behält seine Abteilung."
+              : "Ist unter „Zuständig“ vorausgewählt, wenn jemand in diesem Bereich etwas anlegt oder importiert. Rechte entstehen daraus nicht."
+          }
+          unit="Abteilungen"
+          placeholder="Name der Abteilung …"
+          options={data.departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+          value={department}
+          onChange={setDepartment}
+        />
+      )}
       <section className="field-wide" aria-labelledby="bereich-wer">
         <h3 id="bereich-wer">Wer den Bereich pflegt</h3>
         {grants.length > 0 && (
@@ -404,6 +425,7 @@ export function NetAreasPage({
               <thead>
                 <tr>
                   <th scope="col">Bereich</th>
+                  <th scope="col">Zuständige Abteilung</th>
                   <th scope="col">Darin</th>
                   <th scope="col">Pflegen dürfen</th>
                 </tr>
@@ -421,6 +443,9 @@ export function NetAreasPage({
                       </button>
                       {entry.note && <div className="cell-sub">{entry.note}</div>}
                     </th>
+                    <td data-label="Zuständige Abteilung">
+                      {entry.department?.name ?? <span className="budget-muted">keine</span>}
+                    </td>
                     <td data-label="Darin">
                       {netze(entry.subnets)}, {vlans(entry.vlans)}
                       <div className="cell-sub">
