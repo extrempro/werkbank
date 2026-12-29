@@ -14,6 +14,7 @@ import {
   exportAccessPoints,
   fetchAccessPointList,
   floorOf,
+  missingText,
   planPath,
   roomText,
   siteOf,
@@ -108,6 +109,11 @@ const FILTERS = [
     label: "Ohne Anschluss",
     test: (point: ListedPoint) => placed(point) && !point.port,
   },
+  {
+    value: "vlan-fehlt",
+    label: "VLAN fehlt",
+    test: (point: ListedPoint) => missingText(point) !== "",
+  },
   { value: "neu", label: "Nicht eingezeichnet", test: (point: ListedPoint) => !placed(point) },
   {
     value: "ohne-geraet",
@@ -166,6 +172,7 @@ function Uplink({ point }: { point: ListedPoint }) {
       <div className="cell-sub">
         {point.uplink ? "über" : "aufgelegt an"} {point.port.title}
       </div>
+      {missingText(point) && <span className="pill pill-bad pill-wrap">{missingText(point)}</span>}
     </>
   );
 }
@@ -226,6 +233,7 @@ export function AccessPointsPage() {
   // Ohne das Recht „FortiGate“ nennt der Server keine Firewall; dann gibt es auch nichts zu zeigen
   const firewalls = points?.some((point) => firewallOf(point) !== "") ?? false;
   const unplaced = points?.some((point) => !placed(point)) ?? false;
+  const checksVlans = points?.some((point) => point.vlans !== null) ?? false;
   const known = <T extends { key: string }>(entry: T) => firewalls || entry.key !== "firewall";
   const side = (point: ListedPoint) =>
     [
@@ -282,7 +290,9 @@ export function AccessPointsPage() {
             point.port?.title,
             point.uplink?.title,
           ]}
-          filters={FILTERS.filter((entry) => unplaced || entry.value !== "neu")}
+          filters={FILTERS.filter(
+            ({ value }) => (unplaced || value !== "neu") && (checksVlans || value !== "vlan-fehlt"),
+          )}
           sorts={SORTS.filter(known)}
           groups={GROUPS.filter(known)}
           start={{

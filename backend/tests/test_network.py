@@ -133,10 +133,25 @@ def netbox_settings(db: Session, settings: Settings) -> None:
     db.commit()
 
 
-def import_netbox(db: Session, settings: Settings) -> Any:
-    client = admin(settings)
-    client.app.dependency_overrides[get_netbox_getter] = lambda: fake_get  # type: ignore[attr-defined]
-    return client
+def import_netbox(db: Session, settings: Settings) -> dict[str, Any]:
+    """Alle DNS-Zonen über „Aus NetBox holen“ übernehmen; liefert die Vorschau"""
+    app = make_app(settings)
+    app.dependency_overrides[get_netbox_getter] = lambda: fake_get
+    client = client_for(app)
+    login_as(client, ["Netz.Editor"], oid="netz-import")
+
+    def post(path: str, body: dict[str, Any]) -> Any:
+        response = client.post(f"/api/austausch{path}", json=body, headers=HEADERS)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    fetched = post("/netbox/holen", {"art": "alle_netze", "parts": ["dns_zonen"]})
+    files = {"files": [{"name": file["name"], "data": file["data"]} for file in fetched["files"]]}
+    preview: dict[str, Any] = post("/import/preview", files)
+    rows = {row["key"]: row["digest"] for row in preview["rows"] if row["status"] == "neu"}
+    if rows:
+        post("/import/apply", {**files, "rows": rows})
+    return {**preview, "notes": fetched["notes"]}
 
 
 def run(db: Session, settings: Settings) -> MonDnsRun | None:
@@ -147,46 +162,38 @@ def run(db: Session, settings: Settings) -> MonDnsRun | None:
 def test_netbox_import_then_remove(db: Session, tmp_path: Path) -> None:
     settings = settings_with_key(tmp_path)
     netbox_settings(db, settings)
-    client = import_netbox(db, settings)
+    client = admin(settings)
     shown = client.get(NETBOX_API).json()
     assert shown["configured"] is True and shown["token_set"] is True
-    assert "geheimer-token" not in str(shown) and shown["imported_at"] is None
+    assert "geheimer-token" not in str(shown)
 
-    preview = client.post(f"{NETBOX_API}/import/preview", headers=HEADERS)
-    assert preview.status_code == 200, preview.text
-    body = preview.json()
-    by_name = {zone["name"]: zone for zone in body["zones"]}
-    assert set(by_name) == {"example.com", "168.192.in-addr.arpa", "alt.example.org"}
-    assert by_name["168.192.in-addr.arpa"]["unchecked"] is True
-    assert by_name["alt.example.org"]["unchecked"] is True  # in NetBox nicht aktiv
-    assert by_name["example.com"]["records"] == 6 and body["inactive"] == 1
-    assert any("HINFO" in item for item in body["skipped"])
-    assert db.scalars(select(NetZone)).first() is None  # Vorschau ändert nichts
-
-    applied = client.post(f"{NETBOX_API}/import/apply", headers=HEADERS)
-    assert applied.status_code == 200, applied.text
+    preview = import_netbox(db, settings)
+    failed = [row["reason"] for row in preview["rows"] if row["status"] == "fehler"]
+    assert failed == []
+    # Einen Typ, den die Werkbank nicht führt, nennt schon das Holen
+    assert any("Diese Typen kennt die Werkbank nicht" in note for note in preview["notes"])
     zones = {zone.name: zone for zone in db.scalars(select(NetZone))}
+    assert set(zones) == {"example.com", "168.192.in-addr.arpa", "alt.example.org"}
     assert zones["168.192.in-addr.arpa"].kind == "intern"
     assert zones["168.192.in-addr.arpa"].check == "keine"
+    assert zones["alt.example.org"].check == "keine"  # in NetBox nicht aktiv
+    assert zones["example.com"].check == "oeffentlich"
     records = list(
         db.scalars(select(NetRecord).where(NetRecord.zone_id == zones["example.com"].id))
     )
     assert len(records) == 6
     alt = next(record for record in records if record.name == "alt")
     assert alt.active is False
-    # Zweites Mal: vorhandene Zonen bleiben unverändert
-    again = client.post(f"{NETBOX_API}/import/preview", headers=HEADERS).json()
-    assert all(zone["exists"] for zone in again["zones"]) and again["records"] == 0
-    assert client.get(NETBOX_API).json()["imported_at"]
+    # Zweites Mal: Es bleibt nichts
+    assert import_netbox(db, settings)["rows"] == []
 
     # Anbindung entfernen: Token und Adresse sind weg
     removed = client.delete(NETBOX_API, headers=HEADERS)
     assert removed.status_code == 200 and removed.json()["configured"] is False
     assert db.get(AppSetting, NETBOX_KEY) is None
     assert client.delete(NETBOX_API, headers=HEADERS).status_code == 404
-    assert client.post(f"{NETBOX_API}/import/preview", headers=HEADERS).status_code == 409
     actions = set(db.scalars(select(AuditLog.action)))
-    assert {"einstellungen.netbox_uebernommen", "einstellungen.netbox_entfernt"} <= actions
+    assert {"austausch.importiert", "einstellungen.netbox_entfernt"} <= actions
 
 
 @pytest.mark.db
@@ -194,8 +201,7 @@ def test_check_reads_zones_from_werkbank(db: Session, tmp_path: Path) -> None:
     settings = settings_with_key(tmp_path)
     netbox_settings(db, settings)
     assert run(db, settings) is None  # noch keine Zone
-    client = import_netbox(db, settings)
-    client.post(f"{NETBOX_API}/import/apply", headers=HEADERS)
+    import_netbox(db, settings)
     config = load_config(db, settings)
     assert config == DnsCheckConfig(resolver="cloudflare", compare_ttl=True)
     soll = load_soll(db)
@@ -236,8 +242,7 @@ def test_check_reads_zones_from_werkbank(db: Session, tmp_path: Path) -> None:
 
 def seeded(db: Session, settings: Settings) -> None:
     netbox_settings(db, settings)
-    client = import_netbox(db, settings)
-    client.post(f"{NETBOX_API}/import/apply", headers=HEADERS)
+    import_netbox(db, settings)
     run(db, settings)
 
 

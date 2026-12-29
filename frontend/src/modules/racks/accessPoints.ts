@@ -92,6 +92,89 @@ export interface ListedPoint {
   can_place: boolean;
   /** Anschluss am Switch; null: Der Weg endet vorher */
   uplink: { id: number; title: string } | null;
+  /** null: ohne die Rechte „Netz“ und „FortiGate“, oder es gibt nichts zu prüfen */
+  vlans: { state: VlanCheckState; missing: string[]; reason: string } | null;
+}
+
+export type VlanCheckState = "" | "liegt_an" | "fehlt" | "teilweise" | "nicht_pruefbar";
+
+export interface VlanLabel {
+  number: number;
+  /** „30 Geräte“, ohne Eintrag nur die Nummer */
+  text: string;
+}
+
+export interface Ssid {
+  id: number;
+  ssid: string;
+  /** Name in der FortiGate, wenn er anders lautet */
+  name: string;
+  bands: string[];
+  bridge: boolean;
+  /** leer bei Bridge: ohne Kennzeichnung */
+  vlans: VlanLabel[];
+  /** verteilt die Geräte auf mehrere VLANs */
+  pool: boolean;
+  schedule: string;
+  /** null: RADIUS vergibt hier keine VLANs */
+  radius: {
+    /** null: noch nicht hinterlegt */
+    vlans: VlanLabel[] | null;
+    at: string | null;
+    by: string;
+    by_oid: string | null;
+  } | null;
+}
+
+export interface VlanNeed {
+  /** 0: ohne Kennzeichnung */
+  vlan: number;
+  /** leer: Es ist nicht bekannt, welches untagged anliegt */
+  text: string;
+  why: string[];
+  /** null: nicht zu prüfen */
+  present: "liegt_an" | "fehlt" | "nur_untagged" | null;
+}
+
+export interface VlanCheck {
+  state: VlanCheckState;
+  reason: string;
+  needs: VlanNeed[];
+  /** liegt an, braucht hier aber keine SSID; höchstens die ersten */
+  more: string[];
+  more_count: number;
+  /** SSIDs, bei denen offen ist, welche VLANs RADIUS vergibt */
+  unclear: string[];
+  read_at: string | null;
+  port: string;
+  device_id: number | null;
+}
+
+/** Was die FortiGate über SSIDs und Betrieb meldet, und der Abgleich am Switch-Anschluss */
+export interface Wlan {
+  online: boolean;
+  /** null: nicht gelesen */
+  ssids: Ssid[] | null;
+  /** null: ohne das Recht „Netz“ */
+  check: VlanCheck | null;
+  run: {
+    joined: string | null;
+    restarted: string | null;
+    failure: string;
+    /** Mbit/s */
+    speed: number | null;
+    neighbour: string;
+    neighbour_state: "" | "passt" | "weicht_ab";
+    radios: { band: string; channel: number; load: number }[];
+  };
+  can_edit: boolean;
+}
+
+export interface RadiusChoices {
+  ssid: string;
+  firewall: string;
+  picked: number[];
+  choices: (VlanLabel & { hint: string })[];
 }
 
 export interface Socket {
@@ -145,6 +228,13 @@ export const fetchAccessPointList = () => getJson<ListedPoint[]>(`${BASE}/liste`
 export const exportAccessPoints = (ids: number[] | null) =>
   downloadFile(`${BASE}/export`, { ids }, "access-points.xlsx");
 export const fetchAccessPoint = (id: number) => getJson<AccessPointDetail>(`${BASE}/${id}`);
+/** Zeile der Liste; null: Die FortiGate hat dazu noch nichts gemeldet */
+export const fetchWlan = (rowId: number) => getJson<Wlan | null>(`${BASE}/wlan/${rowId}`);
+export const fetchRadiusVlans = (ssidId: number) =>
+  getJson<RadiusChoices>(`${BASE}/ssids/${ssidId}/radius`);
+/** null: wieder offen; leer: RADIUS vergibt hier keine */
+export const saveRadiusVlans = (ssidId: number, vlans: number[] | null): Saved =>
+  putJson(`${BASE}/ssids/${ssidId}/radius`, { vlans });
 export const fetchSockets = (floorId: number) =>
   getJson<SocketPanel[]>(`${BASE}/anschluesse?floor_id=${floorId}`);
 export const createAccessPoint = (input: PlaceCreate): Saved => postJson(BASE, input);
@@ -216,3 +306,13 @@ export const planPath = ({ id, floor_id }: ListedPoint) =>
   floor_id === null
     ? `${INVENTORY_LOCATIONS_PATH}?${FROM_LIST}`
     : `${accessPointPath({ id, floor_id })}&${FROM_LIST}`;
+
+/** „VLAN 30 fehlt“ für die Liste und den Kopf des Blatts; leer: nichts fehlt */
+export function missingText(point: Pick<ListedPoint, "vlans">): string {
+  const missing = point.vlans?.missing ?? [];
+  // Nur die Nummern, „untagged“ bleibt, wie es ist
+  const numbers = missing.map((text) => text.split(" ")[0]);
+  const rest = numbers.length - 3;
+  const shown = numbers.slice(0, 3).join(", ") + (rest > 0 ? ` und ${rest} weitere` : "");
+  return numbers.length === 0 ? "" : `VLAN ${shown} ${numbers.length > 1 ? "fehlen" : "fehlt"}`;
+}

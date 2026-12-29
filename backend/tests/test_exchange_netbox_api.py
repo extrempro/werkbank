@@ -22,11 +22,13 @@ from werkbank.core.models import AppSetting, AuditLog, User
 from werkbank.modules.exchange import netbox_api, netbox_client, netbox_nets
 from werkbank.modules.exchange.csvfile import read_csv
 from werkbank.modules.exchange.netbox import kind_of, source_of
-from werkbank.modules.exchange.netbox_client import LISTS, Tenants, missing_rights
+from werkbank.modules.exchange.netbox_client import ALL_LISTS, LISTS, Tenants, missing_rights
+from werkbank.modules.exchange.netbox_dns import ZonesHere, fetch_zones
 from werkbank.modules.exchange.netbox_fetch import fetch, search
 from werkbank.modules.exchange.netbox_nets import Here, fetch_nets
 from werkbank.modules.exchange.numbers import Known, alike, look
 from werkbank.modules.exchange.racks import parse_groups
+from werkbank.modules.inventory.models import InventoryDepartment
 from werkbank.modules.monitoring.admin import get_netbox_getter
 from werkbank.modules.monitoring.netbox import (
     NetboxConfig,
@@ -39,8 +41,10 @@ from werkbank.modules.network.models import (
     NetAreaGrant,
     NetHost,
     NetParent,
+    NetRecord,
     NetSubnet,
     NetVlan,
+    NetZone,
 )
 from werkbank.modules.racks.models import Rack, RackCable, RackDevice, RackModel, RackRun
 
@@ -60,6 +64,8 @@ class FakeNetbox:
     def __init__(self, *, mappings: bool = False) -> None:
         self.mappings = mappings
         self.denied: set[str] = set()
+        # Listen, die diese NetBox nicht kennt
+        self.gone: set[str] = set()
         self.calls: list[tuple[str, list[tuple[str, str]]]] = []
         self.page = 1000
         site, other = ref(1, "Standort A"), ref(2, "Standort B")
@@ -69,7 +75,7 @@ class FakeNetbox:
             1: {"id": 1, "model": "S-24", "manufacturer": maker},
             2: {"id": 2, "model": "Feld 24", "manufacturer": maker},
         }
-        self.data: dict[str, list[dict[str, Any]]] = {kind: [] for kind in LISTS}
+        self.data: dict[str, list[dict[str, Any]]] = {kind: [] for kind in ALL_LISTS}
         self.data["sites"] = [site, other]
         self.data["racks"] = [
             {**ref(1, "R1"), "site": site, "location": rooms[1], "u_height": 42},
@@ -174,6 +180,24 @@ class FakeNetbox:
                 "comments": "",
             }
         )
+
+    def zone(self, number: int, name: str, *, tenant: int = 0, **more: Any) -> None:
+        self.data["dns_zones"].append(
+            {
+                **ref(number, name),
+                "view": ref(1, "_default_"),
+                "status": "active",
+                "default_ttl": 3600,
+                "tenant": ref(tenant, f"T{tenant}") if tenant else None,
+                "description": "",
+                "comments": "",
+                **more,
+            }
+        )
+
+    def record(self, number: int, zone: int, name: str, kind: str, value: str, **more: Any) -> None:
+        row = {"id": number, "zone": {"id": zone}, "type": kind, "name": name, "value": value}
+        self.data["dns_records"].append({**row, "ttl": None, "status": "active", **more})
 
     def vlan(
         self, number: int, vid: int, name: str, *, site: str = "", group: int = 0, tenant: int = 0
@@ -295,6 +319,8 @@ class FakeNetbox:
             return {str(row["name"]).lower()}
         if name == "id":
             return {str(row["id"])}
+        if name in ("zone_id", "view_id"):
+            return {str(row[name.removesuffix("_id")]["id"])}
         if name == "tenant_id":
             return {str((row.get("tenant") or {"id": "null"})["id"])}
         if name == "device_type_id":
@@ -325,7 +351,9 @@ class FakeNetbox:
 
     def __call__(self, _: NetboxConfig, path: str, params: list[tuple[str, str]]) -> Any:
         self.calls.append((path, params))
-        kind = next(kind for kind, entry in LISTS.items() if entry[0] == path)
+        kind = next(kind for kind, entry in ALL_LISTS.items() if entry[0] == path)
+        if kind in self.gone:
+            raise NetboxError("Ist das Plugin netbox-dns installiert?")
         if kind in self.denied:
             raise NetboxDeniedError("nein")
         rows = self.data[kind]
@@ -841,8 +869,11 @@ def test_addresses_within_the_own_area(live: Live) -> None:
 # --- Nummer aus NetBox und gleiche Namen ------------------------------------------------------
 
 
-def _preview(live: Live, art: str, *ids: int, **more: Any) -> tuple[dict[str, Any], dict[str, Any]]:
-    fetched = live.fetch(art, *ids)
+def _preview(
+    live: Live, art: str, *ids: int, choice: dict[str, Any] | None = None, **more: Any
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """`choice`: was beim Holen gewählt ist; `more`: was bei der Vorschau"""
+    fetched = live.fetch(art, *ids, **(choice or {}))
     files = [{"name": file["name"], "data": file["data"]} for file in fetched["files"]]
     body = {"files": files, "rooms": {}, **more}
     return body, live.post("/import/preview", body)
@@ -2002,3 +2033,371 @@ def test_only_the_needed_rights(live: Live) -> None:
     assert live.fetch("alle_netze", parts=["vlans"])["files"]
     live.netbox.denied = {"vlans"}
     live.fetch("alle_netze", parts=["vlans"], code=502)
+
+
+# --- DNS-Zonen --------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def zones(live: Live) -> Live:
+    box = live.netbox
+    box.zone(1, "Example.com", tenant=1, description="Hauptzone")
+    box.zone(2, "example.org", status="parked")
+    box.zone(3, "example.com", view=ref(2, "intern"))
+    box.zone(4, "2.0.192.in-addr.arpa")
+    box.record(1, 1, "www", "A", "192.0.2.10", ttl=300, description="Webseite")
+    box.record(2, 1, "mail.example.com.", "A", "192.0.2.11")
+    box.record(3, 1, "@", "TXT", '"v=spf1  -all" "a & b"')
+    box.record(4, 1, "@", "SOA", "ns1 hostmaster 1 2 3 4 5", managed=True)
+    box.record(5, 1, "alt", "A", "192.0.2.12", status="inactive")
+    box.record(6, 1, "alt", "A", "192.0.2.12", status="active")
+    box.record(7, 2, "", "A", "192.0.2.20", status="inactive")
+    box.record(8, 3, "www", "A", "10.0.0.10")
+    box.record(9, 4, "10", "PTR", "www.example.com.")
+    return live
+
+
+def _records(live: Live, zone: str = "example.com") -> dict[tuple[str, str], list[str]]:
+    live.db.rollback()
+    found: dict[tuple[str, str], list[str]] = {}
+    query = select(NetRecord).join(NetZone, NetZone.id == NetRecord.zone_id)
+    for row in live.db.scalars(query.where(NetZone.name == zone).order_by(NetRecord.id)):
+        found.setdefault((row.name, row.type), []).append(row.value)
+    return found
+
+
+@pytest.mark.db
+def test_takes_over_dns_zones(zones: Live) -> None:
+    """Alle Zonen, zweimal: Beim zweiten Mal ändert sich nichts"""
+    zones.login(["Netz.Editor"])
+    fetched = zones.fetch("alle_netze", parts=["dns_zonen"])
+    assert {file["name"] for file in fetched["files"]} == {
+        "netbox_dns-zonen.csv",
+        "netbox_dns-eintraege.csv",
+    }
+    twice = "Mehrmals in NetBox, etwa in verschiedenen Views: example.com. "
+    assert any(note.startswith(twice) for note in fetched["notes"])
+    zones.take(fetched)
+    assert _records(zones) == {
+        ("www", "A"): ["192.0.2.10"],
+        ("mail", "A"): ["192.0.2.11"],
+        ("@", "TXT"): ['"v=spf1  -all" "a & b"'],
+        ("alt", "A"): ["192.0.2.12"],
+    }
+    rows = {row.name: row for row in zones.db.scalars(select(NetZone))}
+    assert (rows["example.com"].check, rows["example.com"].default_ttl) == ("oeffentlich", 3600)
+    assert rows["example.com"].note == "Hauptzone" and rows["example.org"].check == "keine"
+    records = {row.name: row for row in zones.db.scalars(select(NetRecord))}
+    assert records["www"].ttl == 300 and records["www"].note == "Webseite"
+    assert (
+        records["alt"].active
+        and not next(
+            row for row in zones.db.scalars(select(NetRecord)) if row.value == "192.0.2.20"
+        ).active
+    )
+    assert _preview(zones, "alle_netze", choice={"parts": ["dns_zonen"]})[1]["rows"] == []
+    again = zones.fetch("alle_netze", parts=["dns_zonen"], only_new=True)
+    assert again["files"] == [] and any("schon vollständig" in note for note in again["notes"])
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("only_new", [False, True])
+def test_existing_zones_get_what_is_missing(zones: Live, only_new: bool) -> None:
+    """Fehlendes ist gewählt, Abweichendes nicht, und nichts verschwindet"""
+    zones.login(["Netz.Editor"])
+    zones.take(zones.fetch("dns_zonen", 1))
+    box = zones.netbox
+    www = next(row for row in box.data["dns_records"] if row["id"] == 1)
+    www["value"], www["ttl"] = "192.0.2.99", 60
+    mail = next(row for row in box.data["dns_records"] if row["id"] == 2)
+    mail["ttl"] = 77
+    text = next(row for row in box.data["dns_records"] if row["id"] == 3)
+    text["value"] = '"neu"'
+    box.data["dns_records"] = [row for row in box.data["dns_records"] if row["id"] not in (5, 6)]
+    box.record(20, 1, "neu", "A", "192.0.2.30")
+    box.record(21, 1, "mail", "A", "192.0.2.31")
+    body, preview = _preview(zones, "dns_zonen", 1, choice={"only_new": only_new})
+    rows = {(row["title"].split(" (")[0], row["status"]): row for row in preview["rows"]}
+    fresh = {key for key, row in rows.items() if not row["held"] and not row["hints"]}
+    # Der zweite Wert für „mail“ fehlt nur: Der vorhandene steht auch in NetBox
+    assert fresh == {("A neu", "neu"), ("A mail", "neu")}
+    changed = rows[("A www", "geaendert")]
+    assert changed["held"] and changed["changes"][0] == {
+        "field": "Wert",
+        "before": "192.0.2.10",
+        "after": "192.0.2.99",
+    }
+    assert "vorhandene bleiben" in rows[("TXT @", "neu")]["hints"][0]
+    # Eine andere TTL ist nichts Neues
+    assert (("A mail", "geaendert") in rows) is not only_new
+    chosen = {row["key"]: row["digest"] for row in preview["rows"] if not row["hints"]}
+    zones.post("/import/apply", {**body, "rows": chosen})
+    found = _records(zones)
+    assert found[("www", "A")] == ["192.0.2.99"] and found[("alt", "A")] == ["192.0.2.12"]
+    assert found[("mail", "A")] == ["192.0.2.11", "192.0.2.31"]
+    assert found[("@", "TXT")] == ['"v=spf1  -all" "a & b"']
+
+
+@pytest.mark.db
+def test_dns_zones_need_only_their_rights(zones: Live) -> None:
+    db = zones.db
+    db.add(NetArea(name=PREFIX))
+    db.commit()
+    # Bereiche gibt es, freigegeben ist keiner: DNS-Zonen gehören zu keinem
+    zones.login(["Netz.Editor"])
+    shown = zones.send("get", "/api/austausch")
+    assert (shown["netbox"], shown["netbox_nets"], shown["netbox_dns"]) == (True, False, True)
+    zones.fetch("alle_netze", parts=["dns_zonen", "netze"], code=403)
+    zones.fetch("alle_netze", code=403)
+    assert zones.fetch("alle_netze", parts=["dns_zonen"])["files"]
+    for roles in (["Netz.Reader"], RACKS):
+        zones.login(roles)
+        zones.fetch("dns_zonen", 1, code=403)
+        zones.fetch("alle_netze", parts=["dns_zonen"], code=403)
+        zones.send("get", "/api/austausch/netbox/suche?art=dns_zonen", None, 403)
+        assert zones.send("get", "/api/austausch")["netbox_dns"] is False
+
+
+@pytest.mark.db
+def test_nets_come_without_the_plugin(zones: Live) -> None:
+    zones.login(ALL)
+    everything = ["netze", "vlans", "ip_adressen", "dns_zonen"]
+    zones.fetch("netze", 2, parts=everything, code=422)
+    names = {file["name"] for file in zones.fetch("alle_netze", parts=everything)["files"]}
+    assert {"netbox_prefixe.csv", "netbox_dns-zonen.csv"} <= names
+    zones.netbox.gone = {"dns_zones", "dns_records"}
+    fetched = zones.fetch("alle_netze", parts=everything)
+    assert fetched["files"] and any("Plugin netbox-dns" in note for note in fetched["notes"])
+    assert "Plugin" in zones.fetch("alle_netze", parts=["dns_zonen"], code=502)["detail"]
+    zones.netbox.gone, zones.netbox.denied = set(), {"dns_records"}
+    assert "DNS-Einträge" in zones.fetch("dns_zonen", 1, code=502)["detail"]
+    zones.netbox.denied = set()
+    zones.fetch("dns_zonen", 1, 999, code=502)
+
+
+@pytest.mark.db
+def test_search_and_view_of_dns_zones(zones: Live) -> None:
+    zones.login(["Netz.Editor"])
+
+    def found(more: str = "") -> list[tuple[str, str, bool]]:
+        hits = zones.send("get", f"/api/austausch/netbox/suche?art=dns_zonen{more}")["items"]
+        return [(hit["label"], hit["detail"], hit["taken"]) for hit in hits]
+
+    assert found("&q=example.org") == [("example.org", "View _default_ · nicht aktiv", False)]
+    assert [label for label, _, _ in found("&tenant=1")] == ["Example.com"]
+    zones.take(zones.fetch("dns_zonen", 1))
+    assert found("&q=example.com")[0][2] is True
+    row = zones.db.get_one(AppSetting, NETBOX_KEY)
+    row.value = {**row.value, "view_id": 2}
+    zones.db.commit()
+    assert [detail for _, detail, _ in found()] == ["View intern"]
+    fetched = zones.fetch("alle_netze", parts=["dns_zonen"])
+    assert [file["rows"] for file in fetched["files"]] == [1, 1]
+
+
+@pytest.mark.db
+def test_too_many_records_come_in_parts(zones: Live, monkeypatch: pytest.MonkeyPatch) -> None:
+    zones.login(["Netz.Editor"])
+    monkeypatch.setattr(netbox_api, "NEW_MAX", 4)
+    done = 0
+    for _ in range(4):
+        fetched = zones.fetch("alle_netze", parts=["dns_zonen"], only_new=True)
+        if not fetched["files"]:
+            break
+        zones.take(fetched)
+        done += 1
+    assert done == 3 and len(_records(zones)) == 4
+    assert _records(zones, "2.0.192.in-addr.arpa") and _records(zones, "example.org")
+
+
+@pytest.mark.db
+def test_values_too_long_stay_out(zones: Live) -> None:
+    zones.login(["Netz.Editor"])
+    zones.netbox.record(30, 1, "lang", "TXT", "&" * 1100)
+    fetched = zones.fetch("dns_zonen", 1)
+    assert any("Zu lang" in note and "lang (TXT" in note for note in fetched["notes"])
+    zones.take(fetched)
+    assert ("lang", "TXT") not in _records(zones)
+
+
+def _zone_here(live: Live, *records: tuple[str, str, str]) -> NetZone:
+    zone = NetZone(name="example.com", check="oeffentlich", default_ttl=300, note="")
+    live.db.add(zone)
+    live.db.flush()
+    for name, kind, value in records:
+        live.db.add(NetRecord(zone_id=zone.id, name=name, type=kind, value=value, note=""))
+    live.db.commit()
+    return zone
+
+
+@pytest.mark.db
+def test_same_value_written_differently(live: Live) -> None:
+    """Andere Schreibweisen sind keine Abweichung und kommen nicht noch einmal"""
+    live.login(["Netz.Editor"])
+    pairs = [
+        ("a", "AAAA", "2001:db8::1", "2001:DB8:0:0::1"),
+        ("b", "CNAME", "ziel.example.net.", "Ziel.Example.net."),
+        ("c", "CNAME", "web.example.com.", "web"),
+        ("@", "MX", "10 mail.example.com.", "10 mail"),
+        ("@", "TXT", '"v=spf1 -all"', "v=spf1 -all"),
+    ]
+    _zone_here(live, *((name, kind, value) for name, kind, value, _ in pairs))
+    live.netbox.zone(1, "example.com")
+    for number, (name, kind, _, value) in enumerate(pairs, 1):
+        live.netbox.record(number, 1, name, kind, value)
+    rows = _preview(live, "dns_zonen", 1)[1]["rows"]
+    assert [row["title"] for row in rows] == ["example.com"]
+    assert live.fetch("dns_zonen", 1, only_new=True)["files"] == []
+
+
+@pytest.mark.db
+def test_new_records_do_not_depend_on_changes_to_the_zone(live: Live) -> None:
+    live.login(["Netz.Editor"])
+    _zone_here(live)
+    live.netbox.zone(1, "example.com", description="Andere Notiz")
+    live.netbox.record(1, 1, "neu", "A", "192.0.2.1")
+    live.netbox.record(2, 1, "@", "MX", "10 mail")
+    body, preview = _preview(live, "dns_zonen", 1)
+    zone, *records = sorted(preview["rows"], key=lambda row: row["status"])
+    assert zone["held"] and [(row["needs"], row["hints"]) for row in records] == [([], [])] * 2
+    chosen = {row["key"]: row["digest"] for row in records}
+    live.post("/import/apply", {**body, "rows": chosen})
+    assert _records(live) == {("neu", "A"): ["192.0.2.1"], ("@", "MX"): ["10 mail"]}
+    assert live.db.scalars(select(NetZone)).one().default_ttl == 300
+
+
+@pytest.mark.db
+def test_nothing_beside_an_alias(live: Live) -> None:
+    live.login(["Netz.Editor"])
+    _zone_here(live, ("www", "A", "192.0.2.1"), ("alt", "CNAME", "x.example.net."))
+    live.netbox.zone(1, "example.com")
+    live.netbox.record(1, 1, "www", "CNAME", "neu.example.net.")
+    live.netbox.record(2, 1, "alt", "A", "192.0.2.2")
+    live.netbox.record(3, 1, "alt", "TXT", "x", status="inactive")
+    rows = {row["title"].split(" (")[0]: row for row in _preview(live, "dns_zonen", 1)[1]["rows"]}
+    assert "schon A." in rows["CNAME www"]["hints"][0]
+    assert "schon CNAME." in rows["A alt"]["hints"][0]
+    assert rows["TXT alt"]["hints"] == []
+
+
+@pytest.mark.db
+def test_odd_zones_come_anyway(live: Live) -> None:
+    """Zu lange Notiz, ungültige TTL, fremder Typ: Der Rest kommt, mit Hinweis"""
+    live.login(["Netz.Editor"])
+    live.netbox.zone(1, "example.com", comments="n" * 2100, default_ttl=99999999999)
+    live.netbox.zone(2, "example.org", status="dynamic")
+    live.netbox.zone(3, "\u202eevil..example")
+    live.netbox.record(1, 1, "www", "A", "192.0.2.1")
+    live.netbox.record(2, 1, "x", "NAPTR", "1 1 u sip . .")
+    live.netbox.record(3, 1, "y", "CAA", "\\# zz")
+    fetched = live.fetch("alle_netze", parts=["dns_zonen"])
+    assert any("kennt die Werkbank nicht: NAPTR" in note for note in fetched["notes"])
+    assert not any("\u202e" in note for note in fetched["notes"])
+    _, preview = _preview(live, "alle_netze", choice={"parts": ["dns_zonen"]})
+    notes = " ".join(note for file in preview["files"] for note in file["notes"])
+    assert "2000 Zeichen gekürzt" in notes and "Standard-TTL von „example.com“" in notes
+    good = [row for row in preview["rows"] if row["status"] == "neu"]
+    assert {row["title"].split(" (")[0] for row in good} >= {"example.com", "example.org", "A www"}
+    live.take(fetched)
+    checks = {row.name: row.check for row in live.db.scalars(select(NetZone))}
+    assert checks == {"example.com": "oeffentlich", "example.org": "oeffentlich"}
+
+
+def test_limit_counts_empty_zones_and_skips_large_groups() -> None:
+    box = FakeNetbox()
+    for number in range(1, 9):
+        box.zone(number, f"z{number}.example.com")
+    client = netbox_client.Client(box, CONFIG)
+    found = fetch_zones(client, [], ZonesHere(), limit=5)
+    assert found.fresh == 5 and len(text(found.files["netbox_dns-zonen.csv"]).splitlines()) == 6
+    assert any("3 DNS-Zonen und Einträge fehlen noch" in note for note in found.notes)
+    for number in range(9):
+        box.record(100 + number, 1, "viele", "TXT", f"wert {number}")
+    box.record(200, 2, "www", "A", "192.0.2.1")
+    found = fetch_zones(client, [1, 2], ZonesHere(), limit=5)
+    assert found.fresh == 2 and "192.0.2.1" in text(found.files["netbox_dns-eintraege.csv"])
+
+
+def test_zones_share_the_deadline() -> None:
+    box = FakeNetbox()
+    client = netbox_client.Client(box, CONFIG)
+    client.until = 0
+    with pytest.raises(NetboxError, match="braucht zu lange"):
+        fetch_zones(client, [], ZonesHere(), limit=5)
+
+
+@pytest.mark.db
+def test_department_belongs_to_the_preview(live: Live) -> None:
+    """Auch das VLAN, das an einem vorhandenen Netz entsteht, braucht eine Abteilung"""
+    live.login(ALL)
+    first, second = (InventoryDepartment(name=f"{PREFIX} {name}") for name in ("Netze", "Server"))
+    live.db.add_all([first, second])
+    net = live.db.scalars(select(NetSubnet)).one()
+    live.db.commit()
+    data = f"Netz;Name;VLAN\n{net.cidr};{net.name};77\n".encode()
+    body: dict[str, Any] = {
+        "files": [{"name": "netze.csv", "data": b64encode(data).decode()}],
+    }
+    preview = live.post("/import/preview", body)
+    assert preview["department_missing"] == 1 and preview["rows"][0]["status"] == "fehler"
+    body["department_id"] = first.id
+    preview = live.post("/import/preview", body)
+    rows = {row["key"]: row["digest"] for row in preview["rows"]}
+    other = live.post("/import/apply", {**body, "department_id": second.id, "rows": rows})
+    assert other["rows"][0]["status"] == "fehler"
+    assert live.db.scalars(select(NetVlan)).all() == []
+    live.post("/import/apply", {**body, "rows": rows})
+    live.db.rollback()
+    assert live.db.scalars(select(NetVlan.department_id)).one() == first.id
+    assert live.db.scalars(select(NetSubnet.department_id)).one() is None
+
+
+@pytest.mark.db
+def test_new_entries_need_a_department(live: Live) -> None:
+    """Einmal für alles gewählt; wer schon hier steht, behält seine"""
+    live.login(ALL)
+    db = live.db
+    first, second = (InventoryDepartment(name=f"{PREFIX} {name}") for name in ("Netze", "Server"))
+    db.add_all([first, second])
+    old = db.scalars(select(NetSubnet)).one()
+    db.commit()
+    shown = live.send("get", "/api/austausch")
+    assert {"id": first.id, "name": first.name} in shown["departments"]
+    fetched = live.fetch("alle_netze", parts=["netze", "vlans", "ip_adressen"])
+    live.netbox.zone(1, "example.com")
+    body: dict[str, Any] = {
+        "files": [{"name": f["name"], "data": f["data"]} for f in fetched["files"]],
+        "rooms": {},
+    }
+    preview = live.post("/import/preview", body)
+    assert preview["department_missing"] > 0 and preview["area_missing"] == 0
+    assert live.post("/import/preview", {**body, "department_id": 999_999})["department_missing"]
+    body["department_id"] = second.id
+    preview = live.post("/import/preview", body)
+    assert preview["department_missing"] == 0
+    rows = {row["key"]: row["digest"] for row in preview["rows"]}
+    live.post("/import/apply", {**body, "rows": rows})
+    db.expire_all()
+    assert {row.department_id for row in db.scalars(select(NetVlan))} == {second.id}
+    assert {row.department_id for row in db.scalars(select(NetParent))} == {second.id}
+    nets = {row.cidr: row.department_id for row in db.scalars(select(NetSubnet))}
+    assert nets.pop(old.cidr) is None and set(nets.values()) == {second.id}
+    # Racks und Geräte ebenso
+    files = live.fetch("racks", 1)["files"]
+    racks = {
+        "files": [{"name": f["name"], "data": f["data"]} for f in files],
+        "rooms": {"Standort A / Server": live.rooms["Server"]},
+        "department_id": first.id,
+    }
+    preview = live.post("/import/preview", racks)
+    rows = {row["key"]: row["digest"] for row in preview["rows"] if row["status"] != "fehler"}
+    live.post("/import/apply", {**racks, "rows": rows})
+    db.expire_all()
+    assert {row.department_id for row in db.scalars(select(Rack))} == {first.id}
+    assert {row.department_id for row in db.scalars(select(RackDevice))} == {first.id}
+
+
+def test_text_of_removes_only_control_characters() -> None:
+    # Tabulator und Zeilenumbrüche bleiben, alle anderen Steuerzeichen fallen weg
+    kept = {code for code in range(0x100) if netbox_client.text_of(chr(code))}
+    assert kept == {0x09, 0x0A, 0x0D, *range(0x20, 0x7F), *range(0x80, 0x100)}

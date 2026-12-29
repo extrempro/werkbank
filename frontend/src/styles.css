@@ -12560,6 +12560,49 @@ td > .budget-row-actions {
   font-size: 1rem;
 }
 
+.ap-sheet header {
+  display: grid;
+  gap: var(--abstand-1);
+}
+
+/* SSIDs und nötige VLANs eines Access Points (racks/AccessPointWlan.tsx) */
+.ap-wlan {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-wlan li {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-1);
+  padding: var(--abstand-2) 0;
+  border-top: 1px solid var(--farbe-trenner);
+  overflow-wrap: anywhere;
+}
+
+.ap-wlan .ap-need {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-3);
+}
+
+.ap-line,
+.ap-sub {
+  display: block;
+}
+
+.ap-sub {
+  color: var(--farbe-text-mittel);
+  font-size: 0.8125rem;
+}
+
+.ap-need > .pill {
+  flex: none;
+}
+
 .plan-lists {
   display: grid;
   gap: var(--abstand-4);

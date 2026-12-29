@@ -1,15 +1,15 @@
 """Gelesene Nachbarn der Switches
 
-Revision ID: 0199
-Revises: 0198
+Revision ID: 0200
+Revises: 0199
 """
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0199"
-down_revision = "0198"
+revision = "0200"
+down_revision = "0199"
 branch_labels = None
 depends_on = None
 

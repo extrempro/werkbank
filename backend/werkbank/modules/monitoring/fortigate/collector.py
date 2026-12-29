@@ -159,6 +159,7 @@ def collect_device(
     # None: nicht gelesen, dann ist ihr Stand unbekannt
     access_points: list[dict[str, Any]] | None = None
     switches: list[dict[str, Any]] | None = None
+    wlan: dict[str, Any] | None = None
     try:
         if config is None:
             raise FortiGateError(
@@ -168,6 +169,7 @@ def collect_device(
         fetched = fetch(FortiGateClient(config, transport))
         # Steht in eigenen Tabellen, nicht auch noch im Laufzeitstand
         switches = fetched.runtime.pop("switches", None)
+        wlan = fetched.runtime.pop("wlan", None)
         previous = latest_snapshot(db, device.id)
         snapshot, changed = store(db, device, fetched, now)
         if changed and previous is not None and analyzer is not None:
@@ -204,7 +206,7 @@ def collect_device(
     run.duration_ms = int((time.monotonic() - started) * 1000)
     db.add(run)
     db.commit()
-    sync_access_points(db, device_id, access_points, now)
+    sync_access_points(db, device_id, access_points, now, wlan)
     store_switches(db, device_id, switches, now)
     store_switch_neighbors(db, device_id, switches, now)
     return run

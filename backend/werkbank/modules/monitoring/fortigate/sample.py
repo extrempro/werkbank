@@ -28,7 +28,12 @@ def _switch_port(number: int, native: str, *tagged: str, trunk: str = "") -> dic
 
 
 def _ap(
-    name: str, serial: str, *, online: bool = True, version: str = "FP231F-v7.4-build0637"
+    name: str,
+    serial: str,
+    *,
+    online: bool = True,
+    version: str = "FP231F-v7.4-build0637",
+    port: str = "",
 ) -> dict[str, Any]:
     """Verwalteter Access Point; FortiOS schickt viel mehr Felder, die Werkbank liest nur diese"""
     return {
@@ -40,6 +45,44 @@ def _ap(
         "os_version": version,
         "clients": 7,
         "connecting_from": "10.0.90.12",
+        "wtp_id": serial,
+        "ap_profile": "buero",
+        "mgmt_vlanid": 0,
+        "mesh_uplink": "ethernet",
+        "join_time_raw": 1795800000,
+        "last_reboot_time_raw": 1795700000,
+        "last_failure": "N/A",
+        "wan_status": [{"interface": "lan1", "link_speed_mbps": 1000, "carrier_link": True}],
+        "lldp": [{"system_name": "SW-1", "port_id": port, "chassis_id": "mac 00:00:5e:00:53:01"}]
+        if port
+        else [],
+        "radio": [
+            {"radio_id": 1, "mode": "AP", "radio_type": "802.11ax-2G", "oper_chan": 6},
+            {
+                "radio_id": 2,
+                "mode": "AP",
+                "radio_type": "802.11ax-5G",
+                "oper_chan": 44,
+                "channel_utilization_percent": 12,
+                "client_count": 7,
+            },
+            {"radio_id": 3, "mode": "Not Exist"},
+        ],
+    }
+
+
+def _vap(name: str, ssid: str, **more: Any) -> dict[str, Any]:
+    """SSID; der Schlüssel steht hier nur, um zu prüfen, dass ihn die Werkbank nie übernimmt"""
+    return {
+        "name": name,
+        "ssid": ssid,
+        "passphrase": "ENC beispiel-geheim",
+        "local-bridging": "enable",
+        "vlanid": 0,
+        "dynamic-vlan": "disable",
+        "vlan-pooling": "disable",
+        "schedule": _n("always"),
+        **more,
     }
 
 
@@ -349,6 +392,36 @@ DEVICES: dict[str, dict[str, Any]] = {
             _ap("AP-012", "FP231F0000000012"),
             _ap("AP-014", "FP231F0000000014", online=False),
             _ap("AP-021", "FP431G0000000021", version="FP431G-v7.6-build1021"),
+        ],
+        "wireless-controller/vap": [
+            _vap("intern", "Intern", vlanid=20),
+            _vap("geraete", "Geräte", vlanid=30, schedule=_n("Betriebszeit")),
+            _vap("projekt", "Projekt", **{"vlanid": 40, "dynamic-vlan": "enable"}),
+            _vap("gaeste", "Gäste", **{"local-bridging": "disable"}),
+        ],
+        "wireless-controller/vap-group": [{"name": "alle-fest", "vaps": _n("intern", "geraete")}],
+        "wireless-controller/wtp-profile": [
+            {
+                "name": "buero",
+                "radio-1": {"mode": "ap", "band": "802.11ax-2G", "vap-all": "bridge"},
+                "radio-2": {
+                    "mode": "ap",
+                    "band": "802.11ax-5G",
+                    "vap-all": "manual",
+                    "vaps": _n("alle-fest", "gaeste"),
+                },
+            }
+        ],
+        "wireless-controller/wtp": [
+            {
+                "wtp-id": "FP431G0000000021",
+                "radio-1": {
+                    "override-vaps": "enable",
+                    "vap-all": "manual",
+                    "vaps": _n("intern"),
+                },
+                "radio-2": {"override-vaps": "disable"},
+            }
         ],
         "monitor/firewall/policy": [
             {"policyid": 31, "hit_count": 882110, "last_used": 1795810000},

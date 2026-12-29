@@ -7,7 +7,7 @@ FortiGate (access_point_sync.py) und schreibt nie dorthin.
 
 from typing import Annotated, Any, Literal, Self
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -29,7 +29,7 @@ from werkbank.modules.racks.access_point_links import (
     log_place,
     place_values,
 )
-from werkbank.modules.racks.access_point_list import ListRow, list_rows, sheet_rows
+from werkbank.modules.racks.access_point_list import ListRow, list_rows, may_check, sheet_rows
 from werkbank.modules.racks.access_point_view import (
     AccessPointsOut,
     PlaceDetailOut,
@@ -41,6 +41,7 @@ from werkbank.modules.racks.access_point_view import (
     sees_stock,
     sockets_out,
 )
+from werkbank.modules.racks.access_point_wlan_api import router as router
 from werkbank.modules.racks.cables import port_refs
 from werkbank.modules.racks.common import (
     RACK_ROLES,
@@ -67,7 +68,6 @@ from werkbank.modules.racks.plan_models import (
     PlanPlace,
 )
 
-router = APIRouter(prefix="/api/racks/access-points")
 # Lesen darf, wer Standorte sieht: mit „Racks & Kabel“ oder über den IT-Bestand. Alles andere
 # verlangt „Racks & Kabel“ (`Reader`) und den Bereich.
 PlanReader = Annotated[CurrentUser, Depends(require_roles(*RACK_ROLES, *INVENTORY_ROLES))]
@@ -105,7 +105,8 @@ def export_access_points(request: Request, body: ExportIn, user: Reader, db: DbD
         wanted = set(body.ids)
         rows = [row for row in rows if row.id in wanted]
     sheet = Sheet(
-        name="Access Points", rows=sheet_rows(rows, user.has_any_role(Role.FORTIGATE_READER))
+        name="Access Points",
+        rows=sheet_rows(rows, user.has_any_role(Role.FORTIGATE_READER), may_check(user)),
     )
     details = {"anzahl": len(rows)}
     audit(db, user, request_ip(request), "access_point.exportiert", AUDIT_TYPE, "mehrere", details)

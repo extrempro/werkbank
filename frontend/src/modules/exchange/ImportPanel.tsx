@@ -10,10 +10,12 @@ import {
   applyImport,
   previewImport,
   type Exchange,
+  type ImportDefaults,
   type ImportFile,
   type ImportResult,
   type ImportRow,
   type NetboxFetched,
+  type Ref,
   type RoomChoice,
   type UploadFile,
 } from "./api";
@@ -109,12 +111,16 @@ function FileSummary({
     NetBox etwas zurücksetzt, das hier geändert ist */
 const doubtful = (row: ImportRow) => row.status !== "fehler" && (row.held || row.hints.length > 0);
 
-const areaOf = (value: string) => (value ? Number(value) : null);
+/** Gibt es nur eins, ist es gewählt */
+const onlyOne = (options: Ref[]) => (options.length === 1 ? String(options[0]?.id) : "");
 
-/** Gewählte Dateien mit Vorschau: Jede Änderung an Dateien oder Bereich rechnet neu. */
-function usePreview(ownAreas: Exchange["own_areas"]) {
+/** Gewählte Dateien mit Vorschau: Jede Änderung an Dateien, Bereich oder Abteilung rechnet neu. */
+function usePreview(data: Exchange) {
   const [files, setFiles] = useState<Chosen[]>([]);
-  const [area, setArea] = useState(ownAreas.length === 1 ? String(ownAreas[0]?.id) : "");
+  const [defaults, setDefaults] = useState<ImportDefaults>(() => ({
+    area: onlyOne(data.own_areas),
+    department: onlyOne(data.departments),
+  }));
   const [rooms, setRooms] = useState<RoomChoice>({});
   const [result, setResult] = useState<ImportResult | null>(null);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
@@ -127,7 +133,7 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
   const round = useRef(0);
 
   /** Mit `nextRooms` bleibt die Vorschau stehen, bis die neue da ist, samt dem, was abgewählt ist */
-  const check = (next: Chosen[], nextArea: string, nextRooms?: RoomChoice) => {
+  const check = (next: Chosen[], nextDefaults: ImportDefaults, nextRooms?: RoomChoice) => {
     const seen = new Set(
       nextRooms && result ? result.rows.filter(doubtful).map((row) => row.key) : [],
     );
@@ -148,7 +154,7 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
     setBusy(true);
     previewImport(
       next.map(({ name, data: content }) => ({ name, data: content })),
-      areaOf(nextArea),
+      nextDefaults,
       placed,
     )
       .then((answer) => {
@@ -177,21 +183,21 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
       return;
     }
     Promise.all(list.map(read)).then(
-      (added) => check([...kept, ...added], area),
+      (added) => check([...kept, ...added], defaults),
       () => setError("Eine Datei ließ sich nicht lesen."),
     );
   };
 
   /** Neu Geholtes ersetzt das vorher Geholte; hochgeladene Dateien bleiben */
-  const addFetched = (fetched: NetboxFetched, nextArea: string) => {
+  const addFetched = (fetched: NetboxFetched, nextDefaults: ImportDefaults) => {
     const next = [...files.filter((file) => file.rows === undefined), ...fetched.files];
     if (next.reduce((sum, file) => sum + file.size, 0) > MAX_BYTES) {
       setError("Die Dateien sind zusammen größer als 10 MB.");
       return;
     }
     setNotes(fetched.notes);
-    setArea(nextArea);
-    check(next, nextArea);
+    setDefaults(nextDefaults);
+    check(next, nextDefaults);
   };
 
   const toggle = (keys: string[], on: boolean) =>
@@ -216,8 +222,8 @@ function usePreview(ownAreas: Exchange["own_areas"]) {
 
   return {
     files,
-    area,
-    setArea,
+    defaults,
+    setDefaults,
     rooms,
     result,
     off,
@@ -306,6 +312,8 @@ function ChosenFiles({
   );
 }
 
+const countEntries = (count: number) => (count === 1 ? "1 Eintrag" : `${count} Einträgen`);
+
 /** Reiter „Importieren“: Dateien wählen, Vorschau ansehen, gewählte Zeilen übernehmen. */
 export function ImportPanel({
   data,
@@ -314,8 +322,8 @@ export function ImportPanel({
   data: Exchange;
   onMessage: (message: FeedbackMessage | null) => void;
 }) {
-  const preview = usePreview(data.own_areas);
-  const { files, area, result, off, done, error, busy, check, toggle } = preview;
+  const preview = usePreview(data);
+  const { files, defaults, result, off, done, error, busy, check, toggle } = preview;
   const [ask, confirmDialog] = useConfirm();
   const [picking, setPicking] = useState(false);
   const titles = new Map(data.tables.map((table) => [table.key, table.title]));
@@ -324,7 +332,8 @@ export function ImportPanel({
 
   const held = (result?.rows ?? []).filter((row) => row.held && off.has(row.key)).length;
   const links = result?.links ?? 0;
-  const missing = area === "" ? (result?.area_missing ?? 0) : 0;
+  const noArea = defaults.area === "" ? (result?.area_missing ?? 0) : 0;
+  const noDepartment = defaults.department === "" ? (result?.department_missing ?? 0) : 0;
   const linkText = `${links} ${links === 1 ? "vorhandener Eintrag merkt" : "vorhandene Einträge merken"} sich die Nummer aus NetBox.`;
 
   const apply = () =>
@@ -351,7 +360,7 @@ export function ImportPanel({
         preview.setBusy(true);
         return applyImport(
           files.map(({ name, data: content }) => ({ name, data: content })),
-          areaOf(area),
+          defaults,
           preview.rooms,
           Object.fromEntries(picked.map((row) => [row.key, row.digest])),
         )
@@ -380,8 +389,17 @@ export function ImportPanel({
       },
     );
 
-  // Ohne Bereich wäre jede neue Zeile ein Fehler, und was auf ihr aufbaut, gleich mit: Erst wählen
-  const waiting = missing > 0 && data.own_areas.length > 0;
+  // Ohne die Wahl wäre jede neue Zeile ein Fehler, und was auf ihr aufbaut, gleich mit: Erst wählen
+  const open = [
+    noArea > 0 && data.own_areas.length > 0 && "Der Bereich",
+    noDepartment > 0 && "Die zuständige Abteilung",
+  ].filter(Boolean);
+  const waiting = open.length > 0;
+  const choose = (change: Partial<ImportDefaults>) => {
+    const next = { ...defaults, ...change };
+    preview.setDefaults(next);
+    check(files, next);
+  };
   const shown = waiting ? null : (result ?? done);
   const troubled = (result?.files ?? [])
     .map((file, index) => ({ file, index }))
@@ -413,7 +431,9 @@ export function ImportPanel({
               <p className="small">
                 {[
                   data.netbox_racks && "Racks und Geräte mit Modell, Anschlüssen und Kabeln",
-                  data.netbox_nets && "Netze, VLANs und IP-Adressen",
+                  data.netbox_nets &&
+                    `Netze, VLANs${data.netbox_dns ? ", IP-Adressen und DNS-Zonen" : " und IP-Adressen"}`,
+                  !data.netbox_nets && data.netbox_dns && "DNS-Zonen",
                 ]
                   .filter(Boolean)
                   .join(" oder ")}{" "}
@@ -427,7 +447,7 @@ export function ImportPanel({
               files={files}
               notes={preview.notes}
               busy={busy}
-              onChange={(next) => check(next, area)}
+              onChange={(next) => check(next, defaults)}
             />
           )}
         </div>
@@ -435,27 +455,42 @@ export function ImportPanel({
           <ListChoice
             label="Bereich für neue Einträge"
             id="import-bereich"
-            required={area !== "" || missing > 0}
+            required={defaults.area !== "" || noArea > 0}
             error={
-              missing > 0
-                ? `Bei ${missing === 1 ? "1 Eintrag" : `${missing} Einträgen`} fehlt der Bereich. Wähl ihn hier, dann erscheint die Vorschau.`
+              noArea > 0
+                ? `Bei ${countEntries(noArea)} fehlt der Bereich. Wähl ihn hier, dann erscheint die Vorschau.`
                 : null
             }
             hint="Gilt für alle Netze, VLANs, Racks und Geräte, die noch keinen Bereich haben und bei denen in der Datei keiner steht. Wer schon einen hat, behält ihn."
             options={data.own_areas.map((entry) => ({ id: entry.id, label: entry.name }))}
-            value={area}
-            onChange={(value) => {
-              preview.setArea(value);
-              check(files, value);
-            }}
+            value={defaults.area}
+            onChange={(value) => choose({ area: value })}
             unit="Bereiche"
+          />
+        )}
+        {data.departments.length > 0 && files.length > 0 && (
+          <ListChoice
+            label="Zuständige Abteilung für neue Einträge"
+            id="import-abteilung"
+            required={defaults.department !== "" || noDepartment > 0}
+            error={
+              noDepartment > 0
+                ? `Bei ${countEntries(noDepartment)} fehlt die zuständige Abteilung. Wähl sie hier, dann erscheint die Vorschau.`
+                : null
+            }
+            hint="Gilt für alle neuen Netze, VLANs, Racks und Geräte. Was schon in der Werkbank steht, behält seine Abteilung."
+            options={data.departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+            value={defaults.department}
+            onChange={(value) => choose({ department: value })}
+            unit="Abteilungen"
           />
         )}
       </div>
       {busy && <p role="status">Wird gerechnet …</p>}
       {waiting && (
         <p role="status" className="visually-hidden">
-          Der Bereich für neue Einträge fehlt noch.
+          {open.join(" und ").replace("und Die", "und die")} für neue Einträge{" "}
+          {open.length > 1 ? "fehlen" : "fehlt"} noch.
         </p>
       )}
       {waiting && result && troubled.length > 0 && (
@@ -465,7 +500,7 @@ export function ImportPanel({
               key={`${file.name}-${index}`}
               file={file}
               index={index}
-              // Die Fehlerzeilen fehlen hier, die meisten erledigt der Bereich
+              // Die Fehlerzeilen fehlen hier, die meisten erledigt die Wahl
               result={{ ...result, rows: [] }}
               title={titles.get(file.table ?? "") ?? ""}
             />
@@ -496,7 +531,7 @@ export function ImportPanel({
                     : place.room_id) || null,
               }))}
               rooms={result.rooms}
-              onChange={(key, room) => check(files, area, { ...preview.rooms, [key]: room })}
+              onChange={(key, room) => check(files, defaults, { ...preview.rooms, [key]: room })}
             />
           )}
           {result && links > 0 && (
@@ -547,7 +582,7 @@ export function ImportPanel({
             type="button"
             className="button button-secondary"
             disabled={busy}
-            onClick={() => check([], area)}
+            onClick={() => check([], defaults)}
           >
             Abbrechen
           </button>
@@ -557,12 +592,14 @@ export function ImportPanel({
         <NetboxDialog
           racks={data.netbox_racks}
           nets={data.netbox_nets}
+          dns={data.netbox_dns}
           onClose={() => setPicking(false)}
           areas={data.own_areas}
-          area={area}
-          onFetched={(fetched, chosenArea) => {
+          departments={data.departments}
+          defaults={defaults}
+          onFetched={(fetched, chosen) => {
             setPicking(false);
-            preview.addFetched(fetched, chosenArea);
+            preview.addFetched(fetched, chosen);
           }}
         />
       )}
