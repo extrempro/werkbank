@@ -93,6 +93,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/bestand/netz/bereiche": (Role.NETZ_ADMIN,),
     "/bestand/netz/abgleich": NETZ,
     "/bestand/racks": RACKS,
+    "/bestand/racks/topologie": RACKS,
     "/bestand/racks/geraete": RACKS,
     "/bestand/racks/strecken": RACKS,
     "/bestand/racks/access-points": RACKS,

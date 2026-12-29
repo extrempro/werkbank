@@ -1,0 +1,202 @@
+import { expect, type Page } from "@playwright/test";
+import {
+  expectControlsApart,
+  expectNoA11yViolations,
+  loginAs,
+} from "./helpers";
+import { cleanUp, headers, ownRoom, post, type Named } from "./raeume";
+import { test } from "./shared";
+
+// Legt Racks ohne Bereich an: Das geht nur, solange es keinen gibt
+test.use({ shared: "netz-bereiche" });
+
+const ROLES = [
+  "Racks.Reader",
+  "Racks.Editor",
+  "Racks.Admin",
+  "Bestand.Reader",
+  "Bestand.Editor",
+  "Standorte.Admin",
+];
+const PORTS = 4;
+
+/** Gerät mit vier Anschlüssen; Modelle bleiben stehen, beim Wiederholen gilt das vorhandene */
+async function device(
+  page: Page,
+  name: string,
+  kind: string,
+  place: unknown,
+): Promise<number[]> {
+  const model = `Netzplan ${kind}`;
+  const { models } = (await (
+    await page.request.get("/api/racks/modelle")
+  ).json()) as { models: Named[] };
+  const known = models.find((entry) => entry.name === model);
+  const ports = [{ kind: "kupfer", count: PORTS }];
+  const response = await page.request.post("/api/racks/geraete", {
+    headers,
+    data: {
+      name,
+      place,
+      ...(known
+        ? { model_id: known.id }
+        : { new_model: { name: model, kind, units: 1, ports } }),
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  const { id } = (await response.json()) as Named;
+  const detail = (await (
+    await page.request.get(`/api/racks/geraete/${id}`)
+  ).json()) as { ports: { ports: Named[] }[] };
+  return detail.ports.flatMap((group) => group.ports).map((port) => port.id);
+}
+
+/** Firewall, daran ein Switch, dahinter ein zweiter */
+async function smallNet(page: Page, tag: string) {
+  await cleanUp(page, tag);
+  const floor = await ownRoom(page, tag);
+  const { rooms } = (await (
+    await page.request.get(`/api/inventory/floors/${floor}`)
+  ).json()) as { rooms: Named[] };
+  const [room] = rooms;
+  const kind = await page.request.put(`/api/inventory/rooms/${room.id}`, {
+    headers,
+    data: { name: room.name, x: 10, y: 10, w: 30, h: 30, kind: "verteiler" },
+  });
+  expect(kind.ok()).toBe(true);
+  await post(page, "/api/racks/rack", {
+    room_id: room.id,
+    name: `R ${tag}`,
+    units: 24,
+  });
+  const { racks } = (await (await page.request.get("/api/racks")).json()) as {
+    racks: Named[];
+  };
+  const rack = racks.find((entry) => entry.name === `R ${tag}`)!.id;
+  const at = (unit: number) => ({ rack_id: rack, unit, side: "vorn" });
+  const wall = await device(page, `fw ${tag}`, "firewall", at(10));
+  const first = await device(page, `sw-1 ${tag}`, "switch", at(1));
+  const second = await device(page, `sw-2 ${tag}`, "switch", at(2));
+  for (const [one, two] of [
+    [wall[0], first[0]],
+    [first[1], second[0]],
+  ]) {
+    await post(page, "/api/racks/kabel", {
+      port_id: one,
+      other_id: two,
+      label: "",
+    });
+  }
+}
+
+test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
+  test.slow();
+  const tag = `Netz ${testInfo.project.name}`;
+  await loginAs(page, ROLES, "Rita Rack");
+  await smallNet(page, tag);
+
+  // Netzplan: Gerät suchen, die Karte sagt, woran es hängt und was mit ihm ausfällt
+  await page.goto("/bestand/racks/topologie");
+  const plan = page.getByRole("region", { name: "Netzplan", exact: true });
+  const node = (name: string) =>
+    plan.getByRole("button", { name: `${name} ${tag}, ` });
+  await expect(node("sw-1")).toBeAttached();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByLabel("Gerät suchen").fill(`sw-1 ${tag}`);
+  await page.getByRole("option", { name: new RegExp(`^sw-1 ${tag}`) }).click();
+  const card = page.getByRole("region", { name: `sw-1 ${tag}` });
+  await expect(card).toContainText(
+    `sw-1 ${tag} hängt an fw ${tag} (Anschluss 1, dort 1).`,
+  );
+  await expect(card).toContainText("ist 1 weiteres Gerät ohne Netz");
+  await expect(node("sw-1")).toHaveAttribute("aria-pressed", "true");
+  await expect(node("sw-1")).toBeInViewport();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Mit der Tastatur verschieben; der Browser merkt es sich
+  const place = () => node("sw-1").getAttribute("transform");
+  const before = await place();
+  await node("sw-1").focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(place).not.toBe(before);
+  const after = await place();
+  await page.reload();
+  await expect(card).toBeVisible();
+  expect(await place()).toBe(after);
+  await page.getByRole("button", { name: "Automatisch anordnen" }).click();
+  await expect.poll(place).toBe(before);
+
+  // Ein Klick auf ein anderes Gerät wechselt die Karte, Esc schließt sie
+  await node("fw").focus();
+  await page.keyboard.press("Enter");
+  const wall = page.getByRole("region", { name: `fw ${tag}` });
+  await expect(wall).toContainText("nimmt die Werkbank an");
+  await page.keyboard.press("Escape");
+  await expect(wall).toHaveCount(0);
+
+  // Liste: dieselben Angaben, mit Blatt und Export
+  await page.getByRole("button", { name: "Liste", exact: true }).click();
+  await page.getByLabel("Suchen", { exact: true }).fill(tag);
+  const second = page.getByRole("row", { name: new RegExp(`sw-2 ${tag}`) });
+  await expect(second).toContainText(`sw-1 ${tag}`);
+  await expect(second).toContainText("Anschluss 1, dort 2");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Excel-Export" }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.xlsx$/);
+  await page.getByRole("button", { name: `sw-2 ${tag}`, exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: `sw-2 ${tag}` });
+  await expect(sheet).toContainText("Einen zweiten Weg gibt es nicht.");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await sheet.getByRole("button", { name: "Im Netzplan zeigen" }).click();
+  await expect(page.getByRole("region", { name: `sw-2 ${tag}` })).toBeVisible();
+
+  await cleanUp(page, tag);
+});
+
+test("Topologie: Gerät mit der Maus ziehen, dunkel lesbar", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Ziehen geht mit der Maus");
+  const tag = `Zug ${testInfo.project.name}`;
+  await page.emulateMedia({ colorScheme: "dark" });
+  await loginAs(page, ROLES, "Rita Rack");
+  await smallNet(page, tag);
+  await page.goto("/bestand/racks/topologie");
+  await page.getByLabel("Gerät suchen").fill(`sw-2 ${tag}`);
+  await page.getByRole("option", { name: new RegExp(`^sw-2 ${tag}`) }).click();
+  const card = page.getByRole("region", { name: `sw-2 ${tag}` });
+  await expect(card).toBeVisible();
+  await expectNoA11yViolations(page);
+  const node = page.getByRole("button", { name: `sw-2 ${tag}, ` });
+  const middle = async () => {
+    const box = (await node.boundingBox())!;
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  // Erst wenn die Fahrt zum Gerät zu Ende ist
+  let last = "";
+  await expect
+    .poll(async () => {
+      const now = String(await middle());
+      const still = now === last;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+  const [x, y] = await middle();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 40, y - 60, { steps: 5 });
+  await page.mouse.up();
+  await expect(
+    page.getByRole("button", { name: "Automatisch anordnen" }),
+  ).toBeVisible();
+  const [newX, newY] = await middle();
+  expect(Math.abs(newX - x + 40)).toBeLessThan(12);
+  expect(Math.abs(newY - y + 60)).toBeLessThan(12);
+  await cleanUp(page, tag);
+});

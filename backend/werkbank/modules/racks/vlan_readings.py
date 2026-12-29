@@ -15,7 +15,7 @@ from typing import Any, Literal
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from werkbank.modules.monitoring.zabbix.client import VlanItem
+from werkbank.modules.monitoring.zabbix.client import TextItem
 from werkbank.modules.monitoring.zabbix.models import ZbxHost
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.racks.vlan_models import (
@@ -92,7 +92,7 @@ def _size(text: str) -> int:
     return total
 
 
-def _dicts(value: object, limit: int) -> list[dict[str, Any]]:
+def dicts(value: object, limit: int) -> list[dict[str, Any]]:
     if (
         not isinstance(value, list)
         or len(value) > limit
@@ -113,11 +113,11 @@ def parse_value(text: str) -> tuple[dict[str, Any], bool]:
         raise ValueError("Unbekanntes Format")
     vlans = [
         [_number(item.get("id")), plain_text(item.get("name"), 80)]
-        for item in _dicts(raw.get("vlans"), VLAN_MAX)
+        for item in dicts(raw.get("vlans"), VLAN_MAX)
         if item.get("id") is not None
     ]
     ports = []
-    for item in _dicts(raw.get("ports"), PORTS_LIMIT):
+    for item in dicts(raw.get("ports"), PORTS_LIMIT):
         name = plain_text(item.get("port"), 80)
         if not name:
             continue
@@ -176,7 +176,7 @@ def hold_reading(db: Session, reading_id: int) -> bool:
     return db.scalar(query.with_for_update(read=True, key_share=True, skip_locked=True)) is not None
 
 
-def store_items(db: Session, items: list[VlanItem], now: datetime) -> int:
+def store_items(db: Session, items: list[TextItem], now: datetime) -> int:
     """Stand aus Zabbix; läuft in der Transaktion der Abfrage"""
     hosts = {row.hostid: row for row in db.scalars(select(ZbxHost))}
     known = _known(db, ZABBIX)
