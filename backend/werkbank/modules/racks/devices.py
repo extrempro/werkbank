@@ -982,8 +982,20 @@ class MoveIn(BaseModel):
     # None: ausbauen
     place: PlaceIn | None
     # Platz, von dem aus umgesetzt wird (Ziehen, „Rückgängig“): Hat inzwischen jemand anderes das
-    # Gerät umgesetzt, bleibt dessen Stand
+    # Gerät umgesetzt, bleibt dessen Stand. Ausdrücklich None: Es war nicht eingebaut
     before: PlaceIn | None = None
+
+
+def _sits(row: RackDevice, place: PlaceIn | None) -> bool:
+    """Ob das Gerät noch genau dort sitzt; None: in keinem Rack."""
+    if place is None or row.rack_id is None:
+        return place is None and row.rack_id is None
+    return (place.rack_id, place.unit, place.side, place.edge) == (
+        row.rack_id,
+        row.unit,
+        row.side,
+        row.edge,
+    )
 
 
 @router.put("/geraete/{device_id}/platz")
@@ -991,12 +1003,7 @@ def move_device(
     request: Request, device_id: DbId, body: MoveIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
-    if (old := body.before) and (old.rack_id, old.unit, old.side, old.edge) != (
-        row.rack_id,
-        row.unit,
-        row.side,
-        row.edge,
-    ):
+    if "before" in body.model_fields_set and not _sits(row, body.before):
         raise conflict(f"{row.name} hat inzwischen jemand umgesetzt. Schau dir den Platz neu an.")
     before = device_values(db, row)
     if body.place is None:

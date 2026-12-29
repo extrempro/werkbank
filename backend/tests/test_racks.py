@@ -363,6 +363,11 @@ def test_half_heights(world: World) -> None:
     world.send("put", f"/geraete/{half}/platz", stale, 409)
     again = {"place": {**place, "unit": 10.5}, "before": {**place, "unit": 10.5}}
     world.send("put", f"/geraete/{half}/platz", again)
+    # „Einbauen“ aus der Rackansicht (vorher ohne Rack) versetzt nichts, was schon sitzt
+    path = f"/geraete/{half}/platz"
+    world.send("put", path, {"place": {**place, "unit": 8}, "before": None}, 409)
+    world.send("put", path, {"place": None})
+    world.send("put", path, {**again, "before": None})
     room = world.send("get", f"/raum/{world.rooms['Server']}")
     [view] = room["racks"]
     assert view["rack"]["used"] == 2

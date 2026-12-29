@@ -99,7 +99,13 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
 
   // Freien Platz antippen: Gerät halber Tiefe
   await page.getByRole("button", { name: /HE 1 bis 12 frei/ }).click();
+  // Gibt es schon Geräte ohne Rack (auch aus anderen Tests), fragt das Fenster zuerst danach
   const form = page.getByRole("dialog", { name: "Gerät anlegen" });
+  const fresh = page.getByRole("button", { name: "neues Gerät" });
+  await expect(form.or(fresh).first()).toBeVisible();
+  if (!(await form.isVisible())) {
+    await fresh.click();
+  }
   await form.getByRole("combobox").first().fill("Patchfeld, 24 Kupfer");
   await form.getByRole("option", { name: /Patchfeld, 24 Kupfer/ }).click();
   await form.getByLabel(/^Name/).fill(`feld-${tag}`);
@@ -115,6 +121,38 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   await form.getByLabel(/^Name/).fill(`server-${tag}`);
   await form.getByRole("button", { name: "Gerät anlegen" }).click();
   await expect(form).toHaveCount(0);
+
+  // Vorhandenes Gerät ohne Rack über einen freien Platz einbauen
+  const models = (await (
+    await page.request.get("/api/racks/modelle")
+  ).json()) as { models: Named[] };
+  await post(page, "/api/racks/geraete", {
+    name: `frei-${tag}`,
+    model_id: models.models.find((entry) => entry.name.startsWith("Switch"))!
+      .id,
+  });
+  await page.getByRole("button", { name: /^HE 3 bis 11 frei/ }).click();
+  const existing = page.getByRole("dialog", { name: "Gerät einbauen" });
+  await expect(existing.getByText("Was baust du ein?")).toBeVisible();
+  const card = existing.getByRole("radio", { name: new RegExp(`frei-${tag}`) });
+  const search = existing.locator("#einbau-geraet");
+  await expect(card.or(search).first()).toBeVisible();
+  if (await card.count()) {
+    await card.check();
+  } else {
+    await search.fill(`frei-${tag}`);
+    await existing
+      .getByRole("option", { name: new RegExp(`frei-${tag}`) })
+      .click();
+  }
+  await expect(existing.getByLabel(/^Unterste Höheneinheit/)).toHaveValue("3");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await existing.getByRole("button", { name: "Einbauen" }).click();
+  await expect(existing).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: new RegExp(`frei-${tag}`) }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Hinten", exact: true }).click();
   const server = page.getByRole("link", { name: new RegExp(`server-${tag}`) });

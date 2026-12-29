@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.424.0] – 2026-12-29
+
+### Neu
+
+- **Rackansicht, vorhandenes Gerät einbauen:** Ein Klick auf einen freien Platz fragt zuerst „vorhandenes Gerät“ oder „neues Gerät“ (`modules/racks/PlaceForm.tsx`). Zur Wahl stehen die Rack-Geräte ohne Rack, die man bearbeiten darf; was nicht mehr ins Rack passt, ist gekennzeichnet. Vorgeschlagen ist der passende Platz, der dem angeklickten am nächsten liegt. Gibt es kein Gerät ohne Rack, öffnet sich wie bisher gleich „Gerät anlegen“.
+
+### Behoben
+
+- **Rackansicht:** Rack-Geräte ohne Rack ließen sich über einen freien Platz nicht einbauen, die Auswahl blieb leer. Baut inzwischen jemand anderes das Gerät ein, lehnt der Server mit 409 ab (`before: null`).
+
 ## [0.423.0] – 2026-12-29
 
 ### Geändert
