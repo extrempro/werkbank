@@ -115,17 +115,26 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
-  // Mit der Tastatur verschieben; der Browser merkt es sich
+  // Mit der Tastatur verschieben; der Platz gilt für alle, also auch nach dem Leeren des Browsers
   const place = () => node("sw-1").getAttribute("transform");
   const before = await place();
   await node("sw-1").focus();
+  const saved = page.waitForResponse((answer) =>
+    answer.url().endsWith("/api/racks/topologie/lage"),
+  );
   await page.keyboard.press("Shift+ArrowRight");
   await expect.poll(place).not.toBe(before);
+  expect((await saved).ok()).toBe(true);
   const after = await place();
+  await page.evaluate(() => window.localStorage.clear());
   await page.reload();
   await expect(card).toBeVisible();
   expect(await place()).toBe(after);
   await page.getByRole("button", { name: "Automatisch anordnen" }).click();
+  const ask = page.getByRole("alertdialog", { name: "Automatisch anordnen?" });
+  await expect(ask).toContainText("gilt für alle");
+  await ask.getByRole("button", { name: "Automatisch anordnen" }).click();
+  await expect(ask).toHaveCount(0);
   await expect.poll(place).toBe(before);
 
   // Ein Klick auf ein anderes Gerät wechselt die Karte, Esc schließt sie
@@ -219,5 +228,136 @@ test("Topologie: Gerät mit der Maus ziehen, dunkel lesbar", async ({
   const [newX, newY] = await middle();
   expect(Math.abs(newX - x + 40)).toBeLessThan(12);
   expect(Math.abs(newY - y + 60)).toBeLessThan(12);
+  await cleanUp(page, tag);
+});
+
+test("Topologie: Punkt klären und Verbindungen als Kabel übernehmen", async ({
+  page,
+}, testInfo) => {
+  test.slow();
+  const tag = `Klar ${testInfo.project.name}`;
+  await loginAs(page, ROLES, "Rita Rack");
+  await smallNet(page, tag);
+  // Was Switches melden, kommt aus Zabbix oder einer FortiGate; hier ist es erfunden
+  const key = "c".repeat(32);
+  let kept: unknown = null;
+  const sent: unknown[] = [];
+  await page.route("**/api/racks/topologie", async (route) => {
+    const answer = await route.fetch();
+    const data = (await answer.json()) as {
+      units: { id: number; device_id: number; name: string }[];
+    };
+    const unit = data.units.find(({ name }) => name === `sw-1 ${tag}`)!;
+    const issue = {
+      key,
+      kind: "unbekannt",
+      unit_id: unit.id,
+      device_id: unit.device_id,
+      port: "3",
+      entered: "",
+      found: `neu ${tag}`,
+      found_id: null,
+      source: "zabbix",
+      read_at: "2026-12-01T08:00:00Z",
+      kept,
+      can_edit: true,
+    };
+    await route.fulfill({
+      json: { ...data, issues: [issue], without_cable: 2 },
+    });
+  });
+  await page.route(`**/api/racks/topologie/klaeren/${key}`, async (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as { reason: string };
+      sent.push(body);
+      kept = {
+        reason: body.reason,
+        by: "Rita Rack",
+        by_oid: null,
+        at: "2026-12-01T09:00:00Z",
+      };
+      await route.fulfill({ json: { ok: true } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        can_take: false,
+        problem: "",
+        cable: "",
+        removes: [],
+        ends: [],
+        history: [],
+      },
+    });
+  });
+  const link = (id: number) => ({
+    device_id: id,
+    port_id: id,
+    title: `Switch ${id}, Anschluss 1`,
+  });
+  const offer = (a: number, state: string, rooms: string[]) => ({
+    a: link(a).title,
+    b: link(a + 1).title,
+    a_link: link(a),
+    b_link: link(a + 1),
+    state,
+    problem: "",
+    rooms,
+  });
+  await page.route("**/api/racks/topologie/kabel", async (route) => {
+    if (route.request().method() === "POST") {
+      sent.push(route.request().postDataJSON());
+      await route.fulfill({ json: { affected: 1, skipped: 0 } });
+      return;
+    }
+    await route.fulfill({
+      json: [
+        offer(1, "geht", ["Raum 1"]),
+        offer(3, "raum", ["Raum 1", "Raum 2"]),
+      ],
+    });
+  });
+
+  await page.goto("/bestand/racks/topologie");
+  await page.getByRole("button", { name: "1 Punkt zu klären" }).click();
+  const list = page.getByRole("region", { name: "Zu klären" });
+  await list.getByRole("button", { name: `sw-1 ${tag}` }).click();
+  const point = page.getByRole("dialog", { name: /^Zu klären: sw-1/ });
+  await expect(point).toContainText(`neu ${tag}`);
+  await point.getByRole("radio", { name: /^Gerät anlegen/ }).check();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await point.getByRole("button", { name: "Gerät anlegen" }).click();
+  const form = page.getByRole("dialog", { name: "Gerät anlegen" });
+  await expect(form.getByLabel(/^Name/).first()).toHaveValue(`neu ${tag}`);
+  await form.getByRole("button", { name: "Abbrechen" }).first().click();
+
+  // Bewusst so lassen: Der Punkt ist weg, die Ausnahme bleibt zu sehen
+  await page.goto(`/bestand/racks/topologie?klaeren=${key}`);
+  await point.getByRole("radio", { name: /^Bewusst so lassen/ }).check();
+  await point.getByLabel(/^Grund/).fill("Gerät des Anbieters");
+  await expectNoA11yViolations(page);
+  await point.getByRole("button", { name: "So lassen" }).click();
+  await expect(page.getByText(/ist bewusst so gelassen\.$/)).toBeVisible();
+  await expect(point).toHaveCount(0);
+  expect(sent[0]).toMatchObject({
+    action: "lassen",
+    reason: "Gerät des Anbieters",
+    removes: [],
+  });
+  await expect(
+    page.getByRole("button", { name: "Bewusst so gelassen", exact: true }),
+  ).toBeVisible();
+
+  // Kabel übernehmen: gewählt ist nur, was im selben Raum liegt
+  await page.getByRole("button", { name: "Als Kabel übernehmen" }).click();
+  const cables = page.getByRole("dialog", { name: "Als Kabel übernehmen" });
+  await expect(cables.getByRole("checkbox")).toHaveCount(1);
+  await expect(cables).toContainText("Raum 1 und Raum 2");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await cables.getByRole("button", { name: "1 Kabel eintragen" }).click();
+  await expect(page.getByText("1 Kabel eingetragen.")).toBeVisible();
+  expect(sent[1]).toEqual({ pairs: [[1, 2]] });
   await cleanUp(page, tag);
 });

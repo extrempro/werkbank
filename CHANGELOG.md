@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.415.0] – 2026-12-29
+
+### Neu
+
+- **Topologie, Punkte klären:** Fenster je Punkt mit „Das Gelesene“ (Kabel eintragen oder ändern), „Das Eingetragene“, „Gerät anlegen“ und „Bewusst so lassen“ mit Grund, dazu Verlauf und „Wieder öffnen“ (`modules/racks/topology_decide.py`, `TopologyPoint.tsx`, Tabelle `rack_neighbor_decisions`, Migration 0202).
+- **Topologie, „Als Kabel übernehmen“:** gemeldete Verbindungen im selben Raum gesammelt als Kabel eintragen (`TopologyCables.tsx`).
+
+### Geändert
+
+- **Topologie:** Verschobene Geräte stehen jetzt in der Werkbank und gelten für alle (Tabelle `rack_plan_offsets`); verschieben darf, wer das Gerät pflegt. Plätze, die sich bisher ein Browser gemerkt hat, gelten nicht mehr.
+
 ## [0.414.0] – 2026-12-29
 
 ### Hinzugefügt

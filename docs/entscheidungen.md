@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 29.12.2026 | Netzplan speichert den Abstand zum berechneten Platz, nicht den Platz selbst (`rack_plan_offsets`) | Kommt ein Gerät dazu, rückt der berechnete Plan nach und Verschobenes wandert mit. Feste Plätze lägen danach übereinander |
+| 29.12.2026 | Gelesene Verbindungen werden nur im selben Raum als Kabel angeboten | Zwischen Räumen liegen Patchfelder, die kein Switch meldet; ein direktes Kabel wäre dort falsch |
 | 29.12.2026 | „Strecke“ heißt überall sichtbar „Feste Leitung“, daneben „Patchkabel“, beides auf der Seite „Kabel“; innen (Schnittstelle, Tabellen, Audit-Log) bleiben die alten Namen | Auch eine Strecke ist für alle ein Kabel; zwei Listen ohne Hinweis aufeinander führten dazu, dass man Kabel nicht fand. Innen umzubenennen brächte nur Risiko für vorhandene Dateien, Links und Auswertungen |
 | 29.12.2026 | Racks: Aktiv oder passiv ergibt sich aus der Art (`modules/racks/activity.py`), gespeichert wird nur die Wahl bei „Sonstiges“ (`passive`) | Ein eigenes Feld an jedem Gerät könnte der Art widersprechen. Bei Steckdosenleisten entscheidet der Netzwerkanschluss, der ohnehin eingetragen ist |
 | 29.12.2026 | Topologie in 3D mit three.js, Lage aus Standort, Abschnitt, Etage und Raum gerechnet, nicht aus dem Grundriss | Grundrisse gibt es nicht für jede Etage und ihre Maßstäbe sind verschieden; gezeigt werden soll, welche Leitung wohin führt, nicht der genaue Platz |

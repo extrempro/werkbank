@@ -5,17 +5,21 @@ import { Segmented } from "../../components/Field";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { useReviewSelection } from "../../components/ReviewSheet";
 import { SearchField } from "../../components/SearchField";
 import { TodoPanel } from "../../components/TodoPanel";
 import { RACK_DEVICES_PATH } from "../../navigation";
 import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { devicePath } from "./api";
+import { DeviceCreateForm } from "./DeviceCreateForm";
 import type { NetStageProps } from "./scene/NetStage";
 import { SceneLost } from "./scene/SceneLost";
+import { CablesDialog } from "./TopologyCables";
 import { TopologyFacts } from "./TopologyFacts";
 import { TopologyList } from "./TopologyList";
 import { TopologyPlan } from "./TopologyPlan";
+import { PointDialog } from "./TopologyPoint";
 import {
   carries,
   counted,
@@ -28,6 +32,7 @@ import {
   type NetUnit,
   type Topology,
 } from "./topology";
+import { useMoves } from "./topologyMoves";
 
 function SceneMissing({ onFlat }: NetStageProps) {
   return (
@@ -45,6 +50,7 @@ const text = (value: string) => value.toLocaleLowerCase("de");
 function useTopology() {
   const [data, setData] = useState<Topology | null>(null);
   const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
   useEffect(() => {
     let active = true;
     fetchTopology().then(
@@ -54,8 +60,8 @@ function useTopology() {
     return () => {
       active = false;
     };
-  }, []);
-  return { data, failed };
+  }, [round]);
+  return { data, failed, reload: () => setRound((value) => value + 1) };
 }
 
 /** Karte über dem Netzplan; der Fokus geht beim Öffnen auf die Überschrift */
@@ -94,23 +100,23 @@ const ISSUES = 20;
 function Issues({
   issues,
   nameOf,
-  onSelect,
+  onOpen,
 }: {
   issues: readonly NetIssue[];
   nameOf: (id: number) => string;
-  onSelect: (id: number) => void;
+  onOpen: (key: string) => void;
 }) {
   const [shown, setShown] = useState(ISSUES);
   const more = Math.min(ISSUES, issues.length - shown);
   return (
     <>
       <ul className="topo-todo">
-        {issues.slice(0, shown).map((issue, index) => (
-          <li key={index}>
+        {issues.slice(0, shown).map((issue) => (
+          <li key={issue.key}>
             <button
               type="button"
               className="button-link link-title dns-wrap"
-              onClick={() => onSelect(issue.unit_id)}
+              onClick={() => onOpen(issue.key)}
             >
               {nameOf(issue.unit_id)}
             </button>
@@ -128,6 +134,16 @@ function Issues({
         </button>
       )}
     </>
+  );
+}
+
+/** Ausnahmen, zugeklappt: Dort steht der Grund, und sie lassen sich wieder öffnen */
+function Kept(props: Parameters<typeof Issues>[0]) {
+  return props.issues.length === 0 ? null : (
+    <details className="topo-links">
+      <summary>Bewusst so gelassen ({props.issues.length})</summary>
+      <Issues {...props} />
+    </details>
   );
 }
 
@@ -156,7 +172,7 @@ function Gaps({ data }: { data: Topology }) {
 
 /** Netzplan mit Switches, Routern und Firewalls, als Zeichnung und als Liste */
 export function TopologyPage() {
-  const { data, failed } = useTopology();
+  const { data, failed, reload } = useTopology();
   const net = useMemo(() => data && new Net(data), [data]);
   const shown = useSearchParam("darstellung");
   const view = shown === "liste" || shown === "3d" ? shown : "plan";
@@ -170,6 +186,12 @@ export function TopologyPage() {
   const [search, setSearch] = useState("");
   const [todo, setTodo] = useState(false);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [cables, setCables] = useState(false);
+  /** Name des Geräts, das gerade angelegt wird */
+  const [creating, setCreating] = useState<string | null>(null);
+  const fail = (problem: unknown) =>
+    setMessage({ kind: "alert", text: errorText(problem, "Das ließ sich nicht speichern.") });
+  const places = useMoves(data, fail);
   const select = (id: number | null) => {
     setTodo(false);
     replaceParams({ auswahl: id === null ? "" : String(id) });
@@ -190,13 +212,29 @@ export function TopologyPage() {
         ),
       )
     : [];
-  const issues = data?.issues ?? [];
+  const issues = net?.open ?? [];
+  const kept = (data?.issues ?? []).filter((issue) => issue.kept);
+  const wanted = useSearchParam("klaeren");
+  const review = useReviewSelection(
+    kept.some(({ key }) => key === wanted) ? kept : issues,
+    ({ key }) => key,
+    "klaeren",
+  );
   const nameOf = (id: number) => net?.units.get(id)?.name ?? "";
 
   const unitCard = (unit: NetUnit, move: ReactNode) => (
     <Card key={unit.id} title={unit.name} kind={kindText(unit)} onClose={() => select(null)}>
       {net && <TopologyFacts net={net} unit={unit} />}
       <div className="actions">
+        {net && net.issues(unit)[0] && (
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => review.open(net.issues(unit)[0]?.key ?? "")}
+          >
+            Klären
+          </button>
+        )}
         <Link to={devicePath(unit.device_id)} className="button button-secondary">
           Gerät öffnen
         </Link>
@@ -206,7 +244,9 @@ export function TopologyPage() {
   );
   const todoCard = (
     <Card key="klaeren" title="Zu klären" onClose={() => setTodo(false)}>
-      <Issues issues={issues} nameOf={nameOf} onSelect={select} />
+      {issues.length === 0 && <p>Nichts offen.</p>}
+      <Issues issues={issues} nameOf={nameOf} onOpen={review.open} />
+      <Kept issues={kept} nameOf={nameOf} onOpen={review.open} />
     </Card>
   );
 
@@ -283,7 +323,7 @@ export function TopologyPage() {
                 </select>
               </label>
             )}
-            {!list && issues.length > 0 && (
+            {!list && data.issues.length > 0 && (
               <button
                 type="button"
                 className="button button-secondary"
@@ -293,7 +333,19 @@ export function TopologyPage() {
                   setTodo(!todo);
                 }}
               >
-                {counted(issues.length, "Punkt", "Punkte")} zu klären
+                {issues.length > 0
+                  ? `${counted(issues.length, "Punkt", "Punkte")} zu klären`
+                  : "Bewusst so gelassen"}
+              </button>
+            )}
+            {data.can_edit && data.without_cable > 0 && (
+              <button
+                type="button"
+                className="button button-secondary"
+                aria-haspopup="dialog"
+                onClick={() => setCables(true)}
+              >
+                Als Kabel übernehmen
               </button>
             )}
           </div>
@@ -301,13 +353,14 @@ export function TopologyPage() {
             <>
               <TodoPanel
                 items={issues.map((issue) => ({
-                  key: `${issue.device_id}-${issue.port}-${issue.kind}`,
+                  key: issue.key,
                   what: nameOf(issue.unit_id),
                   text: issueText(issue),
-                  action: "Ansehen",
-                  run: () => select(issue.unit_id),
+                  action: issue.can_edit ? "Klären" : "Ansehen",
+                  run: () => review.open(issue.key),
                 }))}
               />
+              <Kept issues={kept} nameOf={nameOf} onOpen={review.open} />
               <TopologyList
                 net={net}
                 vlan={withVlan}
@@ -341,10 +394,54 @@ export function TopologyPage() {
               selected={selected}
               vlan={vlan}
               onSelect={select}
+              places={places}
+              onError={fail}
               card={(move) => (selected ? unitCard(selected, move) : todo ? todoCard : null)}
             />
           )}
         </>
+      )}
+      {net && review.current && (
+        <PointDialog
+          key={review.current.key}
+          issue={review.current}
+          net={net}
+          review={review}
+          onCreate={(name) => {
+            review.close();
+            setCreating(name);
+          }}
+          onDone={(done) => {
+            review.advance();
+            setMessage({ kind: "status", text: done });
+            reload();
+          }}
+          onError={(problem) => setMessage({ kind: "alert", text: problem })}
+        />
+      )}
+      {cables && (
+        <CablesDialog
+          onClose={() => setCables(false)}
+          onDone={(count, skipped) => {
+            setCables(false);
+            setMessage({
+              kind: "status",
+              text: `${count.toLocaleString("de")} Kabel eingetragen.${skipped > 0 ? ` ${skipped.toLocaleString("de")} gingen nicht mehr, dort hat sich etwas geändert.` : ""}`,
+            });
+            reload();
+          }}
+        />
+      )}
+      {creating !== null && (
+        <DeviceCreateForm
+          name={creating}
+          onCancel={() => setCreating(null)}
+          onSaved={(_, name, next) => {
+            setCreating(next ? "" : null);
+            setMessage({ kind: "status", text: `${name} ist angelegt.` });
+            reload();
+          }}
+        />
       )}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>

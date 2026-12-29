@@ -63,6 +63,8 @@ type Source = "ohne" | "vorhanden" | "neu";
 
 interface FormProps {
   preset?: Preset | null;
+  /** Vorgeschlagener Name, z. B. wie sich das Gerät meldet */
+  name?: string;
   notice?: string | null;
   /** next: Die Maske bleibt für das nächste Gerät offen. */
   onSaved: (id: number, name: string, next: boolean) => void;
@@ -104,6 +106,7 @@ export function DeviceCreateForm(props: FormProps) {
 function LoadedForm({
   lists,
   preset = null,
+  name: proposedName = "",
   notice = null,
   onSaved,
   onCancel,
@@ -112,7 +115,7 @@ function LoadedForm({
   const [fresh, setFresh] = useState(catalog.models.length === 0);
   const [model, setModel] = useState("");
   const [draft, setDraft] = useState(() => modelDraft(null));
-  const [name, setName] = useState("");
+  const [name, setName] = useState(proposedName);
   const [source, setSource] = useState<Source>("ohne");
   const [hardware, setHardware] = useState<HardwareItem | null>(null);
   const [kind, setKind] = useState("");

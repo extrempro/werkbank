@@ -418,7 +418,7 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
             id=cable.id,
             label=cable.label,
             other=other.title if other else "",
-            can_edit=_any_own(access, [start, *([other] if other else [])]),
+            can_edit=any_own(access, [start, *([other] if other else [])]),
         )
         if cable is not None
         else None,
@@ -533,7 +533,7 @@ def read_power(device_id: DbId, user: Reader, db: DbDep) -> PowerOut:
 # --- Verbinden und trennen --------------------------------------------------------------------
 
 
-def _any_own(access: NetAccess, refs: Iterable[PortRef]) -> bool:
+def any_own(access: NetAccess, refs: Iterable[PortRef]) -> bool:
     return any(access.may_edit(ref.area_id) for ref in refs)
 
 
@@ -589,11 +589,10 @@ def leads_to(db: Session, refs: Iterable[PortRef], rooms: dict[int, RoomRef]) ->
     return out
 
 
-def _fits(start: PortRef) -> list[ColumnElement[bool]]:
-    """Womit sich ein Anschluss verbinden lässt: frei, gleiche Art, gleicher Raum. Zwei
-    Anschlüsse desselben Geräts nur am Patchfeld, um zwei feste Leitungen aneinanderzuhängen."""
+def _goes_with(start: PortRef) -> list[ColumnElement[bool]]:
+    """Womit sich ein Anschluss verbinden lässt: gleiche Art, gleicher Raum. Zwei Anschlüsse
+    desselben Geräts nur am Patchfeld, um zwei feste Leitungen aneinanderzuhängen."""
     return [
-        RackPort.cable_id.is_(None),
         RackPort.id != start.id,
         # Gleich geschrieben zählt immer: Datenbank und Python wandeln seltene Buchstaben
         # verschieden in Kleinbuchstaben um
@@ -615,7 +614,11 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
         raise conflict(NOT_MOUNTED)
     rooms = room_refs(db)
     own = access.may_edit(start.area_id)
-    refs = [ref for ref in port_refs(db, *_fits(start)) if own or access.may_edit(ref.area_id)]
+    refs = [
+        ref
+        for ref in port_refs(db, RackPort.cable_id.is_(None), *_goes_with(start))
+        if own or access.may_edit(ref.area_id)
+    ]
     leads = leads_to(db, refs, rooms)
     devices: dict[int, FreeDevice] = {}
     for ref in refs:
@@ -685,7 +688,7 @@ def _text(ref: PortRef, label: str) -> str:
     return f"{ref.title} ({label})" if label else ref.title
 
 
-def _log_ends(
+def log_ends(
     db: Session,
     user: CurrentUser,
     cables: Iterable[tuple[list[PortRef], str | None, str | None]],
@@ -713,7 +716,7 @@ def connect(request: Request, body: ConnectIn, user: Reader, db: DbDep) -> dict[
     def checked() -> list[PortRef]:
         access = maintainer(db, user)
         ends = [_port(db, body.port_id), _port(db, body.other_id)]
-        if not _any_own(access, ends):
+        if not any_own(access, ends):
             raise none_own("Geräte")
         return ends
 
@@ -723,28 +726,42 @@ def connect(request: Request, body: ConnectIn, user: Reader, db: DbDep) -> dict[
     start, other = checked()
     if start.id == other.id:
         raise invalid("Ein Kabel braucht zwei verschiedene Anschlüsse.")
-    if start.cable_id is not None or other.cable_id is not None:
-        taken = start if start.cable_id is not None else other
-        raise conflict(f"An „{taken.title}“ steckt inzwischen ein Kabel.")
+    if problem := join_problem(db, start, other):
+        raise conflict(problem)
+    cable = lay_cable(db, user, start, other, body.label)
+    log_ends(db, user, [([start, other], None, cable.label)])
+    _audit(db, request, user, "verbunden", cable, [start, other])
+    db.commit()
+    return {"id": cable.id}
+
+
+def join_problem(db: Session, start: PortRef, other: PortRef, free: Collection[int] = ()) -> str:
+    """Warum sich zwei Anschlüsse nicht verbinden lassen; leer: Es geht. `free`: Kabel, die vorher
+    getrennt werden."""
+    for ref in (start, other):
+        if ref.cable_id is not None and ref.cable_id not in free:
+            return f"An „{ref.title}“ steckt inzwischen ein Kabel."
     if start.room_id is None or other.room_id is None:
-        raise conflict(NOT_MOUNTED)
-    if not port_refs(db, RackPort.id == other.id, *_fits(start)):
-        raise conflict(
+        return NOT_MOUNTED
+    if not port_refs(db, RackPort.id == other.id, *_goes_with(start)):
+        return (
             "Verbinden lassen sich nur Anschlüsse derselben Art an zwei Geräten im selben Raum. "
             "In andere Räume geht es über ein Patchfeld."
         )
-    cable = RackCable(
-        label=body.label, created_by=user.display_name[:200], created_by_id=user.user_id
-    )
+    return ""
+
+
+def lay_cable(
+    db: Session, user: CurrentUser, start: PortRef, other: PortRef, label: str = ""
+) -> RackCable:
+    """Steckt ein Kabel. Geprüft hat der Aufrufer, `lock_racks`, Verlauf und Protokoll auch."""
+    cable = RackCable(label=label, created_by=user.display_name[:200], created_by_id=user.user_id)
     db.add(cable)
     db.flush()
     db.execute(
         update(RackPort).where(RackPort.id.in_([start.id, other.id])).values(cable_id=cable.id)
     )
-    _log_ends(db, user, [([start, other], None, cable.label)])
-    _audit(db, request, user, "verbunden", cable, [start, other])
-    db.commit()
-    return {"id": cable.id}
+    return cable
 
 
 def _audit(
@@ -766,7 +783,7 @@ def _own_cable(db: Session, user: CurrentUser, cable_id: int) -> tuple[RackCable
         if row is None:
             raise HTTPException(status_code=404, detail="Dieses Kabel gibt es nicht mehr.")
         ends = port_refs(db, RackPort.cable_id == row.id)
-        if not _any_own(rack_access(db, user), ends):
+        if not any_own(rack_access(db, user), ends):
             raise none_own("Geräte")
         return row, ends
 
@@ -783,7 +800,7 @@ def rename_cable(
     before = cable.label
     if before != body.label:
         cable.label = body.label
-        _log_ends(db, user, [(ends, before, body.label)])
+        log_ends(db, user, [(ends, before, body.label)])
         _audit(db, request, user, "geaendert", cable, ends, vorher=before)
         db.commit()
     return {"id": cable.id}
@@ -792,14 +809,14 @@ def rename_cable(
 @router.delete("/kabel/{cable_id}")
 def disconnect(request: Request, cable_id: DbId, user: Reader, db: DbDep) -> dict[str, bool]:
     cable, ends = _own_cable(db, user, cable_id)
-    _log_ends(db, user, [(ends, cable.label, None)])
+    log_ends(db, user, [(ends, cable.label, None)])
     _audit(db, request, user, "getrennt", cable, ends)
-    _remove(db, [cable.id])
+    remove_cables(db, [cable.id])
     db.commit()
     return {"deleted": True}
 
 
-def _remove(db: Session, cable_ids: Collection[int]) -> None:
+def remove_cables(db: Session, cable_ids: Collection[int]) -> None:
     db.execute(update(RackPort).where(RackPort.cable_id.in_(cable_ids)).values(cable_id=None))
     db.execute(delete(RackCable).where(RackCable.id.in_(cable_ids)))
 
@@ -818,7 +835,7 @@ def _cut(
         row.id: row.label
         for row in db.scalars(select(RackCable).where(RackCable.id.in_(cables.keys())))
     }
-    _log_ends(db, user, [(ends, labels.get(key, ""), None) for key, ends in cables.items()])
+    log_ends(db, user, [(ends, labels.get(key, ""), None) for key, ends in cables.items()])
     lines = []
     for cable_id, ends in cables.items():
         titles = " und ".join(ref.title for ref in ends)
@@ -826,7 +843,7 @@ def _cut(
     for start in range(0, len(lines), 200):
         details = {"grund": reason, "anzahl": len(lines), "kabel": lines[start : start + 200]}
         audit(db, user, ip, "rack_kabel.mitgetrennt", "rack_kabel", "mehrere", details)
-    _remove(db, cables.keys())
+    remove_cables(db, cables.keys())
 
 
 def _cables_of(db: Session, device_ids: Collection[int]) -> dict[int, list[PortRef]]:

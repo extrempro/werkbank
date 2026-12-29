@@ -9,6 +9,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { useConfirm } from "../../components/ConfirmDialog";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { IconButton } from "../../components/IconButton";
 import { useCamera } from "./cableCamera";
@@ -30,7 +31,7 @@ import {
   type Point,
 } from "./topologyLayout";
 import { marksOf, type Marks, type Tone } from "./topologyMarks";
-import { useMoves } from "./topologyMoves";
+import type { Places } from "./topologyMoves";
 
 /** Darunter ist die übliche Schrift nicht mehr zu lesen: größere Namen, dafür ohne Anschlüsse */
 const SMALL = 0.62;
@@ -156,15 +157,18 @@ function useUnitDrag(
   svg: React.RefObject<SVGSVGElement | null>,
   ratioOf: () => number,
   {
+    canMove,
     onStart,
     onMove,
     onDrop,
   }: {
+    canMove: (id: number) => boolean;
     onStart: () => void;
     onMove: (id: number, by: Point) => void;
     onDrop: (id: number, by: Point) => void;
   },
 ) {
+  const allowed = useEffectEvent(canMove);
   const start = useEffectEvent(onStart);
   const move = useEffectEvent(onMove);
   const drop = useEffectEvent(onDrop);
@@ -180,7 +184,7 @@ function useUnitDrag(
         event.target instanceof Element &&
           event.target.closest("[data-geraet]")?.getAttribute("data-geraet"),
       );
-      if (id && event.pointerType === "mouse" && event.button === 0) {
+      if (id && allowed(id) && event.pointerType === "mouse" && event.button === 0) {
         // Sonst zöge die Fläche mit
         event.stopPropagation();
         held = { id, x: event.clientX, y: event.clientY, by: null };
@@ -267,12 +271,18 @@ export function TopologyPlan({
   selected,
   vlan,
   onSelect,
+  places: { moves, movable, changed, moveBy, reset },
+  onError,
   card,
 }: {
   net: Net;
   selected: NetUnit | null;
   vlan: number | null;
   onSelect: (id: number | null) => void;
+  /** Wo die Geräte stehen, für alle gleich */
+  places: Places;
+  /** „Automatisch anordnen“ ging nicht */
+  onError: (problem: unknown) => void;
   /** Karte über der Fläche; bekommt die Aktion „Verschieben“ */
   card: (move: ReactNode) => ReactNode;
 }) {
@@ -283,7 +293,7 @@ export function TopologyPlan({
   /** Gerät, dessen neuer Platz als Nächstes angeklickt wird */
   const [placing, setPlacing] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ id: number; by: Point } | null>(null);
-  const { moves, moveBy, reset } = useMoves();
+  const [ask, confirmDialog] = useConfirm();
   const touchOnly = useMediaQuery("(pointer: coarse)");
   const drawing = useMemo(() => {
     const [x, y] = (drag && moves[String(drag.id)]) ?? [0, 0];
@@ -331,6 +341,7 @@ export function TopologyPlan({
     return width > 0 ? width / drawing.width : 1;
   };
   useUnitDrag(svg, ratioOf, {
+    canMove: (id) => movable.has(id),
     onStart: () => camera()?.hold(),
     onMove: (id, by) => setDrag({ id, by }),
     onDrop: (id, by) => {
@@ -526,7 +537,7 @@ export function TopologyPlan({
             </div>
           ) : (
             card(
-              selected && (
+              selected && movable.has(selected.id) && (
                 <button
                   type="button"
                   className="button button-secondary"
@@ -548,17 +559,26 @@ export function TopologyPlan({
           <p className="small">
             {touchOnly
               ? "Antippen zeigt ein Gerät. Zwei Finger verschieben und zoomen, im Vollbild verschiebt auch einer."
-              : "Klick auf ein Gerät zeigt, woran es hängt und was mit ihm ausfällt. Geräte lassen sich ziehen, das merkt sich dein Browser."}
+              : `Klick auf ein Gerät zeigt, woran es hängt und was mit ihm ausfällt.${movable.size > 0 ? " Geräte lassen sich ziehen, die Anordnung gilt für alle." : ""}`}
           </p>
           <div className="actions">
-            {Object.keys(moves).length > 0 && (
+            {changed && (
               <button
                 type="button"
                 className="button button-ghost"
-                onClick={() => {
-                  camera()?.hold();
-                  reset();
-                }}
+                onClick={() =>
+                  ask(
+                    {
+                      title: "Automatisch anordnen?",
+                      text: "Alle Geräte, die du pflegst, gehen im Netzplan zurück an ihren berechneten Platz. Das gilt für alle, die den Plan öffnen.",
+                      action: "Automatisch anordnen",
+                    },
+                    () => {
+                      camera()?.hold();
+                      return reset().catch(onError);
+                    },
+                  )
+                }
               >
                 Automatisch anordnen
               </button>
@@ -594,6 +614,7 @@ export function TopologyPlan({
           </div>
         </div>
       </div>
+      {confirmDialog}
     </section>
   );
 }

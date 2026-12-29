@@ -4638,7 +4638,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Gelesenes ändert deine Einträge nie. Es gilt 24 Stunden, danach zeigt der Plan wieder nur die Kabel.",
+                text: "Gelesenes ändert deine Einträge nie von selbst. Es gilt 24 Stunden, danach zeigt der Plan wieder nur die Kabel.",
               },
               { kind: "heading", text: "Im Netzplan" },
               {
@@ -4647,8 +4647,31 @@ export const AREAS: readonly Area[] = [
                   "Klick auf ein Gerät: Sein Weg zur Firewall ist hervorgehoben, was bei einem Ausfall ohne Netz ist, wird rot. Die Karte nennt Anschlüsse, Ort und Modell.",
                   "„Gerät suchen“ springt zum Gerät. Mit „VLAN“ siehst du nur, wo ein VLAN ankommt; dafür brauchst du das Recht „Netz“.",
                   "Zoomen: Plan anklicken und das Mausrad nutzen, am Handy zwei Finger, oder „+“ und „−“. „Alles zeigen“ holt den ganzen Plan zurück, „Vollbild“ macht ihn groß.",
-                  "Verschieben: Gerät mit der Maus ziehen oder in der Karte „Verschieben“ wählen und auf die neue Stelle klicken. Das merkt sich nur dein Browser. „Automatisch anordnen“ stellt alles zurück.",
+                  "Verschieben: Gerät mit der Maus ziehen oder in der Karte „Verschieben“ wählen und auf die neue Stelle klicken. Die Anordnung gilt für alle. Verschieben kannst du nur Geräte, die du pflegst. „Automatisch anordnen“ stellt sie zurück.",
                   "Tastatur: Pfeiltasten gehen von Gerät zu Gerät, Enter öffnet die Karte, Umschalt und Pfeiltaste verschieben das Gerät.",
+                ],
+              },
+              { kind: "heading", text: "Punkte klären" },
+              {
+                kind: "text",
+                text: "„Punkte zu klären“ listet auf, wo ein Kabel nicht zu dem passt, was der Switch meldet. Klick auf einen Punkt öffnet ein Fenster: links, was eingetragen und was gelesen ist, rechts deine Möglichkeiten. Entscheiden kann, wer den Switch pflegt.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "„Das Gelesene“ trägt das gemeldete Kabel ein. Muss dafür ein anderes weg, steht das vorher da.",
+                  "„Das Eingetragene“: Die Werkbank stimmt, du steckst das Kabel um. Nach dem nächsten Lesen ist der Punkt weg.",
+                  "„Gerät anlegen“ öffnet die Maske für ein neues Gerät mit dem gemeldeten Namen.",
+                  "„Bewusst so lassen“ mit Grund, zum Beispiel beim Gerät eines Anbieters. Der Punkt steht dann unter „Bewusst so gelassen“ und lässt sich dort wieder öffnen. Ändert sich dort etwas, ist er wieder offen.",
+                ],
+              },
+              { kind: "heading", text: "Gefundene Verbindungen als Kabel übernehmen" },
+              {
+                kind: "list",
+                items: [
+                  "„Als Kabel übernehmen“ zeigt alle gemeldeten Verbindungen, für die noch kein Kabel eingetragen ist. Du siehst den Knopf, wenn du Geräte pflegst.",
+                  "Im selben Raum ist alles schon angekreuzt. Liegt doch ein Patchfeld dazwischen, wähl die Verbindung ab.",
+                  "Zwischen zwei Räumen legt die Werkbank kein Kabel an, weil dort Patchfelder dazwischen liegen. Öffne den Anschluss und trag den Weg dort ein.",
                 ],
               },
               { kind: "heading", text: "In 3D" },
@@ -4689,7 +4712,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Was mache ich mit „Punkte zu klären“?",
-                    "Dort passt ein Kabel nicht zu dem, was der Switch meldet, oder es meldet sich ein Gerät, das nicht eingetragen ist. Es kann auch sein, dass nur eine Seite die Verbindung meldet; dann prüf, was dort wirklich steckt. Sieh nach und berichtige das Kabel am Gerät oder leg das Gerät an.",
+                    "Dort passt ein Kabel nicht zu dem, was der Switch meldet, oder es meldet sich ein Gerät, das nicht eingetragen ist. Es kann auch sein, dass nur eine Seite die Verbindung meldet; dann prüf, was dort wirklich steckt. Öffne den Punkt und entscheide, was gelten soll.",
                   ],
                 ],
               },
