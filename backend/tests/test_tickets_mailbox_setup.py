@@ -21,6 +21,7 @@ def test_ps_text_escapes_quotes_and_controls() -> None:
     # Typografische Anführungszeichen liest PowerShell ebenfalls als einfache Anführungszeichen
     assert ps_text("a\u2019b\u2018c") == "'a\u2019\u2019b\u2018\u2018c'"
     assert ps_text("x\ny\r$(Remove-Item)") == "'xy$(Remove-Item)'"
+    assert ps_text("a\x00b\x1fc\x7fd\u2028e\u2029f") == "'abcdef'"
 
 
 def test_script_with_previous_and_placeholders() -> None:

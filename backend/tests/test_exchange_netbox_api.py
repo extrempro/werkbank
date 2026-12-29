@@ -2002,3 +2002,9 @@ def test_only_the_needed_rights(live: Live) -> None:
     assert live.fetch("alle_netze", parts=["vlans"])["files"]
     live.netbox.denied = {"vlans"}
     live.fetch("alle_netze", parts=["vlans"], code=502)
+
+
+def test_text_of_removes_only_control_characters() -> None:
+    # Tabulator und Zeilenumbrüche bleiben, alle anderen Steuerzeichen fallen weg
+    kept = {code for code in range(0x100) if netbox_client.text_of(chr(code))}
+    assert kept == {0x09, 0x0A, 0x0D, *range(0x20, 0x7F), *range(0x80, 0x100)}

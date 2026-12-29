@@ -12,6 +12,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **VLANs am Anschluss:** Abgleich der nötigen VLANs (Verwaltung und SSIDs im Bridge-Modus) mit dem, was am Switch-Anschluss gelesen wurde (`modules/racks/access_point_wlan.py`), im Blatt, in der Liste mit Filter „VLAN fehlt“ und als Spalte im Excel-Export. Braucht „Racks & Kabel“, „FortiGate“ und „Netz“.
 - **VLANs aus RADIUS:** je SSID und FortiGate von Hand hinterlegt, mit Eintrag im Audit-Log. Migration 0199.
 
+### Geändert
+
+- **Code:** Zwei Muster für Steuerzeichen (`exchange/netbox_client.py`, `tickets/mailbox_setup.py`) stehen als Raw-String im Code. Die Wirkung ist gleich, CodeQL meldet die Schreibweise damit nicht mehr; Tests halten fest, welche Zeichen wegfallen.
+
 ## [0.407.0] – 2026-12-29
 
 ### Geändert
