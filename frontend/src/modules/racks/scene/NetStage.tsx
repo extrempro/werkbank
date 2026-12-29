@@ -73,7 +73,7 @@ export default function NetStage({ net, selected, vlan, onSelect, card, onFlat }
   const theme = useTheme();
   const space = useMemo(() => netSpaceOf(net), [net]);
   const marks = useMemo(() => marksOf(net, selected, vlan), [net, selected, vlan]);
-  const open = useMemo(() => new Set(net.data.issues.map(({ unit_id }) => unit_id)), [net]);
+  const open = useMemo(() => new Set(net.open.map(({ unit_id }) => unit_id)), [net]);
   const room = selected ? (space.units.get(selected.id)?.room.key ?? null) : near;
   const hasCard = Boolean(card);
   const covered = useMemo(
