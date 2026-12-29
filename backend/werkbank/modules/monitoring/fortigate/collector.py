@@ -41,6 +41,7 @@ from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRun, FgSnap
 from werkbank.modules.monitoring.fortigate.normalize import Fetched, digest, fetch
 from werkbank.modules.monitoring.fortigate.unused import unused
 from werkbank.modules.racks.access_point_sync import drop_orphans, sync_access_points
+from werkbank.modules.racks.neighbor_readings import store_switch_neighbors
 from werkbank.modules.racks.vlan_readings import store_switches
 
 logger = logging.getLogger(__name__)
@@ -205,6 +206,7 @@ def collect_device(
     db.commit()
     sync_access_points(db, device_id, access_points, now)
     store_switches(db, device_id, switches, now)
+    store_switch_neighbors(db, device_id, switches, now)
     return run
 
 
