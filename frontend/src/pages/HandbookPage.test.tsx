@@ -168,7 +168,7 @@ describe("HandbookPage", () => {
     const way = [...container.querySelectorAll(".handbook-way > li")].map((li) => li.textContent);
     expect(way).toEqual([
       "sw-02 Anschluss 24 Kabel",
-      "pf-02 Anschluss 1 Strecke S1",
+      "pf-02 Anschluss 1 Feste Leitung S1",
       "pf-01 Anschluss 1 Kabel",
       "sw-01 Anschluss 48 ",
     ]);

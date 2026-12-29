@@ -77,8 +77,8 @@ import {
   RACK_MODELS_PATH,
   EXCHANGE_PATH,
   RACK_ACCESS_POINTS_PATH,
+  RACK_CABLES_PATH,
   RACK_TOPOLOGY_PATH,
-  RACK_RUNS_PATH,
   RACKS_PATH,
   NETZ_DNS_PATH,
   MONITORING_ZABBIX_HOSTS_PATH,
@@ -175,7 +175,7 @@ import { VlanPage } from "../modules/network/VlanPage";
 import { VlansPage } from "../modules/network/VlansPage";
 import { VlanCheckPage } from "../modules/racks/VlanCheckPage";
 import { parseVlanPath } from "../modules/network/vlansApi";
-import { parseDevicePath, parseRoomPath, parseRunPath } from "../modules/racks/api";
+import { movedRunPath, parseDevicePath, parseRoomPath, parseRunPath } from "../modules/racks/api";
 import { DevicePage } from "../modules/racks/DevicePage";
 import { DevicesPage } from "../modules/racks/DevicesPage";
 import { ExchangePage } from "../modules/exchange/ExchangePage";
@@ -183,8 +183,8 @@ import { ModelsPage } from "../modules/racks/ModelsPage";
 import { RacksPage } from "../modules/racks/RacksPage";
 import { RunPage } from "../modules/racks/RunPage";
 import { AccessPointsPage } from "../modules/racks/AccessPointsPage";
+import { CablesPage } from "../modules/racks/CablesPage";
 import { TopologyPage } from "../modules/racks/TopologyPage";
-import { RunsPage } from "../modules/racks/RunsPage";
 import { RoomPage } from "../modules/racks/RoomPage";
 import { CheckPage as NetzCheckPage } from "../modules/network/CheckPage";
 import { ZonePage } from "../modules/network/ZonePage";
@@ -554,6 +554,14 @@ export function Layout({ me }: LayoutProps) {
       window.dispatchEvent(new Event("werkbank:navigate"));
     }
   }, [path]);
+  // Alte Adressen der Strecken führen auf die Seite „Kabel“.
+  useEffect(() => {
+    const moved = movedRunPath(path, window.location.search);
+    if (moved) {
+      window.history.replaceState(null, "", moved);
+      window.dispatchEvent(new Event("werkbank:navigate"));
+    }
+  }, [path]);
   const zoneId = parseZonePath(path);
   const subnetId = parseSubnetPath(path);
   const parentNetId = parseParentPath(path);
@@ -874,9 +882,9 @@ export function Layout({ me }: LayoutProps) {
     page = <AccessPointsPage />;
   } else if (path === RACK_TOPOLOGY_PATH && current) {
     page = <TopologyPage />;
-  } else if (path === RACK_RUNS_PATH && current) {
-    page = <RunsPage />;
-  } else if (rackRunId !== null && items.some((item) => item.path === RACK_RUNS_PATH)) {
+  } else if (path === RACK_CABLES_PATH && current) {
+    page = <CablesPage />;
+  } else if (rackRunId !== null && items.some((item) => item.path === RACK_CABLES_PATH)) {
     page = <RunPage key={rackRunId} id={rackRunId} />;
   } else if (path === RACK_MODELS_PATH && current) {
     page = <ModelsPage />;

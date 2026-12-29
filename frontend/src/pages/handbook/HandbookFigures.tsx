@@ -122,7 +122,7 @@ function OverviewWide() {
       </Note>
       <path d="M322 188V166H470" className="figure-cable is-fixed" />
       <Note x={480} y={162}>
-        Strecke zum Patchfeld in
+        Feste Leitung zum Patchfeld in
       </Note>
       <Note x={480} y={180}>
         einem anderen Raum
@@ -160,7 +160,7 @@ function OverviewNarrow() {
       </Note>
       <path d="M250 176V156H286" className="figure-cable is-fixed" />
       <Note x={164} y={222}>
-        Strecke in anderen
+        Feste Leitung in anderen
       </Note>
       <Note x={164} y={240}>
         Raum (gestrichelt)
@@ -175,7 +175,7 @@ function OverviewNarrow() {
 }
 
 const OVERVIEW_TEXT =
-  "Übersicht: Ein Standort hat Etagen, darauf Technikräume, darin Racks mit Geräten wie Patchfeld und Switch. Kabel verbinden Anschlüsse im Raum, Strecken führen zu Patchfeldern in anderen Räumen. Eine IP-Adresse liegt in einem Netz, das in einem übergeordneten Netz liegen kann, und gehört zu einem Gerät. Ein VLAN gehört zu Netzen und zu Anschlüssen von Switches.";
+  "Übersicht: Ein Standort hat Etagen, darauf Technikräume, darin Racks mit Geräten wie Patchfeld und Switch. Patchkabel verbinden Anschlüsse im Raum, feste Leitungen führen zu Patchfeldern in anderen Räumen. Eine IP-Adresse liegt in einem Netz, das in einem übergeordneten Netz liegen kann, und gehört zu einem Gerät. Ein VLAN gehört zu Netzen und zu Anschlüssen von Switches.";
 
 /** Wie Standorte, Racks, Netze und VLANs zusammenhängen. */
 export function OverviewFigure() {
@@ -196,7 +196,7 @@ export const FLOW_BOXES: readonly { lines: readonly string[]; icon: IconName }[]
   { lines: ["Netze"], icon: "netzwerk" },
   { lines: ["Racks"], icon: "rack" },
   { lines: ["Geräte"], icon: "stapel" },
-  { lines: ["Strecken", "und Kabel"], icon: "link" },
+  { lines: ["Leitungen", "und Kabel"], icon: "link" },
   { lines: ["IP-Adressen", "zuordnen"], icon: "standort" },
   { lines: ["VLANs an den", "Switches"], icon: "einstellungen" },
 ];

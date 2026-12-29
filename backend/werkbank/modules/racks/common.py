@@ -290,8 +290,8 @@ def log(
     )
 
 
-# Kabel und Strecken im Verlauf eines Geräts: Einträge, die auch entstehen, wenn jemand nur das
-# andere Ende pflegt
+# Kabel und feste Leitungen im Verlauf eines Geräts: Einträge, die auch entstehen, wenn
+# jemand nur das andere Ende pflegt
 CABLES = "kabel"
 HISTORY_ROWS = 200
 

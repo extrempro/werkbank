@@ -1,9 +1,9 @@
 """Netzplan: Switches, Router und Firewalls mit ihren Verbindungen (spec.md 8d).
 
-Verbindungen kommen aus zwei Quellen: aus eingetragenen Kabeln, durch Patchfelder und Strecken
-hindurch, und aus den Nachbarn, die ein Switch selbst meldet (neighbor_readings.py). Meldet er an
-einem Anschluss etwas anderes, als eingetragen ist, zeigt der Plan das Gelesene und nennt beides.
-Geändert wird hier nichts.
+Verbindungen kommen aus zwei Quellen: aus eingetragenen Kabeln, durch Patchfelder und feste
+Leitungen hindurch, und aus den Nachbarn, die ein Switch selbst meldet (neighbor_readings.py).
+Meldet er an einem Anschluss etwas anderes, als eingetragen ist, zeigt der Plan das Gelesene und
+nennt beides. Geändert wird hier nichts.
 """
 
 import re

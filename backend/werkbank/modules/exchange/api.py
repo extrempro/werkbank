@@ -56,7 +56,7 @@ BUSY = "Gerade wird dort viel geändert. Bitte gleich noch einmal versuchen."
 # Abgebrochene Vorschauen erst ab dieser Dauer ins Audit-Log
 LOGGED_SECONDS = 1
 # Dateiname im Export
-FILE_NAMES = {table.key: f"{table.key}.csv" for table in TABLES}
+FILE_NAMES = {table.key: f"{table.file or table.key}.csv" for table in TABLES}
 
 
 class ColumnOut(BaseModel):

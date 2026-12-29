@@ -167,7 +167,7 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
         if not access.may_edit(row.area_id):
             plan.add_blocked(row.id, FOREIGN)
         elif row.id in runs:
-            plan.add_blocked(row.id, "eine Strecke ist noch aufgelegt")
+            plan.add_blocked(row.id, "eine feste Leitung ist noch aufgelegt")
         elif body.action in ("bereich", "abteilung"):
             _assign(plan, db, row, body, target)
         elif body.action == "rolle":

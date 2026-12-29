@@ -41,7 +41,7 @@ export const sectionOf = ({ data, wiring }: ShownRoom): Section => ({
   ports: portsIn({ data, wiring }),
 });
 
-/** Kabel aller Räume; eine Strecke zwischen zweien steht in beiden, einmal zeichnen genügt. */
+/** Kabel aller Räume; eine feste Leitung zwischen zweien steht in beiden, einmal zeichnen genügt. */
 export function mergedWires(lists: readonly (readonly Wire[])[]): Wire[] {
   const known = new Map<string, Wire>();
   for (const wire of lists.flat()) {
@@ -105,7 +105,7 @@ export interface RoomLists {
   runs: Run[];
 }
 
-/** Räume, Racks und Strecken für die Auswahl; lädt, sobald sie geöffnet ist */
+/** Räume, Racks und feste Leitungen für die Auswahl; lädt, sobald sie geöffnet ist */
 export function useRoomList() {
   const [lists, setLists] = useState<RoomLists | null>(null);
   const [failed, setFailed] = useState(false);

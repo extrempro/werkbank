@@ -50,6 +50,16 @@ describe("Einträge im Verlauf", () => {
     ]);
   });
 
+  it("nennt ältere Strecken feste Leitungen", () => {
+    const rows = [
+      row("2026-12-28T10:00:00Z", [["Strecke", "", "S1, PF-2"]]),
+      row("2026-12-29T10:00:00Z", [["Feste Leitung", "S1, PF-2", ""]]),
+    ];
+    expect(
+      entriesOf(rows, "kabel").flatMap((entry) => entry.lines.map((line) => line.title)),
+    ).toEqual(["Feste Leitung", "Feste Leitung"]);
+  });
+
   it("zeigt gekürzte und mehrdeutige Texte, wie sie sind", () => {
     for (const after of [
       "untagged 20 an 1-24; untagged 3 … (1200 Zeichen)",

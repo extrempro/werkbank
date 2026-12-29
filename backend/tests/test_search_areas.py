@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from tests.test_doku import BASE, client_for, db, member, new_page, oid_of, save, space  # noqa: F401
@@ -20,7 +20,15 @@ from werkbank.modules.network.models import (
     NetRecord,
     NetZone,
 )
-from werkbank.modules.racks.models import Rack, RackDevice, RackField, RackRun
+from werkbank.modules.racks.models import (
+    Rack,
+    RackCable,
+    RackDevice,
+    RackField,
+    RackPort,
+    RackPortGroup,
+    RackRun,
+)
 
 ALL = ["Doku.Nutzer", "Racks.Reader", "Netz.Reader", "Bestand.Reader"]
 
@@ -179,10 +187,35 @@ def test_run_is_found(world: World, setup: dict[str, int]) -> None:
     world.db.commit()
     client = client_for("Ina Beispiel", ["Racks.Reader"])
     for query in ("trasse 7", "switch server"):
-        hits = [hit for hit in ask(client, query)["hits"] if hit["kind"] == "Strecke"]
-        assert [hit["link"] for hit in hits] == [f"/bestand/racks/strecken/{run.id}"], query
+        hits = [hit for hit in ask(client, query)["hits"] if hit["kind"] == "Feste Leitung"]
+        assert [hit["link"] for hit in hits] == [f"/bestand/racks/kabel/fest/{run.id}"], query
         assert hits[0]["subtitle"] == "von Switch 9 nach Server 1"
     world.db.delete(run)
+    world.db.commit()
+
+
+@pytest.mark.db
+def test_cable_is_found_by_its_label(world: World, setup: dict[str, int]) -> None:
+    cable = RackCable(label="KX-0815")
+    world.db.add(cable)
+    world.db.flush()
+    for device in ("switch", "server"):
+        group = RackPortGroup(device_id=setup[device], kind="kupfer", prefix="KX")
+        world.db.add(group)
+        world.db.flush()
+        world.db.add(RackPort(group_id=group.id, number=1, cable_id=cable.id))
+    world.db.commit()
+    client = client_for("Ina Beispiel", ["Racks.Reader"])
+    hits = [hit for hit in ask(client, "kx-08")["hits"] if hit["kind"] == "Patchkabel"]
+    assert [hit["title"] for hit in hits] == ["KX-0815"]
+    assert hits[0]["link"] == f"/bestand/racks/kabel?auswahl={cable.id}"
+    assert hits[0]["subtitle"] == "Server 1, KX 1 nach Switch 9, KX 1"
+    # Nach dem Gerät gesucht kommt das Gerät, nicht jedes Kabel daran
+    assert titles(client, "switch 9", "Patchkabel") == []
+    assert titles(client_for("Ina Beispiel", ["Netz.Reader"]), "kx-08", "Patchkabel") == []
+    for group in world.db.scalars(select(RackPortGroup).where(RackPortGroup.prefix == "KX")):
+        world.db.delete(group)
+    world.db.delete(cable)
     world.db.commit()
 
 

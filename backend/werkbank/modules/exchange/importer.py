@@ -144,11 +144,11 @@ class Source:
 def table_for(header: list[str]) -> Table | None:
     """Die Liste, deren Spalten am besten passen; ihre Pflichtspalten müssen da sein"""
     names = {name.casefold() for name in header}
-    found = [
-        (len(names & set(table.names)), len(table.required), index)
-        for index, table in enumerate(TABLES)
-        if {name.casefold() for name in table.required} <= names
-    ]
+    found = []
+    for index, table in enumerate(TABLES):
+        known = {table.names[name].name for name in names & table.names.keys()}
+        if table.required <= known:
+            found.append((len(known), len(table.required), index))
     return TABLES[max(found, key=lambda entry: (entry[0], entry[1]))[2]] if found else None
 
 
@@ -177,6 +177,11 @@ def source_of(file: CsvFile, number: int) -> Source:
     source.table = table
     known: dict[int, Column] = {}
     ident_at = None
+    named = [table.names[name].name for name in folded if name in table.names]
+    if twice := next((name for name in named if named.count(name) > 1), None):
+        # Einmal mit dem heutigen und einmal mit dem früheren Namen
+        source.error = f"Die Spalte „{twice}“ gibt es doppelt."
+        return source
     for index, name in enumerate(folded):
         if name == ID_COLUMN.casefold():
             ident_at = index

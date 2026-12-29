@@ -53,7 +53,7 @@ function PortCell({ port, device }: { port: RunPort | null; device: RunEnd }) {
   );
 }
 
-/** IT-Bestand › Racks › Strecken › eine Strecke: beide Enden und jede Nummer. */
+/** IT-Bestand › Racks › Kabel › eine feste Leitung: beide Enden und jede Nummer. */
 export function RunPage({ id }: { id: number }) {
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
@@ -83,12 +83,12 @@ export function RunPage({ id }: { id: number }) {
   if (failed || !detail) {
     return (
       <div className="page">
-        <BackLink to={RACK_RUNS_PATH}>Strecken</BackLink>
+        <BackLink to={RACK_RUNS_PATH}>Feste Leitungen</BackLink>
         {failed ? (
           <p role="alert" className="panel panel-empty">
             {failed === "fehlt"
-              ? "Diese Strecke gibt es nicht mehr."
-              : "Die Strecke konnte nicht geladen werden."}
+              ? "Diese feste Leitung gibt es nicht mehr."
+              : "Die feste Leitung konnte nicht geladen werden."}
           </p>
         ) : (
           <p role="status">Wird geladen …</p>
@@ -101,30 +101,30 @@ export function RunPage({ id }: { id: number }) {
   const remove = () =>
     ask(
       {
-        title: `Strecke ${run.name} löschen?`,
-        text: "Wege über diese Strecke enden danach am Patchfeld. Kabel vorn an den Patchfeldern bleiben stecken.",
+        title: `Feste Leitung ${run.name} löschen?`,
+        text: "Wege über diese feste Leitung enden danach am Patchfeld. Kabel vorn an den Patchfeldern bleiben stecken.",
         action: "Löschen",
         danger: true,
       },
       () =>
         deleteRun(run.id).then(
           () => {
-            leaveMessage(`Strecke ${run.name} ist gelöscht.`);
+            leaveMessage(`Feste Leitung ${run.name} ist gelöscht.`);
             navigate(RACK_RUNS_PATH);
           },
           (problem: unknown) =>
             setMessage({
               kind: "alert",
-              text: errorText(problem, "Die Strecke ließ sich nicht löschen."),
+              text: errorText(problem, "Die feste Leitung ließ sich nicht löschen."),
             }),
         ),
     );
   return (
     <div className="page page-wide">
-      <BackLink to={RACK_RUNS_PATH}>Strecken</BackLink>
+      <BackLink to={RACK_RUNS_PATH}>Feste Leitungen</BackLink>
       <header className="page-head project-head">
         <div>
-          <p className="module-label">IT-Bestand · Strecke</p>
+          <p className="module-label">IT-Bestand · Feste Leitung</p>
           <h1 className="dns-wrap">{run.name}</h1>
           <p className="page-sub">
             {run.kind_text}, {run.used} von {run.count} belegt
@@ -169,7 +169,7 @@ export function RunPage({ id }: { id: number }) {
         aria-label="Belegung"
       >
         <table className="table-cards run-lines">
-          <caption className="visually-hidden">Belegung der Strecke {run.name}</caption>
+          <caption className="visually-hidden">Belegung der festen Leitung {run.name}</caption>
           <thead>
             <tr>
               <th scope="col">Nr.</th>
@@ -198,7 +198,7 @@ export function RunPage({ id }: { id: number }) {
           onCancel={() => setRenaming(false)}
           onSaved={() => {
             setRenaming(false);
-            setMessage({ kind: "status", text: "Die Strecke ist umbenannt." });
+            setMessage({ kind: "status", text: "Die feste Leitung ist umbenannt." });
             setRound((current) => current + 1);
           }}
         />
