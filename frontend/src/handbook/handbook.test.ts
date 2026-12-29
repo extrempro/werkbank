@@ -149,7 +149,7 @@ describe("Handbuch", () => {
     expect(ids("Präfix für neue Racknamen")).toContain("schritte");
     expect(ids("Warum fehlt „Rack anlegen“")).toContain("schritte");
     expect(ids("10.10.20.0/24")).toContain("beispiel");
-    expect(ids("Strecke S1")).toContain("beispiel");
+    expect(ids("Feste Leitung S1")).toContain("beispiel");
   });
 
   it("nennt in beiden Übersichten der Rechte jeden Bereich mit allen Stufen", () => {

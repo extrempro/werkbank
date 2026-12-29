@@ -104,7 +104,7 @@ const portIn = (stops: readonly WayStop[], room: number) =>
 /** Was zu sehen ist: Räume, Kabel und der gewählte Weg, jeweils nur bei Änderung neu */
 function useShown(rooms: readonly ShownRoom[], targets: Targets | null, choice: Choice) {
   const own = useMemo(() => wiresIn(rooms), [rooms]);
-  // Eine Strecke steht in beiden Räumen; einmal zeichnen genügt
+  // Eine feste Leitung steht in beiden Räumen; einmal zeichnen genügt
   const all = useMemo(() => mergedWires([own, targets?.wires ?? []]), [own, targets]);
   const sections = useMemo(
     () => [...rooms.map(sectionOf), ...(targets?.sections ?? [])],

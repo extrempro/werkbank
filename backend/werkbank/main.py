@@ -141,6 +141,7 @@ from werkbank.modules.projects.team_api import router as projects_team_router
 from werkbank.modules.racks.access_points import router as racks_access_points_router
 from werkbank.modules.racks.addresses import router as racks_addresses_router
 from werkbank.modules.racks.bulk_api import router as racks_bulk_router
+from werkbank.modules.racks.cable_list import router as racks_cable_list_router
 from werkbank.modules.racks.cables import router as racks_cables_router
 from werkbank.modules.racks.catalog import router as racks_catalog_router
 from werkbank.modules.racks.devices import router as racks_devices_router
@@ -153,6 +154,7 @@ from werkbank.modules.racks.runs import router as racks_runs_router
 from werkbank.modules.racks.search import racks_search
 from werkbank.modules.racks.stacks import router as racks_stacks_router
 from werkbank.modules.racks.topology_api import router as racks_topology_router
+from werkbank.modules.racks.topology_decide import router as racks_topology_decide_router
 from werkbank.modules.racks.vlan_check_api import router as racks_vlan_check_router
 from werkbank.modules.racks.vlan_sync import vlan_tasks
 from werkbank.modules.responsibilities.api import router as responsibilities_router
@@ -372,6 +374,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(network_admin_router)
     app.include_router(racks_vlan_check_router)
     app.include_router(racks_topology_router)
+    app.include_router(racks_topology_decide_router)
     app.include_router(racks_router)
     app.include_router(racks_access_points_router)
     app.include_router(racks_catalog_router)
@@ -381,6 +384,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(racks_addresses_router)
     app.include_router(racks_port_vlans_router)
     app.include_router(racks_bulk_router)
+    app.include_router(racks_cable_list_router)
     app.include_router(racks_cables_router)
     app.include_router(racks_roles_router)
     app.include_router(racks_runs_router)

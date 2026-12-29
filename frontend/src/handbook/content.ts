@@ -2498,13 +2498,13 @@ export const AREAS: readonly Area[] = [
                     ["it-bestand", "rack-geraete"],
                   ],
                   [
-                    "Kabel",
-                    "verbindet zwei Anschlüsse derselben Art im selben Raum.",
+                    "Patchkabel",
+                    "steckt zwischen zwei Anschlüssen derselben Art im selben Raum.",
                     ["it-bestand", "rack-kabel"],
                   ],
                   [
-                    "Strecke",
-                    "fest verlegte Leitungen zwischen zwei Patchfeldern, meist in verschiedenen Räumen.",
+                    "Feste Leitung",
+                    "verlegt zwischen zwei Patchfeldern, meist in verschiedenen Räumen.",
                     ["it-bestand", "rack-kabel"],
                   ],
                 ],
@@ -2622,10 +2622,11 @@ export const AREAS: readonly Area[] = [
                     topic: ["it-bestand", "rack-geraete"],
                   },
                   {
-                    title: "Strecken und Kabel",
+                    title: "Feste Leitungen und Patchkabel",
                     right: "Racks & Kabel: Pflegen",
-                    text: "Trag zuerst die Strecken zwischen den Patchfeldern ein, danach die Kabel in jedem Raum.",
-                    required: "Strecke: Name, beide Patchfelder, Anzahl; Kabel: beide Anschlüsse",
+                    text: "Trag zuerst die festen Leitungen zwischen den Patchfeldern ein, danach die Patchkabel in jedem Raum.",
+                    required:
+                      "Feste Leitung: Name, beide Patchfelder, Anzahl; Patchkabel: beide Anschlüsse",
                     note: "Beide Enden müssen eingebaut sein. Es genügt, wenn du eins der beiden Geräte pflegst.",
                     topic: ["it-bestand", "rack-kabel"],
                   },
@@ -2731,11 +2732,11 @@ export const AREAS: readonly Area[] = [
                   ["sw-02", "Switch, 24 Ports", "rack-002", "HE 40"],
                 ],
               },
-              { kind: "heading", text: "4. Strecke und Kabel" },
+              { kind: "heading", text: "4. Feste Leitung und Patchkabel" },
               {
                 kind: "steps",
                 items: [
-                  "Unter „Strecken“ die Strecke „S1“ anlegen: von pf-01 ab Anschluss 1 nach pf-02 ab Anschluss 1, Anzahl 12.",
+                  "Unter „Kabel“, Reiter „Feste Leitungen“, die Leitung „S1“ anlegen: von pf-01 ab Anschluss 1 nach pf-02 ab Anschluss 1, Anzahl 12.",
                   "Im Serverraum sw-01, Anschluss 48, mit pf-01, Anschluss 1, verbinden.",
                   "Im Etagenverteiler sw-02, Anschluss 24, mit pf-02, Anschluss 1, verbinden.",
                 ],
@@ -2748,7 +2749,7 @@ export const AREAS: readonly Area[] = [
                 kind: "way",
                 stops: [
                   { name: "sw-02", port: "Anschluss 24", next: "Kabel" },
-                  { name: "pf-02", port: "Anschluss 1", next: "Strecke S1" },
+                  { name: "pf-02", port: "Anschluss 1", next: "Feste Leitung S1" },
                   { name: "pf-01", port: "Anschluss 1", next: "Kabel" },
                   { name: "sw-01", port: "Anschluss 48" },
                 ],
@@ -4393,7 +4394,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Such auf der Seite „Racks“ nach Raum, Haus, Etage oder Standort, z. B. „haus b 1.09“. „Ohne Rack“ zeigt Räume, in denen noch keins steht.",
-                  "Bist du schon in einem Raum, klick auf seinen Namen. Ganz oben stehen die Räume, zu denen eine Strecke führt, darunter alle nach Standort. „Racks“, „Kabel“ oder „3D“ bleibt beim Wechsel eingestellt.",
+                  "Bist du schon in einem Raum, klick auf seinen Namen. Ganz oben stehen die Räume, zu denen eine feste Leitung führt, darunter alle nach Standort. „Racks“, „Kabel“ oder „3D“ bleibt beim Wechsel eingestellt.",
                 ],
               },
               { kind: "heading", text: "Ansicht im Raum" },
@@ -4528,7 +4529,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Der Weg zum Switch fehlt. Was tun?",
-                    "Tippe dort auf „Anschluss wählen“. Zur Wahl stehen eingebaute Patchfelder und nur Anschlüsse ohne Strecke dahinter. Steht in der Liste „kein Switch“, fehlt noch das Kabel vom Patchfeld zum Switch; das steckst du am Patchfeld mit „Verbinden“.",
+                    "Tippe dort auf „Anschluss wählen“. Zur Wahl stehen eingebaute Patchfelder und nur Anschlüsse ohne feste Leitung dahinter. Steht in der Liste „kein Switch“, fehlt noch das Kabel vom Patchfeld zum Switch; das steckst du am Patchfeld mit „Verbinden“.",
                   ],
                   [
                     "Warum fehlt „Access Points einzeichnen“?",
@@ -4629,7 +4630,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "„eingetragen“: aus den Kabeln, die in der Werkbank stehen, auch über Patchfelder und Strecken.",
+                  "„eingetragen“: aus den Kabeln, die in der Werkbank stehen, auch über Patchfelder und feste Leitungen.",
                   "„gelesen“: Der Switch meldet selbst, welches Gerät an welchem Anschluss hängt. Das holt die Werkbank aus Zabbix oder von der FortiGate.",
                   "„nicht bestätigt“ (gestrichelt): Ein Kabel ist eingetragen, der Switch meldet dort aber niemanden.",
                   "„anders als eingetragen“ (orange): Der Switch meldet dort ein anderes Gerät als das eingetragene.",
@@ -4637,7 +4638,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Gelesenes ändert deine Einträge nie. Es gilt 24 Stunden, danach zeigt der Plan wieder nur die Kabel.",
+                text: "Gelesenes ändert deine Einträge nie von selbst. Es gilt 24 Stunden, danach zeigt der Plan wieder nur die Kabel.",
               },
               { kind: "heading", text: "Im Netzplan" },
               {
@@ -4646,8 +4647,31 @@ export const AREAS: readonly Area[] = [
                   "Klick auf ein Gerät: Sein Weg zur Firewall ist hervorgehoben, was bei einem Ausfall ohne Netz ist, wird rot. Die Karte nennt Anschlüsse, Ort und Modell.",
                   "„Gerät suchen“ springt zum Gerät. Mit „VLAN“ siehst du nur, wo ein VLAN ankommt; dafür brauchst du das Recht „Netz“.",
                   "Zoomen: Plan anklicken und das Mausrad nutzen, am Handy zwei Finger, oder „+“ und „−“. „Alles zeigen“ holt den ganzen Plan zurück, „Vollbild“ macht ihn groß.",
-                  "Verschieben: Gerät mit der Maus ziehen oder in der Karte „Verschieben“ wählen und auf die neue Stelle klicken. Das merkt sich nur dein Browser. „Automatisch anordnen“ stellt alles zurück.",
+                  "Verschieben: Gerät mit der Maus ziehen oder in der Karte „Verschieben“ wählen und auf die neue Stelle klicken. Die Anordnung gilt für alle. Verschieben kannst du nur Geräte, die du pflegst. „Automatisch anordnen“ stellt sie zurück.",
                   "Tastatur: Pfeiltasten gehen von Gerät zu Gerät, Enter öffnet die Karte, Umschalt und Pfeiltaste verschieben das Gerät.",
+                ],
+              },
+              { kind: "heading", text: "Punkte klären" },
+              {
+                kind: "text",
+                text: "„Punkte zu klären“ listet auf, wo ein Kabel nicht zu dem passt, was der Switch meldet. Klick auf einen Punkt öffnet ein Fenster: links, was eingetragen und was gelesen ist, rechts deine Möglichkeiten. Entscheiden kann, wer den Switch pflegt.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "„Das Gelesene“ trägt das gemeldete Kabel ein. Muss dafür ein anderes weg, steht das vorher da.",
+                  "„Das Eingetragene“: Die Werkbank stimmt, du steckst das Kabel um. Nach dem nächsten Lesen ist der Punkt weg.",
+                  "„Gerät anlegen“ öffnet die Maske für ein neues Gerät mit dem gemeldeten Namen.",
+                  "„Bewusst so lassen“ mit Grund, zum Beispiel beim Gerät eines Anbieters. Der Punkt steht dann unter „Bewusst so gelassen“ und lässt sich dort wieder öffnen. Ändert sich dort etwas, ist er wieder offen.",
+                ],
+              },
+              { kind: "heading", text: "Gefundene Verbindungen als Kabel übernehmen" },
+              {
+                kind: "list",
+                items: [
+                  "„Als Kabel übernehmen“ zeigt alle gemeldeten Verbindungen, für die noch kein Kabel eingetragen ist. Du siehst den Knopf, wenn du Geräte pflegst.",
+                  "Im selben Raum ist alles schon angekreuzt. Liegt doch ein Patchfeld dazwischen, wähl die Verbindung ab.",
+                  "Zwischen zwei Räumen legt die Werkbank kein Kabel an, weil dort Patchfelder dazwischen liegen. Öffne den Anschluss und trag den Weg dort ein.",
                 ],
               },
               { kind: "heading", text: "In 3D" },
@@ -4688,7 +4712,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Was mache ich mit „Punkte zu klären“?",
-                    "Dort passt ein Kabel nicht zu dem, was der Switch meldet, oder es meldet sich ein Gerät, das nicht eingetragen ist. Es kann auch sein, dass nur eine Seite die Verbindung meldet; dann prüf, was dort wirklich steckt. Sieh nach und berichtige das Kabel am Gerät oder leg das Gerät an.",
+                    "Dort passt ein Kabel nicht zu dem, was der Switch meldet, oder es meldet sich ein Gerät, das nicht eingetragen ist. Es kann auch sein, dass nur eine Seite die Verbindung meldet; dann prüf, was dort wirklich steckt. Öffne den Punkt und entscheide, was gelten soll.",
                   ],
                 ],
               },
@@ -4838,7 +4862,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Warum lässt sich ein Patchfeld nicht ausbauen oder löschen?",
-                    "Daran liegt noch eine Strecke. Lösch sie zuerst.",
+                    "Daran liegt noch eine feste Leitung. Lösch sie zuerst.",
                   ],
                 ],
               },
@@ -4941,7 +4965,7 @@ export const AREAS: readonly Area[] = [
           },
           {
             id: "rack-kabel",
-            title: "Kabel und Strecken",
+            title: "Kabel und feste Leitungen",
             roles: RACKS,
             blocks: [
               {
@@ -4951,10 +4975,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "terms",
                 items: [
-                  ["Kabel", "steckt zwischen zwei Anschlüssen derselben Art im selben Raum"],
+                  ["Patchkabel", "steckt zwischen zwei Anschlüssen derselben Art im selben Raum"],
                   [
-                    "Strecke",
-                    "ist fest verlegt und verbindet zwei Patchfelder, meist in verschiedenen Räumen",
+                    "Feste Leitung",
+                    "ist verlegt, bleibt liegen und verbindet zwei Patchfelder, meist in verschiedenen Räumen",
                   ],
                 ],
               },
@@ -4970,8 +4994,8 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Strecke: unter „Strecken“ auf „Strecke anlegen“, beide Patchfelder wählen, dazu den ersten Anschluss auf jeder Seite und die Anzahl.",
-                  "Kabel: Anschluss antippen, „Verbinden“, Gerät und Anschluss am anderen Ende wählen. Der nächste freie ist vorgeschlagen.",
+                  "Feste Leitung: unter „Kabel“, Reiter „Feste Leitungen“, auf „Feste Leitung anlegen“, beide Patchfelder wählen, dazu den ersten Anschluss auf jeder Seite und die Anzahl.",
+                  "Patchkabel: am Gerät den Anschluss antippen, „Verbinden“, Gerät und Anschluss am anderen Ende wählen. Der nächste freie ist vorgeschlagen.",
                   "Endet der Weg an einem Patchfeld, steckst du mit „Hier weiter verbinden“ auch die andere Seite.",
                 ],
               },
@@ -4981,6 +5005,20 @@ export const AREAS: readonly Area[] = [
                   "Strom trägst du genauso ein: Ausgang der USV zum Eingang der Steckdosenleiste, Steckdose zum Netzteil.",
                   "Braucht ein Ende PoE und das andere liefert keins oder zu wenig, steht ein Hinweis am Weg. Verbinden kannst du trotzdem, etwa mit einem Injektor.",
                   "Hängt hinter einer Dose z. B. eine Kamera oder ein Access Point, stell am Anschluss des Patchfelds „Gerät dahinter braucht PoE“ ein.",
+                ],
+              },
+              { kind: "heading", text: "Ein Kabel finden" },
+              {
+                kind: "text",
+                text: "Unter „Kabel“ stehen alle Patchkabel und alle festen Leitungen, je in einem Reiter. Die Suche gilt für beide; die Zahl am Reiter sagt, wie viele dort passen.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Such nach Gerät, Anschluss, Raum oder dem, was auf dem Kabel steht. Eine Bezeichnung findet auch die Suche ganz oben.",
+                  "„Weiter nach“ nennt das Gerät am anderen Ende der festen Leitung, einen Access Point oder die Dose.",
+                  "Ein Klick auf ein Patchkabel zeigt den ganzen Weg. Dort änderst du auch die Bezeichnung; getrennt und umgesteckt wird am Gerät.",
+                  "„Excel-Export“ lädt alle Kabel oder nur die Treffer herunter.",
                 ],
               },
               { kind: "heading", text: "Alle Kabel eines Raums ansehen" },
@@ -5004,7 +5042,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Baust du ein Gerät aus, löschst es oder setzt es in einen anderen Raum, werden seine Kabel getrennt. Das steht im Verlauf beider Geräte.",
-                  "Ein Patchfeld mit einer Strecke lässt sich erst ausbauen oder löschen, wenn die Strecke gelöscht ist.",
+                  "Ein Patchfeld mit einer festen Leitung lässt sich erst ausbauen oder löschen, wenn die Leitung gelöscht ist.",
                 ],
               },
               { kind: "heading", text: "Häufige Fragen" },
@@ -5022,7 +5060,7 @@ export const AREAS: readonly Area[] = [
                 ],
               },
             ],
-            links: [{ to: "/bestand/racks/strecken", label: "Zu den Strecken" }],
+            links: [{ to: "/bestand/racks/kabel", label: "Zu den Kabeln" }],
             topics: [["it-bestand", "rack-strom"]],
           },
           {
@@ -5174,7 +5212,7 @@ export const AREAS: readonly Area[] = [
                   "Eine leere Zelle leert den Wert, eine fehlende Spalte lässt ihn, wie er ist. Bei Pflichtangaben und Auswahlfeldern bleibt der alte Wert.",
                   "„Bereich für neue Einträge“ gilt für alles Neue, bei dem in der Datei keiner steht. Fehlt er, kommt die Vorschau erst, wenn du gewählt hast.",
                   "„Zuständige Abteilung für neue Einträge“ gilt für alle neuen Netze, VLANs, Racks und Geräte. Vorhandene behalten ihre. Sind mehrere Abteilungen zuständig, lies nacheinander ein, was zu welcher gehört.",
-                  "Kabel und Strecken werden angelegt und umbenannt, aber nicht umgesteckt.",
+                  "Kabel und feste Leitungen werden angelegt und umbenannt, aber nicht umgesteckt. Ältere Dateien mit der Spalte „Strecke“ gehen weiter.",
                   "Einen Stack trägst du bei den Geräten ein: Name, Nummer und beim Master „ja“. Ein leerer Stack nimmt den Switch heraus. Nummern tauschst du nur am Switch selbst.",
                   "Nicht in den Dateien stehen: zuständige Abteilung, Vertrag, Verknüpfung mit der Hardware, eigene Felder und Software. Sie bleiben unverändert.",
                 ],
@@ -5283,7 +5321,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Leere Angaben aus NetBox leeren in der Werkbank nichts.",
                   "Lies bei einem Gerät immer alle Anschlüsse zusammen ein. Fängt es bei Anschluss 0 an oder fehlen Nummern, zählt die Werkbank neu ab 1; der Name aus NetBox steht dann als Beschriftung am Anschluss.",
-                  "Kabel, die zwei Patchfelder hinten verbinden, werden zu Strecken. Kabel mit mehreren Geräten an einem Ende gehen nicht.",
+                  "Kabel, die zwei Patchfelder hinten verbinden, werden zu festen Leitungen. Kabel mit mehreren Geräten an einem Ende gehen nicht.",
                   "Bei sehr vielen Geräten geh in Teilen vor: erst Netze und DNS, dann Racks und Geräte, dann Anschlüsse und Kabel. Die Dateien der Racks, Geräte und Anschlüsse nimmst du bei den Kabeln noch einmal mit.",
                 ],
               },

@@ -313,7 +313,7 @@ def test_notes_and_missing_columns(nb: NetBox) -> None:
     assert "Diese Liste aus NetBox" in other["error"]
     # Ein Kabel steckt hinten an einem Patchfeld: kein Kabel, sondern eine Strecke
     cable = "ID,Label,Termination A,Termination B,Device A,Device B\n91,,1,eth0,pf-1,sw-2\n"
-    assert "Strecke" in nb.preview(cable, REAR, INTERFACES)["rows"][0]["reason"]
+    assert "feste Leitung" in nb.preview(cable, REAR, INTERFACES)["rows"][0]["reason"]
     # Modelle behalten ihre Art, auch wenn NetBox auf eine andere schließen lässt
     nb.apply(TYPES, DEVICES)
     nb.apply(f"Modell;Art\n{PREFIX} S-24;Router\n")

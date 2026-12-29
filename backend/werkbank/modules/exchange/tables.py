@@ -62,6 +62,8 @@ class Column:
     keep_empty: bool = False
     # Nur zum Nachlesen, wird beim Import übergangen
     info: bool = False
+    # So hieß die Spalte in älteren Exporten; Dateien damit gehen weiter
+    former: str = ""
 
 
 @dataclass
@@ -131,6 +133,8 @@ class Context:
 class Table(ABC):
     key: str
     title: str
+    # Name der Datei ohne Endung; leer: wie `key`
+    file = ""
     # Buchstabe vor der Nummer in der Spalte „Kennung“
     prefix: str
     columns: tuple[Column, ...]
@@ -146,7 +150,9 @@ class Table(ABC):
 
     @cached_property
     def names(self) -> dict[str, Column]:
-        return {column.name.casefold(): column for column in self.columns}
+        """Spaltenname aus der Datei, auch ein früherer → Spalte"""
+        former = {column.former.casefold(): column for column in self.columns if column.former}
+        return former | {column.name.casefold(): column for column in self.columns}
 
     @cached_property
     def required(self) -> set[str]:

@@ -1,4 +1,4 @@
-"""Listen des Bereichs „Racks & Kabel“: Anschlüsse, Kabel und Strecken."""
+"""Listen des Bereichs „Racks & Kabel“: Anschlüsse, Kabel und feste Leitungen."""
 
 import re
 from collections.abc import Collection, Hashable
@@ -85,7 +85,7 @@ def port_key(device: str, port: str) -> tuple[str, str]:
 
 
 def _port_index(ctx: Context) -> dict[tuple[str, str], PortRef]:
-    """Alle Anschlüsse nach Gerät und Name, für Kabel und Strecken"""
+    """Alle Anschlüsse nach Gerät und Name, für Kabel und feste Leitungen"""
     found = ctx.cache.get("anschluesse")
     if found is None:
         found = {port_key(ref.device, ref.name): ref for ref in port_refs(ctx.db)}
@@ -645,15 +645,19 @@ class Cables(RackTable):
         return cables.connect(ctx.request, connect, ctx.user, ctx.db)["id"]
 
 
-# --- Strecken ---------------------------------------------------------------------------------
+# --- Feste Leitungen --------------------------------------------------------------------------
+
+
+RUN = "Feste Leitung"
 
 
 class Runs(RackTable):
     key = "strecken"
-    title = "Strecken"
+    title = "Feste Leitungen"
+    file = "feste-leitungen"
     prefix = "S"
     columns = (
-        Column("Strecke", "Name, einmalig", required=True),
+        Column(RUN, "Name, einmalig", required=True, former="Strecke"),
         Column("Von Patchfeld", "Name des Geräts", required=True),
         Column("Von Anschluss", "der erste, weiter der Reihe nach", required=True),
         Column("Nach Patchfeld", "", required=True),
@@ -671,7 +675,7 @@ class Runs(RackTable):
             if a is None or b is None:
                 continue
             out[run.id] = {
-                "Strecke": run.name,
+                RUN: run.name,
                 "Von Patchfeld": a.device,
                 "Von Anschluss": a.name,
                 "Nach Patchfeld": b.device,
@@ -691,10 +695,10 @@ class Runs(RackTable):
         }
 
     def key_of(self, values: Values) -> Hashable:
-        return values["Strecke"].lower()
+        return values[RUN].lower()
 
     def title_of(self, values: Values) -> str:
-        return values["Strecke"]
+        return values[RUN]
 
     def clean(self, ctx: Context, column: str, text: str) -> str:
         if column == "Anzahl":
@@ -708,22 +712,20 @@ class Runs(RackTable):
         count = item.values.pop("Anzahl", item.before["Anzahl"])
         if not _same_ends(item, RUN_ENDS) or count != item.before["Anzahl"]:
             raise RowError(
-                "Bei einer vorhandenen Strecke ändert der Import nur den Namen. Zum Umlegen lösch "
-                "sie zuerst."
+                "Bei einer vorhandenen festen Leitung ändert der Import nur den Namen. Zum "
+                "Umlegen lösch sie zuerst."
             )
 
     def save_one(self, ctx: Context, item: Item) -> int:
         values = merged(item)
         if item.id is not None:
-            name = runs.RunName(name=values["Strecke"])
+            name = runs.RunName(name=values[RUN])
             return runs.rename_run(ctx.request, item.id, name, ctx.user, ctx.db)["id"]
         a, b = (
             find_port(ctx, values[device], values[port]).id
             for device, port in (RUN_ENDS.a, RUN_ENDS.b)
         )
-        body = runs.RunIn(
-            name=values["Strecke"], a_port_id=a, b_port_id=b, count=int(values["Anzahl"])
-        )
+        body = runs.RunIn(name=values[RUN], a_port_id=a, b_port_id=b, count=int(values["Anzahl"]))
         return runs.create_run(ctx.request, body, ctx.user, ctx.db)["id"]
 
 

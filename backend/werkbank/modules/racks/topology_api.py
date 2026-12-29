@@ -1,15 +1,13 @@
-"""Netzplan und seine Liste als Schnittstelle. Nur lesen, mit jedem Recht „Racks & Kabel“.
+"""Netzplan und seine Liste als Schnittstelle, lesbar mit jedem Recht „Racks & Kabel“.
 
 VLANs stehen nur mit „Netz“ dabei. Namen unbekannter Geräte kommen aus dem IT-Monitoring; ohne
 das Recht dort bleibt nur, dass an einem Anschluss eins steckt.
 """
 
-from typing import Annotated
-
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
-from werkbank.core.bulk import MAX_DB_ID, MAX_IDS
+from werkbank.core.bulk import MAX_IDS
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import now_utc
 from werkbank.core.xlsx import Cell, Sheet, download
@@ -17,10 +15,9 @@ from werkbank.modules.racks.common import Reader, audit, rack_access, request_ip
 from werkbank.modules.racks.found_devices import may_see_found, open_count
 from werkbank.modules.racks.models import KINDS
 from werkbank.modules.racks.topology import LinkOut, TopologyOut, UnitOut, topology
+from werkbank.modules.racks.topology_decide import UnitId
 
 router = APIRouter(prefix="/api/racks/topologie")
-# Stacks tragen ihre Nummer mit Minus
-UnitId = Annotated[int, Field(ge=-MAX_DB_ID, le=MAX_DB_ID)]
 
 
 class PlanOut(TopologyOut):

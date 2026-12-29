@@ -63,6 +63,63 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.415.0",
+    date: "2026-12-29",
+    summary: "Im Netzplan lässt sich jetzt klären, was nicht zusammenpasst.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: Ein Klick auf einen Punkt zu klären öffnet ein Fenster. Dort übernimmst du das gemeldete Kabel, legst ein fehlendes Gerät an oder lässt es bewusst so.",
+          "Mit „Als Kabel übernehmen“ trägst du Verbindungen, die die Switches melden, auf einmal als Kabel ein. Das geht für Geräte im selben Raum.",
+          "Verschobene Geräte stehen jetzt für alle am selben Platz. Verschieben kannst du Geräte, die du pflegst. Was sich dein Browser bisher gemerkt hat, gilt nicht mehr.",
+        ],
+        images: [
+          {
+            file: "0.415.0-topologie-klaeren.webp",
+            alt: "Fenster zu einem Anschluss: links das eingetragene und das gelesene Gerät, rechts die Möglichkeiten „Das Gelesene“, „Das Eingetragene“ und „Bewusst so lassen“",
+            caption: "Einen Punkt klären",
+          },
+          {
+            file: "0.415.0-topologie-kabel.webp",
+            alt: "Fenster „Als Kabel übernehmen“ mit angekreuzten Verbindungen im selben Raum und einer Verbindung zwischen zwei Räumen",
+            caption: "Verbindungen als Kabel übernehmen",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.414.0",
+    date: "2026-12-29",
+    summary: "Alle Kabel auf einer Seite, und „Strecken“ heißen jetzt „Feste Leitungen“.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neue Seite „Kabel“ statt „Strecken“: Im Reiter „Patchkabel“ stehen alle gesteckten Kabel aus allen Räumen, auch die aus NetBox übernommenen. „Weiter nach“ nennt das Gerät am anderen Ende der festen Leitung, einen Access Point oder die Dose.",
+          "Ein Klick auf ein Patchkabel zeigt den ganzen Weg. Dort änderst du auch die Bezeichnung.",
+          "„Strecken“ heißen jetzt „Feste Leitungen“ und stehen im zweiten Reiter. Alte Links und CSV-Dateien gehen weiter.",
+          "Die Suche der Seite gilt für beide Reiter; an jedem steht, wie viele passen. Die Suche ganz oben findet Patchkabel an ihrer Bezeichnung.",
+        ],
+        images: [
+          {
+            file: "0.414.0-kabel-vorher.webp",
+            alt: "Seite „Strecken“ mit zwei Leitungen zwischen Patchfeldern",
+            label: "Vorher",
+            caption: "Nur die Strecken",
+          },
+          {
+            file: "0.414.0-kabel-nachher.webp",
+            alt: "Seite „Kabel“ mit den Reitern „Patchkabel“ und „Feste Leitungen“; je Kabel stehen beide Enden und „Weiter nach“ in der Liste",
+            label: "Nachher",
+            caption: "Alle Kabel, in zwei Reitern",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.413.0",
     date: "2026-12-29",
     summary: "Racks unterscheiden aktive und passive Geräte.",

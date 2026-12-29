@@ -1,4 +1,4 @@
-import { downloadFile, getJson } from "../../api";
+import { downloadFile, getJson, postJson, putJson } from "../../api";
 import { portTitle } from "./parts";
 import type { TechRoom } from "./api";
 
@@ -31,6 +31,8 @@ export interface NetLink {
 }
 
 export interface NetIssue {
+  /** Kennung; meldet oder steht dort etwas anderes, ist es ein neuer Punkt */
+  key: string;
   /** einseitig: Das gemeldete Gerät meldet die Verbindung selbst nicht */
   kind: "anders" | "unbekannt" | "einseitig";
   unit_id: number;
@@ -40,6 +42,55 @@ export interface NetIssue {
   entered: string;
   /** leer: Der Name steht im IT-Monitoring, das diese Person nicht sieht */
   found: string;
+  /** das gemeldete Gerät, wenn es im Plan steht */
+  found_id: number | null;
+  /** zabbix oder fortigate */
+  source: string;
+  read_at: string | null;
+  /** bewusst so gelassen */
+  kept: { reason: string; by: string; by_oid: string | null; at: string } | null;
+  can_edit: boolean;
+}
+
+export interface PortLink {
+  device_id: number;
+  port_id: number;
+  title: string;
+}
+
+export interface PointDecision {
+  at: string;
+  action: "uebernommen" | "gelassen" | "geoeffnet";
+  entered: string;
+  found: string;
+  reason: string;
+  by: string;
+  by_oid: string | null;
+}
+
+export interface PointDetail {
+  can_take: boolean;
+  /** warum sich das Gelesene nicht als Kabel eintragen lässt */
+  problem: string;
+  cable: string;
+  /** Kabel, die dafür getrennt werden */
+  removes: string[];
+  ends: PortLink[];
+  history: PointDecision[];
+}
+
+export type PointAction = "uebernehmen" | "lassen" | "oeffnen";
+
+/** Gelesene Verbindung ohne Kabel */
+export interface CableOffer {
+  a: string;
+  b: string;
+  a_link: PortLink | null;
+  b_link: PortLink | null;
+  /** raum: verschiedene Räume, der Weg geht über Patchfelder */
+  state: "geht" | "raum" | "nicht";
+  problem: string;
+  rooms: string[];
 }
 
 export type UnitKind = "switch" | "router" | "firewall";
@@ -69,6 +120,10 @@ export interface NetUnit {
   /** null: nicht gelesen */
   end_devices: number | null;
   read_at: string | null;
+  /** von Hand verschoben, gegenüber der automatischen Anordnung; gilt für alle */
+  x: number;
+  y: number;
+  can_move: boolean;
 }
 
 export interface Topology {
@@ -81,11 +136,39 @@ export interface Topology {
   unplaced: number;
   /** Switches und Firewalls aus dem IT-Monitoring ohne Rack-Gerät; 0 ohne die Rechte dafür */
   missing: number;
+  /** gelesene Verbindungen ohne eingetragenes Kabel */
+  without_cable: number;
+  /** pflegt unter „Racks & Kabel“ etwas */
+  can_edit: boolean;
 }
 
 export const fetchTopology = () => getJson<Topology>(BASE);
 export const exportTopology = (ids: number[] | null) =>
   downloadFile(`${BASE}/export`, { ids }, "netzplan.xlsx");
+
+export const fetchPoint = (key: string) => getJson<PointDetail>(`${BASE}/klaeren/${key}`);
+export const decidePoint = (
+  key: string,
+  body: {
+    action: PointAction;
+    reason: string;
+    read_at: string | null;
+    cable: string;
+    removes: string[];
+  },
+) => postJson(`${BASE}/klaeren/${key}`, body);
+/** So viele Kabel, die gehen, nennt der Server auf einmal */
+export const OFFERS_MAX = 500;
+export const fetchOffers = () => getJson<CableOffer[]>(`${BASE}/kabel`);
+export const takeOffers = (offers: readonly CableOffer[]) =>
+  postJson<{ affected: number; skipped: number }>(`${BASE}/kabel`, {
+    pairs: offers.map(({ a_link, b_link }) => [a_link?.port_id, b_link?.port_id]),
+  });
+export const offerKey = ({ a, b, a_link, b_link }: CableOffer) =>
+  a_link && b_link ? `${a_link.port_id}-${b_link.port_id}` : `${a}-${b}`;
+export const moveUnit = (id: number, [x, y]: readonly [number, number]) =>
+  putJson(`${BASE}/lage`, { id, x, y });
+export const arrangeTopology = () => postJson(`${BASE}/lage/automatisch`, {});
 
 export const STATUS_TEXT: Record<LinkStatus, string> = {
   eingetragen: "eingetragen",
@@ -182,8 +265,13 @@ export class Net {
     );
   }
 
+  /** Offen zu klären, ohne bewusst so Gelassenes */
+  get open(): NetIssue[] {
+    return this.data.issues.filter((issue) => !issue.kept);
+  }
+
   issues(unit: NetUnit): NetIssue[] {
-    return this.data.issues.filter((issue) => issue.unit_id === unit.id);
+    return this.open.filter((issue) => issue.unit_id === unit.id);
   }
 
   /** Alles auf dem Weg nach oben: Geräte und Verbindungen */

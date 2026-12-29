@@ -176,7 +176,7 @@ export function CableForm({
   onSaved,
   onCancel,
 }: {
-  cable: NonNullable<Way["cable"]>;
+  cable: Pick<NonNullable<Way["cable"]>, "id" | "label">;
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -205,9 +205,13 @@ export function CableForm({
   );
 }
 
-const NAME_PROBLEM = { id: "strecke-name", label: "Name", text: "Gib der Strecke einen Namen." };
+const NAME_PROBLEM = {
+  id: "strecke-name",
+  label: "Name",
+  text: "Gib der festen Leitung einen Namen.",
+};
 
-/** Ein Ende der neuen Strecke: Patchfeld und erster Anschluss, der hinten frei ist */
+/** Ein Ende der neuen festen Leitung: Patchfeld und erster Anschluss, der hinten frei ist */
 function useEnd(id: string) {
   const [panel, setPanel] = useState("");
   const [start, setStart] = useState("");
@@ -304,7 +308,7 @@ function EndFields({
   );
 }
 
-/** Strecke anlegen: zwei Patchfelder, erster Anschluss auf jeder Seite und die Anzahl. */
+/** Feste Leitung anlegen: zwei Patchfelder, erster Anschluss auf jeder Seite und die Anzahl. */
 export function RunForm({
   suggestion,
   onSaved,
@@ -385,10 +389,10 @@ export function RunForm({
   const spans = [span(a), span(b)];
   return (
     <EditDialog
-      title="Strecke anlegen"
+      title="Feste Leitung anlegen"
       dirty={dirty}
       state={state}
-      action={few || failed ? null : "Strecke anlegen"}
+      action={few || failed ? null : "Feste Leitung anlegen"}
       onSubmit={() =>
         state.save(problems, () =>
           createRun({
@@ -402,7 +406,7 @@ export function RunForm({
       onCancel={onCancel}
     >
       <p className="small field-wide">
-        Eine Strecke ist fest verlegt und verbindet zwei Patchfelder. Du trägst sie einmal ein,
+        Eine feste Leitung ist verlegt und verbindet zwei Patchfelder. Du trägst sie einmal ein,
         danach steckst du nur noch vorn. Mindestens ein Patchfeld musst du pflegen dürfen.
       </p>
       {failed && (
@@ -461,7 +465,7 @@ export function RunForm({
   );
 }
 
-/** Name einer Strecke ändern. */
+/** Name einer festen Leitung ändern. */
 export function RunNameForm({
   run,
   onSaved,
@@ -476,7 +480,7 @@ export function RunNameForm({
   const dirty = useDirty([name]);
   return (
     <EditDialog
-      title="Strecke umbenennen"
+      title="Feste Leitung umbenennen"
       narrow
       dirty={dirty}
       state={state}

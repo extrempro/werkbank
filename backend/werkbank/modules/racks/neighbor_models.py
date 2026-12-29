@@ -1,13 +1,26 @@
-"""Gelesene Nachbarn der Switches (spec.md 8d): Welcher Anschluss meldet wen am anderen Ende?
+"""Gelesene Nachbarn der Switches und was Menschen am Netzplan festlegen (spec.md 8d).
+
+Welcher Anschluss meldet wen am anderen Ende?
 
 Steht für sich und ändert an Kabeln und Anschlüssen nichts. Zu welchem Rack-Gerät ein Stand
 gehört, sagt `RackVlanSource`: Art und Schlüssel sind dieselben wie bei den gelesenen VLANs.
 """
 
+import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -38,3 +51,65 @@ class RackNeighborReading(Base):
     # Warum es gerade keinen neuen Stand gibt; leer: alles in Ordnung
     note: Mapped[str] = mapped_column(String(200), default="", server_default="")
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RackNeighborDecision(Base):
+    """Was jemand zu einem Punkt „zu klären“ im Netzplan entschieden hat. `active`: gilt als
+    „bewusst so gelassen“, solange der Fingerabdruck derselbe ist."""
+
+    __tablename__ = "rack_neighbor_decisions"
+    __table_args__ = (
+        Index(
+            "uq_rack_neighbor_decisions_active",
+            "device_id",
+            "port",
+            "value",
+            unique=True,
+            postgresql_where=sql_text("active"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[int] = mapped_column(
+        ForeignKey("rack_devices.id", ondelete="CASCADE"), index=True
+    )
+    # Anschluss, wie der Switch ihn nennt; er muss in der Werkbank nicht eingetragen sein
+    port: Mapped[str] = mapped_column(String(80))
+    # uebernommen, gelassen oder geoeffnet
+    action: Mapped[str] = mapped_column(String(12))
+    value: Mapped[str] = mapped_column(String(64))
+    entered: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    found: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # Woraus das Gelesene stammt: Seinen Namen sieht nur, wer die Quelle sehen darf
+    source: Mapped[str] = mapped_column(String(10))
+    source_key: Mapped[str] = mapped_column(String(80))
+    reason: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class RackPlanOffset(Base):
+    """Von Hand verschobenes Gerät im Netzplan, gegenüber der automatischen Anordnung; für alle
+    gleich"""
+
+    __tablename__ = "rack_plan_offsets"
+    __table_args__ = (
+        CheckConstraint("(device_id IS NULL) <> (stack_id IS NULL)", name="one_target"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_devices.id", ondelete="CASCADE"), unique=True
+    )
+    stack_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_stacks.id", ondelete="CASCADE"), unique=True
+    )
+    x: Mapped[int] = mapped_column(Integer)
+    y: Mapped[int] = mapped_column(Integer)
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

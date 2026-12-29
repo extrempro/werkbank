@@ -11803,6 +11803,20 @@ td > .budget-row-actions {
   padding: 18px 20px;
 }
 
+/* Seite „Kabel“: Satz zum Reiter, Filter und Liste untereinander */
+.cables-panel:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--abstand-4);
+  padding: var(--abstand-4) 0 0;
+}
+
+.cables-note {
+  max-width: 75ch;
+  margin: 0;
+  color: var(--farbe-text-mittel);
+}
+
 .tab-panel:focus-visible {
   outline-offset: -4px;
 }
@@ -31864,6 +31878,40 @@ tr[data-art="uebergeordnet"] > th {
   list-style: none;
 }
 
+.topo-links .topo-todo {
+  margin-top: var(--abstand-2);
+}
+
+.topo-offers {
+  display: grid;
+  gap: var(--abstand-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.topo-offers ul {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topo-offers :is(p, .actions) {
+  margin: 0;
+}
+
+.topo-offers legend {
+  padding: 0;
+}
+
+.topo-offer-sub {
+  display: block;
+  color: var(--farbe-text-leise);
+}
+
 .topo-facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -34030,7 +34078,7 @@ button.port-tile:hover {
   align-items: start;
 }
 
-/* Weg eines Anschlusses: je Raum ein Kasten, darin die Stationen, dazwischen Kabel und Strecken.
+/* Weg eines Anschlusses: je Raum ein Kasten, darin die Stationen, dazwischen Kabel und feste Leitungen.
    Am PC von links nach rechts, auf schmalen Flächen von oben nach unten */
 .way {
   container-type: inline-size;
@@ -34083,7 +34131,7 @@ button.port-tile:hover {
   border: 3px solid var(--farbe-akzent);
 }
 
-/* Strich mit Text: Kabel dünn, Strecke dick; Strom gestrichelt, LWL doppelt */
+/* Strich mit Text: Kabel dünn, feste Leitung dick; Strom gestrichelt, LWL doppelt */
 .way-via {
   --strich: 3px;
 

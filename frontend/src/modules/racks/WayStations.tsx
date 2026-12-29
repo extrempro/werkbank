@@ -30,8 +30,8 @@ export function Via({ stop }: { stop: WayStop }) {
       <span className="way-via-text">
         {via.type === "strecke" ? (
           <>
-            Strecke <Link to={runPath(via.id)}>{via.name}</Link>, {RUN_WORDS[via.kind] ?? "Nr."}{" "}
-            {via.no}
+            Feste Leitung <Link to={runPath(via.id)}>{via.name}</Link>,{" "}
+            {RUN_WORDS[via.kind] ?? "Nr."} {via.no}
           </>
         ) : (
           `Kabel${via.name ? ` ${via.name}` : ""}`

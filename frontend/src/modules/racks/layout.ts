@@ -163,7 +163,7 @@ export interface PanelPort {
   id: number;
   name: string;
   kind: string;
-  /** hinten liegt schon eine Strecke auf */
+  /** hinten liegt schon eine feste Leitung auf */
   used: boolean;
 }
 
@@ -179,7 +179,7 @@ export const lineOf = (groups: readonly PortGroup[]): PanelPort[] =>
 
 export const firstFree = (ports: readonly PanelPort[]) => ports.find((port) => !port.used);
 
-/** Freie Anschlüsse gleicher Art nacheinander ab `start`: So lang darf eine Strecke werden. */
+/** Freie Anschlüsse gleicher Art nacheinander ab `start`: So lang darf eine feste Leitung werden. */
 export function freeRuns(ports: readonly PanelPort[], start: number): PanelPort[] {
   const from = ports.findIndex((port) => port.id === start);
   const rest = from < 0 ? [] : ports.slice(from);

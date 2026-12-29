@@ -41,7 +41,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   }
 }
 
-/** Räume mit einer Strecke zum eigenen, immer ganz oben */
+/** Räume mit einer festen Leitung zum eigenen, immer ganz oben */
 function LinkedRooms({
   own,
   rooms,
@@ -316,7 +316,7 @@ function PickerList({
         )}
         {links.size === 0 && search === "" && hits.length > 0 && (
           <p className="room-picker-note">
-            Von {roomLabel(own)} führt keine Strecke in einen anderen Raum.
+            Von {roomLabel(own)} führt keine feste Leitung in einen anderen Raum.
           </p>
         )}
         {search === ""

@@ -2,7 +2,12 @@ import type { PaletteColor } from "../../palette";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
-import { RACK_DEVICES_PATH, RACK_ROOMS_PATH, RACK_RUNS_PATH } from "../../navigation";
+import {
+  RACK_CABLES_PATH,
+  RACK_DEVICES_PATH,
+  RACK_ROOMS_PATH,
+  RACK_RUNS_OLD_PATH,
+} from "../../navigation";
 import type { Floor, Locations, PlanRotation } from "../inventory/api";
 import type { ChoiceItem, NetHistory, Ref, SubnetResponsible } from "../network/subnetsApi";
 
@@ -171,7 +176,7 @@ export interface RoomData {
   can_create: boolean;
   /** Pflegt alle Racks im Raum und darf sie ordnen */
   can_order: boolean;
-  /** Strecken, die in diesem Raum enden */
+  /** Feste Leitungen, die in diesem Raum enden */
   runs: Run[];
 }
 
@@ -194,7 +199,7 @@ export interface WiredPort {
 export interface Wiring {
   ports: WiredPort[];
   cables: { id: number; label: string; a: number; b: number }[];
-  /** je Nummer einer Strecke; `room_id` null: das andere Ende liegt auch hier */
+  /** je Nummer einer festen Leitung; `room_id` null: das andere Ende liegt auch hier */
   lines: {
     run_id: number;
     run: string;
@@ -302,7 +307,7 @@ export interface Port {
   poe_standard: PoeStandard;
   /** anderes Ende des Kabels, z. B. „SW-1, SFP 1“; leer: nichts gesteckt */
   connected: string;
-  /** Strecke, die hinten aufgelegt ist */
+  /** Feste Leitung, die hinten aufgelegt ist */
   run: { id: number; name: string; no: number } | null;
   /** Access Point, der hier angeschlossen ist; leer: keiner */
   access_point: string;
@@ -332,7 +337,7 @@ export interface PortVlansInput {
   everything: boolean;
 }
 
-/** Verbindung zur Station davor: gestecktes Kabel oder Nummer einer Strecke */
+/** Verbindung zur Station davor: gestecktes Kabel oder Nummer einer festen Leitung */
 export interface WayVia {
   type: "kabel" | "strecke";
   id: number;
@@ -437,7 +442,54 @@ export interface RunEnd {
   room: TechRoom | null;
 }
 
-/** Strecke: fest verlegt zwischen zwei Patchfeldern */
+/** Ein Ende eines Patchkabels */
+export interface CableEnd {
+  port_id: number;
+  port: string;
+  label: string;
+  device_id: number;
+  device: string;
+  patch: boolean;
+  place: string;
+}
+
+/** Wohin es hinter einem Patchfeld weitergeht */
+export interface CableNext {
+  /** Letzte Station; null: gleich dahinter liegt der Access Point */
+  end: CableEnd | null;
+  room_id: number | null;
+  /** Namen der festen Leitungen dorthin */
+  runs: string[];
+  access_point: string;
+  /** An der letzten Station steckt vorn ein Kabel */
+  plugged: boolean;
+}
+
+/** Patchkabel in der Liste; geht es nur an einem Ende weiter, ist es `b` */
+export interface Cable {
+  id: number;
+  label: string;
+  kind: string;
+  kind_text: string;
+  room_id: number | null;
+  a: CableEnd;
+  b: CableEnd;
+  next: CableNext | null;
+  /** Hinter `a`; nur zwischen zwei Patchfeldern */
+  back: CableNext | null;
+  can_edit: boolean;
+  created_at: string;
+  created_by: string;
+  created_by_oid: string | null;
+}
+
+export interface Cables {
+  cables: Cable[];
+  /** Räume, die in der Liste vorkommen */
+  rooms: TechRoom[];
+}
+
+/** Feste Leitung: verlegt zwischen zwei Patchfeldern */
 export interface Run {
   id: number;
   name: string;
@@ -722,7 +774,7 @@ export function savePortVlans(device: number, input: PortVlansInput): Promise<{ 
   return putJson(`${BASE}/geraete/${device}/vlans`, input);
 }
 
-export const runPath = (id: number) => `${RACK_RUNS_PATH}/${id}`;
+export const runPath = (id: number) => `${RACK_CABLES_PATH}/fest/${id}`;
 
 function idAfter(base: string, path: string): number | null {
   const rest = path.startsWith(`${base}/`) ? path.slice(base.length + 1) : "";
@@ -731,7 +783,21 @@ function idAfter(base: string, path: string): number | null {
 
 export const parseRoomPath = (path: string) => idAfter(RACK_ROOMS_PATH, path);
 export const parseDevicePath = (path: string) => idAfter(RACK_DEVICES_PATH, path);
-export const parseRunPath = (path: string) => idAfter(RACK_RUNS_PATH, path);
+export const parseRunPath = (path: string) => idAfter(`${RACK_CABLES_PATH}/fest`, path);
+
+/** Neue Adresse für Links auf die frühere Seite „Strecken“, sonst null */
+export function movedRunPath(path: string, search: string): string | null {
+  const id = idAfter(RACK_RUNS_OLD_PATH, path);
+  if (id !== null) {
+    return `${runPath(id)}${search}`;
+  }
+  if (path !== RACK_RUNS_OLD_PATH) {
+    return null;
+  }
+  const query = new URLSearchParams(search);
+  query.set("reiter", "fest");
+  return `${RACK_CABLES_PATH}?${query}`;
+}
 
 // --- Racks ----------------------------------------------------------------------------------
 
@@ -841,7 +907,7 @@ export const updateStack = (id: number, input: StackInput & { known: StackInput 
   putJson(`${BASE}/stack/${id}`, input);
 export const dissolveStack = (id: number): Deleted => deleteJson(`${BASE}/stack/${id}`);
 
-// --- Kabel und Strecken ---------------------------------------------------------------------
+// --- Kabel und feste Leitungen --------------------------------------------------------------
 
 export const fetchWay = (port: number) => getJson<Way>(`${BASE}/anschluesse/${port}`);
 export const fetchFreePorts = (port: number) =>
@@ -853,6 +919,9 @@ export const connectPorts = (port: number, other: number, label: string): Saved 
   postJson(`${BASE}/kabel`, { port_id: port, other_id: other, label });
 export const renameCable = (id: number, label: string): Saved =>
   putJson(`${BASE}/kabel/${id}`, { label });
+export const fetchCables = () => getJson<Cables>(`${BASE}/kabel`);
+export const exportCables = (ids: number[] | null) =>
+  downloadFile(`${BASE}/kabel/export`, { ids }, "patchkabel.xlsx");
 export const disconnectCable = (id: number): Deleted => deleteJson(`${BASE}/kabel/${id}`);
 
 const RUNS = `${BASE}/strecken`;
@@ -864,7 +933,7 @@ export const createRun = (input: RunInput): Saved => postJson(RUNS, input);
 export const renameRun = (id: number, name: string): Saved => putJson(`${RUNS}/${id}`, { name });
 export const deleteRun = (id: number): Deleted => deleteJson(`${RUNS}/${id}`);
 export const exportRuns = (ids: number[] | null) =>
-  downloadFile(`${RUNS}/export`, { ids }, "strecken.xlsx");
+  downloadFile(`${RUNS}/export`, { ids }, "feste-leitungen.xlsx");
 
 export interface RunBulk {
   ids: number[];

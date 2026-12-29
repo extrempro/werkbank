@@ -538,8 +538,8 @@ export function RoomPage({ id }: { id: number }) {
         </div>
       )}
       {data.runs.length > 0 && (
-        <section className="panel rack-section" aria-labelledby="raum-strecken">
-          <h2 id="raum-strecken">Strecken ab hier</h2>
+        <section className="panel rack-section" aria-labelledby="raum-leitungen">
+          <h2 id="raum-leitungen">Feste Leitungen ab hier</h2>
           <ul className="rack-room-list">
             {data.runs.map((run) => {
               const far = run.a.room?.id === id ? run.b : run.a;

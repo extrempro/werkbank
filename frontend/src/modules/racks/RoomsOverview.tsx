@@ -20,7 +20,7 @@ export function RoomsOverview({ data }: { data: RacksData }) {
     let active = true;
     fetchRuns().then(
       (result) => active && setRuns(result.runs),
-      // Die Zahl der Strecken ist nur ein Zusatz: Ohne sie bleibt die Liste vollständig
+      // Die Zahl der festen Leitungen ist nur ein Zusatz: Ohne sie bleibt die Liste vollständig
       () => undefined,
     );
     return () => {

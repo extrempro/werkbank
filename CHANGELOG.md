@@ -16,6 +16,28 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **FortiGate, verwaltete Switches:** Der Abruf merkt sich je Anschluss, ob er für LWL ist und PoE liefern kann.
 
+## [0.415.0] – 2026-12-29
+
+### Neu
+
+- **Topologie, Punkte klären:** Fenster je Punkt mit „Das Gelesene“ (Kabel eintragen oder ändern), „Das Eingetragene“, „Gerät anlegen“ und „Bewusst so lassen“ mit Grund, dazu Verlauf und „Wieder öffnen“ (`modules/racks/topology_decide.py`, `TopologyPoint.tsx`, Tabelle `rack_neighbor_decisions`, Migration 0202).
+- **Topologie, „Als Kabel übernehmen“:** gemeldete Verbindungen im selben Raum gesammelt als Kabel eintragen (`TopologyCables.tsx`).
+
+### Geändert
+
+- **Topologie:** Verschobene Geräte stehen jetzt in der Werkbank und gelten für alle (Tabelle `rack_plan_offsets`); verschieben darf, wer das Gerät pflegt. Plätze, die sich bisher ein Browser gemerkt hat, gelten nicht mehr.
+
+## [0.414.0] – 2026-12-29
+
+### Hinzugefügt
+
+- **Seite „Kabel“:** Alle Patchkabel über alle Räume (`GET /api/racks/kabel`, `modules/racks/cable_list.py`) neben den festen Leitungen, je ein Reiter mit gemeinsamer Suche und Trefferzahl. Dazu, wohin es hinter dem Patchfeld weitergeht, Filter nach Art und Raum, Sortieren, Gruppieren und Excel-Export (Audit `rack_kabel.exportiert`). Ein Blatt zeigt den ganzen Weg und ändert die Bezeichnung.
+- **Globale Suche:** findet Patchkabel an ihrer Bezeichnung.
+
+### Geändert
+
+- **„Strecke“ heißt „Feste Leitung“:** in Oberfläche, Meldungen, Handbuch, Exporten und Import. Die Seite ist umgezogen (`/bestand/racks/kabel?reiter=fest`); alte Adressen, Angeheftetes und CSV-Dateien mit der Spalte „Strecke“ gehen weiter. Schnittstelle, Tabellen und Schlüssel im Audit-Log behalten ihre Namen.
+
 ## [0.413.0] – 2026-12-29
 
 ### Hinzugefügt

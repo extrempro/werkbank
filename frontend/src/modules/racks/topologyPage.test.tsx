@@ -1,11 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Topology } from "./topology";
-import { NET } from "./topologyFixture";
+import type { PointDetail, Topology } from "./topology";
+import { issue, NET } from "./topologyFixture";
 import { TopologyPage } from "./TopologyPage";
 
 let bodies: unknown[] = [];
 let phone = false;
+/** Was die Seite ändern wollte */
+let sent: { url: string; body: unknown }[] = [];
+/** Antwort auf Änderungen, wenn sie scheitern sollen */
+let refuse = 0;
+/** Antworten auf einzelne Adressen */
+let answers: Record<string, unknown> = {};
 
 function serve(data: Topology | null) {
   vi.stubGlobal(
@@ -14,6 +20,18 @@ function serve(data: Topology | null) {
       if (url.endsWith("/export")) {
         bodies.push(JSON.parse(String(init?.body)));
         return new Response("{}", { status: 500 });
+      }
+      if (init?.method && init.method !== "GET") {
+        sent.push({ url, body: JSON.parse(String(init.body)) });
+        return new Response(
+          JSON.stringify(refuse ? { detail: "Nicht erlaubt." } : (answers[url] ?? {})),
+          {
+            status: refuse || 200,
+          },
+        );
+      }
+      if (url in answers) {
+        return new Response(JSON.stringify(answers[url]));
       }
       return new Response(JSON.stringify(data ?? {}), { status: data ? 200 : 500 });
     }),
@@ -31,6 +49,9 @@ const place = (name: string) => node(name).getAttribute("transform");
 
 beforeEach(() => {
   bodies = [];
+  sent = [];
+  refuse = 0;
+  answers = {};
   phone = false;
   window.localStorage.clear();
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -88,19 +109,27 @@ describe("Netzplan", () => {
   });
 
   it("listet auf, was zu klären ist", async () => {
+    answers[`/api/racks/topologie/klaeren/${NET.issues[0]!.key}`] = {
+      can_take: false,
+      problem: "",
+      cable: "",
+      removes: [],
+      ends: [],
+      history: [],
+    } satisfies PointDetail;
     await open();
     const button = screen.getByRole("button", { name: "1 Punkt zu klären" });
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     const card = screen.getByRole("region", { name: "Zu klären" });
     fireEvent.click(within(card).getByRole("button", { name: "sw-2" }));
-    expect(screen.getByRole("region", { name: "sw-2" })).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Zu klären" })).toBeNull();
+    expect(await screen.findByRole("dialog", { name: /^Zu klären: sw-2/ })).toBeVisible();
   });
 
   it("zeigt viele Punkte in Schritten", async () => {
     const issues = Array.from({ length: 45 }, (_, index) => ({
       ...NET.issues[0]!,
+      key: String(index).padStart(32, "0"),
       port: String(index),
     }));
     await open("?auswahl=5", { ...NET, issues });
@@ -114,7 +143,7 @@ describe("Netzplan", () => {
     expect(rows()).toHaveLength(45);
   });
 
-  it("lässt sich ohne Maus bedienen und merkt sich verschobene Geräte", async () => {
+  it("lässt sich ohne Maus bedienen und speichert verschobene Geräte für alle", async () => {
     await open();
     // Ein Tabulatorschritt für alle Geräte
     expect(document.querySelectorAll('[data-geraet][tabindex="0"]')).toHaveLength(1);
@@ -128,13 +157,46 @@ describe("Netzplan", () => {
     expect(screen.queryByRole("button", { name: "Automatisch anordnen" })).toBeNull();
     const before = place("sw-1");
     fireEvent.keyDown(node("sw-1"), { key: "ArrowRight", shiftKey: true });
-    const after = place("sw-1");
-    expect(after).not.toBe(before);
-    cleanup();
-    await open();
-    expect(place("sw-1")).toBe(after);
+    fireEvent.keyDown(node("sw-1"), { key: "ArrowRight", shiftKey: true });
+    expect(place("sw-1")).not.toBe(before);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toEqual({ url: "/api/racks/topologie/lage", body: { id: 4, x: 48, y: 0 } });
+
     fireEvent.click(screen.getByRole("button", { name: "Automatisch anordnen" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Automatisch anordnen?" });
+    expect(ask).toHaveTextContent("gilt für alle");
+    fireEvent.click(within(ask).getByRole("button", { name: "Automatisch anordnen" }));
+    await waitFor(() => expect(place("sw-1")).toBe(before));
+    expect(sent.at(-1)?.url).toBe("/api/racks/topologie/lage/automatisch");
+  });
+
+  it("stellt ein Gerät zurück, wenn der Platz sich nicht speichern lässt", async () => {
+    await open();
+    const before = place("sw-1");
+    refuse = 403;
+    fireEvent.keyDown(node("sw-1"), { key: "ArrowRight", shiftKey: true });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nicht erlaubt.");
     expect(place("sw-1")).toBe(before);
+  });
+
+  it("lässt nur verschieben, was man pflegt", async () => {
+    const units = NET.units.map((unit) => ({
+      ...unit,
+      can_move: false,
+      x: unit.id === 4 ? 60 : 0,
+    }));
+    await open();
+    const before = place("sw-1");
+    cleanup();
+    await open("?auswahl=4", { ...NET, units, can_edit: false, without_cable: 3 });
+    const shared = place("sw-1");
+    expect(shared).not.toBe(before);
+    fireEvent.keyDown(node("sw-1"), { key: "ArrowRight", shiftKey: true });
+    expect(place("sw-1")).toBe(shared);
+    for (const name of ["Verschieben", "Automatisch anordnen", "Als Kabel übernehmen"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(sent).toHaveLength(0);
   });
 
   it("verschiebt ohne Ziehen: Platz anklicken", async () => {
@@ -155,20 +217,6 @@ describe("Netzplan", () => {
     fireEvent.click(plan, { clientX: 5, clientY: 5 });
     expect(place("sw-1")).not.toBe(before);
     expect(screen.getByRole("region", { name: "sw-1" })).toBeVisible();
-  });
-
-  it("kommt mit kaputten gemerkten Plätzen zurecht", async () => {
-    window.localStorage.setItem("werkbank-netzplan-lage", '{"4":["x",1],"5":3}');
-    await open();
-    expect(screen.queryByRole("button", { name: "Automatisch anordnen" })).toBeNull();
-    cleanup();
-    window.localStorage.setItem("werkbank-netzplan-lage", '{"4":[1e308,0]}');
-    await open();
-    expect(screen.queryByRole("button", { name: "Automatisch anordnen" })).toBeNull();
-    cleanup();
-    window.localStorage.setItem("werkbank-netzplan-lage", "kaputt");
-    await open();
-    expect(node("sw-1")).toBeVisible();
   });
 
   it("erklärt Lücken, statt sie zu verschweigen", async () => {
@@ -242,5 +290,173 @@ describe("Netzplan als Liste", () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).toEqual({ ids: [2, 4, 5, 6] });
     expect(await screen.findByRole("alert")).toBeVisible();
+  });
+});
+
+describe("Zu klären entscheiden", () => {
+  const KEY = NET.issues[0]!.key;
+  const URL = `/api/racks/topologie/klaeren/${KEY}`;
+  const detail: PointDetail = {
+    can_take: true,
+    problem: "",
+    cable: "sw-2 (49) und core-2 (2)",
+    removes: ["sw-2 (49) und core-1 (2)"],
+    ends: [
+      { device_id: 5, port_id: 51, title: "sw-2 (49)" },
+      { device_id: 3, port_id: 32, title: "core-2 (2)" },
+    ],
+    history: [],
+  };
+  const openPoint = async (more: Partial<PointDetail> = {}, data: Topology = NET) => {
+    answers[URL] = { ...detail, ...more };
+    await open(`?klaeren=${KEY}`, data);
+    const dialog = await screen.findByRole("dialog", { name: /^Zu klären: sw-2/ });
+    await within(dialog).findAllByText(/^(Noch keine Entscheidung.|bewusst so gelassen)$/);
+    return within(dialog);
+  };
+
+  it("ändert das Kabel auf das Gelesene und nennt vorher, was wegfällt", async () => {
+    const dialog = await openPoint();
+    fireEvent.click(dialog.getByRole("radio", { name: /^Das Gelesene/ }));
+    expect(dialog.getByText(/Dafür wird das Kabel zwischen/)).toHaveTextContent(
+      "sw-2 (49) und core-1 (2) getrennt",
+    );
+    fireEvent.click(dialog.getByRole("button", { name: "Kabel ändern" }));
+    expect(await screen.findByText(/Das Kabel ist eingetragen/)).toBeVisible();
+    expect(sent).toEqual([
+      {
+        url: URL,
+        body: {
+          action: "uebernehmen",
+          reason: "",
+          read_at: null,
+          cable: detail.cable,
+          removes: detail.removes,
+        },
+      },
+    ]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("führt zwischen zwei Räumen zu beiden Anschlüssen statt ein Kabel anzulegen", async () => {
+    const dialog = await openPoint({
+      can_take: false,
+      problem: "Verschiedene Räume.",
+      removes: [],
+    });
+    fireEvent.click(dialog.getByRole("radio", { name: /^Das Gelesene/ }));
+    expect(dialog.getByText("Verschiedene Räume.")).toBeVisible();
+    expect(dialog.getByRole("link", { name: "core-2 (2)" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/geraete/3?anschluss=32",
+    );
+    expect(dialog.getByRole("button", { name: "Kabel eintragen" })).toBeDisabled();
+  });
+
+  it("lässt bewusst so und öffnet wieder", async () => {
+    const kept = {
+      reason: "Gerät des Anbieters",
+      by: "Ina Beispiel",
+      by_oid: null,
+      at: "2026-12-01T10:00:00Z",
+    };
+    const data = { ...NET, issues: [issue({ kept, found: "core-2" })] };
+    const history = [
+      {
+        at: kept.at,
+        action: "gelassen" as const,
+        entered: "",
+        found: "core-2",
+        reason: kept.reason,
+        by: kept.by,
+        by_oid: null,
+      },
+    ];
+    const dialog = await openPoint({ history }, data);
+    expect(dialog.getAllByText("Gerät des Anbieters")[0]).toBeVisible();
+    expect(dialog.queryByRole("radio")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Wieder öffnen" }));
+    const ask = within(await screen.findByRole("alertdialog"));
+    fireEvent.click(ask.getAllByRole("button", { name: /öffnen/i }).at(-1)!);
+    expect(await screen.findByText(/ist wieder offen/)).toBeVisible();
+    expect(sent[0]?.body).toMatchObject({ action: "oeffnen" });
+    fireEvent.click(screen.getByRole("button", { name: "Bewusst so gelassen" }));
+    expect(screen.getByRole("region", { name: "Zu klären" })).toHaveTextContent("Nichts offen.");
+    expect(node("sw-2").getAttribute("aria-label")).not.toContain("zu klären");
+  });
+
+  it("legt ein unbekanntes Gerät mit dem gemeldeten Namen an", async () => {
+    const data = { ...NET, issues: [issue({ kind: "unbekannt", found: "sw-neu" })] };
+    const dialog = await openPoint({ can_take: false }, data);
+    fireEvent.click(dialog.getByRole("radio", { name: /^Gerät anlegen/ }));
+    Object.assign(answers, {
+      "/api/racks/modelle": {
+        models: [],
+        roles: [],
+        manufacturers: [],
+        kinds: [],
+        fields: [],
+        inventory_models: [],
+        can_create_roles: false,
+        role_areas: [],
+        can_create: true,
+        can_manage: false,
+      },
+      "/api/racks": {
+        racks: [],
+        rooms: [],
+        areas: [],
+        own_areas: [],
+        departments: [],
+        without_area: true,
+        can_create: true,
+        can_manage: false,
+      },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Gerät anlegen" }));
+    expect(await screen.findByDisplayValue("sw-neu")).toBeVisible();
+  });
+
+  it("zeigt ohne Pflegerecht nur an", async () => {
+    const dialog = await openPoint({}, { ...NET, issues: [issue({ can_edit: false })] });
+    expect(dialog.queryByRole("radio")).toBeNull();
+    expect(dialog.queryByRole("button", { name: /Kabel/ })).toBeNull();
+  });
+});
+
+describe("Als Kabel übernehmen", () => {
+  const link = (port_id: number) => ({ device_id: port_id, port_id, title: `Gerät ${port_id}` });
+  const offer = (a: number, b: number, state: string, more = {}) => ({
+    a: `Gerät ${a}`,
+    b: `Gerät ${b}`,
+    a_link: link(a),
+    b_link: link(b),
+    state,
+    problem: "",
+    rooms: ["Raum 1"],
+    ...more,
+  });
+
+  it("trägt nur Gewähltes aus demselben Raum ein", async () => {
+    const KABEL = "/api/racks/topologie/kabel";
+    answers[KABEL] = [
+      offer(1, 2, "geht"),
+      offer(3, 4, "geht"),
+      offer(5, 6, "raum", { rooms: ["Raum 1", "Raum 2"] }),
+      offer(7, 8, "nicht", { problem: "Dort steckt schon ein Kabel." }),
+    ];
+    await open("", { ...NET, without_cable: 4 });
+    fireEvent.click(screen.getByRole("button", { name: "Als Kabel übernehmen" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Als Kabel übernehmen" }));
+    expect(await dialog.findAllByRole("checkbox")).toHaveLength(2);
+    expect(dialog.getByRole("group", { name: "Zwischen zwei Räumen (1)" })).toHaveTextContent(
+      "Raum 1 und Raum 2",
+    );
+    expect(dialog.getByRole("link", { name: "Gerät 7" })).toBeVisible();
+    fireEvent.click(dialog.getByRole("checkbox", { name: /Gerät 3/ }));
+    answers[KABEL] = { affected: 1, skipped: 0 };
+    fireEvent.click(dialog.getByRole("button", { name: "1 Kabel eintragen" }));
+    expect(await screen.findByText("1 Kabel eingetragen.")).toBeVisible();
+    expect(sent).toEqual([{ url: KABEL, body: { pairs: [[1, 2]] } }]);
   });
 });
