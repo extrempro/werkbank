@@ -312,4 +312,5 @@ def test_security_headers_allow_camera_and_wasm_only() -> None:
     csp = response.headers["Content-Security-Policy"]
     assert "script-src 'self' 'wasm-unsafe-eval'" in csp
     assert "unsafe-eval'" not in csp.replace("'wasm-unsafe-eval'", "")
+    assert "base-uri 'none'" in csp.split("; ")
     assert SAMPLE["ver"] == "1.0"

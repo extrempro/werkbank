@@ -614,8 +614,8 @@ export const HELP = {
     topic: ["it-bestand", "access-points"],
   },
   "racks.ap-neu": {
-    term: "Noch nicht eingezeichnet",
-    text: "Access Points, die eine FortiGate meldet und die noch keinen Platz haben. Die Werkbank liest nur, in der FortiGate ändert sich nichts.",
+    term: "Access Points ohne Platz",
+    text: "Access Points, die eine FortiGate meldet und die noch auf keinem Grundriss stehen. Der Ort ist die Etage, auf der du sie einzeichnest.",
     topic: ["it-bestand", "access-points"],
   },
   "racks.ap-switch": {
