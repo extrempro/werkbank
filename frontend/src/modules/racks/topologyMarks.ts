@@ -1,21 +1,53 @@
 /** Was in Netzplan und 3D hervortritt */
-import { carries, type Net, type NetLink, type NetTunnel, type NetUnit } from "./topology";
+import {
+  anchorOf,
+  carries,
+  type HaPair,
+  type Net,
+  type NetLink,
+  type NetRoom,
+  type NetTunnel,
+  type NetUnit,
+} from "./topology";
 
 export type Tone = "wahl" | "weg" | "aus" | "blass" | "";
 
-/** Was hervorgehoben ist: das gewählte Gerät mit Weg und Folgen, sonst das gewählte VLAN */
+/** Ein ganzer Raum fällt aus: seine Geräte und wer draußen das Netz verliert */
+function roomMarks({ units, lost }: NetRoom): Marks {
+  const inside = new Set(units.map(({ id }) => id));
+  const gone = new Set(lost.map(({ id }) => id));
+  const off = (id: number) => inside.has(id) || gone.has(id);
+  return {
+    unit: ({ id }) => (inside.has(id) ? "wahl" : gone.has(id) ? "aus" : "blass"),
+    link: ({ a, b }) => (off(a) && off(b) ? "aus" : "blass"),
+    gate: () => "blass",
+    tunnel: () => "blass",
+    ha: ({ a, b }) => (inside.has(a) || inside.has(b) ? "" : "blass"),
+  };
+}
+
+/** Was hervorgehoben ist: das gewählte Gerät mit Weg und Folgen, der gewählte Raum, sonst das
+ * gewählte VLAN */
 export interface Marks {
   unit: (unit: NetUnit) => Tone;
   link: (link: NetLink) => Tone;
   gate: (unit: NetUnit) => Tone;
   tunnel: (tunnel: NetTunnel) => Tone;
+  /** Linie zwischen zwei Mitgliedern eines HA-Verbunds */
+  ha: (pair: HaPair) => Tone;
 }
 
-export function marksOf(net: Net, selected: NetUnit | null, vlan: number | null): Marks {
+export function marksOf(
+  net: Net,
+  selected: NetUnit | null,
+  vlan: number | null,
+  room: NetRoom | null = null,
+): Marks {
   if (selected) {
     const way = net.way(selected);
     const lost = new Set(selected.lost);
-    const far = new Set(net.tunnels(selected).map(({ other }) => other.id));
+    const near = [...net.tunnels(selected).map(({ other }) => other), ...net.partners(selected)];
+    const far = new Set(near.map(({ id }) => id));
     return {
       unit: ({ id }) =>
         id === selected.id
@@ -36,8 +68,12 @@ export function marksOf(net: Net, selected: NetUnit | null, vlan: number | null)
             : "blass";
       },
       gate: ({ id }) => (way.units.has(id) ? "weg" : "blass"),
-      tunnel: ({ a, b }) => (a === selected.id || b === selected.id ? "" : "blass"),
+      tunnel: ({ a, b }) => (a === anchorOf(selected) || b === anchorOf(selected) ? "" : "blass"),
+      ha: ({ a, b }) => (a === selected.id || b === selected.id ? "" : "blass"),
     };
+  }
+  if (room) {
+    return roomMarks(room);
   }
   if (vlan !== null) {
     const links = net.data.links.filter((link) => carries(link, vlan));
@@ -47,7 +83,8 @@ export function marksOf(net: Net, selected: NetUnit | null, vlan: number | null)
       link: (link) => (carries(link, vlan) ? "" : "blass"),
       gate: () => "blass",
       tunnel: () => "blass",
+      ha: () => "blass",
     };
   }
-  return { unit: () => "", link: () => "", gate: () => "", tunnel: () => "" };
+  return { unit: () => "", link: () => "", gate: () => "", tunnel: () => "", ha: () => "" };
 }

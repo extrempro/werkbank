@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   BASE_URL,
   chooseView,
@@ -207,53 +207,75 @@ test("Netz: ohne Rolle gibt es den Bereich nicht", async ({ page }) => {
   }
 });
 
-test("DNS-Abgleich: alte Adresse führt zu Netz, Prüfblatt mit Soll", async ({
-  page,
-}) => {
-  await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
-  const run = {
-    id: 1,
-    started_at: "2026-12-01T08:00:00Z",
-    finished_at: "2026-12-01T08:01:00Z",
-    status: "ok",
-    error: null,
-    zones: 1,
-    records: 2,
-    queries: 2,
-    counts: { abweichend: 2 },
-    delegations: [],
-    skipped_types: {},
-  };
-  const row = (fqdn: string) => ({
-    key: `${fqdn}|A`,
-    fqdn,
-    type: "A",
-    zone: "example.com",
-    status: "abweichend",
-    new: false,
-    expected: ["192.0.2.5"],
-    inactive: [],
-    public: ["192.0.2.6"],
-    missing: ["192.0.2.5"],
-    extra: ["192.0.2.6"],
-    notes: [],
-    can_adopt: true,
-    link: "/bestand/netz/dns/1?auswahl=1",
-  });
-  let reason = "";
-  await page.route("**/api/netz/abgleich", (route) =>
+const checkRun = {
+  id: 1,
+  started_at: "2026-12-01T08:00:00Z",
+  finished_at: "2026-12-01T08:01:00Z",
+  status: "ok",
+  error: null,
+  zones: 1,
+  records: 2,
+  queries: 2,
+  counts: { abweichend: 2 },
+  delegations: [],
+  skipped_types: {},
+};
+
+/** Abweichender Eintrag des DNS-Abgleichs, wie ihn der Server liefert */
+const checkRow = (
+  fqdn: string,
+  extra: Record<string, unknown> = {},
+  type = "A",
+) => ({
+  key: `${fqdn}|${type}`,
+  fqdn,
+  type,
+  zone: "example.com",
+  status: "abweichend",
+  new: false,
+  expected: ["192.0.2.5"],
+  inactive: [],
+  public: ["192.0.2.6"],
+  missing: ["192.0.2.5"],
+  extra: ["192.0.2.6"],
+  notes: [],
+  can_adopt: true,
+  stamp: "stand",
+  link: "/bestand/netz/dns/1?auswahl=1",
+  ...extra,
+});
+
+/** Antwortet auf den Stand des Abgleichs mit den Zeilen von `rows()` */
+const mockCheck = (
+  page: Page,
+  rows: () => unknown[],
+  extra: () => object = () => ({}),
+) =>
+  page.route("**/api/netz/abgleich", (route) =>
     route.fulfill({
       json: {
         enabled: true,
         interval_hours: 4,
-        last_run: run,
-        result_run: run,
+        last_run: checkRun,
+        result_run: checkRun,
         next_run_at: null,
-        rows: [row("mail.example.com"), row("www.example.com")],
+        rows: rows(),
+        decided: [],
         history: [],
+        ...extra(),
       },
     }),
   );
+
+test("DNS-Abgleich: alte Adresse führt zu Netz, im Fenster bewusst so lassen", async ({
+  page,
+}) => {
+  await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
+  await mockCheck(page, () => [
+    checkRow("mail.example.com"),
+    checkRow("www.example.com"),
+  ]);
+  let reason = "";
   await page.route("**/api/netz/abgleich/accept", (route) => {
     reason = (route.request().postDataJSON() as { reason: string }).reason;
     return route.fulfill({ json: { accepted: true } });
@@ -263,84 +285,61 @@ test("DNS-Abgleich: alte Adresse führt zu Netz, Prüfblatt mit Soll", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "DNS-Abgleich" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "mail.example.com" }).click();
-  const sheet = page.getByRole("dialog", {
+  await expectNoA11yViolations(page);
+  await page
+    .getByRole("button", { name: "mail.example.com", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
     name: "DNS-Eintrag: mail.example.com (A)",
   });
+  const table = dialog.getByRole("table", { name: "Vergleich" });
+  await expect(table).toContainText("192.0.2.5");
+  await expect(table).toContainText("fällt weg");
   await expect(
-    sheet.getByRole("region", { name: "Soll (Werkbank)" }),
-  ).toContainText("192.0.2.5");
-  await expect(
-    sheet.getByRole("button", { name: "Öffentlichen Stand übernehmen" }),
-  ).toBeVisible();
-  await expect(
-    sheet.getByRole("link", { name: "Zum Eintrag in der Zone" }),
+    dialog.getByRole("link", { name: "example.com" }),
   ).toHaveAttribute("href", "/bestand/netz/dns/1?auswahl=1");
+  await dialog.getByText("Bewusst so lassen", { exact: true }).click();
+  await dialog.getByRole("textbox", { name: /Grund/ }).fill("Umzug geplant");
   await expectNoA11yViolations(page);
-  await sheet.getByLabel(/Grund/).fill("Umzug geplant");
-  await sheet.getByRole("button", { name: "So lassen" }).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "So lassen" })
-    .click();
+  await dialog.getByRole("button", { name: "So lassen", exact: true }).click();
   await expect(
-    page.getByText("Der Eintrag ist bewusst so gelassen."),
+    page.getByText("Bewusst so gelassen: Umzug geplant"),
   ).toBeVisible();
   expect(reason).toBe("Umzug geplant");
+  // Weiter zum nächsten erst auf Knopfdruck
+  await dialog
+    .getByRole("button", { name: "Weiter zu www.example.com A" })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "DNS-Eintrag: www.example.com (A)" }),
+  ).toBeVisible();
 });
 
-test("DNS-Abgleich: Nameserver mit TTL übernehmen, das neue Ergebnis erscheint von selbst", async ({
+test("DNS-Abgleich: Nameserver mit TTL übernehmen, das Fenster zeigt das Ergebnis der Prüfung", async ({
   page,
 }) => {
   await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
   let state: "abweichend" | "uebernommen" | "ok" = "abweichend";
   let sent: unknown = null;
-  const run = {
-    id: 3,
-    started_at: "2026-12-01T08:00:00Z",
-    finished_at: "2026-12-01T08:01:00Z",
-    status: "ok",
-    error: null,
-    zones: 1,
-    records: 1,
-    queries: 1,
-    counts: { abweichend: 1 },
-    delegations: [],
-    skipped_types: {},
-  };
-  await page.route("**/api/netz/abgleich", (route) => {
+  await mockCheck(page, () => {
     const open = state === "abweichend";
-    return route.fulfill({
-      json: {
-        enabled: true,
-        interval_hours: 4,
-        last_run: run,
-        result_run: run,
-        next_run_at: null,
-        rows: [
-          {
-            key: "example.com|NS",
-            fqdn: "example.com",
-            type: "NS",
-            zone: "example.com",
-            status: state,
-            new: false,
-            expected: [open ? "ns1.alt.example." : "ns1.example.net."],
-            inactive: [],
-            public: ["ns1.example.net."],
-            missing: open ? ["ns1.alt.example."] : [],
-            extra: open ? ["ns1.example.net."] : [],
-            notes: open ? ["TTL öffentlich 85012 s, in der Zone 3600 s."] : [],
-            public_ttl: open ? 85012 : null,
-            zone_ttl: open ? 3600 : null,
-            suggested_ttl: open ? 86400 : null,
-            can_adopt: open,
-            link: "/bestand/netz/dns/1?auswahl=1",
-          },
-        ],
-        history: [],
-      },
-    });
+    return [
+      checkRow(
+        "example.com",
+        {
+          status: state,
+          expected: [open ? "ns1.alt.example." : "ns1.example.net."],
+          public: ["ns1.example.net."],
+          missing: open ? ["ns1.alt.example."] : [],
+          extra: open ? ["ns1.example.net."] : [],
+          public_ttl: open ? 85012 : null,
+          zone_ttl: open ? 3600 : null,
+          suggested_ttl: open ? 86400 : null,
+          can_adopt: open,
+        },
+        "NS",
+      ),
+    ];
   });
   await page.route("**/api/netz/abgleich/adopt", (route) => {
     sent = route.request().postDataJSON();
@@ -359,105 +358,167 @@ test("DNS-Abgleich: Nameserver mit TTL übernehmen, das neue Ergebnis erscheint 
   });
   await page.goto("/bestand/netz/abgleich");
   await page.getByRole("button", { name: "example.com", exact: true }).click();
-  const sheet = page.getByRole("dialog", {
+  const dialog = page.getByRole("dialog", {
     name: "DNS-Eintrag: example.com (NS)",
   });
-  await expect(sheet.getByLabel(/Neue TTL in Sekunden/)).toHaveValue("86400");
+  await dialog.getByText("Der öffentliche Stand gilt", { exact: true }).click();
+  await expect(dialog.getByLabel(/Neue TTL in Sekunden/)).toHaveValue("86400");
   await expectNoA11yViolations(page);
-  await sheet
-    .getByRole("button", { name: "Öffentlichen Stand übernehmen" })
-    .click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Übernehmen" })
-    .click();
+  await dialog.getByRole("button", { name: "In die Zone übernehmen" }).click();
   await expect(
-    page.getByText(/^Übernommen: 1 Wert neu, 1 Wert entfernt, TTL jetzt 86400/),
+    dialog.getByText(
+      "Übernommen: 1 Wert neu, 1 Wert entfernt, TTL jetzt 86400 s.",
+    ),
   ).toBeVisible();
-  expect(sent).toEqual({ key: "example.com|NS", ttl: 86400 });
-  // Kacheln statt Filterknöpfe: Am Handy sind die Filter eine Auswahl
-  await page.getByRole("button", { name: /^Geprüft 1/ }).click();
-  await expect(
-    page.getByText("wird neu geprüft", { exact: true }),
-  ).toBeVisible();
+  expect(sent).toEqual({ key: "example.com|NS", stamp: "stand", ttl: 86400 });
+  await expect(dialog.getByText("übernommen, wird geprüft")).toBeVisible();
   await expectNoA11yViolations(page);
   state = "ok";
-  await expect(page.getByText(/noch nicht neu geprüft/)).toHaveCount(0, {
+  await expect(dialog.getByText("geprüft, stimmt")).toBeVisible({
     timeout: 15_000,
   });
+  await dialog.getByRole("button", { name: "Fenster schließen" }).click();
+  await expect(page.getByText(/^Nichts zu klären/)).toBeVisible();
+});
+
+test("DNS-Abgleich: mehrere übernehmen, lange Werte passen auf den Bildschirm", async ({
+  page,
+}) => {
+  await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
+  const dkim = (end: string) => `v=DKIM1; k=rsa; p=${"A1b2".repeat(80)}${end}`;
+  let done = false;
+  let sent: { items: { key: string; ttl: number | null }[] } | null = null;
+  const exact = {
+    public_ttl: 300,
+    zone_ttl: 3600,
+    suggested_ttl: 300,
+    ttl_server: "ns1.example.net",
+  };
+  await mockCheck(
+    page,
+    () =>
+      done
+        ? []
+        : [
+            checkRow("www.example.com", {
+              public: ["192.0.2.5"],
+              missing: [],
+              extra: [],
+              ...exact,
+            }),
+            checkRow(
+              "sel1._domainkey.example.com",
+              {
+                expected: [dkim("alt")],
+                public: [dkim("neu")],
+                missing: [dkim("alt")],
+                extra: [dkim("neu")],
+                ...exact,
+              },
+              "TXT",
+            ),
+            checkRow("aus.example.com", { status: "fehler", can_adopt: false }),
+          ],
+    () => ({
+      decided: done
+        ? [
+            {
+              key: "www.example.com|A",
+              fqdn: "www.example.com",
+              type: "A",
+              kind: "uebernommen",
+              state: "stimmt",
+              result: {
+                added: 0,
+                removed: 0,
+                deactivated: 0,
+                rechecked: 0,
+                ttl: 300,
+                cname: null,
+                recheck: false,
+              },
+              reason: "",
+              by: "Nele Netz",
+              by_oid: null,
+              at: "2026-12-01T08:30:00Z",
+            },
+          ]
+        : [],
+    }),
+  );
+  await page.route("**/api/netz/abgleich/adopt/bulk", (route) => {
+    sent = route.request().postDataJSON() as typeof sent;
+    done = true;
+    return route.fulfill({
+      json: {
+        done: ["www.example.com|A", "sel1._domainkey.example.com|TXT"],
+        skipped: [],
+        recheck: true,
+      },
+    });
+  });
+  await page.goto("/bestand/netz/abgleich");
   await expect(
-    page.getByRole("button", { name: /^In Ordnung 1$/ }),
+    page.getByRole("button", { name: "Ganz zeigen" }).first(),
   ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Alle 3 wählen" }).click();
+  await expectNoA11yViolations(page);
+  await page
+    .getByRole("button", { name: "Stand aus dem DNS übernehmen" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Stand aus dem DNS übernehmen",
+  });
+  await expect(dialog.getByText("1 Eintrag bleibt, wie er ist:")).toBeVisible();
+  await dialog.getByRole("button", { name: "Ganz zeigen" }).click();
+  await expectNoA11yViolations(page);
+  await dialog.getByRole("button", { name: "2 Einträge übernehmen" }).click();
+  await expect(page.getByText("2 Einträge übernommen.")).toBeVisible();
+  expect(sent!.items.map((item) => item.ttl)).toEqual([300, 300]);
+  await page.getByText(/1 Eintrag in den letzten 24 Stunden/).click();
+  await expect(
+    page.getByText("geprüft, stimmt", { exact: true }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
 });
 
 test("DNS-Abgleich: interner Eintrag zeigt die DNS-Server und den zweiten Server", async ({
   page,
 }) => {
   await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
-  const run = {
-    id: 2,
-    started_at: "2026-12-01T08:00:00Z",
-    finished_at: "2026-12-01T08:01:00Z",
-    status: "ok",
-    error: null,
-    zones: 1,
-    records: 1,
-    queries: 2,
-    counts: { abweichend: 1 },
-    delegations: [],
-    skipped_types: {},
-  };
-  await page.route("**/api/netz/abgleich", (route) =>
-    route.fulfill({
-      json: {
-        enabled: true,
-        interval_hours: 4,
-        last_run: run,
-        result_run: run,
-        next_run_at: null,
-        rows: [
-          {
-            key: "drucker.intern.example|A",
-            fqdn: "drucker.intern.example",
-            type: "A",
-            zone: "intern.example",
-            status: "abweichend",
-            new: true,
-            expected: ["10.0.2.30"],
-            inactive: [],
-            public: ["10.0.2.31"],
-            missing: ["10.0.2.30"],
-            extra: ["10.0.2.31"],
-            notes: [
-              "Die DNS-Server antworten unterschiedlich: 10.0.0.10 und 10.0.0.11.",
-            ],
-            source: "intern",
-            second: [],
-            can_adopt: true,
-            link: "/bestand/netz/dns/3?auswahl=7",
-          },
-        ],
-        history: [],
-      },
+  await mockCheck(page, () => [
+    checkRow("drucker.intern.example", {
+      zone: "intern.example",
+      new: true,
+      expected: ["10.0.2.30"],
+      public: ["10.0.2.31"],
+      missing: ["10.0.2.30"],
+      extra: ["10.0.2.31"],
+      notes: [
+        "Die DNS-Server antworten unterschiedlich: 10.0.0.10 und 10.0.0.11.",
+      ],
+      source: "intern",
+      second: [],
     }),
-  );
+  ]);
   await page.goto("/bestand/netz/abgleich");
   await expect(page.getByText("interne DNS-Server").first()).toBeVisible();
-  await page.getByRole("button", { name: "drucker.intern.example" }).click();
-  const sheet = page.getByRole("dialog", {
+  await page
+    .getByRole("button", { name: "drucker.intern.example", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
     name: "DNS-Eintrag: drucker.intern.example (A)",
   });
-  const right = sheet.getByRole("region", { name: "DNS-Server (intern)" });
-  await expect(right).toContainText("10.0.2.31");
-  await expect(right).toContainText("Zweiter Server: kein Eintrag");
+  const table = dialog.getByRole("table", { name: "Vergleich" });
+  await expect(table).toContainText("10.0.2.31");
+  await expect(table).toContainText("Zweiter Server kein Eintrag");
   await expect(
-    sheet.getByRole("button", { name: "Stand der DNS-Server übernehmen" }),
+    dialog.getByText("Der Stand der DNS-Server gilt", { exact: true }),
   ).toBeVisible();
-  // Beide Seiten der Gegenüberstellung stehen oben bündig
-  const left = sheet.getByRole("region", { name: "Soll (Werkbank)" });
-  const [a, b] = [await left.boundingBox(), await right.boundingBox()];
-  if (a && b && Math.abs(a.x - b.x) > 10)
-    expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+  await expect(
+    dialog.getByText(/Die DNS-Server antworten unterschiedlich/),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
 });
 

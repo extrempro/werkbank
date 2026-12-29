@@ -668,6 +668,16 @@ export const HELP = {
     text: "Berechnet aus den bekannten Verbindungen: wer keinen Weg mehr zur Firewall hat. Die Angabe ist nur so gut wie die Leitungen im Plan.",
     topic: ["it-bestand", "topologie"],
   },
+  "racks.netzplan-ha": {
+    term: "HA-Verbund",
+    text: "Mehrere FortiGates, die sich ersetzen. Fällt eine aus, übernimmt die andere, wenn alles auch an ihr hängt.",
+    topic: ["it-bestand", "topologie"],
+  },
+  "racks.netzplan-raum": {
+    term: "Ausfall eines Raums",
+    text: "Gerechnet ist, dass alle Switches und Firewalls darin zugleich ausfallen, zum Beispiel ohne Strom. Feste Leitungen, die nur hindurchführen, zählen als heil.",
+    topic: ["it-bestand", "topologie"],
+  },
   "racks.stack": {
     term: "Stack",
     text: "Mehrere Switches, die zusammen wie einer arbeiten und über eine Adresse erreichbar sind. Der Master steuert die anderen; die Nummer ist die, die am Switch eingestellt ist.",
@@ -707,6 +717,11 @@ export const HELP = {
     term: "TTL",
     text: "Wie lange andere eine Antwort zwischenspeichern dürfen, in Sekunden. Einträge ohne eigene TTL nutzen die der Zone.",
     topic: ["it-bestand", "dns-zonen"],
+  },
+  "netz.ttl_geschaetzt": {
+    term: "Geschätzte TTL",
+    text: "Der zuständige Nameserver hat die TTL nicht genannt. Der Wert kommt aus einem Zwischenspeicher und kann nur die Restzeit sein, die echte TTL ist dann höher.",
+    topic: ["it-bestand", "dns-abgleich"],
   },
   "netbird.pruefung": {
     term: "Prüfung der Richtlinien",

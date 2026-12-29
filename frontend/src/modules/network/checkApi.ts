@@ -1,4 +1,4 @@
-import { getJson, postJson } from "../../api";
+import { downloadFile, getJson, postJson } from "../../api";
 
 /** „uebernommen“: Stand aus dem DNS übernommen, der nächste Lauf prüft neu */
 export type DnsStatus = "ok" | "abweichend" | "fehlt" | "inaktiv" | "fehler" | "uebernommen";
@@ -17,6 +17,8 @@ export interface DnsRun {
   delegations: string[];
   /** Typen, die der Abgleich nicht abfragt, mit Anzahl */
   skipped_types: Record<string, number>;
+  /** Kein zuständiger Nameserver hat geantwortet: Alle TTLs sind geschätzt */
+  ttl_estimated?: boolean;
 }
 
 export interface DnsRow {
@@ -45,10 +47,14 @@ export interface DnsRow {
   public_ttl?: number | null;
   zone_ttl?: number | null;
   suggested_ttl?: number | null;
+  /** Server, der die TTL genau nennt; ohne ihn ist sie aus der Restzeit geschätzt */
+  ttl_server?: string | null;
   /** Ziel, wenn der Name im DNS ein CNAME ist */
   cname?: string | null;
   /** Lässt sich der Stand aus dem DNS übernehmen? Wenn nicht, der Grund */
   can_adopt?: boolean;
+  /** Kennzeichen des angezeigten Stands, geht beim Entscheiden mit zurück */
+  stamp?: string;
   adopt_blocked?: string | null;
   /** Bewusst so gelassen (gilt, solange sich Status und Werte nicht ändern) */
   accepted?: boolean;
@@ -56,6 +62,22 @@ export interface DnsRow {
   accepted_by?: string;
   accepted_by_oid?: string | null;
   accepted_at?: string | null;
+}
+
+/** Ein in den letzten 24 Stunden entschiedener Eintrag */
+export interface DnsDecided {
+  key: string;
+  fqdn: string;
+  type: string;
+  kind: "uebernommen" | "gelassen";
+  /** Bei „uebernommen“: Ergebnis der Prüfung danach */
+  state: "wartet" | "stimmt" | "weicht_ab" | null;
+  result: AdoptResult | null;
+  /** Bei „gelassen“ */
+  reason: string;
+  by: string;
+  by_oid: string | null;
+  at: string;
 }
 
 export interface DnsHistory {
@@ -71,6 +93,7 @@ export interface DnsOverview {
   result_run: DnsRun | null;
   next_run_at: string | null;
   rows: DnsRow[];
+  decided?: DnsDecided[];
   history: DnsHistory[];
 }
 
@@ -84,9 +107,12 @@ export function runDnsCheckNow(): Promise<{ scheduled_at: string }> {
   return postJson(`${BASE}/run`);
 }
 
+/** Eintrag mit dem Stand, der gerade angezeigt wird */
+const seen = (row: Pick<DnsRow, "key" | "stamp">) => ({ key: row.key, stamp: row.stamp });
+
 /** Abweichung bewusst so lassen (Netz pflegen), mit Grund. */
-export function acceptDnsRow(key: string, reason: string): Promise<{ accepted: boolean }> {
-  return postJson(`${BASE}/accept`, { key, reason });
+export function acceptDnsRow(row: DnsRow, reason: string): Promise<{ accepted: boolean }> {
+  return postJson(`${BASE}/accept`, { ...seen(row), reason });
 }
 
 export function reopenDnsRow(key: string): Promise<{ accepted: boolean }> {
@@ -107,15 +133,43 @@ export interface AdoptResult {
   recheck: boolean;
 }
 
-/** Öffentlichen Stand als Soll übernehmen (Netz pflegen). */
-export function adoptPublic(key: string, ttl: number | null): Promise<AdoptResult> {
-  return postJson(`${BASE}/adopt`, { key, ttl });
+/** Stand aus dem DNS als Soll übernehmen (Netz pflegen). */
+export function adoptPublic(row: DnsRow, ttl: number | null): Promise<AdoptResult> {
+  return postJson(`${BASE}/adopt`, { ...seen(row), ttl });
+}
+
+/** Höchstens so viele Einträge auf einmal (Server) */
+export const BULK_MAX = 500;
+
+export interface AdoptJob {
+  row: DnsRow;
+  ttl: number | null;
+}
+
+export interface CheckBulkResult {
+  done: string[];
+  skipped: { key: string; reason: string }[];
+  recheck: boolean;
+}
+
+export function adoptMany(jobs: AdoptJob[]): Promise<CheckBulkResult> {
+  return postJson(`${BASE}/adopt/bulk`, {
+    items: jobs.map(({ row, ttl }) => ({ ...seen(row), ttl })),
+  });
+}
+
+export function acceptMany(rows: DnsRow[], reason: string): Promise<CheckBulkResult> {
+  return postJson(`${BASE}/accept/bulk`, { items: rows.map(seen), reason });
+}
+
+export function exportCheck(keys: string[]): Promise<void> {
+  return downloadFile(`${BASE}/export`, { keys }, "dns-abgleich.xlsx");
 }
 
 const count = (value: number, one: string, many: string) => `${value} ${value === 1 ? one : many}`;
 
-/** Rückmeldung nach dem Übernehmen: was sich in der Zone wirklich geändert hat. */
-export function adoptSummary(result: AdoptResult): string {
+/** Was sich beim Übernehmen in der Zone wirklich geändert hat. */
+export function changeText(result: AdoptResult): string {
   const parts = [
     result.added > 0 && `${count(result.added, "Wert", "Werte")} neu`,
     result.removed > 0 && `${count(result.removed, "Wert", "Werte")} entfernt`,
@@ -126,74 +180,24 @@ export function adoptSummary(result: AdoptResult): string {
     result.rechecked > 0 &&
       `„Im Abgleich prüfen“ bei ${count(result.rechecked, "Eintrag", "Einträgen")} wieder eingeschaltet`,
   ].filter(Boolean);
-  const changed =
-    parts.length > 0
-      ? `Übernommen: ${parts.join(", ")}.`
-      : "In der Zone stand schon alles so wie im DNS.";
-  const next = result.recheck
-    ? "Der Eintrag wird neu geprüft."
-    : "Der Abgleich ist ausgeschaltet; geprüft wird erst, wenn er wieder läuft.";
-  return `${changed} ${next}`;
+  return parts.length > 0
+    ? `Übernommen: ${parts.join(", ")}.`
+    : "In der Zone stand schon alles so wie im DNS.";
 }
 
-export const PROBLEM_STATUSES: readonly DnsStatus[] = ["abweichend", "fehlt", "fehler"];
-
-export const STATUS_LABELS: Record<DnsStatus, string> = {
-  ok: "in Ordnung",
-  abweichend: "abweichend",
-  fehlt: "fehlt öffentlich",
-  inaktiv: "inaktiv",
-  fehler: "Fehler",
-  uebernommen: "wird neu geprüft",
-};
-
-/** Ansicht der Einträge: Gruppen oder ein einzelner Status. */
-export type DnsView =
-  "probleme" | "neu" | "alle" | "ok" | "abweichend" | "fehlt" | "fehler" | "gelassen";
-
-/** Bewusst so gelassene Zeilen stehen nur unter „Bewusst so gelassen“ und „Alle“. */
-function inView(row: DnsRow, view: DnsView): boolean {
-  if (view === "alle") {
-    return true;
+/** Rückmeldung nach einer Mehrfachaktion, z. B. „3 Einträge übernommen, 1 übersprungen: …“ */
+export function bulkText(result: CheckBulkResult, verb: string): string {
+  const done = `${count(result.done.length, "Eintrag", "Einträge")} ${verb}`;
+  const first = result.skipped[0];
+  if (!first) {
+    return `${done}.`;
   }
-  if (view === "gelassen") {
-    return Boolean(row.accepted);
-  }
-  if (row.accepted) {
-    return false;
-  }
-  if (view === "probleme") {
-    return PROBLEM_STATUSES.includes(row.status);
-  }
-  if (view === "neu") {
-    return row.new;
-  }
-  return row.status === view;
-}
-
-const STATUS_VIEWS: readonly DnsView[] = ["ok", "abweichend", "fehlt", "fehler"];
-
-/** Zeilen für die gewählte Ansicht und den Suchtext (Name, Zone, Typ, Werte). */
-export function filterRows(rows: DnsRow[], view: DnsView, query: string): DnsRow[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return rows.filter((row) => {
-    if (!inView(row, view)) {
-      return false;
-    }
-    const text = [row.fqdn, row.zone, row.type, ...row.expected, ...row.public]
-      .join(" ")
-      .toLowerCase();
-    return words.every((word) => text.includes(word));
-  });
-}
-
-/** Zeilen nach Zone gruppiert, Zonen alphabetisch. */
-export function groupByZone(rows: DnsRow[]): [string, DnsRow[]][] {
-  const groups = new Map<string, DnsRow[]>();
-  for (const row of rows) {
-    groups.set(row.zone, [...(groups.get(row.zone) ?? []), row]);
-  }
-  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const reasons = result.skipped
+    .slice(0, 3)
+    .map((item) => `${item.key.replaceAll("|", " ")}: ${item.reason}`)
+    .join(" ");
+  const rest = result.skipped.length - 3;
+  return `${done}, ${result.skipped.length} übersprungen. ${reasons}${rest > 0 ? ` + ${rest} weitere` : ""}`;
 }
 
 /** Je Tag der letzte erfolgreiche Lauf, für das Diagramm (Tage in UTC). */
@@ -209,26 +213,4 @@ export function dailyHistory(
   return [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([day, counts]) => ({ day, counts }));
-}
-
-/** Ansicht aus der Adresse (…?ansicht=neu); sonst Probleme. */
-export function viewFromSearch(search: string): DnsView {
-  const value = new URLSearchParams(search).get("ansicht");
-  const views: readonly string[] = ["neu", "alle", "gelassen", ...STATUS_VIEWS];
-  return value && views.includes(value) ? (value as DnsView) : "probleme";
-}
-
-/** Anzahl der Zeilen je Ansicht, für die Filter. */
-export function viewCounts(rows: DnsRow[]): Record<DnsView, number> {
-  const count = (view: DnsView) => rows.filter((row) => inView(row, view)).length;
-  return {
-    probleme: count("probleme"),
-    neu: count("neu"),
-    alle: rows.length,
-    ok: count("ok"),
-    abweichend: count("abweichend"),
-    fehlt: count("fehlt"),
-    fehler: count("fehler"),
-    gelassen: count("gelassen"),
-  };
 }

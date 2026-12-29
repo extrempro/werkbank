@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PHONE_QUERY, useMediaQuery } from "../../../components/FilterBar";
 import { useFullScreen } from "../fullScreen";
-import { counted, kindText, type Net, type NetUnit } from "../topology";
+import { counted, kindText, type Net, type NetRoom, type NetUnit } from "../topology";
 import { marksOf } from "../topologyMarks";
 import { netSpaceOf, type NetSpace } from "../topologySpace";
 import { NetScene, type NetHit } from "./NetScene";
@@ -12,8 +12,11 @@ import { useTheme } from "./useTheme";
 export interface NetStageProps {
   net: Net;
   selected: NetUnit | null;
+  /** Raum, dessen Ausfall zu sehen ist */
+  room: NetRoom | null;
   vlan: number | null;
   onSelect: (id: number | null) => void;
+  onRoom: (id: number) => void;
   /** Karte über der Fläche */
   card: ReactNode;
   /** zurück zum Netzplan */
@@ -56,6 +59,11 @@ function Legend({ net, space }: { net: Net; space: NetSpace }) {
           <i data-farbe="vpn" data-stand="vpn" /> VPN-Tunnel
         </li>
       )}
+      {net.pairs.length > 0 && (
+        <li>
+          <i data-stand="ha" /> HA-Verbund
+        </li>
+      )}
       {net.data.links.some(({ status }) => status === "anders") && (
         <li>
           <i data-stand="anders" /> anders als eingetragen
@@ -66,7 +74,16 @@ function Legend({ net, space }: { net: Net; space: NetSpace }) {
 }
 
 /** Netzplan in 3D: Etagen übereinander, darauf die Räume. Wird erst beim Öffnen geladen. */
-export default function NetStage({ net, selected, vlan, onSelect, card, onFlat }: NetStageProps) {
+export default function NetStage({
+  net,
+  selected,
+  room: failing,
+  vlan,
+  onSelect,
+  onRoom,
+  card,
+  onFlat,
+}: NetStageProps) {
   const scene = useRef<NetScene | null>(null);
   const [failed, setFailed] = useState(false);
   const [full, setFull] = useFullScreen();
@@ -77,9 +94,16 @@ export default function NetStage({ net, selected, vlan, onSelect, card, onFlat }
   const phone = useMediaQuery(PHONE_QUERY);
   const theme = useTheme();
   const space = useMemo(() => netSpaceOf(net), [net]);
-  const marks = useMemo(() => marksOf(net, selected, vlan), [net, selected, vlan]);
+  const marks = useMemo(
+    () => marksOf(net, selected, vlan, failing),
+    [net, selected, vlan, failing],
+  );
   const open = useMemo(() => new Set(net.open.map(({ unit_id }) => unit_id)), [net]);
-  const room = selected ? (space.units.get(selected.id)?.room.key ?? null) : near;
+  const room = selected
+    ? (space.units.get(selected.id)?.room.key ?? null)
+    : failing
+      ? String(failing.id)
+      : near;
   const hasCard = Boolean(card);
   const covered = useMemo(
     () => ({ right: hasCard && !phone ? 380 : 0, bottom: hasCard && phone ? 280 : 0 }),
@@ -130,6 +154,8 @@ export default function NetStage({ net, selected, vlan, onSelect, card, onFlat }
       onSelect(hit.unit.id);
     } else if (hit?.zone !== undefined) {
       show({ zone: hit.zone === zone ? null : hit.zone });
+    } else if (net.rooms.has(Number(hit?.room))) {
+      onRoom(Number(hit?.room));
     } else {
       setNear(hit?.room ?? null);
       onSelect(null);

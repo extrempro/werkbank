@@ -33,14 +33,22 @@ vi.mock("./NetScene", () => ({
 
 const onSelect = vi.fn();
 const onFlat = vi.fn();
-const show = (data: Topology = NET, selected: number | null = null, vlan: number | null = null) => {
+const onRoom = vi.fn();
+const show = (
+  data: Topology = NET,
+  selected: number | null = null,
+  vlan: number | null = null,
+  room = 0,
+) => {
   const net = new Net(data);
   return render(
     <NetStage
       net={net}
       selected={net.units.get(selected ?? 0) ?? null}
+      room={net.rooms.get(room) ?? null}
       vlan={vlan}
       onSelect={onSelect}
+      onRoom={onRoom}
       card={null}
       onFlat={onFlat}
     />,
@@ -56,6 +64,7 @@ const click = (hit: NetHit | null) => {
 beforeEach(() => {
   Object.assign(fake, { broken: false, states: [], hit: null });
   onSelect.mockClear();
+  onRoom.mockClear();
   onFlat.mockClear();
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
@@ -72,12 +81,15 @@ describe("Topologie in 3D", () => {
   it("geht erst an den Raum heran und wählt dann das Gerät", () => {
     show();
     click({ room: "2" });
+    // Die Seite merkt sich den Raum und zeigt, was mit ihm ausfällt
+    expect(onRoom).toHaveBeenLastCalledWith(2);
+    cleanup();
+    show(NET, null, null, 2);
     expect(last().room).toBe("2");
-    expect(onSelect).toHaveBeenLastCalledWith(null);
     click({ unit: NET.units[5]! });
     expect(onSelect).toHaveBeenLastCalledWith(6);
     click(null);
-    expect(last().room).toBeNull();
+    expect(onSelect).toHaveBeenLastCalledWith(null);
   });
 
   it("hebt Weg und Ausfall wie im Netzplan hervor", () => {

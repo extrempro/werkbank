@@ -15,18 +15,29 @@ import { IconButton } from "../../components/IconButton";
 import { useCamera } from "./cableCamera";
 import { useGestures } from "./cableGestures";
 import { useFullScreen } from "./fullScreen";
-import { kindText, type Net, type NetUnit } from "./topology";
+import {
+  isMerged,
+  kindText,
+  membersIn,
+  type HaMember,
+  type Net,
+  type NetRoom,
+  type NetUnit,
+} from "./topology";
 import {
   areaOf,
   drawingOf,
   gateWay,
+  haWay,
   isGate,
   isRow,
   laneOf,
   neighborOf,
+  roomArea,
   shortName,
   tunnelWay,
   wayOf,
+  NODE,
   type Box,
   type NetDrawing,
   type Point,
@@ -83,6 +94,10 @@ function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: 
       reihe: false,
     })),
   ];
+  const pairs = net.pairs.flatMap((pair) => {
+    const way = haWay(drawing, pair);
+    return way ? [{ key: `ha-${pair.a}-${pair.b}`, d: way.d, tone: marks.ha(pair) }] : [];
+  });
   const draw = (tone: Tone) =>
     rows
       .filter((row) => row.tone === tone)
@@ -104,9 +119,21 @@ function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: 
       {draw("")}
       {draw("aus")}
       {draw("weg")}
+      {/* Doppelte Linie: kein Kabel, sondern dass beide zusammengehören */}
+      {pairs.map(({ key, d, tone }) => (
+        <g key={key} className="topo-ha" data-ton={tone || undefined}>
+          <path d={d} />
+          <path d={d} />
+        </g>
+      ))}
     </>
   );
 }
+
+const activeText = ({ ha }: NetUnit) => {
+  const active = ha?.members.find((member) => member.active);
+  return active && `aktiv ist ${active.name}`;
+};
 
 const Wall = ({ x, y }: { x: number; y: number }) => (
   <path
@@ -121,9 +148,87 @@ const Ports = ({ x, y, count }: { x: number; y: number; count: number }) => (
   <path className="topo-ports" d={`M${x} ${y}h${count * 6}`} strokeDasharray="4 2" />
 );
 
+/** Schild „HA“ zwischen zwei Mitgliedern, über den Kästchen */
+const HaSigns = ({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: Marks }) =>
+  net.pairs.map((pair) => {
+    const way = haWay(drawing, pair);
+    return (
+      way && (
+        <g
+          key={`${pair.a}-${pair.b}`}
+          className="topo-ha-sign"
+          data-ton={marks.ha(pair) || undefined}
+          transform={`translate(${way.label[0]} ${way.label[1]})`}
+        >
+          <rect x={-17} y={-10} width={34} height={20} rx={10} />
+          <text y={5} textAnchor="middle">
+            HA
+          </text>
+        </g>
+      )
+    );
+  });
+
+/** Was unter dem Namen einer Firewall steht; ganze Wörter passen nicht in das Kästchen */
+function wallText(unit: NetUnit): string {
+  if (!unit.ha) {
+    return kindText(unit);
+  }
+  const { members } = unit.ha;
+  const active = members.find(({ unit_id }) => unit_id === unit.id)?.active;
+  return active ? "HA, aktiv" : members.some((member) => member.active) ? "HA, wartet" : "HA";
+}
+
+/** So viele Zeichen eines Mitglieds passen in das gemeinsame Kästchen */
+const HA_NAME = 12;
+
+/** Zwei Zeilen im gemeinsamen Kästchen; bei mehr als zwei Mitgliedern das aktive und die Zahl */
+function haLines(unit: NetUnit): { text: string; member?: HaMember }[] {
+  const members = membersIn(unit);
+  const named = (member: HaMember) => ({ text: shortName(member.name, HA_NAME), member });
+  if (members.length <= 2) {
+    return members.map(named);
+  }
+  const first = members.find(({ active }) => active) ?? members[0]!;
+  return [named(first), { text: `+ ${members.length - 1} weitere` }];
+}
+
+/** Ein HA-Verbund in einem Raum: beide Mitglieder in einem Kästchen, das aktive ausgefüllt */
+function HaFace({ unit, left }: { unit: NetUnit; left: number }) {
+  const known = membersIn(unit).some(({ active }) => active);
+  return (
+    <>
+      <Wall x={left + 11} y={-21} />
+      {haLines(unit).map(({ text, member }, index) => (
+        <g key={index} transform={`translate(${left + 45} ${index === 0 ? -5 : 17})`}>
+          {known && member && (
+            <circle
+              className="topo-dot"
+              data-an={member.active || undefined}
+              cx={5}
+              cy={-5}
+              r={4}
+            />
+          )}
+          <text x={known && member ? 15 : 0}>{text}</text>{" "}
+        </g>
+      ))}
+      <text x={left + 23} y={20} textAnchor="middle" className="topo-kind">
+        HA
+      </text>
+    </>
+  );
+}
+
 /** Name im Kästchen; verkleinert ist die Schrift größer, dann passt weniger hinein */
 const nameIn = (unit: NetUnit, small: boolean) =>
-  shortName(unit.name, small ? 10 : unit.kind !== "switch" ? 12 : unit.core ? 15 : 13);
+  isMerged(unit)
+    ? small
+      ? "HA-Verbund"
+      : haLines(unit)
+          .map(({ text }) => text)
+          .join(" ")
+    : shortName(unit.name, small ? 10 : unit.kind !== "switch" ? 12 : unit.core ? 15 : 13);
 
 function Face({ box: { unit, w, h }, small }: { box: Box; small: boolean }) {
   const [left, top] = [-w / 2, -h / 2];
@@ -135,7 +240,9 @@ function Face({ box: { unit, w, h }, small }: { box: Box; small: boolean }) {
         <rect className="topo-behind" x={left + 5} y={top - 5} width={w} height={h} rx={7} />
       )}
       <rect className="topo-box" x={left} y={top} width={w} height={h} rx={7} />
-      {unit.kind === "switch" ? (
+      {isMerged(unit) && !small ? (
+        <HaFace unit={unit} left={left} />
+      ) : unit.kind === "switch" ? (
         <>
           <text x={left + 10} y={small ? 7 : big ? 0 : 2} className={big ? "topo-big" : undefined}>
             {name}
@@ -145,14 +252,18 @@ function Face({ box: { unit, w, h }, small }: { box: Box; small: boolean }) {
       ) : (
         <>
           <Wall x={left + 11} y={-12} />
-          <text x={left + 45} y={small ? 7 : -1} className="topo-big">
+          <text
+            x={left + 45}
+            y={small ? 7 : -1}
+            className={isMerged(unit) ? "topo-big topo-tight" : "topo-big"}
+          >
             {name}
           </text>
           {/* Trennt Name und Art, sonst gälten sie für Vorleseprogramme als ein Wort */}
           {!small && " "}
           {!small && (
             <text x={left + 45} y={16} className="topo-kind">
-              {kindText(unit)}
+              {wallText(unit)}
             </text>
           )}
         </>
@@ -262,6 +373,11 @@ function Legend({ net, drawing }: { net: Net; drawing: NetDrawing }) {
           <i data-farbe="vpn" data-stand="vpn" /> VPN-Tunnel
         </li>
       )}
+      {net.pairs.length > 0 && (
+        <li>
+          <i data-stand="ha" /> HA-Verbund
+        </li>
+      )}
       {has("unbestaetigt") && (
         <li>
           <i data-stand="unbestaetigt" /> nicht bestätigt
@@ -283,16 +399,21 @@ function Legend({ net, drawing }: { net: Net; drawing: NetDrawing }) {
 export function TopologyPlan({
   net,
   selected,
+  room,
   vlan,
   onSelect,
+  onRoom,
   places: { moves, movable, changed, moveBy, reset },
   onError,
   card,
 }: {
   net: Net;
   selected: NetUnit | null;
+  /** Raum, dessen Ausfall zu sehen ist */
+  room: NetRoom | null;
   vlan: number | null;
   onSelect: (id: number | null) => void;
+  onRoom: (id: number) => void;
   /** Wo die Geräte stehen, für alle gleich */
   places: Places;
   /** „Automatisch anordnen“ ging nicht */
@@ -316,12 +437,12 @@ export function TopologyPlan({
       drag ? { ...moves, [String(drag.id)]: [x + drag.by[0], y + drag.by[1]] } : moves,
     );
   }, [net, moves, drag]);
-  const marks = useMemo(() => marksOf(net, selected, vlan), [net, selected, vlan]);
+  const marks = useMemo(() => marksOf(net, selected, vlan, room), [net, selected, vlan, room]);
   const chosen = selected && drawing.boxes.get(selected.id);
   const phone = useMediaQuery(PHONE_QUERY);
   // Die Karte liegt über der Fläche, am Handy unten: Das Gerät soll nicht dahinter stehen
   const [scale, setScale] = useState(1);
-  const area = chosen ? areaOf(chosen) : null;
+  const area = chosen ? areaOf(chosen) : room ? roomArea(drawing, room.units) : null;
   if (area && phone) {
     area.bottom += CARD.h / scale;
   } else if (area) {
@@ -331,7 +452,7 @@ export function TopologyPlan({
     frame,
     svg,
     drawing,
-    selected ? String(selected.id) : null,
+    selected ? String(selected.id) : room ? `raum-${room.id}` : null,
     area,
   );
   if (view.scale !== scale) {
@@ -380,10 +501,17 @@ export function TopologyPlan({
       setPlacing(null);
       return;
     }
-    const id =
-      event.target instanceof Element &&
-      event.target.closest("[data-geraet]")?.getAttribute("data-geraet");
-    choose(id ? Number(id) : null);
+    const attribute = (name: string) =>
+      event.target instanceof Element
+        ? Number(event.target.closest(`[${name}]`)?.getAttribute(name) ?? 0)
+        : 0;
+    const place = attribute("data-raum");
+    if (place) {
+      setPlacing(null);
+      onRoom(place);
+      return;
+    }
+    choose(attribute("data-geraet") || null);
   };
   // Ein Tabulatorschritt für alle Geräte, dazwischen geht es mit den Pfeiltasten
   const [entry, setEntry] = useState<number | null>(null);
@@ -427,7 +555,7 @@ export function TopologyPlan({
         if (event.key === "Escape" && !event.defaultPrevented) {
           if (placing !== null) {
             setPlacing(null);
-          } else if (selected) {
+          } else if (selected ?? room) {
             onSelect(null);
           }
         }
@@ -466,15 +594,22 @@ export function TopologyPlan({
                     </text>
                   </g>
                 ))}
-                {drawing.labels.map(({ x, y, text, site }) => (
-                  <text
+                {/* Mit der Tastatur geht es über die Suche und die Karte eines Geräts */}
+                {drawing.labels.map(({ x, y, text, site, room: id }) => (
+                  <g
                     key={`${x}-${y}`}
-                    className={site ? "topo-section" : "topo-room"}
-                    x={x}
-                    y={y}
+                    data-raum={id}
+                    data-ton={id !== undefined && id === room?.id ? "wahl" : undefined}
                   >
-                    {site ? text : shortName(text, small ? 16 : 22)}
-                  </text>
+                    {id !== undefined && (
+                      <rect className="topo-hit" x={x - 6} y={y - 19} width={NODE.w} height={25}>
+                        <title>{text}: Ausfall des Raums zeigen</title>
+                      </rect>
+                    )}
+                    <text className={site ? "topo-section" : "topo-room"} x={x} y={y}>
+                      {site ? text : shortName(text, small ? 16 : 22)}
+                    </text>
+                  </g>
                 ))}
               </g>
               <g aria-hidden="true">
@@ -509,9 +644,11 @@ export function TopologyPlan({
                     aria-pressed={unit.id === selected?.id}
                     aria-label={[
                       unit.name,
-                      // Was zu sehen ist, muss in der Beschriftung stehen (WCAG 2.5.3)
+                      // Was zu sehen ist, muss in der Beschriftung stehen, am Stück (WCAG 2.5.3)
                       short !== unit.name && `kurz ${short}`,
+                      unit.kind === "firewall" && unit.ha && !isMerged(unit) && wallText(unit),
                       kindText(unit),
+                      isMerged(unit) && activeText(unit),
                       unit.room?.name,
                       open > 0 && "zu klären",
                     ]
@@ -532,6 +669,9 @@ export function TopologyPlan({
                   </g>
                 );
               })}
+              <g aria-hidden="true">
+                <HaSigns net={net} drawing={drawing} marks={marks} />
+              </g>
             </svg>
           </div>
           {waiting ? (
@@ -572,8 +712,8 @@ export function TopologyPlan({
         <div className="cable-foot">
           <p className="small">
             {touchOnly
-              ? "Antippen zeigt ein Gerät. Zwei Finger verschieben und zoomen, im Vollbild verschiebt auch einer."
-              : `Klick auf ein Gerät zeigt, woran es hängt und was mit ihm ausfällt.${movable.size > 0 ? " Geräte lassen sich ziehen, die Anordnung gilt für alle." : ""}`}
+              ? "Antippen zeigt ein Gerät oder einen Raum. Zwei Finger verschieben und zoomen, im Vollbild verschiebt auch einer."
+              : `Klick auf ein Gerät oder einen Raum zeigt, was mit ihm ausfällt.${movable.size > 0 ? " Geräte lassen sich ziehen, die Anordnung gilt für alle." : ""}`}
           </p>
           <div className="actions">
             {changed && (

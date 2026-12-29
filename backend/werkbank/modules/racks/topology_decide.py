@@ -60,6 +60,7 @@ from werkbank.modules.racks.topology import (
     Point,
     State,
     Unit,
+    ha_of,
     may_move,
     read_state,
     tunnels_of,
@@ -519,8 +520,14 @@ def read_tunnel_rows(user: Reader, db: DbDep) -> list[TunnelRow]:
     """Tunnel der Firewalls im Plan, offene zuerst"""
     _fortigates(user)
     access, units = rack_access(db, user), units_of(db)
-    rows = tunnels_of(db, units).rows
+    ha = ha_of(db, units)
+    rows = tunnels_of(db, units, ha).rows
     oids = user_oids(db, [row.by.by_id for row in rows if row.by])
+
+    def name(unit: int) -> str:
+        cluster = ha.of.get(unit)
+        return " / ".join(units[key].name for key in (cluster.units if cluster else (unit,)))
+
     out = [
         TunnelRow(
             gate_id=row.gate.id,
@@ -530,7 +537,7 @@ def read_tunnel_rows(user: Reader, db: DbDep) -> list[TunnelRow]:
             remote="" if row.remote in ANY else row.remote,
             state=row.state,
             peer_id=row.unit,
-            peer=units[row.unit].name if row.unit else row.peer.name if row.peer else "",
+            peer=name(row.unit) if row.unit else row.peer.name if row.peer else "",
             by=row.by.by if row.by else "",
             by_oid=oid_of(oids, row.by.by_id) if row.by else None,
             at=row.by.at if row.by else None,
@@ -568,7 +575,8 @@ def set_peer(request: Request, body: PeerIn, user: Reader, db: DbDep) -> dict[st
     if db.scalar(held.with_for_update(read=True, key_share=True)) is None:
         raise HTTPException(status_code=404, detail="Diesen Tunnel gibt es nicht mehr.")
     access, units = rack_access(db, user), units_of(db)
-    rows = tunnels_of(db, units).rows
+    ha = ha_of(db, units)
+    rows = tunnels_of(db, units, ha).rows
     tunnel = next((r for r in rows if (r.gate.id, r.name) == (body.gate_id, body.tunnel)), None)
     unit = units.get(tunnel.gate.unit or 0) if tunnel else None
     if tunnel is None or unit is None:
@@ -579,7 +587,7 @@ def set_peer(request: Request, body: PeerIn, user: Reader, db: DbDep) -> dict[st
     if body.state == "zugeordnet":
         if peer is None or peer.kind not in (FIREWALL, ROUTER):
             raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht mehr.")
-        if peer.id == unit.id:
+        if ha.anchors.get(peer.id, peer.id) == ha.anchors.get(unit.id, unit.id):
             raise HTTPException(status_code=422, detail="Die Gegenseite ist ein anderes Gerät.")
     before = db.scalars(
         select(RackTunnelPeer).where(

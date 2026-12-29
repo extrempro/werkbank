@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PointDetail, Topology, TunnelRow } from "./topology";
-import { issue, NET, room, unit } from "./topologyFixture";
+import { haNet, issue, NET, room, unit } from "./topologyFixture";
 import { TopologyPage } from "./TopologyPage";
 
 let bodies: unknown[] = [];
@@ -94,10 +94,16 @@ describe("Netzplan", () => {
 
   it("findet Geräte über die Suche", async () => {
     await open();
-    fireEvent.change(screen.getByLabelText("Gerät suchen"), { target: { value: "verteiler 2" } });
+    fireEvent.change(screen.getByLabelText("Gerät oder Raum suchen"), {
+      target: { value: "verteiler 2" },
+    });
     const hits = within(await screen.findByRole("listbox")).getAllByRole("option");
-    expect(hits).toHaveLength(1);
-    fireEvent.click(hits[0]!);
+    // Erst der Raum selbst, dann seine Geräte
+    expect(hits.map((hit) => hit.textContent)).toEqual([
+      expect.stringContaining("Verteiler 2Raum"),
+      expect.stringContaining("sw-3"),
+    ]);
+    fireEvent.click(hits[1]!);
     expect(await screen.findByRole("region", { name: "sw-3" })).toBeVisible();
   });
 
@@ -278,7 +284,7 @@ describe("Netzplan als Liste", () => {
     fireEvent.click(screen.getByRole("button", { name: "sw-3" }));
     const sheet = await screen.findByRole("dialog", { name: "sw-3" });
     expect(sheet).toHaveTextContent("sw-3 hängt an sw-2");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Im Netzplan zeigen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Im Netzplan zeigen" }));
     expect(await screen.findByRole("region", { name: "sw-3" })).toBeVisible();
     expect(window.location.search).toBe("?auswahl=6");
   });
@@ -565,5 +571,126 @@ describe("VPN-Tunnel", () => {
     cleanup();
     await open("", { ...VPN, tunnels_open: 0 });
     expect(screen.queryByRole("button", { name: "VPN zuordnen" })).toBeNull();
+  });
+});
+
+describe("HA-Verbund", () => {
+  it("steht in einem Raum als ein Gerät und nennt, was nur an einem Mitglied hängt", async () => {
+    await open("", haNet(false));
+    const both = screen.getByRole("button", { name: /^fw-a \/ fw-b, .*aktiv ist fw-a/ });
+    expect(both).toHaveTextContent("HA");
+    fireEvent.click(both);
+    const card = screen.getByRole("region", { name: "fw-a / fw-b" });
+    expect(card).toHaveTextContent("HA-Verbund aus 2 Firewalls");
+    expect(card).toHaveTextContent("Fällt nur fw-a aus, geht es über fw-b weiter.");
+    expect(card).toHaveTextContent(
+      "Fällt nur fw-b aus, ist 1 weiteres Gerät ohne Netz (Verteiler 3), weil es nur an diesem Mitglied hängt: sw-b.",
+    );
+    expect(card).toHaveTextContent("Fällt der ganze Verbund aus, sind 2 weitere Geräte ohne Netz");
+    expect(card).toHaveTextContent("fw-aaktiv beim letzten Abruf");
+    expect(card).toHaveTextContent("fw-fernTunnel fern, dort hq");
+    expect(
+      ["fw-a öffnen", "fw-b öffnen"].map((name) =>
+        within(card).getByRole("link", { name }).getAttribute("href"),
+      ),
+    ).toEqual(["/bestand/racks/geraete/1", "/bestand/racks/geraete/2"]);
+    expect(document.querySelector(".topo-ha")).toBeNull();
+  });
+
+  it("findet das zweite Mitglied auch über eine alte Adresse", async () => {
+    await open("?auswahl=2", haNet(false));
+    expect(screen.getByRole("region", { name: "fw-a / fw-b" })).toBeVisible();
+  });
+
+  it("bleibt in zwei Räumen zwei Geräte mit einer Linie, Tunnel gelten für beide", async () => {
+    await open("", haNet(true));
+    expect(document.querySelectorAll(".topo-ha")).toHaveLength(1);
+    expect(screen.getByText("HA-Verbund", { selector: "li" })).toBeVisible();
+    expect(node("fw-a")).toHaveTextContent("HA, aktiv");
+    expect(node("fw-b")).toHaveTextContent("HA, wartet");
+    fireEvent.click(node("fw-b"));
+    const card = screen.getByRole("region", { name: "fw-b" });
+    expect(card).toHaveTextContent("Firewall im HA-Verbund");
+    expect(card).toHaveTextContent("fw-fernTunnel fern, dort hq");
+    expect(["fw-b", "fw-a", "fw-fern", "sw-b", "sw-a"].map(tone)).toEqual([
+      "wahl",
+      null,
+      null,
+      "aus",
+      "blass",
+    ]);
+  });
+
+  it("sagt ohne Leserecht für die FortiGates nicht, welches Mitglied aktiv ist", async () => {
+    await open("", haNet(true, false));
+    expect(document.body).not.toHaveTextContent(/HA, (aktiv|wartet)/);
+  });
+
+  it("bietet ihn als Gegenseite nur einmal an", async () => {
+    const row: TunnelRow = {
+      gate_id: 9,
+      unit_id: 5,
+      name: "hq",
+      interface: "wan1",
+      remote: "",
+      state: "offen",
+      peer_id: null,
+      peer: "",
+      by: "",
+      by_oid: null,
+      at: null,
+      can_edit: true,
+    };
+    await open("?auswahl=5", { ...haNet(true), tunnels_open: 1 });
+    answers["/api/racks/topologie/tunnel"] = [row];
+    fireEvent.click(screen.getByRole("button", { name: "VPN-Tunnel" }));
+    const choice = await screen.findByLabelText("hq");
+    expect([...choice.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
+      "Gegenseite unbekannt",
+      "fw-a / fw-b, Gebäude A",
+      "Gehört nicht zu uns",
+    ]);
+  });
+
+  it("nennt in der Liste den Ausfall je Mitglied und für den Verbund", async () => {
+    await open("?darstellung=liste", haNet(false));
+    const line = screen.getByRole("row", { name: /^fw-a \/ fw-b/ });
+    expect(line).toHaveTextContent("nur fw-a: der Verbund läuft weiter");
+    expect(line).toHaveTextContent("nur fw-b: 1 weiteres Gerät ohne Netz");
+    expect(line).toHaveTextContent("ganzer Verbund: 2 weitere Geräte ohne Netz");
+  });
+});
+
+describe("Ausfall eines Raums", () => {
+  it("zeigt nach einem Klick auf den Raum, wer ohne Netz ist und wer weiterläuft", async () => {
+    await open("", haNet(true));
+    fireEvent.click(node("fw-b"));
+    fireEvent.click(screen.getByRole("button", { name: "Ausfall des Raums zeigen" }));
+    expect(window.location.search).toBe("?raum=2");
+    const card = screen.getByRole("region", { name: "Technik 2" });
+    expect(card).toHaveTextContent(
+      "Fällt der ganze Raum aus, fehlt sein Gerät. Außerdem ist 1 weiteres Gerät ohne Netz (Verteiler 3).",
+    );
+    expect(card).toHaveTextContent(
+      "fw-a aus dem HA-Verbund steht in „Technik 1“ und läuft weiter.",
+    );
+    expect(["fw-b", "sw-b", "sw-a"].map(tone)).toEqual(["wahl", "aus", "blass"]);
+    fireEvent.click(within(card).getByRole("button", { name: "sw-b" }));
+    expect(window.location.search).toBe("?auswahl=4");
+    // Klick auf den Namen des Raums im Plan
+    fireEvent.click(document.querySelector('[data-raum="3"]')!);
+    expect(screen.getByRole("region", { name: "Verteiler 3" })).toHaveTextContent(
+      "In anderen Räumen verliert kein Switch das Netz.",
+    );
+    fireEvent.keyDown(screen.getByRole("region", { name: "Verteiler 3" }), { key: "Escape" });
+    expect(window.location.search).toBe("");
+  });
+
+  it("öffnet in der Liste als Blatt", async () => {
+    await open("?darstellung=liste&raum=2", haNet(true));
+    const sheet = screen.getByRole("dialog", { name: "Technik 2" });
+    expect(sheet).toHaveTextContent("Außerdem ist 1 weiteres Gerät ohne Netz");
+    fireEvent.click(screen.getByRole("button", { name: "Im Netzplan zeigen" }));
+    expect(screen.getByRole("region", { name: "Technik 2" })).toBeVisible();
   });
 });
