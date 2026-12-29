@@ -26,7 +26,7 @@ from werkbank.modules.inventory.models import (
 )
 from werkbank.modules.inventory.staff import format_number
 from werkbank.modules.monitoring.fortigate.models import FgDevice
-from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.areas import NetAccess, OwnAreaRef
 from werkbank.modules.network.ips import HistoryChange, HistoryOut
 from werkbank.modules.network.responsible import Ref
 from werkbank.modules.network.subnets import INVENTORY_ROLES
@@ -116,7 +116,7 @@ class AccessPointsOut(BaseModel):
     # Standorte, zu denen eine Firewall mit Access Points gehört, auch wenn nichts mehr offen ist
     gate_sites: list[int]
     areas: list[Ref]
-    own_areas: list[Ref]
+    own_areas: list[OwnAreaRef]
     can_create: bool
     # Vorschlag für den nächsten Namen; leer ohne Recht zum Anlegen
     next_name: str
@@ -347,7 +347,7 @@ def access_points_out(db: Session, user: CurrentUser) -> AccessPointsOut:
         sees_new=may_see,
         gate_sites=sorted({site for ids in sites.values() for site in ids}) if may_see else [],
         areas=refs(access.areas),
-        own_areas=refs(access.choices()),
+        own_areas=access.own_areas(),
         can_create=access.any,
         next_name=next_name(db) if access.any else "",
     )

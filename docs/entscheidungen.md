@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 29.12.2026 | Die Abteilung am Pflegebereich ist nur eine Vorauswahl in der Maske, der Server ergänzt sie nicht (0.428) | Was gespeichert wird, steht vorher sichtbar im Formular. Ändert jemand die Abteilung am Bereich, bleiben vorhandene Einträge, wie sie sind; nachtragen geht über die Mehrfachbearbeitung |
+| 29.12.2026 | Bei mehreren eigenen Bereichen ist keiner vorausgewählt (0.428) | Ein großer Import im falschen Bereich fällt erst spät auf; eine Wahl mehr ist billiger |
 | 29.12.2026 | Netzplan: breite Kästchen mit dem Namen in einer Zeile, eigene Spur je Leitung, Verschieben erst nach „Anordnung ändern“ (0.427) | Namen und Leitungen sollen beim Hineinzoomen gut zu lesen sein. Der Preis: Der Plan ist breiter, bei „Alles zeigen“ ist die Schrift kleiner als vorher. Die Sperre verhindert, dass jemand die Anordnung aller beim Bewegen der Fläche verstellt |
 | 29.12.2026 | Gelesene Nachbarn an einem anderen Standort zeichnet der Netzplan erst, wenn jemand sie bestätigt; ein Kabel geht dort vor (0.425) | Nachbarmeldungen (LLDP) können über die Strecke zwischen zwei Standorten laufen. Dann sah es aus, als hingen die Switches direkt aneinander, und der Ausfall war falsch gerechnet. Im selben Gebäude bleibt es dabei, dass Gemeldetes ohne Zutun im Plan steht |
 | 29.12.2026 | Netzplan: VPN-Tunnel, Internet und Kabel zwischen Standorten laufen rechtwinklig außen um fremde Standorte herum, Bögen gibt es nicht mehr (0.423) | Bögen liefen quer über andere Standorte. Ein Test prüft für Netze mit bis zu zwölf Standorten, dass keine Leitung einen fremden Standort kreuzt |

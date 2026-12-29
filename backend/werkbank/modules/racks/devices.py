@@ -36,7 +36,7 @@ from werkbank.modules.inventory.models import (
     InventoryWarranty,
 )
 from werkbank.modules.inventory.rack_roles import NAME_MAX, clean_role_name
-from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.areas import NetAccess, OwnAreaRef
 from werkbank.modules.network.device_links import (
     HISTORY_FIELD,
     addresses_text,
@@ -229,7 +229,7 @@ class DeviceOut(BaseModel):
 class DevicesOut(BaseModel):
     devices: list[DeviceOut]
     areas: list[Ref]
-    own_areas: list[Ref]
+    own_areas: list[OwnAreaRef]
     # Zur Auswahl für „Zuständig“
     departments: list[Ref]
     roles: list[RoleRef]
@@ -368,7 +368,7 @@ def list_devices(user: Reader, db: DbDep) -> DevicesOut:
     return DevicesOut(
         devices=_devices_out(db, rows, labels, oids),
         areas=refs(access.areas),
-        own_areas=refs(access.choices()),
+        own_areas=access.own_areas(),
         departments=refs(labels.departments),
         roles=list(role_refs(db).values()),
         kinds=kinds_out(),

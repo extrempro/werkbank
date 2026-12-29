@@ -67,6 +67,33 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.428.0",
+    date: "2026-12-29",
+    summary: "Bereich und zuständige Abteilung sind beim Anlegen und Importieren schon ausgewählt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Pflegebereiche: Am Bereich kannst du eine zuständige Abteilung hinterlegen. Sie ist dann bei neuen Netzen, VLANs, Racks und Geräten schon ausgewählt, auch beim Import und beim Holen aus NetBox. Du kannst sie jederzeit ändern.",
+          "Bist du in genau einem Bereich Mitglied, ist er vorausgewählt. Bei mehreren stehen deine Bereiche oben.",
+          "Was schon in der Werkbank steht, behält seine Abteilung, auch wenn du sie am Bereich änderst.",
+        ],
+        images: [
+          {
+            file: "0.428.0-netbox-vorher.webp",
+            alt: "Bisher: Beim Holen aus NetBox sind Bereich und zuständige Abteilung leer",
+            label: "Vorher",
+          },
+          {
+            file: "0.428.0-netbox-nachher.webp",
+            alt: "Jetzt: Der eigene Bereich und seine Abteilung sind vorausgewählt, darunter steht der Grund",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.427.0",
     date: "2026-12-29",
     summary: "Im Netzplan sind Leitungen und Namen besser zu erkennen.",

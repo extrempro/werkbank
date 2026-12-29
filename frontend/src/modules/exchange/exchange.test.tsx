@@ -60,7 +60,7 @@ const data: Exchange = {
   ],
   areas: [{ id: 1, name: "Haustechnik" }],
   sites: [{ id: 7, name: "Standort A" }],
-  own_areas: [{ id: 1, name: "Haustechnik" }],
+  own_areas: [{ id: 1, name: "Haustechnik", member: true, department_id: null }],
   departments: [],
   netbox: false,
   netbox_racks: true,
@@ -226,7 +226,7 @@ describe("ExchangePage", () => {
   });
 
   it("verlangt den Bereich, wenn er Einträgen fehlt, und rechnet damit neu", async () => {
-    const area = { id: 2, name: "IT" };
+    const area = { id: 2, name: "IT", member: true, department_id: null };
     answer = { ...data, own_areas: [...data.own_areas, area] };
     found = {
       ...preview,
@@ -489,7 +489,11 @@ describe("ExchangePage", () => {
   });
 
   it("fragt den Bereich vor dem Holen und nimmt ihn für die Vorschau", async () => {
-    answer = { ...data, netbox: true, own_areas: [...data.own_areas, { id: 2, name: "IT" }] };
+    answer = {
+      ...data,
+      netbox: true,
+      own_areas: [...data.own_areas, { id: 2, name: "IT", member: true, department_id: null }],
+    };
     fetched = {
       files: [{ name: "netbox_vlans.csv", data: "QQ==", size: 1, rows: 3 }],
       notes: [],
@@ -525,7 +529,7 @@ describe("ExchangePage", () => {
       netbox: true,
       netbox_racks: false,
       netbox_nets: false,
-      own_areas: [...data.own_areas, { id: 2, name: "IT" }],
+      own_areas: [...data.own_areas, { id: 2, name: "IT", member: true, department_id: null }],
       departments: [{ id: 5, name: "Technik" }],
     };
     fetched = { files: [], notes: [] };
@@ -575,12 +579,63 @@ describe("ExchangePage", () => {
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "Verwaltung" }).checked).toBe(true);
   });
 
+  it("wählt den eigenen Bereich und seine Abteilung vor, bis man selbst wählt", async () => {
+    const departments = [
+      { id: 5, name: "Technik" },
+      { id: 6, name: "Verwaltung" },
+    ];
+    answer = {
+      ...data,
+      netbox: true,
+      // Mit „Verwalten“ stehen alle zur Wahl
+      own_areas: [
+        { id: 1, name: "Haustechnik", member: false, department_id: 5 },
+        { id: 2, name: "IT", member: true, department_id: 6 },
+        { id: 3, name: "Lager", member: false, department_id: null },
+      ],
+      departments,
+    };
+    fetched = { files: [{ name: "netbox_vlans.csv", data: "QQ==", size: 1, rows: 3 }], notes: [] };
+    window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
+    render(<ExchangePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Aus NetBox holen" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Aus NetBox holen" }));
+    const pick = (name: RegExp | string) => dialog.getByRole<HTMLInputElement>("radio", { name });
+    const own = pick(/^IT/);
+    expect(own.checked && pick("Verwaltung").checked).toBe(true);
+    expect(own.closest("label")?.textContent).toContain("Du bist Mitglied");
+    expect(dialog.getByText(/am Bereich „IT“ hinterlegt/)).toBeTruthy();
+    // Die Abteilung folgt dem Bereich; hat er keine, ist sie wieder offen
+    fireEvent.click(pick("Haustechnik"));
+    expect(pick("Technik").checked).toBe(true);
+    fireEvent.click(pick("Lager"));
+    expect(pick("Technik").checked || pick("Verwaltung").checked).toBe(false);
+    // Selbst gewählt bleibt sie, auch in der Vorschau
+    fireEvent.click(pick("Technik"));
+    fireEvent.click(pick(/^IT/));
+    expect(pick("Technik").checked).toBe(true);
+    expect(dialog.queryByText(/hinterlegt/)).toBeNull();
+    fireEvent.click(pick(/^Alle Racks/));
+    fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
+    await screen.findByRole("heading", { name: "Vorschau" });
+    expect(requests.at(-1)?.body).toMatchObject({ area_id: 2, department_id: 5 });
+    fireEvent.click(screen.getByRole("radio", { name: "Haustechnik" }));
+    fireEvent.click(screen.getByRole("radio", { name: /^IT/ }));
+    await waitFor(() =>
+      expect(requests.at(-1)?.body).toMatchObject({ area_id: 2, department_id: 5 }),
+    );
+  });
+
   it("verlangt die Abteilung auch bei Dateien", async () => {
     const departments = [
       { id: 5, name: "Technik" },
       { id: 6, name: "Verwaltung" },
     ];
-    answer = { ...data, own_areas: [...data.own_areas, { id: 2, name: "IT" }], departments };
+    answer = {
+      ...data,
+      own_areas: [...data.own_areas, { id: 2, name: "IT", member: true, department_id: null }],
+      departments,
+    };
     found = { ...preview, area_missing: 2, department_missing: 1 };
     window.history.replaceState({}, "", "/bestand/import-export?reiter=import");
     const { container } = render(<ExchangePage />);

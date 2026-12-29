@@ -3,6 +3,7 @@ import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
 import { NETZ_SUBNETS_PATH } from "../../navigation";
 import { ipPath, type IpDns } from "./ipsApi";
+import type { OwnArea } from "./ownArea";
 import type { ParentNet } from "./parentsApi";
 import type { VlanChoice, VlanColored } from "./vlansApi";
 
@@ -89,7 +90,7 @@ export interface SubnetsData {
   public: PublicBlock[];
   areas: Ref[];
   /** Bereiche, in die ich Netze legen darf */
-  own_areas: Ref[];
+  own_areas: OwnArea[];
   sites: Ref[];
   /** Zur Auswahl für „Zuständig“ */
   departments: Ref[];
@@ -394,6 +395,8 @@ export interface NetArea {
   id: number;
   name: string;
   note: string;
+  /** Vorauswahl unter „Zuständig“ für neue Einträge */
+  department: Ref | null;
   subnets: number;
   parents: number;
   vlans: number;
@@ -415,11 +418,14 @@ export interface NetAreasData {
   unassigned_devices: number;
   people: { id: string; oid: string; name: string }[];
   profiles: Ref[];
+  /** Zur Auswahl als zuständige Abteilung */
+  departments: Ref[];
 }
 
 export interface NetAreaInput {
   name: string;
   note: string;
+  department_id: number | null;
   grants: { user_id: string | null; profile_id: number | null }[];
 }
 

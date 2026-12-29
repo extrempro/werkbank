@@ -6,6 +6,7 @@ import { FileDrop } from "../../components/FileDrop";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { ListChoice } from "../../components/ListChoice";
+import { areaOptions, departmentNote } from "../network/ownArea";
 import {
   applyImport,
   previewImport,
@@ -15,10 +16,10 @@ import {
   type ImportResult,
   type ImportRow,
   type NetboxFetched,
-  type Ref,
   type RoomChoice,
   type UploadFile,
 } from "./api";
+import { inArea, startDefaults } from "./defaults";
 import { ImportPlaces } from "./ImportPlaces";
 import { ImportRows } from "./ImportRows";
 import { NetboxDialog } from "./NetboxDialog";
@@ -111,16 +112,12 @@ function FileSummary({
     NetBox etwas zurücksetzt, das hier geändert ist */
 const doubtful = (row: ImportRow) => row.status !== "fehler" && (row.held || row.hints.length > 0);
 
-/** Gibt es nur eins, ist es gewählt */
-const onlyOne = (options: Ref[]) => (options.length === 1 ? String(options[0]?.id) : "");
-
 /** Gewählte Dateien mit Vorschau: Jede Änderung an Dateien, Bereich oder Abteilung rechnet neu. */
 function usePreview(data: Exchange) {
   const [files, setFiles] = useState<Chosen[]>([]);
-  const [defaults, setDefaults] = useState<ImportDefaults>(() => ({
-    area: onlyOne(data.own_areas),
-    department: onlyOne(data.departments),
-  }));
+  const [defaults, setDefaults] = useState<ImportDefaults>(() =>
+    startDefaults({ areas: data.own_areas, departments: data.departments }),
+  );
   const [rooms, setRooms] = useState<RoomChoice>({});
   const [result, setResult] = useState<ImportResult | null>(null);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
@@ -395,6 +392,7 @@ export function ImportPanel({
     noDepartment > 0 && "Die zuständige Abteilung",
   ].filter(Boolean);
   const waiting = open.length > 0;
+  const choices = { areas: data.own_areas, departments: data.departments };
   const choose = (change: Partial<ImportDefaults>) => {
     const next = { ...defaults, ...change };
     preview.setDefaults(next);
@@ -462,9 +460,9 @@ export function ImportPanel({
                 : null
             }
             hint="Gilt für alle Netze, VLANs, Racks und Geräte, die noch keinen Bereich haben und bei denen in der Datei keiner steht. Wer schon einen hat, behält ihn."
-            options={data.own_areas.map((entry) => ({ id: entry.id, label: entry.name }))}
+            options={areaOptions(data.own_areas)}
             value={defaults.area}
-            onChange={(value) => choose({ area: value })}
+            onChange={(value) => choose(inArea(defaults, value, choices))}
             unit="Bereiche"
           />
         )}
@@ -478,10 +476,13 @@ export function ImportPanel({
                 ? `Bei ${countEntries(noDepartment)} fehlt die zuständige Abteilung. Wähl sie hier, dann erscheint die Vorschau.`
                 : null
             }
-            hint="Gilt für alle neuen Netze, VLANs, Racks und Geräte. Was schon in der Werkbank steht, behält seine Abteilung."
+            hint={
+              departmentNote(defaults, choices) ??
+              "Gilt für alle neuen Netze, VLANs, Racks und Geräte. Was schon in der Werkbank steht, behält seine Abteilung."
+            }
             options={data.departments.map((entry) => ({ id: entry.id, label: entry.name }))}
             value={defaults.department}
-            onChange={(value) => choose({ department: value })}
+            onChange={(value) => choose({ department: value, ownDepartment: value !== "" })}
             unit="Abteilungen"
           />
         )}

@@ -373,6 +373,14 @@ test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegb
 }, testInfo) => {
   const prefix = `10.${second(testInfo) + 10}.`;
   const area = `Haustechnik ${testInfo.project.name}`;
+  const department = "Gebäudetechnik (E2E)";
+  await loginAs(page, ["Bestand.Reader", "Bestand.Editor"], "Bea Bestand");
+  const saved = await page.request.post("/api/inventory/departments", {
+    headers,
+    data: { name: department },
+  });
+  // 409: Gibt es aus einem früheren Lauf
+  expect([201, 409]).toContain(saved.status());
   // Einmal anmelden, damit die Person beim Freigeben wählbar ist
   await loginAs(page, ["Netz.Reader"], "Tom Muster");
   await page.goto("/bestand/netz/netze");
@@ -392,7 +400,19 @@ test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegb
   await page.getByRole("button", { name: "Bereich anlegen" }).click();
   const areaForm = page.getByRole("dialog", { name: "Bereich anlegen" });
   await areaForm.getByLabel(/^Name/).fill(area);
-  const pick = areaForm.getByRole("combobox");
+  // Je nach Zahl der Abteilungen Karten oder ein Suchfeld
+  const card = areaForm.getByRole("radio", { name: department });
+  const search = areaForm.getByRole("combobox", {
+    name: /^Zuständige Abteilung/,
+  });
+  await expect(card.or(search)).toBeVisible();
+  if (await card.isVisible()) {
+    await card.check();
+  } else {
+    await search.fill(department);
+    await areaForm.getByRole("option", { name: department }).click();
+  }
+  const pick = areaForm.getByRole("combobox", { name: /^Person oder Profil/ });
   await pick.fill("Tom Muster");
   await areaForm
     .getByRole("option", { name: /Tom Muster/ })
@@ -404,6 +424,15 @@ test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegb
     page.getByText(`Der Bereich „${area}“ ist angelegt.`),
   ).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // Die Abteilung steht am Bereich
+  const listed = (await (
+    await page.request.get("/api/netz/bereiche")
+  ).json()) as {
+    areas: { id: number; name: string; department: { name: string } | null }[];
+  };
+  const created = listed.areas.find((entry) => entry.name === area);
+  expect(created?.department?.name).toBe(department);
 
   // Der Hinweis führt zur Liste mit dem, was noch keinen Bereich hat; ohne geht es nicht mehr
   await page.getByRole("link", { name: /^\d+ Netze?$/ }).click();
@@ -454,6 +483,15 @@ test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegb
   await expect(
     page.getByText(new RegExp(`Du pflegst: .*${area}`)),
   ).toBeVisible();
+  // Eigener Bereich und seine Abteilung sind beim Anlegen schon gewählt
+  await page.getByRole("button", { name: "Netz anlegen", exact: true }).click();
+  const fresh = page.getByRole("dialog", { name: "Netz anlegen" });
+  await expect(
+    fresh.getByText(`am Bereich „${area}“ hinterlegt`),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await expect(fresh).toHaveCount(0);
   await page.getByRole("link", { name: `${prefix}0.0/24` }).click();
   await expect(
     page.getByRole("button", { name: "Adresse vergeben" }),

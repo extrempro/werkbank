@@ -91,6 +91,15 @@ def test_access_rules() -> None:
     assert not none.any
     admin = NetAccess(admin=True, editor=False, areas={1: "A"})
     assert admin.may_edit(1) and admin.may_edit(None)
+    # Wählbar sind mit „Verwalten“ alle, Mitglied ist man nur in den freigegebenen
+    both = NetAccess(
+        admin=True, editor=False, areas={1: "A", 2: "B"}, own=frozenset({2}), departments={1: 7}
+    )
+    assert [(a.id, a.member, a.department_id) for a in both.own_areas()] == [
+        (1, False, 7),
+        (2, True, None),
+    ]
+    assert [a.id for a in both.own_areas({2: "B"})] == [2]
 
 
 def test_index_finds_overlaps_and_addresses() -> None:
@@ -649,6 +658,55 @@ def test_dns_and_monitoring(db: Session, client: TestClient) -> None:
     send(client, "post", add, second)
     db.expire_all()
     assert len(db.scalars(select(NetRecord.id)).all()) == 3
+
+
+@pytest.mark.db
+def test_department_of_an_area(db: Session, client: TestClient) -> None:
+    a, b = two_areas(client, db)
+    one, two = InventoryDepartment(name="IPAM-A"), InventoryDepartment(name="IPAM-B")
+    db.add_all([one, two])
+    db.commit()
+    ids = (one.id, two.id)
+    grants = [{"user_id": user_id(db, "ipam-a")}]
+    path, body = f"/bereiche/{a}", {"name": "Abteilung A", "grants": grants}
+
+    def shown(data: dict[str, Any]) -> Any:
+        return next(item for item in data["areas"] if item["id"] == a)["department"]
+
+    before = net(client, "10.6.0.0/24", area_id=a)
+    data = send(client, "put", path, {**body, "department_id": ids[0]})
+    assert shown(data) == {"id": ids[0], "name": "IPAM-A"}
+    assert {"id": ids[1], "name": "IPAM-B"} in data["departments"]
+    # Vorhandene Netze ändern sich nicht mit, und der Server ergänzt nichts von sich aus
+    fresh = net(client, "10.6.1.0/24", area_id=a)
+    rows = {row["id"]: row for row in send(client, "get", "/netze")["subnets"]}
+    assert rows[before]["responsible"] is None and rows[fresh]["responsible"] is None
+    # Eine vor dem Update geöffnete Seite nimmt sie nicht heraus, eine neue schon
+    assert shown(send(client, "put", path, body)) == {"id": ids[0], "name": "IPAM-A"}
+    assert shown(send(client, "put", path, {**body, "department_id": None})) is None
+    send(client, "put", path, {**body, "department_id": 2_000_000_000}, 422)
+    send(client, "put", path, {**body, "department_id": 0}, 422)
+    send(client, "put", path, {**body, "department_id": ids[1]})
+    # Mit „Verwalten“ sind alle wählbar, Mitglied ist man nur mit Freigabe
+    for listing in ("/netze", "/vlans"):
+        own = {row["id"]: row for row in send(client, "get", listing)["own_areas"]}
+        assert own[a] == {
+            "id": a,
+            "name": "Abteilung A",
+            "member": False,
+            "department_id": ids[1],
+        }
+        assert set(own) == {a, b}
+    login_as(client, READER, oid="ipam-a")
+    own_areas = send(client, "get", "/netze")["own_areas"]
+    assert [(row["id"], row["member"]) for row in own_areas] == [(a, True)]
+    # Ändern darf es nur, wer Bereiche verwaltet
+    send(client, "put", path, {**body, "department_id": ids[0]}, 403)
+    # Solange sie hinterlegt ist, lässt sich die Abteilung nicht löschen
+    login_as(client, ["Bestand.Reader", "Bestand.Editor"], oid="ipam-stamm")
+    answer = client.delete(f"/api/inventory/departments/{ids[1]}", headers=HEADERS)
+    assert answer.status_code == 409 and "Pflegebereich" in answer.json()["detail"]
+    assert client.delete(f"/api/inventory/departments/{ids[0]}", headers=HEADERS).status_code == 200
 
 
 @pytest.mark.db
