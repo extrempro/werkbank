@@ -4675,7 +4675,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Core-Switches und Firewalls stehen im Kasten ihres Raums in der Mitte ihres Standorts, die übrigen Switches nach Abschnitt und Raum darum herum. An Standorten ohne Core-Switch stehen die Firewalls oben in ihrem Raum. Den Raum nimmt der Plan vom Rack: Steht „Ohne Raum“ da, setz das Gerät in ein Rack.",
+                  "Core-Switches und Firewalls stehen in der Mitte ihres Standorts, zusammen mit allen anderen Geräten ihres Raums in einem Kasten. Er liegt meist im Feld seines Abschnitts, sonst steht der Abschnitt unter dem Namen des Raums. Die übrigen Switches stehen nach Abschnitt und Raum darum herum. An Standorten ohne Core-Switch stehen die Firewalls oben in ihrem Raum. Den Raum nimmt der Plan vom Rack: Steht „Ohne Raum“ da, setz das Gerät in ein Rack.",
                   "Klick auf ein Gerät: Sein Weg zur Firewall ist hervorgehoben, was bei einem Ausfall ohne Netz ist, wird rot. Die Karte nennt Anschlüsse, Ort und Modell.",
                   "„Gerät oder Raum suchen“ springt zum Gerät. Mit „VLAN“ siehst du nur, wo ein VLAN ankommt; dafür brauchst du das Recht „Netz“.",
                   "Zoomen: Plan anklicken und das Mausrad nutzen, am Handy zwei Finger, oder „+“ und „−“. „Alles zeigen“ holt den ganzen Plan zurück, „Vollbild“ macht ihn groß.",

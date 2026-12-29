@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.429.0] – 2026-12-29
+
+### Geändert
+
+- **Topologie, Netzplan:** Jeder Raum steht nur noch einmal im Plan. Weitere Switches eines Raums mit Core-Switch oder Firewall stehen in dessen Kasten statt noch einmal im Feld des Abschnitts (`topologyLayout.ts`).
+- **Topologie, Netzplan:** Das Feld eines Abschnitts reicht bis zur Mitte und umschließt den Raum mit Core-Switch und Firewall. Die Reihenfolge der Abschnitte kann sich dadurch ändern.
+- **Topologie, Netzplan:** Mehr Abstand zwischen Leitungen und Geräten, Räumen, Abschnitten und Standorten.
+
 ## [0.427.0] – 2026-12-29
 
 ### Neu

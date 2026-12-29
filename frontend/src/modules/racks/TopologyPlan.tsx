@@ -640,9 +640,16 @@ export function TopologyPlan({
               onClick={onClick}
             >
               <g aria-hidden="true">
-                {drawing.frames.map(({ x, y, w, h, title, below }) => (
-                  <g key={`${x}-${y}`}>
-                    <rect className="topo-frame" x={x} y={y} width={w} height={h} rx={14} />
+                {drawing.frames.map(({ x, y, w, h, title, below, inner }) => (
+                  <g key={`${x}-${y}-${w}-${h}`}>
+                    <rect
+                      className={inner ? "topo-frame topo-home" : "topo-frame"}
+                      x={x}
+                      y={y}
+                      width={w}
+                      height={h}
+                      rx={14}
+                    />
                     <text
                       className="topo-section"
                       x={x + 14}

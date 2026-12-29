@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.429.0",
+    date: "2026-12-29",
+    summary:
+      "Im Netzplan steht jeder Raum nur noch einmal, mit mehr Platz um Geräte und Leitungen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: Alle Geräte eines Raums stehen in einem Kasten, auch neben Core-Switch und Firewall. Der Raum liegt im Feld seines Abschnitts.",
+          "Zwischen den Leitungen und den Geräten, Räumen und Gebäuden ist mehr Platz.",
+          "Der Plan ordnet sich dadurch neu. Hast du Geräte von Hand verschoben und sie stehen jetzt ungünstig, stellt „Anordnung ändern“ und dann „Automatisch anordnen“ sie zurück.",
+        ],
+        images: [
+          {
+            file: "0.429.0-netzplan-vorher.webp",
+            alt: "Bisher: Netzplan, in dem der Raum „Technik 1“ zweimal steht, in der Mitte und im Feld seines Abschnitts",
+            label: "Vorher",
+          },
+          {
+            file: "0.429.0-netzplan-nachher.webp",
+            alt: "Jetzt: „Technik 1“ steht einmal im Feld von Abschnitt A, mit Core-Switch, Firewall und den übrigen Switches",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.427.0",
     date: "2026-12-29",
     summary: "Im Netzplan sind Leitungen und Namen besser zu erkennen.",

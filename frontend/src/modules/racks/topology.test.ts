@@ -12,6 +12,7 @@ import {
   type Topology,
 } from "./topology";
 import {
+  type Frame,
   drawingOf,
   fittedName,
   gateWay,
@@ -133,7 +134,7 @@ describe("Netzplan: Wege", () => {
 
 describe("Netzplan: Anordnung", () => {
   it("zeigt jedes Gerät einmal und keins über einem anderen", () => {
-    for (const data of [NET, bigNet(6, 2, 40), bigNet(2, 1, 3)]) {
+    for (const data of [NET, bigNet(6, 2, 40), bigNet(2, 1, 3), ...homeNets()]) {
       const boxes = [...drawingOf(data).boxes.values()];
       expect(boxes).toHaveLength(data.units.length);
       boxes.forEach((a, index) =>
@@ -237,6 +238,66 @@ describe("Netzplan: Anordnung", () => {
       rooms: [],
     };
   };
+  /**
+   * Ein Standort, je Raum in der Mitte ein Core-Switch und eine Firewall; `aside` sagt, wie viele
+   * weitere Switches dort stehen, `rows`, wie viele Räume mit je vier Switches jeder Abschnitt hat.
+   * Dazu ein zweiter Standort, an dem alles in einem Raum steht.
+   */
+  const homeNet = (sections: string[], aside: number[], rows: Record<string, number>): Topology => {
+    const units: NetUnit[] = [];
+    const links: Topology["links"] = [];
+    const add = (name: string, above: number[], more: Partial<NetUnit>) => {
+      const id = units.length + 1;
+      above.forEach((other) => links.push(link(links.length + 1, other, id)));
+      units.push(
+        unit(id, name, { up: links.slice(-above.length || Infinity).map((l) => l.id), ...more }),
+      );
+      return id;
+    };
+    const homes = sections.map((section, index) =>
+      room(index + 1, `Technik ${index + 1}`, { section }),
+    );
+    const far = room(900, "Technik", { site_id: 2, site: "Gebäude B" });
+    const wall = { kind: "firewall" as const, depth: 0 };
+    const walls = homes.map((at, index) => add(`fw-${index + 1}`, [], { ...wall, room: at }));
+    const cores = homes.map((at, index) =>
+      add(`core-${index + 1}`, walls, { core: true, depth: 1, room: at }),
+    );
+    homes.forEach((at, index) =>
+      Array.from({ length: aside[index]! }, (_, no) =>
+        add(`sw-technik-${index + 1}-${no}`, cores, { room: at }),
+      ),
+    );
+    let next = 10;
+    for (const [section, count] of Object.entries(rows)) {
+      for (let no = 0; no < count; no += 1) {
+        const at = room((next += 1), `Verteiler ${section}${no}`, { section });
+        Array.from({ length: 4 }, (_, index) =>
+          add(`sw-${section}${no}-${index}`, cores, { room: at }),
+        );
+      }
+    }
+    const other = add("fw-b", [], { ...wall, room: far });
+    const core = add("core-b", [other], { core: true, depth: 1, room: far });
+    Array.from({ length: 3 }, (_, no) => add(`sw-b-${no}`, [core], { room: far }));
+    const tunnels = walls.map((a) => ({ a, b: other, names_a: [], names_b: [] }));
+    return { ...NET, units, links, tunnels, issues: [], rooms: [] };
+  };
+  const homeNets = () => [
+    homeNet(["A", "D"], [4, 2], { A: 4, B: 3, C: 2, D: 4 }),
+    // Beide Räume im selben Abschnitt, auch wenn er sonst nur einen hat
+    homeNet(["A", "A"], [4, 2], { A: 4, B: 3, C: 2, D: 4 }),
+    homeNet(["A", "A"], [1, 0], { A: 1, B: 3 }),
+    homeNet(["B", "C"], [9, 0], { A: 4, B: 1, C: 1, D: 4 }),
+    // Ein Abschnitt besteht nur aus dem Raum selbst
+    homeNet(["A", "D"], [2, 3], { A: 3, B: 2 }),
+    homeNet(["", ""], [3, 6], { "": 3 }),
+    // Nur ein Raum und drei Räume, zwischen denen weitere Switches stehen
+    homeNet(["A"], [6], { A: 2, B: 3 }),
+    homeNet(["A", "A", "B"], [5, 2, 3], { A: 2, B: 3, C: 2 }),
+    // Ein Raum nutzt beide Reihen, seine Switches hängen aneinander
+    { ...pairNet(["1", "1"], ["1", "1"]), links: [link(1, 3, 10), link(2, 10, 11)] },
+  ];
   const waysIn = (data: Topology, drawing = drawingOf(data)) => {
     const lanes = hubsOf(data.tunnels);
     return [
@@ -276,6 +337,7 @@ describe("Netzplan: Anordnung", () => {
       ...[2, 4].map((each) => coreless(6, each)),
       ...[haNet(true), pairNet(["1", "2"], []), pairNet(["1", "3"], ["1", "2", "3"])],
       ...[pairNet(["2", "3"], ["1"]), pairNet(["1", "1"], ["1", "2"])],
+      ...homeNets(),
     ];
     for (const data of nets) {
       const drawing = drawingOf(data);
@@ -319,7 +381,8 @@ describe("Netzplan: Anordnung", () => {
   });
 
   it("lässt zwischen fremden Leitungen Platz und deckt keine mit einer anderen", () => {
-    for (const data of [bigNet(1, 1, 3), farNet(3, 4, 20), farNet(12, 1, 8), farNet(5, 6, 50)]) {
+    const nets = [bigNet(1, 1, 3), farNet(3, 4, 20), farNet(12, 1, 8), farNet(5, 6, 50)];
+    for (const data of [...nets, ...homeNets()]) {
       const drawing = drawingOf(data);
       const lanes = hubsOf(data.tunnels);
       const depth = (id: number) => drawing.boxes.get(id)!.unit.depth ?? 99;
@@ -451,14 +514,99 @@ describe("Netzplan: Anordnung", () => {
     }
   });
 
+  const holds = (outer: Frame, { x, y, w, h }: Frame) =>
+    x >= outer.x && x + w <= outer.x + outer.w && y >= outer.y && y + h <= outer.y + outer.h;
+
+  it("zeigt jeden Raum nur einmal, mit allen Geräten in einem Kasten im Feld seines Abschnitts", () => {
+    for (const data of homeNets()) {
+      const { frames, labels, boxes } = drawingOf(data);
+      const rooms = labels.flatMap(({ room: id }) => (id === undefined ? [] : [id]));
+      expect(rooms).toHaveLength(new Set(rooms).size);
+      for (const { room: at } of data.units.filter(({ core }) => core)) {
+        const own = [...boxes.values()].filter(({ unit: one }) => one.room?.id === at!.id);
+        const mine = frames.filter((frame) =>
+          own.every(({ x, y, w, h }) =>
+            holds(frame, { ...frame, x: x - w / 2, y: y - h / 2, w, h }),
+          ),
+        );
+        const home = mine.at(-1);
+        expect(home, at!.name).toBeDefined();
+        // Im Kasten steht nichts aus einem anderen Raum
+        const inside = [...boxes.values()].filter(
+          ({ x, y }) =>
+            x > home!.x && x < home!.x + home!.w && y > home!.y && y < home!.y + home!.h,
+        );
+        expect(inside).toHaveLength(own.length);
+        const heads = data.units.filter(({ core, kind }) => core || kind !== "switch");
+        const more = data.units.some(
+          ({ room: other }) =>
+            other?.site_id === at!.site_id &&
+            other.section === at!.section &&
+            !heads.some(({ room: head }) => head?.id === other.id),
+        );
+        if (more) {
+          expect(home!.inner, at!.name).toBe(true);
+          expect(mine[0]!.title).toBe(at!.section || at!.site);
+        } else {
+          // Ohne weitere Räume gibt es kein Feld: Der Kasten nennt den Abschnitt selbst
+          const names = labels.filter(
+            ({ x, y }) =>
+              x > home!.x && x < home!.x + home!.w && y > home!.y && y < home!.y + home!.h,
+          );
+          expect(names.map(({ text }) => text)).toContain(at!.section || at!.site);
+        }
+      }
+    }
+  });
+
+  it("führt keine Leitung am Rand eines Raums, Abschnitts oder Geräts entlang", () => {
+    for (const data of [farNet(3, 4, 20), ...homeNets()]) {
+      const drawing = drawingOf(data);
+      const edges = [
+        ...drawing.frames.map(({ x, y, w, h, title }) => ({ x, y, w, h, name: title || "Raum" })),
+        ...[...drawing.boxes.values()].map(({ x, y, w, h, unit: one }) => ({
+          ...{ x: x - w / 2, y: y - h / 2, w, h },
+          ...{ name: one.name, id: one.id },
+        })),
+      ];
+      const close = new Set<string>();
+      for (const { name, way, own } of waysIn(data, drawing)) {
+        const points = corners(way);
+        points.slice(1).forEach(([x, y], index) => {
+          const [px, py] = points[index]!;
+          // Am eigenen Gerät kommt sie an
+          for (const edge of edges.filter(
+            (one) => !("id" in one) || !own.includes(Number(one.id)),
+          )) {
+            const along = (from: number, to: number, start: number, size: number) =>
+              Math.min(Math.max(from, to), start + size) - Math.max(Math.min(from, to), start) > 30;
+            const near =
+              x === px
+                ? along(y, py, edge.y, edge.h) &&
+                  [edge.x, edge.x + edge.w].some((side) => Math.abs(side - x) < 12)
+                : along(x, px, edge.x, edge.w) &&
+                  [edge.y, edge.y + edge.h].some((side) => Math.abs(side - y) < 12);
+            if (near) {
+              close.add(`${name} an ${edge.name}`);
+            }
+          }
+        });
+      }
+      expect([...close]).toEqual([]);
+    }
+  });
+
   it("lässt Raumkästen nebeneinander frei und nennt in der Legende den nächsten Core-Switch", () => {
-    const { frames } = drawingOf(pairNet(["1", "3"], ["1", "2", "3"]));
-    frames.forEach((a, index) =>
-      frames.slice(index + 1).forEach((b) => {
-        const free = a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y;
-        expect(free).toBe(true);
-      }),
-    );
+    for (const net of [pairNet(["1", "3"], ["1", "2", "3"]), ...homeNets()]) {
+      const { frames } = drawingOf(net);
+      frames.forEach((a, index) =>
+        frames.slice(index + 1).forEach((b) => {
+          const free = a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y;
+          // Ein Raum der Mitte liegt ganz im Feld seines Abschnitts, sonst berührt sich nichts
+          expect(free || (b.inner === true && holds(a, b)), JSON.stringify([a, b])).toBe(true);
+        }),
+      );
+    }
     const data = bigNet(2, 3, 20);
     const units = data.units.map((one) =>
       one.room!.site_id === 1 ? { ...one, core: false } : one,
