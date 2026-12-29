@@ -894,18 +894,33 @@ def run_names(db: Session, device_ids: Collection[int]) -> dict[int, str]:
     return out
 
 
-def check_patch_only(db: Session, device_id: int) -> None:
-    """Vor dem Wechsel der Art: Nur ein Patchfeld hat Strecken und Kabel zu sich selbst."""
-    check_no_run(db, device_id)
+def patch_problem(db: Session, device_id: int) -> tuple[str, str] | None:
+    """Vor dem Wechsel der Art: Nur ein Patchfeld hat Strecken und Kabel zu sich selbst. Der
+    Grund als Satz und kurz für die Mehrfachbearbeitung."""
+    if text := _run_text(db, device_id):
+        return text, "eine Strecke ist noch aufgelegt"
     if any(ref.plan_place_id for ref in port_refs(db, RackDevice.id == device_id)):
-        raise conflict("Hier ist noch ein Access Point aufgelegt. Nimm dort den Anschluss heraus.")
+        return (
+            "Hier ist noch ein Access Point aufgelegt. Nimm dort den Anschluss heraus.",
+            "ein Access Point ist noch aufgelegt",
+        )
     if any(
         len({ref.device_id for ref in ends}) == 1 for ends in _cables_of(db, [device_id]).values()
     ):
-        raise conflict("Ein Kabel verbindet zwei Anschlüsse dieses Patchfelds. Trenn es zuerst.")
+        return (
+            "Ein Kabel verbindet zwei Anschlüsse dieses Patchfelds. Trenn es zuerst.",
+            "ein Kabel verbindet zwei seiner Anschlüsse",
+        )
+    return None
+
+
+def _run_text(db: Session, device_id: int) -> str:
+    name = run_names(db, [device_id]).get(device_id)
+    if name is None:
+        return ""
+    return f"Hinten ist noch die Strecke „{name}“ aufgelegt. Lösch sie zuerst."
 
 
 def check_no_run(db: Session, device_id: int) -> None:
-    name = run_names(db, [device_id]).get(device_id)
-    if name is not None:
-        raise conflict(f"Hinten ist noch die Strecke „{name}“ aufgelegt. Lösch sie zuerst.")
+    if text := _run_text(db, device_id):
+        raise conflict(text)

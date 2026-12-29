@@ -45,6 +45,7 @@ const device = (id: number, own: Device["stack"]): Device => ({
   name: `sw-${id}`,
   kind: "switch",
   kind_text: "Switch",
+  active: true,
   model: "Switch 24",
   role: null,
   units: 1,
@@ -313,6 +314,7 @@ describe("Stack in Rack und Liste", () => {
       name: `sw-${id}`,
       kind: "switch",
       kind_text: "Switch",
+      active: true,
       model: "",
       unit: id,
       units: 1,
@@ -357,7 +359,11 @@ describe("Stack in Rack und Liste", () => {
     expect(screen.queryByRole("link", { name: "sw-4" })).toBeNull();
     fireEvent.change(screen.getByLabelText(/Gruppieren/), { target: { value: "stack" } });
     expect(screen.getByRole("button", { name: /Stack A/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Alle/ }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Anzeigen" })).getByRole("button", {
+        name: /^Alle/,
+      }),
+    );
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "stack a" } });
     expect(screen.queryByRole("link", { name: "sw-4" })).toBeNull();
     expect(screen.getByRole("link", { name: "sw-2" })).toBeTruthy();

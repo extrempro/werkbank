@@ -11,10 +11,12 @@ import {
   previewDeviceBulk,
   previewRackBulk,
   type DeviceBulk,
+  type Kind,
   type RackBulk,
   type Rights,
 } from "./api";
 import type { Ref } from "../network/subnetsApi";
+import { KindField, type KindChoice } from "./KindField";
 import { geraete, racks } from "./parts";
 
 /** Entfernen ist eine eigene Möglichkeit, damit ein leeres Feld nie etwas löscht. */
@@ -24,9 +26,12 @@ type BulkField =
   | "abteilung"
   | "rolle"
   | "wartung"
+  | "art"
   | "abteilung-leer"
   | "rolle-leer"
   | "wartung-leer";
+
+const NO_KIND: KindChoice = { kind: "", passive: false };
 
 const KINDS = {
   rack: {
@@ -52,6 +57,7 @@ export function BulkBar({
   total,
   rights,
   roles = [],
+  kinds = [],
   onExport,
   onMessage,
   onDone,
@@ -62,6 +68,8 @@ export function BulkBar({
   rights: Rights;
   /** Rollen aus den Stammdaten, nur bei Geräten */
   roles?: readonly Ref[];
+  /** Arten, nur bei Geräten */
+  kinds?: readonly Kind[];
   onExport: (ids: number[]) => void;
   onMessage: (message: FeedbackMessage) => void;
   onDone: () => void;
@@ -73,6 +81,7 @@ export function BulkBar({
   const [department, setDepartment] = useState("");
   const [role, setRole] = useState("");
   const [until, setUntil] = useState("");
+  const [art, setArt] = useState(NO_KIND);
   const [ask, confirmDialog] = useConfirm();
   const hasAreas = rights.areas.length > 0;
   const choose = (next: BulkField) => {
@@ -81,6 +90,7 @@ export function BulkBar({
     setDepartment("");
     setRole("");
     setUntil("");
+    setArt(NO_KIND);
   };
   const close = () => {
     setOpen(false);
@@ -107,6 +117,7 @@ export function BulkBar({
     abteilung: department ? { ids, action: "abteilung", value: Number(department) } : null,
     rolle: role ? { ids, action: "rolle", value: Number(role) } : null,
     wartung: until ? { ids, action: "wartung", until } : null,
+    art: art.kind ? { ids, action: "art", ...art } : null,
     "abteilung-leer": { ids, action: "abteilung", value: null },
     "rolle-leer": { ids, action: "rolle", value: null },
     "wartung-leer": { ids, action: "wartung", until: null },
@@ -178,6 +189,7 @@ export function BulkBar({
                   <option value="abteilung">Zuständige Abteilung</option>
                 )}
                 {roles.length > 0 && <option value="rolle">Rolle</option>}
+                {kinds.length > 0 && <option value="art">Art</option>}
                 {kind === "geraet" && <option value="wartung">Wartung bis</option>}
                 <option value="abteilung-leer">Zuständige austragen</option>
                 {roles.length > 0 && <option value="rolle-leer">Rolle entfernen</option>}
@@ -211,6 +223,17 @@ export function BulkBar({
               options={roles.map((entry) => ({ id: entry.id, label: entry.name }))}
               value={role}
               onChange={setRole}
+            />
+          )}
+          {field === "art" && (
+            <KindField
+              label="Neue Art"
+              empty
+              wide
+              value={art}
+              kinds={kinds}
+              network={null}
+              onChange={setArt}
             />
           )}
           {field === "wartung" && (

@@ -313,6 +313,7 @@ describe("Darstellung je Baustein", () => {
       name,
       kind: "server",
       kind_text: "Server",
+      active: true,
       unit,
       units,
       side: "vorn" as const,
@@ -380,7 +381,15 @@ describe("Darstellung je Baustein", () => {
       await screen.findByText("In diesem Rack ist noch nichts eingebaut."),
     ).toBeInTheDocument();
     unmount();
-    const server = { id: 1, name: "S", kind: "server", kind_text: "Server", unit: 1, units: 1 };
+    const server = {
+      id: 1,
+      name: "S",
+      kind: "server",
+      kind_text: "Server",
+      active: true,
+      unit: 1,
+      units: 1,
+    };
     answer.mockReturnValue({
       rack: { ...rack, devices: [{ ...server, side: "vorn", half_depth: true, stack: "" }] },
     });

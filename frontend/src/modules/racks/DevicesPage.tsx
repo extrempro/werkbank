@@ -17,6 +17,7 @@ import {
   type Device,
   type DevicesData,
 } from "./api";
+import { activityText } from "./activity";
 import { BulkBar } from "./BulkBar";
 import { DeviceCreateForm } from "./DeviceCreateForm";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
@@ -36,7 +37,8 @@ const poeCount = ({ poe_gives: gives, poe_needs: needs }: Device) =>
     .join(", ");
 
 type Sort = "name" | "rolle" | "ort" | "wartung" | "eingetragen";
-type Group = "keine" | "art" | "rolle" | "stack" | "raum" | "rack" | "bereich" | "zustaendig";
+type Group =
+  "keine" | "art" | "aktiv" | "rolle" | "stack" | "raum" | "rack" | "bereich" | "zustaendig";
 
 const placeKey = (device: Device) =>
   device.place
@@ -86,6 +88,11 @@ const GROUPS: GroupDef<Device, Group>[] = [
   { key: "keine", label: "nicht gruppieren" },
   { key: "art", label: "nach Art", of: (device) => device.kind_text },
   {
+    key: "aktiv",
+    label: "nach aktiv/passiv",
+    of: (device) => (device.active ? "Aktiv" : "Passiv"),
+  },
+  {
     key: "rolle",
     label: "nach Rolle",
     of: (device) => device.role?.name ?? "Ohne Rolle",
@@ -133,9 +140,9 @@ function stackFacts(members: readonly Device[]): string {
     .join(" · ");
 }
 
-/** Art und Modell; steckt die Art schon im Namen des Modells, nur dieses. */
-const kindAndModel = ({ kind_text: kind, model }: Device) =>
-  model.startsWith(kind) ? model : [kind, model].filter(Boolean).join(" · ");
+/** Art und Modell; steckt die Art schon im Namen des Modells, nur dieses. „passiv“ steht dabei. */
+const kindAndModel = ({ kind_text: kind, model, active }: Device) =>
+  [model.startsWith(kind) ? "" : kind, model, active ? "" : "passiv"].filter(Boolean).join(" · ");
 
 /** IT-Bestand › Racks › Rack-Geräte: Liste, eine Zeile öffnet das Gerät selbst. */
 export function DevicesPage() {
@@ -237,6 +244,7 @@ export function DevicesPage() {
           searchIn={(device) => [
             device.name,
             device.kind_text,
+            activityText(device),
             device.model,
             device.role?.name,
             hasPoe(device) ? "PoE" : null,
@@ -247,6 +255,14 @@ export function DevicesPage() {
             device.area?.name,
             ...responsibleWords(device.responsible),
           ]}
+          split={{
+            label: "Aktiv oder passiv",
+            info: <InfoTip term="racks.aktiv" />,
+            options: [
+              { value: "aktiv", label: "Aktiv", test: (device) => device.active },
+              { value: "passiv", label: "Passiv", test: (device) => !device.active },
+            ],
+          }}
           filters={[
             { value: "alle", label: "Alle", test: () => true },
             ...(own
@@ -342,7 +358,7 @@ export function DevicesPage() {
                 device.maintenance_until ? (
                   formatDay(device.maintenance_until)
                 ) : (
-                  <span className="budget-muted">–</span>
+                  <span className="budget-muted">{device.active ? "–" : "entfällt"}</span>
                 ),
             },
             { label: "Zuständig", cell: (device) => <Responsible value={device.responsible} /> },
@@ -365,6 +381,7 @@ export function DevicesPage() {
               total={total}
               rights={data}
               roles={data.roles}
+              kinds={data.kinds}
               onExport={exportRows}
               onMessage={setMessage}
               onDone={reload}

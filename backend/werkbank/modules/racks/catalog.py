@@ -20,6 +20,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.models import InventoryMaker, InventoryModel
 from werkbank.modules.network.responsible import Ref
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.racks.activity import CHOICE, Rule, rule_of
 from werkbank.modules.racks.common import (
     DbId,
     HalfUnits,
@@ -50,6 +51,9 @@ Kind = Literal[
     "usv",
     "leiste",
     "patchfeld",
+    "kabelfuehrung",
+    "fachboden",
+    "blende",
     "sonstiges",
 ]
 FIELDS_MAX = 40
@@ -64,6 +68,12 @@ SECRET = re.compile(
 class KindOut(BaseModel):
     key: str
     name: str
+    # Aktiv oder passiv: fest, aus den Anschlüssen oder zur Wahl
+    rule: Rule
+
+
+def kinds_out() -> list[KindOut]:
+    return [KindOut(key=key, name=name, rule=rule_of(key)) for key, name in KINDS.items()]
 
 
 class ModelOut(BaseModel):
@@ -71,6 +81,8 @@ class ModelOut(BaseModel):
     name: str
     kind: str
     kind_text: str
+    # Gewählt bei „Sonstiges“; Vorgabe für neue Geräte
+    passive: bool
     units: float
     half_depth: bool
     ports: list[PortGroupIn]
@@ -135,6 +147,7 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
                 name=row.name,
                 kind=row.kind,
                 kind_text=KINDS.get(row.kind, row.kind),
+                passive=row.passive,
                 units=row.units,
                 half_depth=row.half_depth,
                 ports=[PortGroupIn(**item) for item in row.ports],
@@ -158,7 +171,7 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
             )
             for row in fields_for(db)
         ],
-        kinds=[KindOut(key=key, name=name) for key, name in KINDS.items()],
+        kinds=kinds_out(),
         inventory_models=refs(names),
         roles=roles_out(db, user, access),
         can_create_roles=may_create_roles(user, access),
@@ -171,6 +184,8 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
 class ModelIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     kind: Kind
+    # Nur bei „Sonstiges“; None (vor dem Update geöffnete Seite): bleibt
+    passive: bool | None = None
     units: HalfUnits = 1
     half_depth: bool = False
     ports: list[PortGroupIn] = Field(default_factory=list, max_length=GROUPS_MAX)
@@ -210,6 +225,10 @@ def fill_model(db: Session, row: RackModel, body: ModelIn) -> None:
         if taken is not None:
             raise conflict(f"Dieses Modell aus dem IT-Bestand gehört schon zu „{taken}“.")
     row.name = body.name
+    if body.kind != CHOICE:
+        row.passive = False
+    elif body.passive is not None or row.kind != CHOICE:
+        row.passive = bool(body.passive)
     row.kind = body.kind
     row.units = body.units
     row.half_depth = body.half_depth
@@ -233,7 +252,13 @@ def new_model(db: Session, user: CurrentUser, ip: str | None, body: ModelIn) -> 
 
 def model_audit(row: RackModel) -> dict[str, object]:
     ports = model_summary(row.ports)
-    return {"name": row.name, "art": row.kind, "hoehe": row.units, "anschluesse": ports}
+    return {
+        "name": row.name,
+        "art": row.kind,
+        **({"passiv": row.passive} if row.kind == CHOICE else {}),
+        "hoehe": row.units,
+        "anschluesse": ports,
+    }
 
 
 @router.post("/modelle")

@@ -68,12 +68,14 @@ export function DeviceHead({
           <Responsible value={device.responsible} links />
         </dd>
       </div>
-      <div>
-        <dt>Anschlüsse</dt>
-        <dd>
-          <PortUse detail={detail} />
-        </dd>
-      </div>
+      {(device.active || detail.ports.length > 0) && (
+        <div>
+          <dt>Anschlüsse</dt>
+          <dd>
+            <PortUse detail={detail} />
+          </dd>
+        </div>
+      )}
       {read && source?.read_at && (
         <div>
           <dt>VLANs am Switch gelesen</dt>

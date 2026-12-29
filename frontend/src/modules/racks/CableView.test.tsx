@@ -21,6 +21,7 @@ const mounted = (id: number, name: string, unit: number): Mounted => ({
   name,
   kind: name.startsWith("PF") ? "patchfeld" : "switch",
   kind_text: name.startsWith("PF") ? "Patchfeld" : "Switch",
+  active: !name.startsWith("PF"),
   unit,
   units: 1,
   side: "vorn",
