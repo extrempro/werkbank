@@ -20,7 +20,7 @@ export async function post(page: Page, path: string, data: unknown) {
   expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
 }
 
-/** Reste eines früheren Laufs entfernen: Strecken, Geräte, Racks (je Profil eigene Namen). */
+/** Reste eines früheren Laufs entfernen: feste Leitungen, Geräte, Racks (je Profil eigene Namen). */
 export async function cleanUp(page: Page, tag: string) {
   const runs = (await (
     await page.request.get("/api/racks/strecken")

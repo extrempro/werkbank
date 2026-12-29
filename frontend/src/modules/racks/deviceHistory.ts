@@ -28,7 +28,7 @@ function kindOf(field: string): HistoryKind {
   if (field.startsWith(VLANS)) {
     return "vlan";
   }
-  return /^(Kabel an |PoE an |Anschluss |(Strecke|Anordnung|Anschlüsse)$)/.test(field)
+  return /^(Kabel an |PoE an |Anschluss |(Strecke|Feste Leitung|Anordnung|Anschlüsse)$)/.test(field)
     ? "kabel"
     : "geraet";
 }
@@ -106,7 +106,10 @@ const linesOf = (row: NetHistory): HistoryLine[] =>
       : [
           {
             kind,
-            title: feld.replace(/^(Kabel|PoE) an (?=\d+$)/, "$1 an Anschluss "),
+            // Ältere Einträge heißen noch „Strecke“
+            title: feld
+              .replace(/^(Kabel|PoE) an (?=\d+$)/, "$1 an Anschluss ")
+              .replace(/^Strecke$/, "Feste Leitung"),
             before: vorher,
             after: nachher,
           },

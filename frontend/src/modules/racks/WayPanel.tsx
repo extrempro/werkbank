@@ -14,7 +14,7 @@ import { POE_WAY_OUT } from "./poe";
 
 /**
  * Weg eines Anschlusses: alle Stationen vom einen Ende zum anderen, je Raum ein Kasten, dazwischen
- * Kabel und Strecken. Wer darf, verbindet und trennt hier.
+ * Kabel und feste Leitungen. Wer darf, verbindet und trennt hier.
  */
 export function WayPanel({
   portId,

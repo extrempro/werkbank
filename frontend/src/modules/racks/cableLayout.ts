@@ -28,11 +28,11 @@ const RIM = 8;
 /** Platz für den Gerätenamen links auf der Blende */
 export const NAME = 112;
 
-/** Kabel oder eine Nummer einer Strecke */
+/** Kabel oder eine Nummer einer festen Leitung */
 export interface Wire {
   key: string;
   kind: string;
-  /** Kennung des Kabels; null: Strecke */
+  /** Kennung des Kabels; null: feste Leitung */
   cable: number | null;
   name: string;
   a: number;
@@ -57,7 +57,7 @@ export function wiresOf(wiring: Wiring): Wire[] {
       key: `s${line.run_id}-${line.no}`,
       kind: kinds.get(line.a) ?? "",
       cable: null,
-      name: `Strecke ${line.run}, Nr. ${line.no}`,
+      name: `Feste Leitung ${line.run}, Nr. ${line.no}`,
       a: line.a,
       b: line.b,
       room: line.room ? { id: line.room_id, name: line.room } : null,
@@ -192,7 +192,7 @@ export interface Plan {
   racks: PlacedRack[];
   devices: PlacedDevice[];
   ports: Map<number, PlacedPort>;
-  /** Schilder zu Räumen, in die Strecken führen */
+  /** Schilder zu Räumen, in die feste Leitungen führen */
   exits: { id: number | null; name: string; x: number; y: number }[];
   dividers: Divider[];
   /** Stehen mehrere Räume da, trägt auch der erste seinen Namen */

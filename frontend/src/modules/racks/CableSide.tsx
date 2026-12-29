@@ -73,7 +73,7 @@ function RoomFacts({ rooms, wires }: { rooms: readonly ShownRoom[]; wires: numbe
     <>
       <h2>{rooms.length === 1 && first ? roomLabel(first.data.room) : `${rooms.length} Räume`}</h2>
       <p className="small">
-        {rackCount(count)}, {wires} Kabel und Strecken
+        {rackCount(count)}, {wires} Kabel und feste Leitungen
       </p>
       <p>Wähl ein Gerät, einen Anschluss oder ein Kabel, dann leuchtet nur dieser Weg.</p>
       {rooms.map(({ data }) => (

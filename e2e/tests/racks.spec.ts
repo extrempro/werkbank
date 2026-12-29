@@ -801,7 +801,7 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
   }
 });
 
-test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
+test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", async ({
   page,
 }, testInfo) => {
   const tag = `k-${tagOf(testInfo)}`;
@@ -810,13 +810,15 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   await cleanUp(page, tag);
   const { drawn, devices } = await twoRooms(page, tag, rooms);
 
-  // Strecke zwischen den beiden Patchfeldern anlegen
+  // Feste Leitung zwischen den beiden Patchfeldern anlegen
   await loginAs(page, MANAGE, "Rita Rack");
   await page.goto("/");
-  await openPage(page, "IT-Bestand", "Strecken");
-  await expect(page).toHaveURL(/\/bestand\/racks\/strecken$/);
-  await page.getByRole("button", { name: "Strecke anlegen" }).click();
-  const form = page.getByRole("dialog", { name: "Strecke anlegen" });
+  await openPage(page, "IT-Bestand", "Kabel");
+  await expect(page).toHaveURL(/\/bestand\/racks\/kabel$/);
+  await page.getByRole("tab", { name: /^Feste Leitungen/ }).click();
+  await expect(page).toHaveURL(/\?reiter=fest$/);
+  await page.getByRole("button", { name: "Feste Leitung anlegen" }).click();
+  const form = page.getByRole("dialog", { name: "Feste Leitung anlegen" });
   await form.getByLabel(/^Name/).fill(`S ${tag}`);
   const choose = async (label: string, name: string) => {
     const card = form
@@ -839,8 +841,8 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   await expect(form.getByText(/führt der Reihe nach zu/)).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await form.getByRole("button", { name: "Strecke anlegen" }).click();
-  await expect(page.getByText("Die Strecke ist angelegt.")).toBeVisible();
+  await form.getByRole("button", { name: "Feste Leitung anlegen" }).click();
+  await expect(page.getByText("Die feste Leitung ist angelegt.")).toBeVisible();
   await page.getByLabel("Suchen").fill(tag);
   await expect(page.getByText("0 von 24")).toBeVisible();
   await expectNoA11yViolations(page);
@@ -974,8 +976,13 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
     const box = (await port.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await expect(drawing.locator("[data-weg]")).not.toHaveCount(0);
+    // Der Weg führt in einen anderen Raum: Dessen Racks kommen nach und ändern die Zeichnung
+    const otherRoom = page.waitForResponse((response) =>
+      /\/api\/racks\/raum\/\d+\/kabel$/.test(response.url()),
+    );
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page).toHaveURL(/anschluss=\d+/);
+    await (await otherRoom).finished();
     // Mit der rechten Maustaste verschieben, auch über den Rand hinaus; ein Klick ist das nicht
     const frame = page.getByRole("region", {
       name: "Zeichnung der Racks mit Kabeln",
@@ -986,6 +993,18 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
     await all.click();
     await expect(all).toHaveAttribute("aria-pressed", "true");
     await frame.scrollIntoViewIfNeeded();
+    let last = "";
+    await expect
+      .poll(
+        async () => {
+          const now = JSON.stringify(await drawing.boundingBox());
+          const still = now === last;
+          last = now;
+          return still;
+        },
+        { intervals: [150] },
+      )
+      .toBe(true);
     const area = (await frame.boundingBox())!;
     const before = (await drawing.boundingBox())!;
     await page.mouse.move(area.x + 100, area.y + 200);
@@ -1002,7 +1021,7 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
     .getByRole("button", { name: /verbunden mit .*, Weg zeigen$/ })
     .click();
 
-  // Belegung der Strecke
+  // Belegung der festen Leitung
   await way.getByRole("link", { name: `S ${tag}` }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: `S ${tag}` }),
@@ -1010,6 +1029,36 @@ test("Kabel und Strecken: zwei Räume verbinden, Weg ansehen, trennen", async ({
   await expect(page.getByText(/1 von 24 belegt/)).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
+
+  // Liste aller Kabel: die Suche gilt für beide Reiter, das Blatt zeigt den ganzen Weg
+  await page.goto("/bestand/racks/kabel");
+  await page.getByLabel("Suchen").fill(tag);
+  await expect(page.getByRole("tab", { name: "Patchkabel (2)" })).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "Feste Leitungen (1)" }),
+  ).toBeVisible();
+  await expect(page.getByText(`über S ${tag}`).first()).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page
+    .getByRole("button", { name: `switch0-${tag}, Anschluss 1` })
+    .click();
+  const sheet = page.getByRole("dialog", { name: /^Patchkabel switch0/ });
+  await expect(
+    sheet.getByRole("link", { name: new RegExp(`^switch1-${tag}`) }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await sheet.getByRole("button", { name: "Bezeichnung ändern" }).click();
+  const naming = page.getByRole("dialog", { name: "Kabel bezeichnen" });
+  await naming.getByLabel(/^Bezeichnung/).fill(`K ${tag}`);
+  await naming.getByRole("button", { name: "Speichern" }).click();
+  await expect(
+    page.getByText("Die Bezeichnung ist gespeichert."),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText(`K ${tag}`, { exact: true })).toBeVisible();
 
   // Nur lesen: Weg ja, ändern nein
   await loginAs(page, ["Racks.Reader"], "Lea Liest");
@@ -1067,7 +1116,7 @@ test("Viele Räume: auf der Seite „Racks“ finden, über den Titel wechseln, 
   await page.getByLabel("Suchen").fill(tag);
   const cards = page.locator(".room-card");
   await expect(cards).toHaveCount(2);
-  await expect(cards.first()).toContainText("1 Rack · 1 Strecke");
+  await expect(cards.first()).toContainText("1 Rack · 1 feste Leitung");
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await cards.filter({ hasText: rooms[0] }).click();

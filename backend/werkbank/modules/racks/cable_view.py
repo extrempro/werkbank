@@ -1,4 +1,4 @@
-"""Raumansicht mit Kabeln: alle Anschlüsse eines Raums, was darin steckt und wohin Strecken führen.
+"""Raumansicht mit Kabeln: alle Anschlüsse eines Raums, was darin steckt, wohin es weitergeht.
 
 Die Anordnung zeichnet der Browser; hier steht nur, was zusammengehört. Lesen darf das, wer Racks
 lesen darf, wie beim Weg eines einzelnen Anschlusses.
@@ -43,7 +43,7 @@ class WiredCable(BaseModel):
 
 
 class WiredLine(BaseModel):
-    """Eine Nummer einer Strecke, von einem Anschluss in diesem Raum aus."""
+    """Eine Nummer einer festen Leitung, von einem Anschluss in diesem Raum aus."""
 
     run_id: int
     run: str
@@ -138,7 +138,7 @@ def _lines(db: Session, ports: list[_Port], room_id: int, rooms: dict[int, str])
     for port, run in here:
         for other, end_room in ends.get((run, port.run_no), []):
             inside = end_room == room_id
-            # Liegt beides hier, genügt die Strecke einmal
+            # Liegt beides hier, genügt die Leitung einmal
             if other == port.id or (inside and other < port.id) or run not in names:
                 continue
             out.append(

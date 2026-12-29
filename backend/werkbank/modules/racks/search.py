@@ -1,4 +1,4 @@
-"""Suche in „Racks & Kabel“: Racks, Geräte, Modelle, Strecken, Räume und Access Points."""
+"""Suche in „Racks & Kabel“: Racks, Geräte, Modelle, Kabel, Räume und Access Points."""
 
 from sqlalchemy import case, cast, func, select
 from sqlalchemy.orm import aliased
@@ -15,10 +15,12 @@ from werkbank.modules.inventory.models import (
 )
 from werkbank.modules.monitoring.fortigate.models import FgDevice
 from werkbank.modules.racks.access_point_view import sees_new, sees_stock
+from werkbank.modules.racks.cables import PATCH, cable_ends
 from werkbank.modules.racks.common import RACK_ROLES, he_text
 from werkbank.modules.racks.models import (
     KINDS,
     Rack,
+    RackCable,
     RackDevice,
     RackField,
     RackModel,
@@ -44,6 +46,7 @@ def racks_search(ctx: SearchContext) -> list[SearchHit]:
         *_racks(ctx),
         *_devices(ctx),
         *_models(ctx),
+        *_cables(ctx),
         *_runs(ctx),
         *_rooms(ctx),
         *_access_points(ctx),
@@ -216,6 +219,30 @@ def _models(ctx: SearchContext) -> list[SearchHit]:
     ]
 
 
+def _cables(ctx: SearchContext) -> list[SearchHit]:
+    """Nur an der Bezeichnung: Nach Geräten gesucht stünde sonst jedes Kabel daran in der Liste."""
+    rows = ctx.db.scalars(
+        select(RackCable)
+        .where(ctx.where(RackCable.label))
+        .order_by(ctx.order(RackCable.label), func.lower(RackCable.label), RackCable.id)
+        .limit(FETCH_PER_KIND)
+    ).all()
+    ends = cable_ends(ctx.db, [row.id for row in rows])
+    return [
+        SearchHit(
+            module=MODULE,
+            kind="Patchkabel",
+            title=row.label,
+            subtitle=" nach ".join(
+                ref.title
+                for ref in sorted(ends.get(row.id, []), key=lambda ref: ref.device_kind == PATCH)
+            ),
+            link=f"/bestand/racks/kabel?auswahl={row.id}",
+        )
+        for row in rows
+    ]
+
+
 def _runs(ctx: SearchContext) -> list[SearchHit]:
     start, end = aliased(RackDevice), aliased(RackDevice)
     rows = ctx.db.execute(
@@ -229,10 +256,10 @@ def _runs(ctx: SearchContext) -> list[SearchHit]:
     return [
         SearchHit(
             module=MODULE,
-            kind="Strecke",
+            kind="Feste Leitung",
             title=run.name,
             subtitle=f"von {a} nach {b}",
-            link=f"/bestand/racks/strecken/{run.id}",
+            link=f"/bestand/racks/kabel/fest/{run.id}",
         )
         for run, a, b in rows
     ]

@@ -95,7 +95,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "/bestand/racks": RACKS,
     "/bestand/racks/topologie": RACKS,
     "/bestand/racks/geraete": RACKS,
-    "/bestand/racks/strecken": RACKS,
+    "/bestand/racks/kabel": RACKS,
     "/bestand/racks/access-points": RACKS,
     "/bestand/racks/modelle": RACKS,
     "/bestand/import-export": NETZ + RACKS,
@@ -173,6 +173,10 @@ TOOL_CATEGORIES = (
 PAGES.update({f"/it-tools/kategorie/{c}": (Role.TOOLS_USER,) for c in TOOL_CATEGORIES})
 
 
+# Umbenannte Seiten: Angeheftetes und zuletzt Besuchtes führt weiter auf die neue Adresse
+MOVED = {"/bestand/racks/strecken": "/bestand/racks/kabel"}
+
+
 # Ein einzelnes Projekt im Menü (ob die Person es sieht, entscheidet die Oberfläche anhand der
 # Projektliste vom Server; unsichtbare Projekte erscheinen dort nicht)
 PROJECT_PAGE = re.compile(r"^/projekte/[1-9][0-9]{0,8}$")
@@ -211,10 +215,11 @@ def _entries(db: Session, user_id: uuid.UUID, kind: Literal["pin", "recent"]) ->
 
 
 def prefs(db: Session, user: CurrentUser) -> PrefsOut:
-    return PrefsOut(
-        pinned=[e.path for e in _entries(db, user.user_id, "pin") if allowed(user, e.path)],
-        recent=[e.path for e in _entries(db, user.user_id, "recent") if allowed(user, e.path)],
-    )
+    def paths(kind: Literal["pin", "recent"]) -> list[str]:
+        found = [MOVED.get(entry.path, entry.path) for entry in _entries(db, user.user_id, kind)]
+        return [path for path in dict.fromkeys(found) if allowed(user, path)]
+
+    return PrefsOut(pinned=paths("pin"), recent=paths("recent"))
 
 
 def _invalid(detail: str) -> HTTPException:
@@ -230,7 +235,7 @@ def read_prefs(user: CurrentUserDep, db: DbDep) -> PrefsOut:
 @router.put("/pins")
 def save_pins(body: PinsIn, user: CurrentUserDep, db: DbDep) -> PrefsOut:
     """Ersetzt die angehefteten Seiten (Reihenfolge wie übergeben, höchstens 20)."""
-    paths = list(dict.fromkeys(body.paths))
+    paths = list(dict.fromkeys(MOVED.get(path, path) for path in body.paths))
     for path in paths:
         if len(path) > PATH_MAX or not allowed(user, path):
             raise _invalid("Diese Seite lässt sich nicht anheften.")

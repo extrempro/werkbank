@@ -1,7 +1,7 @@
 """Kabel: zwei Anschlüsse verbinden oder trennen, und der Weg eines Anschlusses.
 
 Ein Kabel steckt zwischen zwei Anschlüssen derselben Art im selben Raum. In andere Räume geht es
-über Strecken (runs.py): Vorn am Patchfeld steckt das Kabel, hinten ist die Strecke aufgelegt.
+über feste Leitungen (runs.py): Vorn am Patchfeld steckt das Kabel, hinten liegt die Leitung auf.
 Verbinden und trennen darf, wer mindestens eins der beiden Geräte pflegt.
 """
 
@@ -187,11 +187,11 @@ def mark_connections(db: Session, groups: list[PortGroupOut]) -> None:
 
 
 class ViaOut(BaseModel):
-    """Womit es zur Station geht: ein gestecktes Kabel oder die Nummer einer Strecke."""
+    """Womit es zur Station geht: ein gestecktes Kabel oder die Nummer einer festen Leitung."""
 
     type: Literal["kabel", "strecke"]
     id: int
-    # Bezeichnung des Kabels (darf fehlen) oder Name der Strecke
+    # Bezeichnung des Kabels (darf fehlen) oder Name der festen Leitung
     name: str
     no: int | None
     kind: str
@@ -270,7 +270,7 @@ class WayOut(BaseModel):
 
 @dataclass
 class _Walk:
-    """Stationen in eine Richtung: abwechselnd vorn (Kabel) und hinten (Strecke)."""
+    """Stationen in eine Richtung: abwechselnd vorn (Kabel) und hinten (feste Leitung)."""
 
     stops: list[tuple[PortRef, ViaOut]]
     ring: bool = False
@@ -389,7 +389,7 @@ def _supply(db: Session, start: PortRef, rooms: dict[int, RoomRef]) -> SupplyOut
 
 @router.get("/anschluesse/{port_id}")
 def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
-    """Wohin führt der Anschluss? Alle Stationen, durch Patchfelder und Strecken hindurch."""
+    """Wohin führt der Anschluss? Alle Stationen, durch Patchfelder und feste Leitungen hindurch."""
     start = _port(db, port_id)
     access = rack_access(db, user)
     right = _walk(db, start, front=True)
@@ -541,7 +541,7 @@ class FreePort(BaseModel):
     id: int
     name: str
     label: str
-    # Raum am anderen Ende der Strecke, die hinten aufgelegt ist
+    # Raum am anderen Ende der festen Leitung, die hinten aufgelegt ist
     leads_to: str
     # z. B. „liefert PoE+ (at)“
     poe: str
@@ -562,7 +562,7 @@ class FreeOut(BaseModel):
 
 
 def leads_to(db: Session, refs: Iterable[PortRef], rooms: dict[int, RoomRef]) -> dict[int, str]:
-    """Je Anschluss mit Strecke: wohin sie führt, z. B. „Serverraum 2 (S1)“."""
+    """Je Anschluss mit fester Leitung: wohin sie führt, z. B. „Serverraum 2 (S1)“."""
     refs = [ref for ref in refs if ref.run_id is not None]
     runs = {
         run.id: run
@@ -591,7 +591,7 @@ def leads_to(db: Session, refs: Iterable[PortRef], rooms: dict[int, RoomRef]) ->
 
 def _goes_with(start: PortRef) -> list[ColumnElement[bool]]:
     """Womit sich ein Anschluss verbinden lässt: gleiche Art, gleicher Raum. Zwei Anschlüsse
-    desselben Geräts nur am Patchfeld, um zwei Strecken aneinanderzuhängen."""
+    desselben Geräts nur am Patchfeld, um zwei feste Leitungen aneinanderzuhängen."""
     return [
         RackPort.id != start.id,
         # Gleich geschrieben zählt immer: Datenbank und Python wandeln seltene Buchstaben
@@ -902,7 +902,7 @@ def cable_counts(db: Session, device_ids: Collection[int]) -> dict[int, int]:
 
 
 def run_names(db: Session, device_ids: Collection[int]) -> dict[int, str]:
-    """Geräte mit aufgelegter Strecke und deren Name; sie bleiben, bis die Strecke gelöscht ist."""
+    """Geräte mit fester Leitung und deren Name; sie bleiben, bis die Leitung gelöscht ist."""
     out: dict[int, str] = {}
     for run in db.scalars(select(RackRun).order_by(func.lower(RackRun.name))):
         for device_id in (run.a_device_id, run.b_device_id):
@@ -912,10 +912,10 @@ def run_names(db: Session, device_ids: Collection[int]) -> dict[int, str]:
 
 
 def patch_problem(db: Session, device_id: int) -> tuple[str, str] | None:
-    """Vor dem Wechsel der Art: Nur ein Patchfeld hat Strecken und Kabel zu sich selbst. Der
-    Grund als Satz und kurz für die Mehrfachbearbeitung."""
+    """Vor dem Wechsel der Art: Nur ein Patchfeld hat feste Leitungen und Kabel zu sich
+    selbst. Der Grund als Satz und kurz für die Mehrfachbearbeitung."""
     if text := _run_text(db, device_id):
-        return text, "eine Strecke ist noch aufgelegt"
+        return text, "eine feste Leitung ist noch aufgelegt"
     if any(ref.plan_place_id for ref in port_refs(db, RackDevice.id == device_id)):
         return (
             "Hier ist noch ein Access Point aufgelegt. Nimm dort den Anschluss heraus.",
@@ -935,7 +935,7 @@ def _run_text(db: Session, device_id: int) -> str:
     name = run_names(db, [device_id]).get(device_id)
     if name is None:
         return ""
-    return f"Hinten ist noch die Strecke „{name}“ aufgelegt. Lösch sie zuerst."
+    return f"Hinten ist noch die feste Leitung „{name}“ aufgelegt. Lösch sie zuerst."
 
 
 def check_no_run(db: Session, device_id: int) -> None:
