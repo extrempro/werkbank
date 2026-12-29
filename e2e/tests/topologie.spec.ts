@@ -119,6 +119,13 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   // Mit der Tastatur verschieben; der Platz gilt für alle, also auch nach dem Leeren des Browsers
   const place = () => node("sw-1").getAttribute("transform");
   const before = await place();
+  // Gesperrt, bis man „Anordnung ändern“ wählt
+  await node("sw-1").focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  expect(await place()).toBe(before);
+  await page.getByRole("button", { name: "Anordnung ändern" }).click();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
   await node("sw-1").focus();
   const saved = page.waitForResponse((answer) =>
     answer.url().endsWith("/api/racks/topologie/lage"),
@@ -131,12 +138,17 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   await page.reload();
   await expect(card).toBeVisible();
   expect(await place()).toBe(after);
+  await expect(
+    page.getByRole("button", { name: "Automatisch anordnen" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Anordnung ändern" }).click();
   await page.getByRole("button", { name: "Automatisch anordnen" }).click();
   const ask = page.getByRole("alertdialog", { name: "Automatisch anordnen?" });
   await expect(ask).toContainText("gilt für alle");
   await ask.getByRole("button", { name: "Automatisch anordnen" }).click();
   await expect(ask).toHaveCount(0);
   await expect.poll(place).toBe(before);
+  await page.getByRole("button", { name: "Fertig" }).click();
 
   // Ein Klick auf ein anderes Gerät wechselt die Karte, Esc schließt sie
   await node("fw").focus();
@@ -270,6 +282,7 @@ test("Topologie: Gerät mit der Maus ziehen, dunkel lesbar", async ({
   const card = page.getByRole("region", { name: `sw-2 ${tag}` });
   await expect(card).toBeVisible();
   await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Anordnung ändern" }).click();
   const node = page.getByRole("button", { name: `sw-2 ${tag}, ` });
   const middle = async () => {
     const box = (await node.boundingBox())!;

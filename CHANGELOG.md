@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.427.0] – 2026-12-29
+
+### Neu
+
+- **Topologie, Netzplan:** Eine Leitung unter der Maus wird hervorgehoben, ein Tooltip nennt beide Enden.
+
+### Geändert
+
+- **Topologie, Netzplan:** Jede Leitung bekommt eine eigene Spur mit mehr Abstand, Ecken sind abgerundet (`topologyLayout.ts`). Gassen und Lücken wachsen mit der Zahl der Leitungen, die Anordnung der Geräte bleibt.
+- **Topologie, Netzplan:** Die Geräte sind breiter, der Name steht in einer Zeile. Am Rand bleibt nur noch so viel Platz, wie Leitungen dort laufen.
+- **Topologie, Netzplan:** Geräte lassen sich erst nach „Anordnung ändern“ verschieben. „Automatisch anordnen“ steht jetzt ebenfalls dort.
+
 ## [0.426.0] – 2026-12-29
 
 ### Geändert

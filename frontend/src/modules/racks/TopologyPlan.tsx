@@ -35,6 +35,7 @@ import {
   laneOf,
   neighborOf,
   roomArea,
+  rounded,
   shortName,
   tunnelWay,
   wayOf,
@@ -63,11 +64,15 @@ const ARROWS: Partial<Record<string, Point>> = {
 
 function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: Marks }) {
   const lanes = hubsOf(net.data.tunnels);
+  // Leitung unter der Maus: Sie bleibt kräftig, die übrigen treten zurück
+  const [over, setOver] = useState<string | null>(null);
+  const nameOf = (id: number) => net.units.get(id)?.name ?? "";
   const rows = [
     ...net.data.links.map((link) => {
       const lane = laneOf(drawing, link);
       return {
         key: `leitung-${link.id}`,
+        name: `${nameOf(link.a)} – ${nameOf(link.b)}`,
         d: wayOf(drawing, link),
         tone: marks.link(link),
         farbe: lane === null ? undefined : String(lane),
@@ -80,6 +85,7 @@ function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: 
           .filter(({ unit }) => isGate(unit))
           .map((box) => ({
             key: `internet-${box.unit.id}`,
+            name: `${box.unit.name} – Internet`,
             d: gateWay(drawing, box),
             tone: marks.gate(box.unit),
             farbe: "internet",
@@ -89,6 +95,7 @@ function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: 
       : []),
     ...net.data.tunnels.map((tunnel) => ({
       key: `vpn-${tunnel.a}-${tunnel.b}`,
+      name: `VPN: ${nameOf(tunnel.a)} – ${nameOf(tunnel.b)}`,
       d: tunnelWay(drawing, tunnel, lanes.get(tunnel) ?? 0),
       tone: marks.tunnel(tunnel),
       farbe: "vpn",
@@ -106,7 +113,7 @@ function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: 
       .map(({ key, d, farbe, stand, reihe }) => (
         <path
           key={key}
-          d={d}
+          d={rounded(d)}
           className="topo-link"
           data-farbe={farbe}
           data-stand={stand}
@@ -114,21 +121,44 @@ function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: 
           data-ton={tone || undefined}
         />
       ));
+  const here = rows.find(({ key }) => key === over);
   return (
-    <>
-      {/* Zusammen blass: Einzeln würden übereinanderliegende Leitungen wieder kräftig */}
-      <g className="topo-pale">{draw("blass")}</g>
-      {draw("")}
-      {draw("aus")}
-      {draw("weg")}
-      {/* Doppelte Linie: kein Kabel, sondern dass beide zusammengehören */}
-      {pairs.map(({ key, d, tone }) => (
-        <g key={key} className="topo-ha" data-ton={tone || undefined}>
-          <path d={d} />
-          <path d={d} />
-        </g>
+    <g className="topo-wires" data-zeigt={here !== undefined || undefined}>
+      <g className="topo-lines">
+        {/* Zusammen blass: Einzeln würden übereinanderliegende Leitungen wieder kräftig */}
+        <g className="topo-pale">{draw("blass")}</g>
+        {draw("")}
+        {draw("aus")}
+        {draw("weg")}
+        {/* Doppelte Linie: kein Kabel, sondern dass beide zusammengehören */}
+        {pairs.map(({ key, d, tone }) => (
+          <g key={key} className="topo-ha" data-ton={tone || undefined}>
+            <path d={rounded(d)} />
+            <path d={rounded(d)} />
+          </g>
+        ))}
+      </g>
+      {here && (
+        <path
+          d={rounded(here.d)}
+          className="topo-link topo-over"
+          data-farbe={here.farbe}
+          data-stand={here.stand}
+        />
+      )}
+      {/* Breiter als die Linie, damit die Maus sie trifft */}
+      {rows.map(({ key, d, name }) => (
+        <path
+          key={key}
+          d={d}
+          className="topo-reach"
+          onPointerEnter={() => setOver(key)}
+          onPointerLeave={() => setOver(null)}
+        >
+          <title>{name}</title>
+        </path>
       ))}
-    </>
+    </g>
   );
 }
 
@@ -230,41 +260,32 @@ const nameIn = (unit: NetUnit, small: boolean) =>
       : haLines(unit)
           .map(({ text }) => text)
           .join(" ")
-    : shortName(unit.name, small ? 10 : unit.kind !== "switch" ? 12 : unit.core ? 15 : 13);
+    : shortName(unit.name, unit.kind === "switch" ? (small ? 20 : 25) : small ? 16 : 19);
 
 function Face({ box: { unit, w, h }, small }: { box: Box; small: boolean }) {
   const [left, top] = [-w / 2, -h / 2];
-  const big = unit.kind !== "switch" || unit.core;
-  const name = nameIn(unit, small);
+  const plug = unit.kind === "switch";
+  const big = !plug || unit.core;
+  const at = left + (small ? (plug ? 9 : 39) : plug ? 12 : 46);
   return (
     <>
       {unit.members > 0 && (
-        <rect className="topo-behind" x={left + 5} y={top - 5} width={w} height={h} rx={7} />
+        <rect className="topo-behind" x={left + 5} y={top - 5} width={w} height={h} rx={8} />
       )}
-      <rect className="topo-box" x={left} y={top} width={w} height={h} rx={7} />
+      <rect className="topo-box" x={left} y={top} width={w} height={h} rx={8} />
       {isMerged(unit) && !small ? (
         <HaFace unit={unit} left={left} />
-      ) : unit.kind === "switch" ? (
-        <>
-          <text x={left + 10} y={small ? 7 : big ? 0 : 2} className={big ? "topo-big" : undefined}>
-            {name}
-          </text>
-          {!small && <Ports x={left + 10} y={big ? 13 : 10} count={big ? 20 : 15} />}
-        </>
       ) : (
         <>
-          <Wall x={left + 11} y={-12} />
-          <text
-            x={left + 45}
-            y={small ? 7 : -1}
-            className={isMerged(unit) ? "topo-big topo-tight" : "topo-big"}
-          >
-            {name}
+          {!plug && <Wall x={left + (small ? 8 : 12)} y={-12} />}
+          <text x={at} y={small ? 8 : -2} className={big ? "topo-big" : undefined}>
+            {nameIn(unit, small)}
           </text>
+          {!small && plug && <Ports x={at} y={h / 2 - 8} count={big ? 20 : 16} />}
           {/* Trennt Name und Art, sonst gälten sie für Vorleseprogramme als ein Wort */}
-          {!small && " "}
-          {!small && (
-            <text x={left + 45} y={16} className="topo-kind">
+          {!small && !plug && " "}
+          {!small && !plug && (
+            <text x={at} y={17} className="topo-kind">
               {wallText(unit)}
             </text>
           )}
@@ -430,6 +451,9 @@ export function TopologyPlan({
   /** Gerät, dessen neuer Platz als Nächstes angeklickt wird */
   const [placing, setPlacing] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ id: number; by: Point } | null>(null);
+  /** Geräte lassen sich nur nach „Anordnung ändern“ verschieben, sonst ist der Plan gesperrt */
+  const [arranging, setArranging] = useState(false);
+  const mayMove = (id: number) => arranging && movable.has(id);
   const [ask, confirmDialog] = useConfirm();
   const touchOnly = useMediaQuery("(pointer: coarse)");
   const drawing = useMemo(() => {
@@ -478,7 +502,7 @@ export function TopologyPlan({
     return width > 0 ? width / drawing.width : 1;
   };
   useUnitDrag(svg, ratioOf, {
-    canMove: (id) => movable.has(id),
+    canMove: mayMove,
     onStart: () => camera()?.hold(),
     onMove: (id, by) => setDrag({ id, by }),
     onDrop: (id, by) => {
@@ -528,7 +552,7 @@ export function TopologyPlan({
     }
     if (event.key === "Enter" || event.key === " ") {
       choose(id);
-    } else if (arrow && event.shiftKey) {
+    } else if (arrow && event.shiftKey && mayMove(id)) {
       camera()?.hold();
       moveBy(id, [arrow[0] * KEY_MOVE, arrow[1] * KEY_MOVE]);
     } else if (arrow) {
@@ -559,6 +583,8 @@ export function TopologyPlan({
             setPlacing(null);
           } else if (selected ?? room) {
             onSelect(null);
+          } else {
+            setArranging(false);
           }
         }
       }}
@@ -585,13 +611,18 @@ export function TopologyPlan({
               // Maßstab der Zeichnung, wie die Räume im Grundriss
               data-abstand="verbunden"
               data-setzt={placing !== null || undefined}
+              data-ordnen={arranging || undefined}
               onClick={onClick}
             >
               <g aria-hidden="true">
                 {drawing.frames.map(({ x, y, w, h, title, below }) => (
                   <g key={`${x}-${y}`}>
                     <rect className="topo-frame" x={x} y={y} width={w} height={h} rx={14} />
-                    <text className="topo-section" x={x + 14} y={below ? y + h - 12 : y + 22}>
+                    <text
+                      className="topo-section"
+                      x={x + 14}
+                      y={below ? y + h - 12 : y + (small ? 26 : 22)}
+                    >
                       {title}
                     </text>
                   </g>
@@ -643,6 +674,7 @@ export function TopologyPlan({
                     key={unit.id}
                     className="topo-unit"
                     data-geraet={unit.id}
+                    data-fest={(arranging && !movable.has(unit.id)) || undefined}
                     data-art={unit.kind === "switch" ? (unit.core ? "core" : "switch") : unit.kind}
                     data-ton={marks.unit(unit) || undefined}
                     data-klaeren={open > 0 || undefined}
@@ -699,7 +731,7 @@ export function TopologyPlan({
             </div>
           ) : (
             card(
-              selected && movable.has(selected.id) && (
+              selected && mayMove(selected.id) && (
                 <button
                   type="button"
                   className="button button-secondary"
@@ -718,13 +750,29 @@ export function TopologyPlan({
         </div>
         <Legend net={net} drawing={drawing} />
         <div className="cable-foot">
-          <p className="small">
-            {touchOnly
-              ? "Antippen zeigt ein Gerät oder einen Raum. Zwei Finger verschieben und zoomen, im Vollbild verschiebt auch einer."
-              : `Klick auf ein Gerät oder einen Raum zeigt, was mit ihm ausfällt.${movable.size > 0 ? " Geräte lassen sich ziehen, die Anordnung gilt für alle." : ""}`}
+          <p className="small" role="status">
+            {arranging
+              ? touchOnly
+                ? "Gerät antippen und „Verschieben“ wählen. Der neue Platz gilt sofort für alle."
+                : "Geräte ziehen oder mit Umschalt und Pfeiltasten verschieben. Der neue Platz gilt sofort für alle."
+              : touchOnly
+                ? "Antippen zeigt ein Gerät oder einen Raum. Zwei Finger verschieben und zoomen, im Vollbild verschiebt auch einer."
+                : "Klick auf ein Gerät oder einen Raum zeigt, was mit ihm ausfällt."}
           </p>
           <div className="actions">
-            {changed && (
+            {movable.size > 0 && (
+              <button
+                type="button"
+                className={arranging ? "button button-primary" : "button button-ghost"}
+                onClick={() => {
+                  setPlacing(null);
+                  setArranging(!arranging);
+                }}
+              >
+                {arranging ? "Fertig" : "Anordnung ändern"}
+              </button>
+            )}
+            {arranging && changed && (
               <button
                 type="button"
                 className="button button-ghost"
