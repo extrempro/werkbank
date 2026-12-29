@@ -78,6 +78,7 @@ import {
   EXCHANGE_PATH,
   RACK_ACCESS_POINTS_PATH,
   RACK_CABLES_PATH,
+  RACK_TOPOLOGY_PATH,
   RACKS_PATH,
   NETZ_DNS_PATH,
   MONITORING_ZABBIX_HOSTS_PATH,
@@ -183,6 +184,7 @@ import { RacksPage } from "../modules/racks/RacksPage";
 import { RunPage } from "../modules/racks/RunPage";
 import { AccessPointsPage } from "../modules/racks/AccessPointsPage";
 import { CablesPage } from "../modules/racks/CablesPage";
+import { TopologyPage } from "../modules/racks/TopologyPage";
 import { RoomPage } from "../modules/racks/RoomPage";
 import { CheckPage as NetzCheckPage } from "../modules/network/CheckPage";
 import { ZonePage } from "../modules/network/ZonePage";
@@ -878,6 +880,8 @@ export function Layout({ me }: LayoutProps) {
     page = <DevicePage key={rackDeviceId} id={rackDeviceId} />;
   } else if (path === RACK_ACCESS_POINTS_PATH && current) {
     page = <AccessPointsPage />;
+  } else if (path === RACK_TOPOLOGY_PATH && current) {
+    page = <TopologyPage />;
   } else if (path === RACK_CABLES_PATH && current) {
     page = <CablesPage />;
   } else if (rackRunId !== null && items.some((item) => item.path === RACK_CABLES_PATH)) {

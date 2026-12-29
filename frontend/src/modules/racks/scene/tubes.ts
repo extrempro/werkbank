@@ -11,7 +11,8 @@ import type { P3 } from "./space";
 
 const ROUND = 0.035;
 
-export function curveOf(route: readonly P3[]): CurvePath<Vector3> {
+/** `round`: so weit vor einer Ecke beginnt die Rundung */
+export function curveOf(route: readonly P3[], round = ROUND): CurvePath<Vector3> {
   const points = route
     .map(([x, y, z]) => new Vector3(x, y, z))
     .filter((point, index, all) => index === 0 || point.distanceTo(all[index - 1]!) > 0.002);
@@ -21,7 +22,7 @@ export function curveOf(route: readonly P3[]): CurvePath<Vector3> {
     const corner = points[index]!;
     const next = points[index + 1]!;
     const [before, after] = [from.distanceTo(corner), corner.distanceTo(next)];
-    const cut = Math.min(ROUND, before / 2, after / 2);
+    const cut = Math.min(round, before / 2, after / 2);
     const enter = corner.clone().lerp(from, cut / before);
     const leave = corner.clone().lerp(next, cut / after);
     if (enter.distanceTo(from) > 1e-4) {

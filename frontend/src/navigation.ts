@@ -106,6 +106,7 @@ export const NETZ_VLANS_PATH = "/bestand/netz/vlans";
 export const NETZ_VLANS_CHECK_PATH = "/bestand/netz/vlans/abgleich";
 export const NETZ_AREAS_PATH = "/bestand/netz/bereiche";
 export const RACKS_PATH = "/bestand/racks";
+export const RACK_TOPOLOGY_PATH = "/bestand/racks/topologie";
 export const RACK_ROOMS_PATH = "/bestand/racks/raum";
 export const RACK_DEVICES_PATH = "/bestand/racks/geraete";
 export const RACK_CABLES_PATH = "/bestand/racks/kabel";
@@ -375,6 +376,7 @@ function inventoryArea(roles: readonly string[], personItems: NavItem[]): NavAre
     groups.push({
       title: "Racks & Kabel",
       items: [
+        { path: RACK_TOPOLOGY_PATH, label: "Topologie", icon: "netzwerk" },
         { path: RACKS_PATH, label: "Racks", icon: "rack" },
         { path: RACK_DEVICES_PATH, label: "Rack-Geräte", icon: "geraet" },
         { path: RACK_CABLES_PATH, label: "Kabel", icon: "link" },

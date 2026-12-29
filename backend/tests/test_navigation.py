@@ -58,6 +58,8 @@ def test_allowed_follows_roles() -> None:
     assert not allowed(user("Netz.Reader"), "/bestand/racks/kabel")
     assert allowed(user("Racks.Reader"), "/bestand/racks/access-points")
     assert not allowed(user("Bestand.Reader"), "/bestand/racks/access-points")
+    assert allowed(user("Racks.Reader"), "/bestand/racks/topologie")
+    assert not allowed(user("Bestand.Reader", "Netz.Reader"), "/bestand/racks/topologie")
     assert allowed(user("Racks.Reader"), "/bestand/standorte")
     assert allowed(user("Bestand.Reader"), "/bestand/standorte")
     assert allowed(user("Standorte.Reader"), "/bestand/standorte")

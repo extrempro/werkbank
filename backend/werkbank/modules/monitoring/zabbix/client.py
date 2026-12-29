@@ -38,10 +38,13 @@ NEEDED_METHODS: tuple[str, ...] = (
     "token.get",
 )
 
-# Nur für die VLANs der Switches (racks/vlan_readings.py); ohne sie geht alles andere weiter
+# Nur für VLANs und Nachbarn der Switches (racks/vlan_readings.py, neighbor_readings.py);
+# ohne sie geht alles andere weiter
 OPTIONAL_METHODS: tuple[str, ...] = ("item.get",)
 # Schlüssel des Items, in dem die Zusatzvorlagen die VLANs eines Switches ablegen
 VLAN_KEY = "werkbank.vlans"
+# Ebenso für die Nachbarn, die ein Switch per LLDP sieht
+NEIGHBOR_KEY = "werkbank.nachbarn"
 # Werte bis 65.000 Zeichen; so bleibt eine Antwort sicher unter MAX_RESPONSE_BYTES
 VLAN_CHUNK = 50
 
@@ -272,9 +275,9 @@ class RoleCheck:
 
 
 @dataclass(frozen=True)
-class VlanItem:
-    """Gelesene VLANs eines Hosts. Ist der Wert älter als ein Tag, nennt Zabbix ihn nicht mehr:
-    dann ist `value` leer und `clock` 0."""
+class TextItem:
+    """Text aus einer Zusatzvorlage für einen Host. Ist der Wert älter als ein Tag, nennt
+    Zabbix ihn nicht mehr: dann ist `value` leer und `clock` 0."""
 
     hostid: str
     value: str
@@ -558,14 +561,21 @@ class ZabbixClient:
             )
         return hosts
 
-    # ---------- VLANs der Switches ----------
+    # ---------- VLANs und Nachbarn der Switches ----------
 
-    def vlan_items(self) -> list[VlanItem]:
+    def vlan_items(self) -> list[TextItem]:
         """Die Items mit den VLANs aller überwachten Switches samt letztem Wert"""
+        return self._text_items(VLAN_KEY)
+
+    def neighbor_items(self) -> list[TextItem]:
+        """Die Items mit den Nachbarn aller überwachten Switches samt letztem Wert"""
+        return self._text_items(NEIGHBOR_KEY)
+
+    def _text_items(self, key: str) -> list[TextItem]:
         rows = self._list(
             "item.get",
             {
-                "filter": {"key_": VLAN_KEY},
+                "filter": {"key_": key},
                 "monitored": True,
                 "output": ["itemid", "hostid", "state"],
             },
@@ -585,7 +595,7 @@ class ZabbixClient:
         for row, itemid in zip(rows, itemids, strict=True):
             found = values.get(itemid, {})
             out.append(
-                VlanItem(
+                TextItem(
                     hostid=_text(row.get("hostid"), 20),
                     value=str(found.get("lastvalue") or ""),
                     clock=_int(found.get("lastclock")),

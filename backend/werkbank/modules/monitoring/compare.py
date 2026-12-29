@@ -17,6 +17,8 @@ MISSING = "fehlt"
 INACTIVE = "inaktiv"
 ERROR = "fehler"
 PROBLEMS = (DIFF, MISSING, ERROR)
+# Stand aus dem DNS übernommen, der nächste Lauf prüft neu (setzt die Übernahme)
+ADOPTED = "uebernommen"
 
 # Typen, die der Abgleich prüft; andere Einträge aus NetBox werden gezählt, aber nicht abgefragt
 CHECKED_TYPES = ("A", "AAAA", "CNAME", "MX", "TXT", "CAA", "NS", "SRV", "PTR", "SOA", "SPF")
@@ -154,6 +156,21 @@ def compare_values(
     return missing, extra
 
 
+def matched_values(type_name: str, zone: str, value: str, public: list[str]) -> list[str]:
+    """Die öffentlichen Werte, denen ein Wert der Zone entspricht (gleiche Regeln wie beim
+    Vergleich, also auch ohne Punkt am Ende oder relativ zur Zone geschrieben)."""
+    _, extra = compare_values(type_name, zone, [value], public)
+    return [item for item in public if item not in extra]
+
+
+# Übliche TTLs; auf die nächste wird aufgerundet, weil Resolver nur die Restzeit melden
+COMMON_TTLS = (60, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 28800, 43200, 86400, 172800)
+
+
+def suggested_ttl(measured: int) -> int:
+    return next((ttl for ttl in COMMON_TTLS if ttl >= measured), measured)
+
+
 def is_private_reverse_zone(zone: str) -> bool:
     """Reverse-Zonen privater Adressen gibt es im öffentlichen DNS nicht."""
     name = strip_dot(zone)
@@ -245,6 +262,11 @@ class Row:
     source: str = "oeffentlich"
     # Interne Zone mit zwei Servern: Antwort des zweiten, wenn sie anders ist
     second: list[str] | None = None
+    # Der Name ist im DNS ein CNAME auf dieses Ziel (bei Abfrage eines anderen Typs)
+    cname: str | None = None
+    # Nur wenn die TTL im DNS größer ist als in der Zone und verglichen wird
+    public_ttl: int | None = None
+    zone_ttl: int | None = None
 
     @property
     def key(self) -> str:
@@ -279,6 +301,7 @@ def build_row(
         notes=[],
         netbox_url=netbox_url,
         source=source,
+        cname=answer.cname,
     )
     if answer.cname:
         row.notes.append(f"{where_cap} ist {fqdn} ein CNAME auf {answer.cname}.")
@@ -286,6 +309,17 @@ def build_row(
         row.status = ERROR
         row.notes.append(answer.error)
         return row
+    # Resolver liefern die Rest-TTL aus dem Cache; nur „größer als in der Zone“ weicht ab. Auch
+    # neben anderen Werten merken, sonst bliebe sie nach dem Übernehmen übrig
+    ttl_differs = (
+        compare_ttl
+        and answer.values
+        and answer.ttl is not None
+        and configured_ttl is not None
+        and answer.ttl > configured_ttl
+    )
+    if ttl_differs:
+        row.public_ttl, row.zone_ttl = answer.ttl, configured_ttl
     if not expected:
         if answer.values:
             row.status = DIFF
@@ -313,14 +347,7 @@ def build_row(
                     "Seriennummer unterschiedlich, die Zone ist eventuell noch nicht neu geladen "
                     "(zählt nicht als Abweichung)."
                 )
-    if (
-        compare_ttl
-        and row.status == OK
-        and answer.ttl is not None
-        and configured_ttl is not None
-        and answer.ttl > configured_ttl
-    ):
-        # Resolver liefern die Rest-TTL aus dem Cache; nur „größer als in der Zone“ weicht ab
+    if ttl_differs:
         row.status = DIFF
         row.notes.append(f"TTL {where} {answer.ttl} s, in der Zone {configured_ttl} s.")
     return row

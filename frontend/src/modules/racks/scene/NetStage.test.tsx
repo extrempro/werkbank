@@ -1,0 +1,119 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Net, type Topology } from "../topology";
+import { bigNet, NET } from "../topologyFixture";
+import type { NetHit, NetState } from "./NetScene";
+import NetStage from "./NetStage";
+
+const fake = vi.hoisted(() => ({
+  broken: false,
+  states: [] as unknown[],
+  hit: null as unknown,
+}));
+const last = () => fake.states.at(-1) as NetState;
+
+vi.mock("./NetScene", () => ({
+  NetScene: class {
+    canvas = document.createElement("canvas");
+    constructor() {
+      if (fake.broken) {
+        throw new Error("kein WebGL");
+      }
+    }
+    update(state: unknown) {
+      fake.states.push(state);
+    }
+    hitAt = () => fake.hit;
+    destroy = () => undefined;
+    allowTouch = () => undefined;
+    allowWheel = () => undefined;
+    measureSigns = () => undefined;
+  },
+}));
+
+const onSelect = vi.fn();
+const onFlat = vi.fn();
+const show = (data: Topology = NET, selected: number | null = null, vlan: number | null = null) => {
+  const net = new Net(data);
+  return render(
+    <NetStage
+      net={net}
+      selected={net.units.get(selected ?? 0) ?? null}
+      vlan={vlan}
+      onSelect={onSelect}
+      card={null}
+      onFlat={onFlat}
+    />,
+  );
+};
+const click = (hit: NetHit | null) => {
+  fake.hit = hit;
+  const area = screen.getByRole("region", { name: /^3D-Ansicht/ });
+  fireEvent.pointerDown(area, { button: 0 });
+  fireEvent.pointerUp(area, { button: 0 });
+};
+
+beforeEach(() => {
+  Object.assign(fake, { broken: false, states: [], hit: null });
+  onSelect.mockClear();
+  onFlat.mockClear();
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("Topologie in 3D", () => {
+  it("geht erst an den Raum heran und wählt dann das Gerät", () => {
+    show();
+    click({ room: "2" });
+    expect(last().room).toBe("2");
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+    click({ unit: NET.units[5]! });
+    expect(onSelect).toHaveBeenLastCalledWith(6);
+    click(null);
+    expect(last().room).toBeNull();
+  });
+
+  it("hebt Weg und Ausfall wie im Netzplan hervor", () => {
+    show(NET, 5);
+    const tones = NET.units.map((unit) => last().marks.unit(unit));
+    expect(tones).toEqual(["weg", "weg", "weg", "blass", "wahl", "aus", "blass"]);
+    expect(last().room).toBe("1");
+    expect([...last().open]).toEqual([5]);
+  });
+
+  it("schränkt auf Etage und Ort ein, auch per Klick auf das Schild", () => {
+    show(bigNet(2, 2, 20));
+    const level = screen.getByLabelText("Etage");
+    const place = screen.getByLabelText("Ort");
+    expect(place.querySelectorAll("option")).toHaveLength(5);
+    fireEvent.change(level, { target: { value: "3" } });
+    expect(last().level).toBe(3);
+    // Das zweite Gebäude hat keine dritte Etage
+    expect(place.querySelectorAll("option")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Alles zeigen" }));
+    expect([last().level, last().zone, last().round]).toEqual([null, null, 1]);
+    click({ zone: "2-" });
+    expect(place).toHaveValue("2-");
+    click({ zone: "2-" });
+    expect(place).toHaveValue("");
+  });
+
+  it("führt ohne WebGL zum Netzplan", async () => {
+    fake.broken = true;
+    show();
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Dieser Browser kann die 3D-Ansicht nicht zeigen.",
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Netzplan ansehen" }));
+    expect(onFlat).toHaveBeenCalled();
+  });
+});

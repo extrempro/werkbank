@@ -1,0 +1,219 @@
+import { describe, expect, it } from "vitest";
+import { carries, directText, issueText, lostText, Net, upText, type Topology } from "./topology";
+import { drawingOf, gateWay, isRow, laneOf, neighborOf, shortName, wayOf } from "./topologyLayout";
+import { bigNet, link, NET, room, unit } from "./topologyFixture";
+
+const net = new Net(NET);
+const named = (name: string) => NET.units.find((entry) => entry.name === name)!;
+
+/** Ecken eines Pfads aus geraden Strecken */
+const corners = (path: string) =>
+  path
+    .slice(1)
+    .split("L")
+    .map((part) => part.split(" ").map(Number) as [number, number]);
+
+describe("Netzplan: Texte", () => {
+  it("sagt, woran ein Gerät hängt", () => {
+    expect(upText(net, named("sw-1"))).toBe(
+      "sw-1 hängt an core-1 (Anschluss 49, dort 1). Weiterer Weg: core-2 (Anschluss 50, dort 1).",
+    );
+    expect(upText(net, named("sw-3"))).toBe(
+      "sw-3 hängt an sw-2 (Anschluss 49, dort 48). Einen zweiten Weg gibt es nicht.",
+    );
+    expect(upText(net, named("core-1"))).toBe(
+      "core-1 hängt an fw-1 (Anschluss 24, dort 1). Direkt verbunden mit core-2 (Anschluss 23, dort 23).",
+    );
+    expect(upText(net, named("fw-1"))).toContain("nimmt die Werkbank an");
+    expect(upText(net, named("lose"))).toBe("Woran lose hängt, ist nicht bekannt.");
+  });
+
+  it("sagt, was bei einem Ausfall ohne Netz ist", () => {
+    expect(lostText(net, named("sw-2"))).toBe(
+      "Fällt sw-2 aus, ist 1 weiteres Gerät ohne Netz (Verteiler 2). Direkt daran: 12 Endgeräte und 1 Access Point.",
+    );
+    expect(lostText(net, named("sw-1"))).toBe(
+      "Fällt sw-1 aus, verliert kein anderer Switch das Netz.",
+    );
+    expect(lostText(net, named("lose"))).toContain("ohne Verbindungen nicht sagen");
+    const stack = unit(1, "stapel", { members: 2, end_devices: 1 });
+    expect(lostText(net, stack)).toBe(
+      "Fällt der ganze Stack aus, trifft es nur, was direkt daran hängt: 1 Endgerät.",
+    );
+    const lost = NET.units.map((entry) => entry.id);
+    const many = new Net({
+      ...NET,
+      units: NET.units.map((entry, index) => ({ ...entry, room: room(index, `R${index}`) })),
+    });
+    expect(lostText(many, { ...named("sw-2"), lost })).toContain("und 4 weitere Räume");
+  });
+
+  it("nennt mehrere Firewalls im selben Netz als Annahme", () => {
+    const inner = unit(8, "fw-innen", { kind: "firewall", depth: 0 });
+    const alone = new Net({ ...NET, units: [...NET.units, inner] });
+    expect(lostText(alone, named("sw-2"))).not.toContain("Gerechnet");
+    const both = new Net({ ...alone.data, links: [...NET.links, link(8, 8, 4)] });
+    expect(lostText(both, named("sw-2"))).toContain(
+      "Gerechnet ist mit fw-1 und fw-innen als Weg ins Internet; führt nicht jede dorthin, trifft es mehr Geräte.",
+    );
+    expect(lostText(both, named("sw-1"))).toContain("Gerechnet ist mit");
+  });
+
+  it("nennt, was direkt daran hängt, und schweigt ohne Angaben", () => {
+    expect(directText(unit(1, "a", { end_devices: 3, access_points: 2, devices: 1 }))).toBe(
+      "3 Endgeräte, 2 Access Points und 1 weiteres Rack-Gerät",
+    );
+    expect(directText(unit(1, "a"))).toBe("");
+  });
+
+  it("erklärt Abweichungen, ohne fremde Namen zu verraten", () => {
+    const base = { unit_id: 4, device_id: 4, port: "7" };
+    expect(issueText({ ...base, kind: "anders", entered: "sw-1", found: "sw-2" })).toBe(
+      "Anschluss 7: Eingetragen ist sw-1, der Switch meldet dort sw-2.",
+    );
+    expect(issueText({ ...base, kind: "unbekannt", entered: "", found: "sw-9" })).toContain(
+      "Hier meldet sich sw-9.",
+    );
+    expect(issueText({ ...base, kind: "einseitig", entered: "", found: "sw-9" })).toBe(
+      "Anschluss 7: Hier meldet sich sw-9, dort ist die Verbindung aber nicht bekannt.",
+    );
+    expect(issueText({ ...base, kind: "unbekannt", entered: "", found: "" })).toBe(
+      "Anschluss 7: Hier meldet sich ein Gerät, das nicht eingetragen ist.",
+    );
+  });
+});
+
+describe("Netzplan: Wege", () => {
+  it("findet alle Wege bis zur Firewall", () => {
+    const { units } = net.way(named("sw-3"));
+    expect([...units].map((id) => net.units.get(id)?.name).sort()).toEqual([
+      "core-1",
+      "core-2",
+      "fw-1",
+      "sw-2",
+      "sw-3",
+    ]);
+  });
+
+  it("erkennt Switches in Reihe, aber nicht die am Core", () => {
+    expect(NET.units.filter((entry) => net.inRow(entry)).map(({ name }) => name)).toEqual(["sw-3"]);
+  });
+
+  it("kennt VLANs einer Verbindung", () => {
+    expect(carries(link(1, 1, 2, { vlans: [10] }), 10)).toBe(true);
+    expect(carries(link(1, 1, 2, { vlans: [10] }), 20)).toBe(false);
+    expect(carries(link(1, 1, 2, { all_vlans: true }), 20)).toBe(true);
+  });
+});
+
+describe("Netzplan: Anordnung", () => {
+  it("zeigt jedes Gerät einmal und keins über einem anderen", () => {
+    for (const data of [NET, bigNet(6, 2, 40), bigNet(2, 1, 3)]) {
+      const boxes = [...drawingOf(data).boxes.values()];
+      expect(boxes).toHaveLength(data.units.length);
+      boxes.forEach((a, index) =>
+        boxes.slice(index + 1).forEach((b) => {
+          const apart =
+            Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2;
+          expect(apart, `${a.unit.name} und ${b.unit.name}`).toBe(true);
+        }),
+      );
+    }
+  });
+
+  it("bleibt in der Zeichenfläche", () => {
+    const drawing = drawingOf(bigNet(6, 2, 40));
+    for (const { x, y, w, h } of drawing.boxes.values()) {
+      expect(x - w / 2).toBeGreaterThanOrEqual(0);
+      expect(y - h / 2).toBeGreaterThanOrEqual(0);
+      expect(x + w / 2).toBeLessThanOrEqual(drawing.width);
+      expect(y + h / 2).toBeLessThanOrEqual(drawing.height);
+    }
+    for (const frame of drawing.frames) {
+      // Der Name des Abschnitts steht im Rahmen
+      expect(frame.w).toBeGreaterThan(frame.title.length * 9);
+    }
+  });
+
+  it("zieht Leitungen rechtwinklig von Gerät zu Gerät", () => {
+    const data = bigNet(6, 2, 40);
+    const drawing = drawingOf(data);
+    for (const entry of data.links) {
+      const points = corners(wayOf(drawing, entry));
+      expect(points.length).toBeGreaterThan(1);
+      points.slice(1).forEach(([x, y], index) => {
+        const [px, py] = points[index]!;
+        expect(Math.min(Math.abs(x - px), Math.abs(y - py)), `Leitung ${entry.id}`).toBeCloseTo(0);
+      });
+      for (const end of [points[0]!, points.at(-1)!]) {
+        const hit = [entry.a, entry.b].some((id) => {
+          const box = drawing.boxes.get(id)!;
+          return Math.abs(end[0] - box.x) <= box.w / 2 && Math.abs(end[1] - box.y) <= box.h / 2;
+        });
+        expect(hit, `Ende von Leitung ${entry.id}`).toBe(true);
+      }
+    }
+  });
+
+  it("färbt nach Core-Switch und kennt Leitungen in Reihe", () => {
+    const drawing = drawingOf(NET);
+    const between = (a: string, b: string) =>
+      NET.links.find((entry) => entry.a === named(a).id && entry.b === named(b).id)!;
+    expect(laneOf(drawing, between("core-1", "sw-1"))).not.toBe(
+      laneOf(drawing, between("core-2", "sw-1")),
+    );
+    expect(laneOf(drawing, between("core-1", "core-2"))).toBeNull();
+    expect(isRow(drawing, between("sw-2", "sw-3"))).toBe(true);
+    expect(isRow(drawing, between("core-1", "sw-1"))).toBe(false);
+  });
+
+  it("führt nur Firewalls oben im Plan ins Internet", () => {
+    const drawing = drawingOf(NET);
+    expect(drawing.internet).not.toBeNull();
+    const path = corners(gateWay(drawing, drawing.boxes.get(named("fw-1").id)!));
+    expect(path.at(-1)).toEqual(drawing.internet);
+    const plain: Topology = { ...NET, units: NET.units.filter(({ kind }) => kind === "switch") };
+    expect(drawingOf(plain).internet).toBeNull();
+  });
+
+  it("verschiebt nur das gezogene Gerät und kommt mit einem leeren Plan zurecht", () => {
+    const id = named("sw-1").id;
+    const [before, after] = [drawingOf(NET), drawingOf(NET, { [String(id)]: [60, 30] })];
+    const at = (drawing: typeof before, of: number) => {
+      const box = drawing.boxes.get(of)!;
+      return [box.x - drawing.origin[0], box.y - drawing.origin[1]];
+    };
+    const [x, y] = at(before, id);
+    expect(at(after, id)).toEqual([x! + 60, y! + 30]);
+    expect(at(after, named("sw-2").id)).toEqual(at(before, named("sw-2").id));
+    expect(drawingOf({ ...NET, units: [], links: [] }).boxes.size).toBe(0);
+  });
+
+  it("findet mit den Pfeiltasten das nächste Gerät", () => {
+    const drawing = drawingOf(NET);
+    const core = drawing.boxes.get(named("core-1").id)!;
+    expect(neighborOf(drawing, core.unit.id, [0, 1])?.unit.name).toBe("core-2");
+    const reached = new Set([core.unit.id]);
+    const open = [core.unit.id];
+    for (let id = open.pop(); id !== undefined; id = open.pop()) {
+      for (const way of [
+        [0, 1],
+        [0, -1],
+        [1, 0],
+        [-1, 0],
+      ] as const) {
+        const next = neighborOf(drawing, id, way)?.unit.id;
+        if (next !== undefined && !reached.has(next)) {
+          reached.add(next);
+          open.push(next);
+        }
+      }
+    }
+    expect(reached.size).toBe(NET.units.length);
+  });
+
+  it("kürzt Namen in der Mitte", () => {
+    expect(shortName("sw-1", 10)).toBe("sw-1");
+    expect(shortName("sw-gebaeude-a-17", 10)).toBe("sw-g…-a-17");
+  });
+});

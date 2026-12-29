@@ -19,6 +19,16 @@ export interface Area {
   bottom: number;
 }
 
+/** Was die Kamera von einer Zeichnung wissen muss: die Racks mit Kabeln oder der Netzplan */
+export interface Drawing extends Size {
+  racks?: Plan["racks"];
+  dividers?: Plan["dividers"];
+  /** Fester Punkt: Wächst die Zeichnung, bleibt er am Bildschirm stehen */
+  origin?: readonly [number, number];
+  /** Mitte des ersten Ausschnitts, wenn nicht alles lesbar hineinpasst */
+  start?: readonly [number, number];
+}
+
 /** Rand um die Zeichnung, wenn alles zu sehen ist */
 const EDGE = 16;
 const MOST = 2.6;
@@ -119,13 +129,16 @@ export function between(from: Camera, to: Camera, part: number, frame: Size): Ca
 }
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const isBelow = (plan: Plan) => plan.dividers.some(({ below }) => below);
-const roomOf = (plan: Plan) => plan.racks[0]?.rack.room.id;
+const isBelow = (plan: Drawing) => plan.dividers?.some(({ below }) => below) ?? false;
+const roomOf = (plan: Drawing) => plan.racks?.[0]?.rack.room.id;
 
-/** Rack, an dem die alte und die neue Zeichnung übereinander gelegt werden */
-function commonRack(before: Plan, after: Plan) {
-  for (const rack of after.racks) {
-    const old = before.racks.find((entry) => entry.rack.id === rack.rack.id);
+/** Punkt oder Rack, an dem die alte und die neue Zeichnung übereinander gelegt werden */
+function commonSpot(before: Drawing, after: Drawing) {
+  if (before.origin && after.origin) {
+    return { dx: after.origin[0] - before.origin[0], dy: after.origin[1] - before.origin[1] };
+  }
+  for (const rack of after.racks ?? []) {
+    const old = before.racks?.find((entry) => entry.rack.id === rack.rack.id);
     if (old) {
       return { dx: rack.x - old.x, dy: rack.y - old.y };
     }
@@ -149,7 +162,7 @@ export interface View {
 export class CameraControl {
   private now: Camera = { x: 0, y: 0, scale: 1 };
   private all = true;
-  private plan: Plan | null = null;
+  private plan: Drawing | null = null;
   private frame: Size = { width: 0, height: 0 };
   private step = 0;
   private settle = 0;
@@ -203,6 +216,12 @@ export class CameraControl {
     }
   }
 
+  /** Lässt die Ansicht stehen, auch wenn die Zeichnung sich ändert */
+  hold() {
+    this.stop();
+    this.put(this.now);
+  }
+
   /** Hält jede Bewegung an */
   stop() {
     cancelAnimationFrame(this.step);
@@ -236,17 +255,26 @@ export class CameraControl {
       if (whole.scale >= READABLE || this.frame.width === 0) {
         this.put(whole, true);
       } else {
-        this.put({ x: 0, y: EDGE / 2, scale: START });
+        const { start } = this.plan;
+        this.put(
+          start
+            ? {
+                x: this.frame.width / 2 - start[0] * START,
+                y: this.frame.height / 2 - start[1] * START,
+                scale: START,
+              }
+            : { x: 0, y: EDGE / 2, scale: START },
+        );
       }
     }
   }
 
   /** Neue Zeichnung: Derselbe Raum bleibt liegen, wo er liegt, ein anderer beginnt von vorn. */
-  setPlan(plan: Plan) {
+  setPlan(plan: Drawing) {
     const before = this.plan;
     this.plan = plan;
     this.stop();
-    const shift = before && commonRack(before, plan);
+    const shift = before && commonSpot(before, plan);
     // Am Handy steht zum Weg nur ein Ausschnitt untereinander: eine ganz andere Zeichnung
     const same = before && roomOf(before) === roomOf(plan) && isBelow(before) === isBelow(plan);
     if (!same || !shift) {
@@ -337,7 +365,7 @@ export class CameraControl {
 export function useCamera(
   box: RefObject<HTMLDivElement | null>,
   drawing: RefObject<SVGSVGElement | null>,
-  plan: Plan,
+  plan: Drawing,
   focus: string | null,
   area: Area | null,
 ) {

@@ -92,6 +92,7 @@ describe("areasFor", () => {
     expect(area?.home).toBe("/bestand/racks");
     expect(allNavItems(area?.groups ?? []).map((item) => item.path)).toEqual([
       "/bestand/standorte",
+      "/bestand/racks/topologie",
       "/bestand/racks",
       "/bestand/racks/geraete",
       "/bestand/racks/kabel",

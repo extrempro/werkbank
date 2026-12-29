@@ -71,6 +71,7 @@ const STATUS_ORDER: RecordStatus[] = [
   "abweichend",
   "fehler",
   "offen",
+  "uebernommen",
   "ok",
   "inaktiv",
   "ohne_pruefung",
