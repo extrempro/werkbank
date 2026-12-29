@@ -64,12 +64,12 @@ def test_end_devices_are_only_counted() -> None:
             neighbor(caps=["station"], name="pc-beispiel"),
             neighbor(caps=["bridge", "telephone"], name="telefon-beispiel"),
             neighbor(caps=["bridge", "station"], name="sw-03"),
-            neighbor(caps=[], name="unbekannt"),
+            neighbor(caps=[], name="pc-ohne-angabe"),
             omitted=5,
         )
     )
-    assert data["omitted"] == 7
-    assert [row["name"] for row in data["neighbors"]] == ["sw-03", "unbekannt"]
+    assert data["omitted"] == 8
+    assert [row["name"] for row in data["neighbors"]] == ["sw-03"]
 
 
 def test_neighbors_without_port_are_left_out() -> None:

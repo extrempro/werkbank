@@ -3,6 +3,7 @@
 Ein neuer Stand ersetzt nur den vorigen gelesenen. Meldet eine Quelle nichts oder etwas
 Unlesbares, bleibt der alte Stand mit seiner Zeit stehen und gilt nach einem Tag nicht mehr.
 Endgeräte wie Telefone und PCs speichert die Werkbank nicht: Ihre Namen können Personen nennen.
+Dasselbe gilt für Nachbarn, die nicht nennen, was sie sind: Oft sind es PCs.
 """
 
 import json
@@ -49,7 +50,8 @@ def _caps(value: object) -> list[str]:
 
 
 def _is_end_device(caps: list[str]) -> bool:
-    return "telephone" in caps or caps == ["station"]
+    """Telefone, PCs und wer nicht sagt, was er ist"""
+    return not caps or "telephone" in caps or caps == ["station"]
 
 
 def parse_neighbors(text: str) -> tuple[dict[str, Any], bool]:

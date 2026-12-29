@@ -248,7 +248,7 @@ def test_cables_and_neighbors_compared(net: World) -> None:
     assert issue["kind"] == "anders" and issue["port"] == "1/1/3"
     assert issue["entered"].startswith("FW-1") and issue["found"].startswith("SW-2, 1/1/2")
     # Es meldet sich jemand, der sich nicht zuordnen lässt: Das spricht nicht gegen das Kabel
-    tells(net, ("9901", mac(1), [seen("1/1/2", "", mac(2)), seen("1/1/3", caps=[])]))
+    tells(net, ("9901", mac(1), [seen("1/1/2", "", mac(2)), seen("1/1/3")]))
     data = plan(net)
     assert {line[2] for line in lines(data)} == {"eingetragen"} and data["issues"] == []
 
@@ -258,7 +258,7 @@ def test_unknown_devices(net: World) -> None:
     three(net)
     unknown = [
         seen("1/1/1", "fremd-1", mac(99)),
-        # Zwei Geräte mit diesem Namen gibt es nicht, eins ohne Fähigkeiten zählt nicht
+        # Wer nicht sagt, was er ist, zählt nicht
         seen("1/1/2", "irgendwas", caps=[]),
     ]
     tells(net, ("9901", mac(1), unknown), ("99777", mac(5), []))
