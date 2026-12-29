@@ -30,6 +30,7 @@ from werkbank.modules.racks.access_point_links import (
     place_values,
 )
 from werkbank.modules.racks.access_point_list import ListRow, list_rows, may_check, sheet_rows
+from werkbank.modules.racks.access_point_sites_api import router as router
 from werkbank.modules.racks.access_point_view import (
     AccessPointsOut,
     PlaceDetailOut,
@@ -41,7 +42,6 @@ from werkbank.modules.racks.access_point_view import (
     sees_stock,
     sockets_out,
 )
-from werkbank.modules.racks.access_point_wlan_api import router as router
 from werkbank.modules.racks.cables import port_refs
 from werkbank.modules.racks.common import (
     RACK_ROLES,
