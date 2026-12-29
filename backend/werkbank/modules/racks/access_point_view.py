@@ -31,6 +31,7 @@ from werkbank.modules.network.ips import HistoryChange, HistoryOut
 from werkbank.modules.network.responsible import Ref
 from werkbank.modules.network.subnets import INVENTORY_ROLES
 from werkbank.modules.racks.access_point_links import PORT_FIELD
+from werkbank.modules.racks.access_point_sites import sites_by_gate
 from werkbank.modules.racks.cables import PATCH, PortRef, cable_ends, port_refs
 from werkbank.modules.racks.common import (
     FREE_TEXT,
@@ -78,6 +79,8 @@ class NewDeviceOut(PlanDeviceOut):
 
     # Gleichnamiger Platz, dessen Gerät weg ist: Dort wurde es vermutlich getauscht
     swap_place_id: int | None
+    # Standorte, die seine Firewall versorgt; leer: nicht bekannt
+    site_ids: list[int]
 
 
 class PlacePort(BaseModel):
@@ -110,6 +113,8 @@ class AccessPointsOut(BaseModel):
     # Nur für die IT: Neue Geräte haben noch keinen Bereich
     new_devices: list[NewDeviceOut]
     sees_new: bool
+    # Standorte, zu denen eine Firewall gehört, auch wenn dort nichts mehr offen ist
+    gate_sites: list[int]
     areas: list[Ref]
     own_areas: list[Ref]
     can_create: bool
@@ -222,7 +227,10 @@ def device_out(row: PlanDevice, known: Gates) -> PlanDeviceOut:
 
 
 def _new_devices(
-    devices: Iterable[PlanDevice], places: list[PlaceOut], known: Gates
+    devices: Iterable[PlanDevice],
+    places: list[PlaceOut],
+    known: Gates,
+    sites: dict[int, list[int]],
 ) -> list[NewDeviceOut]:
     used = {place.device.id for place in places if place.device}
     # Nur, wo sicher kein Gerät läuft: Bei unbekanntem Stand hinge dort vielleicht noch das alte
@@ -235,6 +243,7 @@ def _new_devices(
         NewDeviceOut(
             **device_out(row, known).model_dump(),
             swap_place_id=empty.get(row.name.lower()),
+            site_ids=sites.get(row.fortigate_id or 0, []),
         )
         for row in sorted(devices, key=lambda row: (row.name.lower(), row.id))
         if row.source == FORTIGATE
@@ -327,10 +336,14 @@ def access_points_out(db: Session, user: CurrentUser) -> AccessPointsOut:
         if may_see
         else []
     )
+    known = gates(db, user)
+    found = sites_by_gate(db) if may_see else {}
+    sites = {key: ids for key, ids in found.items() if key in known.names}
     return AccessPointsOut(
         places=places,
-        new_devices=_new_devices(fresh, places, gates(db, user)),
+        new_devices=_new_devices(fresh, places, known, sites),
         sees_new=may_see,
+        gate_sites=sorted({site for ids in sites.values() for site in ids}) if may_see else [],
         areas=refs(access.areas),
         own_areas=refs(access.choices()),
         can_create=access.any,

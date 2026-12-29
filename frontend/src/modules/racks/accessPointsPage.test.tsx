@@ -21,6 +21,7 @@ const point = (id: number, more: Partial<ListedPoint> = {}): ListedPoint => ({
   floor_id: 4,
   floor: "Erdgeschoss",
   site: "Standort A",
+  sites: [{ id: 2, name: "Standort A" }],
   section: "",
   room: { id: 8, name: "0.01" },
   area: null,
@@ -41,6 +42,7 @@ const POINTS = [
     floor_id: null,
     floor: "",
     site: "",
+    sites: [],
     room: null,
     device: device(1, { state: "fehlt" }),
     port: null,
@@ -161,7 +163,13 @@ describe("Liste der Access Points", () => {
         },
       ],
     });
-    const fresh = point(-9, { name: "neu-9", floor_id: null, device: device(9), can_place: true });
+    const fresh = point(-9, {
+      name: "neu-9",
+      floor_id: null,
+      site: "",
+      device: device(9),
+      can_place: true,
+    });
     serve([point(1), fresh]);
     const points = window.fetch;
     vi.stubGlobal(
@@ -186,7 +194,7 @@ describe("Liste der Access Points", () => {
     render(<AccessPointsPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Platz wählen für neu-9" }));
     const box = within(await screen.findByRole("dialog", { name: "Wo hängt neu-9?" }));
-    expect(await box.findByText("hier ist fw-a schon im Einsatz")).toBeInTheDocument();
+    expect(await box.findByText("fw-a gehört hierher")).toBeInTheDocument();
     expect(box.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(
       [4, 5, 7].map((id) => `/bestand/standorte/etage/${id}?einzeichnen=9&von=access-points`),
     );
@@ -197,6 +205,76 @@ describe("Liste der Access Points", () => {
     const sheet = within(await screen.findByRole("dialog", { name: "Access Point neu-9" }));
     fireEvent.click(sheet.getByRole("button", { name: "Platz wählen" }));
     expect(await screen.findByRole("dialog", { name: "Wo hängt neu-9?" })).toBeInTheDocument();
+  });
+
+  it("zählt je Standort, was noch einzuzeichnen ist, und filtert danach", async () => {
+    const [a, b] = [
+      { id: 2, name: "Standort A" },
+      { id: 3, name: "Standort B" },
+    ];
+    const open = (id: number, sites: ListedPoint["sites"]) =>
+      point(id, { name: `neu${id}`, floor_id: null, site: "", sites, can_place: true });
+    serve([point(1), open(-1, [a]), open(-2, [a, b]), open(-3, [])]);
+    render(<AccessPointsPage />);
+    const box = within(await screen.findByRole("region", { name: /3 noch einzuzeichnen/ }));
+    expect(box.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Standort A: 2",
+      "Standort B: 1",
+      "ohne Standort: 1",
+    ]);
+    expect(box.getByText(/zählen ihre Access Points bei jedem mit/)).toBeInTheDocument();
+    const site = screen.getByLabelText("Standort");
+    expect(
+      within(site)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["alle", "Standort A (2 ohne Platz)", "Standort B (1 ohne Platz)", "Ohne Standort"]);
+    fireEvent.change(site, { target: { value: "2" } });
+    expect(names()).toEqual(["AP-1", "neu-1", "neu-2"]);
+    fireEvent.change(site, { target: { value: "ohne" } });
+    expect(names()).toEqual(["neu-3"]);
+  });
+
+  it("ordnet einer Firewall Standorte zu und speichert nur Geändertes", async () => {
+    serve([point(-9, { name: "neu-9", floor_id: null, site: "", sites: [], can_place: true })]);
+    const points = window.fetch;
+    const saved: unknown[] = [];
+    const gate = { chosen: [], detected: [], open: 0, at: null, by: "", by_oid: null };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (!url.endsWith("/standorte")) return points(url, init);
+        if (init?.method === "PUT") {
+          saved.push(JSON.parse(String(init.body)));
+          return new Response(JSON.stringify({ changed: 1 }), { status: 200 });
+        }
+        const gates = [
+          { ...gate, id: 1, name: "fw-a", detected: [2] },
+          { ...gate, id: 2, name: "fw-b", open: 4 },
+        ];
+        const sites = [
+          { id: 2, name: "Standort A" },
+          { id: 3, name: "Standort B" },
+        ];
+        return new Response(JSON.stringify({ gates, sites }), { status: 200 });
+      }),
+    );
+    render(<AccessPointsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Standorte der Firewalls" }));
+    const box = within(await screen.findByRole("dialog", { name: "Standorte der Firewalls" }));
+    // Die ohne Standort steht oben und ist offen
+    const open = await box.findByRole("button", { name: /^fw-b noch kein Standort/ });
+    expect(open).toHaveAttribute("aria-expanded", "true");
+    expect(box.getByRole("button", { name: /^fw-a von selbst erkannt: Standort A/ })).toBeTruthy();
+    expect(box.getByRole("button", { name: "Speichern" })).toBeDisabled();
+    fireEvent.click(box.getByRole("checkbox", { name: "Standort A" }));
+    fireEvent.click(box.getByRole("checkbox", { name: "Standort B" }));
+    fireEvent.click(box.getByRole("checkbox", { name: "Standort A" }));
+    expect(box.getByRole("button", { name: /^fw-b Standort B/ })).toBeTruthy();
+    fireEvent.click(box.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(saved).toEqual([{ gates: [{ id: 2, site_ids: [3] }] }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Die Standorte der Firewalls sind gespeichert.")).toBeInTheDocument();
   });
 
   it("zeigt und filtert fehlende VLANs, wenn der Server sie prüft", async () => {

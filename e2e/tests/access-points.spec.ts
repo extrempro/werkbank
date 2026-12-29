@@ -302,6 +302,9 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
   await clearPoints(page, tag);
   await cleanUp(page, tag);
   const floor = await floorWithPlan(page, tag);
+  const { site_id: site, site: siteName } = (await (
+    await page.request.get(`/api/inventory/floors/${floor}`)
+  ).json()) as { site_id: number; site: string };
   // In der Testumgebung gibt es keine FortiGate: Die neuen Geräte kommen aus dem Test, beim
   // Speichern werden sie zu von Hand eingetragenen. Alles andere läuft über den Server.
   const fresh = Array.from({ length: 30 }, (_, index) => ({
@@ -315,6 +318,8 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
     seen_at: null,
     firewall: index < 20 ? "fw-a" : "fw-b",
     swap_place_id: null,
+    // fw-a gehört zu diesem Standort, fw-b noch zu keinem
+    site_ids: index < 20 ? [site] : [],
   }));
   const placed = new Set<string>();
   const left = () => fresh.filter((device) => !placed.has(device.name));
@@ -324,7 +329,7 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
       const body = (await response.json()) as object;
       return route.fulfill({
         response,
-        json: { ...body, new_devices: left() },
+        json: { ...body, new_devices: left(), gate_sites: [site] },
       });
     }
     const body = route.request().postDataJSON() as {
@@ -350,6 +355,7 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
       floor_id: null,
       floor: "",
       site: "",
+      sites: device.site_ids.map((id) => ({ id, name: siteName })),
       section: "",
       room: null,
       area: null,
@@ -362,9 +368,44 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
     return route.fulfill({ response, json: [...rows, ...news] });
   });
 
+  // Die Firewalls und ihre Standorte kommen ebenfalls aus dem Test
+  const chosen: unknown[] = [];
+  await page.route(`**${API}/standorte`, async (route) => {
+    if (route.request().method() === "PUT") {
+      chosen.push(route.request().postDataJSON());
+      return route.fulfill({ json: { changed: 1 } });
+    }
+    const none = { chosen: [], detected: [], at: null, by: "", by_oid: null };
+    return route.fulfill({
+      json: {
+        gates: [
+          { ...none, id: 1, name: "fw-a", detected: [site], open: 20 },
+          { ...none, id: 2, name: "fw-b", open: 10 },
+        ],
+        sites: [{ id: site, name: siteName }],
+      },
+    });
+  });
+
   // Aus der Liste über die Etage zum Grundriss
   const main = page.getByRole("main");
   await page.goto("/bestand/racks/access-points");
+  const still = page.getByRole("region", { name: "30 noch einzuzeichnen" });
+  await expect(still.getByText("ohne Standort: 10")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await still.getByRole("button", { name: "Standorte der Firewalls" }).click();
+  const gates = page.getByRole("dialog", { name: "Standorte der Firewalls" });
+  await expect(
+    gates.getByRole("button", { name: /^fw-b noch kein Standort/ }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await gates.getByRole("checkbox", { name: siteName }).check();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await gates.getByRole("button", { name: "Speichern" }).click();
+  await expect(gates).toHaveCount(0);
+  expect(chosen).toEqual([{ gates: [{ id: 2, site_ids: [site] }] }]);
+  await page.getByRole("button", { name: "Meldung schließen" }).click();
   await main.getByLabel("Suchen").fill(`neu-2 ${tag}`);
   await expect(main.getByText(/^1 von \d+ Access Points$/)).toBeVisible();
   await expectNoA11yViolations(page);
@@ -401,13 +442,19 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
   await panel.getByRole("button", { name: "Fertig" }).click();
 
   // Auf der Etage und am Standort steht nur die Zahl, nicht die ganze Liste
-  await expect(main.getByText("29 Access Points ohne Platz")).toBeVisible();
+  // und nur, was an einer Firewall dieses Standorts hängt
+  await expect(main.getByText(/^\d+ Access Points ohne Platz/)).toHaveText(
+    /^19 /,
+  );
+  await expect(main.getByText(/^10 Access Points hängen/)).toBeVisible();
   await expect(main.getByText(`BSP-N5-${tag}`)).toHaveCount(0);
   await expectNoA11yViolations(page);
   await main.getByRole("button", { name: "Access Points einzeichnen" }).click();
-  await panel.getByRole("button", { name: /^fw-a/ }).click();
+  await expect(panel.getByRole("button", { name: /^fw-b/ })).toHaveCount(0);
   await panel.getByRole("button", { name: "Weitere 13 zeigen" }).click();
   await expect(panel.getByText(`BSP-N20-${tag}`)).toBeVisible();
+  await panel.getByRole("button", { name: "Alle 29 anzeigen" }).click();
+  await expect(panel.getByRole("button", { name: /^fw-b/ })).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
