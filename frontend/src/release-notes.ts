@@ -40,6 +40,37 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.413.0",
+    date: "2026-12-29",
+    summary: "Racks unterscheiden aktive und passive Geräte.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Rack treten passive Geräte wie Patchfelder und Blenden zurück. Server, Switches und andere aktive Geräte fallen so schneller auf.",
+          "Es gibt drei neue Arten: Kabelführung, Fachboden und Blende. Sie sind passiv wie das Patchfeld. Eine Steckdosenleiste ist aktiv, sobald sie einen Netzwerkanschluss hat. Bei „Sonstiges“ wählst du selbst.",
+          "Passive Geräte fragen nicht mehr nach Firmware, Wartung und IP-Adressen. Was dort schon eingetragen war, bleibt gespeichert und kommt zurück, wenn das Gerät wieder aktiv ist.",
+          "In der Liste der Rack-Geräte filterst, gruppierst und suchst du nach aktiv oder passiv. Der Excel-Export hat dafür eine Spalte.",
+          "Stehen Fachböden oder Blenden bei dir noch unter „Sonstiges“? Hake sie in der Liste an und stell unter „Bearbeiten“ die Art für alle zusammen um.",
+        ],
+        images: [
+          {
+            file: "0.413.0-rack-aktiv-passiv-vorher.webp",
+            alt: "Rack mit Switch, Kabelführung, Patchfeld, Firewall, Blende, Servern, Fachboden und USV, fast alle gleich hell",
+            label: "Vorher",
+            caption: "Fast alle Geräte sahen gleich aus",
+          },
+          {
+            file: "0.413.0-rack-aktiv-passiv-nachher.webp",
+            alt: "Dasselbe Rack: Kabelführung, Patchfeld, Blende und Fachboden sind dunkel, Switch, Firewall, Server und USV hell",
+            label: "Nachher",
+            caption: "Passive Geräte treten zurück",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.411.0",
     date: "2026-12-29",
     summary: "Die Topologie gibt es jetzt auch in 3D.",
