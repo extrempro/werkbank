@@ -10,6 +10,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Access Points, Liste:** Ein Klick auf die Zeile öffnet die Einzelheiten als Blatt von rechts (`modules/racks/AccessPointSheet.tsx`, Adresse `?auswahl=`) statt des Grundrisses: Ort mit Ausschnitt des Grundrisses, Gerät, Weg zum Switch, Notiz und Verlauf, mit Blättern. Bearbeiten, Gerät tauschen und Anschluss wählen gehen dort auch. Zum Grundriss führen das Symbol beim Ort und „Im Grundriss zeigen“, der Weg zurück öffnet das Blatt wieder. Schnittstellen und Rechte sind unverändert.
 - **Gemeinsame Liste (`GroupedList`):** kann ein Blatt neben der Liste zeigen und gibt ihm die Treffer in ihrer Reihenfolge.
+- **„Platz wählen“ in der Liste:** Die Beschriftung für Vorleseprogramme beginnt jetzt mit dem sichtbaren Text (WCAG 2.5.3).
 - **Sicherheitskritische Pfade:** Das Einlesen der Ticket-Mails (`mailread.py`, `mailread_child.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
 
 ## [0.406.0] – 2026-12-29

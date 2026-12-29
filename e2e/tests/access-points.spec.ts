@@ -366,8 +366,10 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
   const main = page.getByRole("main");
   await page.goto("/bestand/racks/access-points");
   await main.getByLabel("Suchen").fill(`neu-2 ${tag}`);
+  await expect(main.getByText(/^1 von \d+ Access Points$/)).toBeVisible();
+  await expectNoA11yViolations(page);
   await main
-    .getByRole("button", { name: `Platz für neu-2 ${tag} wählen` })
+    .getByRole("button", { name: `Platz wählen für neu-2 ${tag}` })
     .click();
   const dialog = page.getByRole("dialog", { name: `Wo hängt neu-2 ${tag}?` });
   await expect(dialog.getByRole("link").first()).toBeVisible();

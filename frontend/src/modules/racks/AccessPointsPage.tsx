@@ -123,7 +123,7 @@ function Place({ point, onPlace }: { point: ListedPoint; onPlace: () => void }) 
         type="button"
         className="button button-secondary button-dense"
         aria-haspopup="dialog"
-        aria-label={`Platz für ${point.name} wählen`}
+        aria-label={`Platz wählen für ${point.name}`}
         onClick={onPlace}
       >
         Platz wählen

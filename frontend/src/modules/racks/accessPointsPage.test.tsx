@@ -182,7 +182,7 @@ describe("Liste der Access Points", () => {
       ),
     );
     render(<AccessPointsPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Platz für neu-9 wählen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Platz wählen für neu-9" }));
     const box = within(await screen.findByRole("dialog", { name: "Wo hängt neu-9?" }));
     expect(await box.findByText("hier ist fw-a schon im Einsatz")).toBeInTheDocument();
     expect(box.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(
