@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.415.0",
+    date: "2026-12-29",
+    summary: "Im Netzplan lässt sich jetzt klären, was nicht zusammenpasst.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: Ein Klick auf einen Punkt zu klären öffnet ein Fenster. Dort übernimmst du das gemeldete Kabel, legst ein fehlendes Gerät an oder lässt es bewusst so.",
+          "Mit „Als Kabel übernehmen“ trägst du Verbindungen, die die Switches melden, auf einmal als Kabel ein. Das geht für Geräte im selben Raum.",
+          "Verschobene Geräte stehen jetzt für alle am selben Platz. Verschieben kannst du Geräte, die du pflegst. Was sich dein Browser bisher gemerkt hat, gilt nicht mehr.",
+        ],
+        images: [
+          {
+            file: "0.415.0-topologie-klaeren.webp",
+            alt: "Fenster zu einem Anschluss: links das eingetragene und das gelesene Gerät, rechts die Möglichkeiten „Das Gelesene“, „Das Eingetragene“ und „Bewusst so lassen“",
+            caption: "Einen Punkt klären",
+          },
+          {
+            file: "0.415.0-topologie-kabel.webp",
+            alt: "Fenster „Als Kabel übernehmen“ mit angekreuzten Verbindungen im selben Raum und einer Verbindung zwischen zwei Räumen",
+            caption: "Verbindungen als Kabel übernehmen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.413.0",
     date: "2026-12-29",
     summary: "Racks unterscheiden aktive und passive Geräte.",
