@@ -15,6 +15,7 @@ from typing import Literal
 
 from werkbank.modules.exchange.netbox import Row, _port_kind
 from werkbank.modules.exchange.netbox_client import (
+    ALL_LISTS,
     EVERYONE,
     LISTS,
     OPTIONAL,
@@ -35,6 +36,7 @@ from werkbank.modules.exchange.netbox_client import (
     some_names,
     text_of,
 )
+from werkbank.modules.exchange.netbox_dns import view_params, zone_detail
 from werkbank.modules.exchange.netbox_nets import Here, address_text, missing_nets, net_detail
 from werkbank.modules.exchange.netbox_vlans import vlan_label
 from werkbank.modules.exchange.numbers import Known
@@ -48,12 +50,13 @@ from werkbank.modules.monitoring.netbox import (
 
 Choice = Literal["geraete", "racks", "standorte", "alles"]
 # Was sich suchen lässt: zum Auswählen und zum Filtern
-Wanted = Literal["geraete", "racks", "standorte", "netze", "tenants"]
+Wanted = Literal["geraete", "racks", "standorte", "netze", "dns_zonen", "tenants"]
 SEARCHED: dict[Wanted, str] = {
     "geraete": "devices",
     "racks": "racks",
     "standorte": "sites",
     "netze": "prefixes",
+    "dns_zonen": "dns_zones",
     "tenants": "tenants",
 }
 
@@ -78,14 +81,21 @@ class Hit:
 
 
 def search(
-    get: Getter, config: NetboxConfig, choice: Wanted, text: str, tenants: Tenants = EVERYONE
+    get: Getter,
+    config: NetboxConfig,
+    choice: Wanted,
+    text: str,
+    tenants: Tenants = EVERYONE,
+    view_id: int | None = None,
 ) -> tuple[list[Hit], int]:
     """Die ersten Treffer zum Auswählen und die Zahl aller. Der Filter nach Tenant gilt nur, wo
     die Treffer selbst kommen; bei Racks und Standorten gilt er für die Geräte darin."""
-    path, title, fields = LISTS[SEARCHED[choice]]
+    path, title, fields = ALL_LISTS[SEARCHED[choice]]
     params = [("limit", "20"), ("fields", fields), ("exclude", "config_context")]
-    if choice in ("geraete", "netze"):
+    if choice in ("geraete", "netze", "dns_zonen"):
         params += tenants.params()
+    if choice == "dns_zonen":
+        params += view_params(view_id)
     try:
         page = get(config, path, [("q", text), *params] if text else params)
     except NetboxDeniedError as error:
@@ -100,6 +110,8 @@ def search(
             ],
             detail=net_detail(row)
             if choice == "netze"
+            else zone_detail(row)
+            if choice == "dns_zonen"
             else " \u00b7 ".join(
                 part
                 for part in (

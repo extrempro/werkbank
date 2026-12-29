@@ -27,6 +27,12 @@ async function cleanUp(page: Page, tag: string) {
   }
 }
 
+/** Andere Tests legen Abteilungen an: Eine genügt und ist dann vorbelegt, ohne geht es auch so */
+const oneDepartment = (body: Record<string, unknown>) => ({
+  ...body,
+  departments: (body.departments as unknown[]).slice(0, 1),
+});
+
 const csv = (name: string, ...lines: string[]) => ({
   name,
   mimeType: "text/csv",
@@ -135,6 +141,13 @@ test("Dateien aus NetBox: Listen erkennen, Orte zuordnen", async ({
     [...NETZ, "Racks.Reader", "Racks.Editor", "Racks.Admin"],
     "Nele Netzbox",
   );
+  await page.route("**/api/austausch", async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({
+      response: answer,
+      json: oneDepartment((await answer.json()) as Record<string, unknown>),
+    });
+  });
   // Räume anlegen darf nur der IT-Bestand; hier genügt eine Antwort des Servers mit zwei Räumen
   await page.route("**/api/austausch/import/preview", async (route) => {
     const answer = await route.fetch();
@@ -208,7 +221,7 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
     await route.fulfill({
       response: answer,
       json: {
-        ...body,
+        ...oneDepartment(body),
         netbox: true,
         netbox_racks: true,
         netbox_nets: true,
@@ -306,7 +319,9 @@ test("Aus NetBox holen: auswählen, dann dieselbe Vorschau", async ({
   await expectNoA11yViolations(page);
 });
 
-test("Netze aus NetBox holen, nur ein Tenant", async ({ page }, info) => {
+test("Netze und DNS-Zonen aus NetBox holen, nur ein Tenant", async ({
+  page,
+}, info) => {
   // Je Profil ein eigenes Netz, damit die Läufe sich nicht treffen
   const third = { desktop: 41, tablet: 42 }[info.project.name] ?? 43;
   await loginAs(page, NETZ, "Nora Netzplan");
@@ -316,7 +331,7 @@ test("Netze aus NetBox holen, nur ein Tenant", async ({ page }, info) => {
     expect(body.netbox_racks).toBe(false);
     await route.fulfill({
       response: answer,
-      json: { ...body, netbox: true, netbox_missing: "" },
+      json: { ...oneDepartment(body), netbox: true, netbox_missing: "" },
     });
   });
   await page.route("**/api/austausch/netbox/suche?*", (route) =>
@@ -345,6 +360,14 @@ test("Netze aus NetBox holen, nur ein Tenant", async ({ page }, info) => {
             "netbox_ip_addresses.csv",
             `ID,IP Address,Status,DNS Name\r\n1,10.77.${third}.5/24,Active,app-${third}.example.com`,
           ),
+          file(
+            "netbox_dns-zonen.csv",
+            `ID,Name,View,Status\r\n1,z${third}.example.org,intern,active`,
+          ),
+          file(
+            "netbox_dns-eintraege.csv",
+            `ID,Zone,Type,Name,Value\r\n1,z${third}.example.org,A,www,192.0.2.${third}`,
+          ),
         ],
         notes: [],
       },
@@ -353,12 +376,15 @@ test("Netze aus NetBox holen, nur ein Tenant", async ({ page }, info) => {
   await page.goto("/bestand/import-export?reiter=import");
   await page.getByRole("button", { name: "Aus NetBox holen" }).click();
   const dialog = page.getByRole("dialog", { name: "Aus NetBox holen" });
-  await expect(dialog.getByRole("radio")).toHaveCount(2);
+  await expect(dialog.getByRole("radio")).toHaveCount(3);
   await dialog
     .getByRole("radio", { name: /Alle Netze/ })
     .check({ force: true });
   await expect(dialog.getByRole("checkbox", { name: "VLANs" })).toBeChecked();
   await dialog.getByRole("checkbox", { name: "VLANs" }).uncheck();
+  await expect(
+    dialog.getByRole("checkbox", { name: "DNS-Zonen" }),
+  ).toBeChecked();
   await dialog.getByRole("combobox", { name: /Nur bestimmte Tenants/ }).click();
   await page.getByRole("option", { name: /Abteilung A/ }).click();
   await dialog
@@ -375,11 +401,14 @@ test("Netze aus NetBox holen, nur ein Tenant", async ({ page }, info) => {
     whole_stacks: false,
     tenants: [3],
     no_tenant: true,
-    parts: ["netze", "ip_adressen"],
+    parts: ["netze", "ip_adressen", "dns_zonen"],
   });
   await expect(page.getByRole("heading", { name: "Vorschau" })).toBeVisible();
   await expect(page.getByText(`10.77.${third}.0/24`).first()).toBeVisible();
   await expect(page.getByText(`10.77.${third}.5`).first()).toBeVisible();
+  await expect(
+    page.getByText(`A www (z${third}.example.org)`).first(),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
 });
 
@@ -415,4 +444,55 @@ test("Mit Leserecht nur exportieren", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Exportieren", exact: true }),
   ).toBeVisible();
+});
+
+test("Vor dem Holen Bereich und zuständige Abteilung wählen", async ({
+  page,
+}) => {
+  await loginAs(page, NETZ, "Nora Netzplan");
+  await page.route("**/api/austausch", async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as Record<string, unknown>;
+    await route.fulfill({
+      response: answer,
+      json: {
+        ...body,
+        netbox: true,
+        netbox_nets: true,
+        netbox_missing: "",
+        own_areas: [
+          { id: 1, name: "Bereich A" },
+          { id: 2, name: "Bereich B" },
+        ],
+        departments: [
+          { id: 1, name: "Technik" },
+          { id: 2, name: "Verwaltung" },
+        ],
+      },
+    });
+  });
+  await page.goto("/bestand/import-export?reiter=import");
+  await page.getByRole("button", { name: "Aus NetBox holen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Aus NetBox holen" });
+  await dialog
+    .getByRole("radio", { name: /Alle Netze/ })
+    .check({ force: true });
+  await dialog.getByRole("button", { name: "Holen", exact: true }).click();
+  await expect(
+    dialog.getByText(
+      "Wähl noch den Bereich für neue Einträge und die zuständige Abteilung.",
+    ),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(
+      "Wähl die Abteilung, die für neue Einträge zuständig ist.",
+    ),
+  ).toBeVisible();
+  await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+  // DNS-Zonen allein gehören zu keinem von beiden
+  for (const name of ["Netze (Präfixe)", "VLANs", "IP-Adressen"]) {
+    await dialog.getByRole("checkbox", { name, exact: true }).uncheck();
+  }
+  await expect(dialog.getByRole("radio", { name: "Technik" })).toHaveCount(0);
 });
