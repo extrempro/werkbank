@@ -3,7 +3,7 @@
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from tests.test_racks import READER, World
 from tests.test_racks import world as world
@@ -18,6 +18,7 @@ from werkbank.modules.inventory.models import (
     InventorySite,
 )
 from werkbank.modules.racks.models import RackCable
+from werkbank.modules.racks.neighbor_models import RackNeighborReading
 
 POINT = "/topologie/klaeren"
 OFFERS = "/topologie/kabel"
@@ -328,7 +329,7 @@ def test_a_direct_line_is_confirmed_once(net: World, away: dict[str, list[int]])
     assert status == "gelesen" and set(ends) == {"1/1/1", "1/1/2"}
     # Das andere Ende fragt nicht noch einmal
     found = points(net)
-    assert set(found) == {"SW-2"} and found["SW-2"]["kept"]["direct"]
+    assert len(found) == 2 and all(row["kept"]["direct"] for row in found.values())
     decide(net, key, "direkt", 409)
     # Meldet sich dort ein anderer Anschluss, ist es wieder offen
     report(net, "1/1/3")
@@ -336,6 +337,68 @@ def test_a_direct_line_is_confirmed_once(net: World, away: dict[str, list[int]])
     report(net)
     decide(net, key, "oeffnen")
     assert lines(plan(net)) == [] and len(points(net)) == 2
+
+
+@pytest.mark.db
+def test_a_cable_beats_the_direct_line(net: World, away: dict[str, list[int]]) -> None:
+    decide(net, points(net)["SW-2"]["key"], "direkt")
+    plug(net, away["SW-1"][0], away["FW-1"][0])
+    # Die Leitung ist weg, das Ende ohne Kabel ist wieder offen
+    assert [line[:3] for line in lines(plan(net))] == [("FW-1", "SW-1", "eingetragen")]
+    found = points(net)
+    assert set(found) == {"SW-2"} and found["SW-2"]["kept"] is None
+    key = found["SW-2"]["key"]
+    assert "FW-1" in net.send("get", f"{POINT}/{key}")["direct_problem"]
+    decide(net, key, "direkt", 409)
+    decide(net, key, "lassen", reason="Strecke des Anbieters")
+
+
+@pytest.mark.db
+def test_a_cable_elsewhere_blocks_the_direct_line(net: World, away: dict[str, list[int]]) -> None:
+    plug(net, away["SW-1"][0], away["SW-3"][0])
+    for row in points(net).values():
+        assert "SW-3" in net.send("get", f"{POINT}/{row['key']}")["direct_problem"]
+        decide(net, row["key"], "direkt", 409)
+
+
+@pytest.mark.db
+def test_one_line_with_an_unknown_far_port(net: World, away: dict[str, list[int]]) -> None:
+    tells(
+        net,
+        ("9901", mac(1), [seen("1/1/1", "", mac(2), "uplink")]),
+        ("9902", mac(2), [seen("1/1/2", "", mac(1), "1/1/1")]),
+    )
+    key = points(net)["SW-1"]["key"]
+    decide(net, key, "direkt")
+    assert all(row["kept"] for row in points(net).values())
+    ((*_, [ends]),) = lines(plan(net))
+    assert "1/1/1" in ends
+    decide(net, key, "oeffnen")
+    assert not any(row["kept"] for row in points(net).values()) and lines(plan(net)) == []
+
+
+@pytest.mark.db
+def test_the_direct_line_stays_when_one_end_is_silent(
+    net: World, away: dict[str, list[int]]
+) -> None:
+    decide(net, points(net)["SW-2"]["key"], "direkt")
+    net.db.execute(delete(RackNeighborReading).where(RackNeighborReading.key == "9902"))
+    net.db.commit()
+    assert len(lines(plan(net))) == 1
+    # Wieder geöffnet gilt auch für das Ende, das gerade nichts meldet
+    decide(net, points(net)["SW-1"]["key"], "oeffnen")
+    report(net)
+    assert lines(plan(net)) == [] and len(points(net)) == 2
+
+
+@pytest.mark.db
+def test_left_by_one_and_confirmed_by_the_other(net: World, away: dict[str, list[int]]) -> None:
+    found = points(net)
+    decide(net, found["SW-1"]["key"], "lassen", reason="Strecke des Anbieters")
+    decide(net, found["SW-2"]["key"], "direkt")
+    found = points(net)
+    assert found["SW-1"]["kept"]["reason"] == "Strecke des Anbieters"
+    assert found["SW-2"]["kept"]["direct"] and len(lines(plan(net))) == 1
 
 
 @pytest.mark.db

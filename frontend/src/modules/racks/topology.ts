@@ -109,6 +109,8 @@ export interface PointDetail {
   gates: { port_id: number; title: string }[];
   /** warum sich dort kein Kabel eintragen lässt */
   gate_problem: string;
+  /** Welches Kabel einer direkten Leitung widerspricht */
+  direct_problem: string;
   history: PointDecision[];
 }
 
@@ -511,6 +513,9 @@ export function issueText(issue: NetIssue): string {
     return `${at}: Hier meldet sich ${issue.found}, dort ist die Verbindung aber nicht bekannt.`;
   }
   if (issue.kind === "entfernt") {
+    if (issue.kept?.direct) {
+      return `${at}: Direkte Leitung zu ${issue.found}, von Hand bestätigt.`;
+    }
     return `${at}: Hier meldet sich ${issue.found} von einem anderen Standort. Ob dazwischen eine direkte Leitung liegt, ist offen.`;
   }
   return issue.found

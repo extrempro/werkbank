@@ -137,7 +137,8 @@ export function PointDialog({
   review: ReviewSelection<NetIssue>;
   /** Gerät anlegen, mit dem gemeldeten Namen */
   onCreate: (name: string) => void;
-  onDone: (text: string) => void;
+  /** `both`: Die Entscheidung gilt auch für das andere Ende */
+  onDone: (text: string, both: boolean) => void;
   onError: (text: string) => void;
 }) {
   const [detail, setDetail] = useState<PointDetail | null>(null);
@@ -168,7 +169,7 @@ export function PointDialog({
       removes: detail?.removes ?? [],
       ...(gate && { gate_port_id: gate }),
     }).then(
-      () => onDone(done),
+      () => onDone(done, action === "direkt"),
       (problem: unknown) => {
         setBusy(false);
         onError(errorText(problem, "Das ließ sich nicht speichern."));
@@ -245,7 +246,12 @@ export function PointDialog({
           value: "direkt",
           label: "Direkte Leitung",
           hint: "Die beiden Switches sind wirklich verbunden, zum Beispiel über eigene Glasfaser.",
-          body: (
+          body: detail.direct_problem ? (
+            <div className="hint-box hint-warn">
+              <p>{detail.direct_problem} Ändere oder trenne es zuerst.</p>
+              <PortLinks ends={detail.ends} />
+            </div>
+          ) : (
             <>
               <p className="form-effect">
                 Der Plan zeichnet die Leitung zwischen beiden und rechnet beim Ausfall mit ihr. Das

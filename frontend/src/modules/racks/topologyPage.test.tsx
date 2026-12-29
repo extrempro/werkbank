@@ -123,6 +123,7 @@ describe("Netzplan", () => {
       ends: [],
       gates: [],
       gate_problem: "",
+      direct_problem: "",
       history: [],
     } satisfies PointDetail;
     await open();
@@ -315,6 +316,7 @@ describe("Zu klären entscheiden", () => {
     ],
     gates: [],
     gate_problem: "",
+    direct_problem: "",
     history: [],
   };
   const openPoint = async (more: Partial<PointDetail> = {}, data: Topology = NET) => {

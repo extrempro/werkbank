@@ -479,6 +479,7 @@ test("Topologie: Nachbar an einem anderen Standort klären", async ({
         ends: [],
         gates: [{ port_id: 11, title: `fw ${tag}, Anschluss 3` }],
         gate_problem: "",
+        direct_problem: "",
         history: [],
       },
     });

@@ -14,7 +14,7 @@ from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_DB_ID, BulkResult
@@ -226,6 +226,8 @@ class PointOut(BaseModel):
     gates: list[GatePort]
     # Warum sich dort nichts eintragen lässt
     gate_problem: str
+    # Warum sie sich nicht als direkte Leitung bestätigen lässt; leer: geht
+    direct_problem: str
     # Warum nicht; leer: geht oder kommt nicht in Frage
     problem: str
     # Das Kabel danach, z. B. „SW-1, Anschluss 3 und SW-2, Anschluss 1“
@@ -319,6 +321,7 @@ def read_point(key: Key, user: Reader, db: DbDep) -> PointOut:
         problem=join.problem if join else "",
         gates=[GatePort(port_id=ref.id, title=ref.title) for ref in gates],
         gate_problem=gate_problem,
+        direct_problem=point.clash,
         cable=_pair(ends) if len(ends) == 2 else "",
         removes=[_pair(refs) for refs in join.removes.values()] if join else [],
         ends=[PortLink(device_id=ref.device_id, port_id=ref.id, title=ref.title) for ref in ends],
@@ -370,6 +373,8 @@ def decide(request: Request, key: Key, body: DecideIn, user: Reader, db: DbDep) 
     ip = request_ip(request)
     if body.action in ("direkt", "firewall") and out.kind != "entfernt":
         raise conflict(GONE)
+    if body.action == "direkt" and point.clash:
+        raise conflict(f"{point.clash} Ändere oder trenne es zuerst.")
     if body.action == "firewall":
         near, gates, problem = _gates(db, access, state, point)
         gate = next((ref for ref in gates if ref.id == body.gate_port_id), None)
@@ -389,6 +394,13 @@ def decide(request: Request, key: Key, body: DecideIn, user: Reader, db: DbDep) 
             raise conflict("Die Kabel haben sich inzwischen geändert. Bitte neu laden.")
         _plug_in(db, user, ip, [(join.a, join.b)], join.removes)
     _note(db, user, point, body)
+    if body.action == "direkt":
+        # Gilt für beide Enden, auch wenn später nur noch das andere meldet
+        for twin in point.twins:
+            if twin.out.kept is None:
+                _note(db, user, twin, body)
+    if body.action == "oeffnen" and out.kept is not None and out.kept.direct:
+        _reopen_twins(db, state, point)
     details = {"anschluss": out.port, "art": out.kind, "grund_zeichen": len(body.reason)}
     done = _done(body)
     audit(db, user, ip, f"netzplan.{done}", "rack_geraet", out.device_id, details)
@@ -404,6 +416,22 @@ def _done(body: DecideIn) -> str:
         "direkt": DIRECT,
         "firewall": THROUGH,
     }[body.action]
+
+
+def _reopen_twins(db: Session, state: State, point: Point) -> None:
+    """Nimmt die Bestätigung auch am anderen Ende zurück, selbst wenn es gerade nichts meldet"""
+    ends = {(twin.out.device_id, twin.out.port) for twin in point.twins}
+    if point.far is not None:
+        ends |= {(row.id, point.far.port) for row in state.units[point.far.unit].devices}
+    db.execute(
+        update(RackNeighborDecision)
+        .where(
+            tuple_(RackNeighborDecision.device_id, RackNeighborDecision.port).in_(ends),
+            RackNeighborDecision.action == DIRECT,
+            RackNeighborDecision.active.is_(True),
+        )
+        .values(active=False)
+    )
 
 
 def _note(db: Session, user: CurrentUser, point: Point, body: DecideIn) -> None:

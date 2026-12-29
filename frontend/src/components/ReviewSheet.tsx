@@ -29,6 +29,17 @@ export function useReviewSelection<T>(
     const item = items[position];
     return item === undefined ? null : () => open(keyOf(item));
   };
+  const leave = (gone: (item: T) => boolean) => {
+    // Die Eingaben sind gerade gespeichert, der Wächter soll nicht mehr fragen
+    setLeaveGuard(null);
+    const before = items.slice(0, Math.max(index, 0)).filter((item) => !gone(item));
+    const following = items.slice(index + 1).find((item) => !gone(item)) ?? before.at(-1);
+    if (following === undefined) {
+      close();
+    } else {
+      open(keyOf(following));
+    }
+  };
   return {
     key,
     current,
@@ -40,16 +51,9 @@ export function useReviewSelection<T>(
     next: index >= 0 && index < items.length - 1 ? at(index + 1) : null,
     /** Nach einer Entscheidung: der Eintrag fällt aus der Liste, weiter mit dem nächsten
         (sonst dem vorigen, sonst schließen). Vor dem Neuladen aufrufen. */
-    advance: () => {
-      // Die Eingaben sind gerade gespeichert, der Wächter soll nicht mehr fragen
-      setLeaveGuard(null);
-      const following = items[index + 1] ?? items[index - 1];
-      if (following === undefined) {
-        close();
-      } else {
-        open(keyOf(following));
-      }
-    },
+    advance: () => leave(() => false),
+    /** Wie `advance`, überspringt aber, was mit derselben Entscheidung ebenfalls wegfällt */
+    advancePast: leave,
   };
 }
 

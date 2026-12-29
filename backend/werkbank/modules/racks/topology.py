@@ -346,6 +346,11 @@ class _Cabled:
     far_unit: dict[int, int] = field(default_factory=dict)
     devices: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     points: dict[int, int] = field(default_factory=lambda: defaultdict(int))
+    # Anschlüsse, deren Weg an einem Patchfeld aufhört: Wohin er führt, ist offen
+    ending: set[int] = field(default_factory=set)
+
+    def join(self, a: int, b: int) -> bool:
+        return any({plug.a.unit, plug.b.unit} == {a, b} for plug in self.plugs)
 
 
 def _cabled(db: Session, unit_of: dict[int, int]) -> _Cabled:
@@ -376,6 +381,8 @@ def _cabled(db: Session, unit_of: dict[int, int]) -> _Cabled:
         if other is None:
             if far.device_kind != PATCH:
                 out.devices[unit].add(far.device_id)
+            else:
+                out.ending.add(port_id)
             continue
         out.far_unit[port_id] = other
         # Jede Verbindung kommt von beiden Enden, sie zählt einmal
@@ -537,6 +544,13 @@ class Point:
     row: RackNeighborReading
     # Fingerabdruck aus allem, auch was die Person nicht sieht
     value: str
+    # Anderer Standort: welches Kabel der direkten Leitung widerspricht, und das andere Ende
+    clash: str = ""
+    twins: list[Point] = field(default_factory=list)
+
+    @property
+    def key(self) -> tuple[int, str, str]:
+        return (self.out.device_id, self.out.port, self.value)
 
 
 @dataclass
@@ -600,8 +614,8 @@ class _Sites:
 
     # Raum → Standort
     of: dict[int, int]
-    # Als direkt bestätigt: Gerät, Anschluss und Fingerabdruck
-    direct: set[tuple[int, str, str]]
+    # Was entschieden ist: Gerät, Anschluss und Fingerabdruck → Aktion
+    decided: dict[tuple[int, str, str], str]
 
     def far(self, a: Unit, b: Unit) -> bool:
         """Beide Standorte sind bekannt und verschieden"""
@@ -615,18 +629,60 @@ class _Distant:
 
     plug: Plug
     point: Point
-    direct: bool
+    # direkt, gelassen oder leer
+    action: str
+    # Dort steckt laut Kabel schon die Firewall: nichts mehr zu klären
+    through: bool
 
 
-def _settle(rows: list[_Distant]) -> tuple[list[Plug], list[Point]]:
-    """Bestätigte Leitungen und was noch zu klären ist. Ein Ende zu bestätigen genügt."""
+def _lines(rows: list[_Distant]) -> list[list[_Distant]]:
+    """Meldungen je Leitung. Meldet jedes Ende eine und fehlt einem der Anschluss des anderen, ist
+    es dieselbe; sonst entscheiden die Anschlüsse."""
+    pairs: dict[frozenset[int], list[_Distant]] = defaultdict(list)
+    for row in rows:
+        pairs[frozenset({row.plug.a.unit, row.plug.b.unit})].append(row)
+    out: list[list[_Distant]] = []
+    for found in pairs.values():
+        open_end = any(None in (row.plug.a.port_id, row.plug.b.port_id) for row in found)
+        if len(found) == 2 and found[0].plug.a.unit != found[1].plug.a.unit and open_end:
+            out.append(found)
+            continue
+        lines: dict[frozenset[tuple[int, str]], list[_Distant]] = defaultdict(list)
+        for row in found:
+            a, b = row.plug.a, row.plug.b
+            lines[frozenset({(a.unit, a.port), (b.unit, b.port)})].append(row)
+        out += lines.values()
+    return out
 
-    def ends(plug: Plug) -> frozenset[tuple[int, str]]:
-        return frozenset({(plug.a.unit, plug.a.port), (plug.b.unit, plug.b.port)})
 
-    done = {ends(row.plug): row.plug for row in rows if row.direct}
-    points = [row.point for row in rows if row.direct or ends(row.plug) not in done]
-    return list(done.values()), points
+def _settle(
+    rows: list[_Distant], cabled: _Cabled, units: dict[int, Unit]
+) -> tuple[list[Plug], list[Point]]:
+    """Bestätigte Leitungen und was noch zu klären ist. Ein Ende zu bestätigen genügt. Steckt an
+    einem Ende laut Werkbank etwas anderes, gilt das Kabel, und der Punkt ist wieder offen."""
+
+    def clash(plug: Plug) -> str:
+        for end, other in ((plug.a, plug.b), (plug.b, plug.a)):
+            port = end.port_id or 0
+            entered = "" if port in cabled.ending else cabled.far.get(port, "")
+            if entered and cabled.far_unit.get(port) != other.unit:
+                at = f"{units[end.unit].name}, Anschluss {end.port}"
+                return f"An „{at}“ steckt laut Werkbank ein Kabel zu „{entered}“."
+        return ""
+
+    plugs: list[Plug] = []
+    points: list[Point] = []
+    for line in _lines(rows):
+        problem = next(filter(None, (clash(row.plug) for row in line)), "")
+        direct = [row.plug for row in line if row.action == DIRECT and not problem]
+        if direct:
+            plugs.append(max(direct, key=lambda p: None not in (p.a.port_id, p.b.port_id)))
+        shown = [row.point for row in line if not row.through and (row.action or not direct)]
+        for point in shown:
+            point.clash = problem
+            point.twins = [row.point for row in line if row.point is not point and not row.through]
+        points += shown
+    return plugs, points
 
 
 def _read(
@@ -671,16 +727,21 @@ def _read(
                 continue
             far = _far_end(neighbor, other, by_unit[other], sees(item.row))
             fits = cabled.far_unit.get(near.port_id or 0) == other
-            if not fits and sites.far(item.unit, units[other]):
+            # Den Weg nennt schon das Kabel, nur dieses Ende lässt sich keinem Anschluss zuordnen
+            known_way = near.port_id is None and (
+                cabled.far_unit.get(far.port_id) == item.unit.id
+                if far.port_id is not None
+                else cabled.join(item.unit.id, other)
+            )
+            if not fits and not known_way and sites.far(item.unit, units[other]):
                 out.unsure.add(near.port_id or 0)
                 # Steckt dort laut Kabel die Firewall, ist geklärt, worüber die Meldung kommt
                 through = units.get(cabled.far_unit.get(near.port_id or 0, 0))
-                if through is None or through.kind not in GATES:
-                    text = ", ".join(filter(None, (units[other].name, far.port)))
-                    point = _point("entfernt", item, near, far, entered, text, neighbor)
-                    key_ = (point.out.device_id, point.out.port, point.value)
-                    plug = Plug(near, far, "gelesen")
-                    distant.append(_Distant(plug, point, key_ in sites.direct))
+                gate = through is not None and through.kind in GATES
+                text = ", ".join(filter(None, (units[other].name, far.port)))
+                point = _point("entfernt", item, near, far, entered, text, neighbor)
+                action = sites.decided.get(point.key, "")
+                distant.append(_Distant(Plug(near, far, "gelesen"), point, action, gate))
                 continue
             status: Status = "gelesen"
             denied = False
@@ -699,7 +760,7 @@ def _read(
                 plug.status = status
             plug.denied |= denied
             said[frozenset({near.unit, other})][near.unit].append(plug)
-    direct, points = _settle(distant)
+    direct, points = _settle(distant, cabled, units)
     out.plugs = [plug for found in said.values() for plug in _once(found)] + direct
     out.points += points
     return out
@@ -866,39 +927,39 @@ def read_state(db: Session, user: CurrentUser, now: datetime) -> State:
     cabled = _cabled(db, unit_of)
     reported, unplaced = _reported(db, units, unit_of, now)
     visible = visible_for(db, user)
-    sites = _Sites({key: room.site_id for key, room in room_refs(db).items()}, _direct(db))
+    decided = _decided(db)
+    sites = _Sites(
+        {key: room.site_id for key, room in room_refs(db).items()},
+        {key: row.action for key, row in decided.items()},
+    )
     read = _read(reported, _Lookup(db, units, reported), cabled, units, visible.sees, sites)
     _with_keys(read.points)
-    _mark(db, read.points, units, rack_access(db, user))
+    _mark(db, read.points, units, rack_access(db, user), decided)
     return State(units, cabled, reported, unplaced, read, _plugs(cabled, read, reported))
 
 
-def _direct(db: Session) -> set[tuple[int, str, str]]:
-    rows = db.scalars(
-        select(RackNeighborDecision).where(
-            RackNeighborDecision.active.is_(True), RackNeighborDecision.action == DIRECT
-        )
-    )
-    return {(row.device_id, row.port, row.value) for row in rows}
+type _Decided = dict[tuple[int, str, str], RackNeighborDecision]
 
 
-def _mark(db: Session, points: list[Point], units: dict[int, Unit], access: NetAccess) -> None:
+def _decided(db: Session) -> _Decided:
+    rows = db.scalars(select(RackNeighborDecision).where(RackNeighborDecision.active.is_(True)))
+    return {(row.device_id, row.port, row.value): row for row in rows}
+
+
+def _mark(
+    db: Session, points: list[Point], units: dict[int, Unit], access: NetAccess, kept: _Decided
+) -> None:
     """Was schon entschieden ist und was die Person entscheiden darf"""
     if not points:
         return
-    kept = {
-        (row.device_id, row.port, row.value): row
-        for row in db.scalars(
-            select(RackNeighborDecision).where(RackNeighborDecision.active.is_(True))
-        )
-    }
     oids = user_oids(db, [row.by_id for row in kept.values()])
     areas = {device.id: device.area_id for unit in units.values() for device in unit.devices}
     for point in points:
         out = point.out
         out.can_edit = access.may_edit(areas[out.device_id])
-        row = kept.get((out.device_id, out.port, point.value))
-        if row is not None:
+        row = kept.get(point.key)
+        # Eine bestätigte Leitung, der inzwischen ein Kabel widerspricht, ist wieder offen
+        if row is not None and not (row.action == DIRECT and point.clash):
             oid = oid_of(oids, row.by_id)
             out.kept = KeptOut(
                 direct=row.action == DIRECT, reason=row.reason, by=row.by, by_oid=oid, at=row.at
