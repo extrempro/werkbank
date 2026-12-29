@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PointDetail, Topology } from "./topology";
-import { issue, NET } from "./topologyFixture";
+import type { PointDetail, Topology, TunnelRow } from "./topology";
+import { issue, NET, room, unit } from "./topologyFixture";
 import { TopologyPage } from "./TopologyPage";
 
 let bodies: unknown[] = [];
@@ -458,5 +458,110 @@ describe("Als Kabel übernehmen", () => {
     fireEvent.click(dialog.getByRole("button", { name: "1 Kabel eintragen" }));
     expect(await screen.findByText("1 Kabel eingetragen.")).toBeVisible();
     expect(sent).toEqual([{ url: KABEL, body: { pairs: [[1, 2]] } }]);
+  });
+});
+
+describe("VPN-Tunnel", () => {
+  const URL = "/api/racks/topologie/tunnel";
+  const VPN: Topology = {
+    ...NET,
+    units: [
+      ...NET.units.map((entry) => (entry.id === 1 ? { ...entry, tunnels: 2 } : entry)),
+      unit(8, "fw-2", {
+        kind: "firewall",
+        depth: 0,
+        tunnels: 1,
+        room: room(9, "Technik", { site_id: 2, site: "Gebäude B" }),
+      }),
+    ],
+    tunnels: [{ a: 1, b: 8, names_a: ["vpn-b"], names_b: ["vpn-a"] }],
+    tunnels_open: 1,
+  };
+  const row = (gate: number, name: string, more: Partial<TunnelRow> = {}): TunnelRow => ({
+    gate_id: gate,
+    unit_id: gate,
+    name,
+    interface: "wan1",
+    remote: "",
+    state: "offen",
+    peer_id: null,
+    peer: "",
+    by: "",
+    by_oid: null,
+    at: null,
+    can_edit: true,
+    ...more,
+  });
+  const ROWS = [
+    row(1, "vpn-b", { state: "erkannt", peer: "fw-2", peer_id: 8 }),
+    row(1, "einwahl"),
+    row(8, "vpn-a", { state: "erkannt", peer: "fw-1", peer_id: 1 }),
+  ];
+
+  it("zeichnet Tunnel gestrichelt und nennt sie auf der Karte, nicht als Leitung", async () => {
+    await open("", VPN);
+    expect(document.querySelectorAll('.topo-link[data-farbe="vpn"]')).toHaveLength(1);
+    expect(screen.getByText("VPN-Tunnel")).toBeVisible();
+    fireEvent.click(node("fw-1"));
+    const card = screen.getByRole("region", { name: "fw-1" });
+    expect(card).toHaveTextContent("VPN zufw-2Tunnel vpn-b, dort vpn-a");
+    // Die andere Firewall bleibt lesbar, zählt aber nicht zum Ausfall
+    expect(tone("fw-2")).toBeNull();
+    fireEvent.click(node("sw-1"));
+    expect(document.querySelector('[data-farbe="vpn"]')).toHaveAttribute("data-ton", "blass");
+  });
+
+  it("nennt Tunnel in der Liste und findet sie über die Suche", async () => {
+    await open("?darstellung=liste", VPN);
+    expect(screen.getByRole("row", { name: /^fw-2/ })).toHaveTextContent("VPN zu fw-1");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "vpn-a" } });
+    await waitFor(() => expect(screen.queryByRole("row", { name: /^fw-1/ })).toBeNull());
+    expect(screen.getByRole("row", { name: /^fw-2/ })).toBeVisible();
+  });
+
+  it("ordnet die Gegenseite zu, offene Tunnel zuerst", async () => {
+    answers[URL] = ROWS;
+    await open("", VPN);
+    fireEvent.click(screen.getByRole("button", { name: "VPN zuordnen" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "VPN-Tunnel" }));
+    const choice = await dialog.findByLabelText("fw-1, einwahl");
+    expect(choice).toHaveAccessibleDescription("Einwahl, ohne feste Adresse, an wan1");
+    // Nur Firewalls und Router, nicht die eigene
+    expect(
+      within(choice)
+        .getAllByRole("option")
+        .map((entry) => entry.textContent),
+    ).toEqual(["Gegenseite unbekannt", "fw-2, Gebäude B", "Gehört nicht zu uns"]);
+    expect(dialog.getAllByText(/^verbunden mit/)).toHaveLength(2);
+    expect(dialog.getByRole("button", { name: "Speichern" })).toBeDisabled();
+    fireEvent.change(choice, { target: { value: "8" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Die Gegenseiten sind gespeichert.")).toBeVisible();
+    expect(sent).toEqual([
+      { url: URL, body: { gate_id: 1, tunnel: "einwahl", state: "zugeordnet", peer_id: 8 } },
+    ]);
+  });
+
+  it("zeigt von der Karte aus nur die Tunnel dieser Firewall und bleibt bei Fehlern offen", async () => {
+    answers[URL] = ROWS;
+    await open("?auswahl=1", VPN);
+    fireEvent.click(screen.getByRole("button", { name: "VPN-Tunnel" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "VPN-Tunnel von fw-1" }));
+    const choice = await dialog.findByLabelText("einwahl");
+    expect(dialog.queryByText("vpn-a")).toBeNull();
+    refuse = 409;
+    fireEvent.change(choice, { target: { value: "fremd" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Speichern" }));
+    expect(await dialog.findByText("Nicht erlaubt.")).toBeVisible();
+    expect(sent.at(-1)?.body).toMatchObject({ state: "fremd", peer_id: null });
+    expect(choice).toHaveValue("fremd");
+  });
+
+  it("bietet das Zuordnen nur an, wenn man pflegt und etwas offen ist", async () => {
+    await open("", { ...VPN, can_edit: false });
+    expect(screen.queryByRole("button", { name: "VPN zuordnen" })).toBeNull();
+    cleanup();
+    await open("", { ...VPN, tunnels_open: 0 });
+    expect(screen.queryByRole("button", { name: "VPN zuordnen" })).toBeNull();
   });
 });

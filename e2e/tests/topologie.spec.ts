@@ -361,3 +361,100 @@ test("Topologie: Punkt klären und Verbindungen als Kabel übernehmen", async ({
   expect(sent[1]).toEqual({ pairs: [[1, 2]] });
   await cleanUp(page, tag);
 });
+
+test("Topologie: VPN-Tunnel ansehen und Gegenseite zuordnen", async ({
+  page,
+}, testInfo) => {
+  test.slow();
+  const tag = `Vpn ${testInfo.project.name}`;
+  await loginAs(page, ROLES, "Rita Rack");
+  await smallNet(page, tag);
+  // Tunnel kommen aus der Konfiguration der FortiGates; hier sind sie erfunden
+  const sent: unknown[] = [];
+  let wall = 0;
+  await page.route("**/api/racks/topologie", async (route) => {
+    const answer = await route.fetch();
+    const data = (await answer.json()) as {
+      units: { id: number; name: string; kind: string; tunnels: number }[];
+    };
+    const own = data.units.find(({ name }) => name === `fw ${tag}`)!;
+    wall = own.id;
+    const units = [
+      ...data.units.map((unit) =>
+        unit.id === wall ? { ...unit, tunnels: 2 } : unit,
+      ),
+      {
+        ...own,
+        id: 987654,
+        name: `fw-b ${tag}`,
+        tunnels: 1,
+        room: null,
+        up: [],
+        lost: [],
+      },
+    ];
+    const tunnels = [
+      { a: wall, b: 987654, names_a: ["vpn-b"], names_b: ["vpn-a"] },
+    ];
+    await route.fulfill({
+      json: { ...data, units, tunnels, tunnels_open: sent.length ? 0 : 1 },
+    });
+  });
+  await page.route("**/api/racks/topologie/tunnel", async (route) => {
+    if (route.request().method() === "PUT") {
+      sent.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ok: true } });
+      return;
+    }
+    const row = {
+      gate_id: 1,
+      unit_id: wall,
+      interface: "wan1",
+      remote: "",
+      peer_id: null,
+      peer: "",
+      by: "",
+      by_oid: null,
+      at: null,
+      can_edit: true,
+    };
+    await route.fulfill({
+      json: [
+        {
+          ...row,
+          name: "vpn-b",
+          state: "erkannt",
+          peer_id: 987654,
+          peer: `fw-b ${tag}`,
+        },
+        { ...row, name: "einwahl", state: "offen" },
+      ],
+    });
+  });
+
+  await page.goto("/bestand/racks/topologie");
+  await page.getByLabel("Gerät suchen").fill(`fw ${tag}`);
+  await page.getByRole("option", { name: new RegExp(`^fw ${tag}`) }).click();
+  const card = page.getByRole("region", { name: `fw ${tag}`, exact: true });
+  await expect(card).toContainText("Tunnel vpn-b, dort vpn-a");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  await page.getByRole("button", { name: "VPN zuordnen" }).click();
+  const dialog = page.getByRole("dialog", { name: "VPN-Tunnel" });
+  await dialog
+    .getByLabel(`fw ${tag}, einwahl`)
+    .selectOption({ label: "Gehört nicht zu uns" });
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(
+    page.getByText("Die Gegenseiten sind gespeichert."),
+  ).toBeInViewport();
+  expect(sent).toEqual([
+    { gate_id: 1, tunnel: "einwahl", state: "fremd", peer_id: null },
+  ]);
+  await expect(page.getByRole("button", { name: "VPN zuordnen" })).toHaveCount(
+    0,
+  );
+});

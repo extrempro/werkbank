@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { carries, directText, issueText, lostText, Net, upText, type Topology } from "./topology";
-import { drawingOf, gateWay, isRow, laneOf, neighborOf, shortName, wayOf } from "./topologyLayout";
+import {
+  drawingOf,
+  gateWay,
+  isRow,
+  laneOf,
+  neighborOf,
+  shortName,
+  tunnelWay,
+  wayOf,
+} from "./topologyLayout";
 import { issue, bigNet, link, NET, room, unit } from "./topologyFixture";
 
 const net = new Net(NET);
@@ -153,6 +162,23 @@ describe("Netzplan: Anordnung", () => {
         expect(hit, `Ende von Leitung ${entry.id}`).toBe(true);
       }
     }
+  });
+
+  it("zeichnet VPN-Tunnel als Bogen von Firewall zu Firewall, ohne die Zeichnung zu verlassen", () => {
+    const data = bigNet(5, 2, 10);
+    const drawing = drawingOf(data);
+    const walls = data.units.filter(({ kind }) => kind === "firewall").map(({ id }) => id);
+    expect(walls).toHaveLength(5);
+    for (const a of walls) {
+      for (const b of walls.filter((id) => id !== a)) {
+        const way = tunnelWay(drawing, { a, b, names_a: [], names_b: [] });
+        const [x1, y1, , y, x2, y2] = way.match(/-?[\d.]+/g)!.map(Number) as number[];
+        const [from, to] = [drawing.boxes.get(a)!, drawing.boxes.get(b)!];
+        expect([x1, y1, x2, y2]).toEqual([from.x, from.y, to.x, to.y]);
+        expect((y1! + 2 * y! + y2!) / 4).toBeLessThanOrEqual(drawing.height);
+      }
+    }
+    expect(tunnelWay(drawing, { a: walls[0]!, b: 9999, names_a: [], names_b: [] })).toBe("");
   });
 
   it("färbt nach Core-Switch und kennt Leitungen in Reihe", () => {

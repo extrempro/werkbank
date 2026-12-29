@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 29.12.2026 | VPN-Tunnel im Netzplan sind eine eigene Angabe, keine Verbindung wie ein Kabel | Weg und Ausfall rechnen mit Leitungen. Ob ein Tunnel gerade steht, ist nicht bekannt; zählte er mit, sähe ein Ausfall harmloser aus, als er ist |
 | 29.12.2026 | Netzplan speichert den Abstand zum berechneten Platz, nicht den Platz selbst (`rack_plan_offsets`) | Kommt ein Gerät dazu, rückt der berechnete Plan nach und Verschobenes wandert mit. Feste Plätze lägen danach übereinander |
 | 29.12.2026 | Gelesene Verbindungen werden nur im selben Raum als Kabel angeboten | Zwischen Räumen liegen Patchfelder, die kein Switch meldet; ein direktes Kabel wäre dort falsch |
 | 29.12.2026 | Racks: Aktiv oder passiv ergibt sich aus der Art (`modules/racks/activity.py`), gespeichert wird nur die Wahl bei „Sonstiges“ (`passive`) | Ein eigenes Feld an jedem Gerät könnte der Art widersprechen. Bei Steckdosenleisten entscheidet der Netzwerkanschluss, der ohnehin eingetragen ist |

@@ -40,6 +40,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.417.0",
+    date: "2026-12-29",
+    summary: "Der Netzplan zeigt die VPN-Tunnel zwischen den Standorten.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: VPN-Tunnel zwischen Firewalls sind als gestrichelte Bögen zu sehen, im Netzplan, in 3D und in der Liste. Dafür brauchst du das Recht, die FortiGates anzusehen.",
+          "Erkennt die Werkbank die andere Seite eines Tunnels nicht, wählst du sie einmal unter „VPN zuordnen“ aus.",
+          "Die Angaben stammen aus der Konfiguration der FortiGates. Ob ein Tunnel gerade steht, siehst du hier nicht.",
+        ],
+        images: [
+          {
+            file: "0.417.0-topologie-vpn.webp",
+            alt: "Netzplan mit zwei Gebäuden; ein gestrichelter Bogen verbindet ihre beiden Firewalls",
+            caption: "VPN-Tunnel im Netzplan",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.415.0",
     date: "2026-12-29",
     summary: "Im Netzplan lässt sich jetzt klären, was nicht zusammenpasst.",

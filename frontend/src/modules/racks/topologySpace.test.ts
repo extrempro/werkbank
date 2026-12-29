@@ -18,7 +18,7 @@ function expectConnected(space: NetSpace) {
 
 describe("Netzplan in 3D", () => {
   it("stellt jedes Gerät genau einmal in seinen Raum", () => {
-    const net = bigNet(3, 4, 60);
+    const net = bigNet(5, 3, 60);
     const space = spaceOf(net);
     expect(space.units.size).toBe(net.units.length);
     expect(space.rooms.flatMap(({ units }) => units)).toHaveLength(net.units.length);
@@ -104,6 +104,21 @@ describe("Netzplan in 3D", () => {
       links: [link(1, 1, 2)],
     });
     expect(none.internet).toBeNull();
+  });
+
+  it("führt VPN-Tunnel gestrichelt über die Dächer", () => {
+    const data = bigNet(4, 2, 10);
+    const [a, b] = data.units.filter(({ kind }) => kind === "firewall").map(({ id }) => id);
+    const space = spaceOf({
+      ...data,
+      tunnels: [{ a: a!, b: b!, names_a: ["hq"], names_b: ["aussen"] }],
+    });
+    const dashes = space.ways.filter(({ tunnel }) => tunnel);
+    expect(dashes.length).toBeGreaterThan(10);
+    expect(new Set(space.ways.map(({ key }) => key)).size).toBe(space.ways.length);
+    expectConnected(space);
+    const top = Math.max(...dashes.flatMap(({ route }) => route.map((at) => at[1])));
+    expect(top).toBeGreaterThan(Math.max(...[...space.units.values()].map(({ at }) => at[1])));
   });
 
   it("zeigt Geräte ohne Raum eigens und kommt mit einem leeren Plan zurecht", () => {
