@@ -4,7 +4,7 @@ Grundlage ist die gelesene Konfiguration der FortiGates; ob ein Tunnel gerade st
 nicht. Die Gegenseite ergibt sich aus der eingetragenen Adresse, wenn sie an genau einer anderen
 FortiGate steht. Bei Einwahl, DynDNS oder NAT geht das nicht: Dann ordnet sie jemand einmal zu.
 Tunnel sind keine Kabel und zählen nicht beim Ausfall. Sehen darf sie nur, wer auch die FortiGates
-im IT-Monitoring sieht.
+im IT-Monitoring sieht (`sees_tunnels`).
 """
 
 from collections import defaultdict
@@ -17,6 +17,8 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.core.roles import Role
+from werkbank.core.sessions import CurrentUser
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgSnapshot
 from werkbank.modules.monitoring.fortigate.path import interface_nets
 from werkbank.modules.monitoring.zabbix.inventory import norm_serial
@@ -27,6 +29,10 @@ from werkbank.modules.racks.neighbor_models import RackTunnelPeer
 State = Literal["erkannt", "zugeordnet", "fehlt", "fremd", "offen"]
 # So steht „jede Adresse“ in der Konfiguration, also Einwahl
 ANY = ("", "0.0.0.0")  # noqa: S104
+
+
+def sees_tunnels(user: CurrentUser) -> bool:
+    return user.has_any_role(Role.FORTIGATE_READER)
 
 
 class TunnelOut(BaseModel):
@@ -43,10 +49,15 @@ class TunnelOut(BaseModel):
 class Gate:
     id: int
     name: str
-    unit: int | None
+    # Geräte im Plan, bei HA auch mehrere; das erste steht für die Firewall
+    units: list[int]
     # (Interface, Adresse)
     addresses: list[tuple[str, str]]
     tunnels: list[dict[str, Any]]
+
+    @property
+    def unit(self) -> int | None:
+        return self.units[0] if self.units else None
 
 
 @dataclass
@@ -84,27 +95,34 @@ class Tunnels:
         return sum(row.state == "offen" and row.gate.unit is not None for row in self.rows)
 
 
+def _dicts(value: object) -> list[dict[str, Any]]:
+    """Gespeichertes ist nicht geprüft: Was keine Liste von Objekten ist, fällt weg"""
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
 def _serials(row: FgDevice) -> Iterable[str]:
     """Seriennummer des Geräts, bei HA danach die der Mitglieder"""
-    runtime = row.runtime or {}
+    runtime = row.runtime if isinstance(row.runtime, dict) else {}
     yield str(runtime.get("serial") or "")
-    for peer in runtime.get("ha_peers") or []:
-        if isinstance(peer, dict):
-            yield str(peer.get("serial") or "")
+    for peer in _dicts(runtime.get("ha_peers")):
+        yield str(peer.get("serial") or "")
 
 
 def read_gates(db: Session, serials: dict[str, int]) -> list[Gate]:
     """`serials`: Seriennummer → Gerät im Plan. Aus dem Stand kommen nur zwei Teile, der Rest
     (Policies, Adressen) ist groß."""
-    latest = (
-        select(
-            FgSnapshot.device_id,
-            FgSnapshot.data["interfaces"].label("interfaces"),
-            FgSnapshot.data["vpn_tunnels"].label("tunnels"),
-        )
+    # Erst die jüngsten Stände suchen: Sonst packt die Datenbank jeden gespeicherten aus
+    newest = (
+        select(FgSnapshot.id)
         .distinct(FgSnapshot.device_id)
         .order_by(FgSnapshot.device_id, FgSnapshot.taken_at.desc(), FgSnapshot.id.desc())
+        .subquery()
     )
+    latest = select(
+        FgSnapshot.device_id,
+        FgSnapshot.data["interfaces"].label("interfaces"),
+        FgSnapshot.data["vpn_tunnels"].label("tunnels"),
+    ).where(FgSnapshot.id.in_(select(newest.c.id)))
     parts = {row.device_id: row for row in db.execute(latest)}
     out = []
     for row in db.scalars(select(FgDevice).order_by(FgDevice.position, FgDevice.id)):
@@ -112,14 +130,14 @@ def read_gates(db: Session, serials: dict[str, int]) -> list[Gate]:
         if part is None:
             continue
         keys = (norm_serial(serial) for serial in _serials(row) if serial)
-        nets = interface_nets({"interfaces": part.interfaces or []})
+        nets = interface_nets({"interfaces": _dicts(part.interfaces)})
         out.append(
             Gate(
                 id=row.id,
                 name=row.name,
-                unit=next((serials[key] for key in keys if key in serials), None),
+                units=list(dict.fromkeys(serials[key] for key in keys if key in serials)),
                 addresses=[(name, str(own)) for name, own, _ in nets],
-                tunnels=[item for item in part.tunnels or [] if item.get("name")],
+                tunnels=[item for item in _dicts(part.tunnels) if item.get("name")],
             )
         )
     return out
@@ -164,11 +182,16 @@ def _dial_in(rows: list[Tunnel], callers: dict[tuple[int, str], list[Gate]]) -> 
     for row in rows:
         if row.peer is None and row.remote in ANY:
             waiting[row.gate.id, row.interface].append(row)
+    # Gegenseiten, die eine FortiGate schon hat
+    fixed: dict[int, set[int]] = defaultdict(set)
+    for row in rows:
+        if row.peer is not None:
+            fixed[row.gate.id].add(row.peer.id)
     for key, tunnels in waiting.items():
-        fixed = {row.peer.id for row in rows if row.gate.id == key[0] and row.peer is not None}
-        found = {gate.id: gate for gate in callers.get(key, []) if gate.id not in fixed}
+        found = {gate.id: gate for gate in callers.get(key, []) if gate.id not in fixed[key[0]]}
         if len(tunnels) == 1 and len(found) == 1:
-            tunnels[0].peer = next(iter(found.values()))
+            ((peer, tunnels[0].peer),) = found.items()
+            fixed[key[0]].add(peer)
 
 
 def read_tunnels(db: Session, serials: dict[str, int], unit_of: dict[int, int]) -> Tunnels:

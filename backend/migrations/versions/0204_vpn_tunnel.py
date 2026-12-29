@@ -18,7 +18,7 @@ def upgrade() -> None:
         "rack_tunnel_peers",
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("fortigate_id", sa.Integer(), nullable=False),
-        sa.Column("tunnel", sa.String(200), nullable=False),
+        sa.Column("tunnel", sa.String(255), nullable=False),
         sa.Column("peer_id", sa.Integer(), nullable=True),
         sa.Column("at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("by", sa.String(200), server_default="", nullable=False),

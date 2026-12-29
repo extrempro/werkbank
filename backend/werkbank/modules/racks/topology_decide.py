@@ -21,6 +21,7 @@ from werkbank.core.bulk import MAX_DB_ID, BulkResult
 from werkbank.core.deps import DbDep
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.monitoring.fortigate.models import FgDevice
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.racks.cables import (
@@ -48,6 +49,7 @@ from werkbank.modules.racks.common import (
 )
 from werkbank.modules.racks.models import RackCable, RackPort
 from werkbank.modules.racks.neighbor_models import (
+    TUNNEL_NAME,
     RackNeighborDecision,
     RackNeighborReading,
     RackPlanOffset,
@@ -57,13 +59,14 @@ from werkbank.modules.racks.topology import (
     End,
     Point,
     State,
+    Unit,
     may_move,
     read_state,
     tunnels_of,
     units_of,
 )
 from werkbank.modules.racks.topology_graph import FIREWALL, ROUTER
-from werkbank.modules.racks.tunnels import ANY, TunnelRow
+from werkbank.modules.racks.tunnels import ANY, Gate, TunnelRow, sees_tunnels
 from werkbank.modules.racks.vlan_compare import own_ports
 from werkbank.modules.racks.vlan_links import visible_for
 from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports
@@ -501,15 +504,20 @@ def take_offers(request: Request, body: TakeIn, user: Reader, db: DbDep) -> Bulk
 # --- VPN-Tunnel -------------------------------------------------------------------------------
 
 
-def _fortigates(db: Session, user: CurrentUser) -> None:
-    if not visible_for(db, user).fortigate:
+def _fortigates(user: CurrentUser) -> None:
+    if not sees_tunnels(user):
         raise HTTPException(status_code=403, detail="Dafür brauchst du das Recht „FortiGate“.")
+
+
+def _may_assign(access: NetAccess, units: dict[int, Unit], gate: Gate) -> bool:
+    """Steht eine FortiGate mit HA als mehrere Geräte im Plan, muss man alle pflegen"""
+    return bool(gate.units) and all(may_move(access, units[key]) for key in gate.units)
 
 
 @router.get("/tunnel")
 def read_tunnel_rows(user: Reader, db: DbDep) -> list[TunnelRow]:
     """Tunnel der Firewalls im Plan, offene zuerst"""
-    _fortigates(db, user)
+    _fortigates(user)
     access, units = rack_access(db, user), units_of(db)
     rows = tunnels_of(db, units).rows
     oids = user_oids(db, [row.by.by_id for row in rows if row.by])
@@ -526,7 +534,7 @@ def read_tunnel_rows(user: Reader, db: DbDep) -> list[TunnelRow]:
             by=row.by.by if row.by else "",
             by_oid=oid_of(oids, row.by.by_id) if row.by else None,
             at=row.by.at if row.by else None,
-            can_edit=may_move(access, unit),
+            can_edit=_may_assign(access, units, row.gate),
         )
         for row in rows
         if (unit := units.get(row.gate.unit or 0)) is not None
@@ -537,7 +545,7 @@ def read_tunnel_rows(user: Reader, db: DbDep) -> list[TunnelRow]:
 
 class PeerIn(BaseModel):
     gate_id: DbId
-    tunnel: str = Field(min_length=1, max_length=200)
+    tunnel: str = Field(min_length=1, max_length=TUNNEL_NAME)
     # zugeordnet: zu `peer_id`; fremd: gehört nicht zu uns; offen: Zuordnung aufheben
     state: Literal["zugeordnet", "fremd", "offen"]
     peer_id: UnitId | None = None
@@ -553,15 +561,19 @@ class PeerIn(BaseModel):
 def set_peer(request: Request, body: PeerIn, user: Reader, db: DbDep) -> dict[str, bool]:
     """Ordnet einem Tunnel seine Gegenseite zu. An den FortiGates ändert das nichts."""
     maintainer(db, user)
-    _fortigates(db, user)
+    _fortigates(user)
     lock_racks(db)
+    # Bis zum Speichern darf niemand die FortiGate löschen
+    held = select(FgDevice.id).where(FgDevice.id == body.gate_id)
+    if db.scalar(held.with_for_update(read=True, key_share=True)) is None:
+        raise HTTPException(status_code=404, detail="Diesen Tunnel gibt es nicht mehr.")
     access, units = rack_access(db, user), units_of(db)
     rows = tunnels_of(db, units).rows
     tunnel = next((r for r in rows if (r.gate.id, r.name) == (body.gate_id, body.tunnel)), None)
     unit = units.get(tunnel.gate.unit or 0) if tunnel else None
     if tunnel is None or unit is None:
         raise HTTPException(status_code=404, detail="Diesen Tunnel gibt es nicht mehr.")
-    if not may_move(access, unit):
+    if not _may_assign(access, units, tunnel.gate):
         raise HTTPException(status_code=403, detail=f"Die Firewall {FOREIGN}.")
     peer = units.get(body.peer_id) if body.peer_id is not None else None
     if body.state == "zugeordnet":
@@ -569,22 +581,35 @@ def set_peer(request: Request, body: PeerIn, user: Reader, db: DbDep) -> dict[st
             raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht mehr.")
         if peer.id == unit.id:
             raise HTTPException(status_code=422, detail="Die Gegenseite ist ein anderes Gerät.")
-    db.execute(
-        delete(RackTunnelPeer).where(
+    before = db.scalars(
+        select(RackTunnelPeer).where(
             RackTunnelPeer.fortigate_id == body.gate_id, RackTunnelPeer.tunnel == body.tunnel
         )
-    )
+    ).first()
+    if before is None and body.state == "offen":
+        return {"ok": True}
+    # Name des Tunnels nicht: Das Protokoll liest auch, wer die FortiGates nicht sehen darf. Die
+    # Kennungen der Zuordnung verbinden die Einträge zu einem Tunnel.
+    details: dict[str, object] = {
+        "fortigate": body.gate_id,
+        "gegenseite": body.state,
+        "gegen_geraet": peer.main.id if peer else None,
+        "vorher": before and {"zuordnung": before.id, "gegen_geraet": before.peer_id},
+    }
+    if before is not None:
+        db.delete(before)
+        db.flush()
     if body.state != "offen":
-        db.add(
-            RackTunnelPeer(
-                fortigate_id=body.gate_id,
-                tunnel=body.tunnel,
-                peer_id=peer.main.id if peer else None,
-                by=user.display_name[:200],
-                by_id=user.user_id,
-            )
+        row = RackTunnelPeer(
+            fortigate_id=body.gate_id,
+            tunnel=body.tunnel,
+            peer_id=peer.main.id if peer else None,
+            by=user.display_name[:200],
+            by_id=user.user_id,
         )
-    details = {"gegenseite": body.state, "gegen_geraet": peer.main.id if peer else None}
+        db.add(row)
+        db.flush()
+        details["zuordnung"] = row.id
     ip = request_ip(request)
     audit(db, user, ip, "netzplan.tunnel_zugeordnet", "rack_geraet", unit.main.id, details)
     db.commit()

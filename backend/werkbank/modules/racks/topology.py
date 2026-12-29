@@ -45,7 +45,7 @@ from werkbank.modules.racks.neighbor_readings import CARRIES
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.port_vlans import WITH_VLANS, stored
 from werkbank.modules.racks.supply import POWER
-from werkbank.modules.racks.tunnels import TunnelOut, Tunnels, read_tunnels
+from werkbank.modules.racks.tunnels import TunnelOut, Tunnels, read_tunnels, sees_tunnels
 from werkbank.modules.racks.vlan_compare import Vlans, own_ports
 from werkbank.modules.racks.vlan_links import visible_for
 from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports, members_of
@@ -229,10 +229,21 @@ def units_of(db: Session) -> dict[int, Unit]:
     return out
 
 
+def unit_by_serial(units: Iterable[Unit]) -> dict[str, int]:
+    """Nur eindeutige Nummern: Eine doppelt eingetragene sagt nicht, welches Gerät gemeint ist"""
+    found: dict[str, set[int]] = defaultdict(set)
+    for unit in units:
+        for serial in unit.serials:
+            found[serial].add(unit.id)
+    return {serial: next(iter(ids)) for serial, ids in found.items() if len(ids) == 1}
+
+
 def tunnels_of(db: Session, units: dict[int, Unit]) -> Tunnels:
     """Nur Firewalls und Router können ein Ende sein"""
     walls = [unit for unit in units.values() if unit.kind in (graphs.FIREWALL, graphs.ROUTER)]
-    serials = {serial: unit.id for unit in walls for serial in unit.serials}
+    ends = {unit.id for unit in walls}
+    # Doppelt zählt über alle Geräte, auch über Switches
+    serials = {key: id_ for key, id_ in unit_by_serial(units.values()).items() if id_ in ends}
     unit_of = {device.id: unit.id for unit in walls for device in unit.devices}
     return read_tunnels(db, serials, unit_of)
 
@@ -416,9 +427,9 @@ class _Lookup:
         for unit in units.values():
             for name in (unit.name, *(device.name for device in unit.devices)):
                 self._add(name, unit.id)
-        serials = {serial: unit.id for unit in units.values() for serial in unit.serials}
+        serials = unit_by_serial(units.values())
         for name, runtime in db.execute(select(FgDevice.name, FgDevice.runtime)).all():
-            known = runtime or {}
+            known = runtime if isinstance(runtime, dict) else {}
             found = serials.get(norm_serial(str(known.get("serial") or "")))
             if found is not None:
                 for own_name in (name, str(known.get("hostname") or name)):
@@ -794,7 +805,7 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
             read_at[item.unit.id] = max(
                 item.row.read_at, read_at.get(item.unit.id, item.row.read_at)
             )
-    tunnels = tunnels_of(db, units) if visible_for(db, user).fortigate else Tunnels()
+    tunnels = tunnels_of(db, units) if sees_tunnels(user) else Tunnels()
     rows = [
         UnitOut(
             id=unit.id,

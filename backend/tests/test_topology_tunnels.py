@@ -1,10 +1,12 @@
 """VPN-Tunnel im Netzplan: Gegenseite aus der Konfiguration, von Hand, Rechte."""
 
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 
 from tests.test_racks import PREFIX, READER, World
 from tests.test_racks import world as world
@@ -15,6 +17,7 @@ from tests.xlsx_util import sheet_rows
 from werkbank.core.models import AuditLog
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgSnapshot
+from werkbank.modules.racks.models import RackDevice
 from werkbank.modules.racks.tunnels import ANY, Gate, match
 
 TUNNEL = "/topologie/tunnel"
@@ -26,7 +29,7 @@ def tunnel(name: str, remote: str = "", interface: str = "wan1") -> dict[str, An
 
 
 def gate(number: int, address: str, *tunnels: dict[str, Any]) -> Gate:
-    return Gate(number, f"fg-{number}", number, [("wan1", address)], list(tunnels))
+    return Gate(number, f"fg-{number}", [number], [("wan1", address)], list(tunnels))
 
 
 def found(*gates: Gate) -> list[tuple[str, int | None]]:
@@ -56,6 +59,13 @@ def test_same_address_twice_or_own() -> None:
     twice = gate(3, SITE)
     assert found(gate(1, HQ, tunnel("x", SITE)), gate(2, SITE), twice) == [("x", None)]
     assert found(gate(1, HQ, tunnel("x", HQ))) == [("x", None)]
+
+
+def test_many_dial_in_tunnels_stay_cheap() -> None:
+    many = gate(1, HQ, *(tunnel(f"t{i}", interface=f"p{i}") for i in range(20_000)))
+    started = time.monotonic()
+    assert not any(unit for _, unit in found(many, gate(2, SITE)))
+    assert time.monotonic() - started < 5
 
 
 # --- mit Datenbank --------------------------------------------------------------------------
@@ -161,6 +171,11 @@ def test_choose_the_other_side(net: World, sites: dict[str, int]) -> None:
     ).first()
     # Namen der Tunnel gehören nicht ins Protokoll
     assert entry is not None and "dyn" not in str(entry.details)
+    # Was vorher galt, steht dabei; Aufheben ohne Zuordnung ist keine Änderung
+    assert entry.details is not None
+    assert entry.details["fortigate"] == sites["hq"] and entry.details["vorher"]["zuordnung"]
+    net.send("put", TUNNEL, {**base, "state": "offen"})
+    assert net.db.scalar(select(func.max(AuditLog.id))) == entry.id
 
 
 @pytest.mark.db
@@ -174,6 +189,64 @@ def test_who_sees_and_changes_tunnels(net: World, sites: dict[str, int]) -> None
     net.login([*READER, "FortiGate.Reader"], "liest-nur")
     assert not any(row["can_edit"] for row in net.send("get", TUNNEL))
     net.send("put", TUNNEL, body, 403)
+
+
+@pytest.mark.db
+def test_only_the_reader_role_opens_tunnels(net: World, sites: dict[str, int]) -> None:
+    net.login([*READER, "FortiGate.Editor"], "nur-editor")
+    assert plan(net)["tunnels"] == []
+    net.send("get", TUNNEL, code=403)
+
+
+@pytest.mark.db
+def test_foreign_area_stays_closed(net: World, sites: dict[str, int]) -> None:
+    """Auch mit derselben Seriennummer an einem eigenen Gerät"""
+    a, b = net.areas()
+    net.db.execute(update(RackDevice).values(area_id=b))
+    net.db.commit()
+    net.login([*READER, "FortiGate.Reader"], "rack-a")
+    body = {"gate_id": sites["hq"], "tunnel": "dyn", "state": "fremd"}
+    net.send("put", TUNNEL, body, 403)
+    model = {"name": f"{PREFIX}FW-X", "kind": "firewall", "units": 1, "ports": []}
+    twin = {"name": "FW-X", "new_model": model, "area_id": a}
+    clone = net.send("post", "/geraete", {**twin, "serial": "FG-1"})["id"]
+    net.send("put", TUNNEL, body, 404)
+    assert unit(plan(net), "FW-X")["tunnels"] == 0
+    net.send("delete", f"/geraete/{clone}")
+    # Ein eigenes Gerät als zweites HA-Mitglied reicht auch nicht
+    twin["new_model"] = {**model, "name": f"{PREFIX}FW-Y"}
+    net.send("post", "/geraete", {**twin, "serial": "FG-2A"})
+    net.send("put", TUNNEL, {**body, "gate_id": sites["site"], "tunnel": "hq"}, 403)
+    assert not any(row["can_edit"] for row in net.send("get", TUNNEL))
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("broken", [[None], ["x"], "abc", 5, {"a": 1}])
+def test_broken_reading_does_not_break_the_page(
+    net: World, sites: dict[str, int], broken: Any
+) -> None:
+    data = {"interfaces": broken, "vpn_tunnels": broken}
+    where = FgSnapshot.device_id == sites["site"]
+    net.db.execute(update(FgSnapshot).where(where).values(data=data))
+    where = FgDevice.id == sites["site"]
+    net.db.execute(update(FgDevice).where(where).values(runtime={"ha_peers": broken}))
+    where = FgDevice.id == sites["fehlt"]
+    net.db.execute(update(FgDevice).where(where).values(runtime=broken))
+    net.db.commit()
+    assert plan(net)["units"]
+    assert {row["name"] for row in net.send("get", TUNNEL)} == {"aussen", "dyn", "weg"}
+
+
+@pytest.mark.db
+def test_fortigate_deleted_while_saving(net: World, sites: dict[str, int]) -> None:
+    net.db.execute(delete(FgDevice).where(FgDevice.id == sites["hq"]))
+    body = {"gate_id": sites["hq"], "tunnel": "dyn", "state": "fremd"}
+    with ThreadPoolExecutor(1) as pool:
+        saving = pool.submit(net.send, "put", TUNNEL, body, 404)
+        time.sleep(1)
+        assert not saving.done()
+        net.db.commit()
+        saving.result(timeout=30)
 
 
 @pytest.mark.db

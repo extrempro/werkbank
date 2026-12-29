@@ -27,6 +27,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from werkbank.db import Base
 
+# So lang liest das IT-Monitoring einen Namen höchstens ein
+TUNNEL_NAME = 255
+
 
 class RackNeighborReading(Base):
     """Was eine Quelle zuletzt zu den Nachbarn eines Switches gemeldet hat"""
@@ -126,7 +129,7 @@ class RackTunnelPeer(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     fortigate_id: Mapped[int] = mapped_column(ForeignKey("mon_fg_devices.id", ondelete="CASCADE"))
-    tunnel: Mapped[str] = mapped_column(String(200))
+    tunnel: Mapped[str] = mapped_column(String(TUNNEL_NAME))
     peer_id: Mapped[int | None] = mapped_column(
         ForeignKey("rack_devices.id", ondelete="CASCADE"), index=True
     )
