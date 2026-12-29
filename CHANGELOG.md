@@ -15,7 +15,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - **DNS-Abgleich:** Liste nach Zone mit „In der Zone“ und „Im DNS“ nebeneinander, Filter nach Art der Abweichung, lange Werte über die ganze Breite mit markierter Stelle. Entschieden wird im Fenster (`ReviewDialog`) statt im Blatt; nach dem Übernehmen bleibt es offen und zeigt das Ergebnis der Prüfung. Kacheln und doppelte Filter entfallen.
-- **DNS-Abgleich:** Hat sich ein Eintrag seit dem Öffnen geändert, lehnt der Server die Entscheidung mit 409 ab.
+- **DNS-Abgleich:** Hat sich ein Eintrag seit dem Öffnen geändert, lehnt der Server die Entscheidung mit 409 ab. Das gilt auch, wenn seit dem letzten Lauf jemand den Eintrag in der Zone geändert hat.
+- **DNS-Abgleich:** Übernehmen lässt nicht geprüfte und nicht aktive Einträge stehen, die im Vergleich nicht vorkamen. Ändert sich bei „Bewusst so gelassen“ das Ziel eines CNAME oder die Antwort des zweiten Servers, ist der Eintrag wieder offen.
+
+### Behoben
+
+- **DNS-Abgleich:** DNS-Antworten werden strenger geprüft; unvollständige gelten als Fehler, nicht als „fehlt“. Ein unlesbarer CAA-Wert bricht den Lauf nicht mehr ab. Gleichzeitige Entscheidungen und Anstöße laufen nacheinander.
 
 ## [0.417.1] – 2026-12-29
 

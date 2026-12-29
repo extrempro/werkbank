@@ -27,6 +27,7 @@ from werkbank.modules.monitoring.compare import (
     ADOPTED,
     CHECKED_TYPES,
     PROBLEMS,
+    TTL_LIMIT,
     PublicAnswer,
     Row,
     build_row,
@@ -37,7 +38,7 @@ from werkbank.modules.monitoring.compare import (
     strip_dot,
 )
 from werkbank.modules.monitoring.dns_authority import Authority
-from werkbank.modules.monitoring.dnswire import WireError, parse_response
+from werkbank.modules.monitoring.dnswire import Answer, WireError, parse_response
 from werkbank.modules.monitoring.models import MonDnsAccepted, MonDnsRow, MonDnsRun
 from werkbank.modules.network.internal_dns import Transport
 from werkbank.modules.tools.net import RESOLVERS, Fetcher, NetError, dns_query, http_fetch
@@ -170,10 +171,16 @@ def resolve(fetch: Fetcher, resolver: str, fqdn: str, type_name: str) -> PublicA
         cname = next((answer.data for answer in own if answer.type == "CNAME"), None)
         return PublicAnswer(
             values=[answer.data for answer in matching],
-            ttl=matching[0].ttl if matching else None,
+            ttl=_answer_ttl(matching),
             cname=strip_dot(cname) if cname and type_name != "CNAME" else None,
         )
     return PublicAnswer(error="Keine Antwort.")
+
+
+def _answer_ttl(matching: list[Answer]) -> int | None:
+    """TTL der Antwort; unmögliche Werte zählen nicht."""
+    ttl = matching[0].ttl if matching else None
+    return ttl if ttl is not None and ttl <= TTL_LIMIT else None
 
 
 def resolve_internal(transport: Transport, server: str, fqdn: str, type_name: str) -> PublicAnswer:
@@ -193,12 +200,15 @@ def resolve_internal(transport: Transport, server: str, fqdn: str, type_name: st
             return PublicAnswer(error=f"{server} meldet {RCODE_NAMES[response.rcode]}.")
         if response.rcode not in (0, NXDOMAIN):
             return PublicAnswer(error=f"{server} meldet Fehler {response.rcode}.")
+        if not (response.answers or response.authoritative or response.recursive):
+            # Nur ein Verweis auf andere Server: Ob es den Eintrag gibt, sagt das nicht
+            return PublicAnswer(error=f"{server} ist für {fqdn} nicht zuständig.")
         own = [answer for answer in response.answers if strip_dot(answer.name) == fqdn]
         matching = [answer for answer in own if answer.type == type_name]
         cname = next((answer.data for answer in own if answer.type == "CNAME"), None)
         return PublicAnswer(
             values=[answer.data for answer in matching],
-            ttl=matching[0].ttl if matching else None,
+            ttl=_answer_ttl(matching),
             cname=strip_dot(cname) if cname and type_name != "CNAME" else None,
             ttl_server=server if response.authoritative else None,
         )
@@ -572,7 +582,9 @@ def problem_keys(db: Session, run_id: int) -> set[str]:
 
 
 def fingerprint(status: str, data: dict[str, Any] | None) -> str:
-    """Fingerabdruck einer Zeile für „bewusst so lassen“: Status und Werte aus NetBox und DNS."""
+    """Fingerabdruck einer Zeile für „bewusst so lassen“: Status und Werte aus NetBox und DNS.
+    CNAME und die Antwort des zweiten Servers zählen nur mit, wenn es sie gibt: So gelten
+    Entscheidungen aus der Zeit davor weiter."""
     values = data if isinstance(data, dict) else {}
     content = {
         "status": status,
@@ -580,6 +592,12 @@ def fingerprint(status: str, data: dict[str, Any] | None) -> str:
             name: sorted(str(item) for item in values.get(name) or [])
             for name in ("netbox", "inactive", "public")
         },
+        **({"cname": values["cname"]} if values.get("cname") else {}),
+        **(
+            {"second": sorted(str(item) for item in values["second"])}
+            if values.get("second") is not None
+            else {}
+        ),
     }
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 

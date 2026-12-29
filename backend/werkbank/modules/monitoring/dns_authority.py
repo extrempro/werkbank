@@ -17,7 +17,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-from werkbank.modules.monitoring.compare import PublicAnswer, strip_dot
+from werkbank.modules.monitoring.compare import TTL_LIMIT, PublicAnswer, strip_dot
 from werkbank.modules.monitoring.dnswire import WireError, parse_response
 from werkbank.modules.network.internal_dns import Transport, exchange, query_with_id
 from werkbank.modules.tools.net import NetError
@@ -33,8 +33,10 @@ BLOCKED_AFTER = 4
 # Zeit je Lauf für alle Fragen an Nameserver, in Sekunden
 BUDGET = 120.0
 PARALLEL = 8
-# Mehr erlaubt DNS nicht (RFC 2181)
-TTL_LIMIT = 2_147_483_647
+# Gelten als öffentlich, führen aber zu Diensten im eigenen Netz oder beim Anbieter des Servers
+NOT_PUBLIC = tuple(
+    ipaddress.ip_network(net) for net in ("168.63.129.16/32", "192.0.0.0/24", "192.88.99.0/24")
+)
 
 Lookup = Callable[[str, str], PublicAnswer]
 
@@ -57,6 +59,8 @@ def is_public(value: str) -> bool:
         address = ipaddress.IPv4Address(value)
     except ValueError:
         return False
+    if any(address in net for net in NOT_PUBLIC):
+        return False
     return address.is_global and not address.is_multicast and not address.is_reserved
 
 
@@ -75,12 +79,13 @@ class Authority:
     ) -> None:
         self._lookup = lookup
         self._send = transport or public_transport
+        self._budget = budget
         self._deadline = time.monotonic() + budget
         self._lock = threading.Lock()
         self._servers: dict[str, list[Server]] = {}
         self._failures: dict[str, int] = {}
         self._answered: set[str] = set()
-        self._asked = False
+        self._wanted = False
         self._exact = False
 
     def prepare(self, zones: Iterable[str]) -> None:
@@ -90,14 +95,18 @@ class Authority:
             return
         with ThreadPoolExecutor(max_workers=min(PARALLEL, len(names))) as pool:
             self._servers = dict(zip(names, pool.map(self._servers_of, names), strict=True))
+        # Das Heraussuchen hat seine eigene Frist, die Fragen danach bekommen die volle Zeit
+        self._deadline = time.monotonic() + self._budget
 
     @property
     def blocked(self) -> bool:
-        """Gefragt, aber von keinem Nameserver eine gültige Antwort bekommen."""
-        return self._asked and not self._exact
+        """Gebraucht, aber von keinem Nameserver eine gültige Antwort bekommen."""
+        return self._wanted and not self._exact
 
     def ttl(self, zone: str, fqdn: str, type_name: str, configured: int) -> ExactTtl | None:
         """Eingestellte TTL laut Nameserver; None, wenn sie sich nicht sicher sagen lässt."""
+        with self._lock:
+            self._wanted = True
         found: list[ExactTtl] = []
         for server in self._servers.get(zone, []):
             if not self._usable(server.address):
@@ -117,6 +126,8 @@ class Authority:
     def _servers_of(self, zone: str) -> list[Server]:
         name = strip_dot(zone)
         for _ in range(MAX_PARENTS):
+            if time.monotonic() >= self._deadline:
+                return []
             answer = self._lookup(name, "NS")
             if answer.error is not None:
                 return []
@@ -144,8 +155,6 @@ class Authority:
             return address in self._answered or self._failures.get(address, 0) < MAX_FAILURES
 
     def _ask(self, server: Server, fqdn: str, type_name: str) -> int | None:
-        with self._lock:
-            self._asked = True
         try:
             _, query = query_with_id(fqdn, type_name)
             # Ein Nameserver soll nur aus seiner Zone antworten: keine Rekursion, keine Zusätze

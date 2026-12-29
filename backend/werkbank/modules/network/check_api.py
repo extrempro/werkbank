@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from werkbank.core.admin_settings import client_ip
 from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep, require_roles
+from werkbank.core.locks import named_lock
 from werkbank.core.models import Job, JobStatus
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
@@ -29,6 +30,7 @@ from werkbank.modules.monitoring.compare import (
     PROBLEMS,
     matched_values,
     suggested_ttl,
+    value_matcher,
 )
 from werkbank.modules.monitoring.dns_check import (
     DECIDED_FOR,
@@ -54,6 +56,10 @@ MODULE = "netz"
 # Einträge je Mehrfachaktion bzw. Export
 MAX_BULK = 500
 MAX_EXPORT = 20_000
+# Mehr Zeichen fasst eine Zelle in Excel nicht
+MAX_CELL = 32_767
+# So viele Zeichen Werte nennt das Audit-Log je Mehrfachaktion, danach nur noch die Zahlen
+MAX_AUDIT_VALUES = 100_000
 
 Reader = Annotated[CurrentUser, Depends(require_roles(Role.NETZ_READER, Role.NETZ_EDITOR))]
 Editor = Annotated[CurrentUser, Depends(require_roles(Role.NETZ_EDITOR))]
@@ -411,17 +417,7 @@ def run_now(request: Request, user: Editor, db: DbDep) -> RunNowOut:
     """Zieht den nächsten Abgleich vor (Netz pflegen). Läuft schon einer, bleibt es dabei."""
     if not _enabled(db):
         raise HTTPException(status_code=409, detail="Der Abgleich ist ausgeschaltet.")
-    now = now_utc()
-    planned = db.scalars(
-        select(Job)
-        .where(Job.type == DNS_CHECK, Job.status == JobStatus.PLANNED)
-        .order_by(Job.scheduled_at)
-        .limit(1)
-    ).first()
-    if planned is None:
-        planned = enqueue(db, DNS_CHECK, scheduled_at=now)
-    elif planned.scheduled_at > now:
-        planned.scheduled_at = now
+    planned = _schedule_now(db)
     write_audit(
         db,
         module=MODULE,
@@ -448,7 +444,8 @@ class ReasonIn(BaseModel):
 
 
 class KeyIn(BaseModel):
-    key: str = Field(min_length=1, max_length=300)
+    # Ohne Steuerzeichen; die Datenbank nimmt kein NUL an
+    key: str = Field(min_length=1, max_length=300, pattern=r"^[^\x00-\x1f]+$")
 
 
 class SeenIn(KeyIn):
@@ -479,6 +476,14 @@ def _current_row(db: Session, key: str) -> MonDnsRow:
     return row
 
 
+def _lock_row(db: Session, row: MonDnsRow) -> None:
+    """Zeile sperren und neu lesen: Jemand könnte sie gerade entschieden haben, oder zwei neue
+    Läufe haben sie inzwischen entfernt."""
+    query = select(MonDnsRow).where(MonDnsRow.id == row.id).with_for_update()
+    if db.scalars(query.execution_options(populate_existing=True)).first() is None:
+        raise HTTPException(status_code=404, detail="Diesen Eintrag gibt es im Abgleich nicht.")
+
+
 def _stamp(row: MonDnsRow) -> str:
     """Kennzeichen von Status, Werten und TTL. Bei geschätzter TTL zählt der Vorschlag, denn die
     Restzeit ist bei jedem Lauf eine andere."""
@@ -505,11 +510,12 @@ def _check_seen(row: MonDnsRow, stamp: str | None) -> None:
 
 def _accept(db: Session, user: CurrentUser, body: SeenIn, reason: str) -> MonDnsRow:
     row = _current_row(db, body.key)
+    _lock_row(db, row)
     if row.status not in PROBLEMS:
         raise HTTPException(status_code=422, detail="Der Eintrag ist in Ordnung.")
     _check_seen(row, body.stamp)
     mark = fingerprint(row.status, row.data)
-    stored = db.get(MonDnsAccepted, row.key)
+    stored = db.get(MonDnsAccepted, row.key, populate_existing=True)
     if stored is not None and stored.fingerprint == mark:
         raise HTTPException(status_code=409, detail="Der Eintrag ist schon bewusst so gelassen.")
     if stored is None:
@@ -588,12 +594,16 @@ def _ttl_difference(row: MonDnsRow) -> TtlDifference | None:
     if row.status != DIFF:
         return None
     measured, own, server = data.get("public_ttl"), data.get("zone_ttl"), data.get("ttl_server")
+    if isinstance(measured, int) and measured > TTL_MAX:
+        return None
     if isinstance(measured, int) and isinstance(own, int):
         return TtlDifference(measured, own, server if isinstance(server, str) else None)
     if "public_ttl" in data:
         return None
     found = next((m for m in map(TTL_NOTE.fullmatch, _strings(data.get("notes"))) if m), None)
-    return TtlDifference(int(found[1]), int(found[2])) if found else None
+    if found is None or int(found[1]) > TTL_MAX:
+        return None
+    return TtlDifference(int(found[1]), int(found[2]))
 
 
 def _adopt_blocked(row: MonDnsRow) -> str | None:
@@ -607,12 +617,34 @@ def _adopt_blocked(row: MonDnsRow) -> str | None:
     )
 
 
+def _check_zone(row: MonDnsRow, zone: NetZone, checked: list[NetRecord]) -> None:
+    """Steht in der Zone noch, was der letzte Lauf verglichen hat? Sonst ersetzte das Übernehmen
+    Werte, die niemand im Vergleich gesehen hat."""
+    active = [record for record in checked if record.active]
+    idle = [record for record in checked if not record.active]
+    same = sorted(record.value for record in active) == sorted(
+        _strings(row.data.get("netbox"))
+    ) and sorted(record.value for record in idle) == sorted(_strings(row.data.get("inactive")))
+    difference = _ttl_difference(row)
+    if same and difference is not None:
+        # Wie im Abgleich: Es zählt der erste Eintrag, ohne eigene TTL die der Zone
+        first = min(active or idle, key=lambda record: record.id, default=None)
+        own = first.ttl if first is not None and first.ttl is not None else zone.default_ttl
+        same = own == difference.own
+    if not same:
+        raise HTTPException(
+            status_code=409,
+            detail="Der Eintrag wurde seit dem letzten Abgleich in der Zone geändert. Wähl „Jetzt "
+            "prüfen“ und entscheide danach.",
+        )
+
+
 def _adopt(db: Session, user: CurrentUser, body: AdoptIn) -> tuple[AdoptOut, dict[str, Any]]:
     """Übernimmt eine Zeile; liefert das Ergebnis und die Angaben für das Audit-Log."""
     row = _current_row(db, body.key)
     zone = db.scalars(select(NetZone).where(NetZone.name == row.zone).with_for_update()).first()
     # Erst nach der Sperre prüfen: Jemand könnte denselben Eintrag gerade übernommen haben
-    db.refresh(row)
+    _lock_row(db, row)
     if row.status not in (DIFF, MISSING):
         raise HTTPException(status_code=422, detail="Hier gibt es nichts zu übernehmen.")
     _check_seen(row, body.stamp)
@@ -624,6 +656,7 @@ def _adopt(db: Session, user: CurrentUser, body: AdoptIn) -> tuple[AdoptOut, dic
         raise HTTPException(status_code=404, detail="Die Zone gibt es in der Werkbank nicht mehr.")
     public = _strings(row.data.get("public"))
     mine = _records_named(db, zone, name, row.type)
+    _check_zone(row, zone, [record for record in mine if record.checked])
     before = [record.value[:200] for record in mine if record.active][:20]
     if public:
         result = _adopt_values(db, user, zone, name, row, mine, _wanted_ttl(row, body.ttl))
@@ -667,12 +700,20 @@ def adopt_public(request: Request, body: AdoptIn, user: Editor, db: DbDep) -> Ad
 # --- Mehrere auf einmal -----------------------------------------------------------------------
 
 
+class AdoptItem(AdoptIn):
+    stamp: str = Field(max_length=64)
+
+
+class AcceptItem(SeenIn):
+    stamp: str = Field(max_length=64)
+
+
 class BulkAdoptIn(BaseModel):
-    items: list[AdoptIn] = Field(min_length=1, max_length=MAX_BULK)
+    items: list[AdoptItem] = Field(min_length=1, max_length=MAX_BULK)
 
 
 class BulkAcceptIn(ReasonIn):
-    items: list[SeenIn] = Field(min_length=1, max_length=MAX_BULK)
+    items: list[AcceptItem] = Field(min_length=1, max_length=MAX_BULK)
 
 
 class SkippedOut(BaseModel):
@@ -708,6 +749,29 @@ def _each[T: SeenIn](
     return out, details
 
 
+def _lock_zones(db: Session, keys: list[str]) -> None:
+    """Alle betroffenen Zonen vorab in fester Reihenfolge sperren, damit sich zwei Personen mit
+    Mehrfachaktionen nicht gegenseitig aufhalten."""
+    runs = latest_ok_runs(db, 1)
+    if not runs:
+        return
+    names = select(MonDnsRow.zone).where(MonDnsRow.run_id == runs[0].id, MonDnsRow.key.in_(keys))
+    zones = select(NetZone.id).where(NetZone.name.in_(names)).order_by(NetZone.id)
+    db.execute(zones.with_for_update())
+
+
+def _shortened(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Angaben fürs Audit-Log: Werte nur bis zur Grenze, die Zahlen je Eintrag immer."""
+    left = MAX_AUDIT_VALUES
+    out = []
+    for entry in entries:
+        left -= sum(len(value) for name in ("vorher", "nachher") for value in entry[name])
+        if left < 0:
+            entry = {k: v for k, v in entry.items() if k not in ("vorher", "nachher")}
+        out.append(entry)
+    return out
+
+
 def _audit_bulk(
     db: Session,
     request: Request,
@@ -731,7 +795,9 @@ def _audit_bulk(
 @router.post("/adopt/bulk")
 def adopt_many(request: Request, body: BulkAdoptIn, user: Editor, db: DbDep) -> BulkOut:
     """Stand aus dem DNS für mehrere Einträge übernehmen (Netz pflegen)."""
+    _lock_zones(db, [item.key for item in body.items])
     out, entries = _each(db, body.items, lambda item: _adopt(db, user, item)[1])
+    entries = _shortened(entries)
     if out.done:
         out.recheck = _enabled(db)
         _audit_bulk(db, request, user, "abgleich.mehrere_uebernommen", out, {"eintraege": entries})
@@ -776,6 +842,12 @@ STATE_NAMES = {
 }
 
 
+def _cell(values: list[str], separator: str = "\n") -> str:
+    text = separator.join(values)
+    note = " … (gekürzt)"
+    return text if len(text) <= MAX_CELL else text[: MAX_CELL - len(note)] + note
+
+
 @router.post("/export")
 def export_rows(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
     """Ergebnis des letzten Abgleichs als Excel-Datei, alle oder die gewählten Einträge."""
@@ -800,12 +872,12 @@ def export_rows(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Re
                 row.fqdn,
                 row.type,
                 STATE_NAMES.get(row.status, row.status),
-                "\n".join(_strings(row.data.get("netbox"))),
-                "\n".join(_strings(row.data.get("public"))),
+                _cell(_strings(row.data.get("netbox"))),
+                _cell(_strings(row.data.get("public"))),
                 difference.own if difference else None,
                 difference.measured if difference else None,
                 exact,
-                " ".join(_strings(row.data.get("notes"))),
+                _cell(_strings(row.data.get("notes")), " "),
                 kept[row.key].reason if row.key in kept else None,
             ]
         )
@@ -824,13 +896,13 @@ def export_rows(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Re
 
 
 def _records_named(db: Session, zone: NetZone, name: str, type_name: str) -> list[NetRecord]:
-    query = select(NetRecord).where(NetRecord.zone_id == zone.id, NetRecord.type == type_name)
+    query = select(NetRecord).where(
+        NetRecord.zone_id == zone.id,
+        NetRecord.type == type_name,
+        func.lower(NetRecord.name) == name,
+    )
     # Aktive zuerst: Steht ein Wert doppelt da, bleibt der aktive Eintrag
-    return [
-        record
-        for record in db.scalars(query.order_by(NetRecord.active.desc(), NetRecord.id))
-        if record.name.lower() == name
-    ]
+    return list(db.scalars(query.order_by(NetRecord.active.desc(), NetRecord.id)))
 
 
 def _touch(record: NetRecord, user: CurrentUser) -> None:
@@ -893,11 +965,14 @@ def _adopt_values(
         ttl = next((record.ttl for record in mine if record.ttl is not None), None)
     public = list(dict.fromkeys(_strings(row.data.get("public"))))
     present: set[str] = set()
+    matches = value_matcher(row.type, zone.name, public)
     for record in mine:
-        matched = set(matched_values(row.type, zone.name, record.value, public))
+        matched = set(matches(record.value))
         if not matched or (not record.active and matched <= present):
-            db.delete(record)
-            result.removed += 1
+            # Nicht aktive und nicht geprüfte Einträge standen nicht im Vergleich, sie bleiben
+            if record.active and record.checked:
+                db.delete(record)
+                result.removed += 1
             continue
         present |= matched
         changed = False
@@ -930,14 +1005,16 @@ def _adopt_missing(
     mine: list[NetRecord],
 ) -> AdoptOut:
     result = AdoptOut()
+    target = row.data.get("cname")
+    # An der Spitze der Zone ist kein CNAME erlaubt
+    moves = isinstance(target, str) and bool(target) and name != "@"
     for record in mine:
-        if record.active:
+        # Neben einem CNAME darf nichts stehen, auch nichts Ungeprüftes
+        if record.active and (record.checked or moves):
             record.active = False
             _touch(record, user)
             result.deactivated += 1
-    target = row.data.get("cname")
-    # An der Spitze der Zone ist kein CNAME erlaubt
-    if not isinstance(target, str) or not target or name == "@":
+    if not isinstance(target, str) or not moves:
         return result
     cnames = _records_named(db, zone, name, "CNAME")
     if any(record.active for record in cnames):
@@ -988,8 +1065,13 @@ def _mark_adopted(
 
 def _pull_forward(db: Session) -> None:
     """Nächsten Abgleich jetzt einplanen (wenn er eingeschaltet ist)."""
-    if not _enabled(db):
-        return
+    if _enabled(db):
+        _schedule_now(db)
+
+
+def _schedule_now(db: Session) -> Job:
+    """Vorgezogener oder neuer Auftrag; nacheinander, damit nicht mehrere entstehen."""
+    named_lock(db, "dns-abgleich-planen")
     now = now_utc()
     planned = db.scalars(
         select(Job)
@@ -998,6 +1080,7 @@ def _pull_forward(db: Session) -> None:
         .limit(1)
     ).first()
     if planned is None:
-        enqueue(db, DNS_CHECK, scheduled_at=now)
+        planned = enqueue(db, DNS_CHECK, scheduled_at=now)
     elif planned.scheduled_at > now:
         planned.scheduled_at = now
+    return planned
