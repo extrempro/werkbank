@@ -53,7 +53,7 @@ const newOption = (device: NewDevice) => ({
 });
 
 /** Name aus der FortiGate, solange ihn noch kein Platz trägt */
-function nameFrom(device: NewDevice | null, data: AccessPoints): string {
+export function nameFrom(device: NewDevice | null, data: AccessPoints): string {
   const name = device?.name.slice(0, NAME_MAX) ?? "";
   const taken = data.places.some((place) => place.name.toLowerCase() === name.toLowerCase());
   return name && !taken ? name : data.next_name;
@@ -235,7 +235,6 @@ export function AccessPointForm({
   data,
   place = null,
   position = null,
-  device: preset = null,
   stock,
   toPort = false,
   onSaved,
@@ -247,8 +246,6 @@ export function AccessPointForm({
   place?: AccessPointDetail | null;
   /** Stelle im Grundriss; null: Etage ohne Grundriss */
   position?: Position | null;
-  /** Gerät, das gerade eingezeichnet wird */
-  device?: NewDevice | null;
   /** Recht „IT-Bestand“: Die Notiz ist zu sehen */
   stock: boolean;
   /** „Anschluss wählen“: gleich zum Patchfeld springen */
@@ -256,15 +253,15 @@ export function AccessPointForm({
   onSaved: (saved: { id: number; name: string }, next: boolean) => void;
   onCancel: () => void;
 }) {
-  const [suggested, setSuggested] = useState(() => nameFrom(preset, data));
+  const [suggested, setSuggested] = useState(() => nameFrom(null, data));
   const [name, setName] = useState(place?.name ?? suggested);
   const [area, setArea] = useState(() =>
     String(place?.area?.id ?? (data.own_areas.length === 1 ? data.own_areas[0]?.id : "") ?? ""),
   );
   const [source, setSource] = useState<Source>(
-    data.new_devices.length > 0 ? "fortigate" : data.sees_new ? "ohne" : "hand",
+    data.sees_new && data.new_devices.length === 0 ? "ohne" : "hand",
   );
-  const [device, setDevice] = useState(preset ? String(preset.id) : "");
+  const [device, setDevice] = useState("");
   const [model, setModel] = useState("");
   const [serial, setSerial] = useState("");
   const [panels, setPanels] = useState<SocketPanel[] | null>(null);

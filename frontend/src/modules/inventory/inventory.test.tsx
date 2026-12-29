@@ -71,6 +71,17 @@ const notebook: HardwareSummary = {
   status: "aktiv",
   place: null,
   holder: null,
+  use: "frei",
+  people: [],
+  where: null,
+  lent: null,
+  todo: [],
+};
+
+/** Zahlen und offene Punkte, die der Server mit jeder Liste liefert */
+const stock = {
+  counts: { aktiv: 2, zugeordnet: 0, frei: 2, verliehen: 0, ausgemustert: 0, alle: 2 },
+  todo: { total: 0, groups: [] },
 };
 
 const monitor: HardwareSummary = {
@@ -96,6 +107,7 @@ const detail: Hardware = {
   loan: null,
   purchased_on: null,
   holder_ref: null,
+  holder_positions: [],
   position_id: null,
   workplace_id: null,
   model_id: 9,
@@ -107,12 +119,20 @@ const detail: Hardware = {
   events: [{ occurred_at: "2026-11-20T08:00:00Z", who: "Alex Beispiel", text: "Von Hand erfasst" }],
 };
 
+/** Selteneres am Gerät steht hinter „Weitere Aktionen“ */
+async function openAction(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name: "Weitere Aktionen" }));
+  fireEvent.click(screen.getByRole("menuitem", { name }));
+}
+
 describe("Hilfsfunktionen", () => {
   it("baut und liest die Pfade eines Geräts", () => {
     expect(hardwarePath(7)).toBe("/bestand/hardware/7");
     expect(hardwarePath(7, "verlauf")).toBe("/bestand/hardware/7/verlauf");
     expect(parseHardwarePath("/bestand/hardware/7")).toEqual({ id: 7, tab: "uebersicht" });
     expect(parseHardwarePath("/bestand/hardware/7/verlauf")).toEqual({ id: 7, tab: "verlauf" });
+    // Früher ein eigener Reiter; alte Links führen in den Überblick
+    expect(parseHardwarePath("/bestand/hardware/7/standort")).toEqual({ id: 7, tab: "uebersicht" });
     expect(parseHardwarePath("/bestand/hardware/x")).toBeNull();
     expect(parseHardwarePath("/bestand/hardware/7/unbekannt")).toBeNull();
   });
@@ -133,8 +153,13 @@ describe("Hardware-Liste", () => {
       { id: 2, name: "Monitor" },
     ];
     const calls = stubFetch({
-      "GET /api/inventory/hardware": { items: [notebook, monitor], total: 2, kinds },
-      "GET /api/inventory/hardware?state=aktiv&q=cn0f3": { items: [monitor], total: 1, kinds },
+      "GET /api/inventory/hardware": { ...stock, items: [notebook, monitor], total: 2, kinds },
+      "GET /api/inventory/hardware?state=aktiv&q=cn0f3": {
+        ...stock,
+        items: [monitor],
+        total: 1,
+        kinds,
+      },
       "GET /api/inventory/master-data": master,
     });
     render(<HardwarePage roles={["Bestand.Reader"]} />);
@@ -142,20 +167,15 @@ describe("Hardware-Liste", () => {
     expect(screen.getByText("2 von 2")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Gerät erfassen" })).toBeNull();
     // Jede Zelle trägt ihren Spaltennamen für die Kartenansicht.
-    const cell = screen.getByText("5CG3291XYZ");
-    expect(cell.getAttribute("data-label")).toBe("Seriennummer");
-    // Nebenspalten fallen bei mittlerer Breite weg (col-wide) und stehen als Unterzeile beim Gerät,
-    // damit kurze Werte wie „Notebook“ nicht mitten im Wort umbrechen (design.md, „Breite Tabellen“)
     const table = screen.getByRole("table");
-    expect(table).toHaveClass("table-adapt");
-    for (const label of ["Art", "Herkunft", "Garantie bis"]) {
-      expect(table.querySelector(`td[data-label="${label}"]`)).toHaveClass("col-wide");
-    }
-    expect(table.querySelector('td[data-label="Seriennummer"]')).not.toHaveClass("col-wide");
-    const sub = within(screen.getByRole("rowheader", { name: /Notebook 14 Zoll/ })).getByText(
-      /Notebook · /,
-    );
-    expect(sub).toHaveClass("when-narrow");
+    const cell = within(table).getByText("INV-24-0412").closest("td");
+    expect(cell).toHaveAttribute("data-label", "Nummern");
+    expect(cell).toHaveTextContent("SN 5CG3291XYZ");
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((head) => head.textContent),
+    ).toEqual(["Gerät", "Bei wem", "Standort", "Nummern", "Garantie bis"]);
 
     fireEvent.change(screen.getByLabelText("Suchen"), {
       target: { value: "cn0f3" },
@@ -173,7 +193,7 @@ describe("Hardware-Liste", () => {
     const ending = { ...notebook, warranty_end: soonText, warranty_status: "ok" as const };
     const none = { ...monitor, warranty_end: null, warranty_status: "nicht_gefunden" as const };
     const calls = stubFetch({
-      "GET /api/inventory/hardware": { items: [ending, none], total: 2, kinds },
+      "GET /api/inventory/hardware": { ...stock, items: [ending, none], total: 2, kinds },
       "GET /api/inventory/master-data": master,
     });
     render(<HardwarePage roles={["Bestand.Reader"]} />);
@@ -181,9 +201,6 @@ describe("Hardware-Liste", () => {
     const warrantyCell = screen.getByText(formatDay(soonText)).closest("td");
     expect(warrantyCell).toHaveAttribute("data-label", "Garantie bis");
     expect(within(warrantyCell!).getByText("endet in 20 Tagen")).toBeTruthy();
-    // Bei mittlerer Breite steht die Garantie zusätzlich in der Unterzeile unter dem Gerät
-    const rowHead = screen.getByRole("rowheader", { name: /Notebook 14 Zoll/ });
-    expect(within(rowHead).getByText("endet in 20 Tagen")).toBeTruthy();
     const lenovo = within(screen.getByRole("table")).getAllByText("keine Daten bei Lenovo");
     expect(lenovo.some((pill) => pill.closest("td")?.dataset.label === "Garantie bis")).toBe(true);
     fireEvent.change(screen.getByLabelText("Garantie"), { target: { value: "bald" } });
@@ -198,7 +215,7 @@ describe("Hardware-Liste", () => {
 
   it("legt ein Gerät mit Inventurnummer ohne weitere Rückfrage an", async () => {
     const calls = stubFetch({
-      "GET /api/inventory/hardware": { items: [], total: 0, kinds: [] },
+      "GET /api/inventory/hardware": { ...stock, items: [], total: 0, kinds: [] },
       "GET /api/inventory/master-data": master,
       "POST /api/inventory/hardware": { ...detail, id: 11 },
     });
@@ -230,7 +247,7 @@ describe("Hardware-Liste", () => {
 
   it("bleibt für das nächste Gerät offen und lädt die Liste neu", async () => {
     const calls = stubFetch({
-      "GET /api/inventory/hardware": { items: [], total: 0, kinds: [] },
+      "GET /api/inventory/hardware": { ...stock, items: [], total: 0, kinds: [] },
       "GET /api/inventory/master-data": master,
       "POST /api/inventory/hardware": { ...detail, id: 11, name: "Monitor 27 Zoll" },
     });
@@ -266,6 +283,7 @@ describe("Hardware mehrfach bearbeiten", () => {
       },
       "POST /api/inventory/hardware/bulk/apply": { affected: 2, unchanged: 0, skipped: 1 },
       "GET /api/inventory/hardware": {
+        ...stock,
         items: [notebook, monitor],
         total: 3,
         kinds,
@@ -301,12 +319,13 @@ describe("Hardware mehrfach bearbeiten", () => {
   it("exportiert alle Treffer mit dem Filter und Leser sehen keine Auswahl", async () => {
     const calls = stubFetch({
       "POST /api/inventory/hardware/export": {},
-      "GET /api/inventory/hardware": { items: [notebook], total: 1, kinds: [], ids: [7] },
+      "GET /api/inventory/hardware": { ...stock, items: [notebook], total: 1, kinds: [], ids: [7] },
       "GET /api/inventory/master-data": master,
     });
     vi.stubGlobal("URL", { ...URL, createObjectURL: () => "blob:x", revokeObjectURL: () => {} });
     render(<HardwarePage roles={["Bestand.Reader"]} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Excel-Export" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Weitere Aktionen zur Liste" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Excel-Export" }));
     expect(screen.queryByRole("button", { name: "Angezeigte wählen" })).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
     await vi.waitFor(() =>
@@ -317,6 +336,7 @@ describe("Hardware mehrfach bearbeiten", () => {
         sort: "",
         group: "",
         warranty: "",
+        reason: "",
       }),
     );
   });
@@ -498,7 +518,7 @@ describe("Gerät", () => {
       "PUT /api/inventory/hardware/7/inventory-no": { ...detail, inventory_no: "INV-24-0999" },
     });
     render(<HardwareDetailPage hardwareId={7} tab="uebersicht" roles={["Bestand.Editor"]} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Inventurnummer" }));
+    await openAction("Inventurnummer ändern");
     fireEvent.change(screen.getByRole("textbox", { name: "Inventurnummer" }), {
       target: { value: "INV-24-0999" },
     });
@@ -529,11 +549,12 @@ describe("Gerät", () => {
       },
     });
     render(<HardwareDetailPage hardwareId={7} tab="uebersicht" roles={["Bestand.Editor"]} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Ausmustern" }));
+    await openAction("Ausmustern");
     fireEvent.click(screen.getByRole("radio", { name: "defekt" }));
     fireEvent.click(screen.getByRole("button", { name: "entsorgt" }));
     fireEvent.click(screen.getByRole("button", { name: "Gerät ausmustern" }));
-    expect(screen.getAllByRole("alert")[0]?.textContent).toContain("Datenträger");
+    const dialog = screen.getByRole("dialog", { name: "Notebook 14 Zoll ausmustern" });
+    expect(within(dialog).getAllByRole("alert")[0]).toHaveTextContent("Datenträger");
 
     fireEvent.click(screen.getByLabelText("Der Datenträger ist gelöscht oder vernichtet."));
     fireEvent.click(screen.getByRole("button", { name: "Gerät ausmustern" }));

@@ -12507,23 +12507,117 @@ td > .budget-row-actions {
   min-width: 0;
 }
 
-.ap-new {
+/* Hinweis auf neue Geräte statt ihrer langen Liste */
+.ap-draw-box {
   display: grid;
+  justify-items: start;
+  gap: var(--abstand-3);
+}
+
+.ap-draw-box h3,
+.ap-draw-box p,
+.ap-draw p,
+.ap-floors h3 {
+  margin: 0;
+}
+
+.ap-draw-box h3,
+.ap-floors h3 {
+  font-size: 1rem;
+}
+
+.ap-floors {
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+/* Auswahl beim Einzeichnen */
+.ap-draw,
+.ap-draw-list,
+.ap-draw-chosen {
+  display: grid;
+  gap: var(--abstand-3);
+}
+
+.ap-draw-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+}
+
+.ap-draw-list > .button-ghost,
+.ap-draw-group > .button-ghost {
+  justify-self: start;
+}
+
+.ap-draw-group {
+  display: grid;
+  gap: var(--abstand-1);
+}
+
+.ap-draw-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ap-draw-toggle:hover {
+  background: var(--farbe-hover);
+}
+
+.ap-draw-toggle > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap-draw-items {
+  display: grid;
+  gap: var(--abstand-0);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.ap-new li {
-  display: grid;
-  gap: var(--abstand-2);
-  padding: var(--abstand-3) var(--abstand-2);
-  border-top: 1px solid var(--farbe-trenner);
+.ap-draw-item[aria-pressed="true"] {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+  box-shadow: inset 3px 0 0 var(--farbe-auswahl-balken);
 }
 
-.ap-new li > span:first-child {
-  display: grid;
-  overflow-wrap: anywhere;
+.ap-draw-item[aria-pressed="true"] .small {
+  color: inherit;
+}
+
+/* Neben dem Grundriss bleibt die Liste stehen, „Anderen wählen“ braucht es dort nicht */
+@container plan-area (min-width: 56rem) {
+  .ap-draw-again {
+    display: none;
+  }
+}
+
+/* Untereinander: erst wählen, dann liegt der Grundriss direkt unter dem gewählten Gerät */
+@container plan-area (width < 56rem) {
+  .ap-draw {
+    order: -1;
+  }
+
+  .ap-draw[data-gewaehlt] .ap-draw-list {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {
@@ -12615,19 +12709,6 @@ td > .budget-row-actions {
   border: 3px solid var(--farbe-primaer);
   background: var(--farbe-flaeche);
   box-shadow: none;
-}
-
-.place-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--abstand-1);
-  margin: var(--abstand-1) 0 0;
-}
-
-.place-line .icon {
-  width: 16px;
-  height: 16px;
 }
 
 .place-list {
@@ -30723,6 +30804,157 @@ tr[data-art="uebergeordnet"] > th {
   padding: var(--abstand-4);
 }
 
+/* Seite eines Geräts: das Wichtigste in einem Streifen, darunter Reiter */
+.device-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-3) var(--abstand-6);
+  margin: 0;
+  padding: var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+}
+
+.device-head > div {
+  min-width: 0;
+}
+
+.device-head dt {
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+}
+
+.device-head dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  min-height: 32px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.device-tab > .rack-section:first-child,
+.device-tab .rack-head .actions {
+  margin-top: 0;
+}
+
+.stack-chip {
+  display: inline-grid;
+  place-content: center;
+  box-sizing: border-box;
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.stack-chip[aria-current] {
+  border-color: var(--farbe-primaer);
+  background: var(--farbe-primaer);
+  color: var(--farbe-auf-primaer);
+}
+
+.device-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: var(--abstand-4);
+  margin-top: var(--abstand-4);
+}
+
+.device-pair > .rack-section {
+  margin: 0;
+}
+
+/* Verlauf nach Tagen: links wann und wer, rechts was sich geändert hat */
+.history-day h2 {
+  margin: var(--abstand-5) 0 var(--abstand-2);
+  color: var(--farbe-text-mittel);
+  font-size: 0.9375rem;
+}
+
+.history-day ol,
+.history-day ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-day ol {
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+}
+
+.history-day ol > li {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: var(--abstand-2) var(--abstand-4);
+  padding: var(--abstand-3) var(--abstand-4);
+}
+
+.history-day ol > li + li {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.history-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: start;
+  gap: var(--abstand-1) var(--abstand-3);
+}
+
+.history-who time {
+  color: var(--farbe-text-leise);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-day ul {
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.history-day ul > li,
+.history-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--abstand-1) var(--abstand-3);
+  min-width: 0;
+}
+
+.history-values del,
+.history-values ins {
+  padding: 1px 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.history-values del {
+  background: var(--farbe-diff-alt-flaeche);
+  color: var(--farbe-diff-alt-text);
+}
+
+.history-values ins {
+  background: var(--farbe-diff-neu-flaeche);
+  color: var(--farbe-diff-neu-text);
+  text-decoration: none;
+}
+
+@media (max-width: 760px) {
+  .history-day ol > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .device-head > div {
+    flex: 1 1 130px;
+  }
+}
+
 .rack-row {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
@@ -32790,11 +33022,14 @@ button.rack-free:hover {
 }
 
 /* PoE: gefüllter Blitz liefert, nur Umriss braucht; der Text steht über den Kacheln */
-/* Zweite Zeile mit dem VLAN; vierstellige Nummern mit „+“ passen in die Breite */
+/* Unten das VLAN auf seiner Farbe; vierstellige Nummern mit „+12“ passen in die Breite */
 .port-tile-vlan {
   flex-direction: column;
-  width: 48px;
-  height: 44px;
+  align-items: stretch;
+  justify-content: stretch;
+  width: 58px;
+  height: 46px;
+  overflow: hidden;
   line-height: 1.15;
 }
 
@@ -32803,13 +33038,215 @@ button.rack-free:hover {
   align-items: center;
 }
 
+.port-tile-vlan .port-tile-number {
+  flex: 1;
+  justify-content: center;
+}
+
 .port-tile-net {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--abstand-1);
+  height: 20px;
+  border-top: 1px solid var(--farbe-rand);
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.port-tile-net small {
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+/* Farbe des VLANs (palette.ts); die Nummer steht immer dabei (design.md, „VLANs anzeigen“) */
+.port-tile-net[class*="bereich-"],
+.vlan-number {
+  background: color-mix(in srgb, var(--bereich) 30%, var(--farbe-flaeche));
+  color: var(--farbe-text);
+}
+
+.port-tile-net[data-alle] {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--farbe-neutral-flaeche) 0 5px,
+    transparent 5px 10px
+  );
+}
+
+.vlan-number {
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: 28px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.vlan-tag {
   display: inline-flex;
   align-items: center;
-  min-height: 1.15em;
-  font-size: 0.75rem;
-  font-weight: 400;
+  gap: var(--abstand-2);
+  min-width: 0;
+}
+
+a.vlan-tag {
+  text-decoration: none;
+}
+
+/* Ohne eigenen Namen ist die Nummer selbst der Link */
+a.vlan-tag .vlan-name,
+a.vlan-tag .vlan-number:last-child {
+  text-decoration: underline;
+}
+
+.vlan-tags,
+.vlan-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vlan-legend {
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.vlan-legend ul {
+  gap: var(--abstand-2);
+}
+
+.vlan-legend p {
+  margin: 0;
+}
+
+.vlan-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: 36px;
+  padding: 0 12px 0 6px;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vlan-toggle:hover {
+  background: var(--farbe-hover);
+}
+
+.vlan-toggle[aria-pressed="true"] {
+  border-color: var(--farbe-akzent);
+  box-shadow: inset 0 0 0 1px var(--farbe-akzent);
+  font-weight: 600;
+}
+
+.port-net {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-3) var(--abstand-6);
+  margin: var(--abstand-4) 0;
+}
+
+.port-net dt {
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+}
+
+.port-net dd {
+  margin: var(--abstand-1) 0 0;
+}
+
+.port-net-ok {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  color: var(--farbe-ok-text);
+}
+
+.vlan-differs {
+  display: flex;
+  gap: var(--abstand-2);
+  color: var(--farbe-warn-text);
+}
+
+.port-net-ok .icon,
+.vlan-differs .icon {
+  flex: none;
+}
+
+.vlan-bar,
+.vlan-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--abstand-3) var(--abstand-4);
+}
+
+.vlan-bar > :first-child {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+
+/* Am Handy teilen sich die drei Knöpfe die Breite, statt die Seite breiter zu machen */
+.vlan-bar .segmented {
+  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  .vlan-bar .segmented {
+    display: flex;
+    width: 100%;
+  }
+
+  .vlan-bar .segmented button {
+    flex: 1 1 0;
+    padding-inline: var(--abstand-2);
+    white-space: normal;
+  }
+}
+
+.vlan-count {
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 36px;
+  margin: var(--abstand-2) 0;
+}
+
+.vlan-count p {
+  margin: 0;
+}
+
+.vlan-ports thead th {
   white-space: nowrap;
+}
+
+.vlan-ports tr[data-klaeren] > * {
+  background: var(--farbe-warn-flaeche);
+}
+
+@media (pointer: coarse), (max-width: 760px) {
+  .vlan-toggle {
+    min-height: 44px;
+  }
 }
 
 .vlan-ports tbody th {
@@ -32820,26 +33257,6 @@ button.rack-free:hover {
 
 .vlan-through {
   margin: 0;
-}
-
-.vlan-highlight {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--abstand-2) var(--abstand-4);
-}
-
-.vlan-highlight .field {
-  max-width: 100%;
-}
-
-.vlan-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--abstand-1) var(--abstand-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .vlan-picks {
@@ -32897,6 +33314,31 @@ button.rack-free:hover {
   text-decoration: underline;
 }
 
+.port-tile-vlan[data-beschriftet] {
+  text-decoration: none;
+}
+
+.port-tile-vlan[data-beschriftet] .port-tile-number {
+  text-decoration: underline;
+}
+
+/* Am Switch anders eingestellt als eingetragen: ganzer Rahmen und Warnzeichen */
+.port-tile[data-abweichung] {
+  border: 3px solid var(--farbe-warn-streifen);
+}
+
+.port-tile[data-abweichung] .port-tile-number {
+  gap: var(--abstand-1);
+  background: var(--farbe-warn-flaeche);
+  color: var(--farbe-warn-text);
+  font-weight: 700;
+}
+
+.port-tile[data-abweichung] .icon {
+  width: 14px;
+  height: 14px;
+}
+
 .port-tile[aria-pressed="true"] {
   outline: 3px solid var(--farbe-akzent);
   outline-offset: 1px;
@@ -32919,6 +33361,11 @@ button.port-tile:hover {
   .port-tile {
     width: 44px;
     height: 44px;
+  }
+
+  .port-tile-vlan {
+    width: 56px;
+    height: 48px;
   }
 }
 
@@ -33724,5 +34171,351 @@ tr[data-klaeren] > :first-child {
 
   .table-cards tr[data-klaeren] {
     border-left: 4px solid var(--farbe-warn-streifen);
+  }
+}
+
+/* Netze eines VLANs in der Liste (modules/network/VlansPage.tsx) */
+.vlan-nets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vlan-nets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--abstand-2);
+}
+
+/* Die Seite hat schon einen Abstand zwischen ihren Teilen */
+.page > .todo-panel + .panel {
+  margin-top: 0;
+}
+
+/* Gleiche Gründe in einer Zeile (components/TodoGroups.tsx) */
+.todo-panel li.todo-group {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.todo-group-note {
+  display: block;
+  font-size: 0.875rem;
+}
+
+.todo-group .button {
+  min-width: 116px;
+  font-variant-numeric: tabular-nums;
+}
+
+.todo-group .button[aria-pressed="true"] {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.reason-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  margin: 0 18px var(--abstand-3);
+  padding: var(--abstand-2) var(--abstand-3);
+  border-radius: var(--radius);
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.reason-note p {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+}
+
+.reason-note .icon {
+  flex: none;
+}
+
+/* IT-Bestand: Symbol der Geräteart neben dem Namen (modules/inventory/devices.tsx) */
+.kind-sign {
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-mittel);
+}
+
+.kind-sign-large {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.kind-sign-large .icon {
+  width: 28px;
+  height: 28px;
+}
+
+.with-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+}
+
+.with-kind > span:last-child {
+  min-width: 0;
+}
+
+.person-stack {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-1);
+}
+
+/* Detailseiten im IT-Bestand: Kopf mit Symbol, das Wichtigste auf einen Blick, zwei Spalten */
+.asset-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--abstand-3) var(--abstand-4);
+}
+
+.asset-head > .asset-title {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.asset-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-3) var(--abstand-6);
+  margin: 0;
+  padding: var(--abstand-4) 18px;
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+}
+
+.asset-facts dt {
+  font-size: 0.8125rem;
+  color: var(--farbe-text-leise);
+}
+
+.asset-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  min-height: 28px;
+  margin: 2px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.asset-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--abstand-4);
+}
+
+.asset-columns > div {
+  display: grid;
+  min-width: 0;
+  gap: var(--abstand-4);
+}
+
+.asset-columns .panel {
+  min-width: 0;
+  margin: 0;
+}
+
+.asset-chain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-3) var(--abstand-6);
+  margin: 0;
+  padding: var(--abstand-4) 18px;
+  list-style: none;
+}
+
+.asset-chain > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  font-weight: 600;
+}
+
+.asset-chain > li > div {
+  display: grid;
+  justify-items: start;
+}
+
+.asset-chain > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  right: -20px;
+  width: 9px;
+  height: 9px;
+  border: solid var(--farbe-text-leise);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+
+.asset-chain-name {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--farbe-text-leise);
+}
+
+.asset-list-head {
+  padding: 0 18px;
+}
+
+.asset-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.asset-rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  min-height: 60px;
+  padding: var(--abstand-2) 18px;
+}
+
+.asset-rows > li + li {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.asset-row-name {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.asset-row-missing {
+  background: var(--farbe-warn-flaeche);
+}
+
+.asset-note {
+  margin: 0;
+  padding: var(--abstand-3) 18px;
+}
+
+.asset-group {
+  margin: 0;
+  padding: var(--abstand-4) 18px var(--abstand-1);
+  border-top: 1px solid var(--farbe-trenner);
+  font-size: 0.9375rem;
+}
+
+.asset-fact-note {
+  font-weight: 400;
+}
+
+.asset-kind-filter {
+  padding: var(--abstand-3) 18px 0;
+}
+
+/* Geräte eines Arbeitsplatzes oder einer Stelle als Symbole mit Anzahl (DeviceRows.tsx) */
+.kind-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-3);
+}
+
+.kind-list > span:not(.visually-hidden) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.seat-line {
+  display: block;
+}
+
+.seat-line + .seat-line {
+  margin-top: var(--abstand-1);
+}
+
+.kind-missing {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  font-size: 0.875rem;
+  color: var(--farbe-text-mittel);
+}
+
+.kind-missing-todo {
+  color: var(--farbe-warn-text);
+}
+
+.kind-missing .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.warranty-bar {
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.warranty-bar > span {
+  display: block;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 5px;
+}
+
+.warranty-bar > span > span {
+  display: block;
+  height: 100%;
+  background: var(--farbe-ok-streifen);
+}
+
+.warranty-bar[data-ton="todo"] > span > span {
+  background: var(--farbe-warn-streifen);
+}
+
+.warranty-bar[data-ton="neutral"] > span > span {
+  background: var(--farbe-rand-kontrast);
+}
+
+@media (max-width: 1000px) {
+  .asset-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .todo-group .button {
+    justify-self: start;
+  }
+
+  .asset-chain {
+    flex-direction: column;
+    gap: var(--abstand-5);
+  }
+
+  .asset-chain > li:not(:last-child)::after {
+    right: auto;
+    bottom: -14px;
+    left: 5px;
+    transform: rotate(135deg);
   }
 }

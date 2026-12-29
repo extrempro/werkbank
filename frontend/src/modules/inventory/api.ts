@@ -33,6 +33,26 @@ export const SOURCE_LABELS: Record<string, string> = {
   ninja: "aus NinjaOne",
 };
 
+/** Stand eines Geräts, vom Server bestimmt; „frei“ heißt wirklich zu vergeben */
+export type DeviceUse =
+  "zugeordnet" | "frei" | "verliehen" | "reserviert" | "rack" | "ungeklaert" | "ausgemustert";
+
+export type DeviceReason = "ueberfaellig" | "weg" | "rueckgabe";
+
+/** Person mit Objekt-ID; ohne Konto in Entra nur der Name */
+export interface PersonRef {
+  name: string;
+  oid: string | null;
+}
+
+/** Offener Punkt an einem Gerät, mit dem Verleih oder Vorgang, in dem man ihn klärt */
+export interface DeviceTodo {
+  reason: DeviceReason;
+  since: string;
+  loan_id: number | null;
+  case_id: number | null;
+}
+
 export interface HardwareSummary {
   id: number;
   name: string;
@@ -55,6 +75,20 @@ export interface HardwareSummary {
   /** Garantie laut Lenovo: spätestes Ende (JJJJ-MM-TT) und Stand des Abrufs */
   warranty_end?: string | null;
   warranty_status?: WarrantyStatus | null;
+  use: DeviceUse;
+  /** Wer das Gerät nutzt: über Stelle oder Arbeitsplatz, bei der Nachfolge diese */
+  people: PersonRef[];
+  /** Wie `place`, aber auch über Arbeitsplatz oder Stelle */
+  where: string | null;
+  lent: {
+    id: number;
+    person: PersonRef;
+    due_on: string;
+    overdue: boolean;
+    /** Vorab geplant: ab wann; bis dahin nur reserviert */
+    starts_on: string | null;
+  } | null;
+  todo: DeviceTodo[];
 }
 
 export type WarrantyStatus = "ok" | "nicht_gefunden" | "mehrdeutig" | "fehler";
@@ -122,6 +156,14 @@ export interface HolderRef {
   label: string;
 }
 
+/** Stelle, bei der ein Gerät ist (auch über den Arbeitsplatz), mit ihrer Person */
+export interface HolderPosition {
+  id: number;
+  number: string;
+  name: string;
+  person: PersonRef | null;
+}
+
 export interface Hardware extends HardwareSummary {
   location: DeviceLocation | null;
   /** Kenndaten aus NinjaOne; null bei Geräten ohne Eintrag in NinjaOne */
@@ -139,6 +181,7 @@ export interface Hardware extends HardwareSummary {
   /** Anschaffungsdatum JJJJ-MM-TT */
   purchased_on: string | null;
   holder_ref: HolderRef | null;
+  holder_positions: HolderPosition[];
   position_id: number | null;
   workplace_id: number | null;
   model_id: number | null;
@@ -246,11 +289,10 @@ export interface MasterData {
 }
 
 /** Die Reiter eines Geräts; der erste hat keinen eigenen Pfadteil. */
-export type HardwareTab = "uebersicht" | "standort" | "technik" | "verlauf";
+export type HardwareTab = "uebersicht" | "technik" | "verlauf";
 
 export const HARDWARE_TABS: { id: HardwareTab; label: string }[] = [
-  { id: "uebersicht", label: "Übersicht" },
-  { id: "standort", label: "Standort" },
+  { id: "uebersicht", label: "Überblick" },
   { id: "technik", label: "Technik" },
   { id: "verlauf", label: "Verlauf" },
 ];
@@ -267,10 +309,25 @@ export function parseHardwarePath(path: string): { id: number; tab: HardwareTab 
   if (!match) {
     return null;
   }
-  return { id: Number(match[1]), tab: (match[2] as HardwareTab | undefined) ?? "uebersicht" };
+  // „standort“ war bis 0.402 ein eigener Reiter und steht jetzt im Überblick
+  const tab = HARDWARE_TABS.find((entry) => entry.id === match[2])?.id ?? "uebersicht";
+  return { id: Number(match[1]), tab };
 }
 
 export type ListState = HardwareStatus | "alle";
+
+/** Status-Chips der Hardware-Liste */
+export type HardwareFilter = ListState | "zugeordnet" | "frei" | "verliehen";
+
+/** Gleiche offene Punkte, über den ganzen Bestand gezählt */
+export interface HardwareTodoGroup {
+  reason: DeviceReason;
+  count: number;
+  /** seit wann der älteste offen ist */
+  since: string;
+  /** Gerät, wenn es nur eines ist */
+  hardware_id: number | null;
+}
 
 export interface HardwareList {
   items: HardwareSummary[];
@@ -282,22 +339,26 @@ export interface HardwareList {
   ids: number[];
   /** Gruppen der ganzen Trefferliste (nur beim Gruppieren) */
   groups?: GroupCount[];
+  /** Geräte je Status-Chip, über den ganzen Bestand */
+  counts: Record<HardwareFilter, number>;
+  todo: { total: number; groups: HardwareTodoGroup[] };
 }
 
 export function fetchHardwareList(
-  state: ListState,
+  state: HardwareFilter,
   query = "",
   kindId: number | null = null,
   offset = 0,
   limit = PAGE_SIZE,
   view?: ListView,
   warranty: WarrantyFilter = "",
+  reason = "",
 ): Promise<HardwareList> {
   const params = pageQuery(state, query, offset, limit, view);
   return getJson(
     `${BASE}/hardware?${params}${kindId === null ? "" : `&kind=${kindId}`}${
       warranty ? `&warranty=${warranty}` : ""
-    }`,
+    }${reason ? `&reason=${encodeURIComponent(reason)}` : ""}`,
   );
 }
 
@@ -327,12 +388,13 @@ export function exportHardware(
   filter:
     | { ids: number[] }
     | {
-        state: ListState;
+        state: HardwareFilter;
         q: string;
         kind: number | null;
         sort?: string;
         group?: string;
         warranty?: WarrantyFilter;
+        reason?: string;
       },
 ): Promise<void> {
   return downloadFile(`${BASE}/hardware/export`, filter, "hardware.xlsx");
@@ -350,6 +412,35 @@ export function createHardware(
 
 export function updateHardware(id: number, body: HardwareInput): Promise<Hardware> {
   return putJson(`${BASE}/hardware/${id}`, body, { quiet: true });
+}
+
+/** Ziel einer Zuordnung; beides leer = niemandem */
+export interface HolderTarget {
+  position_id: number | null;
+  workplace_id: number | null;
+  /** Eigener Raum danach; leer = der Ort kommt über Stelle oder Arbeitsplatz */
+  room_id: number | null;
+}
+
+/** Nur die Zuordnung ändern. Hat sie sich seit dem Laden geändert, lehnt der Server ab. */
+export function setHolder(
+  device: Pick<Hardware, "id" | "position_id" | "workplace_id"> &
+    // Fehlt der Raum (Auswahl freier Geräte), prüft der Server ihn nicht
+    Partial<Pick<Hardware, "location">>,
+  target: HolderTarget,
+): Promise<Hardware> {
+  return putJson(
+    `${BASE}/hardware/${device.id}/holder`,
+    {
+      ...target,
+      before_position_id: device.position_id,
+      before_workplace_id: device.workplace_id,
+      ...(device.location === undefined
+        ? {}
+        : { before_room_id: device.location?.room_id ?? null }),
+    },
+    { quiet: true },
+  );
 }
 
 export function setInventoryNo(id: number, inventoryNo: string | null): Promise<Hardware> {
@@ -1040,7 +1131,10 @@ export interface PositionBrief {
   id: number;
   number: string;
   name: string;
+  /** leer = unbesetzt */
   person_name: string;
+  /** fehlt bei einem Namen ohne Konto in Entra */
+  person_oid?: string | null;
 }
 
 export interface WorkplaceBrief {
@@ -1074,6 +1168,47 @@ export interface PositionSummary {
   pool_workplaces?: number;
   /** Wer die Stelle nach einer Übergabezeit übernimmt */
   successor?: PositionSuccessor | null;
+  /** Arbeitsplätze mit Raum */
+  seats?: PositionSeat[];
+  /** Geräte nach Art, ohne die an geteilten Arbeitsplätzen */
+  kinds?: KindCount[];
+  /** Was an der Stelle zu klären ist */
+  todo?: PositionTodo[];
+}
+
+export interface PositionSeat {
+  id: number;
+  number: string;
+  room: string;
+  place: string | null;
+  shared: boolean;
+}
+
+export type PositionReason = "konto" | "personalliste" | "start";
+
+export interface PositionTodo {
+  reason: PositionReason;
+  exit_id: number | null;
+  entry_id: number | null;
+  first_day: string | null;
+}
+
+export type PositionFilter = "alle" | "besetzt" | "unbesetzt" | "wechsel";
+
+export const POSITION_FILTERS: { id: PositionFilter; label: string }[] = [
+  { id: "alle", label: "Alle" },
+  { id: "besetzt", label: "Besetzt" },
+  { id: "unbesetzt", label: "Unbesetzt" },
+  { id: "wechsel", label: "Wechsel steht an" },
+];
+
+export interface PositionList extends PageOf<PositionSummary> {
+  /** Über den ganzen Bestand, unabhängig von Filter und Suche */
+  counts: Record<PositionFilter, number>;
+  todo: {
+    total: number;
+    groups: { reason: PositionReason; count: number; position_id: number | null }[];
+  };
 }
 
 export interface PositionSuccessor {
@@ -1104,7 +1239,8 @@ export interface PoolWorkplace extends WorkplaceBrief {
 export interface Position extends PositionSummary {
   note: string;
   created_at: string;
-  workplace_list: WorkplaceBrief[];
+  /** `lacking`: was laut Vorlage am Arbeitsplatz fehlt */
+  workplace_list: (WorkplaceBrief & { lacking?: { label: string; count: number }[] })[];
   /** Pool-Arbeitsplätze der Abteilung, die die Stelle nutzen kann */
   pool_list?: PoolWorkplace[];
   /** Stellen der Abteilung, die sich den Pool teilen */
@@ -1134,7 +1270,14 @@ export interface EquipmentRow {
   need: number;
   have: number;
   kinds: string[];
-  devices: string[];
+  /** Geräte, die die Zeile erfüllen: am Arbeitsplatz oder an einer seiner Stellen */
+  devices: HardwareSummary[];
+}
+
+/** Geräte einer Art, z. B. zwei Monitore */
+export interface KindCount {
+  kind: string;
+  count: number;
 }
 
 export interface Equipment {
@@ -1142,6 +1285,23 @@ export interface Equipment {
   complete: boolean;
   missing: number;
   rows: EquipmentRow[];
+  /** Geräte am Arbeitsplatz, die die Vorlage nicht verlangt */
+  others: HardwareSummary[];
+}
+
+/** Besetzte Arbeitsplätze, an denen dasselbe Teil der Vorlage fehlt */
+export interface MissingGroup {
+  reason: string;
+  count: number;
+  /** davon fehlt das Teil mehrfach */
+  several: number;
+  workplace_id: number | null;
+}
+
+export interface WorkplaceList extends PageOf<WorkplaceSummary> {
+  /** Über den ganzen Bestand, unabhängig von Filter und Suche */
+  counts: Record<WorkplaceFilter, number>;
+  todo: { total: number; groups: MissingGroup[] };
 }
 
 export interface WorkplaceSummary {
@@ -1163,6 +1323,12 @@ export interface WorkplaceSummary {
   /** null ohne Vorlage */
   complete: boolean | null;
   missing: number;
+  /** Fehlende Teile der Vorlage */
+  lacking: { label: string; count: number }[];
+  /** Fehlt etwas, obwohl hier jemand sitzt */
+  todo: boolean;
+  /** Geräte nach Art, samt denen der Stellen, die die Vorlage erfüllen */
+  kinds: KindCount[];
   /** Standort (Gebäude) des Raums */
   site?: string | null;
 }
@@ -1206,25 +1372,25 @@ export interface NumberRange {
   outdated: number;
 }
 
-export type PositionTab = "uebersicht" | "arbeitsplaetze" | "standort" | "hardware" | "verlauf";
+export type PositionTab = "uebersicht" | "verlauf";
 
 export const POSITION_TABS: { id: PositionTab; label: string }[] = [
-  { id: "uebersicht", label: "Übersicht" },
-  { id: "arbeitsplaetze", label: "Arbeitsplätze" },
-  { id: "standort", label: "Standort" },
-  { id: "hardware", label: "Hardware" },
+  { id: "uebersicht", label: "Überblick" },
   { id: "verlauf", label: "Verlauf" },
 ];
 
-export type WorkplaceTab = "uebersicht" | "ausstattung" | "hardware" | "standort" | "verlauf";
+/** Bis 0.404 eigene Reiter, stehen jetzt im Überblick; alte Links gelten weiter */
+const FORMER_POSITION_TABS = ["arbeitsplaetze", "standort", "hardware"];
+
+export type WorkplaceTab = "uebersicht" | "verlauf";
 
 export const WORKPLACE_TABS: { id: WorkplaceTab; label: string }[] = [
-  { id: "uebersicht", label: "Übersicht" },
-  { id: "ausstattung", label: "Ausstattung" },
-  { id: "hardware", label: "Hardware" },
-  { id: "standort", label: "Standort" },
+  { id: "uebersicht", label: "Überblick" },
   { id: "verlauf", label: "Verlauf" },
 ];
+
+/** Bis 0.403 eigene Reiter, stehen jetzt im Überblick; alte Links gelten weiter */
+const FORMER_WORKPLACE_TABS = ["ausstattung", "hardware", "standort"];
 
 function detailPath(base: string, id: number, tab: string): string {
   return tab === "uebersicht" ? `${base}/${id}` : `${base}/${id}/${tab}`;
@@ -1234,6 +1400,7 @@ function parseDetailPath<T extends string>(
   base: string,
   path: string,
   tabs: readonly { id: T }[],
+  former: readonly string[] = [],
 ): { id: number; tab: T } | null {
   if (!path.startsWith(`${base}/`)) {
     return null;
@@ -1242,8 +1409,9 @@ function parseDetailPath<T extends string>(
   if (!match) {
     return null;
   }
-  const tab = (match[2] ?? "uebersicht") as T;
-  if (!tabs.some((entry) => entry.id === tab) || (match[2] && tab === "uebersicht")) {
+  const wanted = match[2] ?? "uebersicht";
+  const tab = (former.includes(wanted) ? "uebersicht" : wanted) as T;
+  if (!tabs.some((entry) => entry.id === tab) || match[2] === "uebersicht") {
     return null;
   }
   return { id: Number(match[1]), tab };
@@ -1254,7 +1422,7 @@ export function positionPath(id: number, tab: PositionTab = "uebersicht"): strin
 }
 
 export function parsePositionPath(path: string): { id: number; tab: PositionTab } | null {
-  return parseDetailPath(INVENTORY_POSITIONS_PATH, path, POSITION_TABS);
+  return parseDetailPath(INVENTORY_POSITIONS_PATH, path, POSITION_TABS, FORMER_POSITION_TABS);
 }
 
 export function workplacePath(id: number, tab: WorkplaceTab = "uebersicht"): string {
@@ -1262,7 +1430,7 @@ export function workplacePath(id: number, tab: WorkplaceTab = "uebersicht"): str
 }
 
 export function parseWorkplacePath(path: string): { id: number; tab: WorkplaceTab } | null {
-  return parseDetailPath(INVENTORY_WORKPLACES_PATH, path, WORKPLACE_TABS);
+  return parseDetailPath(INVENTORY_WORKPLACES_PATH, path, WORKPLACE_TABS, FORMER_WORKPLACE_TABS);
 }
 
 export function searchPeople(query: string): Promise<Person[]> {
@@ -1285,13 +1453,21 @@ export function fetchPositions(
   offset = 0,
   limit = PAGE_SIZE,
   view?: ListView,
-  showHidden = false,
-  /** Personalliste: „fehlt“ (nicht in der letzten) oder „ausserhalb“ (absichtlich nicht) */
-  liste = "",
-): Promise<PageOf<PositionSummary>> {
+  options: {
+    hidden?: boolean;
+    /** Personalliste: „fehlt“ (nicht in der letzten) oder „ausserhalb“ (absichtlich nicht) */
+    liste?: string;
+    filter?: PositionFilter;
+    /** Grund aus „Zu klären“ */
+    reason?: string;
+  } = {},
+): Promise<PositionList> {
+  const { hidden, liste, filter, reason } = options;
   const base: Record<string, string> = {
-    ...(showHidden ? { hidden: "true" } : {}),
+    ...(hidden ? { hidden: "true" } : {}),
     ...(liste ? { liste } : {}),
+    ...(filter && filter !== "alle" ? { filter } : {}),
+    ...(reason ? { reason } : {}),
   };
   return getJson(`${BASE}/positions?${listQuery(base, query, offset, limit, view)}`);
 }
@@ -1305,6 +1481,11 @@ export interface ExportFilter {
   state?: string;
   kind?: string;
   filter?: string;
+  /** Grund aus „Zu klären“ */
+  reason?: string;
+  /** Stellen: auch ausgeblendete, Personalliste */
+  hidden?: boolean;
+  liste?: string;
   /** Verleih, Ausgabe, Rückgabe: „mit“ oder „ohne“ Ticket */
   ticket?: string;
 }
@@ -1392,8 +1573,13 @@ export function fetchWorkplaces(
   offset = 0,
   limit = PAGE_SIZE,
   view?: ListView,
-): Promise<PageOf<WorkplaceSummary>> {
-  const base: Record<string, string> = filter === "alle" ? {} : { filter };
+  /** Fehlendes Teil aus „Zu klären“ */
+  reason = "",
+): Promise<WorkplaceList> {
+  const base: Record<string, string> = {
+    ...(filter === "alle" ? {} : { filter }),
+    ...(reason ? { reason } : {}),
+  };
   return getJson(`${BASE}/workplaces?${listQuery(base, query, offset, limit, view)}`);
 }
 
@@ -2057,7 +2243,7 @@ export interface LookupResult {
 export function lookup(
   kind: LookupKind,
   query: string,
-  options: { computers?: boolean } = {},
+  options: { computers?: boolean; free?: boolean; arts?: readonly string[] } = {},
 ): Promise<LookupResult> {
   const params = new URLSearchParams({ kind });
   if (query.trim()) {
@@ -2065,6 +2251,12 @@ export function lookup(
   }
   if (options.computers) {
     params.set("computers", "true");
+  }
+  if (options.free) {
+    params.set("free", "true");
+  }
+  for (const art of options.arts ?? []) {
+    params.append("art", art);
   }
   return getJson(`${BASE}/lookup?${params.toString()}`);
 }

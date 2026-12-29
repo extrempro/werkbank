@@ -83,6 +83,8 @@ class PortState:
     found: Side
     read: ReadPort
     differs: bool
+    # Wie `entered`, mit den Kennungen der VLANs
+    stored: PortVlans = field(default_factory=PortVlans)
     # Bewusst so gelassen, und seitdem hat sich nichts geändert
     kept: RackVlanDecision | None = None
 
@@ -110,6 +112,8 @@ class SwitchState:
     # An mindestens einem Anschluss steht schon ein VLAN
     entered: bool = False
     own_ports: list[OwnPort] = field(default_factory=list)
+    # Nummern aus der VLAN-Liste des Switches
+    on_switch: frozenset[int] = frozenset()
 
     @property
     def usable(self) -> bool:
@@ -317,6 +321,7 @@ def switch_states(
         found = matched[source.id]
         state.loose = found.loose
         on_switch = frozenset(vlan[0] for vlan in data.get("vlans") or [])
+        state.on_switch = on_switch
         for port in state.own_ports:
             read = found.pairs.get(port.id)
             if read is None:
@@ -327,6 +332,7 @@ def switch_states(
                 entered=sides[port.id],
                 found=side,
                 read=read,
+                stored=entered.get(port.id, PortVlans()),
                 differs=not read.skip and not _same(sides[port.id], side, on_switch),
             )
             decision = kept.get(port.id)
@@ -375,9 +381,7 @@ class Taken:
 
 
 def taken(port: PortState, state: SwitchState, vlans: Vlans) -> Taken:
-    data = (state.reading.data or {}) if state.reading is not None else {}
-    on_switch = frozenset(vlan[0] for vlan in data.get("vlans") or [])
-    wanted = PortVlans(everything=covers(port.entered, port.found, on_switch))
+    wanted = PortVlans(everything=covers(port.entered, port.found, state.on_switch))
     untagged = frozenset() if port.found.untagged is None else frozenset({port.found.untagged})
     own = vlans.look_up(untagged, state.site_id)
     wanted.untagged = next(iter(own.ids), None)

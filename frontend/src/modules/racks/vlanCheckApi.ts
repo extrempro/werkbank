@@ -32,6 +32,8 @@ export interface Deviation {
   problem: string;
   /** VLANs, die erst angelegt werden müssen */
   missing: number[];
+  /** Kennungen der eingetragenen VLANs, um die es geht */
+  changed: number[];
   kept: { reason: string; by: string; by_oid: string | null; at: string } | null;
   can_edit: boolean;
 }
@@ -70,9 +72,21 @@ export interface SwitchVlans {
   offer: number;
   offer_blocked: number;
   missing: number[];
+  /** Gelten hier an Anschlüssen, sind am Standort aber nicht eingetragen */
+  unknown: number[];
   open: number;
   can_edit: boolean;
   can_link: boolean;
+}
+
+/** Ein Switch für seine eigene Seite */
+export interface SwitchVlansDetail extends SwitchVlans {
+  /** Auch die bewusst so gelassenen */
+  deviations: Deviation[];
+  /** Anschlüsse, an denen das Gelesene zum Eintrag passt */
+  matching: number[];
+  /** Darf VLANs anlegen */
+  can_create: boolean;
 }
 
 export interface VlanCheck {
@@ -136,7 +150,7 @@ export const sourceText = (source: { kind: SourceKind; name: string }) =>
 
 export const fetchVlanCheck = (): Promise<VlanCheck> => getJson(BASE);
 
-export const fetchSwitchVlans = (device: number): Promise<SwitchVlans> =>
+export const fetchSwitchVlans = (device: number): Promise<SwitchVlansDetail> =>
   getJson(`${BASE}/geraete/${device}`);
 
 export const fetchVlanDecisions = (port: number): Promise<VlanDecision[]> =>

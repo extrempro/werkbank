@@ -183,6 +183,12 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
 - **Mehrfach:** Dieselben Entscheidungen gibt es als Mehrfachaktion (siehe „Mehrfachbearbeitung und Export“). Braucht sie Felder, öffnet der Knopf der Aktionsleiste ein Fenster mit Feldern und Vorschau (`BulkDialog`). Lässt sich jede Zeile einzeln abwählen (Gruppen aus Entra übernehmen), ist das Fenster selbst die Vorschau.
 - Bausteine: `components/ReviewDialog.tsx`, `components/ReviewSheet.tsx` (`ReviewSheet` auf `DetailSheet`, `useReviewSelection` für Auswahl in der Adresse, Blättern und „weiter zum nächsten“), Klassen `review-*` in `styles.css`.
 
+### VLANs anzeigen
+
+Ein VLAN hat überall dieselbe Farbe (`palette.ts`, am VLAN einstellbar) und steht als `VlanTag` da (`modules/network/VlanTag.tsx`): Nummer auf der Farbe, daneben der Name als Link, mehrere als `VlanTags` mit „+ N weitere“. Die Farbe ist nur Zusatz: Sie wiederholt sich ab dem neunten VLAN, darum fehlt die Nummer nie. An Kacheln (`modules/racks/PortNet.tsx`) steht das VLAN untagged unten auf seiner Farbe, dazu „+3“ für weitere tagged; der Vorlesetext beginnt mit dem sichtbaren Text und nennt die Namen.
+
+Abweichungen vom Gelesenen haben an der Kachel einen dicken Rahmen und das Warnzeichen, in der Liste `data-klaeren` und `TodoPill`, und stehen gesammelt ganz oben auf der Seite. Die Liste der Anschlüsse bleibt in der Reihenfolge am Gerät; statt „Gruppieren“ hat sie die drei Ansichten „Je Anschluss“, „Je VLAN“ und „Gleiche zusammen“.
+
 ### Zu klären über der Liste
 
 Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter der Kasten „N Punkte zu klären“ (`components/TodoPanel.tsx`, `TodoPanel`): je Punkt worum es geht, was nicht stimmt und ein Knopf dorthin, wo man es klärt. Er zeigt drei Punkte (am Handy einen), dann „Alle N zeigen“. Ohne offene Punkte steht dort nichts, auch keine grüne Meldung.
@@ -190,7 +196,16 @@ Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter 
 - Soll und Ist stehen mit `TodoCompare` nebeneinander, am Handy untereinander.
 - Die betroffene Zeile bekommt `data-klaeren` (Streifen am Rand) und in der Hauptzelle `TodoPill` („N zu klären“). Eine eigene Spalte „Hinweise“ mit „keine“ entfällt.
 - Der Filter dazu heißt „Zu klären“. Bewusst so Gelassenes zählt nicht mit.
+- Wo sich genauer sagen lässt, was nicht stimmt, ersetzt `title` die Überschrift (z. B. „An 2 Anschlüssen ist der Switch anders eingestellt als eingetragen“).
 - Liefert der Server nur die ersten Punkte, nennt der Titel trotzdem alle (`total`).
+- Können es viele gleiche Fälle werden (Hardware, Arbeitsplätze, Stellen), fasst `TodoGroups` (`components/TodoGroups.tsx`) sie nach Grund in einer Zeile zusammen. „29 zeigen“ filtert die Liste darunter und setzt andere Filter zurück; der Grund steht in der Adresse (`?grund=`), über der Liste nennt ihn `ReasonNote`. Bei nur einem Fall führt „Ansehen“ gleich dorthin. Gezählt wird auf dem Server über den ganzen Bestand.
+
+### Detailseiten im IT-Bestand
+
+- Kopf mit Symbol der Art, „Bearbeiten“ als Knopf, Selteneres hinter „…“. Darunter das Wichtigste auf einen Blick (`.asset-facts`), dann „Zu klären“, dann wenige Reiter: „Überblick“ zeigt Zusammengehöriges auf einer Seite in zwei Spalten (`.asset-columns`), am Tablet und Handy untereinander.
+- Zusammenhänge (Arbeitsplatz, Stelle, Person) stehen als Kette (`.asset-chain`).
+- Was laut Vorlage fehlt, steht als eigene Zeile über den vorhandenen Geräten, mit „Zuordnen“ (`DeviceRows.tsx`). Tickets haben eine Zahl im Kopf („2 offen“), die zum Block springt.
+- **Verlauf** nach Tagen mit Uhrzeit und Person, je Änderung vorher und nachher (`components/DayHistory.tsx`), zuerst 20 Einträge. Gleiche Klassen wie bei den Rack-Geräten (`history-day`, `history-who`, `history-values`).
 
 ## 3. Buttons und Aktionen
 

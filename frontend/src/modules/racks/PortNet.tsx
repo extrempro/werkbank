@@ -1,0 +1,214 @@
+import { useState } from "react";
+import { formatDateTime } from "../../api";
+import { Icon } from "../../components/Icon";
+import { TodoCompare, TodoPanel } from "../../components/TodoPanel";
+import { paletteClass } from "../../palette";
+import { VlanMark, VlanTag, VlanTags } from "../network/VlanTag";
+import { vlanText } from "../network/vlansApi";
+import type { DeviceDetail, Port, PortVlan } from "./api";
+import {
+  carries,
+  portCount,
+  portSpan,
+  taggedOf,
+  tileParts,
+  untaggedOf,
+  vlanPorts,
+} from "./portVlans";
+import type { Deviation, SwitchVlansDetail } from "./vlanCheckApi";
+import { sideText } from "./vlanSide";
+
+/** So viele VLANs stehen als Knöpfe da, der Rest klappt auf */
+const LEGEND_MAX = 16;
+
+/**
+ * Untere Hälfte einer Kachel (Text aus `tileParts`): das VLAN untagged auf seiner Farbe und die
+ * Zahl der tagged, oder beim Hervorheben „U“ bzw. „T“ auf der Farbe des gewählten VLANs.
+ */
+export function TileNet({
+  port,
+  vlans,
+  highlight,
+}: {
+  port: Port;
+  vlans: readonly PortVlan[];
+  highlight: number | null;
+}) {
+  const [main, more] = tileParts(port, vlans, highlight);
+  const vlan =
+    highlight === null
+      ? untaggedOf(port, vlans)
+      : vlans.find((entry) => entry.id === highlight && carries(port, highlight));
+  return (
+    <span
+      className={`port-tile-net ${vlan ? paletteClass(vlan.color) : ""}`}
+      data-alle={(highlight === null && port.vlan_all) || undefined}
+    >
+      {main}
+      {main && more && <> </>}
+      {more && <small>{more}</small>}
+    </span>
+  );
+}
+
+/** Die VLANs des Switches als Knöpfe über den Kacheln: Legende der Farben und Hervorheben. */
+export function VlanLegend({
+  detail,
+  value,
+  onChange,
+}: {
+  detail: DeviceDetail;
+  value: number | null;
+  onChange: (vlan: number | null) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const { vlans } = detail;
+  const ports = vlanPorts(detail.ports);
+  const chosen = vlans.find((vlan) => vlan.id === value);
+  const untagged = ports.filter((port) => port.vlan === value);
+  const tagged = ports.filter(
+    (port) => value !== null && port.vlan !== value && carries(port, value),
+  );
+  const shown = all
+    ? vlans
+    : vlans.filter((vlan, index) => index < LEGEND_MAX || vlan.id === value);
+  return (
+    <div className="vlan-legend">
+      <ul aria-label="VLAN hervorheben">
+        {shown.map((vlan) => (
+          <li key={vlan.id}>
+            <button
+              type="button"
+              className="vlan-toggle"
+              aria-pressed={vlan.id === value}
+              title={`Kommt vor an: ${portCount(ports.filter((port) => carries(port, vlan.id)).length)}`}
+              onClick={() => onChange(vlan.id === value ? null : vlan.id)}
+            >
+              <VlanMark vlan={vlan} />
+            </button>
+          </li>
+        ))}
+        {vlans.length > LEGEND_MAX && (
+          <li>
+            <button
+              type="button"
+              className="button button-ghost button-dense"
+              aria-expanded={all}
+              onClick={() => setAll(!all)}
+            >
+              {all ? "Weniger zeigen" : `Alle ${vlans.length} VLANs zeigen`}
+            </button>
+          </li>
+        )}
+      </ul>
+      <p className="small" role="status">
+        {chosen ? (
+          <>
+            <strong>{vlanText(chosen)}:</strong>{" "}
+            {[
+              untagged.length > 0 && `untagged (U) an ${portSpan(untagged)}`,
+              tagged.length > 0 && `tagged (T) an ${portSpan(tagged)}`,
+            ]
+              .filter(Boolean)
+              .join("; ") || "an keinem Anschluss"}
+          </>
+        ) : (
+          "Die Farbe zeigt das VLAN untagged, +3 heißt: drei weitere tagged. Klick ein VLAN an, dann siehst du nur seine Anschlüsse."
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** Kasten ganz oben: Anschlüsse, an denen der Switch anders eingestellt ist als eingetragen. */
+export function DeviationPanel({
+  rows,
+  onDecide,
+}: {
+  /** Nur die offenen */
+  rows: readonly Deviation[];
+  onDecide: (row: Deviation) => void;
+}) {
+  return (
+    <TodoPanel
+      title={`An ${rows.length === 1 ? "1 Anschluss" : `${rows.length} Anschlüssen`} ist der Switch anders eingestellt als eingetragen`}
+      items={rows.map((row) => ({
+        key: String(row.id),
+        what: `Anschluss ${row.port}`,
+        text: (
+          <TodoCompare
+            sides={[
+              ["Eingetragen", sideText(row.entered)],
+              ["Am Switch gelesen", sideText(row.found)],
+            ]}
+          />
+        ),
+        action: row.can_edit ? "Klären" : "Ansehen",
+        run: () => onDecide(row),
+      }))}
+    />
+  );
+}
+
+/** VLANs des angeklickten Anschlusses, vor dem Weg des Kabels. */
+export function PortNet({
+  port,
+  vlans,
+  read,
+  onDecide,
+}: {
+  port: Port;
+  vlans: readonly PortVlan[];
+  /** null: Hier wird nichts gelesen, oder es fehlt das Recht */
+  read: SwitchVlansDetail | null;
+  onDecide: (row: Deviation) => void;
+}) {
+  const untagged = untaggedOf(port, vlans);
+  const deviation = read?.deviations.find((row) => row.id === port.id);
+  const readAt = read?.matching.includes(port.id) ? read.source?.read_at : null;
+  return (
+    <>
+      <dl className="port-net">
+        <div>
+          <dt>Untagged</dt>
+          <dd>{untagged ? <VlanTag vlan={untagged} /> : "keins"}</dd>
+        </div>
+        <div>
+          <dt>Tagged</dt>
+          <dd>
+            {port.vlan_all ? (
+              "alle VLANs"
+            ) : port.tagged.length > 0 ? (
+              <VlanTags vlans={taggedOf(port, vlans)} />
+            ) : (
+              "keins"
+            )}
+          </dd>
+        </div>
+        {readAt && (
+          <div>
+            <dt>Am Switch gelesen</dt>
+            <dd className="port-net-ok">
+              <Icon name="haken" small /> stimmt überein, {formatDateTime(readAt)}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {deviation && (
+        <div className={deviation.kept ? "hint-box way-open" : "hint-box hint-warn way-open"}>
+          <span>
+            <strong>Am Switch ist es anders:</strong> {sideText(deviation.found)}.
+            {deviation.kept && ` Bewusst so gelassen: ${deviation.kept.reason}`}
+          </span>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => onDecide(deviation)}
+          >
+            {deviation.can_edit && !deviation.kept ? "Klären" : "Ansehen"}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}

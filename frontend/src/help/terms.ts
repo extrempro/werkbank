@@ -614,8 +614,8 @@ export const HELP = {
     topic: ["it-bestand", "access-points"],
   },
   "racks.ap-neu": {
-    term: "Noch nicht eingezeichnet",
-    text: "Access Points, die eine FortiGate meldet und die noch keinen Platz haben. Die Werkbank liest nur, in der FortiGate ändert sich nichts.",
+    term: "Access Points ohne Platz",
+    text: "Access Points, die eine FortiGate meldet und die noch auf keinem Grundriss stehen. Der Ort ist die Etage, auf der du sie einzeichnest.",
     topic: ["it-bestand", "access-points"],
   },
   "racks.ap-switch": {
@@ -966,6 +966,16 @@ export const HELP = {
     text: "Die Nummer des Geräts aus der Inventur. Setzen, ändern und entfernen geht nur mit Rückfrage.",
     topic: ["it-bestand", "hardware"],
   },
+  "bestand.ausstattung": {
+    term: "Ausstattung",
+    text: "Die Vorlage sagt, welche Geräte an den Arbeitsplatz gehören. Gezählt werden Geräte am Arbeitsplatz und Geräte der Stellen, die hier sitzen, jedes nur einmal.",
+    topic: ["it-bestand", "arbeitsplaetze"],
+  },
+  "bestand.geraet-stand": {
+    term: "Stand",
+    text: "„Frei“ heißt, du kannst das Gerät vergeben. Verliehene, reservierte und eingebaute Geräte sind es nicht, auch wenn sie niemandem zugeordnet sind.",
+    topic: ["it-bestand", "hardware"],
+  },
   "bestand.garantie": {
     term: "Garantie",
     text: "Die Garantie holt die Werkbank einmal pro Woche bei Lenovo, nur über die Seriennummer. „Endet bald“ heißt: in den nächsten 90 Tagen.",
@@ -982,13 +992,8 @@ export const HELP = {
     topic: ["it-bestand", "ausmustern"],
   },
   "bestand.hardware-direkt": {
-    term: "Direkt an der Stelle",
-    text: "Geräte, die beim Gerät unter „Zugeordnet zu“ genau dieser Stelle zugeordnet sind, zum Beispiel ein Notebook.",
-    topic: ["it-bestand", "stellen"],
-  },
-  "bestand.hardware-arbeitsplatz": {
-    term: "Über Arbeitsplätze",
-    text: "Geräte, die an einem Arbeitsplatz der Stelle hängen, zum Beispiel Monitor oder Dockingstation. Bei einem geteilten Arbeitsplatz nutzen auch andere Stellen diese Geräte.",
+    term: "Gehört zur Stelle",
+    text: "Geräte, die genau dieser Stelle zugeordnet sind, zum Beispiel ein Notebook. Beim Wechsel des Arbeitsplatzes bleiben sie bei der Stelle.",
     topic: ["it-bestand", "stellen"],
   },
   "bestand.pool-stelle": {

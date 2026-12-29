@@ -18,6 +18,7 @@ from werkbank.config import Settings
 from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
 from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep
+from werkbank.core.palette import PaletteColor
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
@@ -62,6 +63,7 @@ from werkbank.modules.network.vlans import (
     Numbers,
     check_number,
     far_net,
+    free_color,
     interface_vlan,
     place_text,
     same_place,
@@ -89,6 +91,7 @@ class VlanOut(BaseModel):
     id: int
     number: int
     name: str
+    color: str
     note: str
     # None: überall
     site: Ref | None
@@ -98,9 +101,10 @@ class VlanOut(BaseModel):
     can_edit: bool
     # Das VLAN steht an Netzen in Bereichen, die die Person nicht pflegt
     foreign_nets: bool
-    # Anschlüsse, an denen es einzeln eingetragen ist, und ob darunter welche an Geräten sind, die
-    # die Person nicht pflegt
+    # Anschlüsse, an denen es einzeln eingetragen ist, an wie vielen Switches, und ob darunter
+    # welche an Geräten sind, die die Person nicht pflegt
     ports: int
+    switches: int
     foreign_ports: bool
     created_at: datetime
     updated_at: datetime
@@ -169,6 +173,7 @@ def _outs(
             id=row.id,
             number=row.number,
             name=row.name,
+            color=row.color,
             note=row.note,
             site=ref(sites, row.site_id),
             area=ref(access.areas, row.area_id),
@@ -182,6 +187,7 @@ def _outs(
             can_edit=access.may_edit(row.area_id),
             foreign_nets=any(not access.may_edit(net.area_id) for net in nets[row.id]),
             ports=len(ports[row.id]),
+            switches=len({port.device_id for port in ports[row.id]}),
             foreign_ports=any(port.device_id in foreign for port in ports[row.id]),
             created_at=row.created_at,
             updated_at=row.updated_at,
@@ -370,7 +376,17 @@ def export_vlans(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
     sites = _site_names(db)
     found = [row for row in _sorted(db, sites) if wanted is None or row.id in wanted]
     rows: list[list[Cell]] = [
-        ["VLAN", "Name", "Standort", "Netze", "Anschlüsse", "Bereich", "Zuständig", "Notiz"]
+        [
+            "VLAN",
+            "Name",
+            "Standort",
+            "Netze",
+            "Anschlüsse",
+            "Switches",
+            "Bereich",
+            "Zuständig",
+            "Notiz",
+        ]
     ]
     for out in _outs(db, user, access_of(db, user), found, sites):
         rows.append(
@@ -380,6 +396,7 @@ def export_vlans(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
                 out.site.name if out.site else EVERYWHERE,
                 ", ".join(net.cidr for net in out.nets) or None,
                 out.ports or None,
+                out.switches or None,
                 out.area.name if out.area else None,
                 out.department.name if out.department else None,
                 out.note or None,
@@ -400,6 +417,8 @@ class VlanIn(Placement):
 
     number: int = Field(ge=1, le=VLAN_MAX)
     name: str = Field(min_length=1, max_length=NAME_MAX)
+    # Ohne Angabe: beim Anlegen die am seltensten genutzte, beim Ändern bleibt sie
+    color: PaletteColor | None = None
     note: str = Field(default="", max_length=2000)
 
     @field_validator("name")
@@ -446,6 +465,7 @@ def _facts(db: Session, row: NetVlan) -> dict[str, str]:
     return {
         "Nummer": str(row.number),
         "Name": row.name,
+        "Farbe": row.color,
         "Standort": place_text(db, row.site_id),
         "Bereich": areas.get(row.area_id or 0, ""),
         "Zuständig": department_names(db).get(row.department_id or 0, ""),
@@ -469,6 +489,7 @@ def create_vlan(request: Request, body: VlanIn, user: Reader, db: DbDep) -> dict
     row = NetVlan(
         number=body.number,
         name=body.name,
+        color=body.color or free_color(db),
         note=body.note,
         site_id=body.site_id,
         area_id=body.area_id,
@@ -552,6 +573,7 @@ def update_vlan(
     before = _facts(db, row)
     row.number = body.number
     row.name = body.name
+    row.color = body.color or row.color
     row.note = body.note
     row.site_id = body.site_id
     row.area_id = body.area_id

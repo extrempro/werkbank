@@ -43,7 +43,7 @@ export function InventoryLicenseBlock({ positionId }: { positionId: number }) {
           <p className="small">Für diese Stelle ist in der Lizenzverwaltung nichts geplant.</p>
         )}
         {data && (data.via !== null || data.groups.length > 0) && (
-          <dl className="lz-license-facts">
+          <dl className="facts">
             <div>
               <dt>Geplant</dt>
               <dd>

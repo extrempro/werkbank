@@ -10,7 +10,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
@@ -41,11 +41,14 @@ from werkbank.modules.inventory.api import (
     _not_empty,
     _places,
     _summary,
+    holders,
     place_label,
     position_label,
     single_line,
+    warranties,
     workplace_label,
 )
+from werkbank.modules.inventory.hardware_usage import usages
 from werkbank.modules.inventory.models import (
     InventoryCase,
     InventoryDepartment,
@@ -55,8 +58,6 @@ from werkbank.modules.inventory.models import (
     InventoryIssue,
     InventoryKind,
     InventoryKit,
-    InventoryKitRow,
-    InventoryKitRowKind,
     InventoryLoan,
     InventoryNumberRange,
     InventoryPosition,
@@ -82,7 +83,23 @@ from werkbank.modules.inventory.person_change import (
 )
 from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
 from werkbank.modules.inventory.places import room_place
+from werkbank.modules.inventory.position_usage import (
+    PositionReason,
+    PositionTodo,
+    PositionTodoSummary,
+    SeatOut,
+    position_uses,
+    todo_summary,
+)
 from werkbank.modules.inventory.successions import running
+from werkbank.modules.inventory.workplace_usage import (
+    KindCount,
+    MissingSummary,
+    Stock,
+    kind_counts,
+    missing_summary,
+    stock_of,
+)
 
 router = APIRouter(prefix="/api/inventory")
 
@@ -208,7 +225,24 @@ class PositionBrief(BaseModel):
     id: int
     number: str
     name: str
+    # Name aus Entra, sonst der eingetragene ohne Konto; leer = unbesetzt
     person_name: str
+    person_oid: str | None = None
+
+
+def position_brief(row: InventoryPosition) -> PositionBrief:
+    return PositionBrief(
+        id=row.id,
+        number=row.number,
+        name=row.name,
+        person_name=row.person_name if row.person_oid else row.person_text,
+        person_oid=row.person_oid or None,
+    )
+
+
+class MissingPart(BaseModel):
+    label: str
+    count: int
 
 
 class WorkplaceBrief(BaseModel):
@@ -218,6 +252,11 @@ class WorkplaceBrief(BaseModel):
     shared: bool
     place: str | None
     pool: bool = False
+
+
+class SeatedWorkplaceOut(WorkplaceBrief):
+    # Was laut Vorlage am Arbeitsplatz fehlt
+    lacking: list[MissingPart] = []
 
 
 class SuccessorOut(BaseModel):
@@ -256,6 +295,11 @@ class PositionSummary(BaseModel):
     # Pool-Arbeitsplätze der Abteilung (möglich, nicht fest zugeordnet)
     pool_workplaces: int = 0
     successor: SuccessorOut | None = None
+    # Arbeitsplätze mit Raum und Geräte nach Art (ohne die an geteilten Arbeitsplätzen)
+    seats: list[SeatOut] = []
+    kinds: list[KindCount] = []
+    # Was an der Stelle zu klären ist
+    todo: list[PositionTodo] = []
 
 
 class PositionListOut(BaseModel):
@@ -268,6 +312,9 @@ class PositionListOut(BaseModel):
     groups: list[GroupCount] = []
     # Treffer, die ausgeblendet sind (ohne Konto, ohne Arbeitsplatz und Hardware)
     hidden: int = 0
+    # Zahl je Filter und offene Punkte, beides über den ganzen Bestand ohne Suche und Filter
+    counts: dict[str, int] = {}
+    todo: PositionTodoSummary = PositionTodoSummary()
 
 
 class DeletedOut(BaseModel):
@@ -292,7 +339,7 @@ class PoolWorkplaceOut(WorkplaceBrief):
 
 class PositionOut(PositionSummary):
     note: str
-    workplace_list: list[WorkplaceBrief]
+    workplace_list: list[SeatedWorkplaceOut]
     # Pool-Arbeitsplätze der Abteilung, die die Stelle nutzen kann (nicht fest zugeordnet)
     pool_list: list[PoolWorkplaceOut] = []
     # Stellen der Abteilung, die sich den Pool teilen
@@ -340,7 +387,8 @@ class EquipmentRow(BaseModel):
     need: int
     have: int
     kinds: list[str]
-    devices: list[str]
+    # Geräte, die die Zeile erfüllen: am Arbeitsplatz oder an einer seiner Stellen
+    devices: list[HardwareSummary]
 
 
 class Equipment(BaseModel):
@@ -348,6 +396,8 @@ class Equipment(BaseModel):
     complete: bool
     missing: int
     rows: list[EquipmentRow]
+    # Geräte am Arbeitsplatz, die die Vorlage nicht verlangt
+    others: list[HardwareSummary]
 
 
 class WorkplaceSummary(BaseModel):
@@ -370,6 +420,11 @@ class WorkplaceSummary(BaseModel):
     # None ohne Vorlage
     complete: bool | None
     missing: int
+    lacking: list[MissingPart] = []
+    # Fehlt etwas, obwohl hier jemand sitzt, steht der Arbeitsplatz unter „Zu klären“
+    todo: bool = False
+    # Geräte nach Art, samt denen der Stellen, die die Vorlage erfüllen
+    kinds: list[KindCount] = []
     # Standort (Gebäude) des Raums
     site: str | None = None
     created_at: datetime
@@ -381,6 +436,9 @@ class WorkplaceListOut(BaseModel):
     total: int
     ids: list[int] = []
     groups: list[GroupCount] = []
+    # Über den ganzen Bestand, unabhängig von Filter und Suche
+    counts: dict[str, int] = {}
+    todo: MissingSummary = MissingSummary()
 
 
 class WorkplaceOut(WorkplaceSummary):
@@ -630,9 +688,19 @@ def _hardware_of(db: Session, **where: int) -> list[HardwareSummary]:
         )
         .order_by(func.lower(InventoryHardware.name), InventoryHardware.id)
     ).all()
+    return _device_summaries(db, list(rows))
+
+
+def _device_summaries(db: Session, rows: list[InventoryHardware]) -> list[HardwareSummary]:
+    """Geräte wie in der Hardware-Liste: mit Zuordnung, Garantie und Verwendung."""
+    if not rows:
+        return []
     kinds, models = _names(db)
-    places = _places(db)
-    return [_summary(row, kinds, models, places) for row in rows]
+    places, known, guarantees = _places(db), holders(db), warranties(db)
+    use = usages(db, rows)
+    return [
+        _summary(row, kinds, models, places, known, guarantees, use.get(row.id)) for row in rows
+    ]
 
 
 def _sites_text(names: set[str]) -> str:
@@ -666,6 +734,7 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
         )
         for row in running(db, None if only is None else [only])
     }
+    uses = position_uses(db, list(rows), _places(db))
     result: list[PositionSummary] = []
     for row in rows:
         own = workplaces_of.get(row.id, [])
@@ -693,6 +762,9 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
                 list_status=list_status(row, last),
                 pool_workplaces=pools.get(row.department_id, 0) if row.department_id else 0,
                 successor=successors.get(row.id),
+                seats=uses[row.id].seats,
+                kinds=uses[row.id].kinds,
+                todo=uses[row.id].todo,
             )
         )
     return result
@@ -728,13 +800,18 @@ def position_out(db: Session, row: InventoryPosition) -> PositionOut:
         .where(InventoryWorkplacePosition.position_id == row.id)
         .order_by(InventoryWorkplace.number)
     ).all()
+    stocks = stock_of(db, list(workplaces))
     briefs = [
-        WorkplaceBrief(
+        SeatedWorkplaceOut(
             id=entry.id,
             number=entry.number,
             name=entry.name,
             shared=entry.shared,
             place=places.get(entry.room_id) if entry.room_id else None,
+            lacking=[
+                MissingPart(label=label, count=count)
+                for label, count in stocks[entry.id].lacking.items()
+            ],
         )
         for entry in workplaces
     ]
@@ -792,56 +869,33 @@ def position_out(db: Session, row: InventoryPosition) -> PositionOut:
     )
 
 
-def equipment(db: Session, workplace: InventoryWorkplace) -> Equipment | None:
-    """Vergleicht die Vorlage mit der Hardware am Arbeitsplatz und an seinen Stellen.
+def equipment(db: Session, workplace: InventoryWorkplace, stock: Stock) -> Equipment | None:
+    """Vorlage des Arbeitsplatzes mit den Geräten, die sie erfüllen."""
+    if stock.kit is None:
+        return None
+    # In einem Zug gelesen, nicht je Zeile der Vorlage
+    needed = [*(device for slot in stock.slots for device in slot.devices), *stock.others]
+    summaries = {entry.id: entry for entry in _device_summaries(db, needed)}
 
-    Jedes Gerät zählt nur einmal; die Zeilen werden in ihrer Reihenfolge bedient.
-    """
-    if workplace.kit_id is None:
-        return None
-    kit = db.get(InventoryKit, workplace.kit_id)
-    if kit is None:
-        return None
-    position_ids = [
-        position_id for workplace_id, position_id in _links(db) if workplace_id == workplace.id
-    ]
-    pool_query = select(InventoryHardware).where(InventoryHardware.status == STATUS_ACTIVE)
-    if position_ids:
-        pool_query = pool_query.where(
-            (InventoryHardware.workplace_id == workplace.id)
-            | InventoryHardware.position_id.in_(position_ids)
-        )
-    else:
-        pool_query = pool_query.where(InventoryHardware.workplace_id == workplace.id)
-    pool = list(db.scalars(pool_query.order_by(InventoryHardware.id)).all())
-    kind_names = {row.id: row.name for row in db.scalars(select(InventoryKind)).all()}
-    rows_out: list[EquipmentRow] = []
-    used: set[int] = set()
-    for kit_row in db.scalars(
-        select(InventoryKitRow)
-        .where(InventoryKitRow.kit_id == kit.id)
-        .order_by(InventoryKitRow.position, InventoryKitRow.id)
-    ).all():
-        kinds = set(
-            db.scalars(
-                select(InventoryKitRowKind.kind_id).where(InventoryKitRowKind.row_id == kit_row.id)
-            ).all()
-        )
-        matched = [device for device in pool if device.id not in used and device.kind_id in kinds][
-            : kit_row.count
-        ]
-        used.update(device.id for device in matched)
-        rows_out.append(
+    def out(devices: list[InventoryHardware]) -> list[HardwareSummary]:
+        return [summaries[device.id] for device in devices]
+
+    return Equipment(
+        kit=stock.kit,
+        complete=stock.missing == 0,
+        missing=stock.missing,
+        rows=[
             EquipmentRow(
-                label=kit_row.label,
-                need=kit_row.count,
-                have=len(matched),
-                kinds=sorted((kind_names.get(kind, "") for kind in kinds), key=str.casefold),
-                devices=[device.name for device in matched],
+                label=slot.label,
+                need=slot.need,
+                have=len(slot.devices),
+                kinds=slot.kinds,
+                devices=out(slot.devices),
             )
-        )
-    missing = sum(max(0, row.need - row.have) for row in rows_out)
-    return Equipment(kit=kit.name, complete=missing == 0, missing=missing, rows=rows_out)
+            for slot in stock.slots
+        ],
+        others=out(stock.others),
+    )
 
 
 def workplace_summaries(
@@ -867,17 +921,13 @@ def workplace_summaries(
     for workplace_id, position_id in _links(db):
         position = positions.get(position_id)
         if position is not None:
-            positions_of.setdefault(workplace_id, []).append(
-                PositionBrief(
-                    id=position.id,
-                    number=position.number,
-                    name=position.name,
-                    person_name=position.person_name if position.person_oid else "",
-                )
-            )
+            positions_of.setdefault(workplace_id, []).append(position_brief(position))
+    stocks = stock_of(db, list(rows))
+    kind_names = {row.id: row.name for row in db.scalars(select(InventoryKind)).all()}
     result: list[WorkplaceSummary] = []
     for row in rows:
-        check = equipment(db, row)
+        stock = stocks[row.id]
+        seated = sorted(positions_of.get(row.id, []), key=lambda entry: entry.number)
         result.append(
             WorkplaceSummary(
                 id=row.id,
@@ -892,11 +942,16 @@ def workplace_summaries(
                 department=departments.get(row.department_id) if row.department_id else None,
                 room_id=row.room_id,
                 place=places.get(row.room_id) if row.room_id else None,
-                positions=sorted(positions_of.get(row.id, []), key=lambda entry: entry.number),
+                positions=seated,
                 kit_id=row.kit_id,
                 kit=kits.get(row.kit_id) if row.kit_id else None,
-                complete=check.complete if check else None,
-                missing=check.missing if check else 0,
+                complete=stock.missing == 0 if stock.kit is not None else None,
+                missing=stock.missing,
+                lacking=[
+                    MissingPart(label=label, count=count) for label, count in stock.lacking.items()
+                ],
+                todo=stock.missing > 0 and any(entry.person_name for entry in seated),
+                kinds=kind_counts(stock, kind_names),
                 site=sites.get(row.room_id) if row.room_id else None,
                 created_at=row.created_at,
             )
@@ -914,7 +969,7 @@ def workplace_out(db: Session, row: InventoryWorkplace) -> WorkplaceOut:
         spot_x=row.spot_x if row.room_id else None,
         spot_y=row.spot_y if row.room_id else None,
         hardware_list=_hardware_of(db, workplace_id=row.id),
-        equipment=equipment(db, row),
+        equipment=equipment(db, row, stock_of(db, [row])[row.id]),
         events=_events(db, workplace_id=row.id),
         pool_positions=_department_positions(db, row.department_id) if row.pool else [],
     )
@@ -925,12 +980,7 @@ def _department_positions(db: Session, department_id: int | None) -> list[Positi
     if department_id is None:
         return []
     return [
-        PositionBrief(
-            id=position.id,
-            number=position.number,
-            name=position.name,
-            person_name=position.person_name if position.person_oid else position.person_text,
-        )
+        position_brief(position)
         for position in db.scalars(
             select(InventoryPosition)
             .where(InventoryPosition.department_id == department_id)
@@ -1114,7 +1164,7 @@ POSITION_SORTS: dict[str, Callable[[PositionSummary], object]] = {
     "person": lambda entry: entry.person.name if entry.person else (entry.person_text or None),
     "abteilung": lambda entry: entry.department,
     "arbeitsplaetze": lambda entry: entry.workplaces,
-    "hardware": lambda entry: entry.hardware,
+    "hardware": lambda entry: sum(part.count for part in entry.kinds),
     "standorte": lambda entry: entry.sites,
     "angelegt": lambda entry: entry.created_at,
 }
@@ -1127,9 +1177,44 @@ POSITION_GROUPS: dict[str, Callable[[PositionSummary], str]] = {
 }
 
 
-def filtered_positions(db: Session, q: str) -> list[PositionSummary]:
-    """Stellen, die zur Suche passen (Nummer, Name, Person, Abteilung, Standorte)."""
-    rows = position_summaries(db)
+PositionFilter = Literal["alle", "besetzt", "unbesetzt", "wechsel"]
+ListFilter = Literal["", "fehlt", "ausserhalb"]
+
+
+def _position_filter(entry: PositionSummary, filter_: PositionFilter) -> bool:
+    occupied = entry.person is not None or bool(entry.person_text)
+    match filter_:
+        case "besetzt":
+            return occupied
+        case "unbesetzt":
+            return not occupied
+        case "wechsel":
+            return entry.successor is not None
+        case _:
+            return True
+
+
+def chosen_positions(
+    rows: list[PositionSummary],
+    filter_: PositionFilter,
+    liste: ListFilter,
+    reason: PositionReason | Literal[""],
+    hidden: bool,
+) -> list[PositionSummary]:
+    """Filter der Liste. Der Filter zur Personalliste und ein Grund aus „Zu klären“ zeigen auch
+    die sonst ausgeblendeten Stellen (freie, ohne Konto)."""
+    return [
+        entry
+        for entry in rows
+        if _position_filter(entry, filter_)
+        and (not liste or entry.list_status == liste)
+        and (not reason or any(todo.reason == reason for todo in entry.todo))
+        and (hidden or liste or reason or not entry.hidden)
+    ]
+
+
+def filtered_positions(rows: list[PositionSummary], q: str) -> list[PositionSummary]:
+    """Stellen, die zur Suche passen (Nummer, Name, Person, Abteilung, Arbeitsplätze)."""
     needle = q.strip().casefold()
     if not needle:
         return rows
@@ -1148,6 +1233,11 @@ def filtered_positions(db: Session, q: str) -> list[PositionSummary]:
                 entry.staff_group,
                 entry.department,
                 entry.sites,
+                *(
+                    text
+                    for seat in entry.seats
+                    for text in (seat.number, seat.place, seat.room and f"Raum {seat.room}")
+                ),
             ],
         )
     ]
@@ -1171,28 +1261,33 @@ def list_positions(
     sort: SortQuery = "",
     group: GroupQuery = "",
     hidden: Annotated[bool, Query()] = False,
-    liste: Annotated[Literal["", "fehlt", "ausserhalb"], Query()] = "",
+    liste: Annotated[ListFilter, Query()] = "",
+    filter_: Annotated[PositionFilter, Query(alias="filter")] = "alle",
+    reason: Annotated[PositionReason | Literal[""], Query()] = "",
 ) -> PositionListOut:
-    """Stellen seitenweise; ``q`` sucht in Nummer, Name, Person, Abteilung und Standorten.
+    """Stellen seitenweise; ``q`` sucht in Nummer, Name, Person, Abteilung und Arbeitsplätzen.
 
     Stellen ohne Konto in Entra und ohne Arbeitsplatz und Hardware zeigt die Liste nur mit
     ``hidden=true``; sie gehören zum gemeinsamen Stellenplan, sind für den IT-Bestand aber leer.
     """
-    found = filtered_positions(db, q)
-    if liste:
-        # Personalliste: nicht in der letzten Liste bzw. absichtlich nicht darin
-        found = [entry for entry in found if entry.list_status == liste]
+    everything = position_summaries(db)
+    found = chosen_positions(filtered_positions(everything, q), filter_, liste, reason, True)
     hidden_count = sum(1 for entry in found if entry.hidden)
-    # Mit Filter auf die Personalliste auch die sonst ausgeblendeten (freie Stellen)
-    if not hidden and not liste:
-        found = [entry for entry in found if not entry.hidden]
+    found = chosen_positions(found, "alle", liste, reason, hidden)
     rows, groups = arranged_positions(found, sort, group)
+    # Zahlen an den Filtern: ohne Suche und Grund, aber passend zum Filter der Personalliste
+    shown = chosen_positions(everything, "alle", liste, "", hidden)
     return PositionListOut(
         items=rows[offset : offset + limit],
         total=len(rows),
         ids=[entry.id for entry in rows],
         groups=groups,
         hidden=hidden_count,
+        counts={
+            key: sum(_position_filter(entry, key) for entry in shown)
+            for key in get_args(PositionFilter)
+        },
+        todo=todo_summary((entry.id, entry.todo) for entry in everything),
     )
 
 
@@ -1450,20 +1545,31 @@ WORKPLACE_SORTS: dict[str, Callable[[WorkplaceSummary], object]] = {
     "arbeitsplatz": lambda entry: entry.number,
     "typ": _workplace_type,
     "ort": lambda entry: entry.place,
-    "stellen": lambda entry: entry.positions[0].number if entry.positions else None,
+    "stellen": lambda entry: (
+        (entry.positions[0].person_name or entry.positions[0].name) if entry.positions else None
+    ),
     "ausstattung": _equipment_rank,
     "angelegt": lambda entry: entry.created_at,
 }
 WORKPLACE_GROUPS: dict[str, Callable[[WorkplaceSummary], str]] = {
     "typ": _workplace_type,
     "standort": lambda entry: entry.site or "",
+    "raum": lambda entry: entry.place or "",
     "vorlage": lambda entry: entry.kit or "",
 }
 
 
-def filtered_workplaces(db: Session, filter_: str, q: str) -> list[WorkplaceSummary]:
-    """Arbeitsplätze nach Filter und Suche (Nummer, Name, Raum, Vorlage, Zweck, Stellen)."""
-    rows = [entry for entry in workplace_summaries(db) if _workplace_filter(entry, filter_)]
+def filtered_workplaces(
+    everything: list[WorkplaceSummary], filter_: str, q: str, reason: str = ""
+) -> list[WorkplaceSummary]:
+    """Arbeitsplätze nach Filter, fehlendem Teil (``reason``, nur „Zu klären“) und Suche
+    (Nummer, Name, Raum, Vorlage, Zweck, Stellen)."""
+    rows = [
+        entry
+        for entry in everything
+        if _workplace_filter(entry, filter_)
+        and (not reason or (entry.todo and any(part.label == reason for part in entry.lacking)))
+    ]
     needle = q.strip().casefold()
     if not needle:
         return rows
@@ -1505,14 +1611,29 @@ def list_workplaces(
     limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
     sort: SortQuery = "",
     group: GroupQuery = "",
+    reason: Annotated[str, Query(max_length=80)] = "",
 ) -> WorkplaceListOut:
     """Arbeitsplätze seitenweise; ``q`` sucht in Nummer, Name, Raum, Vorlage und Stellen."""
-    rows, groups = arranged_workplaces(filtered_workplaces(db, filter_, q), sort, group)
+    everything = workplace_summaries(db)
+    rows, groups = arranged_workplaces(
+        filtered_workplaces(everything, filter_, q, reason), sort, group
+    )
     return WorkplaceListOut(
         items=rows[offset : offset + limit],
         total=len(rows),
         ids=[entry.id for entry in rows],
         groups=groups,
+        counts={
+            key: sum(_workplace_filter(entry, key) for entry in everything)
+            for key in get_args(WorkplaceFilter)
+        },
+        todo=missing_summary(
+            {
+                entry.id: {part.label: part.count for part in entry.lacking}
+                for entry in everything
+                if entry.todo
+            }
+        ),
     )
 
 

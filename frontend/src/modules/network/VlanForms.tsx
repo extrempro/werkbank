@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { errorText } from "../../api";
+import { ColorChoice } from "../../components/ColorChoice";
 import { CreateActions, CreatedNote } from "../../components/CreateActions";
 import {
   ErrorSummary,
@@ -10,6 +11,7 @@ import {
 } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { useDirty } from "../../components/useDirty";
+import { PALETTE_OPTIONS, paletteColor, type PaletteColor } from "../../palette";
 import { setLeaveGuard } from "../../router";
 import {
   PlaceFields,
@@ -40,6 +42,12 @@ function vlanPlace(vlan: Vlan | null, options: PlaceOptions): PlaceState {
 }
 
 // --- Ein VLAN -------------------------------------------------------------------------------
+
+/** Beim Anlegen darf die Farbe offen bleiben */
+const COLORS_NEW = [
+  { value: "" as const, label: "Automatisch", className: "auswahl-automatisch" },
+  ...PALETTE_OPTIONS,
+];
 
 /** VLAN anlegen oder ändern (im Fenster). */
 export function VlanForm({
@@ -72,6 +80,7 @@ export function VlanForm({
 }) {
   const [number, setNumber] = useState(vlan ? String(vlan.number) : "");
   const [name, setName] = useState(vlan?.name ?? start?.name ?? "");
+  const [color, setColor] = useState<PaletteColor | "">(vlan ? paletteColor(vlan.color) : "");
   const [note, setNote] = useState(vlan?.note ?? "");
   const [place, setPlace] = useState<PlaceState>(() =>
     start
@@ -86,7 +95,7 @@ export function VlanForm({
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const dirty = useDirty([number, name, note, JSON.stringify(place)]);
+  const dirty = useDirty([number, name, color, note, JSON.stringify(place)]);
 
   const save = (next: boolean) => {
     const value = vlanOf(number);
@@ -106,7 +115,13 @@ export function VlanForm({
     if (found.length > 0 || !value) {
       return;
     }
-    const input = { number: value, name: name.trim(), note, ...placementOf(place) };
+    const input = {
+      number: value,
+      name: name.trim(),
+      color: color || null,
+      note,
+      ...placementOf(place),
+    };
     setBusy(true);
     setFailure(null);
     (vlan ? updateVlan(vlan.id, input) : createVlan(input))
@@ -208,6 +223,13 @@ export function VlanForm({
         options={options}
         problems={problems}
         onChange={setPlace}
+      />
+      <ColorChoice<PaletteColor | "">
+        legend="Farbe"
+        value={color}
+        options={vlan ? PALETTE_OPTIONS : COLORS_NEW}
+        onChange={setColor}
+        hint="Daran findest du das VLAN an den Anschlüssen der Switches wieder. Die Nummer steht immer dabei."
       />
       <Field label="Notiz (freiwillig)" wide>
         {(control) => (

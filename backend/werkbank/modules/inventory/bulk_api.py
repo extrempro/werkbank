@@ -31,10 +31,12 @@ from werkbank.modules.inventory.api import (
     Editor,
     HardwareState,
     Reader,
+    ReasonFilter,
     WarrantyFilter,
     _model_label,
     active_issue,
     add_event,
+    all_hardware,
     arranged_hardware,
     client_ip,
     filtered_hardware,
@@ -95,6 +97,7 @@ class HardwareExportIn(BaseModel):
     q: str = Field(default="", max_length=100)
     kind: int | None = Field(default=None, ge=1, le=2_000_000_000)
     warranty: WarrantyFilter = ""
+    reason: ReasonFilter = ""
     # Reihenfolge wie in der Liste
     sort: str = Field(default="", max_length=60, pattern=r"^([a-z_]+-(auf|ab))?$")
     group: str = Field(default="", max_length=40, pattern=r"^[a-z_]*$")
@@ -331,11 +334,13 @@ def _audit(
 def export_hardware(body: HardwareExportIn, user: Reader, db: DbDep) -> Response:
     """Geräte als Excel-Datei: die gewählten oder alle Treffer des Filters."""
     if body.ids is not None:
-        summaries, _ = filtered_hardware(db, "alle", "", None)
+        summaries, _ = filtered_hardware(all_hardware(db), "alle", "", None)
         wanted = set(body.ids)
         summaries = [entry for entry in summaries if entry.id in wanted]
     else:
-        summaries, _ = filtered_hardware(db, body.state, body.q, body.kind, body.warranty)
+        summaries, _ = filtered_hardware(
+            all_hardware(db), body.state, body.q, body.kind, body.warranty, body.reason
+        )
     summaries, _groups = arranged_hardware(summaries, body.sort, body.group)
     rows = {
         row.id: row
@@ -358,6 +363,8 @@ def export_hardware(body: HardwareExportIn, user: Reader, db: DbDep) -> Response
             "Hostname",
             "Standort",
             "Zugeordnet zu",
+            "Bei wem",
+            "Verliehen bis",
             "Angeschafft am",
             "Garantie bis",
             "Herkunft",
@@ -379,8 +386,12 @@ def export_hardware(body: HardwareExportIn, user: Reader, db: DbDep) -> Response
                 entry.serial or None,
                 entry.inventory_no,
                 entry.hostname or None,
-                entry.place,
+                entry.where,
                 holder_text(row, known),
+                entry.lent.person.name
+                if entry.lent
+                else ", ".join(person.name for person in entry.people) or None,
+                entry.lent.due_on if entry.lent else None,
                 row.purchased_on,
                 entry.warranty_end,
                 SOURCE_LABELS.get(row.source, row.source),

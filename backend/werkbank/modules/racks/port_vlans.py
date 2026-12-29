@@ -47,6 +47,7 @@ class VlanRef(BaseModel):
     id: int
     number: int
     name: str
+    color: str
     # Gilt am Standort des Geräts nicht (das Gerät ist umgezogen)
     elsewhere: bool = False
 
@@ -110,6 +111,7 @@ def mark_vlans(db: Session, device_id: int, groups: list[PortGroupOut]) -> list[
             id=row.id,
             number=row.number,
             name=row.name,
+            color=row.color,
             elsewhere=not same_place(row.site_id, site_id),
         )
         for row in db.scalars(
@@ -391,4 +393,7 @@ def choices_for(db: Session, device_id: int) -> list[VlanRef]:
     query = select(NetVlan).order_by(NetVlan.number, NetVlan.id)
     if site_id is not None:
         query = query.where(or_(NetVlan.site_id.is_(None), NetVlan.site_id == site_id))
-    return [VlanRef(id=row.id, number=row.number, name=row.name) for row in db.scalars(query)]
+    return [
+        VlanRef(id=row.id, number=row.number, name=row.name, color=row.color)
+        for row in db.scalars(query)
+    ]

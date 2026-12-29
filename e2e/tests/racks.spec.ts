@@ -569,6 +569,7 @@ test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
   await page.goto("/bestand/racks/geraete");
   await page.getByLabel("Suchen").fill(tag);
   await page.getByRole("link", { name: `switch-${tag}` }).click();
+  await page.getByRole("tab", { name: "Geräteinfos" }).click();
   const table = page.getByRole("table", { name: /^IP-Adressen von/ });
   await expect(table.getByText(`Backup ${tag}`)).toBeVisible();
   await page.getByRole("button", { name: "Adresse zuordnen" }).click();
@@ -725,16 +726,30 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
     page.getByText("Die VLANs an 2 Anschlüssen sind gespeichert."),
   ).toBeVisible();
 
-  // Übersicht am Switch und Hervorheben
-  const table = page.getByRole("table", { name: "VLANs je Anschluss" });
+  // Übersicht am Switch: am Handy gleiche zusammen, sonst je Anschluss
+  const table = page.getByRole("table", { name: /^Liste der VLANs/ });
+  await page.getByRole("button", { name: "Gleiche zusammen" }).click();
   await expect(table.getByRole("row", { name: /1-2/ })).toContainText(
     `${first} Clients`,
   );
+  await page.getByRole("button", { name: "Je Anschluss" }).click();
+  await expect(page).toHaveURL(/ansicht=anschluss/);
+  await expect(table.getByRole("row", { name: /Clients/ })).toHaveCount(2);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Hervorheben: nur die Anschlüsse dieses VLANs
   await page
-    .getByRole("combobox", { name: "VLAN hervorheben" })
-    .selectOption({ label: `${first + 1} Telefone` });
-  await expect(page).toHaveURL(/\?vlan=\d+$/);
+    .getByRole("list", { name: "VLAN hervorheben" })
+    .getByRole("button", { name: `${first + 1} Telefone` })
+    .click();
+  await expect(page).toHaveURL(/[?&]vlan=\d+/);
+  await expect(page.getByText("tagged (T) an 1-2")).toBeVisible();
   await expect(page.locator(".port-tile[data-vlan]")).toHaveCount(2);
+  await page.getByRole("button", { name: "Je VLAN" }).click();
+  await expect(table.getByRole("row", { name: /Telefone/ })).toContainText(
+    "1-2",
+  );
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
@@ -747,6 +762,18 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
   await single.getByRole("radio", { name: /^alle/ }).check();
   await single.getByRole("button", { name: "Speichern" }).click();
   await expect(single).toBeHidden();
+  await expect(page.getByText("alle VLANs", { exact: true })).toBeVisible();
+
+  // Farbe des VLANs ändern, sie gilt auch am Anschluss
+  await page.goto(`/bestand/netz/vlans/${(await listed())[0].id}`);
+  await page.getByRole("button", { name: "VLAN bearbeiten" }).click();
+  const edit = page.getByRole("dialog", { name: `VLAN ${first} bearbeiten` });
+  await edit.getByText("Violett", { exact: true }).click();
+  await expect(edit.getByRole("radio", { name: "Violett" })).toBeChecked();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await edit.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.locator("h1 .bereich-violett")).toBeVisible();
 
   // Vom VLAN zum Switch
   await page.goto("/bestand/netz/vlans");
@@ -1296,6 +1323,7 @@ test("Switch-Stack: anlegen über zwei Räume, im Rack und in der Liste sehen, a
   await page.goto("/bestand/racks/geraete");
   await page.getByRole("searchbox").fill(`sw-1-${tag}`);
   await page.getByRole("link", { name: `sw-1-${tag}` }).click();
+  await page.getByRole("tab", { name: "Geräteinfos" }).click();
   await expect(page.getByText("gehört zu keinem Stack")).toBeVisible();
   await page.getByRole("button", { name: "Stack zuordnen" }).click();
   const dialog = page.getByRole("dialog");
@@ -1318,6 +1346,17 @@ test("Switch-Stack: anlegen über zwei Räume, im Rack und in der Liste sehen, a
   await expect(members.getByRole("listitem").nth(2)).toContainText(
     `Raum ${rooms[1]}`,
   );
+  // Der Streifen führt zu den anderen Mitgliedern
+  await expect(page.getByRole("link", { name: /^Mitglied / })).toHaveCount(3);
+  await expectControlsApart(page);
+  await expectNoA11yViolations(page);
+
+  // Verlauf nach Tagen, gefiltert
+  await page.getByRole("tab", { name: "Verlauf" }).click();
+  await expect(page).toHaveURL(/reiter=verlauf/);
+  const history = page.getByRole("tabpanel", { name: "Verlauf" });
+  await expect(history.getByText("Gerät angelegt")).toBeVisible();
+  await expect(history.getByText(new RegExp(`${stack}.*1`))).toBeVisible();
   await expectControlsApart(page);
   await expectNoA11yViolations(page);
 
@@ -1357,6 +1396,7 @@ test("Switch-Stack: anlegen über zwei Räume, im Rack und in der Liste sehen, a
   await expectNoA11yViolations(page);
 
   await page.getByRole("link", { name: `sw-3-${tag}` }).click();
+  await page.getByRole("tab", { name: "Geräteinfos" }).click();
   await page.getByRole("button", { name: "Stack bearbeiten" }).click();
   await page
     .getByRole("dialog")

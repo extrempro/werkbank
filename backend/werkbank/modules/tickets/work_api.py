@@ -16,6 +16,8 @@ from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.models import (
     InventoryPosition,
+    InventoryWorkplace,
+    InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.search import escape_like
 from werkbank.modules.tickets import achievements
@@ -192,45 +194,95 @@ class TicketRefOut(BaseModel):
     number: int | None
     subject: str
     status: str
+    # Melder, wie er im Bestand heißt; bei mehreren Personen am Arbeitsplatz nötig
+    person: str = ""
+    person_oid: str | None = None
 
 
 class TicketRefsOut(BaseModel):
+    # Offene zuerst, dann die zuletzt geänderten; höchstens TICKET_REFS_MAX
     items: list[TicketRefOut]
     # Tickets in Bereichen, die die Person nicht sieht (nur die Anzahl)
     hidden: int
+    # In den eigenen Bereichen, auch über die gezeigten hinaus
+    open: int = 0
+    total: int = 0
 
 
-def _ticket_refs(access: TicketAccess, rows: Sequence[Ticket]) -> TicketRefsOut:
-    """Tickets aus eigenen Bereichen einzeln, die übrigen nur als Anzahl."""
-    items: list[TicketRefOut] = []
-    hidden = 0
-    for ticket in rows:
-        if access.can_read(ticket.area_id):
-            items.append(
-                TicketRefOut(number=ticket.number, subject=ticket.subject, status=ticket.status)
+TICKET_REFS_MAX = 100
+
+
+def _ticket_refs(
+    db: Session, access: TicketAccess, positions: Sequence[InventoryPosition]
+) -> TicketRefsOut:
+    """Tickets der Personen an diesen Stellen (Melder-Mail = UPN): aus eigenen Bereichen
+    einzeln, die übrigen nur als Anzahl."""
+    people = {
+        upn: (position.person_name, position.person_oid or None)
+        for position in positions
+        if (upn := position.person_upn.strip().lower())
+    }
+    # Ohne einen eigenen Bereich in den Tickets nennt der Server auch keine Anzahl
+    if not people or not access.visible_areas:
+        return TicketRefsOut(items=[], hidden=0)
+    mail = func.lower(Ticket.reporter_mail)
+    is_open = Ticket.status.in_(OPEN_STATUSES)
+    counts = db.execute(
+        select(Ticket.area_id, is_open, func.count())
+        .where(mail.in_(people))
+        .group_by(Ticket.area_id, is_open)
+    ).all()
+    rows = db.scalars(
+        select(Ticket)
+        .where(mail.in_(people), Ticket.area_id.in_(access.visible_areas))
+        .order_by(is_open.desc(), Ticket.updated_at.desc(), Ticket.id.desc())
+        .limit(TICKET_REFS_MAX)
+    )
+    return TicketRefsOut(
+        items=[
+            TicketRefOut(
+                number=ticket.number,
+                subject=ticket.subject,
+                status=ticket.status,
+                person=name,
+                person_oid=oid,
             )
-        else:
-            hidden += 1
-    return TicketRefsOut(items=items, hidden=hidden)
+            for ticket in rows
+            for name, oid in [people.get(ticket.reporter_mail.lower(), ("", None))]
+        ],
+        hidden=sum(count for area, _, count in counts if not access.can_read(area)),
+        open=sum(count for area, active, count in counts if active and access.can_read(area)),
+        total=sum(count for area, _, count in counts if access.can_read(area)),
+    )
 
 
 @router.get("/by-position/{position_id}")
 def tickets_for_position(position_id: ItemId, access: AccessDep, db: DbDep) -> TicketRefsOut:
-    """Tickets der Person an einer Stelle (Melder-Mail = UPN); nur mit Rechten im IT-Bestand."""
+    """Tickets der Person an einer Stelle; nur mit Rechten im IT-Bestand."""
     _require_inventory(access)
     position = db.get(InventoryPosition, position_id)
     if position is None:
         raise not_found()
-    upn = position.person_upn.strip().lower()
-    if not upn:
-        return TicketRefsOut(items=[], hidden=0)
-    rows = db.scalars(
-        select(Ticket)
-        .where(func.lower(Ticket.reporter_mail) == upn)
-        .order_by(Ticket.updated_at.desc())
-        .limit(50)
+    return _ticket_refs(db, access, [position])
+
+
+@router.get("/by-workplace/{workplace_id}")
+def tickets_for_workplace(workplace_id: ItemId, access: AccessDep, db: DbDep) -> TicketRefsOut:
+    """Tickets der Personen, deren Stellen an diesem Arbeitsplatz sitzen; nur mit Rechten im
+    IT-Bestand. Ein Pool-Arbeitsplatz hat keine festen Stellen und damit keine Tickets."""
+    _require_inventory(access)
+    if db.get(InventoryWorkplace, workplace_id) is None:
+        raise not_found()
+    positions = db.scalars(
+        select(InventoryPosition)
+        .join(
+            InventoryWorkplacePosition,
+            InventoryWorkplacePosition.position_id == InventoryPosition.id,
+        )
+        .where(InventoryWorkplacePosition.workplace_id == workplace_id)
+        .order_by(InventoryPosition.number)
     ).all()
-    return _ticket_refs(access, rows)
+    return _ticket_refs(db, access, positions)
 
 
 # --- Textbausteine (Auswahl im Ticket) ------------------------------------------------------

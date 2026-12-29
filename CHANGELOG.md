@@ -8,6 +8,73 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Sicherheitskritische Pfade:** Das Einlesen der Ticket-Mails (`mailread.py`, `mailread_child.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
 
+## [0.406.0] – 2026-12-29
+
+### Geändert
+
+- **VLANs:** oben „Punkte zu klären“ mit offenen Abweichungen (eingetragen, am Switch) und VLANs, die auf Switches laufen, aber nicht eingetragen sind; betroffene Zeilen sind markiert, Filter „Zu klären“. Netze als Links, Anschlüsse mit Zahl der Switches (`switches`). „Aus der Firewall übernehmen“ steht im Menü neben „VLAN anlegen“, der Abgleich als Link unter der Überschrift.
+- **IP-Adressen:** VLANs stehen in ihrer Farbe in der Liste.
+- `GET /api/racks/vlan-abgleich` nennt je Abweichung die betroffenen VLANs (`changed`) und je Switch die nicht eingetragenen (`unknown`).
+
+## [0.405.0] – 2026-12-29
+
+### Geändert
+
+- **Stellen, Liste:** Person, Arbeitsplatz mit Raum und Arten der Geräte statt Zahlen; Filter besetzt, unbesetzt und Wechsel mit Anzahl; „Zu klären“ nach Grund zusammengefasst (Austritt, Personalliste, bevorstehender Eintritt). Der Server rechnet über den ganzen Bestand (`inventory/position_usage.py`). Suche auch nach Arbeitsplatz und Raum. Der Excel-Export übernimmt alle Filter und nennt Namen ohne Konto, Nachfolge, Arbeitsplätze und Geräte.
+- **Stellen, Seite:** Überblick mit Geräten, Lizenz, Tickets, Pool und Standort, dazu der Verlauf nach Tagen; freie Geräte lassen sich direkt der Stelle oder ihrem Arbeitsplatz zuordnen (`PositionDetailPage.tsx`).
+
+### Behoben
+
+- **Stellen, Block „Lizenz“:** Die Angaben standen ohne Gestaltung da.
+
+## [0.404.0] – 2026-12-29
+
+### Geändert
+
+- **Arbeitsplätze, Liste:** Personen, Arten der Geräte und fehlende Teile der Vorlage statt Zahlen; Filter mit Anzahl, Gruppieren nach Raum, „Zu klären“ nach fehlender Ausstattung zusammengefasst. Der Server rechnet über den ganzen Bestand (`inventory/workplace_usage.py`); der Excel-Export nennt Personen, Geräte und was fehlt.
+- **Arbeitsplätze, Seite:** Überblick mit Geräten, Stellen, Tickets und Standort, dazu der Verlauf nach Tagen. Freie Geräte lassen sich direkt zuordnen, auch zu einer offenen Zeile der Vorlage (`AssignDeviceDialog.tsx`).
+
+### Hinzugefügt
+
+- **Tickets am Arbeitsplatz:** `GET /api/tickets/by-workplace/{id}` liefert die Tickets der Personen, die dort sitzen, offene zuerst. Wer keinen Bereich der Tickets sieht, bekommt auch keine Anzahl.
+
+## [0.403.0] – 2026-12-29
+
+### Geändert
+
+- **Hardware, Liste:** Spalte „Bei wem“ mit Person, Stelle oder Arbeitsplatz, Raum auch über die Zuordnung, Filter mit Anzahl (in Benutzung, frei, verliehen, ausgemustert), „Zu klären“ nach Grund zusammengefasst (`components/TodoGroups.tsx`). Der Server berechnet Stand und Zahlen über den ganzen Bestand (`inventory/hardware_usage.py`).
+- **Hardware, Geräteseite:** Überblick, Technik und Verlauf; Zuordnen in einem eigenen Dialog (`PUT /api/inventory/hardware/{id}/holder`); Verlauf nach Tagen (`components/DayHistory.tsx`).
+- **Verleih:** Beim Anlegen wird vor dem Speichern noch einmal geprüft, ob die Geräte verfügbar sind.
+
+## [0.402.0] – 2026-12-29
+
+### Geändert
+
+- **Seite der Rack-Geräte:** Streifen mit dem Wichtigsten (`modules/racks/DeviceHead.tsx`), darunter die Reiter „Anschlüsse“, „Geräteinfos“ und „Verlauf“ (`?reiter=`). Adressen, Stack, Stromversorgung und die Quelle der VLANs stehen bei den Geräteinfos, bei USV und Leiste die Stromversorgung bei den Anschlüssen.
+- **Verlauf der Rack-Geräte:** nach Tagen, mit Filter, zusammengefasst je Person; bei VLANs nur die geänderten Anschlüsse (`DeviceHistory.tsx`, `deviceHistory.ts`). Schnittstelle unverändert.
+
+## [0.401.0] – 2026-12-29
+
+### Hinzugefügt
+
+- **Farbe je VLAN:** `net_vlans.color` aus der festen Auswahl (Migration 0198, vorhandene der Reihe nach Nummer); neue bekommen die am seltensten genutzte, auch aus Listen, Firewall und Import. Auswahl im VLAN, Anzeige über `modules/network/VlanTag.tsx`.
+- **Abweichungen am Switch:** `GET /api/racks/vlan-abgleich/geraete/{id}` liefert dazu `deviations`, `matching` und `can_create`. Die Seite des Switches zeigt sie ganz oben (`components/TodoPanel.tsx`), an Kachel, Anschluss und Liste; „Klären“ öffnet das Fenster des Abgleichs (`modules/racks/VlanDeviation.tsx`).
+
+### Geändert
+
+- **VLANs am Switch:** Kacheln mit VLAN in seiner Farbe und Zahl der tagged, VLANs als Knöpfe zum Hervorheben (`PortNet.tsx`), Liste je Anschluss, je VLAN oder gleiche zusammen mit Suche (`VlanOverview.tsx`). Die Liste der gesteckten Geräte unter den Kacheln steht an Switches mit VLANs jetzt in dieser Tabelle.
+
+## [0.400.0] – 2026-12-29
+
+### Hinzugefügt
+
+- **Access Points einzeichnen:** Auswahl neben dem Grundriss mit Suche und Gruppen (vermutlicher Ersatz, dann je Firewall, an diesem Standort genutzte zuerst); ein Tipp auf den Grundriss speichert ohne Fenster, mit „Rückgängig“ (`modules/inventory/DrawAccessPoints.tsx`, Adresse `?einzeichnen=`).
+- **Liste „Access Points“:** „Platz wählen“ bei Geräten ohne Platz führt über die Etage zum Einzeichnen (`GET /api/racks/access-points/liste`, Feld `can_place`).
+
+### Geändert
+
+- **Standorte:** Statt aller Access Points ohne Platz stehen dort nur ihre Zahl und der Weg zum Einzeichnen, ohne gewählte Etage die Etagen zur Wahl. Von Hand oder ohne Gerät geht es über „Ohne FortiGate eintragen“.
+
 ## [0.399.1] – 2026-12-28
 
 ### Sicherheit

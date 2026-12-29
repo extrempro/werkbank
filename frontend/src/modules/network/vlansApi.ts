@@ -1,6 +1,7 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { NETZ_VLANS_PATH } from "../../navigation";
+import type { PaletteColor } from "../../palette";
 import type { Placement, Ref } from "./subnetsApi";
 
 const BASE = "/api/netz/vlans";
@@ -11,6 +12,11 @@ export interface VlanRef {
   id: number;
   number: number;
   name: string;
+}
+
+/** VLAN mit seiner Farbe (Schlüssel aus palette.ts); die Nummer steht immer dabei */
+export interface VlanColored extends VlanRef {
+  color: string;
 }
 
 export interface VlanChoice extends VlanRef {
@@ -25,7 +31,7 @@ export interface VlanNet {
   site: string;
 }
 
-export interface Vlan extends VlanRef {
+export interface Vlan extends VlanColored {
   note: string;
   /** null: gilt überall */
   site: Ref | null;
@@ -37,6 +43,8 @@ export interface Vlan extends VlanRef {
   foreign_nets: boolean;
   /** Zahl der Anschlüsse, an denen es einzeln eingetragen ist */
   ports: number;
+  /** An so vielen Switches */
+  switches: number;
   /** Darunter sind Anschlüsse an Geräten, die ich nicht pflege */
   foreign_ports: boolean;
   created_at: string;
@@ -77,6 +85,8 @@ export interface VlansData {
 export interface VlanInput extends Placement {
   number: number;
   name: string;
+  /** null: beim Anlegen sucht der Server die seltenste aus */
+  color: PaletteColor | null;
   note: string;
 }
 

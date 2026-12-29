@@ -485,11 +485,9 @@ test("IT-Bestand zeigt an der Stelle den Block Lizenz der gemeinsamen Stelle", a
   await page.goto("/bestand/stellen");
   await page.getByRole("searchbox").first().fill(inv.number);
   await expect(
-    page
-      .getByText("Noch keine Stellen angelegt.")
-      .or(page.getByText("Keine Stellen für diese Suche.")),
+    page.getByText("Keine Stellen für diese Auswahl."),
   ).toBeVisible();
-  await page.getByLabel(/Ausgeblendete zeigen/).check();
+  await page.getByRole("button", { name: "Ausgeblendete zeigen" }).click();
   await expect(
     page.getByRole("link", { name: `Empfang ${suffix}` }),
   ).toBeVisible();

@@ -27,6 +27,7 @@ import { PlanEditor } from "./PlanEditor";
 import { planRatio, planSpots, PlanView } from "./PlanView";
 import { PlanZoom } from "./PlanZoom";
 import { AccessPointList } from "./AccessPointPanel";
+import { floorsBelow } from "./DrawAccessPoints";
 import { accessPointHits, useFloorPoints } from "./useFloorPoints";
 import {
   applyRoomSplit,
@@ -74,7 +75,7 @@ import {
   type RoomKind,
   type RoomShow,
 } from "./api";
-import { Feedback } from "../../components/Feedback";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 
 /** Beschriftung der Drehung des Grundrisses */
@@ -1124,7 +1125,7 @@ export function LocationsPage({
   // Zähler für „Alles einklappen“: baut den Baum neu auf, alles zu
   const [collapses, setCollapses] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<FeedbackMessage | null>(null);
   const [spotsShown, setSpotsShown] = useState(() => readShown(SPOTS_KEY));
   const [numbersShown, setNumbersShown] = useState(() => readShown(NUMBERS_KEY));
   const [pointsShown, setPointsShown] = useState(() => readShown(POINTS_KEY));
@@ -1209,9 +1210,10 @@ export function LocationsPage({
     shown: pointsShown,
     stock,
     wires: showRacks,
+    roomOpen: room !== null,
     onMessage: (message) => {
       setNotice(message?.kind === "alert" ? message.text : null);
-      setSaved(message?.kind === "status" ? message.text : null);
+      setSaved(message?.kind === "status" ? message : null);
     },
   });
   const hits = tree
@@ -1311,9 +1313,10 @@ export function LocationsPage({
                   .then((done) =>
                     fetchFloor(target.id).then((next) => {
                       applyFloor(next);
-                      setSaved(
-                        `Bei ${plural(done.affected, "Raum", "Räumen")} sind Nummer und Nutzung getrennt.`,
-                      );
+                      setSaved({
+                        kind: "status",
+                        text: `Bei ${plural(done.affected, "Raum", "Räumen")} sind Nummer und Nutzung getrennt.`,
+                      });
                     }),
                   )
                   .catch((problem: unknown) =>
@@ -1520,13 +1523,13 @@ export function LocationsPage({
                   onFloor={applyFloor}
                 >
                   {access.failure}
+                  {tree && access.news(floorsBelow(tree, node))}
                   <AccessPointList
                     withFloor
                     points={access.places.filter(
                       (entry) => entry[levelKey[node.level]] === node.id,
                     )}
                   />
-                  {access.news}
                 </LevelPanel>
               )}
               {!node && !shownFloor && floorId !== null && <p role="status">Wird geladen …</p>}
@@ -1609,7 +1612,10 @@ export function LocationsPage({
                                   (next) => {
                                     applyFloor(next);
                                     setNotice(null);
-                                    setSaved("Die Ausrichtung des Grundrisses ist gespeichert.");
+                                    setSaved({
+                                      kind: "status",
+                                      text: "Die Ausrichtung des Grundrisses ist gespeichert.",
+                                    });
                                   },
                                   (problem: unknown) =>
                                     setNotice(
@@ -1645,13 +1651,7 @@ export function LocationsPage({
                       </div>
                     )}
                     <Feedback
-                      message={
-                        notice
-                          ? { kind: "alert", text: notice }
-                          : saved
-                            ? { kind: "status", text: saved }
-                            : null
-                      }
+                      message={notice ? { kind: "alert", text: notice } : saved}
                       onClose={() => {
                         setNotice(null);
                         setSaved(null);
@@ -1822,6 +1822,7 @@ export function LocationsPage({
                           />
                         ) : (
                           <div className="plan-lists">
+                            {access.news()}
                             <RoomList
                               rooms={visible.rooms}
                               stock={stock}
@@ -1836,7 +1837,6 @@ export function LocationsPage({
                               onOpen={(entry) => navigate(locationPath(shownFloor.id, entry.id))}
                             />
                             {access.list}
-                            {access.news}
                           </div>
                         )}
                       </div>

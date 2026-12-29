@@ -170,7 +170,9 @@ def test_one_number_per_site(db: Session, client: TestClient, sites: tuple[int, 
     assert (out["number"], out["name"], out["note"]) == (11, "Neu", "Hinweis")
     assert out["updated_by"] and out["updated_by_oid"]
     db.expire_all()
-    log = db.scalars(select(AuditLog).where(AuditLog.action == "netz_vlan.geaendert")).all()[-1]
+    log = db.scalars(
+        select(AuditLog).where(AuditLog.action == "netz_vlan.geaendert").order_by(AuditLog.id)
+    ).all()[-1]
     # Notizen sind Freitext und stehen im Audit-Log nur mit ihrer Länge
     assert log.details is not None and "Hinweis" not in str(log.details)
     assert log.details["nachher"]["Nummer"] == "11"
@@ -188,7 +190,7 @@ def test_nets_and_their_vlan(db: Session, client: TestClient, sites: tuple[int, 
     net(client, "10.0.1.0/24", vlan_id=everywhere, site_id=b)
     net(client, "10.0.2.0/24", vlan_id=at_a)
     shown = {row["cidr"]: row["vlan_ref"] for row in send(client, "get", "/netze")["subnets"]}
-    assert shown["10.0.0.0/24"] == {"id": at_a, "number": 20, "name": "Clients"}
+    assert shown["10.0.0.0/24"] == {"id": at_a, "number": 20, "name": "Clients", "color": "blau"}
     # Eine vor dem Update geöffnete Seite liest weiter die Nummer
     assert {row["vlan"] for row in send(client, "get", "/netze")["subnets"]} == {10, 20}
     assert [entry["cidr"] for entry in send(client, "get", f"/vlans/{at_a}")["nets"]] == [
@@ -375,3 +377,40 @@ def test_from_the_firewall(
         (50, "gast"),
         (50, "Gäste"),
     }
+
+
+@pytest.mark.db
+def test_color_per_vlan(db: Session, client: TestClient) -> None:
+    """Neue VLANs bekommen die seltenste Farbe; ändern geht nur auf eine aus der Auswahl."""
+
+    def colors() -> dict[int, str]:
+        return {row["number"]: row["color"] for row in listed(client)}
+
+    login_as(client, EDITOR, oid="ipam-pflege")
+    first = vlan(client, 10)
+    vlan(client, 20)
+    vlan(client, 30, color="petrol")
+    assert colors() == {10: "blau", 20: "petrol", 30: "petrol"}
+    # Aus einer Liste angelegt: auch dort der Reihe nach
+    text = {"text": "10.0.1.0/24;A;40\n10.0.2.0/24;B;50"}
+    send(client, "post", "/netze/liste/apply", text)
+    assert (colors()[40], colors()[50]) == ("violett", "orange")
+
+    body: dict[str, Any] = {"number": 10, "name": "VLAN 10"}
+    send(client, "put", f"/vlans/{first}", {**body, "color": "rot"})
+    assert colors()[10] == "rot"
+    log = db.scalars(
+        select(AuditLog).where(AuditLog.action == "netz_vlan.geaendert").order_by(AuditLog.id)
+    ).all()[-1]
+    details = log.details or {}
+    assert details["vorher"]["Farbe"] == "blau" and details["nachher"]["Farbe"] == "rot"
+    # Ohne Angabe (etwa beim Import) bleibt sie
+    send(client, "put", f"/vlans/{first}", {**body, "note": "neu"})
+    assert colors()[10] == "rot"
+    for wrong in ("Rot", "red; background: url(x)", "", 3):
+        send(client, "put", f"/vlans/{first}", {**body, "color": wrong}, 422)
+        send(client, "post", "/vlans", {"number": 60, "name": "x", "color": wrong}, 422)
+    # Lesen reicht nicht
+    login_as(client, READER, oid="ipam-leser")
+    send(client, "put", f"/vlans/{first}", {**body, "color": "blau"}, 403)
+    assert colors()[10] == "rot"

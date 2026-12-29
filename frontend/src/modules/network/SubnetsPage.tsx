@@ -54,7 +54,8 @@ import {
   usageText,
   type SubnetsData,
 } from "./subnetsApi";
-import { vlanPath, vlanText } from "./vlansApi";
+import { vlanText } from "./vlansApi";
+import { VlanTag } from "./VlanTag";
 
 const FILTERS = [
   "alle",
@@ -786,9 +787,7 @@ export function SubnetsPage() {
                               className={subnet?.vlan_ref ? undefined : "net-no-card"}
                             >
                               {subnet?.vlan_ref ? (
-                                <Link to={vlanPath(subnet.vlan_ref.id)} className="dns-wrap">
-                                  {vlanText(subnet.vlan_ref)}
-                                </Link>
+                                <VlanTag vlan={subnet.vlan_ref} />
                               ) : (
                                 !parent && !row.block && <span className="budget-muted">ohne</span>
                               )}

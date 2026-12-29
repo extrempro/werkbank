@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from sqlalchemy import delete, select, update
 
-from tests.test_rack_port_vlans import _marks, _own_site, _switch, _vlan
+from tests.test_rack_port_vlans import _marks, _own_site, _site, _switch, _vlan
 from tests.test_racks import ADMIN, READER, World
 from tests.test_racks import world as world
 from tests.xlsx_util import sheet_rows
@@ -16,6 +16,7 @@ from werkbank.config import get_settings
 from werkbank.core.models import AuditLog, User
 from werkbank.core.sessions import now_utc
 from werkbank.db import get_sessionmaker
+from werkbank.modules.inventory.models import InventorySection
 from werkbank.modules.monitoring.fortigate import sample
 from werkbank.modules.monitoring.fortigate.client import (
     DeviceConfig,
@@ -339,6 +340,17 @@ def test_take_over_and_leave(net: World) -> None:
         "everything": False,
     }
     assert first["since"] and first["kept"] is None and first["can_edit"]
+    # Um diese VLANs geht es: beide stehen anders als eingetragen; VLAN 1 zählt nicht mit
+    assert first["changed"] == sorted([work, phones])
+    assert found["deviations"][1]["changed"] == [work]
+    # Auf der Seite des Switches stehen dieselben, an einem anderen keine
+    alone = net.send("get", f"{CHECK}/geraete/{device}")
+    assert alone["deviations"] == found["deviations"] and alone["can_create"]
+    # Anschluss 1 passt; an den übrigen gelesenen steht nur das VLAN ab Werk
+    assert alone["matching"][0] == ports[0] and not set(ports[1:3]) & set(alone["matching"])
+    assert {key: alone[key] for key in switch} == switch
+    other_device, _ = _switch(net, "SW-2", 2)
+    assert net.send("get", f"{CHECK}/geraete/{other_device}")["deviations"] == []
 
     path = f"{CHECK}/anschluesse/{first['id']}"
     net.send("post", path, {"action": "uebernehmen", "value": "alt"}, 409)
@@ -405,6 +417,40 @@ def test_only_a_fresh_and_complete_state_counts(net: World) -> None:
     store_items(net.db, [], now_utc())
     net.db.commit()
     assert "nicht mehr" in check(net)["switches"][0]["source"]["note"]
+
+
+@pytest.mark.db
+def test_after_a_move_the_entered_vlan_counts(net: World) -> None:
+    device, ports = linked(net)
+    site_a, site_b = _own_site(net), _site(net)
+    old, gone = _vlan(net, 20, site_id=site_a), _vlan(net, 50, site_id=site_a)
+    same_number, found = _vlan(net, 20, site_id=site_b), _vlan(net, 30, site_id=site_b)
+    _set(net, device, ports[:1], untagged=old, tagged=[gone])
+    read(net, "9901", [port("1/1/1", 30)])
+    sync(net)
+    section = net.db.scalars(
+        select(InventorySection).where(InventorySection.site_id == site_a)
+    ).one()
+    section.site_id = site_b
+    net.db.commit()
+    changed = check(net)["deviations"][0]["changed"]
+    assert changed == sorted([old, gone, found]) and same_number not in changed
+
+
+@pytest.mark.db
+def test_only_vlans_of_the_switch_are_unknown(net: World) -> None:
+    device, ports = linked(net)
+    _set(net, device, ports[:2], untagged=_vlan(net, 20))
+    # Die VLAN-Liste des Switches: 20, 30 und 60
+    read(net, "9901", [port("1/1/1", 20, "1-4094"), port("1/1/2", 60)])
+    sync(net)
+    found = check(net)
+    assert found["switches"][0]["unknown"] == [30, 60]
+    # Bewusst so gelassen: kein offener Punkt mehr
+    for row in found["deviations"]:
+        body = {"action": "lassen", "value": row["value"], "reason": "Umbau"}
+        net.send("post", f"{CHECK}/anschluesse/{row['id']}", body)
+    assert check(net)["switches"][0]["unknown"] == []
 
 
 @pytest.mark.db

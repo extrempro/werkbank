@@ -21,7 +21,7 @@ function equipmentText(entry: PoolWorkplace): string {
   return `${entry.missing} ${entry.missing === 1 ? "Teil fehlt" : "Teile fehlen"}`;
 }
 
-/** Stelle › Arbeitsplätze: die Pool-Arbeitsplätze der Abteilung. */
+/** Stelle: die Pool-Arbeitsplätze der Abteilung. */
 export function PositionPoolPanel({
   department,
   pool,
@@ -31,6 +31,7 @@ export function PositionPoolPanel({
   pool: PoolWorkplace[];
   positions: number;
 }) {
+  const paging = useShowMore(10, "");
   if (pool.length === 0) {
     return null;
   }
@@ -45,48 +46,39 @@ export function PositionPoolPanel({
           sich {pool.length} {pool.length === 1 ? "Pool-Arbeitsplatz" : "Pool-Arbeitsplätze"}
         </p>
       </div>
-      <div className="detail-body">
-        <p className="small">
-          Diese Arbeitsplätze gehören keiner Stelle fest. Die Stelle kann sie nutzen, etwa an Tagen
-          ohne eigenen Platz.
-        </p>
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Arbeitsplatz</th>
-                <th scope="col">Zweck</th>
-                <th scope="col">Ort</th>
-                <th scope="col">Ausstattung</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pool.map((entry) => (
-                <tr key={entry.id}>
-                  <th scope="row">
-                    <Link to={workplacePath(entry.id)}>{entry.number}</Link>
-                  </th>
-                  <td data-label="Zweck">{entry.purpose ?? "–"}</td>
-                  <td data-label="Ort">{entry.place ?? "ohne Raum"}</td>
-                  <td data-label="Ausstattung">
-                    <span
-                      className={
-                        entry.complete === false
-                          ? "pill pill-todo"
-                          : entry.complete
-                            ? "pill pill-ok"
-                            : "pill pill-neutral"
-                      }
-                    >
-                      {equipmentText(entry)}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <p className="asset-note">
+        Diese Arbeitsplätze gehören keiner Stelle fest. Die Stelle kann sie nutzen, etwa an Tagen
+        ohne eigenen Platz.
+      </p>
+      <ul className="asset-rows">
+        {pool.slice(0, paging.limit).map((entry) => (
+          <li key={entry.id}>
+            <span className="asset-row-name">
+              <Link to={workplacePath(entry.id)}>{entry.number}</Link>
+              <span className="fg-sub">
+                {[entry.purpose, entry.place ?? "ohne Raum"].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+            <span
+              className={
+                entry.complete === false
+                  ? "pill pill-todo"
+                  : entry.complete
+                    ? "pill pill-ok"
+                    : "pill pill-neutral"
+              }
+            >
+              {equipmentText(entry)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <ShowMore
+        shown={Math.min(paging.limit, pool.length)}
+        total={pool.length}
+        onMore={paging.more}
+        onAll={paging.all}
+      />
     </section>
   );
 }
