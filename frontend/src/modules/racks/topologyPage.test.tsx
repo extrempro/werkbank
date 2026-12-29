@@ -481,10 +481,12 @@ describe("Zu klären entscheiden", () => {
     const [here] = far.issues;
     const back = { ...here!, key: "e".repeat(32), unit_id: 3, found_id: here!.unit_id };
     const other = { ...here!, key: "f".repeat(32), port: "7", found_id: 1 };
+    answers[`/api/racks/topologie/klaeren/${other.key}`] = detail;
     const dialog = await openPoint({}, { ...far, issues: [here!, back, other] });
     fireEvent.click(dialog.getByRole("radio", { name: /^Direkte Leitung/ }));
     fireEvent.click(dialog.getByRole("button", { name: "Leitung bestätigen" }));
     await waitFor(() => expect(window.location.search).toBe(`?klaeren=${other.key}`));
+    expect(await screen.findByRole("radio", { name: /^Direkte Leitung/ })).not.toBeChecked();
   });
 
   it("listet bestätigte Leitungen getrennt von Ausnahmen", async () => {
