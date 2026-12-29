@@ -60,6 +60,8 @@ export interface StackDef<T, G extends string> {
 export interface RowTarget {
   to?: string;
   open?: () => void;
+  /** Ihr Detail ist gerade offen */
+  current?: boolean;
 }
 
 const APART = "einzeln";
@@ -106,7 +108,7 @@ function ListRow<T extends { id: number; name: string }, S extends string>({
   member?: { stack: StackRef; first: boolean; last: boolean };
   children: ReactNode;
 }) {
-  const { to, open } = target;
+  const { to, open, current = false } = target;
   const act = open ?? (to ? () => navigate(to) : undefined);
   const link = act ? rowLink({ onOpen: act }) : {};
   const place = member && [
@@ -118,8 +120,9 @@ function ListRow<T extends { id: number; name: string }, S extends string>({
     <tr
       {...link}
       className={
-        ["className" in link && link.className, ...(place ?? [])].filter(Boolean).join(" ") ||
-        undefined
+        ["className" in link && link.className, current && "is-selected", ...(place ?? [])]
+          .filter(Boolean)
+          .join(" ") || undefined
       }
     >
       {pick && (
@@ -143,7 +146,12 @@ function ListRow<T extends { id: number; name: string }, S extends string>({
           </span>
         )}
         {open ? (
-          <button type="button" className="button-link link-title dns-wrap" onClick={open}>
+          <button
+            type="button"
+            className="button-link link-title row-title dns-wrap"
+            aria-current={current ? "true" : undefined}
+            onClick={open}
+          >
             {row.name}
           </button>
         ) : to ? (
@@ -196,6 +204,7 @@ export function GroupedList<
   selectionBar,
   stacks,
   more: moreFilter,
+  sheet,
 }: {
   rows: readonly T[];
   /** Einzahl und Mehrzahl, z. B. „Rack“, „Racks“ */
@@ -226,6 +235,8 @@ export function GroupedList<
     options: readonly { value: string; label: string }[];
     test: (row: T, value: string) => boolean;
   };
+  /** Blatt neben der Liste; bekommt die Treffer in ihrer Reihenfolge, ohne zugeklappte Gruppen */
+  sheet?: (rows: readonly T[]) => ReactNode;
 }) {
   const [search, setSearch] = useState(
     () => new URLSearchParams(window.location.search).get("q") ?? "",
@@ -553,6 +564,7 @@ export function GroupedList<
       )}
       <ShowMore shown={visible.length} total={shown.length} onMore={more.more} onAll={more.all} />
       {picks && selectionBar?.(selection, pickable(hits).length)}
+      {sheet?.(shown.filter((row) => groupsOpen.isOpen(groupKey(row))))}
     </>
   );
 }

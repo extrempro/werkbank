@@ -1,6 +1,6 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { Floor } from "../inventory/api";
-import { INVENTORY_LOCATIONS_PATH } from "../../navigation";
+import { INVENTORY_LOCATIONS_PATH, RACK_ACCESS_POINTS_PATH } from "../../navigation";
 import type { NetHistory, Ref } from "../network/subnetsApi";
 import { contains, type Pt } from "../inventory/planGeometry";
 
@@ -164,6 +164,10 @@ export const accessPointPath = (point: { id: number; floor_id: number }) =>
 /** Hängt an der Adresse der Etage, wenn man aus der Liste kommt: Dann führt ein Link zurück */
 export const FROM_LIST = "von=access-points";
 
+/** Zurück in die Liste; mit `selected` ist dort gleich sein Blatt offen */
+export const accessPointListPath = (selected = "") =>
+  RACK_ACCESS_POINTS_PATH + (selected && `?auswahl=${encodeURIComponent(selected)}`);
+
 export type PinState = DeviceState | "leer";
 export const stateOf = (point: Pick<AccessPoint, "device">): PinState =>
   point.device ? point.device.state : "leer";
@@ -200,3 +204,15 @@ export const deviceText = (device: PlanDevice) =>
 /** Neues Gerät, das den Namen dieses Platzes trägt, während dessen altes Gerät weg ist */
 export const heirOf = (data: AccessPoints, placeId: number): NewDevice | null =>
   data.new_devices.find((device) => device.swap_place_id === placeId) ?? null;
+
+/** Standort, dazu der Abschnitt, wenn es mehrere gibt; leer: noch nicht eingezeichnet */
+export const siteOf = (point: ListedPoint) =>
+  [point.site, point.section].filter(Boolean).join(", ");
+export const floorOf = (point: ListedPoint) => `${siteOf(point)}, ${point.floor}`;
+export const roomText = (point: Pick<ListedPoint, "room">) =>
+  point.room ? `Raum ${point.room.name}` : "außerhalb der Räume";
+/** Vom Eintrag der Liste zum Grundriss, mit Rückweg */
+export const planPath = ({ id, floor_id }: ListedPoint) =>
+  floor_id === null
+    ? `${INVENTORY_LOCATIONS_PATH}?${FROM_LIST}`
+    : `${accessPointPath({ id, floor_id })}&${FROM_LIST}`;

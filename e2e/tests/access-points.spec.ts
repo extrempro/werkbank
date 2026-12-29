@@ -238,14 +238,58 @@ test("Access Points: Liste über alle Standorte, zum Grundriss und zurück", asy
   await main.getByRole("button", { name: "Excel-Export" }).click();
   expect((await download).suggestedFilename()).toBe("access-points.xlsx");
 
-  // Die ganze Zeile führt zum Grundriss, der Link oben zurück
+  // Die ganze Zeile öffnet das Blatt, dort wird geblättert; Esc gibt den Fokus zurück
   await row.getByText(`BSP-7-${tag}`).click();
+  const sheet = page.getByRole("dialog", { name: `Access Point AP-7 ${tag}` });
+  await expect(sheet.getByText(/außerhalb der Räume$/)).toBeVisible();
+  await expect(sheet.getByText("Nur zum Lesen.")).toBeVisible();
+  await expect(sheet.locator(".plan-cutout .ap-pin")).toBeVisible();
+  await expect(sheet.getByText("1 von 2")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.keyboard.press("ArrowDown");
+  const next = page.getByRole("dialog", { name: `Access Point AP-8 ${tag}` });
+  await expect(
+    next.getByText("An diesem Platz ist gerade kein Gerät."),
+  ).toBeVisible();
+  await expect(next.getByRole("button", { name: "Nächste" })).toBeDisabled();
+  await next.getByRole("button", { name: "Vorige" }).click();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/access-points$/);
+
+  // Zum Grundriss und zurück ins Blatt
+  await row.getByText(`BSP-7-${tag}`).click();
+  await sheet.getByRole("link", { name: "Im Grundriss zeigen" }).click();
   await expect(page.getByRole("region", { name: `AP-7 ${tag}` })).toBeVisible();
   await expectNoA11yViolations(page);
   await main.getByRole("link", { name: "Zurück: Access Points" }).click();
-  await expect(page).toHaveURL(/\/bestand\/racks\/access-points/);
+  await expect(sheet.getByText(`BSP-7-${tag}`)).toBeVisible();
 
+  // Wer pflegt, bearbeitet und tauscht im Blatt
   await loginAs(page, ALL, "Rita Rack");
+  await page.reload();
+  await sheet.getByRole("button", { name: "Bearbeiten" }).click();
+  const edit = page.getByRole("dialog", { name: `AP-7 ${tag} bearbeiten` });
+  await edit.getByLabel("Notiz", { exact: false }).fill("Hinter der Säule");
+  await expectNoA11yViolations(page);
+  await edit.getByRole("button", { name: "Speichern" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(
+    sheet.getByText("Hinter der Säule", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    sheet.getByRole("button", { name: "Gerät tauschen" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await sheet.getByRole("button", { name: "Detail schließen" }).click();
+  await main.getByLabel("Suchen").fill(tag);
+  await row
+    .getByRole("button", { name: `AP-7 ${tag} im Grundriss zeigen` })
+    .click();
+  await expect(page.getByRole("region", { name: `AP-7 ${tag}` })).toBeVisible();
+
   await clearPoints(page, tag);
 });
 

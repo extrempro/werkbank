@@ -66,7 +66,7 @@ const names = () =>
   screen
     .getAllByRole("rowheader")
     .filter((cell) => cell.getAttribute("scope") === "row")
-    .map((cell) => within(cell).getByRole("link").textContent);
+    .map((cell) => within(cell).getByRole("button").textContent);
 const groups = () =>
   screen.getAllByRole("button", { expanded: true }).map((button) => button.textContent);
 
@@ -81,7 +81,7 @@ afterEach(() => {
 });
 
 describe("Liste der Access Points", () => {
-  it("ist nach Firewall gruppiert und führt zum Grundriss", async () => {
+  it("ist nach Firewall gruppiert und führt mit dem Symbol zum Grundriss", async () => {
     serve(POINTS);
     render(<AccessPointsPage />);
     expect(await screen.findByRole("status")).toHaveTextContent("Wird geladen");
@@ -92,21 +92,18 @@ describe("Liste der Access Points", () => {
       "Ohne Firewall1 Access Point",
     ]);
     expect(names()).toEqual(["AP-1", "neu-1", "AP-2", "AP-3"]);
-    expect(screen.getByRole("link", { name: "AP-1" })).toHaveAttribute(
-      "href",
-      "/bestand/standorte/etage/4?ap=1&von=access-points",
-    );
-    // Ohne Platz gibt es keine Etage zum Öffnen
-    expect(screen.getByRole("link", { name: "neu-1" })).toHaveAttribute(
-      "href",
-      "/bestand/standorte?von=access-points",
-    );
     const row = (name: RegExp) => screen.getByRole("row", { name });
     expect(row(/^AP-1/)).toHaveTextContent("SW-1, Anschluss 1über PP-1, Anschluss 1");
     expect(row(/^AP-2/)).toHaveTextContent("kein Switchaufgelegt an PP-1, Anschluss 2");
     expect(row(/^AP-3/)).toHaveTextContent("kein Anschluss gewählt");
     expect(row(/^AP-3/)).toHaveTextContent("außerhalb der Räume");
     expect(row(/^neu-1/)).toHaveTextContent("noch nicht eingezeichnet");
+    expect(screen.queryByRole("button", { name: "neu-1 im Grundriss zeigen" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "AP-1 im Grundriss zeigen" }));
+    expect(window.location.pathname + window.location.search).toBe(
+      "/bestand/standorte/etage/4?ap=1&von=access-points",
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("gruppiert ohne Recht „FortiGate“ nach Standort und nennt keine Firewall", async () => {
@@ -193,9 +190,11 @@ describe("Liste der Access Points", () => {
     );
     fireEvent.click(box.getByRole("button", { name: "Abbrechen" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    // Der Name führt zum selben Fenster
+    // Auch das Blatt führt dorthin
     fireEvent.click(screen.getByRole("button", { name: "neu-9" }));
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    const sheet = within(await screen.findByRole("dialog", { name: "Access Point neu-9" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Platz wählen" }));
+    expect(await screen.findByRole("dialog", { name: "Wo hängt neu-9?" })).toBeInTheDocument();
   });
 
   it("öffnet mit Suche und Filter aus der Adresse", async () => {
