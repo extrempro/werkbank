@@ -194,7 +194,7 @@ export function bulkText(result: CheckBulkResult, verb: string): string {
   }
   const reasons = result.skipped
     .slice(0, 3)
-    .map((item) => `${item.key.replace("|", " ")}: ${item.reason}`)
+    .map((item) => `${item.key.replaceAll("|", " ")}: ${item.reason}`)
     .join(" ");
   const rest = result.skipped.length - 3;
   return `${done}, ${result.skipped.length} übersprungen. ${reasons}${rest > 0 ? ` + ${rest} weitere` : ""}`;
