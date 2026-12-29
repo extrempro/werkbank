@@ -348,7 +348,10 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
   });
   await page.route(`**${API}/liste`, async (route) => {
     const response = await route.fetch();
-    const rows = (await response.json()) as object[];
+    // Neue Geräte einer nachgestellten FortiGate aus anderen Tests zählten sonst mit
+    const rows = (
+      (await response.json()) as { floor_id: number | null }[]
+    ).filter((row) => row.floor_id !== null);
     const news = left().map((device) => ({
       id: -device.id,
       name: device.name,
