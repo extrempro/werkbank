@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_LOCATIONS_PATH } from "../../navigation";
+import { navigate, useSearchParam } from "../../router";
 import { StateBadge } from "../inventory/AccessPointPins";
 import { FloorDialog } from "../inventory/DrawAccessPoints";
+import { replaceParams } from "../monitoring/fortigate/params";
+import { AccessPointSheet } from "./AccessPointSheet";
 import {
-  accessPointPath,
   exportAccessPoints,
   fetchAccessPointList,
-  FROM_LIST,
+  floorOf,
+  planPath,
+  roomText,
+  siteOf,
   STATE_TEXT,
   stateOf,
   type ListedPoint,
@@ -22,8 +28,6 @@ type Sort = "name" | "ort" | "geraet" | "firmware" | "status" | "firewall";
 type Group = "keine" | "firewall" | "standort" | "etage" | "firmware";
 
 const UNPLACED = "Noch nicht eingezeichnet";
-const siteOf = (point: ListedPoint) => [point.site, point.section].filter(Boolean).join(", ");
-const floorOf = (point: ListedPoint) => `${siteOf(point)}, ${point.floor}`;
 const firewallOf = (point: ListedPoint) => point.device?.firewall ?? "";
 const firmwareOf = (point: ListedPoint) => point.device?.firmware ?? "";
 const placed = (point: ListedPoint) => point.floor_id !== null;
@@ -119,7 +123,7 @@ function Place({ point, onPlace }: { point: ListedPoint; onPlace: () => void }) 
         type="button"
         className="button button-secondary button-dense"
         aria-haspopup="dialog"
-        aria-label={`Platz für ${point.name} wählen`}
+        aria-label={`Platz wählen für ${point.name}`}
         onClick={onPlace}
       >
         Platz wählen
@@ -130,12 +134,20 @@ function Place({ point, onPlace }: { point: ListedPoint; onPlace: () => void }) 
     return <span className="budget-muted">noch nicht eingezeichnet</span>;
   }
   return (
-    <>
-      {floorOf(point)}
-      <div className="cell-sub">
-        {point.room ? `Raum ${point.room.name}` : "außerhalb der Räume"}
+    <div className="ap-place">
+      <div>
+        {floorOf(point)}
+        <div className="cell-sub">{roomText(point)}</div>
       </div>
-    </>
+      <IconButton
+        icon="standort"
+        variant="ghost"
+        small
+        label={`${point.name} im Grundriss zeigen`}
+        title="Im Grundriss zeigen"
+        onClick={() => navigate(planPath(point))}
+      />
+    </div>
   );
 }
 
@@ -158,12 +170,16 @@ function Uplink({ point }: { point: ListedPoint }) {
   );
 }
 
-/** Alle Access Points über alle Standorte. Nur zum Ansehen, geändert wird am Grundriss. */
+/** Alle Access Points über alle Standorte; Einzelheiten und Ändern im Blatt von rechts. */
 export function AccessPointsPage() {
   const [points, setPoints] = useState<ListedPoint[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [placing, setPlacing] = useState<ListedPoint | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  // Zählt hoch, wenn sich etwas geändert hat
+  const [round, setRound] = useState(0);
+  const selected = Number(useSearchParam("auswahl"));
+  const select = (id: number | null) => replaceParams({ auswahl: id === null ? "" : String(id) });
 
   useEffect(() => {
     let active = true;
@@ -174,7 +190,38 @@ export function AccessPointsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [round]);
+
+  const current = points?.find((point) => point.id === selected);
+  const sheet = (rows: readonly ListedPoint[]) => {
+    if (!current) {
+      return null;
+    }
+    const at = rows.findIndex((point) => point.id === selected);
+    const stepTo = (index: number) => {
+      const next = at < 0 ? undefined : rows[index];
+      return next ? () => select(next.id) : null;
+    };
+    return (
+      <AccessPointSheet
+        point={current}
+        round={round}
+        paging={{
+          position: at + 1,
+          total: rows.length,
+          onPrev: stepTo(at - 1),
+          onNext: stepTo(at + 1),
+        }}
+        onPlace={() => setPlacing(current)}
+        onChanged={(text) => {
+          setMessage({ kind: "status", text });
+          setRound((value) => value + 1);
+        }}
+        onFailed={(text) => setMessage({ kind: "alert", text })}
+        onClose={() => select(null)}
+      />
+    );
+  };
 
   // Ohne das Recht „FortiGate“ nennt der Server keine Firewall; dann gibt es auch nichts zu zeigen
   const firewalls = points?.some((point) => firewallOf(point) !== "") ?? false;
@@ -193,8 +240,7 @@ export function AccessPointsPage() {
         <h1>Access Points</h1>
         <p className="page-sub">
           Alle Access Points an allen Standorten: wo sie hängen, ob sie laufen und an welchem Switch
-          sie stecken. Ein Klick öffnet den Grundriss, dort änderst du sie auch. Wer noch keinen
-          Platz hat, bekommt ihn über „Platz wählen“.
+          sie stecken. Ein Klick zeigt alle Angaben zu einem Access Point.
         </p>
       </header>
       {failed && (
@@ -207,6 +253,11 @@ export function AccessPointsPage() {
         <p className="panel panel-empty">
           Es ist noch kein Access Point eingetragen. Du zeichnest sie unter{" "}
           <Link to={INVENTORY_LOCATIONS_PATH}>Standorte</Link> auf dem Grundriss einer Etage ein.
+        </p>
+      )}
+      {points && selected !== 0 && !current && (
+        <p role="alert" className="panel panel-empty">
+          Diesen Access Point gibt es nicht mehr, oder du darfst ihn nicht sehen.
         </p>
       )}
       {points && points.length > 0 && (
@@ -244,16 +295,11 @@ export function AccessPointsPage() {
               <div className="when-narrow cell-sub">{side(point).join(" · ")}</div>
             )
           }
-          target={(point) =>
-            point.can_place
-              ? { open: () => setPlacing(point) }
-              : {
-                  to:
-                    point.floor_id === null
-                      ? `${INVENTORY_LOCATIONS_PATH}?${FROM_LIST}`
-                      : `${accessPointPath({ id: point.id, floor_id: point.floor_id })}&${FROM_LIST}`,
-                }
-          }
+          target={(point) => ({
+            open: () => select(point.id),
+            current: point.id === selected,
+          })}
+          sheet={sheet}
           columns={[
             {
               label: "Ort",

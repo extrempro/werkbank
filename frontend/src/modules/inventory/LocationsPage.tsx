@@ -9,7 +9,7 @@ import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
-import { INVENTORY_ROLES, RACK_ACCESS_POINTS_PATH, RACK_ROLES } from "../../navigation";
+import { INVENTORY_ROLES, RACK_ROLES } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
 import {
   fetchOpenFloor,
@@ -27,6 +27,7 @@ import { PlanEditor } from "./PlanEditor";
 import { planRatio, planSpots, PlanView } from "./PlanView";
 import { PlanZoom } from "./PlanZoom";
 import { AccessPointList } from "./AccessPointPanel";
+import { accessPointListPath } from "../racks/accessPoints";
 import { floorsBelow } from "./DrawAccessPoints";
 import { accessPointHits, useFloorPoints } from "./useFloorPoints";
 import {
@@ -1110,6 +1111,7 @@ export function LocationsPage({
   const full = stock || canEdit;
   const showRacks = RACK_ROLES.some((role) => roles.includes(role));
   const from = useSearchParam("von");
+  const accessPoint = useSearchParam("ap");
   const [tree, setTree] = useState<Locations | null>(null);
   const [racks, setRacks] = useState<Rack[] | null>(null);
   const [show, setShow] = useState<RoomShow>("alle");
@@ -1353,7 +1355,7 @@ export function LocationsPage({
   return (
     <div className="page page-wide">
       {showRacks && from === "access-points" && (
-        <BackLink to={RACK_ACCESS_POINTS_PATH}>Access Points</BackLink>
+        <BackLink to={accessPointListPath(accessPoint)}>Access Points</BackLink>
       )}
       <header className="page-head">
         <p className="module-label">IT-Bestand</p>
