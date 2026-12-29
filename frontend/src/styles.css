@@ -32131,9 +32131,46 @@ tr[data-art="uebergeordnet"] > th {
   white-space: nowrap;
 }
 
-.topo-sign[data-art="ort"] {
+/* Gebäude gefüllt an der Grundplatte, Abschnitte umrandet über dem Dach */
+.topo-sign[data-art="gebaeude"] {
+  align-items: baseline;
+  padding: var(--abstand-1) var(--abstand-3);
+  border-radius: 6px;
+  background: var(--farbe-text);
+  color: var(--farbe-flaeche);
   font-size: 1rem;
   font-weight: 700;
+}
+
+.topo-sign[data-art="ort"] {
+  padding: var(--abstand-1) var(--abstand-3);
+  border: 2px solid var(--farbe-text);
+  border-radius: 6px;
+  background: var(--farbe-flaeche);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.topo-sign:is([data-art="gebaeude"], [data-art="ort"]):is([data-ton="wahl"], [data-zeiger]) {
+  border-color: var(--netz-eins);
+  box-shadow: 0 0 0 3px var(--netz-eins);
+}
+
+@media (max-width: 760px) {
+  .topo-sign[data-art="gebaeude"] {
+    padding: var(--abstand-1) var(--abstand-2);
+    font-size: 0.8125rem;
+  }
+
+  .topo-sign[data-art="gebaeude"] span {
+    display: none;
+  }
+
+  .topo-sign[data-art="ort"] {
+    padding: 0 var(--abstand-2);
+    border-width: 1px;
+    font-size: 0.75rem;
+  }
 }
 
 .topo-sign[data-art="etage"] {
@@ -32173,6 +32210,15 @@ tr[data-art="uebergeordnet"] > th {
 
 .topo-sign[data-ton="blass"] {
   opacity: 0.35;
+}
+
+.topo-sign:is([data-art="gebaeude"], [data-art="ort"])[data-ton="blass"] {
+  opacity: 0.6;
+}
+
+.topo-sign[data-art="gebaeude"] span {
+  color: inherit;
+  font-size: 0.8125rem;
 }
 
 .cable-lost {

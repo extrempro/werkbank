@@ -42,6 +42,26 @@ export interface Zone3 {
   highest: number;
   /** Geräte ohne Raum */
   loose: boolean;
+  /** Gebäude, zu dem der Abschnitt gehört */
+  site: string;
+  /** Stelle im Gebäude, bestimmt den Ton; null: Gebäude ohne Abschnitte */
+  tone: number | null;
+  /** tiefste Etage des ganzen Gebäudes, bis dahin reicht der Umriss */
+  foot: number;
+}
+/** Gebäude mit seiner Grundplatte */
+export interface Site3 {
+  key: string;
+  name: string;
+  zones: Zone3[];
+  units: number;
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  /** Oberkante der Grundplatte */
+  y: number;
+  levels: { level: number; name: string }[];
 }
 /** Leitung oder Bündel von Leitungen, die denselben Weg nehmen */
 export interface Way3 {
@@ -54,12 +74,14 @@ export interface Way3 {
   rooms: Room3[];
   /** Weg dieser Firewall ins Internet */
   gate?: NetUnit;
-  /** Ein Strich dieses VPN-Tunnels */
+  /** Verlauf dieses VPN-Tunnels, gezeichnet als `dashes` */
   tunnel?: NetTunnel;
+  dashes?: P3[][];
   /** Linie zwischen zwei Mitgliedern eines HA-Verbunds */
   ha?: HaPair;
 }
 export interface NetSpace {
+  sites: Site3[];
   zones: Zone3[];
   rooms: Room3[];
   units: ReadonlyMap<number, Unit3>;
@@ -88,8 +110,14 @@ const ROOM_GAP = 1;
 const ROW = 6.4;
 /** Platz links auf jeder Etage, dort steigen die Leitungen auf */
 const SHAFT = 2;
-const SITE_GAP = 10;
-const BEHIND = 9;
+const SITE_GAP = 13;
+const BEHIND = 26;
+/** Lücke zwischen zwei Abschnitten eines Gebäudes */
+const SECTION_GAP = 3.4;
+/** Rand der Grundplatte */
+const RIM = { side: 3, front: 3.4, back: 2 };
+/** So tief unter der tiefsten Etage liegt die Grundplatte */
+const UNDER = 1.3;
 /** So weit liegen Leitungen verschiedener Farben auseinander */
 const LANE = 0.3;
 
@@ -135,7 +163,7 @@ const NO_ROOM = "ohne";
 
 /** Räume eines Abschnitts auf seine Etagen stellen; `left` und `front` sind seine Kanten */
 function placeZone(
-  names: Pick<Zone3, "key" | "title" | "short">,
+  names: Pick<Zone3, "key" | "title" | "short" | "site" | "tone">,
   drafts: readonly Draft[],
   left: number,
   front: number,
@@ -161,6 +189,7 @@ function placeZone(
     lowest: Math.min(...levels),
     highest: Math.max(...levels),
     loose: drafts.every(({ room }) => !room),
+    foot: Math.min(...levels),
   };
   const first = front - 0.5 - ROOM_DEPTH / 2;
   const rooms = byLevel.flatMap((list) =>
@@ -230,14 +259,8 @@ function insideWay(a: Unit3, b: Unit3, link: NetLink, lane: number | null): Way3
 }
 
 /** Leitungen im selben Raum laufen rechts neben den Geräten, sonst durch den Schacht */
-function waysOf(
-  net: Net,
-  units: ReadonlyMap<number, Unit3>,
-  zones: readonly Zone3[],
-  storey: number,
-) {
+function waysOf(net: Net, units: ReadonlyMap<number, Unit3>, storey: number) {
   const drawing = drawingOf(net.data);
-  const ground = Math.min(...zones.map(({ lowest }) => lowest)) * storey - 0.6;
   const ways: Way3[] = [];
   const bundles = new Map<string, Way3>();
   /** Linke Seite des Geräts, der Weg daneben hinab und hinaus zum Schacht seines Abschnitts */
@@ -269,7 +292,7 @@ function waysOf(
     if (bundle) {
       bundle.links.push(link);
     } else {
-      const low = ground - aside * 0.4;
+      const low = Math.min(a.room.zone.foot, b.room.zone.foot) * storey - 0.45 - aside * 0.4;
       const between: P3[] =
         a.room.zone === b.room.zone
           ? []
@@ -310,82 +333,106 @@ function waysOf(
   return { ways, leaders: drawing.leaders };
 }
 
-/** Internet rechts neben dem ersten Standort, davor laufen die Leitungen der Firewalls dorthin */
-function gatesOf(net: Net, units: ReadonlyMap<number, Unit3>, right: number) {
-  const gates = net.data.units.filter(isGate).flatMap((unit) => units.get(unit.id) ?? []);
-  if (gates.length === 0) {
+/** Abstand der gemeinsamen Leitung „Internet“ vor den Gebäuden */
+const STREET = 5;
+const DASH = { on: 1.5, off: 1.1 };
+
+/** Teilt einen Weg in Striche; gleicher Anfang ergibt gleiche Striche, Bündel liegen also genau übereinander */
+function dashesOf(route: readonly P3[]): P3[][] {
+  const out: P3[][] = [];
+  let open: P3[] = [route[0]!];
+  let left = DASH.on;
+  let on = true;
+  route.slice(1).forEach((to, index) => {
+    let from = route[index]!;
+    let rest = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    while (rest > left) {
+      const share = left / rest;
+      from = [0, 1, 2].map(
+        (axis) => from[axis]! + (to[axis]! - from[axis]!) * share,
+      ) as unknown as P3;
+      rest -= left;
+      if (on) {
+        out.push([...open, from]);
+      }
+      on = !on;
+      open = [from];
+      left = on ? DASH.on : DASH.off;
+    }
+    left -= rest;
+    open.push(to);
+  });
+  return out;
+}
+
+/** Aus dem Gebäude nach vorn und davor hinab auf seine Grundplatte; `aside`: so weit daneben */
+function leaveFront({ at, w, room }: Unit3, site: Site3, aside: number): P3[] {
+  const x = at[0] + w / 2 - 0.5 - aside;
+  const front = room.zone.z + room.zone.d / 2 + 1 + aside;
+  return [
+    [x, at[1], at[2] + DEPTH / 2],
+    [x, at[1], front],
+    [x, site.y + 0.25, front],
+  ];
+}
+
+/**
+ * Verbindungen der Firewalls nach draußen. Alle Gebäude hängen vorn am Boden an einer gemeinsamen
+ * Leitung „Internet“, damit nichts durch ein Gebäude läuft. VPN-Tunnel liegen gestrichelt daneben,
+ * denn sie gehen durch dieses Internet. Die Linie eines HA-Verbunds bleibt auf der Grundplatte.
+ */
+function outsideOf(net: Net, units: ReadonlyMap<number, Unit3>, sites: readonly Site3[]) {
+  const [main] = sites;
+  if (!main) {
     return { internet: null, ways: [] };
   }
-  const front = 2;
-  const internet: P3 = [right + SITE_GAP / 2, (gates[0]?.at[1] ?? 0) + 3, front];
-  const ways = gates.map(({ unit, at, room }): Way3 => ({
-    key: `internet-${unit.id}`,
-    route: [
-      [at[0], at[1], at[2] + DEPTH / 2],
-      [at[0], at[1], front],
-      [internet[0], at[1], front],
-      internet,
-    ],
-    links: [],
-    lane: null,
-    rooms: [room],
-    gate: unit,
-  }));
-  return { internet, ways };
-}
-
-/** Striche je Tunnel */
-const DASHES = 22;
-
-/** HA-Verbund in zwei Räumen: ein Bogen vor den Geräten, damit er nicht wie ein Kabel aussieht */
-function pairsOf(net: Net, units: ReadonlyMap<number, Unit3>): Way3[] {
-  return net.pairs.flatMap((pair) => {
-    const [a, b] = [units.get(pair.a), units.get(pair.b)];
-    if (!a || !b) {
-      return [];
-    }
-    const out = Math.max(a.at[2], b.at[2]) + DEPTH / 2 + 1.4;
-    const front = ({ at }: Unit3): P3 => [at[0], at[1], at[2] + DEPTH / 2];
+  const street = Math.max(...sites.map(({ z, d }) => z + d / 2)) + STREET;
+  const low = Math.min(...sites.map(({ y }) => y));
+  const siteOf = ({ room }: Unit3) => sites.find(({ key }) => key === room.zone.site) ?? main;
+  const toStreet = (spot: Unit3, aside: number): P3[] => {
+    const site = siteOf(spot);
+    const start = leaveFront(spot, site, aside);
+    const [x, floor, front] = start.at(-1)!;
+    // Vor dem ersten Gebäude ist der Weg frei, bei den übrigen steht vielleicht noch eines davor:
+    // Dort geht es links in der Lücke vorbei
+    const lane = site === main ? x : site.x - site.w / 2 - 1.6 - aside;
     return [
-      {
-        key: `ha-${pair.a}-${pair.b}`,
-        route: [front(a), [a.at[0], a.at[1], out], [b.at[0], b.at[1], out], front(b)],
-        links: [],
-        lane: null,
-        rooms: [a.room, b.room],
-        ha: pair,
-      },
+      ...start,
+      ...(lane === x ? [] : [[lane, floor, front] as const]),
+      [lane, floor, street + aside],
+      [lane, low, street + aside],
     ];
-  });
-}
-
-/** VPN-Tunnel als gestrichelter Bogen über den Dächern */
-function tunnelsOf(net: Net, units: ReadonlyMap<number, Unit3>, roof: number): Way3[] {
-  return net.data.tunnels.flatMap((tunnel, index) => {
+  };
+  const between = (a: Unit3, b: Unit3, aside: number): P3[] =>
+    siteOf(a) === siteOf(b)
+      ? [...leaveFront(a, siteOf(a), aside), ...leaveFront(b, siteOf(b), aside).reverse()]
+      : [...toStreet(a, aside), ...toStreet(b, aside).reverse()];
+  const base = { links: [], lane: null };
+  const middle: P3 = [main.x + main.w / 2, low, street];
+  const gates = net.data.units.filter(isGate).flatMap((unit) => units.get(unit.id) ?? []);
+  const ways = gates.map((spot): Way3 => ({
+    ...base,
+    key: `internet-${spot.unit.id}`,
+    route: [...toStreet(spot, 0), middle],
+    rooms: [spot.room],
+    gate: spot.unit,
+  }));
+  for (const tunnel of net.data.tunnels) {
     const [a, b] = [units.get(tunnel.a), units.get(tunnel.b)];
-    if (!a || !b) {
-      return [];
+    if (a && b) {
+      const route = between(a, b, 0.7);
+      const key = `vpn-${tunnel.a}-${tunnel.b}`;
+      ways.push({ ...base, key, route, dashes: dashesOf(route), rooms: [a.room, b.room], tunnel });
     }
-    // Scheitel über dem höchsten Dach, jeder Tunnel etwas höher
-    const top = 2 * (roof + 3 + (index % 5) * 1.2) - (a.at[1] + b.at[1]) / 2;
-    const at = (share: number): P3 => {
-      const bend = (from: number, over: number, to: number) =>
-        (1 - share) ** 2 * from + 2 * share * (1 - share) * over + share ** 2 * to;
-      return [
-        bend(a.at[0], (a.at[0] + b.at[0]) / 2, b.at[0]),
-        bend(a.at[1], top, b.at[1]),
-        bend(a.at[2], (a.at[2] + b.at[2]) / 2, b.at[2]),
-      ];
-    };
-    return Array.from({ length: DASHES }, (_, dash): Way3 => ({
-      key: `vpn-${tunnel.a}-${tunnel.b}-${dash}`,
-      route: [0, 0.3, 0.6].map((step) => at((dash + step + 0.2) / DASHES)),
-      links: [],
-      lane: null,
-      rooms: [a.room, b.room],
-      tunnel,
-    }));
-  });
+  }
+  for (const pair of net.pairs) {
+    const [a, b] = [units.get(pair.a), units.get(pair.b)];
+    if (a && b) {
+      const key = `ha-${pair.a}-${pair.b}`;
+      ways.push({ ...base, key, route: between(a, b, 1.4), rooms: [a.room, b.room], ha: pair });
+    }
+  }
+  return { internet: gates.length > 0 ? middle : null, ways };
 }
 
 /** Etagen mit dem Namen, der dort am häufigsten steht */
@@ -430,11 +477,17 @@ export function netSpaceOf(net: Net): NetSpace {
 
   const zones: Zone3[] = [];
   const rooms: Room3[] = [];
+  const built: Site3[] = [];
   const build = (site: readonly Draft[], from: number, front: number) => {
     let left = from;
     let depth = 0;
-    const sections = [...groups(site, ({ room }) => room?.section ?? "").entries()];
+    // Nach Namen, nicht nach dem ersten Gerät: A steht neben B
+    const sections = [...groups(site, ({ room }) => room?.section ?? "").entries()].sort(
+      ([one], [two]) => one.localeCompare(two, "de", { numeric: true }),
+    );
     const several = sections.length > 1;
+    const own: Zone3[] = [];
+    const siteKey = String(site[0]?.room?.site_id ?? NO_ROOM);
     for (const [section, list] of sections) {
       const room = list[0]?.room;
       const name = room?.site ?? "Ohne Raum";
@@ -442,7 +495,9 @@ export function netSpaceOf(net: Net): NetSpace {
         {
           key: `${room?.site_id ?? NO_ROOM}-${section}`,
           title: several && section ? `${name}, ${section}` : name,
-          short: several && section ? section : name,
+          short: several ? section || "Ohne Abschnitt" : name,
+          site: siteKey,
+          tone: several ? own.length : null,
         },
         list,
         left,
@@ -450,10 +505,26 @@ export function netSpaceOf(net: Net): NetSpace {
         storey,
       );
       zones.push(made.zone);
+      own.push(made.zone);
       rooms.push(...made.rooms);
-      left += made.zone.w + 0.4;
+      left += made.zone.w + SECTION_GAP;
       depth = Math.max(depth, made.zone.d);
     }
+    left -= SECTION_GAP;
+    const foot = Math.min(...own.map(({ lowest }) => lowest));
+    own.forEach((zone) => (zone.foot = foot));
+    built.push({
+      key: siteKey,
+      name: site[0]?.room?.site ?? "Ohne Raum",
+      zones: own,
+      units: size(site) || site.flatMap(({ columns }) => columns.flat()).length,
+      x: (from + left) / 2,
+      z: front + (RIM.front - RIM.back - depth) / 2,
+      w: left - from + 2 * RIM.side,
+      d: depth + RIM.front + RIM.back,
+      y: foot * storey - UNDER,
+      levels: levelsOf(site.flatMap(({ columns }) => columns.flat())),
+    });
     return { right: left, depth };
   };
   const [first, ...others] = sites;
@@ -463,13 +534,14 @@ export function netSpaceOf(net: Net): NetSpace {
     const [near, far] = others.slice(index, index + 2);
     const one = build(near!, left, 0);
     const two = far && build(far, left, -one.depth - BEHIND);
-    left = Math.max(one.right, two?.right ?? 0) + SITE_GAP / 2;
+    left = Math.max(one.right, two?.right ?? 0) + SITE_GAP;
   }
   const units = new Map(
     rooms.flatMap((room) => room.units.map((entry) => [entry.unit.id, entry] as const)),
   );
   if (units.size === 0) {
     return {
+      sites: built,
       zones,
       rooms,
       units,
@@ -480,14 +552,14 @@ export function netSpaceOf(net: Net): NetSpace {
       leaders: [],
     };
   }
-  const { ways, leaders } = waysOf(net, units, zones, storey);
-  const gates = gatesOf(net, units, right);
-  const roof = Math.max(...zones.map(({ highest }) => highest + 1)) * storey;
+  const { ways, leaders } = waysOf(net, units, storey);
+  const gates = outsideOf(net, units, built);
   return {
+    sites: built,
     zones,
     rooms,
     units,
-    ways: [...ways, ...gates.ways, ...tunnelsOf(net, units, roof), ...pairsOf(net, units)],
+    ways: [...ways, ...gates.ways],
     internet: gates.internet,
     storey,
     levels: levelsOf(all),
