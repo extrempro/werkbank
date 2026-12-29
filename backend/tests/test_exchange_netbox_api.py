@@ -1108,6 +1108,10 @@ def test_numbers_only_in_the_own_area(live: Live) -> None:
     person = live.db.scalars(select(User.id).order_by(User.last_login_at.desc())).first()
     live.db.add(NetAreaGrant(area_id=areas[1].id, user_id=person))
     live.db.commit()
+    # Für die Vorauswahl: Mitglied nur im eigenen
+    assert live.client.get("/api/austausch").json()["own_areas"] == [
+        {"id": areas[1].id, "name": "Bereich B", "member": True, "department_id": None}
+    ]
     body, preview = _preview(live, "racks", 1)
     assert preview["links"] == 0
     live.post("/import/apply", {**body, "rows": {}}, 422)

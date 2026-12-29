@@ -68,7 +68,7 @@ const data = (more: Partial<AccessPoints> = {}): AccessPoints => ({
   sees_new: true,
   gate_sites: [2],
   areas: [{ id: 7, name: "Netzwerk" }],
-  own_areas: [{ id: 7, name: "Netzwerk" }],
+  own_areas: [{ id: 7, name: "Netzwerk", member: true, department_id: null }],
   can_create: true,
   next_name: "AP-3",
   ...more,
@@ -277,7 +277,12 @@ describe("Access Points auf dem Grundriss", () => {
       { id: 7, name: "Netzwerk" },
       { id: 8, name: "Werkstatt" },
     ];
-    serve(data({ areas, own_areas: areas }));
+    serve(
+      data({
+        areas,
+        own_areas: areas.map((area) => ({ ...area, member: true, department_id: null })),
+      }),
+    );
     render(<Harness />);
     fireEvent.click(await screen.findByRole("button", { name: "In die Mitte setzen" }));
     expect(screen.getByText("Wähl einen deiner Bereiche.")).toBeTruthy();

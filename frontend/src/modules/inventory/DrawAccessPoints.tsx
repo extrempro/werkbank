@@ -532,7 +532,7 @@ export function DrawPanel({
         >
           {(control) => (
             <select {...control} value={area} onChange={(event) => onArea(event.target.value)}>
-              <option value="">bitte wählen</option>
+              {area === "" && <option value="">bitte wählen</option>}
               {data.own_areas.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.name}

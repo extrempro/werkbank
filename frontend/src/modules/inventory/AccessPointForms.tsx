@@ -15,6 +15,7 @@ import { ListChoice } from "../../components/ListChoice";
 import { useDirty } from "../../components/useDirty";
 import { RACK_DEVICES_PATH } from "../../navigation";
 import { setLeaveGuard } from "../../router";
+import { areaOptions, proposedArea } from "../network/ownArea";
 import {
   createAccessPoint,
   deviceText,
@@ -256,7 +257,7 @@ export function AccessPointForm({
   const [suggested, setSuggested] = useState(() => nameFrom(null, data));
   const [name, setName] = useState(place?.name ?? suggested);
   const [area, setArea] = useState(() =>
-    String(place?.area?.id ?? (data.own_areas.length === 1 ? data.own_areas[0]?.id : "") ?? ""),
+    place ? String(place.area?.id ?? "") : proposedArea(data.own_areas),
   );
   const [source, setSource] = useState<Source>(
     data.sees_new && data.new_devices.length === 0 ? "ohne" : "hand",
@@ -474,7 +475,7 @@ export function AccessPointForm({
           hint="Wer den Bereich pflegt, darf ihn ändern, verschieben und tauschen."
           unit="Bereiche"
           placeholder="Name des Bereichs …"
-          options={data.own_areas.map((entry) => ({ id: entry.id, label: entry.name }))}
+          options={areaOptions(data.own_areas)}
           value={area}
           onChange={setArea}
         />

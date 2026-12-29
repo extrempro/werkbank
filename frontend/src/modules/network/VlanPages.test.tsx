@@ -50,7 +50,7 @@ const phones: Vlan = {
 const list: VlansData = {
   vlans: [clients, other, phones],
   areas: [area],
-  own_areas: [area],
+  own_areas: [{ ...area, member: true, department_id: null }],
   sites: [siteA, siteB],
   departments: [{ id: 3, name: "Abteilung A" }],
   without_area: false,

@@ -17,6 +17,7 @@ import { setLeaveGuard } from "../../router";
 import { DeviceLinkField, linkInput, linkOf } from "./DeviceLinkField";
 import {
   PlaceFields,
+  placeIn,
   placementOf,
   placeOf,
   placeProblems,
@@ -78,10 +79,10 @@ function startPlace(start: SubnetStart, options: PlaceOptions): PlaceState {
   const own = options.ownAreas.some((area) => area.id === start.area?.id);
   const place = placeOf(null, options);
   return {
-    ...place,
-    area: own ? String(start.area?.id) : place.area,
+    // Ohne Abteilung am übergeordneten Netz gilt die des Bereichs
+    ...(own ? placeIn(place, String(start.area?.id), options) : place),
     site: String(start.site?.id ?? ""),
-    department: String(start.department?.id ?? ""),
+    ...(start.department && { department: String(start.department.id), ownDepartment: true }),
   };
 }
 

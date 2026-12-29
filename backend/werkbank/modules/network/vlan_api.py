@@ -23,7 +23,7 @@ from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
-from werkbank.modules.network.areas import NetAccess, access_of
+from werkbank.modules.network.areas import NetAccess, OwnAreaRef, access_of
 from werkbank.modules.network.device_links import lock_devices, may_read_racks
 from werkbank.modules.network.ips import (
     BULK_WAIT_SECONDS,
@@ -133,7 +133,7 @@ class VlansOut(BaseModel):
     vlans: list[VlanOut]
     areas: list[Ref]
     # Bereiche, in die die Person VLANs legen darf
-    own_areas: list[Ref]
+    own_areas: list[OwnAreaRef]
     sites: list[Ref]
     departments: list[Ref]
     # Darf die Person ein VLAN ohne Bereich anlegen?
@@ -211,7 +211,7 @@ def list_vlans(user: Reader, db: DbDep) -> VlansOut:
     return VlansOut(
         vlans=_outs(db, user, access, _sorted(db, sites), sites),
         areas=_refs(access.areas),
-        own_areas=_refs(access.choices()),
+        own_areas=access.own_areas(),
         sites=_refs(sites),
         departments=_refs(department_names(db)),
         without_area=access.may_place(None),

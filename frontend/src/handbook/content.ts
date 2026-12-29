@@ -4240,6 +4240,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne IT-Bestand › Verwaltung › Pflegebereiche und wähl „Bereich anlegen“. Die Seite siehst du nur mit „Netz: Verwalten“; vorher bestätigst du deine Anmeldung.",
                   "Gib dem Bereich einen Namen, meist den der Abteilung, und füg Personen oder Profile hinzu.",
+                  "Wähl auf Wunsch die zuständige Abteilung. Sie ist dann bei allem, was in diesem Bereich neu dazukommt, schon ausgewählt.",
                   "Ordne zu, was schon da ist: unter IP-Adressen, VLANs, Racks und Rack-Geräte ankreuzen, „Bearbeiten“, „Bereich“. Wie viele Einträge noch keinen haben, steht auf der Seite der Bereiche; ein Klick auf die Zahl zeigt sie.",
                 ],
               },
@@ -4248,7 +4249,8 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Sobald es einen Bereich gibt, ist er Pflicht, auch wenn du ältere Einträge bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
-                  "Pflegst du nur einen Bereich, ist er schon gewählt. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
+                  "Bist du in genau einem Bereich Mitglied, ist er schon gewählt, auch beim Import. Bei mehreren stehen deine oben. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
+                  "Die zuständige Abteilung folgt dem Bereich, bis du sie selbst wählst. Änderst du sie am Bereich, bleibt sie bei vorhandenen Einträgen, wie sie ist.",
                   "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben. Löschen lässt er sich erst, wenn nichts mehr dazugehört.",
                 ],
               },
@@ -4259,6 +4261,10 @@ export const AREAS: readonly Area[] = [
                   [
                     "Was heißt „wirkt nicht“ bei einer Freigabe?",
                     "Der Person fehlt das Recht „Netz“ oder „Racks & Kabel“ in der Rechteverwaltung. „Lesen“ genügt.",
+                  ],
+                  [
+                    "Wie bekommen vorhandene Einträge die Abteilung?",
+                    "In der Liste nach Bereich gruppieren, die Einträge ankreuzen, „Bearbeiten“, „Zuständige Abteilung“.",
                   ],
                 ],
               },
@@ -5302,7 +5308,7 @@ export const AREAS: readonly Area[] = [
                   "Lass die Spalte „Kennung“ stehen. Daran erkennt die Werkbank vorhandene Einträge, auch wenn du sie umbenennst. Ohne Kennung zählt der Name.",
                   "Eine leere Zelle leert den Wert, eine fehlende Spalte lässt ihn, wie er ist. Bei Pflichtangaben und Auswahlfeldern bleibt der alte Wert.",
                   "„Bereich für neue Einträge“ gilt für alles Neue, bei dem in der Datei keiner steht. Fehlt er, kommt die Vorschau erst, wenn du gewählt hast.",
-                  "„Zuständige Abteilung für neue Einträge“ gilt für alle neuen Netze, VLANs, Racks und Geräte. Vorhandene behalten ihre. Sind mehrere Abteilungen zuständig, lies nacheinander ein, was zu welcher gehört.",
+                  "„Zuständige Abteilung für neue Einträge“ gilt für alle neuen Netze, VLANs, Racks und Geräte. Vorhandene behalten ihre. Vorausgewählt ist die des Bereichs. Sind mehrere Abteilungen zuständig, lies nacheinander ein, was zu welcher gehört.",
                   "Kabel und feste Leitungen werden angelegt und umbenannt, aber nicht umgesteckt. Ältere Dateien mit der Spalte „Strecke“ gehen weiter.",
                   "Einen Stack trägst du bei den Geräten ein: Name, Nummer und beim Master „ja“. Ein leerer Stack nimmt den Switch heraus. Nummern tauschst du nur am Switch selbst.",
                   "Nicht in den Dateien stehen: zuständige Abteilung, Vertrag, Verknüpfung mit der Hardware, eigene Felder und Software. Sie bleiben unverändert.",
@@ -5349,7 +5355,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Unter „Importieren“ „Aus NetBox holen“ wählen, dann Geräte, Racks oder Standorte, oder Netze, VLANs, IP-Adressen und DNS-Zonen. Modelle, Anschlüsse und Kabel kommen von selbst mit.",
-                  "Den Bereich und die zuständige Abteilung für alles Neue wählen. Sollen Einträge zu verschiedenen gehören, hol sie nacheinander. DNS-Zonen haben keins von beiden.",
+                  "Den Bereich und die zuständige Abteilung für alles Neue prüfen oder wählen: Dein Bereich und seine Abteilung sind vorausgewählt, wenn du nur in einem Mitglied bist. Sollen Einträge zu verschiedenen gehören, hol sie nacheinander. DNS-Zonen haben keins von beiden.",
                   "Mit „Nur bestimmte Tenants“ holst du auf Wunsch nur, was ihnen gehört. Der Tenant selbst wird nicht übernommen.",
                   "Unter „Orte aus NetBox“ je Ort den Raum wählen, die Vorschau prüfen und übernehmen.",
                 ],

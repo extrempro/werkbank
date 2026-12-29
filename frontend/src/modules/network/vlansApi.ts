@@ -2,6 +2,7 @@ import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api"
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { NETZ_VLANS_PATH } from "../../navigation";
 import type { PaletteColor } from "../../palette";
+import type { OwnArea } from "./ownArea";
 import type { Placement, Ref } from "./subnetsApi";
 
 const BASE = "/api/netz/vlans";
@@ -73,7 +74,7 @@ export interface VlansData {
   vlans: Vlan[];
   areas: Ref[];
   /** Bereiche, in die ich VLANs legen darf */
-  own_areas: Ref[];
+  own_areas: OwnArea[];
   sites: Ref[];
   departments: Ref[];
   without_area: boolean;

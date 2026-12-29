@@ -36,7 +36,7 @@ from werkbank.modules.inventory.models import (
     InventorySite,
 )
 from werkbank.modules.inventory.personnel_list import KEEP
-from werkbank.modules.network.areas import NetAccess, access_of
+from werkbank.modules.network.areas import NetAccess, OwnAreaRef, access_of
 from werkbank.modules.network.device_links import (
     PURPOSE_MAX,
     DeviceRef,
@@ -437,7 +437,7 @@ class SubnetsOut(BaseModel):
     public: list[PublicOut]
     areas: list[Ref]
     # Bereiche, in die die Person Netze legen darf
-    own_areas: list[Ref]
+    own_areas: list[OwnAreaRef]
     sites: list[Ref]
     # Zur Auswahl für „Zuständig“
     departments: list[Ref]
@@ -720,7 +720,7 @@ def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
         ],
         public=_public(db),
         areas=_refs(access.areas),
-        own_areas=_refs(access.choices()),
+        own_areas=access.own_areas(),
         sites=_refs(labels.sites),
         departments=_refs(labels.departments),
         vlans=[

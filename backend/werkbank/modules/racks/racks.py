@@ -23,7 +23,7 @@ from werkbank.modules.inventory.models import (
 )
 from werkbank.modules.inventory.places import room_place
 from werkbank.modules.inventory.staff import format_number
-from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.network.areas import NetAccess, OwnAreaRef
 from werkbank.modules.network.ips import HistoryOut, _note
 from werkbank.modules.network.responsible import (
     DepartmentIn,
@@ -109,7 +109,7 @@ class RacksOut(BaseModel):
     # Technikräume, in die ein Rack kann (auch ohne Rack)
     rooms: list[RoomRef]
     areas: list[Ref]
-    own_areas: list[Ref]
+    own_areas: list[OwnAreaRef]
     # Zur Auswahl für „Zuständig“
     departments: list[Ref]
     without_area: bool
@@ -172,7 +172,7 @@ def list_racks(user: Reader, db: DbDep) -> RacksOut:
         racks=_racks_out(db, list(db.scalars(select(Rack))), rooms, labels, _devices(db)),
         rooms=list(rooms.values()),
         areas=refs(access.areas),
-        own_areas=refs(access.choices()),
+        own_areas=access.own_areas(),
         departments=refs(labels.departments),
         without_area=access.may_place(None),
         can_create=access.any,

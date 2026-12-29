@@ -24,7 +24,7 @@ import { CIDR_RE } from "./subnetsApi";
 /** Ein übergeordnetes Netz trägt nur eine Abteilung, keine Stelle wie manche älteren Netze. */
 export function parentPlace(parent: ParentNet | null, options: PlaceOptions): PlaceState {
   const place = placeOf(parent && { ...parent, responsible: null }, options);
-  return { ...place, department: String(parent?.department?.id ?? "") };
+  return parent ? { ...place, department: String(parent.department?.id ?? "") } : place;
 }
 
 /** Übergeordnetes Netz anlegen oder ändern (im Fenster). */

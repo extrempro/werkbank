@@ -4,10 +4,6 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-### Geändert
-
-- **Sicherheitskritische Pfade:** Die DNS-Abfrage beim Nameserver (`dns_authority.py`, `dnswire.py`, `internal_dns.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
-
 ## [0.429.0] – 2026-12-29
 
 ### Geändert
@@ -16,6 +12,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Topologie, Netzplan:** Das Feld eines Abschnitts reicht bis zur Mitte und umschließt den Raum mit Core-Switch und Firewall. Die Reihenfolge der Abschnitte kann sich dadurch ändern.
 - **Topologie, Netzplan:** Leitungen zwischen Switches der oberen und der unteren Hälfte laufen neben den Räumen in der Mitte vorbei statt hindurch.
 - **Topologie, Netzplan:** Mehr Abstand zwischen Leitungen und Geräten, Räumen, Abschnitten und Standorten.
+
+## [0.428.0] – 2026-12-29
+
+### Neu
+
+- **Pflegebereiche, zuständige Abteilung:** Am Bereich lässt sich eine Abteilung hinterlegen (`net_areas.department_id`, Migration 0205). Beim Anlegen von Netzen, übergeordneten Netzen, VLANs, Racks und Rack-Geräten, beim Import und beim Holen aus NetBox ist sie unter „Zuständig“ vorausgewählt, bis jemand selbst wählt (`modules/network/ownArea.ts`). Vorhandene Einträge ändern sich nicht. Solange sie an einem Bereich steht, lässt sich die Abteilung nicht löschen.
+
+### Geändert
+
+- **Bereich für neue Einträge:** Ist man in genau einem Bereich Mitglied, ist er vorausgewählt, auch wenn mit „Verwalten“ alle zur Wahl stehen. Eigene Bereiche stehen oben und sind gekennzeichnet. Die Listen liefern dafür je Bereich `member` und `department_id`.
+- **Sicherheitskritische Pfade:** Die DNS-Abfrage beim Nameserver (`dns_authority.py`, `dnswire.py`, `internal_dns.py`) steht in `.github/sicherheitskritisch.txt`. Änderungen daran brauchen damit eine Nachprüfung.
 
 ## [0.427.0] – 2026-12-29
 

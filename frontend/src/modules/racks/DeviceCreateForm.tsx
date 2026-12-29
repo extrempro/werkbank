@@ -44,7 +44,7 @@ import {
   useRackView,
   type Mount,
 } from "./MountFields";
-import { heOf, OwnerFields, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
+import { heOf, OwnerFields, ownerIn, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
 import { heText } from "./layout";
 
 /** Vorgewählter Platz aus der Rackansicht */
@@ -141,7 +141,7 @@ function LoadedForm({
   const proposed = data.own_areas.some((area) => area.id === rackArea)
     ? String(rackArea)
     : ownerOf(null, data).area;
-  const placed = ownArea ? owner : { ...owner, area: proposed };
+  const placed = ownArea ? owner : ownerIn(owner, proposed, data);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
