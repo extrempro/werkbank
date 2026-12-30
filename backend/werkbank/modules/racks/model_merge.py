@@ -256,6 +256,8 @@ def _rename_devices(db: Session, user: CurrentUser, rows: list[RackDevice], name
         before = {"Modell": row.model}
         lines.append(f"{row.id}: {row.name} (vorher {row.model})")
         row.model = name
+        # Gehörte zum alten Modell; die Anschlüsse bleiben beim Zusammenlegen, wie sie sind
+        row.ports_outdated = False
         touch(row, user)
         log(db, user, row, before, {"Modell": name})
     return lines

@@ -246,10 +246,13 @@ def test_devices_follow_their_model(world: World) -> None:
     assert world.send("post", path, {"devices": picks[:1]}) == {"count": 1}
     after = world.send("get", f"/geraete/{same}")
     assert after["outdated"] is None and len(after["ports"][1]["ports"]) == 4
-    # So lassen gilt bis zur nächsten Änderung des Modells
+    # So lassen: Das Gerät weicht jetzt bewusst ab, auch bei der nächsten Änderung
     world.send("delete", f"/geraete/{late}/vormerkung")
     assert world.send("get", path)["total"] == 0
-    assert _put_model(world, model, "Neu", copper, two)["outdated"] == 1
+    history = world.send("get", f"/geraete/{late}/verlauf")
+    assert "nicht übernommen" in str(history[0]["changes"])
+    assert _put_model(world, model, "Neu", copper, _item("SFP", 6, "lwl"))["outdated"] == 1
+    assert [row["id"] for row in world.send("get", path)["devices"]] == [same]
 
     # Nur wer die Geräte pflegt
     world.areas()
@@ -261,6 +264,38 @@ def test_devices_follow_their_model(world: World) -> None:
     world.send("delete", f"/geraete/{same}/vormerkung", code=403)
     world.login(READER, "rack-lesend")
     world.send("get", path, code=403)
+
+
+@pytest.mark.db
+def test_connected_devices_change_together(world: World) -> None:
+    world.login(ADMIN)
+    model = _model(world, "Neu", _item("A", 4), _item("SFP", 4, "lwl"))
+    rack = world.rack()
+    ends = []
+    for unit, name in enumerate(("SW-1", "SW-2"), start=1):
+        device = world.device(name, model_id=model)
+        place = {"rack_id": rack, "side": "vorn", "unit": unit}
+        world.send("put", f"/geraete/{device}/platz", {"place": place})
+        ends.append(world.send("get", f"/geraete/{device}")["ports"][1]["ports"][3]["id"])
+    world.send("post", "/kabel", {"port_id": ends[0], "other_id": ends[1]})
+    # Das Kabel dazwischen fällt an beiden weg
+    assert _put_model(world, model, "Neu", _item("A", 4), _item("SFP", 2, "lwl"))["outdated"] == 2
+    path = f"/modelle/{model}/geraete"
+    shown = world.send("get", path)["devices"]
+    assert all(len(row["change"]["cuts"]) == 1 for row in shown)
+    picks = [{"id": row["id"], "preview": row["change"]["token"]} for row in shown]
+    assert world.send("post", path, {"devices": picks}) == {"count": 2}
+
+
+@pytest.mark.db
+def test_merging_ends_the_hint(world: World) -> None:
+    world.login(ADMIN)
+    model, other = _model(world, "Neu", _item("A", 4)), _model(world, "Zwei", _item("Q", 9))
+    device = world.device("SW-1", model_id=model)
+    assert _put_model(world, model, "Neu", _item("A", 8))["outdated"] == 1
+    body = {"keep": other, "ids": [model], "name": f"{PREFIX} Zwei"}
+    world.send("post", "/modelle/zusammenlegen", body)
+    assert world.send("get", f"/geraete/{device}")["outdated"] is None
 
 
 @pytest.mark.db

@@ -1257,7 +1257,7 @@ export const fetchModelDevices = (id: number, device: number | null) =>
   );
 export const adaptDevices = (id: number, devices: readonly { id: number; preview: string }[]) =>
   postJson<{ count: number }>(`${BASE}/modelle/${id}/geraete`, { devices });
-/** Das Gerät behält seine Anschlüsse, bis sich das Modell wieder ändert */
+/** Das Gerät behält seine Anschlüsse und folgt dem Modell nicht mehr */
 export const keepPorts = (id: number): Saved => deleteJson(`${DEVICES}/${id}/vormerkung`);
 export const deleteModel = (id: number): Deleted => deleteJson(`${BASE}/modelle/${id}`);
 /** Je Modell die Geräte, die seinen Namen tragen */

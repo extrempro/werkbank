@@ -226,6 +226,8 @@ function AddressLinkForm({
   onSaved: (text: string) => void;
   onCancel: () => void;
 }) {
+  const [round, setRound] = useState(0);
+  const [netsFailed, setNetsFailed] = useState(false);
   /** null: wird geladen */
   const [subnets, setSubnets] = useState<Subnet[] | null>(entry ? [] : null);
   const [wanted, setWanted] = useState<Mode | null>(null);
@@ -241,12 +243,17 @@ function AddressLinkForm({
     // Klappt es nicht, lässt sich weiter eine eingetragene zuordnen
     fetchSubnets().then(
       (data) => active && setSubnets(data.subnets),
-      () => active && setSubnets([]),
+      () => {
+        if (active) {
+          setNetsFailed(true);
+          setSubnets((known) => known ?? []);
+        }
+      },
     );
     return () => {
       active = false;
     };
-  }, [isNew]);
+  }, [isNew, round]);
   const { nets, suggested } = netsFor(subnets ?? [], detail);
   const mode: Mode = nets.length > 0 ? (wanted ?? "neu") : "vorhanden";
   const giving = isNew && mode === "neu";
@@ -291,6 +298,10 @@ function AddressLinkForm({
           port_id: port ? Number(port) : null,
           purpose: purpose.trim(),
           management,
+        }).catch((problem: unknown) => {
+          // Vielleicht war jemand schneller: die nächste freie neu holen
+          setRound((current) => current + 1);
+          throw problem;
         }),
     );
   return (
@@ -326,7 +337,10 @@ function AddressLinkForm({
           options={MODES}
           onChange={(value) => {
             setWanted(value);
-            setPurpose(value === "vorhanden" && picked?.kind === "intern" ? picked.purpose : "");
+            // Was schon eingetippt ist, bleibt
+            if (value === "vorhanden" && picked?.kind === "intern" && !purpose) {
+              setPurpose(picked.purpose);
+            }
           }}
         />
       )}
@@ -390,7 +404,9 @@ function AddressLinkForm({
             minLength={2}
             placeholder="Adresse oder Name …"
             hint={
-              nets.length > 0 ? (
+              netsFailed && nets.length === 0 ? (
+                "Deine Netze ließen sich nicht laden. Zur Wahl steht, was schon eingetragen ist; für eine neue Adresse öffne das Fenster noch einmal."
+              ) : nets.length > 0 ? (
                 "Zur Wahl steht, was unter „IP-Adressen“ schon eingetragen ist."
               ) : (
                 <>

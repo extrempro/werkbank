@@ -565,7 +565,7 @@ export function DevicePage({ id }: { id: number }) {
   const fail = (text: string) => setMessage({ kind: "alert", text });
   const keep = () =>
     void keepPorts(device.id).then(
-      () => refresh("Die Anschlüsse bleiben, wie sie sind."),
+      () => refresh("Die Anschlüsse bleiben, auch bei späteren Änderungen am Modell."),
       (problem: unknown) => fail(errorText(problem, "Das ließ sich nicht speichern.")),
     );
   /** Einen Anschluss direkt; fehlt ein VLAN, hilft das Fenster weiter */

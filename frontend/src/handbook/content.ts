@@ -5398,7 +5398,7 @@ export const AREAS: readonly Area[] = [
                   "Bei LWL ist die Steckerform freiwillig. An Switches ist es meist ein Schacht für Module (SFP, breiter: QSFP), am Patchfeld eine feste Buchse: LC (zwei kleine nebeneinander), SC (größer, eckig), ST (rund), E2000 (mit Klappe) oder MPO (viele Fasern in einem Stecker).",
                   "Auf Fotos rät die Werkbank die LWL-Form nicht. Du wählst sie beim Einzeichnen mit „Andere Art“ oder später in der Zeile. Ob ein Kabel dazu passt, prüft sie nicht.",
                   "Änderst du die Anschlüsse eines Modells, fragt die Werkbank nach dem Speichern, welche Geräte sie übernehmen. Kabel, Beschriftungen und VLANs bleiben, solange es den Anschluss weiter gibt. Ginge etwas verloren, steht es dabei, und das Gerät ist nicht vorgewählt.",
-                  "Mit „Später“ bleibt alles, wie es ist. Am Gerät steht dann „Das Modell hat inzwischen andere Anschlüsse“, mit „Anschlüsse anpassen“ und „So lassen“.",
+                  "Mit „Später“ bleibt alles, wie es ist. Am Gerät steht dann „Das Modell hat inzwischen andere Anschlüsse“, mit „Anschlüsse anpassen“ und „So lassen“. Nach „So lassen“ fragt die Werkbank bei diesem Gerät nicht mehr.",
                   "Gefragt wird nur bei Geräten, die vorher genau die Anschlüsse des Modells hatten. Die Größe holst du am Gerät unter „Bearbeiten“.",
                   "Aus der Art ergibt sich, ob Geräte aktiv oder passiv sind. Nur bei „Sonstiges“ wählst du es; das gilt als Vorschlag für neue Geräte.",
                   "Verknüpfst du es mit einem Modell im IT-Bestand, wird es beim Eintragen eines solchen Geräts vorgeschlagen.",

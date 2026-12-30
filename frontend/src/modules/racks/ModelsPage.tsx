@@ -263,8 +263,9 @@ function ModelForm({
         <>
           {model && (
             <p className="small field-wide">
-              Gilt für neue Geräte. Vorhandene behalten ihre Größe; ob sie neue Anschlüsse
-              übernehmen, wählst du nach dem Speichern.
+              {draft.name.trim().toLocaleLowerCase("de") === model.name.toLocaleLowerCase("de")
+                ? "Gilt für neue Geräte. Vorhandene behalten ihre Größe; ob sie neue Anschlüsse übernehmen, wählst du nach dem Speichern."
+                : "Mit neuem Namen gehören vorhandene Geräte nicht mehr zu diesem Modell. Sie behalten ihren Modellnamen, ihre Größe und ihre Anschlüsse."}
               {hasPhotos &&
                 " Änderst du den Namen, zeigen Geräte mit dem bisherigen Namen keine Fotos mehr."}
             </p>

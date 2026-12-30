@@ -34,6 +34,7 @@ export function ModelDevicesDialog({
   const [data, setData] = useState<ModelDevices | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [touched, setTouched] = useState<ReadonlyMap<number, boolean>>(new Map());
+  const [round, setRound] = useState(0);
   const state = useSave(() => undefined);
   const dirty = useDirty([touched.size]);
   useEffect(() => {
@@ -46,7 +47,7 @@ export function ModelDevicesDialog({
     return () => {
       active = false;
     };
-  }, [model, device]);
+  }, [model, device, round]);
 
   const single = device !== null;
   const isOn = (row: ModelDevice) =>
@@ -64,7 +65,11 @@ export function ModelDevicesDialog({
         adaptDevices(
           model,
           chosen.map((row) => ({ id: row.id, preview: row.change.token })),
-        ),
+        ).catch((problem: unknown) => {
+          // Die Liste ist überholt: gleich die neue zeigen, der Grund steht unten
+          setRound((current) => current + 1);
+          throw problem;
+        }),
       () =>
         onDone(
           single
