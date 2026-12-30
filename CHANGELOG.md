@@ -23,6 +23,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Rack-Geräte, Foto:** Zwei Steckmodule mit eigener Bezeichnung (z. B. „A“ und „B“) fehlten auf dem Foto, wenn sie am Modell als ein Block eingezeichnet waren (`at_device` in `photo_layout.py`).
 - **„Gezeichnet“:** Hochkant sitzende Stecker sind richtig gedreht, runde Lüfter gelten nicht mehr als Buchse.
 
+## [0.439.0] – 2026-12-30
+
+### Geändert
+
+- **Netzplan, Internet:** Eine Linie ins Internet hat nur noch, wessen Standardroute über eine WAN-Schnittstelle führt, je Leitung eine (`exits.py`, aus Konfiguration und Routingtabelle der FortiGate, nichts gespeichert). Ohne eigenen Ausgang keine Linie; reicht es nicht für eine Aussage oder fehlt das Leserecht auf die FortiGates, bleibt „Internet (angenommen)“, jetzt gepunktet. Karte, Liste und Excel nennen die Leitungen, 3D zeigt eine Linie je Firewall.
+
 ## [0.438.1] – 2026-12-30
 
 ### Behoben

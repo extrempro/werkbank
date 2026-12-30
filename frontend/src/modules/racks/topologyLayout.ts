@@ -1,5 +1,6 @@
 import type { Area } from "./cableCamera";
 import {
+  exitsOf,
   anchorOf,
   type HaPair,
   type NetLink,
@@ -842,7 +843,7 @@ function railsOf(
     ports: pins,
   };
 }
-const kindOf = (key: string) => (key === "netz" ? 0 : key.startsWith("vpn") ? 1 : 2);
+const kindOf = (key: string) => (key.startsWith("netz") ? 0 : key.startsWith("vpn") ? 1 : 2);
 const rankIn = (order: readonly string[], key: string) => {
   const at = order.indexOf(key);
   return at < 0 ? order.length : at;
@@ -1284,8 +1285,11 @@ function arranged(
   return { placed, net };
 }
 
-/** Oben im Plan und eine Firewall: Dort nimmt der Plan den Weg ins Internet an */
-export const isGate = (unit: NetUnit) => unit.kind === "firewall" && unit.depth === 0;
+/** Geht es an diesem Gerät ins Internet, sicher oder angenommen? */
+export const isGate = (unit: NetUnit) => exitsOf(unit).length > 0;
+/** Die ersten Leitungen aller Firewalls teilen sich eine Spur, die zweiten die nächste */
+const exitKey = (index: number) => (index === 0 ? "netz" : `netz-${index}`);
+const isExit = (key: string) => key.startsWith("netz");
 
 const siteOf = (unit: NetUnit) => unit.room?.site_id ?? 0;
 export const linkKey = (id: number) => `kabel-${id}`;
@@ -1323,9 +1327,11 @@ function wiresOf(
       outer.push(key);
     }
   };
-  for (const unit of units.filter(isGate)) {
-    wires.push({ a: unit, b: null, key: "netz" });
-    outer[0] = "netz";
+  for (const unit of units) {
+    exitsOf(unit).forEach((_, index) => {
+      wires.push({ a: unit, b: null, key: exitKey(index) });
+      outer[index] = exitKey(index);
+    });
   }
   const lanes = hubsOf(tunnels);
   tunnels.forEach((tunnel) => add(tunnel.a, tunnel.b, tunnelKey(lanes.get(tunnel) ?? 0)));
@@ -1341,9 +1347,9 @@ export function drawingOf(data: Topology, moves: Moves = {}): NetDrawing {
   const points = [
     ...data.links.map((link) => wayOf(drawing, link)),
     ...data.tunnels.map((tunnel) => tunnelWay(drawing, tunnel, lanes.get(tunnel) ?? 0)),
-    ...[...drawing.boxes.values()]
-      .filter(({ unit }) => isGate(unit))
-      .map((box) => gateWay(drawing, box)),
+    ...[...drawing.boxes.values()].flatMap((box) =>
+      exitsOf(box.unit).map((_, index) => gateWay(drawing, box, index)),
+    ),
     ...pairsOf(data.units).map((pair) => haWay(drawing, pair)?.d ?? ""),
   ]
     .filter(Boolean)
@@ -1761,13 +1767,19 @@ export function wayOf(drawing: NetDrawing, link: NetLink): string {
   return pathOf(b.head ? outward(b, a, site) : sideways(a, b, site));
 }
 
-/** Von der Firewall zum Internet */
-export function gateWay(drawing: NetDrawing, gate: Box): string {
+/** So breit ist die Unterseite der Wolke, an der die Leitungen ankommen */
+const CLOUD_WIDTH = 100;
+/** Von der Firewall zum Internet; `index`: die wievielte ihrer Leitungen */
+export function gateWay(drawing: NetDrawing, gate: Box, index = 0): string {
   const cloud = drawing.internet ?? [0, 0];
-  const way = leave(drawing, gate, "netz");
+  const way = leave(drawing, gate, exitKey(index));
   const [x, y] = way.at(-1)!;
-  const free = freeY(drawing, [x, y], cloud, 0);
-  return pathOf([...way, [x, free], [cloud[0], free], cloud]);
+  const free = freeY(drawing, [x, y], cloud, index * LANE);
+  // Mehrere kommen nebeneinander an, um die Mitte verteilt
+  const count = drawing.outer.filter(isExit).length;
+  const step = Math.min(LANE, CLOUD_WIDTH / count);
+  const at = cloud[0] + (index - (count - 1) / 2) * step;
+  return pathOf([...way, [x, free], [at, free], [at, cloud[1]]]);
 }
 
 /** Tunnel derselben Firewall teilen sich eine Spur: zuerst die mit den meisten */

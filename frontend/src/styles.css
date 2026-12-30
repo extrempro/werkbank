@@ -32214,6 +32214,10 @@ tr[data-art="uebergeordnet"] > th {
   stroke-dasharray: 6 5;
 }
 
+.topo-link[data-stand="angenommen"] {
+  stroke-dasharray: 3 7;
+}
+
 .topo-link[data-stand="vpn"] {
   stroke-dasharray: 14 8;
 }
@@ -32482,6 +32486,10 @@ tr[data-art="uebergeordnet"] > th {
 
 .topo-legend i:is([data-stand="unbestaetigt"], [data-stand="vpn"]) {
   border-top-style: dashed;
+}
+
+.topo-legend i[data-stand="angenommen"] {
+  border-top-style: dotted;
 }
 
 /* Strich und Punkt wie im Plan; das kann ein Rahmen nicht */

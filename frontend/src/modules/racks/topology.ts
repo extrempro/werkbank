@@ -55,6 +55,28 @@ export interface NetIssue {
   can_edit: boolean;
 }
 
+/** Leitung einer Firewall ins Internet */
+export interface NetExit {
+  interface: string;
+  /** Bezeichnung aus der FortiGate; leer: keine */
+  alias: string;
+}
+/** „DSL (wan1)“ */
+export const exitName = ({ interface: name, alias }: NetExit) =>
+  alias ? `${alias} (${name})` : name;
+/** Leitungen, die der Plan zeichnet; `null`: angenommen, weil die Angaben fehlen */
+export const exitsOf = ({ kind, depth, exits }: NetUnit): readonly (NetExit | null)[] =>
+  exits ?? (kind === "firewall" && depth === 0 ? [null] : []);
+/** Für Karte und Liste; leer: keine Firewall oder ohne jede Angabe */
+export function exitText(unit: NetUnit): string {
+  if (unit.exits === null) {
+    return exitsOf(unit).length > 0 ? "Internet angenommen" : "";
+  }
+  return unit.exits.length > 0
+    ? `Internet über ${unit.exits.map(exitName).join(", ")}`
+    : "kein eigener Ausgang ins Internet";
+}
+
 /** Alle VPN-Tunnel zwischen zwei Firewalls */
 export interface NetTunnel {
   a: number;
@@ -216,6 +238,8 @@ export interface NetUnit {
   can_move: boolean;
   /** Zahl der VPN-Tunnel dieser Firewall oder ihres Verbunds */
   tunnels: number;
+  /** Leitungen dieser Firewall ins Internet; leer: keine eigene; null: nicht zu erkennen */
+  exits: NetExit[] | null;
   /** im selben Raum ein Gerät für alle Mitglieder, sonst je Mitglied eins */
   ha: HaCluster | null;
 }

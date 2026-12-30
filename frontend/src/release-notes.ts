@@ -68,6 +68,34 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.439.0",
+    date: "2026-12-30",
+    summary: "Der Netzplan zeigt, welche Firewall wirklich selbst ins Internet geht.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie, Netzplan: Eine Firewall hat nur noch dann eine Linie ins Internet, wenn sie laut ihrer Einstellungen einen eigenen Ausgang hat. Bei zwei Leitungen siehst du zwei Linien.",
+          "Die Karte der Firewall nennt ihre Leitungen mit Namen, zum Beispiel „DSL (wan1)“. Liste und Excel auch.",
+          "Kann die Werkbank es nicht erkennen, bleibt es bei „Internet (angenommen)“. Diese Linie ist jetzt gepunktet.",
+          "Die Leitungen siehst du, wenn du die FortiGates im IT-Monitoring ansehen darfst.",
+        ],
+        images: [
+          {
+            file: "0.439.0-netzplan-vorher.webp",
+            alt: "Bisher: Von jeder Firewall führt eine Linie zum Internet, auch wenn das nur angenommen ist",
+            label: "Vorher",
+          },
+          {
+            file: "0.439.0-netzplan-nachher.webp",
+            alt: "Neu: Zwei Linien von der Firewall mit zwei Leitungen und keine von der Firewall ohne eigenen Ausgang",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.438.1",
     date: "2026-12-30",
     summary: "Räume haben beim Einzeichnen dieselben Farben wie danach im Grundriss.",

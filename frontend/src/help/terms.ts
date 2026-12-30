@@ -678,6 +678,11 @@ export const HELP = {
     text: "Eine Verbindung ist eingetragen (als Kabel), gelesen (der Switch meldet seinen Nachbarn) oder beides. Gelesenes ändert deine Einträge nie von selbst.",
     topic: ["it-bestand", "topologie"],
   },
+  "racks.netzplan-internet": {
+    term: "Internet im Netzplan",
+    text: "Gelesen aus den Standardrouten der FortiGate: Führt eine über eine WAN-Schnittstelle, ist das ein eigener Ausgang. Ob die Leitung gerade steht, zeigt der Plan nicht.",
+    topic: ["it-bestand", "topologie"],
+  },
   "racks.netzplan-ausfall": {
     term: "Fällt es aus",
     text: "Berechnet aus den bekannten Verbindungen: wer keinen Weg mehr zur Firewall hat. Die Angabe ist nur so gut wie die Leitungen im Plan.",
