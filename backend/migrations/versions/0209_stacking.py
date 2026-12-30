@@ -19,16 +19,29 @@ PORTS = """
     WHERE g.id = rack_ports.group_id AND lower(g.kind) = 'stacking' AND rack_ports.poe <> ''
 """
 # Anschlüsse der Modelle und ihre Lage auf den Fotos liegen als Listen von Objekten
-LISTS = """
-    UPDATE {table} SET {column} = (
+MODEL_PORTS = """
+    UPDATE rack_models SET ports = (
         SELECT jsonb_agg(
             CASE WHEN lower(item ->> 'kind') = 'stacking' THEN item || CAST(:change AS jsonb)
                  ELSE item END ORDER BY place
         )
-        FROM jsonb_array_elements({column}) WITH ORDINALITY AS list(item, place)
+        FROM jsonb_array_elements(ports) WITH ORDINALITY AS list(item, place)
     )
     WHERE EXISTS (
-        SELECT 1 FROM jsonb_array_elements({column}) AS item
+        SELECT 1 FROM jsonb_array_elements(ports) AS item
+        WHERE lower(item ->> 'kind') = 'stacking'
+    )
+"""
+PHOTO_LAYOUT = """
+    UPDATE rack_model_photos SET layout = (
+        SELECT jsonb_agg(
+            CASE WHEN lower(item ->> 'kind') = 'stacking' THEN item || CAST(:change AS jsonb)
+                 ELSE item END ORDER BY place
+        )
+        FROM jsonb_array_elements(layout) WITH ORDINALITY AS list(item, place)
+    )
+    WHERE EXISTS (
+        SELECT 1 FROM jsonb_array_elements(layout) AS item
         WHERE lower(item ->> 'kind') = 'stacking'
     )
 """
@@ -40,11 +53,9 @@ def _set_kind(kind: str) -> None:
         "UPDATE rack_runs SET kind = :kind WHERE lower(kind) = 'stacking'",
     ):
         op.execute(sa.text(groups).bindparams(kind=kind))
-    for table, column, change in (
-        ("rack_models", "ports", f'{{"kind": "{kind}", "poe": null}}'),
-        ("rack_model_photos", "layout", f'{{"kind": "{kind}"}}'),
-    ):
-        op.execute(sa.text(LISTS.format(table=table, column=column)).bindparams(change=change))
+    ports = f'{{"kind": "{kind}", "poe": null}}'
+    op.execute(sa.text(MODEL_PORTS).bindparams(change=ports))
+    op.execute(sa.text(PHOTO_LAYOUT).bindparams(change=f'{{"kind": "{kind}"}}'))
 
 
 def upgrade() -> None:
