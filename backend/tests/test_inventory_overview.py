@@ -248,6 +248,9 @@ def test_cables_count_at_both_ends(net: Net) -> None:
 def test_nets_that_fill_up(net: Net) -> None:
     now = now_utc()
     old = now - timedelta(days=400)
+    # Der Verlauf hängt an keinem Netz: Andere Tests lassen hier welchen liegen
+    leftover = delete(NetIpHistory).where(NetIpHistory.address.like("10.0.%"))
+    net.db.execute(leftover)
     # /28: 14 Adressen, davon 8 vergeben
     growing = subnet(net, "10.0.0.0/28", created_at=old)
     subnet(net, "10.0.1.0/28", created_at=old)
@@ -279,7 +282,7 @@ def test_nets_that_fill_up(net: Net) -> None:
         nets = load(net, "planning")["nets"]
     finally:
         net.db.rollback()
-        net.db.execute(delete(NetIpHistory).where(NetIpHistory.address.like("10.0.%")))
+        net.db.execute(leftover)
         net.db.commit()
     [row] = nets["rows"]
     # 6 frei, 6 dazu in einem halben Jahr: reicht noch etwa so lange

@@ -17252,7 +17252,6 @@ input[type="file"] {
 
 .stat-tile-split {
   display: flex;
-  gap: 2px;
   height: 12px;
   margin-bottom: var(--abstand-2);
 }
@@ -17261,6 +17260,11 @@ input[type="file"] {
   flex-basis: 0;
   min-width: 4px;
   border-radius: 2px;
+}
+
+/* Trennstrich in der Farbe der Karte */
+.stat-tile-split i + i {
+  border-left: 2px solid var(--farbe-flaeche);
 }
 
 .stat-tile ul {
