@@ -122,3 +122,22 @@ describe("Feedback", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+it("stellt „Rückgängig“ und den Weg zum Eintrag nebeneinander unter den Text", () => {
+  const back = vi.fn();
+  render(
+    <Host
+      initial={{
+        kind: "status",
+        text: "Ausgebaut.",
+        action: { label: "Wieder einbauen", onClick: back },
+        link: { label: "Gerät öffnen", to: "/geraet" },
+      }}
+    />,
+  );
+  const link = screen.getByRole("link", { name: "Gerät öffnen" });
+  expect(link).toHaveAttribute("href", "/geraet");
+  expect(link.parentElement).toHaveClass("feedback-both");
+  fireEvent.click(screen.getByRole("button", { name: "Wieder einbauen" }));
+  expect(back).toHaveBeenCalledOnce();
+});

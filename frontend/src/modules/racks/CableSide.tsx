@@ -15,6 +15,7 @@ import type { Choice } from "./CableStage";
 import type { Targets } from "./cableTargets";
 import { fittedIn, heText, seatText, type Fitted } from "./layout";
 import { portTitle, racks as rackCount, roomLabel } from "./parts";
+import { deviceFromRoom } from "./rackReturn";
 import { WayPanel } from "./WayPanel";
 
 /** Gerät und Anschluss, nach der Nummer des Anschlusses */
@@ -240,7 +241,10 @@ export function CableSide({
             <br />
             {roomLabel(here.data.room)}, {rack.name}, {seatText(device)}
           </p>
-          <Link to={devicePath(device.id)} className="button button-secondary">
+          <Link
+            to={deviceFromRoom(device.id, { cables: solid ? "3d" : "kabel", from })}
+            className="button button-secondary"
+          >
             Gerät öffnen
           </Link>
         </>
