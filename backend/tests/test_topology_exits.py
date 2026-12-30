@@ -15,7 +15,7 @@ from tests.test_vlan_check import ALL
 from tests.xlsx_util import sheet_rows
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgSnapshot
 from werkbank.modules.racks.exits import exits_of
-from werkbank.modules.racks.tunnels import Gate, match
+from werkbank.modules.racks.tunnels import ANY, Gate, match
 
 LINE = "10.0.0.2"
 
@@ -88,9 +88,16 @@ def test_default_route_to_another_site() -> None:
     assert exits(gate(ports, static, tunnel("hq", "10.0.0.1", "wan2"), own=line)) == []
     # Hinter einem Router des Anbieters ist die eigene Adresse auch privat
     assert exits(gate(ports, static, tunnel("hq", HQ, "wan2"), own=line)) == ["wan2"]
-    # Das Gateway ist eine andere eigene FortiGate
+    # Das Gateway sieht aus wie eine andere eigene FortiGate, kann aber auch der Router des
+    # Anbieters mit derselben privaten Adresse sein
     other = Gate(2, "fg-2", [2], [("lan", "10.0.0.9")], [])
-    assert exits(gate(ports, static, own=line), other) == []
+    assert exits(gate(ports, static, own=line), other) is None
+    # Auch, wenn es nur in der Routingtabelle steht
+    table = [{"dst": "0.0.0.0/0", "interface": "wan2", "gateway": "10.0.0.9"}]
+    dynamic = gate(ports, [route("wan2", ANY[1])], own=line, table=table)
+    assert exits(dynamic, other) is None
+    member = gate(ports, [route("")], own=line, table=table, sdwan_zones={"wan": ["wan2"]})
+    assert exits(member, other) is None
 
 
 def test_unclear_stays_unclear() -> None:
@@ -108,6 +115,33 @@ def test_sdwan_stands_for_its_members() -> None:
     zones = {"virtual-wan-link": ["wan1", "wan2"], "leer": []}
     assert exits(gate(ports, [route("")], sdwan_zones=zones)) == ["wan1", "wan2"]
     assert exits(gate(ports, [route("virtual-wan-link")], sdwan_zones=zones)) == ["wan1", "wan2"]
+
+    # Bei mehreren Zonen ist nicht zu erkennen, welche gemeint ist: Es zählt die Routingtabelle
+    zones = {"virtual-wan-link": ["wan1"], "intern": ["wan2"]}
+    assert exits(gate(ports, [route("")], sdwan_zones=zones)) is None
+    table = [{"dst": "0.0.0.0/0", "interface": "wan1"}]
+    assert exits(gate(ports, [route("")], sdwan_zones=zones, table=table)) == ["wan1"]
+    # Eine Zone nur aus Tunneln ist keine zweite Leitung
+    zones = {"virtual-wan-link": ["wan1"], "overlay": ["hq"]}
+    ports = [port("wan1"), port("hq", "", type="tunnel")]
+    assert exits(gate(ports, [route("")], sdwan_zones=zones)) == ["wan1"]
+    # SD-WAN nicht gelesen
+    assert exits(gate(ports, [route("")], sdwan_zones={})) is None
+
+
+def test_broken_members_do_not_break_the_plan() -> None:
+    values: list[list[Any]] = [[{}], [[]], [{"a": [1]}], [None], [5]]
+    for broken in values:
+        one = gate([port("wan1")], [route("")], sdwan_zones={"wan": broken})
+        assert exits(one) is None
+
+
+def test_more_ways_to_write_it() -> None:
+    halves = [route("wan1", dst="0.0.0.0/1"), route("wan1", dst="128.0.0.0/1")]
+    assert exits(gate([port("wan1")], halves)) == ["wan1"]
+    # Ein VLAN auf einem abgeschalteten Anschluss
+    ports = [port("wan1", status=False), port("wan1.7", type="vlan", parent="wan1")]
+    assert exits(gate(ports, [route("wan1.7")])) == []
 
 
 @pytest.mark.db

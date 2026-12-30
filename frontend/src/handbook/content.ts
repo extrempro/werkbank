@@ -4751,7 +4751,7 @@ export const AREAS: readonly Area[] = [
                   "Keine Linie: Die Firewall hat keinen eigenen Ausgang, zum Beispiel weil alles über den Tunnel zu einem anderen Standort geht.",
                   "Gepunktete Linie, „Internet (angenommen)“: Die Angaben fehlen oder sind nicht eindeutig. In 3D ist sie gestrichelt.",
                   "Klick auf die Firewall nennt ihre Leitungen mit dem Alias der Schnittstelle, zum Beispiel „DSL (wan1)“. Auch Liste und Excel nennen sie.",
-                  "Als WAN zählt eine Schnittstelle mit der Rolle „WAN“, in SD-WAN oder mit einer öffentlichen Adresse. Fehlt eine Leitung, prüf an der FortiGate die Rolle und die Standardroute.",
+                  "Als WAN zählt eine Schnittstelle mit der Rolle „WAN“ oder mit einer öffentlichen Adresse, auch als Mitglied in SD-WAN. Fehlt eine Leitung, prüf an der FortiGate die Rolle und die Standardroute.",
                   "Ob eine Leitung gerade steht, zeigt der Plan nicht. Auch beim Ausfall zählen die Leitungen ins Internet nicht mit.",
                 ],
               },

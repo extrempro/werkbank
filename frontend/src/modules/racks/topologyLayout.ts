@@ -1767,6 +1767,8 @@ export function wayOf(drawing: NetDrawing, link: NetLink): string {
   return pathOf(b.head ? outward(b, a, site) : sideways(a, b, site));
 }
 
+/** So breit ist die Unterseite der Wolke, an der die Leitungen ankommen */
+const CLOUD_WIDTH = 100;
 /** Von der Firewall zum Internet; `index`: die wievielte ihrer Leitungen */
 export function gateWay(drawing: NetDrawing, gate: Box, index = 0): string {
   const cloud = drawing.internet ?? [0, 0];
@@ -1775,7 +1777,8 @@ export function gateWay(drawing: NetDrawing, gate: Box, index = 0): string {
   const free = freeY(drawing, [x, y], cloud, index * LANE);
   // Mehrere kommen nebeneinander an, um die Mitte verteilt
   const count = drawing.outer.filter(isExit).length;
-  const at = cloud[0] + (index - (Math.max(count, 1) - 1) / 2) * LANE;
+  const step = Math.min(LANE, CLOUD_WIDTH / count);
+  const at = cloud[0] + (index - (count - 1) / 2) * step;
   return pathOf([...way, [x, free], [at, free], [at, cloud[1]]]);
 }
 

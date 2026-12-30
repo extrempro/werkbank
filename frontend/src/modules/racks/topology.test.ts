@@ -857,6 +857,14 @@ describe("Netzplan: Anordnung", () => {
     expect(Math.abs(one!.at(-1)![0] - other!.at(-1)![0])).toBeGreaterThanOrEqual(10);
     expect(one!.at(-1)![1]).toBe(drawing.internet![1]);
     expect(drawingOf(with_([])).internet).toBeNull();
+    // Auch viele Leitungen enden an der Wolke
+    const many = drawingOf(
+      with_(Array.from({ length: 12 }, (_, no) => ({ interface: `wan${no}`, alias: "" }))),
+    );
+    for (let index = 0; index < 12; index++) {
+      const end = corners(gateWay(many, many.boxes.get(named("fw-1").id)!, index)).at(-1)!;
+      expect(Math.abs(end[0] - many.internet![0])).toBeLessThan(55);
+    }
     // Was gelesen ist, gilt auch ohne bekannte Leitung im Haus
     expect(
       drawingOf(with_([{ interface: "wan1", alias: "" }], { depth: null })).internet,

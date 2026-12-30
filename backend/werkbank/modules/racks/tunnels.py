@@ -42,7 +42,7 @@ PRIVATE = [
 
 
 # Was außer Schnittstellen und Tunneln für den Weg ins Internet nötig ist
-ROUTING = ("static_routes", "zones", "sdwan_zones")
+ROUTING = ("static_routes", "sdwan_zones")
 
 
 def way_to(address: str) -> Way:
@@ -83,7 +83,7 @@ class Gate:
     tunnels: list[dict[str, Any]]
     # Interface → Alias, soweit eingetragen
     aliases: dict[str, str] = field(default_factory=dict)
-    # Für den Weg ins Internet (exits.py): Schnittstellen, Zonen und Standardrouten
+    # Für den Weg ins Internet (exits.py): Schnittstellen, SD-WAN und Standardrouten
     config: dict[str, Any] = field(default_factory=dict)
     # Routingtabelle des letzten Abrufs; leer: nicht gelesen
     routes: list[dict[str, Any]] = field(default_factory=list)
@@ -212,7 +212,6 @@ def read_gates(db: Session, serials: dict[str, int]) -> list[Gate]:
                 config={
                     "interfaces": dicts(part.interfaces),
                     "static_routes": dicts(part.static_routes),
-                    "zones": dicts(part.zones),
                     "sdwan_zones": {
                         name: members
                         for name, members in (

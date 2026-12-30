@@ -1156,11 +1156,11 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
     links = _links(fold.graph, fold.plugs, vlans)
     by_pair = {frozenset({link.a, link.b}): link.id for link in links}
     tunnels = tunnels_of(db, state.units, ha) if sees_tunnels(user) else Tunnels()
-    exits = {
-        gate.unit: exits_of(gate, tunnels.gates, tunnels.rows)
-        for gate in reversed(tunnels.gates)
-        if gate.unit is not None
-    }
+    exits: dict[int, list[ExitOut] | None] = {}
+    for gate in tunnels.gates:
+        # Mehrere Stände für dasselbe Gerät: Der erste mit einer Aussage gilt
+        if gate.unit is not None and exits.get(gate.unit) is None:
+            exits[gate.unit] = exits_of(gate, tunnels.gates, tunnels.rows)
     rows = _unit_rows(db, user, state, fold, now)
     for row in rows:
         ways = (frozenset({row.id, other}) for other in fold.graph.above(row.id))
