@@ -231,6 +231,7 @@ describe("Eingang oder Ausgang in der Maske", () => {
       rows: 1,
       poe: null,
       flow: "ausgang",
+      plug: "",
     },
   ]);
   it("fragt nur bei Strom und bietet am Server „ohne Angabe“ nicht an", () => {

@@ -54,9 +54,10 @@ from werkbank.modules.racks.port_vlans import (
     sites_of,
 )
 from werkbank.modules.racks.ports import PortGroupIn, PortGroupOut, groups_of, port_name
-from werkbank.modules.racks.supply import FLOWS, POWER, Flow
+from werkbank.modules.racks.supply import FLOWS, PLUGS, POWER, Flow, Plug
 
-ONLY_POWER = "„Stromrichtung“ gibt es nur an Stromanschlüssen."
+PLUG = "Steckerform"
+ONLY_POWER = f"„Stromrichtung“ und „{PLUG}“ gibt es nur an Stromanschlüssen."
 POE = {"liefert": "liefert", "braucht": "braucht"}
 
 UNTAGGED = "VLAN untagged"
@@ -130,6 +131,11 @@ class Ports(RackTable):
             "Eingang oder Ausgang; gilt für alle Anschlüsse mit derselben Bezeichnung",
             keep_empty=True,
         ),
+        Column(
+            PLUG,
+            f"{', '.join(PLUGS)}; gilt für alle Anschlüsse mit derselben Bezeichnung",
+            keep_empty=True,
+        ),
         Column(UNTAGGED, "Nummer; nur bei Switches"),
         Column(TAGGED, "Nummern, z. B. 20, 30-32, oder „alle“; nur bei Switches"),
     )
@@ -152,6 +158,7 @@ class Ports(RackTable):
                 RackPort.poe,
                 RackPort.poe_standard,
                 RackPortGroup.flow,
+                RackPortGroup.plug,
             )
             .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
             .join(RackDevice, RackDevice.id == RackPortGroup.device_id)
@@ -173,10 +180,11 @@ class Ports(RackTable):
                 "PoE": poe,
                 "PoE-Standard": standard,
                 "Stromrichtung": FLOWS.get(flow, ""),
+                PLUG: plug,
                 UNTAGGED: vlans.get(port_id, ("", ""))[0],
                 TAGGED: vlans.get(port_id, ("", ""))[1],
             }
-            for port_id, device, prefix, no, kind, side, label, poe, standard, flow in (
+            for port_id, device, prefix, no, kind, side, label, poe, standard, flow, plug in (
                 ctx.db.execute(_where(query, RackPort.id, ids)).all()
             )
         }
@@ -218,6 +226,8 @@ class Ports(RackTable):
             return choice(text, {"af": "af", "at": "at", "bt": "bt"}, column) if text else ""
         if column == "Stromrichtung":
             return choice(text, FLOWS, column) if text else ""
+        if column == PLUG:
+            return choice(text, {plug: plug for plug in PLUGS}, column) if text else ""
         if column == UNTAGGED:
             return (
                 "" if text.casefold() in ("", NO_VLAN) else number(text, 1, VLAN_MAX, column)
@@ -233,11 +243,16 @@ class Ports(RackTable):
             item.values.pop(TAGGED, None)
         _check_vlans(ctx, item)
         _replace_far(ctx, item)
-        if item.values.get("Stromrichtung") and merged(item).get("Art", "") not in (
+        if (item.values.get("Stromrichtung") or item.values.get(PLUG)) and merged(item).get(
+            "Art", ""
+        ) not in (
             "",
             PORT_TEXT[POWER],
         ):
             raise RowError(ONLY_POWER)
+        flow, plug = item.values.get("Stromrichtung"), merged(item).get(PLUG)
+        if flow and plug and flow != (fixed := FLOWS[PLUGS[plug]]):
+            raise RowError(f"{plug} ist immer ein {fixed}.")
         if item.before is None:
             return
         for column in ("Gerät", "Anschluss", "Art", "Seite"):
@@ -269,14 +284,19 @@ class Ports(RackTable):
             for _, values in rows
         }
         # Nur, was in der Datei steht: Die übrigen Anschlüsse der Gruppe ziehen mit
-        flows = {
-            values["Anschluss"]: flow
-            for item, values in rows
-            if (flow := item.values.get("Stromrichtung"))
-        }
-        groups = _grown(ctx, device_id, new) if new or flows else None
+        flows, plugs = (
+            {
+                values["Anschluss"]: text
+                for item, values in rows
+                if (text := item.values.get(column))
+            }
+            for column in ("Stromrichtung", PLUG)
+        )
+        groups = _grown(ctx, device_id, new) if new or flows or plugs else None
         if groups:
-            _set_flows(groups, flows, groups_of(ctx.db, device_id))
+            existing = groups_of(ctx.db, device_id)
+            _set_flows(groups, flows, existing)
+            _set_plugs(groups, plugs, existing)
         changed = [
             (item, values)
             for item, values in rows
@@ -490,6 +510,37 @@ def _set_flows(
             if group.kind != POWER:
                 raise RowError(ONLY_POWER)
             group.flow = cast("Flow", key_for(found, FLOWS))
+
+
+def _set_plugs(
+    groups: list[PortGroupIn], plugs: dict[str, str], existing: list[PortGroupOut]
+) -> None:
+    """Die Steckerform, nach denselben Regeln wie die Richtung, die mit ihr feststeht"""
+    by_prefix: dict[str, str] = {}
+    for name, plug in plugs.items():
+        prefix, _ = split_port(name)
+        if by_prefix.setdefault(prefix.lower(), plug) != plug:
+            raise RowError(
+                f"„{prefix or name}“ kann nicht {by_prefix[prefix.lower()]} und {plug} zugleich "
+                "sein. Gib beiden eine eigene Bezeichnung."
+            )
+    for old in existing:
+        new = by_prefix.get(old.prefix.lower())
+        if new is None or (old.plug in ("", new) and old.flow in ("", PLUGS[new])):
+            continue
+        if left := [port.name for port in old.ports if port.name not in plugs]:
+            raise RowError(
+                f"Die Steckerform gilt für alle Anschlüsse von „{old.prefix or old.kind_text}“. "
+                f"Trag „{new}“ auch bei {left[0]} ein oder ändere es am Gerät."
+            )
+    for group in groups:
+        if found := by_prefix.get(group.prefix.lower()):
+            if group.kind != POWER:
+                raise RowError(ONLY_POWER)
+            if group.flow and group.flow != PLUGS[found]:
+                raise RowError(f"{found} ist immer ein {FLOWS[PLUGS[found]]}.")
+            group.plug = cast("Plug", found)
+            group.flow = PLUGS[found]
 
 
 def _grown(ctx: Context, device_id: int, new: list[Values]) -> list[PortGroupIn]:

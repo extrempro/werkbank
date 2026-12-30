@@ -27,6 +27,27 @@ function encodeJpeg(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D
   return encode(canvas, "image/jpeg");
 }
 
+async function smallImage(canvas: HTMLCanvasElement, data: Blob | null): Promise<SmallImage> {
+  if (!data) {
+    throw new Error("Nicht umwandelbar");
+  }
+  return {
+    data,
+    width: canvas.width,
+    height: canvas.height,
+    preview: await asDataUrl(data),
+  };
+}
+
+export async function encodeWebp(
+  canvas: HTMLCanvasElement,
+  context: CanvasRenderingContext2D,
+): Promise<SmallImage> {
+  const data = await encode(canvas, "image/webp");
+  // Ältere Safari-Versionen schreiben kein WebP
+  return smallImage(canvas, data?.type === "image/webp" ? data : await encodeJpeg(canvas, context));
+}
+
 /**
  * Längste Seite höchstens `max` Pixel; scheitert, wenn der Browser das Bild nicht lesen kann.
  * Ohne `pngMax` entsteht WebP. Mit `pngMax` nur, was auch Word, PDF und Mailprogramme zeigen:
@@ -45,26 +66,12 @@ export async function resizeImage(file: File, max: number, pngMax?: number): Pro
   }
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
-  let data: Blob | null;
   if (pngMax === undefined) {
-    data = await encode(canvas, "image/webp");
-    if (data?.type !== "image/webp") {
-      // Ältere Safari-Versionen schreiben kein WebP
-      data = await encodeJpeg(canvas, context);
-    }
-  } else {
-    data = file.type === "image/png" ? await encode(canvas, "image/png") : null;
-    if (!data || data.size > pngMax) {
-      data = await encodeJpeg(canvas, context);
-    }
+    return encodeWebp(canvas, context);
   }
-  if (!data) {
-    throw new Error("Nicht umwandelbar");
+  let data = file.type === "image/png" ? await encode(canvas, "image/png") : null;
+  if (!data || data.size > pngMax) {
+    data = await encodeJpeg(canvas, context);
   }
-  return {
-    data,
-    width: canvas.width,
-    height: canvas.height,
-    preview: await asDataUrl(data),
-  };
+  return smallImage(canvas, data);
 }

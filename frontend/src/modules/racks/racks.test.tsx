@@ -199,6 +199,7 @@ const detail: DeviceDetail = {
       side: "hinten",
       rows: 2,
       flow: "",
+      plug: "",
       ports: [
         {
           id: 51,
@@ -290,6 +291,7 @@ const catalog: Catalog = {
           rows: 2,
           poe: null,
           flow: null,
+          plug: null,
         },
       ],
       ports_text: "24-mal Kupfer",
@@ -449,6 +451,7 @@ describe("Plätze im Rack", () => {
       side: "vorn" as const,
       rows: 1,
       flow: null,
+      plug: null,
     };
     const inputOf = (poe: ReturnType<typeof groupPoe>, deviceKind: string, kind = "kupfer") =>
       portInput(portRows([{ ...group, kind, poe }]), deviceKind)[0]?.poe;
@@ -491,8 +494,19 @@ describe("Anschlüsse in der Maske", () => {
         rows: 1,
         poe: null,
         flow: null,
+        plug: null,
       },
-      { id: 2, kind: "kupfer", prefix: "", count: 4, side: "vorn", rows: 1, poe: null, flow: null },
+      {
+        id: 2,
+        kind: "kupfer",
+        prefix: "",
+        count: 4,
+        side: "vorn",
+        rows: 1,
+        poe: null,
+        flow: null,
+        plug: null,
+      },
     ]);
     expect(rows[0]).toMatchObject({ kind: "eigene", custom: "Konsole" });
     expect(portInput(rows, "server")[0]?.kind).toBe("Konsole");

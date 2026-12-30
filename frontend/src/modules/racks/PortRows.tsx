@@ -9,12 +9,14 @@ import {
   PORTS_MAX,
   type Flow,
   type PoeStandard,
+  type Plug,
   type PortGroupInput,
   type Side,
 } from "./api";
 import { PoeFields } from "./PoeFields";
 import { canHavePoe, numbersValid, PATCH, type PoeChoice } from "./poe";
 import { countOf, TextField } from "./parts";
+import { FLOW_OF, PLUGS } from "./plugs";
 
 const OWN = "eigene";
 /** Verteilen Strom, wie der Server */
@@ -36,6 +38,7 @@ export interface PortRow {
   /** „1-24, 40“; leer: alle */
   poePorts: string;
   flow: Flow;
+  plug: Plug;
 }
 
 type Group = Omit<PortGroupInput, "poe"> & {
@@ -56,6 +59,7 @@ export const portRows = (groups: readonly Group[]): PortRow[] =>
     poeStandard: group.poe?.standard ?? "",
     poePorts: group.poe?.ports ?? "",
     flow: group.flow ?? "",
+    plug: group.plug ?? "",
   }));
 
 /** Nach einem Wechsel zum Patchfeld gibt es „liefert“ nicht mehr. */
@@ -81,7 +85,8 @@ export const portInput = (rows: readonly PortRow[], deviceKind: string): PortGro
     side: row.side,
     rows: row.rows,
     poe: poeInput(row, deviceKind),
-    flow: row.kind === "strom" ? row.flow : "",
+    flow: row.kind === "strom" ? FLOW_OF[row.plug] || row.flow : "",
+    plug: row.kind === "strom" ? row.plug : "",
   }));
 
 export function portProblems(rows: readonly PortRow[], deviceKind: string): Problem[] {
@@ -167,6 +172,8 @@ export function PortRows({
   onChange: (rows: PortRow[]) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  // Info-Symbole nur an der ersten Stromgruppe
+  const firstPower = rows.findIndex((row) => row.kind === "strom");
   const change = (key: number, values: Partial<PortRow>) =>
     onChange(rows.map((row) => (row.key === key ? { ...row, ...values } : row)));
   const add = () => {
@@ -186,6 +193,7 @@ export function PortRows({
         poeStandard: "",
         poePorts: "",
         flow: "",
+        plug: "",
       },
     ]);
   };
@@ -272,10 +280,35 @@ export function PortRows({
               )}
             </Field>
             {row.kind === "strom" && (
+              <Field
+                label="Steckerform"
+                info={firstPower === index && <InfoTip term="racks.steckerform" />}
+              >
+                {(control) => (
+                  <select
+                    {...control}
+                    value={row.plug}
+                    onChange={(event) => {
+                      const plug = event.target.value as Plug;
+                      change(row.key, { plug, flow: FLOW_OF[plug] || row.flow });
+                    }}
+                  >
+                    <option value="">ohne Angabe</option>
+                    {Object.entries(PLUGS).map(([key, text]) => (
+                      <option key={key} value={key}>
+                        {text}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            )}
+            {/* Mit der Steckerform steht die Richtung fest */}
+            {row.kind === "strom" && !row.plug && (
               <FlowField
                 value={row.flow}
                 deviceKind={deviceKind}
-                info={rows.findIndex((entry) => entry.kind === "strom") === index}
+                info={firstPower === index}
                 onChange={(flow) => change(row.key, { flow })}
               />
             )}

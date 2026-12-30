@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.436.0] – 2026-12-30
+
+### Neu
+
+- **Rack-Modelle, Fotos:** Die Werkbank sucht das Gerät im Produktbild, schneidet es zu und zieht es gerade. Unsichere Funde und schräge Fotos bestätigt man an vier Ecken. Auf Wunsch entsteht aus dem Foto eine Zeichnung. Alles rechnet im Browser (`frontend/src/modules/racks/photo/`), ohne neues Paket.
+- **Rack-Modelle, Anschlüsse auf dem Foto:** Lage und Nummer jedes Anschlusses, vorn und hinten. Bei Switches, Routern, Firewalls und Patchfeldern gefunden, sonst als Block eingezeichnet, und in die Zeilen unter „Anschlüsse“ übernommen (`PUT /api/racks/modelle/{id}/foto/{seite}/anschluesse`, nur mit „Verwalten“; Migration 0207).
+- **Steckerform an Stromanschlüssen:** C13, C19, Schuko, C14 oder C20, an Modell und Gerät. Die Stromrichtung folgt daraus. Auch in Import und Export und bei „Aus NetBox holen“ (Migration 0207).
+
+### Geändert
+
+- **Export und Import der Anschlüsse:** neue Spalte „Steckerform“ hinter „Stromrichtung“. Dateien ohne sie lassen sich weiter einlesen.
+
 ## [0.435.0] – 2026-12-30
 
 ### Geändert
