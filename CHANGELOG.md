@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **`CLAUDE.md`:** Regel „Sortieren und Gruppieren“ an 0.447.0 angepasst: Die Wahl wird je Person am Konto gemerkt, nicht mehr nur im Browser.
+
 ## [0.448.0] – 2026-12-30
 
 ### Neu
