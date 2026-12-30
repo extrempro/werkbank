@@ -31,7 +31,7 @@ export interface Photo {
   url: string;
   width: number;
   height: number;
-  /** Wo welcher Anschluss sitzt; nur an den Modellen, sonst leer */
+  /** Wo welcher Anschluss sitzt; nur am Modell und an seinem Gerät, sonst leer */
   layout: LayoutGroup[];
 }
 /** Lage der Anschlüsse mit dieser Bezeichnung, je Nummer: links, oben, Breite, Höhe als Anteil */

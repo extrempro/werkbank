@@ -40,6 +40,27 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.437.0",
+    date: "2026-12-30",
+    summary: "Anschlüsse klickst du jetzt auch direkt auf dem Foto des Geräts an.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Klick am Rack-Gerät auf einen Anschluss im Foto, dann steht gleich daneben, was dort steckt. Verbinden, trennen und beschriften geht dort genauso wie über die Kacheln darunter.",
+          "Dafür muss am Rack-Modell festgelegt sein, welcher Anschluss wo sitzt. Am Handy nimmst du weiter die Kacheln, auf dem Foto sind die Anschlüsse dort zu klein.",
+        ],
+        images: [
+          {
+            file: "0.437.0-foto-klick.webp",
+            alt: "Rack-Gerät mit Foto: Anschluss 10 ist im Bild umrandet, darunter steht die Blase zu diesem Anschluss",
+            caption: "Anschluss 10 im Foto angeklickt",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.436.0",
     date: "2026-12-30",
     summary:
