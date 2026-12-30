@@ -156,6 +156,40 @@ def test_members_of_a_stack() -> None:
     assert pairs(["Gi1/0/1", "Gi2/0/2"], both, members) == ({1: "Gi1/0/1", 102: "Gi2/0/2"}, [])
 
 
+def test_a_switch_with_slots() -> None:
+    slots = [OwnPort(slot * 100 + n, 1, f"{slot}/", n) for slot in (1, 2, 3) for n in range(1, 5)]
+    found = pairs(["1/1", "2/1", "3/4", "4/1", "Trk1"], slots)
+    assert found == ({101: "1/1", 201: "2/1", 304: "3/4"}, ["4/1", "Trk1"])
+    # Auch wenn die Namen nur in der Beschriftung stehen
+    labelled = [OwnPort(n, 1, "", n, name) for n, name in enumerate(("1/1", "2/1"), start=1)]
+    assert pairs(["1/1", "2/1"], labelled) == ({1: "1/1", 2: "2/1"}, [])
+    # Ein Stack, den niemand angelegt hat: Das Gerät kennt nur eine Nummer davor, es bleibt offen
+    alone = [OwnPort(n, 1, "1/", n) for n in range(1, 5)]
+    assert pairs(["1/1", "2/1"], alone) == ({}, ["1/1", "2/1"])
+    # Von Hand Zugeordnetes geht vor, doppelte Bezeichnungen werden nicht geraten
+    assert pairs(["1/1", "2/1", "3/1"], slots, hand={"1/1": 201}) == (
+        {201: "1/1", 301: "3/1"},
+        ["2/1"],
+    )
+    twice = [*slots, OwnPort(999, 1, "", 99, "1/1")]
+    assert pairs(["1/1", "2/1", "3/1"], twice) == ({201: "2/1", 301: "3/1"}, ["1/1"])
+
+
+def test_modules_in_a_stack() -> None:
+    """„3/A1“: Anschluss 1 im Modul A des dritten Mitglieds"""
+    ports = [
+        *(OwnPort(device * 100 + n, device, "", n) for device in (1, 3) for n in range(1, 5)),
+        *(OwnPort(device * 100 + 10, device, "A", 1) for device in (1, 3)),
+        *(OwnPort(device * 100 + 20, device, "B", 1) for device in (1, 3)),
+    ]
+    names = ["1/1", "1/A1", "1/B1", "3/1", "3/A1", "3/B1"]
+    found = pairs(names, ports, {1: 1, 3: 3})
+    assert found == (dict(zip((101, 110, 120, 301, 310, 320), names, strict=True)), [])
+    # Heißt der Anschluss hier anders, wird nicht geraten: „A1“ ist nicht Anschluss 1
+    plain = [OwnPort(300 + n, 3, "", n) for n in range(1, 5)]
+    assert pairs(["3/1", "3/A1"], plain, {3: 3}) == ({301: "3/1"}, ["3/A1"])
+
+
 def test_switch_ports_of_a_fortigate() -> None:
     numbers = {"clients": 20, "telefone": 30}
     names = [{"vlan-name": "telefone"}]
