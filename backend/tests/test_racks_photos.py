@@ -381,9 +381,5 @@ def test_block_is_not_given_to_other_groups_of_the_model() -> None:
     # A und B stehen am Modell neben dem Block, sind dort also etwas anderes
     assert shown("X", group("X", 8), *device) == []
     assert shown("X", group("X", 8)) == ["A", "B"]
-    # Wer die Anschlüsse am Gerät umstellt, versetzt sie nicht auf dem Foto
-    device.reverse()
-    assert shown("X", group("X", 8)) == ["A", "B"]
-    device.reverse()
     # Beim Eintragen aus dem Foto wuchs „A“ früher auf acht, „B“ blieb übrig
     assert shown("A", group("A", 8), group("B", 4)) == ["A", "B"]

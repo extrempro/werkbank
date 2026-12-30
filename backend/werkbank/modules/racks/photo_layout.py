@@ -185,12 +185,7 @@ def at_device(
     left = [item for index, item in enumerate(layout) if index not in named]
     unused = False
     for item in left:
-        # Nach Namen, nicht nach der Reihenfolge am Gerät: Die ist frei wählbar und sagt nicht, was
-        # links sitzt
-        modules = sorted(
-            (port for port in free if _alike(item, port, of_device=True)),
-            key=lambda port: _natural(port["prefix"].lower()),
-        )
+        modules = [port for port in free if _alike(item, port, of_device=True)]
         counts = [port["count"] for port in modules]
         names = [port["prefix"].lower() for port in modules]
         rivals = [other for other in left if other is not item and other["kind"] == item["kind"]]
@@ -198,6 +193,7 @@ def at_device(
             rivals
             or len(modules) < 2
             or sum(counts) != len(item["holes"])
+            or names != sorted(names, key=_natural)
             or (names[0] != item["prefix"].lower() and not at_model.keys().isdisjoint(names))
             or not _in_blocks(item["holes"], counts)
         ):
