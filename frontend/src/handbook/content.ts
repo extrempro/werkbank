@@ -5021,6 +5021,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Tipp auf einen Anschluss: Daneben steht, was dort steckt, am Handy unten. Dort kannst du ihn verbinden, trennen, seinen ganzen Weg ansehen oder ihn beschriften, z. B. mit „Uplink“.",
                   "„Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
+                  "Dort änderst du auch die Reihenfolge: Zieh eine Zeile am Griff oder nimm die Pfeile. Vorn und hinten zählen für sich. Kabel, Beschriftungen und VLANs bleiben an ihren Anschlüssen.",
                   "Falsches Modell? Wähl unter „Bearbeiten“ das richtige. Art, Höhe, Tiefe und Anschlüsse kommen mit, und du siehst vorher, welche Kabel getrennt würden. „Nur den Namen“ lässt alles andere, wie es ist.",
                   "PoE ist Strom über das Netzwerkkabel. Unter „Anschlüsse ändern“ wählst du je Gruppe „liefert“ oder „braucht“, bei „Nur Nummern“ auch für einzelne, z. B. „1-24, 40“. Ein gefüllter Blitz heißt „liefert“, ein leerer „braucht“.",
                   "Der Standard ist freiwillig: PoE (af) gibt bis 15 Watt, PoE+ (at) bis 30 und PoE++ (bt) bis 90.",
@@ -5373,6 +5374,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Jede Gruppe von Anschlüssen hat Art, Anzahl, Bezeichnung und Seite. Mit der Bezeichnung „SFP“ heißen sie „SFP 1“, „SFP 2“ und so weiter.",
+                  "In der Reihenfolge der Gruppen stehen die Anschlüsse später am Gerät. Du änderst sie mit dem Griff oder den Pfeilen.",
                   "Anschlüsse für Stack-Kabel bekommen die Art „Stacking“. Kabel verbinden sie nur untereinander.",
                   "Für PoE legst du je Gruppe fest, welche Anschlüsse Strom liefern oder brauchen.",
                   "Bei Strom wählst du die Steckerform an der Zeichnung: „Strom rein“ hat Stifte (Kaltgeräte-Eingang C14 und C20), „Strom raus“ hat Schlitze oder Löcher (C13, C19, Schuko). Für andere wählst du die Richtung selbst.",
