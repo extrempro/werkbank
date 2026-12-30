@@ -4681,7 +4681,8 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Core-Switches und Firewalls stehen in der Mitte ihres Standorts, zusammen mit allen anderen Geräten ihres Raums in einem Kasten. Er liegt meist im Feld seines Abschnitts, sonst steht der Abschnitt unter dem Namen des Raums. Die übrigen Switches stehen nach Abschnitt und Raum darum herum. An Standorten ohne Core-Switch stehen die Firewalls oben in ihrem Raum. Den Raum nimmt der Plan vom Rack: Steht „Ohne Raum“ da, setz das Gerät in ein Rack.",
+                  "Jedes Gebäude hat einen Rahmen mit seinem Namen, darin liegen seine Abschnitte. Hat es keine, stehen die Räume direkt im Gebäude.",
+                  "Core-Switches und Firewalls stehen in der Mitte ihres Gebäudes, zusammen mit allen anderen Geräten ihres Raums in einem Kasten. Er liegt meist im Feld seines Abschnitts, sonst steht der Abschnitt unter dem Namen des Raums. Die übrigen Switches stehen nach Abschnitt und Raum darum herum. In Gebäuden ohne Core-Switch stehen die Firewalls oben in ihrem Raum. Den Raum nimmt der Plan vom Rack: Steht „Ohne Raum“ da, setz das Gerät in ein Rack.",
                   "Klick auf ein Gerät: Sein Weg zur Firewall ist hervorgehoben, was bei einem Ausfall ohne Netz ist, wird rot. In der Karte stehen oben Name, Raum und IP-Adresse, darunter die Reiter: „Überblick“ zeigt, was ohne das Gerät kein Netz hat und woran es hängt, „Leitungen“ alle Verbindungen nach Raum, „VPN“ die Tunnel einer Firewall, „Gerät“ Modell, Platz und belegte Anschlüsse.",
                   "Klick in der Karte auf ein anderes Gerät springt dorthin. Der Reiter bleibt dabei stehen.",
                   "„Gerät oder Raum suchen“ springt zum Gerät. Mit „VLAN“ siehst du nur, wo ein VLAN ankommt; dafür brauchst du das Recht „Netz“.",
@@ -4746,7 +4747,9 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Die Tunnel stammen aus der Konfiguration der FortiGates. Ob ein Tunnel gerade steht, zeigt der Plan nicht.",
+                  "Zwei Wege: Führen zwischen zwei Firewalls Tunnel über das Internet und über eine eigene Leitung, siehst du im Netzplan zwei Linien. Farbe und Strich stehen unter dem Plan. In 3D bleibt es eine Linie.",
+                  "Den Weg erkennt die Werkbank an der Adresse der Gegenstelle: Eine öffentliche heißt Internet, eine private eigene Leitung. Der Name der Leitung ist der Alias der Schnittstelle an der FortiGate. Stimmt der Weg nicht, wähl in der Karte unter „VPN“ den Knopf „Tunnel und Gegenseiten“ und dort bei „läuft über“ den richtigen. Das gilt für beide Enden. Liegen zwischen zwei Firewalls mehrere Tunnel auf demselben Weg und ihre Gegenseite hat jemand zugeordnet, leg den Weg an beiden fest.",
+                  "Die Tunnel stammen aus der Konfiguration der FortiGates. Ob ein Tunnel gerade steht oder welcher Weg genutzt wird, zeigt der Plan nicht.",
                   "Klick auf eine Firewall und dann auf den Reiter „VPN“ nennt ihre Tunnel und die andere Seite. „Tunnel und Gegenseiten“ zeigt alle, auch die zu fremden Firmen. Fehlt eine Firewall im Plan, leg sie zuerst unter „Gefundene Geräte“ an.",
                   "„VPN zuordnen“ erscheint, wenn die Werkbank eine Gegenseite nicht erkennt, zum Beispiel bei Einwahl oder wechselnder Adresse. Wähl dort die Firewall oder „Gehört nicht zu uns“. Das musst du je Tunnel nur einmal tun.",
                   "Ein Tunnel zählt nicht als Kabel und nicht beim Ausfall.",

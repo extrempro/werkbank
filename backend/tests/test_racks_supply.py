@@ -366,6 +366,7 @@ def test_csv_with_plugs(ex: Exchange) -> None:  # noqa: F811
         ("PDU-1;Neu 1;Strom;;C15\n", "Möglich: C13"),
         ("PDU-1;Neu 1;Strom;Eingang;C13\n", "immer ein Ausgang"),
         ("PDU-1;Dose 1;;;C19\n", "auch bei Dose 2"),
+        ("PDU-1;Dose 1;;Eingang;C13\nPDU-1;Dose 2;;Eingang;C13\n", "immer ein Ausgang"),
         ("PDU-1;Neu 1;Strom;;C19\nPDU-1;Neu 2;Strom;;C13\n", "zugleich"),
     ):
         answer = ex.preview(head + wrong)

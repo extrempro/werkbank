@@ -18,6 +18,7 @@ import {
   fittedName,
   gateWay,
   haWay,
+  houseName,
   hubsOf,
   isGate,
   isRow,
@@ -210,7 +211,14 @@ describe("Netzplan: Anordnung", () => {
   const farNet = (sites: number, sections: number, each: number): Topology => {
     const data = bigNet(sites, sections, each);
     const [first, second, ...others] = data.units.filter(({ kind }) => kind === "firewall");
-    const tunnel = (a: NetUnit, b: NetUnit) => ({ a: a.id, b: b.id, names_a: [], names_b: [] });
+    const tunnel = (a: NetUnit, b: NetUnit) => ({
+      a: a.id,
+      b: b.id,
+      names_a: [],
+      names_b: [],
+      way: "" as const,
+      way_name: "",
+    });
     return {
       ...data,
       tunnels: [
@@ -305,7 +313,14 @@ describe("Netzplan: Anordnung", () => {
     const other = add("fw-b", [], { ...wall, room: far });
     const core = add("core-b", [other], { core: true, depth: 1, room: far });
     Array.from({ length: 3 }, (_, no) => add(`sw-b-${no}`, [core], { room: far }));
-    const tunnels = walls.map((a) => ({ a, b: other, names_a: [], names_b: [] }));
+    const tunnels = walls.map((a) => ({
+      a,
+      b: other,
+      names_a: [],
+      names_b: [],
+      way: "" as const,
+      way_name: "",
+    }));
     return { ...NET, units, links, tunnels, issues: [], rooms: [] };
   };
   /** Der zweite Switch hängt am ersten statt an den Core-Switches */
@@ -565,11 +580,13 @@ describe("Netzplan: Anordnung", () => {
       expect(rooms).toHaveLength(new Set(rooms).size);
       for (const { room: at } of data.units.filter(({ core }) => core)) {
         const own = [...boxes.values()].filter(({ unit: one }) => one.room?.id === at!.id);
-        const mine = frames.filter((frame) =>
+        const [house, ...mine] = frames.filter((frame) =>
           own.every(({ x, y, w, h }) =>
             holds(frame, { ...frame, x: x - w / 2, y: y - h / 2, w, h }),
           ),
         );
+        // Ganz außen steht immer das Gebäude
+        expect([house!.building, house!.title]).toEqual([true, at!.site]);
         const home = mine.at(-1);
         expect(home, at!.name).toBeDefined();
         // Im Kasten steht nichts aus einem anderen Raum
@@ -585,19 +602,125 @@ describe("Netzplan: Anordnung", () => {
             other.section === at!.section &&
             !heads.some(({ room: head }) => head?.id === other.id),
         );
-        if (more) {
+        if (at!.section === "") {
+          // Ohne Abschnitte ist das Gebäude selbst das Feld
+          expect(mine).toHaveLength(1);
+        } else if (more) {
           expect(home!.inner, at!.name).toBe(true);
-          expect(mine[0]!.title).toBe(at!.section || at!.site);
+          expect(mine[0]!.title).toBe(at!.section);
         } else {
           // Ohne weitere Räume gibt es kein Feld: Der Kasten nennt den Abschnitt selbst
           const names = labels.filter(
             ({ x, y }) =>
               x > home!.x && x < home!.x + home!.w && y > home!.y && y < home!.y + home!.h,
           );
-          expect(names.map(({ text }) => text)).toContain(at!.section || at!.site);
+          expect(names.map(({ text }) => text)).toContain(at!.section);
         }
       }
     }
+  });
+
+  it("macht Abschnitte nur so groß wie nötig", () => {
+    const field = (data: Topology, title: string) =>
+      drawingOf(data).frames.find((frame) => frame.title === title)!;
+    // A hat neben seinem Raum in der Mitte nur einen kleinen, B und D viele Räume
+    const small = (net: Topology): Topology => {
+      const units = net.units.filter(({ name }) => !/^sw-A0-[1-3]$/.test(name));
+      const ids = new Set(units.map(({ id }) => id));
+      return { ...net, units, links: net.links.filter(({ b }) => ids.has(b)) };
+    };
+    const data = small(homeNet(["A", "D"], [0, 4], { A: 1, B: 6, D: 4 }));
+    const [a, b, d] = ["A", "B", "D"].map((title) => field(data, title));
+    // Schmaler als der Abschnitt mit dem breiteren Raum
+    expect(a!.w).toBeLessThan(d!.w - 200);
+    // Die Höhe richtet sich nach den eigenen Geräten: Der Nachbar ändert sie nicht
+    const alone = field(small(homeNet(["A", "D"], [0, 4], { A: 1, D: 4 })), "A");
+    expect(a!.h).toBeCloseTo(alone.h);
+    expect(a!.y).toBeGreaterThan(b!.y);
+    // Neben- statt untereinander, wo der Raum in der Mitte ohnehin breit ist
+    const columns = new Set(
+      [...drawingOf(data).boxes.values()]
+        .filter(({ unit: one, head }) => !head && /^sw-D/.test(one.name))
+        .map(({ x }) => x),
+    );
+    expect(columns.size).toBeGreaterThan(1);
+  });
+
+  it("zeichnet ein Gebäude um alles, was zu einem Standort gehört", () => {
+    for (const data of [farNet(3, 4, 20), ...homeNets()]) {
+      const { frames, boxes } = drawingOf(data);
+      const houses = frames.filter(({ building }) => building);
+      const sites = new Set(data.units.flatMap(({ room: at }) => at?.site ?? []));
+      expect(new Set(houses.map(({ title }) => title))).toEqual(sites);
+      expect(houses).toHaveLength(sites.size);
+      for (const { unit: one, x, y, w, h } of boxes.values()) {
+        const own = houses.find(({ title }) => title === one.room?.site);
+        expect(own && holds(own, { ...own, x: x - w / 2, y: y - h / 2, w, h })).toBe(true);
+      }
+    }
+    // Ohne Raum gibt es kein Gebäude
+    const loose = NET.units.map((one) => ({ ...one, room: null }));
+    expect(drawingOf({ ...NET, units: loose }).frames.some(({ building }) => building)).toBe(false);
+  });
+
+  it("gibt zwei VPN-Wegen zwischen denselben Firewalls eigene Spuren", () => {
+    const data = farNet(3, 4, 5);
+    const tunnels = data.tunnels.flatMap((one) => [
+      { ...one, way: "eigen" as const, way_name: "Metro" },
+      { ...one, way: "internet" as const },
+    ]);
+    const net = { ...data, tunnels };
+    const [lanes, drawing] = [hubsOf(tunnels), drawingOf(net)];
+    for (let at = 0; at < tunnels.length; at += 2) {
+      const [own, web] = [tunnels[at]!, tunnels[at + 1]!];
+      expect(lanes.get(own)).not.toBe(lanes.get(web));
+      expect(tunnelWay(drawing, own, lanes.get(own)!)).not.toBe(
+        tunnelWay(drawing, web, lanes.get(web)!),
+      );
+    }
+  });
+
+  it("legt zwei Wege auch zwischen Firewalls desselben Raums nebeneinander", () => {
+    const firewall = NET.units.find(({ kind }) => kind === "firewall")!;
+    const units = [1, 2].map((id) => ({
+      ...firewall,
+      id,
+      device_id: id,
+      name: `fw-${id}`,
+      ha: null,
+    }));
+    const ways = ["eigen", "internet"] as const;
+    const tunnels = ways.map((way) => ({
+      ...{ a: 1, b: 2, names_a: [], names_b: [], way, way_name: "" },
+    }));
+    const net = { ...NET, units, links: [], issues: [], rooms: [], tunnels };
+    const [lanes, drawing] = [hubsOf(tunnels), drawingOf(net)];
+    const [own, web] = tunnels.map((one) => corners(tunnelWay(drawing, one, lanes.get(one)!)));
+    expect(Math.abs(own![0]![0] - web![0]![0])).toBeGreaterThanOrEqual(5);
+  });
+
+  it("hält den Namen eines kleinen Gebäudes im Rahmen", () => {
+    const named = (site: string) => {
+      const units = NET.units.slice(0, 1).map((one) => ({
+        ...one,
+        room: { ...NET.units.find(({ room: at }) => at)!.room!, site, section: "" },
+      }));
+      const { frames } = drawingOf({
+        ...NET,
+        units,
+        links: [],
+        issues: [],
+        rooms: [],
+        tunnels: [],
+      });
+      return frames.find(({ building }) => building)!;
+    };
+    const name = "Verwaltung Nord, Beispielstadt";
+    expect(named(name).w).toBeGreaterThan(named("Lager").w);
+    expect(houseName(named(name))).toBe(name);
+    const long = houseName(named(`${name} und ein sehr langer Zusatz`));
+    expect(long).toMatch(/…$/);
+    expect(long.length).toBeLessThanOrEqual(34);
   });
 
   it("nennt jeden Abschnitt, auch wenn er nur aus dem Raum in der Mitte besteht", () => {
@@ -664,8 +787,9 @@ describe("Netzplan: Anordnung", () => {
       frames.forEach((a, index) =>
         frames.slice(index + 1).forEach((b) => {
           const free = a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y;
-          // Ein Raum der Mitte liegt ganz im Feld seines Abschnitts, sonst berührt sich nichts
-          expect(free || (b.inner === true && holds(a, b)), JSON.stringify([a, b])).toBe(true);
+          // Abschnitte liegen ganz im Gebäude, Räume der Mitte ganz im Feld ihres Abschnitts
+          const within = (a.building === true || b.inner === true) && holds(a, b);
+          expect(free || within, JSON.stringify([a, b])).toBe(true);
         }),
       );
     }

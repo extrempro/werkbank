@@ -250,6 +250,9 @@ class Ports(RackTable):
             PORT_TEXT[POWER],
         ):
             raise RowError(ONLY_POWER)
+        flow, plug = item.values.get("Stromrichtung"), merged(item).get(PLUG)
+        if flow and plug and flow != (fixed := FLOWS[PLUGS[plug]]):
+            raise RowError(f"{plug} ist immer ein {fixed}.")
         if item.before is None:
             return
         for column in ("Gerät", "Anschluss", "Art", "Seite"):
@@ -536,7 +539,8 @@ def _set_plugs(
                 raise RowError(ONLY_POWER)
             if group.flow and group.flow != PLUGS[found]:
                 raise RowError(f"{found} ist immer ein {FLOWS[PLUGS[found]]}.")
-            group.plug, group.flow = cast("Plug", found), PLUGS[found]
+            group.plug = cast("Plug", found)
+            group.flow = PLUGS[found]
 
 
 def _grown(ctx: Context, device_id: int, new: list[Values]) -> list[PortGroupIn]:

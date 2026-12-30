@@ -62,7 +62,15 @@ export interface NetTunnel {
   /** Namen der Tunnel auf beiden Seiten */
   names_a: string[];
   names_b: string[];
+  way: TunnelWay;
+  /** Bezeichnung der eigenen Leitung; leer: keine */
+  way_name: string;
 }
+/** Worüber ein Tunnel läuft; leer: nicht zu erkennen */
+export type TunnelWay = "internet" | "eigen" | "";
+/** „Internet“, „Metro“ oder leer */
+export const wayName = ({ way, way_name }: Pick<NetTunnel, "way" | "way_name">) =>
+  way === "internet" ? "Internet" : way === "eigen" ? way_name || "eigene Leitung" : "";
 
 export interface TunnelRow {
   gate_id: number;
@@ -79,6 +87,14 @@ export interface TunnelRow {
   by_oid: string | null;
   at: string | null;
   can_edit: boolean;
+  way: TunnelWay;
+  way_name: string;
+  /** Was die Adressen sagen */
+  seen_way: TunnelWay;
+  /** Wer den Weg von Hand festgelegt hat; leer: niemand */
+  way_by: string;
+  way_by_oid: string | null;
+  way_at: string | null;
 }
 
 export interface PortLink {
@@ -259,6 +275,9 @@ export const savePeer = ({ gate_id, name }: TunnelRow, peer: string) =>
     state: peer === "" ? "offen" : peer === "fremd" ? "fremd" : "zugeordnet",
     peer_id: peer === "" || peer === "fremd" ? null : Number(peer),
   });
+/** Gilt für beide Enden; leer: wieder nach den Adressen */
+export const saveWay = ({ gate_id, name }: TunnelRow, way: TunnelWay) =>
+  putJson(`${BASE}/tunnel/weg`, { gate_id, tunnel: name, way });
 export const moveUnit = (id: number, [x, y]: readonly [number, number]) =>
   putJson(`${BASE}/lage`, { id, x, y });
 export const arrangeTopology = () => postJson(`${BASE}/lage/automatisch`, {});
@@ -429,12 +448,30 @@ export class Net {
   }
 
   /** VPN-Tunnel von diesem Gerät aus gesehen; bei HA gehören sie dem ganzen Verbund */
-  tunnels(unit: NetUnit): { other: NetUnit; name: string; own: string[]; far: string[] }[] {
+  tunnels(unit: NetUnit): {
+    other: NetUnit;
+    name: string;
+    own: string[];
+    far: string[];
+    way: string;
+    kind: TunnelWay;
+  }[] {
     const id = anchorOf(unit);
-    return this.data.tunnels.flatMap(({ a, b, names_a, names_b }) => {
+    return this.data.tunnels.flatMap(({ a, b, names_a, names_b, ...rest }) => {
       const other = this.units.get(a === id ? b : b === id ? a : 0);
       const [own, far] = a === id ? [names_a, names_b] : [names_b, names_a];
-      return other ? [{ other, name: other.ha?.name ?? other.name, own, far }] : [];
+      return other
+        ? [
+            {
+              other,
+              name: other.ha?.name ?? other.name,
+              own,
+              far,
+              way: wayName(rest),
+              kind: rest.way,
+            },
+          ]
+        : [];
     });
   }
 

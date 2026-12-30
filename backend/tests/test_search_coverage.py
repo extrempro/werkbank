@@ -110,7 +110,7 @@ EXCEPTIONS: dict[str, set[str]] = {
         project_evidence project_links project_meeting_files project_schedule_items rack_cables
         rack_model_photos rack_neighbor_decisions rack_neighbor_readings rack_plan_offsets
         rack_port_groups rack_port_vlans rack_ports rack_tunnel_peers
-        rack_vlan_decisions
+        rack_tunnel_ways rack_vlan_decisions
         plan_gate_sites plan_ssids
         rack_vlan_findings rack_vlan_port_links rack_vlan_readings rack_vlan_sources
         responsibility_team_owners
