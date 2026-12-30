@@ -10,6 +10,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Ansichten am Konto:** Sortierung und Gruppierung aller Listen, „Stacks zusammen zeigen“, „Fotos“ und „Namen“ bei den Racks, Räume oder alle Racks, die Schalter im Grundriss und die Ansicht des Standortbaums gelten je Person auf allen Geräten (`GET|PUT /api/ansichten`, `core/views.py`, `views.ts`, Tabelle `user_views`, Migration 0212). Die bisherige Wahl aus dem Browser wird übernommen. Breiten, Größen, Darstellung und Filter bleiben, wie sie waren.
 
+## [0.446.0] – 2026-12-30
+
+### Geändert
+
+- **Rack-Geräte, Ausbauen:** Danach öffnet sich der Raum mit dem Rack, aus dem das Gerät kam (`rackReturn.ts`). Der frei gewordene Platz ist hervorgehoben, die Meldung bietet „Wieder einbauen“ am alten Platz und „Gerät öffnen“. Hängen noch Kabel oder Access Points am Gerät, fragt „Ausbauen“ vorher nach.
+- **Rack-Geräte, „Zurück“ und Löschen:** Aus der Rackansicht geöffnet, führen beide zum Rack zurück, auch in die Ansicht mit Kabeln oder in 3D (`?von=rack`), sonst wie bisher zur Liste.
+- **Meldungen:** Neben dem Knopf kann ein Link zum Eintrag stehen (`link` in `Feedback.tsx`).
+
+### Behoben
+
+- **Rack-Geräte, Ausbauen:** Hat inzwischen jemand anderes das Gerät umgesetzt, bleibt dessen Stand.
+- **Rack-Geräte, Umsetzen:** Ein Kabel zwischen zwei Anschlüssen desselben Patchfelds zählt im Hinweis nur einmal.
+
 ## [0.445.0] – 2026-12-30
 
 ### Neu
