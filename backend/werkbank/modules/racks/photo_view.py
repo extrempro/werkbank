@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.models import InventoryHardware
 from werkbank.modules.racks.models import RackDevice, RackModel, RackModelPhoto
-from werkbank.modules.racks.photo_layout import LayoutGroup, fitting
+from werkbank.modules.racks.photo_layout import LayoutOut, fitting
 
 
 class PhotoOut(BaseModel):
@@ -21,7 +21,7 @@ class PhotoOut(BaseModel):
     width: int
     height: int
     # Wo welcher Anschluss sitzt; nur, was noch zu den Anschlüssen des Modells passt
-    layout: list[LayoutGroup] = []
+    layout: list[LayoutOut] = []
 
 
 class PhotosOut(BaseModel):

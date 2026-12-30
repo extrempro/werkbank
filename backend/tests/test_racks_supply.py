@@ -287,6 +287,24 @@ def test_plug_sets_the_direction(net: World) -> None:  # noqa: F811
     net.db.rollback()
 
 
+def test_model_keeps_the_plug_for_older_pages(net: World) -> None:  # noqa: F811
+    net.login(["Racks.Admin", "Racks.Reader"])
+    body = {"name": f"{PREFIX} PDU", "kind": "leiste", "units": 1}
+    group = {"kind": "strom", "prefix": "Dose", "count": 2}
+    model = net.send("post", "/modelle", {**body, "ports": [{**group, "plug": "C13"}]})["id"]
+
+    def put(**more: Any) -> Any:
+        net.send("put", f"/modelle/{model}", {**body, "ports": [{**group, **more}]})
+        models = net.send("get", "/modelle")["models"]
+        return next(entry for entry in models if entry["id"] == model)["ports"][0]["plug"]
+
+    # Ohne `plug` bleibt sie, solange die Richtung gleich ist; leer nimmt sie weg
+    assert put(flow="ausgang") == "C13"
+    assert not put(flow="ausgang", plug="")
+    assert put(plug="C13") == "C13"
+    assert not put(flow="eingang")
+
+
 # --- Import -----------------------------------------------------------------------------------
 
 

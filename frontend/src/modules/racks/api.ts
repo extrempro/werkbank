@@ -1004,10 +1004,16 @@ export const deleteModel = (id: number): Deleted => deleteJson(`${BASE}/modelle/
 const photoUrl = (model: number, side: Side) => `${BASE}/modelle/${model}/foto/${side}`;
 export const deletePhoto = (model: number, side: Side): Deleted =>
   deleteJson(photoUrl(model, side));
-export const saveLayout = (model: number, side: Side, groups: LayoutGroup[]): Saved =>
-  putJson(`${photoUrl(model, side)}/anschluesse`, { groups });
-/** Der Inhalt der Anfrage ist das Bild selbst. */
-export async function savePhoto(model: number, side: Side, data: Blob): Promise<void> {
+export const saveLayout = (
+  model: number,
+  side: Side,
+  photo: string,
+  groups: LayoutGroup[],
+): Saved => putJson(`${photoUrl(model, side)}/anschluesse`, { photo, groups });
+/** Kennung eines gespeicherten Fotos, zu der die Lage der Anschlüsse gehört */
+export const photoKey = (photo: Photo) => photo.url.split("?v=")[1] ?? "";
+/** Der Inhalt der Anfrage ist das Bild selbst. Liefert die Kennung des Fotos. */
+export async function savePhoto(model: number, side: Side, data: Blob): Promise<string> {
   const response = await fetch(photoUrl(model, side), {
     method: "PUT",
     credentials: "same-origin",
@@ -1019,6 +1025,7 @@ export async function savePhoto(model: number, side: Side, data: Blob): Promise<
     const detail = typeof body?.detail === "string" ? body.detail : null;
     throw new ApiError(response.status, false, detail);
   }
+  return ((await response.json()) as { photo: string }).photo;
 }
 
 export interface FieldInput {

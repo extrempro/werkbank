@@ -216,10 +216,16 @@ def test_ports_on_the_photo(world: Pictures) -> None:
     path = f"/modelle/{model}/foto/vorn/anschluesse"
     copper = {"prefix": "", "holes": [[0.1, 0.2, 0.05, 0.3], [0.1, 0.6, 0.05, 0.3]]}
     fibre = {"prefix": "sfp", "holes": [[0.8, 0.2, 0.05, 0.300049]]}
-    world.send("put", path, {"groups": [copper]}, 404)
+
+    def put(groups: Any, code: int = 200, photo: str = "") -> None:
+        current = world.db.scalar(select(RackModelPhoto.etag).filter_by(model_id=model))
+        world.db.rollback()
+        world.send("put", path, {"photo": photo or current or "", "groups": groups}, code)
+
+    put([copper], 404)
     world.upload(model, "vorn", png(800, 80))
     assert world.of_model(model)["vorn"]["layout"] == []
-    world.send("put", path, {"groups": [copper, fibre]})
+    put([copper, fibre])
     shown = world.of_model(model)["vorn"]["layout"]
     assert shown == [copper, {"prefix": "sfp", "holes": [[0.8, 0.2, 0.05, 0.3]]}]
 
@@ -234,13 +240,13 @@ def test_ports_on_the_photo(world: Pictures) -> None:
         [{"prefix": "SFP", "holes": [[-0.1, 0.2, 0.1, 0.3]]}],
         [{"prefix": "SFP", "holes": []}],
     ):
-        world.send("put", path, {"groups": wrong}, 422)
+        put(wrong, 422)
     assert world.of_model(model)["vorn"]["layout"] == shown
 
     # Ändern nur, wer verwaltet
     for roles in (EDITOR, READER):
         world.login(roles)
-        world.send("put", path, {"groups": []}, 403)
+        put([], 403)
     world.login(ADMIN)
 
     # Passt die Anzahl nicht mehr, zählt die Gruppe nicht; wird sie zurückgestellt, wieder
@@ -250,9 +256,20 @@ def test_ports_on_the_photo(world: Pictures) -> None:
     assert [group["prefix"] for group in world.of_model(model)["vorn"]["layout"]] == ["sfp"]
     world.send("put", f"/modelle/{model}", {**body, "ports": ports})
     assert world.of_model(model)["vorn"]["layout"] == shown
-    # Ein neues Bild fängt leer an
+    # Andere Art unter derselben Bezeichnung: nicht mehr dieselben Anschlüsse
+    other = [{**ports[1], "prefix": "", "count": 2}, {**ports[0], "prefix": "SFP", "count": 1}]
+    world.send("put", f"/modelle/{model}", {**body, "ports": [*other, ports[2]]})
+    assert world.of_model(model)["vorn"]["layout"] == []
+    world.send("put", f"/modelle/{model}", {**body, "ports": ports})
+
+    # Ein neues Bild fängt leer an, und Angaben zum alten gelten nicht mehr
+    old = world.db.scalar(select(RackModelPhoto.etag).filter_by(model_id=model))
+    world.db.rollback()
     world.upload(model, "vorn", png(900, 90))
     assert world.of_model(model)["vorn"]["layout"] == []
-    world.send("put", path, {"groups": [copper]})
-    world.send("put", path, {"groups": []})
+    put([copper], 409, old or "")
+    # Am Rand gerundet; danach lässt sich die Liste weiter lesen
+    put([{"prefix": "SFP", "holes": [[0.44589157838274684, 0.1, 0.5551039267066051, 0.1]]}])
+    assert world.of_model(model)["vorn"]["layout"][0]["holes"] == [[0.4459, 0.1, 0.5541, 0.1]]
+    put([])
     assert world.of_model(model)["vorn"]["layout"] == []

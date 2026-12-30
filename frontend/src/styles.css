@@ -26959,6 +26959,13 @@ body.is-resizing * {
   gap: var(--abstand-2);
 }
 
+/* Unsichtbar heißt auch ohne Fläche: Sonst liegt das Feld über dem, was beim Rollen darunter steht */
+.file-drop-field > input.visually-hidden {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
 .file-drop-zone {
   display: flex;
   flex-direction: column;

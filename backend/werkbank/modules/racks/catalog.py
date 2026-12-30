@@ -279,12 +279,23 @@ def _model(db: Session, model_id: int) -> RackModel:
     return row
 
 
+def _keep_plugs(row: RackModel, ports: list[PortGroupIn]) -> None:
+    """Eine vor dem Update geöffnete Seite schickt keine Steckerform: Sie bleibt, solange Art und
+    Richtung noch dazu passen. Wer sie wegnimmt, schickt sie leer."""
+    known = {item["prefix"].lower(): item for item in row.ports}
+    for group in ports:
+        old = known.get(group.prefix.lower(), {})
+        if group.plug is None and (group.kind, group.flow) == (old.get("kind"), old.get("flow")):
+            group.plug = old.get("plug")
+
+
 @router.put("/modelle/{model_id}")
 def update_model(
     request: Request, model_id: DbId, body: ModelIn, user: Admin, db: DbDep
 ) -> dict[str, int]:
     row = _model(db, model_id)
     before = model_audit(row)
+    _keep_plugs(row, body.ports)
     fill_model(db, row, body)
     details = {"vorher": before, "nachher": model_audit(row)}
     audit(db, user, request_ip(request), "rack_modell.geaendert", "rack_modell", row.id, details)

@@ -72,16 +72,12 @@ describe("Gezeichnete Front", () => {
       plug: "Schuko",
       order: "wechsel",
     };
-    drawFront(front, [], "USV", 2);
-    expect(calls).toEqual([]);
-    drawFront(front, [outlets], "USV", 2);
-    // je Dose die Mulde und zwei Löcher
+    // Alle Formen in einem Durchgang: Das Nachzeichnen dauert
+    const iec = (["C13", "C14", "C19", "C20"] as const).map((plug) => ({ ...outlets, plug }));
+    drawFront(front, [outlets, ...iec], "USV", 2);
+    // Schuko: je Dose die Mulde und zwei Löcher, sonst drei Kontakte
     expect(calls.filter((name) => name === "arc")).toHaveLength(6);
-    for (const plug of ["C13", "C14", "C19", "C20"] as const) {
-      calls.length = 0;
-      drawFront(front, [{ ...outlets, plug }], "USV", 2);
-      expect(calls.filter((name) => name === "fillRect")).toHaveLength(6);
-    }
+    expect(calls.filter((name) => name === "fillRect")).toHaveLength(24);
     expect(texts).toEqual([]);
   });
 

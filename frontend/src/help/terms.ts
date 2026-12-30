@@ -600,7 +600,7 @@ export const HELP = {
   },
   "racks.steckerform": {
     term: "Steckerform",
-    text: "Welche Stecker passen: C13, C19 und Schuko geben Strom ab, C14 und C20 nehmen ihn auf. Daraus ergibt sich die Richtung von selbst. Anderes trägst du als „andere“ mit Ein- oder Ausgang ein.",
+    text: "C13, C19 und Schuko geben Strom ab, C14 und C20 nehmen ihn auf, daraus ergibt sich die Richtung. Bei anderen Formen wählst du Eingang oder Ausgang selbst.",
     topic: ["it-bestand", "rack-geraet-pflegen"],
   },
   "racks.poe": {
