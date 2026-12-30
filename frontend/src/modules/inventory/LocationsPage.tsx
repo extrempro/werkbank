@@ -87,6 +87,9 @@ const ROTATION_LABELS: Record<PlanRotation, string> = {
   270: "90° nach links gedreht",
 };
 
+/** Feste leere Liste */
+const NO_POINTS: never[] = [];
+
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
@@ -1747,11 +1750,23 @@ export function LocationsPage({
                                 )}
                               </div>
                             )}
-                            <PlanZoom key={shownFloor.id} ratio={planRatio(shownFloor)}>
+                            <PlanZoom
+                              key={shownFloor.id}
+                              ratio={planRatio(shownFloor)}
+                              focus={
+                                access.side
+                                  ? undefined
+                                  : room && {
+                                      id: room.id,
+                                      ...rectToView(room, shownFloor.plan?.rotation ?? 0),
+                                    }
+                              }
+                            >
                               <PlanView
                                 floor={visible}
                                 placing={access.active}
                                 byKind
+                                flagsAround={pointsShown ? access.points : NO_POINTS}
                                 roomText={
                                   stock
                                     ? undefined

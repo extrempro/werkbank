@@ -13,7 +13,7 @@ Rect = tuple[float, float, float, float]
 MIN_CORNERS = 3
 MAX_CORNERS = 24
 # Kleinste Fläche in Prozent mal Prozent, damit ein Raum nicht zur Linie wird
-MIN_AREA = 0.1
+MIN_AREA = 0.04
 
 
 def _turn(a: Point, b: Point, c: Point) -> float:

@@ -3316,6 +3316,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Serverräume und Etagenverteiler sind grün schraffiert und tragen ein Rack-Symbol, Büros und übrige Räume sind blau. Mit „Räume zeigen“ siehst du nur eine der beiden Arten.",
+                  "Ist ein Serverraum oder Etagenverteiler zu klein für seine Nummer, steht sie auf einem Fähnchen daneben. Wählst du einen kleinen Raum, fährt der Grundriss heran; „Alle Räume“ zeigt wieder den ganzen Plan.",
                   "Am Raum steht nur die Nummer. Zeigst du mit der Maus darauf, siehst du Name, Nutzung und Arbeitsplätze.",
                   "Ein Punkt ist ein belegter Arbeitsplatz oder ein Pool-Arbeitsplatz, ein Ring ein freier. „Arbeitsplätze zeigen“ und „Raumnummern zeigen“ blenden beides aus und wieder ein.",
                 ],
@@ -3394,6 +3395,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Unter „Auswählen“ wählst du einen Raum und ziehst ihn oder seine Punkte. Genauer geht es mit den Feinschritten oder Pfeiltasten.",
                   "„Ecken einzeln ändern“ macht aus einem Rechteck einen Raum mit freien Ecken. Ein kleiner Punkt in der Mitte einer Seite wird zur neuen Ecke, wenn du ihn antippst oder ziehst.",
+                  "Bei einem kleinen Raum fährt der Grundriss von selbst heran, damit du seine Punkte gut greifen kannst. Ziehst du mit dem Finger, zeigt eine Lupe die Stelle darunter.",
                   "Räume rasten an ihren Nachbarn ein; „Einrasten“ schaltet das aus. Jede Änderung ist sofort gespeichert, „Rückgängig“ nimmt sie zurück, solange du die Räume bearbeitest.",
                   "Verschiebst du einen Raum, wandern seine Arbeitsplätze mit. Änderst du nur die Größe, bleiben sie stehen, und ein Hinweis sagt dir, wenn einer danach außerhalb liegt.",
                   "Nutzung und Art änderst du am Raum neben dem Grundriss, Name und Reihenfolge der Etage unter „Etage bearbeiten“. Stadt, Standort und Abschnitt benennst du dort um, wo du sie geöffnet hast.",
@@ -4452,7 +4454,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Standorte“ siehst du alle Gebäude und Etagen mit Grundriss. Technikräume sind grün schraffiert und tragen ein Rack-Symbol.",
+                text: "Unter „Standorte“ siehst du alle Gebäude und Etagen mit Grundriss. Technikräume sind grün schraffiert und tragen ein Rack-Symbol. Sehr kleine haben ein Fähnchen mit ihrer Nummer, das du anklicken kannst.",
               },
               { kind: "heading", text: "Vom Grundriss zum Rack" },
               {

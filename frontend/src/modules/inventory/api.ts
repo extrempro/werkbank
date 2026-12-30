@@ -927,7 +927,10 @@ export function applyRoomSplit(floorId: number): Promise<BulkDone> {
 }
 
 /** Rechteck auf 0–100 % begrenzen und auf zwei Stellen runden. */
-export function clampRect(rect: RoomRect, min = 1): RoomRect {
+/** Kleinster Raum in Prozent der Breite und Höhe, wie am Server */
+export const ROOM_MIN = 0.3;
+
+export function clampRect(rect: RoomRect, min = ROOM_MIN): RoomRect {
   const round = (value: number) => Math.round(value * 100) / 100;
   const w = Math.min(100, Math.max(min, rect.w));
   const h = Math.min(100, Math.max(min, rect.h));

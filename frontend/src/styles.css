@@ -10286,6 +10286,106 @@ td > .budget-row-actions {
   vertical-align: -1px;
 }
 
+/* Fähnchen: Nummer neben einem Technikraum, in den sie nicht passt */
+.plan-room-flagged,
+.plan-room-flagged:hover {
+  z-index: 3;
+  filter: none;
+}
+
+.plan-room-flagged .plan-room-button {
+  overflow: visible;
+}
+
+.plan-flag {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--abstand-1);
+  box-sizing: border-box;
+  border: 2px solid var(--farbe-technik);
+  border-radius: 6px;
+  background: var(--farbe-flaeche);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 22%);
+  color: var(--farbe-text);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.plan-flag-narrow {
+  font-size: 0.75rem;
+}
+
+.plan-flag .icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* Größere Trefferfläche, mit dem Finger 44 px hoch */
+.plan-flag::after {
+  position: absolute;
+  inset: -4px;
+  content: "";
+}
+
+@media (pointer: coarse) {
+  .plan-flag::after {
+    inset: -11px -4px;
+  }
+}
+
+.plan-room-flagged:hover .plan-flag {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+.plan-room-flagged .plan-room-button:focus-visible {
+  outline: 0;
+}
+
+.plan-room-flagged .plan-room-button:focus-visible .plan-flag {
+  outline: 3px solid var(--farbe-fokus);
+  outline-offset: 2px;
+}
+
+.plan-flag-lines {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Farbe fest: Der Grundriss ist in hell und dunkel weiß */
+.plan-flag-lines line,
+.plan-flag-svg line {
+  stroke: #0f766e;
+  stroke-width: 2px;
+}
+
+.plan-placing .plan-flag,
+.plan-placing .plan-flag-lines {
+  opacity: 0.45;
+}
+
+/* Schmal stehen Fähnchen auch über und unter dem Grundriss */
+.plan-main {
+  container: plan-main / inline-size;
+}
+
+@container plan-main (max-width: 560px) {
+  .plan-zoom-frame:has(.plan-flag),
+  .plan-zoom-frame.plan-zoom-large {
+    margin-block: var(--abstand-6);
+  }
+}
+
 /* Farbfeld in Legende und Raumliste, gleich gezeichnet wie im Grundriss */
 .room-key {
   display: inline-grid;
@@ -10485,6 +10585,48 @@ td > .budget-row-actions {
   stroke-width: 3px;
   stroke-linecap: round;
   pointer-events: none;
+}
+
+.plan-flag-svg {
+  cursor: pointer;
+}
+
+/* Beim Zeichnen nur zur Orientierung */
+.plan-flag-svg[data-ruhig] {
+  opacity: 0.5;
+}
+
+.plan-flag-svg rect {
+  fill: #fff;
+  stroke: #0f766e;
+  stroke-width: 2px;
+}
+
+.plan-flag-svg text {
+  fill: #14213d;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.plan-lens {
+  position: absolute;
+  top: calc(var(--abstand-6) + var(--abstand-4));
+  z-index: 2;
+  border: 3px solid var(--farbe-kopf);
+  border-radius: 16px;
+  background: var(--farbe-neutral-flaeche);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 30%);
+  pointer-events: none;
+}
+
+.plan-lens[data-side="links"] {
+  left: var(--abstand-3);
+}
+
+.plan-lens[data-side="rechts"] {
+  right: var(--abstand-3);
 }
 
 .plan-editor-hint {

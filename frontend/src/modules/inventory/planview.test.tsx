@@ -4,6 +4,7 @@ import { navigate } from "../../router";
 import { splitRoomName, type Floor, type FloorSpot, type Room } from "./api";
 import { LocationsPage } from "./LocationsPage";
 import { planSpots, PlanView, tagCorner } from "./PlanView";
+import { PlanZoom } from "./PlanZoom";
 
 vi.mock("../../router", () => ({ navigate: vi.fn(), useSearchParam: () => "" }));
 
@@ -108,6 +109,84 @@ describe("Grundriss: Raumschild", () => {
     expect(screen.getByText("1 von 2 Arbeitsplätzen belegt")).toBeInTheDocument();
     fireEvent.pointerLeave(box, { pointerType: "mouse" });
     expect(screen.queryByText("1 von 2 Arbeitsplätzen belegt")).toBeNull();
+  });
+});
+
+describe("Grundriss: kleine Technikräume", () => {
+  const small = { x: 40, y: 40, w: 2, h: 2 };
+  const tech: Floor = {
+    ...floor,
+    rooms: [
+      room(20, "0.04", { ...small, kind: "serverraum" }),
+      room(21, "0.05", { ...small, x: 70 }),
+      room(22, "0.06", { kind: "verteiler" }),
+    ],
+    workplaces: [],
+  };
+  const lay = () => {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1000);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(1000);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        run: () => void;
+        constructor(run: () => void) {
+          this.run = run;
+        }
+        observe() {
+          this.run();
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("gibt nur ihnen ein Fähnchen, ein Klick wählt den Raum", () => {
+    lay();
+    const onSelect = vi.fn();
+    const { container, rerender } = render(
+      <PlanView
+        floor={tech}
+        selectedId={null}
+        label="Grundriss"
+        onSelect={onSelect}
+        flagsAround={[]}
+      />,
+    );
+    const flags = container.querySelectorAll(".plan-flag");
+    expect(flags).toHaveLength(1);
+    expect(flags[0]).toHaveTextContent("0.04");
+    fireEvent.click(flags[0] as Element);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 20 }));
+    // Der Raum selbst bleibt der eine Knopf für Tastatur und Screenreader
+    expect(screen.getAllByRole("button", { name: /0\.04/ })).toHaveLength(1);
+
+    // Ausschnitte an anderer Stelle bekommen keine
+    rerender(<PlanView floor={tech} selectedId={null} label="Grundriss" />);
+    expect(container.querySelectorAll(".plan-flag")).toHaveLength(0);
+  });
+
+  it("fährt zum gewählten kleinen Raum und danach zurück", async () => {
+    lay();
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined }));
+    const zoomed = (focus: { id: number; x: number; y: number; w: number; h: number } | null) => (
+      <PlanZoom ratio="1 / 1" focus={focus}>
+        <span>Plan</span>
+      </PlanZoom>
+    );
+    const { rerender } = render(zoomed(null));
+    const out = () => screen.getByRole("button", { name: "Grundriss verkleinern" });
+    expect(out()).toBeDisabled();
+    rerender(zoomed({ id: 20, ...small }));
+    await waitFor(() => expect(out()).toBeEnabled());
+    rerender(zoomed(null));
+    await waitFor(() => expect(out()).toBeDisabled());
+    // Groß genug: Die Ansicht bleibt
+    rerender(zoomed({ id: 22, x: 10, y: 10, w: 20, h: 20 }));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(out()).toBeDisabled();
   });
 });
 
