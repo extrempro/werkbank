@@ -7,10 +7,12 @@ import {
   exportRuns,
   previewRunBulk,
   runPath,
+  type Cables,
   type Run,
   type RunBulk,
   type RunEnd,
 } from "./api";
+import { placePicks } from "./placePicks";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { roomLabel, roomPlace } from "./parts";
 
@@ -144,11 +146,14 @@ export const runTexts = (run: Run) => [
 /** Reiter „Feste Leitungen“ der Seite „Kabel“: fest verlegt zwischen Patchfeldern. */
 export function RunsTab({
   runs,
+  areas,
   search,
   onMessage,
   onReload,
 }: {
   runs: readonly Run[];
+  /** Bereiche zum Filtern */
+  areas: Pick<Cables, "areas" | "own_areas">;
   search: readonly [string, (value: string) => void];
   onMessage: (message: FeedbackMessage) => void;
   onReload: () => void;
@@ -181,6 +186,12 @@ export function RunsTab({
         { value: "alle", label: "Alle", test: () => true },
         { value: "frei", label: "Noch frei", test: (run) => run.used < run.count },
       ]}
+      picks={placePicks<Run>(
+        areas,
+        runs,
+        (run) => [run.a.room, run.b.room],
+        (run) => run.areas,
+      )}
       sorts={SORTS}
       groups={GROUPS}
       start={{ sort: { key: "name", up: true }, group: "keine" }}

@@ -40,6 +40,7 @@ import {
   usePick,
 } from "../../components/PickFilter";
 import { optionLabel, SavedFilters } from "../../components/SavedFilters";
+import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { MenuButton } from "../../components/MenuButton";
 import { PersonName } from "../../components/PersonName";
@@ -989,6 +990,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                 options={RENEWALS}
                 onChange={setRenewal}
               />
+              <InfoTip term="bestand.erneuerung" />
             </>
           }
         />

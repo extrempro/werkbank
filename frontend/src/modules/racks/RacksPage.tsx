@@ -261,8 +261,8 @@ export function RacksPage() {
           picks={placePicks<Rack>(
             data,
             data.racks,
-            (rack) => rack.room,
-            (rack) => rack.area,
+            (rack) => [rack.room],
+            (rack) => [rack.area?.id],
           )}
           sorts={SORTS}
           groups={GROUPS}

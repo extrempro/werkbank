@@ -7,8 +7,9 @@ Freigaben sind dieselben; ob sie hier wirken, entscheidet das Recht „Racks & K
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol
 from unicodedata import combining
 
 from fastapi import Depends, HTTPException, Request
@@ -361,6 +362,16 @@ def audit(
 
 def request_ip(request: Request) -> str | None:
     return client_ip(request)
+
+
+class InArea(Protocol):
+    @property
+    def area_id(self) -> int | None: ...
+
+
+def area_ids(ends: Iterable[InArea]) -> list[int]:
+    """Bereiche der Geräte an beiden Enden, jeder einmal"""
+    return sorted({end.area_id for end in ends if end.area_id is not None})
 
 
 def refs(names: dict[int, str]) -> list[Ref]:

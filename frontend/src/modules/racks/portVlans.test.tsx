@@ -49,6 +49,8 @@ const device: Device = {
   hardware_id: null,
   linked: false,
   poe_gives: 0,
+  free_ports: null,
+  uncabled: false,
   poe_needs: 0,
   stack: null,
   hints: [],

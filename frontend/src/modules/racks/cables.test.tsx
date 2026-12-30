@@ -135,6 +135,7 @@ const run: Run = {
   used: 1,
   a: { device_id: 20, device: "PF-1", place: "Rack A1, HE 5", room },
   b: { device_id: 30, device: "PF-2", place: "Rack B1, HE 5", room: closet },
+  areas: [1, 2],
   can_edit: true,
   created_at: "2026-12-01T08:00:00Z",
   updated_at: "2026-12-01T08:00:00Z",
@@ -514,6 +515,7 @@ describe("Alle Kabel", () => {
     kind: "lwl",
     kind_text: "LWL",
     room_id: 5,
+    areas: [1],
     a: end(1, "SW-1", "SFP 1"),
     b: end(2, "PF-1", "4"),
     next: null,
@@ -539,7 +541,7 @@ describe("Alle Kabel", () => {
     entry(3, "L-003", { next: { ...beyond, end: end(8, "PF-2", "9"), plugged: false } }),
   ];
   const answers = {
-    "GET /api/racks/kabel": { cables, rooms: [room, closet] },
+    "GET /api/racks/kabel": { cables, rooms: [room, closet], areas: [], own_areas: [] },
     "GET /api/racks/strecken": { runs: [run], can_create: true },
     "GET /api/racks/anschluesse/1": way,
   };
@@ -553,6 +555,33 @@ describe("Alle Kabel", () => {
       .getAllByRole("row")
       .slice(1)
       .map((row) => row.textContent);
+
+  it("filtert über die Adresse nach Standort und Bereich, in beiden Reitern", async () => {
+    const areas = [
+      { id: 1, name: "Technik" },
+      { id: 2, name: "Netzwerk" },
+    ];
+    const own = [{ id: 1, name: "Technik", member: true, department_id: null }];
+    serve({
+      ...answers,
+      "GET /api/racks/kabel": {
+        cables: [...cables, entry(4, "L-004", { areas: [2] })],
+        rooms: [room, closet],
+        areas,
+        own_areas: own,
+      },
+    });
+    await open("/bestand/racks/kabel?bereich=meine");
+    expect(texts()).toHaveLength(3);
+    fireEvent.change(screen.getByLabelText("Bereich"), { target: { value: "2" } });
+    expect(window.location.search).toBe("?bereich=2");
+    expect(texts()).toHaveLength(1);
+    // Die feste Leitung zählt in beiden Bereichen
+    fireEvent.click(screen.getByRole("tab", { name: /^Feste Leitungen/ }));
+    expect(texts()).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText("Standort"), { target: { value: "ohne" } });
+    expect(screen.getByText("Nichts passt zu Suche und Filter.")).toBeTruthy();
+  });
 
   it("nennt beide Enden und wohin es weitergeht", async () => {
     serve(answers);
@@ -572,7 +601,10 @@ describe("Alle Kabel", () => {
       next: { ...beyond, end: end(8, "PF-9", "9") },
       back: { ...beyond, end: null, runs: [], access_point: "AP-7" },
     });
-    serve({ ...answers, "GET /api/racks/kabel": { cables: [both], rooms: [room, closet] } });
+    serve({
+      ...answers,
+      "GET /api/racks/kabel": { cables: [both], rooms: [room, closet], areas: [], own_areas: [] },
+    });
     const tab = await open();
     const [line] = texts();
     expect(line).toContain("Hinter PF-D, Anschluss 1: Access Point AP-7");
@@ -630,7 +662,10 @@ describe("Alle Kabel", () => {
   });
 
   it("sagt ohne Kabel, wo man sie steckt", async () => {
-    serve({ ...answers, "GET /api/racks/kabel": { cables: [], rooms: [] } });
+    serve({
+      ...answers,
+      "GET /api/racks/kabel": { cables: [], rooms: [], areas: [], own_areas: [] },
+    });
     await open();
     expect(screen.getByText(/noch kein Patchkabel eingetragen/)).toBeVisible();
   });
@@ -649,7 +684,7 @@ describe("Feste Leitungen", () => {
 
   it("legt eine feste Leitung zwischen zwei Patchfeldern an", async () => {
     const calls = serve({
-      "GET /api/racks/kabel": { cables: [], rooms: [] },
+      "GET /api/racks/kabel": { cables: [], rooms: [], areas: [], own_areas: [] },
       "GET /api/racks/strecken": { runs: [run], can_create: true },
       "GET /api/racks/strecken/patchfelder": [panel(20, "PF-1", room), panel(30, "PF-2", closet)],
       "GET /api/racks/geraete/20": { ports: [group([1, 2, 3, 4], [1])] },

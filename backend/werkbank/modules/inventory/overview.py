@@ -536,6 +536,14 @@ def _cable_count(db: Session, inside: Callable[[int], bool]) -> int:
     return len({cable for cable, device in rows if ends[cable] == 2 and inside(device)})
 
 
+def _touches(hall: Hall, scope: Scope, ends: tuple[int, int]) -> bool:
+    """Wie in der Liste: Standort und Bereich dürfen an verschiedenen Enden passen"""
+    devices = [hall.devices[key] for key in ends if key in hall.devices]
+    return any(scope.at(hall.site_of(row)) for row in devices) and any(
+        scope.cares(row.area_id) for row in devices
+    )
+
+
 def _cable_card(page: Page, hall: Hall) -> None:
     db, scope = page.db, page.scope
 
@@ -548,7 +556,7 @@ def _cable_card(page: Page, hall: Hall) -> None:
     runs = [
         row
         for row in db.scalars(select(RackRun))
-        if inside(row.a_device_id) or inside(row.b_device_id)
+        if _touches(hall, scope, (row.a_device_id, row.b_device_id))
     ]
     lines = dict(
         db.execute(

@@ -35,6 +35,7 @@ from werkbank.modules.racks.common import (
     DbId,
     Reader,
     RoomRef,
+    area_ids,
     audit,
     conflict,
     invalid,
@@ -85,6 +86,8 @@ class RunOut(BaseModel):
     used: int
     a: RunEnd
     b: RunEnd
+    # Bereiche der beiden Patchfelder
+    areas: list[int]
     can_edit: bool
     created_at: datetime
     updated_at: datetime
@@ -150,6 +153,7 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
             used=used.get(run.id, 0),
             a=end(run.a_device_id),
             b=end(run.b_device_id),
+            areas=area_ids(found[key][0] for key in (run.a_device_id, run.b_device_id)),
             can_edit=_mine(access, [found[run.a_device_id][0], found[run.b_device_id][0]]),
             created_at=run.created_at,
             updated_at=run.updated_at,

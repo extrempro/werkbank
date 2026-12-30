@@ -154,6 +154,11 @@ def test_racks_and_cables(net: Net) -> None:
     assert cables["Feste Leitungen"] == 1 and cables["Darin belegt"] == 1
     # Die Zahlen passen zu den Teilen
     assert cards["kabel"]["total"] == sum(part["count"] for part in cards["kabel"]["parts"])
+    # Die Listen hinter den Zahlen zählen dasselbe
+    listed = {row["name"]: row for row in net.send("get", "/geraete")["devices"]}
+    assert (listed["SW-1"]["free_ports"], listed["SW-1"]["uncabled"]) == (cables["Frei"], False)
+    assert (listed["SW-2"]["free_ports"], listed["SW-2"]["uncabled"]) == (None, True)
+    assert (listed["PF-1"]["free_ports"], listed["PF-1"]["uncabled"]) == (None, False)
     rooms = {row["name"]: row for row in load(net, "planning")["rooms"]}
     assert rooms["Server"]["rack"] == "A1" and rooms["Server"]["free"] == cables["Frei"]
     assert rooms["Verteiler"]["free"] == 0 and rooms["Verteiler"]["gap"] > 0
@@ -217,6 +222,26 @@ def test_site_and_area(net: Net) -> None:
         net.db.rollback()
         net.db.execute(delete(InventoryWorkplace).where(InventoryWorkplace.number == "UEB-1"))
         net.db.commit()
+
+
+@pytest.mark.db
+def test_cables_count_at_both_ends(net: Net) -> None:
+    a, b = net.areas()
+    for name, area in (("PF-1", a), ("PF-2", b), ("SW-1", a)):
+        device = net.db.scalars(select(RackDevice).where(RackDevice.name == name)).one()
+        device.area_id = area
+    net.db.commit()
+    net.login(ADMIN)
+    net.plug(net.pid(net.sw[0], "SFP 1"), net.pid(net.pf[0], "1"))
+    net.run(count=12)
+    net.login([*READER, "Bestand.Reader"], "rack-a")
+    found = net.send("get", "/kabel")
+    assert found["cables"][0]["areas"] == [a]
+    assert [(row["id"], row["member"]) for row in found["own_areas"]] == [(a, True)]
+    assert net.send("get", "/strecken")["runs"][0]["areas"] == sorted((a, b))
+    for bereich, patch, runs in (("", 1, 1), (str(a), 1, 1), (str(b), 0, 1), ("meine", 1, 1)):
+        cables = numbers(load(net, bereich=bereich)["cards"]["kabel"])
+        assert (cables["Patchkabel"], cables["Feste Leitungen"]) == (patch, runs), bereich
 
 
 @pytest.mark.db

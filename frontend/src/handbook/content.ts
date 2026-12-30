@@ -3009,14 +3009,15 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Statistik“ stehen oben sechs Kennzahlen: aktive Geräte, freie Geräte im Lager, Verleih, fällige Erneuerung, Arbeitsplätze mit Lücke und fehlende Angaben. Ein Klick auf eine Kennzahl öffnet den passenden Bereich. Darunter sind die Auswertungen in Bereiche aufgeteilt: Überblick, Alter & Erneuerung, Standorte & Arbeitsplätze, Verleih, Ausmusterung und Datenqualität. Ausgemusterte Geräte zählen nur unter „Ausmusterung“.",
+                text: "„Statistik“ zeigt den ganzen IT-Bestand auf einen Blick. Je Thema gibt es eine Karte: Geräte, Stellen & Arbeitsplätze, laufende Vorgänge, Software, Netz, Racks, Anschlüsse & Kabel und Access Points. Du siehst die Karten, deren Listen du öffnen darfst. Darunter steht dasselbe je Standort.",
               },
               {
                 kind: "steps",
                 items: [
-                  "Filtere oben nach Hersteller, Art, Standort oder Abteilung. Die Zahl hinter jedem Eintrag zeigt, wie viele Geräte unter den übrigen Filtern dazu passen.",
-                  "Bei Art, Hersteller, Standort und freien Geräten im Lager filtert ein Klick auf einen Balken die ganze Seite; ein zweiter Klick hebt den Filter wieder auf.",
-                  "Wechsle bei jeder Auswertung mit „Balken“ oder „Tabelle“ die Darstellung. Die Tabelle zeigt auch den Anteil.",
+                  "Klick auf eine Zahl: Sie öffnet die passende Liste, schon gefiltert.",
+                  "Wähl oben einen Standort oder einen Pflegebereich. „Meine Bereiche“ zeigt alles, was dir freigegeben ist. Themen ohne Pflegebereich, zum Beispiel Geräte und Software, sind dann ausgeblendet.",
+                  "Unter „Planung“ siehst du, welches Netz voll läuft, in welchem Raum noch Platz und Anschlüsse frei sind und was ausfällt, wenn eine USV oder ein Switch ausfällt.",
+                  "Unter „Geräte im Detail“ wertest du die Geräte nach Art, Standort, Alter, Betriebssystem, Verleih und Ausmusterung aus. Ein Klick auf einen Balken bei Art oder Standort filtert, ein zweiter hebt das wieder auf.",
                   "„Drucken oder als PDF“ druckt den gewählten Bereich ohne Menüs.",
                 ],
               },
@@ -3024,16 +3025,16 @@ export const AREAS: readonly Area[] = [
                 kind: "terms",
                 items: [
                   [
+                    "Freie Anschlüsse",
+                    "Anschlüsse an Switches, an denen kein Kabel eingetragen ist. Ein Switch ganz ohne eingetragene Kabel zählt nicht als frei, sondern steht für sich.",
+                  ],
+                  [
+                    "Voll in etwa",
+                    "So lange reichen die freien Adressen, wenn es weitergeht wie im letzten halben Jahr. Die Werkbank braucht dafür drei Monate Verlauf.",
+                  ],
+                  [
                     "Erneuerung fällig",
-                    "Geräte, die älter sind als die Nutzungsdauer ihrer Art. Die Nutzungsdauer trägst du in den Stammdaten bei den Hardware-Arten ein; ohne sie bleibt die Auswertung leer.",
-                  ],
-                  [
-                    "Im Lager, frei",
-                    "Geräte ohne Stelle, ohne Arbeitsplatz und ohne Verleih oder Reservierung",
-                  ],
-                  [
-                    "Hervorgehobene Balken",
-                    "Werte, die du dir ansehen solltest, etwa ein Betriebssystem ohne Sicherheitsupdates; in der Tabelle steht dann „beachten“",
+                    "Geräte, die älter sind als die Nutzungsdauer ihrer Art. Die Nutzungsdauer trägst du in den Stammdaten bei den Hardware-Arten ein; ohne sie ist nichts fällig.",
                   ],
                 ],
               },
