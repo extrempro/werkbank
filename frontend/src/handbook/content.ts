@@ -3384,7 +3384,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Tippe auf „Räume bearbeiten“. Mit zwei Fingern, dem Trackpad oder „+“ und „−“ zoomst du heran.",
                   "Gerader Raum: „Rechteck“ wählen und zwei gegenüberliegende Ecken antippen. Schräger oder verwinkelter Raum: „Ecken“ wählen, sie der Reihe nach antippen, dann „Raum schließen“.",
-                  "Prüf die vorgeschlagene Nummer und wähl die „Art des Raums“: „Serverraum“ oder „Etagenverteiler“, wenn dort Racks stehen sollen, sonst „Raum“.",
+                  "Prüf die vorgeschlagene Nummer und wähl die „Art des Raums“: „Serverraum“ oder „Etagenverteiler“, wenn dort Racks stehen sollen, sonst „Raum“. Der Raum bekommt gleich die passende Farbe; der orange Rand zeigt nur, welchen du gerade bearbeitest.",
                   "Trag auf Wunsch die Nutzung ein und tippe auf „Raum anlegen“. Sind alle Räume da, tippe auf „Fertig“.",
                 ],
               },
