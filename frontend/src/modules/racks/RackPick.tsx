@@ -14,6 +14,8 @@ interface Props {
   /** Das Gerät selbst, wenn es umgesetzt wird */
   own?: number;
   name: string;
+  /** Statt der üblichen Erklärung darunter */
+  hint?: string;
   onPick: (unit: number) => void;
 }
 
@@ -204,7 +206,7 @@ export function RackPick(props: Props) {
         </div>
         <Edges {...props} at="rechts" />
       </div>
-      <p className="form-hint">{hintFor(props)}</p>
+      <p className="form-hint">{props.hint ?? hintFor(props)}</p>
     </section>
   );
 }

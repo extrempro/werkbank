@@ -23011,8 +23011,14 @@ textarea.field-control {
   position: relative;
 }
 
-.search-field-input .field-control {
+/* „input“ dabei, damit es auch in Masken gegen „.settings-form input“ gilt */
+.search-field-input input.field-control {
   padding: 0 40px 0 38px;
+}
+
+/* Zum Leeren gibt es den eigenen Knopf */
+.search-field-input input::-webkit-search-cancel-button {
+  display: none;
 }
 
 .search-field-icon {
@@ -34818,6 +34824,159 @@ tr[data-art="uebergeordnet"] > th {
 .rack-pick-strip {
   border: 2px solid #171a1f;
   background: #8fd3a6;
+}
+
+/* Freier Platz im Rack: Suche mit den beiden Wegen „vorhanden“ und „neu“ */
+
+.place-search {
+  display: grid;
+  gap: var(--abstand-4);
+  min-width: 0;
+  outline: none;
+}
+
+.place-way,
+.place-chosen {
+  --weg-flaeche: var(--farbe-info-flaeche);
+  --weg-text: var(--farbe-info-text);
+  --weg-rand: var(--farbe-info-streifen);
+}
+
+:is(.place-way, .place-chosen)[data-weg="neu"] {
+  --weg-flaeche: var(--farbe-extern-flaeche);
+  --weg-text: var(--farbe-extern-text);
+  --weg-rand: var(--farbe-extern-rand);
+}
+
+.place-way {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0 var(--abstand-3) var(--abstand-3);
+  overflow: hidden;
+  border: 1px solid var(--weg-rand);
+  border-radius: 10px;
+}
+
+.place-way :is(h3, h4, p),
+.place-chosen p {
+  margin: 0;
+}
+
+.place-way h3 {
+  font-size: 1rem;
+}
+
+.place-way h4 {
+  font-size: 0.875rem;
+}
+
+.place-way > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  justify-self: stretch;
+  margin: 0 calc(-1 * var(--abstand-3));
+  padding: var(--abstand-2) var(--abstand-3);
+  background: var(--weg-flaeche);
+  color: var(--weg-text);
+}
+
+:is(.place-way > header, .place-chosen) > div {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:is(.place-way > header, .place-chosen) :is(h3, .small) {
+  color: inherit;
+}
+
+.place-way ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: var(--abstand-2);
+  justify-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-way > .button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.place-hit {
+  display: grid;
+  align-content: start;
+  gap: var(--abstand-1);
+  width: 100%;
+  height: 100%;
+  min-height: 48px;
+  padding: var(--abstand-2) var(--abstand-3);
+  overflow-wrap: anywhere;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.place-hit:hover:not(:disabled) {
+  border-color: var(--weg-rand);
+  background: var(--weg-flaeche);
+}
+
+.place-hit:disabled {
+  border-color: var(--farbe-rand);
+  color: var(--farbe-text-leise);
+  cursor: default;
+}
+
+.place-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  padding: var(--abstand-3);
+  border: 1px solid var(--weg-rand);
+  border-radius: 8px;
+  background: var(--weg-flaeche);
+  color: var(--weg-text);
+}
+
+.place-more {
+  min-width: 0;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+}
+
+.place-more summary {
+  padding: var(--abstand-3);
+  color: var(--farbe-text);
+}
+
+.place-more summary .small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.place-more > div {
+  padding: var(--abstand-3);
+  border-top: 1px solid var(--farbe-rand);
+}
+
+@media (max-width: 760px) {
+  .place-way > header > .button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
 }
 
 @media (min-width: 761px) {

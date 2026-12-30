@@ -578,9 +578,11 @@ def test_linked_hardware(world: World) -> None:
     world.login(EDITOR)
     seen = world.send("get", f"/geraete/{device}")["hardware"]
     assert (seen["label"], seen["serial"]) == (f"Gerät Nr. {stock.id}", "")
+    assert world.send("get", "/geraete")["devices"][0]["serial"] == ""
     assert "SN-1" not in str(sheet_rows(world.send("post", "/geraete/export", {})))
     world.login([*EDITOR, "Bestand.Reader"], "rack-bestand")
     assert world.send("get", f"/geraete/{device}")["hardware"]["serial"] == "SN-1"
+    assert world.send("get", "/geraete")["devices"][0]["serial"] == "SN-1"
     assert "SN-1" in str(sheet_rows(world.send("post", "/geraete/export", {})))
 
 

@@ -4398,7 +4398,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen. In einem Raum, der schon Racks hat, steht der Knopf unter „…“.",
                   "Den Namen schlägt die Werkbank vor: ein Präfix je Art des Raums und die nächste Nummer über alle Standorte. Du kannst ihn ändern.",
-                  "Tipp im Rack auf einen freien Platz, um dort ein vorhandenes Gerät einzubauen oder ein neues anzulegen.",
+                  "Tipp im Rack auf einen freien Platz und such, was dort hinkommt: ein vorhandenes Gerät oder ein Modell für ein neues.",
                 ],
               },
               { kind: "heading", text: "Ändern und löschen" },
@@ -4889,25 +4889,37 @@ export const AREAS: readonly Area[] = [
                   "Das Recht „Racks & Kabel: Pflegen“ oder ein Bereich, der dir freigegeben ist.",
                 ],
               },
-              { kind: "heading", text: "Anlegen" },
+              { kind: "heading", text: "Über einen freien Platz im Rack" },
               {
                 kind: "steps",
                 items: [
-                  "Wähl unter „Rack-Geräte“ „Gerät anlegen“ oder tipp im Rack auf einen freien Platz und wähl „neues Gerät“.",
+                  "Tipp im Rack auf den freien Platz. Rack, Höheneinheit und Seite stehen damit schon fest.",
+                  "Such unter „Was kommt hier rein?“ nach Name, Modell, Art oder Seriennummer. Enter nimmt den ersten Treffer, sobald die Suche fertig ist.",
+                  "Blauer Kasten „Vorhandenes Gerät einbauen“: Rack-Geräte, die noch nirgends eingebaut sind und die du bearbeiten darfst. Ab zwei Zeichen findest du dort auch Geräte aus dem IT-Bestand.",
+                  "Türkiser Kasten „Neues Gerät anlegen“: Wähl das Modell, die häufigsten stehen oben. Fehlt es, leg es mit „Neues Modell“ gleich mit an.",
+                  "Prüf bei einem neuen Gerät den Namen. Gibt es schon ähnliche Geräte, zählt der Vorschlag deren Namen weiter.",
+                  "Prüf den Platz im Rack daneben, am Handy darunter, und klick bei Bedarf auf einen anderen. Ist es am angetippten Platz zu eng, ist der nächste passende gewählt.",
+                  "„Einbauen“ schließt das Fenster. „Einbauen, noch eins davon“ behält das Modell und geht zum nächsten freien Platz, gut für mehrere gleiche Geräte. Bei einem vorhandenen Gerät oder neuen Modell heißt der Knopf „Einbauen, dann nächstes“ und führt zurück zur Suche.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Seriennummer, Rolle und Bereich stehen unter „Weitere Angaben“. Dort legst du das Gerät auf Wunsch auch in der Hardware-Liste an. Was nicht mehr ins Rack passt, ist gesperrt und gekennzeichnet.",
+              },
+              { kind: "heading", text: "Über die Liste der Rack-Geräte" },
+              {
+                kind: "steps",
+                items: [
+                  "Wähl unter „Rack-Geräte“ „Gerät anlegen“. So legst du auch Geräte an, die noch in kein Rack kommen.",
                   "Entscheide, ob das Gerät nur hier geführt wird, schon im IT-Bestand steht oder dort auch angelegt werden soll. Für Patchfelder, Steckdosenleisten, Fachböden und Blenden genügt „nur hier“.",
                   "Wähl ein Modell oder leg ein neues an. Von ihm kommen Größe und Anschlüsse.",
                   "Gib dem Gerät einen Namen, meist den Hostnamen.",
                   "Wähl das Rack. Es erscheint daneben, am Handy darunter. Grün umrandet ist, wo das Gerät passt; klick auf einen Platz oder trag die Höheneinheit ein.",
                 ],
               },
-              { kind: "heading", text: "Ein vorhandenes Gerät einbauen" },
               {
-                kind: "steps",
-                items: [
-                  "Tipp im Rack auf einen freien Platz und wähl „vorhandenes Gerät“. Oder öffne das Gerät unter „Rack-Geräte“ und wähl „Einbauen“.",
-                  "Wähl das Gerät. Zur Wahl stehen alle, die noch nirgends eingebaut sind und die du bearbeiten darfst. Was nicht mehr ins Rack passt, ist gekennzeichnet.",
-                  "Prüf den Platz im Rack daneben und klick bei Bedarf auf einen anderen. Ist es am angetippten Platz zu eng, ist der nächste passende gewählt.",
-                ],
+                kind: "text",
+                text: "Ein vorhandenes Gerät baust du auch auf seiner eigenen Seite ein: öffne es und wähl „Einbauen“.",
               },
               { kind: "heading", text: "Aktiv oder passiv" },
               {
@@ -4949,7 +4961,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Warum finde ich mein Gerät aus dem IT-Bestand nicht?",
-                    "Zur Wahl stehen nur aktive Geräte, die niemandem zugeordnet und noch kein Rack-Gerät sind. Ist es schon eins, tipp im Rack auf einen freien Platz und wähl „vorhandenes Gerät“.",
+                    "Zur Wahl stehen nur aktive Geräte, die niemandem zugeordnet und noch kein Rack-Gerät sind. Ist es schon eins, such es im Rack über einen freien Platz.",
                   ],
                   [
                     "Was heißt „Raum weicht vom Rack ab“?",

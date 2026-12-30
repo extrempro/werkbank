@@ -99,27 +99,35 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
 
   // Freien Platz antippen: Gerät halber Tiefe
   await page.getByRole("button", { name: /HE 1 bis 12 frei/ }).click();
-  // Gibt es schon Geräte ohne Rack (auch aus anderen Tests), fragt das Fenster zuerst danach
-  const form = page.getByRole("dialog", { name: "Gerät anlegen" });
-  const fresh = page.getByRole("button", { name: "neues Gerät" });
-  await expect(form.or(fresh).first()).toBeVisible();
-  if (!(await form.isVisible())) {
-    await fresh.click();
-  }
-  await form.getByRole("combobox").first().fill("Patchfeld, 24 Kupfer");
-  await form.getByRole("option", { name: /Patchfeld, 24 Kupfer/ }).click();
-  await form.getByLabel(/^Name/).fill(`feld-${tag}`);
-  await form.getByLabel(/^Unterste Höheneinheit/).fill("12");
+  const form = page.getByRole("dialog", { name: /^In Rack .+ einbauen$/ });
+  const what = form.getByLabel("Was kommt hier rein?");
+  await expect(
+    form.getByRole("region", { name: "Vorhandenes Gerät einbauen" }),
+  ).toBeVisible();
+  const fresh = form.getByRole("region", { name: "Neues Gerät anlegen" });
+  await expect(
+    fresh.getByRole("button", { name: "Neues Modell" }),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await form
-    .getByRole("button", { name: "Anlegen und nächstes eintragen" })
-    .click();
-  await expect(form.getByLabel(/^Name/)).toHaveValue("");
-  await form.getByRole("combobox").first().fill("Server, 2 HE");
-  await form.getByRole("option", { name: /Server, 2 HE/ }).click();
+  await what.fill("Patchfeld, 24 Kupfer");
+  await fresh.getByRole("button", { name: /^Patchfeld, 24 Kupfer/ }).click();
+  await form.getByLabel(/^Name/).fill(`feld-${tag}`);
+  await form.getByLabel(/^Unterste Höheneinheit/).fill("12");
+  await form.getByText("Weitere Angaben").click();
+  await expect(form.getByLabel(/^Seriennummer/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await form.getByRole("button", { name: "Einbauen, noch eins davon" }).click();
+  await expect(form.getByText(`feld-${tag} ist eingebaut.`)).toBeVisible();
+  await expect(form.getByLabel(/^Unterste Höheneinheit/)).toHaveValue("11");
+  // Statt noch eines Patchfelds ein Server ganz unten
+  await form.getByRole("button", { name: "Andere Wahl" }).click();
+  await what.fill("Server, 2 HE");
+  await fresh.getByRole("button", { name: /^Server, 2 HE/ }).click();
   await form.getByLabel(/^Name/).fill(`server-${tag}`);
-  await form.getByRole("button", { name: "Gerät anlegen" }).click();
+  await form.getByLabel(/^Unterste Höheneinheit/).fill("1");
+  await form.getByRole("button", { name: "Einbauen", exact: true }).click();
   await expect(form).toHaveCount(0);
 
   // Vorhandenes Gerät ohne Rack über einen freien Platz einbauen
@@ -132,19 +140,12 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
       .id,
   });
   await page.getByRole("button", { name: /^HE 3 bis 11 frei/ }).click();
-  const existing = page.getByRole("dialog", { name: "Gerät einbauen" });
-  await expect(existing.getByText("Was baust du ein?")).toBeVisible();
-  const card = existing.getByRole("radio", { name: new RegExp(`frei-${tag}`) });
-  const search = existing.locator("#einbau-geraet");
-  await expect(card.or(search).first()).toBeVisible();
-  if (await card.count()) {
-    await card.check();
-  } else {
-    await search.fill(`frei-${tag}`);
-    await existing
-      .getByRole("option", { name: new RegExp(`frei-${tag}`) })
-      .click();
-  }
+  const existing = form;
+  await what.fill(`frei-${tag}`);
+  await existing
+    .getByRole("region", { name: "Vorhandenes Gerät einbauen" })
+    .getByRole("button", { name: new RegExp(`^frei-${tag}`) })
+    .click();
   const height = existing.getByLabel(/^Unterste Höheneinheit/);
   await expect(height).toHaveValue("3");
   // Das Rack steht daneben: anderen Platz anklicken und zurück
@@ -163,7 +164,7 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   await expect(height).toHaveValue("3");
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await existing.getByRole("button", { name: "Einbauen" }).click();
+  await existing.getByRole("button", { name: "Einbauen", exact: true }).click();
   await expect(existing).toHaveCount(0);
   await expect(
     page.getByRole("link", { name: new RegExp(`frei-${tag}`) }),

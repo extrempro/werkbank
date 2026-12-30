@@ -211,8 +211,9 @@ class DeviceOut(BaseModel):
     responsible: ResponsibleOut | None
     # Bei passiven leer, auch wenn von früher noch etwas eingetragen ist
     maintenance_until: date | None
-    # Steht auch im IT-Bestand
+    # Steht auch im IT-Bestand; dann kommt die Seriennummer von dort
     linked: bool
+    serial: str
     hints: list[str]
     # Zahl der Anschlüsse, die PoE liefern bzw. brauchen
     poe_gives: int
@@ -259,6 +260,13 @@ class HardwareView:
             or row.workplace_id is not None
             or row.id in self.busy
         )
+
+    def serial(self, device: RackDevice, inventory: bool) -> str:
+        """Wie auf der Seite des Geräts: ist es vergeben, nur mit Recht im IT-Bestand"""
+        row = self.rows.get(device.hardware_id or 0)
+        if row is None:
+            return device.serial
+        return row.serial if inventory or not self.taken(row) else ""
 
     def hints(self, device: RackDevice, room_id: int | None) -> list[str]:
         row = self.rows.get(device.hardware_id or 0)
@@ -345,6 +353,7 @@ def _devices_out(
                 responsible=labels.responsible(row),
                 maintenance_until=None if row.id in passive else row.maintenance_until,
                 linked=row.hardware_id is not None,
+                serial=view.serial(row, labels.inventory),
                 hints=view.hints(row, rack.room_id if rack else None),
                 poe_gives=counts.get((row.id, power.GIVES), 0),
                 poe_needs=counts.get((row.id, power.NEEDS), 0),
