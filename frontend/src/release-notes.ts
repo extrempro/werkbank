@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.440.0",
+    version: "0.439.0",
     date: "2026-12-30",
     summary: "Der Netzplan zeigt, welche Firewall wirklich selbst ins Internet geht.",
     sections: [
@@ -54,12 +54,12 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.440.0-netzplan-vorher.webp",
+            file: "0.439.0-netzplan-vorher.webp",
             alt: "Bisher: Von jeder Firewall führt eine Linie zum Internet, auch wenn das nur angenommen ist",
             label: "Vorher",
           },
           {
-            file: "0.440.0-netzplan-nachher.webp",
+            file: "0.439.0-netzplan-nachher.webp",
             alt: "Neu: Zwei Linien von der Firewall mit zwei Leitungen und keine von der Firewall ohne eigenen Ausgang",
             label: "Nachher",
           },
