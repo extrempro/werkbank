@@ -456,9 +456,7 @@ export class Net {
   }
 
   /** VPN-Tunnel von diesem Gerät aus gesehen; bei HA gehören sie dem ganzen Verbund */
-  tunnels(
-    unit: NetUnit,
-  ): {
+  tunnels(unit: NetUnit): {
     other: NetUnit;
     name: string;
     own: string[];
