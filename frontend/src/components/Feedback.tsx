@@ -1,4 +1,5 @@
 import { IconButton } from "./IconButton";
+import { Link } from "./Link";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -18,6 +19,8 @@ export interface FeedbackMessage {
   text: string;
   /** Ein Knopf in der Meldung, z. B. „Rückgängig“; geht dasselbe auch anders, nie der einzige Weg */
   action?: { label: string; onClick: () => void };
+  /** Dazu ein Weg zu dem, worum es geht, z. B. „Gerät öffnen“; beide stehen dann unter dem Text */
+  link?: { label: string; to: string };
 }
 
 export const FEEDBACK_SECONDS = 6;
@@ -77,7 +80,7 @@ export function Feedback({
 
   const kind = message?.kind;
   const text = message?.text;
-  const seconds = message?.action ? FEEDBACK_ACTION_SECONDS : FEEDBACK_SECONDS;
+  const seconds = message?.action || message?.link ? FEEDBACK_ACTION_SECONDS : FEEDBACK_SECONDS;
   // Am Inhalt festgemacht, nicht am Objekt: Seiten bauen die Meldung oft bei jedem Rendern neu
   useEffect(() => {
     if (kind !== "status" || paused) {
@@ -122,6 +125,15 @@ export function Feedback({
     return null;
   }
   const bad = message.kind === "alert";
+  const action = message.action && (
+    <button
+      type="button"
+      className="button button-secondary feedback-action"
+      onClick={message.action.onClick}
+    >
+      {message.action.label}
+    </button>
+  );
   return createPortal(
     <div
       role={message.kind}
@@ -135,14 +147,15 @@ export function Feedback({
         {bad ? "!" : "✓"}
       </span>
       <span className="feedback-text">{message.text}</span>
-      {message.action && (
-        <button
-          type="button"
-          className="button button-secondary feedback-action"
-          onClick={message.action.onClick}
-        >
-          {message.action.label}
-        </button>
+      {message.link ? (
+        <span className="actions feedback-both">
+          {action}
+          <Link to={message.link.to} className="button button-secondary">
+            {message.link.label}
+          </Link>
+        </span>
+      ) : (
+        action
       )}
       <IconButton
         icon="schliessen"

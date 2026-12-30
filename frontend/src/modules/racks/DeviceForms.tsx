@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { ComboField } from "../../components/ComboField";
+import { useConfirm } from "../../components/ConfirmDialog";
 import {
   ErrorSummary,
   Field,
@@ -19,6 +20,7 @@ import {
   updateInfo,
   updatePorts,
   type Catalog,
+  type Device,
   type DeviceDetail,
   type HardwareItem,
   type RacksData,
@@ -67,23 +69,25 @@ import {
 import { PoeFields } from "./PoeFields";
 import { canHavePoe, groupPoe } from "./poe";
 import { hasVlans } from "./portVlans";
+import { isOne, lostText } from "./rackReturn";
 
 /** Prüfen, speichern, Fehler zeigen: gleich für alle Fenster zu einem Gerät */
 export function useSave(onSaved: () => void) {
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const save = (found: Problem[], send: () => Promise<unknown>) => {
+  /** Das Ergebnis endet nach dem Speichern, auch wenn es scheitert: für den Bestätigungsdialog */
+  const save = (found: Problem[], send: () => Promise<unknown>, done = onSaved) => {
     setProblems(found);
     if (found.length > 0) {
       return;
     }
     setBusy(true);
     setFailure(null);
-    send().then(
+    return send().then(
       () => {
         setLeaveGuard(null);
-        onSaved();
+        done();
       },
       (problem: unknown) => {
         setFailure(errorText(problem, "Das ließ sich nicht speichern."));
@@ -146,9 +150,12 @@ export function EditDialog({
   );
 }
 
-/** Anschlüsse, an denen ein Kabel steckt */
-export const pluggedPorts = (detail: DeviceDetail) =>
-  detail.ports.flatMap((group) => group.ports).filter((port) => port.connected).length;
+/** Kabel an den Anschlüssen; eins zwischen zwei eigenen Anschlüssen (Patchfeld) zählt nur einmal */
+export const cableCount = ({ device, ports }: DeviceDetail) => {
+  const plugged = ports.flatMap((group) => group.ports).filter((port) => port.connected);
+  const own = plugged.filter((port) => port.connected.startsWith(`${device.name}, `)).length;
+  return plugged.length - Math.floor(own / 2);
+};
 
 interface EditProps {
   detail: DeviceDetail;
@@ -349,11 +356,17 @@ export function MoveForm({
   racks,
   cables,
   onSaved,
+  onRemoved,
+  onStale,
   onCancel,
 }: EditProps & {
   racks: RacksData;
   /** Kabel, die am Gerät stecken oder aus seinen Kassetten kommen */
   cables: number;
+  /** Ausgebaut; `lost` nennt, was dabei getrennt wurde */
+  onRemoved: (place: NonNullable<Device["place"]>, lost: string) => void;
+  /** Ausbauen ging nicht: Vielleicht sitzt das Gerät inzwischen woanders */
+  onStale: () => void;
 }) {
   const { device } = detail;
   const { place } = device;
@@ -367,6 +380,38 @@ export function MoveForm({
   const dirty = useDirty([JSON.stringify(mount)]);
   const sight = useRackView(mount, racks.racks);
   const free = freeIn(sight, mount, device, device.id);
+  const [ask, confirmDialog] = useConfirm();
+  const accessPoints = detail.ports
+    .flatMap((group) => group.ports)
+    .filter((port) => port.access_point).length;
+  const lost = lostText(cables, accessPoints);
+  const remove = (from: NonNullable<Device["place"]>) => {
+    const { rack_id, unit, side, edge } = from;
+    // Mit dem bisherigen Platz: Hat ihn inzwischen jemand geändert, bliebe „Wieder einbauen“ falsch
+    const run = () =>
+      state.save(
+        [],
+        () =>
+          moveDevice(device.id, null, { rack_id, unit, side, edge }).catch((problem: unknown) => {
+            onStale();
+            throw problem;
+          }),
+        () => onRemoved(from, lost),
+      );
+    if (!lost) {
+      void run();
+      return;
+    }
+    const one = isOne(lost);
+    ask(
+      {
+        title: `${device.name} ausbauen?`,
+        text: `Am Gerät ${one ? "hängt" : "hängen"} noch ${lost}. Beim Ausbauen ${one ? "wird die Verbindung" : "werden die Verbindungen"} getrennt. Baust du das Gerät danach wieder ein, musst du es neu verbinden.`,
+        action: "Ausbauen",
+      },
+      run,
+    );
+  };
   return (
     <EditDialog
       title={place ? `${device.name} umsetzen` : `${device.name} einbauen`}
@@ -385,7 +430,7 @@ export function MoveForm({
             type="button"
             className="button button-secondary"
             disabled={state.busy}
-            onClick={() => state.save([], () => moveDevice(device.id, null))}
+            onClick={() => remove(place)}
           >
             Ausbauen
           </button>
@@ -418,6 +463,7 @@ export function MoveForm({
         problems={state.problems}
         onChange={setMount}
       />
+      {confirmDialog}
     </EditDialog>
   );
 }
