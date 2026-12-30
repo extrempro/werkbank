@@ -18,6 +18,7 @@ from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.racks.cables import MAX_STOPS, PATCH, PortRef, port_refs
+from werkbank.modules.racks.cassette_link import CassetteRef, frame_areas, ref_text, refs_of
 from werkbank.modules.racks.common import (
     DbId,
     Reader,
@@ -75,6 +76,10 @@ class CableRow(BaseModel):
     # Hinter `a`; nur zwischen zwei Patchfeldern, die beide weiterführen
     back: CableNext | None
     can_edit: bool
+    # Aus einer Kassette: nur, wer auch den Rahmen pflegt
+    can_rename: bool
+    # Kassette, aus der es kommt; leer: loses Patchkabel
+    cassette: CassetteRef | None
     created_at: datetime
     created_by: str
     created_by_oid: str | None
@@ -174,6 +179,8 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
     access = rack_access(db, user)
     net = _net(db)
     oids = user_oids(db, [cable.created_by_id for cable in cables])
+    cassettes = refs_of(db, {cable.id for cable in cables})
+    frames = frame_areas(db, {cable.id for cable in cables})
     rows = []
     for cable in cables:
         ends = net.cables.get(cable.id, [])
@@ -182,6 +189,7 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
             continue
         # Das Patchfeld nach hinten; zwischen zweien das, hinter dem es weitergeht
         a, b = sorted(ends, key=_onward)
+        can_edit = any(access.may_edit(ref.area_id) for ref in ends)
         rows.append(
             CableRow(
                 id=cable.id,
@@ -193,7 +201,10 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
                 b=_end(b),
                 next=_next(net, b),
                 back=_next(net, a),
-                can_edit=any(access.may_edit(ref.area_id) for ref in ends),
+                can_edit=can_edit,
+                can_rename=can_edit
+                and (cable.id not in frames or access.may_edit(frames[cable.id])),
+                cassette=cassettes.get(cable.id),
                 created_at=cable.created_at,
                 created_by=cable.created_by,
                 created_by_oid=oid_of(oids, cable.created_by_id),
@@ -228,6 +239,7 @@ HEAD = (
     *(f"{side}: {part}" for side in ("Von", "Nach") for part in ("Gerät", "Anschluss", "Platz")),
     "Dose",
     *(f"{side}: {part}" for side in ("Weiter nach", "Davor") for part in NEXT_HEAD),
+    "Kassette",
     "Eingetragen am",
     "Eingetragen von",
 )
@@ -264,6 +276,7 @@ def export_cables(request: Request, body: ExportIn, user: Reader, db: DbDep) -> 
         line.append((row.b.label or None) if row.b.patch else None)
         for far in (row.next, row.back):
             line += _next_cells(far, rooms)
+        line.append(ref_text(row.cassette) or None)
         line += [row.created_at.date(), row.created_by or None]
         rows.append(line)
     count = len(data.cables)

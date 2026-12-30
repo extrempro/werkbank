@@ -1,6 +1,13 @@
 import { useEffect, useRef } from "react";
 import { Link } from "../../components/Link";
-import { devicePath, roomPath, type FROM_LOCATIONS, type RoomData, type WiredPort } from "./api";
+import {
+  type Cassette,
+  devicePath,
+  roomPath,
+  type FROM_LOCATIONS,
+  type RoomData,
+  type WiredPort,
+} from "./api";
 import type { Wire } from "./cableLayout";
 import type { ShownRoom } from "./cableRooms";
 import { artOf } from "./CablePlan";
@@ -17,16 +24,55 @@ export type PortNames = ReadonlyMap<number, { device: string; port: string }>;
 function DevicePorts({
   device,
   ports,
+  cassettes,
   wires,
   names,
   onPort,
 }: {
   device: number;
+  /** Nur am Kassettenrahmen: Dort stecken die Kabel in Kassetten statt in Anschlüssen */
+  cassettes: readonly Cassette[] | undefined;
   ports: readonly WiredPort[];
   wires: readonly Wire[];
   names: PortNames;
   onPort: (port: number) => void;
 }) {
+  const titleOf = (id: number) => {
+    const name = names.get(id);
+    return name ? portTitle(name.device, name.port) : "";
+  };
+  if (cassettes) {
+    const used = cassettes.flatMap((cassette) => {
+      const wire = wires.find(({ cable }) => cable !== null && cable === cassette.cable_id);
+      return wire ? [{ cassette, wire }] : [];
+    });
+    return (
+      <section aria-labelledby="kabel-anschluesse">
+        <h3 id="kabel-anschluesse">
+          {used.length} von {cassettes.length} Kassetten gesteckt
+        </h3>
+        <ul className="cable-ports">
+          {used.map(({ cassette, wire }) => (
+            <li key={cassette.id}>
+              <button
+                type="button"
+                className="cable-port-row"
+                data-art={artOf(cassette.kind)}
+                onClick={() => onPort(wire.a)}
+              >
+                <strong>Kassette {cassette.slot}</strong>
+                <span className="small">
+                  {[cassette.label, [wire.a, wire.b].map(titleOf).join(" nach ")]
+                    .filter(Boolean)
+                    .join(": ")}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   const own = ports.filter((port) => port.device_id === device);
   const used = own.flatMap((port) => {
     const here = wires.filter((wire) => wire.a === port.id || wire.b === port.id);
@@ -218,6 +264,7 @@ export function CableSide({
         <DevicePorts
           device={device.id}
           ports={here.wiring.ports}
+          cassettes={here.wiring.frames.find(({ id }) => id === device.id)?.cassettes}
           wires={wires}
           names={names}
           onPort={(id) => {

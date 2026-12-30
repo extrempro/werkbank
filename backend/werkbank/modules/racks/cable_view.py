@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from werkbank.modules.racks.cassette_link import FrameOut, frames_in
 from werkbank.modules.racks.models import (
     Rack,
     RackCable,
@@ -59,6 +60,8 @@ class WiringOut(BaseModel):
     ports: list[WiredPort]
     cables: list[WiredCable]
     lines: list[WiredLine]
+    # Rahmen mit Kassetten; das Kabel läuft durch seine Kassette
+    frames: list[FrameOut] = []
 
 
 class _Port(NamedTuple):
@@ -175,4 +178,5 @@ def wiring_of(db: Session, room_id: int, rooms: dict[int, str]) -> WiringOut:
         ],
         cables=_cables(db, ports),
         lines=_lines(db, ports, room_id, rooms),
+        frames=frames_in(db, room_id),
     )

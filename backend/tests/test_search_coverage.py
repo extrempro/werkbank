@@ -39,7 +39,7 @@ SEARCHED = _names("""
     net_hosts net_ip_addresses net_ip_blocks net_parents net_records net_subnets net_vlans net_zones
     plan_devices plan_places
     project_meetings project_tasks projects
-    rack_devices rack_fields rack_models rack_runs rack_stacks racks
+    rack_cassettes rack_devices rack_fields rack_models rack_runs rack_stacks racks
     responsibilities responsibility_drives responsibility_roles responsibility_subjects
     responsibility_teams
     software software_components

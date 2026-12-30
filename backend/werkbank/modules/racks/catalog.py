@@ -51,6 +51,7 @@ Kind = Literal[
     "usv",
     "leiste",
     "patchfeld",
+    "kassettenrahmen",
     "kabelfuehrung",
     "fachboden",
     "blende",

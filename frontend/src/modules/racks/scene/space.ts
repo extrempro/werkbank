@@ -2,10 +2,11 @@
  * Raumansicht in 3D: wo Racks, Geräte, Anschlüsse und Kabel stehen, in Metern. Rechts ist +x, oben
  * +y, nach vorn +z. Ohne three.js und ohne Browser, damit es sich allein prüfen lässt.
  */
-import type { Edge, Mounted, Rack, TechRoom, WiredPort } from "../api";
+import type { Cassette, Edge, Mounted, Rack, TechRoom, WiredPort } from "../api";
 import {
   DEVICE_WIDTH,
   faceOf,
+  slotX,
   spread,
   STRIP_WIDTH,
   stripFaceOf,
@@ -43,6 +44,7 @@ const DEPTH: Record<string, number> = {
   server: 0.7,
   speicher: 0.62,
   usv: 0.62,
+  kassettenrahmen: 0.5,
 };
 export const depthOf = ({ kind, half_depth }: Pick<Mounted, "kind" | "half_depth">) =>
   half_depth ? Math.min(DEPTH[kind] ?? 0.3, 0.3) : (DEPTH[kind] ?? 0.5);
@@ -60,6 +62,8 @@ export interface Device3 {
   width: number;
   height: number;
   depth: number;
+  /** Nur am Kassettenrahmen */
+  cassettes?: readonly Cassette[];
 }
 export interface Port3 {
   port: WiredPort;
@@ -124,6 +128,7 @@ function placeDevices(section: Section, rack: Rack3, space: Space) {
       width: WIDTH,
       height,
       depth,
+      cassettes: section.frames.find(({ id }) => id === device.id)?.cassettes,
     };
     space.devices.push(placed);
     for (const side of ["vorn", "hinten"] as const) {
@@ -219,15 +224,55 @@ export function spaceOf(sections: readonly Section[], leaving: readonly Wire[]):
   return space;
 }
 
-const p0 = ({ at, facing }: Port3, reach: number): P3[] => [
+/** Was ein Kabel zum Zeichnen braucht: ein Anschluss oder der Platz einer Kassette */
+type Anchor = Pick<Port3, "at" | "rackX" | "facing">;
+
+const p0 = ({ at, facing }: Anchor, reach: number): P3[] => [
   at,
   [at[0], at[1], at[2] + facing * reach],
 ];
+
+/** Oben oder unten an der Kassette, je nachdem, wohin das Kabel will */
+function seatIn(wire: Wire, space: Space, towards: number, other: number): Anchor | null {
+  const spot = space.devices.find(({ device }) => device.id === wire.seat?.frame);
+  if (!spot?.cassettes || !wire.seat) {
+    return null;
+  }
+  const facing = facingOf(spot.device, "vorn");
+  const middle = (spot.height / U / 2) * UNIT;
+  const up = towards === other ? 0 : towards > other ? -1 : 1;
+  const at = pointOn(spot, slotX(wire.seat.slot), middle + up * 5, facing);
+  return { at, rackX: spot.at[0], facing };
+}
 
 /** Verlauf eines Kabels: am Holm entlang, zwischen Racks über die Trasse; schematisch wie flach. */
 export function routeIn(wire: Wire, space: Space): P3[] {
   const a = space.ports.get(wire.a);
   const b = space.ports.get(wire.b);
+  if (a && b && wire.seat) {
+    const one = seatIn(wire, space, a.at[1], b.at[1]);
+    const two = seatIn(wire, space, b.at[1], a.at[1]);
+    if (one && two) {
+      const half = (port: Port3, seat: Anchor, key: string) =>
+        straight(port, seat) ?? between(port, seat, { ...wire, key }, space);
+      return [...half(a, one, wire.key), ...half(b, two, `${wire.key}b`).reverse()];
+    }
+  }
+  return between(a, b, wire, space);
+}
+
+/** Gerät und Rahmen sitzen direkt übereinander: ein kurzer Bogen vor der Blende */
+function straight(port: Port3, seat: Anchor): P3[] | null {
+  const near = Math.abs(port.at[1] - seat.at[1]) < U * 1.6;
+  if (port.rackX !== seat.rackX || port.facing !== seat.facing || !near) {
+    return null;
+  }
+  const [x, y] = port.at;
+  const z = Math.max(port.at[2] * port.facing, seat.at[2] * port.facing) + 0.03;
+  return [port.at, [x, y, z * port.facing], [seat.at[0], seat.at[1], z * port.facing], seat.at];
+}
+
+function between(a: Anchor | undefined, b: Anchor | undefined, wire: Wire, space: Space): P3[] {
   const start = a ?? b;
   if (!start) {
     return [];
@@ -235,11 +280,11 @@ export function routeIn(wire: Wire, space: Space): P3[] {
   const shift = spread(wire.key, 7, 13);
   const row = spread(wire.key, 3, 11);
   const reach = 0.035 + (row + 0.5) * 0.022;
-  const rail = (port: Port3) => port.facing * 0.452 + row * 0.02;
-  const beside = (port: Port3, side: number) => port.rackX + side * (0.258 + shift * 0.022);
+  const rail = (port: Anchor) => port.facing * 0.452 + row * 0.02;
+  const beside = (port: Anchor, side: number) => port.rackX + side * (0.258 + shift * 0.022);
   const top = space.tray + shift * 0.03;
   const lane = row * 0.27;
-  const leave = (port: Port3, x: number): P3[] => {
+  const leave = (port: Anchor, x: number): P3[] => {
     const [, y, z] = port.at;
     return [...p0(port, reach), [x, y, z + port.facing * reach], [x, y, rail(port)]];
   };

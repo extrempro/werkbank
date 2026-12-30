@@ -2,7 +2,8 @@
  * Raumansicht mit Kabeln: wo Racks, Geräte, Anschlüsse und Kabel in der Zeichnung liegen, was
  * zusammen einen Weg bildet und was unter dem Zeiger liegt. Ohne React und ohne Browser.
  */
-import type { Rack, RackView, Side, TechRoom, WiredPort, Wiring } from "./api";
+import type { Frame, Rack, RackView, Side, TechRoom, WiredPort, Wiring } from "./api";
+import { FRAME, SLOTS, seatName } from "./cassettes";
 import { edgeFrom, fittedIn, seenFrom, type Fitted } from "./layout";
 
 export type Point = readonly [number, number];
@@ -39,20 +40,35 @@ export interface Wire {
   b: number;
   /** Raum am anderen Ende, wenn `b` nicht in diesem Raum liegt */
   room: { id: number | null; name: string } | null;
+  /** Kassette, aus der es kommt: durch sie läuft es in der Zeichnung */
+  seat?: { frame: number; slot: number };
 }
 
 export function wiresOf(wiring: Wiring): Wire[] {
   const kinds = new Map(wiring.ports.map((port) => [port.id, port.kind]));
+  const seats = new Map(
+    wiring.frames.flatMap(({ id, name, cassettes }) =>
+      cassettes.map(({ cable_id, slot }) => [cable_id, { frame: id, slot, name }] as const),
+    ),
+  );
+  const nameOf = (label: string, seat: { name: string; slot: number } | undefined) => {
+    const name = label ? `Kabel ${label}` : "Kabel";
+    return seat ? `${name} (${seatName({ device: seat.name, slot: seat.slot })})` : name;
+  };
   return [
-    ...wiring.cables.map((cable) => ({
-      key: `k${cable.id}`,
-      kind: kinds.get(cable.a) ?? "",
-      cable: cable.id,
-      name: cable.label ? `Kabel ${cable.label}` : "Kabel",
-      a: cable.a,
-      b: cable.b,
-      room: null,
-    })),
+    ...wiring.cables.map((cable) => {
+      const seat = seats.get(cable.id);
+      return {
+        key: `k${cable.id}`,
+        kind: kinds.get(cable.a) ?? "",
+        cable: cable.id,
+        name: nameOf(cable.label, seat),
+        a: cable.a,
+        b: cable.b,
+        room: null,
+        ...(seat && { seat: { frame: seat.frame, slot: seat.slot } }),
+      };
+    }),
     ...wiring.lines.map((line) => ({
       key: `s${line.run_id}-${line.no}`,
       kind: kinds.get(line.a) ?? "",
@@ -68,6 +84,8 @@ export function wiresOf(wiring: Wiring): Wire[] {
 export interface Trace {
   wires: Set<string>;
   ports: Set<number>;
+  /** Kassettenrahmen, durch die der Weg läuft */
+  frames: Set<number>;
 }
 
 /** Alles, was von diesen Anschlüssen aus zusammenhängt; Patchfelder verbinden vorn und hinten. */
@@ -78,11 +96,14 @@ export function traceOf(wires: readonly Wire[], starts: readonly number[]): Trac
       at.set(end, [...(at.get(end) ?? []), wire]);
     }
   }
-  const found: Trace = { wires: new Set(), ports: new Set(starts) };
+  const found: Trace = { wires: new Set(), ports: new Set(starts), frames: new Set() };
   const open = [...starts];
   for (let port = open.pop(); port !== undefined; port = open.pop()) {
     for (const wire of at.get(port) ?? []) {
       found.wires.add(wire.key);
+      if (wire.seat) {
+        found.frames.add(wire.seat.frame);
+      }
       for (const end of [wire.a, wire.b]) {
         if (!found.ports.has(end)) {
           found.ports.add(end);
@@ -94,6 +115,16 @@ export function traceOf(wires: readonly Wire[], starts: readonly number[]): Trac
   return found;
 }
 
+/** Anschlüsse, an denen die Wege eines Geräts beginnen; beim Rahmen die seiner Kassetten */
+export const startsOf = (
+  device: number,
+  ports: readonly WiredPort[],
+  wires: readonly Wire[],
+): number[] => [
+  ...ports.filter((port) => port.device_id === device).map((port) => port.id),
+  ...wires.filter((wire) => wire.seat?.frame === device).map((wire) => wire.a),
+];
+
 /** Ein Raum in der Zeichnung: ganz mit allen Racks oder ein Ziel mit den Racks am Weg */
 export interface Section {
   room: TechRoom;
@@ -104,6 +135,7 @@ export interface Section {
     range?: readonly [number, number];
   })[];
   ports: WiredPort[];
+  frames: readonly Frame[];
 }
 
 /**
@@ -192,6 +224,8 @@ export interface Plan {
   racks: PlacedRack[];
   devices: PlacedDevice[];
   ports: Map<number, PlacedPort>;
+  /** Kassetten nach der Nummer ihres Rahmens */
+  frames: Map<number, Frame["cassettes"]>;
   /** Schilder zu Räumen, in die feste Leitungen führen */
   exits: { id: number | null; name: string; x: number; y: number }[];
   dividers: Divider[];
@@ -245,6 +279,12 @@ export function faceOf(ports: readonly WiredPort[], height: number) {
   }
   return out;
 }
+
+/** Dieselbe Teilung wie bei 24 Anschlüssen eines Patchfelds: Platz und Anschluss stehen übereinander */
+const SLOT_PITCH = (DEVICE - NAME - 10) / SLOTS;
+export const SLOT_WIDTH = SLOT_PITCH - 1.2;
+/** Mitte eines Platzes auf der Vorderseite des Rahmens */
+export const slotX = (slot: number) => NAME + 4 + (slot - 0.5) * SLOT_PITCH;
 
 /** Breite einer senkrechten Leiste */
 export const STRIP_WIDTH = STRIP - 4;
@@ -361,6 +401,9 @@ export function planOf(
     racks: [],
     devices: [],
     ports: new Map(),
+    frames: new Map(
+      sections.flatMap(({ frames }) => frames.map(({ id, cassettes }) => [id, cassettes] as const)),
+    ),
     exits: [],
     dividers: [],
     first: sections.length > 1 ? (sections[0]?.room ?? null) : null,
@@ -438,22 +481,95 @@ export const spread = (key: string, salt: number, steps: number) => {
   return (sum % steps) / (steps - 1) - 0.5;
 };
 
+/** Was ein Kabel zum Zeichnen braucht: ein Anschluss oder der Platz einer Kassette */
+type Anchor = Pick<PlacedPort, "rack" | "x" | "y" | "h" | "edge" | "strip">;
+
+/** Rahmen, der seine Vorderseite mit den Kassetten zeigt */
+const openFrame = (plan: Plan, id: number) =>
+  plan.devices.find(
+    ({ device, visible }) =>
+      device.id === id && visible && device.kind === FRAME && device.side === plan.side,
+  );
+
+/** Platz einer Kassette als Punkt der Zeichnung; `towards`: Höhe, zu der das Kabel will */
+function seatOf(wire: Wire, plan: Plan, towards: number): Anchor | null {
+  const spot = wire.seat && openFrame(plan, wire.seat.frame);
+  const rack =
+    spot &&
+    plan.racks.find(({ x, y, low, high }) => {
+      const height = (high - low + 1) * UNIT;
+      return x === spot.x && spot.y >= y && spot.y < y + height;
+    });
+  if (!spot || !rack || !wire.seat) {
+    return null;
+  }
+  const y = spot.y + spot.h / 2;
+  return {
+    rack,
+    x: spot.x + slotX(wire.seat.slot),
+    y,
+    h: spot.h,
+    edge: towards < y ? spot.y + 1.5 : spot.y + spot.h - 1.5,
+  };
+}
+
 /** Verlauf eines Kabels; schematisch, denn den echten kennt die Werkbank nicht. */
 export function routeOf(wire: Wire, plan: Plan): Point[] {
   const a = plan.ports.get(wire.a);
   const b = plan.ports.get(wire.b);
+  if (a && b && wire.seat) {
+    const [one, two] = [seatOf(wire, plan, a.y), seatOf(wire, plan, b.y)];
+    if (one && two) {
+      // Das zweite Stück bekommt eine eigene Spur in der Gasse
+      const half = (port: PlacedPort, seat: Anchor, key: string) =>
+        pastRow(port, seat, plan) ?? between(port, seat, { ...wire, key }, plan);
+      return [...half(a, one, wire.key), ...half(b, two, `${wire.key}b`).reverse().slice(1)];
+    }
+  }
+  return between(a, b, wire, plan);
+}
+
+/**
+ * Der Rahmen sitzt direkt über oder unter dem Gerät: Dann geht es gerade hinein. Aus der Reihe,
+ * die vom Rahmen abgewandt ist, zwischen zwei Anschlüssen hindurch statt außen herum.
+ */
+function pastRow(port: PlacedPort, seat: Anchor, plan: Plan): Point[] | null {
+  const own = plan.devices.find(({ device }) => device.id === port.device.id);
+  const top = seat.y - seat.h / 2;
+  if (!own || port.strip || port.rack !== seat.rack) {
+    return null;
+  }
+  const above = own.y < top;
+  const [edge, facing] = above ? [top, own.y + own.h] : [top + seat.h, own.y];
+  const turned = above ? port.y < own.y + own.h / 2 - 1 : port.y > own.y + own.h / 2 + 1;
+  if (Math.abs(edge - facing) >= UNIT / 2) {
+    return null;
+  }
+  const x = turned ? port.x + port.w / 2 : port.x;
+  const middle = (edge + facing) / 2 + (port.x % 1.4) - 0.7;
+  return [
+    [port.x, port.y],
+    [x, port.y],
+    [x, middle],
+    [seat.x, middle],
+    [seat.x, seat.y],
+  ];
+}
+
+/** Von einem Anschluss zum anderen; fehlt einer, zum Schild seines Raums */
+function between(a: Anchor | undefined, b: Anchor | undefined, wire: Wire, plan: Plan): Point[] {
   const start = a ?? b;
   if (!start) {
     return [];
   }
   const shift = spread(wire.key, 7, 13);
   // Von einer senkrechten Leiste geht es in die Gasse auf ihrer Seite, sonst quer über das Rack
-  const lane = (port: PlacedPort, wanted: boolean) =>
+  const lane = (port: Anchor, wanted: boolean) =>
     (port.strip ? port.strip === "rechts" : wanted)
       ? port.rack.x + DEVICE + port.rack.right + LANE / 2 + 2 + shift * (LANE - 12)
       : port.rack.x - NUMBERS - port.rack.left - LANE / 2 - 2 + shift * (LANE - 12);
-  const bus = (port: PlacedPort) => port.rack.bus - 24 + spread(wire.key, 3, 17) * 44;
-  const leave = (port: PlacedPort, x: number): Point[] => [
+  const bus = (port: Anchor) => port.rack.bus - 24 + spread(wire.key, 3, 17) * 44;
+  const leave = (port: Anchor, x: number): Point[] => [
     [port.x, port.y],
     [port.x, port.edge],
     [x, port.edge],
@@ -578,6 +694,22 @@ export function portAt(plan: Plan, [x, y]: Point): PlacedPort | null {
       Math.abs(spot.y - y) <= spot.h / 2 + 1
     ) {
       return spot;
+    }
+  }
+  return null;
+}
+
+/** Kassette unter diesem Punkt, auch eine freie */
+export function cassetteAt(plan: Plan, [x, y]: Point) {
+  for (const [frame, cassettes] of plan.frames) {
+    const spot = openFrame(plan, frame);
+    if (spot && y >= spot.y && y <= spot.y + spot.h) {
+      const cassette = cassettes.find(
+        ({ slot }) => Math.abs(spot.x + slotX(slot) - x) <= SLOT_PITCH / 2,
+      );
+      if (cassette) {
+        return { cassette, device: spot.device };
+      }
     }
   }
   return null;

@@ -14,7 +14,7 @@ import {
 } from "./cableLayout";
 import { bodyOf, faceShapes } from "./deviceFace";
 import { isUpright } from "./layout";
-import type { TechRoom } from "./api";
+import type { Cassette, TechRoom } from "./api";
 import { roomLabel } from "./parts";
 
 /** Arten mit eigener Farbe; alle eigenen Arten teilen sich eine */
@@ -135,6 +135,7 @@ function Device({
   selected,
   port,
   front,
+  cassettes,
 }: {
   spot: PlacedDevice;
   ports: readonly PlacedPort[];
@@ -143,6 +144,8 @@ function Device({
   port: number | null;
   /** Zu sehen ist die Vorderseite des Geräts */
   front: boolean;
+  /** Nur am Kassettenrahmen */
+  cassettes: readonly Cassette[] | undefined;
 }) {
   const { device, x, y, h, visible } = spot;
   if (isUpright(device)) {
@@ -173,6 +176,7 @@ function Device({
               unit: UNIT,
               front,
               free: ports.length === 0,
+              cassettes,
             }).map((shape, index) =>
               shape.form === "rect" ? (
                 <rect
@@ -291,6 +295,7 @@ export const Devices = memo(function Devices({
           selected={spot.device.id === selected}
           port={port}
           front={spot.device.side === plan.side}
+          cassettes={plan.frames.get(spot.device.id)}
         />
       ))}
     </g>

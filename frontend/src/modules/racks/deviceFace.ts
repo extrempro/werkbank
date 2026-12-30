@@ -3,6 +3,10 @@
  * Geräts, denn wie es wirklich aussieht, weiß die Werkbank nicht. Ohne React und ohne Browser.
  */
 
+import type { Cassette } from "./api";
+import { SLOT_WIDTH, slotX } from "./cableLayout";
+import { ALL_SLOTS, CASSETTE_COLORS, FRAME, stateOf } from "./cassettes";
+
 export type Shape =
   | { form: "rect"; x: number; y: number; w: number; h: number; r: number; fill: string }
   | { form: "circle"; x: number; y: number; r: number; fill: string };
@@ -19,6 +23,7 @@ const COLORS: Record<string, string> = {
   speicher: "#23272e",
   usv: "#1d2026",
   leiste: "#1d2026",
+  kassettenrahmen: "#23272e",
 };
 const LIGHT = new Set(["patchfeld", "firewall"]);
 const HOLE = "#0c0f14";
@@ -64,6 +69,39 @@ const slots = (x: number, count: number, height: number, inset: number): Shape[]
     fill: HOLE,
   }));
 
+/** 24 Plätze in der Farbe ihres Kabels: gefüllt gesteckt, Umriss frei, Punkt defekt, dunkel leer */
+function cassetteShapes(cassettes: readonly Cassette[], height: number): Shape[] {
+  return ALL_SLOTS.flatMap((slot): Shape[] => {
+    const cassette = cassettes.find((entry) => entry.slot === slot);
+    const x = slotX(slot) - SLOT_WIDTH / 2;
+    const plate = (fill: string, inset = 0): Shape => ({
+      form: "rect",
+      x: x + inset,
+      y: 4 + inset,
+      w: SLOT_WIDTH - inset * 2,
+      h: height - 8 - inset * 2,
+      r: 1,
+      fill,
+    });
+    if (!cassette) {
+      return [plate(HOLE)];
+    }
+    const color = CASSETTE_COLORS[cassette.color] ?? "#8a93a3";
+    switch (stateOf(cassette)) {
+      case "gesteckt":
+        return [plate(color)];
+      case "frei":
+        return [plate(color), plate("#14171c", 0.9)];
+      case "defekt":
+        return [
+          plate("#5c6472"),
+          plate("#14171c", 0.9),
+          { form: "circle", x: slotX(slot), y: height / 2, r: 1.5, fill: "#ff6b5e" },
+        ];
+    }
+  });
+}
+
 /**
  * Alles auf dem Gehäuse außer Name und Anschlüssen, von links oben des Geräts aus gemessen.
  * `free`: Auf dieser Seite sitzen keine Anschlüsse, dort ist Platz für Laufwerke und Lüftung.
@@ -76,12 +114,15 @@ export function faceShapes(
     unit,
     front,
     free,
+    cassettes = [],
   }: {
     width: number;
     height: number;
     unit: number;
     front: boolean;
     free: boolean;
+    /** Nur am Kassettenrahmen */
+    cassettes?: readonly Cassette[];
   },
 ): Shape[] {
   const screws = Array.from({ length: Math.max(1, Math.floor(units)) }, (_, index) =>
@@ -93,6 +134,9 @@ export function faceShapes(
       fill: LIGHT.has(kind) ? "#8b93a1" : HOLE,
     })),
   ).flat();
+  if (kind === FRAME && front) {
+    return [...screws, ...cassetteShapes(cassettes, height)];
+  }
   if (!free || !["server", "speicher", "usv"].includes(kind)) {
     return screws;
   }

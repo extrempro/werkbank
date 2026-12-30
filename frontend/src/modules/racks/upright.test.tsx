@@ -159,6 +159,7 @@ describe("Senkrechte Steckdosenleisten mit Kabeln", () => {
   });
   const section: Section = {
     room,
+    frames: [],
     racks: [view],
     ports: [
       port(71, 7),

@@ -12,6 +12,7 @@ from werkbank.modules.network.service import plain_text
 from werkbank.modules.racks import poe as power
 from werkbank.modules.racks.common import conflict, invalid
 from werkbank.modules.racks.models import (
+    FRAME,
     PORT_KINDS,
     PORTS_MAX,
     RackDevice,
@@ -25,6 +26,9 @@ GROUPS_MAX = 12
 RUN_BEHIND = "Hinter einem Anschluss, der wegfiele, liegt eine feste Leitung. Lösch sie zuerst."
 Side = Literal["vorn", "hinten"]
 PATCH = "patchfeld"
+NOT_AT_FRAME = (
+    "Ein Kassettenrahmen hat keine Anschlüsse. Setz stattdessen auf seiner Seite Kassetten ein."
+)
 NOT_AT_PATCH = "Ein Patchfeld liefert kein PoE. Trag es am Switch oder Injektor ein."
 
 
@@ -88,6 +92,8 @@ class PortGroupIn(BaseModel):
 
 def check_groups(groups: list[PortGroupIn], device_kind: str) -> None:
     """Zwei Gruppen mit derselben Bezeichnung ergäben gleich benannte Anschlüsse."""
+    if device_kind == FRAME and groups:
+        raise invalid(NOT_AT_FRAME)
     if device_kind == PATCH and any(g.poe and g.poe.role == power.GIVES for g in groups):
         raise invalid(NOT_AT_PATCH)
     seen: set[str] = set()

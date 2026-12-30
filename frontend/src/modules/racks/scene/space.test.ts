@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Mounted, Rack, TechRoom, WiredPort } from "../api";
+import type { Cassette, Mounted, Rack, TechRoom, WiredPort } from "../api";
 import type { Section, Wire } from "../cableLayout";
 import { BASE, depthOf, facingOf, routeIn, spaceOf, U } from "./space";
 
@@ -26,6 +26,7 @@ const port = (id: number, device: number, side: "vorn" | "hinten" = "vorn") =>
     rows: 1,
   }) as WiredPort;
 const section = (id: number, racks: Mounted[][], ports: WiredPort[]): Section => ({
+  frames: [],
   room: { id, name: `R${id}` } as TechRoom,
   racks: racks.map((devices, index) => ({
     rack: { id: id * 10 + index, name: `R${index}`, units: 42 } as Rack,
@@ -90,5 +91,39 @@ describe("Raum in 3D", () => {
     expect(space.exits).toMatchObject([{ id: 7, name: "1.02" }]);
     expect(routeIn(away, space).at(-1)?.[0]).toBeGreaterThan(space.right);
     expect(routeIn(wire(11, 99, { id: 8, name: "x" }), space)).toEqual([]);
+  });
+
+  it("führt Kabel durch ihre Kassette, direkt daneben im kurzen Bogen", () => {
+    const cassettes = [{ slot: 5, cable_id: 1 }] as unknown as Cassette[];
+    const framed: Section = {
+      ...section(
+        1,
+        [
+          [mounted(1, 9), mounted(7, 10, { kind: "kassettenrahmen" }), mounted(2, 11)],
+          [mounted(3, 5)],
+        ],
+        [port(11, 1), port(21, 2), port(31, 3)],
+      ),
+      frames: [{ id: 7, name: "kr-1", rack_id: 10, unit: 10, place: "", cassettes }],
+    };
+    const space = spaceOf([framed], []);
+    const frame = space.devices.find(({ device }) => device.id === 7);
+    expect(frame?.cassettes).toHaveLength(1);
+    const seat = { frame: 7, slot: 5 };
+    const near = routeIn({ ...wire(11, 21), seat }, space);
+    expect(near).toHaveLength(8);
+    const [below, above] = [near[3], near[4]];
+    expect(below?.[1]).toBeLessThan(frame?.at[1] ?? 0);
+    expect(above?.[1]).toBeGreaterThan(frame?.at[1] ?? 0);
+    expect(below?.[0]).toBe(above?.[0]);
+    const far = routeIn({ ...wire(11, 31), seat }, space);
+    expect(far[0]).toEqual(space.ports.get(11)?.at);
+    expect(far.at(-1)).toEqual(space.ports.get(31)?.at);
+    expect(Math.max(...far.map(([, y]) => y))).toBeGreaterThan(space.height);
+    // Rahmen nicht gezeigt: wie ein loses Kabel
+    const plain = wire(11, 21);
+    expect(routeIn({ ...plain, seat: { frame: 99, slot: 5 } }, space)).toEqual(
+      routeIn(plain, space),
+    );
   });
 });

@@ -21,6 +21,7 @@ from werkbank.modules.racks.models import (
     KINDS,
     Rack,
     RackCable,
+    RackCassette,
     RackDevice,
     RackField,
     RackModel,
@@ -47,6 +48,7 @@ def racks_search(ctx: SearchContext) -> list[SearchHit]:
         *_devices(ctx),
         *_models(ctx),
         *_cables(ctx),
+        *_cassettes(ctx),
         *_runs(ctx),
         *_rooms(ctx),
         *_access_points(ctx),
@@ -240,6 +242,27 @@ def _cables(ctx: SearchContext) -> list[SearchHit]:
             link=f"/bestand/racks/kabel?auswahl={row.id}",
         )
         for row in rows
+    ]
+
+
+def _cassettes(ctx: SearchContext) -> list[SearchHit]:
+    """Freie Kassetten an ihrer Nummer; steckt eine, steht sie schon als Patchkabel da."""
+    rows = ctx.db.execute(
+        select(RackCassette, RackDevice.name)
+        .join(RackDevice, RackDevice.id == RackCassette.device_id)
+        .where(RackCassette.cable_id.is_(None), ctx.where(RackCassette.label))
+        .order_by(ctx.order(RackCassette.label), func.lower(RackCassette.label), RackCassette.id)
+        .limit(FETCH_PER_KIND)
+    ).all()
+    return [
+        SearchHit(
+            module=MODULE,
+            kind="Kassette",
+            title=row.label,
+            subtitle=f"{frame}, Kassette {row.slot}, {'defekt' if row.defect else 'frei'}",
+            link=f"/bestand/racks/geraete/{row.device_id}?kassette={row.slot}",
+        )
+        for row, frame in rows
     ]
 
 

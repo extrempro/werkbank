@@ -54,6 +54,7 @@ export function targetOf(
       room: data.room,
       racks,
       ports: wiring.ports.filter((port) => shown.has(port.device_id)),
+      frames: wiring.frames.filter((frame) => shown.has(frame.id)),
     },
     wires: wiresOf(wiring).filter((wire) => ports.has(wire.a) && ports.has(wire.b)),
   };

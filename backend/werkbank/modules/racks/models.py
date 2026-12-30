@@ -39,6 +39,7 @@ KINDS: dict[str, str] = {
     "usv": "USV",
     "leiste": "Steckdosenleiste",
     "patchfeld": "Patchfeld",
+    "kassettenrahmen": "Kassettenrahmen",
     "kabelfuehrung": "Kabelführung",
     "fachboden": "Fachboden",
     "blende": "Blende",
@@ -60,6 +61,30 @@ PORTS_MAX = 96
 # Größte Nummer eines Mitglieds im Stack; manche Hersteller zählen ab 0
 STACK_NO_MAX = 255
 FIELD_TYPES: tuple[str, ...] = ("text", "datum")
+# Rahmen für Kassetten mit ausziehbarem Patchkabel und seine Plätze
+FRAME = "kassettenrahmen"
+SLOTS = 24
+# Kabel einer Kassette: Schlüssel → Art der Anschlüsse und Bezeichnung
+CASSETTE_CABLES: dict[str, tuple[str, str]] = {
+    "cat6a-utp": ("kupfer", "Cat.6a UTP"),
+    "cat6a-stp": ("kupfer", "Cat.6a STP"),
+    "om4-lc-lc": ("lwl", "OM4, LC auf LC"),
+    "om4-lc-sc": ("lwl", "OM4, LC auf SC"),
+    "os2-lc-lc": ("lwl", "OS2, LC auf LC"),
+    "os2-lc-sc": ("lwl", "OS2, LC auf SC"),
+}
+# Länge in Zentimetern → so viele Höheneinheiten weit reicht sie laut Hersteller
+CASSETTE_REACH: dict[int, int] = {80: 8, 180: 30, 250: 46}
+CABLE_COLORS: dict[str, str] = {
+    "blau": "Blau",
+    "gelb": "Gelb",
+    "gruen": "Grün",
+    "rot": "Rot",
+    "weiss": "Weiß",
+    "schwarz": "Schwarz",
+    "violett": "Violett",
+    "grau": "Grau",
+}
 
 
 class RackModel(Base):
@@ -325,6 +350,43 @@ class RackCable(Base):
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
+
+
+class RackCassette(Base):
+    """Kassette in einem Rahmen: ein Patchkabel, das zwischen zwei Anschlüssen steckt oder
+    eingezogen ist. Einen eigenen Anschluss hat sie nicht; im Weg ist sie das Kabel selbst."""
+
+    __tablename__ = "rack_cassettes"
+    __table_args__ = (
+        UniqueConstraint("device_id", "slot", name="uq_rack_cassettes_slot"),
+        CheckConstraint(f"slot BETWEEN 1 AND {SLOTS}", name="slot_range"),
+        CheckConstraint("NOT defect OR cable_id IS NULL", name="defect_free"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("rack_devices.id", ondelete="CASCADE"))
+    # Platz im Rahmen, von links ab 1
+    slot: Mapped[int] = mapped_column(Integer)
+    # Schlüssel aus CASSETTE_CABLES; daraus ergibt sich die Art der Anschlüsse
+    cable: Mapped[str] = mapped_column(String(12))
+    # In Zentimetern (CASSETTE_REACH)
+    length: Mapped[int] = mapped_column(Integer)
+    color: Mapped[str] = mapped_column(String(10))
+    # Nummer auf dem Etikett; sie bleibt beim Trennen. Solange die Kassette steckt, heißt ihr
+    # Kabel genauso (cassette_link.py)
+    label: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Wird beim Verbinden nicht angeboten
+    defect: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
+    # Leer: eingezogen
+    cable_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_cables.id", ondelete="SET NULL"), unique=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @property
+    def kind(self) -> str:
+        """kupfer oder lwl"""
+        return CASSETTE_CABLES[self.cable][0]
 
 
 class RackRun(Base):

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Mounted, Rack, TechRoom, WiredPort, Wiring } from "./api";
+import type { Cassette, Frame, Mounted, Rack, TechRoom, WiredPort, Wiring } from "./api";
+import { faceShapes } from "./deviceFace";
 import {
+  cassetteAt,
   croppedTo,
   UNIT,
   deviceAt,
@@ -9,6 +11,8 @@ import {
   planOf,
   portAt,
   routeOf,
+  slotX,
+  startsOf,
   traceOf,
   wiresAt,
   wiresOf,
@@ -54,11 +58,13 @@ const here: Section = {
       upright: [],
     },
   ],
+  frames: [],
   ports: [port(11, 1), port(12, 1), port(21, 2), port(31, 3)],
 };
 const there: Section = {
   room: closet,
   racks: [{ rack: rack(3, 8), devices: [device(4, 8), device(5, 1)], upright: [] }],
+  frames: [],
   ports: [port(41, 4)],
 };
 const wiring: Wiring = {
@@ -67,6 +73,7 @@ const wiring: Wiring = {
     { id: 1, label: "K1", a: 11, b: 21 },
     { id: 2, label: "", a: 12, b: 31 },
   ],
+  frames: [],
   lines: [{ run_id: 9, run: "S1", no: 4, a: 21, b: 41, room_id: 6, room: "1.02" }],
 };
 const wires = wiresOf(wiring);
@@ -203,5 +210,105 @@ describe("Kabel im Raum", () => {
       [7, 8],
     ]);
     expect(plan.devices.map((spot) => spot.device.id)).toEqual([1, 2, 4]);
+  });
+});
+
+describe("Kabel aus Kassetten", () => {
+  const cassette = (slot: number, cable_id: number | null, more: Partial<Cassette> = {}) =>
+    ({
+      id: slot,
+      slot,
+      label: "",
+      kind: "kupfer",
+      color: "blau",
+      defect: false,
+      cable_id,
+      ...more,
+    }) as Cassette;
+  const frame = {
+    id: 7,
+    name: "kr-1",
+    rack_id: 1,
+    unit: 9,
+    place: "",
+    cassettes: [cassette(5, 1), cassette(6, 2), cassette(9, null)],
+  } satisfies Frame;
+  // Patchfeld 2 über dem Rahmen 7, Switch 1 darunter; Switch 3 im Rack daneben
+  const section: Section = {
+    room,
+    racks: [
+      {
+        rack: rack(1, 10),
+        devices: [device(2, 10), device(7, 9, { kind: "kassettenrahmen" }), device(1, 8)],
+        upright: [],
+      },
+      { rack: rack(2, 6), devices: [device(3, 2)], upright: [] },
+    ],
+    frames: [frame],
+    ports: [port(11, 1), port(12, 1), port(21, 2), port(31, 3)],
+  };
+  const all = wiresOf({
+    ports: section.ports,
+    cables: [
+      { id: 1, label: "CU-0005", a: 11, b: 21 },
+      { id: 2, label: "", a: 12, b: 31 },
+    ],
+    frames: [frame],
+    lines: [],
+  });
+  const [short, long] = all as [(typeof all)[number], (typeof all)[number]];
+  const plan = planOf([section], all, "vorn", false);
+  const spot = plan.devices.find((entry) => entry.device.id === 7);
+  const seatAt = (slot: number) =>
+    [(spot?.x ?? 0) + slotX(slot), (spot?.y ?? 0) + (spot?.h ?? 0) / 2] as const;
+
+  it("nennt die Kassette und merkt sich den Rahmen am Weg", () => {
+    expect(all.map(({ name }) => name)).toEqual([
+      "Kabel CU-0005 (kr-1, Kassette 5)",
+      "Kabel (kr-1, Kassette 6)",
+    ]);
+    expect([...traceOf(all, [11]).frames]).toEqual([7]);
+    expect(startsOf(7, section.ports, all)).toEqual([11, 12]);
+    expect(startsOf(1, section.ports, all)).toEqual([11, 12]);
+  });
+
+  it("führt das Kabel durch seinen Platz, direkt daneben ohne Umweg", () => {
+    for (const [wire, slot, a, b] of [
+      [short, 5, 11, 21],
+      [long, 6, 12, 31],
+    ] as const) {
+      const route = routeOf(wire, plan);
+      const [x, y] = seatAt(slot);
+      expect(route).toContainEqual([x, y]);
+      const ends = [a, b].map((id) => plan.ports.get(id));
+      expect(route[0]).toEqual([ends[0]?.x, ends[0]?.y]);
+      expect(route.at(-1)).toEqual([ends[1]?.x, ends[1]?.y]);
+    }
+    const left = plan.racks[0]?.x ?? 0;
+    expect(routeOf(short, plan).every(([x]) => x > left && x < left + 300)).toBe(true);
+    // Von hinten sieht man die Kassetten nicht: Dann geht es wie bei jedem Kabel
+    const back = planOf([section], all, "hinten", false);
+    expect(cassetteAt(back, seatAt(5))).toBeNull();
+    expect(routeOf(short, back).length).toBeGreaterThan(1);
+  });
+
+  it("trifft gesteckte und freie Kassetten, leere Plätze nicht", () => {
+    expect(cassetteAt(plan, seatAt(5))?.cassette.cable_id).toBe(1);
+    expect(cassetteAt(plan, seatAt(9))).toMatchObject({ device: { id: 7 } });
+    expect(cassetteAt(plan, seatAt(12))).toBeNull();
+    expect(cassetteAt(plan, [0, 0])).toBeNull();
+  });
+
+  it("zeichnet jeden Zustand anders, hinten gar nicht", () => {
+    const shapes = (cassettes: Cassette[], front = true) =>
+      faceShapes(
+        { kind: "kassettenrahmen", units: 1 },
+        { width: 300, height: 22, unit: 24, front, free: true, cassettes },
+      ).length;
+    const empty = shapes([]);
+    expect(empty - shapes([], false)).toBe(24);
+    expect(shapes([cassette(1, 5)])).toBe(empty);
+    expect(shapes([cassette(1, null)])).toBe(empty + 1);
+    expect(shapes([cassette(1, null, { defect: true })])).toBe(empty + 2);
   });
 });

@@ -6,13 +6,14 @@ Dieselben Regeln gelten für ein einzelnes Gerät (devices.py) und die Mehrfachb
 
 from dataclasses import dataclass
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from werkbank.modules.network.device_links import has_addresses
 from werkbank.modules.racks.activity import CHOICE, device_active, has_network, is_active
 from werkbank.modules.racks.cables import patch_problem
-from werkbank.modules.racks.models import UPRIGHT, RackDevice
+from werkbank.modules.racks.cassette_link import has_cassettes
+from werkbank.modules.racks.models import FRAME, UPRIGHT, RackDevice, RackPortGroup
 from werkbank.modules.racks.port_vlans import WITH_VLANS, clear_vlans, vlan_details
 from werkbank.modules.racks.ports import PATCH, drop_supply
 from werkbank.modules.racks.vlan_models import RackVlanSource
@@ -42,6 +43,23 @@ def chosen_passive(row: RackDevice, kind: str, wanted: bool | None) -> bool:
     return wanted
 
 
+def _frame_problem(db: Session, row: RackDevice, kind: str) -> Problem | None:
+    """Kassetten gibt es nur im Rahmen, Anschlüsse nur außerhalb"""
+    if row.kind == FRAME and has_cassettes(db, row.id):
+        return Problem(
+            "Im Rahmen sitzen noch Kassetten. Nimm sie zuerst heraus.",
+            "im Rahmen sitzen noch Kassetten",
+        )
+    ports = select(RackPortGroup.id).where(RackPortGroup.device_id == row.id).limit(1)
+    if kind == FRAME and db.scalar(ports) is not None:
+        return Problem(
+            "Ein Kassettenrahmen hat keine Anschlüsse. Entfern sie zuerst unter „Anschlüsse "
+            "ändern“.",
+            "hat Anschlüsse, die gibt es am Kassettenrahmen nicht",
+        )
+    return None
+
+
 def kind_problem(db: Session, row: RackDevice, kind: str, passive: bool) -> Problem | None:
     """Was zuerst zu tun ist, bevor das Gerät diese Art bekommt"""
     if kind != row.kind:
@@ -50,6 +68,8 @@ def kind_problem(db: Session, row: RackDevice, kind: str, passive: bool) -> Prob
                 "Das Gerät gehört zu einem Stack. Nimm es dort zuerst heraus.",
                 "gehört zu einem Stack",
             )
+        if problem := _frame_problem(db, row, kind):
+            return problem
         if found := patch_problem(db, row.id):
             return Problem(*found)
         if row.edge and kind != UPRIGHT:

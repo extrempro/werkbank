@@ -39,6 +39,7 @@ export const sectionOf = ({ data, wiring }: ShownRoom): Section => ({
   room: data.room,
   racks: data.racks,
   ports: portsIn({ data, wiring }),
+  frames: wiring.frames,
 });
 
 /** Kabel aller Räume; eine feste Leitung zwischen zweien steht in beiden, einmal zeichnen genügt. */

@@ -5,7 +5,6 @@ import { problemFor, type Problem } from "../../components/Field";
 import { ListChoice } from "../../components/ListChoice";
 import { useDirty } from "../../components/useDirty";
 import {
-  checkPoe,
   connectPorts,
   createRun,
   fetchDevice,
@@ -14,6 +13,7 @@ import {
   PORTS_MAX,
   renameCable,
   renameRun,
+  type Cassette,
   type DeviceDetail,
   type FreePorts,
   type Panel,
@@ -21,11 +21,14 @@ import {
   type Way,
   type WayStop,
 } from "./api";
+import { CassetteChoice } from "./CassetteChoice";
+import { numberIn, suggested, type Seat } from "./cassettes";
 import { EditDialog, useSave } from "./DeviceForms";
 import { firstFree, freeRuns, lineOf, type PanelPort } from "./layout";
 import { countOf, portTitle, TextField } from "./parts";
 import { POE_WAY_OUT } from "./poe";
 import { TargetPorts } from "./TargetPorts";
+import { usePoeHint } from "./usePoeHint";
 
 const CABLE_HINT = "Was auf dem Kabel steht, z. B. „CU-0001“.";
 
@@ -47,8 +50,10 @@ export function ConnectForm({
   const [other, setOther] = useState("");
   /** null: Die Werkbank vergibt die Nummer */
   const [label, setLabel] = useState<string | null>(null);
+  /** Kassette, null: loses Patchkabel; nicht gesetzt: der Vorschlag gilt */
+  const [picked, setPicked] = useState<Cassette | null>();
   const state = useSave(() => undefined);
-  const dirty = useDirty([device, other, label]);
+  const dirty = useDirty([device, other, label, picked?.id]);
   const { port_id: portId } = port;
   useEffect(() => {
     let active = true;
@@ -62,23 +67,7 @@ export function ConnectForm({
     };
   }, [portId]);
 
-  // Passt PoE? Der Server prüft bis ans Ende des Wegs, auch hinter Patchfeldern
-  const [power, setPower] = useState({ other: "", hint: "" });
-  useEffect(() => {
-    if (!other) {
-      return;
-    }
-    let active = true;
-    checkPoe(portId, Number(other)).then(
-      ({ hint }) => active && setPower({ other, hint }),
-      // Nur ein Hinweis; ohne ihn lässt sich trotzdem verbinden
-      () => active && setPower({ other, hint: "" }),
-    );
-    return () => {
-      active = false;
-    };
-  }, [portId, other]);
-
+  const power = usePoeHint(portId, other ? Number(other) : null);
   const [target, setTarget] = useState<{ id: string; detail: DeviceDetail | null } | null>(null);
   useEffect(() => {
     if (!device) {
@@ -96,8 +85,16 @@ export function ConnectForm({
   }, [device]);
 
   const chosen = free?.devices.find((entry) => String(entry.id) === device);
+  const kind = free?.kind ?? "";
+  const ends: Seat[] = free && chosen ? [free, chosen] : [];
+  const cassette =
+    picked !== undefined || !free || !chosen
+      ? (picked ?? null)
+      : suggested(free.frames, kind, numberIn(port.port), ends);
   const pick = (id: string) => {
     setDevice(id);
+    // Für ein anderes Gerät passt vielleicht eine andere Kassette
+    setPicked(undefined);
     // Meist ist es der nächste freie; ändern geht am Gerät darunter
     const ports = free?.devices.find((entry) => String(entry.id) === id)?.ports ?? [];
     setOther(ports[0] ? String(ports[0].id) : "");
@@ -111,7 +108,9 @@ export function ConnectForm({
   // Unverändert gelassen: Der Server vergibt sie, auch wenn sie inzwischen vergeben ist
   const sent = number && (label === null || label.trim() === number) ? null : (label ?? "").trim();
   const done = ({ label: name }: { label: string }) =>
-    onSaved(name ? `Das Kabel ${name} ist eingetragen.` : "Das Kabel ist eingetragen.");
+    onSaved(
+      `Das Kabel${name ? ` ${name}` : ""}${cassette ? ` aus Kassette ${cassette.slot}` : ""} ist eingetragen.`,
+    );
   const change = () => {
     flushSync(() => setLabel(number));
     // Der Knopf ist weg; der Fokus geht ins Feld, das seinen Platz hat
@@ -127,7 +126,9 @@ export function ConnectForm({
       state={state}
       action={none || failed ? null : "Verbinden"}
       onSubmit={() =>
-        state.save(problems, () => connectPorts(portId, Number(other), sent).then(done))
+        state.save(problems, () =>
+          connectPorts(portId, Number(other), sent, cassette?.id ?? null).then(done),
+        )
       }
       onCancel={onCancel}
     >
@@ -194,12 +195,31 @@ export function ConnectForm({
               onChange={setOther}
             />
           )}
-          {power.hint && power.other === other && (
+          {power && (
             <p className="hint-box hint-warn field-wide" role="status">
-              {power.hint} {POE_WAY_OUT}
+              {power} {POE_WAY_OUT}
             </p>
           )}
-          {number && label === null ? (
+          {chosen && other && free.frames.length > 0 && (
+            <CassetteChoice
+              frames={free.frames}
+              kind={kind}
+              ends={ends}
+              value={cassette}
+              onChange={setPicked}
+            />
+          )}
+          {cassette ? (
+            <p className="field-wide">
+              {cassette.label ? (
+                <>
+                  Das Kabel heißt <strong>{cassette.label}</strong>. Die Nummer gehört zur Kassette.
+                </>
+              ) : (
+                "Diese Kassette hat keine Nummer."
+              )}
+            </p>
+          ) : number && label === null ? (
             <p className="cable-number field-wide">
               <span>
                 Das Kabel bekommt die Nummer <strong>{number}</strong>.
@@ -236,7 +256,7 @@ export function CableForm({
   onSaved,
   onCancel,
 }: {
-  cable: Pick<NonNullable<Way["cable"]>, "id" | "label">;
+  cable: Pick<NonNullable<Way["cable"]>, "id" | "label" | "cassette">;
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -256,7 +276,7 @@ export function CableForm({
       <TextField
         label="Bezeichnung (freiwillig)"
         wide
-        hint={CABLE_HINT}
+        hint={cable.cassette ? `${CABLE_HINT} Die Kassette heißt danach genauso.` : CABLE_HINT}
         max={40}
         value={label}
         onChange={setLabel}

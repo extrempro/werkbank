@@ -10,9 +10,11 @@ import {
 import { useMediaQuery } from "../../components/FilterBar";
 import { IconButton } from "../../components/IconButton";
 import {
+  cassetteAt,
   deviceAt,
   portAt,
   routeOf,
+  SLOT_WIDTH,
   traceOf,
   wiresAt,
   type Plan,
@@ -23,6 +25,7 @@ import {
 import { artOf, BrightWires, Devices, isSmall, Names, PaleWires, Rooms } from "./CablePlan";
 import { useCamera, type Area } from "./cableCamera";
 import { useGestures } from "./cableGestures";
+import { spokenSeat } from "./cassettes";
 import { portTitle } from "./parts";
 
 export interface Choice {
@@ -38,6 +41,8 @@ const FINGER = 20;
 interface Hit {
   port?: number;
   device?: number;
+  /** Freie Kassette, für den Text am Zeiger */
+  cassette?: string;
   wires: string[];
 }
 
@@ -52,6 +57,15 @@ function hitAt(
   const spot = portAt(plan, point);
   if (spot && (!touch || spot.w * scale >= FINGER)) {
     return { port: spot.port.id, wires: [] };
+  }
+  const seat = cassetteAt(plan, point);
+  if (seat && (!touch || SLOT_WIDTH * scale >= FINGER)) {
+    const { cassette, device } = seat;
+    const key = `k${cassette.cable_id}`;
+    if (routes.has(key)) {
+      return { wires: [key] };
+    }
+    return { device: device.id, cassette: spokenSeat(device.name, cassette), wires: [] };
   }
   const device = deviceAt(plan, point)?.device.id;
   if (touch && device !== undefined) {
@@ -129,7 +143,7 @@ function hoverText(plan: Plan, hit: Hit, wire: Wire | undefined, free: boolean) 
     const more = hit.wires.length > 1 ? ` und ${hit.wires.length - 1} weitere` : "";
     return `${wireText(wire, plan)}${more}`;
   }
-  return plan.devices.find(({ device }) => device.id === hit.device)?.device.name;
+  return hit.cassette ?? plan.devices.find(({ device }) => device.id === hit.device)?.device.name;
 }
 
 /** Schild oder Trenner unter dem Zeiger: Beide führen in ihren Raum */
@@ -142,7 +156,7 @@ const signAt = (event: MouseEvent) =>
 /** Geräte am Weg; das gewählte gehört immer dazu */
 function devicesOn(plan: Plan, trace: Trace, selected: number | null): Set<number> {
   const found = [...trace.ports].flatMap((id) => plan.ports.get(id)?.device.id ?? []);
-  return new Set(selected === null ? found : [...found, selected]);
+  return new Set([...found, ...trace.frames, ...(selected === null ? [] : [selected])]);
 }
 
 /** Wo der gewählte Weg in der Zeichnung liegt: seine Geräte in voller Breite und alle Kabel */

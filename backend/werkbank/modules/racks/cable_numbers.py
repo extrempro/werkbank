@@ -20,7 +20,7 @@ from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.racks.common import Reader, audit, conflict, invalid, lock_racks, request_ip
-from werkbank.modules.racks.models import PORT_KINDS, RackCable
+from werkbank.modules.racks.models import PORT_KINDS, RackCable, RackCassette
 
 Admin = Annotated[CurrentUser, Depends(require_roles(Role.RACKS_ADMIN))]
 Kind = Literal["kupfer", "lwl", "strom"]
@@ -84,10 +84,12 @@ def _store(db: Session, user: CurrentUser, ranges: dict[str, NumberRange]) -> No
 
 def _free_count(db: Session, entry: NumberRange) -> int:
     """Der Zähler, an Nummern vorbei, die schon jemand von Hand oder per Import vergeben hat"""
-    query = select(func.lower(RackCable.label)).where(
-        func.lower(RackCable.label).startswith(entry.prefix.lower(), autoescape=True)
-    )
-    used = set(db.scalars(query))
+    used: set[str] = set()
+    # Kassetten zählen auch eingezogen: Ihre Nummer steht auf dem Etikett
+    for column in (RackCable.label, RackCassette.label):
+        text = func.lower(column)
+        where = text.startswith(entry.prefix.lower(), autoescape=True)
+        used.update(db.scalars(select(text).where(where)))
     count = entry.next
     while entry.text(count).lower() in used:
         count += 1
@@ -111,9 +113,12 @@ def take_number(db: Session, user: CurrentUser, kind: str) -> str:
     return entry.text(count)
 
 
-def check_number(db: Session, label: str, cable_id: int | None = None) -> None:
+def check_number(
+    db: Session, label: str, cable_id: int | None = None, cassette_id: int | None = None
+) -> None:
     """Von Hand eingetragen: Eine Nummer nach Vorgabe gibt es nur einmal. Andere Bezeichnungen
-    dürfen mehrfach vorkommen, z. B. „Uplink“."""
+    dürfen mehrfach vorkommen, z. B. „Uplink“. `cable_id` und `cassette_id`: wofür die Nummer ist;
+    ein Kabel und die Kassette, aus der es kommt, heißen gleich."""
     if not any(
         re.fullmatch(re.escape(entry.prefix) + "[0-9]+", label, re.IGNORECASE)
         for entry in load_ranges(db).values()
@@ -125,6 +130,15 @@ def check_number(db: Session, label: str, cable_id: int | None = None) -> None:
         query = query.where(RackCable.id != cable_id)
     if db.scalar(query.limit(1)) is not None:
         raise conflict(f"Die Nummer „{label}“ hat schon ein anderes Kabel.")
+    cassettes = select(RackCassette.id).where(
+        func.lower(RackCassette.label) == label.lower(),
+        # Leer (eingezogen) zählt auch als „nicht dieses Kabel“
+        RackCassette.cable_id.is_distinct_from(cable_id if cable_id is not None else -1),
+    )
+    if cassette_id is not None:
+        cassettes = cassettes.where(RackCassette.id != cassette_id)
+    if db.scalar(cassettes.limit(1)) is not None:
+        raise conflict(f"Die Nummer „{label}“ hat schon eine Kassette.")
 
 
 # --- Schnittstelle ----------------------------------------------------------------------------

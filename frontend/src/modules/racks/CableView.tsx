@@ -16,7 +16,15 @@ import {
   type WayStop,
   type Wiring,
 } from "./api";
-import { croppedTo, planOf, traceOf, type Section, type Trace, type Wire } from "./cableLayout";
+import {
+  croppedTo,
+  planOf,
+  startsOf,
+  traceOf,
+  type Section,
+  type Trace,
+  type Wire,
+} from "./cableLayout";
 import { artOf } from "./CablePlan";
 import { CableSide } from "./CableSide";
 import {
@@ -139,10 +147,11 @@ function useShown(rooms: readonly ShownRoom[], targets: Targets | null, choice: 
       const supply = targets?.way.supply?.routes.flatMap(({ stops }) => stops) ?? [];
       return traceOf(all, [choice.port, ...supply.map((stop) => stop.port_id)]);
     }
-    const starts = rooms.flatMap(({ wiring }) =>
-      wiring.ports.filter((port) => port.device_id === choice.device).map((port) => port.id),
-    );
-    return choice.device === null ? null : traceOf(all, starts);
+    if (choice.device === null) {
+      return null;
+    }
+    const ports = rooms.flatMap(({ wiring }) => wiring.ports);
+    return traceOf(all, startsOf(choice.device, ports, all));
   }, [choice.port, choice.device, rooms, all, targets]);
   return { own, all, sections, exits, names, trace };
 }
@@ -157,7 +166,10 @@ function useFlatPlan(
   const phone = useMediaQuery(PHONE_QUERY);
   return useMemo(() => {
     const stops = targets?.way.stops ?? [];
-    const onWay = new Set(stops.map((stop) => stop.device_id));
+    // Auch der Rahmen, durch dessen Kassette das Kabel läuft
+    const onWay = new Set(
+      stops.flatMap(({ device_id, via }) => [device_id, via?.cassette?.device_id ?? device_id]),
+    );
     const whole = sections.filter((section) => !section.part);
     const crop = phone && whole.length === 1 && sections.length > 1;
     const drawn = crop ? sections.map((section) => croppedTo(section, onWay)) : sections;

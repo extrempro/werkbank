@@ -53,14 +53,21 @@ const stop = (id: number, device: string, more: Partial<WayStop> = {}): WayStop 
   access_point: null,
   ...more,
 });
-const cable = (name: string) => ({ type: "kabel" as const, id: 1, name, no: null, kind: "lwl" });
+const cable = (name: string) => ({
+  type: "kabel" as const,
+  id: 1,
+  name,
+  no: null,
+  kind: "lwl",
+  cassette: null,
+});
 const stops = [
   stop(1, "SW-1"),
   stop(2, "PF-1", { via: cable("L-001") }),
   stop(3, "PF-2", {
     room: closet,
     label: "Reserve",
-    via: { type: "strecke", id: 9, name: "S1", no: 4, kind: "lwl" },
+    via: { type: "strecke", id: 9, name: "S1", no: 4, kind: "lwl", cassette: null },
   }),
 ];
 const way: Way = {
@@ -72,7 +79,14 @@ const way: Way = {
   device_id: 10,
   device: "SW-1",
   can_label: true,
-  cable: { id: 1, label: "L-001", other: "PF-1, Anschluss 2", can_edit: true },
+  cable: {
+    id: 1,
+    label: "L-001",
+    other: "PF-1, Anschluss 2",
+    can_edit: true,
+    can_rename: true,
+    cassette: null,
+  },
   stops,
   open_ends: [3],
   can_connect: true,
@@ -81,6 +95,10 @@ const way: Way = {
   supply: null,
 };
 const free: FreePorts = {
+  kind: "lwl",
+  rack_id: 11,
+  unit: 5,
+  frames: [],
   kind_text: "LWL",
   room: "1.02",
   number: "LWL-0007",
@@ -90,6 +108,8 @@ const free: FreePorts = {
       name: "SW-2",
       kind_text: "Switch",
       place: "Rack B1, HE 3",
+      rack_id: 12,
+      unit: 3,
       ports: [
         { id: 71, name: "SFP 1", label: "", leads_to: "", poe: "" },
         { id: 72, name: "SFP 2", label: "Uplink", leads_to: "", poe: "" },
@@ -100,6 +120,8 @@ const free: FreePorts = {
       name: "PF-3",
       kind_text: "Patchfeld",
       place: "Rack B1, HE 9",
+      rack_id: 12,
+      unit: 9,
       ports: [{ id: 73, name: "1", label: "", leads_to: "0.01 (S2)", poe: "" }],
     },
   ],
@@ -401,7 +423,7 @@ describe("Weg eines Anschlusses", () => {
         ...way,
         can_label: false,
         can_connect: false,
-        cable: { ...way.cable, can_edit: false },
+        cable: { ...way.cable, can_edit: false, can_rename: false },
       },
     });
     show();
@@ -443,6 +465,7 @@ describe("Alle Kabel", () => {
   const entry = (id: number, label: string, more: Partial<Cable> = {}): Cable => ({
     id,
     label,
+    cassette: null,
     kind: "lwl",
     kind_text: "LWL",
     room_id: 5,
@@ -451,6 +474,7 @@ describe("Alle Kabel", () => {
     next: null,
     back: null,
     can_edit: true,
+    can_rename: true,
     created_at: "2026-12-01T08:00:00Z",
     created_by: "Ina Beispiel",
     created_by_oid: null,
@@ -465,6 +489,7 @@ describe("Alle Kabel", () => {
       a: end(5, "SRV-1", "1"),
       b: end(6, "PF-K", "7", { label: "Dose 1.07" }),
       can_edit: false,
+      can_rename: false,
     }),
     entry(3, "L-003", { next: { ...beyond, end: end(8, "PF-2", "9"), plugged: false } }),
   ];

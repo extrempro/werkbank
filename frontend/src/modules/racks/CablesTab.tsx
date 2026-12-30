@@ -12,6 +12,7 @@ import {
   type Cables,
   type TechRoom,
 } from "./api";
+import { seatName } from "./cassettes";
 import { CableSheet } from "./CableSheet";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { portTitle, roomLabel, roomPlace } from "./parts";
@@ -66,6 +67,7 @@ export function cableTexts(cable: Cable, rooms: readonly TechRoom[]) {
   return [
     cable.label,
     cable.kind_text,
+    cable.cassette && seatName(cable.cassette),
     ...[cable, ...onward].flatMap(({ room_id: id }) => {
       const room = roomOf(rooms, id);
       return room ? [roomLabel(room), roomPlace(room)] : [];
@@ -241,7 +243,16 @@ export function CablesTab({
             cell: (row) => <Next cable={row} rooms={rooms} />,
           },
           { label: "Art", wide: true, cell: (row) => row.kind_text },
-          { label: "Bezeichnung", sort: "bezeichnung", cell: (row) => row.label || "–" },
+          {
+            label: "Bezeichnung",
+            sort: "bezeichnung",
+            cell: (row) => (
+              <>
+                {row.label || "–"}
+                {row.cassette && <div className="cell-sub">{seatName(row.cassette)}</div>}
+              </>
+            ),
+          },
         ]}
         onExport={(ids) =>
           void exportCables(ids).catch((problem: unknown) =>

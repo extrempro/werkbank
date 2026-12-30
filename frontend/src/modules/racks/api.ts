@@ -217,6 +217,95 @@ export interface Wiring {
     room_id: number | null;
     room: string;
   }[];
+  /** Kassettenrahmen; das Kabel läuft durch seine Kassette */
+  frames: Frame[];
+}
+
+/** Kassette, aus der ein Patchkabel kommt */
+export interface CassetteRef {
+  id: number;
+  device_id: number;
+  device: string;
+  slot: number;
+}
+
+/** Kassette in einem Rahmen: ein Patchkabel mit fester Nummer */
+export interface Cassette {
+  id: number;
+  slot: number;
+  label: string;
+  /** kupfer oder lwl */
+  kind: string;
+  cable: string;
+  cable_text: string;
+  /** in Zentimetern */
+  length: number;
+  length_text: string;
+  /** so viele Höheneinheiten weit reicht sie laut Hersteller */
+  reach: number;
+  /** Schlüssel aus cassettes.ts, `CASSETTE_COLORS` */
+  color: string;
+  color_text: string;
+  defect: boolean;
+  /** null: eingezogen */
+  cable_id: number | null;
+}
+
+/** Rahmen mit allen Kassetten, auch den belegten */
+export interface Frame {
+  id: number;
+  name: string;
+  rack_id: number;
+  /** null: sitzt seitlich */
+  unit: number | null;
+  place: string;
+  cassettes: Cassette[];
+}
+
+export interface CassetteEnd {
+  port_id: number;
+  device_id: number;
+  /** z. B. „SW-1, Anschluss 5“ */
+  title: string;
+}
+
+export interface PluggedCassette extends Cassette {
+  /** leer: eingezogen */
+  ends: CassetteEnd[];
+  can_unplug: boolean;
+}
+
+/** Seite eines Kassettenrahmens */
+export interface FrameView {
+  slots: number;
+  cassettes: PluggedCassette[];
+  cables: { key: string; kind: string; name: string }[];
+  lengths: { key: number; name: string; reach: number }[];
+  colors: { key: string; name: string }[];
+  /** nächste Nummer je Art; leer: Die Art hat keine */
+  numbers: Record<string, string>;
+  /** lose Kabel im Rack des Rahmens */
+  loose: number;
+  mounted: boolean;
+  can_edit: boolean;
+  can_connect: boolean;
+}
+
+export interface CassetteInput {
+  cable: string;
+  length: number;
+  color: string;
+  /** null: beim Einsetzen die nächste Nummer, beim Ändern bleibt sie; leer: ohne Nummer */
+  label: string | null;
+}
+
+export interface LooseCable {
+  id: number;
+  label: string;
+  kind: string;
+  ends: CassetteEnd[];
+  /** Kassette, die von der Lage her passt; null: keine */
+  cassette_id: number | null;
 }
 
 /** Etage ohne alles, was zum Bestand gehört; Räume ohne Technik haben nur Nummer, Lage und Art */
@@ -357,6 +446,8 @@ export interface WayVia {
   name: string;
   no: number | null;
   kind: string;
+  /** Nur bei Kabeln, die aus einer Kassette kommen */
+  cassette: CassetteRef | null;
 }
 
 export interface WayStop {
@@ -385,7 +476,16 @@ export interface Way {
   device_id: number;
   device: string;
   can_label: boolean;
-  cable: { id: number; label: string; other: string; can_edit: boolean } | null;
+  cable: {
+    id: number;
+    label: string;
+    other: string;
+    can_edit: boolean;
+    /** Aus einer Kassette: nur, wer auch den Rahmen pflegt */
+    can_rename: boolean;
+    /** null: loses Patchkabel */
+    cassette: CassetteRef | null;
+  } | null;
   stops: WayStop[];
   open_ends: number[];
   can_connect: boolean;
@@ -436,18 +536,30 @@ export interface Power {
   }[];
 }
 
+/** Gerät mit seinen freien Anschlüssen */
+export interface FreeDevice {
+  id: number;
+  name: string;
+  kind_text: string;
+  place: string;
+  rack_id: number | null;
+  /** null: sitzt seitlich */
+  unit: number | null;
+  ports: { id: number; name: string; label: string; leads_to: string; poe: string }[];
+}
+
 export interface FreePorts {
+  kind: string;
   kind_text: string;
   room: string;
   /** Nummer, die das Kabel voraussichtlich bekommt; leer: Diese Art hat keine */
   number: string;
-  devices: {
-    id: number;
-    name: string;
-    kind_text: string;
-    place: string;
-    ports: { id: number; name: string; label: string; leads_to: string; poe: string }[];
-  }[];
+  devices: FreeDevice[];
+  /** Wo der Anschluss sitzt, von dem es losgeht */
+  rack_id: number | null;
+  unit: number | null;
+  /** Rahmen im Raum, in denen eine passende Kassette frei ist */
+  frames: Frame[];
 }
 
 /** Vorgabe, wie neue Kabel heißen, je Art */
@@ -517,6 +629,10 @@ export interface Cable {
   /** Hinter `a`; nur zwischen zwei Patchfeldern */
   back: CableNext | null;
   can_edit: boolean;
+  /** Aus einer Kassette: nur, wer auch den Rahmen pflegt */
+  can_rename: boolean;
+  /** Kassette, aus der es kommt; null: loses Patchkabel */
+  cassette: CassetteRef | null;
   created_at: string;
   created_by: string;
   created_by_oid: string | null;
@@ -960,11 +1076,18 @@ export const fetchFreePorts = (port: number) =>
 export const checkPoe = (port: number, other: number) =>
   getJson<{ hint: string }>(`${BASE}/anschluesse/${port}/poe?other=${other}`);
 /** `label` null: Der Server vergibt die nächste Nummer; leer: ohne Bezeichnung */
-export const connectPorts = (port: number, other: number, label: string | null) =>
+export const connectPorts = (
+  port: number,
+  other: number,
+  label: string | null,
+  /** Kabel aus dieser Kassette, dann mit ihrer Nummer; null: loses Patchkabel */
+  cassette: number | null = null,
+) =>
   postJson<{ id: number; label: string }>(`${BASE}/kabel`, {
     port_id: port,
     other_id: other,
     label,
+    ...(cassette !== null && { cassette_id: cassette }),
   });
 export const fetchCableNumbers = () => getJson<CableNumbers>(`${BASE}/kabelnummern`);
 export const saveCableNumbers = (ranges: CableNumberInput[]) =>
@@ -975,6 +1098,31 @@ export const fetchCables = () => getJson<Cables>(`${BASE}/kabel`);
 export const exportCables = (ids: number[] | null) =>
   downloadFile(`${BASE}/kabel/export`, { ids }, "patchkabel.xlsx");
 export const disconnectCable = (id: number): Deleted => deleteJson(`${BASE}/kabel/${id}`);
+
+// --- Kassettenrahmen ------------------------------------------------------------------------
+
+const frameUrl = (device: number) => `${BASE}/geraete/${device}/kassetten`;
+const cassetteUrl = (id: number) => `${BASE}/kassetten/${id}`;
+export const fetchFrame = (device: number) => getJson<FrameView>(frameUrl(device));
+export const insertCassettes = (device: number, input: CassetteInput & { slots: number[] }) =>
+  postJson<{ count: number }>(frameUrl(device), input);
+export const updateCassette = (id: number, input: CassetteInput) =>
+  putJson<{ count: number }>(cassetteUrl(id), input);
+/** `label`: Nummer der Kassette, die weggeht */
+export const swapCassette = (id: number, label: string) =>
+  postJson<{ label: string }>(`${cassetteUrl(id)}/tausch`, { label });
+export const reportCassette = (id: number, defect: boolean) =>
+  putJson<{ count: number }>(`${cassetteUrl(id)}/defekt`, { defect });
+export const removeCassette = (id: number) => deleteJson(cassetteUrl(id));
+/** Freie Anschlüsse für das erste Ende, an eigenen Geräten */
+export const fetchFirstEnds = (id: number) =>
+  getJson<FreeDevice[]>(`${cassetteUrl(id)}/anschluesse`);
+export const fetchLooseCables = (device: number) =>
+  getJson<LooseCable[]>(`${frameUrl(device)}/kabel`);
+export const assignCables = (device: number, pairs: { cassette_id: number; cable_id: number }[]) =>
+  postJson<{ count: number }>(`${frameUrl(device)}/zuordnen`, { pairs });
+export const exportFrame = (device: number) =>
+  downloadFile(`${frameUrl(device)}/export`, {}, "kassetten.xlsx");
 
 const RUNS = `${BASE}/strecken`;
 

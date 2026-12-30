@@ -5132,7 +5132,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Steht auf dem Kabel schon etwas anderes, trägst du es im Fenster unter „Ändern“ ein. Lässt du das Feld leer, bleibt das Kabel ohne Nummer.",
-                  "Trennst du ein Kabel, wird seine Nummer nicht neu vergeben.",
+                  "Trennst du ein Kabel, wird seine Nummer nicht neu vergeben. Kommt es aus einer Kassette, bleibt die Nummer an der Kassette.",
                   "Kabel von früher, aus einer Datei oder aus dem Netzplan behalten, was bei ihnen steht.",
                   "Wie die Nummern aussehen, legt fest, wer Racks verwaltet: unter „Rack-Modelle“ bei „Kabelnummern“.",
                 ],
@@ -5191,7 +5191,102 @@ export const AREAS: readonly Area[] = [
               },
             ],
             links: [{ to: "/bestand/racks/kabel", label: "Zu den Kabeln" }],
-            topics: [["it-bestand", "rack-strom"]],
+            topics: [
+              ["it-bestand", "rack-kassetten"],
+              ["it-bestand", "rack-strom"],
+            ],
+          },
+          {
+            id: "rack-kassetten",
+            title: "Kassettenrahmen",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "Manche Racks haben einen Rahmen mit Patchkabeln, die sich in Kassetten aufrollen. Du ziehst beide Enden heraus und steckst sie, beim Trennen rollen sie sich wieder ein. In der Werkbank ist jede Kassette ein Patchkabel mit fester Nummer.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Kassettenrahmen",
+                    "sitzt im Rack, 1 HE, mit 24 Plätzen und ohne eigene Anschlüsse",
+                  ],
+                  ["Kassette", "ein Patchkabel darin: Kabel, Länge, Farbe und Nummer"],
+                  ["Loses Patchkabel", "jedes andere Kabel, das in keiner Kassette sitzt"],
+                ],
+              },
+              { kind: "heading", text: "Vorher nötig" },
+              {
+                kind: "list",
+                items: [
+                  "Den Rahmen und seine Kassetten ändert, wer das Gerät pflegt. Ansehen können ihn alle mit dem Recht „Racks & Kabel“.",
+                  "Zum Verbinden muss der Rahmen in einem Rack stehen, im selben Raum wie beide Geräte.",
+                ],
+              },
+              { kind: "heading", text: "Einrichten" },
+              {
+                kind: "steps",
+                items: [
+                  "Tipp im Rack auf den freien Platz und nimm das Modell „Kassettenrahmen, 24 Plätze“.",
+                  "Öffne den Rahmen und wähl „Kassetten einsetzen“: Plätze, z. B. „1-6, 9“, dazu Kabel, Länge und Farbe. Ein Klick auf einen leeren Platz füllt nur diesen.",
+                  "Die Nummern zählt die Werkbank weiter. Klebt auf einer Kassette schon eine, setz sie einzeln ein und wähl „Eigene Nummer eintragen“.",
+                  "Sind die Kabel schon eingetragen, wähl „Vorhandene Kabel zuordnen“ und zu jedem Kabel seine Kassette. Die Verbindung bleibt, das Kabel heißt danach wie die Kassette.",
+                ],
+              },
+              { kind: "heading", text: "Verbinden" },
+              {
+                kind: "list",
+                items: [
+                  "Am Gerät: Anschluss antippen, „Verbinden“ und das andere Ende wählen. Sitzt im selben Rack eine freie Kassette, die reicht, ist sie vorgeschlagen. Du kannst eine andere anklicken oder „Loses Patchkabel nehmen“.",
+                  "Am Rahmen: freie Kassette antippen, „Verbinden“ und beide Enden wählen.",
+                  "Reicht die Kassette laut Hersteller nicht so weit, steht ein Hinweis da. Verbinden kannst du trotzdem.",
+                ],
+              },
+              { kind: "heading", text: "Tauschen, melden, trennen" },
+              {
+                kind: "list",
+                items: [
+                  "„Kabel trennen“: Die Kassette ist danach frei und behält ihre Nummer.",
+                  "„Kassette tauschen“: Für eine neue Kassette am selben Platz. Sie bekommt die nächste Nummer, die Verbindung bleibt eingetragen.",
+                  "„Als defekt melden“: Die Kassette steht beim Verbinden nicht mehr zur Wahl, bis du „Doch in Ordnung“ wählst.",
+                  "„Ändern“ berichtigt Nummer, Kabel, Länge und Farbe. „Herausnehmen“ leert den Platz.",
+                  "Baust du den Rahmen aus, löschst ihn oder setzt ihn in einen anderen Raum, werden die Kabel aus seinen Kassetten getrennt.",
+                ],
+              },
+              { kind: "heading", text: "Im Rack und in den Listen" },
+              {
+                kind: "list",
+                items: [
+                  "In den Darstellungen „Kabel“ und „3D“ läuft jedes Kabel durch seine Kassette. Ein Klick auf die Kassette zeigt ihren Weg.",
+                  "Im Weg eines Anschlusses und unter „Kabel“ steht die Kassette dabei, z. B. „kr-1, Kassette 5“. Eine Nummer findet auch die Suche ganz oben, auch bei freien Kassetten.",
+                  "„Excel-Export“ am Rahmen lädt alle Kassetten mit beiden Enden herunter.",
+                ],
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Kann ich Kassetten aus einer Datei oder aus NetBox holen?",
+                    "Nein, den Rahmen und seine Kassetten legst du hier an. Liest du danach ein Kabel ein, das heißt wie eine freie Kassette im selben Raum, gehört es gleich zu ihr.",
+                  ],
+                  [
+                    "Warum steht der Rahmen nicht als Station im Weg?",
+                    "Das Kabel geht ohne Unterbrechung hindurch. Darum steht er am Kabel und nicht dazwischen.",
+                  ],
+                  [
+                    "Warum lässt sich die Art des Geräts nicht ändern?",
+                    "Im Rahmen sitzen noch Kassetten. Nimm sie zuerst heraus.",
+                  ],
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
+            topics: [
+              ["it-bestand", "rack-kabel"],
+              ["it-bestand", "rack-geraete"],
+            ],
           },
           {
             id: "rack-strom",

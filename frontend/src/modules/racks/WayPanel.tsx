@@ -118,23 +118,23 @@ export function WayPanel({
               Verbinden
             </button>
           )}
+          {cable?.can_rename && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setOpen("kabel")}
+            >
+              Kabel bezeichnen
+            </button>
+          )}
           {cable?.can_edit && (
-            <>
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => setOpen("kabel")}
-              >
-                Kabel bezeichnen
-              </button>
-              <button
-                type="button"
-                className="button button-secondary button-danger"
-                onClick={disconnect}
-              >
-                Kabel trennen
-              </button>
-            </>
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              onClick={disconnect}
+            >
+              Kabel trennen
+            </button>
           )}
           {way.can_label && onLabel && (
             <button type="button" className="button button-secondary" onClick={onLabel}>

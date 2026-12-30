@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.438.0] – 2026-12-30
+
+### Neu
+
+- **Kassettenrahmen:** Passive Geräteart mit 24 Plätzen für Kassetten, aus denen man Patchkabel zieht (`rack_cassettes`, Migration 0208, `cassettes.py`). Jede Kassette ist ein Patchkabel mit fester Nummer. Auf der Seite des Rahmens: Vorderseite, Liste, einsetzen, ändern, tauschen, als defekt melden, herausnehmen, vorhandene Kabel zuordnen, Excel-Export (`CassettePanel.tsx`).
+- **Verbinden mit Kassette:** Beim Verbinden ist die nächste freie Kassette im selben Rack vorgeschlagen, die laut Hersteller reicht; sonst ein loses Patchkabel (`POST /api/racks/kabel` mit `cassette_id`). Umgekehrt lässt sich eine freie Kassette am Rahmen mit beiden Enden verbinden.
+
+### Geändert
+
+- **Rackansicht mit Kabeln, flach und in 3D:** Kabel aus einer Kassette laufen durch ihren Platz im Rahmen; ein Klick auf die Kassette wählt den Weg.
+- **Kabelweg, Kabelliste, Suche:** nennen die Kassette. Beim Einlesen gehört ein Kabel mit der Nummer einer freien Kassette im selben Raum zu ihr.
+
 ## [0.437.0] – 2026-12-30
 
 ### Neu

@@ -6,6 +6,7 @@ import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
 import { devicePath, fetchWay, type Cable, type Way, type WayStop } from "./api";
 import { CableForm } from "./CableForms";
+import { seatName } from "./cassettes";
 import { portTitle } from "./parts";
 import { POE_WAY_OUT } from "./poe";
 import { SupplyWays } from "./SupplyWays";
@@ -73,7 +74,7 @@ export function CableSheet({
             <Link to={devicePath(a.device_id, port)} className="button button-primary">
               Am Gerät öffnen
             </Link>
-            {cable.can_edit && (
+            {cable.can_rename && (
               <button
                 type="button"
                 className="button button-secondary"
@@ -95,6 +96,16 @@ export function CableSheet({
             <p className="dns-wrap">
               {ends}, {room}
             </p>
+            {cable.cassette && (
+              <p>
+                Aus{" "}
+                <Link
+                  to={`${devicePath(cable.cassette.device_id)}?kassette=${cable.cassette.slot}`}
+                >
+                  {seatName(cable.cassette)}
+                </Link>
+              </p>
+            )}
           </header>
           <section aria-labelledby="kabel-weg">
             <h3 id="kabel-weg">
