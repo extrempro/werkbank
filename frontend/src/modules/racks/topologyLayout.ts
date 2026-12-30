@@ -160,7 +160,8 @@ const AIR = {
   split: 32,
 };
 /** Gebäude: Rand um seine Abschnitte und Platz für seinen Namen darüber */
-const HOUSE = { pad: 28, name: 54 };
+// Name mit Symbol davor; `letter` reicht auch für die größere Schrift am Handy
+const HOUSE = { pad: 28, name: 54, before: 60, letter: 15.5, longest: 34 };
 /** Ungefähre Breite einer Spalte, bevor ihre Spuren feststehen */
 const COLUMN = 340;
 /** Sammelspuren beginnen hinter den Räumen in der Mitte */
@@ -1199,12 +1200,20 @@ function blockOf(
   return units[0]?.room ? housed(block, site, several) : block;
 }
 
+/** Name des Gebäudes, soweit er in den Rahmen passt */
+export function houseName({ title, w }: Pick<Frame, "title" | "w">): string {
+  const fits = Math.floor((w - HOUSE.before - 16) / HOUSE.letter);
+  return title.length > fits ? `${title.slice(0, fits - 1).trimEnd()}…` : title;
+}
+
 /** Zeichnet das Gebäude um einen Standort; ohne Abschnitte ist es selbst das einzige Feld */
 function housed(block: Block, title: string, sections: boolean): Block {
   const top = block.top - HOUSE.name;
+  // Kleine Gebäude werden so breit wie ihr Name, sehr lange Namen kürzt der Plan
+  const named = HOUSE.before + Math.min(title.length, HOUSE.longest) * HOUSE.letter + 16;
   const house: Frame = {
     ...{ x: -HOUSE.pad, y: top, title, below: false, building: true },
-    w: block.right + 2 * HOUSE.pad,
+    w: Math.max(block.right + 2 * HOUSE.pad, named),
     h: block.bottom + HOUSE.pad - top,
   };
   const frames = [house, ...block.frames.filter(({ inner }) => sections || inner)];
@@ -1801,7 +1810,10 @@ export function tunnelWay(drawing: NetDrawing, tunnel: NetTunnel, hub: number): 
     a.block === b.block && a.head && b.head
       ? betweenHeads(drawing, a, b, key)
       : a.block === b.block
-        ? sideways(a, b, drawing.sites[a.block]!)
+        ? // Zwei Wege zwischen denselben Firewalls lägen sonst aufeinander
+          sideways(a, b, drawing.sites[a.block]!).map(([x, y]) =>
+            tunnel.way === "eigen" ? [x + 6, y + 6] : [x, y],
+          )
         : across(drawing, a, b, key),
   );
 }

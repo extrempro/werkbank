@@ -114,6 +114,13 @@ def test_two_ways_to_the_same_site() -> None:
     ]
 
 
+def test_alias_never_contradicts_the_way() -> None:
+    hq = Gate(1, "fg-1", [1], [("wan2", "10.0.0.1")], [], {"wan2": "Internet Backup"})
+    hq.tunnels.append(tunnel("metro", "10.0.0.2", "wan2"))
+    (row, _) = match([hq, two_ways(tunnel("hq", "10.0.0.1", "wan2"))])
+    assert (row.way, row.way_name) == ("eigen", "")
+
+
 def test_unknown_way_joins_the_only_known_one() -> None:
     # Hinter einer privaten Adresse kann auch ein Router ins Internet stehen
     hq = Gate(1, "fg-1", [1], [("wan1", "10.0.0.1")], [tunnel("dyn")])
@@ -348,6 +355,30 @@ def test_choose_the_way(net: World, sites: dict[str, int]) -> None:
     assert net.db.scalar(select(func.max(AuditLog.id))) == entries[-1].id
     net.send("put", WAY, {**base, "way": "funk"}, 422)
     net.send("put", WAY, {**base, "tunnel": "nie", "way": "eigen"}, 404)
+
+
+@pytest.mark.db
+def test_way_of_assigned_tunnels_counts_for_both_ends(net: World, sites: dict[str, int]) -> None:
+    wall(net, "FW-3", 14, "FG-3")
+    # Hinter NAT: Die eingetragene Adresse hat keine Firewall
+    third = fortigate(
+        net, "fg-nat", {"serial": "FG-3"}, "10.9.9.9", tunnel("zurueck", "192.0.2.88")
+    )
+    units = {name: unit(plan(net), name)["id"] for name in ("FW-1", "FW-3")}
+    dyn = {"gate_id": sites["hq"], "tunnel": "dyn"}
+    back = {"gate_id": third, "tunnel": "zurueck"}
+    net.send("put", TUNNEL, {**dyn, "state": "zugeordnet", "peer_id": units["FW-3"]})
+    net.send("put", TUNNEL, {**back, "state": "zugeordnet", "peer_id": units["FW-1"]})
+    net.send("put", WAY, {**dyn, "way": "eigen"})
+    rows = {row["name"]: row["way"] for row in net.send("get", TUNNEL)}
+    assert rows["dyn"] == rows["zurueck"] == "eigen"
+    links = [link for link in plan(net)["tunnels"] if units["FW-3"] in (link["a"], link["b"])]
+    assert [link["way"] for link in links] == ["eigen"]
+    # Gehört ein Ende nicht mehr dazu, bleibt das andere für sich
+    net.send("put", TUNNEL, {**dyn, "state": "fremd"})
+    net.send("put", WAY, {**dyn, "way": "internet"})
+    rows = {row["name"]: row["way_by"] for row in net.send("get", TUNNEL)}
+    assert rows["dyn"] and not rows["zurueck"]
 
 
 @pytest.mark.db

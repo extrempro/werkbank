@@ -32,6 +32,7 @@ import {
   fittedName,
   gateWay,
   haWay,
+  houseName,
   hubsOf,
   isGate,
   isRow,
@@ -679,7 +680,7 @@ export function TopologyPlan({
                       x={building ? x + 60 : x + 14}
                       y={building ? y + 35 : below ? y + h - 12 : y + (small ? 26 : 22)}
                     >
-                      {title}
+                      {building ? houseName({ title, w }) : title}
                     </text>
                   </g>
                 ))}

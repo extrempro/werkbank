@@ -4747,7 +4747,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Zwei Wege: Führen zwischen zwei Firewalls Tunnel über das Internet und über eine eigene Leitung, siehst du im Netzplan zwei Linien. Farbe und Strich stehen unter dem Plan. In 3D bleibt es eine Linie.",
-                  "Den Weg erkennt die Werkbank an der Adresse der Gegenstelle: Eine öffentliche heißt Internet, eine private eigene Leitung. Der Name der Leitung ist der Alias der Schnittstelle an der FortiGate. Stimmt der Weg nicht, wähl in der Karte „VPN-Tunnel“ und dort unter „läuft über“ den richtigen. Das gilt für beide Enden.",
+                  "Den Weg erkennt die Werkbank an der Adresse der Gegenstelle: Eine öffentliche heißt Internet, eine private eigene Leitung. Der Name der Leitung ist der Alias der Schnittstelle an der FortiGate. Stimmt der Weg nicht, wähl in der Karte „VPN-Tunnel“ und dort unter „läuft über“ den richtigen. Das gilt für beide Enden. Liegen zwischen zwei Firewalls mehrere Tunnel auf demselben Weg und ihre Gegenseite hat jemand zugeordnet, leg den Weg an beiden fest.",
                   "Die Tunnel stammen aus der Konfiguration der FortiGates. Ob ein Tunnel gerade steht oder welcher Weg genutzt wird, zeigt der Plan nicht.",
                   "Klick auf eine Firewall nennt ihre Tunnel und die andere Seite. „VPN-Tunnel“ in der Karte zeigt alle, auch die zu fremden Firmen. Fehlt eine Firewall im Plan, leg sie zuerst unter „Gefundene Geräte“ an.",
                   "„VPN zuordnen“ erscheint, wenn die Werkbank eine Gegenseite nicht erkennt, zum Beispiel bei Einwahl oder wechselnder Adresse. Wähl dort die Firewall oder „Gehört nicht zu uns“. Das musst du je Tunnel nur einmal tun.",

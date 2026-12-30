@@ -458,13 +458,29 @@ export class Net {
   /** VPN-Tunnel von diesem Gerät aus gesehen; bei HA gehören sie dem ganzen Verbund */
   tunnels(
     unit: NetUnit,
-  ): { other: NetUnit; name: string; own: string[]; far: string[]; way: string }[] {
+  ): {
+    other: NetUnit;
+    name: string;
+    own: string[];
+    far: string[];
+    way: string;
+    kind: TunnelWay;
+  }[] {
     const id = anchorOf(unit);
     return this.data.tunnels.flatMap(({ a, b, names_a, names_b, ...rest }) => {
       const other = this.units.get(a === id ? b : b === id ? a : 0);
       const [own, far] = a === id ? [names_a, names_b] : [names_b, names_a];
       return other
-        ? [{ other, name: other.ha?.name ?? other.name, own, far, way: wayName(rest) }]
+        ? [
+            {
+              other,
+              name: other.ha?.name ?? other.name,
+              own,
+              far,
+              way: wayName(rest),
+              kind: rest.way,
+            },
+          ]
         : [];
     });
   }

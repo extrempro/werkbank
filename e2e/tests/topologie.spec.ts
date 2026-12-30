@@ -615,8 +615,8 @@ test("Topologie: VPN-Tunnel ansehen und Gegenseite zuordnen", async ({
   await expect(card).toContainText("über Metro, Tunnel metro-b, dort vpn-a");
   await expect(card).toContainText("über Internet, Tunnel vpn-b, dort vpn-a");
   // Beide Wege mit eigener Linie, in der Legende benannt
-  await expect(page.getByText("VPN über Metro")).toBeVisible();
-  await expect(page.getByText("VPN über Internet")).toBeVisible();
+  await expect(page.getByText("VPN über Metro", { exact: true })).toBeVisible();
+  await expect(page.getByText("VPN über Internet", { exact: true })).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 

@@ -116,8 +116,8 @@ export function TopologyFacts({
           <>
             <dt>VPN zu</dt>
             <dd>
-              {tunnels.map(({ other, name, own, far, way }) => (
-                <div key={`${other.id}-${way}`} className="dns-wrap">
+              {tunnels.map(({ other, name, own, far, way, kind }) => (
+                <div key={`${other.id}-${kind}`} className="dns-wrap">
                   {name}
                   <div className="cell-sub">
                     {[

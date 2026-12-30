@@ -110,7 +110,9 @@ class Tunnel:
 
     @property
     def way_name(self) -> str:
-        return self.gate.aliases.get(self.interface, "") if self.way == "eigen" else ""
+        """Alias der Schnittstelle, außer er behauptet das Gegenteil des Wegs"""
+        alias = self.gate.aliases.get(self.interface, "") if self.way == "eigen" else ""
+        return "" if "internet" in alias.casefold() else alias
 
 
 @dataclass
@@ -310,8 +312,35 @@ def read_tunnels(
         unit = anchors.get(unit, unit) if unit is not None else None
         tunnel.by, tunnel.unit, tunnel.peer = own, unit, None
         tunnel.state = "fremd" if unit is None else "zugeordnet"
+        other = tunnel.partner
+        if other is not None and other.gate.unit != unit:
+            tunnel.partner = other.partner = None
+    _pair_assigned(rows)
     _chosen_ways(db, rows)
     return Tunnels(rows)
+
+
+def _pair_assigned(rows: list[Tunnel]) -> None:
+    """Zwei Enden, die erst eine Zuordnung von Hand zusammenbringt, etwa hinter NAT: Bleibt
+    zwischen zwei Firewalls auf einem Weg je Seite genau ein Tunnel übrig, ist es derselbe."""
+    left: dict[tuple[int, int], list[Tunnel]] = defaultdict(list)
+    for row in rows:
+        if row.partner is None and row.gate.unit is not None and row.unit is not None:
+            left[row.gate.unit, row.unit].append(row)
+    for (a, b), ours in left.items():
+        theirs = left.get((b, a), [])
+        if a >= b or not any(row.by for row in (*ours, *theirs)):
+            continue
+        for way in ("internet", "eigen", None):
+            # Zuletzt, was übrig ist, wenn ein Ende seinen Weg nicht kennt
+            one, two = (
+                [row for row in side if row.partner is None and way in (None, row.seen_way)]
+                for side in (ours, theirs)
+            )
+            if len(one) == len(two) == 1 and (way or "" in (one[0].seen_way, two[0].seen_way)):
+                one[0].partner, two[0].partner = two[0], one[0]
+                known = one[0].seen_way or two[0].seen_way
+                one[0].seen_way = two[0].seen_way = known
 
 
 def _chosen_ways(db: Session, rows: list[Tunnel]) -> None:

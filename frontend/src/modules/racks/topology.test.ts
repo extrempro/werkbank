@@ -17,6 +17,7 @@ import {
   fittedName,
   gateWay,
   haWay,
+  houseName,
   hubsOf,
   isGate,
   isRow,
@@ -652,6 +653,49 @@ describe("Netzplan: Anordnung", () => {
         tunnelWay(drawing, web, lanes.get(web)!),
       );
     }
+  });
+
+  it("legt zwei Wege auch zwischen Firewalls desselben Raums nebeneinander", () => {
+    const firewall = NET.units.find(({ kind }) => kind === "firewall")!;
+    const units = [1, 2].map((id) => ({
+      ...firewall,
+      id,
+      device_id: id,
+      name: `fw-${id}`,
+      ha: null,
+    }));
+    const ways = ["eigen", "internet"] as const;
+    const tunnels = ways.map((way) => ({
+      ...{ a: 1, b: 2, names_a: [], names_b: [], way, way_name: "" },
+    }));
+    const net = { ...NET, units, links: [], issues: [], rooms: [], tunnels };
+    const [lanes, drawing] = [hubsOf(tunnels), drawingOf(net)];
+    const [own, web] = tunnels.map((one) => corners(tunnelWay(drawing, one, lanes.get(one)!)));
+    expect(Math.abs(own![0]![0] - web![0]![0])).toBeGreaterThanOrEqual(5);
+  });
+
+  it("hält den Namen eines kleinen Gebäudes im Rahmen", () => {
+    const named = (site: string) => {
+      const units = NET.units.slice(0, 1).map((one) => ({
+        ...one,
+        room: { ...NET.units.find(({ room: at }) => at)!.room!, site, section: "" },
+      }));
+      const { frames } = drawingOf({
+        ...NET,
+        units,
+        links: [],
+        issues: [],
+        rooms: [],
+        tunnels: [],
+      });
+      return frames.find(({ building }) => building)!;
+    };
+    const name = "Verwaltung Nord, Beispielstadt";
+    expect(named(name).w).toBeGreaterThan(named("Lager").w);
+    expect(houseName(named(name))).toBe(name);
+    const long = houseName(named(`${name} und ein sehr langer Zusatz`));
+    expect(long).toMatch(/…$/);
+    expect(long.length).toBeLessThanOrEqual(34);
   });
 
   it("nennt jeden Abschnitt, auch wenn er nur aus dem Raum in der Mitte besteht", () => {

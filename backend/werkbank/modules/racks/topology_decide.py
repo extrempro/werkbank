@@ -761,6 +761,8 @@ def set_way(request: Request, body: WayIn, user: Reader, db: DbDep) -> dict[str,
         "weg": body.way or "nach_adresse",
         "vorher": tunnel.way_by.way if tunnel.way_by else "nach_adresse",
     }
+    if tunnel.partner is not None:
+        details["gegenseite"] = tunnel.partner.gate.id
     for row in before:
         db.delete(row)
     db.flush()
