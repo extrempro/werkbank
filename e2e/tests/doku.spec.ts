@@ -17,7 +17,7 @@ import {
   personId,
   pickChoice,
 } from "./helpers";
-import { cleanUp, ownRoom, postDevice } from "./raeume";
+import { cleanUp, ownRoom, postDevice, postOwned } from "./raeume";
 
 // Dokumentation (Phase D1): Arbeitsbereich, Seite anlegen und schreiben (automatisch gespeichert),
 // Bausteine, Versionen, eigene Rechte, Sperren, Papierkorb und Verwaltung.
@@ -2041,7 +2041,7 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“, „Netz“ und
     expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
     return ((await response.json()) as { id: number }).id;
   };
-  const rack = await create("/api/racks/rack", {
+  const { id: rack } = await postOwned(page, "/api/racks/rack", {
     room_id: room.id,
     name: `Rack ${tag}`,
     units: 24,
@@ -2076,8 +2076,11 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“, „Netz“ und
       headers: HEADERS,
     });
   }
-  const vlan = await create("/api/netz/vlans", { number, name: "Server" });
-  const subnet = await create("/api/netz/netze", {
+  const { id: vlan } = await postOwned(page, "/api/netz/vlans", {
+    number,
+    name: "Server",
+  });
+  const { id: subnet } = await postOwned(page, "/api/netz/netze", {
     cidr,
     name: `Netz ${tag}`,
     vlan_id: vlan,

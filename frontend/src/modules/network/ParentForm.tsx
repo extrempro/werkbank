@@ -12,6 +12,7 @@ import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import { createParent, updateParent, type ParentNet } from "./parentsApi";
 import {
+  onlyDepartment,
   PlaceFields,
   placementOf,
   placeOf,
@@ -23,8 +24,7 @@ import { CIDR_RE } from "./subnetsApi";
 
 /** Ein übergeordnetes Netz trägt nur eine Abteilung, keine Stelle wie manche älteren Netze. */
 export function parentPlace(parent: ParentNet | null, options: PlaceOptions): PlaceState {
-  const place = placeOf(parent && { ...parent, responsible: null }, options);
-  return parent ? { ...place, department: String(parent.department?.id ?? "") } : place;
+  return placeOf(parent && { ...parent, responsible: onlyDepartment(parent.department) }, options);
 }
 
 /** Übergeordnetes Netz anlegen oder ändern (im Fenster). */

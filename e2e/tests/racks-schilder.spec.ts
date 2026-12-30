@@ -5,7 +5,14 @@ import {
   isPhone,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, ownRoom, type Named, postDevice } from "./raeume";
+import {
+  cleanUp,
+  headers,
+  ownRoom,
+  type Named,
+  postDevice,
+  postOwned,
+} from "./raeume";
 import { test } from "./shared";
 
 // Legt Racks und Geräte ohne Bereich an: Das geht nur, solange es keinen gibt
@@ -51,7 +58,7 @@ async function roomWithPanels(page: Page, tag: string) {
     ...rooms[0],
     kind: "serverraum",
   });
-  const rack = await send(page, "post", "/api/racks/rack", {
+  const rack = await postOwned(page, "/api/racks/rack", {
     room_id: rooms[0].id,
     name: `R ${tag}`,
     units: 12,

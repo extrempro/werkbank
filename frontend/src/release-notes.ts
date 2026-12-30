@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.452.0",
+    date: "2026-12-30",
+    summary: "Auch Netze, VLANs und Racks brauchen jetzt eine zuständige Abteilung.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Netze, übergeordnete Netze, VLANs und Racks brauchen jetzt wie Rack-Geräte eine zuständige Abteilung. Ist am Bereich eine hinterlegt, ist sie schon ausgewählt.",
+          "Vorhandene Einträge ohne Abteilung bleiben, wie sie sind. Beim nächsten Bearbeiten wählst du eine.",
+          "Der neue Filter „Ohne Abteilung“ zeigt dir in den Listen der Netze, VLANs, Racks und Rack-Geräte, wo sie noch fehlt. Über die Kästchen trägst du sie für viele auf einmal nach.",
+          "Mit „Anlegen und nächstes eintragen“ bleiben Bereich und Abteilung für den nächsten Eintrag gewählt.",
+        ],
+        images: [
+          {
+            file: "0.452.0-abteilung-vorher.webp",
+            alt: "Maske für ein neues VLAN: Die zuständige Abteilung ist freiwillig, gewählt ist „keine Abteilung“",
+            label: "Vorher",
+          },
+          {
+            file: "0.452.0-abteilung-nachher.webp",
+            alt: "Dieselbe Maske: Die zuständige Abteilung ist ein Pflichtfeld mit Stern, zur Wahl stehen nur Abteilungen",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.451.0",
     date: "2026-12-30",
     summary: "Gelesene VLANs kommen auch bei Switches mit Einschüben an.",

@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 30.12.2026 | Die zuständige Abteilung ist auch bei Netzen, übergeordneten Netzen, VLANs und Racks Pflicht, sobald es Abteilungen gibt (0.452) | Eine Regel für alles im Netz ist leichter zu merken als eine nur für Geräte. Wie dort prüft der Server, nicht die Datenbank: Ältere Einträge bleiben, bis jemand sie bearbeitet, und der Import vorhandener ändert sie weiter ohne |
 | 30.12.2026 | Filter merkt sich die Werkbank nur, wenn man sie unter einem Namen speichert, und stellt nie einen von selbst ein; Werte prüft die Oberfläche beim Anwenden, nicht der Server (0.449) | Ein gemerkter Filter ließe beim nächsten Besuch unbemerkt Einträge fehlen. Was es an Werten gibt, weiß jede Liste selbst, der Server müsste jede einzeln kennen |
 | 30.12.2026 | Ansichten gehen über den Browser ans Konto: gelesen wird immer die Kopie im Browser, der Server deutet die Werte nicht (0.447) | Listen stehen sofort und ohne Netz richtig, und eine neue Liste braucht keine Änderung am Server. Jede Liste prüft ihre Werte beim Lesen ohnehin selbst |
 | 30.12.2026 | LWL-Formen in der vorhandenen Spalte „Steckerform“ statt als eigene Arten; Schacht (SFP, QSFP) und Buchse (LC, SC, ST, E2000, MPO) getrennt, das gesteckte Modul fehlt; die Fotosuche rät die Form nicht | Kabel verbinden weiter alles, was „LWL“ ist, und vorhandene Anschlüsse bleiben gültig. SFP und LC sehen auf Fotos ähnlich aus, eine geratene Form fiele niemandem auf |

@@ -21,16 +21,20 @@ export async function post(page: Page, path: string, data: unknown) {
 }
 
 /**
- * Rack-Gerät anlegen, mit einer zuständigen Abteilung, sobald es eine gibt. Andere Tests legen
- * nebenher Abteilungen an: Kommt die erste genau dazwischen, gilt der zweite Versuch.
+ * Rack, Gerät, Netz, übergeordnetes Netz oder VLAN anlegen, mit einer zuständigen Abteilung,
+ * sobald es eine gibt. Andere Tests legen nebenher Abteilungen an: Kommt die erste genau
+ * dazwischen, gilt der zweite Versuch.
  */
-export async function postDevice(
+export async function postOwned(
   page: Page,
+  path: string,
   data: Record<string, unknown>,
 ): Promise<{ id: number }> {
+  // Die Abteilungen stehen in der Liste, die auch ohne Recht im IT-Bestand lesbar ist
+  const list = path.startsWith("/api/netz/") ? "/api/netz/netze" : "/api/racks";
   const known = async () =>
     (
-      (await (await page.request.get("/api/racks")).json()) as {
+      (await (await page.request.get(list)).json()) as {
         departments: Named[];
       }
     ).departments;
@@ -44,7 +48,7 @@ export async function postDevice(
       });
       departments = await known();
     }
-    return page.request.post("/api/racks/geraete", {
+    return page.request.post(path, {
       headers,
       data: { department_id: departments[0]?.id ?? null, ...data },
     });
@@ -53,9 +57,13 @@ export async function postDevice(
   if (response.status() === 422) {
     response = await send();
   }
-  expect(response.ok(), `Gerät: ${await response.text()}`).toBe(true);
+  expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
   return (await response.json()) as { id: number };
 }
+
+/** Rack-Gerät anlegen, siehe postOwned */
+export const postDevice = (page: Page, data: Record<string, unknown>) =>
+  postOwned(page, "/api/racks/geraete", data);
 
 /** Abteilung mit diesem Namen in den Stammdaten; beim Wiederholen gibt es sie schon (409). */
 export async function addDepartment(page: Page, name: string) {

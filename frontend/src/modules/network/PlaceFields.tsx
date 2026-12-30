@@ -57,6 +57,11 @@ const choicesOf = ({ ownAreas, departments }: PlaceOptions) => ({ areas: ownArea
 export const placeIn = (place: PlaceState, area: string, options: PlaceOptions): PlaceState =>
   withDepartment({ ...place, area }, choicesOf(options));
 
+/** VLANs und übergeordnete Netze tragen nur eine Abteilung, keine Stelle wie manche älteren Netze. */
+export const onlyDepartment = (department: Ref | null): SubnetResponsible | null =>
+  department && { department, position: "", name: "", oid: null, link: null };
+
+/** Fehlt einem älteren Eintrag die Abteilung, ist die des Bereichs gewählt. */
 export function placeOf(entry: Placed | null, options: PlaceOptions): PlaceState {
   return withDepartment(
     {
@@ -64,7 +69,7 @@ export function placeOf(entry: Placed | null, options: PlaceOptions): PlaceState
       site: entry?.site ? String(entry.site.id) : "",
       department: String(entry?.responsible?.department?.id ?? ""),
       former: entry?.responsible ?? null,
-      ownDepartment: entry !== null,
+      ownDepartment: !!entry?.responsible?.department,
     },
     choicesOf(options),
   );
@@ -78,15 +83,24 @@ export function placementOf(place: PlaceState): Placement {
   };
 }
 
-/** Fehlt der Bereich, obwohl er nötig ist? */
+/** Fehlen der Bereich oder die Abteilung, obwohl sie nötig sind? */
 export function placeProblems(
   place: PlaceState,
   options: PlaceOptions,
   kind: PlaceKind = "netz",
 ): Problem[] {
-  return !place.area && !options.withoutArea
-    ? [{ id: `${kind}-bereich`, label: "Bereich", text: "Wähl einen deiner Bereiche." }]
-    : [];
+  const found: Problem[] = [];
+  if (!place.area && !options.withoutArea) {
+    found.push({ id: `${kind}-bereich`, label: "Bereich", text: "Wähl einen deiner Bereiche." });
+  }
+  if (!place.department && options.departments.length > 0) {
+    found.push({
+      id: `${kind}-abteilung`,
+      label: "Zuständige Abteilung",
+      text: "Wähl eine Abteilung.",
+    });
+  }
+  return found;
 }
 
 /** Bereich, Standort und Zuständige; bei einer Liste gelten sie für alle Zeilen. */
@@ -137,6 +151,8 @@ export function PlaceFields({
         departments={options.departments}
         former={place.former}
         note={departmentNote(place, choicesOf(options))}
+        id={`${kind}-abteilung`}
+        error={problemFor(problems, `${kind}-abteilung`)}
         onChange={(department) => onChange({ ...place, department, ownDepartment: true })}
       />
     </>

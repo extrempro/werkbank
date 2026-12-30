@@ -263,9 +263,6 @@ def test_areas_decide(db: Session, client: TestClient) -> None:
 def test_many_at_once(db: Session, client: TestClient, sites: tuple[int, int]) -> None:
     login_as(client, EDITOR, oid="vlan-pflege")
     a, b = sites
-    department = InventoryDepartment(name="VLAN-Abteilung")
-    db.add(department)
-    db.commit()
     ids = [
         vlan(client, 20, "A", site_id=a),
         vlan(client, 20, "B", site_id=b),
@@ -273,6 +270,9 @@ def test_many_at_once(db: Session, client: TestClient, sites: tuple[int, int]) -
         vlan(client, 40, "Mit Netz", site_id=a),
     ]
     net(client, "10.0.0.0/24", vlan_id=ids[3], site_id=a)
+    department = InventoryDepartment(name="VLAN-Abteilung")
+    db.add(department)
+    db.commit()
     # Von zwei gleichen Nummern passt nur eine an den neuen Standort
     move = {"ids": ids, "action": "standort", "value": b}
     preview = send(client, "post", "/vlans/bulk/preview", move)

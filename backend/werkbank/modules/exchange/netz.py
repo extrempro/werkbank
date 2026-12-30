@@ -379,7 +379,7 @@ class Vlans(AreaTable):
         )
         if item.id is None:
             return vlan_api.create_vlan(ctx.request, body, ctx.user, ctx.db)["id"]
-        vlan_api.update_vlan(ctx.request, item.id, body, ctx.user, ctx.db)
+        vlan_api.change_vlan(ctx.request, item.id, body, ctx.user, ctx.db)
         return item.id
 
 
@@ -451,7 +451,7 @@ class Parents(AreaTable):
         )
         if item.id is None:
             return parent_api.create_parent(ctx.request, body, ctx.user, ctx.db)["id"]
-        parent_api.update_parent(ctx.request, item.id, body, ctx.user, ctx.db)
+        parent_api.change_parent(ctx.request, item.id, body, ctx.user, ctx.db)
         return item.id
 
 
@@ -566,7 +566,7 @@ class Subnets(AreaTable):
         if entry_id is None:
             entry_id = subnets.create_subnet(ctx.request, body, ctx.user, ctx.db)["id"]
         else:
-            subnets.update_subnet(ctx.request, entry_id, body, ctx.user, ctx.db)
+            subnets.change_subnet(ctx.request, entry_id, body, ctx.user, ctx.db)
         for row in numbers.added:
             # Für die Vorschau: Das VLAN entsteht mit
             text = vlan_text(row)

@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.452.0] – 2026-12-30
+
+### Neu
+
+- **Filter „Ohne Abteilung“** in den Listen der Netze (samt übergeordneten), VLANs, Racks und Rack-Geräte (`?ansicht=ohne-abteilung`).
+
+### Geändert
+
+- **Netze, übergeordnete Netze, VLANs und Racks, zuständige Abteilung ist Pflicht:** wie seit 0.449.0 bei Rack-Geräten, sobald es in den Stammdaten eine gibt (`require_department`, sonst 422), auf jedem Weg: einzeln, als Liste, aus der Firewall, von den Switches, beim Bearbeiten. Vorausgewählt ist die des Bereichs, auch an älteren Einträgen ohne Abteilung. Die Mehrfachbearbeitung trägt sie nicht mehr aus. Der Import vorhandener Einträge geht ohne weiter.
+- **„Anlegen und nächstes eintragen“** bei Netzen, VLANs und Racks behält Bereich und Abteilung für den nächsten Eintrag.
+
 ## [0.451.0] – 2026-12-30
 
 ### Behoben

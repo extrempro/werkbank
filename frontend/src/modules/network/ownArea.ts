@@ -17,7 +17,7 @@ interface Choices {
 }
 
 /** Was in der Maske steht, soweit es um die Vorauswahl geht (Kennungen als Text) */
-interface Chosen {
+export interface Chosen {
   area: string;
   department: string;
   /** Von Hand gewählt oder schon am Eintrag: Der Bereich ändert die Abteilung nicht mehr */
@@ -65,3 +65,10 @@ export function areaOptions(areas: readonly OwnArea[]) {
     detail: area.member && others.length > 0 ? "Du bist Mitglied" : undefined,
   }));
 }
+
+/** Bereich und Abteilung für den nächsten Eintrag behalten: Wer mehrere anlegt, wählt nur einmal */
+export const keptOf = ({ area, department, ownDepartment }: Chosen): Chosen => ({
+  area,
+  department,
+  ownDepartment,
+});

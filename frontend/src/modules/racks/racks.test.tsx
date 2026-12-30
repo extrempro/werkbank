@@ -560,6 +560,11 @@ describe("Racks", () => {
     fireEvent.click(within(dialog).getByRole("radio", { name: /0\.01/ }));
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: " C3 " } });
     fireEvent.click(save);
+    // Die Abteilung ist auch am Rack Pflicht
+    expect(within(dialog).getAllByText("Wähl eine Abteilung.")[0]).toBeInTheDocument();
+    expect(sent(calls, "POST")).toBeUndefined();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Abteilung B" }));
+    fireEvent.click(save);
     await waitFor(() => expect(sent(calls, "POST")).toBeDefined());
     expect(sent(calls, "POST")?.body).toEqual({
       room_id: 5,
@@ -567,7 +572,7 @@ describe("Racks", () => {
       units: 42,
       note: "",
       area_id: 1,
-      department_id: null,
+      department_id: 4,
     });
   });
 
@@ -1375,6 +1380,37 @@ describe("Pflicht zum Bereich", () => {
     expect(await screen.findByText("1 von 2 Racks")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "B2" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "A1" })).toBeNull();
+  });
+
+  it("findet Racks und Geräte ohne Abteilung", async () => {
+    window.history.replaceState(null, "", "/?ansicht=ohne-abteilung");
+    const department = { id: 4, name: "Abteilung B" };
+    const known = { department, position: "", name: "", oid: null, link: null };
+    const [first, second] = racksData.racks;
+    const data = {
+      ...racksData,
+      racks: [
+        { ...first!, responsible: known },
+        { ...second!, responsible: null },
+      ],
+    };
+    serve({
+      "GET /api/racks": data,
+      "GET /api/racks/geraete": {
+        ...devicesData,
+        devices: [
+          { ...device, responsible: known },
+          { ...device, id: 22, name: "server-02", responsible: null },
+        ],
+      },
+    });
+    const { unmount } = render(<RacksPage />);
+    expect(await screen.findByText("1 von 2 Racks")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: second!.name })).toBeInTheDocument();
+    unmount();
+    render(<DevicesPage />);
+    expect(await screen.findByText("1 von 2 Geräte")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "server-02" })).toBeInTheDocument();
   });
 });
 

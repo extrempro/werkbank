@@ -15,6 +15,7 @@ import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import { DeviceLinkField, linkInput, linkOf } from "./DeviceLinkField";
+import { keptOf, type Chosen } from "./ownArea";
 import {
   PlaceFields,
   placeIn,
@@ -101,6 +102,7 @@ export function SubnetForm({
   options,
   vlans,
   notice = null,
+  kept = null,
   onSaved,
   onCancel,
   onDelete,
@@ -112,8 +114,10 @@ export function SubnetForm({
   vlans: readonly VlanChoice[];
   /** Rückmeldung zum eben angelegten Netz */
   notice?: string | null;
+  /** Bereich und Abteilung des eben angelegten Eintrags */
+  kept?: Chosen | null;
   /** next: Die Maske bleibt für das nächste Netz offen. */
-  onSaved: (id: number, cidr: string, next: boolean) => void;
+  onSaved: (id: number, cidr: string, next: boolean, kept: Chosen) => void;
   onCancel: () => void;
   onDelete?: () => void;
 }) {
@@ -127,7 +131,7 @@ export function SubnetForm({
   const [dhcpTo, setDhcpTo] = useState(subnet?.dhcp_to ?? "");
   const [note, setNote] = useState(subnet?.note ?? "");
   const [place, setPlace] = useState(() =>
-    start ? startPlace(start, options) : placeOf(subnet, options),
+    start ? startPlace(start, options) : { ...placeOf(subnet, options), ...kept },
   );
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -187,7 +191,7 @@ export function SubnetForm({
     (subnet ? updateSubnet(subnet.id, input) : createSubnet(input))
       .then(({ id }) => {
         setLeaveGuard(null);
-        onSaved(id, clean, next);
+        onSaved(id, clean, next, keptOf(place));
       })
       .catch((problem: unknown) => {
         setFailure(errorText(problem, "Das Netz ließ sich nicht speichern."));
@@ -706,7 +710,7 @@ export function ListImport({
   check,
   apply,
   checkKey = "",
-  blocked = false,
+  missing = [],
   children,
   onDone,
   onCancel,
@@ -723,8 +727,8 @@ export function ListImport({
   apply: (text: string) => Promise<{ count: number }>;
   /** Ändert sich mit den Feldern in `children`, damit neu geprüft wird */
   checkKey?: string;
-  /** Vor der Liste fehlt noch etwas (z. B. der Bereich) */
-  blocked?: boolean;
+  /** Felder in `children`, die vor der Liste noch fehlen */
+  missing?: Problem[];
   /** Felder über der Liste, die für alle Zeilen gelten */
   children?: ReactNode;
   onDone: (count: number) => void;
@@ -738,7 +742,7 @@ export function ListImport({
   } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const key = text.trim() === "" || blocked ? "" : `${checkKey}\n${text}`;
+  const key = text.trim() === "" || missing.length > 0 ? "" : `${checkKey}\n${text}`;
   const load = useEffectEvent(() => check(text));
   useEffect(() => {
     if (!key) {
@@ -827,8 +831,8 @@ export function ListImport({
       </Field>
       <section className="bulk-preview field-wide" aria-label="Vorschau">
         <p role="status" className="small">
-          {blocked && text.trim() !== ""
-            ? "Wähl zuerst den Bereich."
+          {missing.length > 0 && text.trim() !== ""
+            ? `Es fehlt noch: ${missing.map((entry) => entry.label).join(", ")}.`
             : key === ""
               ? "Sobald etwas in der Liste steht, siehst du hier, was übernommen wird."
               : !current

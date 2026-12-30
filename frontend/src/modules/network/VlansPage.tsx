@@ -30,6 +30,7 @@ import { replaceParams } from "../monitoring/fortigate/params";
 import { MissingVlans, Side, type Missing } from "../racks/VlanDeviation";
 import { fetchVlanCheck, type VlanCheck } from "../racks/vlanCheckApi";
 import { subnetPath } from "./subnetsApi";
+import type { Chosen } from "./ownArea";
 import { FoundVlans, VlanForm, vlans as vlanCount } from "./VlanForms";
 import { VlanTag } from "./VlanTag";
 import {
@@ -45,7 +46,14 @@ import {
   type VlansData,
 } from "./vlansApi";
 
-const FILTERS = ["alle", "meine", "klaeren", "ohne-netz", "ohne-bereich"] as const;
+const FILTERS = [
+  "alle",
+  "meine",
+  "klaeren",
+  "ohne-netz",
+  "ohne-bereich",
+  "ohne-abteilung",
+] as const;
 type Filter = (typeof FILTERS)[number];
 type Sort = "nummer" | "name" | "netze" | "anschluesse" | "eingetragen";
 type Group = "keine" | "standort" | "bereich" | "zustaendig";
@@ -169,7 +177,8 @@ const matchesFilter = (vlan: Vlan, filter: Filter, open: Map<number, number>) =>
   (filter === "klaeren" && open.has(vlan.id)) ||
   (filter === "meine" && vlan.can_edit) ||
   (filter === "ohne-netz" && vlan.nets.length === 0) ||
-  (filter === "ohne-bereich" && !vlan.area);
+  (filter === "ohne-bereich" && !vlan.area) ||
+  (filter === "ohne-abteilung" && !vlan.department);
 /** Am Standort gelten auch die VLANs, die es überall gibt. */
 const matchesSite = (vlan: Vlan, site: string) =>
   site === "" || !vlan.site || String(vlan.site.id) === site;
@@ -250,7 +259,10 @@ function VlanBulkDialog({
             {data.sites.length > 0 && <option value="standort">Standort</option>}
             {data.departments.length > 0 && <option value="abteilung">Zuständige Abteilung</option>}
             <option value="standort-leer">Überall gültig machen</option>
-            <option value="abteilung-leer">Zuständige austragen</option>
+            {/* Pflicht, sobald es Abteilungen gibt */}
+            {data.departments.length === 0 && (
+              <option value="abteilung-leer">Zuständige austragen</option>
+            )}
           </select>
         )}
       </Field>
@@ -377,7 +389,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
   });
   const [site, setSite] = useState("");
   const [message, setMessage] = usePageMessage();
-  const [created, setCreated] = useState<{ round: number; notice: string | null }>({
+  const [created, setCreated] = useState<{ round: number; notice: string | null; kept?: Chosen }>({
     round: 0,
     notice: null,
   });
@@ -513,6 +525,10 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
     ["ohne-netz", "Ohne Netz"],
     ...(hasAreas && (filter === "ohne-bereich" || all.some((vlan) => !vlan.area))
       ? [["ohne-bereich", "Ohne Bereich"] as [Filter, string]]
+      : []),
+    ...((data?.departments.length ?? 0) > 0 &&
+    (filter === "ohne-abteilung" || all.some((vlan) => !vlan.department))
+      ? [["ohne-abteilung", "Ohne Abteilung"] as [Filter, string]]
       : []),
   ];
 
@@ -782,13 +798,15 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
           vlan={null}
           options={options}
           notice={created.notice}
+          kept={created.kept}
           allowNext
           onCancel={close}
-          onSaved={(vlan, next) => {
+          onSaved={(vlan, next, kept) => {
             if (next) {
               setCreated({
                 round: created.round + 1,
                 notice: `${vlanText(vlan)} ist angelegt.`,
+                kept,
               });
               reload();
             } else {

@@ -1091,10 +1091,13 @@ def test_department_is_responsible(world: World) -> None:
     preview = world.send("post", "/geraete/bulk/preview", bulk)["samples"][0]
     assert (preview["before"], preview["after"]) == (f"{PREFIX} A", f"{PREFIX} B")
     assert world.send("post", "/geraete/bulk/apply", bulk)["affected"] == 1
-    # Am Rack lässt sie sich austragen, am Gerät ist sie Pflicht
+    # Auch am Rack ist sie Pflicht
     off = {"ids": [rack], "action": "abteilung", "value": None}
-    assert world.send("post", "/bulk/apply", off)["affected"] == 1
+    for step in ("preview", "apply"):
+        world.send("post", f"/bulk/{step}", off, 422)
     body = {"room_id": world.rooms["Server"], "name": "X", "units": 1}
+    world.send("post", "/rack", body, 422)
+    world.send("put", f"/rack/{rack}", body, 422)
     world.send("post", "/rack", {**body, "department_id": 2_000_000_000}, 422)
     # Eine vor dem Update geöffnete Seite nimmt die Abteilung nicht unbemerkt heraus
     old = world.send("put", f"/rack/{rack}", {**body, "position_id": None}, 422)

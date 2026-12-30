@@ -22,6 +22,7 @@ import {
   post,
   type Named,
   postDevice,
+  postOwned,
 } from "./raeume";
 import { test } from "./shared";
 
@@ -593,7 +594,7 @@ test("Fotos je Modell: hochladen, am Gerät und im Rack ansehen, entfernen", asy
     })
   ).json()) as { rooms: Named[] };
   const room = detail.rooms[0].id;
-  await post(page, "/api/racks/rack", {
+  await postOwned(page, "/api/racks/rack", {
     room_id: room,
     name: `R ${tag}`,
     units: 6,
@@ -823,7 +824,7 @@ test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
   )) {
     await page.request.delete(`/api/netz/netze/${old.id}`, { headers });
   }
-  await post(page, "/api/netz/netze", { cidr: `${net}.0/28`, name: tag });
+  await postOwned(page, "/api/netz/netze", { cidr: `${net}.0/28`, name: tag });
   const created = (await (
     await page.request.get("/api/netz/netze")
   ).json()) as { subnets: { id: number; cidr: string }[] };
@@ -924,7 +925,7 @@ async function twoRooms(page: Page, tag: string, rooms: string[]) {
       data: { name, x, y, w, h, kind: "serverraum" },
     });
     expect(changed.ok()).toBe(true);
-    await post(page, "/api/racks/rack", {
+    await postOwned(page, "/api/racks/rack", {
       room_id: id,
       name: `R${index} ${tag}`,
       units: 12,
@@ -978,8 +979,11 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
   for (const old of await listed()) {
     await page.request.delete(`/api/netz/vlans/${old.id}`, { headers });
   }
-  await post(page, "/api/netz/vlans", { number: first, name: "Clients" });
-  await post(page, "/api/netz/vlans", { number: first + 1, name: "Telefone" });
+  await postOwned(page, "/api/netz/vlans", { number: first, name: "Clients" });
+  await postOwned(page, "/api/netz/vlans", {
+    number: first + 1,
+    name: "Telefone",
+  });
   const models = (await (
     await page.request.get("/api/racks/modelle")
   ).json()) as { models: Named[] };
@@ -1559,11 +1563,12 @@ test("Halbe Höheneinheiten eintragen und Geräte im Rack ziehen", async ({
   expect(marked.ok()).toBe(true);
   const racks: number[] = [];
   for (const name of [`Z1 ${tag}`, `Z2 ${tag}`]) {
-    const response = await page.request.post("/api/racks/rack", {
-      headers,
-      data: { room_id: room.id, name, units: 12 },
+    const rack = await postOwned(page, "/api/racks/rack", {
+      room_id: room.id,
+      name,
+      units: 12,
     });
-    racks.push(((await response.json()) as { id: number }).id);
+    racks.push(rack.id);
   }
   const { models } = (await (
     await page.request.get("/api/racks/modelle")
@@ -1676,7 +1681,7 @@ test("Switch-Stack: anlegen über zwei Räume, im Rack und in der Liste sehen, a
       data: { name, x, y, w, h, kind: "serverraum" },
     });
     expect(changed.ok()).toBe(true);
-    await post(page, "/api/racks/rack", {
+    await postOwned(page, "/api/racks/rack", {
       room_id: id,
       name: `R${index} ${tag}`,
       units: 8,
@@ -1811,12 +1816,11 @@ test("Standorte: andere Abteilung sieht Räume nach Art und Racks, sonst nichts"
     data: { name: tech, kind: "serverraum", ...box },
   });
   expect(marked.ok()).toBe(true);
-  await post(page, "/api/racks/rack", {
+  await postOwned(page, "/api/racks/rack", {
     room_id: room.id,
     name: `S ${tag}`,
     units: 12,
     area_id: null,
-    department_id: null,
     note: "",
   });
 
@@ -1880,7 +1884,11 @@ test("Racks ordnen: mit Pfeilen und Ziehen, gilt im Raum, in der Übersicht und 
   });
   const [a, b, c] = ["A", "B", "C"].map((name) => `${name} ${tag}`);
   for (const name of [a, b, c]) {
-    await post(page, "/api/racks/rack", { room_id: room.id, name, units: 12 });
+    await postOwned(page, "/api/racks/rack", {
+      room_id: room.id,
+      name,
+      units: 12,
+    });
   }
   const heads = page.getByRole("heading", { level: 2, name: /^Rack / });
   await page.goto(`/bestand/racks/raum/${room.id}`);

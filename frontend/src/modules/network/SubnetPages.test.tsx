@@ -337,7 +337,7 @@ describe("IP-Adressen", () => {
     expect(screen.queryByRole("link", { name: "10.0.0.0/29" })).toBeNull();
   });
 
-  it("verlangt beim Anlegen Netz, Name und Bereich", async () => {
+  it("verlangt beim Anlegen Netz, Name, Bereich und Abteilung", async () => {
     window.history.replaceState(null, "", "/?auswahl=neu");
     const calls = serve({
       "GET /api/netz/netze": {
@@ -348,10 +348,12 @@ describe("IP-Adressen", () => {
     render(<SubnetsPage />);
     const dialog = await screen.findByRole("dialog", { name: "Netz anlegen" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Netz anlegen" }));
-    const summary = (await within(dialog).findByText("3 Angaben fehlen noch.")).parentElement;
+    const summary = (await within(dialog).findByText("4 Angaben fehlen noch.")).parentElement;
     expect(summary?.textContent).toContain("10.0.0.0/24");
     expect(summary?.textContent).toContain("Gib dem Netz einen Namen");
     expect(summary?.textContent).toContain("Wähl einen deiner Bereiche");
+    expect(summary?.textContent).toContain("Wähl eine Abteilung");
+    expect(within(dialog).queryByRole("radio", { name: "keine Abteilung" })).toBeNull();
     expect(calls.some((call) => call.method === "POST")).toBe(false);
   });
 
@@ -370,6 +372,7 @@ describe("IP-Adressen", () => {
     type(/^Name/, "Telefone");
     fireEvent.click(within(dialog).getByRole("radio", { name: /20 Clients B/ }));
     fireEvent.click(within(dialog).getByRole("radio", { name: "Standort A" }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Abteilung A" }));
     // Das gewählte VLAN gehört zu Standort B: Es steht nicht mehr zur Wahl
     expect(within(dialog).queryByRole("radio", { name: /20 Clients B/ })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Netz anlegen" }));
@@ -401,7 +404,7 @@ describe("IP-Adressen", () => {
           note: "",
           area_id: 1,
           site_id: 7,
-          department_id: null,
+          department_id: 3,
         },
       },
     ]);
@@ -422,6 +425,9 @@ describe("IP-Adressen", () => {
     fireEvent.change(within(dialog).getByRole("textbox", { name: /^Liste/ }), {
       target: { value: "10.0.2.0/24;Labor;40" },
     });
+    // Geprüft wird erst, wenn die Pflichtfelder darüber stehen
+    expect(within(dialog).getByText("Es fehlt noch: Zuständige Abteilung.")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Abteilung A" }));
     expect(
       await within(dialog).findByText("Das VLAN 40 gibt es hier noch nicht und wird mit angelegt."),
     ).toBeTruthy();
@@ -444,11 +450,15 @@ describe("IP-Adressen", () => {
     fireEvent.change(within(dialog).getByRole("textbox", { name: /^Liste/ }), {
       target: { value: "10.0.2.0/24;Labor;40\n10.0.0.0/24;Labor" },
     });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Abteilung A" }));
     expect(await within(dialog).findByText("Überschneidet sich.")).toBeTruthy();
     expect(
       within(dialog).getByRole<HTMLButtonElement>("button", { name: "Übernehmen" }).disabled,
     ).toBe(true);
-    expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({ area_id: 1 });
+    expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
+      area_id: 1,
+      department_id: 3,
+    });
   });
 
   it("übernimmt gewählte Netze der Firewall mit geändertem Namen", async () => {
@@ -476,14 +486,35 @@ describe("IP-Adressen", () => {
       target: { value: "Gäste" },
     });
     expect(screen.getByText("1 Netz geht nicht")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Abteilung B" }));
     fireEvent.click(screen.getByRole("button", { name: "1 Netz übernehmen" }));
     await screen.findByText("1 Netz ist übernommen.");
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
       items: [{ cidr: "10.0.9.0/24", name: "Gäste", vlan: 90 }],
       area_id: 1,
       site_id: null,
-      department_id: null,
+      department_id: 4,
     });
+  });
+
+  it("findet Netze ohne Abteilung und trägt sie nicht mehr aus", async () => {
+    window.history.replaceState(null, "", "/?ansicht=ohne-abteilung");
+    serve({ "GET /api/netz/netze": list });
+    render(<SubnetsPage />);
+    const lacking = list.subnets.filter((net) => !net.responsible?.department);
+    expect(lacking.length).toBeGreaterThan(0);
+    expect(
+      await screen.findByRole("button", { name: `Ohne Abteilung · ${lacking.length}` }),
+    ).toHaveAttribute("aria-pressed", "true");
+    for (const net of list.subnets) {
+      expect(screen.queryByRole("link", { name: net.cidr }) !== null).toBe(lacking.includes(net));
+    }
+    fireEvent.click(screen.getByRole("button", { name: /Filter aufheben/ }));
+    fireEvent.click(screen.getAllByRole("checkbox", { name: /auswählen/ })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    const what = within(await screen.findByRole("dialog")).getByLabelText(/^Was ändern/);
+    expect(within(what).getByRole("option", { name: "Zuständige Abteilung" })).toBeTruthy();
+    expect(within(what).queryByRole("option", { name: "Zuständige austragen" })).toBeNull();
   });
 });
 

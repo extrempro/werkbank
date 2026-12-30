@@ -14,6 +14,7 @@ import { useDirty } from "../../components/useDirty";
 import { PALETTE_OPTIONS, paletteColor, type PaletteColor } from "../../palette";
 import { setLeaveGuard } from "../../router";
 import {
+  onlyDepartment,
   PlaceFields,
   placementOf,
   placeOf,
@@ -21,6 +22,7 @@ import {
   type PlaceOptions,
   type PlaceState,
 } from "./PlaceFields";
+import { keptOf, type Chosen } from "./ownArea";
 import {
   applyFoundVlans,
   createVlan,
@@ -37,8 +39,7 @@ export const vlans = (count: number) => (count === 1 ? "1 VLAN" : `${count} VLAN
 
 /** Ein VLAN trägt nur eine Abteilung, keine Stelle wie manche älteren Netze. */
 function vlanPlace(vlan: Vlan | null, options: PlaceOptions): PlaceState {
-  const place = placeOf(vlan && { ...vlan, responsible: null }, options);
-  return vlan ? { ...place, department: String(vlan.department?.id ?? "") } : place;
+  return placeOf(vlan && { ...vlan, responsible: onlyDepartment(vlan.department) }, options);
 }
 
 // --- Ein VLAN -------------------------------------------------------------------------------
@@ -56,6 +57,7 @@ export function VlanForm({
   start,
   sub,
   notice = null,
+  kept = null,
   allowNext = false,
   guard = false,
   onSaved,
@@ -69,12 +71,14 @@ export function VlanForm({
   sub?: ReactNode;
   /** Rückmeldung zum eben angelegten VLAN */
   notice?: string | null;
+  /** Bereich und Abteilung des eben angelegten Eintrags */
+  kept?: Chosen | null;
   /** „Anlegen und nächstes eintragen“ anbieten */
   allowNext?: boolean;
   /** In der Maske dahinter steht noch Ungespeichertes */
   guard?: boolean;
   /** next: Die Maske bleibt für das nächste VLAN offen. */
-  onSaved: (vlan: VlanChoice, next: boolean) => void;
+  onSaved: (vlan: VlanChoice, next: boolean, kept: Chosen) => void;
   onCancel: () => void;
   onDelete?: () => void;
 }) {
@@ -91,7 +95,7 @@ export function VlanForm({
           ownDepartment: start.ownDepartment,
           former: null,
         }
-      : vlanPlace(vlan, options),
+      : { ...vlanPlace(vlan, options), ...kept },
   );
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -128,7 +132,11 @@ export function VlanForm({
     (vlan ? updateVlan(vlan.id, input) : createVlan(input))
       .then(({ id }) => {
         setLeaveGuard(null);
-        onSaved({ id, number: value, name: input.name, site_id: input.site_id }, next);
+        onSaved(
+          { id, number: value, name: input.name, site_id: input.site_id },
+          next,
+          keptOf(place),
+        );
       })
       .catch((problem: unknown) => {
         setFailure(errorText(problem, "Das VLAN ließ sich nicht speichern."));

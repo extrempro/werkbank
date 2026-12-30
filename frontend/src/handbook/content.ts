@@ -3950,7 +3950,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Einzeln: „Netz anlegen“, Netz mit Präfix (z. B. 10.0.0.0/24) und Name genügen. Fehlt das VLAN in der Auswahl, legst du es mit „Neues VLAN anlegen“ gleich dort an.",
+                  "Einzeln: „Netz anlegen“, Netz mit Präfix (z. B. 10.0.0.0/24), Name und zuständige Abteilung genügen. Fehlt das VLAN in der Auswahl, legst du es mit „Neues VLAN anlegen“ gleich dort an.",
                   "Die beiden anderen Wege stehen im Menü neben „Netz anlegen“. „Liste einfügen“ nimmt Zeilen aus Excel mit Netz, Name, VLAN und Notiz. Übernommen wird erst, wenn alle Zeilen stimmen. Fehlende VLANs werden mit angelegt; vorher siehst du, welche.",
                   "„Aus der Firewall übernehmen“ bietet die Netze aus dem letzten FortiGate-Abruf an. Prüf Name und VLAN, beides ist nur aus dem Interface abgeleitet. Den Eintrag siehst du, wenn du auch „FortiGate: Lesen“ hast.",
                 ],
@@ -3990,7 +3990,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Warum steht an einem älteren Netz eine Stelle statt einer Abteilung?",
-                    "Die Stelle hatte keine Abteilung. Sie bleibt, bis du eine Abteilung wählst; ganz austragen kannst du sie über die Kästchen.",
+                    "Die Stelle hatte keine Abteilung. Sie bleibt, bis du eine Abteilung wählst.",
                   ],
                 ],
               },
@@ -4014,7 +4014,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Unter Netz › IP-Adressen im Menü neben „Netz anlegen“ „Übergeordnetes Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/16) und Name genügen.",
+                  "Unter Netz › IP-Adressen im Menü neben „Netz anlegen“ „Übergeordnetes Netz anlegen“: Netz mit Präfix (z. B. 10.0.0.0/16), Name und zuständige Abteilung genügen.",
                   "Netze, die darin liegen, ordnen sich nach ihren Adressen von selbst ein.",
                   "Ein neues Netz an einer freien Stelle: übergeordnetes Netz öffnen und beim freien Bereich „Netz hier anlegen“. Du wählst die Größe, Standort, Bereich und Abteilung sind schon ausgefüllt.",
                 ],
@@ -4078,7 +4078,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "„VLAN anlegen“: Nummer und Name genügen. Wähl einen Standort, wenn es nur dort gilt; ohne Standort gilt es überall. Die Farbe sucht die Werkbank aus, wenn du keine wählst.",
+                  "„VLAN anlegen“: Nummer, Name und zuständige Abteilung genügen. Wähl einen Standort, wenn es nur dort gilt; ohne Standort gilt es überall. Die Farbe sucht die Werkbank aus, wenn du keine wählst.",
                   "„Aus der Firewall übernehmen“ im Menü daneben bietet die VLANs aus dem letzten FortiGate-Abruf an, auch solche ohne eigenes Netz. Wähl zuerst den Standort, hak an und prüf die Namen. Den Eintrag siehst du, wenn du auch „FortiGate: Lesen“ hast.",
                   "Das Netz dazu trägst du am Netz ein: „Netz bearbeiten“, „VLAN“. Für mehrere: unter IP-Adressen ankreuzen, „Bearbeiten“, „VLAN“.",
                 ],
@@ -4258,7 +4258,8 @@ export const AREAS: readonly Area[] = [
                   "Sobald es einen Bereich gibt, ist er Pflicht, auch wenn du ältere Einträge bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
                   "Bist du in genau einem Bereich Mitglied, ist er schon gewählt, auch beim Import. Bei mehreren stehen deine oben. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
                   "Die zuständige Abteilung folgt dem Bereich, bis du sie selbst wählst. Änderst du sie am Bereich, bleibt sie bei vorhandenen Einträgen, wie sie ist.",
-                  "Bei Rack-Geräten ist die zuständige Abteilung Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Gerät schon gewählt.",
+                  "Die zuständige Abteilung ist bei Netzen, VLANs, Racks und Rack-Geräten Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Eintrag schon gewählt.",
+                  "Ältere Einträge ohne Abteilung bleiben, bis jemand ihre Angaben bearbeitet. Du findest sie in den Listen mit dem Filter „Ohne Abteilung“.",
                   "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben. Löschen lässt er sich erst, wenn nichts mehr dazugehört.",
                 ],
               },
@@ -4272,7 +4273,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Wie bekommen vorhandene Einträge die Abteilung?",
-                    "In der Liste nach Bereich gruppieren, die Einträge ankreuzen, „Bearbeiten“, „Zuständige Abteilung“.",
+                    "In der Liste „Ohne Abteilung“ filtern, die Einträge ankreuzen, „Bearbeiten“, „Zuständige Abteilung“. Übergeordnete Netze änderst du einzeln.",
                   ],
                 ],
               },
@@ -4404,7 +4405,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "„Rack anlegen“: Raum, Name und Zahl der Höheneinheiten genügen. In einem Raum, der schon Racks hat, steht der Knopf unter „…“.",
+                  "„Rack anlegen“: Raum, Name, Zahl der Höheneinheiten und zuständige Abteilung genügen. In einem Raum, der schon Racks hat, steht der Knopf unter „…“.",
                   "Den Namen schlägt die Werkbank vor: ein Präfix je Art des Raums und die nächste Nummer über alle Standorte. Du kannst ihn ändern.",
                   "Tipp im Rack auf einen freien Platz und such, was dort hinkommt: ein vorhandenes Gerät oder ein Modell für ein neues.",
                 ],

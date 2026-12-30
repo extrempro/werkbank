@@ -663,6 +663,7 @@ def test_dns_and_monitoring(db: Session, client: TestClient) -> None:
 @pytest.mark.db
 def test_department_of_an_area(db: Session, client: TestClient) -> None:
     a, b = two_areas(client, db)
+    before = net(client, "10.6.0.0/24", area_id=a)
     one, two = InventoryDepartment(name="IPAM-A"), InventoryDepartment(name="IPAM-B")
     db.add_all([one, two])
     db.commit()
@@ -673,20 +674,23 @@ def test_department_of_an_area(db: Session, client: TestClient) -> None:
     def shown(data: dict[str, Any]) -> Any:
         return next(item for item in data["areas"] if item["id"] == a)["department"]
 
-    before = net(client, "10.6.0.0/24", area_id=a)
     data = send(client, "put", path, {**body, "department_id": ids[0]})
     assert shown(data) == {"id": ids[0], "name": "IPAM-A"}
     assert {"id": ids[1], "name": "IPAM-B"} in data["departments"]
     # Vorhandene Netze ändern sich nicht mit, und der Server ergänzt nichts von sich aus
-    fresh = net(client, "10.6.1.0/24", area_id=a)
+    new = {"cidr": "10.6.1.0/24", "name": "Neu", "area_id": a}
+    send(client, "post", "/netze", new, 422)
+    fresh = send(client, "post", "/netze", {**new, "department_id": ids[1]})["id"]
     rows = {row["id"]: row for row in send(client, "get", "/netze")["subnets"]}
-    assert rows[before]["responsible"] is None and rows[fresh]["responsible"] is None
+    assert rows[before]["responsible"] is None
+    assert rows[fresh]["responsible"]["department"]["id"] == ids[1]
     # Eine vor dem Update geöffnete Seite nimmt sie nicht heraus, eine neue schon
     assert shown(send(client, "put", path, body)) == {"id": ids[0], "name": "IPAM-A"}
     assert shown(send(client, "put", path, {**body, "department_id": None})) is None
     send(client, "put", path, {**body, "department_id": 2_000_000_000}, 422)
     send(client, "put", path, {**body, "department_id": 0}, 422)
     send(client, "put", path, {**body, "department_id": ids[1]})
+    send(client, "delete", f"/netze/{fresh}")
     # Mit „Verwalten“ sind alle wählbar, Mitglied ist man nur mit Freigabe
     for listing in ("/netze", "/vlans"):
         own = {row["id"]: row for row in send(client, "get", listing)["own_areas"]}
@@ -995,8 +999,7 @@ def set_position(db: Session, subnet_id: int, position_id: int) -> None:
 @pytest.mark.db
 def test_department_replaces_older_position(db: Session, client: TestClient) -> None:
     position = InventoryPosition(number="IPAM-1", name="Alt")
-    one, two = InventoryDepartment(name="IPAM-A"), InventoryDepartment(name="IPAM-B")
-    db.add_all([position, one, two])
+    db.add(position)
     db.commit()
     login_as(client, EDITOR, oid="ipam-pflege")
     subnet, other = net(client, "10.0.0.0/24"), net(client, "10.0.1.0/24")
@@ -1008,29 +1011,82 @@ def test_department_replaces_older_position(db: Session, client: TestClient) -> 
     send(client, "put", f"/netze/{subnet}", body)
     shown = send(client, "get", f"/netze/{subnet}")["subnet"]["responsible"]
     assert shown["position"] == "IPAM-1 Alt"
-    # Eine Abteilung löst sie ab, mit Verlauf
-    send(client, "put", f"/netze/{subnet}", {**body, "department_id": one.id})
-    history = send(client, "get", f"/netze/{subnet}/verlauf")
-    change = {"feld": "Zuständig", "vorher": "IPAM-1 Alt", "nachher": "IPAM-A"}
-    assert history[0]["changes"] == [change]
-    # Mehrfach: „ohne“ nimmt auch die ältere Stelle heraus
-    bulk = {"ids": [subnet, other], "action": "abteilung", "value": two.id}
-    preview = send(client, "post", "/netze/bulk/preview", bulk)
-    assert [row["before"] for row in preview["samples"]] == ["IPAM-A", "IPAM-1 Alt"]
+    # Austragen nimmt auch die ältere Stelle heraus, geht aber nur ohne Abteilungen
     empty = {"ids": [other], "action": "abteilung", "value": None}
     assert send(client, "post", "/netze/bulk/apply", empty)["affected"] == 1
     assert send(client, "get", f"/netze/{other}")["subnet"]["responsible"] is None
     assert send(client, "post", "/netze/bulk/apply", empty)["unchanged"] == 1
     db.rollback()
+    set_position(db, other, position.id)
+    one, two = InventoryDepartment(name="IPAM-A"), InventoryDepartment(name="IPAM-B")
+    db.add_all([one, two])
+    db.commit()
+    for step in ("preview", "apply"):
+        send(client, "post", f"/netze/bulk/{step}", empty, 422)
+    # Gibt es Abteilungen, braucht jedes bearbeitete Netz eine
+    send(client, "put", f"/netze/{subnet}", body, 422)
+    # Eine Abteilung löst sie ab, mit Verlauf
+    send(client, "put", f"/netze/{subnet}", {**body, "department_id": one.id})
+    history = send(client, "get", f"/netze/{subnet}/verlauf")
+    change = {"feld": "Zuständig", "vorher": "IPAM-1 Alt", "nachher": "IPAM-A"}
+    assert history[0]["changes"] == [change]
+    bulk = {"ids": [subnet, other], "action": "abteilung", "value": two.id}
+    preview = send(client, "post", "/netze/bulk/preview", bulk)
+    assert [row["before"] for row in preview["samples"]] == ["IPAM-A", "IPAM-1 Alt"]
+    assert send(client, "post", "/netze/bulk/apply", bulk)["affected"] == 2
+    db.rollback()
     assert usage(db, {position.id})[position.id].blocker == ""
     send(client, "post", "/netze/bulk/preview", {**bulk, "value": 2_000_000_000}, 422)
     # Eine zuständige Abteilung bleibt
     login_as(client, ["Bestand.Reader", "Bestand.Editor"], oid="ipam-bestand")
-    url = f"/api/inventory/departments/{one.id}"
+    url = f"/api/inventory/departments/{two.id}"
     refused = client.delete(url, headers=HEADERS)
     assert refused.status_code == 409 and "zuständig" in refused.json()["detail"]
     data = client.get("/api/inventory/master-data").json()
-    assert next(row for row in data["departments"] if row["id"] == one.id)["used"] == 1
+    assert next(row for row in data["departments"] if row["id"] == two.id)["used"] == 2
+
+
+@pytest.mark.db
+def test_every_way_needs_a_department(db: Session, client: TestClient) -> None:
+    """Einzeln, als Liste und aus der Firewall, für Netze, VLANs und übergeordnete Netze"""
+    login_as(client, [*EDITOR, "FortiGate.Reader"], oid="ipam-pflege")
+    old = net(client, "10.0.0.0/24")
+    department = InventoryDepartment(name="IPAM-A")
+    db.add(department)
+    db.commit()
+    place = {"department_id": department.id}
+    rows = {"text": "10.0.1.0/24;Labor;40"}
+    parent_in = {"cidr": "10.0.0.0/16", "name": "Gebäude A"}
+    vlan_in = {"number": 30, "name": "Telefone"}
+    pick = {"items": [{"cidr": "10.0.9.0/24", "name": "Gäste", "vlan": 90}]}
+    for path, body in (
+        ("/netze/liste/preview", rows),
+        ("/netze/liste/apply", rows),
+        ("/netze/firewall/apply", pick),
+        ("/vlans/firewall/apply", {"items": [{"number": 90, "name": "Gäste"}]}),
+        ("/uebergeordnet", parent_in),
+        ("/vlans", vlan_in),
+    ):
+        problem = send(client, "post", path, body, 422)
+        assert "zuständige Abteilung" in problem["detail"], path
+    assert send(client, "post", "/netze/liste/apply", {**rows, **place})["count"] == 1
+    parent = send(client, "post", "/uebergeordnet", {**parent_in, **place})["id"]
+    vlan = send(client, "post", "/vlans", {**vlan_in, **place})["id"]
+    for path, body in (
+        (f"/uebergeordnet/{parent}", parent_in),
+        (f"/vlans/{vlan}", vlan_in),
+        (f"/netze/{old}", {"cidr": "10.0.0.0/24", "name": "Neu"}),
+    ):
+        send(client, "put", path, body, 422)
+        send(client, "put", path, {**body, **place})
+    empty = {"ids": [vlan], "action": "abteilung", "value": None}
+    send(client, "post", "/vlans/bulk/apply", empty, 422)
+    # Auch das mit der Liste entstandene VLAN trägt sie
+    db.rollback()
+    assert set(db.scalars(select(NetVlan.department_id))) == {department.id}
+    # Wer den Eintrag nicht pflegt, erfährt nur das
+    login_as(client, READER, oid="ipam-leser")
+    send(client, "put", f"/netze/{old}", {"cidr": "10.0.0.0/24", "name": "Neu"}, 403)
 
 
 @pytest.mark.db

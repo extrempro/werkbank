@@ -18,7 +18,6 @@ from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.device_links import addresses_text, links_logged
 from werkbank.modules.network.responsible import (
     assign_department,
-    check_department,
     clear_responsible,
     department_names,
     require_department,
@@ -95,11 +94,8 @@ def _target(db: Session, access: NetAccess, body: RackBulk | DeviceBulk) -> str:
         check_area(db, access, body.value)
         return area_name(db, body.value) or "ohne Bereich"
     if body.action == "abteilung":
-        if isinstance(body, DeviceBulk):
-            require_department(db, body.value)
-        else:
-            check_department(db, body.value)
-        return department_names(db)[body.value] if body.value is not None else "ohne"
+        require_department(db, body.value)
+        return department_names(db).get(body.value or 0, "ohne")
     if body.action == "rolle":
         check_role(db, body.value)
         return role_name(db, body.value) or "ohne"
