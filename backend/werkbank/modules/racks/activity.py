@@ -70,6 +70,25 @@ def passive_ids(db: Session, ids: Collection[int]) -> set[int]:
     return set(db.scalars(select(RackDevice.id).where(RackDevice.id.in_(ids), is_passive())))
 
 
+def panel_media(db: Session, ids: Collection[int]) -> dict[int, list[str]]:
+    """Je Patchfeld, ob es Kupfer, LWL oder beides führt; ohne solche Anschlüsse fehlt es"""
+    rows = db.execute(
+        select(RackPortGroup.device_id, RackPortGroup.kind)
+        .join(RackDevice, RackDevice.id == RackPortGroup.device_id)
+        .where(
+            RackDevice.id.in_(ids),
+            RackDevice.kind == "patchfeld",
+            RackPortGroup.kind.in_(NETWORK),
+        )
+        .distinct()
+        .order_by(RackPortGroup.device_id, RackPortGroup.kind)
+    )
+    media: dict[int, list[str]] = {}
+    for device_id, kind in rows:
+        media.setdefault(device_id, []).append(kind)
+    return media
+
+
 def device_active(db: Session, device_id: int) -> bool:
     return not passive_ids(db, [device_id])
 

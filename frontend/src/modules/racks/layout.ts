@@ -33,6 +33,7 @@ export const visibleFrom = (device: Placed, side: Side) =>
 /** Alles in einem Rack, auch was seitlich hängt */
 export type Fitted = Mounted | Upright;
 export const isUpright = (device: Fitted): device is Upright => "edge" in device;
+export const mediaOf = (device: Fitted) => (isUpright(device) ? [] : device.media);
 export const fittedIn = (view: RackView): Fitted[] => [...view.devices, ...view.upright];
 
 export const seenFrom = (device: Fitted, side: Side) =>

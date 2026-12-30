@@ -22,6 +22,7 @@ import {
   type Trace,
   type Wire,
 } from "./cableLayout";
+import { NamesToggle } from "./RackLabels";
 import { artOf, BrightWires, Devices, isSmall, Names, PaleWires, Rooms } from "./CablePlan";
 import { useCamera, type Area } from "./cableCamera";
 import { useGestures } from "./cableGestures";
@@ -371,6 +372,7 @@ export function CableStage({
           Gestrichelt: Der Anschluss sitzt auf der anderen Seite des Racks.
         </p>
         <div className="actions">
+          <NamesToggle />
           <button
             type="button"
             className="chip chip-filter"
@@ -382,18 +384,20 @@ export function CableStage({
           <button type="button" className="chip chip-filter" aria-pressed={full} onClick={onFull}>
             Vollbild
           </button>
-          <IconButton
-            icon="minus"
-            label="Verkleinern"
-            disabled={view.least}
-            onClick={() => camera()?.zoomBy(1 / 1.4, undefined, true)}
-          />
-          <IconButton
-            icon="plus"
-            label="Vergrößern"
-            disabled={view.most}
-            onClick={() => camera()?.zoomBy(1.4, undefined, true)}
-          />
+          <div className="cable-zoom">
+            <IconButton
+              icon="minus"
+              label="Verkleinern"
+              disabled={view.least}
+              onClick={() => camera()?.zoomBy(1 / 1.4, undefined, true)}
+            />
+            <IconButton
+              icon="plus"
+              label="Vergrößern"
+              disabled={view.most}
+              onClick={() => camera()?.zoomBy(1.4, undefined, true)}
+            />
+          </div>
         </div>
       </div>
       {hint && (

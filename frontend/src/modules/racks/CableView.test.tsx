@@ -30,6 +30,7 @@ const mounted = (id: number, name: string, unit: number): Mounted => ({
   photos: { vorn: null, hinten: null },
   model: "",
   stack: null,
+  media: [],
 });
 const dataOf = (at: TechRoom, rack: number, devices: Mounted[]): RoomData => ({
   room: at,
@@ -214,6 +215,22 @@ describe("Raum mit Kabeln", () => {
     expect(screen.queryByText(/Zum Umsetzen ein Gerät ziehen/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Racks" }));
     expect(screen.getByRole("link", { name: /SW-1/ })).toBeInTheDocument();
+  });
+});
+
+describe("Schalter „Namen“", () => {
+  it("nimmt die Namen aus der Zeichnung, nur das gewählte Gerät behält seinen", async () => {
+    layOut();
+    await open();
+    const names = () =>
+      [...document.querySelectorAll(".cable-device-name")].map((name) => name.textContent);
+    expect(names().length).toBeGreaterThan(1);
+    fireEvent.click(screen.getByRole("button", { name: "Namen", pressed: true }));
+    expect(names()).toEqual([]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Gerät" }), { target: { value: "1" } });
+    await waitFor(() => expect(names()).toEqual(["SW-1"]));
+    fireEvent.click(screen.getByRole("button", { name: "Namen", pressed: false }));
+    expect(names().length).toBeGreaterThan(1);
   });
 });
 

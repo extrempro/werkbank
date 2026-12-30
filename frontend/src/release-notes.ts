@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.445.0",
+    date: "2026-12-30",
+    summary: "Am Rack siehst du jetzt sofort, ob ein Patchfeld Kupfer oder LWL ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Patchfelder tragen im Rack ein Schild „Kupfer“ oder „LWL“, bei beidem beide. LWL ist dazu petrol gefärbt, auch bei „Kabel“ und „3D“.",
+          "Woher es das weiß: aus den Anschlüssen, die am Patchfeld eingetragen sind. Fehlt das Schild, trag sie dort nach.",
+          "Lange Gerätenamen kürzt die Werkbank jetzt in der Mitte, das Ende bleibt lesbar. Den ganzen Namen siehst du, wenn du darauf zeigst.",
+          "Mit dem neuen Knopf „Namen“ blendest du die Gerätenamen aus. Das gilt für „Racks“, „Kabel“ und „3D“, und der Browser merkt es sich.",
+        ],
+        images: [
+          {
+            file: "0.445.0-patchfelder-vorher.webp",
+            alt: "Rack mit Patchfeldern, die alle gleich aussehen; lange Namen enden mit drei Punkten",
+            label: "Vorher",
+          },
+          {
+            file: "0.445.0-patchfelder-nachher.webp",
+            alt: "Dasselbe Rack mit Schildern „Kupfer“ und „LWL“, das LWL-Feld petrol; bei langen Namen bleibt das Ende stehen",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.444.0",
     date: "2026-12-30",
     summary: "Bei LWL-Anschlüssen kannst du jetzt angeben, welche Form sie haben.",
