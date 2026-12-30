@@ -32042,6 +32042,7 @@ tr[data-art="uebergeordnet"] > th {
   --netz-aus-flaeche: #fde4e2;
   --netz-rahmen: #e2e9f5;
   --netz-grund: #eaeff7;
+  --netz-wahl-text: #1d4ed8;
 
   --kabel-hoehe: max(460px, calc(100vh - 340px));
 
@@ -32059,6 +32060,7 @@ tr[data-art="uebergeordnet"] > th {
   --netz-aus-flaeche: #4d1d1d;
   --netz-rahmen: #1a2437;
   --netz-grund: #0c121e;
+  --netz-wahl-text: #6ea3ff;
 }
 
 .topo-field {
@@ -32661,7 +32663,7 @@ tr[data-art="uebergeordnet"] > th {
 }
 
 /* Ohne Kasten, damit nichts verdeckt ist: Gebäude unter der Platte, Abschnitte über dem Dach */
-.topo-sign:is([data-art="gebaeude"], [data-art="ort"]) {
+.topo-sign:is([data-art="gebaeude"], [data-art="ort"], [data-art="etage"]) {
   display: block;
   padding: 0 var(--abstand-1);
   text-shadow:
@@ -32682,7 +32684,7 @@ tr[data-art="uebergeordnet"] > th {
 
 .topo-sign:is([data-art="gebaeude"], [data-art="ort"]):is([data-ton="wahl"], [data-zeiger]) {
   box-shadow: none;
-  color: var(--netz-eins);
+  color: var(--netz-wahl-text);
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
@@ -32740,12 +32742,10 @@ tr[data-art="uebergeordnet"] > th {
   background: var(--netz-aus-flaeche);
 }
 
-.topo-sign[data-ton="blass"] {
-  opacity: 0.35;
-}
-
-.topo-sign:is([data-art="gebaeude"], [data-art="ort"])[data-ton="blass"] {
-  opacity: 0.6;
+/* Bleibt lesbar (Kontrast), denn ein Klick wechselt dorthin */
+.topo-sign[data-ton="blass"]:not([data-zeiger]) {
+  font-weight: 500;
+  opacity: 0.8;
 }
 
 .cable-lost {

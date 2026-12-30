@@ -574,7 +574,11 @@ export class NetScene extends BaseScene {
       mesh.visible = edge.visible = visible;
       mesh.material.color.set(lost ? tone.lost : tone.glass);
       mesh.material.opacity = entry.key === room ? 0.03 : alive ? 0.16 : 0.05;
-      edge.material.color.set(lost ? tone.lost : entry.key === room ? tone.chosen : tone.edge);
+      // Punkte zu klären zeigt der Rand, auch wenn der Name des Raums fehlt
+      const todo = alive && entry.units.some(({ unit }) => open.has(unit.id));
+      edge.material.color.set(
+        lost ? tone.lost : entry.key === room ? tone.chosen : todo ? tone.wrong : tone.edge,
+      );
       edge.material.opacity = alive ? 0.9 : 0.25;
       shown.set(entry.key, visible ? (lost ? "aus" : alive ? "" : "blass") : "leer");
     }

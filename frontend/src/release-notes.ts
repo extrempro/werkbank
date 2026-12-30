@@ -47,8 +47,9 @@ export const RELEASES: readonly Release[] = [
       {
         area: "IT-Bestand",
         entries: [
-          "Topologie in 3D: Die Namen von Gebäuden und Abschnitten stehen kleiner und ohne Kasten neben den Gebäuden. Zeig auf ein Gebäude, um zu sehen, wie viele Abschnitte und Geräte es hat.",
+          "Topologie in 3D: Die Namen von Gebäuden und Abschnitten stehen kleiner und ohne Kasten neben den Gebäuden. Zeig auf die Platte oder den Namen eines Gebäudes, um zu sehen, wie viele Abschnitte und Geräte es hat.",
           "Die Namen der Räume siehst du, wenn du auf einen Raum zeigst oder einen Abschnitt oder eine Etage auswählst. Bei einem gewählten Gerät stehen sie an seinem Weg und an allem, was mit ihm ausfällt.",
+          "Räume mit Punkten zu klären sind orange umrandet.",
         ],
         images: [
           {
