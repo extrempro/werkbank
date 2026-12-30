@@ -8,6 +8,7 @@ import {
 import { rowLink } from "../../components/rowLink";
 import { errorText, formatDateTime } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
+import { optionLabel, SavedFilters } from "../../components/SavedFilters";
 import { SelectionBar, useSelection, type Selection } from "../../components/Bulk";
 import { Field } from "../../components/Field";
 import { BulkDialog } from "../../components/BulkDialog";
@@ -386,6 +387,40 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
           }
           moreActive={area !== null ? 1 : 0}
           extra={<SortGroupFields state={sortGroup} />}
+          saved={
+            <SavedFilters
+              list="tickets"
+              sortGroup={sortGroup}
+              onMessage={setMessage}
+              fields={[
+                {
+                  key: "suche",
+                  label: "Suche",
+                  value: search,
+                  standard: "",
+                  set: setSearch,
+                  text: (value) => `Suche „${value}“`,
+                },
+                {
+                  key: "auswahl",
+                  label: "Auswahl",
+                  value: view,
+                  standard: "open",
+                  set: (value) => setView(value as View),
+                  text: optionLabel(VIEWS.map((id) => ({ value: id, label: VIEW_LABELS[id] }))),
+                },
+                {
+                  key: "bereich",
+                  label: "Bereich",
+                  value: area === null ? "" : String(area),
+                  standard: "",
+                  set: (value) => setArea(value ? Number(value) : null),
+                  text: (value) =>
+                    access.areas.find((entry) => String(entry.id) === value)?.name ?? null,
+                },
+              ]}
+            />
+          }
           onReset={resetFilters}
         />
         {failed && (

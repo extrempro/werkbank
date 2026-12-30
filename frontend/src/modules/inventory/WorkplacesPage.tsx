@@ -37,6 +37,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { FilterBar } from "../../components/FilterBar";
+import { optionLabel, SavedFilters } from "../../components/SavedFilters";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_WORKPLACES_PATH } from "../../navigation";
@@ -908,6 +909,41 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
           }}
           onReset={resetFilters}
           extra={<SortGroupFields state={sortGroup} />}
+          saved={
+            <SavedFilters
+              list="arbeitsplaetze"
+              sortGroup={sortGroup}
+              onMessage={setMessage}
+              fields={[
+                {
+                  key: "suche",
+                  label: "Suche",
+                  value: query,
+                  standard: "",
+                  set: setQuery,
+                  text: (value) => `Suche „${value}“`,
+                },
+                {
+                  key: "status",
+                  label: "Filter",
+                  value: filter,
+                  standard: "alle",
+                  set: (value) => setFilter(value as WorkplaceFilter),
+                  text: optionLabel(
+                    WORKPLACE_FILTERS.map((entry) => ({ value: entry.id, label: entry.label })),
+                  ),
+                },
+                {
+                  key: "grund",
+                  label: "Zu klären",
+                  value: reason,
+                  standard: "",
+                  set: setReason,
+                  text: (value) => `${value} fehlt`,
+                },
+              ]}
+            />
+          }
         />
         <div className="detail-body">
           {!failed && !list && <p role="status">Wird geladen …</p>}
