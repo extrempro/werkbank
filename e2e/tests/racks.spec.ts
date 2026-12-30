@@ -1268,8 +1268,10 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
     .getByRole("button", { name: new RegExp(`feld0-${tag}, Anschluss 1`) })
     .click();
   const cables = page.getByRole("region", { name: "Kabel im Raum" });
+  // Mit „Von“ am Anfang: Der Satz für Screenreader nennt denselben Weg und kommt mal früher, mal
+  // später
   await expect(
-    cables.getByText(new RegExp(`bis switch1-${tag}`)),
+    cables.getByText(new RegExp(`^Von .* bis switch1-${tag}`)),
   ).toBeVisible();
   await expect(
     drawing.getByText(new RegExp(`R1 ${tag}`)).last(),
