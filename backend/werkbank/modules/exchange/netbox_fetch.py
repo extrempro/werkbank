@@ -10,8 +10,9 @@ Gelesen wird nur; NetBox zeigt jedem Token nur, was sein Benutzer sehen darf.
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass, replace
+from time import monotonic
+from typing import Any, Literal
 
 from werkbank.modules.exchange.netbox import Row, _number, _port_kind, no_unit_note
 from werkbank.modules.exchange.netbox_client import (
@@ -78,6 +79,62 @@ class Hit:
     detail: str
     # Stack in NetBox (Virtual Chassis): Nummer, Name und Zahl der Geräte
     stack: tuple[int, str, int] | None = None
+    # Steht in NetBox an einer Höheneinheit in einem Rack
+    in_rack: bool = False
+
+
+# Treffer zum Auswählen
+HITS = 20
+# Sucht jemand nur, was fehlt: so viele Einträge auf einmal, höchstens so viele Seiten
+SCAN_ROWS = 200
+SCAN_PAGES = 10
+
+
+@dataclass(frozen=True)
+class Found:
+    hits: list[Hit]
+    # Zahl aller Treffer; fehlen welche und nicht `complete`, nur die der gelesenen
+    total: int
+    # Schon übernommene, die deshalb fehlen
+    hidden: int = 0
+    # Falsch: Weiter hinten in NetBox kann noch mehr stehen
+    complete: bool = True
+
+
+def _search_page(
+    get: Getter, config: NetboxConfig, choice: Wanted, params: list[tuple[str, str]]
+) -> dict[str, Any]:
+    path, title, fields = ALL_LISTS[SEARCHED[choice]]
+    try:
+        page = get(config, path, [*params, ("fields", fields), ("exclude", "config_context")])
+    except NetboxDeniedError as error:
+        raise NetboxError(denied([title])) from error
+    if not isinstance(page, dict) or not isinstance(page.get("results"), list):
+        raise NetboxError("Die Antwort von NetBox hat ein unerwartetes Format.")
+    return page
+
+
+def _hit(choice: Wanted, row: Item) -> Hit:
+    label = _device_name(row) or text_of(row.get("prefix")) or text_of(row.get("display"))
+    if choice == "netze":
+        detail = net_detail(row)
+    elif choice == "dns_zonen":
+        detail = zone_detail(row)
+    else:
+        places = (name_of(row.get(field)) for field in ("site", "location", "rack"))
+        detail = " \u00b7 ".join(place for place in places if place)[:300]
+    return Hit(
+        id=row["id"],
+        label=label[:200],
+        detail=detail,
+        stack=_stack_hit(row.get("virtual_chassis")),
+        in_rack=choice == "geraete" and _has_unit(row),
+    )
+
+
+def _has_unit(row: Item) -> bool:
+    """Steht in NetBox an einer Höheneinheit im Rack: Nur dann bringt das Holen den Platz mit"""
+    return id_of(row.get("rack")) is not None and bool(_number(text_of(row.get("position"))))
 
 
 def search(
@@ -87,47 +144,85 @@ def search(
     text: str,
     tenants: Tenants = EVERYONE,
     view_id: int | None = None,
-) -> tuple[list[Hit], int]:
+) -> Found:
     """Die ersten Treffer zum Auswählen und die Zahl aller. Der Filter nach Tenant gilt nur, wo
     die Treffer selbst kommen; bei Racks und Standorten gilt er für die Geräte darin."""
-    path, title, fields = ALL_LISTS[SEARCHED[choice]]
-    params = [("limit", "20"), ("fields", fields), ("exclude", "config_context")]
+    params = [("q", text)] if text else []
+    params.append(("limit", str(HITS)))
     if choice in ("geraete", "netze", "dns_zonen"):
         params += tenants.params()
     if choice == "dns_zonen":
         params += view_params(view_id)
-    try:
-        page = get(config, path, [("q", text), *params] if text else params)
-    except NetboxDeniedError as error:
-        raise NetboxError(denied([title])) from error
-    if not isinstance(page, dict) or not isinstance(page.get("results"), list):
-        raise NetboxError("Die Antwort von NetBox hat ein unerwartetes Format.")
+    page = _search_page(get, config, choice, params)
     hits = [
-        Hit(
-            id=row["id"],
-            label=(_device_name(row) or text_of(row.get("prefix")) or text_of(row.get("display")))[
-                :200
-            ],
-            detail=net_detail(row)
-            if choice == "netze"
-            else zone_detail(row)
-            if choice == "dns_zonen"
-            else " \u00b7 ".join(
-                part
-                for part in (
-                    name_of(row.get("site")),
-                    name_of(row.get("location")),
-                    name_of(row.get("rack")),
-                )
-                if part
-            )[:300],
-            stack=_stack_hit(row.get("virtual_chassis")),
-        )
-        for row in page["results"][:20]
+        _hit(choice, row)
+        for row in page["results"][:HITS]
         if isinstance(row, dict) and is_id(row.get("id"))
     ]
     count = page.get("count")
-    return hits, count if isinstance(count, int) else len(hits)
+    return Found(hits, count if isinstance(count, int) else len(hits))
+
+
+def search_missing(
+    get: Getter,
+    config: NetboxConfig,
+    text: str,
+    tenants: Tenants,
+    known: Known,
+    outdated: Callable[[], bool] = lambda: False,
+) -> Found:
+    """Geräte, die nicht aus NetBox übernommen sind oder hier noch keinen Platz im Rack haben.
+    NetBox weiß davon nichts: Gelesen wird weiter, bis genug Treffer da sind, die Frist um ist
+    oder niemand mehr auf die Antwort wartet (`outdated`)."""
+    until = monotonic() + config.timeout
+    params = [*([("q", text)] if text else []), *tenants.params(), ("limit", str(SCAN_ROWS))]
+    open_hits: list[Hit] = []
+    # Ändert sich in NetBox etwas beim Blättern, kommt ein Eintrag womöglich zweimal
+    seen: set[int] = set()
+    offset = 0
+    count: object = None
+    complete = False
+    for number in range(SCAN_PAGES):
+        left = until - monotonic()
+        if number and (left <= 0 or outdated()):
+            break
+        try:
+            page = _search_page(
+                get,
+                replace(config, timeout=left if number else config.timeout),
+                "geraete",
+                [*params, ("offset", str(offset))],
+            )
+        except NetboxError:
+            # Was schon da ist, hilft mehr als eine Fehlermeldung
+            if not number:
+                raise
+            break
+        rows = page["results"][:SCAN_ROWS]
+        before = len(seen)
+        for row in rows:
+            if not isinstance(row, dict) or not is_id(row.get("id")) or row["id"] in seen:
+                continue
+            seen.add(row["id"])
+            hit = _hit("geraete", row)
+            if hit.id not in known.devices or lacks_place(hit, known):
+                open_hits.append(hit)
+        # NetBox kann weniger liefern als verlangt (MAX_PAGE_SIZE)
+        offset += len(rows)
+        count = page.get("count")
+        at_end = offset >= count if isinstance(count, int) else len(rows) == len(page["results"])
+        complete = not rows or (not page.get("next") and at_end)
+        if complete or len(open_hits) >= HITS or len(seen) == before:
+            break
+    hidden = len(seen) - len(open_hits)
+    # Fehlt nichts, stimmt die Zahl aus NetBox, auch wenn nicht alles gelesen ist
+    total = count if not hidden and isinstance(count, int) else len(open_hits)
+    return Found(open_hits[:HITS], total, hidden, complete)
+
+
+def lacks_place(hit: Hit, known: Known) -> bool:
+    """Schon übernommen, steht hier aber in keinem Rack und in NetBox schon"""
+    return hit.in_rack and known.has_no_rack(hit.id, hit.label)
 
 
 # --- Werte aus NetBox lesen -------------------------------------------------------------------
@@ -311,7 +406,7 @@ class Selection:
             for row in self.devices
             if id_of(row.get("rack")) is not None and self.known.is_unplaced(row["id"])
         ]
-        self.seats = [row for row in rows if _number(text_of(row.get("position")))]
+        self.seats = [row for row in rows if _has_unit(row)]
         if self.seats:
             self.notes.append(
                 "Schon übernommen, aber hier noch in keinem Rack: "

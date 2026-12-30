@@ -9,6 +9,7 @@ from dataclasses import replace
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 from typing import Annotated, Literal, Self
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, model_validator
@@ -23,7 +24,14 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.modules.exchange.netbox_client import Client, Fetched, Tenants, combine
 from werkbank.modules.exchange.netbox_dns import SMALLER as FEWER_ZONES
 from werkbank.modules.exchange.netbox_dns import ZonesHere, fetch_zones, load_zones_here
-from werkbank.modules.exchange.netbox_fetch import Choice, Wanted, fetch, search
+from werkbank.modules.exchange.netbox_fetch import (
+    Choice,
+    Wanted,
+    fetch,
+    lacks_place,
+    search,
+    search_missing,
+)
 from werkbank.modules.exchange.netbox_nets import (
     ALL_PARTS,
     NEW_MAX,
@@ -52,6 +60,10 @@ RUNNING = Lock()
 # Suchen, die gleichzeitig auf NetBox warten; sonst belegt eine langsame NetBox alle Plätze
 SEARCHES = BoundedSemaphore(4)
 SEARCH_SECONDS = 8.0
+# Suchen nach Geräten, die hier fehlen, lesen mehrere Seiten. Eigene Plätze, damit sie die kurzen
+# Suchen nicht aufhalten; je Person zählt nur die neueste, die ältere hört auf
+SCANS = BoundedSemaphore(4)
+NEWEST: dict[UUID, object] = {}
 
 
 Keeper = Annotated[CurrentUser, Depends(require_roles(*RACK_ROLES, *NETZ_ROLES))]
@@ -118,12 +130,20 @@ class HitOut(BaseModel):
     detail: str
     # Gibt es in der Werkbank schon; bei Geräten ohne Nummer aus NetBox zählt der Name
     taken: bool
+    # Nur am Namen erkannt: Die Nummer aus NetBox fehlt hier noch
+    by_name: bool = False
+    # Übernommenes Gerät, dessen Platz im Rack hier noch fehlt
+    unplaced: bool = False
     stack: StackHit | None = None
 
 
 class HitsOut(BaseModel):
     items: list[HitOut]
+    # Zahl aller Treffer; mit `hidden` und ohne `complete` nur die der bisher gelesenen
     total: int
+    # Schon übernommene Geräte, die wegen `nur_neue` fehlen
+    hidden: int = 0
+    complete: bool = True
 
 
 @router.get("/suche")
@@ -136,8 +156,10 @@ def find(
     q: Annotated[str, Query(max_length=100)] = "",
     tenant: Annotated[list[DbId] | None, Query(max_length=IDS_MAX)] = None,
     ohne_tenant: Annotated[bool, Query()] = False,
+    nur_neue: Annotated[bool, Query()] = False,
 ) -> HitsOut:
-    """Geräte, Racks, Standorte, Netze, DNS-Zonen oder Tenants aus NetBox zum Auswählen"""
+    """Geräte, Racks, Standorte, Netze, DNS-Zonen oder Tenants aus NetBox zum Auswählen.
+    `nur_neue` gilt nur für Geräte: In einem übernommenen Rack können neue stecken."""
     _check(db, user, art)
     config, view_id = _config(db, settings)
     known = load_known(db)
@@ -145,19 +167,36 @@ def find(
     nets = {str(net) for net in load_here(db, user).nets.found} if art == "netze" else set[str]()
     # Solange NetBox antwortet, braucht die Anfrage keine Verbindung zur Datenbank
     db.rollback()
-    if not SEARCHES.acquire(blocking=False):
+    scan = nur_neue and art == "geraete"
+    slots = SCANS if scan else SEARCHES
+    ticket = object()
+    if scan:
+        NEWEST[user.user_id] = ticket
+    if not slots.acquire(blocking=False):
         raise HTTPException(
             status_code=503, detail="NetBox antwortet gerade langsam. Bitte gleich noch einmal."
         )
     tenants = Tenants(frozenset(tenant or []), ohne_tenant)
     try:
-        hits, total = search(
-            get, replace(config, timeout=SEARCH_SECONDS), art, q.strip(), tenants, view_id
+        config = replace(config, timeout=SEARCH_SECONDS)
+        found = (
+            search_missing(
+                get,
+                config,
+                q.strip(),
+                tenants,
+                known,
+                outdated=lambda: NEWEST.get(user.user_id) is not ticket,
+            )
+            if scan
+            else search(get, config, art, q.strip(), tenants, view_id)
         )
     except NetboxError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
     finally:
-        SEARCHES.release()
+        slots.release()
+        if NEWEST.get(user.user_id) is ticket:
+            NEWEST.pop(user.user_id, None)
     return HitsOut(
         items=[
             HitOut(
@@ -168,13 +207,19 @@ def find(
                 or (art == "racks" and hit.id in known.racks)
                 or (art == "netze" and hit.label in nets)
                 or (art == "dns_zonen" and zone_name(hit.label) in zones),
+                by_name=art == "geraete"
+                and hit.id not in known.devices
+                and known.has_device(hit.id, hit.label),
+                unplaced=art == "geraete" and lacks_place(hit, known),
                 stack=StackHit(id=hit.stack[0], name=hit.stack[1], count=hit.stack[2])
                 if hit.stack
                 else None,
             )
-            for hit in hits
+            for hit in found.hits
         ],
-        total=total,
+        total=found.total,
+        hidden=found.hidden,
+        complete=found.complete,
     )
 
 

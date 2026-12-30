@@ -14,6 +14,8 @@ export interface ComboResult<T extends ComboItem = ComboItem> {
   items: T[];
   /** Zahl aller Treffer (kann größer sein als `items`) */
   total: number;
+  /** Eigene Zählzeile, z. B. wenn etwas ausgeblendet ist oder nicht alles durchsucht wurde */
+  status?: string;
 }
 
 export interface ComboFieldProps<T extends ComboItem> {
@@ -28,6 +30,8 @@ export interface ComboFieldProps<T extends ComboItem> {
   required?: boolean;
   hint?: ReactNode;
   error?: string | null;
+  /** Was die Suche außer der Eingabe eingrenzt: Ändert es sich, gelten alte Treffer nicht mehr */
+  scope?: string;
   /** Treffer, die nicht angeboten werden (z. B. schon gewählte) */
   exclude?: readonly (number | string)[];
   /** Kennung des Eingabefelds, z. B. für die Links der Fehlerübersicht */
@@ -66,6 +70,7 @@ export function ComboField<T extends ComboItem>({
   required = false,
   hint,
   error = null,
+  scope = "",
   exclude = [],
   id,
   minLength = 0,
@@ -82,7 +87,8 @@ export function ComboField<T extends ComboItem>({
   // Ohne freien Text ist der erste Treffer markiert, mit freiem Text erst nach ↑↓
   const start = freeText ? -1 : 0;
   const [active, setActive] = useState(start);
-  const [result, setResult] = useState<ComboResult<T> | null>(null);
+  const [found, setFound] = useState<{ scope: string; result: ComboResult<T> } | null>(null);
+  const result = found?.scope === scope ? found.result : null;
   const [failed, setFailed] = useState<string | null>(null);
   const settled = useSettled(query);
   const ownId = useId();
@@ -100,7 +106,7 @@ export function ComboField<T extends ComboItem>({
     search(settled).then(
       (next) => {
         if (current) {
-          setResult(next);
+          setFound({ scope, result: next });
           setFailed(null);
         }
       },
@@ -118,7 +124,7 @@ export function ComboField<T extends ComboItem>({
     return () => {
       current = false;
     };
-  }, [search, settled, open, value, tooShort]);
+  }, [search, scope, settled, open, value, tooShort]);
 
   const items = tooShort ? [] : (result?.items ?? []).filter((item) => !exclude.includes(item.id));
   const selected = active < 0 ? -1 : Math.min(active, Math.max(items.length - 1, 0));
@@ -216,15 +222,17 @@ export function ComboField<T extends ComboItem>({
       ? failed
       : !result || settled !== query
         ? "Wird gesucht …"
-        : items.length === 0
-          ? (nothingFound?.(query.trim()) ?? `Nichts gefunden für „${query.trim()}“.`)
-          : !settled.trim() && unit
-            ? `${result.total} ${unit} · tippe zum Eingrenzen`
-            : result.total > result.items.length
-              ? `${result.items.length} von ${result.total} Treffern – tippe weiter`
-              : result.total === 1
-                ? "1 Treffer"
-                : `${result.total} Treffer`;
+        : result.status && (items.length > 0 || result.items.length === 0)
+          ? result.status
+          : items.length === 0
+            ? (nothingFound?.(query.trim()) ?? `Nichts gefunden für „${query.trim()}“.`)
+            : !settled.trim() && unit
+              ? `${result.total} ${unit} · tippe zum Eingrenzen`
+              : result.total > result.items.length
+                ? `${result.items.length} von ${result.total} Treffern – tippe weiter`
+                : result.total === 1
+                  ? "1 Treffer"
+                  : `${result.total} Treffer`;
 
   return (
     <div className="field combo">

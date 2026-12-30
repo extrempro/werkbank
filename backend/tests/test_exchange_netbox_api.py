@@ -19,12 +19,18 @@ from tests.test_network import netbox_settings
 from tests.test_racks import PREFIX
 from werkbank.core.app_settings import NETBOX_KEY, NETZ_DNS_KEY
 from werkbank.core.models import AppSetting, AuditLog, User
-from werkbank.modules.exchange import netbox_api, netbox_client, netbox_nets
+from werkbank.modules.exchange import netbox_api, netbox_client, netbox_fetch, netbox_nets
 from werkbank.modules.exchange.csvfile import read_csv
 from werkbank.modules.exchange.netbox import kind_of, source_of
-from werkbank.modules.exchange.netbox_client import ALL_LISTS, LISTS, Tenants, missing_rights
+from werkbank.modules.exchange.netbox_client import (
+    ALL_LISTS,
+    EVERYONE,
+    LISTS,
+    Tenants,
+    missing_rights,
+)
 from werkbank.modules.exchange.netbox_dns import ZonesHere, fetch_zones
-from werkbank.modules.exchange.netbox_fetch import fetch, search
+from werkbank.modules.exchange.netbox_fetch import fetch, search, search_missing
 from werkbank.modules.exchange.netbox_nets import Here, fetch_nets
 from werkbank.modules.exchange.numbers import Known, alike, look
 from werkbank.modules.exchange.racks import parse_groups
@@ -499,13 +505,118 @@ def test_odd_answers_do_not_break() -> None:
 
 
 def test_search() -> None:
-    hits, total = search(FakeNetbox(), CONFIG, "geraete", "sw")
-    assert total == 2 and hits[0].label == "sw-1"
+    found = search(FakeNetbox(), CONFIG, "geraete", "sw")
+    hits = found.hits
+    assert found.total == 2 and hits[0].label == "sw-1"
     assert hits[0].detail == "Standort A \u00b7 R1"
-    assert [hit.label for hit in search(FakeNetbox(), CONFIG, "standorte", "")[0]] == [
+    assert [hit.label for hit in search(FakeNetbox(), CONFIG, "standorte", "").hits] == [
         "Standort A",
         "Standort B",
     ]
+
+
+def _many(count: int) -> FakeNetbox:
+    netbox = FakeNetbox()
+    first = netbox.data["devices"][0]
+    netbox.data["devices"] = [
+        {**first, "id": number, "name": f"sw-{number}", "display": f"sw-{number}"}
+        for number in range(1, count + 1)
+    ]
+    return netbox
+
+
+def _offsets(netbox: FakeNetbox) -> list[str]:
+    return [dict(params)["offset"] for _, params in netbox.calls]
+
+
+def test_search_reads_on_past_known_devices() -> None:
+    netbox = _many(450)
+    known = Known(devices={number: f"hier-{number}" for number in range(1, 431)})
+    found = search_missing(netbox, CONFIG, "", EVERYONE, known)
+    assert [hit.id for hit in found.hits] == list(range(431, 451))
+    assert (found.total, found.hidden, found.complete) == (20, 430, True)
+    assert _offsets(netbox) == ["0", "200", "400"]
+    # Eine NetBox, die weniger auf einmal liefert, lässt nichts aus
+    netbox.calls.clear()
+    netbox.page = 150
+    assert search_missing(netbox, CONFIG, "", EVERYONE, known) == found
+    assert _offsets(netbox) == ["0", "150", "300"]
+
+
+def test_search_stops_when_there_is_enough() -> None:
+    netbox = _many(450)
+    found = search_missing(netbox, CONFIG, "", EVERYONE, Known(devices={1: "sw-1"}))
+    assert len(found.hits) == 20 and found.hits[0].id == 2
+    assert (found.total, found.hidden, found.complete) == (199, 1, False)
+    assert len(netbox.calls) == 1
+
+
+def test_search_has_a_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    known = Known(devices={number: f"sw-{number}" for number in range(1, 5000)})
+    netbox = _many(2500)
+    found = search_missing(netbox, CONFIG, "", EVERYONE, known)
+    assert found.hits == [] and found.hidden == 2000 and not found.complete
+    assert len(netbox.calls) == 10
+    # Die Frist gilt für alle Seiten zusammen
+    netbox.calls.clear()
+    times = iter([0.0, 5.0, 9.0])
+    monkeypatch.setattr(netbox_fetch, "monotonic", lambda: next(times))
+    found = search_missing(netbox, replace(CONFIG, timeout=8), "", EVERYONE, known)
+    assert len(netbox.calls) == 1 and found.hidden == 200 and not found.complete
+
+
+def test_search_counts_like_netbox_when_nothing_is_hidden() -> None:
+    found = search_missing(_many(450), CONFIG, "", EVERYONE, Known())
+    assert (len(found.hits), found.total, found.hidden) == (20, 450, 0)
+
+
+def test_search_stops_when_nobody_waits() -> None:
+    netbox = _many(2500)
+    known = Known(devices={number: f"sw-{number}" for number in range(1, 5000)})
+    asked = iter([False, True])
+    found = search_missing(netbox, CONFIG, "", EVERYONE, known, lambda: next(asked))
+    assert len(netbox.calls) == 2 and not found.complete
+
+
+def test_search_with_odd_pages() -> None:
+    netbox = _many(450)
+    known = Known(devices={number: f"sw-{number}" for number in range(1, 431)})
+    calls: list[str] = []
+
+    def odd(config: NetboxConfig, path: str, params: list[tuple[str, str]]) -> Any:
+        calls.append(dict(params)["offset"])
+        page = netbox(config, path, params)
+        return {**page, "next": None}
+
+    # Ohne „next“ zählt die Zahl aus NetBox
+    found = search_missing(odd, CONFIG, "", EVERYONE, known)
+    assert found.total == 20 and found.complete and calls == ["0", "200", "400"]
+
+    def everything(config: NetboxConfig, path: str, params: list[tuple[str, str]]) -> Any:
+        calls.append(dict(params)["offset"])
+        return {"count": 450, "next": "x", "results": netbox.data["devices"]}
+
+    # Übergeht sie „limit“ und „offset“, ist nach der ersten Wiederholung Schluss
+    calls.clear()
+    found = search_missing(everything, CONFIG, "", EVERYONE, known)
+    assert calls == ["0", "200"] and found.hidden == 200 and not found.complete
+
+
+def test_search_keeps_what_it_has() -> None:
+    """Scheitert eine spätere Seite, bleiben die Treffer davor; die erste muss gelingen"""
+    netbox = _many(450)
+    known = Known(devices={number: f"sw-{number}" for number in range(2, 451)})
+
+    def broken(config: NetboxConfig, path: str, params: list[tuple[str, str]]) -> Any:
+        if dict(params)["offset"] != "0":
+            raise NetboxError("zu langsam")
+        return netbox(config, path, params)
+
+    found = search_missing(broken, CONFIG, "", EVERYONE, known)
+    assert [hit.id for hit in found.hits] == [1] and not found.complete
+    netbox.denied = {"devices"}
+    with pytest.raises(NetboxError, match="nicht lesen: Geräte"):
+        search_missing(netbox, CONFIG, "", EVERYONE, known)
 
 
 def serve(monkeypatch: pytest.MonkeyPatch, status: int, body: bytes) -> None:
@@ -693,10 +804,14 @@ def test_who_may_fetch(live: Live) -> None:
                 "label": "R2",
                 "detail": "Standort A \u00b7 Verteiler",
                 "taken": False,
+                "by_name": False,
+                "unplaced": False,
                 "stack": None,
             }
         ],
         "total": 1,
+        "hidden": 0,
+        "complete": True,
     }
     live.send("get", "/api/austausch/netbox/suche?art=alles", code=422)
     live.fetch("alles", 1, code=422)
@@ -797,6 +912,44 @@ def test_slow_netbox_blocks_nobody(live: Live) -> None:
         for _ in range(4):
             netbox_api.SEARCHES.release()
     live.send("get", "/api/austausch/netbox/suche?art=racks")
+    # Lange Suchen haben eigene Plätze: Sie halten die kurzen nicht auf
+    for _ in range(4):
+        assert netbox_api.SCANS.acquire(blocking=False)
+    try:
+        live.send("get", "/api/austausch/netbox/suche?art=geraete&nur_neue=true", code=503)
+        live.send("get", "/api/austausch/netbox/suche?art=geraete")
+    finally:
+        for _ in range(4):
+            netbox_api.SCANS.release()
+
+
+@pytest.mark.db
+def test_newer_search_ends_the_older(live: Live) -> None:
+    """Wer weitertippt, wartet nicht auf die Suche davor"""
+    live.login(ALL)
+    live.netbox.data["devices"] = _many(900).data["devices"]
+    for number in range(1, 901):
+        live.db.add(RackDevice(name=f"sw-{number}", kind="switch", netbox_id=number))
+    live.db.commit()
+    url = "/api/austausch/netbox/suche?art=geraete&nur_neue=true"
+    live.netbox.calls.clear()
+    # In NetBox haben alle einen Platz, hier keins: Sie gelten nicht als übernommen
+    for row in live.netbox.data["devices"]:
+        row["position"] = None
+    assert live.send("get", url)["hidden"] == 900 and len(live.netbox.calls) == 5
+    assert netbox_api.NEWEST == {}
+
+    class Newer(dict[Any, Any]):
+        """Als käme nach der ersten Seite schon die nächste Suche derselben Person"""
+
+        def get(self, key: Any, default: Any = None) -> Any:
+            return default
+
+    live.netbox.calls.clear()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(netbox_api, "NEWEST", Newer())
+        found = live.send("get", url)
+    assert len(live.netbox.calls) == 1 and found["complete"] is False
 
 
 @pytest.mark.db
@@ -1091,6 +1244,44 @@ def test_numbers_for_earlier_imports(live: Live) -> None:
     assert [hit["taken"] for hit in found["items"]] == [True, True]
     answer = live.post("/netbox/holen", {"art": "alles", "ids": [], "only_new": True})
     assert answer["files"] == [] and "4 Geräte sind schon übernommen" in answer["notes"][0]
+
+
+@pytest.mark.db
+def test_search_hides_known_devices(live: Live) -> None:
+    """Übernommenes fehlt, außer der Platz im Rack fehlt hier noch"""
+    live.login(ALL)
+    url = "/api/austausch/netbox/suche?art=geraete"
+    found = live.send("get", f"{url}&nur_neue=true")
+    assert (found["total"], found["hidden"], found["complete"]) == (4, 0, True)
+    live.take(live.fetch("racks", 1))
+    found = live.send("get", f"{url}&nur_neue=true")
+    assert [hit["label"] for hit in found["items"]] == ["sw-2", "pf-2"]
+    assert (found["total"], found["hidden"]) == (2, 2)
+    # Ohne Nummer aus NetBox zählt der Name
+    _take_out(live, "sw-1")
+    _take_out(live, "pf-1", netbox_id=None)
+    found = live.send("get", f"{url}&nur_neue=true&q=-1")
+    assert [(hit["label"], hit["taken"], hit["unplaced"]) for hit in found["items"]] == [
+        ("sw-1", True, True),
+        ("pf-1", True, True),
+    ]
+    assert [hit["by_name"] for hit in found["items"]] == [False, True]
+    # Ohne Höheneinheit in NetBox brächte das Holen nichts
+    live.netbox.data["devices"][0]["position"] = None
+    found = live.send("get", f"{url}&nur_neue=true&q=sw-1")
+    assert found["items"] == [] and found["hidden"] == 1
+    # Selbst angelegt mit demselben Namen: Erst das Holen verknüpft es
+    live.db.execute(update(RackDevice).where(RackDevice.name == "sw-1").values(netbox_id=None))
+    live.db.commit()
+    found = live.send("get", f"{url}&nur_neue=true&q=sw-1")
+    assert [hit["by_name"] for hit in found["items"]] == [True] and found["hidden"] == 0
+    # Mit Haken kommt alles
+    found = live.send("get", url)
+    assert found["total"] == 4 and found["hidden"] == 0
+    assert [hit["taken"] for hit in found["items"]] == [True, False, True, False]
+    # In übernommenen Racks können neue Geräte stecken: Sie bleiben in der Liste
+    found = live.send("get", "/api/austausch/netbox/suche?art=racks&nur_neue=true")
+    assert [hit["taken"] for hit in found["items"]] == [True, False]
 
 
 @pytest.mark.db
@@ -1725,18 +1916,19 @@ def test_tenant_of_devices_and_racks() -> None:
     assert found.counts == {"Racks": 1}
     # Einzeln gewählte Geräte sind ausdrücklich gewählt
     assert fetch(netbox, CONFIG, "geraete", [2], nobody, tenants=chosen).counts["Geräte"] == 1
-    hits, total = search(netbox, CONFIG, "geraete", "", chosen)
-    assert total == 1 and hits[0].label == "sw-1"
-    assert search(netbox, CONFIG, "racks", "", chosen)[1] == 2
+    hits = search(netbox, CONFIG, "geraete", "", chosen)
+    assert hits.total == 1 and hits.hits[0].label == "sw-1"
+    assert search_missing(netbox, CONFIG, "", chosen, nobody).total == 1
+    assert search(netbox, CONFIG, "racks", "", chosen).total == 2
 
 
 def test_search_nets_and_tenants() -> None:
     netbox = FakeNetbox()
-    hits, _ = search(netbox, CONFIG, "netze", "10.0.0.0/24")
+    hits = search(netbox, CONFIG, "netze", "10.0.0.0/24").hits
     assert [(hit.label, hit.detail) for hit in hits] == [
         ("10.0.0.0/24", "Netz 2 \u00b7 Server (20) \u00b7 T1")
     ]
-    assert [hit.label for hit in search(netbox, CONFIG, "tenants", "")[0]] == ["IT", "Technik"]
+    assert [hit.label for hit in search(netbox, CONFIG, "tenants", "").hits] == ["IT", "Technik"]
 
 
 def test_nets_need_only_their_rights() -> None:

@@ -5399,7 +5399,8 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Racks und Geräte erkennt die Werkbank an ihrer Nummer aus NetBox wieder, auch nach dem Umbenennen. Name und Raum aus der Werkbank bleiben.",
-                  "„Nur, was noch nicht übernommen ist“ lässt weg, was es hier gibt. IP-Adressen, die diesen Geräten noch fehlen, kommen trotzdem mit, ebenso der Platz im Rack, wenn sie hier noch in keinem stehen.",
+                  "Suchst du einzelne Geräte, fehlen die schon übernommenen in der Liste; wie viele, steht darüber. „Schon übernommene Geräte anzeigen“ blendet sie ein, zum Beispiel um neue Anschlüsse nachzuholen. Geräte, die hier noch in keinem Rack stehen, siehst du immer, ebenso selbst angelegte mit demselben Namen: Holst du sie, merkt sich die Werkbank die Verbindung zu NetBox.",
+                  "Bei Racks und Standorten bleibt alles in der Liste, denn darin können neue Geräte stecken. „Nur, was noch nicht übernommen ist“ lässt weg, was es hier gibt. IP-Adressen, die diesen Geräten noch fehlen, kommen trotzdem mit, ebenso der Platz im Rack, wenn sie hier noch in keinem stehen.",
                   "Steht ein Gerät hier in keinem Rack, in NetBox aber schon, ist sein Platz vorausgewählt. Hast du es bewusst ausgebaut, nimm die Zeile heraus. Weicht sonst noch etwas ab, siehst du das, wenn du es danach noch einmal ohne „Nur, was noch nicht übernommen ist“ holst.",
                   "Steht hier etwas anderes als in NetBox, ist die Zeile nicht vorausgewählt. Nur wenn du sie wählst, gilt wieder der Stand aus NetBox.",
                 ],

@@ -1,6 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Exchange, ImportFile, ImportResult, ImportRow, NetboxFetched } from "./api";
+import {
+  hiddenStatus,
+  type Exchange,
+  type ImportFile,
+  type ImportResult,
+  type ImportRow,
+  type NetboxFetched,
+} from "./api";
 import { ExchangePage } from "./ExchangePage";
 import { chosenRows, countText, errorCsv, missingNeed } from "./rows";
 
@@ -150,6 +157,8 @@ describe("ExchangePage", () => {
                 },
               ],
               total: 1,
+              hidden: url.includes("nur_neue") ? 3 : 0,
+              complete: true,
             }
           : url.endsWith("/holen")
             ? fetched
@@ -308,6 +317,32 @@ describe("ExchangePage", () => {
     }
   });
 
+  it("sagt in der Zählzeile, was fehlt und ob alles durchsucht ist", () => {
+    const item = {
+      id: 1,
+      label: "sw-1",
+      detail: "",
+      stack: null,
+      taken: false,
+      by_name: false,
+      unplaced: false,
+    };
+    const status = (count: number, total: number, hidden: number, complete = true) =>
+      hiddenStatus({ items: Array(count).fill(item), total, hidden, complete });
+    expect(status(2, 2, 0)).toBeUndefined();
+    expect(status(20, 450, 0, false)).toBeUndefined();
+    expect(status(1, 1, 1)).toBe("1 Treffer, 1 schon übernommenes ausgeblendet");
+    expect(status(3, 3, 900, false)).toMatch(/^Bisher 3 Treffer, bisher 900 /);
+    expect(status(0, 0, 5)).toBe("Nichts Neues, 5 schon übernommene ausgeblendet.");
+    expect(status(20, 31, 5)).toBe(
+      "20 von 31 Treffern, 5 schon übernommene ausgeblendet · tippe zum Eingrenzen",
+    );
+    expect(status(20, 40, 160, false)).toBe(
+      "Die ersten 20 Treffer, bisher 160 schon übernommene ausgeblendet · tippe zum Eingrenzen",
+    );
+    expect(status(0, 0, 2000, false)).toMatch(/^Noch nichts Neues gefunden, bisher 2000 /);
+  });
+
   it("holt gewählte Geräte aus NetBox und zeigt dieselbe Vorschau", async () => {
     answer = { ...data, netbox: true };
     fetched = { files: [], notes: ["1 Kabel fehlt."] };
@@ -318,7 +353,18 @@ describe("ExchangePage", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));
     expect(dialog.getByText("Wähl mindestens einen Eintrag aus NetBox.")).toBeTruthy();
     expect(requests).toHaveLength(0);
-    fireEvent.focus(dialog.getByRole("combobox", { name: /Gerät hinzufügen/ }));
+    // Schon Übernommenes ist ausgeblendet, die Zahl steht dabei
+    const input = dialog.getByRole("combobox", { name: /Gerät hinzufügen/ });
+    fireEvent.change(input, { target: { value: "sw" } });
+    expect(await dialog.findByText("1 Treffer, 3 schon übernommene ausgeblendet")).toBeTruthy();
+    fireEvent.click(dialog.getByRole("checkbox", { name: "Schon übernommene Geräte anzeigen" }));
+    // Die Eingabe bleibt, alte Treffer nicht
+    expect(input).toHaveValue("sw");
+    expect(dialog.queryByText(/ausgeblendet/)).toBeNull();
+    expect(await dialog.findByText("1 Treffer")).toBeTruthy();
+    const searches = vi.mocked(fetch).mock.calls.map(([url]) => url as string);
+    expect(searches).toContain("/api/austausch/netbox/suche?art=geraete&q=sw&nur_neue=true");
+    expect(searches.at(-1)).toBe("/api/austausch/netbox/suche?art=geraete&q=sw");
     fireEvent.click(await screen.findByRole("option", { name: /sw-1.*schon übernommen/ }));
     // Er gehört zu einem Stack, die übrigen Geräte kommen auf Wunsch mit
     expect(dialog.getByText("Vom Stack „Stack A“ ist nur ein Teil gewählt.")).toBeTruthy();

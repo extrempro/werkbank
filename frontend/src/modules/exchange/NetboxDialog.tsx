@@ -266,6 +266,7 @@ export function NetboxDialog({
   const [picked, setPicked] = useState<NetboxItem[]>([]);
   const [noTenant, setNoTenant] = useState(false);
   const [onlyNew, setOnlyNew] = useState(false);
+  const [showTaken, setShowTaken] = useState(false);
   const [wholeStacks, setWholeStacks] = useState(true);
   const [defaults, setDefaults] = useState(start);
   // Das Holen dauert: Es zählt, was am Ende gewählt ist
@@ -377,10 +378,24 @@ export function NetboxDialog({
       />
       {words && (
         <div className="field-wide exchange-netbox-pick">
+          {/* Über der Suche: Darunter läge der Haken hinter der offenen Trefferliste */}
+          {choice === "geraete" && chosen.length < MAX && (
+            <label className="check-label">
+              <input
+                type="checkbox"
+                className="check"
+                checked={showTaken}
+                disabled={busy}
+                onChange={(event) => setShowTaken(event.target.checked)}
+              />
+              Schon übernommene Geräte anzeigen
+            </label>
+          )}
           {chosen.length < MAX && (
             <ComboField<NetboxItem>
               // Mit anderem Filter neu suchen statt alte Treffer zu zeigen
               key={`${choice} ${tenants.ids.join()} ${noTenant}`}
+              scope={showTaken ? "alle" : "neue"}
               label={words.label}
               value={null}
               onChange={(item) => {
@@ -388,7 +403,9 @@ export function NetboxDialog({
                   setChosen((current) => [...current, item]);
                 }
               }}
-              search={(query) => searchNetbox(choice, query, tenants)}
+              search={(query) =>
+                searchNetbox(choice, query, tenants, choice === "geraete" && !showTaken)
+              }
               exclude={chosen.map((item) => item.id)}
               unit={words.unit}
               placeholder="Name …"
