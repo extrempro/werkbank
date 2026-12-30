@@ -293,7 +293,17 @@ export function DeviceForm({
 }
 
 /** Einbauen, umsetzen oder ausbauen. */
-export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { racks: RacksData }) {
+export function MoveForm({
+  detail,
+  racks,
+  cables,
+  onSaved,
+  onCancel,
+}: EditProps & {
+  racks: RacksData;
+  /** Kabel, die am Gerät stecken oder aus seinen Kassetten kommen */
+  cables: number;
+}) {
   const { device } = detail;
   const { place } = device;
   const [mount, setMount] = useState<Mount>({
@@ -302,7 +312,6 @@ export function MoveForm({ detail, racks, onSaved, onCancel }: EditProps & { rac
     side: place?.side ?? "vorn",
     edge: place?.edge ?? "",
   });
-  const cables = pluggedPorts(detail);
   const state = useSave(onSaved);
   const dirty = useDirty([JSON.stringify(mount)]);
   const sight = useRackView(mount, racks.racks);

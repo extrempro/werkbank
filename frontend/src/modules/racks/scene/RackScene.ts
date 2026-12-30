@@ -16,12 +16,15 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   DEVICE_WIDTH,
   faceOf,
+  SLOT_WIDTH,
+  slotX,
   STRIP_WIDTH,
   stripFaceOf,
   UNIT,
   type Trace,
   type Wire,
 } from "../cableLayout";
+import { spokenSeat } from "../cassettes";
 import { isUpright } from "../layout";
 import { BaseScene, calm } from "./BaseScene";
 import {
@@ -37,7 +40,7 @@ import {
   type SignTarget,
   type Theme,
 } from "./build";
-import { routeIn, U, type Space } from "./space";
+import { routeIn, U, type Device3, type Space } from "./space";
 import { sharpFor, WIRE_COLORS } from "./textures";
 import { curveOf, tubeOf } from "./tubes";
 
@@ -47,6 +50,8 @@ export interface Hit3 {
   device?: number;
   port?: number;
   wire?: string;
+  /** Freie Kassette, für den Text am Zeiger */
+  cassette?: string;
   sign?: SignTarget;
 }
 export interface SceneState {
@@ -67,6 +72,8 @@ interface Cable {
 /** Näher heran blendet ein Schild aus, in Metern */
 const SIGN_NEAR = 1.4;
 const thin = (art: string) => (art === "strom" ? 0.0036 : 0.0024);
+const cassetteHit = ({ cassettes }: Device3, x: number) =>
+  cassettes?.find(({ slot }) => Math.abs(slotX(slot) - x) <= SLOT_WIDTH / 2 + 0.6);
 const sameWires = (one: readonly Wire[], two: readonly Wire[]) =>
   one.length === two.length && one.every((wire, index) => wire === two[index]);
 
@@ -180,7 +187,9 @@ export class RackScene extends BaseScene {
     this.scene.add(this.marks);
     this.runners = [];
     const way = trace && trace.wires.size > 0 ? trace : null;
-    const near = new Set(way ? [...way.ports].map((id) => space.ports.get(id)?.device.id) : []);
+    const near = new Set(
+      way ? [...way.frames, ...[...way.ports].map((id) => space.ports.get(id)?.device.id)] : [],
+    );
     for (const { mesh, frame, spot } of this.devices) {
       const { id } = spot.device;
       const clear = !way || near.has(id) || id === device;
@@ -349,6 +358,15 @@ export class RackScene extends BaseScene {
       const x = device.uv.x * (strip ? STRIP_WIDTH : DEVICE_WIDTH);
       const y = (1 - device.uv.y) * height;
       const front = (face === 1) === (spot.device.side === "vorn");
+      if (front && spot.cassettes) {
+        const found = cassetteHit(spot, x);
+        if (found) {
+          const wire = this.cables.find(({ wire: { cable } }) => cable === found.cable_id)?.wire;
+          return wire && found.cable_id !== null
+            ? { wire: wire.key }
+            : { device: spot.device.id, cassette: spokenSeat(spot.device.name, found) };
+        }
+      }
       const own = spot.ports.filter((port) => strip || (port.side === "vorn") === front);
       const spots = strip ? (front ? stripFaceOf(own, height) : []) : faceOf(own, height);
       for (const [id, port] of spots) {

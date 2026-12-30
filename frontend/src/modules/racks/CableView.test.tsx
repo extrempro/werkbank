@@ -105,6 +105,7 @@ const wiring: Wiring = {
     { id: 2, label: "K2", a: 12, b: 22 },
     { id: 3, label: "K3", a: 13, b: 23 },
   ],
+  frames: [],
   lines: [line],
 };
 const stops = [stop(11, 1, "SW-1", room), stop(21, 2, "PF-1", room), stop(41, 4, "PF-2", closet)];
@@ -142,6 +143,7 @@ const answers: Record<string, unknown> = {
   "/api/racks/raum/6/kabel": {
     ports: [port(41, 4)],
     cables: [],
+    frames: [],
     lines: [{ ...line, a: 41, b: 21, room_id: 5, room: "0.01" }],
   },
   "/api/racks/anschluesse/11": way(11, stops),

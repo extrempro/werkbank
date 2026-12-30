@@ -54,11 +54,13 @@ const here: Section = {
       upright: [],
     },
   ],
+  frames: [],
   ports: [port(11, 1), port(12, 1), port(21, 2), port(31, 3)],
 };
 const there: Section = {
   room: closet,
   racks: [{ rack: rack(3, 8), devices: [device(4, 8), device(5, 1)], upright: [] }],
+  frames: [],
   ports: [port(41, 4)],
 };
 const wiring: Wiring = {
@@ -67,6 +69,7 @@ const wiring: Wiring = {
     { id: 1, label: "K1", a: 11, b: 21 },
     { id: 2, label: "", a: 12, b: 31 },
   ],
+  frames: [],
   lines: [{ run_id: 9, run: "S1", no: 4, a: 21, b: 41, room_id: 6, room: "1.02" }],
 };
 const wires = wiresOf(wiring);

@@ -26,6 +26,7 @@ const port = (id: number, device: number, side: "vorn" | "hinten" = "vorn") =>
     rows: 1,
   }) as WiredPort;
 const section = (id: number, racks: Mounted[][], ports: WiredPort[]): Section => ({
+  frames: [],
   room: { id, name: `R${id}` } as TechRoom,
   racks: racks.map((devices, index) => ({
     rack: { id: id * 10 + index, name: `R${index}`, units: 42 } as Rack,

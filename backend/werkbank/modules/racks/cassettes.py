@@ -119,6 +119,8 @@ class FrameView(BaseModel):
     loose: int
     mounted: bool
     can_edit: bool
+    # Verbinden darf, wer überhaupt etwas pflegt; ob ein Ende dazugehört, prüft das Verbinden
+    can_connect: bool
 
 
 def _frame(db: Session, row: RackDevice | None) -> RackDevice:
@@ -185,6 +187,7 @@ def read_frame(device_id: DbId, user: Reader, db: DbDep) -> FrameView:
         loose=len(_loose(db, frame, access)),
         mounted=frame.rack_id is not None,
         can_edit=access.may_edit(frame.area_id),
+        can_connect=access.any,
     )
 
 

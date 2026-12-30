@@ -108,7 +108,7 @@ export function faceTexture(
   renderer: WebGLRenderer,
   sharp: number,
 ) {
-  const { device, ports } = spot;
+  const { device, ports, cassettes } = spot;
   if (isUpright(device)) {
     return stripTexture(spot, front, artOf, renderer, sharp);
   }
@@ -118,7 +118,14 @@ export function faceTexture(
   pen.scale(sharp, sharp);
   box(pen, "#0c0f14", [0, 0, DEVICE_WIDTH, height]);
   box(pen, bodyOf(device.kind), [0.6, 0.8, DEVICE_WIDTH - 1.2, height - 1.6], 1.8);
-  const look = { width: DEVICE_WIDTH, height, unit: UNIT, front, free: own.length === 0 };
+  const look = {
+    width: DEVICE_WIDTH,
+    height,
+    unit: UNIT,
+    front,
+    free: own.length === 0,
+    cassettes,
+  };
   for (const shape of faceShapes(device, look)) {
     if (shape.form === "rect") {
       box(pen, shape.fill, [shape.x, shape.y, shape.w, shape.h], shape.r);

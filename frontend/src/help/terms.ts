@@ -573,6 +573,11 @@ export const HELP = {
     text: "Neue Kabel bekommen beim Verbinden die nächste Nummer, Kupfer und LWL zählen getrennt. Klebst du sie auf das Kabel, findest du es hier wieder.",
     topic: ["it-bestand", "rack-kabel"],
   },
+  "racks.kassette": {
+    term: "Kassette",
+    text: "Eine Kassette ist ein Patchkabel, das sich im Rahmen aufrollt. Ihre Nummer behält sie, auch wenn du sie trennst oder umsteckst.",
+    topic: ["it-bestand", "rack-kassetten"],
+  },
   "racks.stromweg": {
     term: "Stromversorgung",
     text: "Welche Geräte an einer USV hängen, auch über Steckdosenleisten. Die Werkbank liest das aus den eingetragenen Stromkabeln.",

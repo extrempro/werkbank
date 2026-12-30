@@ -1,5 +1,6 @@
 import { Link } from "../../components/Link";
 import { devicePath, runPath, type WayStop } from "./api";
+import { cableText } from "./cassettes";
 import { portTitle, roomLabel } from "./parts";
 import { poeText } from "./poe";
 
@@ -34,7 +35,7 @@ export function Via({ stop }: { stop: WayStop }) {
             {RUN_WORDS[via.kind] ?? "Nr."} {via.no}
           </>
         ) : (
-          `Kabel${via.name ? ` ${via.name}` : ""}`
+          cableText(via.name, via.cassette)
         )}
       </span>
     </span>

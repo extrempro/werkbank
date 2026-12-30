@@ -34,9 +34,12 @@ function ReadState({ read }: { read: SwitchVlansDetail }) {
 export function DeviceHead({
   detail,
   read,
+  cassettes,
 }: {
   detail: DeviceDetail;
   read: SwitchVlansDetail | null;
+  /** Nur am Kassettenrahmen: wie viele gesteckt und frei sind */
+  cassettes: string | null;
 }) {
   const { device, stack, addresses } = detail;
   const main = addresses.find((entry) => entry.management) ?? addresses[0];
@@ -73,6 +76,12 @@ export function DeviceHead({
           <dd>
             <PortUse detail={detail} />
           </dd>
+        </div>
+      )}
+      {cassettes && (
+        <div>
+          <dt>Kassetten</dt>
+          <dd>{cassettes}</dd>
         </div>
       )}
       {read && source?.read_at && (

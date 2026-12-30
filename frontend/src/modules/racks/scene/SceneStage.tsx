@@ -25,7 +25,9 @@ function hitText(hit: Hit3, space: Space, wires: readonly Wire[]): string {
   if (hit.wire) {
     return wires.find((wire) => wire.key === hit.wire)?.name ?? "";
   }
-  return space.devices.find(({ device }) => device.id === hit.device)?.device.name ?? "";
+  return (
+    hit.cassette ?? space.devices.find(({ device }) => device.id === hit.device)?.device.name ?? ""
+  );
 }
 
 export interface SceneProps {

@@ -7,6 +7,7 @@ import { hasNetwork } from "./activity";
 import { KindField } from "./KindField";
 import { heText } from "./layout";
 import { heOf, TextField } from "./parts";
+import { FRAME } from "./cassettes";
 import { portInput, portProblems, PortRows, portRows, type PortRow } from "./PortRows";
 
 export interface ModelDraft {
@@ -301,12 +302,18 @@ export function ModelFields({
           onHalf={(half) => set({ half })}
         />
       </div>
-      <PortRows
-        deviceKind={draft.kind}
-        rows={draft.ports}
-        problems={problems}
-        onChange={(ports) => set({ ports })}
-      />
+      {draft.kind === FRAME ? (
+        <p className="hint-box">
+          Ein Kassettenrahmen hat keine Anschlüsse. Kassetten setzt du später am Gerät ein.
+        </p>
+      ) : (
+        <PortRows
+          deviceKind={draft.kind}
+          rows={draft.ports}
+          problems={problems}
+          onChange={(ports) => set({ ports })}
+        />
+      )}
       {catalog.inventory_models.length > 0 && (
         <ListChoice
           label="Modell im IT-Bestand (freiwillig)"

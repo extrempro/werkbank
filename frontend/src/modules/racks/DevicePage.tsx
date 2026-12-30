@@ -29,6 +29,8 @@ import {
   type RacksData,
   type Side,
 } from "./api";
+import { CassettePanel, useFrame } from "./CassettePanel";
+import { countText, FRAME } from "./cassettes";
 import { DeviceAddresses } from "./DeviceAddresses";
 import { DeviceForm, InfoForm, LabelForm, MoveForm, pluggedPorts, PortsForm } from "./DeviceForms";
 import { DeviceHead } from "./DeviceHead";
@@ -215,6 +217,13 @@ const TABS: readonly TabItem<Tab>[] = [
   { id: "verlauf", label: "Verlauf" },
 ];
 
+/** Ein Kassettenrahmen hat Kassetten statt Anschlüsse */
+const FRAME_TABS = TABS.map((entry) =>
+  entry.id === "anschluesse" ? { ...entry, label: "Kassetten" } : entry,
+);
+const showSlot = (slot: number | null) =>
+  replaceParams({ kassette: slot === null ? "" : String(slot) });
+
 /** Reiter aus der Adresse; ein Link in ein Fenster der Geräteinfos öffnet auch diesen Reiter */
 function tabOf(wanted: string, selected: string): Tab {
   const known = TABS.find((entry) => entry.id === wanted);
@@ -296,6 +305,10 @@ export function DevicePage({ id }: { id: number }) {
   const keptOne = deviations.filter((row) => row.kept !== null && deviationKey(row) === selected);
   const review = useReviewSelection(keptOne.length > 0 ? keptOne : openDeviations, deviationKey);
 
+  const isFrame = detail?.device.kind === FRAME;
+  const { frame, failed: frameFailed } = useFrame(isFrame ? id : null, round);
+  const shownSlot = Number(useSearchParam("kassette")) || null;
+
   const canEdit = detail?.device.can_edit ?? false;
   const needsLists = canEdit && (selected === "bearbeiten" || selected === "platz");
   useEffect(() => {
@@ -345,8 +358,10 @@ export function DevicePage({ id }: { id: number }) {
     setMessage({ kind: "status", text });
     setRound((current) => current + 1);
   };
-  const cables = pluggedPorts(detail);
-  const parts = cables > 0 ? "Anschlüssen, Kabeln" : "Anschlüssen";
+  const cables =
+    pluggedPorts(detail) + (frame?.cassettes ?? []).filter((entry) => entry.cable_id).length;
+  const own = isFrame ? "Kassetten" : "Anschlüssen";
+  const parts = cables > 0 ? `${own}, Kabeln` : own;
   const remove = () =>
     ask(
       {
@@ -474,15 +489,19 @@ export function DevicePage({ id }: { id: number }) {
       </header>
       <DeviationPanel rows={openDeviations} onDecide={decide} />
       <Hints hints={device.hints} />
-      <DeviceHead detail={detail} read={read} />
+      <DeviceHead detail={detail} read={read} cassettes={frame && countText(frame.cassettes)} />
       <Tabs<Tab>
         label={`Bereiche von ${device.name}`}
         prefix="geraet"
-        tabs={TABS}
+        tabs={isFrame ? FRAME_TABS : TABS}
         value={tab}
         onChange={(value) => {
           setWayOf(null);
-          replaceParams({ reiter: value === "anschluesse" ? "" : value, anschluss: "" });
+          replaceParams({
+            reiter: value === "anschluesse" ? "" : value,
+            anschluss: "",
+            kassette: "",
+          });
         }}
       />
       <div
@@ -492,7 +511,21 @@ export function DevicePage({ id }: { id: number }) {
         className="device-tab"
         tabIndex={0}
       >
-        {tab === "anschluesse" && (
+        {tab === "anschluesse" && isFrame && (
+          <CassettePanel
+            device={id}
+            name={device.name}
+            frame={frame}
+            failed={frameFailed}
+            seat={{ rack_id: place?.rack_id ?? null, unit: place?.unit ?? null }}
+            slot={shownSlot}
+            round={round}
+            onSlot={showSlot}
+            onChanged={refresh}
+            onError={fail}
+          />
+        )}
+        {tab === "anschluesse" && !isFrame && (
           <>
             <section className="panel rack-section" aria-labelledby="geraet-ports">
               <div className="rack-head">
@@ -659,6 +692,7 @@ export function DevicePage({ id }: { id: number }) {
       {needsLists && lists && selected === "platz" && (
         <MoveForm
           {...formProps}
+          cables={cables}
           racks={lists.racks}
           onSaved={saved("Der Platz ist gespeichert.")}
         />
@@ -666,7 +700,7 @@ export function DevicePage({ id }: { id: number }) {
       {canEdit && selected === "infos" && (
         <InfoForm {...formProps} onSaved={saved("Die Geräteinfos sind gespeichert.")} />
       )}
-      {canEdit && selected === "anschluesse" && (
+      {canEdit && !isFrame && selected === "anschluesse" && (
         <PortsForm {...formProps} onSaved={saved("Die Anschlüsse sind gespeichert.")} />
       )}
       {canSetVlans && vlanEdit && (

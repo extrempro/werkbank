@@ -578,6 +578,7 @@ class FreeDevice(BaseModel):
 
 
 class FreeOut(BaseModel):
+    kind: str
     kind_text: str
     room: str
     # Nummer, die das Kabel voraussichtlich bekommt; leer: Diese Art hat keine
@@ -651,6 +652,7 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
     refs = [ref for ref in free_for(db, start) if own or access.may_edit(ref.area_id)]
     room = rooms.get(start.room_id)
     return FreeOut(
+        kind=start.kind,
         kind_text=kind_text(start.kind),
         room=room.name if room else "",
         number=cable_numbers.next_number(db, start.kind),

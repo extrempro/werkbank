@@ -29,7 +29,9 @@ const stop = (id: number, device: string, port: string, plugged = false): WaySto
   poe_standard: "",
   place: "Rack A1, HE 5",
   room,
-  via: plugged ? { type: "kabel", id, name: `K-${id}`, no: null, kind: "strom" } : null,
+  via: plugged
+    ? { type: "kabel", id, name: `K-${id}`, no: null, kind: "strom", cassette: null }
+    : null,
   access_point: null,
 });
 const toStrip = [stop(11, "srv-1", "Netzteil 1"), stop(21, "pdu-a", "Dose 5", true)];
