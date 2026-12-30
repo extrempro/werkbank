@@ -13,10 +13,10 @@ function Tile({ card }: { card: Card }) {
   return (
     <section className="panel stat-tile" aria-labelledby={heading}>
       <h2 id={heading}>{card.title}</h2>
-      <p className="stat-total">
+      <p className="stat-tile-total">
         <b>{numberText(card.total)}</b> {card.unit}
       </p>
-      <div className="stat-split" aria-hidden="true">
+      <div className="stat-tile-split" aria-hidden="true">
         {card.parts
           .filter((part) => part.count > 0)
           .map((part) => (
@@ -31,7 +31,7 @@ function Tile({ card }: { card: Card }) {
       <ul>
         {card.parts.map((part) => (
           <li key={part.label}>
-            <Link to={part.link} className="stat-line">
+            <Link to={part.link} className="stat-tile-line">
               <i className={`stat-tone-${part.tone}`} aria-hidden="true" />
               <span>{part.label}</span>
               <b>{numberText(part.count)}</b>
@@ -39,10 +39,10 @@ function Tile({ card }: { card: Card }) {
           </li>
         ))}
       </ul>
-      <ul className="stat-facts">
+      <ul className="stat-tile-facts">
         {card.facts.map((fact) => (
           <li key={fact.label}>
-            <Link to={fact.link} className="stat-line">
+            <Link to={fact.link} className="stat-tile-line">
               <span>{fact.label}</span>
               <b className={fact.warn ? "stat-attention" : undefined}>{factText(fact)}</b>
             </Link>
@@ -61,7 +61,7 @@ function BySite({ table }: { table: SiteTable }) {
       </div>
       <div className="detail-body">
         <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="stat-je-standort">
-          <table className="stat-table">
+          <table className="stat-tile-table">
             <thead>
               <tr>
                 <th scope="col">Standort</th>

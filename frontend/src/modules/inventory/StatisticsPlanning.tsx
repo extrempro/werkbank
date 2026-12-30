@@ -58,7 +58,7 @@ function Table({
 }) {
   return (
     <div className="table-wrap" tabIndex={0} role="region" aria-label={label}>
-      <table className="stat-table">
+      <table className="stat-tile-table">
         <thead>
           <tr>
             {head.map((column) => (
